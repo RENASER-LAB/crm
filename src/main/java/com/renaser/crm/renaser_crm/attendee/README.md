@@ -1,1 +1,16 @@
-P2 · asistente, evento, dia_evento, inscripcion_dia. Máquina de estados (BAJA terminal). Auditoría.
+# attendee — P2
+
+El asistente, el evento, sus días y **la máquina de estados**.
+
+- Entidades: `Evento`, `DiaEvento`, `Asistente`, `InscripcionDia`, `Feedback` (`V3__p2_feedback.sql`).
+- `AsistenteService` es el **único** sitio donde cambia `asistente.estado`
+  (`Asistente.aplicarEstado` es de paquete). Toda transición aplicada escribe en `auditoria` y
+  publica `AsistenteEstadoCambiado`; toda transición rechazada también se audita, con el motivo.
+  `BAJA` es terminal.
+- `EventosDeP1Listener`: `AsistenteConfirmo`, `AsistenteCancelo`, `FlowRespondido`
+  (`seleccion_dias` / `feedback_evento`) y `EstadoEntregaActualizado`. Nada se aplica sin validar
+  contra el estado actual — eso cubre las `acciones[]` que el agente propone.
+- `VaultEventConfigSource`: implementación real de `EventConfigSource` leyendo
+  `vault/eventos/<slug>.md`, con caché invalidada por `lastModified`.
+- `ContactoLookup`: lectura (solo lectura) de tablas de P1 para resolver
+  `providerMessageId` → asistente.

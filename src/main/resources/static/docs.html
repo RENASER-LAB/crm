@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CRM Eventos — API</title>
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; }
+    #aviso {
+      display: none; font: 14px/1.5 system-ui, sans-serif; padding: 16px 20px;
+      background: #fff4e5; color: #7a4100; border-bottom: 1px solid #f0c48a;
+    }
+    #aviso code { background: #00000012; padding: 1px 5px; border-radius: 3px; }
+  </style>
+</head>
+<body>
+  <div id="aviso">
+    No se pudo cargar Scalar desde el CDN; se está usando la copia local de
+    <code>/vendor/scalar-api-reference-1.68.0.js</code>.
+  </div>
+
+  <!-- El contrato congelado, servido tal cual desde contracts/openapi-crm.yaml -->
+  <div id="app"></div>
+
+  <script>
+    // Versión fijada a propósito (nada de @latest): la demo no puede depender de que el CDN
+    // publique una versión nueva esa mañana. La copia local es el respaldo si no hay internet.
+    var CDN = 'https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.68.0/dist/browser/standalone.js';
+    var LOCAL = '/vendor/scalar-api-reference-1.68.0.js';
+
+    function montar() {
+      window.Scalar.createApiReference('#app', {
+        url: '/openapi.yaml',
+        theme: 'default',
+        hideDownloadButton: false,
+        // Servidor contra el que dispara el botón "Test Request": el mismo origen desde el que
+        // se abrió esta página, así funciona en 8080 y en 8081 sin tocar nada.
+        servers: [{ url: window.location.origin, description: 'Esta instancia' }]
+      });
+    }
+
+    function cargar(src, alFallar) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.onload = montar;
+      s.onerror = alFallar;
+      document.body.appendChild(s);
+    }
+
+    cargar(CDN, function () {
+      document.getElementById('aviso').style.display = 'block';
+      cargar(LOCAL, function () {
+        document.getElementById('aviso').textContent =
+          'No se pudo cargar Scalar ni desde el CDN ni desde la copia local. '
+          + 'El contrato sigue disponible en /openapi.yaml';
+      });
+    });
+  </script>
+</body>
+</html>

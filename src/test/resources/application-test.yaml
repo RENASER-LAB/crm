@@ -1,0 +1,38 @@
+# Perfil test: H2 en modo PostgreSQL ejecutando el MISMO V1__schema.sql por Flyway,
+# de modo que el esquema queda verificado en cada build.
+spring:
+  datasource:
+    url: jdbc:h2:mem:renaser;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  jpa:
+    hibernate:
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate.default_schema: crm
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    schemas: crm
+    default-schema: crm
+    clean-disabled: false
+
+renaser:
+  zona-horaria: America/Lima
+  vault:
+    path: ./vault
+  ticket:
+    private-key: ""
+    public-key: ""
+    dev-key-file: target/test-keys/ed25519.json
+  seed:
+    enabled: false
+  noshow:
+    cron: "-"
+
+logging:
+  level:
+    com.renaser.crm: INFO

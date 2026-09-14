@@ -1,0 +1,141 @@
+package com.renaser.crm.renaser_crm.ticketing;
+
+import com.renaser.crm.renaser_crm.attendee.Asistente;
+import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.attendee.DiaEvento;
+import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
+import com.renaser.crm.renaser_crm.attendee.EventoRepository;
+import com.renaser.crm.renaser_crm.consent.SupresionGlobalRepository;
+import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.audit.Acciones;
+import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
+import com.renaser.crm.renaser_crm.shared.events.TicketEmitido;
+import com.renaser.crm.renaser_crm.shared.ports.TicketSigner;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Emisión de tickets. Un ticket vigente por (asistente, día); el {@code exp} del token es el fin de
+ * ese día. Cada emisión publica {@link TicketEmitido} para que P1 programe el envío del QR.
+ */
+@Service
+public class TicketService {
+
+    private static final Logger log = LoggerFactory.getLogger(TicketService.class);
+    private static final String ACTOR = "ticketing";
+
+    private final TicketCheckinRepository tickets;
+    private final DiaEventoRepository dias;
+    private final EventoRepository eventos;
+    private final AsistenteRepository asistentes;
+    private final SupresionGlobalRepository supresiones;
+    private final TicketSigner firmante;
+    private final AuditoriaService auditoria;
+    private final ApplicationEventPublisher publicador;
+    private final Clock reloj;
+    private final ZoneId zonaPorDefecto;
+
+    public TicketService(TicketCheckinRepository tickets, DiaEventoRepository dias,
+                         EventoRepository eventos, AsistenteRepository asistentes,
+                         SupresionGlobalRepository supresiones, TicketSigner firmante,
+                         AuditoriaService auditoria, ApplicationEventPublisher publicador,
+                         Clock reloj, ZoneId zonaPorDefecto) {
+        this.tickets = tickets;
+        this.dias = dias;
+        this.eventos = eventos;
+        this.asistentes = asistentes;
+        this.supresiones = supresiones;
+        this.firmante = firmante;
+        this.auditoria = auditoria;
+        this.publicador = publicador;
+        this.reloj = reloj;
+        this.zonaPorDefecto = zonaPorDefecto;
+    }
+
+    /** Devuelve el ticket vigente de ese día o emite uno si no hay. Idempotente. */
+    @Transactional
+    public TicketCheckin emitirSiFalta(UUID asistenteId, UUID diaEventoId) {
+        Optional<TicketCheckin> vigente = tickets
+                .findFirstByAsistenteIdAndDiaEventoIdAndInvalidadoEnIsNullOrderByEmitidoEnDesc(
+                        asistenteId, diaEventoId);
+        return vigente.orElseGet(() -> emitir(asistenteId, diaEventoId));
+    }
+
+    /** Invalida el ticket vigente de ese día (si lo hay) y emite uno nuevo: {@code reenviar-qr}. */
+    @Transactional
+    public TicketCheckin reemitir(UUID asistenteId, UUID diaEventoId) {
+        invalidarVigentes(asistenteId, diaEventoId);
+        return emitir(asistenteId, diaEventoId);
+    }
+
+    @Transactional
+    public TicketCheckin emitir(UUID asistenteId, UUID diaEventoId) {
+        DiaEvento dia = dias.findById(diaEventoId).orElseThrow(
+                () -> new RecursoNoEncontradoException("No existe el día " + diaEventoId));
+        Instant exp = dia.finEn(zonaDe(dia));
+        UUID ticketId = UUID.randomUUID();
+        String token = firmante.sign(ticketId, asistenteId, diaEventoId, exp);
+        TicketCheckin ticket = tickets.save(new TicketCheckin(ticketId, asistenteId, diaEventoId,
+                token, reloj.instant(), exp));
+
+        auditoria.registrar(ACTOR, Acciones.TICKET_EMITIDO, "TICKET", ticketId, null,
+                "{\"asistente\":\"" + asistenteId + "\",\"dia\":\"" + diaEventoId + "\"}");
+
+        // El ticket siempre se crea —quien está en la puerta tiene que poder entrar— pero a quien
+        // pidió la baja no se le anuncia: TicketEmitido es lo que hace que P1 programe el envío del
+        // QR por WhatsApp. El gate lo frenaría igual, pero no se le pide a nadie que lo intente.
+        if (anunciable(asistenteId)) {
+            publicador.publishEvent(new TicketEmitido(asistenteId, diaEventoId, ticketId));
+            log.info("Ticket {} emitido para asistente {} día {}", ticketId, asistenteId,
+                    diaEventoId);
+        } else {
+            auditoria.registrar(ACTOR, Acciones.TICKET_NO_ANUNCIADO, "TICKET", ticketId, "BAJA",
+                    "{\"asistente\":\"" + asistenteId + "\",\"dia\":\"" + diaEventoId + "\"}");
+            log.info("Ticket {} emitido sin anunciar: el asistente {} pidió la baja", ticketId,
+                    asistenteId);
+        }
+        return ticket;
+    }
+
+    /** Falso si el asistente está en {@code BAJA} o su teléfono está suprimido globalmente. */
+    private boolean anunciable(UUID asistenteId) {
+        Optional<Asistente> asistente = asistentes.findById(asistenteId);
+        if (asistente.isEmpty()) {
+            return false;
+        }
+        if (asistente.get().getEstado() == Estado.BAJA) {
+            return false;
+        }
+        return !supresiones.existsByTelefonoNormalizado(asistente.get().getTelefonoNormalizado());
+    }
+
+    @Transactional
+    public void invalidarVigentes(UUID asistenteId, UUID diaEventoId) {
+        List<TicketCheckin> previos = tickets.findByAsistenteIdAndDiaEventoId(asistenteId,
+                diaEventoId);
+        Instant ahora = reloj.instant();
+        for (TicketCheckin previo : previos) {
+            if (!previo.estaInvalidado()) {
+                previo.invalidar(ahora);
+                auditoria.registrar(ACTOR, Acciones.TICKET_INVALIDADO, "TICKET", previo.getId(),
+                        "REEMISION", "{\"asistente\":\"" + asistenteId + "\"}");
+            }
+        }
+    }
+
+    private ZoneId zonaDe(DiaEvento dia) {
+        return eventos.findById(dia.getEventoId())
+                .map(e -> e.getZona())
+                .orElse(zonaPorDefecto);
+    }
+}

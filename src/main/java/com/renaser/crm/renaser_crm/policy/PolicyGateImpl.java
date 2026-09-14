@@ -1,0 +1,228 @@
+package com.renaser.crm.renaser_crm.policy;
+
+import com.renaser.crm.renaser_crm.attendee.Asistente;
+import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.renaser.crm.renaser_crm.attendee.EventoRepository;
+import com.renaser.crm.renaser_crm.consent.ConsentimientoRepository;
+import com.renaser.crm.renaser_crm.consent.SupresionGlobalRepository;
+import com.renaser.crm.renaser_crm.shared.TelefonoInvalidoException;
+import com.renaser.crm.renaser_crm.shared.TelefonoNormalizador;
+import com.renaser.crm.renaser_crm.shared.audit.Acciones;
+import com.renaser.crm.renaser_crm.shared.audit.AuditoriaRepository;
+import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy;
+import com.renaser.crm.renaser_crm.shared.ports.Decision;
+import com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla;
+import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
+import com.renaser.crm.renaser_crm.shared.ports.MotivoDecision;
+import com.renaser.crm.renaser_crm.shared.ports.PolicyGate;
+import com.renaser.crm.renaser_crm.shared.ports.SolicitudEnvio;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.core.env.Environment;
+import org.springframework.stereotype.Component;
+
+/**
+ * Filtro único de salida. Seis pasos en orden, corta en el primero que falla y <b>audita todo
+ * rechazo con su motivo</b>. No hay segundo camino: quien quiera mandar algo pasa por aquí.
+ *
+ * <p>Pasos 4-6 dependen de {@link ChannelPolicy}, que implementa P1. Mientras ese bean no exista se
+ * inyecta vacío: en perfil {@code dev} los tres pasos se dejan pasar pero la autorización queda
+ * auditada con motivo {@code SIN_CHANNEL_POLICY}; fuera de {@code dev} la decisión es
+ * {@code DIFERIDO} (nunca autorizar a ciegas en producción).
+ *
+ * <p>El tope diario (paso 3) se cuenta sobre {@code auditoria}: como el gate es el único punto de
+ * salida, cada autorización deja fila y contar esas filas equivale a contar mensajes. Así P2 no lee
+ * las tablas de envío de P1.
+ */
+@Component
+public class PolicyGateImpl implements PolicyGate {
+
+    private static final Logger log = LoggerFactory.getLogger(PolicyGateImpl.class);
+    private static final String ACTOR = "policy-gate";
+    private static final int TOPE_POR_DEFECTO = 4;
+
+    private final AsistenteRepository asistentes;
+    private final ConsentimientoRepository consentimientos;
+    private final SupresionGlobalRepository supresiones;
+    private final EventoRepository eventos;
+    private final AuditoriaService auditoria;
+    private final AuditoriaRepository auditorias;
+    private final ObjectProvider<ChannelPolicy> channelPolicy;
+    private final ConversacionLookup conversaciones;
+    private final TelefonoNormalizador normalizador;
+    private final EventConfigSource configuracion;
+    private final Clock reloj;
+    private final ZoneId zona;
+    private final boolean perfilDev;
+
+    public PolicyGateImpl(AsistenteRepository asistentes, ConsentimientoRepository consentimientos,
+                          SupresionGlobalRepository supresiones, EventoRepository eventos,
+                          AuditoriaService auditoria, AuditoriaRepository auditorias,
+                          ObjectProvider<ChannelPolicy> channelPolicy,
+                          ConversacionLookup conversaciones, TelefonoNormalizador normalizador,
+                          EventConfigSource configuracion, Clock reloj, ZoneId zona,
+                          Environment entorno) {
+        this.asistentes = asistentes;
+        this.consentimientos = consentimientos;
+        this.supresiones = supresiones;
+        this.eventos = eventos;
+        this.auditoria = auditoria;
+        this.auditorias = auditorias;
+        this.channelPolicy = channelPolicy;
+        this.conversaciones = conversaciones;
+        this.normalizador = normalizador;
+        this.configuracion = configuracion;
+        this.reloj = reloj;
+        this.zona = zona;
+        this.perfilDev = List.of(entorno.getActiveProfiles()).contains("dev");
+    }
+
+    @Override
+    public Decision evaluar(SolicitudEnvio solicitud) {
+        String telefono;
+        try {
+            telefono = normalizador.normalizar(solicitud.telefono());
+        } catch (TelefonoInvalidoException e) {
+            return rechazar(solicitud, solicitud.telefono(), MotivoDecision.ASISTENTE_DESCONOCIDO,
+                    e.getMessage());
+        }
+
+        List<Asistente> personas = asistentes.findByTelefonoNormalizado(telefono);
+        if (personas.isEmpty()) {
+            return rechazar(solicitud, telefono, MotivoDecision.ASISTENTE_DESCONOCIDO,
+                    "El teléfono no corresponde a ningún asistente");
+        }
+
+        // Paso 1 — consentimiento vigente.
+        boolean consentido = personas.stream()
+                .filter(a -> a.getEstado() != Estado.BAJA)
+                .anyMatch(a -> consentimientos
+                        .existsByAsistenteIdAndAceptadoTrueAndRevocadoEnIsNull(a.getId()));
+        if (!consentido) {
+            return rechazar(solicitud, telefono, MotivoDecision.SIN_CONSENTIMIENTO,
+                    "No hay consentimiento aceptado y vigente");
+        }
+
+        // Paso 2 — supresión global (por teléfono).
+        if (supresiones.existsByTelefonoNormalizado(telefono)) {
+            return suprimir(solicitud, telefono);
+        }
+
+        // Paso 3 — tope de mensajes del día.
+        Instant desde = LocalDate.now(reloj.withZone(zona)).atStartOfDay(zona).toInstant();
+        Instant hasta = desde.plusSeconds(86_400L);
+        int tope = topeDiario(personas);
+        long enviadosHoy = auditorias.contarPorClave(Acciones.ENVIO_AUTORIZADO, telefono, desde,
+                hasta);
+        if (enviadosHoy >= tope) {
+            return rechazar(solicitud, telefono, MotivoDecision.TOPE_DIARIO,
+                    "Ya se enviaron " + enviadosHoy + " de " + tope + " mensajes hoy");
+        }
+
+        // Pasos 4-6 — reglas del canal, en manos de P1.
+        ChannelPolicy canal = channelPolicy.getIfAvailable();
+        MotivoDecision aviso = null;
+        if (canal == null) {
+            if (!perfilDev) {
+                return diferir(solicitud, telefono, MotivoDecision.SIN_CHANNEL_POLICY,
+                        "ChannelPolicy no disponible: no se autoriza a ciegas fuera de dev");
+            }
+            aviso = MotivoDecision.SIN_CHANNEL_POLICY;
+            log.debug("Sin ChannelPolicy (perfil dev): pasos 4-6 sin verificar para {}", telefono);
+        } else {
+            // Paso 4 — ventana de 24 h. Una plantilla aprobada es justamente el mecanismo para
+            // escribir con la ventana cerrada, así que solo corta si el envío es texto libre.
+            boolean ventana = conversaciones.porTelefono(telefono)
+                    .map(canal::ventanaAbierta)
+                    .orElse(false);
+            if (!ventana && !solicitud.esPlantilla()) {
+                return rechazar(solicitud, telefono, MotivoDecision.VENTANA_CERRADA,
+                        "Ventana de 24 h cerrada y el envío no usa plantilla");
+            }
+            // Paso 5 — plantilla aprobada en Meta.
+            if (solicitud.esPlantilla()) {
+                EstadoPlantilla estado = canal.estadoDe(solicitud.plantilla());
+                if (estado != EstadoPlantilla.APROBADA) {
+                    return rechazar(solicitud, telefono, MotivoDecision.PLANTILLA_NO_APROBADA,
+                            "Plantilla " + solicitud.plantilla() + " en estado " + estado);
+                }
+            }
+            // Paso 6 — tier del número.
+            long destinatariosHoy = auditorias.contarDestinatarios(Acciones.ENVIO_AUTORIZADO, desde,
+                    hasta);
+            if (!canal.tierPermite((int) destinatariosHoy)) {
+                return rechazar(solicitud, telefono, MotivoDecision.TIER_EXCEDIDO,
+                        "El tier no admite más destinatarios hoy (" + destinatariosHoy + ")");
+            }
+        }
+
+        auditoria.registrarSiempreConClave(ACTOR, Acciones.ENVIO_AUTORIZADO, "TELEFONO", null,
+                telefono, aviso == null ? null : aviso.name(), detalle(solicitud));
+        return Decision.autorizado();
+    }
+
+    private int topeDiario(List<Asistente> personas) {
+        return personas.stream()
+                .map(Asistente::getEventoId)
+                .distinct()
+                .map(eventos::findById)
+                .flatMap(Optional::stream)
+                .mapToInt(this::topeDeEvento)
+                .min()
+                .orElse(TOPE_POR_DEFECTO);
+    }
+
+    /** El vault manda; si no se puede leer la nota, vale lo que quedó en la fila del evento. */
+    private int topeDeEvento(Evento evento) {
+        try {
+            return configuracion.load(evento.getSlug()).topeMensajesDia();
+        } catch (RuntimeException e) {
+            return evento.getTopeMensajesDia();
+        }
+    }
+
+    private Decision rechazar(SolicitudEnvio solicitud, String telefono, MotivoDecision motivo,
+                              String detalle) {
+        auditar(Acciones.ENVIO_RECHAZADO, telefono, motivo, detalle, solicitud);
+        return Decision.rechazado(motivo, detalle);
+    }
+
+    private Decision suprimir(SolicitudEnvio solicitud, String telefono) {
+        String detalle = "El teléfono está en supresión global";
+        auditar(Acciones.ENVIO_RECHAZADO, telefono, MotivoDecision.SUPRIMIDO, detalle, solicitud);
+        return Decision.suprimido(MotivoDecision.SUPRIMIDO, detalle);
+    }
+
+    private Decision diferir(SolicitudEnvio solicitud, String telefono, MotivoDecision motivo,
+                             String detalle) {
+        auditar(Acciones.ENVIO_DIFERIDO, telefono, motivo, detalle, solicitud);
+        return Decision.diferido(motivo, detalle);
+    }
+
+    private void auditar(String accion, String telefono, MotivoDecision motivo, String detalle,
+                         SolicitudEnvio solicitud) {
+        log.info("PolicyGate {} para {}: {} ({})", accion, telefono, motivo, detalle);
+        auditoria.registrarSiempreConClave(ACTOR, accion, "TELEFONO", (UUID) null, telefono,
+                motivo.name(), detalle(solicitud));
+    }
+
+    private String detalle(SolicitudEnvio solicitud) {
+        return "{\"origen\":\"" + texto(solicitud.origen()) + "\",\"plantilla\":\""
+                + texto(solicitud.plantilla()) + "\"}";
+    }
+
+    private String texto(String valor) {
+        return valor == null ? "" : valor.replace("\"", "'");
+    }
+}
