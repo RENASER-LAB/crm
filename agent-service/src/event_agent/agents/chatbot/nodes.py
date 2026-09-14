@@ -1,0 +1,135 @@
+"""Nodos del grafo chatbot.
+
+Cada nodo: recibe el estado, hace UNA cosa, devuelve solo lo que cambia.
+Las dependencias (clasificador, conocimiento) entran por el constructor:
+los nodos no saben si hay DeepSeek, Claude o un doble de prueba detrás.
+"""
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
+
+from event_agent.agents.chatbot import responses
+from event_agent.agents.chatbot.classifier import Clasificacion, Clasificador
+from event_agent.agents.chatbot.guards import input_guard, output_guard
+from event_agent.agents.chatbot.state import ChatState
+from event_agent.knowledge import Conocimiento
+from event_agent.schemas import Accion, AgentResult, Contexto, Intencion, TipoAccion
+
+log = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ChatbotConfig:
+    min_confianza: float = 0.6
+    turnos_historial: int = 6
+
+
+@dataclass(frozen=True)
+class ChatbotDeps:
+    clasificador: Clasificador
+    conocimiento: Conocimiento
+    config: ChatbotConfig = ChatbotConfig()
+
+
+def _ctx(state: ChatState) -> Contexto:
+    return Contexto.model_validate(state["contexto"])
+
+
+def _clasificacion(state: ChatState) -> Clasificacion:
+    return Clasificacion.model_validate(state["clasificacion"])
+
+
+def _resultado(intencion: Intencion, respuesta: str | None, acciones: list[Accion], confianza: float) -> dict:
+    """Arma el AgentResult; sin texto ⇒ handoff (nunca se responde vacío sin avisar)."""
+    if not respuesta:
+        return AgentResult.fuera_de_alcance(confianza).model_dump()
+    return AgentResult(
+        intencion=intencion, respuesta=respuesta, acciones=acciones, handoff=False, confianza=confianza
+    ).model_dump()
+
+
+class ChatbotNodes:
+    def __init__(self, deps: ChatbotDeps) -> None:
+        self.deps = deps
+
+    # 1 ------------------------------------------------------------------
+    def input_guard(self, state: ChatState) -> dict:
+        motivo = input_guard(state["mensaje"])
+        if motivo:
+            log.info("input_guard bloqueó el mensaje: %s", motivo)
+        return {
+            "messages": [HumanMessage(content=state["mensaje"])],
+            # reset del trabajo del turno anterior (el estado persiste por thread)
+            "bloqueo": motivo,
+            "clasificacion": None,
+            "notas": [],
+        }
+
+    # 2 ------------------------------------------------------------------
+    async def clasificar(self, state: ChatState) -> dict:
+        historial = self._historial(state)
+        try:
+            c = await self.deps.clasificador.clasificar(state["mensaje"], _ctx(state), historial)
+        except Exception as exc:  # timeout, red, JSON roto: nunca tumba el turno
+            log.warning("clasificador falló (%s): FUERA_DE_ALCANCE", type(exc).__name__)
+            c = Clasificacion(intencion=Intencion.FUERA_DE_ALCANCE, confianza=0.0, motivo=f"error:{type(exc).__name__}")
+        if c.intencion is not Intencion.FUERA_DE_ALCANCE and c.confianza < self.deps.config.min_confianza:
+            log.info("confianza %.2f < %.2f: %s → FUERA_DE_ALCANCE", c.confianza, self.deps.config.min_confianza, c.intencion.value)
+            c = c.model_copy(update={"intencion": Intencion.FUERA_DE_ALCANCE, "motivo": f"baja_confianza:{c.motivo}"})
+        return {"clasificacion": c.model_dump()}
+
+    def _historial(self, state: ChatState) -> list[BaseMessage]:
+        n = self.deps.config.turnos_historial * 2
+        previos = list(state.get("messages", []))[:-1]  # el último es el mensaje actual
+        return previos[-n:] if n else []
+
+    # 3a -----------------------------------------------------------------
+    def conocimiento(self, state: ChatState) -> dict:
+        c, ctx = _clasificacion(state), _ctx(state)
+        notas = [n.texto for n in self.deps.conocimiento.notas(ctx.evento.slug or "", c.intencion)]
+        plantilla = {Intencion.CONSULTAR_UBICACION: responses.ubicacion, Intencion.CONSULTAR_HORARIO: responses.horario}
+        texto = plantilla[c.intencion](ctx, notas)
+        return {"notas": notas, "resultado": _resultado(c.intencion, texto, [], c.confianza)}
+
+    # 3b -----------------------------------------------------------------
+    def accion(self, state: ChatState) -> dict:
+        """Propone la acción. NUNCA la ejecuta: Spring valida y decide."""
+        c, ctx = _clasificacion(state), _ctx(state)
+        tipo = TipoAccion(c.intencion.value)
+        if tipo is TipoAccion.ELEGIR_DIAS:
+            ids = [d.id for d in ctx.dias if d.id and d.id in c.dias_elegidos]
+            if not ids:  # no entendimos qué días: preguntamos con las opciones reales
+                return {"resultado": _resultado(c.intencion, responses.preguntar_dias(ctx), [], c.confianza)}
+            return {"resultado": _resultado(c.intencion, responses.dias_elegidos(ctx, ids), [Accion(tipo=tipo, dias=ids)], c.confianza)}
+        plantilla = {
+            TipoAccion.CONFIRMAR_ASISTENCIA: responses.confirmar,
+            TipoAccion.CANCELAR_ASISTENCIA: responses.cancelar,
+            TipoAccion.REENVIAR_QR: responses.reenviar_qr,
+            TipoAccion.SOLICITAR_BAJA: responses.baja,
+        }
+        return {"resultado": _resultado(c.intencion, plantilla[tipo](ctx), [Accion(tipo=tipo)], c.confianza)}
+
+    # 3c -----------------------------------------------------------------
+    def feedback(self, state: ChatState) -> dict:
+        c, ctx = _clasificacion(state), _ctx(state)
+        return {"resultado": _resultado(c.intencion, responses.gracias_feedback(ctx), [], c.confianza)}
+
+    # 3d -----------------------------------------------------------------
+    def handoff(self, state: ChatState) -> dict:
+        """Callarse y pasar a una persona. Es la salida segura de todo lo demás."""
+        c = state.get("clasificacion")
+        confianza = c["confianza"] if c else 1.0
+        return {"resultado": AgentResult.fuera_de_alcance(confianza).model_dump()}
+
+    # 4 ------------------------------------------------------------------
+    def output_guard(self, state: ChatState) -> dict:
+        resultado = AgentResult.model_validate(state["resultado"])
+        fallos = output_guard(resultado, _ctx(state), state.get("notas", []))
+        if fallos:
+            log.warning("output_guard bloqueó la respuesta: %s", fallos)
+            resultado = AgentResult.fuera_de_alcance(resultado.confianza)
+        etiqueta = f"[{resultado.intencion}]" + (f" {resultado.respuesta}" if resultado.respuesta else " (handoff)")
+        return {"resultado": resultado.model_dump(), "messages": [AIMessage(content=etiqueta)]}

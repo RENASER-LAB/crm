@@ -1,0 +1,80 @@
+"""Ensamblado de agentes: aquí (y solo aquí) se conectan settings → piezas reales → grafo.
+
+Agregar un agente = una función `armar_<nombre>` + una entrada en `langgraph.json`.
+Los grafos nunca leen settings ni crean modelos por su cuenta.
+"""
+from __future__ import annotations
+
+import logging
+import os
+
+from langgraph.checkpoint.base import BaseCheckpointSaver
+from langgraph.graph.state import CompiledStateGraph
+
+from event_agent.agents.chatbot import ChatbotDeps, build_chatbot_graph
+from event_agent.agents.chatbot.classifier import Clasificador, ClasificadorApagado, ClasificadorLLM
+from event_agent.agents.chatbot.nodes import ChatbotConfig
+from event_agent.agents.feedback import FeedbackDeps, build_feedback_graph
+from event_agent.agents.feedback.analyst import AnalizadorLLM
+from event_agent.knowledge import VaultMarkdown
+from event_agent.llm import crear_modelo, variable_de_clave
+from event_agent.settings import Settings, get_settings
+
+log = logging.getLogger(__name__)
+
+FEEDBACK_TIMEOUT_S = 60.0  # no tiene el presupuesto de 5 s: corre después del evento
+
+
+def modelo_disponible(settings: Settings) -> str | None:
+    """None si se puede crear el modelo; si no, el motivo (para /health y logs)."""
+    variable = variable_de_clave(settings)
+    if not os.environ.get(variable):
+        return f"falta {variable}"
+    return None
+
+
+def armar_clasificador(settings: Settings) -> Clasificador:
+    motivo = modelo_disponible(settings)
+    if motivo:
+        log.warning("Clasificador apagado (%s): todo será FUERA_DE_ALCANCE hasta configurarlo", motivo)
+        return ClasificadorApagado(motivo)
+    return ClasificadorLLM(crear_modelo(settings), timeout_s=settings.agent_llm_timeout_s)
+
+
+def armar_chatbot(settings: Settings, checkpointer: BaseCheckpointSaver | None) -> CompiledStateGraph:
+    deps = ChatbotDeps(
+        clasificador=armar_clasificador(settings),
+        conocimiento=VaultMarkdown(settings.agent_vault_path),
+        config=ChatbotConfig(
+            min_confianza=settings.agent_min_confidence,
+            turnos_historial=settings.agent_history_turns,
+        ),
+    )
+    return build_chatbot_graph(deps, checkpointer=checkpointer)
+
+
+def armar_feedback(settings: Settings) -> CompiledStateGraph:
+    vault = VaultMarkdown(settings.agent_vault_path)
+    if modelo_disponible(settings):
+        from event_agent.agents.feedback.analyst import Analizador
+
+        class _Apagado:
+            async def analizar(self, estadisticas, respuestas):
+                raise RuntimeError("analista apagado: sin modelo")
+
+        analizador: Analizador = _Apagado()
+    else:
+        modelo = crear_modelo(settings, timeout_s=FEEDBACK_TIMEOUT_S, temperature=0.3)
+        analizador = AnalizadorLLM(modelo, timeout_s=FEEDBACK_TIMEOUT_S)
+    return build_feedback_graph(FeedbackDeps(analizador=analizador, almacen=vault))
+
+
+# --- Fábricas sin argumentos para `langgraph dev` / LangGraph Studio ---------
+# Studio pone su propio checkpointer: por eso aquí va None.
+
+def chatbot_para_studio() -> CompiledStateGraph:
+    return armar_chatbot(get_settings(), checkpointer=None)
+
+
+def feedback_para_studio() -> CompiledStateGraph:
+    return armar_feedback(get_settings())
