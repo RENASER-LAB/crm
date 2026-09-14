@@ -19,7 +19,7 @@ Sin clave de modelo el servicio **arranca igual** y responde siempre `FUERA_DE_A
 Las claves van en `agent-service/.env` (lo ignora `agent-service/.gitignore`). Ojo: el `.gitignore` de la raíz **no** ignora `.env`; no pongas claves en `../.env` salvo que quien lo administre lo agregue. Prioridad de configuración: variables de entorno > `agent-service/.env` > `../.env`.
 
 ```bash
-uv run pytest -q                          # 38 pruebas, sin red, sin clave, < 1 s
+uv run pytest -q                          # 39 pruebas, sin red, sin clave, < 1 s
 uv run python evals/run.py                # 30 mensajes contra el modelo real: % de acierto
 uv run python evals/run.py --langsmith    # + sube dataset y registra el experimento
 uv run langgraph dev                      # LangGraph Studio: el grafo dibujado, paso a paso
@@ -86,4 +86,4 @@ Con `LANGSMITH_TRACING=true` y `LANGSMITH_API_KEY` en `agent-service/.env`, cada
 
 `evals/run.py --langsmith` crea el dataset `renaser-chatbot-intenciones` a partir de `evals/intenciones.jsonl` y registra un experimento con dos evaluadores: intención correcta y handoff coherente. Comparar dos experimentos (p. ej. `deepseek-flash` vs `deepseek-v4-pro`, o dos versiones del prompt) es la forma de decidir con datos y no con impresiones.
 
-Cómo funciona todo esto, contado con ejemplos: [`docs/langgraph-explicado.md`](docs/langgraph-explicado.md).
+Cómo funciona todo esto, contado con ejemplos: [`docs/langgraph-explicado.md`](docs/langgraph-explicado.md). Qué se hizo cada día, decisiones, cómo crece y qué falta: [`docs/bitacora.md`](docs/bitacora.md).
