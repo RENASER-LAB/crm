@@ -43,12 +43,15 @@ def _clasificacion(state: ChatState) -> Clasificacion:
 
 
 def _resultado(intencion: Intencion, respuesta: str | None, acciones: list[Accion], confianza: float) -> dict:
-    """Arma el AgentResult; sin texto ⇒ handoff (nunca se responde vacío sin avisar)."""
+    """Arma el AgentResult; sin texto ⇒ handoff (nunca se responde vacío sin avisar).
+
+    Siempre mode="json": al estado van strings, no objetos Enum. El checkpointer
+    los serializa a Postgres y debe poder leerlos aunque cambie una clase."""
     if not respuesta:
-        return AgentResult.fuera_de_alcance(confianza).model_dump()
+        return AgentResult.fuera_de_alcance(confianza).model_dump(mode="json")
     return AgentResult(
         intencion=intencion, respuesta=respuesta, acciones=acciones, handoff=False, confianza=confianza
-    ).model_dump()
+    ).model_dump(mode="json")
 
 
 class ChatbotNodes:
@@ -79,7 +82,7 @@ class ChatbotNodes:
         if c.intencion is not Intencion.FUERA_DE_ALCANCE and c.confianza < self.deps.config.min_confianza:
             log.info("confianza %.2f < %.2f: %s → FUERA_DE_ALCANCE", c.confianza, self.deps.config.min_confianza, c.intencion.value)
             c = c.model_copy(update={"intencion": Intencion.FUERA_DE_ALCANCE, "motivo": f"baja_confianza:{c.motivo}"})
-        return {"clasificacion": c.model_dump()}
+        return {"clasificacion": c.model_dump(mode="json")}
 
     def _historial(self, state: ChatState) -> list[BaseMessage]:
         n = self.deps.config.turnos_historial * 2
@@ -122,7 +125,7 @@ class ChatbotNodes:
         """Callarse y pasar a una persona. Es la salida segura de todo lo demás."""
         c = state.get("clasificacion")
         confianza = c["confianza"] if c else 1.0
-        return {"resultado": AgentResult.fuera_de_alcance(confianza).model_dump()}
+        return {"resultado": AgentResult.fuera_de_alcance(confianza).model_dump(mode="json")}
 
     # 4 ------------------------------------------------------------------
     def output_guard(self, state: ChatState) -> dict:
@@ -132,4 +135,4 @@ class ChatbotNodes:
             log.warning("output_guard bloqueó la respuesta: %s", fallos)
             resultado = AgentResult.fuera_de_alcance(resultado.confianza)
         etiqueta = f"[{resultado.intencion}]" + (f" {resultado.respuesta}" if resultado.respuesta else " (handoff)")
-        return {"resultado": resultado.model_dump(), "messages": [AIMessage(content=etiqueta)]}
+        return {"resultado": resultado.model_dump(mode="json"), "messages": [AIMessage(content=etiqueta)]}

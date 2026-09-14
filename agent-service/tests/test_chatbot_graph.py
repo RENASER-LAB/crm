@@ -109,3 +109,23 @@ async def test_output_guard_frena_dias_que_no_existen(vault):
 async def test_toda_salida_cumple_el_contrato(grafo):
     for msg in ["confirmo", "mándame el qr", "baja", "estuvo genial", "¿dónde es?", "cuéntame un chiste"]:
         AgentResult.model_validate(await invocar(grafo, msg, thread_id=msg))
+
+
+async def test_el_estado_guardado_es_json_plano(grafo):
+    """Nada de objetos Enum en el checkpoint: Postgres debe poder leerlo aunque cambie una clase."""
+    import json
+    from enum import Enum
+
+    await invocar(grafo, "ya no voy a poder ir", thread_id="json")
+    estado = (await grafo.aget_state({"configurable": {"thread_id": "json"}})).values
+
+    def sin_enums(v):
+        if isinstance(v, Enum):
+            raise AssertionError(f"Enum en el estado: {v!r}")
+        if isinstance(v, dict):
+            [sin_enums(x) for x in v.values()]
+        elif isinstance(v, list):
+            [sin_enums(x) for x in v]
+
+    sin_enums(estado["resultado"]); sin_enums(estado["clasificacion"])
+    json.dumps(estado["resultado"])  # serializable tal cual
