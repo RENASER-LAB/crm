@@ -1,6 +1,11 @@
 import { Component, DestroyRef, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Html5Qrcode, Html5QrcodeScannerState } from 'html5-qrcode';
+import { ScanResult } from '../../core/api/models/scan-result';
+import { ClavePublicaStore } from '../../core/checkin/clave-publica-store';
+import { ColaEscaneos } from '../../core/checkin/cola-escaneos';
+import { estaVencido, leerToken } from '../../core/checkin/ticket';
+import { VerificadorTicket } from '../../core/checkin/verificador-ticket';
 import { SettingsStore } from '../../core/settings/settings-store';
 import { formatoHora } from '../../shared/fechas';
 
@@ -11,11 +16,8 @@ const MS_RESULTADO = 2500;
 
 type Fase = 'iniciando' | 'escaneando' | 'resultado' | 'bloqueado';
 
-/**
- * `LEIDO` es provisional del Día 1: el QR se lee pero todavía no se verifica
- * la firma. El Día 2 entran los tres veredictos reales.
- */
-type Veredicto = 'LEIDO' | 'VALIDO' | 'YA_ESCANEADO' | 'INVALIDO';
+/** `INVALIDO` cubre firma mala, formato raro y vencido: los tres son rojo. */
+type Veredicto = 'VALIDO' | 'YA_ESCANEADO' | 'INVALIDO';
 
 interface Resultado {
   veredicto: Veredicto;
@@ -32,6 +34,20 @@ interface Resultado {
       <!-- Discreto y arriba a la izquierda: se necesita para salir, pero no
            debe caer bajo el pulgar mientras se escanea. -->
       <a routerLink="/asistentes" class="salir">← Consola</a>
+
+      <!-- Quien está en la puerta tiene que poder ver de un vistazo si algo
+           quedó sin enviar. -->
+      <div class="estado">
+        @if (!enLinea()) {
+          <span class="chip">Sin red</span>
+        }
+        @if (cola.pendientes() > 0) {
+          <span class="chip">{{ cola.pendientes() }} por enviar</span>
+        }
+        @if (!cola.persiste()) {
+          <span class="chip alerta">Sin almacenamiento: no cierres la app</span>
+        }
+      </div>
 
       @switch (fase()) {
         @case ('bloqueado') {
@@ -65,11 +81,6 @@ interface Resultado {
                 @case ('INVALIDO') {
                   <span class="marca">✕</span>
                   <span class="dictamen">NO VÁLIDO</span>
-                }
-                @case ('LEIDO') {
-                  <span class="dictamen">QR leído</span>
-                  <span class="token">{{ r.token }}</span>
-                  <span class="pendiente">Sin verificar — la firma entra el Día 2</span>
                 }
               }
             </button>
@@ -131,6 +142,29 @@ interface Resultado {
 
     /* El vídeo que inyecta html5-qrcode se estiliza en styles.scss: los
        estilos de componente están encapsulados y no alcanzan al DOM ajeno. */
+    .estado {
+      position: absolute;
+      top: env(safe-area-inset-top, 0);
+      right: 0;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--e-1);
+      margin: var(--e-3);
+      max-width: 60vw;
+    }
+
+    .chip {
+      padding: 0.2rem var(--e-2);
+      border-radius: var(--r-sm);
+      background: rgb(0 0 0 / 0.3);
+      color: rgb(255 255 255 / 0.85);
+      font-size: 0.75rem;
+      font-weight: 550;
+      &.alerta { background: var(--puerta-bad); color: #fff; }
+    }
+
     #lector-qr {
       width: min(100vw, 100dvh);
       max-width: 100%;
@@ -209,6 +243,11 @@ interface Resultado {
 })
 export class Scanner {
   private readonly settings = inject(SettingsStore);
+  private readonly verificador = inject(VerificadorTicket);
+  private readonly claveStore = inject(ClavePublicaStore);
+
+  protected readonly cola = inject(ColaEscaneos);
+  protected readonly enLinea = signal(navigator.onLine);
 
   protected readonly fase = signal<Fase>('iniciando');
   protected readonly resultado = signal<Resultado | null>(null);
@@ -224,8 +263,20 @@ export class Scanner {
   constructor() {
     afterNextRender(() => void this.arrancar());
 
+    // Al volver la red se vacía la cola sola: nadie en la puerta va a acordarse
+    // de pulsar un botón de sincronizar.
+    const alConectar = () => {
+      this.enLinea.set(true);
+      void this.cola.sincronizar();
+    };
+    const alDesconectar = () => this.enLinea.set(false);
+    window.addEventListener('online', alConectar);
+    window.addEventListener('offline', alDesconectar);
+
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.temporizador);
+      window.removeEventListener('online', alConectar);
+      window.removeEventListener('offline', alDesconectar);
       void this.apagar();
     });
   }
@@ -243,6 +294,20 @@ export class Scanner {
 
     this.fase.set('iniciando');
 
+    await this.cola.iniciar();
+
+    // Sin clave pública no se puede verificar nada, y decirlo vale más que
+    // dejar pasar a todo el mundo con un verde falso.
+    if (!(await this.claveStore.asegurar())) {
+      this.bloquear(
+        'Sin clave de verificación',
+        'Conéctate a la red una vez para descargar la clave del servidor. Sin ella no se puede validar ningún código.',
+      );
+      return;
+    }
+
+    void this.cola.sincronizar();
+
     try {
       this.lector ??= new Html5Qrcode(ID_LECTOR);
       await this.lector.start(
@@ -254,7 +319,7 @@ export class Scanner {
             return { width: lado, height: lado };
           },
         },
-        (texto) => this.alLeer(texto),
+        (texto) => void this.alLeer(texto),
         // Se dispara varias veces por segundo mientras no hay QR a la vista.
         // No es un error: no se registra ni se muestra.
         () => {},
@@ -272,17 +337,107 @@ export class Scanner {
   }
 
   /** Un QR a la vista dispara esto muchas veces por segundo: se pausa al primero. */
-  private alLeer(token: string): void {
+  private async alLeer(token: string): Promise<void> {
     if (this.fase() !== 'escaneando') return;
 
     this.pausar();
     this.fase.set('resultado');
 
-    // Día 1: solo se lee. La verificación Ed25519 y el envío al servidor
-    // entran el Día 2 (ver docs/P3-tareas-estimadas.md, D2.1 y D2.4).
-    this.resultado.set({ veredicto: 'LEIDO', token });
+    const escaneadoEn = new Date().toISOString();
+    const ticket = leerToken(token);
 
-    navigator.vibrate?.(60);
+    // Firma mala o formato ajeno. La decisión es local y definitiva: no
+    // depende del reloj ni de la red, así que ni se encola ni se envía.
+    if (!ticket || !(await this.verificador.verificar(ticket))) {
+      this.mostrar({ veredicto: 'INVALIDO', token });
+      return;
+    }
+
+    // Ya pasó por esta puerta. El amarillo sale sin red, con la hora guardada.
+    const local = await this.cola.escaneoLocalDe(ticket.claims.t);
+    if (local) {
+      this.mostrar({
+        veredicto: 'YA_ESCANEADO',
+        token,
+        nombre: local.nombre,
+        primerEscaneo: local.escaneadoEn,
+      });
+      return;
+    }
+
+    // Vencido según el reloj de ESTE celular. Se muestra rojo, pero igual se
+    // manda si hay red: un dispositivo con la hora corrida no puede dejar a
+    // alguien fuera por su cuenta, y el servidor tiene la última palabra.
+    const vencido = estaVencido(ticket.claims);
+    this.mostrar({ veredicto: vencido ? 'INVALIDO' : 'VALIDO', token });
+
+    if (!vencido) {
+      // Primero al disco, después a la red. Si la app muere entre medias, el
+      // ingreso no se pierde.
+      await this.cola.registrarLocal({ ticketId: ticket.claims.t, escaneadoEn });
+      await this.cola.encolar(token, this.settings.dispositivoId, escaneadoEn);
+    }
+
+    const respuesta = await this.cola.enviarUno(token, this.settings.dispositivoId, escaneadoEn);
+    if (respuesta) await this.aplicarVeredictoDelServidor(ticket.claims.t, token, respuesta, escaneadoEn);
+  }
+
+  /**
+   * El servidor manda. Si aquí se dijo VALIDO y allá YA_ESCANEADO, es que otro
+   * dispositivo dejó pasar a esa persona antes: se muestra la corrección.
+   */
+  private async aplicarVeredictoDelServidor(
+    ticketId: string,
+    token: string,
+    respuesta: ScanResult,
+    escaneadoEn: string,
+  ): Promise<void> {
+    // El nombre solo puede venir del servidor: el token no lleva PII. Guardarlo
+    // hace que un segundo escaneo sin red ya pueda mostrarlo.
+    if (respuesta.nombre) {
+      await this.cola.registrarLocal({
+        ticketId,
+        escaneadoEn: respuesta.primerEscaneo ?? escaneadoEn,
+        nombre: respuesta.nombre,
+      });
+    }
+
+    const actual = this.resultado();
+    // Si ya se pasó a la siguiente persona, corregir la pantalla sería peor.
+    if (!actual || actual.token !== token) return;
+
+    const veredicto = this.traducir(respuesta.resultado);
+    this.mostrar(
+      {
+        veredicto,
+        token,
+        nombre: respuesta.nombre,
+        primerEscaneo: respuesta.primerEscaneo ?? escaneadoEn,
+      },
+      // Solo si el veredicto cambió: hay que darle tiempo de leer lo nuevo.
+      actual.veredicto !== veredicto,
+    );
+  }
+
+  /** `VENCIDO` e `INVALIDO` del contrato son el mismo rojo en la puerta. */
+  private traducir(resultado: ScanResult['resultado']): Veredicto {
+    switch (resultado) {
+      case 'VALIDO':
+        return 'VALIDO';
+      case 'YA_ESCANEADO':
+        return 'YA_ESCANEADO';
+      default:
+        return 'INVALIDO';
+    }
+  }
+
+  /** Pinta el veredicto y arranca la cuenta atrás para volver a escanear. */
+  private mostrar(resultado: Resultado, reiniciarCuenta = true): void {
+    this.resultado.set(resultado);
+    if (!reiniciarCuenta) return;
+
+    // Dos patrones distintos: en la puerta se siente antes de mirar.
+    navigator.vibrate?.(resultado.veredicto === 'VALIDO' ? 60 : [60, 70, 60]);
 
     clearTimeout(this.temporizador);
     this.temporizador = setTimeout(() => this.seguir(), MS_RESULTADO);

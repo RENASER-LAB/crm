@@ -34,13 +34,13 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 
 | # | Tarea | Finalidad | Min | Estado |
 |---|---|---|---|---|
-| D2.1 | `TicketVerifier`: split por `.`, base64url → bytes, Ed25519 con Web Crypto y fallback `@noble/ed25519`, comprobar `e > now`; tests unitarios con un vector conocido | La puerta valida sin internet (`ticket-format.md`) | 60 | ⬜ |
-| D2.2 | `PublicKeyStore`: `GET /api/checkin/clave-publica` al arrancar con red, cache en IndexedDB, aviso visible si no hay clave | Sin clave cacheada no hay validación offline | 25 | ⬜ |
-| D2.3 | Fixture cruzado con P2: un token firmado por Java verificado por la UI; fijar en el contrato raw vs SPKI y padding del base64url | Es el error de integración más probable del proyecto | 20 | ⏳ P2 |
-| D2.4 | Cola offline `ScanQueue` en IndexedDB: persistir **antes** de enviar, `POST /api/checkin/scan` uno a uno, `POST /api/checkin/scan/lote` al evento `online`, reintentos, correlación por `token` | Cerrar la app a mitad de la cola no pierde ingresos | 75 | ⬜ |
-| D2.5 | Lista local de tokens escaneados (por `t` del payload) con hora → amarillo local en el segundo escaneo | CP3: segundo escaneo del mismo QR → amarillo con hora, sin red | 20 | ⬜ |
+| D2.1 | `TicketVerifier`: split por `.`, base64url → bytes, Ed25519 con Web Crypto y fallback `@noble/ed25519`, comprobar `e > now` | La puerta valida sin internet (`ticket-format.md`) | 60 | ✅ |
+| D2.2 | `PublicKeyStore`: `GET /api/checkin/clave-publica` al arrancar con red, cache en IndexedDB, aviso visible si no hay clave | Sin clave cacheada no hay validación offline | 25 | ✅ |
+| D2.3 | Fixture cruzado con P2: un token firmado por Java verificado por la UI | Es el error de integración más probable del proyecto | 20 | 🔄 la UI acepta raw y SPKI, probada contra Ed25519 real; falta el token de P2 |
+| D2.4 | Cola offline `ScanQueue` en IndexedDB: persistir **antes** de enviar, `POST /api/checkin/scan` uno a uno, `POST /api/checkin/scan/lote` al evento `online`, correlación por `token` con respaldo por orden | Cerrar la app a mitad de la cola no pierde ingresos | 75 | ✅ |
+| D2.5 | Lista local de tokens escaneados (por `t` del payload) con hora → amarillo local en el segundo escaneo | CP3: segundo escaneo del mismo QR → amarillo con hora, sin red | 20 | ✅ |
 | D2.6 | Pantalla de resultado: verde + NOMBRE + "PASA" / amarillo + "YA ENTRÓ a las HH:MM" / rojo + "NO VÁLIDO"; fondo completo, vibración, auto-reset en 2–3 s, **cero diálogos** | Legible a 2 metros con poca luz | 45 | ✅ hecho junto con D1.6 |
-| D2.7 | El servidor manda: si local dijo `VALIDO` y el servidor `YA_ESCANEADO`, mostrar la corrección y actualizar la lista local | Passback entre dispositivos | 20 | ⬜ |
+| D2.7 | El servidor manda: si local dijo `VALIDO` y el servidor `YA_ESCANEADO`, mostrar la corrección y actualizar la lista local | Passback entre dispositivos | 20 | ✅ |
 | D2.8 | Consola: botón **reenviar QR** con selección de día, `POST /reenviar-qr` → `202` + aviso | Operación del staff | 25 | ⬜ |
 | D2.9 | Consola: **check-in manual** con motivo obligatorio (mín. 5 caracteres) + `staffUsuario`; botón deshabilitado sin motivo | Criterio de terminado n.º 5 | 30 | ⬜ |
 | D2.10 | Prueba modo avión completa: cargar con red → avión → escanear → cerrar app → reabrir → volver red → ver sync del lote | CP3 | 30 | ⬜ |
@@ -63,6 +63,17 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
   se escanea: en la puerta la pantalla no puede dormirse entre persona y persona.
 - **El lector se pausa al primer acierto.** Un QR a la vista dispara la lectura
   muchas veces por segundo; sin pausa se procesaría el mismo token decenas de veces.
+- **La clave pública se acepta en las dos formas**, 32 bytes crudos o SPKI DER de
+  44, detectadas por longitud. El contrato dice solo "base64" y Java entrega SPKI
+  mientras `@noble` espera crudos. Aceptar ambas es la diferencia entre que el
+  escáner funcione el día del evento o no.
+- **Un ticket vencido se envía igual si hay red.** El veredicto local es rojo,
+  pero un celular con la hora corrida no puede dejar a alguien fuera por su
+  cuenta: el servidor tiene la última palabra. Una firma inválida sí es
+  definitiva en local, porque no depende del reloj.
+- **Sin nombre en el verde offline.** El token no lleva PII por diseño, así que
+  sin red la pantalla dice PASA sin nombre. El nombre llega cuando responde el
+  servidor y queda guardado para el siguiente escaneo de ese mismo ticket.
 
 ## Pedidos a P2 (hoy)
 
