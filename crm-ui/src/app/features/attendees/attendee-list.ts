@@ -3,6 +3,8 @@ import { RouterLink } from '@angular/router';
 import { Api } from '../../core/api/api';
 import { apiAsistentesGet } from '../../core/api/fn/operations/api-asistentes-get';
 import { Estado } from '../../core/api/models/estado';
+import { SettingsStore } from '../../core/settings/settings-store';
+import { formatoDia, formatoFechaHora } from '../../shared/fechas';
 
 const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESPONDIO', 'CANCELADO', 'NO_SHOW', 'BAJA'];
 
@@ -29,7 +31,7 @@ const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESP
         <p class="error">No se pudo cargar la lista. ¿Está corriendo el backend o <code>npm run mock</code>?</p>
       }
       @if (pagina.value(); as p) {
-        <table>
+        <div class="tabla"><table>
           <thead>
             <tr><th>Nombre</th><th>Teléfono</th><th>Estado</th><th>Días</th><th>Último contacto</th></tr>
           </thead>
@@ -39,14 +41,14 @@ const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESP
                 <td><a [routerLink]="['/asistentes', a.id]">{{ a.nombre }}</a></td>
                 <td>{{ a.telefonoEnmascarado }}</td>
                 <td><span class="badge" [attr.data-estado]="a.estado">{{ a.estado }}</span></td>
-                <td>{{ a.dias?.join(', ') }}</td>
-                <td>{{ a.ultimoContacto ?? '—' }}</td>
+                <td>{{ dias(a.dias) }}</td>
+                <td>{{ fechaHora(a.ultimoContacto) }}</td>
               </tr>
             } @empty {
               <tr><td colspan="5" class="muted">Sin asistentes para este filtro.</td></tr>
             }
           </tbody>
-        </table>
+        </table></div>
         <footer class="pager">
           <button (click)="page.set(page() - 1)" [disabled]="page() === 0">Anterior</button>
           <span>Página {{ page() + 1 }} de {{ totalPaginas() }} · {{ p.total }} en total</span>
@@ -62,6 +64,7 @@ const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESP
 })
 export class AttendeeList {
   private readonly api = inject(Api);
+  private readonly settings = inject(SettingsStore);
   private debounce?: ReturnType<typeof setTimeout>;
 
   protected readonly estados = ESTADOS;
@@ -71,9 +74,21 @@ export class AttendeeList {
   protected readonly size = 25;
 
   protected readonly pagina = resource({
-    params: () => ({ q: this.q() || undefined, estado: this.estado(), page: this.page(), size: this.size }),
+    params: () => ({
+      eventoId: this.settings.eventoId() ?? undefined,
+      q: this.q() || undefined,
+      estado: this.estado(),
+      page: this.page(),
+      size: this.size,
+    }),
     loader: ({ params }) => this.api.invoke(apiAsistentesGet, params),
   });
+
+  protected readonly fechaHora = formatoFechaHora;
+
+  protected dias(dias?: Array<string>): string {
+    return dias?.length ? dias.map(formatoDia).join(' · ') : '—';
+  }
 
   protected readonly totalPaginas = computed(() =>
     Math.max(1, Math.ceil((this.pagina.value()?.total ?? 0) / this.size)),

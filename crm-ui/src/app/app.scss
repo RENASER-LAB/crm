@@ -1,7 +1,8 @@
 .topbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 1.5rem;
+  gap: 0.5rem 1.5rem;
   padding: 0.6rem 1rem;
   background: var(--c-topbar);
   color: #fff;
@@ -18,6 +19,16 @@
       border-radius: 6px;
       &.active, &:hover { background: rgba(255, 255, 255, 0.12); color: #fff; }
     }
+  }
+
+  .eventos {
+    margin-left: auto;
+    max-width: 16rem;
+    min-width: 0;
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.2);
+    color: #fff;
+    option { color: #0f172a; }
   }
 }
 

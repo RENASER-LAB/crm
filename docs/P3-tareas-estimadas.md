@@ -12,7 +12,7 @@
 | H0.3 | `proxy.conf.json` (`/api` → `:8080`), `npm run start:lan` (HTTPS, cámara en celular), `npm run mock` (Prism) | Trabajar sin CORS y sin esperar los controllers de P2 | 10 | ✅ |
 | H0.4 | Shell: `HttpClient`, rutas lazy (`/asistentes`, `/asistentes/:id`, `/metricas`, `/escaner` fullscreen), layout, idioma es | Estructura de features con un dueño único por carpeta | 20 | ✅ |
 | H0.5 | Verificación: `ng build` verde y `ng serve` + mock listando asistentes | CP0: el proceso arranca y habla con el contrato | 10 | ✅ |
-| H0.6 | Commit en `Andy` y primer PR a `main` | Regla del equipo: merge 2 veces al día | 5 | ⬜ |
+| H0.6 | Commit en `Andy` y primer PR a `main` | Regla del equipo: merge 2 veces al día | 5 | 🔄 commiteado, falta PR |
 
 ## Día 1 — 14 sep · meta CP1 18:00 · ~300 min
 
@@ -20,11 +20,11 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 
 | # | Tarea | Finalidad | Min | Estado |
 |---|---|---|---|---|
-| D1.1 | Lista de asistentes con `resource()`: búsqueda con debounce, filtro por los 7 estados, paginación, badge de color por estado | `GET /api/asistentes`; es lo que se ve en el CP1 | 45 | 🔄 |
-| D1.2 | Detalle: cabecera con estado y días, tabla de envíos (plantilla, `sendAt`, estado) y de escaneos (día, hora, modo `QR`/`MANUAL`) | `GET /api/asistentes/{id}`; base para reenviar QR y check-in manual del Día 2 | 45 | ⬜ |
-| D1.3 | Ajustes locales en `core/settings`: `dispositivoId` (UUID persistido) y `staffUsuario` (nombre del staff) | El contrato los exige y no hay login; los pide el escaneo y el check-in manual | 20 | ⬜ |
-| D1.4 | Selector de evento en la barra: `GET /api/eventos` | `eventoId` es el filtro de la lista y la ruta de métricas. El contrato no tiene schema para este endpoint: **pedirlo a P2** | 15 | ⏳ P2 |
-| D1.5 | Panel de métricas: 5 tiles grandes (registrados, confirmados, dentro, no-show, respondieron) + tabla por día, auto-refresh 15 s, tipografía de proyector | `GET /api/eventos/{id}/metricas`; se proyecta en la demo | 60 | ⬜ |
+| D1.1 | Lista de asistentes con `resource()`: búsqueda con debounce, filtro por los 7 estados, paginación, badge de color por estado | `GET /api/asistentes`; es lo que se ve en el CP1 | 45 | ✅ |
+| D1.2 | Detalle: cabecera con estado y días, tabla de envíos (plantilla, `sendAt`, estado) y de escaneos (día, hora, modo `QR`/`MANUAL`) | `GET /api/asistentes/{id}`; base para reenviar QR y check-in manual del Día 2 | 45 | ✅ |
+| D1.3 | Ajustes locales en `core/settings`: `dispositivoId` (UUID persistido) y `staffUsuario` (nombre del staff) | El contrato los exige y no hay login; los pide el escaneo y el check-in manual | 20 | 🔄 store hecho, falta pantalla |
+| D1.4 | Selector de evento en la barra: `GET /api/eventos` | `eventoId` es el filtro de la lista y la ruta de métricas | 15 | ✅ cableado · ⏳ el endpoint devuelve vacío sin schema (P2) |
+| D1.5 | Panel de métricas: 5 tiles grandes (registrados, confirmados, dentro, no-show, respondieron) + tabla por día, auto-refresh 15 s, tipografía de proyector | `GET /api/eventos/{id}/metricas`; se proyecta en la demo | 60 | ✅ |
 | D1.6 | Escáner Día 1: cámara trasera con `html5-qrcode`, lectura del QR, pantalla completa sin scroll, botón "siguiente"; muestra el token crudo | Validar permisos de cámara y HTTPS en un celular real hoy, no el 15 | 60 | ⬜ |
 | D1.7 | Prueba en celular por LAN con `npm run start:lan` (certificado autofirmado aceptado a mano) | Descubrir hoy los problemas de cámara/HTTPS | 20 | ⬜ |
 | D1.8 | CP1: apuntar al backend real de P2 en perfil `dev` y ver en la lista al asistente creado por `POST /api/intake` | Punto de control obligatorio de las 18:00 | 15 | ⏳ P2 |

@@ -6,6 +6,12 @@
       <a routerLink="/metricas" routerLinkActive="active">Métricas</a>
       <a routerLink="/escaner" routerLinkActive="active">Escáner</a>
     </nav>
+    <select class="eventos" [value]="eventoId() ?? ''" (change)="elegirEvento($any($event.target).value)">
+      <option value="">Todos los eventos</option>
+      @for (e of eventos.value(); track e.id) {
+        <option [value]="e.id">{{ e.nombre }}</option>
+      }
+    </select>
   </header>
 }
 <main [class.fullscreen]="fullscreen()">
