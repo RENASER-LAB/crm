@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "crm-ui",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "crm-ui", "start"],
+      "port": 4200
+    },
+    {
+      "name": "mock-api",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "crm-ui", "run", "mock"],
+      "port": 8080
+    },
+    {
+      "name": "backend",
+      "runtimeExecutable": "./mvnw",
+      "runtimeArgs": ["spring-boot:run", "-Dspring-boot.run.profiles=dev"],
+      "port": 8080
+    }
+  ]
+}

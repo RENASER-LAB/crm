@@ -1,6 +1,6 @@
 import { Component, DestroyRef, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Html5Qrcode, Html5QrcodeScannerState } from 'html5-qrcode';
+import { Html5Qrcode, Html5QrcodeScannerState, Html5QrcodeSupportedFormats } from 'html5-qrcode';
 import { ScanResult } from '../../core/api/models/scan-result';
 import { ClavePublicaStore } from '../../core/checkin/clave-publica-store';
 import { ColaEscaneos } from '../../core/checkin/cola-escaneos';
@@ -89,11 +89,21 @@ interface Resultado {
       }
 
       <!-- El lector vive siempre en el DOM: html5-qrcode monta su vídeo aquí y
-           desmontarlo entre escaneos obliga a reabrir la cámara cada vez. -->
-      <div id="lector-qr" [class.oculto]="fase() !== 'escaneando'"></div>
+           desmontarlo entre escaneos obliga a reabrir la cámara cada vez.
+
+           Solo se oculta al mostrar un resultado o un bloqueo. Durante
+           'iniciando' TIENE que estar visible: la librería mide este
+           contenedor para calcular la región de escaneo, y si lo mide en cero
+           escanea un área nula, con la cámara encendida y sin leer nunca. -->
+      <div id="lector-qr" [class.oculto]="fase() === 'resultado' || fase() === 'bloqueado'"></div>
 
       @if (fase() === 'escaneando') {
-        <p class="pista">Apunta al código</p>
+        <p class="pista">
+          Apunta al código
+          @if (resolucion(); as r) {
+            <span class="diag">{{ r }}</span>
+          }
+        </p>
       }
     </div>
   `,
@@ -168,7 +178,17 @@ interface Resultado {
     #lector-qr {
       width: min(100vw, 100dvh);
       max-width: 100%;
+      /* Altura mínima para que el contenedor nunca se mida en cero mientras
+         está vacío: la librería calcula con eso la región de escaneo. */
+      min-height: 240px;
       &.oculto { display: none; }
+    }
+
+    .diag {
+      display: block;
+      margin-top: 0.15rem;
+      font-size: 0.75rem;
+      color: rgb(255 255 255 / 0.45);
     }
 
     .pista {
@@ -252,6 +272,8 @@ export class Scanner {
   protected readonly fase = signal<Fase>('iniciando');
   protected readonly resultado = signal<Resultado | null>(null);
   protected readonly motivoBloqueo = signal('');
+  /** Resolución real que entrega la cámara. Diagnostica por qué no decodifica. */
+  protected readonly resolucion = signal<string | null>(null);
   protected readonly detalleBloqueo = signal('');
 
   protected readonly hora = formatoHora;
@@ -309,22 +331,52 @@ export class Scanner {
     void this.cola.sincronizar();
 
     try {
-      this.lector ??= new Html5Qrcode(ID_LECTOR);
+      this.lector ??= new Html5Qrcode(ID_LECTOR, {
+        // Solo QR: sin esto la librería prueba todos los formatos de código de
+        // barras en cada fotograma y decodifica bastante más lento.
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        // Donde el navegador trae detector nativo, es mucho más robusto que el
+        // decodificador en JavaScript.
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false,
+      });
       await this.lector.start(
         { facingMode: 'environment' },
         {
-          fps: 10,
+          // La librería recorta la región y la dibuja en un lienzo del TAMAÑO
+          // DE LA CAJA en píxeles CSS: esa caja es, literalmente, la resolución
+          // con la que se decodifica. Una caja chica convierte un QR de 61
+          // módulos en una mancha, por mucha resolución que dé la cámara.
+          fps: 24,
           qrbox: (anchoVista, altoVista) => {
-            const lado = Math.floor(Math.min(anchoVista, altoVista) * 0.7);
-            return { width: lado, height: lado };
+            const menor = Math.min(anchoVista, altoVista);
+            const lado = menor > 0 ? Math.floor(menor * 0.9) : 320;
+            return { width: Math.max(lado, 300), height: Math.max(lado, 300) };
           },
+          // Sin esto, cada fotograma que falla se reintenta con la imagen
+          // espejada: el doble de trabajo por fotograma. Un QR en la pantalla
+          // de un celular frente a la cámara nunca llega espejado.
+          disableFlip: true,
         },
         (texto) => void this.alLeer(texto),
         // Se dispara varias veces por segundo mientras no hay QR a la vista.
         // No es un error: no se registra ni se muestra.
         () => {},
       );
+      // Un token de ~290 caracteres es un QR de 61 módulos por lado. Con 640x480
+      // cada módulo cae por debajo de dos píxeles y no hay decodificador que lo
+      // lea. Se pide todo lo que la cámara dé.
+      try {
+        await this.lector.applyVideoConstraints({
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        } as MediaTrackConstraints);
+      } catch {
+        /* la cámara no acepta esa resolución; se sigue con la que dé */
+      }
+
       this.fase.set('escaneando');
+      this.publicarResolucion();
       void this.mantenerPantallaEncendida();
     } catch (error) {
       this.bloquear(
@@ -340,7 +392,6 @@ export class Scanner {
   private async alLeer(token: string): Promise<void> {
     if (this.fase() !== 'escaneando') return;
 
-    this.pausar();
     this.fase.set('resultado');
 
     const escaneadoEn = new Date().toISOString();
@@ -451,16 +502,27 @@ export class Scanner {
     this.resultado.set(null);
     this.fase.set('escaneando');
 
-    if (this.lector?.getState() === Html5QrcodeScannerState.PAUSED) {
-      this.lector.resume();
+    // Ya no se pausa, pero si por lo que fuera el lector quedó detenido, en una
+    // puerta es preferible reabrirlo a quedarse con la imagen congelada.
+    try {
+      const estado = this.lector?.getState();
+      if (estado === Html5QrcodeScannerState.PAUSED) this.lector!.resume();
+      else if (estado !== Html5QrcodeScannerState.SCANNING) void this.arrancar();
+    } catch {
+      void this.arrancar();
     }
   }
 
-  private pausar(): void {
-    if (this.lector?.getState() === Html5QrcodeScannerState.SCANNING) {
-      // `true` congela el último fotograma en vez de dejar el marco en negro.
-      this.lector.pause(true);
-    }
+  /** La lee del vídeo ya montado: es lo que de verdad entrega la cámara. */
+  private publicarResolucion(): void {
+    const video = document.querySelector<HTMLVideoElement>(`#${ID_LECTOR} video`);
+    const mostrar = () => {
+      if (!video?.videoWidth) return;
+      const leyendo = this.lector?.getState() === Html5QrcodeScannerState.SCANNING;
+      this.resolucion.set(`${video.videoWidth}×${video.videoHeight}${leyendo ? '' : ' · detenido'}`);
+    };
+    mostrar();
+    video?.addEventListener('loadedmetadata', mostrar, { once: true });
   }
 
   private bloquear(motivo: string, detalle: string): void {

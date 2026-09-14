@@ -23,11 +23,11 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 | D1.1 | Lista de asistentes con `resource()`: búsqueda con debounce, filtro por los 7 estados, paginación, badge de color por estado | `GET /api/asistentes`; es lo que se ve en el CP1 | 45 | ✅ |
 | D1.2 | Detalle: cabecera con estado y días, tabla de envíos (plantilla, `sendAt`, estado) y de escaneos (día, hora, modo `QR`/`MANUAL`) | `GET /api/asistentes/{id}`; base para reenviar QR y check-in manual del Día 2 | 45 | ✅ |
 | D1.3 | Ajustes locales: `dispositivoId` (UUID persistido), `staffUsuario` y estado de la cola, en `/ajustes` | El contrato los exige y no hay login; los pide el escaneo y el check-in manual | 20 | ✅ |
-| D1.4 | Selector de evento en la barra: `GET /api/eventos` | `eventoId` es el filtro de la lista y la ruta de métricas | 15 | ✅ cableado · ⏳ el endpoint devuelve vacío sin schema (P2) |
+| D1.4 | Selector de evento en la barra: `GET /api/eventos` | `eventoId` es el filtro de la lista y la ruta de métricas | 15 | ✅ funciona contra el backend real |
 | D1.5 | Panel de métricas: 5 tiles grandes (registrados, confirmados, dentro, no-show, respondieron) + tabla por día, auto-refresh 15 s, tipografía de proyector | `GET /api/eventos/{id}/metricas`; se proyecta en la demo | 60 | ✅ |
 | D1.6 | Escáner Día 1: cámara trasera con `html5-qrcode`, lectura del QR, pantalla completa sin scroll, auto-reset y toque para seguir; muestra el token crudo | Validar permisos de cámara y HTTPS en un celular real hoy, no el 15 | 60 | ✅ |
-| D1.7 | Prueba en celular por LAN con `npm run start:lan` (certificado autofirmado aceptado a mano). Los QR de prueba salen de `npm run qr:prueba` | Descubrir hoy los problemas de cámara/HTTPS | 20 | ⬜ solo en dispositivo real |
-| D1.8 | CP1: apuntar al backend real de P2 en perfil `dev` y ver en la lista al asistente creado por `POST /api/intake` | Punto de control obligatorio de las 18:00 | 15 | ⏳ P2 |
+| D1.7 | Prueba en celular por LAN con `npm run start:lan`. Los QR de prueba salen de `npm run qr:prueba` | Descubrir hoy los problemas de cámara/HTTPS | 20 | 🔄 probado en webcam de escritorio; falta el celular |
+| D1.8 | CP1: apuntar al backend real de P2 en perfil `dev` y ver en la lista al asistente creado por `POST /api/intake` | Punto de control obligatorio de las 18:00 | 15 | ✅ |
 | D1.9 | Commit/merge a `main` (2.º del día) | Regla del equipo | 10 | ⬜ |
 
 ## Día 2 — 15 sep · meta CP3 19:00 · ~370 min
@@ -36,7 +36,7 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 |---|---|---|---|---|
 | D2.1 | `TicketVerifier`: split por `.`, base64url → bytes, Ed25519 con Web Crypto y fallback `@noble/ed25519`, comprobar `e > now` | La puerta valida sin internet (`ticket-format.md`) | 60 | ✅ |
 | D2.2 | `PublicKeyStore`: `GET /api/checkin/clave-publica` al arrancar con red, cache en IndexedDB, aviso visible si no hay clave | Sin clave cacheada no hay validación offline | 25 | ✅ |
-| D2.3 | Fixture cruzado con P2: un token firmado por Java verificado por la UI | Es el error de integración más probable del proyecto | 20 | 🔄 la UI acepta raw y SPKI, probada contra Ed25519 real; falta el token de P2 |
+| D2.3 | Fixture cruzado con P2: un token firmado por Java verificado por la UI | Es el error de integración más probable del proyecto | 20 | ✅ token real de Java verificado; la clave llega en SPKI |
 | D2.4 | Cola offline `ScanQueue` en IndexedDB: persistir **antes** de enviar, `POST /api/checkin/scan` uno a uno, `POST /api/checkin/scan/lote` al evento `online`, correlación por `token` con respaldo por orden | Cerrar la app a mitad de la cola no pierde ingresos | 75 | ✅ |
 | D2.5 | Lista local de tokens escaneados (por `t` del payload) con hora → amarillo local en el segundo escaneo | CP3: segundo escaneo del mismo QR → amarillo con hora, sin red | 20 | ✅ |
 | D2.6 | Pantalla de resultado: verde + NOMBRE + "PASA" / amarillo + "YA ENTRÓ a las HH:MM" / rojo + "NO VÁLIDO"; fondo completo, vibración, auto-reset en 2–3 s, **cero diálogos** | Legible a 2 metros con poca luz | 45 | ✅ hecho junto con D1.6 |
@@ -82,6 +82,33 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 formatos. Sirve para probar el escáner antes de que P2 entregue los suyos, y
 para el ensayo del 16. Con `-- --guardar` reutiliza la misma clave entre
 corridas. La clave privada no se commitea.
+
+## Rendimiento del lector
+
+La librería no decodifica sobre el vídeo a resolución nativa: recorta la región
+y la dibuja en un lienzo **del tamaño de la caja de escaneo en píxeles CSS**.
+Esa caja es, literalmente, la resolución de decodificación. Ajustes aplicados:
+
+- `disableFlip: true`. Cada fotograma fallido se reintentaba con la imagen
+  espejada, el doble de trabajo. Un QR en pantalla frente a la cámara nunca
+  llega espejado.
+- `fps` de 10 a 24 y caja del 80 % al 90 % del lado menor, con mínimo 300 px.
+- `formatsToSupport` solo QR y detector nativo donde exista (en Android sí, en
+  Chrome para Linux no).
+
+**Tamaño del token (pedido a P2).** El payload lleva `a` (asistenteId) y `d`
+(diaEventoId) que el servidor no necesita: resuelve todo por `t`, y
+`ticket_checkin` ya guarda ambos. El escáner tampoco los usa. Quitarlos:
+
+| Payload | Caracteres | Módulos |
+|---|---|---|
+| Actual (`v,t,a,d,e`) | 289 | 57×57 |
+| Sin `a` ni `d` | 174 | 45×45 |
+| Binario | 115 | 37×37 |
+
+Menos módulos es lectura más rápida y a más distancia. No es urgente para el 16
+si el celular de la puerta lee bien, porque ahí hay autoenfoque y detector
+nativo; es la mejora obvia después.
 
 ## Pedidos a P2 (hoy)
 
