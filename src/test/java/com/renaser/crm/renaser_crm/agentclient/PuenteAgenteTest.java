@@ -1,0 +1,176 @@
+package com.renaser.crm.renaser_crm.agentclient;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import com.renaser.crm.renaser_crm.Fixtures;
+import com.renaser.crm.renaser_crm.agentclient.application.PuenteAgente;
+import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
+import com.renaser.crm.renaser_crm.shared.dto.Accion;
+import com.renaser.crm.renaser_crm.shared.dto.AgentResult;
+import com.renaser.crm.renaser_crm.shared.dto.Intencion;
+import com.renaser.crm.renaser_crm.shared.dto.TipoAccion;
+import com.renaser.crm.renaser_crm.shared.events.MensajeEntranteRecibido;
+import com.renaser.crm.renaser_crm.shared.events.TipoMensajeEntrante;
+import com.renaser.crm.renaser_crm.shared.ports.AgentActionSink;
+import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
+import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
+import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
+import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
+import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
+/**
+ * Comprueba el reparto de autoridad: el modelo propone, Spring decide, y <b>todo</b> lo que
+ * sale —incluido el texto fijo del fallback— pasa por el camino único de salida.
+ */
+class PuenteAgenteTest {
+
+    private static final String FALLBACK =
+            "Recibimos tu consulta. Nuestro equipo la revisara y te respondera pronto.";
+
+    private AgentClient agente;
+    private MensajeriaSaliente mensajeria;
+    private AgentActionSink acciones;
+    private PuenteAgente puente;
+
+    @BeforeEach
+    void preparar() {
+        agente = mock(AgentClient.class);
+        mensajeria = mock(MensajeriaSaliente.class);
+        acciones = mock(AgentActionSink.class);
+        MessagingContextSource contextos = mock(MessagingContextSource.class);
+
+        given(contextos.loadForMessaging(any())).willReturn(Optional.of(Fixtures.contexto()));
+        given(mensajeria.enviar(any())).willReturn(
+                new ResultadoEnvio(ResultadoEnvio.Estado.ENVIADO, "wamid.X", null, UUID.randomUUID()));
+
+        puente = new PuenteAgente(agente, contextos, mensajeria, acciones,
+                new AgenteProperties("fake", "http://localhost:8000", 5000, FALLBACK),
+                new CanalMetricas(new SimpleMeterRegistry()));
+    }
+
+    @Test
+    @DisplayName("respuesta normal del agente: se envia su texto, con origen AGENTE")
+    void respuestaNormalSeEnvia() {
+        given(agente.invoke(any())).willReturn(Optional.of(new AgentResult(
+                Intencion.CONSULTAR_HORARIO, "Empieza a las 9:00.", List.of(), false, 0.9d)));
+
+        puente.alRecibirMensaje(texto("¿a que hora empieza?"));
+
+        PeticionEnvio enviado = capturarEnvio();
+        assertThat(enviado.texto()).isEqualTo("Empieza a las 9:00.");
+        assertThat(enviado.origen()).isEqualTo(OrigenEnvio.AGENTE);
+    }
+
+    @Test
+    @DisplayName("handoff: no se envia lo que diga el modelo, responde el fallback")
+    void handoffActivaElFallback() {
+        given(agente.invoke(any())).willReturn(Optional.of(new AgentResult(
+                Intencion.FUERA_DE_ALCANCE, "", List.of(), true, 1.0d)));
+
+        puente.alRecibirMensaje(texto("¿me recomiendas un restaurante?"));
+
+        PeticionEnvio enviado = capturarEnvio();
+        assertThat(enviado.texto()).isEqualTo(FALLBACK);
+        assertThat(enviado.origen()).isEqualTo(OrigenEnvio.FALLBACK);
+    }
+
+    @Test
+    @DisplayName("agente apagado: el sistema responde igual, con el fallback")
+    void agenteCaidoActivaElFallback() {
+        given(agente.invoke(any())).willReturn(Optional.empty());
+
+        puente.alRecibirMensaje(texto("hola"));
+
+        assertThat(capturarEnvio().origen()).isEqualTo(OrigenEnvio.FALLBACK);
+    }
+
+    /**
+     * El fallback es texto fijo, pero sigue siendo un mensaje saliente: no puede saltarse
+     * consentimiento, supresión, tope ni ventana. Por eso va por {@code MensajeriaSaliente},
+     * que es lo que llama al gate.
+     */
+    @Test
+    @DisplayName("el fallback tambien pasa por el camino unico de salida")
+    void elFallbackNoSeSaltaElGate() {
+        given(agente.invoke(any())).willReturn(Optional.empty());
+
+        puente.alRecibirMensaje(texto("hola"));
+
+        verify(mensajeria).enviar(any(PeticionEnvio.class));
+    }
+
+    @Test
+    @DisplayName("las acciones se entregan a P2, nunca se ejecutan aqui")
+    void lasAccionesSeProponenNoSeEjecutan() {
+        given(agente.invoke(any())).willReturn(Optional.of(new AgentResult(
+                Intencion.CANCELAR_ASISTENCIA, "Entiendo.",
+                List.of(Accion.de(TipoAccion.CANCELAR_ASISTENCIA)), false, 0.9d)));
+
+        puente.alRecibirMensaje(texto("ya no voy a poder ir"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Accion>> captor = ArgumentCaptor.forClass(List.class);
+        verify(acciones).proponer(org.mockito.ArgumentMatchers.eq(Fixtures.ASISTENTE),
+                captor.capture(), org.mockito.ArgumentMatchers.anyString());
+        assertThat(captor.getValue()).extracting(Accion::tipo)
+                .containsExactly(TipoAccion.CANCELAR_ASISTENCIA);
+    }
+
+    @Test
+    @DisplayName("un boton no llega al agente: ya tiene su camino determinista")
+    void losBotonesNoVanAlAgente() {
+        puente.alRecibirMensaje(new MensajeEntranteRecibido(UUID.randomUUID(), Fixtures.TELEFONO,
+                Fixtures.ASISTENTE, TipoMensajeEntrante.BOTON, null, "CONFIRMO", null, "wamid.B"));
+
+        verifyNoInteractions(agente);
+        verifyNoInteractions(mensajeria);
+    }
+
+    @Test
+    @DisplayName("una baja no llega al agente: es determinista por ley, no interpretable")
+    void laBajaNoVaAlAgente() {
+        puente.alRecibirMensaje(texto("BAJA"));
+
+        verifyNoInteractions(agente);
+        verify(mensajeria, never()).enviar(any());
+    }
+
+    @Test
+    @DisplayName("sin asistente resuelto no se invoca al agente ni se responde")
+    void sinAsistenteNoSeInvoca() {
+        puente.alRecibirMensaje(new MensajeEntranteRecibido(UUID.randomUUID(), Fixtures.TELEFONO,
+                null, TipoMensajeEntrante.TEXTO, "hola", null, null, "wamid.T"));
+
+        verifyNoInteractions(agente);
+    }
+
+    private PeticionEnvio capturarEnvio() {
+        ArgumentCaptor<PeticionEnvio> captor = ArgumentCaptor.forClass(PeticionEnvio.class);
+        verify(mensajeria).enviar(captor.capture());
+        return captor.getValue();
+    }
+
+    private static MensajeEntranteRecibido texto(String cuerpo) {
+        return new MensajeEntranteRecibido(UUID.randomUUID(), Fixtures.TELEFONO, Fixtures.ASISTENTE,
+                TipoMensajeEntrante.TEXTO, cuerpo, null, null, "wamid." + cuerpo.hashCode());
+    }
+}

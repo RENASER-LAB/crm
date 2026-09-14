@@ -1,0 +1,127 @@
+package com.renaser.crm.renaser_crm.scheduling.application;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
+
+/**
+ * Construcción de los parámetros de cada plantilla, en el orden exacto de
+ * {@code contracts/templates.md}.
+ *
+ * <p>Un solo sitio para las cinco plantillas. Si el orden se arma en cada llamada, tarde o
+ * temprano una manda la sede donde va el nombre y el mensaje sale al revés delante de un
+ * cliente.
+ *
+ * <pre>
+ *   confirmacion_registro  {{1}} nombre  {{2}} evento  {{3}} fecha
+ *   recordatorio_evento    {{1}} nombre  {{2}} evento  {{3}} tiempoRestante  {{4}} sede
+ *   ubicacion_evento       {{1}} nombre  {{2}} evento
+ *   qr_acceso              {{1}} nombre  {{2}} evento
+ *   encuesta_post_evento   {{1}} nombre  {{2}} evento
+ * </pre>
+ */
+public final class ParametrosPlantilla {
+
+    private static final Locale ES_PE = Locale.forLanguageTag("es-PE");
+    private static final DateTimeFormatter FECHA_LARGA =
+            DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES_PE);
+    private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm", ES_PE);
+
+    private ParametrosPlantilla() {
+    }
+
+    public static List<String> confirmacion(MessagingContext contexto, EventConfig config) {
+        return List.of(
+                nombre(contexto),
+                config.nombre(),
+                fechaDelPrimerDia(contexto, config));
+    }
+
+    public static List<String> recordatorio(MessagingContext contexto, EventConfig config, int offsetMin) {
+        return List.of(
+                nombre(contexto),
+                config.nombre(),
+                tiempoRestante(Math.abs(offsetMin)),
+                textoSede(config));
+    }
+
+    /** {@code ubicacion_evento}, {@code qr_acceso} y {@code encuesta_post_evento}: nombre y evento. */
+    public static List<String> nombreYEvento(MessagingContext contexto, EventConfig config) {
+        return List.of(nombre(contexto), config.nombre());
+    }
+
+    /** «2 horas», «1 hora», «30 minutos», «4 minutos». Sin decimales ni jerga. */
+    static String tiempoRestante(int minutos) {
+        if (minutos < 60) {
+            return minutos + (minutos == 1 ? " minuto" : " minutos");
+        }
+        int horas = minutos / 60;
+        int resto = minutos % 60;
+        String texto = horas + (horas == 1 ? " hora" : " horas");
+        if (resto > 0) {
+            texto += " y " + resto + (resto == 1 ? " minuto" : " minutos");
+        }
+        return texto;
+    }
+
+    /**
+     * Fecha del primer día al que la persona está inscrita; si la inscripción no dice nada,
+     * el primer día del evento. Nunca se inventa una fecha.
+     */
+    private static String fechaDelPrimerDia(MessagingContext contexto, EventConfig config) {
+        EventConfig.DiaEvento dia = primerDiaInscrito(contexto, config);
+        if (dia == null) {
+            return config.nombre();
+        }
+        return "%s a las %s".formatted(
+                capitalizar(dia.fecha().format(FECHA_LARGA)),
+                dia.inicio().format(HORA));
+    }
+
+    private static EventConfig.DiaEvento primerDiaInscrito(MessagingContext contexto, EventConfig config) {
+        List<UUID> inscritos = contexto.inscripcion() == null ? null : contexto.inscripcion().dias();
+        if (inscritos != null && !inscritos.isEmpty()) {
+            EventConfig.DiaEvento dia = config.dias().stream()
+                    .filter(d -> inscritos.contains(d.id()))
+                    .min(ParametrosPlantilla::porFechaYHora)
+                    .orElse(null);
+            if (dia != null) {
+                return dia;
+            }
+        }
+        return config.dias().stream().min(ParametrosPlantilla::porFechaYHora).orElse(null);
+    }
+
+    private static int porFechaYHora(EventConfig.DiaEvento a, EventConfig.DiaEvento b) {
+        LocalDate fechaA = a.fecha();
+        LocalDate fechaB = b.fecha();
+        int comparacion = fechaA.compareTo(fechaB);
+        if (comparacion != 0) {
+            return comparacion;
+        }
+        LocalTime horaA = a.inicio();
+        LocalTime horaB = b.inicio();
+        return horaA.compareTo(horaB);
+    }
+
+    private static String nombre(MessagingContext contexto) {
+        return contexto.nombre() == null || contexto.nombre().isBlank() ? "Hola" : contexto.nombre();
+    }
+
+    private static String textoSede(EventConfig config) {
+        return config.sede() == null || config.sede().isBlank() ? "la sede del evento" : config.sede();
+    }
+
+    private static String capitalizar(String texto) {
+        if (texto == null || texto.isEmpty()) {
+            return texto;
+        }
+        return texto.substring(0, 1).toUpperCase(ES_PE) + texto.substring(1);
+    }
+}

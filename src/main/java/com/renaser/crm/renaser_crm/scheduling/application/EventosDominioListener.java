@@ -1,0 +1,65 @@
+package com.renaser.crm.renaser_crm.scheduling.application;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
+import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
+import com.renaser.crm.renaser_crm.shared.events.TicketEmitido;
+
+/**
+ * Lo que P1 escucha de P2. Cuatro eventos, cuatro reacciones de agenda.
+ *
+ * <p>{@code AFTER_COMMIT} como manda {@code contracts/events.md}: no se programa nada sobre
+ * una transacción de P2 que todavía podría deshacerse. {@code fallbackExecution = true} para
+ * que los eventos publicados fuera de transacción —los de un harness de pruebas, por ejemplo—
+ * también lleguen.
+ */
+@Component
+public class EventosDominioListener {
+
+    private static final Logger log = LoggerFactory.getLogger(EventosDominioListener.class);
+
+    private final AgendaService agenda;
+
+    public EventosDominioListener(AgendaService agenda) {
+        this.agenda = agenda;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void alRegistrarse(AsistenteRegistrado evento) {
+        log.info("schedule.evento tipo=AsistenteRegistrado asistenteId={}", evento.asistenteId());
+        agenda.programarConfirmacion(evento.asistenteId());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void alConfirmar(AsistenteConfirmado evento) {
+        log.info("schedule.evento tipo=AsistenteConfirmado asistenteId={} dias={}",
+                evento.asistenteId(), evento.diaEventoIds() == null ? 0 : evento.diaEventoIds().size());
+        agenda.programarParaDias(evento.asistenteId(), evento.diaEventoIds());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void alEmitirTicket(TicketEmitido evento) {
+        log.info("schedule.evento tipo=TicketEmitido asistenteId={} diaEventoId={}",
+                evento.asistenteId(), evento.diaEventoId());
+        agenda.programarQr(evento.asistenteId(), evento.diaEventoId(), evento.ticketId());
+    }
+
+    /**
+     * Sólo {@code CANCELADO} y {@code BAJA} cancelan la agenda, exactamente como dice el
+     * contrato. {@code NO_SHOW} no cancela nada aquí: lo que evita mandarle la encuesta a quien
+     * no fue es la regla de supresión al despertar, no un borrado masivo.
+     */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void alCambiarEstado(AsistenteEstadoCambiado evento) {
+        if (evento.a() == EstadoAsistente.CANCELADO || evento.a() == EstadoAsistente.BAJA) {
+            agenda.cancelarPendientes(evento.asistenteId(), "estado=" + evento.a());
+        }
+    }
+}

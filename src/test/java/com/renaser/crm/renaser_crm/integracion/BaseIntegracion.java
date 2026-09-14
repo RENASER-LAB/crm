@@ -1,0 +1,45 @@
+package com.renaser.crm.renaser_crm.integracion;
+
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
+
+import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
+
+/**
+ * Base de las pruebas que tocan PostgreSQL de verdad.
+ *
+ * <p>Los workers programados se apagan ({@code renaser.agenda.*} muy largos) para que cada
+ * prueba controle cuándo se despacha: un {@code @Scheduled} corriendo de fondo convierte una
+ * prueba de concurrencia en una lotería.
+ */
+@SpringBootTest
+@ActiveProfiles({"test", "demo"})
+@PostgresDisponible
+@Import(BaseIntegracion.ConfiguracionDePrueba.class)
+@TestPropertySource(properties = {
+        "renaser.canal.proveedor=fake",
+        "renaser.agente.modo=fake",
+        "renaser.devsupport.vault-path=./vault",
+        // Los workers no arrancan solos: cada prueba dispara el ciclo cuando le toca.
+        "renaser.agenda.envio-intervalo-ms=3600000",
+        "renaser.agenda.inbox-intervalo-ms=3600000",
+        "renaser.agenda.reaper-intervalo-ms=3600000"
+})
+public abstract class BaseIntegracion {
+
+    @TestConfiguration
+    static class ConfiguracionDePrueba {
+
+        /** Sustituye al fake que loguea por uno que graba, para poder afirmar sobre el orden. */
+        @Bean
+        @Primary
+        WhatsAppGateway gatewayGrabador() {
+            return new GatewayGrabador();
+        }
+    }
+}

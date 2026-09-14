@@ -1,0 +1,62 @@
+{
+  "version": "7.0",
+  "screens": [
+    {
+      "id": "SELECCION_DIAS",
+      "title": "Elige tus días",
+      "terminal": true,
+      "data": {
+        "dias": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string" },
+              "title": { "type": "string" }
+            }
+          },
+          "__example__": [
+            { "id": "3f1b2c4d-0000-0000-0000-000000000001", "title": "Lunes 20 de octubre · 09:00" },
+            { "id": "3f1b2c4d-0000-0000-0000-000000000002", "title": "Martes 21 de octubre · 09:00" }
+          ]
+        }
+      },
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "¿A qué días vas a asistir?"
+          },
+          {
+            "type": "TextBody",
+            "text": "Marca los días que te correspondan. Puedes cambiarlo escribiéndonos."
+          },
+          {
+            "type": "Form",
+            "name": "formulario_dias",
+            "children": [
+              {
+                "type": "CheckboxGroup",
+                "name": "dias",
+                "label": "Días del evento",
+                "required": true,
+                "data-source": "${data.dias}"
+              },
+              {
+                "type": "Footer",
+                "label": "Confirmar días",
+                "on-click-action": {
+                  "type": "complete",
+                  "payload": {
+                    "dias": "${form.dias}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "version": "7.0",
+  "screens": [
+    {
+      "id": "FEEDBACK_EVENTO",
+      "title": "Tu opinión",
+      "terminal": true,
+      "data": {},
+      "layout": {
+        "type": "SingleColumnLayout",
+        "children": [
+          {
+            "type": "TextHeading",
+            "text": "¿Qué tal estuvo?"
+          },
+          {
+            "type": "Form",
+            "name": "formulario_feedback",
+            "children": [
+              {
+                "type": "RadioButtonsGroup",
+                "name": "calificacion",
+                "label": "Del 1 al 5, ¿cómo lo calificarías?",
+                "required": true,
+                "data-source": [
+                  { "id": "1", "title": "1 · Muy malo" },
+                  { "id": "2", "title": "2 · Malo" },
+                  { "id": "3", "title": "3 · Regular" },
+                  { "id": "4", "title": "4 · Bueno" },
+                  { "id": "5", "title": "5 · Excelente" }
+                ]
+              },
+              {
+                "type": "TextArea",
+                "name": "bien",
+                "label": "¿Qué estuvo bien?",
+                "required": false,
+                "max-length": 600
+              },
+              {
+                "type": "TextArea",
+                "name": "mejorar",
+                "label": "¿Qué mejorarías?",
+                "required": false,
+                "max-length": 600
+              },
+              {
+                "type": "Footer",
+                "label": "Enviar",
+                "on-click-action": {
+                  "type": "complete",
+                  "payload": {
+                    "calificacion": "${form.calificacion}",
+                    "bien": "${form.bien}",
+                    "mejorar": "${form.mejorar}"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

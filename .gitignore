@@ -31,3 +31,12 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Secretos locales (P1) — nunca a Git
+.env
+.env.local
+*.env
+!.env.example
+
+# Evento generado por el harness de demo (P1). Se reescribe en cada ejecucion.
+vault/eventos/demo-minutos.md

@@ -1,3 +1,97 @@
 spring:
   application:
     name: renaser-crm
+
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/renaser?currentSchema=crm}
+    username: ${DATABASE_USER:crm_app}
+    password: ${DATABASE_PASSWORD:crm_app}
+
+  jpa:
+    # El esquema lo crea Flyway. ddl-auto=validate impide que Hibernate invente columnas
+    # y hace que un desajuste entre entidad y migracion falle al arrancar, no en produccion.
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+  flyway:
+    enabled: true
+    schemas: crm
+    default-schema: crm
+    # V1__schema.sql es de P2 y todavia no existe. V2__p1_* se aplica igual:
+    # Flyway no exige que la version 1 este presente.
+    baseline-on-migrate: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# =============================================================================
+# P1 - canal, agenda y agente. Los secretos SOLO por variables de entorno.
+# =============================================================================
+renaser:
+  # Zona unica del sistema. El vault no declara timezone: se decide aqui, una vez.
+  # Ver docs/P1-implementacion.md, seccion "Zona horaria".
+  scheduling:
+    zona-horaria: ${RENASER_ZONA_HORARIA:America/Lima}
+    diferir-min: 30
+    max-intentos-datos: 5
+    supresion:
+      # Regla del contrato (docs/P1-canal-y-agenda.md). Ver la nota sobre su semantica
+      # en docs/P1-implementacion.md.
+      recordatorio-lejano-si-confirmado: true
+      # PROPUESTA P1, no esta en contracts/. Evita mandar la encuesta a un NO_SHOW.
+      encuesta-si-no-show: true
+
+  canal:
+    # fake | meta  <- lo unico que cambia entre desarrollo y produccion
+    proveedor: ${RENASER_CANAL_PROVEEDOR:fake}
+    ventana-servicio-horas: 24
+    ventana-ctwa-horas: 72
+    tier-por-defecto: 250
+
+  agenda:
+    envio-intervalo-ms: 30000
+    inbox-intervalo-ms: 2000
+    reaper-intervalo-ms: 60000
+    reclamo-caduca-min: 5
+    lote-envio: 50
+    lote-inbox: 50
+
+  meta:
+    app-id: ${META_APP_ID:}
+    app-secret: ${META_APP_SECRET:}
+    token: ${WHATSAPP_TOKEN:}
+    phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}
+    business-account-id: ${WHATSAPP_BUSINESS_ACCOUNT_ID:}
+    verify-token: ${WEBHOOK_VERIFY_TOKEN:}
+    # Version de Graph API en UN solo sitio.
+    graph-version: ${META_GRAPH_VERSION:v23.0}
+    base-url: ${META_GRAPH_BASE_URL:https://graph.facebook.com}
+    connect-timeout-ms: 3000
+    read-timeout-ms: 10000
+    max-payload-bytes: 1048576
+    idioma-plantillas: ${META_IDIOMA_PLANTILLAS:es}
+    max-intentos-proveedor: 3
+
+  agente:
+    # fake | http
+    modo: ${RENASER_AGENTE_MODO:fake}
+    base-url: ${AGENT_BASE_URL:http://localhost:8000}
+    # Presupuesto TOTAL del contrato: 5 s.
+    timeout-ms: ${AGENT_TIMEOUT_MS:5000}
+    texto-fallback: >-
+      Recibimos tu consulta. Nuestro equipo la revisara y te respondera pronto.
+
+  devsupport:
+    vault-path: ${VAULT_PATH:./vault}
+
+logging:
+  level:
+    com.renaser.crm.renaser_crm: INFO

@@ -1,0 +1,102 @@
+package com.renaser.crm.renaser_crm.whatsapp.config;
+
+import java.time.Duration;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.web.client.RestClient;
+
+import com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy;
+import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
+import com.renaser.crm.renaser_crm.whatsapp.application.ConversacionService;
+import com.renaser.crm.renaser_crm.whatsapp.application.PersistentChannelPolicy;
+import com.renaser.crm.renaser_crm.whatsapp.fake.FakeChannelPolicy;
+import com.renaser.crm.renaser_crm.whatsapp.fake.FakeWhatsAppGateway;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.CloudApiWhatsAppGateway;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.MetaProperties;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.NumeroWhatsAppRepository;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.PlantillaRepository;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.WhatsAppOutboxRepository;
+
+/**
+ * Cableado del canal. <b>Fake ⇄ real es una línea de configuración</b>
+ * ({@code renaser.canal.proveedor}), nunca un cambio de código.
+ */
+@Configuration
+public class CanalConfig {
+
+    private static final Logger log = LoggerFactory.getLogger(CanalConfig.class);
+
+    // --------------------------------------------------------------- gateway
+
+    @Bean
+    @ConditionalOnProperty(name = "renaser.canal.proveedor", havingValue = "fake", matchIfMissing = true)
+    WhatsAppGateway fakeWhatsAppGateway() {
+        log.warn("canal.proveedor=fake - no sale ningun WhatsApp real");
+        return new FakeWhatsAppGateway();
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "renaser.canal.proveedor", havingValue = "meta")
+    WhatsAppGateway cloudApiWhatsAppGateway(MetaProperties propiedades) {
+        if (!propiedades.credencialesCompletas()) {
+            throw new IllegalStateException("""
+                    renaser.canal.proveedor=meta pero faltan credenciales. \
+                    Requeridas: WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID, META_APP_SECRET. \
+                    Ver docs/P1-implementacion.md.""");
+        }
+        log.info("canal.proveedor=meta graphVersion={} phoneNumberId=***{}",
+                propiedades.graphVersion(), ultimos4(propiedades.phoneNumberId()));
+        return new CloudApiWhatsAppGateway(restClientMeta(propiedades), propiedades);
+    }
+
+    /**
+     * Cliente dedicado a Graph API con timeouts explícitos. El token viaja en una cabecera
+     * puesta por interceptor: así no aparece en ninguna URL, ningún log ni ninguna traza.
+     */
+    private RestClient restClientMeta(MetaProperties propiedades) {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofMillis(propiedades.connectTimeoutMs()));
+        factory.setReadTimeout(Duration.ofMillis(propiedades.readTimeoutMs()));
+
+        return RestClient.builder()
+                .requestFactory(factory)
+                .requestInterceptor((request, body, execution) -> {
+                    request.getHeaders().setBearerAuth(propiedades.token());
+                    request.getHeaders().set(HttpHeaders.ACCEPT, "application/json");
+                    return execution.execute(request, body);
+                })
+                .build();
+    }
+
+    // --------------------------------------------------------------- channel policy
+
+    @Bean
+    @ConditionalOnProperty(name = "renaser.canal.proveedor", havingValue = "fake", matchIfMissing = true)
+    ChannelPolicy fakeChannelPolicy() {
+        return new FakeChannelPolicy();
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "renaser.canal.proveedor", havingValue = "meta")
+    ChannelPolicy persistentChannelPolicy(ConversacionService conversaciones,
+                                          PlantillaRepository plantillas,
+                                          NumeroWhatsAppRepository numeros,
+                                          WhatsAppOutboxRepository outbox,
+                                          CanalProperties canal,
+                                          MetaProperties meta) {
+        return new PersistentChannelPolicy(conversaciones, plantillas, numeros, outbox, canal, meta);
+    }
+
+    private static String ultimos4(String valor) {
+        if (valor == null || valor.length() <= 4) {
+            return "";
+        }
+        return valor.substring(valor.length() - 4);
+    }
+}

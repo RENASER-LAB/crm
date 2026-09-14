@@ -1,0 +1,14 @@
+# Perfil de canal real (CP2). Requiere credenciales en el entorno; si faltan, la aplicacion
+# no arranca en vez de fingir que envia.
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=meta
+#
+# Requeridas: META_APP_SECRET  WHATSAPP_TOKEN  WHATSAPP_PHONE_NUMBER_ID  WEBHOOK_VERIFY_TOKEN
+renaser:
+  canal:
+    proveedor: meta
+  agente:
+    modo: http
+
+logging:
+  level:
+    com.renaser.crm.renaser_crm.whatsapp: INFO

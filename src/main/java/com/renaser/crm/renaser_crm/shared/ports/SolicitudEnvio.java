@@ -1,0 +1,33 @@
+package com.renaser.crm.renaser_crm.shared.ports;
+
+import java.util.UUID;
+
+/**
+ * Lo que se somete a {@link PolicyGate}. Contrato §2.4:
+ * {@code SolicitudEnvio{telefono, plantilla?, texto?, origen}}.
+ *
+ * @param telefono   E.164
+ * @param plantilla  nombre de plantilla, o {@code null} si es texto libre
+ * @param texto      texto libre, o {@code null} si es plantilla
+ * @param origen     quién pide el envío
+ * @param asistenteId opcional; permite a P2 auditar el rechazo contra la persona
+ */
+public record SolicitudEnvio(
+        String telefono,
+        String plantilla,
+        String texto,
+        OrigenEnvio origen,
+        UUID asistenteId) {
+
+    public static SolicitudEnvio dePlantilla(String telefono, String plantilla, OrigenEnvio origen, UUID asistenteId) {
+        return new SolicitudEnvio(telefono, plantilla, null, origen, asistenteId);
+    }
+
+    public static SolicitudEnvio deTexto(String telefono, String texto, OrigenEnvio origen, UUID asistenteId) {
+        return new SolicitudEnvio(telefono, null, texto, origen, asistenteId);
+    }
+
+    public boolean esPlantilla() {
+        return plantilla != null && !plantilla.isBlank();
+    }
+}

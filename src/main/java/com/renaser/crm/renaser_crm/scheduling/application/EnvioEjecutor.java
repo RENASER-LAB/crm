@@ -1,0 +1,189 @@
+package com.renaser.crm.renaser_crm.scheduling.application;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+
+import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
+import com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio;
+import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
+import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
+import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
+import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
+import com.renaser.crm.renaser_crm.shared.ports.TicketAssetSource;
+import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
+import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
+import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
+
+/**
+ * Convierte una fila de agenda vencida en un envío.
+ *
+ * <p>Todo lo que sale de aquí pasa por {@code MensajeriaSaliente} y, dentro, por
+ * {@code PolicyGate}. <b>El scheduler nunca toca {@code WhatsAppGateway}.</b>
+ *
+ * <p>No abre ni mantiene transacción: las llamadas al proveedor y a los puertos de P2 ocurren
+ * con la fila ya reclamada y el bloqueo liberado.
+ */
+@Service
+public class EnvioEjecutor {
+
+    private static final Logger log = LoggerFactory.getLogger(EnvioEjecutor.class);
+
+    private final MessagingContextSource contextos;
+    private final EventConfigSource eventos;
+    private final TicketAssetSource tickets;
+    private final ReglasSupresion reglas;
+    private final MensajeriaSaliente mensajeria;
+    private final SchedulingProperties propiedades;
+
+    public EnvioEjecutor(MessagingContextSource contextos,
+                         EventConfigSource eventos,
+                         TicketAssetSource tickets,
+                         ReglasSupresion reglas,
+                         MensajeriaSaliente mensajeria,
+                         SchedulingProperties propiedades) {
+        this.contextos = contextos;
+        this.eventos = eventos;
+        this.tickets = tickets;
+        this.reglas = reglas;
+        this.mensajeria = mensajeria;
+        this.propiedades = propiedades;
+    }
+
+    public Resultado ejecutar(EnvioProgramadoEntity fila) {
+        Optional<MessagingContext> contexto = contextos.loadForMessaging(fila.getAsistenteId());
+        if (contexto.isEmpty()) {
+            return faltaDatoDeP2(fila, "sin contexto de mensajeria para el asistente");
+        }
+        Optional<EventConfig> config = eventos.load(contexto.get().evento().slug());
+        if (config.isEmpty()) {
+            return faltaDatoDeP2(fila, "sin configuracion del evento " + contexto.get().evento().slug());
+        }
+
+        Optional<String> supresion = reglas.motivo(fila, config.get(), contexto.get());
+        if (supresion.isPresent()) {
+            log.info("schedule.suppressed asistenteId={} plantilla={} motivo={}",
+                    fila.getAsistenteId(), fila.getPlantilla(), supresion.get());
+            return new Resultado(EstadoEnvio.SUPRIMIDO, supresion.get(), null);
+        }
+
+        PeticionEnvio peticion;
+        try {
+            peticion = construir(fila, contexto.get(), config.get());
+        } catch (DatosInsuficientes e) {
+            return faltaDatoDeP2(fila, e.getMessage());
+        }
+
+        ResultadoEnvio resultado = mensajeria.enviar(peticion);
+        return new Resultado(aEstadoEnvio(resultado.estado()), resultado.motivo(), resultado.outboxId());
+    }
+
+    /**
+     * Cada plantilla sabe qué necesita. El QR pide el PNG a P2 <b>en este momento</b> y no lo
+     * guarda en la agenda: una imagen por fila pendiente sería peso muerto en la base.
+     */
+    private PeticionEnvio construir(EnvioProgramadoEntity fila, MessagingContext contexto, EventConfig config) {
+        String plantilla = fila.getPlantilla();
+        UUID asistenteId = contexto.asistenteId();
+        String telefono = contexto.telefonoE164();
+        EventConfig.Plantillas nombres = config.plantillas();
+
+        if (plantilla.equals(nombres.confirmacion())) {
+            return PeticionEnvio.plantilla(asistenteId, telefono, plantilla,
+                    ParametrosPlantilla.confirmacion(contexto, config), OrigenEnvio.AGENDA);
+        }
+        if (plantilla.equals(nombres.recordatorio())) {
+            return PeticionEnvio.plantilla(asistenteId, telefono, plantilla,
+                    ParametrosPlantilla.recordatorio(contexto, config, fila.getOffsetMin()),
+                    OrigenEnvio.AGENDA);
+        }
+        if (plantilla.equals(nombres.ubicacion())) {
+            return conUbicacion(fila, contexto, config, plantilla);
+        }
+        if (plantilla.equals(nombres.qr())) {
+            return conQr(fila, contexto, config, plantilla);
+        }
+        if (plantilla.equals(nombres.encuesta())) {
+            return PeticionEnvio.plantilla(asistenteId, telefono, plantilla,
+                    ParametrosPlantilla.nombreYEvento(contexto, config), OrigenEnvio.AGENDA);
+        }
+        throw new DatosInsuficientes("plantilla no reconocida en la configuracion: " + plantilla);
+    }
+
+    /** Las coordenadas salen del evento, nunca del código. */
+    private PeticionEnvio conUbicacion(EnvioProgramadoEntity fila, MessagingContext contexto,
+                                       EventConfig config, String plantilla) {
+        List<String> params = ParametrosPlantilla.nombreYEvento(contexto, config);
+        if (config.lat() == null || config.lng() == null) {
+            log.warn("schedule.sin_coordenadas slug={} - se envia la plantilla sin el pin", config.slug());
+            return PeticionEnvio.plantilla(contexto.asistenteId(), contexto.telefonoE164(), plantilla,
+                    params, OrigenEnvio.AGENDA);
+        }
+        return PeticionEnvio.plantillaConUbicacion(contexto.asistenteId(), contexto.telefonoE164(), plantilla,
+                params, new PeticionEnvio.Ubicacion(config.lat(), config.lng(), config.sede()),
+                OrigenEnvio.AGENDA);
+    }
+
+    /**
+     * P1 no genera ni firma el QR: lo transporta. Si P2 no devuelve el PNG, el envío falla con
+     * motivo — <b>no</b> se manda una plantilla de acceso sin código.
+     */
+    private PeticionEnvio conQr(EnvioProgramadoEntity fila, MessagingContext contexto,
+                                EventConfig config, String plantilla) {
+        if (fila.getTicketId() == null) {
+            throw new DatosInsuficientes("qr_acceso sin ticketId");
+        }
+        MediaAdjunto png = tickets.pngDeTicket(fila.getTicketId())
+                .orElseThrow(() -> new DatosInsuficientes(
+                        "sin PNG para el ticket " + fila.getTicketId() + " (TicketAssetSource de P2)"));
+        return PeticionEnvio.plantillaConImagen(contexto.asistenteId(), contexto.telefonoE164(), plantilla,
+                ParametrosPlantilla.nombreYEvento(contexto, config), png, OrigenEnvio.AGENDA);
+    }
+
+    /**
+     * Falta un dato que solo puede dar P2. Desde aqui no se distingue «esa persona no existe»
+     * de «el servicio de P2 esta caido ahora mismo», y dar por perdido un {@code qr_acceso} por
+     * lo segundo es alguien que se queda en la puerta. Se reintenta un numero acotado de veces
+     * antes de declararlo fallido: acotado, nunca infinito, y el estado final siempre visible.
+     */
+    private Resultado faltaDatoDeP2(EnvioProgramadoEntity fila, String motivo) {
+        if (fila.getIntentos() + 1 < propiedades.maxIntentosDatos()) {
+            log.warn("schedule.dato_de_p2_ausente id={} plantilla={} intento={}/{} motivo={}",
+                    fila.getId(), fila.getPlantilla(), fila.getIntentos() + 1,
+                    propiedades.maxIntentosDatos(), motivo);
+            return new Resultado(EstadoEnvio.DIFERIDO, motivo, null);
+        }
+        log.error("schedule.envio_abandonado id={} plantilla={} intentos={} motivo={}",
+                fila.getId(), fila.getPlantilla(), fila.getIntentos() + 1, motivo);
+        return new Resultado(EstadoEnvio.FALLIDO, motivo, null);
+    }
+
+    private static EstadoEnvio aEstadoEnvio(ResultadoEnvio.Estado estado) {
+        return switch (estado) {
+            case ENVIADO -> EstadoEnvio.ENVIADO;
+            case RECHAZADO -> EstadoEnvio.RECHAZADO;
+            case SUPRIMIDO -> EstadoEnvio.SUPRIMIDO;
+            case DIFERIDO -> EstadoEnvio.DIFERIDO;
+            case FALLIDO -> EstadoEnvio.FALLIDO;
+        };
+    }
+
+    /** Resultado de ejecutar una fila: estado final, motivo y la fila de outbox que lo respalda. */
+    public record Resultado(EstadoEnvio estado, String motivo, UUID outboxId) {
+    }
+
+    /** Falta un dato que sólo puede aportar P2. No es un error del proveedor. */
+    static class DatosInsuficientes extends RuntimeException {
+
+        DatosInsuficientes(String mensaje) {
+            super(mensaje);
+        }
+    }
+}

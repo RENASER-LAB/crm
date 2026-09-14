@@ -1,0 +1,149 @@
+package com.renaser.crm.renaser_crm.agentclient.application;
+
+import java.util.Optional;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+
+import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
+import com.renaser.crm.renaser_crm.shared.dto.AgentRequest;
+import com.renaser.crm.renaser_crm.shared.dto.AgentResult;
+import com.renaser.crm.renaser_crm.shared.events.MensajeEntranteRecibido;
+import com.renaser.crm.renaser_crm.shared.events.TipoMensajeEntrante;
+import com.renaser.crm.renaser_crm.shared.ports.AgentActionSink;
+import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
+import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
+import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
+import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
+import com.renaser.crm.renaser_crm.whatsapp.domain.TextoBaja;
+
+/**
+ * El puente entre un mensaje entrante y el agente.
+ *
+ * <pre>
+ *   MensajeEntranteRecibido -> contexto -> POST /agent/invoke (5 s)
+ *        -> si falla o handoff -> fallback fijo
+ *        -> PolicyGate -> WhatsAppGateway
+ * </pre>
+ *
+ * <p>Tres cosas que este puente <b>no</b> hace, y son las que mantienen sana la autoridad:
+ * no ejecuta las {@code acciones[]} que propone el modelo (las entrega a P2 para que valide),
+ * no manda WhatsApp por su cuenta (pasa por {@code MensajeriaSaliente}, y por tanto por el
+ * gate), y no responde a botones ni a Flows, que ya tienen su camino determinista.
+ */
+@Component
+public class PuenteAgente {
+
+    private static final Logger log = LoggerFactory.getLogger(PuenteAgente.class);
+
+    private final AgentClient agente;
+    private final MessagingContextSource contextos;
+    private final MensajeriaSaliente mensajeria;
+    private final AgentActionSink acciones;
+    private final AgenteProperties propiedades;
+    private final com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas;
+
+    public PuenteAgente(AgentClient agente,
+                        MessagingContextSource contextos,
+                        MensajeriaSaliente mensajeria,
+                        AgentActionSink acciones,
+                        AgenteProperties propiedades,
+                        com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas) {
+        this.agente = agente;
+        this.contextos = contextos;
+        this.mensajeria = mensajeria;
+        this.acciones = acciones;
+        this.propiedades = propiedades;
+        this.metricas = metricas;
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void alRecibirMensaje(MensajeEntranteRecibido evento) {
+        if (!mereceAgente(evento)) {
+            return;
+        }
+        Optional<MessagingContext> contexto = contextos.loadForMessaging(evento.asistenteId());
+        if (contexto.isEmpty()) {
+            log.warn("agent.sin_contexto asistenteId={} - no se invoca al agente", evento.asistenteId());
+            return;
+        }
+
+        AgentRequest peticion = ContextoAgente.construir(contexto.get(), evento.texto());
+        Optional<AgentResult> resultado = agente.invoke(peticion);
+
+        entregarAcciones(resultado, contexto.get(), peticion.threadId());
+        responder(resultado, contexto.get(), peticion.threadId());
+    }
+
+    /**
+     * Sólo el texto libre llega al agente.
+     *
+     * <p>Un botón {@code CONFIRMO} o un Flow ya publicaron su evento de dominio y P2 se ocupa;
+     * pasarlos también por el modelo produciría una segunda respuesta redundante. Y el texto de
+     * baja es determinista por ley, no interpretable.
+     */
+    private boolean mereceAgente(MensajeEntranteRecibido evento) {
+        if (evento.tipo() != TipoMensajeEntrante.TEXTO) {
+            return false;
+        }
+        if (evento.texto() == null || evento.texto().isBlank()) {
+            return false;
+        }
+        if (TextoBaja.pideBaja(evento.texto())) {
+            return false;
+        }
+        if (evento.asistenteId() == null) {
+            log.info("agent.omitido motivo=sin_asistente from={}", Telefono.enmascarar(evento.telefono()));
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Las acciones se <b>proponen</b>, nunca se ejecutan aquí. P2 valida contra el estado
+     * actual, ejecuta y audita. Ni siquiera se filtran por plausibilidad: eso también es
+     * autoridad de dominio.
+     */
+    private void entregarAcciones(Optional<AgentResult> resultado, MessagingContext contexto, String threadId) {
+        resultado.filter(r -> r.acciones() != null && !r.acciones().isEmpty())
+                .ifPresent(r -> {
+                    log.info("agent.acciones.propuestas threadId={} cantidad={}", threadId, r.acciones().size());
+                    acciones.proponer(contexto.asistenteId(), r.acciones(), threadId);
+                });
+    }
+
+    /**
+     * Regla del contrato: si {@code handoff}, la respuesta del modelo <b>no se envía</b> —viene
+     * vacía por definición— y responde el fallback. Lo mismo si el agente no contestó.
+     */
+    private void responder(Optional<AgentResult> resultado, MessagingContext contexto, String threadId) {
+        String texto;
+        OrigenEnvio origen;
+
+        if (resultado.isPresent() && resultado.get().tieneRespuestaEnviable()) {
+            texto = resultado.get().respuesta();
+            origen = OrigenEnvio.AGENTE;
+        } else {
+            texto = propiedades.textoFallback();
+            origen = OrigenEnvio.FALLBACK;
+            metricas.agenteFallback();
+            if (resultado.isPresent() && resultado.get().handoff()) {
+                log.info("agent.invoke.handoff threadId={}", threadId);
+            } else {
+                log.info("agent.fallback.used threadId={} motivo={}", threadId,
+                        resultado.isEmpty() ? "agente_no_disponible" : "respuesta_vacia");
+            }
+        }
+
+        // También el fallback pasa por el gate: no puede saltarse consentimiento, supresión,
+        // tope ni ventana sólo por ser un texto fijo.
+        mensajeria.enviar(PeticionEnvio.texto(
+                contexto.asistenteId(), contexto.telefonoE164(), texto, origen));
+    }
+}

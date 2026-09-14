@@ -1,0 +1,192 @@
+package com.renaser.crm.renaser_crm.scheduling.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import com.renaser.crm.renaser_crm.Fixtures;
+import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
+import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
+import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoRepository;
+import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
+import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
+
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+
+/**
+ * La agenda se construye desde los offsets del evento, nunca desde constantes en Java: estos
+ * tests fijan una configuración distinta de la del vault y comprueban que los envíos se mueven
+ * con ella.
+ */
+class AgendaServiceTest {
+
+    private static final ZoneId LIMA = ZoneId.of("America/Lima");
+
+    private EnvioProgramadoRepository repositorio;
+    private ProgramacionInsercion insercion;
+    private MessagingContextSource contextos;
+    private EventConfigSource eventos;
+    private AgendaService agenda;
+    private Clock reloj;
+
+    @BeforeEach
+    void preparar() {
+        repositorio = mock(EnvioProgramadoRepository.class);
+        insercion = mock(ProgramacionInsercion.class);
+        contextos = mock(MessagingContextSource.class);
+        eventos = mock(EventConfigSource.class);
+
+        // Reloj fijo muy anterior al evento: nada llega tarde salvo cuando el test lo provoca.
+        reloj = Clock.fixed(Instant.parse("2026-10-01T12:00:00Z"), LIMA);
+
+        given(contextos.loadForMessaging(any())).willReturn(Optional.of(Fixtures.contexto()));
+        given(insercion.insertar(any())).willAnswer(inv -> inv.getArgument(0));
+
+        agenda = construir(reloj);
+    }
+
+    private AgendaService construir(Clock conReloj) {
+        ProgramacionEscritor escritor = new ProgramacionEscritor(
+                insercion, new CanalMetricas(new SimpleMeterRegistry()), conReloj);
+        SchedulingProperties propiedades = new SchedulingProperties(
+                "America/Lima", 30, 5, new SchedulingProperties.Supresion(true, true));
+        return new AgendaService(escritor, repositorio, contextos, eventos, propiedades);
+    }
+
+    @Test
+    @DisplayName("AsistenteRegistrado programa la confirmacion de inmediato")
+    void registradoProgramaConfirmacionInmediata() {
+        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+
+        agenda.programarConfirmacion(Fixtures.ASISTENTE);
+
+        List<EnvioProgramadoEntity> creados = capturar(1);
+        assertThat(creados.get(0).getPlantilla()).isEqualTo("confirmacion_registro");
+        assertThat(creados.get(0).getOffsetMin()).isZero();
+        assertThat(creados.get(0).getDiaEventoId()).isNull();
+    }
+
+    @Test
+    @DisplayName("AsistenteConfirmado crea recordatorios, ubicacion y encuesta con los offsets del evento")
+    void confirmadoCreaLosCuatroEnviosDelDia() {
+        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+
+        agenda.programarParaDias(Fixtures.ASISTENTE, List.of(Fixtures.DIA));
+
+        List<EnvioProgramadoEntity> creados = capturar(4);
+        assertThat(creados)
+                .extracting(EnvioProgramadoEntity::getPlantilla, EnvioProgramadoEntity::getOffsetMin)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("recordatorio_evento", -120),
+                        org.assertj.core.groups.Tuple.tuple("recordatorio_evento", -60),
+                        org.assertj.core.groups.Tuple.tuple("ubicacion_evento", -60),
+                        org.assertj.core.groups.Tuple.tuple("encuesta_post_evento", 60));
+
+        Instant inicio = LocalDate.of(2026, 10, 20).atTime(LocalTime.of(9, 0)).atZone(LIMA).toInstant();
+        assertThat(creados.get(0).getSendAt()).isEqualTo(inicio.minus(Duration.ofMinutes(120)));
+        assertThat(creados.get(1).getSendAt()).isEqualTo(inicio.minus(Duration.ofMinutes(60)));
+        // La ubicacion va "con el ultimo recordatorio": el mas cercano al inicio.
+        assertThat(creados.get(2).getSendAt()).isEqualTo(creados.get(1).getSendAt());
+
+        Instant fin = LocalDate.of(2026, 10, 20).atTime(LocalTime.of(18, 0)).atZone(LIMA).toInstant();
+        assertThat(creados.get(3).getSendAt()).isEqualTo(fin.plus(Duration.ofMinutes(60)));
+    }
+
+    @Test
+    @DisplayName("cambiar los offsets del evento mueve los envios: no hay 120 ni 60 en el codigo")
+    void losOffsetsSalenDeLaConfiguracion() {
+        EventConfig config = new EventConfig(
+                Fixtures.SLUG, "Demo", "Sala", -16.4, -71.5,
+                Fixtures.eventConfig().dias(),
+                1, List.of(4, 3), 2, 1, 6,
+                Fixtures.eventConfig().plantillas());
+        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(config));
+
+        agenda.programarParaDias(Fixtures.ASISTENTE, List.of(Fixtures.DIA));
+
+        assertThat(capturar(4))
+                .extracting(EnvioProgramadoEntity::getOffsetMin)
+                .containsExactly(-4, -3, -3, 1);
+    }
+
+    @Test
+    @DisplayName("TicketEmitido programa el QR a -qr_min del inicio del dia")
+    void ticketEmitidoProgramaElQr() {
+        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+        java.util.UUID ticketId = java.util.UUID.randomUUID();
+
+        agenda.programarQr(Fixtures.ASISTENTE, Fixtures.DIA, ticketId);
+
+        EnvioProgramadoEntity qr = capturar(1).get(0);
+        assertThat(qr.getPlantilla()).isEqualTo("qr_acceso");
+        assertThat(qr.getOffsetMin()).isEqualTo(-30);
+        assertThat(qr.getTicketId()).isEqualTo(ticketId);
+        assertThat(qr.getSendAt()).isEqualTo(
+                LocalDate.of(2026, 10, 20).atTime(LocalTime.of(9, 0)).atZone(LIMA).toInstant()
+                        .minus(Duration.ofMinutes(30)));
+    }
+
+    /**
+     * La regla que decide si alguien entra al evento: quien se registra 20 minutos antes del
+     * inicio recibe su QR igualmente, con {@code send_at = now()}, en vez de perderlo porque
+     * la hora calculada ya pasó.
+     */
+    @Test
+    @DisplayName("envio tardio: si send_at ya paso, se envia ahora y queda marcado como tarde")
+    void envioTardioSeMueveAAhora() {
+        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+
+        // Veinte minutos antes del inicio: el QR (-30 min) ya deberia haber salido.
+        Instant ahora = LocalDate.of(2026, 10, 20).atTime(LocalTime.of(8, 40)).atZone(LIMA).toInstant();
+        AgendaService tarde = construir(Clock.fixed(ahora, LIMA));
+
+        tarde.programarQr(Fixtures.ASISTENTE, Fixtures.DIA, java.util.UUID.randomUUID());
+
+        EnvioProgramadoEntity qr = capturar(1).get(0);
+        assertThat(qr.isTarde()).isTrue();
+        assertThat(qr.getSendAt()).isEqualTo(ahora);
+    }
+
+    @Test
+    @DisplayName("sin contexto de P2 no se programa nada, y no revienta")
+    void sinContextoNoProgramaNada() {
+        given(contextos.loadForMessaging(any())).willReturn(Optional.empty());
+
+        agenda.programarConfirmacion(Fixtures.ASISTENTE);
+
+        org.mockito.Mockito.verify(insercion, org.mockito.Mockito.never()).insertar(any());
+    }
+
+    @Test
+    @DisplayName("un dia que no esta en la configuracion se omite con aviso")
+    void diaDesconocidoSeOmite() {
+        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+
+        agenda.programarParaDias(Fixtures.ASISTENTE, List.of(java.util.UUID.randomUUID()));
+
+        org.mockito.Mockito.verify(insercion, org.mockito.Mockito.never()).insertar(any());
+    }
+
+    private List<EnvioProgramadoEntity> capturar(int cantidad) {
+        var captor = org.mockito.ArgumentCaptor.forClass(EnvioProgramadoEntity.class);
+        org.mockito.Mockito.verify(insercion, org.mockito.Mockito.times(cantidad))
+                .insertar(captor.capture());
+        return captor.getAllValues();
+    }
+}

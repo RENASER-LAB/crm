@@ -1,0 +1,16 @@
+# Perfil de desarrollo: todos los fakes activos, ningun WhatsApp real sale de aqui.
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+renaser:
+  canal:
+    proveedor: fake
+  agente:
+    modo: fake
+  agenda:
+    # La agenda late mas rapido para no esperar 30 s en cada prueba manual.
+    envio-intervalo-ms: 5000
+    inbox-intervalo-ms: 1000
+
+logging:
+  level:
+    com.renaser.crm.renaser_crm: DEBUG
+    com.renaser.crm.renaser_crm.whatsapp.fake: INFO

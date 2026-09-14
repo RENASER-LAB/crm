@@ -1,0 +1,19 @@
+# Perfil de la demo-minutos (CP3). Hereda los fakes de dev y acelera los workers para que el
+# ciclo completo -registro, confirmacion, recordatorios, ubicacion, QR, encuesta- quepa en
+# menos de diez minutos.
+#
+# Los offsets NO estan aqui: salen de vault/eventos/demo.md, como en produccion.
+#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo
+renaser:
+  canal:
+    proveedor: fake
+  agente:
+    modo: fake
+  agenda:
+    envio-intervalo-ms: 3000
+    inbox-intervalo-ms: 1000
+    reaper-intervalo-ms: 30000
+
+logging:
+  level:
+    com.renaser.crm.renaser_crm: INFO

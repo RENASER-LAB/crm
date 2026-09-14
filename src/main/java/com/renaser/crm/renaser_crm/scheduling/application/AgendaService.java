@@ -1,0 +1,159 @@
+package com.renaser.crm.renaser_crm.scheduling.application;
+
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
+import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoRepository;
+import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
+import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+
+/**
+ * Traduce los eventos de P2 en filas de agenda.
+ *
+ * <p><b>Ningún offset está en el código.</b> 120, 60, 30, 15 y 60 salen de
+ * {@code EventConfigSource}, que los lee del vault. En la demo esos mismos campos valen 4, 3,
+ * 2 y 1 minutos y el mismo código reproduce el ciclo completo en menos de diez.
+ *
+ * <p>Convención de {@code offsetMin}: negativo = antes del inicio del día, positivo = después
+ * del fin, 0 = inmediato. Así el «recordatorio más lejano» es simplemente el más negativo.
+ */
+@Service
+public class AgendaService {
+
+    private static final Logger log = LoggerFactory.getLogger(AgendaService.class);
+
+    private final ProgramacionEscritor escritor;
+    private final EnvioProgramadoRepository agenda;
+    private final MessagingContextSource contextos;
+    private final EventConfigSource eventos;
+    private final SchedulingProperties propiedades;
+
+    public AgendaService(ProgramacionEscritor escritor,
+                         EnvioProgramadoRepository agenda,
+                         MessagingContextSource contextos,
+                         EventConfigSource eventos,
+                         SchedulingProperties propiedades) {
+        this.escritor = escritor;
+        this.agenda = agenda;
+        this.contextos = contextos;
+        this.eventos = eventos;
+        this.propiedades = propiedades;
+    }
+
+    /** {@code AsistenteRegistrado} → confirmación inmediata. */
+    public void programarConfirmacion(UUID asistenteId) {
+        configuracionDe(asistenteId).ifPresent(par -> escritor.programar(
+                asistenteId, null, par.contexto().evento().id(),
+                par.config().plantillas().confirmacion(), 0, Instant.now(), null));
+    }
+
+    /**
+     * {@code AsistenteConfirmado} → por cada día aplicable: recordatorios, ubicación y encuesta.
+     *
+     * <p>La ubicación va «con el último recordatorio» ({@code docs/P1-canal-y-agenda.md}), es
+     * decir con el último elemento de {@code recordatorios_min}, el más cercano al evento.
+     */
+    public void programarParaDias(UUID asistenteId, List<UUID> diaEventoIds) {
+        Optional<ConfigYContexto> par = configuracionDe(asistenteId);
+        if (par.isEmpty() || diaEventoIds == null) {
+            return;
+        }
+        EventConfig config = par.get().config();
+        UUID eventoId = par.get().contexto().evento().id();
+        ZoneId zona = propiedades.zona();
+
+        for (UUID diaEventoId : diaEventoIds) {
+            EventConfig.DiaEvento dia = config.dia(diaEventoId);
+            if (dia == null) {
+                log.warn("schedule.dia_desconocido asistenteId={} diaEventoId={}", asistenteId, diaEventoId);
+                continue;
+            }
+            Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zona).toInstant();
+            Instant fin = dia.fecha().atTime(dia.fin()).atZone(zona).toInstant();
+
+            List<Integer> recordatorios = config.recordatoriosMin();
+            for (Integer minutos : recordatorios) {
+                escritor.programar(asistenteId, diaEventoId, eventoId,
+                        config.plantillas().recordatorio(), -minutos,
+                        inicio.minusSeconds(minutos * 60L), null);
+            }
+            if (!recordatorios.isEmpty()) {
+                int ultimo = recordatorios.get(recordatorios.size() - 1);
+                escritor.programar(asistenteId, diaEventoId, eventoId,
+                        config.plantillas().ubicacion(), -ultimo,
+                        inicio.minusSeconds(ultimo * 60L), null);
+            }
+            escritor.programar(asistenteId, diaEventoId, eventoId,
+                    config.plantillas().encuesta(), config.encuestaPostMin(),
+                    fin.plusSeconds(config.encuestaPostMin() * 60L), null);
+        }
+    }
+
+    /** {@code TicketEmitido} → {@code qr_acceso} a −{@code qr_min} del inicio de ese día. */
+    public void programarQr(UUID asistenteId, UUID diaEventoId, UUID ticketId) {
+        Optional<ConfigYContexto> par = configuracionDe(asistenteId);
+        if (par.isEmpty()) {
+            return;
+        }
+        EventConfig config = par.get().config();
+        EventConfig.DiaEvento dia = config.dia(diaEventoId);
+        if (dia == null) {
+            log.warn("schedule.dia_desconocido asistenteId={} diaEventoId={} plantilla=qr",
+                    asistenteId, diaEventoId);
+            return;
+        }
+        Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(propiedades.zona()).toInstant();
+        escritor.programar(asistenteId, diaEventoId, par.get().contexto().evento().id(),
+                config.plantillas().qr(), -config.qrMin(),
+                inicio.minusSeconds(config.qrMin() * 60L), ticketId);
+    }
+
+    /**
+     * {@code AsistenteEstadoCambiado} a {@code CANCELADO}/{@code BAJA} → todo lo pendiente pasa
+     * a {@code CANCELADO}. Idempotente por construcción: el {@code UPDATE} filtra por estado,
+     * así que repetirlo no cambia nada y nunca toca lo ya enviado.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int cancelarPendientes(UUID asistenteId, String motivo) {
+        int cancelados = agenda.cancelarPendientesDe(asistenteId, motivo);
+        if (cancelados > 0) {
+            log.info("schedule.cancelled asistenteId={} cantidad={} motivo={}",
+                    asistenteId, cancelados, motivo);
+        }
+        return cancelados;
+    }
+
+    /**
+     * Contexto de la persona y configuración de su evento. Ambos vienen de puertos de P2:
+     * P1 no consulta ni una tabla de dominio.
+     */
+    private Optional<ConfigYContexto> configuracionDe(UUID asistenteId) {
+        Optional<MessagingContext> contexto = contextos.loadForMessaging(asistenteId);
+        if (contexto.isEmpty()) {
+            log.warn("schedule.sin_contexto asistenteId={} (falta MessagingContextSource de P2)", asistenteId);
+            return Optional.empty();
+        }
+        String slug = contexto.get().evento().slug();
+        Optional<EventConfig> config = eventos.load(slug);
+        if (config.isEmpty()) {
+            log.warn("schedule.sin_config_evento asistenteId={} slug={}", asistenteId, slug);
+            return Optional.empty();
+        }
+        return Optional.of(new ConfigYContexto(config.get(), contexto.get()));
+    }
+
+    private record ConfigYContexto(EventConfig config, MessagingContext contexto) {
+    }
+}
