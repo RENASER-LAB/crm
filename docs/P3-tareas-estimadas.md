@@ -22,11 +22,11 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 |---|---|---|---|---|
 | D1.1 | Lista de asistentes con `resource()`: búsqueda con debounce, filtro por los 7 estados, paginación, badge de color por estado | `GET /api/asistentes`; es lo que se ve en el CP1 | 45 | ✅ |
 | D1.2 | Detalle: cabecera con estado y días, tabla de envíos (plantilla, `sendAt`, estado) y de escaneos (día, hora, modo `QR`/`MANUAL`) | `GET /api/asistentes/{id}`; base para reenviar QR y check-in manual del Día 2 | 45 | ✅ |
-| D1.3 | Ajustes locales en `core/settings`: `dispositivoId` (UUID persistido) y `staffUsuario` (nombre del staff) | El contrato los exige y no hay login; los pide el escaneo y el check-in manual | 20 | 🔄 store hecho, falta pantalla |
+| D1.3 | Ajustes locales: `dispositivoId` (UUID persistido), `staffUsuario` y estado de la cola, en `/ajustes` | El contrato los exige y no hay login; los pide el escaneo y el check-in manual | 20 | ✅ |
 | D1.4 | Selector de evento en la barra: `GET /api/eventos` | `eventoId` es el filtro de la lista y la ruta de métricas | 15 | ✅ cableado · ⏳ el endpoint devuelve vacío sin schema (P2) |
 | D1.5 | Panel de métricas: 5 tiles grandes (registrados, confirmados, dentro, no-show, respondieron) + tabla por día, auto-refresh 15 s, tipografía de proyector | `GET /api/eventos/{id}/metricas`; se proyecta en la demo | 60 | ✅ |
 | D1.6 | Escáner Día 1: cámara trasera con `html5-qrcode`, lectura del QR, pantalla completa sin scroll, auto-reset y toque para seguir; muestra el token crudo | Validar permisos de cámara y HTTPS en un celular real hoy, no el 15 | 60 | ✅ |
-| D1.7 | Prueba en celular por LAN con `npm run start:lan` (certificado autofirmado aceptado a mano) | Descubrir hoy los problemas de cámara/HTTPS | 20 | ⬜ |
+| D1.7 | Prueba en celular por LAN con `npm run start:lan` (certificado autofirmado aceptado a mano). Los QR de prueba salen de `npm run qr:prueba` | Descubrir hoy los problemas de cámara/HTTPS | 20 | ⬜ solo en dispositivo real |
 | D1.8 | CP1: apuntar al backend real de P2 en perfil `dev` y ver en la lista al asistente creado por `POST /api/intake` | Punto de control obligatorio de las 18:00 | 15 | ⏳ P2 |
 | D1.9 | Commit/merge a `main` (2.º del día) | Regla del equipo | 10 | ⬜ |
 
@@ -41,9 +41,9 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 | D2.5 | Lista local de tokens escaneados (por `t` del payload) con hora → amarillo local en el segundo escaneo | CP3: segundo escaneo del mismo QR → amarillo con hora, sin red | 20 | ✅ |
 | D2.6 | Pantalla de resultado: verde + NOMBRE + "PASA" / amarillo + "YA ENTRÓ a las HH:MM" / rojo + "NO VÁLIDO"; fondo completo, vibración, auto-reset en 2–3 s, **cero diálogos** | Legible a 2 metros con poca luz | 45 | ✅ hecho junto con D1.6 |
 | D2.7 | El servidor manda: si local dijo `VALIDO` y el servidor `YA_ESCANEADO`, mostrar la corrección y actualizar la lista local | Passback entre dispositivos | 20 | ✅ |
-| D2.8 | Consola: botón **reenviar QR** con selección de día, `POST /reenviar-qr` → `202` + aviso | Operación del staff | 25 | ⬜ |
-| D2.9 | Consola: **check-in manual** con motivo obligatorio (mín. 5 caracteres) + `staffUsuario`; botón deshabilitado sin motivo | Criterio de terminado n.º 5 | 30 | ⬜ |
-| D2.10 | Prueba modo avión completa: cargar con red → avión → escanear → cerrar app → reabrir → volver red → ver sync del lote | CP3 | 30 | ⬜ |
+| D2.8 | Consola: botón **reenviar QR** con selección de día, `POST /reenviar-qr` → `202` + aviso | Operación del staff | 25 | ✅ |
+| D2.9 | Consola: **check-in manual** con motivo obligatorio (mín. 5 caracteres) + `staffUsuario`; botón deshabilitado sin motivo | Criterio de terminado n.º 5 | 30 | ✅ |
+| D2.10 | Prueba modo avión completa: cargar con red → avión → escanear → cerrar app → reabrir → volver red → ver sync del lote | CP3 | 30 | ⬜ solo en dispositivo real |
 | D2.11 | Commits/merges 2× + PR revisado por otra área | Regla del equipo | 20 | ⬜ |
 
 ## Día 3 — 16 sep · ensayo
@@ -75,11 +75,29 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
   sin red la pantalla dice PASA sin nombre. El nombre llega cuando responde el
   servidor y queda guardado para el siguiente escaneo de ese mismo ticket.
 
+## Herramienta de apoyo
+
+`npm run qr:prueba` imprime en el terminal códigos QR firmados con Ed25519
+—válido, vencido y con la firma alterada— más la clave pública en los dos
+formatos. Sirve para probar el escáner antes de que P2 entregue los suyos, y
+para el ensayo del 16. Con `-- --guardar` reutiliza la misma clave entre
+corridas. La clave privada no se commitea.
+
 ## Pedidos a P2 (hoy)
 
 1. Controllers sembrados mergeados en `main` (hasta entonces: `npm run mock`).
 2. Schema de respuesta de `GET /api/eventos` en el contrato.
 3. `token` como `required` en `ScanResult` para correlacionar el lote.
+6. **`dias` del asistente con `{ diaEventoId, fecha }`, y `eventoId` en el
+   detalle.** Hoy `GET /api/asistentes/{id}` devuelve fechas sueltas, pero
+   `reenviar-qr` y `checkin/manual` piden `diaEventoId`. La UI lo resuelve
+   cruzando contra `porDia` de las métricas del evento activo, que es un rodeo:
+   obliga a tener un evento elegido y a pedir métricas para operar sobre una
+   persona. Con este cambio se borra `core/eventos/dias-store.ts` entero.
+7. **`format: uuid` en `Metricas.porDia[].diaEventoId`.** Es el único
+   `diaEventoId` del contrato sin formato, así que el mock genera la cadena
+   `"string"` ahí y luego rechaza esa misma cadena al enviarla a
+   `checkin/manual`. Bloquea probar esas dos acciones contra el mock.
 4. Formato exacto de `publicKey`: raw 32 bytes o SPKI DER; base64 estándar; y si el base64url del token lleva padding.
 5. Un token firmado de ejemplo + su clave pública para el test cruzado (D2.3).
 

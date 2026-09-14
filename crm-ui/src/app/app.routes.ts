@@ -15,6 +15,10 @@ export const routes: Routes = [
     loadComponent: () => import('./features/metrics/metrics-panel').then((m) => m.MetricsPanel),
   },
   {
+    path: 'ajustes',
+    loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),
+  },
+  {
     // Modo puerta: sin barra de navegación, pantalla completa.
     path: 'escaner',
     data: { fullscreen: true },
