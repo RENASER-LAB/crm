@@ -103,7 +103,7 @@ import { formatoDia, formatoFechaHora } from '../../shared/fechas';
     h2 { margin-bottom: var(--e-2); }
 
     .modo { font-size: 0.75rem; font-weight: 600; color: var(--texto-sec); }
-    .modo.manual { color: var(--puerta-warn); }
+    .modo.manual { color: var(--ambar-texto); }
   `,
 })
 export class AttendeeDetail {

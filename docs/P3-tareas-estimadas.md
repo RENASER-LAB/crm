@@ -25,7 +25,7 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 | D1.3 | Ajustes locales en `core/settings`: `dispositivoId` (UUID persistido) y `staffUsuario` (nombre del staff) | El contrato los exige y no hay login; los pide el escaneo y el check-in manual | 20 | 🔄 store hecho, falta pantalla |
 | D1.4 | Selector de evento en la barra: `GET /api/eventos` | `eventoId` es el filtro de la lista y la ruta de métricas | 15 | ✅ cableado · ⏳ el endpoint devuelve vacío sin schema (P2) |
 | D1.5 | Panel de métricas: 5 tiles grandes (registrados, confirmados, dentro, no-show, respondieron) + tabla por día, auto-refresh 15 s, tipografía de proyector | `GET /api/eventos/{id}/metricas`; se proyecta en la demo | 60 | ✅ |
-| D1.6 | Escáner Día 1: cámara trasera con `html5-qrcode`, lectura del QR, pantalla completa sin scroll, botón "siguiente"; muestra el token crudo | Validar permisos de cámara y HTTPS en un celular real hoy, no el 15 | 60 | ⬜ |
+| D1.6 | Escáner Día 1: cámara trasera con `html5-qrcode`, lectura del QR, pantalla completa sin scroll, auto-reset y toque para seguir; muestra el token crudo | Validar permisos de cámara y HTTPS en un celular real hoy, no el 15 | 60 | ✅ |
 | D1.7 | Prueba en celular por LAN con `npm run start:lan` (certificado autofirmado aceptado a mano) | Descubrir hoy los problemas de cámara/HTTPS | 20 | ⬜ |
 | D1.8 | CP1: apuntar al backend real de P2 en perfil `dev` y ver en la lista al asistente creado por `POST /api/intake` | Punto de control obligatorio de las 18:00 | 15 | ⏳ P2 |
 | D1.9 | Commit/merge a `main` (2.º del día) | Regla del equipo | 10 | ⬜ |
@@ -39,7 +39,7 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 | D2.3 | Fixture cruzado con P2: un token firmado por Java verificado por la UI; fijar en el contrato raw vs SPKI y padding del base64url | Es el error de integración más probable del proyecto | 20 | ⏳ P2 |
 | D2.4 | Cola offline `ScanQueue` en IndexedDB: persistir **antes** de enviar, `POST /api/checkin/scan` uno a uno, `POST /api/checkin/scan/lote` al evento `online`, reintentos, correlación por `token` | Cerrar la app a mitad de la cola no pierde ingresos | 75 | ⬜ |
 | D2.5 | Lista local de tokens escaneados (por `t` del payload) con hora → amarillo local en el segundo escaneo | CP3: segundo escaneo del mismo QR → amarillo con hora, sin red | 20 | ⬜ |
-| D2.6 | Pantalla de resultado: verde + NOMBRE + "PASA" / amarillo + "YA ENTRÓ a las HH:MM" / rojo + "NO VÁLIDO"; fondo completo, vibración, auto-reset en 2–3 s, **cero diálogos** | Legible a 2 metros con poca luz | 45 | ⬜ |
+| D2.6 | Pantalla de resultado: verde + NOMBRE + "PASA" / amarillo + "YA ENTRÓ a las HH:MM" / rojo + "NO VÁLIDO"; fondo completo, vibración, auto-reset en 2–3 s, **cero diálogos** | Legible a 2 metros con poca luz | 45 | ✅ hecho junto con D1.6 |
 | D2.7 | El servidor manda: si local dijo `VALIDO` y el servidor `YA_ESCANEADO`, mostrar la corrección y actualizar la lista local | Passback entre dispositivos | 20 | ⬜ |
 | D2.8 | Consola: botón **reenviar QR** con selección de día, `POST /reenviar-qr` → `202` + aviso | Operación del staff | 25 | ⬜ |
 | D2.9 | Consola: **check-in manual** con motivo obligatorio (mín. 5 caracteres) + `staffUsuario`; botón deshabilitado sin motivo | Criterio de terminado n.º 5 | 30 | ⬜ |
@@ -51,6 +51,18 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 | # | Tarea | Finalidad | Min |
 |---|---|---|---|
 | D3.1 | Ensayo completo ×2 con `demo-minutos`, sin tocar código; solo se corrige lo que falle en el ensayo | CP4 | 90 |
+
+## Decisiones tomadas en el escáner
+
+- **El amarillo lleva texto oscuro.** Un ámbar apagado con texto blanco se
+  confunde con el rojo a dos metros con poca luz. Cambiar también el color del
+  texto da una segunda señal además del fondo.
+- **En el estado amarillo manda "YA ENTRÓ a las HH:MM"**, no el nombre. Lo
+  urgente es que esa persona ya pasó; el nombre solo confirma de quién se trata.
+- **La cámara se apaga al salir de la pantalla** y se pide `wakeLock` mientras
+  se escanea: en la puerta la pantalla no puede dormirse entre persona y persona.
+- **El lector se pausa al primer acierto.** Un QR a la vista dispara la lectura
+  muchas veces por segundo; sin pausa se procesaría el mismo token decenas de veces.
 
 ## Pedidos a P2 (hoy)
 

@@ -49,12 +49,22 @@
   --peligro:    #b42318;
 
   /* ---- Tres estados de la puerta ----
-     Saturados y oscuros a propósito: van de fondo a pantalla completa con
-     texto blanco encima, y tienen que sobrevivir a un celular al 30 % de
-     brillo en un pasillo sin luz. */
-  --puerta-ok:   #15803d;
-  --puerta-warn: #b45309;
-  --puerta-bad:  #b42318;
+     Van de fondo a pantalla completa y tienen que sobrevivir a un celular al
+     30 % de brillo en un pasillo sin luz.
+
+     El amarillo es amarillo de verdad y lleva texto oscuro. Un ámbar apagado
+     con texto blanco se confunde con el rojo a dos metros, que es exactamente
+     la trampa que advierte docs/P3-consola-y-escaner.md. Al cambiar también
+     el color del texto, los tres estados se distinguen incluso de reojo. */
+  --puerta-ok:        #15803d;
+  --puerta-ok-texto:  #ffffff;
+  --puerta-warn:      #f59e0b;
+  --puerta-warn-texto:#18181b;
+  --puerta-bad:       #b42318;
+  --puerta-bad-texto: #ffffff;
+
+  /* El mismo ámbar como texto sobre blanco necesita ser mucho más oscuro. */
+  --ambar-texto: #92400e;
 
   /* ---- Espaciado ---- */
   --e-1: 0.25rem;
@@ -314,4 +324,18 @@ button.primary {
   &[data-estado="CANCELADO"]  { background: #fbeed0; color: #8a5a10; }
   &[data-estado="NO_SHOW"]    { background: #f8e6d5; color: #8a4718; }
   &[data-estado="BAJA"]       { background: #fbe1de; color: #9b2d21; }
+}
+
+/* ==================  Lector de QR  ==================
+   html5-qrcode monta su propio vídeo dentro del contenedor. Va aquí y no en
+   el componente porque los estilos de componente están encapsulados y no
+   alcanzan DOM que inyecta una librería. */
+#lector-qr {
+  video {
+    display: block;
+    width: 100% !important;
+    height: auto !important;
+  }
+  /* El borde punteado que dibuja la librería no pinta nada en una puerta. */
+  img[alt='Info icon'], #qr-shaded-region { display: none; }
 }
