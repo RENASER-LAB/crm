@@ -1,0 +1,66 @@
+openapi: 3.0.3
+info: { title: Agent Service, version: "1.0" }
+paths:
+  /health:
+    get: { responses: { '200': { description: OK } } }
+  /agent/invoke:
+    post:
+      summary: Spring precarga el contexto. El agente NO consulta la base. Timeout del cliente 5 s.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AgentRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AgentResult' } } } }
+  /agent/feedback/resumen:
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FeedbackRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FeedbackResult' } } } }
+components:
+  schemas:
+    Intencion:
+      type: string
+      description: Lista cerrada. No existe "otros".
+      enum: [CONFIRMAR_ASISTENCIA, CANCELAR_ASISTENCIA, ELEGIR_DIAS, CONSULTAR_UBICACION, CONSULTAR_HORARIO, REENVIAR_QR, DAR_FEEDBACK, SOLICITAR_BAJA, FUERA_DE_ALCANCE]
+    AgentRequest:
+      type: object
+      required: [thread_id, mensaje, contexto]
+      properties:
+        thread_id: { type: string, example: "evento-<id>-asistente-<id>" }
+        mensaje: { type: string }
+        contexto:
+          type: object
+          required: [asistente, evento, dias, inscripcion]
+          properties:
+            asistente: { type: object, properties: { id: { type: string }, nombre: { type: string } } }
+            evento: { type: object, properties: { id: { type: string }, slug: { type: string }, nombre: { type: string }, sede: { type: string } } }
+            dias: { type: array, items: { type: object, properties: { id: { type: string }, fecha: { type: string, format: date }, inicio: { type: string }, fin: { type: string } } } }
+            inscripcion: { type: object, properties: { estado: { type: string }, dias: { type: array, items: { type: string } } } }
+    Accion:
+      type: object
+      required: [tipo]
+      properties:
+        tipo: { type: string, enum: [CONFIRMAR_ASISTENCIA, CANCELAR_ASISTENCIA, REENVIAR_QR, SOLICITAR_BAJA, ELEGIR_DIAS] }
+        diaEventoId: { type: string }
+        dias: { type: array, items: { type: string } }
+    AgentResult:
+      type: object
+      required: [intencion, respuesta, acciones, handoff, confianza]
+      properties:
+        intencion: { $ref: '#/components/schemas/Intencion' }
+        respuesta: { type: string, description: "Vacía si handoff" }
+        acciones: { type: array, items: { $ref: '#/components/schemas/Accion' } }
+        handoff: { type: boolean }
+        confianza: { type: number, minimum: 0, maximum: 1 }
+    FeedbackRequest:
+      type: object
+      required: [evento_slug, respuestas]
+      properties:
+        evento_slug: { type: string }
+        respuestas:
+          type: array
+          items: { type: object, properties: { asistente_id: { type: string }, calificacion: { type: integer, minimum: 1, maximum: 5 }, bien: { type: string }, mejorar: { type: string } } }
+    FeedbackResult:
+      type: object
+      properties:
+        resumen_md: { type: string }
+        temas: { type: array, items: { type: object, properties: { nombre: { type: string }, menciones: { type: integer }, sentimiento: { type: string, enum: [POSITIVO, NEUTRO, NEGATIVO] } } } }
+        escrito_en: { type: string, example: "vault/resumenes/<slug>/<fecha>.md" }

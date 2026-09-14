@@ -1,0 +1,154 @@
+openapi: 3.0.3
+info: { title: CRM Eventos API, version: "1.0" }
+paths:
+  /api/intake:
+    post:
+      summary: Registro desde la landing (idempotente por telefono+evento)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/IntakeRequest' }
+      responses:
+        '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/IntakeResponse' } } } }
+        '200': { description: Ya existía, content: { application/json: { schema: { $ref: '#/components/schemas/IntakeResponse' } } } }
+        '400': { description: Validación }
+        '422': { description: SIN_CONSENTIMIENTO | SUPRIMIDO | REGISTRO_CERRADO, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorCode' } } } }
+  /api/eventos:
+    get: { summary: Lista de eventos, responses: { '200': { description: OK } } }
+  /api/eventos/{id}/metricas:
+    get:
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Metricas' } } } }
+  /api/asistentes:
+    get:
+      parameters:
+        - { name: eventoId, in: query, schema: { type: string, format: uuid } }
+        - { name: q, in: query, schema: { type: string } }
+        - { name: estado, in: query, schema: { $ref: '#/components/schemas/Estado' } }
+        - { name: page, in: query, schema: { type: integer, default: 0 } }
+        - { name: size, in: query, schema: { type: integer, default: 50 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AsistentePage' } } } }
+  /api/asistentes/{id}:
+    get:
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AsistenteDetalle' } } } }
+  /api/asistentes/{id}/reenviar-qr:
+    post:
+      parameters: [ { name: id, in: path, required: true, schema: { type: string, format: uuid } } ]
+      requestBody: { content: { application/json: { schema: { type: object, required: [diaEventoId], properties: { diaEventoId: { type: string, format: uuid } } } } } }
+      responses: { '202': { description: Encolado. Invalida el ticket anterior } }
+  /api/checkin/clave-publica:
+    get:
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: object, properties: { alg: { type: string, enum: [Ed25519] }, publicKey: { type: string, description: base64 } } } } } }
+  /api/checkin/scan:
+    post:
+      summary: Siempre 200; el resultado va en el cuerpo
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ScanRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ScanResult' } } } }
+  /api/checkin/scan/lote:
+    post:
+      summary: Sincronización de la cola offline del escáner
+      requestBody: { required: true, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ScanRequest' } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/ScanResult' } } } } }
+  /api/checkin/manual:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [asistenteId, diaEventoId, motivo, staffUsuario]
+              properties:
+                asistenteId: { type: string, format: uuid }
+                diaEventoId: { type: string, format: uuid }
+                motivo: { type: string, minLength: 5 }
+                staffUsuario: { type: string }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ScanResult' } } } }
+components:
+  schemas:
+    Estado: { type: string, enum: [REGISTRADO, CONFIRMADO, ASISTIO, RESPONDIO, CANCELADO, NO_SHOW, BAJA] }
+    ErrorCode:
+      type: object
+      properties: { code: { type: string, enum: [SIN_CONSENTIMIENTO, SUPRIMIDO, REGISTRO_CERRADO] }, message: { type: string } }
+    IntakeRequest:
+      type: object
+      required: [eventoSlug, nombre, telefono, consentimiento]
+      properties:
+        eventoSlug: { type: string }
+        nombre: { type: string }
+        telefono: { type: string, description: E.164, example: "+51999888777" }
+        email: { type: string, format: email }
+        dias: { type: array, items: { type: string, format: date } }
+        consentimiento:
+          type: object
+          required: [aceptado, textoVersion, textoAceptado, canalOrigen]
+          properties:
+            aceptado: { type: boolean }
+            textoVersion: { type: string }
+            textoAceptado: { type: string }
+            ip: { type: string }
+            canalOrigen: { type: string, enum: [LANDING, CTWA, IMPORTACION] }
+        origen:
+          type: object
+          properties: { utm_source: { type: string }, ctwa_clid: { type: string, nullable: true } }
+    IntakeResponse:
+      type: object
+      properties:
+        asistenteId: { type: string, format: uuid }
+        estado: { $ref: '#/components/schemas/Estado' }
+        diasInscritos: { type: array, items: { type: string, format: uuid } }
+    AsistenteResumen:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        telefonoEnmascarado: { type: string, example: "+51 9** *** 777" }
+        estado: { $ref: '#/components/schemas/Estado' }
+        dias: { type: array, items: { type: string, format: date } }
+        ultimoContacto: { type: string, format: date-time, nullable: true }
+    AsistentePage:
+      type: object
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/AsistenteResumen' } }
+        total: { type: integer }
+    AsistenteDetalle:
+      allOf:
+        - $ref: '#/components/schemas/AsistenteResumen'
+        - type: object
+          properties:
+            envios: { type: array, items: { type: object, properties: { plantilla: { type: string }, sendAt: { type: string, format: date-time }, estado: { type: string } } } }
+            escaneos: { type: array, items: { type: object, properties: { diaEventoId: { type: string, format: uuid }, escaneadoEn: { type: string, format: date-time }, modo: { type: string, enum: [QR, MANUAL] } } } }
+    ScanRequest:
+      type: object
+      required: [token, dispositivoId, escaneadoEn]
+      properties:
+        token: { type: string, description: "base64url(payload).base64url(firma) — ver ticket-format.md" }
+        dispositivoId: { type: string }
+        escaneadoEn: { type: string, format: date-time }
+    ScanResult:
+      type: object
+      required: [resultado]
+      properties:
+        token: { type: string }
+        resultado: { type: string, enum: [VALIDO, YA_ESCANEADO, VENCIDO, INVALIDO] }
+        nombre: { type: string }
+        diaEventoId: { type: string, format: uuid }
+        primerEscaneo: { type: string, format: date-time }
+    Metricas:
+      type: object
+      properties:
+        registrados: { type: integer }
+        confirmados: { type: integer }
+        escaneados: { type: integer }
+        noShow: { type: integer }
+        respondieron: { type: integer }
+        porDia: { type: array, items: { type: object, properties: { diaEventoId: { type: string }, fecha: { type: string, format: date }, inscritos: { type: integer }, escaneados: { type: integer } } } }
