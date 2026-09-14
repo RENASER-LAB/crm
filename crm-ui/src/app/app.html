@@ -1,19 +1,30 @@
+<a class="saltar" href="#contenido">Saltar al contenido</a>
+
 @if (!fullscreen()) {
   <header class="topbar">
-    <span class="brand">Renaser CRM</span>
+    <a class="marca" routerLink="/asistentes">
+      <span class="marca-icono" aria-hidden="true">R</span>
+      <span class="marca-texto">Renaser <b>CRM</b></span>
+    </a>
+
     <nav>
       <a routerLink="/asistentes" routerLinkActive="active">Asistentes</a>
       <a routerLink="/metricas" routerLinkActive="active">Métricas</a>
-      <a routerLink="/escaner" routerLinkActive="active">Escáner</a>
+      <a routerLink="/escaner" routerLinkActive="active" class="puerta">Escáner</a>
     </nav>
-    <select class="eventos" [value]="eventoId() ?? ''" (change)="elegirEvento($any($event.target).value)">
-      <option value="">Todos los eventos</option>
-      @for (e of eventos.value(); track e.id) {
-        <option [value]="e.id">{{ e.nombre }}</option>
-      }
-    </select>
+
+    <label class="selector">
+      <span class="sr-only">Evento</span>
+      <select [value]="eventoId() ?? ''" (change)="elegirEvento($any($event.target).value)">
+        <option value="">Todos los eventos</option>
+        @for (e of eventos.value(); track e.id) {
+          <option [value]="e.id">{{ e.nombre }}</option>
+        }
+      </select>
+    </label>
   </header>
 }
-<main [class.fullscreen]="fullscreen()">
+
+<main id="contenido" [class.fullscreen]="fullscreen()">
   <router-outlet />
 </main>

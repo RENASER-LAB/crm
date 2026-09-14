@@ -12,54 +12,133 @@ const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESP
   selector: 'app-attendee-list',
   imports: [RouterLink],
   template: `
-    <section>
+    <header class="page-head">
       <h1>Asistentes</h1>
-      <div class="filters">
-        <input type="search" placeholder="Buscar por nombre o teléfono" (input)="buscar($any($event.target).value)" />
-        <select (change)="filtrarEstado($any($event.target).value)">
-          <option value="">Todos los estados</option>
-          @for (e of estados; track e) {
-            <option [value]="e">{{ e }}</option>
-          }
-        </select>
-      </div>
-
-      @if (pagina.isLoading()) {
-        <p class="muted">Cargando…</p>
-      }
-      @if (pagina.error()) {
-        <p class="error">No se pudo cargar la lista. ¿Está corriendo el backend o <code>npm run mock</code>?</p>
-      }
       @if (pagina.value(); as p) {
-        <div class="tabla"><table>
-          <thead>
-            <tr><th>Nombre</th><th>Teléfono</th><th>Estado</th><th>Días</th><th>Último contacto</th></tr>
-          </thead>
-          <tbody>
-            @for (a of p.items; track a.id) {
-              <tr>
-                <td><a [routerLink]="['/asistentes', a.id]">{{ a.nombre }}</a></td>
-                <td>{{ a.telefonoEnmascarado }}</td>
-                <td><span class="badge" [attr.data-estado]="a.estado">{{ a.estado }}</span></td>
-                <td>{{ dias(a.dias) }}</td>
-                <td>{{ fechaHora(a.ultimoContacto) }}</td>
-              </tr>
-            } @empty {
-              <tr><td colspan="5" class="muted">Sin asistentes para este filtro.</td></tr>
-            }
-          </tbody>
-        </table></div>
-        <footer class="pager">
-          <button (click)="page.set(page() - 1)" [disabled]="page() === 0">Anterior</button>
-          <span>Página {{ page() + 1 }} de {{ totalPaginas() }} · {{ p.total }} en total</span>
-          <button (click)="page.set(page() + 1)" [disabled]="page() + 1 >= totalPaginas()">Siguiente</button>
-        </footer>
+        <span class="conteo num">{{ p.total }}</span>
       }
-    </section>
+    </header>
+
+    <div class="filtros">
+      <input
+        type="search"
+        placeholder="Buscar por nombre o teléfono"
+        [value]="q()"
+        (input)="buscar($any($event.target).value)"
+      />
+      <select [value]="estado() ?? ''" (change)="filtrarEstado($any($event.target).value)">
+        <option value="">Todos los estados</option>
+        @for (e of estados; track e) {
+          <option [value]="e">{{ e }}</option>
+        }
+      </select>
+      @if (hayFiltros()) {
+        <button (click)="limpiar()">Limpiar</button>
+      }
+    </div>
+
+    <div class="card">
+      @if (pagina.error()) {
+        <p class="vacio error">
+          No se pudo cargar la lista.<br />
+          <span class="muted">¿Está corriendo el backend, o <code>npm run mock</code>?</span>
+        </p>
+      } @else {
+        <div class="tabla">
+          <table>
+            <thead>
+              <tr>
+                <th>Nombre</th>
+                <th>Teléfono</th>
+                <th>Estado</th>
+                <th>Días</th>
+                <th>Último contacto</th>
+              </tr>
+            </thead>
+            <tbody>
+              <!-- Esqueleto: mantiene la altura de la tabla para que el filtro no salte. -->
+              @if (pagina.isLoading()) {
+                @for (f of esqueleto; track f) {
+                  <tr class="skel">
+                    <td><span></span></td><td><span></span></td>
+                    <td><span></span></td><td><span></span></td><td><span></span></td>
+                  </tr>
+                }
+              } @else if (pagina.value(); as p) {
+                @for (a of p.items; track a.id) {
+                  <tr>
+                    <td><a [routerLink]="['/asistentes', a.id]">{{ a.nombre }}</a></td>
+                    <td class="num">{{ a.telefonoEnmascarado }}</td>
+                    <td><span class="badge" [attr.data-estado]="a.estado">{{ a.estado }}</span></td>
+                    <td class="muted">{{ dias(a.dias) }}</td>
+                    <td class="muted">{{ fechaHora(a.ultimoContacto) }}</td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="5" class="vacio">
+                      @if (hayFiltros()) {
+                        Ningún asistente coincide con el filtro.
+                      } @else {
+                        Todavía no hay asistentes registrados.
+                      }
+                    </td>
+                  </tr>
+                }
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </div>
+
+    @if (totalPaginas() > 1) {
+      <footer class="pager">
+        <button (click)="page.set(page() - 1)" [disabled]="page() === 0">Anterior</button>
+        <span class="muted num">Página {{ page() + 1 }} de {{ totalPaginas() }}</span>
+        <button (click)="page.set(page() + 1)" [disabled]="page() + 1 >= totalPaginas()">Siguiente</button>
+      </footer>
+    }
   `,
   styles: `
-    .filters { display: flex; gap: 0.5rem; margin-bottom: 1rem; input { flex: 1; } }
-    .pager { display: flex; align-items: center; gap: 1rem; padding: 0.75rem 0; }
+    .conteo {
+      margin-left: auto;
+      padding: 0.1rem 0.6rem;
+      border-radius: var(--r-full);
+      background: var(--c-200);
+      color: var(--c-700);
+      font-size: 0.8125rem;
+      font-weight: 600;
+    }
+
+    .filtros {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--e-2);
+      margin-bottom: var(--e-3);
+      input { flex: 1 1 18rem; }
+    }
+
+    .pager {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: var(--e-4);
+      padding: var(--e-4) 0 0;
+      font-size: 0.875rem;
+    }
+
+    /* Barras grises que ocupan el lugar de la fila mientras carga. */
+    .skel span {
+      display: block;
+      height: 0.8rem;
+      border-radius: var(--r-sm);
+      background: var(--c-200);
+      animation: latido 1.2s ease-in-out infinite;
+    }
+    @keyframes latido { 50% { opacity: 0.45; } }
+    @media (prefers-reduced-motion: reduce) {
+      .skel span { animation: none; }
+    }
   `,
 })
 export class AttendeeList {
@@ -68,6 +147,8 @@ export class AttendeeList {
   private debounce?: ReturnType<typeof setTimeout>;
 
   protected readonly estados = ESTADOS;
+  protected readonly esqueleto = Array.from({ length: 6 }, (_, i) => i);
+
   protected readonly q = signal('');
   protected readonly estado = signal<Estado | undefined>(undefined);
   protected readonly page = signal(0);
@@ -84,15 +165,17 @@ export class AttendeeList {
     loader: ({ params }) => this.api.invoke(apiAsistentesGet, params),
   });
 
+  protected readonly hayFiltros = computed(() => this.q() !== '' || this.estado() !== undefined);
+
+  protected readonly totalPaginas = computed(() =>
+    Math.max(1, Math.ceil((this.pagina.value()?.total ?? 0) / this.size)),
+  );
+
   protected readonly fechaHora = formatoFechaHora;
 
   protected dias(dias?: Array<string>): string {
     return dias?.length ? dias.map(formatoDia).join(' · ') : '—';
   }
-
-  protected readonly totalPaginas = computed(() =>
-    Math.max(1, Math.ceil((this.pagina.value()?.total ?? 0) / this.size)),
-  );
 
   protected buscar(valor: string): void {
     clearTimeout(this.debounce);
@@ -105,5 +188,12 @@ export class AttendeeList {
   protected filtrarEstado(valor: string): void {
     this.page.set(0);
     this.estado.set((valor || undefined) as Estado | undefined);
+  }
+
+  protected limpiar(): void {
+    clearTimeout(this.debounce);
+    this.page.set(0);
+    this.q.set('');
+    this.estado.set(undefined);
   }
 }
