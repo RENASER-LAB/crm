@@ -1,0 +1,65 @@
+# Persona 3 — Tareas con finalidad y estimación
+
+> Desglose ejecutable de `P3-consola-y-escaner.md`. Las rutas y campos salen de `contracts/openapi-crm.yaml`; donde un doc viejo (01/02/05/10) diga otra cosa, gana el contrato.
+> Estimaciones en minutos de trabajo enfocado. ✅ hecho · 🔄 en curso · ⬜ pendiente · ⏳ depende de otro.
+
+## Hora 0 — 14 sep · ~75 min
+
+| # | Tarea | Finalidad | Min | Estado |
+|---|---|---|---|---|
+| H0.1 | Angular 22 en `crm-ui/` + `@angular/pwa` + deps (`html5-qrcode`, `@noble/ed25519`, `idb`) | Base del proyecto; el service worker es lo que permite reabrir la app sin red en la puerta | 20 | ✅ |
+| H0.2 | Cliente `core/api/` generado con `ng-openapi-gen` + script `npm run api:gen` | Cumplir la regla "no se escribe a mano"; regenerar cuando P2 cambie el contrato | 10 | ✅ |
+| H0.3 | `proxy.conf.json` (`/api` → `:8080`), `npm run start:lan` (HTTPS, cámara en celular), `npm run mock` (Prism) | Trabajar sin CORS y sin esperar los controllers de P2 | 10 | ✅ |
+| H0.4 | Shell: `HttpClient`, rutas lazy (`/asistentes`, `/asistentes/:id`, `/metricas`, `/escaner` fullscreen), layout, idioma es | Estructura de features con un dueño único por carpeta | 20 | ✅ |
+| H0.5 | Verificación: `ng build` verde y `ng serve` + mock listando asistentes | CP0: el proceso arranca y habla con el contrato | 10 | ✅ |
+| H0.6 | Commit en `Andy` y primer PR a `main` | Regla del equipo: merge 2 veces al día | 5 | ⬜ |
+
+## Día 1 — 14 sep · meta CP1 18:00 · ~300 min
+
+Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace después del CP1, en la noche.
+
+| # | Tarea | Finalidad | Min | Estado |
+|---|---|---|---|---|
+| D1.1 | Lista de asistentes con `resource()`: búsqueda con debounce, filtro por los 7 estados, paginación, badge de color por estado | `GET /api/asistentes`; es lo que se ve en el CP1 | 45 | 🔄 |
+| D1.2 | Detalle: cabecera con estado y días, tabla de envíos (plantilla, `sendAt`, estado) y de escaneos (día, hora, modo `QR`/`MANUAL`) | `GET /api/asistentes/{id}`; base para reenviar QR y check-in manual del Día 2 | 45 | ⬜ |
+| D1.3 | Ajustes locales en `core/settings`: `dispositivoId` (UUID persistido) y `staffUsuario` (nombre del staff) | El contrato los exige y no hay login; los pide el escaneo y el check-in manual | 20 | ⬜ |
+| D1.4 | Selector de evento en la barra: `GET /api/eventos` | `eventoId` es el filtro de la lista y la ruta de métricas. El contrato no tiene schema para este endpoint: **pedirlo a P2** | 15 | ⏳ P2 |
+| D1.5 | Panel de métricas: 5 tiles grandes (registrados, confirmados, dentro, no-show, respondieron) + tabla por día, auto-refresh 15 s, tipografía de proyector | `GET /api/eventos/{id}/metricas`; se proyecta en la demo | 60 | ⬜ |
+| D1.6 | Escáner Día 1: cámara trasera con `html5-qrcode`, lectura del QR, pantalla completa sin scroll, botón "siguiente"; muestra el token crudo | Validar permisos de cámara y HTTPS en un celular real hoy, no el 15 | 60 | ⬜ |
+| D1.7 | Prueba en celular por LAN con `npm run start:lan` (certificado autofirmado aceptado a mano) | Descubrir hoy los problemas de cámara/HTTPS | 20 | ⬜ |
+| D1.8 | CP1: apuntar al backend real de P2 en perfil `dev` y ver en la lista al asistente creado por `POST /api/intake` | Punto de control obligatorio de las 18:00 | 15 | ⏳ P2 |
+| D1.9 | Commit/merge a `main` (2.º del día) | Regla del equipo | 10 | ⬜ |
+
+## Día 2 — 15 sep · meta CP3 19:00 · ~370 min
+
+| # | Tarea | Finalidad | Min | Estado |
+|---|---|---|---|---|
+| D2.1 | `TicketVerifier`: split por `.`, base64url → bytes, Ed25519 con Web Crypto y fallback `@noble/ed25519`, comprobar `e > now`; tests unitarios con un vector conocido | La puerta valida sin internet (`ticket-format.md`) | 60 | ⬜ |
+| D2.2 | `PublicKeyStore`: `GET /api/checkin/clave-publica` al arrancar con red, cache en IndexedDB, aviso visible si no hay clave | Sin clave cacheada no hay validación offline | 25 | ⬜ |
+| D2.3 | Fixture cruzado con P2: un token firmado por Java verificado por la UI; fijar en el contrato raw vs SPKI y padding del base64url | Es el error de integración más probable del proyecto | 20 | ⏳ P2 |
+| D2.4 | Cola offline `ScanQueue` en IndexedDB: persistir **antes** de enviar, `POST /api/checkin/scan` uno a uno, `POST /api/checkin/scan/lote` al evento `online`, reintentos, correlación por `token` | Cerrar la app a mitad de la cola no pierde ingresos | 75 | ⬜ |
+| D2.5 | Lista local de tokens escaneados (por `t` del payload) con hora → amarillo local en el segundo escaneo | CP3: segundo escaneo del mismo QR → amarillo con hora, sin red | 20 | ⬜ |
+| D2.6 | Pantalla de resultado: verde + NOMBRE + "PASA" / amarillo + "YA ENTRÓ a las HH:MM" / rojo + "NO VÁLIDO"; fondo completo, vibración, auto-reset en 2–3 s, **cero diálogos** | Legible a 2 metros con poca luz | 45 | ⬜ |
+| D2.7 | El servidor manda: si local dijo `VALIDO` y el servidor `YA_ESCANEADO`, mostrar la corrección y actualizar la lista local | Passback entre dispositivos | 20 | ⬜ |
+| D2.8 | Consola: botón **reenviar QR** con selección de día, `POST /reenviar-qr` → `202` + aviso | Operación del staff | 25 | ⬜ |
+| D2.9 | Consola: **check-in manual** con motivo obligatorio (mín. 5 caracteres) + `staffUsuario`; botón deshabilitado sin motivo | Criterio de terminado n.º 5 | 30 | ⬜ |
+| D2.10 | Prueba modo avión completa: cargar con red → avión → escanear → cerrar app → reabrir → volver red → ver sync del lote | CP3 | 30 | ⬜ |
+| D2.11 | Commits/merges 2× + PR revisado por otra área | Regla del equipo | 20 | ⬜ |
+
+## Día 3 — 16 sep · ensayo
+
+| # | Tarea | Finalidad | Min |
+|---|---|---|---|
+| D3.1 | Ensayo completo ×2 con `demo-minutos`, sin tocar código; solo se corrige lo que falle en el ensayo | CP4 | 90 |
+
+## Pedidos a P2 (hoy)
+
+1. Controllers sembrados mergeados en `main` (hasta entonces: `npm run mock`).
+2. Schema de respuesta de `GET /api/eventos` en el contrato.
+3. `token` como `required` en `ScanResult` para correlacionar el lote.
+4. Formato exacto de `publicKey`: raw 32 bytes o SPKI DER; base64 estándar; y si el base64url del token lleva padding.
+5. Un token firmado de ejemplo + su clave pública para el test cruzado (D2.3).
+
+## Terminado cuando
+
+1. `npm run api:gen` deja `core/api/` sin cambios y compila · 2. El lector valida con modo avión · 3. Los tres estados se distinguen a dos metros · 4. Cerrar la app a mitad de la cola no pierde ingresos · 5. Check-in manual sin motivo es imposible desde la UI.

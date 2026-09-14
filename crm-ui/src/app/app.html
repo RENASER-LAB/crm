@@ -1,0 +1,13 @@
+@if (!fullscreen()) {
+  <header class="topbar">
+    <span class="brand">Renaser CRM</span>
+    <nav>
+      <a routerLink="/asistentes" routerLinkActive="active">Asistentes</a>
+      <a routerLink="/metricas" routerLinkActive="active">Métricas</a>
+      <a routerLink="/escaner" routerLinkActive="active">Escáner</a>
+    </nav>
+  </header>
+}
+<main [class.fullscreen]="fullscreen()">
+  <router-outlet />
+</main>
