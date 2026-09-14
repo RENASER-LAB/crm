@@ -1,0 +1,93 @@
+# Bitácora de agent-service (P4)
+
+Una entrada por día de trabajo: qué se hizo, cómo se verificó, qué se decidió y qué queda. Después, el mapa de **cómo crece** esta parte y el **backlog de mejoras**. Se actualiza al cerrar cada sesión; lo que no está aquí, no pasó.
+
+---
+
+## 2026-09-14 — Día 1: del cero al servicio verificado
+
+**Avance**
+- Servicio completo: `GET /health`, `POST /agent/invoke`, `POST /agent/feedback/resumen` (contrato `contracts/openapi-agent.yaml`).
+- Grafo `chatbot`: `input_guard → clasificar → router → conocimiento | accion | feedback | handoff → output_guard`.
+- Grafo `feedback`: `estadisticas → analizar → redactar → escribir` (nota en `vault/resumenes/<slug>/<fecha>.md`).
+- Memoria por `thread_id` en Postgres (esquema `langgraph`, usuario `agent_app`) con fallback a RAM.
+- 39 tests con dobles (sin red), `evals/` (30 casos + runner local/LangSmith), `langgraph.json` para Studio, `scripts/demo.sh`.
+- Docs: `README.md` (operación), `docs/langgraph-explicado.md` (cómo funciona, con historia), esta bitácora.
+
+**Verificado (no en teoría)**
+- Los 6 criterios de "Terminado cuando" de `docs/P4`: servicio real sin clave responde `FUERA_DE_ALCANCE` en 44 ms · sede del contexto en "¿dónde es?" · restaurante ⇒ handoff · "ya no voy" propone `CANCELAR_ASISTENCIA` sin ejecutar · dos turnos comparten hilo (6 checkpoints en `langgraph.checkpoints`) · `schemas.py` vs YAML con test.
+- `agent_app` recibe `permission denied for schema crm`.
+- `langgraph dev` registra `chatbot` y `feedback`.
+
+**Decisiones**
+- **DeepSeek** (`deepseek:deepseek-flash`) para el chatbot: clasificar 9 casillas no justifica un modelo caro. Proveedor conmutable por `AGENT_LLM_MODEL`; `langchain-anthropic` instalado por si acaso. Thinking de DeepSeek apagado (viene en `high` por defecto; rompería los 5 s).
+- Estructura por agente (`agents/chatbot/`, `agents/feedback/`) en vez del layout plano de `docs/13`: el servicio es un motor de agentes. Mapa en README.
+- `ELEGIR_DIAS` va a `nodo_accion` (según `docs/P4` día 2 y el `Accion` del contrato), no a `conocimiento` como dibuja `docs/12` §4.
+- Las respuestas de acciones **reconocen, no afirman** ("recibimos tu solicitud de cancelar"): P2 puede rechazar la acción.
+- Presupuesto escalonado: modelo 3.5 s < grafo 4.5 s < Spring 5 s. Reintentos del SDK en 0.
+- `AGENT_HOST=127.0.0.1` por defecto (red privada, `docs/09`).
+- Estado del grafo siempre en JSON plano (`model_dump(mode="json")`): bug encontrado al capturar trazas — LangGraph avisaba de un Enum sin registrar en el checkpoint.
+- Solo se toca `agent-service/`. Fuera de ahí solo la sección `# agent-service` de `.env.example` (pendiente de decidir si va en el PR).
+
+**Desvíos respecto a los docs (avisar al equipo)**
+- `docs/P4` y `docs/12` dicen `claude-opus-5` + SDK `anthropic`: se usa DeepSeek vía LangChain. Actualizar la línea en `docs/P4` cuando se pueda.
+- Layout por paquetes; `src/event_agent/graph.py` no existe en la raíz del paquete.
+- Evals y LangSmith existen pero **apagados por defecto** (`docs/12` §7 los deja fuera del 16).
+
+**Pendiente**
+- [ ] Clave en `agent-service/.env` → `uv run python evals/run.py` (meta: ≥ 27/30) → `./scripts/demo.sh`.
+- [ ] Prueba punta a punta con P1 (día 2).
+- [ ] Decidir trazas en demo: apagadas, o `LANGSMITH_HIDE_INPUTS=true`.
+- [ ] Pedir a P1 revisar las 9 frases de `responses.py` (él es dueño de todo lo que sale).
+
+Commits: `35b315f` (servicio), `db671a8` (fix JSON), `9a7e371` (merge main). Rama `ricardo`.
+
+---
+
+## Cómo crece esta parte
+
+### Crece sin fricción (está diseñado para eso)
+
+| Agregar… | Qué se toca | Red de seguridad |
+|---|---|---|
+| Una intención | enum del contrato + `schemas.py` + línea en `prompts.py` + fila en `RUTAS` + plantilla + nota en el vault | sin ruta ⇒ el servicio no arranca; sin enum ⇒ falla el test de espejo |
+| Un agente | paquete en `agents/` + `armar_<nombre>` en `registry.py` + línea en `langgraph.json` | no toca a los agentes existentes |
+| Otro proveedor de modelo | `AGENT_LLM_MODEL` | correr `evals/run.py` |
+| Otra fuente de conocimiento | adaptador que cumpla `Conocimiento` (2 métodos) | los nodos no cambian |
+| Una regla en las barreras | función en `guards.py` + test | — |
+| Más instancias del servicio | nada (stateless; memoria en Postgres) | el fallback a RAM no se comparte |
+
+### Crece, pero pide diseño
+
+1. **Diálogos con huecos** (varios datos en varios mensajes): hoy cada mensaje es un turno; no hay estado `pendiente`. Añadir clave al estado + nodo que la resuelva.
+2. **Datos que Spring no manda**: cambiar el contrato (`contexto`) con P1/P2, o herramientas hacia Spring (después del 16).
+3. **Más de una llamada al modelo por mensaje**: come presupuesto. Regla: una llamada; lo demás determinista.
+4. **Números fijos en plantillas nuevas**: el `output_guard` los bloquea (`dato_no_respaldado`). El dato debe venir del contexto o del vault.
+5. **Memoria sin límite**: `messages` acumula y nadie limpia el esquema `langgraph`. Falta política de retención por evento.
+6. **Dos mensajes simultáneos del mismo hilo**: sin bloqueo por `thread_id`. Si aparece, `asyncio.Lock` por hilo en la ruta.
+7. **Feedback con cientos de respuestas**: un solo prompt; "menciones" es estimación. Map-reduce cuando haya volumen.
+8. **Textos en código**: marketing no los edita; moverlos al vault requiere cambiar `contracts/vault-schema.md` (P2).
+
+### No se puede, y es a propósito
+
+- Que el bot converse libremente o responda temas sin casilla (política de Meta + las tres barreras). Lo nuevo cabe en *clasificar → plantilla* o no va por WhatsApp.
+- Modelos sin salida estructurada: el clasificador los descarta; los evals lo delatan.
+
+---
+
+## Backlog de mejoras
+
+**Antes del 16** (baratas, con retorno)
+- [ ] Evals con la clave real; afinar prompt solo si baja de ~90 %.
+- [ ] Ensayo con `scripts/demo.sh` (servidor + Postgres arriba).
+- [ ] Trazas: decidir apagadas o con `LANGSMITH_HIDE_INPUTS`.
+
+**Después del 16** (cada una, un issue)
+- [ ] Plantillas de `responses.py` al vault (con P2: esquema).
+- [ ] Estado `pendiente` para diálogos con huecos.
+- [ ] Retención del esquema `langgraph` (borrar hilos al cerrar el evento).
+- [ ] Un modelo por agente en settings → paso previo al supervisor (orquestador fuerte, trabajadores baratos).
+- [ ] Feedback map-reduce (clasificar cada respuesta y sumar).
+- [ ] `pytest` en CI; validación del frontmatter del vault contra JSON Schema (con P2).
+- [ ] Token compartido en la API por si algún día sale de la red privada.
+- [ ] `variable_de_clave()`: fila para `google_genai` (`GOOGLE_API_KEY`) cuando se use.

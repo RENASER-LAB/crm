@@ -1,0 +1,19 @@
+# Perfil dev: Postgres de docker-compose (puerto host 5434), sembrado idempotente del evento
+# demo y claves de ticket generadas y persistidas si no vienen por entorno.
+spring:
+  jpa:
+    properties:
+      hibernate.format_sql: true
+
+renaser:
+  seed:
+    enabled: true
+    # Nota del vault desde la que se siembra el evento (vault/eventos/<slug>.md).
+    slug: demo
+  noshow:
+    cron: "0 * * * * *"
+
+logging:
+  level:
+    com.renaser.crm: DEBUG
+    org.flywaydb: INFO

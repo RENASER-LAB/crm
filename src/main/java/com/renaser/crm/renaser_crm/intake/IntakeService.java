@@ -1,0 +1,212 @@
+package com.renaser.crm.renaser_crm.intake;
+
+import com.renaser.crm.renaser_crm.attendee.Asistente;
+import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.attendee.DiaEvento;
+import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
+import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.renaser.crm.renaser_crm.attendee.EventoRepository;
+import com.renaser.crm.renaser_crm.attendee.InscripcionDia;
+import com.renaser.crm.renaser_crm.attendee.InscripcionDiaRepository;
+import com.renaser.crm.renaser_crm.consent.Consentimiento;
+import com.renaser.crm.renaser_crm.consent.ConsentimientoRepository;
+import com.renaser.crm.renaser_crm.consent.SupresionGlobalRepository;
+import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import com.renaser.crm.renaser_crm.shared.TelefonoNormalizador;
+import com.renaser.crm.renaser_crm.shared.audit.Acciones;
+import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
+import com.renaser.crm.renaser_crm.shared.dto.CodigoError;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
+import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Registro desde la landing.
+ *
+ * <p>Invariantes:
+ * <ul>
+ *   <li><b>Sin consentimiento no hay asistente</b>: se comprueba antes y ambas filas se escriben en
+ *       la misma transacción, así que un fallo al guardar el consentimiento deja cero asistentes.</li>
+ *   <li><b>Idempotente</b> por {@code (telefono_normalizado, evento_id)}: el segundo POST idéntico
+ *       devuelve {@code 200} con el mismo id.</li>
+ *   <li><b>La supresión gana</b>: un teléfono dado de baja no se puede volver a registrar
+ *       ({@code 422 SUPRIMIDO}), en este evento ni en otro.</li>
+ * </ul>
+ */
+@Service
+public class IntakeService {
+
+    private static final Logger log = LoggerFactory.getLogger(IntakeService.class);
+    private static final String ACTOR = "intake";
+
+    private final EventoRepository eventos;
+    private final DiaEventoRepository diasEvento;
+    private final AsistenteRepository asistentes;
+    private final InscripcionDiaRepository inscripciones;
+    private final ConsentimientoRepository consentimientos;
+    private final SupresionGlobalRepository supresiones;
+    private final TelefonoNormalizador normalizador;
+    private final EventConfigSource configuracion;
+    private final AuditoriaService auditoria;
+    private final ApplicationEventPublisher publicador;
+    private final Clock reloj;
+
+    public IntakeService(EventoRepository eventos, DiaEventoRepository diasEvento,
+                         AsistenteRepository asistentes, InscripcionDiaRepository inscripciones,
+                         ConsentimientoRepository consentimientos,
+                         SupresionGlobalRepository supresiones, TelefonoNormalizador normalizador,
+                         EventConfigSource configuracion, AuditoriaService auditoria,
+                         ApplicationEventPublisher publicador, Clock reloj) {
+        this.eventos = eventos;
+        this.diasEvento = diasEvento;
+        this.asistentes = asistentes;
+        this.inscripciones = inscripciones;
+        this.consentimientos = consentimientos;
+        this.supresiones = supresiones;
+        this.normalizador = normalizador;
+        this.configuracion = configuracion;
+        this.auditoria = auditoria;
+        this.publicador = publicador;
+        this.reloj = reloj;
+    }
+
+    @Transactional
+    public ResultadoIntake registrar(SolicitudIntake solicitud) {
+        String telefono = normalizador.normalizar(solicitud.telefono());
+
+        // 1. Sin consentimiento aceptado, no se escribe nada.
+        SolicitudIntake.DatosConsentimiento datos = solicitud.consentimiento();
+        if (datos == null || !datos.aceptado()) {
+            rechazar(CodigoError.SIN_CONSENTIMIENTO, telefono,
+                    "La casilla de consentimiento no está aceptada");
+        }
+
+        // 2. La baja es por teléfono y sobrevive a cualquier registro nuevo.
+        if (supresiones.existsByTelefonoNormalizado(telefono)) {
+            rechazar(CodigoError.SUPRIMIDO, telefono, "El teléfono está en supresión global");
+        }
+
+        Evento evento = eventos.findBySlug(solicitud.eventoSlug())
+                .orElseThrow(() -> new RecursoNoEncontradoException(
+                        "No existe el evento con slug " + solicitud.eventoSlug()));
+
+        Optional<Asistente> existente =
+                asistentes.findByTelefonoNormalizadoAndEventoId(telefono, evento.getId());
+        if (existente.isPresent() && existente.get().getEstado() == Estado.BAJA) {
+            rechazar(CodigoError.SUPRIMIDO, telefono, "El asistente está dado de baja");
+        }
+
+        // 3. Días abiertos: se cierra cierre_registro_min antes del inicio de cada día.
+        List<DiaEvento> abiertos = diasAbiertos(evento, solicitud.dias());
+        if (abiertos.isEmpty()) {
+            rechazar(CodigoError.REGISTRO_CERRADO, telefono,
+                    "El registro ya cerró para los días solicitados");
+        }
+
+        Instant ahora = reloj.instant();
+        if (existente.isPresent()) {
+            return reingreso(existente.get(), abiertos, datos, ahora, telefono);
+        }
+        return alta(evento, telefono, solicitud, datos, abiertos, ahora);
+    }
+
+    private ResultadoIntake alta(Evento evento, String telefono, SolicitudIntake solicitud,
+                                 SolicitudIntake.DatosConsentimiento datos, List<DiaEvento> dias,
+                                 Instant ahora) {
+        Asistente asistente = asistentes.save(Asistente.registrar(evento.getId(),
+                solicitud.nombre(), telefono, solicitud.email(), ahora));
+
+        // Misma transacción que el asistente: si esto falla, no queda nadie registrado.
+        consentimientos.save(new Consentimiento(asistente.getId(), true, datos.textoVersion(),
+                datos.textoAceptado(), datos.ip(), datos.canalOrigen(), ahora));
+
+        List<UUID> inscritos = new ArrayList<>();
+        for (DiaEvento dia : dias) {
+            inscripciones.save(new InscripcionDia(asistente.getId(), dia.getId(), ahora));
+            inscritos.add(dia.getId());
+        }
+
+        auditoria.registrarConClave(ACTOR, Acciones.ASISTENTE_REGISTRADO, "ASISTENTE",
+                asistente.getId(), telefono, null,
+                "{\"origen\":\"" + datos.canalOrigen() + "\",\"utm\":\""
+                        + valor(solicitud.utmSource()) + "\",\"ctwa\":\""
+                        + valor(solicitud.ctwaClid()) + "\"}");
+
+        publicador.publishEvent(
+                new AsistenteRegistrado(asistente.getId(), evento.getId(), inscritos));
+        log.info("Asistente registrado {} en evento {} ({} días)", asistente.getId(),
+                evento.getSlug(), inscritos.size());
+        return new ResultadoIntake(asistente.getId(), asistente.getEstado(), inscritos, true);
+    }
+
+    private ResultadoIntake reingreso(Asistente asistente, List<DiaEvento> dias,
+                                      SolicitudIntake.DatosConsentimiento datos, Instant ahora,
+                                      String telefono) {
+        List<UUID> nuevos = new ArrayList<>();
+        for (DiaEvento dia : dias) {
+            if (!inscripciones.existsByAsistenteIdAndDiaEventoId(asistente.getId(), dia.getId())) {
+                inscripciones.save(new InscripcionDia(asistente.getId(), dia.getId(), ahora));
+                nuevos.add(dia.getId());
+            }
+        }
+        // El consentimiento es append-only: una aceptación nueva es una fila nueva.
+        consentimientos.save(new Consentimiento(asistente.getId(), true, datos.textoVersion(),
+                datos.textoAceptado(), datos.ip(), datos.canalOrigen(), ahora));
+        auditoria.registrarConClave(ACTOR, Acciones.ASISTENTE_REINGRESO, "ASISTENTE",
+                asistente.getId(), telefono, null, "{\"diasNuevos\":" + nuevos.size() + "}");
+
+        List<UUID> todos = inscripciones.findByAsistenteId(asistente.getId()).stream()
+                .map(InscripcionDia::getDiaEventoId)
+                .toList();
+        return new ResultadoIntake(asistente.getId(), asistente.getEstado(), todos, false);
+    }
+
+    /** Días del evento a los que todavía se puede entrar, respetando {@code cierre_registro_min}. */
+    private List<DiaEvento> diasAbiertos(Evento evento, List<LocalDate> pedidos) {
+        List<DiaEvento> todos = diasEvento.findByEventoIdOrderByFechaAsc(evento.getId());
+        List<DiaEvento> candidatos = pedidos.isEmpty()
+                ? todos
+                : todos.stream().filter(d -> pedidos.contains(d.getFecha())).toList();
+
+        int cierreMin = cierreRegistroMin(evento);
+        ZoneId zona = evento.getZona();
+        Instant ahora = reloj.instant();
+        return candidatos.stream()
+                .filter(d -> ahora.isBefore(d.inicioEn(zona).minusSeconds(60L * cierreMin)))
+                .toList();
+    }
+
+    /** El vault manda; si la nota no se puede leer, vale lo que quedó en la fila del evento. */
+    private int cierreRegistroMin(Evento evento) {
+        try {
+            return configuracion.load(evento.getSlug()).cierreRegistroMin();
+        } catch (RuntimeException e) {
+            log.debug("Sin nota de vault para {}: uso el valor de la base ({})", evento.getSlug(),
+                    evento.getCierreRegistroMin());
+            return evento.getCierreRegistroMin();
+        }
+    }
+
+    private void rechazar(CodigoError codigo, String telefono, String mensaje) {
+        auditoria.registrarSiempreConClave(ACTOR, Acciones.INTAKE_RECHAZADO, "TELEFONO", null,
+                telefono, codigo.name(), "{\"mensaje\":\"" + mensaje + "\"}");
+        throw new IntakeRechazadoException(codigo, mensaje);
+    }
+
+    private String valor(String texto) {
+        return texto == null ? "" : texto.replace("\"", "'");
+    }
+}

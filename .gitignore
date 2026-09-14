@@ -31,3 +31,9 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### claves de desarrollo (Ed25519 del ticket)
+.keys/
+
+# Credenciales reales: solo .env.example se versiona
+.env

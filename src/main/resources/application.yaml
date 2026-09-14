@@ -1,3 +1,68 @@
+# Configuración base. Perfiles: dev (Postgres local + fakes + sembrado), test (H2 en modo
+# PostgreSQL, en src/test/resources). Sin perfil se comporta como producción.
 spring:
   application:
     name: renaser-crm
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5434/renaser?currentSchema=crm}
+    username: ${DATABASE_USER:crm_app}
+    password: ${DATABASE_PASSWORD:crm_app}
+  jpa:
+    hibernate:
+      # El esquema lo manda Flyway (V1 nunca se edita). Hibernate no toca la DDL.
+      ddl-auto: none
+    open-in-view: false
+    properties:
+      hibernate.default_schema: crm
+      hibernate.jdbc.time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    schemas: crm
+    default-schema: crm
+    baseline-on-migrate: true
+  jackson:
+    default-property-inclusion: non_null
+  devtools:
+    # DevTools está en el classpath al correr con `mvnw spring-boot:run` (así se levanta la demo) y
+    # sus valores por defecto fuerzan server.error.include-stacktrace=always: cualquier 400 devolvía
+    # la traza completa de Java al cliente. Con esto manda lo que dice este archivo.
+    add-properties: false
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    # Nunca devolver la traza al cliente; el mensaje sí ayuda a P3 a depurar.
+    include-stacktrace: never
+    include-message: always
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+renaser:
+  # Zona por defecto de los eventos (fecha + hora del vault son locales).
+  zona-horaria: ${ZONA_HORARIA:America/Lima}
+  vault:
+    path: ${VAULT_PATH:./vault}
+  ticket:
+    # Ed25519 en base64 (PKCS#8 la privada, X.509 la pública). Si faltan y el perfil es dev,
+    # se genera un par y se persiste en .keys/dev-ed25519.json para que P3 tenga una clave
+    # pública estable entre reinicios.
+    private-key: ${TICKET_PRIVATE_KEY:}
+    public-key: ${TICKET_PUBLIC_KEY:}
+    dev-key-file: ${TICKET_DEV_KEY_FILE:.keys/dev-ed25519.json}
+  seed:
+    enabled: false
+  noshow:
+    # Job que marca NO_SHOW a los CONFIRMADO que no escanearon, al cierre de cada día.
+    cron: ${NOSHOW_CRON:0 */5 * * * *}
+
+logging:
+  level:
+    com.renaser.crm: INFO
