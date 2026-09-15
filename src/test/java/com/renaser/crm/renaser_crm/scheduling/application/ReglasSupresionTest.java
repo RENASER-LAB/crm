@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import com.renaser.crm.renaser_crm.Fixtures;
 import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
-import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 
 class ReglasSupresionTest {
@@ -22,7 +22,7 @@ class ReglasSupresionTest {
     private final ReglasSupresion reglas = conReglas(true, true);
 
     private static ReglasSupresion conReglas(boolean recordatorio, boolean encuesta) {
-        return new ReglasSupresion(new SchedulingProperties("America/Lima", 30, 5,
+        return new ReglasSupresion(new SchedulingProperties(30, 5,
                 new SchedulingProperties.Supresion(recordatorio, encuesta)));
     }
 
@@ -35,7 +35,7 @@ class ReglasSupresionTest {
     @DisplayName("CONFIRMADO suprime el recordatorio mas lejano (el -2 h del contrato)")
     void confirmadoSuprimeElRecordatorioLejano() {
         Optional<String> motivo = reglas.motivo(
-                fila("recordatorio_evento", -120), CONFIG, Fixtures.contexto(EstadoAsistente.CONFIRMADO));
+                fila("recordatorio_evento", -120), CONFIG, Fixtures.contexto(Estado.CONFIRMADO));
 
         assertThat(motivo).isPresent();
         assertThat(motivo.get()).contains("CONFIRMADO");
@@ -45,7 +45,7 @@ class ReglasSupresionTest {
     @DisplayName("el recordatorio cercano (-1 h) SI se envia a quien confirmo")
     void elRecordatorioCercanoNoSeSuprime() {
         assertThat(reglas.motivo(fila("recordatorio_evento", -60), CONFIG,
-                Fixtures.contexto(EstadoAsistente.CONFIRMADO))).isEmpty();
+                Fixtures.contexto(Estado.CONFIRMADO))).isEmpty();
     }
 
     /**
@@ -55,27 +55,26 @@ class ReglasSupresionTest {
     @Test
     @DisplayName("la regla se expresa por posicion, no por el numero 120: vale tambien en la demo")
     void laReglaValeConOffsetsDeMinutos() {
-        EventConfig demo = new EventConfig(Fixtures.SLUG, "Demo", "Sala", -16.4, -71.5,
-                CONFIG.dias(), 1, java.util.List.of(4, 3), 2, 1, 6, CONFIG.plantillas());
+        EventConfig demo = Fixtures.eventConfig(java.util.List.of(4, 3), 2, 1);
 
         assertThat(reglas.motivo(fila("recordatorio_evento", -4), demo,
-                Fixtures.contexto(EstadoAsistente.CONFIRMADO))).isPresent();
+                Fixtures.contexto(Estado.CONFIRMADO))).isPresent();
         assertThat(reglas.motivo(fila("recordatorio_evento", -3), demo,
-                Fixtures.contexto(EstadoAsistente.CONFIRMADO))).isEmpty();
+                Fixtures.contexto(Estado.CONFIRMADO))).isEmpty();
     }
 
     @Test
     @DisplayName("REGISTRADO recibe todos sus recordatorios")
     void registradoNoSuprimeNada() {
         assertThat(reglas.motivo(fila("recordatorio_evento", -120), CONFIG,
-                Fixtures.contexto(EstadoAsistente.REGISTRADO))).isEmpty();
+                Fixtures.contexto(Estado.REGISTRADO))).isEmpty();
     }
 
     @Test
     @DisplayName("NO_SHOW no recibe la encuesta: no se pide feedback de un evento al que no fue")
     void noShowSuprimeLaEncuesta() {
         Optional<String> motivo = reglas.motivo(
-                fila("encuesta_post_evento", 60), CONFIG, Fixtures.contexto(EstadoAsistente.NO_SHOW));
+                fila("encuesta_post_evento", 60), CONFIG, Fixtures.contexto(Estado.NO_SHOW));
 
         assertThat(motivo).isPresent();
         assertThat(motivo.get()).contains("NO_SHOW");
@@ -85,23 +84,23 @@ class ReglasSupresionTest {
     @DisplayName("quien asistio si recibe la encuesta")
     void asistioRecibeLaEncuesta() {
         assertThat(reglas.motivo(fila("encuesta_post_evento", 60), CONFIG,
-                Fixtures.contexto(EstadoAsistente.ASISTIO))).isEmpty();
+                Fixtures.contexto(Estado.ASISTIO))).isEmpty();
     }
 
     @Test
     @DisplayName("la regla del NO_SHOW es desactivable: no esta en contracts/ y se deja visible")
     void laReglaDelNoShowSePuedeApagar() {
         assertThat(conReglas(true, false).motivo(fila("encuesta_post_evento", 60), CONFIG,
-                Fixtures.contexto(EstadoAsistente.NO_SHOW))).isEmpty();
+                Fixtures.contexto(Estado.NO_SHOW))).isEmpty();
     }
 
     @Test
     @DisplayName("red de seguridad: CANCELADO y BAJA no dejan salir nada, aunque falle la cascada")
     void canceladoYBajaNoDejanSalirNada() {
         assertThat(reglas.motivo(fila("qr_acceso", -30), CONFIG,
-                Fixtures.contexto(EstadoAsistente.CANCELADO))).isPresent();
+                Fixtures.contexto(Estado.CANCELADO))).isPresent();
         assertThat(reglas.motivo(fila("qr_acceso", -30), CONFIG,
-                Fixtures.contexto(EstadoAsistente.BAJA))).isPresent();
+                Fixtures.contexto(Estado.BAJA))).isPresent();
     }
 
     private static EnvioProgramadoEntity fila(String plantilla, int offsetMin) {

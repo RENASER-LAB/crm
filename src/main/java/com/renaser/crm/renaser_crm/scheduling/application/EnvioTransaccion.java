@@ -61,8 +61,12 @@ public class EnvioTransaccion {
      * cola: el tier no alcanzaba, no es un fallo del mensaje.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void resolver(UUID id, EstadoEnvio estado, String motivo, UUID outboxId) {
+    public void resolver(UUID id, EstadoEnvio estado, String motivo, UUID outboxId,
+                         String providerMessageId) {
         agenda.findById(id).ifPresent(fila -> {
+            if (providerMessageId != null) {
+                fila.marcarEnviado(providerMessageId);
+            }
             if (estado == EstadoEnvio.DIFERIDO) {
                 fila.diferir(motivo, Instant.now(reloj).plus(Duration.ofMinutes(propiedades.diferirMin())));
             } else {

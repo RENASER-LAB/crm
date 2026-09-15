@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.domain.EstadoOutbox;
-import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensaje;
+import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.WhatsAppOutboxEntity;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.WhatsAppOutboxRepository;
 
@@ -36,7 +36,7 @@ public class OutboxRegistro {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public UUID registrarUbicacion(PeticionEnvio p, UUID conversacionId) {
-        return guardar(p, conversacionId, TipoMensaje.UBICACION, EstadoOutbox.PENDIENTE, null, null);
+        return guardar(p, conversacionId, TipoMensajeCanal.UBICACION, EstadoOutbox.PENDIENTE, null, null);
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -54,7 +54,7 @@ public class OutboxRegistro {
         repositorio.findById(outboxId).ifPresent(o -> o.marcarFallido(motivo));
     }
 
-    private UUID guardar(PeticionEnvio p, UUID conversacionId, TipoMensaje tipo,
+    private UUID guardar(PeticionEnvio p, UUID conversacionId, TipoMensajeCanal tipo,
                          EstadoOutbox estado, String motivo, String plantilla) {
         WhatsAppOutboxEntity fila = new WhatsAppOutboxEntity(UUID.randomUUID(), conversacionId,
                 p.asistenteId(), p.telefono(), tipo, plantilla, p.origen(), estado);
@@ -64,7 +64,7 @@ public class OutboxRegistro {
         return repositorio.save(fila).getId();
     }
 
-    private static TipoMensaje tipoOutbox(PeticionEnvio p) {
-        return p.tipo() == PeticionEnvio.Tipo.TEXTO ? TipoMensaje.TEXTO : TipoMensaje.PLANTILLA;
+    private static TipoMensajeCanal tipoOutbox(PeticionEnvio p) {
+        return p.tipo() == PeticionEnvio.Tipo.TEXTO ? TipoMensajeCanal.TEXTO : TipoMensajeCanal.PLANTILLA;
     }
 }

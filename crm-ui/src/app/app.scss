@@ -1,0 +1,91 @@
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--e-2) var(--e-5);
+  padding: var(--e-3) var(--e-4);
+  background: var(--c-900);
+  color: var(--c-0);
+}
+
+.marca {
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  color: inherit;
+  text-decoration: none;
+
+  /* Marca provisional hasta que el cliente entregue el logo. */
+  .marca-icono {
+    display: grid;
+    place-items: center;
+    width: 1.55rem;
+    height: 1.55rem;
+    border-radius: var(--r-sm);
+    background: var(--c-0);
+    color: var(--c-900);
+    font-weight: 620;
+    font-size: 0.8rem;
+  }
+
+  .marca-texto {
+    font-weight: 400;
+    letter-spacing: -0.01em;
+    color: var(--c-400);
+    b { font-weight: 600; color: var(--c-0); }
+  }
+}
+
+nav {
+  display: flex;
+  gap: var(--e-1);
+
+  a {
+    color: var(--c-400);
+    text-decoration: none;
+    font-weight: 500;
+    font-size: 0.875rem;
+    padding: 0.35rem 0.7rem;
+    border-radius: var(--r-sm);
+    transition:
+      background-color var(--t-normal) var(--curva),
+      color var(--t-normal) var(--curva);
+
+    &:hover { background: rgb(255 255 255 / 0.07); color: var(--c-0); }
+    &.active { background: rgb(255 255 255 / 0.12); color: var(--c-0); }
+  }
+
+  /* El escáner sale de la consola y entra al modo puerta: se marca distinto. */
+  .puerta.active { background: var(--puerta-ok); }
+}
+
+.selector {
+  margin-left: auto;
+  min-width: 0;
+
+  select {
+    max-width: 16rem;
+    font-size: 0.875rem;
+    background: rgb(255 255 255 / 0.07);
+    border-color: rgb(255 255 255 / 0.16);
+    color: var(--c-0);
+    option { color: var(--c-900); }
+  }
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+main {
+  padding: var(--e-5) var(--e-4);
+  max-width: 1200px;
+  margin: 0 auto;
+
+  &.fullscreen { padding: 0; max-width: none; }
+}

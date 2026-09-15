@@ -1,0 +1,28 @@
+package com.renaser.crm.renaser_crm.shared.audit;
+
+/** Nombres de acción que se escriben en {@code auditoria.accion}. */
+public final class Acciones {
+
+    public static final String ASISTENTE_REGISTRADO = "ASISTENTE_REGISTRADO";
+    public static final String ASISTENTE_REINGRESO = "ASISTENTE_REINGRESO";
+    public static final String INTAKE_RECHAZADO = "INTAKE_RECHAZADO";
+    public static final String TRANSICION = "TRANSICION";
+    public static final String TRANSICION_RECHAZADA = "TRANSICION_RECHAZADA";
+    public static final String ENVIO_AUTORIZADO = "ENVIO_AUTORIZADO";
+    public static final String ENVIO_RECHAZADO = "ENVIO_RECHAZADO";
+    public static final String ENVIO_DIFERIDO = "ENVIO_DIFERIDO";
+    public static final String TICKET_EMITIDO = "TICKET_EMITIDO";
+    public static final String TICKET_INVALIDADO = "TICKET_INVALIDADO";
+    /** Ticket creado pero no anunciado a P1: el asistente pidió la baja. */
+    public static final String TICKET_NO_ANUNCIADO = "TICKET_NO_ANUNCIADO";
+    public static final String CHECKIN = "CHECKIN";
+    public static final String CHECKIN_MANUAL = "CHECKIN_MANUAL";
+    public static final String CHECKIN_RECHAZADO = "CHECKIN_RECHAZADO";
+    public static final String SUPRESION = "SUPRESION";
+    public static final String ACCION_AGENTE_RECHAZADA = "ACCION_AGENTE_RECHAZADA";
+    public static final String FEEDBACK_RECIBIDO = "FEEDBACK_RECIBIDO";
+    public static final String DIAS_ACTUALIZADOS = "DIAS_ACTUALIZADOS";
+
+    private Acciones() {
+    }
+}

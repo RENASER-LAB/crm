@@ -22,7 +22,7 @@ import com.renaser.crm.renaser_crm.whatsapp.domain.BotonId;
 import com.renaser.crm.renaser_crm.whatsapp.domain.EntradaWebhook;
 import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
 import com.renaser.crm.renaser_crm.whatsapp.domain.TextoBaja;
-import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensaje;
+import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.ConversacionEntity;
 
 /**
@@ -125,7 +125,7 @@ public class InboundDespachador {
 
     private void despacharEstado(EntradaWebhook.Estado e) {
         entregas.registrar(e);
-        eventos.publishEvent(new EstadoEntregaActualizado(e.providerMessageId(), e.estado()));
+        eventos.publishEvent(new EstadoEntregaActualizado(e.providerMessageId(), e.estado().name()));
     }
 
     /**
@@ -163,11 +163,11 @@ public class InboundDespachador {
         }
     }
 
-    private static TipoMensaje tipoMensaje(EntradaWebhook.Mensaje m) {
+    private static TipoMensajeCanal tipoMensaje(EntradaWebhook.Mensaje m) {
         return switch (m.tipo()) {
-            case TEXTO -> TipoMensaje.TEXTO;
-            case BOTON -> TipoMensaje.BOTON;
-            case FLOW -> TipoMensaje.FLOW;
+            case TEXTO -> TipoMensajeCanal.TEXTO;
+            case BOTON -> TipoMensajeCanal.BOTON;
+            case FLOW -> TipoMensajeCanal.FLOW;
         };
     }
 }

@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.whatsapp.config.CanalProperties;
 import com.renaser.crm.renaser_crm.whatsapp.domain.DireccionMensaje;
-import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensaje;
+import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.ConversacionEntity;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.ConversacionRepository;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.MensajeEntity;
@@ -60,7 +60,7 @@ public class ConversacionService {
      */
     @Transactional
     public ConversacionEntity registrarEntrante(String telefonoNormalizado, Instant cuando,
-                                                TipoMensaje tipo, String providerMessageId,
+                                                TipoMensajeCanal tipo, String providerMessageId,
                                                 String texto, String botonId, String flowId, String datosJson) {
         ConversacionEntity conversacion = obtenerOCrear(telefonoNormalizado);
         conversacion.marcarEntrante(cuando);
@@ -80,7 +80,7 @@ public class ConversacionService {
     }
 
     @Transactional
-    public void registrarSaliente(UUID conversacionId, TipoMensaje tipo, String providerMessageId,
+    public void registrarSaliente(UUID conversacionId, TipoMensajeCanal tipo, String providerMessageId,
                                   String texto, String plantilla) {
         conversaciones.findById(conversacionId)
                 .ifPresent(c -> c.marcarSaliente(Instant.now()));

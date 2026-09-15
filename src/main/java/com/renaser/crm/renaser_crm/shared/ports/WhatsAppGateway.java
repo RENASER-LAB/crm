@@ -3,37 +3,37 @@ package com.renaser.crm.renaser_crm.shared.ports;
 import java.util.List;
 
 /**
- * Salida hacia el proveedor de WhatsApp. Implementa P1 · consumen P1 {@code scheduling},
- * P1 {@code agentclient} y P2 {@code api}.
+ * Salida hacia WhatsApp Cloud API.
  *
- * <p><b>Nadie llama a este puerto directamente.</b> Todo envío pasa antes por
- * {@link PolicyGate}; el único camino de salida es
- * {@code whatsapp.MensajeriaSaliente}.
+ * <p>Implementa <b>P1</b> ({@code whatsapp/}: {@code FakeWhatsAppGateway} en perfil {@code dev},
+ * {@code CloudApiWhatsAppGateway} en real). Consumen <b>P1</b> {@code scheduling/} y
+ * {@code agentclient/}.
  *
- * <p>Los parámetros de plantilla van en {@link List} y no en {@code Map} <b>a propósito</b>:
- * {@code contracts/templates.md} fija el <i>orden</i> de {@code {{1}}…{{n}}} y una lista lo
- * hace imposible de romper por accidente.
+ * <p><b>P2 no usa este puerto.</b> P2 nunca envía WhatsApp: publica un evento de dominio
+ * ({@code TicketEmitido}, {@code AsistenteConfirmado}, ...) y P1 decide el envío. Se declara aquí
+ * porque {@code shared/ports} es el lugar único de los contratos entre módulos.
+ *
+ * <p>Todo envío debe haber pasado antes por {@link PolicyGate}.
+ *
+ * @return cada método devuelve el {@code providerMessageId} que asigna Meta.
  */
 public interface WhatsAppGateway {
 
-    /**
-     * @param to       destinatario en E.164 sin '+' ni separadores, como lo exige Graph API
-     * @param plantilla nombre exacto de {@code contracts/templates.md}
-     * @param params   valores de {@code {{1}}…{{n}}} <b>en orden</b>
-     * @return id del mensaje en el proveedor
-     */
     String sendTemplate(String to, String plantilla, List<String> params);
 
     /**
-     * Plantilla con cabecera IMAGE — la que necesita {@code qr_acceso}.
-     * El gateway sube la media al proveedor y referencia el id resultante; quien llama
-     * no sabe cómo se generó el PNG.
+     * Plantilla con cabecera IMAGE — la que necesita {@code qr_acceso} segun
+     * {@code contracts/templates.md}. El gateway sube la media al proveedor y referencia el id
+     * resultante; quien llama no sabe como se genero el PNG.
+     *
+     * <p>Anadido por P1 el 15/09/2026: sin este metodo no hay forma de mandar el QR, porque Meta
+     * exige subir la media antes y referenciarla en el componente de cabecera.
      */
     String sendTemplateConImagen(String to, String plantilla, List<String> params, MediaAdjunto imagen);
-
-    String sendText(String to, String texto);
 
     String sendImage(String to, byte[] png, String caption);
 
     String sendLocation(String to, double lat, double lng, String nombre);
+
+    String sendText(String to, String texto);
 }

@@ -2,16 +2,17 @@ package com.renaser.crm.renaser_crm.shared.ports;
 
 import java.util.Optional;
 
-import com.renaser.crm.renaser_crm.shared.dto.AgentRequest;
-import com.renaser.crm.renaser_crm.shared.dto.AgentResult;
-
 /**
- * Cliente del Agent Service. Implementa P1 · consume P1 {@code whatsapp}/{@code agentclient}.
+ * Cliente del Agent Service (LangGraph, P4).
  *
- * <p>Contrato §2.4: {@code Optional<AgentResult> invoke(AgentRequest)} — <b>{@code empty}
- * significa «usa el fallback»</b>. Timeout, conexión rechazada, 5xx, JSON inválido o respuesta
- * que no cumple el contrato se traducen todos a {@code empty}: quien llama nunca ve una
- * excepción del transporte.
+ * <p>Implementa <b>P1</b> ({@code agentclient/}: {@code FakeAgentClient} en {@code dev}).
+ * Consume <b>P1</b> {@code whatsapp/}. Timeout 5 s.
+ *
+ * <p>P2 no lo llama: solo valida y ejecuta las {@code acciones[]} que P1 le entrega como eventos
+ * de dominio.
+ *
+ * @return {@code Optional.empty()} significa <b>usar el fallback</b> (agente caído, timeout o
+ *         respuesta inválida). Nunca lanza.
  */
 public interface AgentClient {
 

@@ -25,7 +25,7 @@ import com.renaser.crm.renaser_crm.devsupport.RegistroMessagingContext;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteCancelo;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmo;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteSolicitoBaja;
-import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.EstadoEntregaActualizado;
 import com.renaser.crm.renaser_crm.shared.events.FlowRespondido;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
@@ -82,7 +82,7 @@ class WebhookExtremoAExtremoIT extends BaseIntegracion {
                 asistenteId, "María", TELEFONO,
                 new MessagingContext.Evento(UUID.randomUUID(), "demo", "Evento Demo", "Sala"),
                 List.of(),
-                new MessagingContext.Inscripcion(EstadoAsistente.REGISTRADO, List.of())));
+                new MessagingContext.Inscripcion(Estado.REGISTRADO, List.of())));
     }
 
     @Test

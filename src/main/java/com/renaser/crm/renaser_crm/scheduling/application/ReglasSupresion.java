@@ -6,7 +6,7 @@ import org.springframework.stereotype.Component;
 
 import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
-import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 
@@ -32,25 +32,25 @@ public class ReglasSupresion {
      * @return el motivo de supresión, o {@code empty} si el envío debe seguir adelante
      */
     public Optional<String> motivo(EnvioProgramadoEntity fila, EventConfig config, MessagingContext contexto) {
-        EstadoAsistente estado = contexto.inscripcion() == null ? null : contexto.inscripcion().estado();
+        Estado estado = contexto.inscripcion() == null ? null : contexto.inscripcion().estado();
         if (estado == null) {
             return Optional.empty();
         }
 
         // Red de seguridad: la cascada de AsistenteEstadoCambiado ya debería haber cancelado
         // estas filas. Si una llega hasta aquí, no sale igualmente.
-        if (estado == EstadoAsistente.CANCELADO || estado == EstadoAsistente.BAJA) {
+        if (estado == Estado.CANCELADO || estado == Estado.BAJA) {
             return Optional.of("estado " + estado + " al despertar");
         }
 
         if (esRecordatorioMasLejano(fila, config)
-                && estado == EstadoAsistente.CONFIRMADO
+                && estado == Estado.CONFIRMADO
                 && propiedades.supresion().recordatorioLejanoSiConfirmado()) {
             return Optional.of("CONFIRMADO: recordatorio mas lejano suprimido (regla P1-canal-y-agenda)");
         }
 
         if (fila.getPlantilla().equals(config.plantillas().encuesta())
-                && estado == EstadoAsistente.NO_SHOW
+                && estado == Estado.NO_SHOW
                 && propiedades.supresion().encuestaSiNoShow()) {
             return Optional.of("NO_SHOW: no se pide feedback de un evento al que no asistio");
         }

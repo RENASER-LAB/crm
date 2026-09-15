@@ -3,9 +3,6 @@ package com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
 import com.renaser.crm.renaser_crm.whatsapp.domain.EstadoInbox;
 import com.renaser.crm.renaser_crm.whatsapp.domain.TipoEntradaInbox;
 
@@ -39,7 +36,7 @@ public class WhatsAppInboxEntity {
     @Column(name = "telefono_normalizado")
     private String telefonoNormalizado;
 
-    @JdbcTypeCode(SqlTypes.JSON)
+    /** V1 lo guarda como texto, no como jsonb: el JSON serializado de la entrada normalizada. */
     @Column(name = "payload", nullable = false)
     private String payload;
 

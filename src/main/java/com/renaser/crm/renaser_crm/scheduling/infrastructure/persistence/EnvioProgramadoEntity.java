@@ -24,14 +24,24 @@ import jakarta.persistence.Table;
 @Table(name = "envio_programado")
 public class EnvioProgramadoEntity {
 
+    /** Dia "no aplica": envios que no pertenecen a un dia concreto. */
+    public static final UUID DIA_NO_APLICA = new UUID(0L, 0L);
+
     @Id
     private UUID id;
 
     @Column(name = "asistente_id", nullable = false)
     private UUID asistenteId;
 
-    /** Nulo en {@code confirmacion_registro}: la confirmación no pertenece a un día. */
-    @Column(name = "dia_evento_id")
+    /**
+     * V1 lo declara NOT NULL. {@code confirmacion_registro} no pertenece a ningun dia, asi que
+     * esas filas llevan {@link #DIA_NO_APLICA}.
+     *
+     * <p>Se prefirio el centinela a dejarlo nullable porque con NULL la restriccion unica no
+     * protege nada (NULL <> NULL) y {@code NULLS NOT DISTINCT} no existe en H2, donde corre la
+     * suite del equipo. Hacia fuera el centinela no se ve: {@link #getDiaEventoId()} devuelve null.
+     */
+    @Column(name = "dia_evento_id", nullable = false)
     private UUID diaEventoId;
 
     @Column(name = "evento_id")
@@ -79,6 +89,13 @@ public class EnvioProgramadoEntity {
     @Column(name = "resuelto_en")
     private Instant resueltoEn;
 
+    /** V1 lo tiene y ContactoLookup de P2 resuelve el asistente por el. */
+    @Column(name = "provider_message_id")
+    private String providerMessageId;
+
+    @Column(name = "enviado_en")
+    private Instant enviadoEn;
+
     protected EnvioProgramadoEntity() {
     }
 
@@ -86,7 +103,7 @@ public class EnvioProgramadoEntity {
                                  String plantilla, int offsetMin, Instant sendAt, boolean tarde) {
         this.id = id;
         this.asistenteId = asistenteId;
-        this.diaEventoId = diaEventoId;
+        this.diaEventoId = diaEventoId == null ? DIA_NO_APLICA : diaEventoId;
         this.eventoId = eventoId;
         this.plantilla = plantilla;
         this.offsetMin = offsetMin;
@@ -103,7 +120,7 @@ public class EnvioProgramadoEntity {
     }
 
     public UUID getDiaEventoId() {
-        return diaEventoId;
+        return DIA_NO_APLICA.equals(diaEventoId) ? null : diaEventoId;
     }
 
     public UUID getEventoId() {
@@ -144,6 +161,11 @@ public class EnvioProgramadoEntity {
 
     public int getIntentos() {
         return intentos;
+    }
+
+    public void marcarEnviado(String providerMessageId) {
+        this.providerMessageId = providerMessageId;
+        this.enviadoEn = Instant.now();
     }
 
     public void resolver(EstadoEnvio estado, String motivo, UUID outboxId) {

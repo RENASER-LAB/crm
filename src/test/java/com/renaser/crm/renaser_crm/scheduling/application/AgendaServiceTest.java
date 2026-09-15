@@ -65,14 +65,14 @@ class AgendaServiceTest {
         ProgramacionEscritor escritor = new ProgramacionEscritor(
                 insercion, new CanalMetricas(new SimpleMeterRegistry()), conReloj);
         SchedulingProperties propiedades = new SchedulingProperties(
-                "America/Lima", 30, 5, new SchedulingProperties.Supresion(true, true));
-        return new AgendaService(escritor, repositorio, contextos, eventos, propiedades);
+                30, 5, new SchedulingProperties.Supresion(true, true));
+        return new AgendaService(escritor, repositorio, contextos, eventos, propiedades, LIMA);
     }
 
     @Test
     @DisplayName("AsistenteRegistrado programa la confirmacion de inmediato")
     void registradoProgramaConfirmacionInmediata() {
-        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
 
         agenda.programarConfirmacion(Fixtures.ASISTENTE);
 
@@ -85,7 +85,7 @@ class AgendaServiceTest {
     @Test
     @DisplayName("AsistenteConfirmado crea recordatorios, ubicacion y encuesta con los offsets del evento")
     void confirmadoCreaLosCuatroEnviosDelDia() {
-        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
 
         agenda.programarParaDias(Fixtures.ASISTENTE, List.of(Fixtures.DIA));
 
@@ -111,12 +111,8 @@ class AgendaServiceTest {
     @Test
     @DisplayName("cambiar los offsets del evento mueve los envios: no hay 120 ni 60 en el codigo")
     void losOffsetsSalenDeLaConfiguracion() {
-        EventConfig config = new EventConfig(
-                Fixtures.SLUG, "Demo", "Sala", -16.4, -71.5,
-                Fixtures.eventConfig().dias(),
-                1, List.of(4, 3), 2, 1, 6,
-                Fixtures.eventConfig().plantillas());
-        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(config));
+        EventConfig config = Fixtures.eventConfig(List.of(4, 3), 2, 1);
+        given(eventos.load(Fixtures.SLUG)).willReturn(config);
 
         agenda.programarParaDias(Fixtures.ASISTENTE, List.of(Fixtures.DIA));
 
@@ -128,7 +124,7 @@ class AgendaServiceTest {
     @Test
     @DisplayName("TicketEmitido programa el QR a -qr_min del inicio del dia")
     void ticketEmitidoProgramaElQr() {
-        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
         java.util.UUID ticketId = java.util.UUID.randomUUID();
 
         agenda.programarQr(Fixtures.ASISTENTE, Fixtures.DIA, ticketId);
@@ -150,7 +146,7 @@ class AgendaServiceTest {
     @Test
     @DisplayName("envio tardio: si send_at ya paso, se envia ahora y queda marcado como tarde")
     void envioTardioSeMueveAAhora() {
-        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
 
         // Veinte minutos antes del inicio: el QR (-30 min) ya deberia haber salido.
         Instant ahora = LocalDate.of(2026, 10, 20).atTime(LocalTime.of(8, 40)).atZone(LIMA).toInstant();
@@ -176,7 +172,7 @@ class AgendaServiceTest {
     @Test
     @DisplayName("un dia que no esta en la configuracion se omite con aviso")
     void diaDesconocidoSeOmite() {
-        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
 
         agenda.programarParaDias(Fixtures.ASISTENTE, List.of(java.util.UUID.randomUUID()));
 

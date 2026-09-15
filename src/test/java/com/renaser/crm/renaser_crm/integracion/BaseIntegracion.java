@@ -22,6 +22,13 @@ import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 @PostgresDisponible
 @Import(BaseIntegracion.ConfiguracionDePrueba.class)
 @TestPropertySource(properties = {
+        // PostgreSQL de verdad, no el H2 del perfil `test`: estas pruebas existen justamente
+        // para verificar FOR UPDATE SKIP LOCKED y el comportamiento de las claves unicas, que
+        // son de PostgreSQL. Con H2 probarian otra base.
+        "spring.datasource.url=jdbc:postgresql://localhost:5434/renaser?currentSchema=crm",
+        "spring.datasource.username=crm_app",
+        "spring.datasource.password=crm_app",
+        "spring.datasource.driver-class-name=org.postgresql.Driver",
         "renaser.canal.proveedor=fake",
         "renaser.agente.modo=fake",
         "renaser.devsupport.vault-path=./vault",

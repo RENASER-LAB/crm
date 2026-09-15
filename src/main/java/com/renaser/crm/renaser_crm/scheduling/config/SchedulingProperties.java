@@ -1,28 +1,17 @@
 package com.renaser.crm.renaser_crm.scheduling.config;
 
-import java.time.ZoneId;
-
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
 
 /**
  * Reglas de la agenda que no pertenecen al evento.
  *
- * <p><b>Zona horaria.</b> {@code vault/eventos/&lt;slug&gt;.md} declara {@code fecha},
- * {@code inicio} y {@code fin} sin zona. Mezclar el {@code LocalDateTime} del servidor con UTC
- * sin decidirlo es como se manda un recordatorio con cinco horas de desfase. Aquí se decide
- * una vez, de forma explícita, y todo el módulo la usa.
- *
- * <p>PENDIENTE DE CONTRATO: si el producto deja de ser de una sola ciudad, la zona debería ser
- * un campo del evento en {@code contracts/vault-schema.md}, no una configuración global.
- * Documentado en {@code docs/P1-implementacion.md}.
+ci * <p>La zona horaria NO esta aqui: es {@code renaser.zona-horaria}, compartida con P2, y se
+ * inyecta como bean {@code ZoneId}. Una sola fuente para todo el sistema.
  */
 @ConfigurationProperties(prefix = "renaser.scheduling")
 public record SchedulingProperties(
-
-        @NotBlank String zonaHoraria,
 
         /** Minutos que se difiere un envío cuando el tier no alcanza o falta un dato de P2. */
         @Positive int diferirMin,
@@ -39,10 +28,6 @@ public record SchedulingProperties(
         @Positive int maxIntentosDatos,
 
         Supresion supresion) {
-
-    public ZoneId zona() {
-        return ZoneId.of(zonaHoraria);
-    }
 
     /**
      * Reglas de supresión al despertar el envío. Están en configuración, y no escondidas en

@@ -5,9 +5,11 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
-import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.ports.DiaConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
+import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 
 /** Datos de prueba compartidos. Un solo sitio para no repetir constructores largos. */
 public final class Fixtures {
@@ -17,39 +19,39 @@ public final class Fixtures {
     public static final UUID DIA = UUID.fromString("33333333-3333-3333-3333-333333333333");
     public static final String TELEFONO = "+51987654321";
     public static final String SLUG = "congreso-ia-2026";
+    public static final LocalDate FECHA = LocalDate.of(2026, 10, 20);
+    public static final LocalTime INICIO = LocalTime.of(9, 0);
+    public static final LocalTime FIN = LocalTime.of(18, 0);
 
     private Fixtures() {
     }
 
     /** Offsets iguales a los del ejemplo de {@code contracts/vault-schema.md}. */
     public static EventConfig eventConfig() {
-        return eventConfig(LocalDate.of(2026, 10, 20), LocalTime.of(9, 0), LocalTime.of(18, 0));
+        return eventConfig(List.of(120, 60), 30, 60);
     }
 
-    public static EventConfig eventConfig(LocalDate fecha, LocalTime inicio, LocalTime fin) {
+    public static EventConfig eventConfig(List<Integer> recordatoriosMin, int qrMin, int encuestaPostMin) {
         return new EventConfig(
                 SLUG, "Congreso IA Lima", "Centro de Convenciones", -12.09, -77.03,
-                List.of(new EventConfig.DiaEvento(DIA, fecha, inicio, fin)),
-                15,
-                List.of(120, 60),
-                30,
-                60,
-                4,
-                new EventConfig.Plantillas("confirmacion_registro", "recordatorio_evento",
-                        "ubicacion_evento", "qr_acceso", "encuesta_post_evento"));
+                List.of(new DiaConfig(FECHA, INICIO, FIN)),
+                recordatoriosMin, qrMin, encuestaPostMin, 4, 15,
+                PlantillasEvento.porDefecto());
     }
 
     public static MessagingContext contexto() {
-        return contexto(EstadoAsistente.REGISTRADO);
+        return contexto(Estado.REGISTRADO);
     }
 
-    public static MessagingContext contexto(EstadoAsistente estado) {
-        EventConfig config = eventConfig();
-        EventConfig.DiaEvento dia = config.dias().get(0);
+    /**
+     * El día lleva el id real de P2: es de donde el scheduler lo toma, porque el vault no
+     * declara ids.
+     */
+    public static MessagingContext contexto(Estado estado) {
         return new MessagingContext(
                 ASISTENTE, "María", TELEFONO,
-                new MessagingContext.Evento(EVENTO, SLUG, config.nombre(), config.sede()),
-                List.of(new MessagingContext.Dia(dia.id(), dia.fecha(), dia.inicio(), dia.fin())),
+                new MessagingContext.Evento(EVENTO, SLUG, "Congreso IA Lima", "Centro de Convenciones"),
+                List.of(new MessagingContext.Dia(DIA, FECHA, INICIO, FIN)),
                 new MessagingContext.Inscripcion(estado, List.of(DIA)));
     }
 }

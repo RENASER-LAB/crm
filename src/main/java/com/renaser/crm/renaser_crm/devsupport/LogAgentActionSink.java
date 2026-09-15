@@ -6,7 +6,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.renaser.crm.renaser_crm.shared.dto.Accion;
+import com.renaser.crm.renaser_crm.shared.ports.AccionAgente;
 import com.renaser.crm.renaser_crm.shared.ports.AgentActionSink;
 
 /**
@@ -21,9 +21,9 @@ public class LogAgentActionSink implements AgentActionSink {
     private static final Logger log = LoggerFactory.getLogger(LogAgentActionSink.class);
 
     @Override
-    public void proponer(UUID asistenteId, List<Accion> acciones, String threadId) {
+    public void proponer(UUID asistenteId, List<AccionAgente> acciones, String threadId) {
         log.info("agent.acciones.no_ejecutadas asistenteId={} threadId={} acciones={} "
                         + "(pendiente de AgentActionSink real de P2)",
-                asistenteId, threadId, acciones.stream().map(Accion::tipo).toList());
+                asistenteId, threadId, acciones.stream().map(AccionAgente::tipo).toList());
     }
 }

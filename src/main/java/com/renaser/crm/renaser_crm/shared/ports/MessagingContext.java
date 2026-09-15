@@ -5,7 +5,7 @@ import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
-import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
 
 /**
  * <b>PROPUESTA P1</b> — el mínimo que P1 necesita de P2 para poder mandar un mensaje.
@@ -27,6 +27,6 @@ public record MessagingContext(
     public record Dia(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin) {
     }
 
-    public record Inscripcion(EstadoAsistente estado, List<UUID> dias) {
+    public record Inscripcion(Estado estado, List<UUID> dias) {
     }
 }

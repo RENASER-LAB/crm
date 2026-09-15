@@ -39,17 +39,20 @@ public class AgendaService {
     private final MessagingContextSource contextos;
     private final EventConfigSource eventos;
     private final SchedulingProperties propiedades;
+    private final ZoneId zonaEvento;
 
     public AgendaService(ProgramacionEscritor escritor,
                          EnvioProgramadoRepository agenda,
                          MessagingContextSource contextos,
                          EventConfigSource eventos,
-                         SchedulingProperties propiedades) {
+                         SchedulingProperties propiedades,
+                         ZoneId zonaEvento) {
         this.escritor = escritor;
         this.agenda = agenda;
         this.contextos = contextos;
         this.eventos = eventos;
         this.propiedades = propiedades;
+        this.zonaEvento = zonaEvento;
     }
 
     /** {@code AsistenteRegistrado} → confirmación inmediata. */
@@ -72,10 +75,10 @@ public class AgendaService {
         }
         EventConfig config = par.get().config();
         UUID eventoId = par.get().contexto().evento().id();
-        ZoneId zona = propiedades.zona();
+        ZoneId zona = zonaEvento;
 
         for (UUID diaEventoId : diaEventoIds) {
-            EventConfig.DiaEvento dia = config.dia(diaEventoId);
+            MessagingContext.Dia dia = diaDe(par.get().contexto(), diaEventoId);
             if (dia == null) {
                 log.warn("schedule.dia_desconocido asistenteId={} diaEventoId={}", asistenteId, diaEventoId);
                 continue;
@@ -108,13 +111,13 @@ public class AgendaService {
             return;
         }
         EventConfig config = par.get().config();
-        EventConfig.DiaEvento dia = config.dia(diaEventoId);
+        MessagingContext.Dia dia = diaDe(par.get().contexto(), diaEventoId);
         if (dia == null) {
             log.warn("schedule.dia_desconocido asistenteId={} diaEventoId={} plantilla=qr",
                     asistenteId, diaEventoId);
             return;
         }
-        Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(propiedades.zona()).toInstant();
+        Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zonaEvento).toInstant();
         escritor.programar(asistenteId, diaEventoId, par.get().contexto().evento().id(),
                 config.plantillas().qr(), -config.qrMin(),
                 inicio.minusSeconds(config.qrMin() * 60L), ticketId);
@@ -136,6 +139,23 @@ public class AgendaService {
     }
 
     /**
+     * El día por su id, tomado del contexto de P2 y no del vault.
+     *
+     * <p>El vault no declara ids: los asigna la base al sembrar {@code dia_evento}. Pedirle al
+     * lector del vault que los resuelva lo obligaría a consultar la base y a cachear ids que se
+     * quedan viejos. {@code MessagingContextSource} ya los trae, con sus horas, desde el dominio.
+     */
+    private static MessagingContext.Dia diaDe(MessagingContext contexto, UUID diaEventoId) {
+        if (contexto.dias() == null || diaEventoId == null) {
+            return null;
+        }
+        return contexto.dias().stream()
+                .filter(d -> diaEventoId.equals(d.id()))
+                .findFirst()
+                .orElse(null);
+    }
+
+    /**
      * Contexto de la persona y configuración de su evento. Ambos vienen de puertos de P2:
      * P1 no consulta ni una tabla de dominio.
      */
@@ -146,12 +166,25 @@ public class AgendaService {
             return Optional.empty();
         }
         String slug = contexto.get().evento().slug();
-        Optional<EventConfig> config = eventos.load(slug);
-        if (config.isEmpty()) {
+        EventConfig config = cargarConfig(slug);
+        if (config == null) {
             log.warn("schedule.sin_config_evento asistenteId={} slug={}", asistenteId, slug);
             return Optional.empty();
         }
-        return Optional.of(new ConfigYContexto(config.get(), contexto.get()));
+        return Optional.of(new ConfigYContexto(config, contexto.get()));
+    }
+
+    /**
+     * El lector del vault de P2 lanza si la nota no existe o esta mal formada. Aqui eso no puede
+     * tumbar la programacion de las demas personas: se traduce a "no hay configuracion".
+     */
+    private EventConfig cargarConfig(String slug) {
+        try {
+            return eventos.load(slug);
+        } catch (RuntimeException e) {
+            log.warn("schedule.config_evento_ilegible slug={} detalle={}", slug, e.getMessage());
+            return null;
+        }
     }
 
     private record ConfigYContexto(EventConfig config, MessagingContext contexto) {

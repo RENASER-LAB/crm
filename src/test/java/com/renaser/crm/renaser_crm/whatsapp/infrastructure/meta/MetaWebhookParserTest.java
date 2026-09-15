@@ -10,7 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.renaser.crm.renaser_crm.shared.events.EstadoEntrega;
-import com.renaser.crm.renaser_crm.shared.events.TipoMensajeEntrante;
+import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 import com.renaser.crm.renaser_crm.whatsapp.domain.EntradaWebhook;
 
 import tools.jackson.databind.ObjectMapper;
@@ -29,7 +29,7 @@ class MetaWebhookParserTest {
                 }]"""));
 
         EntradaWebhook.Mensaje mensaje = (EntradaWebhook.Mensaje) lote.entradas().get(0);
-        assertThat(mensaje.tipo()).isEqualTo(TipoMensajeEntrante.TEXTO);
+        assertThat(mensaje.tipo()).isEqualTo(TipoMensaje.TEXTO);
         assertThat(mensaje.texto()).isEqualTo("¿a que hora empieza?");
         assertThat(mensaje.telefono()).isEqualTo("+51987654321");
         assertThat(mensaje.claveIdempotencia()).isEqualTo("wamid.TEXTO1");
@@ -47,7 +47,7 @@ class MetaWebhookParserTest {
                 }]""".formatted(id)));
 
         EntradaWebhook.Mensaje mensaje = (EntradaWebhook.Mensaje) lote.entradas().get(0);
-        assertThat(mensaje.tipo()).isEqualTo(TipoMensajeEntrante.BOTON);
+        assertThat(mensaje.tipo()).isEqualTo(TipoMensaje.BOTON);
         assertThat(mensaje.botonId()).isEqualTo(id);
     }
 
@@ -66,7 +66,7 @@ class MetaWebhookParserTest {
                 }]"""));
 
         EntradaWebhook.Mensaje mensaje = (EntradaWebhook.Mensaje) lote.entradas().get(0);
-        assertThat(mensaje.tipo()).isEqualTo(TipoMensajeEntrante.BOTON);
+        assertThat(mensaje.tipo()).isEqualTo(TipoMensaje.BOTON);
         assertThat(mensaje.botonId()).isEqualTo("CONFIRMO");
     }
 
@@ -84,7 +84,7 @@ class MetaWebhookParserTest {
                 }]"""));
 
         EntradaWebhook.Mensaje mensaje = (EntradaWebhook.Mensaje) lote.entradas().get(0);
-        assertThat(mensaje.tipo()).isEqualTo(TipoMensajeEntrante.FLOW);
+        assertThat(mensaje.tipo()).isEqualTo(TipoMensaje.FLOW);
         assertThat(mensaje.flowId()).isEqualTo("seleccion_dias");
         assertThat(mensaje.flowDatos()).containsEntry("dias", List.of("d1", "d2"));
         assertThat(mensaje.flowDatos()).doesNotContainKey("flow_token");

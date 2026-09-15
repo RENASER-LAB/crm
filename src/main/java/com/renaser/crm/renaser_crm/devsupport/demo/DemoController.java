@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.renaser.crm.renaser_crm.scheduling.AgendaConsulta;
-import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 
 /**
@@ -75,8 +75,8 @@ public class DemoController {
     /** Simula {@code AsistenteEstadoCambiado}: cancelación, baja o no-show. */
     @PostMapping("/{asistenteId}/estado/{destino}")
     public ResponseEntity<Void> cambiarEstado(@PathVariable UUID asistenteId,
-                                              @PathVariable EstadoAsistente destino,
-                                              @RequestParam(defaultValue = "CONFIRMADO") EstadoAsistente de) {
+                                              @PathVariable Estado destino,
+                                              @RequestParam(defaultValue = "CONFIRMADO") Estado de) {
         harness.cambiarEstado(asistenteId, de, destino);
         return ResponseEntity.accepted().build();
     }

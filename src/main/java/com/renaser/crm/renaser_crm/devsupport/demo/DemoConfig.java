@@ -8,8 +8,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 
-import com.renaser.crm.renaser_crm.devsupport.DevSupportProperties;
 import com.renaser.crm.renaser_crm.devsupport.RegistroMessagingContext;
+import com.renaser.crm.renaser_crm.shared.RenaserProperties;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 
 /** El harness sólo se construye en los perfiles de desarrollo y demo. */
@@ -18,12 +18,12 @@ import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 public class DemoConfig {
 
     @Bean
-    DemoHarness demoHarness(DevSupportProperties propiedades,
+    DemoHarness demoHarness(RenaserProperties propiedades,
                             RegistroMessagingContext registro,
                             EventConfigSource eventos,
                             ApplicationEventPublisher publicador,
                             Clock reloj) {
-        Path raiz = Path.of(propiedades.vaultPath()).toAbsolutePath().normalize();
+        Path raiz = Path.of(propiedades.vault().path()).toAbsolutePath().normalize();
         return new DemoHarness(raiz, registro, eventos, publicador, reloj);
     }
 }

@@ -21,6 +21,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 import com.renaser.crm.renaser_crm.Fixtures;
+import com.renaser.crm.renaser_crm.shared.ports.MotivoDecision;
 import com.renaser.crm.renaser_crm.shared.ports.Decision;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.PolicyGate;
@@ -57,7 +58,9 @@ class MensajeriaSalienteImplTest {
         given(outbox.registrarNoEnviado(any(), any(), any(), any())).willReturn(UUID.randomUUID());
         given(outbox.registrarUbicacion(any(), any())).willReturn(UUID.randomUUID());
 
-        mensajeria = new MensajeriaSalienteImpl(gate, gateway, conversaciones, outbox,
+        mensajeria = new MensajeriaSalienteImpl(gate,
+                proveedorDe(gateway),
+                conversaciones, outbox,
                 new CanalMetricas(new SimpleMeterRegistry()));
     }
 
@@ -80,27 +83,27 @@ class MensajeriaSalienteImplTest {
     @EnumSource(value = Decision.Resultado.class, names = {"RECHAZADO", "SUPRIMIDO", "DIFERIDO"})
     @DisplayName("si el gate no autoriza, el proveedor NO se toca")
     void sinAutorizacionNoSeLlamaAlProveedor(Decision.Resultado veredicto) {
-        given(gate.evaluar(any())).willReturn(new Decision(veredicto, "motivo de prueba"));
+        given(gate.evaluar(any())).willReturn(new Decision(veredicto, MotivoDecision.SIN_CONSENTIMIENTO, "motivo de prueba"));
 
         ResultadoEnvio resultado = mensajeria.enviar(plantilla());
 
         verifyNoInteractions(gateway);
         assertThat(resultado.salio()).isFalse();
-        assertThat(resultado.motivo()).isEqualTo("motivo de prueba");
+        assertThat(resultado.motivo()).contains("motivo de prueba");
         verify(outbox).registrarNoEnviado(any(), any(), any(), any());
     }
 
     @Test
     @DisplayName("un rechazo tambien deja fila de outbox: hay que poder explicar por que no salio")
     void elRechazoQuedaRegistrado() {
-        given(gate.evaluar(any())).willReturn(Decision.rechazado("sin consentimiento"));
+        given(gate.evaluar(any())).willReturn(Decision.rechazado(MotivoDecision.SIN_CONSENTIMIENTO, "sin consentimiento"));
 
         mensajeria.enviar(plantilla());
 
         verify(outbox).registrarNoEnviado(any(), any(),
                 org.mockito.ArgumentMatchers.eq(
                         com.renaser.crm.renaser_crm.whatsapp.domain.EstadoOutbox.RECHAZADO),
-                org.mockito.ArgumentMatchers.eq("sin consentimiento"));
+                org.mockito.ArgumentMatchers.contains("sin consentimiento"));
         verify(outbox, never()).registrarIntento(any(), any());
     }
 
@@ -150,6 +153,22 @@ class MensajeriaSalienteImplTest {
         assertThat(resultado.estado()).isEqualTo(ResultadoEnvio.Estado.FALLIDO);
         assertThat(resultado.motivo()).contains("400");
         verify(outbox).marcarFallido(any(), anyString());
+    }
+
+    /** {@code ObjectProvider} minimo sobre un mock: el canal puede no estar configurado. */
+    private static org.springframework.beans.factory.ObjectProvider<WhatsAppGateway> proveedorDe(
+            WhatsAppGateway instancia) {
+        return new org.springframework.beans.factory.ObjectProvider<>() {
+            @Override
+            public WhatsAppGateway getObject() {
+                return instancia;
+            }
+
+            @Override
+            public WhatsAppGateway getIfAvailable() {
+                return instancia;
+            }
+        };
     }
 
     private static PeticionEnvio plantilla() {

@@ -1,54 +1,68 @@
+# Configuración base. Perfiles: dev (Postgres local + fakes + sembrado), test (H2 en modo
+# PostgreSQL, en src/test/resources). Sin perfil se comporta como producción.
 spring:
   application:
     name: renaser-crm
-
   datasource:
-    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/renaser?currentSchema=crm}
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5434/renaser?currentSchema=crm}
     username: ${DATABASE_USER:crm_app}
     password: ${DATABASE_PASSWORD:crm_app}
-
   jpa:
-    # El esquema lo crea Flyway. ddl-auto=validate impide que Hibernate invente columnas
-    # y hace que un desajuste entre entidad y migracion falle al arrancar, no en produccion.
     hibernate:
-      ddl-auto: validate
+      # El esquema lo manda Flyway (V1 nunca se edita). Hibernate no toca la DDL.
+      ddl-auto: none
     open-in-view: false
-
+    properties:
+      hibernate.default_schema: crm
+      hibernate.jdbc.time_zone: UTC
   flyway:
     enabled: true
+    locations: classpath:db/migration
     schemas: crm
     default-schema: crm
-    # V1__schema.sql es de P2 y todavia no existe. V2__p1_* se aplica igual:
-    # Flyway no exige que la version 1 este presente.
     baseline-on-migrate: true
+  jackson:
+    default-property-inclusion: non_null
+  devtools:
+    # DevTools está en el classpath al correr con `mvnw spring-boot:run` (así se levanta la demo) y
+    # sus valores por defecto fuerzan server.error.include-stacktrace=always: cualquier 400 devolvía
+    # la traza completa de Java al cliente. Con esto manda lo que dice este archivo.
+    add-properties: false
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    # Nunca devolver la traza al cliente; el mensaje sí ayuda a P3 a depurar.
+    include-stacktrace: never
+    include-message: always
 
 management:
   endpoints:
     web:
       exposure:
-        include: health, info, metrics
+        # metrics lo anade P1: contadores del canal, la agenda y el agente (Micrometer).
+        include: health,info,metrics
   endpoint:
     health:
-      probes:
-        enabled: true
+      show-details: always
 
-# =============================================================================
-# P1 - canal, agenda y agente. Los secretos SOLO por variables de entorno.
-# =============================================================================
 renaser:
-  # Zona unica del sistema. El vault no declara timezone: se decide aqui, una vez.
-  # Ver docs/P1-implementacion.md, seccion "Zona horaria".
-  scheduling:
-    zona-horaria: ${RENASER_ZONA_HORARIA:America/Lima}
-    diferir-min: 30
-    max-intentos-datos: 5
-    supresion:
-      # Regla del contrato (docs/P1-canal-y-agenda.md). Ver la nota sobre su semantica
-      # en docs/P1-implementacion.md.
-      recordatorio-lejano-si-confirmado: true
-      # PROPUESTA P1, no esta en contracts/. Evita mandar la encuesta a un NO_SHOW.
-      encuesta-si-no-show: true
-
+  # Zona por defecto de los eventos (fecha + hora del vault son locales).
+  zona-horaria: ${ZONA_HORARIA:America/Lima}
+  vault:
+    path: ${VAULT_PATH:./vault}
+  ticket:
+    # Ed25519 en base64 (PKCS#8 la privada, X.509 la pública). Si faltan y el perfil es dev,
+    # se genera un par y se persiste en .keys/dev-ed25519.json para que P3 tenga una clave
+    # pública estable entre reinicios.
+    private-key: ${TICKET_PRIVATE_KEY:}
+    public-key: ${TICKET_PUBLIC_KEY:}
+    dev-key-file: ${TICKET_DEV_KEY_FILE:.keys/dev-ed25519.json}
+  seed:
+    enabled: false
+  noshow:
+    # Job que marca NO_SHOW a los CONFIRMADO que no escanearon, al cierre de cada día.
+    cron: ${NOSHOW_CRON:0 */5 * * * *}
   canal:
     # fake | meta  <- lo unico que cambia entre desarrollo y produccion
     proveedor: ${RENASER_CANAL_PROVEEDOR:fake}
@@ -57,12 +71,26 @@ renaser:
     tier-por-defecto: 250
 
   agenda:
-    envio-intervalo-ms: 30000
-    inbox-intervalo-ms: 2000
+    envio-intervalo-ms: ${RENASER_ENVIO_INTERVALO_MS:30000}
+    inbox-intervalo-ms: ${RENASER_INBOX_INTERVALO_MS:2000}
     reaper-intervalo-ms: 60000
     reclamo-caduca-min: 5
     lote-envio: 50
     lote-inbox: 50
+
+  scheduling:
+    # Minutos que se difiere un envio cuando el tier no alcanza o falta un dato de P2.
+    diferir-min: 30
+    # Reintentos cuando P2 no devuelve un dato (contexto, config, PNG del ticket).
+    # Acotado: dar por perdido un qr_acceso porque P2 tardo un segundo es alguien
+    # que se queda en la puerta.
+    max-intentos-datos: 5
+    supresion:
+      # Regla del contrato (docs/P1-canal-y-agenda.md). Ver la nota sobre su semantica
+      # en docs/P1-implementacion.md.
+      recordatorio-lejano-si-confirmado: true
+      # PROPUESTA P1, no esta en contracts/. Evita mandar la encuesta a un NO_SHOW.
+      encuesta-si-no-show: true
 
   meta:
     app-id: ${META_APP_ID:}
@@ -89,9 +117,6 @@ renaser:
     texto-fallback: >-
       Recibimos tu consulta. Nuestro equipo la revisara y te respondera pronto.
 
-  devsupport:
-    vault-path: ${VAULT_PATH:./vault}
-
 logging:
   level:
-    com.renaser.crm.renaser_crm: INFO
+    com.renaser.crm: INFO

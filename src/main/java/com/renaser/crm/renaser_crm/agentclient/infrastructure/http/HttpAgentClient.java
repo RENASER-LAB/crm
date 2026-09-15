@@ -10,9 +10,10 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
+import com.renaser.crm.renaser_crm.agentclient.application.RespuestaAgente;
 import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
-import com.renaser.crm.renaser_crm.shared.dto.AgentRequest;
-import com.renaser.crm.renaser_crm.shared.dto.AgentResult;
+import com.renaser.crm.renaser_crm.shared.ports.AgentRequest;
+import com.renaser.crm.renaser_crm.shared.ports.AgentResult;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
 import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 
@@ -54,7 +55,7 @@ public class HttpAgentClient implements AgentClient {
 
             metricas.agenteRespondio(Duration.ofNanos(System.nanoTime() - inicio));
 
-            if (resultado == null || !resultado.cumpleContrato()) {
+            if (resultado == null || !RespuestaAgente.cumpleContrato(resultado)) {
                 log.warn("agent.invoke.contrato_invalido threadId={}", request.threadId());
                 return Optional.empty();
             }

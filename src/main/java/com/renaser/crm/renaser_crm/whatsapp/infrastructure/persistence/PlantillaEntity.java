@@ -37,7 +37,7 @@ public class PlantillaEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "estado_aprobacion", nullable = false)
-    private EstadoPlantilla estadoAprobacion = EstadoPlantilla.BORRADOR;
+    private EstadoPlantilla estadoAprobacion = EstadoPlantilla.PENDIENTE;
 
     @Column(name = "motivo_rechazo")
     private String motivoRechazo;

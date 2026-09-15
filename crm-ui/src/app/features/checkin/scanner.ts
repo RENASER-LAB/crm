@@ -1,0 +1,563 @@
+import { Component, DestroyRef, afterNextRender, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Html5Qrcode, Html5QrcodeScannerState, Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import { ScanResult } from '../../core/api/models/scan-result';
+import { ClavePublicaStore } from '../../core/checkin/clave-publica-store';
+import { ColaEscaneos } from '../../core/checkin/cola-escaneos';
+import { estaVencido, leerToken } from '../../core/checkin/ticket';
+import { VerificadorTicket } from '../../core/checkin/verificador-ticket';
+import { SettingsStore } from '../../core/settings/settings-store';
+import { formatoHora } from '../../shared/fechas';
+
+const ID_LECTOR = 'lector-qr';
+
+/** Cuánto se queda en pantalla un resultado antes de volver a escanear. */
+const MS_RESULTADO = 2500;
+
+type Fase = 'iniciando' | 'escaneando' | 'resultado' | 'bloqueado';
+
+/** `INVALIDO` cubre firma mala, formato raro y vencido: los tres son rojo. */
+type Veredicto = 'VALIDO' | 'YA_ESCANEADO' | 'INVALIDO';
+
+interface Resultado {
+  veredicto: Veredicto;
+  token: string;
+  nombre?: string;
+  primerEscaneo?: string;
+}
+
+@Component({
+  selector: 'app-scanner',
+  imports: [RouterLink],
+  template: `
+    <div class="puerta" [attr.data-veredicto]="fase() === 'resultado' ? resultado()?.veredicto : null">
+      <!-- Discreto y arriba a la izquierda: se necesita para salir, pero no
+           debe caer bajo el pulgar mientras se escanea. -->
+      <a routerLink="/asistentes" class="salir">← Consola</a>
+
+      <!-- Quien está en la puerta tiene que poder ver de un vistazo si algo
+           quedó sin enviar. -->
+      <div class="estado">
+        @if (!enLinea()) {
+          <span class="chip">Sin red</span>
+        }
+        @if (cola.pendientes() > 0) {
+          <span class="chip">{{ cola.pendientes() }} por enviar</span>
+        }
+        @if (!cola.persiste()) {
+          <span class="chip alerta">Sin almacenamiento: no cierres la app</span>
+        }
+      </div>
+
+      @switch (fase()) {
+        @case ('bloqueado') {
+          <div class="aviso">
+            <p class="titulo">{{ motivoBloqueo() }}</p>
+            <p class="detalle">{{ detalleBloqueo() }}</p>
+            <button class="reintentar" (click)="arrancar()">Reintentar</button>
+          </div>
+        }
+
+        @case ('iniciando') {
+          <p class="aviso">Abriendo la cámara…</p>
+        }
+
+        @case ('resultado') {
+          @if (resultado(); as r) {
+            <!-- Sin diálogo ni confirmación: la puerta no tiene tiempo. Se
+                 toca en cualquier parte para seguir, o se va solo. -->
+            <button class="resultado" (click)="seguir()">
+              @switch (r.veredicto) {
+                @case ('VALIDO') {
+                  <span class="marca">✓</span>
+                  <span class="nombre">{{ r.nombre }}</span>
+                  <span class="dictamen">PASA</span>
+                }
+                @case ('YA_ESCANEADO') {
+                  <span class="marca">!</span>
+                  <span class="dictamen">YA ENTRÓ a las {{ hora(r.primerEscaneo) }}</span>
+                  <span class="nombre">{{ r.nombre }}</span>
+                }
+                @case ('INVALIDO') {
+                  <span class="marca">✕</span>
+                  <span class="dictamen">NO VÁLIDO</span>
+                }
+              }
+            </button>
+          }
+        }
+      }
+
+      <!-- El lector vive siempre en el DOM: html5-qrcode monta su vídeo aquí y
+           desmontarlo entre escaneos obliga a reabrir la cámara cada vez.
+
+           Solo se oculta al mostrar un resultado o un bloqueo. Durante
+           'iniciando' TIENE que estar visible: la librería mide este
+           contenedor para calcular la región de escaneo, y si lo mide en cero
+           escanea un área nula, con la cámara encendida y sin leer nunca. -->
+      <div id="lector-qr" [class.oculto]="fase() === 'resultado' || fase() === 'bloqueado'"></div>
+
+      @if (fase() === 'escaneando') {
+        <p class="pista">
+          Apunta al código
+          @if (resolucion(); as r) {
+            <span class="diag">{{ r }}</span>
+          }
+        </p>
+      }
+    </div>
+  `,
+  styles: `
+    :host { display: block; }
+
+    .puerta {
+      position: relative;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      background: #18181b;
+      color: #fff;
+      overflow: hidden;
+      transition: background-color 160ms var(--curva);
+
+      &[data-veredicto='VALIDO'] { background: var(--puerta-ok); color: var(--puerta-ok-texto); }
+      &[data-veredicto='INVALIDO'] { background: var(--puerta-bad); color: var(--puerta-bad-texto); }
+
+      /* El amarillo invierte también el texto: es la señal extra que impide
+         confundirlo con el rojo cuando solo se ve el color de reojo. */
+      &[data-veredicto='YA_ESCANEADO'] {
+        background: var(--puerta-warn);
+        color: var(--puerta-warn-texto);
+        .salir { background: rgb(0 0 0 / 0.12); color: rgb(0 0 0 / 0.7); }
+        .marca { font-weight: 600; }
+        /* Aquí lo urgente es que YA ENTRÓ y a qué hora. El nombre solo
+           confirma de quién se trata, así que no compite. */
+        .nombre { font-size: clamp(1.2rem, 4vw, 2rem); font-weight: 550; opacity: 0.8; }
+      }
+    }
+
+    .salir {
+      position: absolute;
+      top: env(safe-area-inset-top, 0);
+      left: 0;
+      z-index: 2;
+      margin: var(--e-3);
+      padding: var(--e-2) var(--e-3);
+      color: rgb(255 255 255 / 0.75);
+      font-size: 0.875rem;
+      text-decoration: none;
+      border-radius: var(--r-sm);
+      background: rgb(0 0 0 / 0.25);
+    }
+
+    /* El vídeo que inyecta html5-qrcode se estiliza en styles.scss: los
+       estilos de componente están encapsulados y no alcanzan al DOM ajeno. */
+    .estado {
+      position: absolute;
+      top: env(safe-area-inset-top, 0);
+      right: 0;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: var(--e-1);
+      margin: var(--e-3);
+      max-width: 60vw;
+    }
+
+    .chip {
+      padding: 0.2rem var(--e-2);
+      border-radius: var(--r-sm);
+      background: rgb(0 0 0 / 0.3);
+      color: rgb(255 255 255 / 0.85);
+      font-size: 0.75rem;
+      font-weight: 550;
+      &.alerta { background: var(--puerta-bad); color: #fff; }
+    }
+
+    #lector-qr {
+      width: min(100vw, 100dvh);
+      max-width: 100%;
+      /* Altura mínima para que el contenedor nunca se mida en cero mientras
+         está vacío: la librería calcula con eso la región de escaneo. */
+      min-height: 240px;
+      &.oculto { display: none; }
+    }
+
+    .diag {
+      display: block;
+      margin-top: 0.15rem;
+      font-size: 0.75rem;
+      color: rgb(255 255 255 / 0.45);
+    }
+
+    .pista {
+      position: absolute;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + var(--e-5));
+      margin: 0;
+      font-size: 1rem;
+      color: rgb(255 255 255 / 0.7);
+    }
+
+    .aviso {
+      max-width: 32rem;
+      padding: var(--e-5);
+      text-align: center;
+      .titulo { font-size: 1.25rem; font-weight: 600; margin: 0 0 var(--e-2); }
+      .detalle { color: rgb(255 255 255 / 0.75); margin: 0 0 var(--e-4); }
+    }
+
+    .reintentar {
+      background: rgb(255 255 255 / 0.12);
+      border-color: rgb(255 255 255 / 0.3);
+      color: #fff;
+      &:hover:not(:disabled) { background: rgb(255 255 255 / 0.2); }
+    }
+
+    /* ==========  El dictamen  ==========
+       Tiene que leerse a dos metros, con poca luz y de reojo. Todo lo que no
+       sea el color y una palabra sobra. */
+    .resultado {
+      appearance: none;
+      width: 100%;
+      min-height: 100dvh;
+      border: 0;
+      background: none;
+      color: inherit;
+      display: grid;
+      place-content: center;
+      gap: var(--e-3);
+      padding: var(--e-5);
+      text-align: center;
+      cursor: pointer;
+      &:active:not(:disabled) { transform: none; }
+
+      .marca { font-size: clamp(4rem, 18vh, 9rem); line-height: 1; font-weight: 300; }
+
+      .nombre {
+        font-size: clamp(2rem, 9vw, 4.5rem);
+        font-weight: 620;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+        text-wrap: balance;
+      }
+
+      .dictamen {
+        font-size: clamp(1.6rem, 7vw, 3.5rem);
+        font-weight: 700;
+        letter-spacing: 0.02em;
+        text-wrap: balance;
+      }
+
+      .token {
+        font-family: var(--mono);
+        font-size: 0.8rem;
+        word-break: break-all;
+        color: rgb(255 255 255 / 0.65);
+        max-width: 34rem;
+      }
+
+      .pendiente { font-size: 0.9rem; color: rgb(255 255 255 / 0.6); }
+    }
+  `,
+})
+export class Scanner {
+  private readonly settings = inject(SettingsStore);
+  private readonly verificador = inject(VerificadorTicket);
+  private readonly claveStore = inject(ClavePublicaStore);
+
+  protected readonly cola = inject(ColaEscaneos);
+  protected readonly enLinea = signal(navigator.onLine);
+
+  protected readonly fase = signal<Fase>('iniciando');
+  protected readonly resultado = signal<Resultado | null>(null);
+  protected readonly motivoBloqueo = signal('');
+  /** Resolución real que entrega la cámara. Diagnostica por qué no decodifica. */
+  protected readonly resolucion = signal<string | null>(null);
+  protected readonly detalleBloqueo = signal('');
+
+  protected readonly hora = formatoHora;
+
+  private lector?: Html5Qrcode;
+  private temporizador?: ReturnType<typeof setTimeout>;
+  private wakeLock: WakeLockSentinel | null = null;
+
+  constructor() {
+    afterNextRender(() => void this.arrancar());
+
+    // Al volver la red se vacía la cola sola: nadie en la puerta va a acordarse
+    // de pulsar un botón de sincronizar.
+    const alConectar = () => {
+      this.enLinea.set(true);
+      void this.cola.sincronizar();
+    };
+    const alDesconectar = () => this.enLinea.set(false);
+    window.addEventListener('online', alConectar);
+    window.addEventListener('offline', alDesconectar);
+
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.temporizador);
+      window.removeEventListener('online', alConectar);
+      window.removeEventListener('offline', alDesconectar);
+      void this.apagar();
+    });
+  }
+
+  protected async arrancar(): Promise<void> {
+    // getUserMedia solo existe en contexto seguro. Por IP en la red local eso
+    // significa HTTPS: `npm run start:lan`.
+    if (!window.isSecureContext || !navigator.mediaDevices) {
+      this.bloquear(
+        'La cámara necesita HTTPS',
+        'Este navegador solo permite abrir la cámara en una conexión segura. Levanta la app con «npm run start:lan» y entra por https.',
+      );
+      return;
+    }
+
+    this.fase.set('iniciando');
+
+    await this.cola.iniciar();
+
+    // Sin clave pública no se puede verificar nada, y decirlo vale más que
+    // dejar pasar a todo el mundo con un verde falso.
+    if (!(await this.claveStore.asegurar())) {
+      this.bloquear(
+        'Sin clave de verificación',
+        'Conéctate a la red una vez para descargar la clave del servidor. Sin ella no se puede validar ningún código.',
+      );
+      return;
+    }
+
+    void this.cola.sincronizar();
+
+    try {
+      this.lector ??= new Html5Qrcode(ID_LECTOR, {
+        // Solo QR: sin esto la librería prueba todos los formatos de código de
+        // barras en cada fotograma y decodifica bastante más lento.
+        formatsToSupport: [Html5QrcodeSupportedFormats.QR_CODE],
+        // Donde el navegador trae detector nativo, es mucho más robusto que el
+        // decodificador en JavaScript.
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true },
+        verbose: false,
+      });
+      await this.lector.start(
+        { facingMode: 'environment' },
+        {
+          // La librería recorta la región y la dibuja en un lienzo del TAMAÑO
+          // DE LA CAJA en píxeles CSS: esa caja es, literalmente, la resolución
+          // con la que se decodifica. Una caja chica convierte un QR de 61
+          // módulos en una mancha, por mucha resolución que dé la cámara.
+          fps: 24,
+          qrbox: (anchoVista, altoVista) => {
+            const menor = Math.min(anchoVista, altoVista);
+            const lado = menor > 0 ? Math.floor(menor * 0.9) : 320;
+            return { width: Math.max(lado, 300), height: Math.max(lado, 300) };
+          },
+          // Sin esto, cada fotograma que falla se reintenta con la imagen
+          // espejada: el doble de trabajo por fotograma. Un QR en la pantalla
+          // de un celular frente a la cámara nunca llega espejado.
+          disableFlip: true,
+        },
+        (texto) => void this.alLeer(texto),
+        // Se dispara varias veces por segundo mientras no hay QR a la vista.
+        // No es un error: no se registra ni se muestra.
+        () => {},
+      );
+      // Un token de ~290 caracteres es un QR de 61 módulos por lado. Con 640x480
+      // cada módulo cae por debajo de dos píxeles y no hay decodificador que lo
+      // lea. Se pide todo lo que la cámara dé.
+      try {
+        await this.lector.applyVideoConstraints({
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        } as MediaTrackConstraints);
+      } catch {
+        /* la cámara no acepta esa resolución; se sigue con la que dé */
+      }
+
+      this.fase.set('escaneando');
+      this.publicarResolucion();
+      void this.mantenerPantallaEncendida();
+    } catch (error) {
+      this.bloquear(
+        'No se pudo abrir la cámara',
+        error instanceof Error && /permission|denied|NotAllowed/i.test(error.message)
+          ? 'El navegador denegó el permiso. Actívalo para este sitio y vuelve a intentar.'
+          : 'No se encontró una cámara disponible en este dispositivo.',
+      );
+    }
+  }
+
+  /** Un QR a la vista dispara esto muchas veces por segundo: se pausa al primero. */
+  private async alLeer(token: string): Promise<void> {
+    if (this.fase() !== 'escaneando') return;
+
+    this.fase.set('resultado');
+
+    const escaneadoEn = new Date().toISOString();
+    const ticket = leerToken(token);
+
+    // Firma mala o formato ajeno. La decisión es local y definitiva: no
+    // depende del reloj ni de la red, así que ni se encola ni se envía.
+    if (!ticket || !(await this.verificador.verificar(ticket))) {
+      this.mostrar({ veredicto: 'INVALIDO', token });
+      return;
+    }
+
+    // Ya pasó por esta puerta. El amarillo sale sin red, con la hora guardada.
+    const local = await this.cola.escaneoLocalDe(ticket.claims.t);
+    if (local) {
+      this.mostrar({
+        veredicto: 'YA_ESCANEADO',
+        token,
+        nombre: local.nombre,
+        primerEscaneo: local.escaneadoEn,
+      });
+      return;
+    }
+
+    // Vencido según el reloj de ESTE celular. Se muestra rojo, pero igual se
+    // manda si hay red: un dispositivo con la hora corrida no puede dejar a
+    // alguien fuera por su cuenta, y el servidor tiene la última palabra.
+    const vencido = estaVencido(ticket.claims);
+    this.mostrar({ veredicto: vencido ? 'INVALIDO' : 'VALIDO', token });
+
+    if (!vencido) {
+      // Primero al disco, después a la red. Si la app muere entre medias, el
+      // ingreso no se pierde.
+      await this.cola.registrarLocal({ ticketId: ticket.claims.t, escaneadoEn });
+      await this.cola.encolar(token, this.settings.dispositivoId, escaneadoEn);
+    }
+
+    const respuesta = await this.cola.enviarUno(token, this.settings.dispositivoId, escaneadoEn);
+    if (respuesta) await this.aplicarVeredictoDelServidor(ticket.claims.t, token, respuesta, escaneadoEn);
+  }
+
+  /**
+   * El servidor manda. Si aquí se dijo VALIDO y allá YA_ESCANEADO, es que otro
+   * dispositivo dejó pasar a esa persona antes: se muestra la corrección.
+   */
+  private async aplicarVeredictoDelServidor(
+    ticketId: string,
+    token: string,
+    respuesta: ScanResult,
+    escaneadoEn: string,
+  ): Promise<void> {
+    // El nombre solo puede venir del servidor: el token no lleva PII. Guardarlo
+    // hace que un segundo escaneo sin red ya pueda mostrarlo.
+    if (respuesta.nombre) {
+      await this.cola.registrarLocal({
+        ticketId,
+        escaneadoEn: respuesta.primerEscaneo ?? escaneadoEn,
+        nombre: respuesta.nombre,
+      });
+    }
+
+    const actual = this.resultado();
+    // Si ya se pasó a la siguiente persona, corregir la pantalla sería peor.
+    if (!actual || actual.token !== token) return;
+
+    const veredicto = this.traducir(respuesta.resultado);
+    this.mostrar(
+      {
+        veredicto,
+        token,
+        nombre: respuesta.nombre,
+        primerEscaneo: respuesta.primerEscaneo ?? escaneadoEn,
+      },
+      // Solo si el veredicto cambió: hay que darle tiempo de leer lo nuevo.
+      actual.veredicto !== veredicto,
+    );
+  }
+
+  /** `VENCIDO` e `INVALIDO` del contrato son el mismo rojo en la puerta. */
+  private traducir(resultado: ScanResult['resultado']): Veredicto {
+    switch (resultado) {
+      case 'VALIDO':
+        return 'VALIDO';
+      case 'YA_ESCANEADO':
+        return 'YA_ESCANEADO';
+      default:
+        return 'INVALIDO';
+    }
+  }
+
+  /** Pinta el veredicto y arranca la cuenta atrás para volver a escanear. */
+  private mostrar(resultado: Resultado, reiniciarCuenta = true): void {
+    this.resultado.set(resultado);
+    if (!reiniciarCuenta) return;
+
+    // Dos patrones distintos: en la puerta se siente antes de mirar.
+    navigator.vibrate?.(resultado.veredicto === 'VALIDO' ? 60 : [60, 70, 60]);
+
+    clearTimeout(this.temporizador);
+    this.temporizador = setTimeout(() => this.seguir(), MS_RESULTADO);
+  }
+
+  /** Vuelve a escanear. Lo llama el toque en pantalla o el temporizador. */
+  protected seguir(): void {
+    clearTimeout(this.temporizador);
+    if (this.fase() !== 'resultado') return;
+
+    this.resultado.set(null);
+    this.fase.set('escaneando');
+
+    // Ya no se pausa, pero si por lo que fuera el lector quedó detenido, en una
+    // puerta es preferible reabrirlo a quedarse con la imagen congelada.
+    try {
+      const estado = this.lector?.getState();
+      if (estado === Html5QrcodeScannerState.PAUSED) this.lector!.resume();
+      else if (estado !== Html5QrcodeScannerState.SCANNING) void this.arrancar();
+    } catch {
+      void this.arrancar();
+    }
+  }
+
+  /** La lee del vídeo ya montado: es lo que de verdad entrega la cámara. */
+  private publicarResolucion(): void {
+    const video = document.querySelector<HTMLVideoElement>(`#${ID_LECTOR} video`);
+    const mostrar = () => {
+      if (!video?.videoWidth) return;
+      const leyendo = this.lector?.getState() === Html5QrcodeScannerState.SCANNING;
+      this.resolucion.set(`${video.videoWidth}×${video.videoHeight}${leyendo ? '' : ' · detenido'}`);
+    };
+    mostrar();
+    video?.addEventListener('loadedmetadata', mostrar, { once: true });
+  }
+
+  private bloquear(motivo: string, detalle: string): void {
+    this.motivoBloqueo.set(motivo);
+    this.detalleBloqueo.set(detalle);
+    this.fase.set('bloqueado');
+  }
+
+  /** En la puerta la pantalla no puede apagarse sola entre persona y persona. */
+  private async mantenerPantallaEncendida(): Promise<void> {
+    try {
+      this.wakeLock = (await navigator.wakeLock?.request('screen')) ?? null;
+    } catch {
+      /* el navegador no lo permite; el escáner funciona igual */
+    }
+  }
+
+  /** Sin esto la cámara queda encendida al salir de la pantalla. */
+  private async apagar(): Promise<void> {
+    try {
+      await this.wakeLock?.release();
+    } catch {
+      /* ya liberado */
+    }
+    this.wakeLock = null;
+
+    const estado = this.lector?.getState();
+    if (estado === Html5QrcodeScannerState.SCANNING || estado === Html5QrcodeScannerState.PAUSED) {
+      try {
+        await this.lector!.stop();
+      } catch {
+        /* ya detenido */
+      }
+    }
+    this.lector?.clear();
+    this.lector = undefined;
+  }
+}

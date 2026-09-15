@@ -236,6 +236,19 @@ como se acaba diciendo que llegaron mensajes que nunca salieron del proveedor.
 
 ---
 
+## 7.7 Estado tras la integración con `main` (15/09/2026)
+
+P2, P3 y P4 entregaron mientras P1 se construía. Lo mergeado:
+
+- `shared/` es de P2: sus eventos (con copias defensivas), su `Decision` con `MotivoDecision`,
+  su `EventConfig` y su `DiaConfig`. P1 adoptó todo eso.
+- De P1 se adoptaron `envio_programado` completa, `ChannelPolicy.ventanaAbiertaPorTelefono`,
+  `SolicitudEnvio` con `OrigenEnvio`, y `sendTemplateConImagen`.
+- `V1` **no se tocó**: los ajustes de P1 van en `V4__p1_canal_y_agenda.sql`.
+- La zona horaria y la ruta del vault son las compartidas (`renaser.zona-horaria`,
+  `renaser.vault.path`): P1 dejó de tener las suyas.
+- El reloj es el bean de P2 (`RenaserConfig`), y la zona el bean `ZoneId`.
+
 ## 8. Desvíos del contrato, documentados
 
 Ninguno cambia `contracts/*`. Los tres primeros necesitan que P2 los apruebe.
@@ -243,12 +256,13 @@ Ninguno cambia `contracts/*`. Los tres primeros necesitan que P2 los apruebe.
 | # | Qué | Por qué | Impacto |
 |---|---|---|---|
 | 1 | `envio_programado` UNIQUE incluye `offset_min` | `recordatorio_evento` se reutiliza a −2 h y −1 h del mismo día: con la clave del contrato el segundo recordatorio nunca se programaría | Sólo P1. La clave del contrato sigue dentro |
-| 2 | `UNIQUE NULLS NOT DISTINCT` | `confirmacion_registro` no tiene día y, con la semántica normal, `NULL <> NULL` dejaría la idempotencia sin protección | Sólo P1. Exige PostgreSQL 15+ |
+| 2 | ~~`UNIQUE NULLS NOT DISTINCT`~~ — retirado | No existe en H2, donde corre la suite del equipo. Se resolvió con el centinela de la fila 8, que además quita la dependencia de PostgreSQL 15+ | — |
 | 3 | `ChannelPolicy.ventanaAbiertaPorTelefono` | `PolicyGate.evaluar` recibe teléfono, no `conversacionId`, y la tabla `conversacion` es de P1 | Aditivo. Sin esto P2 no puede hacer el paso 4 de su gate |
-| 4 | `EventConfigSource.porDiaEvento` | Los eventos traen ids de día, no el slug | Aditivo |
+| 4 | ~~`EventConfigSource.porDiaEvento`~~ — retirado | Los días con sus ids vienen de `MessagingContextSource`, que los tiene del dominio. El vault no declara ids y pedírselos obligaría a su lector a consultar la base | — |
 | 5 | `WhatsAppGateway.sendTemplate` recibe `List<String>` | `contracts/templates.md` fija el **orden** de `{{1}}…{{n}}`; una lista lo hace imposible de romper | P2 `api/` también consume este puerto |
 | 6 | `WhatsAppGateway.sendTemplateConImagen` | `qr_acceso` lleva cabecera IMAGE y Meta exige subir la media antes | Aditivo |
-| 7 | `V2_1__infra_event_publication.sql` | `spring-modulith-starter-jpa` necesita `event_publication` y con `ddl-auto=validate` la app no arranca sin ella | Compartida. P2 puede moverla a `V1` |
+| 7 | `V4__p1_canal_y_agenda.sql` ALTERa las 8 tablas de P1 que creó `V1` | El molde de la hora 0 no podía prever lo que necesitan el worker y el canal | `V1` no se toca. Acordado con P2 el 15/09/2026 |
+| 8 | `envio_programado.dia_evento_id` usa el UUID cero para «sin día» | `V1` lo declara NOT NULL y `confirmacion_registro` no pertenece a un día; con NULL la clave única no protege nada y `NULLS NOT DISTINCT` no existe en H2 | Sólo P1. Hacia fuera el centinela no se ve |
 
 ### CP1 — la inconsistencia del plan
 
@@ -374,9 +388,14 @@ aparecer como `whatsapp.inbound.received` en el log y como fila en `whatsapp_inb
 ## 12. Pruebas
 
 ```bash
-./mvnw -Djava.version=21 test      # 113 unitarias, sin base de datos
-./mvnw -Djava.version=21 verify    # + 19 de integración contra PostgreSQL
+./mvnw -Djava.version=21 test      # 156 unitarias (P1 + P2), sin base de datos
+./mvnw -Djava.version=21 verify    # + 70 de integracion
 ```
+
+Las de P2 corren sobre **H2 en modo PostgreSQL**; las de P1 sobre **PostgreSQL real** en el
+puerto 5434, porque `FOR UPDATE SKIP LOCKED` y el comportamiento de las claves unicas son de
+PostgreSQL: con H2 se probaria otra base. Si la base no esta arriba se saltan con motivo
+visible, nunca en falso verde.
 
 Las `*IT` necesitan PostgreSQL real porque `FOR UPDATE SKIP LOCKED`,
 `UNIQUE NULLS NOT DISTINCT` y el comportamiento de las violaciones de clave son de PostgreSQL:

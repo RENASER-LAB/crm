@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 import com.renaser.crm.renaser_crm.shared.events.EstadoEntrega;
-import com.renaser.crm.renaser_crm.shared.events.TipoMensajeEntrante;
+import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 
 /**
  * Entrada de webhook ya traducida al lenguaje del sistema.
@@ -32,7 +32,7 @@ public sealed interface EntradaWebhook {
             String providerMessageId,
             String telefono,
             Instant recibidoEn,
-            TipoMensajeEntrante tipo,
+            TipoMensaje tipo,
             String texto,
             String botonId,
             String flowId,

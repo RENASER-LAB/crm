@@ -34,6 +34,9 @@ public class ConversacionEntity {
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn = Instant.now();
 
+    @Column(name = "actualizado_en", nullable = false)
+    private Instant actualizadoEn = Instant.now();
+
     protected ConversacionEntity() {
     }
 
@@ -72,6 +75,7 @@ public class ConversacionEntity {
 
     public void marcarEntrante(Instant cuando) {
         this.ultimoEntranteEn = cuando;
+        this.actualizadoEn = Instant.now();
     }
 
     public Instant getUltimoSalienteEn() {
@@ -80,6 +84,7 @@ public class ConversacionEntity {
 
     public void marcarSaliente(Instant cuando) {
         this.ultimoSalienteEn = cuando;
+        this.actualizadoEn = Instant.now();
     }
 
     public Instant getCreadoEn() {

@@ -75,7 +75,7 @@ public final class ParametrosPlantilla {
      * el primer día del evento. Nunca se inventa una fecha.
      */
     private static String fechaDelPrimerDia(MessagingContext contexto, EventConfig config) {
-        EventConfig.DiaEvento dia = primerDiaInscrito(contexto, config);
+        MessagingContext.Dia dia = primerDiaInscrito(contexto);
         if (dia == null) {
             return config.nombre();
         }
@@ -84,10 +84,17 @@ public final class ParametrosPlantilla {
                 dia.inicio().format(HORA));
     }
 
-    private static EventConfig.DiaEvento primerDiaInscrito(MessagingContext contexto, EventConfig config) {
+    /**
+     * Primer día al que la persona está inscrita; si la inscripción no dice nada, el primero del
+     * evento. Los días salen del contexto de P2, que es quien tiene sus ids y sus horas.
+     */
+    private static MessagingContext.Dia primerDiaInscrito(MessagingContext contexto) {
+        if (contexto.dias() == null || contexto.dias().isEmpty()) {
+            return null;
+        }
         List<UUID> inscritos = contexto.inscripcion() == null ? null : contexto.inscripcion().dias();
         if (inscritos != null && !inscritos.isEmpty()) {
-            EventConfig.DiaEvento dia = config.dias().stream()
+            MessagingContext.Dia dia = contexto.dias().stream()
                     .filter(d -> inscritos.contains(d.id()))
                     .min(ParametrosPlantilla::porFechaYHora)
                     .orElse(null);
@@ -95,10 +102,10 @@ public final class ParametrosPlantilla {
                 return dia;
             }
         }
-        return config.dias().stream().min(ParametrosPlantilla::porFechaYHora).orElse(null);
+        return contexto.dias().stream().min(ParametrosPlantilla::porFechaYHora).orElse(null);
     }
 
-    private static int porFechaYHora(EventConfig.DiaEvento a, EventConfig.DiaEvento b) {
+    private static int porFechaYHora(MessagingContext.Dia a, MessagingContext.Dia b) {
         LocalDate fechaA = a.fecha();
         LocalDate fechaB = b.fecha();
         int comparacion = fechaA.compareTo(fechaB);

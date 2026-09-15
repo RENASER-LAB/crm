@@ -23,10 +23,9 @@ import com.renaser.crm.renaser_crm.Fixtures;
 import com.renaser.crm.renaser_crm.agentclient.application.ContextoAgente;
 import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
 import com.renaser.crm.renaser_crm.agentclient.infrastructure.http.HttpAgentClient;
-import com.renaser.crm.renaser_crm.shared.dto.AgentRequest;
-import com.renaser.crm.renaser_crm.shared.dto.AgentResult;
-import com.renaser.crm.renaser_crm.shared.dto.Intencion;
-import com.renaser.crm.renaser_crm.shared.dto.TipoAccion;
+import com.renaser.crm.renaser_crm.shared.ports.AgentRequest;
+import com.renaser.crm.renaser_crm.shared.ports.AgentResult;
+import com.renaser.crm.renaser_crm.shared.ports.AccionAgente;
 import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -93,11 +92,11 @@ class HttpAgentClientTest {
         Optional<AgentResult> resultado = cliente.invoke(peticion());
 
         assertThat(resultado).isPresent();
-        assertThat(resultado.get().intencion()).isEqualTo(Intencion.CONSULTAR_HORARIO);
+        assertThat(resultado.get().intencion()).isEqualTo("CONSULTAR_HORARIO");
         assertThat(resultado.get().respuesta()).contains("9:00");
         assertThat(resultado.get().handoff()).isFalse();
         assertThat(resultado.get().confianza()).isEqualTo(0.94d);
-        assertThat(resultado.get().tieneRespuestaEnviable()).isTrue();
+        assertThat(com.renaser.crm.renaser_crm.agentclient.application.RespuestaAgente.tieneRespuestaEnviable(resultado.get())).isTrue();
     }
 
     @Test
@@ -111,7 +110,7 @@ class HttpAgentClientTest {
         AgentResult resultado = cliente.invoke(peticion()).orElseThrow();
 
         assertThat(resultado.acciones()).hasSize(1);
-        assertThat(resultado.acciones().get(0).tipo()).isEqualTo(TipoAccion.CANCELAR_ASISTENCIA);
+        assertThat(resultado.acciones().get(0).tipo()).isEqualTo(AccionAgente.Tipo.CANCELAR_ASISTENCIA);
     }
 
     @Test
@@ -126,7 +125,7 @@ class HttpAgentClientTest {
         AgentResult resultado = cliente.invoke(peticion()).orElseThrow();
 
         assertThat(resultado.handoff()).isTrue();
-        assertThat(resultado.tieneRespuestaEnviable()).isFalse();
+        assertThat(com.renaser.crm.renaser_crm.agentclient.application.RespuestaAgente.tieneRespuestaEnviable(resultado)).isFalse();
     }
 
     @Test

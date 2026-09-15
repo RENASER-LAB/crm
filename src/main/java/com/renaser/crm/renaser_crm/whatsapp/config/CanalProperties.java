@@ -26,6 +26,13 @@ public record CanalProperties(
 
     public enum Proveedor {
         FAKE,
-        META
+        META,
+        /**
+         * Ningun canal. No se registra ni {@code WhatsAppGateway} ni {@code ChannelPolicy}.
+         *
+         * <p>Es el estado real antes de que el numero de Meta este vivo, y el que deja a
+         * {@code PolicyGate} DIFERIR en vez de autorizar a ciegas lo que no pudo comprobar.
+         */
+        NINGUNO
     }
 }

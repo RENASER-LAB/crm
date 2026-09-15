@@ -1,36 +1,40 @@
 package com.renaser.crm.renaser_crm.shared.ports;
 
 /**
- * Veredicto de {@link PolicyGate}. Contrato §2.4:
+ * Salida de {@link PolicyGate#evaluar(SolicitudEnvio)}.
  * {@code AUTORIZADO | RECHAZADO(motivo) | SUPRIMIDO(motivo) | DIFERIDO}.
+ *
+ * <p>Solo {@link #autorizado()} habilita un envío. Cualquier otro valor obliga al consumidor a no
+ * enviar; el motivo ya quedó auditado por el gate.
  */
-public record Decision(Resultado resultado, String motivo) {
+public record Decision(Resultado resultado, MotivoDecision motivo, String detalle) {
 
     public enum Resultado {
         AUTORIZADO,
         RECHAZADO,
         SUPRIMIDO,
-        /** El tier no alcanza hoy: se reintenta más tarde, no se descarta. */
         DIFERIDO
     }
 
+    private static final Decision AUTORIZADO = new Decision(Resultado.AUTORIZADO, null, null);
+
     public static Decision autorizado() {
-        return new Decision(Resultado.AUTORIZADO, null);
+        return AUTORIZADO;
     }
 
-    public static Decision rechazado(String motivo) {
-        return new Decision(Resultado.RECHAZADO, motivo);
+    public static Decision rechazado(MotivoDecision motivo, String detalle) {
+        return new Decision(Resultado.RECHAZADO, motivo, detalle);
     }
 
-    public static Decision suprimido(String motivo) {
-        return new Decision(Resultado.SUPRIMIDO, motivo);
+    public static Decision suprimido(MotivoDecision motivo, String detalle) {
+        return new Decision(Resultado.SUPRIMIDO, motivo, detalle);
     }
 
-    public static Decision diferido(String motivo) {
-        return new Decision(Resultado.DIFERIDO, motivo);
+    public static Decision diferido(MotivoDecision motivo, String detalle) {
+        return new Decision(Resultado.DIFERIDO, motivo, detalle);
     }
 
-    public boolean autorizada() {
+    public boolean esAutorizado() {
         return resultado == Resultado.AUTORIZADO;
     }
 }

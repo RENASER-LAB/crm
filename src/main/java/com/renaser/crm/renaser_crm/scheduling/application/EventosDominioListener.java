@@ -9,7 +9,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
-import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.TicketEmitido;
 
 /**
@@ -58,7 +58,7 @@ public class EventosDominioListener {
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void alCambiarEstado(AsistenteEstadoCambiado evento) {
-        if (evento.a() == EstadoAsistente.CANCELADO || evento.a() == EstadoAsistente.BAJA) {
+        if (evento.a() == Estado.CANCELADO || evento.a() == Estado.BAJA) {
             agenda.cancelarPendientes(evento.asistenteId(), "estado=" + evento.a());
         }
     }

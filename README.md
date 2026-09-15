@@ -17,3 +17,5 @@ Empieza por `docs/13-plan-integracion.md` y tu archivo `docs/P<n>-*.md`.
 docker compose up -d
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
+
+Con la app arriba, la API está documentada y se puede probar desde el navegador en [`/docs`](http://localhost:8080/docs) (Scalar sobre `contracts/openapi-crm.yaml`, servido en `/openapi.yaml`).

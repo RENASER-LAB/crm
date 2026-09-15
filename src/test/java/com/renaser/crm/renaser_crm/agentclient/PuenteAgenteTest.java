@@ -20,12 +20,11 @@ import org.mockito.ArgumentCaptor;
 import com.renaser.crm.renaser_crm.Fixtures;
 import com.renaser.crm.renaser_crm.agentclient.application.PuenteAgente;
 import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
-import com.renaser.crm.renaser_crm.shared.dto.Accion;
-import com.renaser.crm.renaser_crm.shared.dto.AgentResult;
-import com.renaser.crm.renaser_crm.shared.dto.Intencion;
-import com.renaser.crm.renaser_crm.shared.dto.TipoAccion;
+import com.renaser.crm.renaser_crm.shared.ports.AccionAgente;
+import com.renaser.crm.renaser_crm.shared.ports.AgentResult;
+import com.renaser.crm.renaser_crm.shared.ports.AccionAgente;
 import com.renaser.crm.renaser_crm.shared.events.MensajeEntranteRecibido;
-import com.renaser.crm.renaser_crm.shared.events.TipoMensajeEntrante;
+import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 import com.renaser.crm.renaser_crm.shared.ports.AgentActionSink;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
@@ -71,7 +70,7 @@ class PuenteAgenteTest {
     @DisplayName("respuesta normal del agente: se envia su texto, con origen AGENTE")
     void respuestaNormalSeEnvia() {
         given(agente.invoke(any())).willReturn(Optional.of(new AgentResult(
-                Intencion.CONSULTAR_HORARIO, "Empieza a las 9:00.", List.of(), false, 0.9d)));
+                "CONSULTAR_HORARIO", "Empieza a las 9:00.", List.of(), false, 0.9d)));
 
         puente.alRecibirMensaje(texto("¿a que hora empieza?"));
 
@@ -84,7 +83,7 @@ class PuenteAgenteTest {
     @DisplayName("handoff: no se envia lo que diga el modelo, responde el fallback")
     void handoffActivaElFallback() {
         given(agente.invoke(any())).willReturn(Optional.of(new AgentResult(
-                Intencion.FUERA_DE_ALCANCE, "", List.of(), true, 1.0d)));
+                "FUERA_DE_ALCANCE", "", List.of(), true, 1.0d)));
 
         puente.alRecibirMensaje(texto("¿me recomiendas un restaurante?"));
 
@@ -122,24 +121,24 @@ class PuenteAgenteTest {
     @DisplayName("las acciones se entregan a P2, nunca se ejecutan aqui")
     void lasAccionesSeProponenNoSeEjecutan() {
         given(agente.invoke(any())).willReturn(Optional.of(new AgentResult(
-                Intencion.CANCELAR_ASISTENCIA, "Entiendo.",
-                List.of(Accion.de(TipoAccion.CANCELAR_ASISTENCIA)), false, 0.9d)));
+                "CANCELAR_ASISTENCIA", "Entiendo.",
+                List.of(new AccionAgente(AccionAgente.Tipo.CANCELAR_ASISTENCIA, null)), false, 0.9d)));
 
         puente.alRecibirMensaje(texto("ya no voy a poder ir"));
 
         @SuppressWarnings("unchecked")
-        ArgumentCaptor<List<Accion>> captor = ArgumentCaptor.forClass(List.class);
+        ArgumentCaptor<List<AccionAgente>> captor = ArgumentCaptor.forClass(List.class);
         verify(acciones).proponer(org.mockito.ArgumentMatchers.eq(Fixtures.ASISTENTE),
                 captor.capture(), org.mockito.ArgumentMatchers.anyString());
-        assertThat(captor.getValue()).extracting(Accion::tipo)
-                .containsExactly(TipoAccion.CANCELAR_ASISTENCIA);
+        assertThat(captor.getValue()).extracting(AccionAgente::tipo)
+                .containsExactly(AccionAgente.Tipo.CANCELAR_ASISTENCIA);
     }
 
     @Test
     @DisplayName("un boton no llega al agente: ya tiene su camino determinista")
     void losBotonesNoVanAlAgente() {
         puente.alRecibirMensaje(new MensajeEntranteRecibido(UUID.randomUUID(), Fixtures.TELEFONO,
-                Fixtures.ASISTENTE, TipoMensajeEntrante.BOTON, null, "CONFIRMO", null, "wamid.B"));
+                Fixtures.ASISTENTE, TipoMensaje.BOTON, null, "CONFIRMO", null, "wamid.B"));
 
         verifyNoInteractions(agente);
         verifyNoInteractions(mensajeria);
@@ -158,7 +157,7 @@ class PuenteAgenteTest {
     @DisplayName("sin asistente resuelto no se invoca al agente ni se responde")
     void sinAsistenteNoSeInvoca() {
         puente.alRecibirMensaje(new MensajeEntranteRecibido(UUID.randomUUID(), Fixtures.TELEFONO,
-                null, TipoMensajeEntrante.TEXTO, "hola", null, null, "wamid.T"));
+                null, TipoMensaje.TEXTO, "hola", null, null, "wamid.T"));
 
         verifyNoInteractions(agente);
     }
@@ -171,6 +170,6 @@ class PuenteAgenteTest {
 
     private static MensajeEntranteRecibido texto(String cuerpo) {
         return new MensajeEntranteRecibido(UUID.randomUUID(), Fixtures.TELEFONO, Fixtures.ASISTENTE,
-                TipoMensajeEntrante.TEXTO, cuerpo, null, null, "wamid." + cuerpo.hashCode());
+                TipoMensaje.TEXTO, cuerpo, null, null, "wamid." + cuerpo.hashCode());
     }
 }

@@ -15,7 +15,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 import com.renaser.crm.renaser_crm.shared.events.EstadoEntrega;
-import com.renaser.crm.renaser_crm.shared.events.TipoMensajeEntrante;
+import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 import com.renaser.crm.renaser_crm.whatsapp.domain.EntradaWebhook;
 import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
 
@@ -106,19 +106,19 @@ public class MetaWebhookParser {
         String botonId = idDeBoton(m);
         if (botonId != null) {
             return Optional.of(new EntradaWebhook.Mensaje(m.id(), telefono, cuando,
-                    TipoMensajeEntrante.BOTON, null, botonId, null, null));
+                    TipoMensaje.BOTON, null, botonId, null, null));
         }
 
         MetaWebhookPayload.NfmReply nfm = m.interactive() == null ? null : m.interactive().nfmReply();
         if (nfm != null) {
             Map<String, Object> datos = datosDeFlow(nfm);
             return Optional.of(new EntradaWebhook.Mensaje(m.id(), telefono, cuando,
-                    TipoMensajeEntrante.FLOW, null, null, flowId(nfm, datos), datos));
+                    TipoMensaje.FLOW, null, null, flowId(nfm, datos), datos));
         }
 
         if (m.text() != null && m.text().body() != null && !m.text().body().isBlank()) {
             return Optional.of(new EntradaWebhook.Mensaje(m.id(), telefono, cuando,
-                    TipoMensajeEntrante.TEXTO, m.text().body(), null, null, null));
+                    TipoMensaje.TEXTO, m.text().body(), null, null, null));
         }
 
         return Optional.empty();

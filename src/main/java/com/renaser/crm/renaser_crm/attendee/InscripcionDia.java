@@ -1,0 +1,45 @@
+package com.renaser.crm.renaser_crm.attendee;
+
+import com.renaser.crm.renaser_crm.shared.EntidadBase;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.UUID;
+
+/** A qué días del evento va esta persona. UNIQUE (asistente, día). */
+@Entity
+@Table(name = "inscripcion_dia")
+public class InscripcionDia extends EntidadBase {
+
+    @Column(name = "asistente_id", nullable = false)
+    private UUID asistenteId;
+
+    @Column(name = "dia_evento_id", nullable = false)
+    private UUID diaEventoId;
+
+    @Column(name = "creado_en", nullable = false)
+    private Instant creadoEn;
+
+    protected InscripcionDia() {
+    }
+
+    public InscripcionDia(UUID asistenteId, UUID diaEventoId, Instant creadoEn) {
+        super(UUID.randomUUID());
+        this.asistenteId = asistenteId;
+        this.diaEventoId = diaEventoId;
+        this.creadoEn = creadoEn;
+    }
+
+    public UUID getAsistenteId() {
+        return asistenteId;
+    }
+
+    public UUID getDiaEventoId() {
+        return diaEventoId;
+    }
+
+    public Instant getCreadoEn() {
+        return creadoEn;
+    }
+}

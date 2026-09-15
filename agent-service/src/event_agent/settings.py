@@ -1,0 +1,56 @@
+"""Configuración del servicio. Única fuente: variables de entorno (o .env).
+
+Se lee una vez al arrancar. Si algo crítico falta o es inválido, el servicio
+no arranca: es mejor fallar temprano que a mitad de la demo.
+"""
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        # Orden = prioridad ascendente: el .env local de agent-service (ignorado por
+        # git) pisa al ../.env del monorepo. Las variables de entorno reales pisan a ambos.
+        env_file=("../.env", ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # --- Modelo de lenguaje -------------------------------------------------
+    # Formato "proveedor:modelo". Cambiar de proveedor es cambiar esta variable:
+    #   deepseek:deepseek-flash · anthropic:claude-opus-5
+    agent_llm_model: str = Field(default="deepseek:deepseek-flash", alias="AGENT_LLM_MODEL")
+    # Spring corta a los 5 s. El modelo tiene menos: hay que dejar margen a la red y al grafo.
+    agent_llm_timeout_s: float = Field(default=3.5, alias="AGENT_LLM_TIMEOUT_S")
+    # Presupuesto total del grafo por petición (siempre < 5 s del cliente).
+    agent_budget_s: float = Field(default=4.5, alias="AGENT_BUDGET_S")
+    # Bajo esta confianza el clasificador no se cree: FUERA_DE_ALCANCE → handoff.
+    agent_min_confidence: float = Field(default=0.6, ge=0, le=1, alias="AGENT_MIN_CONFIDENCE")
+    # Cuántos turnos previos del hilo ve el clasificador ("sí" después de "¿confirmas?").
+    agent_history_turns: int = Field(default=6, ge=0, alias="AGENT_HISTORY_TURNS")
+
+    # --- Vault (Markdown curado por marketing) ------------------------------
+    agent_vault_path: Path = Field(default=Path("../vault"), alias="AGENT_VAULT_PATH")
+
+    # --- Memoria del grafo (esquema `langgraph`, usuario `agent_app`) --------
+    # Vacío ⇒ memoria en RAM (se pierde al reiniciar, pero el servicio funciona).
+    agent_database_url: str | None = Field(default=None, alias="AGENT_DATABASE_URL")
+
+    # --- Servidor -------------------------------------------------------------
+    # Red privada (docs/09): solo escucha en localhost salvo que se indique lo contrario.
+    agent_host: str = Field(default="127.0.0.1", alias="AGENT_HOST")
+    agent_port: int = Field(default=8000, alias="AGENT_PORT")
+
+    @property
+    def llm_provider(self) -> str:
+        return self.agent_llm_model.split(":", 1)[0]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

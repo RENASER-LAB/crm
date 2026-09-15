@@ -1,0 +1,78 @@
+package com.renaser.crm.renaser_crm;
+
+import com.renaser.crm.renaser_crm.attendee.DiaEvento;
+import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
+import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.renaser.crm.renaser_crm.attendee.EventoRepository;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.web.servlet.MockMvc;
+
+/**
+ * Base de las pruebas de integración: H2 en modo PostgreSQL con el <b>mismo</b>
+ * {@code V1__schema.sql} aplicado por Flyway, así que cada build verifica también el esquema.
+ *
+ * <p>Se limpia por {@code delete} en orden de dependencias en vez de {@code @Transactional}: parte
+ * del código (auditoría de rechazos, inserción del escaneo) usa {@code REQUIRES_NEW} y un rollback
+ * de test no lo desharía.
+ */
+@SpringBootTest
+@ActiveProfiles("test")
+@AutoConfigureMockMvc
+public abstract class PruebaDeIntegracion {
+
+    /** Orden de borrado: hijos antes que padres. */
+    private static final List<String> TABLAS = List.of(
+            "escaneo", "ticket_checkin", "feedback", "inscripcion_dia", "consentimiento",
+            "envio_programado", "asistente", "dia_evento", "evento", "supresion_global",
+            "auditoria", "ventana_servicio", "mensaje", "conversacion", "whatsapp_inbox",
+            "whatsapp_outbox");
+
+    @Autowired
+    protected MockMvc mvc;
+
+    @Autowired
+    protected JdbcClient jdbc;
+
+    @Autowired
+    protected EventoRepository eventos;
+
+    @Autowired
+    protected DiaEventoRepository dias;
+
+    @Autowired
+    protected Clock reloj;
+
+    @Autowired
+    protected ZoneId zona;
+
+    @BeforeEach
+    void limpiarBase() {
+        TABLAS.forEach(tabla -> jdbc.sql("delete from crm." + tabla).update());
+    }
+
+    protected Evento crearEvento(String slug, int cierreRegistroMin, int topeMensajesDia) {
+        return eventos.save(new Evento(UUID.randomUUID(), slug, "Evento " + slug, "Sede",
+                -16.4, -71.5, cierreRegistroMin, topeMensajesDia, zona.getId(), reloj.instant()));
+    }
+
+    protected DiaEvento crearDia(Evento evento, LocalDate fecha, LocalTime inicio, LocalTime fin) {
+        return dias.save(new DiaEvento(UUID.randomUUID(), evento.getId(), fecha, inicio, fin));
+    }
+
+    /** Un día que empieza dentro de dos días: el registro está abierto. */
+    protected DiaEvento crearDiaFuturo(Evento evento) {
+        return crearDia(evento, LocalDate.now(zona).plusDays(2), LocalTime.of(9, 0),
+                LocalTime.of(18, 0));
+    }
+}

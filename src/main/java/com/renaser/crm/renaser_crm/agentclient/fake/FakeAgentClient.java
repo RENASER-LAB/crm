@@ -6,9 +6,8 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.renaser.crm.renaser_crm.shared.dto.AgentRequest;
-import com.renaser.crm.renaser_crm.shared.dto.AgentResult;
-import com.renaser.crm.renaser_crm.shared.dto.Intencion;
+import com.renaser.crm.renaser_crm.shared.ports.AgentRequest;
+import com.renaser.crm.renaser_crm.shared.ports.AgentResult;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
 
 /**
@@ -29,6 +28,6 @@ public class FakeAgentClient implements AgentClient {
     @Override
     public Optional<AgentResult> invoke(AgentRequest request) {
         log.info("[FAKE AGENT] threadId={} -> FUERA_DE_ALCANCE handoff=true", request.threadId());
-        return Optional.of(new AgentResult(Intencion.FUERA_DE_ALCANCE, "", List.of(), true, 1.0d));
+        return Optional.of(new AgentResult("FUERA_DE_ALCANCE", "", List.of(), true, 1.0d));
     }
 }

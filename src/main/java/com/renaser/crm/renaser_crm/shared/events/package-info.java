@@ -1,13 +1,12 @@
 /**
- * Eventos de dominio publicados como {@code ApplicationEvent} de Spring.
+ * Eventos de dominio internos de Spring ({@code ApplicationEvent}), espejo exacto de
+ * {@code contracts/events.md}.
  *
- * <p>Fuente de verdad: {@code contracts/events.md}. Dueño del contrato: P2.
- * Estos records fueron materializados por P1 en la hora 0 porque la carpeta estaba vacía
- * y bloqueaba a todos (permiso explícito: copiar fielmente lo ya congelado en
- * {@code contracts/}, sin añadir lógica).
+ * <p>Todos son {@code record} inmutables. Se publican con {@code ApplicationEventPublisher} y se
+ * escuchan con {@code @TransactionalEventListener} (después del commit del publicador).
  *
- * <p>Regla del contrato: <b>P1 nunca escribe en tablas de P2; publica evento.
- * P2 nunca envía WhatsApp; publica evento o llama al puerto.</b>
+ * <p>Regla: <b>P1 nunca escribe en tablas de P2</b> — publica evento. <b>P2 nunca envía
+ * WhatsApp</b> — publica evento o llama al puerto.
  */
 @org.springframework.modulith.NamedInterface("events")
 package com.renaser.crm.renaser_crm.shared.events;

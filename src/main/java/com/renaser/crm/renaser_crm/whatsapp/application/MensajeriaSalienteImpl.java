@@ -16,7 +16,7 @@ import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.domain.EstadoOutbox;
 import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
-import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensaje;
+import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.MetaApiException;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.ConversacionEntity;
 
@@ -37,13 +37,13 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
     private static final Logger log = LoggerFactory.getLogger(MensajeriaSalienteImpl.class);
 
     private final PolicyGate policyGate;
-    private final WhatsAppGateway gateway;
+    private final org.springframework.beans.factory.ObjectProvider<WhatsAppGateway> gateway;
     private final ConversacionService conversaciones;
     private final OutboxRegistro outbox;
     private final CanalMetricas metricas;
 
     public MensajeriaSalienteImpl(PolicyGate policyGate,
-                                  WhatsAppGateway gateway,
+                                  org.springframework.beans.factory.ObjectProvider<WhatsAppGateway> gateway,
                                   ConversacionService conversaciones,
                                   OutboxRegistro outbox,
                                   CanalMetricas metricas) {
@@ -62,7 +62,7 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
         }
 
         Decision decision = policyGate.evaluar(aSolicitud(peticion));
-        if (!decision.autorizada()) {
+        if (decision.resultado() != Decision.Resultado.AUTORIZADO) {
             return noAutorizado(peticion, conversacion.getId(), decision);
         }
 
@@ -104,10 +104,10 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
         }
         UUID outboxId = outbox.registrarUbicacion(peticion, conversacionId);
         try {
-            String id = gateway.sendLocation(peticion.telefono(), ubicacion.lat(), ubicacion.lng(),
+            String id = canal().sendLocation(peticion.telefono(), ubicacion.lat(), ubicacion.lng(),
                     ubicacion.nombre());
             outbox.marcarAceptado(outboxId, id);
-            conversaciones.registrarSaliente(conversacionId, TipoMensaje.UBICACION, id, null, null);
+            conversaciones.registrarSaliente(conversacionId, TipoMensajeCanal.UBICACION, id, null, null);
         } catch (MetaApiException e) {
             outbox.marcarFallido(outboxId, e.getMessage());
             log.warn("whatsapp.outbound.failed tipo=ubicacion to={} detalle={}",
@@ -115,12 +115,27 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
         }
     }
 
+    /**
+     * El gateway del canal, o un fallo explicito si no hay ninguno configurado.
+     *
+     * <p>Sin numero de Meta vivo no hay {@code WhatsAppGateway}. Eso no puede impedir que la
+     * aplicacion arranque —el resto del CRM funciona igual— pero tampoco puede pasar por un
+     * envio correcto: el intento queda FALLIDO con motivo.
+     */
+    private WhatsAppGateway canal() {
+        WhatsAppGateway disponible = gateway.getIfAvailable();
+        if (disponible == null) {
+            throw new MetaApiException("no hay canal configurado (renaser.canal.proveedor)", 0, false);
+        }
+        return disponible;
+    }
+
     private String despachar(PeticionEnvio p) {
         return switch (p.tipo()) {
-            case PLANTILLA -> gateway.sendTemplate(p.telefono(), p.plantilla(), p.params());
+            case PLANTILLA -> canal().sendTemplate(p.telefono(), p.plantilla(), p.params());
             case PLANTILLA_CON_IMAGEN ->
-                    gateway.sendTemplateConImagen(p.telefono(), p.plantilla(), p.params(), p.imagen());
-            case TEXTO -> gateway.sendText(p.telefono(), p.texto());
+                    canal().sendTemplateConImagen(p.telefono(), p.plantilla(), p.params(), p.imagen());
+            case TEXTO -> canal().sendText(p.telefono(), p.texto());
         };
     }
 
@@ -131,11 +146,11 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
             case DIFERIDO -> EstadoOutbox.DIFERIDO;
             case AUTORIZADO -> throw new IllegalStateException("decisión autorizada en la rama de rechazo");
         };
-        UUID outboxId = outbox.registrarNoEnviado(peticion, conversacionId, estadoOutbox, decision.motivo());
+        UUID outboxId = outbox.registrarNoEnviado(peticion, conversacionId, estadoOutbox, textoMotivo(decision));
         metricas.noEnviado(decision.resultado());
         log.info("whatsapp.outbound.suppressed to={} plantilla={} decision={} motivo={}",
                 Telefono.enmascarar(peticion.telefono()), peticion.plantilla(),
-                decision.resultado(), decision.motivo());
+                decision.resultado(), textoMotivo(decision));
 
         ResultadoEnvio.Estado estado = switch (decision.resultado()) {
             case RECHAZADO -> ResultadoEnvio.Estado.RECHAZADO;
@@ -143,16 +158,26 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
             case DIFERIDO -> ResultadoEnvio.Estado.DIFERIDO;
             case AUTORIZADO -> throw new IllegalStateException("decisión autorizada en la rama de rechazo");
         };
-        return new ResultadoEnvio(estado, null, decision.motivo(), outboxId);
+        return new ResultadoEnvio(estado, null, textoMotivo(decision), outboxId);
+    }
+
+    /** El gate audita con un enum cerrado; el outbox guarda el texto legible. */
+    private static String textoMotivo(Decision decision) {
+        if (decision.motivo() == null) {
+            return decision.detalle();
+        }
+        return decision.detalle() == null || decision.detalle().isBlank()
+                ? decision.motivo().name()
+                : decision.motivo().name() + ": " + decision.detalle();
     }
 
     private static SolicitudEnvio aSolicitud(PeticionEnvio p) {
         return p.tipo() == PeticionEnvio.Tipo.TEXTO
-                ? SolicitudEnvio.deTexto(p.telefono(), p.texto(), p.origen(), p.asistenteId())
-                : SolicitudEnvio.dePlantilla(p.telefono(), p.plantilla(), p.origen(), p.asistenteId());
+                ? SolicitudEnvio.texto(p.telefono(), p.texto(), p.origen(), p.asistenteId())
+                : SolicitudEnvio.plantilla(p.telefono(), p.plantilla(), p.origen(), p.asistenteId());
     }
 
-    private static TipoMensaje tipoMensaje(PeticionEnvio p) {
-        return p.tipo() == PeticionEnvio.Tipo.TEXTO ? TipoMensaje.TEXTO : TipoMensaje.PLANTILLA;
+    private static TipoMensajeCanal tipoMensaje(PeticionEnvio p) {
+        return p.tipo() == PeticionEnvio.Tipo.TEXTO ? TipoMensajeCanal.TEXTO : TipoMensajeCanal.PLANTILLA;
     }
 }

@@ -6,7 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 
@@ -32,7 +32,7 @@ public class RegistroMessagingContext implements MessagingContextSource {
     }
 
     /** Simula la transición que en producción decide P2. Sólo para demo y pruebas. */
-    public void cambiarEstado(UUID asistenteId, EstadoAsistente nuevo) {
+    public void cambiarEstado(UUID asistenteId, Estado nuevo) {
         MessagingContext actual = porAsistente.get(asistenteId);
         if (actual == null) {
             return;

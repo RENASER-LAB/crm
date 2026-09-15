@@ -49,7 +49,7 @@ class EnvioEjecutorTest {
         tickets = mock(TicketAssetSource.class);
         mensajeria = mock(MensajeriaSaliente.class);
 
-        SchedulingProperties propiedades = new SchedulingProperties("America/Lima", 30, MAX_INTENTOS,
+        SchedulingProperties propiedades = new SchedulingProperties(30, MAX_INTENTOS,
                 new SchedulingProperties.Supresion(true, true));
         ejecutor = new EnvioEjecutor(contextos, eventos, tickets,
                 new ReglasSupresion(propiedades), mensajeria, propiedades);
@@ -82,7 +82,7 @@ class EnvioEjecutorTest {
     @DisplayName("sin PNG del ticket se difiere: nunca se manda qr_acceso sin imagen")
     void sinPngElQrNoSaleNiSeDescarta() {
         given(contextos.loadForMessaging(any())).willReturn(Optional.of(Fixtures.contexto()));
-        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
         given(tickets.pngDeTicket(any())).willReturn(Optional.empty());
 
         EnvioProgramadoEntity fila = fila("qr_acceso", 0);
@@ -99,7 +99,7 @@ class EnvioEjecutorTest {
     @DisplayName("con todo en su sitio el envio sale por MensajeriaSaliente, no por el gateway")
     void conTodoEnSuSitioSeEnvia() {
         given(contextos.loadForMessaging(any())).willReturn(Optional.of(Fixtures.contexto()));
-        given(eventos.load(Fixtures.SLUG)).willReturn(Optional.of(Fixtures.eventConfig()));
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
         given(tickets.pngDeTicket(any()))
                 .willReturn(Optional.of(MediaAdjunto.png(new byte[]{1, 2, 3}, "qr.png")));
         given(mensajeria.enviar(any())).willReturn(

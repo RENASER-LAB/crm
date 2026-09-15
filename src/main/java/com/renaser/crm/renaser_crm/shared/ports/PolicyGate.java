@@ -1,15 +1,21 @@
 package com.renaser.crm.renaser_crm.shared.ports;
 
 /**
- * Filtro único de salida. Implementa <b>P2</b> · consumen P1 {@code scheduling},
- * P1 {@code agentclient} y P2 {@code api}.
+ * <b>Punto único de salida.</b> Ningún mensaje sale sin pasar por aquí.
  *
- * <p>Seis pasos en orden ({@code docs/09-arquitectura-corregida.md} §6.2):
- * consentimiento → supresión → tope → ventana → plantilla aprobada → tier.
- * Los pasos 4–6 los resuelve con {@link ChannelPolicy}.
+ * <p>Implementa <b>P2</b> ({@code policy/PolicyGateImpl}). Consumen <b>P1</b> {@code scheduling/} y
+ * {@code agentclient/}, y <b>P2</b> {@code api/}.
  *
- * <p>P1 <b>no lo implementa</b>. En perfil {@code dev} hay un stand-in temporal en
- * {@code devsupport} que cede automáticamente cuando P2 registre el real.
+ * <p>Seis pasos, en este orden, cortando en el primero que falle y auditando todo rechazo con su
+ * motivo:
+ * <ol>
+ *   <li>consentimiento aceptado y vigente</li>
+ *   <li>teléfono fuera de {@code supresion_global}</li>
+ *   <li>tope de mensajes del día ({@code tope_mensajes_dia} del evento)</li>
+ *   <li>ventana de 24 h ({@link ChannelPolicy#ventanaAbierta})</li>
+ *   <li>plantilla aprobada ({@link ChannelPolicy#estadoDe})</li>
+ *   <li>tier ({@link ChannelPolicy#tierPermite})</li>
+ * </ol>
  */
 public interface PolicyGate {
 

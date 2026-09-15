@@ -18,11 +18,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
 import com.renaser.crm.renaser_crm.devsupport.RegistroMessagingContext;
-import com.renaser.crm.renaser_crm.devsupport.VaultEventConfigSource;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
-import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.TicketEmitido;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
@@ -71,16 +70,13 @@ public class DemoHarness {
      * mismo código que usaría un evento real dentro de tres semanas.
      */
     public EventConfig prepararEventoInminente(int minutosHastaInicio, int duracionMin) {
-        EventConfig plantilla = eventos.load("demo")
-                .orElseThrow(() -> new IllegalStateException(
-                        "falta vault/eventos/demo.md en " + raizVault));
+        EventConfig plantilla = eventos.load("demo");
 
         LocalDateTime inicio = LocalDateTime.now(reloj).plusMinutes(minutosHastaInicio).withSecond(0).withNano(0);
         LocalDateTime fin = inicio.plusMinutes(duracionMin);
         escribirVault(plantilla, inicio, fin);
 
-        EventConfig config = eventos.load(SLUG_DEMO)
-                .orElseThrow(() -> new IllegalStateException("no se pudo releer " + SLUG_DEMO));
+        EventConfig config = eventos.load(SLUG_DEMO);
         log.info("demo.evento_preparado slug={} inicio={} fin={} recordatorios={} qrMin={} encuestaMin={}",
                 SLUG_DEMO, inicio, fin, config.recordatoriosMin(), config.qrMin(), config.encuestaPostMin());
         return config;
@@ -93,16 +89,18 @@ public class DemoHarness {
      */
     public UUID registrar(String nombre, String telefonoE164, EventConfig config) {
         UUID asistenteId = UUID.randomUUID();
-        UUID eventoId = VaultEventConfigSource.idDeEvento(config.slug());
-        List<UUID> dias = config.dias().stream().map(EventConfig.DiaEvento::id).toList();
+        UUID eventoId = idDeEvento(config.slug());
+        List<MessagingContext.Dia> diasCtx = config.dias().stream()
+                .map(d -> new MessagingContext.Dia(
+                        idDeDia(config.slug(), d.fecha()), d.fecha(), d.inicio(), d.fin()))
+                .toList();
+        List<UUID> dias = diasCtx.stream().map(MessagingContext.Dia::id).toList();
 
         registro.registrar(new MessagingContext(
                 asistenteId, nombre, telefonoE164,
                 new MessagingContext.Evento(eventoId, config.slug(), config.nombre(), config.sede()),
-                config.dias().stream()
-                        .map(d -> new MessagingContext.Dia(d.id(), d.fecha(), d.inicio(), d.fin()))
-                        .toList(),
-                new MessagingContext.Inscripcion(EstadoAsistente.REGISTRADO, dias)));
+                diasCtx,
+                new MessagingContext.Inscripcion(Estado.REGISTRADO, dias)));
 
         publicador.publishEvent(new AsistenteRegistrado(asistenteId, eventoId, dias));
         log.info("demo.registrado asistenteId={} slug={}", asistenteId, config.slug());
@@ -114,14 +112,15 @@ public class DemoHarness {
      * {@code AsistenteConfirmado} y emitir un ticket por cada día inscrito.
      */
     public void confirmarPorSlug(UUID asistenteId, String slug) {
-        EventConfig config = eventos.load(slug)
-                .orElseThrow(() -> new IllegalStateException("evento no encontrado: " + slug));
+        EventConfig config = eventos.load(slug);
         confirmar(asistenteId, config);
     }
 
     public void confirmar(UUID asistenteId, EventConfig config) {
-        List<UUID> dias = config.dias().stream().map(EventConfig.DiaEvento::id).toList();
-        registro.cambiarEstado(asistenteId, EstadoAsistente.CONFIRMADO);
+        List<UUID> dias = config.dias().stream()
+                .map(d -> idDeDia(config.slug(), d.fecha()))
+                .toList();
+        registro.cambiarEstado(asistenteId, Estado.CONFIRMADO);
 
         publicador.publishEvent(new AsistenteConfirmado(asistenteId, dias));
         for (UUID diaEventoId : dias) {
@@ -131,10 +130,23 @@ public class DemoHarness {
     }
 
     /** Lo que P2 hace al recibir {@code NO_PODRE} o una baja. */
-    public void cambiarEstado(UUID asistenteId, EstadoAsistente de, EstadoAsistente a) {
+    public void cambiarEstado(UUID asistenteId, Estado de, Estado a) {
         registro.cambiarEstado(asistenteId, a);
         publicador.publishEvent(new AsistenteEstadoCambiado(asistenteId, de, a));
         log.info("demo.estado_cambiado asistenteId={} {} -> {}", asistenteId, de, a);
+    }
+
+    /**
+     * Ids deterministas para la demo. En produccion los asigna la base al sembrar
+     * {@code dia_evento}; aqui no hay base de P2 detras del stub, asi que se derivan del slug y
+     * la fecha para que sobrevivan a un reinicio dentro de la misma demo.
+     */
+    static UUID idDeEvento(String slug) {
+        return UUID.nameUUIDFromBytes(("evento:" + slug).getBytes(StandardCharsets.UTF_8));
+    }
+
+    static UUID idDeDia(String slug, LocalDate fecha) {
+        return UUID.nameUUIDFromBytes(("dia:" + slug + ":" + fecha).getBytes(StandardCharsets.UTF_8));
     }
 
     private void escribirVault(EventConfig plantilla, LocalDateTime inicio, LocalDateTime fin) {

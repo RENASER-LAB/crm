@@ -9,10 +9,10 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
-import com.renaser.crm.renaser_crm.shared.dto.AgentRequest;
-import com.renaser.crm.renaser_crm.shared.dto.AgentResult;
+import com.renaser.crm.renaser_crm.shared.ports.AgentRequest;
+import com.renaser.crm.renaser_crm.shared.ports.AgentResult;
 import com.renaser.crm.renaser_crm.shared.events.MensajeEntranteRecibido;
-import com.renaser.crm.renaser_crm.shared.events.TipoMensajeEntrante;
+import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 import com.renaser.crm.renaser_crm.shared.ports.AgentActionSink;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
@@ -89,7 +89,7 @@ public class PuenteAgente {
      * baja es determinista por ley, no interpretable.
      */
     private boolean mereceAgente(MensajeEntranteRecibido evento) {
-        if (evento.tipo() != TipoMensajeEntrante.TEXTO) {
+        if (evento.tipo() != TipoMensaje.TEXTO) {
             return false;
         }
         if (evento.texto() == null || evento.texto().isBlank()) {
@@ -126,7 +126,7 @@ public class PuenteAgente {
         String texto;
         OrigenEnvio origen;
 
-        if (resultado.isPresent() && resultado.get().tieneRespuestaEnviable()) {
+        if (resultado.isPresent() && RespuestaAgente.tieneRespuestaEnviable(resultado.get())) {
             texto = resultado.get().respuesta();
             origen = OrigenEnvio.AGENTE;
         } else {

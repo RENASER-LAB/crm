@@ -31,7 +31,7 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 public @interface PostgresDisponible {
 
     String URL = System.getenv().getOrDefault(
-            "DATABASE_URL", "jdbc:postgresql://localhost:5432/renaser?currentSchema=crm");
+            "DATABASE_URL", "jdbc:postgresql://localhost:5434/renaser?currentSchema=crm");
     String USUARIO = System.getenv().getOrDefault("DATABASE_USER", "crm_app");
     String CLAVE = System.getenv().getOrDefault("DATABASE_PASSWORD", "crm_app");
 

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-import com.renaser.crm.renaser_crm.shared.events.TipoMensajeEntrante;
+import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 import com.renaser.crm.renaser_crm.whatsapp.application.InboxEscritor;
 import com.renaser.crm.renaser_crm.whatsapp.domain.EntradaWebhook;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.WhatsAppInboxRepository;
@@ -85,6 +85,6 @@ class IdempotenciaInboxIT extends BaseIntegracion {
 
     private static EntradaWebhook.Mensaje mensaje(String clave) {
         return new EntradaWebhook.Mensaje(clave, "+51987654321", Instant.now(),
-                TipoMensajeEntrante.TEXTO, "hola", null, null, null);
+                TipoMensaje.TEXTO, "hola", null, null, null);
     }
 }

@@ -1,16 +1,30 @@
-# Perfil de desarrollo: todos los fakes activos, ningun WhatsApp real sale de aqui.
-#   ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+# Perfil dev: Postgres de docker-compose (puerto host 5434), sembrado idempotente del evento
+# demo, claves de ticket generadas y persistidas si no vienen por entorno, y todos los fakes
+# de P1 activos — de aquí no sale ningún WhatsApp real.
+spring:
+  jpa:
+    properties:
+      hibernate.format_sql: true
+
 renaser:
+  seed:
+    enabled: true
+    # Nota del vault desde la que se siembra el evento (vault/eventos/<slug>.md).
+    slug: demo
+  noshow:
+    cron: "0 * * * * *"
+
+  # --- P1 ---------------------------------------------------------------------
   canal:
     proveedor: fake
   agente:
     modo: fake
   agenda:
-    # La agenda late mas rapido para no esperar 30 s en cada prueba manual.
+    # La agenda late más rápido para no esperar 30 s en cada prueba manual.
     envio-intervalo-ms: 5000
     inbox-intervalo-ms: 1000
 
 logging:
   level:
-    com.renaser.crm.renaser_crm: DEBUG
-    com.renaser.crm.renaser_crm.whatsapp.fake: INFO
+    com.renaser.crm: DEBUG
+    org.flywaydb: INFO

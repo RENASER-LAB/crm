@@ -2,6 +2,8 @@ package com.renaser.crm.renaser_crm.integracion;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -9,80 +11,147 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 
-import com.renaser.crm.renaser_crm.devsupport.demo.DemoHarness;
+import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
+import com.renaser.crm.renaser_crm.attendee.Asistente;
+import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.attendee.DiaEvento;
+import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.renaser.crm.renaser_crm.consent.Consentimiento;
+import com.renaser.crm.renaser_crm.consent.ConsentimientoRepository;
+import com.renaser.crm.renaser_crm.devsupport.RegistroMessagingContext;
 import com.renaser.crm.renaser_crm.scheduling.application.EnvioWorker;
 import com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoRepository;
-import com.renaser.crm.renaser_crm.shared.events.EstadoAsistente;
-import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
+import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
+import com.renaser.crm.renaser_crm.shared.events.TicketEmitido;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 
 /**
- * CP1 — el esqueleto andante, verificado en vez de mirado en el log.
+ * CP1 — el esqueleto andante, sobre el dominio <b>real</b> de P2.
  *
  * <pre>
- *   registro -> AsistenteRegistrado -> confirmacion
- *   confirmacion (P2) -> AsistenteConfirmado + TicketEmitido
- *        -> recordatorio -> ubicacion -> qr -> encuesta
+ *   AsistenteRegistrado  -&gt; confirmacion
+ *   AsistenteConfirmado  -&gt; recordatorios + ubicacion + encuesta
+ *   TicketEmitido        -&gt; qr_acceso
  * </pre>
  *
- * <p><b>Nota sobre la inconsistencia de CP1</b> ({@code docs/13-plan-integracion.md}): el plan
- * pide ver las cuatro líneas a partir de un solo {@code POST /api/intake}, pero por contrato el
- * recordatorio depende de {@code AsistenteConfirmado} y el QR de {@code TicketEmitido}, que
- * publica P2. Aquí se disparan esos eventos desde el harness —no se autoconfirma nada en
- * producción— y se comprueba el orden real.
+ * <p>El evento, sus días y la persona se crean con las entidades de P2, así que los
+ * {@code diaEventoId} que viajan en los eventos son los de verdad. Antes esta prueba los
+ * inventaba; en cuanto P2 entregó su dominio, los inventados dejaron de existir y la prueba
+ * dejó de significar nada.
+ *
+ * <p><b>Lo único que sigue siendo un stand-in es {@code MessagingContextSource}</b>, que P2
+ * todavía no implementa. Aquí se rellena a mano con los datos reales recién creados: eso
+ * muestra, campo por campo, lo que esa implementación tendrá que devolver.
  */
-class CicloCompletoCP1IT extends BaseIntegracion {
+@Import(CicloCompletoCP1IT.CanalGrabado.class)
+@PostgresDisponible
+@org.springframework.test.context.TestPropertySource(properties = {
+        // PostgreSQL real, no el H2 del perfil `test`: el worker de la agenda reclama con
+        // FOR UPDATE SKIP LOCKED, que es de PostgreSQL. En H2 la consulta ni se prepara.
+        "spring.datasource.url=jdbc:postgresql://localhost:5434/renaser?currentSchema=crm",
+        "spring.datasource.username=crm_app",
+        "spring.datasource.password=crm_app",
+        "spring.datasource.driver-class-name=org.postgresql.Driver",
+        // Los workers no arrancan solos: cada prueba dispara el ciclo cuando le toca.
+        "renaser.agenda.envio-intervalo-ms=3600000",
+        "renaser.agenda.inbox-intervalo-ms=3600000",
+        "renaser.agenda.reaper-intervalo-ms=3600000"
+})
+class CicloCompletoCP1IT extends PruebaDeIntegracion {
 
-    /** Evento que empieza dentro de 2 h: nada vence todavía salvo la confirmación. */
-    private static final int MINUTOS_HASTA_INICIO = 120;
+    private static final String TELEFONO = "+51987000222";
 
     @Autowired
-    private DemoHarness harness;
+    private AsistenteRepository asistentes;
 
     @Autowired
-    private EnvioWorker worker;
+    private ConsentimientoRepository consentimientos;
+
+    @Autowired
+    private RegistroMessagingContext contextos;
+
+    @Autowired
+    private ApplicationEventPublisher publicador;
 
     @Autowired
     private EnvioProgramadoRepository agenda;
 
     @Autowired
+    private EnvioWorker worker;
+
+    @Autowired
     private WhatsAppGateway gateway;
 
     private GatewayGrabador grabador;
-    private EventConfig config;
+    private Evento evento;
+    private DiaEvento dia;
+    private UUID asistenteId;
 
     @BeforeEach
-    void preparar() {
+    void prepararDominioReal() {
         grabador = (GatewayGrabador) gateway;
         grabador.limpiar();
-        config = harness.prepararEventoInminente(MINUTOS_HASTA_INICIO, 2);
+        contextos.limpiar();
+
+        // Slug "demo": es la unica nota que existe en vault/eventos/, y de ahi salen los offsets.
+        evento = crearEvento("demo", 15, 6);
+        // Dentro de dos días: nada vence todavía salvo la confirmación, que es inmediata.
+        dia = crearDia(evento, LocalDate.now(zona).plusDays(2), LocalTime.of(9, 0), LocalTime.of(18, 0));
+
+        Asistente maria = asistentes.save(Asistente.registrar(evento.getId(), "María", TELEFONO,
+                null, reloj.instant()));
+        consentimientos.save(new Consentimiento(maria.getId(), true, "v1", "Acepto", null,
+                CanalOrigen.LANDING, reloj.instant()));
+        asistenteId = maria.getId();
+
+        registrarContexto(Estado.REGISTRADO);
+    }
+
+    /** Lo que {@code MessagingContextSource} tendrá que devolver cuando P2 lo implemente. */
+    private void registrarContexto(Estado estado) {
+        contextos.registrar(new MessagingContext(
+                asistenteId, "María", TELEFONO,
+                new MessagingContext.Evento(evento.getId(), evento.getSlug(), evento.getNombre(),
+                        evento.getSede()),
+                List.of(new MessagingContext.Dia(dia.getId(), dia.getFecha(), dia.getInicio(),
+                        dia.getFin())),
+                new MessagingContext.Inscripcion(estado, List.of(dia.getId()))));
     }
 
     @Test
-    @DisplayName("el registro programa la confirmacion y el worker la envia")
+    @DisplayName("AsistenteRegistrado programa la confirmacion y el worker la envia")
     void registroProduceConfirmacion() {
-        UUID asistenteId = harness.registrar("María", telefonoUnico(), config);
+        publicador.publishEvent(new AsistenteRegistrado(asistenteId, evento.getId(), List.of(dia.getId())));
 
-        assertThat(plantillasDe(asistenteId)).containsExactly("confirmacion_registro");
+        assertThat(plantillas()).containsExactly("confirmacion_registro");
 
         worker.despachar();
 
         assertThat(grabador.plantillasEnOrden()).contains("confirmacion_registro");
-        assertThat(estadoDe(asistenteId, "confirmacion_registro")).isEqualTo(EstadoEnvio.ENVIADO);
+        assertThat(estadoDe("confirmacion_registro")).isEqualTo(EstadoEnvio.ENVIADO);
     }
 
     @Test
-    @DisplayName("confirmar programa recordatorios, ubicacion, encuesta y QR en el orden del contrato")
+    @DisplayName("AsistenteConfirmado y TicketEmitido completan el ciclo en el orden del contrato")
     void confirmarProgramaElRestoDelCiclo() {
-        UUID asistenteId = harness.registrar("María", telefonoUnico(), config);
+        publicador.publishEvent(new AsistenteRegistrado(asistenteId, evento.getId(), List.of(dia.getId())));
+        confirmar();
 
-        harness.confirmar(asistenteId, config);
-
-        // El orden es el de send_at: primero los recordatorios, luego el QR, al final la encuesta.
-        assertThat(plantillasDe(asistenteId)).containsExactly(
+        // El orden es el de send_at: recordatorios, QR, y al final la encuesta.
+        assertThat(plantillas()).containsExactly(
                 "confirmacion_registro",
                 "recordatorio_evento",
                 "recordatorio_evento",
@@ -94,66 +163,70 @@ class CicloCompletoCP1IT extends BaseIntegracion {
     @Test
     @DisplayName("procesar el mismo evento dos veces no duplica la agenda")
     void eventoRepetidoNoDuplicaEnvios() {
-        UUID asistenteId = harness.registrar("María", telefonoUnico(), config);
-        int antes = plantillasDe(asistenteId).size();
+        publicador.publishEvent(new AsistenteRegistrado(asistenteId, evento.getId(), List.of(dia.getId())));
+        confirmar();
+        int trasPrimera = plantillas().size();
 
-        harness.confirmar(asistenteId, config);
-        int trasPrimera = plantillasDe(asistenteId).size();
-        harness.confirmar(asistenteId, config);
+        confirmar();
 
-        assertThat(trasPrimera).isGreaterThan(antes);
-        assertThat(plantillasDe(asistenteId)).hasSize(trasPrimera);
+        assertThat(plantillas()).hasSize(trasPrimera);
     }
 
     @Test
-    @DisplayName("NO_PODRE: los pendientes de esa persona pasan a CANCELADO y no salen")
-    void cancelarVaciaLaAgenda() {
-        UUID asistenteId = harness.registrar("María", telefonoUnico(), config);
-        harness.confirmar(asistenteId, config);
+    @DisplayName("el recordatorio mas lejano se suprime si la persona ya confirmo")
+    void confirmadoSuprimeElRecordatorioLejano() {
+        publicador.publishEvent(new AsistenteRegistrado(asistenteId, evento.getId(), List.of(dia.getId())));
+        confirmar();
+
+        EnvioProgramadoEntity lejano = filas().stream()
+                .filter(f -> f.getPlantilla().equals("recordatorio_evento"))
+                .min((a, b) -> Integer.compare(a.getOffsetMin(), b.getOffsetMin()))
+                .orElseThrow();
+        adelantar(lejano);
+
         worker.despachar();
+
+        assertThat(recargar(lejano).getEstado()).isEqualTo(EstadoEnvio.SUPRIMIDO);
+        assertThat(recargar(lejano).getMotivo()).contains("CONFIRMADO");
+    }
+
+    @Test
+    @DisplayName("CANCELADO deja en CANCELADO todo lo pendiente, sin tocar lo ya enviado")
+    void cancelarVaciaLaAgenda() {
+        publicador.publishEvent(new AsistenteRegistrado(asistenteId, evento.getId(), List.of(dia.getId())));
+        worker.despachar();
+        confirmar();
         grabador.limpiar();
 
-        harness.cambiarEstado(asistenteId, EstadoAsistente.CONFIRMADO, EstadoAsistente.CANCELADO);
+        registrarContexto(Estado.CANCELADO);
+        publicador.publishEvent(new AsistenteEstadoCambiado(asistenteId, Estado.CONFIRMADO, Estado.CANCELADO));
 
-        assertThat(agenda.findByAsistenteIdOrderBySendAtAsc(asistenteId))
-                .filteredOn(fila -> fila.getEstado() != EstadoEnvio.ENVIADO)
+        assertThat(filas()).anyMatch(f -> f.getEstado() == EstadoEnvio.ENVIADO);
+        assertThat(filas()).filteredOn(f -> f.getEstado() != EstadoEnvio.ENVIADO)
                 .isNotEmpty()
-                .allMatch(fila -> fila.getEstado() == EstadoEnvio.CANCELADO);
+                .allMatch(f -> f.getEstado() == EstadoEnvio.CANCELADO);
 
         worker.despachar();
         assertThat(grabador.envios()).isEmpty();
     }
 
-    @Test
-    @DisplayName("BAJA cancela igual que CANCELADO, y lo ya enviado no se toca")
-    void bajaCancelaPendientesSinTocarLoEnviado() {
-        UUID asistenteId = harness.registrar("María", telefonoUnico(), config);
-        worker.despachar();
-        harness.confirmar(asistenteId, config);
-
-        harness.cambiarEstado(asistenteId, EstadoAsistente.CONFIRMADO, EstadoAsistente.BAJA);
-
-        List<EnvioProgramadoEntity> filas = agenda.findByAsistenteIdOrderBySendAtAsc(asistenteId);
-        assertThat(filas).anyMatch(f -> f.getEstado() == EstadoEnvio.ENVIADO);
-        assertThat(filas).filteredOn(f -> f.getEstado() != EstadoEnvio.ENVIADO)
-                .allMatch(f -> f.getEstado() == EstadoEnvio.CANCELADO);
-    }
-
     /**
-     * Quien se registra despues de la hora del QR no se puede quedar sin el: el envio
-     * calculado ya paso, asi que se manda ahora. Es la diferencia entre entrar al evento y
-     * quedarse en la puerta.
+     * Quien se registra después de la hora del QR no se puede quedar sin él: el envío calculado
+     * ya pasó, así que se manda ahora. Es la diferencia entre entrar al evento y quedarse fuera.
      */
     @Test
     @DisplayName("registro tardio: el QR se reprograma a ahora en vez de perderse")
     void registroTardioNoPierdeElQr() {
-        // El evento arranca antes de que toque el QR: qr_min sale del vault, no de una constante.
-        EventConfig inminente = harness.prepararEventoInminente(Math.max(1, config.qrMin() - 1), 2);
-        UUID asistenteId = harness.registrar("Tardio", telefonoUnico(), inminente);
+        // Un día que empieza dentro de un minuto: el QR (a −30 min) ya debería haber salido.
+        DiaEvento inminente = crearDia(evento, LocalDate.now(zona),
+                LocalTime.now(zona).plusMinutes(1).withSecond(0).withNano(0),
+                LocalTime.now(zona).plusMinutes(30).withSecond(0).withNano(0));
+        dia = inminente;
+        registrarContexto(Estado.CONFIRMADO);
 
-        harness.confirmar(asistenteId, inminente);
+        publicador.publishEvent(new TicketEmitido(asistenteId, inminente.getId(), UUID.randomUUID()));
 
-        EnvioProgramadoEntity qr = agenda.findByAsistenteIdOrderBySendAtAsc(asistenteId).stream()
+        EnvioProgramadoEntity qr = filas().stream()
                 .filter(f -> f.getPlantilla().equals("qr_acceso"))
                 .findFirst()
                 .orElseThrow();
@@ -163,22 +236,51 @@ class CicloCompletoCP1IT extends BaseIntegracion {
         assertThat(grabador.plantillasEnOrden()).contains("qr_acceso");
     }
 
-    private List<String> plantillasDe(UUID asistenteId) {
-        return agenda.findByAsistenteIdOrderBySendAtAsc(asistenteId).stream()
-                .map(EnvioProgramadoEntity::getPlantilla)
-                .toList();
+    // ------------------------------------------------------------------ utilidades
+
+    /** Lo que hace P2 al recibir {@code AsistenteConfirmo}: confirmar y emitir un ticket por día. */
+    private void confirmar() {
+        registrarContexto(Estado.CONFIRMADO);
+        publicador.publishEvent(new AsistenteConfirmado(asistenteId, List.of(dia.getId())));
+        publicador.publishEvent(new TicketEmitido(asistenteId, dia.getId(), UUID.randomUUID()));
     }
 
-    private EstadoEnvio estadoDe(UUID asistenteId, String plantilla) {
-        return agenda.findByAsistenteIdOrderBySendAtAsc(asistenteId).stream()
+    /** Vence una fila sin esperar: mueve su hora al pasado. */
+    private void adelantar(EnvioProgramadoEntity fila) {
+        jdbc.sql("update crm.envio_programado set send_at = ? where id = ?")
+                .param(java.sql.Timestamp.from(reloj.instant().minusSeconds(60)))
+                .param(fila.getId())
+                .update();
+    }
+
+    private EnvioProgramadoEntity recargar(EnvioProgramadoEntity fila) {
+        return agenda.findById(fila.getId()).orElseThrow();
+    }
+
+    private List<EnvioProgramadoEntity> filas() {
+        return agenda.findByAsistenteIdOrderBySendAtAsc(asistenteId);
+    }
+
+    private List<String> plantillas() {
+        return filas().stream().map(EnvioProgramadoEntity::getPlantilla).toList();
+    }
+
+    private EstadoEnvio estadoDe(String plantilla) {
+        return filas().stream()
                 .filter(f -> f.getPlantilla().equals(plantilla))
                 .map(EnvioProgramadoEntity::getEstado)
                 .findFirst()
                 .orElseThrow();
     }
 
-    /** Cada prueba usa un número distinto: la conversación es única por teléfono. */
-    private static String telefonoUnico() {
-        return "+5198" + String.format("%07d", Math.abs(UUID.randomUUID().hashCode() % 10_000_000));
+    /** Graba lo que habría salido, para poder afirmar sobre el orden exacto de los envíos. */
+    @TestConfiguration
+    static class CanalGrabado {
+
+        @Bean
+        @Primary
+        WhatsAppGateway gatewayGrabador() {
+            return new GatewayGrabador();
+        }
     }
 }

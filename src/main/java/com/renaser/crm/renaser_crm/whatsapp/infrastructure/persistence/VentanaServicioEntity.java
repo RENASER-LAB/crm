@@ -27,13 +27,17 @@ public class VentanaServicioEntity {
     @Column(name = "conversacion_id", nullable = false, unique = true)
     private UUID conversacionId;
 
-    @Column(name = "abierta_hasta", nullable = false)
+    @Column(name = "abierta_en", nullable = false)
+    private Instant abiertaEn = Instant.now();
+
+    /** V1 la llama expira_en. Es el fin de la ventana de servicio. */
+    @Column(name = "expira_en", nullable = false)
     private Instant abiertaHasta;
 
     @Column(name = "tipo_apertura", nullable = false)
     private String tipoApertura = SERVICIO;
 
-    @Column(name = "actualizado_en", nullable = false)
+    @Column(name = "actualizado_en")
     private Instant actualizadoEn = Instant.now();
 
     protected VentanaServicioEntity() {

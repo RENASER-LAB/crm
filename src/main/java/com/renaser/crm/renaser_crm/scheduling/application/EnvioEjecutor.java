@@ -17,6 +17,7 @@ import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
+import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import com.renaser.crm.renaser_crm.shared.ports.TicketAssetSource;
 import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
 import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
@@ -62,12 +63,17 @@ public class EnvioEjecutor {
         if (contexto.isEmpty()) {
             return faltaDatoDeP2(fila, "sin contexto de mensajeria para el asistente");
         }
-        Optional<EventConfig> config = eventos.load(contexto.get().evento().slug());
-        if (config.isEmpty()) {
+        EventConfig config;
+        try {
+            config = eventos.load(contexto.get().evento().slug());
+        } catch (RuntimeException e) {
+            config = null;
+        }
+        if (config == null) {
             return faltaDatoDeP2(fila, "sin configuracion del evento " + contexto.get().evento().slug());
         }
 
-        Optional<String> supresion = reglas.motivo(fila, config.get(), contexto.get());
+        Optional<String> supresion = reglas.motivo(fila, config, contexto.get());
         if (supresion.isPresent()) {
             log.info("schedule.suppressed asistenteId={} plantilla={} motivo={}",
                     fila.getAsistenteId(), fila.getPlantilla(), supresion.get());
@@ -76,13 +82,14 @@ public class EnvioEjecutor {
 
         PeticionEnvio peticion;
         try {
-            peticion = construir(fila, contexto.get(), config.get());
+            peticion = construir(fila, contexto.get(), config);
         } catch (DatosInsuficientes e) {
             return faltaDatoDeP2(fila, e.getMessage());
         }
 
         ResultadoEnvio resultado = mensajeria.enviar(peticion);
-        return new Resultado(aEstadoEnvio(resultado.estado()), resultado.motivo(), resultado.outboxId());
+        return new Resultado(aEstadoEnvio(resultado.estado()), resultado.motivo(), resultado.outboxId(),
+                resultado.providerMessageId());
     }
 
     /**
@@ -93,7 +100,7 @@ public class EnvioEjecutor {
         String plantilla = fila.getPlantilla();
         UUID asistenteId = contexto.asistenteId();
         String telefono = contexto.telefonoE164();
-        EventConfig.Plantillas nombres = config.plantillas();
+        PlantillasEvento nombres = config.plantillas();
 
         if (plantilla.equals(nombres.confirmacion())) {
             return PeticionEnvio.plantilla(asistenteId, telefono, plantilla,
@@ -176,7 +183,15 @@ public class EnvioEjecutor {
     }
 
     /** Resultado de ejecutar una fila: estado final, motivo y la fila de outbox que lo respalda. */
-    public record Resultado(EstadoEnvio estado, String motivo, UUID outboxId) {
+    /**
+     * {@code providerMessageId} se copia a la fila de agenda porque {@code ContactoLookup} de P2
+     * resuelve el asistente por el. Sin eso, su consulta no encuentra nada.
+     */
+    public record Resultado(EstadoEnvio estado, String motivo, UUID outboxId, String providerMessageId) {
+
+        public Resultado(EstadoEnvio estado, String motivo, UUID outboxId) {
+            this(estado, motivo, outboxId, null);
+        }
     }
 
     /** Falta un dato que sólo puede aportar P2. No es un error del proveedor. */

@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.domain.EstadoOutbox;
-import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensaje;
+import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -38,7 +38,7 @@ public class WhatsAppOutboxEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "tipo", nullable = false)
-    private TipoMensaje tipo;
+    private TipoMensajeCanal tipo;
 
     @Column(name = "plantilla")
     private String plantilla;
@@ -63,14 +63,20 @@ public class WhatsAppOutboxEntity {
     @Column(name = "enviado_en")
     private Instant enviadoEn;
 
-    @Column(name = "actualizado_en", nullable = false)
+    @Column(name = "actualizado_en")
     private Instant actualizadoEn = Instant.now();
+
+    @Column(name = "intentos", nullable = false)
+    private int intentos;
+
+    @Column(name = "error")
+    private String error;
 
     protected WhatsAppOutboxEntity() {
     }
 
     public WhatsAppOutboxEntity(UUID id, UUID conversacionId, UUID asistenteId, String telefonoNormalizado,
-                                TipoMensaje tipo, String plantilla, OrigenEnvio origen, EstadoOutbox estado) {
+                                TipoMensajeCanal tipo, String plantilla, OrigenEnvio origen, EstadoOutbox estado) {
         this.id = id;
         this.conversacionId = conversacionId;
         this.asistenteId = asistenteId;
@@ -97,7 +103,7 @@ public class WhatsAppOutboxEntity {
         return telefonoNormalizado;
     }
 
-    public TipoMensaje getTipo() {
+    public TipoMensajeCanal getTipo() {
         return tipo;
     }
 

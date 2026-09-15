@@ -3,11 +3,8 @@ package com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence;
 import java.time.Instant;
 import java.util.UUID;
 
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
-
 import com.renaser.crm.renaser_crm.whatsapp.domain.DireccionMensaje;
-import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensaje;
+import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -36,7 +33,7 @@ public class MensajeEntity {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "tipo", nullable = false)
-    private TipoMensaje tipo;
+    private TipoMensajeCanal tipo;
 
     @Column(name = "provider_message_id")
     private String providerMessageId;
@@ -50,9 +47,15 @@ public class MensajeEntity {
     @Column(name = "flow_id")
     private String flowId;
 
-    @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "datos")
-    private String datos;
+    @Column(name = "plantilla")
+    private String plantilla;
+
+    @Column(name = "estado")
+    private String estado;
+
+    /** V1 la llama flow_datos y la guarda como texto: JSON serializado, no jsonb. */
+    @Column(name = "flow_datos")
+    private String flowDatos;
 
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn = Instant.now();
@@ -60,7 +63,7 @@ public class MensajeEntity {
     protected MensajeEntity() {
     }
 
-    public MensajeEntity(UUID id, UUID conversacionId, DireccionMensaje direccion, TipoMensaje tipo) {
+    public MensajeEntity(UUID id, UUID conversacionId, DireccionMensaje direccion, TipoMensajeCanal tipo) {
         this.id = id;
         this.conversacionId = conversacionId;
         this.direccion = direccion;
@@ -87,7 +90,11 @@ public class MensajeEntity {
         this.flowId = flowId;
     }
 
-    public void setDatos(String datos) {
-        this.datos = datos;
+    public void setDatos(String flowDatos) {
+        this.flowDatos = flowDatos;
+    }
+
+    public void setPlantilla(String plantilla) {
+        this.plantilla = plantilla;
     }
 }

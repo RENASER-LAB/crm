@@ -32,7 +32,13 @@ build/
 ### VS Code ###
 .vscode/
 
-### Secretos locales (P1) — nunca a Git
+### claves de desarrollo (Ed25519 del ticket)
+.keys/
+
+# Credenciales reales: solo .env.example se versiona
+.env
+
+### Secretos locales (P1) - nunca a Git
 .env
 .env.local
 *.env
