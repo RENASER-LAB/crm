@@ -24,6 +24,11 @@ import { fileURLToPath } from 'node:url';
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const LANDINGS = resolve(AQUI, '../../Landing page');
 const SALIDA = join(LANDINGS, 'publicar');
+/* Segunda copia dentro de `public/`, que Angular sirve en la raíz. Desde ahí la
+   landing comparte origen con el CRM y con `/api`, así que el navegador no pide
+   CORS —el backend no lo tiene configurado— y el enlace a `/entrada` es
+   relativo. Es también la forma de probarlo en local contra el backend real. */
+const SALIDA_LOCAL = resolve(AQUI, '../public/inscribirse');
 const detallado = process.argv.includes('--ver');
 
 const config = JSON.parse(readFileSync(join(LANDINGS, 'config.json'), 'utf8'));
@@ -76,6 +81,7 @@ const ESTILOS = `
 // ------------------------------------------------------------------ inyección
 
 const fuentes = readdirSync(LANDINGS).filter((f) => f.endsWith('.html'));
+const locales = [];
 if (fuentes.length === 0) {
   console.error(`No hay ningún .html en ${LANDINGS}`);
   process.exit(1);
@@ -83,6 +89,8 @@ if (fuentes.length === 0) {
 
 rmSync(SALIDA, { recursive: true, force: true });
 mkdirSync(SALIDA, { recursive: true });
+rmSync(SALIDA_LOCAL, { recursive: true, force: true });
+mkdirSync(SALIDA_LOCAL, { recursive: true });
 
 for (const archivo of fuentes) {
   const html = readFileSync(join(LANDINGS, archivo), 'utf8');
@@ -106,17 +114,34 @@ for (const archivo of fuentes) {
     process.exit(1);
   }
 
-  const salida = join(SALIDA, archivo);
-  writeFileSync(salida, html.replace('</body>', `${bloque}</body>`));
+  const listo = html.replace('</body>', `${bloque}</body>`);
+  writeFileSync(join(SALIDA, archivo), listo);
+
+  const corto = slug(archivo);
+  writeFileSync(join(SALIDA_LOCAL, corto), listo);
+  locales.push(corto);
 
   const kb = (Buffer.byteLength(guion) / 1024).toFixed(1);
-  console.log(`✓ ${archivo} → publicar/${archivo}  (guion ${kb} kB, ${Object.keys(sesiones).length} sesiones)`);
+  console.log(`✓ ${archivo}  (guion ${kb} kB, ${Object.keys(sesiones).length} sesiones)`);
   if (detallado) {
     for (const [etiqueta, fecha] of Object.entries(sesiones)) console.log(`    ${fecha}  ${etiqueta}`);
   }
 }
 
-console.log(`\nListo. Sube los archivos de ${SALIDA}`);
+console.log(`\nPara subir a un alojamiento externo:  ${SALIDA}`);
+console.log('Para probar en local, con el CRM en marcha:');
+for (const l of locales) console.log(`  http://localhost:4200/inscribirse/${l}`);
+console.log('');
+
+/** Nombre corto y sin sorpresas para la URL: el original lleva espacios y paréntesis. */
+function slug(archivo) {
+  return archivo
+    .replace(/\.html$/, '')
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') + '.html';
+}
 
 /**
  * Saca del `<select>` la etiqueta exacta de cada sesión y le asigna su fecha.

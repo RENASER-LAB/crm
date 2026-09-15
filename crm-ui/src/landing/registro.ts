@@ -44,27 +44,13 @@ const MENSAJES: Record<string, string> = {
 };
 
 export function iniciarRegistro(config: ConfigRegistro): void {
-  const original = document.querySelector<HTMLFormElement>('form');
-  if (!original) {
-    console.warn('[renaser] la página no tiene formulario; el registro queda sin conectar');
-    return;
-  }
-
-  // El HTML de diseño trae su propio guion, que al pulsar el botón abre el grupo
-  // de WhatsApp sin guardar nada. Ese oyente no se puede cancelar desde el mío:
-  // está registrado antes, así que ya se ejecutó cuando el mío empieza. Clonar
-  // el nodo es la forma limpia de quitarlo —los oyentes no se copian— y a
-  // cambio hay que volver a cablear la elección de sesión, que pasa a ser mía.
-  const formulario = original.cloneNode(true) as HTMLFormElement;
-  original.replaceWith(formulario);
-  cablearSesiones();
-
+  const formulario = document.querySelector<HTMLFormElement>('form');
   const nombre = campo('fullname');
   const correo = campo('email');
   const telefono = campo('phone');
   const sesion = document.getElementById('session') as HTMLSelectElement | null;
 
-  if (!nombre || !correo || !telefono || !sesion) {
+  if (!formulario || !nombre || !correo || !telefono || !sesion) {
     console.warn('[renaser] falta algún campo del formulario; el registro queda sin conectar');
     return;
   }
@@ -107,41 +93,53 @@ export function iniciarRegistro(config: ConfigRegistro): void {
     }
   };
 
-  formulario.addEventListener('submit', (e) => void enviar(e));
-
-  // Una de las dos landings no envía el formulario: lleva un botón suelto de
-  // tipo `button`. Se engancha también para que las dos se comporten igual.
-  document.getElementById('continueBtn')?.addEventListener('click', (e) => void enviar(e));
+  callarAlGuionDeDiseno(formulario, (evento) => void enviar(evento));
 }
 
 /**
- * Las tarjetas de sesión rellenan el `<select>` al pulsarlas. Lo hacía el guion
- * de diseño, pero apuntaba al `<select>` anterior al clonado y dejaría el
- * formulario diciendo una sesión y enviando otra.
+ * Deja sin efecto los manejadores del HTML de diseño, que al pulsar el botón
+ * abren el grupo de WhatsApp sin guardar nada, y pone el envío propio en su
+ * lugar.
+ *
+ * Se escucha en `document` y en **fase de captura**. La captura recorre los
+ * ancestros antes de llegar al elemento al que apunta el evento, así que
+ * `stopPropagation()` ahí impide que el evento baje hasta los oyentes de
+ * diseño. Tienen que ser los de `document` y no los del propio formulario: el
+ * `submit` apunta al formulario, y sobre el propio destino los oyentes corren
+ * en orden de registro sin que capturar adelante a nadie — el de diseño se
+ * registró primero y ya habría abierto el grupo. Con `document` por delante,
+ * también queda cubierto el Enter en un campo de texto, que envía el
+ * formulario sin pasar por ningún botón.
+ *
+ * La alternativa —clonar los nodos, que no copia oyentes— parecía más limpia y
+ * resultó ser un error: en una de las landings el formulario y las tarjetas de
+ * sesión llevan clases `reveal`, que arrancan en `opacity: 0` y solo se vuelven
+ * visibles cuando un IntersectionObserver del guion de diseño les pone la clase
+ * `visible`. El clon deja de estar observado y se quedaba invisible para
+ * siempre. Interceptar no toca el DOM y no tiene ese problema.
  */
-function cablearSesiones(): void {
-  const select = document.getElementById('session') as HTMLSelectElement | null;
-  const etiqueta = document.getElementById('selectedLabel');
-  if (!select) return;
-
-  const pintar = (): void => {
-    if (etiqueta) etiqueta.textContent = select.value || 'Selecciona una sesión';
+function callarAlGuionDeDiseno(
+  formulario: HTMLFormElement,
+  enviar: (evento: Event) => void,
+): void {
+  const tomar = (evento: Event): void => {
+    evento.stopPropagation();
+    evento.preventDefault();
+    enviar(evento);
   };
 
-  for (const tarjeta of document.querySelectorAll<HTMLElement>('[data-session]')) {
-    // También clonadas: si no, el oyente viejo sigue moviendo el select anterior.
-    const limpia = tarjeta.cloneNode(true) as HTMLElement;
-    tarjeta.replaceWith(limpia);
+  document.addEventListener('submit', (evento) => {
+    if (evento.target === formulario) tomar(evento);
+  }, true);
 
-    limpia.addEventListener('click', () => {
-      select.value = limpia.dataset['session'] ?? '';
-      pintar();
-      select.closest('form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-  }
-
-  select.addEventListener('change', pintar);
-  pintar();
+  document.addEventListener('click', (evento) => {
+    const destino = evento.target as Element | null;
+    const boton = destino?.closest('button, .btn');
+    // Solo los botones de este formulario, y nunca uno de limpiar.
+    if (boton && formulario.contains(boton) && !boton.matches('[type="reset"]')) {
+      tomar(evento);
+    }
+  }, true);
 }
 
 // ----------------------------------------------------------------- envío

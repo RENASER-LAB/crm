@@ -106,6 +106,15 @@ components:
         asistenteId: { type: string, format: uuid }
         estado: { $ref: '#/components/schemas/Estado' }
         diasInscritos: { type: array, items: { type: string, format: uuid } }
+        tickets:
+          description: Un ticket vigente por dia inscrito, para que la landing pinte el QR al momento
+          type: array
+          items:
+            type: object
+            properties:
+              diaEventoId: { type: string, format: uuid }
+              fecha: { type: string, format: date }
+              token: { type: string, description: "base64url(payload).base64url(firma) — ver ticket-format.md" }
     AsistenteResumen:
       type: object
       properties:
