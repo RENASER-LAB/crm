@@ -4,12 +4,10 @@ import { Api } from '../../core/api/api';
 import { apiAsistentesIdGet } from '../../core/api/fn/operations/api-asistentes-id-get';
 import { apiAsistentesIdReenviarQrPost } from '../../core/api/fn/operations/api-asistentes-id-reenviar-qr-post';
 import { apiCheckinManualPost } from '../../core/api/fn/operations/api-checkin-manual-post';
+import { MIN_MOTIVO, puedeRegistrarManual } from '../../core/checkin/checkin-manual';
 import { DiasStore } from '../../core/eventos/dias-store';
 import { SettingsStore } from '../../core/settings/settings-store';
 import { formatoDia, formatoFechaHora } from '../../shared/fechas';
-
-/** El contrato exige `motivo` de al menos 5 caracteres. */
-const MIN_MOTIVO = 5;
 
 type Accion = null | 'reenviar' | 'manual';
 
@@ -261,13 +259,18 @@ export class AttendeeDetail {
   }
 
   /**
-   * Un check-in manual sin motivo tiene que ser imposible desde la UI, no solo
-   * rechazado por el servidor. Es el criterio de terminado n.º 5.
+   * Reenviar el código solo necesita día. El ingreso a mano aplica la regla
+   * compartida de core/checkin/checkin-manual, la misma que usa el escáner.
    */
   protected puedeConfirmar(modo: Exclude<Accion, null>): boolean {
     if (!this.diaElegido()) return false;
     if (modo === 'reenviar') return true;
-    return this.motivo().trim().length >= MIN_MOTIVO && this.staff().trim().length > 0;
+    return puedeRegistrarManual({
+      asistenteId: this.asistente.value()?.id,
+      diaEventoId: this.diaElegido(),
+      motivo: this.motivo(),
+      staffUsuario: this.staff(),
+    });
   }
 
   protected async confirmar(modo: Exclude<Accion, null>): Promise<void> {

@@ -1,7 +1,13 @@
-import { Component, DestroyRef, afterNextRender, inject, signal } from '@angular/core';
+import { Component, DestroyRef, afterNextRender, computed, inject, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Html5Qrcode, Html5QrcodeScannerState, Html5QrcodeSupportedFormats } from 'html5-qrcode';
+import { Api } from '../../core/api/api';
+import { apiAsistentesGet } from '../../core/api/fn/operations/api-asistentes-get';
+import { apiCheckinManualPost } from '../../core/api/fn/operations/api-checkin-manual-post';
+import { AsistenteResumen } from '../../core/api/models/asistente-resumen';
 import { ScanResult } from '../../core/api/models/scan-result';
+import { DiasStore } from '../../core/eventos/dias-store';
+import { MIN_MOTIVO, puedeRegistrarManual } from '../../core/checkin/checkin-manual';
 import { ClavePublicaStore } from '../../core/checkin/clave-publica-store';
 import { ColaEscaneos } from '../../core/checkin/cola-escaneos';
 import { estaVencido, leerToken } from '../../core/checkin/ticket';
@@ -14,7 +20,7 @@ const ID_LECTOR = 'lector-qr';
 /** Cuánto se queda en pantalla un resultado antes de volver a escanear. */
 const MS_RESULTADO = 2500;
 
-type Fase = 'iniciando' | 'escaneando' | 'resultado' | 'bloqueado';
+type Fase = 'iniciando' | 'escaneando' | 'resultado' | 'bloqueado' | 'manual';
 
 /** `INVALIDO` cubre firma mala, formato raro y vencido: los tres son rojo. */
 type Veredicto = 'VALIDO' | 'YA_ESCANEADO' | 'INVALIDO';
@@ -54,12 +60,99 @@ interface Resultado {
           <div class="aviso">
             <p class="titulo">{{ motivoBloqueo() }}</p>
             <p class="detalle">{{ detalleBloqueo() }}</p>
-            <button class="reintentar" (click)="arrancar()">Reintentar</button>
+            <div class="botones-aviso">
+              <button class="reintentar" (click)="arrancar()">Reintentar</button>
+              <!-- Sin cámara la puerta no se puede detener: hay otra vía. -->
+              <button class="reintentar" (click)="abrirManual()">Registrar a mano</button>
+            </div>
           </div>
         }
 
         @case ('iniciando') {
           <p class="aviso">Abriendo la cámara…</p>
+        }
+
+        @case ('manual') {
+          <div class="manual">
+            <header>
+              <h1>Registrar a mano</h1>
+              <button class="reintentar" (click)="cerrarManual()">Volver</button>
+            </header>
+
+            @if (!staff().trim()) {
+              <p class="alerta-manual">
+                Falta tu nombre en Ajustes. Sin eso no se puede registrar quién
+                autorizó la entrada.
+              </p>
+            } @else if (!enLinea()) {
+              <!-- Honesto antes que inútil: el dispositivo no tiene la lista de
+                   asistentes, así que sin red no puede identificar a nadie. -->
+              <p class="alerta-manual">
+                Sin red no se puede buscar a la persona. El escáner sí funciona
+                sin red: si la cámara responde, usa el código.
+              </p>
+            } @else if (!diaElegido()) {
+              <p class="alerta-manual">
+                Elige primero un evento en la consola, en la barra superior.
+              </p>
+            } @else {
+              @if (!seleccionado()) {
+                <input
+                  class="buscador"
+                  type="search"
+                  placeholder="Nombre o teléfono"
+                  autocomplete="off"
+                  [value]="busqueda()"
+                  (input)="buscar($any($event.target).value)"
+                />
+
+                @if (encontrados.isLoading()) {
+                  <p class="pista-manual">Buscando…</p>
+                } @else if (encontrados.value(); as pagina) {
+                  <ul class="resultados">
+                    @for (a of pagina.items; track a.id) {
+                      <li>
+                        <button (click)="elegir(a)">
+                          <span class="nombre-res">{{ a.nombre }}</span>
+                          <span class="dato-res">{{ a.telefonoEnmascarado }} · {{ a.estado }}</span>
+                        </button>
+                      </li>
+                    } @empty {
+                      <li class="pista-manual">Nadie coincide con esa búsqueda.</li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="pista-manual">Escribe un nombre o un teléfono.</p>
+                }
+              } @else {
+                <div class="elegido">
+                  <span class="nombre-res">{{ seleccionado()!.nombre }}</span>
+                  <button class="reintentar" (click)="seleccionado.set(null)">Cambiar</button>
+                </div>
+
+                <label>
+                  <span class="etiqueta-manual">Motivo</span>
+                  <textarea
+                    rows="2"
+                    placeholder="Por qué se deja entrar sin escanear"
+                    [value]="motivoManual()"
+                    (input)="motivoManual.set($any($event.target).value)"
+                  ></textarea>
+                </label>
+                <p class="pista-manual">
+                  Queda en la auditoría con tu nombre. Mínimo {{ minMotivo }} caracteres.
+                </p>
+
+                <button class="admitir" (click)="registrarManual()" [disabled]="!puedeRegistrar() || enviandoManual()">
+                  {{ enviandoManual() ? 'Registrando…' : 'Registrar entrada' }}
+                </button>
+              }
+
+              @if (avisoManual(); as msg) {
+                <p class="alerta-manual">{{ msg }}</p>
+              }
+            }
+          </div>
         }
 
         @case ('resultado') {
@@ -95,7 +188,19 @@ interface Resultado {
            'iniciando' TIENE que estar visible: la librería mide este
            contenedor para calcular la región de escaneo, y si lo mide en cero
            escanea un área nula, con la cámara encendida y sin leer nunca. -->
-      <div id="lector-qr" [class.oculto]="fase() === 'resultado' || fase() === 'bloqueado'"></div>
+      <div class="visor">
+        <div id="lector-qr" [class.oculto]="fase() === 'resultado' || fase() === 'bloqueado' || fase() === 'manual'"></div>
+
+        @if (fase() === 'escaneando') {
+          <!-- Las esquinas dicen DÓNDE poner el código; el barrido dice que el
+               lector está vivo. Sin esa señal, una cámara quieta parece
+               colgada aunque esté analizando 24 fotogramas por segundo. -->
+          <div class="marco" [class.acierto]="destello()" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+            <span class="barrido"></span>
+          </div>
+        }
+      </div>
 
       @if (fase() === 'escaneando') {
         <p class="pista">
@@ -104,6 +209,9 @@ interface Resultado {
             <span class="diag">{{ r }}</span>
           }
         </p>
+        <!-- Discreto y abajo: se necesita cuando la cámara falla, pero no debe
+             caer bajo el pulgar mientras se escanea. -->
+        <button class="via-manual" (click)="abrirManual()">Registrar a mano</button>
       }
     </div>
   `,
@@ -175,6 +283,62 @@ interface Resultado {
       &.alerta { background: var(--puerta-bad); color: #fff; }
     }
 
+    .visor { position: relative; display: grid; place-items: center; }
+
+    /* La caja de escaneo es el 90 % del lado de la vista, que ahora es
+       cuadrada. El marco se dibuja encima con esa misma proporción. */
+    .marco {
+      position: absolute;
+      inset: 0;
+      margin: auto;
+      width: 90%;
+      aspect-ratio: 1;
+      pointer-events: none;
+      overflow: hidden;
+      transition: box-shadow 140ms ease-out;
+
+      i {
+        position: absolute;
+        width: 13%;
+        aspect-ratio: 1;
+        border: 3px solid rgb(255 255 255 / 0.9);
+      }
+      i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
+      i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; }
+      i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 6px; }
+      i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
+    }
+
+    .barrido {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      height: 2px;
+      border-radius: 2px;
+      background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.85), transparent);
+      animation: barrer 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    }
+
+    @keyframes barrer {
+      0%   { top: 4%;  opacity: 0; }
+      12%  { opacity: 1; }
+      88%  { opacity: 1; }
+      100% { top: 96%; opacity: 0; }
+    }
+
+    /* Acuse de lectura: un destello corto. El veredicto llega detrás, así que
+       esto no puede durar nada o se comería el tiempo de la puerta. */
+    .marco.acierto {
+      box-shadow: inset 0 0 0 9999px rgb(255 255 255 / 0.55);
+      i { border-color: #fff; }
+      .barrido { opacity: 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .barrido { animation: none; top: 50%; }
+      .marco { transition: none; }
+    }
+
     #lector-qr {
       width: min(100vw, 100dvh);
       max-width: 100%;
@@ -199,6 +363,116 @@ interface Resultado {
       color: rgb(255 255 255 / 0.7);
     }
 
+    .botones-aviso { display: flex; gap: var(--e-2); justify-content: center; flex-wrap: wrap; }
+
+    .via-manual {
+      position: absolute;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + var(--e-2));
+      right: var(--e-3);
+      z-index: 2;
+      padding: var(--e-2) var(--e-3);
+      background: rgb(0 0 0 / 0.3);
+      border: 1px solid rgb(255 255 255 / 0.25);
+      color: rgb(255 255 255 / 0.85);
+      font-size: 0.85rem;
+      border-radius: var(--r-sm);
+    }
+
+    /* ==========  Registro a mano  ==========
+       Misma exigencia que el resto de la puerta: se usa de pie, con una mano y
+       con gente esperando. Objetivos grandes y contraste alto. */
+    .manual {
+      width: min(34rem, 100%);
+      padding: var(--e-4);
+      display: flex;
+      flex-direction: column;
+      gap: var(--e-3);
+      color: #fff;
+
+      header { display: flex; align-items: center; justify-content: space-between; gap: var(--e-3); }
+      h1 { font-size: 1.35rem; margin: 0; }
+      label { display: flex; flex-direction: column; gap: var(--e-1); }
+    }
+
+    .etiqueta-manual {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: rgb(255 255 255 / 0.6);
+    }
+
+    .buscador, .manual textarea {
+      font: inherit;
+      width: 100%;
+      padding: var(--e-3);
+      font-size: 1.05rem;
+      border-radius: var(--r-sm);
+      border: 1px solid rgb(255 255 255 / 0.3);
+      background: rgb(255 255 255 / 0.08);
+      color: #fff;
+      resize: vertical;
+    }
+    .buscador::placeholder, .manual textarea::placeholder { color: rgb(255 255 255 / 0.45); }
+
+    .resultados {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--e-1);
+      max-height: 45vh;
+      overflow-y: auto;
+
+      li > button {
+        width: 100%;
+        text-align: left;
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        padding: var(--e-3);
+        background: rgb(255 255 255 / 0.08);
+        border: 1px solid rgb(255 255 255 / 0.18);
+        color: #fff;
+      }
+      li > button:hover:not(:disabled) { background: rgb(255 255 255 / 0.16); }
+    }
+
+    .nombre-res { font-size: 1.1rem; font-weight: 600; }
+    .dato-res { font-size: 0.85rem; color: rgb(255 255 255 / 0.65); }
+
+    .elegido {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--e-3);
+      padding: var(--e-3);
+      border-radius: var(--r-sm);
+      background: rgb(255 255 255 / 0.08);
+    }
+
+    .admitir {
+      padding: var(--e-3);
+      font-size: 1.1rem;
+      font-weight: 600;
+      background: var(--puerta-ok);
+      border-color: var(--puerta-ok);
+      color: #fff;
+    }
+    .admitir:hover:not(:disabled) { background: #126b34; }
+
+    .pista-manual { margin: 0; font-size: 0.85rem; color: rgb(255 255 255 / 0.6); }
+
+    .alerta-manual {
+      margin: 0;
+      padding: var(--e-3);
+      border-radius: var(--r-sm);
+      background: rgb(180 35 24 / 0.25);
+      border: 1px solid rgb(255 255 255 / 0.2);
+      font-size: 0.95rem;
+    }
+
     .aviso {
       max-width: 32rem;
       padding: var(--e-5);
@@ -217,10 +491,18 @@ interface Resultado {
     /* ==========  El dictamen  ==========
        Tiene que leerse a dos metros, con poca luz y de reojo. Todo lo que no
        sea el color y una palabra sobra. */
+    /* Entrada muy corta: lo justo para que el cambio se sienta y no tanto como
+       para retrasar la lectura. Por encima de unos 150 ms estorbaría. */
+    @keyframes aparecer {
+      from { opacity: 0; transform: scale(0.97); }
+      to   { opacity: 1; transform: none; }
+    }
+
     .resultado {
       appearance: none;
       width: 100%;
       min-height: 100dvh;
+      animation: aparecer 130ms ease-out;
       border: 0;
       background: none;
       color: inherit;
@@ -266,20 +548,56 @@ export class Scanner {
   private readonly verificador = inject(VerificadorTicket);
   private readonly claveStore = inject(ClavePublicaStore);
 
+  private readonly api = inject(Api);
+  private readonly diasStore = inject(DiasStore);
+
   protected readonly cola = inject(ColaEscaneos);
   protected readonly enLinea = signal(navigator.onLine);
+
+  protected readonly minMotivo = MIN_MOTIVO;
+  protected readonly staff = this.settings.staffUsuario;
+
+  protected readonly busqueda = signal('');
+  protected readonly seleccionado = signal<AsistenteResumen | null>(null);
+  protected readonly motivoManual = signal('');
+  protected readonly enviandoManual = signal(false);
+  protected readonly avisoManual = signal<string | null>(null);
+
+  /** En la puerta manda el día de hoy; si no hay, el primero del evento. */
+  protected readonly diaElegido = computed(() => {
+    const dias = this.diasStore.dias.value() ?? [];
+    const hoy = new Date().toLocaleDateString('sv-SE'); // AAAA-MM-DD local
+    return (dias.find((d) => d.fecha === hoy) ?? dias[0])?.diaEventoId ?? null;
+  });
+
+  protected readonly encontrados = resource({
+    params: () => {
+      const q = this.busqueda().trim();
+      return this.fase() === 'manual' && q.length >= 2 ? { q } : undefined;
+    },
+    loader: ({ params }) =>
+      this.api.invoke(apiAsistentesGet, {
+        q: params.q,
+        eventoId: this.settings.eventoId() ?? undefined,
+        size: 8,
+      }),
+  });
 
   protected readonly fase = signal<Fase>('iniciando');
   protected readonly resultado = signal<Resultado | null>(null);
   protected readonly motivoBloqueo = signal('');
   /** Resolución real que entrega la cámara. Diagnostica por qué no decodifica. */
   protected readonly resolucion = signal<string | null>(null);
+
+  /** Acuse visual del instante en que se lee un código. */
+  protected readonly destello = signal(false);
   protected readonly detalleBloqueo = signal('');
 
   protected readonly hora = formatoHora;
 
   private lector?: Html5Qrcode;
   private temporizador?: ReturnType<typeof setTimeout>;
+  private reboteBusqueda?: ReturnType<typeof setTimeout>;
   private wakeLock: WakeLockSentinel | null = null;
 
   constructor() {
@@ -297,6 +615,7 @@ export class Scanner {
 
     inject(DestroyRef).onDestroy(() => {
       clearTimeout(this.temporizador);
+      clearTimeout(this.reboteBusqueda);
       window.removeEventListener('online', alConectar);
       window.removeEventListener('offline', alDesconectar);
       void this.apagar();
@@ -348,6 +667,14 @@ export class Scanner {
           // con la que se decodifica. Una caja chica convierte un QR de 61
           // módulos en una mancha, por mucha resolución que dé la cámara.
           fps: 24,
+          // Vista CUADRADA. Es el cambio que más rinde y no es cosmético: la
+          // caja de escaneo mide `min(ancho, alto)`, así que con una vista
+          // apaisada de 16:9 el alto la limita a poco más de la mitad del
+          // ancho. Al pedir 1:1, la caja pasa a valer el lado entero: para el
+          // mismo espacio en pantalla, casi el doble de píxeles por módulo.
+          // Además, apuntar a un código cuadrado con una vista cuadrada es lo
+          // natural.
+          aspectRatio: 1,
           qrbox: (anchoVista, altoVista) => {
             const menor = Math.min(anchoVista, altoVista);
             const lado = menor > 0 ? Math.floor(menor * 0.9) : 320;
@@ -363,13 +690,15 @@ export class Scanner {
         // No es un error: no se registra ni se muestra.
         () => {},
       );
-      // Un token de ~290 caracteres es un QR de 61 módulos por lado. Con 640x480
-      // cada módulo cae por debajo de dos píxeles y no hay decodificador que lo
-      // lea. Se pide todo lo que la cámara dé.
+      // El decodificador no trabaja sobre el vídeo nativo: la librería recorta
+      // la caja y la reescala al tamaño de la caja en píxeles CSS. Pedir más
+      // resolución de la que cabe en esa caja solo añade un reescalado con
+      // suavizado, y el suavizado emborrona justo los módulos. Se pide algo
+      // cuadrado y generoso, no lo máximo posible.
       try {
         await this.lector.applyVideoConstraints({
-          width: { ideal: 1920 },
-          height: { ideal: 1080 },
+          width: { ideal: 1440 },
+          height: { ideal: 1440 },
         } as MediaTrackConstraints);
       } catch {
         /* la cámara no acepta esa resolución; se sigue con la que dé */
@@ -391,6 +720,11 @@ export class Scanner {
   /** Un QR a la vista dispara esto muchas veces por segundo: se pausa al primero. */
   private async alLeer(token: string): Promise<void> {
     if (this.fase() !== 'escaneando') return;
+
+    // El destello se enciende y se apaga solo: cuando el veredicto aparece, el
+    // marco ya no está en pantalla.
+    this.destello.set(true);
+    setTimeout(() => this.destello.set(false), 160);
 
     this.fase.set('resultado');
 
@@ -523,6 +857,86 @@ export class Scanner {
     };
     mostrar();
     video?.addEventListener('loadedmetadata', mostrar, { once: true });
+  }
+
+  /**
+   * Vía de escape cuando la cámara no responde o el código está ilegible.
+   *
+   * Necesita red: el dispositivo no guarda la lista de asistentes, así que sin
+   * conexión no puede identificar a nadie. Pre-descargarla pondría datos
+   * personales en el celular de la puerta, y esa es una decisión del equipo,
+   * no de esta pantalla.
+   */
+  protected abrirManual(): void {
+    clearTimeout(this.temporizador);
+    clearTimeout(this.reboteBusqueda);
+    this.avisoManual.set(null);
+    this.busqueda.set('');
+    this.seleccionado.set(null);
+    this.motivoManual.set('');
+    this.fase.set('manual');
+  }
+
+  protected cerrarManual(): void {
+    this.avisoManual.set(null);
+    // Si la cámara nunca arrancó, volver a escanear no tendría sentido.
+    if (this.lector?.getState() === Html5QrcodeScannerState.SCANNING) {
+      this.fase.set('escaneando');
+    } else {
+      void this.arrancar();
+    }
+  }
+
+  protected buscar(valor: string): void {
+    clearTimeout(this.reboteBusqueda);
+    this.reboteBusqueda = setTimeout(() => this.busqueda.set(valor.trim()), 300);
+  }
+
+  protected elegir(asistente: AsistenteResumen): void {
+    this.avisoManual.set(null);
+    this.seleccionado.set(asistente);
+  }
+
+  /** La regla vive en core/checkin/checkin-manual, compartida con la consola. */
+  protected puedeRegistrar(): boolean {
+    return puedeRegistrarManual({
+      asistenteId: this.seleccionado()?.id,
+      diaEventoId: this.diaElegido(),
+      motivo: this.motivoManual(),
+      staffUsuario: this.staff(),
+    });
+  }
+
+  protected async registrarManual(): Promise<void> {
+    const asistenteId = this.seleccionado()?.id;
+    const diaEventoId = this.diaElegido();
+    if (!asistenteId || !diaEventoId || !this.puedeRegistrar()) return;
+
+    this.enviandoManual.set(true);
+    try {
+      const r = await this.api.invoke(apiCheckinManualPost, {
+        body: {
+          asistenteId,
+          diaEventoId,
+          motivo: this.motivoManual().trim(),
+          staffUsuario: this.staff().trim(),
+        },
+      });
+
+      // Se reutiliza la misma pantalla de veredicto: a dos metros, un ingreso
+      // a mano tiene que leerse igual que uno escaneado.
+      this.fase.set('resultado');
+      this.mostrar({
+        veredicto: this.traducir(r.resultado),
+        token: `manual:${asistenteId}`,
+        nombre: r.nombre ?? this.seleccionado()?.nombre,
+        primerEscaneo: r.primerEscaneo ?? new Date().toISOString(),
+      });
+    } catch {
+      this.avisoManual.set('No se pudo registrar. Revisa la conexión e inténtalo otra vez.');
+    } finally {
+      this.enviandoManual.set(false);
+    }
   }
 
   private bloquear(motivo: string, detalle: string): void {
