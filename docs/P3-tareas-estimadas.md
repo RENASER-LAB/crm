@@ -152,6 +152,44 @@ Contra el backend real de P2, con tokens firmados por Java:
 | Tras reabrir la app | Cola vaciada sola, 0 pendientes |
 | Hora registrada en el servidor | 14:15:00 — la del escaneo, no la del envío (14:15:37) |
 
+## Pruebas automatizadas (15 sep)
+
+`npm test` · 40 pruebas en 4 archivos, sobre la lógica que no necesita ni
+cámara ni navegador:
+
+| Archivo | Qué fija |
+|---|---|
+| `ticket.spec.ts` | base64url con y sin relleno, caracteres `-` y `_`, firma de 64 bytes, payload sin reserializar, vencimiento en segundos contra milisegundos |
+| `verificador-ticket.spec.ts` | clave SPKI de 44 y cruda de 32, firma real de Java aceptada, firma alterada rechazada, sin clave no valida, respaldo sin Ed25519 nativo |
+| `cola-escaneos.spec.ts` | contra IndexedDB real: reabrir la app conserva la cola, correlación por token y por orden, lo no confirmado se conserva, la hora es la del escaneo |
+| `fechas.spec.ts` | una fecha sin hora no corre de día por zona horaria |
+
+Los vectores de `ticket` y `verificador` se generaron con las primitivas
+Ed25519 de Node, las mismas que usa Java. No comprueban que el código se
+entienda consigo mismo, sino que entiende lo que firma la otra implementación.
+
+**Comprobadas por mutación.** Al quitar la conversión de segundos a
+milisegundos y la traducción de base64url, fallaron 8 pruebas. Una suite que no
+puede fallar no sirve de nada.
+
+El criterio 4, cerrar la aplicación a mitad de la cola, ya no depende de que
+alguien se acuerde de probarlo a mano en un celular.
+
+## Deuda conocida en `crm-ui`
+
+Encontrada al revisar, sin corregir todavía:
+
+- **La cola no limita reintentos.** `EscaneoPendiente.intentos` se escribe en
+  cero y no se lee nunca. Un escaneo que el servidor rechace de forma
+  permanente se reenvía en cada sincronización, para siempre.
+- **Sincroniza en un único lote.** Tras una caída larga en una puerta
+  concurrida, cientos de ingresos salen en una sola petición; si falla, no se
+  sincroniza ninguno.
+- **La lista de ya escaneados no se purga.** Crece evento tras evento en el
+  dispositivo.
+- **Sin autenticación.** `staffUsuario` es texto libre. Aceptable para la
+  demo, agujero en producción.
+
 ## Terminado cuando
 
 1. `npm run api:gen` deja `core/api/` sin cambios y compila · 2. El lector valida con modo avión · 3. Los tres estados se distinguen a dos metros · 4. Cerrar la app a mitad de la cola no pierde ingresos · 5. Check-in manual sin motivo es imposible desde la UI.
