@@ -14,7 +14,10 @@ export const appConfig: ApplicationConfig = {
     provideApiConfiguration(''),
     provideServiceWorker('ngsw-worker.js', {
       enabled: !isDevMode(),
-      registrationStrategy: 'registerWhenStable:30000',
+      // En la puerta la app tiene que quedar utilizable sin red cuanto antes.
+      // Esperar a que la aplicación se estabilice, o hasta 30 s, deja una
+      // ventana en la que abrirla y perder la señal significa no poder reabrirla.
+      registrationStrategy: 'registerImmediately',
     }),
   ],
 };

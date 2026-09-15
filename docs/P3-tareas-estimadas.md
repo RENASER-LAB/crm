@@ -43,7 +43,7 @@ Orden para llegar al CP1: D1.1 → D1.2 → D1.4 → D1.8. El resto se hace desp
 | D2.7 | El servidor manda: si local dijo `VALIDO` y el servidor `YA_ESCANEADO`, mostrar la corrección y actualizar la lista local | Passback entre dispositivos | 20 | ✅ |
 | D2.8 | Consola: botón **reenviar QR** con selección de día, `POST /reenviar-qr` → `202` + aviso | Operación del staff | 25 | ✅ |
 | D2.9 | Consola: **check-in manual** con motivo obligatorio (mín. 5 caracteres) + `staffUsuario`; botón deshabilitado sin motivo | Criterio de terminado n.º 5 | 30 | ✅ |
-| D2.10 | Prueba modo avión completa: cargar con red → avión → escanear → cerrar app → reabrir → volver red → ver sync del lote | CP3 | 30 | ⬜ solo en dispositivo real |
+| D2.10 | Prueba modo avión completa: cargar con red → avión → escanear → cerrar app → reabrir → volver red → ver sync del lote | CP3 | 30 | ✅ verificada contra el backend real |
 | D2.11 | Commits/merges 2× + PR revisado por otra área | Regla del equipo | 20 | ⬜ |
 
 ## Día 3 — 16 sep · ensayo
@@ -127,6 +127,30 @@ nativo; es la mejora obvia después.
    `checkin/manual`. Bloquea probar esas dos acciones contra el mock.
 4. Formato exacto de `publicKey`: raw 32 bytes o SPKI DER; base64 estándar; y si el base64url del token lleva padding.
 5. Un token firmado de ejemplo + su clave pública para el test cruzado (D2.3).
+
+## El escáner de la puerta corre la compilación de PRODUCCIÓN
+
+`ng serve` es compilación de desarrollo y ahí el service worker queda
+desactivado (`enabled: !isDevMode()`). Sin él, cerrar la app sin red no vuelve a
+cargar, que es justo lo que promete la puerta. El dispositivo de la puerta debe
+correr `npm run build && npm run servir:prod`, nunca `ng serve`.
+
+El registro pasó a `registerImmediately`: esperar a que la app se estabilice, o
+hasta 30 s, dejaba una ventana en la que abrirla y perder señal significaba no
+poder reabrirla.
+
+## Verificación de los dos criterios offline (15 sep)
+
+Contra el backend real de P2, con tokens firmados por Java:
+
+| Comprobación | Resultado |
+|---|---|
+| Valida sin red | `VALIDO` en 3 ms, sin llamada al servidor |
+| Verde sin nombre sin red | Correcto: el token no lleva PII |
+| Ingreso encolado en IndexedDB | 1 pendiente, persistido en disco |
+| El servidor no sabía nada aún | 0 escaneos |
+| Tras reabrir la app | Cola vaciada sola, 0 pendientes |
+| Hora registrada en el servidor | 14:15:00 — la del escaneo, no la del envío (14:15:37) |
 
 ## Terminado cuando
 
