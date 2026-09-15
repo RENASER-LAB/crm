@@ -24,5 +24,12 @@ export const routes: Routes = [
     data: { fullscreen: true },
     loadComponent: () => import('./features/checkin/scanner').then((m) => m.Scanner),
   },
+  {
+    // La entrada del asistente. Pública, sin barra de navegación: la abre alguien
+    // de fuera del equipo desde el móvil. El pase viaja en el fragmento.
+    path: 'entrada',
+    data: { fullscreen: true },
+    loadComponent: () => import('./features/entrada/entrada-page').then((m) => m.EntradaPage),
+  },
   { path: '**', redirectTo: 'asistentes' },
 ];

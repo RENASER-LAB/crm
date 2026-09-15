@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+/**
+ * Prepara las landings para publicar.
+ *
+ * Toma el HTML que entrega diseño, le inyecta el guion de registro —el que
+ * habla con `POST /api/intake` y pinta el QR— y deja el resultado en
+ * `Landing page/publicar/`. El original no se toca: diseño lo sigue editando
+ * sin saber nada de esto, y cada vez que lo cambie basta con volver a correr
+ * `npm run landing`.
+ *
+ * El guion se compila desde `src/landing/registro.ts`, que importa el mismo
+ * generador de QR que usa `/entrada` en el CRM. Un solo sitio donde se genera
+ * un código, probado una sola vez.
+ *
+ * Uso:
+ *   npm run landing            # compila e inyecta
+ *   npm run landing -- --ver   # además imprime lo que detectó de cada archivo
+ */
+import { build } from 'esbuild';
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const LANDINGS = resolve(AQUI, '../../Landing page');
+const SALIDA = join(LANDINGS, 'publicar');
+const detallado = process.argv.includes('--ver');
+
+const config = JSON.parse(readFileSync(join(LANDINGS, 'config.json'), 'utf8'));
+
+// ------------------------------------------------------------------ guion
+
+const { outputFiles } = await build({
+  entryPoints: [resolve(AQUI, '../src/landing/registro.ts')],
+  bundle: true,
+  minify: true,
+  format: 'iife',
+  globalName: 'RenaserRegistro',
+  target: 'es2020',
+  write: false,
+  legalComments: 'none',
+});
+const guion = outputFiles[0].text;
+
+// ------------------------------------------------------------------ estilos
+
+/* Neutro a propósito: las dos landings tienen paletas opuestas (una negra, otra
+   verde), pero el formulario y el panel de éxito caen en zonas claras en ambas.
+   Un blanco con texto oscuro encaja en las dos y, sobre todo, da al QR el
+   contraste que el lector de la puerta necesita. */
+const ESTILOS = `
+.renaser-consentimiento{display:flex;gap:10px;align-items:flex-start;margin:4px 0 14px;
+  font-size:12.5px;line-height:1.45;color:#44484d;text-align:left;cursor:pointer}
+.renaser-consentimiento input{flex:0 0 auto;width:18px;height:18px;margin:1px 0 0;cursor:pointer;accent-color:#111}
+.renaser-aviso{margin:10px 0 0;font-size:12.5px;line-height:1.45;color:#44484d;text-align:left}
+.renaser-aviso.malo{color:#b42318;font-weight:600}
+.renaser-listo{max-width:420px;margin:0 auto;padding:26px 24px;border-radius:24px;
+  background:#fff;border:1px solid #dcdce0;box-shadow:0 20px 60px rgba(0,0,0,.10);
+  color:#18181b;text-align:center;font-size:14px;line-height:1.5}
+.renaser-listo .renaser-kicker{margin:0;font-size:10.5px;font-weight:800;letter-spacing:.14em;
+  text-transform:uppercase;color:#15803d}
+.renaser-listo h3{margin:8px 0 18px;font-size:23px;line-height:1.15;letter-spacing:-.03em;color:#18181b}
+.renaser-qr{padding:12px;background:#fff;border:1px solid #e4e4e7;border-radius:14px}
+.renaser-qr svg{display:block;width:100%;height:auto}
+.renaser-captura{margin:16px 0 0;color:#3f3f46}
+.renaser-captura strong{font-weight:700}
+.renaser-sesion{margin:6px 0 0;font-size:13px;color:#71717a}
+.renaser-acciones{display:flex;flex-direction:column;gap:8px;margin-top:18px}
+.renaser-boton{display:inline-flex;align-items:center;justify-content:center;min-height:46px;
+  padding:0 20px;border-radius:999px;background:#18181b;color:#fff;font-size:13px;
+  font-weight:800;text-decoration:none}
+.renaser-boton.renaser-secundario{background:#fff;color:#18181b;border:1px solid #d4d4d8}
+.renaser-nota{margin:14px 0 0;font-size:11.5px;color:#71717a}
+`;
+
+// ------------------------------------------------------------------ inyección
+
+const fuentes = readdirSync(LANDINGS).filter((f) => f.endsWith('.html'));
+if (fuentes.length === 0) {
+  console.error(`No hay ningún .html en ${LANDINGS}`);
+  process.exit(1);
+}
+
+rmSync(SALIDA, { recursive: true, force: true });
+mkdirSync(SALIDA, { recursive: true });
+
+for (const archivo of fuentes) {
+  const html = readFileSync(join(LANDINGS, archivo), 'utf8');
+  const sesiones = sesionesDe(html, config.mes, archivo);
+
+  const bloque =
+    `<style>${ESTILOS}</style>\n` +
+    `<script>${guion}\n` +
+    `RenaserRegistro.iniciarRegistro(${JSON.stringify({
+      apiBase: config.apiBase,
+      eventoSlug: config.eventoSlug,
+      baseEntrada: config.baseEntrada,
+      sesiones,
+      consentimiento: config.consentimiento,
+      prefijoPais: config.prefijoPais,
+      grupoWhatsapp: config.grupoWhatsapp,
+    })});</script>\n`;
+
+  if (!html.includes('</body>')) {
+    console.error(`${archivo}: no tiene </body>; no se puede inyectar`);
+    process.exit(1);
+  }
+
+  const salida = join(SALIDA, archivo);
+  writeFileSync(salida, html.replace('</body>', `${bloque}</body>`));
+
+  const kb = (Buffer.byteLength(guion) / 1024).toFixed(1);
+  console.log(`✓ ${archivo} → publicar/${archivo}  (guion ${kb} kB, ${Object.keys(sesiones).length} sesiones)`);
+  if (detallado) {
+    for (const [etiqueta, fecha] of Object.entries(sesiones)) console.log(`    ${fecha}  ${etiqueta}`);
+  }
+}
+
+console.log(`\nListo. Sube los archivos de ${SALIDA}`);
+
+/**
+ * Saca del `<select>` la etiqueta exacta de cada sesión y le asigna su fecha.
+ *
+ * Se lee del HTML en vez de escribirlo a mano en la configuración porque las
+ * dos landings escriben la misma sesión distinta —"Miércoles 16 de septiembre"
+ * frente a "Miércoles 16"— y cualquier lista escrita aparte se desincroniza en
+ * cuanto diseño retoca un texto. El día sale del número que lleva la etiqueta.
+ */
+function sesionesDe(html, mes, archivo) {
+  const select = html.match(/<select[^>]*id="session"[\s\S]*?<\/select>/);
+  if (!select) {
+    console.error(`${archivo}: no encuentro el <select id="session">`);
+    process.exit(1);
+  }
+
+  const sesiones = {};
+  for (const [, texto] of select[0].matchAll(/<option[^>]*>([^<]+)<\/option>/g)) {
+    const etiqueta = texto.trim();
+    if (!etiqueta || /selecciona/i.test(etiqueta)) continue;
+
+    const dia = etiqueta.match(/\b(\d{1,2})\b/);
+    if (!dia) {
+      console.error(`${archivo}: la sesión "${etiqueta}" no lleva número de día`);
+      process.exit(1);
+    }
+    sesiones[etiqueta] = `${mes}-${String(dia[1]).padStart(2, '0')}`;
+  }
+
+  if (Object.keys(sesiones).length === 0) {
+    console.error(`${archivo}: el <select id="session"> no tiene sesiones`);
+    process.exit(1);
+  }
+  return sesiones;
+}

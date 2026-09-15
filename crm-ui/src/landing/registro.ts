@@ -1,0 +1,374 @@
+/**
+ * Conecta el formulario de la landing con `POST /api/intake` y enseña el QR de
+ * la entrada sin salir de la página.
+ *
+ * Esto se compila a un fichero suelto y se incrusta en el HTML de la landing
+ * (`npm run landing`). No es parte de la aplicación de Angular: la landing vive
+ * fuera, a veces en Systeme.io, y tiene que funcionar sola. Comparte con el CRM
+ * lo único que no conviene duplicar —el generador de QR— importándolo de
+ * `core/qr`, de modo que el código que ve el asistente en la landing y el que
+ * ve en `/entrada` salen del mismo sitio.
+ */
+
+import { codificarPase } from '../app/core/qr/pase';
+import { svgDe } from '../app/core/qr/qr-svg';
+
+export interface ConfigRegistro {
+  /** Origen de la API. Vacío = mismo origen que la landing. */
+  apiBase: string;
+  /** `slug` del evento en el CRM. Tiene que existir antes de abrir la landing. */
+  eventoSlug: string;
+  /** Origen donde vive `/entrada`, para el enlace permanente a la entrada. */
+  baseEntrada: string;
+  /** Etiqueta de cada sesión tal y como aparece en el `<select>` → fecha ISO. */
+  sesiones: Record<string, string>;
+  consentimiento: { version: string; texto: string };
+  /** Prefijo que se añade a un teléfono escrito sin código de país. */
+  prefijoPais: string;
+  /** Enlace al grupo de WhatsApp. Opcional: se ofrece después de registrar. */
+  grupoWhatsapp?: string;
+}
+
+interface RespuestaIntake {
+  asistenteId?: string;
+  estado?: string;
+  diasInscritos?: string[];
+  /** Añadido por el CRM para que la landing pueda pintar el QR al momento. */
+  tickets?: Array<{ diaEventoId?: string; fecha?: string; token?: string }>;
+}
+
+const MENSAJES: Record<string, string> = {
+  SIN_CONSENTIMIENTO: 'Necesitamos que marques la casilla de autorización para poder escribirte.',
+  SUPRIMIDO: 'Este número pidió no recibir más mensajes. Escríbenos si quieres volver a activarlo.',
+  REGISTRO_CERRADO: 'El registro para esta sesión ya cerró. Escríbenos y vemos si queda cupo.',
+};
+
+export function iniciarRegistro(config: ConfigRegistro): void {
+  const original = document.querySelector<HTMLFormElement>('form');
+  if (!original) {
+    console.warn('[renaser] la página no tiene formulario; el registro queda sin conectar');
+    return;
+  }
+
+  // El HTML de diseño trae su propio guion, que al pulsar el botón abre el grupo
+  // de WhatsApp sin guardar nada. Ese oyente no se puede cancelar desde el mío:
+  // está registrado antes, así que ya se ejecutó cuando el mío empieza. Clonar
+  // el nodo es la forma limpia de quitarlo —los oyentes no se copian— y a
+  // cambio hay que volver a cablear la elección de sesión, que pasa a ser mía.
+  const formulario = original.cloneNode(true) as HTMLFormElement;
+  original.replaceWith(formulario);
+  cablearSesiones();
+
+  const nombre = campo('fullname');
+  const correo = campo('email');
+  const telefono = campo('phone');
+  const sesion = document.getElementById('session') as HTMLSelectElement | null;
+
+  if (!nombre || !correo || !telefono || !sesion) {
+    console.warn('[renaser] falta algún campo del formulario; el registro queda sin conectar');
+    return;
+  }
+
+  const casilla = montarConsentimiento(formulario, config);
+  const aviso = montarAviso(formulario);
+  let enviando = false;
+
+  const enviar = async (evento: Event): Promise<void> => {
+    evento.preventDefault();
+    if (enviando) return;
+
+    const datos = {
+      nombre: nombre.value.trim(),
+      correo: correo.value.trim(),
+      telefono: normalizarTelefono(telefono.value, config.prefijoPais),
+      sesion: sesion.value,
+    };
+
+    const problema = validar(datos, casilla.checked);
+    if (problema) {
+      mostrar(aviso, problema, true);
+      return;
+    }
+    // El teléfono se devuelve ya normalizado para que la persona vea con qué
+    // número se la registró; si no es el suyo, lo corrige antes de reintentar.
+    telefono.value = datos.telefono;
+
+    enviando = true;
+    const botones = bloquearBotones(formulario, true);
+    mostrar(aviso, 'Registrando…', false);
+
+    try {
+      const respuesta = await registrar(config, datos);
+      exito(formulario, config, datos, respuesta);
+    } catch (error) {
+      mostrar(aviso, textoDeError(error), true);
+      botones();
+      enviando = false;
+    }
+  };
+
+  formulario.addEventListener('submit', (e) => void enviar(e));
+
+  // Una de las dos landings no envía el formulario: lleva un botón suelto de
+  // tipo `button`. Se engancha también para que las dos se comporten igual.
+  document.getElementById('continueBtn')?.addEventListener('click', (e) => void enviar(e));
+}
+
+/**
+ * Las tarjetas de sesión rellenan el `<select>` al pulsarlas. Lo hacía el guion
+ * de diseño, pero apuntaba al `<select>` anterior al clonado y dejaría el
+ * formulario diciendo una sesión y enviando otra.
+ */
+function cablearSesiones(): void {
+  const select = document.getElementById('session') as HTMLSelectElement | null;
+  const etiqueta = document.getElementById('selectedLabel');
+  if (!select) return;
+
+  const pintar = (): void => {
+    if (etiqueta) etiqueta.textContent = select.value || 'Selecciona una sesión';
+  };
+
+  for (const tarjeta of document.querySelectorAll<HTMLElement>('[data-session]')) {
+    // También clonadas: si no, el oyente viejo sigue moviendo el select anterior.
+    const limpia = tarjeta.cloneNode(true) as HTMLElement;
+    tarjeta.replaceWith(limpia);
+
+    limpia.addEventListener('click', () => {
+      select.value = limpia.dataset['session'] ?? '';
+      pintar();
+      select.closest('form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  }
+
+  select.addEventListener('change', pintar);
+  pintar();
+}
+
+// ----------------------------------------------------------------- envío
+
+async function registrar(
+  config: ConfigRegistro,
+  datos: { nombre: string; correo: string; telefono: string; sesion: string },
+): Promise<RespuestaIntake> {
+  const fecha = config.sesiones[datos.sesion];
+  const parametros = new URLSearchParams(location.search);
+
+  const respuesta = await fetch(`${config.apiBase.replace(/\/+$/, '')}/api/intake`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      eventoSlug: config.eventoSlug,
+      nombre: datos.nombre,
+      telefono: datos.telefono,
+      email: datos.correo,
+      ...(fecha ? { dias: [fecha] } : {}),
+      consentimiento: {
+        aceptado: true,
+        textoVersion: config.consentimiento.version,
+        textoAceptado: config.consentimiento.texto,
+        canalOrigen: 'LANDING',
+      },
+      origen: {
+        utm_source: parametros.get('utm_source') ?? 'landing',
+        ctwa_clid: parametros.get('ctwa_clid'),
+      },
+    }),
+  });
+
+  if (!respuesta.ok) {
+    // 422 trae el motivo en el cuerpo; el resto, nada aprovechable.
+    const cuerpo = await respuesta.json().catch(() => null);
+    throw new ErrorIntake(respuesta.status, cuerpo?.code);
+  }
+  return (await respuesta.json()) as RespuestaIntake;
+}
+
+class ErrorIntake extends Error {
+  constructor(
+    readonly estado: number,
+    readonly codigo?: string,
+  ) {
+    super(`intake ${estado}`);
+  }
+}
+
+function textoDeError(error: unknown): string {
+  if (error instanceof ErrorIntake) {
+    if (error.codigo && MENSAJES[error.codigo]) return MENSAJES[error.codigo];
+    if (error.estado === 400) return 'Revisa los datos: algo no tiene el formato que esperábamos.';
+    return 'No pudimos completar el registro. Inténtalo de nuevo en un momento.';
+  }
+  return 'No pudimos conectar. Revisa tu conexión e inténtalo otra vez.';
+}
+
+// ----------------------------------------------------------------- validación
+
+/**
+ * Normaliza a E.164, que es lo único que acepta el CRM.
+ *
+ * En Perú la gente escribe su móvil de seis maneras distintas: `999 888 777`,
+ * `999-888-777`, `(51) 999888777`, `0051999888777`… Si esto no se limpia aquí,
+ * el backend responde 400 y la persona no entiende por qué.
+ */
+export function normalizarTelefono(crudo: string, prefijoPais: string): string {
+  const soloDigitos = crudo.replace(/\D/g, '');
+  if (!soloDigitos) return '';
+
+  const paisSinMas = prefijoPais.replace(/\D/g, '');
+
+  // 00 delante es el prefijo internacional europeo; equivale a un "+".
+  const sinCero = soloDigitos.startsWith('00') ? soloDigitos.slice(2) : soloDigitos;
+
+  if (crudo.trim().startsWith('+')) return `+${sinCero}`;
+  if (sinCero.startsWith(paisSinMas) && sinCero.length > paisSinMas.length) return `+${sinCero}`;
+  return `+${paisSinMas}${sinCero.replace(/^0+/, '')}`;
+}
+
+/** E.164: un "+", un dígito distinto de cero y entre 8 y 15 dígitos en total. */
+export function telefonoValido(e164: string): boolean {
+  return /^\+[1-9]\d{7,14}$/.test(e164);
+}
+
+export function correoValido(correo: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo);
+}
+
+export function validar(
+  datos: { nombre: string; correo: string; telefono: string; sesion: string },
+  consentimiento: boolean,
+): string | null {
+  if (datos.nombre.length < 3) return 'Escribe tu nombre y apellidos.';
+  if (!correoValido(datos.correo)) return 'Ese correo no parece válido. Revísalo.';
+  if (!telefonoValido(datos.telefono)) {
+    return 'Ese número no parece válido. Escríbelo con el código de país, por ejemplo +51 999 888 777.';
+  }
+  if (!datos.sesion) return 'Elige la sesión a la que quieres asistir.';
+  if (!consentimiento) return 'Marca la casilla para que podamos enviarte tu entrada por WhatsApp.';
+  return null;
+}
+
+// ----------------------------------------------------------------- pantalla de éxito
+
+function exito(
+  formulario: HTMLFormElement,
+  config: ConfigRegistro,
+  datos: { nombre: string; sesion: string },
+  respuesta: RespuestaIntake,
+): void {
+  const token = respuesta.tickets?.find((t) => t.token)?.token;
+  const fecha = config.sesiones[datos.sesion];
+
+  const panel = document.createElement('div');
+  panel.className = 'renaser-listo';
+  panel.setAttribute('role', 'status');
+  panel.innerHTML = token
+    ? panelConEntrada(config, datos, token, fecha)
+    : panelSinEntrada(datos, config);
+
+  formulario.replaceWith(panel);
+  panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function panelConEntrada(
+  config: ConfigRegistro,
+  datos: { nombre: string; sesion: string },
+  token: string,
+  fecha?: string,
+): string {
+  const enlace = `${config.baseEntrada.replace(/\/+$/, '')}/entrada#${codificarPase({
+    token,
+    nombre: datos.nombre,
+    sesion: datos.sesion,
+    ...(fecha ? { fecha } : {}),
+  })}`;
+
+  return `
+    <p class="renaser-kicker">Registro confirmado</p>
+    <h3>Esta es tu entrada, ${escapar(primerNombre(datos.nombre))}</h3>
+    <div class="renaser-qr">${svgDe(token, { titulo: 'Código QR de tu entrada' })}</div>
+    <p class="renaser-captura"><strong>Toma una captura de pantalla ahora.</strong>
+      Así la tienes en la puerta aunque te quedes sin datos.</p>
+    <p class="renaser-sesion">${escapar(datos.sesion)}</p>
+    <div class="renaser-acciones">
+      <a class="renaser-boton" href="${escapar(enlace)}">Abrir mi entrada</a>
+      ${config.grupoWhatsapp ? `<a class="renaser-boton renaser-secundario" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Grupo de WhatsApp ↗</a>` : ''}
+    </div>
+    <p class="renaser-nota">También te la enviamos por WhatsApp y al correo que dejaste.</p>`;
+}
+
+/**
+ * Cuando el CRM todavía no devuelve el ticket en la respuesta del intake, el
+ * registro sí quedó guardado: se dice eso y no se finge una entrada.
+ */
+function panelSinEntrada(datos: { nombre: string }, config: ConfigRegistro): string {
+  return `
+    <p class="renaser-kicker">Registro confirmado</p>
+    <h3>Ya estás dentro, ${escapar(primerNombre(datos.nombre))}</h3>
+    <p class="renaser-captura">Te enviamos tu código QR por WhatsApp y al correo que dejaste.
+      Guárdalo: es lo que te deja entrar.</p>
+    ${config.grupoWhatsapp ? `<div class="renaser-acciones"><a class="renaser-boton" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Grupo de WhatsApp ↗</a></div>` : ''}`;
+}
+
+// ----------------------------------------------------------------- piezas del formulario
+
+/**
+ * La casilla de consentimiento se monta desde aquí y no se deja en el HTML a
+ * propósito: así no puede quedarse premarcada ni desaparecer en una reedición
+ * de la landing. Sin ella el CRM responde 422 y la Ley 29733 no se cumple.
+ */
+function montarConsentimiento(
+  formulario: HTMLFormElement,
+  config: ConfigRegistro,
+): HTMLInputElement {
+  const existente = formulario.querySelector<HTMLInputElement>('#renaser-consentimiento');
+  if (existente) return existente;
+
+  const etiqueta = document.createElement('label');
+  etiqueta.className = 'renaser-consentimiento';
+  etiqueta.innerHTML =
+    `<input type="checkbox" id="renaser-consentimiento">` +
+    `<span>${escapar(config.consentimiento.texto)}</span>`;
+
+  const boton = formulario.querySelector('button, .btn');
+  formulario.insertBefore(etiqueta, boton);
+  return etiqueta.querySelector('input')!;
+}
+
+function montarAviso(formulario: HTMLFormElement): HTMLParagraphElement {
+  const aviso = document.createElement('p');
+  aviso.className = 'renaser-aviso';
+  aviso.hidden = true;
+  // aria-live para que un lector de pantalla anuncie el error sin mover el foco.
+  aviso.setAttribute('aria-live', 'polite');
+  formulario.appendChild(aviso);
+  return aviso;
+}
+
+function mostrar(aviso: HTMLElement, texto: string, esError: boolean): void {
+  aviso.textContent = texto;
+  aviso.hidden = false;
+  aviso.classList.toggle('malo', esError);
+}
+
+/** Desactiva los botones y devuelve la función que los vuelve a activar. */
+function bloquearBotones(formulario: HTMLFormElement, bloquear: boolean): () => void {
+  const botones = [...formulario.querySelectorAll<HTMLButtonElement>('button')];
+  botones.forEach((b) => (b.disabled = bloquear));
+  return () => botones.forEach((b) => (b.disabled = false));
+}
+
+function campo(id: string): HTMLInputElement | null {
+  return document.getElementById(id) as HTMLInputElement | null;
+}
+
+function primerNombre(completo: string): string {
+  return completo.trim().split(/\s+/)[0] ?? completo;
+}
+
+function escapar(texto: string): string {
+  return texto
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}

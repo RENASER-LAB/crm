@@ -37,3 +37,6 @@ build/
 
 # Credenciales reales: solo .env.example se versiona
 .env
+
+# Salida de `npm --prefix crm-ui run landing`: se regenera, no se versiona.
+Landing page/publicar/

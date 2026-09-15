@@ -1,0 +1,17 @@
+{
+  "_comentario": "Configuración de las landings de RENASER WEEK. Se aplica con: npm --prefix crm-ui run landing",
+
+  "eventoSlug": "renaser-week",
+  "mes": "2026-09",
+
+  "apiBase": "",
+  "baseEntrada": "",
+
+  "prefijoPais": "+51",
+  "grupoWhatsapp": "https://chat.whatsapp.com/Iv7mSfpqyr716Vd9b6JGB3",
+
+  "consentimiento": {
+    "version": "2026-09-v1",
+    "texto": "Autorizo a RENASER a enviarme por WhatsApp y correo mi entrada, los recordatorios y la información de esta sesión. Puedo pedir la baja en cualquier momento respondiendo BAJA."
+  }
+}
