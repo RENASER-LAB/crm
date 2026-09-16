@@ -75,22 +75,20 @@ const ESTILOS = `
   padding:0 20px;border-radius:999px;background:#18181b;color:#fff;font-size:13px;
   font-weight:800;text-decoration:none}
 .renaser-boton.renaser-secundario{background:#fff;color:#18181b;border:1px solid #d4d4d8}
-/* El verde de WhatsApp, no el de la marca: la persona reconoce a dónde va antes
-   de leer el texto, y ahora entrar al grupo es lo principal —es donde se le dice
-   el local y la hora, que todavia no viajan en la entrada. */
-.renaser-boton.renaser-grupo{background:#25d366;color:#0b3d22}
-.renaser-aviso-grupo{margin:14px 0 0;font-size:13px;line-height:1.45;color:#3f3f46}
-.renaser-aviso-grupo strong{font-weight:700}
-/* Si el navegador bloqueo la ventana, el aviso deja de ser una nota y pasa a ser
-   una instruccion: el boton es el unico camino que le queda. */
-.renaser-grupo-bloqueado .renaser-aviso-grupo{
-  margin-top:12px;padding:10px 12px;border-radius:12px;
-  background:#e7f7ed;border:1px solid #9ad9b4;color:#14532d;font-weight:600}
-.renaser-grupo-bloqueado .renaser-boton.renaser-grupo{
-  animation:renaser-latido 1.6s ease-in-out 3}
-@keyframes renaser-latido{50%{transform:scale(1.03)}}
-@media (prefers-reduced-motion:reduce){
-  .renaser-grupo-bloqueado .renaser-boton.renaser-grupo{animation:none}}
+/* El verde de WhatsApp, no el de la marca: la persona reconoce a donde va antes
+   de leer el texto. Entrar al grupo es la accion principal porque es donde se le
+   dice el local y la hora, que todavia no viajan en la entrada. */
+.renaser-boton.renaser-grupo{
+  background:#25d366;color:#07351d;min-height:52px;font-size:14px;
+  box-shadow:0 8px 20px -6px rgba(37,211,102,.55)}
+.renaser-boton.renaser-grupo:hover{background:#1fbb59}
+/* El motivo va en recuadro y no como nota al pie: sin el, el boton verde es un
+   enlace mas y la persona no sabe que se pierde si no entra. */
+.renaser-aviso-grupo{
+  margin:14px 0 0;padding:11px 13px;border-radius:12px;
+  background:#e7f7ed;border:1px solid #9ad9b4;
+  color:#14532d;font-size:13px;line-height:1.45;font-weight:600}
+.renaser-aviso-grupo strong{font-weight:800}
 .renaser-nota{margin:14px 0 0;font-size:11.5px;color:#71717a}
 /* Registrado: fuera la barra fija. Apuntaba al formulario, que ya no existe, y
    se sentaba encima del QR que la persona tiene que capturar. */
