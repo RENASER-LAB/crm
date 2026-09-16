@@ -5,6 +5,8 @@ import com.renaser.crm.renaser_crm.api.dto.IntakeResponse;
 import com.renaser.crm.renaser_crm.api.dto.TicketEmitidoDto;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
+import com.renaser.crm.renaser_crm.correo.CorreoEntradaService;
+import com.renaser.crm.renaser_crm.correo.EntradaPorCorreo;
 import com.renaser.crm.renaser_crm.intake.IntakeService;
 import com.renaser.crm.renaser_crm.intake.ResultadoIntake;
 import com.renaser.crm.renaser_crm.intake.SolicitudIntake;
@@ -39,20 +41,49 @@ public class IntakeController {
     private final IntakeService intake;
     private final TicketService tickets;
     private final DiaEventoRepository dias;
+    private final CorreoEntradaService correo;
 
-    public IntakeController(IntakeService intake, TicketService tickets, DiaEventoRepository dias) {
+    public IntakeController(IntakeService intake, TicketService tickets, DiaEventoRepository dias,
+                            CorreoEntradaService correo) {
         this.intake = intake;
         this.tickets = tickets;
         this.dias = dias;
+        this.correo = correo;
     }
 
     @PostMapping
     public ResponseEntity<IntakeResponse> registrar(@Valid @RequestBody IntakeRequest peticion) {
         ResultadoIntake resultado = intake.registrar(aSolicitud(peticion));
+        List<TicketEmitidoDto> emitidos = emitir(resultado);
+        avisarPorCorreo(peticion, emitidos);
         IntakeResponse cuerpo = new IntakeResponse(resultado.asistenteId(), resultado.estado(),
-                resultado.diasInscritos(), emitir(resultado));
+                resultado.diasInscritos(), emitidos);
         return ResponseEntity.status(resultado.creado() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(cuerpo);
+    }
+
+    /**
+     * Manda la entrada al correo que dejó, si dejó uno.
+     *
+     * <p><b>Un correo por día inscrito</b>, porque cada día tiene su propio QR y mezclarlos en un
+     * solo mensaje es la forma más segura de que alguien enseñe el del martes un miércoles.
+     *
+     * <p>Se manda también cuando el registro ya existía ({@code 200} en vez de {@code 201}): quien
+     * vuelve a enviar el formulario suele estar haciendo justo eso, pedir otra vez su entrada
+     * porque perdió el correo. {@code emitirSiFalta} es idempotente, así que recibe el mismo QR
+     * que la primera vez y el que ya guardó sigue valiendo.
+     */
+    private void avisarPorCorreo(IntakeRequest peticion, List<TicketEmitidoDto> emitidos) {
+        if (peticion.email() == null || peticion.email().isBlank()) {
+            return;
+        }
+        for (TicketEmitidoDto ticket : emitidos) {
+            // Sin etiqueta de sesión: el contrato de intake no la recibe —la landing manda la
+            // fecha, no el título— y la fecha ya identifica el día sin ambigüedad. Si algún día
+            // se añade al contrato, entra aquí sin tocar nada más.
+            correo.enviar(new EntradaPorCorreo(peticion.email(), peticion.nombre(),
+                    null, ticket.fecha(), ticket.token()));
+        }
     }
 
     /**

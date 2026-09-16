@@ -23,6 +23,22 @@ spring:
     baseline-on-migrate: true
   jackson:
     default-property-inclusion: non_null
+  mail:
+    # SMTP de cualquier proveedor: Gmail, Brevo, SendGrid o el correo corporativo. Cambiar de
+    # proveedor es cambiar estas cuatro variables, nunca código.
+    host: ${MAIL_HOST:smtp.gmail.com}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+      # Acotados a propósito: sin esto, un SMTP que no responde deja hilos colgados hasta que
+      # se agota el pool. El correo es el respaldo del QR, no puede llevarse por delante la app.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
   devtools:
     # DevTools está en el classpath al correr con `mvnw spring-boot:run` (así se levanta la demo) y
     # sus valores por defecto fuerzan server.error.include-stacktrace=always: cualquier 400 devolvía
@@ -30,7 +46,10 @@ spring:
     add-properties: false
 
 server:
-  port: ${SERVER_PORT:8080}
+  # PORT primero: es la variable que inyectan Render, Railway, Heroku y Cloud Run, y el servicio
+  # no recibe tráfico si el proceso no escucha justo ahí. SERVER_PORT queda para forzarlo a mano
+  # en local (P2 levanta en 8081 cuando 8080 está ocupado).
+  port: ${PORT:${SERVER_PORT:8080}}
   error:
     # Nunca devolver la traza al cliente; el mensaje sí ayuda a P3 a depurar.
     include-stacktrace: never
@@ -51,6 +70,20 @@ renaser:
   zona-horaria: ${ZONA_HORARIA:America/Lima}
   vault:
     path: ${VAULT_PATH:./vault}
+  cors:
+    # Orígenes que pueden llamar a /api desde un navegador, separados por comas. Vacío = apagado.
+    # Hace falta cuando la landing vive fuera del CRM (Systeme.io, dominio de marketing…).
+    origenes: ${CORS_ORIGENES:}
+  correo:
+    # Apagado por defecto. Se enciende poniendo MAIL_USERNAME/MAIL_PASSWORD y CORREO_HABILITADO=true.
+    # Apagado no rompe nada: el QR sigue yendo en la respuesta del intake, que es la vía principal.
+    habilitado: ${CORREO_HABILITADO:false}
+    remitente: ${CORREO_REMITENTE:}
+    nombre-remitente: ${CORREO_NOMBRE_REMITENTE:RENASER}
+    responder-a: ${CORREO_RESPONDER_A:}
+    # Origen absoluto donde vive /entrada. En producción, la URL pública del servicio.
+    # Vacío en local: el correo sale igual, con el QR pero sin el enlace.
+    base-entrada: ${CORREO_BASE_ENTRADA:}
   ticket:
     # Ed25519 en base64 (PKCS#8 la privada, X.509 la pública). Si faltan y el perfil es dev,
     # se genera un par y se persiste en .keys/dev-ed25519.json para que P3 tenga una clave

@@ -1,0 +1,30 @@
+# Todo lo que no debe entrar en la imagen: secretos, artefactos locales y lo que engorda el
+# contexto de compilación sin aportar nada.
+.git
+.github
+.agents
+.claude
+.mvn/wrapper/maven-wrapper.jar
+
+# Secretos y claves. NUNCA en la imagen: las credenciales entran por variables de entorno.
+.env
+.env.*
+!.env.example
+.keys/
+
+# Artefactos: se reconstruyen dentro. Copiarlos además rompería la compilación multi-etapa,
+# porque un target/ de Windows con dependencias de Windows acabaría en una imagen Linux.
+target/
+crm-ui/node_modules/
+crm-ui/dist/
+crm-ui/.angular/
+crm-ui/public/inscribirse/
+Landing page/publicar/
+agent-service/.venv/
+agent-service/__pycache__/
+**/*.log
+
+# Documentación: no la lee la aplicación.
+docs/
+meta/
+README.md

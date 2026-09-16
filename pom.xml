@@ -18,6 +18,7 @@
 		<java.version>25</java.version>
 		<spring-modulith.version>2.1.1</spring-modulith.version>
 		<shedlock.version>6.3.0</shedlock.version>
+		<zxing.version>3.5.3</zxing.version>
 	</properties>
 
 	<dependencies>
@@ -52,6 +53,27 @@
 		<dependency>
 			<groupId>org.flywaydb</groupId>
 			<artifactId>flyway-database-postgresql</artifactId>
+		</dependency>
+
+		<!-- correo: la entrada con el QR al registrarse. SMTP de cualquier proveedor,
+		     configurado por variables de entorno (ver .env.example). -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-mail</artifactId>
+		</dependency>
+
+		<!-- QR en PNG desde Java. Hasta ahora el único generador vivía en TypeScript
+		     (crm-ui/src/app/core/qr), así que el backend no sabía dibujar un código:
+		     TicketAssetSource sólo tenía el stub que devuelve un PNG de 1x1 vacío. -->
+		<dependency>
+			<groupId>com.google.zxing</groupId>
+			<artifactId>core</artifactId>
+			<version>${zxing.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>com.google.zxing</groupId>
+			<artifactId>javase</artifactId>
+			<version>${zxing.version}</version>
 		</dependency>
 
 		<!-- P1: bloqueo del worker de scheduling entre instancias -->

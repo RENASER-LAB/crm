@@ -1,0 +1,106 @@
+package com.renaser.crm.renaser_crm.attendee;
+
+import com.renaser.crm.renaser_crm.shared.TelefonoNormalizador;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Implementación real del HUECO A: lo mínimo que P1 necesita del dominio de P2 para poder mandar
+ * un mensaje —nombre, teléfono, evento, días e inscripción— sin leer sus tablas.
+ *
+ * <p>Sustituye al {@code RegistroMessagingContext} en memoria de {@code devsupport}, que se apaga
+ * solo por su {@code @ConditionalOnMissingBean}. <b>Sin esta clase la aplicación no arranca fuera
+ * de {@code dev}/{@code demo}/{@code test}</b>: {@code PuenteAgente} exige el bean, y el
+ * stand-in sólo se carga bajo esos perfiles.
+ *
+ * <p><b>Consecuencia que conviene saber:</b> con esto la agenda deja de registrar
+ * {@code schedule.sin_contexto} y empieza a programar envíos de verdad en {@code envio_programado}.
+ * Mientras {@code renaser.canal.proveedor} valga {@code fake} eso sólo llena el log; el día que
+ * pase a {@code meta}, saldrán mensajes reales.
+ */
+@Service
+public class DominioMessagingContextSource implements MessagingContextSource {
+
+    private final AsistenteRepository asistentes;
+    private final EventoRepository eventos;
+    private final DiaEventoRepository dias;
+    private final InscripcionDiaRepository inscripciones;
+    private final TelefonoNormalizador normalizador;
+
+    public DominioMessagingContextSource(AsistenteRepository asistentes, EventoRepository eventos,
+                                         DiaEventoRepository dias,
+                                         InscripcionDiaRepository inscripciones,
+                                         TelefonoNormalizador normalizador) {
+        this.asistentes = asistentes;
+        this.eventos = eventos;
+        this.dias = dias;
+        this.inscripciones = inscripciones;
+        this.normalizador = normalizador;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<MessagingContext> loadForMessaging(UUID asistenteId) {
+        if (asistenteId == null) {
+            return Optional.empty();
+        }
+        return asistentes.findById(asistenteId).flatMap(this::contextoDe);
+    }
+
+    /**
+     * Resolución inversa para el inbound: de Meta llega un número, no un asistente.
+     *
+     * <p>Un mismo teléfono puede estar en varios eventos. Se devuelve <b>el registro más reciente</b>,
+     * que es de lo que la persona está hablando cuando escribe: nadie responde al recordatorio del
+     * congreso del mes pasado.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<MessagingContext> porTelefono(String telefonoE164) {
+        if (telefonoE164 == null || telefonoE164.isBlank()) {
+            return Optional.empty();
+        }
+        // Normalizado antes de consultar: la columna guarda E.164 y lo que llega del webhook no
+        // siempre trae el "+" delante.
+        String normalizado;
+        try {
+            normalizado = normalizador.normalizar(telefonoE164);
+        } catch (RuntimeException e) {
+            // Un número que no se puede normalizar es un número que no tenemos. Sin traza: esto
+            // corre en el camino del webhook y cualquiera puede escribir desde cualquier número.
+            return Optional.empty();
+        }
+        return asistentes.findByTelefonoNormalizado(normalizado).stream()
+                .max(Comparator.comparing(Asistente::getCreadoEn))
+                .flatMap(this::contextoDe);
+    }
+
+    private Optional<MessagingContext> contextoDe(Asistente asistente) {
+        return eventos.findById(asistente.getEventoId()).map(evento -> {
+            List<UUID> inscritos = inscripciones.findByAsistenteId(asistente.getId()).stream()
+                    .map(InscripcionDia::getDiaEventoId)
+                    .toList();
+            // Todos los días del evento, no sólo los inscritos: las plantillas de ubicación y
+            // horario hablan del evento entero, y el agente necesita poder responder "¿y el jueves?".
+            List<MessagingContext.Dia> todos =
+                    dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
+                            .map(d -> new MessagingContext.Dia(d.getId(), d.getFecha(),
+                                    d.getInicio(), d.getFin()))
+                            .toList();
+            return new MessagingContext(
+                    asistente.getId(),
+                    asistente.getNombre(),
+                    asistente.getTelefonoNormalizado(),
+                    new MessagingContext.Evento(evento.getId(), evento.getSlug(),
+                            evento.getNombre(), evento.getSede()),
+                    todos,
+                    new MessagingContext.Inscripcion(asistente.getEstado(), inscritos));
+        });
+    }
+}

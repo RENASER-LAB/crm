@@ -291,7 +291,7 @@ function panelConEntrada(
       <a class="renaser-boton" href="${escapar(enlace)}">Abrir mi entrada</a>
       ${config.grupoWhatsapp ? `<a class="renaser-boton renaser-secundario" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Grupo de WhatsApp ↗</a>` : ''}
     </div>
-    <p class="renaser-nota">También te la enviamos por WhatsApp y al correo que dejaste.</p>`;
+    <p class="renaser-nota">También te la enviamos al correo que dejaste.</p>`;
 }
 
 /**
@@ -302,7 +302,7 @@ function panelSinEntrada(datos: { nombre: string }, config: ConfigRegistro): str
   return `
     <p class="renaser-kicker">Registro confirmado</p>
     <h3>Ya estás dentro, ${escapar(primerNombre(datos.nombre))}</h3>
-    <p class="renaser-captura">Te enviamos tu código QR por WhatsApp y al correo que dejaste.
+    <p class="renaser-captura">Te enviamos tu código QR al correo que dejaste.
       Guárdalo: es lo que te deja entrar.</p>
     ${config.grupoWhatsapp ? `<div class="renaser-acciones"><a class="renaser-boton" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Grupo de WhatsApp ↗</a></div>` : ''}`;
 }

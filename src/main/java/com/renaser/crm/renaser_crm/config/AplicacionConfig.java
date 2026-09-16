@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.config;
 
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
@@ -13,6 +14,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 @Configuration
 @EnableScheduling
+// El correo de la entrada sale fuera del hilo de la petición: un SMTP lento no puede retrasar
+// un registro, y uno caído no puede tumbarlo.
+@EnableAsync
 @ConfigurationPropertiesScan("com.renaser.crm.renaser_crm")
 public class AplicacionConfig {
 }
