@@ -66,8 +66,22 @@ services:
       # bloquea el POST y nadie queda inscrito, sin ningún error visible.
       CORS_ORIGENES: ${CORS_ORIGENES}
 
-      # Hasta que P1 confirme credenciales y plantillas aprobadas.
-      RENASER_CANAL_PROVEEDOR: fake
+      # `fake` mientras no haya credenciales. Con `meta`, la aplicacion EXIGE las
+      # cuatro de abajo y NO ARRANCA sin ellas: es deliberado, preferimos que
+      # falle el despliegue a que finja enviar WhatsApps que nadie recibe.
+      # Por eso el orden es: primero imagen nueva, luego .env, luego esta linea.
+      RENASER_CANAL_PROVEEDOR: ${RENASER_CANAL_PROVEEDOR:-fake}
+      RENASER_AGENTE_MODO: ${RENASER_AGENTE_MODO:-fake}
+
+      # Meta / WhatsApp (P1). Vacias no estorban: solo se leen con proveedor=meta.
+      META_APP_ID: ${META_APP_ID:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
+      WHATSAPP_BUSINESS_ACCOUNT_ID: ${WHATSAPP_BUSINESS_ACCOUNT_ID:-}
+      WEBHOOK_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN:-}
+      META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
+      META_IDIOMA_PLANTILLAS: ${META_IDIOMA_PLANTILLAS:-es}
     healthcheck:
       # La imagen (eclipse-temurin:25-jre) no trae wget ni curl: con `wget` el
       # contenedor se queda en `unhealthy` para siempre con la aplicacion sana.
