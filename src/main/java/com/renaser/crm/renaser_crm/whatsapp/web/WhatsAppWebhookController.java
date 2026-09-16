@@ -60,9 +60,20 @@ public class WhatsAppWebhookController {
             @RequestParam(name = "hub.challenge", required = false) String challenge) {
 
         boolean modoCorrecto = MODO_SUSCRIPCION.equals(modo);
+        boolean sinTokenConfigurado = propiedades.verifyToken() == null
+                || propiedades.verifyToken().isBlank();
         boolean tokenCorrecto = coincide(token, propiedades.verifyToken());
 
         if (!modoCorrecto || !tokenCorrecto || challenge == null) {
+            // Un 403 por token distinto y un 403 por token sin configurar son el mismo 403 desde
+            // fuera, y se depuran de forma opuesta: uno se arregla en Meta y el otro en el
+            // servidor. Distinguirlos aquí ahorra dar vueltas a la consola equivocada.
+            if (sinTokenConfigurado) {
+                log.error("""
+                        whatsapp.webhook.sin_verify_token - el servidor NO tiene \
+                        WEBHOOK_VERIFY_TOKEN configurado, asi que ningun handshake de Meta podra \
+                        pasar. No es que el token no coincida: es que no hay ninguno.""");
+            }
             log.warn("whatsapp.webhook.verificacion_rechazada modo_ok={} token_ok={} hay_challenge={}",
                     modoCorrecto, tokenCorrecto, challenge != null);
             return ResponseEntity.status(HttpStatus.FORBIDDEN).build();
