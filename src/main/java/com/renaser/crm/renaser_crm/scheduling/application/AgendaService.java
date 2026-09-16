@@ -162,7 +162,12 @@ public class AgendaService {
     private Optional<ConfigYContexto> configuracionDe(UUID asistenteId) {
         Optional<MessagingContext> contexto = contextos.loadForMessaging(asistenteId);
         if (contexto.isEmpty()) {
-            log.warn("schedule.sin_contexto asistenteId={} (falta MessagingContextSource de P2)", asistenteId);
+            // En dev, demo y test manda el registro en memoria de devsupport/ (es @Primary), y
+            // sólo conoce a quien haya pasado por el harness: alguien dado de alta por el intake
+            // real no está ahí. Fuera de esos perfiles significa que esa persona no existe en el
+            // dominio, o que no tiene teléfono con el que escribirle.
+            log.warn("schedule.sin_contexto asistenteId={} - no se programa nada para esa persona",
+                    asistenteId);
             return Optional.empty();
         }
         String slug = contexto.get().evento().slug();
