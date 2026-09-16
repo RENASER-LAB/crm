@@ -9,9 +9,9 @@
   },
   "mes": "2026-09",
   "_apiBase": "Origen del CRM. VACÍO sólo vale si la landing se sirve desde el propio CRM. Subida a Systeme.io tiene que ser la URL absoluta (https://…) y ese mismo origen de Systeme.io debe estar en CORS_ORIGENES del backend, o el navegador bloquea el registro.",
-  "apiBase": "",
+  "apiBase": "https://crm.23-21-173-90.sslip.io",
   "_baseEntrada": "Origen donde vive /entrada. Es el enlace que se pega en el correo, así que tiene que ser absoluto en cuanto la landing salga de nuestro dominio.",
-  "baseEntrada": "",
+  "baseEntrada": "https://crm.23-21-173-90.sslip.io",
   "prefijoPais": "+51",
   "grupoWhatsapp": "https://chat.whatsapp.com/Iv7mSfpqyr716Vd9b6JGB3",
   "consentimiento": {

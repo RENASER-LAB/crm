@@ -59,7 +59,9 @@ const ZONA = '-05:00';
 const config = leerConfig();
 const DIAS = (config.dias ?? ['2026-09-16', '2026-09-17', '2026-09-18', '2026-09-19'])
   .map((fecha) => ({ diaEventoId: uuidDe(`dia:${fecha}`), fecha }));
-const EVENTO = { id: uuidDe('evento'), nombre: 'RENASER WEEK', slug: config.eventoSlug ?? 'renaser-week' };
+// Cada sesión es un evento propio; este banco de pruebas usa el primero.
+const SLUG = Object.values(config.eventosPorDia ?? {})[0] ?? 'renaser-riqueza-16';
+const EVENTO = { id: uuidDe('evento'), nombre: 'RENASER WEEK', slug: SLUG };
 
 const asistentes = new Map();     // id -> asistente
 const porTelefono = new Map();    // telefono -> id

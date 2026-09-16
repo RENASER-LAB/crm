@@ -82,6 +82,9 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       DOMINIO: ${DOMINIO}
+      # Hash bcrypt de la clave del panel interno (`caddy hash-password`).
+      # La clave en claro no se guarda en ninguna parte.
+      PANEL_HASH: ${PANEL_HASH}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       # Los certificados se guardan: sin esto, cada reinicio vuelve a pedirlos y

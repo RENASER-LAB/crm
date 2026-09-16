@@ -113,7 +113,7 @@ for (const archivo of fuentes) {
     process.exit(1);
   }
 
-  const listo = html.replace('</body>', `${bloque}</body>`);
+  const listo = encauzar(html, archivo).replace('</body>', `${bloque}</body>`);
   writeFileSync(join(SALIDA, archivo), listo);
 
   const corto = slug(archivo);
@@ -142,6 +142,50 @@ function slug(archivo) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '') + '.html';
+}
+
+/**
+ * Endereza dos cosas del HTML de diseño que sabotean la campaña.
+ *
+ * **Enlaces que se saltan el formulario.** La landing verde manda al grupo de
+ * WhatsApp desde la barra fija de móvil y desde el botón secundario del hero. En
+ * un celular esa barra es el elemento más pulsado de la página, y quien la toca
+ * no queda registrado, no recibe QR y no aparece en el CRM — con el clic ya
+ * pagado. Se reapuntan a la sección del formulario. El enlace al grupo sigue
+ * existiendo donde tiene sentido: en el panel de éxito, DESPUÉS de inscribirse,
+ * y ese lo pone el guion, no el HTML.
+ *
+ * **La nota de producción.** «En Systeme.io, configura este envío…» es una
+ * instrucción para quien monta la página, y está a la vista de cualquiera que
+ * entre, justo debajo del botón de enviar.
+ *
+ * Se hace aquí y no editando el original para que diseño siga trabajando sobre
+ * su archivo sin saber nada de esto.
+ */
+function encauzar(html, archivo) {
+  const seccion = html.match(/<section[^>]*id="(registro|postulacion)"/);
+  const destino = seccion ? `#${seccion[1]}` : '#registro';
+
+  let desviados = 0;
+  let salida = html.replace(
+    /<a([^>]*)href="https:\/\/chat\.whatsapp\.com\/[^"]*"([^>]*)>/g,
+    (_etiqueta, antes, despues) => {
+      desviados++;
+      const atributos = (antes + despues)
+        .replace(/\s*target="[^"]*"/g, '')
+        .replace(/\s*rel="[^"]*"/g, '')
+        .trimEnd();
+      return `<a${atributos} href="${destino}">`;
+    },
+  );
+
+  const notas = (salida.match(/<div class="(?:micro|note)">[^<]*Systeme\.io[^<]*<\/div>/g) ?? []).length;
+  salida = salida.replace(/<div class="(?:micro|note)">[^<]*Systeme\.io[^<]*<\/div>/g, '');
+
+  if (desviados || notas) {
+    console.log(`    ${archivo}: ${desviados} enlace(s) al grupo → ${destino}, ${notas} nota(s) interna(s) fuera`);
+  }
+  return salida;
 }
 
 /**

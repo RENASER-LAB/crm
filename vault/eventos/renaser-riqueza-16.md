@@ -5,7 +5,7 @@ sede: Arequipa
 lat: -16.409
 lng: -71.537
 dias:
-  - { fecha: 2026-09-16, inicio: "18:00", fin: "21:00" }
+  - { fecha: 2026-09-16, inicio: "18:00", fin: "23:59" }
 # En negativo: el registro sigue abierto hasta 3 h DESPUÉS del inicio. Con la
 # campaña de Meta corriendo el mismo día, cerrar una hora antes de empezar deja
 # fuera a quien se apunta por la tarde. Ver docs/14-despliegue.md §5.
