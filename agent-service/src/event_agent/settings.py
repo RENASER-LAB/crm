@@ -34,6 +34,14 @@ class Settings(BaseSettings):
     # Cuántos turnos previos del hilo ve el clasificador ("sí" después de "¿confirmas?").
     agent_history_turns: int = Field(default=6, ge=0, alias="AGENT_HISTORY_TURNS")
 
+    # --- Claves de los proveedores -----------------------------------------
+    # Una por proveedor. Van aquí, y no sueltas en os.environ, para que una clave
+    # puesta en el .env encienda el modelo igual que cualquier otra variable:
+    # pydantic-settings lee el archivo, pero NO lo exporta al entorno del proceso.
+    # Quien manda sigue siendo el entorno real (variable > .env), como el resto.
+    deepseek_api_key: str | None = Field(default=None, alias="DEEPSEEK_API_KEY")
+    anthropic_api_key: str | None = Field(default=None, alias="ANTHROPIC_API_KEY")
+
     # --- Vault (Markdown curado por marketing) ------------------------------
     agent_vault_path: Path = Field(default=Path("../vault"), alias="AGENT_VAULT_PATH")
 

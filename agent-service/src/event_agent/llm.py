@@ -34,7 +34,11 @@ def crear_modelo(settings: Settings, *, timeout_s: float | None = None, temperat
     fuera del presupuesto. Si falla, el grafo cae a FUERA_DE_ALCANCE y Spring sigue.
     `timeout_s` permite un margen mayor a usos sin presupuesto de 5 s (feedback).
     """
-    extra = _KWARGS_POR_PROVEEDOR.get(settings.llm_provider, {})
+    extra = dict(_KWARGS_POR_PROVEEDOR.get(settings.llm_provider, {}))
+    clave = clave_de_proveedor(settings)
+    if clave:
+        # Explícita: así el SDK no depende de que la variable esté en os.environ.
+        extra["api_key"] = clave
     return init_chat_model(
         settings.agent_llm_model,
         temperature=temperature,
@@ -48,4 +52,14 @@ _VARIABLE_CLAVE = {"deepseek": "DEEPSEEK_API_KEY", "anthropic": "ANTHROPIC_API_K
 
 
 def variable_de_clave(settings: Settings) -> str:
+    """El nombre de la variable que hace falta. Solo para mensajes ("falta X")."""
     return _VARIABLE_CLAVE.get(settings.llm_provider, f"{settings.llm_provider.upper()}_API_KEY")
+
+
+def clave_de_proveedor(settings: Settings) -> str | None:
+    """El valor de la clave del proveedor activo, o None si no está configurada.
+
+    Sale de `Settings`, o sea del entorno real O del .env, con la misma prioridad
+    que el resto de la configuración. Un proveedor sin campo declarado da None.
+    """
+    return getattr(settings, variable_de_clave(settings).lower(), None)
