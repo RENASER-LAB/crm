@@ -339,3 +339,13 @@ button.primary {
   /* El borde punteado que dibuja la librería no pinta nada en una puerta. */
   img[alt='Info icon'], #qr-shaded-region { display: none; }
 }
+
+/* ==================  QR de la entrada  ==================
+   El SVG del código se inserta con [innerHTML], así que no lleva el atributo
+   de encapsulación y los estilos del componente no lo alcanzan. Misma razón
+   que el vídeo del lector: la regla tiene que vivir aquí. */
+.qr-codigo svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}

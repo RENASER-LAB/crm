@@ -45,3 +45,6 @@ Thumbs.db
 
 # Clave privada de los QR de prueba (tools/)
 tools/.clave-prueba.pem
+
+# Landings empaquetadas: las regenera `npm run landing`.
+public/inscribirse/

@@ -6,4 +6,17 @@ export interface IntakeResponse {
   asistenteId?: string;
   diasInscritos?: Array<string>;
   estado?: Estado;
+
+  /**
+   * Un ticket vigente por dia inscrito, para que la landing pinte el QR al momento
+   */
+  tickets?: Array<{
+'diaEventoId'?: string;
+'fecha'?: string;
+
+/**
+ * base64url(payload).base64url(firma) — ver ticket-format.md
+ */
+'token'?: string;
+}>;
 }
