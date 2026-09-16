@@ -12,6 +12,7 @@ import com.renaser.crm.renaser_crm.whatsapp.config.CanalProperties;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.MetaProperties;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.NumeroWhatsAppEntity;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.NumeroWhatsAppRepository;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.PlantillaEntity;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.PlantillaRepository;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.WhatsAppOutboxRepository;
 
@@ -68,7 +69,7 @@ public class PersistentChannelPolicy implements ChannelPolicy {
             return EstadoPlantilla.DESCONOCIDA;
         }
         return plantillas.findByNombreAndIdioma(plantilla, meta.idiomaPlantillas())
-                .map(p -> p.getEstadoAprobacion())
+                .map(PlantillaEntity::getEstado)
                 .orElse(EstadoPlantilla.DESCONOCIDA);
     }
 
@@ -85,12 +86,19 @@ public class PersistentChannelPolicy implements ChannelPolicy {
         return alcanzados < tierActual();
     }
 
+    /**
+     * El límite del número emisor, o el de configuración si no hay fila.
+     *
+     * <p>Se lee {@code limite_diario} y no {@code tier}: {@code tier} es la etiqueta de Meta
+     * ({@code TIER_250}) y el número de destinatarios que permite va en la otra columna. Si la
+     * fila existe pero no declara límite, tampoco se inventa uno: manda la configuración.
+     */
     private int tierActual() {
         if (meta.phoneNumberId() == null || meta.phoneNumberId().isBlank()) {
             return canal.tierPorDefecto();
         }
         return numeros.findByPhoneNumberId(meta.phoneNumberId())
-                .map(NumeroWhatsAppEntity::getTier)
+                .map(NumeroWhatsAppEntity::getLimiteDiario)
                 .orElse(canal.tierPorDefecto());
     }
 }

@@ -9,6 +9,11 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/**
+ * {@code {h-schema}} en el SQL nativo es deliberado: {@code hibernate.default_schema} no se
+ * aplica a las consultas nativas, y sin el marcador la tabla quedaría sin cualificar y a merced
+ * del esquema por defecto de la conexión. Ver {@code EnvioProgramadoRepository} para el detalle.
+ */
 public interface WhatsAppInboxRepository extends JpaRepository<WhatsAppInboxEntity, UUID> {
 
     boolean existsByProviderMessageId(String providerMessageId);
@@ -19,7 +24,7 @@ public interface WhatsAppInboxRepository extends JpaRepository<WhatsAppInboxEnti
      * transacción, que no hace ninguna llamada HTTP.
      */
     @Query(value = """
-            SELECT id FROM whatsapp_inbox
+            SELECT id FROM {h-schema}whatsapp_inbox
             WHERE estado = 'RECIBIDO'
             ORDER BY recibido_en
             LIMIT :limite
@@ -29,7 +34,7 @@ public interface WhatsAppInboxRepository extends JpaRepository<WhatsAppInboxEnti
 
     @Modifying
     @Query(value = """
-            UPDATE whatsapp_inbox
+            UPDATE {h-schema}whatsapp_inbox
             SET estado = 'PROCESANDO', reclamado_en = :ahora
             WHERE id IN (:ids)
             """, nativeQuery = true)
@@ -38,7 +43,7 @@ public interface WhatsAppInboxRepository extends JpaRepository<WhatsAppInboxEnti
     /** Devuelve a la cola lo que quedó reclamado por un worker que murió. */
     @Modifying
     @Query(value = """
-            UPDATE whatsapp_inbox
+            UPDATE {h-schema}whatsapp_inbox
             SET estado = 'RECIBIDO', reclamado_en = NULL
             WHERE estado = 'PROCESANDO' AND reclamado_en < :limite
             """, nativeQuery = true)

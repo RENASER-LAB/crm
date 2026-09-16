@@ -83,10 +83,38 @@ public class InboxTransaccion {
         Class<? extends EntradaWebhook> tipo = fila.getTipoEntrada() == TipoEntradaInbox.ESTADO
                 ? EntradaWebhook.Estado.class
                 : EntradaWebhook.Mensaje.class;
+        EntradaWebhook entrada;
         try {
-            return objectMapper.readValue(fila.getPayload(), tipo);
+            entrada = objectMapper.readValue(fila.getPayload(), tipo);
         } catch (JacksonException e) {
             throw new IllegalStateException("payload de inbox ilegible: " + e.getOriginalMessage(), e);
+        }
+        exigirCampos(entrada);
+        return entrada;
+    }
+
+    /**
+     * Un JSON sintácticamente válido puede seguir sin tener nada dentro: {@code "{}"} deserializa
+     * en un {@code Mensaje} con todos los campos nulos, y el despachador revienta más adelante con
+     * un {@code NullPointerException} pelado. Esa fila queda entonces en {@code ERROR} con el
+     * motivo «NullPointerException: null», que no dice absolutamente nada de qué pasó.
+     *
+     * <p>En producción no debería ocurrir —{@code InboxEscritor} siempre serializa una entrada
+     * real— pero es justo el caso que aparece cuando cambia la forma del payload entre despliegues
+     * o cuando alguien toca la tabla a mano. Vale más un motivo legible que una traza.
+     */
+    private static void exigirCampos(EntradaWebhook entrada) {
+        if (entrada instanceof EntradaWebhook.Mensaje m
+                && (m.providerMessageId() == null || m.telefono() == null || m.tipo() == null)) {
+            throw new IllegalStateException(
+                    "payload de inbox incompleto: faltan campos obligatorios del mensaje "
+                            + "(providerMessageId, telefono o tipo)");
+        }
+        if (entrada instanceof EntradaWebhook.Estado e
+                && (e.providerMessageId() == null || e.estado() == null)) {
+            throw new IllegalStateException(
+                    "payload de inbox incompleto: faltan campos obligatorios del estado "
+                            + "(providerMessageId o estado)");
         }
     }
 }

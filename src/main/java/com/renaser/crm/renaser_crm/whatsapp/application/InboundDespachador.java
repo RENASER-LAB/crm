@@ -91,13 +91,13 @@ public class InboundDespachador {
     }
 
     private void publicarPorBoton(EntradaWebhook.Mensaje m, UUID asistenteId) {
-        if (BotonId.CONFIRMO.equals(m.botonId())) {
+        if (BotonId.esConfirmo(m.botonId())) {
             if (exigeAsistente(asistenteId, m, "CONFIRMO")) {
                 // diaEventoId va nulo: el botón de confirmacion_registro no distingue día.
                 // Para varios días, la selección llega por el Flow seleccion_dias.
                 eventos.publishEvent(new AsistenteConfirmo(asistenteId, null));
             }
-        } else if (BotonId.NO_PODRE.equals(m.botonId())) {
+        } else if (BotonId.esNoPodre(m.botonId())) {
             if (exigeAsistente(asistenteId, m, "NO_PODRE")) {
                 eventos.publishEvent(new AsistenteCancelo(asistenteId));
             }

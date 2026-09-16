@@ -46,7 +46,15 @@ public record MetaProperties(
         @NotBlank String idiomaPlantillas,
 
         /** Reintentos ante errores transitorios del proveedor. Nunca infinito. */
-        @Positive int maxIntentosProveedor) {
+        @Positive int maxIntentosProveedor,
+
+        /**
+         * Cada cuánto se relee el estado de aprobación de las plantillas desde Graph API.
+         *
+         * <p>No es un capricho: Meta puede pausar o revocar una plantilla ya aprobada por
+         * calidad o por reportes, y seguir enviándola es lo que hace que caiga el número.
+         */
+        @Positive int plantillasRefrescoMs) {
 
     /** {@code https://graph.facebook.com/v23.0/<phoneNumberId>/messages} */
     public String urlMensajes() {
@@ -56,6 +64,15 @@ public record MetaProperties(
     /** {@code https://graph.facebook.com/v23.0/<phoneNumberId>/media} */
     public String urlMedia() {
         return "%s/%s/%s/media".formatted(baseUrl, graphVersion, phoneNumberId);
+    }
+
+    /**
+     * {@code https://graph.facebook.com/v23.0/<businessAccountId>/message_templates}
+     *
+     * <p>Cuelga de la WABA y no del número: las plantillas pertenecen a la cuenta de negocio.
+     */
+    public String urlPlantillas() {
+        return "%s/%s/%s/message_templates".formatted(baseUrl, graphVersion, businessAccountId);
     }
 
     public boolean credencialesCompletas() {

@@ -9,6 +9,19 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+/**
+ * <b>{@code {h-schema}} no es un error de copiar y pegar: no lo quites.</b>
+ *
+ * <p>{@code hibernate.default_schema} se aplica a las consultas de entidad, pero <b>no</b> al SQL
+ * nativo. Sin el marcador, estas cuatro consultas nombran la tabla sin cualificar y dependen del
+ * esquema por defecto de la conexión — que hoy sólo está puesto porque la URL de JDBC lleva
+ * {@code ?currentSchema=crm}. El día que alguien despliegue con una URL sin ese parámetro, los
+ * tres workers lanzarían «tabla no encontrada» en cada tick y <b>el resto de la aplicación
+ * seguiría funcionando</b>: dejarían de salir mensajes y nada más lo delataría.
+ *
+ * <p>Hibernate sustituye {@code {h-schema}} por el esquema configurado, y por nada cuando no hay
+ * ninguno. Así la consulta es correcta en los dos casos.
+ */
 public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramadoEntity, UUID> {
 
     /**
@@ -19,7 +32,7 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
      * {@code UPDATE} de reclamo, ambos sin ninguna llamada de red de por medio.
      */
     @Query(value = """
-            SELECT id FROM envio_programado
+            SELECT id FROM {h-schema}envio_programado
             WHERE estado = 'PENDIENTE' AND send_at <= :ahora
             ORDER BY send_at
             LIMIT :limite
@@ -29,7 +42,7 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
 
     @Modifying
     @Query(value = """
-            UPDATE envio_programado
+            UPDATE {h-schema}envio_programado
             SET estado = 'PROCESANDO', reclamado_en = :ahora, reclamado_por = :worker
             WHERE id IN (:ids)
             """, nativeQuery = true)
@@ -40,7 +53,7 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
     /** Devuelve a PENDIENTE lo reclamado por un worker que murió antes de resolver la fila. */
     @Modifying
     @Query(value = """
-            UPDATE envio_programado
+            UPDATE {h-schema}envio_programado
             SET estado = 'PENDIENTE', reclamado_en = NULL, reclamado_por = NULL
             WHERE estado = 'PROCESANDO' AND reclamado_en < :limite
             """, nativeQuery = true)
@@ -52,7 +65,7 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
      */
     @Modifying
     @Query(value = """
-            UPDATE envio_programado
+            UPDATE {h-schema}envio_programado
             SET estado = 'CANCELADO', motivo = :motivo, resuelto_en = now()
             WHERE asistente_id = :asistenteId AND estado IN ('PENDIENTE','DIFERIDO')
             """, nativeQuery = true)

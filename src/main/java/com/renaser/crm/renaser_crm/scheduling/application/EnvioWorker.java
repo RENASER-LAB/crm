@@ -45,7 +45,8 @@ public class EnvioWorker {
         this.identificador = nombreDeWorker();
     }
 
-    @Scheduled(fixedDelayString = "${renaser.agenda.envio-intervalo-ms}")
+    @Scheduled(fixedDelayString = "${renaser.agenda.envio-intervalo-ms}",
+               initialDelayString = "${renaser.agenda.envio-intervalo-ms}")
     public void despachar() {
         List<UUID> ids = transaccion.reclamarVencidos(propiedades.loteEnvio(), identificador);
         for (UUID id : ids) {
@@ -54,7 +55,8 @@ public class EnvioWorker {
     }
 
     /** Devuelve a PENDIENTE lo que dejó reclamado un proceso que murió. */
-    @Scheduled(fixedDelayString = "${renaser.agenda.reaper-intervalo-ms}")
+    @Scheduled(fixedDelayString = "${renaser.agenda.reaper-intervalo-ms}",
+               initialDelayString = "${renaser.agenda.reaper-intervalo-ms}")
     public void liberarAbandonados() {
         Instant limite = Instant.now().minus(Duration.ofMinutes(propiedades.reclamoCaducaMin()));
         int liberados = transaccion.liberarAbandonados(limite);

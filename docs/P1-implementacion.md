@@ -287,9 +287,8 @@ en cuanto P2 registre el bean real (`@ConditionalOnMissingBean` desde una auto-c
 | `TicketAssetSource` | El PNG del QR por `ticketId` | `qr_acceso` no puede salir (y **no** se manda sin imagen) |
 | `AgentActionSink` | Validar y ejecutar las `acciones[]` que propone el modelo | Las acciones se registran y no se ejecutan — que es lo correcto mientras tanto |
 
-Además, de los puertos que sí están en el contrato: **`PolicyGate` real** (hoy hay un
-`AllowAllPolicyGate` de la hora 0 que no valida consentimiento ni supresión) y
-**`EventConfigSource` real** (hoy P1 usa un lector de vault temporal).
+De los puertos que sí están en el contrato ya no falta ninguno: P2 entregó `PolicyGateImpl` y
+`VaultEventConfigSource` el 15/09/2026, y los stand-in de P1 para esos dos se apagaron solos.
 
 > **Hueco detectado en el vault:** `vault/eventos/<slug>.md` **no declara ids de día**, pero
 > los eventos de dominio viajan con `diaEventoId`. El stand-in los deriva con
@@ -376,9 +375,37 @@ ahí se considera `DESCONOCIDA` y el gate la rechaza — que es lo correcto).
 
 ### 11.7 Comprobación final
 
+**Antes**, comprueba las credenciales sin levantar nada. Esta es la misma llamada que hace
+`SincronizadorPlantillas`, así que si responde, el canal de salida está resuelto:
+
 ```bash
-RENASER_CANAL_PROVEEDOR=meta ./mvnw spring-boot:run -Dspring-boot.run.profiles=meta
+set -a; . ./.env; set +a
+curl -s "https://graph.facebook.com/v23.0/$WHATSAPP_BUSINESS_ACCOUNT_ID/message_templates?fields=name,status&limit=5" \
+  -H "Authorization: Bearer $WHATSAPP_TOKEN"
 ```
+
+Una cuenta de prueba recién creada devuelve las plantillas de ejemplo de Meta
+(`hello_world`, `jaspers_market_*`), no las nuestras. Es la respuesta correcta.
+
+Y ahora sí, la aplicación:
+
+```bash
+set -a; . ./.env; set +a
+./mvnw -Djava.version=21 spring-boot:run -Dspring-boot.run.profiles=demo,meta
+```
+
+**Las dos partes del comando importan, y no son cosmética:**
+
+- `set -a; . ./.env; set +a` — **Spring no lee `.env`.** No hay dotenv en el `pom.xml`: las
+  variables tienen que estar exportadas en el entorno o las credenciales llegan vacías y
+  `CanalConfig` se niega a arrancar.
+- `demo,meta` y no `meta` a secas — los stand-in de P2 están anotados
+  `@Profile({"dev","demo","test"})`. Con `meta` solo, no hay `MessagingContextSource` y el
+  arranque muere con `Parameter 1 of constructor in PuenteAgente required a bean of type
+  MessagingContextSource`. El orden importa: `meta` va al final para que su
+  `proveedor: meta` gane sobre el `fake` de `demo`.
+
+Cuando P2 entregue el `MessagingContextSource` real, `meta` solo bastará.
 
 Manda `hello_world` a un número validado y responde desde el teléfono: la respuesta tiene que
 aparecer como `whatsapp.inbound.received` en el log y como fila en `whatsapp_inbox`.

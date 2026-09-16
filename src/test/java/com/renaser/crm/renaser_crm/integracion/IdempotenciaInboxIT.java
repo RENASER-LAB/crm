@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.util.UUID;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,20 @@ class IdempotenciaInboxIT extends BaseIntegracion {
     @BeforeEach
     void preparar() {
         clave = "wamid.TEST." + UUID.randomUUID();
+    }
+
+    /**
+     * Las filas de esta prueba llevan {@code "{}"} de payload: aquí sólo se comprueba la
+     * restricción {@code UNIQUE}, no el procesamiento, y ese cuerpo vacío no representa ningún
+     * mensaje real.
+     *
+     * <p>Sin esta limpieza se quedan en {@code RECIBIDO} y se las lleva la siguiente prueba que
+     * bombee el inbox, que las procesa y falla. Los fallos aparecían en el log de
+     * {@code WebhookExtremoAExtremoIT} sin que esa prueba tuviera nada que ver.
+     */
+    @AfterEach
+    void limpiar() {
+        inbox.deleteAll();
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence;
 
 import java.time.Instant;
-import java.time.LocalDate;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -15,6 +14,11 @@ import jakarta.persistence.Table;
  * <p>El tier es la restricción que muerde el día del evento: un número nuevo alcanza 250
  * destinatarios únicos cada 24 h. Se modela para que el gate pueda DIFERIR en vez de perder
  * mensajes en silencio.
+ *
+ * <p><b>Dos campos, no uno.</b> Meta expresa el tier como etiqueta ({@code TIER_250},
+ * {@code TIER_1K}, {@code UNLIMITED}) y eso es lo que guarda {@code tier}; el número de
+ * destinatarios que esa etiqueta permite va en {@code limite_diario}, que es con lo que se
+ * compara. Mezclarlos obligaría a traducir la etiqueta en cada consulta.
  */
 @Entity
 @Table(name = "numero_whatsapp")
@@ -26,34 +30,32 @@ public class NumeroWhatsAppEntity {
     @Column(name = "phone_number_id", nullable = false, unique = true)
     private String phoneNumberId;
 
-    @Column(name = "display_number")
-    private String displayNumber;
+    /** El número tal y como lo ve una persona, sólo para el log y la consola. */
+    @Column(name = "display")
+    private String display;
 
-    @Column(name = "quality_rating", nullable = false)
-    private String qualityRating = "VERDE";
+    /** Etiqueta de Meta: {@code TIER_250}, {@code TIER_1K}, {@code TIER_10K}, {@code UNLIMITED}. */
+    @Column(name = "tier")
+    private String tier;
 
-    @Column(name = "tier", nullable = false)
-    private int tier = 250;
+    /** Destinatarios únicos que permite el tier en 24 h. {@code null} ⇒ se usa el de configuración. */
+    @Column(name = "limite_diario")
+    private Integer limiteDiario;
 
-    @Column(name = "destinatarios_hoy", nullable = false)
-    private int destinatariosHoy;
-
-    @Column(name = "dia_contador", nullable = false)
-    private LocalDate diaContador = LocalDate.now();
+    @Column(name = "activo", nullable = false)
+    private boolean activo = true;
 
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn = Instant.now();
 
-    @Column(name = "actualizado_en", nullable = false)
-    private Instant actualizadoEn = Instant.now();
-
     protected NumeroWhatsAppEntity() {
     }
 
-    public NumeroWhatsAppEntity(UUID id, String phoneNumberId, int tier) {
+    public NumeroWhatsAppEntity(UUID id, String phoneNumberId, String tier, Integer limiteDiario) {
         this.id = id;
         this.phoneNumberId = phoneNumberId;
         this.tier = tier;
+        this.limiteDiario = limiteDiario;
     }
 
     public UUID getId() {
@@ -64,21 +66,15 @@ public class NumeroWhatsAppEntity {
         return phoneNumberId;
     }
 
-    public int getTier() {
+    public String getTier() {
         return tier;
     }
 
-    public String getQualityRating() {
-        return qualityRating;
+    public Integer getLimiteDiario() {
+        return limiteDiario;
     }
 
-    public int getDestinatariosHoy() {
-        return destinatariosHoy;
-    }
-
-    public void registrarCalidad(String qualityRating, int tier) {
-        this.qualityRating = qualityRating;
-        this.tier = tier;
-        this.actualizadoEn = Instant.now();
+    public boolean isActivo() {
+        return activo;
     }
 }

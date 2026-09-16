@@ -107,6 +107,8 @@ renaser:
     max-payload-bytes: 1048576
     idioma-plantillas: ${META_IDIOMA_PLANTILLAS:es}
     max-intentos-proveedor: 3
+    # Relectura del estado de aprobacion desde Graph API. Solo corre con proveedor=meta.
+    plantillas-refresco-ms: ${META_PLANTILLAS_REFRESCO_MS:900000}
 
   agente:
     # fake | http

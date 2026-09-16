@@ -43,7 +43,7 @@ class WhatsAppWebhookControllerTest {
         ingesta = mock(WebhookIngesta.class);
         MetaProperties propiedades = new MetaProperties(
                 "app-id", APP_SECRET, "token", "pnid", "waba", VERIFY_TOKEN,
-                "v23.0", "https://graph.facebook.com", 3000, 10000, 1024, "es", 3);
+                "v23.0", "https://graph.facebook.com", 3000, 10000, 1024, "es", 3, 900000);
 
         mockMvc = MockMvcBuilders.standaloneSetup(new WhatsAppWebhookController(
                 propiedades, verificador, ingesta, new CanalMetricas(new SimpleMeterRegistry()))).build();

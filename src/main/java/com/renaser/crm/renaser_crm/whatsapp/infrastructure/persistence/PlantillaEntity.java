@@ -1,7 +1,6 @@
 package com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence;
 
 import java.time.Instant;
-import java.util.UUID;
 
 import com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla;
 
@@ -18,35 +17,33 @@ import jakarta.persistence.Table;
  * <p>Existe para no preguntarle a Graph API en cada mensaje. Una plantilla que no está en
  * esta tabla es {@code DESCONOCIDA}, <b>nunca</b> {@code APROBADA}: en producción eso hace
  * que el gate la rechace, que es lo correcto.
+ *
+ * <p>La llena {@code SincronizadorPlantillas} desde Graph API. Nadie la escribe a mano: el
+ * estado de una plantilla lo decide Meta, y Meta puede revocarla después de aprobarla.
+ *
+ * <p>La clave es el nombre, como en {@code V1}. Meta identifica una plantilla por nombre e
+ * idioma, y este despliegue es de un solo idioma ({@code renaser.canal.meta.idioma-plantillas}).
  */
 @Entity
 @Table(name = "plantilla")
 public class PlantillaEntity {
 
     @Id
-    private UUID id;
-
     @Column(name = "nombre", nullable = false)
     private String nombre;
 
-    @Column(name = "idioma", nullable = false)
-    private String idioma = "es";
+    @Column(name = "idioma")
+    private String idioma;
 
-    @Column(name = "categoria", nullable = false)
-    private String categoria = "UTILITY";
+    @Column(name = "categoria")
+    private String categoria;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "estado_aprobacion", nullable = false)
-    private EstadoPlantilla estadoAprobacion = EstadoPlantilla.PENDIENTE;
+    @Column(name = "estado", nullable = false)
+    private EstadoPlantilla estado = EstadoPlantilla.PENDIENTE;
 
-    @Column(name = "motivo_rechazo")
-    private String motivoRechazo;
-
-    @Column(name = "variables", nullable = false)
-    private int variables;
-
-    @Column(name = "creado_en", nullable = false)
-    private Instant creadoEn = Instant.now();
+    @Column(name = "variables")
+    private Integer variables;
 
     @Column(name = "actualizado_en", nullable = false)
     private Instant actualizadoEn = Instant.now();
@@ -54,18 +51,13 @@ public class PlantillaEntity {
     protected PlantillaEntity() {
     }
 
-    public PlantillaEntity(UUID id, String nombre, String idioma, String categoria,
-                           EstadoPlantilla estado, int variables) {
-        this.id = id;
+    public PlantillaEntity(String nombre, String idioma, String categoria, EstadoPlantilla estado,
+                           Integer variables) {
         this.nombre = nombre;
         this.idioma = idioma;
         this.categoria = categoria;
-        this.estadoAprobacion = estado;
+        this.estado = estado;
         this.variables = variables;
-    }
-
-    public UUID getId() {
-        return id;
     }
 
     public String getNombre() {
@@ -76,17 +68,29 @@ public class PlantillaEntity {
         return idioma;
     }
 
-    public EstadoPlantilla getEstadoAprobacion() {
-        return estadoAprobacion;
+    public String getCategoria() {
+        return categoria;
     }
 
-    public int getVariables() {
+    public EstadoPlantilla getEstado() {
+        return estado;
+    }
+
+    public Integer getVariables() {
         return variables;
     }
 
-    public void actualizarEstado(EstadoPlantilla nuevo, String motivoRechazo) {
-        this.estadoAprobacion = nuevo;
-        this.motivoRechazo = motivoRechazo;
+    public Instant getActualizadoEn() {
+        return actualizadoEn;
+    }
+
+    /** @return true si algo cambió, para que el sincronizador sepa qué merece un log. */
+    public boolean actualizar(EstadoPlantilla nuevo, String categoria, Integer variables) {
+        boolean cambio = this.estado != nuevo;
+        this.estado = nuevo;
+        this.categoria = categoria;
+        this.variables = variables;
         this.actualizadoEn = Instant.now();
+        return cambio;
     }
 }

@@ -19,6 +19,8 @@ import com.renaser.crm.renaser_crm.whatsapp.fake.FakeChannelPolicy;
 import com.renaser.crm.renaser_crm.whatsapp.fake.FakeWhatsAppGateway;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.CloudApiWhatsAppGateway;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.MetaProperties;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.PlantillasRefresco;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.SincronizadorPlantillas;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.NumeroWhatsAppRepository;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.PlantillaRepository;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.WhatsAppOutboxRepository;
@@ -91,6 +93,29 @@ public class CanalConfig {
                                           CanalProperties canal,
                                           MetaProperties meta) {
         return new PersistentChannelPolicy(conversaciones, plantillas, numeros, outbox, canal, meta);
+    }
+
+    // --------------------------------------------------------------- plantillas
+
+    /**
+     * Quien llena la tabla {@code plantilla}, que es de donde
+     * {@link PersistentChannelPolicy#estadoDe(String)} saca el estado.
+     *
+     * <p>Sin esto la tabla está vacía, toda plantilla es {@code DESCONOCIDA} y el paso 5 de
+     * {@code PolicyGate} suprime <b>todos</b> los envíos. Sólo existe con el canal real: en
+     * {@code fake} manda {@code FakeChannelPolicy} y no hay nada que consultar.
+     */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.canal.proveedor", havingValue = "meta")
+    SincronizadorPlantillas sincronizadorPlantillas(MetaProperties propiedades,
+                                                    PlantillaRepository plantillas) {
+        return new SincronizadorPlantillas(restClientMeta(propiedades), propiedades, plantillas);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "renaser.canal.proveedor", havingValue = "meta")
+    PlantillasRefresco plantillasRefresco(SincronizadorPlantillas sincronizador) {
+        return new PlantillasRefresco(sincronizador);
     }
 
     private static String ultimos4(String valor) {

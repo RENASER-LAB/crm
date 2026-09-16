@@ -38,7 +38,15 @@ public class InboxProcesador {
         this.propiedades = propiedades;
     }
 
-    @Scheduled(fixedDelayString = "${renaser.agenda.inbox-intervalo-ms}")
+    /**
+     * {@code initialDelayString} igual al intervalo, y no cero, por dos motivos. Uno: la
+     * aplicación termina de arrancar antes de que el worker empiece a golpear la base. Dos, y es
+     * el que se notó: sin él, una prueba que fija el intervalo en una hora <b>igual</b> sufre un
+     * disparo inmediato, y el worker se come las filas que esa prueba acababa de insertar para
+     * otra cosa. En producción son dos segundos de diferencia.
+     */
+    @Scheduled(fixedDelayString = "${renaser.agenda.inbox-intervalo-ms}",
+               initialDelayString = "${renaser.agenda.inbox-intervalo-ms}")
     public void procesarPendientes() {
         List<UUID> ids = transaccion.reclamar(propiedades.loteInbox());
         for (UUID id : ids) {
@@ -47,7 +55,8 @@ public class InboxProcesador {
     }
 
     /** Devuelve a la cola lo que dejó reclamado un proceso que murió a mitad. */
-    @Scheduled(fixedDelayString = "${renaser.agenda.reaper-intervalo-ms}")
+    @Scheduled(fixedDelayString = "${renaser.agenda.reaper-intervalo-ms}",
+               initialDelayString = "${renaser.agenda.reaper-intervalo-ms}")
     public void liberarAbandonados() {
         Instant limite = Instant.now().minus(Duration.ofMinutes(propiedades.reclamoCaducaMin()));
         int liberados = transaccion.liberarAbandonados(limite);
