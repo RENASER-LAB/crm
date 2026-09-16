@@ -28,7 +28,10 @@ services:
     # por la red interna de compose.
 
   app:
-    image: renaser-crm:local
+    # Por defecto la imagen local, que es la que deja `deploy/redesplegar.sh`.
+    # El despliegue automático la sobreescribe con la de ECR: así el mismo
+    # compose sirve para las dos formas de desplegar.
+    image: ${IMAGEN:-renaser-crm:local}
     restart: unless-stopped
     depends_on:
       db:
