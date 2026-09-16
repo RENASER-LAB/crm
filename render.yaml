@@ -1,0 +1,110 @@
+# Blueprint de Render para el CRM de RENASER.
+#
+# Un solo Web Service con la imagen del Dockerfile —que ya lleva dentro la
+# compilación de Angular y las dos landings— más una base Postgres. La forma y
+# el porqué están en docs/14-despliegue.md.
+#
+# Para usarlo: en Render, New → Blueprint, apuntando a este repositorio. Las
+# variables marcadas `sync: false` NO viajan en el fichero: Render las pide al
+# crear el servicio y se pegan a mano. Ninguna clave vive en git.
+
+databases:
+  - name: renaser-crm-db
+    databaseName: renaser
+    user: renaser
+    # De pago a propósito. Las bases gratuitas de Render caducan, y perder la
+    # base después de repartir entradas deja a todo el mundo fuera.
+    plan: basic-256mb
+    region: oregon
+
+services:
+  - type: web
+    name: renaser-crm
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    region: oregon
+    # Tampoco gratuito: el plan free duerme el servicio y arrancar la JVM pasa
+    # del minuto. En la puerta eso es una cola parada.
+    plan: starter
+    # Liveness y NO /actuator/health a secas. El health global incluye el
+    # indicador del correo: sin SMTP —o con Gmail teniendo un mal rato— devuelve
+    # DOWN con la aplicación perfectamente sana, y Render reiniciaría el servicio
+    # en bucle. Comprobado contra la imagen antes de desplegar.
+    healthCheckPath: /actuator/health/liveness
+    autoDeployTrigger: commit
+
+    envVars:
+      # ---------------------------------------------------------------- base
+      # OJO: Render entrega su cadena como postgres://usuario:clave@host/base y
+      # Spring necesita una URL JDBC. No se puede componer aquí, así que se pega
+      # a mano una vez creada la base, con esta forma:
+      #   jdbc:postgresql://<host-interno>:5432/renaser?currentSchema=crm
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_USER
+        fromDatabase:
+          name: renaser-crm-db
+          property: user
+      - key: DATABASE_PASSWORD
+        fromDatabase:
+          name: renaser-crm-db
+          property: password
+
+      # ------------------------------------------------------- claves del QR
+      # Se fijan UNA vez y no se vuelven a tocar: cambiarlas invalida todos los
+      # códigos ya repartidos, sin aviso. Fuera de dev la aplicación no arranca
+      # sin ellas, que es justo lo que se quiere.
+      - key: TICKET_PRIVATE_KEY
+        sync: false
+      - key: TICKET_PUBLIC_KEY
+        sync: false
+
+      # ------------------------------------------------------- zona horaria
+      # Va en pareja con el TZ del Dockerfile. Si una cambia y la otra no, los
+      # tickets caducan a la hora equivocada: una JVM en UTC lee las 18:00 de la
+      # base como las 23:00 y el QR muere de madrugada.
+      - key: ZONA_HORARIA
+        value: America/Lima
+
+      # ------------------------------------------------------------- correo
+      - key: CORREO_HABILITADO
+        value: "true"
+      # El "De:". Con Gmail tiene que ser la MISMA cuenta que autentica abajo.
+      - key: CORREO_REMITENTE
+        sync: false
+      - key: CORREO_NOMBRE_REMITENTE
+        value: RENASER
+      # Sin esto las respuestas de la gente caen en un buzón que nadie mira.
+      - key: CORREO_RESPONDER_A
+        sync: false
+      # Origen público de este mismo servicio: es el enlace que lleva el correo.
+      - key: CORREO_BASE_ENTRADA
+        sync: false
+      - key: MAIL_HOST
+        value: smtp.gmail.com
+      - key: MAIL_PORT
+        value: "587"
+      - key: MAIL_USERNAME
+        sync: false
+      # Contraseña de APLICACIÓN de Google, no la del correo.
+      - key: MAIL_PASSWORD
+        sync: false
+
+      # --------------------------------------------------- landing de fuera
+      # Sólo si la landing se sube a Systeme.io o a otro dominio. Sin esto el
+      # navegador bloquea el POST: el formulario parece ir y no se inscribe
+      # nadie. Origen exacto, sin barra final. Vacío = apagado.
+      - key: CORS_ORIGENES
+        sync: false
+
+      # El correo es un respaldo del QR, no puede tumbar el servicio. Con esto
+      # el health global también queda verde si el SMTP falla.
+      - key: MANAGEMENT_HEALTH_MAIL_ENABLED
+        value: "false"
+
+      # ----------------------------------------------------------- WhatsApp
+      # Se queda en `fake` hasta que P1 confirme credenciales y plantillas. Con
+      # `meta` y algo mal puesto, PolicyGate suprime todos los envíos en
+      # silencio; en `fake` al menos queda el rastro en el log.
+      - key: RENASER_CANAL_PROVEEDOR
+        value: fake

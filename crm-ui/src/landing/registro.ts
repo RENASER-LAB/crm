@@ -13,15 +13,28 @@
 import { codificarPase } from '../app/core/qr/pase';
 import { svgDe } from '../app/core/qr/qr-svg';
 
+/** Una sesión del `<select>`: a qué día y a qué evento del CRM inscribe. */
+export interface Sesion {
+  /** Fecha del día, `YYYY-MM-DD`. */
+  fecha: string;
+  /** `slug` del evento en el CRM. Tiene que existir antes de abrir la landing. */
+  eventoSlug: string;
+}
+
 export interface ConfigRegistro {
   /** Origen de la API. Vacío = mismo origen que la landing. */
   apiBase: string;
-  /** `slug` del evento en el CRM. Tiene que existir antes de abrir la landing. */
-  eventoSlug: string;
   /** Origen donde vive `/entrada`, para el enlace permanente a la entrada. */
   baseEntrada: string;
-  /** Etiqueta de cada sesión tal y como aparece en el `<select>` → fecha ISO. */
-  sesiones: Record<string, string>;
+  /**
+   * Etiqueta de cada sesión tal y como aparece en el `<select>` → su sesión.
+   *
+   * Cada día es un evento propio en el CRM, no cuatro días de uno solo: así la
+   * consola, las métricas y la puerta hablan de una sola sesión. La contrapartida
+   * es que el intake deduplica por (teléfono, evento), de modo que quien se
+   * apunta a dos días queda como dos asistentes con el mismo número.
+   */
+  sesiones: Record<string, Sesion>;
   consentimiento: { version: string; texto: string };
   /** Prefijo que se añade a un teléfono escrito sin código de país. */
   prefijoPais: string;
@@ -38,6 +51,7 @@ interface RespuestaIntake {
 }
 
 const MENSAJES: Record<string, string> = {
+  SESION_DESCONOCIDA: 'Esa sesión ya no está disponible. Elige otra fecha.',
   SIN_CONSENTIMIENTO: 'Necesitamos que marques la casilla de autorización para poder escribirte.',
   SUPRIMIDO: 'Este número pidió no recibir más mensajes. Escríbenos si quieres volver a activarlo.',
   REGISTRO_CERRADO: 'El registro para esta sesión ya cerró. Escríbenos y vemos si queda cupo.',
@@ -148,18 +162,19 @@ async function registrar(
   config: ConfigRegistro,
   datos: { nombre: string; correo: string; telefono: string; sesion: string },
 ): Promise<RespuestaIntake> {
-  const fecha = config.sesiones[datos.sesion];
+  const sesion = config.sesiones[datos.sesion];
+  if (!sesion) throw new ErrorIntake(0, 'SESION_DESCONOCIDA');
   const parametros = new URLSearchParams(location.search);
 
   const respuesta = await fetch(`${config.apiBase.replace(/\/+$/, '')}/api/intake`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      eventoSlug: config.eventoSlug,
+      eventoSlug: sesion.eventoSlug,
       nombre: datos.nombre,
       telefono: datos.telefono,
       email: datos.correo,
-      ...(fecha ? { dias: [fecha] } : {}),
+      dias: [sesion.fecha],
       consentimiento: {
         aceptado: true,
         textoVersion: config.consentimiento.version,
@@ -254,7 +269,7 @@ function exito(
   respuesta: RespuestaIntake,
 ): void {
   const token = respuesta.tickets?.find((t) => t.token)?.token;
-  const fecha = config.sesiones[datos.sesion];
+  const fecha = config.sesiones[datos.sesion]?.fecha;
 
   const panel = document.createElement('div');
   panel.className = 'renaser-listo';

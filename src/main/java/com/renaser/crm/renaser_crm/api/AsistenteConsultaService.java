@@ -62,6 +62,7 @@ public class AsistenteConsultaService {
 
         List<AsistenteResumen> items = pagina.getContent().stream()
                 .map(a -> new AsistenteResumen(a.getId(), a.getNombre(),
+                        a.getTelefonoNormalizado(),
                         Telefonos.enmascarar(a.getTelefonoNormalizado()), a.getEstado(),
                         fechas.getOrDefault(a.getId(), List.of()), a.getUltimoContacto()))
                 .toList();
@@ -82,6 +83,7 @@ public class AsistenteConsultaService {
                         .toList();
 
         return new AsistenteDetalle(asistente.getId(), asistente.getNombre(),
+                asistente.getTelefonoNormalizado(),
                 Telefonos.enmascarar(asistente.getTelefonoNormalizado()), asistente.getEstado(),
                 fechas, asistente.getUltimoContacto(), envios.deAsistente(asistenteId),
                 resumenEscaneos);

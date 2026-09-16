@@ -32,7 +32,17 @@ type Accion = null | 'reenviar' | 'manual';
       </header>
 
       <div class="card ficha">
-        <div><span class="etiqueta">Teléfono</span><span class="num">{{ a.telefonoEnmascarado ?? '—' }}</span></div>
+        <div>
+          <span class="etiqueta">Teléfono</span>
+          @if (a.telefono; as tel) {
+            <span class="num contacto">
+              <a [href]="'tel:' + tel">{{ tel }}</a>
+              <a [href]="'https://wa.me/' + tel.replace('+', '')" target="_blank" rel="noopener">WhatsApp ↗</a>
+            </span>
+          } @else {
+            <span class="num">—</span>
+          }
+        </div>
         <div><span class="etiqueta">Días inscritos</span><span>{{ textoDias(a.dias) }}</span></div>
         <div><span class="etiqueta">Último contacto</span><span>{{ fechaHora(a.ultimoContacto) }}</span></div>
       </div>
@@ -156,6 +166,19 @@ type Accion = null | 'reenviar' | 'manual';
       text-decoration: none;
       font-size: 0.875rem;
       &:hover { color: var(--texto); }
+    }
+
+    /* wa.me quiere el número sin el "+". Es el atajo que de verdad se usa cuando
+       alguien no aparece: escribir, no llamar. */
+    .contacto {
+      display: flex;
+      align-items: baseline;
+      gap: var(--e-3);
+      font-variant-numeric: tabular-nums;
+
+      a { color: inherit; text-decoration: none; }
+      a:hover { text-decoration: underline; }
+      a:last-child { font-size: 0.8125rem; color: var(--texto-sec); }
     }
 
     .ficha {

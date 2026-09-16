@@ -120,6 +120,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         nombre: { type: string }
+        telefono: { type: string, description: "E.164 completo. La consola lo necesita para contactar en la puerta", example: "+51999888777" }
         telefonoEnmascarado: { type: string, example: "+51 9** *** 777" }
         estado: { $ref: '#/components/schemas/Estado' }
         dias: { type: array, items: { type: string, format: date } }

@@ -68,7 +68,11 @@ const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESP
                 @for (a of p.items; track a.id) {
                   <tr>
                     <td><a [routerLink]="['/asistentes', a.id]">{{ a.nombre }}</a></td>
-                    <td class="num">{{ a.telefonoEnmascarado }}</td>
+                    <td class="num">
+                      <!-- Pulsable: en la puerta se usa para llamar a quien no aparece,
+                           y desde una tablet el tel: abre el marcador directamente. -->
+                      <a class="tel" [href]="'tel:' + a.telefono">{{ a.telefono }}</a>
+                    </td>
                     <td><span class="badge" [attr.data-estado]="a.estado">{{ a.estado }}</span></td>
                     <td class="muted">{{ dias(a.dias) }}</td>
                     <td class="muted">{{ fechaHora(a.ultimoContacto) }}</td>
@@ -100,6 +104,16 @@ const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESP
     }
   `,
   styles: `
+    /* El número no se tapa: la consola es interna y en la puerta hace falta
+       poder contactar. Va en mono y con tabular-nums para que las columnas
+       de dígitos queden alineadas y se lean de un vistazo. */
+    .tel {
+      font-variant-numeric: tabular-nums;
+      color: inherit;
+      text-decoration: none;
+      &:hover { text-decoration: underline; }
+    }
+
     .conteo {
       margin-left: auto;
       padding: 0.1rem 0.6rem;

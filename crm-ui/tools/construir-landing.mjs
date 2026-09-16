@@ -94,14 +94,13 @@ mkdirSync(SALIDA_LOCAL, { recursive: true });
 
 for (const archivo of fuentes) {
   const html = readFileSync(join(LANDINGS, archivo), 'utf8');
-  const sesiones = sesionesDe(html, config.mes, archivo);
+  const sesiones = sesionesDe(html, config, archivo);
 
   const bloque =
     `<style>${ESTILOS}</style>\n` +
     `<script>${guion}\n` +
     `RenaserRegistro.iniciarRegistro(${JSON.stringify({
       apiBase: config.apiBase,
-      eventoSlug: config.eventoSlug,
       baseEntrada: config.baseEntrada,
       sesiones,
       consentimiento: config.consentimiento,
@@ -124,7 +123,9 @@ for (const archivo of fuentes) {
   const kb = (Buffer.byteLength(guion) / 1024).toFixed(1);
   console.log(`✓ ${archivo}  (guion ${kb} kB, ${Object.keys(sesiones).length} sesiones)`);
   if (detallado) {
-    for (const [etiqueta, fecha] of Object.entries(sesiones)) console.log(`    ${fecha}  ${etiqueta}`);
+    for (const [etiqueta, ses] of Object.entries(sesiones)) {
+      console.log(`    ${ses.fecha}  ${ses.eventoSlug.padEnd(24)} ${etiqueta}`);
+    }
   }
 }
 
@@ -144,14 +145,15 @@ function slug(archivo) {
 }
 
 /**
- * Saca del `<select>` la etiqueta exacta de cada sesión y le asigna su fecha.
+ * Saca del `<select>` la etiqueta de cada sesión y le asigna su fecha y el
+ * evento del CRM al que inscribe.
  *
  * Se lee del HTML en vez de escribirlo a mano en la configuración porque las
  * dos landings escriben la misma sesión distinta —"Miércoles 16 de septiembre"
  * frente a "Miércoles 16"— y cualquier lista escrita aparte se desincroniza en
  * cuanto diseño retoca un texto. El día sale del número que lleva la etiqueta.
  */
-function sesionesDe(html, mes, archivo) {
+function sesionesDe(html, config, archivo) {
   const select = html.match(/<select[^>]*id="session"[\s\S]*?<\/select>/);
   if (!select) {
     console.error(`${archivo}: no encuentro el <select id="session">`);
@@ -168,7 +170,16 @@ function sesionesDe(html, mes, archivo) {
       console.error(`${archivo}: la sesión "${etiqueta}" no lleva número de día`);
       process.exit(1);
     }
-    sesiones[etiqueta] = `${mes}-${String(dia[1]).padStart(2, '0')}`;
+    const numero = String(Number(dia[1]));
+    const eventoSlug = config.eventosPorDia?.[numero];
+    if (!eventoSlug) {
+      console.error(`${archivo}: el día ${numero} ("${etiqueta}") no tiene evento en eventosPorDia`);
+      process.exit(1);
+    }
+    sesiones[etiqueta] = {
+      fecha: `${config.mes}-${numero.padStart(2, '0')}`,
+      eventoSlug,
+    };
   }
 
   if (Object.keys(sesiones).length === 0) {
