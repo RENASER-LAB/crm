@@ -1,12 +1,14 @@
 package com.renaser.crm.renaser_crm.whatsapp.config;
 
 import java.time.Duration;
+import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
@@ -38,9 +40,31 @@ public class CanalConfig {
 
     @Bean
     @ConditionalOnProperty(name = "renaser.canal.proveedor", havingValue = "fake", matchIfMissing = true)
-    WhatsAppGateway fakeWhatsAppGateway() {
+    WhatsAppGateway fakeWhatsAppGateway(Environment entorno) {
+        avisarSiElPerfilMetaNoManda(entorno);
         log.warn("canal.proveedor=fake - no sale ningun WhatsApp real");
         return new FakeWhatsAppGateway();
+    }
+
+    /**
+     * Una contradicción que, sin este aviso, sólo se nota porque no sale ningún mensaje.
+     *
+     * <p>Arrancar con el perfil {@code meta} declara la intención de usar el canal real, pero
+     * {@code application-meta.yaml} es un archivo de configuración y <b>las variables de entorno
+     * le ganan a cualquier archivo</b>, perfiles incluidos. Como el arranque documentado carga el
+     * {@code .env} al entorno, un {@code RENASER_CANAL_PROVEEDOR=fake} ahí deja el perfil sin
+     * efecto: la aplicación levanta tan campante, con el canal simulado, y el único síntoma es un
+     * silencio.
+     */
+    private static void avisarSiElPerfilMetaNoManda(Environment entorno) {
+        if (List.of(entorno.getActiveProfiles()).contains("meta")) {
+            log.warn("""
+                    CONTRADICCION: el perfil `meta` esta activo pero renaser.canal.proveedor=fake, \
+                    asi que NO saldra ningun WhatsApp real. Las variables de entorno mandan sobre \
+                    application-meta.yaml: revisa RENASER_CANAL_PROVEEDOR en tu .env, que el \
+                    arranque lo carga al entorno. Ponlo a `meta` ahi, o antepon \
+                    RENASER_CANAL_PROVEEDOR=meta al comando.""");
+        }
     }
 
     @Bean

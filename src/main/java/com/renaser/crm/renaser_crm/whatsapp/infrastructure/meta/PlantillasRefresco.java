@@ -23,7 +23,10 @@ public class PlantillasRefresco {
         this.sincronizador = sincronizador;
     }
 
-    @Scheduled(fixedDelayString = "${renaser.canal.meta.plantillas-refresco-ms}", initialDelay = 0)
+    // El prefijo es `renaser.meta`, no `renaser.canal.meta`: MetaProperties cuelga de la raiz
+    // aunque conceptualmente sea parte del canal. Escribirlo mal no lo detecta nada hasta que
+    // alguien arranca con proveedor=meta, porque este bean no existe en ningun otro perfil.
+    @Scheduled(fixedDelayString = "${renaser.meta.plantillas-refresco-ms}", initialDelay = 0)
     public void refrescar() {
         sincronizador.sincronizar();
     }
