@@ -1,0 +1,101 @@
+# Despliegue en una sola instancia EC2: base, aplicación y TLS.
+#
+# Pensado para un t3.small (x86), porque la imagen se construye en la máquina
+# del equipo y se lleva ya hecha. En un t4g (ARM) esta imagen no arranca.
+#
+# Los valores van en un .env junto a este archivo. Nada de secretos aquí.
+
+name: renaser
+
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: renaser
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    # En volumen con nombre: sobrevive a `docker compose down` y a reiniciar la
+    # instancia. NO sobrevive a terminar la instancia; de ahí los respaldos.
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d renaser"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # Sin `ports`: la base no se asoma a Internet. Solo la alcanza la aplicación
+    # por la red interna de compose.
+
+  app:
+    # Por defecto la imagen local, que es la que deja `deploy/redesplegar.sh`.
+    # El despliegue automático la sobreescribe con la de ECR: así el mismo
+    # compose sirve para las dos formas de desplegar.
+    image: ${IMAGEN:-renaser-crm:local}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://db:5432/renaser?currentSchema=crm
+      DATABASE_USER: ${DB_USER}
+      DATABASE_PASSWORD: ${DB_PASSWORD}
+
+      # Se fijan UNA vez. Cambiarlas invalida todos los QR ya repartidos.
+      TICKET_PRIVATE_KEY: ${TICKET_PRIVATE_KEY}
+      TICKET_PUBLIC_KEY: ${TICKET_PUBLIC_KEY}
+
+      # Va en pareja con el TZ del Dockerfile. Si una cambia y la otra no, los
+      # tickets caducan a la hora equivocada.
+      ZONA_HORARIA: America/Lima
+
+      CORREO_HABILITADO: "true"
+      CORREO_REMITENTE: ${CORREO_REMITENTE}
+      CORREO_RESPONDER_A: ${CORREO_REMITENTE}
+      CORREO_NOMBRE_REMITENTE: RENASER
+      CORREO_BASE_ENTRADA: https://${DOMINIO}
+      MAIL_HOST: smtp.gmail.com
+      MAIL_PORT: "587"
+      MAIL_USERNAME: ${MAIL_USERNAME}
+      MAIL_PASSWORD: ${MAIL_PASSWORD}
+      # El correo es respaldo del QR: no puede tumbar el servicio. Sin esto, un
+      # SMTP caído deja el health en DOWN con la aplicación sana.
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+
+      # Obligatorio si la landing vive en Systeme.io. Sin esto el navegador
+      # bloquea el POST y nadie queda inscrito, sin ningún error visible.
+      CORS_ORIGENES: ${CORS_ORIGENES}
+
+      # Hasta que P1 confirme credenciales y plantillas aprobadas.
+      RENASER_CANAL_PROVEEDOR: fake
+    healthcheck:
+      # La imagen (eclipse-temurin:25-jre) no trae wget ni curl: con `wget` el
+      # contenedor se queda en `unhealthy` para siempre con la aplicacion sana.
+      # bash si esta, y /dev/tcp hace el GET de verdad contra el endpoint.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /actuator/health/liveness HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q '\"status\":\"UP\"' <&3"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMINIO: ${DOMINIO}
+      # Hash bcrypt de la clave del panel interno (`caddy hash-password`).
+      # La clave en claro no se guarda en ninguna parte.
+      PANEL_HASH: ${PANEL_HASH}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Los certificados se guardan: sin esto, cada reinicio vuelve a pedirlos y
+      # Let's Encrypt limita a cinco por dominio y semana.
+      - caddydata:/data
+      - caddyconfig:/config
+
+volumes:
+  pgdata:
+  caddydata:
+  caddyconfig:

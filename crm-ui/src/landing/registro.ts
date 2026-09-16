@@ -279,7 +279,12 @@ function exito(
     : panelSinEntrada(datos, config);
 
   formulario.replaceWith(panel);
+  // La barra fija de móvil llevaba al formulario, que acaba de desaparecer, y se
+  // queda encima del QR justo cuando hay que capturarlo. Una vez registrado,
+  // sobra.
+  document.body.classList.add('renaser-registrado');
   panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
 }
 
 function panelConEntrada(
@@ -303,10 +308,13 @@ function panelConEntrada(
       Así la tienes en la puerta aunque te quedes sin datos.</p>
     <p class="renaser-sesion">${escapar(datos.sesion)}</p>
     <div class="renaser-acciones">
-      <a class="renaser-boton" href="${escapar(enlace)}">Abrir mi entrada</a>
-      ${config.grupoWhatsapp ? `<a class="renaser-boton renaser-secundario" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Grupo de WhatsApp ↗</a>` : ''}
+      ${config.grupoWhatsapp ? `<a class="renaser-boton renaser-grupo" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Entrar al grupo de WhatsApp ↗</a>` : ''}
+      <a class="renaser-boton renaser-secundario" href="${escapar(enlace)}">Abrir mi entrada</a>
     </div>
-    <p class="renaser-nota">También te la enviamos al correo que dejaste.</p>`;
+    <p class="renaser-aviso-grupo">
+      <strong>Entra al grupo:</strong> ahí te decimos el lugar exacto y la hora de la sesión.
+    </p>
+    <p class="renaser-nota">Tu entrada también te llega al correo que dejaste.</p>`;
 }
 
 /**
@@ -319,7 +327,8 @@ function panelSinEntrada(datos: { nombre: string }, config: ConfigRegistro): str
     <h3>Ya estás dentro, ${escapar(primerNombre(datos.nombre))}</h3>
     <p class="renaser-captura">Te enviamos tu código QR al correo que dejaste.
       Guárdalo: es lo que te deja entrar.</p>
-    ${config.grupoWhatsapp ? `<div class="renaser-acciones"><a class="renaser-boton" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Grupo de WhatsApp ↗</a></div>` : ''}`;
+    ${config.grupoWhatsapp ? `<div class="renaser-acciones"><a class="renaser-boton renaser-grupo" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Entrar al grupo de WhatsApp ↗</a></div>` : ''}
+    <p class="renaser-aviso-grupo"><strong>Entra al grupo:</strong> ahí te decimos el lugar y la hora.</p>`;
 }
 
 // ----------------------------------------------------------------- piezas del formulario

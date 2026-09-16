@@ -1,0 +1,86 @@
+# Despliegue automático: push a main → imagen a ECR → la instancia se actualiza.
+#
+# La parte que importa no es desplegar, es NO dejar producción rota: el guion de
+# la instancia (deploy/actualizar-desde-ecr.sh) verifica lo servido y vuelve a la
+# imagen anterior si algo falla. Con cuatro personas empujando a main, esa vuelta
+# atrás es la diferencia entre un despliegue automático y una ruleta.
+name: desplegar
+
+on:
+  push:
+    branches: [main]
+    # La documentación y las notas del vault no cambian la imagen.
+    paths-ignore: ['docs/**', '**/*.md']
+  workflow_dispatch:
+
+concurrency:
+  # Dos despliegues a la vez sobre la misma instancia se pisan. El último manda,
+  # pero sin cancelar el que ya está a medio camino de reiniciar el contenedor.
+  group: desplegar-produccion
+  cancel-in-progress: false
+
+permissions:
+  id-token: write      # para asumir el rol por OIDC, sin claves guardadas
+  contents: read
+
+jobs:
+  desplegar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pruebas
+        run: |
+          npm --prefix crm-ui ci
+          npm --prefix crm-ui test
+          ./mvnw -B verify
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - name: Construir y subir
+        id: imagen
+        env:
+          REGISTRO: ${{ steps.ecr.outputs.registry }}
+          REPO: ${{ vars.ECR_REPO || 'renaser-crm' }}
+        run: |
+          URI="$REGISTRO/$REPO:${GITHUB_SHA::12}"
+          # Etiqueta por commit, no "latest": así se sabe qué hay corriendo y la
+          # vuelta atrás tiene a dónde volver.
+          docker build --platform linux/amd64 -t "$URI" .
+          docker push "$URI"
+          echo "uri=$URI" >> "$GITHUB_OUTPUT"
+
+      - name: Actualizar la instancia
+        env:
+          URI: ${{ steps.imagen.outputs.uri }}
+          INSTANCIA: ${{ secrets.INSTANCE_ID }}
+        run: |
+          ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCIA" \
+            --document-name AWS-RunShellScript \
+            --comment "desplegar ${GITHUB_SHA::12}" \
+            --parameters commands="cd /home/ec2-user/renaser && sudo -u ec2-user ./actualizar-desde-ecr.sh $URI" \
+            --query 'Command.CommandId' --output text)
+
+          echo "comando SSM: $ID"
+          aws ssm wait command-executed --command-id "$ID" --instance-id "$INSTANCIA" || true
+
+          aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCIA" \
+            --query 'StandardOutputContent' --output text
+
+          ESTADO=$(aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCIA" \
+            --query 'Status' --output text)
+          echo "estado: $ESTADO"
+
+          if [ "$ESTADO" != "Success" ]; then
+            aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCIA" \
+              --query 'StandardErrorContent' --output text
+            echo "El despliegue falló. La instancia ya volvió a la imagen anterior por su cuenta."
+            exit 1
+          fi

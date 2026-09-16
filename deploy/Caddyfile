@@ -1,0 +1,24 @@
+# Caddy pide y renueva el certificado de Let's Encrypt solo. Para que funcione,
+# el dominio tiene que resolver YA a la IP de esta instancia y los puertos 80 y
+# 443 tienen que estar abiertos en el grupo de seguridad: la validación entra
+# por el 80.
+{$DOMINIO} {
+	encode zstd gzip
+
+	# El panel interno muestra los teléfonos completos y no tiene autenticación
+	# propia. La clave va aquí delante, y SOLO sobre estas rutas.
+	#
+	# Lo que queda fuera a propósito, y por qué:
+	#   /escaner, /api/checkin/*  la puerta; con clave el escáner deja de
+	#                             sincronizar la cola.
+	#   /api/eventos              el escáner lo pide al arrancar; con clave
+	#                             pediría contraseña nada más abrirlo.
+	#   /entrada                  es el enlace del correo; con clave no abre.
+	#   /api/intake, /ajustes     el registro desde la landing y los ajustes.
+	@interno path /asistentes* /metricas* /api/asistentes*
+	basic_auth @interno {
+		puerta {$PANEL_HASH}
+	}
+
+	reverse_proxy app:8080
+}

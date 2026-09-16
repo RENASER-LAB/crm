@@ -5,6 +5,11 @@
 > corresponde a un fallo real que se detectó probando, no a una precaución
 > teórica.
 
+> **Actualización 16/09:** el equipo eligió una sola instancia EC2 con Caddy, no
+> App Runner. La guía operativa está en `16-despliegue-ec2-cli.md`. Este
+> documento se conserva por el análisis de alternativas y los avisos, que siguen
+> valiendo.
+
 ---
 
 Eres responsable de poner en línea el CRM de eventos de RENASER en AWS. El
