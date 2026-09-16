@@ -33,6 +33,25 @@ Estas no esperan a un revisor humano: la API responde con un error en el acto.
 - **El pie no admite variables** y se queda en 60 caracteres. El nuestro usa 51.
 - **El texto de un botón de respuesta rápida pierde el guion bajo** sin avisar: se escribe
   `NO_PODRE` y se guarda `NOPODRE`.
+- **Un clasificador automático decide la categoría y puede rechazarte en el acto** con
+  `rejected_reason: INCORRECT_CATEGORY`, sin que intervenga ninguna persona. Le pasó a
+  `qr_acceso`: decía «este es tu **código de acceso**» y lo tomó por un mensaje de autenticación
+  —de los de «tu código de verificación es 4821»—, que es una categoría con formato rígido, sin
+  cabecera de imagen ni texto libre. Se arregla hablando como lo que es: «aquí tienes tu
+  **entrada**… muéstrala en la puerta». **Evita `código`, `acceso`, `verificación` y `PIN`** en
+  cualquier plantilla que no sea de verdad de autenticación.
+
+## Rehacer una rechazada
+
+Una plantilla rechazada ocupa el nombre: hay que borrarla antes de volver a crearla.
+
+```bash
+set -a; . ./.env; set +a
+curl -s -X DELETE "https://graph.facebook.com/v23.0/$WHATSAPP_BUSINESS_ACCOUNT_ID/message_templates?name=qr_acceso" \
+  -H "Authorization: Bearer $WHATSAPP_TOKEN"
+```
+
+Un rechazo no gasta nada: se borra, se corrige y se vuelve a mandar.
 
 ## Crearlas
 

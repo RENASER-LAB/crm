@@ -12,7 +12,7 @@
     },
     {
       "type": "BODY",
-      "text": "Hola {{1}}, este es tu código de acceso para {{2}}.\nPreséntalo en la entrada el día del evento.",
+      "text": "Hola {{1}}, aquí tienes tu entrada para {{2}}.\nMuéstrala en la puerta el día del evento.",
       "example": {
         "body_text": [
           ["María", "Congreso IA 2026"]
