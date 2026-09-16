@@ -1,18 +1,19 @@
 {
   "_comentario": "Configuración de las landings de RENASER WEEK. Se aplica con: npm --prefix crm-ui run landing",
-
-  "eventoSlug": "renaser-week",
+  "_eventosPorDia": "Cada sesion es un evento propio en el CRM. La clave es el numero de dia que aparece en la etiqueta del <select>, que es lo unico igual en las dos landings. Los slugs tienen que existir en la base: se crean con node tools/sembrar-eventos.mjs.",
+  "eventosPorDia": {
+    "16": "renaser-riqueza-16",
+    "17": "renaser-relaciones-17",
+    "18": "renaser-dirige-18",
+    "19": "renaser-poder-19"
+  },
   "mes": "2026-09",
-
   "_apiBase": "Origen del CRM. VACÍO sólo vale si la landing se sirve desde el propio CRM. Subida a Systeme.io tiene que ser la URL absoluta (https://…) y ese mismo origen de Systeme.io debe estar en CORS_ORIGENES del backend, o el navegador bloquea el registro.",
   "apiBase": "",
-
   "_baseEntrada": "Origen donde vive /entrada. Es el enlace que se pega en el correo, así que tiene que ser absoluto en cuanto la landing salga de nuestro dominio.",
   "baseEntrada": "",
-
   "prefijoPais": "+51",
   "grupoWhatsapp": "https://chat.whatsapp.com/Iv7mSfpqyr716Vd9b6JGB3",
-
   "consentimiento": {
     "version": "2026-09-v1",
     "texto": "Autorizo a RENASER a enviarme por WhatsApp y correo mi entrada, los recordatorios y la información de esta sesión. Puedo pedir la baja en cualquier momento respondiendo BAJA."

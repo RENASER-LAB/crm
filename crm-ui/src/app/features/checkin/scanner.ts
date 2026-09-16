@@ -15,6 +15,26 @@ import { VerificadorTicket } from '../../core/checkin/verificador-ticket';
 import { SettingsStore } from '../../core/settings/settings-store';
 import { formatoHora } from '../../shared/fechas';
 
+/**
+ * Lado de la caja de escaneo, en píxeles CSS.
+ *
+ * La caja es literalmente la resolución con la que se decodifica: la librería
+ * recorta esa región del vídeo y la dibuja en un lienzo de ese tamaño. El coste
+ * por fotograma crece con el cuadrado del lado, así que el techo importa tanto
+ * como el suelo.
+ *
+ * El QR del ticket mide 61 módulos y la zona muda añade 8: 69 en total. Con 480
+ * px salen unos 7 píxeles por módulo, de sobra —el umbral práctico ronda los 3—
+ * y por encima de ahí no se gana lectura, solo se paga cómputo.
+ *
+ * Sin este techo, en un portátil la caja salía de `min(100vw, 100dvh) * 0.9`, o
+ * sea unos 810 px: 656 000 píxeles por fotograma, veinticuatro veces por
+ * segundo. En un celular la misma fórmula da ~350 px y por eso allí nunca se
+ * notó. Con el techo, el portátil baja a un tercio del trabajo.
+ */
+const LADO_MINIMO = 300;
+const LADO_MAXIMO = 480;
+
 const ID_LECTOR = 'lector-qr';
 
 /** Cuánto se queda en pantalla un resultado antes de volver a escanear. */
@@ -677,8 +697,11 @@ export class Scanner {
           aspectRatio: 1,
           qrbox: (anchoVista, altoVista) => {
             const menor = Math.min(anchoVista, altoVista);
-            const lado = menor > 0 ? Math.floor(menor * 0.9) : 320;
-            return { width: Math.max(lado, 300), height: Math.max(lado, 300) };
+            const lado = menor > 0 ? Math.floor(menor * 0.9) : LADO_MINIMO;
+            return {
+              width: Math.min(Math.max(lado, LADO_MINIMO), LADO_MAXIMO),
+              height: Math.min(Math.max(lado, LADO_MINIMO), LADO_MAXIMO),
+            };
           },
           // Sin esto, cada fotograma que falla se reintenta con la imagen
           // espejada: el doble de trabajo por fotograma. Un QR en la pantalla

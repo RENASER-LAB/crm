@@ -7,6 +7,11 @@ export interface AsistenteResumen {
   estado?: Estado;
   id?: string;
   nombre?: string;
+
+  /**
+   * E.164 completo. La consola lo necesita para contactar en la puerta
+   */
+  telefono?: string;
   telefonoEnmascarado?: string;
   ultimoContacto?: string | null;
 }

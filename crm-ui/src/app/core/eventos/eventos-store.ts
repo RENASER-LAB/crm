@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, inject, resource } from '@angular/core';
+import { Injectable, effect, inject, resource } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { SettingsStore } from '../settings/settings-store';
 
 export interface EventoResumen {
   id: string;
@@ -19,6 +20,7 @@ export interface EventoResumen {
 @Injectable({ providedIn: 'root' })
 export class EventosStore {
   private readonly http = inject(HttpClient);
+  private readonly settings = inject(SettingsStore);
 
   readonly eventos = resource<EventoResumen[], unknown>({
     loader: async () => {
@@ -26,6 +28,35 @@ export class EventosStore {
       return this.normalizar(crudo);
     },
   });
+
+  constructor() {
+    this.olvidarEventoQueYaNoExiste();
+  }
+
+  /**
+   * El evento elegido vive en el navegador y el servidor no sabe nada de él. Si
+   * ese id desaparece —se recreó la base, se sembró otro evento, se cambió de
+   * servidor— la consola sigue filtrando por un fantasma: el servidor responde
+   * cero asistentes y el desplegable, que no encuentra esa opción, muestra
+   * «Todos los eventos». Las dos cosas mienten a la vez y lo que se lee en la
+   * puerta es «todavía no hay asistentes registrados».
+   *
+   * Al llegar la lista real se comprueba, y si el id guardado no está se
+   * descarta. Se prefiere quedarse sin filtro antes que con uno invisible: ver
+   * asistentes de más se nota, ver cero cuando hay gente esperando no.
+   */
+  private olvidarEventoQueYaNoExiste(): void {
+    effect(() => {
+      const lista = this.eventos.value();
+      const elegido = this.settings.eventoId();
+      if (!lista || !elegido) return;
+
+      if (!lista.some((e) => e.id === elegido)) {
+        console.warn(`[renaser] el evento ${elegido} ya no existe; se quita el filtro`);
+        this.settings.eventoId.set(null);
+      }
+    });
+  }
 
   private normalizar(crudo: unknown): EventoResumen[] {
     const lista = Array.isArray(crudo)

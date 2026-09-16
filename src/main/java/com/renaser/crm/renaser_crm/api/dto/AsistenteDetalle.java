@@ -11,7 +11,8 @@ import java.util.UUID;
  * {@code AsistenteDetalle} del OpenAPI ({@code allOf} de {@code AsistenteResumen} + historial),
  * aplanado: JSON idéntico.
  */
-public record AsistenteDetalle(UUID id, String nombre, String telefonoEnmascarado, Estado estado,
+public record AsistenteDetalle(UUID id, String nombre, String telefono,
+                               String telefonoEnmascarado, Estado estado,
                                List<LocalDate> dias, Instant ultimoContacto, List<Envio> envios,
                                List<EscaneoResumen> escaneos) {
 
