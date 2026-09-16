@@ -279,7 +279,46 @@ function exito(
     : panelSinEntrada(datos, config);
 
   formulario.replaceWith(panel);
+  // La barra fija de móvil llevaba al formulario, que acaba de desaparecer, y se
+  // queda encima del QR justo cuando hay que capturarlo. Una vez registrado,
+  // sobra.
+  document.body.classList.add('renaser-registrado');
   panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  if (config.grupoWhatsapp) abrirGrupo(config.grupoWhatsapp, panel);
+}
+
+/**
+ * Abre el grupo de WhatsApp en una pestaña aparte nada más registrar.
+ *
+ * El grupo no es un extra: es donde se le dice a la persona el local y la hora,
+ * que hoy no viajan en la entrada. Por eso se intenta abrir solo.
+ *
+ * Ahora bien, **esto se bloquea a menudo y hay que contar con ello**. El
+ * navegador solo deja abrir ventanas desde un gesto del usuario, y aquí han
+ * pasado ya varios cientos de milisegundos esperando al servidor, así que la
+ * llamada ya no cuenta como tal. El guion de diseño abría el grupo de forma
+ * síncrona, antes de guardar nada, y por eso a él nunca se lo bloqueaban.
+ *
+ * Se abre sin `noopener` a propósito: con esa opción muchos navegadores
+ * devuelven `null` siempre y no habría forma de distinguir un bloqueo de un
+ * éxito. La referencia se corta acto seguido con `opener = null`, que deja la
+ * misma garantía sin perder el diagnóstico.
+ *
+ * Si lo bloquean, el botón del grupo pasa a ser la acción principal del panel y
+ * se le dice a la persona que entre. Nunca se navega la pestaña actual: ahí está
+ * el QR que tiene que capturar.
+ */
+function abrirGrupo(url: string, panel: HTMLElement): void {
+  let ventana: Window | null = null;
+  try {
+    ventana = window.open(url, '_blank');
+    if (ventana) ventana.opener = null;
+  } catch {
+    ventana = null;
+  }
+
+  if (!ventana) panel.classList.add('renaser-grupo-bloqueado');
 }
 
 function panelConEntrada(
@@ -303,10 +342,13 @@ function panelConEntrada(
       Así la tienes en la puerta aunque te quedes sin datos.</p>
     <p class="renaser-sesion">${escapar(datos.sesion)}</p>
     <div class="renaser-acciones">
-      <a class="renaser-boton" href="${escapar(enlace)}">Abrir mi entrada</a>
-      ${config.grupoWhatsapp ? `<a class="renaser-boton renaser-secundario" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Grupo de WhatsApp ↗</a>` : ''}
+      ${config.grupoWhatsapp ? `<a class="renaser-boton renaser-grupo" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Entrar al grupo de WhatsApp ↗</a>` : ''}
+      <a class="renaser-boton renaser-secundario" href="${escapar(enlace)}">Abrir mi entrada</a>
     </div>
-    <p class="renaser-nota">También te la enviamos al correo que dejaste.</p>`;
+    <p class="renaser-aviso-grupo">
+      <strong>Entra al grupo:</strong> ahí te decimos el lugar exacto y la hora de la sesión.
+    </p>
+    <p class="renaser-nota">Tu entrada también te llega al correo que dejaste.</p>`;
 }
 
 /**
@@ -319,7 +361,8 @@ function panelSinEntrada(datos: { nombre: string }, config: ConfigRegistro): str
     <h3>Ya estás dentro, ${escapar(primerNombre(datos.nombre))}</h3>
     <p class="renaser-captura">Te enviamos tu código QR al correo que dejaste.
       Guárdalo: es lo que te deja entrar.</p>
-    ${config.grupoWhatsapp ? `<div class="renaser-acciones"><a class="renaser-boton" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Grupo de WhatsApp ↗</a></div>` : ''}`;
+    ${config.grupoWhatsapp ? `<div class="renaser-acciones"><a class="renaser-boton renaser-grupo" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Entrar al grupo de WhatsApp ↗</a></div>` : ''}
+    <p class="renaser-aviso-grupo"><strong>Entra al grupo:</strong> ahí te decimos el lugar y la hora.</p>`;
 }
 
 // ----------------------------------------------------------------- piezas del formulario
