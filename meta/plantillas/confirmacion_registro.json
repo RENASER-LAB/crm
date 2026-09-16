@@ -1,0 +1,27 @@
+{
+  "name": "confirmacion_registro",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, registramos tu inscripción a {{2}} del {{3}}.\n¿Confirmas tu asistencia?",
+      "example": {
+        "body_text": [
+          ["María", "Congreso IA 2026", "12 de marzo"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        { "type": "QUICK_REPLY", "text": "Confirmo" },
+        { "type": "QUICK_REPLY", "text": "No podré" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "name": "ubicacion_evento",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, te compartimos la ubicación de {{2}}.\nEnseguida recibes el punto exacto en el mapa.",
+      "example": {
+        "body_text": [
+          ["María", "Congreso IA 2026"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    }
+  ]
+}

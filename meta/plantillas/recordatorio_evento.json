@@ -1,0 +1,20 @@
+{
+  "name": "recordatorio_evento",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, te recordamos que {{2}} comienza en {{3}}.\nTe esperamos en {{4}}.",
+      "example": {
+        "body_text": [
+          ["María", "Congreso IA 2026", "2 horas", "Centro de Convenciones Lima"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    }
+  ]
+}

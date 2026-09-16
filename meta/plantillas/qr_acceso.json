@@ -1,0 +1,27 @@
+{
+  "name": "qr_acceso",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "HEADER",
+      "format": "IMAGE",
+      "example": {
+        "header_handle": ["REEMPLAZAR_POR_EL_HANDLE_DE_LA_IMAGEN"]
+      }
+    },
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, este es tu código de acceso para {{2}}.\nPreséntalo en la entrada el día del evento.",
+      "example": {
+        "body_text": [
+          ["María", "Congreso IA 2026"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    }
+  ]
+}
