@@ -277,18 +277,23 @@ automáticamente en vez de mirar el log a ojo.
 
 ## 9. Qué necesita P1 de P2
 
-Tres puertos **no están en `contracts/`**. Están declarados en `shared/ports/` marcados como
-`PROPUESTA P1` y hay un stand-in temporal de cada uno en `devsupport/`, que **se apaga solo**
-en cuanto P2 registre el bean real (`@ConditionalOnMissingBean` desde una auto-configuración).
+**Ya no falta ninguno.** Los tres puertos que P1 propuso —declarados en `shared/ports/` y fuera
+de `contracts/`— tienen implementación real desde el 16/09/2026:
 
-| Puerto | Qué resuelve | Sin él |
+| Puerto | Qué resuelve | Implementación real |
 |---|---|---|
-| `MessagingContextSource` | Teléfono y nombre para poder enviar; `telefono → asistente` para el inbound; el `contexto` del agente | La agenda no sabe a quién escribir y el inbound no resuelve la persona |
-| `TicketAssetSource` | El PNG del QR por `ticketId` | `qr_acceso` no puede salir (y **no** se manda sin imagen) |
-| `AgentActionSink` | Validar y ejecutar las `acciones[]` que propone el modelo | Las acciones se registran y no se ejecutan — que es lo correcto mientras tanto |
+| `MessagingContextSource` | Teléfono y nombre para poder enviar; `telefono → asistente` para el inbound; el `contexto` del agente | `attendee/DominioMessagingContextSource` |
+| `TicketAssetSource` | El PNG del QR por `ticketId` | `ticketing/QrTicketAssetSource` |
+| `AgentActionSink` | Validar y ejecutar las `acciones[]` que propone el modelo | `attendee/AccionesAgenteNoCableadas` |
 
-De los puertos que sí están en el contrato ya no falta ninguno: P2 entregó `PolicyGateImpl` y
-`VaultEventConfigSource` el 15/09/2026, y los stand-in de P1 para esos dos se apagaron solos.
+Y los del contrato tampoco: `PolicyGateImpl` y `VaultEventConfigSource` llegaron el 15/09/2026.
+
+> **Los stand-in de `devsupport/` siguen existiendo, y a propósito.** Los dos primeros pasaron
+> de `@ConditionalOnMissingBean` a `@Primary`, así que en `dev`/`demo`/`test` sigue mandando el
+> de memoria: el harness de la demo fabrica contextos que no están en ninguna tabla, y varios IT
+> de P1 mueven el estado de la inscripción a mano para ejercitar las reglas de supresión. Fuera
+> de esos tres perfiles no se cargan y manda la implementación real. Es deuda reconocida: cuando
+> esos IT dejen de necesitar el registro en memoria, vuelven a apagarse solos.
 
 > **Hueco detectado en el vault:** `vault/eventos/<slug>.md` **no declara ids de día**, pero
 > los eventos de dominio viajan con `diaEventoId`. El stand-in los deriva con
@@ -391,7 +396,7 @@ Y ahora sí, la aplicación:
 
 ```bash
 set -a; . ./.env; set +a
-./mvnw -Djava.version=21 spring-boot:run -Dspring-boot.run.profiles=demo,meta
+./mvnw -Djava.version=21 spring-boot:run -Dspring-boot.run.profiles=dev,meta
 ```
 
 **Las dos partes del comando importan, y no son cosmética:**
@@ -399,13 +404,20 @@ set -a; . ./.env; set +a
 - `set -a; . ./.env; set +a` — **Spring no lee `.env`.** No hay dotenv en el `pom.xml`: las
   variables tienen que estar exportadas en el entorno o las credenciales llegan vacías y
   `CanalConfig` se niega a arrancar.
-- `demo,meta` y no `meta` a secas — los stand-in de P2 están anotados
-  `@Profile({"dev","demo","test"})`. Con `meta` solo, no hay `MessagingContextSource` y el
-  arranque muere con `Parameter 1 of constructor in PuenteAgente required a bean of type
-  MessagingContextSource`. El orden importa: `meta` va al final para que su
-  `proveedor: meta` gane sobre el `fake` de `demo`.
+- `dev,meta`, y `dev` no es opcional: `Ed25519TicketSigner` sólo genera el par de claves solo
+  en `dev` o `test`, y fuera de ahí exige `TICKET_PRIVATE_KEY`/`TICKET_PUBLIC_KEY`. `dev` trae
+  además el harness de demo (`@Profile({"dev","demo"})`). El orden importa: `meta` va al final
+  para que su `proveedor: meta` gane sobre el `fake` de `dev`.
 
-Cuando P2 entregue el `MessagingContextSource` real, `meta` solo bastará.
+> **`demo,meta` no arranca**, aunque parezca la combinación natural: `demo` no está en la lista
+> de perfiles que generan el par de claves y el arranque muere con
+> `Faltan TICKET_PRIVATE_KEY/TICKET_PUBLIC_KEY`.
+
+**En producción**, sin perfil: `MessagingContextSource` ya no es un obstáculo —P2 entregó
+`DominioMessagingContextSource` el 16/09/2026 y los stand-in de `devsupport/` no se cargan
+fuera de `dev`/`demo`/`test`—, pero hay que aportar el par de claves del ticket a mano. Es
+deliberado de P2: una clave generada al vuelo en producción invalidaría todos los QR ya
+repartidos en el siguiente reinicio.
 
 Manda `hello_world` a un número validado y responde desde el teléfono: la respuesta tiene que
 aparecer como `whatsapp.inbound.received` en el log y como fila en `whatsapp_inbox`.
