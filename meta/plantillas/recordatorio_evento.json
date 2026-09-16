@@ -5,7 +5,7 @@
   "components": [
     {
       "type": "BODY",
-      "text": "Hola {{1}}, te recordamos que {{2}} comienza en {{3}}.\nTe esperamos en {{4}}.",
+      "text": "Hola {{1}}, te recordamos que {{2}} comienza en {{3}}.\nLa cita es en {{4}}. Te esperamos.",
       "example": {
         "body_text": [
           ["María", "Congreso IA 2026", "2 horas", "Centro de Convenciones Lima"]

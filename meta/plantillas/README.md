@@ -22,6 +22,18 @@ contrato (`CONFIRMO` y `NO_PODRE`).
 **Y porque así se repiten.** Crear una cuenta nueva, o rehacerlas tras un rechazo, es volver a
 lanzar el mismo comando.
 
+## Reglas de Meta que rechazan al crear, antes de cualquier revisión
+
+Estas no esperan a un revisor humano: la API responde con un error en el acto.
+
+- **Una variable no puede abrir ni cerrar el cuerpo.** Y un signo de puntuación detrás no cuenta:
+  `Te esperamos en {{4}}.` fue rechazado con *«Las variables no pueden estar al principio ni al
+  final de la plantilla»*. Tiene que haber palabras después. Por eso `recordatorio_evento` dice
+  «La cita es en {{4}}. Te esperamos.» en vez de terminar con la sede.
+- **El pie no admite variables** y se queda en 60 caracteres. El nuestro usa 51.
+- **El texto de un botón de respuesta rápida pierde el guion bajo** sin avisar: se escribe
+  `NO_PODRE` y se guarda `NOPODRE`.
+
 ## Crearlas
 
 Las tres de solo texto van directas:
