@@ -260,9 +260,21 @@ class ContratoYRobustezIT extends PruebaDeIntegracion {
 
     // ------------------------------------------------------------------ privacidad
 
-    /** Ni la lista ni el detalle pueden devolver el número completo. */
+    /**
+     * La consola devuelve el número completo <b>y</b> el enmascarado.
+     *
+     * <p>Antes esta prueba exigía lo contrario: que el completo no saliera nunca. Se cambió por
+     * decisión de producto —quien atiende en la puerta necesita llamar o escribir al asistente, y
+     * enmascarado no puede—. El enmascarado se conserva porque lo usa cualquier vista que no sea
+     * la consola interna.
+     *
+     * <p><b>De qué depende que esto sea aceptable:</b> de que {@code /api/asistentes} esté detrás
+     * del basic_auth de Caddy. Una prueba no puede comprobar eso —vive fuera de la aplicación—,
+     * así que queda escrito aquí: si el panel se sirve sin clave, esta API publica los teléfonos
+     * de todos los inscritos en Internet.
+     */
     @Test
-    void elTelefonoCompletoNoSaleNuncaPorLaApi() throws Exception {
+    void elTelefonoCompletoSaleParaLaConsolaInterna() throws Exception {
         Evento evento = crearEvento("congreso", 15, 4);
         DiaEvento dia = crearDiaFuturo(evento);
         Asistente ana = alta(evento, dia, "+51999888777");
@@ -278,7 +290,9 @@ class ContratoYRobustezIT extends PruebaDeIntegracion {
                 .andReturn().getResponse().getContentAsString();
 
         for (String cuerpo : List.of(lista, detalle, filtrada)) {
-            assertThat(cuerpo).doesNotContain("+51999888777", "999888777");
+            assertThat(cuerpo).contains("+51999888777");
+            // El enmascarado sigue viajando: si desapareciera, cualquier vista que hoy lo pinta
+            // pasaría a enseñar el número entero sin que nadie lo decidiera.
             assertThat(cuerpo).contains("+51 9** *** 777");
         }
     }

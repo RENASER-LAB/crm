@@ -29,6 +29,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Sin estas dos, el runner usa el JDK que trae por defecto y `./mvnw`
+      # muere con «release version 25 not supported» antes de compilar nada.
+      # Las versiones son las mismas que usa el Dockerfile: si una sube, sube
+      # la otra, o lo que se prueba aqui deja de ser lo que se despliega.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: crm-ui/package-lock.json
+
       - name: Pruebas
         run: |
           npm --prefix crm-ui ci
