@@ -1,5 +1,5 @@
 {
-  "name": "qr_acceso",
+  "name": "entrada_evento",
   "language": "es",
   "category": "UTILITY",
   "components": [
@@ -7,7 +7,9 @@
       "type": "HEADER",
       "format": "IMAGE",
       "example": {
-        "header_handle": ["REEMPLAZAR_POR_EL_HANDLE_DE_LA_IMAGEN"]
+        "header_handle": [
+          "REEMPLAZAR_POR_EL_HANDLE_DE_LA_IMAGEN"
+        ]
       }
     },
     {
@@ -15,7 +17,10 @@
       "text": "Hola {{1}}, aquí tienes tu entrada para {{2}}.\nMuéstrala en la puerta el día del evento.",
       "example": {
         "body_text": [
-          ["María", "Congreso IA 2026"]
+          [
+            "María",
+            "Congreso IA 2026"
+          ]
         ]
       }
     },

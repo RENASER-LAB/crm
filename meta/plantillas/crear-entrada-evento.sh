@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Crea la plantilla qr_acceso, que es la unica con cabecera de imagen.
+# Crea la plantilla entrada_evento, que es la unica con cabecera de imagen.
 #
 # Meta exige una imagen de MUESTRA subida antes de crear la plantilla, y la
 # referencia por un identificador opaco ("handle"). Son tres pasos encadenados:
@@ -9,13 +9,13 @@
 # cada mensaje lleva el QR real de esa persona, que sube
 # CloudApiWhatsAppGateway.sendTemplateConImagen() en cada envio.
 #
-#   Uso:  bash meta/plantillas/crear-qr-acceso.sh [ruta-del-png]
+#   Uso:  bash meta/plantillas/crear-entrada-evento.sh [ruta-del-png]
 #   Por defecto: muestra-qr.png en la raiz del repositorio.
 
 set -euo pipefail
 
 IMAGEN="${1:-muestra-qr.png}"
-PLANTILLA="meta/plantillas/qr_acceso.json"
+PLANTILLA="meta/plantillas/entrada_evento.json"
 API="https://graph.facebook.com/v23.0"
 
 [ -f "$IMAGEN" ]    || { echo "No encuentro la imagen: $IMAGEN"; exit 1; }

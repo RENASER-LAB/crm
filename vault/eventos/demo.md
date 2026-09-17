@@ -15,7 +15,7 @@ plantillas:
   confirmacion: confirmacion_registro
   recordatorio: recordatorio_evento
   ubicacion: ubicacion_evento
-  qr: qr_acceso
+  qr: entrada_evento
   encuesta: encuesta_post_evento
 ---
 Evento de prueba con offsets en **minutos** para reproducir el ciclo completo ante el jurado.

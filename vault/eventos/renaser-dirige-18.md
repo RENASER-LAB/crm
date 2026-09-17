@@ -18,7 +18,7 @@ plantillas:
   confirmacion: confirmacion_registro
   recordatorio: recordatorio_evento
   ubicacion: ubicacion_evento
-  qr: qr_acceso
+  qr: entrada_evento
   encuesta: encuesta_post_evento
 ---
 Dirijo mucho. ¿Qué está dirigiéndome a mí?
