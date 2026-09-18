@@ -15,6 +15,14 @@ export const routes: Routes = [
     loadComponent: () => import('./features/metrics/metrics-panel').then((m) => m.MetricsPanel),
   },
   {
+    // Monitor de WhatsApp. Un numero en la Cloud API de Meta no tiene bandeja de
+    // entrada: esta pantalla es la unica forma de leer lo que escribe la gente.
+    // Va detras del basic_auth de Caddy, como /asistentes y /metricas.
+    path: 'conversaciones',
+    loadComponent: () =>
+      import('./features/conversations/conversation-list').then((m) => m.ConversationList),
+  },
+  {
     path: 'ajustes',
     loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),
   },
