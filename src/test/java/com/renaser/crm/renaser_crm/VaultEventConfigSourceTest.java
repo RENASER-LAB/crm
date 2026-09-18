@@ -29,7 +29,7 @@ class VaultEventConfigSourceTest extends PruebaDeIntegracion {
         assertThat(config.encuestaPostMin()).isEqualTo(1);
         assertThat(config.topeMensajesDia()).isEqualTo(6);
         assertThat(config.plantillas().confirmacion()).isEqualTo("confirmacion_registro");
-        assertThat(config.plantillas().qr()).isEqualTo("qr_acceso");
+        assertThat(config.plantillas().qr()).isEqualTo("entrada_evento");
         assertThat(config.dias()).hasSize(1);
         assertThat(config.dias().getFirst().fecha()).isEqualTo(LocalDate.of(2026, 9, 16));
         assertThat(config.dias().getFirst().inicio()).isEqualTo(LocalTime.of(10, 0));
