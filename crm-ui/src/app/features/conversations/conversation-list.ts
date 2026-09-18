@@ -336,6 +336,9 @@ export class ConversationList {
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
 
+  /** La petición de lista en vuelo, para poder cancelarla si llega otra. */
+  private enVuelo: AbortController | null = null;
+
   constructor() {
     void this.cargarLista();
 
@@ -346,7 +349,10 @@ export class ConversationList {
       const id = this.abiertaId();
       if (id) void this.cargarHilo(id);
     }, REFRESCO_MS);
-    inject(DestroyRef).onDestroy(() => clearInterval(reloj));
+    inject(DestroyRef).onDestroy(() => {
+      clearInterval(reloj);
+      this.enVuelo?.abort();
+    });
 
     // Al cambiar la búsqueda se recarga, sin esperar al siguiente sondeo.
     effect(() => {
@@ -387,16 +393,32 @@ export class ConversationList {
   }
 
   private async cargarLista(): Promise<void> {
+    // Cancela la petición anterior si sigue en vuelo. Sin esto, escribir en el buscador
+    // o un sondeo que se solapa dejan varias peticiones compitiendo, y gana la que llegue
+    // última —que no tiene por qué ser la del texto que hay en pantalla—.
+    this.enVuelo?.abort();
+    const corte = new AbortController();
+    this.enVuelo = corte;
+
     try {
       const q = this.busqueda().trim();
       const url = `/api/conversaciones${q ? `?q=${encodeURIComponent(q)}` : ''}`;
-      const r = await fetch(url);
+      const r = await fetch(url, { signal: corte.signal });
       if (!r.ok) throw new Error(String(r.status));
       const datos = (await r.json()) as { items: Resumen[] };
       this.resumenes.set(datos.items ?? []);
       this.error.set(null);
-    } catch {
-      this.error.set('No pudimos cargar las conversaciones. Reintentando…');
+    } catch (e) {
+      // Una cancelación nuestra no es un fallo: no se avisa de nada.
+      if (e instanceof DOMException && e.name === 'AbortError') {
+        return;
+      }
+      // Un sondeo que falla con datos ya en pantalla tampoco merece un aviso rojo: pasa
+      // cada vez que se redespliega y el siguiente intento, doce segundos después, lo
+      // arregla solo. El aviso queda para cuando no hay nada que enseñar.
+      if (this.resumenes().length === 0) {
+        this.error.set('No pudimos cargar las conversaciones. Reintentando…');
+      }
     } finally {
       this.cargando.set(false);
     }
