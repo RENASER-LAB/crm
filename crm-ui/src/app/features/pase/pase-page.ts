@@ -52,7 +52,7 @@ interface IntakeResponse {
 }
 
 /** Número del bot de WhatsApp para recibir confirmaciones de asistencia. */
-const BOT_WHATSAPP_NUMERO = '51913409458';
+const BOT_WHATSAPP_NUMERO = '51928439930';
 const PREFIJO_PAIS = '+51';
 const CONSENTIMIENTO_VERSION = '2026-09-v1';
 const CONSENTIMIENTO_TEXTO =

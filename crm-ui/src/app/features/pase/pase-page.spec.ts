@@ -21,7 +21,7 @@ describe('PasePage · enlace WhatsApp del bot y sesiones', () => {
       nombre: 'Luis Rodrigo Pérez',
     });
 
-    expect(url).toContain('https://wa.me/51913409458?text=');
+    expect(url).toContain('https://wa.me/51928439930?text=');
     expect(url).toContain(
       encodeURIComponent('¡Hola! Ya completé mi registro para Poder Creador · Sáb 19. Mi nombre es Luis Rodrigo Pérez.'),
     );
