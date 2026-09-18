@@ -1,0 +1,32 @@
+{
+  "name": "encuesta_post_evento",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, gracias por acompañarnos en {{2}}.\nCuéntanos qué te pareció: nos toma menos de un minuto.",
+      "example": {
+        "body_text": [
+          ["María", "Congreso IA 2026"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        {
+          "type": "FLOW",
+          "text": "Dar mi opinión",
+          "flow_id": "REEMPLAZAR_POR_EL_FLOW_ID",
+          "flow_action": "navigate",
+          "navigate_screen": "FEEDBACK_EVENTO"
+        }
+      ]
+    }
+  ]
+}

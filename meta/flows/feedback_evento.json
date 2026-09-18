@@ -48,7 +48,7 @@
                 "type": "Footer",
                 "label": "Enviar",
                 "on-click-action": {
-                  "type": "complete",
+                  "name": "complete",
                   "payload": {
                     "calificacion": "${form.calificacion}",
                     "bien": "${form.bien}",
