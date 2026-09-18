@@ -51,8 +51,8 @@ interface IntakeResponse {
   tickets?: TicketApi[];
 }
 
-/** El grupo lleva la dirección y la hora, que la entrada todavía no transporta. */
-const GRUPO_WHATSAPP = 'https://chat.whatsapp.com/Iv7mSfpqyr716Vd9b6JGB3';
+/** Número del bot de WhatsApp para recibir confirmaciones de asistencia. */
+const BOT_WHATSAPP_NUMERO = '51913409458';
 const PREFIJO_PAIS = '+51';
 const CONSENTIMIENTO_VERSION = '2026-09-v1';
 const CONSENTIMIENTO_TEXTO =
@@ -81,13 +81,13 @@ const CONSENTIMIENTO_TEXTO =
           </p>
 
           <div class="avisoGrupo">
-            <strong>Entra al grupo de WhatsApp.</strong> Ahí te decimos el local y la hora
-            exacta de la sesión.
+            <strong>Confirma tu asistencia por WhatsApp.</strong> Haz clic abajo para enviar tu
+            mensaje de confirmación a nuestro bot y asegurar tu lugar.
           </div>
 
           <div class="acciones">
-            <a class="boton grupo" [href]="grupo" target="_blank" rel="noopener">
-              Unirme al grupo de WhatsApp
+            <a class="boton grupo" [href]="enlaceWhatsApp(e)" target="_blank" rel="noopener">
+              Confirmar asistencia por WhatsApp
             </a>
             <a class="boton secundario" [href]="e.enlace">Abrir mi entrada en una página</a>
           </div>
@@ -114,7 +114,9 @@ const CONSENTIMIENTO_TEXTO =
               <span>Sesión</span>
               <select name="sesion" [value]="slug()" (change)="elegir($event)" required>
                 @for (ev of eventos(); track ev.slug) {
-                  <option [value]="ev.slug">{{ ev.nombre }} · {{ dia(primerDia(ev)) }}</option>
+                  <option [value]="ev.slug" [disabled]="sesionCerrada(ev)">
+                    {{ ev.nombre }} · {{ dia(primerDia(ev)) }}{{ sesionCerrada(ev) ? ' (Cerrado)' : '' }}
+                  </option>
                 }
               </select>
             </label>
@@ -334,7 +336,6 @@ export class PasePage {
   private readonly sanitizer = inject(DomSanitizer);
 
   readonly textoConsentimiento = CONSENTIMIENTO_TEXTO;
-  readonly grupo = GRUPO_WHATSAPP;
 
   protected readonly eventos = signal<EventoApi[]>([]);
   protected readonly cargando = signal(true);
@@ -381,6 +382,20 @@ export class PasePage {
     return ev.dias?.[0]?.fecha ?? '';
   }
 
+  /** Detecta si una sesión ya pasó según la fecha local (America/Lima). */
+  protected sesionCerrada(ev: EventoApi): boolean {
+    const fecha = this.primerDia(ev);
+    if (!fecha) return false;
+    const hoy = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+    return fecha < hoy;
+  }
+
+  /** Enlace para enviar mensaje de confirmación al bot de WhatsApp. */
+  protected enlaceWhatsApp(e: { sesion: string; nombre: string }): string {
+    const texto = `¡Hola! Ya completé mi registro para ${e.sesion}. Mi nombre es ${e.nombre}.`;
+    return `https://wa.me/${BOT_WHATSAPP_NUMERO}?text=${encodeURIComponent(texto)}`;
+  }
+
   protected valor(e: Event): string {
     return (e.target as HTMLInputElement).value;
   }
@@ -402,7 +417,8 @@ export class PasePage {
       // una opción que fallaría al enviar.
       const conDias = lista.filter((ev) => ev.dias?.length);
       this.eventos.set(conDias);
-      if (conDias.length) this.slug.set(conDias[0].slug);
+      const primeraAbierta = conDias.find((ev) => !this.sesionCerrada(ev)) ?? conDias[0];
+      if (primeraAbierta) this.slug.set(primeraAbierta.slug);
     } catch {
       this.error.set('No pudimos cargar las sesiones. Recarga la página en un momento.');
     } finally {
@@ -450,19 +466,27 @@ export class PasePage {
       });
 
       if (!r.ok) {
-        // A quien se inscribe se le da un mensaje amable, pero el motivo real del
-        // backend —`application/problem+json`, con el campo `detail`— va a la
-        // consola. Sin esto, un 400 por un nombre de campo equivocado se ve igual
-        // que un evento cerrado, y diagnosticarlo cuesta media hora.
         const cuerpo = await r.text().catch(() => '');
         let detalle = cuerpo;
+        let codigo: string | undefined;
         try {
-          detalle = (JSON.parse(cuerpo) as { detail?: string }).detail ?? cuerpo;
+          const parsed = JSON.parse(cuerpo) as { detail?: string; message?: string; code?: string };
+          detalle = parsed.detail ?? parsed.message ?? cuerpo;
+          codigo = parsed.code;
         } catch {
           /* no era JSON: sirve el texto crudo */
         }
-        console.error('intake %d: %s', r.status, detalle);
-        throw new Error(`HTTP ${r.status}`);
+        console.error('intake %d (%s): %s', r.status, codigo, detalle);
+        if (codigo === 'REGISTRO_CERRADO') {
+          throw new Error('registro-cerrado');
+        }
+        if (codigo === 'SUPRIMIDO') {
+          throw new Error('suprimido');
+        }
+        if (codigo === 'SIN_CONSENTIMIENTO') {
+          throw new Error('sin-consentimiento');
+        }
+        throw new Error(detalle || `HTTP ${r.status}`);
       }
 
       const datos = (await r.json()) as IntakeResponse;
@@ -486,11 +510,25 @@ export class PasePage {
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : '';
-      this.error.set(
-        msg === 'sin-ticket'
-          ? 'Tu inscripción quedó registrada, pero no pudimos generar el QR. Escríbenos por WhatsApp.'
-          : 'No pudimos completar tu inscripción. Revisa tus datos y vuelve a intentarlo.',
-      );
+      if (msg === 'registro-cerrado') {
+        this.error.set(
+          'El registro para esta sesión ya cerró. Elige otra fecha o contáctanos por WhatsApp.',
+        );
+      } else if (msg === 'suprimido') {
+        this.error.set(
+          'Este número pidió no recibir más mensajes. Escríbenos por WhatsApp si quieres volver a activarlo.',
+        );
+      } else if (msg === 'sin-consentimiento') {
+        this.error.set('Necesitamos tu autorización para enviarte la entrada.');
+      } else if (msg === 'sin-ticket') {
+        this.error.set(
+          'Tu inscripción quedó registrada, pero no pudimos generar el QR. Escríbenos por WhatsApp.',
+        );
+      } else {
+        this.error.set(
+          'No pudimos completar tu inscripción. Revisa tus datos y vuelve a intentarlo.',
+        );
+      }
     } finally {
       this.enviando.set(false);
     }
