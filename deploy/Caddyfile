@@ -15,7 +15,10 @@
 	#                             pediría contraseña nada más abrirlo.
 	#   /entrada                  es el enlace del correo; con clave no abre.
 	#   /api/intake, /ajustes     el registro desde la landing y los ajustes.
-	@interno path /asistentes* /metricas* /api/asistentes*
+	# `/api/eventos/*/metricas` va aparte porque `/metricas*` NO lo cubre: el
+	# matcher de Caddy es prefijo desde la raiz, no subcadena, y esa ruta empieza
+	# por `/api`. Sin esta linea, las metricas por evento quedaban abiertas.
+	@interno path /asistentes* /metricas* /api/asistentes* /api/eventos/*/metricas
 	basic_auth @interno {
 		puerta {$PANEL_HASH}
 	}

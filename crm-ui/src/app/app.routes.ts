@@ -31,5 +31,13 @@ export const routes: Routes = [
     data: { fullscreen: true },
     loadComponent: () => import('./features/entrada/entrada-page').then((m) => m.EntradaPage),
   },
+  {
+    // Saca tu entrada. El enlace que se reparte por WhatsApp: publica, sin barra
+    // de navegacion y con paleta clara fijada, porque la abre gente de fuera
+    // desde el movil y el QR necesita contraste.
+    path: 'pase',
+    data: { fullscreen: true },
+    loadComponent: () => import('./features/pase/pase-page').then((m) => m.PasePage),
+  },
   { path: '**', redirectTo: 'asistentes' },
 ];
