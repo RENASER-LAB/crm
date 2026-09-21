@@ -22,7 +22,7 @@
         {
           "type": "FLOW",
           "text": "Dar mi opinión",
-          "flow_id": "REEMPLAZAR_POR_EL_FLOW_ID",
+          "flow_id": "2115483679178689",
           "flow_action": "navigate",
           "navigate_screen": "FEEDBACK_EVENTO"
         }
