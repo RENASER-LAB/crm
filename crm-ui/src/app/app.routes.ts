@@ -47,5 +47,28 @@ export const routes: Routes = [
     data: { fullscreen: true },
     loadComponent: () => import('./features/pase/pase-page').then((m) => m.PasePage),
   },
+  {
+    // Las tres paginas legales. Publicas y sin barra de navegacion: las abre
+    // gente de fuera —y el revisor de Meta, que exige una URL de politica de
+    // privacidad y otra de eliminacion de datos para publicar la App—.
+    //
+    // Van aqui, ANTES del comodin: `**` redirige a /asistentes, que esta detras
+    // del basic_auth de Caddy. Una ruta legal declarada despues pediria
+    // contrasena, que es justo lo contrario de lo que tiene que hacer.
+    path: 'privacidad',
+    data: { fullscreen: true },
+    loadComponent: () => import('./features/legal/privacidad-page').then((m) => m.PrivacidadPage),
+  },
+  {
+    path: 'terminos',
+    data: { fullscreen: true },
+    loadComponent: () => import('./features/legal/terminos-page').then((m) => m.TerminosPage),
+  },
+  {
+    path: 'eliminacion-datos',
+    data: { fullscreen: true },
+    loadComponent: () =>
+      import('./features/legal/eliminacion-datos-page').then((m) => m.EliminacionDatosPage),
+  },
   { path: '**', redirectTo: 'asistentes' },
 ];
