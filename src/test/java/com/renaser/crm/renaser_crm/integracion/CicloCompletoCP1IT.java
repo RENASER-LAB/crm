@@ -156,7 +156,7 @@ class CicloCompletoCP1IT extends PruebaDeIntegracion {
                 "recordatorio_evento",
                 "recordatorio_evento",
                 "ubicacion_evento",
-                "qr_acceso",
+                "entrada_evento",
                 "encuesta_post_evento");
     }
 
@@ -227,13 +227,13 @@ class CicloCompletoCP1IT extends PruebaDeIntegracion {
         publicador.publishEvent(new TicketEmitido(asistenteId, inminente.getId(), UUID.randomUUID()));
 
         EnvioProgramadoEntity qr = filas().stream()
-                .filter(f -> f.getPlantilla().equals("qr_acceso"))
+                .filter(f -> f.getPlantilla().equals("entrada_evento"))
                 .findFirst()
                 .orElseThrow();
         assertThat(qr.isTarde()).isTrue();
 
         worker.despachar();
-        assertThat(grabador.plantillasEnOrden()).contains("qr_acceso");
+        assertThat(grabador.plantillasEnOrden()).contains("entrada_evento");
     }
 
     // ------------------------------------------------------------------ utilidades

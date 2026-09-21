@@ -130,7 +130,7 @@ class AgendaServiceTest {
         agenda.programarQr(Fixtures.ASISTENTE, Fixtures.DIA, ticketId);
 
         EnvioProgramadoEntity qr = capturar(1).get(0);
-        assertThat(qr.getPlantilla()).isEqualTo("qr_acceso");
+        assertThat(qr.getPlantilla()).isEqualTo("entrada_evento");
         assertThat(qr.getOffsetMin()).isEqualTo(-30);
         assertThat(qr.getTicketId()).isEqualTo(ticketId);
         assertThat(qr.getSendAt()).isEqualTo(

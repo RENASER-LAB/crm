@@ -29,7 +29,7 @@ import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
  * Qué pasa cuando falta un dato que sólo puede dar P2.
  *
  * <p>Desde aquí no se distingue «esa persona no existe» de «el servicio de P2 está caído ahora
- * mismo». Dar por perdido un {@code qr_acceso} por lo segundo es alguien que se queda en la
+ * mismo». Dar por perdido un {@code entrada_evento} por lo segundo es alguien que se queda en la
  * puerta — así que se reintenta un número acotado de veces antes de declararlo fallido.
  */
 class EnvioEjecutorTest {
@@ -60,7 +60,7 @@ class EnvioEjecutorTest {
     void sinContextoSeDifiere() {
         given(contextos.loadForMessaging(any())).willReturn(Optional.empty());
 
-        EnvioEjecutor.Resultado resultado = ejecutor.ejecutar(fila("qr_acceso", 0));
+        EnvioEjecutor.Resultado resultado = ejecutor.ejecutar(fila("entrada_evento", 0));
 
         assertThat(resultado.estado()).isEqualTo(EstadoEnvio.DIFERIDO);
         assertThat(resultado.motivo()).contains("sin contexto");
@@ -72,20 +72,20 @@ class EnvioEjecutorTest {
     void agotadosLosIntentosSeDaPorFallido() {
         given(contextos.loadForMessaging(any())).willReturn(Optional.empty());
 
-        EnvioEjecutor.Resultado resultado = ejecutor.ejecutar(fila("qr_acceso", MAX_INTENTOS - 1));
+        EnvioEjecutor.Resultado resultado = ejecutor.ejecutar(fila("entrada_evento", MAX_INTENTOS - 1));
 
         assertThat(resultado.estado()).isEqualTo(EstadoEnvio.FALLIDO);
         assertThat(resultado.motivo()).contains("sin contexto");
     }
 
     @Test
-    @DisplayName("sin PNG del ticket se difiere: nunca se manda qr_acceso sin imagen")
+    @DisplayName("sin PNG del ticket se difiere: nunca se manda entrada_evento sin imagen")
     void sinPngElQrNoSaleNiSeDescarta() {
         given(contextos.loadForMessaging(any())).willReturn(Optional.of(Fixtures.contexto()));
         given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
         given(tickets.pngDeTicket(any())).willReturn(Optional.empty());
 
-        EnvioProgramadoEntity fila = fila("qr_acceso", 0);
+        EnvioProgramadoEntity fila = fila("entrada_evento", 0);
         fila.setTicketId(UUID.randomUUID());
 
         EnvioEjecutor.Resultado resultado = ejecutor.ejecutar(fila);
@@ -105,7 +105,7 @@ class EnvioEjecutorTest {
         given(mensajeria.enviar(any())).willReturn(
                 new ResultadoEnvio(ResultadoEnvio.Estado.ENVIADO, "wamid.OK", null, UUID.randomUUID()));
 
-        EnvioProgramadoEntity fila = fila("qr_acceso", 0);
+        EnvioProgramadoEntity fila = fila("entrada_evento", 0);
         fila.setTicketId(UUID.randomUUID());
 
         assertThat(ejecutor.ejecutar(fila).estado()).isEqualTo(EstadoEnvio.ENVIADO);
