@@ -13,7 +13,11 @@ cierre_registro_min: -180
 recordatorios_min: [1440, 120]
 qr_min: 1440
 encuesta_post_min: 120
-tope_mensajes_dia: 4
+# Sube de 4 a 8 el 21/09/2026. Con 4, la secuencia se cortaba sola el dia del
+# evento: el recordatorio de 2 h, la ubicacion y la entrada caen la misma
+# jornada, y cualquier respuesta del bot gastaba el cuarto. La auditoria de
+# produccion tenia 8 envios perdidos con motivo TOPE_DIARIO.
+tope_mensajes_dia: 8
 plantillas:
   confirmacion: confirmacion_registro
   recordatorio: recordatorio_evento
