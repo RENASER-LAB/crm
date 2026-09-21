@@ -57,6 +57,20 @@ public class MensajeEntity {
     @Column(name = "flow_datos")
     private String flowDatos;
 
+    /** Por que no salio: motivo del gate o error de Graph. Nulo si salio bien. */
+    @Column(name = "motivo")
+    private String motivo;
+
+    /**
+     * Instantanea de los parametros del envio, como JSON.
+     *
+     * <p>Se guarda al enviar y no se recalcula. {@code plantilla} no conserva el cuerpo de la
+     * plantilla —solo nombre, idioma, categoria y estado—, asi que reconstruir el texto al leer
+     * mostraria los datos de hoy y no los que recibio la persona.
+     */
+    @Column(name = "params")
+    private String params;
+
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn = Instant.now();
 
@@ -92,6 +106,18 @@ public class MensajeEntity {
 
     public void setDatos(String flowDatos) {
         this.flowDatos = flowDatos;
+    }
+
+    public void setEstado(String estado) {
+        this.estado = estado;
+    }
+
+    public void setMotivo(String motivo) {
+        this.motivo = motivo;
+    }
+
+    public void setParams(String params) {
+        this.params = params;
     }
 
     public void setPlantilla(String plantilla) {

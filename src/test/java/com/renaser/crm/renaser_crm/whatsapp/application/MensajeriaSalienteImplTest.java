@@ -61,7 +61,8 @@ class MensajeriaSalienteImplTest {
         mensajeria = new MensajeriaSalienteImpl(gate,
                 proveedorDe(gateway),
                 conversaciones, outbox,
-                new CanalMetricas(new SimpleMeterRegistry()));
+                new CanalMetricas(new SimpleMeterRegistry()),
+                new tools.jackson.databind.ObjectMapper());
     }
 
     @Test

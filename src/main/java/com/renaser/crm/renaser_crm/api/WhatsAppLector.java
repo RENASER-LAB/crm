@@ -36,7 +36,7 @@ public class WhatsAppLector {
     /** Una fila de {@code crm.mensaje}, ya convertida a tipos de Java. */
     public record Fila(UUID id, UUID conversacionId, String direccion, String tipo, String texto,
                        String plantilla, String botonId, String flowId, String flowDatos,
-                       String estado, Instant creadoEn) {
+                       String estado, String motivo, String params, Instant creadoEn) {
     }
 
     /** Una fila de {@code crm.conversacion}. */
@@ -52,7 +52,7 @@ public class WhatsAppLector {
 
     private static final String COLUMNAS = """
             select id, conversacion_id, direccion, tipo, texto, plantilla,
-                   boton_id, flow_id, flow_datos, estado, creado_en
+                   boton_id, flow_id, flow_datos, estado, motivo, params, creado_en
             from crm.mensaje""";
 
     @PersistenceContext
@@ -108,7 +108,8 @@ public class WhatsAppLector {
     private Fila fila(Tuple t) {
         return new Fila(uuid(t.get(0)), uuid(t.get(1)), texto(t.get(2)), texto(t.get(3)),
                 texto(t.get(4)), texto(t.get(5)), texto(t.get(6)), texto(t.get(7)),
-                texto(t.get(8)), texto(t.get(9)), instante(t.get(10)));
+                texto(t.get(8)), texto(t.get(9)), texto(t.get(10)), texto(t.get(11)),
+                instante(t.get(12)));
     }
 
     private UUID uuid(Object v) {

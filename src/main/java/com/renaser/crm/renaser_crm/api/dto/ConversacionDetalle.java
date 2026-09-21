@@ -29,11 +29,23 @@ public record ConversacionDetalle(UUID id, String telefono, String telefonoEnmas
      * @param botonId   para {@code tipo=BOTON} el texto suele venir vacío y lo que lleva el
      *                  significado es esto ({@code CONFIRMO}, {@code NO_PODRE})
      * @param flowDatos JSON en crudo con las respuestas del formulario, para {@code tipo=FLOW}
-     * @param estado    sólo tiene sentido en los salientes: {@code ENCOLADO}, {@code ENVIADO},
-     *                  {@code ENTREGADO}, {@code LEIDO}, {@code FALLIDO}
+     * @param estado          sólo tiene sentido en los salientes. Es el vocabulario de
+     *                        {@code EstadoOutbox}, que viene tal cual del webhook de Meta:
+     *                        {@code ACEPTADO}, {@code SENT}, {@code DELIVERED}, {@code READ},
+     *                        {@code FAILED}, {@code RECHAZADO}, {@code SUPRIMIDO},
+     *                        {@code DIFERIDO}
+     * @param etiqueta        el nombre de la plantilla en cristiano, para la consola
+     * @param estadoLegible   el estado en cristiano, sin mejorarlo: un {@code ACEPTADO} se lee
+     *                        «Enviado» y no «Entregado»
+     * @param motivo          por qué no salió. Es el motivo del gate o el error de Graph —el
+     *                        {@code 131042} de facturación acaba aquí— y sólo viaja para quien
+     *                        ya está autenticado en el panel
+     * @param params          instantánea de los parámetros con los que se mandó la plantilla,
+     *                        como JSON. Se guardó al enviar: no se recalcula al leer
      */
     public record Mensaje(UUID id, String direccion, String tipo, String texto, String plantilla,
                           String botonId, String flowId, String flowDatos, String estado,
+                          String etiqueta, String estadoLegible, String motivo, String params,
                           Instant creadoEn) {
     }
 }

@@ -6,10 +6,12 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.whatsapp.config.CanalProperties;
 import com.renaser.crm.renaser_crm.whatsapp.domain.DireccionMensaje;
+import com.renaser.crm.renaser_crm.whatsapp.domain.EstadoOutbox;
 import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.ConversacionEntity;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.ConversacionRepository;
@@ -42,7 +44,13 @@ public class ConversacionService {
         this.propiedades = propiedades;
     }
 
-    @Transactional
+    /**
+     * {@code REQUIRES_NEW} por lo mismo que {@link #registrarSaliente}: el camino del agente
+     * entra aqui desde un {@code AFTER_COMMIT}. Si la conversacion hubiera que crearla en ese
+     * momento, la fila se descartaria y devolveriamos un id que no existe en la tabla — y el
+     * {@code mensaje} que se inserta despues reventaria contra la clave foranea.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public ConversacionEntity obtenerOCrear(String telefonoNormalizado) {
         return conversaciones.findByTelefonoNormalizado(telefonoNormalizado)
                 .orElseGet(() -> conversaciones.save(
@@ -79,9 +87,25 @@ public class ConversacionService {
         return conversacion;
     }
 
-    @Transactional
+    /**
+     * Registra lo que SI salio por el canal.
+     *
+     * <p><b>{@code REQUIRES_NEW} no es decorativo.</b> A este metodo se llega por dos caminos y
+     * solo uno funcionaba: el worker de la agenda es un {@code @Scheduled} normal y su fila se
+     * guardaba, pero la respuesta del agente entra desde
+     * {@code PuenteAgente}, que es un {@code @TransactionalEventListener(AFTER_COMMIT)}. Con
+     * {@code REQUIRED} la insercion se engancha a una transaccion que ya esta cerrando, se
+     * descarta <b>sin lanzar</b>, y el mensaje sale por WhatsApp pero no queda en la conversacion.
+     * Asi estuvo: el 21/09/2026 produccion tenia cinco textos del bot entregados en
+     * {@code whatsapp_outbox} y cero filas en {@code mensaje}.
+     *
+     * <p>El nombre de la plantilla va en {@code plantilla} y no en {@code flow_id}: son cosas
+     * distintas y mezclarlas dejaba la columna buena vacia, con lo que la consola no tenia nada
+     * que enseñar y caia al nombre del tipo, «PLANTILLA», para todas por igual.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void registrarSaliente(UUID conversacionId, TipoMensajeCanal tipo, String providerMessageId,
-                                  String texto, String plantilla) {
+                                  String texto, String plantilla, String paramsJson) {
         conversaciones.findById(conversacionId)
                 .ifPresent(c -> c.marcarSaliente(Instant.now()));
 
@@ -89,12 +113,43 @@ public class ConversacionService {
                 DireccionMensaje.SALIENTE, tipo);
         mensaje.setProviderMessageId(providerMessageId);
         mensaje.setTexto(texto);
-        mensaje.setFlowId(plantilla);
+        mensaje.setPlantilla(plantilla);
+        mensaje.setParams(paramsJson);
+        // ACEPTADO, no ENVIADO: Meta se hizo cargo. Que llegara o se leyera lo dira el webhook
+        // de estados, y hasta entonces afirmarlo seria inventar una entrega.
+        mensaje.setEstado(EstadoOutbox.ACEPTADO.name());
         mensajes.save(mensaje);
     }
 
-    /** Asocia la conversación con la persona una vez que P2 la resuelve. */
-    @Transactional
+    /**
+     * Registra lo que <b>no</b> salio, que es justo lo que antes desaparecia.
+     *
+     * <p>Un envio que corta el gate o que Graph rechaza no tiene {@code provider_message_id}, asi
+     * que no hay clave por la que unirlo con su fila del outbox al leer. Sin esta fila, un fallo
+     * de facturacion —el {@code 131042}— no aparece en ningun sitio de la conversacion y el
+     * equipo ve un hueco donde deberia ver un mensaje que no se pudo mandar.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void registrarSalienteNoEnviado(UUID conversacionId, TipoMensajeCanal tipo, String texto,
+                                           String plantilla, String paramsJson,
+                                           EstadoOutbox estado, String motivo) {
+        MensajeEntity mensaje = new MensajeEntity(UUID.randomUUID(), conversacionId,
+                DireccionMensaje.SALIENTE, tipo);
+        mensaje.setTexto(texto);
+        mensaje.setPlantilla(plantilla);
+        mensaje.setParams(paramsJson);
+        mensaje.setEstado(estado.name());
+        mensaje.setMotivo(motivo);
+        mensajes.save(mensaje);
+    }
+
+    /**
+     * Asocia la conversación con la persona una vez que P2 la resuelve.
+     *
+     * <p>{@code REQUIRES_NEW} por el mismo motivo que los de arriba: tambien se llama desde
+     * {@code MensajeriaSalienteImpl}, y ese camino puede venir de un {@code AFTER_COMMIT}.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void vincularAsistente(UUID conversacionId, UUID asistenteId) {
         conversaciones.findById(conversacionId)
                 .filter(c -> c.getAsistenteId() == null)

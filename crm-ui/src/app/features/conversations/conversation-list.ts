@@ -38,6 +38,14 @@ interface Mensaje {
   flowId: string | null;
   flowDatos: string | null;
   estado: string | null;
+  /** El nombre de la plantilla en cristiano. Lo traduce el backend, no la vista. */
+  etiqueta: string | null;
+  /** El estado en cristiano, y sin mejorarlo: «Enviado» no es «Entregado». */
+  estadoLegible: string | null;
+  /** Por qué no salió: motivo del gate o error de Graph. */
+  motivo: string | null;
+  /** Instantánea de los parámetros con los que se mandó la plantilla, como JSON. */
+  params: string | null;
   creadoEn: string;
 }
 
@@ -123,10 +131,10 @@ const REFRESCO_MS = 12_000;
 
           <ol class="mensajes">
             @for (m of d.mensajes; track m.id) {
-              <li [class.saliente]="m.direccion === 'SALIENTE'">
+              <li [class.saliente]="m.direccion === 'SALIENTE'" [class.fallido]="fallido(m)">
                 <div class="burbuja">
                   @if (m.plantilla) {
-                    <span class="etiqueta">plantilla · {{ m.plantilla }}</span>
+                    <span class="etiqueta">{{ m.etiqueta ?? m.plantilla }}</span>
                   }
                   @if (m.botonId) {
                     <span class="boton">✓ {{ legible(m.botonId) }}</span>
@@ -136,12 +144,20 @@ const REFRESCO_MS = 12_000;
                   } @else if (!m.botonId && !m.plantilla) {
                     <p class="texto vacio">{{ m.tipo ?? 'mensaje' }}</p>
                   }
+                  @if (m.params) {
+                    <p class="params">{{ parametros(m.params) }}</p>
+                  }
                   @if (m.flowDatos) {
                     <pre class="flow">{{ m.flowDatos }}</pre>
                   }
+                  @if (m.motivo) {
+                    <p class="motivo">{{ m.motivo }}</p>
+                  }
                   <span class="hora">
                     {{ m.creadoEn | date: 'short' }}
-                    @if (m.direccion === 'SALIENTE' && m.estado) { · {{ entrega(m.estado) }} }
+                    @if (m.direccion === 'SALIENTE' && m.estadoLegible) {
+                      · {{ m.estadoLegible }}
+                    }
                   </span>
                 </div>
               </li>
@@ -293,6 +309,27 @@ const REFRESCO_MS = 12_000;
     .texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
     .texto.vacio { color: #9ca3af; font-style: italic; }
 
+    /* Los parámetros con los que se mandó, tal como se guardaron al enviar. */
+    .params {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: #6b7280;
+      overflow-wrap: anywhere;
+    }
+
+    /* Un envío que no salió no puede parecerse a uno que sí. */
+    .fallido .burbuja {
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+    }
+
+    .motivo {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: #b42318;
+      overflow-wrap: anywhere;
+    }
+
     .flow {
       margin: 2px 0 0;
       padding: 6px 8px;
@@ -381,15 +418,26 @@ export class ConversationList {
     return limpio.charAt(0).toUpperCase() + limpio.slice(1);
   }
 
-  protected entrega(estado: string): string {
-    const mapa: Record<string, string> = {
-      ENCOLADO: 'en cola',
-      ENVIADO: 'enviado',
-      ENTREGADO: 'entregado',
-      LEIDO: 'leído',
-      FALLIDO: 'falló',
-    };
-    return mapa[estado] ?? estado.toLowerCase();
+  /**
+   * Aquí había un mapa propio con `ENCOLADO`, `ENTREGADO` y `LEIDO`, un vocabulario que el
+   * backend nunca escribió: los estados reales vienen del webhook de Meta (`ACEPTADO`, `SENT`,
+   * `DELIVERED`, `READ`, `FAILED`) más los del gate (`RECHAZADO`, `SUPRIMIDO`, `DIFERIDO`).
+   * Ninguno coincidía, así que todos caían al `?? estado.toLowerCase()`. La traducción vive
+   * ahora en el backend, en un único sitio, y la vista sólo la muestra.
+   */
+  protected fallido(m: Mensaje): boolean {
+    return m.direccion === 'SALIENTE'
+      && (m.estado === 'FAILED' || m.estado === 'RECHAZADO' || m.estado === 'SUPRIMIDO');
+  }
+
+  /** `["Ana","Dirige tu Vida"]` → `Ana · Dirige tu Vida`. Si no es JSON, se enseña crudo. */
+  protected parametros(params: string): string {
+    try {
+      const valores = JSON.parse(params) as unknown;
+      return Array.isArray(valores) ? valores.join(' · ') : params;
+    } catch {
+      return params;
+    }
   }
 
   private async cargarLista(): Promise<void> {

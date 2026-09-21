@@ -6,6 +6,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 import com.renaser.crm.renaser_crm.shared.ports.Decision;
 import com.renaser.crm.renaser_crm.shared.ports.PolicyGate;
@@ -41,17 +43,20 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
     private final ConversacionService conversaciones;
     private final OutboxRegistro outbox;
     private final CanalMetricas metricas;
+    private final ObjectMapper objectMapper;
 
     public MensajeriaSalienteImpl(PolicyGate policyGate,
                                   org.springframework.beans.factory.ObjectProvider<WhatsAppGateway> gateway,
                                   ConversacionService conversaciones,
                                   OutboxRegistro outbox,
-                                  CanalMetricas metricas) {
+                                  CanalMetricas metricas,
+                                  ObjectMapper objectMapper) {
         this.policyGate = policyGate;
         this.gateway = gateway;
         this.conversaciones = conversaciones;
         this.outbox = outbox;
         this.metricas = metricas;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -74,7 +79,7 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
             String providerMessageId = despachar(peticion);
             outbox.marcarAceptado(outboxId, providerMessageId);
             conversaciones.registrarSaliente(conversacion.getId(), tipoMensaje(peticion),
-                    providerMessageId, peticion.texto(), peticion.plantilla());
+                    providerMessageId, peticion.texto(), peticion.plantilla(), paramsJson(peticion));
             metricas.enviado(peticion.origen());
             log.info("whatsapp.outbound.sent to={} plantilla={} providerMessageId={}",
                     Telefono.enmascarar(peticion.telefono()), peticion.plantilla(), providerMessageId);
@@ -84,6 +89,11 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
 
         } catch (MetaApiException e) {
             outbox.marcarFallido(outboxId, e.getMessage());
+            // Tambien al historial: un 131042 que solo vive en el outbox es un hueco en la
+            // conversacion, y el equipo no tiene por que abrir psql para verlo.
+            conversaciones.registrarSalienteNoEnviado(conversacion.getId(), tipoMensaje(peticion),
+                    peticion.texto(), peticion.plantilla(), paramsJson(peticion),
+                    EstadoOutbox.FAILED, e.getMessage());
             metricas.fallido(peticion.origen());
             log.warn("whatsapp.outbound.failed to={} plantilla={} transitorio={} detalle={}",
                     Telefono.enmascarar(peticion.telefono()), peticion.plantilla(),
@@ -107,7 +117,7 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
             String id = canal().sendLocation(peticion.telefono(), ubicacion.lat(), ubicacion.lng(),
                     ubicacion.nombre());
             outbox.marcarAceptado(outboxId, id);
-            conversaciones.registrarSaliente(conversacionId, TipoMensajeCanal.UBICACION, id, null, null);
+            conversaciones.registrarSaliente(conversacionId, TipoMensajeCanal.UBICACION, id, null, null, null);
         } catch (MetaApiException e) {
             outbox.marcarFallido(outboxId, e.getMessage());
             log.warn("whatsapp.outbound.failed tipo=ubicacion to={} detalle={}",
@@ -147,6 +157,9 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
             case AUTORIZADO -> throw new IllegalStateException("decisión autorizada en la rama de rechazo");
         };
         UUID outboxId = outbox.registrarNoEnviado(peticion, conversacionId, estadoOutbox, textoMotivo(decision));
+        conversaciones.registrarSalienteNoEnviado(conversacionId, tipoMensaje(peticion),
+                peticion.texto(), peticion.plantilla(), paramsJson(peticion),
+                estadoOutbox, textoMotivo(decision));
         metricas.noEnviado(decision.resultado());
         log.info("whatsapp.outbound.suppressed to={} plantilla={} decision={} motivo={}",
                 Telefono.enmascarar(peticion.telefono()), peticion.plantilla(),
@@ -159,6 +172,24 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
             case AUTORIZADO -> throw new IllegalStateException("decisión autorizada en la rama de rechazo");
         };
         return new ResultadoEnvio(estado, null, textoMotivo(decision), outboxId);
+    }
+
+    /**
+     * Los parametros tal como se mandaron, para poder enseñar despues que se le dijo a la persona.
+     *
+     * <p>No se puede reconstruir al leer: {@code crm.plantilla} guarda nombre, idioma, categoria y
+     * estado, pero <b>no el cuerpo</b> de la plantilla. Y aunque lo guardara, seria el cuerpo de
+     * hoy y no el del dia del envio.
+     */
+    private String paramsJson(PeticionEnvio peticion) {
+        if (peticion.params() == null || peticion.params().isEmpty()) {
+            return null;
+        }
+        try {
+            return objectMapper.writeValueAsString(peticion.params());
+        } catch (JacksonException e) {
+            return null;
+        }
     }
 
     /** El gate audita con un enum cerrado; el outbox guarda el texto legible. */

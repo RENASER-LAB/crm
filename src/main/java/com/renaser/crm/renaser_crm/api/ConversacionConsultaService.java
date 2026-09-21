@@ -106,7 +106,9 @@ public class ConversacionConsultaService {
         List<ConversacionDetalle.Mensaje> hilo = whatsapp.deConversacion(id).stream()
                 .map(m -> new ConversacionDetalle.Mensaje(m.id(), m.direccion(), m.tipo(),
                         m.texto(), m.plantilla(), m.botonId(), m.flowId(), m.flowDatos(),
-                        m.estado(), m.creadoEn()))
+                        m.estado(), EtiquetaMensaje.dePlantilla(m.plantilla()),
+                        EtiquetaMensaje.deEstado(m.estado()), m.motivo(), m.params(),
+                        m.creadoEn()))
                 .toList();
 
         Instant expira = expiraEn(c);
@@ -138,6 +140,12 @@ public class ConversacionConsultaService {
      *
      * <p>Un mensaje de botón trae el texto vacío y el significado en {@code boton_id}; una
      * plantilla, en su nombre. Sin esto, media lista aparecería en blanco.
+     *
+     * <p>De la plantilla se enseña su etiqueta legible. Caer a {@code m.tipo()} sigue siendo el
+     * último recurso, pero ya no es lo normal: durante un tiempo <b>todas</b> las plantillas
+     * llegaban aquí con la columna {@code plantilla} vacía —el nombre se guardaba por error en
+     * {@code flow_id}— y la lista entera decía «PLANTILLA», sin distinguir una confirmación de
+     * una entrada.
      */
     private String resumible(WhatsAppLector.Fila m) {
         if (m.texto() != null && !m.texto().isBlank()) {
@@ -147,7 +155,7 @@ public class ConversacionConsultaService {
             return m.botonId();
         }
         if (m.plantilla() != null && !m.plantilla().isBlank()) {
-            return m.plantilla();
+            return EtiquetaMensaje.dePlantilla(m.plantilla());
         }
         return m.tipo();
     }
