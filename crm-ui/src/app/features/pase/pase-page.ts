@@ -416,9 +416,18 @@ export class PasePage {
       // Sin días no se puede inscribir a nadie: se esconden en vez de ofrecer
       // una opción que fallaría al enviar.
       const conDias = lista.filter((ev) => ev.dias?.length);
-      this.eventos.set(conDias);
-      const primeraAbierta = conDias.find((ev) => !this.sesionCerrada(ev)) ?? conDias[0];
-      if (primeraAbierta) this.slug.set(primeraAbierta.slug);
+      // Las sesiones que ya pasaron no se ofrecen siquiera. Enseñarlas en gris
+      // invita a intentarlo, y el alta fallaría igual: `cierre_registro_min` las
+      // cierra en el servidor. La fila del evento se conserva —ahí viven los
+      // asistentes, sus consentimientos y los escaneos de la puerta—; lo único
+      // que desaparece es la opción en el desplegable.
+      const abiertas = conDias.filter((ev) => !this.sesionCerrada(ev));
+      this.eventos.set(abiertas);
+      if (abiertas.length === 0) {
+        this.error.set('No hay sesiones abiertas en este momento.');
+        return;
+      }
+      this.slug.set(abiertas[0].slug);
     } catch {
       this.error.set('No pudimos cargar las sesiones. Recarga la página en un momento.');
     } finally {
