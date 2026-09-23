@@ -9,6 +9,8 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcType;
+import org.hibernate.type.descriptor.jdbc.LocalTimeJdbcType;
 
 /** Un día concreto de un evento. {@code inicio} y {@code fin} son hora local del evento. */
 @Entity
@@ -21,10 +23,17 @@ public class DiaEvento extends EntidadBase {
     @Column(nullable = false)
     private LocalDate fecha;
 
+    /**
+     * Hora de pared, sin zona: {@code LocalTimeJdbcType} la manda tal cual. Con el tipo por
+     * defecto, {@code hibernate.jdbc.time_zone=UTC} la corría cinco horas al guardar y al leer;
+     * dentro de la app cuadraba, pero un día cargado por SQL salía con la hora equivocada.
+     */
     @Column(nullable = false)
+    @JdbcType(LocalTimeJdbcType.class)
     private LocalTime inicio;
 
     @Column(nullable = false)
+    @JdbcType(LocalTimeJdbcType.class)
     private LocalTime fin;
 
     protected DiaEvento() {
