@@ -33,8 +33,11 @@ public class EventosDominioListener {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void alRegistrarse(AsistenteRegistrado evento) {
-        log.info("schedule.evento tipo=AsistenteRegistrado asistenteId={}", evento.asistenteId());
-        agenda.programarConfirmacion(evento.asistenteId());
+        log.info("schedule.evento tipo=AsistenteRegistrado asistenteId={} enElChat={}",
+                evento.asistenteId(), evento.enElChat());
+        if (!evento.enElChat()) {
+            agenda.programarConfirmacion(evento.asistenteId());
+        }
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

@@ -16,6 +16,7 @@ import com.renaser.crm.renaser_crm.shared.TelefonoNormalizador;
 import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.dto.CodigoError;
+import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
@@ -146,7 +147,8 @@ public class IntakeService {
                         + valor(solicitud.ctwaClid()) + "\"}");
 
         publicador.publishEvent(
-                new AsistenteRegistrado(asistente.getId(), evento.getId(), inscritos));
+                new AsistenteRegistrado(asistente.getId(), evento.getId(), inscritos,
+                        datos.canalOrigen() == CanalOrigen.WHATSAPP));
         log.info("Asistente registrado {} en evento {} ({} días)", asistente.getId(),
                 evento.getSlug(), inscritos.size());
         return new ResultadoIntake(asistente.getId(), asistente.getEstado(), inscritos, true);

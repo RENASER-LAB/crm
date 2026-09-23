@@ -33,8 +33,8 @@ Una inscripción a medias vive en `inscripcion_chat` (V10) y caduca a las 24 h.
 - El gate deja pasar el origen `INSCRIPCION` a un número que aún no es asistente, **solo con
   texto** (nunca plantillas). Siguen valiendo la BAJA, el tope de respuestas (30/día) y la ventana.
 - El QR sale como respuesta (`a_pedido`), no gasta el tope de envíos del evento.
-- Lo único proactivo es lo mismo que en la landing: la plantilla de confirmación, a la persona
-  que se acaba de inscribir.
+- Nada proactivo: quien se inscribe en el chat no recibe la plantilla de confirmación (ya leyó
+  «¡Listo!» ahí). La landing sí la manda, porque ahí nadie abrió conversación.
 
 ## Dónde verlo
 

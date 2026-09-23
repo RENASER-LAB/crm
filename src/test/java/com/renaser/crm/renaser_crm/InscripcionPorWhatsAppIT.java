@@ -77,6 +77,10 @@ class InscripcionPorWhatsAppIT extends PruebaDeIntegracion {
         assertThat(ticketsVigentes(maria.getId())).isEqualTo(1);
         assertThat(qrParaYa(maria.getId())).isEqualTo(1);
         assertThat(pendientes()).isZero();
+        // Ya leyó «¡Listo!» en el chat: la plantilla de confirmación sería un mensaje nuestro de más.
+        assertThat(jdbc.sql("select count(*) from crm.envio_programado where asistente_id = ?"
+                + " and plantilla = 'confirmacion_registro'").param(maria.getId()).query(Long.class).single())
+                .isZero();
     }
 
     @Test
