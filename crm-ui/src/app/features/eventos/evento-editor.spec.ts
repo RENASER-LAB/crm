@@ -4,7 +4,14 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { EventoDetalle, MENSAJERIA_POR_DEFECTO } from '../../core/eventos/gestion-eventos';
-import { EventoEditor, pasosDe, puedeModificarDia, validarBorrador } from './evento-editor';
+import {
+  Borrador,
+  EventoEditor,
+  infoDesdeTextos,
+  puedeModificarDia,
+  textosDesdeInfo,
+  validarBorrador,
+} from './evento-editor';
 
 const DETALLE: EventoDetalle = {
   id: 'e1',
@@ -86,11 +93,12 @@ describe('EventoEditor · días con inscritos', () => {
 });
 
 describe('EventoEditor · reglas del borrador', () => {
-  const base = {
+  const base: Borrador = {
     nombre: 'Taller', slug: 'taller', descripcion: '', publicado: false,
     lugar: { sede: '', direccion: '', mapsUrl: '', lat: null, lng: null },
     mensajeria: { ...MENSAJERIA_POR_DEFECTO },
-    info: [],
+    comoLlegar: '',
+    horario: '',
     dias: [{ fecha: '2026-10-01', inicio: '18:00', fin: '21:00' }],
   };
 
@@ -112,14 +120,25 @@ describe('EventoEditor · reglas del borrador', () => {
       .toContain('Latitud y longitud');
   });
 
-  it('la secuencia se ordena en el tiempo y la ubicación va con el último recordatorio', () => {
-    const titulos = pasosDe(MENSAJERIA_POR_DEFECTO).map((p) => `${p.titulo} · ${p.cuando}`);
-    expect(titulos).toEqual([
-      'Confirmación de registro · al registrarse',
-      'Recordatorio · 24 h antes',
-      'Entrada con QR · 24 h antes',
-      'Recordatorio + ubicación · 2 h antes',
-      'Encuesta · 2 h después del fin',
+  it('un nombre vacío no se guarda', () => {
+    expect(validarBorrador({ ...base, nombre: '  ' }, true)).toContain('El evento necesita un nombre.');
+  });
+});
+
+describe('EventoEditor · lo que el bot sabe', () => {
+  it('cada texto no vacío es una entrada de info con su tipo', () => {
+    expect(infoDesdeTextos('  Puerta lateral. ', 'Abren 17:30.')).toEqual([
+      { tipo: 'UBICACION', texto: 'Puerta lateral.' },
+      { tipo: 'HORARIO', texto: 'Abren 17:30.' },
     ]);
+    expect(infoDesdeTextos('', '   ')).toEqual([]);
+  });
+
+  it('varias entradas del mismo tipo se juntan, una por línea', () => {
+    expect(textosDesdeInfo([
+      { tipo: 'UBICACION', texto: 'Por el lobby.' },
+      { tipo: 'HORARIO', texto: 'Abren 17:30.' },
+      { tipo: 'UBICACION', texto: 'Segundo piso.' },
+    ])).toEqual({ comoLlegar: 'Por el lobby.\nSegundo piso.', horario: 'Abren 17:30.' });
   });
 });

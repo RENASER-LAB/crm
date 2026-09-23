@@ -1,9 +1,11 @@
 import { Component, computed, inject, resource } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { DatosVista, FlujoMensajes } from './flujo-mensajes';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   ColumnaTablero,
   EstadoAsistente,
+  EventoDetalle,
   GestionEventos,
   Tablero,
   duracionLegible,
@@ -37,13 +39,13 @@ export function momentoDe(offsetMin: number): string {
 
 @Component({
   selector: 'app-evento-tablero',
-  imports: [RouterLink, NgTemplateOutlet],
+  imports: [RouterLink, NgTemplateOutlet, FlujoMensajes],
   template: `
     <header class="page-head">
       <a class="volver" [routerLink]="['/eventos', id]">‹ Evento</a>
       <h1>Tablero</h1>
       <div class="acciones">
-        <button type="button" (click)="tablero.reload()" [disabled]="tablero.isLoading()">
+        <button type="button" (click)="tablero.reload(); detalle.reload()" [disabled]="tablero.isLoading()">
           {{ tablero.isLoading() ? 'Actualizando…' : 'Actualizar' }}
         </button>
       </div>
@@ -52,32 +54,16 @@ export function momentoDe(offsetMin: number): string {
     @if (tablero.error()) {
       <p class="card vacio error">No se pudo cargar el tablero.</p>
     } @else if (tablero.value(); as t) {
-      <section class="card secuencia" aria-label="Secuencia de mensajes">
-        <h2>Secuencia de mensajes</h2>
-        <ol>
-          @for (p of t.secuencia; track p.plantilla + p.offsetMin) {
-            <li>
-              <span class="paso">
-                <b>{{ p.etiqueta }}</b>
-                <span class="muted">{{ momento(p.offsetMin) }}</span>
-              </span>
-              <span class="cifras num">
-                <span title="Enviados"><i class="ok"></i>{{ p.enviados }} enviados</span>
-                <span title="Pendientes"><i></i>{{ p.pendientes }} pendientes</span>
-                @if (p.fallidos > 0) { <span class="malo"><i class="mal"></i>{{ p.fallidos }} fallidos</span> }
-                @if (p.suprimidos > 0) { <span title="Frenados por consentimiento, tope diario o ventana"><i class="warn"></i>{{ p.suprimidos }} suprimidos</span> }
-                @if (p.cancelados > 0) { <span class="muted">{{ p.cancelados }} cancelados</span> }
-              </span>
-              <span class="barra" [attr.aria-hidden]="true">
-                <span class="ok" [style.flex-grow]="p.enviados"></span>
-                <span class="pend" [style.flex-grow]="p.pendientes"></span>
-                <span class="mal" [style.flex-grow]="p.fallidos + p.suprimidos"></span>
-              </span>
-            </li>
-          } @empty {
-            <li class="muted">Todavía no hay envíos programados.</li>
-          }
-        </ol>
+      <section class="card secuencia" aria-labelledby="t-secuencia">
+        <h2 id="t-secuencia">Flujo de mensajes</h2>
+        @if (detalle.value(); as d) {
+          <app-flujo-mensajes [mensajeria]="d.mensajeria" [datos]="vista()" [plantillas]="d.plantillas"
+                              [contadores]="t.secuencia" [soloLectura]="true" />
+        } @else if (detalle.error()) {
+          <p class="muted">No se pudo cargar el flujo de este evento.</p>
+        } @else {
+          <p class="muted">Cargando el flujo…</p>
+        }
       </section>
 
       <p class="muted nota">Solo lectura: los cambios de estado se hacen desde la ficha de cada persona.</p>
@@ -138,20 +124,7 @@ export function momentoDe(offsetMin: number): string {
     .nota { font-size: 0.875rem; margin: var(--e-3) 0; }
     .salidas { margin-top: var(--e-5); }
 
-    .secuencia { padding: var(--e-4); }
-    .secuencia ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-3); }
-    .secuencia li { display: grid; gap: var(--e-1); grid-template-columns: minmax(12rem, 1fr) 2fr; align-items: center; }
-    .paso { display: flex; flex-direction: column; }
-    .cifras { display: flex; flex-wrap: wrap; gap: var(--e-3); font-size: 0.8125rem; color: var(--texto-sec); }
-    .cifras i { display: inline-block; width: 8px; height: 8px; border-radius: var(--r-full); background: var(--c-300); margin-right: 0.3rem; }
-    .cifras i.ok { background: #15803d; }
-    .cifras i.mal { background: #b42318; }
-    .cifras i.warn { background: #f59e0b; }
-    .cifras .malo { color: #9b2d21; }
-    .barra { grid-column: 1 / -1; display: flex; height: 4px; border-radius: var(--r-full); overflow: hidden; background: var(--c-100); }
-    .barra .ok { background: #15803d; }
-    .barra .pend { background: var(--c-300); }
-    .barra .mal { background: #b42318; }
+    .secuencia { padding: var(--e-4); margin-bottom: var(--e-3); overflow: visible; }
 
     .kanban {
       display: grid;
@@ -190,9 +163,6 @@ export function momentoDe(offsetMin: number): string {
     .mensaje { display: flex; flex-direction: column; overflow-wrap: anywhere; }
     .proximo { color: #1d4a8f; font-size: 0.8125rem; }
 
-    @media (max-width: 40rem) {
-      .secuencia li { grid-template-columns: 1fr; }
-    }
   `,
 })
 export class EventoTablero {
@@ -203,11 +173,22 @@ export class EventoTablero {
     loader: () => this.gestion.tablero(this.id),
   });
 
+  /** El evento: su flujo configurado y sus plantillas, para pintar los contadores en su sitio. */
+  protected readonly detalle = resource<EventoDetalle, unknown>({
+    loader: () => this.gestion.detalle(this.id),
+  });
+
   protected readonly columnas = computed(() => repartir(this.tablero.value()?.columnas ?? []));
 
-  protected momento(offsetMin: number): string {
-    return momentoDe(offsetMin);
-  }
+  protected readonly vista = computed<DatosVista>(() => {
+    const d = this.detalle.value();
+    const primero = d?.dias[0];
+    return {
+      nombre: d?.nombre ?? '',
+      sede: d?.lugar.sede ?? null,
+      primerDia: primero ? { fecha: primero.fecha, inicio: primero.inicio, fin: primero.fin } : null,
+    };
+  });
 
   protected fechaHora(iso: string): string {
     return formatoFechaHora(iso);
