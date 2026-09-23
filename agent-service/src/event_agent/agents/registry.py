@@ -16,7 +16,7 @@ from event_agent.agents.chatbot.nodes import ChatbotConfig
 from event_agent.agents.feedback import FeedbackDeps, build_feedback_graph
 from event_agent.agents.feedback.analyst import AnalizadorLLM
 from event_agent.knowledge import VaultMarkdown
-from event_agent.llm import clave_de_proveedor, crear_modelo, variable_de_clave
+from event_agent.llm import crear_modelo, problema_con_la_clave
 from event_agent.settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
@@ -26,9 +26,7 @@ FEEDBACK_TIMEOUT_S = 60.0  # no tiene el presupuesto de 5 s: corre después del 
 
 def modelo_disponible(settings: Settings) -> str | None:
     """None si se puede crear el modelo; si no, el motivo (para /health y logs)."""
-    if not clave_de_proveedor(settings):
-        return f"falta {variable_de_clave(settings)}"
-    return None
+    return problema_con_la_clave(settings)
 
 
 def armar_clasificador(settings: Settings) -> Clasificador:

@@ -63,3 +63,22 @@ def clave_de_proveedor(settings: Settings) -> str | None:
     que el resto de la configuración. Un proveedor sin campo declarado da None.
     """
     return getattr(settings, variable_de_clave(settings).lower(), None)
+
+
+def problema_con_la_clave(settings: Settings) -> str | None:
+    """None si la clave sirve; si no, el motivo legible (para /health y logs).
+
+    No basta con que la variable no esté vacía. Una clave pegada desde un chat
+    puede llegar enmascarada con `•`: tiene la longitud correcta, pero el SDK
+    muere al meterla en la cabecera `Authorization`, y el síntoma es que todo
+    sale FUERA_DE_ALCANCE con /health diciendo que el modelo está disponible.
+    """
+    variable = variable_de_clave(settings)
+    clave = clave_de_proveedor(settings)
+    if not clave:
+        return f"falta {variable}"
+    if not clave.isascii():
+        return f"{variable} tiene caracteres no ASCII (¿se pegó enmascarada?)"
+    if clave != clave.strip():
+        return f"{variable} tiene espacios o saltos de línea en los bordes"
+    return None

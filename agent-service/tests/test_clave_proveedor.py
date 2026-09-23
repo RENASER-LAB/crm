@@ -53,3 +53,17 @@ def test_crear_modelo_pasa_la_clave_sin_pisar_el_entorno():
 def test_el_clasificador_se_enciende_y_se_apaga_con_la_clave():
     assert isinstance(armar_clasificador(Settings(DEEPSEEK_API_KEY="sk-falsa")), ClasificadorLLM)
     assert isinstance(armar_clasificador(Settings(DEEPSEEK_API_KEY=None)), ClasificadorApagado)
+
+
+@pytest.mark.parametrize(
+    ("clave", "motivo"),
+    [
+        # Así llegó a producción el 16 sep: 35 caracteres, pero con `•` del enmascarador.
+        ("sk-abc••••••••xyz", "DEEPSEEK_API_KEY tiene caracteres no ASCII (¿se pegó enmascarada?)"),
+        ("sk-falsa\n", "DEEPSEEK_API_KEY tiene espacios o saltos de línea en los bordes"),
+    ],
+)
+def test_una_clave_que_no_sirve_apaga_el_modelo_y_dice_por_que(clave, motivo):
+    settings = Settings(DEEPSEEK_API_KEY=clave)
+    assert modelo_disponible(settings) == motivo
+    assert isinstance(armar_clasificador(settings), ClasificadorApagado)
