@@ -14,10 +14,13 @@ import com.renaser.crm.renaser_crm.shared.audit.AuditoriaRepository;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteCancelo;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmo;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteEligioDias;
+import com.renaser.crm.renaser_crm.shared.events.AsistentePidioReenvioQr;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteSolicitoBaja;
 import com.renaser.crm.renaser_crm.shared.events.FlowRespondido;
 import com.renaser.crm.renaser_crm.ticketing.TicketCheckinRepository;
 import com.renaser.crm.renaser_crm.ticketing.TicketService;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -159,6 +162,48 @@ class EventosDeP1IT extends PruebaDeIntegracion {
                 .filter(a -> Acciones.TICKET_NO_ANUNCIADO.equals(a.getAccion()))
                 .map(Auditoria::getMotivo))
                 .containsExactly("BAJA");
+    }
+
+    @Test
+    void elegirDiasDelAgenteDescartaLosDeOtroEvento() {
+        Evento evento = crearEvento("congreso", 15, 4);
+        Evento ajeno = crearEvento("taller", 15, 4);
+        DiaEvento propio = crearDiaFuturo(evento);
+        DiaEvento deOtro = crearDiaFuturo(ajeno);
+        Asistente ana = registrar(evento, "+51999888777");
+
+        publicador.publishEvent(new AsistenteEligioDias(ana.getId(), List.of(propio.getId(), deOtro.getId())));
+
+        assertThat(asistenteService.diasDe(ana.getId())).containsExactly(propio.getId());
+    }
+
+    @Test
+    void reenviarQrReemiteElTicketVigenteDeQuienConfirmo() {
+        Evento evento = crearEvento("congreso", 15, 4);
+        DiaEvento dia = crearDiaFuturo(evento);
+        Asistente ana = registrar(evento, "+51999888777");
+        asistenteService.asegurarInscripcion(ana.getId(), dia.getId());
+        publicador.publishEvent(new AsistenteConfirmo(ana.getId(), dia.getId()));
+
+        publicador.publishEvent(new AsistentePidioReenvioQr(ana.getId(), null));
+
+        assertThat(tickets.findByAsistenteId(ana.getId())).hasSize(2)
+                .filteredOn(t -> !t.estaInvalidado()).hasSize(1);
+    }
+
+    @Test
+    void reenviarQrSinConfirmarNoCreaEntradasYSeAudita() {
+        Evento evento = crearEvento("congreso", 15, 4);
+        crearDiaFuturo(evento);
+        Asistente ana = registrar(evento, "+51999888777");
+
+        publicador.publishEvent(new AsistentePidioReenvioQr(ana.getId(), null));
+
+        assertThat(tickets.findByAsistenteId(ana.getId())).isEmpty();
+        assertThat(auditorias.findAll().stream()
+                .filter(a -> Acciones.ACCION_AGENTE_RECHAZADA.equals(a.getAccion()))
+                .map(Auditoria::getMotivo))
+                .contains("SIN_TICKET_VIGENTE");
     }
 
     private Asistente registrar(Evento evento, String telefono) {

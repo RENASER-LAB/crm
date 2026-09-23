@@ -1,6 +1,9 @@
 package com.renaser.crm.renaser_crm.ticketing;
 
+import com.renaser.crm.renaser_crm.shared.audit.Acciones;
+import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
+import com.renaser.crm.renaser_crm.shared.events.AsistentePidioReenvioQr;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -19,9 +22,11 @@ public class TicketEmisionListener {
     private static final Logger log = LoggerFactory.getLogger(TicketEmisionListener.class);
 
     private final TicketService tickets;
+    private final AuditoriaService auditoria;
 
-    public TicketEmisionListener(TicketService tickets) {
+    public TicketEmisionListener(TicketService tickets, AuditoriaService auditoria) {
         this.tickets = tickets;
+        this.auditoria = auditoria;
     }
 
     @TransactionalEventListener(fallbackExecution = true)
@@ -31,5 +36,17 @@ public class TicketEmisionListener {
                 evento.diaEventoIds().size());
         evento.diaEventoIds()
                 .forEach(dia -> tickets.emitirSiFalta(evento.asistenteId(), dia));
+    }
+
+    /** La persona pide su entrada otra vez. Cada ticket reemitido publica {@code TicketEmitido}. */
+    @TransactionalEventListener(fallbackExecution = true)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void alPedirReenvio(AsistentePidioReenvioQr evento) {
+        int reemitidos = tickets.reemitirVigentes(evento.asistenteId(), evento.diaEventoId()).size();
+        if (reemitidos == 0) {
+            auditoria.registrar("agente", Acciones.ACCION_AGENTE_RECHAZADA, "ASISTENTE",
+                    evento.asistenteId(), "SIN_TICKET_VIGENTE", "accion=REENVIAR_QR");
+        }
+        log.info("Reenvío de QR para {}: {} ticket(s) reemitido(s)", evento.asistenteId(), reemitidos);
     }
 }

@@ -5,10 +5,12 @@ import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteCancelo;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmo;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteEligioDias;
 import com.renaser.crm.renaser_crm.shared.events.EstadoEntregaActualizado;
 import com.renaser.crm.renaser_crm.shared.events.FlowRespondido;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -77,6 +79,19 @@ public class EventosDeP1Listener {
         log.debug("AsistenteCancelo {} → {}", evento.asistenteId(), resultado);
     }
 
+    /** Acción {@code ELEGIR_DIAS} del agente: el mismo efecto que el Flow {@code seleccion_dias}. */
+    @TransactionalEventListener(fallbackExecution = true)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void alElegirDias(AsistenteEligioDias evento) {
+        Optional<Asistente> encontrado = asistentes.findById(evento.asistenteId());
+        if (encontrado.isEmpty() || encontrado.get().getEstado().esTerminal()) {
+            auditoria.registrar(ACTOR, Acciones.ACCION_AGENTE_RECHAZADA, "ASISTENTE",
+                    evento.asistenteId(), "ASISTENTE_INVALIDO", "accion=ELEGIR_DIAS");
+            return;
+        }
+        aplicarDias(encontrado.get(), evento.diaEventoIds(), "accion=ELEGIR_DIAS");
+    }
+
     /** Flows {@code seleccion_dias} y {@code feedback_evento}. */
     @TransactionalEventListener(fallbackExecution = true)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
@@ -89,7 +104,8 @@ public class EventosDeP1Listener {
         }
         Asistente asistente = encontrado.get();
         switch (evento.flowId() == null ? "" : evento.flowId()) {
-            case FLOW_DIAS -> aplicarDias(asistente, evento.datos());
+            case FLOW_DIAS -> aplicarDias(asistente, idsDeDias(evento.datos().get("dias")),
+                    "flow=" + FLOW_DIAS);
             case FLOW_FEEDBACK -> aplicarFeedback(asistente, evento.datos());
             default -> auditoria.registrar(ACTOR, Acciones.ACCION_AGENTE_RECHAZADA, "ASISTENTE",
                     asistente.getId(), "FLOW_DESCONOCIDO", "flow=" + evento.flowId());
@@ -106,14 +122,22 @@ public class EventosDeP1Listener {
                         evento.providerMessageId()));
     }
 
-    private void aplicarDias(Asistente asistente, Map<String, Object> datos) {
-        List<UUID> elegidos = idsDeDias(datos.get("dias"));
-        if (elegidos.isEmpty()) {
+    /**
+     * Deja la inscripción en los días elegidos que sean <b>de su evento</b>. Un id de otro evento
+     * existe en la tabla, así que comprobar solo que exista inscribiría a la persona en un
+     * evento al que nunca se registró.
+     */
+    private void aplicarDias(Asistente asistente, Collection<UUID> propuestos, String origen) {
+        List<UUID> delEvento = dias.findByEventoIdOrderByFechaAsc(asistente.getEventoId()).stream()
+                .map(DiaEvento::getId)
+                .filter(propuestos::contains)
+                .toList();
+        if (delEvento.isEmpty()) {
             auditoria.registrar(ACTOR, Acciones.ACCION_AGENTE_RECHAZADA, "ASISTENTE",
-                    asistente.getId(), "SIN_DIAS_VALIDOS", "flow=" + FLOW_DIAS);
+                    asistente.getId(), "SIN_DIAS_VALIDOS", origen);
             return;
         }
-        asistenteService.actualizarDias(asistente.getId(), elegidos, ACTOR);
+        asistenteService.actualizarDias(asistente.getId(), delEvento, ACTOR);
     }
 
     private void aplicarFeedback(Asistente asistente, Map<String, Object> datos) {
@@ -133,16 +157,13 @@ public class EventosDeP1Listener {
         log.debug("Feedback de {} → {}", asistente.getId(), resultado);
     }
 
-    /** Los ids llegan como texto desde el Flow; se descarta lo que no sea un día real. */
+    /** Los ids llegan como texto desde el Flow; se descarta lo que no sea un UUID. */
     private List<UUID> idsDeDias(Object crudo) {
         List<UUID> ids = new ArrayList<>();
         if (crudo instanceof Iterable<?> lista) {
             for (Object item : lista) {
                 try {
-                    UUID id = item instanceof UUID uuid ? uuid : UUID.fromString(String.valueOf(item));
-                    if (dias.existsById(id)) {
-                        ids.add(id);
-                    }
+                    ids.add(item instanceof UUID uuid ? uuid : UUID.fromString(String.valueOf(item)));
                 } catch (IllegalArgumentException e) {
                     log.debug("Id de día inválido en el flow: {}", item);
                 }

@@ -78,6 +78,34 @@ public class TicketService {
         return emitir(asistenteId, diaEventoId);
     }
 
+    /**
+     * Pedido de reenvío de la propia persona (acción {@code REENVIAR_QR} del agente): reemite sus
+     * tickets <b>vigentes</b>, y solo si está {@code CONFIRMADO}.
+     *
+     * <p>No emite para días sin ticket: quien no confirmó no tiene entrada que reenviar, y
+     * crearle una por un mensaje de texto sería saltarse la confirmación.
+     *
+     * @param diaEventoId opcional: si viene, solo ese día
+     * @return los tickets reemitidos; vacío si no había nada que reenviar
+     */
+    @Transactional
+    public List<TicketCheckin> reemitirVigentes(UUID asistenteId, UUID diaEventoId) {
+        boolean confirmado = asistentes.findById(asistenteId)
+                .map(a -> a.getEstado() == Estado.CONFIRMADO)
+                .orElse(false);
+        if (!confirmado) {
+            return List.of();
+        }
+        Instant ahora = reloj.instant();
+        return tickets.findByAsistenteId(asistenteId).stream()
+                .filter(t -> !t.estaInvalidado() && t.getExpiraEn().isAfter(ahora))
+                .map(TicketCheckin::getDiaEventoId)
+                .filter(dia -> diaEventoId == null || dia.equals(diaEventoId))
+                .distinct()
+                .map(dia -> reemitir(asistenteId, dia))
+                .toList();
+    }
+
     @Transactional
     public TicketCheckin emitir(UUID asistenteId, UUID diaEventoId) {
         DiaEvento dia = dias.findById(diaEventoId).orElseThrow(
