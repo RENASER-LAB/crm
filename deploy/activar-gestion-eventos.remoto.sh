@@ -10,7 +10,11 @@
 set -euo pipefail
 cd /home/ec2-user/renaser
 DOMINIO="${DOMINIO_PUBLICO:-https://crm.23-21-173-90.sslip.io}"
-COMPOSE=$(ls compose.yaml docker-compose.yml docker-compose.yaml 2>/dev/null | head -1)
+# Sin `ls`: con set -e y pipefail, un nombre que no existe corta el script (ls sale con 2).
+COMPOSE=""
+for nombre in compose.yaml docker-compose.yml docker-compose.yaml; do
+  if [ -f "$nombre" ]; then COMPOSE="$nombre"; break; fi
+done
 [ -n "$COMPOSE" ] || { echo "No encuentro el compose en $(pwd)"; exit 1; }
 
 sello=$(date +%Y%m%d-%H%M%S)
