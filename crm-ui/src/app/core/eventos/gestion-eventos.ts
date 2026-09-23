@@ -236,8 +236,14 @@ export function errorLegible(e: unknown, respaldo = 'Algo salió mal. Inténtalo
     const detalle = (e.error as { detail?: unknown } | null)?.detail;
     if (typeof detalle === 'string' && detalle.trim()) return detalle;
     if (e.status === 0) return 'No hay conexión con el servidor.';
+    // 502/503/504: la app se está reiniciando (cada despliegue lo hace durante ~20 s). Nada se
+    // perdió: basta volver a intentarlo, y decirlo evita que alguien crea que el dato es malo.
+    if (e.status === 502 || e.status === 503 || e.status === 504) {
+      return 'El CRM se está actualizando. Tus cambios siguen aquí: vuelve a pulsar Guardar en un minuto.';
+    }
     if (e.status === 404) return 'No encontramos ese evento.';
     if (e.status === 409) return 'Ese cambio choca con datos que ya existen.';
+    if (e.status) return `${respaldo} (error ${e.status})`;
   }
   return respaldo;
 }

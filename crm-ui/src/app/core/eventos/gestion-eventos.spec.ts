@@ -42,3 +42,14 @@ describe('gestión de eventos · utilidades', () => {
     expect(errorLegible(new HttpErrorResponse({ status: 0 }))).toBe('No hay conexión con el servidor.');
   });
 });
+
+describe('errorLegible · reinicio del servidor', () => {
+  it('un 502 de un despliegue se explica, y otros errores dicen su codigo', async () => {
+    const { HttpErrorResponse } = await import('@angular/common/http');
+    const { errorLegible } = await import('./gestion-eventos');
+    expect(errorLegible(new HttpErrorResponse({ status: 502 }), 'No se pudo guardar el evento.'))
+      .toContain('se está actualizando');
+    expect(errorLegible(new HttpErrorResponse({ status: 500 }), 'No se pudo guardar el evento.'))
+      .toBe('No se pudo guardar el evento. (error 500)');
+  });
+});
