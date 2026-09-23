@@ -99,9 +99,9 @@ def _acuse(ctx: Contexto, saludo: str, cola: str) -> str:
 
 
 def confirmar(ctx: Contexto) -> str:
-    return _acuse(ctx, "✅ ¡Gracias", f"Recibimos tu confirmación para {_evento(ctx)}. "
-                                     "Si todo está en orden, antes del evento te llega por aquí "
-                                     "tu entrada con el código QR.")
+    cola = (f"Recibimos tu confirmación para {_evento(ctx)}. Si todo está en orden, antes del "
+            "evento te llega por aquí tu entrada con el código QR.")
+    return _con(ctx, f"✅ ¡Gracias, {_nombre(ctx)}! {cola}", f"✅ ¡Gracias! {cola}")
 
 
 def cancelar(ctx: Contexto) -> str:
