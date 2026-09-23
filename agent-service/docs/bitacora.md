@@ -84,6 +84,16 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
   negrita, cómo llegar y qué pasa después. Siguen siendo plantillas: el modelo no redacta.
 - Probado en vivo con DeepSeek: confirmar (0.97), ubicación y horario con la info del CRM.
 
+## 2026-09-23 (noche) — Sacar la entrada por WhatsApp
+
+**Avance.** La campaña manda un enlace `wa.me` con el slug entre paréntesis; quien escribe se inscribe en el chat (nombre → «SÍ, ACEPTO» con enlace a `/privacidad`) y recibe su QR al momento. Lo atiende P2 de forma determinista antes que el agente: inscribir no se interpreta. Rama `inscripcion-por-whatsapp`, V10 `inscripcion_chat`, sin subir.
+
+**Casos.** Ya inscrito → saludo y QR otra vez. Conocido de otro evento → inscrito sin preguntar. «NO» → no se guarda nada. Registro cerrado → lo dice sin pedir datos. El gate solo deja a `INSCRIPCION` contestar texto a un no-asistente, dentro de su ventana; quien se inscribe por chat no recibe la plantilla de confirmación.
+
+**Backlog.** Contestar una vez a desconocidos sin enlace; aviso de «sin responder»; decidir si a los conocidos se les vuelve a pedir el consentimiento. Riesgos y decisiones en el doc del equipo.
+
+---
+
 ## Cómo crece esta parte
 
 ### Crece sin fricción (está diseñado para eso)
