@@ -1,9 +1,13 @@
 """Plantillas de respuesta. Aquí nace TODO el texto que va a WhatsApp.
 
 Sin modelo de lenguaje: texto fijo con huecos que solo se llenan con datos del
-contexto de Spring o del vault. Para intenciones de acción, el texto RECONOCE la
-solicitud ("recibimos tu cancelación"); no afirma que se ejecutó, porque eso lo
-decide Spring/P2 al validar la acción.
+contexto de Spring o del vault.
+
+Para intenciones de acción, el texto dice lo que DE VERDAD pasa: la solicitud
+pasa al equipo. El agente solo propone la acción y hoy Spring la audita sin
+ejecutarla (`AccionesAgenteNoCableadas`), así que "te reenviamos tu QR" sería
+prometer algo que nadie hace. Cuando P2 ejecute las acciones, estos textos
+podrán afirmar el resultado.
 
 Devuelven None cuando no hay datos suficientes para responder sin inventar:
 el nodo lo convierte en handoff.
@@ -75,31 +79,38 @@ def horario(ctx: Contexto, notas: list[str]) -> str | None:
 
 # --------------------------------------------------------------- acciones --
 
+def _al_equipo(ctx: Contexto, saludo: str, pedido: str) -> str:
+    """Reconoce el pedido sin afirmar que se ejecutó: lo decide y lo hace Spring/P2."""
+    cola = f"Le pasamos al equipo {pedido}."
+    return _con(ctx, f"{saludo}, {_nombre(ctx)}. {cola}", f"{saludo}. {cola}")
+
+
 def confirmar(ctx: Contexto) -> str:
-    cola = f"Recibimos tu confirmación para {_evento(ctx)}."
-    return _con(ctx, f"¡Gracias, {_nombre(ctx)}! {cola}", f"¡Gracias! {cola}")
+    return _al_equipo(ctx, "Gracias", f"tu confirmación para {_evento(ctx)}")
 
 
 def cancelar(ctx: Contexto) -> str:
-    cola = f"Registramos tu solicitud de cancelar tu asistencia a {_evento(ctx)}."
-    return _con(ctx, f"Recibido, {_nombre(ctx)}. {cola}", f"Recibido. {cola}")
+    return _al_equipo(ctx, "Recibido", f"tu solicitud de cancelar tu asistencia a {_evento(ctx)}")
 
 
 def reenviar_qr(ctx: Contexto) -> str:
-    cola = f"Te reenviamos tu código de acceso a {_evento(ctx)} en un momento."
-    return _con(ctx, f"Claro, {_nombre(ctx)}. {cola}", f"Claro. {cola}")
+    return _al_equipo(ctx, "Claro", f"tu pedido para que te reenvíe tu entrada a {_evento(ctx)}")
 
 
 def baja(ctx: Contexto) -> str:
-    cola = "Procesamos tu solicitud para no recibir más mensajes."
+    """La baja es un derecho y tiene que ser inmediata: no puede quedar en manos del equipo.
+
+    Spring la aplica sola, sin pasar por el agente, cuando el mensaje es la palabra BAJA
+    (`TextoBaja`). A quien la pide con otras palabras se le da esa vía exacta.
+    """
+    cola = "Para dejar de recibir mensajes al instante, responde solo con la palabra BAJA."
     return _con(ctx, f"Entendido, {_nombre(ctx)}. {cola}", f"Entendido. {cola}")
 
 
 def dias_elegidos(ctx: Contexto, ids: list[str]) -> str:
     elegidos = [_dia_legible(d) for d in ctx.dias if d.id in ids]
     lista = ", ".join(elegidos) if elegidos else "los días indicados"
-    cola = f"Recibimos tu elección de días para {_evento(ctx)}: {lista}."
-    return _con(ctx, f"Perfecto, {_nombre(ctx)}. {cola}", f"Perfecto. {cola}")
+    return _al_equipo(ctx, "Perfecto", f"tu elección de días para {_evento(ctx)}: {lista}")
 
 
 def preguntar_dias(ctx: Contexto) -> str | None:
