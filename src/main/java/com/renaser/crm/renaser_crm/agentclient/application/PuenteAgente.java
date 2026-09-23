@@ -15,6 +15,7 @@ import com.renaser.crm.renaser_crm.shared.events.MensajeEntranteRecibido;
 import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 import com.renaser.crm.renaser_crm.shared.ports.AgentActionSink;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
+import com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
@@ -48,19 +49,22 @@ public class PuenteAgente {
     private final AgentActionSink acciones;
     private final AgenteProperties propiedades;
     private final com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas;
+    private final EventoInfoSource infoEventos;
 
     public PuenteAgente(AgentClient agente,
                         MessagingContextSource contextos,
                         MensajeriaSaliente mensajeria,
                         AgentActionSink acciones,
                         AgenteProperties propiedades,
-                        com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas) {
+                        com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas,
+                        EventoInfoSource infoEventos) {
         this.agente = agente;
         this.contextos = contextos;
         this.mensajeria = mensajeria;
         this.acciones = acciones;
         this.propiedades = propiedades;
         this.metricas = metricas;
+        this.infoEventos = infoEventos;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -74,7 +78,8 @@ public class PuenteAgente {
             return;
         }
 
-        AgentRequest peticion = ContextoAgente.construir(contexto.get(), evento.texto());
+        AgentRequest peticion = ContextoAgente.construir(contexto.get(), evento.texto(),
+                infoEventos.de(contexto.get().evento().id()).orElse(null));
         Optional<AgentResult> resultado = agente.invoke(peticion);
 
         entregarAcciones(resultado, contexto.get(), peticion.threadId());

@@ -63,7 +63,8 @@ class PuenteAgenteTest {
 
         puente = new PuenteAgente(agente, contextos, mensajeria, acciones,
                 new AgenteProperties("fake", "http://localhost:8000", 5000, FALLBACK),
-                new CanalMetricas(new SimpleMeterRegistry()));
+                new CanalMetricas(new SimpleMeterRegistry()),
+                eventoId -> Optional.empty());
     }
 
     @Test

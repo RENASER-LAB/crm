@@ -52,6 +52,12 @@ public class DiaEvento extends EntidadBase {
         this.fin = fin;
     }
 
+    /** Solo para días sin inscritos: lo decide {@code GestionEventos}. */
+    public void reprogramar(LocalDate fecha, LocalTime inicio, LocalTime fin) {
+        this.fecha = fecha;
+        ajustarHorario(inicio, fin);
+    }
+
     public UUID getEventoId() {
         return eventoId;
     }

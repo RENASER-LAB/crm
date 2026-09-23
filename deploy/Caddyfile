@@ -18,7 +18,9 @@
 	# `/api/eventos/*/metricas` va aparte porque `/metricas*` NO lo cubre: el
 	# matcher de Caddy es prefijo desde la raiz, no subcadena, y esa ruta empieza
 	# por `/api`. Sin esta linea, las metricas por evento quedaban abiertas.
-	@interno path /asistentes* /metricas* /api/asistentes* /api/eventos/*/metricas /conversaciones* /api/conversaciones*
+	# `/eventos*` y `/api/admin*` son la gestion de eventos: crean y editan lo que
+	# ve el publico. `/api/eventos` (publico) no cae aqui, por lo mismo de arriba.
+	@interno path /asistentes* /metricas* /api/asistentes* /api/eventos/*/metricas /conversaciones* /api/conversaciones* /eventos* /api/admin*
 	basic_auth @interno {
 		puerta {$PANEL_HASH}
 	}

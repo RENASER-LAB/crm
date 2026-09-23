@@ -1,0 +1,224 @@
+package com.renaser.crm.renaser_crm.attendee;
+
+import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
+import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import com.renaser.crm.renaser_crm.shared.audit.Acciones;
+import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.IntStream;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Crear y editar eventos desde el CRM, con las reglas que antes solo existían en la cabeza de
+ * quien los cargaba por SQL.
+ *
+ * <p><b>Un día con inscritos no se mueve ni se borra.</b> Su hora ya decidió cuándo sale cada
+ * recordatorio y hasta cuándo vale cada QR repartido; cambiarla aquí dejaría la agenda y las
+ * entradas contando otra cosa. Para eso hace falta reprogramar, y todavía no existe.
+ *
+ * <p>Los cambios de la secuencia de mensajes aplican a quien se inscriba después: lo ya
+ * programado no se recalcula.
+ */
+@Service
+public class GestionEventos {
+
+    private static final String ACTOR = "consola";
+    private static final Pattern SLUG = Pattern.compile("[a-z0-9]+(-[a-z0-9]+)*");
+    private static final int SEMANA_EN_MIN = 7 * 24 * 60;
+
+    private final EventoRepository eventos;
+    private final DiaEventoRepository dias;
+    private final InscripcionDiaRepository inscripciones;
+    private final EventoInfoRepository infos;
+    private final AuditoriaService auditoria;
+    private final ZoneId zonaEvento;
+    private final Clock reloj;
+
+    public GestionEventos(EventoRepository eventos, DiaEventoRepository dias,
+                          InscripcionDiaRepository inscripciones, EventoInfoRepository infos,
+                          AuditoriaService auditoria, ZoneId zonaEvento, Clock reloj) {
+        this.eventos = eventos;
+        this.dias = dias;
+        this.inscripciones = inscripciones;
+        this.infos = infos;
+        this.auditoria = auditoria;
+        this.zonaEvento = zonaEvento;
+        this.reloj = reloj;
+    }
+
+    // ------------------------------------------------------------------ comandos
+
+    public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {
+    }
+
+    public record Mensajeria(List<Integer> recordatoriosMin, int qrMin, int encuestaPostMin,
+                             int topeMensajesDia, int cierreRegistroMin) {
+    }
+
+    public record Info(EventoInfo.Tipo tipo, String texto) {
+    }
+
+    /** Todo lo editable de un evento salvo su slug (fijo: está en enlaces ya repartidos) y sus días. */
+    public record Datos(String nombre, String descripcion, boolean publicado, Lugar lugar,
+                        Mensajeria mensajeria, List<Info> info) {
+    }
+
+    public record Dia(LocalDate fecha, LocalTime inicio, LocalTime fin) {
+    }
+
+    // ------------------------------------------------------------------ operaciones
+
+    @Transactional
+    public Evento crear(String slug, Datos datos, List<Dia> diasNuevos) {
+        if (slug == null || !SLUG.matcher(slug).matches() || slug.length() > 80) {
+            throw new IllegalArgumentException(
+                    "El slug solo admite minúsculas, números y guiones (ej. renaser-dirige-18)");
+        }
+        if (eventos.findBySlug(slug).isPresent()) {
+            throw new OperacionNoPermitidaException("Ya existe un evento con el slug " + slug);
+        }
+        validar(datos);
+        Evento evento = eventos.save(new Evento(UUID.randomUUID(), slug, datos.nombre().trim(), null,
+                null, null, datos.mensajeria().cierreRegistroMin(),
+                datos.mensajeria().topeMensajesDia(), zonaEvento.getId(), reloj.instant()));
+        aplicar(evento, datos);
+        (diasNuevos == null ? List.<Dia>of() : diasNuevos).forEach(d -> agregarDia(evento, d));
+        auditoria.registrar(ACTOR, Acciones.EVENTO_CREADO, "EVENTO", evento.getId(), null,
+                "{\"slug\":\"" + slug + "\"}");
+        return evento;
+    }
+
+    @Transactional
+    public Evento actualizar(UUID eventoId, Datos datos) {
+        Evento evento = evento(eventoId);
+        validar(datos);
+        aplicar(evento, datos);
+        auditoria.registrar(ACTOR, Acciones.EVENTO_ACTUALIZADO, "EVENTO", evento.getId(), null, null);
+        return evento;
+    }
+
+    @Transactional
+    public Evento agregarDia(UUID eventoId, Dia dia) {
+        Evento evento = evento(eventoId);
+        agregarDia(evento, dia);
+        return evento;
+    }
+
+    @Transactional
+    public Evento modificarDia(UUID eventoId, UUID diaId, Dia cambio) {
+        Evento evento = evento(eventoId);
+        validar(cambio);
+        DiaEvento dia = diaSinInscritos(evento, diaId, "cambiar");
+        dia.reprogramar(cambio.fecha(), cambio.inicio(), cambio.fin());
+        auditarDia(evento, diaId, "MODIFICADO");
+        return evento;
+    }
+
+    @Transactional
+    public Evento quitarDia(UUID eventoId, UUID diaId) {
+        Evento evento = evento(eventoId);
+        dias.delete(diaSinInscritos(evento, diaId, "quitar"));
+        auditarDia(evento, diaId, "QUITADO");
+        return evento;
+    }
+
+    public long inscritos(UUID diaId) {
+        return inscripciones.countByDiaEventoId(diaId);
+    }
+
+    // ------------------------------------------------------------------ interno
+
+    private void aplicar(Evento evento, Datos datos) {
+        evento.actualizarGeneral(datos.nombre().trim(), vacioANulo(datos.descripcion()), datos.publicado());
+        Lugar lugar = datos.lugar() == null ? new Lugar(null, null, null, null, null) : datos.lugar();
+        evento.actualizarLugar(vacioANulo(lugar.sede()), vacioANulo(lugar.direccion()),
+                vacioANulo(lugar.mapsUrl()), lugar.lat(), lugar.lng());
+        Mensajeria m = datos.mensajeria();
+        evento.configurarMensajeria(m.recordatoriosMin(), m.qrMin(), m.encuestaPostMin(),
+                m.topeMensajesDia(), m.cierreRegistroMin());
+        reemplazarInfo(evento, datos.info());
+    }
+
+    private void reemplazarInfo(Evento evento, List<Info> info) {
+        infos.deleteByEventoId(evento.getId());
+        infos.flush();
+        List<Info> utiles = info == null ? List.of()
+                : info.stream().filter(i -> i.tipo() != null && i.texto() != null && !i.texto().isBlank()).toList();
+        IntStream.range(0, utiles.size()).forEach(i -> infos.save(new EventoInfo(UUID.randomUUID(),
+                evento.getId(), utiles.get(i).tipo(), utiles.get(i).texto().trim(), i)));
+    }
+
+    private void agregarDia(Evento evento, Dia dia) {
+        validar(dia);
+        boolean repetido = dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
+                .anyMatch(d -> d.getFecha().equals(dia.fecha()));
+        if (repetido) {
+            throw new OperacionNoPermitidaException("El evento ya tiene un día el " + dia.fecha());
+        }
+        DiaEvento nuevo = dias.save(new DiaEvento(UUID.randomUUID(), evento.getId(), dia.fecha(),
+                dia.inicio(), dia.fin()));
+        auditarDia(evento, nuevo.getId(), "AGREGADO");
+    }
+
+    private DiaEvento diaSinInscritos(Evento evento, UUID diaId, String verbo) {
+        DiaEvento dia = dias.findById(diaId)
+                .filter(d -> d.getEventoId().equals(evento.getId()))
+                .orElseThrow(() -> new RecursoNoEncontradoException("El evento no tiene el día " + diaId));
+        long inscritos = inscritos(diaId);
+        if (inscritos > 0) {
+            throw new OperacionNoPermitidaException("No se puede " + verbo + " un día con " + inscritos
+                    + " inscrito(s): sus recordatorios y entradas ya dependen de esa fecha y hora.");
+        }
+        return dia;
+    }
+
+    private void validar(Datos datos) {
+        if (datos.nombre() == null || datos.nombre().isBlank()) {
+            throw new IllegalArgumentException("El evento necesita un nombre");
+        }
+        Mensajeria m = datos.mensajeria();
+        if (m == null) {
+            throw new IllegalArgumentException("Falta la secuencia de mensajes");
+        }
+        List<Integer> recordatorios = m.recordatoriosMin() == null ? List.of() : m.recordatoriosMin();
+        if (recordatorios.stream().anyMatch(r -> r == null || r <= 0 || r > SEMANA_EN_MIN)) {
+            throw new IllegalArgumentException("Cada recordatorio va entre 1 minuto y 7 días antes del inicio");
+        }
+        if (m.qrMin() < 0 || m.qrMin() > SEMANA_EN_MIN || m.encuestaPostMin() < 0 || m.encuestaPostMin() > SEMANA_EN_MIN) {
+            throw new IllegalArgumentException("La entrada y la encuesta van entre 0 minutos y 7 días");
+        }
+        if (m.topeMensajesDia() < 1 || m.topeMensajesDia() > 20) {
+            throw new IllegalArgumentException("El tope diario va de 1 a 20 mensajes por persona");
+        }
+    }
+
+    private void validar(Dia dia) {
+        if (dia == null || dia.fecha() == null || dia.inicio() == null || dia.fin() == null) {
+            throw new IllegalArgumentException("Cada día necesita fecha, hora de inicio y hora de fin");
+        }
+        if (!dia.fin().isAfter(dia.inicio())) {
+            throw new IllegalArgumentException("La hora de fin tiene que ser posterior a la de inicio");
+        }
+    }
+
+    private Evento evento(UUID eventoId) {
+        return eventos.findById(eventoId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe el evento " + eventoId));
+    }
+
+    private void auditarDia(Evento evento, UUID diaId, String que) {
+        auditoria.registrar(ACTOR, Acciones.DIA_EVENTO_CAMBIADO, "EVENTO", evento.getId(), que,
+                "{\"dia\":\"" + diaId + "\"}");
+    }
+
+    private static String vacioANulo(String texto) {
+        return texto == null || texto.isBlank() ? null : texto.trim();
+    }
+}

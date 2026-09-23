@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.api;
 
 import com.renaser.crm.renaser_crm.api.dto.ErrorCodeResponse;
 import com.renaser.crm.renaser_crm.intake.IntakeRechazadoException;
+import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.TelefonoInvalidoException;
 import java.util.List;
@@ -51,6 +52,11 @@ public class ManejadorDeErrores {
     @ExceptionHandler(IllegalArgumentException.class)
     public ProblemDetail argumentoInvalido(IllegalArgumentException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(OperacionNoPermitidaException.class)
+    public ProblemDetail noPermitida(OperacionNoPermitidaException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
     }
 
     @ExceptionHandler(RecursoNoEncontradoException.class)

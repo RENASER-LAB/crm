@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import com.renaser.crm.renaser_crm.shared.ports.AgentRequest;
+import com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 
 /**
@@ -24,6 +25,15 @@ public final class ContextoAgente {
     }
 
     public static AgentRequest construir(MessagingContext contexto, String mensaje) {
+        return construir(contexto, mensaje, null);
+    }
+
+    /**
+     * @param info lo que el equipo cargó en el CRM sobre el evento; {@code null} si no hay nada, y
+     *             entonces el agente cae a las notas del vault
+     */
+    public static AgentRequest construir(MessagingContext contexto, String mensaje,
+                                         EventoInfoSource.InfoEvento info) {
         List<AgentRequest.DiaCtx> dias = contexto.dias() == null ? List.of()
                 : contexto.dias().stream()
                         .map(d -> new AgentRequest.DiaCtx(d.id(), d.fecha(), d.inicio(), d.fin()))
@@ -43,9 +53,15 @@ public final class ContextoAgente {
                         contexto.evento().id(),
                         contexto.evento().slug(),
                         contexto.evento().nombre(),
-                        contexto.evento().sede()),
+                        contexto.evento().sede(),
+                        info == null ? null : info.direccion(),
+                        info == null ? null : info.mapsUrl(),
+                        info == null ? null : info.descripcion()),
                 dias,
-                inscripcion);
+                inscripcion,
+                info == null ? List.of() : info.notas().stream()
+                        .map(n -> new AgentRequest.InfoCtx(n.tipo(), n.texto()))
+                        .toList());
 
         return new AgentRequest(
                 threadId(contexto.evento().id(), contexto.asistenteId()),

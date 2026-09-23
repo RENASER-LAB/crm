@@ -1,0 +1,120 @@
+package com.renaser.crm.renaser_crm.api;
+
+import com.renaser.crm.renaser_crm.api.dto.DiaGuardar;
+import com.renaser.crm.renaser_crm.api.dto.EventoAdminResumen;
+import com.renaser.crm.renaser_crm.api.dto.EventoDetalle;
+import com.renaser.crm.renaser_crm.api.dto.EventoGuardar;
+import com.renaser.crm.renaser_crm.api.dto.TableroEvento;
+import com.renaser.crm.renaser_crm.attendee.EventoInfo;
+import com.renaser.crm.renaser_crm.attendee.GestionEventos;
+import jakarta.validation.Valid;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Gestión de eventos desde la consola: crear, editar, sus días y su tablero.
+ *
+ * <p><b>Detrás de la clave del panel.</b> {@code /api/admin*} va en el {@code basic_auth} de Caddy,
+ * como {@code /api/asistentes}: sin esa línea, cualquiera podría editar un evento publicado.
+ *
+ * <p>Cada escritura responde con la ficha completa ya guardada: la pantalla se repinta con lo que
+ * quedó en la base, no con lo que creyó mandar.
+ */
+@RestController
+@RequestMapping("/api/admin/eventos")
+public class EventosAdminController {
+
+    private final GestionEventos gestion;
+    private final EventosAdminConsulta consultas;
+
+    public EventosAdminController(GestionEventos gestion, EventosAdminConsulta consultas) {
+        this.gestion = gestion;
+        this.consultas = consultas;
+    }
+
+    @GetMapping
+    public List<EventoAdminResumen> listar() {
+        return consultas.listar();
+    }
+
+    @GetMapping("/{id}")
+    public EventoDetalle detalle(@PathVariable UUID id) {
+        return consultas.detalle(id);
+    }
+
+    @GetMapping("/{id}/tablero")
+    public TableroEvento tablero(@PathVariable UUID id) {
+        return consultas.tablero(id);
+    }
+
+    @PostMapping
+    @ResponseStatus(HttpStatus.CREATED)
+    public EventoDetalle crear(@Valid @RequestBody EventoGuardar peticion) {
+        List<GestionEventos.Dia> dias = peticion.dias() == null ? List.of()
+                : peticion.dias().stream().map(EventosAdminController::dia).toList();
+        return consultas.detalle(gestion.crear(peticion.slug(), datos(peticion), dias).getId());
+    }
+
+    @PutMapping("/{id}")
+    public EventoDetalle actualizar(@PathVariable UUID id, @Valid @RequestBody EventoGuardar peticion) {
+        gestion.actualizar(id, datos(peticion));
+        return consultas.detalle(id);
+    }
+
+    @PostMapping("/{id}/dias")
+    public EventoDetalle agregarDia(@PathVariable UUID id, @Valid @RequestBody DiaGuardar peticion) {
+        gestion.agregarDia(id, dia(peticion));
+        return consultas.detalle(id);
+    }
+
+    @PutMapping("/{id}/dias/{diaId}")
+    public EventoDetalle modificarDia(@PathVariable UUID id, @PathVariable UUID diaId,
+                                      @Valid @RequestBody DiaGuardar peticion) {
+        gestion.modificarDia(id, diaId, dia(peticion));
+        return consultas.detalle(id);
+    }
+
+    @DeleteMapping("/{id}/dias/{diaId}")
+    public EventoDetalle quitarDia(@PathVariable UUID id, @PathVariable UUID diaId) {
+        gestion.quitarDia(id, diaId);
+        return consultas.detalle(id);
+    }
+
+    // ------------------------------------------------------------------ traducción
+
+    private static GestionEventos.Datos datos(EventoGuardar p) {
+        EventoGuardar.Lugar l = p.lugar();
+        EventoGuardar.Mensajeria m = p.mensajeria();
+        return new GestionEventos.Datos(p.nombre(), p.descripcion(), p.publicado(),
+                l == null ? null : new GestionEventos.Lugar(l.sede(), l.direccion(), l.mapsUrl(), l.lat(), l.lng()),
+                new GestionEventos.Mensajeria(m.recordatoriosMin(), m.qrMin(), m.encuestaPostMin(),
+                        m.topeMensajesDia(), m.cierreRegistroMin()),
+                p.info() == null ? List.of() : p.info().stream()
+                        .map(i -> new GestionEventos.Info(tipo(i.tipo()), i.texto()))
+                        .toList());
+    }
+
+    private static EventoInfo.Tipo tipo(String tipo) {
+        try {
+            return EventoInfo.Tipo.valueOf(tipo.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Tipo de información desconocido: " + tipo
+                    + " (valen UBICACION y HORARIO)");
+        }
+    }
+
+    private static GestionEventos.Dia dia(DiaGuardar d) {
+        return new GestionEventos.Dia(d.fecha(), d.inicio(), d.fin());
+    }
+}

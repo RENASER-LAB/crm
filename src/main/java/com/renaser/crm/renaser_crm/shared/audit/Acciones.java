@@ -22,6 +22,9 @@ public final class Acciones {
     public static final String ACCION_AGENTE_RECHAZADA = "ACCION_AGENTE_RECHAZADA";
     public static final String FEEDBACK_RECIBIDO = "FEEDBACK_RECIBIDO";
     public static final String DIAS_ACTUALIZADOS = "DIAS_ACTUALIZADOS";
+    public static final String EVENTO_CREADO = "EVENTO_CREADO";
+    public static final String EVENTO_ACTUALIZADO = "EVENTO_ACTUALIZADO";
+    public static final String DIA_EVENTO_CAMBIADO = "DIA_EVENTO_CAMBIADO";
 
     private Acciones() {
     }

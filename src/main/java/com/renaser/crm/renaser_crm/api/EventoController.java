@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.api;
 import com.renaser.crm.renaser_crm.api.dto.EventoResumen;
 import com.renaser.crm.renaser_crm.api.dto.MetricasResponse;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
+import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;
 import java.util.List;
 import java.util.UUID;
@@ -31,9 +32,13 @@ public class EventoController {
     @GetMapping
     @Transactional(readOnly = true)
     public List<EventoResumen> listar() {
+        // Solo los publicados: esta lista es la que ve el público en /pase. Un evento en
+        // borrador se gestiona en /api/admin/eventos.
         return eventos.findAllByOrderByCreadoEnDesc().stream()
+                .filter(Evento::isPublicado)
                 .map(evento -> new EventoResumen(evento.getId(), evento.getSlug(),
-                        evento.getNombre(), evento.getSede(), evento.getLat(), evento.getLng(),
+                        evento.getNombre(), evento.getSede(), evento.getDireccion(),
+                        evento.getMapsUrl(), evento.getLat(), evento.getLng(),
                         dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
                                 .map(d -> new EventoResumen.Dia(d.getId(), d.getFecha(),
                                         d.getInicio(), d.getFin()))
