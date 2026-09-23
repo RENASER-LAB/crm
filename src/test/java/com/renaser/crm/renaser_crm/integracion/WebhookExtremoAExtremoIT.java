@@ -72,6 +72,9 @@ class WebhookExtremoAExtremoIT extends BaseIntegracion {
     @Autowired
     private EscuchaDeEventos eventos;
 
+    @Autowired
+    private org.springframework.jdbc.core.simple.JdbcClient jdbc;
+
     private UUID asistenteId;
 
     @BeforeEach
@@ -83,6 +86,32 @@ class WebhookExtremoAExtremoIT extends BaseIntegracion {
                 new MessagingContext.Evento(UUID.randomUUID(), "demo", "Evento Demo", "Sala"),
                 List.of(),
                 new MessagingContext.Inscripcion(Estado.REGISTRADO, List.of())));
+    }
+
+    /**
+     * Inscrita en dos eventos: el «Confirmo» responde a la confirmación del otro evento, no al del
+     * contexto que devolvería el teléfono. Tiene que confirmar el evento del mensaje original.
+     */
+    @Test
+    @DisplayName("CONFIRMO en respuesta a un mensaje: confirma a quien se le mando ese mensaje")
+    void botonQueRespondeConfirmaElEventoDelMensajeOriginal() throws Exception {
+        UUID otraInscripcion = UUID.randomUUID();
+        contextos.registrar(new MessagingContext(
+                otraInscripcion, "María", TELEFONO,
+                new MessagingContext.Evento(UUID.randomUUID(), "otro", "Otro evento", "Sala"),
+                List.of(), new MessagingContext.Inscripcion(Estado.REGISTRADO, List.of())));
+        String original = "wamid.CONFIRMACION." + UUID.randomUUID();
+        jdbc.sql("""
+                insert into crm.whatsapp_outbox (id, telefono_normalizado, plantilla, tipo, estado,
+                    provider_message_id, asistente_id, creado_en)
+                values (?, ?, 'confirmacion_registro', 'PLANTILLA', 'ACEPTADO', ?, ?, now())""")
+                .param(UUID.randomUUID()).param(TELEFONO).param(original).param(otraInscripcion).update();
+
+        recibir(botonQueResponde("wamid.RESP." + UUID.randomUUID(), "CONFIRMO", original));
+        procesador.procesarPendientes();
+
+        assertThat(eventos.confirmaciones).extracting(AsistenteConfirmo::asistenteId)
+                .containsExactly(otraInscripcion);
     }
 
     @Test
@@ -205,6 +234,15 @@ class WebhookExtremoAExtremoIT extends BaseIntegracion {
                   "from": "51987000111", "id": "%s", "timestamp": "1789000000",
                   "type": "button", "button": {"payload": "%s", "text": "%s"}
                 }]""".formatted(wamid, id, id));
+    }
+
+    private static byte[] botonQueResponde(String wamid, String id, String respondeA) {
+        return envoltorio("""
+                "messages": [{
+                  "from": "51987000111", "id": "%s", "timestamp": "1789000000",
+                  "context": {"from": "51928439930", "id": "%s"},
+                  "type": "button", "button": {"payload": "%s", "text": "%s"}
+                }]""".formatted(wamid, respondeA, id, id));
     }
 
     private static byte[] texto(String wamid, String cuerpo) {

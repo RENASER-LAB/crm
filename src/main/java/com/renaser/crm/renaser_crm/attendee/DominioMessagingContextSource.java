@@ -3,8 +3,11 @@ package com.renaser.crm.renaser_crm.attendee;
 import com.renaser.crm.renaser_crm.shared.TelefonoNormalizador;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -32,16 +35,18 @@ public class DominioMessagingContextSource implements MessagingContextSource {
     private final DiaEventoRepository dias;
     private final InscripcionDiaRepository inscripciones;
     private final TelefonoNormalizador normalizador;
+    private final Clock reloj;
 
     public DominioMessagingContextSource(AsistenteRepository asistentes, EventoRepository eventos,
                                          DiaEventoRepository dias,
                                          InscripcionDiaRepository inscripciones,
-                                         TelefonoNormalizador normalizador) {
+                                         TelefonoNormalizador normalizador, Clock reloj) {
         this.asistentes = asistentes;
         this.eventos = eventos;
         this.dias = dias;
         this.inscripciones = inscripciones;
         this.normalizador = normalizador;
+        this.reloj = reloj;
     }
 
     @Override
@@ -56,9 +61,13 @@ public class DominioMessagingContextSource implements MessagingContextSource {
     /**
      * Resolución inversa para el inbound: de Meta llega un número, no un asistente.
      *
-     * <p>Un mismo teléfono puede estar en varios eventos. Se devuelve <b>el registro más reciente</b>,
-     * que es de lo que la persona está hablando cuando escribe: nadie responde al recordatorio del
-     * congreso del mes pasado.
+     * <p>Un mismo teléfono puede estar en varios eventos —RENASER WEEK eran cuatro sesiones
+     * seguidas—. Se devuelve la inscripción <b>cuyo evento es el próximo que aún no pasó</b>: quien
+     * escribe «¿dónde es?» el martes habla del martes, aunque ya se haya apuntado al jueves. Antes
+     * se tomaba el registro más reciente, y el bot contestaba sobre el jueves.
+     *
+     * <p>Si ninguno está por venir, el más reciente. Un botón que responde a un mensaje concreto no
+     * pasa por aquí: {@code InboundDespachador} lo resuelve exacto por el mensaje original.
      */
     @Override
     @Transactional(readOnly = true)
@@ -76,9 +85,26 @@ public class DominioMessagingContextSource implements MessagingContextSource {
             // corre en el camino del webhook y cualquiera puede escribir desde cualquier número.
             return Optional.empty();
         }
-        return asistentes.findByTelefonoNormalizado(normalizado).stream()
-                .max(Comparator.comparing(Asistente::getCreadoEn))
+        List<Asistente> suyos = asistentes.findByTelefonoNormalizado(normalizado);
+        Optional<Asistente> delProximoEvento = suyos.stream()
+                .flatMap(a -> proximoDia(a).map(dia -> Map.entry(a, dia)).stream())
+                .min(Map.Entry.<Asistente, LocalDate>comparingByValue()
+                        .thenComparing(e -> e.getKey().getCreadoEn(), Comparator.reverseOrder()))
+                .map(Map.Entry::getKey);
+        return delProximoEvento
+                .or(() -> suyos.stream().max(Comparator.comparing(Asistente::getCreadoEn)))
                 .flatMap(this::contextoDe);
+    }
+
+    /** El primer día de su evento que todavía no pasó, en la zona del evento. */
+    private Optional<LocalDate> proximoDia(Asistente asistente) {
+        return eventos.findById(asistente.getEventoId()).flatMap(evento -> {
+            LocalDate hoy = LocalDate.now(reloj.withZone(evento.getZona()));
+            return dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
+                    .map(DiaEvento::getFecha)
+                    .filter(fecha -> !fecha.isBefore(hoy))
+                    .findFirst();
+        });
     }
 
     private Optional<MessagingContext> contextoDe(Asistente asistente) {

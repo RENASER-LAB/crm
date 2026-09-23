@@ -70,6 +70,28 @@ class MetaWebhookParserTest {
         assertThat(mensaje.botonId()).isEqualTo("CONFIRMO");
     }
 
+    /**
+     * El botón de una plantilla llega con {@code context.id}: el wamid del mensaje al que responde.
+     * Es lo que permite saber de qué inscripción habla alguien apuntado a varios eventos.
+     */
+    @Test
+    @DisplayName("un boton trae el mensaje al que responde; un texto suelto, no")
+    void respuestaGuardaElMensajeOriginal() {
+        EntradaWebhook.Lote lote = parsear(valor("""
+                "messages": [{
+                  "from": "51987654321", "id": "wamid.RESPUESTA", "timestamp": "1789000000",
+                  "context": {"from": "51928439930", "id": "wamid.CONFIRMACION_DEL_MARTES"},
+                  "type": "button", "button": {"payload": "CONFIRMO", "text": "Confirmo"}
+                }, {
+                  "from": "51987654321", "id": "wamid.SUELTO", "timestamp": "1789000001",
+                  "type": "text", "text": {"body": "hola"}
+                }]"""));
+
+        assertThat(((EntradaWebhook.Mensaje) lote.entradas().get(0)).respondeA())
+                .isEqualTo("wamid.CONFIRMACION_DEL_MARTES");
+        assertThat(((EntradaWebhook.Mensaje) lote.entradas().get(1)).respondeA()).isNull();
+    }
+
     @Test
     @DisplayName("nfm_reply de seleccion_dias: el flow_token identifica el Flow y no viaja a los datos")
     void flowSeleccionDias() {

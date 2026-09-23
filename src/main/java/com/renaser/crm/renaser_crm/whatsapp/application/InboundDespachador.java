@@ -20,6 +20,8 @@ import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 import com.renaser.crm.renaser_crm.whatsapp.domain.BotonId;
 import com.renaser.crm.renaser_crm.whatsapp.domain.EntradaWebhook;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.WhatsAppOutboxEntity;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.WhatsAppOutboxRepository;
 import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
 import com.renaser.crm.renaser_crm.whatsapp.domain.TextoBaja;
 import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
@@ -46,17 +48,20 @@ public class InboundDespachador {
     private final EntregaService entregas;
     private final ApplicationEventPublisher eventos;
     private final ObjectMapper objectMapper;
+    private final WhatsAppOutboxRepository outbox;
 
     public InboundDespachador(ConversacionService conversaciones,
                               MessagingContextSource contextos,
                               EntregaService entregas,
                               ApplicationEventPublisher eventos,
-                              ObjectMapper objectMapper) {
+                              ObjectMapper objectMapper,
+                              WhatsAppOutboxRepository outbox) {
         this.conversaciones = conversaciones;
         this.contextos = contextos;
         this.entregas = entregas;
         this.eventos = eventos;
         this.objectMapper = objectMapper;
+        this.outbox = outbox;
     }
 
     public void despachar(EntradaWebhook entrada) {
@@ -72,7 +77,7 @@ public class InboundDespachador {
                 m.telefono(), m.recibidoEn(), tipoMensaje(m), m.providerMessageId(),
                 m.texto(), m.botonId(), m.flowId(), datosJson(m));
 
-        UUID asistenteId = resolverAsistente(m.telefono())
+        UUID asistenteId = resolverAsistente(m)
                 .map(MessagingContext::asistenteId)
                 .orElse(null);
         if (asistenteId != null) {
@@ -142,7 +147,33 @@ public class InboundDespachador {
         return false;
     }
 
-    private Optional<MessagingContext> resolverAsistente(String telefono) {
+    /**
+     * A quién le habla este mensaje.
+     *
+     * <p>Si responde a un mensaje nuestro, a la persona a la que se lo mandamos: es la única
+     * respuesta exacta cuando alguien está inscrito en varios eventos. Si no —texto suelto—, lo
+     * decide P2 por el teléfono.
+     */
+    private Optional<MessagingContext> resolverAsistente(EntradaWebhook.Mensaje m) {
+        return porMensajeRespondido(m.respondeA()).or(() -> porTelefono(m.telefono()));
+    }
+
+    /** Cada vía por separado: que falle una no puede dejar a la persona sin identificar. */
+    private Optional<MessagingContext> porMensajeRespondido(String respondeA) {
+        if (respondeA == null) {
+            return Optional.empty();
+        }
+        try {
+            return outbox.findByProviderMessageId(respondeA)
+                    .map(WhatsAppOutboxEntity::getAsistenteId)
+                    .flatMap(contextos::loadForMessaging);
+        } catch (RuntimeException e) {
+            log.warn("whatsapp.inbound.respuesta_sin_resolver respondeA={} detalle={}", respondeA, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    private Optional<MessagingContext> porTelefono(String telefono) {
         try {
             return contextos.porTelefono(telefono);
         } catch (RuntimeException e) {

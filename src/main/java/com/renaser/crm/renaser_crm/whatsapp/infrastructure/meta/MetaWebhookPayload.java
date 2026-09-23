@@ -59,7 +59,15 @@ public record MetaWebhookPayload(String object, List<Entry> entry) {
              * {@code button.payload}, no como {@code interactive.button_reply}. Se soportan
              * las dos formas porque {@code confirmacion_registro} es una plantilla.
              */
-            Button button) {
+            Button button,
+            /**
+             * Presente cuando la persona responde a un mensaje concreto (un botón de una plantilla
+             * siempre lo trae): {@code context.id} es el wamid del mensaje original.
+             */
+            Context context) {
+    }
+
+    public record Context(String from, String id) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

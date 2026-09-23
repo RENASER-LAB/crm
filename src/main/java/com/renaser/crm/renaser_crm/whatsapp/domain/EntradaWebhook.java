@@ -36,7 +36,18 @@ public sealed interface EntradaWebhook {
             String texto,
             String botonId,
             String flowId,
-            Map<String, Object> flowDatos) implements EntradaWebhook {
+            Map<String, Object> flowDatos,
+            /**
+             * wamid del mensaje nuestro al que responde, si responde a uno. Es lo que dice de qué
+             * inscripción habla alguien apuntado a varios eventos: el botón «Confirmo» de la
+             * confirmación del martes confirma el martes, no el último evento en que se apuntó.
+             */
+            String respondeA) implements EntradaWebhook {
+
+        public Mensaje(String providerMessageId, String telefono, Instant recibidoEn, TipoMensaje tipo,
+                       String texto, String botonId, String flowId, Map<String, Object> flowDatos) {
+            this(providerMessageId, telefono, recibidoEn, tipo, texto, botonId, flowId, flowDatos, null);
+        }
 
         @Override
         public String claveIdempotencia() {

@@ -102,23 +102,24 @@ public class MetaWebhookParser {
     private Optional<EntradaWebhook.Mensaje> aMensaje(MetaWebhookPayload.Message m) {
         String telefono = Telefono.normalizar(m.from());
         Instant cuando = instante(m.timestamp());
+        String respondeA = m.context() == null ? null : m.context().id();
 
         String botonId = idDeBoton(m);
         if (botonId != null) {
             return Optional.of(new EntradaWebhook.Mensaje(m.id(), telefono, cuando,
-                    TipoMensaje.BOTON, null, botonId, null, null));
+                    TipoMensaje.BOTON, null, botonId, null, null, respondeA));
         }
 
         MetaWebhookPayload.NfmReply nfm = m.interactive() == null ? null : m.interactive().nfmReply();
         if (nfm != null) {
             Map<String, Object> datos = datosDeFlow(nfm);
             return Optional.of(new EntradaWebhook.Mensaje(m.id(), telefono, cuando,
-                    TipoMensaje.FLOW, null, null, flowId(nfm, datos), datos));
+                    TipoMensaje.FLOW, null, null, flowId(nfm, datos), datos, respondeA));
         }
 
         if (m.text() != null && m.text().body() != null && !m.text().body().isBlank()) {
             return Optional.of(new EntradaWebhook.Mensaje(m.id(), telefono, cuando,
-                    TipoMensaje.TEXTO, m.text().body(), null, null, null));
+                    TipoMensaje.TEXTO, m.text().body(), null, null, null, respondeA));
         }
 
         return Optional.empty();
