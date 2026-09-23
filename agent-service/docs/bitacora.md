@@ -72,6 +72,18 @@ con su máquina de estados. La baja no se ejecuta por interpretación del modelo
 Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda, V6).
 `responses.py` acusa recibo sin prometer el resultado, porque P2 puede rechazar.
 
+## 2026-09-23 (tarde) — Gestión de eventos y un bot menos crudo
+
+- **Bug de las 5 horas** (producción): `hibernate.jdbc.time_zone=UTC` corría las horas de
+  `dia_evento`. Arreglado con `LocalTimeJdbcType` + V7 (devuelve 5 h a lo guardado por la app).
+- **Gestión de eventos** (rama `gestion-eventos`): crear/editar eventos, días, secuencia de
+  mensajes, lugar e info para el bot desde `/eventos`, más un tablero (secuencia + kanban de solo
+  lectura). `config_en_crm` decide si manda la base o el vault.
+- **El agente** recibe dirección, `maps_url`, descripción e `info[]` en el contexto (contrato
+  actualizado, opcional) y los prefiere a `vault/faq/`. Respuestas con primer nombre, evento en
+  negrita, cómo llegar y qué pasa después. Siguen siendo plantillas: el modelo no redacta.
+- Probado en vivo con DeepSeek: confirmar (0.97), ubicación y horario con la info del CRM.
+
 ## Cómo crece esta parte
 
 ### Crece sin fricción (está diseñado para eso)
