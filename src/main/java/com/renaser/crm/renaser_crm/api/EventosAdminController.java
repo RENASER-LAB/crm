@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,11 +29,16 @@ import org.springframework.web.bind.annotation.RestController;
  * <p><b>Detrás de la clave del panel.</b> {@code /api/admin*} va en el {@code basic_auth} de Caddy,
  * como {@code /api/asistentes}: sin esa línea, cualquiera podría editar un evento publicado.
  *
+ * <p><b>Apagado por defecto</b> ({@code RENASER_GESTION_EVENTOS}). El despliegue automático cambia
+ * la imagen pero no el Caddyfile del servidor: si esta API existiera antes de que el Caddyfile la
+ * proteja, quedaría abierta en Internet. Se enciende después de actualizarlo.
+ *
  * <p>Cada escritura responde con la ficha completa ya guardada: la pantalla se repinta con lo que
  * quedó en la base, no con lo que creyó mandar.
  */
 @RestController
 @RequestMapping("/api/admin/eventos")
+@ConditionalOnProperty(name = "renaser.gestion-eventos", havingValue = "true")
 public class EventosAdminController {
 
     private final GestionEventos gestion;

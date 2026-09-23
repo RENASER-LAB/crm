@@ -77,6 +77,11 @@ services:
       # `localhost` dentro de `app` es el propio `app`: va el nombre del servicio.
       RENASER_AGENTE_MODO: ${RENASER_AGENTE_MODO:-fake}
       AGENT_BASE_URL: http://agent:8000
+
+      # Gestion de eventos (/eventos, /api/admin/eventos). `true` SOLO despues de que el
+      # Caddyfile de ESTA maquina tenga `/eventos* /api/admin*` en el basic_auth: el
+      # despliegue automatico cambia la imagen, no el Caddyfile.
+      RENASER_GESTION_EVENTOS: ${RENASER_GESTION_EVENTOS:-false}
       AGENT_TIMEOUT_MS: "5000"
 
       # Meta / WhatsApp (P1). Vacias no estorban: solo se leen con proveedor=meta.

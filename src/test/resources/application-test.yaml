@@ -21,6 +21,7 @@ spring:
     clean-disabled: false
 
 renaser:
+  gestion-eventos: true
   zona-horaria: America/Lima
   vault:
     path: ./vault

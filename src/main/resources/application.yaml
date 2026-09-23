@@ -66,6 +66,9 @@ management:
       show-details: always
 
 renaser:
+  # Gestión de eventos (/api/admin/eventos). Encenderla SOLO cuando el Caddyfile del servidor
+  # tenga /api/admin* en el basic_auth: el despliegue automático no copia el Caddyfile.
+  gestion-eventos: ${RENASER_GESTION_EVENTOS:false}
   # Zona por defecto de los eventos (fecha + hora del vault son locales).
   zona-horaria: ${ZONA_HORARIA:America/Lima}
   vault:
