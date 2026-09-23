@@ -94,6 +94,28 @@ class EventosAdminIT extends PruebaDeIntegracion {
     }
 
     @Test
+    @DisplayName("la inscripcion por WhatsApp nace apagada y se activa por evento")
+    void inscripcionPorWhatsAppEsOpcional() throws Exception {
+        Evento evento = crearEvento("con-whatsapp", 15, 4);
+        mvc.perform(get("/api/admin/eventos/" + evento.getId()))
+                .andExpect(jsonPath("$.inscripcionWhatsapp").value(false));
+        String cuerpo = """
+                {"nombre":"Evento con-whatsapp","publicado":true,"inscripcionWhatsapp":true,
+                 "mensajeria":{"recordatoriosMin":[1440,120],"qrMin":1440,"encuestaPostMin":120,"topeMensajesDia":4,"cierreRegistroMin":15},
+                 "info":[]}""";
+
+        mvc.perform(put("/api/admin/eventos/" + evento.getId()).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inscripcionWhatsapp").value(true));
+
+        // Una consola vieja no manda el campo: guardar no la apaga.
+        mvc.perform(put("/api/admin/eventos/" + evento.getId()).contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo.replace("\"inscripcionWhatsapp\":true,", "")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.inscripcionWhatsapp").value(true));
+    }
+
+    @Test
     @DisplayName("un evento en borrador no aparece en el registro publico")
     void elBorradorNoEsPublico() throws Exception {
         crear("borrador-oculto", false);

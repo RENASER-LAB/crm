@@ -34,6 +34,8 @@ export interface Borrador {
   slug: string;
   descripcion: string;
   publicado: boolean;
+  /** Opcional: el evento atiende su enlace de WhatsApp. */
+  inscripcionWhatsapp: boolean;
   lugar: Lugar;
   mensajeria: Mensajeria;
   /** Lo que el bot contesta a «¿dónde es?». */
@@ -122,6 +124,7 @@ function borradorVacio(): Borrador {
     slug: '',
     descripcion: '',
     publicado: false,
+    inscripcionWhatsapp: false,
     lugar: { sede: '', direccion: '', mapsUrl: '', lat: null, lng: null },
     mensajeria: { ...MENSAJERIA_POR_DEFECTO, recordatoriosMin: [...MENSAJERIA_POR_DEFECTO.recordatoriosMin] },
     comoLlegar: '',
@@ -137,6 +140,7 @@ function borradorDe(d: EventoDetalle): Borrador {
     slug: d.slug,
     descripcion: d.descripcion ?? '',
     publicado: d.publicado,
+    inscripcionWhatsapp: d.inscripcionWhatsapp ?? false,
     lugar: {
       sede: d.lugar.sede ?? '',
       direccion: d.lugar.direccion ?? '',
@@ -282,12 +286,22 @@ function nulo(texto: string | null): string | null {
             <input readonly [value]="enlaceAbsoluto(d)" aria-label="Enlace de registro" />
             <button type="button" (click)="copiar(enlaceAbsoluto(d))">Copiar enlace</button>
           </div>
-          <div class="copiar">
-            <input readonly [value]="enlaceWhatsApp(d)" aria-label="Enlace para sacar la entrada por WhatsApp" />
-            <button type="button" (click)="copiar(enlaceWhatsApp(d))">Copiar enlace de WhatsApp</button>
-          </div>
-          <p class="muted nota">Para el grupo de WhatsApp: quien lo pulsa le escribe al bot, se inscribe
-            ahí mismo (nombre y «SÍ, ACEPTO») y recibe su QR. No borren lo que va entre paréntesis.</p>
+          <label class="interruptor">
+            <input type="checkbox" role="switch" [checked]="borrador().inscripcionWhatsapp"
+                   (change)="cambiar('inscripcionWhatsapp', marcado($event))" />
+            <span>Inscripción por WhatsApp (opcional)</span>
+          </label>
+          @if (d.inscripcionWhatsapp) {
+            <div class="copiar">
+              <input readonly [value]="enlaceWhatsApp(d)" aria-label="Enlace para sacar la entrada por WhatsApp" />
+              <button type="button" (click)="copiar(enlaceWhatsApp(d))">Copiar enlace de WhatsApp</button>
+            </div>
+            <p class="muted nota">Para el grupo de WhatsApp: quien lo pulsa le escribe al bot, se inscribe
+              ahí mismo (nombre y «SÍ, ACEPTO») y recibe su QR. No borren lo que va entre paréntesis.</p>
+          } @else {
+            <p class="muted nota">Apagada: el bot no atiende el enlace de este evento. Actívala y guarda
+              para ver el enlace de WhatsApp.</p>
+          }
           <p class="muted nota">Para la landing, el identificador es <code>{{ d.slug }}</code>
             <button type="button" class="enlace" (click)="copiar(d.slug)">copiar</button></p>
         </section>
@@ -469,7 +483,7 @@ export class EventoEditor {
     this.borrador.update((b) => ({ ...b, slug: slug.toLowerCase() }));
   }
 
-  protected cambiar<K extends 'descripcion' | 'publicado'>(campo: K, valor: Borrador[K]): void {
+  protected cambiar<K extends 'descripcion' | 'publicado' | 'inscripcionWhatsapp'>(campo: K, valor: Borrador[K]): void {
     this.borrador.update((b) => ({ ...b, [campo]: valor }));
   }
 
@@ -602,6 +616,7 @@ export class EventoEditor {
       nombre: b.nombre.trim(),
       descripcion: nulo(b.descripcion),
       publicado: b.publicado,
+      inscripcionWhatsapp: b.inscripcionWhatsapp,
       lugar: {
         sede: nulo(b.lugar.sede),
         direccion: nulo(b.lugar.direccion),

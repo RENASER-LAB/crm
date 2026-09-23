@@ -33,6 +33,7 @@ const DETALLE: EventoDetalle = {
     ubicacion: 'ubicacion_evento', qr: 'entrada_evento', encuesta: 'encuesta_post_evento',
   },
   enlaceRegistro: '/pase?evento=dirige-18',
+  inscripcionWhatsapp: false,
 };
 
 describe('EventoEditor · días con inscritos', () => {
@@ -98,6 +99,7 @@ describe('EventoEditor · días con inscritos', () => {
     const req = http.expectOne({ method: 'PUT', url: '/api/admin/eventos/e1' });
     expect(req.request.body.lugar.direccion).toBe('Av. Ejército 101, 2.º piso');
     expect(req.request.body.lugar.sede).toBe('Arequipa');
+    expect(req.request.body.inscripcionWhatsapp).toBe(false); // opcional: nace apagada y se respeta
     req.flush({ ...DETALLE, lugar: { ...DETALLE.lugar, direccion: 'Av. Ejército 101, 2.º piso' } });
     await guardado;
 
@@ -126,7 +128,7 @@ describe('EventoEditor · días con inscritos', () => {
 
 describe('EventoEditor · reglas del borrador', () => {
   const base: Borrador = {
-    nombre: 'Taller', slug: 'taller', descripcion: '', publicado: false,
+    nombre: 'Taller', slug: 'taller', descripcion: '', publicado: false, inscripcionWhatsapp: false,
     lugar: { sede: '', direccion: '', mapsUrl: '', lat: null, lng: null },
     mensajeria: { ...MENSAJERIA_POR_DEFECTO },
     comoLlegar: '',

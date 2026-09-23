@@ -100,6 +100,8 @@ export interface EventoDetalle {
   plantillas: Plantillas;
   /** Ruta relativa, p. ej. `/pase?evento=slug`. */
   enlaceRegistro: string;
+  /** Atiende su enlace de WhatsApp (la persona se inscribe en el chat). Apagado por defecto. */
+  inscripcionWhatsapp: boolean;
 }
 
 /** Cuerpo de `PUT`: lo editable de un evento que ya existe. */
@@ -110,6 +112,7 @@ export interface EventoActualizar {
   lugar: Lugar;
   mensajeria: Mensajeria;
   info: InfoBot[];
+  inscripcionWhatsapp: boolean;
 }
 
 /** Cuerpo de `POST`: al crear van también el slug y los días. */

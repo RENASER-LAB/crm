@@ -9,7 +9,7 @@ import java.util.UUID;
 /** Todo lo que la pantalla de un evento muestra y edita. */
 public record EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado,
                             Lugar lugar, List<Dia> dias, Mensajeria mensajeria, List<Info> info,
-                            Plantillas plantillas, String enlaceRegistro) {
+                            Plantillas plantillas, String enlaceRegistro, boolean inscripcionWhatsapp) {
 
     public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {
     }

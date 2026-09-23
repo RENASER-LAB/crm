@@ -67,7 +67,7 @@ public class GestionEventos {
 
     /** Todo lo editable de un evento salvo su slug (fijo: está en enlaces ya repartidos) y sus días. */
     public record Datos(String nombre, String descripcion, boolean publicado, Lugar lugar,
-                        Mensajeria mensajeria, List<Info> info) {
+                        Mensajeria mensajeria, List<Info> info, Boolean inscripcionWhatsapp) {
     }
 
     public record Dia(LocalDate fecha, LocalTime inicio, LocalTime fin) {
@@ -137,6 +137,9 @@ public class GestionEventos {
 
     private void aplicar(Evento evento, Datos datos) {
         evento.actualizarGeneral(datos.nombre().trim(), vacioANulo(datos.descripcion()), datos.publicado());
+        if (datos.inscripcionWhatsapp() != null) { // null: quien guarda no conoce la opción, se deja como está
+            evento.permitirInscripcionPorWhatsApp(datos.inscripcionWhatsapp());
+        }
         Lugar lugar = datos.lugar() == null ? new Lugar(null, null, null, null, null) : datos.lugar();
         evento.actualizarLugar(vacioANulo(lugar.sede()), vacioANulo(lugar.direccion()),
                 vacioANulo(lugar.mapsUrl()), lugar.lat(), lugar.lng());

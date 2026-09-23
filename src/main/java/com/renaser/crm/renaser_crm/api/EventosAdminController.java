@@ -108,7 +108,8 @@ public class EventosAdminController {
                         m.topeMensajesDia(), m.cierreRegistroMin()),
                 p.info() == null ? List.of() : p.info().stream()
                         .map(i -> new GestionEventos.Info(tipo(i.tipo()), i.texto()))
-                        .toList());
+                        .toList(),
+                p.inscripcionWhatsapp());
     }
 
     private static EventoInfo.Tipo tipo(String tipo) {

@@ -86,7 +86,7 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 
 ## 2026-09-23 (noche) — Sacar la entrada por WhatsApp
 
-**Avance.** La campaña manda un enlace `wa.me` con el slug entre paréntesis; quien escribe se inscribe en el chat (nombre → «SÍ, ACEPTO» con enlace a `/privacidad`) y recibe su QR al momento. Lo atiende P2 de forma determinista antes que el agente: inscribir no se interpreta. Rama `inscripcion-por-whatsapp`, V10 `inscripcion_chat`, sin subir.
+**Avance.** La campaña manda un enlace `wa.me` con el slug entre paréntesis; quien escribe se inscribe en el chat (nombre → «SÍ, ACEPTO» con enlace a `/privacidad`) y recibe su QR al momento. Lo atiende P2 de forma determinista antes que el agente: inscribir no se interpreta. Opcional por evento (`evento.inscripcion_whatsapp`, apagada por defecto; se activa en Compartir). Rama `inscripcion-por-whatsapp`, V10, sin subir.
 
 **Casos.** Ya inscrito → saludo y QR otra vez. Conocido de otro evento → inscrito sin preguntar. «NO» → no se guarda nada. Registro cerrado → lo dice sin pedir datos. El gate solo deja a `INSCRIPCION` contestar texto a un no-asistente, dentro de su ventana; quien se inscribe por chat no recibe la plantilla de confirmación.
 

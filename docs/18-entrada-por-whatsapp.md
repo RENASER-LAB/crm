@@ -3,9 +3,13 @@
 Para el grupo de WhatsApp de una campaña: el admin comparte un enlace, la persona le escribe al
 bot, se inscribe en el chat y recibe su QR. Queda en el CRM igual que si usara la landing.
 
+**Es opcional por evento y nace apagada.** Un evento solo atiende su enlace si en
+`/eventos/<id>` → **Compartir** se activa «Inscripción por WhatsApp» y se guarda. Con la opción
+apagada el bot se comporta como siempre, aunque alguien escriba el slug.
+
 ## El enlace
 
-`/eventos/<id>` → **Compartir** → **Copiar enlace de WhatsApp**. Abre el chat del bot con el texto:
+Con la opción activada, **Compartir** → **Copiar enlace de WhatsApp**. Abre el chat del bot con el texto:
 
     Hola, quiero mi entrada 🎟️ (renaser-alto-rendimiento-26)
 

@@ -51,8 +51,30 @@ class InscripcionPorWhatsAppIT extends PruebaDeIntegracion {
     void evento() {
         // La persona se crea a mitad de la prueba: la agenda tiene que leerla de las tablas.
         registro.leerDelDominio(dominio);
-        evento = crearEvento("alto-rendimiento-26", 15, 4);
+        evento = conInscripcionPorWhatsApp(crearEvento("alto-rendimiento-26", 15, 4));
         crearDiaFuturo(evento);
+    }
+
+    @Test
+    void unEventoSinLaOpcionActivadaNoAtiendeSuEnlace() {
+        crearDiaFuturo(crearEvento("otro-evento", 15, 4));
+
+        assertThat(inscripcion.atender(TELEFONO, "Hola, quiero mi entrada (otro-evento)")).isEmpty();
+        assertThat(pendientes()).isZero();
+    }
+
+    @Test
+    void siLaApaganAMitadLaInscripcionPendienteSeCorta() {
+        inscripcion.atender(TELEFONO, ENLACE);
+        evento.permitirInscripcionPorWhatsApp(false);
+        eventos.save(evento);
+
+        assertThat(inscripcion.atender(TELEFONO, "María Pérez")).isEmpty();
+    }
+
+    private Evento conInscripcionPorWhatsApp(Evento e) {
+        e.permitirInscripcionPorWhatsApp(true);
+        return eventos.save(e);
     }
 
     @Test
@@ -142,7 +164,7 @@ class InscripcionPorWhatsAppIT extends PruebaDeIntegracion {
 
     @Test
     void conElRegistroCerradoLoDiceSinPedirDatos() {
-        Evento pasado = crearEvento("ya-cerro", 15, 4);
+        Evento pasado = conInscripcionPorWhatsApp(crearEvento("ya-cerro", 15, 4));
         crearDia(pasado, java.time.LocalDate.now(zona).minusDays(1), java.time.LocalTime.of(9, 0),
                 java.time.LocalTime.of(18, 0));
 

@@ -48,6 +48,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       privacidad, y solo entonces se la inscribe y recibe el QR.</li>
  * </ul>
  *
+ * <p>Es opcional por evento: solo atiende el enlace de un evento con
+ * {@code inscripcion_whatsapp} activado en la consola. Los demás siguen como siempre.
+ *
  * <p>La inscripción es la misma de la landing ({@link IntakeService#registrar}): mismas reglas
  * de consentimiento, supresión y cierre, y la persona aparece en el CRM igual que las demás.
  */
@@ -132,7 +135,8 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
             pendientes.delete(pendiente.get());
             return Optional.empty();
         }
-        Optional<Evento> evento = eventos.findById(pendiente.get().getEventoId());
+        Optional<Evento> evento = eventos.findById(pendiente.get().getEventoId())
+                .filter(Evento::isInscripcionWhatsapp);
         if (evento.isEmpty()) {
             pendientes.delete(pendiente.get());
             return Optional.empty();
@@ -260,19 +264,22 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
 
     // ------------------------------------------------------------------ apoyo
 
-    /** Un evento que exista, por su slug en el texto del enlace. Sin slug, no es de este flujo. */
+    /**
+     * Un evento con la inscripción por WhatsApp activada, por su slug en el texto del enlace. Sin
+     * slug, o si el evento no la tiene activada, no es de este flujo.
+     */
     private Optional<Evento> eventoDelEnlace(String texto) {
         String minusculas = texto.toLowerCase(Locale.ROOT);
         Matcher entre = ENTRE_PARENTESIS.matcher(minusculas);
         while (entre.find()) {
-            Optional<Evento> evento = eventos.findBySlug(entre.group(1));
+            Optional<Evento> evento = eventos.findBySlug(entre.group(1)).filter(Evento::isInscripcionWhatsapp);
             if (evento.isPresent()) {
                 return evento;
             }
         }
         Matcher suelto = SLUG_SUELTO.matcher(minusculas);
         while (suelto.find()) {
-            Optional<Evento> evento = eventos.findBySlug(suelto.group());
+            Optional<Evento> evento = eventos.findBySlug(suelto.group()).filter(Evento::isInscripcionWhatsapp);
             if (evento.isPresent()) {
                 return evento;
             }

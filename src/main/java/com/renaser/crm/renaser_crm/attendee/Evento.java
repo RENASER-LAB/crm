@@ -59,6 +59,10 @@ public class Evento extends EntidadBase {
     @Column(name = "config_en_crm", nullable = false)
     private boolean configEnCrm;
 
+    /** Atiende su enlace de WhatsApp: la persona se inscribe en el chat (V10). Apagado por defecto. */
+    @Column(name = "inscripcion_whatsapp", nullable = false)
+    private boolean inscripcionWhatsapp;
+
     /** Minutos antes del inicio, separados por comas. {@code null} = valor por defecto. */
     @Column(name = "recordatorios_min")
     private String recordatoriosMin;
@@ -172,6 +176,14 @@ public class Evento extends EntidadBase {
 
     public String getMapsUrl() {
         return mapsUrl;
+    }
+
+    public void permitirInscripcionPorWhatsApp(boolean permitir) {
+        this.inscripcionWhatsapp = permitir;
+    }
+
+    public boolean isInscripcionWhatsapp() {
+        return inscripcionWhatsapp;
     }
 
     public boolean isPublicado() {
