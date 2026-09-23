@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PasePage } from './pase-page';
+import { PasePage, slugInicial } from './pase-page';
 
 describe('PasePage · enlace WhatsApp del bot y sesiones', () => {
   // Instanciamos el componente aprovechando los métodos protegidos
@@ -35,5 +35,19 @@ describe('PasePage · enlace WhatsApp del bot y sesiones', () => {
 
     // Futuro lejano
     expect(page.testSesionCerrada({ dias: [{ fecha: '2099-12-31' }] })).toBe(false);
+  });
+});
+
+describe('PasePage · evento pedido por el enlace', () => {
+  const abiertos = [{ slug: 'dirige-18' }, { slug: 'poder-19' }];
+
+  it('preselecciona el evento del enlace si está abierto', () => {
+    expect(slugInicial(abiertos, 'poder-19')).toBe('poder-19');
+  });
+
+  it('cae al primero abierto si el pedido cerró, no existe o no viene', () => {
+    expect(slugInicial(abiertos, 'ya-paso')).toBe('dirige-18');
+    expect(slugInicial(abiertos, null)).toBe('dirige-18');
+    expect(slugInicial([], 'poder-19')).toBe('');
   });
 });

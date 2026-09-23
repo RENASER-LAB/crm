@@ -59,6 +59,16 @@ const CONSENTIMIENTO_TEXTO =
   'Autorizo a RENASER a enviarme por WhatsApp y correo mi entrada, los recordatorios y la ' +
   'información de esta sesión. Puedo pedir la baja en cualquier momento respondiendo BAJA.';
 
+/**
+ * El evento a preseleccionar: el que pide el enlace (`/pase?evento=<slug>`, el que
+ * reparte la gestión de eventos) si está abierto; si no, el primero abierto. Un
+ * slug pedido que ya cerró o no existe no deja el formulario en blanco.
+ */
+export function slugInicial(abiertos: readonly { slug: string }[], pedido: string | null): string {
+  if (pedido && abiertos.some((e) => e.slug === pedido)) return pedido;
+  return abiertos[0]?.slug ?? '';
+}
+
 @Component({
   selector: 'app-pase-page',
   template: `
@@ -427,7 +437,7 @@ export class PasePage {
         this.error.set('No hay sesiones abiertas en este momento.');
         return;
       }
-      this.slug.set(abiertas[0].slug);
+      this.slug.set(slugInicial(abiertas, new URLSearchParams(location.search).get('evento')));
     } catch {
       this.error.set('No pudimos cargar las sesiones. Recarga la página en un momento.');
     } finally {
