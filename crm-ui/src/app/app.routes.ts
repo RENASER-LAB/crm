@@ -1,35 +1,43 @@
 import { Routes } from '@angular/router';
+import { conSesion } from './core/auth/sesion.guard';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'asistentes' },
   {
     path: 'asistentes',
+    canActivate: [conSesion],
     loadComponent: () => import('./features/attendees/attendee-list').then((m) => m.AttendeeList),
   },
   {
     path: 'asistentes/:id',
+    canActivate: [conSesion],
     loadComponent: () => import('./features/attendees/attendee-detail').then((m) => m.AttendeeDetail),
   },
   {
     // Gestión de eventos: crear, editar y seguir cada evento. Detrás del basic_auth de
     // Caddy, como /asistentes.
     path: 'eventos',
+    canActivate: [conSesion],
     loadComponent: () => import('./features/eventos/eventos-list').then((m) => m.EventosList),
   },
   {
     path: 'eventos/nuevo',
+    canActivate: [conSesion],
     loadComponent: () => import('./features/eventos/evento-editor').then((m) => m.EventoEditor),
   },
   {
     path: 'eventos/:id',
+    canActivate: [conSesion],
     loadComponent: () => import('./features/eventos/evento-editor').then((m) => m.EventoEditor),
   },
   {
     path: 'eventos/:id/tablero',
+    canActivate: [conSesion],
     loadComponent: () => import('./features/eventos/evento-tablero').then((m) => m.EventoTablero),
   },
   {
     path: 'metricas',
+    canActivate: [conSesion],
     loadComponent: () => import('./features/metrics/metrics-panel').then((m) => m.MetricsPanel),
   },
   {
@@ -37,6 +45,7 @@ export const routes: Routes = [
     // entrada: esta pantalla es la unica forma de leer lo que escribe la gente.
     // Va detras del basic_auth de Caddy, como /asistentes y /metricas.
     path: 'conversaciones',
+    canActivate: [conSesion],
     loadComponent: () =>
       import('./features/conversations/conversation-list').then((m) => m.ConversationList),
   },
@@ -87,6 +96,12 @@ export const routes: Routes = [
     data: { fullscreen: true },
     loadComponent: () =>
       import('./features/legal/eliminacion-datos-page').then((m) => m.EliminacionDatosPage),
+  },
+  {
+    // La clave del panel. Pantalla completa y pública: es la puerta de entrada.
+    path: 'login',
+    data: { fullscreen: true },
+    loadComponent: () => import('./features/login/login-page').then((m) => m.LoginPage),
   },
   { path: '**', redirectTo: 'asistentes' },
 ];

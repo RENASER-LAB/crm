@@ -1,5 +1,6 @@
 import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { Sesion } from '../../core/auth/sesion';
 
 /**
  * Monitor de conversaciones de WhatsApp: `/conversaciones`.
@@ -366,6 +367,7 @@ const REFRESCO_MS = 12_000;
   `,
 })
 export class ConversationList {
+  private readonly sesion = inject(Sesion);
   protected readonly resumenes = signal<Resumen[]>([]);
   protected readonly abierta = signal<Detalle | null>(null);
   protected readonly abiertaId = signal<string | null>(null);
@@ -451,7 +453,8 @@ export class ConversationList {
     try {
       const q = this.busqueda().trim();
       const url = `/api/conversaciones${q ? `?q=${encodeURIComponent(q)}` : ''}`;
-      const r = await fetch(url, { signal: corte.signal });
+      const r = await fetch(url, { signal: corte.signal, headers: this.conClave() });
+      if (r.status === 401) return this.sesion.expirada();
       if (!r.ok) throw new Error(String(r.status));
       const datos = (await r.json()) as { items: Resumen[] };
       this.resumenes.set(datos.items ?? []);
@@ -472,9 +475,15 @@ export class ConversationList {
     }
   }
 
+  /** Esta pantalla usa fetch y no HttpClient: la clave del panel se pone a mano. */
+  private conClave(): HeadersInit {
+    const cabecera = this.sesion.cabecera();
+    return cabecera ? { Authorization: cabecera } : {};
+  }
+
   private async cargarHilo(id: string): Promise<void> {
     try {
-      const r = await fetch(`/api/conversaciones/${id}`);
+      const r = await fetch(`/api/conversaciones/${id}`, { headers: this.conClave() });
       if (!r.ok) throw new Error(String(r.status));
       this.abierta.set((await r.json()) as Detalle);
     } catch {

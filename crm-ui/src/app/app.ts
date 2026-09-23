@@ -3,6 +3,7 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { SwUpdate, type VersionReadyEvent } from '@angular/service-worker';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { Sesion } from './core/auth/sesion';
 import { EventosStore } from './core/eventos/eventos-store';
 import { SettingsStore } from './core/settings/settings-store';
 
@@ -17,6 +18,7 @@ export class App {
   private readonly settings = inject(SettingsStore);
   private readonly eventosStore = inject(EventosStore);
 
+  protected readonly sesion = inject(Sesion);
   protected readonly eventos = this.eventosStore.eventos;
 
   /**

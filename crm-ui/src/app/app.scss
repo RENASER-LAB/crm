@@ -114,3 +114,15 @@ main {
     cursor: pointer;
   }
 }
+
+.salir {
+  border: none;
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  font: inherit;
+  cursor: pointer;
+  padding: var(--e-1) var(--e-2);
+
+  &:hover { opacity: 1; }
+}

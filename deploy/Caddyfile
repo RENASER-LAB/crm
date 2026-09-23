@@ -18,9 +18,14 @@
 	# `/api/eventos/*/metricas` va aparte porque `/metricas*` NO lo cubre: el
 	# matcher de Caddy es prefijo desde la raiz, no subcadena, y esa ruta empieza
 	# por `/api`. Sin esta linea, las metricas por evento quedaban abiertas.
-	# `/eventos*` y `/api/admin*` son la gestion de eventos: crean y editan lo que
-	# ve el publico. `/api/eventos` (publico) no cae aqui, por lo mismo de arriba.
-	@interno path /asistentes* /metricas* /api/asistentes* /api/eventos/*/metricas /conversaciones* /api/conversaciones* /eventos* /api/admin*
+	# `/api/admin*` es la gestion de eventos: crea y edita lo que ve el publico.
+	#
+	# Solo /api: las PANTALLAS (/eventos, /asistentes...) no llevan datos y quedan
+	# fuera a proposito. La consola es una PWA: el service worker las abre desde
+	# cache sin pasar por aqui, la ventana nativa de clave no salia y todo daba
+	# 401. La clave la pide ahora la pantalla /login y viaja en cada llamada a
+	# /api; lo que protege los datos sigue siendo esta linea.
+	@interno path /api/asistentes* /api/eventos/*/metricas /api/conversaciones* /api/admin*
 	basic_auth @interno {
 		puerta {$PANEL_HASH}
 	}
