@@ -3,11 +3,11 @@
 Sin modelo de lenguaje: texto fijo con huecos que solo se llenan con datos del
 contexto de Spring o del vault.
 
-Para intenciones de acción, el texto dice lo que DE VERDAD pasa: la solicitud
-pasa al equipo. El agente solo propone la acción y hoy Spring la audita sin
-ejecutarla (`AccionesAgenteNoCableadas`), así que "te reenviamos tu QR" sería
-prometer algo que nadie hace. Cuando P2 ejecute las acciones, estos textos
-podrán afirmar el resultado.
+Para intenciones de acción, el texto ACUSA RECIBO y no afirma el resultado. El
+agente solo propone; Spring convierte la propuesta en el mismo evento que un
+botón y la máquina de estados de P2 puede rechazarla (alguien en BAJA no se
+confirma). Donde el resultado tiene una condición conocida, se dice: la entrada
+solo se reenvía a quien tiene la asistencia confirmada.
 
 Devuelven None cuando no hay datos suficientes para responder sin inventar:
 el nodo lo convierte en handoff.
@@ -79,22 +79,21 @@ def horario(ctx: Contexto, notas: list[str]) -> str | None:
 
 # --------------------------------------------------------------- acciones --
 
-def _al_equipo(ctx: Contexto, saludo: str, pedido: str) -> str:
-    """Reconoce el pedido sin afirmar que se ejecutó: lo decide y lo hace Spring/P2."""
-    cola = f"Le pasamos al equipo {pedido}."
+def _acuse(ctx: Contexto, saludo: str, cola: str) -> str:
     return _con(ctx, f"{saludo}, {_nombre(ctx)}. {cola}", f"{saludo}. {cola}")
 
 
 def confirmar(ctx: Contexto) -> str:
-    return _al_equipo(ctx, "Gracias", f"tu confirmación para {_evento(ctx)}")
+    return _acuse(ctx, "Gracias", f"Recibimos tu confirmación para {_evento(ctx)}.")
 
 
 def cancelar(ctx: Contexto) -> str:
-    return _al_equipo(ctx, "Recibido", f"tu solicitud de cancelar tu asistencia a {_evento(ctx)}")
+    return _acuse(ctx, "Recibido", f"Tomamos nota de que no podrás asistir a {_evento(ctx)}.")
 
 
 def reenviar_qr(ctx: Contexto) -> str:
-    return _al_equipo(ctx, "Claro", f"tu pedido para que te reenvíe tu entrada a {_evento(ctx)}")
+    return _acuse(ctx, "Claro", f"Si tu asistencia a {_evento(ctx)} está confirmada, "
+                                "en unos minutos te llega tu entrada por aquí.")
 
 
 def baja(ctx: Contexto) -> str:
@@ -110,7 +109,7 @@ def baja(ctx: Contexto) -> str:
 def dias_elegidos(ctx: Contexto, ids: list[str]) -> str:
     elegidos = [_dia_legible(d) for d in ctx.dias if d.id in ids]
     lista = ", ".join(elegidos) if elegidos else "los días indicados"
-    return _al_equipo(ctx, "Perfecto", f"tu elección de días para {_evento(ctx)}: {lista}")
+    return _acuse(ctx, "Perfecto", f"Recibimos tu elección de días para {_evento(ctx)}: {lista}.")
 
 
 def preguntar_dias(ctx: Contexto) -> str | None:

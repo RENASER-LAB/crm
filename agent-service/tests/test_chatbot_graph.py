@@ -50,7 +50,7 @@ async def test_cancelar_propone_accion(grafo):
     assert r["intencion"] == "CANCELAR_ASISTENCIA"
     assert r["acciones"] == [{"tipo": "CANCELAR_ASISTENCIA", "diaEventoId": None, "dias": None}]
     assert r["handoff"] is False
-    assert "recibido" in r["respuesta"].lower() and "cancelar" in r["respuesta"]
+    assert "recibido" in r["respuesta"].lower() and "no podrás asistir" in r["respuesta"]
 
 
 async def test_elegir_dias_mapea_ids_del_contexto(grafo):

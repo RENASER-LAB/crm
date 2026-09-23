@@ -1,7 +1,7 @@
-"""Las respuestas a acciones no prometen lo que el agente no hace.
+"""Las respuestas a acciones acusan recibo sin prometer el resultado.
 
-El agente solo PROPONE la acción; hoy Spring la audita sin ejecutarla. Un texto
-como "te reenviamos tu QR" deja a la persona esperando algo que nunca llega.
+El agente solo PROPONE la acción y P2 puede rechazarla. Un texto como "te
+reenviamos tu QR" deja esperando a quien no tiene entrada que reenviar.
 """
 from __future__ import annotations
 
@@ -25,12 +25,13 @@ PROMESAS = ("te reenviamos", "procesamos", "registramos", "quedó", "listo")
         responses.dias_elegidos(CTX, ["D1"]),
     ],
 )
-def test_las_acciones_pasan_al_equipo_sin_prometer_el_resultado(respuesta):
-    assert "Le pasamos al equipo" in respuesta
+def test_las_acciones_acusan_recibo_sin_prometer_el_resultado(respuesta):
     assert not any(p in respuesta.lower() for p in PROMESAS)
 
 
-def test_la_baja_da_la_via_inmediata_y_no_la_deja_al_equipo():
-    respuesta = responses.baja(CTX)
-    assert "BAJA" in respuesta
-    assert "equipo" not in respuesta
+def test_el_reenvio_de_la_entrada_dice_su_condicion():
+    assert "Si tu asistencia" in responses.reenviar_qr(CTX)
+
+
+def test_la_baja_da_la_via_inmediata():
+    assert "responde solo con la palabra BAJA" in responses.baja(CTX)
