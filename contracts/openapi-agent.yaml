@@ -31,9 +31,13 @@ components:
           required: [asistente, evento, dias, inscripcion]
           properties:
             asistente: { type: object, properties: { id: { type: string }, nombre: { type: string } } }
-            evento: { type: object, properties: { id: { type: string }, slug: { type: string }, nombre: { type: string }, sede: { type: string } } }
+            evento: { type: object, properties: { id: { type: string }, slug: { type: string }, nombre: { type: string }, sede: { type: string }, direccion: { type: string, nullable: true }, maps_url: { type: string, nullable: true }, descripcion: { type: string, nullable: true } } }
             dias: { type: array, items: { type: object, properties: { id: { type: string }, fecha: { type: string, format: date }, inicio: { type: string }, fin: { type: string } } } }
             inscripcion: { type: object, properties: { estado: { type: string }, dias: { type: array, items: { type: string } } } }
+            info:
+              type: array
+              description: Lo que el equipo cargó en el CRM para que el bot lo cuente. Opcional; si falta, el agente usa vault/faq/<slug>/.
+              items: { type: object, required: [tipo, texto], properties: { tipo: { type: string, enum: [UBICACION, HORARIO] }, texto: { type: string } } }
     Accion:
       type: object
       required: [tipo]

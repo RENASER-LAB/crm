@@ -1,13 +1,17 @@
 """Plantillas de respuesta. Aquí nace TODO el texto que va a WhatsApp.
 
 Sin modelo de lenguaje: texto fijo con huecos que solo se llenan con datos del
-contexto de Spring o del vault.
+contexto de Spring (incluido lo que el equipo carga en el CRM) o del vault. Así el
+bot suena cercano sin poder inventar una dirección ni una hora.
+
+Tono: se habla con la persona por su primer nombre, el evento va en *negrita*
+(formato de WhatsApp), como mucho un emoji por mensaje y, cuando sirve, se dice
+qué pasa después.
 
 Para intenciones de acción, el texto ACUSA RECIBO y no afirma el resultado. El
 agente solo propone; Spring convierte la propuesta en el mismo evento que un
 botón y la máquina de estados de P2 puede rechazarla (alguien en BAJA no se
-confirma). Donde el resultado tiene una condición conocida, se dice: la entrada
-solo se reenvía a quien tiene la asistencia confirmada.
+confirma). Donde el resultado tiene una condición conocida, se dice.
 
 Devuelven None cuando no hay datos suficientes para responder sin inventar:
 el nodo lo convierte en handoff.
@@ -28,11 +32,14 @@ def fecha_legible(f: date) -> str:
 
 
 def _nombre(ctx: Contexto) -> str:
-    return (ctx.asistente.nombre or "").strip()
+    """El primer nombre: «Lucía», no «Lucía Prueba Quispe». Así se le habla a alguien."""
+    partes = (ctx.asistente.nombre or "").split()
+    return partes[0] if partes else ""
 
 
 def _evento(ctx: Contexto) -> str:
-    return (ctx.evento.nombre or "el evento").strip()
+    nombre = (ctx.evento.nombre or "").strip()
+    return f"*{nombre}*" if nombre else "el evento"
 
 
 def _con(ctx: Contexto, con_nombre: str, sin_nombre: str) -> str:
@@ -50,6 +57,10 @@ def _dia_legible(d: DiaEvento) -> str:
     return " ".join(p for p in partes if p)
 
 
+def _lista(elementos: list[str]) -> str:
+    return "\n".join(f"• {e}" for e in elementos)
+
+
 def _con_notas(texto: str | None, notas: list[str]) -> str | None:
     piezas = [p for p in [texto, *notas] if p]
     return "\n".join(piezas) if piezas else None
@@ -58,12 +69,16 @@ def _con_notas(texto: str | None, notas: list[str]) -> str | None:
 # ---------------------------------------------------------- conocimiento --
 
 def ubicacion(ctx: Contexto, notas: list[str]) -> str | None:
-    if ctx.evento.sede:
-        frase = f"{_evento(ctx)} es en {ctx.evento.sede.strip()}."
-        base = _con(ctx, f"{_nombre(ctx)}, {frase}", frase)
+    lugar = ", ".join(p.strip() for p in [ctx.evento.sede, ctx.evento.direccion] if p and p.strip())
+    if lugar:
+        frase = f"{_evento(ctx)} es en {lugar}."
+        base = _con(ctx, f"📍 {_nombre(ctx)}, {frase}", f"📍 {frase}")
+    elif notas or ctx.evento.maps_url:
+        base = _con(ctx, f"📍 {_nombre(ctx)}, así llegas a {_evento(ctx)}:", f"📍 Así llegas a {_evento(ctx)}:")
     else:
-        base = None
-    return _con_notas(base, notas)
+        return None
+    mapa = f"Cómo llegar: {ctx.evento.maps_url.strip()}" if ctx.evento.maps_url else None
+    return "\n".join(p for p in [base, mapa, *notas] if p)
 
 
 def horario(ctx: Contexto, notas: list[str]) -> str | None:
@@ -71,10 +86,10 @@ def horario(ctx: Contexto, notas: list[str]) -> str | None:
     if len(dias) == 1:
         frase = f"{_evento(ctx)} es el {dias[0]}."
     elif dias:
-        frase = f"{_evento(ctx)} tiene estos días:\n" + "\n".join(f"- {d}" for d in dias)
+        frase = f"{_evento(ctx)} tiene estos días:\n{_lista(dias)}"
     else:
         return _con_notas(None, notas)
-    return _con_notas(_con(ctx, f"{_nombre(ctx)}, {frase}", frase), notas)
+    return _con_notas(_con(ctx, f"🗓️ {_nombre(ctx)}, {frase}", f"🗓️ {frase}"), notas)
 
 
 # --------------------------------------------------------------- acciones --
@@ -84,16 +99,19 @@ def _acuse(ctx: Contexto, saludo: str, cola: str) -> str:
 
 
 def confirmar(ctx: Contexto) -> str:
-    return _acuse(ctx, "Gracias", f"Recibimos tu confirmación para {_evento(ctx)}.")
+    return _acuse(ctx, "✅ ¡Gracias", f"Recibimos tu confirmación para {_evento(ctx)}. "
+                                     "Si todo está en orden, antes del evento te llega por aquí "
+                                     "tu entrada con el código QR.")
 
 
 def cancelar(ctx: Contexto) -> str:
-    return _acuse(ctx, "Recibido", f"Tomamos nota de que no podrás asistir a {_evento(ctx)}.")
+    return _acuse(ctx, "Entendido", f"Tomamos nota de que no podrás asistir a {_evento(ctx)}. "
+                                    "Si cambias de planes, escríbenos por aquí.")
 
 
 def reenviar_qr(ctx: Contexto) -> str:
-    return _acuse(ctx, "Claro", f"Si tu asistencia a {_evento(ctx)} está confirmada, "
-                                "en unos minutos te llega tu entrada por aquí.")
+    return _acuse(ctx, "🎟️ Claro", f"Si tu asistencia a {_evento(ctx)} está confirmada, "
+                                   "en unos minutos te llega tu entrada por aquí.")
 
 
 def baja(ctx: Contexto) -> str:
@@ -102,26 +120,25 @@ def baja(ctx: Contexto) -> str:
     Spring la aplica sola, sin pasar por el agente, cuando el mensaje es la palabra BAJA
     (`TextoBaja`). A quien la pide con otras palabras se le da esa vía exacta.
     """
-    cola = "Para dejar de recibir mensajes al instante, responde solo con la palabra BAJA."
-    return _con(ctx, f"Entendido, {_nombre(ctx)}. {cola}", f"Entendido. {cola}")
+    return _acuse(ctx, "Entendido", "Para dejar de recibir mensajes al instante, "
+                                    "responde solo con la palabra BAJA.")
 
 
 def dias_elegidos(ctx: Contexto, ids: list[str]) -> str:
-    elegidos = [_dia_legible(d) for d in ctx.dias if d.id in ids]
-    lista = ", ".join(elegidos) if elegidos else "los días indicados"
-    return _acuse(ctx, "Perfecto", f"Recibimos tu elección de días para {_evento(ctx)}: {lista}.")
+    elegidos = [_dia_legible(d) for d in ctx.dias if d.id in ids] or ["los días indicados"]
+    return _acuse(ctx, "Perfecto", f"Recibimos tu elección para {_evento(ctx)}:\n{_lista(elegidos)}")
 
 
 def preguntar_dias(ctx: Contexto) -> str | None:
     opciones = [_dia_legible(d) for d in ctx.dias if d.fecha]
     if not opciones:
         return None
-    lista = "\n".join(f"- {o}" for o in opciones)
-    return _con(ctx, f"{_nombre(ctx)}, ¿qué días asistirás a {_evento(ctx)}?\n{lista}", f"¿Qué días asistirás a {_evento(ctx)}?\n{lista}")
+    pregunta = f"¿qué días vendrás a {_evento(ctx)}?\n{_lista(opciones)}\nRespóndeme con el que prefieras."
+    return _con(ctx, f"{_nombre(ctx)}, {pregunta}", pregunta[0].upper() + pregunta[1:])
 
 
 # --------------------------------------------------------------- feedback --
 
 def gracias_feedback(ctx: Contexto) -> str:
-    cola = f"La tomamos en cuenta para mejorar {_evento(ctx)}."
-    return _con(ctx, f"¡Gracias por tu opinión, {_nombre(ctx)}! {cola}", f"¡Gracias por tu opinión! {cola}")
+    cola = f"Tu opinión nos ayuda a que {_evento(ctx)} sea cada vez mejor."
+    return _con(ctx, f"¡Gracias por contarnos, {_nombre(ctx)}! 🙌 {cola}", f"¡Gracias por contarnos! 🙌 {cola}")

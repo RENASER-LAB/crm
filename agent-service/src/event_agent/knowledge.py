@@ -15,7 +15,7 @@ from typing import Any, Protocol
 
 import frontmatter
 
-from event_agent.schemas import Intencion
+from event_agent.schemas import Contexto, Intencion
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +26,18 @@ class Nota:
     intencion: str
     texto: str
     origen: str  # ruta del archivo; útil en trazas, nunca va a WhatsApp
+
+
+# Tipo de dato del CRM → la consulta a la que responde.
+_INTENCION_DE_TIPO = {
+    "UBICACION": Intencion.CONSULTAR_UBICACION,
+    "HORARIO": Intencion.CONSULTAR_HORARIO,
+}
+
+
+def notas_del_contexto(contexto: Contexto, intencion: Intencion) -> list[str]:
+    """Lo que el equipo cargó en el CRM para esta consulta, en su orden."""
+    return [i.texto for i in contexto.info if _INTENCION_DE_TIPO.get(i.tipo.upper()) is intencion]
 
 
 class Conocimiento(Protocol):

@@ -46,6 +46,17 @@ class Evento(BaseModel):
     slug: str | None = None
     nombre: str | None = None
     sede: str | None = None
+    # Lo que el equipo carga en el CRM. Opcionales: un Spring anterior no los manda.
+    direccion: str | None = None
+    maps_url: str | None = None
+    descripcion: str | None = None
+
+
+class InfoEvento(BaseModel):
+    """Un dato que el equipo cargó en el CRM para que el bot lo cuente."""
+
+    tipo: str  # UBICACION | HORARIO
+    texto: str
 
 
 class DiaEvento(BaseModel):
@@ -65,6 +76,7 @@ class Contexto(BaseModel):
     evento: Evento
     dias: list[DiaEvento]
     inscripcion: Inscripcion
+    info: list[InfoEvento] = Field(default_factory=list)
 
 
 class AgentRequest(BaseModel):

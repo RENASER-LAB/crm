@@ -15,7 +15,7 @@ from event_agent.agents.chatbot import responses
 from event_agent.agents.chatbot.classifier import Clasificacion, Clasificador
 from event_agent.agents.chatbot.guards import input_guard, output_guard
 from event_agent.agents.chatbot.state import ChatState
-from event_agent.knowledge import Conocimiento
+from event_agent.knowledge import Conocimiento, notas_del_contexto
 from event_agent.schemas import Accion, AgentResult, Contexto, Intencion, TipoAccion
 
 log = logging.getLogger(__name__)
@@ -92,10 +92,17 @@ class ChatbotNodes:
     # 3a -----------------------------------------------------------------
     def conocimiento(self, state: ChatState) -> dict:
         c, ctx = _clasificacion(state), _ctx(state)
-        notas = [n.texto for n in self.deps.conocimiento.notas(ctx.evento.slug or "", c.intencion)]
+        notas = self._notas(ctx, c.intencion)
         plantilla = {Intencion.CONSULTAR_UBICACION: responses.ubicacion, Intencion.CONSULTAR_HORARIO: responses.horario}
         texto = plantilla[c.intencion](ctx, notas)
         return {"notas": notas, "resultado": _resultado(c.intencion, texto, [], c.confianza)}
+
+    def _notas(self, ctx: Contexto, intencion: Intencion) -> list[str]:
+        """Manda lo cargado en el CRM; las notas del vault quedan para los eventos de antes."""
+        del_crm = notas_del_contexto(ctx, intencion)
+        if del_crm:
+            return del_crm
+        return [n.texto for n in self.deps.conocimiento.notas(ctx.evento.slug or "", intencion)]
 
     # 3b -----------------------------------------------------------------
     def accion(self, state: ChatState) -> dict:

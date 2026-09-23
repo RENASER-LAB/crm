@@ -25,7 +25,7 @@ async def test_ubicacion_usa_la_sede_del_contexto_y_el_vault(grafo):
     assert r["intencion"] == "CONSULTAR_UBICACION" and r["handoff"] is False and r["acciones"] == []
     assert "Sala de reuniones" in r["respuesta"]              # del contexto
     assert "puerta principal" in r["respuesta"]               # del vault
-    assert r["respuesta"].startswith("María, ")
+    assert r["respuesta"].startswith("📍 María, ")
 
 
 async def test_horario_sale_del_contexto(grafo):
@@ -33,6 +33,22 @@ async def test_horario_sale_del_contexto(grafo):
     assert r["intencion"] == "CONSULTAR_HORARIO"
     assert "miércoles 16 de septiembre de 10:00 a 12:00" in r["respuesta"]
     assert "30 minutos antes" in r["respuesta"]
+
+
+async def test_ubicacion_usa_lo_cargado_en_el_crm_antes_que_el_vault(grafo):
+    ctx = {
+        **CONTEXTO_DEMO,
+        "asistente": {"id": "A1", "nombre": "María José Quispe"},
+        "evento": {**CONTEXTO_DEMO["evento"], "direccion": "Av. Ejército 101",
+                   "maps_url": "https://maps.app.goo.gl/abc"},
+        "info": [{"tipo": "UBICACION", "texto": "Entrada por la puerta lateral."}],
+    }
+    r = await invocar(grafo, "¿dónde es?", contexto=ctx)
+    assert r["respuesta"].startswith("📍 María, ")                 # primer nombre, no el completo
+    assert "Sala de reuniones, Av. Ejército 101" in r["respuesta"]
+    assert "Cómo llegar: https://maps.app.goo.gl/abc" in r["respuesta"]
+    assert "puerta lateral" in r["respuesta"]                      # del CRM
+    assert "puerta principal" not in r["respuesta"]                # el vault ya no manda
 
 
 async def test_ubicacion_sin_sede_ni_vault_es_handoff(clasificador):
@@ -50,7 +66,7 @@ async def test_cancelar_propone_accion(grafo):
     assert r["intencion"] == "CANCELAR_ASISTENCIA"
     assert r["acciones"] == [{"tipo": "CANCELAR_ASISTENCIA", "diaEventoId": None, "dias": None}]
     assert r["handoff"] is False
-    assert "recibido" in r["respuesta"].lower() and "no podrás asistir" in r["respuesta"]
+    assert "no podrás asistir" in r["respuesta"]
 
 
 async def test_elegir_dias_mapea_ids_del_contexto(grafo):
