@@ -152,8 +152,9 @@ renaser:
     base-url: ${AGENT_BASE_URL:http://localhost:8000}
     # Presupuesto TOTAL del contrato: 5 s.
     timeout-ms: ${AGENT_TIMEOUT_MS:5000}
+    # Lo que recibe quien pregunta algo que el bot no sabe responder. Cercano, sin prometer plazos.
     texto-fallback: >-
-      Recibimos tu consulta. Nuestro equipo la revisara y te respondera pronto.
+      ¡Gracias por escribirnos! 🙌 Le pasamos tu mensaje a nuestro equipo y te respondemos por aquí muy pronto.
 
 logging:
   level:

@@ -30,7 +30,7 @@ def test_las_acciones_acusan_recibo_sin_prometer_el_resultado(respuesta):
 
 
 def test_el_reenvio_de_la_entrada_dice_su_condicion():
-    assert "Si tu asistencia" in responses.reenviar_qr(CTX)
+    assert "Si tu inscripción" in responses.reenviar_qr(CTX)
 
 
 def test_la_baja_da_la_via_inmediata():

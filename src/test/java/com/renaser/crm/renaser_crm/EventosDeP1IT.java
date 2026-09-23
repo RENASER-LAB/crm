@@ -191,8 +191,35 @@ class EventosDeP1IT extends PruebaDeIntegracion {
                 .filteredOn(t -> !t.estaInvalidado()).hasSize(1);
     }
 
+    /** El ticket se emite al registrarse: quien nunca pulsó «Confirmo» también tiene entrada. */
     @Test
-    void reenviarQrSinConfirmarNoCreaEntradasYSeAudita() {
+    void reenviarQrTambienAQuienSoloSeRegistro() {
+        Evento evento = crearEvento("congreso", 15, 4);
+        DiaEvento dia = crearDiaFuturo(evento);
+        Asistente ana = registrar(evento, "+51999888777");
+        ticketService.emitirSiFalta(ana.getId(), dia.getId());
+
+        publicador.publishEvent(new AsistentePidioReenvioQr(ana.getId(), null));
+
+        assertThat(tickets.findByAsistenteId(ana.getId())).hasSize(2)
+                .filteredOn(t -> !t.estaInvalidado()).hasSize(1);
+    }
+
+    @Test
+    void quienCanceloNoRecibeEntradaNueva() {
+        Evento evento = crearEvento("congreso", 15, 4);
+        DiaEvento dia = crearDiaFuturo(evento);
+        Asistente ana = registrar(evento, "+51999888777");
+        ticketService.emitirSiFalta(ana.getId(), dia.getId());
+        publicador.publishEvent(new AsistenteCancelo(ana.getId()));
+
+        publicador.publishEvent(new AsistentePidioReenvioQr(ana.getId(), null));
+
+        assertThat(tickets.findByAsistenteId(ana.getId())).hasSize(1);
+    }
+
+    @Test
+    void reenviarQrSinTicketNoCreaEntradasYSeAudita() {
         Evento evento = crearEvento("congreso", 15, 4);
         crearDiaFuturo(evento);
         Asistente ana = registrar(evento, "+51999888777");

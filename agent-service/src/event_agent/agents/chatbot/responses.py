@@ -110,7 +110,7 @@ def cancelar(ctx: Contexto) -> str:
 
 
 def reenviar_qr(ctx: Contexto) -> str:
-    return _acuse(ctx, "🎟️ Claro", f"Si tu asistencia a {_evento(ctx)} está confirmada, "
+    return _acuse(ctx, "🎟️ Claro", f"Si tu inscripción a {_evento(ctx)} sigue activa, "
                                    "en unos minutos te llega tu entrada por aquí.")
 
 

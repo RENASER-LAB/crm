@@ -80,20 +80,23 @@ public class TicketService {
 
     /**
      * Pedido de reenvío de la propia persona (acción {@code REENVIAR_QR} del agente): reemite sus
-     * tickets <b>vigentes</b>, y solo si está {@code CONFIRMADO}.
+     * tickets <b>vigentes</b>, si está inscrita ({@code REGISTRADO} o {@code CONFIRMADO}).
      *
-     * <p>No emite para días sin ticket: quien no confirmó no tiene entrada que reenviar, y
-     * crearle una por un mensaje de texto sería saltarse la confirmación.
+     * <p>No solo a quien confirmó: el ticket se emite al registrarse, y mucha gente nunca pulsa
+     * «Confirmo». Quien canceló, pidió la baja o ya entró no recibe una entrada nueva.
+     *
+     * <p>No emite para días sin ticket: crear una entrada por un mensaje de texto sería saltarse
+     * la inscripción.
      *
      * @param diaEventoId opcional: si viene, solo ese día
      * @return los tickets reemitidos; vacío si no había nada que reenviar
      */
     @Transactional
     public List<TicketCheckin> reemitirVigentes(UUID asistenteId, UUID diaEventoId) {
-        boolean confirmado = asistentes.findById(asistenteId)
-                .map(a -> a.getEstado() == Estado.CONFIRMADO)
+        boolean inscrito = asistentes.findById(asistenteId)
+                .map(a -> a.getEstado() == Estado.REGISTRADO || a.getEstado() == Estado.CONFIRMADO)
                 .orElse(false);
-        if (!confirmado) {
+        if (!inscrito) {
             return List.of();
         }
         Instant ahora = reloj.instant();
