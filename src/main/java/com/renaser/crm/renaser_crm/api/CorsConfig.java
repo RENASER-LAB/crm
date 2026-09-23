@@ -56,9 +56,12 @@ public class CorsConfig implements WebMvcConfigurer {
         log.info("cors.activo origenes={}", origenes);
         registro.addMapping("/api/**")
                 .allowedOrigins(origenes.toArray(String[]::new))
-                // POST para el registro; GET para que la consola pueda vivir fuera si hiciera falta.
-                .allowedMethods("GET", "POST", "OPTIONS")
-                .allowedHeaders("Content-Type")
+                // POST para el registro. PUT y DELETE para la consola: detras de Caddy la app ve su
+                // propio host (app:8080) y el navegador manda Origin https://crm..., asi que para
+                // Spring la consola es "otro origen". Sin PUT aqui, Guardar un evento respondia 403
+                // sin dejar nada en el log (23 sep). Authorization es la clave del login de la consola.
+                .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
+                .allowedHeaders("Content-Type", "Authorization")
                 // Sin credenciales: no hay cookies ni sesión, y activarlas impediría usar varios
                 // orígenes con comodín si algún día se necesita.
                 .allowCredentials(false)
