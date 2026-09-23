@@ -4,5 +4,7 @@ package com.renaser.crm.renaser_crm.shared.dto;
 public enum CanalOrigen {
     LANDING,
     CTWA,
-    IMPORTACION
+    IMPORTACION,
+    /** Aceptó escribiendo «SÍ, ACEPTO» en el chat del bot, con el enlace a la política. */
+    WHATSAPP
 }

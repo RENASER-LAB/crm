@@ -112,6 +112,11 @@ public class AgendaService {
      * —su ticket ya no abre la puerta— y la nueva sale ahora, no a −{@code qr_min}.
      */
     public void programarQr(UUID asistenteId, UUID diaEventoId, UUID ticketId) {
+        programarQr(asistenteId, diaEventoId, ticketId, false);
+    }
+
+    /** @param entregarYa la persona la pidió ahora: sale en el momento, como respuesta. */
+    public void programarQr(UUID asistenteId, UUID diaEventoId, UUID ticketId, boolean entregarYa) {
         Optional<ConfigYContexto> par = configuracionDe(asistenteId);
         if (par.isEmpty()) {
             return;
@@ -131,7 +136,7 @@ public class AgendaService {
                     asistenteId, diaEventoId, cancelados);
         }
         UUID eventoId = par.get().contexto().evento().id();
-        if (reemision) {
+        if (reemision || entregarYa) {
             // Una reemisión la pidió alguien (la persona por WhatsApp, o la consola por ella).
             escritor.programarAPedido(asistenteId, diaEventoId, eventoId, plantilla, -config.qrMin(), ticketId);
             return;

@@ -194,6 +194,31 @@ class PolicyGateIT extends PruebaDeIntegracion {
         assertThat(decision.motivo()).isEqualTo(MotivoDecision.ASISTENTE_DESCONOCIDO);
     }
 
+    /**
+     * Sacar la entrada por WhatsApp: la persona escribe con el enlace antes de ser asistente. Solo
+     * la conversación de inscripción puede contestarle, y solo con texto dentro de su ventana.
+     */
+    @Test
+    void laInscripcionPorChatLeContestaAQuienTodaviaNoEsAsistente() {
+        nosEscribio();
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "¿Tu nombre?", OrigenEnvio.INSCRIPCION, null))
+                .esAutorizado()).isTrue();
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "Hola", OrigenEnvio.AGENTE, null))
+                .motivo()).isEqualTo(MotivoDecision.ASISTENTE_DESCONOCIDO);
+        assertThat(gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.INSCRIPCION, null))
+                .motivo()).isEqualTo(MotivoDecision.ASISTENTE_DESCONOCIDO);
+    }
+
+    @Test
+    void laInscripcionPorChatRespetaLaBaja() {
+        nosEscribio();
+        supresiones.save(new SupresionGlobal(TELEFONO, "SOLICITUD_USUARIO", "WHATSAPP", reloj.instant()));
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "¿Tu nombre?", OrigenEnvio.INSCRIPCION, null))
+                .resultado()).isEqualTo(Decision.Resultado.SUPRIMIDO);
+    }
+
     private void conConsentimiento() {
         Evento evento = crearEvento("congreso", 15, 2);
         crearDiaFuturo(evento);

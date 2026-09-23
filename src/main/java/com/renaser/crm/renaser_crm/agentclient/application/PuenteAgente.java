@@ -16,6 +16,7 @@ import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 import com.renaser.crm.renaser_crm.shared.ports.AgentActionSink;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
 import com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource;
+import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
@@ -50,6 +51,7 @@ public class PuenteAgente {
     private final AgenteProperties propiedades;
     private final com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas;
     private final EventoInfoSource infoEventos;
+    private final InscripcionPorChat inscripcion;
 
     public PuenteAgente(AgentClient agente,
                         MessagingContextSource contextos,
@@ -57,7 +59,8 @@ public class PuenteAgente {
                         AgentActionSink acciones,
                         AgenteProperties propiedades,
                         com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas,
-                        EventoInfoSource infoEventos) {
+                        EventoInfoSource infoEventos,
+                        InscripcionPorChat inscripcion) {
         this.agente = agente;
         this.contextos = contextos;
         this.mensajeria = mensajeria;
@@ -65,10 +68,14 @@ public class PuenteAgente {
         this.propiedades = propiedades;
         this.metricas = metricas;
         this.infoEventos = infoEventos;
+        this.inscripcion = inscripcion;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void alRecibirMensaje(MensajeEntranteRecibido evento) {
+        if (esInscripcion(evento)) {
+            return;
+        }
         if (!mereceAgente(evento)) {
             return;
         }
@@ -84,6 +91,24 @@ public class PuenteAgente {
 
         entregarAcciones(resultado, contexto.get(), peticion.threadId());
         responder(resultado, contexto.get(), peticion.threadId());
+    }
+
+    /**
+     * Quien escribe con el enlace de un evento (o está a mitad de inscribirse) lo atiende P2 de
+     * forma determinista, no el modelo: inscribir a alguien no se interpreta. Va antes que el
+     * agente porque es justo el caso del número que todavía no es asistente.
+     */
+    private boolean esInscripcion(MensajeEntranteRecibido evento) {
+        if (evento.tipo() != TipoMensaje.TEXTO || evento.texto() == null || TextoBaja.pideBaja(evento.texto())) {
+            return false;
+        }
+        return inscripcion.atender(evento.telefono(), evento.texto())
+                .map(r -> {
+                    mensajeria.enviar(PeticionEnvio.texto(r.asistenteId(), evento.telefono(), r.texto(),
+                            OrigenEnvio.INSCRIPCION));
+                    return true;
+                })
+                .orElse(false);
     }
 
     /**

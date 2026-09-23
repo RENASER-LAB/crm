@@ -25,6 +25,7 @@ public class RegistroMessagingContext implements MessagingContextSource {
 
     private final Map<UUID, MessagingContext> porAsistente = new ConcurrentHashMap<>();
     private final Map<String, UUID> porTelefono = new ConcurrentHashMap<>();
+    private volatile MessagingContextSource respaldo;
 
     public void registrar(MessagingContext contexto) {
         porAsistente.put(contexto.asistenteId(), contexto);
@@ -42,14 +43,27 @@ public class RegistroMessagingContext implements MessagingContextSource {
                 actual.evento(), actual.dias(), new MessagingContext.Inscripcion(nuevo, dias)));
     }
 
+    /**
+     * Para la prueba que inscribe de verdad (la persona no existe hasta mitad de la prueba): lo
+     * que no esté en memoria se lee del dominio. {@code null} vuelve al registro solo.
+     */
+    public void leerDelDominio(MessagingContextSource real) {
+        this.respaldo = real;
+    }
+
     public void limpiar() {
         porAsistente.clear();
         porTelefono.clear();
+        respaldo = null;
     }
 
     @Override
     public Optional<MessagingContext> loadForMessaging(UUID asistenteId) {
-        return Optional.ofNullable(porAsistente.get(asistenteId));
+        MessagingContext enMemoria = porAsistente.get(asistenteId);
+        if (enMemoria == null && respaldo != null) {
+            return respaldo.loadForMessaging(asistenteId);
+        }
+        return Optional.ofNullable(enMemoria);
     }
 
     @Override

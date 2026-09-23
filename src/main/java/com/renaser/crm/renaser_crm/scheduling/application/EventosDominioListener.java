@@ -48,7 +48,7 @@ public class EventosDominioListener {
     public void alEmitirTicket(TicketEmitido evento) {
         log.info("schedule.evento tipo=TicketEmitido asistenteId={} diaEventoId={}",
                 evento.asistenteId(), evento.diaEventoId());
-        agenda.programarQr(evento.asistenteId(), evento.diaEventoId(), evento.ticketId());
+        agenda.programarQr(evento.asistenteId(), evento.diaEventoId(), evento.ticketId(), evento.entregarYa());
     }
 
     /**

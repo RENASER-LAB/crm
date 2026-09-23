@@ -15,6 +15,7 @@ import {
   slugValido,
 } from '../../core/eventos/gestion-eventos';
 import { formatoDia } from '../../shared/fechas';
+import { enlaceEntradaPorWhatsApp } from '../../shared/whatsapp';
 import { DatosVista, FlujoMensajes } from './flujo-mensajes';
 
 /**
@@ -281,6 +282,12 @@ function nulo(texto: string | null): string | null {
             <input readonly [value]="enlaceAbsoluto(d)" aria-label="Enlace de registro" />
             <button type="button" (click)="copiar(enlaceAbsoluto(d))">Copiar enlace</button>
           </div>
+          <div class="copiar">
+            <input readonly [value]="enlaceWhatsApp(d)" aria-label="Enlace para sacar la entrada por WhatsApp" />
+            <button type="button" (click)="copiar(enlaceWhatsApp(d))">Copiar enlace de WhatsApp</button>
+          </div>
+          <p class="muted nota">Para el grupo de WhatsApp: quien lo pulsa le escribe al bot, se inscribe
+            ahí mismo (nombre y «SÍ, ACEPTO») y recibe su QR. No borren lo que va entre paréntesis.</p>
           <p class="muted nota">Para la landing, el identificador es <code>{{ d.slug }}</code>
             <button type="button" class="enlace" (click)="copiar(d.slug)">copiar</button></p>
         </section>
@@ -563,6 +570,10 @@ export class EventoEditor {
   }
 
   // ------------------------------------------------------------------ compartir
+
+  protected enlaceWhatsApp(d: EventoDetalle): string {
+    return enlaceEntradaPorWhatsApp(d.slug);
+  }
 
   protected enlaceAbsoluto(d: EventoDetalle): string {
     return `${location.origin}${d.enlaceRegistro}`;

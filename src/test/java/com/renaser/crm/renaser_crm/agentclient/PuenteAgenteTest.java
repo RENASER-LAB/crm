@@ -27,6 +27,7 @@ import com.renaser.crm.renaser_crm.shared.events.MensajeEntranteRecibido;
 import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 import com.renaser.crm.renaser_crm.shared.ports.AgentActionSink;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
+import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
@@ -49,6 +50,7 @@ class PuenteAgenteTest {
     private MensajeriaSaliente mensajeria;
     private AgentActionSink acciones;
     private PuenteAgente puente;
+    private Optional<InscripcionPorChat.Respuesta> inscripcion = Optional.empty();
 
     @BeforeEach
     void preparar() {
@@ -64,7 +66,8 @@ class PuenteAgenteTest {
         puente = new PuenteAgente(agente, contextos, mensajeria, acciones,
                 new AgenteProperties("fake", "http://localhost:8000", 5000, FALLBACK),
                 new CanalMetricas(new SimpleMeterRegistry()),
-                eventoId -> Optional.empty());
+                eventoId -> Optional.empty(),
+                (telefono, texto) -> inscripcion);
     }
 
     @Test
@@ -160,6 +163,21 @@ class PuenteAgenteTest {
         puente.alRecibirMensaje(new MensajeEntranteRecibido(UUID.randomUUID(), Fixtures.TELEFONO,
                 null, TipoMensaje.TEXTO, "hola", null, null, "wamid.T"));
 
+        verifyNoInteractions(agente);
+    }
+
+    @Test
+    @DisplayName("un número nuevo que escribe con el enlace del evento: responde la inscripción, no el agente")
+    void inscripcionVaAntesQueElAgente() {
+        inscripcion = Optional.of(new InscripcionPorChat.Respuesta(null, "¿me dices tu nombre y apellido?"));
+
+        puente.alRecibirMensaje(new MensajeEntranteRecibido(UUID.randomUUID(), Fixtures.TELEFONO,
+                null, TipoMensaje.TEXTO, "Hola, quiero mi entrada (renaser-26)", null, null, "wamid.T"));
+
+        PeticionEnvio enviado = capturarEnvio();
+        assertThat(enviado.origen()).isEqualTo(OrigenEnvio.INSCRIPCION);
+        assertThat(enviado.asistenteId()).isNull();
+        assertThat(enviado.telefono()).isEqualTo(Fixtures.TELEFONO);
         verifyNoInteractions(agente);
     }
 

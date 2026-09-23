@@ -69,6 +69,10 @@ renaser:
   # Gestión de eventos (/api/admin/eventos). Encenderla SOLO cuando el Caddyfile del servidor
   # tenga /api/admin* en el basic_auth: el despliegue automático no copia el Caddyfile.
   gestion-eventos: ${RENASER_GESTION_EVENTOS:false}
+  inscripcion-chat:
+    # El enlace a la política que se manda antes de pedir «SÍ, ACEPTO» por WhatsApp.
+    # En producción sale del dominio público (el mismo de /entrada); vacío, el mensaje va sin enlace.
+    enlace-privacidad: ${INSCRIPCION_ENLACE_PRIVACIDAD:${CORREO_BASE_ENTRADA:}/privacidad}
   # Zona por defecto de los eventos (fecha + hora del vault son locales).
   zona-horaria: ${ZONA_HORARIA:America/Lima}
   vault:

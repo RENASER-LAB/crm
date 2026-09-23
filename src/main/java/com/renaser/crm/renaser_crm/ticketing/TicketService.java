@@ -109,8 +109,22 @@ public class TicketService {
                 .toList();
     }
 
+    /**
+     * La entrada de ese día, para mandarla ya: quien se inscribió por WhatsApp la está esperando
+     * en el chat. Si tenía una vigente se reemite, igual que un {@code reenviar-qr}.
+     */
+    @Transactional
+    public TicketCheckin entregarYa(UUID asistenteId, UUID diaEventoId) {
+        invalidarVigentes(asistenteId, diaEventoId);
+        return emitir(asistenteId, diaEventoId, true);
+    }
+
     @Transactional
     public TicketCheckin emitir(UUID asistenteId, UUID diaEventoId) {
+        return emitir(asistenteId, diaEventoId, false);
+    }
+
+    private TicketCheckin emitir(UUID asistenteId, UUID diaEventoId, boolean entregarYa) {
         DiaEvento dia = dias.findById(diaEventoId).orElseThrow(
                 () -> new RecursoNoEncontradoException("No existe el día " + diaEventoId));
         Instant exp = dia.finEn(zonaDe(dia));
@@ -126,7 +140,7 @@ public class TicketService {
         // pidió la baja no se le anuncia: TicketEmitido es lo que hace que P1 programe el envío del
         // QR por WhatsApp. El gate lo frenaría igual, pero no se le pide a nadie que lo intente.
         if (anunciable(asistenteId)) {
-            publicador.publishEvent(new TicketEmitido(asistenteId, diaEventoId, ticketId));
+            publicador.publishEvent(new TicketEmitido(asistenteId, diaEventoId, ticketId, entregarYa));
             log.info("Ticket {} emitido para asistente {} día {}", ticketId, asistenteId,
                     diaEventoId);
         } else {

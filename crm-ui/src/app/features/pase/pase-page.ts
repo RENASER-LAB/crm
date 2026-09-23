@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { codificarPase } from '../../core/qr/pase';
 import { svgDe } from '../../core/qr/qr-svg';
+import { BOT_WHATSAPP_NUMERO } from '../../shared/whatsapp';
 import { formatoDia } from '../../shared/fechas';
 
 /**
@@ -51,8 +52,6 @@ interface IntakeResponse {
   tickets?: TicketApi[];
 }
 
-/** Número del bot de WhatsApp para recibir confirmaciones de asistencia. */
-const BOT_WHATSAPP_NUMERO = '51928439930';
 const PREFIJO_PAIS = '+51';
 const CONSENTIMIENTO_VERSION = '2026-09-v1';
 const CONSENTIMIENTO_TEXTO =

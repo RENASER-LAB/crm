@@ -1,0 +1,43 @@
+# Sacar la entrada por WhatsApp
+
+Para el grupo de WhatsApp de una campaña: el admin comparte un enlace, la persona le escribe al
+bot, se inscribe en el chat y recibe su QR. Queda en el CRM igual que si usara la landing.
+
+## El enlace
+
+`/eventos/<id>` → **Compartir** → **Copiar enlace de WhatsApp**. Abre el chat del bot con el texto:
+
+    Hola, quiero mi entrada 🎟️ (renaser-alto-rendimiento-26)
+
+Lo que va entre paréntesis es el slug del evento: así sabe el bot de qué evento se trata. Si la
+persona lo borra, el mensaje lo atiende el agente como cualquier otro (y a un número desconocido
+no se le contesta).
+
+## Qué pasa según quién escribe
+
+| Quién | Qué hace el bot |
+|---|---|
+| Ya inscrito en ese evento | «¡Hola de nuevo!», fecha y lugar, y su QR otra vez (el anterior se invalida) |
+| Inscrito en otro evento, con consentimiento | Lo inscribe en este sin preguntar nada y le manda el QR |
+| Número nuevo | Pide nombre y apellido → pide «SÍ, ACEPTO» con el texto de consentimiento y el enlace a `/privacidad` → lo inscribe y le manda el QR |
+| Responde «NO» | No se guarda nada |
+| Registro cerrado | «Las inscripciones ya cerraron», sin pedir datos |
+| Dio de baja su número | No se le inscribe y el gate no le contesta |
+
+Una inscripción a medias vive en `inscripcion_chat` (V10) y caduca a las 24 h.
+
+## Por qué no es spam
+
+- **Solo contesta.** Nunca escribe primero: responde a quien le escribió con el enlace, en texto
+  libre y dentro de la ventana de 24 h que abrió esa persona.
+- El gate deja pasar el origen `INSCRIPCION` a un número que aún no es asistente, **solo con
+  texto** (nunca plantillas). Siguen valiendo la BAJA, el tope de respuestas (30/día) y la ventana.
+- El QR sale como respuesta (`a_pedido`), no gasta el tope de envíos del evento.
+- Lo único proactivo es lo mismo que en la landing: la plantilla de confirmación, a la persona
+  que se acaba de inscribir.
+
+## Dónde verlo
+
+- **Consola → Conversaciones**: cada mensaje, entrante y saliente, con su estado (enviado,
+  entregado, leído, fallido, rechazado por el gate).
+- **Logs**: `inscripcion_chat.inicio`, `inscripcion_chat.inscrita`, `inscripcion_chat.rechazada`.

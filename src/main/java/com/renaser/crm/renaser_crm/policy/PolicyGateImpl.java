@@ -104,14 +104,19 @@ public class PolicyGateImpl implements PolicyGate {
                     e.getMessage());
         }
 
+        // La inscripción por WhatsApp es la única conversación con alguien que todavía no es
+        // asistente: nos escribió pidiendo su entrada y le preguntamos el nombre y si acepta.
+        // Se salta estos dos pasos y nada más: supresión, tope y ventana de 24 h siguen.
+        boolean inscripcion = solicitud.origen() == OrigenEnvio.INSCRIPCION && !solicitud.esPlantilla();
+
         List<Asistente> personas = asistentes.findByTelefonoNormalizado(telefono);
-        if (personas.isEmpty()) {
+        if (personas.isEmpty() && !inscripcion) {
             return rechazar(solicitud, telefono, MotivoDecision.ASISTENTE_DESCONOCIDO,
                     "El teléfono no corresponde a ningún asistente");
         }
 
         // Paso 1 — consentimiento vigente.
-        boolean consentido = personas.stream()
+        boolean consentido = inscripcion || personas.stream()
                 .filter(a -> a.getEstado() != Estado.BAJA)
                 .anyMatch(a -> consentimientos
                         .existsByAsistenteIdAndAceptadoTrueAndRevocadoEnIsNull(a.getId()));
@@ -185,10 +190,10 @@ public class PolicyGateImpl implements PolicyGate {
         return Decision.autorizado();
     }
 
-    /** Responde a alguien: el agente, el texto de respaldo o algo que la persona pidió. */
+    /** Responde a alguien: el agente, el texto de respaldo, algo que la persona pidió o su inscripción. */
     private static boolean esRespuesta(SolicitudEnvio solicitud) {
         return solicitud.origen() == OrigenEnvio.AGENTE || solicitud.origen() == OrigenEnvio.FALLBACK
-                || solicitud.origen() == OrigenEnvio.A_PEDIDO;
+                || solicitud.origen() == OrigenEnvio.A_PEDIDO || solicitud.origen() == OrigenEnvio.INSCRIPCION;
     }
 
     private int topeDiario(List<Asistente> personas) {

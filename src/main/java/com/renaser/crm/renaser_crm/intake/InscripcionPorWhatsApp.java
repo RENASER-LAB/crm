@@ -1,0 +1,329 @@
+package com.renaser.crm.renaser_crm.intake;
+
+import com.renaser.crm.renaser_crm.attendee.Asistente;
+import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.attendee.DiaEvento;
+import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
+import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.renaser.crm.renaser_crm.attendee.EventoRepository;
+import com.renaser.crm.renaser_crm.attendee.InscripcionDia;
+import com.renaser.crm.renaser_crm.attendee.InscripcionDiaRepository;
+import com.renaser.crm.renaser_crm.consent.ConsentimientoRepository;
+import com.renaser.crm.renaser_crm.shared.TelefonoInvalidoException;
+import com.renaser.crm.renaser_crm.shared.TelefonoNormalizador;
+import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
+import com.renaser.crm.renaser_crm.shared.dto.CodigoError;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmo;
+import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat;
+import com.renaser.crm.renaser_crm.ticketing.TicketService;
+import java.text.Normalizer;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Sacar la entrada por WhatsApp.
+ *
+ * <p>El admin comparte {@code wa.me/<bot>?text=Hola, quiero mi entrada (slug)}. La persona lo
+ * pulsa, escribe, y:
+ * <ul>
+ *   <li><b>ya inscrita</b> en ese evento → saludo y su QR otra vez;</li>
+ *   <li><b>conocida</b> (se inscribió a otro evento y aceptó) → queda inscrita y recibe el QR;</li>
+ *   <li><b>nueva</b> → se le pide el nombre, luego «SÍ, ACEPTO» con el enlace a la política de
+ *       privacidad, y solo entonces se la inscribe y recibe el QR.</li>
+ * </ul>
+ *
+ * <p>La inscripción es la misma de la landing ({@link IntakeService#registrar}): mismas reglas
+ * de consentimiento, supresión y cierre, y la persona aparece en el CRM igual que las demás.
+ */
+@Service
+public class InscripcionPorWhatsApp implements InscripcionPorChat {
+
+    private static final Logger log = LoggerFactory.getLogger(InscripcionPorWhatsApp.class);
+
+    /** El mismo texto que acepta quien se inscribe en la landing ({@code pase-page.ts}). */
+    static final String CONSENTIMIENTO_VERSION = "2026-09-v1";
+    static final String CONSENTIMIENTO_TEXTO =
+            "Autorizo a RENASER a enviarme por WhatsApp y correo mi entrada, los recordatorios y la "
+                    + "información de esta sesión. Puedo pedir la baja en cualquier momento respondiendo BAJA.";
+
+    /** {@code (renaser-alto-rendimiento-26)} tal cual lo pone el enlace, o el slug suelto. */
+    private static final Pattern ENTRE_PARENTESIS = Pattern.compile("\\(([a-z0-9]+(?:-[a-z0-9]+)*)\\)");
+    private static final Pattern SLUG_SUELTO = Pattern.compile("[a-z0-9]+(?:-[a-z0-9]+)+");
+    private static final Pattern NOMBRE = Pattern.compile("[\\p{L}][\\p{L} .'-]{1,79}");
+    private static final Locale ES = Locale.forLanguageTag("es-PE");
+    private static final DateTimeFormatter FECHA = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES);
+    private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("h:mm a", ES);
+
+    private final IntakeService intake;
+    private final InscripcionChatRepository pendientes;
+    private final EventoRepository eventos;
+    private final DiaEventoRepository dias;
+    private final AsistenteRepository asistentes;
+    private final InscripcionDiaRepository inscripciones;
+    private final ConsentimientoRepository consentimientos;
+    private final TicketService tickets;
+    private final TelefonoNormalizador normalizador;
+    private final ApplicationEventPublisher publicador;
+    private final TransactionTemplate transaccion;
+    private final Clock reloj;
+    private final String enlacePrivacidad;
+
+    public InscripcionPorWhatsApp(IntakeService intake, InscripcionChatRepository pendientes,
+                                  EventoRepository eventos, DiaEventoRepository dias,
+                                  AsistenteRepository asistentes, InscripcionDiaRepository inscripciones,
+                                  ConsentimientoRepository consentimientos, TicketService tickets,
+                                  TelefonoNormalizador normalizador, ApplicationEventPublisher publicador,
+                                  TransactionTemplate transaccion, Clock reloj,
+                                  @Value("${renaser.inscripcion-chat.enlace-privacidad:}") String enlacePrivacidad) {
+        this.intake = intake;
+        this.pendientes = pendientes;
+        this.eventos = eventos;
+        this.dias = dias;
+        this.asistentes = asistentes;
+        this.inscripciones = inscripciones;
+        this.consentimientos = consentimientos;
+        this.tickets = tickets;
+        this.normalizador = normalizador;
+        this.publicador = publicador;
+        this.transaccion = transaccion;
+        this.reloj = reloj;
+        this.enlacePrivacidad = enlacePrivacidad;
+    }
+
+    @Override
+    public Optional<Respuesta> atender(String telefonoCrudo, String texto) {
+        if (texto == null || texto.isBlank()) {
+            return Optional.empty();
+        }
+        String telefono;
+        try {
+            telefono = normalizador.normalizar(telefonoCrudo);
+        } catch (TelefonoInvalidoException e) {
+            return Optional.empty();
+        }
+        Instant ahora = reloj.instant();
+
+        Optional<Evento> pedido = eventoDelEnlace(texto);
+        if (pedido.isPresent()) {
+            return Optional.of(empezar(telefono, pedido.get(), ahora));
+        }
+
+        Optional<InscripcionChat> pendiente = pendientes.findById(telefono);
+        if (pendiente.isEmpty()) {
+            return Optional.empty();
+        }
+        if (pendiente.get().caducada(ahora)) {
+            pendientes.delete(pendiente.get());
+            return Optional.empty();
+        }
+        Optional<Evento> evento = eventos.findById(pendiente.get().getEventoId());
+        if (evento.isEmpty()) {
+            pendientes.delete(pendiente.get());
+            return Optional.empty();
+        }
+        return Optional.of(switch (pendiente.get().getPaso()) {
+            case NOMBRE -> recibirNombre(pendiente.get(), evento.get(), texto, ahora);
+            case CONSENTIMIENTO -> recibirConsentimiento(pendiente.get(), evento.get(), texto);
+        });
+    }
+
+    // ------------------------------------------------------------------ pasos
+
+    private Respuesta empezar(String telefono, Evento evento, Instant ahora) {
+        pendientes.findById(telefono).ifPresent(pendientes::delete);
+
+        Optional<Asistente> enEste = asistentes.findByTelefonoNormalizadoAndEventoId(telefono, evento.getId());
+        if (enEste.isPresent() && enEste.get().getEstado() != Estado.BAJA) {
+            return yaInscrita(enEste.get(), evento);
+        }
+
+        Optional<Asistente> conocida = asistentes.findByTelefonoNormalizado(telefono).stream()
+                .filter(a -> a.getEstado() != Estado.BAJA)
+                .filter(a -> consentimientos.existsByAsistenteIdAndAceptadoTrueAndRevocadoEnIsNull(a.getId()))
+                .max(Comparator.comparing(Asistente::getCreadoEn));
+        if (conocida.isPresent()) {
+            return inscribir(telefono, conocida.get().getNombre(), evento,
+                    "Reutiliza su consentimiento: pidió la entrada con el enlace del evento");
+        }
+
+        if (abiertos(evento).isEmpty()) {
+            return new Respuesta(null, cerrado(evento));
+        }
+        pendientes.save(new InscripcionChat(telefono, evento.getId(), ahora));
+        log.info("inscripcion_chat.inicio evento={}", evento.getSlug());
+        return new Respuesta(null, "¡Hola! 👋 Qué alegría que quieras ser parte de *" + evento.getNombre()
+                + "*.\n🗓️ " + cuando(evento) + "\n\nPara darte tu entrada, ¿me dices tu *nombre y apellido*?");
+    }
+
+    private Respuesta recibirNombre(InscripcionChat pendiente, Evento evento, String texto, Instant ahora) {
+        String nombre = texto.strip().replaceAll("\\s+", " ");
+        if (!NOMBRE.matcher(nombre).matches()) {
+            return new Respuesta(null, "¿Me lo escribes solo con letras? Por ejemplo: *María Pérez* 🙂");
+        }
+        pendiente.conNombre(nombre, ahora);
+        pendientes.save(pendiente);
+        String politica = enlacePrivacidad.isBlank() ? ""
+                : "\nAquí te contamos cómo cuidamos tus datos: " + enlacePrivacidad + "\n";
+        return new Respuesta(null, "¡Gracias, " + primerNombre(nombre) + "! 🙌 Un último paso: para inscribirte "
+                + "y mandarte por aquí tu entrada y los recordatorios necesitamos tu autorización.\n\n_"
+                + CONSENTIMIENTO_TEXTO + "_\n" + politica
+                + "\nSi estás de acuerdo, responde *SÍ, ACEPTO*.");
+    }
+
+    private Respuesta recibirConsentimiento(InscripcionChat pendiente, Evento evento, String texto) {
+        String respuesta = sinTildes(texto);
+        if (respuesta.equals("no") || respuesta.contains("no acepto")) {
+            pendientes.delete(pendiente);
+            return new Respuesta(null, "Entendido, " + primerNombre(pendiente.getNombre())
+                    + ". No guardamos tus datos 🙏 Si cambias de opinión, vuelve a escribirnos con el enlace del evento.");
+        }
+        if (!(respuesta.contains("acepto") || respuesta.equals("si"))) {
+            return new Respuesta(null, "Para inscribirte responde *SÍ, ACEPTO*. Si prefieres no hacerlo, responde *NO*.");
+        }
+        pendientes.delete(pendiente);
+        return inscribir(pendiente.getTelefono(), pendiente.getNombre(), evento,
+                "Escribió «" + texto.strip() + "» a: " + CONSENTIMIENTO_TEXTO);
+    }
+
+    // ------------------------------------------------------------------ inscribir y entregar
+
+    /**
+     * La inscripción y el ticket en una transacción. Si {@code registrar} la rechaza (registro
+     * cerrado, supresión), no queda nada escrito y se le explica a la persona.
+     */
+    private Respuesta inscribir(String telefono, String nombre, Evento evento, String textoAceptado) {
+        SolicitudIntake solicitud = new SolicitudIntake(evento.getSlug(), nombre, telefono, null, List.of(),
+                new SolicitudIntake.DatosConsentimiento(true, CONSENTIMIENTO_VERSION, textoAceptado, null,
+                        CanalOrigen.WHATSAPP),
+                "whatsapp", null);
+        try {
+            UUID asistenteId = transaccion.execute(estado -> {
+                ResultadoIntake resultado = intake.registrar(solicitud);
+                resultado.diasInscritos().forEach(dia -> tickets.entregarYa(resultado.asistenteId(), dia));
+                return resultado.asistenteId();
+            });
+            log.info("inscripcion_chat.inscrita evento={} asistenteId={}", evento.getSlug(), asistenteId);
+            return new Respuesta(asistenteId, "¡Listo, " + primerNombre(nombre) + "! ✅ Ya estás inscrito en *"
+                    + evento.getNombre() + "*.\n🗓️ " + cuando(evento) + lugar(evento)
+                    + "\n\nEn un momento te llega aquí tu entrada con el código QR 🎟️ Muéstrala en la puerta.");
+        } catch (IntakeRechazadoException e) {
+            log.info("inscripcion_chat.rechazada evento={} motivo={}", evento.getSlug(), e.getCodigo());
+            if (e.getCodigo() == CodigoError.REGISTRO_CERRADO) {
+                return new Respuesta(null, cerrado(evento));
+            }
+            // Pidió la baja: no se le inscribe, y el gate tampoco dejaría contestarle.
+            return new Respuesta(null, "Tu número pidió no recibir más mensajes de RENASER, así que no podemos inscribirte por aquí.");
+        }
+    }
+
+    /** Ya estaba: su QR otra vez. Si había cancelado, pedir la entrada es volver a confirmar. */
+    private Respuesta yaInscrita(Asistente asistente, Evento evento) {
+        List<UUID> vigentes = transaccion.execute(estado -> {
+            Instant ahora = reloj.instant();
+            List<UUID> suyos = inscripciones.findByAsistenteId(asistente.getId()).stream()
+                    .map(InscripcionDia::getDiaEventoId)
+                    .map(dias::findById)
+                    .flatMap(Optional::stream)
+                    .filter(d -> d.finEn(evento.getZona()).isAfter(ahora))
+                    .map(DiaEvento::getId)
+                    .toList();
+            suyos.forEach(dia -> tickets.entregarYa(asistente.getId(), dia));
+            if (asistente.getEstado() == Estado.CANCELADO && !suyos.isEmpty()) {
+                publicador.publishEvent(new AsistenteConfirmo(asistente.getId(), null));
+            }
+            return suyos;
+        });
+        String hola = "¡Hola de nuevo, " + primerNombre(asistente.getNombre()) + "! 👋 ";
+        if (vigentes == null || vigentes.isEmpty()) {
+            return new Respuesta(asistente.getId(), hola + "*" + evento.getNombre()
+                    + "* ya pasó, así que no hay entrada que enviar. ¡Gracias por acompañarnos! 🙏");
+        }
+        return new Respuesta(asistente.getId(), hola + "Ya estás inscrito en *" + evento.getNombre()
+                + "*.\n🗓️ " + cuando(evento) + lugar(evento) + "\n\nTe mando tu entrada otra vez 🎟️");
+    }
+
+    // ------------------------------------------------------------------ apoyo
+
+    /** Un evento que exista, por su slug en el texto del enlace. Sin slug, no es de este flujo. */
+    private Optional<Evento> eventoDelEnlace(String texto) {
+        String minusculas = texto.toLowerCase(Locale.ROOT);
+        Matcher entre = ENTRE_PARENTESIS.matcher(minusculas);
+        while (entre.find()) {
+            Optional<Evento> evento = eventos.findBySlug(entre.group(1));
+            if (evento.isPresent()) {
+                return evento;
+            }
+        }
+        Matcher suelto = SLUG_SUELTO.matcher(minusculas);
+        while (suelto.find()) {
+            Optional<Evento> evento = eventos.findBySlug(suelto.group());
+            if (evento.isPresent()) {
+                return evento;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private List<DiaEvento> abiertos(Evento evento) {
+        Instant limite = reloj.instant().plusSeconds(60L * evento.getCierreRegistroMin());
+        return dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
+                .filter(d -> d.inicioEn(evento.getZona()).isAfter(limite))
+                .toList();
+    }
+
+    /** «sábado 26 de septiembre, 6:00 p. m.» por cada día que queda. */
+    private String cuando(Evento evento) {
+        Instant ahora = reloj.instant();
+        List<DiaEvento> proximos = dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
+                .filter(d -> d.finEn(evento.getZona()).isAfter(ahora))
+                .toList();
+        if (proximos.isEmpty()) {
+            return "Fecha por confirmar";
+        }
+        return proximos.stream()
+                .map(d -> capitalizar(FECHA.format(d.getFecha())) + ", " + HORA.format(d.getInicio()))
+                .collect(Collectors.joining(" y "));
+    }
+
+    private static String lugar(Evento evento) {
+        String donde = evento.getDireccion() != null ? evento.getDireccion() : evento.getSede();
+        return donde == null ? "" : "\n📍 " + donde;
+    }
+
+    private static String cerrado(Evento evento) {
+        return "¡Hola! 👋 Las inscripciones para *" + evento.getNombre() + "* ya cerraron 🙏 Gracias por tu interés.";
+    }
+
+    static String primerNombre(String nombre) {
+        return nombre == null || nombre.isBlank() ? "" : nombre.strip().split("\\s+")[0];
+    }
+
+    private static String capitalizar(String texto) {
+        return texto.isEmpty() ? texto : Character.toUpperCase(texto.charAt(0)) + texto.substring(1);
+    }
+
+    static String sinTildes(String texto) {
+        return Normalizer.normalize(texto, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z ]", " ")
+                .replaceAll("\\s+", " ")
+                .strip();
+    }
+}
