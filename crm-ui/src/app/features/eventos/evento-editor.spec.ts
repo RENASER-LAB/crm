@@ -11,6 +11,8 @@ import {
   puedeModificarDia,
   textosDesdeInfo,
   validarBorrador,
+  diasParaCrear,
+  errorDeDia,
 } from './evento-editor';
 
 const DETALLE: EventoDetalle = {
@@ -140,5 +142,23 @@ describe('EventoEditor · lo que el bot sabe', () => {
       { tipo: 'HORARIO', texto: 'Abren 17:30.' },
       { tipo: 'UBICACION', texto: 'Segundo piso.' },
     ])).toEqual({ comoLlegar: 'Por el lobby.\nSegundo piso.', horario: 'Abren 17:30.' });
+  });
+});
+
+describe('EventoEditor · días al crear', () => {
+  const pendiente = { fecha: '2099-05-10', inicio: '19:00', fin: '21:00' };
+
+  it('un día escrito sin pulsar «Añadir día» también cuenta', () => {
+    expect(diasParaCrear([], pendiente)).toEqual([pendiente]);
+  });
+
+  it('no lo duplica si ya estaba añadido, ni cuenta una fila vacía', () => {
+    expect(diasParaCrear([pendiente], pendiente)).toHaveLength(1);
+    expect(diasParaCrear([], { ...pendiente, fecha: '' })).toEqual([]);
+  });
+
+  it('una fecha que ya pasó no se acepta', () => {
+    expect(errorDeDia({ fecha: '2026-09-22', inicio: '19:00', fin: '21:00' }, '2026-09-23')).toBe('Esa fecha ya pasó.');
+    expect(errorDeDia({ fecha: '2026-09-23', inicio: '19:00', fin: '21:00' }, '2026-09-23')).toBeNull();
   });
 });

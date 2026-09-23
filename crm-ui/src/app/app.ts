@@ -1,5 +1,6 @@
-import { Component, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { SwUpdate, type VersionReadyEvent } from '@angular/service-worker';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { EventosStore } from './core/eventos/eventos-store';
@@ -17,6 +18,30 @@ export class App {
   private readonly eventosStore = inject(EventosStore);
 
   protected readonly eventos = this.eventosStore.eventos;
+
+  /**
+   * Hay una versión nueva descargada. El service worker sirve la vieja hasta recargar, y sin
+   * aviso nadie se entera: tras un despliegue la gente seguía viendo pantallas que ya no
+   * existían. No se recarga solo a propósito: se perdería un formulario a medio llenar o se
+   * cortaría el escáner en la puerta.
+   */
+  protected readonly versionNueva = signal(false);
+
+  constructor() {
+    const actualizaciones = inject(SwUpdate, { optional: true });
+    if (actualizaciones?.isEnabled) {
+      actualizaciones.versionUpdates
+        .pipe(
+          filter((e): e is VersionReadyEvent => e.type === 'VERSION_READY'),
+          takeUntilDestroyed(),
+        )
+        .subscribe(() => this.versionNueva.set(true));
+    }
+  }
+
+  protected actualizar(): void {
+    document.location.reload();
+  }
   protected readonly eventoId = this.settings.eventoId;
 
   /** true cuando la ruta activa pide pantalla completa (escáner). */

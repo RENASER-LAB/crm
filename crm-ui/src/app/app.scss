@@ -93,3 +93,24 @@ main {
 
   &.fullscreen { padding: 0; max-width: none; }
 }
+
+.version-nueva {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-3);
+  padding: var(--e-2) var(--e-4);
+  background: var(--tinta);
+  color: var(--bg);
+  font-size: 0.875rem;
+
+  button {
+    padding: var(--e-1) var(--e-3);
+    border-radius: var(--r-sm);
+    border: 1px solid currentColor;
+    background: transparent;
+    color: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+}

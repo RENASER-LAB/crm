@@ -1,5 +1,12 @@
 <a class="saltar" href="#contenido">Saltar al contenido</a>
 
+@if (versionNueva()) {
+  <div class="version-nueva" role="status">
+    Hay una versión nueva del CRM.
+    <button type="button" (click)="actualizar()">Actualizar</button>
+  </div>
+}
+
 @if (!fullscreen()) {
   <header class="topbar">
     <a class="marca" routerLink="/asistentes">

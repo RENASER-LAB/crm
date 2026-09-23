@@ -54,11 +54,27 @@ export function puedeModificarDia(dia: Pick<DiaDetalle, 'inscritos'>): boolean {
 }
 
 /** Los errores de un día, o `null` si está bien. */
-export function errorDeDia(d: DiaGuardar): string | null {
+/** Hoy en Lima, como `YYYY-MM-DD`: la zona de los eventos, no la del navegador. */
+export function hoyEnLima(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+}
+
+export function errorDeDia(d: DiaGuardar, hoy: string = hoyEnLima()): string | null {
   if (!FECHA.test(d.fecha)) return 'Falta la fecha.';
+  if (d.fecha < hoy) return 'Esa fecha ya pasó.';
   if (!HORA.test(d.inicio) || !HORA.test(d.fin)) return 'Las horas van como 18:00.';
   if (d.fin <= d.inicio) return 'La hora de fin tiene que ser después del inicio.';
   return null;
+}
+
+/**
+ * Los días con los que se crea el evento. Si alguien escribió la fecha y no pulsó «Añadir día»,
+ * esa fila también cuenta: nadie espera que un día que se ve en pantalla se quede fuera.
+ */
+export function diasParaCrear(dias: readonly DiaGuardar[], pendiente: DiaGuardar): DiaGuardar[] {
+  const yaEsta = dias.some((d) => d.fecha === pendiente.fecha);
+  const todos = pendiente.fecha && !yaEsta ? [...dias, pendiente] : [...dias];
+  return todos.sort((x, y) => x.fecha.localeCompare(y.fecha));
 }
 
 /** Lo que impide guardar, en el orden en que aparece en pantalla. */
@@ -155,7 +171,7 @@ function nulo(texto: string | null): string | null {
         <label class="interruptor">
           <input type="checkbox" role="switch" [checked]="borrador().publicado"
                  (change)="cambiar('publicado', marcado($event))" />
-          <span>{{ borrador().publicado ? 'Publicado' : 'Borrador' }}</span>
+          <span>{{ borrador().publicado ? 'Publicado · aparece en el registro' : 'Borrador · no aparece en el registro' }}</span>
         </label>
         @if (detalle(); as d) {
           <a class="tablero" [routerLink]="['/eventos', d.id, 'tablero']">Tablero</a>
@@ -184,7 +200,7 @@ function nulo(texto: string | null): string | null {
             @for (d of diasVisibles(); track d.clave) {
               <li>
                 @if (editandoDia() === d.clave) {
-                  <input type="date" [value]="edicion().fecha" (input)="editarCampoDia('fecha', valor($event))" aria-label="Fecha" />
+                  <input type="date" [min]="hoy" [value]="edicion().fecha" (input)="editarCampoDia('fecha', valor($event))" aria-label="Fecha" />
                   <input type="time" [value]="edicion().inicio" (input)="editarCampoDia('inicio', valor($event))" aria-label="Empieza" />
                   <span class="muted">a</span>
                   <input type="time" [value]="edicion().fin" (input)="editarCampoDia('fin', valor($event))" aria-label="Termina" />
@@ -202,7 +218,7 @@ function nulo(texto: string | null): string | null {
               </li>
             }
             <li class="nuevo">
-              <input type="date" [value]="nuevoDia().fecha" (input)="cambiarNuevoDia('fecha', valor($event))" aria-label="Fecha del nuevo día" />
+              <input type="date" [min]="hoy" [value]="nuevoDia().fecha" (input)="cambiarNuevoDia('fecha', valor($event))" aria-label="Fecha del nuevo día" />
               <input type="time" [value]="nuevoDia().inicio" (input)="cambiarNuevoDia('inicio', valor($event))" aria-label="Empieza" />
               <span class="muted">a</span>
               <input type="time" [value]="nuevoDia().fin" (input)="cambiarNuevoDia('fin', valor($event))" aria-label="Termina" />
@@ -343,8 +359,11 @@ function nulo(texto: string | null): string | null {
     h2 { margin: 0; font-size: 1.05rem; }
     .ayuda { margin: calc(-1 * var(--e-2)) 0 0; font-size: 0.875rem; }
     .nota { margin: 0; font-size: 0.8125rem; }
-    .campo { display: flex; flex-direction: column; gap: var(--e-1); flex: 1 1 12rem; }
-    .campo.ancho { flex: 2 1 18rem; }
+    .campo { display: flex; flex-direction: column; gap: var(--e-1); }
+    /* El reparto de ancho solo dentro de una fila: en la columna de la sección, esos 12rem se
+       volvían alto mínimo y dejaban huecos en blanco debajo de cada campo. */
+    .fila > .campo { flex: 1 1 12rem; }
+    .fila > .campo.ancho { flex: 2 1 18rem; }
     .fila { display: flex; flex-wrap: wrap; gap: var(--e-4); }
     textarea { font: inherit; padding: 0.45rem 0.7rem; border: 1px solid var(--c-300); border-radius: var(--r-sm); resize: vertical; }
 
@@ -392,6 +411,8 @@ export class EventoEditor {
   private slugTocado = false;
 
   protected readonly nuevoDia = signal<DiaGuardar>({ fecha: '', inicio: '18:00', fin: '21:00' });
+  /** El calendario no ofrece días que ya pasaron. */
+  protected readonly hoy = hoyEnLima();
   protected readonly editandoDia = signal<string | null>(null);
   protected readonly edicion = signal<DiaGuardar>({ fecha: '', inicio: '', fin: '' });
 
@@ -556,7 +577,9 @@ export class EventoEditor {
   // ------------------------------------------------------------------ guardar
 
   protected async guardar(): Promise<void> {
-    const b = this.borrador();
+    const b = this.esNuevo()
+      ? { ...this.borrador(), dias: diasParaCrear(this.borrador().dias, this.nuevoDia()) }
+      : this.borrador();
     const errores = validarBorrador(b, this.esNuevo());
     this.errores.set(errores);
     if (errores.length > 0) return;
