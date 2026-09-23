@@ -44,6 +44,30 @@ Commits: `35b315f` (servicio), `db671a8` (fix JSON), `9a7e371` (merge main). Ram
 
 ---
 
+## 2026-09-23 — El bot contestaba siempre lo mismo y prometía cosas que no pasaban
+
+**Síntoma:** respuestas fijas, "tool calling" que no hacía nada y promesas falsas
+("te reenviamos tu código") a personas reales.
+
+**Causas (ninguna era el grafo):**
+1. El arreglo del 16/09 (la clave se lee del `.env`) nunca llegó a `main`: con la clave
+   solo en el `.env`, el clasificador arrancaba apagado ⇒ todo `FUERA_DE_ALCANCE`.
+2. El servicio `agent` solo existía en el compose editado a mano en la EC2. Redesplegar
+   desde el repo lo borraba y `RENASER_AGENTE_MODO` volvía a `fake`.
+3. Las acciones que propone el agente llegan a `AccionesAgenteNoCableadas` (P2), que las
+   **audita y no las ejecuta**. El texto del bot afirmaba el resultado igual.
+
+**Qué se hizo (rama `p4-agente-produccion`):**
+- La clave entra por `Settings` y, además, una clave enmascarada (`•`) o con espacios
+  apaga el modelo y `/health` dice por qué (`llm.problema_con_la_clave`).
+- Las respuestas de acción dicen "Le pasamos al equipo…"; la baja indica la palabra
+  `BAJA`, que Spring aplica sola. Test: `tests/test_responses.py`.
+- `agent-service/Dockerfile` y el servicio `agent` en `deploy/compose.yaml`. `app` no
+  depende de él: si el agente cae, se degrada al texto fijo sin tumbar el despliegue.
+
+**Pendiente fuera de P4:** que P2 ejecute las acciones (reenviar QR, confirmar,
+cancelar, días). Cuando lo haga, `responses.py` puede volver a afirmar el resultado.
+
 ## Cómo crece esta parte
 
 ### Crece sin fricción (está diseñado para eso)
@@ -88,6 +112,7 @@ Commits: `35b315f` (servicio), `db671a8` (fix JSON), `9a7e371` (merge main). Ram
 - [ ] Retención del esquema `langgraph` (borrar hilos al cerrar el evento).
 - [ ] Un modelo por agente en settings → paso previo al supervisor (orquestador fuerte, trabajadores baratos).
 - [ ] Feedback map-reduce (clasificar cada respuesta y sumar).
+- [ ] Imagen del agente en el flujo `desplegar.yml` (hoy se construye y sube con `desplegar-agente.sh`).
 - [ ] `pytest` en CI; validación del frontmatter del vault contra JSON Schema (con P2).
 - [ ] Token compartido en la API por si algún día sale de la red privada.
 - [ ] `variable_de_clave()`: fila para `google_genai` (`GOOGLE_API_KEY`) cuando se use.
