@@ -45,11 +45,19 @@ jobs:
           cache: npm
           cache-dependency-path: crm-ui/package-lock.json
 
+      # El agente (Python) tambien se prueba aqui: si sus tests fallan, no se despliega nada.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Pruebas
         run: |
           npm --prefix crm-ui ci
           npm --prefix crm-ui test
           ./mvnw -B verify
+          # La misma version de uv que el Dockerfile del agente: lo probado es lo desplegado.
+          pip install uv==0.5.11
+          (cd agent-service && uv sync --frozen && uv run pytest -q)
 
       - uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -98,5 +106,68 @@ jobs:
             aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCIA" \
               --query 'StandardErrorContent' --output text
             echo "El despliegue falló. La instancia ya volvió a la imagen anterior por su cuenta."
+            exit 1
+          fi
+
+      # ------------------------------------------------------------------ el agente
+      # Va DESPUES del CRM y no puede tumbarlo: cuando llega aqui, el CRM ya quedo desplegado
+      # y verificado. Si algo del agente falla, el flujo lo avisa y Spring sigue respondiendo
+      # con el texto de respaldo. Por eso `continue-on-error`.
+      - name: Construir y subir el agente
+        id: agente
+        continue-on-error: true
+        env:
+          REGISTRO: ${{ steps.ecr.outputs.registry }}
+          REPO: ${{ vars.ECR_REPO_AGENTE || 'renaser-agent' }}
+        run: |
+          URI="$REGISTRO/$REPO:${GITHUB_SHA::12}"
+          # Contexto = raiz del repo: la imagen copia vault/.
+          docker build --platform linux/amd64 -f agent-service/Dockerfile -t "$URI" .
+          docker push "$URI"
+          echo "uri=$URI" >> "$GITHUB_OUTPUT"
+
+      - name: Actualizar el agente en la instancia
+        if: steps.agente.outcome == 'success'
+        continue-on-error: true
+        env:
+          URI: ${{ steps.agente.outputs.uri }}
+          INSTANCIA: ${{ secrets.INSTANCE_ID }}
+          REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+        run: |
+          # Se etiqueta como renaser-agent:local, que es la imagen que usa el servicio `agent`
+          # del compose de la instancia. Si ese compose aun no tiene el servicio, se avisa y no
+          # se toca nada: anadirlo es un paso a mano (deploy/compose.yaml lo trae de ejemplo).
+          SCRIPT=$(cat <<EOS
+          cd /home/ec2-user/renaser && sudo -u ec2-user bash -c '
+            set -e
+            aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin ${URI%%/*}
+            docker pull $URI
+            docker tag $URI renaser-agent:local
+            if docker compose config --services | grep -qx agent; then
+              docker compose up -d agent
+              echo "AGENTE ACTUALIZADO · $URI"
+            else
+              echo "SIN SERVICIO agent en compose.yaml de la instancia: imagen bajada, nada reiniciado"
+            fi'
+          EOS
+          )
+          jq -n --arg c "$SCRIPT" '{commands: [$c]}' > parametros.json
+          ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCIA" \
+            --document-name AWS-RunShellScript \
+            --comment "agente ${GITHUB_SHA::12}" \
+            --parameters file://parametros.json \
+            --query 'Command.CommandId' --output text)
+
+          aws ssm wait command-executed --command-id "$ID" --instance-id "$INSTANCIA" || true
+          aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCIA" \
+            --query 'StandardOutputContent' --output text
+
+          ESTADO=$(aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCIA" \
+            --query 'Status' --output text)
+          echo "estado agente: $ESTADO"
+          if [ "$ESTADO" != "Success" ]; then
+            aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCIA" \
+              --query 'StandardErrorContent' --output text
             exit 1
           fi
