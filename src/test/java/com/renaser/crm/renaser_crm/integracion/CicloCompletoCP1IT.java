@@ -35,6 +35,7 @@ import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
 import com.renaser.crm.renaser_crm.shared.events.TicketEmitido;
+import com.renaser.crm.renaser_crm.ticketing.TicketService;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 
@@ -94,6 +95,9 @@ class CicloCompletoCP1IT extends PruebaDeIntegracion {
 
     @Autowired
     private WhatsAppGateway gateway;
+
+    @Autowired
+    private TicketService tickets;
 
     private GatewayGrabador grabador;
     private Evento evento;
@@ -236,13 +240,52 @@ class CicloCompletoCP1IT extends PruebaDeIntegracion {
         assertThat(grabador.plantillasEnOrden()).contains("entrada_evento");
     }
 
+    /**
+     * La persona pidió su entrada otra vez y P2 reemitió el ticket. La entrada pendiente del ticket
+     * anterior ya no abre la puerta: se cancela, y la nueva sale ahora, no a −qr_min.
+     */
+    @Test
+    @DisplayName("un QR reemitido cancela el pendiente del ticket viejo y sale ya")
+    void qrReemitidoSaleYaYCancelaElViejo() {
+        confirmar();
+        UUID ticketViejo = entradaUnica().getTicketId();
+
+        UUID nuevo = tickets.reemitir(asistenteId, dia.getId()).getId();
+
+        List<EnvioProgramadoEntity> entradas = filas().stream()
+                .filter(f -> f.getPlantilla().equals("entrada_evento"))
+                .toList();
+        assertThat(entradas).hasSize(2);
+        assertThat(entradas).filteredOn(f -> f.getTicketId().equals(ticketViejo)).singleElement()
+                .satisfies(viejo -> {
+                    assertThat(recargar(viejo).getEstado()).isEqualTo(EstadoEnvio.CANCELADO);
+                    assertThat(recargar(viejo).getMotivo()).isEqualTo("REEMPLAZADO_POR_REEMISION");
+                });
+        assertThat(entradas).filteredOn(f -> f.getTicketId().equals(nuevo)).singleElement()
+                .satisfies(reemitido -> {
+                    assertThat(reemitido.getEstado()).isEqualTo(EstadoEnvio.PENDIENTE);
+                    assertThat(reemitido.isTarde()).isFalse();
+                    assertThat(reemitido.getSendAt()).isBeforeOrEqualTo(reloj.instant());
+                });
+
+        worker.despachar();
+        assertThat(grabador.plantillasEnOrden()).containsOnlyOnce("entrada_evento");
+    }
+
     // ------------------------------------------------------------------ utilidades
 
-    /** Lo que hace P2 al recibir {@code AsistenteConfirmo}: confirmar y emitir un ticket por día. */
+    /**
+     * Lo que hace P2 al recibir {@code AsistenteConfirmo}. El ticket lo emite {@code ticketing} al
+     * oír {@code AsistenteConfirmado}: fabricar aquí otro sería un segundo ticket para el mismo
+     * día, que es una reemisión y no una confirmación.
+     */
     private void confirmar() {
         registrarContexto(Estado.CONFIRMADO);
         publicador.publishEvent(new AsistenteConfirmado(asistenteId, List.of(dia.getId())));
-        publicador.publishEvent(new TicketEmitido(asistenteId, dia.getId(), UUID.randomUUID()));
+    }
+
+    private EnvioProgramadoEntity entradaUnica() {
+        return filas().stream().filter(f -> f.getPlantilla().equals("entrada_evento")).findFirst().orElseThrow();
     }
 
     /** Vence una fila sin esperar: mueve su hora al pasado. */

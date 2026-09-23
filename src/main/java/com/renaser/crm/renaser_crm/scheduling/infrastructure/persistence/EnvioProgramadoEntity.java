@@ -27,6 +27,9 @@ public class EnvioProgramadoEntity {
     /** Dia "no aplica": envios que no pertenecen a un dia concreto. */
     public static final UUID DIA_NO_APLICA = new UUID(0L, 0L);
 
+    /** Ticket "no aplica": todo lo que no es la entrada. Mismo motivo que {@link #DIA_NO_APLICA}. */
+    public static final UUID SIN_TICKET = new UUID(0L, 0L);
+
     @Id
     private UUID id;
 
@@ -69,9 +72,9 @@ public class EnvioProgramadoEntity {
     @Column(name = "outbox_id")
     private UUID outboxId;
 
-    /** Sólo para {@code qr_acceso}: el PNG se pide a P2 en el momento del envío. */
-    @Column(name = "ticket_id")
-    private UUID ticketId;
+    /** Sólo para la entrada ({@link #SIN_TICKET} en el resto): el PNG se pide a P2 al enviar. */
+    @Column(name = "ticket_id", nullable = false)
+    private UUID ticketId = SIN_TICKET;
 
     /** La hora de envío ya había pasado al programar. Se marca para poder auditarlo. */
     @Column(name = "tarde", nullable = false)
@@ -147,12 +150,13 @@ public class EnvioProgramadoEntity {
         return motivo;
     }
 
+    /** {@code null} si la fila no lleva entrada; el centinela no sale de aquí. */
     public UUID getTicketId() {
-        return ticketId;
+        return SIN_TICKET.equals(ticketId) ? null : ticketId;
     }
 
     public void setTicketId(UUID ticketId) {
-        this.ticketId = ticketId;
+        this.ticketId = ticketId == null ? SIN_TICKET : ticketId;
     }
 
     public boolean isTarde() {

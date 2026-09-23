@@ -54,25 +54,39 @@ public class ProgramacionEscritor {
                                                      Instant sendAtDeseado, UUID ticketId) {
         Instant ahora = Instant.now(reloj);
         boolean tarde = sendAtDeseado.isBefore(ahora);
-        Instant sendAt = tarde ? ahora : sendAtDeseado;
-
-        EnvioProgramadoEntity fila = new EnvioProgramadoEntity(UUID.randomUUID(), asistenteId,
-                diaEventoId, eventoId, plantilla, offsetMin, sendAt, tarde);
+        EnvioProgramadoEntity fila = new EnvioProgramadoEntity(UUID.randomUUID(), asistenteId, diaEventoId,
+                eventoId, plantilla, offsetMin, tarde ? ahora : sendAtDeseado, tarde);
         fila.setTicketId(ticketId);
+        return guardar(fila, sendAtDeseado);
+    }
 
+    /**
+     * Para enviar ya, no porque la hora prevista pasara: una confirmación recién hecha o una entrada
+     * reemitida. No cuenta como envío tardío, porque no lo es.
+     */
+    public Optional<EnvioProgramadoEntity> programarYa(UUID asistenteId, UUID diaEventoId, UUID eventoId,
+                                                       String plantilla, int offsetMin, UUID ticketId) {
+        Instant ahora = Instant.now(reloj);
+        EnvioProgramadoEntity fila = new EnvioProgramadoEntity(UUID.randomUUID(), asistenteId, diaEventoId,
+                eventoId, plantilla, offsetMin, ahora, false);
+        fila.setTicketId(ticketId);
+        return guardar(fila, ahora);
+    }
+
+    private Optional<EnvioProgramadoEntity> guardar(EnvioProgramadoEntity fila, Instant sendAtDeseado) {
         try {
             EnvioProgramadoEntity guardada = insercion.insertar(fila);
-            if (tarde) {
+            if (fila.isTarde()) {
                 metricas.envioTardio();
                 log.info("schedule.late_send asistenteId={} plantilla={} previsto={} enviado_a={}",
-                        asistenteId, plantilla, sendAtDeseado, sendAt);
+                        fila.getAsistenteId(), fila.getPlantilla(), sendAtDeseado, fila.getSendAt());
             }
             log.info("schedule.created asistenteId={} plantilla={} offsetMin={} sendAt={}",
-                    asistenteId, plantilla, offsetMin, sendAt);
+                    fila.getAsistenteId(), fila.getPlantilla(), fila.getOffsetMin(), fila.getSendAt());
             return Optional.of(guardada);
         } catch (DataIntegrityViolationException e) {
             log.debug("schedule.duplicado asistenteId={} plantilla={} offsetMin={}",
-                    asistenteId, plantilla, offsetMin);
+                    fila.getAsistenteId(), fila.getPlantilla(), fila.getOffsetMin());
             return Optional.empty();
         }
     }

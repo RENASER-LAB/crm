@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * <b>{@code {h-schema}} no es un error de copiar y pegar: no lo quites.</b>
@@ -70,6 +72,30 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
             WHERE asistente_id = :asistenteId AND estado IN ('PENDIENTE','DIFERIDO')
             """, nativeQuery = true)
     int cancelarPendientesDe(@Param("asistenteId") UUID asistenteId, @Param("motivo") String motivo);
+
+    /**
+     * Reemisión de un QR: lo pendiente con otro ticket ya no sirve —ese ticket está invalidado y
+     * en la puerta daría INVALIDO—, así que se cancela en vez de mandarse.
+     *
+     * <p>{@code REQUIRES_NEW} porque se llama desde el listener {@code AFTER_COMMIT} de
+     * {@code TicketEmitido}: con {@code REQUIRED} se engancharía a una transacción que ya está
+     * cerrando y el {@code UPDATE} fallaría sin transacción activa.
+     */
+    @Modifying
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    @Query(value = """
+            UPDATE {h-schema}envio_programado
+            SET estado = 'CANCELADO', motivo = 'REEMPLAZADO_POR_REEMISION', resuelto_en = now()
+            WHERE asistente_id = :asistenteId AND dia_evento_id = :diaEventoId
+              AND plantilla = :plantilla AND ticket_id <> :ticketId
+              AND estado IN ('PENDIENTE','DIFERIDO')
+            """, nativeQuery = true)
+    int cancelarQrDeOtrosTickets(@Param("asistenteId") UUID asistenteId,
+                                 @Param("diaEventoId") UUID diaEventoId,
+                                 @Param("plantilla") String plantilla,
+                                 @Param("ticketId") UUID ticketId);
+
+    boolean existsByAsistenteIdAndDiaEventoIdAndPlantilla(UUID asistenteId, UUID diaEventoId, String plantilla);
 
     boolean existsByAsistenteIdAndPlantillaAndOffsetMin(UUID asistenteId, String plantilla, int offsetMin);
 

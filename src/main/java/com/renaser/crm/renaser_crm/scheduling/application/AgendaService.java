@@ -57,9 +57,9 @@ public class AgendaService {
 
     /** {@code AsistenteRegistrado} → confirmación inmediata. */
     public void programarConfirmacion(UUID asistenteId) {
-        configuracionDe(asistenteId).ifPresent(par -> escritor.programar(
+        configuracionDe(asistenteId).ifPresent(par -> escritor.programarYa(
                 asistenteId, null, par.contexto().evento().id(),
-                par.config().plantillas().confirmacion(), 0, Instant.now(), null));
+                par.config().plantillas().confirmacion(), 0, null));
     }
 
     /**
@@ -104,7 +104,13 @@ public class AgendaService {
         }
     }
 
-    /** {@code TicketEmitido} → {@code qr_acceso} a −{@code qr_min} del inicio de ese día. */
+    /**
+     * {@code TicketEmitido} → la entrada a −{@code qr_min} del inicio de ese día.
+     *
+     * <p><b>Reemisión.</b> Si ese día ya tenía una entrada programada, el ticket es un reemplazo
+     * (la persona la pidió otra vez, o la consola la reenvió): la anterior pendiente se cancela
+     * —su ticket ya no abre la puerta— y la nueva sale ahora, no a −{@code qr_min}.
+     */
     public void programarQr(UUID asistenteId, UUID diaEventoId, UUID ticketId) {
         Optional<ConfigYContexto> par = configuracionDe(asistenteId);
         if (par.isEmpty()) {
@@ -117,9 +123,20 @@ public class AgendaService {
                     asistenteId, diaEventoId);
             return;
         }
+        String plantilla = config.plantillas().qr();
+        boolean reemision = agenda.existsByAsistenteIdAndDiaEventoIdAndPlantilla(asistenteId, diaEventoId, plantilla);
+        if (reemision) {
+            int cancelados = agenda.cancelarQrDeOtrosTickets(asistenteId, diaEventoId, plantilla, ticketId);
+            log.info("schedule.qr_reemitido asistenteId={} diaEventoId={} pendientesCancelados={}",
+                    asistenteId, diaEventoId, cancelados);
+        }
+        UUID eventoId = par.get().contexto().evento().id();
+        if (reemision) {
+            escritor.programarYa(asistenteId, diaEventoId, eventoId, plantilla, -config.qrMin(), ticketId);
+            return;
+        }
         Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zonaEvento).toInstant();
-        escritor.programar(asistenteId, diaEventoId, par.get().contexto().evento().id(),
-                config.plantillas().qr(), -config.qrMin(),
+        escritor.programar(asistenteId, diaEventoId, eventoId, plantilla, -config.qrMin(),
                 inicio.minusSeconds(config.qrMin() * 60L), ticketId);
     }
 
