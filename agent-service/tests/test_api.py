@@ -8,7 +8,7 @@ from langgraph.checkpoint.memory import InMemorySaver
 from event_agent.agents.chatbot import ChatbotDeps, build_chatbot_graph
 from event_agent.api.app import create_app
 from event_agent.settings import Settings
-from tests.conftest import CONTEXTO_DEMO, ClasificadorFalso, VaultEnMemoria
+from tests.conftest import CONTEXTO_DEMO, ClasificadorFalso, VaultEnMemoria, HOY
 
 pytestmark = pytest.mark.anyio
 
@@ -26,7 +26,8 @@ class ClasificadorLento(ClasificadorFalso):
 
 def _app(clasificador, budget=4.5):
     settings = Settings(AGENT_DATABASE_URL=None, AGENT_BUDGET_S=budget, AGENT_VAULT_PATH="../vault")
-    grafo = build_chatbot_graph(ChatbotDeps(clasificador, VaultEnMemoria()), checkpointer=InMemorySaver())
+    grafo = build_chatbot_graph(ChatbotDeps(clasificador, VaultEnMemoria(), hoy=lambda: HOY),
+                                checkpointer=InMemorySaver())
     return create_app(settings, chatbot=grafo)
 
 

@@ -102,11 +102,17 @@ class ChatbotNodes:
     # 3a -----------------------------------------------------------------
     def conocimiento(self, state: ChatState) -> dict:
         c, ctx = _clasificacion(state), _ctx(state)
+        pasado = responses.evento_pasado(ctx, self.deps.hoy())
+        if c.intencion is Intencion.SALUDO:
+            return {"notas": [], "resultado": _resultado(c.intencion, responses.saludo(ctx, pasado), [], c.confianza)}
+        # Dar la dirección de un evento que ya pasó es mandar a alguien a un sitio donde no hay
+        # nada: se dice que pasó, sin dirección ni horario.
+        if pasado:
+            return {"notas": [], "resultado": _resultado(c.intencion, responses.ya_paso(ctx), [], c.confianza)}
         notas = self._notas(ctx, c.intencion)
         plantilla = {
             Intencion.CONSULTAR_UBICACION: responses.ubicacion,
             Intencion.CONSULTAR_HORARIO: responses.horario,
-            Intencion.SALUDO: responses.saludo,
         }
         texto = plantilla[c.intencion](ctx, notas)
         return {"notas": notas, "resultado": _resultado(c.intencion, texto, [], c.confianza)}

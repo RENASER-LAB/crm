@@ -92,8 +92,14 @@ def horario(ctx: Contexto, notas: list[str]) -> str | None:
     return _con_notas(_con(ctx, f"🗓️ {_nombre(ctx)}, {frase}", f"🗓️ {frase}"), notas)
 
 
-def saludo(ctx: Contexto, notas: list[str]) -> str:
-    """A un «hola» se le contesta, no se le pasa al equipo: y se dice qué se puede pedir."""
+def saludo(ctx: Contexto, pasado: bool = False) -> str:
+    """A un «hola» se le contesta, no se le pasa al equipo: y se dice qué se puede pedir.
+
+    Si su evento ya pasó no se ofrece «dónde y a qué hora»: se dice que pasó.
+    """
+    if pasado:
+        cola = f"Soy el asistente de RENASER. {ya_paso(ctx, sin_nombre=True)}"
+        return _con(ctx, f"👋 ¡Hola, {_nombre(ctx)}! {cola}", f"👋 ¡Hola! {cola}")
     opciones = _lista([
         "tu entrada con el código QR",
         f"dónde y a qué hora es {_evento(ctx)}",
@@ -109,10 +115,13 @@ def evento_pasado(ctx: Contexto, hoy: date) -> bool:
     return bool(fechas) and max(fechas) < hoy
 
 
-def ya_paso(ctx: Contexto) -> str:
+def ya_paso(ctx: Contexto, sin_nombre: bool = False) -> str:
+    """Sin dirección ni horario a propósito: con ellos alguien podría ir y no encontrar nada."""
     ultimo = max((d for d in ctx.dias if d.fecha), key=lambda d: d.fecha)
     cola = (f"{_evento(ctx)} ya pasó (fue el {fecha_legible(ultimo.fecha)}). Si quieres venir a una "
             "próxima sesión, escríbenos por aquí y te ayudamos 🙌")
+    if sin_nombre:
+        return "Tu inscripción es a " + cola
     return _con(ctx, f"{_nombre(ctx)}, {cola}", cola[0].upper() + cola[1:])
 
 

@@ -180,3 +180,31 @@ async def test_la_baja_se_respeta_aunque_el_evento_haya_pasado(clasificador, vau
                                               hoy=lambda: date(2026, 9, 23)), checkpointer=InMemorySaver())
     r = await invocar(despues, "baja")
     assert r["intencion"] == "SOLICITAR_BAJA" and "BAJA" in r["respuesta"]
+
+
+def _grafo_despues(clasificador, vault):
+    from datetime import date
+
+    from event_agent.agents.chatbot.graph import build_chatbot_graph
+    from event_agent.agents.chatbot.nodes import ChatbotDeps
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    return build_chatbot_graph(ChatbotDeps(clasificador=clasificador, conocimiento=vault,
+                                           hoy=lambda: date(2026, 9, 23)), checkpointer=InMemorySaver())
+
+
+async def test_sobre_un_evento_pasado_no_da_la_direccion_ni_el_horario(clasificador, vault):
+    despues = _grafo_despues(clasificador, vault)
+    ctx = {**CONTEXTO_DEMO, "evento": {**CONTEXTO_DEMO["evento"], "direccion": "Av. Ejército 101",
+                                       "maps_url": "https://maps.app.goo.gl/abc"}}
+    for pregunta in ("¿dónde es?", "¿a qué hora empieza?"):
+        r = await invocar(despues, pregunta, contexto=ctx, thread_id=pregunta)
+        assert "ya pasó" in r["respuesta"]
+        assert "Ejército" not in r["respuesta"] and "maps" not in r["respuesta"]
+        assert "10:00" not in r["respuesta"]
+
+
+async def test_el_saludo_de_un_evento_pasado_no_ofrece_donde_ni_cuando(clasificador, vault):
+    r = await invocar(_grafo_despues(clasificador, vault), "hola")
+    assert r["respuesta"].startswith("👋 ¡Hola, María!")
+    assert "ya pasó" in r["respuesta"] and "dónde y a qué hora" not in r["respuesta"]
