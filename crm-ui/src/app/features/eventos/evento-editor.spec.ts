@@ -46,6 +46,15 @@ describe('EventoEditor · días con inscritos', () => {
     public get avisoActual() {
       return this.aviso();
     }
+    public escribirDireccion(texto: string): void {
+      this.cambiarLugar('direccion', texto);
+    }
+    public get pendiente(): boolean {
+      return this.hayCambios();
+    }
+    public pulsarGuardar(): Promise<void> {
+      return this.guardar();
+    }
   }
 
   beforeEach(() => {
@@ -74,6 +83,27 @@ describe('EventoEditor · días con inscritos', () => {
 
     http.expectNone((r) => r.method === 'DELETE');
     expect(editor.avisoActual?.malo).toBe(true);
+    http.verify();
+  });
+
+  /** El caso de producción: un evento de antes, sin dirección, con la secuencia por defecto. */
+  it('escribir la dirección y pulsar Guardar la manda al servidor y deja el botón sin cambios', async () => {
+    const editor = await editorCargado();
+    expect(editor.pendiente).toBe(false); // recién cargado: Guardar desactivado
+
+    editor.escribirDireccion('Av. Ejército 101, 2.º piso');
+    expect(editor.pendiente).toBe(true); // ahora Guardar se activa
+
+    const guardado = editor.pulsarGuardar();
+    const req = http.expectOne({ method: 'PUT', url: '/api/admin/eventos/e1' });
+    expect(req.request.body.lugar.direccion).toBe('Av. Ejército 101, 2.º piso');
+    expect(req.request.body.lugar.sede).toBe('Arequipa');
+    req.flush({ ...DETALLE, lugar: { ...DETALLE.lugar, direccion: 'Av. Ejército 101, 2.º piso' } });
+    await guardado;
+
+    expect(editor.avisoActual?.malo).toBe(false);
+    expect(editor.avisoActual?.texto).toContain('guardados');
+    expect(editor.pendiente).toBe(false);
     http.verify();
   });
 

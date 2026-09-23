@@ -71,6 +71,28 @@ class EventosAdminIT extends PruebaDeIntegracion {
         });
     }
 
+    /** El caso de producción: un evento de antes (solo en la base), al que se le carga la dirección. */
+    @Test
+    @DisplayName("guardar la direccion de un evento de antes llega al bot con su enlace de Maps")
+    void direccionDeUnEventoDeAntesLlegaAlBot() throws Exception {
+        Evento viejo = crearEvento("alto-rendimiento", 15, 4);
+        crearDia(viejo, LocalDate.now().plusDays(3), LocalTime.of(17, 0), LocalTime.of(23, 59));
+        String cuerpo = """
+                {"nombre":"Evento alto-rendimiento","publicado":true,
+                 "lugar":{"sede":"Arequipa","direccion":"Av. Ejército 101, 2.º piso"},
+                 "mensajeria":{"recordatoriosMin":[1440,120],"qrMin":1440,"encuestaPostMin":120,"topeMensajesDia":4,"cierreRegistroMin":15},
+                 "info":[]}""";
+
+        mvc.perform(put("/api/admin/eventos/" + viejo.getId()).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.lugar.direccion").value("Av. Ejército 101, 2.º piso"));
+
+        assertThat(infoEventos.de(viejo.getId())).get().satisfies(info -> {
+            assertThat(info.direccion()).isEqualTo("Av. Ejército 101, 2.º piso");
+            assertThat(info.mapsUrl()).startsWith("https://www.google.com/maps/search/?api=1&query=Av.+Ej");
+        });
+    }
+
     @Test
     @DisplayName("un evento en borrador no aparece en el registro publico")
     void elBorradorNoEsPublico() throws Exception {
