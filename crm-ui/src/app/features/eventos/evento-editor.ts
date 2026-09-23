@@ -230,18 +230,18 @@ function nulo(texto: string | null): string | null {
         <div class="fila">
           <label class="campo">
             <span class="etiqueta">Ciudad o sede</span>
-            <input [value]="borrador().lugar.sede ?? ''" (input)="cambiarLugar('sede', valor($event))" placeholder="Arequipa" />
+            <input [value]="borrador().lugar.sede ?? ''" (input)="cambiarLugar('sede', valor($event))" placeholder="Ej.: Arequipa" />
           </label>
           <label class="campo ancho">
             <span class="etiqueta">Dirección</span>
             <input [value]="borrador().lugar.direccion ?? ''" (input)="cambiarLugar('direccion', valor($event))"
-                   placeholder="Hotel Casa Andina, Calle Jerusalén 603" />
+                   placeholder="Ej.: Av. Principal 123, 2.º piso" />
           </label>
         </div>
         <label class="campo">
           <span class="etiqueta">Enlace de Google Maps</span>
           <input type="url" [value]="borrador().lugar.mapsUrl ?? ''" (input)="cambiarLugar('mapsUrl', valor($event))"
-                 placeholder="https://maps.app.goo.gl/…" />
+                 placeholder="Opcional · pega aquí el enlace de Google Maps" />
         </label>
       </section>
 
@@ -264,12 +264,12 @@ function nulo(texto: string | null): string | null {
         <label class="campo">
           <span class="etiqueta">Cómo llegar</span>
           <textarea rows="3" [value]="borrador().comoLlegar" (input)="cambiarTexto('comoLlegar', valor($event))"
-                    placeholder="Ingresa por el lobby y sube al salón Misti, 2.º piso. Hay estacionamiento en el sótano."></textarea>
+                    placeholder="Ej.: Entrada por la puerta lateral; hay estacionamiento al frente."></textarea>
         </label>
         <label class="campo">
           <span class="etiqueta">Horario y recomendaciones</span>
           <textarea rows="3" [value]="borrador().horario" (input)="cambiarTexto('horario', valor($event))"
-                    placeholder="Las puertas abren 30 minutos antes. Trae tu entrada en el celular."></textarea>
+                    placeholder="Ej.: Las puertas abren 30 minutos antes."></textarea>
         </label>
       </section>
 
@@ -337,6 +337,9 @@ function nulo(texto: string | null): string | null {
   `,
   styles: `
     :host { display: block; max-width: 56rem; }
+    /* Los ejemplos no pueden parecer datos cargados: un campo vacío con un ejemplo realista se
+       leía como ya lleno, y nadie escribía la dirección. */
+    input::placeholder, textarea::placeholder { font-style: italic; color: var(--c-400); opacity: 1; }
     .barra {
       position: sticky; top: 0; z-index: var(--z-nav);
       display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3);
