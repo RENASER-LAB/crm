@@ -145,3 +145,38 @@ async def test_el_estado_guardado_es_json_plano(grafo):
 
     sin_enums(estado["resultado"]); sin_enums(estado["clasificacion"])
     json.dumps(estado["resultado"])  # serializable tal cual
+
+
+async def test_un_hola_se_contesta_y_dice_que_se_puede_pedir(grafo):
+    r = await invocar(grafo, "hola")
+    assert r["intencion"] == "SALUDO" and r["handoff"] is False and r["acciones"] == []
+    assert r["respuesta"].startswith("👋 ¡Hola, María!")
+    assert "código QR" in r["respuesta"]
+
+
+async def test_sobre_un_evento_pasado_no_promete_la_entrada(clasificador, vault):
+    from datetime import date
+
+    from event_agent.agents.chatbot.graph import build_chatbot_graph
+    from event_agent.agents.chatbot.nodes import ChatbotDeps
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    despues = build_chatbot_graph(ChatbotDeps(clasificador=clasificador, conocimiento=vault,
+                                              hoy=lambda: date(2026, 9, 23)), checkpointer=InMemorySaver())
+    r = await invocar(despues, "no encuentro mi qr")
+    assert r["intencion"] == "REENVIAR_QR" and r["acciones"] == []   # nada que reenviar
+    assert "ya pasó (fue el jueves 17 de septiembre)" in r["respuesta"]
+    assert "te llega tu entrada" not in r["respuesta"]
+
+
+async def test_la_baja_se_respeta_aunque_el_evento_haya_pasado(clasificador, vault):
+    from datetime import date
+
+    from event_agent.agents.chatbot.graph import build_chatbot_graph
+    from event_agent.agents.chatbot.nodes import ChatbotDeps
+    from langgraph.checkpoint.memory import InMemorySaver
+
+    despues = build_chatbot_graph(ChatbotDeps(clasificador=clasificador, conocimiento=vault,
+                                              hoy=lambda: date(2026, 9, 23)), checkpointer=InMemorySaver())
+    r = await invocar(despues, "baja")
+    assert r["intencion"] == "SOLICITAR_BAJA" and "BAJA" in r["respuesta"]

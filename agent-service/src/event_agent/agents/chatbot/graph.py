@@ -29,6 +29,7 @@ RUTAS: dict[Intencion, str] = {
     Intencion.ELEGIR_DIAS: "accion",
     Intencion.CONSULTAR_HORARIO: "conocimiento",
     Intencion.CONSULTAR_UBICACION: "conocimiento",
+    Intencion.SALUDO: "conocimiento",
     Intencion.DAR_FEEDBACK: "feedback",
     Intencion.FUERA_DE_ALCANCE: "handoff",
 }

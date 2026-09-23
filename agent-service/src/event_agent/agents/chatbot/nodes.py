@@ -7,7 +7,10 @@ los nodos no saben si hay DeepSeek, Claude o un doble de prueba detrás.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage
 
@@ -27,11 +30,18 @@ class ChatbotConfig:
     turnos_historial: int = 6
 
 
+def hoy_en_lima() -> date:
+    """Hoy en la zona de los eventos, no en la del servidor (que corre en UTC)."""
+    return datetime.now(ZoneInfo("America/Lima")).date()
+
+
 @dataclass(frozen=True)
 class ChatbotDeps:
     clasificador: Clasificador
     conocimiento: Conocimiento
     config: ChatbotConfig = ChatbotConfig()
+    # Inyectable para que los tests no dependan del calendario.
+    hoy: Callable[[], date] = hoy_en_lima
 
 
 def _ctx(state: ChatState) -> Contexto:
@@ -93,7 +103,11 @@ class ChatbotNodes:
     def conocimiento(self, state: ChatState) -> dict:
         c, ctx = _clasificacion(state), _ctx(state)
         notas = self._notas(ctx, c.intencion)
-        plantilla = {Intencion.CONSULTAR_UBICACION: responses.ubicacion, Intencion.CONSULTAR_HORARIO: responses.horario}
+        plantilla = {
+            Intencion.CONSULTAR_UBICACION: responses.ubicacion,
+            Intencion.CONSULTAR_HORARIO: responses.horario,
+            Intencion.SALUDO: responses.saludo,
+        }
         texto = plantilla[c.intencion](ctx, notas)
         return {"notas": notas, "resultado": _resultado(c.intencion, texto, [], c.confianza)}
 
@@ -109,6 +123,10 @@ class ChatbotNodes:
         """Propone la acción. NUNCA la ejecuta: Spring valida y decide."""
         c, ctx = _clasificacion(state), _ctx(state)
         tipo = TipoAccion(c.intencion.value)
+        # Sobre un evento que ya pasó no hay nada que confirmar, cancelar ni reenviar: decirlo es
+        # mejor que prometer una entrada que no va a llegar. La baja se respeta siempre.
+        if tipo is not TipoAccion.SOLICITAR_BAJA and responses.evento_pasado(ctx, self.deps.hoy()):
+            return {"resultado": _resultado(c.intencion, responses.ya_paso(ctx), [], c.confianza)}
         if tipo is TipoAccion.ELEGIR_DIAS:
             ids = [d.id for d in ctx.dias if d.id and d.id in c.dias_elegidos]
             if not ids:  # no entendimos qué días: preguntamos con las opciones reales

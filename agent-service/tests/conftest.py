@@ -1,6 +1,8 @@
 """Dobles de prueba: el grafo corre sin red, sin clave y sin disco."""
 from __future__ import annotations
 
+from datetime import date
+
 import re
 from collections.abc import Sequence
 from typing import Any
@@ -13,6 +15,8 @@ from event_agent.agents.chatbot.classifier import Clasificacion
 from event_agent.agents.chatbot.nodes import ChatbotConfig
 from event_agent.knowledge import Nota
 from event_agent.schemas import Contexto, Intencion
+
+HOY = date(2026, 9, 15)
 
 CONTEXTO_DEMO: dict[str, Any] = {
     "asistente": {"id": "A1", "nombre": "María"},
@@ -30,6 +34,7 @@ class ClasificadorFalso:
 
     REGLAS = [
         (r"restaurante|hotel|clima|chiste", Intencion.FUERA_DE_ALCANCE),
+        (r"^\s*(hola|buenas( tardes| noches)?|gracias)\W*$", Intencion.SALUDO),
         (r"no (voy a )?pod(r|e)|cancel", Intencion.CANCELAR_ASISTENCIA),
         (r"confirmo|s[ií] voy|ah[ií] estar", Intencion.CONFIRMAR_ASISTENCIA),
         (r"d[oó]nde|direcci[oó]n|sede", Intencion.CONSULTAR_UBICACION),
@@ -90,7 +95,9 @@ def clasificador() -> ClasificadorFalso:
 def grafo_con(clasificador, vault, **config):
     from langgraph.checkpoint.memory import InMemorySaver
 
-    deps = ChatbotDeps(clasificador=clasificador, conocimiento=vault, config=ChatbotConfig(**config))
+    # «Hoy» fijo antes de los días de CONTEXTO_DEMO: si no, las pruebas caducan con el calendario.
+    deps = ChatbotDeps(clasificador=clasificador, conocimiento=vault, config=ChatbotConfig(**config),
+                       hoy=lambda: HOY)
     return build_chatbot_graph(deps, checkpointer=InMemorySaver())
 
 

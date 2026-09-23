@@ -14,7 +14,8 @@ public final class RespuestaAgente {
     /** Lista cerrada de {@code contracts/openapi-agent.yaml}. No existe «otros». */
     private static final java.util.Set<String> INTENCIONES = java.util.Set.of(
             "CONFIRMAR_ASISTENCIA", "CANCELAR_ASISTENCIA", "ELEGIR_DIAS", "CONSULTAR_UBICACION",
-            "CONSULTAR_HORARIO", "REENVIAR_QR", "DAR_FEEDBACK", "SOLICITAR_BAJA", "FUERA_DE_ALCANCE");
+            "CONSULTAR_HORARIO", "REENVIAR_QR", "DAR_FEEDBACK", "SOLICITAR_BAJA", "SALUDO",
+            "FUERA_DE_ALCANCE");
 
     private RespuestaAgente() {
     }
