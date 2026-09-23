@@ -11,6 +11,24 @@ export const routes: Routes = [
     loadComponent: () => import('./features/attendees/attendee-detail').then((m) => m.AttendeeDetail),
   },
   {
+    // Gestión de eventos: crear, editar y seguir cada evento. Detrás del basic_auth de
+    // Caddy, como /asistentes.
+    path: 'eventos',
+    loadComponent: () => import('./features/eventos/eventos-list').then((m) => m.EventosList),
+  },
+  {
+    path: 'eventos/nuevo',
+    loadComponent: () => import('./features/eventos/evento-editor').then((m) => m.EventoEditor),
+  },
+  {
+    path: 'eventos/:id',
+    loadComponent: () => import('./features/eventos/evento-editor').then((m) => m.EventoEditor),
+  },
+  {
+    path: 'eventos/:id/tablero',
+    loadComponent: () => import('./features/eventos/evento-tablero').then((m) => m.EventoTablero),
+  },
+  {
     path: 'metricas',
     loadComponent: () => import('./features/metrics/metrics-panel').then((m) => m.MetricsPanel),
   },

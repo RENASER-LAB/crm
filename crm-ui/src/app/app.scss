@@ -39,6 +39,10 @@
 nav {
   display: flex;
   gap: var(--e-1);
+  /* Seis enlaces no caben en un móvil: se desplazan en vez de desbordar la página. */
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
 
   a {
     color: var(--c-400);
