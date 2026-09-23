@@ -27,6 +27,8 @@ interface Resumen {
   ultimaActividad: string | null;
   sinLeer: number;
   ventanaAbierta: boolean;
+  /** Si hace falta una persona. Lo decide el backend; solo con la ventana abierta. */
+  atencion: 'RESPONDER' | 'PASADO_AL_EQUIPO' | null;
 }
 
 interface Mensaje {
@@ -64,6 +66,27 @@ interface Detalle {
 
 const REFRESCO_MS = 12_000;
 
+/** La URL de la lista con sus filtros. */
+export function urlLista(q: string, soloPendientes: boolean): string {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set('q', q.trim());
+  if (soloPendientes) params.set('pendientes', 'true');
+  const query = params.toString();
+  return `/api/conversaciones${query ? `?${query}` : ''}`;
+}
+
+/** Lo que dice la etiqueta de una conversación que necesita a una persona. */
+export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): string | null {
+  switch (atencion) {
+    case 'RESPONDER':
+      return 'Responder';
+    case 'PASADO_AL_EQUIPO':
+      return 'Pasado al equipo';
+    default:
+      return null;
+  }
+}
+
 @Component({
   selector: 'app-conversation-list',
   imports: [DatePipe],
@@ -75,12 +98,17 @@ const REFRESCO_MS = 12_000;
           <h1>Conversaciones</h1>
           <input type="search" [value]="busqueda()" (input)="buscar($event)"
                  placeholder="Nombre o teléfono" aria-label="Buscar conversación" />
+          <label class="solo-pendientes">
+            <input type="checkbox" [checked]="soloPendientes()" (change)="filtrarPendientes($event)" />
+            Solo las que necesitan respuesta
+          </label>
         </header>
 
         @if (error(); as e) {
           <p class="aviso malo">{{ e }}</p>
         } @else if (resumenes().length === 0) {
-          <p class="aviso">{{ cargando() ? 'Cargando…' : 'No hay conversaciones todavía.' }}</p>
+          <p class="aviso">{{ cargando() ? 'Cargando…'
+            : soloPendientes() ? 'Nadie espera respuesta ahora mismo.' : 'No hay conversaciones todavía.' }}</p>
         }
 
         <ul>
@@ -102,6 +130,7 @@ const REFRESCO_MS = 12_000;
                 <span class="pie">
                   {{ c.ultimaActividad | date: 'short' }}
                   @if (!c.ventanaAbierta) { <span class="cerrada">ventana cerrada</span> }
+                  @if (etiqueta(c); as e) { <span class="atencion">{{ e }}</span> }
                 </span>
               </button>
             </li>
@@ -225,6 +254,26 @@ const REFRESCO_MS = 12_000;
 
     /* El contador no es «sin leer» de verdad: es «cuántas veces escribió desde que le
        respondimos». Por eso es rojo — es una deuda, no una novedad. */
+    .solo-pendientes {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--tenue, #6b7280);
+    }
+
+    /* A diferencia de «ventana cerrada», esto pide que alguien actúe. */
+    .atencion {
+      margin-left: 6px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #fef3c7;
+      color: #92400e;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
     .pendientes {
       flex: 0 0 auto;
       min-width: 20px;
@@ -372,6 +421,7 @@ export class ConversationList {
   protected readonly abierta = signal<Detalle | null>(null);
   protected readonly abiertaId = signal<string | null>(null);
   protected readonly busqueda = signal('');
+  protected readonly soloPendientes = signal(false);
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
 
@@ -396,12 +446,21 @@ export class ConversationList {
     // Al cambiar la búsqueda se recarga, sin esperar al siguiente sondeo.
     effect(() => {
       this.busqueda();
+      this.soloPendientes();
       void this.cargarLista();
     });
   }
 
   protected buscar(e: Event): void {
     this.busqueda.set((e.target as HTMLInputElement).value);
+  }
+
+  protected filtrarPendientes(e: Event): void {
+    this.soloPendientes.set((e.target as HTMLInputElement).checked);
+  }
+
+  protected etiqueta(c: Resumen): string | null {
+    return etiquetaAtencion(c.atencion);
   }
 
   protected abrir(id: string): void {
@@ -451,8 +510,7 @@ export class ConversationList {
     this.enVuelo = corte;
 
     try {
-      const q = this.busqueda().trim();
-      const url = `/api/conversaciones${q ? `?q=${encodeURIComponent(q)}` : ''}`;
+      const url = urlLista(this.busqueda(), this.soloPendientes());
       const r = await fetch(url, { signal: corte.signal, headers: this.conClave() });
       if (r.status === 401) return this.sesion.expirada();
       if (!r.ok) throw new Error(String(r.status));

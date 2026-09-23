@@ -37,9 +37,10 @@ public class ConversacionesController {
     /** El panel izquierdo: conversaciones ordenadas por actividad más reciente. */
     @GetMapping
     public ConversacionPage listar(@RequestParam(required = false) String q,
+                                   @RequestParam(defaultValue = "false") boolean pendientes,
                                    @RequestParam(defaultValue = "0") int page,
                                    @RequestParam(defaultValue = "50") int size) {
-        return consultas.listar(q, page, size);
+        return consultas.listar(q, pendientes, page, size);
     }
 
     /** El hilo completo, en orden cronológico ascendente. */

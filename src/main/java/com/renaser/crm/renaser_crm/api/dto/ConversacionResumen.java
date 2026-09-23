@@ -19,9 +19,13 @@ import java.util.UUID;
  *                       {@code ultimo_entrante_en + 24 h} y no de la columna
  *                       {@code ventana_expira_en}, que está en la tabla pero la entidad no mapea
  *                       y nadie rellena: sale nula en todas las filas
+ * @param atencion       si hace falta una persona: {@code RESPONDER} (escribió y nada le llegó
+ *                       después), {@code PASADO_AL_EQUIPO} (el bot le dijo «le pasamos tu mensaje al
+ *                       equipo» y nadie siguió) o {@code null}. Solo con la ventana abierta: pasada
+ *                       la ventana ya no se le puede contestar con texto libre
  */
 public record ConversacionResumen(UUID id, String telefono, String nombre, UUID asistenteId,
                                   String evento, String ultimoMensaje,
                                   String ultimoMensajeDireccion, Instant ultimaActividad,
-                                  long sinLeer, boolean ventanaAbierta) {
+                                  long sinLeer, boolean ventanaAbierta, String atencion) {
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConversationList } from './conversation-list';
+import { ConversationList, etiquetaAtencion, urlLista } from './conversation-list';
 
 /**
  * Lo que la vista decide por su cuenta sobre un mensaje.
@@ -56,5 +56,20 @@ describe('ConversationList · lo que decide la vista', () => {
     it('un JSON que no es una lista tampoco se inventa un formato', () => {
       expect(vista().verParametros('{"a":1}')).toBe('{"a":1}');
     });
+  });
+});
+
+describe('Conversaciones · las que necesitan a una persona', () => {
+  it('el filtro va a la API junto a la búsqueda', () => {
+    expect(urlLista('', false)).toBe('/api/conversaciones');
+    expect(urlLista('', true)).toBe('/api/conversaciones?pendientes=true');
+    expect(urlLista(' ana ', true)).toBe('/api/conversaciones?q=ana&pendientes=true');
+  });
+
+  it('cada caso tiene su etiqueta, y sin caso no hay etiqueta', () => {
+    expect(etiquetaAtencion('RESPONDER')).toBe('Responder');
+    expect(etiquetaAtencion('PASADO_AL_EQUIPO')).toBe('Pasado al equipo');
+    expect(etiquetaAtencion(null)).toBeNull();
+    expect(etiquetaAtencion(undefined)).toBeNull(); // un backend viejo no manda el campo
   });
 });

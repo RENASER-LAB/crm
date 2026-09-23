@@ -43,5 +43,8 @@ Una inscripción a medias vive en `inscripcion_chat` (V10) y caduca a las 24 h.
 ## Dónde verlo
 
 - **Consola → Conversaciones**: cada mensaje, entrante y saliente, con su estado (enviado,
-  entregado, leído, fallido, rechazado por el gate).
+  entregado, leído, fallido, rechazado por el gate). «Solo las que necesitan respuesta» deja las
+  conversaciones con la ventana abierta donde la persona escribió y nada le llegó después
+  (etiqueta *Responder*), o donde el bot le dijo «le pasamos tu mensaje al equipo» y nadie siguió
+  (*Pasado al equipo*). Un mensaje rechazado o fallido no cuenta como respuesta.
 - **Logs**: `inscripcion_chat.inicio`, `inscripcion_chat.inscrita`, `inscripcion_chat.rechazada`.

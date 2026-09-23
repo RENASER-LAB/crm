@@ -16,9 +16,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,15 +49,24 @@ public class ConversacionConsultaService {
     private static final Comparator<WhatsAppLector.Fila> POR_FECHA = Comparator.comparing(
             WhatsAppLector.Fila::creadoEn, Comparator.nullsFirst(Comparator.naturalOrder()));
 
+    /** Salientes que no llegaron: no cuentan como respuesta. */
+    private static final Set<String> NO_SALIERON = Set.of("FAILED", "RECHAZADO", "SUPRIMIDO", "DIFERIDO");
+
+    static final String RESPONDER = "RESPONDER";
+    static final String PASADO_AL_EQUIPO = "PASADO_AL_EQUIPO";
+
     private final WhatsAppLector whatsapp;
     private final AsistenteRepository asistentes;
     private final EventoRepository eventos;
+    private final String textoFallback;
 
     public ConversacionConsultaService(WhatsAppLector whatsapp, AsistenteRepository asistentes,
-                                       EventoRepository eventos) {
+                                       EventoRepository eventos,
+                                       @Value("${renaser.agente.texto-fallback:}") String textoFallback) {
         this.whatsapp = whatsapp;
         this.asistentes = asistentes;
         this.eventos = eventos;
+        this.textoFallback = textoFallback == null ? "" : textoFallback.strip();
     }
 
     /**
@@ -69,6 +80,12 @@ public class ConversacionConsultaService {
      */
     @Transactional(readOnly = true)
     public ConversacionPage listar(String q, int page, int size) {
+        return listar(q, false, page, size);
+    }
+
+    /** @param pendientes solo las que necesitan a una persona ({@code atencion} no nula) */
+    @Transactional(readOnly = true)
+    public ConversacionPage listar(String q, boolean pendientes, int page, int size) {
         int tamano = Math.clamp(size, 1, TAMANO_MAXIMO);
         List<WhatsAppLector.Conversacion> todas = whatsapp.conversaciones();
 
@@ -80,9 +97,10 @@ public class ConversacionConsultaService {
         List<ConversacionResumen> ordenadas = todas.stream()
                 // El filtro va sobre la entidad, que tiene el teléfono sin enmascarar: buscar
                 // contra el resumen no encontraría ningún número, porque ahí ya está tapado.
-                .filter(c -> coincide(c, porAsistente.get(c.asistenteId()), q))
+                .filter(c -> coincide(c, c.asistenteId() == null ? null : porAsistente.get(c.asistenteId()), q))
                 .map(c -> resumen(c, porAsistente, nombreEvento,
                         hilos.getOrDefault(c.id(), List.of())))
+                .filter(r -> !pendientes || r.atencion() != null)
                 .sorted(Comparator.comparing(ConversacionResumen::ultimaActividad,
                         Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
@@ -132,7 +150,35 @@ public class ConversacionConsultaService {
                 asistente == null ? null : nombreEvento.get(asistente.getEventoId()),
                 ultimo == null ? null : resumible(ultimo),
                 ultimo == null ? null : ultimo.direccion(),
-                actividad(c, ultimo), sinResponder(hilo), ventanaAbierta(c));
+                actividad(c, ultimo), sinResponder(hilo), ventanaAbierta(c),
+                ventanaAbierta(c) ? atencion(hilo) : null);
+    }
+
+    /**
+     * ¿Le debemos algo a esta persona? Mira el último mensaje que de verdad salió: si ella escribió
+     * después, hay que responderle; si ese mensaje fue el «le pasamos tu mensaje al equipo», el bot
+     * ya prometió que alguien seguiría.
+     */
+    String atencion(List<WhatsAppLector.Fila> hilo) {
+        if (sinResponder(hilo) > 0) {
+            return RESPONDER;
+        }
+        for (int i = hilo.size() - 1; i >= 0; i--) {
+            WhatsAppLector.Fila m = hilo.get(i);
+            if (salio(m)) {
+                return esFallback(m) ? PASADO_AL_EQUIPO : null;
+            }
+        }
+        return null;
+    }
+
+    private boolean esFallback(WhatsAppLector.Fila m) {
+        return !textoFallback.isEmpty() && m.texto() != null && m.texto().strip().equals(textoFallback);
+    }
+
+    private static boolean salio(WhatsAppLector.Fila m) {
+        return "SALIENTE".equals(m.direccion())
+                && (m.estado() == null || !NO_SALIERON.contains(m.estado().toUpperCase(Locale.ROOT)));
     }
 
     /**
@@ -163,6 +209,9 @@ public class ConversacionConsultaService {
     /**
      * Cuántas veces escribió desde que se le respondió por última vez.
      *
+     * <p>Un saliente frenado por el gate o que Meta no entregó no cuenta como respuesta: a esa
+     * persona todavía no le llegó nada.
+     *
      * <p>No es un «sin leer» de verdad: nadie marca nada como leído. Es la pregunta que de verdad
      * importa durante el evento —a quién le debemos respuesta— y se contesta con los datos que ya
      * hay.
@@ -170,7 +219,7 @@ public class ConversacionConsultaService {
     private long sinResponder(List<WhatsAppLector.Fila> hilo) {
         int ultimoSaliente = -1;
         for (int i = hilo.size() - 1; i >= 0; i--) {
-            if ("SALIENTE".equals(hilo.get(i).direccion())) {
+            if (salio(hilo.get(i))) {
                 ultimoSaliente = i;
                 break;
             }

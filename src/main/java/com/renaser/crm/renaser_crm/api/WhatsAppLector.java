@@ -112,7 +112,12 @@ public class WhatsAppLector {
                 instante(t.get(12)));
     }
 
+    /** Postgres da {@code UUID}; H2, en una consulta nativa, los 16 bytes crudos. */
     private UUID uuid(Object v) {
+        if (v instanceof byte[] b && b.length == 16) {
+            java.nio.ByteBuffer bytes = java.nio.ByteBuffer.wrap(b);
+            return new UUID(bytes.getLong(), bytes.getLong());
+        }
         return v == null ? null : v instanceof UUID u ? u : UUID.fromString(v.toString());
     }
 
