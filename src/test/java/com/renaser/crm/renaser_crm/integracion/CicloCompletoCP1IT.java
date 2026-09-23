@@ -265,6 +265,7 @@ class CicloCompletoCP1IT extends PruebaDeIntegracion {
                 .satisfies(reemitido -> {
                     assertThat(reemitido.getEstado()).isEqualTo(EstadoEnvio.PENDIENTE);
                     assertThat(reemitido.isTarde()).isFalse();
+                    assertThat(reemitido.isAPedido()).isTrue();
                     assertThat(reemitido.getSendAt()).isBeforeOrEqualTo(reloj.instant());
                 });
 

@@ -99,6 +99,10 @@ public class EnvioProgramadoEntity {
     @Column(name = "enviado_en")
     private Instant enviadoEn;
 
+    /** La persona lo pidió (su entrada otra vez): sale como respuesta, no como envío nuestro (V9). */
+    @Column(name = "a_pedido", nullable = false)
+    private boolean aPedido;
+
     protected EnvioProgramadoEntity() {
     }
 
@@ -157,6 +161,14 @@ public class EnvioProgramadoEntity {
 
     public void setTicketId(UUID ticketId) {
         this.ticketId = ticketId == null ? SIN_TICKET : ticketId;
+    }
+
+    public void marcarAPedido() {
+        this.aPedido = true;
+    }
+
+    public boolean isAPedido() {
+        return aPedido;
     }
 
     public boolean isTarde() {

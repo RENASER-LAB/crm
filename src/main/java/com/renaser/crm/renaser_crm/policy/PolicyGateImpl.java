@@ -185,9 +185,10 @@ public class PolicyGateImpl implements PolicyGate {
         return Decision.autorizado();
     }
 
-    /** Responde a alguien que nos escribió: el agente o el texto de respaldo. */
+    /** Responde a alguien: el agente, el texto de respaldo o algo que la persona pidió. */
     private static boolean esRespuesta(SolicitudEnvio solicitud) {
-        return solicitud.origen() == OrigenEnvio.AGENTE || solicitud.origen() == OrigenEnvio.FALLBACK;
+        return solicitud.origen() == OrigenEnvio.AGENTE || solicitud.origen() == OrigenEnvio.FALLBACK
+                || solicitud.origen() == OrigenEnvio.A_PEDIDO;
     }
 
     private int topeDiario(List<Asistente> personas) {

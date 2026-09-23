@@ -132,7 +132,8 @@ public class AgendaService {
         }
         UUID eventoId = par.get().contexto().evento().id();
         if (reemision) {
-            escritor.programarYa(asistenteId, diaEventoId, eventoId, plantilla, -config.qrMin(), ticketId);
+            // Una reemisión la pidió alguien (la persona por WhatsApp, o la consola por ella).
+            escritor.programarAPedido(asistenteId, diaEventoId, eventoId, plantilla, -config.qrMin(), ticketId);
             return;
         }
         Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zonaEvento).toInstant();

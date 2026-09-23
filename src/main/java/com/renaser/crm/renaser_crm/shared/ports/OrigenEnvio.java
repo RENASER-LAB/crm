@@ -9,5 +9,10 @@ public enum OrigenEnvio {
     /** Respuesta fija cuando el agente no contesta o pide handoff. */
     FALLBACK,
     /** Acción de un humano desde la consola de P3. */
-    CONSOLA
+    CONSOLA,
+    /**
+     * Algo que la propia persona pidió —su entrada otra vez— y sale por la agenda. Responde a
+     * ella, no es iniciativa nuestra: el gate lo trata como una respuesta y no gasta el tope.
+     */
+    A_PEDIDO
 }

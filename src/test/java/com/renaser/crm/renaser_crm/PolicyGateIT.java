@@ -142,6 +142,17 @@ class PolicyGateIT extends PruebaDeIntegracion {
                 .motivo()).isEqualTo(MotivoDecision.TOPE_DIARIO);
     }
 
+    /** Regresión de producción (23 sep): pedía su QR, se reemitía y el tope lo frenaba. */
+    @Test
+    void laEntradaQuePidioLaPersonaSaleAunqueElTopeEsteGastado() {
+        conConsentimiento();  // tope_mensajes_dia = 2
+        gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.AGENDA, null));
+        gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.AGENDA, null));
+
+        assertThat(gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.A_PEDIDO, null))
+                .esAutorizado()).isTrue();
+    }
+
     @Test
     void lasRespuestasTienenSuPropioFreno() {
         conConsentimiento();

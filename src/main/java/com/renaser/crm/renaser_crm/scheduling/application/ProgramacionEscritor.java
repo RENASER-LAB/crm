@@ -73,6 +73,20 @@ public class ProgramacionEscritor {
         return guardar(fila, ahora);
     }
 
+    /**
+     * Como {@link #programarYa}, para algo que la persona pidió: su entrada otra vez. Sale como
+     * respuesta a ella y no gasta el tope diario de lo que iniciamos nosotros.
+     */
+    public Optional<EnvioProgramadoEntity> programarAPedido(UUID asistenteId, UUID diaEventoId, UUID eventoId,
+                                                            String plantilla, int offsetMin, UUID ticketId) {
+        Instant ahora = Instant.now(reloj);
+        EnvioProgramadoEntity fila = new EnvioProgramadoEntity(UUID.randomUUID(), asistenteId, diaEventoId,
+                eventoId, plantilla, offsetMin, ahora, false);
+        fila.setTicketId(ticketId);
+        fila.marcarAPedido();
+        return guardar(fila, ahora);
+    }
+
     private Optional<EnvioProgramadoEntity> guardar(EnvioProgramadoEntity fila, Instant sendAtDeseado) {
         try {
             EnvioProgramadoEntity guardada = insercion.insertar(fila);
