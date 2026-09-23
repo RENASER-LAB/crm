@@ -1,6 +1,9 @@
 package com.renaser.crm.renaser_crm.scheduling.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.List;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -8,6 +11,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import com.renaser.crm.renaser_crm.Fixtures;
+import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 
 /**
  * El orden de {@code {{1}}…{{n}}} es lo único que separa un mensaje correcto de uno que manda
@@ -24,6 +29,30 @@ class ParametrosPlantillaTest {
         assertThat(params.get(0)).isEqualTo("María");
         assertThat(params.get(1)).isEqualTo("Congreso IA Lima");
         assertThat(params.get(2)).contains("20").contains("09:00");
+    }
+
+    @Test
+    @DisplayName("confirmacion_registro sin dias de P2: la fecha sale del vault, no el nombre del evento")
+    void confirmacionSinDiasUsaElVault() {
+        var params = ParametrosPlantilla.confirmacion(sinDias(), Fixtures.eventConfig());
+
+        assertThat(params.get(2)).contains("20").contains("09:00").isNotEqualTo("Congreso IA Lima");
+    }
+
+    @Test
+    @DisplayName("confirmacion_registro sin ninguna fecha no sale: nunca se inventa")
+    void confirmacionSinNingunaFechaNoSale() {
+        EventConfig sinFechas = new EventConfig(Fixtures.SLUG, "Congreso IA Lima", null, null, null,
+                List.of(), List.of(), 0, 0, 4, 0, null);
+
+        assertThatThrownBy(() -> ParametrosPlantilla.confirmacion(sinDias(), sinFechas))
+                .isInstanceOf(EnvioEjecutor.DatosInsuficientes.class);
+    }
+
+    private static MessagingContext sinDias() {
+        MessagingContext base = Fixtures.contexto();
+        return new MessagingContext(base.asistenteId(), base.nombre(), base.telefonoE164(), base.evento(),
+                List.of(), new MessagingContext.Inscripcion(base.inscripcion().estado(), List.of()));
     }
 
     @Test

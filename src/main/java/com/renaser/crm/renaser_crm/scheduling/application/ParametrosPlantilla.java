@@ -3,10 +3,12 @@ package com.renaser.crm.renaser_crm.scheduling.application;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import com.renaser.crm.renaser_crm.shared.ports.DiaConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 
@@ -22,7 +24,7 @@ import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
  *   confirmacion_registro  {{1}} nombre  {{2}} evento  {{3}} fecha
  *   recordatorio_evento    {{1}} nombre  {{2}} evento  {{3}} tiempoRestante  {{4}} sede
  *   ubicacion_evento       {{1}} nombre  {{2}} evento
- *   qr_acceso              {{1}} nombre  {{2}} evento
+ *   entrada_evento         {{1}} nombre  {{2}} evento
  *   encuesta_post_evento   {{1}} nombre  {{2}} evento
  * </pre>
  */
@@ -51,7 +53,7 @@ public final class ParametrosPlantilla {
                 textoSede(config));
     }
 
-    /** {@code ubicacion_evento}, {@code qr_acceso} y {@code encuesta_post_evento}: nombre y evento. */
+    /** {@code ubicacion_evento}, {@code entrada_evento} y {@code encuesta_post_evento}: nombre y evento. */
     public static List<String> nombreYEvento(MessagingContext contexto, EventConfig config) {
         return List.of(nombre(contexto), config.nombre());
     }
@@ -71,17 +73,27 @@ public final class ParametrosPlantilla {
     }
 
     /**
-     * Fecha del primer día al que la persona está inscrita; si la inscripción no dice nada,
-     * el primer día del evento. Nunca se inventa una fecha.
+     * Fecha del primer día al que la persona está inscrita; si la inscripción no dice nada, el
+     * primer día del evento según P2 y, en último caso, según el vault.
+     *
+     * <p><b>Nunca se inventa una fecha.</b> Sin ninguna, el envío falla con motivo en vez de salir
+     * como «tu inscripción a RENASER DIRIGE del RENASER DIRIGE», que es lo que pasaba cuando aquí se
+     * devolvía el nombre del evento.
      */
     private static String fechaDelPrimerDia(MessagingContext contexto, EventConfig config) {
         MessagingContext.Dia dia = primerDiaInscrito(contexto);
-        if (dia == null) {
-            return config.nombre();
+        if (dia != null) {
+            return fechaYHora(dia.fecha(), dia.inicio());
         }
-        return "%s a las %s".formatted(
-                capitalizar(dia.fecha().format(FECHA_LARGA)),
-                dia.inicio().format(HORA));
+        return config.dias().stream()
+                .min(Comparator.comparing(DiaConfig::fecha).thenComparing(DiaConfig::inicio))
+                .map(d -> fechaYHora(d.fecha(), d.inicio()))
+                .orElseThrow(() -> new EnvioEjecutor.DatosInsuficientes(
+                        "confirmacion sin ninguna fecha para " + config.slug()));
+    }
+
+    private static String fechaYHora(LocalDate fecha, LocalTime inicio) {
+        return "%s a las %s".formatted(capitalizar(fecha.format(FECHA_LARGA)), inicio.format(HORA));
     }
 
     /**
