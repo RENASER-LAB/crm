@@ -71,7 +71,13 @@ services:
       # falle el despliegue a que finja enviar WhatsApps que nadie recibe.
       # Por eso el orden es: primero imagen nueva, luego .env, luego esta linea.
       RENASER_CANAL_PROVEEDOR: ${RENASER_CANAL_PROVEEDOR:-fake}
+
+      # Agente (P4). `http` para que conteste el servicio `agent`; con `fake` todo
+      # texto libre recibe el mensaje fijo de "te respondemos pronto".
+      # `localhost` dentro de `app` es el propio `app`: va el nombre del servicio.
       RENASER_AGENTE_MODO: ${RENASER_AGENTE_MODO:-fake}
+      AGENT_BASE_URL: http://agent:8000
+      AGENT_TIMEOUT_MS: "5000"
 
       # Meta / WhatsApp (P1). Vacias no estorban: solo se leen con proveedor=meta.
       META_APP_ID: ${META_APP_ID:-}
@@ -91,6 +97,39 @@ services:
       timeout: 5s
       retries: 10
       start_period: 60s
+
+  agent:
+    # Se construye aparte: docker build -f agent-service/Dockerfile -t renaser-agent:local .
+    # (el contexto es la RAIZ del repo, porque la imagen copia vault/).
+    image: ${IMAGEN_AGENTE:-renaser-agent:local}
+    restart: unless-stopped
+    # `app` NO depende de este servicio, a proposito: si el agente cae, Spring
+    # contesta con el texto fijo y la puerta del evento sigue abierta. Con un
+    # depends_on, un agente roto tumbaria el despliegue entero y su vuelta atras.
+    environment:
+      # Cambiar de proveedor es cambiar esta linea.
+      #   deepseek:deepseek-flash | deepseek:deepseek-v4-pro | anthropic:claude-opus-5
+      AGENT_LLM_MODEL: ${AGENT_LLM_MODEL:-deepseek:deepseek-flash}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+
+      # Memoria por hilo. Vacio = en RAM: funciona igual y solo pierde el
+      # historial al reiniciar. Para Postgres hay que crear antes el esquema
+      # `langgraph` y su usuario.
+      AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:-}
+
+      # Presupuesto en capas: modelo < grafo < los 5 s que espera Spring.
+      AGENT_LLM_TIMEOUT_S: "3.5"
+      AGENT_BUDGET_S: "4.5"
+      AGENT_MIN_CONFIDENCE: "0.6"
+
+      # El prompt lleva el mensaje y el nombre de la persona (Ley 29733):
+      # apagado en produccion salvo para diagnosticar.
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-false}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-renaser-agent}
+    # Sin `ports`: solo lo alcanza `app` por la red interna, igual que la base.
+    # El healthcheck viene en la imagen (GET /health).
 
   caddy:
     image: caddy:2-alpine
