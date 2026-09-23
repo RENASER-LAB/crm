@@ -65,8 +65,12 @@ Commits: `35b315f` (servicio), `db671a8` (fix JSON), `9a7e371` (merge main). Ram
 - `agent-service/Dockerfile` y el servicio `agent` en `deploy/compose.yaml`. `app` no
   depende de él: si el agente cae, se degrada al texto fijo sin tumbar el despliegue.
 
-**Pendiente fuera de P4:** que P2 ejecute las acciones (reenviar QR, confirmar,
-cancelar, días). Cuando lo haga, `responses.py` puede volver a afirmar el resultado.
+**Después, el mismo día:** las acciones ya se ejecutan. `AccionesAgenteComoEventos`
+convierte cada propuesta en el evento que produce un botón (`AsistenteConfirmo`,
+`AsistenteCancelo`, `AsistenteEligioDias`, `AsistentePidioReenvioQr`) y P2 la valida
+con su máquina de estados. La baja no se ejecuta por interpretación del modelo.
+Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda, V6).
+`responses.py` acusa recibo sin prometer el resultado, porque P2 puede rechazar.
 
 ## Cómo crece esta parte
 
