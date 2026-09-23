@@ -1,4 +1,4 @@
-# meta/plantillas — las cinco plantillas de P1, como archivos
+# meta/plantillas — las plantillas de WhatsApp, como archivos
 
 Las plantillas que declara `contracts/templates.md`, escritas como JSON para crearlas por la API
 en vez de a mano en el Administrador de WhatsApp.
@@ -83,6 +83,36 @@ done
 
 Respuesta buena: `{"id":"…","status":"PENDING","category":"UTILITY"}`. `PENDING` es lo correcto:
 queda en cola de revisión de Meta.
+
+## Tres más, para pedir aprobación ya (23 sep 2026)
+
+Fuera de las 24 h Meta solo entrega plantillas aprobadas, así que cada mensaje nuevo que se quiera
+mandar «cuando toque» necesita la suya. Se piden ahora porque la aprobación tarda:
+
+| Plantilla | Para qué | Variables |
+|---|---|---|
+| `recordatorio_confirmacion` | A quien se registró y **todavía no confirma**. Lleva los mismos botones «Confirmo» / «No podré», que el CRM ya entiende. | nombre, evento, fecha |
+| `evento_hoy` | El día del evento: a qué hora y dónde, y que tenga la entrada a mano. | nombre, evento, hora, sede |
+| `cambio_evento` | Avisar de un cambio de hora o de lugar. | nombre, evento, qué cambió |
+
+Se crean igual que las de solo texto:
+
+```bash
+set -a; . ./.env; set +a
+for p in recordatorio_confirmacion evento_hoy cambio_evento; do
+  echo "--- $p"
+  curl -s -X POST "https://graph.facebook.com/v23.0/$WHATSAPP_BUSINESS_ACCOUNT_ID/message_templates" \
+    -H "Authorization: Bearer $WHATSAPP_TOKEN" \
+    -H "Content-Type: application/json" \
+    -d @meta/plantillas/$p.json
+  echo
+done
+```
+
+**Honestidad sobre cuándo sirven:** la secuencia fija de hoy no las usa. Las aprovecha el motor de
+flujos personalizables (rama `flujo-personalizado-wip`: «si todavía no confirmó, mandar
+`recordatorio_confirmacion`»), o un botón de aviso desde la consola para `cambio_evento`. Pedirlas
+ya es para que, cuando eso entre, estén aprobadas.
 
 ## `entrada_evento` lleva imagen y necesita un paso más
 

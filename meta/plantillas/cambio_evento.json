@@ -1,0 +1,20 @@
+{
+  "name": "cambio_evento",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, hay un cambio en {{2}}: {{3}}.\nSi tienes dudas, respóndenos por aquí.",
+      "example": {
+        "body_text": [
+          ["María", "Congreso IA 2026", "ahora empieza a las 18:00 en el salón Misti"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    }
+  ]
+}

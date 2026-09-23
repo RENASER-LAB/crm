@@ -1,0 +1,27 @@
+{
+  "name": "recordatorio_confirmacion",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, aún no confirmas tu asistencia a {{2}} del {{3}}.\n¿Te esperamos?",
+      "example": {
+        "body_text": [
+          ["María", "Congreso IA 2026", "jueves 12 de marzo a las 19:00"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        { "type": "QUICK_REPLY", "text": "Confirmo" },
+        { "type": "QUICK_REPLY", "text": "No podré" }
+      ]
+    }
+  ]
+}

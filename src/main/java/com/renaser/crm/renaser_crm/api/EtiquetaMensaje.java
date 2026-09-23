@@ -22,6 +22,9 @@ final class EtiquetaMensaje {
             "recordatorio_evento", "Recordatorio del evento",
             "ubicacion_evento", "Ubicación del evento",
             "encuesta_post_evento", "Encuesta posterior al evento",
+            "recordatorio_confirmacion", "Recordatorio para confirmar",
+            "evento_hoy", "Hoy es el evento",
+            "cambio_evento", "Cambio en el evento",
             // El nombre viejo: Meta ya no lo conoce, pero sigue en filas historicas.
             "qr_acceso", "Entrada del evento (nombre antiguo)");
 

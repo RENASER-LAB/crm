@@ -1,0 +1,20 @@
+{
+  "name": "evento_hoy",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola {{1}}, hoy es {{2}}. Empezamos a las {{3}} en {{4}}.\nTen tu entrada a la mano en el celular. Te esperamos.",
+      "example": {
+        "body_text": [
+          ["María", "Congreso IA 2026", "19:00", "Centro de Convenciones Lima"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    }
+  ]
+}
