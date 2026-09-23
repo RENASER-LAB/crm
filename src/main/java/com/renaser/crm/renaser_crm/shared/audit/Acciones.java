@@ -9,6 +9,8 @@ public final class Acciones {
     public static final String TRANSICION = "TRANSICION";
     public static final String TRANSICION_RECHAZADA = "TRANSICION_RECHAZADA";
     public static final String ENVIO_AUTORIZADO = "ENVIO_AUTORIZADO";
+    /** Respuesta autorizada a alguien que acaba de escribir: no gasta el tope de envíos programados. */
+    public static final String RESPUESTA_AUTORIZADA = "RESPUESTA_AUTORIZADA";
     public static final String ENVIO_RECHAZADO = "ENVIO_RECHAZADO";
     public static final String ENVIO_DIFERIDO = "ENVIO_DIFERIDO";
     public static final String TICKET_EMITIDO = "TICKET_EMITIDO";

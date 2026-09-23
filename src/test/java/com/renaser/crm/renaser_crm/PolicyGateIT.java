@@ -122,6 +122,38 @@ class PolicyGateIT extends PruebaDeIntegracion {
         assertThat(motivosAuditados()).contains(MotivoDecision.TOPE_DIARIO.name());
     }
 
+    /**
+     * Regresión de produccion (23 sep): con el tope de envios programados gastado, el bot dejaba
+     * de contestar a quien le escribia. Responder a alguien que acaba de escribir no es spam.
+     */
+    @Test
+    void lasRespuestasNoGastanElTopeNiQuedanCortadasPorEl() {
+        conConsentimiento();  // tope_mensajes_dia = 2
+        nosEscribio();
+        gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.AGENDA, null));
+        gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.AGENDA, null));
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "Hola", OrigenEnvio.AGENTE, null))
+                .esAutorizado()).isTrue();
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "Te respondemos pronto", OrigenEnvio.FALLBACK, null))
+                .esAutorizado()).isTrue();
+        // Y lo programado sigue frenado: las respuestas no cuentan, pero tampoco lo liberan.
+        assertThat(gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.AGENDA, null))
+                .motivo()).isEqualTo(MotivoDecision.TOPE_DIARIO);
+    }
+
+    @Test
+    void lasRespuestasTienenSuPropioFreno() {
+        conConsentimiento();
+        nosEscribio();
+        for (int i = 0; i < 30; i++) {
+            gate.evaluar(SolicitudEnvio.texto(TELEFONO, "respuesta " + i, OrigenEnvio.AGENTE, null));
+        }
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "una mas", OrigenEnvio.AGENTE, null))
+                .motivo()).isEqualTo(MotivoDecision.TOPE_DIARIO);
+    }
+
     @Test
     void rechazaSinConsentimientoVigente() {
         Evento evento = crearEvento("sin-consentimiento", 15, 2);
@@ -158,6 +190,12 @@ class PolicyGateIT extends PruebaDeIntegracion {
                 null, reloj.instant()));
         consentimientos.save(new Consentimiento(ana.getId(), true, "v1", "Acepto", "190.0.0.1",
                 CanalOrigen.LANDING, reloj.instant()));
+    }
+
+    /** Una respuesta solo sale si la persona nos escribió: hace falta su conversación. */
+    private void nosEscribio() {
+        jdbc.sql("insert into crm.conversacion (id, telefono_normalizado, creado_en, actualizado_en)"
+                + " values (?, ?, now(), now())").param(UUID.randomUUID()).param(TELEFONO).update();
     }
 
     private List<String> motivosAuditados() {

@@ -17,6 +17,7 @@ import com.renaser.crm.renaser_crm.shared.ports.Decision;
 import com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 import com.renaser.crm.renaser_crm.shared.ports.MotivoDecision;
+import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.PolicyGate;
 import com.renaser.crm.renaser_crm.shared.ports.SolicitudEnvio;
 import java.time.Clock;
@@ -51,6 +52,11 @@ public class PolicyGateImpl implements PolicyGate {
     private static final Logger log = LoggerFactory.getLogger(PolicyGateImpl.class);
     private static final String ACTOR = "policy-gate";
     private static final int TOPE_POR_DEFECTO = 4;
+    /**
+     * Freno para las respuestas: no es antispam —la persona nos escribió— sino una red por si una
+     * conversación se desboca (dos bots hablándose, alguien pegado al teclado).
+     */
+    static final int TOPE_RESPUESTAS_DIA = 30;
 
     private final AsistenteRepository asistentes;
     private final ConsentimientoRepository consentimientos;
@@ -120,14 +126,21 @@ public class PolicyGateImpl implements PolicyGate {
         }
 
         // Paso 3 — tope de mensajes del día.
+        //
+        // Cuenta aparte lo que iniciamos nosotros (agenda, consola) y lo que responde a alguien
+        // que acaba de escribir (agente, texto de respaldo). Antes contaban juntos: el día del
+        // evento la agenda gastaba el tope y el bot dejaba de contestar a quien preguntaba
+        // «¿dónde es?» — y lo contrario, charlar con el bot se comía los recordatorios.
         Instant desde = LocalDate.now(reloj.withZone(zona)).atStartOfDay(zona).toInstant();
         Instant hasta = desde.plusSeconds(86_400L);
-        int tope = topeDiario(personas);
-        long enviadosHoy = auditorias.contarPorClave(Acciones.ENVIO_AUTORIZADO, telefono, desde,
-                hasta);
+        boolean esRespuesta = esRespuesta(solicitud);
+        String contador = esRespuesta ? Acciones.RESPUESTA_AUTORIZADA : Acciones.ENVIO_AUTORIZADO;
+        int tope = esRespuesta ? TOPE_RESPUESTAS_DIA : topeDiario(personas);
+        long enviadosHoy = auditorias.contarPorClave(contador, telefono, desde, hasta);
         if (enviadosHoy >= tope) {
             return rechazar(solicitud, telefono, MotivoDecision.TOPE_DIARIO,
-                    "Ya se enviaron " + enviadosHoy + " de " + tope + " mensajes hoy");
+                    "Ya se " + (esRespuesta ? "respondieron " : "enviaron ") + enviadosHoy + " de " + tope
+                            + " mensajes hoy");
         }
 
         // Pasos 4-6 — reglas del canal, en manos de P1.
@@ -167,9 +180,14 @@ public class PolicyGateImpl implements PolicyGate {
             }
         }
 
-        auditoria.registrarSiempreConClave(ACTOR, Acciones.ENVIO_AUTORIZADO, "TELEFONO", null,
+        auditoria.registrarSiempreConClave(ACTOR, contador, "TELEFONO", null,
                 telefono, aviso == null ? null : aviso.name(), detalle(solicitud));
         return Decision.autorizado();
+    }
+
+    /** Responde a alguien que nos escribió: el agente o el texto de respaldo. */
+    private static boolean esRespuesta(SolicitudEnvio solicitud) {
+        return solicitud.origen() == OrigenEnvio.AGENTE || solicitud.origen() == OrigenEnvio.FALLBACK;
     }
 
     private int topeDiario(List<Asistente> personas) {
