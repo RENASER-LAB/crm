@@ -33,7 +33,7 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
-            "escaneo", "ticket_checkin", "feedback", "inscripcion_dia", "consentimiento",
+            "interesado", "escaneo", "ticket_checkin", "feedback", "inscripcion_dia", "consentimiento",
             "envio_programado", "asistente", "dia_evento", "evento_info", "inscripcion_chat", "bot_respuesta",
             "bot_menu", "evento", "supresion_global",
             "auditoria", "ventana_servicio", "mensaje", "conversacion", "whatsapp_inbox",

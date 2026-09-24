@@ -16,6 +16,8 @@ import com.renaser.crm.renaser_crm.shared.dto.CodigoError;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmo;
 import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat;
+import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink;
+import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink.Temperatura;
 import com.renaser.crm.renaser_crm.ticketing.TicketService;
 import java.text.Normalizer;
 import java.time.Clock;
@@ -53,6 +55,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <p>La inscripción es la misma de la landing ({@link IntakeService#registrar}): mismas reglas
  * de consentimiento, supresión y cierre, y la persona aparece en el CRM igual que las demás.
+ *
+ * <p>Mientras no termina, la persona queda como <b>interesada</b> ({@link InteresadosSink}):
+ * tibia al empezar, caliente al dar su nombre. Al inscribirse se convierte sola (lo escucha
+ * {@code attendee}); si dice «NO», se borra, porque le dijimos que no guardábamos sus datos.
  */
 @Service
 public class InscripcionPorWhatsApp implements InscripcionPorChat {
@@ -81,6 +87,7 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
     private final InscripcionDiaRepository inscripciones;
     private final ConsentimientoRepository consentimientos;
     private final TicketService tickets;
+    private final InteresadosSink interesados;
     private final TelefonoNormalizador normalizador;
     private final ApplicationEventPublisher publicador;
     private final TransactionTemplate transaccion;
@@ -91,7 +98,7 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
                                   EventoRepository eventos, DiaEventoRepository dias,
                                   AsistenteRepository asistentes, InscripcionDiaRepository inscripciones,
                                   ConsentimientoRepository consentimientos, TicketService tickets,
-                                  TelefonoNormalizador normalizador, ApplicationEventPublisher publicador,
+                                  InteresadosSink interesados, TelefonoNormalizador normalizador, ApplicationEventPublisher publicador,
                                   TransactionTemplate transaccion, Clock reloj,
                                   @Value("${renaser.inscripcion-chat.enlace-privacidad:}") String enlacePrivacidad) {
         this.intake = intake;
@@ -102,6 +109,7 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         this.inscripciones = inscripciones;
         this.consentimientos = consentimientos;
         this.tickets = tickets;
+        this.interesados = interesados;
         this.normalizador = normalizador;
         this.publicador = publicador;
         this.transaccion = transaccion;
@@ -170,6 +178,8 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
             return new Respuesta(null, cerrado(evento));
         }
         pendientes.save(new InscripcionChat(telefono, evento.getId(), ahora));
+        interesados.registrar(telefono, evento.getId(), InteresadosSink.ORIGEN_INSCRIPCION_A_MEDIAS,
+                Temperatura.TIBIO);
         log.info("inscripcion_chat.inicio evento={}", evento.getSlug());
         return new Respuesta(null, "¡Hola! 👋 Qué alegría que quieras ser parte de *" + evento.getNombre()
                 + "*.\n🗓️ " + cuando(evento) + "\n\nPara darte tu entrada, ¿me dices tu *nombre y apellido*?");
@@ -182,6 +192,8 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         }
         pendiente.conNombre(nombre, ahora);
         pendientes.save(pendiente);
+        interesados.registrar(pendiente.getTelefono(), evento.getId(),
+                InteresadosSink.ORIGEN_INSCRIPCION_A_MEDIAS, Temperatura.CALIENTE, nombre);
         String politica = enlacePrivacidad.isBlank() ? ""
                 : "\nAquí te contamos cómo cuidamos tus datos: " + enlacePrivacidad + "\n";
         return new Respuesta(null, "¡Gracias, " + primerNombre(nombre) + "! 🙌 Un último paso: para inscribirte "
@@ -194,6 +206,7 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         String respuesta = sinTildes(texto);
         if (respuesta.equals("no") || respuesta.contains("no acepto")) {
             pendientes.delete(pendiente);
+            interesados.descartar(pendiente.getTelefono(), evento.getId());
             return new Respuesta(null, "Entendido, " + primerNombre(pendiente.getNombre())
                     + ". No guardamos tus datos 🙏 Si cambias de opinión, vuelve a escribirnos con el enlace del evento.");
         }
@@ -287,7 +300,8 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         return Optional.empty();
     }
 
-    private List<DiaEvento> abiertos(Evento evento) {
+    /** Los días en los que todavía se puede inscribir (también lo mira el recordatorio). */
+    List<DiaEvento> abiertos(Evento evento) {
         Instant limite = reloj.instant().plusSeconds(60L * evento.getCierreRegistroMin());
         return dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
                 .filter(d -> d.inicioEn(evento.getZona()).isAfter(limite))
