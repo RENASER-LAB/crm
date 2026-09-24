@@ -14,6 +14,24 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FeedbackRequest' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FeedbackResult' } } } }
+  # ---- Consola (solo el equipo; nada de esto se envía a WhatsApp). Sin el presupuesto de 5 s:
+  # Spring corta a los 30 s. 422 = entrada bloqueada por el guard; 503 = sin modelo o sin salida usable.
+  /agent/conversacion/resumen:
+    post:
+      summary: Resumen, intención, siguiente paso y borrador de respuesta de un hilo de WhatsApp. Solo lectura.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenConversacionRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenConversacionResult' } } } }
+        '422': { description: Entrada bloqueada (conversacion_vacia) o inválida }
+        '503': { description: Modelo no disponible, timeout o salida inutilizable }
+  /agent/bot/redactar:
+    post:
+      summary: Borrador de una respuesta del bot a partir de una descripción. La persona la revisa y la guarda; aquí no se guarda nada.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RedactarRespuestaRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RedactarRespuestaResult' } } } }
+        '422': { description: Entrada bloqueada (descripcion_vacia, descripcion_muy_corta, posible_inyeccion) o inválida }
+        '503': { description: Modelo no disponible, timeout o salida inutilizable }
 components:
   schemas:
     Intencion:
@@ -68,3 +86,71 @@ components:
         resumen_md: { type: string }
         temas: { type: array, items: { type: object, properties: { nombre: { type: string }, menciones: { type: integer }, sentimiento: { type: string, enum: [POSITIVO, NEUTRO, NEGATIVO] } } } }
         escrito_en: { type: string, example: "vault/resumenes/<slug>/<fecha>.md" }
+    IntencionConversacion:
+      type: string
+      description: Qué busca la persona, dicho para el equipo. Lista cerrada, distinta de Intencion (la del bot).
+      enum: [INTERESADO, DUDA, PROBLEMA, QUIERE_PERSONA, NO_INTERESADO, OTRO]
+    AccionBoton:
+      type: string
+      description: Las acciones de RespuestasBotSource.Accion que la IA puede sugerir (sin RESPUESTA, que necesita un id).
+      enum: [PROXIMOS_EVENTOS, INSCRIBIRME, UBICACION, HORARIO, MI_ENTRADA, HABLAR_CON_PERSONA, MENU]
+    ResumenConversacionRequest:
+      type: object
+      required: [mensajes]
+      properties:
+        mensajes:
+          type: array
+          maxItems: 60
+          description: Los últimos mensajes del hilo, en orden cronológico. Sin teléfonos.
+          items:
+            type: object
+            required: [direccion]
+            properties:
+              direccion: { type: string, enum: [ENTRANTE, SALIENTE] }
+              texto: { type: string }
+              fecha: { type: string, format: date-time, nullable: true }
+        persona:
+          type: object
+          properties:
+            nombre: { type: string, nullable: true }
+            evento: { type: string, nullable: true }
+            estado: { type: string, nullable: true }
+    ResumenConversacionResult:
+      type: object
+      required: [resumen, intencion, siguientePaso]
+      properties:
+        resumen: { type: string, maxLength: 400, description: "Hasta 3 oraciones cortas" }
+        intencion: { $ref: '#/components/schemas/IntencionConversacion' }
+        siguientePaso: { type: string, maxLength: 200, description: "Una oración accionable para el equipo" }
+        borradorRespuesta: { type: string, maxLength: 400, nullable: true, description: "Borrador para WhatsApp. Un dato que no estaba en la conversación sale como [COMPLETAR …]" }
+    RedactarRespuestaRequest:
+      type: object
+      required: [descripcion]
+      properties:
+        descripcion: { type: string, maxLength: 500 }
+        evento:
+          type: object
+          nullable: true
+          properties:
+            nombre: { type: string, nullable: true }
+            fecha: { type: string, nullable: true }
+            sede: { type: string, nullable: true }
+            direccion: { type: string, nullable: true }
+        tono: { type: string, maxLength: 60, nullable: true }
+    RedactarRespuestaResult:
+      type: object
+      description: Mismos límites que attendee/ReglasDelBot. Un dato que no estaba en el pedido ni en el evento sale como [COMPLETAR …].
+      required: [titulo, disparadores, texto, botones]
+      properties:
+        titulo: { type: string, maxLength: 80 }
+        disparadores: { type: array, minItems: 3, maxItems: 8, items: { type: string, maxLength: 60 } }
+        texto: { type: string, maxLength: 1024 }
+        botones:
+          type: array
+          maxItems: 3
+          items:
+            type: object
+            required: [titulo, accion]
+            properties:
+              titulo: { type: string, maxLength: 20 }
+              accion: { $ref: '#/components/schemas/AccionBoton' }

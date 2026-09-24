@@ -147,3 +147,107 @@ class FeedbackResult(BaseModel):
     resumen_md: str
     temas: list[Tema] = Field(default_factory=list)
     escrito_en: str | None = None
+
+
+# ---- Consola: ayudas de solo lectura para el equipo (nada de esto sale a WhatsApp) ----
+
+class IntencionConversacion(str, Enum):
+    """Qué busca la persona, dicho para el equipo. Lista cerrada, distinta de `Intencion` del bot."""
+
+    INTERESADO = "INTERESADO"
+    DUDA = "DUDA"
+    PROBLEMA = "PROBLEMA"
+    QUIERE_PERSONA = "QUIERE_PERSONA"
+    NO_INTERESADO = "NO_INTERESADO"
+    OTRO = "OTRO"
+
+
+class AccionBoton(str, Enum):
+    """Acciones de botón que la IA puede sugerir: `RespuestasBotSource.Accion` sin `RESPUESTA`
+    (esa necesita el id de otra respuesta, que la IA no conoce)."""
+
+    PROXIMOS_EVENTOS = "PROXIMOS_EVENTOS"
+    INSCRIBIRME = "INSCRIBIRME"
+    UBICACION = "UBICACION"
+    HORARIO = "HORARIO"
+    MI_ENTRADA = "MI_ENTRADA"
+    HABLAR_CON_PERSONA = "HABLAR_CON_PERSONA"
+    MENU = "MENU"
+
+
+class Direccion(str, Enum):
+    ENTRANTE = "ENTRANTE"
+    SALIENTE = "SALIENTE"
+
+
+class MensajeConversacion(BaseModel):
+    direccion: Direccion
+    texto: str = ""
+    fecha: str | None = None  # ISO-8601; solo orienta al modelo
+
+
+class PersonaConversacion(BaseModel):
+    nombre: str | None = None
+    evento: str | None = None
+    estado: str | None = None
+
+
+MAX_MENSAJES_RESUMEN = 60
+
+
+class ResumenConversacionRequest(BaseModel):
+    mensajes: list[MensajeConversacion] = Field(max_length=MAX_MENSAJES_RESUMEN)
+    persona: PersonaConversacion = Field(default_factory=PersonaConversacion)
+
+
+LIMITE_RESUMEN = 400
+LIMITE_SIGUIENTE_PASO = 200
+LIMITE_BORRADOR = 400
+
+
+class ResumenConversacionResult(BaseModel):
+    model_config = ConfigDict(use_enum_values=True)
+
+    resumen: str = Field(min_length=1, max_length=LIMITE_RESUMEN)
+    intencion: IntencionConversacion
+    siguientePaso: str = Field(min_length=1, max_length=LIMITE_SIGUIENTE_PASO)
+    borradorRespuesta: str | None = Field(default=None, max_length=LIMITE_BORRADOR)
+
+
+class EventoRedaccion(BaseModel):
+    nombre: str | None = None
+    fecha: str | None = None
+    sede: str | None = None
+    direccion: str | None = None
+
+
+LIMITE_DESCRIPCION = 500
+
+
+class RedactarRespuestaRequest(BaseModel):
+    descripcion: str = Field(max_length=LIMITE_DESCRIPCION)
+    evento: EventoRedaccion | None = None
+    tono: str | None = Field(default=None, max_length=60)
+
+
+# Los mismos límites que attendee/ReglasDelBot (Spring) y core/bot/respuestas-bot.ts (consola).
+LIMITE_TITULO = 80
+LIMITE_TEXTO = 1024
+LIMITE_DISPARADOR = 60
+LIMITE_TITULO_BOTON = 20
+MIN_DISPARADORES, MAX_DISPARADORES = 3, 8
+MAX_BOTONES = 3
+
+
+class BotonSugerido(BaseModel):
+    model_config = ConfigDict(use_enum_values=True)
+
+    titulo: str = Field(min_length=1, max_length=LIMITE_TITULO_BOTON)
+    accion: AccionBoton
+
+
+class RedactarRespuestaResult(BaseModel):
+    titulo: str = Field(min_length=1, max_length=LIMITE_TITULO)
+    disparadores: list[str] = Field(min_length=MIN_DISPARADORES, max_length=MAX_DISPARADORES)
+    texto: str = Field(min_length=1, max_length=LIMITE_TEXTO)
+    botones: list[BotonSugerido] = Field(default_factory=list, max_length=MAX_BOTONES)
