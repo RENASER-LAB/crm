@@ -100,7 +100,23 @@ class MenuDelBotTest {
                 },
                 mensajeria, historial, publicador,
                 new AgenteProperties("fake", "http://localhost:8000", 5000, FALLBACK),
-                Clock.fixed(AHORA, ZoneOffset.UTC), "https://renaser.pe/");
+                Clock.fixed(AHORA, ZoneOffset.UTC), "https://renaser.pe/", interesados);
+    }
+
+    private final com.renaser.crm.renaser_crm.shared.ports.InteresadosSink interesados =
+            mock(com.renaser.crm.renaser_crm.shared.ports.InteresadosSink.class);
+
+    @Test
+    @DisplayName("tocar un evento de «Próximos eventos» lo anota como interesado tibio en ese evento")
+    void tocarUnEventoAnotaInteres() {
+        UUID eventoId = UUID.randomUUID();
+        given(proximos.proximos(org.mockito.ArgumentMatchers.anyInt())).willReturn(List.of());
+
+        bot.atender(boton("bot:EVENTO:" + eventoId));
+
+        org.mockito.Mockito.verify(interesados).registrar(Fixtures.TELEFONO, eventoId,
+                com.renaser.crm.renaser_crm.shared.ports.InteresadosSink.ORIGEN_MENU,
+                com.renaser.crm.renaser_crm.shared.ports.InteresadosSink.Temperatura.TIBIO);
     }
 
     // ------------------------------------------------------------------ qué atiende

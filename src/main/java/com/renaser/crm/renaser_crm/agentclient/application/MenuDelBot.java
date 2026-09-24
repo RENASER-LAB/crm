@@ -22,6 +22,7 @@ import com.renaser.crm.renaser_crm.shared.events.AsistentePidioReenvioQr;
 import com.renaser.crm.renaser_crm.shared.events.MensajeEntranteRecibido;
 import com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource;
 import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat;
+import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo.Opcion;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
@@ -94,6 +95,7 @@ public class MenuDelBot {
     private final AgenteProperties propiedades;
     private final Clock reloj;
     private final String baseEntrada;
+    private final InteresadosSink interesados;
 
     public MenuDelBot(ObjectProvider<RespuestasBotSource> respuestas,
                       MessagingContextSource contextos,
@@ -105,7 +107,8 @@ public class MenuDelBot {
                       ApplicationEventPublisher eventos,
                       AgenteProperties propiedades,
                       Clock reloj,
-                      @Value("${renaser.correo.base-entrada:}") String baseEntrada) {
+                      @Value("${renaser.correo.base-entrada:}") String baseEntrada,
+                      InteresadosSink interesados) {
         this.respuestas = respuestas;
         this.contextos = contextos;
         this.proximos = proximos;
@@ -117,6 +120,7 @@ public class MenuDelBot {
         this.propiedades = propiedades;
         this.reloj = reloj;
         this.baseEntrada = baseEntrada == null ? "" : baseEntrada.strip().replaceAll("/+$", "");
+        this.interesados = interesados;
     }
 
     /** @return {@code true} si contestó; entonces nadie más debe responder a este mensaje. */
@@ -129,6 +133,11 @@ public class MenuDelBot {
             return false;
         }
         Persona persona = persona(mensaje);
+        if (persona.desconocida()) {
+            // Alguien que todavía no es asistente nos escribió: es un interesado, aún sin evento.
+            interesados.registrar(persona.telefono(), null, InteresadosSink.ORIGEN_CONSULTA,
+                    InteresadosSink.Temperatura.FRIO);
+        }
         if (TextoBot.esSaludo(mensaje.texto())) {
             log.info("bot.menu motivo=saludo from={}", Telefono.enmascarar(persona.telefono()));
             enviarMenu(persona);
@@ -170,6 +179,7 @@ public class MenuDelBot {
     }
 
     void ejecutar(Persona persona, OpcionBot opcion) {
+        anotarInteres(persona, opcion);
         switch (opcion.paso()) {
             case MENU -> enviarMenu(persona);
             case RESPUESTA -> leer(() -> fuente().flatMap(f -> f.porId(opcion.destino())), Optional.<RespuestaBot>empty())
@@ -185,6 +195,26 @@ public class MenuDelBot {
                 // «Pasado al equipo».
                 log.info("bot.handoff from={}", Telefono.enmascarar(persona.telefono()));
                 texto(persona, propiedades.textoFallback());
+            }
+        }
+    }
+
+    /**
+     * Tocar un evento, «Inscribirme», su ubicación o su horario dice de qué evento es el interés:
+     * TIBIO para ese evento. El registro ignora solo a quien ya es asistente de ese evento.
+     */
+    private void anotarInteres(Persona persona, OpcionBot opcion) {
+        switch (opcion.paso()) {
+            case EVENTO, INSCRIBIRME, UBICACION, HORARIO -> {
+                UUID eventoId = opcion.destino() != null ? opcion.destino() : persona.eventoId();
+                if (eventoId != null) {
+                    interesados.registrar(persona.telefono(), eventoId, InteresadosSink.ORIGEN_MENU,
+                            InteresadosSink.Temperatura.TIBIO);
+                }
+            }
+            case HABLAR_CON_PERSONA -> interesados.registrar(persona.telefono(), null,
+                    InteresadosSink.ORIGEN_CONSULTA, InteresadosSink.Temperatura.FRIO);
+            default -> {
             }
         }
     }
