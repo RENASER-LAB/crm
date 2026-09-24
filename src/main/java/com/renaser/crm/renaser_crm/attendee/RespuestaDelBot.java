@@ -11,7 +11,7 @@ import java.util.UUID;
  * Una respuesta que el equipo configuró para el bot: «si preguntan por X, responde Y», con hasta
  * 3 botones. Sin evento vale para cualquiera que escriba.
  *
- * <p>Disparadores y botones van como JSON en texto (V12); las reglas y la traducción al contrato
+ * <p>Disparadores y botones van como JSON en texto (V11); las reglas y la traducción al contrato
  * ({@code RespuestasBotSource.RespuestaBot}) viven en {@link RespuestasDelBot}. El evento se fija
  * al crearla: una respuesta no se muda de evento, porque sus botones pueden apuntar a otras del
  * mismo evento.

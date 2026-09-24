@@ -15,5 +15,5 @@ El asistente, el evento, sus días y **la máquina de estados**.
 - `ContactoLookup`: lectura (solo lectura) de tablas de P1 para resolver
   `providerMessageId` → asistente.
 - `RespuestasDelBot`: implementa `RespuestasBotSource` (menú de bienvenida y respuestas
-  configurables del bot, V12) y las operaciones de la pantalla `/bot` (`/api/admin/bot`). Las
+  configurables del bot, V11) y las operaciones de la pantalla `/bot` (`/api/admin/bot`). Las
   reglas de forma (límites de WhatsApp) están en `ReglasDelBot`.

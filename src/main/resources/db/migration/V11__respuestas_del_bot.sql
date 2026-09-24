@@ -4,7 +4,7 @@
 -- 24 h, siempre como respuesta a alguien que escribio. El equipo los edita en la consola
 -- (/bot); el runtime del agente los lee por RespuestasBotSource.
 --
--- V11 esta reservada por una rama aparcada: por eso este salto.
+-- V11 queda para esto: la rama aparcada flujo-personalizado-wip tendra que pasar a V13 o mas.
 --
 -- Listas (opciones, disparadores, botones) como JSON en text, igual que V1: sin jsonb (H2).
 

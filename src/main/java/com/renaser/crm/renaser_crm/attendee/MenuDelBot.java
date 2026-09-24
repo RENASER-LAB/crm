@@ -8,7 +8,7 @@ import java.time.Instant;
 
 /**
  * El menú principal del bot tal como lo guardó el equipo. Hay como mucho una fila ({@code id = 1},
- * ver V12): mientras no exista, {@link RespuestasDelBot} entrega el de por defecto.
+ * ver V11): mientras no exista, {@link RespuestasDelBot} entrega el de por defecto.
  *
  * <p>Las opciones van como JSON en texto (sin {@code jsonb}: H2); las lee y escribe
  * {@link RespuestasDelBot}, que es quien sabe su forma.
