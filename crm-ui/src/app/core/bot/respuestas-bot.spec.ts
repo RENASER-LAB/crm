@@ -125,3 +125,13 @@ describe('cuerpo para el servidor', () => {
     });
   });
 });
+
+describe('entrada de flujo', () => {
+  it('solo viaja en las de un evento y solo si el formulario la conoce', () => {
+    const general = cuerpoRespuesta({ ...respuestaVacia(null), titulo: 'a', inicio: true });
+    expect('inicio' in general).toBe(false);
+    expect('inicio' in cuerpoRespuesta({ ...respuestaVacia('e1'), titulo: 'a' })).toBe(false);
+    expect(cuerpoRespuesta({ ...respuestaVacia('e1'), titulo: 'a', inicio: true }).inicio).toBe(true);
+    expect(cuerpoRespuesta({ ...respuestaVacia('e1'), titulo: 'a', inicio: false }).inicio).toBe(false);
+  });
+});

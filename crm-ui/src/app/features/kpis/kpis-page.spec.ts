@@ -125,6 +125,33 @@ describe('KpisPage', () => {
     expect(siete.classList.contains('activo')).toBe(true);
   });
 
+  it('con flujos, enseña por dónde entra la gente y cuántos llegan a Inscribirme', async () => {
+    f = TestBed.createComponent(KpisPage);
+    f.detectChanges();
+    http.expectOne((r) => r.url === '/api/admin/kpis').flush({
+      ...KPIS,
+      flujos: {
+        porFlujo: [{ respuestaId: 'r1', titulo: '💰 Precio y pago', personas: 8, inscribirme: 2 }],
+        iaRespondio: 5, iaNoSupo: 1, flujosOfrecidos: 3,
+      },
+    });
+    await listo();
+
+    const t = texto();
+    expect(t).toContain('Flujos del bot');
+    expect(t).toContain('💰 Precio y pago82 (25 %)');
+    expect(t).toContain('5Respondió la IA1 veces no supo');
+    expect(t).toContain('3Flujos ofrecidos');
+  });
+
+  it('un backend sin flujos no enseña el bloque', async () => {
+    f = TestBed.createComponent(KpisPage);
+    f.detectChanges();
+    http.expectOne((r) => r.url === '/api/admin/kpis').flush(KPIS);
+    await listo();
+    expect(texto()).not.toContain('Flujos del bot');
+  });
+
   it('si el servidor falla lo dice con palabras de la consola', async () => {
     f = TestBed.createComponent(KpisPage);
     f.detectChanges();

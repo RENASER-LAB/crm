@@ -163,6 +163,38 @@ const ALTO = 100;
         </div>
       </section>
 
+      <!-- ===================== Flujos ===================== -->
+      @if (k.flujos; as fl) {
+        <section aria-labelledby="t-flujos">
+          <h2 id="t-flujos">Flujos del bot</h2>
+          <div class="tiles">
+            <div class="tile"><span class="n num">{{ fl.iaRespondio }}</span><span class="l">Respondió la IA</span>
+              <span class="d">{{ fl.iaNoSupo }} veces no supo</span></div>
+            <div class="tile"><span class="n num">{{ fl.flujosOfrecidos }}</span><span class="l">Flujos ofrecidos</span>
+              <span class="d">tras dos «no te entendí»</span></div>
+          </div>
+          <div class="card">
+            <h3>Por dónde entra la gente</h3>
+            <div class="tabla">
+              <table>
+                <thead><tr><th>Flujo</th><th class="der">Personas</th><th class="der">Tocaron Inscribirme</th></tr></thead>
+                <tbody>
+                  @for (x of fl.porFlujo; track x.respuestaId) {
+                    <tr>
+                      <td>{{ x.titulo }}</td>
+                      <td class="num der">{{ x.personas }}</td>
+                      <td class="num der">{{ x.inscribirme }} <span class="muted">({{ texto(pct(x.inscribirme, x.personas)) }})</span></td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="3" class="muted">Nadie abrió un flujo en estas fechas. Créalos en «Bot → Flujos del evento».</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      }
+
       <!-- ===================== Día a día ===================== -->
       <section aria-labelledby="t-dias">
         <h2 id="t-dias">Día a día</h2>
