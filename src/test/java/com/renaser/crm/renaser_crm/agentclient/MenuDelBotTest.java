@@ -254,7 +254,7 @@ class MenuDelBotTest {
         bot.atender(texto("menu"));
 
         MensajeInteractivo menu = unEnvio().interactivo();
-        assertThat(menu.texto()).isEqualTo("Hola María, elige:");
+        assertThat(menu.texto()).startsWith("Hola María, elige:").contains("pulsa *Enviar*");
         assertThat(menu.esLista()).isTrue();
         assertThat(menu.textoLista()).isEqualTo("Ver opciones");
         assertThat(menu.filas()).extracting(MensajeInteractivo.Opcion::id).containsExactly(
