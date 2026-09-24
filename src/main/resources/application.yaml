@@ -73,6 +73,11 @@ renaser:
     # El enlace a la política que se manda antes de pedir «SÍ, ACEPTO» por WhatsApp.
     # En producción sale del dominio público (el mismo de /entrada); vacío, el mensaje va sin enlace.
     enlace-privacidad: ${INSCRIPCION_ENLACE_PRIVACIDAD:${CORREO_BASE_ENTRADA:}/privacidad}
+    # Un «¿seguimos?» a quien se quedó a medias: una sola vez, tras este silencio, y solo si a su
+    # ventana de 24 h le queda al menos el margen. "-" en el cron lo apaga.
+    recordatorio-cron: ${INSCRIPCION_RECORDATORIO_CRON:0 */5 * * * *}
+    recordatorio-tras: ${INSCRIPCION_RECORDATORIO_TRAS:PT2H}
+    recordatorio-margen: ${INSCRIPCION_RECORDATORIO_MARGEN:PT1H}
   # Zona por defecto de los eventos (fecha + hora del vault son locales).
   zona-horaria: ${ZONA_HORARIA:America/Lima}
   vault:

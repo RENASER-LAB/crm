@@ -11,3 +11,9 @@
   pedidos). Cada rechazo queda auditado.
 - Publica `AsistenteRegistrado`.
 - `SembradorDev` (perfil `dev`): evento demo desde el vault + 3 asistentes, idempotente.
+- `InscripcionPorWhatsApp`: la inscripción conversando (V10). Anota a la persona como interesada
+  (`InteresadosSink`): TIBIO al empezar, CALIENTE al dar su nombre.
+- `RecordatorioInscripcion`: un «¿seguimos?» a quien se quedó a medias, una sola vez
+  (`inscripcion_chat.recordado_en`, V12), tras `renaser.inscripcion-chat.recordatorio-tras` (2 h)
+  sin escribir y solo si a su ventana de 24 h le queda `recordatorio-margen` (1 h). Sale por
+  `whatsapp.MensajeriaSaliente` con origen `INSCRIPCION`: el gate aplica baja, tope y ventana.

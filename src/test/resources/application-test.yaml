@@ -33,6 +33,9 @@ renaser:
     enabled: false
   noshow:
     cron: "-"
+  inscripcion-chat:
+    # Los tests llaman a RecordatorioInscripcion.ejecutar() cuando les toca.
+    recordatorio-cron: "-"
 
 logging:
   level:
