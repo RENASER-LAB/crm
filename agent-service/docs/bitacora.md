@@ -92,6 +92,14 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 
 **Backlog.** Contestar una vez a desconocidos sin enlace; aviso de «sin responder»; decidir si a los conocidos se les vuelve a pedir el consentimiento. Riesgos y decisiones en el doc del equipo.
 
+## 2026-09-24 — La IA ayuda al equipo, no le escribe a la gente (fase 1 de docs/19)
+
+**Avance.** Paquete `agents/asistente_equipo/` con dos grafos pequeños (`entrada → modelo → salida`), registrados en `registry.py` y `langgraph.json`: `resumen` (`POST /agent/conversacion/resumen`: resumen ≤ 3 oraciones, intención de una lista cerrada, siguiente paso, borrador ≤ 400) y `redaccion` (`POST /agent/bot/redactar`: título, 3–8 disparadores, texto ≤ 1024 y ≤ 3 botones, con los límites de `ReglasDelBot`). Rutas y esquemas nuevos en `contracts/openapi-agent.yaml`; `/agent/invoke` y el chatbot no cambian. Spring: `AgentClient` gana dos métodos por defecto, `/api/conversaciones/{id}/resumen-ia` y `/api/admin/bot/redactar`; la consola, «✨ Resumir» y «✨ Redactar con IA». Nada se envía ni se guarda solo.
+
+**Decisiones.** El guard de salida **recorta y limpia** en vez de fallar, y cambia cada dato que no está en la entrada (precio, fecha, hora, teléfono, enlace, número) por `[COMPLETAR …]`: la regla de `output_guard` sin bloquear. Lo que escribe la persona no se filtra por inyección (es dato, va entre marcas); la descripción del equipo sí. Sin el presupuesto de 5 s: `AGENT_CONSOLA_TIMEOUT_S` 20 / `AGENT_CONSOLA_BUDGET_S` 25 aquí, 30 s en Spring. Errores con código (422 entrada bloqueada, 503 sin modelo) porque quien llama es una persona. Al modelo no va el teléfono; Spring tapa los números largos del chat.
+
+**Backlog.** Evals con ~20 conversaciones reales anonimizadas; que el composer de respuestas acepte el borrador; el 422 de inyección llega a la consola como «IA no disponible».
+
 ---
 
 ## Cómo crece esta parte
