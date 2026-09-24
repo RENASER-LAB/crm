@@ -9,6 +9,21 @@
     <meta name="theme-color" content="#18181b" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
     <link rel="manifest" href="manifest.webmanifest" />
+    <script>
+      /* Tema y acento guardados (core/apariencia), antes de que arranque Angular: sin esto el
+         tema oscuro parpadea en blanco al abrir. Solo en la consola; las páginas públicas y el
+         escáner conservan su paleta. Si algo falla, no pasa nada: Angular lo aplica después. */
+      (function () {
+        try {
+          if (/^\/(pase|entrada|privacidad|terminos|eliminacion-datos|login|escaner)(\/|$)/.test(location.pathname)) return;
+          var a = JSON.parse(localStorage.getItem('crm.apariencia') || '{}');
+          var r = document.documentElement;
+          var oscuro = a.tema === 'oscuro' || (a.tema !== 'claro' && matchMedia('(prefers-color-scheme: dark)').matches);
+          if (oscuro) r.setAttribute('data-tema', 'oscuro');
+          if (a.densidad === 'compacta') r.setAttribute('data-densidad', 'compacta');
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body>
     <app-root></app-root>

@@ -65,7 +65,7 @@ import { formatoDia } from '../../shared/fechas';
       font-weight: 550;
       text-decoration: none;
     }
-    .boton.primary { background: var(--tinta); color: var(--c-0); }
+    .boton.primary { background: var(--tinta); color: var(--sobre-tinta); }
     .boton.primary:hover { background: var(--tinta-suave); }
 
     .rejilla {
@@ -93,7 +93,7 @@ import { formatoDia } from '../../shared/fechas';
     .cifras { display: flex; gap: var(--e-4); font-size: 0.875rem; color: var(--texto-sec); }
     .cifras b { color: var(--texto); }
 
-    .badge[data-publicado='true'] { background: #dcf5e3; color: #146c32; }
+    .badge[data-publicado='true'] { background: var(--ok-fondo); color: var(--ok-texto); }
 
     .tablero {
       padding: var(--e-2) var(--e-4);
@@ -102,7 +102,7 @@ import { formatoDia } from '../../shared/fechas';
       color: var(--texto-sec);
       text-decoration: none;
     }
-    .tablero:hover { color: var(--texto); background: var(--c-50); }
+    .tablero:hover { color: var(--texto); background: var(--superficie-2); }
   `,
 })
 export class EventosList {

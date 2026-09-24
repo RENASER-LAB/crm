@@ -363,15 +363,15 @@ export function contadorDe(
     .nodo:focus-visible, .mas:focus-visible, .chip-boton:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
     .nodo.activo { border-color: var(--tinta); box-shadow: 0 0 0 1px var(--tinta), var(--sombra-2); }
     .nodo[data-tipo='registro'] { border-style: dashed; }
-    .ancla .nodo { background: var(--tinta); color: var(--c-0); border-color: var(--tinta); }
-    .ancla .nodo .cuando { color: var(--c-300); }
+    .ancla .nodo { background: var(--tinta); color: var(--sobre-tinta); border-color: var(--tinta); }
+    .ancla .nodo .cuando { color: color-mix(in srgb, var(--sobre-tinta) 70%, transparent); }
     .icono { font-size: 1.25rem; line-height: 1; }
     .titulo { font-weight: 600; font-size: 0.875rem; }
     .cuando { font-size: 0.8125rem; color: var(--texto-sec); }
     .chips { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
     .chip { font-size: 0.6875rem; padding: 0.05rem 0.4rem; border-radius: var(--r-full); background: var(--c-100); color: var(--c-600); }
-    .chip.ok { background: #dcf5e3; color: #146c32; }
-    .chip.mal { background: #fbe1de; color: #9b2d21; }
+    .chip.ok { background: var(--ok-fondo); color: var(--ok-texto); }
+    .chip.mal { background: var(--mal-fondo); color: var(--mal-texto); }
     .mas {
       width: 2rem; height: 2rem; padding: 0; border-radius: var(--r-full);
       border: 1px dashed var(--c-400); background: var(--superficie); font-size: 1.1rem; line-height: 1;
@@ -390,7 +390,7 @@ export function contadorDe(
     .momentos legend { font-weight: 600; font-size: 0.875rem; margin-bottom: var(--e-2); }
     .opciones { display: flex; flex-wrap: wrap; gap: var(--e-2); }
     .chip-boton { border-radius: var(--r-full); padding: 0.3rem 0.8rem; font-size: 0.875rem; }
-    .chip-boton.elegido { background: var(--tinta); border-color: var(--tinta); color: var(--c-0); }
+    .chip-boton.elegido { background: var(--tinta); border-color: var(--tinta); color: var(--sobre-tinta); }
     .otro { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); font-size: 0.875rem; }
     .otro input { width: 4.5rem; }
     .quitar { align-self: flex-start; color: var(--peligro); }
@@ -399,11 +399,11 @@ export function contadorDe(
       background: #efeae2; border-radius: var(--r-md);
       display: flex; flex-direction: column; gap: 0.25rem;
     }
-    .burbuja { background: #fff; border-radius: 8px; padding: var(--e-2) var(--e-3); box-shadow: var(--sombra-1); }
+    .burbuja { background: #fff; color: #111b21; border-radius: 8px; padding: var(--e-2) var(--e-3); box-shadow: var(--sombra-1); }
     .burbuja p { white-space: pre-line; font-size: 0.875rem; line-height: 1.4; }
-    .pie { display: block; margin-top: 0.3rem; color: var(--c-500); font-size: 0.75rem; }
-    .qr { height: 5rem; margin-bottom: var(--e-2); border-radius: 6px; background: var(--c-100);
-          display: grid; place-items: center; color: var(--c-500); font-size: 0.8125rem; }
+    .pie { display: block; margin-top: 0.3rem; color: #71717a; font-size: 0.75rem; }
+    .qr { height: 5rem; margin-bottom: var(--e-2); border-radius: 6px; background: #f4f4f5;
+          display: grid; place-items: center; color: #71717a; font-size: 0.8125rem; }
     .boton-wa { background: #fff; border-radius: 8px; text-align: center; padding: 0.4rem; color: #027eb5; font-size: 0.875rem; }
     .nota { font-size: 0.8125rem; }
 

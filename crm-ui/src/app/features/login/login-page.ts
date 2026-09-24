@@ -96,7 +96,7 @@ export class LoginPage {
 /** Solo rutas del propio CRM: un `?volver=https://otro-sitio` no puede sacar a nadie de aquí. */
 export function destinoSeguro(volver: string | undefined): string {
   if (!volver || !volver.startsWith('/') || volver.startsWith('//') || volver.startsWith('/login')) {
-    return '/eventos';
+    return '/inicio';
   }
   return volver;
 }

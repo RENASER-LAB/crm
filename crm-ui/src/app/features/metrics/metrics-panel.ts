@@ -118,7 +118,7 @@ const REFRESCO_MS = 15_000;
         position: absolute;
         inset: 0 auto 0 0;
         width: var(--pct, 0%);
-        background: #dcf5e3;
+        background: var(--ok-fondo);
         transition: width var(--t-normal) var(--curva);
       }
     }
@@ -140,7 +140,7 @@ const REFRESCO_MS = 15_000;
       overflow: hidden;
 
       .page-head h1 { color: var(--c-0); font-size: 2rem; }
-      .muted { color: var(--c-400); }
+      .muted { color: #a1a1aa; }
       button { background: rgb(255 255 255 / 0.08); border-color: rgb(255 255 255 / 0.2); color: var(--c-0); }
       button:hover:not(:disabled) { background: rgb(255 255 255 / 0.16); }
 
@@ -159,7 +159,7 @@ const REFRESCO_MS = 15_000;
         /* Un proyector es apaisado, pero si la ventana queda angosta los
            cinco tiles se apilan: el alto también manda para que no se corten. */
         .n { font-size: clamp(3rem, min(10vw, 12vh), 9rem); }
-        .l { font-size: clamp(0.75rem, 1.2vw, 1.1rem); color: var(--c-400); }
+        .l { font-size: clamp(0.75rem, 1.2vw, 1.1rem); color: #a1a1aa; }
         &.dentro { background: rgb(21 128 61 / 0.16); border-color: rgb(34 197 94 / 0.35); }
         &.dentro .n { color: #4ade80; }
       }
@@ -172,7 +172,7 @@ const REFRESCO_MS = 15_000;
         border-color: rgb(255 255 255 / 0.12);
         align-self: center;
       }
-      .vacio { font-size: clamp(1rem, 2vw, 1.5rem); color: var(--c-400); }
+      .vacio { font-size: clamp(1rem, 2vw, 1.5rem); color: #a1a1aa; }
     }
   `,
 })

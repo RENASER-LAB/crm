@@ -1,96 +1,219 @@
-.topbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--e-2) var(--e-5);
-  padding: var(--e-3) var(--e-4);
-  background: var(--c-900);
-  color: var(--c-0);
+/* Carcasa de la consola: barra lateral agrupada en escritorio, barra de pestañas en el celular.
+   Las pantallas completas (escáner, pase, entrada, legales, login) no llevan nada de esto. */
+
+.consola {
+  min-height: 100dvh;
+
+  @media (min-width: 900px) {
+    &:not(.sin-carcasa) {
+      display: grid;
+      grid-template-columns: var(--lateral-ancho) minmax(0, 1fr);
+    }
+    &.colapsada:not(.sin-carcasa) { grid-template-columns: var(--lateral-colapsado) minmax(0, 1fr); }
+  }
+}
+
+.area { min-width: 0; }
+
+/* ======================  Barra lateral  ====================== */
+
+.lateral {
+  display: none;
+
+  @media (min-width: 900px) {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    gap: var(--e-2);
+    padding: var(--e-3) var(--e-2);
+    background: var(--superficie);
+    border-right: 1px solid var(--borde);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
 }
 
 .marca {
   display: flex;
   align-items: center;
   gap: var(--e-2);
-  color: inherit;
+  min-width: 0;
+  padding: var(--e-2);
+  color: var(--texto);
   text-decoration: none;
+  border-radius: var(--r-sm);
 
-  /* Marca provisional hasta que el cliente entregue el logo. */
+  .marca-icono, .marca-logo {
+    flex: none;
+    width: 1.9rem;
+    height: 1.9rem;
+    border-radius: var(--r-sm);
+  }
   .marca-icono {
     display: grid;
     place-items: center;
-    width: 1.55rem;
-    height: 1.55rem;
-    border-radius: var(--r-sm);
-    background: var(--c-0);
-    color: var(--c-900);
-    font-weight: 620;
-    font-size: 0.8rem;
+    background: var(--acento);
+    color: var(--sobre-acento);
+    font-weight: 650;
+    font-size: 0.85rem;
   }
-
+  .marca-logo { object-fit: contain; }
   .marca-texto {
-    font-weight: 400;
-    letter-spacing: -0.01em;
-    color: var(--c-400);
-    b { font-weight: 600; color: var(--c-0); }
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    b { font-weight: 450; color: var(--texto-sec); }
   }
 }
 
-nav {
+.menu { display: flex; flex-direction: column; gap: var(--e-3); flex: 1; }
+
+ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+
+.grupo-titulo {
+  margin: 0 0 var(--e-1);
+  padding: 0 var(--e-2);
+  font-size: var(--fs-xs);
+  font-weight: 550;
+  color: var(--texto-ter);
+  white-space: nowrap;
+}
+
+.lateral a, .lateral button {
+  position: relative;
   display: flex;
-  gap: var(--e-1);
-  /* Seis enlaces no caben en un móvil: se desplazan en vez de desbordar la página. */
-  max-width: 100%;
-  overflow-x: auto;
-  scrollbar-width: none;
+  align-items: center;
+  gap: var(--e-3);
+  width: 100%;
+  min-height: 2.25rem;
+  padding: 0.4rem var(--e-2);
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--texto-sec);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  transition: background-color var(--t-rapido) var(--curva), color var(--t-rapido) var(--curva);
 
-  a {
-    color: var(--c-400);
-    text-decoration: none;
-    font-weight: 500;
-    font-size: 0.875rem;
-    padding: 0.35rem 0.7rem;
-    border-radius: var(--r-sm);
-    transition:
-      background-color var(--t-normal) var(--curva),
-      color var(--t-normal) var(--curva);
-
-    &:hover { background: rgb(255 255 255 / 0.07); color: var(--c-0); }
-    &.active { background: rgb(255 255 255 / 0.12); color: var(--c-0); }
+  &:hover { background: var(--c-100); color: var(--texto); }
+  &.activo {
+    background: var(--acento-suave);
+    color: var(--texto);
+    font-weight: 600;
+    /* Una marca fina a la izquierda: se ve el sitio aunque el acento sea gris. */
+    &::before {
+      content: '';
+      position: absolute;
+      left: -0.5rem;
+      top: 0.45rem;
+      bottom: 0.45rem;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--acento);
+    }
   }
+  &.puerta.activo::before { background: var(--puerta-ok); }
+  &.puerta app-icono { color: var(--puerta-ok); }
+  .texto { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+.lateral .marca { color: var(--texto); }
+.lateral .marca:hover { background: var(--c-100); }
 
-  /* Conversaciones que esperan a una persona. Rojo, como el contador de la lista: es una deuda. */
-  .alerta {
-    display: inline-block;
-    min-width: 1.15rem;
-    margin-left: 0.3rem;
-    padding: 0 0.35rem;
-    border-radius: 999px;
-    background: #dc2626;
-    color: #fff;
-    font-size: 0.7rem;
-    font-weight: 700;
-    line-height: 1.15rem;
-    text-align: center;
-  }
+.alerta {
+  display: inline-block;
+  min-width: 1.15rem;
+  padding: 0 0.35rem;
+  border-radius: var(--r-full);
+  background: var(--alerta);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.15rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 
-  /* El escáner sale de la consola y entra al modo puerta: se marca distinto. */
-  .puerta.active { background: var(--puerta-ok); }
+.lateral-pie {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: var(--e-2);
+  border-top: 1px solid var(--borde);
+}
+
+/* Solo iconos: los textos se esconden, los títulos de grupo pasan a ser una raya. */
+.colapsada .lateral {
+  .texto, .marca-texto { display: none; }
+  .grupo-titulo { height: 1px; margin: 0 var(--e-2) var(--e-2); padding: 0; overflow: hidden; color: transparent; background: var(--borde); }
+  a, button, .marca { justify-content: center; padding-inline: 0; }
+  .alerta { position: absolute; top: 0.1rem; right: 0.2rem; min-width: 0.95rem; padding: 0 0.2rem; font-size: 0.6rem; line-height: 0.95rem; }
+}
+
+/* ======================  Barra superior  ====================== */
+
+.barra {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  min-height: var(--barra-alto);
+  padding: var(--e-2) var(--e-4);
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid var(--borde);
+
+  .marca-movil { padding: 0; @media (min-width: 900px) { display: none; } }
+}
+
+.migas {
+  display: none;
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--texto-sec);
+  .actual { color: var(--texto); font-weight: 550; }
+  .sep { margin: 0 0.4rem; color: var(--texto-ter); }
+  @media (min-width: 900px) { display: block; }
 }
 
 .selector {
   margin-left: auto;
   min-width: 0;
+  select { max-width: min(16rem, 46vw); font-size: var(--fs-sm); }
+}
 
-  select {
-    max-width: 16rem;
-    font-size: 0.875rem;
-    background: rgb(255 255 255 / 0.07);
-    border-color: rgb(255 255 255 / 0.16);
-    color: var(--c-0);
-    option { color: var(--c-900); }
+.salir {
+  border-color: transparent;
+  background: none;
+  color: var(--texto-sec);
+  &:hover:not(:disabled) { color: var(--texto); }
+  @media (max-width: 899px) { display: none; }
+}
+
+/* ======================  Contenido  ====================== */
+
+main {
+  padding: var(--e-5) var(--e-4);
+  max-width: 1200px;
+  margin: 0 auto;
+
+  &.fullscreen { padding: 0; max-width: none; }
+
+  @media (min-width: 900px) { padding: var(--e-6) var(--e-6) var(--e-6); }
+  /* Deja sitio a la barra de pestañas. */
+  @media (max-width: 899px) {
+    &:not(.fullscreen) { padding-bottom: calc(var(--tabbar-alto) + var(--e-5) + env(safe-area-inset-bottom)); }
   }
 }
+
+/* ======================  Varios  ====================== */
 
 .sr-only {
   position: absolute;
@@ -101,43 +224,21 @@ nav {
   white-space: nowrap;
 }
 
-main {
-  padding: var(--e-5) var(--e-4);
-  max-width: 1200px;
-  margin: 0 auto;
-
-  &.fullscreen { padding: 0; max-width: none; }
-}
-
 .version-nueva {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: var(--e-3);
   padding: var(--e-2) var(--e-4);
-  background: var(--tinta);
+  background: var(--texto);
   color: var(--bg);
-  font-size: 0.875rem;
+  font-size: var(--fs-sm);
 
   button {
     padding: var(--e-1) var(--e-3);
-    border-radius: var(--r-sm);
     border: 1px solid currentColor;
     background: transparent;
     color: inherit;
     font-weight: 600;
-    cursor: pointer;
   }
-}
-
-.salir {
-  border: none;
-  background: none;
-  color: inherit;
-  opacity: 0.7;
-  font: inherit;
-  cursor: pointer;
-  padding: var(--e-1) var(--e-2);
-
-  &:hover { opacity: 1; }
 }

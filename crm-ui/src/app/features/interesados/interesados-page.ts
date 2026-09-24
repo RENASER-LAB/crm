@@ -112,7 +112,7 @@ import { SettingsStore } from '../../core/settings/settings-store';
       font-size: 0.875rem;
       cursor: pointer;
     }
-    .chip.activo { background: var(--tinta); border-color: var(--tinta); color: var(--c-0); }
+    .chip.activo { background: var(--tinta); border-color: var(--tinta); color: var(--sobre-tinta); }
     .chip .num { font-weight: 650; }
 
     .lista { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-2); }
@@ -135,11 +135,11 @@ import { SettingsStore } from '../../core/settings/settings-store';
       border-radius: 999px;
       font-size: 0.75rem;
       font-weight: 700;
-      background: #e0ecff;
-      color: #1e40af;
+      background: var(--info-fondo);
+      color: var(--info-texto);
     }
-    .temp[data-temperatura='TIBIO'] { background: #fef3c7; color: #92400e; }
-    .temp[data-temperatura='CALIENTE'] { background: #fee2e2; color: #b42318; }
+    .temp[data-temperatura='TIBIO'] { background: var(--aviso-fondo); color: var(--aviso-texto); }
+    .temp[data-temperatura='CALIENTE'] { background: var(--mal-fondo); color: var(--mal-texto); }
 
     @media (max-width: 640px) {
       .fila {

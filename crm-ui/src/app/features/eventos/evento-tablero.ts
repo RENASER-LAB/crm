@@ -161,7 +161,7 @@ export function momentoDe(offsetMin: number): string {
     .tarjeta:hover { border-color: var(--c-400); }
     .nombre { font-weight: 600; }
     .mensaje { display: flex; flex-direction: column; overflow-wrap: anywhere; }
-    .proximo { color: #1d4a8f; font-size: 0.8125rem; }
+    .proximo { color: var(--info-texto); font-size: 0.8125rem; }
 
   `,
 })
