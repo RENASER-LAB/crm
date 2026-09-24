@@ -297,7 +297,7 @@ public class MenuDelBot {
         } else if (opciones.size() <= MAX_BOTONES) {
             interactivo(persona, MensajeInteractivo.conBotones(texto, opciones));
         } else {
-            interactivo(persona, MensajeInteractivo.conLista(texto, TextosBot.VER_OPCIONES,
+            interactivo(persona, MensajeInteractivo.conLista(TextosBot.conComoElegir(texto), TextosBot.VER_OPCIONES,
                     opciones.subList(0, Math.min(MAX_FILAS, opciones.size()))));
         }
     }
@@ -446,7 +446,8 @@ public class MenuDelBot {
         if (!entradas.isEmpty()) {
             // Con flujos: la persona navega en vez de escribir.
             interactivo(persona, MensajeInteractivo.conLista(
-                    TextosBot.tarjeta(evento) + "\n\n" + TextosBot.QUE_QUIERES_SABER, TextosBot.VER_OPCIONES,
+                    TextosBot.conComoElegir(TextosBot.tarjeta(evento) + "\n\n" + TextosBot.QUE_QUIERES_SABER),
+                    TextosBot.VER_OPCIONES,
                     OpcionesDeFlujo.filas(evento, entradas)));
             return;
         }

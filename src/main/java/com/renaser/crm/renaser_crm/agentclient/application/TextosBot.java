@@ -29,6 +29,14 @@ final class TextosBot {
     static final String BOTON_PERSONA = "🙋 Hablar con alguien";
     /** Va pegado al cuerpo de una lista: WhatsApp pide elegir y además pulsar «Enviar». */
     static final String COMO_ELEGIR = "\n\nToca *Ver eventos*, elige uno y pulsa *Enviar*.";
+
+    /**
+     * Cuerpo de una lista con la instrucción de cómo usarla. En producción (24 sep) la gente abría
+     * la lista y no sabía que además había que pulsar «Enviar».
+     */
+    static String conComoElegir(String cuerpo) {
+        return cuerpo + "\n\nToca *" + VER_OPCIONES + "*, elige una y pulsa *Enviar*.";
+    }
     static final String PARAR = "Entendido 🙏 Si ya no quieres recibir mensajes de RENASER, escribe *BAJA* y "
             + "no te escribiremos más. Si prefieres hablar con una persona del equipo, toca el botón 👇";
 

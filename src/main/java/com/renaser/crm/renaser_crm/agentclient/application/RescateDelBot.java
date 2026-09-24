@@ -113,7 +113,8 @@ public class RescateDelBot {
             recorrido.coincidio(telefono);
             return List.of(
                     PeticionEnvio.interactivo(contexto.asistenteId(), telefono,
-                            MensajeInteractivo.conLista(TextosBot.MIENTRAS_TANTO, TextosBot.VER_OPCIONES,
+                            MensajeInteractivo.conLista(TextosBot.conComoElegir(TextosBot.MIENTRAS_TANTO),
+                                    TextosBot.VER_OPCIONES,
                                     OpcionesDeFlujo.filas(evento, entradas)),
                             OrigenEnvio.MENU),
                     PeticionEnvio.texto(contexto.asistenteId(), telefono, propiedades.textoFallback(),
