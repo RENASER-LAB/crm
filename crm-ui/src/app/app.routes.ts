@@ -2,7 +2,14 @@ import { Routes } from '@angular/router';
 import { conSesion } from './core/auth/sesion.guard';
 
 export const routes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'asistentes' },
+  // Al entrar se llega a Inicio. /asistentes y el resto siguen igual: hay enlaces guardados.
+  { path: '', pathMatch: 'full', redirectTo: 'inicio' },
+  {
+    // El tablero de bienvenida: próximo evento, lo pendiente y las cifras de la semana.
+    path: 'inicio',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/inicio/inicio-page').then((m) => m.InicioPage),
+  },
   {
     path: 'asistentes',
     canActivate: [conSesion],
@@ -101,7 +108,7 @@ export const routes: Routes = [
     // gente de fuera —y el revisor de Meta, que exige una URL de politica de
     // privacidad y otra de eliminacion de datos para publicar la App—.
     //
-    // Van aqui, ANTES del comodin: `**` redirige a /asistentes, que esta detras
+    // Van aqui, ANTES del comodin: `**` redirige a /inicio, que esta detras
     // del basic_auth de Caddy. Una ruta legal declarada despues pediria
     // contrasena, que es justo lo contrario de lo que tiene que hacer.
     path: 'privacidad',
@@ -125,5 +132,5 @@ export const routes: Routes = [
     data: { fullscreen: true },
     loadComponent: () => import('./features/login/login-page').then((m) => m.LoginPage),
   },
-  { path: '**', redirectTo: 'asistentes' },
+  { path: '**', redirectTo: 'inicio' },
 ];

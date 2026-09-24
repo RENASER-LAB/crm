@@ -1,0 +1,52 @@
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+
+/**
+ * Iconos de la consola: SVG en línea, un solo trazo (1.75) y esquinas redondas.
+ * Sin fuente de iconos ni librería: son pocos, pesan nada y se tiñen con `currentColor`.
+ * Siempre decorativos (`aria-hidden`): el texto de al lado es el que se lee.
+ */
+
+const c = (cx: number, cy: number, r: number) =>
+  `M${cx - r} ${cy}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
+
+const TRAZOS = {
+  inicio: ['M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19z'],
+  conversaciones: ['M5.5 4.5h13A1.5 1.5 0 0 1 20 6v9.5a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 3.5V17h-1A1.5 1.5 0 0 1 4 15.5V6a1.5 1.5 0 0 1 1.5-1.5z', 'M8 9h8M8 12.5h5'],
+  asistentes: [c(9, 8, 3.2), 'M3.5 19.5c.6-3.2 2.9-5 5.5-5s4.9 1.8 5.5 5', c(16.5, 9, 2.4), 'M16 14.6c2.3-.2 4 1.3 4.5 4.4'],
+  interesados: ['M12 3.5c.6 3 4.5 5 4.5 9.8a4.5 4.5 0 0 1-9 0c0-2.4 1.4-3.6 2-5 .8 1.2 1.3 2 2.2 2.2.3-2.2.1-4.6.3-7z'],
+  eventos: ['M5.5 5.5h13a1.5 1.5 0 0 1 1.5 1.5v11.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5V7a1.5 1.5 0 0 1 1.5-1.5z', 'M4 10h16M8.5 3.5v4M15.5 3.5v4'],
+  escaner: ['M4 8.5V5.5A1.5 1.5 0 0 1 5.5 4h3M15.5 4h3A1.5 1.5 0 0 1 20 5.5v3M20 15.5v3a1.5 1.5 0 0 1-1.5 1.5h-3M8.5 20h-3A1.5 1.5 0 0 1 4 18.5v-3', 'M4 12h16'],
+  bot: ['M8 8.5h8a3 3 0 0 1 3 3v5a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3z', 'M12 4.5v4', 'M9.5 13.5v.5M14.5 13.5v.5', 'M10 17h4'],
+  kpis: ['M4 19.5h16', 'M5 15.5 9.5 11l3.5 3 6-6.5', 'M15 7.5h4v4'],
+  metricas: ['M5.5 20v-8M10.5 20V5M15.5 20v-6M20 20V9', 'M3.5 20h17'],
+  ajustes: ['M4 7h8.5M17.5 7H20M4 17h2.5M11.5 17H20', c(15, 7, 2.3), c(9, 17, 2.3)],
+  salir: ['M14 4.5h3.5A1.5 1.5 0 0 1 19 6v12a1.5 1.5 0 0 1-1.5 1.5H14', 'M9.5 16 5.5 12l4-4M5.5 12H15'],
+  mas: [c(6, 12, 0.6), c(12, 12, 0.6), c(18, 12, 0.6)],
+  colapsar: ['M5.5 4.5h13A1.5 1.5 0 0 1 20 6v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V6a1.5 1.5 0 0 1 1.5-1.5z', 'M9.5 4.5v15', 'M15.5 9.5 13 12l2.5 2.5'],
+  enlace: ['M10 14a3.5 3.5 0 0 0 5 0l3-3a3.5 3.5 0 0 0-5-5l-1 1', 'M14 10a3.5 3.5 0 0 0-5 0l-3 3a3.5 3.5 0 0 0 5 5l1-1'],
+  flecha: ['M5 12h14M13.5 6.5 19 12l-5.5 5.5'],
+  lugar: ['M12 20.5s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0c0 4.9-6.5 10.5-6.5 10.5z', c(12, 10, 2.3)],
+  reloj: [c(12, 12, 8.5), 'M12 7.5V12l3 2'],
+  cerrar: ['M6.5 6.5l11 11M17.5 6.5l-11 11'],
+} as const;
+
+export type NombreIcono = keyof typeof TRAZOS;
+
+@Component({
+  selector: 'app-icono',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+      @for (d of trazos(); track $index) { <path [attr.d]="d" /> }
+    </svg>
+  `,
+  styles: `
+    :host { display: inline-flex; flex: none; width: 1.25rem; height: 1.25rem; }
+    svg { width: 100%; height: 100%; }
+  `,
+})
+export class Icono {
+  readonly nombre = input.required<NombreIcono>();
+  protected readonly trazos = computed(() => TRAZOS[this.nombre()]);
+}

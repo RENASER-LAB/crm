@@ -80,9 +80,9 @@ describe('Sesion del panel', () => {
 describe('Login · a donde volver', () => {
   it('solo rutas internas: nada de sacar a nadie a otro sitio', () => {
     expect(destinoSeguro('/asistentes')).toBe('/asistentes');
-    expect(destinoSeguro('https://malo.example')).toBe('/eventos');
-    expect(destinoSeguro('//malo.example')).toBe('/eventos');
-    expect(destinoSeguro('/login')).toBe('/eventos');
-    expect(destinoSeguro(undefined)).toBe('/eventos');
+    expect(destinoSeguro('https://malo.example')).toBe('/inicio');
+    expect(destinoSeguro('//malo.example')).toBe('/inicio');
+    expect(destinoSeguro('/login')).toBe('/inicio');
+    expect(destinoSeguro(undefined)).toBe('/inicio');
   });
 });

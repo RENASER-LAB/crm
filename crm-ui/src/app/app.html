@@ -7,45 +7,106 @@
   </div>
 }
 
-@if (!fullscreen()) {
-  <header class="topbar">
-    <a class="marca" routerLink="/asistentes">
-      <span class="marca-icono" aria-hidden="true">R</span>
-      <span class="marca-texto">Renaser <b>CRM</b></span>
-    </a>
-
-    <nav>
-      <a routerLink="/eventos" routerLinkActive="active">Eventos</a>
-      <a routerLink="/asistentes" routerLinkActive="active">Asistentes</a>
-      <a routerLink="/conversaciones" routerLinkActive="active">
-        Conversaciones
-        @if (atencion.total() > 0) {
-          <span class="alerta" [attr.aria-label]="atencion.total() + ' necesitan a una persona'">{{ atencion.total() }}</span>
+<!-- Un único router-outlet que nunca se desmonta: si cambiara de sitio al pasar de la consola
+     a una pantalla completa, la página se construiría dos veces (y el escáner abriría la cámara
+     dos veces). Lo que aparece y desaparece es la carcasa de alrededor. -->
+<div class="consola" [class.colapsada]="colapsado()" [class.sin-carcasa]="fullscreen()">
+  @if (!fullscreen()) {
+    <aside class="lateral" aria-label="Menú de la consola">
+      <a class="marca" routerLink="/inicio" [attr.title]="colapsado() ? apariencia.apariencia().nombre : null">
+        @if (apariencia.apariencia().logo; as logo) {
+          <img class="marca-logo" [src]="logo" alt="" />
+        } @else {
+          <span class="marca-icono" aria-hidden="true">{{ apariencia.inicial() }}</span>
         }
+        <span class="marca-texto">{{ apariencia.apariencia().nombre }} <b>CRM</b></span>
       </a>
-      <a routerLink="/interesados" routerLinkActive="active">Interesados</a>
-      <a routerLink="/bot" routerLinkActive="active">Bot</a>
-      <a routerLink="/metricas" routerLinkActive="active">Métricas</a>
-      <a routerLink="/kpis" routerLinkActive="active">KPIs</a>
-      <a routerLink="/escaner" routerLinkActive="active" class="puerta">Escáner</a>
-      <a routerLink="/ajustes" routerLinkActive="active">Ajustes</a>
-      @if (sesion.activa()) {
-        <button type="button" class="salir" (click)="sesion.salir()">Salir</button>
-      }
-    </nav>
 
-    <label class="selector">
-      <span class="sr-only">Evento</span>
-      <select [value]="eventoId() ?? ''" (change)="elegirEvento($any($event.target).value)">
-        <option value="">Todos los eventos</option>
-        @for (e of eventos.value(); track e.id) {
-          <option [value]="e.id">{{ e.nombre }}</option>
+      <nav class="menu" aria-label="Principal">
+        @for (s of secciones; track s.id) {
+          <div class="grupo">
+            @if (s.titulo) {
+              <p class="grupo-titulo">{{ s.titulo }}</p>
+            }
+            <ul>
+              @for (i of s.items; track i.ruta) {
+                <li>
+                  <a [routerLink]="i.ruta" routerLinkActive="activo" ariaCurrentWhenActive="page"
+                     [class.puerta]="i.puerta" [attr.title]="colapsado() ? i.etiqueta : null">
+                    <app-icono [nombre]="i.icono" />
+                    <span class="texto">{{ i.etiqueta }}</span>
+                    @if (i.aviso === 'atencion' && atencion.total() > 0) {
+                      <span class="alerta" [attr.aria-label]="atencion.total() + ' necesitan a una persona'">{{ atencion.total() }}</span>
+                    }
+                  </a>
+                </li>
+              }
+            </ul>
+          </div>
         }
-      </select>
-    </label>
-  </header>
-}
+      </nav>
 
-<main id="contenido" [class.fullscreen]="fullscreen()">
-  <router-outlet />
-</main>
+      <div class="lateral-pie">
+        <a [routerLink]="ajustes.ruta" routerLinkActive="activo" ariaCurrentWhenActive="page"
+           [attr.title]="colapsado() ? ajustes.etiqueta : null">
+          <app-icono [nombre]="ajustes.icono" />
+          <span class="texto">{{ ajustes.etiqueta }}</span>
+        </a>
+        <button type="button" class="colapsar" (click)="alternarLateral()" [attr.aria-pressed]="colapsado()"
+                [attr.title]="colapsado() ? 'Mostrar el menú completo' : null">
+          <app-icono nombre="colapsar" />
+          <span class="texto">Solo iconos</span>
+        </button>
+      </div>
+    </aside>
+  }
+
+  <div class="area">
+    @if (!fullscreen()) {
+      <header class="barra">
+        <a class="marca marca-movil" routerLink="/inicio">
+          @if (apariencia.apariencia().logo; as logo) {
+            <img class="marca-logo" [src]="logo" alt="" />
+          } @else {
+            <span class="marca-icono" aria-hidden="true">{{ apariencia.inicial() }}</span>
+          }
+          <span class="marca-texto">{{ apariencia.apariencia().nombre }}</span>
+        </a>
+
+        @if (migas().length) {
+          <p class="migas">
+            @for (m of migas(); track m; let ultima = $last) {
+              <span [class.actual]="ultima">{{ m }}</span>
+              @if (!ultima) { <span class="sep" aria-hidden="true">/</span> }
+            }
+          </p>
+        }
+
+        <label class="selector">
+          <span class="sr-only">Evento</span>
+          <select [value]="eventoId() ?? ''" (change)="elegirEvento($any($event.target).value)">
+            <option value="">Todos los eventos</option>
+            @for (e of eventos(); track e.id) {
+              <option [value]="e.id">{{ e.nombre }}</option>
+            }
+          </select>
+        </label>
+
+        @if (sesion.activa()) {
+          <button type="button" class="salir con-icono" (click)="sesion.salir()">
+            <app-icono nombre="salir" />
+            <span>Salir</span>
+          </button>
+        }
+      </header>
+    }
+
+    <main id="contenido" [class.fullscreen]="fullscreen()">
+      <router-outlet />
+    </main>
+  </div>
+
+  @if (!fullscreen()) {
+    <app-menu-movil [url]="url()" />
+  }
+</div>
