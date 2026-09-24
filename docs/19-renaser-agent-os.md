@@ -18,9 +18,9 @@ Categorías tomadas de las páginas oficiales de HighLevel (ver §9). Prioridad:
 
 | Categoría GHL | Qué ya existe en RENASER | Qué falta | Prioridad |
 |---|---|---|---|
-| **Contactos** | Asistentes: tabla `asistente` (V1), `/asistentes` y `/asistentes/:id` (`AsistenteController`, reenviar QR). Interesados: tabla `interesado` (V12) con temperatura FRIO/TIBIO/CALIENTE que solo sube, `/interesados` (`Interesados`, `InteresadosAdminController`). | Ficha única de persona (hoy asistente e interesado son filas distintas por teléfono), etiquetas, notas del equipo, historial de eventos por persona. | 🟠 |
-| **Conversaciones** | Webhook → inbox → `InboundDespachador`; capa determinista `MenuDelBot` (menú, botones, respuestas configurables de `bot_menu`/`bot_respuesta`, V11, editables en `/bot`); agente LangGraph para lo demás; `/conversaciones` con filtro «Solo las que necesitan respuesta» (*Responder*, *Pasado al equipo*). | **Responder desde la consola** (hoy `ConversacionesController` es solo lectura, aunque `OrigenEnvio.CONSOLA` ya existe), asignar a una persona, aviso de «sin responder». | 🔴 |
-| **Oportunidades / Pipeline** | Solo el **embudo de KPIs** (`KpisService`: conversaciones → interesados → inscritos → confirmados → asistieron) y el kanban de solo lectura de `/eventos/:id/tablero`. | No hay pipeline de ventas: ni oportunidad, ni etapa movible, ni valor, ni dueño. Tiene sentido cuando haya algo que se venda (programas pagados). | 🟡 |
+| **Contactos** | Asistentes: tabla `asistente` (V1), `/asistentes` y `/asistentes/:id` (`AsistenteController`, reenviar QR). Interesados: tabla `interesado` (V12) con temperatura FRIO/TIBIO/CALIENTE que solo sube, `/interesados` (`Interesados`, `InteresadosAdminController`). **Fase 2:** `/contactos` (una fila por teléfono) y ficha 360 `/contactos/:id` con eventos, entradas, interés, mensajes, historia, etiquetas y notas (`contacto_etiqueta`, `contacto_nota`, V14; ver §2.1). | Campos personalizados, importar/exportar, fusionar duplicados con otro número. | ✅ base |
+| **Conversaciones** | Webhook → inbox → `InboundDespachador`; capa determinista `MenuDelBot` (menú, botones, respuestas configurables de `bot_menu`/`bot_respuesta`, V11, editables en `/bot`); agente LangGraph para lo demás; `/conversaciones` con filtro «Solo las que necesitan respuesta» (*Responder*, *Pasado al equipo*). **Fase 2:** vistas con conteos y filtros por evento, quién escribió último (persona/bot/equipo), ventana, temperatura y etiqueta, todo en la URL (§2.1). | **Responder desde la consola** (hoy `ConversacionesController` es solo lectura, aunque `OrigenEnvio.CONSOLA` ya existe), asignar a una persona, aviso de «sin responder». | 🔴 |
+| **Oportunidades / Pipeline** | Solo el **embudo de KPIs** (`KpisService`: conversaciones → interesados → inscritos → confirmados → asistieron) y el kanban de solo lectura de `/eventos/:id/tablero`. **Fase 2:** `/oportunidades` por evento, derivado (Nuevo → Interesado → Inscrito → Confirmado → Asistió, más Perdido); solo «Perdido» se marca a mano (`oportunidad_etapa`, V14). | Valor, dueño y etapas propias: cuando haya algo que se venda (programas pagados). | 🟡 |
 | **Calendarios / Eventos** | `evento`, `dia_evento`, `inscripcion_dia` (V1, V8), `/eventos` (crear/editar, días, dirección, «Lo que el bot sabe» en `evento_info`), un día con inscritos no se mueve. | Reprogramar con inscritos y avisar (`cambio_evento` en revisión en Meta). Citas 1:1 no aplican hoy. | 🟡 |
 | **Automatización** | Agenda fija por evento (`scheduling/`, `envio_programado`, confirmación, recordatorios, QR, encuesta); bot; inscripción por WhatsApp (`InscripcionPorWhatsApp`, V10, flag `evento.inscripcion_whatsapp`); recordatorio único de inscripción a medias (V12). Motor de flujos personalizables **aparcado** en la rama `flujo-personalizado-wip` (su migración choca con V11 de `main`; tiene que pasar a V13+). | Flujos editables por el equipo; disparadores externos (formularios, pagos). | 🟠 |
 | **Marketing** | Plantillas de Meta sincronizadas (`SincronizadorPlantillas`, tabla `plantilla`): 5 aprobadas, 3 en revisión (docs/17). | **No hay campañas** ni difusión masiva. Y está bien así por ahora (ver §6, fase 3). | ⚪ |
@@ -29,6 +29,34 @@ Categorías tomadas de las páginas oficiales de HighLevel (ver §9). Prioridad:
 | **Reputación** | Encuesta post-evento (plantilla `encuesta_post_evento`, `FlowRespondido`, tabla `feedback` V3); grafo `feedback` en el agente que escribe `vault/resumenes/<slug>/<fecha>.md`. | Nada en Spring llama hoy a `/agent/feedback/resumen`; el resumen no se ve en la consola. Reseñas públicas no aplican. | 🟠 |
 | **Reportes** | `/kpis` (`/api/admin/kpis`: embudo, bot, salud del canal, serie diaria) y `/metricas` (pantalla para la sala). | Lectura en lenguaje natural («¿qué pasó esta semana?»), comparativo entre eventos. | 🟠 |
 | **Consentimiento / cumplimiento** | `consentimiento` con texto y versión (V1), `supresion_global` por teléfono, BAJA determinista (`TextoBaja` → `AsistenteSolicitoBaja`), `PolicyGateImpl` con 6 pasos y rechazo auditado (`MotivoDecision`), tope diario, tope de 30 respuestas/día, ventana de 24 h. | Consentimiento **por categoría** (hoy es uno solo, sin categoría): requisito antes de cualquier mensaje comercial. | 🔴 antes de fase 3 |
+
+### 2.1 Fase 2: contactos, filtros por chat y oportunidades
+
+- **Una persona es un teléfono** (`telefono_normalizado`, E.164), igual que la supresión. Asistente
+  e interesado siguen siendo filas por evento; `IndiceContactos` las junta en memoria por teléfono.
+- **Clave estable de la ficha:** `/contactos/:id` usa un UUID v3 calculado del teléfono
+  (`IndiceContactos.idDe`). No hay que guardarlo en ninguna tabla, no cambia al inscribirse en otro
+  evento y no pone el número en la URL, el historial ni los logs de Caddy. La API acepta además el
+  id de un asistente, interesado o conversación y responde con el id del contacto (la consola
+  corrige la URL), así cualquier lista enlaza con lo que ya tiene.
+- **Conversaciones:** `GET /api/conversaciones` suma `eventoId`, `atencion`
+  (`RESPONDER`/`PASADO_AL_EQUIPO`/`CUALQUIERA`), `sinLeer`, `ultimo` (`PERSONA`/`BOT`/`EQUIPO`),
+  `ventana` (`ABIERTA`/`CERRADA`), `temperatura` y `etiqueta`; `pendientes=true` sigue valiendo. Los
+  `conteos` son por faceta (cada chip se cuenta con los demás filtros puestos). «El equipo» es un
+  saliente cuyo `whatsapp_outbox.origen` es `CONSOLA` (unido por `provider_message_id`); lo demás
+  que salió es «el bot» (incluye la agenda). URL de la consola:
+  `/conversaciones?vista=pendientes&evento=<id>&ultimo=PERSONA&etiqueta=vip`.
+- **Contactos:** `GET /api/admin/contactos` (`q`, `eventoId`, `etapa`, `etiqueta`, `temperatura`),
+  `GET /api/admin/contactos/{clave}`, `GET /api/admin/contactos/etiquetas`,
+  `POST|DELETE /api/admin/contactos/{clave}/etiquetas[/{etiqueta}]`,
+  `POST|DELETE /api/admin/contactos/{clave}/notas[/{notaId}]`. Etiquetas en minúsculas, ≤ 40,
+  letras/números/espacios/guiones; notas ≤ 2000.
+- **Oportunidades:** `GET /api/admin/oportunidades?eventoId=`,
+  `PUT|DELETE /api/admin/oportunidades/{clave}/eventos/{eventoId}/perdido`. La etapa se deriva
+  (`EtapaOportunidad.derivar`): manual → baja/supresión → estado del asistente → temperatura. Quien
+  escribió sin elegir evento no aparece en ningún tablero (sí en Contactos, como «Nuevo»).
+- Todo lo de `/api/admin/*` va detrás de `RENASER_GESTION_EVENTOS` y del `basic_auth` de Caddy,
+  como Interesados. Las listas enmascaran el teléfono; la ficha lo muestra completo.
 
 ## 3. 30X → RENASER
 
@@ -95,7 +123,7 @@ flowchart LR
 | Ventana de 24 h | Fuera de ella solo plantillas aprobadas. La IA no puede «saltarse» esto: es el paso 4 del gate. |
 | BAJA determinista | Sigue siendo la palabra `BAJA` (`TextoBaja`); el modelo nunca da de baja por interpretación. |
 | Flags por evento | Cada capacidad nueva nace apagada por evento, como `inscripcion_whatsapp` (V10). |
-| Migraciones aditivas | Solo `ADD COLUMN` con default y tablas nuevas, portables a H2 (sin jsonb, como V1). Siguiente número libre: V13. La rama `flujo-personalizado-wip` debe renumerarse antes de volver. |
+| Migraciones aditivas | Solo `ADD COLUMN` con default y tablas nuevas, portables a H2 (sin jsonb, como V1). V13 es de los flujos del bot, V14 de contactos (etiquetas, notas, etapa manual); siguiente libre: V15. La rama `flujo-personalizado-wip` debe renumerarse antes de volver. |
 | Despliegue | `desplegar.yml`: pruebas (Angular, Maven, `pytest` del agente) → ECR → SSM con vuelta atrás automática. El agente va después del CRM y con `continue-on-error`: si cae, Spring responde con el texto de respaldo. |
 | Presupuesto de latencia | Atención WhatsApp: una llamada al modelo por mensaje, modelo 3.5 s < grafo 4.5 s < Spring 5 s. Los subgrafos de consola no tienen ese límite, pero no comparten ruta con el bot. |
 
