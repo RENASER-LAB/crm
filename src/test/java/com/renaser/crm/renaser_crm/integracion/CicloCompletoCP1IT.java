@@ -144,7 +144,10 @@ class CicloCompletoCP1IT extends PruebaDeIntegracion {
 
         worker.despachar();
 
-        assertThat(grabador.plantillasEnOrden()).contains("confirmacion_registro");
+        // El canal de esta prueba da todas las plantillas por aprobadas, así que sale la
+        // confirmación con otro tono (confirmacion_inscripcion) en lugar de la de siempre: la fila
+        // de agenda sigue siendo confirmacion_registro y es la que queda ENVIADA.
+        assertThat(grabador.plantillasEnOrden()).contains("confirmacion_inscripcion");
         assertThat(estadoDe("confirmacion_registro")).isEqualTo(EstadoEnvio.ENVIADO);
     }
 
