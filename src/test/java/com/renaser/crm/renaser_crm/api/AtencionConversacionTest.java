@@ -37,6 +37,13 @@ class AtencionConversacionTest {
                 saliente("Sí, en el sótano", "DELIVERED")))).isNull();
     }
 
+    /** Lo que se contesta desde la consola sale como ACEPTADO: ya cuenta, antes del webhook. */
+    @Test
+    void unaRespuestaDesdeLaConsolaRecienAceptadaApagaElAviso() {
+        assertThat(consultas.atencion(List.of(entrante("¿hay estacionamiento?"), saliente(FALLBACK, "READ"),
+                saliente("Te llamo en 5 minutos 📞", "ACEPTADO")))).isNull();
+    }
+
     @Test
     void unaRespuestaQueNoSalioNoCuentaComoRespuesta() {
         assertThat(consultas.atencion(List.of(entrante("hola"), saliente("Hola", "RECHAZADO")))).isEqualTo("RESPONDER");

@@ -8,7 +8,11 @@ public enum OrigenEnvio {
     AGENTE,
     /** Respuesta fija cuando el agente no contesta o pide handoff. */
     FALLBACK,
-    /** Acción de un humano desde la consola de P3. */
+    /**
+     * Acción de un humano desde la consola de P3. Con texto libre es alguien del equipo contestando
+     * en {@code /conversaciones}, y el gate lo trata como una respuesta (como {@link #MENU}); con
+     * plantilla es escribir en frío y sigue las reglas de los envíos nuestros.
+     */
     CONSOLA,
     /**
      * Algo que la propia persona pidió —su entrada otra vez— y sale por la agenda. Responde a

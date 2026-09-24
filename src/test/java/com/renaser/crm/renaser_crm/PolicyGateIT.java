@@ -272,6 +272,66 @@ class PolicyGateIT extends PruebaDeIntegracion {
                 .motivo()).isEqualTo(MotivoDecision.TOPE_DIARIO);
     }
 
+    /**
+     * Alguien del equipo contesta desde /conversaciones: es una respuesta, no un envío nuestro.
+     * Sale aunque la agenda haya gastado el tope y cuenta en el de respuestas.
+     */
+    @Test
+    void laConsolaQueContestaEsUnaRespuestaYNoGastaElTope() {
+        conConsentimiento();  // tope_mensajes_dia = 2
+        nosEscribio();
+        gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.AGENDA, null));
+        gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.AGENDA, null));
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "Te llamo en 5 minutos", OrigenEnvio.CONSOLA, null))
+                .esAutorizado()).isTrue();
+        assertThat(auditorias.findByAccionAndClaveOrderByOcurridoEnDesc(Acciones.RESPUESTA_AUTORIZADA, TELEFONO))
+                .hasSize(1);
+        // Una plantilla desde la consola sí es escribir en frío: sigue con el tope de siempre.
+        assertThat(gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.CONSOLA, null))
+                .motivo()).isEqualTo(MotivoDecision.TOPE_DIARIO);
+    }
+
+    @Test
+    void laConsolaLeContestaAQuienTodaviaNoEsAsistenteSoloConTexto() {
+        nosEscribio();
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "¡Hola! Soy Rosa del equipo", OrigenEnvio.CONSOLA, null))
+                .esAutorizado()).isTrue();
+        assertThat(gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.CONSOLA, null))
+                .motivo()).isEqualTo(MotivoDecision.ASISTENTE_DESCONOCIDO);
+    }
+
+    @Test
+    void laConsolaRespetaLaBaja() {
+        nosEscribio();
+        supresiones.save(new SupresionGlobal(TELEFONO, "SOLICITUD_USUARIO", "WHATSAPP", reloj.instant()));
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "Hola", OrigenEnvio.CONSOLA, null))
+                .resultado()).isEqualTo(Decision.Resultado.SUPRIMIDO);
+    }
+
+    /** Sin conversación no hay ventana: una persona tampoco puede escribirle texto en frío. */
+    @Test
+    void laConsolaSinVentanaNoSale() {
+        conConsentimiento();
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "Hola", OrigenEnvio.CONSOLA, null))
+                .motivo()).isEqualTo(MotivoDecision.VENTANA_CERRADA);
+    }
+
+    @Test
+    void laConsolaTieneElFrenoDeLasRespuestas() {
+        conConsentimiento();
+        nosEscribio();
+        for (int i = 0; i < 30; i++) {
+            gate.evaluar(SolicitudEnvio.texto(TELEFONO, "respuesta " + i, OrigenEnvio.AGENTE, null));
+        }
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "una más", OrigenEnvio.CONSOLA, null))
+                .motivo()).isEqualTo(MotivoDecision.TOPE_DIARIO);
+    }
+
     private void conConsentimiento() {
         Evento evento = crearEvento("congreso", 15, 2);
         crearDiaFuturo(evento);

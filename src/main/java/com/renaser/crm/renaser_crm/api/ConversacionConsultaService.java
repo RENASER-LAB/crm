@@ -32,8 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
  * la app de WhatsApp Business no puede instalarse sin sacar el número de la API. Los mensajes se
  * guardan bien en la base desde el primer día; lo que faltaba era poder leerlos.
  *
- * <p><b>Sólo lectura.</b> Nada de aquí envía. Responder desde la vista obliga a respetar la ventana
- * de 24 h y, fuera de ella, a usar plantillas aprobadas; eso es otra entrega.
+ * <p><b>Sólo lectura.</b> Nada de aquí envía: contestar lo hace {@link RespuestaConsola}, por el
+ * camino de salida de siempre. Lo que aquí se nota es el efecto: una respuesta de la consola que
+ * salió es un saliente más, así que apaga «Responder» y «Pasado al equipo» en {@link #atencion}.
  *
  * <p><b>Dónde vive.</b> En {@code api/}, que es la capa pública, leyendo los repositorios de
  * {@code whatsapp/} sin tocar ese paquete. Es de Persona 1 y no se escribe desde aquí.

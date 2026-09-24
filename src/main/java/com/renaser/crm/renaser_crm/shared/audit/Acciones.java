@@ -33,6 +33,11 @@ public final class Acciones {
     public static final String BOT_RESPUESTA_ACTUALIZADA = "BOT_RESPUESTA_ACTUALIZADA";
     public static final String BOT_RESPUESTA_BORRADA = "BOT_RESPUESTA_BORRADA";
     public static final String BOT_RESPUESTAS_REORDENADAS = "BOT_RESPUESTAS_REORDENADAS";
+    /**
+     * Alguien del equipo escribió a una conversación desde /conversaciones. Se audita salga o no:
+     * el motivo es el estado ({@code ENVIADO}, {@code RECHAZADO}…) y la entidad, la conversación.
+     */
+    public static final String MENSAJE_CONSOLA = "MENSAJE_CONSOLA";
 
     private Acciones() {
     }

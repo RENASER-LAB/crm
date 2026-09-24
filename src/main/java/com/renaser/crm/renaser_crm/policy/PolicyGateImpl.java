@@ -53,6 +53,15 @@ import org.springframework.stereotype.Component;
  * dejarlo sin respuesta. Para ambos siguen valiendo supresión, tope de respuestas y ventana de 24 h.
  * A un asistente conocido el menú le contesta con las mismas reglas que el agente: sin
  * consentimiento vigente, no.
+ *
+ * <p><b>La consola que escribe texto es una respuesta.</b> Una persona del equipo contestando desde
+ * {@code /conversaciones} ({@link OrigenEnvio#CONSOLA} sin plantilla) está haciendo lo mismo que el
+ * bot pero con más criterio: responde a alguien que nos escribió. Se trata como el menú —cuenta en
+ * el tope de respuestas y no en el de envíos, puede contestar a un número que todavía no es
+ * asistente, exige la ventana de 24 h abierta, y la supresión (la baja) siempre gana—. Antes
+ * contaba como envío nuestro y pedía asistente: el equipo no podía contestarle a un interesado ni
+ * a nadie cuando la agenda ya había gastado el tope del día. Una plantilla desde la consola sí es
+ * escribir en frío, y sigue las reglas de siempre: asistente con consentimiento y tope diario.
  */
 @Component
 public class PolicyGateImpl implements PolicyGate {
@@ -118,18 +127,19 @@ public class PolicyGateImpl implements PolicyGate {
         boolean inscripcion = solicitud.origen() == OrigenEnvio.INSCRIPCION && !solicitud.esPlantilla();
 
         List<Asistente> personas = asistentes.findByTelefonoNormalizado(telefono);
-        // El menú a alguien que no conocemos: le escribió al número y le contestamos qué puede
-        // pedir. Mismo hueco que la inscripción y nada más ancho: ni plantillas ni asistentes sin
-        // consentimiento.
-        boolean menuADesconocido = personas.isEmpty() && solicitud.origen() == OrigenEnvio.MENU
+        // El menú o una persona del equipo contestando a alguien que no conocemos: le escribió al
+        // número y le contestamos. Mismo hueco que la inscripción y nada más ancho: ni plantillas
+        // ni asistentes sin consentimiento.
+        boolean respuestaADesconocido = personas.isEmpty()
+                && (solicitud.origen() == OrigenEnvio.MENU || solicitud.origen() == OrigenEnvio.CONSOLA)
                 && !solicitud.esPlantilla();
-        if (personas.isEmpty() && !inscripcion && !menuADesconocido) {
+        if (personas.isEmpty() && !inscripcion && !respuestaADesconocido) {
             return rechazar(solicitud, telefono, MotivoDecision.ASISTENTE_DESCONOCIDO,
                     "El teléfono no corresponde a ningún asistente");
         }
 
         // Paso 1 — consentimiento vigente.
-        boolean consentido = inscripcion || menuADesconocido || personas.stream()
+        boolean consentido = inscripcion || respuestaADesconocido || personas.stream()
                 .filter(a -> a.getEstado() != Estado.BAJA)
                 .anyMatch(a -> consentimientos
                         .existsByAsistenteIdAndAceptadoTrueAndRevocadoEnIsNull(a.getId()));
@@ -145,8 +155,8 @@ public class PolicyGateImpl implements PolicyGate {
 
         // Paso 3 — tope de mensajes del día.
         //
-        // Cuenta aparte lo que iniciamos nosotros (agenda, consola) y lo que responde a alguien
-        // que acaba de escribir (agente, texto de respaldo, inscripción, menú). Antes contaban
+        // Cuenta aparte lo que iniciamos nosotros (agenda, plantilla desde la consola) y lo que responde a alguien
+        // que acaba de escribir (agente, texto de respaldo, inscripción, menú, texto de la consola). Antes contaban
         // juntos: el día del evento la agenda gastaba el tope y el bot dejaba de contestar a quien preguntaba
         // «¿dónde es?» — y lo contrario, charlar con el bot se comía los recordatorios.
         Instant desde = LocalDate.now(reloj.withZone(zona)).atStartOfDay(zona).toInstant();
@@ -204,13 +214,15 @@ public class PolicyGateImpl implements PolicyGate {
     }
 
     /**
-     * Responde a alguien: el agente, el texto de respaldo, algo que la persona pidió, su inscripción
-     * o el menú del bot.
+     * Responde a alguien: el agente, el texto de respaldo, algo que la persona pidió, su inscripción,
+     * el menú del bot o una persona del equipo escribiendo texto desde la consola. Una plantilla
+     * desde la consola no: eso es escribir en frío.
      */
     private static boolean esRespuesta(SolicitudEnvio solicitud) {
         return solicitud.origen() == OrigenEnvio.AGENTE || solicitud.origen() == OrigenEnvio.FALLBACK
                 || solicitud.origen() == OrigenEnvio.A_PEDIDO || solicitud.origen() == OrigenEnvio.INSCRIPCION
-                || solicitud.origen() == OrigenEnvio.MENU;
+                || solicitud.origen() == OrigenEnvio.MENU
+                || (solicitud.origen() == OrigenEnvio.CONSOLA && !solicitud.esPlantilla());
     }
 
     private int topeDiario(List<Asistente> personas) {
