@@ -1,5 +1,6 @@
 import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
 import { Sesion } from '../../core/auth/sesion';
 
 /**
@@ -14,6 +15,8 @@ import { Sesion } from '../../core/auth/sesion';
  *
  * Se refresca sola cada 12 s, en la lista y en el hilo abierto. Nada de WebSockets: para
  * cuarenta personas el sondeo es más simple de operar y más fácil de depurar.
+ *
+ * `?id=<conversación>` la abre directamente: así llega desde `/interesados`.
  */
 
 interface Resumen {
@@ -432,6 +435,9 @@ export class ConversationList {
 
   constructor() {
     void this.cargarLista();
+
+    const pedida = inject(ActivatedRoute, { optional: true })?.snapshot.queryParamMap.get('id');
+    if (pedida) this.abrir(pedida);
 
     // Sondeo. Se limpia solo cuando el componente muere: sin esto, salir de la vista
     // deja un temporizador pidiendo a la API para siempre.
