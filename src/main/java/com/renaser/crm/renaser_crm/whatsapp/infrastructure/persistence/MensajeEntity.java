@@ -88,6 +88,26 @@ public class MensajeEntity {
         return id;
     }
 
+    public DireccionMensaje getDireccion() {
+        return direccion;
+    }
+
+    public TipoMensajeCanal getTipo() {
+        return tipo;
+    }
+
+    public String getTexto() {
+        return texto;
+    }
+
+    public String getEstado() {
+        return estado;
+    }
+
+    public Instant getCreadoEn() {
+        return creadoEn;
+    }
+
     public void setProviderMessageId(String providerMessageId) {
         this.providerMessageId = providerMessageId;
     }

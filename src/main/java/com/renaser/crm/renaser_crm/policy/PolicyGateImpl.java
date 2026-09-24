@@ -45,6 +45,14 @@ import org.springframework.stereotype.Component;
  * <p>El tope diario (paso 3) se cuenta sobre {@code auditoria}: como el gate es el único punto de
  * salida, cada autorización deja fila y contar esas filas equivale a contar mensajes. Así P2 no lee
  * las tablas de envío de P1.
+ *
+ * <p><b>A quién puede contestar sin que sea asistente todavía.</b> Solo a quien acaba de escribir y
+ * solo con texto o botones —nunca con plantilla, que es lo que serviría para escribirle en frío—:
+ * la inscripción por WhatsApp ({@link OrigenEnvio#INSCRIPCION}) y el menú del bot
+ * ({@link OrigenEnvio#MENU}), que a un número desconocido le enseña qué puede pedir en vez de
+ * dejarlo sin respuesta. Para ambos siguen valiendo supresión, tope de respuestas y ventana de 24 h.
+ * A un asistente conocido el menú le contesta con las mismas reglas que el agente: sin
+ * consentimiento vigente, no.
  */
 @Component
 public class PolicyGateImpl implements PolicyGate {
@@ -110,13 +118,18 @@ public class PolicyGateImpl implements PolicyGate {
         boolean inscripcion = solicitud.origen() == OrigenEnvio.INSCRIPCION && !solicitud.esPlantilla();
 
         List<Asistente> personas = asistentes.findByTelefonoNormalizado(telefono);
-        if (personas.isEmpty() && !inscripcion) {
+        // El menú a alguien que no conocemos: le escribió al número y le contestamos qué puede
+        // pedir. Mismo hueco que la inscripción y nada más ancho: ni plantillas ni asistentes sin
+        // consentimiento.
+        boolean menuADesconocido = personas.isEmpty() && solicitud.origen() == OrigenEnvio.MENU
+                && !solicitud.esPlantilla();
+        if (personas.isEmpty() && !inscripcion && !menuADesconocido) {
             return rechazar(solicitud, telefono, MotivoDecision.ASISTENTE_DESCONOCIDO,
                     "El teléfono no corresponde a ningún asistente");
         }
 
         // Paso 1 — consentimiento vigente.
-        boolean consentido = inscripcion || personas.stream()
+        boolean consentido = inscripcion || menuADesconocido || personas.stream()
                 .filter(a -> a.getEstado() != Estado.BAJA)
                 .anyMatch(a -> consentimientos
                         .existsByAsistenteIdAndAceptadoTrueAndRevocadoEnIsNull(a.getId()));
@@ -133,8 +146,8 @@ public class PolicyGateImpl implements PolicyGate {
         // Paso 3 — tope de mensajes del día.
         //
         // Cuenta aparte lo que iniciamos nosotros (agenda, consola) y lo que responde a alguien
-        // que acaba de escribir (agente, texto de respaldo). Antes contaban juntos: el día del
-        // evento la agenda gastaba el tope y el bot dejaba de contestar a quien preguntaba
+        // que acaba de escribir (agente, texto de respaldo, inscripción, menú). Antes contaban
+        // juntos: el día del evento la agenda gastaba el tope y el bot dejaba de contestar a quien preguntaba
         // «¿dónde es?» — y lo contrario, charlar con el bot se comía los recordatorios.
         Instant desde = LocalDate.now(reloj.withZone(zona)).atStartOfDay(zona).toInstant();
         Instant hasta = desde.plusSeconds(86_400L);
@@ -190,10 +203,14 @@ public class PolicyGateImpl implements PolicyGate {
         return Decision.autorizado();
     }
 
-    /** Responde a alguien: el agente, el texto de respaldo, algo que la persona pidió o su inscripción. */
+    /**
+     * Responde a alguien: el agente, el texto de respaldo, algo que la persona pidió, su inscripción
+     * o el menú del bot.
+     */
     private static boolean esRespuesta(SolicitudEnvio solicitud) {
         return solicitud.origen() == OrigenEnvio.AGENTE || solicitud.origen() == OrigenEnvio.FALLBACK
-                || solicitud.origen() == OrigenEnvio.A_PEDIDO || solicitud.origen() == OrigenEnvio.INSCRIPCION;
+                || solicitud.origen() == OrigenEnvio.A_PEDIDO || solicitud.origen() == OrigenEnvio.INSCRIPCION
+                || solicitud.origen() == OrigenEnvio.MENU;
     }
 
     private int topeDiario(List<Asistente> personas) {
