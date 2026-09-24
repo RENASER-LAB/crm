@@ -44,4 +44,26 @@ public interface AgentClient {
             AsistenteEquipo.PeticionRedaccion peticion) {
         return Optional.empty();
     }
+
+    /**
+     * Los textos de los flujos sugeridos de un evento (la estructura la arma Spring). <b>No guarda
+     * nada.</b> Vacío: quien llama usa sus plantillas.
+     *
+     * @return vacío si el agente está caído, tarda demasiado o responde fuera del contrato. Nunca
+     *         lanza.
+     */
+    default Optional<AsistenteEquipo.FlujosRedactados> redactarFlujos(AsistenteEquipo.PeticionFlujos peticion) {
+        return Optional.empty();
+    }
+
+    /**
+     * El último intento antes de pasar al equipo: una respuesta con los datos del evento que van en
+     * la petición. Mismo presupuesto de 5 s que {@link #invoke}.
+     *
+     * @return vacío si el agente está caído o responde fuera del contrato (entonces, como un
+     *         handoff). Nunca lanza.
+     */
+    default Optional<RespuestaConContexto.Resultado> responderConContexto(RespuestaConContexto.Peticion peticion) {
+        return Optional.empty();
+    }
 }

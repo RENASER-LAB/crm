@@ -31,12 +31,20 @@ public interface ProximosEventosSource {
     /**
      * @param dias            los que aún no terminaron, en orden; el primero es «cuándo es»
      * @param ultimoDia       el último día del evento, haya pasado o no (para decir «fue el…»)
+     * @param respuestaIa     si nada coincide, intentar una respuesta con IA antes de pasar al
+     *                        equipo (interruptor por evento, V13; apagado por defecto)
      */
     record EventoProximo(UUID id, String slug, String nombre, String sede, boolean inscripcionWhatsapp,
-                         List<Dia> dias, LocalDate ultimoDia) {
+                         List<Dia> dias, LocalDate ultimoDia, boolean respuestaIa) {
 
         public EventoProximo {
             dias = dias == null ? List.of() : List.copyOf(dias);
+        }
+
+        /** Sin respuesta con IA (la forma de antes de V13). */
+        public EventoProximo(UUID id, String slug, String nombre, String sede, boolean inscripcionWhatsapp,
+                             List<Dia> dias, LocalDate ultimoDia) {
+            this(id, slug, nombre, sede, inscripcionWhatsapp, dias, ultimoDia, false);
         }
 
         public Optional<Dia> primerDia() {

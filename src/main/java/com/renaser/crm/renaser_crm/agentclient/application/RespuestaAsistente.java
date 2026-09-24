@@ -40,6 +40,17 @@ public final class RespuestaAsistente {
                 && r.botones().stream().allMatch(RespuestaAsistente::botonValido);
     }
 
+    /** Cada flujo con clave y de 1 a 3 pasos no vacíos de hasta 600 caracteres. */
+    public static boolean cumpleContrato(AsistenteEquipo.FlujosRedactados r) {
+        if (r == null || r.flujos().isEmpty() || r.flujos().size() > AsistenteEquipo.MAX_FLUJOS) {
+            return false;
+        }
+        return r.flujos().stream().allMatch(f -> f != null && f.clave() != null && !f.clave().isBlank()
+                && !f.pasos().isEmpty() && f.pasos().size() <= AsistenteEquipo.MAX_PASOS_FLUJO
+                && f.pasos().stream().allMatch(p -> lleno(p, AsistenteEquipo.MAX_PASO))
+                && f.disparadores().size() <= AsistenteEquipo.MAX_DISPARADORES);
+    }
+
     private static boolean botonValido(BotonSugerido b) {
         return b != null && lleno(b.titulo(), AsistenteEquipo.MAX_TITULO_BOTON)
                 && b.accion() != null && ACCIONES_SUGERIBLES.contains(b.accion());

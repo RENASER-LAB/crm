@@ -41,6 +41,14 @@ public class RespuestaDelBot extends EntidadBase {
     @Column(nullable = false)
     private int orden;
 
+    /** Sale como opción en la tarjeta del evento: es la puerta de entrada de un flujo (V13). */
+    @Column(nullable = false)
+    private boolean inicio;
+
+    /** Sugerida por la consola y todavía sin revisar: nace apagada (V13). Activarla la quita. */
+    @Column(nullable = false)
+    private boolean borrador;
+
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn;
 
@@ -66,12 +74,27 @@ public class RespuestaDelBot extends EntidadBase {
         this.texto = texto;
         this.botones = botones;
         this.activo = activo;
+        if (activo) {
+            this.borrador = false;
+        }
         this.actualizadoEn = ahora;
     }
 
     void activar(boolean activo, Instant ahora) {
         this.activo = activo;
+        if (activo) {
+            this.borrador = false;
+        }
         this.actualizadoEn = ahora;
+    }
+
+    void marcarInicio(boolean inicio) {
+        this.inicio = inicio;
+    }
+
+    void marcarBorrador() {
+        this.borrador = true;
+        this.activo = false;
     }
 
     void ordenar(int orden) {
@@ -104,6 +127,14 @@ public class RespuestaDelBot extends EntidadBase {
 
     public int getOrden() {
         return orden;
+    }
+
+    public boolean isInicio() {
+        return inicio;
+    }
+
+    public boolean isBorrador() {
+        return borrador;
     }
 
     public Instant getCreadoEn() {

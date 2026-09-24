@@ -13,8 +13,9 @@ import java.util.UUID;
  *
  * @param rango  lo que de verdad se consultó (con los valores por defecto ya aplicados)
  * @param serie  un punto por día del rango, también los días sin nada
+ * @param flujos por qué flujo del bot entra la gente y cuántos llegan a «Inscribirme» (V13)
  */
-public record KpisResponse(Rango rango, Embudo embudo, Bot bot, Canal canal, List<Dia> serie) {
+public record KpisResponse(Rango rango, Embudo embudo, Bot bot, Canal canal, List<Dia> serie, Flujos flujos) {
 
     /** Fechas en la zona del CRM (America/Lima), ambas incluidas. */
     public record Rango(LocalDate desde, LocalDate hasta, UUID eventoId, String zona) {
@@ -79,5 +80,23 @@ public record KpisResponse(Rango rango, Embudo embudo, Bot bot, Canal canal, Lis
     }
 
     public record Dia(LocalDate fecha, long inscritos, long conversaciones) {
+    }
+
+    /**
+     * Los flujos de los eventos (respuestas de entrada) y la ayuda cuando nada coincidía.
+     *
+     * @param porFlujo        los más abiertos primero
+     * @param iaRespondio     veces que la IA respondió con los datos del evento
+     * @param iaNoSupo        veces que la IA lo intentó y pasó al equipo
+     * @param flujosOfrecidos veces que, tras varios mensajes sin coincidencia, se ofrecieron los flujos
+     */
+    public record Flujos(List<Flujo> porFlujo, long iaRespondio, long iaNoSupo, long flujosOfrecidos) {
+    }
+
+    /**
+     * @param personas      teléfonos distintos que abrieron el flujo en el rango
+     * @param inscribirme   de esas personas, cuántas tocaron «Inscribirme» de ese evento después
+     */
+    public record Flujo(String respuestaId, String titulo, long personas, long inscribirme) {
     }
 }

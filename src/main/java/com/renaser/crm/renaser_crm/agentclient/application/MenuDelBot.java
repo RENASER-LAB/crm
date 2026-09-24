@@ -11,6 +11,7 @@ import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -30,6 +31,7 @@ import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.ProximosEventosSource;
 import com.renaser.crm.renaser_crm.shared.ports.ProximosEventosSource.EventoProximo;
+import com.renaser.crm.renaser_crm.shared.ports.RecorridoBot;
 import com.renaser.crm.renaser_crm.shared.ports.RespuestasBotSource;
 import com.renaser.crm.renaser_crm.shared.ports.RespuestasBotSource.Accion;
 import com.renaser.crm.renaser_crm.shared.ports.RespuestasBotSource.Boton;
@@ -54,6 +56,11 @@ import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
  *   número desconocido     -> el menú (una vez cada 10 min, no a cada mensaje)
  *   lo demás               -> no es mío: sigue el agente
  * </pre>
+ *
+ * <p><b>Flujos por evento (V13).</b> Las respuestas de un evento marcadas «entrada» son sus flujos:
+ * salen como lista en la tarjeta del evento, y el primer evento próximo que los tiene se destaca
+ * con ⭐ al principio del menú. Un evento sin entradas activas se ve exactamente como antes. Quién
+ * abre qué flujo y quién toca «Inscribirme» se anota en {@link RecorridoBot} para /kpis.
  *
  * <p><b>Por qué no lo decide el modelo.</b> Lo que el equipo dejó escrito tiene que salir tal cual,
  * sin depender de cómo se interpretó una frase, y sin gastar una llamada al agente. Y un número que
@@ -96,7 +103,26 @@ public class MenuDelBot {
     private final Clock reloj;
     private final String baseEntrada;
     private final InteresadosSink interesados;
+    private final RecorridoBot recorrido;
 
+    /** Sin recorrido (lo de antes de V13): no anota flujos ni rachas. */
+    public MenuDelBot(ObjectProvider<RespuestasBotSource> respuestas,
+                      MessagingContextSource contextos,
+                      ProximosEventosSource proximos,
+                      EventoInfoSource infoEventos,
+                      InscripcionPorChat inscripcion,
+                      MensajeriaSaliente mensajeria,
+                      HistorialSaliente historial,
+                      ApplicationEventPublisher eventos,
+                      AgenteProperties propiedades,
+                      Clock reloj,
+                      String baseEntrada,
+                      InteresadosSink interesados) {
+        this(respuestas, contextos, proximos, infoEventos, inscripcion, mensajeria, historial, eventos, propiedades,
+                reloj, baseEntrada, interesados, RecorridoBot.NINGUNO);
+    }
+
+    @Autowired
     public MenuDelBot(ObjectProvider<RespuestasBotSource> respuestas,
                       MessagingContextSource contextos,
                       ProximosEventosSource proximos,
@@ -108,7 +134,8 @@ public class MenuDelBot {
                       AgenteProperties propiedades,
                       Clock reloj,
                       @Value("${renaser.correo.base-entrada:}") String baseEntrada,
-                      InteresadosSink interesados) {
+                      InteresadosSink interesados,
+                      RecorridoBot recorrido) {
         this.respuestas = respuestas;
         this.contextos = contextos;
         this.proximos = proximos;
@@ -121,10 +148,20 @@ public class MenuDelBot {
         this.reloj = reloj;
         this.baseEntrada = baseEntrada == null ? "" : baseEntrada.strip().replaceAll("/+$", "");
         this.interesados = interesados;
+        this.recorrido = recorrido == null ? RecorridoBot.NINGUNO : recorrido;
     }
 
     /** @return {@code true} si contestó; entonces nadie más debe responder a este mensaje. */
     public boolean atender(MensajeEntranteRecibido mensaje) {
+        boolean contesto = atenderSinApunte(mensaje);
+        if (contesto) {
+            // Algo coincidió: la racha de «no te entendí» vuelve a cero.
+            recorrido.coincidio(mensaje.telefono());
+        }
+        return contesto;
+    }
+
+    private boolean atenderSinApunte(MensajeEntranteRecibido mensaje) {
         if (mensaje.tipo() == TipoMensaje.BOTON) {
             return atenderBoton(mensaje);
         }
@@ -233,6 +270,12 @@ public class MenuDelBot {
         for (Boton boton : menu.opciones()) {
             idDe(boton, null).ifPresent(id -> opciones.add(Opcion.de(id, boton.titulo())));
         }
+        if (!opciones.isEmpty() && opciones.size() < MAX_FILAS) {
+            destacado().filter(d -> opciones.stream().noneMatch(o -> o.id().equals(d.id())))
+                    .ifPresent(d -> opciones.addFirst(Opcion.de(d.id(), OpcionesDeFlujo.recortar(d.titulo(),
+                            opciones.size() + 1 <= MAX_BOTONES ? OpcionesDeFlujo.MAX_TITULO_BOTON
+                                    : OpcionesDeFlujo.MAX_TITULO_FILA))));
+        }
         if (opciones.isEmpty()) {
             texto(persona, texto);
         } else if (opciones.size() <= MAX_BOTONES) {
@@ -241,6 +284,25 @@ public class MenuDelBot {
             interactivo(persona, MensajeInteractivo.conLista(texto, TextosBot.VER_OPCIONES,
                     opciones.subList(0, Math.min(MAX_FILAS, opciones.size()))));
         }
+    }
+
+    /**
+     * El evento que se destaca con ⭐ al principio del menú: el próximo (el más cercano) que tiene
+     * flujos activos. Sin ninguno, nada: el menú queda como lo dejó el equipo.
+     */
+    private Optional<Opcion> destacado() {
+        return leer(() -> {
+            Optional<RespuestasBotSource> fuente = fuente();
+            if (fuente.isEmpty()) {
+                return Optional.<Opcion>empty();
+            }
+            for (EventoProximo e : proximos.proximos(MAX_FILAS)) {
+                if (!e.yaPaso() && !fuente.get().entradasDeEvento(e.id()).isEmpty()) {
+                    return Optional.of(Opcion.de(OpcionBot.de(Paso.EVENTO, e.id()).id(), TextosBot.DESTACADO + e.nombre()));
+                }
+            }
+            return Optional.<Opcion>empty();
+        }, Optional.empty());
     }
 
     private MenuBot menu() {
@@ -267,6 +329,9 @@ public class MenuDelBot {
     }
 
     private void enviarRespuesta(Persona persona, RespuestaBot respuesta) {
+        if (respuesta.inicio() && respuesta.eventoId() != null) {
+            recorrido.anotar(persona.telefono(), respuesta.eventoId(), respuesta.id(), RecorridoBot.Paso.FLUJO);
+        }
         String texto = TextosBot.conNombre(respuesta.texto(), persona.primerNombre());
         if (texto == null || texto.isBlank()) {
             texto = respuesta.titulo() == null ? "" : respuesta.titulo();
@@ -341,6 +406,15 @@ public class MenuDelBot {
             enviarYaPaso(persona, evento);
             return;
         }
+        List<RespuestaBot> entradas = leer(() -> fuente().map(f -> f.entradasDeEvento(evento.id())).orElse(List.of()),
+                List.<RespuestaBot>of());
+        if (!entradas.isEmpty()) {
+            // Con flujos: la persona navega en vez de escribir.
+            interactivo(persona, MensajeInteractivo.conLista(
+                    TextosBot.tarjeta(evento) + "\n\n" + TextosBot.QUE_QUIERES_SABER, TextosBot.VER_OPCIONES,
+                    OpcionesDeFlujo.filas(evento, entradas)));
+            return;
+        }
         interactivo(persona, MensajeInteractivo.conBotones(TextosBot.tarjeta(evento), List.of(
                 Opcion.de(OpcionBot.de(Paso.INSCRIBIRME, evento.id()).id(), TextosBot.BOTON_INSCRIBIRME),
                 Opcion.de(OpcionBot.de(Paso.UBICACION, evento.id()).id(), TextosBot.BOTON_UBICACION),
@@ -371,6 +445,7 @@ public class MenuDelBot {
             enviarYaPaso(persona, evento);
             return;
         }
+        recorrido.anotar(persona.telefono(), evento.id(), null, RecorridoBot.Paso.INSCRIBIRME);
         if (evento.inscripcionWhatsapp()) {
             Optional<InscripcionPorChat.Respuesta> respuesta =
                     inscripcion.atender(persona.telefono(), "Quiero mi entrada (" + evento.slug() + ")");

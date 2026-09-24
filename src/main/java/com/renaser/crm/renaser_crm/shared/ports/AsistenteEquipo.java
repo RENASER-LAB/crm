@@ -92,4 +92,40 @@ public final class AsistenteEquipo {
             botones = botones == null ? List.of() : List.copyOf(botones);
         }
     }
+
+    // ------------------------------------------------------------------ flujos sugeridos
+
+    public static final int MAX_FLUJOS = 8;
+    public static final int MAX_PASOS_FLUJO = 3;
+    public static final int MAX_PASO = 600;
+
+    public record PasoPedido(String objetivo) {
+    }
+
+    /** La estructura la arma Spring; la IA solo redacta cada paso. */
+    public record FlujoPedido(String clave, String titulo, String objetivo, List<PasoPedido> pasos) {
+        public FlujoPedido {
+            pasos = pasos == null ? List.of() : List.copyOf(pasos);
+        }
+    }
+
+    public record PeticionFlujos(EventoRedaccion evento, String descripcion, List<FlujoPedido> flujos) {
+        public PeticionFlujos {
+            flujos = flujos == null ? List.of() : List.copyOf(flujos);
+        }
+    }
+
+    /** @param pasos un texto por paso pedido, en orden; lo no respaldado va como {@code [COMPLETAR …]} */
+    public record FlujoRedactado(String clave, List<String> disparadores, List<String> pasos) {
+        public FlujoRedactado {
+            disparadores = disparadores == null ? List.of() : List.copyOf(disparadores);
+            pasos = pasos == null ? List.of() : List.copyOf(pasos);
+        }
+    }
+
+    public record FlujosRedactados(List<FlujoRedactado> flujos) {
+        public FlujosRedactados {
+            flujos = flujos == null ? List.of() : List.copyOf(flujos);
+        }
+    }
 }

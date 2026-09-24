@@ -1,12 +1,15 @@
 package com.renaser.crm.renaser_crm.api;
 
+import com.renaser.crm.renaser_crm.api.dto.BorradoresActivadosDto;
 import com.renaser.crm.renaser_crm.api.dto.BotonBot;
+import com.renaser.crm.renaser_crm.api.dto.FlujosSugeridosDto;
 import com.renaser.crm.renaser_crm.api.dto.MenuBotDto;
 import com.renaser.crm.renaser_crm.api.dto.MenuBotGuardar;
 import com.renaser.crm.renaser_crm.api.dto.OrdenRespuestasBot;
 import com.renaser.crm.renaser_crm.api.dto.RespuestaBotActiva;
 import com.renaser.crm.renaser_crm.api.dto.RespuestaBotDto;
 import com.renaser.crm.renaser_crm.api.dto.RespuestaBotGuardar;
+import com.renaser.crm.renaser_crm.api.dto.RespuestaIaEvento;
 import com.renaser.crm.renaser_crm.attendee.RespuestasDelBot;
 import com.renaser.crm.renaser_crm.shared.ports.RespuestasBotSource.Accion;
 import com.renaser.crm.renaser_crm.shared.ports.RespuestasBotSource.Boton;
@@ -46,9 +49,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class BotAdminController {
 
     private final RespuestasDelBot bot;
+    private final FlujosSugeridosService sugeridos;
 
-    public BotAdminController(RespuestasDelBot bot) {
+    public BotAdminController(RespuestasDelBot bot, FlujosSugeridosService sugeridos) {
         this.bot = bot;
+        this.sugeridos = sugeridos;
     }
 
     // ------------------------------------------------------------------ menú
@@ -104,11 +109,47 @@ public class BotAdminController {
         bot.borrar(id);
     }
 
+    // ------------------------------------------------------------------ flujos del evento
+
+    /**
+     * Crea los flujos sugeridos del evento como borradores apagados. {@code ia=false}: solo
+     * plantillas. Si la IA no contesta, también plantillas (lo dice {@code origen}).
+     */
+    @PostMapping("/eventos/{eventoId}/flujos-sugeridos")
+    @ResponseStatus(HttpStatus.CREATED)
+    public FlujosSugeridosDto flujosSugeridos(@PathVariable UUID eventoId,
+                                              @RequestParam(defaultValue = "true") boolean ia) {
+        FlujosSugeridosService.Resultado r = sugeridos.crear(eventoId, ia);
+        return new FlujosSugeridosDto(r.creados().creadas().stream().map(BotAdminController::dto).toList(),
+                r.creados().omitidos(), r.origen().name());
+    }
+
+    /** Activa los borradores del evento que ya no tienen {@code [COMPLETAR …]}. */
+    @PostMapping("/eventos/{eventoId}/borradores/activar")
+    public BorradoresActivadosDto activarBorradores(@PathVariable UUID eventoId) {
+        RespuestasDelBot.BorradoresActivados r = bot.activarBorradores(eventoId);
+        return new BorradoresActivadosDto(r.activadas().stream().map(BotAdminController::dto).toList(),
+                r.pendientes().stream()
+                        .map(p -> new BorradoresActivadosDto.Pendiente(p.id(), p.titulo(), p.motivo())).toList());
+    }
+
+    @GetMapping("/eventos/{eventoId}/respuesta-ia")
+    public RespuestaIaEvento respuestaIa(@PathVariable UUID eventoId) {
+        return new RespuestaIaEvento(bot.respuestaIa(eventoId));
+    }
+
+    /** Encender o apagar «Responder con IA cuando nada coincide» en este evento. */
+    @PutMapping("/eventos/{eventoId}/respuesta-ia")
+    public RespuestaIaEvento cambiarRespuestaIa(@PathVariable UUID eventoId,
+                                                @Valid @RequestBody RespuestaIaEvento peticion) {
+        return new RespuestaIaEvento(bot.cambiarRespuestaIa(eventoId, peticion.activo()));
+    }
+
     // ------------------------------------------------------------------ traducción
 
     private static RespuestasDelBot.Datos datos(RespuestaBotGuardar p) {
         return new RespuestasDelBot.Datos(p.eventoId(), p.titulo(), p.disparadores(), p.texto(),
-                botones(p.botones()), p.activo());
+                botones(p.botones()), p.activo(), p.inicio());
     }
 
     private static List<Boton> botones(List<BotonBot> botones) {
@@ -136,7 +177,7 @@ public class BotAdminController {
     private static RespuestaBotDto dto(RespuestasDelBot.Ficha f) {
         var r = f.respuesta();
         return new RespuestaBotDto(r.id(), r.eventoId(), r.titulo(), r.disparadores(), r.texto(),
-                dtos(r.botones()), f.activo(), f.orden());
+                dtos(r.botones()), f.activo(), f.orden(), r.inicio(), f.borrador());
     }
 
     private static List<BotonBot> dtos(List<Boton> botones) {
