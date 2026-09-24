@@ -1,11 +1,18 @@
 import { Component, inject, signal } from '@angular/core';
 import { ColaEscaneos } from '../../core/checkin/cola-escaneos';
 import { SettingsStore } from '../../core/settings/settings-store';
+import { AparienciaAjustes } from './apariencia-ajustes';
 
 @Component({
   selector: 'app-settings-page',
+  imports: [AparienciaAjustes],
   template: `
     <header class="page-head"><h1>Ajustes del dispositivo</h1></header>
+
+    <section>
+      <h2>Apariencia</h2>
+      <app-apariencia-ajustes />
+    </section>
 
     <section>
       <h2>Quién opera</h2>
