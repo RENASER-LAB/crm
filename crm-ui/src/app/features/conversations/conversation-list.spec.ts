@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConversationList, etiquetaAtencion, urlLista } from './conversation-list';
 
 /**
@@ -71,5 +73,36 @@ describe('Conversaciones · las que necesitan a una persona', () => {
     expect(etiquetaAtencion('PASADO_AL_EQUIPO')).toBe('Pasado al equipo');
     expect(etiquetaAtencion(null)).toBeNull();
     expect(etiquetaAtencion(undefined)).toBeNull(); // un backend viejo no manda el campo
+  });
+});
+
+describe('Conversaciones · abrir una desde otra pantalla', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('?id= abre ese hilo al entrar (así llega desde Interesados)', async () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      pedidas.push(url);
+      const cuerpo = url === '/api/conversaciones/c1'
+        ? { id: 'c1', telefono: '+51******333', telefonoEnmascarado: '+51******333', nombre: 'Rosa',
+            evento: null, estadoAsistente: null, ventanaAbierta: true, ventanaExpiraEn: null, mensajes: [] }
+        : { items: [], total: 0 };
+      return Promise.resolve(new Response(JSON.stringify(cuerpo), { status: 200 }));
+    }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ id: 'c1' }) } } },
+      ],
+    });
+
+    const f = TestBed.createComponent(ConversationList);
+    await f.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    f.detectChanges();
+
+    expect(pedidas).toContain('/api/conversaciones/c1');
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Rosa');
+    f.destroy();
   });
 });

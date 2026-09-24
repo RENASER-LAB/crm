@@ -68,6 +68,60 @@ class MetaWebhookParserTest {
         EntradaWebhook.Mensaje mensaje = (EntradaWebhook.Mensaje) lote.entradas().get(0);
         assertThat(mensaje.tipo()).isEqualTo(TipoMensaje.BOTON);
         assertThat(mensaje.botonId()).isEqualTo("CONFIRMO");
+        assertThat(mensaje.texto()).as("el boton de plantilla sigue como antes: sin texto").isNull();
+    }
+
+    @Test
+    @DisplayName("boton de plantilla sin payload: el texto visible hace de id")
+    void botonDePlantillaSinPayload() {
+        EntradaWebhook.Lote lote = parsear(valor("""
+                "messages": [{
+                  "from": "51987654321", "id": "wamid.BTNSINPAYLOAD", "timestamp": "1789000000",
+                  "type": "button", "button": {"text": "No podré"}
+                }]"""));
+
+        EntradaWebhook.Mensaje mensaje = (EntradaWebhook.Mensaje) lote.entradas().get(0);
+        assertThat(mensaje.botonId()).isEqualTo("No podré");
+    }
+
+    @Test
+    @DisplayName("boton de un menu interactivo: id propio tal cual y el titulo como texto")
+    void botonInteractivoConIdPropio() {
+        EntradaWebhook.Lote lote = parsear(valor("""
+                "messages": [{
+                  "from": "51987654321", "id": "wamid.MENUBTN", "timestamp": "1789000000",
+                  "type": "interactive",
+                  "context": {"from": "51900000000", "id": "wamid.MENU"},
+                  "interactive": {"type": "button_reply",
+                                  "button_reply": {"id": "menu.eventos", "title": "Próximos eventos"}}
+                }]"""));
+
+        EntradaWebhook.Mensaje mensaje = (EntradaWebhook.Mensaje) lote.entradas().get(0);
+        assertThat(mensaje.tipo()).isEqualTo(TipoMensaje.BOTON);
+        assertThat(mensaje.botonId()).isEqualTo("menu.eventos");
+        assertThat(mensaje.texto()).isEqualTo("Próximos eventos");
+        assertThat(mensaje.respondeA()).isEqualTo("wamid.MENU");
+    }
+
+    /** Antes se leía y se tiraba como «sin contenido útil»: tocar una fila no hacía nada. */
+    @Test
+    @DisplayName("fila de lista: llega como BOTON con el id de la fila, igual que un boton")
+    void filaDeLista() {
+        EntradaWebhook.Lote lote = parsear(valor("""
+                "messages": [{
+                  "from": "51987654321", "id": "wamid.LISTA", "timestamp": "1789000000",
+                  "type": "interactive",
+                  "interactive": {"type": "list_reply",
+                                  "list_reply": {"id": "evento.dirige-tu-vida", "title": "Dirige tu vida",
+                                                 "description": "Sábado 10 am"}}
+                }]"""));
+
+        assertThat(lote.entradas()).hasSize(1);
+        EntradaWebhook.Mensaje mensaje = (EntradaWebhook.Mensaje) lote.entradas().get(0);
+        assertThat(mensaje.tipo()).isEqualTo(TipoMensaje.BOTON);
+        assertThat(mensaje.botonId()).isEqualTo("evento.dirige-tu-vida");
+        assertThat(mensaje.texto()).isEqualTo("Dirige tu vida");
+        assertThat(mensaje.claveIdempotencia()).isEqualTo("wamid.LISTA");
     }
 
     /**

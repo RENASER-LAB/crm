@@ -19,5 +19,13 @@ public enum OrigenEnvio {
      * La conversación para sacar la entrada por WhatsApp. Es lo único que el gate deja responder
      * a un número que todavía no es asistente: nos acaba de escribir y está pidiendo inscribirse.
      */
-    INSCRIPCION
+    INSCRIPCION,
+    /**
+     * Respuesta del menú o de una respuesta configurada: lo que el bot contesta sin pasar por el
+     * modelo a un «hola», a un botón que la persona tocó o a una pregunta que el equipo dejó
+     * resuelta. Siempre responde a un mensaje recién llegado, así que el gate lo cuenta como
+     * respuesta y, como a la inscripción, le deja contestar con texto o botones a un número que
+     * todavía no es asistente (nunca con plantilla).
+     */
+    MENU
 }

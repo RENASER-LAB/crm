@@ -14,6 +14,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
+import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
 
@@ -29,6 +30,16 @@ import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
 public class CloudApiWhatsAppGateway implements WhatsAppGateway {
 
     private static final Logger log = LoggerFactory.getLogger(CloudApiWhatsAppGateway.class);
+
+    // Límites de Meta para mensajes interactivos, en caracteres.
+    static final int MAX_BOTONES = 3;
+    static final int MAX_FILAS = 10;
+    static final int MAX_CUERPO = 1024;
+    static final int MAX_TITULO_BOTON = 20;
+    static final int MAX_TEXTO_LISTA = 20;
+    static final int MAX_TITULO_FILA = 24;
+    static final int MAX_DESCRIPCION_FILA = 72;
+    static final int MAX_ID = 256;
 
     private final RestClient restClient;
     private final MetaProperties propiedades;
@@ -84,6 +95,11 @@ public class CloudApiWhatsAppGateway implements WhatsAppGateway {
         return enviar(to, cuerpo);
     }
 
+    @Override
+    public String sendInteractive(String to, MensajeInteractivo mensaje) {
+        return enviar(to, cuerpoInteractivo(to, mensaje));
+    }
+
     // ------------------------------------------------------------------ cuerpo
 
     private Map<String, Object> base(String to, String tipo) {
@@ -124,6 +140,107 @@ public class CloudApiWhatsAppGateway implements WhatsAppGateway {
         Map<String, Object> cuerpo = base(to, "template");
         cuerpo.put("template", template);
         return cuerpo;
+    }
+
+    /**
+     * {@code type: interactive}, con {@code button} o {@code list} según lo que traiga el mensaje.
+     *
+     * <p>Los textos que se pasan del límite <b>se recortan, no se rechazan</b>: Meta devuelve un 400
+     * por un título de 21 caracteres, y perder el menú entero porque alguien escribió
+     * «Próximos eventos del mes» en la configuración es peor que verlo acabado en «…». Lo que no
+     * se recorta es el {@code id}: vuelve tal cual en el webhook y es lo que dice qué se tocó; uno
+     * recortado volvería distinto y no casaría con nada, así que ahí sí se falla.
+     */
+    Map<String, Object> cuerpoInteractivo(String to, MensajeInteractivo mensaje) {
+        if (mensaje == null || mensaje.botones().isEmpty() == mensaje.filas().isEmpty()) {
+            throw new IllegalArgumentException("un mensaje interactivo lleva botones o filas, exactamente uno de los dos");
+        }
+        if (mensaje.texto() == null || mensaje.texto().isBlank()) {
+            throw new IllegalArgumentException("un mensaje interactivo necesita cuerpo");
+        }
+
+        Map<String, Object> interactivo = new LinkedHashMap<>();
+        interactivo.put("type", mensaje.esLista() ? "list" : "button");
+        interactivo.put("body", Map.of("text", recortar(mensaje.texto(), MAX_CUERPO)));
+        interactivo.put("action", mensaje.esLista() ? accionLista(mensaje) : accionBotones(mensaje));
+
+        Map<String, Object> cuerpo = base(to, "interactive");
+        cuerpo.put("interactive", interactivo);
+        return cuerpo;
+    }
+
+    private static Map<String, Object> accionBotones(MensajeInteractivo mensaje) {
+        List<Map<String, Object>> botones = primeras(mensaje.botones(), MAX_BOTONES, "botones").stream()
+                .map(b -> Map.<String, Object>of(
+                        "type", "reply",
+                        "reply", Map.of("id", idValido(b), "title", titulo(b, MAX_TITULO_BOTON))))
+                .toList();
+        return Map.of("buttons", botones);
+    }
+
+    /**
+     * Una sola sección y sin título: Meta sólo exige {@code title} cuando hay varias, y un menú de
+     * hasta diez opciones no necesita agruparse.
+     */
+    private static Map<String, Object> accionLista(MensajeInteractivo mensaje) {
+        List<Map<String, Object>> filas = primeras(mensaje.filas(), MAX_FILAS, "filas").stream()
+                .map(f -> {
+                    Map<String, Object> fila = new LinkedHashMap<>();
+                    fila.put("id", idValido(f));
+                    fila.put("title", titulo(f, MAX_TITULO_FILA));
+                    if (f.descripcion() != null && !f.descripcion().isBlank()) {
+                        fila.put("description", recortar(f.descripcion(), MAX_DESCRIPCION_FILA));
+                    }
+                    return fila;
+                })
+                .toList();
+        String boton = mensaje.textoLista() == null || mensaje.textoLista().isBlank()
+                ? "Ver opciones"
+                : mensaje.textoLista();
+        Map<String, Object> accion = new LinkedHashMap<>();
+        accion.put("button", recortar(boton, MAX_TEXTO_LISTA));
+        accion.put("sections", List.of(Map.of("rows", filas)));
+        return accion;
+    }
+
+    /** Las que sobran se quedan fuera con aviso: mejor un menú corto que ninguno. */
+    private static List<MensajeInteractivo.Opcion> primeras(List<MensajeInteractivo.Opcion> opciones, int maximo,
+                                                             String que) {
+        if (opciones.size() <= maximo) {
+            return opciones;
+        }
+        log.warn("whatsapp.outbound.interactivo_recortado {}={} maximo={}", que, opciones.size(), maximo);
+        return opciones.subList(0, maximo);
+    }
+
+    private static String idValido(MensajeInteractivo.Opcion opcion) {
+        if (opcion == null || opcion.id() == null || opcion.id().isBlank()) {
+            throw new IllegalArgumentException("opción de mensaje interactivo sin id");
+        }
+        if (opcion.id().length() > MAX_ID) {
+            throw new IllegalArgumentException("id de opción de más de " + MAX_ID + " caracteres");
+        }
+        return opcion.id();
+    }
+
+    /** Meta rechaza un título vacío; a falta de uno, el id es mejor que un botón en blanco. */
+    private static String titulo(MensajeInteractivo.Opcion opcion, int maximo) {
+        String titulo = opcion.titulo() == null || opcion.titulo().isBlank() ? opcion.id() : opcion.titulo();
+        return recortar(titulo, maximo);
+    }
+
+    /**
+     * Recorta a {@code maximo} caracteres terminando en «…». Cuenta por code points y no por
+     * {@code char}: un emoji son dos {@code char}, y partirlo por la mitad deja un carácter roto
+     * que Meta rechaza.
+     */
+    static String recortar(String texto, int maximo) {
+        String limpio = texto.strip();
+        if (limpio.codePointCount(0, limpio.length()) <= maximo) {
+            return limpio;
+        }
+        int corte = limpio.offsetByCodePoints(0, maximo - 1);
+        return limpio.substring(0, corte).stripTrailing() + "…";
     }
 
     // ------------------------------------------------------------------ transporte

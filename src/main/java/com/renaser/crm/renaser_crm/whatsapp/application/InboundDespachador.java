@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
+import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteCancelo;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmo;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteSolicitoBaja;
@@ -75,7 +76,7 @@ public class InboundDespachador {
     private void despacharMensaje(EntradaWebhook.Mensaje m) {
         ConversacionEntity conversacion = conversaciones.registrarEntrante(
                 m.telefono(), m.recibidoEn(), tipoMensaje(m), m.providerMessageId(),
-                m.texto(), m.botonId(), m.flowId(), datosJson(m));
+                textoHistorial(m), m.botonId(), m.flowId(), datosJson(m));
 
         UUID asistenteId = resolverAsistente(m)
                 .map(MessagingContext::asistenteId)
@@ -107,8 +108,23 @@ public class InboundDespachador {
                 eventos.publishEvent(new AsistenteCancelo(asistenteId));
             }
         } else {
-            log.info("whatsapp.inbound.boton_desconocido id={}", m.botonId());
+            // Una opción de un menú interactivo. No es un evento de P2: quien envió el menú la
+            // atiende desde MensajeEntranteRecibido (tipo BOTON, botonId = el id tal cual), que
+            // ya se publicó arriba para todo entrante. Publicarlo otra vez aquí lo duplicaría.
+            log.info("whatsapp.inbound.opcion id={} from={}", m.botonId(), Telefono.enmascarar(m.telefono()));
         }
+    }
+
+    /**
+     * Para una opción tocada, el historial guarda su título entre corchetes —«[Próximos eventos]»—,
+     * como se escribió el menú al enviarlo: así la consola enseña lo que la persona eligió y no
+     * un id. El evento conserva el título sin adornos.
+     */
+    private static String textoHistorial(EntradaWebhook.Mensaje m) {
+        if (m.tipo() == TipoMensaje.BOTON && m.texto() != null) {
+            return "[" + m.texto() + "]";
+        }
+        return m.texto();
     }
 
     private void publicarFlow(EntradaWebhook.Mensaje m, UUID asistenteId) {

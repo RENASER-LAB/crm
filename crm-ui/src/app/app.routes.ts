@@ -41,6 +41,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/metrics/metrics-panel').then((m) => m.MetricsPanel),
   },
   {
+    // KPIs de ventas y del bot por rango de fechas. Aparte de /metricas, que se
+    // proyecta en la sala. Su API es /api/admin/kpis, detras del basic_auth de Caddy.
+    path: 'kpis',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/kpis/kpis-page').then((m) => m.KpisPage),
+  },
+  {
     // Monitor de WhatsApp. Un numero en la Cloud API de Meta no tiene bandeja de
     // entrada: esta pantalla es la unica forma de leer lo que escribe la gente.
     // Va detras del basic_auth de Caddy, como /asistentes y /metricas.
@@ -48,6 +55,21 @@ export const routes: Routes = [
     canActivate: [conSesion],
     loadComponent: () =>
       import('./features/conversations/conversation-list').then((m) => m.ConversationList),
+  },
+  {
+    // Quien escribio o pregunto y no se inscribio. Detras del basic_auth de Caddy,
+    // como /eventos (su API es /api/admin/interesados).
+    path: 'interesados',
+    canActivate: [conSesion],
+    loadComponent: () =>
+      import('./features/interesados/interesados-page').then((m) => m.InteresadosPage),
+  },
+  {
+    // Lo que contesta el bot: menu de bienvenida y respuestas. Detras del basic_auth
+    // de Caddy, como /eventos (su API es /api/admin/bot).
+    path: 'bot',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/bot/bot-page').then((m) => m.BotPage),
   },
   {
     path: 'ajustes',

@@ -9,7 +9,12 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Una inscripción por WhatsApp a medias (V10). Se borra al inscribirse. */
+/**
+ * Una inscripción por WhatsApp a medias (V10). Se borra al inscribirse.
+ *
+ * <p>{@code recordado_en} (V12): cuándo se le mandó el «¿seguimos?». Una sola vez por fila; si
+ * la persona vuelve a empezar con el enlace, la fila es nueva y el recordatorio también.
+ */
 @Entity
 @Table(name = "inscripcion_chat")
 class InscripcionChat {
@@ -35,6 +40,9 @@ class InscripcionChat {
     @Column(name = "actualizado_en", nullable = false)
     private Instant actualizadoEn;
 
+    @Column(name = "recordado_en")
+    private Instant recordadoEn;
+
     protected InscripcionChat() {
     }
 
@@ -52,7 +60,12 @@ class InscripcionChat {
     }
 
     boolean caducada(Instant ahora) {
-        return actualizadoEn.plusSeconds(24 * 3600L).isBefore(ahora);
+        return caducaEn().isBefore(ahora);
+    }
+
+    /** A las 24 h del último paso: la misma ventana que da WhatsApp para contestarle. */
+    Instant caducaEn() {
+        return actualizadoEn.plusSeconds(24 * 3600L);
     }
 
     String getTelefono() {
@@ -69,5 +82,13 @@ class InscripcionChat {
 
     String getNombre() {
         return nombre;
+    }
+
+    Instant getActualizadoEn() {
+        return actualizadoEn;
+    }
+
+    Instant getRecordadoEn() {
+        return recordadoEn;
     }
 }

@@ -65,6 +65,6 @@ public class OutboxRegistro {
     }
 
     private static TipoMensajeCanal tipoOutbox(PeticionEnvio p) {
-        return p.tipo() == PeticionEnvio.Tipo.TEXTO ? TipoMensajeCanal.TEXTO : TipoMensajeCanal.PLANTILLA;
+        return MensajeriaSalienteImpl.tipoMensaje(p);
     }
 }

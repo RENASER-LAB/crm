@@ -36,4 +36,12 @@ public interface WhatsAppGateway {
     String sendLocation(String to, double lat, double lng, String nombre);
 
     String sendText(String to, String texto);
+
+    /**
+     * Botones o lista ({@code type: interactive}). Solo dentro de la ventana de 24 h: es una
+     * respuesta, nunca un mensaje en frío.
+     */
+    default String sendInteractive(String to, MensajeInteractivo mensaje) {
+        throw new UnsupportedOperationException("Este canal no manda mensajes interactivos");
+    }
 }

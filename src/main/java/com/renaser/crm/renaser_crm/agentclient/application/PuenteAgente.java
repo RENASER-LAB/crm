@@ -29,7 +29,9 @@ import com.renaser.crm.renaser_crm.whatsapp.domain.TextoBaja;
  * El puente entre un mensaje entrante y el agente.
  *
  * <pre>
- *   MensajeEntranteRecibido -> contexto -> POST /agent/invoke (5 s)
+ *   MensajeEntranteRecibido -> inscripción por chat (P2)
+ *        -> menú / botones bot:… / respuestas configuradas (MenuDelBot)
+ *        -> contexto -> POST /agent/invoke (5 s)
  *        -> si falla o handoff -> fallback fijo
  *        -> PolicyGate -> WhatsAppGateway
  * </pre>
@@ -37,7 +39,8 @@ import com.renaser.crm.renaser_crm.whatsapp.domain.TextoBaja;
  * <p>Tres cosas que este puente <b>no</b> hace, y son las que mantienen sana la autoridad:
  * no ejecuta las {@code acciones[]} que propone el modelo (las entrega a P2 para que valide),
  * no manda WhatsApp por su cuenta (pasa por {@code MensajeriaSaliente}, y por tanto por el
- * gate), y no responde a botones ni a Flows, que ya tienen su camino determinista.
+ * gate), y no pasa botones ni Flows por el modelo: los botones del menú ({@code bot:…}) los
+ * atiende {@link MenuDelBot}, y {@code CONFIRMO}/{@code NO_PODRE} y los Flows ya tienen su camino.
  */
 @Component
 public class PuenteAgente {
@@ -52,6 +55,7 @@ public class PuenteAgente {
     private final com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas;
     private final EventoInfoSource infoEventos;
     private final InscripcionPorChat inscripcion;
+    private final MenuDelBot menu;
 
     public PuenteAgente(AgentClient agente,
                         MessagingContextSource contextos,
@@ -60,7 +64,8 @@ public class PuenteAgente {
                         AgenteProperties propiedades,
                         com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas,
                         EventoInfoSource infoEventos,
-                        InscripcionPorChat inscripcion) {
+                        InscripcionPorChat inscripcion,
+                        MenuDelBot menu) {
         this.agente = agente;
         this.contextos = contextos;
         this.mensajeria = mensajeria;
@@ -69,11 +74,17 @@ public class PuenteAgente {
         this.metricas = metricas;
         this.infoEventos = infoEventos;
         this.inscripcion = inscripcion;
+        this.menu = menu;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void alRecibirMensaje(MensajeEntranteRecibido evento) {
         if (esInscripcion(evento)) {
+            return;
+        }
+        // Lo determinista antes que el modelo: el menú, sus botones y lo que el equipo dejó
+        // respondido. También atiende a quien todavía no es asistente, que al agente no llega.
+        if (menu.atender(evento)) {
             return;
         }
         if (!mereceAgente(evento)) {

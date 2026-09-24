@@ -14,3 +14,10 @@ El asistente, el evento, sus días y **la máquina de estados**.
   `vault/eventos/<slug>.md`, con caché invalidada por `lastModified`.
 - `ContactoLookup`: lectura (solo lectura) de tablas de P1 para resolver
   `providerMessageId` → asistente.
+- `RespuestasDelBot`: implementa `RespuestasBotSource` (menú de bienvenida y respuestas
+  configurables del bot, V11) y las operaciones de la pantalla `/bot` (`/api/admin/bot`). Las
+  reglas de forma (límites de WhatsApp) están en `ReglasDelBot`.
+- `Interesados`: implementa `InteresadosSink` (V12). Quién escribió o preguntó y no se inscribió,
+  con temperatura FRIO < TIBIO < CALIENTE que solo sube. Se convierte al escuchar
+  `AsistenteRegistrado`; se borra con `AsistenteSolicitoBaja` o con un «NO» al consentimiento.
+  La consola lo lee en `/api/admin/interesados`.
