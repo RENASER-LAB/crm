@@ -57,6 +57,14 @@ export const routes: Routes = [
       import('./features/conversations/conversation-list').then((m) => m.ConversationList),
   },
   {
+    // Quien escribio o pregunto y no se inscribio. Detras del basic_auth de Caddy,
+    // como /eventos (su API es /api/admin/interesados).
+    path: 'interesados',
+    canActivate: [conSesion],
+    loadComponent: () =>
+      import('./features/interesados/interesados-page').then((m) => m.InteresadosPage),
+  },
+  {
     // Lo que contesta el bot: menu de bienvenida y respuestas. Detras del basic_auth
     // de Caddy, como /eventos (su API es /api/admin/bot).
     path: 'bot',

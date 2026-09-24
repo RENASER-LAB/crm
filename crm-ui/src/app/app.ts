@@ -4,6 +4,7 @@ import { SwUpdate, type VersionReadyEvent } from '@angular/service-worker';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { Sesion } from './core/auth/sesion';
+import { AtencionPendiente } from './core/conversaciones/atencion-pendiente';
 import { EventosStore } from './core/eventos/eventos-store';
 import { SettingsStore } from './core/settings/settings-store';
 
@@ -19,6 +20,8 @@ export class App {
   private readonly eventosStore = inject(EventosStore);
 
   protected readonly sesion = inject(Sesion);
+  /** Conversaciones que esperan a una persona: el globo rojo de la barra y el «(N)» de la pestaña. */
+  protected readonly atencion = inject(AtencionPendiente);
   protected readonly eventos = this.eventosStore.eventos;
 
   /**
@@ -30,6 +33,8 @@ export class App {
   protected readonly versionNueva = signal(false);
 
   constructor() {
+    this.atencion.iniciar();
+
     const actualizaciones = inject(SwUpdate, { optional: true });
     if (actualizaciones?.isEnabled) {
       actualizaciones.versionUpdates

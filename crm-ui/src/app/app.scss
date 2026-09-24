@@ -59,6 +59,21 @@ nav {
     &.active { background: rgb(255 255 255 / 0.12); color: var(--c-0); }
   }
 
+  /* Conversaciones que esperan a una persona. Rojo, como el contador de la lista: es una deuda. */
+  .alerta {
+    display: inline-block;
+    min-width: 1.15rem;
+    margin-left: 0.3rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: #dc2626;
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1.15rem;
+    text-align: center;
+  }
+
   /* El escáner sale de la consola y entra al modo puerta: se marca distinto. */
   .puerta.active { background: var(--puerta-ok); }
 }

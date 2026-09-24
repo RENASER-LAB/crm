@@ -17,7 +17,13 @@
     <nav>
       <a routerLink="/eventos" routerLinkActive="active">Eventos</a>
       <a routerLink="/asistentes" routerLinkActive="active">Asistentes</a>
-      <a routerLink="/conversaciones" routerLinkActive="active">Conversaciones</a>
+      <a routerLink="/conversaciones" routerLinkActive="active">
+        Conversaciones
+        @if (atencion.total() > 0) {
+          <span class="alerta" [attr.aria-label]="atencion.total() + ' necesitan a una persona'">{{ atencion.total() }}</span>
+        }
+      </a>
+      <a routerLink="/interesados" routerLinkActive="active">Interesados</a>
       <a routerLink="/bot" routerLinkActive="active">Bot</a>
       <a routerLink="/metricas" routerLinkActive="active">Métricas</a>
       <a routerLink="/kpis" routerLinkActive="active">KPIs</a>

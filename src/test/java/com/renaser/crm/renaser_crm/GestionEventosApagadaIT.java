@@ -15,10 +15,11 @@ import org.springframework.test.context.TestPropertySource;
 class GestionEventosApagadaIT extends PruebaDeIntegracion {
 
     @Test
-    @DisplayName("apagada por defecto: /api/admin/eventos, /api/admin/bot y /api/admin/kpis no responden")
+    @DisplayName("apagada por defecto: /api/admin/eventos, bot, kpis e interesados no responden")
     void noExisteSinElInterruptor() throws Exception {
         mvc.perform(get("/api/admin/eventos")).andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/bot/menu")).andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/kpis")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/interesados")).andExpect(status().isNotFound());
     }
 }
