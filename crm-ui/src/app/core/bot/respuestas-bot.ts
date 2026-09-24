@@ -45,6 +45,10 @@ export interface RespuestaBot {
   botones: BotonBot[];
   activo: boolean;
   orden: number;
+  /** Entrada de un flujo: sale como opción en la tarjeta del evento (solo en las de un evento). */
+  inicio?: boolean;
+  /** Sugerida por «Crear flujos sugeridos» y todavía sin activar. */
+  borrador?: boolean;
 }
 
 /** Cuerpo de `POST`/`PUT` de una respuesta. */
@@ -55,6 +59,21 @@ export interface RespuestaGuardar {
   texto: string;
   botones: BotonBot[];
   activo: boolean;
+  /** Solo en las de un evento. Sin él, el servidor deja lo que había. */
+  inicio?: boolean;
+}
+
+/** Lo que dejó «Crear flujos sugeridos»: todas borrador y apagadas. */
+export interface FlujosSugeridos {
+  creadas: RespuestaBot[];
+  omitidos: string[];
+  /** `IA`: la IA redactó los textos; `PLANTILLA`: no contestó y se usaron las plantillas. */
+  origen: 'IA' | 'PLANTILLA';
+}
+
+export interface BorradoresActivados {
+  activadas: RespuestaBot[];
+  pendientes: { id: string; titulo: string; motivo: string }[];
 }
 
 export const LIMITES = {
@@ -125,6 +144,28 @@ export class RespuestasBotApi {
 
   borrar(id: string): Promise<void> {
     return firstValueFrom(this.http.delete<void>(`${BASE}/respuestas/${id}`));
+  }
+
+  /** Crea los flujos sugeridos del evento como borradores apagados. */
+  flujosSugeridos(eventoId: string, ia = true): Promise<FlujosSugeridos> {
+    return firstValueFrom(
+      this.http.post<FlujosSugeridos>(`${BASE}/eventos/${eventoId}/flujos-sugeridos`, null, { params: { ia: String(ia) } }),
+    );
+  }
+
+  /** Activa los borradores del evento que ya no tienen `[COMPLETAR …]`. */
+  activarBorradores(eventoId: string): Promise<BorradoresActivados> {
+    return firstValueFrom(this.http.post<BorradoresActivados>(`${BASE}/eventos/${eventoId}/borradores/activar`, null));
+  }
+
+  respuestaIa(eventoId: string): Promise<boolean> {
+    return firstValueFrom(this.http.get<{ activo: boolean }>(`${BASE}/eventos/${eventoId}/respuesta-ia`)).then((r) => r.activo);
+  }
+
+  cambiarRespuestaIa(eventoId: string, activo: boolean): Promise<boolean> {
+    return firstValueFrom(this.http.put<{ activo: boolean }>(`${BASE}/eventos/${eventoId}/respuesta-ia`, { activo })).then(
+      (r) => r.activo,
+    );
   }
 }
 
@@ -271,7 +312,7 @@ export function botonesParaGuardar(botones: readonly BotonBot[]): BotonBot[] {
 
 /** El cuerpo de `POST`/`PUT`, con lo escrito en el campo de palabras que aún no se añadió. */
 export function cuerpoRespuesta(r: RespuestaGuardar, palabraPendiente = ''): RespuestaGuardar {
-  return {
+  const cuerpo: RespuestaGuardar = {
     eventoId: r.eventoId,
     titulo: r.titulo.trim(),
     disparadores: agregarDisparadores(r.disparadores, palabraPendiente),
@@ -279,6 +320,9 @@ export function cuerpoRespuesta(r: RespuestaGuardar, palabraPendiente = ''): Res
     botones: botonesParaGuardar(r.botones),
     activo: r.activo,
   };
+  // Solo las de un evento pueden ser entrada de flujo; sin el campo, el servidor deja lo que había.
+  if (r.eventoId && r.inicio !== undefined) cuerpo.inicio = r.inicio;
+  return cuerpo;
 }
 
 /** Una respuesta en blanco para el formulario. */

@@ -54,6 +54,9 @@ public class KpisLector {
     public record InscripcionEnCurso(String telefono, UUID eventoId) {
     }
 
+    public record PasoRecorrido(String telefono, UUID eventoId, UUID respuestaId, String paso, Instant creadoEn) {
+    }
+
     @PersistenceContext
     private EntityManager em;
 
@@ -153,6 +156,19 @@ public class KpisLector {
                 where actualizado_en >= :d and actualizado_en < :h"""
                         + (eventoId == null ? "" : " and evento_id = :e"), desde, hasta, eventoId).stream()
                 .map(t -> new InscripcionEnCurso(texto(t.get(0)), uuid(t.get(1))))
+                .toList();
+    }
+
+    /** Por dónde anduvo la gente en el bot (V13: flujos abiertos, «Inscribirme», IA), en orden. */
+    @Transactional(readOnly = true)
+    public List<PasoRecorrido> recorridoDelBot(Instant desde, Instant hasta, UUID eventoId) {
+        return filas("""
+                select telefono_normalizado, evento_id, respuesta_id, paso, creado_en from crm.bot_recorrido
+                where creado_en >= :d and creado_en < :h"""
+                        + (eventoId == null ? "" : " and evento_id = :e") + " order by creado_en",
+                desde, hasta, eventoId).stream()
+                .map(t -> new PasoRecorrido(texto(t.get(0)), uuid(t.get(1)), uuid(t.get(2)), texto(t.get(3)),
+                        instante(t.get(4))))
                 .toList();
     }
 

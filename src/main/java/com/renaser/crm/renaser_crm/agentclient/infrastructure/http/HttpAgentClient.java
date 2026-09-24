@@ -18,6 +18,7 @@ import com.renaser.crm.renaser_crm.shared.ports.AgentRequest;
 import com.renaser.crm.renaser_crm.shared.ports.AgentResult;
 import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
+import com.renaser.crm.renaser_crm.shared.ports.RespuestaConContexto;
 import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 
 /**
@@ -99,6 +100,39 @@ public class HttpAgentClient implements AgentClient {
     public Optional<AsistenteEquipo.RespuestaRedactada> redactarRespuestaBot(AsistenteEquipo.PeticionRedaccion peticion) {
         return consola("agent/bot/redactar", peticion, AsistenteEquipo.RespuestaRedactada.class,
                 RespuestaAsistente::cumpleContrato);
+    }
+
+    @Override
+    public Optional<AsistenteEquipo.FlujosRedactados> redactarFlujos(AsistenteEquipo.PeticionFlujos peticion) {
+        return consola("agent/bot/flujos", peticion, AsistenteEquipo.FlujosRedactados.class,
+                RespuestaAsistente::cumpleContrato);
+    }
+
+    /**
+     * Por el cliente de WhatsApp (5 s), no el de la consola: una persona espera la respuesta en su
+     * chat. Nunca lanza; no se loguea el contenido.
+     */
+    @Override
+    public Optional<RespuestaConContexto.Resultado> responderConContexto(RespuestaConContexto.Peticion peticion) {
+        long inicio = System.nanoTime();
+        try {
+            RespuestaConContexto.Resultado resultado = restClient.post()
+                    .uri(propiedades.url("agent/responder-con-contexto"))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(peticion)
+                    .retrieve()
+                    .body(RespuestaConContexto.Resultado.class);
+            long ms = Duration.ofNanos(System.nanoTime() - inicio).toMillis();
+            if (resultado == null || (!resultado.handoff() && !resultado.enviable())) {
+                log.warn("agent.con_contexto.contrato_invalido ms={}", ms);
+                return Optional.empty();
+            }
+            log.info("agent.con_contexto.ok handoff={} ms={}", resultado.handoff(), ms);
+            return Optional.of(resultado);
+        } catch (RestClientException e) {
+            log.warn("agent.con_contexto.error tipo={} detalle={}", e.getClass().getSimpleName(), e.getMessage());
+            return Optional.empty();
+        }
     }
 
     /** Misma regla que {@link #invoke}: nunca lanza; todo fallo es vacío. No se loguea el contenido. */

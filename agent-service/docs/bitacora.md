@@ -100,6 +100,14 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 
 **Backlog.** Evals con ~20 conversaciones reales anonimizadas; que el composer de respuestas acepte el borrador; el 422 de inyección llega a la consola como «IA no disponible».
 
+## 2026-09-24 (noche) — Flujos por evento y una IA que devuelve a la gente a los flujos (fase 2)
+
+**Avance.** Dos grafos nuevos. `flujos` (`POST /agent/bot/flujos`, en `asistente_equipo/`): Spring manda la estructura de los flujos sugeridos (clave, objetivo, pasos) y la IA solo redacta cada paso (≤ 600) y propone frases; lo no respaldado sale `[COMPLETAR …]`, un flujo incompleto se omite (Spring usa su plantilla). `con_contexto` (`POST /agent/responder-con-contexto`, paquete `agents/respuesta_con_contexto/`): responde por WhatsApp **solo** con el contexto del evento y las respuestas configuradas que manda Spring; si el modelo dice que no sabe, baja confianza, pide persona/reclamo, trae un `[COMPLETAR`, o cualquier número/enlace no está en los datos, **handoff**. Recorta a 600, presupuesto de 5 s como `/agent/invoke`, nunca 500. Spring lo llama solo si el evento tiene `respuesta_ia` encendido (V13, apagado por defecto) y el chatbot iba a pasar al equipo.
+
+**Decisiones.** La IA no decide botones ni enlaces entre respuestas: no conoce los ids. Para «¿inventó algo?» se quitan los UUID de los hechos (llenos de dígitos, respaldaban casi cualquier número). Tras dos «no te entendí» seguidos, Spring manda la lista de flujos y **después** el texto de respaldo exacto: un interactivo se guarda con sus opciones pegadas y la consola dejaría de marcar «Pasado al equipo».
+
+**Backlog.** Evals propios de `con_contexto` (preguntas con y sin respuesta en los datos); medir latencia real de las dos llamadas seguidas (invoke + con_contexto) en el peor caso.
+
 ---
 
 ## Cómo crece esta parte

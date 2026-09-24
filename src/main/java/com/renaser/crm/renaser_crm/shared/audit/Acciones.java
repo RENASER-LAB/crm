@@ -33,6 +33,10 @@ public final class Acciones {
     public static final String BOT_RESPUESTA_ACTUALIZADA = "BOT_RESPUESTA_ACTUALIZADA";
     public static final String BOT_RESPUESTA_BORRADA = "BOT_RESPUESTA_BORRADA";
     public static final String BOT_RESPUESTAS_REORDENADAS = "BOT_RESPUESTAS_REORDENADAS";
+    /** «Crear flujos sugeridos» en /bot: respuestas creadas como borrador, apagadas. */
+    public static final String BOT_FLUJOS_SUGERIDOS = "BOT_FLUJOS_SUGERIDOS";
+    /** Se encendió o apagó la respuesta con IA de un evento (V13). */
+    public static final String BOT_RESPUESTA_IA = "BOT_RESPUESTA_IA";
     /**
      * Alguien del equipo escribió a una conversación desde /conversaciones. Se audita salga o no:
      * el motivo es el estado ({@code ENVIADO}, {@code RECHAZADO}…) y la entidad, la conversación.

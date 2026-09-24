@@ -14,9 +14,13 @@ from event_agent.schemas import (
     AgentResult,
     FeedbackRequest,
     FeedbackResult,
+    RedactarFlujosRequest,
+    RedactarFlujosResult,
     RedactarRespuestaRequest,
     RedactarRespuestaResult,
     ResumenConversacionRequest,
+    ResponderConContextoRequest,
+    ResponderConContextoResult,
     ResumenConversacionResult,
 )
 
@@ -54,6 +58,32 @@ async def invoke(req: AgentRequest, request: Request) -> AgentResult:
         log.exception("el grafo falló en %s", req.thread_id)
         resultado = AgentResult.fuera_de_alcance(0.0)
     log.info("%s → %s handoff=%s en %.0f ms", req.thread_id, resultado.intencion, resultado.handoff, (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+@router.post("/agent/responder-con-contexto", response_model=ResponderConContextoResult)
+async def responder_con_contexto(req: ResponderConContextoRequest, request: Request) -> ResponderConContextoResult:
+    """El último intento antes de pasar al equipo: solo con los datos del evento que manda Spring.
+    Mismas reglas que /agent/invoke: presupuesto < 5 s y, pase lo que pase, 200 (handoff si falla)."""
+    settings, grafo = request.app.state.settings, request.app.state.con_contexto
+    inicio = time.perf_counter()
+    motivo = None
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")},
+                          config={"run_name": "con_contexto", "tags": ["con_contexto", req.contexto.evento.slug or "sin-slug"]}),
+            timeout=settings.agent_budget_s,
+        )
+        resultado = ResponderConContextoResult.model_validate(salida["resultado"])
+        motivo = salida.get("motivo")
+    except TimeoutError:
+        log.warning("con_contexto: presupuesto de %.1fs agotado", settings.agent_budget_s)
+        resultado, motivo = ResponderConContextoResult.no_se(), "timeout"
+    except Exception:
+        log.exception("con_contexto: el grafo falló")
+        resultado, motivo = ResponderConContextoResult.no_se(), "error"
+    log.info("con_contexto → handoff=%s motivo=%s en %.0f ms", resultado.handoff, motivo,
+             (time.perf_counter() - inicio) * 1000)
     return resultado
 
 
@@ -96,6 +126,12 @@ async def conversacion_resumen(req: ResumenConversacionRequest, request: Request
              responses={422: {"description": "Entrada bloqueada"}, 503: {"description": "Modelo no disponible"}})
 async def bot_redactar(req: RedactarRespuestaRequest, request: Request):
     return await _asistente(request, request.app.state.redaccion, req, "redaccion", RedactarRespuestaResult)
+
+
+@router.post("/agent/bot/flujos", response_model=RedactarFlujosResult,
+             responses={422: {"description": "Entrada bloqueada"}, 503: {"description": "Modelo no disponible"}})
+async def bot_flujos(req: RedactarFlujosRequest, request: Request):
+    return await _asistente(request, request.app.state.flujos, req, "flujos", RedactarFlujosResult)
 
 
 @router.post("/agent/feedback/resumen", response_model=FeedbackResult)

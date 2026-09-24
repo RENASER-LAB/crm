@@ -17,8 +17,12 @@ import unicodedata
 
 # Mismo detector que el bot (no se copia: un solo sitio que mantener).
 from event_agent.agents.chatbot.guards import _RE_INYECCION
-from event_agent.agents.asistente_equipo.redactor import RedaccionModelo, ResumenModelo
+from event_agent.agents.asistente_equipo.redactor import FlujosModelo, RedaccionModelo, ResumenModelo
 from event_agent.schemas import (
+    LIMITE_PASO,
+    FlujoRedactado,
+    RedactarFlujosRequest,
+    RedactarFlujosResult,
     LIMITE_BORRADOR,
     LIMITE_DISPARADOR,
     LIMITE_RESUMEN,
@@ -66,6 +70,13 @@ def entrada_redaccion(req: RedactarRespuestaRequest) -> str | None:
     return None
 
 
+def entrada_flujos(req: RedactarFlujosRequest) -> str | None:
+    """La estructura la arma Spring; solo hace falta saber de qué evento se habla."""
+    if not (req.evento.nombre or "").strip():
+        return "evento_sin_nombre"
+    return None
+
+
 # ----------------------------------------------------------------- hechos --
 
 def hechos_de_resumen(req: ResumenConversacionRequest) -> str:
@@ -76,6 +87,12 @@ def hechos_de_resumen(req: ResumenConversacionRequest) -> str:
 def hechos_de_redaccion(req: RedactarRespuestaRequest) -> str:
     """Lo que la respuesta puede citar: el pedido del equipo y los datos del evento."""
     return json.dumps(req.model_dump(mode="json"), ensure_ascii=False)
+
+
+def hechos_de_flujos(req: RedactarFlujosRequest) -> str:
+    """Lo que los textos pueden citar: los datos y la descripción del evento."""
+    return json.dumps({"evento": req.evento.model_dump(mode="json"), "descripcion": req.descripcion},
+                      ensure_ascii=False)
 
 
 # ------------------------------------------------------ datos inventados --
@@ -228,3 +245,41 @@ def salida_redaccion(modelo: RedaccionModelo, req: RedactarRespuestaRequest) -> 
         titulo=titulo, disparadores=disparadores, texto=texto, botones=botones[:MAX_BOTONES]
     )
     return resultado, avisos
+
+
+def salida_flujos(modelo: FlujosModelo, req: RedactarFlujosRequest) -> tuple[RedactarFlujosResult, list[str]]:
+    """Solo los flujos pedidos, con tantos textos como pasos se pidieron. Un flujo que el modelo
+    no devolvió completo se omite (Spring usa su plantilla); si no queda ninguno, `SalidaInvalida`.
+    Cada dato no respaldado por el evento se cambia por `[COMPLETAR …]`."""
+    hechos = hechos_de_flujos(req)
+    pedidos = {f.clave: f for f in req.flujos}
+    avisos: list[str] = []
+    flujos: list[FlujoRedactado] = []
+    vistas: set[str] = set()
+    for f in modelo.flujos:
+        pedido = pedidos.get(f.clave.strip())
+        if pedido is None or pedido.clave in vistas:
+            avisos.append(f"flujo_no_pedido:{f.clave}")
+            continue
+        pasos: list[str] = []
+        for crudo in f.pasos[: len(pedido.pasos)]:
+            texto, cambios = sin_datos_inventados(crudo.strip(), hechos)
+            avisos.extend(cambios)
+            texto = limitar(texto, LIMITE_PASO)
+            if texto:
+                pasos.append(texto)
+        if len(pasos) != len(pedido.pasos):
+            avisos.append(f"flujo_incompleto:{pedido.clave}")
+            continue
+        disparadores: list[str] = []
+        claves: set[str] = set()
+        for crudo in f.disparadores:
+            d = _disparador(crudo)
+            if d and len(d) <= LIMITE_DISPARADOR and normalizar(d) not in claves:
+                claves.add(normalizar(d))
+                disparadores.append(d)
+        vistas.add(pedido.clave)
+        flujos.append(FlujoRedactado(clave=pedido.clave, disparadores=disparadores[:MAX_DISPARADORES], pasos=pasos))
+    if not flujos:
+        raise SalidaInvalida("ningún flujo completo")
+    return RedactarFlujosResult(flujos=flujos), avisos

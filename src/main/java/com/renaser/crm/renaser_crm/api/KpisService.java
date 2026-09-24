@@ -134,7 +134,48 @@ public class KpisService {
                 embudo,
                 bot(ini, fin, toques, envios, empezadas.size(), terminadas.size()),
                 canal(envios, eventoId),
-                serie(desde, hasta, inscritos, conversaciones));
+                serie(desde, hasta, inscritos, conversaciones),
+                flujos(lector.recorridoDelBot(ini, fin, eventoId)));
+    }
+
+    // ------------------------------------------------------------------ flujos
+
+    /**
+     * Por flujo (respuesta de entrada): cuántas personas lo abrieron y cuántas de ellas tocaron
+     * «Inscribirme» de ese evento en ese momento o después. Un teléfono cuenta una vez por flujo.
+     */
+    private KpisResponse.Flujos flujos(List<KpisLector.PasoRecorrido> pasos) {
+        Map<UUID, Map<String, Instant>> entradas = new LinkedHashMap<>();
+        Map<UUID, UUID> eventoDe = new HashMap<>();
+        Map<String, List<KpisLector.PasoRecorrido>> inscribirme = new HashMap<>();
+        for (KpisLector.PasoRecorrido p : pasos) {
+            if ("FLUJO".equals(p.paso()) && p.respuestaId() != null && p.telefono() != null) {
+                entradas.computeIfAbsent(p.respuestaId(), k -> new LinkedHashMap<>()).putIfAbsent(p.telefono(), p.creadoEn());
+                eventoDe.putIfAbsent(p.respuestaId(), p.eventoId());
+            } else if ("INSCRIBIRME".equals(p.paso()) && p.telefono() != null) {
+                inscribirme.computeIfAbsent(p.telefono(), k -> new ArrayList<>()).add(p);
+            }
+        }
+        Map<UUID, String> titulos = entradas.isEmpty() ? Map.of() : lector.titulosDeRespuestas();
+        List<KpisResponse.Flujo> porFlujo = entradas.entrySet().stream()
+                .map(e -> {
+                    UUID evento = eventoDe.get(e.getKey());
+                    long llegaron = e.getValue().entrySet().stream()
+                            .filter(t -> inscribirme.getOrDefault(t.getKey(), List.of()).stream()
+                                    .anyMatch(i -> Objects.equals(i.eventoId(), evento)
+                                            && (t.getValue() == null || i.creadoEn() == null || !i.creadoEn().isBefore(t.getValue()))))
+                            .count();
+                    return new KpisResponse.Flujo(e.getKey().toString(),
+                            titulos.getOrDefault(e.getKey(), "Respuesta borrada"), e.getValue().size(), llegaron);
+                })
+                .sorted(Comparator.comparingLong(KpisResponse.Flujo::personas).reversed()
+                        .thenComparing(KpisResponse.Flujo::titulo))
+                .limit(TOP)
+                .toList();
+        return new KpisResponse.Flujos(porFlujo,
+                pasos.stream().filter(p -> "IA_RESPONDIO".equals(p.paso())).count(),
+                pasos.stream().filter(p -> "IA_NO_SUPO".equals(p.paso())).count(),
+                pasos.stream().filter(p -> "FLUJOS_OFRECIDOS".equals(p.paso())).count());
     }
 
     // ------------------------------------------------------------------ bot

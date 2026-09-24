@@ -73,6 +73,6 @@ public class DominioProximosEventosSource implements ProximosEventosSource {
                 .toList();
         LocalDate ultimo = todos.stream().map(DiaEvento::getFecha).max(Comparator.naturalOrder()).orElse(null);
         return new EventoProximo(evento.getId(), evento.getSlug(), evento.getNombre(), evento.getSede(),
-                evento.isInscripcionWhatsapp(), pendientes, ultimo);
+                evento.isInscripcionWhatsapp(), pendientes, ultimo, evento.isRespuestaIa());
     }
 }

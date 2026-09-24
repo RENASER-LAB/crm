@@ -52,6 +52,13 @@ export interface Kpis {
     plantillasConFallos: { plantilla: string; etiqueta: string; fallos: number; total: number }[];
   };
   serie: { fecha: string; inscritos: number; conversaciones: number }[];
+  /** Flujos del bot por evento (V13). Opcional: un backend anterior no lo manda. */
+  flujos?: {
+    porFlujo: { respuestaId: string; titulo: string; personas: number; inscribirme: number }[];
+    iaRespondio: number;
+    iaNoSupo: number;
+    flujosOfrecidos: number;
+  };
 }
 
 export interface FiltroKpis {

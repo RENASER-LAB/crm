@@ -10,12 +10,19 @@ import logging
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 
-from event_agent.agents.asistente_equipo import AsistenteEquipoDeps, build_redaccion_graph, build_resumen_graph
+from event_agent.agents.asistente_equipo import (
+    AsistenteEquipoDeps,
+    build_flujos_graph,
+    build_redaccion_graph,
+    build_resumen_graph,
+)
 from event_agent.agents.asistente_equipo.redactor import Redactor, RedactorApagado, RedactorLLM
 from event_agent.agents.chatbot import ChatbotDeps, build_chatbot_graph
 from event_agent.agents.chatbot.classifier import Clasificador, ClasificadorApagado, ClasificadorLLM
 from event_agent.agents.chatbot.nodes import ChatbotConfig
 from event_agent.agents.feedback import FeedbackDeps, build_feedback_graph
+from event_agent.agents.respuesta_con_contexto import ConContextoDeps, build_con_contexto_graph
+from event_agent.agents.respuesta_con_contexto.respondedor import Respondedor, RespondedorApagado, RespondedorLLM
 from event_agent.agents.feedback.analyst import AnalizadorLLM
 from event_agent.knowledge import VaultMarkdown
 from event_agent.llm import crear_modelo, problema_con_la_clave
@@ -86,6 +93,24 @@ def armar_redaccion(settings: Settings, redactor: Redactor | None = None) -> Com
     return build_redaccion_graph(AsistenteEquipoDeps(redactor or armar_redactor(settings)))
 
 
+def armar_flujos(settings: Settings, redactor: Redactor | None = None) -> CompiledStateGraph:
+    return build_flujos_graph(AsistenteEquipoDeps(redactor or armar_redactor(settings)))
+
+
+def armar_respondedor(settings: Settings) -> Respondedor:
+    """Mismo presupuesto que el chatbot: esto corre dentro de los 5 s de WhatsApp."""
+    motivo = modelo_disponible(settings)
+    if motivo:
+        log.warning("Respuesta con contexto apagada (%s): /agent/responder-con-contexto siempre hace handoff", motivo)
+        return RespondedorApagado(motivo)
+    return RespondedorLLM(crear_modelo(settings), timeout_s=settings.agent_llm_timeout_s)
+
+
+def armar_con_contexto(settings: Settings, respondedor: Respondedor | None = None) -> CompiledStateGraph:
+    deps = ConContextoDeps(respondedor or armar_respondedor(settings), min_confianza=settings.agent_min_confidence)
+    return build_con_contexto_graph(deps)
+
+
 # --- Fábricas sin argumentos para `langgraph dev` / LangGraph Studio ---------
 # Studio pone su propio checkpointer: por eso aquí va None.
 
@@ -103,3 +128,11 @@ def resumen_para_studio() -> CompiledStateGraph:
 
 def redaccion_para_studio() -> CompiledStateGraph:
     return armar_redaccion(get_settings())
+
+
+def flujos_para_studio() -> CompiledStateGraph:
+    return armar_flujos(get_settings())
+
+
+def con_contexto_para_studio() -> CompiledStateGraph:
+    return armar_con_contexto(get_settings())

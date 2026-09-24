@@ -4,6 +4,7 @@ import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -32,7 +33,7 @@ import com.renaser.crm.renaser_crm.whatsapp.domain.TextoBaja;
  *   MensajeEntranteRecibido -> inscripción por chat (P2)
  *        -> menú / botones bot:… / respuestas configuradas (MenuDelBot)
  *        -> contexto -> POST /agent/invoke (5 s)
- *        -> si falla o handoff -> fallback fijo
+ *        -> si falla o handoff -> RescateDelBot (IA con datos del evento / flujos) -> fallback fijo
  *        -> PolicyGate -> WhatsAppGateway
  * </pre>
  *
@@ -56,7 +57,9 @@ public class PuenteAgente {
     private final EventoInfoSource infoEventos;
     private final InscripcionPorChat inscripcion;
     private final MenuDelBot menu;
+    private final RescateDelBot rescate;
 
+    /** Sin rescate (lo de antes de V13): si el agente no sabe, el respaldo de siempre. */
     public PuenteAgente(AgentClient agente,
                         MessagingContextSource contextos,
                         MensajeriaSaliente mensajeria,
@@ -66,6 +69,20 @@ public class PuenteAgente {
                         EventoInfoSource infoEventos,
                         InscripcionPorChat inscripcion,
                         MenuDelBot menu) {
+        this(agente, contextos, mensajeria, acciones, propiedades, metricas, infoEventos, inscripcion, menu, null);
+    }
+
+    @Autowired
+    public PuenteAgente(AgentClient agente,
+                        MessagingContextSource contextos,
+                        MensajeriaSaliente mensajeria,
+                        AgentActionSink acciones,
+                        AgenteProperties propiedades,
+                        com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas,
+                        EventoInfoSource infoEventos,
+                        InscripcionPorChat inscripcion,
+                        MenuDelBot menu,
+                        RescateDelBot rescate) {
         this.agente = agente;
         this.contextos = contextos;
         this.mensajeria = mensajeria;
@@ -75,6 +92,7 @@ public class PuenteAgente {
         this.infoEventos = infoEventos;
         this.inscripcion = inscripcion;
         this.menu = menu;
+        this.rescate = rescate;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -101,7 +119,7 @@ public class PuenteAgente {
         Optional<AgentResult> resultado = agente.invoke(peticion);
 
         entregarAcciones(resultado, contexto.get(), peticion.threadId());
-        responder(resultado, contexto.get(), peticion.threadId(), info);
+        responder(resultado, contexto.get(), peticion.threadId(), info, evento.texto());
     }
 
     /**
@@ -164,14 +182,31 @@ public class PuenteAgente {
      * vacía por definición— y responde el fallback. Lo mismo si el agente no contestó.
      */
     private void responder(Optional<AgentResult> resultado, MessagingContext contexto, String threadId,
-                           EventoInfoSource.InfoEvento info) {
+                           EventoInfoSource.InfoEvento info, String mensaje) {
         String texto;
         OrigenEnvio origen;
 
         if (resultado.isPresent() && RespuestaAgente.tieneRespuestaEnviable(resultado.get())) {
             texto = resultado.get().respuesta();
             origen = OrigenEnvio.AGENTE;
+            if (rescate != null) {
+                rescate.coincidio(contexto.telefonoE164());
+            }
         } else {
+            // Antes del respaldo fijo: la IA con los datos del evento (si el evento la tiene encendida)
+            // o, tras varios «no te entendí», los flujos del evento para seguir tocando en vez de escribir.
+            java.util.List<PeticionEnvio> rescatado = rescate == null ? java.util.List.of()
+                    : rescate.rescatar(contexto, mensaje, info, resultado.isPresent());
+            if (!rescatado.isEmpty()) {
+                for (PeticionEnvio envio : rescatado) {
+                    if (envio.origen() == OrigenEnvio.FALLBACK) {
+                        metricas.agenteFallback();
+                    }
+                    log.info("agent.rescate threadId={} origen={}", threadId, envio.origen());
+                    mensajeria.enviar(envio);
+                }
+                return;
+            }
             texto = propiedades.textoFallback();
             origen = OrigenEnvio.FALLBACK;
             metricas.agenteFallback();

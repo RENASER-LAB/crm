@@ -35,6 +35,15 @@ final class TextosBot {
             + "y te digo dónde es 🙂";
     static final String SIN_EVENTO_HORARIO = "🗓️ Cuéntame de qué evento: elige uno en «Próximos eventos» "
             + "y te digo cuándo es 🙂";
+    /** Tras la tarjeta de un evento con flujos: la lista se abre con «Ver opciones». */
+    static final String QUE_QUIERES_SABER = "¿Qué quieres saber? Elige una opción 👇";
+    /** Tras una respuesta con IA: de vuelta a los flujos. */
+    static final String ALGO_MAS = "¿Te ayudo con algo más? 👇";
+    /** Tras dos «no te entendí» seguidos, antes del texto de respaldo. */
+    static final String MIENTRAS_TANTO = "🤔 No estoy seguro de haberte entendido. Mientras alguien del equipo "
+            + "te responde, quizá encuentres aquí lo que buscas 👇";
+    /** Estrella del evento destacado en el menú. */
+    static final String DESTACADO = "⭐ ";
     static final String NO_INSCRITO = "🙈 No te encuentro inscrito todavía con este número. "
             + "Mira los próximos eventos y te ayudo a inscribirte 👇";
 

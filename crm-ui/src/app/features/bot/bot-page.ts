@@ -20,6 +20,7 @@ import {
 } from '../../core/bot/respuestas-bot';
 import { EventoAdminResumen, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
 import { RespuestaRedactada, aplicarRedaccion, erroresDeMarcadores, marcadores, trozos } from '../../core/ia/asistente-ia';
+import { FlujosEvento } from './flujos-evento';
 import { RedactarIa } from './redactar-ia';
 import { VistaWhatsApp } from './vista-whatsapp';
 
@@ -54,7 +55,7 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
 
 @Component({
   selector: 'app-bot-page',
-  imports: [VistaWhatsApp, RedactarIa],
+  imports: [VistaWhatsApp, RedactarIa, FlujosEvento],
   template: `
     <header class="page-head">
       <h1>Bot de WhatsApp</h1>
@@ -170,6 +171,11 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
           }
         </p>
 
+        @if (filtro()) {
+          <app-flujos-evento [eventoId]="filtro()" [respuestas]="delEvento()" [generales]="generales()"
+                             (cambio)="recargarEvento()" (editar)="editar($event)" />
+        }
+
         <div class="aviso" aria-live="polite">
           @if (avisoRespuestas(); as a) { <p [class.error]="a.malo">{{ a.texto }}</p> }
         </div>
@@ -181,7 +187,10 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
           @for (r of lista(); track r.id; let primero = $first, ultimo = $last) {
             <li [class.apagada]="!r.activo">
               <div class="resumen">
-                <strong>{{ r.titulo }}</strong>
+                <strong>{{ r.titulo }}
+                  @if (r.inicio) { <span class="badge-mini entrada">Entrada</span> }
+                  @if (r.borrador) { <span class="badge-mini borrador">Borrador</span> }
+                </strong>
                 <span class="chips">
                   @for (d of r.disparadores; track d) { <span class="chip">{{ d }}</span> }
                 </span>
@@ -241,6 +250,13 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
                             placeholder="Lo que contesta el bot."></textarea>
                   <small class="contador" [class.error]="largo(ed.datos.texto) > limites.texto">{{ largo(ed.datos.texto) }}/{{ limites.texto }}</small>
                 </label>
+                @if (ed.datos.eventoId) {
+                  <label class="interruptor">
+                    <input type="checkbox" [checked]="!!ed.datos.inicio" (change)="cambiarInicio($event)" />
+                    <span>Entrada de flujo: sale como opción cuando alguien elige este evento en WhatsApp
+                      <small class="muted">(se ve su título, hasta 24 caracteres)</small></span>
+                  </label>
+                }
                 @if (marcadores(ed.datos.titulo + ' ' + ed.datos.texto).length) {
                   <div class="por-completar" role="note">
                     <span class="etiqueta">Completa lo marcado antes de guardar</span>
@@ -361,6 +377,10 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
     .quitar-chip { border: none; background: none; padding: 0 0.1rem; font-size: 0.75rem; line-height: 1; color: var(--texto-sec); }
     .interruptor { display: inline-flex; align-items: center; gap: var(--e-2); font-size: 0.875rem; }
     .interruptor input { width: 1.1rem; height: 1.1rem; accent-color: var(--tinta); }
+    .badge-mini { margin-left: var(--e-1); padding: 0 0.45rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; vertical-align: middle; }
+    .badge-mini.entrada { background: var(--info-fondo, var(--c-100)); }
+    .badge-mini.borrador { background: var(--aviso-fondo); }
+    app-flujos-evento { display: block; }
     .editor { padding-top: var(--e-4); border-top: 1px dashed var(--borde); }
     /* El «✨ Redactar con IA» abre el editor: la línea discontinua pasa a estar encima de él. */
     app-redactar-ia { display: block; padding-top: var(--e-4); border-top: 1px dashed var(--borde); }
@@ -557,8 +577,26 @@ export class BotPage {
         texto: r.texto,
         botones: r.botones.map((b) => ({ ...b })),
         activo: r.activo,
+        ...(r.eventoId ? { inicio: !!r.inicio } : {}),
       },
     });
+  }
+
+  protected cambiarInicio(e: Event): void {
+    const inicio = (e.target as HTMLInputElement).checked;
+    this.actualizarDatos((d) => ({ ...d, inicio }));
+  }
+
+  /** «Flujos del evento» cambió algo en el servidor (sugeridos, activados): se vuelve a leer la lista. */
+  protected async recargarEvento(): Promise<void> {
+    const eventoId = this.filtro();
+    if (!eventoId) return;
+    try {
+      const lista = await this.api.listar(eventoId);
+      if (this.filtro() === eventoId) this.delEvento.set(lista);
+    } catch (e) {
+      this.avisarRespuestas(errorLegible(e, 'No se pudieron recargar las respuestas del evento.'), true);
+    }
   }
 
   protected cancelar(): void {

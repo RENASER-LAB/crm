@@ -168,6 +168,24 @@ Bot con clasificación + plantillas, acciones reales vía eventos, menú y respu
 
 Por qué lo proactivo va al final: la política de WhatsApp Business exige opt-in antes de contactar, respetar toda solicitud de baja y advierte que los usuarios pueden bloquear o reportar y que Meta puede limitar cuántos mensajes manda una empresa. También exige, al automatizar, una vía clara de escalar a una persona (lo cumplimos con `HABLAR_CON_PERSONA` y el handoff). Hoy el sistema está diseñado para **solo responder** (docs/18, «Por qué no es spam»).
 
+### 6.1 Flujos por evento (fase 2, rama `fase-2-flujos`)
+
+Para que la gente no caiga en el «no te entendí» de siempre, sin plantillas de Meta y sin
+escribirle a nadie por iniciativa propia. **Un flujo no es un motor nuevo**: son respuestas de
+`bot_respuesta` encadenadas por sus botones («Mostrar otra respuesta») y terminadas en una llamada
+clara (✍️ Inscribirme · 🙋 Hablar con alguien · 🏠 Menú). V13 solo añade marcas y dos tablas.
+
+| Pieza | Dónde | Apagado por defecto |
+|---|---|---|
+| **Entrada de flujo** (`bot_respuesta.inicio`): sale en la tarjeta del evento como lista (hasta 7 entradas + Inscribirme + Hablar con alguien + Menú) | `/bot` → editar respuesta → «Entrada de flujo» | Sí: sin entradas activas, la tarjeta es la de siempre |
+| **⭐ Evento destacado**: el próximo evento con entradas activas va primero en el menú | `MenuDelBot` | Sí: solo con entradas activas |
+| **Crear flujos sugeridos**: 6 flujos (¿De qué trata? · Precio y pago · Cómo llegar · Horario y qué llevar · Beneficios · Quiero ir) con los datos del evento; textos de la IA (`/agent/bot/flujos`) o plantillas si no contesta | `/bot` → elegir evento → «Flujos del evento» | Nacen **borrador y apagados**; no se activan con `[COMPLETAR …]` |
+| **Respuesta con IA** (`evento.respuesta_ia`): si nada coincide y el chatbot iba a pasar al equipo, `/agent/responder-con-contexto` responde solo con los datos del evento y sus respuestas, y ofrece los flujos como botones; si no sabe, el respaldo de siempre | `/bot` → «Flujos del evento» → «Responder con IA cuando nada coincide» (`PUT /api/admin/bot/eventos/{id}/respuesta-ia`) | **Sí** |
+| **Rescate tras dos «no te entendí»**: lista de flujos del evento y, al final, el texto de respaldo exacto (la consola sigue marcando «Pasado al equipo») | `RescateDelBot` | Sí: solo con entradas activas |
+| **Recorrido** (`bot_recorrido`): quién abre qué flujo y quién toca Inscribirme; bloque «Flujos del bot» en `/kpis` | `RecorridosDelBot`, `KpisService` | — (solo apuntes) |
+
+Todo sale como respuesta, por `PolicyGateImpl`, dentro de la ventana de 24 h.
+
 ## 7. UX con IA para el equipo
 
 El usuario final es alguien del equipo sin perfil técnico. Regla: la IA **propone en la pantalla**, la persona decide.

@@ -30,6 +30,15 @@ public interface RespuestasBotSource {
     Optional<RespuestaBot> porId(UUID respuestaId);
 
     /**
+     * Las puertas de entrada de los flujos de un evento: sus respuestas activas marcadas
+     * {@link RespuestaBot#inicio()}, en el orden del equipo. Salen como opciones en la tarjeta del
+     * evento. Vacía: el evento no tiene flujos y la tarjeta es la de siempre.
+     */
+    default List<RespuestaBot> entradasDeEvento(UUID eventoId) {
+        return eventoId == null ? List.of() : deEvento(eventoId).stream().filter(RespuestaBot::inicio).toList();
+    }
+
+    /**
      * <p><b>{@code {nombre}}</b> se reemplaza por un espacio y el primer nombre ({@code " Ana"}) si
      * se sabe cómo se llama la persona, y por nada si no: «¡Hola{nombre}! 👋» se lee
      * «¡Hola Ana! 👋» o «¡Hola! 👋». Por eso va pegado a la palabra anterior, sin espacio.
@@ -48,13 +57,20 @@ public interface RespuestasBotSource {
      * @param disparadores palabras o frases que la activan (sin distinguir mayúsculas ni tildes)
      * @param botones      hasta 3
      * @param eventoId     null si es general
+     * @param inicio       puerta de entrada de un flujo del evento: sale en su tarjeta (V13)
      */
     record RespuestaBot(UUID id, UUID eventoId, String titulo, List<String> disparadores, String texto,
-                        List<Boton> botones) {
+                        List<Boton> botones, boolean inicio) {
 
         public RespuestaBot {
             disparadores = disparadores == null ? List.of() : List.copyOf(disparadores);
             botones = botones == null ? List.of() : List.copyOf(botones);
+        }
+
+        /** Una respuesta que no es entrada de flujo (la forma de antes de V13). */
+        public RespuestaBot(UUID id, UUID eventoId, String titulo, List<String> disparadores, String texto,
+                            List<Boton> botones) {
+            this(id, eventoId, titulo, disparadores, texto, botones, false);
         }
     }
 

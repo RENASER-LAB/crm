@@ -63,6 +63,13 @@ public class Evento extends EntidadBase {
     @Column(name = "inscripcion_whatsapp", nullable = false)
     private boolean inscripcionWhatsapp;
 
+    /**
+     * Si nada coincide y el agente iba a pasar al equipo, antes intenta una respuesta con IA usando
+     * solo los datos del evento y sus respuestas configuradas (V13). Apagado por defecto.
+     */
+    @Column(name = "respuesta_ia", nullable = false)
+    private boolean respuestaIa;
+
     /** Minutos antes del inicio, separados por comas. {@code null} = valor por defecto. */
     @Column(name = "recordatorios_min")
     private String recordatoriosMin;
@@ -184,6 +191,14 @@ public class Evento extends EntidadBase {
 
     public boolean isInscripcionWhatsapp() {
         return inscripcionWhatsapp;
+    }
+
+    public void permitirRespuestaIa(boolean permitir) {
+        this.respuestaIa = permitir;
+    }
+
+    public boolean isRespuestaIa() {
+        return respuestaIa;
     }
 
     public boolean isPublicado() {
