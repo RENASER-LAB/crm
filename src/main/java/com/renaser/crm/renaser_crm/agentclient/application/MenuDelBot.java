@@ -143,6 +143,13 @@ public class MenuDelBot {
             enviarMenu(persona);
             return true;
         }
+        if (TextoBot.pideParar(mensaje.texto())) {
+            log.info("bot.parar from={}", Telefono.enmascarar(persona.telefono()));
+            interactivo(persona, MensajeInteractivo.conBotones(TextosBot.PARAR, List.of(
+                    Opcion.de(OpcionBot.de(Paso.HABLAR_CON_PERSONA, null).id(), TextosBot.BOTON_PERSONA),
+                    Opcion.de(OpcionBot.de(Paso.MENU, null).id(), TextosBot.BOTON_MENU))));
+            return true;
+        }
         Optional<RespuestaBot> configurada = respuestaPara(persona, mensaje.texto());
         if (configurada.isPresent()) {
             log.info("bot.respuesta id={} from={}", configurada.get().id(), Telefono.enmascarar(persona.telefono()));
@@ -150,9 +157,18 @@ public class MenuDelBot {
             return true;
         }
         if (persona.desconocida()) {
-            if (menuReciente(persona)) {
-                log.info("bot.menu.omitido motivo=reciente from={}", Telefono.enmascarar(persona.telefono()));
+            // Ya se le dijo que el equipo le responde: no se le repite nada (ni el menú, que haría
+            // un vaivén menú/respaldo con cada mensaje). El equipo lo ve en «Pasado al equipo».
+            if (respaldoReciente(persona)) {
+                log.info("bot.silencio motivo=ya_pasado_al_equipo from={}", Telefono.enmascarar(persona.telefono()));
                 return false;
+            }
+            if (menuReciente(persona)) {
+                // Ya vio el menú y escribió otra cosa: nunca silencio. Se pasa al equipo con el
+                // texto de respaldo (la consola lo marca «Pasado al equipo»), una sola vez.
+                log.info("bot.handoff motivo=sin_coincidencia_tras_menu from={}", Telefono.enmascarar(persona.telefono()));
+                texto(persona, propiedades.textoFallback());
+                return true;
             }
             log.info("bot.menu motivo=numero_desconocido from={}", Telefono.enmascarar(persona.telefono()));
             enviarMenu(persona);
@@ -306,6 +322,15 @@ public class MenuDelBot {
      * ¿Lo último que le mandamos, hace menos de 10 minutos, fue el menú? Entonces a quien sigue
      * escribiendo no se le repite: ya tiene las opciones en pantalla.
      */
+    private boolean respaldoReciente(Persona persona) {
+        String respaldo = propiedades.textoFallback();
+        return leer(() -> historial.ultimo(persona.telefono())
+                .filter(HistorialSaliente.SalienteReciente::salio)
+                .filter(s -> s.en() != null && s.en().isAfter(reloj.instant().minus(SIN_REPETIR_MENU)))
+                .filter(s -> s.texto() != null && s.texto().strip().equals(respaldo.strip()))
+                .isPresent(), false);
+    }
+
     private boolean menuReciente(Persona persona) {
         String saludo = TextosBot.conNombre(menu().saludo(), persona.primerNombre());
         return leer(() -> historial.ultimo(persona.telefono())
@@ -324,11 +349,17 @@ public class MenuDelBot {
             texto(persona, TextosBot.SIN_EVENTOS);
             return;
         }
+        if (lista.size() == 1) {
+            // Un solo evento: la lista obliga a abrirla, elegir y pulsar «Enviar» (en producción
+            // la gente se quedó ahí). Directo a su ficha, que ya trae sus botones.
+            enviarTarjeta(persona, lista.getFirst());
+            return;
+        }
         List<Opcion> filas = lista.stream()
                 .map(e -> new Opcion(OpcionBot.de(Paso.EVENTO, e.id()).id(), e.nombre(),
                         e.primerDia().map(TextosBot::cuando).orElse(null)))
                 .toList();
-        interactivo(persona, MensajeInteractivo.conLista(cuerpo, TextosBot.VER_EVENTOS, filas));
+        interactivo(persona, MensajeInteractivo.conLista(cuerpo + TextosBot.COMO_ELEGIR, TextosBot.VER_EVENTOS, filas));
     }
 
     private void enviarTarjeta(Persona persona, UUID eventoId) {
@@ -337,6 +368,10 @@ public class MenuDelBot {
             enviarMenu(persona);
             return;
         }
+        enviarTarjeta(persona, evento);
+    }
+
+    private void enviarTarjeta(Persona persona, EventoProximo evento) {
         if (evento.yaPaso()) {
             enviarYaPaso(persona, evento);
             return;

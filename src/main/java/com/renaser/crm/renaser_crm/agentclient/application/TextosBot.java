@@ -26,6 +26,11 @@ final class TextosBot {
     static final String BOTON_UBICACION = "📍 Ubicación";
     static final String BOTON_MENU = "🏠 Menú";
     static final String BOTON_PROXIMOS = "📅 Próximos eventos";
+    static final String BOTON_PERSONA = "🙋 Hablar con alguien";
+    /** Va pegado al cuerpo de una lista: WhatsApp pide elegir y además pulsar «Enviar». */
+    static final String COMO_ELEGIR = "\n\nToca *Ver eventos*, elige uno y pulsa *Enviar*.";
+    static final String PARAR = "Entendido 🙏 Si ya no quieres recibir mensajes de RENASER, escribe *BAJA* y "
+            + "no te escribiremos más. Si prefieres hablar con una persona del equipo, toca el botón 👇";
 
     static final String PROXIMOS = "📅 Estos son nuestros próximos eventos. Elige uno y te cuento los detalles 👇";
     static final String A_CUAL_INSCRIBIRTE = "✍️ ¿A qué evento te quieres inscribir? Elige uno 👇";

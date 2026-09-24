@@ -126,22 +126,27 @@ class MenuDelBotIT extends PruebaDeIntegracion {
         assertThat(jdbc.sql("select origen from crm.whatsapp_outbox where telefono_normalizado = ?").param(DESCONOCIDO)
                 .query(String.class).list()).containsExactly("MENU");
 
-        // Sigue escribiendo: ya tiene el menú en pantalla, no se le repite.
+        // Sigue escribiendo algo que no calza: no se repite el menú, pero tampoco silencio: pasa al
+        // equipo (producción, 24 sep: «desactiva» se quedó sin respuesta).
         escribe(DESCONOCIDO, "quiero info");
-        assertThat(salientes(DESCONOCIDO)).hasSize(1);
+        assertThat(salientes(DESCONOCIDO)).hasSize(2).last()
+                .satisfies(m -> assertThat(m.get("texto")).isEqualTo(agente.textoFallback()));
+
+        // Y si insiste, ya no se le repite nada: el equipo lo tiene en «Pasado al equipo».
+        escribe(DESCONOCIDO, "hola?? alguien");
+        assertThat(salientes(DESCONOCIDO)).hasSize(2);
     }
 
     @Test
-    @DisplayName("Próximos eventos -> lista; elegir uno -> su tarjeta con botones")
+    @DisplayName("Próximos eventos con un solo evento -> directo a su tarjeta; tocar el evento -> la misma tarjeta")
     void proximosEventosYTarjeta() throws Exception {
         toca(DESCONOCIDO, "bot:PROXIMOS_EVENTOS", "📅 Próximos eventos");
 
-        MensajeInteractivo lista = ultimoInteractivo(DESCONOCIDO);
-        assertThat(lista.esLista()).isTrue();
-        assertThat(lista.filas()).anySatisfy(f -> {
-            assertThat(f.id()).isEqualTo("bot:EVENTO:" + evento.getId());
-            assertThat(f.titulo()).isEqualTo(evento.getNombre());
-        });
+        // Con uno solo no hay lista que abrir, elegir y «Enviar» (producción, 24 sep: se quedaban ahí).
+        MensajeInteractivo directa = ultimoInteractivo(DESCONOCIDO);
+        assertThat(directa.esLista()).isFalse();
+        assertThat(directa.botones()).extracting(MensajeInteractivo.Opcion::id)
+                .contains("bot:INSCRIBIRME:" + evento.getId());
 
         toca(DESCONOCIDO, "bot:EVENTO:" + evento.getId(), evento.getNombre());
 

@@ -183,18 +183,49 @@ class MenuDelBotTest {
     }
 
     @Test
-    @DisplayName("si ya le mandamos el menú hace menos de 10 min, no se lo repetimos")
+    @DisplayName("ya vio el menú y escribe otra cosa: no se repite el menú, pasa al equipo (nunca silencio)")
     void noRepiteElMenu() {
         given(historial.ultimo(DESCONOCIDO)).willReturn(Optional.of(new HistorialSaliente.SalienteReciente(
                 TipoMensajeCanal.INTERACTIVO,
                 "¡Hola! 👋 Soy el asistente de RENASER. ¿En qué te ayudo?\n[📅 Próximos eventos]",
                 true, AHORA.minusSeconds(300))));
 
+        assertThat(bot.atender(textoDe(DESCONOCIDO, null, "desactivame esto porfa"))).isTrue();
+        assertThat(unEnvio().texto()).isEqualTo(FALLBACK);
+
+        // Pero a un «hola» explícito sí se le contesta con el menú.
+        assertThat(bot.atender(textoDe(DESCONOCIDO, null, "hola"))).isTrue();
+    }
+
+    @Test
+    @DisplayName("si ya se le pasó al equipo hace poco, no se le repite el texto de respaldo")
+    void noRepiteElRespaldo() {
+        given(historial.ultimo(DESCONOCIDO)).willReturn(Optional.of(new HistorialSaliente.SalienteReciente(
+                TipoMensajeCanal.TEXTO, FALLBACK, true, AHORA.minusSeconds(60))));
+
         assertThat(bot.atender(textoDe(DESCONOCIDO, null, "???"))).isFalse();
         verifyNoInteractions(mensajeria);
+    }
 
-        // Pero a un «hola» explícito sí se le contesta.
-        assertThat(bot.atender(textoDe(DESCONOCIDO, null, "hola"))).isTrue();
+    @Test
+    @DisplayName("«desactiva» o «para ya»: le dice cómo darse de baja y le ofrece una persona, sin aplicar la baja")
+    void pedirQueElBotPare() {
+        assertThat(bot.atender(textoDe(DESCONOCIDO, null, "Desactiva"))).isTrue();
+
+        MensajeInteractivo m = unEnvio().interactivo();
+        assertThat(m.texto()).contains("BAJA");
+        assertThat(m.botones()).extracting(MensajeInteractivo.Opcion::id)
+                .containsExactly("bot:HABLAR_CON_PERSONA", "bot:MENU");
+    }
+
+    @Test
+    @DisplayName("saludos estirados o dobles también abren el menú; una pregunta no")
+    void saludosTolerantes() {
+        assertThat(com.renaser.crm.renaser_crm.agentclient.application.TextoBot.esSaludo("Holaaa!!")).isTrue();
+        assertThat(com.renaser.crm.renaser_crm.agentclient.application.TextoBot.esSaludo("buenaaas tardes")).isTrue();
+        assertThat(com.renaser.crm.renaser_crm.agentclient.application.TextoBot.esSaludo("hola, ¿dónde es?")).isFalse();
+        assertThat(com.renaser.crm.renaser_crm.agentclient.application.TextoBot.pideParar("¿para cuándo es?")).isFalse();
+        assertThat(com.renaser.crm.renaser_crm.agentclient.application.TextoBot.pideParar("PARA YA")).isTrue();
     }
 
     @Test
@@ -298,15 +329,31 @@ class MenuDelBotTest {
     // ------------------------------------------------------------------ eventos
 
     @Test
-    @DisplayName("Próximos eventos: una lista con una fila por evento y su fecha legible")
+    @DisplayName("Próximos eventos con uno solo: directo a su ficha, sin lista que abrir y enviar")
+    void unSoloEventoVaDirectoALaFicha() {
+        given(proximos.proximos(org.mockito.ArgumentMatchers.anyInt())).willReturn(List.of(evento(true)));
+
+        bot.atender(boton("bot:PROXIMOS_EVENTOS"));
+
+        MensajeInteractivo ficha = unEnvio().interactivo();
+        assertThat(ficha.esLista()).isFalse();
+        assertThat(ficha.botones()).extracting(MensajeInteractivo.Opcion::id).contains("bot:INSCRIBIRME:" + EVENTO);
+    }
+
+    @Test
+    @DisplayName("Próximos eventos con varios: una lista con una fila por evento, su fecha y cómo elegir")
     void proximosEventos() {
-        given(proximos.proximos(10)).willReturn(List.of(evento(true)));
+        var base = evento(true);
+        var otro = new com.renaser.crm.renaser_crm.shared.ports.ProximosEventosSource.EventoProximo(
+                UUID.randomUUID(), "otro", "Otro evento", base.sede(), false, base.dias(), base.ultimoDia());
+        given(proximos.proximos(10)).willReturn(List.of(evento(true), otro));
 
         bot.atender(boton("bot:PROXIMOS_EVENTOS"));
 
         MensajeInteractivo lista = unEnvio().interactivo();
         assertThat(lista.esLista()).isTrue();
-        assertThat(lista.filas()).singleElement().satisfies(f -> {
+        assertThat(lista.texto()).contains("pulsa *Enviar*");
+        assertThat(lista.filas()).hasSize(2).first().satisfies(f -> {
             assertThat(f.id()).isEqualTo("bot:EVENTO:" + EVENTO);
             assertThat(f.titulo()).isEqualTo("RENASER Week");
             assertThat(f.descripcion()).isEqualTo("sábado 3 de octubre · 9:00");
