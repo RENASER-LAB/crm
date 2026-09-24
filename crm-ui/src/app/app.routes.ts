@@ -72,6 +72,26 @@ export const routes: Routes = [
       import('./features/interesados/interesados-page').then((m) => m.InteresadosPage),
   },
   {
+    // Cada persona una vez (un telefono), con sus eventos, etiquetas y notas. Su API es
+    // /api/admin/contactos, detras del basic_auth de Caddy como /interesados.
+    path: 'contactos',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/contactos/contactos-page').then((m) => m.ContactosPage),
+  },
+  {
+    // La ficha 360. :id es el id del contacto, o el de un asistente, interesado o conversacion.
+    path: 'contactos/:id',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/contactos/contacto-ficha').then((m) => m.ContactoFichaPage),
+  },
+  {
+    // El pipeline de un evento, derivado de lo que hace cada persona (/api/admin/oportunidades).
+    path: 'oportunidades',
+    canActivate: [conSesion],
+    loadComponent: () =>
+      import('./features/oportunidades/oportunidades-page').then((m) => m.OportunidadesPage),
+  },
+  {
     // Lo que contesta el bot: menu de bienvenida y respuestas. Detras del basic_auth
     // de Caddy, como /eventos (su API es /api/admin/bot).
     path: 'bot',

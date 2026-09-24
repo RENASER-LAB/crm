@@ -432,6 +432,49 @@ button.primary, .boton-enlace.primary {
   &.primary:hover { background: var(--tinta-suave); border-color: var(--tinta-suave); }
   svg { width: 1rem; height: 1rem; flex: none; }
 }
+/* Chip de filtro: se toca para filtrar y lleva su conteo. Activo = tinta. */
+.chip {
+  display: inline-flex;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.25rem 0.7rem;
+  border-radius: var(--r-full);
+  border: 1px solid var(--borde);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  .num { font-weight: 650; color: var(--texto-sec); }
+  &.activo { background: var(--tinta); border-color: var(--tinta); color: var(--sobre-tinta); }
+  &.activo .num { color: inherit; }
+  &.activo:hover:not(:disabled) { background: var(--tinta-suave); border-color: var(--tinta-suave); }
+}
+
+/* Píldora de dato (temperatura, etapa, etiqueta): no se toca, solo informa. */
+.pildora {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.1rem 0.55rem;
+  border-radius: var(--r-full);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  white-space: nowrap;
+  background: var(--c-100);
+  color: var(--texto-sec);
+  &[data-temperatura='FRIO'] { background: var(--info-fondo); color: var(--info-texto); }
+  &[data-temperatura='TIBIO'] { background: var(--aviso-fondo); color: var(--aviso-texto); }
+  &[data-temperatura='CALIENTE'] { background: var(--mal-fondo); color: var(--mal-texto); }
+  &[data-etapa='INTERESADO'] { background: var(--aviso-fondo); color: var(--aviso-texto); }
+  &[data-etapa='INSCRITO'] { background: var(--c-200); color: var(--texto); }
+  &[data-etapa='CONFIRMADO'] { background: var(--info-fondo); color: var(--info-texto); }
+  &[data-etapa='ASISTIO'] { background: var(--ok-fondo); color: var(--ok-texto); }
+  &[data-etapa='PERDIDO'] { background: var(--mal-fondo); color: var(--mal-texto); }
+}
+
 button.con-icono { display: inline-flex; align-items: center; gap: var(--e-2); font-size: var(--fs-sm); }
 button.con-icono svg { width: 1rem; height: 1rem; flex: none; }
 

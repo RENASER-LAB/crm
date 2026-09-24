@@ -63,10 +63,10 @@ import { SettingsStore } from '../../core/settings/settings-store';
         @for (i of lista.value()?.items ?? []; track i.id) {
           <li class="card fila">
             <span class="temp" [attr.data-temperatura]="i.temperatura">{{ etiqueta(i.temperatura) }}</span>
-            <span class="quien">
+            <a class="quien" [routerLink]="['/contactos', i.id]">
               <b>{{ i.nombre ?? i.telefono }}</b>
               @if (i.nombre) { <span class="muted num">{{ i.telefono }}</span> }
-            </span>
+            </a>
             <span class="que muted">
               {{ i.evento ?? 'Sin evento' }} · {{ origen(i.origen) }}
             </span>
@@ -125,7 +125,9 @@ import { SettingsStore } from '../../core/settings/settings-store';
       padding: var(--e-3) var(--e-4);
     }
     .temp { grid-area: temp; }
-    .quien { grid-area: quien; display: flex; gap: var(--e-2); align-items: baseline; flex-wrap: wrap; }
+    .quien { grid-area: quien; display: flex; gap: var(--e-2); align-items: baseline; flex-wrap: wrap;
+             color: inherit; text-decoration: none; }
+    .quien:hover b { text-decoration: underline; }
     .que { grid-area: que; font-size: 0.875rem; }
     .cuando { grid-area: cuando; font-size: 0.8125rem; }
     .abrir { grid-area: abrir; font-size: 0.875rem; white-space: nowrap; }

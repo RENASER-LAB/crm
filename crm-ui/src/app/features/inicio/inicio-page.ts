@@ -143,12 +143,13 @@ export const URL_PENDIENTES_INICIO = '/api/conversaciones?pendientes=true&size=5
             <ul>
               @for (c of listaPendientes()?.items ?? []; track c.id) {
                 <li>
-                  <a [routerLink]="'/conversaciones'" [queryParams]="{ id: c.id }">
+                  <a class="fila" [routerLink]="'/conversaciones'" [queryParams]="{ id: c.id }">
                     <span class="quien">{{ c.nombre || c.telefono }}</span>
                     <span class="motivo">{{ c.atencion === 'PASADO_AL_EQUIPO' ? 'Pidió una persona' : 'Espera respuesta' }}</span>
                     <span class="detalle">{{ c.ultimoMensaje || 'Sin texto' }}</span>
                     <span class="cuando num">{{ hora(c.ultimaActividad) }}</span>
                   </a>
+                  <a class="ficha" [routerLink]="['/contactos', c.id]" [attr.aria-label]="'Ficha de ' + (c.nombre || c.telefono)">Ficha</a>
                 </li>
               } @empty {
                 <li class="vacio">Nadie está esperando respuesta.</li>
@@ -171,13 +172,14 @@ export const URL_PENDIENTES_INICIO = '/api/conversaciones?pendientes=true&size=5
             <ul>
               @for (i of (listaCalientes()?.items ?? []).slice(0, 5); track i.id) {
                 <li>
-                  <a [routerLink]="i.conversacionId ? '/conversaciones' : '/interesados'"
+                  <a class="fila" [routerLink]="i.conversacionId ? '/conversaciones' : '/interesados'"
                      [queryParams]="i.conversacionId ? { id: i.conversacionId } : null">
                     <span class="quien">{{ i.nombre || i.telefono }}</span>
                     <span class="motivo">{{ origen(i.origen) }}</span>
                     <span class="detalle">{{ i.evento || 'Sin evento' }}</span>
                     <span class="cuando num">{{ hora(i.ultimoContacto) }}</span>
                   </a>
+                  <a class="ficha" [routerLink]="['/contactos', i.id]" [attr.aria-label]="'Ficha de ' + (i.nombre || i.telefono)">Ficha</a>
                 </li>
               } @empty {
                 <li class="vacio">No hay interesados calientes sin inscribir.</li>
@@ -242,11 +244,19 @@ export const URL_PENDIENTES_INICIO = '/api/conversaciones?pendientes=true&size=5
     .total { font-size: var(--fs-sm); font-weight: 600; color: var(--texto-sec); }
     .lista ul { list-style: none; margin: 0; padding: 0; flex: 1; }
     .lista li + li { border-top: 1px solid var(--borde); }
-    .lista li a {
+    .lista li:has(.fila) { display: flex; align-items: stretch; }
+    .lista li a.fila {
+      flex: 1; min-width: 0;
       display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem var(--e-3);
       padding: var(--e-3) var(--e-4); color: inherit; text-decoration: none;
     }
-    .lista li a:hover { background: var(--superficie-2); }
+    .lista li a.fila:hover { background: var(--superficie-2); }
+    .lista li a.ficha {
+      display: flex; align-items: center; padding: 0 var(--e-3);
+      font-size: var(--fs-xs); font-weight: 600; color: var(--texto-sec); text-decoration: none;
+      border-left: 1px solid var(--borde);
+    }
+    .lista li a.ficha:hover { color: var(--texto); background: var(--superficie-2); }
     .quien { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .motivo { font-size: var(--fs-xs); font-weight: 600; color: var(--aviso-texto); text-align: right; }
     .detalle { font-size: var(--fs-sm); color: var(--texto-sec); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

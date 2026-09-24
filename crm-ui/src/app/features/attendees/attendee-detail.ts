@@ -26,6 +26,7 @@ type Accion = null | 'reenviar' | 'manual';
         <h1>{{ a.nombre }}</h1>
         <span class="badge" [attr.data-estado]="a.estado">{{ a.estado }}</span>
         <div class="acciones">
+          <a class="boton-enlace" [routerLink]="['/contactos', a.id]">Ver ficha del contacto</a>
           <button (click)="abrir('reenviar')" [disabled]="accion() === 'reenviar'">Reenviar QR</button>
           <button (click)="abrir('manual')" [disabled]="accion() === 'manual'">Check-in manual</button>
         </div>

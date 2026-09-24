@@ -67,7 +67,10 @@ const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESP
               } @else if (pagina.value(); as p) {
                 @for (a of p.items; track a.id) {
                   <tr>
-                    <td><a [routerLink]="['/asistentes', a.id]">{{ a.nombre }}</a></td>
+                    <td>
+                      <a [routerLink]="['/asistentes', a.id]">{{ a.nombre }}</a>
+                      <a class="ficha" [routerLink]="['/contactos', a.id]" [attr.aria-label]="'Ficha de ' + a.nombre">Ficha</a>
+                    </td>
                     <td class="num">
                       <!-- Pulsable: en la puerta se usa para llamar a quien no aparece,
                            y desde una tablet el tel: abre el marcador directamente. -->
@@ -107,6 +110,14 @@ const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESP
     /* El número no se tapa: la consola es interna y en la puerta hace falta
        poder contactar. Va en mono y con tabular-nums para que las columnas
        de dígitos queden alineadas y se lean de un vistazo. */
+    /* La ficha de la persona (todos sus eventos, etiquetas y notas), al lado del nombre. */
+    .ficha {
+      margin-left: var(--e-2);
+      font-size: var(--fs-xs);
+      font-weight: 550;
+      color: var(--texto-sec);
+    }
+
     .tel {
       font-variant-numeric: tabular-nums;
       color: inherit;

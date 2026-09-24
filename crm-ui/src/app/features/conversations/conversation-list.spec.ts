@@ -76,6 +76,62 @@ describe('Conversaciones · las que necesitan a una persona', () => {
   });
 });
 
+describe('Conversaciones · filtrar directamente por chat', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('la URL trae la vista y el evento, van a la API y los chips enseñan cuántas hay', async () => {
+    const pedidas: string[] = [];
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      pedidas.push(url);
+      const cuerpo = url === '/api/admin/eventos'
+        ? [{ id: 'e1', nombre: 'Dirige tu Vida' }]
+        : url === '/api/admin/contactos/etiquetas'
+          ? [{ etiqueta: 'vip', personas: 2 }]
+          : {
+              items: [{
+                id: 'c1', telefono: '+51******333', nombre: 'Rosa', asistenteId: null, evento: null,
+                ultimoMensaje: 'hola', ultimoMensajeDireccion: 'ENTRANTE', ultimaActividad: '2026-09-24T15:00:00Z',
+                sinLeer: 1, ventanaAbierta: true, atencion: 'RESPONDER', ultimoRespondio: 'PERSONA',
+                temperatura: 'CALIENTE', etiquetas: ['vip'], contactoId: 'k1',
+              }],
+              total: 1,
+              conteos: { todas: 7, 'atencion.CUALQUIERA': 3, 'atencion.RESPONDER': 2, 'atencion.PASADO_AL_EQUIPO': 1, sinLeer: 2 },
+            };
+      return Promise.resolve(new Response(JSON.stringify(cuerpo), { status: 200 }));
+    }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { queryParamMap: convertToParamMap({ vista: 'pendientes', evento: 'e1' }) } },
+        },
+      ],
+    });
+
+    const f = TestBed.createComponent(ConversationList);
+    await f.whenStable();
+    await new Promise((r) => setTimeout(r, 0));
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+
+    expect(pedidas).toContain('/api/conversaciones?atencion=CUALQUIERA&eventoId=e1');
+    const vistas = [...el.querySelectorAll('.vistas .chip')].map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
+    expect(vistas).toEqual(['Todas 7', 'Por atender 3', 'Responder 2', 'Pasado al equipo 1', 'Sin leer 2']);
+    expect(el.querySelector('.vistas .chip.activo')?.textContent).toContain('Por atender');
+    // El evento puesto se ve como chip que se puede quitar, con su nombre.
+    expect(el.querySelector('.chip.puesto')?.textContent).toContain('Dirige tu Vida');
+    expect(el.textContent).toContain('#vip'.slice(1));
+
+    // Tocar «Sin leer» cambia la vista y vuelve a pedir la lista con el evento puesto.
+    [...el.querySelectorAll<HTMLButtonElement>('.vistas .chip')].find((c) => c.textContent?.includes('Sin leer'))?.click();
+    f.detectChanges();
+    await f.whenStable();
+    expect(pedidas).toContain('/api/conversaciones?sinLeer=true&eventoId=e1');
+    f.destroy();
+  });
+});
+
 describe('Conversaciones · abrir una desde otra pantalla', () => {
   afterEach(() => vi.unstubAllGlobals());
 

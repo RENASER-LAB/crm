@@ -15,10 +15,11 @@ import {
 
 describe('navegación agrupada', () => {
   it('agrupa las pantallas de siempre como en un CRM de agencia, sin perder ninguna URL', () => {
-    expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Contactos', 'Eventos', 'Automatización', 'Reportes']);
+    expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Contactos', 'Ventas', 'Eventos', 'Automatización', 'Reportes']);
     const porSeccion = Object.fromEntries(SECCIONES.map((s) => [s.id, s.items.map((i) => i.ruta)]));
     expect(porSeccion['principal']).toEqual(['/inicio', '/conversaciones']);
-    expect(porSeccion['contactos']).toEqual(['/asistentes', '/interesados']);
+    expect(porSeccion['contactos']).toEqual(['/contactos', '/asistentes', '/interesados']);
+    expect(porSeccion['ventas']).toEqual(['/oportunidades']);
     expect(porSeccion['eventos']).toEqual(['/eventos', '/escaner']);
     expect(porSeccion['automatizacion']).toEqual(['/bot']);
     expect(porSeccion['reportes']).toEqual(['/kpis', '/metricas']);
@@ -76,6 +77,8 @@ describe('navegación agrupada', () => {
     expect(migasDe('/kpis?desde=2026-09-01')).toEqual(['Reportes', 'KPIs']);
     expect(migasDe('/eventos/nuevo')).toEqual(['Eventos']);
     expect(migasDe('/inicio')).toEqual(['Inicio']);
+    expect(migasDe('/contactos/abc')).toEqual(['Contactos']);
+    expect(migasDe('/oportunidades?evento=e1')).toEqual(['Ventas', 'Oportunidades']);
     expect(migasDe('/nada')).toEqual([]);
   });
 });

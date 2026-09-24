@@ -39,9 +39,16 @@ export const SECCIONES: readonly SeccionNav[] = [
     id: 'contactos',
     titulo: 'Contactos',
     items: [
+      { ruta: '/contactos', etiqueta: 'Contactos', icono: 'contactos' },
       { ruta: '/asistentes', etiqueta: 'Asistentes', icono: 'asistentes' },
       { ruta: '/interesados', etiqueta: 'Interesados', icono: 'interesados' },
     ],
+  },
+  {
+    // El pipeline de oportunidades por evento. Aquí entrarán pagos cuando existan.
+    id: 'ventas',
+    titulo: 'Ventas',
+    items: [{ ruta: '/oportunidades', etiqueta: 'Oportunidades', icono: 'oportunidades' }],
   },
   {
     id: 'eventos',
