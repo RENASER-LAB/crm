@@ -17,4 +17,7 @@ public interface DiaEventoRepository extends JpaRepository<DiaEvento, UUID> {
     List<DiaEvento> findByFecha(LocalDate fecha);
 
     List<DiaEvento> findByFechaBetween(LocalDate desde, LocalDate hasta);
+
+    /** Los próximos eventos del menú del bot: desde ayer, porque en otra zona puede seguir siendo hoy. */
+    List<DiaEvento> findByFechaGreaterThanEqualOrderByFechaAscInicioAsc(LocalDate desde);
 }
