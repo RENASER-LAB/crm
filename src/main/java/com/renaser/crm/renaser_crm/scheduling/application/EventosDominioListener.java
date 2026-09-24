@@ -10,6 +10,7 @@ import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.events.HorarioDeDiaCambiado;
 import com.renaser.crm.renaser_crm.shared.events.TicketEmitido;
 
 /**
@@ -45,6 +46,12 @@ public class EventosDominioListener {
         log.info("schedule.evento tipo=AsistenteConfirmado asistenteId={} dias={}",
                 evento.asistenteId(), evento.diaEventoIds() == null ? 0 : evento.diaEventoIds().size());
         agenda.programarParaDias(evento.asistenteId(), evento.diaEventoIds());
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void alCambiarHorario(HorarioDeDiaCambiado evento) {
+        log.info("schedule.evento tipo=HorarioDeDiaCambiado diaEventoId={}", evento.diaEventoId());
+        agenda.moverDia(evento);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

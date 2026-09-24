@@ -70,14 +70,16 @@ public class CheckinService {
         }
         TicketClaims claims = verificado.get();
         Instant momento = momentoDe(escaneadoEn);
+        Optional<TicketCheckin> ticket = tickets.findById(claims.ticketId());
 
-        if (claims.vencido(momento)) {
+        // Si el día pasó a terminar más tarde, la fila se extendió y manda sobre lo firmado en el QR.
+        boolean extendido = ticket.map(t -> t.getExpiraEn().isAfter(momento)).orElse(false);
+        if (claims.vencido(momento) && !extendido) {
             auditar(Acciones.CHECKIN_RECHAZADO, claims, "VENCIDO", dispositivoId);
             return new ResultadoCheckin(ResultadoScan.VENCIDO, nombreDe(claims.asistenteId()),
                     claims.diaEventoId(), null);
         }
 
-        Optional<TicketCheckin> ticket = tickets.findById(claims.ticketId());
         if (ticket.isEmpty()) {
             auditar(Acciones.CHECKIN_RECHAZADO, claims, "TICKET_INEXISTENTE", dispositivoId);
             return ResultadoCheckin.invalido();

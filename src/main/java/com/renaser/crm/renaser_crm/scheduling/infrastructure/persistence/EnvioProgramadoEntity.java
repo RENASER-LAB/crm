@@ -192,6 +192,11 @@ public class EnvioProgramadoEntity {
         this.resueltoEn = Instant.now();
     }
 
+    /** La hora del día cambió: sale a la nueva hora, con el mismo desfase. */
+    public void moverA(Instant nuevoSendAt) {
+        this.sendAt = nuevoSendAt;
+    }
+
     /** Vuelve a la cola: el tier no alcanzaba hoy, no es un fallo del mensaje. */
     public void diferir(String motivo, Instant reintentarEn) {
         this.estado = EstadoEnvio.PENDIENTE;

@@ -56,6 +56,14 @@ describe('EventoEditor · días con inscritos', () => {
     public pulsarGuardar(): Promise<void> {
       return this.guardar();
     }
+    public cambiarHora(diaId: string, inicio: string): Promise<void> {
+      this.empezarEdicionDia(this.diasVisibles().find((x) => x.id === diaId)!);
+      this.editarCampoDia('inicio', inicio);
+      return this.confirmarEdicionDia();
+    }
+    public get fechaBloqueada(): boolean {
+      return this.soloHora();
+    }
   }
 
   beforeEach(() => {
@@ -106,6 +114,22 @@ describe('EventoEditor · días con inscritos', () => {
     expect(editor.avisoActual?.malo).toBe(false);
     expect(editor.avisoActual?.texto).toContain('guardados');
     expect(editor.pendiente).toBe(false);
+    http.verify();
+  });
+
+  it('con inscritos la hora de inicio sí se cambia, con la misma fecha', async () => {
+    const editor = TestBed.runInInjectionContext(() => new Editor());
+    const futuro = { ...DETALLE.dias[0], fecha: '2099-09-26', inicio: '17:00' };
+    http.expectOne('/api/admin/eventos/e1').flush({ ...DETALLE, dias: [futuro] });
+    await new Promise((listo) => setTimeout(listo, 0));
+
+    const cambio = editor.cambiarHora('d1', '16:30');
+    expect(editor.fechaBloqueada).toBe(true);
+    const req = http.expectOne({ method: 'PUT', url: '/api/admin/eventos/e1/dias/d1' });
+    expect(req.request.body).toEqual({ fecha: '2099-09-26', inicio: '16:30', fin: '23:59' });
+    req.flush(DETALLE);
+    await cambio;
+
     http.verify();
   });
 

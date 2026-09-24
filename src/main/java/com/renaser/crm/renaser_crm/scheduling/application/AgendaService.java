@@ -1,5 +1,8 @@
 package com.renaser.crm.renaser_crm.scheduling.application;
 
+import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
+import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
+import com.renaser.crm.renaser_crm.shared.events.HorarioDeDiaCambiado;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -144,6 +147,29 @@ public class AgendaService {
         Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zonaEvento).toInstant();
         escritor.programar(asistenteId, diaEventoId, eventoId, plantilla, -config.qrMin(),
                 inicio.minusSeconds(config.qrMin() * 60L), ticketId);
+    }
+
+    /**
+     * La hora de un día cambió: lo pendiente se mueve con ella, con el mismo desfase. La encuesta
+     * cuenta desde el fin; todo lo demás, desde el inicio. Lo que ya debió salir, sale ahora.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int moverDia(HorarioDeDiaCambiado cambio) {
+        String encuesta;
+        try {
+            encuesta = eventos.load(cambio.eventoSlug()).plantillas().encuesta();
+        } catch (RuntimeException e) {
+            encuesta = PlantillasEvento.porDefecto().encuesta();
+        }
+        Instant ahora = Instant.now();
+        List<EnvioProgramadoEntity> pendientes = agenda.pendientesDelDia(cambio.diaEventoId());
+        for (EnvioProgramadoEntity fila : pendientes) {
+            Instant base = fila.getPlantilla().equals(encuesta) ? cambio.fin() : cambio.inicio();
+            Instant nuevo = base.plusSeconds(fila.getOffsetMin() * 60L);
+            fila.moverA(nuevo.isBefore(ahora) ? ahora : nuevo);
+        }
+        log.info("schedule.dia_movido diaEventoId={} pendientesMovidos={}", cambio.diaEventoId(), pendientes.size());
+        return pendientes.size();
     }
 
     /**

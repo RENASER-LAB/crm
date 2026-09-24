@@ -49,9 +49,9 @@ export interface Borrador {
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
-export const BLOQUEO_DIA = 'Tiene inscritos: su horario ya decidió sus mensajes y entradas.';
+export const BLOQUEO_DIA = 'Tiene inscritos: no se quita ni cambia de fecha. La hora sí se puede cambiar.';
 
-/** Un día con gente inscrita no se toca: sus envíos y sus entradas dependen de su horario. */
+/** Un día con gente inscrita no se quita ni cambia de fecha (la hora sí: la agenda y las entradas la siguen). */
 export function puedeModificarDia(dia: Pick<DiaDetalle, 'inscritos'>): boolean {
   return dia.inscritos === 0;
 }
@@ -205,16 +205,23 @@ function nulo(texto: string | null): string | null {
             @for (d of diasVisibles(); track d.clave) {
               <li>
                 @if (editandoDia() === d.clave) {
-                  <input type="date" [min]="hoy" [value]="edicion().fecha" (input)="editarCampoDia('fecha', valor($event))" aria-label="Fecha" />
+                  <input type="date" [min]="hoy" [value]="edicion().fecha" [disabled]="soloHora()"
+                         (input)="editarCampoDia('fecha', valor($event))" aria-label="Fecha" />
                   <input type="time" [value]="edicion().inicio" (input)="editarCampoDia('inicio', valor($event))" aria-label="Empieza" />
                   <span class="muted">a</span>
                   <input type="time" [value]="edicion().fin" (input)="editarCampoDia('fin', valor($event))" aria-label="Termina" />
                   <button type="button" (click)="confirmarEdicionDia()">Listo</button>
                   <button type="button" class="enlace" (click)="editandoDia.set(null)">Cancelar</button>
+                  @if (soloHora()) {
+                    <small class="muted aviso-hora">Tiene inscritos: la fecha no se mueve. Los recordatorios y las
+                      entradas se ajustan solos a la nueva hora, pero a los inscritos no les llega aviso:
+                      avísales por el grupo.</small>
+                  }
                 } @else {
                   <span class="dia">{{ dia(d.fecha) }} · {{ d.inicio }}–{{ d.fin }}</span>
                   @if (d.inscritos > 0) {
                     <span class="muted inscritos" [title]="bloqueo">🔒 {{ d.inscritos }} inscritos</span>
+                    <button type="button" class="enlace" (click)="empezarEdicionDia(d)">Cambiar hora</button>
                   } @else {
                     <button type="button" class="enlace" (click)="empezarEdicionDia(d)">Cambiar</button>
                     <button type="button" class="enlace peligro" (click)="quitarDia(d)">Quitar</button>
@@ -438,6 +445,8 @@ export class EventoEditor {
   /** El calendario no ofrece días que ya pasaron. */
   protected readonly hoy = hoyEnLima();
   protected readonly editandoDia = signal<string | null>(null);
+  /** El día que se edita tiene inscritos: solo se puede cambiar la hora. */
+  protected readonly soloHora = signal(false);
   protected readonly edicion = signal<DiaGuardar>({ fecha: '', inicio: '', fin: '' });
 
   protected readonly hayCambios = computed(() => JSON.stringify(this.borrador()) !== JSON.stringify(this.guardado()));
@@ -545,7 +554,8 @@ export class EventoEditor {
   }
 
   protected empezarEdicionDia(d: DiaDetalle & { clave: string }): void {
-    if (!puedeModificarDia(d)) return this.avisar(this.bloqueo, true);
+    // Con inscritos, la hora sí: la agenda y las entradas la siguen (el backend lo hace). La fecha no.
+    this.soloHora.set(!puedeModificarDia(d));
     this.edicion.set({ fecha: d.fecha, inicio: d.inicio, fin: d.fin });
     this.editandoDia.set(d.clave);
   }

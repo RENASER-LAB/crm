@@ -13,4 +13,6 @@ public interface TicketCheckinRepository extends JpaRepository<TicketCheckin, UU
     List<TicketCheckin> findByAsistenteIdAndDiaEventoId(UUID asistenteId, UUID diaEventoId);
 
     List<TicketCheckin> findByAsistenteId(UUID asistenteId);
+
+    List<TicketCheckin> findByDiaEventoIdAndInvalidadoEnIsNull(UUID diaEventoId);
 }

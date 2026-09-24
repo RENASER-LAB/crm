@@ -139,7 +139,7 @@ class EventosAdminIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("un dia con inscritos no se mueve ni se borra; uno sin inscritos si")
+    @DisplayName("un dia con inscritos no cambia de fecha ni se borra; uno sin inscritos si")
     void diasConInscritos() throws Exception {
         String id = crear("con-gente", true);
         UUID eventoId = UUID.fromString(id);
@@ -147,10 +147,15 @@ class EventosAdminIT extends PruebaDeIntegracion {
         Asistente ana = asistentes.save(Asistente.registrar(eventoId, "Ana", "+51999888777", null, reloj.instant()));
         asistenteService.asegurarInscripcion(ana.getId(), dia.getId());
 
-        String cambio = "{\"fecha\":\"" + manana + "\",\"inicio\":\"20:00\",\"fin\":\"22:00\"}";
+        String otraFecha = "{\"fecha\":\"" + dia.getFecha().plusDays(5) + "\",\"inicio\":\"20:00\",\"fin\":\"22:00\"}";
         mvc.perform(put("/api/admin/eventos/" + id + "/dias/" + dia.getId())
-                        .contentType(MediaType.APPLICATION_JSON).content(cambio))
+                        .contentType(MediaType.APPLICATION_JSON).content(otraFecha))
                 .andExpect(status().isConflict());
+        // La hora sí: el caso del 26 (ver HorarioDelDiaIT, que sigue la agenda y las entradas).
+        String otraHora = "{\"fecha\":\"" + dia.getFecha() + "\",\"inicio\":\"20:00\",\"fin\":\"22:00\"}";
+        mvc.perform(put("/api/admin/eventos/" + id + "/dias/" + dia.getId())
+                        .contentType(MediaType.APPLICATION_JSON).content(otraHora))
+                .andExpect(status().isOk());
         mvc.perform(delete("/api/admin/eventos/" + id + "/dias/" + dia.getId()))
                 .andExpect(status().isConflict());
 

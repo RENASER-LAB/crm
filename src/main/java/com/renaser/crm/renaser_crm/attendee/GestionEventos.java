@@ -4,7 +4,9 @@ import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
+import com.renaser.crm.renaser_crm.shared.events.HorarioDeDiaCambiado;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.ZoneId;
@@ -12,6 +14,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.IntStream;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,9 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
  * Crear y editar eventos desde el CRM, con las reglas que antes solo existían en la cabeza de
  * quien los cargaba por SQL.
  *
- * <p><b>Un día con inscritos no se mueve ni se borra.</b> Su hora ya decidió cuándo sale cada
- * recordatorio y hasta cuándo vale cada QR repartido; cambiarla aquí dejaría la agenda y las
- * entradas contando otra cosa. Para eso hace falta reprogramar, y todavía no existe.
+ * <p><b>Un día con inscritos no cambia de fecha ni se borra.</b> Su hora sí: al cambiarla se
+ * reprograma lo pendiente de ese día y las entradas valen hasta el nuevo fin. A los inscritos no
+ * se les avisa solo (la plantilla {@code cambio_evento} está en revisión en Meta).
  *
  * <p>Los cambios de la secuencia de mensajes aplican a quien se inscriba después: lo ya
  * programado no se recalcula.
@@ -41,11 +44,12 @@ public class GestionEventos {
     private final ZoneId zonaEvento;
     private final Clock reloj;
     private final CoordenadasDeMaps coordenadas;
+    private final ApplicationEventPublisher publicador;
 
     public GestionEventos(EventoRepository eventos, DiaEventoRepository dias,
                           InscripcionDiaRepository inscripciones, EventoInfoRepository infos,
                           AuditoriaService auditoria, ZoneId zonaEvento, Clock reloj,
-                          CoordenadasDeMaps coordenadas) {
+                          CoordenadasDeMaps coordenadas, ApplicationEventPublisher publicador) {
         this.eventos = eventos;
         this.dias = dias;
         this.inscripciones = inscripciones;
@@ -54,6 +58,7 @@ public class GestionEventos {
         this.zonaEvento = zonaEvento;
         this.reloj = reloj;
         this.coordenadas = coordenadas;
+        this.publicador = publicador;
     }
 
     // ------------------------------------------------------------------ comandos
@@ -114,13 +119,29 @@ public class GestionEventos {
         return evento;
     }
 
+    /**
+     * Un día sin inscritos se cambia entero. Con inscritos solo la hora: la fecha ya está en sus
+     * entradas y en lo que se les dijo. Al cambiar la hora, lo pendiente de ese día se mueve con
+     * ella y las entradas valen hasta el nuevo fin ({@link HorarioDeDiaCambiado}).
+     */
     @Transactional
     public Evento modificarDia(UUID eventoId, UUID diaId, Dia cambio) {
         Evento evento = evento(eventoId);
         validar(cambio);
-        DiaEvento dia = diaSinInscritos(evento, diaId, "cambiar");
+        DiaEvento dia = diaDe(evento, diaId);
+        if (inscritos(diaId) > 0 && !dia.getFecha().equals(cambio.fecha())) {
+            throw new OperacionNoPermitidaException("Ese día tiene " + inscritos(diaId)
+                    + " inscrito(s): se puede cambiar la hora, pero no la fecha.");
+        }
+        ZoneId zona = evento.getZona();
+        Instant inicioAntes = dia.inicioEn(zona);
+        Instant finAntes = dia.finEn(zona);
         dia.reprogramar(cambio.fecha(), cambio.inicio(), cambio.fin());
         auditarDia(evento, diaId, "MODIFICADO");
+        if (!inicioAntes.equals(dia.inicioEn(zona)) || !finAntes.equals(dia.finEn(zona))) {
+            publicador.publishEvent(new HorarioDeDiaCambiado(evento.getId(), evento.getSlug(), diaId,
+                    inicioAntes, finAntes, dia.inicioEn(zona), dia.finEn(zona)));
+        }
         return evento;
     }
 
@@ -191,10 +212,14 @@ public class GestionEventos {
         auditarDia(evento, nuevo.getId(), "AGREGADO");
     }
 
-    private DiaEvento diaSinInscritos(Evento evento, UUID diaId, String verbo) {
-        DiaEvento dia = dias.findById(diaId)
+    private DiaEvento diaDe(Evento evento, UUID diaId) {
+        return dias.findById(diaId)
                 .filter(d -> d.getEventoId().equals(evento.getId()))
                 .orElseThrow(() -> new RecursoNoEncontradoException("El evento no tiene el día " + diaId));
+    }
+
+    private DiaEvento diaSinInscritos(Evento evento, UUID diaId, String verbo) {
+        DiaEvento dia = diaDe(evento, diaId);
         long inscritos = inscritos(diaId);
         if (inscritos > 0) {
             throw new OperacionNoPermitidaException("No se puede " + verbo + " un día con " + inscritos

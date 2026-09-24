@@ -100,4 +100,11 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
     boolean existsByAsistenteIdAndPlantillaAndOffsetMin(UUID asistenteId, String plantilla, int offsetMin);
 
     List<EnvioProgramadoEntity> findByAsistenteIdOrderBySendAtAsc(UUID asistenteId);
+
+    /** Lo que falta mandar de un día, sin lo pedido por la persona (sale ya, no depende de la hora). */
+    @Query("""
+            select e from EnvioProgramadoEntity e
+            where e.diaEventoId = :dia and e.estado = com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio.PENDIENTE
+              and e.aPedido = false""")
+    List<EnvioProgramadoEntity> pendientesDelDia(@Param("dia") UUID diaEventoId);
 }

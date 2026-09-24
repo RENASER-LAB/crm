@@ -76,6 +76,13 @@ public class TicketCheckin extends EntidadBase {
         return invalidadoEn;
     }
 
+    /** El día ahora termina más tarde: la entrada vale hasta el nuevo fin. Nunca acorta. */
+    public void extenderHasta(Instant nuevoFin) {
+        if (nuevoFin.isAfter(expiraEn)) {
+            this.expiraEn = nuevoFin;
+        }
+    }
+
     public boolean estaInvalidado() {
         return invalidadoEn != null;
     }
