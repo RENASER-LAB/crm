@@ -37,8 +37,33 @@ public final class TextoBot {
         return NO_PALABRA.matcher(sinTildes.toLowerCase(Locale.ROOT)).replaceAll(" ").strip();
     }
 
+    /**
+     * Saludo o pedido de menú. Tolera letras estiradas («holaaa», «buenaaas») y un saludo seguido de
+     * otra fórmula de saludo; una pregunta real («hola, ¿dónde es?») no lo es.
+     */
     public static boolean esSaludo(String texto) {
-        return SALUDOS.contains(normalizar(texto));
+        String normal = normalizar(texto);
+        return SALUDOS.contains(normal) || SALUDOS.contains(sinLetrasRepetidas(normal));
+    }
+
+    /**
+     * «Desactiva», «para ya», «no me escribas»: la persona quiere que el bot se calle. No es la
+     * baja —esa es solo con la palabra BAJA, por ley— pero merece una respuesta que le diga cómo.
+     * Igualdad exacta: «¿para cuándo es?» no es un pedido de parar.
+     */
+    public static boolean pideParar(String texto) {
+        return PARAR.contains(sinLetrasRepetidas(normalizar(texto)));
+    }
+
+    private static final Set<String> PARAR = Set.of(
+            "desactiva", "desactivar", "desactivate", "desactivalo", "desactivar bot", "desactiva el bot",
+            "apagate", "apaga", "apaga el bot", "stop", "detente", "basta", "para", "para ya", "ya para",
+            "no quiero", "no me escribas", "no me escriban", "no molesten", "no molestes",
+            "deja de escribir", "dejen de escribir");
+
+    /** «holaaa» → «hola», «buenaas» → «buenas». Solo para comparar contra listas cortas. */
+    static String sinLetrasRepetidas(String texto) {
+        return texto.replaceAll("(\\p{L})\\1+", "$1");
     }
 
     /**
