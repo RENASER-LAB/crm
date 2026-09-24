@@ -2,6 +2,7 @@ import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { Sesion } from '../../core/auth/sesion';
+import { ResumenIaPanel } from './resumen-ia';
 
 /**
  * Monitor de conversaciones de WhatsApp: `/conversaciones`.
@@ -92,7 +93,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
 
 @Component({
   selector: 'app-conversation-list',
-  imports: [DatePipe],
+  imports: [DatePipe, ResumenIaPanel],
   template: `
     <section class="monitor" [class.conAbierta]="abierta() !== null">
       <!-- ------------------------------------------------ panel izquierdo -->
@@ -161,6 +162,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
               }
             </p>
           </header>
+          <app-resumen-ia [conversacionId]="d.id" />
 
           <ol class="mensajes">
             @for (m of d.mensajes; track m.id) {

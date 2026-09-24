@@ -19,6 +19,8 @@ import {
   vistaPrevia,
 } from '../../core/bot/respuestas-bot';
 import { EventoAdminResumen, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
+import { RespuestaRedactada, aplicarRedaccion, erroresDeMarcadores, marcadores, trozos } from '../../core/ia/asistente-ia';
+import { RedactarIa } from './redactar-ia';
 import { VistaWhatsApp } from './vista-whatsapp';
 
 /**
@@ -52,7 +54,7 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
 
 @Component({
   selector: 'app-bot-page',
-  imports: [VistaWhatsApp],
+  imports: [VistaWhatsApp, RedactarIa],
   template: `
     <header class="page-head">
       <h1>Bot de WhatsApp</h1>
@@ -207,6 +209,7 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
         </ul>
 
         @if (edicion(); as ed) {
+          <app-redactar-ia [eventoId]="ed.datos.eventoId" (redactada)="aplicarIa($event)" />
           <div class="editor" role="region" aria-label="Editar respuesta">
             <h3>{{ ed.id ? 'Editar respuesta' : 'Nueva respuesta' }}</h3>
             <div class="dos-columnas">
@@ -238,6 +241,16 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
                             placeholder="Lo que contesta el bot."></textarea>
                   <small class="contador" [class.error]="largo(ed.datos.texto) > limites.texto">{{ largo(ed.datos.texto) }}/{{ limites.texto }}</small>
                 </label>
+                @if (marcadores(ed.datos.titulo + ' ' + ed.datos.texto).length) {
+                  <div class="por-completar" role="note">
+                    <span class="etiqueta">Completa lo marcado antes de guardar</span>
+                    <p>
+                      @for (t of trozos(ed.datos.texto); track $index) {
+                        @if (t.marcador) { <mark>{{ t.texto }}</mark> } @else { <span>{{ t.texto }}</span> }
+                      }
+                    </p>
+                  </div>
+                }
 
                 <fieldset class="botones">
                   <legend class="etiqueta">Botones ({{ ed.datos.botones.length }}/{{ limites.botonesPorRespuesta }}, opcionales)</legend>
@@ -349,6 +362,12 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
     .interruptor { display: inline-flex; align-items: center; gap: var(--e-2); font-size: 0.875rem; }
     .interruptor input { width: 1.1rem; height: 1.1rem; accent-color: var(--tinta); }
     .editor { padding-top: var(--e-4); border-top: 1px dashed var(--borde); }
+    /* El «✨ Redactar con IA» abre el editor: la línea discontinua pasa a estar encima de él. */
+    app-redactar-ia { display: block; padding-top: var(--e-4); border-top: 1px dashed var(--borde); }
+    app-redactar-ia + .editor { border-top: none; padding-top: var(--e-2); }
+    .por-completar { display: flex; flex-direction: column; gap: var(--e-1); padding: var(--e-2) var(--e-3); border-radius: var(--r-sm); background: var(--aviso-fondo); color: var(--aviso-texto); font-size: 0.875rem; }
+    .por-completar p { margin: 0; white-space: pre-wrap; }
+    .por-completar mark { padding: 0 0.2rem; border-radius: 0.25rem; background: var(--c-0); color: var(--peligro); font-weight: 700; }
     .vacio { margin: 0; padding: var(--e-4); }
 
     @media (max-width: 48rem) {
@@ -369,6 +388,8 @@ export class BotPage {
   protected readonly limites = LIMITES;
   protected readonly nombreEjemplo = NOMBRE_DE_EJEMPLO;
   protected readonly largo = largo;
+  protected readonly marcadores = marcadores;
+  protected readonly trozos = trozos;
 
   protected readonly cargando = signal(true);
   protected readonly errorCarga = signal<string | null>(null);
@@ -584,11 +605,18 @@ export class BotPage {
     this.actualizarDatos((d) => ({ ...d, botones: cambiarEn(d.botones, i, campo, valor) }));
   }
 
+  /** El borrador de la IA llena el formulario. No se guarda: la persona revisa y pulsa Guardar. */
+  protected aplicarIa(r: RespuestaRedactada): void {
+    this.actualizarDatos((d) => aplicarRedaccion(d, r));
+    this.palabra.set('');
+    this.erroresRespuesta.set([]);
+  }
+
   protected async guardarRespuesta(): Promise<void> {
     const ed = this.edicion();
     if (!ed) return;
     const cuerpo = cuerpoRespuesta(ed.datos, this.palabra());
-    const errores = validarRespuesta(cuerpo, this.destinos(), ed.id);
+    const errores = [...validarRespuesta(cuerpo, this.destinos(), ed.id), ...erroresDeMarcadores(cuerpo)];
     this.erroresRespuesta.set(errores);
     if (errores.length) return;
     this.guardandoRespuesta.set(true);
