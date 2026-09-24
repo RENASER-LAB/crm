@@ -27,6 +27,12 @@ public final class Acciones {
     public static final String EVENTO_CREADO = "EVENTO_CREADO";
     public static final String EVENTO_ACTUALIZADO = "EVENTO_ACTUALIZADO";
     public static final String DIA_EVENTO_CAMBIADO = "DIA_EVENTO_CAMBIADO";
+    /** Lo que contesta el bot, editado desde la consola (/bot). */
+    public static final String BOT_MENU_ACTUALIZADO = "BOT_MENU_ACTUALIZADO";
+    public static final String BOT_RESPUESTA_CREADA = "BOT_RESPUESTA_CREADA";
+    public static final String BOT_RESPUESTA_ACTUALIZADA = "BOT_RESPUESTA_ACTUALIZADA";
+    public static final String BOT_RESPUESTA_BORRADA = "BOT_RESPUESTA_BORRADA";
+    public static final String BOT_RESPUESTAS_REORDENADAS = "BOT_RESPUESTAS_REORDENADAS";
 
     private Acciones() {
     }

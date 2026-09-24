@@ -50,6 +50,13 @@ export const routes: Routes = [
       import('./features/conversations/conversation-list').then((m) => m.ConversationList),
   },
   {
+    // Lo que contesta el bot: menu de bienvenida y respuestas. Detras del basic_auth
+    // de Caddy, como /eventos (su API es /api/admin/bot).
+    path: 'bot',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/bot/bot-page').then((m) => m.BotPage),
+  },
+  {
     path: 'ajustes',
     loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),
   },
