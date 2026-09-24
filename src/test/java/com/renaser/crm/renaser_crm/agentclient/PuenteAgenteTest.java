@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.agentclient;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -16,8 +17,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import com.renaser.crm.renaser_crm.Fixtures;
+import com.renaser.crm.renaser_crm.agentclient.application.MenuDelBot;
 import com.renaser.crm.renaser_crm.agentclient.application.PuenteAgente;
 import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
 import com.renaser.crm.renaser_crm.shared.ports.AccionAgente;
@@ -51,12 +54,14 @@ class PuenteAgenteTest {
     private AgentActionSink acciones;
     private PuenteAgente puente;
     private Optional<InscripcionPorChat.Respuesta> inscripcion = Optional.empty();
+    private MenuDelBot menu;
 
     @BeforeEach
     void preparar() {
         agente = mock(AgentClient.class);
         mensajeria = mock(MensajeriaSaliente.class);
         acciones = mock(AgentActionSink.class);
+        menu = mock(MenuDelBot.class);
         MessagingContextSource contextos = mock(MessagingContextSource.class);
 
         given(contextos.loadForMessaging(any())).willReturn(Optional.of(Fixtures.contexto()));
@@ -67,7 +72,8 @@ class PuenteAgenteTest {
                 new AgenteProperties("fake", "http://localhost:8000", 5000, FALLBACK),
                 new CanalMetricas(new SimpleMeterRegistry()),
                 eventoId -> Optional.empty(),
-                (telefono, texto) -> inscripcion);
+                (telefono, texto) -> inscripcion,
+                menu);
     }
 
     @Test
@@ -178,6 +184,52 @@ class PuenteAgenteTest {
         assertThat(enviado.origen()).isEqualTo(OrigenEnvio.INSCRIPCION);
         assertThat(enviado.asistenteId()).isNull();
         assertThat(enviado.telefono()).isEqualTo(Fixtures.TELEFONO);
+        verifyNoInteractions(agente);
+    }
+
+    @Test
+    @DisplayName("si el menú contesta, el agente no se invoca")
+    void elMenuVaAntesQueElAgente() {
+        given(menu.atender(any())).willReturn(true);
+
+        puente.alRecibirMensaje(texto("hola"));
+
+        verify(menu).atender(any());
+        verifyNoInteractions(agente);
+    }
+
+    @Test
+    @DisplayName("orden: inscripción, después menú, después agente")
+    void ordenInscripcionMenuAgente() {
+        given(agente.invoke(any())).willReturn(Optional.empty());
+
+        puente.alRecibirMensaje(texto("¿hay estacionamiento?"));
+
+        InOrder orden = inOrder(menu, agente);
+        orden.verify(menu).atender(any());
+        orden.verify(agente).invoke(any());
+    }
+
+    @Test
+    @DisplayName("una inscripción en curso no llega ni al menú")
+    void laInscripcionNoPasaPorElMenu() {
+        inscripcion = Optional.of(new InscripcionPorChat.Respuesta(null, "¿me dices tu nombre y apellido?"));
+
+        puente.alRecibirMensaje(texto("hola"));
+
+        verifyNoInteractions(menu);
+        assertThat(capturarEnvio().origen()).isEqualTo(OrigenEnvio.INSCRIPCION);
+    }
+
+    @Test
+    @DisplayName("los botones bot: van al menú y nunca al agente")
+    void losBotonesDelMenuVanAlMenu() {
+        given(menu.atender(any())).willReturn(true);
+
+        puente.alRecibirMensaje(new MensajeEntranteRecibido(UUID.randomUUID(), Fixtures.TELEFONO,
+                null, TipoMensaje.BOTON, "Próximos eventos", "bot:PROXIMOS_EVENTOS", null, "wamid.M"));
+
+        verify(menu).atender(any());
         verifyNoInteractions(agente);
     }
 
