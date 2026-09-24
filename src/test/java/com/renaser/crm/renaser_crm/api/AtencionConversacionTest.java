@@ -56,6 +56,23 @@ class AtencionConversacionTest {
         assertThat(consultas.atencion(List.of())).isNull();
     }
 
+    @Test
+    void quienEscribioUltimoCuentaSoloLoQueLlego() {
+        WhatsAppLector.Fila delEquipo = saliente("Te llamo en 5 minutos", "ACEPTADO");
+        java.util.Set<UUID> equipo = java.util.Set.of(delEquipo.id());
+
+        assertThat(ConversacionConsultaService.quienEscribioUltimo(List.of(), equipo)).isNull();
+        assertThat(ConversacionConsultaService.quienEscribioUltimo(List.of(entrante("hola")), equipo))
+                .isEqualTo("PERSONA");
+        assertThat(ConversacionConsultaService.quienEscribioUltimo(
+                List.of(entrante("hola"), saliente("¡Hola!", "READ")), equipo)).isEqualTo("BOT");
+        assertThat(ConversacionConsultaService.quienEscribioUltimo(
+                List.of(entrante("hola"), delEquipo), equipo)).isEqualTo("EQUIPO");
+        // Lo que el gate frenó no le llegó: la última palabra sigue siendo de la persona.
+        assertThat(ConversacionConsultaService.quienEscribioUltimo(
+                List.of(entrante("hola"), saliente("Hola", "RECHAZADO")), equipo)).isEqualTo("PERSONA");
+    }
+
     private WhatsAppLector.Fila entrante(String texto) {
         return fila("ENTRANTE", texto, null);
     }

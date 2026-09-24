@@ -37,7 +37,7 @@ public abstract class PruebaDeIntegracion {
             "envio_programado", "asistente", "dia_evento", "evento_info", "inscripcion_chat", "bot_respuesta",
             "bot_menu", "evento", "supresion_global",
             "auditoria", "ventana_servicio", "mensaje", "conversacion", "whatsapp_inbox",
-            "whatsapp_outbox");
+            "whatsapp_outbox", "contacto_etiqueta", "contacto_nota", "oportunidad_etapa");
 
     @Autowired
     protected MockMvc mvc;

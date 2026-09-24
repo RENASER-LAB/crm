@@ -84,6 +84,24 @@ public class WhatsAppLector {
                 .collect(Collectors.groupingBy(Fila::conversacionId));
     }
 
+    /**
+     * Los salientes que escribió una persona del equipo desde la consola.
+     *
+     * <p>{@code mensaje} no guarda quién lo mandó; {@code whatsapp_outbox.origen} sí. Se unen por
+     * {@code provider_message_id}, que solo tienen los envíos que salieron —justo los que cuentan
+     * como respuesta—. Un saliente sin pareja (el bot, la agenda, o uno que no salió) no es del
+     * equipo.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Set<UUID> mensajesDelEquipo() {
+        List<?> filas = em.createNativeQuery("""
+                        select m.id from crm.mensaje m
+                        join crm.whatsapp_outbox o on o.provider_message_id = m.provider_message_id
+                        where m.direccion = 'SALIENTE' and o.origen = 'CONSOLA'""")
+                .getResultList();
+        return filas.stream().map(this::uuid).collect(Collectors.toSet());
+    }
+
     /** Todas las conversaciones. Son decenas: no hace falta paginar en SQL. */
     @Transactional(readOnly = true)
     public List<Conversacion> conversaciones() {

@@ -9,6 +9,7 @@ import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.Telefonos;
+import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink.Temperatura;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
@@ -60,14 +61,24 @@ public class ConversacionConsultaService {
     private final AsistenteRepository asistentes;
     private final EventoRepository eventos;
     private final String textoFallback;
+    private final IndiceContactos contactos;
 
+    /** Para las pruebas de la regla de atención, que no tocan la base. */
+    public ConversacionConsultaService(WhatsAppLector whatsapp, AsistenteRepository asistentes,
+                                       EventoRepository eventos, String textoFallback) {
+        this(whatsapp, asistentes, eventos, textoFallback, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
     public ConversacionConsultaService(WhatsAppLector whatsapp, AsistenteRepository asistentes,
                                        EventoRepository eventos,
-                                       @Value("${renaser.agente.texto-fallback:}") String textoFallback) {
+                                       @Value("${renaser.agente.texto-fallback:}") String textoFallback,
+                                       IndiceContactos contactos) {
         this.whatsapp = whatsapp;
         this.asistentes = asistentes;
         this.eventos = eventos;
         this.textoFallback = textoFallback == null ? "" : textoFallback.strip();
+        this.contactos = contactos;
     }
 
     /**
@@ -87,6 +98,18 @@ public class ConversacionConsultaService {
     /** @param pendientes solo las que necesitan a una persona ({@code atencion} no nula) */
     @Transactional(readOnly = true)
     public ConversacionPage listar(String q, boolean pendientes, int page, int size) {
+        return filtrar(FiltroConversaciones.soloTexto(q, pendientes), page, size);
+    }
+
+    /**
+     * La lista con todos los filtros, y cuántas quedarían al tocar cada chip.
+     *
+     * <p>Los conteos son «por faceta»: el de cada chip se calcula con todos los demás filtros
+     * puestos menos el suyo. Así «Responder 3» dice cuántas verías al pulsarlo sin perder el evento
+     * ni la etiqueta que ya elegiste.
+     */
+    @Transactional(readOnly = true)
+    public ConversacionPage filtrar(FiltroConversaciones filtro, int page, int size) {
         int tamano = Math.clamp(size, 1, TAMANO_MAXIMO);
         List<WhatsAppLector.Conversacion> todas = whatsapp.conversaciones();
 
@@ -94,21 +117,110 @@ public class ConversacionConsultaService {
         Map<UUID, String> nombreEvento = nombresDeEvento(porAsistente.values());
         // Una sola lectura de mensajes para toda la lista, ya agrupada y ordenada.
         Map<UUID, List<WhatsAppLector.Fila>> hilos = whatsapp.porConversacion();
+        Set<UUID> delEquipo = whatsapp.mensajesDelEquipo();
+        IndiceContactos.Indice indice = contactos == null ? null : contactos.construir();
 
-        List<ConversacionResumen> ordenadas = todas.stream()
+        List<Candidata> candidatas = todas.stream()
+                .map(c -> {
+                    IndiceContactos.Persona persona = indice == null ? null
+                            : indice.de(c.telefonoNormalizado()).orElse(null);
+                    Asistente asistente = c.asistenteId() == null ? null : porAsistente.get(c.asistenteId());
+                    List<WhatsAppLector.Fila> hilo = hilos.getOrDefault(c.id(), List.of());
+                    return new Candidata(c, asistente, persona,
+                            resumen(c, asistente, persona, nombreEvento, hilo, delEquipo));
+                })
                 // El filtro va sobre la entidad, que tiene el teléfono sin enmascarar: buscar
                 // contra el resumen no encontraría ningún número, porque ahí ya está tapado.
-                .filter(c -> coincide(c, c.asistenteId() == null ? null : porAsistente.get(c.asistenteId()), q))
-                .map(c -> resumen(c, porAsistente, nombreEvento,
-                        hilos.getOrDefault(c.id(), List.of())))
-                .filter(r -> !pendientes || r.atencion() != null)
+                .filter(k -> coincide(k.conversacion(), k.asistente(), k.persona(), filtro.q()))
+                .toList();
+
+        List<ConversacionResumen> ordenadas = candidatas.stream()
+                .filter(k -> pasa(k, filtro))
+                .map(Candidata::resumen)
                 .sorted(Comparator.comparing(ConversacionResumen::ultimaActividad,
                         Comparator.nullsLast(Comparator.reverseOrder())))
                 .toList();
 
         int desde = Math.min(Math.max(page, 0) * tamano, ordenadas.size());
         int hasta = Math.min(desde + tamano, ordenadas.size());
-        return new ConversacionPage(ordenadas.subList(desde, hasta), ordenadas.size());
+        return new ConversacionPage(ordenadas.subList(desde, hasta), ordenadas.size(),
+                conteos(candidatas, filtro));
+    }
+
+    /** Una conversación con lo que hace falta para filtrarla. */
+    private record Candidata(WhatsAppLector.Conversacion conversacion, Asistente asistente,
+                             IndiceContactos.Persona persona, ConversacionResumen resumen) {
+    }
+
+    private static boolean pasa(Candidata k, FiltroConversaciones f) {
+        ConversacionResumen r = k.resumen();
+        IndiceContactos.Persona p = k.persona();
+        if (f.atencion() != null) {
+            boolean ok = switch (f.atencion()) {
+                case CUALQUIERA -> r.atencion() != null;
+                case RESPONDER -> RESPONDER.equals(r.atencion());
+                case PASADO_AL_EQUIPO -> PASADO_AL_EQUIPO.equals(r.atencion());
+            };
+            if (!ok) {
+                return false;
+            }
+        }
+        if (f.sinLeer() && r.sinLeer() <= 0) {
+            return false;
+        }
+        if (f.ultimo() != null && !f.ultimo().name().equals(r.ultimoRespondio())) {
+            return false;
+        }
+        if (f.ventana() != null && (f.ventana() == FiltroConversaciones.Ventana.ABIERTA) != r.ventanaAbierta()) {
+            return false;
+        }
+        if (f.eventoId() != null) {
+            boolean enEvento = (p != null && p.estaEnEvento(f.eventoId()))
+                    || (k.asistente() != null && f.eventoId().equals(k.asistente().getEventoId()));
+            if (!enEvento) {
+                return false;
+            }
+        }
+        if (f.temperatura() != null && (p == null || p.temperatura(f.eventoId()) != f.temperatura())) {
+            return false;
+        }
+        return f.etiqueta() == null || (p != null && p.etiquetas().contains(f.etiqueta()));
+    }
+
+    private static Map<String, Long> conteos(List<Candidata> candidatas, FiltroConversaciones f) {
+        Map<String, Long> conteos = new java.util.LinkedHashMap<>();
+        FiltroConversaciones sinVista = f.sinAtencion().sinSinLeer();
+        conteos.put("todas", candidatas.stream().filter(k -> pasa(k, sinVista)).count());
+
+        List<ConversacionResumen> porAtencion = pasan(candidatas, f.sinAtencion());
+        conteos.put("atencion.CUALQUIERA", porAtencion.stream().filter(r -> r.atencion() != null).count());
+        conteos.put("atencion.RESPONDER", porAtencion.stream().filter(r -> RESPONDER.equals(r.atencion())).count());
+        conteos.put("atencion.PASADO_AL_EQUIPO",
+                porAtencion.stream().filter(r -> PASADO_AL_EQUIPO.equals(r.atencion())).count());
+
+        conteos.put("sinLeer", pasan(candidatas, f.sinSinLeer()).stream().filter(r -> r.sinLeer() > 0).count());
+
+        List<ConversacionResumen> porUltimo = pasan(candidatas, f.sinUltimo());
+        for (FiltroConversaciones.Ultimo u : FiltroConversaciones.Ultimo.values()) {
+            conteos.put("ultimo." + u.name(),
+                    porUltimo.stream().filter(r -> u.name().equals(r.ultimoRespondio())).count());
+        }
+
+        List<ConversacionResumen> porVentana = pasan(candidatas, f.sinVentana());
+        conteos.put("ventana.ABIERTA", porVentana.stream().filter(ConversacionResumen::ventanaAbierta).count());
+        conteos.put("ventana.CERRADA", porVentana.stream().filter(r -> !r.ventanaAbierta()).count());
+
+        // La temperatura del chip es la del evento elegido, igual que el filtro.
+        List<Candidata> porTemperatura = candidatas.stream().filter(k -> pasa(k, f.sinTemperatura())).toList();
+        for (Temperatura t : Temperatura.values()) {
+            conteos.put("temperatura." + t.name(), porTemperatura.stream()
+                    .filter(k -> k.persona() != null && k.persona().temperatura(f.eventoId()) == t).count());
+        }
+        return conteos;
+    }
+
+    private static List<ConversacionResumen> pasan(List<Candidata> candidatas, FiltroConversaciones f) {
+        return candidatas.stream().filter(k -> pasa(k, f)).map(Candidata::resumen).toList();
     }
 
     /** El hilo completo, en orden cronológico ascendente. */
@@ -134,25 +246,50 @@ public class ConversacionConsultaService {
         return new ConversacionDetalle(c.id(), c.telefonoNormalizado(),
                 Telefonos.enmascarar(c.telefonoNormalizado()),
                 asistente == null ? null : asistente.getNombre(), c.asistenteId(), evento,
-                asistente == null ? null : asistente.getEstado(), ventanaAbierta(c), expira, hilo);
+                asistente == null ? null : asistente.getEstado(), ventanaAbierta(c), expira, hilo,
+                c.telefonoNormalizado() == null ? null : IndiceContactos.idDe(c.telefonoNormalizado()));
     }
 
     // ------------------------------------------------------------------ interno
 
-    private ConversacionResumen resumen(WhatsAppLector.Conversacion c, Map<UUID, Asistente> porAsistente,
-                                        Map<UUID, String> nombreEvento,
-                                        List<WhatsAppLector.Fila> hilo) {
-        Asistente asistente = c.asistenteId() == null ? null : porAsistente.get(c.asistenteId());
+    private ConversacionResumen resumen(WhatsAppLector.Conversacion c, Asistente asistente,
+                                        IndiceContactos.Persona persona, Map<UUID, String> nombreEvento,
+                                        List<WhatsAppLector.Fila> hilo, Set<UUID> delEquipo) {
         WhatsAppLector.Fila ultimo = hilo.isEmpty() ? null : hilo.get(hilo.size() - 1);
+        String nombre = asistente != null ? asistente.getNombre() : persona == null ? null : persona.nombre();
+        Temperatura temperatura = persona == null ? null : persona.temperatura(null);
 
         return new ConversacionResumen(c.id(),
                 Telefonos.enmascarar(c.telefonoNormalizado()),
-                asistente == null ? null : asistente.getNombre(), c.asistenteId(),
+                nombre, c.asistenteId(),
                 asistente == null ? null : nombreEvento.get(asistente.getEventoId()),
                 ultimo == null ? null : resumible(ultimo),
                 ultimo == null ? null : ultimo.direccion(),
                 actividad(c, ultimo), sinResponder(hilo), ventanaAbierta(c),
-                ventanaAbierta(c) ? atencion(hilo) : null);
+                ventanaAbierta(c) ? atencion(hilo) : null,
+                quienEscribioUltimo(hilo, delEquipo),
+                temperatura == null ? null : temperatura.name(),
+                persona == null ? List.of() : persona.etiquetas(),
+                c.telefonoNormalizado() == null ? null : IndiceContactos.idDe(c.telefonoNormalizado()));
+    }
+
+    /**
+     * Quién dijo lo último que cuenta: la persona ({@code PERSONA}), alguien del equipo desde la
+     * consola ({@code EQUIPO}) o el bot y la agenda ({@code BOT}). Un saliente que no salió no
+     * cuenta: a la persona no le llegó.
+     */
+    static String quienEscribioUltimo(List<WhatsAppLector.Fila> hilo, Set<UUID> delEquipo) {
+        for (int i = hilo.size() - 1; i >= 0; i--) {
+            WhatsAppLector.Fila m = hilo.get(i);
+            if ("ENTRANTE".equals(m.direccion())) {
+                return FiltroConversaciones.Ultimo.PERSONA.name();
+            }
+            if (salio(m)) {
+                return delEquipo.contains(m.id()) ? FiltroConversaciones.Ultimo.EQUIPO.name()
+                        : FiltroConversaciones.Ultimo.BOT.name();
+            }
+        }
+        return null;
     }
 
     /**
@@ -272,7 +409,8 @@ public class ConversacionConsultaService {
                         .collect(Collectors.toMap(Evento::getId, Evento::getNombre));
     }
 
-    private boolean coincide(WhatsAppLector.Conversacion c, Asistente asistente, String q) {
+    private boolean coincide(WhatsAppLector.Conversacion c, Asistente asistente, IndiceContactos.Persona persona,
+                             String q) {
         if (q == null || q.isBlank()) {
             return true;
         }
@@ -283,7 +421,9 @@ public class ConversacionConsultaService {
         boolean porNumero = !digitosAguja.isEmpty() && digitos.contains(digitosAguja);
         boolean porNombre = asistente != null && asistente.getNombre() != null
                 && asistente.getNombre().toLowerCase(Locale.ROOT).contains(aguja);
-        return porNumero || porNombre;
+        boolean porContacto = persona != null && persona.nombre() != null
+                && persona.nombre().toLowerCase(Locale.ROOT).contains(aguja);
+        return porNumero || porNombre || porContacto;
     }
 
 }

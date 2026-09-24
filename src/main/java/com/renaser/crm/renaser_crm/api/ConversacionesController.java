@@ -44,13 +44,26 @@ public class ConversacionesController {
         this.respuestas = respuestas;
     }
 
-    /** El panel izquierdo: conversaciones ordenadas por actividad más reciente. */
+    /**
+     * El panel izquierdo: conversaciones ordenadas por actividad más reciente.
+     *
+     * <p>Todos los filtros son opcionales y se combinan. {@code pendientes=true} sigue valiendo y
+     * equivale a {@code atencion=CUALQUIERA}. Ver {@link FiltroConversaciones}.
+     */
     @GetMapping
     public ConversacionPage listar(@RequestParam(required = false) String q,
                                    @RequestParam(defaultValue = "false") boolean pendientes,
+                                   @RequestParam(required = false) UUID eventoId,
+                                   @RequestParam(required = false) String atencion,
+                                   @RequestParam(required = false) Boolean sinLeer,
+                                   @RequestParam(required = false) String ultimo,
+                                   @RequestParam(required = false) String ventana,
+                                   @RequestParam(required = false) String temperatura,
+                                   @RequestParam(required = false) String etiqueta,
                                    @RequestParam(defaultValue = "0") int page,
                                    @RequestParam(defaultValue = "50") int size) {
-        return consultas.listar(q, pendientes, page, size);
+        return consultas.filtrar(FiltroConversaciones.desde(q, pendientes, eventoId, atencion, sinLeer, ultimo,
+                ventana, temperatura, etiqueta), page, size);
     }
 
     /** El hilo completo, en orden cronológico ascendente. */
