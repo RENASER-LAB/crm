@@ -28,10 +28,11 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <h2>Para el runtime</h2>
  * <ul>
- *   <li><b>{@code {nombre}} en el saludo</b> se reemplaza por {@code ", " + nombre} cuando se sabe
- *       cómo se llama la persona, y por nada cuando no: «¡Hola{nombre}! 👋» queda «¡Hola, María! 👋»
- *       o «¡Hola! 👋». Así el mismo saludo se lee bien en los dos casos. Si el equipo no pone
- *       {@code {nombre}}, el saludo sale tal cual.</li>
+ *   <li><b>{@code {nombre}} en el saludo</b> se reemplaza por un espacio y el primer nombre
+ *       ({@code " Ana"}) cuando se sabe cómo se llama la persona, y por nada cuando no:
+ *       «¡Hola{nombre}! 👋» queda «¡Hola Ana! 👋» o «¡Hola! 👋». Por eso va pegado a la palabra
+ *       anterior, sin espacio: así el mismo saludo se lee bien en los dos casos. Si el equipo no
+ *       pone {@code {nombre}}, el saludo sale tal cual.</li>
  *   <li><b>Siempre hay menú</b> ({@link #menu()}): si nadie lo guardó, {@link #MENU_POR_DEFECTO}.</li>
  *   <li>{@link #generales()} y {@link #deEvento(UUID)} devuelven <b>solo las activas</b>, en el orden
  *       que eligió el equipo (el de la lista en la consola). Si dos coinciden con lo que escribió

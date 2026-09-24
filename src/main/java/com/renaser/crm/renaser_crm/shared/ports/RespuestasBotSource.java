@@ -30,8 +30,9 @@ public interface RespuestasBotSource {
     Optional<RespuestaBot> porId(UUID respuestaId);
 
     /**
-     * <p><b>{@code {nombre}}</b> se reemplaza por {@code ", " + nombre} si se sabe cómo se llama la
-     * persona, y por nada si no: «¡Hola{nombre}! 👋» se lee «¡Hola, María! 👋» o «¡Hola! 👋».
+     * <p><b>{@code {nombre}}</b> se reemplaza por un espacio y el primer nombre ({@code " Ana"}) si
+     * se sabe cómo se llama la persona, y por nada si no: «¡Hola{nombre}! 👋» se lee
+     * «¡Hola Ana! 👋» o «¡Hola! 👋». Por eso va pegado a la palabra anterior, sin espacio.
      *
      * @param saludo    lo que dice el bot antes de las opciones ({nombre} se reemplaza si se sabe)
      * @param opciones  en orden; hasta 3 salen como botones, más de 3 como lista
