@@ -219,6 +219,59 @@ class PolicyGateIT extends PruebaDeIntegracion {
                 .resultado()).isEqualTo(Decision.Resultado.SUPRIMIDO);
     }
 
+    /**
+     * El menú del bot a quien todavía no es asistente: le escribió al número y se le contesta qué
+     * puede pedir. Texto o botones sí; plantilla nunca (eso sería escribirle en frío).
+     */
+    @Test
+    void elMenuLeContestaAQuienTodaviaNoEsAsistenteSoloSinPlantilla() {
+        nosEscribio();
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "¡Hola! ¿En qué te ayudo?", OrigenEnvio.MENU, null))
+                .esAutorizado()).isTrue();
+        assertThat(gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.MENU, null))
+                .motivo()).isEqualTo(MotivoDecision.ASISTENTE_DESCONOCIDO);
+        assertThat(auditorias.findByAccionAndClaveOrderByOcurridoEnDesc(Acciones.RESPUESTA_AUTORIZADA, TELEFONO))
+                .as("cuenta como respuesta, no como envío nuestro").hasSize(1);
+    }
+
+    @Test
+    void elMenuRespetaLaBaja() {
+        nosEscribio();
+        supresiones.save(new SupresionGlobal(TELEFONO, "SOLICITUD_USUARIO", "WHATSAPP", reloj.instant()));
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "Menú", OrigenEnvio.MENU, null))
+                .resultado()).isEqualTo(Decision.Resultado.SUPRIMIDO);
+    }
+
+    /** A un asistente conocido el menú le aplica las reglas del agente: sin consentimiento, no. */
+    @Test
+    void elMenuAUnAsistenteSinConsentimientoNoSale() {
+        Evento evento = crearEvento("sin-consentimiento-menu", 15, 2);
+        asistentes.save(Asistente.registrar(evento.getId(), "Ana", TELEFONO, null, reloj.instant()));
+        nosEscribio();
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "Menú", OrigenEnvio.MENU, null))
+                .motivo()).isEqualTo(MotivoDecision.SIN_CONSENTIMIENTO);
+    }
+
+    @Test
+    void elMenuNoGastaElTopeDeLaAgendaYTieneElFrenoDeLasRespuestas() {
+        conConsentimiento();  // tope_mensajes_dia = 2
+        nosEscribio();
+        gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.AGENDA, null));
+        gate.evaluar(SolicitudEnvio.plantilla(TELEFONO, PLANTILLA, OrigenEnvio.AGENDA, null));
+
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "Menú", OrigenEnvio.MENU, null))
+                .esAutorizado()).isTrue();
+
+        for (int i = 0; i < 29; i++) {
+            gate.evaluar(SolicitudEnvio.texto(TELEFONO, "respuesta " + i, OrigenEnvio.AGENTE, null));
+        }
+        assertThat(gate.evaluar(SolicitudEnvio.texto(TELEFONO, "otro menú", OrigenEnvio.MENU, null))
+                .motivo()).isEqualTo(MotivoDecision.TOPE_DIARIO);
+    }
+
     private void conConsentimiento() {
         Evento evento = crearEvento("congreso", 15, 2);
         crearDiaFuturo(evento);
