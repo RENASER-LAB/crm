@@ -251,3 +251,70 @@ class RedactarRespuestaResult(BaseModel):
     disparadores: list[str] = Field(min_length=MIN_DISPARADORES, max_length=MAX_DISPARADORES)
     texto: str = Field(min_length=1, max_length=LIMITE_TEXTO)
     botones: list[BotonSugerido] = Field(default_factory=list, max_length=MAX_BOTONES)
+
+
+# ---- Flujos sugeridos de un evento (consola; nada se guarda ni se envía) ----
+# Spring arma la estructura (qué flujos, cuántos pasos, qué botones) con plantillas; la IA solo
+# redacta el texto de cada paso y propone frases que la gente escribiría. Así la IA no puede
+# romper los enlaces entre respuestas: no los conoce.
+
+MAX_FLUJOS = 8
+MAX_PASOS_FLUJO = 3
+LIMITE_PASO = 600
+
+
+class PasoPedido(BaseModel):
+    objetivo: str = Field(min_length=1, max_length=200)
+
+
+class FlujoPedido(BaseModel):
+    clave: str = Field(min_length=1, max_length=40)
+    titulo: str = Field(min_length=1, max_length=LIMITE_TITULO)
+    objetivo: str = Field(min_length=1, max_length=300)
+    pasos: list[PasoPedido] = Field(min_length=1, max_length=MAX_PASOS_FLUJO)
+
+
+class RedactarFlujosRequest(BaseModel):
+    evento: EventoRedaccion
+    descripcion: str | None = Field(default=None, max_length=1000)
+    flujos: list[FlujoPedido] = Field(min_length=1, max_length=MAX_FLUJOS)
+
+
+class FlujoRedactado(BaseModel):
+    clave: str
+    disparadores: list[str] = Field(default_factory=list, max_length=MAX_DISPARADORES)
+    pasos: list[str] = Field(min_length=1, max_length=MAX_PASOS_FLUJO)
+
+
+class RedactarFlujosResult(BaseModel):
+    flujos: list[FlujoRedactado] = Field(min_length=1, max_length=MAX_FLUJOS)
+
+
+# ---- Respuesta con contexto (WhatsApp: el último intento antes de pasar al equipo) ----
+# Solo con lo que Spring manda: los datos del evento en el CRM y las respuestas que el equipo
+# configuró. Si la respuesta no está ahí, handoff. Nunca un 500 (igual que /agent/invoke).
+
+LIMITE_RESPUESTA_CONTEXTO = 600
+MAX_RESPUESTAS_CONTEXTO = 30
+
+
+class RespuestaConfigurada(BaseModel):
+    titulo: str = Field(max_length=LIMITE_TITULO)
+    texto: str = Field(max_length=LIMITE_TEXTO)
+
+
+class ResponderConContextoRequest(BaseModel):
+    mensaje: str
+    contexto: Contexto
+    respuestas: list[RespuestaConfigurada] = Field(default_factory=list, max_length=MAX_RESPUESTAS_CONTEXTO)
+
+
+class ResponderConContextoResult(BaseModel):
+    respuesta: str = Field(default="", max_length=LIMITE_RESPUESTA_CONTEXTO, description="Vacía si handoff")
+    handoff: bool
+    confianza: float = Field(ge=0, le=1)
+
+    @classmethod
+    def no_se(cls, confianza: float = 0.0) -> "ResponderConContextoResult":
+        """Respuesta segura: no hay respuesta respaldada; la atiende el equipo."""
+        return cls(respuesta="", handoff=True, confianza=confianza)

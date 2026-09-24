@@ -5,6 +5,7 @@
 
 - `resumen`:   hilo de WhatsApp → resumen, intención, siguiente paso y borrador.
 - `redaccion`: «describe la respuesta» → título, disparadores, texto y botones del bot.
+- `flujos`:    la estructura de los flujos de un evento (la arma Spring) → el texto de cada paso.
 
 Ninguno envía nada ni guarda nada: devuelven un borrador que una persona revisa. Sin
 checkpointer: cada llamada es independiente. Un fallo del modelo o una salida que ni
@@ -20,8 +21,8 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 
 from event_agent.agents.asistente_equipo import guards
-from event_agent.agents.asistente_equipo.redactor import RedaccionModelo, Redactor, ResumenModelo
-from event_agent.schemas import RedactarRespuestaRequest, ResumenConversacionRequest
+from event_agent.agents.asistente_equipo.redactor import FlujosModelo, RedaccionModelo, Redactor, ResumenModelo
+from event_agent.schemas import RedactarFlujosRequest, RedactarRespuestaRequest, ResumenConversacionRequest
 
 log = logging.getLogger(__name__)
 
@@ -80,4 +81,14 @@ def build_redaccion_graph(deps: AsistenteEquipoDeps) -> CompiledStateGraph:
         lambda p: guards.entrada_redaccion(req(p)),
         lambda p: deps.redactor.redactar(req(p)),
         lambda borrador, p: guards.salida_redaccion(RedaccionModelo.model_validate(borrador), req(p)),
+    )
+
+
+def build_flujos_graph(deps: AsistenteEquipoDeps) -> CompiledStateGraph:
+    req = RedactarFlujosRequest.model_validate
+    return _grafo(
+        "flujos",
+        lambda p: guards.entrada_flujos(req(p)),
+        lambda p: deps.redactor.redactar_flujos(req(p)),
+        lambda borrador, p: guards.salida_flujos(FlujosModelo.model_validate(borrador), req(p)),
     )

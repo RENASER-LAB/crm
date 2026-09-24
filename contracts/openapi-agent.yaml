@@ -14,6 +14,14 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FeedbackRequest' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FeedbackResult' } } } }
+  /agent/responder-con-contexto:
+    post:
+      summary: >-
+        Respaldo del bot antes de pasar al equipo. Responde SOLO con los datos del evento y las respuestas
+        configuradas que manda Spring; si la respuesta no está ahí, handoff. Timeout del cliente 5 s. Nunca un 500.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResponderConContextoRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ResponderConContextoResult' } } } }
   # ---- Consola (solo el equipo; nada de esto se envía a WhatsApp). Sin el presupuesto de 5 s:
   # Spring corta a los 30 s. 422 = entrada bloqueada por el guard; 503 = sin modelo o sin salida usable.
   /agent/conversacion/resumen:
@@ -31,6 +39,16 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RedactarRespuestaResult' } } } }
         '422': { description: Entrada bloqueada (descripcion_vacia, descripcion_muy_corta, posible_inyeccion) o inválida }
+        '503': { description: Modelo no disponible, timeout o salida inutilizable }
+  /agent/bot/flujos:
+    post:
+      summary: >-
+        Textos de los flujos sugeridos de un evento. La estructura (flujos, pasos, botones) la arma Spring;
+        aquí solo se redacta cada paso. Nada se guarda.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RedactarFlujosRequest' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RedactarFlujosResult' } } } }
+        '422': { description: Entrada bloqueada (evento_sin_nombre) o inválida }
         '503': { description: Modelo no disponible, timeout o salida inutilizable }
 components:
   schemas:
@@ -154,3 +172,61 @@ components:
             properties:
               titulo: { type: string, maxLength: 20 }
               accion: { $ref: '#/components/schemas/AccionBoton' }
+    RedactarFlujosRequest:
+      type: object
+      required: [evento, flujos]
+      properties:
+        evento:
+          type: object
+          properties:
+            nombre: { type: string, nullable: true }
+            fecha: { type: string, nullable: true }
+            sede: { type: string, nullable: true }
+            direccion: { type: string, nullable: true }
+        descripcion: { type: string, maxLength: 1000, nullable: true }
+        flujos:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            required: [clave, titulo, objetivo, pasos]
+            properties:
+              clave: { type: string, maxLength: 40 }
+              titulo: { type: string, maxLength: 80 }
+              objetivo: { type: string, maxLength: 300 }
+              pasos: { type: array, minItems: 1, maxItems: 3, items: { type: object, required: [objetivo], properties: { objetivo: { type: string, maxLength: 200 } } } }
+    RedactarFlujosResult:
+      type: object
+      description: Solo los flujos que se pudieron redactar completos (Spring usa su plantilla para los demás). Un dato no respaldado sale como [COMPLETAR …].
+      required: [flujos]
+      properties:
+        flujos:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            required: [clave, disparadores, pasos]
+            properties:
+              clave: { type: string }
+              disparadores: { type: array, maxItems: 8, items: { type: string, maxLength: 60 } }
+              pasos: { type: array, minItems: 1, maxItems: 3, items: { type: string, maxLength: 600 } }
+    ResponderConContextoRequest:
+      type: object
+      required: [mensaje, contexto]
+      properties:
+        mensaje: { type: string }
+        contexto: { $ref: '#/components/schemas/AgentRequest/properties/contexto' }
+        respuestas:
+          type: array
+          maxItems: 30
+          description: Las respuestas activas que el equipo configuró para el evento (sin marcadores [COMPLETAR …]).
+          items: { type: object, required: [titulo, texto], properties: { titulo: { type: string, maxLength: 80 }, texto: { type: string, maxLength: 1024 } } }
+    ResponderConContextoResult:
+      type: object
+      required: [respuesta, handoff, confianza]
+      properties:
+        respuesta: { type: string, maxLength: 600, description: "Vacía si handoff" }
+        handoff: { type: boolean }
+        confianza: { type: number, minimum: 0, maximum: 1 }

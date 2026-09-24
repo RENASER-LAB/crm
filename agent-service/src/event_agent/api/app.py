@@ -13,7 +13,9 @@ from langgraph.graph.state import CompiledStateGraph
 
 from event_agent.agents.registry import (
     armar_chatbot,
+    armar_con_contexto,
     armar_feedback,
+    armar_flujos,
     armar_redaccion,
     armar_redactor,
     armar_resumen,
@@ -33,6 +35,8 @@ def create_app(
     feedback: CompiledStateGraph | None = None,
     resumen: CompiledStateGraph | None = None,
     redaccion: CompiledStateGraph | None = None,
+    flujos: CompiledStateGraph | None = None,
+    con_contexto: CompiledStateGraph | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -42,10 +46,13 @@ def create_app(
             app.state.settings = settings
             app.state.chatbot = chatbot or armar_chatbot(settings, checkpointer)
             app.state.feedback = feedback or armar_feedback(settings)
-            # Asistente del equipo (consola). Un solo modelo para los dos grafos.
-            redactor = None if (resumen and redaccion) else armar_redactor(settings)
+            # Asistente del equipo (consola). Un solo modelo para los tres grafos.
+            redactor = None if (resumen and redaccion and flujos) else armar_redactor(settings)
             app.state.resumen = resumen or armar_resumen(settings, redactor)
             app.state.redaccion = redaccion or armar_redaccion(settings, redactor)
+            app.state.flujos = flujos or armar_flujos(settings, redactor)
+            # Respaldo del bot en WhatsApp: presupuesto de 5 s, como el chatbot.
+            app.state.con_contexto = con_contexto or armar_con_contexto(settings)
             app.state.info = {
                 "modelo": settings.agent_llm_model,
                 "modelo_disponible": modelo_disponible(settings) or "sí",

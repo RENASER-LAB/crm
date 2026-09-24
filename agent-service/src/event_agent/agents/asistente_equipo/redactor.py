@@ -11,12 +11,19 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel, Field
 
 from event_agent.agents.asistente_equipo.prompts import (
+    SYSTEM_FLUJOS,
     SYSTEM_REDACCION,
     SYSTEM_RESUMEN,
     render_conversacion,
+    render_flujos,
     render_pedido,
 )
-from event_agent.schemas import IntencionConversacion, RedactarRespuestaRequest, ResumenConversacionRequest
+from event_agent.schemas import (
+    IntencionConversacion,
+    RedactarFlujosRequest,
+    RedactarRespuestaRequest,
+    ResumenConversacionRequest,
+)
 
 
 class ResumenModelo(BaseModel):
@@ -41,6 +48,16 @@ class RedaccionModelo(BaseModel):
     botones: list[BotonModelo] = Field(default_factory=list)
 
 
+class FlujoModelo(BaseModel):
+    clave: str
+    disparadores: list[str] = Field(default_factory=list)
+    pasos: list[str] = Field(default_factory=list, description="Un texto por paso, en orden.")
+
+
+class FlujosModelo(BaseModel):
+    flujos: list[FlujoModelo] = Field(default_factory=list)
+
+
 class SalidaSinEstructura(RuntimeError):
     """El modelo respondió, pero no con el esquema pedido."""
 
@@ -50,11 +67,14 @@ class Redactor(Protocol):
 
     async def redactar(self, req: RedactarRespuestaRequest) -> RedaccionModelo: ...
 
+    async def redactar_flujos(self, req: RedactarFlujosRequest) -> FlujosModelo: ...
+
 
 class RedactorLLM:
     def __init__(self, modelo: BaseChatModel, timeout_s: float) -> None:
         self._resumen = modelo.with_structured_output(ResumenModelo, include_raw=True)
         self._redaccion = modelo.with_structured_output(RedaccionModelo, include_raw=True)
+        self._flujos = modelo.with_structured_output(FlujosModelo, include_raw=True)
         self._timeout_s = timeout_s
 
     async def resumir(self, req: ResumenConversacionRequest) -> ResumenModelo:
@@ -62,6 +82,9 @@ class RedactorLLM:
 
     async def redactar(self, req: RedactarRespuestaRequest) -> RedaccionModelo:
         return await self._llamar(self._redaccion, SYSTEM_REDACCION, render_pedido(req))
+
+    async def redactar_flujos(self, req: RedactarFlujosRequest) -> FlujosModelo:
+        return await self._llamar(self._flujos, SYSTEM_FLUJOS, render_flujos(req))
 
     async def _llamar(self, runnable, system: str, humano: str):
         mensajes = [SystemMessage(content=system), HumanMessage(content=humano)]
@@ -81,4 +104,7 @@ class RedactorApagado:
         raise RuntimeError(f"asistente del equipo apagado: {self.motivo}")
 
     async def redactar(self, req: RedactarRespuestaRequest) -> RedaccionModelo:
+        raise RuntimeError(f"asistente del equipo apagado: {self.motivo}")
+
+    async def redactar_flujos(self, req: RedactarFlujosRequest) -> FlujosModelo:
         raise RuntimeError(f"asistente del equipo apagado: {self.motivo}")
