@@ -104,7 +104,15 @@ public class MetaWebhookParser {
         Instant cuando = instante(m.timestamp());
         String respondeA = m.context() == null ? null : m.context().id();
 
-        String botonId = idDeBoton(m);
+        MetaWebhookPayload.Reply opcion = opcionTocada(m);
+        if (opcion != null) {
+            // El título va en `texto`: es lo que la persona vio y tocó, y lo que la consola enseña
+            // en vez de un id que nadie escribió para ser leído.
+            return Optional.of(new EntradaWebhook.Mensaje(m.id(), telefono, cuando,
+                    TipoMensaje.BOTON, vacioANulo(opcion.title()), opcion.id(), null, null, respondeA));
+        }
+
+        String botonId = idDeBotonDePlantilla(m);
         if (botonId != null) {
             return Optional.of(new EntradaWebhook.Mensaje(m.id(), telefono, cuando,
                     TipoMensaje.BOTON, null, botonId, null, null, respondeA));
@@ -126,18 +134,39 @@ public class MetaWebhookParser {
     }
 
     /**
-     * Un botón puede llegar de dos formas y las dos valen: {@code interactive.button_reply.id}
-     * (mensaje interactivo enviado por API) y {@code button.payload} (respuesta rápida de una
-     * PLANTILLA, que es el caso de {@code confirmacion_registro}).
+     * Una opción de un mensaje interactivo nuestro: un botón ({@code interactive.button_reply}) o
+     * una fila de lista ({@code interactive.list_reply}). Para el sistema son lo mismo —la persona
+     * eligió una opción de un menú— y los dos llegan como {@code BOTON} con el {@code id} que
+     * pusimos al enviar. Antes la fila de lista se leía y se tiraba como «sin contenido útil».
      */
-    private static String idDeBoton(MetaWebhookPayload.Message m) {
-        if (m.interactive() != null && m.interactive().buttonReply() != null) {
-            return m.interactive().buttonReply().id();
+    private static MetaWebhookPayload.Reply opcionTocada(MetaWebhookPayload.Message m) {
+        if (m.interactive() == null) {
+            return null;
         }
+        MetaWebhookPayload.Reply boton = m.interactive().buttonReply();
+        if (boton != null && boton.id() != null) {
+            return boton;
+        }
+        MetaWebhookPayload.Reply fila = m.interactive().listReply();
+        if (fila != null && fila.id() != null) {
+            return fila;
+        }
+        return null;
+    }
+
+    /**
+     * La respuesta rápida de una PLANTILLA, que es el caso de {@code confirmacion_registro}: llega
+     * como {@code button.payload}, o sólo con {@code button.text} si no se mandó payload.
+     */
+    private static String idDeBotonDePlantilla(MetaWebhookPayload.Message m) {
         if (m.button() != null) {
             return m.button().payload() != null ? m.button().payload() : m.button().text();
         }
         return null;
+    }
+
+    private static String vacioANulo(String texto) {
+        return texto == null || texto.isBlank() ? null : texto;
     }
 
     private Map<String, Object> datosDeFlow(MetaWebhookPayload.NfmReply nfm) {

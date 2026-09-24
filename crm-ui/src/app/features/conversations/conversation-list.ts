@@ -166,7 +166,9 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
                   @if (m.plantilla) {
                     <span class="etiqueta">{{ m.etiqueta ?? m.plantilla }}</span>
                   }
-                  @if (m.botonId) {
+                  <!-- Una opción de menú ya trae su título en el texto («[Próximos eventos]»);
+                       el id sólo se enseña cuando no hay nada mejor, como en los botones de plantilla. -->
+                  @if (m.botonId && !m.texto) {
                     <span class="boton">✓ {{ legible(m.botonId) }}</span>
                   }
                   @if (m.texto) {
