@@ -261,7 +261,7 @@ const ALTO = 100;
       button { border-radius: 0; margin-left: -1px; }
       button:first-child { border-radius: var(--r-sm) 0 0 var(--r-sm); margin-left: 0; }
       button:last-child { border-radius: 0 var(--r-sm) var(--r-sm) 0; }
-      button.activo { background: var(--tinta); border-color: var(--tinta); color: var(--c-0); }
+      button.activo { background: var(--tinta); border-color: var(--tinta); color: var(--sobre-tinta); }
     }
 
     section { margin-bottom: var(--e-6); }

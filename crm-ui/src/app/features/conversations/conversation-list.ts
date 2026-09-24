@@ -224,7 +224,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
     .lista header { padding: 14px 14px 10px; border-bottom: 1px solid var(--linea, #e4e4e7); }
     .lista h1 { margin: 0 0 10px; font-size: 18px; letter-spacing: -.02em; }
 
-    .lista input {
+    .lista input:not([type='checkbox']) {
       width: 100%;
       min-height: 38px;
       padding: 0 10px;
@@ -273,8 +273,8 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       margin-left: 6px;
       padding: 1px 6px;
       border-radius: 999px;
-      background: #fef3c7;
-      color: #92400e;
+      background: var(--aviso-fondo);
+      color: var(--aviso-texto);
       font-size: 11px;
       font-weight: 700;
     }
@@ -284,7 +284,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       min-width: 20px;
       padding: 1px 6px;
       border-radius: 999px;
-      background: #dc2626;
+      background: var(--alerta);
       color: #fff;
       font-size: 11px;
       font-weight: 700;
@@ -299,9 +299,9 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       white-space: nowrap;
     }
 
-    .flecha { color: #9ca3af; }
+    .flecha { color: var(--texto-ter); }
     .pie { font-size: 11px; color: var(--tenue, #9ca3af); display: flex; gap: 6px; }
-    .cerrada { color: #b45309; }
+    .cerrada { color: var(--ambar-texto); }
 
     .hilo { display: flex; flex-direction: column; min-height: 60dvh; }
     .hilo header { padding: 14px 16px; border-bottom: 1px solid var(--linea, #e4e4e7); }
@@ -313,13 +313,13 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       margin: 9px 0 0;
       padding: 6px 9px;
       border-radius: 8px;
-      background: #fef3c7;
-      color: #92400e;
+      background: var(--aviso-fondo);
+      color: var(--aviso-texto);
       font-size: 12px;
       font-weight: 600;
     }
 
-    .ventana.abierta { background: #dcfce7; color: #166534; }
+    .ventana.abierta { background: var(--ok-fondo); color: var(--ok-texto); }
 
     .volver { display: none; }
 
@@ -357,31 +357,31 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       font-weight: 700;
       letter-spacing: .04em;
       text-transform: uppercase;
-      color: #6b7280;
+      color: var(--texto-sec);
     }
 
-    .boton { font-weight: 650; color: #15803d; }
+    .boton { font-weight: 650; color: var(--ok-texto); }
     .texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .texto.vacio { color: #9ca3af; font-style: italic; }
+    .texto.vacio { color: var(--texto-ter); font-style: italic; }
 
     /* Los parámetros con los que se mandó, tal como se guardaron al enviar. */
     .params {
       margin: 4px 0 0;
       font-size: 12px;
-      color: #6b7280;
+      color: var(--texto-sec);
       overflow-wrap: anywhere;
     }
 
     /* Un envío que no salió no puede parecerse a uno que sí. */
     .fallido .burbuja {
-      background: #fef2f2;
-      border: 1px solid #fecaca;
+      background: var(--mal-fondo);
+      border: 1px solid var(--mal-fondo);
     }
 
     .motivo {
       margin: 4px 0 0;
       font-size: 12px;
-      color: #b42318;
+      color: var(--peligro);
       overflow-wrap: anywhere;
     }
 
@@ -397,7 +397,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
     .hora { font-size: 10.5px; color: var(--tenue, #9ca3af); }
 
     .aviso { padding: 14px; font-size: 13px; color: var(--tenue, #6b7280); }
-    .aviso.malo { color: #b42318; font-weight: 600; }
+    .aviso.malo { color: var(--peligro); font-weight: 600; }
     .vacio-hilo { margin: auto; color: var(--tenue, #9ca3af); font-size: 13.5px; }
 
     /* En el móvil no caben dos paneles: se ve la lista, y al abrir una conversación
@@ -412,7 +412,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
         padding: 0;
         border: 0;
         background: transparent;
-        color: #2563eb;
+        color: var(--acento-texto);
         font: inherit;
         cursor: pointer;
       }

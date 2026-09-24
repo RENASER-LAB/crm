@@ -35,18 +35,45 @@
   --c-800: #27272a;
   --c-900: #18181b;
 
-  /* ---- Marca (provisional) ---- */
-  --tinta:       #18181b;
-  --tinta-suave: #3f3f46;
+  /* ---- Acento (la marca) ----
+     Un solo color de acento. Por defecto es tinta: la consola sigue casi
+     monocroma y el color queda para el estado del asistente. Desde Ajustes →
+     Apariencia se puede cambiar por navegador (core/apariencia): el store
+     escribe --acento y --sobre-acento en <html> solo en las pantallas de la
+     consola, nunca en las públicas (/pase, /entrada, legales, login, escáner).
+
+     --tinta es el nombre histórico que usan las páginas para "lo interactivo":
+     ahora apunta al acento, así que rebrandear es cambiar una variable. */
+  --acento:       #18181b;
+  --sobre-acento: #ffffff;
+  --tinta:       var(--acento);
+  --tinta-suave: color-mix(in srgb, var(--acento) 82%, var(--bg));
+  --sobre-tinta: var(--sobre-acento);
+  /* Fondo del elemento activo de la navegación y texto de acento legible. */
+  --acento-suave: color-mix(in srgb, var(--acento) 9%, transparent);
+  --acento-texto: var(--acento);
   --marca:       #18181b;
 
-  /* ---- Roles ---- */
-  --bg:         var(--c-50);
-  --superficie: var(--c-0);
-  --borde:      var(--c-200);
-  --texto:      var(--c-900);
-  --texto-sec:  var(--c-500);
-  --peligro:    #b42318;
+  /* ---- Roles ----
+     Las páginas deberían pedir roles, no grises numerados: son lo único que
+     cambia con el tema oscuro. */
+  --bg:           var(--c-50);
+  --superficie:   var(--c-0);
+  --superficie-2: var(--c-50);
+  --borde:        var(--c-200);
+  --borde-fuerte: var(--c-300);
+  --texto:        var(--c-900);
+  --texto-sec:    var(--c-500);
+  --texto-ter:    var(--c-400);
+  --peligro:      #b42318;
+  --alerta:       #dc2626;
+
+  /* Tonos de estado para chips y avisos. Los mismos que .badge; cambian en
+     oscuro para no deslumbrar. */
+  --ok-fondo:    #dcf5e3;  --ok-texto:    #146c32;
+  --info-fondo:  #e0edfe;  --info-texto:  #1d4a8f;
+  --aviso-fondo: #fef3c7;  --aviso-texto: #92400e;
+  --mal-fondo:   #fbe1de;  --mal-texto:   #9b2d21;
 
   /* ---- Tres estados de la puerta ----
      Van de fondo a pantalla completa y tienen que sobrevivir a un celular al
@@ -99,9 +126,87 @@
   --t-rapido: 140ms;
   --t-normal: 220ms;
 
-  /* ---- Tipografía ---- */
+  /* ---- Tipografía ----
+     Escala corta: una consola de operación no necesita más de siete tamaños. */
   --fuente: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
+  --fs-xs:   0.75rem;
+  --fs-sm:   0.8125rem;
+  --fs-base: 0.9375rem;
+  --fs-md:   1.0625rem;
+  --fs-lg:   1.25rem;
+  --fs-xl:   1.5rem;
+  --fs-2xl:  clamp(1.6rem, 1.2rem + 1.6vw, 2.25rem);
+
+  /* ---- Estructura de la consola ---- */
+  --lateral-ancho: 15rem;
+  --lateral-colapsado: 4rem;
+  --barra-alto: 3.5rem;
+  --tabbar-alto: 3.75rem;
+}
+
+/* ====================  Tema oscuro  ====================
+   Solo la consola: el atributo lo pone core/apariencia en las pantallas con
+   barra lateral. Las públicas (pase, entrada, legales, login) y el escáner
+   no lo reciben nunca y conservan su paleta.
+
+   La escala de grises se invierte, salvo --c-0, que sigue siendo blanco:
+   algunas pantallas oscuras de por sí (métricas en sala) lo usan como texto. */
+:root[data-tema='oscuro'] {
+  color-scheme: dark;
+
+  --c-50:  #111113;
+  --c-100: #1c1c1f;
+  --c-200: #2a2a2e;
+  --c-300: #3a3a40;
+  --c-400: #5f5f69;
+  --c-500: #8b8b95;
+  --c-600: #a8a8b1;
+  --c-700: #c8c8cf;
+  --c-800: #e4e4e7;
+  --c-900: #f4f4f5;
+
+  --acento:       #ececef;
+  --sobre-acento: #111113;
+  --acento-suave: color-mix(in srgb, var(--acento) 12%, transparent);
+  --acento-texto: color-mix(in srgb, var(--acento) 60%, #ffffff);
+
+  --bg:           #0e0e10;
+  --superficie:   #161618;
+  --superficie-2: #1b1b1e;
+  --borde:        #28282c;
+  --borde-fuerte: #3a3a40;
+  --texto:        #ececef;
+  --texto-sec:    #9d9da6;
+  --texto-ter:    #6e6e78;
+  --peligro:      #f0786b;
+  --ambar-texto:  #f5b453;
+
+  --ok-fondo:    rgb(52 180 100 / 0.16);  --ok-texto:    #7fd79f;
+  --info-fondo:  rgb(96 150 235 / 0.16);  --info-texto:  #9cc0f5;
+  --aviso-fondo: rgb(230 170 60 / 0.16);  --aviso-texto: #f0c46e;
+  --mal-fondo:   rgb(235 90 75 / 0.16);   --mal-texto:   #f59a8f;
+
+  --sombra-1: 0 1px 2px rgb(0 0 0 / 0.4);
+  --sombra-2: 0 10px 28px -8px rgb(0 0 0 / 0.6);
+
+  /* Los tokens opcionales que ya leía /conversaciones con su respaldo claro. */
+  --linea:    #28282c;
+  --tenue:    #9d9da6;
+  --hover:    #1f1f23;
+  --activo:   #1d2533;
+  --entrante: #202024;
+  --saliente: #173a2a;
+}
+
+/* ===================  Densidad compacta  =================== */
+:root[data-densidad='compacta'] {
+  --e-3: 0.6rem;
+  --e-4: 0.8rem;
+  --e-5: 1.15rem;
+  --e-6: 1.5rem;
+  --fs-base: 0.875rem;
+  --barra-alto: 3.1rem;
 }
 
 /* =========================  Base  ========================= */
@@ -117,7 +222,7 @@ body {
   height: 100%;
   margin: 0;
   font-family: var(--fuente);
-  font-size: 0.9375rem;
+  font-size: var(--fs-base);
   line-height: 1.5;
   color: var(--texto);
   background: var(--bg);
@@ -145,7 +250,7 @@ code {
 }
 
 :focus-visible {
-  outline: 2px solid var(--tinta);
+  outline: 2px solid var(--acento);
   outline-offset: 2px;
   border-radius: var(--r-sm);
 }
@@ -169,7 +274,7 @@ code {
 /* =====================  Tipografía  ===================== */
 
 h1 {
-  font-size: 1.5rem;
+  font-size: var(--fs-xl);
   font-weight: 620;
   letter-spacing: -0.025em;
   margin: 0;
@@ -249,7 +354,7 @@ table {
     font-weight: 550;
     color: var(--texto-sec);
     white-space: nowrap;
-    background: var(--c-50);
+    background: var(--superficie-2);
     position: sticky;
     top: 0;
     z-index: 1;
@@ -257,7 +362,7 @@ table {
 
   tbody tr:last-child td { border-bottom: 0; }
   tbody tr { transition: background-color var(--t-rapido) var(--curva); }
-  tbody tr:hover td { background: var(--c-50); }
+  tbody tr:hover td { background: var(--superficie-2); }
 
   a {
     color: var(--texto);
@@ -274,7 +379,7 @@ input, select, button {
   font: inherit;
   color: inherit;
   padding: 0.45rem 0.7rem;
-  border: 1px solid var(--c-300);
+  border: 1px solid var(--borde-fuerte);
   border-radius: var(--r-sm);
   background: var(--superficie);
   transition:
@@ -283,7 +388,8 @@ input, select, button {
     transform var(--t-rapido) var(--curva);
 }
 
-input::placeholder { color: var(--c-400); }
+input::placeholder { color: var(--texto-ter); }
+input[type='checkbox'], input[type='radio'] { padding: 0; accent-color: var(--acento); }
 input:focus, select:focus { border-color: var(--tinta); }
 
 button {
@@ -295,12 +401,50 @@ button {
   &:disabled { opacity: 0.45; cursor: default; }
 }
 
-button.primary {
+button.primary, .boton-enlace.primary {
   background: var(--tinta);
   border-color: var(--tinta);
-  color: var(--c-0);
+  color: var(--sobre-tinta);
   &:hover:not(:disabled) { background: var(--tinta-suave); border-color: var(--tinta-suave); }
 }
+
+/* Un enlace con forma de botón (acciones que navegan). Mismo aspecto que
+   <button>, para no mezclar dos lenguajes en una fila de acciones. */
+.boton-enlace {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--e-2);
+  padding: 0.45rem 0.85rem;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--r-sm);
+  background: var(--superficie);
+  color: var(--texto);
+  font-weight: 550;
+  font-size: var(--fs-sm);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--t-normal) var(--curva),
+    transform var(--t-rapido) var(--curva);
+  &:hover { background: var(--c-100); }
+  &:active { transform: scale(0.98); }
+  &.primary:hover { background: var(--tinta-suave); border-color: var(--tinta-suave); }
+  svg { width: 1rem; height: 1rem; flex: none; }
+}
+button.con-icono { display: inline-flex; align-items: center; gap: var(--e-2); font-size: var(--fs-sm); }
+button.con-icono svg { width: 1rem; height: 1rem; flex: none; }
+
+/* Esqueleto de carga: la forma de lo que viene, no una rueda girando. */
+.esqueleto {
+  display: block;
+  height: 0.9rem;
+  border-radius: var(--r-sm);
+  background: linear-gradient(90deg, var(--c-100) 0%, var(--c-200) 50%, var(--c-100) 100%);
+  background-size: 200% 100%;
+  animation: esqueleto 1.4s ease-in-out infinite;
+}
+@keyframes esqueleto { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 /* ==================  Estado del asistente  ==================
    Los siete estados de la máquina (docs/05 §3). El color sigue el recorrido:
@@ -324,6 +468,17 @@ button.primary {
   &[data-estado="CANCELADO"]  { background: #fbeed0; color: #8a5a10; }
   &[data-estado="NO_SHOW"]    { background: #f8e6d5; color: #8a4718; }
   &[data-estado="BAJA"]       { background: #fbe1de; color: #9b2d21; }
+}
+
+/* En oscuro, los mismos siete tonos como velo sobre la superficie: un pastel
+   claro sobre fondo negro deslumbra y se lee como un botón. */
+:root[data-tema='oscuro'] .badge {
+  &[data-estado="CONFIRMADO"] { background: rgb(96 150 235 / 0.16); color: #9cc0f5; }
+  &[data-estado="ASISTIO"]    { background: rgb(52 180 100 / 0.16); color: #7fd79f; }
+  &[data-estado="RESPONDIO"]  { background: rgb(40 170 145 / 0.16); color: #7dd6c3; }
+  &[data-estado="CANCELADO"]  { background: rgb(230 170 60 / 0.16); color: #f0c46e; }
+  &[data-estado="NO_SHOW"]    { background: rgb(225 135 70 / 0.16); color: #f0a878; }
+  &[data-estado="BAJA"]       { background: rgb(235 90 75 / 0.16);  color: #f59a8f; }
 }
 
 /* ==================  Lector de QR  ==================
