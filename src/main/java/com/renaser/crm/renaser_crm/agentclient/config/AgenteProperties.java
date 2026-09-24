@@ -36,7 +36,12 @@ public record AgenteProperties(
     }
 
     public String urlInvoke() {
-        return baseUrl.endsWith("/") ? baseUrl + "agent/invoke" : baseUrl + "/agent/invoke";
+        return url("agent/invoke");
+    }
+
+    /** {@code ruta} sin barra inicial: {@code "agent/bot/redactar"}. */
+    public String url(String ruta) {
+        return baseUrl.endsWith("/") ? baseUrl + ruta : baseUrl + "/" + ruta;
     }
 
     public boolean esFake() {

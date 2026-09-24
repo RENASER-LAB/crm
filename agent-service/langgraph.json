@@ -2,7 +2,9 @@
   "dependencies": ["."],
   "graphs": {
     "chatbot": "./src/event_agent/agents/registry.py:chatbot_para_studio",
-    "feedback": "./src/event_agent/agents/registry.py:feedback_para_studio"
+    "feedback": "./src/event_agent/agents/registry.py:feedback_para_studio",
+    "resumen": "./src/event_agent/agents/registry.py:resumen_para_studio",
+    "redaccion": "./src/event_agent/agents/registry.py:redaccion_para_studio"
   },
   "env": ".env",
   "python_version": "3.12"

@@ -6,8 +6,19 @@ import logging
 import time
 
 from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
-from event_agent.schemas import AgentRequest, AgentResult, FeedbackRequest, FeedbackResult
+from event_agent.schemas import (
+    AgentRequest,
+    AgentResult,
+    FeedbackRequest,
+    FeedbackResult,
+    RedactarRespuestaRequest,
+    RedactarRespuestaResult,
+    ResumenConversacionRequest,
+    ResumenConversacionResult,
+)
 
 log = logging.getLogger(__name__)
 router = APIRouter()
@@ -44,6 +55,47 @@ async def invoke(req: AgentRequest, request: Request) -> AgentResult:
         resultado = AgentResult.fuera_de_alcance(0.0)
     log.info("%s → %s handoff=%s en %.0f ms", req.thread_id, resultado.intencion, resultado.handoff, (time.perf_counter() - inicio) * 1000)
     return resultado
+
+
+# ---- Consola: ayudas de solo lectura para el equipo --------------------------
+# A diferencia de /agent/invoke, aquí SÍ hay códigos de error: quien llama es una persona en la
+# consola (vía Spring), no el canal de WhatsApp, y no hay «respuesta segura» que inventar.
+#   422 → la entrada no vale (vacía, muy corta, intento de inyección)
+#   503 → sin modelo, timeout, o el modelo no devolvió algo usable
+# Nunca un 500: Spring traduce todo lo que no sea 200 a un mensaje amable.
+
+async def _asistente(request: Request, grafo, peticion: BaseModel, nombre: str, respuesta: type[BaseModel]):
+    settings = request.app.state.settings
+    inicio = time.perf_counter()
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": peticion.model_dump(mode="json")},
+                          config={"run_name": nombre, "tags": ["consola", nombre]}),
+            timeout=settings.agent_consola_budget_s,
+        )
+    except TimeoutError:
+        log.warning("%s: presupuesto de %.1fs agotado", nombre, settings.agent_consola_budget_s)
+        return JSONResponse(status_code=503, content={"detail": "timeout"})
+    except Exception as exc:
+        log.warning("%s falló (%s: %s)", nombre, type(exc).__name__, exc)
+        return JSONResponse(status_code=503, content={"detail": "modelo_no_disponible"})
+    if salida.get("bloqueo"):
+        log.info("%s: entrada bloqueada (%s)", nombre, salida["bloqueo"])
+        return JSONResponse(status_code=422, content={"detail": salida["bloqueo"]})
+    log.info("%s listo en %.0f ms", nombre, (time.perf_counter() - inicio) * 1000)
+    return respuesta.model_validate(salida["resultado"])
+
+
+@router.post("/agent/conversacion/resumen", response_model=ResumenConversacionResult,
+             responses={422: {"description": "Entrada bloqueada"}, 503: {"description": "Modelo no disponible"}})
+async def conversacion_resumen(req: ResumenConversacionRequest, request: Request):
+    return await _asistente(request, request.app.state.resumen, req, "resumen", ResumenConversacionResult)
+
+
+@router.post("/agent/bot/redactar", response_model=RedactarRespuestaResult,
+             responses={422: {"description": "Entrada bloqueada"}, 503: {"description": "Modelo no disponible"}})
+async def bot_redactar(req: RedactarRespuestaRequest, request: Request):
+    return await _asistente(request, request.app.state.redaccion, req, "redaccion", RedactarRespuestaResult)
 
 
 @router.post("/agent/feedback/resumen", response_model=FeedbackResult)

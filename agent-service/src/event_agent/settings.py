@@ -34,6 +34,12 @@ class Settings(BaseSettings):
     # Cuántos turnos previos del hilo ve el clasificador ("sí" después de "¿confirmas?").
     agent_history_turns: int = Field(default=6, ge=0, alias="AGENT_HISTORY_TURNS")
 
+    # --- Asistente del equipo (consola: resumir, redactar) --------------------
+    # Sin el presupuesto de 5 s de WhatsApp: una persona espera mirando un «Resumiendo…».
+    # Spring corta a los 30 s (renaser.agente.consola.timeout-ms): el presupuesto va por debajo.
+    agent_consola_timeout_s: float = Field(default=20.0, gt=0, alias="AGENT_CONSOLA_TIMEOUT_S")
+    agent_consola_budget_s: float = Field(default=25.0, gt=0, alias="AGENT_CONSOLA_BUDGET_S")
+
     # --- Claves de los proveedores -----------------------------------------
     # Una por proveedor. Van aquí, y no sueltas en os.environ, para que una clave
     # puesta en el .env encienda el modelo igual que cualquier otra variable:

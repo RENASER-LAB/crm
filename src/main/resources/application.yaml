@@ -161,6 +161,9 @@ renaser:
     base-url: ${AGENT_BASE_URL:http://localhost:8000}
     # Presupuesto TOTAL del contrato: 5 s.
     timeout-ms: ${AGENT_TIMEOUT_MS:5000}
+    # Ayudas de la consola (resumir conversación, redactar respuesta del bot): espera una persona,
+    # no WhatsApp. Por encima de AGENT_CONSOLA_BUDGET_S del agente (25 s).
+    consola-timeout-ms: ${AGENT_CONSOLA_TIMEOUT_MS:30000}
     # Lo que recibe quien pregunta algo que el bot no sabe responder. Cercano, sin prometer plazos.
     texto-fallback: >-
       ¡Gracias por escribirnos! 🙌 Le pasamos tu mensaje a nuestro equipo y te respondemos por aquí muy pronto.

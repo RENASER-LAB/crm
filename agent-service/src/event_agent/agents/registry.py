@@ -10,6 +10,8 @@ import logging
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 
+from event_agent.agents.asistente_equipo import AsistenteEquipoDeps, build_redaccion_graph, build_resumen_graph
+from event_agent.agents.asistente_equipo.redactor import Redactor, RedactorApagado, RedactorLLM
 from event_agent.agents.chatbot import ChatbotDeps, build_chatbot_graph
 from event_agent.agents.chatbot.classifier import Clasificador, ClasificadorApagado, ClasificadorLLM
 from event_agent.agents.chatbot.nodes import ChatbotConfig
@@ -65,6 +67,25 @@ def armar_feedback(settings: Settings) -> CompiledStateGraph:
     return build_feedback_graph(FeedbackDeps(analizador=analizador, almacen=vault))
 
 
+def armar_redactor(settings: Settings) -> Redactor:
+    """El modelo del asistente del equipo: con más margen que el del chatbot y algo de temperatura
+    (redacta para personas, no clasifica)."""
+    motivo = modelo_disponible(settings)
+    if motivo:
+        log.warning("Asistente del equipo apagado (%s): /agent/conversacion/resumen y /agent/bot/redactar dan 503", motivo)
+        return RedactorApagado(motivo)
+    modelo = crear_modelo(settings, timeout_s=settings.agent_consola_timeout_s, temperature=0.3)
+    return RedactorLLM(modelo, timeout_s=settings.agent_consola_timeout_s)
+
+
+def armar_resumen(settings: Settings, redactor: Redactor | None = None) -> CompiledStateGraph:
+    return build_resumen_graph(AsistenteEquipoDeps(redactor or armar_redactor(settings)))
+
+
+def armar_redaccion(settings: Settings, redactor: Redactor | None = None) -> CompiledStateGraph:
+    return build_redaccion_graph(AsistenteEquipoDeps(redactor or armar_redactor(settings)))
+
+
 # --- Fábricas sin argumentos para `langgraph dev` / LangGraph Studio ---------
 # Studio pone su propio checkpointer: por eso aquí va None.
 
@@ -74,3 +95,11 @@ def chatbot_para_studio() -> CompiledStateGraph:
 
 def feedback_para_studio() -> CompiledStateGraph:
     return armar_feedback(get_settings())
+
+
+def resumen_para_studio() -> CompiledStateGraph:
+    return armar_resumen(get_settings())
+
+
+def redaccion_para_studio() -> CompiledStateGraph:
+    return armar_redaccion(get_settings())

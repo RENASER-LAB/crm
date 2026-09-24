@@ -11,7 +11,14 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from langgraph.graph.state import CompiledStateGraph
 
-from event_agent.agents.registry import armar_chatbot, armar_feedback, modelo_disponible
+from event_agent.agents.registry import (
+    armar_chatbot,
+    armar_feedback,
+    armar_redaccion,
+    armar_redactor,
+    armar_resumen,
+    modelo_disponible,
+)
 from event_agent.api.routes import router
 from event_agent.checkpointer import abrir_checkpointer
 from event_agent.settings import Settings, get_settings
@@ -24,6 +31,8 @@ def create_app(
     *,
     chatbot: CompiledStateGraph | None = None,
     feedback: CompiledStateGraph | None = None,
+    resumen: CompiledStateGraph | None = None,
+    redaccion: CompiledStateGraph | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -33,6 +42,10 @@ def create_app(
             app.state.settings = settings
             app.state.chatbot = chatbot or armar_chatbot(settings, checkpointer)
             app.state.feedback = feedback or armar_feedback(settings)
+            # Asistente del equipo (consola). Un solo modelo para los dos grafos.
+            redactor = None if (resumen and redaccion) else armar_redactor(settings)
+            app.state.resumen = resumen or armar_resumen(settings, redactor)
+            app.state.redaccion = redaccion or armar_redaccion(settings, redactor)
             app.state.info = {
                 "modelo": settings.agent_llm_model,
                 "modelo_disponible": modelo_disponible(settings) or "sí",

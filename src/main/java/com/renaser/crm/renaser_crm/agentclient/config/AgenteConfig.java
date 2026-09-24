@@ -4,6 +4,7 @@ import java.time.Duration;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -30,16 +31,23 @@ public class AgenteConfig {
 
     @Bean
     @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "http")
-    AgentClient httpAgentClient(AgenteProperties propiedades, CanalMetricas metricas) {
-        log.info("agente.modo=http url={} timeoutMs={} (connect={} read={})",
+    AgentClient httpAgentClient(AgenteProperties propiedades, CanalMetricas metricas,
+                                @Value("${renaser.agente.consola-timeout-ms:30000}") int consolaTimeoutMs) {
+        log.info("agente.modo=http url={} timeoutMs={} (connect={} read={}) consolaTimeoutMs={}",
                 propiedades.urlInvoke(), propiedades.timeoutMs(),
-                propiedades.connectTimeoutMs(), propiedades.readTimeoutMs());
+                propiedades.connectTimeoutMs(), propiedades.readTimeoutMs(), consolaTimeoutMs);
 
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofMillis(propiedades.connectTimeoutMs()));
         factory.setReadTimeout(Duration.ofMillis(propiedades.readTimeoutMs()));
 
+        // La consola (resumir, redactar) no tiene el presupuesto de 5 s de WhatsApp: espera una
+        // persona, y el modelo redacta en vez de elegir una intención.
+        SimpleClientHttpRequestFactory consola = new SimpleClientHttpRequestFactory();
+        consola.setConnectTimeout(Duration.ofMillis(propiedades.connectTimeoutMs()));
+        consola.setReadTimeout(Duration.ofMillis(Math.max(1, consolaTimeoutMs)));
+
         return new HttpAgentClient(RestClient.builder().requestFactory(factory).build(),
-                propiedades, metricas);
+                RestClient.builder().requestFactory(consola).build(), propiedades, metricas);
     }
 }
