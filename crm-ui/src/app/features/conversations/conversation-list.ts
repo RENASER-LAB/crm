@@ -2,6 +2,7 @@ import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute } from '@angular/router';
 import { Sesion } from '../../core/auth/sesion';
+import { Responder } from './responder';
 
 /**
  * Monitor de conversaciones de WhatsApp: `/conversaciones`.
@@ -10,8 +11,9 @@ import { Sesion } from '../../core/auth/sesion';
  * Manager, no sale en Business Suite, y la app de WhatsApp Business no puede instalarse sin sacar
  * el número de la API. Los mensajes se guardaban bien desde el principio; nadie podía leerlos.
  *
- * Sólo lectura. Responder desde aquí obliga a respetar la ventana de 24 h y, ya cerrada, a usar
- * una plantilla aprobada; eso es otra entrega.
+ * Se contesta desde el pie del hilo (`Responder`, en su propio archivo): solo texto y solo con
+ * la ventana de 24 h abierta. Con la ventana cerrada hace falta una plantilla aprobada; eso es otra
+ * entrega.
  *
  * Se refresca sola cada 12 s, en la lista y en el hilo abierto. Nada de WebSockets: para
  * cuarenta personas el sondeo es más simple de operar y más fácil de depurar.
@@ -92,7 +94,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
 
 @Component({
   selector: 'app-conversation-list',
-  imports: [DatePipe],
+  imports: [DatePipe, Responder],
   template: `
     <section class="monitor" [class.conAbierta]="abierta() !== null">
       <!-- ------------------------------------------------ panel izquierdo -->
@@ -198,6 +200,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
               </li>
             }
           </ol>
+          <app-responder [conversacion]="d" (enviado)="abrir(d.id)" />
         } @else {
           <p class="vacio-hilo">Elige una conversación para ver el hilo.</p>
         }
