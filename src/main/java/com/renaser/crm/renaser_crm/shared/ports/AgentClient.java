@@ -17,4 +17,31 @@ import java.util.Optional;
 public interface AgentClient {
 
     Optional<AgentResult> invoke(AgentRequest request);
+
+    /**
+     * Resumen, intención, siguiente paso y borrador de respuesta de una conversación, para el
+     * equipo en la consola. <b>No envía nada.</b> Sin el presupuesto de 5 s de WhatsApp.
+     *
+     * <p>Por defecto vacío: una implementación que no lo conoce (un doble de prueba, un cliente
+     * anterior) sigue compilando, y quien llama lo trata como «la IA no está disponible».
+     *
+     * @return vacío si el agente está caído, tarda demasiado o responde fuera del contrato. Nunca
+     *         lanza.
+     */
+    default Optional<AsistenteEquipo.ResumenConversacion> resumirConversacion(
+            AsistenteEquipo.PeticionResumen peticion) {
+        return Optional.empty();
+    }
+
+    /**
+     * Un borrador de respuesta del bot (título, disparadores, texto, botones) a partir de una
+     * descripción. <b>No guarda nada</b>: la persona lo revisa y lo guarda con el botón de siempre.
+     *
+     * @return vacío si el agente está caído, tarda demasiado o responde fuera del contrato. Nunca
+     *         lanza.
+     */
+    default Optional<AsistenteEquipo.RespuestaRedactada> redactarRespuestaBot(
+            AsistenteEquipo.PeticionRedaccion peticion) {
+        return Optional.empty();
+    }
 }

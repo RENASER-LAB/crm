@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.agentclient.infrastructure.http;
 
 import java.time.Duration;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,9 +12,11 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import com.renaser.crm.renaser_crm.agentclient.application.RespuestaAgente;
+import com.renaser.crm.renaser_crm.agentclient.application.RespuestaAsistente;
 import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
 import com.renaser.crm.renaser_crm.shared.ports.AgentRequest;
 import com.renaser.crm.renaser_crm.shared.ports.AgentResult;
+import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
 import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 
@@ -26,17 +29,28 @@ import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
  *
  * <p>El presupuesto de 5 s es total: se reparte entre conexión y lectura para que la suma no
  * pueda excederlo.
+ *
+ * <p>Las ayudas de la consola ({@code /agent/conversacion/resumen}, {@code /agent/bot/redactar})
+ * van por {@code consola}, otro {@link RestClient} con más margen de lectura: ahí espera una
+ * persona mirando un «Resumiendo…», no el canal de WhatsApp.
  */
 public class HttpAgentClient implements AgentClient {
 
     private static final Logger log = LoggerFactory.getLogger(HttpAgentClient.class);
 
     private final RestClient restClient;
+    private final RestClient consola;
     private final AgenteProperties propiedades;
     private final CanalMetricas metricas;
 
     public HttpAgentClient(RestClient restClient, AgenteProperties propiedades, CanalMetricas metricas) {
+        this(restClient, restClient, propiedades, metricas);
+    }
+
+    public HttpAgentClient(RestClient restClient, RestClient consola, AgenteProperties propiedades,
+                           CanalMetricas metricas) {
         this.restClient = restClient;
+        this.consola = consola;
         this.propiedades = propiedades;
         this.metricas = metricas;
     }
@@ -71,6 +85,43 @@ public class HttpAgentClient implements AgentClient {
             // 4xx, 5xx y JSON que no se puede mapear a AgentResult.
             log.warn("agent.invoke.error threadId={} tipo={} detalle={}",
                     request.threadId(), e.getClass().getSimpleName(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<AsistenteEquipo.ResumenConversacion> resumirConversacion(AsistenteEquipo.PeticionResumen peticion) {
+        return consola("agent/conversacion/resumen", peticion, AsistenteEquipo.ResumenConversacion.class,
+                RespuestaAsistente::cumpleContrato);
+    }
+
+    @Override
+    public Optional<AsistenteEquipo.RespuestaRedactada> redactarRespuestaBot(AsistenteEquipo.PeticionRedaccion peticion) {
+        return consola("agent/bot/redactar", peticion, AsistenteEquipo.RespuestaRedactada.class,
+                RespuestaAsistente::cumpleContrato);
+    }
+
+    /** Misma regla que {@link #invoke}: nunca lanza; todo fallo es vacío. No se loguea el contenido. */
+    private <T> Optional<T> consola(String ruta, Object peticion, Class<T> tipo, Predicate<T> cumple) {
+        long inicio = System.nanoTime();
+        try {
+            T resultado = consola.post()
+                    .uri(propiedades.url(ruta))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(peticion)
+                    .retrieve()
+                    .body(tipo);
+            long ms = Duration.ofNanos(System.nanoTime() - inicio).toMillis();
+            if (resultado == null || !cumple.test(resultado)) {
+                log.warn("agent.consola.contrato_invalido ruta={} ms={}", ruta, ms);
+                return Optional.empty();
+            }
+            log.info("agent.consola.ok ruta={} ms={}", ruta, ms);
+            return Optional.of(resultado);
+        } catch (RestClientException e) {
+            // Timeout, conexión rechazada, 422 (entrada bloqueada), 503 (sin modelo), JSON inválido.
+            log.warn("agent.consola.error ruta={} tipo={} detalle={}", ruta, e.getClass().getSimpleName(),
+                    e.getMessage());
             return Optional.empty();
         }
     }

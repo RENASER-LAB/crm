@@ -64,6 +64,12 @@ public class ManejadorDeErrores {
         return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage());
     }
 
+    /** La IA de la consola no contestó: 503 con palabras de la consola, no un 500. */
+    @ExceptionHandler(IaNoDisponibleException.class)
+    public ProblemDetail iaNoDisponible(IaNoDisponibleException e) {
+        return problema(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+    }
+
     /** Cuerpo JSON que no pasa {@code @Valid}: se listan los campos, nunca la pila. */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ProblemDetail cuerpoInvalido(MethodArgumentNotValidException e) {
