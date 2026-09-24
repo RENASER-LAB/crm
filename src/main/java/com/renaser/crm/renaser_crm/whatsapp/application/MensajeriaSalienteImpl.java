@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.whatsapp.application;
 
+import java.util.List;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -10,6 +11,7 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 import com.renaser.crm.renaser_crm.shared.ports.Decision;
+import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.PolicyGate;
 import com.renaser.crm.renaser_crm.shared.ports.SolicitudEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
@@ -79,7 +81,7 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
             String providerMessageId = despachar(peticion);
             outbox.marcarAceptado(outboxId, providerMessageId);
             conversaciones.registrarSaliente(conversacion.getId(), tipoMensaje(peticion),
-                    providerMessageId, peticion.texto(), peticion.plantilla(), paramsJson(peticion));
+                    providerMessageId, textoHistorial(peticion), peticion.plantilla(), paramsJson(peticion));
             metricas.enviado(peticion.origen());
             log.info("whatsapp.outbound.sent to={} plantilla={} providerMessageId={}",
                     Telefono.enmascarar(peticion.telefono()), peticion.plantilla(), providerMessageId);
@@ -92,7 +94,7 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
             // Tambien al historial: un 131042 que solo vive en el outbox es un hueco en la
             // conversacion, y el equipo no tiene por que abrir psql para verlo.
             conversaciones.registrarSalienteNoEnviado(conversacion.getId(), tipoMensaje(peticion),
-                    peticion.texto(), peticion.plantilla(), paramsJson(peticion),
+                    textoHistorial(peticion), peticion.plantilla(), paramsJson(peticion),
                     EstadoOutbox.FAILED, e.getMessage());
             metricas.fallido(peticion.origen());
             log.warn("whatsapp.outbound.failed to={} plantilla={} transitorio={} detalle={}",
@@ -146,7 +148,21 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
             case PLANTILLA_CON_IMAGEN ->
                     canal().sendTemplateConImagen(p.telefono(), p.plantilla(), p.params(), p.imagen());
             case TEXTO -> canal().sendText(p.telefono(), p.texto());
+            case INTERACTIVO -> enviarInteractivo(p);
         };
+    }
+
+    /**
+     * Un menú que el canal no puede armar (una opción sin id, un cuerpo vacío) es un fallo de
+     * <i>este</i> envío, no una excepción que se escapa: el intento ya está en el outbox como
+     * PENDIENTE y tiene que cerrarse como FALLIDO, con motivo, igual que un 400 de Meta.
+     */
+    private String enviarInteractivo(PeticionEnvio p) {
+        try {
+            return canal().sendInteractive(p.telefono(), p.interactivo());
+        } catch (IllegalArgumentException | UnsupportedOperationException e) {
+            throw new MetaApiException("mensaje interactivo no enviado: " + e.getMessage(), e, false);
+        }
     }
 
     private ResultadoEnvio noAutorizado(PeticionEnvio peticion, UUID conversacionId, Decision decision) {
@@ -158,7 +174,7 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
         };
         UUID outboxId = outbox.registrarNoEnviado(peticion, conversacionId, estadoOutbox, textoMotivo(decision));
         conversaciones.registrarSalienteNoEnviado(conversacionId, tipoMensaje(peticion),
-                peticion.texto(), peticion.plantilla(), paramsJson(peticion),
+                textoHistorial(peticion), peticion.plantilla(), paramsJson(peticion),
                 estadoOutbox, textoMotivo(decision));
         metricas.noEnviado(decision.resultado());
         log.info("whatsapp.outbound.suppressed to={} plantilla={} decision={} motivo={}",
@@ -202,13 +218,44 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
                 : decision.motivo().name() + ": " + decision.detalle();
     }
 
+    /**
+     * Un menú interactivo es texto libre para el gate, no plantilla: no está aprobado por Meta y
+     * sólo puede salir con la ventana de 24 h abierta. Si se sometiera como plantilla, el gate
+     * se saltaría la ventana y Meta lo rechazaría después con un error que ya no es del gate.
+     */
     private static SolicitudEnvio aSolicitud(PeticionEnvio p) {
-        return p.tipo() == PeticionEnvio.Tipo.TEXTO
-                ? SolicitudEnvio.texto(p.telefono(), p.texto(), p.origen(), p.asistenteId())
-                : SolicitudEnvio.plantilla(p.telefono(), p.plantilla(), p.origen(), p.asistenteId());
+        return switch (p.tipo()) {
+            case TEXTO -> SolicitudEnvio.texto(p.telefono(), p.texto(), p.origen(), p.asistenteId());
+            case INTERACTIVO -> SolicitudEnvio.texto(p.telefono(), textoHistorial(p), p.origen(), p.asistenteId());
+            case PLANTILLA, PLANTILLA_CON_IMAGEN ->
+                    SolicitudEnvio.plantilla(p.telefono(), p.plantilla(), p.origen(), p.asistenteId());
+        };
     }
 
-    private static TipoMensajeCanal tipoMensaje(PeticionEnvio p) {
-        return p.tipo() == PeticionEnvio.Tipo.TEXTO ? TipoMensajeCanal.TEXTO : TipoMensajeCanal.PLANTILLA;
+    /** Un único mapeo para el historial y el outbox: que no puedan discrepar. */
+    static TipoMensajeCanal tipoMensaje(PeticionEnvio p) {
+        return switch (p.tipo()) {
+            case TEXTO -> TipoMensajeCanal.TEXTO;
+            case INTERACTIVO -> TipoMensajeCanal.INTERACTIVO;
+            case PLANTILLA, PLANTILLA_CON_IMAGEN -> TipoMensajeCanal.PLANTILLA;
+        };
+    }
+
+    /**
+     * Lo que queda escrito en la conversación. Para un menú, el cuerpo seguido de las opciones
+     * ({@code …\n[Próximos eventos] [Ubicación]}): la consola no dibuja botones, y sin ellos el
+     * equipo vería una pregunta sin saber qué se le ofreció a la persona.
+     */
+    static String textoHistorial(PeticionEnvio p) {
+        if (p.tipo() != PeticionEnvio.Tipo.INTERACTIVO || p.interactivo() == null) {
+            return p.texto();
+        }
+        MensajeInteractivo m = p.interactivo();
+        List<MensajeInteractivo.Opcion> opciones = m.esLista() ? m.filas() : m.botones();
+        String titulos = String.join(" ", opciones.stream()
+                .map(o -> "[" + (o.titulo() == null || o.titulo().isBlank() ? o.id() : o.titulo()) + "]")
+                .toList());
+        String cuerpo = m.texto() == null ? "" : m.texto();
+        return cuerpo.isBlank() ? titulos : cuerpo + "\n" + titulos;
     }
 }

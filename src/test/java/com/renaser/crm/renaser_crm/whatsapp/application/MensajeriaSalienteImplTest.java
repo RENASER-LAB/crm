@@ -23,12 +23,14 @@ import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 import com.renaser.crm.renaser_crm.Fixtures;
 import com.renaser.crm.renaser_crm.shared.ports.MotivoDecision;
 import com.renaser.crm.renaser_crm.shared.ports.Decision;
+import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.PolicyGate;
 import com.renaser.crm.renaser_crm.shared.ports.SolicitudEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
+import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.MetaApiException;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.ConversacionEntity;
 
@@ -43,6 +45,7 @@ class MensajeriaSalienteImplTest {
     private PolicyGate gate;
     private WhatsAppGateway gateway;
     private OutboxRegistro outbox;
+    private ConversacionService conversaciones;
     private MensajeriaSalienteImpl mensajeria;
 
     @BeforeEach
@@ -50,7 +53,7 @@ class MensajeriaSalienteImplTest {
         gate = mock(PolicyGate.class);
         gateway = mock(WhatsAppGateway.class);
         outbox = mock(OutboxRegistro.class);
-        ConversacionService conversaciones = mock(ConversacionService.class);
+        conversaciones = mock(ConversacionService.class);
 
         given(conversaciones.obtenerOCrear(anyString()))
                 .willReturn(new ConversacionEntity(UUID.randomUUID(), Fixtures.TELEFONO));
@@ -156,6 +159,65 @@ class MensajeriaSalienteImplTest {
         verify(outbox).marcarFallido(any(), anyString());
     }
 
+    @Test
+    @DisplayName("interactivo: pasa por el gate como texto libre (necesita la ventana) y sale por sendInteractive")
+    void interactivoEsTextoLibreParaElGate() {
+        given(gate.evaluar(any())).willReturn(Decision.autorizado());
+        given(gateway.sendInteractive(anyString(), any())).willReturn("wamid.MENU");
+
+        ResultadoEnvio resultado = mensajeria.enviar(menu());
+
+        var captor = org.mockito.ArgumentCaptor.forClass(SolicitudEnvio.class);
+        verify(gate).evaluar(captor.capture());
+        assertThat(captor.getValue().esPlantilla()).isFalse();
+        verify(gateway).sendInteractive(org.mockito.ArgumentMatchers.eq(Fixtures.TELEFONO), any());
+        assertThat(resultado.providerMessageId()).isEqualTo("wamid.MENU");
+        verify(conversaciones).registrarSaliente(any(),
+                org.mockito.ArgumentMatchers.eq(TipoMensajeCanal.INTERACTIVO),
+                org.mockito.ArgumentMatchers.eq("wamid.MENU"),
+                org.mockito.ArgumentMatchers.eq("¿En qué te ayudo?\n[Próximos eventos] [Ubicación]"),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    @DisplayName("interactivo rechazado por el gate: queda en el historial con sus opciones")
+    void interactivoRechazadoQuedaLegible() {
+        given(gate.evaluar(any())).willReturn(Decision.rechazado(MotivoDecision.VENTANA_CERRADA, "ventana cerrada"));
+
+        mensajeria.enviar(menu());
+
+        verifyNoInteractions(gateway);
+        verify(conversaciones).registrarSalienteNoEnviado(any(),
+                org.mockito.ArgumentMatchers.eq(TipoMensajeCanal.INTERACTIVO),
+                org.mockito.ArgumentMatchers.eq("¿En qué te ayudo?\n[Próximos eventos] [Ubicación]"),
+                any(), any(), org.mockito.ArgumentMatchers.eq(
+                        com.renaser.crm.renaser_crm.whatsapp.domain.EstadoOutbox.RECHAZADO),
+                anyString());
+    }
+
+    @Test
+    @DisplayName("un menu que el canal no puede armar cierra el intento como FALLIDO, no revienta")
+    void interactivoInvalidoEsFallido() {
+        given(gate.evaluar(any())).willReturn(Decision.autorizado());
+        given(gateway.sendInteractive(anyString(), any()))
+                .willThrow(new IllegalArgumentException("opción de mensaje interactivo sin id"));
+
+        ResultadoEnvio resultado = mensajeria.enviar(menu());
+
+        assertThat(resultado.estado()).isEqualTo(ResultadoEnvio.Estado.FALLIDO);
+        verify(outbox).marcarFallido(any(), org.mockito.ArgumentMatchers.contains("sin id"));
+    }
+
+    @Test
+    @DisplayName("la fabrica exige botones o filas, exactamente uno de los dos")
+    void fabricaExigeBotonesOFilas() {
+        var ambos = new MensajeInteractivo("x", List.of(MensajeInteractivo.Opcion.de("a", "A")), "Ver",
+                List.of(MensajeInteractivo.Opcion.de("b", "B")));
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> PeticionEnvio.interactivo(
+                        Fixtures.ASISTENTE, Fixtures.TELEFONO, ambos, OrigenEnvio.AGENTE))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     /** {@code ObjectProvider} minimo sobre un mock: el canal puede no estar configurado. */
     private static org.springframework.beans.factory.ObjectProvider<WhatsAppGateway> proveedorDe(
             WhatsAppGateway instancia) {
@@ -170,6 +232,14 @@ class MensajeriaSalienteImplTest {
                 return instancia;
             }
         };
+    }
+
+    private static PeticionEnvio menu() {
+        return PeticionEnvio.interactivo(Fixtures.ASISTENTE, Fixtures.TELEFONO,
+                MensajeInteractivo.conBotones("¿En qué te ayudo?", List.of(
+                        MensajeInteractivo.Opcion.de("menu.eventos", "Próximos eventos"),
+                        MensajeInteractivo.Opcion.de("menu.ubicacion", "Ubicación"))),
+                OrigenEnvio.AGENTE);
     }
 
     private static PeticionEnvio plantilla() {

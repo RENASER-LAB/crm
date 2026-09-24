@@ -6,6 +6,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
+import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 
 /**
@@ -60,6 +61,15 @@ public class GatewayGrabador implements WhatsAppGateway {
     @Override
     public String sendLocation(String to, double lat, double lng, String nombre) {
         envios.add(new Envio("UBICACION", to, null, List.of(String.valueOf(lat), String.valueOf(lng))));
+        return id();
+    }
+
+    /** {@code params} son los ids de las opciones, en orden. */
+    @Override
+    public String sendInteractive(String to, MensajeInteractivo mensaje) {
+        List<MensajeInteractivo.Opcion> opciones = mensaje.esLista() ? mensaje.filas() : mensaje.botones();
+        envios.add(new Envio("INTERACTIVO", to, null,
+                opciones.stream().map(MensajeInteractivo.Opcion::id).toList()));
         return id();
     }
 
