@@ -17,15 +17,22 @@ public interface RespuestasBotSource {
     /** El menú principal. Siempre hay uno: si el equipo no lo tocó, el de por defecto. */
     MenuBot menu();
 
-    /** Las respuestas activas de ese evento, en el orden del equipo. */
+    /**
+     * Las respuestas activas de ese evento, en el orden del equipo. Si varias coinciden con lo que
+     * escribió la persona, gana la primera.
+     */
     List<RespuestaBot> deEvento(UUID eventoId);
 
     /** Las respuestas que no son de un evento (valen para cualquiera que escriba). */
     List<RespuestaBot> generales();
 
+    /** Solo si está activa: un botón hacia una respuesta apagada da vacío. */
     Optional<RespuestaBot> porId(UUID respuestaId);
 
     /**
+     * <p><b>{@code {nombre}}</b> se reemplaza por {@code ", " + nombre} si se sabe cómo se llama la
+     * persona, y por nada si no: «¡Hola{nombre}! 👋» se lee «¡Hola, María! 👋» o «¡Hola! 👋».
+     *
      * @param saludo    lo que dice el bot antes de las opciones ({nombre} se reemplaza si se sabe)
      * @param opciones  en orden; hasta 3 salen como botones, más de 3 como lista
      */
