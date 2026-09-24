@@ -40,10 +40,12 @@ public class GestionEventos {
     private final AuditoriaService auditoria;
     private final ZoneId zonaEvento;
     private final Clock reloj;
+    private final CoordenadasDeMaps coordenadas;
 
     public GestionEventos(EventoRepository eventos, DiaEventoRepository dias,
                           InscripcionDiaRepository inscripciones, EventoInfoRepository infos,
-                          AuditoriaService auditoria, ZoneId zonaEvento, Clock reloj) {
+                          AuditoriaService auditoria, ZoneId zonaEvento, Clock reloj,
+                          CoordenadasDeMaps coordenadas) {
         this.eventos = eventos;
         this.dias = dias;
         this.inscripciones = inscripciones;
@@ -51,6 +53,7 @@ public class GestionEventos {
         this.auditoria = auditoria;
         this.zonaEvento = zonaEvento;
         this.reloj = reloj;
+        this.coordenadas = coordenadas;
     }
 
     // ------------------------------------------------------------------ comandos
@@ -140,13 +143,31 @@ public class GestionEventos {
         if (datos.inscripcionWhatsapp() != null) { // null: quien guarda no conoce la opción, se deja como está
             evento.permitirInscripcionPorWhatsApp(datos.inscripcionWhatsapp());
         }
-        Lugar lugar = datos.lugar() == null ? new Lugar(null, null, null, null, null) : datos.lugar();
+        Lugar lugar = conCoordenadasDelEnlace(evento,
+                datos.lugar() == null ? new Lugar(null, null, null, null, null) : datos.lugar());
         evento.actualizarLugar(vacioANulo(lugar.sede()), vacioANulo(lugar.direccion()),
                 vacioANulo(lugar.mapsUrl()), lugar.lat(), lugar.lng());
         Mensajeria m = datos.mensajeria();
         evento.configurarMensajeria(m.recordatoriosMin(), m.qrMin(), m.encuestaPostMin(),
                 m.topeMensajesDia(), m.cierreRegistroMin());
         reemplazarInfo(evento, datos.info());
+    }
+
+    /**
+     * Nadie escribe latitudes a mano: si hay enlace de Maps, las coordenadas salen de él. Mandan
+     * cuando el enlace es nuevo o cambió (las de antes serían del lugar viejo) y cuando no había
+     * ninguna. Si el enlace no las da, quedan las que vinieron.
+     */
+    private Lugar conCoordenadasDelEnlace(Evento evento, Lugar lugar) {
+        String enlace = vacioANulo(lugar.mapsUrl());
+        boolean faltan = lugar.lat() == null || lugar.lng() == null;
+        boolean cambio = enlace != null && !enlace.equals(evento.getMapsUrl());
+        if (enlace == null || !(faltan || cambio)) {
+            return lugar;
+        }
+        return coordenadas.de(enlace)
+                .map(c -> new Lugar(lugar.sede(), lugar.direccion(), lugar.mapsUrl(), c.lat(), c.lng()))
+                .orElse(lugar);
     }
 
     private void reemplazarInfo(Evento evento, List<Info> info) {

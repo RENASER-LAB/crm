@@ -1,5 +1,8 @@
 package com.renaser.crm.renaser_crm.scheduling.application;
 
+import com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla;
+import com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy;
+import org.springframework.beans.factory.ObjectProvider;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,19 +46,29 @@ public class EnvioEjecutor {
     private final ReglasSupresion reglas;
     private final MensajeriaSaliente mensajeria;
     private final SchedulingProperties propiedades;
+    private final ObjectProvider<ChannelPolicy> canal;
+
+    /**
+     * La confirmación con otro tono (emojis, qué viene después). Sale en lugar de
+     * {@code confirmacion_registro} en cuanto Meta la aprueba, sin desplegar nada: mismos tres
+     * parámetros y mismos botones. Mientras no esté aprobada sigue saliendo la de siempre.
+     */
+    static final String CONFIRMACION_AMABLE = "confirmacion_inscripcion";
 
     public EnvioEjecutor(MessagingContextSource contextos,
                          EventConfigSource eventos,
                          TicketAssetSource tickets,
                          ReglasSupresion reglas,
                          MensajeriaSaliente mensajeria,
-                         SchedulingProperties propiedades) {
+                         SchedulingProperties propiedades,
+                         ObjectProvider<ChannelPolicy> canal) {
         this.contextos = contextos;
         this.eventos = eventos;
         this.tickets = tickets;
         this.reglas = reglas;
         this.mensajeria = mensajeria;
         this.propiedades = propiedades;
+        this.canal = canal;
     }
 
     public Resultado ejecutar(EnvioProgramadoEntity fila) {
@@ -103,7 +116,7 @@ public class EnvioEjecutor {
         PlantillasEvento nombres = config.plantillas();
 
         if (plantilla.equals(nombres.confirmacion())) {
-            return PeticionEnvio.plantilla(asistenteId, telefono, plantilla,
+            return PeticionEnvio.plantilla(asistenteId, telefono, confirmacionAUsar(plantilla),
                     ParametrosPlantilla.confirmacion(contexto, config), OrigenEnvio.AGENDA);
         }
         if (plantilla.equals(nombres.recordatorio())) {
@@ -122,6 +135,16 @@ public class EnvioEjecutor {
                     ParametrosPlantilla.nombreYEvento(contexto, config), OrigenEnvio.AGENDA);
         }
         throw new DatosInsuficientes("plantilla no reconocida en la configuracion: " + plantilla);
+    }
+
+    /** Solo reemplaza a la de siempre, nunca a una que un evento haya elegido a propósito. */
+    String confirmacionAUsar(String plantilla) {
+        if (!PlantillasEvento.porDefecto().confirmacion().equals(plantilla)) {
+            return plantilla;
+        }
+        ChannelPolicy politica = canal.getIfAvailable();
+        return politica != null && politica.estadoDe(CONFIRMACION_AMABLE) == EstadoPlantilla.APROBADA
+                ? CONFIRMACION_AMABLE : plantilla;
     }
 
     /** Las coordenadas salen del evento, nunca del código. */

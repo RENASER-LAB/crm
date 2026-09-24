@@ -14,11 +14,24 @@ public interface EventoInfoSource {
 
     Optional<InfoEvento> de(UUID eventoId);
 
-    /** @param notas en el orden en que el equipo las dejó */
-    record InfoEvento(String descripcion, String direccion, String mapsUrl, List<Nota> notas) {
+    /**
+     * @param notas en el orden en que el equipo las dejó
+     * @param lat   del lugar, para mandar el pin de ubicación; {@code null} si no se conocen
+     * @param lng   ídem
+     */
+    record InfoEvento(String descripcion, String direccion, String mapsUrl, List<Nota> notas,
+                      Double lat, Double lng) {
 
         public InfoEvento {
             notas = notas == null ? List.of() : List.copyOf(notas);
+        }
+
+        public InfoEvento(String descripcion, String direccion, String mapsUrl, List<Nota> notas) {
+            this(descripcion, direccion, mapsUrl, notas, null, null);
+        }
+
+        public boolean tieneCoordenadas() {
+            return lat != null && lng != null;
         }
     }
 

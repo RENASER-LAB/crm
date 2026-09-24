@@ -1,0 +1,27 @@
+{
+  "name": "confirmacion_inscripcion",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "¡Hola {{1}}! 🎉 Tu inscripción a *{{2}}* quedó registrada.\n\n🗓️ {{3}}\n\nTu entrada con el código QR 🎟️ te llegará por este chat antes del evento.\n\n¿Nos confirmas que vienes? 👇",
+      "example": {
+        "body_text": [
+          ["María", "Sistema de Alto Rendimiento", "Sábado 26 de septiembre a las 17:00"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA si no quieres recibir más mensajes."
+    },
+    {
+      "type": "BUTTONS",
+      "buttons": [
+        { "type": "QUICK_REPLY", "text": "Confirmo" },
+        { "type": "QUICK_REPLY", "text": "No podré" }
+      ]
+    }
+  ]
+}

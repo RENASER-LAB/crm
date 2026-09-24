@@ -52,7 +52,9 @@ public class CloudApiWhatsAppGateway implements WhatsAppGateway {
     @Override
     public String sendText(String to, String texto) {
         Map<String, Object> cuerpo = base(to, "text");
-        cuerpo.put("text", Map.of("preview_url", false, "body", texto));
+        // Con un enlace, WhatsApp muestra su tarjeta (la de Google Maps trae la miniatura del mapa);
+        // sin él, la persona ve una URL suelta.
+        cuerpo.put("text", Map.of("preview_url", texto != null && texto.contains("https://"), "body", texto));
         return enviar(to, cuerpo);
     }
 

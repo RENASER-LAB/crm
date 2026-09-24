@@ -18,6 +18,7 @@ final class EtiquetaMensaje {
 
     private static final Map<String, String> PLANTILLAS = Map.of(
             "confirmacion_registro", "Confirmación de registro",
+            "confirmacion_inscripcion", "Confirmación de registro",
             "entrada_evento", "Entrada del evento",
             "recordatorio_evento", "Recordatorio del evento",
             "ubicacion_evento", "Ubicación del evento",

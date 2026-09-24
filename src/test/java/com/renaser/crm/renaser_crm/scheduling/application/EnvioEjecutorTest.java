@@ -51,8 +51,29 @@ class EnvioEjecutorTest {
 
         SchedulingProperties propiedades = new SchedulingProperties(30, MAX_INTENTOS,
                 new SchedulingProperties.Supresion(true, true));
+        canal = mock(com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy.class);
+        org.springframework.beans.factory.support.StaticListableBeanFactory fabrica =
+                new org.springframework.beans.factory.support.StaticListableBeanFactory();
+        fabrica.addBean("canal", canal);
         ejecutor = new EnvioEjecutor(contextos, eventos, tickets,
-                new ReglasSupresion(propiedades), mensajeria, propiedades);
+                new ReglasSupresion(propiedades), mensajeria, propiedades,
+                fabrica.getBeanProvider(com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy.class));
+    }
+
+    private com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy canal;
+
+    @Test
+    @DisplayName("la confirmacion amable sale en cuanto Meta la aprueba; antes, la de siempre")
+    void confirmacionAmableSoloAprobada() {
+        given(canal.estadoDe(EnvioEjecutor.CONFIRMACION_AMABLE))
+                .willReturn(com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla.PENDIENTE);
+        assertThat(ejecutor.confirmacionAUsar("confirmacion_registro")).isEqualTo("confirmacion_registro");
+
+        given(canal.estadoDe(EnvioEjecutor.CONFIRMACION_AMABLE))
+                .willReturn(com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla.APROBADA);
+        assertThat(ejecutor.confirmacionAUsar("confirmacion_registro")).isEqualTo("confirmacion_inscripcion");
+        // Una que el evento eligió a propósito no se toca.
+        assertThat(ejecutor.confirmacionAUsar("confirmacion_especial")).isEqualTo("confirmacion_especial");
     }
 
     @Test

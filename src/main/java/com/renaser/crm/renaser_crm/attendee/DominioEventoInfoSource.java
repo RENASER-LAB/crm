@@ -13,20 +13,43 @@ public class DominioEventoInfoSource implements EventoInfoSource {
 
     private final EventoRepository eventos;
     private final EventoInfoRepository infos;
+    private final CoordenadasDeMaps coordenadas;
 
-    public DominioEventoInfoSource(EventoRepository eventos, EventoInfoRepository infos) {
+    public DominioEventoInfoSource(EventoRepository eventos, EventoInfoRepository infos,
+                                   CoordenadasDeMaps coordenadas) {
         this.eventos = eventos;
         this.infos = infos;
+        this.coordenadas = coordenadas;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<InfoEvento> de(UUID eventoId) {
-        return eventos.findById(eventoId).map(evento -> new InfoEvento(evento.getDescripcion(),
-                evento.getDireccion(), enlaceDeMapa(evento),
-                infos.findByEventoIdOrderByOrdenAsc(eventoId).stream()
-                        .map(i -> new Nota(i.getTipo().name(), i.getTexto()))
-                        .toList()));
+        return eventos.findById(eventoId).map(evento -> {
+            Optional<CoordenadasDeMaps.Coordenadas> punto = punto(evento);
+            return new InfoEvento(evento.getDescripcion(), evento.getDireccion(), enlaceDeMapa(evento),
+                    infos.findByEventoIdOrderByOrdenAsc(eventoId).stream()
+                            .map(i -> new Nota(i.getTipo().name(), i.getTexto()))
+                            .toList(),
+                    punto.map(CoordenadasDeMaps.Coordenadas::lat).orElse(null),
+                    punto.map(CoordenadasDeMaps.Coordenadas::lng).orElse(null));
+        });
+    }
+
+    /**
+     * Dónde poner el pin. Primero el enlace de Maps que cargó el equipo, que es el lugar de verdad;
+     * después las coordenadas escritas en el CRM. Las de un evento que aún se configura por el vault
+     * no: en varias notas son las del centro de Arequipa y mandarían a la gente a la plaza de armas.
+     */
+    private Optional<CoordenadasDeMaps.Coordenadas> punto(Evento evento) {
+        Optional<CoordenadasDeMaps.Coordenadas> delEnlace = coordenadas.de(evento.getMapsUrl());
+        if (delEnlace.isPresent()) {
+            return delEnlace;
+        }
+        if (evento.isConfigEnCrm() && evento.getLat() != null && evento.getLng() != null) {
+            return Optional.of(new CoordenadasDeMaps.Coordenadas(evento.getLat(), evento.getLng()));
+        }
+        return Optional.empty();
     }
 
     /**

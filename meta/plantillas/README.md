@@ -182,3 +182,21 @@ configuración y no de código.
 `shared/ports/PlantillasEvento` siguen diciendo `qr_acceso`. Son suyos y no se tocan sin su visto
 bueno. El defecto no se usa hoy —las seis notas del vault declaran el nombre— pero un evento
 nuevo que omita el bloque `plantillas` apuntaría a una plantilla que no existe.
+
+## `confirmacion_inscripcion`: la confirmación con otro tono (24 sep 2026)
+
+La de siempre (`confirmacion_registro`) sale seca: «registramos tu inscripción a X del Y». Esta
+dice lo mismo con emojis y cuenta qué viene después (la entrada con QR por este chat). Mismos tres
+parámetros y mismos botones, así que **no hay que desplegar nada para usarla**: en cuanto Meta la
+aprueba, `EnvioEjecutor` la manda en lugar de `confirmacion_registro`; mientras está en revisión o
+si la rechazan, sigue saliendo la de siempre.
+
+No se edita la aprobada: editarla la devuelve a revisión y, mientras tanto, la confirmación dejaría
+de salir. Se crea con nombre nuevo:
+
+```bash
+set -a; . ./.env; set +a
+curl -s -X POST "https://graph.facebook.com/v23.0/$WHATSAPP_BUSINESS_ACCOUNT_ID/message_templates" \
+  -H "Authorization: Bearer $WHATSAPP_TOKEN" -H "Content-Type: application/json" \
+  -d @meta/plantillas/confirmacion_inscripcion.json
+```

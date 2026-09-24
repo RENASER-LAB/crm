@@ -56,6 +56,12 @@ public record PeticionEnvio(
                 imagen, null, null, origen);
     }
 
+    /** Texto seguido del pin de ubicación, que WhatsApp dibuja como un mapa. */
+    public static PeticionEnvio textoConUbicacion(UUID asistenteId, String telefono, String texto,
+                                                  Ubicacion ubicacion, OrigenEnvio origen) {
+        return new PeticionEnvio(asistenteId, telefono, Tipo.TEXTO, null, null, null, ubicacion, texto, origen);
+    }
+
     public static PeticionEnvio texto(UUID asistenteId, String telefono, String texto, OrigenEnvio origen) {
         return new PeticionEnvio(asistenteId, telefono, Tipo.TEXTO, null, null, null, null, texto, origen);
     }

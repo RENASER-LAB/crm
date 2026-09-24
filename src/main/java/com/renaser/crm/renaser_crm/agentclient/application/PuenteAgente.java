@@ -85,12 +85,12 @@ public class PuenteAgente {
             return;
         }
 
-        AgentRequest peticion = ContextoAgente.construir(contexto.get(), evento.texto(),
-                infoEventos.de(contexto.get().evento().id()).orElse(null));
+        EventoInfoSource.InfoEvento info = infoEventos.de(contexto.get().evento().id()).orElse(null);
+        AgentRequest peticion = ContextoAgente.construir(contexto.get(), evento.texto(), info);
         Optional<AgentResult> resultado = agente.invoke(peticion);
 
         entregarAcciones(resultado, contexto.get(), peticion.threadId());
-        responder(resultado, contexto.get(), peticion.threadId());
+        responder(resultado, contexto.get(), peticion.threadId(), info);
     }
 
     /**
@@ -152,7 +152,8 @@ public class PuenteAgente {
      * Regla del contrato: si {@code handoff}, la respuesta del modelo <b>no se envía</b> —viene
      * vacía por definición— y responde el fallback. Lo mismo si el agente no contestó.
      */
-    private void responder(Optional<AgentResult> resultado, MessagingContext contexto, String threadId) {
+    private void responder(Optional<AgentResult> resultado, MessagingContext contexto, String threadId,
+                           EventoInfoSource.InfoEvento info) {
         String texto;
         OrigenEnvio origen;
 
@@ -173,7 +174,29 @@ public class PuenteAgente {
 
         // También el fallback pasa por el gate: no puede saltarse consentimiento, supresión,
         // tope ni ventana sólo por ser un texto fijo.
-        mensajeria.enviar(PeticionEnvio.texto(
-                contexto.asistenteId(), contexto.telefonoE164(), texto, origen));
+        PeticionEnvio.Ubicacion pin = origen == OrigenEnvio.AGENTE ? pinDelLugar(resultado.get(), contexto, info) : null;
+        mensajeria.enviar(pin == null
+                ? PeticionEnvio.texto(contexto.asistenteId(), contexto.telefonoE164(), texto, origen)
+                : PeticionEnvio.textoConUbicacion(contexto.asistenteId(), contexto.telefonoE164(), texto, pin, origen));
+    }
+
+    /**
+     * A «¿dónde es?» el bot contesta con la dirección y el enlace; el pin va detrás, porque es lo
+     * que WhatsApp dibuja como mapa. Solo si la respuesta de verdad da el lugar: sobre un evento que
+     * ya pasó el agente no lo da, y entonces tampoco hay pin.
+     */
+    public static PeticionEnvio.Ubicacion pinDelLugar(AgentResult resultado, MessagingContext contexto,
+                                               EventoInfoSource.InfoEvento info) {
+        if (info == null || !info.tieneCoordenadas() || !"CONSULTAR_UBICACION".equals(resultado.intencion())) {
+            return null;
+        }
+        String respuesta = resultado.respuesta();
+        boolean daElLugar = (info.mapsUrl() != null && respuesta.contains(info.mapsUrl()))
+                || (info.direccion() != null && respuesta.contains(info.direccion()));
+        if (!daElLugar) {
+            return null;
+        }
+        String nombre = contexto.evento() == null ? null : contexto.evento().nombre();
+        return new PeticionEnvio.Ubicacion(info.lat(), info.lng(), nombre);
     }
 }

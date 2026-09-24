@@ -181,6 +181,36 @@ class PuenteAgenteTest {
         verifyNoInteractions(agente);
     }
 
+    @Test
+    @DisplayName("a «¿dónde es?» el bot manda el texto y detrás el pin, que WhatsApp dibuja como mapa")
+    void ubicacionLlevaPin() {
+        var info = new com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource.InfoEvento(null, "Calle 1",
+                "https://maps.app.goo.gl/x", List.of(), -16.38, -71.53);
+        var respuesta = new AgentResult("CONSULTAR_UBICACION", "📍 Calle 1\nhttps://maps.app.goo.gl/x", List.of(), false, 0.9d);
+
+        PeticionEnvio.Ubicacion pin = PuenteAgente.pinDelLugar(respuesta, Fixtures.contexto(), info);
+
+        assertThat(pin).isNotNull();
+        assertThat(pin.lat()).isEqualTo(-16.38);
+        assertThat(pin.lng()).isEqualTo(-71.53);
+    }
+
+    @Test
+    @DisplayName("sin pin si el evento ya pasó (la respuesta no da el lugar), si no hay coordenadas o si pregunta otra cosa")
+    void sinPinCuandoNoToca() {
+        var conPunto = new com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource.InfoEvento(null, "Calle 1",
+                "https://maps.app.goo.gl/x", List.of(), -16.38, -71.53);
+        var sinPunto = new com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource.InfoEvento(null, "Calle 1",
+                "https://maps.app.goo.gl/x", List.of());
+
+        assertThat(PuenteAgente.pinDelLugar(new AgentResult("CONSULTAR_UBICACION",
+                "Ese evento ya pasó 🙏", List.of(), false, 0.9d), Fixtures.contexto(), conPunto)).isNull();
+        assertThat(PuenteAgente.pinDelLugar(new AgentResult("CONSULTAR_UBICACION",
+                "📍 Calle 1", List.of(), false, 0.9d), Fixtures.contexto(), sinPunto)).isNull();
+        assertThat(PuenteAgente.pinDelLugar(new AgentResult("CONSULTAR_HORARIO",
+                "Empieza 17:00 en Calle 1", List.of(), false, 0.9d), Fixtures.contexto(), conPunto)).isNull();
+    }
+
     private PeticionEnvio capturarEnvio() {
         ArgumentCaptor<PeticionEnvio> captor = ArgumentCaptor.forClass(PeticionEnvio.class);
         verify(mensajeria).enviar(captor.capture());
