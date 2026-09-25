@@ -4,8 +4,11 @@ import com.renaser.crm.renaser_crm.shared.ports.EstadoPlantilla;
 import com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy;
 import org.springframework.beans.factory.ObjectProvider;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -16,6 +19,7 @@ import com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
+import com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource;
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
@@ -47,6 +51,7 @@ public class EnvioEjecutor {
     private final MensajeriaSaliente mensajeria;
     private final SchedulingProperties propiedades;
     private final ObjectProvider<ChannelPolicy> canal;
+    private final ObjectProvider<EventoInfoSource> infoEventos;
 
     /**
      * La confirmación con otro tono (emojis, qué viene después). Sale en lugar de
@@ -61,7 +66,8 @@ public class EnvioEjecutor {
                          ReglasSupresion reglas,
                          MensajeriaSaliente mensajeria,
                          SchedulingProperties propiedades,
-                         ObjectProvider<ChannelPolicy> canal) {
+                         ObjectProvider<ChannelPolicy> canal,
+                         ObjectProvider<EventoInfoSource> infoEventos) {
         this.contextos = contextos;
         this.eventos = eventos;
         this.tickets = tickets;
@@ -69,6 +75,7 @@ public class EnvioEjecutor {
         this.mensajeria = mensajeria;
         this.propiedades = propiedades;
         this.canal = canal;
+        this.infoEventos = infoEventos;
     }
 
     public Resultado ejecutar(EnvioProgramadoEntity fila) {
@@ -101,6 +108,10 @@ public class EnvioEjecutor {
         }
 
         ResultadoEnvio resultado = mensajeria.enviar(peticion);
+        if (fila.isAPedido() && fila.getPlantilla().equals(config.plantillas().qr())
+                && resultado.estado() == ResultadoEnvio.Estado.ENVIADO) {
+            enviarUbicacionTrasQr(contexto.get(), config);
+        }
         return new Resultado(aEstadoEnvio(resultado.estado()), resultado.motivo(), resultado.outboxId(),
                 resultado.providerMessageId());
     }
@@ -159,6 +170,51 @@ public class EnvioEjecutor {
         return PeticionEnvio.plantillaConUbicacion(contexto.asistenteId(), contexto.telefonoE164(), plantilla,
                 params, new PeticionEnvio.Ubicacion(config.lat(), config.lng(), config.sede()),
                 OrigenEnvio.AGENDA);
+    }
+
+    /**
+     * Tras la entrada que la persona pidió, cómo llegar: el QR solo no dice dónde es. Va como texto
+     * libre —nos acaba de escribir, la ventana está abierta— y si falla no toca al QR, que ya salió.
+     */
+    private void enviarUbicacionTrasQr(MessagingContext contexto, EventConfig config) {
+        try {
+            EventoInfoSource fuente = infoEventos.getIfAvailable();
+            EventoInfoSource.InfoEvento info = fuente == null ? null
+                    : fuente.de(contexto.evento().id()).orElse(null);
+            String mapa = info == null ? null : presente(info.mapsUrl());
+            String lugar = Stream.of(config.sede(), info == null ? null : info.direccion())
+                    .map(EnvioEjecutor::presente)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .collect(Collectors.joining(", "));
+            Double lat = config.lat() != null ? config.lat() : info == null ? null : info.lat();
+            Double lng = config.lng() != null ? config.lng() : info == null ? null : info.lng();
+            boolean pin = lat != null && lng != null;
+            if (lugar.isEmpty() && mapa == null && !pin) {
+                return;
+            }
+            StringBuilder texto = new StringBuilder("📍 *").append(config.nombre()).append('*');
+            texto.append(lugar.isEmpty() ? ":" : " es en " + lugar + ".");
+            if (mapa != null) {
+                texto.append("\nCómo llegar: ").append(mapa);
+            }
+            PeticionEnvio peticion = pin
+                    ? PeticionEnvio.textoConUbicacion(contexto.asistenteId(), contexto.telefonoE164(),
+                            texto.toString(), new PeticionEnvio.Ubicacion(lat, lng, config.nombre()),
+                            OrigenEnvio.A_PEDIDO)
+                    : PeticionEnvio.texto(contexto.asistenteId(), contexto.telefonoE164(), texto.toString(),
+                            OrigenEnvio.A_PEDIDO);
+            ResultadoEnvio resultado = mensajeria.enviar(peticion);
+            log.info("schedule.ubicacion_tras_qr asistenteId={} estado={} motivo={}",
+                    contexto.asistenteId(), resultado.estado(), resultado.motivo());
+        } catch (RuntimeException e) {
+            log.warn("schedule.ubicacion_tras_qr_fallida asistenteId={} tipo={}",
+                    contexto.asistenteId(), e.getClass().getSimpleName(), e);
+        }
+    }
+
+    private static String presente(String valor) {
+        return valor == null || valor.isBlank() ? null : valor.strip();
     }
 
     /**

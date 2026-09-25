@@ -4,25 +4,32 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import com.renaser.crm.renaser_crm.Fixtures;
 import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
 import com.renaser.crm.renaser_crm.scheduling.domain.EstadoEnvio;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
+import com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource;
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.TicketAssetSource;
 import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
+import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
 
 /**
@@ -55,12 +62,16 @@ class EnvioEjecutorTest {
         org.springframework.beans.factory.support.StaticListableBeanFactory fabrica =
                 new org.springframework.beans.factory.support.StaticListableBeanFactory();
         fabrica.addBean("canal", canal);
+        infoEventos = mock(EventoInfoSource.class);
+        fabrica.addBean("infoEventos", infoEventos);
         ejecutor = new EnvioEjecutor(contextos, eventos, tickets,
                 new ReglasSupresion(propiedades), mensajeria, propiedades,
-                fabrica.getBeanProvider(com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy.class));
+                fabrica.getBeanProvider(com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy.class),
+                fabrica.getBeanProvider(EventoInfoSource.class));
     }
 
     private com.renaser.crm.renaser_crm.shared.ports.ChannelPolicy canal;
+    private EventoInfoSource infoEventos;
 
     @Test
     @DisplayName("la confirmacion amable sale en cuanto Meta la aprueba; antes, la de siempre")
@@ -130,6 +141,79 @@ class EnvioEjecutorTest {
         fila.setTicketId(UUID.randomUUID());
 
         assertThat(ejecutor.ejecutar(fila).estado()).isEqualTo(EstadoEnvio.ENVIADO);
+    }
+
+    @Test
+    @DisplayName("la entrada que la persona pidio va seguida de la ubicacion: direccion, mapa y pin")
+    void entradaAPedidoLlevaDetrasLaUbicacion() {
+        prepararQrQueSale();
+        given(infoEventos.de(Fixtures.EVENTO)).willReturn(Optional.of(new EventoInfoSource.InfoEvento(
+                null, "Av. Javier Prado 2465", "https://maps.app.goo.gl/abc", List.of())));
+        EnvioProgramadoEntity fila = filaDeQr();
+        fila.marcarAPedido();
+
+        assertThat(ejecutor.ejecutar(fila).estado()).isEqualTo(EstadoEnvio.ENVIADO);
+
+        ArgumentCaptor<PeticionEnvio> enviadas = ArgumentCaptor.forClass(PeticionEnvio.class);
+        verify(mensajeria, times(2)).enviar(enviadas.capture());
+        assertThat(enviadas.getAllValues().get(0).tipo()).isEqualTo(PeticionEnvio.Tipo.PLANTILLA_CON_IMAGEN);
+        PeticionEnvio ubicacion = enviadas.getAllValues().get(1);
+        assertThat(ubicacion.origen()).isEqualTo(OrigenEnvio.A_PEDIDO);
+        assertThat(ubicacion.texto())
+                .contains("Centro de Convenciones, Av. Javier Prado 2465")
+                .contains("https://maps.app.goo.gl/abc");
+        assertThat(ubicacion.ubicacion()).isNotNull();
+        assertThat(ubicacion.ubicacion().lat()).isEqualTo(-12.09);
+    }
+
+    @Test
+    @DisplayName("la entrada que sale sola antes del evento no manda la ubicacion: esa va con su plantilla")
+    void entradaProgramadaNoLlevaUbicacion() {
+        prepararQrQueSale();
+
+        ejecutor.ejecutar(filaDeQr());
+
+        verify(mensajeria, times(1)).enviar(any());
+    }
+
+    @Test
+    @DisplayName("si la entrada no salio, tampoco la ubicacion")
+    void sinEntradaNoHayUbicacion() {
+        prepararQrQueSale();
+        given(mensajeria.enviar(any())).willReturn(
+                new ResultadoEnvio(ResultadoEnvio.Estado.SUPRIMIDO, null, "baja", null));
+        EnvioProgramadoEntity fila = filaDeQr();
+        fila.marcarAPedido();
+
+        ejecutor.ejecutar(fila);
+
+        verify(mensajeria, times(1)).enviar(any());
+    }
+
+    @Test
+    @DisplayName("si la ubicacion falla, la entrada sigue contando como enviada")
+    void unFalloDeLaUbicacionNoTumbaLaEntrada() {
+        prepararQrQueSale();
+        given(infoEventos.de(any())).willThrow(new IllegalStateException("base caida"));
+        EnvioProgramadoEntity fila = filaDeQr();
+        fila.marcarAPedido();
+
+        assertThat(ejecutor.ejecutar(fila).estado()).isEqualTo(EstadoEnvio.ENVIADO);
+    }
+
+    private void prepararQrQueSale() {
+        given(contextos.loadForMessaging(any())).willReturn(Optional.of(Fixtures.contexto()));
+        given(eventos.load(Fixtures.SLUG)).willReturn(Fixtures.eventConfig());
+        given(tickets.pngDeTicket(any()))
+                .willReturn(Optional.of(MediaAdjunto.png(new byte[]{1, 2, 3}, "qr.png")));
+        given(mensajeria.enviar(any())).willReturn(
+                new ResultadoEnvio(ResultadoEnvio.Estado.ENVIADO, "wamid.OK", null, UUID.randomUUID()));
+    }
+
+    private static EnvioProgramadoEntity filaDeQr() {
+        EnvioProgramadoEntity fila = fila(Fixtures.eventConfig().plantillas().qr(), 0);
+        fila.setTicketId(UUID.randomUUID());
+        return fila;
     }
 
     private static EnvioProgramadoEntity fila(String plantilla, int intentosPrevios) {
