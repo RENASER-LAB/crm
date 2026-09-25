@@ -191,18 +191,23 @@ class EventosDeP1IT extends PruebaDeIntegracion {
                 .filteredOn(t -> !t.estaInvalidado()).hasSize(1);
     }
 
-    /** El ticket se emite al registrarse: quien nunca pulsó «Confirmo» también tiene entrada. */
+    /**
+     * El ticket se emite al registrarse: quien nunca pulsó «Confirmo» también tiene entrada. Y
+     * pedirla es confirmar: es lo que manda el formulario, y ahí ya marcó «me comprometo».
+     */
     @Test
-    void reenviarQrTambienAQuienSoloSeRegistro() {
+    void reenviarQrTambienAQuienSoloSeRegistroYLaConfirma() {
         Evento evento = crearEvento("congreso", 15, 4);
         DiaEvento dia = crearDiaFuturo(evento);
         Asistente ana = registrar(evento, "+51999888777");
+        asistenteService.asegurarInscripcion(ana.getId(), dia.getId());
         ticketService.emitirSiFalta(ana.getId(), dia.getId());
 
         publicador.publishEvent(new AsistentePidioReenvioQr(ana.getId(), null));
 
         assertThat(tickets.findByAsistenteId(ana.getId())).hasSize(2)
                 .filteredOn(t -> !t.estaInvalidado()).hasSize(1);
+        assertThat(estadoDe(ana)).isEqualTo(Estado.CONFIRMADO);
     }
 
     @Test
@@ -216,6 +221,7 @@ class EventosDeP1IT extends PruebaDeIntegracion {
         publicador.publishEvent(new AsistentePidioReenvioQr(ana.getId(), null));
 
         assertThat(tickets.findByAsistenteId(ana.getId())).hasSize(1);
+        assertThat(estadoDe(ana)).isEqualTo(Estado.CANCELADO); // pedir un QR no la reconfirma
     }
 
     @Test

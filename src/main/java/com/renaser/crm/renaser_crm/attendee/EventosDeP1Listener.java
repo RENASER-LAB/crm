@@ -6,6 +6,7 @@ import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteCancelo;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmo;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteEligioDias;
+import com.renaser.crm.renaser_crm.shared.events.AsistentePidioReenvioQr;
 import com.renaser.crm.renaser_crm.shared.events.EstadoEntregaActualizado;
 import com.renaser.crm.renaser_crm.shared.events.FlowRespondido;
 import java.time.Clock;
@@ -68,6 +69,25 @@ public class EventosDeP1Listener {
         ResultadoTransicion resultado = asistenteService.confirmar(evento.asistenteId(),
                 evento.diaEventoId(), ACTOR, "BOTON_CONFIRMO");
         log.debug("AsistenteConfirmo {} → {}", evento.asistenteId(), resultado);
+    }
+
+    /**
+     * Pedir la entrada es decir «voy»: quien estaba {@code REGISTRADO} pasa a {@code CONFIRMADO},
+     * como con el botón. Es lo que manda el formulario al terminar, y para llegar ahí la persona ya
+     * marcó «Sí, me comprometo». Cualquier otro estado se queda como está: quien canceló, pidió la
+     * baja o ya entró no se reconfirma por pedir un QR.
+     */
+    @TransactionalEventListener(fallbackExecution = true)
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void alPedirEntrada(AsistentePidioReenvioQr evento) {
+        boolean registrado = asistentes.findById(evento.asistenteId())
+                .map(a -> a.getEstado() == Estado.REGISTRADO)
+                .orElse(false);
+        if (registrado) {
+            ResultadoTransicion resultado = asistenteService.confirmar(evento.asistenteId(), null, ACTOR,
+                    "PIDIO_ENTRADA");
+            log.debug("AsistentePidioReenvioQr {} → {}", evento.asistenteId(), resultado);
+        }
     }
 
     /** Botón {@code NO_PODRE} o acción {@code CANCELAR_ASISTENCIA}. */

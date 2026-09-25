@@ -8,6 +8,7 @@ import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.consent.Consentimiento;
 import com.renaser.crm.renaser_crm.consent.ConsentimientoRepository;
 import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
+import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat;
 import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat.Respuesta;
 import java.util.Optional;
@@ -116,6 +117,8 @@ class InscripcionPorWhatsAppIT extends PruebaDeIntegracion {
         assertThat(ticketsVigentes(id)).isEqualTo(1); // el anterior quedó invalidado
         assertThat(qrParaYa(id)).isEqualTo(2);
         assertThat(asistentes.findByTelefonoNormalizado(TELEFONO)).hasSize(1);
+        // Pedir la entrada es confirmar: lo que manda el formulario al terminar.
+        assertThat(asistentes.findById(id).orElseThrow().getEstado()).isEqualTo(Estado.CONFIRMADO);
     }
 
     @Test

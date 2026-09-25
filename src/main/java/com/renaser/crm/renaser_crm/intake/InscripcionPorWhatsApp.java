@@ -249,7 +249,10 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         }
     }
 
-    /** Ya estaba: su QR otra vez. Si había cancelado, pedir la entrada es volver a confirmar. */
+    /**
+     * Ya estaba: su QR otra vez. Pedir la entrada es confirmar: quien estaba registrado (lo que
+     * deja el formulario) o había cancelado pasa a confirmado.
+     */
     private Respuesta yaInscrita(Asistente asistente, Evento evento) {
         List<UUID> vigentes = transaccion.execute(estado -> {
             Instant ahora = reloj.instant();
@@ -261,7 +264,9 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
                     .map(DiaEvento::getId)
                     .toList();
             suyos.forEach(dia -> tickets.entregarYa(asistente.getId(), dia));
-            if (asistente.getEstado() == Estado.CANCELADO && !suyos.isEmpty()) {
+            boolean porConfirmar = asistente.getEstado() == Estado.REGISTRADO
+                    || asistente.getEstado() == Estado.CANCELADO;
+            if (porConfirmar && !suyos.isEmpty()) {
                 publicador.publishEvent(new AsistenteConfirmo(asistente.getId(), null));
             }
             return suyos;
