@@ -65,10 +65,36 @@ class ParametrosPlantillaTest {
     }
 
     @Test
-    @DisplayName("ubicacion, qr y encuesta: nombre y evento")
-    void dosParametrosParaLasOtrasTres() {
+    @DisplayName("ubicacion y encuesta: nombre y evento")
+    void dosParametrosParaUbicacionYEncuesta() {
         assertThat(ParametrosPlantilla.nombreYEvento(Fixtures.contexto(), Fixtures.eventConfig()))
                 .containsExactly("María", "Congreso IA Lima");
+    }
+
+    @Test
+    @DisplayName("entrada_evento: nombre y evento con la hora de ese dia, sin un tercer parametro")
+    void entradaLlevaLaHoraDelDia() {
+        assertThat(ParametrosPlantilla.entrada(Fixtures.contexto(), Fixtures.eventConfig(), Fixtures.DIA))
+                .containsExactly("María", "Congreso IA Lima a las 9:00 a. m.");
+    }
+
+    @Test
+    @DisplayName("entrada_evento sin dias conocidos: el evento solo, nunca una hora inventada")
+    void entradaSinDiaNoInventaHora() {
+        assertThat(ParametrosPlantilla.entrada(sinDias(), Fixtures.eventConfig(), Fixtures.DIA))
+                .containsExactly("María", "Congreso IA Lima");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "17:00,5:00 p. m.",
+            "09:30,9:30 a. m.",
+            "12:00,12:00 p. m.",
+            "00:15,12:15 a. m.",
+    })
+    @DisplayName("la hora se dice como en Peru")
+    void horaLegible(String hora, String esperado) {
+        assertThat(ParametrosPlantilla.horaLegible(java.time.LocalTime.parse(hora))).isEqualTo(esperado);
     }
 
     @ParameterizedTest

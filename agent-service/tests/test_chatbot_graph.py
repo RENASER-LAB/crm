@@ -31,7 +31,8 @@ async def test_ubicacion_usa_la_sede_del_contexto_y_el_vault(grafo):
 async def test_horario_sale_del_contexto(grafo):
     r = await invocar(grafo, "¿a qué hora empieza?")
     assert r["intencion"] == "CONSULTAR_HORARIO"
-    assert "miércoles 16 de septiembre de 10:00 a 12:00" in r["respuesta"]
+    assert "miércoles 16 de septiembre a las 10:00" in r["respuesta"]
+    assert "12:00" not in r["respuesta"]
     assert "30 minutos antes" in r["respuesta"]
 
 

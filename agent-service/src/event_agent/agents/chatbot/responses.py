@@ -50,10 +50,9 @@ def _con(ctx: Contexto, con_nombre: str, sin_nombre: str) -> str:
 
 def _dia_legible(d: DiaEvento) -> str:
     partes = [fecha_legible(d.fecha) if d.fecha else None]
-    if d.inicio and d.fin:
-        partes.append(f"de {d.inicio} a {d.fin}")
-    elif d.inicio:
-        partes.append(f"desde las {d.inicio}")
+    # Solo el inicio, como el bot del CRM: la hora de fin no es algo que haya que decir.
+    if d.inicio:
+        partes.append(f"a las {d.inicio}")
     return " ".join(p for p in partes if p)
 
 

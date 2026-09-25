@@ -158,7 +158,7 @@ class FlujosDelBotIT extends PruebaDeIntegracion {
         assertThat(precio.get("texto").asString()).contains("[COMPLETAR precio]");
         // Datos reales del evento donde el CRM los tiene.
         assertThat(entradas.get(2).get("texto").asString()).contains("*" + evento.getNombre() + "*", "Sede");
-        assertThat(entradas.get(3).get("texto").asString()).contains("9:00 a 18:00");
+        assertThat(entradas.get(3).get("texto").asString()).contains("a las 9:00").doesNotContain("18:00");
 
         // Mientras son borradores, el bot no los usa.
         assertThat(fuente.entradasDeEvento(evento.getId())).isEmpty();

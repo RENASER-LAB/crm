@@ -378,7 +378,7 @@ class MenuDelBotTest {
         bot.atender(boton("bot:EVENTO:" + EVENTO));
 
         MensajeInteractivo tarjeta = unEnvio().interactivo();
-        assertThat(tarjeta.texto()).contains("*RENASER Week*", "sábado 3 de octubre de 9:00 a 18:00",
+        assertThat(tarjeta.texto()).contains("*RENASER Week*", "sábado 3 de octubre a las 9:00",
                 "Auditorio UNSA");
         assertThat(tarjeta.botones()).extracting(MensajeInteractivo.Opcion::id).containsExactly(
                 "bot:INSCRIBIRME:" + EVENTO, "bot:UBICACION:" + EVENTO, "bot:MENU");
@@ -466,7 +466,7 @@ class MenuDelBotTest {
         bot.atender(boton("bot:HORARIO:" + EVENTO));
 
         assertThat(unEnvio().texto()).contains("*Semana* tiene estos días",
-                "• sábado 3 de octubre de 9:00 a 13:00", "• domingo 4 de octubre de 15:30 a 19:00");
+                "• sábado 3 de octubre a las 9:00", "• domingo 4 de octubre a las 15:30");
     }
 
     @Test

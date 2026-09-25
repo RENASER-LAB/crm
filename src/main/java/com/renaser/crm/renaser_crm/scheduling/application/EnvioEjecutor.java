@@ -230,7 +230,7 @@ public class EnvioEjecutor {
                 .orElseThrow(() -> new DatosInsuficientes(
                         "sin PNG para el ticket " + fila.getTicketId() + " (TicketAssetSource de P2)"));
         return PeticionEnvio.plantillaConImagen(contexto.asistenteId(), contexto.telefonoE164(), plantilla,
-                ParametrosPlantilla.nombreYEvento(contexto, config), png,
+                ParametrosPlantilla.entrada(contexto, config, fila.getDiaEventoId()), png,
                 fila.isAPedido() ? OrigenEnvio.A_PEDIDO : OrigenEnvio.AGENDA);
     }
 

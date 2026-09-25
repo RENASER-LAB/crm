@@ -24,7 +24,7 @@ import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
  *   confirmacion_registro  {{1}} nombre  {{2}} evento  {{3}} fecha
  *   recordatorio_evento    {{1}} nombre  {{2}} evento  {{3}} tiempoRestante  {{4}} sede
  *   ubicacion_evento       {{1}} nombre  {{2}} evento
- *   entrada_evento         {{1}} nombre  {{2}} evento
+ *   entrada_evento         {{1}} nombre  {{2}} evento + « a las <hora>»
  *   encuesta_post_evento   {{1}} nombre  {{2}} evento
  * </pre>
  */
@@ -53,9 +53,31 @@ public final class ParametrosPlantilla {
                 textoSede(config));
     }
 
-    /** {@code ubicacion_evento}, {@code entrada_evento} y {@code encuesta_post_evento}: nombre y evento. */
+    /** {@code ubicacion_evento} y {@code encuesta_post_evento}: nombre y evento. */
     public static List<String> nombreYEvento(MessagingContext contexto, EventConfig config) {
         return List.of(nombre(contexto), config.nombre());
+    }
+
+    /**
+     * {@code entrada_evento}: nombre y evento, con la hora del día de esa entrada pegada al evento
+     * («… · Sáb 26 a las 5:00 p. m.»). La plantilla aprobada no tiene un {@code {{3}}} para la hora
+     * y pedir otra a Meta tarda; así sale ya. Sin día conocido, el evento solo, como antes.
+     */
+    public static List<String> entrada(MessagingContext contexto, EventConfig config, UUID diaEventoId) {
+        MessagingContext.Dia dia = contexto.dias() == null ? null : contexto.dias().stream()
+                .filter(d -> d.id().equals(diaEventoId))
+                .findFirst()
+                .orElseGet(() -> primerDiaInscrito(contexto));
+        String evento = dia == null || dia.inicio() == null
+                ? config.nombre()
+                : config.nombre() + " a las " + horaLegible(dia.inicio());
+        return List.of(nombre(contexto), evento);
+    }
+
+    /** «5:00 p. m.», «9:30 a. m.»: como se dice en Perú, sin depender del locale de la JVM. */
+    static String horaLegible(LocalTime hora) {
+        int h = hora.getHour() % 12 == 0 ? 12 : hora.getHour() % 12;
+        return "%d:%02d %s".formatted(h, hora.getMinute(), hora.getHour() < 12 ? "a. m." : "p. m.");
     }
 
     /** «2 horas», «1 hora», «30 minutos», «4 minutos». Sin decimales ni jerga. */

@@ -89,10 +89,8 @@ final class TextosBot {
 
     static String diaLegible(Dia dia) {
         String fecha = fechaLegible(dia.fecha());
-        if (dia.inicio() != null && dia.fin() != null) {
-            return fecha + " de " + hora(dia.inicio()) + " a " + hora(dia.fin());
-        }
-        return dia.inicio() == null ? fecha : fecha + " desde las " + hora(dia.inicio());
+        // Solo el inicio: la hora de fin se lee como «hasta las 23:59» y no es algo que haya que decir.
+        return dia.inicio() == null ? fecha : fecha + " a las " + hora(dia.inicio());
     }
 
     static String tarjeta(EventoProximo evento) {

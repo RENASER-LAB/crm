@@ -161,10 +161,8 @@ final class PlantillasDeFlujos {
     static String diaLegible(Dia d) {
         String fecha = DIAS[d.fecha().getDayOfWeek().getValue() - 1] + " " + d.fecha().getDayOfMonth() + " de "
                 + MESES[d.fecha().getMonthValue() - 1];
-        if (d.inicio() != null && d.fin() != null) {
-            return fecha + " de " + hora(d.inicio()) + " a " + hora(d.fin());
-        }
-        return d.inicio() == null ? fecha : fecha + " desde las " + hora(d.inicio());
+        // Solo el inicio, como el bot: la hora de fin no es algo que haya que decir.
+        return d.inicio() == null ? fecha : fecha + " a las " + hora(d.inicio());
     }
 
     private static String hora(LocalTime t) {
