@@ -1,6 +1,7 @@
 import { Component, computed, inject, input, resource, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Api } from '../../core/api/api';
+import { apiAsistentesIdDelete } from '../../core/api/fn/operations/api-asistentes-id-delete';
 import { apiAsistentesIdGet } from '../../core/api/fn/operations/api-asistentes-id-get';
 import { apiAsistentesIdReenviarQrPost } from '../../core/api/fn/operations/api-asistentes-id-reenviar-qr-post';
 import { apiCheckinManualPost } from '../../core/api/fn/operations/api-checkin-manual-post';
@@ -10,6 +11,9 @@ import { SettingsStore } from '../../core/settings/settings-store';
 import { formatoDia, formatoFechaHora } from '../../shared/fechas';
 
 type Accion = null | 'reenviar' | 'manual';
+
+/** Lo que hay que escribir para borrar: un clic suelto no puede llevarse un registro real. */
+const PALABRA_ELIMINAR = 'ELIMINAR';
 
 @Component({
   selector: 'app-attendee-detail',
@@ -29,6 +33,7 @@ type Accion = null | 'reenviar' | 'manual';
           <a class="boton-enlace" [routerLink]="['/contactos', a.id]">Ver ficha del contacto</a>
           <button (click)="abrir('reenviar')" [disabled]="accion() === 'reenviar'">Reenviar QR</button>
           <button (click)="abrir('manual')" [disabled]="accion() === 'manual'">Check-in manual</button>
+          <button class="enlace peligro" (click)="abrirEliminar()" [disabled]="eliminando()">Eliminar registro</button>
         </div>
       </header>
 
@@ -50,6 +55,44 @@ type Accion = null | 'reenviar' | 'manual';
 
       @if (aviso(); as msg) {
         <p class="card resultado" [class.mal]="avisoEsError()">{{ msg }}</p>
+      }
+
+      @if (confirmandoEliminar()) {
+        <section class="card panel eliminar">
+          <h2>Eliminar este registro</h2>
+          <p class="nota">
+            Pensado para registros de prueba. Se borran la inscripción de <strong>{{ a.nombre }}</strong>,
+            sus entradas (el QR deja de valer), sus escaneos y sus envíos programados.
+            <strong>No se puede deshacer.</strong> La conversación de WhatsApp se conserva y queda
+            constancia en la auditoría.
+          </p>
+          <p class="nota muted">
+            Para alguien real que no quiere más mensajes no se elimina: se le da de baja.
+          </p>
+
+          @if (!staff()) {
+            <p class="nota error">
+              Falta tu nombre en <a routerLink="/ajustes">Ajustes</a>. Sin eso no se puede registrar
+              quién eliminó el registro.
+            </p>
+          } @else {
+            <label>
+              <span class="etiqueta">Escribe {{ palabraEliminar }} para confirmar</span>
+              <input
+                [value]="confirmacion()"
+                (input)="confirmacion.set($any($event.target).value)"
+                autocomplete="off"
+              />
+            </label>
+          }
+
+          <div class="botones">
+            <button (click)="cancelarEliminar()" [disabled]="eliminando()">Cancelar</button>
+            <button class="peligro-lleno" (click)="eliminar()" [disabled]="!puedeEliminar() || eliminando()">
+              {{ eliminando() ? 'Eliminando…' : 'Eliminar definitivamente' }}
+            </button>
+          </div>
+        </section>
       }
 
       @if (accion(); as modo) {
@@ -224,6 +267,17 @@ type Accion = null | 'reenviar' | 'manual';
 
     .nota { margin: 0; font-size: 0.8125rem; max-width: 52ch; }
 
+    .panel.eliminar { border-left: 3px solid var(--peligro); }
+    .panel input {
+      font: inherit;
+      padding: 0.45rem 0.7rem;
+      border: 1px solid var(--c-300);
+      border-radius: var(--r-sm);
+    }
+    button.enlace.peligro { color: var(--peligro); }
+    button.peligro-lleno { background: var(--peligro); border-color: var(--peligro); color: var(--c-0); }
+    button.peligro-lleno:hover:not(:disabled) { background: var(--peligro); opacity: 0.9; }
+
     .modo { font-size: 0.75rem; font-weight: 600; color: var(--texto-sec); }
     .modo.manual { color: var(--ambar-texto); }
   `,
@@ -232,6 +286,7 @@ export class AttendeeDetail {
   private readonly api = inject(Api);
   private readonly settings = inject(SettingsStore);
   private readonly diasStore = inject(DiasStore);
+  private readonly router = inject(Router);
 
   /** Parámetro de ruta, enlazado por withComponentInputBinding(). */
   readonly id = input.required<string>();
@@ -246,6 +301,14 @@ export class AttendeeDetail {
   protected readonly enviando = signal(false);
   protected readonly aviso = signal<string | null>(null);
   protected readonly avisoEsError = signal(false);
+
+  protected readonly palabraEliminar = PALABRA_ELIMINAR;
+  protected readonly confirmandoEliminar = signal(false);
+  protected readonly confirmacion = signal('');
+  protected readonly eliminando = signal(false);
+  protected readonly puedeEliminar = computed(
+    () => !!this.staff().trim() && this.confirmacion().trim().toUpperCase() === PALABRA_ELIMINAR,
+  );
 
   protected readonly asistente = resource({
     params: () => ({ id: this.id() }),
@@ -269,7 +332,36 @@ export class AttendeeDetail {
     return dias?.length ? dias.map(formatoDia).join(' · ') : '—';
   }
 
+  protected abrirEliminar(): void {
+    this.cerrar();
+    this.aviso.set(null);
+    this.confirmacion.set('');
+    this.confirmandoEliminar.set(true);
+  }
+
+  protected cancelarEliminar(): void {
+    this.confirmandoEliminar.set(false);
+    this.confirmacion.set('');
+  }
+
+  /** Borrado hecho: esta ficha ya no existe, se vuelve a la lista. */
+  protected async eliminar(): Promise<void> {
+    const id = this.asistente.value()?.id;
+    if (!id || !this.puedeEliminar()) return;
+
+    this.eliminando.set(true);
+    try {
+      await this.api.invoke(apiAsistentesIdDelete, { id, staffUsuario: this.staff().trim() });
+      await this.router.navigateByUrl('/asistentes');
+    } catch {
+      this.informar('No se pudo eliminar el registro. Revisa la conexión con el backend.', true);
+    } finally {
+      this.eliminando.set(false);
+    }
+  }
+
   protected abrir(modo: Exclude<Accion, null>): void {
+    this.cancelarEliminar();
     this.aviso.set(null);
     this.motivo.set('');
     this.accion.set(modo);

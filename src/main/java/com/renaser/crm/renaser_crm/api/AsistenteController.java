@@ -10,6 +10,7 @@ import com.renaser.crm.renaser_crm.ticketing.TicketService;
 import jakarta.validation.Valid;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,17 +19,20 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Consola de asistentes: lista con filtros, detalle y reenvío de QR. */
+/** Consola de asistentes: lista con filtros, detalle, reenvío de QR y borrado de registros de prueba. */
 @RestController
 @RequestMapping("/api/asistentes")
 public class AsistenteController {
 
     private final AsistenteConsultaService consultas;
     private final TicketService tickets;
+    private final EliminacionAsistente eliminacion;
 
-    public AsistenteController(AsistenteConsultaService consultas, TicketService tickets) {
+    public AsistenteController(AsistenteConsultaService consultas, TicketService tickets,
+                               EliminacionAsistente eliminacion) {
         this.consultas = consultas;
         this.tickets = tickets;
+        this.eliminacion = eliminacion;
     }
 
     @GetMapping
@@ -61,5 +65,18 @@ public class AsistenteController {
         }
         tickets.reemitir(id, peticion.diaEventoId());
         return ResponseEntity.accepted().build();
+    }
+
+    /**
+     * Borra la inscripción con sus entradas, escaneos y envíos. Para registros de prueba: no tiene
+     * vuelta atrás. Pide quién lo hace, como el check-in manual, para que la auditoría lo diga.
+     */
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> eliminar(@PathVariable UUID id, @RequestParam String staffUsuario) {
+        if (staffUsuario.isBlank()) {
+            throw new IllegalArgumentException("Falta quién elimina el registro (staffUsuario)");
+        }
+        eliminacion.eliminar(id, staffUsuario);
+        return ResponseEntity.noContent().build();
     }
 }

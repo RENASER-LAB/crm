@@ -11,6 +11,8 @@ export type { ApiAsistentesGet$Params as ApiAsistentesGet$Params } from './fn/op
 export { apiAsistentesGet as apiAsistentesGet } from './fn/operations/api-asistentes-get';
 export type { ApiAsistentesIdGet$Params as ApiAsistentesIdGet$Params } from './fn/operations/api-asistentes-id-get';
 export { apiAsistentesIdGet as apiAsistentesIdGet } from './fn/operations/api-asistentes-id-get';
+export type { ApiAsistentesIdDelete$Params as ApiAsistentesIdDelete$Params } from './fn/operations/api-asistentes-id-delete';
+export { apiAsistentesIdDelete as apiAsistentesIdDelete } from './fn/operations/api-asistentes-id-delete';
 export type { ApiAsistentesIdReenviarQrPost$Params as ApiAsistentesIdReenviarQrPost$Params } from './fn/operations/api-asistentes-id-reenviar-qr-post';
 export { apiAsistentesIdReenviarQrPost as apiAsistentesIdReenviarQrPost } from './fn/operations/api-asistentes-id-reenviar-qr-post';
 export type { ApiCheckinClavePublicaGet$Params as ApiCheckinClavePublicaGet$Params } from './fn/operations/api-checkin-clave-publica-get';

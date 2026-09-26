@@ -5,6 +5,8 @@ public final class Acciones {
 
     public static final String ASISTENTE_REGISTRADO = "ASISTENTE_REGISTRADO";
     public static final String ASISTENTE_REINGRESO = "ASISTENTE_REINGRESO";
+    /** Borrado desde la consola: registros de prueba. La fila de auditoría es lo único que queda. */
+    public static final String ASISTENTE_ELIMINADO = "ASISTENTE_ELIMINADO";
     public static final String INTAKE_RECHAZADO = "INTAKE_RECHAZADO";
     public static final String TRANSICION = "TRANSICION";
     public static final String TRANSICION_RECHAZADA = "TRANSICION_RECHAZADA";
