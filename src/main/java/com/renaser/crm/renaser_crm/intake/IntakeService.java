@@ -146,9 +146,12 @@ public class IntakeService {
                         + valor(solicitud.utmSource()) + "\",\"ctwa\":\""
                         + valor(solicitud.ctwaClid()) + "\"}");
 
+        // Sin plantilla de confirmación: quien se inscribió en el chat ya leyó ahí su «¡Listo!», y a
+        // quien viene de una importación lo atiende otra persona: no le escribimos nosotros.
+        boolean sinConfirmacion = datos.canalOrigen() == CanalOrigen.WHATSAPP
+                || datos.canalOrigen() == CanalOrigen.IMPORTACION;
         publicador.publishEvent(
-                new AsistenteRegistrado(asistente.getId(), evento.getId(), inscritos,
-                        datos.canalOrigen() == CanalOrigen.WHATSAPP));
+                new AsistenteRegistrado(asistente.getId(), evento.getId(), inscritos, sinConfirmacion));
         log.info("Asistente registrado {} en evento {} ({} días)", asistente.getId(),
                 evento.getSlug(), inscritos.size());
         return new ResultadoIntake(asistente.getId(), asistente.getEstado(), inscritos, true);

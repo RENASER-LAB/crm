@@ -10,6 +10,7 @@ import com.renaser.crm.renaser_crm.correo.EntradaPorCorreo;
 import com.renaser.crm.renaser_crm.intake.IntakeService;
 import com.renaser.crm.renaser_crm.intake.ResultadoIntake;
 import com.renaser.crm.renaser_crm.intake.SolicitudIntake;
+import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 import com.renaser.crm.renaser_crm.ticketing.TicketCheckin;
 import com.renaser.crm.renaser_crm.ticketing.TicketService;
 import jakarta.validation.Valid;
@@ -54,7 +55,10 @@ public class IntakeController {
     @PostMapping
     public ResponseEntity<IntakeResponse> registrar(@Valid @RequestBody IntakeRequest peticion) {
         ResultadoIntake resultado = intake.registrar(aSolicitud(peticion));
-        List<TicketEmitidoDto> emitidos = emitir(resultado);
+        // Importación (una hoja de cálculo, gente que atiende otro número): queda registrada sin
+        // entrada todavía, así que la agenda no le programa el QR. Si escribe al bot y la pide,
+        // se le emite en ese momento; en la puerta, el check-in manual la emite si falta.
+        List<TicketEmitidoDto> emitidos = esImportacion(peticion) ? List.of() : emitir(resultado);
         avisarPorCorreo(peticion, emitidos);
         IntakeResponse cuerpo = new IntakeResponse(resultado.asistenteId(), resultado.estado(),
                 resultado.diasInscritos(), emitidos);
@@ -102,6 +106,10 @@ public class IntakeController {
         return new TicketEmitidoDto(diaEventoId,
                 dias.findById(diaEventoId).map(DiaEvento::getFecha).orElse(null),
                 ticket.getToken());
+    }
+
+    private static boolean esImportacion(IntakeRequest peticion) {
+        return peticion.consentimiento().canalOrigen() == CanalOrigen.IMPORTACION;
     }
 
     private SolicitudIntake aSolicitud(IntakeRequest peticion) {
