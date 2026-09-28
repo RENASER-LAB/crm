@@ -21,6 +21,7 @@ import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
+import com.renaser.crm.renaser_crm.shared.ports.PausaDelBot;
 import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
 import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
@@ -58,6 +59,8 @@ public class PuenteAgente {
     private final InscripcionPorChat inscripcion;
     private final MenuDelBot menu;
     private final RescateDelBot rescate;
+    /** {@code null} en pruebas antiguas: sin interruptor, el bot contesta. */
+    private final PausaDelBot pausa;
 
     /** Sin rescate (lo de antes de V13): si el agente no sabe, el respaldo de siempre. */
     public PuenteAgente(AgentClient agente,
@@ -69,7 +72,7 @@ public class PuenteAgente {
                         EventoInfoSource infoEventos,
                         InscripcionPorChat inscripcion,
                         MenuDelBot menu) {
-        this(agente, contextos, mensajeria, acciones, propiedades, metricas, infoEventos, inscripcion, menu, null);
+        this(agente, contextos, mensajeria, acciones, propiedades, metricas, infoEventos, inscripcion, menu, null, null);
     }
 
     @Autowired
@@ -82,7 +85,8 @@ public class PuenteAgente {
                         EventoInfoSource infoEventos,
                         InscripcionPorChat inscripcion,
                         MenuDelBot menu,
-                        RescateDelBot rescate) {
+                        RescateDelBot rescate,
+                        PausaDelBot pausa) {
         this.agente = agente;
         this.contextos = contextos;
         this.mensajeria = mensajeria;
@@ -93,10 +97,17 @@ public class PuenteAgente {
         this.inscripcion = inscripcion;
         this.menu = menu;
         this.rescate = rescate;
+        this.pausa = pausa;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void alRecibirMensaje(MensajeEntranteRecibido evento) {
+        // Bot en pausa (/bot): el mensaje ya está guardado y se ve en /conversaciones; solo no se
+        // contesta. La baja y los botones de plantilla no pasan por aquí y siguen igual.
+        if (pausa != null && pausa.enPausa()) {
+            log.info("bot.pausado tipo={} from={}", evento.tipo(), Telefono.enmascarar(evento.telefono()));
+            return;
+        }
         if (esInscripcion(evento)) {
             return;
         }

@@ -21,6 +21,7 @@ import {
 import { EventoAdminResumen, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
 import { RespuestaRedactada, aplicarRedaccion, erroresDeMarcadores, marcadores, trozos } from '../../core/ia/asistente-ia';
 import { FlujosEvento } from './flujos-evento';
+import { InterruptorBot } from './interruptor-bot';
 import { RedactarIa } from './redactar-ia';
 import { VistaWhatsApp } from './vista-whatsapp';
 
@@ -55,13 +56,15 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
 
 @Component({
   selector: 'app-bot-page',
-  imports: [VistaWhatsApp, RedactarIa, FlujosEvento],
+  imports: [VistaWhatsApp, RedactarIa, FlujosEvento, InterruptorBot],
   template: `
     <header class="page-head">
       <h1>Bot de WhatsApp</h1>
       <p class="muted intro">Lo que el bot contesta cuando alguien escribe. Son mensajes con botones: no necesitan
         aprobación de Meta y salen al momento.</p>
     </header>
+
+    <app-interruptor-bot />
 
     @if (cargando()) {
       <p class="card vacio">Cargando…</p>

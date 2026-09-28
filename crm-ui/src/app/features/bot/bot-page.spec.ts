@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MenuBot, RespuestaBot } from '../../core/bot/respuestas-bot';
 import { BotPage, cambiarEn, mover } from './bot-page';
@@ -25,7 +26,9 @@ describe('BotPage', () => {
   let f: ComponentFixture<BotPage>;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
     http = TestBed.inject(HttpTestingController);
   });
 
@@ -45,6 +48,7 @@ describe('BotPage', () => {
   async function cargada(): Promise<void> {
     f = TestBed.createComponent(BotPage);
     f.detectChanges();
+    http.expectOne('/api/admin/bot/estado').flush({ activo: true, cambiadoPor: null, cambiadoEn: null });
     http.expectOne('/api/admin/bot/menu').flush(MENU);
     http.expectOne('/api/admin/bot/respuestas').flush([PRECIOS]);
     await listo();

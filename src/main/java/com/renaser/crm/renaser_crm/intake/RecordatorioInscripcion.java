@@ -6,6 +6,7 @@ import com.renaser.crm.renaser_crm.attendee.EventoRepository;
 import com.renaser.crm.renaser_crm.shared.Telefonos;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
+import com.renaser.crm.renaser_crm.shared.ports.PausaDelBot;
 import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
 import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
@@ -71,13 +72,16 @@ public class RecordatorioInscripcion {
     private final Clock reloj;
     private final Duration tras;
     private final Duration margen;
+    /** {@code null} en pruebas: sin interruptor, se recuerda. */
+    private final PausaDelBot pausa;
 
     public RecordatorioInscripcion(InscripcionChatRepository pendientes, InscripcionPorWhatsApp inscripcion,
                                    EventoRepository eventos, AsistenteRepository asistentes,
                                    MensajeriaSaliente mensajeria, JdbcClient jdbc,
                                    TransactionTemplate transaccion, Clock reloj,
                                    @Value("${renaser.inscripcion-chat.recordatorio-tras:PT2H}") Duration tras,
-                                   @Value("${renaser.inscripcion-chat.recordatorio-margen:PT1H}") Duration margen) {
+                                   @Value("${renaser.inscripcion-chat.recordatorio-margen:PT1H}") Duration margen,
+                                   PausaDelBot pausa) {
         this.pendientes = pendientes;
         this.inscripcion = inscripcion;
         this.eventos = eventos;
@@ -88,6 +92,7 @@ public class RecordatorioInscripcion {
         this.reloj = reloj;
         this.tras = tras;
         this.margen = margen;
+        this.pausa = pausa;
     }
 
     @Scheduled(cron = "${renaser.inscripcion-chat.recordatorio-cron:0 */5 * * * *}")
@@ -100,6 +105,10 @@ public class RecordatorioInscripcion {
 
     /** Separado del {@code @Scheduled} para poder invocarlo desde los tests. */
     public int ejecutar() {
+        // Con el bot en pausa tampoco se insiste: el «¿seguimos?» es el bot hablando.
+        if (pausa != null && pausa.enPausa()) {
+            return 0;
+        }
         Instant ahora = reloj.instant();
         int enviados = 0;
         for (InscripcionChat pendiente : pendientes.findByRecordadoEnIsNullAndActualizadoEnBefore(ahora.minus(tras))) {

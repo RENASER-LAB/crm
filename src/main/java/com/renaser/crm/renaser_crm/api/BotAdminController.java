@@ -2,6 +2,8 @@ package com.renaser.crm.renaser_crm.api;
 
 import com.renaser.crm.renaser_crm.api.dto.BorradoresActivadosDto;
 import com.renaser.crm.renaser_crm.api.dto.BotonBot;
+import com.renaser.crm.renaser_crm.api.dto.EstadoBotDto;
+import com.renaser.crm.renaser_crm.api.dto.EstadoBotGuardar;
 import com.renaser.crm.renaser_crm.api.dto.FlujosSugeridosDto;
 import com.renaser.crm.renaser_crm.api.dto.MenuBotDto;
 import com.renaser.crm.renaser_crm.api.dto.MenuBotGuardar;
@@ -10,6 +12,7 @@ import com.renaser.crm.renaser_crm.api.dto.RespuestaBotActiva;
 import com.renaser.crm.renaser_crm.api.dto.RespuestaBotDto;
 import com.renaser.crm.renaser_crm.api.dto.RespuestaBotGuardar;
 import com.renaser.crm.renaser_crm.api.dto.RespuestaIaEvento;
+import com.renaser.crm.renaser_crm.attendee.EstadoDelBot;
 import com.renaser.crm.renaser_crm.attendee.RespuestasDelBot;
 import com.renaser.crm.renaser_crm.shared.ports.RespuestasBotSource.Accion;
 import com.renaser.crm.renaser_crm.shared.ports.RespuestasBotSource.Boton;
@@ -50,10 +53,29 @@ public class BotAdminController {
 
     private final RespuestasDelBot bot;
     private final FlujosSugeridosService sugeridos;
+    private final EstadoDelBot estado;
 
-    public BotAdminController(RespuestasDelBot bot, FlujosSugeridosService sugeridos) {
+    public BotAdminController(RespuestasDelBot bot, FlujosSugeridosService sugeridos, EstadoDelBot estado) {
         this.bot = bot;
         this.sugeridos = sugeridos;
+        this.estado = estado;
+    }
+
+    // ------------------------------------------------------------------ pausa
+
+    @GetMapping("/estado")
+    public EstadoBotDto estado() {
+        return dto(estado.estado());
+    }
+
+    /** En pausa no sale ninguna respuesta automática; los mensajes se siguen guardando. */
+    @PutMapping("/estado")
+    public EstadoBotDto cambiarEstado(@Valid @RequestBody EstadoBotGuardar peticion) {
+        return dto(estado.cambiar(peticion.activo(), peticion.staffUsuario()));
+    }
+
+    private static EstadoBotDto dto(EstadoDelBot.Estado e) {
+        return new EstadoBotDto(e.activo(), e.cambiadoPor(), e.cambiadoEn());
     }
 
     // ------------------------------------------------------------------ menú

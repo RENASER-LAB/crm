@@ -51,6 +51,13 @@ export interface RespuestaBot {
   borrador?: boolean;
 }
 
+/** El interruptor general del bot. `cambiadoPor`/`cambiadoEn` vienen nulos si nadie lo tocó. */
+export interface EstadoBot {
+  activo: boolean;
+  cambiadoPor: string | null;
+  cambiadoEn: string | null;
+}
+
 /** Cuerpo de `POST`/`PUT` de una respuesta. */
 export interface RespuestaGuardar {
   eventoId: string | null;
@@ -107,6 +114,15 @@ const BASE = '/api/admin/bot';
 @Injectable({ providedIn: 'root' })
 export class RespuestasBotApi {
   private readonly http = inject(HttpClient);
+
+  estado(): Promise<EstadoBot> {
+    return firstValueFrom(this.http.get<EstadoBot>(`${BASE}/estado`));
+  }
+
+  /** En pausa no sale ninguna respuesta automática; los mensajes se siguen guardando. */
+  cambiarEstado(activo: boolean, staffUsuario: string): Promise<EstadoBot> {
+    return firstValueFrom(this.http.put<EstadoBot>(`${BASE}/estado`, { activo, staffUsuario }));
+  }
 
   menu(): Promise<MenuBot> {
     return firstValueFrom(this.http.get<MenuBot>(`${BASE}/menu`));

@@ -17,7 +17,7 @@ class RecordatorioInscripcionTest {
     private static final Instant AHORA = Instant.parse("2026-09-24T20:00:00Z");
 
     private final RecordatorioInscripcion recordatorio = new RecordatorioInscripcion(null, null, null, null,
-            null, null, null, Clock.systemUTC(), Duration.ofHours(2), Duration.ofHours(1));
+            null, null, null, Clock.systemUTC(), Duration.ofHours(2), Duration.ofHours(1), null);
 
     private boolean aTiempo(Duration haceQueEscribio) {
         return recordatorio.aTiempo(Optional.of(AHORA.minus(haceQueEscribio)), AHORA);

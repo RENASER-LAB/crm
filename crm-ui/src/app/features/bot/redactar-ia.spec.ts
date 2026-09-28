@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MenuBot } from '../../core/bot/respuestas-bot';
 import { BotPage } from './bot-page';
@@ -38,10 +39,13 @@ describe('BotPage · Redactar con IA', () => {
   };
 
   beforeEach(async () => {
-    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
     http = TestBed.inject(HttpTestingController);
     f = TestBed.createComponent(BotPage);
     f.detectChanges();
+    http.expectOne('/api/admin/bot/estado').flush({ activo: true, cambiadoPor: null, cambiadoEn: null });
     http.expectOne('/api/admin/bot/menu').flush(MENU);
     http.expectOne('/api/admin/bot/respuestas').flush([]);
     await listo();

@@ -269,6 +269,26 @@ class PuenteAgenteTest {
         return captor.getValue();
     }
 
+    @Test
+    @DisplayName("bot en pausa: ni inscripcion, ni menu, ni agente, ni ningun envio")
+    void enPausaNoContestaNada() {
+        PuenteAgente enPausa = new PuenteAgente(agente, mock(MessagingContextSource.class), mensajeria, acciones,
+                new AgenteProperties("fake", "http://localhost:8000", 5000, FALLBACK),
+                new CanalMetricas(new SimpleMeterRegistry()),
+                eventoId -> Optional.empty(),
+                (telefono, texto) -> {
+                    throw new AssertionError("en pausa no se intenta inscribir");
+                },
+                menu, null, () -> true);
+
+        enPausa.alRecibirMensaje(texto("hola"));
+        enPausa.alRecibirMensaje(texto("Hola, quiero mi entrada (congreso-ia-2026)"));
+
+        verifyNoInteractions(menu);
+        verifyNoInteractions(agente);
+        verifyNoInteractions(mensajeria);
+    }
+
     private static MensajeEntranteRecibido texto(String cuerpo) {
         return new MensajeEntranteRecibido(UUID.randomUUID(), Fixtures.TELEFONO, Fixtures.ASISTENTE,
                 TipoMensaje.TEXTO, cuerpo, null, null, "wamid." + cuerpo.hashCode());
