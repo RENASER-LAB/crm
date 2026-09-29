@@ -17,6 +17,7 @@ describe('EventosStore · evento elegido que ya no existe', () => {
 
   beforeEach(() => {
     localStorage.clear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
@@ -56,5 +57,57 @@ describe('EventosStore · evento elegido que ya no existe', () => {
     await conEventos(['evento-real']);
 
     expect(settings.eventoId()).toBeNull();
+  });
+});
+
+/** El selector de arriba tiene que mostrar los eventos que el equipo prepara sin publicar. */
+describe('EventosStore · con sesión en la consola', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    sessionStorage.setItem('renaser.sesion', 'Basic cHVlcnRhOng=');
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  async function cargar(): Promise<EventosStore> {
+    const store = TestBed.inject(EventosStore);
+    store.eventos.value();
+    TestBed.tick();
+    return store;
+  }
+
+  const listo = async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    TestBed.tick();
+  };
+
+  it('lee la lista de gestión, con los no publicados marcados', async () => {
+    const store = await cargar();
+    http.expectOne('/api/admin/eventos').flush([
+      { id: 'a', nombre: 'Mié 30', publicado: false },
+      { id: 'b', nombre: 'Sáb 26', publicado: true },
+    ]);
+    await listo();
+
+    expect(store.eventos.value()).toEqual([
+      { id: 'a', nombre: 'Mié 30 · sin publicar' },
+      { id: 'b', nombre: 'Sáb 26' },
+    ]);
+    http.expectNone('/api/eventos');
+  });
+
+  it('si la gestión no está, vuelve a la lista pública', async () => {
+    const store = await cargar();
+    http.expectOne('/api/admin/eventos').flush(null, { status: 404, statusText: 'Not Found' });
+    await listo();
+    http.expectOne('/api/eventos').flush([{ id: 'b', nombre: 'Sáb 26' }]);
+    await listo();
+
+    expect(store.eventos.value()).toEqual([{ id: 'b', nombre: 'Sáb 26' }]);
   });
 });

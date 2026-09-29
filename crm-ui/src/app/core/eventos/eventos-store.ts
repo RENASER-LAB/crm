@@ -1,7 +1,9 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, effect, inject, resource } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { Sesion } from '../auth/sesion';
 import { SettingsStore } from '../settings/settings-store';
+import { EventoAdminResumen } from './gestion-eventos';
 
 export interface EventoResumen {
   id: string;
@@ -10,6 +12,12 @@ export interface EventoResumen {
 
 /**
  * Lista de eventos.
+ *
+ * Con sesión abierta en la consola se lee la lista de gestión (`/api/admin/eventos`), que trae
+ * también los eventos sin publicar: el equipo los prepara y les carga gente antes de anunciarlos,
+ * y el selector de arriba tiene que poder filtrarlos. Se marcan «sin publicar» para no confundirlos.
+ * Sin sesión (un móvil de la puerta que solo abre el escáner) o si la gestión está apagada, la
+ * lista pública, que solo trae los publicados.
  *
  * DEUDA DE CONTRATO: `GET /api/eventos` no declara schema en
  * `contracts/openapi-crm.yaml`, así que el cliente generado devuelve `void` y
@@ -21,9 +29,19 @@ export interface EventoResumen {
 export class EventosStore {
   private readonly http = inject(HttpClient);
   private readonly settings = inject(SettingsStore);
+  private readonly sesion = inject(Sesion);
 
-  readonly eventos = resource<EventoResumen[], unknown>({
-    loader: async () => {
+  readonly eventos = resource<EventoResumen[], { conSesion: boolean }>({
+    params: () => ({ conSesion: this.sesion.activa() }),
+    loader: async ({ params }) => {
+      if (params.conSesion) {
+        try {
+          const todos = await firstValueFrom(this.http.get<EventoAdminResumen[]>('/api/admin/eventos'));
+          return todos.map((e) => ({ id: e.id, nombre: e.publicado ? e.nombre : `${e.nombre} · sin publicar` }));
+        } catch {
+          // Gestión apagada en este servidor: la lista pública, como antes.
+        }
+      }
       const crudo = await firstValueFrom(this.http.get<unknown>('/api/eventos'));
       return this.normalizar(crudo);
     },
