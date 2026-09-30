@@ -1,0 +1,159 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import {
+  AprobacionBloqueada,
+  CampanasApi,
+  errorDeArchivo,
+  errorDeMotivo,
+  estadoDerivado,
+  motivoLlano,
+  motivosPendientes,
+  nombreDeDescarga,
+  tamanoLegible,
+  tonoDeEtiqueta,
+} from './campanas-api';
+import { varianteDePrueba } from './campanas-prueba';
+
+describe('CampanasApi', () => {
+  let http: HttpTestingController;
+  let api: CampanasApi;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    api = TestBed.inject(CampanasApi);
+  });
+
+  afterEach(() => http.verify());
+
+  it('pide la vista previa como texto: nunca se interpreta en el origen de la consola', async () => {
+    const p = api.vistaPrevia('v1', 2);
+    const req = http.expectOne('/api/admin/variantes/v1/versiones/2/vista-previa');
+    expect(req.request.responseType).toBe('text');
+    req.flush('<html><body>hola</body></html>');
+    expect(await p).toContain('hola');
+  });
+
+  it('sube el HTML en el campo «archivo» y distingue versión nueva de «sin cambios»', async () => {
+    const archivo = new File(['<html></html>'], 'landing.html', { type: 'text/html' });
+    const nueva = api.subirVersion('v1', archivo);
+    const req = http.expectOne({ method: 'POST', url: '/api/admin/variantes/v1/versiones' });
+    expect((req.request.body as FormData).get('archivo')).toBeInstanceOf(File);
+    req.flush(varianteDePrueba(), { status: 201, statusText: 'Created' });
+    expect((await nueva).sinCambios).toBe(false);
+
+    const igual = api.subirVersion('v1', archivo);
+    http.expectOne('/api/admin/variantes/v1/versiones').flush(varianteDePrueba({ sinCambios: true }), { status: 200, statusText: 'OK' });
+    expect((await igual).sinCambios).toBe(true);
+  });
+
+  it('un 409 al aprobar se convierte en la lista de motivos', async () => {
+    const p = api.aprobar('v1', false);
+    const req = http.expectOne('/api/admin/variantes/v1/aprobar');
+    expect(req.request.body).toEqual({ confirmoRevisionManual: false });
+    req.flush({ motivos: ['HALLAZGOS_ABIERTOS', 'MAPEO_INCOMPLETO'] }, { status: 409, statusText: 'Conflict' });
+    const error = await p.catch((e) => e);
+    expect(error).toBeInstanceOf(AprobacionBloqueada);
+    expect((error as AprobacionBloqueada).motivos).toEqual(['HALLAZGOS_ABIERTOS', 'MAPEO_INCOMPLETO']);
+  });
+
+  it('descarga el HTML final con el nombre del Content-Disposition', async () => {
+    const p = api.htmlFinal('v1');
+    const req = http.expectOne('/api/admin/variantes/v1/html-final');
+    expect(req.request.responseType).toBe('blob');
+    req.flush(new Blob(['<html></html>']), {
+      headers: { 'Content-Disposition': 'attachment; filename="riqueza-hero-negro-v2.html"' },
+    });
+    expect((await p).nombre).toBe('riqueza-hero-negro-v2.html');
+  });
+
+  it('descartar manda el motivo', async () => {
+    const p = api.descartarHallazgo('h1', 'Es la fecha de cierre, a propósito');
+    const req = http.expectOne({ method: 'POST', url: '/api/admin/hallazgos/h1/descartar' });
+    expect(req.request.body).toEqual({ motivo: 'Es la fecha de cierre, a propósito' });
+    req.flush(null);
+    await p;
+  });
+});
+
+describe('utilidades de campañas', () => {
+  it('lee el nombre del archivo del Content-Disposition, simple o extendido', () => {
+    expect(nombreDeDescarga('attachment; filename="a-b-v1.html"')).toBe('a-b-v1.html');
+    expect(nombreDeDescarga('attachment; filename=a.html')).toBe('a.html');
+    expect(nombreDeDescarga("attachment; filename*=UTF-8''campa%C3%B1a-v1.html")).toBe('campaña-v1.html');
+    expect(nombreDeDescarga(null)).toBeNull();
+  });
+
+  it('dice cada motivo del 409 en lenguaje llano', () => {
+    expect(motivoLlano('HALLAZGOS_ABIERTOS')).toContain('incongruencias');
+    expect(motivoLlano('FALTA_CONFIRMACION_MANUAL')).toContain('Revisé las fechas a mano');
+    expect(motivoLlano('ALGO_NUEVO')).toContain('ALGO_NUEVO');
+  });
+
+  it('elige el tono del chip por el estado derivado', () => {
+    expect(tonoDeEtiqueta('Aprobada v2')).toBe('ok');
+    expect(tonoDeEtiqueta('Aprobada v2 · v3 sin aprobar')).toBe('aviso');
+    expect(tonoDeEtiqueta('Con hallazgos')).toBe('mal');
+    expect(tonoDeEtiqueta('CON_HALLAZGOS')).toBe('mal');
+    expect(tonoDeEtiqueta('En revisión')).toBe('info');
+    expect(tonoDeEtiqueta('Revisión desactualizada')).toBe('aviso');
+    expect(tonoDeEtiqueta('Sin HTML')).toBe('neutro');
+  });
+
+  it('calcula el estado derivado como la tabla del modelo de datos', () => {
+    expect(estadoDerivado(varianteDePrueba())).toBe('Lista para aprobar');
+    expect(estadoDerivado(varianteDePrueba({ versionVigente: null }))).toBe('Sin HTML');
+    expect(estadoDerivado(varianteDePrueba({ versionAprobada: 1 }))).toBe('Aprobada v1');
+    expect(estadoDerivado(varianteDePrueba({ versionVigente: 3, versionAprobada: 2 }))).toBe('Aprobada v2 · v3 sin aprobar');
+    expect(estadoDerivado(varianteDePrueba({ estado: 'ARCHIVADA' }))).toBe('Archivada');
+    expect(
+      estadoDerivado(varianteDePrueba({ mapeo: [{ etiqueta: 'Miércoles 16', diaEventoId: 'd16', confirmado: false, confianza: 0.9 }] })),
+    ).toBe('Mapeo pendiente');
+  });
+
+  it('bloquea aprobar mientras quede un bloqueante abierto, y no por un aviso', () => {
+    const hallazgo = {
+      id: 'h1', tipo: 'DIA_SEMANA_INCORRECTO', origen: 'DETERMINISTA' as const, fragmento: 'Jueves 18',
+      esperado: 'El 18 es viernes', sugerencia: 'Viernes 18', motivoDescarte: null,
+    };
+    const conBloqueo = varianteDePrueba({
+      revision: { estado: 'CON_HALLAZGOS', version: 1, motor: 'DETERMINISTA', error: null,
+        hallazgos: [{ ...hallazgo, severidad: 'BLOQUEANTE', estado: 'ABIERTO' }] },
+    });
+    expect(motivosPendientes(conBloqueo, null, false)).toEqual(['HALLAZGOS_ABIERTOS']);
+
+    const descartado = varianteDePrueba({
+      revision: { estado: 'CON_HALLAZGOS', version: 1, motor: 'DETERMINISTA', error: null,
+        hallazgos: [{ ...hallazgo, severidad: 'BLOQUEANTE', estado: 'DESCARTADO', motivoDescarte: 'a propósito' },
+          { ...hallazgo, id: 'h2', tipo: 'OFRECE_OTROS_DIAS', severidad: 'AVISO', estado: 'ABIERTO' }] },
+    });
+    expect(motivosPendientes(descartado, null, false)).toEqual([]);
+  });
+
+  it('sin IA exige la confirmación manual; sin selector exige el día de la campaña', () => {
+    const sinIa = varianteDePrueba({ revision: { estado: 'NO_DISPONIBLE', version: 1, motor: 'DETERMINISTA', error: 'timeout', hallazgos: [] } });
+    expect(motivosPendientes(sinIa, null, false)).toEqual(['FALTA_CONFIRMACION_MANUAL']);
+    expect(motivosPendientes(sinIa, null, true)).toEqual([]);
+
+    const sinSelector = varianteDePrueba({ opciones: [], mapeo: [] });
+    expect(motivosPendientes(sinSelector, null, false)).toEqual(['MAPEO_INCOMPLETO']);
+    expect(motivosPendientes(sinSelector, 'd16', false)).toEqual([]);
+  });
+
+  it('valida el archivo y el motivo antes de ir al servidor', () => {
+    expect(errorDeArchivo({ name: 'landing.html', size: 900_000 })).toBeNull();
+    expect(errorDeArchivo({ name: 'landing.pdf', size: 10 })).toContain('no es un HTML');
+    expect(errorDeArchivo({ name: 'landing.html', size: 6 * 1024 * 1024 })).toContain('5 MB');
+    expect(errorDeMotivo('ok')).not.toBeNull();
+    expect(errorDeMotivo('Es la fecha de cierre')).toBeNull();
+    expect(errorDeMotivo('x'.repeat(501))).not.toBeNull();
+  });
+
+  it('dice los tamaños como una persona', () => {
+    expect(tamanoLegible(900_000)).toBe('879 kB');
+    expect(tamanoLegible(1536)).toBe('1,5 kB');
+    expect(tamanoLegible(1_200_000)).toBe('1,1 MB');
+  });
+});
