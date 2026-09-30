@@ -4,282 +4,397 @@
 
 **Created**: 2026-09-30
 
-**Status**: Draft
+**Status**: Draft (clarificada, pendiente de aprobación)
 
-**Input**: User description: "Campañas con landing HTML por evento. Un evento del CRM puede tener N
-campañas; cada campaña guarda un HTML que se sube, se versiona, se reutiliza, se previsualiza en
-escritorio y móvil y se publica en una URL pública con el registro al CRM ya conectado. Un agente
-revisa el HTML contra el evento, detecta incongruencias de fecha y bloquea la publicación hasta que
-se corrijan o se descarten con motivo. Cada registro queda atribuido a su campaña y el bot la
-reconoce sin cambiar el texto contrato. El HTML vive en almacenamiento de archivos y el CRM guarda
-los metadatos."
+**Input**: User description: "Cada evento tiene campañas; dentro de una campaña hay HTML. Se debe
+poder cargar un HTML y verlo en web y móvil. Un agente detecta si el HTML tiene incongruencias,
+como una fecha mal puesta. Luego se asigna el endpoint correcto para registrar en el CRM y se
+devuelve el HTML ya vinculado, porque se publicará en Meta y la gente se registrará desde ahí.
+Identificar con UUIDv4 o v7. El bot también debe identificarlo. El HTML se guarda por campaña para
+reutilizarlo o actualizarlo. Modular y escalable, reutilizando la API que ya está en producción."
+
+## Clarifications
+
+### Session 2026-09-30
+
+- Q: ¿Qué pasa con una landing que ofrece días que hoy son eventos distintos (RENASER WEEK)? → A: Es
+  un solo evento con varios días y se arma con varias campañas, una por día. Un evento tiene N
+  campañas y cada campaña puede tener varios HTML.
+- Q: Cuando una campaña tiene varios HTML, ¿qué es cada HTML? → A: Variantes con versiones: varias
+  landings vivas a la vez, cada una con su historial. **Por ahora no hay URL pública**: el CRM
+  entrega el HTML final ya conectado al registro, y el despliegue en un dominio se hace después
+  y fuera de esta funcionalidad.
+- Q: Una campaña atada a un día cuyo HTML ofrece otros días en el selector, ¿qué se hace? → A: Se
+  permite, con aviso. La persona se registra al día que eligió y el registro se atribuye a la
+  campaña y variante de donde vino.
+- Q: Cuando el bot identifica la campaña de una persona, ¿qué hace con ese dato? → A: Flujos por
+  campaña. Cada campaña puede tener su propio recorrido del bot, personalizable y editable desde la
+  consola por quien la usa, sin depender de Meta (ni plantillas ni Flows de Meta), para orientar
+  al bot por una ruta concreta.
+- Q: ¿La ruta de campaña aplica también a quien llega a WhatsApp sin haberse registrado? → A: Sí.
+  Cada campaña o variante tiene su enlace `wa.me` con un saludo editable y un código
+  (`(c:<código>)`). Si el mensaje llega sin código (la persona lo borró o salió antes de
+  enviarlo), el bot busca su teléfono en el CRM (atribución, registro, interesado, último
+  recorrido) para saber de dónde viene. Si no hay rastro, le ofrece los **próximos eventos**
+  (nunca los pasados). Cualquier ruta puede terminar en el mini formulario de inscripción por
+  chat, para que confirme y quede registrada.
+
+## Glosario
+
+- **Evento**: lo que ya existe en el CRM, con sus días, horas y sede. Por ejemplo, RENASER WEEK,
+  del 16 al 19/09.
+- **Campaña**: un esfuerzo de captación dentro de un evento, opcionalmente atado a un día. Por
+  ejemplo, «Riqueza · Miércoles 16».
+- **Variante**: una landing concreta dentro de una campaña. Por ejemplo, «Hero negro» o «Verde»,
+  una por anuncio.
+- **Versión**: cada HTML subido a una variante. Es inmutable y numerada (v1, v2…).
+- **HTML final**: la versión aprobada con el registro del CRM ya inyectado. Es lo que se entrega
+  para desplegar.
 
 ## User Scenarios & Testing *(mandatory)*
 
-### User Story 1 - Subir el HTML de una campaña y verlo en escritorio y móvil (Priority: P1)
+### User Story 1 - Organizar campañas y variantes, subir HTML y verlo en escritorio y móvil (Priority: P1)
 
-Marketing abre un evento en la consola, crea una campaña (por ejemplo, «Meta · Público frío · A»)
-y sube el HTML que entregó diseño. La consola muestra la landing tal como la verá la gente, en
-tamaño escritorio y en tamaño móvil, sin salir de la pantalla. Si diseño manda una versión nueva,
-marketing la sube sobre la misma campaña y el historial de versiones queda a la vista. También
-puede crear una campaña nueva partiendo del HTML de otra.
+Marketing abre un evento en la consola y crea sus campañas (en RENASER WEEK, una por día). Dentro
+de cada campaña crea variantes («Hero negro», «Verde») y a cada una le sube el HTML que entregó
+diseño. La consola muestra la landing como la verá la gente, en escritorio y en móvil. Si diseño
+manda un cambio, se sube sobre la misma variante y el historial de versiones queda a la vista.
+También se puede duplicar una variante, dentro de la misma campaña o en otra, para reutilizar su
+HTML.
 
 **Why this priority**: Hoy el HTML vive en una carpeta del repo y solo lo puede preparar alguien
-técnico (`npm run landing`). Que el HTML quede guardado por campaña y se pueda ver es la base de
-todo lo demás.
+técnico (`npm run landing`). Guardarlo ordenado por evento, campaña y variante, y poder verlo, es la
+base de todo lo demás.
 
-**Independent Test**: Crear una campaña en un evento, subir `RENASER_WEEK_V8_Hero_Final.html`,
-ver ambas vistas previas, subir una segunda versión y comprobar que las dos figuran en el
-historial y que la vigente es la segunda.
+**Independent Test**: En el evento RENASER WEEK, crear la campaña «Riqueza · Mié 16» y en ella las
+variantes «Hero negro» y «Verde». Subir `RENASER_WEEK_V8_Hero_Final.html` a la primera y
+`RENASER_WEEK_VERDE_INCONGRUENCIA_V2.html` a la segunda, ver ambas vistas previas, subir una
+segunda versión a una y comprobar el historial.
 
 **Acceptance Scenarios**:
 
-1. **Given** un evento existente, **When** marketing crea una campaña con nombre y sube un HTML
-   válido, **Then** la campaña aparece en el evento en estado Borrador con la versión 1 y la
-   vista previa carga en escritorio (1280 px) y en móvil (390 px).
-2. **Given** una campaña con la versión 1, **When** se sube otro HTML, **Then** se crea la
-   versión 2, la vista previa muestra la 2 y la 1 sigue disponible en el historial.
-3. **Given** una campaña A con HTML, **When** marketing elige «Duplicar» y la asigna al mismo
-   evento o a otro, **Then** nace una campaña B en Borrador con una copia del HTML vigente de A
-   como versión 1. A no cambia.
-4. **Given** un archivo que no es HTML o que supera el tamaño máximo, **When** se intenta
-   subir, **Then** se rechaza con un mensaje claro y la campaña no cambia.
-5. **Given** que se sube el mismo archivo dos veces seguidas, **When** llega la segunda subida,
-   **Then** no se crea otra versión: se informa que ese HTML ya es la versión vigente.
+1. **Given** un evento con días, **When** marketing crea una campaña con nombre y, si quiere, un
+   día del evento, **Then** la campaña aparece en el evento sin variantes.
+2. **Given** una campaña, **When** se crea una variante y se le sube un HTML válido, **Then** la
+   variante queda con la v1 en estado «En revisión» y la vista previa carga en escritorio
+   (1280 px) y en móvil (390 px).
+3. **Given** una variante con v1, **When** se sube otro HTML, **Then** se crea la v2, la vista
+   previa muestra la v2 y la v1 sigue en el historial.
+4. **Given** que se sube el mismo archivo dos veces seguidas, **When** llega la segunda subida,
+   **Then** no se crea otra versión y se avisa de que ese HTML ya es el vigente.
+5. **Given** un archivo que no es HTML o que supera el tamaño máximo, **When** se intenta subir,
+   **Then** se rechaza con un mensaje claro y la variante no cambia.
+6. **Given** una variante con HTML, **When** se duplica hacia la misma campaña o hacia otra (de
+   este evento o de otro), **Then** nace una variante nueva con una copia del HTML vigente como v1.
+   La copia se revisa desde cero y no hereda descartes ni mapeo.
 
 ---
 
-### User Story 2 - Revisión del agente: incongruencias que bloquean la publicación (Priority: P1)
+### User Story 2 - Revisión del agente: incongruencias que bloquean la entrega (Priority: P1)
 
-Al subir cada versión, un agente la compara con el evento del CRM y lista lo que no cuadra: un día
-de la semana que no corresponde a la fecha («Jueves 18» cuando el 18 es viernes), una fecha que no
-es un día del evento, el mes o el año equivocados, una hora de inicio distinta o una sede distinta.
-Por cada hallazgo muestra el texto exacto del HTML, qué dice el CRM y la corrección que propone.
-Mientras quede algún hallazgo sin resolver, la campaña no se puede publicar.
+Al subir cada versión, el sistema la compara con el evento (y con el día de la campaña, si lo
+tiene) y lista lo que no cuadra: un día de la semana que no corresponde a la fecha («Jueves 18»
+cuando el 18 es viernes), una fecha que no es del evento, un mes o un año equivocados, una hora de
+inicio distinta o una sede distinta. Por cada hallazgo muestra el texto exacto del HTML, qué dice
+el CRM y la corrección que propone. Mientras quede un hallazgo bloqueante sin resolver, esa
+versión no se puede aprobar ni descargar como HTML final.
 
 **Why this priority**: El 26/09 ya circuló una landing con fechas incongruentes. Cada error de
-fecha que sale en un anuncio se traduce en gente que llega el día equivocado y en soporte manual.
+fecha que sale en un anuncio es gente que llega el día equivocado y soporte manual.
 
-**Independent Test**: Subir `RENASER_WEEK_VERDE_INCONGRUENCIA_V2.html` en un evento cuyos días no
-coinciden con lo que dice el HTML. El agente tiene que listar cada incongruencia y el botón
-Publicar tiene que quedar deshabilitado. Descartar cada hallazgo con un motivo habilita el botón.
+**Independent Test**: Subir la landing verde a una variante de un evento cuyos días no coinciden
+con los del HTML. Tienen que aparecer las incongruencias y el botón «Aprobar y descargar» tiene que
+quedar deshabilitado. Al descartar cada hallazgo con motivo, el botón se habilita.
 
 **Acceptance Scenarios**:
 
-1. **Given** una versión cuyo HTML dice «Jueves 18» y el evento tiene un día el 2026-09-18
-   (viernes), **When** termina la revisión, **Then** aparece un hallazgo de tipo «día de la semana
-   no corresponde» con el texto «Jueves 18» y la corrección «Viernes 18», y la campaña queda en
-   estado «Con hallazgos».
-2. **Given** una versión sin incongruencias, **When** termina la revisión, **Then** la campaña
-   queda «Lista para publicar».
-3. **Given** una campaña con hallazgos abiertos, **When** alguien descarta un hallazgo, **Then**
-   el sistema exige un motivo y deja en la auditoría quién lo descartó, cuándo y por qué.
-4. **Given** una campaña con hallazgos, **When** se sube una versión corregida, **Then** se revisa
-   la nueva versión desde cero y los hallazgos de la anterior quedan como historial.
-5. **Given** que el agente no responde o falla, **When** se sube una versión, **Then** la revisión
-   queda «No disponible», se ven las comprobaciones deterministas (día de la semana contra fecha,
-   fechas fuera del evento) y la publicación exige que una persona confirme de forma explícita
-   que revisó las fechas, con rastro en la auditoría.
-6. **Given** que cambian las fechas u horas del evento después de una revisión, **When** alguien
-   abre la campaña, **Then** la revisión aparece como desactualizada y se puede relanzar. Publicar
-   exige una revisión hecha contra los datos vigentes del evento.
+1. **Given** una versión que dice «Jueves 18» y un evento con un día el 2026-09-18 (viernes),
+   **When** termina la revisión, **Then** aparece un hallazgo bloqueante «día de la semana no
+   corresponde» con el texto «Jueves 18» y la sugerencia «Viernes 18».
+2. **Given** una campaña atada al miércoles 16, **When** su variante no menciona ese día en
+   ningún sitio, **Then** aparece un hallazgo bloqueante: la landing no promociona el día de su
+   campaña.
+3. **Given** una campaña atada al miércoles 16, **When** el selector de su variante ofrece además
+   el 17, el 18 y el 19, **Then** aparece un **aviso** (no bloqueo): «este HTML ofrece otros días».
+   Quien elija otro día se registra a ese día, atribuido a esta campaña y variante.
+4. **Given** una versión sin incongruencias, **When** termina la revisión, **Then** la variante
+   queda «Lista para aprobar».
+5. **Given** hallazgos abiertos, **When** alguien descarta uno, **Then** el sistema exige un motivo
+   y deja en la auditoría quién lo descartó, cuándo y por qué.
+6. **Given** una variante con hallazgos, **When** se sube una versión corregida, **Then** la nueva
+   se revisa desde cero y los hallazgos anteriores quedan como historial.
+7. **Given** que el agente de IA no responde, **When** se sube una versión, **Then** la revisión
+   queda «No disponible» con las comprobaciones deterministas (día de la semana contra fecha,
+   fecha fuera del evento, año). Aprobar exige confirmar de forma explícita «revisé las fechas a
+   mano», y esa confirmación queda en la auditoría.
+8. **Given** que cambian las fechas, horas o sede del evento después de revisar, **When** se abre la
+   variante, **Then** la revisión aparece desactualizada y aprobar exige relanzarla.
 
 ---
 
-### User Story 3 - Publicar: URL pública con el registro conectado (Priority: P1)
+### User Story 3 - Aprobar y entregar el HTML final conectado al CRM (Priority: P1)
 
-Con la campaña lista, marketing pulsa Publicar. El sistema detecta el formulario y el selector de
-día del HTML, propone a qué día del evento corresponde cada opción (marketing lo confirma o lo
-corrige) y devuelve la URL pública de la campaña, lista para pegar en el anuncio de Meta. Al
-entrar en esa URL, desde el móvil o desde el ordenador, la persona ve la landing y, al enviar el
-formulario, queda registrada en el CRM con el mismo registro que ya funciona en producción:
-consentimiento, QR y enlace a WhatsApp.
+Con la versión revisada, marketing confirma a qué día del evento va cada opción del selector de
+sesión (el sistema lo propone) y pulsa «Aprobar y descargar». El CRM devuelve el **HTML final**:
+el de diseño con el registro al CRM ya inyectado (endpoint absoluto de `POST /api/intake`,
+consentimiento, QR al registrarse y enlace a WhatsApp), con la identificación de la campaña, la
+variante y la versión. Ese archivo es el que después se despliega en un dominio y se enlaza desde
+Meta. El CRM no lo sirve por ahora.
 
-**Why this priority**: Es lo que convierte la campaña en registros. Sin esto, el HTML guardado no
-sirve para nada.
+**Why this priority**: Es lo que convierte el HTML en registros sin que nadie toque código ni
+`config.json`.
 
-**Independent Test**: Publicar una campaña, abrir la URL en un móvil, registrarse con un número de
-prueba y comprobar que el asistente aparece en el evento, atribuido a esa campaña y con sus UTM.
+**Independent Test**: Aprobar una variante, descargar el HTML final, abrirlo servido desde un
+origen distinto del CRM (autorizado en CORS) en un móvil, registrarse con un número del equipo y
+comprobar que el asistente queda en el día correcto, atribuido a esa campaña, variante y versión.
 
 **Acceptance Scenarios**:
 
-1. **Given** una campaña lista, **When** se publica, **Then** la consola muestra la URL pública
-   (con un botón para copiarla y un ejemplo con UTM), el endpoint de registro vinculado y el
-   mapeo de opción a día.
-2. **Given** una campaña publicada, **When** alguien abre la URL, **Then** ve la versión
-   publicada, adaptada a su pantalla, y el formulario registra en el CRM sin configuración manual.
-3. **Given** una campaña publicada con la versión 2, **When** se sube una versión 3, **Then** la
-   URL pública sigue sirviendo la 2 hasta que la 3 se revise y se publique.
-4. **Given** que el HTML no tiene formulario o tiene una opción de día que no corresponde a ningún
-   día del evento, **When** se intenta publicar, **Then** el mapeo lo señala y no deja publicar
-   hasta que se asigne o se quite esa opción.
-5. **Given** una campaña pausada o archivada, **When** alguien abre la URL, **Then** ve una página
-   neutra que dice que el registro de esa campaña no está disponible, sin error técnico.
-6. **Given** el HTML de diseño con un formulario propio que ya envía a otro sitio (por ejemplo, a
-   una hoja de Google), **When** se publica, **Then** el envío al CRM sustituye al original y el
-   HTML guardado no cambia.
+1. **Given** una versión revisada sin bloqueos, **When** se aprueba, **Then** la consola ofrece la
+   descarga del HTML final, muestra el endpoint de registro que lleva dentro y la marca como
+   «Aprobada (vN)».
+2. **Given** una campaña atada a un día y un HTML **sin** selector de sesión, **When** se aprueba,
+   **Then** el registro va a ese día sin necesidad de mapeo.
+3. **Given** un HTML con selector, **When** alguna opción no tiene día asignado o apunta a un día
+   que no es del evento, **Then** no se puede aprobar hasta corregir el mapeo.
+4. **Given** un HTML sin formulario, o sin alguno de los campos nombre, correo o teléfono,
+   **When** termina la revisión, **Then** aparece un hallazgo bloqueante que dice qué campo falta.
+5. **Given** una variante aprobada en v2, **When** se sube la v3, **Then** la v2 sigue siendo la
+   aprobada (su HTML final se puede volver a descargar) hasta que la v3 se revise y se apruebe.
+6. **Given** el HTML final abierto en un navegador, **When** la persona envía el formulario,
+   **Then** queda registrada con el mismo registro de producción (consentimiento, QR y WhatsApp).
+   El envío original del diseño (grupo de WhatsApp o Google Sheets) queda sustituido.
+7. **Given** el HTML final descargado dos veces de la misma versión aprobada, **When** se comparan,
+   **Then** son idénticos: la descarga es reproducible.
 
 ---
 
-### User Story 4 - Atribución a la campaña, también en el bot (Priority: P2)
+### User Story 4 - Atribución a campaña y variante, y ruta del bot por campaña (Priority: P2)
 
-Cada persona que se registra desde una campaña queda vinculada a ella, además de a sus UTM. Cuando
-esa persona escribe al bot «Hola, quiero mi entrada (<slug>)», el bot sabe de qué campaña vino y
-lo registra en la conversación y en la ficha. La consola muestra por campaña: visitas, registros,
-pidió la entrada, confirmados y asistieron.
+Cada registro que llega desde un HTML final queda vinculado a su campaña, su variante y su versión,
+además de a sus UTM. Cuando esa persona escribe al bot, el bot reconoce su campaña, la anota en la
+conversación y en la ficha, y la lleva por **la ruta de esa campaña**: las respuestas y botones que
+marketing armó para ella en la consola. Si la campaña no tiene ruta propia, sigue la del evento,
+como hoy. La consola muestra por campaña y por variante: registros, pidió la entrada, confirmados y
+asistieron.
 
-**Why this priority**: Permite saber qué anuncio trae gente que de verdad asiste. Depende de que
-las historias 1 a 3 estén en marcha.
+**Why this priority**: Permite saber qué anuncio y qué landing traen gente que de verdad asiste, y
+hablarle a cada público con su propio mensaje. Depende de que el HTML final exista (US3).
 
-**Independent Test**: Registrarse desde dos campañas distintas del mismo evento con dos números,
-pedir la entrada por WhatsApp desde ambos y comprobar que cada ficha y cada conversación indican su
-campaña y que los contadores por campaña cuadran.
+**Independent Test**: Armar en la consola una ruta para una campaña. Registrarse con un número desde
+su HTML final y con otro número sin campaña, escribir al bot desde ambos y comprobar que el
+primero recibe la ruta de la campaña y el segundo la del evento, que cada ficha indica su variante y
+que los contadores cuadran con una consulta hecha a mano.
 
 **Acceptance Scenarios**:
 
-1. **Given** un registro hecho desde la campaña A, **When** se abre la ficha del contacto,
-   **Then** aparece «Campaña: A», la versión de la landing y las UTM.
+1. **Given** un registro hecho desde la variante «Verde», **When** se abre la ficha del contacto,
+   **Then** aparece la campaña, «Verde», la versión y las UTM.
 2. **Given** esa persona escribe el texto contrato al bot, **When** el bot entrega la entrada,
-   **Then** la conversación queda anotada con la campaña A, sin que el texto haya cambiado.
-3. **Given** una persona registrada por dos campañas del mismo evento, **When** se cuenta, **Then**
-   el registro sigue siendo uno (idempotencia por teléfono y evento) y se atribuye a la primera
-   campaña; la segunda queda como un toque adicional.
-4. **Given** una campaña con visitas y registros, **When** se abre su tablero, **Then** se ve el
-   embudo visitas → registros → pidió entrada → confirmados → asistieron, y cuadra con una
-   consulta hecha a mano.
+   **Then** la conversación queda anotada con la campaña y la variante. El texto no cambia.
+3. **Given** una persona que se registra desde dos variantes del mismo evento, **When** se cuenta,
+   **Then** sigue siendo un solo registro (idempotencia por teléfono y evento) atribuido a la
+   primera variante, y la segunda queda como un toque adicional.
+4. **Given** una variante archivada cuyo HTML sigue desplegado en algún sitio, **When** alguien se
+   registra con él, **Then** el registro entra igual (nunca se pierde un registro) y la atribución
+   queda marcada como «desde variante archivada».
+5. **Given** la campaña «Riqueza · Mié 16» con una ruta propia (bienvenida, «¿Qué incluye?»,
+   «Cómo llegar», «Quiero mi entrada»), **When** una persona atribuida a esa campaña escribe al bot,
+   **Then** recibe la bienvenida y los botones de esa ruta, no los del evento.
+6. **Given** que marketing edita un texto o un botón de la ruta en la consola, **When** la persona
+   vuelve a escribir, **Then** ve el cambio al instante, sin aprobar nada en Meta ni desplegar.
+7. **Given** una persona sin campaña (llegó sin registrarse por un HTML final), **When** escribe,
+   **Then** sigue la ruta del evento como hoy.
+8. **Given** una ruta de campaña, **When** la persona pulsa «Quiero mi entrada», **Then** el efecto
+   es el mismo que con el texto contrato: entrega del QR y paso a `CONFIRMADO`.
+9. **Given** el enlace de WhatsApp de la variante «Verde» («Hola, quiero info de Riqueza
+   (c:7k2m9qxa)»), **When** una persona **no registrada** lo envía, **Then** el bot entra en la
+   ruta de esa campaña y anota el origen (campaña y variante) como interesado.
+10. **Given** una persona que borró el código del mensaje o escribe «hola» a secas, **When** su
+    teléfono ya tiene historia en el CRM (atribución, registro, interesado o recorrido reciente),
+    **Then** el bot la lleva a la ruta de la campaña más reciente de esa historia.
+11. **Given** una persona sin código y sin ningún rastro en el CRM, **When** escribe, **Then** el
+    bot le ofrece los **próximos eventos** publicados (solo futuros) y, al elegir uno, sigue la ruta
+    de ese evento.
+12. **Given** una persona no registrada en cualquier ruta, **When** elige «Inscribirme», **Then** el
+    bot le pide solo su nombre y la aceptación («SÍ, ACEPTO» con el enlace a la política). Al
+    aceptar queda registrada en el evento (y el día, si la campaña lo tiene), atribuida a la
+    campaña y variante de origen, y recibe su QR.
 
 ---
 
 ### Edge Cases
 
-- Un HTML de 900 KB con imágenes en base64 tiene que subirse, previsualizarse y servirse sin
-  recortes. El límite de tamaño está en 5 MB.
-- Un HTML con fechas escritas de varias formas («SÁB. 19», «19/09», «sábado 19 de septiembre»,
-  «19 SEP»): todas cuentan para la revisión.
-- Un HTML que menciona fechas que no son del evento a propósito (por ejemplo, «inscripciones hasta
-  el 15»): el agente lo informa como hallazgo de menor severidad y se puede descartar con motivo.
-- Un HTML con scripts propios: en la consola no puede leer la sesión ni la clave del panel, y en
-  la URL pública no puede leer datos de otras campañas.
-- Dos personas suben una versión a la vez en la misma campaña: las versiones se numeran sin huecos
+- Un HTML de 900 KB con imágenes en base64 tiene que subirse, previsualizarse y entregarse sin
+  recortes. El límite es de 5 MB.
+- Fechas escritas de muchas formas («SÁB. 19», «19/09», «sábado 19 de septiembre», «19 SEP»):
+  todas cuentan en la revisión.
+- Fechas que no son del evento a propósito («inscripciones hasta el 15»): se reportan como aviso,
+  no como bloqueo.
+- Un HTML con scripts propios: en la vista previa no puede leer la sesión ni la clave del panel.
+- Dos personas suben una versión a la vez a la misma variante: las versiones se numeran sin huecos
   ni duplicados.
-- Se borra o se despublica un día del evento con una campaña publicada que lo usa: la campaña pasa
-  a «Requiere revisión» y esa opción deja de aceptar registros con el mensaje de sesión no
-  disponible.
-- El almacenamiento de archivos no está disponible: la consola informa del error al subir y la URL
-  pública sigue sirviendo la última versión publicada gracias a su copia en caché.
-- Se reutiliza una campaña en otro evento: la copia se revisa contra el evento nuevo y nunca hereda
-  descartes ni mapeos del original.
+- Se borra o se mueve un día del evento que usa una variante aprobada: la revisión pasa a
+  desactualizada. Mientras tanto, el HTML ya desplegado recibe el mensaje de «sesión no
+  disponible» que ya existe en el registro.
+- El HTML final se despliega en un dominio que el CRM no autorizó: el navegador bloquea el registro
+  (CORS). Antes de enlazarlo en Meta hay que añadir ese dominio a los orígenes permitidos.
+- El almacén de archivos no responde: la subida falla con un mensaje claro y nada cambia. La
+  descarga del HTML final también falla con mensaje claro.
 
 ## Requirements *(mandatory)*
 
 ### Functional Requirements
 
-**Campañas y versiones**
+**Organización**
 
-- **FR-001**: El sistema MUST permitir crear, renombrar, pausar, reanudar y archivar campañas
-  dentro de un evento. Un evento puede tener varias campañas y cada campaña pertenece a un único
-  evento.
-- **FR-002**: Cada campaña MUST tener un identificador interno ordenable por tiempo y un código
-  público corto, único, legible y no adivinable por enumeración, que forma su URL pública.
-- **FR-003**: El sistema MUST aceptar la subida de un archivo HTML (máx. 5 MB) por campaña y
-  guardarlo como una versión nueva, inmutable y numerada de forma consecutiva, con su huella de
-  contenido, tamaño, autor y fecha.
-- **FR-004**: Subir un HTML idéntico (misma huella) a la versión vigente MUST NOT crear una
-  versión nueva.
-- **FR-005**: El sistema MUST permitir duplicar una campaña, en el mismo evento o en otro, copiando
-  solo el HTML vigente.
-- **FR-006**: El contenido HTML MUST guardarse en un almacenamiento de archivos externo a la base
-  de datos. El CRM guarda solo los metadatos que permiten localizarlo y verificarlo.
+- **FR-001**: El sistema MUST permitir crear, renombrar y archivar campañas dentro de un evento.
+  Una campaña pertenece a un único evento y puede atarse a un día de ese evento (en RENASER WEEK,
+  un evento de 4 días lleva 4 campañas, una por día).
+- **FR-002**: El sistema MUST permitir crear, renombrar, duplicar y archivar variantes dentro de
+  una campaña. Una campaña puede tener varias variantes activas a la vez.
+- **FR-003**: Campañas, variantes y versiones MUST identificarse con un id ordenable por tiempo
+  (UUIDv7). Cada variante MUST llevar además un código corto, único y no adivinable, que viaja
+  dentro de su HTML final para atribuir registros.
+
+**Versiones y almacenamiento**
+
+- **FR-004**: El sistema MUST aceptar la subida de un HTML (máx. 5 MB) a una variante y guardarlo
+  como una versión nueva, inmutable y numerada de forma consecutiva, con su huella de contenido,
+  tamaño, autor y fecha.
+- **FR-005**: Subir un HTML idéntico (misma huella) al vigente MUST NOT crear versión.
+- **FR-006**: El HTML MUST guardarse en un almacén de archivos externo a la base de datos. El CRM
+  guarda solo los metadatos para localizarlo y verificarlo.
 
 **Vista previa**
 
-- **FR-007**: La consola MUST mostrar la vista previa de cualquier versión en tamaño escritorio y
-  en tamaño móvil, aislada de la sesión de la consola, de modo que los scripts del HTML no puedan
-  leer ni la sesión ni la clave del panel.
+- **FR-007**: La consola MUST mostrar cualquier versión en tamaño escritorio y móvil, aislada de la
+  sesión de la consola: los scripts del HTML no pueden leer la sesión ni la clave del panel, y
+  desde la vista previa no se registra a nadie.
 
-**Revisión del agente**
+**Revisión**
 
-- **FR-008**: Cada versión nueva MUST pasar de forma automática por una revisión contra el evento:
-  días (fecha y día de la semana), mes, año, hora de inicio y sede.
+- **FR-008**: Cada versión nueva MUST revisarse de forma automática contra el evento y, si la
+  campaña tiene día, contra ese día: fechas y días de la semana, mes, año, hora de inicio y sede.
 - **FR-009**: Cada hallazgo MUST incluir tipo, severidad (bloqueante o aviso), el fragmento exacto
-  del HTML, el valor que dice el CRM y la corrección sugerida.
-- **FR-010**: Una incongruencia entre el día de la semana y la fecha, o una fecha fuera del evento,
-  MUST detectarse de forma determinista, aunque el agente de IA no esté disponible.
-- **FR-011**: Mientras quede algún hallazgo bloqueante abierto, la campaña MUST NOT poder
-  publicarse. Descartar un hallazgo MUST exigir un motivo y dejar rastro en la auditoría.
-- **FR-012**: El agente MUST NOT modificar el HTML: propone correcciones y una persona sube la
-  versión corregida (constitución VII).
-- **FR-013**: Una revisión MUST quedar marcada como desactualizada si cambian los días, las horas
-  o la sede del evento después de hacerla.
+  del HTML, lo que dice el CRM y la corrección sugerida.
+- **FR-010**: Las incongruencias de día de la semana contra fecha, fecha fuera del evento, año y
+  formulario incompleto MUST detectarse sin IA, de forma determinista.
+- **FR-011**: Descartar un hallazgo MUST exigir un motivo (5–500 caracteres) y dejar rastro en la
+  auditoría.
+- **FR-012**: El agente MUST NOT modificar el HTML: propone y una persona sube la corrección
+  (constitución VII).
+- **FR-013**: Una revisión MUST verse desactualizada si cambian los días, horas o sede del evento
+  después de hacerla.
 
-**Publicación y registro**
+**Aprobación y entrega**
 
-- **FR-014**: El sistema MUST detectar en el HTML el formulario (nombre, teléfono, correo) y el
-  selector de día, y proponer el mapeo de cada opción a un día del evento. Una persona lo confirma
-  antes de publicar.
-- **FR-015**: Publicar MUST fijar la versión publicada, devolver la URL pública y el endpoint de
-  registro vinculado, y dejar la publicación en la auditoría.
-- **FR-016**: La URL pública MUST servir la versión publicada, verse bien en móvil y escritorio y
-  conectar el formulario al registro de asistentes que ya funciona en producción, con
-  consentimiento, QR y enlace a WhatsApp. No se crea otro flujo de registro.
-- **FR-017**: El registro que llega desde una campaña MUST guardar la campaña, la versión y las
-  UTM. Las landings que ya existen fuera de las campañas MUST seguir registrando igual que hoy.
-- **FR-018**: Una campaña pausada o archivada MUST responder en su URL con una página neutra de
-  «registro no disponible».
+- **FR-014**: El sistema MUST proponer el día del evento de cada opción del selector de sesión, y
+  una persona lo confirma. Si el HTML no tiene selector y la campaña tiene día, se usa ese día.
+  Si la campaña tiene día y el selector ofrece otros días del evento, se permite con un aviso: el
+  registro va al día elegido y se atribuye a la campaña y variante de origen.
+- **FR-015**: Aprobar una versión MUST exigir: revisión vigente y terminada, cero hallazgos
+  bloqueantes abiertos, mapeo completo con días del evento y, si la IA no estuvo disponible, la
+  confirmación manual. La aprobación queda en la auditoría.
+- **FR-016**: El sistema MUST entregar, para la versión aprobada, un HTML final descargable con el
+  registro al CRM ya conectado: endpoint absoluto del registro de producción, consentimiento, QR y
+  WhatsApp. Lleva el código de la variante, el número de versión y la meta `viewport` para móvil,
+  y no se crea otro flujo de registro. Dos descargas de la misma versión MUST ser idénticas.
+- **FR-017**: El registro que llega desde un HTML final MUST guardar la campaña, la variante, la
+  versión y las UTM. Las landings actuales, que no traen código, MUST seguir registrando igual.
+- **FR-018**: El HTML guardado de diseño MUST NOT alterarse: el HTML final se genera aparte en cada
+  descarga.
 
 **Atribución y bot**
 
-- **FR-019**: Cuando una persona con registro atribuido pide su entrada por WhatsApp con el texto
-  contrato, el bot MUST asociar esa conversación a la campaña del registro, sin cambiar el texto.
-- **FR-020**: La consola MUST mostrar por campaña: visitas, registros, pidió la entrada,
+- **FR-019**: Cuando una persona con registro atribuido escribe al bot, el bot MUST asociar la
+  conversación a su campaña y variante. El texto contrato `Hola, quiero mi entrada (<slug>)` no
+  cambia y conserva su efecto.
+- **FR-020**: La consola MUST mostrar por campaña y por variante: registros, pidió la entrada,
   confirmados y asistieron.
+- **FR-021**: Cada campaña MUST poder tener una ruta del bot propia (respuestas encadenadas por
+  botones y un punto de entrada), creada y editada desde la consola con las mismas herramientas
+  que los flujos por evento que ya existen. Los cambios se aplican sin intervención de Meta.
+- **FR-022**: Si la persona tiene campaña y esa campaña tiene su ruta activa, el bot MUST usarla. Si
+  no, usa la del evento (comportamiento actual). La baja, la pausa del bot y la entrega de la
+  entrada funcionan igual en ambas rutas.
+- **FR-023**: La ruta de una campaña MUST responder solo cuando la persona escribe (dentro de la
+  ventana de 24 h). No inicia conversaciones ni envía nada por iniciativa propia.
+- **FR-024**: El recorrido de cada persona por la ruta de su campaña MUST registrarse, sin guardar su
+  texto, para medir hasta dónde llega cada campaña.
+- **FR-025**: Cada campaña y cada variante MUST tener un enlace de WhatsApp generado por la consola,
+  con un saludo editable y el código al final en la forma `(c:<código>)`. El bot MUST reconocer ese
+  código en el primer mensaje y usar la ruta de la campaña. Este formato es un contrato nuevo, con
+  su propio test, y MUST NOT alterar la lectura de `Hola, quiero mi entrada (<slug>)`.
+- **FR-026**: Si el mensaje llega sin código, el bot MUST buscar el origen del teléfono en el CRM,
+  en este orden: atribución más reciente, registro vigente en un evento próximo, interesado y
+  recorrido de las últimas 24 h. Usa la campaña o el evento que encuentre.
+- **FR-027**: Sin código ni rastro, el bot MUST ofrecer solo eventos próximos y publicados, nunca
+  pasados ni en curso con el registro cerrado.
+- **FR-028**: Cualquier ruta MUST poder terminar en la inscripción por chat que ya existe (nombre y
+  consentimiento). La persona queda registrada con el mismo registro de producción y atribuida a
+  la campaña y variante de origen, si las hay.
 
 ### Key Entities
 
-- **Campaña**: pertenece a un evento. Nombre, código público, estado (Borrador, En revisión, Con
-  hallazgos, Lista, Publicada, Pausada, Archivada), versión vigente, versión publicada y mapeo de
-  opciones a días.
-- **Versión de campaña**: número consecutivo dentro de la campaña, localizador del archivo, huella,
-  tamaño, autor y fecha. Inmutable.
-- **Revisión**: una por cada versión revisada. Estado (En curso, Sin hallazgos, Con hallazgos, No
-  disponible, Desactualizada), huella de los datos del evento usados y hallazgos.
-- **Hallazgo**: tipo, severidad, fragmento, valor esperado, corrección sugerida y estado (Abierto,
-  Descartado con motivo y autor, Resuelto por una versión nueva).
-- **Atribución de registro**: vincula el registro de un asistente con la campaña, la versión y
-  las UTM de origen.
-- **Visita de campaña**: contador por campaña y día para el embudo. No guarda datos personales.
+- **Campaña**: pertenece a un evento y, opcionalmente, a un día. Nombre, estado (activa o
+  archivada) y variantes.
+- **Variante**: pertenece a una campaña. Nombre, código, estado (Borrador, En revisión, Con
+  hallazgos, Lista, Aprobada, Archivada), versión vigente, versión aprobada y mapeo de opciones a
+  días.
+- **Versión**: número consecutivo dentro de la variante, localizador del archivo, huella, tamaño,
+  autor y fecha. Inmutable.
+- **Revisión**: una por pasada sobre una versión. Estado, huella de los datos del evento usados y
+  hallazgos.
+- **Hallazgo**: tipo, severidad, origen (determinista o IA), fragmento, valor esperado, sugerencia y
+  estado (abierto, descartado con motivo y autor, o resuelto por una versión nueva).
+- **Atribución**: vincula un asistente con la campaña, la variante, la versión y las UTM. Marca si
+  es la primera y si llegó desde una variante archivada.
+- **Enlace de WhatsApp de campaña**: saludo editable y código de la campaña o variante; lo genera
+  la consola.
+- **Ruta del bot de campaña**: las respuestas del bot que pertenecen a una campaña (en lugar de al
+  evento), con su punto de entrada, activa o en borrador. Reutiliza el modelo de flujos que ya
+  existe.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: Marketing publica una campaña nueva, desde la subida del HTML hasta tener la URL en
-  la mano, en menos de 5 minutos y sin ayuda técnica.
-- **SC-002**: El 100 % de las incongruencias entre día de la semana y fecha, y de las fechas fuera
-  del evento, en el conjunto de prueba (las dos landings de RENASER WEEK y tres casos sembrados) se
-  detectan antes de publicar.
-- **SC-003**: Ninguna campaña se publica con un hallazgo bloqueante abierto que no tenga su
-  descarte registrado en la auditoría.
-- **SC-004**: La landing publicada abre en un móvil con 4G en menos de 3 segundos y el formulario
-  se puede usar sin zoom en pantallas de 360 px de ancho.
-- **SC-005**: El 100 % de los registros hechos por la URL de una campaña aparecen atribuidos a esa
-  campaña en su ficha y en el tablero.
-- **SC-006**: Las landings que ya estaban publicadas antes de esta funcionalidad siguen registrando
-  sin cambios. El test de contrato del registro y del texto del bot sigue en verde.
+- **SC-001**: Marketing pasa de subir el HTML a tener el HTML final descargado en menos de 5
+  minutos, sin ayuda técnica.
+- **SC-002**: En el conjunto de prueba (las dos landings de RENASER WEEK y tres casos sembrados),
+  se detecta el 100 % de las incongruencias de día de la semana, fecha fuera del evento y año antes
+  de aprobar.
+- **SC-003**: Ninguna versión se aprueba con un hallazgo bloqueante abierto sin su descarte en la
+  auditoría.
+- **SC-004**: El HTML final se usa sin zoom en pantallas de 360 px y registra desde un origen
+  autorizado en el primer intento.
+- **SC-005**: El 100 % de los registros hechos con un HTML final quedan atribuidos a su variante en
+  la ficha y en el tablero.
+- **SC-006**: Las landings publicadas antes de esta funcionalidad siguen registrando sin cambios, y
+  el test de contrato del registro y del texto del bot sigue en verde.
+- **SC-007**: Marketing crea o cambia la ruta del bot de una campaña desde la consola en menos de
+  10 minutos, y el cambio se ve en el siguiente mensaje sin desplegar ni aprobar nada en Meta.
+- **SC-008**: Una persona que llega por el enlace de una campaña sin estar registrada puede quedar
+  inscrita desde el chat en 3 mensajes o menos (nombre, aceptación y confirmación).
 
 ## Assumptions
 
-- Cada campaña pertenece a un solo evento (decidido el 30/09/2026). Las opciones del selector se
-  mapean a los días de ese evento. Una landing que junte varios eventos, como RENASER WEEK con
-  cuatro eventos, se resuelve con una campaña por evento o se deja para más adelante.
-- El HTML se guarda en almacenamiento de objetos (decidido el 30/09/2026) y en local se usa una
+- **RENASER WEEK** se modela como un evento con varios días y una campaña por día, no como un
+  evento por día (decidido el 30/09/2026).
+- **Sin URL pública por ahora** (decidido el 30/09/2026). El CRM entrega el HTML final y el
+  despliegue en un dominio se hace después, en otra funcionalidad. Ese dominio se añadirá a los
+  orígenes permitidos del CRM para que el registro funcione.
+- El HTML se guarda en almacenamiento de objetos (decidido el 30/09/2026). En local se usa una
   implementación falsa sobre disco.
-- Solo el equipo con la clave del panel gestiona campañas. No hay roles nuevos.
-- La URL pública vive en el mismo dominio del CRM (hoy `crm.23-21-173-90.sslip.io`, mañana
-  `eventos.renaser.pe`), así que el registro no necesita CORS.
+- Solo gestiona campañas el equipo con la clave del panel. No hay roles nuevos.
 - El agente de revisión usa el mismo servicio de agentes y el mismo modelo que ya están en
   producción, y queda trazado igual que los demás.
-- El texto `Hola, quiero mi entrada (<slug>)` y el registro de asistentes existente no cambian. Los
-  campos nuevos del registro son opcionales.
-- Quedan fuera: editar el HTML dentro de la consola, generar landings con IA, pruebas A/B con
-  reparto automático de tráfico y publicar anuncios en Meta desde el CRM.
+- El texto `Hola, quiero mi entrada (<slug>)` y el registro de asistentes existente no cambian.
+  Los campos nuevos son opcionales.
+- Como el CRM no sirve la landing, **no se cuentan visitas**. El embudo empieza en «registros».
+- La ruta de campaña reutiliza los flujos por evento que ya existen (respuestas encadenadas y
+  editor de `/bot`). No se usan plantillas ni WhatsApp Flows de Meta: todo son mensajes de sesión,
+  dentro de la ventana de 24 h.
+- Quedan fuera: servir la landing desde el CRM o desde un dominio, editar el HTML en la consola,
+  generar landings con IA, repartir tráfico A/B automáticamente y publicar anuncios en Meta.
