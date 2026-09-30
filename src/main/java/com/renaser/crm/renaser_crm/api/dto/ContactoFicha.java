@@ -17,7 +17,7 @@ import java.util.UUID;
  *                        se inscribió
  * @param baja            pidió no recibir más mensajes (supresión por teléfono o asistente en BAJA)
  * @param linea           la historia de la persona, de lo más reciente a lo más antiguo
- * @param origenes        de qué campaña, variante y versión vino cada inscripción, con sus UTM
+ * @param atribuciones    de qué campaña, variante y versión vino cada inscripción, con sus UTM
  *                        (specs/001-campanas-landing-html, US4 esc. 1); vacía si nunca llegó por una
  */
 public record ContactoFicha(UUID id, String telefono, String telefonoEnmascarado, String nombre,
@@ -26,7 +26,7 @@ public record ContactoFicha(UUID id, String telefono, String telefonoEnmascarado
                             List<Inscripcion> inscripciones, List<Interes> interes,
                             Conversacion conversacion, List<MensajeCorto> ultimosMensajes,
                             List<String> etiquetas, List<Nota> notas, List<Evento> linea,
-                            List<Origen> origenes) {
+                            List<Atribucion> atribuciones) {
 
     /**
      * Una atribución a campaña: por dónde llegó a una inscripción.
@@ -38,7 +38,7 @@ public record ContactoFicha(UUID id, String telefono, String telefonoEnmascarado
      * @param primera        la primera atribución de ese asistente: la que cuenta en el embudo
      * @param desdeArchivada se registró con el HTML de una variante ya archivada
      */
-    public record Origen(UUID asistenteId, UUID eventoId, String evento, UUID campanaId, String campana,
+    public record Atribucion(UUID asistenteId, UUID eventoId, String evento, UUID campanaId, String campana,
                          UUID varianteId, String variante, Integer version, String canal,
                          java.util.Map<String, String> utm, boolean primera, boolean desdeArchivada,
                          Instant creadoEn) {

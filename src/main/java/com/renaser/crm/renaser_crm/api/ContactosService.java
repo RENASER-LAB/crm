@@ -256,7 +256,7 @@ public class ContactosService {
                 email, consentimientos.isEmpty() ? null : consentimientos.getFirst().canalOrigen(), p.baja(),
                 bajaDesde, cons, inscripciones, interes, conversacion, ultimos, p.etiquetas(),
                 notas.stream().map(n -> new ContactoFicha.Nota(n.id(), n.texto(), n.autor(), n.creadoEn())).toList(),
-                linea, origenes(ids, porId, eventos));
+                linea, atribuciones(ids, porId, eventos));
     }
 
     /**
@@ -265,7 +265,7 @@ public class ContactosService {
      * <p>Con SQL, como el resto de la ficha ({@link ContactoLector}): {@code api} no puede depender
      * de las entidades de {@code campanas}. Las columnas son las de V17.
      */
-    private List<ContactoFicha.Origen> origenes(List<UUID> asistentes, Map<UUID, ContactoLector.AsistenteFila> porId,
+    private List<ContactoFicha.Atribucion> atribuciones(List<UUID> asistentes, Map<UUID, ContactoLector.AsistenteFila> porId,
                                                 Map<UUID, String> eventos) {
         if (asistentes.isEmpty()) {
             return List.of();
@@ -285,7 +285,7 @@ public class ContactosService {
                     UUID eventoId = a == null ? null : a.eventoId();
                     java.sql.Timestamp creado = rs.getTimestamp("creado_en");
                     Number version = (Number) rs.getObject("version_numero");
-                    return new ContactoFicha.Origen(asistenteId, eventoId, eventoId == null ? null : eventos.get(eventoId),
+                    return new ContactoFicha.Atribucion(asistenteId, eventoId, eventoId == null ? null : eventos.get(eventoId),
                             rs.getObject("campana_id", UUID.class), rs.getString("campana"),
                             rs.getObject("variante_id", UUID.class), rs.getString("variante"),
                             version == null ? null : version.intValue(), rs.getString("canal"), utm(rs.getString("utm")),

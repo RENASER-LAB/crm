@@ -162,10 +162,12 @@ class IntakeContratoCampanaTest extends PruebaDeIntegracion {
 
         mvc.perform(get("/api/admin/contactos/" + asistente))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.origenes[0].campana").value("Riqueza"))
-                .andExpect(jsonPath("$.origenes[0].variante").value("Verde"))
-                .andExpect(jsonPath("$.origenes[0].version").value(2))
-                .andExpect(jsonPath("$.origenes[0].canal").value("LANDING"))
-                .andExpect(jsonPath("$.origenes[0].utm.utm_content").value("verde"));
+                .andExpect(jsonPath("$.atribuciones[0].campana").value("Riqueza"))
+                .andExpect(jsonPath("$.atribuciones[0].variante").value("Verde"))
+                .andExpect(jsonPath("$.atribuciones[0].version").value(2))
+                .andExpect(jsonPath("$.atribuciones[0].canal").value("LANDING"))
+                .andExpect(jsonPath("$.atribuciones[0].utm.utm_content").value("verde"))
+                .andExpect(jsonPath("$.atribuciones[0].primera").value(true))
+                .andExpect(jsonPath("$.atribuciones[0].creadoEn").isString());
     }
 }
