@@ -198,37 +198,37 @@ tres carriles.
 
 ### Bot (carril BOT)
 
-- [ ] T039 [US4] [BOT] `J/attendee/RespuestaDelBot.java` + `RespuestasDelBot.java`: columna
+- [x] T039 [US4] [BOT] `J/attendee/RespuestaDelBot.java` + `RespuestasDelBot.java`: columna
   `campana_id`; `deEvento`, `entradasDeEvento` y `generales` filtran `campana_id IS NULL`;
   nuevos `deCampana(id)` y `entradasDeCampana(id)`; `copiarDelEvento(campanaId)` crea borradores.
   Test de regresión: una respuesta de campaña nunca aparece en las consultas del evento
-- [ ] T040 [US4] [BOT] `J/api/BotAdminController.java`: `campanaId` opcional en `GET/POST
+- [x] T040 [US4] [BOT] `J/api/BotAdminController.java`: `campanaId` opcional en `GET/POST
   /respuestas` (el backend fija `evento_id` = el evento de la campaña), y `PUT
   /campanas/{id}/ruta` (409 si no hay ninguna entrada activa) y `POST
   /campanas/{id}/ruta/copiar-del-evento`, con sus auditorías
-- [ ] T041 [US4] [BOT] `J/campanas/aplicacion/OrigenDelContactoDb.java` implementa
+- [x] T041 [US4] [BOT] `J/campanas/aplicacion/OrigenDelContactoDb.java` implementa
   `OrigenDelContacto` con `JdbcClient`, en el orden `CODIGO` → `ATRIBUCION` → `REGISTRO` (evento
   próximo) → `INTERESADO` con campaña → `RECORRIDO` de las últimas 24 h con campaña. Solo actúa
   con `renaser.campanas.bot=true`. Incluye test
-- [ ] T042 [US4] [BOT] `J/agentclient/application/EntradaPorCampana.java` + enganche en
+- [x] T042 [US4] [BOT] `J/agentclient/application/EntradaPorCampana.java` + enganche en
   `PuenteAgente.alRecibirMensaje`, después de `InscripcionPorWhatsApp` y antes de `MenuDelBot`.
   Con código `(c:…)`:
   - interesado con campaña y variante (`Interesados` + columnas);
   - recorrido `CAMPANA_ENTRADA` con campaña y variante;
   - entradas de la ruta si `ruta_activa`; si no, la tarjeta del evento (`MenuDelBot.enviarTarjeta`).
-- [ ] T043 [US4] [BOT] `J/agentclient/application/MenuDelBot.java`, sin código y con
+- [x] T043 [US4] [BOT] `J/agentclient/application/MenuDelBot.java`, sin código y con
   `renaser.campanas.bot=true`:
   - `respuestaPara` busca primero en la ruta de la campaña de origen;
   - un saludo con campaña y ruta activa manda las entradas de la ruta;
   - un saludo sin ningún origen ni evento manda `PROXIMOS_EVENTOS` y anota `PROXIMOS_OFRECIDOS`.
 
   Con el interruptor apagado, nada de esto se consulta
-- [ ] T044 [US4] [BOT] `J/intake/InscripcionPorWhatsApp.java`: `atender` acepta un origen
+- [x] T044 [US4] [BOT] `J/intake/InscripcionPorWhatsApp.java`: `atender` acepta un origen
   opcional (campaña, variante, día) que se guarda en `inscripcion_chat`; `inscribir` manda
   `dias=[día]` si lo hay y el `canal=WHATSAPP` con el código a `SolicitudIntake`, para que la
   atribución salga sola. `MenuDelBot.inscribir` pasa el origen cuando el botón viene de una ruta
   de campaña
-- [ ] T045 [US4] [BOT] `T/agentclient/ContratoTextoBotTest.java`: `(slug)` sigue igual, `(c:…)`
+- [x] T045 [US4] [BOT] `T/agentclient/ContratoTextoBotTest.java`: `(slug)` sigue igual, `(c:…)`
   entra en la campaña, ambos sufijos → gana el slug, mayúsculas, código desconocido → flujo
   normal. `T/agentclient/RutaDeCampanaIT.java`: persona atribuida → ruta de campaña; sin rastro →
   próximos eventos (sin eventos pasados); interruptor apagado → las mismas respuestas que antes
