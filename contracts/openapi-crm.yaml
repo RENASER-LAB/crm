@@ -82,7 +82,133 @@ paths:
                 staffUsuario: { type: string }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ScanResult' } } } }
+  # --- Campañas (specs/001-campanas-landing-html). Detrás de basic_auth y de renaser.gestion-eventos. ---
+  /api/admin/eventos/{eventoId}/campanas:
+    parameters: [{ $ref: '#/components/parameters/EventoId' }]
+    get:
+      summary: Campañas del evento con sus variantes (resumen)
+      responses: { '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Campana' } } } } } }
+    post:
+      summary: Crear campaña
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaGuardar' } } } }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } }
+        '409': { description: Nombre repetido en el evento }
+        '422': { description: diaEventoId no es de este evento }
+  /api/admin/campanas/{campanaId}:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get: { responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } } } }
+    put:
+      summary: Editar nombre, día y saludo de WhatsApp
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaGuardar' } } } }
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } } }
+  /api/admin/campanas/{campanaId}/archivar:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    post: { responses: { '200': { description: Archivada (sus variantes también) } } }
+  /api/admin/campanas/{campanaId}/ruta:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Encender o apagar la ruta del bot propia de la campaña
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [activa], properties: { activa: { type: boolean } } } } } }
+      responses:
+        '200': { description: OK }
+        '409': { description: 'No hay ninguna respuesta de entrada (inicio) activa en la ruta' }
+  /api/admin/campanas/{campanaId}/ruta/copiar-del-evento:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    post:
+      summary: Copia las respuestas del evento a la campaña como borradores
+      responses: { '201': { description: Copiadas (n) } }
+  /api/admin/campanas/{campanaId}/variantes:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [nombre], properties: { nombre: { type: string, maxLength: 80 }, saludoWa: { type: string, nullable: true } } } } } }
+      responses: { '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VarianteDetalle' } } } } }
+  /api/admin/variantes/{varianteId}:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    get:
+      summary: Detalle con versiones, revisión, hallazgos, mapeo, días del evento y estado derivado
+      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VarianteDetalle' } } } } }
+    put:
+      requestBody: { content: { application/json: { schema: { type: object, properties: { nombre: { type: string }, saludoWa: { type: string, nullable: true } } } } } }
+      responses: { '200': { description: OK } }
+  /api/admin/variantes/{varianteId}/archivar:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    post: { responses: { '200': { description: OK } } }
+  /api/admin/variantes/{varianteId}/duplicar:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [campanaId, nombre], properties: { campanaId: { type: string, format: uuid }, nombre: { type: string } } } } } }
+      responses: { '201': { description: 'Copia con v1 = HTML vigente del origen; sin descartes ni mapeo', content: { application/json: { schema: { $ref: '#/components/schemas/VarianteDetalle' } } } } }
+  /api/admin/variantes/{varianteId}/versiones:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    post:
+      summary: Subir HTML (multipart, campo archivo). Lanza la revisión
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [archivo], properties: { archivo: { type: string, format: binary } } } } } }
+      responses:
+        '201': { description: Versión nueva }
+        '200': { description: 'Mismo sha que la vigente: sinCambios=true' }
+        '413': { description: Más de 5 MB }
+        '415': { description: No es HTML }
+        '502': { description: El almacén no respondió; nada cambió }
+  /api/admin/variantes/{varianteId}/versiones/{numero}/vista-previa:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }, { name: numero, in: path, required: true, schema: { type: integer } }]
+    get:
+      summary: 'HTML montado en modo vista previa (sin POST), para iframe srcdoc sandbox sin allow-same-origin'
+      responses: { '200': { description: 'text/plain; charset=utf-8 + Content-Disposition: attachment' } }
+  /api/admin/variantes/{varianteId}/revisiones:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    post: { summary: Relanzar la revisión de la vigente, responses: { '202': { description: En curso } } }
+  /api/admin/hallazgos/{hallazgoId}/descartar:
+    parameters: [{ name: hallazgoId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [motivo], properties: { motivo: { type: string, minLength: 5, maxLength: 500 } } } } } }
+      responses: { '200': { description: OK }, '409': { description: Ya no está abierto } }
+  /api/admin/variantes/{varianteId}/mapeo:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    put:
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [opciones], properties: { opciones: { type: array, items: { $ref: '#/components/schemas/OpcionMapeo' } } } } } } }
+      responses: { '200': { description: OK }, '422': { description: Día ajeno al evento u opción que no está en el HTML vigente } }
+  /api/admin/variantes/{varianteId}/aprobar:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    post:
+      requestBody: { content: { application/json: { schema: { type: object, properties: { confirmoRevisionManual: { type: boolean, default: false } } } } } }
+      responses:
+        '200': { description: Aprobada, content: { application/json: { schema: { $ref: '#/components/schemas/Aprobacion' } } } }
+        '409':
+          description: Bloqueada
+          content:
+            application/problem+json:
+              schema:
+                type: object
+                properties:
+                  motivos: { type: array, items: { type: string, enum: [SIN_VERSION, REVISION_EN_CURSO, REVISION_DESACTUALIZADA, HALLAZGOS_ABIERTOS, MAPEO_INCOMPLETO, FALTA_CONFIRMACION_MANUAL, ARCHIVADA] } }
+  /api/admin/variantes/{varianteId}/html-final:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    get:
+      summary: Descarga el HTML final de la versión APROBADA (reproducible byte a byte)
+      responses:
+        '200': { description: 'text/html; Content-Disposition: attachment; filename="<campaña>-<variante>-v<n>.html"' }
+        '409': { description: No hay versión aprobada }
+  /api/admin/campanas/{campanaId}/embudo:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: Por campaña y por variante
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { $ref: '#/components/schemas/Embudo' }
+                  porVariante: { type: array, items: { allOf: [{ $ref: '#/components/schemas/Embudo' }, { type: object, properties: { varianteId: { type: string, format: uuid }, nombre: { type: string } } }] } }
+                  bot: { type: object, properties: { entradas: { type: integer }, inscritosPorChat: { type: integer } } }
 components:
+  parameters:
+    EventoId: { name: eventoId, in: path, required: true, schema: { type: string, format: uuid } }
+    CampanaId: { name: campanaId, in: path, required: true, schema: { type: string, format: uuid } }
+    VarianteId: { name: varianteId, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
     Estado: { type: string, enum: [REGISTRADO, CONFIRMADO, ASISTIO, RESPONDIO, CANCELADO, NO_SHOW, BAJA] }
     ErrorCode:
@@ -108,7 +234,14 @@ components:
             canalOrigen: { type: string, enum: [LANDING, CTWA, IMPORTACION] }
         origen:
           type: object
-          properties: { utm_source: { type: string }, ctwa_clid: { type: string, nullable: true } }
+          description: Todo opcional. campana/campana_version los pone el HTML final de una variante (spec 001); un código desconocido se ignora
+          properties:
+            utm_source: { type: string }
+            ctwa_clid: { type: string, nullable: true }
+            utm_campaign: { type: string, nullable: true }
+            utm_content: { type: string, nullable: true }
+            campana: { type: string, nullable: true, description: código de variante o campaña }
+            campana_version: { type: integer, nullable: true }
     IntakeResponse:
       type: object
       properties:
@@ -171,3 +304,93 @@ components:
         noShow: { type: integer }
         respondieron: { type: integer }
         porDia: { type: array, items: { type: object, properties: { diaEventoId: { type: string }, fecha: { type: string, format: date }, inscritos: { type: integer }, escaneados: { type: integer } } } }
+    # --- Campañas ---
+    CampanaGuardar:
+      type: object
+      required: [nombre]
+      properties:
+        nombre: { type: string, maxLength: 120 }
+        diaEventoId: { type: string, format: uuid, nullable: true }
+        saludoWa: { type: string, nullable: true, maxLength: 200 }
+    Campana:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        eventoId: { type: string, format: uuid }
+        diaEventoId: { type: string, format: uuid, nullable: true }
+        nombre: { type: string }
+        codigo: { type: string }
+        estado: { type: string, enum: [ACTIVA, ARCHIVADA] }
+        rutaActiva: { type: boolean }
+        rutaRespuestas: { type: integer }
+        inscripcionWhatsappDelEvento: { type: boolean, description: si es false, «Inscribirme» del bot manda el enlace en vez del mini formulario }
+        saludoWa: { type: string, nullable: true }
+        variantes: { type: array, items: { $ref: '#/components/schemas/VarianteResumen' } }
+    VarianteResumen:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        nombre: { type: string }
+        codigo: { type: string }
+        estado: { type: string, enum: [ACTIVA, ARCHIVADA] }
+        etiqueta: { type: string, description: estado derivado (data-model) }
+        versionVigente: { type: integer, nullable: true }
+        versionAprobada: { type: integer, nullable: true }
+        hallazgosAbiertos: { type: integer }
+        saludoWa: { type: string, nullable: true }
+    VarianteDetalle:
+      allOf:
+        - $ref: '#/components/schemas/VarianteResumen'
+        - type: object
+          properties:
+            campanaId: { type: string, format: uuid }
+            sinCambios: { type: boolean }
+            endpointRegistro: { type: string }
+            versiones: { type: array, items: { type: object, properties: { numero: { type: integer }, bytes: { type: integer }, sha256: { type: string }, subidoPor: { type: string }, subidoEn: { type: string, format: date-time } } } }
+            revision:
+              type: object
+              nullable: true
+              properties:
+                estado: { type: string, enum: [EN_CURSO, SIN_HALLAZGOS, CON_HALLAZGOS, NO_DISPONIBLE, DESACTUALIZADA] }
+                version: { type: integer }
+                motor: { type: string }
+                error: { type: string, nullable: true }
+                hallazgos: { type: array, items: { $ref: '#/components/schemas/Hallazgo' } }
+            opciones: { type: array, items: { type: string } }
+            mapeo: { type: array, items: { $ref: '#/components/schemas/OpcionMapeo' } }
+            diasEvento: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, fecha: { type: string, format: date }, inicio: { type: string } } } }
+    Hallazgo:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string }
+        severidad: { type: string, enum: [BLOQUEANTE, AVISO] }
+        origen: { type: string, enum: [DETERMINISTA, IA] }
+        fragmento: { type: string }
+        esperado: { type: string }
+        sugerencia: { type: string }
+        estado: { type: string, enum: [ABIERTO, DESCARTADO, RESUELTO] }
+        motivoDescarte: { type: string, nullable: true }
+    OpcionMapeo:
+      type: object
+      required: [etiqueta]
+      properties:
+        etiqueta: { type: string }
+        diaEventoId: { type: string, format: uuid, nullable: true }
+        confirmado: { type: boolean }
+        confianza: { type: number, nullable: true }
+    Aprobacion:
+      type: object
+      properties:
+        varianteId: { type: string, format: uuid }
+        version: { type: integer }
+        endpointRegistro: { type: string, example: 'https://crm.renaser.pe/api/intake' }
+        descarga: { type: string, example: '/api/admin/variantes/{id}/html-final' }
+        corsRecordatorio: { type: string, example: 'Añade el dominio donde publiques este HTML a CORS_ORIGENES' }
+    Embudo:
+      type: object
+      properties:
+        registros: { type: integer }
+        pidioEntrada: { type: integer }
+        confirmados: { type: integer }
+        asistieron: { type: integer }

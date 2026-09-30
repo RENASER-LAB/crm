@@ -247,11 +247,11 @@ tres carriles.
 
 ## Phase 7: Polish (el orquestador, tras fusionar los carriles)
 
-- [ ] T049 Fusionar `contracts/campanas-api.yaml` en `contracts/openapi-crm.yaml`
+- [x] T049 Fusionar `contracts/campanas-api.yaml` en `contracts/openapi-crm.yaml`
 - [ ] T050 [P] `J/campanas/README.md` (dueños, puertos, cómo añadir un detector),
   `docs/20-plan-mejora-crm-y-landings.md` (sección Campañas) y `docs/bitacora.md` (agente
   `revisar_landing`)
-- [ ] T051 `./mvnw verify`, `npm --prefix crm-ui test -- --watch=false`,
+- [x] T051 `./mvnw verify`, `npm --prefix crm-ui test -- --watch=false`,
   `npm --prefix crm-ui run build` y `uv run pytest -q` en verde
 - [ ] T052 Recorrer `quickstart.md` §1–§7 en local y anotar el resultado
 
