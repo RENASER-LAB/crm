@@ -148,7 +148,7 @@ public class MontadorLanding {
                     + "Vista previa sin el guion de registro: falta static/landing/registro.js en el CRM.</div>\n";
         }
         return "<style>" + guion.get().css() + "</style>\n"
-                + "<script>" + seguroEnScript(guion.get().js()) + "\n"
+                + "<script>" + codigoSeguroEnScript(guion.get().js()) + "\n"
                 + "RenaserRegistro.iniciarRegistro(" + seguroEnScript(configJson(entrada)) + ");</script>\n";
     }
 
@@ -182,8 +182,24 @@ public class MontadorLanding {
         return json.writeValueAsString(config);
     }
 
-    /** Un {@code </script>} dentro de un texto cerraría el bloque antes de tiempo. {@code <\/} es lo mismo en JS. */
+    /**
+     * Para el JSON de configuración: solo lleva cadenas, y dentro de una cadena {@code <\/} es lo
+     * mismo que {@code </}. Así un {@code </script>} en una etiqueta del selector no cierra el bloque.
+     */
     static String seguroEnScript(String texto) {
         return texto.replace("</", "<\\/");
+    }
+
+    private static final java.util.regex.Pattern CIERRE_SCRIPT =
+            java.util.regex.Pattern.compile("</(script)", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Para el código de {@code registro.js}: aquí <b>no</b> se puede escapar todo {@code </}. El
+     * guion minificado trae expresiones regulares como {@code /</g} (la de escapar HTML), y
+     * convertirla en {@code /<\/g} deja la regex sin cerrar: el guion entero no carga y el
+     * formulario queda sin conectar. Solo {@code </script} cierra el bloque, así que solo eso.
+     */
+    public static String codigoSeguroEnScript(String codigo) {
+        return CIERRE_SCRIPT.matcher(codigo).replaceAll("<\\\\/$1");
     }
 }

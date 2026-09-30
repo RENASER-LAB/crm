@@ -136,4 +136,12 @@ class MontadorLandingTest {
         assertThat(sinGuion.montar(new MontadorLanding.Entrada(entrada.html(), Modo.VISTA_PREVIA, sesiones(),
                 "7k2m9qxa", 1, CONFIG))).contains("Vista previa sin el guion de registro").doesNotContain("<script>");
     }
+
+    @Test
+    @DisplayName("el codigo del guion conserva sus regex con </ y solo escapa </script (bug visto en la prueba local)")
+    void codigoDelGuion() {
+        String escaparHtml = "t.replace(/&/g,\"&amp;\").replace(/</g,\"&lt;\")";
+        assertThat(MontadorLanding.codigoSeguroEnScript(escaparHtml)).isEqualTo(escaparHtml);
+        assertThat(MontadorLanding.codigoSeguroEnScript("var s='</SCRIPT>';")).isEqualTo("var s='<\\/SCRIPT>';");
+    }
 }
