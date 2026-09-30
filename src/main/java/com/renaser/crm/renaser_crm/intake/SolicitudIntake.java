@@ -7,14 +7,25 @@ import java.util.List;
 /**
  * Entrada del registro, ya desacoplada del JSON de la API.
  *
- * @param dias fechas a las que se inscribe; vacío = todos los días abiertos del evento
+ * @param dias        fechas a las que se inscribe; vacío = todos los días abiertos del evento
+ * @param campana     código de variante o de campaña (HTML final u origen que encontró el bot);
+ *                    opcional, y uno desconocido no impide el registro
+ * @param campanaVersion versión del HTML final, si viene de la landing
  */
 public record SolicitudIntake(String eventoSlug, String nombre, String telefono, String email,
                               List<LocalDate> dias, DatosConsentimiento consentimiento,
-                              String utmSource, String ctwaClid) {
+                              String utmSource, String ctwaClid, String utmCampaign, String utmContent,
+                              String campana, Integer campanaVersion) {
 
     public SolicitudIntake {
         dias = dias == null ? List.of() : List.copyOf(dias);
+    }
+
+    /** La forma de siempre, sin campaña: las landings y la inscripción por chat anteriores. */
+    public SolicitudIntake(String eventoSlug, String nombre, String telefono, String email,
+                           List<LocalDate> dias, DatosConsentimiento consentimiento,
+                           String utmSource, String ctwaClid) {
+        this(eventoSlug, nombre, telefono, email, dias, consentimiento, utmSource, ctwaClid, null, null, null, null);
     }
 
     public record DatosConsentimiento(boolean aceptado, String textoVersion, String textoAceptado,
