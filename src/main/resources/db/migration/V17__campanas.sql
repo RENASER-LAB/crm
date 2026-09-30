@@ -37,6 +37,9 @@ CREATE TABLE campana_variante (
     version_aprobada integer,
     -- [{"etiqueta":"…","diaEventoId":"…","confirmado":true,"confianza":1.0}]
     mapeo            text NOT NULL DEFAULT '[]',
+    -- Foto del mapeo en el momento de aprobar: el HTML final de la aprobada no cambia aunque luego
+    -- se reconfirme el mapeo para una versión más nueva.
+    mapeo_aprobado   text,
     saludo_wa        text,
     duplicada_de     uuid REFERENCES campana_variante (id),
     creado_por       text NOT NULL,

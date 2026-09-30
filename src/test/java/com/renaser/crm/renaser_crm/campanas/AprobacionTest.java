@@ -148,6 +148,24 @@ class AprobacionTest extends PruebaDeCampanas {
     }
 
     @Test
+    @DisplayName("reconfirmar el mapeo para una v2 sin aprobar no cambia el HTML final de la v1 aprobada")
+    void mapeoAprobadoCongelado() throws Exception {
+        UUID variante = varianteRevisada();
+        confirmarMapeo(variante);
+        postJson(aprobar(variante, true), "{\"confirmoRevisionManual\":true}").andExpect(status().isOk());
+        byte[] antes = descargar(variante);
+
+        subir(variante, "hero-v2.html", landing("RENASER WEEK · Miércoles 16 · v2", V16, V19))
+                .andExpect(status().isCreated());
+        putJson("/api/admin/variantes/" + variante + "/mapeo", "{\"opciones\":["
+                + "{\"etiqueta\":\"" + V16 + "\",\"diaEventoId\":\"" + dia(16).getId() + "\"},"
+                + "{\"etiqueta\":\"" + V19 + "\",\"diaEventoId\":\"" + dia(18).getId() + "\"}]}")
+                .andExpect(status().isOk());
+
+        assertThat(descargar(variante)).isEqualTo(antes);
+    }
+
+    @Test
     @DisplayName("sin version aprobada no hay HTML final (409); sin selector, el registro va al dia de la campaña")
     void sinSelector() throws Exception {
         Evento week = crearSemana("renaser-week");

@@ -46,6 +46,10 @@ public class Variante extends EntidadBase {
     @Column(nullable = false)
     private String mapeo;
 
+    /** Copia del mapeo al aprobar: lo que usa el HTML final de la versión aprobada. */
+    @Column(name = "mapeo_aprobado")
+    private String mapeoAprobado;
+
     @Column(name = "saludo_wa")
     private String saludoWa;
 
@@ -102,6 +106,7 @@ public class Variante extends EntidadBase {
     public void aprobar(int numero, Instant ahora) {
         exigirActiva();
         this.versionAprobada = numero;
+        this.mapeoAprobado = this.mapeo;
         this.actualizadoEn = ahora;
     }
 
@@ -127,6 +132,9 @@ public class Variante extends EntidadBase {
     public Integer getVersionVigente() { return versionVigente; }
     public Integer getVersionAprobada() { return versionAprobada; }
     public String getMapeo() { return mapeo; }
+
+    /** El mapeo con el que se aprobó la versión aprobada; {@code null} si nunca se aprobó. */
+    public String getMapeoAprobado() { return mapeoAprobado; }
     public String getSaludoWa() { return saludoWa; }
     public UUID getDuplicadaDe() { return duplicadaDe; }
     public String getCreadoPor() { return creadoPor; }

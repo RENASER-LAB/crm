@@ -182,7 +182,8 @@ public class Aprobacion {
             Version version = versiones.findByVarianteIdAndNumero(varianteId, variante.getVersionAprobada()).orElseThrow();
             return new Preparado(version, variante, campana,
                     eventos.datos(campana.getEventoId()).conDiaCampana(campana.getDiaEventoId()),
-                    json.mapeo(variante.getMapeo()));
+                    json.mapeo(variante.getMapeoAprobado() != null ? variante.getMapeoAprobado()
+                            : variante.getMapeo()));
         });
         String html = new String(almacen.leer(p.version().getClaveObjeto()), StandardCharsets.UTF_8);
         String montado = montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.FINAL,
