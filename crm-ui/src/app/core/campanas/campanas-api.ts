@@ -541,3 +541,12 @@ export function guiaDe(v: VarianteDetalle, diaCampana: string | null): Guia {
     siguiente,
   };
 }
+
+/**
+ * «RENASER_WEEK_V8_Hero_Final (1).html» → «RENASER WEEK V8 Hero Final (1)»: el nombre de la landing
+ * cuando se sube con el atajo de la campaña, sin pedir nada más. Máximo 80 caracteres (V17).
+ */
+export function nombreDesdeArchivo(archivo: string): string {
+  const limpio = archivo.replace(/\.html?$/i, '').replace(/[_]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return (limpio || 'Landing').slice(0, 80);
+}

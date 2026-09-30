@@ -1,7 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
-import { ActivatedRoute, RouterLink } from '@angular/router';
-import { Campana, CampanaGuardar, CampanasApi, tonoDeEtiqueta } from '../../core/campanas/campanas-api';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import {
+  Campana,
+  CampanaGuardar,
+  CampanasApi,
+  errorDeArchivo,
+  errorDeSubida,
+  nombreDesdeArchivo,
+  tonoDeEtiqueta,
+} from '../../core/campanas/campanas-api';
 import { DiaDetalle, EventoDetalle, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
 import { formatoDia } from '../../shared/fechas';
 import { EmbudoCampanaVista } from './embudo-campana';
@@ -122,7 +130,19 @@ export function errorDeCampana(e: unknown, respaldo: string): string {
             </div>
           }
 
-          <ul class="variantes" aria-label="Variantes">
+          <!-- El camino corto: elegir el HTML y ver la vista previa. La variante se crea sola con el
+               nombre del archivo; «Añadir variante» queda para quien quiera nombrarla antes. -->
+          <label class="subir-rapido" [class.ocupado]="subiendoEn() === c.id">
+            <input type="file" accept=".html,.htm,text/html" (change)="subirRapido(c, $event)"
+                   [disabled]="ocupado() || subiendoEn() !== null" />
+            <span class="icono" aria-hidden="true">⬆</span>
+            <span>
+              <strong>{{ subiendoEn() === c.id ? 'Subiendo y revisando…' : 'Subir HTML y ver la vista previa' }}</strong>
+              <small class="muted">Elige el .html de la landing: se guarda en esta campaña y te lleva a verla en computadora y celular.</small>
+            </span>
+          </label>
+
+          <ul class="variantes" aria-label="Landings de esta campaña">
             @for (v of variantesActivas(c); track v.id) {
               <li>
                 <a class="variante" [routerLink]="['/variantes', v.id]">
@@ -132,18 +152,18 @@ export function errorDeCampana(e: unknown, respaldo: string): string {
                     {{ v.versionVigente ? 'v' + v.versionVigente : 'sin HTML' }}
                     @if (v.hallazgosAbiertos) { · {{ v.hallazgosAbiertos }} por revisar }
                   </small>
-                  <span class="ir" aria-hidden="true">›</span>
+                  <span class="ir">Ver vista previa ›</span>
                 </a>
               </li>
             } @empty {
-              <li class="muted ayuda">Sin variantes todavía. Crea una por cada landing (ej.: «Hero negro», «Verde»).</li>
+              <li class="muted ayuda">Todavía no hay landings. Sube el HTML con el botón de arriba.</li>
             }
           </ul>
           <form class="fila" (submit)="$event.preventDefault(); crearVariante(c)">
             <label class="campo">
               <span class="sr-only">Nombre de la nueva variante</span>
               <input [value]="nuevaVariante()[c.id] ?? ''" (input)="escribirVariante(c.id, valor($event))" maxlength="80"
-                     placeholder="Nueva variante, ej.: Verde" />
+                     placeholder="O crea una landing vacía con nombre, ej.: Verde" />
             </label>
             <button type="submit" [disabled]="!(nuevaVariante()[c.id] ?? '').trim() || ocupado()">+ Añadir variante</button>
           </form>
@@ -183,10 +203,24 @@ export function errorDeCampana(e: unknown, respaldo: string): string {
     .campana .cabecera { justify-content: flex-start; }
     .campana .cabecera .acciones { margin-left: auto; }
     .ruta { text-decoration: none; }
+    .subir-rapido {
+      position: relative; display: flex; align-items: center; gap: var(--e-3); margin: var(--e-3) 0;
+      padding: var(--e-4); border: 2px dashed var(--c-300); border-radius: var(--r-md); cursor: pointer;
+      background: var(--superficie-2);
+    }
+    .subir-rapido:hover, .subir-rapido:focus-within { border-color: var(--tinta); background: var(--superficie); }
+    .subir-rapido input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .subir-rapido.ocupado { opacity: 0.7; cursor: progress; }
+    .subir-rapido .icono {
+      display: inline-grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem;
+      border-radius: 50%; background: var(--tinta); color: var(--sobre-tinta); font-size: 1.1rem;
+    }
+    .subir-rapido strong { display: block; font-size: 1rem; }
+    .subir-rapido small { display: block; margin-top: 0.15rem; line-height: 1.35; }
     .variantes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .variante { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); padding: var(--e-3) var(--e-2); border-bottom: 1px solid var(--borde); color: inherit; text-decoration: none; }
     .variante:hover { background: var(--superficie-2); }
-    .variante .ir { margin-left: auto; color: var(--texto-sec); font-size: 1.25rem; }
+    .variante .ir { margin-left: auto; font-size: 0.8125rem; font-weight: 600; color: var(--texto); white-space: nowrap; }
     details summary { cursor: pointer; font-size: 0.875rem; font-weight: 600; }
     .extra { display: flex; flex-direction: column; gap: var(--e-5); margin-top: var(--e-3); }
     .archivadas { color: var(--texto-sec); font-size: 0.875rem; }
@@ -293,6 +327,38 @@ export class CampanasEvento {
       );
       return `«${c.nombre}» archivada.`;
     }, 'No se pudo archivar.');
+  }
+
+  /** La campaña donde se está subiendo un HTML con el atajo, para pintar «Subiendo…» solo ahí. */
+  protected readonly subiendoEn = signal<string | null>(null);
+  private readonly router = inject(Router);
+
+  /** Elegir el .html → variante con el nombre del archivo → subir → ir a su vista previa. */
+  protected async subirRapido(c: Campana, evento: Event): Promise<void> {
+    const entrada = evento.target as HTMLInputElement;
+    const archivo = entrada.files?.[0];
+    entrada.value = '';
+    if (!archivo) return;
+    const problema = errorDeArchivo(archivo);
+    if (problema) {
+      this.aviso.set({ texto: problema, malo: true });
+      return;
+    }
+    this.subiendoEn.set(c.id);
+    try {
+      const usados = new Set(c.variantes.map((v) => v.nombre.toLowerCase()));
+      const base = nombreDesdeArchivo(archivo.name);
+      let nombre = base;
+      for (let i = 2; usados.has(nombre.toLowerCase()); i++) nombre = `${base.slice(0, 74)} (${i})`;
+      const v = await this.api.crearVariante(c.id, { nombre });
+      this.campanas.update((l) => l.map((x) => (x.id === c.id ? { ...x, variantes: [...x.variantes, v] } : x)));
+      await this.api.subirVersion(v.id, archivo);
+      await this.router.navigate(['/variantes', v.id]);
+    } catch (e) {
+      this.aviso.set({ texto: errorDeSubida(e) ?? errorDeCampana(e, 'No se pudo subir el HTML.'), malo: true });
+    } finally {
+      this.subiendoEn.set(null);
+    }
   }
 
   protected async crearVariante(c: Campana): Promise<void> {

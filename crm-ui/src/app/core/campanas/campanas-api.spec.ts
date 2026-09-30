@@ -157,3 +157,12 @@ describe('utilidades de campañas', () => {
     expect(tamanoLegible(1_200_000)).toBe('1,1 MB');
   });
 });
+
+describe('nombreDesdeArchivo', () => {
+  it('quita la extensión y los guiones bajos', async () => {
+    const { nombreDesdeArchivo } = await import('./campanas-api');
+    expect(nombreDesdeArchivo('RENASER_WEEK_V8_Hero_Final (1).html')).toBe('RENASER WEEK V8 Hero Final (1)');
+    expect(nombreDesdeArchivo('.html')).toBe('Landing');
+    expect(nombreDesdeArchivo('a'.repeat(120) + '.htm').length).toBe(80);
+  });
+});
