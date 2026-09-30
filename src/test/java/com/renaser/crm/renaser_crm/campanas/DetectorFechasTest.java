@@ -109,8 +109,11 @@ class DetectorFechasTest {
 
         List<HallazgoPropuesto> h = revisar(Fixtures.landing("verde-v2.html"), evento);
 
-        assertThat(h).isNotEmpty().allMatch(x -> x.severidad() == Severidad.BLOQUEANTE);
-        assertThat(h).extracting(HallazgoPropuesto::fragmento).contains("MIÉ. 16", "Jueves 17");
+        // Las sesiones bloquean; una fecha suelta del mismo mes (el hero «16–19 septiembre») es aviso.
+        assertThat(h).filteredOn(x -> x.severidad() == Severidad.BLOQUEANTE)
+                .extracting(HallazgoPropuesto::fragmento).contains("MIÉ. 16", "Jueves 17");
+        assertThat(h).filteredOn(x -> x.severidad() == Severidad.AVISO)
+                .allMatch(x -> x.tipo() == Tipo.FECHA_FUERA_DEL_EVENTO);
     }
 
     @Test
@@ -130,5 +133,21 @@ class DetectorFechasTest {
         assertThat(detector.diaDeOpcion("Poder Creador — Sábado 19", evento))
                 .get().extracting(DatosEvento.Dia::fecha).isEqualTo(LocalDate.of(2026, 9, 19));
         assertThat(detector.diaDeOpcion("Sesión especial", evento)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("hero sin «de» y en otro mes: «16–19 SEPTIEMBRE» en un evento de octubre bloquea (visto en la prueba local)")
+    void heroDeOtroMes() {
+        DatosEvento octubre = Fixtures.semana("2026-10-14", "2026-10-15", "2026-10-16", "2026-10-17");
+
+        assertThat(revisar("<p>AREQUIPA · 16–19 SEPTIEMBRE</p>", octubre)).singleElement().satisfies(x -> {
+            assertThat(x.tipo()).isEqualTo(Tipo.MES_INCORRECTO);
+            assertThat(x.severidad()).isEqualTo(Severidad.BLOQUEANTE);
+            assertThat(x.fragmento()).isEqualTo("19 SEPTIEMBRE");
+        });
+        assertThat(revisar("<p>Solo el 19 SEP</p>", octubre)).extracting(HallazgoPropuesto::tipo)
+                .containsExactly(Tipo.MES_INCORRECTO);
+        // El mismo hero en su evento de septiembre no dice nada.
+        assertThat(revisar("<p>AREQUIPA · 16–19 SEPTIEMBRE</p>", Fixtures.renaserWeek())).isEmpty();
     }
 }

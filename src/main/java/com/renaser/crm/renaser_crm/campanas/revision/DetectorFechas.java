@@ -73,9 +73,12 @@ public class DetectorFechas implements DetectorIncongruencias {
     /** Con día de la semana: «jueves 17», «jue. 17 de septiembre de 2026». */
     private static final Pattern CON_DIA = Pattern.compile(
             "\\b" + DIA_SEMANA + "\\s+(?<n>\\d{1,2})\\b(?:\\s+(?:de\\s+)?" + MES + ANIO + ")?");
-    /** Sin día de la semana: «19 de septiembre», «19 de septiembre de 2026». */
+    /**
+     * Sin día de la semana: «19 de septiembre», «19 de septiembre de 2026» y también sin «de», que
+     * es como lo escriben los héroes de diseño: «16–19 SEPTIEMBRE», «19 SEP».
+     */
     private static final Pattern CON_MES = Pattern.compile(
-            "\\b(?<n>\\d{1,2})\\s+de\\s+" + MES + ANIO + "\\b");
+            "\\b(?<n>\\d{1,2})\\s+(?:de\\s+)?" + MES + ANIO + "\\b");
     /** Numérica: «19/09», «19/09/2026». */
     private static final Pattern NUMERICA = Pattern.compile(
             "\\b(?<n>\\d{1,2})/(?<m>\\d{1,2})(?:/(?<anio>20\\d{2}))?\\b");
@@ -202,6 +205,13 @@ public class DetectorFechas implements DetectorIncongruencias {
             salida.add(new HallazgoPropuesto(Tipo.DIA_SEMANA_INCORRECTO, Severidad.BLOQUEANTE, Origen.DETERMINISTA,
                     m.literal(), "El " + largo(f) + " es " + nombre(f.getDayOfWeek()),
                     sugerenciaDiaSemana(m, f, evento)));
+        } else if (evento.dia(f).isEmpty() && mesSinDias(f, evento)) {
+            // Un mes en el que el evento no tiene ningún día: casi siempre es la landing de otra
+            // edición («16–19 SEPTIEMBRE» en un evento de octubre). Bloquea; si es a propósito
+            // («inscripciones hasta el 30 de septiembre»), se descarta con motivo.
+            salida.add(new HallazgoPropuesto(Tipo.MES_INCORRECTO, Severidad.BLOQUEANTE, Origen.DETERMINISTA,
+                    m.literal(), "Los días del evento son " + diasDelEvento(evento),
+                    "Usa las fechas del evento; si esta fecha es a propósito, descártalo con el motivo"));
         } else if (evento.dia(f).isEmpty()) {
             salida.add(new HallazgoPropuesto(Tipo.FECHA_FUERA_DEL_EVENTO,
                     describeSesion ? Severidad.BLOQUEANTE : Severidad.AVISO, Origen.DETERMINISTA,
@@ -280,6 +290,11 @@ public class DetectorFechas implements DetectorIncongruencias {
         return String.join(", ", evento.dias().stream()
                 .map(d -> nombre(d.fecha().getDayOfWeek()) + " " + largo(d.fecha()))
                 .toList());
+    }
+
+    private static boolean mesSinDias(LocalDate f, DatosEvento evento) {
+        return evento.dias().stream().noneMatch(d -> d.fecha().getYear() == f.getYear()
+                && d.fecha().getMonth() == f.getMonth());
     }
 
     private static boolean solapa(List<int[]> ocupados, int inicio, int fin) {
