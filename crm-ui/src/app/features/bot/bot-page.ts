@@ -399,6 +399,9 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
       display: inline-flex; align-items: center; gap: var(--e-1);
       padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--c-100); font-size: 0.8125rem;
     }
+    /* El selector «Evento | Campaña»: el fondo de arriba pisaba el del chip activo global y dejaba
+       el texto blanco sobre gris claro, ilegible. */
+    .chip.activo { background: var(--tinta); border-color: var(--tinta); color: var(--sobre-tinta); }
     .chips.editable { align-items: center; padding: var(--e-1); border: 1px solid var(--c-300); border-radius: var(--r-sm); }
     .chips.editable .palabra { flex: 1 1 10rem; border: none; min-width: 0; padding: 0.3rem; }
     .quitar-chip { border: none; background: none; padding: 0 0.1rem; font-size: 0.75rem; line-height: 1; color: var(--texto-sec); }
