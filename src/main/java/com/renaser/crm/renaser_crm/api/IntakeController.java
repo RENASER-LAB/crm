@@ -114,6 +114,7 @@ public class IntakeController {
 
     private SolicitudIntake aSolicitud(IntakeRequest peticion) {
         IntakeRequest.Consentimiento consentimiento = peticion.consentimiento();
+        IntakeRequest.Origen origen = peticion.origen();
         return new SolicitudIntake(
                 peticion.eventoSlug(),
                 peticion.nombre(),
@@ -126,7 +127,11 @@ public class IntakeController {
                         consentimiento.textoAceptado(),
                         consentimiento.ip(),
                         consentimiento.canalOrigen()),
-                peticion.origen() == null ? null : peticion.origen().utmSource(),
-                peticion.origen() == null ? null : peticion.origen().ctwaClid());
+                origen == null ? null : origen.utmSource(),
+                origen == null ? null : origen.ctwaClid(),
+                origen == null ? null : origen.utmCampaign(),
+                origen == null ? null : origen.utmContent(),
+                origen == null ? null : origen.campana(),
+                origen == null ? null : origen.campanaVersion());
     }
 }

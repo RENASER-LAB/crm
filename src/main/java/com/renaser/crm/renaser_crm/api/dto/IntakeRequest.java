@@ -27,7 +27,24 @@ public record IntakeRequest(
             @NotNull CanalOrigen canalOrigen) {
     }
 
+    /**
+     * De dónde vino el registro. Todo opcional: las landings de antes solo mandan {@code utm_source}
+     * (constitución VI: el contrato solo se amplía con campos opcionales).
+     *
+     * @param campana        código de la variante (o de la campaña) que escribe el HTML final;
+     *                       uno desconocido se ignora y el registro entra igual
+     * @param campanaVersion número de versión del HTML final
+     */
     public record Origen(@JsonProperty("utm_source") String utmSource,
-                         @JsonProperty("ctwa_clid") String ctwaClid) {
+                         @JsonProperty("ctwa_clid") String ctwaClid,
+                         @JsonProperty("utm_campaign") String utmCampaign,
+                         @JsonProperty("utm_content") String utmContent,
+                         @JsonProperty("campana") String campana,
+                         @JsonProperty("campana_version") Integer campanaVersion) {
+
+        /** La forma de antes de las campañas. */
+        public Origen(String utmSource, String ctwaClid) {
+            this(utmSource, ctwaClid, null, null, null, null);
+        }
     }
 }

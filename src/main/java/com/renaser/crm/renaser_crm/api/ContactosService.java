@@ -30,8 +30,11 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Contactos (la ficha 360 y su lista) y el pipeline de oportunidades, para la consola.
@@ -64,15 +67,20 @@ public class ContactosService {
     private final WhatsAppLector whatsapp;
     private final EtiquetasYNotas anotaciones;
     private final EtapasManuales manuales;
+    private final JdbcClient jdbc;
+    private final ObjectMapper json;
     private final Clock reloj;
 
     public ContactosService(IndiceContactos indices, ContactoLector lector, WhatsAppLector whatsapp,
-                            EtiquetasYNotas anotaciones, EtapasManuales manuales, Clock reloj) {
+                            EtiquetasYNotas anotaciones, EtapasManuales manuales, JdbcClient jdbc,
+                            ObjectMapper json, Clock reloj) {
         this.indices = indices;
         this.lector = lector;
         this.whatsapp = whatsapp;
         this.anotaciones = anotaciones;
         this.manuales = manuales;
+        this.jdbc = jdbc;
+        this.json = json;
         this.reloj = reloj;
     }
 
@@ -248,7 +256,54 @@ public class ContactosService {
                 email, consentimientos.isEmpty() ? null : consentimientos.getFirst().canalOrigen(), p.baja(),
                 bajaDesde, cons, inscripciones, interes, conversacion, ultimos, p.etiquetas(),
                 notas.stream().map(n -> new ContactoFicha.Nota(n.id(), n.texto(), n.autor(), n.creadoEn())).toList(),
-                linea);
+                linea, origenes(ids, porId, eventos));
+    }
+
+    /**
+     * Campaña, variante, versión y UTM de cada inscripción, de la más antigua a la más reciente.
+     *
+     * <p>Con SQL, como el resto de la ficha ({@link ContactoLector}): {@code api} no puede depender
+     * de las entidades de {@code campanas}. Las columnas son las de V17.
+     */
+    private List<ContactoFicha.Origen> origenes(List<UUID> asistentes, Map<UUID, ContactoLector.AsistenteFila> porId,
+                                                Map<UUID, String> eventos) {
+        if (asistentes.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.sql("""
+                        select a.asistente_id, a.campana_id, c.nombre as campana, a.variante_id, v.nombre as variante,
+                               a.version_numero, a.canal, a.utm, a.primera, a.desde_archivada, a.creado_en
+                        from crm.campana_atribucion a
+                        join crm.campana c on c.id = a.campana_id
+                        left join crm.campana_variante v on v.id = a.variante_id
+                        where a.asistente_id in (:ids)
+                        order by a.creado_en""")
+                .param("ids", asistentes)
+                .query((rs, n) -> {
+                    UUID asistenteId = rs.getObject("asistente_id", UUID.class);
+                    ContactoLector.AsistenteFila a = porId.get(asistenteId);
+                    UUID eventoId = a == null ? null : a.eventoId();
+                    java.sql.Timestamp creado = rs.getTimestamp("creado_en");
+                    Number version = (Number) rs.getObject("version_numero");
+                    return new ContactoFicha.Origen(asistenteId, eventoId, eventoId == null ? null : eventos.get(eventoId),
+                            rs.getObject("campana_id", UUID.class), rs.getString("campana"),
+                            rs.getObject("variante_id", UUID.class), rs.getString("variante"),
+                            version == null ? null : version.intValue(), rs.getString("canal"), utm(rs.getString("utm")),
+                            rs.getBoolean("primera"), rs.getBoolean("desde_archivada"),
+                            creado == null ? null : creado.toInstant());
+                })
+                .list();
+    }
+
+    private Map<String, String> utm(String texto) {
+        if (texto == null || texto.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return json.readValue(texto, new TypeReference<Map<String, String>>() { });
+        } catch (RuntimeException e) {
+            return Map.of();
+        }
     }
 
     private List<ContactoFicha.Evento> linea(IndiceContactos.Persona p, Map<UUID, String> eventos,
