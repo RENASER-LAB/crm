@@ -40,6 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -136,7 +137,11 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         this.interesados = interesados;
         this.normalizador = normalizador;
         this.publicador = publicador;
-        this.transaccion = transaccion;
+        // REQUIRES_NEW, como Interesados y RecorridosDelBot: quien llama es PuenteAgente, un listener
+        // AFTER_COMMIT. Ahí la transacción del mensaje entrante ya terminó, y un save() que se «une» a
+        // ella nunca llega a la base: la fila pendiente se perdía y el nombre caía en el menú.
+        this.transaccion = new TransactionTemplate(transaccion.getTransactionManager());
+        this.transaccion.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.reloj = reloj;
         this.enlacePrivacidad = enlacePrivacidad;
         this.jdbc = jdbc;
@@ -176,13 +181,13 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
             return Optional.empty();
         }
         if (pendiente.get().caducada(ahora)) {
-            pendientes.delete(pendiente.get());
+            borrarPendiente(telefono);
             return Optional.empty();
         }
         Optional<Evento> evento = eventos.findById(pendiente.get().getEventoId())
                 .filter(Evento::isInscripcionWhatsapp);
         if (evento.isEmpty()) {
-            pendientes.delete(pendiente.get());
+            borrarPendiente(telefono);
             return Optional.empty();
         }
         return Optional.of(switch (pendiente.get().getPaso()) {
@@ -194,7 +199,7 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
     // ------------------------------------------------------------------ pasos
 
     private Respuesta empezar(String telefono, Evento evento, Instant ahora, Origen origen) {
-        pendientes.findById(telefono).ifPresent(pendientes::delete);
+        borrarPendiente(telefono);
 
         Optional<Asistente> enEste = asistentes.findByTelefonoNormalizadoAndEventoId(telefono, evento.getId());
         if (enEste.isPresent() && enEste.get().getEstado() != Estado.BAJA) {
@@ -213,8 +218,11 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         if (abiertos(evento).isEmpty()) {
             return new Respuesta(null, cerrado(evento));
         }
-        pendientes.saveAndFlush(new InscripcionChat(telefono, evento.getId(), ahora));
-        guardarOrigen(telefono, origen);
+        InscripcionChat nueva = new InscripcionChat(telefono, evento.getId(), ahora);
+        if (origen != null) {
+            nueva.desdeCampana(origen.campanaId(), origen.varianteId(), origen.diaEventoId());
+        }
+        guardarPendiente(nueva);
         interesados.registrar(telefono, evento.getId(), InteresadosSink.ORIGEN_INSCRIPCION_A_MEDIAS,
                 Temperatura.TIBIO);
         log.info("inscripcion_chat.inicio evento={}", evento.getSlug());
@@ -228,7 +236,7 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
             return new Respuesta(null, "¿Me lo escribes solo con letras? Por ejemplo: *María Pérez* 🙂");
         }
         pendiente.conNombre(nombre, ahora);
-        pendientes.save(pendiente);
+        guardarPendiente(pendiente);
         interesados.registrar(pendiente.getTelefono(), evento.getId(),
                 InteresadosSink.ORIGEN_INSCRIPCION_A_MEDIAS, Temperatura.CALIENTE, nombre);
         String politica = enlacePrivacidad.isBlank() ? ""
@@ -242,7 +250,7 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
     private Respuesta recibirConsentimiento(InscripcionChat pendiente, Evento evento, String texto) {
         String respuesta = sinTildes(texto);
         if (respuesta.equals("no") || respuesta.contains("no acepto")) {
-            pendientes.delete(pendiente);
+            borrarPendiente(pendiente.getTelefono());
             interesados.descartar(pendiente.getTelefono(), evento.getId());
             return new Respuesta(null, "Entendido, " + primerNombre(pendiente.getNombre())
                     + ". No guardamos tus datos 🙏 Si cambias de opinión, vuelve a escribirnos con el enlace del evento.");
@@ -250,8 +258,10 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         if (!(respuesta.contains("acepto") || respuesta.equals("si"))) {
             return new Respuesta(null, "Para inscribirte responde *SÍ, ACEPTO*. Si prefieres no hacerlo, responde *NO*.");
         }
-        Origen origen = origenGuardado(pendiente.getTelefono(), evento);
-        pendientes.delete(pendiente);
+        Origen origen = pendiente.getCampanaId() == null ? null
+                : new Origen(evento.getId(), pendiente.getCampanaId(), pendiente.getVarianteId(),
+                        pendiente.getDiaEventoId(), false, OrigenDelContacto.Fuente.INTERESADO);
+        borrarPendiente(pendiente.getTelefono());
         return inscribir(pendiente.getTelefono(), pendiente.getNombre(), evento,
                 "Escribió «" + texto.strip() + "» a: " + CONSENTIMIENTO_TEXTO, origen);
     }
@@ -325,46 +335,18 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
                 + "*.\n🗓️ " + cuando(evento) + lugar(evento) + "\n\nTe mando tu entrada otra vez 🎟️");
     }
 
+    // ------------------------------------------------------------------ fila pendiente
+
+    /** Cada escritura en su propia transacción, que sí se confirma (ver el constructor). */
+    private void guardarPendiente(InscripcionChat pendiente) {
+        transaccion.executeWithoutResult(estado -> pendientes.save(pendiente));
+    }
+
+    private void borrarPendiente(String telefono) {
+        transaccion.executeWithoutResult(estado -> pendientes.findById(telefono).ifPresent(pendientes::delete));
+    }
+
     // ------------------------------------------------------------------ campaña (V17)
-
-    /**
-     * La entidad {@link InscripcionChat} no mapea las columnas de campaña de V17 (es de otro carril y
-     * la atribución es opcional): se escriben y leen por SQL, en la misma fila y solo si hay origen.
-     */
-    private void guardarOrigen(String telefono, Origen origen) {
-        if (origen == null) {
-            return;
-        }
-        try {
-            jdbc.sql("""
-                    update crm.inscripcion_chat set campana_id = ?, variante_id = ?, dia_evento_id = ?
-                     where telefono_normalizado = ?""")
-                    .params(origen.campanaId(), origen.varianteId(), origen.diaEventoId(), telefono)
-                    .update();
-        } catch (RuntimeException e) {
-            // Sin la campaña la inscripción sigue: solo saldría sin atribuir.
-            log.warn("inscripcion_chat.origen_no_guardado detalle={}", e.getMessage());
-        }
-    }
-
-    private Origen origenGuardado(String telefono, Evento evento) {
-        if (jdbc == null) {
-            return null;
-        }
-        try {
-            return jdbc.sql("""
-                    select campana_id, variante_id, dia_evento_id from crm.inscripcion_chat
-                     where telefono_normalizado = ? and campana_id is not null""")
-                    .param(telefono)
-                    .query((rs, i) -> new Origen(evento.getId(), rs.getObject("campana_id", UUID.class),
-                            rs.getObject("variante_id", UUID.class), rs.getObject("dia_evento_id", UUID.class),
-                            false, OrigenDelContacto.Fuente.INTERESADO))
-                    .optional().orElse(null);
-        } catch (RuntimeException e) {
-            log.warn("inscripcion_chat.origen_ilegible detalle={}", e.getMessage());
-            return null;
-        }
-    }
 
     /**
      * El código público de la variante (o de la campaña, si llegó por su enlace general): es lo que

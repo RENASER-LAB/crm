@@ -56,6 +56,30 @@ class InscripcionPorWhatsAppIT extends PruebaDeIntegracion {
         crearDiaFuturo(evento);
     }
 
+    @Autowired
+    private org.springframework.transaction.support.TransactionTemplate transaccion;
+
+    /**
+     * Como en producción: el bot atiende en un listener AFTER_COMMIT del mensaje entrante. Ahí la
+     * transacción ya terminó, y antes la fila pendiente se «guardaba» en ella sin llegar nunca a la
+     * base: la persona daba su nombre y le respondía el menú. Visto en la prueba local del 30/09.
+     */
+    @Test
+    void despuesDelCommitDelMensajeLaInscripcionPendienteSeGuardaDeVerdad() {
+        transaccion.executeWithoutResult(estado -> org.springframework.transaction.support
+                .TransactionSynchronizationManager.registerSynchronization(
+                        new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                inscripcion.atender(TELEFONO, ENLACE);
+                            }
+                        }));
+
+        assertThat(pendientes()).isEqualTo(1);
+        assertThat(inscripcion.atender(TELEFONO, "María Pérez")).get()
+                .extracting(InscripcionPorChat.Respuesta::texto).asString().contains("SÍ, ACEPTO");
+    }
+
     @Test
     void unEventoSinLaOpcionActivadaNoAtiendeSuEnlace() {
         crearDiaFuturo(crearEvento("otro-evento", 15, 4));

@@ -43,6 +43,16 @@ class InscripcionChat {
     @Column(name = "recordado_en")
     private Instant recordadoEn;
 
+    /** De qué campaña viene (V17): la inscripción termina atribuida y en el día de la campaña. */
+    @Column(name = "campana_id")
+    private UUID campanaId;
+
+    @Column(name = "variante_id")
+    private UUID varianteId;
+
+    @Column(name = "dia_evento_id")
+    private UUID diaEventoId;
+
     protected InscripcionChat() {
     }
 
@@ -51,6 +61,12 @@ class InscripcionChat {
         this.eventoId = eventoId;
         this.paso = Paso.NOMBRE;
         this.actualizadoEn = ahora;
+    }
+
+    void desdeCampana(UUID campanaId, UUID varianteId, UUID diaEventoId) {
+        this.campanaId = campanaId;
+        this.varianteId = varianteId;
+        this.diaEventoId = diaEventoId;
     }
 
     void conNombre(String nombre, Instant ahora) {
@@ -90,5 +106,17 @@ class InscripcionChat {
 
     Instant getRecordadoEn() {
         return recordadoEn;
+    }
+
+    UUID getCampanaId() {
+        return campanaId;
+    }
+
+    UUID getVarianteId() {
+        return varianteId;
+    }
+
+    UUID getDiaEventoId() {
+        return diaEventoId;
     }
 }
