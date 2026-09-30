@@ -232,10 +232,19 @@ fuera de la base. En la EC2 va a **S3, con el rol de la instancia**: sin claves 
 AWS en el `.env`. Con `disco` (el valor por defecto) el HTML queda dentro del
 contenedor y **se pierde al recrearlo**: solo vale en local.
 
-**Bucket** (una vez, desde la máquina del equipo):
+> **Estado al 30/09/2026: bucket y permiso ya creados** en la cuenta `302277511407` (perfil
+> `prod`). El bucket es `s3-crm-renaser` (`s3-crm` ya lo tenía otra cuenta de AWS), en
+> `us-east-1`, con el acceso público bloqueado, SSE-S3 y ownership forzado. El rol
+> `renaser-crm-instancia` tiene la política en línea `s3-landings-de-campanas`, que solo permite
+> `s3:GetObject` y `s3:PutObject` sobre `s3-crm-renaser/campanas/*` (comprobado con
+> `aws iam simulate-principal-policy`). Al desplegar solo falta poner en el `.env` de la instancia
+> `RENASER_CAMPANAS_ALMACEN=s3` y `RENASER_CAMPANAS_S3_BUCKET=s3-crm-renaser`. Sin ellas, el CRM
+> arranca con `disco` y no se rompe nada: solo perdería el HTML al recrear el contenedor.
+
+**Bucket** (una vez, desde la máquina del equipo; ya hecho, se deja como referencia):
 
 ```bash
-BUCKET=renaser-landings-prod        # nombre único en AWS
+BUCKET=s3-crm-renaser               # nombre único en AWS
 REGION=us-east-1
 aws s3api create-bucket --bucket "$BUCKET" --region "$REGION"
 # Nada público: el CRM entrega el HTML final como descarga, S3 nunca lo sirve.
