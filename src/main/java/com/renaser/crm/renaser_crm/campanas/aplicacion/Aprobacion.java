@@ -1,0 +1,211 @@
+package com.renaser.crm.renaser_crm.campanas.aplicacion;
+
+import com.renaser.crm.renaser_crm.campanas.aplicacion.CampanaBloqueadaException.Motivo;
+import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
+import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
+import com.renaser.crm.renaser_crm.campanas.dominio.Revision;
+import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
+import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
+import com.renaser.crm.renaser_crm.campanas.dominio.Version;
+import com.renaser.crm.renaser_crm.campanas.dominio.VersionRepository;
+import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
+import com.renaser.crm.renaser_crm.campanas.montaje.MontadorLanding;
+import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
+import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
+import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import com.renaser.crm.renaser_crm.shared.audit.Acciones;
+import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
+import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Mapeo, aprobación y HTML final (US3). Aquí se cumple la regla de la constitución VII: la IA
+ * propone el mapeo y encuentra hallazgos, pero lo que se entrega lo aprueba una persona, con todo
+ * lo abierto resuelto o descartado con motivo, y queda en la auditoría.
+ *
+ * <p>Las comprobaciones viven en {@link Situaciones.Situacion#motivos(boolean)}, las mismas que
+ * pintan la etiqueta de la consola: si la consola dice «Lista para aprobar», aprobar funciona.
+ */
+@Service
+public class Aprobacion {
+
+    static final String ACTOR = GestionCampanas.ACTOR;
+    static final String CORS = "Antes de enlazar este HTML en Meta, añade el dominio donde lo publiques a "
+            + "CORS_ORIGENES del CRM: sin eso, el navegador bloquea el registro";
+
+    public record Resultado(UUID varianteId, int version, String endpointRegistro, String descarga,
+                            String corsRecordatorio) {
+    }
+
+    public record HtmlFinal(String nombreArchivo, byte[] contenido) {
+    }
+
+    /** Lo que manda la consola por cada opción. {@code confirmado} ausente = confirmada si tiene día. */
+    public record OpcionPedida(String etiqueta, UUID diaEventoId, Boolean confirmado) {
+    }
+
+    private final VarianteRepository variantes;
+    private final CampanaRepository campanas;
+    private final VersionRepository versiones;
+    private final Situaciones situaciones;
+    private final EventosDeCampanas eventos;
+    private final AlmacenLandings almacen;
+    private final MontadorLanding montador;
+    private final ConfigDelRegistro registro;
+    private final MapeoJson json;
+    private final AuditoriaService auditoria;
+    private final TransactionTemplate lectura;
+    private final Clock reloj;
+
+    public Aprobacion(VarianteRepository variantes, CampanaRepository campanas, VersionRepository versiones,
+                      Situaciones situaciones, EventosDeCampanas eventos, AlmacenLandings almacen,
+                      MontadorLanding montador, ConfigDelRegistro registro, MapeoJson json,
+                      AuditoriaService auditoria, PlatformTransactionManager transacciones, Clock reloj) {
+        this.variantes = variantes;
+        this.campanas = campanas;
+        this.versiones = versiones;
+        this.situaciones = situaciones;
+        this.eventos = eventos;
+        this.almacen = almacen;
+        this.montador = montador;
+        this.registro = registro;
+        this.json = json;
+        this.auditoria = auditoria;
+        this.lectura = new TransactionTemplate(transacciones);
+        this.lectura.setReadOnly(true);
+        this.reloj = reloj;
+    }
+
+    // ------------------------------------------------------------------ mapeo
+
+    /**
+     * Una persona confirma a qué día va cada opción del selector de la vigente (FR-014). 422 si una
+     * opción no está en el HTML vigente o el día no es del evento. Lo que no se manda se queda como
+     * estaba; lo que usa la versión aprobada se conserva para que su descarga no cambie.
+     */
+    @Transactional
+    public List<MapeoJson.Opcion> confirmarMapeo(UUID varianteId, List<OpcionPedida> pedidas) {
+        Variante variante = variantes.bloquear(varianteId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la variante " + varianteId));
+        variante.exigirActiva();
+        Situaciones.Situacion s = situaciones.de(variante);
+        if (s.vigente().isEmpty()) {
+            throw new OperacionNoPermitidaException("La variante todavía no tiene HTML");
+        }
+        Map<String, MapeoJson.Opcion> actuales = Situaciones.porEtiqueta(s.mapeo());
+        Map<String, OpcionPedida> porEtiqueta = new java.util.LinkedHashMap<>();
+        for (OpcionPedida p : pedidas == null ? List.<OpcionPedida>of() : pedidas) {
+            if (p == null || p.etiqueta() == null || !s.opciones().contains(p.etiqueta())) {
+                throw new DatoInvalidoException("La opción «" + (p == null ? null : p.etiqueta())
+                        + "» no está en el HTML vigente");
+            }
+            if (p.diaEventoId() != null && s.evento().dia(p.diaEventoId()).isEmpty()) {
+                throw new DatoInvalidoException("El día " + p.diaEventoId() + " no es de este evento");
+            }
+            porEtiqueta.put(p.etiqueta(), p);
+        }
+
+        List<MapeoJson.Opcion> nuevo = new ArrayList<>();
+        for (String opcion : s.opciones()) {
+            OpcionPedida p = porEtiqueta.get(opcion);
+            MapeoJson.Opcion antes = actuales.get(opcion);
+            if (p == null) {
+                nuevo.add(antes != null ? antes : new MapeoJson.Opcion(opcion, null, false, null));
+            } else {
+                boolean confirmado = p.diaEventoId() != null && (p.confirmado() == null || p.confirmado());
+                nuevo.add(new MapeoJson.Opcion(opcion, p.diaEventoId(), confirmado,
+                        antes != null && p.diaEventoId() != null && p.diaEventoId().equals(antes.diaEventoId())
+                                ? antes.confianza() : null));
+            }
+        }
+        opcionesAprobada(variante).stream()
+                .filter(o -> !s.opciones().contains(o) && actuales.containsKey(o) && actuales.get(o).confirmado())
+                .forEach(o -> nuevo.add(actuales.get(o)));
+
+        variante.fijarMapeo(json.mapeo(nuevo), reloj.instant());
+        auditoria.registrar(ACTOR, Acciones.VARIANTE_MAPEO_CONFIRMADO, "VARIANTE", varianteId, null,
+                json.escribir(nuevo));
+        return nuevo;
+    }
+
+    // ------------------------------------------------------------------ aprobar
+
+    /** 409 con los motivos del contrato si algo falta (FR-015). Aprobar dos veces la misma versión no cambia nada. */
+    @Transactional
+    public Resultado aprobar(UUID varianteId, boolean confirmoRevisionManual) {
+        Variante variante = variantes.bloquear(varianteId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la variante " + varianteId));
+        Situaciones.Situacion s = situaciones.de(variante);
+        List<Motivo> motivos = s.motivos(confirmoRevisionManual);
+        if (!motivos.isEmpty()) {
+            throw new CampanaBloqueadaException(motivos);
+        }
+        int numero = s.vigente().orElseThrow().getNumero();
+        variante.aprobar(numero, reloj.instant());
+        boolean sinIa = s.revision().getEstado() == Revision.Estado.NO_DISPONIBLE;
+        auditoria.registrar(ACTOR, sinIa ? Acciones.VARIANTE_APROBADA_SIN_IA : Acciones.VARIANTE_APROBADA,
+                "VARIANTE", varianteId, sinIa ? "CONFIRMO_REVISION_MANUAL" : null,
+                "{\"version\":" + numero + ",\"revision\":\"" + s.revision().getId() + "\"}");
+        return new Resultado(varianteId, numero, registro.endpointRegistro(),
+                "/api/admin/variantes/" + varianteId + "/html-final", CORS);
+    }
+
+    // ------------------------------------------------------------------ html final
+
+    private record Preparado(Version version, Variante variante, Campana campana, DatosEvento evento,
+                             List<MapeoJson.Opcion> mapeo) {
+    }
+
+    /**
+     * La versión <b>aprobada</b> montada en modo final (FR-016). Una v3 subida después no la toca:
+     * lo desplegado sigue siendo lo que se puede volver a descargar. El HTML de diseño no se
+     * modifica nunca (FR-018): esto se genera en cada descarga, igual cada vez.
+     */
+    public HtmlFinal htmlFinal(UUID varianteId) {
+        Preparado p = lectura.execute(estado -> {
+            Variante variante = variantes.findById(varianteId)
+                    .orElseThrow(() -> new RecursoNoEncontradoException("No existe la variante " + varianteId));
+            if (variante.getVersionAprobada() == null) {
+                throw new OperacionNoPermitidaException("La variante no tiene ninguna versión aprobada");
+            }
+            Campana campana = campanas.findById(variante.getCampanaId()).orElseThrow();
+            Version version = versiones.findByVarianteIdAndNumero(varianteId, variante.getVersionAprobada()).orElseThrow();
+            return new Preparado(version, variante, campana,
+                    eventos.datos(campana.getEventoId()).conDiaCampana(campana.getDiaEventoId()),
+                    json.mapeo(variante.getMapeo()));
+        });
+        String html = new String(almacen.leer(p.version().getClaveObjeto()), StandardCharsets.UTF_8);
+        String montado = montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.FINAL,
+                Sesiones.de(json.textos(p.version().getOpciones()), p.mapeo(), p.evento(), true),
+                p.variante().getCodigo(), p.version().getNumero(), registro.config()));
+        auditoria.registrar(ACTOR, Acciones.VARIANTE_HTML_DESCARGADO, "VARIANTE", varianteId, null,
+                "{\"version\":" + p.version().getNumero() + "}");
+        return new HtmlFinal(slug(p.campana().getNombre()) + "-" + slug(p.variante().getNombre()) + "-v"
+                + p.version().getNumero() + ".html", montado.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private List<String> opcionesAprobada(Variante variante) {
+        if (variante.getVersionAprobada() == null) {
+            return List.of();
+        }
+        return versiones.findByVarianteIdAndNumero(variante.getId(), variante.getVersionAprobada())
+                .map(v -> json.textos(v.getOpciones())).orElse(List.of());
+    }
+
+    /** «Riqueza · Mié 16» → {@code riqueza-mie-16}: sin tildes, espacios ni símbolos en el nombre del archivo. */
+    static String slug(String texto) {
+        String s = Normalizer.normalize(texto, Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        return s.isEmpty() ? "landing" : s;
+    }
+}

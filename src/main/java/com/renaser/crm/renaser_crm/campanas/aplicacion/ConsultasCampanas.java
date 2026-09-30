@@ -1,0 +1,139 @@
+package com.renaser.crm.renaser_crm.campanas.aplicacion;
+
+import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
+import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
+import com.renaser.crm.renaser_crm.campanas.dominio.Hallazgo;
+import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
+import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
+import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
+import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Lo que lee la consola, con los nombres de {@code contracts/campanas-api.yaml}. Cada escritura
+ * responde con esto ya releído de la base: la pantalla se pinta con lo que quedó, no con lo que
+ * creyó mandar (igual que la gestión de eventos).
+ */
+@Service
+public class ConsultasCampanas {
+
+    public record CampanaVista(UUID id, UUID eventoId, UUID diaEventoId, String nombre, String codigo, String estado,
+                               boolean rutaActiva, int rutaRespuestas, boolean inscripcionWhatsappDelEvento,
+                               String saludoWa, List<VarianteResumen> variantes) {
+    }
+
+    public record VarianteResumen(UUID id, String nombre, String codigo, String estado, String etiqueta,
+                                  Integer versionVigente, Integer versionAprobada, long hallazgosAbiertos,
+                                  String saludoWa) {
+    }
+
+    public record VarianteDetalle(UUID id, String nombre, String codigo, String estado, String etiqueta,
+                                  Integer versionVigente, Integer versionAprobada, long hallazgosAbiertos,
+                                  String saludoWa, UUID campanaId, boolean sinCambios, String endpointRegistro,
+                                  List<VersionVista> versiones, RevisionVista revision, List<String> opciones,
+                                  List<MapeoJson.Opcion> mapeo, List<DiaVista> diasEvento) {
+
+        public VarianteDetalle conSinCambios(boolean sinCambios) {
+            return new VarianteDetalle(id, nombre, codigo, estado, etiqueta, versionVigente, versionAprobada,
+                    hallazgosAbiertos, saludoWa, campanaId, sinCambios, endpointRegistro, versiones, revision,
+                    opciones, mapeo, diasEvento);
+        }
+    }
+
+    public record VersionVista(int numero, int bytes, String sha256, String subidoPor, Instant subidoEn) {
+    }
+
+    public record RevisionVista(String estado, int version, String motor, String error, List<HallazgoVista> hallazgos) {
+    }
+
+    public record HallazgoVista(UUID id, String tipo, String severidad, String origen, String fragmento,
+                                String esperado, String sugerencia, String estado, String motivoDescarte) {
+    }
+
+    public record DiaVista(UUID id, LocalDate fecha, String inicio) {
+    }
+
+    private final CampanaRepository campanas;
+    private final VarianteRepository variantes;
+    private final Situaciones situaciones;
+    private final EventosDeCampanas eventos;
+    private final ConfigDelRegistro registro;
+    private final JdbcClient jdbc;
+
+    public ConsultasCampanas(CampanaRepository campanas, VarianteRepository variantes, Situaciones situaciones,
+                             EventosDeCampanas eventos, ConfigDelRegistro registro, JdbcClient jdbc) {
+        this.campanas = campanas;
+        this.variantes = variantes;
+        this.situaciones = situaciones;
+        this.eventos = eventos;
+        this.registro = registro;
+        this.jdbc = jdbc;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CampanaVista> delEvento(UUID eventoId) {
+        boolean inscripcionWa = eventos.evento(eventoId).isInscripcionWhatsapp();
+        DatosEvento evento = eventos.datos(eventoId);
+        return campanas.findByEventoIdOrderByCreadoEnAsc(eventoId).stream()
+                .map(c -> vista(c, evento, inscripcionWa))
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public CampanaVista campana(UUID campanaId) {
+        Campana c = campanas.findById(campanaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la campaña " + campanaId));
+        return vista(c, eventos.datos(c.getEventoId()), eventos.evento(c.getEventoId()).isInscripcionWhatsapp());
+    }
+
+    @Transactional(readOnly = true)
+    public VarianteDetalle variante(UUID varianteId) {
+        Situaciones.Situacion s = situaciones.de(varianteId);
+        Variante v = s.variante();
+        return new VarianteDetalle(v.getId(), v.getNombre(), v.getCodigo(), v.getEstado().name(), s.etiqueta(),
+                v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa(), v.getCampanaId(), false,
+                registro.endpointRegistro(),
+                s.versiones().stream()
+                        .map(x -> new VersionVista(x.getNumero(), x.getBytes(), x.getSha256(), x.getSubidoPor(),
+                                x.getSubidoEn()))
+                        .toList(),
+                s.revision() == null ? null : new RevisionVista(s.estadoRevision(), s.vigente().orElseThrow().getNumero(),
+                        s.revision().getMotor(), s.revision().getError(),
+                        s.hallazgos().stream().map(ConsultasCampanas::hallazgo).toList()),
+                s.opciones(), s.mapeo(),
+                s.evento().dias().stream()
+                        .map(d -> new DiaVista(d.id(), d.fecha(), d.inicio() == null ? null : d.inicio().toString()))
+                        .toList());
+    }
+
+    private CampanaVista vista(Campana c, DatosEvento evento, boolean inscripcionWa) {
+        DatosEvento suyo = evento.conDiaCampana(c.getDiaEventoId());
+        List<VarianteResumen> suyas = variantes.findByCampanaIdOrderByCreadoEnAsc(c.getId()).stream()
+                .map(v -> {
+                    Situaciones.Situacion s = situaciones.de(v, c, suyo);
+                    return new VarianteResumen(v.getId(), v.getNombre(), v.getCodigo(), v.getEstado().name(),
+                            s.etiqueta(), v.getVersionVigente(), v.getVersionAprobada(), s.abiertos(), v.getSaludoWa());
+                })
+                .toList();
+        return new CampanaVista(c.getId(), c.getEventoId(), c.getDiaEventoId(), c.getNombre(), c.getCodigo(),
+                c.getEstado().name(), c.isRutaActiva(), rutaRespuestas(c.getId()), inscripcionWa, c.getSaludoWa(),
+                suyas);
+    }
+
+    /** Las respuestas del bot de su ruta (V17: {@code bot_respuesta.campana_id}). Las gestiona el módulo del bot. */
+    private int rutaRespuestas(UUID campanaId) {
+        return jdbc.sql("select count(*) from crm.bot_respuesta where campana_id = :c")
+                .param("c", campanaId).query(Integer.class).single();
+    }
+
+    private static HallazgoVista hallazgo(Hallazgo h) {
+        return new HallazgoVista(h.getId(), h.getTipo().name(), h.getSeveridad().name(), h.getOrigen().name(),
+                h.getFragmento(), h.getEsperado(), h.getSugerencia(), h.getEstado().name(), h.getMotivoDescarte());
+    }
+}
