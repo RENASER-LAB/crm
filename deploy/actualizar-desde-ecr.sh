@@ -41,10 +41,13 @@ verificar() {
   printf '%s' "$html" | grep -q '"eventoSlug":"renaser-week"' && {
     echo "la landing manda a un evento inexistente"; return 1; }
 
+  # /api/eventos solo lista los PUBLICADOS: cuando una semana termina y se despublica (RENASER
+  # WEEK, 30/09), su landing deja de encontrarlos y esto tumbaba todo despliegue, incluida la
+  # vuelta a la imagen anterior. Un evento que ya no se ofrece es un aviso, no una avería.
   local eventos; eventos=$(curl -fsS --max-time 15 "$DOMINIO/api/eventos") || return 1
   local slug
   for slug in $(printf '%s' "$html" | grep -o '"eventoSlug":"[^"]*"' | cut -d'"' -f4 | sort -u); do
-    printf '%s' "$eventos" | grep -q "\"$slug\"" || { echo "el evento $slug no existe"; return 1; }
+    printf '%s' "$eventos" | grep -q "\"$slug\"" || echo "aviso: el evento $slug no está publicado"
   done
 
   # La puerta. Si esto cae, da igual todo lo demás.
