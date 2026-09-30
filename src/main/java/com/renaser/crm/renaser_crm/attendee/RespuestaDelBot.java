@@ -9,7 +9,8 @@ import java.util.UUID;
 
 /**
  * Una respuesta que el equipo configuró para el bot: «si preguntan por X, responde Y», con hasta
- * 3 botones. Sin evento vale para cualquiera que escriba.
+ * 3 botones. Sin evento vale para cualquiera que escriba. Con campaña (V17) es un paso de la ruta
+ * de esa campaña y solo lo ve quien viene de ella.
  *
  * <p>Disparadores y botones van como JSON en texto (V11); las reglas y la traducción al contrato
  * ({@code RespuestasBotSource.RespuestaBot}) viven en {@link RespuestasDelBot}. El evento se fija
@@ -22,6 +23,14 @@ public class RespuestaDelBot extends EntidadBase {
 
     @Column(name = "evento_id")
     private UUID eventoId;
+
+    /**
+     * La campaña dueña de la respuesta, si es de la ruta de una campaña (V17). Lleva también el
+     * {@code evento_id} de su campaña, para que «Inscribirme», «Ubicación» y «Horario» sepan de qué
+     * evento hablan; por eso las consultas por evento filtran {@code campana_id IS NULL}.
+     */
+    @Column(name = "campana_id", updatable = false)
+    private UUID campanaId;
 
     @Column(nullable = false)
     private String titulo;
@@ -59,8 +68,13 @@ public class RespuestaDelBot extends EntidadBase {
     }
 
     RespuestaDelBot(UUID id, UUID eventoId, int orden, Instant ahora) {
+        this(id, eventoId, null, orden, ahora);
+    }
+
+    RespuestaDelBot(UUID id, UUID eventoId, UUID campanaId, int orden, Instant ahora) {
         super(id);
         this.eventoId = eventoId;
+        this.campanaId = campanaId;
         this.orden = orden;
         this.activo = true;
         this.creadoEn = ahora;
@@ -103,6 +117,11 @@ public class RespuestaDelBot extends EntidadBase {
 
     public UUID getEventoId() {
         return eventoId;
+    }
+
+    /** null: es del evento (o general), no de la ruta de una campaña. */
+    public UUID getCampanaId() {
+        return campanaId;
     }
 
     public String getTitulo() {

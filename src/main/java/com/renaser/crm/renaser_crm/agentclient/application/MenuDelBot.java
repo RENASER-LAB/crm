@@ -28,6 +28,8 @@ import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo.Opcion;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
+import com.renaser.crm.renaser_crm.shared.ports.OrigenDelContacto;
+import com.renaser.crm.renaser_crm.shared.ports.OrigenDelContacto.Origen;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.ProximosEventosSource;
 import com.renaser.crm.renaser_crm.shared.ports.ProximosEventosSource.EventoProximo;
@@ -72,6 +74,13 @@ import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
  *
  * <p>Los botones de las plantillas ({@code CONFIRMO}, {@code NO_PODRE}) y la palabra {@code BAJA}
  * no pasan por aquí: tienen su camino y una segunda respuesta sobraría.
+ *
+ * <p><b>Rutas de campaña (V17), solo con {@code renaser.campanas.bot=true}.</b> Se busca de dónde
+ * viene la persona ({@link OrigenDelContacto}: atribución, registro, interesado o recorrido
+ * reciente) y, si su campaña tiene la ruta encendida, un saludo recibe las entradas de esa ruta y
+ * lo que escriba se busca primero en ella. Un saludo sin ningún rastro recibe los próximos eventos.
+ * «Inscribirme» lleva la campaña a la inscripción por chat para que el registro quede atribuido.
+ * Con el interruptor apagado no se consulta nada de esto y el bot es exactamente el de antes.
  */
 @Component
 public class MenuDelBot {
@@ -104,6 +113,10 @@ public class MenuDelBot {
     private final String baseEntrada;
     private final InteresadosSink interesados;
     private final RecorridoBot recorrido;
+    private final OrigenDelContacto origenes;
+    private final RutasDeCampana rutas;
+    /** {@code renaser.campanas.bot}: sin él, ni se busca el origen ni existen las rutas de campaña. */
+    private final boolean campanas;
 
     /** Sin recorrido (lo de antes de V13): no anota flujos ni rachas. */
     public MenuDelBot(ObjectProvider<RespuestasBotSource> respuestas,
@@ -122,6 +135,24 @@ public class MenuDelBot {
                 reloj, baseEntrada, interesados, RecorridoBot.NINGUNO);
     }
 
+    /** Sin campañas (lo de antes de V17): el bot no busca el origen ni conoce rutas de campaña. */
+    public MenuDelBot(ObjectProvider<RespuestasBotSource> respuestas,
+                      MessagingContextSource contextos,
+                      ProximosEventosSource proximos,
+                      EventoInfoSource infoEventos,
+                      InscripcionPorChat inscripcion,
+                      MensajeriaSaliente mensajeria,
+                      HistorialSaliente historial,
+                      ApplicationEventPublisher eventos,
+                      AgenteProperties propiedades,
+                      Clock reloj,
+                      String baseEntrada,
+                      InteresadosSink interesados,
+                      RecorridoBot recorrido) {
+        this(respuestas, contextos, proximos, infoEventos, inscripcion, mensajeria, historial, eventos, propiedades,
+                reloj, baseEntrada, interesados, recorrido, OrigenDelContacto.NINGUNO, RutasDeCampana.NINGUNA, false);
+    }
+
     @Autowired
     public MenuDelBot(ObjectProvider<RespuestasBotSource> respuestas,
                       MessagingContextSource contextos,
@@ -135,7 +166,10 @@ public class MenuDelBot {
                       Clock reloj,
                       @Value("${renaser.correo.base-entrada:}") String baseEntrada,
                       InteresadosSink interesados,
-                      RecorridoBot recorrido) {
+                      RecorridoBot recorrido,
+                      OrigenDelContacto origenes,
+                      RutasDeCampana rutas,
+                      @Value("${renaser.campanas.bot:false}") boolean campanas) {
         this.respuestas = respuestas;
         this.contextos = contextos;
         this.proximos = proximos;
@@ -149,6 +183,9 @@ public class MenuDelBot {
         this.baseEntrada = baseEntrada == null ? "" : baseEntrada.strip().replaceAll("/+$", "");
         this.interesados = interesados;
         this.recorrido = recorrido == null ? RecorridoBot.NINGUNO : recorrido;
+        this.origenes = origenes == null ? OrigenDelContacto.NINGUNO : origenes;
+        this.rutas = rutas == null ? RutasDeCampana.NINGUNA : rutas;
+        this.campanas = campanas;
     }
 
     /** @return {@code true} si contestó; entonces nadie más debe responder a este mensaje. */
@@ -176,6 +213,9 @@ public class MenuDelBot {
                     InteresadosSink.Temperatura.FRIO);
         }
         if (TextoBot.esSaludo(mensaje.texto())) {
+            if (campanas && saludarPorOrigen(persona)) {
+                return true;
+            }
             log.info("bot.menu motivo=saludo from={}", Telefono.enmascarar(persona.telefono()));
             enviarMenu(persona);
             return true;
@@ -230,6 +270,102 @@ public class MenuDelBot {
         ejecutar(persona, opcion.get());
         return true;
     }
+
+    // ------------------------------------------------------------------ campañas (V17)
+
+    /**
+     * Quien escribió con el enlace {@code (c:…)} de una campaña ({@link EntradaPorCampana}): las
+     * entradas de la ruta de la campaña si está encendida y tiene alguna; si no, la tarjeta del
+     * evento, como si hubiera elegido el evento en «Próximos eventos».
+     */
+    void entrarPorCampana(MensajeEntranteRecibido mensaje, Origen origen) {
+        Persona persona = persona(mensaje, origen);
+        List<RespuestaBot> entradas = entradasDeRuta(origen);
+        log.info("bot.campana.entrada campana={} ruta={} from={}", origen.campanaId(), !entradas.isEmpty(),
+                Telefono.enmascarar(persona.telefono()));
+        if (!entradas.isEmpty()) {
+            enviarRuta(persona, origen, entradas);
+        } else {
+            enviarTarjeta(persona, origen.eventoId());
+        }
+        recorrido.coincidio(persona.telefono());
+    }
+
+    /**
+     * Un saludo, con el interruptor encendido: si la persona viene de una campaña con ruta, las
+     * entradas de esa ruta; si no hay ningún rastro de ella, los próximos eventos (FR-027: solo los
+     * publicados y que no pasaron, que es lo que ya filtra {@link ProximosEventosSource}).
+     *
+     * @return {@code false} si no aplica: sigue el menú de siempre
+     */
+    private boolean saludarPorOrigen(Persona persona) {
+        Origen origen = persona.origen();
+        List<RespuestaBot> entradas = entradasDeRuta(origen);
+        if (!entradas.isEmpty()) {
+            log.info("bot.campana.saludo campana={} fuente={} from={}", origen.campanaId(), origen.fuente(),
+                    Telefono.enmascarar(persona.telefono()));
+            enviarRuta(persona, origen, entradas);
+            return true;
+        }
+        if (origen == null && persona.eventoId() == null) {
+            log.info("bot.proximos motivo=sin_rastro from={}", Telefono.enmascarar(persona.telefono()));
+            recorrido.anotar(persona.telefono(), null, null, RecorridoBot.Paso.PROXIMOS_OFRECIDOS);
+            enviarProximos(persona, TextosBot.PROXIMOS);
+            return true;
+        }
+        return false;
+    }
+
+    /** Las entradas de la ruta de la campaña de origen, solo si está encendida. Vacía si no aplica. */
+    private List<RespuestaBot> entradasDeRuta(Origen origen) {
+        if (origen == null || origen.campanaId() == null || !origen.rutaActiva()) {
+            return List.of();
+        }
+        return leer(() -> rutas.entradasDeCampana(origen.campanaId()), List.<RespuestaBot>of());
+    }
+
+    /**
+     * La ruta de una campaña. Con una sola entrada, esa respuesta tal cual (la bienvenida con sus
+     * botones). Con varias, como la tarjeta de un evento con flujos, pero con las entradas de la
+     * campaña: la persona navega en vez de escribir.
+     */
+    private void enviarRuta(Persona persona, Origen origen, List<RespuestaBot> entradas) {
+        EventoProximo evento = evento(origen.eventoId()).orElse(null);
+        if (evento != null && evento.yaPaso()) {
+            enviarYaPaso(persona, evento);
+            return;
+        }
+        if (entradas.size() == 1 || evento == null) {
+            enviarRespuesta(persona, entradas.getFirst());
+            return;
+        }
+        interactivo(persona, MensajeInteractivo.conLista(
+                TextosBot.conComoElegir(TextosBot.tarjeta(evento) + "\n\n" + TextosBot.QUE_QUIERES_SABER),
+                TextosBot.VER_OPCIONES,
+                OpcionesDeFlujo.filas(evento, entradas)));
+    }
+
+    /**
+     * Un paso del recorrido. Si la persona va por una campaña de ese evento, el paso lleva la campaña
+     * y la variante (FR-024); si no, es el apunte de siempre.
+     */
+    private void anotar(Persona persona, UUID eventoId, UUID respuestaId, RecorridoBot.Paso paso) {
+        Origen origen = deCampana(persona, eventoId);
+        if (origen == null) {
+            recorrido.anotar(persona.telefono(), eventoId, respuestaId, paso);
+        } else {
+            recorrido.anotar(persona.telefono(), eventoId, respuestaId, paso, origen.campanaId(), origen.varianteId());
+        }
+    }
+
+    /** El origen de la persona si es una campaña de ese evento; null si no (o con el interruptor apagado). */
+    private static Origen deCampana(Persona persona, UUID eventoId) {
+        Origen origen = persona.origen();
+        return origen != null && origen.campanaId() != null && eventoId != null && eventoId.equals(origen.eventoId())
+                ? origen : null;
+    }
+
+    // ------------------------------------------------------------------ acciones
 
     void ejecutar(Persona persona, OpcionBot opcion) {
         anotarInteres(persona, opcion);
@@ -334,8 +470,15 @@ public class MenuDelBot {
                 return Optional.<RespuestaBot>empty();
             }
             List<RespuestaBot> candidatas = new ArrayList<>();
-            if (persona.eventoId() != null) {
-                candidatas.addAll(fuente.get().deEvento(persona.eventoId()));
+            Origen origen = persona.origen();
+            if (origen != null && origen.campanaId() != null && origen.rutaActiva()) {
+                // Primero la ruta de su campaña: es la que marketing armó para esta persona.
+                candidatas.addAll(rutas.deCampana(origen.campanaId()));
+            }
+            UUID eventoId = persona.eventoId() != null ? persona.eventoId()
+                    : origen != null ? origen.eventoId() : null;
+            if (eventoId != null) {
+                candidatas.addAll(fuente.get().deEvento(eventoId));
             }
             candidatas.addAll(fuente.get().generales());
             return candidatas.stream()
@@ -346,7 +489,7 @@ public class MenuDelBot {
 
     private void enviarRespuesta(Persona persona, RespuestaBot respuesta) {
         if (respuesta.inicio() && respuesta.eventoId() != null) {
-            recorrido.anotar(persona.telefono(), respuesta.eventoId(), respuesta.id(), RecorridoBot.Paso.FLUJO);
+            anotar(persona, respuesta.eventoId(), respuesta.id(), RecorridoBot.Paso.FLUJO);
         }
         String texto = TextosBot.conNombre(respuesta.texto(), persona.primerNombre());
         if (texto == null || texto.isBlank()) {
@@ -481,10 +624,15 @@ public class MenuDelBot {
             enviarYaPaso(persona, evento);
             return;
         }
-        recorrido.anotar(persona.telefono(), evento.id(), null, RecorridoBot.Paso.INSCRIBIRME);
+        anotar(persona, evento.id(), null, RecorridoBot.Paso.INSCRIBIRME);
         if (evento.inscripcionWhatsapp()) {
-            Optional<InscripcionPorChat.Respuesta> respuesta =
-                    inscripcion.atender(persona.telefono(), "Quiero mi entrada (" + evento.slug() + ")");
+            // Si viene de una campaña de este evento, la inscripción se lleva la campaña, la variante
+            // y el día: el registro sale atribuido (FR-028). Si no, exactamente como antes.
+            Origen origen = deCampana(persona, evento.id());
+            String pedido = "Quiero mi entrada (" + evento.slug() + ")";
+            Optional<InscripcionPorChat.Respuesta> respuesta = origen == null
+                    ? inscripcion.atender(persona.telefono(), pedido)
+                    : inscripcion.atender(persona.telefono(), pedido, origen);
             if (respuesta.isPresent()) {
                 mensajeria.enviar(PeticionEnvio.texto(respuesta.get().asistenteId(), persona.telefono(),
                         respuesta.get().texto(), OrigenEnvio.INSCRIPCION));
@@ -582,15 +730,30 @@ public class MenuDelBot {
     }
 
     private Persona persona(MensajeEntranteRecibido mensaje) {
+        return persona(mensaje, campanas
+                ? leer(() -> origenes.resolver(mensaje.telefono(), mensaje.texto()).orElse(null), null)
+                : null);
+    }
+
+    private Persona persona(MensajeEntranteRecibido mensaje, Origen origen) {
         MessagingContext contexto = leer(() -> (mensaje.asistenteId() != null
                 ? contextos.loadForMessaging(mensaje.asistenteId())
                 : contextos.porTelefono(mensaje.telefono())).orElse(null), null);
         UUID asistenteId = contexto != null ? contexto.asistenteId() : mensaje.asistenteId();
-        return new Persona(mensaje.telefono(), asistenteId, contexto);
+        return new Persona(mensaje.telefono(), asistenteId, contexto, origen);
     }
 
-    /** Quien escribe, con lo poco que el bot necesita saber: su evento y su primer nombre. */
-    record Persona(String telefono, UUID asistenteId, MessagingContext contexto) {
+    /**
+     * Quien escribe, con lo poco que el bot necesita saber: su evento y su primer nombre.
+     *
+     * @param origen de dónde viene (V17); siempre null con {@code renaser.campanas.bot=false}
+     */
+    record Persona(String telefono, UUID asistenteId, MessagingContext contexto, Origen origen) {
+
+        Persona(String telefono, UUID asistenteId, MessagingContext contexto) {
+            this(telefono, asistenteId, contexto, null);
+        }
+
 
         boolean desconocida() {
             return asistenteId == null && contexto == null;

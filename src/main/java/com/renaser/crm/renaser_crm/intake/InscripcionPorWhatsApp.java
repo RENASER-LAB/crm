@@ -18,6 +18,8 @@ import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmo;
 import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat;
 import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink;
 import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink.Temperatura;
+import com.renaser.crm.renaser_crm.shared.ports.OrigenDelContacto;
+import com.renaser.crm.renaser_crm.shared.ports.OrigenDelContacto.Origen;
 import com.renaser.crm.renaser_crm.ticketing.TicketService;
 import java.text.Normalizer;
 import java.time.Clock;
@@ -34,7 +36,9 @@ import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -59,6 +63,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>Mientras no termina, la persona queda como <b>interesada</b> ({@link InteresadosSink}):
  * tibia al empezar, caliente al dar su nombre. Al inscribirse se convierte sola (lo escucha
  * {@code attendee}); si dice «NO», se borra, porque le dijimos que no guardábamos sus datos.
+ *
+ * <p><b>Desde una campaña (V17).</b> Si el bot sabe de qué campaña viene la persona
+ * ({@link #atender(String, String, Origen)}), la inscripción a medias guarda la campaña, la variante
+ * y el día en {@code inscripcion_chat}, y al terminar el registro lleva el código de la campaña o
+ * variante ({@code SolicitudIntake.campana}) y ese día: la atribución la hace el mismo intake que la
+ * landing, con {@code canal} WhatsApp. Sin origen, todo es exactamente como antes.
  */
 @Service
 public class InscripcionPorWhatsApp implements InscripcionPorChat {
@@ -93,14 +103,28 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
     private final TransactionTemplate transaccion;
     private final Clock reloj;
     private final String enlacePrivacidad;
+    /** Campaña de la inscripción a medias y códigos públicos de campaña (V17); null en pruebas antiguas. */
+    private final JdbcClient jdbc;
 
     public InscripcionPorWhatsApp(IntakeService intake, InscripcionChatRepository pendientes,
                                   EventoRepository eventos, DiaEventoRepository dias,
                                   AsistenteRepository asistentes, InscripcionDiaRepository inscripciones,
                                   ConsentimientoRepository consentimientos, TicketService tickets,
                                   InteresadosSink interesados, TelefonoNormalizador normalizador, ApplicationEventPublisher publicador,
+                                  TransactionTemplate transaccion, Clock reloj, String enlacePrivacidad) {
+        this(intake, pendientes, eventos, dias, asistentes, inscripciones, consentimientos, tickets, interesados,
+                normalizador, publicador, transaccion, reloj, enlacePrivacidad, null);
+    }
+
+    @Autowired
+    public InscripcionPorWhatsApp(IntakeService intake, InscripcionChatRepository pendientes,
+                                  EventoRepository eventos, DiaEventoRepository dias,
+                                  AsistenteRepository asistentes, InscripcionDiaRepository inscripciones,
+                                  ConsentimientoRepository consentimientos, TicketService tickets,
+                                  InteresadosSink interesados, TelefonoNormalizador normalizador, ApplicationEventPublisher publicador,
                                   TransactionTemplate transaccion, Clock reloj,
-                                  @Value("${renaser.inscripcion-chat.enlace-privacidad:}") String enlacePrivacidad) {
+                                  @Value("${renaser.inscripcion-chat.enlace-privacidad:}") String enlacePrivacidad,
+                                  JdbcClient jdbc) {
         this.intake = intake;
         this.pendientes = pendientes;
         this.eventos = eventos;
@@ -115,10 +139,20 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         this.transaccion = transaccion;
         this.reloj = reloj;
         this.enlacePrivacidad = enlacePrivacidad;
+        this.jdbc = jdbc;
     }
 
     @Override
     public Optional<Respuesta> atender(String telefonoCrudo, String texto) {
+        return atender(telefonoCrudo, texto, null);
+    }
+
+    /**
+     * Igual, sabiendo de qué campaña viene la persona. El origen solo cuenta si es del evento que se
+     * pide (un enlace de otro evento no hereda la campaña) y si trae campaña.
+     */
+    @Override
+    public Optional<Respuesta> atender(String telefonoCrudo, String texto, Origen origen) {
         if (texto == null || texto.isBlank()) {
             return Optional.empty();
         }
@@ -132,7 +166,9 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
 
         Optional<Evento> pedido = eventoDelEnlace(texto);
         if (pedido.isPresent()) {
-            return Optional.of(empezar(telefono, pedido.get(), ahora));
+            Origen suyo = origen != null && origen.campanaId() != null && jdbc != null
+                    && pedido.get().getId().equals(origen.eventoId()) ? origen : null;
+            return Optional.of(empezar(telefono, pedido.get(), ahora, suyo));
         }
 
         Optional<InscripcionChat> pendiente = pendientes.findById(telefono);
@@ -157,7 +193,7 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
 
     // ------------------------------------------------------------------ pasos
 
-    private Respuesta empezar(String telefono, Evento evento, Instant ahora) {
+    private Respuesta empezar(String telefono, Evento evento, Instant ahora, Origen origen) {
         pendientes.findById(telefono).ifPresent(pendientes::delete);
 
         Optional<Asistente> enEste = asistentes.findByTelefonoNormalizadoAndEventoId(telefono, evento.getId());
@@ -171,13 +207,14 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
                 .max(Comparator.comparing(Asistente::getCreadoEn));
         if (conocida.isPresent()) {
             return inscribir(telefono, conocida.get().getNombre(), evento,
-                    "Reutiliza su consentimiento: pidió la entrada con el enlace del evento");
+                    "Reutiliza su consentimiento: pidió la entrada con el enlace del evento", origen);
         }
 
         if (abiertos(evento).isEmpty()) {
             return new Respuesta(null, cerrado(evento));
         }
-        pendientes.save(new InscripcionChat(telefono, evento.getId(), ahora));
+        pendientes.saveAndFlush(new InscripcionChat(telefono, evento.getId(), ahora));
+        guardarOrigen(telefono, origen);
         interesados.registrar(telefono, evento.getId(), InteresadosSink.ORIGEN_INSCRIPCION_A_MEDIAS,
                 Temperatura.TIBIO);
         log.info("inscripcion_chat.inicio evento={}", evento.getSlug());
@@ -213,9 +250,10 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         if (!(respuesta.contains("acepto") || respuesta.equals("si"))) {
             return new Respuesta(null, "Para inscribirte responde *SÍ, ACEPTO*. Si prefieres no hacerlo, responde *NO*.");
         }
+        Origen origen = origenGuardado(pendiente.getTelefono(), evento);
         pendientes.delete(pendiente);
         return inscribir(pendiente.getTelefono(), pendiente.getNombre(), evento,
-                "Escribió «" + texto.strip() + "» a: " + CONSENTIMIENTO_TEXTO);
+                "Escribió «" + texto.strip() + "» a: " + CONSENTIMIENTO_TEXTO, origen);
     }
 
     // ------------------------------------------------------------------ inscribir y entregar
@@ -224,11 +262,18 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
      * La inscripción y el ticket en una transacción. Si {@code registrar} la rechaza (registro
      * cerrado, supresión), no queda nada escrito y se le explica a la persona.
      */
-    private Respuesta inscribir(String telefono, String nombre, Evento evento, String textoAceptado) {
-        SolicitudIntake solicitud = new SolicitudIntake(evento.getSlug(), nombre, telefono, null, List.of(),
-                new SolicitudIntake.DatosConsentimiento(true, CONSENTIMIENTO_VERSION, textoAceptado, null,
-                        CanalOrigen.WHATSAPP),
-                "whatsapp", null);
+    private Respuesta inscribir(String telefono, String nombre, Evento evento, String textoAceptado,
+                                Origen origen) {
+        SolicitudIntake.DatosConsentimiento consentimiento = new SolicitudIntake.DatosConsentimiento(true,
+                CONSENTIMIENTO_VERSION, textoAceptado, null, CanalOrigen.WHATSAPP);
+        String codigo = origen == null ? null : codigoDe(origen);
+        SolicitudIntake solicitud = codigo == null
+                ? new SolicitudIntake(evento.getSlug(), nombre, telefono, null, List.of(), consentimiento,
+                        "whatsapp", null)
+                // Con campaña: su código (la atribución la hace el intake, canal WhatsApp por el
+                // consentimiento) y el día de la campaña, si lo tiene.
+                : new SolicitudIntake(evento.getSlug(), nombre, telefono, null, diaDe(origen, evento), consentimiento,
+                        "whatsapp", null, null, null, codigo, null);
         try {
             UUID asistenteId = transaccion.execute(estado -> {
                 ResultadoIntake resultado = intake.registrar(solicitud);
@@ -278,6 +323,82 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         }
         return new Respuesta(asistente.getId(), hola + "Ya estás inscrito en *" + evento.getNombre()
                 + "*.\n🗓️ " + cuando(evento) + lugar(evento) + "\n\nTe mando tu entrada otra vez 🎟️");
+    }
+
+    // ------------------------------------------------------------------ campaña (V17)
+
+    /**
+     * La entidad {@link InscripcionChat} no mapea las columnas de campaña de V17 (es de otro carril y
+     * la atribución es opcional): se escriben y leen por SQL, en la misma fila y solo si hay origen.
+     */
+    private void guardarOrigen(String telefono, Origen origen) {
+        if (origen == null) {
+            return;
+        }
+        try {
+            jdbc.sql("""
+                    update crm.inscripcion_chat set campana_id = ?, variante_id = ?, dia_evento_id = ?
+                     where telefono_normalizado = ?""")
+                    .params(origen.campanaId(), origen.varianteId(), origen.diaEventoId(), telefono)
+                    .update();
+        } catch (RuntimeException e) {
+            // Sin la campaña la inscripción sigue: solo saldría sin atribuir.
+            log.warn("inscripcion_chat.origen_no_guardado detalle={}", e.getMessage());
+        }
+    }
+
+    private Origen origenGuardado(String telefono, Evento evento) {
+        if (jdbc == null) {
+            return null;
+        }
+        try {
+            return jdbc.sql("""
+                    select campana_id, variante_id, dia_evento_id from crm.inscripcion_chat
+                     where telefono_normalizado = ? and campana_id is not null""")
+                    .param(telefono)
+                    .query((rs, i) -> new Origen(evento.getId(), rs.getObject("campana_id", UUID.class),
+                            rs.getObject("variante_id", UUID.class), rs.getObject("dia_evento_id", UUID.class),
+                            false, OrigenDelContacto.Fuente.INTERESADO))
+                    .optional().orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("inscripcion_chat.origen_ilegible detalle={}", e.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * El código público de la variante (o de la campaña, si llegó por su enlace general): es lo que
+     * el intake sabe atribuir, igual que el {@code origen.campana} de un HTML final. Solo lectura.
+     */
+    private String codigoDe(Origen origen) {
+        if (jdbc == null || origen.campanaId() == null) {
+            return null;
+        }
+        try {
+            if (origen.varianteId() != null) {
+                Optional<String> variante = jdbc.sql("select codigo from crm.campana_variante where id = ?")
+                        .param(origen.varianteId()).query(String.class).optional();
+                if (variante.isPresent()) {
+                    return variante.get();
+                }
+            }
+            return jdbc.sql("select codigo from crm.campana where id = ?")
+                    .param(origen.campanaId()).query(String.class).optional().orElse(null);
+        } catch (RuntimeException e) {
+            log.warn("inscripcion_chat.codigo_ilegible detalle={}", e.getMessage());
+            return null;
+        }
+    }
+
+    /** El día de la campaña, si lo tiene y es de este evento; vacío = todos los días abiertos, como siempre. */
+    private List<java.time.LocalDate> diaDe(Origen origen, Evento evento) {
+        if (origen.diaEventoId() == null) {
+            return List.of();
+        }
+        return dias.findById(origen.diaEventoId())
+                .filter(d -> d.getEventoId().equals(evento.getId()))
+                .map(d -> List.of(d.getFecha()))
+                .orElse(List.of());
     }
 
     // ------------------------------------------------------------------ apoyo

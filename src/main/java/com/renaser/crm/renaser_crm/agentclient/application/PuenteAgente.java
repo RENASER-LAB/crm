@@ -32,6 +32,7 @@ import com.renaser.crm.renaser_crm.whatsapp.domain.TextoBaja;
  *
  * <pre>
  *   MensajeEntranteRecibido -> inscripción por chat (P2)
+ *        -> enlace (c:…) de una campaña (EntradaPorCampana, solo con renaser.campanas.bot)
  *        -> menú / botones bot:… / respuestas configuradas (MenuDelBot)
  *        -> contexto -> POST /agent/invoke (5 s)
  *        -> si falla o handoff -> RescateDelBot (IA con datos del evento / flujos) -> fallback fijo
@@ -61,6 +62,8 @@ public class PuenteAgente {
     private final RescateDelBot rescate;
     /** {@code null} en pruebas antiguas: sin interruptor, el bot contesta. */
     private final PausaDelBot pausa;
+    /** {@code null} en pruebas antiguas: sin campañas (V17), {@code (c:…)} sigue el flujo de siempre. */
+    private final EntradaPorCampana entradaPorCampana;
 
     /** Sin rescate (lo de antes de V13): si el agente no sabe, el respaldo de siempre. */
     public PuenteAgente(AgentClient agente,
@@ -75,7 +78,7 @@ public class PuenteAgente {
         this(agente, contextos, mensajeria, acciones, propiedades, metricas, infoEventos, inscripcion, menu, null, null);
     }
 
-    @Autowired
+    /** Sin la entrada por campaña (lo de antes de V17). */
     public PuenteAgente(AgentClient agente,
                         MessagingContextSource contextos,
                         MensajeriaSaliente mensajeria,
@@ -87,6 +90,23 @@ public class PuenteAgente {
                         MenuDelBot menu,
                         RescateDelBot rescate,
                         PausaDelBot pausa) {
+        this(agente, contextos, mensajeria, acciones, propiedades, metricas, infoEventos, inscripcion, menu, rescate,
+                pausa, null);
+    }
+
+    @Autowired
+    public PuenteAgente(AgentClient agente,
+                        MessagingContextSource contextos,
+                        MensajeriaSaliente mensajeria,
+                        AgentActionSink acciones,
+                        AgenteProperties propiedades,
+                        com.renaser.crm.renaser_crm.observabilidad.CanalMetricas metricas,
+                        EventoInfoSource infoEventos,
+                        InscripcionPorChat inscripcion,
+                        MenuDelBot menu,
+                        RescateDelBot rescate,
+                        PausaDelBot pausa,
+                        EntradaPorCampana entradaPorCampana) {
         this.agente = agente;
         this.contextos = contextos;
         this.mensajeria = mensajeria;
@@ -98,6 +118,7 @@ public class PuenteAgente {
         this.menu = menu;
         this.rescate = rescate;
         this.pausa = pausa;
+        this.entradaPorCampana = entradaPorCampana;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -109,6 +130,11 @@ public class PuenteAgente {
             return;
         }
         if (esInscripcion(evento)) {
+            return;
+        }
+        // El enlace (c:…) de una campaña: después del (slug), que es contrato y gana si vienen los
+        // dos, y antes del menú. Con renaser.campanas.bot=false no hace nada.
+        if (entradaPorCampana != null && entradaPorCampana.atender(evento)) {
             return;
         }
         // Lo determinista antes que el modelo: el menú, sus botones y lo que el equipo dejó

@@ -84,6 +84,12 @@ public class Interesados implements InteresadosSink {
     @Override
     public void registrar(String telefono, UUID eventoIdONull, String origen, Temperatura temperatura,
                           String nombre) {
+        registrar(telefono, eventoIdONull, origen, temperatura, nombre, null, null);
+    }
+
+    @Override
+    public void registrar(String telefono, UUID eventoIdONull, String origen, Temperatura temperatura,
+                          String nombre, UUID campanaId, UUID varianteId) {
         if (temperatura == null || origen == null || origen.isBlank()) {
             log.warn("interesado.ignorado motivo=sin_origen_o_temperatura");
             return;
@@ -93,12 +99,12 @@ public class Interesados implements InteresadosSink {
             return;
         }
         try {
-            anotar(normalizado.get(), eventoIdONull, origen, temperatura, nombre);
+            anotar(normalizado.get(), eventoIdONull, origen, temperatura, nombre, campanaId, varianteId);
         } catch (DataIntegrityViolationException carrera) {
             // Dos mensajes del mismo teléfono a la vez: el otro insertó primero. Ahora la fila
             // existe y el segundo intento la actualiza.
             try {
-                anotar(normalizado.get(), eventoIdONull, origen, temperatura, nombre);
+                anotar(normalizado.get(), eventoIdONull, origen, temperatura, nombre, campanaId, varianteId);
             } catch (RuntimeException e) {
                 log.warn("interesado.no_anotado telefono={} detalle={}",
                         Telefonos.enmascarar(normalizado.get()), e.getMessage());
@@ -123,7 +129,8 @@ public class Interesados implements InteresadosSink {
         });
     }
 
-    private void anotar(String telefono, UUID eventoId, String origen, Temperatura temperatura, String nombre) {
+    private void anotar(String telefono, UUID eventoId, String origen, Temperatura temperatura, String nombre,
+                        UUID campanaId, UUID varianteId) {
         aparte.executeWithoutResult(estado -> {
             if (yaEsAsistente(telefono, eventoId) || suprimido(telefono)) {
                 return;
@@ -134,6 +141,7 @@ public class Interesados implements InteresadosSink {
                     .orElseGet(() -> new Interesado(UUID.randomUUID(), telefono, eventoId, origen,
                             temperatura, ahora));
             interesado.contacto(origen, temperatura, nombre, ahora);
+            interesado.vinoDe(campanaId, varianteId);
             interesados.saveAndFlush(interesado);
         });
     }
