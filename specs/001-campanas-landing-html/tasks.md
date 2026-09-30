@@ -253,7 +253,7 @@ tres carriles.
   `revisar_landing`)
 - [x] T051 `./mvnw verify`, `npm --prefix crm-ui test -- --watch=false`,
   `npm --prefix crm-ui run build` y `uv run pytest -q` en verde
-- [ ] T052 Recorrer `quickstart.md` §1–§7 en local y anotar el resultado
+- [x] T052 Recorrer `quickstart.md` §1–§7 en local y anotar el resultado
 
 ## Dependencies & Execution Order
 
