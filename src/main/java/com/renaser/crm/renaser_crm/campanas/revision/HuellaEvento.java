@@ -7,7 +7,7 @@ import java.util.Comparator;
 import java.util.HexFormat;
 
 /**
- * sha256 de lo que el revisor comparó: fechas, horas, sede, dirección y zona. Si al abrir la
+ * sha256 de lo que el revisor comparó: fechas, horas, sede, dirección, zona y el día de la campaña. Si al abrir la
  * campaña la huella ya no coincide, alguien cambió el evento y la revisión está desactualizada
  * (FR-013). Se calcula al leer: la edición de eventos no tiene que avisar a nadie.
  */
@@ -25,6 +25,11 @@ public final class HuellaEvento {
                 .sorted(Comparator.comparing(DatosEvento.Dia::fecha))
                 .forEach(d -> sb.append(d.id()).append('@').append(d.fecha()).append(' ')
                         .append(d.inicio()).append('-').append(d.fin()).append(';'));
+        // El día de la campaña también se revisa (DetectorDiaDeCampana): si alguien lo cambia, la
+        // revisión deja de valer igual que si cambiara el evento.
+        if (evento.diaCampana() != null) {
+            sb.append("campana@").append(evento.diaCampana());
+        }
         return sha256(sb.toString().getBytes(StandardCharsets.UTF_8));
     }
 

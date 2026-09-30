@@ -1,0 +1,309 @@
+package com.renaser.crm.renaser_crm.campanas.aplicacion;
+
+import com.renaser.crm.renaser_crm.campanas.CampanasProperties;
+import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
+import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
+import com.renaser.crm.renaser_crm.campanas.dominio.CodigosCampana;
+import com.renaser.crm.renaser_crm.campanas.dominio.Revision;
+import com.renaser.crm.renaser_crm.campanas.dominio.RevisionRepository;
+import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
+import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
+import com.renaser.crm.renaser_crm.campanas.dominio.Version;
+import com.renaser.crm.renaser_crm.campanas.dominio.VersionRepository;
+import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
+import com.renaser.crm.renaser_crm.campanas.montaje.MontadorLanding;
+import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
+import com.renaser.crm.renaser_crm.campanas.revision.HuellaEvento;
+import com.renaser.crm.renaser_crm.campanas.revision.LectorLanding;
+import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
+import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import com.renaser.crm.renaser_crm.shared.Uuid7;
+import com.renaser.crm.renaser_crm.shared.audit.Acciones;
+import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Variantes y sus versiones (FR-002, FR-004…FR-006).
+ *
+ * <p><b>Subir una versión</b> va en tres tiempos, y el orden importa:
+ * <ol>
+ *   <li>se valida el archivo (413/415) y se compara con la vigente: si es el mismo, no pasa nada;</li>
+ *   <li>se guarda en el almacén <b>fuera de transacción</b>: subir 5 MB a S3 con una fila bloqueada
+ *       frenaría cualquier otra subida a la misma variante. Si el almacén falla, 502 y la base ni se
+ *       enteró;</li>
+ *   <li>en una transacción corta, con {@code FOR UPDATE} sobre la variante, se numera la versión,
+ *       se abre la revisión {@code EN_CURSO} y se publica {@link VersionPorRevisar}. Dos subidas a la
+ *       vez salen v2 y v3, nunca dos v2.</li>
+ * </ol>
+ * Si la base falla después del paso 2 queda un objeto huérfano en el almacén: no lo lee nadie y no
+ * cuesta nada. Al revés (fila sin objeto) sería una versión que no se puede ver ni descargar.
+ */
+@Service
+public class GestionVariantes {
+
+    static final String ACTOR = GestionCampanas.ACTOR;
+    static final int NOMBRE_MAX = 80;
+
+    /** Resultado de una subida. {@code sinCambios}: era idéntica a la vigente y no se creó versión. */
+    public record Subida(UUID varianteId, int numero, boolean sinCambios) {
+    }
+
+    private final VarianteRepository variantes;
+    private final CampanaRepository campanas;
+    private final VersionRepository versiones;
+    private final RevisionRepository revisiones;
+    private final CodigosCampana codigos;
+    private final EventosDeCampanas eventos;
+    private final AlmacenLandings almacen;
+    private final LectorLanding lector;
+    private final MontadorLanding montador;
+    private final ConfigDelRegistro registro;
+    private final MapeoJson json;
+    private final CampanasProperties propiedades;
+    private final AuditoriaService auditoria;
+    private final ApplicationEventPublisher publicador;
+    private final TransactionTemplate tx;
+    private final Clock reloj;
+
+    public GestionVariantes(VarianteRepository variantes, CampanaRepository campanas, VersionRepository versiones,
+                            RevisionRepository revisiones, CodigosCampana codigos, EventosDeCampanas eventos,
+                            AlmacenLandings almacen, LectorLanding lector, MontadorLanding montador,
+                            ConfigDelRegistro registro, MapeoJson json, CampanasProperties propiedades,
+                            AuditoriaService auditoria, ApplicationEventPublisher publicador,
+                            PlatformTransactionManager transacciones, Clock reloj) {
+        this.variantes = variantes;
+        this.campanas = campanas;
+        this.versiones = versiones;
+        this.revisiones = revisiones;
+        this.codigos = codigos;
+        this.eventos = eventos;
+        this.almacen = almacen;
+        this.lector = lector;
+        this.montador = montador;
+        this.registro = registro;
+        this.json = json;
+        this.propiedades = propiedades;
+        this.auditoria = auditoria;
+        this.publicador = publicador;
+        this.tx = new TransactionTemplate(transacciones);
+        this.reloj = reloj;
+    }
+
+    // ------------------------------------------------------------------ variantes
+
+    @Transactional
+    public Variante crear(UUID campanaId, String nombre, String saludoWa) {
+        Campana campana = campanaActiva(campanaId);
+        Variante variante = nueva(campana, nombre, saludoWa, null);
+        auditoria.registrar(ACTOR, Acciones.VARIANTE_CREADA, "VARIANTE", variante.getId(), null,
+                "{\"campana\":\"" + campanaId + "\"}");
+        return variante;
+    }
+
+    @Transactional
+    public Variante editar(UUID varianteId, String nombre, String saludoWa) {
+        Variante variante = variante(varianteId);
+        String limpio = nombre == null ? variante.getNombre() : GestionCampanas.nombre(nombre, NOMBRE_MAX);
+        boolean repetido = variantes.findByCampanaIdOrderByCreadoEnAsc(variante.getCampanaId()).stream()
+                .anyMatch(v -> !v.getId().equals(varianteId) && v.getNombre().equalsIgnoreCase(limpio));
+        if (repetido) {
+            throw new OperacionNoPermitidaException("Ya hay una variante llamada «" + limpio + "» en esta campaña");
+        }
+        variante.editar(limpio, GestionCampanas.saludo(saludoWa), reloj.instant());
+        auditoria.registrar(ACTOR, Acciones.VARIANTE_EDITADA, "VARIANTE", varianteId, null, null);
+        return variante;
+    }
+
+    /** El HTML ya desplegado sigue registrando: la atribución lo marcará «desde archivada». */
+    @Transactional
+    public Variante archivar(UUID varianteId) {
+        Variante variante = variante(varianteId);
+        if (!variante.archivada()) {
+            variante.archivar(reloj.instant());
+            auditoria.registrar(ACTOR, Acciones.VARIANTE_ARCHIVADA, "VARIANTE", varianteId, null, null);
+        }
+        return variante;
+    }
+
+    /**
+     * Una variante nueva con una copia del HTML vigente como v1 (US1 esc. 6), en la misma campaña o
+     * en otra (de este evento o de otro). Se revisa desde cero y no hereda descartes ni mapeo: lo que
+     * se descartó contra un evento no tiene por qué valer contra otro.
+     */
+    public Variante duplicar(UUID varianteId, UUID campanaDestinoId, String nombre) {
+        Variante origen = variante(varianteId);
+        Campana destino = campanaActiva(campanaDestinoId);
+        Optional<Version> vigente = origen.getVersionVigente() == null ? Optional.empty()
+                : versiones.findByVarianteIdAndNumero(origen.getId(), origen.getVersionVigente());
+        byte[] contenido = vigente.map(v -> almacen.leer(v.getClaveObjeto())).orElse(null);
+
+        UUID nuevaId = Uuid7.nuevo(reloj);
+        String sha = contenido == null ? null : HuellaEvento.sha256(contenido);
+        String clave = contenido == null ? null : clave(destino.getId(), nuevaId, 1, sha);
+        if (contenido != null) {
+            almacen.guardar(clave, contenido);
+        }
+        return tx.execute(estado -> {
+            Variante copia = nueva(destino, nombre, origen.getSaludoWa(), origen.getId(), nuevaId);
+            auditoria.registrar(ACTOR, Acciones.VARIANTE_DUPLICADA, "VARIANTE", copia.getId(), null,
+                    "{\"origen\":\"" + origen.getId() + "\",\"campana\":\"" + destino.getId() + "\"}");
+            if (contenido != null) {
+                Variante bloqueada = variantes.bloquear(copia.getId()).orElseThrow();
+                registrarVersion(bloqueada, destino, contenido, sha, clave);
+            }
+            return copia;
+        });
+    }
+
+    // ------------------------------------------------------------------ versiones
+
+    public Subida subirVersion(UUID varianteId, String nombreArchivo, byte[] contenido) {
+        validar(nombreArchivo, contenido);
+        String sha = HuellaEvento.sha256(contenido);
+
+        Variante variante = variante(varianteId);
+        variante.exigirActiva();
+        Campana campana = campanaActiva(variante.getCampanaId());
+        if (esLaVigente(variante, sha)) {
+            return new Subida(varianteId, variante.getVersionVigente(), true);
+        }
+
+        int prevista = variante.getVersionVigente() == null ? 1 : variante.getVersionVigente() + 1;
+        String clave = clave(campana.getId(), varianteId, prevista, sha);
+        almacen.guardar(clave, contenido);
+
+        return tx.execute(estado -> {
+            Variante bloqueada = variantes.bloquear(varianteId).orElseThrow();
+            bloqueada.exigirActiva();
+            // Otra subida pudo colarse entre la lectura y el bloqueo: se vuelve a comparar ya en exclusiva.
+            if (esLaVigente(bloqueada, sha)) {
+                return new Subida(varianteId, bloqueada.getVersionVigente(), true);
+            }
+            return new Subida(varianteId, registrarVersion(bloqueada, campana, contenido, sha, clave), false);
+        });
+    }
+
+    /**
+     * Relanza la revisión de la vigente (202): una revisión nueva {@code EN_CURSO} con la huella de
+     * ahora. Sirve para la desactualizada y para una que se quedó colgada por un reinicio.
+     */
+    public UUID relanzarRevision(UUID varianteId) {
+        return tx.execute(estado -> {
+            Variante variante = variante(varianteId);
+            variante.exigirActiva();
+            if (variante.getVersionVigente() == null) {
+                throw new OperacionNoPermitidaException("La variante todavía no tiene HTML");
+            }
+            Campana campana = campanaActiva(variante.getCampanaId());
+            Version vigente = versiones.findByVarianteIdAndNumero(varianteId, variante.getVersionVigente()).orElseThrow();
+            return abrirRevision(variante, campana, vigente);
+        });
+    }
+
+    /**
+     * El HTML de una versión montado en modo vista previa: con el guion, pero sin POST. Se usa el
+     * mapeo que haya (confirmado o propuesto) para que el selector se pueda probar antes de aprobar.
+     */
+    @Transactional(readOnly = true)
+    public String vistaPrevia(UUID varianteId, int numero) {
+        Variante variante = variante(varianteId);
+        Campana campana = campanas.findById(variante.getCampanaId()).orElseThrow();
+        Version version = versiones.findByVarianteIdAndNumero(varianteId, numero)
+                .orElseThrow(() -> new RecursoNoEncontradoException("La variante no tiene la v" + numero));
+        DatosEvento evento = eventos.datos(campana.getEventoId()).conDiaCampana(campana.getDiaEventoId());
+        String html = new String(almacen.leer(version.getClaveObjeto()), StandardCharsets.UTF_8);
+        return montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.VISTA_PREVIA,
+                Sesiones.de(json.textos(version.getOpciones()), json.mapeo(variante.getMapeo()), evento, false),
+                variante.getCodigo(), numero, registro.config()));
+    }
+
+    // ------------------------------------------------------------------ internos
+
+    /** Dentro de la transacción y con la variante bloqueada. Devuelve el número asignado. */
+    private int registrarVersion(Variante variante, Campana campana, byte[] contenido, String sha, String clave) {
+        int numero = variante.getVersionVigente() == null ? 1 : variante.getVersionVigente() + 1;
+        Instant ahora = reloj.instant();
+        String opciones = json.escribir(lector.leer(new String(contenido, StandardCharsets.UTF_8)).opciones());
+        Version version = versiones.save(new Version(Uuid7.nuevo(reloj), variante.getId(), numero, clave, sha,
+                contenido.length, opciones, ACTOR, ahora));
+        variante.nuevaVigente(numero, ahora);
+        auditoria.registrar(ACTOR, Acciones.VARIANTE_VERSION_SUBIDA, "VARIANTE", variante.getId(), null,
+                "{\"version\":" + numero + ",\"sha256\":\"" + sha + "\",\"bytes\":" + contenido.length + "}");
+        abrirRevision(variante, campana, version);
+        return numero;
+    }
+
+    private UUID abrirRevision(Variante variante, Campana campana, Version version) {
+        DatosEvento evento = eventos.datos(campana.getEventoId()).conDiaCampana(campana.getDiaEventoId());
+        Revision revision = revisiones.save(new Revision(Uuid7.nuevo(reloj), version.getId(),
+                HuellaEvento.de(evento), reloj.instant()));
+        publicador.publishEvent(new VersionPorRevisar(variante.getId(), revision.getId()));
+        return revision.getId();
+    }
+
+    private Variante nueva(Campana campana, String nombre, String saludoWa, UUID duplicadaDe) {
+        return nueva(campana, nombre, saludoWa, duplicadaDe, Uuid7.nuevo(reloj));
+    }
+
+    private Variante nueva(Campana campana, String nombre, String saludoWa, UUID duplicadaDe, UUID id) {
+        campana.exigirActiva();
+        String limpio = GestionCampanas.nombre(nombre, NOMBRE_MAX);
+        if (variantes.existsByCampanaIdAndNombreIgnoreCase(campana.getId(), limpio)) {
+            throw new OperacionNoPermitidaException("Ya hay una variante llamada «" + limpio + "» en esta campaña");
+        }
+        return variantes.save(new Variante(id, campana.getId(), limpio, codigos.nuevo(),
+                GestionCampanas.saludo(saludoWa), duplicadaDe, ACTOR, reloj.instant()));
+    }
+
+    private boolean esLaVigente(Variante variante, String sha) {
+        return variante.getVersionVigente() != null
+                && versiones.findByVarianteIdAndNumero(variante.getId(), variante.getVersionVigente())
+                        .map(v -> v.getSha256().equals(sha)).orElse(false);
+    }
+
+    /** 413 si pasa del máximo; 415 si no se llama .html o no tiene pinta de HTML. */
+    private void validar(String nombreArchivo, byte[] contenido) {
+        if (contenido == null || contenido.length == 0) {
+            throw new ArchivoRechazadoException("El archivo está vacío", false);
+        }
+        if (contenido.length > propiedades.maxBytes()) {
+            throw new ArchivoRechazadoException("El HTML pesa " + contenido.length / 1024 + " KB y el máximo es "
+                    + propiedades.maxBytes() / 1024 + " KB", true);
+        }
+        String nombre = nombreArchivo == null ? "" : nombreArchivo.toLowerCase(Locale.ROOT);
+        if (!nombre.endsWith(".html") && !nombre.endsWith(".htm")) {
+            throw new ArchivoRechazadoException("Solo se aceptan archivos .html", false);
+        }
+        String texto = new String(contenido, StandardCharsets.UTF_8).toLowerCase(Locale.ROOT);
+        if (!texto.contains("<html") && !texto.contains("<body")) {
+            throw new ArchivoRechazadoException("El archivo no parece HTML: no tiene <html> ni <body>", false);
+        }
+    }
+
+    /** Inmutable y legible: {@code campanas/{campaña}/{variante}/v{n}-{sha[0..12]}.html}. */
+    static String clave(UUID campanaId, UUID varianteId, int numero, String sha) {
+        return "campanas/" + campanaId + "/" + varianteId + "/v" + numero + "-" + sha.substring(0, 12) + ".html";
+    }
+
+    private Variante variante(UUID varianteId) {
+        return variantes.findById(varianteId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la variante " + varianteId));
+    }
+
+    private Campana campanaActiva(UUID campanaId) {
+        Campana campana = campanas.findById(campanaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la campaña " + campanaId));
+        campana.exigirActiva();
+        return campana;
+    }
+}

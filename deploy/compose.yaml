@@ -84,6 +84,16 @@ services:
       RENASER_GESTION_EVENTOS: ${RENASER_GESTION_EVENTOS:-false}
       AGENT_TIMEOUT_MS: "5000"
 
+      # Campanas (docs/16, seccion 8). El HTML va a S3 con el rol de la instancia,
+      # sin claves aqui. `disco` lo deja dentro del contenedor: se pierde al recrearlo.
+      RENASER_CAMPANAS_ALMACEN: ${RENASER_CAMPANAS_ALMACEN:-disco}
+      RENASER_CAMPANAS_S3_BUCKET: ${RENASER_CAMPANAS_S3_BUCKET:-}
+      RENASER_CAMPANAS_S3_REGION: ${RENASER_CAMPANAS_S3_REGION:-us-east-1}
+      # Origen que se escribe en el HTML final. Vacio en el .env = el dominio del CRM.
+      RENASER_CAMPANAS_API_BASE: ${RENASER_CAMPANAS_API_BASE:-https://${DOMINIO}}
+      # Ruta del bot por campana. Apagada: el bot contesta como siempre.
+      RENASER_CAMPANAS_BOT: ${RENASER_CAMPANAS_BOT:-false}
+
       # Meta / WhatsApp (P1). Vacias no estorban: solo se leen con proveedor=meta.
       META_APP_ID: ${META_APP_ID:-}
       META_APP_SECRET: ${META_APP_SECRET:-}

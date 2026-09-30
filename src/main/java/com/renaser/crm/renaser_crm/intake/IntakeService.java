@@ -19,13 +19,16 @@ import com.renaser.crm.renaser_crm.shared.dto.CodigoError;
 import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
+import com.renaser.crm.renaser_crm.shared.ports.AtribucionSink;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -45,6 +48,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       devuelve {@code 200} con el mismo id.</li>
  *   <li><b>La supresión gana</b>: un teléfono dado de baja no se puede volver a registrar
  *       ({@code 422 SUPRIMIDO}), en este evento ni en otro.</li>
+ *   <li><b>La atribución no tumba un registro</b>: si trae código de campaña
+ *       ({@code origen.campana}), se vincula en la misma transacción por {@link AtribucionSink};
+ *       un código desconocido se ignora y el registro entra igual.</li>
  * </ul>
  */
 @Service
@@ -63,6 +69,7 @@ public class IntakeService {
     private final EventConfigSource configuracion;
     private final AuditoriaService auditoria;
     private final ApplicationEventPublisher publicador;
+    private final AtribucionSink atribucion;
     private final Clock reloj;
 
     public IntakeService(EventoRepository eventos, DiaEventoRepository diasEvento,
@@ -70,7 +77,7 @@ public class IntakeService {
                          ConsentimientoRepository consentimientos,
                          SupresionGlobalRepository supresiones, TelefonoNormalizador normalizador,
                          EventConfigSource configuracion, AuditoriaService auditoria,
-                         ApplicationEventPublisher publicador, Clock reloj) {
+                         ApplicationEventPublisher publicador, AtribucionSink atribucion, Clock reloj) {
         this.eventos = eventos;
         this.diasEvento = diasEvento;
         this.asistentes = asistentes;
@@ -81,6 +88,7 @@ public class IntakeService {
         this.configuracion = configuracion;
         this.auditoria = auditoria;
         this.publicador = publicador;
+        this.atribucion = atribucion;
         this.reloj = reloj;
     }
 
@@ -119,7 +127,7 @@ public class IntakeService {
 
         Instant ahora = reloj.instant();
         if (existente.isPresent()) {
-            return reingreso(existente.get(), abiertos, datos, ahora, telefono);
+            return reingreso(existente.get(), solicitud, abiertos, datos, ahora, telefono);
         }
         return alta(evento, telefono, solicitud, datos, abiertos, ahora);
     }
@@ -145,6 +153,7 @@ public class IntakeService {
                 "{\"origen\":\"" + datos.canalOrigen() + "\",\"utm\":\""
                         + valor(solicitud.utmSource()) + "\",\"ctwa\":\""
                         + valor(solicitud.ctwaClid()) + "\"}");
+        atribuir(asistente.getId(), evento.getId(), solicitud, datos);
 
         // Sin plantilla de confirmación: quien se inscribió en el chat ya leyó ahí su «¡Listo!», y a
         // quien viene de una importación lo atiende otra persona: no le escribimos nosotros.
@@ -157,7 +166,7 @@ public class IntakeService {
         return new ResultadoIntake(asistente.getId(), asistente.getEstado(), inscritos, true);
     }
 
-    private ResultadoIntake reingreso(Asistente asistente, List<DiaEvento> dias,
+    private ResultadoIntake reingreso(Asistente asistente, SolicitudIntake solicitud, List<DiaEvento> dias,
                                       SolicitudIntake.DatosConsentimiento datos, Instant ahora,
                                       String telefono) {
         List<UUID> nuevos = new ArrayList<>();
@@ -172,11 +181,32 @@ public class IntakeService {
                 datos.textoAceptado(), datos.ip(), datos.canalOrigen(), ahora));
         auditoria.registrarConClave(ACTOR, Acciones.ASISTENTE_REINGRESO, "ASISTENTE",
                 asistente.getId(), telefono, null, "{\"diasNuevos\":" + nuevos.size() + "}");
+        // Registrarse otra vez desde otra variante es un toque más: la primera atribución sigue mandando.
+        atribuir(asistente.getId(), asistente.getEventoId(), solicitud, datos);
 
         List<UUID> todos = inscripciones.findByAsistenteId(asistente.getId()).stream()
                 .map(InscripcionDia::getDiaEventoId)
                 .toList();
         return new ResultadoIntake(asistente.getId(), asistente.getEstado(), todos, false);
+    }
+
+    /**
+     * Campaña y variante de donde vino, si trae código. El canal sale del consentimiento: la
+     * inscripción por chat entra como {@code WHATSAPP}; todo lo demás, como {@code LANDING}.
+     */
+    private void atribuir(UUID asistenteId, UUID eventoId, SolicitudIntake solicitud,
+                          SolicitudIntake.DatosConsentimiento datos) {
+        if (solicitud.campana() == null || solicitud.campana().isBlank()) {
+            return;
+        }
+        Map<String, String> utm = new LinkedHashMap<>();
+        utm.put("utm_source", solicitud.utmSource());
+        utm.put("utm_campaign", solicitud.utmCampaign());
+        utm.put("utm_content", solicitud.utmContent());
+        utm.put("ctwa_clid", solicitud.ctwaClid());
+        AtribucionSink.Canal canal = datos.canalOrigen() == CanalOrigen.WHATSAPP
+                ? AtribucionSink.Canal.WHATSAPP : AtribucionSink.Canal.LANDING;
+        atribucion.atribuir(asistenteId, eventoId, solicitud.campana(), solicitud.campanaVersion(), canal, utm);
     }
 
     /** Días del evento a los que todavía se puede entrar, respetando {@code cierre_registro_min}. */

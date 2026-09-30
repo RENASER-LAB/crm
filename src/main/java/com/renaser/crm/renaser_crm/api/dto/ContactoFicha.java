@@ -17,13 +17,32 @@ import java.util.UUID;
  *                        se inscribió
  * @param baja            pidió no recibir más mensajes (supresión por teléfono o asistente en BAJA)
  * @param linea           la historia de la persona, de lo más reciente a lo más antiguo
+ * @param atribuciones    de qué campaña, variante y versión vino cada inscripción, con sus UTM
+ *                        (specs/001-campanas-landing-html, US4 esc. 1); vacía si nunca llegó por una
  */
 public record ContactoFicha(UUID id, String telefono, String telefonoEnmascarado, String nombre,
                             List<String> nombres, String email, String canalOrigen, boolean baja,
                             Instant bajaDesde, List<Consentimiento> consentimientos,
                             List<Inscripcion> inscripciones, List<Interes> interes,
                             Conversacion conversacion, List<MensajeCorto> ultimosMensajes,
-                            List<String> etiquetas, List<Nota> notas, List<Evento> linea) {
+                            List<String> etiquetas, List<Nota> notas, List<Evento> linea,
+                            List<Atribucion> atribuciones) {
+
+    /**
+     * Una atribución a campaña: por dónde llegó a una inscripción.
+     *
+     * @param version        número de versión del HTML final; {@code null} si llegó por el chat o
+     *                       por el enlace general de la campaña
+     * @param canal          {@code LANDING} o {@code WHATSAPP}
+     * @param utm            utm_source, utm_campaign, utm_content y ctwa_clid, los que trajo
+     * @param primera        la primera atribución de ese asistente: la que cuenta en el embudo
+     * @param desdeArchivada se registró con el HTML de una variante ya archivada
+     */
+    public record Atribucion(UUID asistenteId, UUID eventoId, String evento, UUID campanaId, String campana,
+                         UUID varianteId, String variante, Integer version, String canal,
+                         java.util.Map<String, String> utm, boolean primera, boolean desdeArchivada,
+                         Instant creadoEn) {
+    }
 
     public record Consentimiento(String evento, boolean aceptado, String textoVersion, String canalOrigen,
                                  Instant otorgadoEn, Instant revocadoEn) {
