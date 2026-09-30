@@ -179,6 +179,7 @@ function nulo(texto: string | null): string | null {
           <span>{{ borrador().publicado ? 'Publicado · aparece en el registro' : 'Borrador · no aparece en el registro' }}</span>
         </label>
         @if (detalle(); as d) {
+          <a class="tablero" [routerLink]="['/eventos', d.id, 'campanas']">Campañas</a>
           <a class="tablero" [routerLink]="['/eventos', d.id, 'tablero']">Tablero</a>
         }
         <button type="button" class="primary" (click)="guardar()" [disabled]="!hayCambios() || guardando()">
