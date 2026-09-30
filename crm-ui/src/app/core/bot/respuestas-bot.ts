@@ -39,6 +39,11 @@ export interface RespuestaBot {
   id: string;
   /** `null`: general, vale para cualquiera que escriba. */
   eventoId: string | null;
+  /**
+   * Solo en la ruta de una campaña: el bot la usa con quien llega por esa campaña, en lugar de la
+   * del evento. `eventoId` es entonces el de la campaña (lo fija el servidor).
+   */
+  campanaId?: string | null;
   titulo: string;
   disparadores: string[];
   texto: string;
@@ -61,6 +66,8 @@ export interface EstadoBot {
 /** Cuerpo de `POST`/`PUT` de una respuesta. */
 export interface RespuestaGuardar {
   eventoId: string | null;
+  /** Solo para la ruta de una campaña. */
+  campanaId?: string | null;
   titulo: string;
   disparadores: string[];
   texto: string;
@@ -136,9 +143,9 @@ export class RespuestasBotApi {
     return firstValueFrom(this.http.delete<MenuBot>(`${BASE}/menu`));
   }
 
-  /** Sin evento: las generales. Trae también las apagadas. */
-  listar(eventoId: string | null): Promise<RespuestaBot[]> {
-    const params: Record<string, string> = eventoId ? { eventoId } : {};
+  /** Sin evento: las generales. Con campaña: la ruta de la campaña. Trae también las apagadas. */
+  listar(eventoId: string | null, campanaId: string | null = null): Promise<RespuestaBot[]> {
+    const params: Record<string, string> = campanaId ? { campanaId } : eventoId ? { eventoId } : {};
     return firstValueFrom(this.http.get<RespuestaBot[]>(`${BASE}/respuestas`, { params }));
   }
 
@@ -154,8 +161,9 @@ export class RespuestasBotApi {
     return firstValueFrom(this.http.put<RespuestaBot>(`${BASE}/respuestas/${id}/activa`, { activo }));
   }
 
-  reordenar(eventoId: string | null, ids: string[]): Promise<RespuestaBot[]> {
-    return firstValueFrom(this.http.put<RespuestaBot[]>(`${BASE}/respuestas/orden`, { eventoId, ids }));
+  reordenar(eventoId: string | null, ids: string[], campanaId: string | null = null): Promise<RespuestaBot[]> {
+    const cuerpo = campanaId ? { eventoId, campanaId, ids } : { eventoId, ids };
+    return firstValueFrom(this.http.put<RespuestaBot[]>(`${BASE}/respuestas/orden`, cuerpo));
   }
 
   borrar(id: string): Promise<void> {
@@ -338,10 +346,13 @@ export function cuerpoRespuesta(r: RespuestaGuardar, palabraPendiente = ''): Res
   };
   // Solo las de un evento pueden ser entrada de flujo; sin el campo, el servidor deja lo que había.
   if (r.eventoId && r.inicio !== undefined) cuerpo.inicio = r.inicio;
+  // La ruta de una campaña: sin el campo, la respuesta es del evento (o general), como siempre.
+  if (r.campanaId) cuerpo.campanaId = r.campanaId;
   return cuerpo;
 }
 
-/** Una respuesta en blanco para el formulario. */
-export function respuestaVacia(eventoId: string | null): RespuestaGuardar {
-  return { eventoId, titulo: '', disparadores: [], texto: '', botones: [], activo: true };
+/** Una respuesta en blanco para el formulario. Con `campanaId`, de la ruta de esa campaña. */
+export function respuestaVacia(eventoId: string | null, campanaId: string | null = null): RespuestaGuardar {
+  const vacia: RespuestaGuardar = { eventoId, titulo: '', disparadores: [], texto: '', botones: [], activo: true };
+  return campanaId ? { ...vacia, campanaId } : vacia;
 }
