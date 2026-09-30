@@ -118,6 +118,24 @@ export interface HitoLinea {
   detalle: string | null;
 }
 
+/**
+ * De qué campaña, variante y versión llegó la persona (y con qué UTM). Una fila por campaña y
+ * variante; `primera` marca la que trajo el registro. Opcional: el CRM la manda desde campañas.
+ */
+export interface AtribucionContacto {
+  evento?: string | null;
+  campanaId: string;
+  campana: string | null;
+  varianteId: string | null;
+  variante: string | null;
+  version: number | null;
+  canal: 'LANDING' | 'WHATSAPP' | string;
+  utm: Record<string, string | null>;
+  primera: boolean;
+  desdeArchivada: boolean;
+  creadoEn: string;
+}
+
 export interface ContactoFicha {
   id: string;
   /** Completo: la ficha es para llamar o escribir. */
@@ -144,6 +162,8 @@ export interface ContactoFicha {
   etiquetas: string[];
   notas: Nota[];
   linea: HitoLinea[];
+  /** Origen por campaña (campaña, variante, versión, UTM y canal). */
+  atribuciones?: AtribucionContacto[];
 }
 
 export interface EtiquetaUso {

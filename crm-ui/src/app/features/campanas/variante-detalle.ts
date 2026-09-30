@@ -1,0 +1,366 @@
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import {
+  Campana,
+  CampanasApi,
+  VarianteDetalle,
+  errorDeArchivo,
+  errorDeSubida,
+  estadoDerivado,
+  tamanoLegible,
+  tonoDeEtiqueta,
+} from '../../core/campanas/campanas-api';
+import { EventoAdminResumen, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
+import { Aprobar } from './aprobar';
+import { EnlaceWhatsApp } from './enlace-whatsapp';
+import { Hallazgos } from './hallazgos';
+import { VistaPrevia } from './vista-previa';
+
+/**
+ * `/variantes/:id`: una landing de una campaña, de principio a fin.
+ *
+ * Subir el HTML (arrastrando o eligiendo el archivo) → verlo en escritorio y móvil → la revisión
+ * contra el evento → confirmar los días y aprobar → descargar el HTML final. Debajo, el enlace de
+ * WhatsApp de la variante, el historial de versiones y duplicar o archivar.
+ */
+@Component({
+  selector: 'app-variante-detalle',
+  imports: [RouterLink, DatePipe, VistaPrevia, Hallazgos, Aprobar, EnlaceWhatsApp],
+  template: `
+    @if (cargando()) {
+      <p class="card vacio">Cargando la variante…</p>
+    } @else if (errorCarga()) {
+      <p class="card vacio error">{{ errorCarga() }}</p>
+    } @else if (variante(); as v) {
+      <header class="page-head">
+        @if (campana(); as c) {
+          <a class="volver" [routerLink]="['/eventos', c.eventoId, 'campanas']" aria-label="Volver a las campañas">‹</a>
+        }
+        <div class="titulo">
+          <h1>{{ v.nombre }}</h1>
+          <p class="muted">{{ campana()?.nombre ?? 'Campaña' }} · código <code>{{ v.codigo }}</code></p>
+        </div>
+        <span class="estado" [attr.data-tono]="tono()">{{ etiqueta() }}</span>
+      </header>
+      @if (v.estado === 'ARCHIVADA') {
+        <p class="caja aviso">Variante archivada. Si su HTML sigue publicado en algún sitio, los registros entran igual y
+          se marcan «desde variante archivada».</p>
+      }
+
+      <!-- Subir -->
+      <section class="card seccion" aria-labelledby="t-subir">
+        <h2 id="t-subir">{{ v.versionVigente ? 'Subir una versión nueva' : 'Subir el HTML' }}</h2>
+        <label class="zona" [class.encima]="encima()" (dragover)="$event.preventDefault(); encima.set(true)"
+               (dragleave)="encima.set(false)" (drop)="soltar($event)">
+          <input type="file" accept=".html,.htm,text/html" (change)="elegir($event)" [disabled]="subiendo()" />
+          <strong>{{ subiendo() ? 'Subiendo…' : 'Arrastra aquí el .html que entregó diseño' }}</strong>
+          <span class="muted">o toca para elegirlo · máximo 5 MB</span>
+        </label>
+        <p class="mensaje" aria-live="polite">@if (avisoSubida(); as a) { <span [class.error]="a.malo">{{ a.texto }}</span> }</p>
+      </section>
+
+      @if (versionVista(); as n) {
+        <section class="card seccion" aria-labelledby="t-previa">
+          <h2 id="t-previa">Vista previa</h2>
+          <app-vista-previa [varianteId]="v.id" [version]="n" />
+        </section>
+
+        <section class="card seccion">
+          <app-hallazgos [varianteId]="v.id" [revision]="v.revision" (cambio)="recargar()" />
+        </section>
+
+        <section class="card seccion">
+          <app-aprobar [variante]="v" [diaCampana]="campana()?.diaEventoId ?? null" (cambio)="recargar()" />
+        </section>
+      }
+
+      <section class="card seccion">
+        <app-enlace-whatsapp [codigo]="v.codigo" [nombre]="nombreParaSaludo()" [saludoGuardado]="v.saludoWa"
+                             titulo="Enlace de WhatsApp de esta variante" (guardar)="guardarSaludo($event)" />
+      </section>
+
+      @if (v.versiones.length) {
+        <section class="card seccion" aria-labelledby="t-versiones">
+          <h2 id="t-versiones">Versiones</h2>
+          <ol class="versiones" reversed>
+            @for (ver of versiones(); track ver.numero) {
+              <li [class.vista]="ver.numero === versionVista()">
+                <strong>v{{ ver.numero }}</strong>
+                @if (ver.numero === v.versionVigente) { <span class="estado" data-tono="info">Vigente</span> }
+                @if (ver.numero === v.versionAprobada) { <span class="estado" data-tono="ok">Aprobada</span> }
+                <small class="muted">{{ ver.subidoEn | date: 'short' }} · {{ ver.subidoPor }} · {{ tamano(ver.bytes) }}</small>
+                <button type="button" class="enlace" (click)="version.set(ver.numero)" [disabled]="ver.numero === versionVista()">
+                  {{ ver.numero === versionVista() ? 'En la vista previa' : 'Ver' }}</button>
+              </li>
+            }
+          </ol>
+        </section>
+      }
+
+      <details class="card seccion mas">
+        <summary>Renombrar, duplicar o archivar</summary>
+        <form class="fila" (submit)="$event.preventDefault(); renombrar()">
+          <label class="campo">
+            <span class="etiqueta">Nombre</span>
+            <input [value]="nombre()" (input)="nombre.set(valor($event))" maxlength="80" />
+          </label>
+          <button type="submit" [disabled]="!nombre().trim() || nombre().trim() === v.nombre || ocupado()">Renombrar</button>
+        </form>
+
+        @if (v.versionVigente) {
+          <form class="fila" (submit)="$event.preventDefault(); duplicar()">
+            <label class="campo">
+              <span class="etiqueta">Duplicar en el evento</span>
+              <select (change)="elegirEventoDestino(valor($event))">
+                @for (e of eventos(); track e.id) { <option [value]="e.id" [selected]="e.id === eventoDestino()">{{ e.nombre }}</option> }
+              </select>
+            </label>
+            <label class="campo">
+              <span class="etiqueta">En la campaña</span>
+              <select (change)="campanaDestino.set(valor($event))">
+                <option value="" [selected]="!campanaDestino()">Elige…</option>
+                @for (c of destinos(); track c.id) { <option [value]="c.id" [selected]="c.id === campanaDestino()">{{ c.nombre }}</option> }
+              </select>
+            </label>
+            <label class="campo">
+              <span class="etiqueta">Nombre de la copia</span>
+              <input [value]="nombreCopia()" (input)="nombreCopia.set(valor($event))" maxlength="80" />
+            </label>
+            <button type="submit" [disabled]="!campanaDestino() || !nombreCopia().trim() || ocupado()">Duplicar</button>
+          </form>
+          <p class="ayuda">La copia nace con el HTML vigente como v1 y se revisa desde cero: no hereda descartes ni días.</p>
+        }
+
+        @if (v.estado === 'ACTIVA') {
+          <span class="acciones">
+            @if (confirmandoArchivar()) {
+              ¿Archivar «{{ v.nombre }}»?
+              <button type="button" class="peligro-lleno" (click)="archivar()">Sí, archivar</button>
+              <button type="button" class="enlace" (click)="confirmandoArchivar.set(false)">No</button>
+            } @else {
+              <button type="button" class="enlace peligro" (click)="confirmandoArchivar.set(true)">Archivar variante</button>
+            }
+          </span>
+        }
+        <p class="mensaje" aria-live="polite">@if (avisoMas(); as a) { <span [class.error]="a.malo">{{ a.texto }}</span> }</p>
+      </details>
+    }
+  `,
+  styleUrl: './campanas.css',
+  styles: `
+    :host { max-width: 72rem; }
+    .volver { color: var(--texto-sec); text-decoration: none; font-size: 1.5rem; line-height: 1; }
+    .titulo { flex: 1 1 14rem; min-width: 0; }
+    .titulo h1 { overflow-wrap: anywhere; }
+    .zona {
+      position: relative; display: flex; flex-direction: column; align-items: center; gap: var(--e-1);
+      padding: var(--e-6) var(--e-4); border: 2px dashed var(--borde-fuerte); border-radius: var(--r-md);
+      text-align: center; cursor: pointer; transition: background-color var(--t-rapido);
+    }
+    .zona.encima, .zona:hover { background: var(--superficie-2); border-color: var(--tinta); }
+    .zona input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .versiones { margin: 0; padding-left: var(--e-5); display: flex; flex-direction: column; gap: var(--e-2); }
+    .versiones li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); }
+    .versiones li.vista strong { text-decoration: underline; }
+    .mas summary { cursor: pointer; font-weight: 600; }
+    .mas[open] { gap: var(--e-4); }
+  `,
+})
+export class VarianteDetallePage {
+  private readonly api = inject(CampanasApi);
+  private readonly gestion = inject(GestionEventos);
+  private readonly router = inject(Router);
+  private id = '';
+
+  protected readonly variante = signal<VarianteDetalle | null>(null);
+  protected readonly campana = signal<Campana | null>(null);
+  protected readonly cargando = signal(true);
+  protected readonly errorCarga = signal<string | null>(null);
+
+  /** La versión en la vista previa; `null` = la vigente. */
+  protected readonly version = signal<number | null>(null);
+  protected readonly versionVista = computed(() => this.version() ?? this.variante()?.versionVigente ?? null);
+  protected readonly versiones = computed(() => [...(this.variante()?.versiones ?? [])].sort((a, b) => b.numero - a.numero));
+  protected readonly etiqueta = computed(() => {
+    const v = this.variante();
+    return v ? v.etiqueta || estadoDerivado(v) : '';
+  });
+  protected readonly tono = computed(() => tonoDeEtiqueta(this.etiqueta()));
+  protected readonly nombreParaSaludo = computed(() => this.campana()?.nombre ?? this.variante()?.nombre ?? '');
+
+  protected readonly encima = signal(false);
+  protected readonly subiendo = signal(false);
+  protected readonly avisoSubida = signal<{ texto: string; malo: boolean } | null>(null);
+
+  protected readonly nombre = signal('');
+  protected readonly ocupado = signal(false);
+  protected readonly confirmandoArchivar = signal(false);
+  protected readonly avisoMas = signal<{ texto: string; malo: boolean } | null>(null);
+  protected readonly eventos = signal<EventoAdminResumen[]>([]);
+  protected readonly eventoDestino = signal('');
+  protected readonly destinos = signal<Campana[]>([]);
+  protected readonly campanaDestino = signal('');
+  protected readonly nombreCopia = signal('');
+
+  protected readonly tamano = tamanoLegible;
+
+  constructor() {
+    // Al duplicar se navega a otra variante con el mismo componente: se escucha el parámetro.
+    inject(ActivatedRoute)
+      .paramMap.pipe(takeUntilDestroyed())
+      .subscribe((p) => {
+        this.id = p.get('id') ?? '';
+        this.cargando.set(true);
+        this.errorCarga.set(null);
+        this.version.set(null);
+        this.avisoSubida.set(null);
+        void this.cargar();
+      });
+  }
+
+  protected valor(e: Event): string {
+    return (e.target as HTMLInputElement).value;
+  }
+
+  // ------------------------------------------------------------------ subir
+
+  protected elegir(e: Event): void {
+    const input = e.target as HTMLInputElement;
+    const archivo = input.files?.[0];
+    input.value = '';
+    if (archivo) void this.subir(archivo);
+  }
+
+  protected soltar(e: DragEvent): void {
+    e.preventDefault();
+    this.encima.set(false);
+    const archivo = e.dataTransfer?.files?.[0];
+    if (archivo) void this.subir(archivo);
+  }
+
+  protected async subir(archivo: File): Promise<void> {
+    const v = this.variante();
+    if (!v || this.subiendo()) return;
+    const error = errorDeArchivo(archivo);
+    if (error) return this.avisoSubida.set({ texto: error, malo: true });
+
+    this.subiendo.set(true);
+    this.avisoSubida.set(null);
+    try {
+      const r = await this.api.subirVersion(v.id, archivo);
+      await this.recargar();
+      this.version.set(null);
+      const n = this.variante()?.versionVigente;
+      this.avisoSubida.set(
+        r.sinCambios
+          ? { texto: 'Ese HTML ya es el vigente: no se creó otra versión.', malo: false }
+          : { texto: `Subida la v${n}. La revisión empieza sola.`, malo: false },
+      );
+    } catch (e) {
+      this.avisoSubida.set({ texto: errorDeSubida(e) ?? errorLegible(e, 'No se pudo subir el HTML.'), malo: true });
+    } finally {
+      this.subiendo.set(false);
+    }
+  }
+
+  // ------------------------------------------------------------------ más
+
+  protected async guardarSaludo(saludoWa: string | null): Promise<void> {
+    const v = this.variante();
+    if (!v) return;
+    await this.hacer(async () => {
+      await this.api.editarVariante(v.id, { saludoWa });
+      this.variante.set({ ...v, saludoWa });
+      return 'Saludo guardado.';
+    }, 'No se pudo guardar el saludo.');
+  }
+
+  protected async renombrar(): Promise<void> {
+    const v = this.variante();
+    const nombre = this.nombre().trim();
+    if (!v || !nombre) return;
+    await this.hacer(async () => {
+      await this.api.editarVariante(v.id, { nombre });
+      this.variante.set({ ...v, nombre });
+      return 'Nombre guardado.';
+    }, 'No se pudo renombrar (¿ya hay otra variante con ese nombre en la campaña?).');
+  }
+
+  protected async elegirEventoDestino(eventoId: string): Promise<void> {
+    this.eventoDestino.set(eventoId);
+    this.campanaDestino.set('');
+    try {
+      const lista = await this.api.listar(eventoId);
+      if (this.eventoDestino() === eventoId) this.destinos.set(lista.filter((c) => c.estado === 'ACTIVA'));
+    } catch {
+      this.destinos.set([]);
+    }
+  }
+
+  protected async duplicar(): Promise<void> {
+    const v = this.variante();
+    if (!v) return;
+    await this.hacer(async () => {
+      const copia = await this.api.duplicar(v.id, { campanaId: this.campanaDestino(), nombre: this.nombreCopia().trim() });
+      await this.router.navigate(['/variantes', copia.id]);
+      return `Copia «${copia.nombre}» creada.`;
+    }, 'No se pudo duplicar (¿ya hay una variante con ese nombre en esa campaña?).');
+  }
+
+  protected async archivar(): Promise<void> {
+    const v = this.variante();
+    this.confirmandoArchivar.set(false);
+    if (!v) return;
+    await this.hacer(async () => {
+      await this.api.archivarVariante(v.id);
+      await this.recargar();
+      return 'Variante archivada.';
+    }, 'No se pudo archivar.');
+  }
+
+  /** Vuelve a pedir el detalle (tras subir, descartar, aprobar o mientras se revisa). */
+  async recargar(): Promise<void> {
+    try {
+      this.variante.set(await this.api.variante(this.id));
+    } catch (e) {
+      this.avisoSubida.set({ texto: errorLegible(e, 'No se pudo actualizar la variante.'), malo: true });
+    }
+  }
+
+  private async hacer(op: () => Promise<string>, respaldo: string): Promise<void> {
+    this.ocupado.set(true);
+    try {
+      this.avisoMas.set({ texto: await op(), malo: false });
+    } catch (e) {
+      this.avisoMas.set({ texto: errorLegible(e, respaldo), malo: true });
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  private async cargar(): Promise<void> {
+    try {
+      const v = await this.api.variante(this.id);
+      this.variante.set(v);
+      this.nombre.set(v.nombre);
+      this.nombreCopia.set(`${v.nombre} (copia)`);
+      const c = await this.api.campana(v.campanaId);
+      this.campana.set(c);
+      this.cargando.set(false);
+      // Para duplicar: por defecto, otra campaña del mismo evento.
+      this.eventoDestino.set(c.eventoId);
+      const [eventos, delEvento] = await Promise.all([
+        this.gestion.listar().catch(() => [] as EventoAdminResumen[]),
+        this.api.listar(c.eventoId).catch(() => [] as Campana[]),
+      ]);
+      this.eventos.set(eventos);
+      this.destinos.set(delEvento.filter((x) => x.estado === 'ACTIVA'));
+    } catch (e) {
+      this.errorCarga.set(errorLegible(e, 'No se pudo cargar la variante.'));
+    } finally {
+      this.cargando.set(false);
+    }
+  }
+}

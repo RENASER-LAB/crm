@@ -122,3 +122,64 @@ describe('FlujosEvento', () => {
     http.verify();
   });
 });
+
+describe('FlujosEvento · ruta de una campaña', () => {
+  let http: HttpTestingController;
+  let f: ComponentFixture<FlujosEvento>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  const texto = () => (f.nativeElement as HTMLElement).textContent ?? '';
+  const listo = async () => {
+    await new Promise((res) => setTimeout(res, 0));
+    await f.whenStable();
+    f.detectChanges();
+  };
+
+  async function montar(rutaActiva: boolean): Promise<number[]> {
+    const cambios: number[] = [];
+    f = TestBed.createComponent(FlujosEvento);
+    f.componentInstance.cambio.subscribe(() => cambios.push(1));
+    f.componentRef.setInput('eventoId', EVENTO);
+    f.componentRef.setInput('campanaId', 'c1');
+    f.componentRef.setInput('respuestas', []);
+    f.detectChanges();
+    await listo();
+    // En modo campaña no se pregunta por la IA del evento, sino por la ruta.
+    http.expectNone(`/api/admin/bot/eventos/${EVENTO}/respuesta-ia`);
+    http.expectOne('/api/admin/campanas/c1').flush({ id: 'c1', rutaActiva });
+    await listo();
+    return cambios;
+  }
+
+  it('ofrece copiar la ruta del evento y no los flujos sugeridos', async () => {
+    const cambios = await montar(false);
+    expect(texto()).toContain('Ruta de la campaña');
+    expect(texto()).not.toContain('Crear flujos sugeridos');
+    expect(texto()).toContain('todavía no tiene ruta propia');
+    [...(f.nativeElement as HTMLElement).querySelectorAll('button')].find((b) => b.textContent?.includes('Copiar la ruta del evento'))!.click();
+    http.expectOne({ method: 'POST', url: '/api/admin/campanas/c1/ruta/copiar-del-evento' }).flush(null, { status: 201, statusText: 'Created' });
+    await listo();
+    expect(cambios.length).toBe(1);
+    expect(texto()).toContain('como borrador');
+    http.verify();
+  });
+
+  it('el interruptor «Ruta activa» explica el 409 si no hay entrada', async () => {
+    await montar(false);
+    const interruptor = (f.nativeElement as HTMLElement).querySelector<HTMLInputElement>('input[role=switch]')!;
+    expect(interruptor.checked).toBe(false);
+    interruptor.checked = true;
+    interruptor.dispatchEvent(new Event('change'));
+    const req = http.expectOne({ method: 'PUT', url: '/api/admin/campanas/c1/ruta' });
+    expect(req.request.body).toEqual({ activa: true });
+    req.flush(null, { status: 409, statusText: 'Conflict' });
+    await listo();
+    expect(interruptor.checked).toBe(false);
+    expect(texto()).toContain('al menos una respuesta activa marcada como «entrada»');
+    http.verify();
+  });
+});

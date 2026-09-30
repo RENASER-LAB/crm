@@ -43,6 +43,18 @@ export const routes: Routes = [
     loadComponent: () => import('./features/eventos/evento-tablero').then((m) => m.EventoTablero),
   },
   {
+    // Pestaña «Campañas» del evento: campañas, sus variantes (una landing cada una) y resultados.
+    path: 'eventos/:id/campanas',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/campanas/campanas-evento').then((m) => m.CampanasEvento),
+  },
+  {
+    // Una variante: subir el HTML, vista previa, revisión, aprobar y descargar el HTML final.
+    path: 'variantes/:id',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/campanas/variante-detalle').then((m) => m.VarianteDetallePage),
+  },
+  {
     path: 'metricas',
     canActivate: [conSesion],
     loadComponent: () => import('./features/metrics/metrics-panel').then((m) => m.MetricsPanel),

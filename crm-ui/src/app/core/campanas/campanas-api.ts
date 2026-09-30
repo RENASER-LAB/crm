@@ -1,0 +1,469 @@
+import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { Injectable, inject } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+
+/**
+ * Campañas de un evento, sus variantes (una landing cada una) y las versiones del HTML:
+ * `/api/admin/eventos/{id}/campanas`, `/api/admin/campanas`, `/api/admin/variantes` y
+ * `/api/admin/hallazgos`. El contrato es `specs/001-campanas-landing-html/contracts/campanas-api.yaml`.
+ *
+ * Evento → Campaña (opcionalmente atada a un día) → Variante («Hero negro», «Verde») → Versión
+ * (cada HTML subido, inmutable). Una versión se revisa contra el evento, una persona resuelve o
+ * descarta lo que no cuadra, confirma a qué día va cada opción del selector y la aprueba. El CRM
+ * entrega entonces el **HTML final**: el de diseño con el registro ya conectado.
+ *
+ * Todo va detrás de la clave del panel (la pone el interceptor): la vista previa y el HTML final se
+ * piden con `HttpClient` y nunca con un enlace directo.
+ */
+
+export type EstadoCampana = 'ACTIVA' | 'ARCHIVADA';
+export type EstadoRevision = 'EN_CURSO' | 'SIN_HALLAZGOS' | 'CON_HALLAZGOS' | 'NO_DISPONIBLE' | 'DESACTUALIZADA';
+export type Severidad = 'BLOQUEANTE' | 'AVISO';
+export type EstadoHallazgo = 'ABIERTO' | 'DESCARTADO' | 'RESUELTO';
+export type MotivoBloqueo =
+  | 'SIN_VERSION'
+  | 'REVISION_EN_CURSO'
+  | 'REVISION_DESACTUALIZADA'
+  | 'HALLAZGOS_ABIERTOS'
+  | 'MAPEO_INCOMPLETO'
+  | 'FALTA_CONFIRMACION_MANUAL'
+  | 'ARCHIVADA';
+
+export interface VarianteResumen {
+  id: string;
+  nombre: string;
+  codigo: string;
+  estado: EstadoCampana;
+  /** Estado derivado para la consola (tabla de `data-model.md`). */
+  etiqueta: string;
+  versionVigente: number | null;
+  versionAprobada: number | null;
+  hallazgosAbiertos: number;
+  saludoWa: string | null;
+}
+
+export interface Campana {
+  id: string;
+  eventoId: string;
+  diaEventoId: string | null;
+  nombre: string;
+  codigo: string;
+  estado: EstadoCampana;
+  rutaActiva: boolean;
+  rutaRespuestas: number;
+  /** Si es `false`, «Inscribirme» del bot manda el enlace en vez del mini formulario. */
+  inscripcionWhatsappDelEvento: boolean;
+  saludoWa: string | null;
+  variantes: VarianteResumen[];
+}
+
+export interface CampanaGuardar {
+  nombre: string;
+  diaEventoId: string | null;
+  saludoWa: string | null;
+}
+
+export interface VersionHtml {
+  numero: number;
+  bytes: number;
+  sha256: string;
+  subidoPor: string;
+  subidoEn: string;
+}
+
+export interface Hallazgo {
+  id: string;
+  tipo: string;
+  severidad: Severidad;
+  origen: 'DETERMINISTA' | 'IA';
+  fragmento: string;
+  esperado: string;
+  sugerencia: string;
+  estado: EstadoHallazgo;
+  motivoDescarte: string | null;
+}
+
+export interface Revision {
+  estado: EstadoRevision;
+  version: number;
+  motor: string;
+  error: string | null;
+  hallazgos: Hallazgo[];
+}
+
+export interface OpcionMapeo {
+  etiqueta: string;
+  diaEventoId: string | null;
+  confirmado: boolean;
+  confianza: number | null;
+}
+
+export interface DiaEventoCampana {
+  id: string;
+  fecha: string;
+  inicio: string;
+}
+
+export interface VarianteDetalle extends VarianteResumen {
+  campanaId: string;
+  sinCambios?: boolean;
+  endpointRegistro?: string;
+  versiones: VersionHtml[];
+  revision: Revision | null;
+  /** Las opciones del `<select id="session">` de la versión vigente. */
+  opciones: string[];
+  mapeo: OpcionMapeo[];
+  diasEvento: DiaEventoCampana[];
+}
+
+export interface Aprobacion {
+  varianteId: string;
+  version: number;
+  endpointRegistro: string;
+  descarga: string;
+  corsRecordatorio: string;
+}
+
+export interface Embudo {
+  registros: number;
+  pidioEntrada: number;
+  confirmados: number;
+  asistieron: number;
+}
+
+export interface EmbudoCampana {
+  total: Embudo;
+  porVariante: (Embudo & { varianteId: string; nombre: string })[];
+  bot?: { entradas: number; inscritosPorChat: number };
+}
+
+/** Resultado de subir un HTML: versión nueva o «ese ya es el vigente». */
+export interface Subida {
+  sinCambios: boolean;
+  detalle: VarianteDetalle | null;
+}
+
+/** Un 409 de aprobar trae la lista de lo que falta. */
+export class AprobacionBloqueada extends Error {
+  constructor(readonly motivos: MotivoBloqueo[]) {
+    super('aprobación bloqueada');
+  }
+}
+
+export const TAMANO_MAXIMO = 5 * 1024 * 1024;
+
+@Injectable({ providedIn: 'root' })
+export class CampanasApi {
+  private readonly http = inject(HttpClient);
+
+  // ------------------------------------------------------------------ campañas
+
+  listar(eventoId: string): Promise<Campana[]> {
+    return firstValueFrom(this.http.get<Campana[]>(`/api/admin/eventos/${eventoId}/campanas`));
+  }
+
+  crear(eventoId: string, c: CampanaGuardar): Promise<Campana> {
+    return firstValueFrom(this.http.post<Campana>(`/api/admin/eventos/${eventoId}/campanas`, c));
+  }
+
+  campana(id: string): Promise<Campana> {
+    return firstValueFrom(this.http.get<Campana>(`/api/admin/campanas/${id}`));
+  }
+
+  editar(id: string, c: CampanaGuardar): Promise<Campana> {
+    return firstValueFrom(this.http.put<Campana>(`/api/admin/campanas/${id}`, c));
+  }
+
+  archivar(id: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`/api/admin/campanas/${id}/archivar`, null));
+  }
+
+  /** 409 si la ruta no tiene ninguna respuesta de entrada activa. */
+  cambiarRuta(id: string, activa: boolean): Promise<void> {
+    return firstValueFrom(this.http.put<void>(`/api/admin/campanas/${id}/ruta`, { activa }));
+  }
+
+  copiarRutaDelEvento(id: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`/api/admin/campanas/${id}/ruta/copiar-del-evento`, null));
+  }
+
+  embudo(id: string): Promise<EmbudoCampana> {
+    return firstValueFrom(this.http.get<EmbudoCampana>(`/api/admin/campanas/${id}/embudo`));
+  }
+
+  // ------------------------------------------------------------------ variantes
+
+  crearVariante(campanaId: string, v: { nombre: string; saludoWa?: string | null }): Promise<VarianteDetalle> {
+    return firstValueFrom(this.http.post<VarianteDetalle>(`/api/admin/campanas/${campanaId}/variantes`, v));
+  }
+
+  variante(id: string): Promise<VarianteDetalle> {
+    return firstValueFrom(this.http.get<VarianteDetalle>(`/api/admin/variantes/${id}`));
+  }
+
+  editarVariante(id: string, v: { nombre?: string; saludoWa?: string | null }): Promise<void> {
+    return firstValueFrom(this.http.put<void>(`/api/admin/variantes/${id}`, v));
+  }
+
+  archivarVariante(id: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`/api/admin/variantes/${id}/archivar`, null));
+  }
+
+  duplicar(id: string, destino: { campanaId: string; nombre: string }): Promise<VarianteDetalle> {
+    return firstValueFrom(this.http.post<VarianteDetalle>(`/api/admin/variantes/${id}/duplicar`, destino));
+  }
+
+  /** 201: versión nueva. 200: el mismo HTML que el vigente (`sinCambios`). */
+  async subirVersion(id: string, archivo: File): Promise<Subida> {
+    const cuerpo = new FormData();
+    cuerpo.append('archivo', archivo, archivo.name);
+    const r = await firstValueFrom(
+      this.http.post<VarianteDetalle | null>(`/api/admin/variantes/${id}/versiones`, cuerpo, { observe: 'response' }),
+    );
+    const detalle = r.body && typeof r.body === 'object' && 'id' in r.body ? r.body : null;
+    return { sinCambios: r.status === 200 || !!r.body?.sinCambios, detalle };
+  }
+
+  /**
+   * El HTML montado en modo vista previa. Llega como `text/plain` a propósito: nunca se pinta en el
+   * origen de la consola, solo dentro del iframe aislado.
+   */
+  vistaPrevia(id: string, numero: number): Promise<string> {
+    return firstValueFrom(this.http.get(`/api/admin/variantes/${id}/versiones/${numero}/vista-previa`, { responseType: 'text' }));
+  }
+
+  relanzarRevision(id: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`/api/admin/variantes/${id}/revisiones`, null));
+  }
+
+  descartarHallazgo(id: string, motivo: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>(`/api/admin/hallazgos/${id}/descartar`, { motivo }));
+  }
+
+  guardarMapeo(id: string, opciones: OpcionMapeo[]): Promise<void> {
+    return firstValueFrom(this.http.put<void>(`/api/admin/variantes/${id}/mapeo`, { opciones }));
+  }
+
+  /** Lanza `AprobacionBloqueada` con los motivos si el servidor responde 409. */
+  async aprobar(id: string, confirmoRevisionManual: boolean): Promise<Aprobacion> {
+    try {
+      return await firstValueFrom(this.http.post<Aprobacion>(`/api/admin/variantes/${id}/aprobar`, { confirmoRevisionManual }));
+    } catch (e) {
+      const motivos = motivosDe409(e);
+      if (motivos) throw new AprobacionBloqueada(motivos);
+      throw e;
+    }
+  }
+
+  /** El HTML final de la versión aprobada, con el nombre que manda el servidor. */
+  async htmlFinal(id: string): Promise<{ blob: Blob; nombre: string }> {
+    const r: HttpResponse<Blob> = await firstValueFrom(
+      this.http.get(`/api/admin/variantes/${id}/html-final`, { responseType: 'blob', observe: 'response' }),
+    );
+    const nombre = nombreDeDescarga(r.headers.get('Content-Disposition')) ?? `landing-${id}.html`;
+    return { blob: r.body ?? new Blob([], { type: 'text/html' }), nombre };
+  }
+}
+
+// ------------------------------------------------------------------ utilidades puras
+
+/** `attachment; filename="riqueza-hero-negro-v2.html"` → `riqueza-hero-negro-v2.html`. Admite `filename*=UTF-8''…`. */
+export function nombreDeDescarga(cabecera: string | null): string | null {
+  if (!cabecera) return null;
+  const extendido = cabecera.match(/filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/);
+  if (extendido) {
+    try {
+      return decodeURIComponent(extendido[1].trim().replace(/^"|"$/g, ''));
+    } catch {
+      /* se intenta con el simple */
+    }
+  }
+  const simple = cabecera.match(/filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;]+)/);
+  const nombre = (simple?.[1] ?? simple?.[2])?.trim();
+  return nombre || null;
+}
+
+function motivosDe409(e: unknown): MotivoBloqueo[] | null {
+  if (!(e instanceof HttpErrorResponse) || e.status !== 409) return null;
+  let cuerpo: unknown = e.error;
+  if (typeof cuerpo === 'string') {
+    try {
+      cuerpo = JSON.parse(cuerpo);
+    } catch {
+      cuerpo = null;
+    }
+  }
+  const motivos = (cuerpo as { motivos?: unknown } | null)?.motivos;
+  return Array.isArray(motivos) ? (motivos.filter((m) => typeof m === 'string') as MotivoBloqueo[]) : [];
+}
+
+/** Cada motivo del 409 dicho como lo entiende alguien de marketing, con lo que tiene que hacer. */
+export const MOTIVOS_LLANOS: Record<MotivoBloqueo, string> = {
+  SIN_VERSION: 'Todavía no hay ningún HTML subido en esta variante.',
+  REVISION_EN_CURSO: 'La revisión sigue en marcha. Espera unos segundos a que termine.',
+  REVISION_DESACTUALIZADA:
+    'Las fechas, horas o la sede del evento cambiaron después de revisar. Pulsa «Relanzar revisión».',
+  HALLAZGOS_ABIERTOS:
+    'Quedan incongruencias que bloquean. Sube el HTML corregido o descarta cada una explicando por qué.',
+  MAPEO_INCOMPLETO: 'Falta confirmar a qué día del evento va cada opción del selector de sesión.',
+  FALTA_CONFIRMACION_MANUAL:
+    'La revisión con IA no estuvo disponible: marca «Revisé las fechas a mano» después de comprobarlas.',
+  ARCHIVADA: 'La variante está archivada: no se puede aprobar.',
+};
+
+export function motivoLlano(m: string): string {
+  return MOTIVOS_LLANOS[m as MotivoBloqueo] ?? `No se puede aprobar todavía (${m}).`;
+}
+
+/** Nombre de cada tipo de hallazgo para la consola. */
+export const TIPOS_HALLAZGO: Record<string, string> = {
+  DIA_SEMANA_INCORRECTO: 'El día de la semana no corresponde a la fecha',
+  FECHA_FUERA_DEL_EVENTO: 'Una fecha que no es del evento',
+  ANIO_INCORRECTO: 'El año no es el del evento',
+  MES_INCORRECTO: 'El mes no es el del evento',
+  HORA_DISTINTA: 'La hora no coincide con la del evento',
+  SEDE_DISTINTA: 'La sede no coincide con la del evento',
+  FORMULARIO_INCOMPLETO: 'Al formulario le falta un campo',
+  DIA_DE_CAMPANA_AUSENTE: 'La landing no menciona el día de su campaña',
+  OFRECE_OTROS_DIAS: 'El selector ofrece otros días del evento',
+  OTRO: 'Otra incongruencia',
+};
+
+export function tipoLegible(tipo: string): string {
+  return TIPOS_HALLAZGO[tipo] ?? tipo;
+}
+
+export const ESTADOS_REVISION: Record<EstadoRevision, string> = {
+  EN_CURSO: 'Revisando…',
+  SIN_HALLAZGOS: 'Sin incongruencias',
+  CON_HALLAZGOS: 'Con hallazgos',
+  NO_DISPONIBLE: 'Revisión sin IA',
+  DESACTUALIZADA: 'Revisión desactualizada',
+};
+
+export type Tono = 'neutro' | 'info' | 'aviso' | 'mal' | 'ok';
+
+/**
+ * El tono del chip de estado de una variante. El servidor manda el texto (`etiqueta`); aquí solo
+ * se decide el color, por el principio del texto, sin tildes ni mayúsculas (vale también si llega
+ * como código: `CON_HALLAZGOS`).
+ */
+export function tonoDeEtiqueta(etiqueta: string | null | undefined): Tono {
+  const t = (etiqueta ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/_/g, ' ');
+  if (t.startsWith('aprobada')) return t.includes('sin aprobar') ? 'aviso' : 'ok';
+  if (t.startsWith('lista')) return 'info';
+  if (t.startsWith('con hallazgos')) return 'mal';
+  if (t.startsWith('revision desactualizada') || t.startsWith('mapeo pendiente')) return 'aviso';
+  if (t.startsWith('en revision')) return 'info';
+  return 'neutro';
+}
+
+/**
+ * El estado de la variante como lo muestra la consola (tabla de `data-model.md`). El servidor ya
+ * lo manda en `etiqueta`; esto lo calcula igual a partir del detalle, por si falta.
+ */
+export function estadoDerivado(v: VarianteDetalle): string {
+  if (v.estado === 'ARCHIVADA') return 'Archivada';
+  if (v.versionAprobada !== null && v.versionAprobada === v.versionVigente) return `Aprobada v${v.versionAprobada}`;
+  if (v.versionAprobada !== null && v.versionVigente !== null && v.versionVigente > v.versionAprobada) {
+    return `Aprobada v${v.versionAprobada} · v${v.versionVigente} sin aprobar`;
+  }
+  if (v.versionVigente === null) return 'Sin HTML';
+  const r = v.revision;
+  if (r?.estado === 'EN_CURSO') return 'En revisión';
+  if (r?.estado === 'DESACTUALIZADA') return 'Revisión desactualizada';
+  if (bloqueantesAbiertos(r).length) return 'Con hallazgos';
+  if (v.opciones.length && !mapeoCompleto(v)) return 'Mapeo pendiente';
+  return 'Lista para aprobar';
+}
+
+export function bloqueantesAbiertos(r: Revision | null | undefined): Hallazgo[] {
+  return (r?.hallazgos ?? []).filter((h) => h.severidad === 'BLOQUEANTE' && h.estado === 'ABIERTO');
+}
+
+/** Cada opción del selector tiene un día del evento confirmado. */
+export function mapeoCompleto(v: Pick<VarianteDetalle, 'opciones' | 'mapeo' | 'diasEvento'>): boolean {
+  const dias = new Set(v.diasEvento.map((d) => d.id));
+  return v.opciones.every((o) => {
+    const m = v.mapeo.find((x) => x.etiqueta === o);
+    return !!m && m.confirmado && !!m.diaEventoId && dias.has(m.diaEventoId);
+  });
+}
+
+/**
+ * Lo que impide aprobar, calculado en la consola para deshabilitar el botón antes de pulsarlo.
+ * El servidor lo vuelve a comprobar (409): esto solo evita el viaje.
+ *
+ * `diaCampana`: el día al que está atada la campaña; sin selector y sin día no hay a dónde
+ * registrar, y eso cuenta como mapeo incompleto.
+ */
+export function motivosPendientes(
+  v: VarianteDetalle,
+  diaCampana: string | null,
+  confirmoManual: boolean,
+): MotivoBloqueo[] {
+  const motivos: MotivoBloqueo[] = [];
+  if (v.estado === 'ARCHIVADA') motivos.push('ARCHIVADA');
+  if (v.versionVigente === null) return [...motivos, 'SIN_VERSION'];
+  const r = v.revision;
+  if (!r || r.estado === 'EN_CURSO') motivos.push('REVISION_EN_CURSO');
+  if (r?.estado === 'DESACTUALIZADA') motivos.push('REVISION_DESACTUALIZADA');
+  if (bloqueantesAbiertos(r).length) motivos.push('HALLAZGOS_ABIERTOS');
+  if (v.opciones.length ? !mapeoCompleto(v) : !diaCampana) motivos.push('MAPEO_INCOMPLETO');
+  if (r?.estado === 'NO_DISPONIBLE' && !confirmoManual) motivos.push('FALTA_CONFIRMACION_MANUAL');
+  return motivos;
+}
+
+/** Motivo de descarte: 5–500 caracteres, como exige el servidor. `null` si vale. */
+export function errorDeMotivo(motivo: string): string | null {
+  const t = motivo.trim();
+  if (t.length < 5) return 'Explica en al menos 5 caracteres por qué lo descartas.';
+  if (t.length > 500) return 'El motivo va hasta 500 caracteres.';
+  return null;
+}
+
+/** Antes de subir: lo que el servidor rechazaría con 413 o 415, dicho antes y en claro. */
+export function errorDeArchivo(archivo: Pick<File, 'name' | 'size'>): string | null {
+  if (!/\.html?$/i.test(archivo.name)) return `«${archivo.name}» no es un HTML. Sube el archivo .html que entregó diseño.`;
+  if (archivo.size === 0) return `«${archivo.name}» está vacío.`;
+  if (archivo.size > TAMANO_MAXIMO) {
+    return `«${archivo.name}» pesa ${(archivo.size / 1024 / 1024).toFixed(1)} MB; el máximo es 5 MB.`;
+  }
+  return null;
+}
+
+/** Errores del servidor al subir, en claro. */
+export function errorDeSubida(e: unknown): string | null {
+  if (!(e instanceof HttpErrorResponse)) return null;
+  if (e.status === 413) return 'El archivo pasa de 5 MB. Pide a diseño una versión más ligera (imágenes más pequeñas).';
+  if (e.status === 415) return 'Ese archivo no parece un HTML: tiene que llevar <html> o <body>.';
+  if (e.status === 502) return 'El almacén de archivos no respondió. No cambió nada: inténtalo en un minuto.';
+  return null;
+}
+
+/** 1536 → «1,5 kB»; 900 000 → «879 kB»; 1 200 000 → «1,1 MB». */
+export function tamanoLegible(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024;
+    return `${kb < 10 ? kb.toFixed(1).replace('.', ',') : Math.round(kb)} kB`;
+  }
+  return `${(bytes / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+}
+
+/** Descarga un blob con su nombre, sin abrirlo en el origen de la consola. */
+export function guardarArchivo(blob: Blob, nombre: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nombre;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

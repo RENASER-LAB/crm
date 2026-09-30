@@ -19,6 +19,8 @@ import {
   vistaPrevia,
 } from '../../core/bot/respuestas-bot';
 import { EventoAdminResumen, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
+import { Campana, CampanasApi } from '../../core/campanas/campanas-api';
+import { ActivatedRoute } from '@angular/router';
 import { RespuestaRedactada, aplicarRedaccion, erroresDeMarcadores, marcadores, trozos } from '../../core/ia/asistente-ia';
 import { FlujosEvento } from './flujos-evento';
 import { InterruptorBot } from './interruptor-bot';
@@ -166,24 +168,44 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
             </select>
           </label>
         </div>
+        @if (filtro()) {
+          <div class="ruta" role="group" aria-label="Ruta de">
+            <span class="etiqueta">Ruta de</span>
+            <button type="button" class="chip" [class.activo]="!rutaCampana()" [attr.aria-pressed]="!rutaCampana()"
+                    (click)="elegirRuta(false)">Evento</button>
+            <button type="button" class="chip" [class.activo]="rutaCampana()" [attr.aria-pressed]="rutaCampana()"
+                    (click)="elegirRuta(true)" [disabled]="campanas().length === 0"
+                    [title]="campanas().length ? '' : 'Este evento no tiene campañas activas'">Campaña</button>
+            @if (rutaCampana()) {
+              <select (change)="elegirCampana(valor($event))" aria-label="Campaña">
+                <option value="" [selected]="!campanaId()">Elige la campaña…</option>
+                @for (c of campanas(); track c.id) { <option [value]="c.id" [selected]="c.id === campanaId()">{{ c.nombre }}</option> }
+              </select>
+            }
+          </div>
+        }
         <p class="muted ayuda">
-          @if (filtro()) {
+          @if (campanaId()) {
+            Solo para quien llega por esta campaña, si su ruta está activa. Van antes que las del evento y las generales.
+          } @else if (filtro()) {
             Solo para quien escribe por este evento. Van antes que las generales.
           } @else {
             Valen para cualquiera que escriba. Si alguien escribe una de sus palabras, el bot manda la respuesta.
           }
         </p>
 
-        @if (filtro()) {
-          <app-flujos-evento [eventoId]="filtro()" [respuestas]="delEvento()" [generales]="generales()"
-                             (cambio)="recargarEvento()" (editar)="editar($event)" />
+        @if (filtro() && (!rutaCampana() || campanaId())) {
+          <app-flujos-evento [eventoId]="filtro()" [campanaId]="campanaId() || null" [respuestas]="delGrupo()"
+                             [generales]="generales()" (cambio)="recargarEvento()" (editar)="editar($event)" />
         }
 
         <div class="aviso" aria-live="polite">
           @if (avisoRespuestas(); as a) { <p [class.error]="a.malo">{{ a.texto }}</p> }
         </div>
 
-        @if (lista().length === 0 && !edicion()) {
+        @if (rutaCampana() && !campanaId()) {
+          <p class="vacio">Elige la campaña para ver y editar su ruta.</p>
+        } @else if (lista().length === 0 && !edicion()) {
           <p class="vacio">Todavía no hay respuestas aquí.</p>
         }
         <ul class="respuestas">
@@ -315,7 +337,7 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
               </div>
             </div>
           </div>
-        } @else {
+        } @else if (!rutaCampana() || campanaId()) {
           <button type="button" class="agregar" (click)="nueva()">+ Nueva respuesta</button>
         }
       </section>
@@ -362,6 +384,8 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
     .errores { margin: 0; padding-left: var(--e-5); font-size: 0.875rem; }
 
     .filtro select { max-width: 100%; }
+    .ruta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
+    .ruta select { flex: 1 1 14rem; min-width: 0; }
     .respuestas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .respuestas li {
       display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2) var(--e-4);
@@ -436,11 +460,25 @@ export class BotPage {
   protected readonly filtro = signal('');
   protected readonly generales = signal<RespuestaBot[]>([]);
   protected readonly delEvento = signal<RespuestaBot[]>([]);
-  protected readonly lista = computed(() => (this.filtro() ? this.delEvento() : this.generales()));
+  // ---- ruta de una campaña (dentro de un evento)
+  private readonly campanasApi = inject(CampanasApi);
+  protected readonly campanas = signal<Campana[]>([]);
+  /** El selector «Evento | Campaña» está en Campaña. */
+  protected readonly rutaCampana = signal(false);
+  /** `''`: ninguna campaña elegida. */
+  protected readonly campanaId = signal('');
+  protected readonly delCampana = signal<RespuestaBot[]>([]);
+  /** Las respuestas del grupo que se edita: la campaña, el evento o las generales. */
+  protected readonly delGrupo = computed(() => (this.campanaId() ? this.delCampana() : this.delEvento()));
+  protected readonly lista = computed(() => {
+    if (!this.filtro()) return this.generales();
+    if (this.rutaCampana()) return this.campanaId() ? this.delCampana() : [];
+    return this.delEvento();
+  });
   /** A dónde puede llevar un botón: las del mismo grupo y las generales. */
   protected readonly destinos = computed(() => {
     const propio = this.edicion()?.id ?? null;
-    const todas = this.filtro() ? [...this.delEvento(), ...this.generales()] : this.generales();
+    const todas = this.filtro() ? [...this.delGrupo(), ...this.generales()] : this.generales();
     return todas.filter((r) => r.id !== propio);
   });
   protected readonly edicion = signal<Edicion | null>(null);
@@ -453,6 +491,9 @@ export class BotPage {
     const ed = this.edicion();
     return vistaPrevia(ed?.datos.texto ?? '', ed?.datos.botones ?? []);
   });
+
+  /** `/bot?evento=…&campana=…` (desde la pestaña Campañas) abre directamente esa ruta. */
+  private readonly pedido = inject(ActivatedRoute).snapshot.queryParamMap;
 
   constructor() {
     void this.cargar();
@@ -520,12 +561,46 @@ export class BotPage {
     this.edicion.set(null);
     this.confirmandoBorrar.set(null);
     this.avisoRespuestas.set(null);
+    this.rutaCampana.set(false);
+    this.campanaId.set('');
+    this.campanas.set([]);
     if (!eventoId) return;
     try {
       this.delEvento.set(await this.api.listar(eventoId));
     } catch (e) {
       this.delEvento.set([]);
       this.avisarRespuestas(errorLegible(e, 'No se pudieron cargar las respuestas de ese evento.'), true);
+    }
+    // Sin campañas (o sin su API todavía) se trabaja igual con la ruta del evento.
+    try {
+      const lista = await this.campanasApi.listar(eventoId);
+      if (this.filtro() === eventoId) this.campanas.set(lista.filter((c) => c.estado === 'ACTIVA'));
+    } catch {
+      this.campanas.set([]);
+    }
+  }
+
+  /** «Evento | Campaña». */
+  protected elegirRuta(campana: boolean): void {
+    this.rutaCampana.set(campana);
+    this.edicion.set(null);
+    this.confirmandoBorrar.set(null);
+    this.avisoRespuestas.set(null);
+    if (!campana) this.campanaId.set('');
+    else if (this.campanas().length === 1) void this.elegirCampana(this.campanas()[0].id);
+  }
+
+  protected async elegirCampana(campanaId: string): Promise<void> {
+    this.campanaId.set(campanaId);
+    this.edicion.set(null);
+    this.confirmandoBorrar.set(null);
+    this.delCampana.set([]);
+    if (!campanaId) return;
+    try {
+      const lista = await this.api.listar(this.filtro(), campanaId);
+      if (this.campanaId() === campanaId) this.delCampana.set(lista);
+    } catch (e) {
+      this.avisarRespuestas(errorLegible(e, 'No se pudo cargar la ruta de la campaña.'), true);
     }
   }
 
@@ -546,7 +621,7 @@ export class BotPage {
     const i = lista.findIndex((x) => x.id === r.id);
     const ids = mover(lista, i, delta).map((x) => x.id);
     try {
-      this.ponerLista(await this.api.reordenar(r.eventoId, ids));
+      this.ponerLista(await this.api.reordenar(r.eventoId, ids, this.campanaId() || null));
     } catch (e) {
       this.avisarRespuestas(errorLegible(e, 'No se pudo cambiar el orden.'), true);
     }
@@ -567,7 +642,7 @@ export class BotPage {
   // ------------------------------------------------------------------ respuestas: formulario
 
   protected nueva(): void {
-    this.abrir({ id: null, datos: respuestaVacia(this.filtro() || null) });
+    this.abrir({ id: null, datos: respuestaVacia(this.filtro() || null, this.campanaId() || null) });
   }
 
   protected editar(r: RespuestaBot): void {
@@ -575,6 +650,7 @@ export class BotPage {
       id: r.id,
       datos: {
         eventoId: r.eventoId,
+        ...(r.campanaId ? { campanaId: r.campanaId } : {}),
         titulo: r.titulo,
         disparadores: [...r.disparadores],
         texto: r.texto,
@@ -594,6 +670,16 @@ export class BotPage {
   protected async recargarEvento(): Promise<void> {
     const eventoId = this.filtro();
     if (!eventoId) return;
+    const campanaId = this.campanaId();
+    if (campanaId) {
+      try {
+        const lista = await this.api.listar(eventoId, campanaId);
+        if (this.campanaId() === campanaId) this.delCampana.set(lista);
+      } catch (e) {
+        this.avisarRespuestas(errorLegible(e, 'No se pudo recargar la ruta de la campaña.'), true);
+      }
+      return;
+    }
     try {
       const lista = await this.api.listar(eventoId);
       if (this.filtro() === eventoId) this.delEvento.set(lista);
@@ -693,6 +779,15 @@ export class BotPage {
     } catch {
       this.eventos.set([]);
     }
+    const evento = this.pedido.get('evento');
+    const campana = this.pedido.get('campana');
+    if (evento && this.eventos().some((e) => e.id === evento)) {
+      await this.elegirFiltro(evento);
+      if (campana && this.campanas().some((c) => c.id === campana)) {
+        this.rutaCampana.set(true);
+        await this.elegirCampana(campana);
+      }
+    }
   }
 
   private aplicarMenu(m: MenuBot): void {
@@ -715,7 +810,8 @@ export class BotPage {
   }
 
   private ponerLista(lista: RespuestaBot[]): void {
-    if (this.filtro()) this.delEvento.set(lista);
+    if (this.campanaId()) this.delCampana.set(lista);
+    else if (this.filtro()) this.delEvento.set(lista);
     else this.generales.set(lista);
   }
 

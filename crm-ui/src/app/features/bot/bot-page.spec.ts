@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MenuBot, RespuestaBot } from '../../core/bot/respuestas-bot';
 import { BotPage, cambiarEn, mover } from './bot-page';
@@ -118,6 +118,78 @@ describe('BotPage', () => {
 
     expect(texto()).toContain('«Precios» borrada.');
     expect(texto()).toContain('Todavía no hay respuestas aquí.');
+    http.verify();
+  });
+});
+
+describe('BotPage · ruta de una campaña', () => {
+  let http: HttpTestingController;
+  let f: ComponentFixture<BotPage>;
+  const listo = async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    f.detectChanges();
+  };
+  const boton = (etiqueta: string) =>
+    [...(f.nativeElement as HTMLElement).querySelectorAll('button')].find((b) => b.textContent?.trim() === etiqueta)!;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ evento: 'e1', campana: 'c1' }) } } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  it('abre /bot?evento&campana en la ruta de esa campaña y crea respuestas con su campanaId', async () => {
+    f = TestBed.createComponent(BotPage);
+    f.detectChanges();
+    http.expectOne('/api/admin/bot/estado').flush({ activo: true, cambiadoPor: null, cambiadoEn: null });
+    http.expectOne('/api/admin/bot/menu').flush(MENU);
+    http.expectOne('/api/admin/bot/respuestas').flush([PRECIOS]);
+    await listo();
+    http.expectOne('/api/admin/eventos').flush([{ id: 'e1', nombre: 'RENASER WEEK' }]);
+    await listo();
+    http.expectOne((r) => r.url === '/api/admin/bot/respuestas' && r.params.get('eventoId') === 'e1').flush([]);
+    await listo();
+    http.expectOne('/api/admin/eventos/e1/campanas').flush([
+      { id: 'c1', eventoId: 'e1', nombre: 'Riqueza · Mié 16', estado: 'ACTIVA', variantes: [] },
+    ]);
+    await listo();
+    const ruta = http.expectOne((r) => r.url === '/api/admin/bot/respuestas' && r.params.get('campanaId') === 'c1');
+    expect(ruta.request.params.has('eventoId')).toBe(false);
+    ruta.flush([]);
+    await listo();
+    // FlujosEvento en modo campaña pregunta si la ruta está activa.
+    http.expectOne('/api/admin/campanas/c1').flush({ id: 'c1', rutaActiva: false });
+    await listo();
+
+    const texto = (f.nativeElement as HTMLElement).textContent ?? '';
+    expect(texto).toContain('Ruta de la campaña');
+    expect(texto).toContain('Copiar la ruta del evento');
+    expect(texto).toContain('Ruta activa');
+
+    boton('+ Nueva respuesta').click();
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const escribir = (x: HTMLInputElement | HTMLTextAreaElement, v: string) => { x.value = v; x.dispatchEvent(new Event('input')); };
+    escribir(el.querySelector('.editor input')!, 'Bienvenida Riqueza');
+    escribir(el.querySelector<HTMLInputElement>('#palabra')!, 'hola');
+    escribir(el.querySelector('.editor textarea')!, '¡Hola! Esto es Riqueza.');
+    f.detectChanges();
+    boton('Crear respuesta').click();
+    const req = http.expectOne({ method: 'POST', url: '/api/admin/bot/respuestas' });
+    expect(req.request.body.campanaId).toBe('c1');
+    expect(req.request.body.eventoId).toBe('e1');
+    req.flush({ ...PRECIOS, id: 'r9', eventoId: 'e1', campanaId: 'c1', titulo: 'Bienvenida Riqueza' });
+    await listo();
+    expect((f.nativeElement as HTMLElement).textContent).toContain('«Bienvenida Riqueza» creada');
+    // Mientras llegaban las campañas se vio un instante la ruta del evento, que pregunta por su IA.
+    http.match('/api/admin/bot/eventos/e1/respuesta-ia').forEach((r) => r.flush({ activo: false }));
     http.verify();
   });
 });

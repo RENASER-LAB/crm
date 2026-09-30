@@ -22,9 +22,12 @@ COPY crm-ui/ ./crm-ui/
 COPY ["Landing page/", "./Landing page/"]
 COPY contracts/ ./contracts/
 
-# `landing` inyecta el consentimiento y el registro en el HTML de diseño y lo deja en
-# crm-ui/public/inscribirse, que `build` recoge como asset. Ese orden importa.
-RUN cd crm-ui && npm run landing && npm run build
+# `landing:guion` compila src/landing/registro.ts a crm-ui/public/landing/registro.{js,css}.
+# `build` los copia a static/landing/, de donde el backend los lee para montar el HTML final de
+# cada campaña: sin ellos, «Descargar HTML final» falla. `landing` inyecta ese mismo guion y el
+# consentimiento en el HTML de diseño y lo deja en crm-ui/public/inscribirse, que `build` también
+# recoge como asset. Ese orden importa: guion → landings → build.
+RUN cd crm-ui && npm run landing:guion && node tools/construir-landing.mjs && npm run build
 
 # ---------------------------------------------------------------- 2. backend (jar con el front dentro)
 FROM eclipse-temurin:25-jdk AS back

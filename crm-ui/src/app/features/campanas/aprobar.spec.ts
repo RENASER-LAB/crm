@@ -1,0 +1,107 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { VarianteDetalle } from '../../core/campanas/campanas-api';
+import { varianteDePrueba } from '../../core/campanas/campanas-prueba';
+import { Aprobar, RECORDATORIO_CORS } from './aprobar';
+
+describe('Aprobar', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    http = TestBed.inject(HttpTestingController);
+    // La descarga crea un enlace temporal; jsdom no implementa createObjectURL.
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  afterEach(() => http.verify());
+
+  function pintar(v: VarianteDetalle, diaCampana: string | null = 'd16') {
+    const f = TestBed.createComponent(Aprobar);
+    f.componentRef.setInput('variante', v);
+    f.componentRef.setInput('diaCampana', diaCampana);
+    f.detectChanges();
+    return { f, el: f.nativeElement as HTMLElement };
+  }
+
+  const botonAprobar = (el: HTMLElement) =>
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Aprobar'));
+
+  it('con un bloqueante abierto el botón queda deshabilitado y dice por qué, en llano', () => {
+    const { el } = pintar(
+      varianteDePrueba({
+        revision: { estado: 'CON_HALLAZGOS', version: 1, motor: 'DETERMINISTA', error: null, hallazgos: [
+          { id: 'h1', tipo: 'DIA_SEMANA_INCORRECTO', severidad: 'BLOQUEANTE', origen: 'DETERMINISTA', fragmento: 'Jueves 18',
+            esperado: 'viernes', sugerencia: 'Viernes 18', estado: 'ABIERTO', motivoDescarte: null },
+        ] },
+      }),
+    );
+    expect(botonAprobar(el)?.disabled).toBe(true);
+    expect(el.textContent).toContain('Quedan incongruencias que bloquean');
+  });
+
+  it('sin IA pide «Revisé las fechas a mano» y lo manda al aprobar; luego descarga el HTML final', async () => {
+    const { f, el } = pintar(varianteDePrueba({ revision: { estado: 'NO_DISPONIBLE', version: 1, motor: 'DETERMINISTA', error: 'timeout', hallazgos: [] } }));
+    expect(botonAprobar(el)?.disabled).toBe(true);
+
+    const casilla = el.querySelector<HTMLInputElement>('.casilla input')!;
+    casilla.checked = true;
+    casilla.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(botonAprobar(el)?.disabled).toBe(false);
+
+    botonAprobar(el)!.click();
+    const req = http.expectOne('/api/admin/variantes/v1/aprobar');
+    expect(req.request.body).toEqual({ confirmoRevisionManual: true });
+    req.flush({ varianteId: 'v1', version: 1, endpointRegistro: 'https://crm.renaser.pe/api/intake',
+      descarga: '/api/admin/variantes/v1/html-final', corsRecordatorio: 'Añade el dominio a CORS_ORIGENES' });
+    await Promise.resolve();
+    await Promise.resolve();
+    http.expectOne('/api/admin/variantes/v1/html-final').flush(new Blob(['<html></html>']), {
+      headers: { 'Content-Disposition': 'attachment; filename="riqueza-hero-negro-v1.html"' },
+    });
+    await f.whenStable();
+    f.detectChanges();
+    expect(el.textContent).toContain('riqueza-hero-negro-v1.html');
+  });
+
+  it('los motivos de un 409 se ven en lenguaje llano', async () => {
+    const { f, el } = pintar(varianteDePrueba());
+    botonAprobar(el)!.click();
+    http.expectOne('/api/admin/variantes/v1/aprobar').flush({ motivos: ['REVISION_DESACTUALIZADA'] }, { status: 409, statusText: 'Conflict' });
+    await f.whenStable();
+    f.detectChanges();
+    expect(el.textContent).toContain('Relanzar revisión');
+    expect(botonAprobar(el)?.disabled).toBe(true);
+  });
+
+  it('aprobada: ofrece descargar, el endpoint con botón copiar y el recordatorio de CORS', () => {
+    const { el } = pintar(varianteDePrueba({ versionVigente: 3, versionAprobada: 2 }));
+    expect(el.textContent).toContain('Descargar HTML final (v2)');
+    expect(el.textContent).toContain('La descarga sigue siendo la v2 hasta que apruebes la v3');
+    expect(el.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('https://crm.renaser.pe/api/intake');
+    expect(el.textContent).toContain(RECORDATORIO_CORS);
+  });
+
+  it('el mapeo se confirma con el día elegido para cada opción', async () => {
+    const { f, el } = pintar(
+      varianteDePrueba({ mapeo: [{ etiqueta: 'Miércoles 16', diaEventoId: 'd16', confirmado: false, confianza: 1 }] }),
+    );
+    expect(el.textContent).toContain('Propuesto (100 %)');
+    const select = el.querySelectorAll('select')[1] as HTMLSelectElement;
+    select.value = 'd17';
+    select.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Confirmar días'))!.click();
+    const req = http.expectOne({ method: 'PUT', url: '/api/admin/variantes/v1/mapeo' });
+    expect(req.request.body.opciones).toEqual([
+      { etiqueta: 'Miércoles 16', diaEventoId: 'd16', confirmado: true, confianza: 1 },
+      { etiqueta: 'Jueves 17', diaEventoId: 'd17', confirmado: true, confianza: null },
+    ]);
+    req.flush(null);
+    await f.whenStable();
+  });
+});

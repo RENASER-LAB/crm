@@ -3,6 +3,8 @@ import { Component, computed, effect, inject, input, output, signal } from '@ang
 import { RespuestaBot, RespuestasBotApi } from '../../core/bot/respuestas-bot';
 import { analizarFlujos, salidas } from '../../core/bot/flujos';
 import { errorLegible } from '../../core/eventos/gestion-eventos';
+import { CampanasApi } from '../../core/campanas/campanas-api';
+import { HttpErrorResponse } from '@angular/common/http';
 
 interface Aviso {
   texto: string;
@@ -23,40 +25,69 @@ interface Aviso {
  * - El interruptor «Responder con IA cuando nada coincide» es del evento y nace apagado.
  *
  * Tocar una respuesta del árbol la abre en el editor de siempre (`editar`).
+ *
+ * Con `campanaId` es **la ruta de una campaña** (FR-021): el mismo árbol, pero con las respuestas de
+ * la campaña. En vez de los sugeridos y la IA, ofrece «Copiar la ruta del evento» (como borradores,
+ * para no empezar de cero) y el interruptor «Ruta activa»: apagada, quien llega por la campaña sigue
+ * la ruta del evento.
  */
 @Component({
   selector: 'app-flujos-evento',
   imports: [NgTemplateOutlet],
   template: `
     <div class="flujos" role="region" aria-labelledby="t-flujos">
-      <div class="cabecera">
-        <h3 id="t-flujos">Flujos del evento</h3>
-        <span class="acciones">
-          <button type="button" class="primary" (click)="crearSugeridos()" [disabled]="creando()">
-            {{ creando() ? 'Creando…' : '✨ Crear flujos sugeridos' }}
-          </button>
-          @if (borradores().length) {
-            <button type="button" (click)="activarBorradores()" [disabled]="activando()">
-              {{ activando() ? 'Activando…' : 'Activar todos los borradores (' + borradores().length + ')' }}
+      @if (campanaId()) {
+        <div class="cabecera">
+          <h3 id="t-flujos">Ruta de la campaña</h3>
+          <span class="acciones">
+            <button type="button" (click)="copiarDelEvento()" [disabled]="copiando()">
+              {{ copiando() ? 'Copiando…' : 'Copiar la ruta del evento' }}
             </button>
-          }
-        </span>
-      </div>
-      <p class="muted ayuda">
-        Cada flujo empieza en una respuesta de <strong>entrada</strong>: sale como opción cuando alguien elige este
-        evento en WhatsApp. Los botones «Mostrar otra respuesta» llevan al siguiente paso. Los sugeridos se crean
-        como <strong>borrador</strong> (apagados): revísalos, completa lo marcado y actívalos.
-      </p>
+          </span>
+        </div>
+        <p class="muted ayuda">
+          Quien llega por esta campaña (su enlace de WhatsApp o su landing) recibe esta ruta en vez de la del evento.
+          Copia la del evento como <strong>borrador</strong>, edítala y enciéndela. Los cambios se ven en el siguiente mensaje.
+        </p>
+        <label class="interruptor ia">
+          <input type="checkbox" role="switch" [checked]="rutaActiva() === true" [disabled]="rutaActiva() === null || guardandoRuta()"
+                 (change)="cambiarRuta($event)" />
+          <span>
+            <strong>Ruta activa</strong>
+            <small class="muted">{{ rutaActiva() ? 'Encendida: el bot usa esta ruta con la gente de la campaña.' :
+              'Apagada: la gente de la campaña sigue la ruta del evento.' }}</small>
+          </span>
+        </label>
+      } @else {
+        <div class="cabecera">
+          <h3 id="t-flujos">Flujos del evento</h3>
+          <span class="acciones">
+            <button type="button" class="primary" (click)="crearSugeridos()" [disabled]="creando()">
+              {{ creando() ? 'Creando…' : '✨ Crear flujos sugeridos' }}
+            </button>
+            @if (borradores().length) {
+              <button type="button" (click)="activarBorradores()" [disabled]="activando()">
+                {{ activando() ? 'Activando…' : 'Activar todos los borradores (' + borradores().length + ')' }}
+              </button>
+            }
+          </span>
+        </div>
+        <p class="muted ayuda">
+          Cada flujo empieza en una respuesta de <strong>entrada</strong>: sale como opción cuando alguien elige este
+          evento en WhatsApp. Los botones «Mostrar otra respuesta» llevan al siguiente paso. Los sugeridos se crean
+          como <strong>borrador</strong> (apagados): revísalos, completa lo marcado y actívalos.
+        </p>
 
-      <label class="interruptor ia">
-        <input type="checkbox" role="switch" [checked]="ia() === true" [disabled]="ia() === null || guardandoIa()"
-               (change)="cambiarIa($event)" />
-        <span>
-          <strong>Responder con IA cuando nada coincide</strong>
-          <small class="muted">Solo con los datos del evento y sus respuestas activas; después ofrece los flujos. Si no
-            sabe, pasa al equipo como siempre. {{ ia() ? 'Encendido.' : 'Apagado.' }}</small>
-        </span>
-      </label>
+        <label class="interruptor ia">
+          <input type="checkbox" role="switch" [checked]="ia() === true" [disabled]="ia() === null || guardandoIa()"
+                 (change)="cambiarIa($event)" />
+          <span>
+            <strong>Responder con IA cuando nada coincide</strong>
+            <small class="muted">Solo con los datos del evento y sus respuestas activas; después ofrece los flujos. Si no
+              sabe, pasa al equipo como siempre. {{ ia() ? 'Encendido.' : 'Apagado.' }}</small>
+          </span>
+        </label>
+      }
 
       <div class="aviso" aria-live="polite">
         @if (aviso(); as a) {
@@ -70,8 +101,13 @@ interface Aviso {
       </div>
 
       @if (analisis().arboles.length === 0) {
-        <p class="vacio">Este evento todavía no tiene flujos: nada sale en su tarjeta. Crea los sugeridos o marca una
-          respuesta como «entrada» al editarla.</p>
+        @if (campanaId()) {
+          <p class="vacio">Esta campaña todavía no tiene ruta propia: copia la del evento o crea respuestas y marca una
+            como «entrada».</p>
+        } @else {
+          <p class="vacio">Este evento todavía no tiene flujos: nada sale en su tarjeta. Crea los sugeridos o marca una
+            respuesta como «entrada» al editarla.</p>
+        }
       } @else {
         <ul class="arbol raiz" aria-label="Árbol de flujos">
           @for (n of analisis().arboles; track n.respuesta.id) {
@@ -176,6 +212,8 @@ export class FlujosEvento {
   private readonly api = inject(RespuestasBotApi);
 
   readonly eventoId = input.required<string>();
+  /** La ruta de una campaña en vez de los flujos del evento. */
+  readonly campanaId = input<string | null>(null);
   /** Las del evento: activas, apagadas y borradores. */
   readonly respuestas = input<RespuestaBot[]>([]);
   /** Las generales: los botones del evento también pueden llevar a ellas. */
@@ -193,13 +231,78 @@ export class FlujosEvento {
   protected readonly creando = signal(false);
   protected readonly activando = signal(false);
   protected readonly aviso = signal<Aviso | null>(null);
+  /** `null`: todavía no se sabe. */
+  protected readonly rutaActiva = signal<boolean | null>(null);
+  protected readonly guardandoRuta = signal(false);
+  protected readonly copiando = signal(false);
+  private readonly campanas = inject(CampanasApi);
 
   constructor() {
     effect(() => {
       const id = this.eventoId();
+      const campana = this.campanaId();
       this.aviso.set(null);
-      void this.cargarIa(id);
+      if (campana) void this.cargarRuta(campana);
+      else void this.cargarIa(id);
     });
+  }
+
+  protected async copiarDelEvento(): Promise<void> {
+    const id = this.campanaId();
+    if (!id || this.copiando()) return;
+    this.copiando.set(true);
+    try {
+      await this.campanas.copiarRutaDelEvento(id);
+      this.aviso.set({
+        texto: 'Listo: las respuestas del evento se copiaron a la campaña como borrador. Edítalas, actívalas y enciende la ruta.',
+        malo: false,
+        detalles: [],
+      });
+      this.cambio.emit();
+    } catch (e) {
+      this.aviso.set({ texto: errorLegible(e, 'No se pudo copiar la ruta del evento.'), malo: true, detalles: [] });
+    } finally {
+      this.copiando.set(false);
+    }
+  }
+
+  protected async cambiarRuta(e: Event): Promise<void> {
+    const id = this.campanaId();
+    const interruptor = e.target as HTMLInputElement;
+    const activa = interruptor.checked;
+    if (!id) return;
+    this.guardandoRuta.set(true);
+    try {
+      await this.campanas.cambiarRuta(id, activa);
+      this.rutaActiva.set(activa);
+      this.aviso.set({
+        texto: activa ? 'Ruta encendida: la gente de la campaña ya la recibe.' : 'Ruta apagada: la gente de la campaña sigue la del evento.',
+        malo: false,
+        detalles: [],
+      });
+    } catch (error) {
+      interruptor.checked = !activa;
+      const sinEntrada = error instanceof HttpErrorResponse && error.status === 409;
+      this.aviso.set({
+        texto: sinEntrada
+          ? 'Para encenderla, la ruta necesita al menos una respuesta activa marcada como «entrada».'
+          : errorLegible(error, 'No se pudo cambiar la ruta.'),
+        malo: true,
+        detalles: [],
+      });
+    } finally {
+      this.guardandoRuta.set(false);
+    }
+  }
+
+  private async cargarRuta(campanaId: string): Promise<void> {
+    this.rutaActiva.set(null);
+    try {
+      const c = await this.campanas.campana(campanaId);
+      if (campanaId === this.campanaId()) this.rutaActiva.set(c.rutaActiva);
+    } catch {
+      this.rutaActiva.set(null);
+    }
   }
 
   protected async crearSugeridos(): Promise<void> {
