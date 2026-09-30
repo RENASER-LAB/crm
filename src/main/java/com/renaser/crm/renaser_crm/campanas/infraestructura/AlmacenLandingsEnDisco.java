@@ -1,0 +1,44 @@
+package com.renaser.crm.renaser_crm.campanas.infraestructura;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/** El almacén de dev y tests: una carpeta. Mismo contrato que S3, sin AWS. */
+public class AlmacenLandingsEnDisco implements AlmacenLandings {
+
+    private final Path raiz;
+
+    public AlmacenLandingsEnDisco(Path raiz) {
+        this.raiz = raiz.toAbsolutePath().normalize();
+    }
+
+    @Override
+    public void guardar(String clave, byte[] contenido) {
+        Path destino = resolver(clave);
+        try {
+            Files.createDirectories(destino.getParent());
+            Files.write(destino, contenido);
+        } catch (IOException e) {
+            throw new AlmacenNoDisponibleException("No se pudo escribir " + clave, e);
+        }
+    }
+
+    @Override
+    public byte[] leer(String clave) {
+        try {
+            return Files.readAllBytes(resolver(clave));
+        } catch (IOException e) {
+            throw new AlmacenNoDisponibleException("No se pudo leer " + clave, e);
+        }
+    }
+
+    /** Una clave nunca sale de la carpeta, aunque lleve {@code ..}. */
+    private Path resolver(String clave) {
+        Path destino = raiz.resolve(clave).normalize();
+        if (!destino.startsWith(raiz)) {
+            throw new IllegalArgumentException("Clave fuera del almacén: " + clave);
+        }
+        return destino;
+    }
+}

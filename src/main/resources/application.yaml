@@ -23,6 +23,11 @@ spring:
     baseline-on-migrate: true
   jackson:
     default-property-inclusion: non_null
+  servlet:
+    multipart:
+      # El HTML de una campaña trae las imágenes en base64: hasta 5 MB (renaser.campanas.max-bytes).
+      max-file-size: 6MB
+      max-request-size: 6MB
   mail:
     # SMTP de cualquier proveedor: Gmail, Brevo, SendGrid o el correo corporativo. Cambiar de
     # proveedor es cambiar estas cuatro variables, nunca código.
@@ -154,6 +159,16 @@ renaser:
     max-intentos-proveedor: 3
     # Relectura del estado de aprobacion desde Graph API. Solo corre con proveedor=meta.
     plantillas-refresco-ms: ${META_PLANTILLAS_REFRESCO_MS:900000}
+
+  campanas:
+    # disco | s3. En la EC2: s3 con el rol de instancia (docs/16).
+    almacen: ${RENASER_CAMPANAS_ALMACEN:disco}
+    s3-bucket: ${RENASER_CAMPANAS_S3_BUCKET:}
+    s3-region: ${RENASER_CAMPANAS_S3_REGION:us-east-1}
+    # Origen del CRM que se escribe en el HTML final: el registro va a <api-base>/api/intake.
+    api-base: ${RENASER_CAMPANAS_API_BASE:http://localhost:8080}
+    # Ruta del bot por campaña, enlaces (c:…) y búsqueda de origen. Apagado: el bot de siempre.
+    bot: ${RENASER_CAMPANAS_BOT:false}
 
   agente:
     # fake | http

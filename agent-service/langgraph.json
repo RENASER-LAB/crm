@@ -6,7 +6,8 @@
     "resumen": "./src/event_agent/agents/registry.py:resumen_para_studio",
     "redaccion": "./src/event_agent/agents/registry.py:redaccion_para_studio",
     "flujos": "./src/event_agent/agents/registry.py:flujos_para_studio",
-    "con_contexto": "./src/event_agent/agents/registry.py:con_contexto_para_studio"
+    "con_contexto": "./src/event_agent/agents/registry.py:con_contexto_para_studio",
+    "revisar_landing": "./src/event_agent/agents/registry.py:revisar_landing_para_studio"
   },
   "env": ".env",
   "python_version": "3.12"

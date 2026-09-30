@@ -1,124 +1,288 @@
 ---
-description: "Tareas de Campañas con landing HTML por evento"
+description: "Tareas v2 de Campañas con landing HTML por evento"
 ---
 
-# Tasks: Campañas con landing HTML por evento
+# Tasks: Campañas con landing HTML por evento (v2)
 
-**Input**: `specs/001-campanas-landing-html/` (plan, spec, research, data-model, contracts, quickstart)
+**Input**: `specs/001-campanas-landing-html/` (spec aprobada, plan v2, research, data-model,
+contracts y quickstart)
 
-**Tests**: se incluyen. La constitución (VI) exige tests de contrato para intake y el texto del
-bot, y la detección determinista es la garantía de FR-010.
+**Tests**: se incluyen. La constitución VI exige tests de contrato (intake, `(slug)` y `(c:…)`) y
+de regresión del bot.
 
-Abreviaturas de rutas: `J/` = `src/main/java/com/renaser/crm/renaser_crm/`,
-`T/` = `src/test/java/com/renaser/crm/renaser_crm/`, `UI/` = `crm-ui/src/app/`.
+**Rutas**: `J/` = `src/main/java/com/renaser/crm/renaser_crm/` · `T/` = `src/test/java/com/renaser/crm/renaser_crm/`
+· `R/` = `src/main/resources/` · `UI/` = `crm-ui/src/app/`
+
+**Carriles de ejecución** (archivos disjuntos, se ejecutan en paralelo con agentes en worktrees
+tras la fase 2). Se indican en cada tarea:
+
+- **[BE]**: `J/campanas/**` (salvo lo foundational), `J/intake/IntakeService.java`,
+  `J/intake/SolicitudIntake.java`, `J/api/IntakeController.java`, `J/api/dto/IntakeRequest.java`,
+  `J/api/ContactosService.java`/`ContactoFicha`, `R/application*.yaml` (bloque `renaser.campanas`).
+- **[BOT]**: `J/agentclient/**`, `J/attendee/RespuestasDelBot*`, `RespuestaDelBot*`, `Interesados*`,
+  `RecorridosDelBot*`, `J/intake/InscripcionPorWhatsApp.java`, `J/api/BotAdminController.java`,
+  e `J/campanas/aplicacion/OrigenDelContactoDb.java` y `RutaDeCampana.java`.
+- **[UI]**: `crm-ui/**`, `Dockerfile`.
 
 ## Phase 1: Setup
 
-- [ ] T001 Añadir `software.amazon.awssdk:s3` (con el BOM `software.amazon.awssdk:bom`) y `org.jsoup:jsoup` en `pom.xml`
-- [ ] T002 [P] Crear `J/shared/Uuid7.java` (UUIDv7 RFC 9562: 48 bits de epoch ms, ver=7, var=10, resto de `SecureRandom`) y `T/shared/Uuid7Test.java` (versión 7, orden monótono entre ms distintos)
-- [ ] T003 [P] Crear `crm-ui/tools/construir-guion.mjs` (esbuild de `src/landing/registro.ts` → `public/landing/registro.js` IIFE `RenaserRegistro` + `public/landing/registro.css` con los ESTILOS de `construir-landing.mjs`, movidos a `crm-ui/src/landing/estilos.css` y leídos por ambos scripts), y el script `"landing:guion"` en `crm-ui/package.json`. `landing` lo encadena
-- [ ] T004 [P] En `Dockerfile`, ejecutar `npm run landing:guion` antes de `npm run build`
+- [x] T001 Añadir `software.amazon.awssdk:s3` (BOM 2.34.5) y `org.jsoup:jsoup` 1.21.2 en `pom.xml`
+- [x] T002 [P] `J/shared/Uuid7.java` + `T/shared/Uuid7Test.java`
+- [x] T003 [P] Fixtures `src/test/resources/landings/{v8-hero,verde-v2}.html` y `T/campanas/Fixtures.java`
 
-## Phase 2: Foundational (bloquea todas las historias)
+## Phase 2: Foundational (la hace el orquestador; bloquea los carriles)
 
-- [ ] T005 Migración `src/main/resources/db/migration/V17__campanas.sql` con `campana`, `campana_version`, `campana_revision`, `campana_hallazgo`, `campana_atribucion` y `campana_visita` exactamente como `data-model.md`: `nombre` 1–120 con `UNIQUE (evento_id, lower(nombre))`, `codigo` UNIQUE, `estado` CHECK en (`BORRADOR`, `PUBLICADA`, `PAUSADA`, `ARCHIVADA`), `UNIQUE (campana_id, numero)`, `bytes` ≤ 5242880, CHECK de descarte con motivo y autor, `UNIQUE (asistente_id, campana_id)` y PK `(campana_id, dia)`
-- [ ] T006 Crear el módulo `J/campanas/package-info.java` (`@ApplicationModule(allowedDependencies = {"attendee", "shared", "shared :: ports", …})`, ajustado a los named interfaces que ya existen) y comprobar `T/ModularidadTest` (o el test de Modulith que exista)
-- [ ] T007 [P] Entidades y repositorios en `J/campanas/dominio/`: `Campana` (transiciones de estado del data-model; `publicar()` lanza `OperacionNoPermitidaException` con motivos), `CampanaVersion` (inmutable), `Revision`, `Hallazgo` (`descartar(motivo, actor)` exige un motivo de 5–500 caracteres), `Atribucion`, y los repositorios Spring Data
-- [ ] T008 [P] `J/campanas/dominio/CodigoPublico.java`: 8 caracteres de Crockford base32 `[0-9a-hjkmnp-tv-z]` desde `SecureRandom`, con reintento si choca, y `T/campanas/CodigoPublicoTest.java`
-- [ ] T009 [P] Puerto `J/campanas/infraestructura/AlmacenLandings.java` (`guardar(clave, bytes)`, `leer(clave)`), `AlmacenLandingsS3` (`@Profile("!dev & !test")`, bucket de `renaser.campanas.s3-bucket`, credenciales de la cadena por defecto) y `AlmacenLandingsEnDisco` (`@Profile({"dev","test"})`, `target/campanas/`)
-- [ ] T010 [P] Acciones nuevas en `J/shared/audit/Acciones.java`: `CAMPANA_CREADA`, `CAMPANA_VERSION_SUBIDA`, `CAMPANA_HALLAZGO_DESCARTADO`, `CAMPANA_MAPEO_CONFIRMADO`, `CAMPANA_PUBLICADA`, `CAMPANA_PUBLICADA_SIN_IA`, `CAMPANA_PAUSADA`, `CAMPANA_REANUDADA`, `CAMPANA_ARCHIVADA`, `CAMPANA_DUPLICADA` y `CAMPANA_TOQUE_WHATSAPP`
-- [ ] T011 Propiedades `renaser.campanas.*` (`s3-bucket`, `base-publica`, `max-bytes=5242880`, `cache-mb=64`, `revision-timeout=45s`) en `J/campanas/CampanasProperties.java` y en `application*.yml`
+- [x] T004 Reescribir `R/db/migration/V17__campanas.sql` según `data-model.md` v2: `campana`
+  (`nombre` 1–120 caracteres, `UNIQUE (evento_id, nombre)`, `codigo` UNIQUE, `estado` IN
+  (`ACTIVA`, `ARCHIVADA`), `dia_evento_id` NULL, `ruta_activa` DEFAULT false, `saludo_wa`),
+  `campana_variante` (`nombre` 1–80 caracteres, `UNIQUE (campana_id, nombre)`, `codigo` UNIQUE,
+  `estado` IN (`ACTIVA`, `ARCHIVADA`), `version_vigente`, `version_aprobada`, `mapeo` text
+  DEFAULT '[]', `saludo_wa`, `duplicada_de`), `campana_version` (`UNIQUE (variante_id, numero)`,
+  `bytes` 1…5242880), `campana_revision`, `campana_hallazgo` (CHECK de descarte),
+  `campana_atribucion` (`canal`, `primera`, `desde_archivada`,
+  `UNIQUE (asistente_id, campana_id, variante_id)`), más las columnas nullable en `bot_respuesta`,
+  `bot_recorrido`, `interesado` e `inscripcion_chat`, y los índices
+- [x] T005 Entidades y repositorios en `J/campanas/dominio/`: `Campana` (ACTIVA/ARCHIVADA, día,
+  ruta, saludo), `Variante` (nueva: vigente, aprobada, mapeo, `aprobar(n)`, archivar), `Version`
+  (se renombra desde `CampanaVersion`, con `variante_id`), `Revision`, `Hallazgo` (tipos v2),
+  `Atribucion` (v2) y `CodigoPublico` (+ `CodigoPublicoTest`)
+- [x] T006 Puertos `J/shared/ports/AtribucionSink.java`
+  (`atribuir(asistenteId, eventoId, codigo, version, canal, utm)`,
+  `Optional<Origen> ultimaDe(asistenteId)`) y `J/shared/ports/OrigenDelContacto.java`
+  (`Optional<Origen> resolver(telefono, texto)`, `record Origen(eventoId, campanaId, varianteId,
+  diaEventoId, fuente)`, `enum Fuente {CODIGO, ATRIBUCION, REGISTRO, INTERESADO, RECORRIDO}`,
+  `static Optional<String> codigoEn(texto)` con el patrón de `contracts/bot-texto-campana.md`).
+  Cada puerto lleva una implementación no-op como bean `@ConditionalOnMissingBean`
+- [x] T007 `J/campanas/CampanasProperties.java` v2 (`api-base`, `bot` false,
+  `revision-async` true, sin `base-publica`) + bloque en `R/application.yaml` y
+  `revision-async: false` en `src/test/resources/application-test.yaml`
+- [x] T008 Acciones v2 en `J/shared/audit/Acciones.java` (lista de `data-model.md`)
+- [x] T009 Reajustar lo ya escrito a v2 (`GestionCampanas` provisional se borra; se conservan
+  `LectorLanding`, `DetectorFechas`, `HuellaEvento`, `RevisorIa*`, `Almacen*` y `MapeoJson`),
+  y dejar `./mvnw -q test` en verde (incluido `EstructuraModulithTest`). Commit de la base
 
-**Checkpoint**: la base migra (`./mvnw verify` en verde) y el módulo arranca vacío.
+**Checkpoint**: la base migra en H2, Modulith está en verde y existen los puertos. Arrancan los
+tres carriles.
 
-## Phase 3: US1 — Subir el HTML y verlo en escritorio y móvil (P1) 🎯 MVP
+## Phase 3: US1 — Organizar, subir y ver (P1)
 
-**Independent Test**: quickstart, escenario 1.
+**Independent Test**: quickstart §1.
 
-- [ ] T012 [P] [US1] `J/campanas/revision/LectorLanding.java` (jsoup, solo lectura). Devuelve `LandingLeida{fragmentosVisibles (máx. 600 caracteres cada uno, sin `<script>`/`<style>`/base64), opcionesSelect (de `select#session` o, si no existe, del primer `<select>` del `<form>`; ignora «selecciona…»), tieneFormulario, camposEncontrados}`. Con `T/campanas/LectorLandingTest.java` sobre las dos landings de `Landing page/` (copiadas a `src/test/resources/landings/`)
-- [ ] T013 [US1] `J/campanas/aplicacion/GestionCampanas.java`: `crear`, `renombrar`, `subirVersion` (valida que `Content-Type`/extensión sean HTML y que contenga `<html` o `<body`, ≤ 5 MB → 413/415; calcula el sha256 y, si es igual al de la vigente, devuelve `sinCambios`; bloquea la campaña con `SELECT … FOR UPDATE`, numero = max+1; guarda en el almacén ANTES del commit y, si falla, 502 sin cambiar nada; publica `VersionSubida` para la revisión) y `duplicar` (copia el objeto del almacén, `duplicada_de`, sin descartes ni mapeo)
-- [ ] T014 [US1] `J/campanas/montaje/MontadorLanding.java`: port de `encauzar` y de la inyección de `crm-ui/tools/construir-landing.mjs` (reemplazos de texto, nunca reserializa). Métodos `montar(html, config, Modo.PUBLICA|VISTA_PREVIA)`; añade `<meta name="viewport" content="width=device-width, initial-scale=1">` si falta. Con `T/campanas/MontadorLandingTest.java`: el HTML sin inyección queda byte a byte igual fuera de los puntos tocados
-- [ ] T015 [US1] `J/campanas/web/CampanasAdminController.java`: `GET/POST /api/admin/eventos/{eventoId}/campanas`, `GET/PATCH /api/admin/campanas/{id}`, `POST …/versiones` (multipart), `GET …/versiones/{n}/html` (`text/plain; charset=utf-8` + `Content-Disposition: attachment`, montado en VISTA_PREVIA) y `POST …/duplicar`, según `contracts/campanas-api.yaml`. `ManejadorDeErrores` mapea 409/413/415/502
-- [ ] T016 [US1] `T/campanas/CampanasAdminControllerTest.java`: crear → subir → sin cambios → v2 → historial; 413 y 415; nombre duplicado → 409; duplicar a otro evento
-- [ ] T017 [P] [US1] `crm-ui/src/landing/registro.ts`: `ConfigRegistro` con `campana?: {codigo, version}` y `modo?: 'publica' | 'vista-previa'`. En vista previa no hace el POST y muestra «Vista previa: el registro está desactivado». En pública manda `origen.campana`, `origen.campana_version`, `utm_campaign` y `utm_content`. Actualizar `crm-ui/src/landing/registro.spec.ts`
-- [ ] T018 [P] [US1] Cliente `UI/core/campanas/campanas-api.ts` (+ tipos del contrato)
-- [ ] T019 [US1] `UI/features/campanas/campanas-evento.ts`: lista del evento, crear, duplicar. Pestaña «Campañas» en `UI/features/eventos/evento-editor` y ruta `eventos/:id/campanas/:campanaId` en `UI/app.routes.ts`
-- [ ] T020 [US1] `UI/features/campanas/campana-detalle.ts`: subir por arrastre o selector, historial de versiones y `vista-previa.ts` con dos `<iframe sandbox="allow-scripts allow-forms" [srcdoc]>` **sin** `allow-same-origin`, uno de 1280 px escalado y otro de 390 px, con conmutador Escritorio/Móvil/Ambos
-- [ ] T021 [US1] `UI/features/campanas/vista-previa.spec.ts`: el iframe no lleva `allow-same-origin`
+- [x] T010 [P] [US1] [BE] `J/campanas/revision/LectorLanding.java` + test
+- [ ] T011 [US1] [BE] `J/campanas/aplicacion/GestionCampanas.java`: crear, editar (nombre, día del
+  mismo evento o 422, saludo), archivar (en cascada a las variantes)
+- [ ] T012 [US1] [BE] `J/campanas/aplicacion/GestionVariantes.java`:
+  - crear, editar, archivar;
+  - `subirVersion`: HTML ≤ 5 MB o 413, `.html` con `<html`/`<body` o 415; sha igual a la vigente →
+    `sinCambios`; `FOR UPDATE` sobre la variante; almacén antes que la base y 502 si falla; crea
+    la revisión `EN_CURSO` y publica `VersionPorRevisar`;
+  - `duplicar(varianteId, campanaDestino, nombre)`: copia del objeto, sin descartes ni mapeo
+- [ ] T013 [US1] [BE] `J/campanas/montaje/MontadorLanding.java` + `GuionRegistro.java`:
+  - port de `encauzar` e inyección desde `crm-ui/tools/construir-landing.mjs`, con reemplazos de
+    texto;
+  - añade `<meta viewport>` si falta;
+  - modos `VISTA_PREVIA` (sin POST) y `FINAL`;
+  - `registro.js` y `registro.css` en línea, leídos del classpath `static/landing/`. Si no están,
+    un error claro en FINAL y un aviso en VISTA_PREVIA.
 
-**Checkpoint**: US1 se demuestra sola, sin revisión ni publicación.
+  Con `T/campanas/MontadorLandingTest.java`: fuera de los puntos tocados el HTML queda igual byte a
+  byte, y dos montajes con las mismas entradas dan el mismo sha
+- [ ] T014 [US1] [BE] `J/campanas/web/CampanasAdminController.java` y
+  `VariantesAdminController.java`: endpoints de US1 según `contracts/campanas-api.yaml` (listar y
+  crear campañas del evento, detalle, editar, archivar, variantes, versiones multipart,
+  vista previa en `text/plain` con attachment, duplicar), más `ManejadorCampanas`
+  (`@RestControllerAdvice` limitado al paquete: 413, 415, 502 y 409 con `motivos`). En
+  `R/application.yaml`, `spring.servlet.multipart.max-file-size`/`max-request-size: 6MB`
+- [ ] T015 [US1] [BE] `T/campanas/VariantesAdminControllerTest.java`: crear campaña con día ajeno
+  → 422; subir → sin cambios → v2 → historial; 413 y 415; duplicar a otra campaña
+- [ ] T016 [P] [US1] [UI] `crm-ui/tools/construir-guion.mjs` → `public/landing/registro.js` +
+  `registro.css` (los ESTILOS se mueven a `crm-ui/src/landing/estilos.css`, que comparte con
+  `construir-landing.mjs`). Script `"landing:guion"`, encadenado desde `"landing"`, y `Dockerfile`
+  lo ejecuta antes de `npm run build`
+- [ ] T017 [P] [US1] [UI] `crm-ui/src/landing/registro.ts`: `campana?: {codigo, version}` y
+  `modo?: 'final' | 'vista-previa'` (sin POST y con un aviso). Envía `origen.campana`,
+  `campana_version`, `utm_campaign` y `utm_content`. Se actualiza `registro.spec.ts`
+- [ ] T018 [P] [US1] [UI] Cliente `UI/core/campanas/campanas-api.ts` con los tipos del contrato
+- [ ] T019 [US1] [UI] `UI/features/campanas/`:
+  - `campanas-evento.ts`: pestaña «Campañas» en el editor del evento; campañas con su día y sus
+    variantes; crear, editar y archivar;
+  - `variante-detalle.ts`: subir por arrastre, historial, duplicar;
+  - `vista-previa.ts`: dos `<iframe sandbox="allow-scripts allow-forms" [srcdoc]>` **sin**
+    `allow-same-origin`, a 1280 px escalado y a 390 px.
+
+  Rutas `eventos/:id/campanas` y `variantes/:id` en `UI/app.routes.ts`
+- [ ] T020 [US1] [UI] `vista-previa.spec.ts`: el sandbox no incluye `allow-same-origin`
 
 ## Phase 4: US2 — Revisión que bloquea (P1)
 
-**Independent Test**: quickstart, escenario 2.
+**Independent Test**: quickstart §2.
 
-- [ ] T022 [P] [US2] `J/campanas/revision/DetectorIncongruencias.java` (interfaz: `List<HallazgoPropuesto> detectar(LandingLeida, DatosEvento)`) y `DatosEvento` (días con id, fecha, inicio, fin; sede; zona)
-- [ ] T023 [US2] `J/campanas/revision/DetectorFechas.java`: día de semana (completo o abreviado, con o sin tilde o punto, en mayúsculas) + número, `n de <mes>`, `dd/mm[/aaaa]` y año de 4 cifras. Genera `DIA_SEMANA_INCORRECTO` (BLOQUEANTE, sugerencia con el día correcto y la misma capitalización), `FECHA_FUERA_DEL_EVENTO` (BLOQUEANTE si está en las opciones del select y AVISO en el resto) y `ANIO_INCORRECTO` (BLOQUEANTE). Sin mes explícito, usa el mes del día del evento con ese número o, si no, el del primer día
-- [ ] T024 [US2] `T/campanas/DetectorFechasTest.java`: «Jueves 18» con el 18 en viernes, «SÁB. 19», «sábado 19 de septiembre de 2025», «19/09», «inscripciones hasta el 15» (AVISO) y las dos landings reales contra los días 16–19/09/2026 (sin falsos positivos en la V8)
-- [ ] T025 [P] [US2] `J/campanas/revision/HuellaEvento.java`: sha256 de (fechas, inicios, fines, sede, zona) ordenados, con test
-- [ ] T026 [US2] Puerto `J/campanas/revision/RevisorIa.java`, `J/campanas/infraestructura/RevisorIaHttp.java` (RestClient hacia `agent.base-url` + `/agent/revisar-landing`, timeout `revision-timeout`; si hay error, `NoDisponible(motivo)`) y `RevisorIaFalso` (`@Profile("dev")` cuando `agent.fake=true`, igual que `FakeAgentClient`)
-- [ ] T027 [US2] `J/campanas/revision/RevisorLanding.java`: `@TransactionalEventListener(AFTER_COMMIT)` + `@Async` sobre `VersionSubida` y `relanzar(campanaId)`. Crea la revisión `EN_CURSO`, lee del almacén, pasa por todos los `DetectorIncongruencias` y por la IA (con `yaDetectados`), filtra los hallazgos IA cuyo fragmento no esté en los fragmentos, marca `RESUELTO` los abiertos de versiones anteriores y termina en `SIN_HALLAZGOS`, `CON_HALLAZGOS` o `NO_DISPONIBLE`. Guarda `mapeo_propuesto` y, si la campaña no tiene mapeo confirmado, lo copia sin confirmar
-- [ ] T028 [US2] Endpoints `POST /api/admin/campanas/{id}/revisiones` (202) y `POST …/hallazgos/{hid}/descartar` (motivo de 5–500 caracteres; auditoría `CAMPANA_HALLAZGO_DESCARTADO` con el actor del panel) en `CampanasAdminController`. El detalle calcula `DESACTUALIZADA` comparando `HuellaEvento`
-- [ ] T029 [US2] `T/campanas/RevisorLandingTest.java` con `RevisorIaFalso`: bloqueo, descarte con motivo, IA caída → `NO_DISPONIBLE` con solo deterministas, huella distinta → `DESACTUALIZADA` y fragmento inventado por la IA → descartado
-- [ ] T030 [P] [US2] agent-service: `agent-service/src/event_agent/agents/revisar_landing/{__init__,graph,prompts,guards}.py`. Grafo de un nodo con DeepSeek en salida estructurada Pydantic; `guards.filtrar_literal(hallazgos, fragmentos)`; mapeo con confianza; `run_name="revisar_landing"` sin datos personales. Esquemas en `agent-service/src/event_agent/schemas.py`, registro en `agents/registry.py` y ruta `POST /agent/revisar-landing` en `api/routes.py` (presupuesto de 45 s, nunca 500)
-- [ ] T031 [P] [US2] `agent-service/tests/test_revisar_landing.py`: guardarraíl literal, timeout → `disponible=false` y esquema de respuesta (con LLM falso)
-- [ ] T032 [US2] Consola: panel de hallazgos en `UI/features/campanas/hallazgos.ts` (fragmento resaltado → esperado → sugerencia con botón copiar; descartar con motivo obligatorio), la etiqueta derivada del estado, un sondeo cada 3 s mientras está `EN_CURSO` y el botón «Relanzar revisión»
+- [x] T021 [P] [US2] [BE] `DetectorFechas` + test (10 casos, landings reales)
+- [x] T022 [P] [US2] Agente `agent-service/.../revisar_landing/` + 14 tests; contrato fusionado en `contracts/openapi-agent.yaml`
+- [x] T023 [P] [US2] [BE] `HuellaEvento`, `RevisorIa`, `RevisorIaHttp`, `RevisorIaFalso`, `RevisorIaConfig`
+- [ ] T024 [P] [US2] [BE] `J/campanas/revision/DetectorFormulario.java`: faltan `form`,
+  `fullname`, `email` o `phone` → BLOQUEANTE `FORMULARIO_INCOMPLETO`, con la lista de lo que falta.
+  Si falta `session` y la campaña no tiene día, también bloquea. Recibe `DatosEvento` + el día de
+  la campaña (se amplía `DatosEvento` con `diaCampana`). Incluye test
+- [ ] T025 [P] [US2] [BE] `J/campanas/revision/DetectorDiaDeCampana.java`: si la campaña tiene día
+  y ninguna mención cae en él → BLOQUEANTE `DIA_DE_CAMPANA_AUSENTE`. Si alguna opción del
+  selector cae en otro día del evento → AVISO `OFRECE_OTROS_DIAS`, con las opciones afectadas.
+  Incluye test con `v8-hero.html` y la campaña del día 16
+- [ ] T026 [US2] [BE] `J/campanas/revision/RevisorLanding.java`:
+  `@TransactionalEventListener(AFTER_COMMIT)` sobre `VersionPorRevisar`, en un ejecutor aparte o
+  en línea según `revision-async`. El almacén y la IA van fuera de transacción. Recorre todos los
+  `DetectorIncongruencias`, llama a la IA con `yaDetectados` y filtra por literal. Marca como
+  `RESUELTO` lo abierto de versiones anteriores de la variante. El mapeo propuesto sale de
+  `DetectorFechas.diaDeOpcion` (confianza 1.0) y, si no, de la IA; conserva lo confirmado cuyas
+  etiquetas sigan en el HTML
+- [ ] T027 [US2] [BE] Endpoints: relanzar revisión (202) y descartar hallazgo (motivo de 5–500
+  caracteres, auditoría `HALLAZGO_DESCARTADO`). El detalle calcula `DESACTUALIZADA` y el estado
+  derivado (tabla de `data-model.md`)
+- [ ] T028 [US2] [BE] `T/campanas/RevisorLandingTest.java`: bloqueo, descarte con motivo, IA
+  caída → `NO_DISPONIBLE`, huella cambiada → `DESACTUALIZADA`, fragmento de la IA inventado →
+  fuera, aviso `OFRECE_OTROS_DIAS` que no bloquea
+- [ ] T029 [US2] [UI] `UI/features/campanas/hallazgos.ts`: fragmento → esperado → sugerencia
+  (copiar), descartar con motivo obligatorio, estado derivado como chip, sondeo cada 3 s mientras
+  está `EN_CURSO` y «Relanzar revisión»
 
-**Checkpoint**: US1 y US2 en marcha; una versión con errores no se puede publicar.
+## Phase 5: US3 — Aprobar y entregar el HTML final (P1)
 
-## Phase 5: US3 — Publicar y registrar (P1)
+**Independent Test**: quickstart §3.
 
-**Independent Test**: quickstart, escenario 3.
+- [ ] T030 [US3] [BE] `PUT /variantes/{id}/mapeo` (día ajeno u opción que no está en la vigente →
+  422; auditoría `VARIANTE_MAPEO_CONFIRMADO`)
+- [ ] T031 [US3] [BE] `J/campanas/aplicacion/Aprobacion.java`:
+  - `aprobar(id, confirmoRevisionManual)` con los motivos 409 del contrato y la auditoría
+    `VARIANTE_APROBADA` o `_SIN_IA`; devuelve `endpointRegistro`, `descarga` y
+    `corsRecordatorio`;
+  - `htmlFinal(id)` monta la versión **aprobada** en modo FINAL: `sesiones` desde el mapeo
+    (etiqueta → fecha del día y slug del evento); sin selector, el día de la campaña; con
+    consentimiento, `prefijoPais`, `apiBase` y `baseEntrada` (`renaser.correo.base-entrada`),
+    `campana: {codigo de la variante, version}`. Nombre de archivo
+    `<campaña>-<variante>-v<n>.html` en slug. Auditoría `VARIANTE_HTML_DESCARGADO`
+- [ ] T032 [US3] [BE] `T/campanas/AprobacionTest.java`: cada motivo de bloqueo; con el agente
+  caído exige confirmación; dos descargas iguales byte a byte; v3 subida sin aprobar → la
+  descarga sigue siendo la v2
+- [ ] T033 [US3] [UI] `UI/features/campanas/aprobar.ts`: tabla del mapeo (desplegable de días y
+  confianza), motivos del 409 en lenguaje llano, casilla «Revisé las fechas a mano» solo si
+  `NO_DISPONIBLE`, botón «Aprobar» y «Descargar HTML final», endpoint con botón copiar y el
+  recordatorio de CORS
+- [ ] T034 [US3] [BE] Documentar en `docs/16-despliegue-ec2-cli.md`: bucket S3 (bloqueo de acceso
+  público, SSE-S3), política del rol `s3:GetObject`/`s3:PutObject` sobre
+  `arn:aws:s3:::<bucket>/campanas/*`, `RENASER_CAMPANAS_ALMACEN=s3`, `RENASER_CAMPANAS_S3_BUCKET`,
+  `RENASER_CAMPANAS_API_BASE`, y `CORS_ORIGENES` al desplegar un HTML final. `deploy/env.ejemplo`
+  y `deploy/compose.yaml` pasan las variables
 
-- [ ] T033 [US3] `PUT /api/admin/campanas/{id}/mapeo` (cada `diaEventoId` tiene que ser del evento; si no, 422; auditoría `CAMPANA_MAPEO_CONFIRMADO`) en `CampanasAdminController` + `GestionCampanas`
-- [ ] T034 [US3] `J/campanas/aplicacion/PublicacionCampanas.java`: `publicar(id, confirmoRevisionManual)` con los motivos de 409 del contrato (`HALLAZGOS_ABIERTOS`, `MAPEO_INCOMPLETO`, `REVISION_DESACTUALIZADA`, `REVISION_EN_CURSO`, `SIN_VERSION`, `FALTA_CONFIRMACION_MANUAL`) y la respuesta `Publicacion` con `urlPublica`, `urlEjemploMeta` y `endpointRegistro` (`base-publica` + `/api/intake`). Maneja también pausar, reanudar y archivar desde el PATCH
-- [ ] T035 [US3] `J/campanas/montaje/CacheLandings.java`: LRU por sha con un tope en bytes (`cache-mb`) del HTML montado, e invalidación al publicar o pausar
-- [ ] T036 [US3] `J/campanas/web/LandingPublicaController.java`: `GET /c/{codigo}` → 200 `text/html` montado en modo PUBLICA con `sesiones` desde el mapeo (etiqueta → {fecha del `dia_evento`, slug del evento}), consentimiento de `renaser.consentimiento.*` (hoy en `Landing page/config.json`: moverlo a propiedades) y `grupoWhatsapp` del evento si existe. `ETag` = sha, `Cache-Control: public, max-age=60`, `Content-Security-Policy: frame-ancestors 'none'`. Pausada o archivada → 410 con página neutra; inexistente → 404; almacén caído y sin caché → 503 neutro. Añade `c/` a `NO_SON_DEL_FRONT` en `J/api/SpaFallbackConfig.java`
-- [ ] T037 [US3] `T/campanas/LandingPublicaControllerTest.java`: publicada sirve la versión publicada aunque haya otra vigente más nueva; 410 al pausar; el HTML contiene `registro.js` y `iniciarRegistro` con el código y la versión
-- [ ] T038 [US3] Consola: `UI/features/campanas/publicar.ts` (tabla del mapeo con desplegable de días del evento y la confianza de la IA, motivos del bloqueo en lenguaje llano, casilla «Revisé las fechas a mano» solo si `NO_DISPONIBLE`, y al publicar la URL, el ejemplo con UTM para Meta y el endpoint con botones de copiar y un QR de la URL)
-- [ ] T039 [US3] `deploy/Caddyfile`: bloque `{$DOMINIO_LANDINGS}` que solo hace `reverse_proxy` de `/c/*`, `/landing/*`, `/api/intake`, `/api/eventos*` y `/entrada*` (lo demás → `respond 404`), con `encode zstd gzip`. `deploy/env.ejemplo` con `DOMINIO_LANDINGS=eventos.23-21-173-90.sslip.io`, `RENASER_CAMPANAS_S3_BUCKET` y `RENASER_CAMPANAS_BASE_PUBLICA`. En `deploy/compose.yaml` se pasan las variables
-- [ ] T040 [US3] Nota de infraestructura en `docs/16-despliegue-ec2-cli.md`: crear el bucket (bloqueo de acceso público, SSE-S3, versionado desactivado porque las claves ya son inmutables) y la política del rol de instancia `s3:GetObject`/`s3:PutObject` sobre `arn:aws:s3:::<bucket>/campanas/*`
+## Phase 6: US4 — Atribución y ruta del bot por campaña (P2)
 
-**Checkpoint**: MVP completo, con la URL lista para pegar en Meta.
+**Independent Test**: quickstart §4–§7.
 
-## Phase 6: US4 — Atribución y bot (P2)
+### Atribución (carril BE)
 
-**Independent Test**: quickstart, escenario 4.
+- [ ] T035 [US4] [BE] `J/api/dto/IntakeRequest.java` (`Origen` + `utm_campaign`, `utm_content`,
+  `campana`, `campana_version`), `J/intake/SolicitudIntake.java` (campos opcionales `campana`,
+  `campanaVersion`, `canal`), `J/api/IntakeController.java` (mapeo null-safe) y
+  `J/intake/IntakeService.java` (en `alta` y `reingreso` llama a `AtribucionSink.atribuir` en la
+  misma transacción; un código desconocido se ignora con WARN)
+- [ ] T036 [US4] [BE] `J/campanas/aplicacion/AtribucionCampanas.java` implementa
+  `AtribucionSink`: resuelve el código de variante y, si no, el de campaña; marca `primera` y
+  `desde_archivada`; comprueba el caso `variante_id` NULL; auditoría `CAMPANA_ATRIBUIDA`
+- [ ] T037 [US4] [BE] `T/intake/IntakeContratoCampanaTest.java`: el cuerpo de hoy sin campaña da
+  201 igual; con código crea la atribución; con código inexistente da 201 sin atribución; dos
+  variantes dejan un asistente, dos filas y `primera` en la primera; una variante archivada marca
+  `desde_archivada`
+- [ ] T038 [US4] [BE] `J/campanas/aplicacion/EmbudoCampanas.java` + `GET /campanas/{id}/embudo`
+  (registros por atribución, pidió entrada por auditoría de entrega, confirmados por estado,
+  asistieron por check-in, y bot con `CAMPANA_ENTRADA` e inscritos por chat), y campaña, variante,
+  versión y UTM en la ficha 360 (`J/api/ContactosService.java` + DTO)
 
-- [ ] T041 [US4] Puerto `J/shared/ports/AtribucionSink.java` (`atribuir(asistenteId, eventoId, codigo, version, utm)` y `Optional<CampanaAtribuida> campanaDe(asistenteId)`) con una implementación no-op por defecto (`@ConditionalOnMissingBean`)
-- [ ] T042 [US4] `J/intake/SolicitudIntake.java` + `J/api/IntakeController.java`: `origen.campana`, `campana_version`, `utm_campaign` y `utm_content`, todos opcionales. `IntakeService.alta` y `reingreso` llaman a `AtribucionSink.atribuir` en la misma transacción (un código desconocido o de otro evento se ignora con un log WARN, sin romper el registro)
-- [ ] T043 [US4] `J/campanas/aplicacion/AtribucionCampanas.java` implementa `AtribucionSink`: la fila es única por (asistente, campaña) y `primera` se marca si no había otra
-- [ ] T044 [US4] Test de contrato `T/intake/IntakeContratoCampanaTest.java`: el cuerpo de hoy sin `campana` sigue dando 201 igual; con `campana` crea la atribución; con código inexistente da 201 sin atribución; registrarse dos veces por dos campañas deja un asistente y dos filas, con `primera` en la primera
-- [ ] T045 [US4] `J/intake/InscripcionPorWhatsApp.java` (y la entrega de la entrada de `5df7b3a`): al resolver al asistente, si hay `campanaDe`, auditoría `CAMPANA_TOQUE_WHATSAPP {codigo, campana}`. El texto contrato no cambia. Test en `T/intake/InscripcionPorWhatsAppTest.java`
-- [ ] T046 [US4] Visitas: el upsert de `campana_visita` en `LandingPublicaController` (solo un 200 cuenta, y no cuenta con `?preview`). `J/campanas/aplicacion/EmbudoCampanas.java` hace una consulta con visitas, registros (atribución), pidió entrada (auditoría de entrega), confirmados (estado) y asistieron (checkin). `GET /api/admin/campanas/{id}/embudo`
-- [ ] T047 [US4] Consola: campaña, versión y UTM en la ficha 360 (`J/api/dto/ContactoFicha.java` + `UI/features/contactos`), la campaña en el detalle de la conversación y el embudo en `campana-detalle.ts`
+### Bot (carril BOT)
 
-## Phase 7: Polish
+- [ ] T039 [US4] [BOT] `J/attendee/RespuestaDelBot.java` + `RespuestasDelBot.java`: columna
+  `campana_id`; `deEvento`, `entradasDeEvento` y `generales` filtran `campana_id IS NULL`;
+  nuevos `deCampana(id)` y `entradasDeCampana(id)`; `copiarDelEvento(campanaId)` crea borradores.
+  Test de regresión: una respuesta de campaña nunca aparece en las consultas del evento
+- [ ] T040 [US4] [BOT] `J/api/BotAdminController.java`: `campanaId` opcional en `GET/POST
+  /respuestas` (el backend fija `evento_id` = el evento de la campaña), y `PUT
+  /campanas/{id}/ruta` (409 si no hay ninguna entrada activa) y `POST
+  /campanas/{id}/ruta/copiar-del-evento`, con sus auditorías
+- [ ] T041 [US4] [BOT] `J/campanas/aplicacion/OrigenDelContactoDb.java` implementa
+  `OrigenDelContacto` con `JdbcClient`, en el orden `CODIGO` → `ATRIBUCION` → `REGISTRO` (evento
+  próximo) → `INTERESADO` con campaña → `RECORRIDO` de las últimas 24 h con campaña. Solo actúa
+  con `renaser.campanas.bot=true`. Incluye test
+- [ ] T042 [US4] [BOT] `J/agentclient/application/EntradaPorCampana.java` + enganche en
+  `PuenteAgente.alRecibirMensaje`, después de `InscripcionPorWhatsApp` y antes de `MenuDelBot`.
+  Con código `(c:…)`:
+  - interesado con campaña y variante (`Interesados` + columnas);
+  - recorrido `CAMPANA_ENTRADA` con campaña y variante;
+  - entradas de la ruta si `ruta_activa`; si no, la tarjeta del evento (`MenuDelBot.enviarTarjeta`).
+- [ ] T043 [US4] [BOT] `J/agentclient/application/MenuDelBot.java`, sin código y con
+  `renaser.campanas.bot=true`:
+  - `respuestaPara` busca primero en la ruta de la campaña de origen;
+  - un saludo con campaña y ruta activa manda las entradas de la ruta;
+  - un saludo sin ningún origen ni evento manda `PROXIMOS_EVENTOS` y anota `PROXIMOS_OFRECIDOS`.
 
-- [ ] T048 [P] Fusionar `contracts/campanas-api.yaml` en `contracts/openapi-crm.yaml` y `contracts/agent-revisar-landing.yaml` en `contracts/openapi-agent.yaml`
-- [ ] T049 [P] `J/campanas/README.md` (dueño P2+P3, puertos y cómo añadir un detector) y la sección «Campañas» en `docs/20-plan-mejora-crm-y-landings.md` (marcar 1.1 y 1.4 como cubiertos)
-- [ ] T050 [P] `docs/bitacora.md` de agent-service: agente `revisar_landing`
-- [ ] T051 Recorrer `quickstart.md` completo en local (perfil dev, Chrome a 390 px y 1280 px) y anotar el resultado
-- [ ] T052 `./mvnw verify`, `npm --prefix crm-ui test -- --watch=false` y `uv run pytest` en verde
+  Con el interruptor apagado, nada de esto se consulta
+- [ ] T044 [US4] [BOT] `J/intake/InscripcionPorWhatsApp.java`: `atender` acepta un origen
+  opcional (campaña, variante, día) que se guarda en `inscripcion_chat`; `inscribir` manda
+  `dias=[día]` si lo hay y el `canal=WHATSAPP` con el código a `SolicitudIntake`, para que la
+  atribución salga sola. `MenuDelBot.inscribir` pasa el origen cuando el botón viene de una ruta
+  de campaña
+- [ ] T045 [US4] [BOT] `T/agentclient/ContratoTextoBotTest.java`: `(slug)` sigue igual, `(c:…)`
+  entra en la campaña, ambos sufijos → gana el slug, mayúsculas, código desconocido → flujo
+  normal. `T/agentclient/RutaDeCampanaIT.java`: persona atribuida → ruta de campaña; sin rastro →
+  próximos eventos (sin eventos pasados); interruptor apagado → las mismas respuestas que antes
+  (regresión); inscripción por chat desde la ruta → atribuida con `canal=WHATSAPP` y día de la
+  campaña
+
+### Consola (carril UI)
+
+- [ ] T046 [US4] [UI] Enlace de WhatsApp en campaña y variante (saludo editable +
+  `(c:código)`, usando `UI/shared/whatsapp.ts`, con botones copiar y QR), el aviso «el evento no
+  tiene inscripción por WhatsApp» y el embudo por campaña y variante
+- [ ] T047 [US4] [UI] Ruta del bot de la campaña: `UI/features/bot/` gana un selector
+  «Evento | Campaña» que reutiliza el editor de respuestas y `flujos-evento.ts` con `campanaId`;
+  en la campaña, «Copiar la ruta del evento» y el interruptor «Ruta activa»
+- [ ] T048 [US4] [UI] Ficha 360: bloque «Origen» con campaña, variante, versión, UTM y canal
+
+## Phase 7: Polish (el orquestador, tras fusionar los carriles)
+
+- [ ] T049 Fusionar `contracts/campanas-api.yaml` en `contracts/openapi-crm.yaml`
+- [ ] T050 [P] `J/campanas/README.md` (dueños, puertos, cómo añadir un detector),
+  `docs/20-plan-mejora-crm-y-landings.md` (sección Campañas) y `docs/bitacora.md` (agente
+  `revisar_landing`)
+- [ ] T051 `./mvnw verify`, `npm --prefix crm-ui test -- --watch=false`,
+  `npm --prefix crm-ui run build` y `uv run pytest -q` en verde
+- [ ] T052 Recorrer `quickstart.md` §1–§7 en local y anotar el resultado
 
 ## Dependencies & Execution Order
 
-- Setup (T001–T004) → Foundational (T005–T011) → US1 → US2 → US3 → US4 → Polish.
-- US2 necesita el `LectorLanding` de US1 (T012). US3 necesita el mapeo propuesto de US2 (T027),
-  aunque se puede confirmar a mano sin la IA. US4 solo necesita US3 para probarse de punta a
-  punta: T041–T044 se pueden hacer justo después de Foundational.
-- agent-service (T030–T031) es independiente del backend: se hace en paralelo desde el día 1.
+```
+Fase 1 ✔ ─▶ Fase 2 (orquestador: T004–T009, commit)
+              ├─▶ [BE]  T011–T015 → T024–T028 → T030–T032, T034 → T035–T038
+              ├─▶ [BOT] T039 → T040 → T041 → T042 → T043 → T044 → T045
+              └─▶ [UI]  T016–T020 → T029 → T033 → T046–T048
+                         ▼
+                 Fase 7 (orquestador: fusionar, T049–T052)
+```
+
+- Los carriles no comparten archivos. [BOT] usa `AtribucionSink` a través del puerto (foundational),
+  no la implementación de [BE].
+- [UI] programa contra `contracts/campanas-api.yaml` y no espera al backend.
 
 ## Parallel Example
 
 ```text
-Tras T011:  T012 (lector) ‖ T017 (registro.ts) ‖ T018 (cliente UI) ‖ T030 (agente) ‖ T041 (puerto atribución)
-En US2:     T022 ‖ T025 ‖ T030 ‖ T031
+Tras T009 (commit de la base):
+  agente BE  (worktree) → T011…T038 [BE]
+  agente BOT (worktree) → T039…T045
+  agente UI  (worktree) → T016…T020, T029, T033, T046…T048
 ```
 
 ## Implementation Strategy
 
-1. **MVP = US1 + US2 + US3**: subir, revisar y publicar. Con eso, marketing pega la URL en Meta
-   y ninguna fecha mal escrita pasa.
-2. Luego US4 (atribución y bot), que no cambia nada de lo publicado: solo suma datos.
-3. Ventana de despliegue: nunca el día de un evento. V17 va después de ejecutar `respaldo.sh`.
+1. **MVP = US1 + US2 + US3** (carriles BE y UI): marketing sube, revisa, aprueba y descarga el
+   HTML final que registra en el CRM.
+2. **US4**: atribución (BE) y ruta del bot (BOT), esta última detrás de
+   `renaser.campanas.bot=false` hasta probarla con dos números del equipo.
+3. No se despliega el día de un evento. V17 va después de `respaldo.sh`.

@@ -318,3 +318,82 @@ class ResponderConContextoResult(BaseModel):
     def no_se(cls, confianza: float = 0.0) -> "ResponderConContextoResult":
         """Respuesta segura: no hay respuesta respaldada; la atiende el equipo."""
         return cls(respuesta="", handoff=True, confianza=confianza)
+
+
+# ---- Revisar landing (campañas: el texto visible de una landing contra el evento del CRM) ----
+# Lo llama Spring en segundo plano tras guardar una versión, con un presupuesto de 45 s. Nunca un
+# 500: si falla, 200 con disponible=false y Spring se queda solo con los hallazgos deterministas.
+# El agente no reescribe el HTML: solo propone.
+
+MAX_FRAGMENTOS_LANDING = 400
+LIMITE_FRAGMENTO_LANDING = 600
+
+
+class TipoHallazgo(str, Enum):
+    MES_INCORRECTO = "MES_INCORRECTO"
+    HORA_DISTINTA = "HORA_DISTINTA"
+    SEDE_DISTINTA = "SEDE_DISTINTA"
+    FECHA_FUERA_DEL_EVENTO = "FECHA_FUERA_DEL_EVENTO"
+    DIA_SEMANA_INCORRECTO = "DIA_SEMANA_INCORRECTO"
+    OTRO = "OTRO"
+
+
+class Severidad(str, Enum):
+    BLOQUEANTE = "BLOQUEANTE"
+    AVISO = "AVISO"
+
+
+class DiaLanding(BaseModel):
+    id: str
+    fecha: date
+    diaSemana: str | None = None  # si falta, se calcula de la fecha
+    inicio: str | None = None
+    fin: str | None = None
+
+
+class EventoLanding(BaseModel):
+    nombre: str | None = None
+    sede: str | None = None
+    direccion: str | None = None
+    zona: str = "America/Lima"
+    dias: list[DiaLanding] = Field(default_factory=list)
+
+
+class FragmentoLanding(BaseModel):
+    ref: str
+    texto: str = Field(max_length=LIMITE_FRAGMENTO_LANDING)
+
+
+class RevisarLandingRequest(BaseModel):
+    evento: EventoLanding
+    fragmentos: list[FragmentoLanding] = Field(max_length=MAX_FRAGMENTOS_LANDING)
+    opciones: list[str] = Field(description="Etiquetas del select de sesión")
+    yaDetectados: list[str] = Field(default_factory=list, description="Fragmentos que la capa determinista ya reportó")
+
+
+class HallazgoLanding(BaseModel):
+    model_config = ConfigDict(use_enum_values=True)
+
+    tipo: TipoHallazgo
+    severidad: Severidad
+    fragmento: str = Field(description="Copia literal de un trozo del texto visible")
+    esperado: str = Field(default="", description="Lo que dice el evento en el CRM")
+    sugerencia: str = Field(default="", description="Cómo corregirlo")
+
+
+class MapeoOpcion(BaseModel):
+    etiqueta: str
+    diaEventoId: str | None = None
+    confianza: float = Field(default=0.0, ge=0, le=1)
+
+
+class RevisarLandingResult(BaseModel):
+    disponible: bool
+    hallazgos: list[HallazgoLanding] = Field(default_factory=list)
+    mapeo: list[MapeoOpcion] = Field(default_factory=list)
+    motivo: str | None = Field(default=None, description="Por qué disponible=false")
+
+    @classmethod
+    def no_disponible(cls, motivo: str) -> "RevisarLandingResult":
+        """Respuesta segura: Spring deja la revisión como NO_DISPONIBLE."""
+        return cls(disponible=False, hallazgos=[], mapeo=[], motivo=motivo)

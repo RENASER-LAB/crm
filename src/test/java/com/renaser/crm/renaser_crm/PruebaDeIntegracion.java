@@ -33,8 +33,11 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
+            "campana_atribucion", "campana_hallazgo", "campana_revision", "campana_version",
+            "bot_respuesta", "campana_variante", "campana",
             "interesado", "bot_recorrido", "bot_sin_coincidencia", "escaneo", "ticket_checkin", "feedback", "inscripcion_dia", "consentimiento",
-            "envio_programado", "asistente", "dia_evento", "evento_info", "inscripcion_chat", "bot_respuesta",
+            "envio_programado", "asistente", "dia_evento", "evento_info", "inscripcion_chat",
             "bot_menu", "bot_estado", "evento", "supresion_global",
             "auditoria", "ventana_servicio", "mensaje", "conversacion", "whatsapp_inbox",
             "whatsapp_outbox", "contacto_etiqueta", "contacto_nota", "oportunidad_etapa");

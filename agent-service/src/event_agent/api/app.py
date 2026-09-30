@@ -19,6 +19,7 @@ from event_agent.agents.registry import (
     armar_redaccion,
     armar_redactor,
     armar_resumen,
+    armar_revisar_landing,
     modelo_disponible,
 )
 from event_agent.api.routes import router
@@ -37,6 +38,7 @@ def create_app(
     redaccion: CompiledStateGraph | None = None,
     flujos: CompiledStateGraph | None = None,
     con_contexto: CompiledStateGraph | None = None,
+    revisar_landing: CompiledStateGraph | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -53,6 +55,8 @@ def create_app(
             app.state.flujos = flujos or armar_flujos(settings, redactor)
             # Respaldo del bot en WhatsApp: presupuesto de 5 s, como el chatbot.
             app.state.con_contexto = con_contexto or armar_con_contexto(settings)
+            # Revisión de landings de campañas: en segundo plano, presupuesto propio de 45 s.
+            app.state.revisar_landing = revisar_landing or armar_revisar_landing(settings)
             app.state.info = {
                 "modelo": settings.agent_llm_model,
                 "modelo_disponible": modelo_disponible(settings) or "sí",

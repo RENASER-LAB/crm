@@ -22,6 +22,12 @@ spring:
 
 renaser:
   gestion-eventos: true
+  campanas:
+    almacen: disco
+    disco-dir: target/campanas-test
+    api-base: https://crm.prueba
+    # La revisión corre en el hilo de la subida: los tests leen su resultado sin esperar.
+    revision-async: false
   zona-horaria: America/Lima
   vault:
     path: ./vault

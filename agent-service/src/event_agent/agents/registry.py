@@ -24,6 +24,8 @@ from event_agent.agents.feedback import FeedbackDeps, build_feedback_graph
 from event_agent.agents.respuesta_con_contexto import ConContextoDeps, build_con_contexto_graph
 from event_agent.agents.respuesta_con_contexto.respondedor import Respondedor, RespondedorApagado, RespondedorLLM
 from event_agent.agents.feedback.analyst import AnalizadorLLM
+from event_agent.agents.revisar_landing import RevisarLandingDeps, build_revisar_landing_graph
+from event_agent.agents.revisar_landing.revisor import Revisor, RevisorApagado, RevisorLLM
 from event_agent.knowledge import VaultMarkdown
 from event_agent.llm import crear_modelo, problema_con_la_clave
 from event_agent.settings import Settings, get_settings
@@ -111,6 +113,21 @@ def armar_con_contexto(settings: Settings, respondedor: Respondedor | None = Non
     return build_con_contexto_graph(deps)
 
 
+def armar_revisor(settings: Settings) -> Revisor:
+    """Corre en segundo plano (nadie espera en un chat): el modelo tiene casi todo el presupuesto de
+    45 s, con margen para que la ruta responda disponible=false antes de que Spring corte."""
+    motivo = modelo_disponible(settings)
+    if motivo:
+        log.warning("Revisar landing apagado (%s): /agent/revisar-landing responde disponible=false", motivo)
+        return RevisorApagado(motivo)
+    timeout_s = max(settings.revision_budget_s - 3.0, 1.0)
+    return RevisorLLM(crear_modelo(settings, timeout_s=timeout_s), timeout_s=timeout_s)
+
+
+def armar_revisar_landing(settings: Settings, revisor: Revisor | None = None) -> CompiledStateGraph:
+    return build_revisar_landing_graph(RevisarLandingDeps(revisor or armar_revisor(settings)))
+
+
 # --- Fábricas sin argumentos para `langgraph dev` / LangGraph Studio ---------
 # Studio pone su propio checkpointer: por eso aquí va None.
 
@@ -136,3 +153,7 @@ def flujos_para_studio() -> CompiledStateGraph:
 
 def con_contexto_para_studio() -> CompiledStateGraph:
     return armar_con_contexto(get_settings())
+
+
+def revisar_landing_para_studio() -> CompiledStateGraph:
+    return armar_revisar_landing(get_settings())

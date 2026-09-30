@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     agent_consola_timeout_s: float = Field(default=20.0, gt=0, alias="AGENT_CONSOLA_TIMEOUT_S")
     agent_consola_budget_s: float = Field(default=25.0, gt=0, alias="AGENT_CONSOLA_BUDGET_S")
 
+    # --- Revisión de landings (campañas) ----------------------------------------
+    # Corre en segundo plano tras guardar una versión: nadie espera en un chat, por eso 45 s y no
+    # los 4.5 s del bot. Independiente de agent_budget_s.
+    revision_budget_s: float = Field(default=45.0, gt=0, alias="AGENT_REVISION_BUDGET_S")
+
     # --- Claves de los proveedores -----------------------------------------
     # Una por proveedor. Van aquí, y no sueltas en os.environ, para que una clave
     # puesta en el .env encienda el modelo igual que cualquier otra variable:

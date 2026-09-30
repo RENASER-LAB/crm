@@ -21,6 +21,8 @@ from event_agent.schemas import (
     ResumenConversacionRequest,
     ResponderConContextoRequest,
     ResponderConContextoResult,
+    RevisarLandingRequest,
+    RevisarLandingResult,
     ResumenConversacionResult,
 )
 
@@ -84,6 +86,32 @@ async def responder_con_contexto(req: ResponderConContextoRequest, request: Requ
         resultado, motivo = ResponderConContextoResult.no_se(), "error"
     log.info("con_contexto → handoff=%s motivo=%s en %.0f ms", resultado.handoff, motivo,
              (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+@router.post("/agent/revisar-landing", response_model=RevisarLandingResult)
+async def revisar_landing(req: RevisarLandingRequest, request: Request) -> RevisarLandingResult:
+    """Compara el texto visible de una landing con el evento. Presupuesto propio (45 s, no los 4.5 s
+    del bot: corre en segundo plano). Pase lo que pase, 200: si falla, disponible=false y Spring se
+    queda con los hallazgos deterministas."""
+    settings, grafo = request.app.state.settings, request.app.state.revisar_landing
+    inicio = time.perf_counter()
+    # Sin datos personales en la traza: solo el nombre del evento.
+    config = {"run_name": "revisar_landing", "tags": ["revisar_landing", req.evento.nombre or "sin-nombre"]}
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")}, config=config),
+            timeout=settings.revision_budget_s,
+        )
+        resultado = RevisarLandingResult.model_validate(salida["resultado"])
+    except TimeoutError:
+        log.warning("revisar_landing: presupuesto de %.1fs agotado", settings.revision_budget_s)
+        resultado = RevisarLandingResult.no_disponible("timeout")
+    except Exception:
+        log.exception("revisar_landing: el grafo falló")
+        resultado = RevisarLandingResult.no_disponible("error")
+    log.info("revisar_landing → disponible=%s hallazgos=%d mapeo=%d motivo=%s en %.0f ms", resultado.disponible,
+             len(resultado.hallazgos), len(resultado.mapeo), resultado.motivo, (time.perf_counter() - inicio) * 1000)
     return resultado
 
 

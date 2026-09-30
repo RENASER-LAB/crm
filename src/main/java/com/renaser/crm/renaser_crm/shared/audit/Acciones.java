@@ -48,6 +48,25 @@ public final class Acciones {
      */
     public static final String MENSAJE_CONSOLA = "MENSAJE_CONSOLA";
 
+    // Campañas (specs/001-campanas-landing-html)
+    public static final String CAMPANA_CREADA = "CAMPANA_CREADA";
+    public static final String CAMPANA_EDITADA = "CAMPANA_EDITADA";
+    public static final String CAMPANA_ARCHIVADA = "CAMPANA_ARCHIVADA";
+    public static final String CAMPANA_RUTA_ACTIVADA = "CAMPANA_RUTA_ACTIVADA";
+    public static final String CAMPANA_RUTA_DESACTIVADA = "CAMPANA_RUTA_DESACTIVADA";
+    public static final String CAMPANA_RUTA_COPIADA = "CAMPANA_RUTA_COPIADA";
+    public static final String VARIANTE_CREADA = "VARIANTE_CREADA";
+    public static final String VARIANTE_EDITADA = "VARIANTE_EDITADA";
+    public static final String VARIANTE_DUPLICADA = "VARIANTE_DUPLICADA";
+    public static final String VARIANTE_ARCHIVADA = "VARIANTE_ARCHIVADA";
+    public static final String VARIANTE_VERSION_SUBIDA = "VARIANTE_VERSION_SUBIDA";
+    public static final String VARIANTE_MAPEO_CONFIRMADO = "VARIANTE_MAPEO_CONFIRMADO";
+    public static final String VARIANTE_APROBADA = "VARIANTE_APROBADA";
+    public static final String VARIANTE_APROBADA_SIN_IA = "VARIANTE_APROBADA_SIN_IA";
+    public static final String VARIANTE_HTML_DESCARGADO = "VARIANTE_HTML_DESCARGADO";
+    public static final String HALLAZGO_DESCARTADO = "HALLAZGO_DESCARTADO";
+    public static final String CAMPANA_ATRIBUIDA = "CAMPANA_ATRIBUIDA";
+
     private Acciones() {
     }
 }

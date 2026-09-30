@@ -22,6 +22,18 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResponderConContextoRequest' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ResponderConContextoResult' } } } }
+  /agent/revisar-landing:
+    post:
+      summary: Compara el texto visible de una landing con el evento del CRM. Nunca devuelve 500
+      description: >
+        Presupuesto de 45 s (AGENT_REVISION_BUDGET_S, independiente del del bot). Si se agota o falla,
+        responde 200 con disponible=false. Todo hallazgo cuyo fragmento no sea subcadena literal de
+        algún `fragmentos[].texto` se descarta antes de responder (guardarraíl), igual que los ya
+        reportados en `yaDetectados`; el mapeo solo trae etiquetas de `opciones` e ids de `evento.dias`.
+        El agente no reescribe el HTML: solo propone.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RevisarLandingRequest' } } } }
+      responses:
+        '200': { description: OK (también si falla), content: { application/json: { schema: { $ref: '#/components/schemas/RevisarLandingResult' } } } }
   # ---- Consola (solo el equipo; nada de esto se envía a WhatsApp). Sin el presupuesto de 5 s:
   # Spring corta a los 30 s. 422 = entrada bloqueada por el guard; 503 = sin modelo o sin salida usable.
   /agent/conversacion/resumen:
@@ -230,3 +242,57 @@ components:
         respuesta: { type: string, maxLength: 600, description: "Vacía si handoff" }
         handoff: { type: boolean }
         confianza: { type: number, minimum: 0, maximum: 1 }
+    RevisarLandingRequest:
+      type: object
+      required: [evento, fragmentos, opciones]
+      properties:
+        evento:
+          type: object
+          properties:
+            nombre: { type: string }
+            sede: { type: string, nullable: true }
+            direccion: { type: string, nullable: true }
+            zona: { type: string, example: America/Lima }
+            dias:
+              type: array
+              items:
+                type: object
+                required: [id, fecha]
+                properties:
+                  id: { type: string, format: uuid }
+                  fecha: { type: string, format: date }
+                  diaSemana: { type: string, example: jueves, description: Si falta se calcula de la fecha }
+                  inicio: { type: string, example: '19:00' }
+                  fin: { type: string, nullable: true }
+        fragmentos:
+          type: array
+          maxItems: 400
+          items: { type: object, required: [ref, texto], properties: { ref: { type: string }, texto: { type: string, maxLength: 600 } } }
+        opciones: { type: array, items: { type: string }, description: etiquetas del select de sesión }
+        yaDetectados: { type: array, items: { type: string }, description: 'fragmentos que la capa determinista ya reportó: no repetir' }
+    RevisarLandingResult:
+      type: object
+      required: [disponible, hallazgos, mapeo, motivo]
+      properties:
+        disponible: { type: boolean }
+        hallazgos:
+          type: array
+          items:
+            type: object
+            required: [tipo, severidad, fragmento, esperado, sugerencia]
+            properties:
+              tipo: { type: string, enum: [MES_INCORRECTO, HORA_DISTINTA, SEDE_DISTINTA, FECHA_FUERA_DEL_EVENTO, DIA_SEMANA_INCORRECTO, OTRO] }
+              severidad: { type: string, enum: [BLOQUEANTE, AVISO] }
+              fragmento: { type: string }
+              esperado: { type: string }
+              sugerencia: { type: string }
+        mapeo:
+          type: array
+          items:
+            type: object
+            required: [etiqueta, diaEventoId, confianza]
+            properties:
+              etiqueta: { type: string }
+              diaEventoId: { type: string, format: uuid, nullable: true }
+              confianza: { type: number, minimum: 0, maximum: 1 }
+        motivo: { type: string, nullable: true, description: por qué disponible=false }
