@@ -27,9 +27,14 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
  * marketing.
  *
  * Cada hallazgo va en tres pasos: **el texto exacto del HTML** (resaltado) → **lo que dice el CRM**
- * → **la corrección sugerida** (con botón copiar, para pegarla en el mensaje a diseño). La consola
- * nunca corrige el HTML (constitución VII): o se sube la versión corregida o se descarta el
- * hallazgo con un motivo, que queda en la auditoría.
+ * → **la corrección sugerida** (con botón copiar, para pegarla en el mensaje a diseño). Tres salidas:
+ *
+ * - **Arreglar**: el CRM cambia ese texto en el HTML y sube una versión nueva, que se revisa sola.
+ *   La anterior queda intacta. Las fechas vienen con una propuesta por día del evento, escrita en
+ *   el estilo del original («Vie. 18» → «Mié. 30»).
+ * - **Subir una versión corregida** por diseño.
+ * - **Descartar** con un motivo, que queda en la auditoría. El formulario sin conectar no se
+ *   descarta: aprobarlo publicaría una landing que no registra a nadie.
  *
  * Mientras la revisión está `EN_CURSO`, avisa a quien la usa cada 3 s (`cambio`) para que vuelva a
  * pedir el detalle.
@@ -44,6 +49,10 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
         <span class="estado" [attr.data-tono]="tono()">{{ estados[r.estado] }}</span>
       }
       <span class="acciones">
+        @if (conPropuesta().length > 1 && !confirmandoTodo()) {
+          <button type="button" class="primary" (click)="confirmandoTodo.set(true)" [disabled]="arreglandoAhora()">
+            Arreglar todo ({{ conPropuesta().length }})</button>
+        }
         <button type="button" (click)="relanzar()" [disabled]="!r || r.estado === 'EN_CURSO' || relanzando()">
           {{ relanzando() ? 'Relanzando…' : 'Relanzar revisión' }}
         </button>
@@ -71,6 +80,23 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
         }
       }
 
+      @if (confirmandoTodo()) {
+        <div class="caja arreglo-todo">
+          <p><strong>Se cambiarán estos textos en el HTML</strong> y se creará una versión nueva, que se revisa sola.
+            La versión actual queda intacta.</p>
+          <ul>
+            @for (h of conPropuesta(); track h.id) {
+              <li><mark class="fragmento">{{ h.fragmento }}</mark> → <strong>{{ h.propuestas![0].texto }}</strong></li>
+            }
+          </ul>
+          <span class="acciones">
+            <button type="button" class="primary" (click)="arreglarTodo()" [disabled]="arreglandoAhora()">
+              {{ arreglandoAhora() ? 'Arreglando…' : 'Sí, arreglar y crear versión nueva' }}</button>
+            <button type="button" class="enlace" (click)="confirmandoTodo.set(false)">Cancelar</button>
+          </span>
+        </div>
+      }
+
       @if (abiertos().length) {
         <ul class="hallazgos" aria-label="Hallazgos abiertos">
           @for (h of abiertos(); track h.id) {
@@ -90,7 +116,36 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
                       <button type="button" class="enlace" (click)="copiar(h)">{{ copiado() === h.id ? 'Copiado ✓' : 'Copiar' }}</button></dd></div>
                 }
               </dl>
-              @if (descartando() === h.id) {
+              @if (arreglando() === h.id) {
+                <form class="arreglo" (submit)="$event.preventDefault(); arreglar(h)">
+                  @if ((h.propuestas ?? []).length > 1) {
+                    <fieldset>
+                      <legend class="etiqueta">¿Por cuál lo cambio?</legend>
+                      @for (p of h.propuestas; track p.texto) {
+                        <label class="opcion">
+                          <input type="radio" name="propuesta-{{ h.id }}" [checked]="texto() === p.texto"
+                                 (change)="texto.set(p.texto)" />
+                          <span>{{ p.etiqueta }}: <strong>{{ p.texto }}</strong></span>
+                        </label>
+                      }
+                    </fieldset>
+                  }
+                  <label class="campo">
+                    <span class="etiqueta">Texto nuevo</span>
+                    <input [value]="texto()" (input)="texto.set(valor($event))" maxlength="200" />
+                  </label>
+                  @if (texto().trim()) {
+                    <p class="previa"><mark class="fragmento">{{ h.fragmento }}</mark> → <strong>{{ texto().trim() }}</strong></p>
+                  }
+                  <small class="muted">Se cambia en todo el texto visible de la landing (no en el código) y se crea una
+                    versión nueva, que se revisa sola. La actual queda intacta.</small>
+                  <span class="acciones">
+                    <button type="submit" class="primary" [disabled]="!texto().trim() || texto().trim() === h.fragmento || arreglandoAhora()">
+                      {{ arreglandoAhora() ? 'Arreglando…' : 'Aplicar y crear versión nueva' }}</button>
+                    <button type="button" class="enlace" (click)="arreglando.set(null)">Cancelar</button>
+                  </span>
+                </form>
+              } @else if (descartando() === h.id) {
                 <form class="descarte" (submit)="$event.preventDefault(); descartar(h)">
                   <label class="campo">
                     <span class="etiqueta">¿Por qué no hay que corregirlo?</span>
@@ -106,7 +161,14 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
                 </form>
               } @else {
                 <span class="acciones">
-                  <button type="button" class="enlace" (click)="abrirDescarte(h)">Descartar…</button>
+                  @if (h.arreglable) {
+                    <button type="button" (click)="abrirArreglo(h)">Arreglar</button>
+                  }
+                  @if (h.tipo !== 'FORMULARIO_INCOMPLETO') {
+                    <button type="button" class="enlace" (click)="abrirDescarte(h)">Descartar…</button>
+                  } @else {
+                    <small class="muted">Se corrige en el HTML de diseño: sin estos campos la landing no registra a nadie.</small>
+                  }
                 </span>
               }
             </li>
@@ -140,7 +202,13 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
     .pasos dd { margin: 0; overflow-wrap: anywhere; }
     .fragmento { padding: 0 0.25rem; border-radius: 0.25rem; background: var(--mal-fondo); color: var(--mal-texto); font-weight: 600; }
     .sugerencia { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1); font-weight: 600; }
-    .descarte { display: flex; flex-direction: column; gap: var(--e-2); }
+    .descarte, .arreglo { display: flex; flex-direction: column; gap: var(--e-2); }
+    .arreglo fieldset { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: var(--e-1); }
+    .arreglo .opcion { display: flex; align-items: center; gap: var(--e-2); font-size: 0.875rem; cursor: pointer; }
+    .arreglo input:not([type='radio']) { font: inherit; padding: 0.4rem 0.6rem; border: 1px solid var(--borde); border-radius: var(--r-sm); max-width: 28rem; }
+    .previa { margin: 0; font-size: 0.875rem; }
+    .arreglo-todo { display: flex; flex-direction: column; gap: var(--e-2); }
+    .arreglo-todo ul { margin: 0; padding-left: var(--e-5); display: flex; flex-direction: column; gap: var(--e-1); font-size: 0.875rem; }
     .historial { font-size: 0.875rem; }
     .historial summary { cursor: pointer; color: var(--texto-sec); }
     .historial ul { margin: var(--e-2) 0 0; padding-left: var(--e-5); display: flex; flex-direction: column; gap: var(--e-1); }
@@ -167,6 +235,13 @@ export class Hallazgos {
       .sort((a, b) => Number(a.severidad !== 'BLOQUEANTE') - Number(b.severidad !== 'BLOQUEANTE')),
   );
   protected readonly cerrados = computed(() => (this.revision()?.hallazgos ?? []).filter((h) => h.estado !== 'ABIERTO'));
+
+  /** Los que tienen al menos una propuesta: «Arreglar todo» usa la primera de cada uno. */
+  protected readonly conPropuesta = computed(() => this.abiertos().filter((h) => h.arreglable && h.propuestas?.length));
+  protected readonly arreglando = signal<string | null>(null);
+  protected readonly texto = signal('');
+  protected readonly arreglandoAhora = signal(false);
+  protected readonly confirmandoTodo = signal(false);
 
   protected readonly descartando = signal<string | null>(null);
   protected readonly motivo = signal('');
@@ -195,7 +270,47 @@ export class Hallazgos {
       : 'Comprobaciones automáticas contra las fechas del evento (sin IA).';
   }
 
+  protected abrirArreglo(h: Hallazgo): void {
+    this.descartando.set(null);
+    this.arreglando.set(h.id);
+    this.texto.set(h.propuestas?.[0]?.texto ?? '');
+    this.aviso.set(null);
+  }
+
+  protected arreglar(h: Hallazgo): Promise<void> {
+    return this.aplicar([{ hallazgoId: h.id, por: this.texto().trim() }], [h]);
+  }
+
+  protected arreglarTodo(): Promise<void> {
+    const todos = this.conPropuesta();
+    return this.aplicar(todos.map((h) => ({ hallazgoId: h.id, por: h.propuestas![0].texto })), todos);
+  }
+
+  private async aplicar(cambios: { hallazgoId: string; por: string }[], hallazgos: Hallazgo[]): Promise<void> {
+    this.arreglandoAhora.set(true);
+    try {
+      const { resultado } = await this.api.arreglar(this.varianteId(), cambios);
+      const perdidos = hallazgos.filter((h) => resultado.noEncontrados.includes(h.id)).map((h) => `«${h.fragmento}»`);
+      const falta = perdidos.length
+        ? ` No se encontró tal cual en el HTML (suele estar partido por negritas): ${perdidos.join(', ')}. Corrígelo en el diseño.`
+        : '';
+      this.aviso.set(
+        resultado.sinCambios
+          ? { texto: `No se cambió nada.${falta}`, malo: true }
+          : { texto: `Arreglado: se creó la v${resultado.version} y se está revisando.${falta}`, malo: perdidos.length > 0 },
+      );
+      this.arreglando.set(null);
+      this.confirmandoTodo.set(false);
+      this.cambio.emit();
+    } catch (e) {
+      this.aviso.set({ texto: errorLegible(e, 'No se pudo arreglar.'), malo: true });
+    } finally {
+      this.arreglandoAhora.set(false);
+    }
+  }
+
   protected abrirDescarte(h: Hallazgo): void {
+    this.arreglando.set(null);
     this.descartando.set(h.id);
     this.motivo.set('');
     this.aviso.set(null);

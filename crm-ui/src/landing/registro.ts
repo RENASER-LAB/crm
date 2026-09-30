@@ -52,6 +52,30 @@ export interface ConfigRegistro {
    * nadie: no hay `fetch` y se avisa de que el registro está desactivado. Por defecto, `final`.
    */
   modo?: 'final' | 'vista-previa';
+  /**
+   * Qué elemento del HTML de diseño es cada dato, como selectores de documento. Lo detecta el CRM
+   * al revisar (`DetectorCampos`), así diseño no tiene que usar ids concretos. Sin esto (landings
+   * aprobadas antes), los ids de siempre: `#fullname`, `#email`, `#phone`, `#session`.
+   */
+  formulario?: FormularioConfig;
+  /**
+   * El botón de la pantalla de éxito que abre el chat del bot con el mensaje ya escrito:
+   * `«saludo» (slug-del-evento) (c:código)`. El `(slug)` hace que el bot entregue la entrada y
+   * confirme; el `(c:…)` deja la campaña. Sin esto, no hay botón.
+   */
+  whatsapp?: { numero: string; saludo: string; etiqueta?: string };
+}
+
+export interface FormularioConfig {
+  formulario: string | null;
+  nombre: string | null;
+  apellido: string | null;
+  correo: string | null;
+  telefono: string | null;
+  /** `SELECT`: un `<select>`. `RADIO`: un grupo de radios con el mismo `name`. */
+  sesion: { tipo: 'SELECT' | 'RADIO'; selector: string } | null;
+  /** El botón que envía. Los demás (p. ej. «Siguiente» de un formulario por pasos) son de diseño. */
+  envio: string | null;
 }
 
 /** Lo que se lee del formulario, ya limpio. */
@@ -80,22 +104,24 @@ const MENSAJES: Record<string, string> = {
 };
 
 export function iniciarRegistro(config: ConfigRegistro): void {
-  const formulario = document.querySelector<HTMLFormElement>('form');
-  const nombre = campo('fullname');
-  const correo = campo('email');
-  const telefono = campo('phone');
-  const selector = document.getElementById('session') as HTMLSelectElement | null;
-  // Sin selector de sesión vale si solo hay una: es la landing de una campaña atada a un día.
-  const unica = Object.keys(config.sesiones);
-  const sesion = selector ?? (unica.length === 1 ? { value: unica[0] } : null);
   const vistaPrevia = config.modo === 'vista-previa';
+  vigilarEnvios(vistaPrevia);
 
-  if (!formulario || !nombre || !correo || !telefono || !sesion) {
+  const f = config.formulario;
+  const formulario = f ? buscar<HTMLFormElement>(f.formulario) : document.querySelector<HTMLFormElement>('form');
+  const nombre = f ? buscar<HTMLInputElement>(f.nombre) : campo('fullname');
+  const apellido = f ? buscar<HTMLInputElement>(f.apellido) : null;
+  const correo = f ? buscar<HTMLInputElement>(f.correo) : campo('email');
+  const telefono = f ? buscar<HTMLInputElement>(f.telefono) : campo('phone');
+  const botonEnvio = f ? buscar<HTMLElement>(f.envio) : null;
+  const sesion = lectorDeSesion(config, f);
+
+  if (!formulario || !nombre || !telefono || !sesion) {
     console.warn('[renaser] falta algún campo del formulario; el registro queda sin conectar');
     return;
   }
 
-  const casilla = montarConsentimiento(formulario, config);
+  const casilla = montarConsentimiento(formulario, config, botonEnvio);
   const aviso = montarAviso(formulario);
   if (vistaPrevia) mostrar(aviso, AVISO_VISTA_PREVIA, false);
   let enviando = false;
@@ -105,10 +131,10 @@ export function iniciarRegistro(config: ConfigRegistro): void {
     if (enviando) return;
 
     const datos = {
-      nombre: nombre.value.trim(),
-      correo: correo.value.trim(),
+      nombre: [nombre.value, apellido?.value ?? ''].join(' ').replace(/\s+/g, ' ').trim(),
+      correo: correo?.value.trim() ?? '',
       telefono: normalizarTelefono(telefono.value, config.prefijoPais),
-      sesion: sesion.value,
+      sesion: sesion(),
     };
 
     if (vistaPrevia) {
@@ -140,7 +166,88 @@ export function iniciarRegistro(config: ConfigRegistro): void {
     }
   };
 
-  callarAlGuionDeDiseno(formulario, (evento) => void enviar(evento));
+  callarAlGuionDeDiseno(formulario, botonEnvio, (evento) => void enviar(evento));
+}
+
+/** Un selector que no encuentra nada (o que no es válido) cuenta como campo ausente. */
+function buscar<T extends Element>(selector: string | null | undefined): T | null {
+  if (!selector) return null;
+  try {
+    return document.querySelector<T>(selector);
+  } catch {
+    return null;
+  }
+}
+
+/** El texto visible, como lo lee el CRM (jsoup): espacios juntos y sin bordes. */
+function textoVisible(el: Element | null | undefined): string {
+  return (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Cómo leer la sesión elegida. La clave de `sesiones` es la etiqueta visible de la opción, la misma
+ * que leyó el CRM al revisar: el texto de la `<option>` o el de la `<label>` del radio.
+ */
+function lectorDeSesion(config: ConfigRegistro, f?: FormularioConfig): (() => string) | null {
+  const unica = Object.keys(config.sesiones);
+  const s = f?.sesion;
+  if (s?.tipo === 'RADIO') {
+    const radios = [...document.querySelectorAll<HTMLInputElement>(s.selector)];
+    if (!radios.length) return null;
+    return () => {
+      const elegido = radios.find((r) => r.checked);
+      if (!elegido) return '';
+      const etiqueta = (elegido.id && document.querySelector(`label[for="${CSS.escape(elegido.id)}"]`)) || elegido.closest('label');
+      return textoVisible(etiqueta);
+    };
+  }
+  const select = s ? buscar<HTMLSelectElement>(s.selector) : (document.getElementById('session') as HTMLSelectElement | null);
+  if (select) {
+    return () => (select.selectedIndex >= 0 && select.value !== '' ? textoVisible(select.options[select.selectedIndex]) : '');
+  }
+  // Sin selector de sesión vale si solo hay una: es la landing de una campaña atada a un día.
+  return unica.length === 1 ? () => unica[0] : null;
+}
+
+/** Destinos de envío de los guiones de diseño que el registro del CRM reemplaza. */
+const ENVIOS_DE_DISENO = /script\.google(usercontent)?\.com/i;
+
+/**
+ * Los guiones de diseño suelen mandar el formulario a una hoja de Google (Apps Script) por su
+ * cuenta. El registro va al CRM y solo al CRM, así que esos envíos se cortan aquí. En la vista
+ * previa de la consola se corta **todo** envío: probar la landing no puede escribir en ningún lado.
+ */
+function vigilarEnvios(vistaPrevia: boolean): void {
+  const ventana = window as unknown as { __renaserVigila?: boolean };
+  if (ventana.__renaserVigila) return;
+  ventana.__renaserVigila = true;
+
+  const cortar = (url: string | URL | Request | undefined): boolean => {
+    if (vistaPrevia) return true;
+    const texto = typeof url === 'string' ? url : url instanceof URL ? url.href : (url?.url ?? '');
+    return ENVIOS_DE_DISENO.test(texto);
+  };
+
+  const fetchOriginal = window.fetch?.bind(window);
+  if (fetchOriginal) {
+    window.fetch = (entrada: RequestInfo | URL, init?: RequestInit) => {
+      if (cortar(entrada as string | URL | Request)) {
+        console.info('[renaser] envío del guion de diseño cortado:', String((entrada as Request).url ?? entrada));
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
+      return fetchOriginal(entrada, init);
+    };
+  }
+  const beacon = navigator.sendBeacon?.bind(navigator);
+  if (beacon) navigator.sendBeacon = (url, datos) => (cortar(url) ? true : beacon(url, datos));
+  const abrir = XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.open = function (this: XMLHttpRequest, metodo: string, url: string | URL, ...resto: unknown[]) {
+    if (cortar(url)) {
+      // Se abre contra nada: el send posterior falla en silencio, que es lo que queremos.
+      return (abrir as (...a: unknown[]) => void).call(this, metodo, 'about:blank');
+    }
+    return (abrir as (...a: unknown[]) => void).call(this, metodo, url, ...resto);
+  } as typeof XMLHttpRequest.prototype.open;
 }
 
 /**
@@ -167,6 +274,7 @@ export function iniciarRegistro(config: ConfigRegistro): void {
  */
 function callarAlGuionDeDiseno(
   formulario: HTMLFormElement,
+  botonEnvio: HTMLElement | null,
   enviar: (evento: Event) => void,
 ): void {
   const tomar = (evento: Event): void => {
@@ -176,17 +284,32 @@ function callarAlGuionDeDiseno(
   };
 
   document.addEventListener('submit', (evento) => {
-    if (evento.target === formulario) tomar(evento);
+    if (evento.target !== formulario) return;
+    // Formulario por pasos: el Enter de un paso intermedio (o el botón «Siguiente») es de diseño.
+    // Solo registra el envío hecho con el botón final o con el botón final ya a la vista.
+    const quien = (evento as SubmitEvent).submitter;
+    if (botonEnvio && quien && quien !== botonEnvio) return;
+    if (botonEnvio && !quien && !visible(botonEnvio)) return;
+    tomar(evento);
   }, true);
 
   document.addEventListener('click', (evento) => {
     const destino = evento.target as Element | null;
+    if (botonEnvio) {
+      // Con el botón detectado, solo ese: «Siguiente», «Atrás» y los radios siguen siendo de diseño.
+      if (destino && botonEnvio.contains(destino)) tomar(evento);
+      return;
+    }
     const boton = destino?.closest('button, .btn');
-    // Solo los botones de este formulario, y nunca uno de limpiar.
+    // Sin detección (landing aprobada antes): los botones de este formulario, nunca uno de limpiar.
     if (boton && formulario.contains(boton) && !boton.matches('[type="reset"]')) {
       tomar(evento);
     }
   }, true);
+}
+
+function visible(el: HTMLElement): boolean {
+  return !!(el.offsetWidth || el.offsetHeight || el.getClientRects().length);
 }
 
 // ----------------------------------------------------------------- envío
@@ -216,7 +339,8 @@ export function cuerpoIntake(
     eventoSlug: sesion.eventoSlug,
     nombre: datos.nombre,
     telefono: datos.telefono,
-    email: datos.correo,
+    // Sin correo (es opcional) no se manda el campo: el CRM no guarda un correo vacío.
+    email: datos.correo || undefined,
     dias: [sesion.fecha],
     consentimiento: {
       aceptado: true,
@@ -301,7 +425,8 @@ export function validar(
   consentimiento: boolean,
 ): string | null {
   if (datos.nombre.length < 3) return 'Escribe tu nombre y apellidos.';
-  if (!correoValido(datos.correo)) return 'Ese correo no parece válido. Revísalo.';
+  // El correo es opcional (el CRM no lo exige): solo se revisa si se escribió.
+  if (datos.correo && !correoValido(datos.correo)) return 'Ese correo no parece válido. Revísalo.';
   if (!telefonoValido(datos.telefono)) {
     return 'Ese número no parece válido. Escríbelo con el código de país, por ejemplo +51 999 888 777.';
   }
@@ -315,7 +440,7 @@ export function validar(
 function exito(
   formulario: HTMLFormElement,
   config: ConfigRegistro,
-  datos: { nombre: string; sesion: string },
+  datos: { nombre: string; sesion: string; correo?: string },
   respuesta: RespuestaIntake,
 ): void {
   const token = respuesta.tickets?.find((t) => t.token)?.token;
@@ -339,7 +464,7 @@ function exito(
 
 function panelConEntrada(
   config: ConfigRegistro,
-  datos: { nombre: string; sesion: string },
+  datos: { nombre: string; sesion: string; correo?: string },
   token: string,
   fecha?: string,
 ): string {
@@ -358,27 +483,57 @@ function panelConEntrada(
       Así la tienes en la puerta aunque te quedes sin datos.</p>
     <p class="renaser-sesion">${escapar(datos.sesion)}</p>
     <div class="renaser-acciones">
+      ${botonWhatsapp(config, datos.sesion)}
       ${config.grupoWhatsapp ? `<a class="renaser-boton renaser-grupo" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Entrar al grupo de WhatsApp ↗</a>` : ''}
       <a class="renaser-boton renaser-secundario" href="${escapar(enlace)}">Abrir mi entrada</a>
     </div>
-    <p class="renaser-aviso-grupo">
-      <strong>Entra al grupo:</strong> ahí te decimos el lugar exacto y la hora de la sesión.
-    </p>
-    <p class="renaser-nota">Tu entrada también te llega al correo que dejaste.</p>`;
+    ${avisoSiguiente(config)}
+    ${datos.correo ? '<p class="renaser-nota">Tu entrada también te llega al correo que dejaste.</p>' : ''}`;
 }
 
 /**
  * Cuando el CRM todavía no devuelve el ticket en la respuesta del intake, el
  * registro sí quedó guardado: se dice eso y no se finge una entrada.
  */
-function panelSinEntrada(datos: { nombre: string }, config: ConfigRegistro): string {
+function panelSinEntrada(datos: { nombre: string; sesion: string }, config: ConfigRegistro): string {
   return `
     <p class="renaser-kicker">Registro confirmado</p>
     <h3>Ya estás dentro, ${escapar(primerNombre(datos.nombre))}</h3>
     <p class="renaser-captura">Te enviamos tu código QR al correo que dejaste.
       Guárdalo: es lo que te deja entrar.</p>
+    ${config.whatsapp ? `<div class="renaser-acciones">${botonWhatsapp(config, datos.sesion)}</div>` : ''}
     ${config.grupoWhatsapp ? `<div class="renaser-acciones"><a class="renaser-boton renaser-grupo" href="${escapar(config.grupoWhatsapp)}" target="_blank" rel="noopener">Entrar al grupo de WhatsApp ↗</a></div>` : ''}
-    <p class="renaser-aviso-grupo"><strong>Entra al grupo:</strong> ahí te decimos el lugar y la hora.</p>`;
+    ${avisoSiguiente(config)}`;
+}
+
+/** Qué hacer ahora, según lo que se ofrece: el grupo, el chat del bot o nada. */
+function avisoSiguiente(config: ConfigRegistro): string {
+  if (config.grupoWhatsapp) {
+    return '<p class="renaser-aviso-grupo"><strong>Entra al grupo:</strong> ahí te decimos el lugar exacto y la hora de la sesión.</p>';
+  }
+  if (config.whatsapp?.numero) {
+    return '<p class="renaser-aviso-grupo"><strong>Pídela también por WhatsApp:</strong> te la mandamos al chat y ahí te avisamos del lugar y la hora.</p>';
+  }
+  return '';
+}
+
+/** El chat del bot con el mensaje ya escrito, para recibir la entrada también por WhatsApp. */
+export function enlaceWhatsapp(numero: string, texto: string): string {
+  return `https://wa.me/${numero.replace(/\D/g, '')}?text=${encodeURIComponent(texto)}`;
+}
+
+/** «Hola, ya me registré, quiero mi entrada (renaser-riqueza-16) (c:7k2m9qxa)». */
+export function mensajeAlBot(config: ConfigRegistro, sesion: string): string {
+  const slug = config.sesiones[sesion]?.eventoSlug;
+  return [config.whatsapp?.saludo ?? '', slug ? `(${slug})` : '', config.campana ? `(c:${config.campana.codigo})` : '']
+    .filter(Boolean)
+    .join(' ');
+}
+
+function botonWhatsapp(config: ConfigRegistro, sesion: string): string {
+  const w = config.whatsapp;
+  if (!w?.numero) return '';
+  return `<a class="renaser-boton renaser-whatsapp" href="${escapar(enlaceWhatsapp(w.numero, mensajeAlBot(config, sesion)))}" target="_blank" rel="noopener">${escapar(w.etiqueta || 'Recibir mi entrada por WhatsApp')}</a>`;
 }
 
 // ----------------------------------------------------------------- piezas del formulario
@@ -391,6 +546,7 @@ function panelSinEntrada(datos: { nombre: string }, config: ConfigRegistro): str
 function montarConsentimiento(
   formulario: HTMLFormElement,
   config: ConfigRegistro,
+  botonEnvio: HTMLElement | null = null,
 ): HTMLInputElement {
   const existente = formulario.querySelector<HTMLInputElement>('#renaser-consentimiento');
   if (existente) return existente;
@@ -401,8 +557,13 @@ function montarConsentimiento(
     `<input type="checkbox" id="renaser-consentimiento">` +
     `<span>${escapar(config.consentimiento.texto)}</span>`;
 
-  const boton = formulario.querySelector('button, .btn');
-  formulario.insertBefore(etiqueta, boton);
+  // Antes del bloque del botón final (en un formulario por pasos, la barra Atrás/Siguiente/Enviar
+  // entera: meterla dentro rompería la fila). Sin botón detectado, antes del primer botón.
+  let referencia: Element | null = botonEnvio ?? formulario.querySelector('button, .btn');
+  while (referencia && referencia.parentElement && referencia.parentElement !== formulario) {
+    referencia = referencia.parentElement;
+  }
+  formulario.insertBefore(etiqueta, referencia && referencia.parentElement === formulario ? referencia : null);
   return etiqueta.querySelector('input')!;
 }
 

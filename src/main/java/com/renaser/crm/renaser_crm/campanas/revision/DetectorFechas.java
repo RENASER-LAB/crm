@@ -262,6 +262,97 @@ public class DetectorFechas implements DetectorIncongruencias {
         }
     }
 
+    // ------------------------------------------------------------------ arreglar
+
+    private static final String[] NOMBRES_MES = {"enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+            "agosto", "septiembre", "octubre", "noviembre", "diciembre"};
+
+    /**
+     * El mismo texto con otra fecha y en su mismo estilo, para el botón «Arreglar»: «Vie. 18» →
+     * «Mié. 30», «Sábado 19 de septiembre» → «Miércoles 30 de septiembre», «19/09» → «30/09». Lo que
+     * no es una fecha que este detector reconozca se devuelve tal cual.
+     */
+    public static String reescribir(String literal, LocalDate destino) {
+        String plano = plano(literal);
+        List<int[]> tramos = new ArrayList<>();
+        List<String> textos = new ArrayList<>();
+        Matcher m = CON_DIA.matcher(plano);
+        if (!m.find()) {
+            m = CON_MES.matcher(plano);
+            if (!m.find()) {
+                m = NUMERICA.matcher(plano);
+                if (!m.find()) {
+                    return literal;
+                }
+                cambiar(m, "m", literal, n -> conCeros(n, destino.getMonthValue()), tramos, textos);
+            }
+        }
+        Matcher encontrado = m;
+        if (grupo(encontrado, "ds")) {
+            cambiar(encontrado, "ds", literal, p -> conFormaDe(p, destino.getDayOfWeek()), tramos, textos);
+        }
+        cambiar(encontrado, "n", literal, n -> conCeros(n, destino.getDayOfMonth()), tramos, textos);
+        if (grupo(encontrado, "mes")) {
+            cambiar(encontrado, "mes", literal, p -> mesConFormaDe(p, destino.getMonthValue()), tramos, textos);
+        }
+        if (grupo(encontrado, "anio")) {
+            cambiar(encontrado, "anio", literal, a -> String.valueOf(destino.getYear()), tramos, textos);
+        }
+        // De atrás hacia adelante: así las posiciones de los tramos anteriores no se mueven.
+        List<Integer> orden = new ArrayList<>();
+        for (int i = 0; i < tramos.size(); i++) {
+            orden.add(i);
+        }
+        orden.sort((a, b) -> tramos.get(b)[0] - tramos.get(a)[0]);
+        StringBuilder salida = new StringBuilder(literal);
+        for (int i : orden) {
+            salida.replace(tramos.get(i)[0], tramos.get(i)[1], textos.get(i));
+        }
+        return salida.toString();
+    }
+
+    private static boolean grupo(Matcher m, String nombre) {
+        try {
+            return m.group(nombre) != null;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    private static void cambiar(Matcher m, String grupo, String literal, java.util.function.UnaryOperator<String> nuevo,
+                                List<int[]> tramos, List<String> textos) {
+        if (m.group(grupo) == null) {
+            return;
+        }
+        tramos.add(new int[] {m.start(grupo), m.end(grupo)});
+        textos.add(nuevo.apply(literal.substring(m.start(grupo), m.end(grupo))));
+    }
+
+    /** «08» sigue teniendo dos cifras; «8», una. */
+    private static String conCeros(String original, int valor) {
+        return original.length() == 2 && original.startsWith("0") ? String.format("%02d", valor) : String.valueOf(valor);
+    }
+
+    /** «septiembre» → «octubre», «SEP» → «OCT», «setiembre» se queda en setiembre si sigue siendo el 9. */
+    static String mesConFormaDe(String palabra, int mes) {
+        String p = plano(palabra);
+        String nuevo;
+        if (mes == 9 && p.startsWith("set")) {
+            nuevo = p.length() <= 4 ? p : "setiembre";
+        } else if (mes == 9 && p.equals("sept")) {
+            nuevo = "sept";
+        } else {
+            nuevo = p.length() <= 4 ? NOMBRES_MES[mes - 1].substring(0, 3) : NOMBRES_MES[mes - 1];
+        }
+        if (palabra.equals(palabra.toUpperCase(ES))) {
+            return nuevo.toUpperCase(ES);
+        }
+        if (Character.isUpperCase(palabra.charAt(0))) {
+            return Character.toUpperCase(nuevo.charAt(0)) + nuevo.substring(1);
+        }
+        return nuevo;
+    }
+
     // ------------------------------------------------------------------ texto
 
     /** «JUE.» → «VIE.», «Jueves» → «Viernes», «jue» → «vie»: misma longitud y capitalización. */

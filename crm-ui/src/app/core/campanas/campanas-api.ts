@@ -81,6 +81,25 @@ export interface Hallazgo {
   sugerencia: string;
   estado: EstadoHallazgo;
   motivoDescarte: string | null;
+  /** Se arregla cambiando el texto del fragmento (botón «Arreglar»). Ausente en un CRM anterior. */
+  arreglable?: boolean;
+  /** Textos listos para el arreglo, p. ej. uno por día del evento. Vacío: se escribe a mano. */
+  propuestas?: PropuestaArreglo[];
+}
+
+export interface PropuestaArreglo {
+  texto: string;
+  /** Para qué es: «Miércoles 30/09», o «Sugerencia». */
+  etiqueta: string;
+}
+
+export interface ResultadoArreglo {
+  /** La versión que quedó vigente: la nueva, o la misma si nada se encontró en el HTML. */
+  version: number;
+  sinCambios: boolean;
+  aplicados: string[];
+  /** Hallazgos cuyo texto no está tal cual en el HTML (p. ej. partido por etiquetas). */
+  noEncontrados: string[];
 }
 
 export interface Revision {
@@ -234,6 +253,13 @@ export class CampanasApi {
 
   relanzarRevision(id: string): Promise<void> {
     return firstValueFrom(this.http.post<void>(`/api/admin/variantes/${id}/revisiones`, null));
+  }
+
+  /** Cambia en el HTML el texto de cada hallazgo y sube el resultado como versión nueva. */
+  arreglar(varianteId: string, cambios: { hallazgoId: string; por: string }[]): Promise<{ resultado: ResultadoArreglo }> {
+    return firstValueFrom(
+      this.http.post<{ resultado: ResultadoArreglo }>(`/api/admin/variantes/${varianteId}/arreglos`, { cambios }),
+    );
   }
 
   descartarHallazgo(id: string, motivo: string): Promise<void> {

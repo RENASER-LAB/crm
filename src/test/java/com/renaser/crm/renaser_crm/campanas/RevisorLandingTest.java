@@ -68,6 +68,42 @@ class RevisorLandingTest extends PruebaDeCampanas {
     }
 
     @Test
+    @DisplayName("«Arreglar»: cambia el texto en el HTML, sube la v2, se revisa sola y queda en la auditoria")
+    void arreglar() throws Exception {
+        UUID variante = varianteCon(landing("Nos vemos el Jueves 18", "Viernes 18"), null);
+        JsonNode h = detalle(variante).get("revision").get("hallazgos").get(0);
+        assertThat(h.get("arreglable").asBoolean()).isTrue();
+        assertThat(h.get("propuestas").get(0).get("texto").asString()).isEqualTo("Viernes 18");
+
+        postJson("/api/admin/variantes/" + variante + "/arreglos",
+                "{\"cambios\":[{\"hallazgoId\":\"" + h.get("id").asString() + "\",\"por\":\"Viernes 18\"}]}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.resultado.version").value(2))
+                .andExpect(jsonPath("$.resultado.aplicados.length()").value(1));
+
+        JsonNode d = detalle(variante);
+        assertThat(d.get("versionVigente").asInt()).isEqualTo(2);
+        assertThat(tipos(d)).doesNotContain("DIA_SEMANA_INCORRECTO");
+        assertThat(jdbc.sql("select motivo from crm.auditoria where accion = 'VARIANTE_ARREGLADA'")
+                .query(String.class).single()).isEqualTo("v1 → v2");
+    }
+
+    @Test
+    @DisplayName("un formulario sin conectar no se descarta ni se «arregla»: se corrige el HTML")
+    void formularioNoSeDescarta() throws Exception {
+        UUID variante = varianteCon("<html><body><h1>Nos vemos el Viernes 18</h1></body></html>", null);
+        JsonNode h = detalle(variante).get("revision").get("hallazgos").findParents("tipo").stream()
+                .filter(x -> x.get("tipo").asString().equals("FORMULARIO_INCOMPLETO")).findFirst().orElseThrow();
+        assertThat(h.get("arreglable").asBoolean()).isFalse();
+
+        postJson("/api/admin/hallazgos/" + h.get("id").asString() + "/descartar",
+                "{\"motivo\":\"Lo conectamos en Systeme\"}").andExpect(status().isConflict());
+        postJson("/api/admin/variantes/" + variante + "/arreglos",
+                "{\"cambios\":[{\"hallazgoId\":\"" + h.get("id").asString() + "\",\"por\":\"x\"}]}")
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     @DisplayName("descartar exige motivo de 5 a 500 caracteres y queda en la auditoria con quien y por que")
     void descarte() throws Exception {
         UUID variante = varianteCon(landing("Nos vemos el Jueves 18", "Viernes 18"), null);

@@ -167,7 +167,8 @@ public class GestionVariantes {
 
     // ------------------------------------------------------------------ versiones
 
-    public Subida subirVersion(UUID varianteId, String nombreArchivo, byte[] contenido) {
+    public Subida subirVersion(UUID varianteId, String nombreArchivo, byte[] recibido) {
+        byte[] contenido = completarDocumento(recibido);
         validar(nombreArchivo, contenido);
         String sha = HuellaEvento.sha256(contenido);
 
@@ -288,6 +289,29 @@ public class GestionVariantes {
         if (!texto.contains("<html") && !texto.contains("<body")) {
             throw new ArchivoRechazadoException("El archivo no parece HTML: no tiene <html> ni <body>", false);
         }
+    }
+
+    private static final java.util.regex.Pattern PARECE_HTML = java.util.regex.Pattern.compile(
+            "<(div|section|form|main|style|header|footer|article|p|h[1-6]|span|a|img|script|link|meta)\\b");
+
+    /**
+     * Un fragmento —el bloque que marketing pega en Systeme.io: {@code <style>} + {@code <div>} +
+     * {@code <script>}, sin {@code <html>} ni {@code <body>}— se guarda envuelto en un documento
+     * completo, con UTF-8 y viewport de móvil. Así se ve en la vista previa, el montaje encuentra su
+     * {@code </body>} y el HTML final se publica tal cual. Un documento completo no se toca.
+     */
+    public static byte[] completarDocumento(byte[] contenido) {
+        if (contenido == null || contenido.length == 0) {
+            return contenido;
+        }
+        String texto = new String(contenido, StandardCharsets.UTF_8);
+        String bajo = texto.toLowerCase(Locale.ROOT);
+        if (bajo.contains("<html") || bajo.contains("<body") || !PARECE_HTML.matcher(bajo).find()) {
+            return contenido;
+        }
+        return ("<!doctype html>\n<html lang=\"es\">\n<head>\n<meta charset=\"utf-8\">\n"
+                + "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n</head>\n<body>\n"
+                + texto.strip() + "\n</body>\n</html>\n").getBytes(StandardCharsets.UTF_8);
     }
 
     /** Inmutable y legible: {@code campanas/{campaña}/{variante}/v{n}-{sha[0..12]}.html}. */

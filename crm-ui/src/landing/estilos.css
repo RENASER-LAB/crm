@@ -34,6 +34,13 @@
   background:#25d366;color:#07351d;min-height:52px;font-size:14px;
   box-shadow:0 8px 20px -6px rgba(37,211,102,.55)}
 .renaser-boton.renaser-grupo:hover{background:#1fbb59}
+/* Recibir la entrada por el chat del bot: el mismo verde. Con !important porque el CSS de diseño
+   suele pintar los enlaces por id (#renaser-week a{…}), que gana a cualquier clase: el botón salía
+   negro sobre negro. */
+.renaser-boton.renaser-whatsapp{
+  background:#25d366 !important;color:#07351d !important;min-height:52px;font-size:14px;
+  box-shadow:0 8px 20px -6px rgba(37,211,102,.55)}
+.renaser-boton.renaser-whatsapp:hover{background:#1fbb59 !important}
 /* El motivo va en recuadro y no como nota al pie: sin el, el boton verde es un
    enlace mas y la persona no sabe que se pierde si no entra. */
 .renaser-aviso-grupo{

@@ -29,15 +29,26 @@ class DetectorFormularioTest {
     }
 
     @Test
-    @DisplayName("sin #phone: bloquea y dice que falta phone")
-    void sinTelefono() {
-        String html = Fixtures.landing("v8-hero.html").replace("id=\"phone\"", "id=\"telefono\"");
+    @DisplayName("otros ids con el mismo formulario: se reconoce igual, ya no hacen falta #phone ni #fullname")
+    void otrosIds() {
+        String html = Fixtures.landing("v8-hero.html").replace("\"phone\"", "\"wsp-lead\"")
+                .replace("\"fullname\"", "\"campo-1\"");
 
-        assertThat(revisar(html, Fixtures.renaserWeek())).singleElement().satisfies(h -> {
+        assertThat(revisar(html, Fixtures.renaserWeek())).isEmpty();
+    }
+
+    @Test
+    @DisplayName("un telefono que no dice lo que es: bloquea y explica como marcarlo")
+    void sinTelefono() {
+        String html = "<html><body><form><label for=\"n\">Nombre</label><input id=\"n\">"
+                + "<label for=\"x\">Dato</label><input id=\"x\" type=\"text\"></form></body></html>";
+        DatosEvento evento = Fixtures.renaserWeek();
+
+        assertThat(revisar(html, evento.conDiaCampana(evento.dias().getFirst().id()))).singleElement().satisfies(h -> {
             assertThat(h.tipo()).isEqualTo(Tipo.FORMULARIO_INCOMPLETO);
             assertThat(h.severidad()).isEqualTo(Severidad.BLOQUEANTE);
-            assertThat(h.esperado()).isEqualTo("Faltan: phone");
-            assertThat(h.sugerencia()).contains("<input id=\"phone\">");
+            assertThat(h.esperado()).isEqualTo("Faltan: teléfono / WhatsApp");
+            assertThat(h.sugerencia()).contains("WhatsApp");
         });
     }
 
@@ -46,7 +57,7 @@ class DetectorFormularioTest {
     void sinFormulario() {
         assertThat(revisar("<html><body><h1>Jueves 17</h1></body></html>", Fixtures.renaserWeek()))
                 .singleElement().extracting(HallazgoPropuesto::esperado)
-                .isEqualTo("Faltan: form, fullname, email, phone, session");
+                .isEqualTo("Faltan: formulario, nombre, teléfono / WhatsApp, sesión (fecha)");
     }
 
     @Test
@@ -56,7 +67,7 @@ class DetectorFormularioTest {
         DatosEvento evento = Fixtures.renaserWeek();
 
         assertThat(revisar(html, evento)).singleElement().extracting(HallazgoPropuesto::esperado)
-                .isEqualTo("Faltan: session");
+                .isEqualTo("Faltan: sesión (fecha)");
         assertThat(revisar(html, evento.conDiaCampana(evento.dias().getFirst().id()))).isEmpty();
     }
 }

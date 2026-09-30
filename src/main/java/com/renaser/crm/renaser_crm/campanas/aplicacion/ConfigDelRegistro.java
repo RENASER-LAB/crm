@@ -29,7 +29,7 @@ public class ConfigDelRegistro {
         return new MontadorLanding.Config(propiedades.apiBase(),
                 baseEntrada.isBlank() ? propiedades.apiBase() : baseEntrada,
                 propiedades.consentimiento().version(), propiedades.consentimiento().texto(),
-                propiedades.prefijoPais());
+                propiedades.prefijoPais(), propiedades.whatsapp().numero(), propiedades.whatsapp().saludo());
     }
 
     public String endpointRegistro() {

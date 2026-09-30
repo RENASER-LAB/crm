@@ -59,6 +59,8 @@ public final class Acciones {
     public static final String VARIANTE_EDITADA = "VARIANTE_EDITADA";
     public static final String VARIANTE_DUPLICADA = "VARIANTE_DUPLICADA";
     public static final String VARIANTE_ARCHIVADA = "VARIANTE_ARCHIVADA";
+    /** «Arreglar» en la revisión: textos cambiados en el HTML y versión nueva. */
+    public static final String VARIANTE_ARREGLADA = "VARIANTE_ARREGLADA";
     public static final String VARIANTE_VERSION_SUBIDA = "VARIANTE_VERSION_SUBIDA";
     public static final String VARIANTE_MAPEO_CONFIRMADO = "VARIANTE_MAPEO_CONFIRMADO";
     public static final String VARIANTE_APROBADA = "VARIANTE_APROBADA";

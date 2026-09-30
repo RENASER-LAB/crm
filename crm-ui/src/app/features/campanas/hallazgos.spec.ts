@@ -105,4 +105,81 @@ describe('Hallazgos', () => {
     http.expectOne({ method: 'POST', url: '/api/admin/variantes/v1/revisiones' }).flush(null, { status: 202, statusText: 'Accepted' });
     await f.whenStable();
   });
+
+  describe('Arreglar', () => {
+    const FECHAS: Revision = {
+      ...REVISION,
+      hallazgos: [
+        { id: 'f1', tipo: 'FECHA_FUERA_DEL_EVENTO', severidad: 'BLOQUEANTE', origen: 'DETERMINISTA', fragmento: 'Vie. 18',
+          esperado: 'Los días del evento son…', sugerencia: 'Usa uno de los días del evento', estado: 'ABIERTO',
+          motivoDescarte: null, arreglable: true,
+          propuestas: [{ texto: 'Mié. 30', etiqueta: 'Miércoles 30/09' }, { texto: 'Vie. 2', etiqueta: 'Viernes 02/10' }] },
+        { id: 'f2', tipo: 'FECHA_FUERA_DEL_EVENTO', severidad: 'BLOQUEANTE', origen: 'DETERMINISTA', fragmento: 'Sáb. 19',
+          esperado: 'Los días del evento son…', sugerencia: 'Usa uno de los días del evento', estado: 'ABIERTO',
+          motivoDescarte: null, arreglable: true, propuestas: [{ texto: 'Mié. 30', etiqueta: 'Miércoles 30/09' }] },
+        { id: 'fx', tipo: 'FORMULARIO_INCOMPLETO', severidad: 'BLOQUEANTE', origen: 'DETERMINISTA',
+          fragmento: 'Formulario de registro', esperado: 'Faltan: teléfono / WhatsApp', sugerencia: '', estado: 'ABIERTO',
+          motivoDescarte: null, arreglable: false, propuestas: [] },
+      ],
+    };
+    const boton = (el: HTMLElement, texto: string) =>
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(texto));
+    const listo = async (f: { whenStable(): Promise<unknown>; detectChanges(): void }) => {
+      await new Promise((r) => setTimeout(r, 0));
+      await f.whenStable();
+      f.detectChanges();
+    };
+
+    it('propone un texto por día, deja elegir otro y crea la versión nueva con ese', async () => {
+      const { f, el } = pintar(FECHAS);
+      const cambio = vi.fn();
+      f.componentInstance.cambio.subscribe(cambio);
+
+      boton(el.querySelectorAll<HTMLElement>('.hallazgo')[0], 'Arreglar')!.click();
+      f.detectChanges();
+      expect(el.querySelector('.arreglo')?.textContent).toContain('Miércoles 30/09');
+      expect(el.querySelector<HTMLInputElement>('.arreglo input:not([type=radio])')!.value).toBe('Mié. 30');
+
+      el.querySelectorAll<HTMLInputElement>('.arreglo input[type=radio]')[1].click();
+      f.detectChanges();
+      expect(el.querySelector('.previa')?.textContent).toContain('Vie. 18 → Vie. 2');
+
+      boton(el, 'Aplicar')!.click();
+      const req = http.expectOne('/api/admin/variantes/v1/arreglos');
+      expect(req.request.body).toEqual({ cambios: [{ hallazgoId: 'f1', por: 'Vie. 2' }] });
+      req.flush({ resultado: { version: 3, sinCambios: false, aplicados: ['f1'], noEncontrados: [] } });
+      await listo(f);
+
+      expect(el.textContent).toContain('se creó la v3');
+      expect(cambio).toHaveBeenCalled();
+    });
+
+    it('«Arreglar todo» enseña los cambios, pide confirmar y manda la primera propuesta de cada uno', async () => {
+      const { f, el } = pintar(FECHAS);
+
+      boton(el, 'Arreglar todo (2)')!.click();
+      f.detectChanges();
+      expect(el.querySelector('.arreglo-todo')?.textContent).toContain('Sáb. 19 → Mié. 30');
+      http.expectNone('/api/admin/variantes/v1/arreglos');
+
+      boton(el, 'Sí, arreglar')!.click();
+      const req = http.expectOne('/api/admin/variantes/v1/arreglos');
+      expect(req.request.body.cambios).toEqual([
+        { hallazgoId: 'f1', por: 'Mié. 30' },
+        { hallazgoId: 'f2', por: 'Mié. 30' },
+      ]);
+      req.flush({ resultado: { version: 2, sinCambios: false, aplicados: ['f1'], noEncontrados: ['f2'] } });
+      await listo(f);
+
+      expect(el.textContent).toContain('No se encontró tal cual en el HTML');
+      expect(el.textContent).toContain('«Sáb. 19»');
+    });
+
+    it('el formulario sin conectar no tiene «Arreglar» ni «Descartar»', () => {
+      const { el } = pintar(FECHAS);
+      const formulario = el.querySelectorAll('.hallazgo')[2];
+      expect(formulario.textContent).toContain('Se corrige en el HTML de diseño');
+      expect([...formulario.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([]);
+    });
+  });
 });

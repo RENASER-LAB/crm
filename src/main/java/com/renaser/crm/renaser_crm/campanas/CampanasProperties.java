@@ -19,6 +19,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  *                          defecto: el bot se comporta exactamente como antes de esta funcionalidad
  * @param consentimiento    texto y versión que acepta la persona en el HTML final
  * @param prefijoPais       prefijo para un teléfono escrito sin código de país
+ * @param whatsapp          botón «Recibir mi entrada por WhatsApp» de la landing: número del bot y saludo.
+ *                          Sin número, no hay botón
  */
 @ConfigurationProperties(prefix = "renaser.campanas")
 public record CampanasProperties(
@@ -32,9 +34,14 @@ public record CampanasProperties(
         Boolean revisionAsync,
         Boolean bot,
         Consentimiento consentimiento,
-        String prefijoPais) {
+        String prefijoPais,
+        Whatsapp whatsapp) {
 
     public record Consentimiento(String version, String texto) {
+    }
+
+    /** @param saludo lo que va antes de {@code (slug) (c:código)} en el mensaje al bot */
+    public record Whatsapp(String numero, String saludo) {
     }
 
     public CampanasProperties {
@@ -47,6 +54,10 @@ public record CampanasProperties(
         revisionAsync = revisionAsync == null || revisionAsync;
         bot = bot != null && bot;
         prefijoPais = prefijoPais == null || prefijoPais.isBlank() ? "+51" : prefijoPais;
+        String numero = whatsapp == null || whatsapp.numero() == null ? "" : whatsapp.numero().replaceAll("\\D", "");
+        String saludo = whatsapp == null || whatsapp.saludo() == null || whatsapp.saludo().isBlank()
+                ? "Hola, ya me registré, quiero mi entrada" : whatsapp.saludo().strip();
+        whatsapp = new Whatsapp(numero, saludo);
         // El mismo texto que acepta quien se inscribe en la landing y en el chat
         // (InscripcionPorWhatsApp.CONSENTIMIENTO_*).
         consentimiento = consentimiento == null

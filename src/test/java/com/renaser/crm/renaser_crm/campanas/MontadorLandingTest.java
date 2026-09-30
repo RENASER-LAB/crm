@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.campanas;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.renaser.crm.renaser_crm.campanas.revision.LectorLanding;
 import com.renaser.crm.renaser_crm.campanas.montaje.GuionNoDisponibleException;
 import com.renaser.crm.renaser_crm.campanas.montaje.GuionRegistro;
 import com.renaser.crm.renaser_crm.campanas.montaje.MontadorLanding;
@@ -21,7 +22,7 @@ class MontadorLandingTest {
     private static final MontadorLanding.Config CONFIG = new MontadorLanding.Config("https://crm.prueba",
             "https://crm.prueba", "2026-09-v1", "Autorizo a RENASER…", "+51");
 
-    private final MontadorLanding montador = new MontadorLanding(new GuionRegistro(), JsonMapper.builder().build());
+    private final MontadorLanding montador = new MontadorLanding(new GuionRegistro(), JsonMapper.builder().build(), new LectorLanding());
 
     private static Map<String, MontadorLanding.Sesion> sesiones() {
         Map<String, MontadorLanding.Sesion> s = new LinkedHashMap<>();
@@ -95,8 +96,26 @@ class MontadorLandingTest {
         assertThat(montado).contains("RenaserRegistro.iniciarRegistro({\"apiBase\":\"https://crm.prueba\","
                 + "\"baseEntrada\":\"https://crm.prueba\",\"sesiones\":{\"Riqueza con Propósito — Miércoles 16 de "
                 + "septiembre\":{\"fecha\":\"2026-09-16\",\"eventoSlug\":\"renaser-week\"},");
-        assertThat(montado).contains("\"campana\":{\"codigo\":\"7k2m9qxa\",\"version\":2},\"modo\":\"final\"});");
+        assertThat(montado).contains("\"campana\":{\"codigo\":\"7k2m9qxa\",\"version\":2},\"modo\":\"final\","
+                + "\"formulario\":{\"formulario\":\"");
+        // Qué campo es cada dato va en la configuración: registro.js ya no busca ids fijos.
+        assertThat(montado).contains("\"nombre\":\"#fullname\",\"apellido\":null,\"correo\":\"#email\","
+                + "\"telefono\":\"#phone\",\"sesion\":{\"tipo\":\"SELECT\",\"selector\":\"#session\"},"
+                + "\"envio\":\"#continueBtn\"}});");
         assertThat(montar("<html><body></body></html>", Modo.VISTA_PREVIA)).contains("\"modo\":\"vista-previa\"");
+    }
+
+    @Test
+    @DisplayName("con numero del bot, la configuracion lleva el boton de WhatsApp; sin numero, no")
+    void whatsapp() {
+        MontadorLanding.Config conBot = new MontadorLanding.Config("https://crm.prueba", "https://crm.prueba",
+                "v1", "Autorizo", "+51", "51928439930", "Hola, ya me registré, quiero mi entrada");
+        String montado = montador.montar(new MontadorLanding.Entrada(Fixtures.landing("v8-hero.html"),
+                Modo.FINAL, sesiones(), "7k2m9qxa", 2, conBot));
+
+        assertThat(montado).contains("\"whatsapp\":{\"numero\":\"51928439930\","
+                + "\"saludo\":\"Hola, ya me registré, quiero mi entrada\"}");
+        assertThat(montar(Fixtures.landing("v8-hero.html"), Modo.FINAL)).doesNotContain("\"whatsapp\":{");
     }
 
     @Test
@@ -127,7 +146,7 @@ class MontadorLandingTest {
             public Optional<Guion> guion() {
                 return Optional.empty();
             }
-        }, JsonMapper.builder().build());
+        }, JsonMapper.builder().build(), new LectorLanding());
         MontadorLanding.Entrada entrada = new MontadorLanding.Entrada("<html><body></body></html>", Modo.FINAL,
                 sesiones(), "7k2m9qxa", 1, CONFIG);
 

@@ -207,3 +207,144 @@ describe('modo vista previa', () => {
     expect(document.getElementById('renaser-consentimiento')).not.toBeNull();
   });
 });
+
+/**
+ * Diseño entrega su HTML tal cual: el CRM detecta los campos y los pasa en `formulario`. Caso de un
+ * formulario por pasos con ids propios, sesión en radios, nombre y apellido separados y sin correo.
+ */
+describe('formulario detectado por el CRM', () => {
+  const ventana = window as unknown as { __renaserVigila?: boolean };
+
+  const config: ConfigRegistro = {
+    apiBase: 'https://crm.example',
+    baseEntrada: 'https://crm.example',
+    sesiones: { 'Viernes 2 · 6:00 p. m.': { fecha: '2026-10-02', eventoSlug: 'ar-cusco' } },
+    consentimiento: { version: 'v3', texto: 'Autorizo' },
+    prefijoPais: '+51',
+    campana: { codigo: 'q1zyfqm2', version: 2 },
+    modo: 'final',
+    formulario: {
+      formulario: '#f',
+      nombre: '#n',
+      apellido: '#a',
+      correo: null,
+      telefono: '#t',
+      sesion: { tipo: 'RADIO', selector: '#f input[type=radio][name="turno"]' },
+      envio: '#fin',
+    },
+    whatsapp: { numero: '+51 928 439 930', saludo: 'Hola, ya me registré, quiero mi entrada' },
+  };
+
+  function pintar(): void {
+    document.body.innerHTML = `
+      <form id="f">
+        <div class="paso"><input id="n" value="Ana" /><input id="a" value="Quispe Mamani" /><input id="t" value="999 888 777" /></div>
+        <div class="paso">
+          <label><input type="radio" name="turno" value="x"> Viernes 2 · 6:00 p. m.</label>
+          <label><input type="radio" name="como" value="y"> Por un anuncio</label>
+        </div>
+        <div class="nav"><button id="next" type="button">Siguiente</button><button id="fin" type="submit">Confirmar</button></div>
+      </form>`;
+  }
+
+  function responder(cuerpo: unknown = { asistenteId: 'a1', estado: 'REGISTRADO', tickets: [] }) {
+    return vi.fn().mockResolvedValue({ ok: true, status: 201, json: () => Promise.resolve(cuerpo) });
+  }
+
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    delete ventana.__renaserVigila;
+  });
+
+  it('«Siguiente» sigue siendo de diseño: no registra', () => {
+    const fetch = responder();
+    vi.stubGlobal('fetch', fetch);
+    pintar();
+    iniciarRegistro(config);
+
+    document.getElementById('next')!.click();
+
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('el botón final registra: nombre + apellido, sesión del radio, sin correo y con la campaña', async () => {
+    const fetch = responder();
+    vi.stubGlobal('fetch', fetch);
+    pintar();
+    iniciarRegistro(config);
+    document.querySelector<HTMLInputElement>('input[name="turno"]')!.checked = true;
+    (document.getElementById('renaser-consentimiento') as HTMLInputElement).checked = true;
+
+    document.getElementById('fin')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(fetch).toHaveBeenCalledOnce();
+    const [url, init] = fetch.mock.calls[0];
+    expect(url).toBe('https://crm.example/api/intake');
+    const cuerpo = JSON.parse(init.body);
+    expect(cuerpo.nombre).toBe('Ana Quispe Mamani');
+    expect(cuerpo.telefono).toBe('+51999888777');
+    expect('email' in cuerpo).toBe(false);
+    expect(cuerpo.eventoSlug).toBe('ar-cusco');
+    expect(cuerpo.dias).toEqual(['2026-10-02']);
+    expect(cuerpo.origen.campana).toBe('q1zyfqm2');
+  });
+
+  it('después de registrar ofrece abrir el chat del bot con el mensaje ya escrito', async () => {
+    vi.stubGlobal('fetch', responder());
+    pintar();
+    iniciarRegistro(config);
+    document.querySelector<HTMLInputElement>('input[name="turno"]')!.checked = true;
+    (document.getElementById('renaser-consentimiento') as HTMLInputElement).checked = true;
+
+    document.getElementById('fin')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    const enlace = document.querySelector<HTMLAnchorElement>('.renaser-whatsapp');
+    expect(enlace?.href).toBe(
+      'https://wa.me/51928439930?text=' +
+        encodeURIComponent('Hola, ya me registré, quiero mi entrada (ar-cusco) (c:q1zyfqm2)'),
+    );
+    expect(enlace?.textContent).toBe('Recibir mi entrada por WhatsApp');
+  });
+
+  it('sin sesión elegida no registra y lo dice', async () => {
+    const fetch = responder();
+    vi.stubGlobal('fetch', fetch);
+    pintar();
+    iniciarRegistro(config);
+    (document.getElementById('renaser-consentimiento') as HTMLInputElement).checked = true;
+
+    document.getElementById('fin')!.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(document.querySelector('.renaser-aviso')?.textContent).toContain('Elige la sesión');
+  });
+
+  it('corta el envío del guion de diseño a Google Sheets y deja pasar el resto', async () => {
+    const fetch = responder();
+    vi.stubGlobal('fetch', fetch);
+    pintar();
+    iniciarRegistro(config);
+
+    const respuesta = await window.fetch('https://script.google.com/macros/s/AKfy/exec', { method: 'POST' });
+    expect(respuesta.status).toBe(204);
+    expect(fetch).not.toHaveBeenCalled();
+
+    await window.fetch('https://fonts.example/a.css');
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it('en la vista previa no sale ningún envío, ni siquiera los de diseño', async () => {
+    const fetch = responder();
+    vi.stubGlobal('fetch', fetch);
+    pintar();
+    iniciarRegistro({ ...config, modo: 'vista-previa' });
+
+    await window.fetch('https://cualquier.sitio/x');
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

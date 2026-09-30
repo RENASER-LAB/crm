@@ -33,7 +33,7 @@ class LectorLandingTest {
                 "Dirige tu Vida — Viernes 18 de septiembre",
                 "Poder Creador — Sábado 19 de septiembre");
         assertThat(leida.tieneFormulario()).isTrue();
-        assertThat(leida.camposFaltantes()).isEmpty();
+        assertThat(leida.formulario().faltantes(false)).isEmpty();
         assertThat(leida.listaParaRegistro()).isTrue();
     }
 
@@ -43,7 +43,7 @@ class LectorLandingTest {
         LandingLeida leida = lector.leer("<html><body><h1>Jueves 17</h1></body></html>");
 
         assertThat(leida.tieneFormulario()).isFalse();
-        assertThat(leida.camposFaltantes()).contains("fullname", "session");
+        assertThat(leida.formulario().faltantes(false)).contains("formulario", "sesión (fecha)");
         assertThat(leida.listaParaRegistro()).isFalse();
     }
 

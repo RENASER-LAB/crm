@@ -102,6 +102,12 @@ public class Hallazgo extends EntidadBase {
         if (estado != Estado.ABIERTO) {
             throw new OperacionNoPermitidaException("El hallazgo ya no está abierto");
         }
+        // Un formulario sin conectar no es una opinión que se pueda discutir: aprobarlo publica una
+        // landing que no registra a nadie en el CRM. Se corrige subiendo otra versión.
+        if (tipo == Tipo.FORMULARIO_INCOMPLETO) {
+            throw new OperacionNoPermitidaException("El formulario sin conectar no se puede descartar: "
+                    + "sin esos campos la landing no registra a nadie en el CRM. Sube una versión corregida");
+        }
         this.estado = Estado.DESCARTADO;
         this.motivoDescarte = limpio;
         this.descartadoPor = actor;

@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.campanas.web;
 
 import com.renaser.crm.renaser_crm.campanas.aplicacion.Aprobacion;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.ArreglosDeHtml;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ConsultasCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DescarteDeHallazgos;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
@@ -59,13 +60,16 @@ public class VariantesAdminController {
     private final ConsultasCampanas consultas;
     private final DescarteDeHallazgos descartes;
     private final Aprobacion aprobacion;
+    private final ArreglosDeHtml arreglos;
 
     public VariantesAdminController(GestionVariantes variantes, ConsultasCampanas consultas,
-                                    DescarteDeHallazgos descartes, Aprobacion aprobacion) {
+                                    DescarteDeHallazgos descartes, Aprobacion aprobacion,
+                                    ArreglosDeHtml arreglos) {
         this.variantes = variantes;
         this.consultas = consultas;
         this.descartes = descartes;
         this.aprobacion = aprobacion;
+        this.arreglos = arreglos;
     }
 
     @GetMapping("/variantes/{varianteId}")
@@ -129,7 +133,23 @@ public class VariantesAdminController {
         var h = descartes.descartar(hallazgoId, peticion == null ? null : peticion.motivo());
         return new ConsultasCampanas.HallazgoVista(h.getId(), h.getTipo().name(), h.getSeveridad().name(),
                 h.getOrigen().name(), h.getFragmento(), h.getEsperado(), h.getSugerencia(), h.getEstado().name(),
-                h.getMotivoDescarte());
+                h.getMotivoDescarte(), false, List.of());
+    }
+
+    /**
+     * «Arreglar»: cambia en el HTML el texto de cada hallazgo por el elegido y sube el resultado como
+     * versión nueva, que se revisa sola. Devuelve qué se aplicó y la variante ya con la versión nueva.
+     */
+    @PostMapping("/variantes/{varianteId}/arreglos")
+    public Arreglado arreglar(@PathVariable UUID varianteId, @RequestBody Arreglos peticion) {
+        var resultado = arreglos.arreglar(varianteId, peticion == null ? null : peticion.cambios());
+        return new Arreglado(resultado, consultas.variante(varianteId));
+    }
+
+    public record Arreglos(List<ArreglosDeHtml.Cambio> cambios) {
+    }
+
+    public record Arreglado(ArreglosDeHtml.Resultado resultado, ConsultasCampanas.VarianteDetalle variante) {
     }
 
     @PutMapping("/variantes/{varianteId}/mapeo")

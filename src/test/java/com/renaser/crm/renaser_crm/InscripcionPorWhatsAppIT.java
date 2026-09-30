@@ -88,6 +88,28 @@ class InscripcionPorWhatsAppIT extends PruebaDeIntegracion {
         assertThat(pendientes()).isZero();
     }
 
+    /**
+     * El botón «Recibir mi entrada por WhatsApp» de la landing: quien ya se registró pide su entrada
+     * y la recibe, aunque el evento no tenga activada la inscripción por chat (esa opción es para
+     * inscribir a gente nueva, no para entregar entradas).
+     */
+    @Test
+    void quienYaSeRegistroRecibeSuEntradaAunqueElEventoNoInscribaPorChat() {
+        inscribirPorChat();
+        UUID id = asistentes.findByTelefonoNormalizado(TELEFONO).getFirst().getId();
+        evento.permitirInscripcionPorWhatsApp(false);
+        eventos.save(evento);
+
+        Respuesta r = inscripcion.atender(TELEFONO,
+                "Hola, ya me registré, quiero mi entrada (alto-rendimiento-26) (c:q1zyfqm2)").orElseThrow();
+
+        assertThat(r.texto()).contains("Hola de nuevo").contains("entrada otra vez");
+        assertThat(qrParaYa(id)).isEqualTo(2);
+        assertThat(asistentes.findById(id).orElseThrow().getEstado()).isEqualTo(Estado.CONFIRMADO);
+        // Alguien que no está inscrito no se inscribe por aquí: sigue apagado para gente nueva.
+        assertThat(inscripcion.atender("+51944555666", "Hola, quiero mi entrada (alto-rendimiento-26)")).isEmpty();
+    }
+
     @Test
     void siLaApaganAMitadLaInscripcionPendienteSeCorta() {
         inscripcion.atender(TELEFONO, ENLACE);

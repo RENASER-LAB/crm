@@ -162,7 +162,41 @@ paths:
     parameters: [{ name: hallazgoId, in: path, required: true, schema: { type: string, format: uuid } }]
     post:
       requestBody: { required: true, content: { application/json: { schema: { type: object, required: [motivo], properties: { motivo: { type: string, minLength: 5, maxLength: 500 } } } } } }
-      responses: { '200': { description: OK }, '409': { description: Ya no está abierto } }
+      responses: { '200': { description: OK }, '409': { description: 'Ya no está abierto, o es FORMULARIO_INCOMPLETO (no se descarta: se corrige el HTML)' } }
+  /api/admin/variantes/{varianteId}/arreglos:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    post:
+      summary: '«Arreglar»: cambia en el HTML vigente el texto de cada hallazgo y sube el resultado como versión nueva, que se revisa sola'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [cambios]
+              properties:
+                cambios:
+                  type: array
+                  minItems: 1
+                  items: { type: object, required: [hallazgoId, por], properties: { hallazgoId: { type: string, format: uuid }, por: { type: string, minLength: 1, maxLength: 200 } } }
+      responses:
+        '200':
+          description: 'resultado (versión vigente, aplicados, noEncontrados) y la variante ya con la versión nueva'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  resultado:
+                    type: object
+                    properties:
+                      version: { type: integer }
+                      sinCambios: { type: boolean, description: 'Ningún fragmento estaba tal cual en el HTML: no se creó versión' }
+                      aplicados: { type: array, items: { type: string, format: uuid } }
+                      noEncontrados: { type: array, items: { type: string, format: uuid } }
+                  variante: { type: object }
+        '400': { description: Sin cambios o texto vacío / de más de 200 caracteres }
+        '409': { description: 'Hallazgo no abierto en la revisión vigente, o de un tipo que no se arregla con texto' }
   /api/admin/variantes/{varianteId}/mapeo:
     parameters: [{ $ref: '#/components/parameters/VarianteId' }]
     put:
@@ -371,6 +405,11 @@ components:
         sugerencia: { type: string }
         estado: { type: string, enum: [ABIERTO, DESCARTADO, RESUELTO] }
         motivoDescarte: { type: string, nullable: true }
+        arreglable: { type: boolean, description: 'Abierto y de un tipo que se arregla cambiando el texto (botón «Arreglar»)' }
+        propuestas:
+          type: array
+          description: 'Textos listos para el arreglo: la sugerencia si lleva a un día del evento y uno por día del evento, en el estilo del original'
+          items: { type: object, properties: { texto: { type: string }, etiqueta: { type: string } } }
     OpcionMapeo:
       type: object
       required: [etiqueta]

@@ -169,6 +169,11 @@ renaser:
     api-base: ${RENASER_CAMPANAS_API_BASE:http://localhost:8080}
     # Ruta del bot por campaña, enlaces (c:…) y búsqueda de origen. Apagado: el bot de siempre.
     bot: ${RENASER_CAMPANAS_BOT:false}
+    # Botón «Recibir mi entrada por WhatsApp» del HTML final: abre el chat del bot con
+    # «<saludo> (<slug>) (c:<código>)». El (slug) entrega la entrada y confirma (InscripcionPorWhatsApp).
+    whatsapp:
+      numero: ${RENASER_CAMPANAS_WHATSAPP_NUMERO:51928439930}
+      saludo: ${RENASER_CAMPANAS_WHATSAPP_SALUDO:Hola, ya me registré, quiero mi entrada}
 
   agente:
     # fake | http

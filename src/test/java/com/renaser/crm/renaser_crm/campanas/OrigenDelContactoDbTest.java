@@ -23,7 +23,7 @@ class OrigenDelContactoDbTest {
         JdbcClient jdbc = mock(JdbcClient.class);
         TelefonoNormalizador normalizador = mock(TelefonoNormalizador.class);
         CampanasProperties apagado = new CampanasProperties(null, null, null, null, null, null, null, null, false,
-                null, null);
+                null, null, null);
         OrigenDelContactoDb origenes = new OrigenDelContactoDb(jdbc, apagado, normalizador, Clock.systemUTC(),
                 ZoneId.of("America/Lima"));
 

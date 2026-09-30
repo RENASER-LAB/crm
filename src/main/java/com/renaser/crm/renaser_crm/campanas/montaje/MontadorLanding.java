@@ -1,5 +1,7 @@
 package com.renaser.crm.renaser_crm.campanas.montaje;
 
+import com.renaser.crm.renaser_crm.campanas.revision.FormularioDetectado;
+import com.renaser.crm.renaser_crm.campanas.revision.LectorLanding;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
@@ -42,7 +44,14 @@ public class MontadorLanding {
 
     /** Lo que no depende de la landing: sale de {@code renaser.campanas.*} y {@code renaser.correo.base-entrada}. */
     public record Config(String apiBase, String baseEntrada, String consentimientoVersion,
-                         String consentimientoTexto, String prefijoPais) {
+                         String consentimientoTexto, String prefijoPais, String whatsappNumero,
+                         String whatsappSaludo) {
+
+        /** Sin botón de WhatsApp. */
+        public Config(String apiBase, String baseEntrada, String consentimientoVersion,
+                      String consentimientoTexto, String prefijoPais) {
+            this(apiBase, baseEntrada, consentimientoVersion, consentimientoTexto, prefijoPais, null, null);
+        }
     }
 
     /**
@@ -68,10 +77,12 @@ public class MontadorLanding {
 
     private final GuionRegistro guiones;
     private final ObjectMapper json;
+    private final LectorLanding lector;
 
-    public MontadorLanding(GuionRegistro guiones, ObjectMapper json) {
+    public MontadorLanding(GuionRegistro guiones, ObjectMapper json, LectorLanding lector) {
         this.guiones = guiones;
         this.json = json;
+        this.lector = lector;
     }
 
     public String montar(Entrada entrada) {
@@ -179,7 +190,40 @@ public class MontadorLanding {
         campana.put("version", entrada.version());
         config.put("campana", campana);
         config.put("modo", entrada.modo().valor);
+        config.put("formulario", formularioJson(lector.formulario(entrada.html())));
+        if (c.whatsappNumero() != null && !c.whatsappNumero().isBlank()) {
+            // El mensaje lo compone registro.js con el evento de la sesión elegida: en una landing de
+            // varios días cada uno es un evento distinto.
+            Map<String, Object> whatsapp = new LinkedHashMap<>();
+            whatsapp.put("numero", c.whatsappNumero());
+            whatsapp.put("saludo", c.whatsappSaludo());
+            config.put("whatsapp", whatsapp);
+        }
         return json.writeValueAsString(config);
+    }
+
+    /**
+     * Qué campo es cada dato, como selectores de documento. registro.js ya no busca {@code #phone}
+     * a ciegas: diseño entrega su HTML tal cual. Sale del mismo HTML en cada montaje, así que el
+     * HTML final sigue siendo reproducible byte a byte.
+     */
+    private static Map<String, Object> formularioJson(FormularioDetectado f) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("formulario", f.formulario());
+        m.put("nombre", f.nombre());
+        m.put("apellido", f.apellido());
+        m.put("correo", f.correo());
+        m.put("telefono", f.telefono());
+        if (f.sesion() != null) {
+            Map<String, Object> s = new LinkedHashMap<>();
+            s.put("tipo", f.sesion().tipo());
+            s.put("selector", f.sesion().selector());
+            m.put("sesion", s);
+        } else {
+            m.put("sesion", null);
+        }
+        m.put("envio", f.envio());
+        return m;
     }
 
     /**

@@ -6,6 +6,7 @@ import com.renaser.crm.renaser_crm.campanas.dominio.Hallazgo;
 import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
 import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
+import com.renaser.crm.renaser_crm.campanas.revision.PropuestasDeArreglo;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -52,8 +53,13 @@ public class ConsultasCampanas {
     public record RevisionVista(String estado, int version, String motor, String error, List<HallazgoVista> hallazgos) {
     }
 
+    /**
+     * @param arreglable  se arregla cambiando el texto del fragmento (botón «Arreglar»)
+     * @param propuestas  textos listos para ese cambio; vacío si hay que escribirlo a mano
+     */
     public record HallazgoVista(UUID id, String tipo, String severidad, String origen, String fragmento,
-                                String esperado, String sugerencia, String estado, String motivoDescarte) {
+                                String esperado, String sugerencia, String estado, String motivoDescarte,
+                                boolean arreglable, List<PropuestasDeArreglo.Propuesta> propuestas) {
     }
 
     public record DiaVista(UUID id, LocalDate fecha, String inicio) {
@@ -65,15 +71,18 @@ public class ConsultasCampanas {
     private final EventosDeCampanas eventos;
     private final ConfigDelRegistro registro;
     private final JdbcClient jdbc;
+    private final PropuestasDeArreglo propuestas;
 
     public ConsultasCampanas(CampanaRepository campanas, VarianteRepository variantes, Situaciones situaciones,
-                             EventosDeCampanas eventos, ConfigDelRegistro registro, JdbcClient jdbc) {
+                             EventosDeCampanas eventos, ConfigDelRegistro registro, JdbcClient jdbc,
+                             PropuestasDeArreglo propuestas) {
         this.campanas = campanas;
         this.variantes = variantes;
         this.situaciones = situaciones;
         this.eventos = eventos;
         this.registro = registro;
         this.jdbc = jdbc;
+        this.propuestas = propuestas;
     }
 
     @Transactional(readOnly = true)
@@ -105,7 +114,7 @@ public class ConsultasCampanas {
                         .toList(),
                 s.revision() == null ? null : new RevisionVista(s.estadoRevision(), s.vigente().orElseThrow().getNumero(),
                         s.revision().getMotor(), s.revision().getError(),
-                        s.hallazgos().stream().map(ConsultasCampanas::hallazgo).toList()),
+                        s.hallazgos().stream().map(h -> hallazgo(h, s.evento())).toList()),
                 s.opciones(), s.mapeo(),
                 s.evento().dias().stream()
                         .map(d -> new DiaVista(d.id(), d.fecha(), d.inicio() == null ? null : d.inicio().toString()))
@@ -132,8 +141,12 @@ public class ConsultasCampanas {
                 .param("c", campanaId).query(Integer.class).single();
     }
 
-    private static HallazgoVista hallazgo(Hallazgo h) {
+    private HallazgoVista hallazgo(Hallazgo h, DatosEvento evento) {
+        boolean abierto = h.getEstado() == Hallazgo.Estado.ABIERTO;
+        boolean arreglable = abierto && PropuestasDeArreglo.arreglable(h.getTipo());
         return new HallazgoVista(h.getId(), h.getTipo().name(), h.getSeveridad().name(), h.getOrigen().name(),
-                h.getFragmento(), h.getEsperado(), h.getSugerencia(), h.getEstado().name(), h.getMotivoDescarte());
+                h.getFragmento(), h.getEsperado(), h.getSugerencia(), h.getEstado().name(), h.getMotivoDescarte(),
+                arreglable, arreglable ? propuestas.de(h.getTipo(), h.getFragmento(), h.getSugerencia(), evento)
+                        : List.of());
     }
 }

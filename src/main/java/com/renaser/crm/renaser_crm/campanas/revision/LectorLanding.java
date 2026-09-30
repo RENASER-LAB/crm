@@ -13,8 +13,8 @@ import org.jsoup.select.NodeVisitor;
 import org.springframework.stereotype.Component;
 
 /**
- * Lee un HTML de diseño con jsoup <b>solo para mirar</b>: texto visible, selector de sesión y campos
- * del formulario. Nunca devuelve HTML: el que se sirve es el original con inyecciones de texto
+ * Lee un HTML de diseño con jsoup <b>solo para mirar</b>: texto visible y el formulario de registro
+ * ({@link DetectorCampos}), con sus opciones de sesión. Nunca devuelve HTML: el que se sirve es el original con inyecciones de texto
  * ({@code MontadorLanding}), para no reformatear lo que entregó diseño.
  *
  * <p>El texto se corta por bloques y no por nodos: «Mié. <b>16</b>» es un solo fragmento, que es
@@ -23,17 +23,19 @@ import org.springframework.stereotype.Component;
 @Component
 public class LectorLanding {
 
-    /** Los campos que busca {@code crm-ui/src/landing/registro.ts}. */
-    static final List<String> CAMPOS = List.of("fullname", "email", "phone", "session");
-
     private static final Set<String> INVISIBLES = Set.of("script", "style", "noscript", "template", "svg", "head");
     private static final int MAX_FRAGMENTO = 600;
     private static final int MAX_FRAGMENTOS = 400;
 
+    /** Solo el formulario: lo que el montaje necesita para decirle a {@code registro.js} qué es cada campo. */
+    public FormularioDetectado formulario(String html) {
+        return DetectorCampos.detectar(Jsoup.parse(html));
+    }
+
     public LandingLeida leer(String html) {
         Document doc = Jsoup.parse(html);
-        return new LandingLeida(fragmentos(doc), opciones(doc), doc.selectFirst("form") != null,
-                CAMPOS.stream().filter(id -> doc.getElementById(id) == null).toList());
+        FormularioDetectado formulario = DetectorCampos.detectar(doc);
+        return new LandingLeida(fragmentos(doc), formulario.opciones(), formulario);
     }
 
     private static List<LandingLeida.Fragmento> fragmentos(Document doc) {
@@ -78,17 +80,5 @@ public class LectorLanding {
             }
         }
         return false;
-    }
-
-    /** Solo {@code select#session}: es el único que {@code registro.ts} sabe leer. */
-    private static List<String> opciones(Document doc) {
-        Element select = doc.selectFirst("select#session");
-        if (select == null) {
-            return List.of();
-        }
-        return select.select("option").stream()
-                .map(o -> o.text().strip())
-                .filter(t -> !t.isEmpty() && !t.toLowerCase().startsWith("selecciona"))
-                .toList();
     }
 }

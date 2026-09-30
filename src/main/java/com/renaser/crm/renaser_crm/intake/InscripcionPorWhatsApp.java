@@ -169,7 +169,17 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
         }
         Instant ahora = reloj.instant();
 
-        Optional<Evento> pedido = eventoDelEnlace(texto);
+        Optional<Evento> pedido = eventoDelEnlace(texto, Evento::isInscripcionWhatsapp);
+        if (pedido.isEmpty()) {
+            // Pedir su entrada ya inscrita (p. ej. el botón de WhatsApp de la landing) no es
+            // inscribirse por chat: se le entrega aunque el evento no tenga activada esa opción.
+            Optional<Evento> suyo = eventoDelEnlace(texto, e -> true);
+            Optional<Asistente> inscrita = suyo.flatMap(e -> asistentes.findByTelefonoNormalizadoAndEventoId(telefono, e.getId()))
+                    .filter(a -> a.getEstado() != Estado.BAJA);
+            if (inscrita.isPresent()) {
+                return Optional.of(yaInscrita(inscrita.get(), suyo.get()));
+            }
+        }
         if (pedido.isPresent()) {
             Origen suyo = origen != null && origen.campanaId() != null && jdbc != null
                     && pedido.get().getId().equals(origen.eventoId()) ? origen : null;
@@ -389,18 +399,18 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
      * Un evento con la inscripción por WhatsApp activada, por su slug en el texto del enlace. Sin
      * slug, o si el evento no la tiene activada, no es de este flujo.
      */
-    private Optional<Evento> eventoDelEnlace(String texto) {
+    private Optional<Evento> eventoDelEnlace(String texto, java.util.function.Predicate<Evento> vale) {
         String minusculas = texto.toLowerCase(Locale.ROOT);
         Matcher entre = ENTRE_PARENTESIS.matcher(minusculas);
         while (entre.find()) {
-            Optional<Evento> evento = eventos.findBySlug(entre.group(1)).filter(Evento::isInscripcionWhatsapp);
+            Optional<Evento> evento = eventos.findBySlug(entre.group(1)).filter(vale);
             if (evento.isPresent()) {
                 return evento;
             }
         }
         Matcher suelto = SLUG_SUELTO.matcher(minusculas);
         while (suelto.find()) {
-            Optional<Evento> evento = eventos.findBySlug(suelto.group()).filter(Evento::isInscripcionWhatsapp);
+            Optional<Evento> evento = eventos.findBySlug(suelto.group()).filter(vale);
             if (evento.isPresent()) {
                 return evento;
             }
