@@ -81,7 +81,8 @@ import { GuiaVariante } from './guia-variante';
 
         <section class="card seccion" id="paso-aprobar">
           <p class="paso-num">Paso 3 · y la descarga del HTML final</p>
-          <app-aprobar [variante]="v" [diaCampana]="campana()?.diaEventoId ?? null" (cambio)="recargar()" />
+          <app-aprobar [variante]="v" [diaCampana]="campana()?.diaEventoId ?? null" [evento]="eventoDeCampana()"
+                       (cambio)="recargar()" />
         </section>
       }
 
@@ -221,6 +222,10 @@ export class VarianteDetallePage {
   protected readonly confirmandoArchivar = signal(false);
   protected readonly avisoMas = signal<{ texto: string; malo: boolean } | null>(null);
   protected readonly eventos = signal<EventoAdminResumen[]>([]);
+  protected readonly eventoDeCampana = computed(() => {
+    const id = this.campana()?.eventoId;
+    return this.eventos().find((e) => e.id === id) ?? null;
+  });
   protected readonly eventoDestino = signal('');
   protected readonly destinos = signal<Campana[]>([]);
   protected readonly campanaDestino = signal('');

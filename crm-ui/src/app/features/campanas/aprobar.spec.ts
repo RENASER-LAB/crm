@@ -82,7 +82,11 @@ describe('Aprobar', () => {
     const { el } = pintar(varianteDePrueba({ versionVigente: 3, versionAprobada: 2 }));
     expect(el.textContent).toContain('Descargar HTML final (v2)');
     expect(el.textContent).toContain('La descarga sigue siendo la v2 hasta que apruebes la v3');
-    expect(el.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('https://crm.renaser.pe/api/intake');
+    expect(el.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('POST https://crm.renaser.pe/api/intake');
+    // Registro vinculado: cada opción del formulario dice a qué día del evento registra.
+    const destinos = [...el.querySelectorAll('.destinos li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
+    expect(destinos.length).toBe(2);
+    expect(destinos[0]).toMatch(/^«Miércoles 16»→mié, 16 set/);
     expect(el.textContent).toContain(RECORDATORIO_CORS);
   });
 

@@ -113,13 +113,34 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
             {{ descargando() ? 'Preparando…' : 'Descargar HTML final (v' + v.versionAprobada + ')' }}</button>
         </span>
         @if (endpoint(); as ep) {
-          <label class="campo">
-            <span class="etiqueta">Endpoint de registro que lleva dentro</span>
-            <span class="copiar">
-              <input readonly [value]="ep" aria-label="Endpoint de registro" />
-              <button type="button" (click)="copiar(ep)">Copiar</button>
-            </span>
-          </label>
+          <!-- Lo que el HTML final trae dentro, a la vista: a qué evento y a qué día registra cada
+               opción. Antes solo se veía la URL genérica y parecía que faltaba el endpoint del evento. -->
+          <div class="vinculo" aria-labelledby="t-vinculo">
+            <h3 id="t-vinculo">Registro vinculado</h3>
+            <dl>
+              @if (evento(); as e) {
+                <dt>Evento del CRM</dt>
+                <dd><strong>{{ e.nombre }}</strong> · <code>{{ e.slug }}</code></dd>
+              }
+              <dt>Endpoint</dt>
+              <dd class="copiar">
+                <input readonly [value]="'POST ' + ep" aria-label="Endpoint de registro" />
+                <button type="button" (click)="copiar(ep)">Copiar</button>
+              </dd>
+              <dt>Cada opción registra en</dt>
+              <dd>
+                <ul class="destinos">
+                  @for (d of destinos(); track d.etiqueta) {
+                    <li><span>«{{ d.etiqueta }}»</span> <span aria-hidden="true">→</span> <strong>{{ d.dia }}</strong></li>
+                  } @empty {
+                    <li class="muted">Sin opciones confirmadas.</li>
+                  }
+                </ul>
+              </dd>
+              <dt>Atribución</dt>
+              <dd>código <code>{{ v.codigo }}</code> · versión {{ v.versionAprobada }} · más las UTM del anuncio</dd>
+            </dl>
+          </div>
         }
         <p class="caja aviso">{{ cors() }}</p>
       </div>
@@ -130,6 +151,16 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
   styles: `
     :host { display: flex; flex-direction: column; gap: var(--e-3); }
     .bloque { display: flex; flex-direction: column; gap: var(--e-2); }
+    .vinculo { padding: var(--e-3) var(--e-4); border: 1px solid var(--borde); border-radius: var(--r-md); background: var(--superficie-2); }
+    .vinculo h3 { margin: 0 0 var(--e-2); font-size: 0.9375rem; }
+    .vinculo dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--e-2) var(--e-3); margin: 0; font-size: 0.875rem; }
+    .vinculo dt { color: var(--texto-sec); font-weight: 600; }
+    .vinculo dd { margin: 0; min-width: 0; }
+    .vinculo dd.copiar { display: flex; gap: var(--e-2); }
+    .vinculo dd.copiar input { flex: 1; min-width: 0; font-family: var(--mono, monospace); font-size: 0.8125rem; }
+    .destinos { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.2rem; }
+    .destinos li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; }
+    @media (max-width: 640px) { .vinculo dl { grid-template-columns: 1fr; gap: 0.15rem; } .vinculo dt { margin-top: var(--e-2); } }
     .mapeo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-2); }
     .mapeo li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); padding-bottom: var(--e-2); border-bottom: 1px dashed var(--borde); }
     .opcion { flex: 1 1 12rem; font-weight: 600; overflow-wrap: anywhere; }
@@ -145,6 +176,8 @@ export class Aprobar {
   readonly variante = input.required<VarianteDetalle>();
   /** El día al que está atada la campaña, o `null`. */
   readonly diaCampana = input<string | null>(null);
+  /** El evento de la campaña, para decir a cuál registra el HTML final. */
+  readonly evento = input<{ nombre: string; slug: string } | null>(null);
   readonly cambio = output<void>();
 
   protected readonly llano = motivoLlano;
@@ -191,6 +224,18 @@ export class Aprobar {
   protected dia(d: DiaEventoCampana): string {
     return `${formatoDia(d.fecha)} · ${d.inicio}`;
   }
+
+  /** Opción del formulario → día del evento, tal como lo lleva el HTML final. */
+  protected readonly destinos = computed(() => {
+    const v = this.variante();
+    if (!v.opciones.length) {
+      const d = this.diaCampana();
+      return d ? [{ etiqueta: 'Formulario sin selector', dia: this.diaDeId(d) }] : [];
+    }
+    return v.mapeo
+      .filter((m) => m.confirmado && m.diaEventoId)
+      .map((m) => ({ etiqueta: m.etiqueta, dia: this.diaDeId(m.diaEventoId!) }));
+  });
 
   protected diaDeId(id: string): string {
     const d = this.variante().diasEvento.find((x) => x.id === id);
