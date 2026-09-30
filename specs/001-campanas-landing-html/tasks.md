@@ -95,15 +95,15 @@ tres carriles.
   `R/application.yaml`, `spring.servlet.multipart.max-file-size`/`max-request-size: 6MB`
 - [ ] T015 [US1] [BE] `T/campanas/VariantesAdminControllerTest.java`: crear campaña con día ajeno
   → 422; subir → sin cambios → v2 → historial; 413 y 415; duplicar a otra campaña
-- [ ] T016 [P] [US1] [UI] `crm-ui/tools/construir-guion.mjs` → `public/landing/registro.js` +
+- [x] T016 [P] [US1] [UI] `crm-ui/tools/construir-guion.mjs` → `public/landing/registro.js` +
   `registro.css` (los ESTILOS se mueven a `crm-ui/src/landing/estilos.css`, que comparte con
   `construir-landing.mjs`). Script `"landing:guion"`, encadenado desde `"landing"`, y `Dockerfile`
   lo ejecuta antes de `npm run build`
-- [ ] T017 [P] [US1] [UI] `crm-ui/src/landing/registro.ts`: `campana?: {codigo, version}` y
+- [x] T017 [P] [US1] [UI] `crm-ui/src/landing/registro.ts`: `campana?: {codigo, version}` y
   `modo?: 'final' | 'vista-previa'` (sin POST y con un aviso). Envía `origen.campana`,
   `campana_version`, `utm_campaign` y `utm_content`. Se actualiza `registro.spec.ts`
-- [ ] T018 [P] [US1] [UI] Cliente `UI/core/campanas/campanas-api.ts` con los tipos del contrato
-- [ ] T019 [US1] [UI] `UI/features/campanas/`:
+- [x] T018 [P] [US1] [UI] Cliente `UI/core/campanas/campanas-api.ts` con los tipos del contrato
+- [x] T019 [US1] [UI] `UI/features/campanas/`:
   - `campanas-evento.ts`: pestaña «Campañas» en el editor del evento; campañas con su día y sus
     variantes; crear, editar y archivar;
   - `variante-detalle.ts`: subir por arrastre, historial, duplicar;
@@ -111,7 +111,7 @@ tres carriles.
     `allow-same-origin`, a 1280 px escalado y a 390 px.
 
   Rutas `eventos/:id/campanas` y `variantes/:id` en `UI/app.routes.ts`
-- [ ] T020 [US1] [UI] `vista-previa.spec.ts`: el sandbox no incluye `allow-same-origin`
+- [x] T020 [US1] [UI] `vista-previa.spec.ts`: el sandbox no incluye `allow-same-origin`
 
 ## Phase 4: US2 — Revisión que bloquea (P1)
 
@@ -141,7 +141,7 @@ tres carriles.
 - [ ] T028 [US2] [BE] `T/campanas/RevisorLandingTest.java`: bloqueo, descarte con motivo, IA
   caída → `NO_DISPONIBLE`, huella cambiada → `DESACTUALIZADA`, fragmento de la IA inventado →
   fuera, aviso `OFRECE_OTROS_DIAS` que no bloquea
-- [ ] T029 [US2] [UI] `UI/features/campanas/hallazgos.ts`: fragmento → esperado → sugerencia
+- [x] T029 [US2] [UI] `UI/features/campanas/hallazgos.ts`: fragmento → esperado → sugerencia
   (copiar), descartar con motivo obligatorio, estado derivado como chip, sondeo cada 3 s mientras
   está `EN_CURSO` y «Relanzar revisión»
 
@@ -163,7 +163,7 @@ tres carriles.
 - [ ] T032 [US3] [BE] `T/campanas/AprobacionTest.java`: cada motivo de bloqueo; con el agente
   caído exige confirmación; dos descargas iguales byte a byte; v3 subida sin aprobar → la
   descarga sigue siendo la v2
-- [ ] T033 [US3] [UI] `UI/features/campanas/aprobar.ts`: tabla del mapeo (desplegable de días y
+- [x] T033 [US3] [UI] `UI/features/campanas/aprobar.ts`: tabla del mapeo (desplegable de días y
   confianza), motivos del 409 en lenguaje llano, casilla «Revisé las fechas a mano» solo si
   `NO_DISPONIBLE`, botón «Aprobar» y «Descargar HTML final», endpoint con botón copiar y el
   recordatorio de CORS
@@ -237,13 +237,13 @@ tres carriles.
 
 ### Consola (carril UI)
 
-- [ ] T046 [US4] [UI] Enlace de WhatsApp en campaña y variante (saludo editable +
+- [x] T046 [US4] [UI] Enlace de WhatsApp en campaña y variante (saludo editable +
   `(c:código)`, usando `UI/shared/whatsapp.ts`, con botones copiar y QR), el aviso «el evento no
   tiene inscripción por WhatsApp» y el embudo por campaña y variante
-- [ ] T047 [US4] [UI] Ruta del bot de la campaña: `UI/features/bot/` gana un selector
+- [x] T047 [US4] [UI] Ruta del bot de la campaña: `UI/features/bot/` gana un selector
   «Evento | Campaña» que reutiliza el editor de respuestas y `flujos-evento.ts` con `campanaId`;
   en la campaña, «Copiar la ruta del evento» y el interruptor «Ruta activa»
-- [ ] T048 [US4] [UI] Ficha 360: bloque «Origen» con campaña, variante, versión, UTM y canal
+- [x] T048 [US4] [UI] Ficha 360: bloque «Origen» con campaña, variante, versión, UTM y canal
 
 ## Phase 7: Polish (el orquestador, tras fusionar los carriles)
 
