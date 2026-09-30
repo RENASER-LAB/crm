@@ -1,0 +1,266 @@
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Aprobacion,
+  AprobacionBloqueada,
+  CampanasApi,
+  DiaEventoCampana,
+  MotivoBloqueo,
+  OpcionMapeo,
+  VarianteDetalle,
+  guardarArchivo,
+  motivoLlano,
+  motivosPendientes,
+} from '../../core/campanas/campanas-api';
+import { errorLegible } from '../../core/eventos/gestion-eventos';
+import { formatoDia } from '../../shared/fechas';
+
+export const RECORDATORIO_CORS =
+  'Antes de enlazarlo en Meta, pide que añadan el dominio donde publiques este HTML a los orígenes ' +
+  'permitidos del CRM (CORS_ORIGENES). Si no, el navegador bloquea el registro.';
+
+/** El mapeo que se edita: el guardado, completado con las opciones del HTML vigente. */
+export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): OpcionMapeo[] {
+  return v.opciones.map(
+    (etiqueta) => v.mapeo.find((m) => m.etiqueta === etiqueta) ?? { etiqueta, diaEventoId: null, confirmado: false, confianza: null },
+  );
+}
+
+/**
+ * Aprobar y entregar el HTML final (US3).
+ *
+ * 1. **A qué día va cada opción** del selector de sesión del HTML. El CRM lo propone (con su
+ *    confianza) y una persona lo confirma. Sin selector, todos van al día de la campaña.
+ * 2. **Aprobar**: se deshabilita mientras falte algo, y dice qué en lenguaje llano. Si la IA no
+ *    estuvo, pide «Revisé las fechas a mano». El servidor vuelve a comprobarlo (409 con motivos).
+ * 3. **Entregar**: descargar el HTML final (el nombre lo pone el servidor), el endpoint que lleva
+ *    dentro con botón copiar y el recordatorio de CORS.
+ */
+@Component({
+  selector: 'app-aprobar',
+  template: `
+    @let v = variante();
+    <h2>Aprobar y descargar</h2>
+
+    <!-- 1. Mapeo -->
+    @if (v.opciones.length) {
+      <div class="bloque">
+        <h3>¿A qué día del evento va cada opción del formulario?</h3>
+        <p class="ayuda">El CRM lo propone leyendo la fecha de cada opción. Revísalo y confírmalo.</p>
+        <ul class="mapeo">
+          @for (m of mapeo(); track m.etiqueta; let i = $index) {
+            <li>
+              <span class="opcion">«{{ m.etiqueta }}»</span>
+              <select [attr.aria-label]="'Día para ' + m.etiqueta" (change)="elegirDia(i, valor($event))">
+                <option value="" [selected]="!m.diaEventoId">Elige el día…</option>
+                @for (d of v.diasEvento; track d.id) {
+                  <option [value]="d.id" [selected]="d.id === m.diaEventoId">{{ dia(d) }}</option>
+                }
+              </select>
+              <small class="muted">
+                @if (m.confirmado) { Confirmado }
+                @else if (m.confianza !== null) { Propuesto ({{ porcentaje(m.confianza) }}) }
+                @else { Sin proponer }
+              </small>
+              @if (diaCampana() && m.diaEventoId && m.diaEventoId !== diaCampana()) {
+                <small class="muted otro-dia">Otro día: quien lo elija se registra ese día, atribuido a esta campaña.</small>
+              }
+            </li>
+          }
+        </ul>
+        <span class="acciones">
+          <button type="button" (click)="confirmarMapeo()" [disabled]="!mapeoListo() || guardandoMapeo() || !mapeoCambiado()">
+            {{ guardandoMapeo() ? 'Guardando…' : 'Confirmar días' }}</button>
+        </span>
+      </div>
+    } @else if (v.versionVigente) {
+      <p class="caja" [class.aviso]="!diaCampana()">
+        @if (diaCampana(); as d) { Este HTML no tiene selector de sesión: todos se registran el {{ diaDeId(d) }}, el día de la campaña. }
+        @else { Este HTML no tiene selector de sesión y la campaña no tiene día: átala a un día del evento para poder aprobar. }
+      </p>
+    }
+
+    <!-- 2. Aprobar -->
+    @if (!yaAprobadaLaVigente()) {
+      <div class="bloque">
+        @if (v.revision?.estado === 'NO_DISPONIBLE') {
+          <label class="casilla">
+            <input type="checkbox" [checked]="confirmoManual()" (change)="confirmoManual.set(marcado($event))" />
+            <span>Revisé las fechas a mano <small class="muted">(la IA no estuvo disponible; queda en la auditoría)</small></span>
+          </label>
+        }
+        @if (motivos().length) {
+          <div class="caja aviso" role="status">Todavía no se puede aprobar:
+            <ul>@for (m of motivos(); track m) { <li>{{ llano(m) }}</li> }</ul>
+          </div>
+        }
+        <span class="acciones">
+          <button type="button" class="primary" (click)="aprobar()" [disabled]="motivos().length > 0 || aprobando()">
+            {{ aprobando() ? 'Aprobando…' : 'Aprobar v' + v.versionVigente + ' y descargar' }}</button>
+        </span>
+      </div>
+    }
+
+    <!-- 3. Entregar -->
+    @if (v.versionAprobada) {
+      <div class="bloque entrega">
+        <p class="caja ok">Aprobada la v{{ v.versionAprobada }}.
+          @if (v.versionVigente && v.versionVigente > v.versionAprobada) {
+            La descarga sigue siendo la v{{ v.versionAprobada }} hasta que apruebes la v{{ v.versionVigente }}.
+          }
+        </p>
+        <span class="acciones">
+          <button type="button" class="primary" (click)="descargar()" [disabled]="descargando()">
+            {{ descargando() ? 'Preparando…' : 'Descargar HTML final (v' + v.versionAprobada + ')' }}</button>
+        </span>
+        @if (endpoint(); as ep) {
+          <label class="campo">
+            <span class="etiqueta">Endpoint de registro que lleva dentro</span>
+            <span class="copiar">
+              <input readonly [value]="ep" aria-label="Endpoint de registro" />
+              <button type="button" (click)="copiar(ep)">Copiar</button>
+            </span>
+          </label>
+        }
+        <p class="caja aviso">{{ cors() }}</p>
+      </div>
+    }
+    <p class="mensaje" aria-live="polite">@if (aviso(); as a) { <span [class.error]="a.malo">{{ a.texto }}</span> }</p>
+  `,
+  styleUrl: './campanas.css',
+  styles: `
+    :host { display: flex; flex-direction: column; gap: var(--e-3); }
+    .bloque { display: flex; flex-direction: column; gap: var(--e-2); }
+    .mapeo { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-2); }
+    .mapeo li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); padding-bottom: var(--e-2); border-bottom: 1px dashed var(--borde); }
+    .opcion { flex: 1 1 12rem; font-weight: 600; overflow-wrap: anywhere; }
+    .mapeo select { flex: 1 1 12rem; min-width: 0; }
+    .otro-dia { flex-basis: 100%; }
+    .casilla { display: flex; align-items: flex-start; gap: var(--e-2); font-size: 0.875rem; }
+    .casilla input { width: 1.1rem; height: 1.1rem; margin-top: 0.1rem; accent-color: var(--tinta); }
+  `,
+})
+export class Aprobar {
+  private readonly api = inject(CampanasApi);
+
+  readonly variante = input.required<VarianteDetalle>();
+  /** El día al que está atada la campaña, o `null`. */
+  readonly diaCampana = input<string | null>(null);
+  readonly cambio = output<void>();
+
+  protected readonly llano = motivoLlano;
+  protected readonly mapeo = signal<OpcionMapeo[]>([]);
+  protected readonly confirmoManual = signal(false);
+  protected readonly guardandoMapeo = signal(false);
+  protected readonly aprobando = signal(false);
+  protected readonly descargando = signal(false);
+  protected readonly aprobacion = signal<Aprobacion | null>(null);
+  /** Lo que devolvió el 409 del servidor, si pasó algo que la consola no vio venir. */
+  private readonly motivosServidor = signal<MotivoBloqueo[]>([]);
+  protected readonly aviso = signal<{ texto: string; malo: boolean } | null>(null);
+
+  protected readonly mapeoListo = computed(() => this.mapeo().every((m) => !!m.diaEventoId));
+  protected readonly mapeoCambiado = computed(
+    () => JSON.stringify(this.mapeo()) !== JSON.stringify(mapeoEditable(this.variante())) || this.mapeo().some((m) => !m.confirmado),
+  );
+  protected readonly yaAprobadaLaVigente = computed(() => {
+    const v = this.variante();
+    return v.versionAprobada !== null && v.versionAprobada === v.versionVigente;
+  });
+  protected readonly motivos = computed(() => {
+    const locales = motivosPendientes(this.variante(), this.diaCampana(), this.confirmoManual());
+    return [...new Set([...locales, ...this.motivosServidor()])];
+  });
+  protected readonly endpoint = computed(() => this.aprobacion()?.endpointRegistro ?? this.variante().endpointRegistro ?? null);
+  protected readonly cors = computed(() => this.aprobacion()?.corsRecordatorio || RECORDATORIO_CORS);
+
+  constructor() {
+    effect(() => {
+      this.mapeo.set(mapeoEditable(this.variante()));
+      this.motivosServidor.set([]);
+    });
+  }
+
+  protected valor(e: Event): string {
+    return (e.target as HTMLSelectElement).value;
+  }
+
+  protected marcado(e: Event): boolean {
+    return (e.target as HTMLInputElement).checked;
+  }
+
+  protected dia(d: DiaEventoCampana): string {
+    return `${formatoDia(d.fecha)} · ${d.inicio}`;
+  }
+
+  protected diaDeId(id: string): string {
+    const d = this.variante().diasEvento.find((x) => x.id === id);
+    return d ? formatoDia(d.fecha) : 'día de la campaña';
+  }
+
+  protected porcentaje(confianza: number): string {
+    return `${Math.round(confianza * 100)} %`;
+  }
+
+  protected elegirDia(i: number, diaEventoId: string): void {
+    this.mapeo.update((l) => l.map((m, j) => (j === i ? { ...m, diaEventoId: diaEventoId || null, confirmado: false } : m)));
+  }
+
+  protected async confirmarMapeo(): Promise<void> {
+    const opciones = this.mapeo().map((m) => ({ ...m, confirmado: true }));
+    this.guardandoMapeo.set(true);
+    try {
+      await this.api.guardarMapeo(this.variante().id, opciones);
+      this.mapeo.set(opciones);
+      this.aviso.set({ texto: 'Días confirmados.', malo: false });
+      this.cambio.emit();
+    } catch (e) {
+      this.aviso.set({ texto: errorLegible(e, 'No se pudo guardar el mapeo.'), malo: true });
+    } finally {
+      this.guardandoMapeo.set(false);
+    }
+  }
+
+  protected async aprobar(): Promise<void> {
+    const v = this.variante();
+    this.aprobando.set(true);
+    this.aviso.set(null);
+    try {
+      const r = await this.api.aprobar(v.id, this.confirmoManual());
+      this.aprobacion.set(r);
+      this.aviso.set({ texto: `Aprobada la v${r.version}. Descargando el HTML final…`, malo: false });
+      this.cambio.emit();
+      await this.descargar();
+    } catch (e) {
+      if (e instanceof AprobacionBloqueada) {
+        this.motivosServidor.set(e.motivos);
+        this.aviso.set({ texto: 'El CRM no dejó aprobar todavía: revisa la lista de arriba.', malo: true });
+      } else {
+        this.aviso.set({ texto: errorLegible(e, 'No se pudo aprobar.'), malo: true });
+      }
+    } finally {
+      this.aprobando.set(false);
+    }
+  }
+
+  protected async descargar(): Promise<void> {
+    this.descargando.set(true);
+    try {
+      const { blob, nombre } = await this.api.htmlFinal(this.variante().id);
+      guardarArchivo(blob, nombre);
+      this.aviso.set({ texto: `Descargado: ${nombre}.`, malo: false });
+    } catch (e) {
+      this.aviso.set({ texto: errorLegible(e, 'No se pudo descargar el HTML final. Inténtalo de nuevo.'), malo: true });
+    } finally {
+      this.descargando.set(false);
+    }
+  }
+
+  protected async copiar(texto: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(texto);
+      this.aviso.set({ texto: 'Endpoint copiado.', malo: false });
+    } catch {
+      this.aviso.set({ texto: 'No se pudo copiar: selecciónalo y cópialo a mano.', malo: true });
+    }
+  }
+}
