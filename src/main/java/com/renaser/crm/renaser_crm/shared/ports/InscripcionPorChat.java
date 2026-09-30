@@ -18,6 +18,19 @@ public interface InscripcionPorChat {
      */
     Optional<Respuesta> atender(String telefono, String texto);
 
+    /**
+     * Igual, sabiendo de qué campaña viene la persona (V17): la inscripción que empieza aquí guarda
+     * la campaña, la variante y el día, y al terminar el registro sale atribuido a esa campaña y en
+     * ese día (FR-028). Solo cuenta si {@code origen} es del mismo evento que se pide.
+     *
+     * <p>Por defecto ignora el origen: una implementación anterior a V17 sigue funcionando igual.
+     *
+     * @param origen null: exactamente {@link #atender(String, String)}
+     */
+    default Optional<Respuesta> atender(String telefono, String texto, OrigenDelContacto.Origen origen) {
+        return atender(telefono, texto);
+    }
+
     /** @param asistenteId null mientras la persona todavía no está inscrita. */
     record Respuesta(UUID asistenteId, String texto) {
     }

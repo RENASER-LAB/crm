@@ -43,15 +43,23 @@ public class RecorridosDelBot implements RecorridoBot {
 
     @Override
     public void anotar(String telefono, UUID eventoId, UUID respuestaId, Paso paso) {
+        anotar(telefono, eventoId, respuestaId, paso, null, null);
+    }
+
+    /** Con campaña y variante (V17): sin FK, como el resto de la tabla, para que la historia sobreviva. */
+    @Override
+    public void anotar(String telefono, UUID eventoId, UUID respuestaId, Paso paso, UUID campanaId,
+                       UUID varianteId) {
         if (telefono == null || paso == null) {
             return;
         }
         try {
             aparte.executeWithoutResult(t -> jdbc.sql("""
-                    insert into crm.bot_recorrido (id, telefono_normalizado, evento_id, respuesta_id, paso, creado_en)
-                    values (?, ?, ?, ?, ?, ?)""")
+                    insert into crm.bot_recorrido (id, telefono_normalizado, evento_id, respuesta_id, paso, creado_en,
+                                                   campana_id, variante_id)
+                    values (?, ?, ?, ?, ?, ?, ?, ?)""")
                     .params(UUID.randomUUID(), telefono, eventoId, respuestaId, paso.name(),
-                            Timestamp.from(reloj.instant()))
+                            Timestamp.from(reloj.instant()), campanaId, varianteId)
                     .update());
         } catch (RuntimeException e) {
             log.warn("bot.recorrido.fallo paso={} detalle={}", paso, e.getMessage());

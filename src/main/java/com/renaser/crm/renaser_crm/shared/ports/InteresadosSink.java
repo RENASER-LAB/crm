@@ -42,6 +42,18 @@ public interface InteresadosSink {
     void registrar(String telefono, UUID eventoIdONull, String origen, Temperatura temperatura, String nombre);
 
     /**
+     * Igual, y además de qué campaña y variante vino (el enlace {@code (c:…)} de WhatsApp, V17). Es
+     * lo que permite al bot, la próxima vez que escriba sin el código, llevarla por la ruta de esa
+     * campaña. Null en ambos deja lo que hubiera.
+     *
+     * <p>Por defecto ignora la campaña: una implementación anterior a V17 sigue funcionando igual.
+     */
+    default void registrar(String telefono, UUID eventoIdONull, String origen, Temperatura temperatura,
+                           String nombre, UUID campanaId, UUID varianteId) {
+        registrar(telefono, eventoIdONull, origen, temperatura, nombre);
+    }
+
+    /**
      * La persona dijo que no quiere que guardemos sus datos (respondió «NO» al consentimiento):
      * se borra lo que se anotó de ella para ese evento.
      */

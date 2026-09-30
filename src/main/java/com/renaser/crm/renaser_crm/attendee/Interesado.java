@@ -54,6 +54,14 @@ public class Interesado extends EntidadBase {
     @Column(name = "asistente_id")
     private UUID asistenteId;
 
+    /** La campaña del enlace {@code (c:…)} con el que escribió (V17). null: no vino por una campaña. */
+    @Column(name = "campana_id")
+    private UUID campanaId;
+
+    /** La variante de ese enlace; null si fue el enlace general de la campaña. */
+    @Column(name = "variante_id")
+    private UUID varianteId;
+
     protected Interesado() {
     }
 
@@ -87,6 +95,17 @@ public class Interesado extends EntidadBase {
         }
         if (ahora.isAfter(ultimoContacto)) {
             this.ultimoContacto = ahora;
+        }
+    }
+
+    /**
+     * Escribió con el enlace de una campaña. Gana la última: es por donde la persona va ahora, y la
+     * que el bot usará si vuelve a escribir sin el código. Sin campaña no borra la que hubiera.
+     */
+    void vinoDe(UUID campanaId, UUID varianteId) {
+        if (campanaId != null) {
+            this.campanaId = campanaId;
+            this.varianteId = varianteId;
         }
     }
 
@@ -133,5 +152,13 @@ public class Interesado extends EntidadBase {
 
     public UUID getAsistenteId() {
         return asistenteId;
+    }
+
+    public UUID getCampanaId() {
+        return campanaId;
+    }
+
+    public UUID getVarianteId() {
+        return varianteId;
     }
 }
