@@ -178,14 +178,23 @@ function nulo(texto: string | null): string | null {
                  (change)="cambiar('publicado', marcado($event))" />
           <span>{{ borrador().publicado ? 'Publicado · aparece en el registro' : 'Borrador · no aparece en el registro' }}</span>
         </label>
-        @if (detalle(); as d) {
-          <a class="tablero" [routerLink]="['/eventos', d.id, 'campanas']">Campañas</a>
-          <a class="tablero" [routerLink]="['/eventos', d.id, 'tablero']">Tablero</a>
-        }
         <button type="button" class="primary" (click)="guardar()" [disabled]="!hayCambios() || guardando()">
           {{ guardando() ? 'Guardando…' : esNuevo() ? 'Crear evento' : 'Guardar' }}
         </button>
       </header>
+
+      <!-- Las mismas pestañas que en /campanas y /tablero. Antes eran dos enlaces grises junto al
+           botón Guardar y la gente no encontraba dónde se crean las campañas. -->
+      @if (detalle(); as d) {
+        <nav class="pestanas" aria-label="Secciones del evento">
+          <a class="activa" aria-current="page">Evento</a>
+          <a [routerLink]="['/eventos', d.id, 'campanas']">Campañas</a>
+          <a [routerLink]="['/eventos', d.id, 'tablero']">Tablero</a>
+        </nav>
+      } @else {
+        <p class="nota-pestanas">Cuando pulses <strong>Crear evento</strong> aparecerán aquí las pestañas
+          <strong>Campañas</strong> (donde se suben las landings) y <strong>Tablero</strong>.</p>
+      }
 
       <div class="aviso" aria-live="polite">
         @if (aviso(); as a) { <p [class.error]="a.malo">{{ a.texto }}</p> }
@@ -383,7 +392,11 @@ function nulo(texto: string | null): string | null {
     .nombre:hover, .nombre:focus { border-color: var(--c-300); background: var(--superficie); }
     .interruptor { display: inline-flex; align-items: center; gap: var(--e-2); font-size: 0.875rem; }
     .interruptor input { width: 1.1rem; height: 1.1rem; accent-color: var(--tinta); }
-    .tablero { font-size: 0.875rem; color: var(--texto-sec); }
+    .pestanas { display: flex; gap: var(--e-1); margin: 0 0 var(--e-4); border-bottom: 1px solid var(--borde); overflow-x: auto; }
+    .pestanas a { padding: var(--e-2) var(--e-3); color: var(--texto-sec); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+    .pestanas a:hover { color: var(--texto); }
+    .pestanas a.activa { color: var(--texto); border-bottom-color: var(--tinta); font-weight: 600; }
+    .nota-pestanas { margin: 0 0 var(--e-4); font-size: 0.875rem; color: var(--texto-sec); }
     .aviso p { margin: 0 0 var(--e-3); font-size: 0.875rem; }
     .errores { margin: 0 0 var(--e-3); padding-left: var(--e-5); font-size: 0.875rem; }
 

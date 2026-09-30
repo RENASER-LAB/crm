@@ -42,7 +42,10 @@ import { formatoDia } from '../../shared/fechas';
                 <span><b>{{ e.confirmados }}</b> confirmados</span>
               </span>
             </a>
-            <a class="tablero" [routerLink]="['/eventos', e.id, 'tablero']">Ver tablero →</a>
+            <div class="accesos">
+              <a class="tablero" [routerLink]="['/eventos', e.id, 'campanas']">Campañas →</a>
+              <a class="tablero" [routerLink]="['/eventos', e.id, 'tablero']">Ver tablero →</a>
+            </div>
           </li>
         } @empty {
           <li class="card vacio">
@@ -103,6 +106,9 @@ import { formatoDia } from '../../shared/fechas';
       text-decoration: none;
     }
     .tablero:hover { color: var(--texto); background: var(--superficie-2); }
+    .accesos { display: flex; }
+    .accesos .tablero { flex: 1; }
+    .accesos .tablero + .tablero { border-left: 1px solid var(--borde); }
   `,
 })
 export class EventosList {
