@@ -69,15 +69,15 @@ tres carriles.
 **Independent Test**: quickstart §1.
 
 - [x] T010 [P] [US1] [BE] `J/campanas/revision/LectorLanding.java` + test
-- [ ] T011 [US1] [BE] `J/campanas/aplicacion/GestionCampanas.java`: crear, editar (nombre, día del
+- [x] T011 [US1] [BE] `J/campanas/aplicacion/GestionCampanas.java`: crear, editar (nombre, día del
   mismo evento o 422, saludo), archivar (en cascada a las variantes)
-- [ ] T012 [US1] [BE] `J/campanas/aplicacion/GestionVariantes.java`:
+- [x] T012 [US1] [BE] `J/campanas/aplicacion/GestionVariantes.java`:
   - crear, editar, archivar;
   - `subirVersion`: HTML ≤ 5 MB o 413, `.html` con `<html`/`<body` o 415; sha igual a la vigente →
     `sinCambios`; `FOR UPDATE` sobre la variante; almacén antes que la base y 502 si falla; crea
     la revisión `EN_CURSO` y publica `VersionPorRevisar`;
   - `duplicar(varianteId, campanaDestino, nombre)`: copia del objeto, sin descartes ni mapeo
-- [ ] T013 [US1] [BE] `J/campanas/montaje/MontadorLanding.java` + `GuionRegistro.java`:
+- [x] T013 [US1] [BE] `J/campanas/montaje/MontadorLanding.java` + `GuionRegistro.java`:
   - port de `encauzar` e inyección desde `crm-ui/tools/construir-landing.mjs`, con reemplazos de
     texto;
   - añade `<meta viewport>` si falta;
@@ -87,13 +87,13 @@ tres carriles.
 
   Con `T/campanas/MontadorLandingTest.java`: fuera de los puntos tocados el HTML queda igual byte a
   byte, y dos montajes con las mismas entradas dan el mismo sha
-- [ ] T014 [US1] [BE] `J/campanas/web/CampanasAdminController.java` y
+- [x] T014 [US1] [BE] `J/campanas/web/CampanasAdminController.java` y
   `VariantesAdminController.java`: endpoints de US1 según `contracts/campanas-api.yaml` (listar y
   crear campañas del evento, detalle, editar, archivar, variantes, versiones multipart,
   vista previa en `text/plain` con attachment, duplicar), más `ManejadorCampanas`
   (`@RestControllerAdvice` limitado al paquete: 413, 415, 502 y 409 con `motivos`). En
   `R/application.yaml`, `spring.servlet.multipart.max-file-size`/`max-request-size: 6MB`
-- [ ] T015 [US1] [BE] `T/campanas/VariantesAdminControllerTest.java`: crear campaña con día ajeno
+- [x] T015 [US1] [BE] `T/campanas/VariantesAdminControllerTest.java`: crear campaña con día ajeno
   → 422; subir → sin cambios → v2 → historial; 413 y 415; duplicar a otra campaña
 - [ ] T016 [P] [US1] [UI] `crm-ui/tools/construir-guion.mjs` → `public/landing/registro.js` +
   `registro.css` (los ESTILOS se mueven a `crm-ui/src/landing/estilos.css`, que comparte con
@@ -120,25 +120,25 @@ tres carriles.
 - [x] T021 [P] [US2] [BE] `DetectorFechas` + test (10 casos, landings reales)
 - [x] T022 [P] [US2] Agente `agent-service/.../revisar_landing/` + 14 tests; contrato fusionado en `contracts/openapi-agent.yaml`
 - [x] T023 [P] [US2] [BE] `HuellaEvento`, `RevisorIa`, `RevisorIaHttp`, `RevisorIaFalso`, `RevisorIaConfig`
-- [ ] T024 [P] [US2] [BE] `J/campanas/revision/DetectorFormulario.java`: faltan `form`,
+- [x] T024 [P] [US2] [BE] `J/campanas/revision/DetectorFormulario.java`: faltan `form`,
   `fullname`, `email` o `phone` → BLOQUEANTE `FORMULARIO_INCOMPLETO`, con la lista de lo que falta.
   Si falta `session` y la campaña no tiene día, también bloquea. Recibe `DatosEvento` + el día de
   la campaña (se amplía `DatosEvento` con `diaCampana`). Incluye test
-- [ ] T025 [P] [US2] [BE] `J/campanas/revision/DetectorDiaDeCampana.java`: si la campaña tiene día
+- [x] T025 [P] [US2] [BE] `J/campanas/revision/DetectorDiaDeCampana.java`: si la campaña tiene día
   y ninguna mención cae en él → BLOQUEANTE `DIA_DE_CAMPANA_AUSENTE`. Si alguna opción del
   selector cae en otro día del evento → AVISO `OFRECE_OTROS_DIAS`, con las opciones afectadas.
   Incluye test con `v8-hero.html` y la campaña del día 16
-- [ ] T026 [US2] [BE] `J/campanas/revision/RevisorLanding.java`:
+- [x] T026 [US2] [BE] `J/campanas/revision/RevisorLanding.java`:
   `@TransactionalEventListener(AFTER_COMMIT)` sobre `VersionPorRevisar`, en un ejecutor aparte o
   en línea según `revision-async`. El almacén y la IA van fuera de transacción. Recorre todos los
   `DetectorIncongruencias`, llama a la IA con `yaDetectados` y filtra por literal. Marca como
   `RESUELTO` lo abierto de versiones anteriores de la variante. El mapeo propuesto sale de
   `DetectorFechas.diaDeOpcion` (confianza 1.0) y, si no, de la IA; conserva lo confirmado cuyas
   etiquetas sigan en el HTML
-- [ ] T027 [US2] [BE] Endpoints: relanzar revisión (202) y descartar hallazgo (motivo de 5–500
+- [x] T027 [US2] [BE] Endpoints: relanzar revisión (202) y descartar hallazgo (motivo de 5–500
   caracteres, auditoría `HALLAZGO_DESCARTADO`). El detalle calcula `DESACTUALIZADA` y el estado
   derivado (tabla de `data-model.md`)
-- [ ] T028 [US2] [BE] `T/campanas/RevisorLandingTest.java`: bloqueo, descarte con motivo, IA
+- [x] T028 [US2] [BE] `T/campanas/RevisorLandingTest.java`: bloqueo, descarte con motivo, IA
   caída → `NO_DISPONIBLE`, huella cambiada → `DESACTUALIZADA`, fragmento de la IA inventado →
   fuera, aviso `OFRECE_OTROS_DIAS` que no bloquea
 - [ ] T029 [US2] [UI] `UI/features/campanas/hallazgos.ts`: fragmento → esperado → sugerencia
@@ -149,9 +149,9 @@ tres carriles.
 
 **Independent Test**: quickstart §3.
 
-- [ ] T030 [US3] [BE] `PUT /variantes/{id}/mapeo` (día ajeno u opción que no está en la vigente →
+- [x] T030 [US3] [BE] `PUT /variantes/{id}/mapeo` (día ajeno u opción que no está en la vigente →
   422; auditoría `VARIANTE_MAPEO_CONFIRMADO`)
-- [ ] T031 [US3] [BE] `J/campanas/aplicacion/Aprobacion.java`:
+- [x] T031 [US3] [BE] `J/campanas/aplicacion/Aprobacion.java`:
   - `aprobar(id, confirmoRevisionManual)` con los motivos 409 del contrato y la auditoría
     `VARIANTE_APROBADA` o `_SIN_IA`; devuelve `endpointRegistro`, `descarga` y
     `corsRecordatorio`;
@@ -160,14 +160,14 @@ tres carriles.
     consentimiento, `prefijoPais`, `apiBase` y `baseEntrada` (`renaser.correo.base-entrada`),
     `campana: {codigo de la variante, version}`. Nombre de archivo
     `<campaña>-<variante>-v<n>.html` en slug. Auditoría `VARIANTE_HTML_DESCARGADO`
-- [ ] T032 [US3] [BE] `T/campanas/AprobacionTest.java`: cada motivo de bloqueo; con el agente
+- [x] T032 [US3] [BE] `T/campanas/AprobacionTest.java`: cada motivo de bloqueo; con el agente
   caído exige confirmación; dos descargas iguales byte a byte; v3 subida sin aprobar → la
   descarga sigue siendo la v2
 - [ ] T033 [US3] [UI] `UI/features/campanas/aprobar.ts`: tabla del mapeo (desplegable de días y
   confianza), motivos del 409 en lenguaje llano, casilla «Revisé las fechas a mano» solo si
   `NO_DISPONIBLE`, botón «Aprobar» y «Descargar HTML final», endpoint con botón copiar y el
   recordatorio de CORS
-- [ ] T034 [US3] [BE] Documentar en `docs/16-despliegue-ec2-cli.md`: bucket S3 (bloqueo de acceso
+- [x] T034 [US3] [BE] Documentar en `docs/16-despliegue-ec2-cli.md`: bucket S3 (bloqueo de acceso
   público, SSE-S3), política del rol `s3:GetObject`/`s3:PutObject` sobre
   `arn:aws:s3:::<bucket>/campanas/*`, `RENASER_CAMPANAS_ALMACEN=s3`, `RENASER_CAMPANAS_S3_BUCKET`,
   `RENASER_CAMPANAS_API_BASE`, y `CORS_ORIGENES` al desplegar un HTML final. `deploy/env.ejemplo`
@@ -179,19 +179,19 @@ tres carriles.
 
 ### Atribución (carril BE)
 
-- [ ] T035 [US4] [BE] `J/api/dto/IntakeRequest.java` (`Origen` + `utm_campaign`, `utm_content`,
+- [x] T035 [US4] [BE] `J/api/dto/IntakeRequest.java` (`Origen` + `utm_campaign`, `utm_content`,
   `campana`, `campana_version`), `J/intake/SolicitudIntake.java` (campos opcionales `campana`,
   `campanaVersion`, `canal`), `J/api/IntakeController.java` (mapeo null-safe) y
   `J/intake/IntakeService.java` (en `alta` y `reingreso` llama a `AtribucionSink.atribuir` en la
   misma transacción; un código desconocido se ignora con WARN)
-- [ ] T036 [US4] [BE] `J/campanas/aplicacion/AtribucionCampanas.java` implementa
+- [x] T036 [US4] [BE] `J/campanas/aplicacion/AtribucionCampanas.java` implementa
   `AtribucionSink`: resuelve el código de variante y, si no, el de campaña; marca `primera` y
   `desde_archivada`; comprueba el caso `variante_id` NULL; auditoría `CAMPANA_ATRIBUIDA`
-- [ ] T037 [US4] [BE] `T/intake/IntakeContratoCampanaTest.java`: el cuerpo de hoy sin campaña da
+- [x] T037 [US4] [BE] `T/intake/IntakeContratoCampanaTest.java`: el cuerpo de hoy sin campaña da
   201 igual; con código crea la atribución; con código inexistente da 201 sin atribución; dos
   variantes dejan un asistente, dos filas y `primera` en la primera; una variante archivada marca
   `desde_archivada`
-- [ ] T038 [US4] [BE] `J/campanas/aplicacion/EmbudoCampanas.java` + `GET /campanas/{id}/embudo`
+- [x] T038 [US4] [BE] `J/campanas/aplicacion/EmbudoCampanas.java` + `GET /campanas/{id}/embudo`
   (registros por atribución, pidió entrada por auditoría de entrega, confirmados por estado,
   asistieron por check-in, y bot con `CAMPANA_ENTRADA` e inscritos por chat), y campaña, variante,
   versión y UTM en la ficha 360 (`J/api/ContactosService.java` + DTO)

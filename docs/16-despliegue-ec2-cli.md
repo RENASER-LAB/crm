@@ -225,6 +225,72 @@ Comprueba las horas contra el vault, que `/entrada` no dé 404, el preflight de
 CORS, escribe `apiBase` y `baseEntrada` y reconstruye las dos landings. Termina
 diciendo si se puede lanzar la campaña, y sale distinto de cero si algo falla.
 
+## 8. Campañas: el HTML en S3 y el CORS del HTML final
+
+Las campañas (`specs/001-campanas-landing-html`) guardan el HTML de cada landing
+fuera de la base. En la EC2 va a **S3, con el rol de la instancia**: sin claves de
+AWS en el `.env`. Con `disco` (el valor por defecto) el HTML queda dentro del
+contenedor y **se pierde al recrearlo**: solo vale en local.
+
+**Bucket** (una vez, desde la máquina del equipo):
+
+```bash
+BUCKET=renaser-landings-prod        # nombre único en AWS
+REGION=us-east-1
+aws s3api create-bucket --bucket "$BUCKET" --region "$REGION"
+# Nada público: el CRM entrega el HTML final como descarga, S3 nunca lo sirve.
+aws s3api put-public-access-block --bucket "$BUCKET" --public-access-block-configuration \
+  BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+# Cifrado en reposo con claves de S3 (SSE-S3). El CRM además lo pide en cada subida.
+aws s3api put-bucket-encryption --bucket "$BUCKET" --server-side-encryption-configuration \
+  '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+```
+
+**Permiso del rol de la instancia** (el mismo rol que ya usa ECR y SSM). Lo mínimo:
+leer y escribir bajo `campanas/`. Sin `DeleteObject` ni `ListBucket`: una versión
+nunca se reescribe ni se borra.
+
+```bash
+ROL=renaser-crm-ec2                 # el rol del perfil de instancia
+aws iam put-role-policy --role-name "$ROL" --policy-name renaser-landings \
+  --policy-document '{
+    "Version": "2012-10-17",
+    "Statement": [{
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::'"$BUCKET"'/campanas/*"
+    }]
+  }'
+```
+
+**Variables** en el `.env` de la instancia:
+
+| Variable | |
+|---|---|
+| `RENASER_CAMPANAS_ALMACEN` | `s3` en la EC2. Con `s3` y sin bucket, la aplicación **no arranca** (a propósito) |
+| `RENASER_CAMPANAS_S3_BUCKET` | el bucket de arriba |
+| `RENASER_CAMPANAS_S3_REGION` | la región del bucket (`us-east-1` si se omite) |
+| `RENASER_CAMPANAS_API_BASE` | el origen del CRM que se escribe en cada HTML final: `https://$DOMINIO`. El formulario registra en `<api-base>/api/intake`. Si se omite, vale `https://$DOMINIO` |
+| `RENASER_CAMPANAS_BOT` | `false` hasta probar la ruta del bot por campaña con dos números del equipo |
+
+Comprobación, después de `docker compose up -d`: en la consola, subir un HTML a una
+variante. Si responde **502**, el rol no llega al bucket (`docker compose logs app |
+grep -i s3`); si responde 201, el objeto está en `s3://$BUCKET/campanas/…`.
+
+**CORS del HTML final.** El HTML que se descarga al aprobar una variante vivirá en
+**otro dominio** (el de marketing, el alojamiento que sea). Antes de enlazarlo en
+Meta, ese origen tiene que estar en `CORS_ORIGENES` (exacto, sin barra final, separado
+por comas si hay varios) y la aplicación reiniciada:
+
+```bash
+# en la instancia: añadir el origen y reiniciar solo la app
+sed -i 's|^CORS_ORIGENES=.*|CORS_ORIGENES=https://tu-pagina.systeme.io,https://landing.renaser.pe|' .env
+docker compose up -d app
+# y comprobarlo con el preflight de la trampa 5, con ese origen
+```
+
+Sin esto el formulario del HTML final parece funcionar y **nadie queda registrado**.
+
 ## Orden, y el punto de no retorno
 
 1. Dominio resolviendo a la IP.
