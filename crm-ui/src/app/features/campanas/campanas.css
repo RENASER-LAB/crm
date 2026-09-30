@@ -1,0 +1,41 @@
+/* Piezas comunes de las pantallas de campañas. Cada componente lo incluye con `styleUrl`. */
+:host { display: block; }
+h2 { margin: 0; font-size: 1.05rem; }
+h3 { margin: 0; font-size: 0.95rem; }
+p { margin: 0; }
+.seccion { padding: var(--e-5); margin-bottom: var(--e-4); display: flex; flex-direction: column; gap: var(--e-3); overflow: visible; }
+.cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-2) var(--e-3); }
+.ayuda, .nota { font-size: 0.875rem; color: var(--texto-sec); }
+.campo { display: flex; flex-direction: column; gap: var(--e-1); min-width: 0; }
+.fila { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e-2) var(--e-3); }
+.fila > .campo { flex: 1 1 12rem; }
+.acciones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
+textarea { font: inherit; padding: 0.45rem 0.7rem; border: 1px solid var(--c-300); border-radius: var(--r-sm); resize: vertical; background: var(--superficie); color: var(--texto); }
+code { font-family: var(--mono); font-size: 0.8125rem; }
+button.enlace { border: none; background: none; padding: var(--e-1); color: var(--texto-sec); text-decoration: underline; font-weight: 400; }
+button.peligro-lleno { background: var(--peligro); border-color: var(--peligro); color: var(--c-0); }
+.peligro { color: var(--peligro); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.copiar { display: flex; gap: var(--e-2); flex-wrap: wrap; }
+.copiar input { flex: 1 1 16rem; min-width: 0; color: var(--texto-sec); font-family: var(--mono); font-size: 0.8125rem; }
+
+/* Estado derivado de una variante (y de una revisión): un chip de color, se lee sin leer el texto. */
+.estado { display: inline-flex; align-items: center; padding: 0.1rem 0.6rem; border-radius: var(--r-full); font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; background: var(--c-100); color: var(--texto-sec); }
+.estado[data-tono='info'] { background: var(--info-fondo); color: var(--info-texto); }
+.estado[data-tono='aviso'] { background: var(--aviso-fondo); color: var(--aviso-texto); }
+.estado[data-tono='mal'] { background: var(--mal-fondo); color: var(--mal-texto); }
+.estado[data-tono='ok'] { background: var(--ok-fondo); color: var(--ok-texto); }
+
+/* Cajas de aviso dentro de una sección. */
+.caja { padding: var(--e-2) var(--e-3); border-radius: var(--r-sm); font-size: 0.875rem; background: var(--c-100); }
+.caja.aviso { background: var(--aviso-fondo); color: var(--aviso-texto); }
+.caja.mal { background: var(--mal-fondo); color: var(--mal-texto); }
+.caja.ok { background: var(--ok-fondo); color: var(--ok-texto); }
+.caja ul { margin: var(--e-1) 0 0; padding-left: var(--e-5); }
+.mensaje { font-size: 0.875rem; min-height: 1.25rem; }
+.mensaje .error { color: var(--peligro); }
+
+@media (max-width: 40rem) {
+  .seccion { padding: var(--e-4); }
+  .acciones > button, .acciones > a { flex: 1 1 auto; }
+}
