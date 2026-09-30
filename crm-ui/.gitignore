@@ -48,3 +48,6 @@ tools/.clave-prueba.pem
 
 # Landings empaquetadas: las regenera `npm run landing`.
 public/inscribirse/
+# Guion de registro compilado (registro.js/.css): lo regenera `npm run landing:guion`.
+# El Dockerfile lo compila antes del build y el backend lo lee de static/landing/.
+public/landing/

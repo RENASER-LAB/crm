@@ -8,16 +8,16 @@
  * sin saber nada de esto, y cada vez que lo cambie basta con volver a correr
  * `npm run landing`.
  *
- * El guion se compila desde `src/landing/registro.ts`, que importa el mismo
- * generador de QR que usa `/entrada` en el CRM. Un solo sitio donde se genera
- * un código, probado una sola vez.
+ * El guion sale de `src/landing/registro.ts` (compilado por
+ * `tools/construir-guion.mjs`), que importa el mismo generador de QR que usa
+ * `/entrada` en el CRM. Un solo sitio donde se genera un código, probado una
+ * sola vez.
  *
  * Uso:
- *   npm run landing            # compila e inyecta
+ *   npm run landing            # compila el guion (landing:guion) e inyecta
  *   npm run landing -- --ver   # además imprime lo que detectó de cada archivo
  */
-import { build } from 'esbuild';
-import { readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,67 +33,19 @@ const detallado = process.argv.includes('--ver');
 
 const config = JSON.parse(readFileSync(join(LANDINGS, 'config.json'), 'utf8'));
 
-// ------------------------------------------------------------------ guion
+// ------------------------------------------------------------------ guion y estilos
 
-const { outputFiles } = await build({
-  entryPoints: [resolve(AQUI, '../src/landing/registro.ts')],
-  bundle: true,
-  minify: true,
-  format: 'iife',
-  globalName: 'RenaserRegistro',
-  target: 'es2020',
-  write: false,
-  legalComments: 'none',
-});
-const guion = outputFiles[0].text;
-
-// ------------------------------------------------------------------ estilos
-
-/* Neutro a propósito: las dos landings tienen paletas opuestas (una negra, otra
-   verde), pero el formulario y el panel de éxito caen en zonas claras en ambas.
-   Un blanco con texto oscuro encaja en las dos y, sobre todo, da al QR el
-   contraste que el lector de la puerta necesita. */
-const ESTILOS = `
-.renaser-consentimiento{display:flex;gap:10px;align-items:flex-start;margin:4px 0 14px;
-  font-size:12.5px;line-height:1.45;color:#44484d;text-align:left;cursor:pointer}
-.renaser-consentimiento input{flex:0 0 auto;width:18px;height:18px;margin:1px 0 0;cursor:pointer;accent-color:#111}
-.renaser-aviso{margin:10px 0 0;font-size:12.5px;line-height:1.45;color:#44484d;text-align:left}
-.renaser-aviso.malo{color:#b42318;font-weight:600}
-.renaser-listo{max-width:420px;margin:0 auto;padding:26px 24px;border-radius:24px;
-  background:#fff;border:1px solid #dcdce0;box-shadow:0 20px 60px rgba(0,0,0,.10);
-  color:#18181b;text-align:center;font-size:14px;line-height:1.5}
-.renaser-listo .renaser-kicker{margin:0;font-size:10.5px;font-weight:800;letter-spacing:.14em;
-  text-transform:uppercase;color:#15803d}
-.renaser-listo h3{margin:8px 0 18px;font-size:23px;line-height:1.15;letter-spacing:-.03em;color:#18181b}
-.renaser-qr{padding:12px;background:#fff;border:1px solid #e4e4e7;border-radius:14px}
-.renaser-qr svg{display:block;width:100%;height:auto}
-.renaser-captura{margin:16px 0 0;color:#3f3f46}
-.renaser-captura strong{font-weight:700}
-.renaser-sesion{margin:6px 0 0;font-size:13px;color:#71717a}
-.renaser-acciones{display:flex;flex-direction:column;gap:8px;margin-top:18px}
-.renaser-boton{display:inline-flex;align-items:center;justify-content:center;min-height:46px;
-  padding:0 20px;border-radius:999px;background:#18181b;color:#fff;font-size:13px;
-  font-weight:800;text-decoration:none}
-.renaser-boton.renaser-secundario{background:#fff;color:#18181b;border:1px solid #d4d4d8}
-/* El verde de WhatsApp, no el de la marca: la persona reconoce a donde va antes
-   de leer el texto. Entrar al grupo es la accion principal porque es donde se le
-   dice el local y la hora, que todavia no viajan en la entrada. */
-.renaser-boton.renaser-grupo{
-  background:#25d366;color:#07351d;min-height:52px;font-size:14px;
-  box-shadow:0 8px 20px -6px rgba(37,211,102,.55)}
-.renaser-boton.renaser-grupo:hover{background:#1fbb59}
-/* El motivo va en recuadro y no como nota al pie: sin el, el boton verde es un
-   enlace mas y la persona no sabe que se pierde si no entra. */
-.renaser-aviso-grupo{
-  margin:14px 0 0;padding:11px 13px;border-radius:12px;
-  background:#e7f7ed;border:1px solid #9ad9b4;
-  color:#14532d;font-size:13px;line-height:1.45;font-weight:600}
-.renaser-aviso-grupo strong{font-weight:800}
-.renaser-nota{margin:14px 0 0;font-size:11.5px;color:#71717a}
-/* Registrado: fuera la barra fija. Apuntaba al formulario, que ya no existe, y
-   se sentaba encima del QR que la persona tiene que capturar. */
-body.renaser-registrado .mobile-cta{display:none!important}
-`;
+/* Los compila `tools/construir-guion.mjs` (`npm run landing:guion`, que `npm run landing` corre
+   antes). Son los mismos ficheros que el CRM incrusta en el HTML final de cada campaña: una sola
+   compilación para las landings del repo y para las de campaña. Los estilos viven en
+   `src/landing/estilos.css`. */
+const GUION = resolve(AQUI, '../public/landing');
+if (!existsSync(join(GUION, 'registro.js')) || !existsSync(join(GUION, 'registro.css'))) {
+  console.error('Falta public/landing/registro.{js,css}: corre antes `npm run landing:guion`.');
+  process.exit(1);
+}
+const guion = readFileSync(join(GUION, 'registro.js'), 'utf8');
+const ESTILOS = readFileSync(join(GUION, 'registro.css'), 'utf8');
 
 // ------------------------------------------------------------------ inyección
 
