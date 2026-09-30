@@ -109,7 +109,7 @@ src/main/java/com/renaser/crm/renaser_crm/
 └── api/BotAdminController.java, ContactoFicha.java     # + campanaId; campaña en la ficha
 src/main/resources/db/migration/V17__campanas.sql      # se reescribe (aún sin desplegar)
 
-agent-service/src/event_agent/agents/revisar_landing/  # ✔ escrito (132 tests)
+agent-service/src/event_agent/agents/revisar_landing/  # ✔ escrito (14 tests propios; 132 en todo agent-service)
 
 crm-ui/src/landing/registro.ts                         # + campana/version, modo vista-previa
 crm-ui/tools/construir-guion.mjs                       # → public/landing/registro.{js,css}

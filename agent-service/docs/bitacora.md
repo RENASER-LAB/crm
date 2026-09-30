@@ -108,6 +108,25 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 
 **Backlog.** Evals propios de `con_contexto` (preguntas con y sin respuesta en los datos); medir latencia real de las dos llamadas seguidas (invoke + con_contexto) en el peor caso.
 
+## 2026-09-30 — Revisar landings de campañas sin inventar errores (spec 001)
+
+**Propósito.** La landing verde del 26/09 circuló con fechas que no cuadraban con el evento. En la spec `001-campanas-landing-html`, cada HTML que se sube a una variante se compara con el evento del CRM antes de poder aprobarlo. Spring corre primero los detectores deterministas (día de la semana, fecha fuera del evento, formulario incompleto, día de la campaña). El agente `revisar_landing` es la segunda capa: encuentra lo que una regla no ve (mes o año equivocados, hora o sede distintas, «OTRO») y propone a qué día del evento va cada opción del selector.
+
+**Avance.** Paquete `agents/revisar_landing/` (`graph.py`, `guards.py`, `prompts.py`, `revisor.py`): un solo nodo, `START → revisar → END`, sin checkpointer, registrado en `registry.py` y `langgraph.json`. Contrato `POST /agent/revisar-landing` en `contracts/openapi-agent.yaml`: Spring manda `evento` (nombre, sede, dirección y días con id, fecha y horas), `fragmentos` (texto visible, máximo 400), `opciones` (etiquetas del selector) y `yaDetectados` (lo que ya reportó la capa determinista). La respuesta trae `disponible`, `hallazgos` (tipo, severidad, fragmento, esperado, sugerencia), `mapeo` (etiqueta → `diaEventoId` con confianza) y `motivo`. En Spring lo llama `RevisorIaHttp` cuando `renaser.agente.modo=http`.
+
+**Guardarraíl literal.** El modelo no puede inventarse un error: todo hallazgo cuyo `fragmento` no sea subcadena literal (salvo espacios) del texto enviado se descarta antes de responder. También se descarta lo que ya estaba en `yaDetectados`, los duplicados, las etiquetas que no están en `opciones` y los ids de día que no son del evento; la confianza se recorta a 0–1. Spring vuelve a comprobar que el fragmento es literal: un hallazgo sobre un texto que no existe no se puede corregir y enseña a desconfiar de la revisión.
+
+**Decisiones.**
+- Presupuesto propio de **45 s** (`AGENT_REVISION_BUDGET_S`), independiente de los 4.5 s del bot: corre en segundo plano después de guardar la versión y nadie espera en un chat. Spring espera 50 s (`renaser.campanas.revision-timeout-ms`).
+- **`disponible=false`, nunca 500.** Si no hay clave, el modelo falla, no devuelve estructura, se acaba el tiempo o el grafo lanza, responde 200 con `disponible=false` y un `motivo`. Spring deja la revisión en `NO_DISPONIBLE` con lo determinista, y aprobar pide marcar «revisé las fechas a mano». Solo una petición mal formada da 422.
+- Sin texto ni opciones, no se llama al modelo.
+- La IA propone y no edita: ni toca el HTML ni aprueba. Una persona confirma el mapeo y aprueba.
+- En la traza de LangSmith solo va el nombre del evento como etiqueta.
+
+**Verificado.** 14 tests en `tests/test_revisar_landing.py`, con dobles y sin red: guardarraíl literal, ya detectados y duplicados, mapeo con ids y etiquetas ajenos, prompt, esquema de la respuesta, guardarraíl en la ruta, timeout, modelo caído o sin clave (200), error del grafo (200), petición vacía sin modelo, 422, presupuesto independiente del bot y espejo de rutas y esquemas con el YAML.
+
+**Backlog.** Evaluar la precisión con landings reales en LangSmith: un dataset con las landings de RENASER WEEK (la verde con incongruencias y la «Hero negro»), cuántos hallazgos útiles encuentra, cuántos descarta el guardarraíl y cuánto acierta el mapeo. Afinar el prompt solo si falla ahí.
+
 ---
 
 ## Cómo crece esta parte
@@ -157,4 +176,5 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 - [ ] Imagen del agente en el flujo `desplegar.yml` (hoy se construye y sube con `desplegar-agente.sh`).
 - [ ] `pytest` en CI; validación del frontmatter del vault contra JSON Schema (con P2).
 - [ ] Token compartido en la API por si algún día sale de la red privada.
+- [ ] `revisar_landing`: dataset de landings reales en LangSmith para medir la precisión de los hallazgos y del mapeo.
 - [ ] `variable_de_clave()`: fila para `google_genai` (`GOOGLE_API_KEY`) cuando se use.

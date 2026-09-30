@@ -146,7 +146,38 @@ agenda, P2 dominio, P3 consola y landing, P4 agente.
    `CONFIRMADO`. Los registros de prueba se borran después con el botón de la consola.
 4. Nunca se escanea un QR de prueba en el escáner de la puerta.
 
-## 7. Decisiones pendientes
+## 7. Campañas (spec 001)
+
+Detalle en [`specs/001-campanas-landing-html/`](../specs/001-campanas-landing-html/). Cada evento
+tiene campañas (una por día en RENASER WEEK), cada campaña tiene variantes (una landing por anuncio)
+y cada variante, versiones del HTML. Cada versión se revisa contra el CRM y la aprobada se descarga
+como **HTML final**, ya conectado a `POST /api/intake`. El módulo está en
+`src/main/java/.../campanas/` (ver su `README.md`) y la revisión con IA, en el agente
+`revisar_landing`.
+
+**Qué cubre de este plan**
+
+| # | Estado | Cómo |
+|---|---|---|
+| 1.1 Guion único | Hecho, con otra forma | Ya no se enlaza `/landing/registro.js`: el CRM incrusta el mismo guion (`npm run landing:guion`) dentro del HTML final, junto con el endpoint, el código de la variante y el mapeo opción → día. El archivo es autónomo y no depende de que el CRM sirva nada |
+| 1.4 UTM y fuente | Hecho | El guion manda `utm_source`, `utm_campaign`, `utm_content` y el código de campaña. Quedan en la atribución y se ven en la ficha del contacto |
+| 2.1 Embudo | En parte | Por campaña y variante: registros → pidió la entrada → confirmados → asistieron, más las entradas por el bot. Faltan las visitas, porque el CRM no sirve la landing |
+
+Además, la revisión evita que se repita lo del 26/09: un día de la semana que no cuadra con la
+fecha, una fecha fuera del evento o un formulario al que le falta un campo **bloquean** la
+aprobación hasta que se corrigen o se descartan con motivo.
+
+**Qué queda pendiente**
+
+- **Desplegar el HTML final en un dominio.** Queda fuera de la spec 001 y depende de la decisión
+  «Dónde viven las landings» (abajo) y de 1.6.
+- **`CORS_ORIGENES`** con ese dominio en la EC2. Sin él, el navegador bloquea el registro. La
+  consola lo recuerda al aprobar.
+- **Encender `renaser.campanas.bot`** (`RENASER_CAMPANAS_BOT=true`) solo después de probar los
+  escenarios 5–7 del [quickstart](../specs/001-campanas-landing-html/quickstart.md) con **dos números
+  del equipo**. Apagado, el bot se comporta exactamente como en `main`.
+
+## 8. Decisiones pendientes
 
 | Decisión | Quién | Opciones | Recomendación |
 |---|---|---|---|

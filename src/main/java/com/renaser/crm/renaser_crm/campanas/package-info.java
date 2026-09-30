@@ -1,6 +1,6 @@
 /**
- * Campañas: el HTML de cada landing por evento, sus versiones, la revisión contra el evento y la
- * publicación en {@code /c/{codigo}} (specs/001-campanas-landing-html).
+ * Campañas: evento → campaña → variante → versión del HTML, la revisión contra el evento y la
+ * entrega del HTML final descargable; no hay URL pública (specs/001-campanas-landing-html).
  *
  * <p>Lee eventos y días de {@code attendee} y no escribe nada fuera de sus tablas. El registro de
  * asistentes sigue siendo de {@code intake}, que solo conoce el puerto
