@@ -31,6 +31,11 @@ const FICHA = {
   ultimosMensajes: [{ id: 'm1', direccion: 'ENTRANTE', texto: '¿puedo llevar a mi hija?', estado: null, creadoEn: '2026-09-24T15:00:00Z' }],
   etiquetas: ['vip'],
   notas: [{ id: 'n1', texto: 'Viene con su hija', autor: 'Mili', creadoEn: '2026-09-24T15:05:00Z' }],
+  atribuciones: [
+    { evento: 'RENASER WEEK', campanaId: 'c1', campana: 'Riqueza · Mié 16', varianteId: 'v1', variante: 'Verde', version: 2,
+      canal: 'LANDING', utm: { utm_source: 'meta', utm_campaign: 'riqueza', utm_content: null }, primera: true,
+      desdeArchivada: false, creadoEn: '2026-09-20T15:00:00Z' },
+  ],
   linea: [
     { tipo: 'ESCANEO', cuando: '2026-09-26T14:00:00Z', titulo: 'Entró a Dirige tu Vida', detalle: 'Escaneó su QR' },
     { tipo: 'INSCRIPCION', cuando: '2026-09-20T15:00:00Z', titulo: 'Se inscribió en Dirige tu Vida', detalle: null },
@@ -74,6 +79,13 @@ describe('ContactoFichaPage', () => {
     expect(texto).toContain('#vip');
     expect(texto).toContain('Viene con su hija');
     expect(texto).toContain('Aceptó (v1)');
+    // Origen: campaña, variante, versión, canal y UTM (las vacías no salen).
+    expect(texto).toContain('Riqueza · Mié 16');
+    expect(texto).toContain('v2');
+    expect(texto).toContain('Por la landing');
+    expect(texto).toContain('utm_source: meta');
+    expect(texto).not.toContain('utm_content');
+    expect(el.querySelector('a[href="/variantes/v1"]')?.textContent).toContain('Verde');
     expect(el.querySelector('a[href="/conversaciones?id=c1"]')?.textContent).toContain('Abrir conversación');
     expect(el.querySelector('a[href="/asistentes/a1"]')).not.toBeNull();
     // Solo sugiere etiquetas que todavía no tiene.

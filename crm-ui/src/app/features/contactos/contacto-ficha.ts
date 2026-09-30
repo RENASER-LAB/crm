@@ -3,6 +3,7 @@ import { DatePipe, Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import {
+  AtribucionContacto,
   ContactoFicha,
   ContactosApi,
   Etapa,
@@ -167,6 +168,32 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
         </div>
 
         <aside class="lateral">
+          @if (f.atribuciones?.length) {
+            <section class="card bloque" aria-labelledby="t-origen">
+              <h2 id="t-origen">Origen</h2>
+              @for (a of f.atribuciones; track $index) {
+                <article class="origen">
+                  <p class="peque">
+                    <b>{{ a.campana ?? 'Campaña' }}</b>
+                    @if (a.variante) {
+                      · @if (a.varianteId) { <a [routerLink]="['/variantes', a.varianteId]">{{ a.variante }}</a> } @else { {{ a.variante }} }
+                    }
+                    @if (a.version) { · v{{ a.version }} }
+                  </p>
+                  <p class="fila-evento">
+                    <span class="pildora">{{ a.canal === 'WHATSAPP' ? 'Por WhatsApp' : 'Por la landing' }}</span>
+                    @if (a.primera) { <span class="pildora" data-etapa="INSCRITO">Primera</span> }
+                    @if (a.desdeArchivada) { <span class="pildora" data-etapa="PERDIDO">Desde variante archivada</span> }
+                    <span class="muted peque">{{ a.creadoEn | date: 'short' }}</span>
+                  </p>
+                  @if (utms(a).length) {
+                    <p class="utms">@for (u of utms(a); track u) { <code>{{ u }}</code> }</p>
+                  }
+                </article>
+              }
+            </section>
+          }
+
           <section class="card bloque">
             <h2>Etiquetas</h2>
             <div class="etiquetas">
@@ -273,6 +300,12 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
     .linea .cuerpo { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
     .linea time { white-space: nowrap; }
     .marca { text-align: center; }
+
+    .origen { padding: var(--e-2) 0; border-top: 1px solid var(--borde); display: grid; gap: var(--e-1); }
+    .origen:first-of-type { border-top: 0; padding-top: 0; }
+    .origen p { margin: 0; }
+    .utms { display: flex; flex-wrap: wrap; gap: var(--e-1); }
+    .utms code { font-family: var(--mono); font-size: var(--fs-xs); padding: 0.05rem 0.4rem; border-radius: var(--r-sm); background: var(--c-100); overflow-wrap: anywhere; }
 
     .etiquetas { display: flex; flex-wrap: wrap; gap: var(--e-1); margin-bottom: var(--e-3); }
     .etiqueta-quitable { padding-right: 0.25rem; }
@@ -430,6 +463,13 @@ export class ContactoFichaPage {
 
   protected marca(tipo: HitoLinea['tipo']): string {
     return MARCA[tipo] ?? '•';
+  }
+
+  /** Las UTM con valor, como «utm_source: meta». */
+  protected utms(a: AtribucionContacto): string[] {
+    return Object.entries(a.utm ?? {})
+      .filter(([, v]) => !!v)
+      .map(([k, v]) => `${k}: ${v}`);
   }
 
   protected canal(c: string): string {
