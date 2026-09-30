@@ -39,3 +39,6 @@ button.peligro-lleno { background: var(--peligro); border-color: var(--peligro);
   .seccion { padding: var(--e-4); }
   .acciones > button, .acciones > a { flex: 1 1 auto; }
 }
+
+/* «Paso 2», «Paso 3»…: la sección dice en qué paso de la guía está (guia-variante.ts). */
+.paso-num { margin: 0 0 0.15rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-sec); }

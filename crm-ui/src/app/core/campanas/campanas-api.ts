@@ -467,3 +467,77 @@ export function guardarArchivo(blob: Blob, nombre: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+// ------------------------------------------------------------------ guía paso a paso
+
+export type SeccionVariante = 'subir' | 'revision' | 'aprobar' | 'compartir';
+
+export interface PasoGuia {
+  n: 1 | 2 | 3 | 4;
+  titulo: string;
+  estado: 'hecho' | 'actual' | 'pendiente';
+  seccion: SeccionVariante;
+}
+
+export interface Guia {
+  pasos: PasoGuia[];
+  /** Una sola instrucción, en lenguaje de marketing, para lo que toca ahora. */
+  siguiente: { texto: string; boton: string; seccion: SeccionVariante; tono: Tono };
+}
+
+const PASOS: Omit<PasoGuia, 'estado'>[] = [
+  { n: 1, titulo: 'Subir el HTML', seccion: 'subir' },
+  { n: 2, titulo: 'Revisar fechas', seccion: 'revision' },
+  { n: 3, titulo: 'Aprobar', seccion: 'aprobar' },
+  { n: 4, titulo: 'Descargar y compartir', seccion: 'compartir' },
+];
+
+/**
+ * En qué paso está la variante y qué hacer ahora. Es lo primero que se ve en la pantalla: con
+ * cinco secciones a la vista, quien no es técnico no sabía por dónde seguir.
+ */
+export function guiaDe(v: VarianteDetalle, diaCampana: string | null): Guia {
+  const r = v.revision;
+  const bloqueos = bloqueantesAbiertos(r).length;
+  let actual: 1 | 2 | 3 | 4;
+  let siguiente: Guia['siguiente'];
+
+  if (v.versionVigente === null) {
+    actual = 1;
+    siguiente = { texto: 'Sube el HTML que te pasó diseño: arrástralo al recuadro o tócalo para elegirlo.',
+      boton: 'Ir a subir', seccion: 'subir', tono: 'info' };
+  } else if (!r || r.estado === 'EN_CURSO') {
+    actual = 2;
+    siguiente = { texto: 'Estamos revisando las fechas, horas y sede del HTML contra el evento. Tarda unos segundos.',
+      boton: 'Ver la revisión', seccion: 'revision', tono: 'info' };
+  } else if (r.estado === 'DESACTUALIZADA') {
+    actual = 2;
+    siguiente = { texto: 'Alguien cambió las fechas u horas del evento: vuelve a revisar el HTML antes de aprobar.',
+      boton: 'Relanzar la revisión', seccion: 'revision', tono: 'aviso' };
+  } else if (bloqueos > 0) {
+    actual = 2;
+    siguiente = { texto: `El HTML tiene ${bloqueos === 1 ? '1 error' : bloqueos + ' errores'} de fecha, hora o sede. `
+        + 'Pide a diseño que lo corrija y súbelo otra vez, o descártalo explicando por qué está bien.',
+      boton: 'Ver los errores', seccion: 'revision', tono: 'mal' };
+  } else if (v.versionAprobada !== v.versionVigente) {
+    actual = 3;
+    const falta = v.opciones.length ? !mapeoCompleto(v) : !diaCampana;
+    siguiente = falta
+      ? { texto: 'Confirma a qué día del evento va cada opción del formulario y aprueba.',
+          boton: 'Confirmar y aprobar', seccion: 'aprobar', tono: 'aviso' }
+      : { texto: 'Todo cuadra con el evento. Aprueba esta versión para poder descargarla.',
+          boton: 'Aprobar', seccion: 'aprobar', tono: 'ok' };
+  } else {
+    actual = 4;
+    siguiente = { texto: '¡Lista! Descarga el HTML final para publicarlo y comparte el enlace de WhatsApp de esta landing.',
+      boton: 'Descargar y compartir', seccion: 'compartir', tono: 'ok' };
+  }
+
+  return {
+    pasos: PASOS.map((p) => ({
+      ...p,
+      estado: p.n < actual || (actual === 4 && p.n === 4) ? 'hecho' : p.n === actual ? 'actual' : 'pendiente',
+    })),
+    siguiente,
+  };
+}

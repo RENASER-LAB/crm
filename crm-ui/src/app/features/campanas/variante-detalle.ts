@@ -9,6 +9,8 @@ import {
   errorDeArchivo,
   errorDeSubida,
   estadoDerivado,
+  guiaDe,
+  SeccionVariante,
   tamanoLegible,
   tonoDeEtiqueta,
 } from '../../core/campanas/campanas-api';
@@ -17,6 +19,7 @@ import { Aprobar } from './aprobar';
 import { EnlaceWhatsApp } from './enlace-whatsapp';
 import { Hallazgos } from './hallazgos';
 import { VistaPrevia } from './vista-previa';
+import { GuiaVariante } from './guia-variante';
 
 /**
  * `/variantes/:id`: una landing de una campaña, de principio a fin.
@@ -27,7 +30,7 @@ import { VistaPrevia } from './vista-previa';
  */
 @Component({
   selector: 'app-variante-detalle',
-  imports: [RouterLink, DatePipe, VistaPrevia, Hallazgos, Aprobar, EnlaceWhatsApp],
+  imports: [RouterLink, DatePipe, VistaPrevia, Hallazgos, Aprobar, EnlaceWhatsApp, GuiaVariante],
   template: `
     @if (cargando()) {
       <p class="card vacio">Cargando la variante…</p>
@@ -49,9 +52,12 @@ import { VistaPrevia } from './vista-previa';
           se marcan «desde variante archivada».</p>
       }
 
-      <!-- Subir -->
-      <section class="card seccion" aria-labelledby="t-subir">
-        <h2 id="t-subir">{{ v.versionVigente ? 'Subir una versión nueva' : 'Subir el HTML' }}</h2>
+      @if (guia(); as g) { <app-guia-variante [guia]="g" (ir)="irA($event)" /> }
+
+      <!-- Paso 1 · Subir -->
+      <section class="card seccion" id="paso-subir" aria-labelledby="t-subir">
+        <p class="paso-num">Paso 1</p>
+        <h2 id="t-subir">{{ v.versionVigente ? 'Subir una versión nueva (si diseño te mandó cambios)' : 'Sube el HTML de la landing' }}</h2>
         <label class="zona" [class.encima]="encima()" (dragover)="$event.preventDefault(); encima.set(true)"
                (dragleave)="encima.set(false)" (drop)="soltar($event)">
           <input type="file" accept=".html,.htm,text/html" (change)="elegir($event)" [disabled]="subiendo()" />
@@ -63,20 +69,24 @@ import { VistaPrevia } from './vista-previa';
 
       @if (versionVista(); as n) {
         <section class="card seccion" aria-labelledby="t-previa">
-          <h2 id="t-previa">Vista previa</h2>
+          <p class="paso-num">Así se verá</p>
+          <h2 id="t-previa">Vista previa en computadora y celular</h2>
           <app-vista-previa [varianteId]="v.id" [version]="n" />
         </section>
 
-        <section class="card seccion">
+        <section class="card seccion" id="paso-revision">
+          <p class="paso-num">Paso 2</p>
           <app-hallazgos [varianteId]="v.id" [revision]="v.revision" (cambio)="recargar()" />
         </section>
 
-        <section class="card seccion">
+        <section class="card seccion" id="paso-aprobar">
+          <p class="paso-num">Paso 3 · y la descarga del HTML final</p>
           <app-aprobar [variante]="v" [diaCampana]="campana()?.diaEventoId ?? null" (cambio)="recargar()" />
         </section>
       }
 
-      <section class="card seccion">
+      <section class="card seccion" id="paso-compartir">
+        <p class="paso-num">Paso 4 · Compartir</p>
         <app-enlace-whatsapp [codigo]="v.codigo" [nombre]="nombreParaSaludo()" [saludoGuardado]="v.saludoWa"
                              titulo="Enlace de WhatsApp de esta variante" (guardar)="guardarSaludo($event)" />
       </section>
@@ -176,6 +186,18 @@ export class VarianteDetallePage {
 
   protected readonly variante = signal<VarianteDetalle | null>(null);
   protected readonly campana = signal<Campana | null>(null);
+
+  /** En qué paso va y qué hacer ahora (arriba de todo, ver GuiaVariante). */
+  protected readonly guia = computed(() => {
+    const v = this.variante();
+    return v ? guiaDe(v, this.campana()?.diaEventoId ?? null) : null;
+  });
+
+  protected irA(seccion: SeccionVariante): void {
+    // En el paso 4 la descarga está en la sección de aprobar: si ya está aprobada, se va ahí.
+    const destino = seccion === 'compartir' ? 'paso-aprobar' : 'paso-' + seccion;
+    document.getElementById(destino)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   protected readonly cargando = signal(true);
   protected readonly errorCarga = signal<string | null>(null);
 
