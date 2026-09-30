@@ -107,6 +107,20 @@ public class DetectorFechas implements DetectorIncongruencias {
                 .findFirst();
     }
 
+    /** Los días del evento que menciona un texto, en orden y sin repetir. Lo usa el detector del día de campaña. */
+    public List<DatosEvento.Dia> diasMencionados(String texto, DatosEvento evento) {
+        if (evento.dias().isEmpty()) {
+            return List.of();
+        }
+        return menciones(texto).stream()
+                .map(m -> fecha(m, evento))
+                .flatMap(Optional::stream)
+                .map(evento::dia)
+                .flatMap(Optional::stream)
+                .distinct()
+                .toList();
+    }
+
     // ------------------------------------------------------------------ lectura
 
     /** Una fecha encontrada en el texto. {@code literal} es subcadena exacta del original. */
