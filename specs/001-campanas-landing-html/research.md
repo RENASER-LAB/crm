@@ -1,125 +1,160 @@
-# Research: Campañas con landing HTML por evento
+# Research: Campañas con landing HTML por evento (v2, tras las clarificaciones del 30/09)
 
-Cada decisión con su motivo y lo que se descartó. Las marcadas «usuario» las tomó Ricardo el
-30/09/2026.
+Cada decisión lleva su motivo y lo que se descartó. «Usuario» = la decidió Ricardo en
+`/speckit-clarify`.
 
-## R1. Relación campaña ↔ evento (usuario)
+## R1. Jerarquía Evento → Campaña → Variante → Versión (usuario)
 
-- **Decisión**: una campaña pertenece a un solo evento, y un evento tiene N campañas.
-- **Motivo**: A/B y anuncios distintos sobre el mismo evento. El mapeo del selector se hace
-  contra los `dia_evento` de ese evento.
-- **Descartado**: una campaña para N eventos (RENASER WEEK), que habría obligado a mapear contra
-  varios eventos y a deduplicar entre ellos. Queda fuera por ahora.
+- **Decisión**: `campana` (con `evento_id` y un `dia_evento_id` opcional) → `campana_variante` →
+  `campana_version`. RENASER WEEK = 1 evento con 4 días y 4 campañas, una por día.
+- **Motivo**: la campaña es la unidad de marketing (qué día o qué público se promociona) y la
+  variante es la unidad de diseño (qué landing se usa en qué anuncio). El código de atribución va
+  en la variante porque es lo que se mide.
+- **Descartado**: campaña = HTML (v1 del plan), porque no admite A/B dentro de la campaña, y un
+  evento por día, que es como está hoy RENASER WEEK en la base y obliga a deduplicar entre eventos.
 
-## R2. Dónde vive el HTML (usuario)
+## R2. Almacenamiento del HTML (usuario)
 
-- **Decisión**: S3 con AWS SDK v2 (`software.amazon.awssdk:s3`) detrás del puerto
-  `AlmacenLandings`. En el perfil `dev` y en los tests se usa `AlmacenLandingsEnDisco`.
-- **Clave del objeto**: `campanas/{campanaId}/v{numero}-{sha256[0..12]}.html`. Nunca se
-  sobrescribe: cada versión es un objeto nuevo.
-- **Credenciales**: el rol de instancia de la EC2 (el mismo mecanismo que ECR y SSM), sin claves
-  en el `.env`. La política mínima es `s3:GetObject` y `s3:PutObject` sobre
-  `arn:aws:s3:::<bucket>/campanas/*`.
-- **Caché**: el HTML ya montado de cada versión publicada queda en memoria (LRU por sha, 64 MB).
-  Si S3 falla, la URL pública sigue sirviendo mientras la versión siga en caché, y en frío
-  devuelve 503 con una página neutra.
-- **Descartado**: `bytea` en Postgres (la opción que yo recomendaba). La eligió el usuario y el
-  coste se asume: una pieza más que respaldar y permisos IAM nuevos.
+- **Decisión**: S3 con AWS SDK v2 detrás del puerto `AlmacenLandings`. En dev y test se usa
+  `AlmacenLandingsEnDisco`. Clave: `campanas/{campanaId}/{varianteId}/v{n}-{sha[0..12]}.html`,
+  inmutable. Credenciales del rol de instancia, con permiso mínimo `s3:GetObject`/`s3:PutObject`
+  sobre `campanas/*`.
+- **Sin caché de servidor**: el CRM ya no sirve la landing (R4), así que S3 solo se lee al subir,
+  al revisar, al ver la vista previa y al descargar.
 
 ## R3. Identificadores
 
-- **Decisión**: UUIDv7 para `campana`, `campana_version`, `campana_revision`, `campana_hallazgo`
-  y `campana_atribucion`. El generador es propio, `shared/Uuid7.java` (48 bits de milisegundos,
-  versión 7, variante RFC 9562 y aleatorio de `SecureRandom`): son ~20 líneas y no hace falta una
-  dependencia.
-- **Motivo**: ordenables por tiempo, así que el índice B-tree crece por el final (no se fragmenta
-  como con v4) y ordenar por id equivale a ordenar por fecha de creación. Las tablas anteriores
-  siguen con v4, que convive sin problema en una columna `uuid`.
-- **Código público**: 8 caracteres en Crockford base32 (`[0-9a-hjkmnp-tv-z]`, 40 bits de
-  `SecureRandom`), con índice `UNIQUE` y reintento si choca. No se usa el UUID en la URL porque
-  el v7 filtra la hora de creación y es feo en un anuncio. Tampoco un slug legible, que se puede
-  adivinar.
+- **UUIDv7** para todas las tablas nuevas, con el generador propio `shared/Uuid7.java` (ya escrito
+  y con test). Ordenable por tiempo, así que el índice crece por el final.
+- **Código de variante**: 8 caracteres de Crockford base32 (40 bits, `SecureRandom`), con `UNIQUE`
+  y reintento. Viaja en el HTML final (`origen.campana`) y en el enlace de WhatsApp (`(c:<código>)`).
+- **Código de campaña**: la campaña también lleva código, para su enlace de WhatsApp «general»
+  (sin variante). Tanto la campaña como la variante comparten el mismo espacio de códigos
+  (`UNIQUE` en las dos tablas y comprobación cruzada), para que `(c:xxxx)` sea inequívoco.
 
-## R4. Seguridad del HTML subido
+## R4. HTML final descargable, sin URL pública (usuario)
 
-- **Riesgo**: el HTML trae scripts de diseño. Servido en el mismo origen de la consola, podría
-  leer la clave del panel que guarda la sesión y llamar a `/api/admin*` con ella.
-- **Decisión**:
-  1. **Otro origen para lo público**. Caddy añade un segundo host, `{$DOMINIO_LANDINGS}`
-     (`eventos.23-21-173-90.sslip.io` hoy y `eventos.renaser.pe` cuando haya DNS), que solo deja
-     pasar `/c/*`, `/landing/*`, `/api/intake`, `/entrada*` y `/api/eventos*`. Todo lo demás da
-     404. El formulario hace el POST a su mismo origen, así que no hace falta CORS.
-  2. **Vista previa** en `<iframe sandbox="allow-scripts allow-forms">` **sin**
-     `allow-same-origin` y con `srcdoc`. El documento tiene origen opaco y no puede leer ni el
-     `localStorage` ni las cookies de la consola.
-  3. El endpoint admin que devuelve el HTML responde con `text/plain` y
-     `Content-Disposition: attachment`. Abierto directamente, nunca se renderiza en el origen de
-     la consola.
-  4. En modo vista previa, `registro.js` no hace el POST: muestra «Vista previa: el registro
-     está desactivado».
-- **Descartado**: sanear el HTML (quitarle los scripts), porque rompe las animaciones `reveal`
-  de diseño que ya se vieron en `construir-landing.mjs`.
+- **Decisión**: `GET /api/admin/variantes/{id}/html-final` devuelve la versión **aprobada** ya
+  montada (`Content-Disposition: attachment; filename="<campaña>-<variante>-v<n>.html"`). No hay
+  `/c/{codigo}` ni host de landings: eso lo hará la funcionalidad de despliegue.
+- **Montaje** (`MontadorLanding`, port de `crm-ui/tools/construir-landing.mjs`):
+  - `encauzar`: los enlaces a `chat.whatsapp.com` se reapuntan al formulario y se quitan las notas
+    internas de Systeme.io;
+  - `<meta viewport>` si falta;
+  - `<style>` + **`<script>` con `registro.js` en línea** (el HTML final es autónomo: se puede
+    subir a cualquier sitio sin depender de que el CRM sirva el guion);
+  - `RenaserRegistro.iniciarRegistro({apiBase, baseEntrada, sesiones, consentimiento,
+    prefijoPais, grupoWhatsapp, campana: {codigo, version}})`.
+  - Se escribe con reemplazos de texto sobre el original, nunca reserializando.
+- **Reproducible** (FR-016): la salida depende solo de (HTML de la versión, mapeo aprobado, config
+  del CRM y hash de `registro.js`). Sin fechas ni azar dentro. El test compara dos descargas byte a
+  byte.
+- **`registro.js`**: `npm run landing:guion` compila `src/landing/registro.ts` a
+  `crm-ui/public/landing/registro.js` y `registro.css`. El backend los lee del classpath
+  (`static/landing/`, que es donde Angular los deja en el build) para incrustarlos.
+- **`apiBase`** = `renaser.campanas.api-base` (en prod, `https://crm.23-21-173-90.sslip.io`, y
+  `https://crm.renaser.pe` con DNS). El endpoint devuelto es `apiBase + /api/intake`.
+- **CORS**: el HTML final vivirá en otro dominio. Hasta que exista, se prueba sirviéndolo desde
+  otro origen en local. El dominio real se añade a los orígenes permitidos del CRM al desplegar
+  (queda en el quickstart y en docs/16). Se detalla en R9 con lo que diga el mapa de `CorsConfig`.
 
-## R5. Montaje de la landing publicada
+## R5. Seguridad de la vista previa
 
-- **Decisión**: portar a Java (`MontadorLanding`) lo que hoy hace
-  `crm-ui/tools/construir-landing.mjs`: `encauzar` (reapuntar al formulario los enlaces a
-  `chat.whatsapp.com` y quitar las notas de Systeme.io) y la inyección antes de `</body>`. El
-  montador escribe `<link>` y `<script src="/landing/registro.js">`, añade
-  `RenaserRegistro.iniciarRegistro({...})` con las sesiones sacadas del mapeo confirmado, el
-  código de campaña y la versión, y mete `<meta name="viewport">` si falta.
-- **El guion**: `registro.ts` se compila, además, a `crm-ui/public/landing/registro.js` y
-  `registro.css` (`npm run landing:guion`). Angular lo copia al build y Spring lo sirve como
-  estático. Es el ítem 1.1 de `docs/20`. `npm run landing` sigue funcionando para las landings
-  que ya están fuera.
-- **Lectura del HTML**: jsoup (`org.jsoup:jsoup`) **solo para leer**: texto visible, `<select>`,
-  campos del formulario. La salida se escribe con reemplazos de texto sobre el original, nunca
-  con `doc.outerHtml()`, para no reformatear el HTML de diseño.
+- `<iframe sandbox="allow-scripts allow-forms" srcdoc>` **sin** `allow-same-origin`: origen opaco,
+  sin acceso al `localStorage` ni a la clave del panel.
+- El endpoint admin del HTML de vista previa responde en `text/plain` con
+  `Content-Disposition: attachment`: nunca se renderiza en el origen de la consola.
+- En la vista previa, `registro.js` va en modo `vista-previa`: no hace el POST y lo avisa.
 
-## R6. Revisión: capa determinista más agente
+## R6. Revisión: capa determinista más agente (se reutiliza lo ya escrito)
 
-- **Decisión**: dos capas.
-  1. **`DetectorFechas`** (Java, sin red). Con regex sobre el texto visible encuentra
-     `<día semana> <n>` («Jueves 17», «SÁB. 19», «sábado 19 de septiembre»), `<n> de <mes>`,
-     `dd/mm` y años. Contra los días del evento comprueba el día de la semana (bloqueante),
-     fechas fuera del evento (bloqueante si están en el `<select>`, aviso en el resto) y el año
-     (bloqueante). Cumple FR-010 aunque el agente esté caído.
-  2. **Agente `revisar_landing`** en agent-service (LangGraph + DeepSeek, trazado en LangSmith).
-     Recibe el texto visible en fragmentos (sin base64: de 900 KB baja a ~15 KB), los datos del
-     evento y las opciones del `<select>`. Devuelve hallazgos de hora, sede, mes escrito y
-     fechas ambiguas, y el mapeo de opción a `diaEventoId` con su confianza.
-     **Guardarraíl**: se descarta todo hallazgo cuyo `fragmento` no sea subcadena literal del
-     texto enviado, para que el modelo no pueda inventarse un error.
-- **Ejecución**: asíncrona. Tras el commit de la versión (`@TransactionalEventListener` +
-  `@Async`) se lanza la revisión, con un presupuesto de 45 s (no los 5 s del bot, porque nadie
-  espera en un chat). Si el agente falla, la revisión queda `NO_DISPONIBLE` con solo los
-  hallazgos deterministas, y publicar exige `confirmoRevisionManual: true` (constitución VII).
-- **Revisión desactualizada**: cada revisión guarda `huella_evento`, el sha256 de
-  (fechas, inicios, fines, sede, zona). Si la huella actual no coincide, la revisión se trata
-  como `DESACTUALIZADA`. Se calcula al leer: no hace falta un listener en la edición de eventos.
+- **Ya escrito y probado**: `LectorLanding` (jsoup, texto visible por bloques, `select#session`,
+  campos), `DetectorFechas` (día de la semana contra fecha, fecha fuera del evento, año, con
+  sugerencia que conserva la forma) y el agente `revisar_landing` (132 tests en verde,
+  guardarraíl literal, 45 s de presupuesto, nunca 500).
+- **Detectores nuevos, deterministas**:
+  - `DetectorFormulario`: faltan `form`, `fullname`, `email`, `phone` → BLOQUEANTE (US3 esc. 4).
+    Si falta `session` y la campaña no tiene día, también bloquea.
+  - `DetectorDiaDeCampana`: si la campaña tiene día y el HTML no lo menciona nunca → BLOQUEANTE
+    `DIA_DE_CAMPANA_AUSENTE`. Si el selector ofrece otros días del evento → AVISO
+    `OFRECE_OTROS_DIAS` (clarificación 3).
+- **Ejecución**: la revisión nace `EN_CURSO` en la misma transacción de la subida. Un
+  `@TransactionalEventListener(AFTER_COMMIT)` la ejecuta en un ejecutor aparte, o en línea si
+  `renaser.campanas.revision-async=false` (en tests). La lectura del almacén y la llamada a la IA
+  van fuera de transacción. Una revisión que se queda colgada (por ejemplo, por un reinicio) se
+  relanza a mano.
+- **Desactualizada**: `huella_evento` = sha256 de (sede, dirección, zona, días con id, fecha,
+  inicio, fin), calculada al leer.
 
-## R7. Atribución y bot
+## R7. Atribución
 
-- **Intake**: `origen.campana` y `origen.campana_version` opcionales en `POST /api/intake`.
-  `IntakeService` llama al puerto nuevo `shared/ports/AtribucionSink` en la misma transacción.
-  El módulo `campanas` lo implementa. `intake` no depende de `campanas`, así que Modulith no ve
-  ciclos.
-- **Regla**: la fila de `campana_atribucion` es única por (asistente, campaña). `primera = true`
-  va en la primera campaña de ese asistente y las demás quedan como toques.
-- **Bot**: el texto contrato no cambia. Cuando `InscripcionPorWhatsApp` o la entrega de la
-  entrada resuelven al asistente (teléfono + evento), consultan
-  `AtribucionSink.campanaDe(asistenteId)` y dejan en la auditoría
-  `CAMPANA_TOQUE_WHATSAPP {campana, codigo}`. La ficha 360 y la conversación leen la campaña de
-  ahí.
-- **Visitas**: `GET /c/{codigo}` hace un upsert en `campana_visita (campana_id, dia)`, que suma 1
-  y no guarda IP ni UA. Las precargas de Meta y los bots inflan un poco la cifra: es aceptable
-  para un embudo relativo.
+- `origen.campana` (código) y `origen.campana_version` son opcionales en `POST /api/intake`.
+  `IntakeService` llama al puerto `shared/ports/AtribucionSink` dentro de la misma transacción.
+- Resolución del código: primero variante y, si no, campaña (el enlace general). Un código
+  desconocido se ignora con un WARN y nunca rompe el registro.
+- `UNIQUE (asistente_id, variante_id)`. `primera = true` si el asistente no tenía otra atribución.
+  `desde_archivada = true` si la variante o la campaña estaban archivadas (US4 esc. 4).
+- La inscripción por chat (R8) usa el mismo puerto con el origen que detectó el bot.
 
-## R8. Escalabilidad y modularidad
+## R8. Bot: ruta por campaña, enlace `(c:código)`, origen y próximos eventos
 
-- Módulo nuevo `campanas` con subpaquetes `dominio`, `aplicacion`, `revision`,
-  `infraestructura` (S3, disco, cliente del agente) y `web`. Depende de `attendee` (lectura de
-  eventos y días) y de `shared`. `api` no lo toca: sus controladores viven en `campanas/web`.
-- Añadir otro detector (por ejemplo, de precios) es implementar
-  `DetectorIncongruencias` y registrarlo como bean: `RevisorLanding` recorre la lista.
-- Cambiar S3 por otro almacén es implementar `AlmacenLandings`.
+**Cómo funciona hoy** (mapa del 30/09):
+- `PuenteAgente.alRecibirMensaje` decide en este orden: pausa → `InscripcionPorWhatsApp` (texto con
+  `(slug)`) → `MenuDelBot.atender` (botones `bot:…`, saludo → menú, respuesta configurada: primero
+  la del evento de la persona, luego las generales) → agente → `RescateDelBot`.
+- El evento «de la persona» sale **solo** de su teléfono (`porTelefono`: el asistente con el día
+  próximo más cercano). Un número desconocido no tiene evento y solo le llegan respuestas generales.
+- `bot_recorrido` e `interesado` se escriben, pero nunca se leen para decidir.
+- Nada en el camino del bot conoce las campañas.
+
+**Decisiones**:
+1. **Puerto `OrigenDelContacto`** (`shared/ports`), implementado en `campanas`:
+   `resolver(telefono, texto) → Optional<Origen(eventoId, campanaId, varianteId, fuente)>`.
+   `fuente` es `CODIGO`, `ATRIBUCION`, `REGISTRO`, `INTERESADO` o `RECORRIDO` y se busca en ese
+   orden (FR-026). La lectura es de solo lectura y barata: 4 consultas indexadas por teléfono, y
+   corta en la primera que encuentra.
+2. **Enganche en `PuenteAgente`**: un paso nuevo, `EntradaPorCampana`, **entre**
+   `InscripcionPorWhatsApp` y `MenuDelBot`. Solo actúa si el texto trae `(c:<código>)`:
+   - anota el interesado con campaña y variante y el recorrido `CAMPANA_ENTRADA`;
+   - manda las entradas de la ruta de la campaña (`bot_respuesta` con `campana_id` e `inicio`);
+   - si la ruta no está activa, manda la tarjeta del evento (o la del día).
+
+   El `(slug)` sigue yendo antes y no cambia (constitución VI): el patrón de slug
+   `\(([a-z0-9]+(?:-[a-z0-9]+)*)\)` no admite `:`, así que `(c:xxxx)` nunca se confunde con él.
+3. **`MenuDelBot` consulta el origen** cuando no hay código:
+   - `respuestaPara` busca primero las respuestas de la campaña de origen, luego las del evento
+     y luego las generales;
+   - un saludo de alguien con campaña y ruta activa recibe las entradas de la ruta en lugar del
+     menú general;
+   - un saludo sin ningún rastro recibe **próximos eventos** (acción `PROXIMOS_EVENTOS`, que ya
+     existe; `DominioProximosEventosSource.proximos` ya filtra lo publicado y lo que no ha pasado:
+     FR-027).
+4. **Ruta = `bot_respuesta` con `campana_id`**. La respuesta de campaña lleva también el
+   `evento_id` de su campaña, para que los botones `INSCRIBIRME`, `UBICACION` y `HORARIO` sigan
+   funcionando sin cambios (`MenuDelBot.idDe`). **Todas** las consultas actuales por evento
+   (`deEvento`, `entradasDeEvento`) pasan a filtrar `campana_id IS NULL`, para que una ruta de
+   campaña nunca se cuele en la ruta del evento. Hay un test de regresión específico.
+5. **Ruta apagada por defecto**: `campana.ruta_activa = false`. Mientras esté apagada, la campaña
+   usa la ruta del evento (FR-022). La consola ofrece «Copiar la ruta del evento» (duplica las
+   respuestas del evento con `campana_id`, como borradores) para no empezar de cero.
+6. **Inscripción por chat con origen**: `inscripcion_chat` gana `campana_id`, `variante_id` y
+   `dia_evento_id`. Al terminar, `SolicitudIntake` lleva el código y los días (el de la campaña, si
+   lo tiene), y la atribución se hace por el mismo `AtribucionSink` que el intake de la landing
+   (FR-028). Sigue sujeta a `evento.inscripcion_whatsapp`: si está apagada, se manda el enlace como
+   hoy. La consola avisa en la campaña si su evento la tiene apagada.
+7. **Enlace de WhatsApp**: lo arma la consola con `whatsapp.ts` (el número del bot ya vive ahí):
+   `wa.me/<bot>?text=<saludo editable> (c:<código>)`. El saludo se guarda en `campana.saludo_wa`
+   y `campana_variante.saludo_wa`.
+8. **Interruptor**: `renaser.campanas.bot` (apagado por defecto, como `renaser.gestion-eventos`).
+   Con él apagado, `OrigenDelContacto` no se consulta y el bot se comporta exactamente como hoy.
+   Se enciende después de probar con dos números del equipo.
+9. **Sin nada proactivo** (FR-023): todo ocurre dentro de `alRecibirMensaje`, es decir, cuando la
+   persona ya escribió.
+
+## R9. CORS
+
+- `CorsConfig` lee `renaser.cors.origenes` (lista separada por comas; vacía = CORS apagado) y
+  cubre `/api/**`. El HTML final vivirá en otro dominio: al desplegarlo, **ese** dominio se añade
+  a `CORS_ORIGENES` (`deploy/env.ejemplo`, `deploy/compose.yaml`). Nunca `*`.
+- En el quickstart, la prueba de punta a punta sirve el HTML final desde `http://localhost:5500`
+  y añade ese origen en el perfil dev.
