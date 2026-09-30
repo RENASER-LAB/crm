@@ -46,6 +46,14 @@ import tools.jackson.databind.ObjectMapper;
  *       opciones del menú, solo a generales (el menú es para todos).</li>
  * </ul>
  *
+ * <h2>Rutas de campaña (V17)</h2>
+ * Una campaña puede tener su propia ruta: las mismas respuestas encadenadas, con dueño campaña
+ * ({@code campana_id}) y el {@code evento_id} de su campaña. Forman un grupo aparte: sus palabras no
+ * chocan con las del evento, sus botones solo apuntan a respuestas de la misma ruta o generales, y
+ * {@link #deEvento(UUID)}, {@link #entradasDeEvento(UUID)} y {@link #generales()} <b>nunca</b> las
+ * devuelven. Así, quien no viene de la campaña ve exactamente la ruta del evento de siempre. El bot
+ * las lee con {@link #deCampana(UUID)} y {@link #entradasDeCampana(UUID)}.
+ *
  * <p>Cada cambio queda en {@code auditoria}, como la gestión de eventos.
  */
 @Service
@@ -86,20 +94,30 @@ public class RespuestasDelBot implements RespuestasBotSource {
      *               evento; {@code null}: al crear, no; al editar, como estaba
      */
     public record Datos(UUID eventoId, String titulo, List<String> disparadores, String texto,
-                        List<Boton> botones, Boolean activo, Boolean inicio) {
+                        List<Boton> botones, Boolean activo, Boolean inicio, UUID campanaId) {
+
+        public Datos(UUID eventoId, String titulo, List<String> disparadores, String texto,
+                     List<Boton> botones, Boolean activo, Boolean inicio) {
+            this(eventoId, titulo, disparadores, texto, botones, activo, inicio, null);
+        }
 
         public Datos(UUID eventoId, String titulo, List<String> disparadores, String texto,
                      List<Boton> botones, Boolean activo) {
-            this(eventoId, titulo, disparadores, texto, botones, activo, null);
+            this(eventoId, titulo, disparadores, texto, botones, activo, null, null);
         }
     }
 
     /**
      * Una respuesta tal como la ve la consola: también las apagadas, con su estado y lugar.
      *
-     * @param borrador sugerida por «Crear flujos sugeridos» y todavía sin activar
+     * @param borrador  sugerida por «Crear flujos sugeridos» (o copiada del evento) y todavía sin activar
+     * @param campanaId null si no es de la ruta de una campaña
      */
-    public record Ficha(RespuestaBot respuesta, boolean activo, int orden, boolean borrador) {
+    public record Ficha(RespuestaBot respuesta, boolean activo, int orden, boolean borrador, UUID campanaId) {
+
+        public Ficha(RespuestaBot respuesta, boolean activo, int orden, boolean borrador) {
+            this(respuesta, activo, orden, borrador, null);
+        }
     }
 
     /**
@@ -142,13 +160,14 @@ public class RespuestasDelBot implements RespuestasBotSource {
     @Override
     @Transactional(readOnly = true)
     public List<RespuestaBot> deEvento(UUID eventoId) {
-        return eventoId == null ? List.of() : activas(respuestas.findByEventoIdOrderByOrdenAscCreadoEnAsc(eventoId));
+        return eventoId == null ? List.of()
+                : activas(respuestas.findByEventoIdAndCampanaIdIsNullOrderByOrdenAscCreadoEnAsc(eventoId));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<RespuestaBot> generales() {
-        return activas(respuestas.findByEventoIdIsNullOrderByOrdenAscCreadoEnAsc());
+        return activas(respuestas.findByEventoIdIsNullAndCampanaIdIsNullOrderByOrdenAscCreadoEnAsc());
     }
 
     @Override
@@ -161,10 +180,29 @@ public class RespuestasDelBot implements RespuestasBotSource {
     @Override
     @Transactional(readOnly = true)
     public List<RespuestaBot> entradasDeEvento(UUID eventoId) {
-        return eventoId == null ? List.of() : respuestas.findByEventoIdOrderByOrdenAscCreadoEnAsc(eventoId).stream()
-                .filter(r -> r.isActivo() && r.isInicio())
-                .map(this::aContrato)
-                .toList();
+        return eventoId == null ? List.of()
+                : entradas(respuestas.findByEventoIdAndCampanaIdIsNullOrderByOrdenAscCreadoEnAsc(eventoId));
+    }
+
+    // ------------------------------------------------------------------ rutas de campaña (runtime)
+
+    /** Las respuestas activas de la ruta de una campaña, en el orden del equipo. */
+    @Transactional(readOnly = true)
+    public List<RespuestaBot> deCampana(UUID campanaId) {
+        return campanaId == null ? List.of() : activas(respuestas.findByCampanaIdOrderByOrdenAscCreadoEnAsc(campanaId));
+    }
+
+    /**
+     * Las puertas de entrada de la ruta de una campaña (activas y marcadas «entrada»). Vacía: la
+     * ruta no se puede encender, y el bot usa la del evento.
+     */
+    @Transactional(readOnly = true)
+    public List<RespuestaBot> entradasDeCampana(UUID campanaId) {
+        return campanaId == null ? List.of() : entradas(respuestas.findByCampanaIdOrderByOrdenAscCreadoEnAsc(campanaId));
+    }
+
+    private List<RespuestaBot> entradas(List<RespuestaDelBot> lista) {
+        return lista.stream().filter(r -> r.isActivo() && r.isInicio()).map(this::aContrato).toList();
     }
 
     /** Sin mayúsculas, tildes ni signos: así se comparan disparadores (y así debe comparar el runtime). */
@@ -217,7 +255,13 @@ public class RespuestasDelBot implements RespuestasBotSource {
     /** Todas las de un grupo (activas o no), en orden. {@code eventoId} null: las generales. */
     @Transactional(readOnly = true)
     public List<Ficha> listar(UUID eventoId) {
-        return grupo(eventoId).stream().map(this::ficha).toList();
+        return grupo(eventoId, null).stream().map(this::ficha).toList();
+    }
+
+    /** La ruta de una campaña entera (activas o no), en orden: lo que edita la consola. */
+    @Transactional(readOnly = true)
+    public List<Ficha> listarDeCampana(UUID campanaId) {
+        return grupo(null, campanaId).stream().map(this::ficha).toList();
     }
 
     @Transactional(readOnly = true)
@@ -228,11 +272,16 @@ public class RespuestasDelBot implements RespuestasBotSource {
     @Transactional
     public Ficha crear(Datos datos) {
         UUID eventoId = datos.eventoId();
+        UUID campanaId = datos.campanaId();
+        if (campanaId != null && eventoId == null) {
+            // Quien llama fija el evento de la campaña: sin él, «Inscribirme» no sabría a qué evento.
+            throw new IllegalArgumentException("Una respuesta de campaña necesita el evento de su campaña.");
+        }
         if (eventoId != null && !eventos.existsById(eventoId)) {
             throw new IllegalArgumentException("El evento elegido ya no existe. Recarga la página.");
         }
-        int orden = grupo(eventoId).stream().mapToInt(RespuestaDelBot::getOrden).max().orElse(-1) + 1;
-        RespuestaDelBot nueva = new RespuestaDelBot(UUID.randomUUID(), eventoId, orden, reloj.instant());
+        int orden = grupo(eventoId, campanaId).stream().mapToInt(RespuestaDelBot::getOrden).max().orElse(-1) + 1;
+        RespuestaDelBot nueva = new RespuestaDelBot(UUID.randomUUID(), eventoId, campanaId, orden, reloj.instant());
         aplicar(nueva, datos, true);
         respuestas.save(nueva);
         auditoria.registrar(ACTOR, Acciones.BOT_RESPUESTA_CREADA, "BOT_RESPUESTA", nueva.getId(), null,
@@ -287,7 +336,13 @@ public class RespuestasDelBot implements RespuestasBotSource {
     /** Nuevo orden de un grupo: {@code ids} tiene que traer exactamente las del grupo. */
     @Transactional
     public List<Ficha> reordenar(UUID eventoId, List<UUID> ids) {
-        List<RespuestaDelBot> actuales = grupo(eventoId);
+        return reordenar(eventoId, null, ids);
+    }
+
+    /** Igual, para la ruta de una campaña si {@code campanaId} no es null. */
+    @Transactional
+    public List<Ficha> reordenar(UUID eventoId, UUID campanaId, List<UUID> ids) {
+        List<RespuestaDelBot> actuales = grupo(eventoId, campanaId);
         Map<UUID, RespuestaDelBot> porId = new LinkedHashMap<>();
         actuales.forEach(r -> porId.put(r.getId(), r));
         List<UUID> nuevos = ids == null ? List.of() : ids;
@@ -299,7 +354,8 @@ public class RespuestasDelBot implements RespuestasBotSource {
             porId.get(nuevos.get(i)).ordenar(i);
         }
         auditoria.registrar(ACTOR, Acciones.BOT_RESPUESTAS_REORDENADAS, "BOT_RESPUESTA", null,
-                eventoId == null ? "GENERALES" : eventoId.toString(), null);
+                campanaId != null ? "CAMPANA " + campanaId : eventoId == null ? "GENERALES" : eventoId.toString(),
+                null);
         return nuevos.stream().map(porId::get).map(this::ficha).toList();
     }
 
@@ -319,7 +375,7 @@ public class RespuestasDelBot implements RespuestasBotSource {
         if (eventoId == null || !eventos.existsById(eventoId)) {
             throw new IllegalArgumentException("El evento elegido ya no existe. Recarga la página.");
         }
-        List<RespuestaDelBot> existentes = grupo(eventoId);
+        List<RespuestaDelBot> existentes = grupo(eventoId, null);
         Set<String> titulos = new HashSet<>();
         Set<String> ocupadas = new HashSet<>();
         for (RespuestaDelBot r : existentes) {
@@ -385,9 +441,15 @@ public class RespuestasDelBot implements RespuestasBotSource {
     /** Activa los borradores del evento que ya no tienen {@code [COMPLETAR …]}; de los demás dice por qué no. */
     @Transactional
     public BorradoresActivados activarBorradores(UUID eventoId) {
+        return activarBorradores(eventoId, null);
+    }
+
+    /** Igual, para la ruta de una campaña si {@code campanaId} no es null. */
+    @Transactional
+    public BorradoresActivados activarBorradores(UUID eventoId, UUID campanaId) {
         List<Ficha> activadas = new ArrayList<>();
         List<Pendiente> pendientes = new ArrayList<>();
-        for (RespuestaDelBot r : grupo(eventoId)) {
+        for (RespuestaDelBot r : grupo(eventoId, campanaId)) {
             if (!r.isBorrador()) {
                 continue;
             }
@@ -401,6 +463,68 @@ public class RespuestasDelBot implements RespuestasBotSource {
             activadas.add(ficha(r));
         }
         return new BorradoresActivados(activadas, pendientes);
+    }
+
+    // ------------------------------------------------------------------ copiar la ruta del evento
+
+    /**
+     * Copia las respuestas del evento a la ruta de una campaña, <b>como borradores apagados</b>: nada
+     * cambia en el bot hasta que alguien las revisa, las activa y enciende la ruta. Así marketing no
+     * empieza de cero. Se copian también las apagadas y las marcas de «entrada»; los botones que
+     * apuntaban a otra respuesta del evento pasan a apuntar a su copia (las generales se quedan).
+     * Una respuesta cuyo título ya existe en la ruta se omite: copiar dos veces no duplica.
+     *
+     * <p>Se copia sin volver a validar: los datos vienen de respuestas ya validadas del mismo evento,
+     * y cada botón que se reescribe apunta a una copia de este mismo lote.
+     *
+     * @param eventoId el evento de la campaña (lo resuelve quien llama: {@code attendee} no conoce
+     *                 las campañas)
+     */
+    @Transactional
+    public List<Ficha> copiarDelEvento(UUID campanaId, UUID eventoId) {
+        if (campanaId == null || eventoId == null || !eventos.existsById(eventoId)) {
+            throw new IllegalArgumentException("El evento de la campaña ya no existe. Recarga la página.");
+        }
+        List<RespuestaDelBot> ruta = grupo(eventoId, campanaId);
+        Set<String> titulos = new HashSet<>();
+        ruta.forEach(r -> titulos.add(ReglasDelBot.normalizar(r.getTitulo())));
+        int orden = ruta.stream().mapToInt(RespuestaDelBot::getOrden).max().orElse(-1) + 1;
+
+        List<RespuestaDelBot> originales = grupo(eventoId, null).stream()
+                .filter(r -> !titulos.contains(ReglasDelBot.normalizar(r.getTitulo())))
+                .toList();
+        Map<UUID, UUID> copiaDe = new LinkedHashMap<>();
+        originales.forEach(r -> copiaDe.put(r.getId(), UUID.randomUUID()));
+
+        List<Ficha> copiadas = new ArrayList<>();
+        for (RespuestaDelBot original : originales) {
+            List<Boton> botones = leerBotones(original.getBotones()).stream()
+                    .map(b -> b.accion() == Accion.RESPUESTA && copiaDe.containsKey(b.destino())
+                            ? new Boton(b.titulo(), Accion.RESPUESTA, copiaDe.get(b.destino())) : b)
+                    .filter(b -> b.accion() != Accion.RESPUESTA || !apuntaFuera(b.destino(), copiaDe))
+                    .toList();
+            RespuestaDelBot copia = new RespuestaDelBot(copiaDe.get(original.getId()), eventoId, campanaId,
+                    orden++, reloj.instant());
+            copia.cambiar(original.getTitulo(), original.getDisparadores(), original.getTexto(), escribir(botones),
+                    false, reloj.instant());
+            copia.marcarInicio(original.isInicio());
+            copia.marcarBorrador();
+            respuestas.save(copia);
+            copiadas.add(ficha(copia));
+        }
+        return copiadas;
+    }
+
+    /**
+     * Un botón que apunta a una respuesta de evento que no está en este lote (porque la ruta ya
+     * tenía una con ese título) apuntaría fuera de la ruta: se quita en vez de copiar algo que la
+     * consola rechazaría. Las generales sí valen desde cualquier ruta.
+     */
+    private boolean apuntaFuera(UUID destino, Map<UUID, UUID> copias) {
+        if (destino == null || copias.containsValue(destino)) {
+            return false;
+        }
+        return respuestas.findById(destino).map(d -> d.getEventoId() != null).orElse(true);
     }
 
     /** ¿Intenta el bot una respuesta con IA cuando nada coincide en este evento? (V13, apagado por defecto) */
@@ -481,6 +605,11 @@ public class RespuestasDelBot implements RespuestasBotSource {
                 throw new IllegalArgumentException("El botón «" + b.titulo()
                         + "» apunta a una respuesta de otro evento.");
             }
+            if (destino.getEventoId() != null && !Objects.equals(destino.getCampanaId(), respuesta.getCampanaId())) {
+                // La ruta de una campaña y la del evento no se cruzan: cada una se recorre entera.
+                throw new IllegalArgumentException("El botón «" + b.titulo() + "» apunta a una respuesta de "
+                        + (respuesta.getCampanaId() == null ? "la ruta de una campaña." : "otra ruta."));
+            }
         }
     }
 
@@ -490,7 +619,7 @@ public class RespuestasDelBot implements RespuestasBotSource {
      */
     private void validarDisparadoresLibres(RespuestaDelBot respuesta, List<String> disparadores) {
         Set<String> mios = new HashSet<>(disparadores.stream().map(ReglasDelBot::normalizar).toList());
-        for (RespuestaDelBot otra : grupo(respuesta.getEventoId())) {
+        for (RespuestaDelBot otra : grupo(respuesta.getEventoId(), respuesta.getCampanaId())) {
             if (otra.getId().equals(respuesta.getId())) {
                 continue;
             }
@@ -503,10 +632,17 @@ public class RespuestasDelBot implements RespuestasBotSource {
         }
     }
 
-    private List<RespuestaDelBot> grupo(UUID eventoId) {
+    /**
+     * Un grupo: la ruta de una campaña (si hay {@code campanaId}), las de un evento sin sus campañas,
+     * o las generales. Palabras, orden y botones se validan dentro de su grupo.
+     */
+    private List<RespuestaDelBot> grupo(UUID eventoId, UUID campanaId) {
+        if (campanaId != null) {
+            return respuestas.findByCampanaIdOrderByOrdenAscCreadoEnAsc(campanaId);
+        }
         return eventoId == null
-                ? respuestas.findByEventoIdIsNullOrderByOrdenAscCreadoEnAsc()
-                : respuestas.findByEventoIdOrderByOrdenAscCreadoEnAsc(eventoId);
+                ? respuestas.findByEventoIdIsNullAndCampanaIdIsNullOrderByOrdenAscCreadoEnAsc()
+                : respuestas.findByEventoIdAndCampanaIdIsNullOrderByOrdenAscCreadoEnAsc(eventoId);
     }
 
     private RespuestaDelBot respuesta(UUID id) {
@@ -519,7 +655,7 @@ public class RespuestasDelBot implements RespuestasBotSource {
     }
 
     private Ficha ficha(RespuestaDelBot r) {
-        return new Ficha(aContrato(r), r.isActivo(), r.getOrden(), r.isBorrador());
+        return new Ficha(aContrato(r), r.isActivo(), r.getOrden(), r.isBorrador(), r.getCampanaId());
     }
 
     private RespuestaBot aContrato(RespuestaDelBot r) {
