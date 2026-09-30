@@ -1,5 +1,14 @@
-import { describe, expect, it } from 'vitest';
-import { correoValido, normalizarTelefono, telefonoValido, validar } from './registro';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  AVISO_VISTA_PREVIA,
+  ConfigRegistro,
+  correoValido,
+  cuerpoIntake,
+  iniciarRegistro,
+  normalizarTelefono,
+  telefonoValido,
+  validar,
+} from './registro';
 
 const PE = '+51';
 
@@ -90,5 +99,111 @@ describe('validación del formulario', () => {
     // Si se avisara del consentimiento primero, la persona marca la casilla,
     // reenvía y recibe un segundo error. Un error por intento.
     expect(validar({ ...bueno, telefono: 'x' }, false)).toContain('número');
+  });
+});
+
+describe('cuerpo del intake (contrato)', () => {
+  const consentimiento = { version: 'v3', texto: 'Autorizo a RENASER…' };
+  const datos = { nombre: 'Ana Quispe', correo: 'ana@correo.com', telefono: '+51999888777', sesion: 'Miércoles 16' };
+  const sesion = { fecha: '2026-09-16', eventoSlug: 'renaser-week' };
+
+  it('sin campaña sale idéntico al de siempre: las landings publicadas no cambian', () => {
+    const cuerpo = cuerpoIntake({ consentimiento }, datos, sesion, '?utm_source=fb&utm_campaign=x&utm_content=y');
+    // El cuerpo exacto de antes de campañas, campo por campo y en el mismo orden.
+    expect(JSON.stringify(cuerpo)).toBe(
+      JSON.stringify({
+        eventoSlug: 'renaser-week',
+        nombre: 'Ana Quispe',
+        telefono: '+51999888777',
+        email: 'ana@correo.com',
+        dias: ['2026-09-16'],
+        consentimiento: { aceptado: true, textoVersion: 'v3', textoAceptado: 'Autorizo a RENASER…', canalOrigen: 'LANDING' },
+        origen: { utm_source: 'fb', ctwa_clid: null },
+      }),
+    );
+  });
+
+  it('sin utm_source en la URL sigue diciendo «landing»', () => {
+    const cuerpo = cuerpoIntake({ consentimiento }, datos, sesion, '');
+    expect(cuerpo['origen']).toEqual({ utm_source: 'landing', ctwa_clid: null });
+  });
+
+  it('con campaña añade el código, la versión y las UTM de la URL en origen', () => {
+    const cuerpo = cuerpoIntake(
+      { consentimiento, campana: { codigo: '7k2m9qxa', version: 2 } },
+      datos,
+      sesion,
+      '?utm_source=meta&utm_campaign=riqueza&utm_content=hero-negro&ctwa_clid=abc',
+    );
+    expect(cuerpo['origen']).toEqual({
+      utm_source: 'meta',
+      ctwa_clid: 'abc',
+      utm_campaign: 'riqueza',
+      utm_content: 'hero-negro',
+      campana: '7k2m9qxa',
+      campana_version: 2,
+    });
+  });
+
+  it('con campaña y sin UTM en la URL, las UTM van nulas', () => {
+    const cuerpo = cuerpoIntake({ consentimiento, campana: { codigo: '7k2m9qxa', version: 1 } }, datos, sesion, '');
+    expect(cuerpo['origen']).toMatchObject({ utm_campaign: null, utm_content: null, campana: '7k2m9qxa', campana_version: 1 });
+  });
+});
+
+describe('modo vista previa', () => {
+  afterEach(() => {
+    document.body.innerHTML = '';
+    vi.restoreAllMocks();
+  });
+
+  const config: ConfigRegistro = {
+    apiBase: 'https://crm.example',
+    baseEntrada: 'https://crm.example',
+    sesiones: { 'Miércoles 16': { fecha: '2026-09-16', eventoSlug: 'renaser-week' } },
+    consentimiento: { version: 'v3', texto: 'Autorizo' },
+    prefijoPais: '+51',
+    campana: { codigo: '7k2m9qxa', version: 1 },
+    modo: 'vista-previa',
+  };
+
+  function pintarFormulario(conSelector = true): HTMLFormElement {
+    document.body.innerHTML = `
+      <form>
+        <input id="fullname" value="Ana Quispe" />
+        <input id="email" value="ana@correo.com" />
+        <input id="phone" value="999888777" />
+        ${conSelector ? '<select id="session"><option>Miércoles 16</option></select>' : ''}
+        <button type="submit">Enviar</button>
+      </form>`;
+    return document.querySelector('form')!;
+  }
+
+  it('no registra a nadie: no hay fetch y avisa de que el registro está desactivado', () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    const formulario = pintarFormulario();
+    iniciarRegistro(config);
+    (document.getElementById('renaser-consentimiento') as HTMLInputElement).checked = true;
+
+    formulario.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+
+    expect(fetch).not.toHaveBeenCalled();
+    expect(document.querySelector('.renaser-aviso')?.textContent).toBe(AVISO_VISTA_PREVIA);
+    vi.unstubAllGlobals();
+  });
+
+  it('el aviso se ve desde el principio, sin tener que enviar', () => {
+    pintarFormulario();
+    iniciarRegistro(config);
+    const aviso = document.querySelector<HTMLElement>('.renaser-aviso');
+    expect(aviso?.hidden).toBe(false);
+    expect(aviso?.textContent).toBe(AVISO_VISTA_PREVIA);
+  });
+
+  it('sin selector de sesión se conecta igual si la campaña tiene un solo día', () => {
+    pintarFormulario(false);
+    iniciarRegistro(config);
+    expect(document.getElementById('renaser-consentimiento')).not.toBeNull();
   });
 });

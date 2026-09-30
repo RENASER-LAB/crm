@@ -2,8 +2,9 @@
  * Conecta el formulario de la landing con `POST /api/intake` y enseña el QR de
  * la entrada sin salir de la página.
  *
- * Esto se compila a un fichero suelto y se incrusta en el HTML de la landing
- * (`npm run landing`). No es parte de la aplicación de Angular: la landing vive
+ * Esto se compila a un fichero suelto (`npm run landing:guion` →
+ * `public/landing/registro.js`) y se incrusta en el HTML de la landing
+ * (`npm run landing`) y en el HTML final de cada campaña, que monta el CRM. No es parte de la aplicación de Angular: la landing vive
  * fuera, a veces en Systeme.io, y tiene que funcionar sola. Comparte con el CRM
  * lo único que no conviene duplicar —el generador de QR— importándolo de
  * `core/qr`, de modo que el código que ve el asistente en la landing y el que
@@ -40,7 +41,28 @@ export interface ConfigRegistro {
   prefijoPais: string;
   /** Enlace al grupo de WhatsApp. Opcional: se ofrece después de registrar. */
   grupoWhatsapp?: string;
+  /**
+   * Solo en el HTML final de una campaña: el código de la variante y el número de versión.
+   * Viajan en `origen` para que el registro quede atribuido. Sin esto, el cuerpo del intake es
+   * exactamente el de siempre (las landings ya publicadas no cambian).
+   */
+  campana?: { codigo: string; version: number };
+  /**
+   * `vista-previa`: la consola enseña la landing dentro de un iframe aislado. No se registra a
+   * nadie: no hay `fetch` y se avisa de que el registro está desactivado. Por defecto, `final`.
+   */
+  modo?: 'final' | 'vista-previa';
 }
+
+/** Lo que se lee del formulario, ya limpio. */
+export interface DatosFormulario {
+  nombre: string;
+  correo: string;
+  telefono: string;
+  sesion: string;
+}
+
+export const AVISO_VISTA_PREVIA = 'Vista previa: el registro está desactivado.';
 
 interface RespuestaIntake {
   asistenteId?: string;
@@ -62,7 +84,11 @@ export function iniciarRegistro(config: ConfigRegistro): void {
   const nombre = campo('fullname');
   const correo = campo('email');
   const telefono = campo('phone');
-  const sesion = document.getElementById('session') as HTMLSelectElement | null;
+  const selector = document.getElementById('session') as HTMLSelectElement | null;
+  // Sin selector de sesión vale si solo hay una: es la landing de una campaña atada a un día.
+  const unica = Object.keys(config.sesiones);
+  const sesion = selector ?? (unica.length === 1 ? { value: unica[0] } : null);
+  const vistaPrevia = config.modo === 'vista-previa';
 
   if (!formulario || !nombre || !correo || !telefono || !sesion) {
     console.warn('[renaser] falta algún campo del formulario; el registro queda sin conectar');
@@ -71,6 +97,7 @@ export function iniciarRegistro(config: ConfigRegistro): void {
 
   const casilla = montarConsentimiento(formulario, config);
   const aviso = montarAviso(formulario);
+  if (vistaPrevia) mostrar(aviso, AVISO_VISTA_PREVIA, false);
   let enviando = false;
 
   const enviar = async (evento: Event): Promise<void> => {
@@ -83,6 +110,12 @@ export function iniciarRegistro(config: ConfigRegistro): void {
       telefono: normalizarTelefono(telefono.value, config.prefijoPais),
       sesion: sesion.value,
     };
+
+    if (vistaPrevia) {
+      // En la consola no se registra a nadie: ni fetch, ni QR.
+      mostrar(aviso, AVISO_VISTA_PREVIA, true);
+      return;
+    }
 
     const problema = validar(datos, casilla.checked);
     if (problema) {
@@ -158,34 +191,51 @@ function callarAlGuionDeDiseno(
 
 // ----------------------------------------------------------------- envío
 
-async function registrar(
-  config: ConfigRegistro,
-  datos: { nombre: string; correo: string; telefono: string; sesion: string },
-): Promise<RespuestaIntake> {
+/**
+ * El cuerpo de `POST /api/intake`. Es contrato (constitución VI): sin campaña tiene que salir
+ * idéntico al de siempre, y con campaña solo se le añaden campos opcionales en `origen`.
+ */
+export function cuerpoIntake(
+  config: Pick<ConfigRegistro, 'consentimiento' | 'campana'>,
+  datos: DatosFormulario,
+  sesion: Sesion,
+  busqueda: string,
+): Record<string, unknown> {
+  const parametros = new URLSearchParams(busqueda);
+  const origen: Record<string, unknown> = {
+    utm_source: parametros.get('utm_source') ?? 'landing',
+    ctwa_clid: parametros.get('ctwa_clid'),
+  };
+  if (config.campana) {
+    origen['utm_campaign'] = parametros.get('utm_campaign');
+    origen['utm_content'] = parametros.get('utm_content');
+    origen['campana'] = config.campana.codigo;
+    origen['campana_version'] = config.campana.version;
+  }
+  return {
+    eventoSlug: sesion.eventoSlug,
+    nombre: datos.nombre,
+    telefono: datos.telefono,
+    email: datos.correo,
+    dias: [sesion.fecha],
+    consentimiento: {
+      aceptado: true,
+      textoVersion: config.consentimiento.version,
+      textoAceptado: config.consentimiento.texto,
+      canalOrigen: 'LANDING',
+    },
+    origen,
+  };
+}
+
+async function registrar(config: ConfigRegistro, datos: DatosFormulario): Promise<RespuestaIntake> {
   const sesion = config.sesiones[datos.sesion];
   if (!sesion) throw new ErrorIntake(0, 'SESION_DESCONOCIDA');
-  const parametros = new URLSearchParams(location.search);
 
   const respuesta = await fetch(`${config.apiBase.replace(/\/+$/, '')}/api/intake`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      eventoSlug: sesion.eventoSlug,
-      nombre: datos.nombre,
-      telefono: datos.telefono,
-      email: datos.correo,
-      dias: [sesion.fecha],
-      consentimiento: {
-        aceptado: true,
-        textoVersion: config.consentimiento.version,
-        textoAceptado: config.consentimiento.texto,
-        canalOrigen: 'LANDING',
-      },
-      origen: {
-        utm_source: parametros.get('utm_source') ?? 'landing',
-        ctwa_clid: parametros.get('ctwa_clid'),
-      },
-    }),
+    body: JSON.stringify(cuerpoIntake(config, datos, sesion, location.search)),
   });
 
   if (!respuesta.ok) {
