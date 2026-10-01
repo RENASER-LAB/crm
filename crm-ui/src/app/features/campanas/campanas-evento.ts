@@ -85,7 +85,7 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
         <h2 id="t-nueva">Nueva campaña</h2>
         <p class="ayuda">Cada campaña tiene sus fechas, su horario y su sede: los recordatorios de WhatsApp los
           mencionan. Dentro, una variante por landing.</p>
-        <app-campana-form #nueva textoGuardar="Crear campaña" etiqueta="Nueva campaña" [ocupado]="ocupado()"
+        <app-campana-form #nueva textoGuardar="Crear campaña" [conHtml]="true" etiqueta="Nueva campaña" [ocupado]="ocupado()"
                           (guardar)="crear($event)" />
       </section>
 
@@ -322,11 +322,18 @@ export class CampanasEvento {
 
   protected async crear(f: FormularioCampana): Promise<void> {
     await this.hacer(async () => {
+      const archivo = this.formNueva()?.archivo() ?? null;
       const c = await this.api.crear(this.eventoId, cuerpoDe(f, { saludoWa: null }));
-      this.campanas.update((l) => [...l, { ...c, variantes: c.variantes ?? [] }]);
+      const creada = { ...c, variantes: c.variantes ?? [] };
+      this.campanas.update((l) => [...l, creada]);
       this.formNueva()?.reiniciar();
       await this.refrescarEvento();
-      return `Campaña «${c.nombre}» creada. Añádele sus variantes.`;
+      if (archivo) {
+        // Nace con su landing: se sube y se va a la vista previa, como con «Subir HTML».
+        void this.subirHtml(creada, archivo);
+        return `Campaña «${c.nombre}» creada. Subiendo su HTML…`;
+      }
+      return `Campaña «${c.nombre}» creada. Sube su HTML abajo.`;
     }, 'No se pudo crear la campaña.');
   }
 
@@ -370,6 +377,11 @@ export class CampanasEvento {
     const archivo = entrada.files?.[0];
     entrada.value = '';
     if (!archivo) return;
+    await this.subirHtml(c, archivo);
+  }
+
+  /** Variante con el nombre del archivo → subir → ir a su vista previa. */
+  private async subirHtml(c: Campana, archivo: File): Promise<void> {
     const problema = errorDeArchivo(archivo);
     if (problema) {
       this.aviso.set({ texto: problema, malo: true });

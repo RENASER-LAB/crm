@@ -1,5 +1,5 @@
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
-import { Campana, CampanaGuardar, DiaCampana } from '../../core/campanas/campanas-api';
+import { Campana, CampanaGuardar, DiaCampana, errorDeArchivo } from '../../core/campanas/campanas-api';
 import { DiaDetalle } from '../../core/eventos/gestion-eventos';
 import { hoyEnLima } from '../../core/kpis/kpis';
 
@@ -211,6 +211,21 @@ let siguienteForm = 0;
         }
       </fieldset>
 
+      @if (conHtml()) {
+        <fieldset class="grupo">
+          <legend>Landing (HTML) <span class="muted ligero">· opcional, también puedes subirla después</span></legend>
+          <label class="subir-html" [class.elegido]="!!archivo()">
+            <input type="file" accept=".html,.htm,text/html" (change)="elegirArchivo($event)"
+                   [attr.aria-invalid]="!!errorArchivo()"
+                   [attr.aria-describedby]="errorArchivo() ? id + '-e-html' : null" />
+            <span aria-hidden="true">⬆</span>
+            <span>{{ archivo()?.name ?? 'Elige el .html de la landing de esta campaña' }}</span>
+          </label>
+          @if (errorArchivo()) { <small class="error-campo" [id]="id + '-e-html'">{{ errorArchivo() }}</small> }
+          <small class="muted">Al crear la campaña se sube, se revisa y te lleva a su vista previa.</small>
+        </fieldset>
+      }
+
       <div class="acciones">
         <button type="submit" class="primary" [disabled]="ocupado()">{{ textoGuardar() }}</button>
         @if (conCancelar()) { <button type="button" class="enlace" (click)="cancelar.emit()">Cancelar</button> }
@@ -224,6 +239,11 @@ let siguienteForm = 0;
   styles: `
     .form { display: flex; flex-direction: column; gap: var(--e-4); }
     .grupo { border: none; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--e-2); }
+    .subir-html { position: relative; display: flex; align-items: center; gap: var(--e-2); padding: var(--e-3);
+                  border: 1px dashed var(--c-400); border-radius: var(--r-md); cursor: pointer; font-size: 0.875rem; }
+    .subir-html:hover, .subir-html:focus-within { border-color: var(--tinta); }
+    .subir-html.elegido { border-style: solid; }
+    .subir-html input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
     .grupo legend { padding: 0; margin-bottom: var(--e-2); font-weight: 600; font-size: 0.875rem; }
     .ligero { font-weight: 400; }
     .fila > .campo.ancho { flex: 2 1 16rem; }
@@ -260,6 +280,8 @@ export class CampanaForm {
   readonly ocupado = input(false);
   readonly conCancelar = input(false);
   readonly avisoSedes = input(false);
+  /** Al crear: la campaña puede nacer con su landing. */
+  readonly conHtml = input(false);
   readonly guardar = output<FormularioCampana>();
   readonly cancelar = output<void>();
 
@@ -269,6 +291,17 @@ export class CampanaForm {
   /** Los errores se enseñan tras el primer intento de guardar; desde ahí, en vivo. */
   protected readonly mostrar = signal(false);
   protected readonly errores = computed(() => erroresDe(this.f(), this.hoy));
+
+  /** El .html elegido al crear; lo sube quien recibe `guardar`. */
+  readonly archivo = signal<File | null>(null);
+  protected readonly errorArchivo = signal<string | null>(null);
+
+  protected elegirArchivo(e: Event): void {
+    const archivo = (e.target as HTMLInputElement).files?.[0] ?? null;
+    const problema = archivo ? errorDeArchivo(archivo) : null;
+    this.errorArchivo.set(problema);
+    this.archivo.set(problema ? null : archivo);
+  }
 
   protected valor(e: Event): string {
     return (e.target as HTMLInputElement).value;
@@ -297,7 +330,7 @@ export class CampanaForm {
 
   protected enviar(): void {
     this.mostrar.set(true);
-    if (this.errores().total > 0) return;
+    if (this.errores().total > 0 || this.errorArchivo()) return;
     this.guardar.emit(this.f());
   }
 
@@ -305,5 +338,7 @@ export class CampanaForm {
   reiniciar(): void {
     this.f.set(formularioVacio());
     this.mostrar.set(false);
+    this.archivo.set(null);
+    this.errorArchivo.set(null);
   }
 }
