@@ -41,7 +41,9 @@ public abstract class PruebaDeIntegracion {
             "bot_menu", "bot_estado", "evento", "supresion_global",
             "auditoria", "ventana_servicio", "mensaje", "conversacion", "whatsapp_inbox",
             "whatsapp_outbox", "contacto_etiqueta", "contacto_nota", "oportunidad_etapa",
-            "plantilla_whatsapp");
+            "plantilla_whatsapp",
+            // V19 copia ahí los cambios de estado: sin vaciarla, una prueba aprueba plantillas para la siguiente.
+            "plantilla");
 
     @Autowired
     protected MockMvc mvc;
