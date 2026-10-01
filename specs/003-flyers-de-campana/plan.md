@@ -1,0 +1,174 @@
+# Implementation Plan: Flyers del evento desde la campaña
+
+**Branch**: `003-flyers-de-campana` | **Date**: 2026-10-01 | **Spec**: [spec.md](spec.md)
+
+**Input**: Feature specification from `/specs/003-flyers-de-campana/spec.md`
+
+## Summary
+
+Marketing genera desde cada campaña el flyer de Instagram del evento. La IA escribe solo el
+contenido, con los límites, la voz y los tres ángulos del flyer de UHGO. Las fechas, horas y sedes
+las pone el CRM desde los días de la campaña, y una revisión determinista bloquea cualquier versión
+que mencione otras, hasta que una persona la corrija o la descarte con un motivo.
+
+El enfoque técnico reutiliza casi todo lo que ya existe:
+
+- la **maqueta** es la función pura de UHGO, copiada tal cual a la consola, con los colores de
+  RENASER;
+- el **PNG** se exporta en el navegador, con las fuentes incrustadas para que sea idéntico a la
+  vista previa;
+- el **redactor** es un grafo nuevo en `agent-service`, calcado de `redactar_mensaje`;
+- en el backend todo vive en un subpaquete del módulo **Campañas**, para usar su almacén, sus
+  detectores de fechas, sus tipos de hallazgo y su huella sin cruzar fronteras.
+
+Lo nuevo de verdad son cuatro tablas (V20), el registro de costo de la IA y un puerto de imágenes
+para el fondo opcional, apagado por defecto. Las decisiones están en [research.md](research.md).
+
+## Technical Context
+
+**Language/Version**: Java 25 (Spring Boot 4.1.1 + Spring Modulith); TypeScript 6 (Angular 22.1);
+Python 3.12 (agent-service).
+
+**Primary Dependencies**: ninguna nueva en Maven. En npm, solo `@fontsource/instrument-serif`
+(OFL-1.1, regular y cursiva), cargada desde `angular.json` igual que `@fontsource-variable/geist`,
+que la consola ya usa (entrevista de T001, 01/10). Se reutilizan el SDK de S3, RestClient, Flyway y
+Jackson, y en el agente LangGraph, `langchain-deepseek` y Pydantic. La API de imágenes de OpenAI se
+llama por HTTP directo, sin SDK, y solo si se enciende.
+
+**Storage**: PostgreSQL con V20 aditiva: `flyer`, `flyer_version`, `flyer_hallazgo` y `uso_ia`,
+con el JSON en `text` por H2. Las imágenes van al almacén del módulo (S3 en producción, disco en
+`dev`), con el prefijo `flyers/`.
+
+**Testing**: JUnit 5, AssertJ y MockMvc sobre H2 en modo PostgreSQL, más `EstructuraModulithTest`;
+Vitest para la plantilla (medidas, franjas de la historia y ausencia de contacto en la imagen) y
+para la exportación; pytest para los guards y los límites del redactor.
+
+**Target Platform**: EC2 t3 con Docker Compose (app, agente, Postgres y Caddy). Caddy no cambia:
+`/api/admin*` ya está detrás del `basic_auth`.
+
+**Project Type**: aplicación web: backend, consola SPA y servicio de agente.
+
+**Performance Goals**:
+- generar una versión en menos de 45 s, el presupuesto del agente;
+- cambiar de formato o de versión en menos de 2 s, sin red, porque compone el navegador (SC-007);
+- exportar el PNG en menos de 3 s;
+- subir una foto de 7 MB en menos de 10 s.
+
+**Constraints**:
+- la IA nunca escribe fechas, horas ni sedes;
+- la foto y el fondo son privados y nunca tienen URL pública;
+- la descarga es idéntica a la vista previa, o no se descarga;
+- no se despliega el día de un evento;
+- V20 solo se aplica después de un respaldo de la base.
+
+**Scale/Scope**: decenas de eventos al año, de 1 a 7 campañas por evento, entre 5 y 20 versiones
+por flyer, una foto de hasta 7 MB por campaña y un solo usuario de consola.
+
+## Constitution Check
+
+*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+
+| Principio | Antes del diseño | Después del diseño |
+|---|---|---|
+| **I. Consentimiento previo** | No aplica: el flyer no envía mensajes | Igual |
+| **II. Baja irreversible** | No aplica | Igual |
+| **III. Cero datos personales en el QR** | El flyer no lleva QR (FR-029) | Igual |
+| **IV. La puerta funciona sin internet** | No aplica | Igual |
+| **V. El CRM es la fuente de verdad** | ✅ Fechas, horas y sedes salen de la campaña (FR-003) | ✅ El servidor formatea las filas (R4) y los detectores bloquean cualquier otra (R6) |
+| **VI. No romper producción** | ⚠️ V20 exige un respaldo previo y **hoy no hay respaldo automático** | ✅ V20 es aditiva; `/api/intake` no se toca; los tres puertos externos tienen falso en `dev`. El respaldo queda como **tarea previa obligatoria** |
+| **VII. La IA propone, una persona decide** | ✅ Nada se publica; los hallazgos bloquean | ✅ Descarte con motivo auditado (R6); sin agente, aviso visible y redacción a mano (FR-016) |
+| **Stack** | ⚠️ El fondo usa un proveedor de imágenes fuera del stack declarado | ✅ Justificado en Complexity Tracking: opcional, apagado por defecto y detrás de un puerto |
+| **UUIDv7, OpenAPI, auditoría y español** | ✅ | ✅ `shared/Uuid7`; los contratos se fusionan en `contracts/openapi-*.yaml` en el mismo cambio; `AuditoriaService` con 11 acciones nuevas |
+| **Un dueño por paquete** | ⚠️ El grafo nuevo vive en `agent-service`, que ahora es del frente de chatbots | ✅ El grafo es independiente del bot; el PR lo revisa Kuchao (R5) |
+| **Pruebas antes de publicar** | ✅ `./mvnw verify`, `ng test` y `uv run pytest` | ✅ La guía de [quickstart.md](quickstart.md) los incluye |
+
+**Resultado**: pasa. Quedan dos condiciones para implementar, y ninguna es una violación:
+
+1. **Hacer un respaldo de la base antes de desplegar V20.** El traspaso del 01/10 ya avisa de que
+   V18 y V19 se aplicaron sin respaldo.
+2. **Que Kuchao revise el grafo de `agent-service`.**
+
+Además hay dos desajustes en la propia constitución, para corregir con un PATCH aparte (R13): dice
+Java 21 y el `pom.xml` usa Java 25, y su reparto P1–P4 ya no es el del equipo.
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/003-flyers-de-campana/
+├── spec.md                       # Especificación (/speckit-specify)
+├── plan.md                       # Este archivo
+├── research.md                   # Fase 0: 13 decisiones
+├── data-model.md                 # Fase 1: V20 y estados
+├── quickstart.md                 # Fase 1: validación de punta a punta
+├── contracts/
+│   ├── flyers-api.yaml           # 13 rutas bajo /api/admin → contracts/openapi-crm.yaml
+│   └── agent-redactar-flyer.yaml # POST /agent/redactar-flyer → contracts/openapi-agent.yaml
+├── checklists/
+│   └── requirements.md           # Calidad de la especificación: 16 de 16
+└── tasks.md                      # Fase 2 (/speckit-tasks; no lo crea este comando)
+```
+
+### Source Code (repository root)
+
+```text
+src/main/java/com/renaser/crm/renaser_crm/
+├── campanas/
+│   ├── flyer/
+│   │   ├── dominio/              # Flyer, VersionFlyer, HallazgoFlyer, UsoIa y sus repositorios
+│   │   ├── aplicacion/           # GeneracionFlyer, VersionesFlyer, RevisionFlyer, DatosDelFlyer,
+│   │   │                         # FotoFlyer, FondoFlyer, CostoIa, DescargasFlyer
+│   │   └── infraestructura/      # RedactorFlyer (puerto) + Http + Falso;
+│   │                             # GeneradorFondos (puerto) + OpenAi + Falso; FlyersConfig
+│   ├── web/FlyerAdminController.java
+│   ├── revision/                 # DetectorFechas y DatosEvento: se reutilizan, no se tocan
+│   ├── infraestructura/          # AlmacenLandings: se reutiliza con el prefijo flyers/
+│   ├── dominio/Hallazgo.java     # + el tipo CONTACTO_EN_IMAGEN
+│   └── CampanasProperties.java   # + record Flyers (fondos-ia, precios)
+├── shared/
+│   ├── FormatoParaPersonas.java  # extraído de ParametrosPlantilla (horaLegible y FECHA_LARGA)
+│   └── audit/Acciones.java       # + 11 acciones FLYER_*
+└── scheduling/application/ParametrosPlantilla.java  # pasa a usar FormatoParaPersonas
+
+src/main/resources/
+├── db/migration/V20__flyers.sql
+└── application.yaml              # multipart: 8MB por archivo, 9MB por petición
+
+src/test/java/com/renaser/crm/renaser_crm/campanas/flyer/
+├── FlyerAdminIT.java             # contrato de las 13 rutas, idempotencia y 409/413/415/422
+├── RevisionFlyerTest.java        # fechas, horas, sedes y contacto en el texto
+├── DatosDelFlyerTest.java        # formato, varios días y diasNoCaben
+└── FotoFlyerTest.java            # tipo por los primeros bytes y límite de 7 MB
+
+agent-service/
+├── src/event_agent/agents/redactar_flyer/   # prompts.py, redactor.py, guards.py, graph.py
+├── src/event_agent/api/routes.py            # + POST /agent/redactar-flyer
+└── tests/test_redactar_flyer.py             # límites, guards y acortado del titular
+
+crm-ui/
+├── angular.json                  # + @fontsource/instrument-serif (400 y 400-italic)
+└── src/app/features/campanas/flyer/
+    ├── plantilla.ts              # armarFlyer de UHGO, con la paleta como parámetro
+    ├── paleta.ts                 # los colores de RENASER
+    ├── exportar-png.ts           # fuentes e imágenes incrustadas, canvas y PNG
+    ├── flyer.service.ts          # cliente de /api/admin/campanas/{id}/flyer
+    ├── panel-flyer.ts            # ángulos, vista previa, formatos y descarga
+    ├── historial-flyer.ts        # versiones, valoración y versión en uso
+    ├── editor-contenido.ts       # corrección a mano con los límites a la vista
+    ├── foto-flyer.ts             # subida, encuadre y fondo
+    └── *.spec.ts                 # Vitest
+
+contracts/openapi-crm.yaml, contracts/openapi-agent.yaml   # se amplían en el mismo cambio
+```
+
+**Structure Decision**: aplicación web en el monorepo tal como está: backend Spring en `src/`,
+consola Angular en `crm-ui/` y agente en `agent-service/`. El flyer entra como subpaquete del
+módulo Campañas (R1) y como carpeta dentro de la funcionalidad de campañas de la consola (R12). No
+hay proyecto, módulo ni servicio nuevo.
+
+## Complexity Tracking
+
+| Violation | Why Needed | Simpler Alternative Rejected Because |
+|-----------|------------|-------------------------------------|
+| Un proveedor de imágenes (OpenAI) fuera del stack declarado | FR-020 pide un fondo sintético opcional, y DeepSeek no genera imágenes | Quitar el fondo contradiría la especificación (historia 5). El riesgo queda acotado: va apagado por defecto, detrás de un puerto con falso en `dev`, la escena no lleva datos personales y el flyer funciona igual sin él (FR-019 y FR-022) |

@@ -1,0 +1,330 @@
+---
+
+description: "Tareas de implementación: Flyers del evento desde la campaña"
+---
+
+# Tasks: Flyers del evento desde la campaña
+
+**Input**: Documentos de diseño de `/specs/003-flyers-de-campana/`
+
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md),
+[data-model.md](data-model.md), [contracts/](contracts/), [quickstart.md](quickstart.md)
+
+**Tests**: se escriben **junto a cada pieza**, en la misma tarea, porque la constitución no deja
+publicar si falla `./mvnw verify`, `ng test` o `uv run pytest`.
+
+**Organization**: por historia, de P1 a P3, para entregar por incrementos. **Con las historias 1 y 2
+ya hay un flyer descargable.**
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: se puede hacer en paralelo (otro archivo, sin depender de una tarea pendiente)
+- **[Story]**: la historia a la que pertenece (US1 a US5)
+
+## Rutas
+
+Abreviaturas usadas en las tareas:
+
+| Abreviatura | Ruta |
+|---|---|
+| `J/` | `src/main/java/com/renaser/crm/renaser_crm/` |
+| `T/` | `src/test/java/com/renaser/crm/renaser_crm/` |
+| `UI/` | `crm-ui/src/app/features/campanas/flyer/` |
+| `AG/` | `agent-service/src/event_agent/` |
+
+Los tres frentes —backend, consola y agente— se tocan solo a través de los contratos de
+`contracts/`, así que pueden avanzar en paralelo.
+
+---
+
+## Phase 1: Setup
+
+**Purpose**: lo que las tres partes necesitan antes de empezar.
+
+- [X] T001 [P] Cargar las tipografías del flyer según la entrevista del 01/10. La plantilla usa `font-weight="600"` y `font-style="italic"`. **Geist** ya está en la consola (`@fontsource-variable/geist`, familia `'Geist Variable'`, pesos del 100 al 900). **Instrument Serif**: añadir `@fontsource/instrument-serif` ^5.3.0 (OFL-1.1, regular y cursiva real, con la licencia en el paquete) a `crm-ui/package.json`, y `400.css` y `400-italic.css` a los `styles` de `crm-ui/angular.json`. Comprobado: la build emite las cuatro variantes sin avisos, `ng test` pasa (397 pruebas) y el navegador carga la regular, la cursiva y Geist 600.
+- [ ] T002 [P] Añadir el record `Flyers` (`fondosIa`; base, clave y modelo de la API de imágenes, con la clave solo por variable de entorno; y precios por modelo en USD por millón de tokens de entrada y de salida) a `J/campanas/CampanasProperties.java` (prefijo `renaser.campanas`), y en `src/main/resources/application.yaml`: `renaser.campanas.flyers.fondos-ia: ${RENASER_FLYERS_FONDOS_IA:false}`, precios vacíos (así el costo sale nulo, nunca 0), y `spring.servlet.multipart.max-file-size: 8MB` y `max-request-size: 9MB` (hoy 6MB).
+- [ ] T003 [P] Fusionar `specs/003-flyers-de-campana/contracts/flyers-api.yaml` en `contracts/openapi-crm.yaml` y `contracts/agent-redactar-flyer.yaml` en `contracts/openapi-agent.yaml` (la constitución exige hacerlo en el mismo cambio). Validar con PyYAML que los dos se leen y que ninguna descripción quedó partida por una coma.
+
+---
+
+## Phase 2: Foundational
+
+**Purpose**: la base que usan todas las historias: tablas, entidades, datos del evento, la lectura
+del flyer y la maqueta en la consola.
+
+**⚠️ CRITICAL**: ninguna historia empieza antes de terminar esta fase.
+
+- [ ] T004 Crear `src/main/resources/db/migration/V20__flyers.sql`, solo aditiva y compatible con H2 en modo PostgreSQL (JSON en `text`), con las cuatro tablas de `data-model.md`. **`flyer_version`**: `id` uuid PK; `campana_id` FK a `campana(id)`; `numero` («Único con `campana_id`»); `angulo` («`ESPEJO`, `RECUPERA` o `CASO`»); `contenido` text; `foto_ideal`; `origen` («`IA` o `PERSONA`»); `version_base_id` nulo FK a `flyer_version(id)`; `sin_caso` boolean; `titular_sobra` integer nulo; `veredicto` («`SIRVE` o `NO_SIRVE`»); `motivo_valoracion` («Hasta 300 caracteres»); `valorado_en`; `id_peticion` («Único con `campana_id`»); `creado_en`. **`flyer`**: `campana_id` uuid PK FK a `campana(id)`; `version_en_uso_id` nulo FK a `flyer_version(id)`; `dias_anunciados` («Nulo significa todos los días de la campaña»); `nombre_ponente` («Hasta 60 caracteres»); `foto_clave`; `foto_tipo` («`image/png`, `image/jpeg` o `image/webp`»); `foto_bytes` («Como mucho 7 340 032 (7 MB)»); `foto_foco` («`IZQUIERDA`, `CENTRO` o `DERECHA`; por defecto `CENTRO`»); `fondo_clave`; `fondo_escena` («hasta 500 caracteres»); `ultima_descarga_huella`; `ultima_descarga_en`; `creado_en`; `actualizado_en`. **`flyer_hallazgo`**: `id`; `version_id` FK; `tipo`; `severidad`; `origen`; `campo`; `fragmento`; `esperado` nulo; `estado` («`ABIERTO` o `DESCARTADO`»); `motivo_descarte` («Obligatorio para descartar; hasta 500 caracteres»); `descartado_por`; `descartado_en`. **`uso_ia`**: `id`; `campana_id` FK; `version_id` nulo; `tipo` («`TEXTO_FLYER` o `FONDO_FLYER`»); `modelo`; `tokens_entrada` y `tokens_salida` nulos; `costo` numeric(12,6) («Nulo si no se conoce. **Nunca 0 por defecto**»); `moneda` («`USD`»); `creado_en`. Índices por `campana_id` y por `version_id`. **No se despliega sin T051.**
+- [ ] T005 [P] Extraer de `J/scheduling/application/ParametrosPlantilla.java` `horaLegible()` («5:00 p. m.», «9:30 a. m.», sin depender del locale de la JVM) y `FECHA_LARGA` (`EEEE d 'de' MMMM` en es-PE: «sábado 26 de septiembre») a `J/shared/FormatoParaPersonas.java`, como `hora(LocalTime)` y `fecha(LocalDate)`, y añadir `fechas(List<LocalDate>)` («viernes 25 y sábado 26 de septiembre»). `ParametrosPlantilla` pasa a usarlo **sin cambiar su salida**. Prueba en `T/shared/FormatoParaPersonasTest.java`; las pruebas actuales de `ParametrosPlantilla` siguen en verde.
+- [ ] T006 [P] Añadir a `J/shared/audit/Acciones.java` las 11 acciones: `FLYER_GENERADO`, `FLYER_CORREGIDO`, `FLYER_VALORADO`, `FLYER_EN_USO`, `FLYER_DIAS`, `FLYER_FOTO`, `FLYER_FOTO_ENCUADRE`, `FLYER_FONDO`, `FLYER_FONDO_QUITADO`, `FLYER_HALLAZGO_DESCARTADO` y `FLYER_DESCARGADO`.
+- [ ] T007 [P] Añadir `CONTACTO_EN_IMAGEN` a `Hallazgo.Tipo` en `J/campanas/dominio/Hallazgo.java`, sin tocar los tipos que ya existen.
+- [ ] T008 [P] Crear `J/campanas/flyer/dominio/Flyer.java` (la tabla `flyer`, con el enum `Foco {IZQUIERDA, CENTRO, DERECHA}`) y `J/campanas/flyer/dominio/FlyerRepository.java`. Depende de T004.
+- [ ] T009 [P] Crear `J/campanas/flyer/dominio/VersionFlyer.java` («Solo cambia de una versión su valoración; el contenido nunca»; enums `Angulo {ESPEJO, RECUPERA, CASO}`, `Origen {IA, PERSONA}` y `Veredicto {SIRVE, NO_SIRVE}`; id UUIDv7 con `J/shared/Uuid7.java`) y `J/campanas/flyer/dominio/VersionFlyerRepository.java`, con búsqueda por `(campanaId, idPeticion)` y el siguiente número de la campaña. Depende de T004.
+- [ ] T010 [P] Crear `J/campanas/flyer/dominio/HallazgoFlyer.java`, que reutiliza `Hallazgo.Tipo`, `Hallazgo.Severidad` y `Hallazgo.Origen`, con `descartar(motivo, actor)` («Obligatorio para descartar; hasta 500 caracteres»), y `J/campanas/flyer/dominio/HallazgoFlyerRepository.java`. Depende de T004 y T007.
+- [ ] T011 [P] Crear `J/campanas/flyer/dominio/UsoIa.java` (tipo «`TEXTO_FLYER` o `FONDO_FLYER`», costo «Nulo si no se conoce», moneda «`USD`») y `J/campanas/flyer/dominio/UsoIaRepository.java`, con la suma conocida y el número de usos sin costo de una campaña. Depende de T004.
+- [ ] T012 [P] Crear `J/campanas/flyer/aplicacion/ContenidoFlyer.java`: un record con los campos de FR-002 que valida cada límite y dice qué campo falla: antetítulo «2 o 3 palabras»; titular «45 caracteres»; titularAcento «45 caracteres»; bajada «100 caracteres»; pregunta «70 caracteres» (opcional); etiquetas «Hasta 4, de una palabra cada una» (opcionales); puntos «1 o 2, de hasta 46 caracteres cada uno»; acción «30 caracteres»; pie «60 caracteres» (opcional); notaMargen «De 3 a 5 palabras» (opcional). Prueba en `T/campanas/flyer/ContenidoFlyerTest.java`.
+- [ ] T013 Crear `J/campanas/flyer/aplicacion/DatosDelFlyer.java`: a partir de `DiasDeCampana.de(campanaId)` y `dias_anunciados`, devuelve **como mucho 3 filas** (FECHA, HORA, SEDE) formateadas con `FormatoParaPersonas` en la zona horaria del evento. Con varios días, fecha compacta y sede una sola vez si es la misma; `diasNoCaben` si las sedes difieren o no caben; `faltan` (`FECHA`, `HORA_INICIO`, `SEDE`) si ningún día está completo; `campanaPasada`; y la huella con `HuellaEvento.de(DatosEvento)`. Prueba en `T/campanas/flyer/DatosDelFlyerTest.java` con un día, dos días con la misma sede, dos sedes, un día incompleto y una campaña pasada. Depende de T005.
+- [ ] T014 Crear `J/campanas/flyer/aplicacion/ConsultaFlyer.java`, que arma `FlyerVista` según `contracts/flyers-api.yaml`, y `J/campanas/web/FlyerAdminController.java` con `GET /api/admin/campanas/{campanaId}/flyer`; los records de respuesta van dentro del controlador, como en `CampanasAdminController`. Prueba en `T/campanas/flyer/FlyerAdminIT.java` con 200 y 404. Depende de T008–T013.
+- [ ] T015 [P] Copiar `armarFlyer` de `RenaserUHGO/src/lib/flyer/plantilla.ts` a `UI/plantilla.ts` **sin cambiar la lógica**. Los colores pasan a un parámetro `Paleta`, definido en `UI/paleta.ts` con los de RENASER (fondo `#0a0a0a`, tinta `#f3f7f1`, tinta secundaria `#b1bcb5`, acento `#b5f78c`), y las familias pasan a `'Instrument Serif'` y `'Geist Variable'`, las cargadas en T001, con sus respaldos. La cabecera cita el origen: `RenaserUHGO/src/lib/flyer/plantilla.ts`, sin cambios desde el commit `892abe3`. Prueba en `UI/plantilla.spec.ts`: medidas de 1080 × 1350, 1080 × 1080 y 1080 × 1920; en historia, ningún texto en los 250 px de arriba ni en los de abajo; y el SVG sin teléfonos, sin `http` y sin QR.
+- [ ] T016 [P] Crear `UI/flyer.service.ts`, el cliente tipado de las 13 rutas de `contracts/flyers-api.yaml`, con un `idPeticion` (UUID) nuevo en cada petición de escritura. Prueba en `UI/flyer.service.spec.ts`.
+- [ ] T017 Añadir la ruta `campanas/:id/flyer` en `crm-ui/src/app/app.routes.ts`, igual que `variantes/:id`; crear `UI/panel-flyer.ts`, que carga `FlyerVista` y compone la versión en uso en vertical con `armarFlyer` y las filas `datos` del servidor, o muestra «Todavía no hay versiones»; y añadir el enlace «Flyer» en cada campaña de `crm-ui/src/app/features/campanas/campanas-evento.ts`. Depende de T015 y T016.
+
+**Checkpoint**: la pantalla del flyer abre y lee la campaña. Ya se pueden empezar las historias.
+
+---
+
+## Phase 3: User Story 1 - Generar el flyer con los datos reales de la campaña (Priority: P1) 🎯 MVP
+
+**Goal**: elegir un ángulo, generar el contenido con IA y verlo maquetado con las fechas, horas y
+sede de la campaña, con los hallazgos bloqueando y el costo registrado.
+
+**Independent Test**: en «Sistema de Alto Rendimiento · Sáb 26», generar con «El espejo» y
+comprobar que los datos dicen «sábado 26 de septiembre», «5:00 p. m.» y la sede. Ver la sección 1
+de [quickstart.md](quickstart.md).
+
+### Agente (en paralelo con el backend)
+
+- [ ] T018 [P] [US1] Añadir a `AG/schemas.py` `RedactarFlyerRequest` y `RedactarFlyerResult` según `contracts/agent-redactar-flyer.yaml`, con el `max_length` de FR-002 en cada campo del contenido.
+- [ ] T019 [P] [US1] Crear `AG/agents/redactar_flyer/prompts.py` con la voz de FR-036 («una pieza, una idea»; sin urgencia falsa, promesas mágicas, frases grandilocuentes, signos de exclamación ni clichés; sin mencionar nunca la IA; sin inventar nunca fechas, precios, lugares, nombres, promociones, cifras, teléfonos, testimonios, beneficios ni certificaciones). Incluye los tres ángulos con las guías de la constante `ANGULOS` de `RenaserUHGO/src/lib/flyer/servidor.ts`, la dirección de foto de FR-037, castellano de Perú con tuteo y sin anglicismos que tengan palabra en español, y los bloques de titulares anteriores y de versiones «no sirve».
+- [ ] T020 [P] [US1] Crear `AG/agents/redactar_flyer/guards.py`: longitudes de FR-002; ningún «!»; ninguna mención a la inteligencia artificial; ningún teléfono ni URL; ninguna fecha, hora ni sede. Con «El caso» y sin caso en `evento.info`, marca `sinCaso` y no deja pasar ningún testimonio. Prueba en `agent-service/tests/test_redactar_flyer_guards.py`.
+- [ ] T021 [US1] Crear `AG/agents/redactar_flyer/__init__.py`, `redactor.py` y `graph.py`, siguiendo `AG/agents/redactar_mensaje/`: `with_structured_output(..., include_raw=True)`; acortado del titular contra `titularMaxPalabras` con **hasta dos intentos**, devolviendo `titularSobra` con las palabras de más; `uso` leído de `usage_metadata` del mensaje crudo (null si no viene); y un redactor «no disponible» que devuelve el motivo. Depende de T018–T020.
+- [ ] T022 [US1] Registrar `POST /agent/redactar-flyer` en `AG/api/routes.py` y `armar_redactar_flyer` en `AG/api/app.py` (`app.state.redactar_flyer`), con `run_name` y `tags` para LangSmith. Nunca responde 500: con el tiempo agotado (45 s) o un fallo, responde 200 con `disponible=false`. Depende de T021.
+- [ ] T023 [US1] Probar la ruta y el grafo en `agent-service/tests/test_redactar_flyer.py` con un modelo falso: respuesta válida, acortado (dos intentos y `titularSobra`), salida que viola los guards, tiempo agotado con `disponible=false`, y `uso` presente o null. Depende de T022.
+
+### Backend
+
+- [ ] T024 [P] [US1] Crear en `J/campanas/flyer/infraestructura/` el puerto `RedactorFlyer.java`; `RedactorFlyerHttp.java`, que hace `POST {apiBase}/agent/redactar-flyer` con 45 s y trata cualquier fallo como «no disponible», igual que `J/campanas/infraestructura/RevisorIaHttp.java`; `RedactorFlyerFalso.java` para el perfil `dev`, con un contenido fijo válido y `uso` null; y `FlyersConfig.java`.
+- [ ] T025 [P] [US1] Crear `J/campanas/flyer/aplicacion/RevisionFlyer.java`, que revisa todo el contenido: las fechas con `DetectorFechas.diasMencionados(texto, evento)` contra los días anunciados (`FECHA_FUERA_DEL_EVENTO`, `DIA_SEMANA_INCORRECTO`, `MES_INCORRECTO`, `ANIO_INCORRECTO`); las horas contra el inicio y el fin (`HORA_DISTINTA`); las sedes de `dia_evento` que aparecen y no son de la campaña (`SEDE_DISTINTA`); y los teléfonos, URLs o «QR» (`CONTACTO_EN_IMAGEN`). Todos son `BLOQUEANTE` y `DETERMINISTA`, con `campo`, `fragmento` y `esperado`. Prueba en `T/campanas/flyer/RevisionFlyerTest.java`. Depende de T007 y T013.
+- [ ] T026 [P] [US1] Crear `J/campanas/flyer/aplicacion/CostoIa.java`, que registra `uso_ia` y calcula el costo con los precios de `renaser.campanas.flyers` por modelo. Sin precio o sin tokens, el costo es null, **nunca 0**. Prueba en `T/campanas/flyer/CostoIaTest.java`. Depende de T002 y T011.
+- [ ] T027 [US1] Crear `J/campanas/flyer/aplicacion/GeneracionFlyer.java`:
+  - comprueba FR-004 **antes** de llamar al agente: si faltan datos, 422 y ninguna llamada;
+  - es idempotente por `(campana_id, id_peticion)`: repetida, devuelve la misma versión sin otra llamada ni otro costo;
+  - arma la petición con el evento, `evento_info`, los días como contexto, la marca, el ponente y el `titularMaxPalabras` del formato cuadrado;
+  - valida con `ContenidoFlyer`, guarda la versión (origen `IA`, número siguiente), pasa `RevisionFlyer`, registra `CostoIa` y audita `FLYER_GENERADO`;
+  - responde 409 si la campaña está archivada, y 503 con el motivo si el agente no está disponible.
+
+  Depende de T024–T026.
+- [ ] T028 [US1] Añadir a `J/campanas/web/FlyerAdminController.java` `POST .../flyer/versiones`, `GET .../flyer/versiones/{versionId}` y `POST .../flyer/hallazgos/{hallazgoId}/descarte` (motivo obligatorio; audita `FLYER_HALLAZGO_DESCARTADO` con el actor y el motivo). Casos en `T/campanas/flyer/FlyerAdminIT.java`: 201, 200 por repetición, 409 con la campaña archivada, 422 si faltan datos, 503 con el agente caído, y descarte con 422 sin motivo y 200 con motivo. Depende de T027.
+
+### Consola
+
+- [ ] T029 [US1] Completar `UI/panel-flyer.ts`:
+  - elegir ángulo y «Generar», con un `idPeticion` por clic y el botón deshabilitado mientras espera;
+  - vista previa vertical;
+  - avisos de 422 («Falta: sede»), de 503 (aviso visible), de `sinCaso` y de `titularSobra`;
+  - hallazgos con `crm-ui/src/app/features/campanas/hallazgos.ts` y su descarte con motivo;
+  - el resumen de costo, con `conocido` y `usosSinCosto`, que nunca muestra «0» si el costo es desconocido.
+
+  Prueba en `UI/panel-flyer.spec.ts`. Depende de T017 y T028.
+
+**Checkpoint**: la historia 1 funciona sola. Se genera un flyer con los datos reales y se ve en la
+consola.
+
+---
+
+## Phase 4: User Story 2 - Poner la foto de la marca y descargar los tres formatos (Priority: P1)
+
+**Goal**: subir la foto real, encuadrarla y descargar el PNG en los tres formatos, idéntico a la
+vista previa.
+
+**Independent Test**: subir un JPEG de 3 MB, encuadrarlo a la izquierda y descargar los tres
+formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstart.md).
+
+### Backend
+
+- [ ] T030 [P] [US2] Crear `J/campanas/flyer/aplicacion/FotoFlyer.java`:
+  - decide el tipo por los primeros bytes: PNG `89 50 4E 47`, JPEG `FF D8 FF` y WebP `RIFF....WEBP`;
+  - acepta «Como mucho 7 340 032 (7 MB)»;
+  - guarda en `AlmacenLandings` con la clave `flyers/<campanaId>/<uuidv7>.<ext>` y actualiza los campos `foto_*`;
+  - cambia el foco entre «`IZQUIERDA`, `CENTRO` o `DERECHA`»;
+  - audita `FLYER_FOTO` y `FLYER_FOTO_ENCUADRE`.
+
+  Prueba en `T/campanas/flyer/FotoFlyerTest.java` con un PDF renombrado, una imagen de 7 MB más 1 byte y los tres tipos válidos.
+- [ ] T031 [US2] Añadir a `J/campanas/web/FlyerAdminController.java` `PUT` y `GET .../flyer/foto` (el GET con `Cache-Control: private` y sin URL pública) y `PUT .../flyer/foto/foco`. Casos en `T/campanas/flyer/FlyerAdminIT.java`: 413, 415, la foto anterior intacta tras un rechazo, y 404 en el GET sin foto. Depende de T030.
+- [ ] T032 [US2] Crear `J/campanas/flyer/aplicacion/AjustesFlyer.java` y añadir a `J/campanas/web/FlyerAdminController.java` `PUT .../flyer/dias` (los ids tienen que ser días de la campaña; null vuelve a todos; audita `FLYER_DIAS`) y `PUT .../flyer/ponente` («Hasta 60 caracteres»). Casos en `T/campanas/flyer/FlyerAdminIT.java`, con 422 para un día ajeno. Depende de T031.
+- [ ] T033 [US2] Crear `J/campanas/flyer/aplicacion/DescargasFlyer.java` y añadir `POST .../flyer/descargas` a `J/campanas/web/FlyerAdminController.java`: 409 si la versión tiene hallazgos abiertos; guarda `ultima_descarga_huella` y `ultima_descarga_en`; audita `FLYER_DESCARGADO`. En `ConsultaFlyer`, `datosCambiados` compara la huella vigente con la de la última descarga. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T032.
+
+### Consola (en paralelo con el backend)
+
+- [ ] T034 [P] [US2] Crear `UI/exportar-png.ts`, como `serializarConFuentes` de UHGO:
+  - espera `document.fonts.load` de `'Instrument Serif'` (regular y cursiva) y `'Geist Variable'` con un tope de 5 s; si no cargan, **no descarga** y avisa;
+  - incrusta como woff2 en base64 las reglas `@font-face` de **cada** familia que pide el SVG, leídas de `document.styleSheets` porque la build pone hash a los archivos. Si falta la de alguna, no descarga: UHGO solo incrusta la primera de cada lista y por eso su PNG sale con la letra del sistema;
+  - incrusta la foto o el fondo como `data:`, obtenidos de `GET .../flyer/foto`;
+  - pasa el SVG a `Image`, lo dibuja en un `canvas` del tamaño exacto y exporta con `toBlob('image/png')`.
+
+  Prueba en `UI/exportar-png.spec.ts`, con las medidas del canvas y el rechazo cuando las fuentes no cargan.
+- [ ] T035 [P] [US2] Crear `UI/foto-flyer.ts`: subir la foto (PNG, JPEG o WebP, con un mensaje claro ante 413 y 415) y cambiar el encuadre sin volver a subirla. Prueba en `UI/foto-flyer.spec.ts`.
+- [ ] T036 [US2] Completar `UI/panel-flyer.ts`:
+  - selector de formato (vertical, cuadrado e historia), sin red y sin IA;
+  - «Descargar PNG» en cada formato con `exportar-png.ts`, registrando la descarga en `POST .../flyer/descargas`;
+  - avisos de `datosCambiados` y `campanaPasada`;
+  - selector de días anunciados cuando `diasNoCaben`;
+  - campo del ponente y la foto de `foto-flyer.ts`.
+
+  Actualizar `UI/panel-flyer.spec.ts`. Depende de T033–T035.
+
+**Checkpoint**: historias 1 y 2 completas. **Ya hay un flyer descargable**: es el primer incremento
+entregable.
+
+---
+
+## Phase 5: User Story 3 - Probar ángulos y quedarse con la mejor versión (Priority: P2)
+
+**Goal**: el historial de versiones, su valoración y la elección de la versión en uso; la
+siguiente generación aprende de lo marcado «no sirve».
+
+**Independent Test**: tres versiones con los tres ángulos; valorar dos; poner en uso la v2 y
+volver a la v1. Ver la sección 3 de [quickstart.md](quickstart.md).
+
+- [ ] T037 [US3] Crear `J/campanas/flyer/aplicacion/VersionesFlyer.java` y añadir a `J/campanas/web/FlyerAdminController.java` `PUT .../flyer/en-uso` (409 si la versión tiene hallazgos abiertos; una sola en uso; audita `FLYER_EN_USO`) y `PUT .../flyer/versiones/{versionId}/valoracion` (veredicto «`SIRVE` o `NO_SIRVE`», motivo «Hasta 300 caracteres»; audita `FLYER_VALORADO`). Casos en `T/campanas/flyer/FlyerAdminIT.java`.
+- [ ] T038 [US3] En `J/campanas/flyer/aplicacion/GeneracionFlyer.java`, pasar al redactor los titulares anteriores de la campaña (`anteriores`) y las versiones `NO_SIRVE` con su motivo (`noSirve`), como pide FR-009. Prueba en `T/campanas/flyer/GeneracionFlyerTest.java`, con el redactor falso capturando la petición.
+- [ ] T039 [US3] Crear `UI/historial-flyer.ts`, con cada versión (número, ángulo, origen, titular, valoración, en uso y bloqueada), la valoración con motivo, el botón para ponerla en uso y la opción de abrir cualquier versión; integrarlo en `UI/panel-flyer.ts`. Prueba en `UI/historial-flyer.spec.ts`. Depende de T037.
+
+**Checkpoint**: la historia 3 funciona sobre la 1, sin romperla.
+
+---
+
+## Phase 6: User Story 4 - Corregir el texto a mano (Priority: P2)
+
+**Goal**: corregir cualquier campo o escribir el contenido entero, como versión nueva, con las
+mismas comprobaciones que el texto de la IA. Es la salida cuando la IA no responde (FR-016).
+
+**Independent Test**: cambiar la bajada y comprobar que nace una versión nueva y la anterior no
+cambia. Ver la sección 4 de [quickstart.md](quickstart.md).
+
+- [ ] T040 [US4] Añadir `POST .../flyer/versiones/manual` a `J/campanas/web/FlyerAdminController.java`, con su lógica en `J/campanas/flyer/aplicacion/CorreccionFlyer.java`: origen `PERSONA`; `versionBaseId` opcional; límites de `ContenidoFlyer` comprobados en el servidor (422 con el campo); `RevisionFlyer`; idempotencia por `idPeticion`; audita `FLYER_CORREGIDO`. Casos en `T/campanas/flyer/FlyerAdminIT.java`, incluido «domingo 27» en el pie, que tiene que dar un hallazgo `FECHA_FUERA_DEL_EVENTO` y un 409 al ponerla en uso o al descargarla.
+- [ ] T041 [US4] Crear `UI/editor-contenido.ts`: un campo por cada uno de FR-002, con su límite y un contador a la vista; guardar crea una versión nueva. Se abre desde una versión, para corregirla, o vacío desde el aviso 503 («Escribir a mano», FR-016). Prueba en `UI/editor-contenido.spec.ts`. Depende de T040.
+
+**Checkpoint**: con la IA caída, el flyer se puede escribir, revisar y descargar igual.
+
+---
+
+## Phase 7: User Story 5 - Fondo sintético cuando aún no hay foto (Priority: P3)
+
+**Goal**: pedir un fondo sin rostros, quitarlo, y que la foto real tenga siempre prioridad.
+Apagado por defecto.
+
+**Independent Test**: con `RENASER_FLYERS_FONDOS_IA=true` y el generador falso, pedir un fondo,
+ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickstart.md).
+
+- [ ] T042 [P] [US5] Crear en `J/campanas/flyer/infraestructura/` el puerto `GeneradorFondos.java`; `GeneradorFondosOpenAi.java`, con HTTP directo por RestClient y sin SDK, que añade siempre «sin texto, sin logos y sin personas reconocibles» y deja el costo en null si no viene; y `GeneradorFondosFalso.java` para el perfil `dev`, que devuelve un PNG con un degradado oscuro. Solo está activo con `renaser.campanas.flyers.fondos-ia=true`.
+- [ ] T043 [US5] Crear `J/campanas/flyer/aplicacion/FondoFlyer.java` y añadir `POST`, `DELETE` y `GET .../flyer/fondo` a `J/campanas/web/FlyerAdminController.java`: idempotente por `idPeticion`; escena de 10 a 500 caracteres («hasta 500 caracteres»); 503 si está apagado o falla; registra `uso_ia` con `FONDO_FLYER`; audita `FLYER_FONDO` y `FLYER_FONDO_QUITADO`. En `ConsultaFlyer`, `fondosDisponibles`. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T042.
+- [ ] T044 [US5] Añadir a `UI/foto-flyer.ts` la sección del fondo: la descripción viene rellenada con `fotoIdeal`, hay un aviso cuando `fondosDisponibles` es falso y se puede quitar el fondo. En `UI/panel-flyer.ts`, la foto tiene prioridad sobre el fondo. Actualizar las pruebas de los dos. Depende de T043.
+
+**Checkpoint**: las cinco historias funcionan cada una por su lado.
+
+---
+
+## Phase 8: Polish & Cross-Cutting Concerns
+
+- [ ] T045 [P] Campaña archivada (FR-035): casos en `T/campanas/flyer/FlyerAdminIT.java` que comprueban 409 en todas las rutas de escritura y que la lectura y `POST .../flyer/descargas` siguen funcionando.
+- [ ] T046 [P] Accesibilidad para 40+ en las pantallas del flyer (letra de 16 px, mínimo 14 px, contraste 7:1 y controles de 44 px), revisada a 390 y a 1280 px, y el flujo e2e `e2e/maestro/07-flyer.yaml`: generar con el redactor falso, subir la foto y descargar.
+- [ ] T047 [P] Documentación: una sección «Flyer» en `J/campanas/README.md`, y la entrada de esta sesión en `agent-service/docs/bitacora.md`, que la constitución exige al cerrar cada sesión de agent-service.
+- [ ] T048 [P] Enmienda PATCH de `.specify/memory/constitution.md`, en un PR aparte: Java 25 en vez de 21, y el reparto del equipo del 01/10 (R13).
+- [ ] T049 Correr `./mvnw verify`, `npm --prefix crm-ui test` y `cd agent-service && uv run pytest`: los tres en verde.
+- [ ] T050 Recorrer `specs/003-flyers-de-campana/quickstart.md` de punta a punta y anotar los resultados.
+
+---
+
+## Phase 9: Despliegue
+
+**Purpose**: las dos condiciones del Constitution Check, y comprobar que llegó bien.
+
+- [ ] T051 **Respaldo de la base antes de V20**, la primera tarea de despliegue y condición del Constitution Check. Es el procedimiento de `docs/PENDIENTES-campanas-fechas-plantillas.md`. Entrar por SSM, porque el SSH no responde: `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`. Después: `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos` y `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v20-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`. Comprobar que el archivo existe y no está vacío. `deploy/respaldo.sh` no sirve todavía, porque necesita `CUBO_RESPALDO` y el cron a S3 sigue pendiente (punto 0.2 de `docs/20-plan-mejora-crm-y-landings.md`). **Sin este respaldo no se fusiona.**
+- [ ] T052 Abrir el PR de `003-flyers-de-campana` con la revisión de Kuchao para todo lo que toca `agent-service/`, la otra condición del Constitution Check. No fusionar el día de un evento: el despliegue a `main` es automático.
+- [ ] T053 Tras el despliegue: `select max(version::int) from crm.flyway_schema_history` tiene que dar 20; `RENASER_FLYERS_FONDOS_IA` sigue en `false`; y `GET /api/admin/campanas/{id}/flyer` sin clave da 401.
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (1)**: sin dependencias.
+- **Foundational (2)**: depende de Setup y **bloquea todas las historias**.
+- **US1 (3)**: depende de la fase 2.
+- **US2 (4)**: depende de la fase 2. Para descargar necesita una versión, que le da la US1 (o la US4).
+- **US3 (5)** y **US4 (6)**: dependen de la US1.
+- **US5 (7)**: depende de la US2, porque usa su pantalla de foto.
+- **Polish (8)**: depende de las historias que se vayan a entregar.
+- **Despliegue (9)**: depende de Polish. T051 va siempre primero.
+
+### User Story Dependencies
+
+```text
+Fase 2 ──► US1 ──┬──► US2 ──► US5
+                 ├──► US3
+                 └──► US4
+```
+
+### Within Each User Story
+
+- La prueba va en la misma tarea que la pieza, y se cierra en verde.
+- Entidades antes que servicios, servicios antes que rutas, y rutas antes que la consola.
+- El agente solo depende del contrato, así que avanza en paralelo con el backend.
+
+### Parallel Opportunities
+
+- **Setup**: T001, T002 y T003, los tres a la vez.
+- **Foundational**: tras T004, T008–T011 a la vez; T005, T006, T007, T012, T015 y T016 desde el principio.
+- **US1**: el agente (T018–T023) y el backend (T024–T026) a la vez; la consola (T029) espera a T028.
+- **US2**: el backend (T030–T033) y la consola (T034 y T035) a la vez.
+- **Entre historias**: con la US1 terminada, la US3 y la US4 pueden ir en paralelo.
+
+Las tareas que tocan `FlyerAdminController.java` no llevan [P] entre sí: es el mismo archivo.
+
+---
+
+## Parallel Example: User Story 1
+
+```bash
+# El agente, el backend y la consola, cada uno por su lado:
+Task: "T018 RedactarFlyerRequest y RedactarFlyerResult en AG/schemas.py"
+Task: "T019 prompts.py con la voz y los tres ángulos"
+Task: "T020 guards.py con su prueba"
+Task: "T024 RedactorFlyer, Http y Falso en J/campanas/flyer/infraestructura/"
+Task: "T025 RevisionFlyer con su prueba"
+Task: "T026 CostoIa con su prueba"
+```
+
+## Parallel Example: User Story 2
+
+```bash
+Task: "T030 FotoFlyer con su prueba"
+Task: "T034 exportar-png.ts con su prueba"
+Task: "T035 foto-flyer.ts con su prueba"
+```
+
+---
+
+## Implementation Strategy
+
+### MVP: historias 1 y 2
+
+1. Fases 1 y 2.
+2. US1: generar con los datos reales. **Parar y validar** con la sección 1 de [quickstart.md](quickstart.md).
+3. US2: foto y descarga. **Parar y validar** con la sección 2.
+4. Ya hay un flyer descargable: desplegar (fase 9) si se quiere usar.
+
+### Incremental Delivery
+
+1. Fases 1 y 2: la base.
+2. US1 y US2: el primer flyer descargable (MVP).
+3. US3 y US4: mejores versiones y corrección a mano.
+4. US5: el fondo opcional, que sigue apagado en producción hasta que se decida encenderlo.
+
+Cada incremento se valida con su sección de la guía antes de seguir.
+
+### Una tarea a la vez
+
+La constitución y `docs/07` piden **implementar tarea a tarea, revisando cada una**, y no dejar que
+`/speckit-implement` corra todo de una vez.
+
+---
+
+## Notes
+
+- Una tarea marcada [P] toca otro archivo y no depende de nada pendiente.
+- Commits en Conventional Commits y **sin líneas de atribución**, como manda la constitución.
+- Cada historia se puede probar por su cuenta; los checkpoints son el sitio para parar a validar.
+- Nada de esto se despliega el día de un evento.

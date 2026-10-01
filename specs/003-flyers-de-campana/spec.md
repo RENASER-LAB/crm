@@ -1,0 +1,412 @@
+# Feature Specification: Flyers del evento desde la campaña
+
+**Feature Branch**: `003-flyers-de-campana`
+
+**Created**: 2026-10-01
+
+**Status**: Draft (clarificada, pendiente de aprobación)
+
+**Input**: User description: "Flyers del evento generados desde la campaña en el CRM. Hoy los flyers
+se hacen fuera del CRM, a mano, y las fechas, horarios y sede se vuelven a escribir, así que el
+flyer puede decir algo distinto de la landing y de los recordatorios de WhatsApp. Desde la
+migración V18, cada campaña ya tiene sus fechas, horario de inicio y fin, sede, dirección y enlace
+de Maps: esa es la única fuente de verdad. Existe una implementación de referencia madura en otro
+proyecto del equipo (UHGO), y sus decisiones de diseño se adoptan como requisitos. La IA escribe
+solo el contenido y una plantilla fija lo maqueta; los datos del evento salen de la campaña y nunca
+los escribe la IA. No se usa un modelo de imagen para dibujar el flyer: la foto es de la marca y la
+IA solo propone qué foto tomar. Tres ángulos: «El espejo», «Lo que recupera» y «El caso», que nunca
+inventa un testimonio. Tres formatos: feed vertical 1080x1350, cuadrado 1080x1080 e historia
+1080x1920. Foto propia en PNG, JPEG o WebP de hasta 7 MB, validada por su contenido, con encuadre.
+Fondo con IA opcional, sin rostros. Cada generación es una versión, con historial, valoración y
+versión en uso. Descarga en PNG. No publica en ninguna red. Toda llamada a IA queda registrada con
+su costo, y un costo desconocido nunca se registra como cero. Acceso con la clave del panel, sin
+roles nuevos. Fuera de alcance: publicar en Instagram o Meta, video, edición libre del diseño,
+varias organizaciones, sincronizar con UHGO y generar la cara de una persona."
+
+## Clarifications
+
+### Session 2026-10-01
+
+- Q: ¿Qué lleva el flyer para que la persona actúe: solo el texto del botón, el número de WhatsApp
+  del bot, o un QR al enlace de WhatsApp de la campaña? → A: Cada flyer contiene lo mismo que el
+  flyer de UHGO. Para actuar está el botón. La imagen no lleva número de teléfono, QR ni enlace. Si
+  la información de la campaña dice dónde escribir, ese dato puede ir en el pie, nunca inventado.
+
+## Glosario
+
+- **Campaña**: la que ya existe en el CRM, dentro de un evento. Abarca uno o varios **días**, y
+  cada día tiene su fecha, hora de inicio y de fin, sede, dirección y enlace de Maps.
+- **Flyer**: la pieza gráfica de una campaña para Instagram. Hay un flyer por campaña, con todas
+  sus versiones.
+- **Contenido**: los textos del flyer: antetítulo, titular en dos partes (la segunda en color de
+  acento), bajada, pregunta, etiquetas, puntos, texto del botón, pie y nota de margen.
+- **Datos del evento**: las fechas, horas y sedes que muestra el flyer. Salen siempre de los días
+  de la campaña; nunca los escribe la IA ni una persona en el flyer.
+- **Ángulo**: la entrada del texto. «El espejo» parte del dolor que la persona reconoce en sí
+  misma; «Lo que recupera», de lo que quiere de vuelta, en concreto; «El caso», de una prueba real.
+- **Dirección de foto**: lo que la IA propone fotografiar para esa versión. Es una sugerencia para
+  quien toma la foto, no una imagen.
+- **Foto de marca**: la foto real que sube la persona de marketing, normalmente de quien da la
+  sesión.
+- **Fondo sintético**: una imagen generada con IA para el fondo, sin texto, sin logos y sin rostros
+  reconocibles. Es opcional.
+- **Versión**: cada contenido generado o corregido. Es inmutable. Una sola versión por campaña está
+  **en uso**.
+- **Formato**: la forma del lienzo: **vertical** (1080 × 1350, feed), **cuadrado**
+  (1080 × 1080) e **historia** (1080 × 1920).
+- **Hallazgo**: una diferencia que el sistema detecta entre el contenido y los datos de la campaña,
+  por ejemplo una fecha que la campaña no tiene.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Generar el flyer con los datos reales de la campaña (Priority: P1)
+
+Marketing abre una campaña, elige un ángulo y pide el flyer. El sistema escribe el contenido, lo
+maqueta con las fechas, horas y sede de los días de la campaña y muestra la vista previa en formato
+vertical. Si todavía no hay foto, el flyer se compone solo con texto y ya se puede descargar.
+
+**Why this priority**: Es la razón de la funcionalidad. Hoy el flyer se hace fuera y las fechas se
+vuelven a escribir a mano, que es justo lo que prohíbe el principio V de la constitución: ninguna
+pieza puede mostrar una fecha que el CRM no respalde.
+
+**Independent Test**: En la campaña «Sistema de Alto Rendimiento · Sáb 26», con un día el sábado
+26 de septiembre de 5:00 p. m. a 9:00 p. m. en Arequipa, generar un flyer con el ángulo «El espejo»
+y comprobar que la vista previa muestra el contenido y, en los datos, exactamente esa fecha, esa
+hora y esa sede.
+
+**Acceptance Scenarios**:
+
+1. **Given** una campaña con un día completo (fecha, hora de inicio y sede), **When** se elige un
+   ángulo y se pide el flyer, **Then** aparece una versión con titular en dos partes, bajada,
+   puntos y texto del botón, y los datos muestran la fecha, la hora y la sede tal como están en la
+   campaña.
+2. **Given** que el contenido escrito menciona una fecha, una hora o un lugar que la campaña no
+   tiene, **When** se crea la versión, **Then** el sistema muestra el hallazgo y esa versión no se
+   puede poner en uso ni descargar hasta que una persona la corrija o descarte el hallazgo con un
+   motivo.
+3. **Given** una campaña sin fecha, sin hora de inicio o sin sede, **When** se intenta pedir el
+   flyer, **Then** el sistema no llama a la IA y dice exactamente qué le falta a la campaña.
+4. **Given** el ángulo «El caso» y una campaña cuya información no contiene ningún caso
+   verificable, **When** se genera, **Then** el flyer no presenta ningún testimonio ni cifra, y el
+   sistema indica que no había caso y que el texto se escribió por el mecanismo.
+5. **Given** un titular que no cabe en el formato, **When** se genera, **Then** el sistema lo
+   acorta hasta dos veces y, si sigue sin caber, avisa de cuántas palabras sobran.
+6. **Given** que la IA no está disponible, **When** se pide el flyer, **Then** aparece un aviso
+   visible y se ofrece escribir el contenido a mano (historia 4). Nada falla en silencio.
+7. **Given** una generación terminada, **When** se mira el costo de la campaña, **Then** esa
+   generación aparece con su costo, o como «desconocido» si no se conoce, y el resumen la incluye.
+
+---
+
+### User Story 2 - Poner la foto de la marca y descargar los tres formatos (Priority: P1)
+
+Marketing sube la foto real de quien da la sesión, elige el encuadre y descarga el flyer en PNG en
+los tres formatos. El contenido es el mismo; solo cambia la composición, sin volver a llamar a la
+IA.
+
+**Why this priority**: Sin descarga no hay entrega. Y la foto real es lo que convierte el texto en
+una pieza de marca personal: un modelo de imagen no reproduce la cara de la ponente.
+
+**Independent Test**: Sobre la versión en uso, subir un JPEG de 3 MB, elegir encuadre a la
+izquierda, descargar los tres formatos y comprobar las medidas de cada archivo y que cada uno es
+idéntico a su vista previa.
+
+**Acceptance Scenarios**:
+
+1. **Given** una versión en uso, **When** se sube un PNG, JPEG o WebP de hasta 7 MB, **Then** la
+   foto aparece a sangre, con un velo oscuro que deja leer el texto, y encuadrada según lo elegido.
+2. **Given** un archivo de más de 7 MB, o uno que no es una imagen aunque tenga extensión de imagen,
+   **When** se intenta subir, **Then** se rechaza con un mensaje que explica por qué y la foto
+   anterior no cambia.
+3. **Given** una foto subida, **When** se cambia el encuadre entre izquierda, centro y derecha,
+   **Then** el flyer se recompone sin volver a subir la foto.
+4. **Given** una versión, **When** se descarga en vertical, cuadrado e historia, **Then** se
+   obtienen PNG de 1080 × 1350, 1080 × 1080 y 1080 × 1920, idénticos a la vista previa, sin una
+   llamada nueva a la IA.
+5. **Given** el formato historia, **When** se compone, **Then** ningún texto, dato ni botón cae en
+   los 250 px de arriba ni en los 250 px de abajo, que tapa la interfaz de Instagram.
+
+---
+
+### User Story 3 - Probar ángulos y quedarse con la mejor versión (Priority: P2)
+
+Marketing genera el flyer con distintos ángulos. Cada generación queda como una versión en el
+historial. La persona marca cada versión como «sirve» o «no sirve», con un motivo si quiere, y
+elige la versión en uso. La siguiente generación no repite los titulares ya escritos para la
+campaña y tiene en cuenta esas valoraciones.
+
+**Why this priority**: Mejora el resultado y deja que el sistema aprenda del criterio del equipo,
+pero una sola buena versión ya entrega valor.
+
+**Independent Test**: Generar tres versiones con los tres ángulos, valorar dos, poner en uso la
+segunda y volver después a la primera, comprobando que ninguna se pierde.
+
+**Acceptance Scenarios**:
+
+1. **Given** una campaña con dos versiones, **When** se genera una tercera, **Then** las tres
+   están en el historial con su ángulo, su fecha y su costo.
+2. **Given** una versión, **When** se marca «no sirve» con un motivo, **Then** queda guardada la
+   valoración con su fecha.
+3. **Given** versiones anteriores en la campaña, **When** se genera otra, **Then** su titular no
+   repite ni parafrasea ninguno de los anteriores.
+4. **Given** varias versiones, **When** se elige una como en uso, **Then** es la que se muestra y
+   se descarga por defecto, y es la única en uso de la campaña.
+
+---
+
+### User Story 4 - Corregir el texto a mano (Priority: P2)
+
+La persona cambia una palabra del titular, la bajada o cualquier otro campo del contenido. Lo que
+guarda es una versión nueva, marcada como corregida por una persona. Las mismas comprobaciones que
+se aplican al texto de la IA se aplican a lo que escribe una persona.
+
+**Why this priority**: Evita pagar otra generación para cambiar una palabra. Y es la salida cuando
+la IA no está disponible, que el principio VII exige: la acción se permite con un aviso, nunca se
+bloquea en silencio.
+
+**Independent Test**: Cambiar la bajada de una versión, guardar y comprobar que existe una versión
+nueva con el cambio y que la anterior sigue igual en el historial.
+
+**Acceptance Scenarios**:
+
+1. **Given** una versión, **When** se corrige el titular y se guarda, **Then** nace una versión
+   nueva marcada como corregida por una persona y la anterior no cambia.
+2. **Given** una corrección que introduce una fecha que la campaña no tiene, **When** se guarda,
+   **Then** aparece el mismo hallazgo que con un texto de la IA, con el mismo bloqueo.
+3. **Given** que la IA no está disponible, **When** la persona escribe todos los campos a mano,
+   **Then** el flyer se compone y se descarga igual que uno generado.
+
+---
+
+### User Story 5 - Fondo sintético cuando aún no hay foto (Priority: P3)
+
+Si todavía no hay foto, la persona puede pedir un fondo describiendo una escena. La descripción
+viene rellenada con la dirección de foto de la versión. El fondo se pide siempre sin texto, sin
+logos y sin rostros reconocibles, y se puede quitar.
+
+**Why this priority**: Es opcional: el flyer funciona sin fondo, a texto completo, y la foto real
+siempre es mejor.
+
+**Independent Test**: Pedir un fondo con una descripción, comprobar que aparece bajo el velo, que
+su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
+
+**Acceptance Scenarios**:
+
+1. **Given** una versión sin foto, **When** se describe una escena y se pide el fondo, **Then** la
+   imagen aparece como fondo bajo el velo y su costo, o «desconocido», queda registrado.
+2. **Given** un fondo puesto, **When** se quita, **Then** el flyer vuelve a componerse a texto
+   completo.
+3. **Given** un fondo puesto, **When** se sube una foto de marca, **Then** se muestra la foto: la
+   foto real siempre tiene prioridad sobre el fondo sintético.
+4. **Given** que el servicio de imágenes no está configurado, **When** se abre el flyer, **Then**
+   la opción de fondo explica que no está disponible y todo lo demás funciona.
+
+---
+
+### Edge Cases
+
+- **Campaña de varios días.** Por defecto el flyer anuncia todos los días de la campaña. Si
+  comparten sede, la sede aparece una sola vez; si no, cada día lleva la suya. La persona puede
+  limitar el flyer a algunos de los días. Si los días no caben en el formato, el sistema avisa y
+  propone limitar.
+- **La campaña cambia después.** El flyer se compone siempre con los datos vigentes de la campaña.
+  Si una fecha, hora o sede cambió después de descargar una versión, el sistema lo avisa al abrir
+  el flyer, porque la pieza descargada ya no coincide.
+- **Todos los días ya pasaron.** Se puede abrir y descargar, con un aviso visible de que la
+  campaña ya pasó.
+- **Campaña archivada.** Sus flyers se pueden ver y descargar, pero no generar ni cambiar.
+- **Sede o dirección muy largas.** El flyer muestra la sede; la dirección aparece solo en los
+  formatos donde cabe. El enlace de Maps nunca se imprime: es una imagen.
+- **La tipografía no ha cargado.** La descarga espera a que esté disponible o avisa. Nunca se
+  descarga con una letra distinta de la de la vista previa, porque el titular cambiaría de ancho.
+- **Doble clic en «generar».** Una misma petición repetida no crea dos versiones ni cobra dos veces.
+- **Dos pestañas a la vez.** Si se genera en dos pestañas sobre la misma campaña, se guardan las
+  dos versiones; queda en uso la última que se eligió.
+- **Costo desconocido.** Se registra como desconocido. El resumen de la campaña muestra la suma de
+  lo conocido y cuántos usos no tienen costo.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Generación del contenido**
+
+- **FR-001**: Desde una campaña, la persona MUST poder pedir un flyer eligiendo uno de tres
+  ángulos: «El espejo», «Lo que recupera» o «El caso».
+- **FR-002**: La IA MUST escribir solo el contenido y una dirección de foto, con estos límites, que
+  son los del flyer de UHGO:
+
+  | Campo | Qué es | Límite |
+  |---|---|---|
+  | Antetítulo | Qué tipo de cosa es («SESIÓN PRIVADA») | 2 o 3 palabras |
+  | Titular | Primera mitad: el problema o el deseo, nunca el formato del evento | 45 caracteres |
+  | Titular de acento | Segunda mitad, en otro color; con la primera se lee como una sola frase | 45 caracteres |
+  | Bajada | Qué es y para quién, en una línea | 100 caracteres |
+  | Pregunta (opcional) | Una pregunta corta, en segunda persona | 70 caracteres |
+  | Etiquetas (opcionales) | Palabras sueltas del riel lateral («MENTE», «EMOCIÓN») | 4 palabras |
+  | Puntos | Qué se lleva quien va, concreto y sin adjetivos | 2 frases de 46 caracteres |
+  | Botón | La acción, en imperativo o como acceso («RESERVA TU LUGAR») | 30 caracteres |
+  | Pie (opcional) | Una condición o dato práctico: cupos reales, dónde escribir | 60 caracteres |
+  | Nota de margen (opcional) | Algo que el titular no dice | 3 a 5 palabras |
+  | Dirección de foto | Qué foto tomar: qué se ve, dónde, qué hace la persona y con qué expresión | — |
+
+  Un campo opcional se omite cuando quitarlo no hace perder el mensaje.
+- **FR-003**: Las fechas, horas y sedes del flyer MUST salir exclusivamente de los días de la
+  campaña. La IA nunca las escribe.
+- **FR-004**: Antes de llamar a la IA, el sistema MUST comprobar que la campaña tiene al menos un
+  día con fecha, hora de inicio y sede. Si falta algo, no llama a la IA y dice exactamente qué
+  falta.
+- **FR-005**: La IA MUST escribir solo a partir de los datos de la campaña y de la información del
+  evento que el equipo ya mantiene para el bot («Lo que el bot sabe»).
+- **FR-006**: El ángulo «El caso» MUST NOT presentar ningún testimonio, cifra ni caso que no esté
+  en esa información. Si no hay ninguno, el sistema lo indica y el texto se escribe por el
+  mecanismo.
+- **FR-007**: El contenido MUST estar en castellano de Perú, con el trato de la marca, y sin
+  anglicismos que tengan palabra en español.
+- **FR-036**: El contenido MUST seguir la voz del flyer de UHGO: una pieza, una idea, que se
+  entiende en uno o dos segundos desde un teléfono. Nunca inventa fechas, precios, lugares,
+  nombres, promociones, cifras, teléfonos, testimonios, beneficios ni certificaciones, y nunca
+  presenta una inferencia como un hecho. No usa urgencia falsa, promesas mágicas, frases
+  grandilocuentes, signos de exclamación ni clichés visuales, y nunca menciona la inteligencia
+  artificial.
+- **FR-037**: La dirección de foto MUST describir una foto que se pueda tomar con un celular. Nunca
+  propone una foto imposible, un montaje ni un cliché (billetes, cerebros, cadenas, autos de lujo).
+- **FR-008**: Si el titular no cabe en el formato, el sistema MUST acortarlo hasta dos veces y, si
+  sigue sin caber, avisar de cuántas palabras sobran.
+- **FR-009**: Una nueva generación para la misma campaña MUST NOT repetir ni parafrasear los
+  titulares ya escritos para ella. Las versiones marcadas «no sirve», con su motivo, MUST llegar a
+  la siguiente generación como ejemplo de lo que no hay que repetir.
+
+**Comprobación contra la campaña**
+
+- **FR-010**: El sistema MUST revisar cada versión, la escriba la IA o una persona, y mostrar como
+  hallazgo cualquier fecha, hora o lugar que no coincida con los días de la campaña.
+- **FR-011**: Una versión con un hallazgo abierto MUST NOT poder ponerse en uso ni descargarse
+  hasta que una persona la corrija o descarte el hallazgo con un motivo. El descarte queda
+  registrado con quién, cuándo y por qué.
+
+**Versiones**
+
+- **FR-012**: Cada generación y cada corrección a mano MUST crear una versión nueva e inmutable,
+  con su ángulo, su contenido, su dirección de foto, su origen (IA o persona), su fecha y su
+  costo.
+- **FR-013**: Cada campaña MUST tener como máximo una versión en uso, y la persona MUST poder
+  cambiarla a cualquier otra versión.
+- **FR-014**: La persona MUST poder valorar cada versión como «sirve» o «no sirve», con un motivo
+  opcional.
+- **FR-015**: La persona MUST poder corregir a mano cualquier campo del contenido. Lo corregido se
+  guarda como versión nueva, marcada como corregida por una persona.
+- **FR-016**: Si la IA no está disponible, el sistema MUST mostrar un aviso visible y permitir
+  escribir el contenido a mano. Nunca falla en silencio.
+
+**Imagen**
+
+- **FR-017**: La persona MUST poder subir una foto en PNG, JPEG o WebP de hasta 7 MB. El sistema
+  MUST validar el tipo por el contenido del archivo, no por su extensión, y rechazar lo demás
+  explicando por qué.
+- **FR-018**: La persona MUST poder elegir el encuadre de la foto (izquierda, centro o derecha) y
+  cambiarlo sin volver a subirla.
+- **FR-019**: Sin foto y sin fondo, el flyer MUST componerse a texto completo y poder descargarse.
+- **FR-020**: La persona MUST poder pedir un fondo sintético a partir de una descripción, que viene
+  rellenada con la dirección de foto. El fondo se pide siempre sin texto, sin logos y sin rostros
+  reconocibles, y se puede quitar.
+- **FR-021**: Si hay foto, la foto MUST tener prioridad sobre el fondo sintético.
+- **FR-022**: Si el servicio de imágenes no está configurado, la opción de fondo MUST decirlo, y el
+  resto del flyer MUST funcionar igual.
+- **FR-023**: Las fotos y los fondos MUST ser privados: solo los ve el equipo del panel y nunca son
+  accesibles por un enlace público.
+
+**Formatos y descarga**
+
+- **FR-024**: El flyer MUST componerse en tres formatos: vertical de 1080 × 1350, cuadrado de
+  1080 × 1080 e historia de 1080 × 1920. En historia, ningún texto, dato ni botón cae en los
+  250 px de arriba ni en los 250 px de abajo, que tapa la interfaz de Instagram.
+- **FR-025**: La persona MUST poder descargar cada formato en PNG desde la misma versión, sin una
+  llamada nueva a la IA, idéntico a su vista previa y con la misma tipografía.
+- **FR-026**: Las fechas y horas MUST mostrarse en castellano y con el mismo formato que el resto
+  de lo que lee la gente («sábado 26 de septiembre», «5:00 p. m.»), en la zona horaria del evento.
+- **FR-027**: En una campaña de varios días, el flyer MUST anunciar por defecto todos los días, con
+  la sede una sola vez si es la misma. La persona MUST poder limitarlo a algunos días.
+- **FR-028**: El flyer MUST componerse siempre con los datos vigentes de la campaña. Si cambiaron
+  después de descargar una versión, el sistema MUST avisarlo al abrir el flyer.
+- **FR-029**: Cada flyer MUST contener los mismos elementos que el flyer de UHGO, y ninguno más:
+  el contenido de FR-002; como máximo tres datos del evento (fecha, hora y sede); y el bloque de
+  marca, con el nombre de la marca, su firma, la sede y, si lo hay, el nombre de quien da la
+  sesión. Para actuar está el botón: la imagen MUST NOT llevar número de teléfono, QR ni enlace.
+  Si la información de la campaña dice dónde escribir, ese dato puede ir en el pie.
+- **FR-030**: El sistema MUST NOT publicar el flyer en ninguna red. El flyer se queda en el CRM.
+
+**Costo, auditoría y acceso**
+
+- **FR-031**: Cada uso de IA, de texto o de imagen, MUST quedar registrado con su campaña, su tipo,
+  su fecha y su costo. Un costo desconocido MUST registrarse como desconocido, nunca como cero.
+- **FR-032**: La campaña MUST mostrar el costo de IA de sus flyers: la suma de lo conocido y
+  cuántos usos no tienen costo.
+- **FR-033**: Cada operación sobre el flyer —generar, corregir, valorar, poner en uso, subir foto,
+  pedir o quitar fondo, descartar un hallazgo— MUST dejar rastro en la auditoría. Repetir la misma
+  petición MUST NOT duplicar el resultado.
+- **FR-034**: Al flyer MUST acceder el mismo equipo que hoy gestiona campañas con la clave del
+  panel. No hay roles nuevos.
+- **FR-035**: En una campaña archivada, el flyer MUST poder verse y descargarse, pero no generarse
+  ni cambiarse.
+
+### Key Entities
+
+- **Flyer de campaña**: el conjunto de versiones de una campaña. Sabe qué versión está en uso y qué
+  días de la campaña anuncia.
+- **Versión de flyer**: ángulo, contenido, dirección de foto, origen (IA o persona), valoración
+  («sirve» o «no sirve» y motivo), hallazgos y fecha. Es inmutable.
+- **Hallazgo**: una diferencia entre el contenido y los datos de la campaña. Está abierto,
+  corregido o descartado con un motivo.
+- **Foto de marca**: el archivo que sube la persona, con su tipo, su tamaño y su encuadre.
+- **Fondo sintético**: la descripción de la escena y la imagen que resultó.
+- **Uso de IA**: tipo (texto o imagen), campaña, fecha y costo, o «desconocido».
+- **Campaña y día del evento** (ya existen): fecha, hora de inicio y de fin, sede, dirección y
+  enlace de Maps de cada día.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: Con la foto a mano, una persona de marketing obtiene un flyer descargable de una
+  campaña en menos de 5 minutos desde que abre la campaña.
+- **SC-002**: En el 100 % de los flyers descargados, las fechas, horas y sedes coinciden con las de
+  la campaña en el momento de la descarga.
+- **SC-003**: En una muestra de al menos 20 generaciones con el ángulo «El caso», ninguna presenta
+  un testimonio o una cifra que no esté en la información de la campaña.
+- **SC-004**: El 100 % de las descargas tienen las medidas exactas de su formato y son idénticas a
+  su vista previa.
+- **SC-005**: En el formato historia, ningún elemento necesario para entender el flyer queda en los
+  250 px de arriba ni en los 250 px de abajo.
+- **SC-006**: El 100 % de los usos de IA aparecen en el registro de costo, y ninguno con costo
+  desconocido aparece como cero.
+- **SC-007**: Cambiar de formato o de versión no requiere una llamada a la IA y la persona ve el
+  resultado en menos de 2 segundos.
+- **SC-008**: Al menos 9 de cada 10 flyers que el equipo usa en sus campañas se hacen en el CRM,
+  sin rehacerlos en otra herramienta. Hoy se hacen todos fuera.
+- **SC-009**: Volver a generar nunca pierde una versión anterior: el 100 % de las versiones siguen
+  en el historial.
+- **SC-010**: El 100 % de los flyers respetan los límites de cada campo y ninguno lleva en la
+  imagen un número de teléfono, un QR ni un enlace.
+
+## Assumptions
+
+- Hay **un flyer por campaña**, con sus versiones. No hace falta uno por variante: las variantes son
+  landings, y el flyer anuncia la campaña.
+- La identidad visual del flyer es la de RENASER y es fija en esta versión: fondo casi negro y
+  acento verde, como en sus landings. Cambiarla por campaña queda fuera.
+- El CRM no tiene hoy un campo para el nombre de quien da la sesión. Si el flyer lo muestra, se
+  escribe en el flyer.
+- El nombre y la firma de la marca se configuran una sola vez, para RENASER.
+- El trato es el de las landings de RENASER, que tutean.
+- El texto lo escribe el mismo servicio de IA que el CRM ya usa. El fondo sintético necesita un
+  servicio de imágenes que el CRM hoy no tiene: es opcional y puede quedar apagado.
+- El CRM no registra hoy el costo de la IA. Esta funcionalidad empieza ese registro, para los
+  flyers.
+- La consola entra con un único usuario compartido, así que en la auditoría «quién» es ese usuario
+  hasta que haya usuarios de verdad.
+- La referencia es el módulo de flyers de UHGO, otro proyecto del equipo: se adoptan su
+  composición y sus decisiones de diseño. No hay sincronización con UHGO.
+- Quedan fuera: publicar en Instagram o Meta, video, editar el diseño arrastrando elementos, varias
+  organizaciones, sincronizar con UHGO, generar la cara de una persona, cambiar la identidad visual
+  por campaña y preparar el flyer para imprenta.

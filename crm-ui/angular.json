@@ -32,6 +32,8 @@
             "styles": [
               "@fontsource-variable/geist/index.css",
               "@fontsource-variable/geist-mono/index.css",
+              "@fontsource/instrument-serif/400.css",
+              "@fontsource/instrument-serif/400-italic.css",
               "src/styles.scss"
             ]
           },

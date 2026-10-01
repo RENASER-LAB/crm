@@ -1,0 +1,256 @@
+# Research: Flyers del evento desde la campaña
+
+**Fase 0 de** [plan.md](plan.md) · **Fecha**: 2026-10-01
+
+Cada decisión sale de leer el código que ya está en producción y el módulo de referencia de UHGO:
+
+- **CRM**: `main` en `dc0c554`. El código no cambia desde `c235c5c`; los dos commits posteriores
+  solo tocan documentación y pruebas.
+- **UHGO**: `RenaserUHGO/src/lib/flyer`, sin cambios desde `892abe3` (18/09/2026). El repositorio
+  está en `eafa7ca` (24/09/2026).
+
+No queda ningún «NEEDS CLARIFICATION» abierto.
+
+---
+
+## R1. Dónde vive el código del flyer
+
+**Decision**: en un subpaquete `campanas/flyer` del módulo **Campañas**, no en un módulo nuevo.
+
+**Rationale**: el flyer pertenece a la campaña (relación 1:1) y necesita casi todo lo que el
+módulo ya tiene: el almacén (`AlmacenLandings`), los datos del evento (`DatosEvento`), los días de
+la campaña (`DiasDeCampana`), los detectores (`DetectorFechas`), los tipos de hallazgo
+(`Hallazgo.Tipo`), la huella (`HuellaEvento`) y su configuración (`CampanasProperties`). Dentro del
+mismo módulo, `EstructuraModulithTest` lo permite. Desde fuera, habría que exponer media docena de
+tipos internos.
+
+**Alternatives considered**: un módulo `flyers` aparte. Se descarta porque obligaría a abrir la API
+interna de campañas o a duplicar detectores, y el `package-info` de campañas dice que solo lee de
+`attendee` y no escribe fuera de sus tablas: el flyer cumple esa misma regla.
+
+## R2. La maqueta: la plantilla de UHGO, tal cual
+
+**Decision**: copiar `armarFlyer` de `plantilla.ts` a
+`crm-ui/src/app/features/campanas/flyer/plantilla.ts`. El único cambio es que los colores pasan de
+constantes a una `Paleta`, con los valores de RENASER por defecto: fondo `#0a0a0a`, tinta
+`#f3f7f1`, tinta secundaria `#b1bcb5` y acento `#b5f78c` (el verde de sus landings). Las
+tipografías son las que pide la plantilla de UHGO: **Instrument Serif** para el titular y
+**Geist** para el resto, las dos con licencia OFL. Las dos se cargan desde `angular.json`, una por
+paquete (entrevista de T001, 01/10/2026):
+
+- **Geist** ya está en la consola, con `@fontsource-variable/geist` y la familia `'Geist Variable'`.
+- **Instrument Serif** llega con `@fontsource/instrument-serif`, regular y cursiva real.
+
+La cabecera del archivo copiado cita el origen y el commit, para poder traer mejoras de UHGO a mano.
+
+**Nota de paridad**, comprobada en la build de UHGO el 01/10: UHGO pide Geist pero no la carga. En
+su pantalla el texto sans sale en Figtree, y su cursiva es la regular inclinada por el navegador.
+El CRM carga las dos de verdad, como pide la plantilla.
+
+**Rationale**: es una función pura de 396 líneas **sin un solo import**, probada en piezas reales.
+Compone en SVG porque los modelos de imagen deforman las letras y no reproducen la cara real de la
+ponente, que son las dos razones que la especificación adopta. Las tres medidas (1080 × 1350,
+1080 × 1080 y 1080 × 1920) y el respeto de las franjas de la historia ya vienen resueltos en su
+tabla de posiciones.
+
+**Alternatives considered**:
+- Componer en el servidor con Java. Se descarta: obliga a reescribir las 396 líneas y a rasterizar
+  con fuentes en el servidor, una dependencia pesada para un resultado que el navegador ya da.
+- Componer con un modelo de imagen. Lo prohíbe la especificación.
+- Un paquete compartido entre UHGO y el CRM. Se descarta: son repositorios y stacks distintos
+  (Next.js y Angular). Se acepta mantener dos copias, como recoge el supuesto de la especificación.
+
+## R3. PNG en el navegador sin que cambie la letra
+
+**Decision**: el mismo método que UHGO (`serializarConFuentes` en su `panel.tsx`):
+
+1. esperar `document.fonts.load` para `'Instrument Serif'` (regular y cursiva) y
+   `'Geist Variable'`, con un tope de 5 s;
+2. incrustar en el SVG, como datos woff2 en base64, las reglas `@font-face` de **cada** familia que
+   pide el SVG. Se leen de `document.styleSheets`, porque la build pone hash a los archivos;
+3. incrustar la foto o el fondo también como datos (`data:image/...`);
+4. convertir el SVG en imagen, dibujarlo en un `canvas` del tamaño exacto del formato y exportar el
+   PNG con `toBlob`.
+
+Si a los 5 s las fuentes no han cargado, o falta la regla de alguna familia, **no se descarga** y
+se avisa.
+
+UHGO tiene aquí un fallo, comprobado en su `panel.tsx` el 01/10: solo incrusta la primera familia
+de cada texto, que es «Geist», y no la tiene cargada. Por eso en su PNG el texto sans sale con la
+letra del sistema, distinta de la vista previa.
+
+**Rationale**: un SVG usado como imagen no puede cargar recursos externos. Sin incrustar las
+fuentes, el navegador cae en Georgia o Arial, el titular cambia de ancho y la pieza descargada ya
+no es la de la vista previa, que es exactamente el problema que UHGO documentó. Las imágenes como
+datos evitan además un `canvas` «contaminado», que bloquearía la exportación.
+
+**Alternatives considered**: rasterizar en el servidor, descartado en R2. Y descargar con la letra
+de respaldo, como hace UHGO: se descarta porque la especificación pide que la descarga sea idéntica
+a la vista previa.
+
+## R4. Los datos del evento salen ya formateados del servidor
+
+**Decision**: el backend entrega las filas de datos listas para pintar, a partir de
+`DiasDeCampana` y `dia_evento`. Son como mucho tres: fecha, hora y sede. El formato se extrae de
+`ParametrosPlantilla` (`horaLegible()` y `FECHA_LARGA`) a un formateador compartido en `shared`
+(`FormatoParaPersonas`): «sábado 26 de septiembre», «5:00 p. m.», en la zona horaria del evento.
+
+En una campaña de varios días, la fecha va compacta («viernes 25 y sábado 26 de septiembre») y la
+sede aparece una vez si es la misma. Si las sedes difieren o los días no caben, la respuesta trae
+`diasNoCaben` y la consola propone limitar los días anunciados.
+
+**Rationale**: así hay un solo formato para todo lo que lee la gente (`docs/20`, 2.6), y la consola
+nunca decide una fecha (principio V). Hoy ya conviven dos formatos: el bot dice «17:00» y el QR
+«5:00 p. m.».
+
+**Alternatives considered**: formatear en Angular. Se descarta porque crearía un tercer
+formateador. `InscripcionPorWhatsApp` todavía usa `h:mm a`, que depende del idioma de la JVM; no
+se arregla aquí, pero el formateador compartido queda listo para que lo use.
+
+## R5. El redactor, en agent-service
+
+**Decision**: un grafo nuevo `redactar_flyer` en `agent-service/src/event_agent/agents/`, con la
+misma forma que `redactar_mensaje` (`prompts.py`, `redactor.py`, `guards.py`, `graph.py`), y la
+ruta `POST /agent/redactar-flyer`.
+
+- **Salida estructurada** con `with_structured_output(..., include_raw=True)` y un modelo
+  Pydantic con `max_length` por campo: los límites de FR-002.
+- **Voz** de UHGO (FR-036) y **tres ángulos** con las guías de su constante `ANGULOS`.
+- **Entrada**: los datos de la campaña, la información del evento que el equipo mantiene para el
+  bot (`evento_info`, «Lo que el bot sabe»), los titulares anteriores de la campaña y las
+  versiones marcadas «no sirve» con su motivo.
+- **Guards**: longitudes, ningún «!», ninguna mención a la inteligencia artificial, ningún
+  teléfono ni enlace, y ninguna fecha, hora o lugar, porque esos los pone el sistema.
+- **Acortado del titular**: si titular y acento superan el techo de palabras, el grafo pide hasta
+  dos reescrituras y devuelve la mejor con `titularSobra` (palabras de más) para el aviso, como
+  `ajustarTitular` de UHGO. El techo es el del formato cuadrado, el más estrecho, para que el
+  titular quepa en los tres. Spring lo manda como `titularMaxPalabras`.
+
+En Spring, un puerto `RedactorFlyer` con `RedactorFlyerHttp` (45 s de presupuesto; cualquier fallo
+cuenta como «no disponible», igual que `RevisorIaHttp`) y `RedactorFlyerFalso` para el perfil
+`dev`.
+
+**Rationale**: el mismo servicio, modelo (DeepSeek) y trazas (LangSmith) que el resto, como manda
+la constitución. Los guards siguen el patrón de `redactar_mensaje`.
+
+**Alternatives considered**: llamar a DeepSeek desde Spring. Se descarta porque rompe la división
+entre CRM y agente, y duplicaría los guards.
+
+**Coordinación**: con el reparto nuevo, `agent-service` es del frente de chatbots (Kuchao). El
+grafo es independiente y no toca el bot, pero el PR tiene que pasar por su revisión.
+
+## R6. Los hallazgos del flyer
+
+**Decision**: detección **determinista**, con los tipos que ya existen en `Hallazgo.Tipo`
+(`FECHA_FUERA_DEL_EVENTO`, `DIA_SEMANA_INCORRECTO`, `MES_INCORRECTO`, `ANIO_INCORRECTO`,
+`HORA_DISTINTA` y `SEDE_DISTINTA`), más uno nuevo, `CONTACTO_EN_IMAGEN`, para teléfonos, enlaces o
+códigos QR en el texto.
+
+- **Fechas**: `DetectorFechas.diasMencionados(texto, evento)`, que ya acepta texto suelto, contra
+  los días anunciados.
+- **Horas**: las horas mencionadas, contra el inicio y el fin de esos días.
+- **Sedes**: el texto, contra las sedes que el CRM ya conoce en `dia_evento`. Cualquier sede
+  conocida que aparezca y no sea de esta campaña es un hallazgo.
+
+Todos son `BLOQUEANTE`. El descarte exige un motivo y queda auditado, como hace
+`DescarteDeHallazgos`.
+
+**Rationale**: los guards impiden que el redactor escriba fechas o lugares, así que los hallazgos
+vendrán sobre todo de correcciones a mano. Una capa determinista basta, tarda milisegundos y no
+depende del agente. Cumple el principio VII: lo detectado bloquea hasta que una persona lo corrige
+o lo descarta con un motivo.
+
+**Alternatives considered**: pasar el texto por `revisar-landing`. Se descarta: está pensado para
+HTML, añade hasta 45 s y una dependencia para diez campos de texto.
+
+**Límite conocido**: una sede que el CRM no conoce no se puede detectar.
+
+## R7. Fotos y fondos: almacén y validación
+
+**Decision**: reutilizar `AlmacenLandings` (S3 en producción, disco en `dev`) con claves
+`flyers/<campanaId>/<uuidv7>.<ext>`.
+
+- El tipo se decide por los primeros bytes, como `tipoPorFirma` de UHGO: PNG `89 50 4E 47`,
+  JPEG `FF D8 FF` y WebP `RIFF....WEBP`.
+- El máximo es 7 MB en la aplicación. Spring limita hoy las subidas a 6 MB, así que hay que
+  subirlo a `max-file-size: 8MB` y `max-request-size: 9MB` para dejar margen al multipart.
+- La consola obtiene los bytes por `GET /api/admin/campanas/{id}/flyer/foto`, detrás del
+  `basic_auth`, y nunca por una URL pública.
+
+**Rationale**: el almacén ya guarda bytes (`guardar(String, byte[])`) y el bucket es privado.
+Servir la imagen desde el propio CRM evita las URL firmadas y el `canvas` contaminado de R3.
+
+**Alternatives considered**: URL firmadas de S3. Se descartan porque caducan, vienen de otro origen
+(lo que bloquearía el PNG) y son un enlace que se puede compartir.
+
+## R8. El fondo sintético
+
+**Decision**: un puerto `GeneradorFondos` con `GeneradorFondosOpenAi` (la API de imágenes de
+OpenAI por HTTP directo, sin SDK, como el resto de integraciones) y `GeneradorFondosFalso`, que en
+`dev` devuelve un degradado oscuro. Va **apagado por defecto**
+(`renaser.campanas.flyers.fondos-ia=false`, variable `RENASER_FLYERS_FONDOS_IA`), en el record
+`Flyers` de `CampanasProperties`, que ya usa el prefijo `renaser.campanas`. La escena se envía siempre
+con la instrucción «sin texto, sin logos y sin personas reconocibles». Como la API no siempre
+devuelve el costo, se registra como nulo.
+
+**Rationale**: DeepSeek no genera imágenes. Es P3 y opcional (FR-022), y el texto de la escena no
+lleva datos personales.
+
+**Alternatives considered**: otros proveedores de imágenes. No hacen falta ahora; el puerto deja
+cambiar de proveedor sin tocar el resto.
+
+## R9. El registro de costo de la IA
+
+**Decision**: una tabla nueva, `uso_ia`, con el tipo (texto o imagen), la campaña, el modelo, los
+tokens de entrada y de salida, y un costo que puede ser nulo, en USD.
+
+El agente devuelve `uso {modelo, tokensEntrada, tokensSalida}`, leído del `usage_metadata` del
+mensaje crudo; `include_raw=True` ya lo trae, pero hoy nadie lo lee. Spring calcula el costo con
+los precios configurados por modelo (`renaser.campanas.flyers.precios`). Sin precio configurado o sin
+tokens, el costo es **nulo**, nunca cero.
+
+**Rationale**: escribir tarifas en el código sería mentir en cuanto cambien. Un costo desconocido
+registrado como cero es peor que un hueco, que es la regla de UHGO (`consumo_ia`).
+
+**Alternatives considered**: pedirle el costo al proveedor. DeepSeek no lo devuelve por llamada.
+
+## R10. Idempotencia y versiones
+
+**Decision**: la consola manda un `idPeticion` (UUID) al generar o al corregir. Una restricción
+única sobre `(campana_id, id_peticion)` hace que repetir la petición devuelva la misma versión,
+sin volver a llamar a la IA ni registrar otro costo. Las versiones son inmutables y se numeran
+dentro de la campaña. `flyer.version_en_uso_id` garantiza una sola versión en uso.
+
+**Rationale**: FR-033 y la regla transversal de la constitución, que exige que toda operación
+sobre una campaña sea idempotente.
+
+**Alternatives considered**: un candado por campaña. Se descarta porque dos pestañas pueden generar
+a la vez y las dos versiones valen (caso borde de la especificación).
+
+## R11. El aviso de datos cambiados
+
+**Decision**: al descargar, la consola registra `POST .../flyer/descargas` con la versión, el
+formato y la huella de los datos, calculada con `HuellaEvento.de(DatosEvento)` sobre los días
+anunciados. Al abrir el flyer, el backend compara la huella vigente con la de la última descarga y
+devuelve `datosCambiados`.
+
+**Rationale**: reutiliza la huella que ya usa la revisión de campañas, y la descarga queda además
+en la auditoría.
+
+## R12. La pantalla en la consola
+
+**Decision**: una pestaña «Flyer» en la campaña, junto a las que ya existen, con componentes en
+`crm-ui/src/app/features/campanas/flyer/`: el panel (ángulos, vista previa, formatos y descarga),
+el historial (versiones, valoración y versión en uso), el editor del contenido, y la foto con su
+encuadre y el fondo. Reutiliza `hallazgos.ts` y sigue las reglas de accesibilidad que la consola
+adoptó el 01/10: letra de 16 px, mínimo 14 px, contraste 7:1 y controles de 44 px.
+
+**Rationale**: la misma navegación que las campañas de la 001 y la 002.
+
+## R13. Desajustes de documentación encontrados
+
+- La constitución dice **Java 21**, pero el `pom.xml` usa **Java 25** (y el plan de la 001 también
+  decía 21). No es una violación: la constitución está desactualizada. Se propone un PATCH.
+- La constitución reparte los paquetes entre P1 y P4, pero el reparto del equipo cambió el 01/10
+  (CRM y flyers, Andy; chatbots, Kuchao; ManyChat, Edson; landing y videos, N4ND0). Se propone
+  actualizarlo en la misma enmienda.
