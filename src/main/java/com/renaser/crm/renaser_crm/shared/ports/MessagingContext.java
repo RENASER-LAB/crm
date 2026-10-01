@@ -24,7 +24,16 @@ public record MessagingContext(
     public record Evento(UUID id, String slug, String nombre, String sede) {
     }
 
-    public record Dia(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin) {
+    /**
+     * @param lugar dónde es ese día, ya resuelto (el del día o, si no tiene, el del evento);
+     *              {@code null} si quien arma el contexto no lo sabe
+     */
+    public record Dia(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin, Lugar lugar) {
+
+        /** Sin lugar: la forma de antes de V18. */
+        public Dia(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin) {
+            this(id, fecha, inicio, fin, null);
+        }
     }
 
     public record Inscripcion(Estado estado, List<UUID> dias) {

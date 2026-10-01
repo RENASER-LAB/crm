@@ -12,6 +12,7 @@ import java.util.stream.Stream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
@@ -20,6 +21,8 @@ import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioPr
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 import com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource;
+import com.renaser.crm.renaser_crm.shared.ports.Lugar;
+import com.renaser.crm.renaser_crm.shared.ports.MensajeLibre;
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
@@ -52,6 +55,8 @@ public class EnvioEjecutor {
     private final SchedulingProperties propiedades;
     private final ObjectProvider<ChannelPolicy> canal;
     private final ObjectProvider<EventoInfoSource> infoEventos;
+    /** {@code null}: sin texto libre, todo sale como plantilla (la forma de antes). */
+    private final MensajesLibres libres;
 
     /**
      * La confirmación con otro tono (emojis, qué viene después). Sale en lugar de
@@ -68,6 +73,20 @@ public class EnvioEjecutor {
                          SchedulingProperties propiedades,
                          ObjectProvider<ChannelPolicy> canal,
                          ObjectProvider<EventoInfoSource> infoEventos) {
+        this(contextos, eventos, tickets, reglas, mensajeria, propiedades, canal, infoEventos, null);
+    }
+
+    @Autowired
+    public EnvioEjecutor(MessagingContextSource contextos,
+                         EventConfigSource eventos,
+                         TicketAssetSource tickets,
+                         ReglasSupresion reglas,
+                         MensajeriaSaliente mensajeria,
+                         SchedulingProperties propiedades,
+                         ObjectProvider<ChannelPolicy> canal,
+                         ObjectProvider<EventoInfoSource> infoEventos,
+                         MensajesLibres libres) {
+        this.libres = libres;
         this.contextos = contextos;
         this.eventos = eventos;
         this.tickets = tickets;
@@ -107,13 +126,47 @@ public class EnvioEjecutor {
             return faltaDatoDeP2(fila, e.getMessage());
         }
 
+        String via = null;
+        Optional<MensajesLibres.Redaccion> libre = libres == null ? Optional.empty()
+                : libres.redactar(fila, contexto.get(), config, tipoLibre(fila.getPlantilla(), config));
+        if (libre.isPresent()) {
+            ResultadoEnvio deTexto = mensajeria.enviar(PeticionEnvio.texto(contexto.get().asistenteId(),
+                    contexto.get().telefonoE164(), libre.get().texto(), OrigenEnvio.AGENDA));
+            log.info("schedule.libre asistenteId={} plantilla={} ia={} estado={} motivo={}",
+                    fila.getAsistenteId(), fila.getPlantilla(), libre.get().deIa(), deTexto.estado(),
+                    deTexto.motivo());
+            if (deTexto.salio()) {
+                // Cuenta para el mismo paso: la fila conserva su plantilla y su offset.
+                return new Resultado(EstadoEnvio.ENVIADO, libre.get().via(), deTexto.outboxId(),
+                        deTexto.providerMessageId());
+            }
+            if (!MensajesLibres.reintentarConPlantilla(deTexto)) {
+                return new Resultado(aEstadoEnvio(deTexto.estado()), deTexto.motivo(), deTexto.outboxId(),
+                        deTexto.providerMessageId());
+            }
+            via = MensajesLibres.VIA_PLANTILLA_TRAS_LIBRE + " (" + deTexto.motivo() + ")";
+        }
+
         ResultadoEnvio resultado = mensajeria.enviar(peticion);
         if (fila.isAPedido() && fila.getPlantilla().equals(config.plantillas().qr())
                 && resultado.estado() == ResultadoEnvio.Estado.ENVIADO) {
-            enviarUbicacionTrasQr(contexto.get(), config);
+            enviarUbicacionTrasQr(contexto.get(), config, fila.getDiaEventoId());
         }
-        return new Resultado(aEstadoEnvio(resultado.estado()), resultado.motivo(), resultado.outboxId(),
+        String motivo = via != null && resultado.salio() ? via : resultado.motivo();
+        return new Resultado(aEstadoEnvio(resultado.estado()), motivo, resultado.outboxId(),
                 resultado.providerMessageId());
+    }
+
+    /** Los pasos que pueden salir como texto libre: el recordatorio y la encuesta. Lo demás, {@code null}. */
+    static MensajeLibre.Tipo tipoLibre(String plantilla, EventConfig config) {
+        PlantillasEvento nombres = config.plantillas();
+        if (plantilla.equals(nombres.recordatorio())) {
+            return MensajeLibre.Tipo.RECORDATORIO;
+        }
+        if (plantilla.equals(nombres.encuesta())) {
+            return MensajeLibre.Tipo.ENCUESTA;
+        }
+        return null;
     }
 
     /**
@@ -132,7 +185,8 @@ public class EnvioEjecutor {
         }
         if (plantilla.equals(nombres.recordatorio())) {
             return PeticionEnvio.plantilla(asistenteId, telefono, plantilla,
-                    ParametrosPlantilla.recordatorio(contexto, config, fila.getOffsetMin()),
+                    ParametrosPlantilla.recordatorio(contexto, config, fila.getOffsetMin(),
+                            fila.getDiaEventoId()),
                     OrigenEnvio.AGENDA);
         }
         if (plantilla.equals(nombres.ubicacion())) {
@@ -158,37 +212,69 @@ public class EnvioEjecutor {
                 ? CONFIRMACION_AMABLE : plantilla;
     }
 
-    /** Las coordenadas salen del evento, nunca del código. */
+    /**
+     * Las coordenadas salen del lugar de ese día (el suyo o, si no tiene, el del evento), nunca del
+     * código. Sin coordenadas del día, las de la configuración del evento.
+     */
     private PeticionEnvio conUbicacion(EnvioProgramadoEntity fila, MessagingContext contexto,
                                        EventConfig config, String plantilla) {
         List<String> params = ParametrosPlantilla.nombreYEvento(contexto, config);
-        if (config.lat() == null || config.lng() == null) {
+        Lugar delDia = lugarDelDia(contexto, fila.getDiaEventoId());
+        Double lat = delDia != null && delDia.tieneCoordenadas() ? delDia.lat() : config.lat();
+        Double lng = delDia != null && delDia.tieneCoordenadas() ? delDia.lng() : config.lng();
+        String sede = delDia != null && presente(delDia.sede()) != null ? delDia.sede() : config.sede();
+        if (lat == null || lng == null) {
             log.warn("schedule.sin_coordenadas slug={} - se envia la plantilla sin el pin", config.slug());
             return PeticionEnvio.plantilla(contexto.asistenteId(), contexto.telefonoE164(), plantilla,
                     params, OrigenEnvio.AGENDA);
         }
         return PeticionEnvio.plantillaConUbicacion(contexto.asistenteId(), contexto.telefonoE164(), plantilla,
-                params, new PeticionEnvio.Ubicacion(config.lat(), config.lng(), config.sede()),
-                OrigenEnvio.AGENDA);
+                params, new PeticionEnvio.Ubicacion(lat, lng, sede), OrigenEnvio.AGENDA);
+    }
+
+    /** El lugar ya resuelto del día de la fila; {@code null} si la fila no tiene día o no se conoce. */
+    static Lugar lugarDelDia(MessagingContext contexto, UUID diaEventoId) {
+        if (diaEventoId == null || contexto.dias() == null) {
+            return null;
+        }
+        return contexto.dias().stream()
+                .filter(d -> diaEventoId.equals(d.id()))
+                .map(MessagingContext.Dia::lugar)
+                .filter(Objects::nonNull)
+                .findFirst()
+                .orElse(null);
     }
 
     /**
      * Tras la entrada que la persona pidió, cómo llegar: el QR solo no dice dónde es. Va como texto
      * libre —nos acaba de escribir, la ventana está abierta— y si falla no toca al QR, que ya salió.
+     * Si el día de esa entrada tiene su propio lugar, va ese; si no, el del evento.
      */
-    private void enviarUbicacionTrasQr(MessagingContext contexto, EventConfig config) {
+    private void enviarUbicacionTrasQr(MessagingContext contexto, EventConfig config, UUID diaEventoId) {
         try {
-            EventoInfoSource fuente = infoEventos.getIfAvailable();
-            EventoInfoSource.InfoEvento info = fuente == null ? null
-                    : fuente.de(contexto.evento().id()).orElse(null);
-            String mapa = info == null ? null : presente(info.mapsUrl());
-            String lugar = Stream.of(config.sede(), info == null ? null : info.direccion())
-                    .map(EnvioEjecutor::presente)
-                    .filter(Objects::nonNull)
-                    .distinct()
-                    .collect(Collectors.joining(", "));
-            Double lat = config.lat() != null ? config.lat() : info == null ? null : info.lat();
-            Double lng = config.lng() != null ? config.lng() : info == null ? null : info.lng();
+            Lugar delDia = lugarDelDia(contexto, diaEventoId);
+            String lugar;
+            String mapa;
+            Double lat;
+            Double lng;
+            if (delDia != null && delDia.conocido()) {
+                lugar = delDia.texto();
+                mapa = presente(delDia.mapsUrl());
+                lat = delDia.lat();
+                lng = delDia.lng();
+            } else {
+                EventoInfoSource fuente = infoEventos.getIfAvailable();
+                EventoInfoSource.InfoEvento info = fuente == null ? null
+                        : fuente.de(contexto.evento().id()).orElse(null);
+                mapa = info == null ? null : presente(info.mapsUrl());
+                lugar = Stream.of(config.sede(), info == null ? null : info.direccion())
+                        .map(EnvioEjecutor::presente)
+                        .filter(Objects::nonNull)
+                        .distinct()
+                        .collect(Collectors.joining(", "));
+                lat = config.lat() != null ? config.lat() : info == null ? null : info.lat();
+                lng = config.lng() != null ? config.lng() : info == null ? null : info.lng();
+            }
             boolean pin = lat != null && lng != null;
             if (lugar.isEmpty() && mapa == null && !pin) {
                 return;

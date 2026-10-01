@@ -1,6 +1,8 @@
 package com.renaser.crm.renaser_crm.attendee;
 
 import com.renaser.crm.renaser_crm.shared.EntidadBase;
+import com.renaser.crm.renaser_crm.shared.ports.PasoPlantilla;
+import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -79,6 +81,22 @@ public class Evento extends EntidadBase {
 
     @Column(name = "encuesta_post_min")
     private Integer encuestaPostMin;
+
+    /** Plantilla elegida para cada paso del flujo (V19). {@code null} = la de siempre. */
+    @Column(name = "plantilla_confirmacion")
+    private String plantillaConfirmacion;
+
+    @Column(name = "plantilla_recordatorio")
+    private String plantillaRecordatorio;
+
+    @Column(name = "plantilla_ubicacion")
+    private String plantillaUbicacion;
+
+    @Column(name = "plantilla_qr")
+    private String plantillaQr;
+
+    @Column(name = "plantilla_encuesta")
+    private String plantillaEncuesta;
 
     protected Evento() {
     }
@@ -223,5 +241,29 @@ public class Evento extends EntidadBase {
 
     public Integer getEncuestaPostMin() {
         return encuestaPostMin;
+    }
+
+    /** @param nombre {@code null} vuelve a la de siempre */
+    public void elegirPlantilla(PasoPlantilla paso, String nombre) {
+        switch (paso) {
+            case CONFIRMACION -> plantillaConfirmacion = nombre;
+            case RECORDATORIO -> plantillaRecordatorio = nombre;
+            case UBICACION -> plantillaUbicacion = nombre;
+            case QR -> plantillaQr = nombre;
+            case ENCUESTA -> plantillaEncuesta = nombre;
+        }
+    }
+
+    /**
+     * Las plantillas elegidas en el CRM encima de las que vienen de otra parte (la nota del vault o
+     * las de siempre): cada paso sin elección conserva la suya.
+     */
+    public PlantillasEvento plantillasSobre(PlantillasEvento base) {
+        return new PlantillasEvento(
+                plantillaConfirmacion == null ? base.confirmacion() : plantillaConfirmacion,
+                plantillaRecordatorio == null ? base.recordatorio() : plantillaRecordatorio,
+                plantillaUbicacion == null ? base.ubicacion() : plantillaUbicacion,
+                plantillaQr == null ? base.qr() : plantillaQr,
+                plantillaEncuesta == null ? base.encuesta() : plantillaEncuesta);
     }
 }

@@ -34,6 +34,12 @@ export function campanaDePrueba(cambios: Partial<Campana> = {}): Campana {
     id: 'c1',
     eventoId: 'e1',
     diaEventoId: 'd16',
+    dias: [
+      {
+        id: 'd16', fecha: '2026-09-16', inicio: '19:00', fin: '22:00', inscritos: 3,
+        sede: 'Hotel Libertador', direccion: 'Calle Bolívar 105', mapsUrl: 'https://maps.app.goo.gl/abc',
+      },
+    ],
     nombre: 'Riqueza · Mié 16',
     codigo: 'q8w7e6r5',
     estado: 'ACTIVA',

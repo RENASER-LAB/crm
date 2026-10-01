@@ -21,7 +21,7 @@ describe('navegación agrupada', () => {
     expect(porSeccion['contactos']).toEqual(['/contactos', '/asistentes', '/interesados']);
     expect(porSeccion['ventas']).toEqual(['/oportunidades']);
     expect(porSeccion['eventos']).toEqual(['/eventos', '/escaner']);
-    expect(porSeccion['automatizacion']).toEqual(['/bot']);
+    expect(porSeccion['automatizacion']).toEqual(['/bot', '/plantillas']);
     expect(porSeccion['reportes']).toEqual(['/kpis', '/metricas']);
     expect(AJUSTES.ruta).toBe('/ajustes');
 

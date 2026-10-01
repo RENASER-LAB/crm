@@ -48,7 +48,19 @@ export interface Lugar {
   lng: number | null;
 }
 
-export interface DiaDetalle {
+/**
+ * El lugar propio de un día (lo pone su campaña). Vacío = vale el lugar por defecto del evento.
+ * Opcional porque los eventos de antes no lo traen.
+ */
+export interface LugarDeDia {
+  sede?: string | null;
+  direccion?: string | null;
+  mapsUrl?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+}
+
+export interface DiaDetalle extends LugarDeDia {
   id: string;
   fecha: string;
   inicio: string;
@@ -56,7 +68,7 @@ export interface DiaDetalle {
   inscritos: number;
 }
 
-export interface DiaGuardar {
+export interface DiaGuardar extends LugarDeDia {
   fecha: string;
   inicio: string;
   fin: string;
@@ -113,9 +125,17 @@ export interface EventoActualizar {
   mensajeria: Mensajeria;
   info: InfoBot[];
   inscripcionWhatsapp: boolean;
+  /**
+   * Opcional: la plantilla de cada paso. Solo se manda si cambió; el backend responde 422 si una
+   * no está APROBADA o no tiene las variables que ese paso rellena.
+   */
+  plantillas?: Plantillas;
 }
 
-/** Cuerpo de `POST`: al crear van también el slug y los días. */
+/**
+ * Cuerpo de `POST`: al crear van también el slug y los días. Un evento es «solo un nombre»: los
+ * días (con su horario y su sede) los crea cada campaña, así que `dias` suele ir vacío.
+ */
 export interface EventoCrear extends EventoActualizar {
   slug: string;
   dias: DiaGuardar[];

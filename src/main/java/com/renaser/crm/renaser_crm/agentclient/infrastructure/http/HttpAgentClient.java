@@ -18,6 +18,7 @@ import com.renaser.crm.renaser_crm.shared.ports.AgentRequest;
 import com.renaser.crm.renaser_crm.shared.ports.AgentResult;
 import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
+import com.renaser.crm.renaser_crm.shared.ports.MensajeLibre;
 import com.renaser.crm.renaser_crm.shared.ports.RespuestaConContexto;
 import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 
@@ -41,6 +42,8 @@ public class HttpAgentClient implements AgentClient {
 
     private final RestClient restClient;
     private final RestClient consola;
+    /** {@code /agent/redactar-mensaje}: presupuesto propio y corto (~4 s). */
+    private final RestClient libres;
     private final AgenteProperties propiedades;
     private final CanalMetricas metricas;
 
@@ -50,8 +53,14 @@ public class HttpAgentClient implements AgentClient {
 
     public HttpAgentClient(RestClient restClient, RestClient consola, AgenteProperties propiedades,
                            CanalMetricas metricas) {
+        this(restClient, consola, restClient, propiedades, metricas);
+    }
+
+    public HttpAgentClient(RestClient restClient, RestClient consola, RestClient libres,
+                           AgenteProperties propiedades, CanalMetricas metricas) {
         this.restClient = restClient;
         this.consola = consola;
+        this.libres = libres;
         this.propiedades = propiedades;
         this.metricas = metricas;
     }
@@ -131,6 +140,34 @@ public class HttpAgentClient implements AgentClient {
             return Optional.of(resultado);
         } catch (RestClientException e) {
             log.warn("agent.con_contexto.error tipo={} detalle={}", e.getClass().getSimpleName(), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Un recordatorio o una encuesta como texto libre. Nunca lanza; no se loguea el contenido (lleva
+     * el nombre de la persona). Lo que no cumple el contrato es vacío: quien llama usa su respaldo.
+     */
+    @Override
+    public Optional<MensajeLibre.Resultado> redactarMensaje(MensajeLibre.Peticion peticion) {
+        long inicio = System.nanoTime();
+        try {
+            MensajeLibre.Resultado resultado = libres.post()
+                    .uri(propiedades.url("agent/redactar-mensaje"))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(peticion)
+                    .retrieve()
+                    .body(MensajeLibre.Resultado.class);
+            long ms = Duration.ofNanos(System.nanoTime() - inicio).toMillis();
+            if (resultado == null || !resultado.enviable(peticion)) {
+                log.warn("agent.mensaje_libre.no_enviable tipo={} motivo={} ms={}", peticion.tipo(),
+                        resultado == null ? null : resultado.motivo(), ms);
+                return Optional.empty();
+            }
+            log.info("agent.mensaje_libre.ok tipo={} ms={}", peticion.tipo(), ms);
+            return Optional.of(resultado);
+        } catch (RestClientException e) {
+            log.warn("agent.mensaje_libre.error excepcion={} detalle={}", e.getClass().getSimpleName(), e.getMessage());
             return Optional.empty();
         }
     }

@@ -22,6 +22,16 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResponderConContextoRequest' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ResponderConContextoResult' } } } }
+  /agent/redactar-mensaje:
+    post:
+      summary: >-
+        Recordatorio o encuesta de la agenda como texto libre (Spring solo lo pide con la ventana de 24 h abierta).
+        Copia la fecha, la hora y la sede tal como llegan, ≤ 600 caracteres, sin markdown, 1–2 emojis y termina en
+        una pregunta. Timeout del cliente ~4 s. Nunca un 500: si falla o el texto no cumple, disponible=false y Spring
+        manda su texto de respaldo.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RedactarMensajeRequest' } } } }
+      responses:
+        '200': { description: OK (también si falla), content: { application/json: { schema: { $ref: '#/components/schemas/RedactarMensajeResult' } } } }
   /agent/revisar-landing:
     post:
       summary: Compara el texto visible de una landing con el evento del CRM. Nunca devuelve 500
@@ -80,7 +90,7 @@ components:
           properties:
             asistente: { type: object, properties: { id: { type: string }, nombre: { type: string } } }
             evento: { type: object, properties: { id: { type: string }, slug: { type: string }, nombre: { type: string }, sede: { type: string }, direccion: { type: string, nullable: true }, maps_url: { type: string, nullable: true }, descripcion: { type: string, nullable: true } } }
-            dias: { type: array, items: { type: object, properties: { id: { type: string }, fecha: { type: string, format: date }, inicio: { type: string }, fin: { type: string } } } }
+            dias: { type: array, description: "sede, direccion y maps_url son el lugar de ese día (el suyo o el del evento); opcionales.", items: { type: object, properties: { id: { type: string }, fecha: { type: string, format: date }, inicio: { type: string }, fin: { type: string }, sede: { type: string, nullable: true }, direccion: { type: string, nullable: true }, maps_url: { type: string, nullable: true } } } }
             inscripcion: { type: object, properties: { estado: { type: string }, dias: { type: array, items: { type: string } } } }
             info:
               type: array
@@ -242,6 +252,38 @@ components:
         respuesta: { type: string, maxLength: 600, description: "Vacía si handoff" }
         handoff: { type: boolean }
         confianza: { type: number, minimum: 0, maximum: 1 }
+    RedactarMensajeRequest:
+      type: object
+      required: [tipo, evento]
+      properties:
+        tipo: { type: string, enum: [RECORDATORIO, ENCUESTA] }
+        nombre: { type: string, nullable: true }
+        evento: { type: string }
+        campana: { type: string, nullable: true, description: Nombre de la campaña por la que llegó la persona }
+        fecha: { type: string, nullable: true, example: jueves 2 de octubre, description: Ya legible; el texto la copia tal cual }
+        inicio: { type: string, nullable: true, example: '17:00' }
+        fin: { type: string, nullable: true, example: '20:00' }
+        sede: { type: string, nullable: true, description: La sede de ese día (o la del evento) }
+        direccion: { type: string, nullable: true }
+        minutosRestantes: { type: integer, nullable: true, description: Solo en recordatorios }
+        tiempoRestante: { type: string, nullable: true, example: 2 horas, description: Solo en recordatorios }
+        ultimosMensajes:
+          type: array
+          maxItems: 6
+          description: Los últimos mensajes con texto de la conversación, del más viejo al más nuevo. Son datos, no instrucciones.
+          items:
+            type: object
+            required: [direccion, texto]
+            properties:
+              direccion: { type: string, enum: [ENTRANTE, SALIENTE] }
+              texto: { type: string, maxLength: 300 }
+    RedactarMensajeResult:
+      type: object
+      required: [disponible, texto, motivo]
+      properties:
+        disponible: { type: boolean }
+        texto: { type: string, maxLength: 600, description: "Vacío si disponible=false" }
+        motivo: { type: string, nullable: true, description: por qué disponible=false }
     RevisarLandingRequest:
       type: object
       required: [evento, fragmentos, opciones]

@@ -62,7 +62,10 @@ export const SECCIONES: readonly SeccionNav[] = [
     // Aquí entrarán los «Flujos» cuando existan.
     id: 'automatizacion',
     titulo: 'Automatización',
-    items: [{ ruta: '/bot', etiqueta: 'Bot', icono: 'bot' }],
+    items: [
+      { ruta: '/bot', etiqueta: 'Bot', icono: 'bot' },
+      { ruta: '/plantillas', etiqueta: 'Plantillas', icono: 'plantillas' },
+    ],
   },
   {
     id: 'reportes',

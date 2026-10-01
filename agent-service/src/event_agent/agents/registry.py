@@ -24,6 +24,12 @@ from event_agent.agents.feedback import FeedbackDeps, build_feedback_graph
 from event_agent.agents.respuesta_con_contexto import ConContextoDeps, build_con_contexto_graph
 from event_agent.agents.respuesta_con_contexto.respondedor import Respondedor, RespondedorApagado, RespondedorLLM
 from event_agent.agents.feedback.analyst import AnalizadorLLM
+from event_agent.agents.redactar_mensaje import RedactarMensajeDeps, build_redactar_mensaje_graph
+from event_agent.agents.redactar_mensaje.redactor import (
+    RedactorMensaje,
+    RedactorMensajeApagado,
+    RedactorMensajeLLM,
+)
 from event_agent.agents.revisar_landing import RevisarLandingDeps, build_revisar_landing_graph
 from event_agent.agents.revisar_landing.revisor import Revisor, RevisorApagado, RevisorLLM
 from event_agent.knowledge import VaultMarkdown
@@ -128,6 +134,22 @@ def armar_revisar_landing(settings: Settings, revisor: Revisor | None = None) ->
     return build_revisar_landing_graph(RevisarLandingDeps(revisor or armar_revisor(settings)))
 
 
+def armar_redactor_mensaje(settings: Settings) -> RedactorMensaje:
+    """Corre dentro del presupuesto corto de la agenda (~4 s en Spring): el modelo tiene medio
+    segundo menos que la ruta, para que esta conteste disponible=false a tiempo. Algo de
+    temperatura: escribe para una persona, no clasifica."""
+    motivo = modelo_disponible(settings)
+    if motivo:
+        log.warning("Redactar mensaje apagado (%s): /agent/redactar-mensaje responde disponible=false", motivo)
+        return RedactorMensajeApagado(motivo)
+    timeout_s = max(settings.mensaje_budget_s - 0.5, 0.5)
+    return RedactorMensajeLLM(crear_modelo(settings, timeout_s=timeout_s, temperature=0.5), timeout_s=timeout_s)
+
+
+def armar_redactar_mensaje(settings: Settings, redactor: RedactorMensaje | None = None) -> CompiledStateGraph:
+    return build_redactar_mensaje_graph(RedactarMensajeDeps(redactor or armar_redactor_mensaje(settings)))
+
+
 # --- Fábricas sin argumentos para `langgraph dev` / LangGraph Studio ---------
 # Studio pone su propio checkpointer: por eso aquí va None.
 
@@ -157,3 +179,7 @@ def con_contexto_para_studio() -> CompiledStateGraph:
 
 def revisar_landing_para_studio() -> CompiledStateGraph:
     return armar_revisar_landing(get_settings())
+
+
+def redactar_mensaje_para_studio() -> CompiledStateGraph:
+    return armar_redactar_mensaje(get_settings())

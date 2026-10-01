@@ -3,16 +3,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { EventoDetalle, MENSAJERIA_POR_DEFECTO } from '../../core/eventos/gestion-eventos';
+import { EventoDetalle, MENSAJERIA_POR_DEFECTO, Plantillas } from '../../core/eventos/gestion-eventos';
+import { PlantillaWa } from '../../core/plantillas/plantillas-api';
 import {
   Borrador,
   EventoEditor,
+  plantillasSiCambiaron,
   infoDesdeTextos,
-  puedeModificarDia,
   textosDesdeInfo,
   validarBorrador,
-  diasParaCrear,
-  errorDeDia,
 } from './evento-editor';
 
 const DETALLE: EventoDetalle = {
@@ -36,14 +35,18 @@ const DETALLE: EventoDetalle = {
   inscripcionWhatsapp: false,
 };
 
-describe('EventoEditor · días con inscritos', () => {
+const CATALOGO: PlantillaWa[] = [
+  {
+    nombre: 'recordatorio_corto', idioma: 'es', categoria: 'UTILIDAD', estado: 'APROBADA', motivoRechazo: null,
+    cuerpo: 'Hola {{1}}, {{2}} empieza en {{3}}. Nos vemos en {{4}}, gracias.', variables: 4, botones: [],
+    actualizadoEn: '2026-10-01T10:00:00Z', origen: 'CRM',
+  },
+];
+
+describe('EventoEditor · un evento que ya existe', () => {
   let http: HttpTestingController;
 
   class Editor extends EventoEditor {
-    public quitar(diaId: string): Promise<void> {
-      const d = this.diasVisibles().find((x) => x.id === diaId)!;
-      return this.quitarDia(d);
-    }
     public get avisoActual() {
       return this.aviso();
     }
@@ -56,13 +59,8 @@ describe('EventoEditor · días con inscritos', () => {
     public pulsarGuardar(): Promise<void> {
       return this.guardar();
     }
-    public cambiarHora(diaId: string, inicio: string): Promise<void> {
-      this.empezarEdicionDia(this.diasVisibles().find((x) => x.id === diaId)!);
-      this.editarCampoDia('inicio', inicio);
-      return this.confirmarEdicionDia();
-    }
-    public get fechaBloqueada(): boolean {
-      return this.soloHora();
+    public elegir(p: Plantillas): void {
+      this.cambiarPlantillas(p);
     }
   }
 
@@ -81,19 +79,10 @@ describe('EventoEditor · días con inscritos', () => {
   async function editorCargado(): Promise<Editor> {
     const editor = TestBed.runInInjectionContext(() => new Editor());
     http.expectOne('/api/admin/eventos/e1').flush(DETALLE);
+    http.expectOne('/api/admin/plantillas').flush(CATALOGO);
     await new Promise((listo) => setTimeout(listo, 0));
     return editor;
   }
-
-  it('no deja quitar un día con inscritos: ni siquiera se lo pide al servidor', async () => {
-    const editor = await editorCargado();
-
-    await editor.quitar('d1');
-
-    http.expectNone((r) => r.method === 'DELETE');
-    expect(editor.avisoActual?.malo).toBe(true);
-    http.verify();
-  });
 
   /** El caso de producción: un evento de antes, sin dirección, con la secuencia por defecto. */
   it('escribir la dirección y pulsar Guardar la manda al servidor y deja el botón sin cambios', async () => {
@@ -117,37 +106,50 @@ describe('EventoEditor · días con inscritos', () => {
     http.verify();
   });
 
-  it('con inscritos la hora de inicio sí se cambia, con la misma fecha', async () => {
-    const editor = TestBed.runInInjectionContext(() => new Editor());
-    const futuro = { ...DETALLE.dias[0], fecha: '2099-09-26', inicio: '17:00' };
-    http.expectOne('/api/admin/eventos/e1').flush({ ...DETALLE, dias: [futuro] });
-    await new Promise((listo) => setTimeout(listo, 0));
-
-    const cambio = editor.cambiarHora('d1', '16:30');
-    expect(editor.fechaBloqueada).toBe(true);
-    const req = http.expectOne({ method: 'PUT', url: '/api/admin/eventos/e1/dias/d1' });
-    expect(req.request.body).toEqual({ fecha: '2099-09-26', inicio: '16:30', fin: '23:59' });
-    req.flush(DETALLE);
-    await cambio;
-
-    http.verify();
-  });
-
-  it('un día sin inscritos sí se quita', async () => {
+  it('el PUT no lleva plantillas si no cambiaron; si se elige otra, va con todas', async () => {
     const editor = await editorCargado();
+    editor.escribirDireccion('Calle Mercaderes 200');
+    let guardado = editor.pulsarGuardar();
+    let req = http.expectOne({ method: 'PUT', url: '/api/admin/eventos/e1' });
+    expect(req.request.body.plantillas).toBeUndefined();
+    req.flush(DETALLE);
+    await guardado;
 
-    const quitado = editor.quitar('d2');
-    http.expectOne({ method: 'DELETE', url: '/api/admin/eventos/e1/dias/d2' })
-      .flush({ ...DETALLE, dias: [DETALLE.dias[0]] });
-    await quitado;
-
+    editor.elegir({ ...DETALLE.plantillas, recordatorio: 'recordatorio_corto' });
+    expect(editor.pendiente).toBe(true);
+    guardado = editor.pulsarGuardar();
+    req = http.expectOne({ method: 'PUT', url: '/api/admin/eventos/e1' });
+    expect(req.request.body.plantillas).toEqual({ ...DETALLE.plantillas, recordatorio: 'recordatorio_corto' });
+    req.flush({ ...DETALLE, plantillas: { ...DETALLE.plantillas, recordatorio: 'recordatorio_corto' } });
+    await guardado;
+    expect(editor.pendiente).toBe(false);
     http.verify();
   });
 
-  it('la regla es la misma que aplica el backend', () => {
-    expect(puedeModificarDia({ inscritos: 0 })).toBe(true);
-    expect(puedeModificarDia({ inscritos: 1 })).toBe(false);
+  it('guardar no toca los días que ya tiene el evento: el PUT no los lleva', async () => {
+    const editor = await editorCargado();
+    editor.escribirDireccion('Calle Mercaderes 200');
+    const guardado = editor.pulsarGuardar();
+    const req = http.expectOne({ method: 'PUT', url: '/api/admin/eventos/e1' });
+    expect(req.request.body.dias).toBeUndefined();
+    req.flush(DETALLE);
+    await guardado;
+    http.verify();
   });
+
+  it('muestra los días que ya tiene, con un enlace a Campañas para cambiarlos', async () => {
+    const f = TestBed.createComponent(EventoEditor);
+    f.detectChanges();
+    http.expectOne('/api/admin/eventos/e1').flush(DETALLE);
+    await new Promise((listo) => setTimeout(listo, 0));
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Las fechas, horarios y sedes se definen en cada campaña');
+    expect(el.querySelectorAll('.dias-resumen li')).toHaveLength(2);
+    expect(el.querySelector('.fechas-campanas a')?.getAttribute('href')).toBe('/eventos/e1/campanas');
+    expect(el.querySelector('input[type=date]')).toBeNull();
+  });
+
 });
 
 describe('EventoEditor · reglas del borrador', () => {
@@ -155,22 +157,13 @@ describe('EventoEditor · reglas del borrador', () => {
     nombre: 'Taller', slug: 'taller', descripcion: '', publicado: false, inscripcionWhatsapp: false,
     lugar: { sede: '', direccion: '', mapsUrl: '', lat: null, lng: null },
     mensajeria: { ...MENSAJERIA_POR_DEFECTO },
+    plantillas: { ...DETALLE.plantillas },
     comoLlegar: '',
     horario: '',
-    dias: [{ fecha: '2026-10-01', inicio: '18:00', fin: '21:00' }],
   };
 
-  it('un evento nuevo bien rellenado se puede guardar', () => {
+  it('un evento nuevo solo necesita su nombre (y el identificador que sale de él)', () => {
     expect(validarBorrador(base, true)).toEqual([]);
-  });
-
-  it('un evento nuevo sin días no se guarda', () => {
-    expect(validarBorrador({ ...base, dias: [] }, true)).toContain('Añade al menos un día.');
-  });
-
-  it('un día que termina antes de empezar no se guarda', () => {
-    const errores = validarBorrador({ ...base, dias: [{ fecha: '2026-10-01', inicio: '21:00', fin: '18:00' }] }, true);
-    expect(errores.join()).toContain('después del inicio');
   });
 
   it('latitud sin longitud no vale', () => {
@@ -201,20 +194,45 @@ describe('EventoEditor · lo que el bot sabe', () => {
   });
 });
 
-describe('EventoEditor · días al crear', () => {
-  const pendiente = { fecha: '2099-05-10', inicio: '19:00', fin: '21:00' };
+describe('EventoEditor · crear', () => {
+  it('con solo el nombre crea el evento, sin días ni lugar', async () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ id: 'nuevo' }) } } },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    class Nuevo extends EventoEditor {
+      public escribir(nombre: string): void {
+        this.nombrar(nombre);
+      }
+      public pulsarGuardar(): Promise<void> {
+        return this.guardar();
+      }
+    }
+    const editor = TestBed.runInInjectionContext(() => new Nuevo());
+    http.expectOne('/api/admin/plantillas').flush([]);
+    editor.escribir('Dirige tu Vida');
+    const guardado = editor.pulsarGuardar();
 
-  it('un día escrito sin pulsar «Añadir día» también cuenta', () => {
-    expect(diasParaCrear([], pendiente)).toEqual([pendiente]);
+    const req = http.expectOne({ method: 'POST', url: '/api/admin/eventos' });
+    expect(req.request.body.nombre).toBe('Dirige tu Vida');
+    expect(req.request.body.slug).toBe('dirige-tu-vida');
+    expect(req.request.body.dias).toEqual([]);
+    expect(req.request.body.lugar).toEqual({ sede: null, direccion: null, mapsUrl: null, lat: null, lng: null });
+    req.flush({ ...DETALLE, id: 'e2', dias: [] });
+    await guardado;
+    http.verify();
   });
+});
 
-  it('no lo duplica si ya estaba añadido, ni cuenta una fila vacía', () => {
-    expect(diasParaCrear([pendiente], pendiente)).toHaveLength(1);
-    expect(diasParaCrear([], { ...pendiente, fecha: '' })).toEqual([]);
-  });
-
-  it('una fecha que ya pasó no se acepta', () => {
-    expect(errorDeDia({ fecha: '2026-09-22', inicio: '19:00', fin: '21:00' }, '2026-09-23')).toBe('Esa fecha ya pasó.');
-    expect(errorDeDia({ fecha: '2026-09-23', inicio: '19:00', fin: '21:00' }, '2026-09-23')).toBeNull();
+describe('EventoEditor · plantillas', () => {
+  it('solo viajan si alguna cambió', () => {
+    const p = DETALLE.plantillas;
+    expect(plantillasSiCambiaron({ ...p }, p)).toBeUndefined();
+    expect(plantillasSiCambiaron({ ...p, qr: 'entrada_v2' }, p)).toEqual({ ...p, qr: 'entrada_v2' });
   });
 });

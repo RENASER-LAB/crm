@@ -160,6 +160,14 @@ renaser:
     # Relectura del estado de aprobacion desde Graph API. Solo corre con proveedor=meta.
     plantillas-refresco-ms: ${META_PLANTILLAS_REFRESCO_MS:900000}
 
+  plantillas:
+    # Plantillas creadas desde la consola (/api/admin/plantillas). Mientras alguna esta EN_REVISION se
+    # pregunta a Meta con este cron (red por si el webhook message_template_status_update no llega).
+    # "-" lo apaga.
+    seguimiento-cron: ${RENASER_PLANTILLAS_SEGUIMIENTO_CRON:*/30 * * * * *}
+    # Solo con canal fake: lo creado pasa a APROBADA en la primera lectura tras esta espera.
+    fake-espera-ms: 5000
+
   campanas:
     # disco | s3. En la EC2: s3 con el rol de instancia (docs/16).
     almacen: ${RENASER_CAMPANAS_ALMACEN:disco}
@@ -187,6 +195,19 @@ renaser:
     # Lo que recibe quien pregunta algo que el bot no sabe responder. Cercano, sin prometer plazos.
     texto-fallback: >-
       ¡Gracias por escribirnos! 🙌 Le pasamos tu mensaje a nuestro equipo y te respondemos por aquí muy pronto.
+    # /agent/redactar-mensaje (recordatorio o encuesta como texto libre): presupuesto duro. Si no
+    # llega, sale el texto de respaldo con los mismos datos.
+    mensaje-libre-timeout-ms: ${AGENT_MENSAJE_LIBRE_TIMEOUT_MS:4000}
+
+  # «IA libre cuando la ventana está abierta, plantilla cuando no» (scheduling/MensajesLibres).
+  # Con la ventana de 24 h abierta y al menos `margen` por delante, el recordatorio y la encuesta
+  # salen como texto libre redactado por el agente; si no, la plantilla de siempre. Apagado en prod.
+  mensajes:
+    libres:
+      habilitado: ${RENASER_MENSAJES_LIBRES:false}
+      margen: ${RENASER_MENSAJES_LIBRES_MARGEN:PT15M}
+      # RECORDATORIO, ENCUESTA. Ojo: la encuesta libre no lleva el botón del Flow feedback_evento.
+      pasos: ${RENASER_MENSAJES_LIBRES_PASOS:RECORDATORIO}
 
 logging:
   level:

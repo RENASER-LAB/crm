@@ -17,6 +17,7 @@ from event_agent.agents.registry import (
     armar_feedback,
     armar_flujos,
     armar_redaccion,
+    armar_redactar_mensaje,
     armar_redactor,
     armar_resumen,
     armar_revisar_landing,
@@ -39,6 +40,7 @@ def create_app(
     flujos: CompiledStateGraph | None = None,
     con_contexto: CompiledStateGraph | None = None,
     revisar_landing: CompiledStateGraph | None = None,
+    redactar_mensaje: CompiledStateGraph | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
 
@@ -57,6 +59,8 @@ def create_app(
             app.state.con_contexto = con_contexto or armar_con_contexto(settings)
             # Revisión de landings de campañas: en segundo plano, presupuesto propio de 45 s.
             app.state.revisar_landing = revisar_landing or armar_revisar_landing(settings)
+            # Recordatorio o encuesta como texto libre: presupuesto corto, Spring tiene respaldo.
+            app.state.redactar_mensaje = redactar_mensaje or armar_redactar_mensaje(settings)
             app.state.info = {
                 "modelo": settings.agent_llm_model,
                 "modelo_disponible": modelo_disponible(settings) or "sí",

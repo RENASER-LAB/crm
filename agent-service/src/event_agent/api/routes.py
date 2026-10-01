@@ -16,6 +16,8 @@ from event_agent.schemas import (
     FeedbackResult,
     RedactarFlujosRequest,
     RedactarFlujosResult,
+    RedactarMensajeRequest,
+    RedactarMensajeResult,
     RedactarRespuestaRequest,
     RedactarRespuestaResult,
     ResumenConversacionRequest,
@@ -86,6 +88,32 @@ async def responder_con_contexto(req: ResponderConContextoRequest, request: Requ
         resultado, motivo = ResponderConContextoResult.no_se(), "error"
     log.info("con_contexto → handoff=%s motivo=%s en %.0f ms", resultado.handoff, motivo,
              (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+@router.post("/agent/redactar-mensaje", response_model=RedactarMensajeResult)
+async def redactar_mensaje(req: RedactarMensajeRequest, request: Request) -> RedactarMensajeResult:
+    """Un recordatorio o la encuesta como texto libre (la ventana de 24 h de la persona está
+    abierta). Presupuesto corto: Spring corta a ~4 s. Pase lo que pase, 200: si falla o el texto no
+    cumple, disponible=false y Spring manda su texto de respaldo con los mismos datos."""
+    settings, grafo = request.app.state.settings, request.app.state.redactar_mensaje
+    inicio = time.perf_counter()
+    # Sin datos personales en la traza: solo el tipo.
+    config = {"run_name": "redactar_mensaje", "tags": ["redactar_mensaje", req.tipo.value]}
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")}, config=config),
+            timeout=settings.mensaje_budget_s,
+        )
+        resultado = RedactarMensajeResult.model_validate(salida["resultado"])
+    except TimeoutError:
+        log.warning("redactar_mensaje: presupuesto de %.1fs agotado", settings.mensaje_budget_s)
+        resultado = RedactarMensajeResult.no_disponible("timeout")
+    except Exception:
+        log.exception("redactar_mensaje: el grafo falló")
+        resultado = RedactarMensajeResult.no_disponible("error")
+    log.info("redactar_mensaje %s → disponible=%s motivo=%s en %.0f ms", req.tipo.value, resultado.disponible,
+             resultado.motivo, (time.perf_counter() - inicio) * 1000)
     return resultado
 
 

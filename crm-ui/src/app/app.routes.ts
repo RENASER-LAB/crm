@@ -111,6 +111,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/bot/bot-page').then((m) => m.BotPage),
   },
   {
+    // Plantillas de WhatsApp: se escriben aquí, Meta las revisa y luego se eligen en el flujo de
+    // cada evento. Su API es /api/admin/plantillas.
+    path: 'plantillas',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/plantillas/plantillas-page').then((m) => m.PlantillasPage),
+  },
+  {
     path: 'ajustes',
     loadComponent: () => import('./features/settings/settings-page').then((m) => m.SettingsPage),
   },

@@ -82,6 +82,70 @@ paths:
                 staffUsuario: { type: string }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ScanResult' } } } }
+  # --- Gestión de eventos. Detrás de basic_auth y de renaser.gestion-eventos. ---
+  # Desde V18 (specs/002-campanas-con-fechas-y-sede) un evento puede ser solo un nombre: las fechas,
+  # el horario y la sede pueden llegar con las campañas.
+  /api/admin/eventos:
+    post:
+      summary: Crear evento. Basta el nombre; sin slug sale del nombre (único), sin mensajería la de por defecto
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EventoGuardar' } } } }
+      responses:
+        '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
+        '400': { description: Nombre vacío o slug inválido }
+        '409': { description: Slug repetido, o publicado sin ningún día (ProblemDetail con detail en español) }
+  /api/admin/eventos/{eventoId}:
+    parameters: [{ $ref: '#/components/parameters/EventoId' }]
+    get: { responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } } } }
+    put:
+      summary: Editar. Se ignoran slug y dias; publicado y mensajeria ausentes dejan lo que había
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/EventoGuardar' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
+        '409': { description: Publicar un evento sin días }
+        '422': { description: 'Plantilla elegida para un paso que no está APROBADA, no tiene las variables de ese paso, sin imagen para qr, o repetida en dos pasos (ProblemDetail, detail en español)' }
+  # Plantillas de WhatsApp creadas y seguidas desde la consola (V19). El CRM las manda a Meta
+  # (POST /<WABA>/message_templates); el estado vuelve por el webhook message_template_status_update,
+  # por POST .../sincronizar y, mientras alguna está EN_REVISION, por un seguimiento cada 30 s.
+  /api/admin/plantillas:
+    get:
+      summary: Todas las plantillas con su estado en Meta (más recientes primero)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } } }
+    post:
+      summary: Crear una plantilla y mandarla a revisión de Meta
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/PlantillaNueva' } } } }
+      responses:
+        '201': { description: 'Mandada a Meta (normalmente EN_REVISION)', content: { application/json: { schema: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } }
+        '409': { description: Ya existe una plantilla con ese nombre e idioma (ProblemDetail) }
+        '422': { description: 'Incumple una regla de Meta (nombre, variables, ejemplos, largo, botones, categoría) o Meta la rechazó en el acto (ProblemDetail, detail en español)' }
+        '502': { description: 'Meta no respondió, falta WHATSAPP_BUSINESS_ACCOUNT_ID o el token no tiene whatsapp_business_management (ProblemDetail)' }
+  /api/admin/plantillas/sincronizar:
+    post:
+      summary: Trae todas las plantillas de la cuenta de Meta; las no creadas aquí entran con origen META
+      responses:
+        '200': { description: La lista actualizada, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/PlantillaWhatsApp' } } } } }
+        '502': { description: Meta no respondió (ProblemDetail) }
+  /api/admin/eventos/{eventoId}/dias:
+    parameters: [{ $ref: '#/components/parameters/EventoId' }]
+    post:
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DiaGuardar' } } } }
+      responses:
+        '200': { description: Ficha del evento, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
+        '409': { description: Ya hay un día en esa fecha }
+  /api/admin/eventos/{eventoId}/dias/{diaId}:
+    parameters:
+      - { $ref: '#/components/parameters/EventoId' }
+      - { name: diaId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Con inscritos solo cambia la hora (y el lugar), no la fecha; mover la hora reprograma lo pendiente
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/DiaGuardar' } } } }
+      responses:
+        '200': { description: Ficha del evento, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
+        '409': { description: Cambiar la fecha de un día con inscritos }
+    delete:
+      responses:
+        '200': { description: Ficha del evento, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
+        '409': { description: El día tiene inscritos }
   # --- Campañas (specs/001-campanas-landing-html). Detrás de basic_auth y de renaser.gestion-eventos. ---
   /api/admin/eventos/{eventoId}/campanas:
     parameters: [{ $ref: '#/components/parameters/EventoId' }]
@@ -93,15 +157,19 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaGuardar' } } } }
       responses:
         '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } }
-        '409': { description: Nombre repetido en el evento }
+        '400': { description: Un día sin fecha u horario, o con fin antes del inicio }
+        '409': { description: Nombre repetido en el evento, o el evento ya tiene otro día en esa fecha (otro horario o sede) }
         '422': { description: diaEventoId no es de este evento }
   /api/admin/campanas/{campanaId}:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     get: { responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } } } }
     put:
-      summary: Editar nombre, día y saludo de WhatsApp
+      summary: Editar nombre, días (o solo diaEventoId) y saludo de WhatsApp
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaGuardar' } } } }
-      responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } }
+        '409': { description: Quitar un día con inscritos, cambiar la fecha de un día con inscritos o campaña archivada (ProblemDetail, detail en español) }
+        '422': { description: Un id de día que no es de este evento }
   /api/admin/campanas/{campanaId}/archivar:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post: { responses: { '200': { description: Archivada (sus variantes también) } } }
@@ -344,8 +412,153 @@ components:
       required: [nombre]
       properties:
         nombre: { type: string, maxLength: 120 }
-        diaEventoId: { type: string, format: uuid, nullable: true }
+        diaEventoId: { type: string, format: uuid, nullable: true, description: 'Sin dias, el día de la campaña (como antes). Con dias se ignora: pasa a ser el primero' }
         saludoWa: { type: string, nullable: true, maxLength: 200 }
+        dias:
+          type: array
+          nullable: true
+          description: >-
+            Las fechas de la campaña (V18). Ausente: no se tocan. Presente: son todas; los que traen id se
+            actualizan (un id de un día del evento que aún no es de la campaña se le enlaza), los que no
+            traen id se crean en el evento y los que faltan se quitan (y se borran del evento si ninguna otra
+            campaña los usa; con inscritos, 409).
+          items: { $ref: '#/components/schemas/DiaCampanaGuardar' }
+    DiaCampanaGuardar:
+      type: object
+      required: [fecha, inicio, fin]
+      properties:
+        id: { type: string, format: uuid, nullable: true, description: ausente = día nuevo }
+        fecha: { type: string, format: date }
+        inicio: { type: string, example: "17:00" }
+        fin: { type: string, example: "20:00" }
+        sede: { type: string, nullable: true, description: 'Sin sede ni dirección, el día es en el lugar del evento' }
+        direccion: { type: string, nullable: true }
+        mapsUrl: { type: string, nullable: true, description: las coordenadas del pin salen de aquí }
+    DiaCampana:
+      type: object
+      description: Los campos nulos no viajan en la respuesta
+      properties:
+        id: { type: string, format: uuid }
+        fecha: { type: string, format: date }
+        inicio: { type: string, example: "17:00" }
+        fin: { type: string, example: "20:00" }
+        sede: { type: string, nullable: true, description: la propia del día; null = la del evento }
+        direccion: { type: string, nullable: true }
+        mapsUrl: { type: string, nullable: true }
+        inscritos: { type: integer }
+    Lugar:
+      type: object
+      properties:
+        sede: { type: string, nullable: true }
+        direccion: { type: string, nullable: true }
+        mapsUrl: { type: string, nullable: true }
+        lat: { type: number, nullable: true }
+        lng: { type: number, nullable: true }
+    DiaGuardar:
+      type: object
+      required: [fecha, inicio, fin]
+      properties:
+        fecha: { type: string, format: date }
+        inicio: { type: string, example: "17:00" }
+        fin: { type: string, example: "20:00" }
+        sede: { type: string, nullable: true, description: 'Lugar propio del día (V18). Sin sede ni dirección, el del evento' }
+        direccion: { type: string, nullable: true }
+        mapsUrl: { type: string, nullable: true }
+        lat: { type: number, nullable: true, description: si hay mapsUrl, salen de él }
+        lng: { type: number, nullable: true }
+    EventoGuardar:
+      type: object
+      required: [nombre]
+      properties:
+        slug: { type: string, nullable: true, description: 'Solo al crear. Ausente: sale del nombre, único (-2, -3…)' }
+        nombre: { type: string }
+        descripcion: { type: string, nullable: true }
+        publicado: { type: boolean, nullable: true, description: 'Ausente: al crear false, al editar como estaba. true sin días: 409' }
+        lugar: { $ref: '#/components/schemas/Lugar' }
+        mensajeria:
+          type: object
+          nullable: true
+          description: 'Ausente: al crear la de por defecto, al editar como estaba'
+          properties:
+            recordatoriosMin: { type: array, items: { type: integer } }
+            qrMin: { type: integer }
+            encuestaPostMin: { type: integer }
+            topeMensajesDia: { type: integer }
+            cierreRegistroMin: { type: integer }
+        info: { type: array, items: { type: object, properties: { tipo: { type: string, enum: [UBICACION, HORARIO] }, texto: { type: string } } } }
+        dias: { type: array, nullable: true, description: Solo al crear, items: { $ref: '#/components/schemas/DiaGuardar' } }
+        inscripcionWhatsapp: { type: boolean, nullable: true }
+        plantillas:
+          type: object
+          nullable: true
+          description: >-
+            Plantilla de cada paso (V19). Paso ausente: se queda la que tenía; en blanco: vuelve a la de siempre.
+            Solo una APROBADA con exactamente las variables del paso: confirmacion 3, recordatorio 4,
+            ubicacion 2, qr 2 (con cabecera IMAGE), encuesta 2; cada paso la suya. Si no, 422.
+            Lo pendiente con la de antes pasa a la nueva.
+          properties:
+            confirmacion: { type: string, nullable: true }
+            recordatorio: { type: string, nullable: true }
+            ubicacion: { type: string, nullable: true }
+            qr: { type: string, nullable: true }
+            encuesta: { type: string, nullable: true }
+    PlantillaNueva:
+      type: object
+      required: [nombre, categoria, cuerpo]
+      properties:
+        nombre: { type: string, maxLength: 512, pattern: '^[a-z0-9]+(_[a-z0-9]+)*$', example: recordatorio_taller }
+        categoria: { type: string, enum: [UTILIDAD, MARKETING] }
+        idioma: { type: string, nullable: true, description: 'Ausente: el de los envíos (META_IDIOMA_PLANTILLAS, es)', example: es }
+        cuerpo:
+          type: string
+          maxLength: 1024
+          description: 'Variables {{1}}..{{n}} en orden; ni al principio ni al final (un punto detrás no cuenta); nunca pegadas'
+          example: 'Hola {{1}}, {{2}} empieza en {{3}}, en {{4}}. Te esperamos.'
+        ejemplos: { type: array, items: { type: string }, description: Uno por variable, en orden }
+        botones: { type: array, nullable: true, maxItems: 3, items: { type: string, maxLength: 25 }, description: Respuestas rápidas }
+    PlantillaWhatsApp:
+      type: object
+      properties:
+        nombre: { type: string }
+        idioma: { type: string, example: es }
+        categoria: { type: string, enum: [UTILIDAD, MARKETING, AUTENTICACION] }
+        estado: { type: string, enum: [EN_REVISION, APROBADA, RECHAZADA, PAUSADA, DESACTIVADA] }
+        motivoRechazo: { type: string, nullable: true, example: INVALID_FORMAT }
+        cuerpo: { type: string, nullable: true }
+        variables: { type: integer, description: 'El mayor {{n}} del cuerpo' }
+        botones: { type: array, items: { type: string } }
+        actualizadoEn: { type: string, format: date-time }
+        origen: { type: string, enum: [CRM, META], description: 'CRM: creada desde la consola; META: llegó por la sincronización' }
+    EventoDetalle:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        nombre: { type: string }
+        descripcion: { type: string, nullable: true }
+        publicado: { type: boolean }
+        lugar: { $ref: '#/components/schemas/Lugar' }
+        dias:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string, format: uuid }
+              fecha: { type: string, format: date }
+              inicio: { type: string, example: "17:00" }
+              fin: { type: string, example: "20:00" }
+              inscritos: { type: integer }
+              sede: { type: string, nullable: true, description: la propia del día; null = la del evento }
+              direccion: { type: string, nullable: true }
+              mapsUrl: { type: string, nullable: true }
+              lat: { type: number, nullable: true }
+              lng: { type: number, nullable: true }
+              lugarPropio: { type: boolean }
+        mensajeria: { type: object, properties: { recordatoriosMin: { type: array, items: { type: integer } }, qrMin: { type: integer }, encuestaPostMin: { type: integer }, topeMensajesDia: { type: integer }, cierreRegistroMin: { type: integer }, origen: { type: string, enum: [CRM, VAULT, DEFECTO] } } }
+        info: { type: array, items: { type: object, properties: { tipo: { type: string }, texto: { type: string } } } }
+        plantillas: { type: object, properties: { confirmacion: { type: string }, recordatorio: { type: string }, ubicacion: { type: string }, qr: { type: string }, encuesta: { type: string } } }
+        enlaceRegistro: { type: string }
+        inscripcionWhatsapp: { type: boolean }
     Campana:
       type: object
       properties:
@@ -360,6 +573,7 @@ components:
         inscripcionWhatsappDelEvento: { type: boolean, description: si es false, «Inscribirme» del bot manda el enlace en vez del mini formulario }
         saludoWa: { type: string, nullable: true }
         variantes: { type: array, items: { $ref: '#/components/schemas/VarianteResumen' } }
+        dias: { type: array, description: 'Las fechas de la campaña (V18), por fecha y hora; diaEventoId es la primera', items: { $ref: '#/components/schemas/DiaCampana' } }
     VarianteResumen:
       type: object
       properties:

@@ -1,10 +1,12 @@
 package com.renaser.crm.renaser_crm.whatsapp.config;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -18,14 +20,19 @@ import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 import com.renaser.crm.renaser_crm.whatsapp.application.ConversacionService;
 import com.renaser.crm.renaser_crm.whatsapp.application.PersistentChannelPolicy;
 import com.renaser.crm.renaser_crm.whatsapp.fake.FakeChannelPolicy;
+import com.renaser.crm.renaser_crm.whatsapp.fake.FakePlantillasMeta;
 import com.renaser.crm.renaser_crm.whatsapp.fake.FakeWhatsAppGateway;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.CloudApiWhatsAppGateway;
+import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.GraphPlantillasMeta;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.MetaProperties;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.PlantillasRefresco;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.SincronizadorPlantillas;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.NumeroWhatsAppRepository;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.PlantillaRepository;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.persistence.WhatsAppOutboxRepository;
+import com.renaser.crm.renaser_crm.whatsapp.plantillas.PlantillasMeta;
+
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Cableado del canal. <b>Fake ⇄ real es una línea de configuración</b>
@@ -140,6 +147,23 @@ public class CanalConfig {
     @ConditionalOnProperty(name = "renaser.canal.proveedor", havingValue = "meta")
     PlantillasRefresco plantillasRefresco(SincronizadorPlantillas sincronizador) {
         return new PlantillasRefresco(sincronizador);
+    }
+
+    /**
+     * Crear y leer plantillas en Meta desde la consola. En {@code fake} no sale a la red: aprueba lo
+     * creado en la siguiente sincronización pasada la {@code espera}, y rechaza un cuerpo con
+     * {@code RECHAZAR}.
+     */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.canal.proveedor", havingValue = "fake", matchIfMissing = true)
+    PlantillasMeta fakePlantillasMeta(@Value("${renaser.plantillas.fake-espera-ms:5000}") long esperaMs, Clock reloj) {
+        return new FakePlantillasMeta(Duration.ofMillis(esperaMs), reloj);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "renaser.canal.proveedor", havingValue = "meta")
+    PlantillasMeta graphPlantillasMeta(MetaProperties propiedades, ObjectMapper json) {
+        return new GraphPlantillasMeta(restClientMeta(propiedades), propiedades, json);
     }
 
     private static String ultimos4(String valor) {

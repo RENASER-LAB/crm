@@ -3,9 +3,11 @@ package com.renaser.crm.renaser_crm.scheduling.application;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
 import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import com.renaser.crm.renaser_crm.shared.events.HorarioDeDiaCambiado;
+import com.renaser.crm.renaser_crm.shared.events.PlantillasDeEventoCambiadas;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -170,6 +172,20 @@ public class AgendaService {
         }
         log.info("schedule.dia_movido diaEventoId={} pendientesMovidos={}", cambio.diaEventoId(), pendientes.size());
         return pendientes.size();
+    }
+
+    /**
+     * Otra plantilla para algún paso del evento: lo pendiente con la de antes pasa a la nueva, o el
+     * ejecutor no reconocería el paso al despertar.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int renombrarPlantillas(PlantillasDeEventoCambiadas cambio) {
+        int total = 0;
+        for (Map.Entry<String, String> r : cambio.renombres().entrySet()) {
+            total += agenda.renombrarPendientes(cambio.eventoId(), r.getKey(), r.getValue());
+        }
+        log.info("schedule.plantillas_renombradas eventoId={} pendientes={}", cambio.eventoId(), total);
+        return total;
     }
 
     /**

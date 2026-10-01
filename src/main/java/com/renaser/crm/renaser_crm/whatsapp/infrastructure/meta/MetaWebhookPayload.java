@@ -29,7 +29,16 @@ public record MetaWebhookPayload(String object, List<Entry> entry) {
             Metadata metadata,
             List<Contact> contacts,
             List<Message> messages,
-            List<Status> statuses) {
+            List<Status> statuses,
+            /*
+             * Campo message_template_status_update: Meta avisa de la revisión de una plantilla.
+             * event = APPROVED, REJECTED, PAUSED, DISABLED…; reason = el motivo de un rechazo.
+             */
+            String event,
+            @JsonProperty("message_template_id") String messageTemplateId,
+            @JsonProperty("message_template_name") String messageTemplateName,
+            @JsonProperty("message_template_language") String messageTemplateLanguage,
+            String reason) {
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

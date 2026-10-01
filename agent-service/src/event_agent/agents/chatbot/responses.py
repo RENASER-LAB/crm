@@ -15,12 +15,19 @@ confirma). Donde el resultado tiene una condición conocida, se dice.
 
 Devuelven None cuando no hay datos suficientes para responder sin inventar:
 el nodo lo convierte en handoff.
+
+La conversación sigue viva: una respuesta normal termina con una pregunta corta u
+ofrecimiento (`con_seguimiento`) que el propio bot sabe atender después («¿Te paso la
+ubicación?»). Nunca en un handoff, en la baja, cuando el evento ya pasó ni cuando la
+persona se está despidiendo («gracias», «ok, chau»): ahí insistir molesta.
 """
 from __future__ import annotations
 
+import re
+import unicodedata
 from datetime import date
 
-from event_agent.schemas import Contexto, DiaEvento
+from event_agent.schemas import Contexto, DiaEvento, Intencion
 
 _DIAS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 _MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
@@ -174,3 +181,65 @@ def preguntar_dias(ctx: Contexto) -> str | None:
 def gracias_feedback(ctx: Contexto) -> str:
     cola = f"Tu opinión nos ayuda a que {_evento(ctx)} sea cada vez mejor."
     return _con(ctx, f"¡Gracias por contarnos, {_nombre(ctx)}! 🙌 {cola}", f"¡Gracias por contarnos! 🙌 {cola}")
+
+
+# ------------------------------------------------------------ seguimiento --
+# Preguntas que el bot sabe responder después (horario, ubicación) o abiertas y amables. Sin
+# números ni datos: no le dan nada nuevo que revisar al output_guard.
+
+_SEGUIMIENTO: dict[Intencion, str] = {
+    Intencion.CONSULTAR_UBICACION: "¿Te paso también el horario?",
+    Intencion.CONSULTAR_HORARIO: "¿Te paso también la ubicación?",
+    Intencion.CONFIRMAR_ASISTENCIA: "¿Te paso la ubicación para que llegues sin problema?",
+    Intencion.ELEGIR_DIAS: "¿Te paso la ubicación para que llegues sin problema?",
+    Intencion.REENVIAR_QR: "¿Te ayudo con algo más para ese día?",
+    Intencion.CANCELAR_ASISTENCIA: "¿Hay algo más en lo que te pueda ayudar?",
+    Intencion.DAR_FEEDBACK: "¿Hay algo que te gustaría que mejoremos para la próxima?",
+}
+
+# Quien solo agradece o se despide está cerrando la conversación: no se le pregunta nada más.
+_PALABRAS_CIERRE = {
+    "gracias", "muchas", "mil", "muchisimas", "ok", "okey", "oka", "okis", "listo", "ya", "perfecto",
+    "genial", "excelente", "buenisimo", "super", "dale", "vale", "entendido", "de", "acuerdo", "chau",
+    "chao", "adios", "hasta", "luego", "pronto", "nos", "vemos", "bye", "bendiciones", "igualmente",
+    "a", "ti", "usted", "y", "bueno", "bien",
+}
+_NUCLEO_CIERRE = {
+    "gracias", "ok", "okey", "oka", "okis", "listo", "perfecto", "entendido", "dale", "vale", "chau",
+    "chao", "adios", "luego", "vemos", "bye", "acuerdo", "bendiciones", "igualmente",
+}
+
+
+def _palabras(mensaje: str) -> list[str]:
+    sin_tildes = "".join(c for c in unicodedata.normalize("NFD", mensaje.lower()) if not unicodedata.combining(c))
+    return re.findall(r"[a-zñ]+", sin_tildes)
+
+
+def es_cierre(mensaje: str | None) -> bool:
+    """«gracias», «ok, chau», «listo, nos vemos 👍»: solo palabras de despedida o acuerdo."""
+    palabras = _palabras(mensaje or "")
+    if not palabras:
+        # Solo emojis o signos («👍», «🙏»): también es cerrar.
+        return bool((mensaje or "").strip()) and "?" not in (mensaje or "")
+    return all(p in _PALABRAS_CIERRE for p in palabras) and any(p in _NUCLEO_CIERRE for p in palabras)
+
+
+def _termina_en_pregunta(texto: str) -> bool:
+    for c in reversed(texto.rstrip()):
+        if c.isalnum() or c in "?.!":
+            return c == "?"
+    return False
+
+
+def con_seguimiento(texto: str | None, intencion: Intencion, mensaje: str | None) -> str | None:
+    """La respuesta con una pregunta corta al final, cuando es natural. Sin texto (handoff), en la
+    baja, si ya termina en pregunta o si la persona se despide, queda igual."""
+    if not texto or intencion not in _SEGUIMIENTO or es_cierre(mensaje) or _termina_en_pregunta(texto):
+        return texto
+    return f"{texto}\n{_SEGUIMIENTO[intencion]}"
+
+
+def despedida(ctx: Contexto) -> str:
+    """A quien agradece o se despide: corto, sin menú y sin otra pregunta."""
+    return _con(ctx, f"¡De nada, {_nombre(ctx)}! 🙌 Aquí estoy si necesitas algo más.",
+                "¡De nada! 🙌 Aquí estoy si necesitas algo más.")

@@ -36,6 +36,21 @@ public class DiaEvento extends EntidadBase {
     @JdbcType(LocalTimeJdbcType.class)
     private LocalTime fin;
 
+    /**
+     * Lugar propio del día (V18). Todo nullable: un día sin sede ni dirección usa las del evento
+     * ({@link LugarDeDia}).
+     */
+    private String sede;
+
+    private String direccion;
+
+    @Column(name = "maps_url")
+    private String mapsUrl;
+
+    private Double lat;
+
+    private Double lng;
+
     protected DiaEvento() {
     }
 
@@ -58,6 +73,19 @@ public class DiaEvento extends EntidadBase {
         ajustarHorario(inicio, fin);
     }
 
+    public void cambiarLugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {
+        this.sede = sede;
+        this.direccion = direccion;
+        this.mapsUrl = mapsUrl;
+        this.lat = lat;
+        this.lng = lng;
+    }
+
+    /** Sede o dirección propias: si no, el día es en el lugar del evento. */
+    public boolean tieneLugarPropio() {
+        return (sede != null && !sede.isBlank()) || (direccion != null && !direccion.isBlank());
+    }
+
     public UUID getEventoId() {
         return eventoId;
     }
@@ -72,6 +100,26 @@ public class DiaEvento extends EntidadBase {
 
     public LocalTime getFin() {
         return fin;
+    }
+
+    public String getSede() {
+        return sede;
+    }
+
+    public String getDireccion() {
+        return direccion;
+    }
+
+    public String getMapsUrl() {
+        return mapsUrl;
+    }
+
+    public Double getLat() {
+        return lat;
+    }
+
+    public Double getLng() {
+        return lng;
     }
 
     public Instant inicioEn(ZoneId zona) {

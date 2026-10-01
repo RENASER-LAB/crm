@@ -66,4 +66,15 @@ public interface AgentClient {
     default Optional<RespuestaConContexto.Resultado> responderConContexto(RespuestaConContexto.Peticion peticion) {
         return Optional.empty();
     }
+
+    /**
+     * Un recordatorio o una encuesta de la agenda escritos como texto libre (la ventana de 24 h está
+     * abierta). Presupuesto corto (~4 s): la agenda no espera, y sin respuesta hay texto de respaldo.
+     *
+     * @return vacío si el agente está caído, tarda demasiado o responde fuera del contrato (entonces
+     *         quien llama usa su texto de respaldo). Nunca lanza.
+     */
+    default Optional<MensajeLibre.Resultado> redactarMensaje(MensajeLibre.Peticion peticion) {
+        return Optional.empty();
+    }
 }

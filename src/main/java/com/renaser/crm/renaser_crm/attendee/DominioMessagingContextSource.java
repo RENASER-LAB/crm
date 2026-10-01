@@ -114,19 +114,28 @@ public class DominioMessagingContextSource implements MessagingContextSource {
                     .toList();
             // Todos los días del evento, no sólo los inscritos: las plantillas de ubicación y
             // horario hablan del evento entero, y el agente necesita poder responder "¿y el jueves?".
+            List<DiaEvento> delEvento = dias.findByEventoIdOrderByFechaAsc(evento.getId());
             List<MessagingContext.Dia> todos =
-                    dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
+                    delEvento.stream()
                             .map(d -> new MessagingContext.Dia(d.getId(), d.getFecha(),
-                                    d.getInicio(), d.getFin()))
+                                    d.getInicio(), d.getFin(), LugarDeDia.de(d, evento)))
                             .toList();
             return new MessagingContext(
                     asistente.getId(),
                     asistente.getNombre(),
                     asistente.getTelefonoNormalizado(),
                     new MessagingContext.Evento(evento.getId(), evento.getSlug(),
-                            evento.getNombre(), evento.getSede()),
+                            evento.getNombre(), sedeSinDia(evento, delEvento)),
                     todos,
                     new MessagingContext.Inscripcion(asistente.getEstado(), inscritos));
         });
+    }
+
+    /** La sede «del evento» cuando no hay un día concreto: la suya o la del próximo día con lugar propio. */
+    private String sedeSinDia(Evento evento, List<DiaEvento> delEvento) {
+        java.time.Instant ahora = reloj.instant();
+        return LugarDeDia.principal(evento, delEvento.stream()
+                .filter(d -> d.finEn(evento.getZona()).isAfter(ahora))
+                .toList()).sede();
     }
 }

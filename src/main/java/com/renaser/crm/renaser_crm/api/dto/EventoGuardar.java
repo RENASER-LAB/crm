@@ -2,19 +2,43 @@ package com.renaser.crm.renaser_crm.api.dto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 /**
- * Alta o edición de un evento. En la edición se ignoran {@code slug} y {@code dias}: el slug está en
+ * Alta o edición de un evento. Para crear basta el {@code nombre}: sin {@code slug} sale del nombre,
+ * sin {@code mensajeria} toma la secuencia por defecto (y en la edición deja la que había), y los
+ * días y el lugar pueden llegar después (o con las campañas).
+ *
+ * <p> En la edición se ignoran {@code slug} y {@code dias}: el slug está en
  * enlaces ya repartidos y los días tienen sus propias rutas.
+ *
+ * <p>{@code publicado} ausente: al crear, sin publicar; al editar, como estaba.
+ *
+ * <p>{@code plantillas} ausente deja las que había.
  *
  * <p>{@code inscripcionWhatsapp} ausente deja lo que había: una consola vieja (en caché de la PWA) que no
  * conoce el campo no puede apagarla sin querer, ni recibir un 400 al guardar.
  */
-public record EventoGuardar(String slug, @NotBlank String nombre, String descripcion, boolean publicado,
-                            @Valid Lugar lugar, @NotNull @Valid Mensajeria mensajeria,
-                            List<Info> info, @Valid List<DiaGuardar> dias, Boolean inscripcionWhatsapp) {
+public record EventoGuardar(String slug, @NotBlank String nombre, String descripcion, Boolean publicado,
+                            @Valid Lugar lugar, @Valid Mensajeria mensajeria,
+                            List<Info> info, @Valid List<DiaGuardar> dias, Boolean inscripcionWhatsapp,
+                            Plantillas plantillas) {
+
+    /** Las cinco de antes, para quien construye la petición sin plantillas. */
+    public EventoGuardar(String slug, String nombre, String descripcion, Boolean publicado, Lugar lugar,
+                         Mensajeria mensajeria, List<Info> info, List<DiaGuardar> dias, Boolean inscripcionWhatsapp) {
+        this(slug, nombre, descripcion, publicado, lugar, mensajeria, info, dias, inscripcionWhatsapp, null);
+    }
+
+    /**
+     * La plantilla de cada paso del flujo (V19). Un paso ausente se queda como estaba; en blanco
+     * vuelve a la de siempre. Solo vale una plantilla APROBADA en Meta con las variables que ese paso
+     * rellena (confirmación 3, recordatorio 4, ubicación 2, entrada 2 con imagen, encuesta 2): si no,
+     * {@code 422}.
+     */
+    public record Plantillas(String confirmacion, String recordatorio, String ubicacion, String qr,
+                             String encuesta) {
+    }
 
     public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {
     }

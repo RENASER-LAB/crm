@@ -69,6 +69,13 @@ public final class Acciones {
     public static final String HALLAZGO_DESCARTADO = "HALLAZGO_DESCARTADO";
     public static final String CAMPANA_ATRIBUIDA = "CAMPANA_ATRIBUIDA";
 
+    // Plantillas de WhatsApp creadas desde la consola (V19)
+    public static final String PLANTILLA_CREADA = "PLANTILLA_CREADA";
+    /** Meta aprobó, rechazó, pausó o desactivó una plantilla (webhook o sincronización). */
+    public static final String PLANTILLA_ESTADO_CAMBIADO = "PLANTILLA_ESTADO_CAMBIADO";
+    /** Se eligió otra plantilla para un paso del flujo de un evento. */
+    public static final String EVENTO_PLANTILLAS_ELEGIDAS = "EVENTO_PLANTILLAS_ELEGIDAS";
+
     private Acciones() {
     }
 }

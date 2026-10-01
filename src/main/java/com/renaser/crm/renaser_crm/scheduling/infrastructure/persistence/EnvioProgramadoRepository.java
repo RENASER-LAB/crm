@@ -95,6 +95,20 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
                                  @Param("plantilla") String plantilla,
                                  @Param("ticketId") UUID ticketId);
 
+    /**
+     * Otra plantilla para un paso del flujo: lo pendiente de ese evento pasa a la nueva. Solo lo
+     * pendiente; lo enviado conserva el nombre con el que salió.
+     */
+    @Modifying
+    @Query(value = """
+            UPDATE {h-schema}envio_programado
+            SET plantilla = :nueva
+            WHERE plantilla = :antes AND estado IN ('PENDIENTE','DIFERIDO')
+              AND dia_evento_id IN (SELECT id FROM {h-schema}dia_evento WHERE evento_id = :eventoId)
+            """, nativeQuery = true)
+    int renombrarPendientes(@Param("eventoId") UUID eventoId, @Param("antes") String antes,
+                            @Param("nueva") String nueva);
+
     boolean existsByAsistenteIdAndDiaEventoIdAndPlantilla(UUID asistenteId, UUID diaEventoId, String plantilla);
 
     boolean existsByAsistenteIdAndPlantillaAndOffsetMin(UUID asistenteId, String plantilla, int offsetMin);

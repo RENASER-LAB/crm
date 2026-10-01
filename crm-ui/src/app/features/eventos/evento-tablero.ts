@@ -1,6 +1,6 @@
 import { Component, computed, inject, resource } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { DatosVista, FlujoMensajes } from './flujo-mensajes';
+import { DatosVista, FlujoMensajes, datosDeVista } from './flujo-mensajes';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   ColumnaTablero,
@@ -182,12 +182,7 @@ export class EventoTablero {
 
   protected readonly vista = computed<DatosVista>(() => {
     const d = this.detalle.value();
-    const primero = d?.dias[0];
-    return {
-      nombre: d?.nombre ?? '',
-      sede: d?.lugar.sede ?? null,
-      primerDia: primero ? { fecha: primero.fecha, inicio: primero.inicio, fin: primero.fin } : null,
-    };
+    return datosDeVista(d?.nombre ?? '', d?.lugar, d?.dias ?? []);
   });
 
   protected fechaHora(iso: string): string {

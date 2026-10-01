@@ -1,8 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
-  DiaDetalle,
-  DiaGuardar,
   EventoActualizar,
   EventoDetalle,
   GestionEventos,
@@ -10,23 +8,26 @@ import {
   Lugar,
   MENSAJERIA_POR_DEFECTO,
   Mensajeria,
+  Plantillas,
   errorLegible,
   slugDesde,
   slugValido,
 } from '../../core/eventos/gestion-eventos';
 import { formatoDia } from '../../shared/fechas';
 import { enlaceEntradaPorWhatsApp } from '../../shared/whatsapp';
-import { DatosVista, FlujoMensajes } from './flujo-mensajes';
+import { PlantillaWa, PlantillasApi } from '../../core/plantillas/plantillas-api';
+import { DatosVista, FlujoMensajes, PLANTILLAS_POR_DEFECTO, datosDeVista } from './flujo-mensajes';
 
 /**
  * `/eventos/nuevo` y `/eventos/:id`: una sola página, de lo esencial a lo avanzado.
  *
- * Lo que casi todos necesitan está a la vista (fecha, lugar, el flujo de mensajes, lo que el bot
- * sabe, el enlace para compartir); lo que casi nadie toca vive en «Opciones avanzadas».
+ * Un evento es, ante todo, un nombre. Las fechas, el horario y la sede los pone cada campaña
+ * (pestaña «Campañas»): aquí solo se ven. Lo que casi todos necesitan está a la vista (el flujo
+ * de mensajes, lo que el bot sabe, el enlace para compartir); lo que casi nadie toca —el lugar
+ * por defecto, el identificador, los topes— vive en «Opciones avanzadas».
  *
- * Los días de un evento que ya existe se guardan al momento, cada uno por su lado: un día con
- * inscritos no se toca, porque sus mensajes y el QR de sus entradas dependen de su horario. Todo
- * lo demás se edita en borrador y se guarda con «Guardar».
+ * Todo se edita en borrador y se guarda con «Guardar». El `PUT` no lleva días: los que ya tenga
+ * el evento quedan tal cual.
  */
 
 export interface Borrador {
@@ -38,46 +39,12 @@ export interface Borrador {
   inscripcionWhatsapp: boolean;
   lugar: Lugar;
   mensajeria: Mensajeria;
+  /** La plantilla de WhatsApp de cada paso del flujo (nombres en Meta). */
+  plantillas: Plantillas;
   /** Lo que el bot contesta a «¿dónde es?». */
   comoLlegar: string;
   /** Lo que el bot contesta a «¿a qué hora?». */
   horario: string;
-  /** Solo al crear: en un evento existente los días viven en el servidor. */
-  dias: DiaGuardar[];
-}
-
-const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
-const FECHA = /^\d{4}-\d{2}-\d{2}$/;
-
-export const BLOQUEO_DIA = 'Tiene inscritos: no se quita ni cambia de fecha. La hora sí se puede cambiar.';
-
-/** Un día con gente inscrita no se quita ni cambia de fecha (la hora sí: la agenda y las entradas la siguen). */
-export function puedeModificarDia(dia: Pick<DiaDetalle, 'inscritos'>): boolean {
-  return dia.inscritos === 0;
-}
-
-/** Los errores de un día, o `null` si está bien. */
-/** Hoy en Lima, como `YYYY-MM-DD`: la zona de los eventos, no la del navegador. */
-export function hoyEnLima(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
-}
-
-export function errorDeDia(d: DiaGuardar, hoy: string = hoyEnLima()): string | null {
-  if (!FECHA.test(d.fecha)) return 'Falta la fecha.';
-  if (d.fecha < hoy) return 'Esa fecha ya pasó.';
-  if (!HORA.test(d.inicio) || !HORA.test(d.fin)) return 'Las horas van como 18:00.';
-  if (d.fin <= d.inicio) return 'La hora de fin tiene que ser después del inicio.';
-  return null;
-}
-
-/**
- * Los días con los que se crea el evento. Si alguien escribió la fecha y no pulsó «Añadir día»,
- * esa fila también cuenta: nadie espera que un día que se ve en pantalla se quede fuera.
- */
-export function diasParaCrear(dias: readonly DiaGuardar[], pendiente: DiaGuardar): DiaGuardar[] {
-  const yaEsta = dias.some((d) => d.fecha === pendiente.fecha);
-  const todos = pendiente.fecha && !yaEsta ? [...dias, pendiente] : [...dias];
-  return todos.sort((x, y) => x.fecha.localeCompare(y.fecha));
 }
 
 /** Lo que impide guardar, en el orden en que aparece en pantalla. */
@@ -85,17 +52,12 @@ export function validarBorrador(b: Borrador, esNuevo: boolean): string[] {
   const errores: string[] = [];
   if (!b.nombre.trim()) errores.push('El evento necesita un nombre.');
   if (esNuevo) {
-    if (b.dias.length === 0) errores.push('Añade al menos un día.');
-    b.dias.forEach((d, i) => {
-      const e = errorDeDia(d);
-      if (e) errores.push(`Día ${i + 1}: ${e}`);
-    });
     if (!slugValido(b.slug)) {
       errores.push('El identificador (en Opciones avanzadas) solo admite minúsculas, números y guiones.');
     }
   }
   if (b.lugar.mapsUrl && !/^https?:\/\//.test(b.lugar.mapsUrl)) {
-    errores.push('El enlace de Google Maps tiene que empezar por https://');
+    errores.push('El enlace de Google Maps del lugar por defecto tiene que empezar por https://');
   }
   if ((b.lugar.lat === null) !== (b.lugar.lng === null)) {
     errores.push('Latitud y longitud van juntas: las dos o ninguna.');
@@ -127,9 +89,9 @@ function borradorVacio(): Borrador {
     inscripcionWhatsapp: false,
     lugar: { sede: '', direccion: '', mapsUrl: '', lat: null, lng: null },
     mensajeria: { ...MENSAJERIA_POR_DEFECTO, recordatoriosMin: [...MENSAJERIA_POR_DEFECTO.recordatoriosMin] },
+    plantillas: { ...PLANTILLAS_POR_DEFECTO },
     comoLlegar: '',
     horario: '',
-    dias: [],
   };
 }
 
@@ -149,9 +111,18 @@ function borradorDe(d: EventoDetalle): Borrador {
       lng: d.lugar.lng,
     },
     mensajeria: { ...mensajeria, recordatoriosMin: [...mensajeria.recordatoriosMin] },
+    plantillas: { ...PLANTILLAS_POR_DEFECTO, ...d.plantillas },
     ...textosDesdeInfo(d.info),
-    dias: [],
   };
+}
+
+/**
+ * Las plantillas solo viajan si cambiaron: el backend exige que cada una esté APROBADA, y una de
+ * antes que el catálogo no conozca bloquearía cualquier otro cambio del evento.
+ */
+export function plantillasSiCambiaron(actual: Plantillas, antes: Plantillas): Plantillas | undefined {
+  const claves = Object.keys(PLANTILLAS_POR_DEFECTO) as (keyof Plantillas)[];
+  return claves.some((k) => actual[k] !== antes[k]) ? { ...actual } : undefined;
 }
 
 /** Los textos vacíos viajan como null: el backend distingue «no dicho» de «dicho vacío». */
@@ -208,72 +179,48 @@ function nulo(texto: string | null): string | null {
       <!-- ============================== Lo esencial -->
       <section class="card seccion" aria-labelledby="t-esencial">
         <h2 id="t-esencial">Lo esencial</h2>
-
-        <div class="campo">
-          <span class="etiqueta">Cuándo</span>
-          <ul class="dias">
-            @for (d of diasVisibles(); track d.clave) {
-              <li>
-                @if (editandoDia() === d.clave) {
-                  <input type="date" [min]="hoy" [value]="edicion().fecha" [disabled]="soloHora()"
-                         (input)="editarCampoDia('fecha', valor($event))" aria-label="Fecha" />
-                  <input type="time" [value]="edicion().inicio" (input)="editarCampoDia('inicio', valor($event))" aria-label="Empieza" />
-                  <span class="muted">a</span>
-                  <input type="time" [value]="edicion().fin" (input)="editarCampoDia('fin', valor($event))" aria-label="Termina" />
-                  <button type="button" (click)="confirmarEdicionDia()">Listo</button>
-                  <button type="button" class="enlace" (click)="editandoDia.set(null)">Cancelar</button>
-                  @if (soloHora()) {
-                    <small class="muted aviso-hora">Tiene inscritos: la fecha no se mueve. Los recordatorios y las
-                      entradas se ajustan solos a la nueva hora, pero a los inscritos no les llega aviso:
-                      avísales por el grupo.</small>
-                  }
-                } @else {
-                  <span class="dia">{{ dia(d.fecha) }} · {{ d.inicio }}–{{ d.fin }}</span>
-                  @if (d.inscritos > 0) {
-                    <span class="muted inscritos" [title]="bloqueo">🔒 {{ d.inscritos }} inscritos</span>
-                    <button type="button" class="enlace" (click)="empezarEdicionDia(d)">Cambiar hora</button>
-                  } @else {
-                    <button type="button" class="enlace" (click)="empezarEdicionDia(d)">Cambiar</button>
-                    <button type="button" class="enlace peligro" (click)="quitarDia(d)">Quitar</button>
-                  }
-                }
-              </li>
-            }
-            <li class="nuevo">
-              <input type="date" [min]="hoy" [value]="nuevoDia().fecha" (input)="cambiarNuevoDia('fecha', valor($event))" aria-label="Fecha del nuevo día" />
-              <input type="time" [value]="nuevoDia().inicio" (input)="cambiarNuevoDia('inicio', valor($event))" aria-label="Empieza" />
-              <span class="muted">a</span>
-              <input type="time" [value]="nuevoDia().fin" (input)="cambiarNuevoDia('fin', valor($event))" aria-label="Termina" />
-              <button type="button" (click)="agregarDia()">+ Añadir día</button>
-            </li>
-          </ul>
-        </div>
-
-        <div class="fila">
-          <label class="campo">
-            <span class="etiqueta">Ciudad o sede</span>
-            <input [value]="borrador().lugar.sede ?? ''" (input)="cambiarLugar('sede', valor($event))" placeholder="Ej.: Arequipa" />
-          </label>
-          <label class="campo ancho">
-            <span class="etiqueta">Dirección</span>
-            <input [value]="borrador().lugar.direccion ?? ''" (input)="cambiarLugar('direccion', valor($event))"
-                   placeholder="Ej.: Av. Principal 123, 2.º piso" />
-          </label>
-        </div>
         <label class="campo">
-          <span class="etiqueta">Enlace de Google Maps</span>
-          <input type="url" [value]="borrador().lugar.mapsUrl ?? ''" (input)="cambiarLugar('mapsUrl', valor($event))"
-                 placeholder="Opcional · pega aquí el enlace de Google Maps" />
+          <span class="etiqueta">Descripción <span class="muted opcional">(opcional, solo la ve el equipo)</span></span>
+          <textarea rows="2" [value]="borrador().descripcion" (input)="cambiar('descripcion', valor($event))"
+                    placeholder="Ej.: Taller de liderazgo para emprendedores"></textarea>
         </label>
+
+        <!-- Las fechas, el horario y la sede viven en cada campaña: aquí solo se ven. -->
+        <div class="fechas-campanas">
+          <span class="icono-nota" aria-hidden="true">📅</span>
+          <div class="cuerpo-nota">
+            <p><strong>Las fechas, horarios y sedes se definen en cada campaña.</strong>
+              Así cada campaña puede tener su día, su hora y su sede, y los recordatorios de WhatsApp los mencionan.</p>
+            @if (diasDelEvento().length) {
+              <ul class="dias-resumen" aria-label="Fechas que ya tiene el evento">
+                @for (d of diasDelEvento(); track d.id) {
+                  <li>
+                    <span class="num">{{ dia(d.fecha) }} · {{ d.inicio }}–{{ d.fin }}</span>
+                    @if (d.sede) { <span class="muted">· {{ d.sede }}</span> }
+                    @if (d.inscritos > 0) { <span class="muted num">· {{ d.inscritos }} inscritos</span> }
+                  </li>
+                }
+              </ul>
+            }
+            @if (detalle(); as d) {
+              <a class="boton-enlace" [routerLink]="['/eventos', d.id, 'campanas']">Ir a Campañas ›</a>
+            } @else {
+              <p class="muted">Primero crea el evento con su nombre; después, en la pestaña <strong>Campañas</strong>,
+                le pones fechas y sede a cada campaña.</p>
+            }
+          </div>
+        </div>
       </section>
 
       <!-- ============================== Flujo -->
       <section class="card seccion" aria-labelledby="t-flujo">
         <h2 id="t-flujo">Flujo de mensajes</h2>
-        <p class="muted ayuda">Lo que recibe cada persona por WhatsApp, en orden. Toca un paso para verlo o cambiar cuándo sale.</p>
+        <p class="muted ayuda">Lo que recibe cada persona por WhatsApp, en orden. Toca un paso para verlo, cambiar cuándo sale
+          o elegir su plantilla.</p>
         <app-flujo-mensajes [mensajeria]="borrador().mensajeria" [datos]="vista()"
-                            [plantillas]="detalle()?.plantillas ?? null"
-                            (mensajeriaChange)="cambiarMensajeria($event)" />
+                            [plantillas]="borrador().plantillas" [catalogo]="catalogo()"
+                            (mensajeriaChange)="cambiarMensajeria($event)"
+                            (plantillasChange)="cambiarPlantillas($event)" />
         @if (detalle()) {
           <p class="muted nota">Los cambios valen para quien se inscriba después; lo ya programado no se mueve.</p>
         }
@@ -335,10 +282,6 @@ function nulo(texto: string | null): string | null {
               <small class="muted">Va en el enlace de registro. No se puede cambiar después.</small>
             </label>
           }
-          <label class="campo">
-            <span class="etiqueta">Descripción interna</span>
-            <textarea rows="2" [value]="borrador().descripcion" (input)="cambiar('descripcion', valor($event))"></textarea>
-          </label>
           <div class="fila">
             <label class="campo">
               <span class="etiqueta">Máximo de mensajes por día</span>
@@ -352,20 +295,39 @@ function nulo(texto: string | null): string | null {
               <small class="muted">Negativo = sigue abierto después de empezar.</small>
             </label>
           </div>
-          <div class="fila">
+          <fieldset class="lugar-defecto">
+            <legend>Lugar por defecto <span class="muted opcional">(si una campaña no tiene sede)</span></legend>
+            <div class="fila">
+              <label class="campo">
+                <span class="etiqueta">Ciudad o sede</span>
+                <input [value]="borrador().lugar.sede ?? ''" (input)="cambiarLugar('sede', valor($event))" placeholder="Ej.: Arequipa" />
+              </label>
+              <label class="campo ancho">
+                <span class="etiqueta">Dirección</span>
+                <input [value]="borrador().lugar.direccion ?? ''" (input)="cambiarLugar('direccion', valor($event))"
+                       placeholder="Ej.: Av. Principal 123, 2.º piso" />
+              </label>
+            </div>
             <label class="campo">
-              <span class="etiqueta">Latitud</span>
-              <input type="number" step="any" [value]="borrador().lugar.lat ?? ''" (input)="cambiarCoordenada('lat', valor($event))" />
+              <span class="etiqueta">Enlace de Google Maps</span>
+              <input type="url" [value]="borrador().lugar.mapsUrl ?? ''" (input)="cambiarLugar('mapsUrl', valor($event))"
+                     placeholder="Opcional · pega aquí el enlace de Google Maps" />
             </label>
-            <label class="campo">
-              <span class="etiqueta">Longitud</span>
-              <input type="number" step="any" [value]="borrador().lugar.lng ?? ''" (input)="cambiarCoordenada('lng', valor($event))" />
-            </label>
-          </div>
+            <div class="fila">
+              <label class="campo">
+                <span class="etiqueta">Latitud</span>
+                <input type="number" step="any" [value]="borrador().lugar.lat ?? ''" (input)="cambiarCoordenada('lat', valor($event))" />
+              </label>
+              <label class="campo">
+                <span class="etiqueta">Longitud</span>
+                <input type="number" step="any" [value]="borrador().lugar.lng ?? ''" (input)="cambiarCoordenada('lng', valor($event))" />
+              </label>
+            </div>
+          </fieldset>
           @if (detalle(); as d) {
             <p class="muted nota">
-              Plantillas de Meta: {{ d.plantillas.confirmacion }}, {{ d.plantillas.recordatorio }}, {{ d.plantillas.ubicacion }},
-              {{ d.plantillas.qr }}, {{ d.plantillas.encuesta }}.<br />
+              Plantillas de Meta: {{ borrador().plantillas.confirmacion }}, {{ borrador().plantillas.recordatorio }},
+              {{ borrador().plantillas.ubicacion }}, {{ borrador().plantillas.qr }}, {{ borrador().plantillas.encuesta }}.<br />
               Configuración: {{ origenLegible(d.mensajeria.origen) }}.
             </p>
           }
@@ -412,11 +374,19 @@ function nulo(texto: string | null): string | null {
     .fila { display: flex; flex-wrap: wrap; gap: var(--e-4); }
     textarea { font: inherit; padding: 0.45rem 0.7rem; border: 1px solid var(--c-300); border-radius: var(--r-sm); resize: vertical; }
 
-    .dias { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-2); }
-    .dias li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
-    .dias .dia { font-weight: 550; min-width: 12rem; }
-    .dias .nuevo { padding-top: var(--e-2); border-top: 1px dashed var(--borde); }
-    .inscritos { font-size: 0.8125rem; }
+    .opcional { font-weight: 400; }
+    .fechas-campanas {
+      display: flex; gap: var(--e-3); align-items: flex-start;
+      padding: var(--e-3) var(--e-4); border-radius: var(--r-sm); background: var(--superficie-2);
+    }
+    .icono-nota { font-size: 1.1rem; line-height: 1.4; }
+    .cuerpo-nota { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e-2); min-width: 0; font-size: 0.875rem; }
+    .cuerpo-nota p { margin: 0; max-width: 65ch; }
+    .dias-resumen { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+    .num { font-variant-numeric: tabular-nums; }
+    .lugar-defecto { border: 1px solid var(--borde); border-radius: var(--r-sm); margin: 0; padding: var(--e-3) var(--e-4) var(--e-4);
+                     display: flex; flex-direction: column; gap: var(--e-3); min-width: 0; }
+    .lugar-defecto legend { font-weight: 600; font-size: 0.875rem; padding: 0 var(--e-1); }
     button.enlace { border: none; background: none; padding: var(--e-1); color: var(--texto-sec); text-decoration: underline; font-weight: 400; }
     button.enlace.peligro { color: var(--peligro); }
 
@@ -435,9 +405,8 @@ function nulo(texto: string | null): string | null {
 })
 export class EventoEditor {
   private readonly gestion = inject(GestionEventos);
+  private readonly plantillasApi = inject(PlantillasApi);
   private readonly router = inject(Router);
-
-  protected readonly bloqueo = BLOQUEO_DIA;
 
   private readonly id = inject(ActivatedRoute).snapshot.paramMap.get('id');
   protected readonly esNuevo = signal(!this.id || this.id === 'nuevo');
@@ -451,36 +420,28 @@ export class EventoEditor {
   protected readonly guardando = signal(false);
   protected readonly errores = signal<string[]>([]);
   protected readonly aviso = signal<{ texto: string; malo: boolean } | null>(null);
+  /** Las plantillas de WhatsApp para elegir en el flujo. `null` mientras llegan. */
+  protected readonly catalogo = signal<PlantillaWa[] | null>(null);
 
   /** Mientras no se toque a mano, el slug sigue al nombre. */
   private slugTocado = false;
 
-  protected readonly nuevoDia = signal<DiaGuardar>({ fecha: '', inicio: '18:00', fin: '21:00' });
-  /** El calendario no ofrece días que ya pasaron. */
-  protected readonly hoy = hoyEnLima();
-  protected readonly editandoDia = signal<string | null>(null);
-  /** El día que se edita tiene inscritos: solo se puede cambiar la hora. */
-  protected readonly soloHora = signal(false);
-  protected readonly edicion = signal<DiaGuardar>({ fecha: '', inicio: '', fin: '' });
-
   protected readonly hayCambios = computed(() => JSON.stringify(this.borrador()) !== JSON.stringify(this.guardado()));
 
-  /** Los días en pantalla: los del servidor si el evento existe, los del borrador si no. */
-  protected readonly diasVisibles = computed(() => {
-    const d = this.detalle();
-    if (d) return d.dias.map((x) => ({ ...x, clave: x.id }));
-    return this.borrador().dias.map((x, i) => ({ ...x, id: '', inscritos: 0, clave: `nuevo-${i}` }));
-  });
+  /** Los días que ya tiene el evento (los crean sus campañas), en orden. Solo se muestran. */
+  protected readonly diasDelEvento = computed(() =>
+    [...(this.detalle()?.dias ?? [])].sort((x, y) => x.fecha.localeCompare(y.fecha) || x.inicio.localeCompare(y.inicio)),
+  );
 
   /** Lo que la vista previa del flujo necesita para parecerse al mensaje real. */
   protected readonly vista = computed<DatosVista>(() => {
     const b = this.borrador();
-    const primero = [...this.diasVisibles()].sort((x, y) => x.fecha.localeCompare(y.fecha))[0];
-    return { nombre: b.nombre, sede: b.lugar.sede, primerDia: primero ? { fecha: primero.fecha, inicio: primero.inicio, fin: primero.fin } : null };
+    return datosDeVista(b.nombre, b.lugar, this.detalle()?.dias ?? []);
   });
 
   constructor() {
     if (!this.esNuevo() && this.id) void this.cargar(this.id);
+    void this.cargarCatalogo();
   }
 
   // ------------------------------------------------------------------ campos
@@ -530,6 +491,10 @@ export class EventoEditor {
     this.borrador.update((b) => ({ ...b, mensajeria: m }));
   }
 
+  protected cambiarPlantillas(p: Plantillas): void {
+    this.borrador.update((b) => ({ ...b, plantillas: p }));
+  }
+
   protected cambiarNumero(campo: 'topeMensajesDia' | 'cierreRegistroMin', valor: string): void {
     const n = Math.round(Number(valor));
     this.borrador.update((b) => ({ ...b, mensajeria: { ...b.mensajeria, [campo]: Number.isFinite(n) ? n : 0 } }));
@@ -547,64 +512,6 @@ export class EventoEditor {
 
   protected dia(fecha: string): string {
     return formatoDia(fecha);
-  }
-
-  protected cambiarNuevoDia(campo: keyof DiaGuardar, valor: string): void {
-    this.nuevoDia.update((d) => ({ ...d, [campo]: valor }));
-  }
-
-  protected async agregarDia(): Promise<void> {
-    const dia = this.nuevoDia();
-    const error = errorDeDia(dia);
-    if (error) return this.avisar(error, true);
-
-    const d = this.detalle();
-    if (!d) {
-      this.borrador.update((b) => ({ ...b, dias: [...b.dias, dia].sort((x, y) => x.fecha.localeCompare(y.fecha)) }));
-    } else {
-      await this.conDetalle(() => this.gestion.agregarDia(d.id, dia), 'Día añadido.');
-    }
-    this.nuevoDia.update((x) => ({ ...x, fecha: '' }));
-  }
-
-  protected empezarEdicionDia(d: DiaDetalle & { clave: string }): void {
-    // Con inscritos, la hora sí: la agenda y las entradas la siguen (el backend lo hace). La fecha no.
-    this.soloHora.set(!puedeModificarDia(d));
-    this.edicion.set({ fecha: d.fecha, inicio: d.inicio, fin: d.fin });
-    this.editandoDia.set(d.clave);
-  }
-
-  protected editarCampoDia(campo: keyof DiaGuardar, valor: string): void {
-    this.edicion.update((d) => ({ ...d, [campo]: valor }));
-  }
-
-  protected async confirmarEdicionDia(): Promise<void> {
-    const clave = this.editandoDia();
-    const dia = this.edicion();
-    if (!clave) return;
-    const error = errorDeDia(dia);
-    if (error) return this.avisar(error, true);
-
-    const d = this.detalle();
-    if (!d) {
-      const i = Number(clave.replace('nuevo-', ''));
-      this.borrador.update((b) => ({ ...b, dias: b.dias.map((x, j) => (j === i ? dia : x)) }));
-    } else {
-      await this.conDetalle(() => this.gestion.editarDia(d.id, clave, dia), 'Día actualizado.');
-    }
-    this.editandoDia.set(null);
-  }
-
-  protected async quitarDia(dia: DiaDetalle & { clave: string }): Promise<void> {
-    if (!puedeModificarDia(dia)) return this.avisar(this.bloqueo, true);
-
-    const d = this.detalle();
-    if (!d) {
-      const i = Number(dia.clave.replace('nuevo-', ''));
-      this.borrador.update((b) => ({ ...b, dias: b.dias.filter((_, j) => j !== i) }));
-      return;
-    }
-    await this.conDetalle(() => this.gestion.quitarDia(d.id, dia.id), 'Día quitado.');
   }
 
   // ------------------------------------------------------------------ compartir
@@ -629,9 +536,7 @@ export class EventoEditor {
   // ------------------------------------------------------------------ guardar
 
   protected async guardar(): Promise<void> {
-    const b = this.esNuevo()
-      ? { ...this.borrador(), dias: diasParaCrear(this.borrador().dias, this.nuevoDia()) }
-      : this.borrador();
+    const b = this.borrador();
     const errores = validarBorrador(b, this.esNuevo());
     this.errores.set(errores);
     if (errores.length > 0) return;
@@ -651,6 +556,8 @@ export class EventoEditor {
       mensajeria: b.mensajeria,
       info: infoDesdeTextos(b.comoLlegar, b.horario),
     };
+    const plantillas = plantillasSiCambiaron(b.plantillas, this.guardado().plantillas);
+    if (plantillas) cuerpo.plantillas = plantillas;
 
     this.guardando.set(true);
     try {
@@ -659,7 +566,10 @@ export class EventoEditor {
         this.aplicar(await this.gestion.actualizar(d.id, cuerpo));
         this.avisar('Cambios guardados.', false);
       } else {
-        const creado = await this.gestion.crear({ ...cuerpo, slug: b.slug, dias: b.dias });
+        const { plantillas: elegidas, ...sinPlantillas } = cuerpo;
+        let creado = await this.gestion.crear({ ...sinPlantillas, slug: b.slug, dias: [] });
+        // El POST no lleva plantillas (el contrato las acepta en el PUT): si se eligieron, van después.
+        if (elegidas) creado = await this.gestion.actualizar(creado.id, { ...sinPlantillas, plantillas: elegidas });
         this.aplicar(creado);
         await this.router.navigate(['/eventos', creado.id], { replaceUrl: true });
       }
@@ -682,13 +592,12 @@ export class EventoEditor {
     }
   }
 
-  /** Tras una operación de días: el servidor devuelve el evento entero y manda él. */
-  private async conDetalle(op: () => Promise<EventoDetalle>, ok: string): Promise<void> {
+  /** Si falla, el selector muestra solo la plantilla actual: el resto del editor sigue igual. */
+  private async cargarCatalogo(): Promise<void> {
     try {
-      this.detalle.set(await op());
-      this.avisar(ok, false);
-    } catch (e) {
-      this.avisar(errorLegible(e), true);
+      this.catalogo.set(await this.plantillasApi.listar());
+    } catch {
+      this.catalogo.set([]);
     }
   }
 

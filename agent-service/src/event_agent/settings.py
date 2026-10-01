@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     # los 4.5 s del bot. Independiente de agent_budget_s.
     revision_budget_s: float = Field(default=45.0, gt=0, alias="AGENT_REVISION_BUDGET_S")
 
+    # --- Redactar mensaje (agenda: recordatorio o encuesta como texto libre) ------
+    # Spring corta a los 4 s (renaser.agente.mensaje-libre-timeout-ms) y entonces manda su texto de
+    # respaldo: aquí va por debajo, y el modelo con algo menos para que la ruta conteste a tiempo.
+    mensaje_budget_s: float = Field(default=3.5, gt=0, alias="AGENT_MENSAJE_BUDGET_S")
+
     # --- Claves de los proveedores -----------------------------------------
     # Una por proveedor. Van aquí, y no sueltas en os.environ, para que una clave
     # puesta en el .env encienda el modelo igual que cualquier otra variable:

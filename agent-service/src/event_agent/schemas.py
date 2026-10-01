@@ -397,3 +397,49 @@ class RevisarLandingResult(BaseModel):
     def no_disponible(cls, motivo: str) -> "RevisarLandingResult":
         """Respuesta segura: Spring deja la revisión como NO_DISPONIBLE."""
         return cls(disponible=False, hallazgos=[], mapeo=[], motivo=motivo)
+
+
+# ---- Redactar mensaje (agenda: recordatorio o encuesta como texto libre) ----
+# Spring lo pide solo con la ventana de 24 h abierta. Los datos llegan ya formateados («jueves 2 de
+# octubre», «17:00») y el texto los copia tal cual. Presupuesto corto (Spring corta a ~4 s). Nunca
+# un 500: si falla, 200 con disponible=false y Spring manda su texto de respaldo.
+
+LIMITE_MENSAJE_LIBRE = 600
+MAX_MENSAJES_RECIENTES = 6
+LIMITE_MENSAJE_RECIENTE = 300
+
+
+class TipoMensajeLibre(str, Enum):
+    RECORDATORIO = "RECORDATORIO"
+    ENCUESTA = "ENCUESTA"
+
+
+class MensajeReciente(BaseModel):
+    direccion: Direccion
+    texto: str = Field(max_length=LIMITE_MENSAJE_RECIENTE)
+
+
+class RedactarMensajeRequest(BaseModel):
+    tipo: TipoMensajeLibre
+    nombre: str | None = None
+    evento: str
+    campana: str | None = None
+    fecha: str | None = Field(default=None, description="Ya legible: «jueves 2 de octubre»")
+    inicio: str | None = Field(default=None, description="«17:00»")
+    fin: str | None = None
+    sede: str | None = None
+    direccion: str | None = None
+    minutosRestantes: int | None = None
+    tiempoRestante: str | None = Field(default=None, description="«2 horas»; solo en recordatorios")
+    ultimosMensajes: list[MensajeReciente] = Field(default_factory=list, max_length=MAX_MENSAJES_RECIENTES)
+
+
+class RedactarMensajeResult(BaseModel):
+    disponible: bool
+    texto: str = Field(default="", max_length=LIMITE_MENSAJE_LIBRE)
+    motivo: str | None = Field(default=None, description="Por qué disponible=false")
+
+    @classmethod
+    def no_disponible(cls, motivo: str) -> "RedactarMensajeResult":
+        """Respuesta segura: Spring manda su texto de respaldo."""
+        return cls(disponible=False, texto="", motivo=motivo)

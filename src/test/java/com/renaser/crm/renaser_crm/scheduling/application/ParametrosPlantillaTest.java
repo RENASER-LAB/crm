@@ -3,7 +3,10 @@ package com.renaser.crm.renaser_crm.scheduling.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -12,6 +15,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import com.renaser.crm.renaser_crm.Fixtures;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
+import com.renaser.crm.renaser_crm.shared.ports.Lugar;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 
 /**
@@ -28,7 +32,7 @@ class ParametrosPlantillaTest {
         assertThat(params).hasSize(3);
         assertThat(params.get(0)).isEqualTo("María");
         assertThat(params.get(1)).isEqualTo("Congreso IA Lima");
-        assertThat(params.get(2)).contains("20").contains("09:00");
+        assertThat(params.get(2)).isEqualTo("Martes 20 de octubre de 09:00 a 18:00");
     }
 
     @Test
@@ -56,12 +60,57 @@ class ParametrosPlantillaTest {
     }
 
     @Test
-    @DisplayName("recordatorio_evento: nombre, evento, tiempoRestante, sede")
+    @DisplayName("recordatorio_evento: nombre, evento, tiempoRestante con dia y horario, sede")
     void recordatorioEnOrden() {
-        var params = ParametrosPlantilla.recordatorio(Fixtures.contexto(), Fixtures.eventConfig(), -120);
+        var params = ParametrosPlantilla.recordatorio(Fixtures.contexto(), Fixtures.eventConfig(), -120,
+                Fixtures.DIA);
 
         assertThat(params).containsExactly(
-                "María", "Congreso IA Lima", "2 horas", "Centro de Convenciones");
+                "María", "Congreso IA Lima", "2 horas (martes 20 de octubre, de 09:00 a 18:00)",
+                "Centro de Convenciones");
+    }
+
+    @Test
+    @DisplayName("recordatorio_evento: el dia, el horario y la sede son los del dia de esa fila, no los del primero")
+    void recordatorioConElLugarDeSuDia() {
+        UUID jueves = UUID.randomUUID();
+        MessagingContext base = Fixtures.contexto();
+        MessagingContext dosDias = new MessagingContext(base.asistenteId(), base.nombre(), base.telefonoE164(),
+                base.evento(), List.of(
+                        base.dias().get(0),
+                        new MessagingContext.Dia(jueves, LocalDate.of(2026, 10, 22), LocalTime.of(17, 0),
+                                LocalTime.of(20, 0), new Lugar("Auditorio Umacollo", "Av. Belaúnde 117", null,
+                                        null, null))),
+                new MessagingContext.Inscripcion(base.inscripcion().estado(), List.of(Fixtures.DIA, jueves)));
+
+        var params = ParametrosPlantilla.recordatorio(dosDias, Fixtures.eventConfig(), -1440, jueves);
+
+        assertThat(params).containsExactly("María", "Congreso IA Lima",
+                "24 horas (jueves 22 de octubre, de 17:00 a 20:00)", "Auditorio Umacollo, Av. Belaúnde 117");
+    }
+
+    @Test
+    @DisplayName("recordatorio_evento sin dia conocido: el primero al que esta inscrita")
+    void recordatorioSinDiaUsaElPrimero() {
+        var params = ParametrosPlantilla.recordatorio(Fixtures.contexto(), Fixtures.eventConfig(), -60);
+
+        assertThat(params.get(2)).isEqualTo("1 hora (martes 20 de octubre, de 09:00 a 18:00)");
+    }
+
+    @Test
+    @DisplayName("ningun parametro lleva saltos de linea, tabuladores ni mas de cuatro espacios seguidos (Meta lo rechaza)")
+    void parametrosSinSaltosNiEspaciosDeMas() {
+        MessagingContext base = Fixtures.contexto();
+        MessagingContext sucio = new MessagingContext(base.asistenteId(), "María\n  José", base.telefonoE164(),
+                base.evento(), List.of(new MessagingContext.Dia(Fixtures.DIA, Fixtures.FECHA, Fixtures.INICIO,
+                        Fixtures.FIN, new Lugar("Hotel\tLibertador", "Calle   Bolívar\r\n     123", null, null, null))),
+                base.inscripcion());
+
+        var params = ParametrosPlantilla.recordatorio(sucio, Fixtures.eventConfig(), -120, Fixtures.DIA);
+
+        assertThat(params).allSatisfy(p -> assertThat(p).doesNotContain("\n", "\r", "\t", "     "));
+        assertThat(params.get(0)).isEqualTo("María José");
+        assertThat(params.get(3)).isEqualTo("Hotel Libertador, Calle Bolívar 123");
     }
 
     @Test

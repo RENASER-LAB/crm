@@ -42,10 +42,39 @@ export interface VarianteResumen {
   saludoWa: string | null;
 }
 
+/**
+ * Un día de una campaña: su fecha, su horario y su sede. Vive en el evento (es un `DiaEvento`) pero
+ * lo crea y lo edita la campaña. Sede vacía = vale el lugar por defecto del evento.
+ */
+export interface DiaCampana {
+  id: string;
+  fecha: string;
+  inicio: string;
+  fin: string;
+  sede: string | null;
+  direccion: string | null;
+  mapsUrl: string | null;
+  inscritos: number;
+}
+
+/** Un día tal como se manda al guardar: con `id` se actualiza, sin `id` se crea. */
+export interface DiaCampanaGuardar {
+  id?: string;
+  fecha: string;
+  inicio: string;
+  fin: string;
+  sede?: string | null;
+  direccion?: string | null;
+  mapsUrl?: string | null;
+}
+
 export interface Campana {
   id: string;
   eventoId: string;
+  /** De antes de que las campañas tuvieran fechas propias: un día del evento. */
   diaEventoId: string | null;
+  /** Sus fechas, cada una con su horario y su sede. Opcional: un backend viejo no lo manda. */
+  dias?: DiaCampana[];
   nombre: string;
   codigo: string;
   estado: EstadoCampana;
@@ -57,10 +86,15 @@ export interface Campana {
   variantes: VarianteResumen[];
 }
 
+/**
+ * Cuerpo de crear/editar. Al editar, los `dias` con `id` se actualizan, los que no tienen se crean
+ * y los que faltan se quitan (409 si tienen inscritos). Sin `dias`, no se tocan.
+ */
 export interface CampanaGuardar {
   nombre: string;
-  diaEventoId: string | null;
-  saludoWa: string | null;
+  diaEventoId?: string | null;
+  saludoWa?: string | null;
+  dias?: DiaCampanaGuardar[];
 }
 
 export interface VersionHtml {

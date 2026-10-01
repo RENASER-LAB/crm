@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.attendee;
 import com.renaser.crm.renaser_crm.shared.ports.DiaConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
+import com.renaser.crm.renaser_crm.shared.ports.Lugar;
 import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import java.util.List;
 import java.util.Optional;
@@ -26,8 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
  *       defecto.</li>
  * </ol>
  *
- * <p>Las plantillas no se editan en el CRM: sus nombres atan a lo aprobado en Meta. Salen de la
- * nota si existe y, si no, de {@link PlantillasEvento#porDefecto()}.
+ * <p>Las plantillas salen de la nota si existe y, si no, de {@link PlantillasEvento#porDefecto()};
+ * encima, la que se haya elegido en el CRM para cada paso (V19), que solo puede ser una aprobada en
+ * Meta con las variables que ese paso rellena ({@link GestionEventos}).
  */
 @Service
 @Primary
@@ -56,15 +58,23 @@ public class ConfiguracionDeEventos implements EventConfigSource {
     public EventConfig load(String slug) {
         Optional<Evento> evento = eventos.findBySlug(slug);
         if (evento.isPresent() && evento.get().isConfigEnCrm()) {
-            return desdeLaBase(evento.get(), plantillasDelVault(slug));
+            return desdeLaBase(evento.get(), evento.get().plantillasSobre(plantillasDelVault(slug)));
         }
         try {
-            return vault.load(slug);
+            EventConfig delVault = vault.load(slug);
+            return evento.map(e -> conPlantillas(delVault, e.plantillasSobre(delVault.plantillas())))
+                    .orElse(delVault);
         } catch (IllegalArgumentException sinNota) {
             Evento enLaBase = evento.orElseThrow(() -> sinNota);
             log.info("evento.sin_nota slug={} - se usa la base con valores por defecto", slug);
-            return desdeLaBase(enLaBase, PlantillasEvento.porDefecto());
+            return desdeLaBase(enLaBase, enLaBase.plantillasSobre(PlantillasEvento.porDefecto()));
         }
+    }
+
+    /** La misma configuración con otras plantillas: las elegidas en el CRM mandan sobre la nota. */
+    private static EventConfig conPlantillas(EventConfig c, PlantillasEvento plantillas) {
+        return new EventConfig(c.slug(), c.nombre(), c.sede(), c.lat(), c.lng(), c.dias(), c.recordatoriosMin(),
+                c.qrMin(), c.encuestaPostMin(), c.topeMensajesDia(), c.cierreRegistroMin(), plantillas);
     }
 
     /** De dónde sale hoy la configuración de este evento; lo muestra la pantalla de gestión. */
@@ -87,13 +97,17 @@ public class ConfiguracionDeEventos implements EventConfigSource {
     }
 
     private EventConfig desdeLaBase(Evento evento, PlantillasEvento plantillas) {
-        List<DiaConfig> diasConfig = dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
-                .map(d -> new DiaConfig(d.getFecha(), d.getInicio(), d.getFin()))
+        List<DiaEvento> suyos = dias.findByEventoIdOrderByFechaAsc(evento.getId());
+        List<DiaConfig> diasConfig = suyos.stream()
+                .map(d -> new DiaConfig(d.getFecha(), d.getInicio(), d.getFin(), LugarDeDia.de(d, evento)))
                 .toList();
+        // Un evento que es solo un nombre toma la sede de su primer día con lugar: así lo que no
+        // conoce el día (el pin sin día, la sede de respaldo del recordatorio) no queda vacío.
+        Lugar lugar = LugarDeDia.principal(evento, suyos);
         List<Integer> recordatorios = evento.getRecordatoriosMin().isEmpty()
                 ? RECORDATORIOS_POR_DEFECTO : evento.getRecordatoriosMin();
-        return new EventConfig(evento.getSlug(), evento.getNombre(), evento.getSede(), evento.getLat(),
-                evento.getLng(), diasConfig, recordatorios,
+        return new EventConfig(evento.getSlug(), evento.getNombre(), lugar.sede(), lugar.lat(),
+                lugar.lng(), diasConfig, recordatorios,
                 evento.getQrMin() == null ? QR_POR_DEFECTO : evento.getQrMin(),
                 evento.getEncuestaPostMin() == null ? ENCUESTA_POR_DEFECTO : evento.getEncuestaPostMin(),
                 evento.getTopeMensajesDia(), evento.getCierreRegistroMin(), plantillas);

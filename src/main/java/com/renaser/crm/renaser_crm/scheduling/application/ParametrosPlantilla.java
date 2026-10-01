@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import com.renaser.crm.renaser_crm.shared.ports.DiaConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
+import com.renaser.crm.renaser_crm.shared.ports.Lugar;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 
 /**
@@ -21,12 +22,18 @@ import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
  * cliente.
  *
  * <pre>
- *   confirmacion_registro  {{1}} nombre  {{2}} evento  {{3}} fecha
- *   recordatorio_evento    {{1}} nombre  {{2}} evento  {{3}} tiempoRestante  {{4}} sede
+ *   confirmacion_registro  {{1}} nombre  {{2}} evento  {{3}} fecha + horario
+ *   recordatorio_evento    {{1}} nombre  {{2}} evento  {{3}} tiempoRestante + (día, horario)  {{4}} sede, dirección
  *   ubicacion_evento       {{1}} nombre  {{2}} evento
  *   entrada_evento         {{1}} nombre  {{2}} evento + « a las <hora>»
  *   encuesta_post_evento   {{1}} nombre  {{2}} evento
  * </pre>
+ *
+ * <p><b>Sin plantillas nuevas.</b> Cuando cada campaña trae su fecha y su sede, el día, el horario y
+ * el lugar viajan dentro de los parámetros que ya aprobó Meta: {@code {{3}}} del recordatorio dice
+ * «2 horas (jueves 2 de octubre, de 17:00 a 20:00)» y {@code {{4}}} la sede de ese día con su
+ * dirección. Meta rechaza un parámetro con saltos de línea, tabuladores o más de cuatro espacios
+ * seguidos: todo sale por {@link #limpio(String)}.
  */
 public final class ParametrosPlantilla {
 
@@ -39,23 +46,38 @@ public final class ParametrosPlantilla {
     }
 
     public static List<String> confirmacion(MessagingContext contexto, EventConfig config) {
-        return List.of(
+        return parametros(
                 nombre(contexto),
                 config.nombre(),
                 fechaDelPrimerDia(contexto, config));
     }
 
+    /** Sin día conocido: el primero al que está inscrita. */
     public static List<String> recordatorio(MessagingContext contexto, EventConfig config, int offsetMin) {
-        return List.of(
+        return recordatorio(contexto, config, offsetMin, null);
+    }
+
+    /**
+     * {@code {{3}}}: cuánto falta y, entre paréntesis, el día y su horario («2 horas (jueves 2 de
+     * octubre, de 17:00 a 20:00)»). {@code {{4}}}: la sede de ese día con su dirección.
+     */
+    public static List<String> recordatorio(MessagingContext contexto, EventConfig config, int offsetMin,
+                                            UUID diaEventoId) {
+        MessagingContext.Dia dia = diaDe(contexto, diaEventoId);
+        String falta = tiempoRestante(Math.abs(offsetMin));
+        if (dia != null && dia.fecha() != null && dia.inicio() != null) {
+            falta += " (" + dia.fecha().format(FECHA_LARGA) + ", " + horario(dia.inicio(), dia.fin()) + ")";
+        }
+        return parametros(
                 nombre(contexto),
                 config.nombre(),
-                tiempoRestante(Math.abs(offsetMin)),
-                textoSede(config));
+                falta,
+                textoSede(dia, config));
     }
 
     /** {@code ubicacion_evento} y {@code encuesta_post_evento}: nombre y evento. */
     public static List<String> nombreYEvento(MessagingContext contexto, EventConfig config) {
-        return List.of(nombre(contexto), config.nombre());
+        return parametros(nombre(contexto), config.nombre());
     }
 
     /**
@@ -64,14 +86,44 @@ public final class ParametrosPlantilla {
      * y pedir otra a Meta tarda; así sale ya. Sin día conocido, el evento solo, como antes.
      */
     public static List<String> entrada(MessagingContext contexto, EventConfig config, UUID diaEventoId) {
-        MessagingContext.Dia dia = contexto.dias() == null ? null : contexto.dias().stream()
-                .filter(d -> d.id().equals(diaEventoId))
-                .findFirst()
-                .orElseGet(() -> primerDiaInscrito(contexto));
+        MessagingContext.Dia dia = diaDe(contexto, diaEventoId);
         String evento = dia == null || dia.inicio() == null
                 ? config.nombre()
                 : config.nombre() + " a las " + horaLegible(dia.inicio());
-        return List.of(nombre(contexto), evento);
+        return parametros(nombre(contexto), evento);
+    }
+
+    /** El día de esa fila; si no se conoce, el primero al que la persona está inscrita. */
+    static MessagingContext.Dia diaDe(MessagingContext contexto, UUID diaEventoId) {
+        if (contexto.dias() == null) {
+            return null;
+        }
+        return contexto.dias().stream()
+                .filter(d -> d.id() != null && d.id().equals(diaEventoId))
+                .findFirst()
+                .orElseGet(() -> primerDiaInscrito(contexto));
+    }
+
+    /**
+     * Meta rechaza (#132000) un parámetro con saltos de línea, tabuladores o más de cuatro
+     * espacios seguidos. Una dirección pegada desde otro sitio los trae a menudo.
+     */
+    static String limpio(String texto) {
+        if (texto == null) {
+            return "";
+        }
+        return texto.replaceAll("[\\r\\n\\t]+", " ").replaceAll(" {2,}", " ").strip();
+    }
+
+    private static List<String> parametros(String... valores) {
+        return java.util.Arrays.stream(valores).map(ParametrosPlantilla::limpio).toList();
+    }
+
+    /** «de 17:00 a 20:00»; sin fin conocido, «a las 17:00». */
+    private static String horario(LocalTime inicio, LocalTime fin) {
+        return fin == null || !fin.isAfter(inicio)
+                ? "a las " + inicio.format(HORA)
+                : "de %s a %s".formatted(inicio.format(HORA), fin.format(HORA));
     }
 
     /** «5:00 p. m.», «9:30 a. m.»: como se dice en Perú, sin depender del locale de la JVM. */
@@ -105,17 +157,18 @@ public final class ParametrosPlantilla {
     private static String fechaDelPrimerDia(MessagingContext contexto, EventConfig config) {
         MessagingContext.Dia dia = primerDiaInscrito(contexto);
         if (dia != null) {
-            return fechaYHora(dia.fecha(), dia.inicio());
+            return fechaYHora(dia.fecha(), dia.inicio(), dia.fin());
         }
         return config.dias().stream()
                 .min(Comparator.comparing(DiaConfig::fecha).thenComparing(DiaConfig::inicio))
-                .map(d -> fechaYHora(d.fecha(), d.inicio()))
+                .map(d -> fechaYHora(d.fecha(), d.inicio(), d.fin()))
                 .orElseThrow(() -> new EnvioEjecutor.DatosInsuficientes(
                         "confirmacion sin ninguna fecha para " + config.slug()));
     }
 
-    private static String fechaYHora(LocalDate fecha, LocalTime inicio) {
-        return "%s a las %s".formatted(capitalizar(fecha.format(FECHA_LARGA)), inicio.format(HORA));
+    /** «Jueves 2 de octubre de 17:00 a 20:00». */
+    private static String fechaYHora(LocalDate fecha, LocalTime inicio, LocalTime fin) {
+        return "%s %s".formatted(capitalizar(fecha.format(FECHA_LARGA)), horario(inicio, fin));
     }
 
     /**
@@ -155,7 +208,15 @@ public final class ParametrosPlantilla {
         return contexto.nombre() == null || contexto.nombre().isBlank() ? "Hola" : contexto.nombre();
     }
 
-    private static String textoSede(EventConfig config) {
+    /**
+     * La sede de ese día con su dirección («Auditorio Umacollo, Av. Belaúnde 117»). El lugar del día
+     * ya viene resuelto (el suyo o el del evento); sin él, la sede de la configuración.
+     */
+    private static String textoSede(MessagingContext.Dia dia, EventConfig config) {
+        Lugar lugar = dia == null ? null : dia.lugar();
+        if (lugar != null && lugar.conocido()) {
+            return lugar.texto();
+        }
         return config.sede() == null || config.sede().isBlank() ? "la sede del evento" : config.sede();
     }
 

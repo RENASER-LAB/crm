@@ -32,7 +32,8 @@ public class AgenteConfig {
     @Bean
     @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "http")
     AgentClient httpAgentClient(AgenteProperties propiedades, CanalMetricas metricas,
-                                @Value("${renaser.agente.consola-timeout-ms:30000}") int consolaTimeoutMs) {
+                                @Value("${renaser.agente.consola-timeout-ms:30000}") int consolaTimeoutMs,
+                                @Value("${renaser.agente.mensaje-libre-timeout-ms:4000}") int mensajeLibreTimeoutMs) {
         log.info("agente.modo=http url={} timeoutMs={} (connect={} read={}) consolaTimeoutMs={}",
                 propiedades.urlInvoke(), propiedades.timeoutMs(),
                 propiedades.connectTimeoutMs(), propiedades.readTimeoutMs(), consolaTimeoutMs);
@@ -47,7 +48,16 @@ public class AgenteConfig {
         consola.setConnectTimeout(Duration.ofMillis(propiedades.connectTimeoutMs()));
         consola.setReadTimeout(Duration.ofMillis(Math.max(1, consolaTimeoutMs)));
 
+        // Los recordatorios como texto libre: presupuesto duro y corto. La agenda no espera y, si
+        // el agente no llega a tiempo, sale el texto de respaldo con los mismos datos.
+        int libreTotal = Math.max(2, mensajeLibreTimeoutMs);
+        int libreConexion = Math.min(propiedades.connectTimeoutMs(), libreTotal / 4);
+        SimpleClientHttpRequestFactory libres = new SimpleClientHttpRequestFactory();
+        libres.setConnectTimeout(Duration.ofMillis(Math.max(1, libreConexion)));
+        libres.setReadTimeout(Duration.ofMillis(Math.max(1, libreTotal - libreConexion)));
+
         return new HttpAgentClient(RestClient.builder().requestFactory(factory).build(),
-                RestClient.builder().requestFactory(consola).build(), propiedades, metricas);
+                RestClient.builder().requestFactory(consola).build(),
+                RestClient.builder().requestFactory(libres).build(), propiedades, metricas);
     }
 }

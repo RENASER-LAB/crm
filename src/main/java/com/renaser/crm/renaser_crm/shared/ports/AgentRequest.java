@@ -40,9 +40,21 @@ public record AgentRequest(
      * es lo que fija el ejemplo de {@code contracts/openapi-agent.yaml} y lo que el agente
      * repite literalmente al responder un horario.
      */
-    public record DiaCtx(UUID id, LocalDate fecha, 
+    /**
+     * {@code sede}, {@code direccion} y {@code maps_url}: dónde es ese día (el suyo o, si no tiene,
+     * el del evento). Con las campañas con fechas cada día puede ser en otro sitio; el agente
+     * responde «¿dónde es el jueves?» con el lugar de ese día. Campos nuevos y opcionales: el
+     * Pydantic del agente ignora lo que no conoce.
+     */
+    public record DiaCtx(UUID id, LocalDate fecha,
             @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime inicio,
-            @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime fin) {
+            @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime fin,
+            String sede, String direccion,
+            @com.fasterxml.jackson.annotation.JsonProperty("maps_url") String mapsUrl) {
+
+        public DiaCtx(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin) {
+            this(id, fecha, inicio, fin, null, null, null);
+        }
     }
 
     public record InscripcionCtx(String estado, List<UUID> dias) {

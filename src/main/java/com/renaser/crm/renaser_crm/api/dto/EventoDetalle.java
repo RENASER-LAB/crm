@@ -14,10 +14,19 @@ public record EventoDetalle(UUID id, String slug, String nombre, String descripc
     public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {
     }
 
+    /**
+     * {@code sede}…{@code lng}: el lugar propio del día tal como se cargó ({@code null} si no tiene y
+     * es en el del evento). {@code lugarPropio} lo dice sin tener que mirar los campos.
+     */
     public record Dia(UUID id, LocalDate fecha,
                       @JsonFormat(pattern = "HH:mm") LocalTime inicio,
                       @JsonFormat(pattern = "HH:mm") LocalTime fin,
-                      long inscritos) {
+                      long inscritos, String sede, String direccion, String mapsUrl, Double lat, Double lng,
+                      boolean lugarPropio) {
+
+        public Dia(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin, long inscritos) {
+            this(id, fecha, inicio, fin, inscritos, null, null, null, null, null, false);
+        }
     }
 
     /** @param origen de dónde sale hoy: {@code CRM}, {@code VAULT} o {@code DEFECTO} */

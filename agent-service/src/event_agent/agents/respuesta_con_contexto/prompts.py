@@ -23,6 +23,9 @@ Reglas:
 - No prometas nada que no esté en los datos. No pidas datos personales.
 - Español peruano, tuteando, cálido y breve: 1 a 3 oraciones, 1–2 emojis, máximo
   {LIMITE_RESPUESTA_CONTEXTO} caracteres. Sin saludo largo: ve al grano.
+- Para que la conversación siga, termina con UNA pregunta corta u ofrecimiento cuando sea natural
+  («¿Te paso la ubicación?», «¿Te ayudo con algo más?»). No lo hagas si la persona se está
+  despidiendo o solo agradece.
 - `confianza`: de 0 a 1, qué tan seguro estás de que los datos respaldan tu respuesta.
 """
 

@@ -7,6 +7,7 @@ import com.renaser.crm.renaser_crm.api.dto.EventoGuardar;
 import com.renaser.crm.renaser_crm.api.dto.TableroEvento;
 import com.renaser.crm.renaser_crm.attendee.EventoInfo;
 import com.renaser.crm.renaser_crm.attendee.GestionEventos;
+import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Locale;
@@ -69,12 +70,12 @@ public class EventosAdminController {
     public EventoDetalle crear(@Valid @RequestBody EventoGuardar peticion) {
         List<GestionEventos.Dia> dias = peticion.dias() == null ? List.of()
                 : peticion.dias().stream().map(EventosAdminController::dia).toList();
-        return consultas.detalle(gestion.crear(peticion.slug(), datos(peticion), dias).getId());
+        return consultas.detalle(gestion.crear(peticion.slug(), datos(peticion, false), dias).getId());
     }
 
     @PutMapping("/{id}")
     public EventoDetalle actualizar(@PathVariable UUID id, @Valid @RequestBody EventoGuardar peticion) {
-        gestion.actualizar(id, datos(peticion));
+        gestion.actualizar(id, datos(peticion, consultas.detalle(id).publicado()));
         return consultas.detalle(id);
     }
 
@@ -99,17 +100,22 @@ public class EventosAdminController {
 
     // ------------------------------------------------------------------ traducción
 
-    private static GestionEventos.Datos datos(EventoGuardar p) {
+    /** @param publicadoSiFalta lo que vale {@code publicado} si la petición no lo trae */
+    private static GestionEventos.Datos datos(EventoGuardar p, boolean publicadoSiFalta) {
         EventoGuardar.Lugar l = p.lugar();
         EventoGuardar.Mensajeria m = p.mensajeria();
-        return new GestionEventos.Datos(p.nombre(), p.descripcion(), p.publicado(),
+        return new GestionEventos.Datos(p.nombre(), p.descripcion(),
+                p.publicado() == null ? publicadoSiFalta : p.publicado(),
                 l == null ? null : new GestionEventos.Lugar(l.sede(), l.direccion(), l.mapsUrl(), l.lat(), l.lng()),
-                new GestionEventos.Mensajeria(m.recordatoriosMin(), m.qrMin(), m.encuestaPostMin(),
+                m == null ? null : new GestionEventos.Mensajeria(m.recordatoriosMin(), m.qrMin(), m.encuestaPostMin(),
                         m.topeMensajesDia(), m.cierreRegistroMin()),
                 p.info() == null ? List.of() : p.info().stream()
                         .map(i -> new GestionEventos.Info(tipo(i.tipo()), i.texto()))
                         .toList(),
-                p.inscripcionWhatsapp());
+                p.inscripcionWhatsapp(),
+                p.plantillas() == null ? null : new PlantillasEvento(p.plantillas().confirmacion(),
+                        p.plantillas().recordatorio(), p.plantillas().ubicacion(), p.plantillas().qr(),
+                        p.plantillas().encuesta()));
     }
 
     private static EventoInfo.Tipo tipo(String tipo) {
@@ -122,6 +128,7 @@ public class EventosAdminController {
     }
 
     private static GestionEventos.Dia dia(DiaGuardar d) {
-        return new GestionEventos.Dia(d.fecha(), d.inicio(), d.fin());
+        return new GestionEventos.Dia(d.fecha(), d.inicio(), d.fin(), d.sede(), d.direccion(), d.mapsUrl(),
+                d.lat(), d.lng());
     }
 }

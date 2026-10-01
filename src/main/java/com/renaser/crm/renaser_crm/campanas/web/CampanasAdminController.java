@@ -1,9 +1,12 @@
 package com.renaser.crm.renaser_crm.campanas.web;
 
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ConsultasCampanas;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.DiasDeCampana;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.EmbudoCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -29,8 +32,16 @@ import org.springframework.web.bind.annotation.RestController;
 @ConditionalOnProperty(name = "renaser.gestion-eventos", havingValue = "true")
 public class CampanasAdminController {
 
-    /** {@code CampanaGuardar} del contrato. */
-    public record CampanaGuardar(String nombre, UUID diaEventoId, String saludoWa) {
+    /**
+     * {@code CampanaGuardar} del contrato. Con {@code dias} la campaña trae sus fechas y su sede (V18)
+     * y {@code diaEventoId} se ignora: pasa a ser el primero. Sin {@code dias}, como antes.
+     */
+    public record CampanaGuardar(String nombre, UUID diaEventoId, String saludoWa, List<DiaCampanaGuardar> dias) {
+    }
+
+    /** {@code id} ausente: día nuevo. Presente (solo al editar): uno que ya es de la campaña. */
+    public record DiaCampanaGuardar(UUID id, LocalDate fecha, LocalTime inicio, LocalTime fin, String sede,
+                                    String direccion, String mapsUrl) {
     }
 
     /** Crear variante: nombre y saludo del enlace de WhatsApp. */
@@ -59,7 +70,7 @@ public class CampanasAdminController {
     @ResponseStatus(HttpStatus.CREATED)
     public ConsultasCampanas.CampanaVista crear(@PathVariable UUID eventoId, @RequestBody CampanaGuardar peticion) {
         return consultas.campana(gestion.crear(eventoId, peticion.nombre(), peticion.diaEventoId(),
-                peticion.saludoWa()).getId());
+                peticion.saludoWa(), dias(peticion)).getId());
     }
 
     @GetMapping("/campanas/{campanaId}")
@@ -69,7 +80,7 @@ public class CampanasAdminController {
 
     @PutMapping("/campanas/{campanaId}")
     public ConsultasCampanas.CampanaVista editar(@PathVariable UUID campanaId, @RequestBody CampanaGuardar peticion) {
-        gestion.editar(campanaId, peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa());
+        gestion.editar(campanaId, peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa(), dias(peticion));
         return consultas.campana(campanaId);
     }
 
@@ -89,5 +100,12 @@ public class CampanasAdminController {
     @GetMapping("/campanas/{campanaId}/embudo")
     public EmbudoCampanas.EmbudoCampana embudo(@PathVariable UUID campanaId) {
         return embudo.de(campanaId);
+    }
+
+    private static List<DiasDeCampana.DiaPedido> dias(CampanaGuardar peticion) {
+        return peticion.dias() == null ? null : peticion.dias().stream()
+                .map(d -> d == null ? null : new DiasDeCampana.DiaPedido(d.id(), d.fecha(), d.inicio(), d.fin(),
+                        d.sede(), d.direccion(), d.mapsUrl()))
+                .toList();
     }
 }

@@ -1,16 +1,22 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import {
+  DiaDetalle,
+  Lugar,
   Mensajeria,
   PasoSecuencia,
   Plantillas,
   duracionLegible,
 } from '../../core/eventos/gestion-eventos';
+import { PlantillaWa, VARIABLES_POR_PASO, plantillasParaPaso } from '../../core/plantillas/plantillas-api';
 import { fechaLocal } from '../../shared/fechas';
 
 /**
- * El flujo de mensajes de un evento, dibujado como en n8n: una fila de nodos conectados, en el
- * orden en que le llegan a la persona. Sirve para editar (el editor) y para mirar con números
- * (el tablero). Toda la lógica vive en funciones puras exportadas; el componente solo pinta.
+ * El flujo de mensajes de un evento: los pasos en el orden en que le llegan a la persona,
+ * agrupados en tres fases («Al registrarse», «Antes del evento», «El evento y después»). Las
+ * fases se reparten el ancho y bajan de línea cuando no caben: nunca hay scroll horizontal.
+ * Sirve para editar (el editor) y para mirar con números (el tablero). Toda la lógica vive en
+ * funciones puras exportadas; el componente solo pinta.
  */
 
 export type TipoNodo = 'registro' | 'confirmacion' | 'recordatorio' | 'entrada' | 'ubicacion' | 'evento' | 'encuesta';
@@ -34,11 +40,20 @@ export interface NodoFlujo {
   desfase?: number;
 }
 
-/** Los datos del evento con los que se rellena la vista previa. */
+/** Los datos con los que se rellena la vista previa: el evento y un día de ejemplo con su sede. */
 export interface DatosVista {
   nombre: string;
   sede: string | null;
+  direccion?: string | null;
   primerDia: { fecha: string; inicio: string; fin: string } | null;
+}
+
+export type ClaveFase = 'registro' | 'antes' | 'despues';
+
+export interface FaseFlujo {
+  clave: ClaveFase;
+  titulo: string;
+  nodos: NodoFlujo[];
 }
 
 export interface VistaPrevia {
@@ -129,12 +144,29 @@ export function nodosDeFlujo(m: Mensajeria): NodoFlujo[] {
     { clave: 'confirmacion', tipo: 'confirmacion', icono: '💬', titulo: 'Confirmación', cuando: 'al instante',
       orden: Number.NEGATIVE_INFINITY, editable: false, minutos: 0, plantilla: 'confirmacion', desfase: 0 },
     ...antes,
-    { clave: 'evento', tipo: 'evento', icono: '🎉', titulo: 'El evento', cuando: '', orden: 0,
-      editable: false, minutos: 0 },
+    // Cada campaña tiene sus fechas, horario y sede: el evento no tiene una hora propia.
+    { clave: 'evento', tipo: 'evento', icono: '🎉', titulo: 'El evento', cuando: 'Fecha y hora de cada campaña',
+      orden: 0, editable: false, minutos: 0 },
     { clave: 'encuesta', tipo: 'encuesta', icono: '⭐', titulo: 'Encuesta',
       cuando: `${momentoLegible(m.encuestaPostMin)} después`, orden: Number.POSITIVE_INFINITY, editable: true,
       minutos: m.encuestaPostMin, plantilla: 'encuesta', desfase: m.encuestaPostMin },
   ];
+}
+
+/** Los pasos repartidos en sus tres fases, sin cambiar su orden. */
+export function fasesDeFlujo(nodos: readonly NodoFlujo[]): FaseFlujo[] {
+  const fase = (n: NodoFlujo): ClaveFase =>
+    n.tipo === 'registro' || n.tipo === 'confirmacion' ? 'registro' : n.tipo === 'evento' || n.tipo === 'encuesta' ? 'despues' : 'antes';
+  const titulos: Record<ClaveFase, string> = {
+    registro: 'Al registrarse',
+    antes: 'Antes del evento',
+    despues: 'El evento y después',
+  };
+  return (['registro', 'antes', 'despues'] as const).map((clave) => ({
+    clave,
+    titulo: titulos[clave],
+    nodos: nodos.filter((n) => fase(n) === clave),
+  }));
 }
 
 /** Añade un recordatorio. Uno repetido no cambia nada. Quedan del más lejano al más cercano. */
@@ -181,13 +213,55 @@ export function tiempoRestante(minutos: number): string {
   return texto;
 }
 
-/** «Jueves 24 de setiembre a las 17:00», como la confirmación que manda la agenda. */
-export function fechaDeConfirmacion(dia: { fecha: string; inicio: string } | null): string {
-  if (!dia) return 'la fecha del evento';
-  const texto = new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })
-    .format(fechaLocal(dia.fecha))
+/** «de 17:00 a 20:00»; sin un fin posterior al inicio, «a las 17:00». Como la agenda. */
+export function horarioLegible(inicio: string, fin?: string | null): string {
+  const i = inicio.slice(0, 5);
+  const f = fin?.slice(0, 5);
+  return f && f > i ? `de ${i} a ${f}` : `a las ${i}`;
+}
+
+function fechaLarga(fecha: string): string {
+  return new Intl.DateTimeFormat('es-PE', { weekday: 'long', day: 'numeric', month: 'long' })
+    .format(fechaLocal(fecha))
     .replace(',', '');
-  return `${texto.charAt(0).toUpperCase()}${texto.slice(1)} a las ${dia.inicio.slice(0, 5)}`;
+}
+
+/** «Jueves 2 de octubre de 17:00 a 20:00», como la confirmación que manda la agenda. */
+export function fechaDeConfirmacion(dia: { fecha: string; inicio: string; fin?: string | null } | null): string {
+  if (!dia) return 'la fecha del evento';
+  const texto = fechaLarga(dia.fecha);
+  return `${texto.charAt(0).toUpperCase()}${texto.slice(1)} ${horarioLegible(dia.inicio, dia.fin)}`;
+}
+
+/** «jueves 2 de octubre, de 17:00 a 20:00», como lo escribe la agenda en el recordatorio. */
+export function fechaDeRecordatorio(dia: { fecha: string; inicio: string; fin?: string | null } | null): string {
+  if (!dia) return 'el día y la hora de su campaña';
+  return `${fechaLarga(dia.fecha)}, ${horarioLegible(dia.inicio, dia.fin)}`;
+}
+
+/** «Arequipa, Av. Ejército 101»: la sede y la dirección del día, lo que haya. */
+export function lugarDeRecordatorio(sede: string | null | undefined, direccion: string | null | undefined): string {
+  const partes = [sede?.trim(), direccion?.trim()].filter((x): x is string => !!x);
+  return partes.length ? partes.join(', ') : 'la sede del evento';
+}
+
+/**
+ * Los datos de ejemplo de la vista previa: el primer día del evento con la sede de ese día (la de
+ * su campaña) o, si no tiene, el lugar por defecto del evento.
+ */
+export function datosDeVista(
+  nombre: string,
+  lugar: Partial<Pick<Lugar, 'sede' | 'direccion'>> | null | undefined,
+  dias: readonly Pick<DiaDetalle, 'fecha' | 'inicio' | 'fin' | 'sede' | 'direccion'>[],
+): DatosVista {
+  const primero = [...dias].sort((x, y) => x.fecha.localeCompare(y.fecha) || x.inicio.localeCompare(y.inicio))[0];
+  const conSede = !!primero?.sede?.trim();
+  return {
+    nombre,
+    sede: conSede ? primero!.sede! : (lugar?.sede ?? null),
+    direccion: conSede ? (primero!.direccion ?? null) : (primero?.direccion?.trim() ? primero.direccion : (lugar?.direccion ?? null)),
+    primerDia: primero ? { fecha: primero.fecha, inicio: primero.inicio, fin: primero.fin } : null,
+  };
 }
 
 /** Sustituye {{1}}, {{2}}… por los valores, en orden. */
@@ -195,20 +269,68 @@ export function rellenar(cuerpo: string, valores: readonly string[]): string {
   return cuerpo.replace(/\{\{(\d+)\}\}/g, (hueco, n: string) => valores[Number(n) - 1] ?? hueco);
 }
 
-/** Lo que recibe «María» en ese paso, con los datos reales del evento. */
-export function vistaPrevia(nodo: NodoFlujo, datos: DatosVista): VistaPrevia | null {
+/** Una opción del selector «Plantilla» de un paso. */
+export interface OpcionPlantilla {
+  nombre: string;
+  /** Lo que se lee en el selector. */
+  texto: string;
+  /** La que tiene ahora el evento aunque no esté en el catálogo (o ya no sirva). */
+  fuera: boolean;
+}
+
+/**
+ * Las plantillas que se pueden elegir para un paso: las aprobadas con el número de variables que
+ * ese paso rellena. La que tiene ahora el evento va siempre, primero, aunque el catálogo no la
+ * traiga (p. ej. una de antes, creada a mano en Meta): así el selector nunca cambia solo.
+ */
+export function opcionesDePaso(
+  catalogo: readonly PlantillaWa[],
+  paso: keyof Plantillas,
+  actual: string,
+): OpcionPlantilla[] {
+  const aptas = plantillasParaPaso(catalogo, paso).map((p) => ({ nombre: p.nombre, texto: p.nombre, fuera: false }));
+  if (aptas.some((o) => o.nombre === actual)) return aptas;
+  return [{ nombre: actual, texto: `${actual} (la actual)`, fuera: true }, ...aptas];
+}
+
+/** La plantilla del catálogo con ese nombre, si existe y tiene las variables del paso. */
+export function plantillaDePaso(
+  catalogo: readonly PlantillaWa[] | null,
+  paso: keyof Plantillas,
+  nombre: string,
+): PlantillaWa | null {
+  return catalogo?.find((p) => p.nombre === nombre && p.variables === VARIABLES_POR_PASO[paso]) ?? null;
+}
+
+/**
+ * Lo que recibe «María» en ese paso, con los datos reales del evento. Con `plantilla`, su texto y
+ * sus botones (la elegida en el selector); sin ella, el texto aprobado de siempre.
+ */
+export function vistaPrevia(
+  nodo: NodoFlujo,
+  datos: DatosVista,
+  plantilla?: Pick<PlantillaWa, 'cuerpo' | 'botones'> | null,
+): VistaPrevia | null {
   if (!nodo.plantilla) return null;
   const evento = datos.nombre.trim() || 'tu evento';
   const valores: Record<keyof Plantillas, string[]> = {
     confirmacion: ['María', evento, fechaDeConfirmacion(datos.primerDia)],
-    recordatorio: ['María', evento, tiempoRestante(nodo.minutos), datos.sede?.trim() || 'la sede del evento'],
+    recordatorio: [
+      'María',
+      evento,
+      // La plantilla aprobada tiene 4 huecos: la fecha y el horario del día van junto al «en 2 horas».
+      `${tiempoRestante(nodo.minutos)} (${fechaDeRecordatorio(datos.primerDia)})`,
+      lugarDeRecordatorio(datos.sede, datos.direccion),
+    ],
     ubicacion: ['María', evento],
     qr: ['María', evento],
     encuesta: ['María', evento],
   };
+  const porDefecto =
+    nodo.plantilla === 'confirmacion' ? ['Confirmo', 'No podré'] : nodo.plantilla === 'encuesta' ? ['Dar mi opinión'] : [];
   return {
-    texto: rellenar(CUERPOS[nodo.plantilla], valores[nodo.plantilla]),
-    botones: nodo.plantilla === 'confirmacion' ? ['Confirmo', 'No podré'] : nodo.plantilla === 'encuesta' ? ['Dar mi opinión'] : [],
+    texto: rellenar(plantilla?.cuerpo ?? CUERPOS[nodo.plantilla], valores[nodo.plantilla]),
+    botones: plantilla ? plantilla.botones : porDefecto,
     conImagen: nodo.plantilla === 'qr',
   };
 }
@@ -226,39 +348,53 @@ export function contadorDe(
 
 @Component({
   selector: 'app-flujo-mensajes',
+  imports: [RouterLink],
   template: `
     <div class="lienzo" role="group" [attr.aria-label]="soloLectura() ? 'Flujo de mensajes' : 'Flujo de mensajes: elige un paso para verlo o cambiarlo'">
-      <ol class="flujo" (keydown)="mover($event)">
-        @for (n of nodos(); track n.clave) {
-          @if (n.tipo === 'evento' && !soloLectura()) {
-            <li class="mas-li">
-              <button type="button" class="mas" (click)="agregar()" [disabled]="!siguiente()"
-                      aria-label="Añadir un recordatorio antes del evento" title="Añadir recordatorio">+</button>
-            </li>
-          }
-          <li [class.ancla]="n.tipo === 'evento'">
-            <button type="button" class="nodo" [attr.data-tipo]="n.tipo"
-                    [class.activo]="seleccion() === n.clave"
-                    [attr.aria-expanded]="seleccion() === n.clave"
-                    aria-controls="detalle-paso"
-                    [attr.aria-label]="n.titulo + (cuandoDe(n) ? ', ' + cuandoDe(n) : '')"
-                    (click)="elegir(n)">
-              <span class="icono" aria-hidden="true">{{ n.icono }}</span>
-              <span class="titulo">{{ n.titulo }}</span>
-              <span class="cuando">{{ cuandoDe(n) }}</span>
-              @if (contadores(); as sec) {
-                @if (contador(n, sec); as c) {
-                  <span class="chips num">
-                    <span class="chip ok">{{ c.enviados }} enviados</span>
-                    @if (c.pendientes > 0) { <span class="chip">{{ c.pendientes }} pendientes</span> }
-                    @if (c.fallidos + c.suprimidos > 0) { <span class="chip mal">{{ c.fallidos + c.suprimidos }} sin salir</span> }
-                  </span>
-                }
+      <div class="fases" (keydown)="mover($event)">
+        @for (f of fases(); track f.clave; let i = $index) {
+          <section class="fase" [attr.data-fase]="f.clave" [attr.aria-labelledby]="'fase-' + f.clave">
+            <h3 class="fase-titulo" [id]="'fase-' + f.clave">
+              <span class="fase-num" aria-hidden="true">{{ i + 1 }}</span>{{ f.titulo }}
+            </h3>
+            <ol class="pasos">
+              @for (n of f.nodos; track n.clave) {
+                <li [class.ancla]="n.tipo === 'evento'">
+                  <button type="button" class="nodo" [attr.data-tipo]="n.tipo"
+                          [class.activo]="seleccion() === n.clave"
+                          [attr.aria-expanded]="seleccion() === n.clave"
+                          aria-controls="detalle-paso"
+                          [attr.aria-label]="n.titulo + (n.cuando ? ', ' + n.cuando : '')"
+                          (click)="elegir(n)">
+                    <span class="icono" aria-hidden="true">{{ n.icono }}</span>
+                    <span class="texto">
+                      <span class="titulo">{{ n.titulo }}</span>
+                      <span class="cuando">{{ n.cuando }}</span>
+                    </span>
+                    @if (contadores(); as sec) {
+                      @if (contador(n, sec); as c) {
+                        <span class="chips num">
+                          <span class="chip ok">{{ c.enviados }} enviados</span>
+                          @if (c.pendientes > 0) { <span class="chip">{{ c.pendientes }} pendientes</span> }
+                          @if (c.fallidos + c.suprimidos > 0) { <span class="chip mal">{{ c.fallidos + c.suprimidos }} sin salir</span> }
+                        </span>
+                      }
+                    }
+                  </button>
+                </li>
               }
-            </button>
-          </li>
+              @if (f.clave === 'antes' && !soloLectura()) {
+                <li class="mas-li">
+                  <button type="button" class="mas" (click)="agregar()" [disabled]="!siguiente()"
+                          aria-label="Añadir un recordatorio antes del evento">
+                    <span aria-hidden="true">+</span> Recordatorio
+                  </button>
+                </li>
+              }
+            </ol>
+          </section>
         }
-      </ol>
+      </div>
     </div>
 
     @if (nodoActivo(); as n) {
@@ -273,10 +409,11 @@ export function contadorDe(
             <p class="muted">La persona deja su nombre y su WhatsApp en la landing. Desde ahí arranca todo.</p>
           }
           @case ('evento') {
-            <p class="muted">{{ cuandoDe(n) || 'Añade la fecha en «Lo esencial».' }}</p>
+            <p class="muted">Cada campaña tiene sus fechas, su horario y su sede. Los recordatorios se cuentan
+              desde el inicio de la fecha en que se inscribió cada persona.</p>
           }
           @case ('ubicacion') {
-            <p class="muted">Sale junto con el último recordatorio, con el punto del mapa si el evento lo tiene.</p>
+            <p class="muted">Sale junto con el último recordatorio, con el punto del mapa de la sede de ese día.</p>
           }
           @case ('confirmacion') {
             <p class="muted">Sale al instante, apenas se registra.</p>
@@ -307,6 +444,27 @@ export function contadorDe(
           }
         }
 
+        @if (n.plantilla && !soloLectura()) {
+          <div class="plantilla">
+            <label class="plantilla-campo">
+              <span class="rotulo">Plantilla</span>
+              <select [value]="nombreDe(n.plantilla)" (change)="elegirPlantilla(n.plantilla, valorDe($event))">
+                @for (o of opciones(n.plantilla); track o.nombre) {
+                  <option [value]="o.nombre" [selected]="o.nombre === nombreDe(n.plantilla)">{{ o.texto }}</option>
+                }
+              </select>
+            </label>
+            <a class="crear" routerLink="/plantillas" [queryParams]="{ nueva: n.plantilla, volver: urlActual() }">Crear plantilla</a>
+            <p class="muted nota">
+              @if (catalogo() === null) {
+                Cargando las plantillas aprobadas…
+              } @else {
+                Solo salen las aprobadas por Meta con {{ variablesDe(n.plantilla) }} variables, las que este paso rellena.
+              }
+            </p>
+          </div>
+        }
+
         @if (previa(n); as v) {
           <div class="whatsapp" aria-label="Vista previa del mensaje">
             <div class="burbuja">
@@ -316,66 +474,76 @@ export function contadorDe(
             </div>
             @for (b of v.botones; track b) { <div class="boton-wa">{{ b }}</div> }
           </div>
-          <p class="nota muted">Así le llega a la persona (con «María» de ejemplo). El texto lo aprueba Meta; aquí se elige el momento.</p>
+          <p class="nota muted">Así le llega a la persona (con «María» de ejemplo). El texto lo aprueba Meta; aquí se eligen la plantilla y el momento.</p>
         }
       </section>
     }
   `,
   styles: `
-    :host { display: block; }
+    :host { display: block; min-width: 0; }
     .lienzo {
-      overflow-x: auto;
-      padding: var(--e-5) var(--e-2);
+      padding: var(--e-4);
       background-color: var(--c-50);
       background-image: radial-gradient(var(--c-200) 1px, transparent 1px);
       background-size: 16px 16px;
       border-radius: var(--r-md);
     }
-    .flujo { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; min-width: max-content; }
-    .flujo > li { display: flex; align-items: center; }
-    /* El conector: una línea entre nodos, con punta de flecha. */
-    .flujo > li + li::before {
-      content: '';
-      width: 1.75rem;
-      height: 2px;
-      background: var(--c-300);
-      margin-right: 6px;
-      position: relative;
+    /* Tres fases que se reparten el ancho y bajan de línea cuando no caben: sin scroll horizontal. */
+    .fases {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+      gap: var(--e-4) var(--e-3);
+      align-items: start;
     }
-    .flujo > li + li { position: relative; }
-    .flujo > li + li::after {
-      content: '';
-      position: absolute;
-      left: calc(1.75rem - 1px);
-      top: 50%;
-      border: 5px solid transparent;
-      border-left-color: var(--c-300);
-      transform: translateY(-50%);
+    .fase { min-width: 0; display: flex; flex-direction: column; gap: var(--e-2); }
+    .fase-titulo {
+      display: flex; align-items: center; gap: var(--e-2); margin: 0;
+      font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.02em; color: var(--texto-sec);
     }
+    .fase-num {
+      display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; flex: none;
+      border-radius: var(--r-full); background: var(--superficie); border: 1px solid var(--borde-fuerte);
+      font-size: 0.6875rem; font-variant-numeric: tabular-nums; color: var(--texto);
+    }
+    /* La línea que une la fase con la siguiente, después del título. */
+    .fase-titulo::after { content: ''; flex: 1; height: 1px; background: var(--c-300); }
+
+    .pasos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-2); }
+    .pasos > li { position: relative; min-width: 0; }
+    /* El conector: una línea vertical corta entre un paso y el siguiente, a la altura del icono. */
+    .pasos > li + li::before {
+      content: ''; position: absolute; left: calc(var(--e-3) + 0.6rem); top: calc(-1 * var(--e-2));
+      width: 2px; height: var(--e-2); background: var(--c-300);
+    }
+
     .nodo {
-      display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem;
-      width: 9.5rem; min-height: 5.5rem; padding: var(--e-3);
-      text-align: left; border-radius: var(--r-md);
+      display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--e-2);
+      width: 100%; min-width: 0; padding: var(--e-2) var(--e-3);
+      text-align: left; border-radius: var(--r-sm);
       border: 1px solid var(--borde); background: var(--superficie);
       box-shadow: var(--sombra-1); font-weight: 400;
     }
     .nodo:hover:not(:disabled) { background: var(--superficie); border-color: var(--c-400); }
     .nodo:focus-visible, .mas:focus-visible, .chip-boton:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
     .nodo.activo { border-color: var(--tinta); box-shadow: 0 0 0 1px var(--tinta), var(--sombra-2); }
-    .nodo[data-tipo='registro'] { border-style: dashed; }
+    .nodo[data-tipo='registro'] { border-style: dashed; box-shadow: none; }
     .ancla .nodo { background: var(--tinta); color: var(--sobre-tinta); border-color: var(--tinta); }
-    .ancla .nodo .cuando { color: color-mix(in srgb, var(--sobre-tinta) 70%, transparent); }
-    .icono { font-size: 1.25rem; line-height: 1; }
-    .titulo { font-weight: 600; font-size: 0.875rem; }
-    .cuando { font-size: 0.8125rem; color: var(--texto-sec); }
-    .chips { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.25rem; }
-    .chip { font-size: 0.6875rem; padding: 0.05rem 0.4rem; border-radius: var(--r-full); background: var(--c-100); color: var(--c-600); }
+    .ancla .nodo:hover:not(:disabled) { background: var(--tinta-suave); border-color: var(--tinta-suave); }
+    .ancla .nodo .cuando { color: color-mix(in srgb, var(--sobre-tinta) 72%, transparent); }
+    .icono { font-size: 1.1rem; line-height: 1; width: 1.25rem; text-align: center; }
+    .texto { display: flex; flex-direction: column; min-width: 0; }
+    .titulo { font-weight: 600; font-size: 0.875rem; line-height: 1.25; }
+    .cuando { font-size: 0.8125rem; color: var(--texto-sec); line-height: 1.3; text-wrap: pretty; }
+    .chips { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem; }
+    .chip { font-size: 0.6875rem; padding: 0.05rem 0.4rem; border-radius: var(--r-full); background: var(--c-100); color: var(--c-600); font-variant-numeric: tabular-nums; }
     .chip.ok { background: var(--ok-fondo); color: var(--ok-texto); }
     .chip.mal { background: var(--mal-fondo); color: var(--mal-texto); }
     .mas {
-      width: 2rem; height: 2rem; padding: 0; border-radius: var(--r-full);
-      border: 1px dashed var(--c-400); background: var(--superficie); font-size: 1.1rem; line-height: 1;
+      width: 100%; padding: 0.35rem var(--e-3); border-radius: var(--r-sm);
+      border: 1px dashed var(--c-400); background: transparent; color: var(--texto-sec);
+      font-size: 0.8125rem; text-align: left;
     }
+    .mas:hover:not(:disabled) { background: var(--superficie); color: var(--texto); border-color: var(--tinta); }
 
     .detalle {
       margin-top: var(--e-3); padding: var(--e-4);
@@ -384,7 +552,7 @@ export function contadorDe(
     }
     .detalle header { display: flex; justify-content: space-between; align-items: center; }
     .detalle h3 { margin: 0; font-size: 1rem; }
-    .detalle p { margin: 0; }
+    .detalle p { margin: 0; max-width: 65ch; }
     .cerrar { border: none; background: none; padding: var(--e-1) var(--e-2); }
     .momentos { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-2); }
     .momentos legend { font-weight: 600; font-size: 0.875rem; margin-bottom: var(--e-2); }
@@ -395,7 +563,7 @@ export function contadorDe(
     .otro input { width: 4.5rem; }
     .quitar { align-self: flex-start; color: var(--peligro); }
     .whatsapp {
-      align-self: flex-start; max-width: 22rem; padding: var(--e-3);
+      align-self: flex-start; width: 100%; max-width: 22rem; padding: var(--e-3);
       background: #efeae2; border-radius: var(--r-md);
       display: flex; flex-direction: column; gap: 0.25rem;
     }
@@ -406,14 +574,15 @@ export function contadorDe(
           display: grid; place-items: center; color: #71717a; font-size: 0.8125rem; }
     .boton-wa { background: #fff; border-radius: 8px; text-align: center; padding: 0.4rem; color: #027eb5; font-size: 0.875rem; }
     .nota { font-size: 0.8125rem; }
+    .plantilla { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e-2) var(--e-3); }
+    .plantilla-campo { display: flex; flex-direction: column; gap: var(--e-1); flex: 1 1 14rem; min-width: 0; max-width: 24rem; }
+    .plantilla-campo select { font-family: var(--mono); font-size: 0.8125rem; min-width: 0; }
+    .rotulo { font-weight: 600; font-size: 0.875rem; }
+    .crear { font-size: 0.875rem; color: var(--texto); text-underline-offset: 3px; padding-bottom: 0.5rem; }
+    .plantilla .nota { flex-basis: 100%; }
 
     @media (max-width: 40rem) {
-      .flujo { flex-direction: column; align-items: stretch; min-width: 0; }
-      .flujo > li { flex-direction: column; align-items: stretch; }
-      .flujo > li + li::before { width: 2px; height: 1.25rem; margin: 0 auto 6px; }
-      .flujo > li + li::after { left: 50%; top: calc(1.25rem - 1px); border-left-color: transparent; border-top-color: var(--c-300); transform: translateX(-50%); }
-      .nodo { width: 100%; min-height: 0; }
-      .mas-li { align-items: center !important; }
+      .lienzo { padding: var(--e-3); }
     }
   `,
 })
@@ -424,26 +593,52 @@ export class FlujoMensajes {
   readonly contadores = input<readonly PasoSecuencia[] | null>(null);
   readonly plantillas = input<Plantillas | null>(null);
   readonly soloLectura = input(false);
+  /** Las plantillas de WhatsApp de la cuenta. `null`: aún no han llegado (o no hacen falta). */
+  readonly catalogo = input<readonly PlantillaWa[] | null>(null);
   readonly mensajeriaChange = output<Mensajeria>();
+  readonly plantillasChange = output<Plantillas>();
+
+  private readonly router = inject(Router, { optional: true });
 
   protected readonly momentos = MOMENTOS;
   protected readonly seleccion = signal<string | null>(null);
   protected readonly nodos = computed(() => nodosDeFlujo(this.mensajeria()));
   protected readonly nodoActivo = computed(() => this.nodos().find((n) => n.clave === this.seleccion()) ?? null);
+  protected readonly fases = computed(() => fasesDeFlujo(this.nodos()));
   protected readonly siguiente = computed(() => siguienteRecordatorio(this.mensajeria()));
-
-  protected cuandoDe(n: NodoFlujo): string {
-    if (n.tipo !== 'evento') return n.cuando;
-    const dia = this.datos().primerDia;
-    return dia ? fechaDeConfirmacion(dia) : '';
-  }
 
   protected contador(n: NodoFlujo, secuencia: readonly PasoSecuencia[]): PasoSecuencia | null {
     return contadorDe(n, secuencia, this.plantillas() ?? PLANTILLAS_POR_DEFECTO);
   }
 
   protected previa(n: NodoFlujo): VistaPrevia | null {
-    return vistaPrevia(n, this.datos());
+    const elegida = n.plantilla ? plantillaDePaso(this.catalogo(), n.plantilla, this.nombreDe(n.plantilla)) : null;
+    return vistaPrevia(n, this.datos(), elegida);
+  }
+
+  protected nombreDe(paso: keyof Plantillas): string {
+    return (this.plantillas() ?? PLANTILLAS_POR_DEFECTO)[paso];
+  }
+
+  protected opciones(paso: keyof Plantillas): OpcionPlantilla[] {
+    return opcionesDePaso(this.catalogo() ?? [], paso, this.nombreDe(paso));
+  }
+
+  protected variablesDe(paso: keyof Plantillas): number {
+    return VARIABLES_POR_PASO[paso];
+  }
+
+  protected urlActual(): string | null {
+    return this.router?.url.split(/[?#]/)[0] ?? null;
+  }
+
+  protected valorDe(e: Event): string {
+    return (e.target as HTMLSelectElement).value;
+  }
+
+  protected elegirPlantilla(paso: keyof Plantillas, nombre: string): void {
+    if (this.soloLectura() || !nombre) return;
+    this.plantillasChange.emit({ ...(this.plantillas() ?? PLANTILLAS_POR_DEFECTO), [paso]: nombre });
   }
 
   protected horasDe(minutos: number): number {

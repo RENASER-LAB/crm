@@ -12,6 +12,7 @@ import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,9 +37,12 @@ public class GestionCampanas {
     private final EventosDeCampanas eventos;
     private final AuditoriaService auditoria;
     private final Clock reloj;
+    private final DiasDeCampana diasDeCampana;
 
     public GestionCampanas(CampanaRepository campanas, VarianteRepository variantes, CodigosCampana codigos,
-                           EventosDeCampanas eventos, AuditoriaService auditoria, Clock reloj) {
+                           EventosDeCampanas eventos, AuditoriaService auditoria, Clock reloj,
+                           DiasDeCampana diasDeCampana) {
+        this.diasDeCampana = diasDeCampana;
         this.campanas = campanas;
         this.variantes = variantes;
         this.codigos = codigos;
@@ -47,16 +51,38 @@ public class GestionCampanas {
         this.reloj = reloj;
     }
 
+    /** Sin días: la forma de antes (un día del evento o ninguno). */
     @Transactional
     public Campana crear(UUID eventoId, String nombre, UUID diaEventoId, String saludoWa) {
+        return crear(eventoId, nombre, diaEventoId, saludoWa, null);
+    }
+
+    /**
+     * @param dias si vienen, la campaña trae sus propias fechas (y su sede): se crean como días del
+     *             evento y son suyos; {@code diaEventoId} pasa a ser el primero. Sin ellos, como antes.
+     */
+    @Transactional
+    public Campana crear(UUID eventoId, String nombre, UUID diaEventoId, String saludoWa,
+                         List<DiasDeCampana.DiaPedido> dias) {
         eventos.evento(eventoId);
         String limpio = nombre(nombre, NOMBRE_MAX);
-        exigirDiaDelEvento(eventoId, diaEventoId);
+        if (dias == null) {
+            exigirDiaDelEvento(eventoId, diaEventoId);
+        } else {
+            exigirDiasNuevos(dias);
+            diaEventoId = null;
+        }
         if (campanas.existsByEventoIdAndNombreIgnoreCase(eventoId, limpio)) {
             throw new OperacionNoPermitidaException("Ya hay una campaña llamada «" + limpio + "» en este evento");
         }
         Campana campana = campanas.save(new Campana(Uuid7.nuevo(reloj), eventoId, diaEventoId, limpio,
                 codigos.nuevo(), saludo(saludoWa), ACTOR, reloj.instant()));
+        if (dias == null) {
+            diasDeCampana.alinearConDiaPrincipal(campana.getId(), diaEventoId);
+        } else {
+            diaEventoId = diasDeCampana.reemplazar(eventoId, campana.getId(), dias);
+            campana.editar(limpio, diaEventoId, campana.getSaludoWa(), reloj.instant());
+        }
         auditoria.registrar(ACTOR, Acciones.CAMPANA_CREADA, "CAMPANA", campana.getId(), null,
                 "{\"evento\":\"" + eventoId + "\",\"dia\":" + comillas(diaEventoId) + "}");
         return campana;
@@ -64,13 +90,33 @@ public class GestionCampanas {
 
     @Transactional
     public Campana editar(UUID campanaId, String nombre, UUID diaEventoId, String saludoWa) {
+        return editar(campanaId, nombre, diaEventoId, saludoWa, null);
+    }
+
+    /**
+     * @param dias si vienen, son todos los días de la campaña: los que traen {@code id} se
+     *             actualizan, los nuevos se crean y los que faltan se quitan (409 si tienen
+     *             inscritos). {@code diaEventoId} se ignora y pasa a ser el primero. Sin ellos, la
+     *             consola de antes: solo {@code diaEventoId}.
+     */
+    @Transactional
+    public Campana editar(UUID campanaId, String nombre, UUID diaEventoId, String saludoWa,
+                          List<DiasDeCampana.DiaPedido> dias) {
         Campana campana = campana(campanaId);
+        campana.exigirActiva();
         String limpio = nombre(nombre, NOMBRE_MAX);
-        exigirDiaDelEvento(campana.getEventoId(), diaEventoId);
+        if (dias == null) {
+            exigirDiaDelEvento(campana.getEventoId(), diaEventoId);
+        }
         boolean repetido = campanas.findByEventoIdOrderByCreadoEnAsc(campana.getEventoId()).stream()
                 .anyMatch(c -> !c.getId().equals(campanaId) && c.getNombre().equalsIgnoreCase(limpio));
         if (repetido) {
             throw new OperacionNoPermitidaException("Ya hay una campaña llamada «" + limpio + "» en este evento");
+        }
+        if (dias == null) {
+            diasDeCampana.alinearConDiaPrincipal(campanaId, diaEventoId);
+        } else {
+            diaEventoId = diasDeCampana.reemplazar(campana.getEventoId(), campanaId, dias);
         }
         campana.editar(limpio, diaEventoId, saludo(saludoWa), reloj.instant());
         auditoria.registrar(ACTOR, Acciones.CAMPANA_EDITADA, "CAMPANA", campanaId, null,
@@ -109,6 +155,21 @@ public class GestionCampanas {
     private void exigirDiaDelEvento(UUID eventoId, UUID diaEventoId) {
         if (diaEventoId != null && eventos.datos(eventoId).dia(diaEventoId).isEmpty()) {
             throw new DatoInvalidoException("El día " + diaEventoId + " no es de este evento");
+        }
+    }
+
+    /** 400 antes de tocar nada: cada día nuevo trae fecha y horario válidos. */
+    private static void exigirDiasNuevos(List<DiasDeCampana.DiaPedido> dias) {
+        for (DiasDeCampana.DiaPedido d : dias) {
+            if (d == null || d.fecha() == null || d.inicio() == null || d.fin() == null) {
+                throw new IllegalArgumentException("Cada día necesita fecha, hora de inicio y hora de fin");
+            }
+            if (!d.fin().isAfter(d.inicio())) {
+                throw new IllegalArgumentException("La hora de fin tiene que ser posterior a la de inicio");
+            }
+            if (d.id() != null) {
+                throw new IllegalArgumentException("Una campaña nueva no tiene días todavía: quita el id de " + d.id());
+            }
         }
     }
 

@@ -3,6 +3,8 @@ package com.renaser.crm.renaser_crm.intake;
 import com.renaser.crm.renaser_crm.attendee.Asistente;
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
+import com.renaser.crm.renaser_crm.attendee.LugarDeDia;
+import com.renaser.crm.renaser_crm.shared.ports.Lugar;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
 import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;
@@ -237,7 +239,8 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
                 Temperatura.TIBIO);
         log.info("inscripcion_chat.inicio evento={}", evento.getSlug());
         return new Respuesta(null, "¡Hola! 👋 Qué alegría que quieras ser parte de *" + evento.getNombre()
-                + "*.\n🗓️ " + cuando(evento) + "\n\nPara darte tu entrada, ¿me dices tu *nombre y apellido*?");
+                + "*.\n🗓️ " + cuando(evento, origen == null || origen.diaEventoId() == null ? null
+                        : List.of(origen.diaEventoId())) + "\n\nPara darte tu entrada, ¿me dices tu *nombre y apellido*?");
     }
 
     private Respuesta recibirNombre(InscripcionChat pendiente, Evento evento, String texto, Instant ahora) {
@@ -295,14 +298,16 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
                 : new SolicitudIntake(evento.getSlug(), nombre, telefono, null, diaDe(origen, evento), consentimiento,
                         "whatsapp", null, null, null, codigo, null);
         try {
-            UUID asistenteId = transaccion.execute(estado -> {
+            ResultadoIntake inscrita = transaccion.execute(estado -> {
                 ResultadoIntake resultado = intake.registrar(solicitud);
                 resultado.diasInscritos().forEach(dia -> tickets.entregarYa(resultado.asistenteId(), dia));
-                return resultado.asistenteId();
+                return resultado;
             });
+            UUID asistenteId = inscrita.asistenteId();
             log.info("inscripcion_chat.inscrita evento={} asistenteId={}", evento.getSlug(), asistenteId);
             return new Respuesta(asistenteId, "¡Listo, " + primerNombre(nombre) + "! ✅ Ya estás inscrito en *"
-                    + evento.getNombre() + "*.\n🗓️ " + cuando(evento) + lugar(evento)
+                    + evento.getNombre() + "*.\n🗓️ " + cuando(evento, inscrita.diasInscritos())
+                    + lugar(evento, inscrita.diasInscritos())
                     + "\n\nEn un momento te llega aquí tu entrada con el código QR 🎟️ Muéstrala en la puerta.");
         } catch (IntakeRechazadoException e) {
             log.info("inscripcion_chat.rechazada evento={} motivo={}", evento.getSlug(), e.getCodigo());
@@ -342,7 +347,8 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
                     + "* ya pasó, así que no hay entrada que enviar. ¡Gracias por acompañarnos! 🙏");
         }
         return new Respuesta(asistente.getId(), hola + "Ya estás inscrito en *" + evento.getNombre()
-                + "*.\n🗓️ " + cuando(evento) + lugar(evento) + "\n\nTe mando tu entrada otra vez 🎟️");
+                + "*.\n🗓️ " + cuando(evento, vigentes) + lugar(evento, vigentes)
+                + "\n\nTe mando tu entrada otra vez 🎟️");
     }
 
     // ------------------------------------------------------------------ fila pendiente
@@ -426,12 +432,9 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
                 .toList();
     }
 
-    /** «sábado 26 de septiembre, 6:00 p. m.» por cada día que queda. */
-    private String cuando(Evento evento) {
-        Instant ahora = reloj.instant();
-        List<DiaEvento> proximos = dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
-                .filter(d -> d.finEn(evento.getZona()).isAfter(ahora))
-                .toList();
+    /** «sábado 26 de septiembre, 6:00 p. m.» por cada día suyo que queda (todos los del evento si no se sabe). */
+    private String cuando(Evento evento, List<UUID> suyos) {
+        List<DiaEvento> proximos = proximos(evento, suyos);
         if (proximos.isEmpty()) {
             return "Fecha por confirmar";
         }
@@ -440,9 +443,25 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
                 .collect(Collectors.joining(" y "));
     }
 
-    private static String lugar(Evento evento) {
-        String donde = evento.getDireccion() != null ? evento.getDireccion() : evento.getSede();
-        return donde == null ? "" : "\n📍 " + donde;
+    /** Los días que quedan, de entre los suyos (o del evento entero si no se sabe cuáles). */
+    private List<DiaEvento> proximos(Evento evento, List<UUID> suyos) {
+        Instant ahora = reloj.instant();
+        return dias.findByEventoIdOrderByFechaAsc(evento.getId()).stream()
+                .filter(d -> suyos == null || suyos.isEmpty() || suyos.contains(d.getId()))
+                .filter(d -> d.finEn(evento.getZona()).isAfter(ahora))
+                .toList();
+    }
+
+    /**
+     * Dónde: el lugar de su primer día (el del día si tiene sede propia, si no el del evento). Con
+     * la dirección si la hay: es lo que sirve para llegar.
+     */
+    private String lugar(Evento evento, List<UUID> suyos) {
+        Lugar lugar = proximos(evento, suyos).stream().findFirst()
+                .map(d -> LugarDeDia.de(d, evento))
+                .orElseGet(() -> LugarDeDia.delEvento(evento));
+        String donde = lugar.texto();
+        return donde.isEmpty() ? "" : "\n📍 " + donde;
     }
 
     private static String cerrado(Evento evento) {

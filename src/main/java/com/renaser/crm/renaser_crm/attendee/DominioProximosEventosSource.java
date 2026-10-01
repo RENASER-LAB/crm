@@ -66,13 +66,17 @@ public class DominioProximosEventosSource implements ProximosEventosSource {
     }
 
     private static EventoProximo aProximo(Evento evento, List<DiaEvento> todos, Instant ahora) {
-        List<Dia> pendientes = todos.stream()
+        List<DiaEvento> porVenir = todos.stream()
                 .filter(d -> d.finEn(evento.getZona()).isAfter(ahora))
                 .sorted(Comparator.comparing(DiaEvento::getFecha).thenComparing(DiaEvento::getInicio))
+                .toList();
+        List<Dia> pendientes = porVenir.stream()
                 .map(d -> new Dia(d.getFecha(), d.getInicio(), d.getFin()))
                 .toList();
+        // Sin día concreto: la sede del evento o, si es solo un nombre, la del próximo día con la suya.
+        String sede = LugarDeDia.principal(evento, porVenir).sede();
         LocalDate ultimo = todos.stream().map(DiaEvento::getFecha).max(Comparator.naturalOrder()).orElse(null);
-        return new EventoProximo(evento.getId(), evento.getSlug(), evento.getNombre(), evento.getSede(),
+        return new EventoProximo(evento.getId(), evento.getSlug(), evento.getNombre(), sede,
                 evento.isInscripcionWhatsapp(), pendientes, ultimo, evento.isRespuestaIa());
     }
 }

@@ -11,6 +11,7 @@ import com.renaser.crm.renaser_crm.whatsapp.domain.EntradaWebhook;
 import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.MetaWebhookParser;
 import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.MetaWebhookPayload;
+import com.renaser.crm.renaser_crm.whatsapp.plantillas.GestionPlantillas;
 
 /**
  * Lo único que ocurre antes del ACK 200: parsear y persistir.
@@ -29,13 +30,15 @@ public class WebhookIngesta {
     private final MetaWebhookParser parser;
     private final InboxEscritor escritor;
     private final CanalMetricas metricas;
+    private final GestionPlantillas plantillas;
 
     public WebhookIngesta(ObjectMapper objectMapper, MetaWebhookParser parser,
-                          InboxEscritor escritor, CanalMetricas metricas) {
+                          InboxEscritor escritor, CanalMetricas metricas, GestionPlantillas plantillas) {
         this.objectMapper = objectMapper;
         this.parser = parser;
         this.escritor = escritor;
         this.metricas = metricas;
+        this.plantillas = plantillas;
     }
 
     /**
@@ -52,6 +55,8 @@ public class WebhookIngesta {
             log.warn("whatsapp.inbound.payload_invalido motivo={}", e.getOriginalMessage());
             return 0;
         }
+
+        actualizarPlantillas(payload);
 
         EntradaWebhook.Lote lote = parser.parsear(payload);
         if (lote.estaVacio()) {
@@ -73,6 +78,36 @@ public class WebhookIngesta {
             }
         }
         return nuevas;
+    }
+
+    /**
+     * {@code message_template_status_update}: una actualización de estado, sin persona detrás. No
+     * pasa por el inbox: es una sola escritura idempotente (repetirla deja el mismo estado), así que se
+     * aplica aquí. Si falla, no tumba el resto del lote: la sincronización la recogerá.
+     */
+    private void actualizarPlantillas(MetaWebhookPayload payload) {
+        if (payload == null || payload.entry() == null) {
+            return;
+        }
+        for (MetaWebhookPayload.Entry entry : payload.entry()) {
+            if (entry == null || entry.changes() == null) {
+                continue;
+            }
+            for (MetaWebhookPayload.Change change : entry.changes()) {
+                if (change == null || change.value() == null
+                        || !"message_template_status_update".equals(change.field())) {
+                    continue;
+                }
+                MetaWebhookPayload.Value v = change.value();
+                try {
+                    plantillas.aplicarEstado(v.messageTemplateId(), v.messageTemplateName(),
+                            v.messageTemplateLanguage(), v.event(), v.reason());
+                } catch (RuntimeException e) {
+                    log.warn("whatsapp.webhook.plantilla_no_aplicada nombre={} tipo={}",
+                            v.messageTemplateName(), e.getClass().getSimpleName());
+                }
+            }
+        }
     }
 
     /**

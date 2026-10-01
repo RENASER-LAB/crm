@@ -10,6 +10,7 @@ import com.renaser.crm.renaser_crm.campanas.revision.PropuestasDeArreglo;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -26,7 +27,17 @@ public class ConsultasCampanas {
 
     public record CampanaVista(UUID id, UUID eventoId, UUID diaEventoId, String nombre, String codigo, String estado,
                                boolean rutaActiva, int rutaRespuestas, boolean inscripcionWhatsappDelEvento,
-                               String saludoWa, List<VarianteResumen> variantes) {
+                               String saludoWa, List<VarianteResumen> variantes, List<DiaCampanaVista> dias) {
+    }
+
+    /**
+     * Un día de la campaña (V18). {@code sede}, {@code direccion} y {@code mapsUrl} son los propios
+     * del día tal como se cargaron: {@code null} si es en el lugar del evento.
+     */
+    public record DiaCampanaVista(UUID id, LocalDate fecha,
+                                  @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime inicio,
+                                  @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime fin,
+                                  String sede, String direccion, String mapsUrl, long inscritos) {
     }
 
     public record VarianteResumen(UUID id, String nombre, String codigo, String estado, String etiqueta,
@@ -72,10 +83,12 @@ public class ConsultasCampanas {
     private final ConfigDelRegistro registro;
     private final JdbcClient jdbc;
     private final PropuestasDeArreglo propuestas;
+    private final DiasDeCampana diasDeCampana;
 
     public ConsultasCampanas(CampanaRepository campanas, VarianteRepository variantes, Situaciones situaciones,
                              EventosDeCampanas eventos, ConfigDelRegistro registro, JdbcClient jdbc,
-                             PropuestasDeArreglo propuestas) {
+                             PropuestasDeArreglo propuestas, DiasDeCampana diasDeCampana) {
+        this.diasDeCampana = diasDeCampana;
         this.campanas = campanas;
         this.variantes = variantes;
         this.situaciones = situaciones;
@@ -132,7 +145,16 @@ public class ConsultasCampanas {
                 .toList();
         return new CampanaVista(c.getId(), c.getEventoId(), c.getDiaEventoId(), c.getNombre(), c.getCodigo(),
                 c.getEstado().name(), c.isRutaActiva(), rutaRespuestas(c.getId()), inscripcionWa, c.getSaludoWa(),
-                suyas);
+                suyas, dias(c.getId()));
+    }
+
+    private List<DiaCampanaVista> dias(UUID campanaId) {
+        return diasDeCampana.de(campanaId).stream()
+                .map(d -> new DiaCampanaVista(d.getId(), d.getFecha(), d.getInicio(), d.getFin(), d.getSede(),
+                        d.getDireccion(), d.getMapsUrl(),
+                        jdbc.sql("select count(*) from crm.inscripcion_dia where dia_evento_id = :d")
+                                .param("d", d.getId()).query(Long.class).single()))
+                .toList();
     }
 
     /** Las respuestas del bot de su ruta (V17: {@code bot_respuesta.campana_id}). Las gestiona el módulo del bot. */

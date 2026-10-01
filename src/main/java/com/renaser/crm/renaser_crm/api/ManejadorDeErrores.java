@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.api;
 
 import com.renaser.crm.renaser_crm.api.dto.ErrorCodeResponse;
 import com.renaser.crm.renaser_crm.intake.IntakeRechazadoException;
+import com.renaser.crm.renaser_crm.shared.DatoNoProcesableException;
 import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.TelefonoInvalidoException;
@@ -57,6 +58,12 @@ public class ManejadorDeErrores {
     @ExceptionHandler(OperacionNoPermitidaException.class)
     public ProblemDetail noPermitida(OperacionNoPermitidaException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+    }
+
+    /** {@code 422}: se entiende, pero incumple una regla (p. ej. una plantilla que Meta rechazaría). */
+    @ExceptionHandler(DatoNoProcesableException.class)
+    public ProblemDetail noProcesable(DatoNoProcesableException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
     }
 
     @ExceptionHandler(RecursoNoEncontradoException.class)

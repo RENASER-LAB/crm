@@ -104,7 +104,9 @@ class ChatbotNodes:
         c, ctx = _clasificacion(state), _ctx(state)
         pasado = responses.evento_pasado(ctx, self.deps.hoy())
         if c.intencion is Intencion.SALUDO:
-            return {"notas": [], "resultado": _resultado(c.intencion, responses.saludo(ctx, pasado), [], c.confianza)}
+            # «gracias», «ok, chau»: se despide, no se le vuelve a ofrecer el menú.
+            texto = responses.despedida(ctx) if responses.es_cierre(state["mensaje"]) else responses.saludo(ctx, pasado)
+            return {"notas": [], "resultado": _resultado(c.intencion, texto, [], c.confianza)}
         # Dar la dirección de un evento que ya pasó es mandar a alguien a un sitio donde no hay
         # nada: se dice que pasó, sin dirección ni horario.
         if pasado:
@@ -114,7 +116,7 @@ class ChatbotNodes:
             Intencion.CONSULTAR_UBICACION: responses.ubicacion,
             Intencion.CONSULTAR_HORARIO: responses.horario,
         }
-        texto = plantilla[c.intencion](ctx, notas)
+        texto = responses.con_seguimiento(plantilla[c.intencion](ctx, notas), c.intencion, state["mensaje"])
         return {"notas": notas, "resultado": _resultado(c.intencion, texto, [], c.confianza)}
 
     def _notas(self, ctx: Contexto, intencion: Intencion) -> list[str]:
@@ -137,19 +139,23 @@ class ChatbotNodes:
             ids = [d.id for d in ctx.dias if d.id and d.id in c.dias_elegidos]
             if not ids:  # no entendimos qué días: preguntamos con las opciones reales
                 return {"resultado": _resultado(c.intencion, responses.preguntar_dias(ctx), [], c.confianza)}
-            return {"resultado": _resultado(c.intencion, responses.dias_elegidos(ctx, ids), [Accion(tipo=tipo, dias=ids)], c.confianza)}
+            texto = responses.con_seguimiento(responses.dias_elegidos(ctx, ids), c.intencion, state["mensaje"])
+            return {"resultado": _resultado(c.intencion, texto, [Accion(tipo=tipo, dias=ids)], c.confianza)}
         plantilla = {
             TipoAccion.CONFIRMAR_ASISTENCIA: responses.confirmar,
             TipoAccion.CANCELAR_ASISTENCIA: responses.cancelar,
             TipoAccion.REENVIAR_QR: responses.reenviar_qr,
             TipoAccion.SOLICITAR_BAJA: responses.baja,
         }
-        return {"resultado": _resultado(c.intencion, plantilla[tipo](ctx), [Accion(tipo=tipo)], c.confianza)}
+        # La baja no lleva seguimiento (no está en la tabla): quien se va no recibe más preguntas.
+        texto = responses.con_seguimiento(plantilla[tipo](ctx), c.intencion, state["mensaje"])
+        return {"resultado": _resultado(c.intencion, texto, [Accion(tipo=tipo)], c.confianza)}
 
     # 3c -----------------------------------------------------------------
     def feedback(self, state: ChatState) -> dict:
         c, ctx = _clasificacion(state), _ctx(state)
-        return {"resultado": _resultado(c.intencion, responses.gracias_feedback(ctx), [], c.confianza)}
+        texto = responses.con_seguimiento(responses.gracias_feedback(ctx), c.intencion, state["mensaje"])
+        return {"resultado": _resultado(c.intencion, texto, [], c.confianza)}
 
     # 3d -----------------------------------------------------------------
     def handoff(self, state: ChatState) -> dict:

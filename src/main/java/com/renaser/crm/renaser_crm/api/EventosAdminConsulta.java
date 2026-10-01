@@ -88,7 +88,8 @@ public class EventosAdminConsulta {
                         evento.getLat(), evento.getLng()),
                 dias.findByEventoIdOrderByFechaAsc(eventoId).stream()
                         .map(d -> new EventoDetalle.Dia(d.getId(), d.getFecha(), d.getInicio(), d.getFin(),
-                                gestion.inscritos(d.getId())))
+                                gestion.inscritos(d.getId()), d.getSede(), d.getDireccion(), d.getMapsUrl(),
+                                d.getLat(), d.getLng(), d.tieneLugarPropio()))
                         .toList(),
                 new EventoDetalle.Mensajeria(config.recordatoriosMin(), config.qrMin(),
                         config.encuestaPostMin(), config.topeMensajesDia(), config.cierreRegistroMin(),

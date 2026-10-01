@@ -17,6 +17,7 @@ import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo;
 import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo.BotonSugerido;
 import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo.MensajeHilo;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
+import com.renaser.crm.renaser_crm.shared.ports.MensajeLibre;
 
 /**
  * Agente falso de la hora 0. Devuelve exactamente lo que fija
@@ -81,6 +82,16 @@ public class FakeAgentClient implements AgentClient {
         log.info("[FAKE AGENT] redacción de prueba");
         return Optional.of(new AsistenteEquipo.RespuestaRedactada(titulo, disparadores(descripcion),
                 cortar(texto, AsistenteEquipo.MAX_TEXTO), botones));
+    }
+
+    /**
+     * Sin modelo no se redacta nada: vacío, y la agenda manda su texto de respaldo (determinista,
+     * con los mismos datos). Así en local se prueba el camino libre sin clave ni créditos.
+     */
+    @Override
+    public Optional<MensajeLibre.Resultado> redactarMensaje(MensajeLibre.Peticion peticion) {
+        log.info("[FAKE AGENT] redactar-mensaje {} -> sin texto (respaldo)", peticion.tipo());
+        return Optional.empty();
     }
 
     /** Las primeras palabras largas de la descripción, en minúsculas y sin tildes; si faltan, relleno. */

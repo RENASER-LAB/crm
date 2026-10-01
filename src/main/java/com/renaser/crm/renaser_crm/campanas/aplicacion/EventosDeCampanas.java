@@ -1,6 +1,10 @@
 package com.renaser.crm.renaser_crm.campanas.aplicacion;
 
+import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
+import com.renaser.crm.renaser_crm.attendee.LugarDeDia;
+import com.renaser.crm.renaser_crm.shared.ports.Lugar;
+import java.util.List;
 import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
@@ -24,9 +28,16 @@ public class EventosDeCampanas {
     @Transactional(readOnly = true)
     public DatosEvento datos(UUID eventoId) {
         Evento e = evento(eventoId);
-        return new DatosEvento(e.getId(), e.getSlug(), e.getNombre(), e.getSede(), e.getDireccion(), e.getZona(),
-                dias.findByEventoIdOrderByFechaAsc(eventoId).stream()
-                        .map(d -> new DatosEvento.Dia(d.getId(), d.getFecha(), d.getInicio(), d.getFin()))
+        List<DiaEvento> suyos = dias.findByEventoIdOrderByFechaAsc(eventoId);
+        // Un evento que es solo un nombre se revisa contra la sede de su primer día con lugar.
+        Lugar lugar = LugarDeDia.principal(e, suyos);
+        return new DatosEvento(e.getId(), e.getSlug(), e.getNombre(), lugar.sede(), lugar.direccion(), e.getZona(),
+                suyos.stream()
+                        .map(d -> {
+                            Lugar delDia = LugarDeDia.de(d, e);
+                            return new DatosEvento.Dia(d.getId(), d.getFecha(), d.getInicio(), d.getFin(),
+                                    delDia.sede(), delDia.direccion());
+                        })
                         .toList());
     }
 

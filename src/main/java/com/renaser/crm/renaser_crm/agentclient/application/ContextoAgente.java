@@ -36,7 +36,10 @@ public final class ContextoAgente {
                                          EventoInfoSource.InfoEvento info) {
         List<AgentRequest.DiaCtx> dias = contexto.dias() == null ? List.of()
                 : contexto.dias().stream()
-                        .map(d -> new AgentRequest.DiaCtx(d.id(), d.fecha(), d.inicio(), d.fin()))
+                        .map(d -> new AgentRequest.DiaCtx(d.id(), d.fecha(), d.inicio(), d.fin(),
+                                d.lugar() == null ? null : d.lugar().sede(),
+                                d.lugar() == null ? null : d.lugar().direccion(),
+                                d.lugar() == null ? null : d.lugar().mapsUrl()))
                         .toList();
 
         AgentRequest.InscripcionCtx inscripcion = contexto.inscripcion() == null

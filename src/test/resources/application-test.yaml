@@ -39,6 +39,10 @@ renaser:
     enabled: false
   noshow:
     cron: "-"
+  plantillas:
+    # Los tests sincronizan cuando les toca; el fake aprueba en la primera lectura.
+    seguimiento-cron: "-"
+    fake-espera-ms: 0
   inscripcion-chat:
     # Los tests llaman a RecordatorioInscripcion.ejecutar() cuando les toca.
     recordatorio-cron: "-"

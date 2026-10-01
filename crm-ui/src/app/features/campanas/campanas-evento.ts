@@ -1,46 +1,59 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   Campana,
   CampanaGuardar,
   CampanasApi,
+  DiaCampana,
   errorDeArchivo,
   errorDeSubida,
   nombreDesdeArchivo,
   tonoDeEtiqueta,
 } from '../../core/campanas/campanas-api';
-import { DiaDetalle, EventoDetalle, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
+import { EventoDetalle, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
 import { formatoDia } from '../../shared/fechas';
+import { CampanaForm, FormularioCampana, cuerpoDe, diasSinCambios, formularioDe, sedesDistintas } from './campana-form';
 import { EmbudoCampanaVista } from './embudo-campana';
 import { EnlaceWhatsApp } from './enlace-whatsapp';
 
-interface EdicionCampana {
-  id: string;
-  nombre: string;
-  diaEventoId: string;
-}
-
-/** Los errores del servidor al crear o editar una campaña, en claro. */
+/**
+ * Los errores del servidor al crear o editar una campaña, en claro. Si el servidor explica el
+ * conflicto (p. ej. «esa fecha tiene inscritos»), manda su texto.
+ */
 export function errorDeCampana(e: unknown, respaldo: string): string {
   if (e instanceof HttpErrorResponse) {
+    const detalle = (e.error as { detail?: unknown } | null)?.detail;
+    if (typeof detalle === 'string' && detalle.trim()) return detalle;
     if (e.status === 409) return 'Ya hay una campaña con ese nombre en este evento.';
     if (e.status === 422) return 'Ese día no es de este evento.';
   }
   return errorLegible(e, respaldo);
 }
 
+/** «jue, 2 oct · 17:00–20:00». */
+export function fechaDeCampana(d: Pick<DiaCampana, 'fecha' | 'inicio' | 'fin'>): string {
+  return `${formatoDia(d.fecha)} · ${d.inicio.slice(0, 5)}–${d.fin.slice(0, 5)}`;
+}
+
+/** «Hotel Libertador · Calle Bolívar 105», o `null` si la campaña no dice dónde. */
+export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direccion'>[]): string | null {
+  const d = dias.find((x) => x.sede?.trim() || x.direccion?.trim());
+  if (!d) return null;
+  return [d.sede?.trim(), d.direccion?.trim()].filter(Boolean).join(' · ');
+}
+
 /**
  * `/eventos/:id/campanas`: la pestaña «Campañas» del evento.
  *
- * Un evento tiene N campañas (en RENASER WEEK, una por día) y cada campaña, sus variantes: una
- * landing por anuncio. Desde aquí se crean, se atan a un día, se archivan, se copia el enlace de
+ * Un evento tiene N campañas y cada campaña, sus fechas (con horario y sede) y sus variantes: una
+ * landing por anuncio. Desde aquí se crean con sus fechas, se archivan, se copia el enlace de
  * WhatsApp con su código y se ven los resultados. Cada variante abre su detalle (subir HTML, vista
  * previa, revisión y aprobación).
  */
 @Component({
   selector: 'app-campanas-evento',
-  imports: [RouterLink, EnlaceWhatsApp, EmbudoCampanaVista],
+  imports: [RouterLink, EnlaceWhatsApp, EmbudoCampanaVista, CampanaForm],
   template: `
     <header class="page-head">
       <a class="volver" [routerLink]="['/eventos', eventoId]" aria-label="Volver al evento">‹</a>
@@ -70,21 +83,10 @@ export function errorDeCampana(e: unknown, respaldo: string): string {
 
       <section class="card seccion" aria-labelledby="t-nueva">
         <h2 id="t-nueva">Nueva campaña</h2>
-        <p class="ayuda">Una campaña por día o por público (ej.: «Riqueza · Mié 16»). Dentro, una variante por landing.</p>
-        <form class="fila" (submit)="$event.preventDefault(); crear()">
-          <label class="campo">
-            <span class="etiqueta">Nombre</span>
-            <input [value]="nuevoNombre()" (input)="nuevoNombre.set(valor($event))" maxlength="120" placeholder="Ej.: Riqueza · Mié 16" />
-          </label>
-          <label class="campo">
-            <span class="etiqueta">Día del evento</span>
-            <select (change)="nuevoDia.set(valor($event))">
-              <option value="" [selected]="!nuevoDia()">Todo el evento</option>
-              @for (d of dias(); track d.id) { <option [value]="d.id" [selected]="d.id === nuevoDia()">{{ dia(d) }}</option> }
-            </select>
-          </label>
-          <button type="submit" class="primary" [disabled]="!nuevoNombre().trim() || ocupado()">Crear campaña</button>
-        </form>
+        <p class="ayuda">Cada campaña tiene sus fechas, su horario y su sede: los recordatorios de WhatsApp los
+          mencionan. Dentro, una variante por landing.</p>
+        <app-campana-form #nueva textoGuardar="Crear campaña" etiqueta="Nueva campaña" [ocupado]="ocupado()"
+                          (guardar)="crear($event)" />
       </section>
 
       <p class="mensaje" aria-live="polite">@if (aviso(); as a) { <span [class.error]="a.malo">{{ a.texto }}</span> }</p>
@@ -92,27 +94,13 @@ export function errorDeCampana(e: unknown, respaldo: string): string {
       @for (c of activas(); track c.id) {
         <section class="card seccion campana" [attr.aria-label]="c.nombre">
           @if (edicion()?.id === c.id) {
-            <form class="fila" (submit)="$event.preventDefault(); guardarEdicion(c)">
-              <label class="campo">
-                <span class="etiqueta">Nombre</span>
-                <input [value]="edicion()!.nombre" (input)="editar('nombre', valor($event))" maxlength="120" />
-              </label>
-              <label class="campo">
-                <span class="etiqueta">Día del evento</span>
-                <select (change)="editar('diaEventoId', valor($event))">
-                  <option value="" [selected]="!edicion()!.diaEventoId">Todo el evento</option>
-                  @for (d of dias(); track d.id) { <option [value]="d.id" [selected]="d.id === edicion()!.diaEventoId">{{ dia(d) }}</option> }
-                </select>
-              </label>
-              <span class="acciones">
-                <button type="submit" class="primary" [disabled]="!edicion()!.nombre.trim() || ocupado()">Guardar</button>
-                <button type="button" class="enlace" (click)="edicion.set(null)">Cancelar</button>
-              </span>
-            </form>
+            <h2 class="sr-only">Editar «{{ c.nombre }}»</h2>
+            <app-campana-form [inicial]="edicion()!.formulario" [etiqueta]="'Editar ' + c.nombre" [ocupado]="ocupado()"
+                              [conCancelar]="true" [avisoSedes]="edicion()!.sedesDistintas"
+                              (guardar)="guardarEdicion(c, $event)" (cancelar)="edicion.set(null)" />
           } @else {
             <div class="cabecera">
               <h2>{{ c.nombre }}</h2>
-              <span class="estado">{{ c.diaEventoId ? diaDeId(c.diaEventoId) : 'Todo el evento' }}</span>
               <a class="estado ruta" [attr.data-tono]="c.rutaActiva ? 'ok' : null"
                  routerLink="/bot" [queryParams]="{ evento: c.eventoId, campana: c.id }">
                 Ruta del bot: {{ c.rutaActiva ? 'activa' : 'la del evento' }}</a>
@@ -128,6 +116,29 @@ export function errorDeCampana(e: unknown, respaldo: string): string {
                 }
               </span>
             </div>
+            <!-- Cuándo y dónde: lo que dicen los recordatorios de WhatsApp de esta campaña. -->
+            @if (c.dias?.length) {
+              <div class="agenda">
+                <ul class="fechas-campana" aria-label="Fechas de la campaña">
+                  @for (d of diasDe(c); track d.id) {
+                    <li>
+                      <span class="num">{{ fecha(d) }}</span>
+                      @if (d.inscritos > 0) { <span class="muted num inscritos">{{ d.inscritos }} inscritos</span> }
+                    </li>
+                  }
+                </ul>
+                <p class="lugar">
+                  <span aria-hidden="true">📍</span>
+                  @if (lugar(c); as l) { <span>{{ l }}</span> } @else { <span class="muted">Lugar por defecto del evento</span> }
+                  @if (mapa(c); as m) { <a [href]="m" target="_blank" rel="noopener">Ver en Google Maps ↗</a> }
+                </p>
+              </div>
+            } @else {
+              <p class="agenda sin-fechas muted">
+                {{ c.diaEventoId ? diaDeId(c.diaEventoId) + ' (día del evento)' : 'Sin fechas todavía.' }}
+                <button type="button" class="enlace" (click)="empezarEdicion(c)">Ponerle fechas y sede</button>
+              </p>
+            }
           }
 
           <!-- El camino corto: elegir el HTML y ver la vista previa. La variante se crea sola con el
@@ -203,6 +214,17 @@ export function errorDeCampana(e: unknown, respaldo: string): string {
     .campana .cabecera { justify-content: flex-start; }
     .campana .cabecera .acciones { margin-left: auto; }
     .ruta { text-decoration: none; }
+    .agenda { display: flex; flex-direction: column; gap: var(--e-1); font-size: 0.875rem; }
+    .fechas-campana { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-2); }
+    .fechas-campana li {
+      display: inline-flex; align-items: baseline; gap: var(--e-2);
+      padding: 0.15rem 0.6rem; border-radius: var(--r-sm); background: var(--superficie-2); border: 1px solid var(--borde);
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    .inscritos { font-size: 0.75rem; }
+    .lugar { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-2); color: var(--texto-sec); }
+    .lugar a { font-size: 0.8125rem; }
+    .sin-fechas { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-2); }
     .subir-rapido {
       position: relative; display: flex; align-items: center; gap: var(--e-3); margin: var(--e-3) 0;
       padding: var(--e-4); border: 2px dashed var(--c-300); border-radius: var(--r-md); cursor: pointer;
@@ -239,10 +261,9 @@ export class CampanasEvento {
   protected readonly ocupado = signal(false);
   protected readonly aviso = signal<{ texto: string; malo: boolean } | null>(null);
 
-  protected readonly nuevoNombre = signal('');
-  protected readonly nuevoDia = signal('');
   protected readonly nuevaVariante = signal<Record<string, string>>({});
-  protected readonly edicion = signal<EdicionCampana | null>(null);
+  protected readonly edicion = signal<{ id: string; formulario: FormularioCampana; sedesDistintas: boolean } | null>(null);
+  private readonly formNueva = viewChild<CampanaForm>('nueva');
   protected readonly confirmandoArchivar = signal<string | null>(null);
   /** Campañas con «Enlace de WhatsApp y resultados» abierto: el embudo se pide solo al abrirlo. */
   protected readonly abiertas = signal<Set<string>>(new Set());
@@ -260,8 +281,20 @@ export class CampanasEvento {
     return (e.target as HTMLInputElement).value;
   }
 
-  protected dia(d: Pick<DiaDetalle, 'fecha' | 'inicio'>): string {
-    return `${formatoDia(d.fecha)} · ${d.inicio}`;
+  protected diasDe(c: Campana): DiaCampana[] {
+    return [...(c.dias ?? [])].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.inicio.localeCompare(b.inicio));
+  }
+
+  protected fecha(d: DiaCampana): string {
+    return fechaDeCampana(d);
+  }
+
+  protected lugar(c: Campana): string | null {
+    return lugarDeCampana(c.dias ?? []);
+  }
+
+  protected mapa(c: Campana): string | null {
+    return (c.dias ?? []).find((d) => d.mapsUrl?.trim())?.mapsUrl ?? null;
   }
 
   protected diaDeId(id: string): string {
@@ -287,35 +320,33 @@ export class CampanasEvento {
     });
   }
 
-  protected async crear(): Promise<void> {
-    const nombre = this.nuevoNombre().trim();
-    if (!nombre) return;
+  protected async crear(f: FormularioCampana): Promise<void> {
     await this.hacer(async () => {
-      const c = await this.api.crear(this.eventoId, { nombre, diaEventoId: this.nuevoDia() || null, saludoWa: null });
+      const c = await this.api.crear(this.eventoId, cuerpoDe(f, { saludoWa: null }));
       this.campanas.update((l) => [...l, { ...c, variantes: c.variantes ?? [] }]);
-      this.nuevoNombre.set('');
-      this.nuevoDia.set('');
+      this.formNueva()?.reiniciar();
+      await this.refrescarEvento();
       return `Campaña «${c.nombre}» creada. Añádele sus variantes.`;
     }, 'No se pudo crear la campaña.');
   }
 
   protected empezarEdicion(c: Campana): void {
-    this.edicion.set({ id: c.id, nombre: c.nombre, diaEventoId: c.diaEventoId ?? '' });
+    this.edicion.set({ id: c.id, formulario: formularioDe(c, this.evento()?.dias ?? []), sedesDistintas: sedesDistintas(c) });
   }
 
-  protected editar(campo: 'nombre' | 'diaEventoId', valor: string): void {
-    this.edicion.update((e) => (e ? { ...e, [campo]: valor } : e));
+  protected async guardarEdicion(c: Campana, f: FormularioCampana): Promise<void> {
+    const ok = await this.guardarCampana(c, cuerpoDe(f, { saludoWa: c.saludoWa, diaEventoId: c.diaEventoId }), 'Campaña guardada.');
+    if (ok) {
+      this.edicion.set(null);
+      await this.refrescarEvento();
+    }
   }
 
-  protected async guardarEdicion(c: Campana): Promise<void> {
-    const e = this.edicion();
-    if (!e) return;
-    await this.guardarCampana(c, { nombre: e.nombre.trim(), diaEventoId: e.diaEventoId || null, saludoWa: c.saludoWa }, 'Campaña guardada.');
-    this.edicion.set(null);
-  }
-
-  protected guardarSaludo(c: Campana, saludoWa: string | null): Promise<void> {
-    return this.guardarCampana(c, { nombre: c.nombre, diaEventoId: c.diaEventoId, saludoWa }, 'Saludo guardado.');
+  /** Solo cambia el saludo: las fechas van tal cual (o no van, si la campaña no tiene). */
+  protected async guardarSaludo(c: Campana, saludoWa: string | null): Promise<void> {
+    const cuerpo: CampanaGuardar = { nombre: c.nombre, diaEventoId: c.diaEventoId, saludoWa };
+    if (c.dias?.length) cuerpo.dias = diasSinCambios(c.dias);
+    await this.guardarCampana(c, cuerpo, 'Saludo guardado.');
   }
 
   protected async archivar(c: Campana): Promise<void> {
@@ -372,22 +403,34 @@ export class CampanasEvento {
     }, 'No se pudo crear la variante.');
   }
 
-  private async guardarCampana(c: Campana, cuerpo: CampanaGuardar, ok: string): Promise<void> {
-    await this.hacer(async () => {
+  private async guardarCampana(c: Campana, cuerpo: CampanaGuardar, ok: string): Promise<boolean> {
+    return this.hacer(async () => {
       const guardada = await this.api.editar(c.id, cuerpo);
       this.campanas.update((l) => l.map((x) => (x.id === c.id ? { ...x, ...guardada, variantes: guardada.variantes ?? x.variantes } : x)));
       return ok;
     }, 'No se pudo guardar la campaña.');
   }
 
-  private async hacer(op: () => Promise<string>, respaldo: string): Promise<void> {
+  /** Hace la operación y avisa del resultado. Devuelve si salió bien. */
+  private async hacer(op: () => Promise<string>, respaldo: string): Promise<boolean> {
     this.ocupado.set(true);
     try {
       this.aviso.set({ texto: await op(), malo: false });
+      return true;
     } catch (e) {
       this.aviso.set({ texto: errorDeCampana(e, respaldo), malo: true });
+      return false;
     } finally {
       this.ocupado.set(false);
+    }
+  }
+
+  /** Los días del evento cambian al guardar una campaña: se vuelven a pedir sin molestar. */
+  private async refrescarEvento(): Promise<void> {
+    try {
+      this.evento.set(await this.gestion.detalle(this.eventoId));
+    } catch {
+      // No es grave: solo sirve para resolver los días de campañas antiguas.
     }
   }
 
