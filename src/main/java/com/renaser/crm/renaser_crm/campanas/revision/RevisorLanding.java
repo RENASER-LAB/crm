@@ -178,7 +178,7 @@ public class RevisorLanding {
         Version version = versiones.findById(revision.get().getVersionId()).orElseThrow();
         Variante variante = variantes.findById(version.getVarianteId()).orElseThrow();
         Campana campana = campanas.findById(variante.getCampanaId()).orElseThrow();
-        return new Contexto(version, eventos.datos(campana.getEventoId()).conDiaCampana(campana.getDiaEventoId()));
+        return new Contexto(version, eventos.datos(campana));
     }
 
     private List<HallazgoPropuesto> deterministas(LandingLeida landing, DatosEvento evento) {

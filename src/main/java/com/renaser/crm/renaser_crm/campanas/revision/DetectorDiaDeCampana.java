@@ -45,7 +45,7 @@ public class DetectorDiaDeCampana implements DetectorIncongruencias {
         List<HallazgoPropuesto> salida = new ArrayList<>();
 
         boolean mencionado = landing.fragmentos().stream()
-                .anyMatch(f -> fechas.diasMencionados(f.texto(), evento).contains(suyo));
+                .anyMatch(f -> fechas.diasMencionados(f.texto(), evento).stream().anyMatch(evento::esDeLaCampana));
         if (!mencionado) {
             salida.add(new HallazgoPropuesto(Tipo.DIA_DE_CAMPANA_AUSENTE, Severidad.BLOQUEANTE, Origen.DETERMINISTA,
                     "(la landing no menciona el " + nombreDia + ")",
@@ -54,7 +54,7 @@ public class DetectorDiaDeCampana implements DetectorIncongruencias {
         }
 
         List<String> otras = landing.opciones().stream()
-                .filter(o -> fechas.diaDeOpcion(o, evento).filter(d -> !d.equals(suyo)).isPresent())
+                .filter(o -> fechas.diaDeOpcion(o, evento).filter(d -> !evento.esDeLaCampana(d)).isPresent())
                 .toList();
         if (!otras.isEmpty()) {
             salida.add(new HallazgoPropuesto(Tipo.OFRECE_OTROS_DIAS, Severidad.AVISO, Origen.DETERMINISTA,

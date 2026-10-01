@@ -181,7 +181,7 @@ public class Aprobacion {
             Campana campana = campanas.findById(variante.getCampanaId()).orElseThrow();
             Version version = versiones.findByVarianteIdAndNumero(varianteId, variante.getVersionAprobada()).orElseThrow();
             return new Preparado(version, variante, campana,
-                    eventos.datos(campana.getEventoId()).conDiaCampana(campana.getDiaEventoId()),
+                    eventos.datos(campana),
                     json.mapeo(variante.getMapeoAprobado() != null ? variante.getMapeoAprobado()
                             : variante.getMapeo()));
         });

@@ -135,7 +135,7 @@ public class ConsultasCampanas {
     }
 
     private CampanaVista vista(Campana c, DatosEvento evento, boolean inscripcionWa) {
-        DatosEvento suyo = evento.conDiaCampana(c.getDiaEventoId());
+        DatosEvento suyo = evento.conDiasCampana(c.getDiaEventoId(), eventos.diasDe(c));
         List<VarianteResumen> suyas = variantes.findByCampanaIdOrderByCreadoEnAsc(c.getId()).stream()
                 .map(v -> {
                     Situaciones.Situacion s = situaciones.de(v, c, suyo);

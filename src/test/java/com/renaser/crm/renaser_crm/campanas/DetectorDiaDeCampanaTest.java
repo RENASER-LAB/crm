@@ -10,6 +10,7 @@ import com.renaser.crm.renaser_crm.campanas.revision.DetectorFechas;
 import com.renaser.crm.renaser_crm.campanas.revision.HallazgoPropuesto;
 import com.renaser.crm.renaser_crm.campanas.revision.LectorLanding;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +37,31 @@ class DetectorDiaDeCampanaTest {
             assertThat(x.tipo()).isEqualTo(Tipo.OFRECE_OTROS_DIAS);
             assertThat(x.severidad()).isEqualTo(Severidad.AVISO);
             assertThat(x.fragmento()).contains("Jueves 17", "Viernes 18", "Sábado 19").doesNotContain("Miércoles 16");
+        });
+    }
+
+    @Test
+    @DisplayName("campaña con varias fechas (16 a 19): el selector con esas fechas no es «otros días»")
+    void campanaDeVariasFechas() {
+        DatosEvento week = Fixtures.renaserWeek();
+        DatosEvento campana = week.conDiasCampana(week.dias().getFirst().id(),
+                Set.copyOf(week.dias().stream().map(DatosEvento.Dia::id).toList()));
+
+        assertThat(revisar(Fixtures.landing("v8-hero.html"), campana)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("campaña del 17 y 18: menciona solo el 18 y no bloquea; ofrecer el 16 y el 19 sí avisa")
+    void otraFechaDeLaCampanaCuentaComoMencionada() {
+        DatosEvento week = Fixtures.renaserWeek();
+        DatosEvento campana = week.conDiasCampana(week.dias().get(1).id(),
+                Set.of(week.dias().get(1).id(), week.dias().get(2).id()));
+        String html = "<html><body><h1>Viernes 18</h1><form><select id=\"session\">"
+                + "<option>Miércoles 16</option><option>Viernes 18</option><option>Sábado 19</option></select></form></body></html>";
+
+        assertThat(revisar(html, campana)).singleElement().satisfies(x -> {
+            assertThat(x.tipo()).isEqualTo(Tipo.OFRECE_OTROS_DIAS);
+            assertThat(x.fragmento()).contains("Miércoles 16", "Sábado 19").doesNotContain("Viernes 18");
         });
     }
 

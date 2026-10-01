@@ -169,7 +169,7 @@ public class Situaciones {
     @Transactional(readOnly = true)
     public Situacion de(Variante variante) {
         Campana campana = campanas.findById(variante.getCampanaId()).orElseThrow();
-        return de(variante, campana, eventos.datos(campana.getEventoId()).conDiaCampana(campana.getDiaEventoId()));
+        return de(variante, campana, eventos.datos(campana));
     }
 
     /** Con el evento ya leído: el listado de un evento lo lee una vez para todas sus variantes. */

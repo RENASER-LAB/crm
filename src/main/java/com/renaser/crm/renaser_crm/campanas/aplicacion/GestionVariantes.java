@@ -221,7 +221,7 @@ public class GestionVariantes {
         Campana campana = campanas.findById(variante.getCampanaId()).orElseThrow();
         Version version = versiones.findByVarianteIdAndNumero(varianteId, numero)
                 .orElseThrow(() -> new RecursoNoEncontradoException("La variante no tiene la v" + numero));
-        DatosEvento evento = eventos.datos(campana.getEventoId()).conDiaCampana(campana.getDiaEventoId());
+        DatosEvento evento = eventos.datos(campana);
         String html = new String(almacen.leer(version.getClaveObjeto()), StandardCharsets.UTF_8);
         return montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.VISTA_PREVIA,
                 Sesiones.de(json.textos(version.getOpciones()), json.mapeo(variante.getMapeo()), evento, false),
@@ -245,7 +245,7 @@ public class GestionVariantes {
     }
 
     private UUID abrirRevision(Variante variante, Campana campana, Version version) {
-        DatosEvento evento = eventos.datos(campana.getEventoId()).conDiaCampana(campana.getDiaEventoId());
+        DatosEvento evento = eventos.datos(campana);
         Revision revision = revisiones.save(new Revision(Uuid7.nuevo(reloj), version.getId(),
                 HuellaEvento.de(evento), reloj.instant()));
         publicador.publishEvent(new VersionPorRevisar(variante.getId(), revision.getId()));
@@ -278,7 +278,7 @@ public class GestionVariantes {
             throw new ArchivoRechazadoException("El archivo está vacío", false);
         }
         if (contenido.length > propiedades.maxBytes()) {
-            throw new ArchivoRechazadoException("El HTML pesa " + contenido.length / 1024 + " KB y el máximo es "
+            throw new ArchivoRechazadoException("El HTML pesa " + (contenido.length + 1023) / 1024 + " KB y el máximo es "
                     + propiedades.maxBytes() / 1024 + " KB", true);
         }
         String nombre = nombreArchivo == null ? "" : nombreArchivo.toLowerCase(Locale.ROOT);

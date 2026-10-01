@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Comparator;
+import java.util.UUID;
 import java.util.HexFormat;
 
 /**
@@ -30,6 +31,7 @@ public final class HuellaEvento {
         if (evento.diaCampana() != null) {
             sb.append("campana@").append(evento.diaCampana());
         }
+        evento.diasCampana().stream().map(UUID::toString).sorted().forEach(d -> sb.append("+").append(d));
         return sha256(sb.toString().getBytes(StandardCharsets.UTF_8));
     }
 
