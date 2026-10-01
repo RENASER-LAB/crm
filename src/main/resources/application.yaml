@@ -25,9 +25,11 @@ spring:
     default-property-inclusion: non_null
   servlet:
     multipart:
-      # El HTML de una campaña trae las imágenes en base64: hasta 5 MB (renaser.campanas.max-bytes).
-      max-file-size: 6MB
-      max-request-size: 6MB
+      # El techo común de cualquier subida; después cada una aplica su propio tope. El HTML de una
+      # campaña, que trae las imágenes en base64, hasta 5 MB (renaser.campanas.max-bytes); la foto
+      # de un flyer, hasta 7 MB.
+      max-file-size: 8MB
+      max-request-size: 9MB
   mail:
     # SMTP de cualquier proveedor: Gmail, Brevo, SendGrid o el correo corporativo. Cambiar de
     # proveedor es cambiar estas cuatro variables, nunca código.
@@ -182,6 +184,20 @@ renaser:
     whatsapp:
       numero: ${RENASER_CAMPANAS_WHATSAPP_NUMERO:51928439930}
       saludo: ${RENASER_CAMPANAS_WHATSAPP_SALUDO:Hola, ya me registré, quiero mi entrada}
+    # El flyer de cada campaña (specs/003-flyers-de-campana).
+    flyers:
+      # Fondo sintético con IA (historia 5). Apagado: la pantalla dice que no está disponible.
+      fondos-ia: ${RENASER_FLYERS_FONDOS_IA:false}
+      # USD por millón de tokens, por modelo tal como lo informa el agente (uso.modelo). Un modelo
+      # sin tarifa deja el costo en nulo, nunca en 0. Una clave con puntos va entre corchetes.
+      precios:
+        # https://api-docs.deepseek.com/quick_start/pricing, consultada el 01/10/2026.
+        deepseek-flash:
+          pico: { entrada: 0.30, entrada-cache: 0.006, salida: 1.20 }
+          valle: { entrada: 0.15, entrada-cache: 0.003, salida: 0.60 }
+          # De lunes a viernes, en UTC; fuera de estas franjas rige valle. En Lima: de domingo a
+          # jueves de 20:00 a 23:00, y de lunes a viernes de 01:00 a 05:00.
+          horas-pico: ["01:00-04:00", "06:00-10:00"]
 
   agente:
     # fake | http

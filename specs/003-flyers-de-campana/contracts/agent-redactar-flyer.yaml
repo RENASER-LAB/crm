@@ -82,6 +82,7 @@ paths:
                     nullable: true
                     description: Leído de usage_metadata. Null si el proveedor no lo informó
                     properties:
-                      modelo: { type: string }
-                      tokensEntrada: { type: integer, nullable: true }
+                      modelo: { type: string, example: deepseek-flash, description: 'El modelo sin el proveedor; es la clave de su tarifa en el CRM' }
+                      tokensEntrada: { type: integer, nullable: true, description: 'Toda la entrada, incluida la servida de la caché' }
+                      tokensEntradaCache: { type: integer, nullable: true, description: 'La parte de la entrada que el proveedor sirvió de su caché (prompt_cache_hit_tokens en DeepSeek)' }
                       tokensSalida: { type: integer, nullable: true }

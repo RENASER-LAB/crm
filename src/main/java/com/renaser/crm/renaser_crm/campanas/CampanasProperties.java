@@ -1,5 +1,15 @@
 package com.renaser.crm.renaser_crm.campanas;
 
+import java.math.BigDecimal;
+import java.time.DayOfWeek;
+import java.time.Instant;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -21,6 +31,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param prefijoPais       prefijo para un teléfono escrito sin código de país
  * @param whatsapp          botón «Recibir mi entrada por WhatsApp» de la landing: número del bot y saludo.
  *                          Sin número, no hay botón
+ * @param flyers            el flyer de cada campaña: el fondo con IA y lo que cobra cada modelo
  */
 @ConfigurationProperties(prefix = "renaser.campanas")
 public record CampanasProperties(
@@ -35,13 +46,106 @@ public record CampanasProperties(
         Boolean bot,
         Consentimiento consentimiento,
         String prefijoPais,
-        Whatsapp whatsapp) {
+        Whatsapp whatsapp,
+        Flyers flyers) {
 
     public record Consentimiento(String version, String texto) {
     }
 
     /** @param saludo lo que va antes de {@code (slug) (c:código)} en el mensaje al bot */
     public record Whatsapp(String numero, String saludo) {
+    }
+
+    /**
+     * @param fondosIa fondo sintético con IA (historia 5). Apagado por defecto: la pantalla del flyer dice que no
+     *                 está disponible y todo lo demás funciona igual
+     * @param precios  la tarifa de cada modelo, con la clave tal como la informa el agente en {@code uso.modelo}
+     *                 ({@code deepseek-flash}). Un modelo sin tarifa deja el costo en nulo, «desconocido», nunca en 0
+     */
+    public record Flyers(Boolean fondosIa, Map<String, Tarifa> precios) {
+
+        public Flyers {
+            fondosIa = fondosIa != null && fondosIa;
+            precios = precios == null ? Map.of() : Map.copyOf(precios);
+        }
+
+        public Optional<Tarifa> tarifa(String modelo) {
+            return modelo == null ? Optional.empty() : Optional.ofNullable(precios.get(modelo));
+        }
+    }
+
+    /**
+     * Lo que cobra un modelo. Sin {@code valle} o sin {@code horasPico}, rige siempre {@code pico}.
+     *
+     * @param pico      precios en hora pico, o los únicos si el proveedor no distingue
+     * @param valle     precios fuera de hora pico
+     * @param horasPico franjas {@code HH:mm-HH:mm} en UTC, de lunes a viernes. DeepSeek exceptúa los feriados de
+     *                  China, que aquí no se conocen: esos días el costo sale algo por encima, nunca por debajo
+     */
+    public record Tarifa(Precio pico, Precio valle, List<String> horasPico) {
+
+        public Tarifa {
+            if (pico == null) {
+                throw new IllegalArgumentException("Una tarifa necesita al menos los precios de hora pico");
+            }
+            horasPico = horasPico == null ? List.of() : List.copyOf(horasPico);
+            // Una franja mal escrita impide arrancar: mejor eso que un costo calculado mal en silencio.
+            horasPico.forEach(Tarifa::franja);
+        }
+
+        /** El precio que rige en ese instante. */
+        public Precio vigente(Instant cuando) {
+            if (valle == null || horasPico.isEmpty()) {
+                return pico;
+            }
+            OffsetDateTime utc = cuando.atOffset(ZoneOffset.UTC);
+            if (utc.getDayOfWeek() == DayOfWeek.SATURDAY || utc.getDayOfWeek() == DayOfWeek.SUNDAY) {
+                return valle;
+            }
+            LocalTime hora = utc.toLocalTime();
+            boolean enPico = horasPico.stream()
+                    .map(Tarifa::franja)
+                    .anyMatch(franja -> !hora.isBefore(franja[0]) && hora.isBefore(franja[1]));
+            return enPico ? pico : valle;
+        }
+
+        /** {@code "01:00-04:00"} → desde (incluida) y hasta (excluida). Una franja no cruza la medianoche. */
+        private static LocalTime[] franja(String texto) {
+            String[] partes = texto == null ? new String[0] : texto.strip().split("-");
+            try {
+                if (partes.length == 2) {
+                    LocalTime desde = LocalTime.parse(partes[0].strip());
+                    LocalTime hasta = LocalTime.parse(partes[1].strip());
+                    if (desde.isBefore(hasta)) {
+                        return new LocalTime[] {desde, hasta};
+                    }
+                }
+            } catch (DateTimeParseException e) {
+                // cae al error de abajo, que dice qué se esperaba
+            }
+            throw new IllegalArgumentException("Franja de hora pico inválida: «" + texto
+                    + "». Se espera HH:mm-HH:mm en UTC, sin cruzar la medianoche");
+        }
+    }
+
+    /**
+     * USD por millón de tokens.
+     *
+     * @param entrada      entrada sin caché
+     * @param entradaCache entrada que el proveedor sirvió de su caché. Nulo: toda la entrada se cobra como
+     *                     {@code entrada}
+     * @param salida       salida
+     */
+    public record Precio(BigDecimal entrada, BigDecimal entradaCache, BigDecimal salida) {
+
+        public Precio {
+            if (entrada == null || salida == null) {
+                throw new IllegalArgumentException("Un precio necesita la entrada y la salida");
+            }
+            if (entrada.signum() < 0 || salida.signum() < 0 || (entradaCache != null && entradaCache.signum() < 0)) {
+                throw new IllegalArgumentException("Un precio no puede ser negativo");
+            }
+        }
     }
 
     public CampanasProperties {
@@ -58,6 +162,7 @@ public record CampanasProperties(
         String saludo = whatsapp == null || whatsapp.saludo() == null || whatsapp.saludo().isBlank()
                 ? "Hola, ya me registré, quiero mi entrada" : whatsapp.saludo().strip();
         whatsapp = new Whatsapp(numero, saludo);
+        flyers = flyers == null ? new Flyers(null, null) : flyers;
         // El mismo texto que acepta quien se inscribe en la landing y en el chat
         // (InscripcionPorWhatsApp.CONSENTIMIENTO_*).
         consentimiento = consentimiento == null

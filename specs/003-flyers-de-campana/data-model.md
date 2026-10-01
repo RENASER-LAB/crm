@@ -105,10 +105,11 @@ campaña en cada lectura (R4).
 | `campana_id` | uuid | FK a `campana(id)` |
 | `version_id` | uuid, nulo | La versión que salió de este uso, si es texto |
 | `tipo` | text | `TEXTO_FLYER` o `FONDO_FLYER` |
-| `modelo` | text | Lo que informa el proveedor, por ejemplo `deepseek-chat` |
-| `tokens_entrada` | integer, nulo | |
+| `modelo` | text | Lo que informa el agente, sin el proveedor: por ejemplo `deepseek-flash`. Es la clave de su tarifa en `renaser.campanas.flyers.precios` |
+| `tokens_entrada` | integer, nulo | Toda la entrada, incluida la servida de la caché |
+| `tokens_entrada_cache` | integer, nulo | La parte de la entrada que el proveedor sirvió de su caché. Nula si no la informó: entonces toda la entrada se cobra sin caché |
 | `tokens_salida` | integer, nulo | |
-| `costo` | numeric(12,6), **nulo** | Nulo si no se conoce. **Nunca 0 por defecto** (FR-031) |
+| `costo` | numeric(12,6), **nulo** | Nulo si no se conoce. **Nunca 0 por defecto** (FR-031). Se calcula al registrar, con el precio de hora pico o de valle que regía a esa hora |
 | `moneda` | text | `USD` |
 | `creado_en` | timestamptz | |
 

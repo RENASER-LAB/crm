@@ -204,15 +204,38 @@ cambiar de proveedor sin tocar el resto.
 **Decision**: una tabla nueva, `uso_ia`, con el tipo (texto o imagen), la campaña, el modelo, los
 tokens de entrada y de salida, y un costo que puede ser nulo, en USD.
 
-El agente devuelve `uso {modelo, tokensEntrada, tokensSalida}`, leído del `usage_metadata` del
-mensaje crudo; `include_raw=True` ya lo trae, pero hoy nadie lo lee. Spring calcula el costo con
-los precios configurados por modelo (`renaser.campanas.flyers.precios`). Sin precio configurado o sin
-tokens, el costo es **nulo**, nunca cero.
+El agente devuelve `uso {modelo, tokensEntrada, tokensEntradaCache, tokensSalida}`:
 
-**Rationale**: escribir tarifas en el código sería mentir en cuanto cambien. Un costo desconocido
-registrado como cero es peor que un hueco, que es la regla de UHGO (`consumo_ia`).
+- el modelo sin el proveedor (`deepseek-flash`);
+- los tokens, leídos del mensaje crudo. `include_raw=True` ya lo trae, pero hoy nadie lo lee;
+- la entrada servida de la caché, que sale de `prompt_cache_hit_tokens` de DeepSeek.
 
-**Alternatives considered**: pedirle el costo al proveedor. DeepSeek no lo devuelve por llamada.
+Spring calcula el costo con la tarifa del modelo en `renaser.campanas.flyers.precios`, en USD por
+millón de tokens. Elige el precio de hora pico o el de valle según la hora del uso, como factura
+DeepSeek (entrevista de T002, 01/10/2026).
+
+Los valores salen de la página oficial de DeepSeek, consultada ese día y confirmados en la
+entrevista. Para `deepseek-flash`, fuera de pico y en pico: entrada con caché 0,003 y 0,006; sin
+caché, 0,15 y 0,30; y salida, 0,60 y 1,20. La hora pico va de lunes a viernes, de 01:00 a 04:00 y
+de 06:00 a 10:00 UTC.
+
+Sin tarifa o sin tokens, el costo es **nulo**, nunca cero. Si el agente no informa la entrada en
+caché, toda la entrada se cobra sin caché, y el costo queda como techo.
+
+**Rationale**:
+- Las tarifas viven en la configuración, no en el código, porque cambian.
+- Un costo desconocido registrado como cero es peor que un hueco, que es la regla de UHGO
+  (`consumo_ia`).
+- UHGO no calcula el costo: lo guarda solo cuando se lo da su pasarela de IA, y por el camino
+  directo lo deja nulo. Aquí no hay pasarela, así que con esa regla el costo sería siempre
+  desconocido.
+- Los feriados de China, que DeepSeek cobra como valle, aquí no se conocen. Esos días el costo sale
+  algo por encima, nunca por debajo.
+
+**Alternatives considered**:
+- Pedirle el costo al proveedor: DeepSeek no lo devuelve por llamada.
+- Cobrar siempre la hora pico: es más simple, pero en horario de oficina en Lima marca el doble de
+  lo real.
 
 ## R10. Idempotencia y versiones
 
