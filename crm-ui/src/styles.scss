@@ -63,8 +63,9 @@
   --borde:        var(--c-200);
   --borde-fuerte: var(--c-300);
   --texto:        var(--c-900);
-  --texto-sec:    var(--c-500);
-  --texto-ter:    var(--c-400);
+  /* Secundario ≥7:1 y terciario (placeholders) ≥4.5:1 sobre la superficie. */
+  --texto-sec:    var(--c-600);
+  --texto-ter:    var(--c-500);
   --peligro:      #b42318;
   --alerta:       #dc2626;
 
@@ -130,10 +131,12 @@
      Escala corta: una consola de operación no necesita más de siete tamaños. */
   --fuente: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'Geist Mono Variable', ui-monospace, 'SF Mono', Menlo, monospace;
-  --fs-xs:   0.75rem;
-  --fs-sm:   0.8125rem;
-  --fs-base: 0.9375rem;
-  --fs-md:   1.0625rem;
+  /* Piso de 14 px y base de 16 px: la consola la operan personas de 40+
+     en celular; nada de texto por debajo de --fs-xs. */
+  --fs-xs:   0.875rem;
+  --fs-sm:   0.9375rem;
+  --fs-base: 1rem;
+  --fs-md:   1.125rem;
   --fs-lg:   1.25rem;
   --fs-xl:   1.5rem;
   --fs-2xl:  clamp(1.6rem, 1.2rem + 1.6vw, 2.25rem);
@@ -177,8 +180,8 @@
   --borde:        #28282c;
   --borde-fuerte: #3a3a40;
   --texto:        #ececef;
-  --texto-sec:    #9d9da6;
-  --texto-ter:    #6e6e78;
+  --texto-sec:    #b4b4bc;
+  --texto-ter:    #8e8e98;
   --peligro:      #f0786b;
   --ambar-texto:  #f5b453;
 
@@ -192,7 +195,7 @@
 
   /* Los tokens opcionales que ya leía /conversaciones con su respaldo claro. */
   --linea:    #28282c;
-  --tenue:    #9d9da6;
+  --tenue:    #b4b4bc;
   --hover:    #1f1f23;
   --activo:   #1d2533;
   --entrante: #202024;
@@ -205,7 +208,7 @@
   --e-4: 0.8rem;
   --e-5: 1.15rem;
   --e-6: 1.5rem;
-  --fs-base: 0.875rem;
+  --fs-base: 1rem;
   --barra-alto: 3.1rem;
 }
 
@@ -245,7 +248,7 @@ body {
 
 code {
   font-family: var(--mono);
-  font-size: 0.85em;
+  font-size: max(0.875rem, 0.85em);
   letter-spacing: -0.01em;
 }
 
@@ -296,9 +299,9 @@ p { text-wrap: pretty; }
 
 /* Etiqueta de dato: minúscula y espaciada, no un subtítulo en mayúsculas. */
 .etiqueta {
-  font-size: 0.6875rem;
+  font-size: 0.875rem;
   font-weight: 550;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   text-transform: uppercase;
   color: var(--texto-sec);
 }
@@ -350,7 +353,7 @@ table {
   /* Encabezado en caja normal. Las versalitas en cada columna gritan sin
      aportar: el peso y el color ya marcan la jerarquía. */
   th {
-    font-size: 0.8125rem;
+    font-size: 0.875rem;
     font-weight: 550;
     color: var(--texto-sec);
     white-space: nowrap;
@@ -388,7 +391,35 @@ input, select, button {
     transform var(--t-rapido) var(--curva);
 }
 
-input::placeholder { color: var(--texto-ter); }
+input::placeholder, textarea::placeholder { color: var(--texto-ter); opacity: 1; }
+textarea { font: inherit; }
+
+/* Áreas táctiles. 40 px en escritorio y 44 px con dedo (WCAG 2.5.5 / guías
+   de iOS y Android). Con :where() la regla no pesa nada: un componente que
+   necesite otra altura la pisa con un selector cualquiera. Las píldoras y
+   badges de estado no entran: no se tocan. */
+:where(
+  button,
+  select,
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='hidden']),
+  .boton-enlace,
+  .chip,
+  .chip-boton
+) {
+  min-height: 2.5rem;
+}
+@media (pointer: coarse), (max-width: 40rem) {
+  :where(
+    button,
+    select,
+    input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], [type='color'], [type='hidden']),
+    .boton-enlace,
+    .chip,
+    .chip-boton
+  ) {
+    min-height: 2.75rem;
+  }
+}
 input[type='checkbox'], input[type='radio'] { padding: 0; accent-color: var(--acento); }
 input:focus, select:focus { border-color: var(--tinta); }
 
@@ -499,7 +530,7 @@ button.con-icono svg { width: 1rem; height: 1rem; flex: none; }
   display: inline-block;
   padding: 0.1rem 0.5rem;
   border-radius: var(--r-sm);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
   font-weight: 550;
   white-space: nowrap;
   background: var(--c-100);

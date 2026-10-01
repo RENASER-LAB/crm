@@ -1,0 +1,79 @@
+# 3. El flujo de mensajes del evento: tres fases, «El evento» sin hora propia, vista previa del
+#    recordatorio y «+ Recordatorio».
+url: http://localhost:4300
+name: 03 · Flujo de mensajes
+tags: [eventos, flujo]
+---
+- runScript: comun/datos.js
+- runFlow: comun/entrar.yaml
+- runFlow:
+    file: comun/crear-evento.yaml
+    env:
+      NOMBRE: E2E flujo ${output.sufijo}
+- scrollUntilVisible:
+    element:
+      id: "Encuesta, .*"
+    direction: DOWN
+
+# Las tres fases.
+- assertVisible: "Al registrarse\\s*"
+- assertVisible: "Antes del evento\\s*"
+- assertVisible: "El evento y después\\s*"
+
+# «El evento» no tiene hora propia: la pone cada campaña.
+- assertVisible:
+    id: "El evento, Fecha y hora de cada campaña"
+- assertVisible: "Fecha y hora de cada campaña"
+- assertNotVisible: ".*a las \\d{1,2}:\\d\\d.*"
+
+# Los recordatorios por defecto: 1 día y 2 h antes.
+- assertVisible:
+    id: "Recordatorio, 1 día antes"
+- assertVisible:
+    id: "Recordatorio, 2 h antes"
+
+# Abrir un recordatorio: su vista previa dice «te recordamos».
+- tapOn:
+    id: "Recordatorio, 1 día antes"
+- scrollUntilVisible:
+    element:
+      id: "Vista previa del mensaje"
+    direction: DOWN
+- assertVisible: "(?s)Hola María, te recordamos que E2E flujo ${output.sufijo} comienza en 24 horas \\(el día y la hora de su campaña\\).*"
+- assertNotVisible: "(?s).*a las \\d{1,2}:\\d\\d.*"
+- takeScreenshot: 03-vista-previa-recordatorio
+
+# «+ Recordatorio» añade el siguiente momento libre (1 h antes).
+- scrollUntilVisible:
+    element:
+      id: "Añadir un recordatorio antes del evento"
+    direction: UP
+    centerElement: true
+- assertVisible: "\\s*Recordatorio\\s+"
+- tapOn:
+    id: "Añadir un recordatorio antes del evento"
+- scrollUntilVisible:
+    element:
+      id: "Recordatorio, 1 h antes"
+    direction: UP
+    centerElement: true
+- takeScreenshot: 03-recordatorio-agregado
+
+# Se guarda y sigue ahí al recargar.
+- scrollUntilVisible:
+    element: "\\s+Guardar\\s+"
+    direction: UP
+- tapOn: "\\s+Guardar\\s+"
+# El aviso sale bajo las pestañas, arriba del todo.
+- scrollUntilVisible:
+    element: "Cambios guardados."
+    direction: UP
+# «Recargar»: salir a la lista y volver a entrar; el editor vuelve a pedir el evento al servidor.
+- runFlow:
+    file: comun/reabrir-evento.yaml
+    env:
+      NOMBRE: E2E flujo ${output.sufijo}
+- scrollUntilVisible:
+    element:
+      id: "Recordatorio, 1 h antes"
+    direction: DOWN

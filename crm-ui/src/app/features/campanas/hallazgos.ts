@@ -198,7 +198,7 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
     .hallazgo[data-severidad='BLOQUEANTE'] { border-left-color: var(--peligro); }
     .linea { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-2); font-size: 0.875rem; }
     .pasos { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--e-2) var(--e-4); font-size: 0.875rem; }
-    .pasos dt { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--texto-sec); }
+    .pasos dt { font-size: 0.875rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--texto-sec); }
     .pasos dd { margin: 0; overflow-wrap: anywhere; }
     .fragmento { padding: 0 0.25rem; border-radius: 0.25rem; background: var(--mal-fondo); color: var(--mal-texto); font-weight: 600; }
     .sugerencia { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1); font-weight: 600; }

@@ -337,7 +337,7 @@ const ALTO = 100;
       }
     }
     .paso:last-child .pista > span { background: var(--puerta-ok); }
-    .nota { margin: 0; font-size: 0.8125rem; b { color: var(--texto); } }
+    .nota { margin: 0; font-size: 0.875rem; b { color: var(--texto); } }
     .chips {
       display: flex;
       flex-wrap: wrap;
@@ -349,7 +349,7 @@ const ALTO = 100;
         padding: 2px var(--e-2);
         border: 1px solid var(--borde);
         border-radius: var(--r-full);
-        font-size: 0.8125rem;
+        font-size: 0.875rem;
       }
       .num { font-weight: 600; }
     }
@@ -371,8 +371,8 @@ const ALTO = 100;
       border-radius: var(--r-md);
       .n { font-size: 1.75rem; font-weight: 650; line-height: 1.1; letter-spacing: -0.02em; }
       .n small { font-size: 1rem; font-weight: 500; color: var(--texto-sec); }
-      .l { font-size: 0.8125rem; font-weight: 550; }
-      .d { font-size: 0.75rem; color: var(--texto-sec); }
+      .l { font-size: 0.875rem; font-weight: 550; }
+      .d { font-size: 0.875rem; color: var(--texto-sec); }
     }
 
     .rejilla {
@@ -418,7 +418,7 @@ const ALTO = 100;
       margin: 0 0 var(--e-2);
       padding: 0;
       list-style: none;
-      font-size: 0.8125rem;
+      font-size: 0.875rem;
       i { display: inline-block; margin-right: var(--e-1); vertical-align: middle; }
       .barra { width: 0.75rem; height: 0.75rem; border-radius: 2px; background: var(--c-300); }
       .linea { width: 1rem; height: 2px; background: var(--tinta); }
@@ -435,7 +435,7 @@ const ALTO = 100;
       display: flex;
       justify-content: space-between;
       margin-top: var(--e-1);
-      font-size: 0.75rem;
+      font-size: 0.875rem;
     }
   `,
 })

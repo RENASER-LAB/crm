@@ -1,0 +1,15 @@
+# En la página del evento: abre el paso «Recordatorio, 1 día antes» y deja su selector
+# «Plantilla» a la vista.
+url: http://localhost:4300
+---
+- scrollUntilVisible:
+    element:
+      id: "Recordatorio, 1 día antes"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "Recordatorio, 1 día antes"
+- scrollUntilVisible:
+    element: "Plantilla"
+    direction: DOWN
+    centerElement: true

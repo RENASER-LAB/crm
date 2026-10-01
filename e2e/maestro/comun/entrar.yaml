@@ -1,0 +1,19 @@
+# Abre la consola en ${RUTA} (por defecto /eventos) y, si pide la clave, la pone.
+# En el perfil dev el Spring no comprueba el basic_auth (lo hace Caddy en prod): cualquier clave vale.
+url: http://localhost:4300
+---
+- launchApp
+- openLink: ${URL_BASE || 'http://localhost:4300'}/login?volver=${RUTA || '/eventos'}
+- extendedWaitUntil:
+    visible: "Clave del panel"
+    timeout: 15000
+- tapOn:
+    id: "clave"
+- inputText: ${CLAVE || 'dev'}
+# A veces el inputText ya envía el formulario: el botón es opcional.
+- tapOn:
+    text: ".*Entrar.*"
+    optional: true
+- extendedWaitUntil:
+    visible: "Salir"
+    timeout: 15000

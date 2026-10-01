@@ -1,0 +1,20 @@
+# 1. Un evento nace solo con su nombre: las fechas y la sede van en cada campaña.
+url: http://localhost:4300
+name: 01 · Crear evento solo con nombre
+tags: [eventos]
+---
+- runScript: comun/datos.js
+- runFlow: comun/entrar.yaml
+- runFlow:
+    file: comun/crear-evento.yaml
+    env:
+      NOMBRE: E2E solo nombre ${output.sufijo}
+- assertVisible: "E2E solo nombre ${output.sufijo}"
+- assertVisible: "Lo esencial"
+- assertVisible: "Las fechas, horarios y sedes se definen en cada campaña."
+# En «Lo esencial» no hay días ni sede que rellenar (el lugar por defecto vive en Opciones avanzadas, plegado).
+- assertNotVisible: "Ciudad o sede"
+- assertNotVisible: "Dirección"
+- assertNotVisible: "Fechas y horario"
+- assertNotVisible:
+    id: "Fechas que ya tiene el evento"

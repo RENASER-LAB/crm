@@ -1,0 +1,7 @@
+# 0. Humo: la consola abre y, con la clave, muestra la lista de eventos.
+url: http://localhost:4300
+name: 00 · Humo
+---
+- runFlow: comun/entrar.yaml
+- assertVisible: "Eventos"
+- assertVisible: "Nuevo evento"

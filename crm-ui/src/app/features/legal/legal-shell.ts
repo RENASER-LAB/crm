@@ -67,7 +67,7 @@ import { RouterLink } from '@angular/router';
     }
 
     .marca {
-      font-size: 10.5px;
+      font-size: 14px;
       font-weight: 800;
       letter-spacing: .14em;
       text-transform: uppercase;
@@ -82,7 +82,7 @@ import { RouterLink } from '@angular/router';
     }
 
     .entradilla { margin: 0 0 10px; color: #52525b; }
-    .fecha { margin: 0; font-size: 13px; color: #71717a; }
+    .fecha { margin: 0; font-size: 14px; color: #71717a; }
 
     .cuerpo { margin-top: 26px; }
 
@@ -106,7 +106,7 @@ import { RouterLink } from '@angular/router';
       border-radius: 6px;
       padding: 1px 7px;
       font-family: ui-monospace, 'SF Mono', Menlo, monospace;
-      font-size: 13.5px;
+      font-size: 14px;
     }
 
     .cuerpo ::ng-deep .aviso {

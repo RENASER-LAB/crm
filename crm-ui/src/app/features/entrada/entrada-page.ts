@@ -102,7 +102,7 @@ import { formatoDia } from '../../shared/fechas';
     }
 
     .marca {
-      font-size: 0.75rem;
+      font-size: 0.875rem;
       font-weight: 700;
       letter-spacing: 0.18em;
       color: #71717a;
@@ -186,7 +186,7 @@ import { formatoDia } from '../../shared/fechas';
         border-radius: var(--r-full);
         background: #18181b;
         color: #ffffff;
-        font-size: 0.75rem;
+        font-size: 0.875rem;
         font-weight: 700;
       }
       strong { font-weight: 620; }
@@ -208,7 +208,7 @@ import { formatoDia } from '../../shared/fechas';
 
     .unica {
       margin: 0;
-      font-size: 0.75rem;
+      font-size: 0.875rem;
       color: #71717a;
     }
 

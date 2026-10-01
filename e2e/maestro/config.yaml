@@ -1,0 +1,12 @@
+# Suite e2e de la consola (Maestro web, beta). Ver README.md.
+flows:
+  - "0*.yaml"
+executionOrder:
+  continueOnFailure: true
+  flowsOrder:
+    - 00-humo
+    - 01-crear-evento-solo-nombre
+    - 02-campana-con-fechas-y-sede
+    - 03-flujo-de-mensajes
+    - 04-plantillas
+    - 05-plantilla-en-paso

@@ -90,7 +90,7 @@ import { AparienciaAjustes } from './apariencia-ajustes';
 
     .id { margin: 0.2rem 0 0; word-break: break-all; }
     .grande { margin: 0.1rem 0 0; font-size: 1.75rem; font-weight: 620; line-height: 1; }
-    .nota { margin: 0; font-size: 0.8125rem; max-width: 46ch; }
+    .nota { margin: 0; font-size: 0.875rem; max-width: 46ch; }
   `,
 })
 export class SettingsPage {

@@ -93,7 +93,7 @@ const REFRESCO_MS = 15_000;
         letter-spacing: -0.03em;
       }
       .l {
-        font-size: 0.6875rem;
+        font-size: 0.875rem;
         font-weight: 600;
         text-transform: uppercase;
         letter-spacing: 0.08em;
@@ -112,7 +112,7 @@ const REFRESCO_MS = 15_000;
       border-radius: var(--r-sm);
       background: var(--c-100);
       overflow: hidden;
-      span { position: relative; font-size: 0.8125rem; font-weight: 550; }
+      span { position: relative; font-size: 0.875rem; font-weight: 550; }
       &::before {
         content: '';
         position: absolute;

@@ -57,7 +57,7 @@
     background: var(--acento);
     color: var(--sobre-acento);
     font-weight: 650;
-    font-size: 0.85rem;
+    font-size: 0.875rem;
   }
   .marca-logo { object-fit: contain; }
   .marca-texto {
@@ -89,7 +89,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   align-items: center;
   gap: var(--e-3);
   width: 100%;
-  min-height: 2.25rem;
+  min-height: 2.5rem;
   padding: 0.4rem var(--e-2);
   border: 0;
   border-radius: var(--r-sm);
@@ -132,7 +132,7 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   border-radius: var(--r-full);
   background: var(--alerta);
   color: #fff;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   font-weight: 700;
   line-height: 1.15rem;
   text-align: center;

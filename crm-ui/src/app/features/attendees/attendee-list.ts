@@ -131,7 +131,7 @@ const ESTADOS: readonly Estado[] = ['REGISTRADO', 'CONFIRMADO', 'ASISTIO', 'RESP
       border-radius: var(--r-full);
       background: var(--c-200);
       color: var(--c-700);
-      font-size: 0.8125rem;
+      font-size: 0.875rem;
       font-weight: 600;
     }
 

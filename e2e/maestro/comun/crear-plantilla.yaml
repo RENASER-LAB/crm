@@ -1,0 +1,49 @@
+# Crea una plantilla desde el punto de partida «Recordatorio» (4 variables), con el título
+# «Recordatorio del evento ${SUFIJO_TITULO}» y, si se pasa ${EXTRA_CUERPO}, ese texto añadido al
+# final del mensaje. Deja la lista de /plantillas a la vista. Requiere sesión iniciada.
+url: http://localhost:4300
+---
+- openLink: http://localhost:4300/plantillas
+- extendedWaitUntil:
+    visible: "Plantillas de WhatsApp"
+    timeout: 15000
+- tapOn: "\\s*Nueva plantilla\\s*"
+- extendedWaitUntil:
+    visible:
+      id: "Empezar desde un paso del flujo"
+    timeout: 10000
+- tapOn:
+    text: "Recordatorio"
+    childOf:
+      id: "Empezar desde un paso del flujo"
+- assertVisible: "Para el paso .*"
+# El título viene relleno («Recordatorio del evento»): se borra y se escribe uno único. El nombre
+# Clic en el rótulo «Título»: enfoca el campo con el cursor al final (un clic en el campo lo deja
+# a mitad del texto, y eraseText solo borra hacia atrás).
+- tapOn: "Título"
+- eraseText: 60
+- inputText: "Recordatorio del evento ${SUFIJO_TITULO}"
+- assertVisible: "Recordatorio del evento ${SUFIJO_TITULO}"
+- runFlow:
+    when:
+      true: ${EXTRA_CUERPO != null && EXTRA_CUERPO != ''}
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "cuerpo"
+          direction: DOWN
+          centerElement: true
+      # El texto ocupa las dos primeras líneas del área: el clic en su centro deja el cursor al final.
+      - tapOn:
+          id: "cuerpo"
+      - inputText: " ${EXTRA_CUERPO}"
+      - assertVisible: "(?s).*Te esperamos\\. ${EXTRA_CUERPO}"
+- scrollUntilVisible:
+    element: "\\s*Enviar a revisión\\s*"
+    direction: DOWN
+    centerElement: true
+- tapOn: "\\s*Enviar a revisión\\s*"
+- extendedWaitUntil:
+    notVisible:
+      id: "Empezar desde un paso del flujo"
+    timeout: 15000

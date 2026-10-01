@@ -1,0 +1,64 @@
+# 5. Una plantilla aprobada se elige en el paso «Recordatorio» del flujo y sigue elegida al volver.
+#
+# Maestro no comparte variables entre flujos: este flujo crea (y espera aprobada) su propia
+# plantilla, con el mismo subflujo que 04-plantillas.
+url: http://localhost:4300
+name: 05 · Plantilla en un paso del flujo
+tags: [plantillas, flujo]
+---
+- runScript: comun/datos.js
+- evalScript: ${output.plantilla = 'recordatorio_del_evento_paso_' + output.sufijo}
+- runFlow:
+    file: comun/entrar.yaml
+    env:
+      RUTA: /plantillas
+- runFlow:
+    file: comun/crear-plantilla.yaml
+    env:
+      SUFIJO_TITULO: paso ${output.sufijo}
+- runFlow:
+    file: comun/esperar-estado-plantilla.yaml
+    env:
+      NOMBRE: ${output.plantilla}
+      ESTADO: Aprobada
+
+- runFlow:
+    file: comun/crear-evento.yaml
+    env:
+      NOMBRE: E2E plantilla en paso ${output.sufijo}
+- runFlow:
+    file: comun/abrir-paso-recordatorio.yaml
+
+# El selector solo ofrece plantillas aprobadas con 4 variables: la nueva está.
+- tapOn:
+    text: "recordatorio_evento"
+    below:
+      text: "Plantilla"
+- tapOn: ${output.plantilla}
+- assertVisible:
+    text: ${output.plantilla}
+    below:
+      text: "Plantilla"
+- takeScreenshot: 05-plantilla-elegida
+
+- tapOn: "\\s+Guardar\\s+"
+- scrollUntilVisible:
+    element: "Cambios guardados."
+    direction: UP
+
+# Al volver a abrir el evento (se pide de nuevo al servidor) sigue elegida.
+- runFlow:
+    file: comun/reabrir-evento.yaml
+    env:
+      NOMBRE: E2E plantilla en paso ${output.sufijo}
+- runFlow:
+    file: comun/abrir-paso-recordatorio.yaml
+- assertVisible:
+    text: ${output.plantilla}
+    below:
+      text: "Plantilla"
+- assertNotVisible:
+    text: "recordatorio_evento"
+    below:
+      text: "Plantilla"
+- takeScreenshot: 05-plantilla-tras-recargar

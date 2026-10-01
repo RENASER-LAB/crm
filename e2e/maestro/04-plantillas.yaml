@@ -1,0 +1,91 @@
+# 4. Plantillas: se crea desde el punto de partida «Recordatorio», pasa «En revisión → Aprobada»
+#    sin recargar; con RECHAZAR en el texto, el Meta de mentira la rechaza con motivo; y la
+#    validación del cliente no deja empezar el texto con {{1}}.
+url: http://localhost:4300
+name: 04 · Plantillas
+tags: [plantillas]
+---
+- runScript: comun/datos.js
+- evalScript: ${output.plantilla = 'recordatorio_del_evento_e2e_' + output.sufijo}
+- evalScript: ${output.rechazada = 'recordatorio_del_evento_rechazo_' + output.sufijo}
+- runFlow:
+    file: comun/entrar.yaml
+    env:
+      RUTA: /plantillas
+
+# --- La que se aprueba
+- runFlow:
+    file: comun/crear-plantilla.yaml
+    env:
+      SUFIJO_TITULO: E2E ${output.sufijo}
+# Recién enviada: el aviso lo dice y su fila sale «En revisión». El Meta de mentira la aprueba a
+# los 5 s, así que la etiqueta puede haber cambiado ya cuando se busca la fila: esa comprobación es
+# opcional (queda como aviso en el informe), la del texto no.
+- assertVisible: "Enviada a Meta: ${output.plantilla} está en revisión\\. Suele tardar unos minutos\\."
+- scrollUntilVisible:
+    element: ${output.plantilla}
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    text: "\\s*En revisión\\s*"
+    rightOf:
+      text: ${output.plantilla}
+    optional: true
+- takeScreenshot: 04-en-revision
+# El Meta de mentira la aprueba en la primera lectura pasados 5 s.
+- runFlow:
+    file: comun/esperar-estado-plantilla.yaml
+    env:
+      NOMBRE: ${output.plantilla}
+      ESTADO: Aprobada
+- takeScreenshot: 04-aprobada
+
+# --- La que Meta rechaza (el Meta de mentira rechaza todo cuerpo con «RECHAZAR»)
+- runFlow:
+    file: comun/crear-plantilla.yaml
+    env:
+      SUFIJO_TITULO: rechazo ${output.sufijo}
+      EXTRA_CUERPO: RECHAZAR
+- runFlow:
+    file: comun/esperar-estado-plantilla.yaml
+    env:
+      NOMBRE: ${output.rechazada}
+      ESTADO: Rechazada
+# Con su motivo (el de Meta, o «Meta no dio un motivo.») y qué hacer.
+- assertVisible:
+    text: ".+ Corrige el texto y créala con otro nombre\\."
+    below:
+      text: ${output.rechazada}
+- takeScreenshot: 04-rechazada
+
+# --- Validación en el cliente: el texto no puede empezar con una variable
+- openLink: http://localhost:4300/plantillas
+- extendedWaitUntil:
+    visible: "\\s*Nueva plantilla\\s*"
+    timeout: 15000
+- tapOn: "\\s*Nueva plantilla\\s*"
+- extendedWaitUntil:
+    visible:
+      id: "Empezar desde un paso del flujo"
+    timeout: 10000
+- tapOn: "Título"
+- inputText: Validación E2E ${output.sufijo}
+- scrollUntilVisible:
+    element:
+      id: "cuerpo"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "cuerpo"
+- inputText: "{{1}}, gracias por venir."
+- scrollUntilVisible:
+    element: "\\s*Enviar a revisión\\s*"
+    direction: DOWN
+    centerElement: true
+- tapOn: "\\s*Enviar a revisión\\s*"
+- assertVisible: "El texto no puede empezar con una variable: pon algo antes, como «Hola \\{\\{1\\}\\}»\\."
+- takeScreenshot: 04-validacion-variable-al-inicio
+# No se mandó nada: el editor sigue abierto (se cierra con «Cancelar»).
+- assertVisible: "\\s*Enviar a revisión\\s*"
+- tapOn: "Cancelar"
+- assertNotVisible: "\\s*Enviar a revisión\\s*"

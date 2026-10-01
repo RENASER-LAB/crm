@@ -160,7 +160,7 @@ import {
     }
     .significado p { margin: 0 0 var(--e-1); }
     .significado ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.15rem; }
-    code, .mono { font-family: var(--mono); font-size: 0.8125rem; }
+    code, .mono { font-family: var(--mono); font-size: 0.875rem; }
     .rejilla { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 20rem); gap: var(--e-5); align-items: start; }
     .formulario { display: flex; flex-direction: column; gap: var(--e-4); min-width: 0; }
     .fila { display: flex; flex-wrap: wrap; gap: var(--e-4); }

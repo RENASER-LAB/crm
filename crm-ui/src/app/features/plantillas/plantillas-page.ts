@@ -126,7 +126,7 @@ export function volverSeguro(url: string | null): string | null {
 
     .estado {
       display: inline-flex; align-items: center; gap: 0.35rem;
-      padding: 0.1rem 0.5rem; border-radius: var(--r-sm); font-size: 0.75rem; font-weight: 550; white-space: nowrap;
+      padding: 0.1rem 0.5rem; border-radius: var(--r-sm); font-size: 0.875rem; font-weight: 550; white-space: nowrap;
       background: var(--c-100); color: var(--c-600);
     }
     .estado[data-estado='EN_REVISION'] { background: var(--aviso-fondo); color: var(--aviso-texto); }

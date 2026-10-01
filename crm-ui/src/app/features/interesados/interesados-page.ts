@@ -129,13 +129,13 @@ import { SettingsStore } from '../../core/settings/settings-store';
              color: inherit; text-decoration: none; }
     .quien:hover b { text-decoration: underline; }
     .que { grid-area: que; font-size: 0.875rem; }
-    .cuando { grid-area: cuando; font-size: 0.8125rem; }
+    .cuando { grid-area: cuando; font-size: 0.875rem; }
     .abrir { grid-area: abrir; font-size: 0.875rem; white-space: nowrap; }
 
     .temp {
       padding: 0.15rem 0.55rem;
       border-radius: 999px;
-      font-size: 0.75rem;
+      font-size: 0.875rem;
       font-weight: 700;
       background: var(--info-fondo);
       color: var(--info-texto);

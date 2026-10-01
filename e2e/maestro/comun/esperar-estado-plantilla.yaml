@@ -1,0 +1,21 @@
+# Espera a que la plantilla ${NOMBRE} quede en el estado ${ESTADO} («Aprobada», «Rechazada»…).
+# Al cambiar de estado la fila cambia de sitio en la lista (se ordena por estado), así que en cada
+# intento se vuelve a abrir /plantillas y se busca la fila desde arriba.
+url: http://localhost:4300
+---
+- retry:
+    maxRetries: 8
+    commands:
+      - openLink: http://localhost:4300/plantillas
+      - extendedWaitUntil:
+          visible:
+            id: "Plantillas"
+          timeout: 15000
+      - scrollUntilVisible:
+          element: ${NOMBRE}
+          direction: DOWN
+          centerElement: true
+      - assertVisible:
+          text: "\\s*${ESTADO}\\s*"
+          rightOf:
+            text: ${NOMBRE}

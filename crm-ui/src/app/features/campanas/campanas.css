@@ -11,13 +11,13 @@ p { margin: 0; }
 .fila > .campo { flex: 1 1 12rem; }
 .acciones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
 textarea { font: inherit; padding: 0.45rem 0.7rem; border: 1px solid var(--c-300); border-radius: var(--r-sm); resize: vertical; background: var(--superficie); color: var(--texto); }
-code { font-family: var(--mono); font-size: 0.8125rem; }
+code { font-family: var(--mono); font-size: 0.875rem; }
 button.enlace { border: none; background: none; padding: var(--e-1); color: var(--texto-sec); text-decoration: underline; font-weight: 400; }
 button.peligro-lleno { background: var(--peligro); border-color: var(--peligro); color: var(--c-0); }
 .peligro { color: var(--peligro); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .copiar { display: flex; gap: var(--e-2); flex-wrap: wrap; }
-.copiar input { flex: 1 1 16rem; min-width: 0; color: var(--texto-sec); font-family: var(--mono); font-size: 0.8125rem; }
+.copiar input { flex: 1 1 16rem; min-width: 0; color: var(--texto-sec); font-family: var(--mono); font-size: 0.875rem; }
 
 /* Estado derivado de una variante (y de una revisión): un chip de color, se lee sin leer el texto. */
 .estado { display: inline-flex; align-items: center; padding: 0.1rem 0.6rem; border-radius: var(--r-full); font-size: var(--fs-xs); font-weight: 650; white-space: nowrap; background: var(--c-100); color: var(--texto-sec); }
@@ -41,4 +41,4 @@ button.peligro-lleno { background: var(--peligro); border-color: var(--peligro);
 }
 
 /* «Paso 2», «Paso 3»…: la sección dice en qué paso de la guía está (guia-variante.ts). */
-.paso-num { margin: 0 0 0.15rem; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-sec); }
+.paso-num { margin: 0 0 0.15rem; font-size: 0.875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-sec); }

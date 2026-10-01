@@ -157,7 +157,7 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
     .vinculo dt { color: var(--texto-sec); font-weight: 600; }
     .vinculo dd { margin: 0; min-width: 0; }
     .vinculo dd.copiar { display: flex; gap: var(--e-2); }
-    .vinculo dd.copiar input { flex: 1; min-width: 0; font-family: var(--mono, monospace); font-size: 0.8125rem; }
+    .vinculo dd.copiar input { flex: 1; min-width: 0; font-family: var(--mono, monospace); font-size: 0.875rem; }
     .destinos { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0.2rem; }
     .destinos li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.4rem; }
     @media (max-width: 640px) { .vinculo dl { grid-template-columns: 1fr; gap: 0.15rem; } .vinculo dt { margin-top: var(--e-2); } }

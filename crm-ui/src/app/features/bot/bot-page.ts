@@ -346,7 +346,7 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
   styles: `
     :host { display: block; max-width: 64rem; }
     .intro { margin: 0; flex-basis: 100%; font-size: 0.875rem; }
-    input::placeholder, textarea::placeholder { font-style: italic; color: var(--c-400); opacity: 1; }
+    input::placeholder, textarea::placeholder { font-style: italic; color: var(--texto-ter); opacity: 1; }
     .seccion { padding: var(--e-5); margin-bottom: var(--e-4); display: flex; flex-direction: column; gap: var(--e-4); overflow: visible; }
     .cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3); justify-content: space-between; }
     h2 { margin: 0; font-size: 1.05rem; }
@@ -354,8 +354,8 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
     .ayuda { margin: calc(-1 * var(--e-2)) 0 0; font-size: 0.875rem; }
     .campo { display: flex; flex-direction: column; gap: var(--e-1); }
     textarea { font: inherit; padding: 0.45rem 0.7rem; border: 1px solid var(--c-300); border-radius: var(--r-sm); resize: vertical; }
-    code { font-family: var(--mono); font-size: 0.8125rem; }
-    .contador { font-size: 0.75rem; color: var(--texto-sec); white-space: nowrap; }
+    code { font-family: var(--mono); font-size: 0.875rem; }
+    .contador { font-size: 0.875rem; color: var(--texto-sec); white-space: nowrap; }
     .contador.error { color: var(--peligro); font-weight: 600; }
     small .contador { float: right; }
 
@@ -397,17 +397,17 @@ export const NOMBRE_DE_EJEMPLO = 'Ana';
     .chips { display: flex; flex-wrap: wrap; gap: var(--e-1); }
     .chip {
       display: inline-flex; align-items: center; gap: var(--e-1);
-      padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--c-100); font-size: 0.8125rem;
+      padding: 0.1rem 0.55rem; border-radius: 999px; background: var(--c-100); font-size: 0.875rem;
     }
     /* El selector «Evento | Campaña»: el fondo de arriba pisaba el del chip activo global y dejaba
        el texto blanco sobre gris claro, ilegible. */
     .chip.activo { background: var(--tinta); border-color: var(--tinta); color: var(--sobre-tinta); }
     .chips.editable { align-items: center; padding: var(--e-1); border: 1px solid var(--c-300); border-radius: var(--r-sm); }
     .chips.editable .palabra { flex: 1 1 10rem; border: none; min-width: 0; padding: 0.3rem; }
-    .quitar-chip { border: none; background: none; padding: 0 0.1rem; font-size: 0.75rem; line-height: 1; color: var(--texto-sec); }
+    .quitar-chip { border: none; background: none; padding: 0 0.1rem; font-size: 0.875rem; line-height: 1; color: var(--texto-sec); }
     .interruptor { display: inline-flex; align-items: center; gap: var(--e-2); font-size: 0.875rem; }
     .interruptor input { width: 1.1rem; height: 1.1rem; accent-color: var(--tinta); }
-    .badge-mini { margin-left: var(--e-1); padding: 0 0.45rem; border-radius: 999px; font-size: 0.75rem; font-weight: 500; vertical-align: middle; }
+    .badge-mini { margin-left: var(--e-1); padding: 0 0.45rem; border-radius: 999px; font-size: 0.875rem; font-weight: 500; vertical-align: middle; }
     .badge-mini.entrada { background: var(--info-fondo, var(--c-100)); }
     .badge-mini.borrador { background: var(--aviso-fondo); }
     app-flujos-evento { display: block; }

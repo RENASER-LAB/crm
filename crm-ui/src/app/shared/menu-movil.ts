@@ -100,7 +100,7 @@ import { Icono } from './icono';
     .tabbar a, .tabbar button {
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
       min-width: 0; padding: 0; border: 0; border-radius: 0; background: none;
-      color: var(--texto-sec); font-size: 0.6875rem; font-weight: 550; text-decoration: none;
+      color: var(--texto-sec); font-size: 0.75rem; font-weight: 550; text-decoration: none;
     }
     .tabbar button:hover:not(:disabled) { background: none; }
     .tabbar .activo { color: var(--texto); }
@@ -111,7 +111,7 @@ import { Icono } from './icono';
 
     .alerta {
       min-width: 1.15rem; padding: 0 0.35rem; border-radius: var(--r-full); background: var(--alerta); color: #fff;
-      font-size: 0.7rem; font-weight: 700; line-height: 1.15rem; text-align: center; font-variant-numeric: tabular-nums;
+      font-size: 0.75rem; font-weight: 700; line-height: 1.15rem; text-align: center; font-variant-numeric: tabular-nums;
     }
 
     .velo { position: fixed; inset: 0; z-index: var(--z-modal); background: rgb(0 0 0 / 0.35); }

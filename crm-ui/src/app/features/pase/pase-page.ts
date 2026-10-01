@@ -194,7 +194,7 @@ export function slugInicial(abiertos: readonly { slug: string }[], pedido: strin
 
     .kicker {
       margin: 0;
-      font-size: 10.5px;
+      font-size: 14px;
       font-weight: 800;
       letter-spacing: .14em;
       text-transform: uppercase;
@@ -218,7 +218,7 @@ export function slugInicial(abiertos: readonly { slug: string }[], pedido: strin
     label > span {
       display: block;
       margin-bottom: 5px;
-      font-size: 12.5px;
+      font-size: 14px;
       font-weight: 600;
       color: #3f3f46;
     }
@@ -244,7 +244,7 @@ export function slugInicial(abiertos: readonly { slug: string }[], pedido: strin
       gap: 10px;
       align-items: flex-start;
       margin: 4px 0 16px;
-      font-size: 12.5px;
+      font-size: 14px;
       line-height: 1.45;
       color: #44484d;
       cursor: pointer;
@@ -273,13 +273,13 @@ export function slugInicial(abiertos: readonly { slug: string }[], pedido: strin
 
     button[type='submit']:disabled { opacity: .6; cursor: progress; }
 
-    .aviso { margin: 10px 0 0; font-size: 12.5px; line-height: 1.45; color: #44484d; }
+    .aviso { margin: 10px 0 0; font-size: 14px; line-height: 1.45; color: #44484d; }
     .aviso.malo { color: #b42318; font-weight: 600; }
 
     /* ------------------------------------------------------------- éxito */
 
     .listo { text-align: center; }
-    .listo .fecha { margin: 0 0 18px; font-size: 13px; color: #71717a; }
+    .listo .fecha { margin: 0 0 18px; font-size: 14px; color: #71717a; }
 
     .lienzo {
       padding: 12px;
@@ -300,7 +300,7 @@ export function slugInicial(abiertos: readonly { slug: string }[], pedido: strin
       background: #e7f7ed;
       border: 1px solid #9ad9b4;
       color: #14532d;
-      font-size: 13px;
+      font-size: 14px;
       line-height: 1.45;
       font-weight: 600;
       text-align: left;
@@ -317,7 +317,7 @@ export function slugInicial(abiertos: readonly { slug: string }[], pedido: strin
       border-radius: 999px;
       background: #18181b;
       color: #fff;
-      font-size: 13px;
+      font-size: 14px;
       font-weight: 800;
       text-decoration: none;
     }
@@ -334,7 +334,7 @@ export function slugInicial(abiertos: readonly { slug: string }[], pedido: strin
       box-shadow: 0 8px 20px -6px rgb(37 211 102 / 55%);
     }
 
-    .nota { margin: 14px 0 0; font-size: 11.5px; color: #71717a; }
+    .nota { margin: 14px 0 0; font-size: 14px; color: #71717a; }
 
     @media (prefers-reduced-motion: reduce) {
       * { transition: none !important; animation: none !important; }

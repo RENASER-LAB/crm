@@ -339,7 +339,7 @@ function nulo(texto: string | null): string | null {
     :host { display: block; max-width: 56rem; }
     /* Los ejemplos no pueden parecer datos cargados: un campo vacío con un ejemplo realista se
        leía como ya lleno, y nadie escribía la dirección. */
-    input::placeholder, textarea::placeholder { font-style: italic; color: var(--c-400); opacity: 1; }
+    input::placeholder, textarea::placeholder { font-style: italic; color: var(--texto-ter); opacity: 1; }
     .barra {
       position: sticky; top: 0; z-index: var(--z-nav);
       display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3);
@@ -355,7 +355,7 @@ function nulo(texto: string | null): string | null {
     .interruptor { display: inline-flex; align-items: center; gap: var(--e-2); font-size: 0.875rem; }
     .interruptor input { width: 1.1rem; height: 1.1rem; accent-color: var(--tinta); }
     .pestanas { display: flex; gap: var(--e-1); margin: 0 0 var(--e-4); border-bottom: 1px solid var(--borde); overflow-x: auto; }
-    .pestanas a { padding: var(--e-2) var(--e-3); color: var(--texto-sec); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+    .pestanas a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: var(--e-2) var(--e-3); color: var(--texto-sec); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
     .pestanas a:hover { color: var(--texto); }
     .pestanas a.activa { color: var(--texto); border-bottom-color: var(--tinta); font-weight: 600; }
     .nota-pestanas { margin: 0 0 var(--e-4); font-size: 0.875rem; color: var(--texto-sec); }
@@ -365,7 +365,7 @@ function nulo(texto: string | null): string | null {
     .seccion { padding: var(--e-5); margin-bottom: var(--e-4); display: flex; flex-direction: column; gap: var(--e-4); overflow: visible; }
     h2 { margin: 0; font-size: 1.05rem; }
     .ayuda { margin: calc(-1 * var(--e-2)) 0 0; font-size: 0.875rem; }
-    .nota { margin: 0; font-size: 0.8125rem; }
+    .nota { margin: 0; font-size: 0.875rem; }
     .campo { display: flex; flex-direction: column; gap: var(--e-1); }
     /* El reparto de ancho solo dentro de una fila: en la columna de la sección, esos 12rem se
        volvían alto mínimo y dejaban huecos en blanco debajo de cada campo. */
@@ -392,7 +392,7 @@ function nulo(texto: string | null): string | null {
 
     .copiar { display: flex; gap: var(--e-2); flex-wrap: wrap; }
     .copiar input { flex: 1 1 18rem; color: var(--texto-sec); }
-    code { font-family: var(--mono); font-size: 0.8125rem; }
+    code { font-family: var(--mono); font-size: 0.875rem; }
 
     .avanzado summary { cursor: pointer; font-weight: 600; }
     .avanzado-cuerpo { display: flex; flex-direction: column; gap: var(--e-4); margin-top: var(--e-4); }

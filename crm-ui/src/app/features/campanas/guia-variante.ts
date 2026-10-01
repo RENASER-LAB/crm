@@ -45,7 +45,7 @@ import { Guia, SeccionVariante } from '../../core/campanas/campanas-api';
     }
     .bolita {
       display: inline-grid; place-items: center; flex: none; width: 1.6rem; height: 1.6rem;
-      border-radius: 50%; background: var(--c-100); color: var(--texto-sec); font-weight: 700; font-size: 0.8125rem;
+      border-radius: 50%; background: var(--c-100); color: var(--texto-sec); font-weight: 700; font-size: 0.875rem;
     }
     .titulo { line-height: 1.25; }
     li[data-estado='hecho'] button { color: var(--texto); }
@@ -63,7 +63,7 @@ import { Guia, SeccionVariante } from '../../core/campanas/campanas-api';
     .siguiente[data-tono='aviso'] { background: var(--aviso-fondo); border-color: transparent; }
     .siguiente[data-tono='mal'] { background: var(--mal-fondo); border-color: transparent; }
     .siguiente[data-tono='ok'] { background: var(--ok-fondo); border-color: transparent; }
-    .kicker { margin: 0; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-sec); }
+    .kicker { margin: 0; font-size: 0.875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-sec); }
     .texto { margin: 0.2rem 0 0; font-size: 1rem; line-height: 1.4; color: var(--texto); font-weight: 550; }
     .siguiente button { flex: none; white-space: nowrap; }
 

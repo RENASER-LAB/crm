@@ -501,9 +501,9 @@ export function contadorDe(
       font-size: var(--fs-xs); font-weight: 650; letter-spacing: 0.02em; color: var(--texto-sec);
     }
     .fase-num {
-      display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; flex: none;
+      display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; flex: none;
       border-radius: var(--r-full); background: var(--superficie); border: 1px solid var(--borde-fuerte);
-      font-size: 0.6875rem; font-variant-numeric: tabular-nums; color: var(--texto);
+      font-size: 0.875rem; font-variant-numeric: tabular-nums; color: var(--texto);
     }
     /* La línea que une la fase con la siguiente, después del título. */
     .fase-titulo::after { content: ''; flex: 1; height: 1px; background: var(--c-300); }
@@ -533,15 +533,15 @@ export function contadorDe(
     .icono { font-size: 1.1rem; line-height: 1; width: 1.25rem; text-align: center; }
     .texto { display: flex; flex-direction: column; min-width: 0; }
     .titulo { font-weight: 600; font-size: 0.875rem; line-height: 1.25; }
-    .cuando { font-size: 0.8125rem; color: var(--texto-sec); line-height: 1.3; text-wrap: pretty; }
+    .cuando { font-size: 0.875rem; color: var(--texto-sec); line-height: 1.3; text-wrap: pretty; }
     .chips { grid-column: 2; display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.3rem; }
-    .chip { font-size: 0.6875rem; padding: 0.05rem 0.4rem; border-radius: var(--r-full); background: var(--c-100); color: var(--c-600); font-variant-numeric: tabular-nums; }
+    .chip { font-size: 0.875rem; padding: 0.05rem 0.4rem; border-radius: var(--r-full); background: var(--c-100); color: var(--c-600); font-variant-numeric: tabular-nums; }
     .chip.ok { background: var(--ok-fondo); color: var(--ok-texto); }
     .chip.mal { background: var(--mal-fondo); color: var(--mal-texto); }
     .mas {
       width: 100%; padding: 0.35rem var(--e-3); border-radius: var(--r-sm);
       border: 1px dashed var(--c-400); background: transparent; color: var(--texto-sec);
-      font-size: 0.8125rem; text-align: left;
+      font-size: 0.875rem; text-align: left;
     }
     .mas:hover:not(:disabled) { background: var(--superficie); color: var(--texto); border-color: var(--tinta); }
 
@@ -569,14 +569,14 @@ export function contadorDe(
     }
     .burbuja { background: #fff; color: #111b21; border-radius: 8px; padding: var(--e-2) var(--e-3); box-shadow: var(--sombra-1); }
     .burbuja p { white-space: pre-line; font-size: 0.875rem; line-height: 1.4; }
-    .pie { display: block; margin-top: 0.3rem; color: #71717a; font-size: 0.75rem; }
+    .pie { display: block; margin-top: 0.3rem; color: #71717a; font-size: 0.875rem; }
     .qr { height: 5rem; margin-bottom: var(--e-2); border-radius: 6px; background: #f4f4f5;
-          display: grid; place-items: center; color: #71717a; font-size: 0.8125rem; }
+          display: grid; place-items: center; color: #71717a; font-size: 0.875rem; }
     .boton-wa { background: #fff; border-radius: 8px; text-align: center; padding: 0.4rem; color: #027eb5; font-size: 0.875rem; }
-    .nota { font-size: 0.8125rem; }
+    .nota { font-size: 0.875rem; }
     .plantilla { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--e-2) var(--e-3); }
     .plantilla-campo { display: flex; flex-direction: column; gap: var(--e-1); flex: 1 1 14rem; min-width: 0; max-width: 24rem; }
-    .plantilla-campo select { font-family: var(--mono); font-size: 0.8125rem; min-width: 0; }
+    .plantilla-campo select { font-family: var(--mono); font-size: 0.875rem; min-width: 0; }
     .rotulo { font-weight: 600; font-size: 0.875rem; }
     .crear { font-size: 0.875rem; color: var(--texto); text-underline-offset: 3px; padding-bottom: 0.5rem; }
     .plantilla .nota { flex-basis: 100%; }

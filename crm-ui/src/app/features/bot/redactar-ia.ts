@@ -38,8 +38,8 @@ export const MAX_DESCRIPCION = 500;
     .ia { display: flex; flex-direction: column; gap: var(--e-1); padding: var(--e-3); border: 1px dashed var(--borde-fuerte, var(--borde)); border-radius: var(--r-md); background: var(--superficie-2, transparent); }
     .fila { display: flex; flex-wrap: wrap; gap: var(--e-2); }
     .fila input { flex: 1 1 14rem; min-width: 0; }
-    input::placeholder { font-style: italic; color: var(--c-400); opacity: 1; }
-    small { font-size: 0.8125rem; }
+    input::placeholder { font-style: italic; color: var(--texto-ter); opacity: 1; }
+    small { font-size: 0.875rem; }
     .error { color: var(--peligro); }
     .ok { color: var(--ok-texto); }
   `,

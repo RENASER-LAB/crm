@@ -222,7 +222,7 @@ const PALABRA_ELIMINAR = 'ELIMINAR';
 
       a { color: inherit; text-decoration: none; }
       a:hover { text-decoration: underline; }
-      a:last-child { font-size: 0.8125rem; color: var(--texto-sec); }
+      a:last-child { font-size: 0.875rem; color: var(--texto-sec); }
     }
 
     .ficha {
@@ -251,7 +251,8 @@ const PALABRA_ELIMINAR = 'ELIMINAR';
         border-radius: var(--r-sm);
         resize: vertical;
       }
-      textarea:focus { border-color: var(--tinta); outline: none; }
+      textarea:focus { border-color: var(--tinta); }
+      textarea:focus-visible { outline: 2px solid var(--acento); outline-offset: 1px; }
       .botones { display: flex; gap: var(--e-2); }
     }
 
@@ -265,7 +266,7 @@ const PALABRA_ELIMINAR = 'ELIMINAR';
     section { margin-bottom: var(--e-5); }
     h2 { margin-bottom: var(--e-2); }
 
-    .nota { margin: 0; font-size: 0.8125rem; max-width: 52ch; }
+    .nota { margin: 0; font-size: 0.875rem; max-width: 52ch; }
 
     .panel.eliminar { border-left: 3px solid var(--peligro); }
     .panel input {
@@ -278,7 +279,7 @@ const PALABRA_ELIMINAR = 'ELIMINAR';
     button.peligro-lleno { background: var(--peligro); border-color: var(--peligro); color: var(--c-0); }
     button.peligro-lleno:hover:not(:disabled) { background: var(--peligro); opacity: 0.9; }
 
-    .modo { font-size: 0.75rem; font-weight: 600; color: var(--texto-sec); }
+    .modo { font-size: 0.875rem; font-weight: 600; color: var(--texto-sec); }
     .modo.manual { color: var(--ambar-texto); }
   `,
 })

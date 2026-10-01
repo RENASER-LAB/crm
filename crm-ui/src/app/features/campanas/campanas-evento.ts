@@ -208,7 +208,7 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
     .volver { color: var(--texto-sec); text-decoration: none; font-size: 1.5rem; line-height: 1; }
     .titulo p { margin: 0; }
     .pestanas { display: flex; gap: var(--e-1); margin-bottom: var(--e-4); border-bottom: 1px solid var(--borde); overflow-x: auto; }
-    .pestanas a { padding: var(--e-2) var(--e-3); color: var(--texto-sec); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
+    .pestanas a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: var(--e-2) var(--e-3); color: var(--texto-sec); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
     .pestanas a.activa { color: var(--texto); border-bottom-color: var(--tinta); font-weight: 600; }
     .caja.aviso { margin-bottom: var(--e-4); }
     .campana .cabecera { justify-content: flex-start; }
@@ -221,9 +221,9 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
       padding: 0.15rem 0.6rem; border-radius: var(--r-sm); background: var(--superficie-2); border: 1px solid var(--borde);
     }
     .num { font-variant-numeric: tabular-nums; }
-    .inscritos { font-size: 0.75rem; }
+    .inscritos { font-size: 0.875rem; }
     .lugar { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-2); color: var(--texto-sec); }
-    .lugar a { font-size: 0.8125rem; }
+    .lugar a { font-size: 0.875rem; }
     .sin-fechas { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-2); }
     .subir-rapido {
       position: relative; display: flex; align-items: center; gap: var(--e-3); margin: var(--e-3) 0;
@@ -242,7 +242,7 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
     .variantes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
     .variante { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); padding: var(--e-3) var(--e-2); border-bottom: 1px solid var(--borde); color: inherit; text-decoration: none; }
     .variante:hover { background: var(--superficie-2); }
-    .variante .ir { margin-left: auto; font-size: 0.8125rem; font-weight: 600; color: var(--texto); white-space: nowrap; }
+    .variante .ir { margin-left: auto; font-size: 0.875rem; font-weight: 600; color: var(--texto); white-space: nowrap; }
     details summary { cursor: pointer; font-size: 0.875rem; font-weight: 600; }
     .extra { display: flex; flex-direction: column; gap: var(--e-5); margin-top: var(--e-3); }
     .archivadas { color: var(--texto-sec); font-size: 0.875rem; }

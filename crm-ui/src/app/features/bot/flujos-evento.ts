@@ -194,14 +194,14 @@ interface Aviso {
     .via { color: var(--texto-sec); }
     button.titulo { border: none; background: none; padding: 0; font-weight: 600; color: var(--texto); text-align: left; cursor: pointer; }
     button.titulo:hover { text-decoration: underline; }
-    .badge { padding: 0 0.45rem; border-radius: var(--r-full); font-size: 0.75rem; }
+    .badge { padding: 0 0.45rem; border-radius: var(--r-full); font-size: 0.875rem; }
     .badge.borrador { background: var(--aviso-fondo); color: var(--ambar-texto, var(--texto)); }
     .badge.apagada { background: var(--c-100); color: var(--texto-sec); }
-    .salida { padding: 0 0.45rem; border-radius: var(--r-full); border: 1px solid var(--borde); font-size: 0.75rem; color: var(--texto-sec); }
+    .salida { padding: 0 0.45rem; border-radius: var(--r-full); border: 1px solid var(--borde); font-size: 0.875rem; color: var(--texto-sec); }
     .suelto { display: flex; flex-direction: column; gap: var(--e-1); }
-    .suelto small { font-size: 0.8125rem; }
+    .suelto small { font-size: 0.875rem; }
     .chips { display: flex; flex-wrap: wrap; gap: var(--e-1); margin: 0; }
-    .chip { padding: 0.1rem 0.55rem; border-radius: var(--r-full); border: none; background: var(--c-100); font-size: 0.8125rem; font-weight: 400; }
+    .chip { padding: 0.1rem 0.55rem; border-radius: var(--r-full); border: none; background: var(--c-100); font-size: 0.875rem; font-weight: 400; }
     .chip.alerta { background: var(--mal-fondo); color: var(--peligro); }
     .rotos { margin: 0; padding-left: var(--e-5); font-size: 0.875rem; }
     button.enlace { border: none; background: none; padding: 0; color: var(--texto-sec); text-decoration: underline; font-weight: 400; }

@@ -1,0 +1,24 @@
+# Crea un evento con solo su nombre (${NOMBRE}) y deja la página del evento abierta.
+# Requiere sesión iniciada (comun/entrar.yaml).
+url: http://localhost:4300
+---
+- openLink: http://localhost:4300/eventos
+- extendedWaitUntil:
+    visible: "Nuevo evento"
+    timeout: 15000
+- tapOn: "Nuevo evento"
+- extendedWaitUntil:
+    visible: "Lo esencial"
+    timeout: 10000
+- tapOn:
+    id: "Nombre del evento"
+- inputText: ${NOMBRE}
+# El botón (con espacios alrededor), no el «Crear evento» en negrita de la nota de pestañas.
+- tapOn:
+    text: "\\s+Crear evento\\s+"
+# Tras crear, la URL pasa a /eventos/:id y aparecen las pestañas del evento.
+- extendedWaitUntil:
+    visible: "Ir a Campañas ›"
+    timeout: 15000
+- assertVisible:
+    id: "Secciones del evento"

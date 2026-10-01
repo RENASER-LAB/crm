@@ -1,0 +1,18 @@
+# Vuelve a abrir el evento ${NOMBRE} desde la lista: el editor se monta de nuevo y pide el
+# evento al servidor (lo mismo que recargar la página, pero sin perder la sesión de la pestaña).
+url: http://localhost:4300
+---
+- openLink: http://localhost:4300/eventos
+- extendedWaitUntil:
+    visible: "Nuevo evento"
+    timeout: 15000
+- scrollUntilVisible:
+    element: ${NOMBRE}
+    direction: DOWN
+- tapOn: ${NOMBRE}
+- extendedWaitUntil:
+    visible: "Ir a Campañas ›"
+    timeout: 15000
+- assertVisible:
+    id: "Nombre del evento"
+    text: ${NOMBRE}

@@ -334,7 +334,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
 
     .lista header > input[type='search'] {
       width: 100%;
-      min-height: 38px;
+      min-height: 44px;
       padding: 0 10px;
       border: 1px solid var(--linea, #d4d4d8);
       border-radius: 9px;
@@ -409,7 +409,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       border-radius: 999px;
       background: var(--aviso-fondo);
       color: var(--aviso-texto);
-      font-size: 11px;
+      font-size: 14px;
       font-weight: 700;
     }
 
@@ -420,27 +420,27 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       border-radius: 999px;
       background: var(--alerta);
       color: #fff;
-      font-size: 11px;
+      font-size: 14px;
       font-weight: 700;
       text-align: center;
     }
 
     .previo {
-      font-size: 12.5px;
-      color: var(--tenue, #6b7280);
+      font-size: 14px;
+      color: var(--tenue, var(--texto-sec));
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
 
     .flecha { color: var(--texto-ter); }
-    .pie { font-size: 11px; color: var(--tenue, #9ca3af); display: flex; flex-wrap: wrap; gap: 6px; }
+    .pie { font-size: 14px; color: var(--tenue, var(--texto-sec)); display: flex; flex-wrap: wrap; gap: 6px; }
     .cerrada { color: var(--ambar-texto); }
 
     .hilo { display: flex; flex-direction: column; min-height: 60dvh; }
     .hilo header { padding: 14px 16px; border-bottom: 1px solid var(--linea, #e4e4e7); }
     .hilo h2 { margin: 0; font-size: 17px; letter-spacing: -.02em; }
-    .meta { margin: 3px 0 0; font-size: 12.5px; color: var(--tenue, #6b7280); }
+    .meta { margin: 3px 0 0; font-size: 14px; color: var(--tenue, var(--texto-sec)); }
     .numero { font-variant-numeric: tabular-nums; }
 
     .ventana {
@@ -449,7 +449,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       border-radius: 8px;
       background: var(--aviso-fondo);
       color: var(--aviso-texto);
-      font-size: 12px;
+      font-size: 14px;
       font-weight: 600;
     }
 
@@ -478,7 +478,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       padding: 8px 11px;
       border-radius: 12px;
       background: var(--entrante, #f1f5f9);
-      font-size: 13.5px;
+      font-size: 14px;
       line-height: 1.45;
     }
 
@@ -487,7 +487,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
     /* El nombre de la plantilla se enseña a propósito: ni la app de WhatsApp Business lo daba,
        y es lo que permite ver de un vistazo qué se disparó y si era lo correcto. */
     .etiqueta {
-      font-size: 10.5px;
+      font-size: 14px;
       font-weight: 700;
       letter-spacing: .04em;
       text-transform: uppercase;
@@ -501,7 +501,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
     /* Los parámetros con los que se mandó, tal como se guardaron al enviar. */
     .params {
       margin: 4px 0 0;
-      font-size: 12px;
+      font-size: 14px;
       color: var(--texto-sec);
       overflow-wrap: anywhere;
     }
@@ -514,7 +514,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
 
     .motivo {
       margin: 4px 0 0;
-      font-size: 12px;
+      font-size: 14px;
       color: var(--peligro);
       overflow-wrap: anywhere;
     }
@@ -524,15 +524,15 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       padding: 6px 8px;
       border-radius: 7px;
       background: rgb(0 0 0 / 5%);
-      font-size: 11px;
+      font-size: 14px;
       overflow-x: auto;
     }
 
-    .hora { font-size: 10.5px; color: var(--tenue, #9ca3af); }
+    .hora { font-size: 14px; color: var(--tenue, var(--texto-sec)); }
 
-    .aviso { padding: 14px; font-size: 13px; color: var(--tenue, #6b7280); }
+    .aviso { padding: 14px; font-size: 14px; color: var(--tenue, var(--texto-sec)); }
     .aviso.malo { color: var(--peligro); font-weight: 600; }
-    .vacio-hilo { margin: auto; color: var(--tenue, #9ca3af); font-size: 13.5px; }
+    .vacio-hilo { margin: auto; color: var(--tenue, var(--texto-sec)); font-size: 14px; }
 
     /* En el móvil no caben dos paneles: se ve la lista, y al abrir una conversación
        se ve el hilo con un botón para volver. Se mira desde el teléfono durante el evento. */

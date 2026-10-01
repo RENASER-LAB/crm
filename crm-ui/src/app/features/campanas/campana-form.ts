@@ -256,14 +256,15 @@ let siguienteForm = 0;
     .fecha.con-error { box-shadow: inset 2px 0 0 var(--peligro); }
     .fecha input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
     .nota-fila { grid-column: 1 / -1; }
-    .quitar { width: 2.25rem; height: 2.25rem; padding: 0; color: var(--texto-sec); }
+    .quitar { width: 2.5rem; height: 2.5rem; padding: 0; color: var(--texto-sec); }
+    @media (pointer: coarse), (max-width: 40rem) { .quitar { width: 2.75rem; height: 2.75rem; } }
     .quitar:hover:not(:disabled) { color: var(--peligro); border-color: var(--peligro); }
     .agregar {
       align-self: flex-start; border-style: dashed; background: transparent; color: var(--texto-sec);
       font-size: 0.875rem; padding: 0.35rem 0.8rem;
     }
     .agregar:hover:not(:disabled) { color: var(--texto); border-color: var(--tinta); }
-    .error-campo { color: var(--peligro); font-size: 0.8125rem; }
+    .error-campo { color: var(--peligro); font-size: 0.875rem; }
     input[aria-invalid='true'] { border-color: var(--peligro); }
     input:focus-visible, button:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
     @media (max-width: 34rem) {

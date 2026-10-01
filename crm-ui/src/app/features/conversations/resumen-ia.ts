@@ -49,20 +49,20 @@ type Copiado = 'no' | 'si' | 'error';
   `,
   styles: `
     :host { display: block; }
-    .ia { display: grid; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--linea, #e4e4e7); font-size: 13.5px; }
+    .ia { display: grid; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--linea, #e4e4e7); font-size: 14px; }
     .resumir { justify-self: start; }
-    .cargando, .nota { margin: 0; color: var(--tenue, #6b7280); }
-    .nota { font-size: 12px; }
+    .cargando, .nota { margin: 0; color: var(--tenue, var(--texto-sec)); }
+    .nota { font-size: 14px; }
     .error { margin: 0; color: var(--peligro); }
     .cabecera { display: flex; align-items: center; gap: 8px; }
     .cabecera .enlace:first-of-type { margin-left: auto; }
     .enlace { border: 0; background: none; padding: 2px 4px; color: var(--texto-sec); text-decoration: underline; font: inherit; cursor: pointer; }
-    .chip { padding: 2px 9px; border-radius: 999px; background: var(--info-fondo); color: var(--info-texto); font-size: 12px; font-weight: 700; }
+    .chip { padding: 2px 9px; border-radius: 999px; background: var(--info-fondo); color: var(--info-texto); font-size: 14px; font-weight: 700; }
     .chip[data-intencion='PROBLEMA'], .chip[data-intencion='QUIERE_PERSONA'] { background: var(--aviso-fondo); color: var(--aviso-texto); }
     .chip[data-intencion='INTERESADO'] { background: var(--ok-fondo); color: var(--ok-texto); }
     .resumen, .paso { margin: 0; line-height: 1.45; }
     .borrador { display: grid; gap: 6px; padding: 8px 10px; border-radius: 10px; background: var(--saliente, #dcf8c6); }
-    .borrador .titulo { font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--texto-sec); }
+    .borrador .titulo { font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--texto-sec); }
     .borrador .texto { margin: 0; white-space: pre-wrap; line-height: 1.45; }
     .borrador button { justify-self: start; }
     mark { padding: 0 3px; border-radius: 4px; background: var(--aviso-fondo); color: var(--aviso-texto); font-weight: 600; }

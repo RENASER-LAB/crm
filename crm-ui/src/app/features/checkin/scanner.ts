@@ -298,7 +298,7 @@ interface Resultado {
       border-radius: var(--r-sm);
       background: rgb(0 0 0 / 0.3);
       color: rgb(255 255 255 / 0.85);
-      font-size: 0.75rem;
+      font-size: 0.875rem;
       font-weight: 550;
       &.alerta { background: var(--puerta-bad); color: #fff; }
     }
@@ -371,7 +371,7 @@ interface Resultado {
     .diag {
       display: block;
       margin-top: 0.15rem;
-      font-size: 0.75rem;
+      font-size: 0.875rem;
       color: rgb(255 255 255 / 0.45);
     }
 
@@ -394,7 +394,7 @@ interface Resultado {
       background: rgb(0 0 0 / 0.3);
       border: 1px solid rgb(255 255 255 / 0.25);
       color: rgb(255 255 255 / 0.85);
-      font-size: 0.85rem;
+      font-size: 0.875rem;
       border-radius: var(--r-sm);
     }
 
@@ -415,7 +415,7 @@ interface Resultado {
     }
 
     .etiqueta-manual {
-      font-size: 0.7rem;
+      font-size: 0.875rem;
       font-weight: 600;
       letter-spacing: 0.06em;
       text-transform: uppercase;
@@ -433,7 +433,7 @@ interface Resultado {
       color: #fff;
       resize: vertical;
     }
-    .buscador::placeholder, .manual textarea::placeholder { color: rgb(255 255 255 / 0.45); }
+    .buscador::placeholder, .manual textarea::placeholder { color: rgb(255 255 255 / 0.6); }
 
     .resultados {
       list-style: none;
@@ -460,7 +460,7 @@ interface Resultado {
     }
 
     .nombre-res { font-size: 1.1rem; font-weight: 600; }
-    .dato-res { font-size: 0.85rem; color: rgb(255 255 255 / 0.65); }
+    .dato-res { font-size: 0.875rem; color: rgb(255 255 255 / 0.65); }
 
     .elegido {
       display: flex;
@@ -482,7 +482,7 @@ interface Resultado {
     }
     .admitir:hover:not(:disabled) { background: #126b34; }
 
-    .pista-manual { margin: 0; font-size: 0.85rem; color: rgb(255 255 255 / 0.6); }
+    .pista-manual { margin: 0; font-size: 0.875rem; color: rgb(255 255 255 / 0.6); }
 
     .alerta-manual {
       margin: 0;
@@ -553,7 +553,7 @@ interface Resultado {
 
       .token {
         font-family: var(--mono);
-        font-size: 0.8rem;
+        font-size: 0.875rem;
         word-break: break-all;
         color: rgb(255 255 255 / 0.65);
         max-width: 34rem;
