@@ -8,12 +8,6 @@
       "port": 4200
     },
     {
-      "name": "crm-ui-004",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "/home/reanserlablinux/Documentos/Github/crm-004-vista/crm-ui", "start", "--", "--port", "4300"],
-      "port": 4300
-    },
-    {
       "name": "mock-api",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "crm-ui", "run", "mock"],
@@ -22,13 +16,7 @@
     {
       "name": "backend",
       "runtimeExecutable": "./mvnw",
-      "runtimeArgs": ["spring-boot:run", "-Dspring-boot.run.profiles=dev", "-Dspring-boot.run.arguments=--renaser.gestion-eventos=true"],
-      "port": 8080
-    },
-    {
-      "name": "backend-004",
-      "runtimeExecutable": "bash",
-      "runtimeArgs": ["-c", "cd /home/reanserlablinux/Documentos/Github/crm-004-vista && exec ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--renaser.gestion-eventos=true"],
+      "runtimeArgs": ["spring-boot:run", "-Dspring-boot.run.profiles=dev"],
       "port": 8080
     }
   ]
