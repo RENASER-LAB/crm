@@ -1,0 +1,401 @@
+---
+
+description: "Tareas de implementación: Rediseño del panel del CRM"
+---
+
+# Tasks: Rediseño del panel del CRM
+
+**Input**: Documentos de diseño de `/specs/004-rediseno-panel-crm/`
+
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md),
+[data-model.md](data-model.md), [contracts/panel-api.yaml](contracts/panel-api.yaml),
+[quickstart.md](quickstart.md)
+
+**Tests**: se escriben **junto a cada pieza**, en la misma tarea: Vitest en la consola y JUnit con
+MockMvc en el backend. La constitución no deja publicar si falla `./mvnw verify` o `ng test`.
+
+**Organization**: se entrega por partes, de P1 a P3:
+1. armazón y login;
+2. Inicio;
+3. bandeja y búsqueda;
+4. el resto de pantallas, una tarea por pantalla.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: se puede hacer en paralelo: otro archivo y sin depender de una tarea pendiente.
+- **[Story]**: la historia a la que pertenece, de US1 a US5.
+
+## Rutas y reglas comunes
+
+| Abreviatura | Ruta |
+|---|---|
+| `UI/` | `crm-ui/src/app/` |
+| `J/` | `src/main/java/com/renaser/crm/renaser_crm/` |
+| `T/` | `src/test/java/com/renaser/crm/renaser_crm/` |
+
+**Reglas para todas las tareas**:
+- **Contrato**: cada endpoint de `/api/admin/panel` se fusiona en `contracts/openapi-crm.yaml`, desde
+  `contracts/panel-api.yaml`, **en la misma tarea en que se crea**.
+- **Seguridad**: cada endpoint nuevo va con `@ConditionalOnProperty(renaser.gestion-eventos=true)`,
+  como los demás de admin, y se queda bajo `/api/admin`.
+- **Maestro**: la tarea que cambie un texto o un id que usen los flujos `e2e/maestro/00` a `05`
+  actualiza ese flujo **en el mismo cambio**. Los textos que hoy se usan son:
+  - «Eventos», en `00-humo.yaml`;
+  - `/login?volver=` y el botón «Entrar», en `comun/entrar.yaml`;
+  - «Plantillas de WhatsApp» y el id `Plantillas`, en `comun/crear-plantilla.yaml` y
+    `comun/esperar-estado-plantilla.yaml`.
+- **Datos**: ninguna pantalla muestra un número, un nombre ni un gráfico inventado. Sin datos se
+  ve un estado vacío (FR-033), y lo que no existe aparece como «Próximamente».
+- **Legibilidad 40+** (FR-031): letra de 16 px, nunca menos de 14 px; contraste de 7:1 en el texto
+  secundario; controles de 44 px con el dedo y de 40 px con el ratón; foco visible.
+
+---
+
+## Phase 1: Setup
+
+- [ ] T001 Instalar `@angular/aria` y `@angular/cdk` en la línea 22.1, la de `@angular/core` 22.1.6, en `crm-ui/package.json` y `crm-ui/package-lock.json`. **Antes de instalar**, consultar con `npm view` la versión exacta (hoy, 22.1.8) y el tamaño de cada paquete, y **confirmarlos con el dueño**. Después, `npm run build` sin avisos de presupuesto y `ng test` en verde.
+
+---
+
+## Phase 2: Foundational
+
+**Purpose**: el sistema de diseño que usan todas las historias.
+
+**⚠️ CRITICAL**: ninguna historia empieza antes de terminar esta fase.
+
+- [ ] T002 Escribir los tokens nuevos en `crm-ui/src/styles.scss`, siguiendo R3:
+  - lateral marino `#0f1b3d` con texto `#cbd5e1`;
+  - acento por defecto `#1d4ed8`, con el blanco encima;
+  - área de trabajo gris muy claro, y tarjetas blancas con radio de 14 px y sombra mínima;
+  - texto secundario con 7:1 o más;
+  - variantes en `:root[data-tema='oscuro']`, donde el lateral sigue marino.
+
+  No tocar los tokens `--puerta-*`. Añadir una prueba, `UI/shared/ui/contraste.spec.ts`, que lea los pares de tokens y falle si alguno baja de 7:1 en el texto secundario o de 4,5:1 en el texto sobre el acento.
+- [ ] T003 Cambiar en `UI/core/apariencia/apariencia.ts` el acento por defecto de `'tinta'` al azul. `'tinta'` sigue disponible como opción, y quien ya guardó un acento en `crm.apariencia` lo conserva. Prueba en `UI/core/apariencia/apariencia.spec.ts` con los dos casos.
+- [ ] T004 [P] Crear `UI/shared/ui/avatar.ts`, con las iniciales dentro de un círculo, `UI/shared/ui/chip.ts`, con los estados y las etiquetas con texto y no solo con color, y `UI/shared/ui/contador.ts`, que muestra «99+» por encima de 99. Cada uno con su `.spec.ts`.
+- [ ] T005 [P] Crear `UI/shared/ui/tarjeta.ts`, con título, acción «Ver todo» opcional y estados de carga y de error propios; `UI/shared/ui/estado-vacio.ts`, que explica qué irá ahí; y `UI/shared/ui/proximamente.ts`, que se ve deshabilitado, no navega y avisa al pulsarlo. Cada uno con su `.spec.ts`.
+- [ ] T006 [P] Crear `UI/shared/ui/pestanas.ts` sobre las pestañas de `@angular/aria`: navegables con el teclado y con un contador opcional por pestaña. Con su `.spec.ts`. Depende de T001.
+- [ ] T007 [P] Añadir a `UI/shared/icono.ts` los iconos nuevos: buscar, campana, flecha, WhatsApp, Facebook, Instagram, TikTok, llamadas, tickets, redes sociales, equipo, base de conocimiento y descargar. Son glifos simples, no logotipos de marca. Ampliar su prueba.
+- [ ] T008 [P] Crear `UI/shared/numeros.ts`:
+  - miles con espacio a la peruana («1 248»);
+  - porcentaje con un decimal;
+  - variación, que devuelve nulo si el valor anterior es nulo o 0, y nunca «∞» ni un 0 % falso;
+  - «hace 2 min» en hora de Lima.
+
+  Con su `UI/shared/numeros.spec.ts`.
+
+**Checkpoint**: el sistema de diseño está listo. Ya se pueden empezar las historias.
+
+---
+
+## Phase 3: User Story 1 - Trabajar dentro del armazón nuevo (Priority: P1) 🎯 MVP
+
+**Goal**: el lateral, la barra superior, el login y el acceso al escáner con el aspecto nuevo, sin
+romper ninguna pantalla.
+
+**Independent Test**: abrir cada una de las 27 rutas. Todas aparecen dentro del armazón, con el ítem
+correcto activo, los «Próximamente» no navegan y las pruebas siguen en verde. Es la sección 1 de
+[quickstart.md](quickstart.md).
+
+- [ ] T009 [P] [US1] Crear `GET /api/admin/panel/canales`, con los estados `CONECTADO` (proveedor `meta` con `phone-number-id`), `PRUEBA` (proveedor `fake`), `SIN_CONECTAR` y `PROXIMAMENTE` (todo lo que no sea WhatsApp):
+  - en `J/api/PanelAdminController.java`, con su vista en `J/api/dto/PanelCanales.java`;
+  - leyendo `renaser.canal.proveedor` y `renaser.meta.phone-number-id` de la configuración, **sin importar nada de `whatsapp/`**;
+  - con la ruta fusionada en `contracts/openapi-crm.yaml`.
+
+  Prueba en `T/PanelAdminIT.java` con los dos proveedores y la respuesta con `gestion-eventos` apagado. `EstructuraModulithTest` en verde.
+- [ ] T010 [P] [US1] Crear `UI/core/panel/panel.service.ts`, el cliente de `/api/admin/panel`, por ahora con `canales()`. Las demás rutas se añaden en la tarea que crea cada endpoint. Con su `.spec.ts`.
+- [ ] T011 [US1] Reordenar `UI/core/navegacion/navegacion.ts` en el orden de FR-003:
+  1. Inicio y Conversaciones;
+  2. Eventos, Bot y Plantillas;
+  3. Personas: Contactos, Interesados, Asistentes y Oportunidades;
+  4. Puerta: Escáner;
+  5. Resultados: KPIs y Métricas;
+  6. Próximamente: Llamadas, Tickets, Redes sociales, Gestión de equipo y Base de conocimiento;
+  7. Ajustes, al pie.
+
+  Se mantienen las etiquetas «Eventos» y «Plantillas». Actualizar su prueba.
+- [ ] T012 [US1] Rehacer el lateral en `UI/app.html`, `UI/app.scss` y `UI/app.ts`:
+  - la marca de Apariencia y los grupos;
+  - el ítem activo como píldora azul, y el contador de la bandeja con las que necesitan a una persona, desde `GET /api/conversaciones?pendientes=true`, actualizado sin recargar;
+  - los ítems «Próximamente», que no navegan;
+  - el bloque «Canales conectados», que lee `canales()`;
+  - plegado a iconos, guardado en `crm.apariencia.lateralColapsado`.
+
+  Con su `UI/app.spec.ts`. Depende de T009 a T011.
+- [ ] T013 [US1] Crear la barra superior en `UI/app.html` y `UI/app.scss`:
+  - el botón del menú;
+  - un buscador que por ahora, con Enter, lleva a `/contactos?q=…` (la búsqueda global llega en la historia 4);
+  - la campana, con la lista de conversaciones que necesitan a una persona y un enlace a cada una;
+  - el usuario, con el avatar de iniciales y el nombre de `SettingsStore.staffUsuario`, sin estado «En línea» ni rol (FR-010).
+
+  Ampliar `UI/app.spec.ts`.
+- [ ] T014 [US1] Adaptar `UI/shared/menu-movil.ts` a los grupos nuevos, con los «Próximamente» deshabilitados. Con su prueba.
+- [ ] T015 [P] [US1] Dar el aspecto nuevo al login en `UI/features/login/login-page.ts`: colores, logo y tipografía. **Misma lógica**: `core/auth/sesion.ts` no se toca, el parámetro `?volver=` y el botón «Entrar» se mantienen y `e2e/maestro/comun/entrar.yaml` sigue pasando. Con su prueba.
+- [ ] T016 [P] [US1] Dar el estilo nuevo solo al acceso y al marco del escáner en `UI/features/checkin/scanner.ts`. Las pantallas de resultado verde, amarillo y rojo, los tokens `--puerta-*` y el funcionamiento sin conexión **no cambian**. Con una prueba que lo verifique.
+- [ ] T017 [US1] Revisión visual del armazón contra la captura de referencia de la bandeja (su lateral y su barra superior): tema claro y oscuro, a 1366 y a 1920 px, en la vista previa. Recorrer las 27 rutas y la sección 1 de `specs/004-rediseno-panel-crm/quickstart.md`. Correr `npm --prefix crm-ui test`, `./mvnw verify` y Maestro `00`.
+
+**Checkpoint**: primera entrega: el panel entero con el armazón nuevo.
+
+---
+
+## Phase 4: User Story 2 - Empezar el día en un Inicio útil (Priority: P1)
+
+**Goal**: Inicio como el tablero de la referencia, con datos reales.
+
+**Independent Test**: con datos de una semana, cada número coincide con su pantalla de detalle y,
+con la base vacía, no aparece ningún número inventado. Es la sección 2 de
+[quickstart.md](quickstart.md).
+
+### Backend (en paralelo con los gráficos de la consola)
+
+Estas cinco tareas comparten `J/api/PanelAdminController.java`, `J/api/PanelLector.java` y
+`T/PanelAdminIT.java`, así que van en orden. `PanelLector` usa SQL de solo lectura con `JdbcClient`,
+como `KpisLector`. Cada tarea fusiona su ruta en `contracts/openapi-crm.yaml` y añade su método en
+`UI/core/panel/panel.service.ts`.
+
+- [ ] T018 [US2] Crear `GET /api/admin/panel/indicadores?periodo=SEMANA|MES`, con `SEMANA` por defecto: los últimos 7 días en hora de Lima, y el periodo anterior de la misma duración:
+  - `LEADS_NUEVOS`: el primer contacto de cada teléfono dentro del periodo, el más temprano entre `interesado.primer_contacto`, `asistente.creado_en` y `conversacion.creado_en`;
+  - `NECESITAN_PERSONA`: con `anterior` nulo;
+  - `INSCRITOS`;
+  - `ASISTENCIA_ULTIMO_EVENTO`: los escaneados distintos frente a `total` registrados, con `anterior` nulo y `eventoId` y `evento` nulos si todavía no hubo ninguno.
+
+  Reglas de data-model.md: `variacion` va como «Porcentaje con un decimal. **Nulo** si `anterior` es nulo o 0». Vista en `J/api/dto/PanelIndicadores.java`. Casos en `T/PanelAdminIT.java`: la semana anterior en 0, la base vacía y el corte de medianoche en Lima.
+- [ ] T019 [US2] Crear `GET /api/admin/panel/origenes?periodo=` con `LANDING`, `CTWA`, `WHATSAPP` e `IMPORTACION`:
+  - para los inscritos, el origen sale de `consentimiento.canal_origen`;
+  - para los leads sin inscripción, el origen es `WHATSAPP`, con un `desglose` por `interesado.origen` (`MENU`, `INSCRIPCION_A_MEDIAS` o `CONSULTA`);
+  - «Solo aparecen los orígenes que tienen al menos un lead en el periodo».
+
+  Vista en `J/api/dto/PanelOrigenes.java`. Prueba en `T/PanelAdminIT.java`.
+- [ ] T020 [US2] Crear `GET /api/admin/panel/conversion?periodo=`: «uno por día del periodo, sin huecos», con la `tasa` **nula si `leads` vale 0**, más la tasa del periodo y su variación. Vista en `J/api/dto/PanelConversion.java`. Prueba en `T/PanelAdminIT.java`.
+- [ ] T021 [US2] Crear `GET /api/admin/panel/campanas?periodo=`: los registros de cada campaña con la lógica de `EmbudoCampanas`, más los leads de `interesado.campana_id` y las conversaciones de `bot_recorrido.campana_id` con el paso `CAMPANA_ENTRADA`. La `conversion` es **nula si `leads` vale 0**, y las filas van ordenadas por inscritos, de mayor a menor. Vista en `J/api/dto/PanelCampanas.java`. Prueba en `T/PanelAdminIT.java`.
+- [ ] T022 [US2] Crear `GET /api/admin/panel/actividad?limite=`, con un tope de 20 por defecto y 50 como máximo. Los tipos son `MENSAJE_ENTRANTE`, `LEAD_NUEVO`, `INSCRIPCION` y `ESCANEO`, y `detalle` lleva como mucho 120 caracteres. Cada ítem trae un `enlace` de la consola y van del más reciente al más antiguo. Solo lectura, sin tocar `auditoria`. Vista en `J/api/dto/PanelActividad.java`. Prueba en `T/PanelAdminIT.java`.
+
+### Consola
+
+- [ ] T023 [P] [US2] Crear `UI/shared/graficos/donut.ts` en SVG, con el total al centro, la leyenda con cantidad y porcentaje y una tabla accesible detrás. Si hay un solo valor, se muestra como texto; si no hay datos, como estado vacío. Con su `.spec.ts`.
+- [ ] T024 [P] [US2] Crear `UI/shared/graficos/linea.ts` en SVG, por días, con hueco donde la tasa es nula y con una tabla accesible. Con su `.spec.ts`.
+- [ ] T025 [P] [US2] Crear `UI/shared/graficos/barras-embudo.ts`, con barras por etapa, cantidad, porcentaje y un enlace por etapa. Con su `.spec.ts`.
+- [ ] T026 [P] [US2] Hacer que `UI/features/contactos/contactos-page.ts` lea `?etapa=` (y `?q=`, que usa la barra superior de T013) de la dirección y aplique ese filtro. Con su prueba.
+- [ ] T027 [US2] Rehacer la parte de arriba de Inicio, en `UI/features/inicio/inicio-page.ts` e `inicio-datos.ts`:
+  - el saludo según la hora de Lima, con el nombre de `staffUsuario` y la fecha;
+  - las 4 tarjetas de indicadores, con la variación con flecha y texto, y sin porcentaje si es nula;
+  - el bloque «Lo que necesita tu atención», visible sin desplazarse a 1366 × 768 (FR-013).
+
+  Cada bloque carga y falla por su lado. Con su prueba. Depende de T018.
+- [ ] T028 [US2] Añadir a Inicio:
+  - el donut de orígenes (T019 y T023);
+  - la conversión (T020 y T024);
+  - el rendimiento por campaña (T021);
+  - el embudo, con los conteos de `GET /api/admin/contactos` y un enlace a `/contactos?etapa=…` (T025 y T026);
+  - el selector «Esta semana / Este mes».
+
+  Con su prueba. Depende de T027.
+- [ ] T029 [US2] Añadir a Inicio:
+  - la actividad reciente (T022), donde «Ver todo» abre un panel con las 50 últimas, sobre el overlay de CDK;
+  - los accesos rápidos de FR-018: crear un evento, ver las conversaciones pendientes, crear una plantilla, abrir el escáner y ver los resultados, con «Crear contacto» como «Próximamente».
+
+  Con su prueba. Depende de T028.
+- [ ] T030 [US2] Revisión visual de Inicio contra la captura de referencia de Inicio: tema claro y oscuro, a 1366 y a 1920 px, con la base vacía y con datos. Comprobar que cada cifra cuadra con su detalle, según la sección 2 de `specs/004-rediseno-panel-crm/quickstart.md`. `ng test` y `./mvnw verify` en verde.
+
+**Checkpoint**: segunda entrega: el armazón e Inicio.
+
+---
+
+## Phase 5: User Story 3 - Atender desde la bandeja unificada (Priority: P2)
+
+**Goal**: Conversaciones en tres columnas, sin perder nada de lo que ya hace.
+
+**Independent Test**: atender una conversación completa sin salir de la bandeja. Es la sección 3
+de [quickstart.md](quickstart.md).
+
+- [ ] T031 [US3] Pasar `UI/features/conversations/conversation-list.ts` a tres columnas: lista, chat y ficha. Por debajo de 1280 px la ficha se pliega en un panel a pedido, y por debajo de 1024 px se ve una columna cada vez, con «Volver». Con su prueba.
+- [ ] T032 [US3] Rehacer la lista con las pestañas de `UI/shared/ui/pestanas.ts`, cada una con su contador desde `conteos` de `GET /api/conversaciones`:
+  - Todas;
+  - No leídas (`sinLeer`);
+  - Necesitan a una persona (`pendientes`);
+  - Las atiendo yo (`ultimo=EQUIPO`);
+  - Las lleva el bot (`ultimo=BOT`).
+
+  Cada fila lleva avatar, nombre, canal, último mensaje, hace cuánto y no leídos. Con su prueba.
+- [ ] T033 [US3] Rehacer el chat y el compositor en `UI/features/conversations/conversation-list.ts` y `UI/features/conversations/responder.ts`:
+  - los mensajes agrupados por día, con la hora y el estado de entrega;
+  - los adjuntos como tarjeta con nombre, tamaño y descarga, si el mensaje trae esos datos. Si no, se muestra lo que hay hoy, sin inventar el tamaño;
+  - los atajos que existen: plantilla aprobada, respuestas rápidas de `respuestas-rapidas.ts` y nota;
+  - «Crear ticket», «Crear lead» y «Tomar la conversación» como «Próximamente»;
+  - la regla de las 24 horas, explicada cuando bloquea.
+
+  Ampliar `responder.spec.ts`.
+- [ ] T034 [US3] Crear la ficha en `UI/features/conversations/ficha-contacto.ts`, a partir de `GET /api/admin/contactos/{clave}` con el `contactoId` de la conversación:
+  - datos de contacto, origen, primer contacto y etapa de cada evento;
+  - etiquetas, que se añaden con `POST …/etiquetas` y se quitan con `DELETE`;
+  - notas, con `POST …/notas`;
+  - la actividad, de `linea`;
+  - las acciones rápidas que existan.
+
+  Con su `.spec.ts`.
+- [ ] T035 [US3] Comprobar en la bandeja nueva que se conserva todo lo de FR-028: buscar, filtrar por evento, el resumen de IA (`resumen-ia.ts`), el interruptor general del bot y responder. Ampliar las pruebas existentes de `UI/features/conversations/`. Actualizar `e2e/maestro/03-flujo-de-mensajes.yaml` si cambió algún texto o id que use.
+- [ ] T036 [US3] Revisión visual de la bandeja contra su captura de referencia: tema claro y oscuro, a 1920, 1366, 1100 y 900 px. Sección 3 de `specs/004-rediseno-panel-crm/quickstart.md`.
+
+---
+
+## Phase 6: User Story 4 - Encontrar a cualquiera desde cualquier pantalla (Priority: P2)
+
+**Goal**: la búsqueda global por nombre, teléfono o correo, con un atajo de teclado.
+
+**Independent Test**: encontrar al mismo contacto por su nombre, por «987 654» y por su correo,
+desde tres pantallas. Es la sección 4 de [quickstart.md](quickstart.md).
+
+- [ ] T037 [P] [US4] Crear `GET /api/admin/panel/buscar?q=` en `J/api/PanelAdminController.java` y `J/api/PanelLector.java`:
+  - **400** si `q` tiene menos de 2 caracteres, o menos de 3 dígitos si se busca un teléfono;
+  - como mucho 10 resultados;
+  - «si el texto contiene dígitos, se comparan solo esos dígitos con el teléfono»;
+  - busca también por **correo**, por nombre de asistente e interesado y por `asistente.email`;
+  - indica en `coincide` si fue por `NOMBRE`, `TELEFONO` o `EMAIL`, y devuelve la `clave` de la ficha y el `conversacionId` si existe.
+
+  Vista en `J/api/dto/PanelBusqueda.java`, ruta fusionada en `contracts/openapi-crm.yaml` y método en `UI/core/panel/panel.service.ts`. Casos en `T/PanelAdminIT.java`: con prefijo, con espacios, por correo y demasiado corto.
+- [ ] T038 [P] [US4] Crear `UI/shared/ui/buscador-global.ts` sobre el combobox de `@angular/aria` y el overlay de `@angular/cdk`:
+  - resultados con nombre, teléfono, origen y por qué coincidió;
+  - con Enter lleva a `/contactos/{clave}`, o a la conversación si existe;
+  - sin resultados dice que no encontró a nadie con ese dato;
+  - se abre con el atajo de teclado, que dentro de la consola gana al del navegador sin bloquear el resto.
+
+  Con su `.spec.ts`.
+- [ ] T039 [US4] Sustituir en la barra superior de `UI/app.html` el buscador provisional de T013 por `buscador-global`, y comprobar la sección 4 de `specs/004-rediseno-panel-crm/quickstart.md`. Depende de T037 y T038.
+
+**Checkpoint**: tercera entrega: la bandeja y la búsqueda.
+
+---
+
+## Phase 7: User Story 5 - El resto de pantallas con el estilo nuevo (Priority: P3)
+
+**Goal**: las demás pantallas, una a una, con los componentes del sistema nuevo y sin cambiar lo que
+hacen.
+
+**Independent Test**: en cada pantalla, la tarea habitual da el mismo resultado que antes, sus
+pruebas pasan y solo usa componentes de `UI/shared/ui`.
+
+Cada tarea de esta fase termina con una revisión visual en tema claro y oscuro, a 1366 y a 1920
+px, y con `ng test` en verde.
+
+- [ ] T040 [P] [US5] Eventos: `UI/features/eventos/eventos-list.ts`, `evento-editor.ts`, `evento-tablero.ts` y `flujo-mensajes.ts`. Mantener los textos y los ids de `e2e/maestro/01-crear-evento-solo-nombre.yaml`, `02-campana-con-fechas-y-sede.yaml` y `03-flujo-de-mensajes.yaml`, o actualizarlos en el mismo cambio.
+- [ ] T041 [P] [US5] Campañas: `UI/features/campanas/campanas-evento.ts`, `campana-form.ts`, `variante-detalle.ts`, `embudo-campana.ts`, `aprobar.ts`, `hallazgos.ts`, `vista-previa.ts`, `guia-variante.ts` y `enlace-whatsapp.ts`. Quitar `UI/features/campanas/campanas.css` cuando quede sin uso. Mantener `e2e/maestro/02-campana-con-fechas-y-sede.yaml`.
+- [ ] T042 [P] [US5] Contactos: `UI/features/contactos/contactos-page.ts` y `contacto-ficha.ts`.
+- [ ] T043 [P] [US5] Interesados: `UI/features/interesados/interesados-page.ts`.
+- [ ] T044 [P] [US5] Asistentes: `UI/features/attendees/attendee-list.ts` y `attendee-detail.ts`.
+- [ ] T045 [P] [US5] Oportunidades: `UI/features/oportunidades/oportunidades-page.ts`.
+- [ ] T046 [P] [US5] Bot: `UI/features/bot/bot-page.ts`, `flujos-evento.ts`, `interruptor-bot.ts`, `redactar-ia.ts` y `vista-whatsapp.ts`.
+- [ ] T047 [P] [US5] Plantillas: `UI/features/plantillas/plantillas-page.ts` y `plantilla-editor.ts`. Mantener «Plantillas de WhatsApp», el id `Plantillas` y los textos de `e2e/maestro/04-plantillas.yaml` y `05-plantilla-en-paso.yaml`.
+- [ ] T048 [P] [US5] KPIs: `UI/features/kpis/kpis-page.ts`.
+- [ ] T049 [P] [US5] Métricas: `UI/features/metrics/metrics-panel.ts`.
+- [ ] T050 [P] [US5] Ajustes: `UI/features/settings/settings-page.ts` y `apariencia-ajustes.ts`. El selector de acento muestra el azul como opción por defecto y conserva `'tinta'`.
+
+---
+
+## Phase 8: Polish & Cross-Cutting Concerns
+
+- [ ] T051 [P] Auditoría de accesibilidad en todas las pantallas rediseñadas: ningún texto por debajo de 14 px, 7:1 en el texto secundario, foco visible, navegación con teclado por el menú, las pestañas y el buscador, y nada que dependa solo del color. Corregir en el archivo de cada pantalla y anotar el resultado en `specs/004-rediseno-panel-crm/quickstart.md`.
+- [ ] T052 [P] Documentar el sistema de diseño (tokens, componentes de `shared/ui` y `shared/graficos`, reglas de 40+ y «Próximamente») en una sección nueva de `crm-ui/README.md`.
+- [ ] T053 [P] Anotar como pendiente la deuda del contrato (R6) en `docs/PENDIENTES-campanas-fechas-plantillas.md`: `/api/conversaciones*`, `/api/admin/kpis`, `/api/admin/contactos*`, `/api/admin/interesados`, `/api/admin/oportunidades*` y `/api/admin/bot/*` funcionan pero no están en `contracts/openapi-crm.yaml`.
+- [ ] T054 Correr `npm --prefix crm-ui test`, `./mvnw verify` y los flujos de Maestro `00` a `05`, y que todo pase.
+- [ ] T055 Recorrer `specs/004-rediseno-panel-crm/quickstart.md` de punta a punta, con la base vacía y con datos, y anotar los resultados.
+- [ ] T056 Abrir el PR de `004-rediseno-panel-crm` hacia `main`. No se fusiona el día de un evento, porque `main` se despliega solo. Sin migraciones, no hace falta respaldo previo de la base.
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (1)**: no depende de nada. T001 espera el sí del dueño a la versión y al tamaño.
+- **Foundational (2)**: depende de T001 y **bloquea todas las historias**.
+- **US1 (3)**: depende de la fase 2.
+- **US2 (4)**: depende de US1, porque Inicio vive dentro del armazón.
+- **US3 (5)** y **US4 (6)**: dependen de US1. Son independientes de US2 y entre sí.
+- **US5 (7)**: depende de la fase 2 y de US1. Cada pantalla es independiente.
+- **Polish (8)**: va al final de las historias que se entreguen.
+
+### User Story Dependencies
+
+```text
+T001 ─► Fase 2 ─► US1 ─┬─► US2 (Inicio)
+                       ├─► US3 (bandeja) ─┐
+                       ├─► US4 (búsqueda) ┴─► 3.ª entrega
+                       └─► US5 (11 pantallas, cada una sola)
+```
+
+### Within Each User Story
+
+- La prueba va en la misma tarea que la pieza, y la tarea se cierra en verde.
+- Primero el endpoint, con su contrato, y después la consola que lo usa. Los gráficos (T023 a
+  T025) no dependen del backend.
+- Las tareas que comparten `PanelAdminController.java`, `PanelLector.java`, `PanelAdminIT.java` o
+  `inicio-page.ts` van en orden: no llevan [P] entre sí.
+
+### Parallel Opportunities
+
+- **Fase 2**: T004, T005, T006, T007 y T008 a la vez (T006, después de T001).
+- **US1**: el backend (T009) y la consola (T010, T015 y T016) a la vez.
+- **US2**: los cinco endpoints (T018 a T022, en orden entre sí) en paralelo con los gráficos y
+  Contactos (T023 a T026).
+- **US4**: el endpoint (T037) y el buscador (T038) a la vez.
+- **US5**: las 11 pantallas (T040 a T050) a la vez.
+
+---
+
+## Parallel Example: User Story 2
+
+```bash
+# Backend y consola por su lado:
+Task: "T018 GET /api/admin/panel/indicadores en J/api/PanelAdminController.java"
+Task: "T023 Donut SVG en UI/shared/graficos/donut.ts"
+Task: "T024 Línea SVG en UI/shared/graficos/linea.ts"
+Task: "T025 Barras del embudo en UI/shared/graficos/barras-embudo.ts"
+Task: "T026 ?etapa= en UI/features/contactos/contactos-page.ts"
+```
+
+## Parallel Example: User Story 5
+
+```bash
+Task: "T040 Eventos con el estilo nuevo"
+Task: "T042 Contactos con el estilo nuevo"
+Task: "T047 Plantillas con el estilo nuevo"
+```
+
+---
+
+## Implementation Strategy
+
+### Primera entrega (MVP): fases 1 a 3
+
+T001 a T017: el sistema de diseño, el armazón nuevo, el login y el acceso al escáner. Ya cambia la
+cara de todo el panel sin tocar ninguna pantalla. **Parar y validar** con la sección 1 de la guía.
+
+### Entregas siguientes
+
+1. **US2 (T018 a T030)**: Inicio. Es la pantalla que más se ve.
+2. **US3 y US4 (T031 a T039)**: la bandeja y la búsqueda.
+3. **US5 (T040 a T050)**: una pantalla por entrega, sin bloquear las demás.
+
+Cada entrega se valida con su sección de [quickstart.md](quickstart.md) y su revisión visual
+contra las capturas.
+
+### Una tarea a la vez
+
+Se sigue el método SDD acordado:
+1. entrevista sobre las decisiones de la tarea;
+2. implementación con su prueba;
+3. verificación;
+4. revisión del dueño;
+5. la tarea se marca `[X]`.
+
+Así lo piden la constitución y `docs/07-speckit.md`.
+
+---
+
+## Notes
+
+- Una tarea marcada [P] toca otro archivo y no depende de nada pendiente.
+- Los commits siguen Conventional Commits y van **sin líneas de atribución**.
+- Nada de esto se despliega el día de un evento.
+- La 003 de flyers se retoma después de esta especificación, y su pantalla se hará con el sistema de
+  diseño nuevo.

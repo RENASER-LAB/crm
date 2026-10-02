@@ -61,7 +61,7 @@ valida dos veces: con la **base vacía**, donde no puede aparecer ningún númer
 |---|---|
 | Pulsar el atajo desde tres pantallas distintas | El foco va al buscador |
 | Buscar «987 654», «+51987654» y el correo del contacto | Las tres búsquedas encuentran al mismo contacto |
-| Buscar algo que no existe | Lo dice y ofrece crear el contacto |
+| Buscar algo que no existe | Dice que no encontró a nadie con ese dato |
 
 ## 5. Calidad
 

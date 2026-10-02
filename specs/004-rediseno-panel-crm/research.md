@@ -134,7 +134,7 @@ detrás del `basic_auth` de Caddy.
   se pausa para todos (`PUT /api/admin/bot/estado`), y hacerlo por conversación tocaría `whatsapp/`
   y el agente.
 - **Las pestañas persona y bot** filtran por quién respondió por última vez.
-- **Respuesta rápida, Crear ticket, Llamadas, Tickets, Redes sociales, Equipo, Base de conocimiento
+- **Crear ticket, Crear lead, Crear contacto, Llamadas, Tickets, Redes sociales, Equipo, Base de conocimiento
   y los canales que no son WhatsApp** salen como «Próximamente».
 
 ## R6. Deuda del contrato

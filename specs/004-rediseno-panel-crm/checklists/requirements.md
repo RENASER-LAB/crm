@@ -42,3 +42,8 @@
 - Tercera pasada, 2026-10-02: a pedido del dueño, FR-034 deja explícito que el escáner y el login
   **no se quitan** y funcionan igual. El login toma el aspecto nuevo; el escáner, solo su marco.
   También se añadieron los escenarios 7 y 8 de la historia 1. La lista sigue 16/16.
+- Cuarta pasada, 2026-10-02, al preparar las tareas y revisar el código:
+  - Las respuestas rápidas ya existen (`respuestas-rapidas.ts`), así que son un atajo real (FR-025).
+  - Crear un contacto a mano no existe: pasa a «Próximamente» (FR-018), y la búsqueda ya no lo
+    ofrece.
+  - La lista sigue 16/16.

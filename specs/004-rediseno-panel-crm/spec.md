@@ -217,7 +217,7 @@ su correo, desde tres pantallas distintas, y llegar a su ficha en todos los caso
 2. **Given** la persona escribe «987 654», **When** aparecen los resultados, **Then** encuentra al
    contacto cuyo teléfono contiene esos dígitos, con su nombre y su origen.
 3. **Given** no hay ningún resultado, **When** la persona termina de escribir, **Then** el
-   buscador lo dice y ofrece crear el contacto.
+   buscador dice que no encontró a nadie con ese dato.
 
 ---
 
@@ -331,9 +331,10 @@ antes, que sus pruebas pasan y que usa solo los componentes del sistema nuevo.
 - **FR-017**: Inicio MUST mostrar la actividad reciente: mensajes entrantes, leads nuevos,
   inscripciones y escaneos en la puerta. Cada ítem lleva su icono, su texto, hace cuánto pasó y un
   enlace, y el bloque lleva un «Ver todo».
-- **FR-018**: Inicio MUST ofrecer accesos rápidos a acciones que existen: crear contacto, crear
-  evento, enviar una plantilla, abrir el escáner y ver los resultados. Las que no existen van como
-  «Próximamente».
+- **FR-018**: Inicio MUST ofrecer accesos rápidos a acciones que existen: crear un evento, ver
+  las conversaciones pendientes, crear una plantilla, abrir el escáner y ver los resultados. «Crear
+  contacto» va como «Próximamente», porque hoy los contactos solo entran por la landing, por
+  WhatsApp o por importación.
 - **FR-019**: Inicio MUST mostrar una tabla de rendimiento por campaña activa, con sus leads,
   inscritos, conversaciones y conversión del periodo, en lugar de la tabla por agente de la
   referencia (FR-010).
@@ -351,7 +352,8 @@ antes, que sus pruebas pasan y que usa solo los componentes del sistema nuevo.
 - **FR-024**: El chat MUST mostrar los mensajes agrupados por día, con hora y estado de entrega, y
   los adjuntos como tarjeta con nombre, tamaño y descarga.
 - **FR-025**: El compositor MUST ofrecer como atajos lo que ya existe: enviar una plantilla
-  aprobada y dejar una nota. «Respuesta rápida» y «Crear ticket» van como «Próximamente».
+  aprobada, las respuestas rápidas (que ya guarda cada navegador) y dejar una nota. «Crear ticket»
+  y «Crear lead» van como «Próximamente».
 - **FR-026**: El compositor MUST respetar la regla de la ventana de 24 horas que ya existe y
   explicarla cuando bloquea el texto libre.
 - **FR-027**: La ficha MUST mostrar los datos del contacto, sus etiquetas (con la opción de
