@@ -23,7 +23,10 @@ export interface Apariencia {
   nombre: string;
   /** URL https o data URL de una imagen. `null`: se usa la inicial del nombre. */
   logo: string | null;
-  /** `'tinta'` (el acento por defecto, que sigue al tema) o un color `#rrggbb`. */
+  /**
+   * `'azul'` (el de por defecto desde el rediseño, specs/004) o `'tinta'`: los dos siguen al tema,
+   * así que los pinta styles.scss y no se escriben como variable. Si no, un color `#rrggbb`.
+   */
   acento: string;
   densidad: Densidad;
   tema: Tema;
@@ -33,18 +36,32 @@ export interface Apariencia {
 
 export const CLAVE_APARIENCIA = 'crm.apariencia';
 
+/**
+ * Versión de lo guardado. Hasta la 1 (sin campo) se guardaba el objeto entero con cualquier
+ * cambio, así que un `'tinta'` guardado no quiere decir que alguien lo eligiera: era el de por
+ * defecto. Al leer algo anterior a la 2, ese `'tinta'` pasa a `'azul'`, una sola vez.
+ */
+export const VERSION_APARIENCIA = 2;
+
+/** Los acentos que pinta styles.scss según el tema, en vez de escribirse como variable. */
+const ACENTOS_CON_TEMA = new Set(['azul', 'tinta']);
+
 export const APARIENCIA_POR_DEFECTO: Apariencia = {
   nombre: 'Renaser',
   logo: null,
-  acento: 'tinta',
+  acento: 'azul',
   densidad: 'comoda',
   tema: 'sistema',
   lateralColapsado: false,
 };
 
-/** Colores sugeridos. Ninguno es azul claro, verde o ámbar puros: esos ya dicen un estado. */
+/**
+ * Colores sugeridos. Ninguno es verde o ámbar puros: esos ya dicen un estado. El azul es el de
+ * las capturas del rediseño (specs/004); es un azul profundo, distinto del celeste de los avisos.
+ */
 export const ACENTOS: readonly { id: string; etiqueta: string; muestra: string }[] = [
-  // La tinta sigue al tema (negra en claro, casi blanca en oscuro): su muestra también.
+  // El azul y la tinta siguen al tema: sus muestras también.
+  { id: 'azul', etiqueta: 'Azul', muestra: 'var(--azul)' },
   { id: 'tinta', etiqueta: 'Tinta', muestra: 'var(--texto)' },
   { id: '#0f5b66', etiqueta: 'Petróleo', muestra: '#0f5b66' },
   { id: '#1e3a8a', etiqueta: 'Azul noche', muestra: '#1e3a8a' },
@@ -101,7 +118,8 @@ export function sanear(crudo: unknown): Apariencia {
   const o = (crudo && typeof crudo === 'object' ? crudo : {}) as Record<string, unknown>;
   const d = APARIENCIA_POR_DEFECTO;
   const nombre = typeof o['nombre'] === 'string' ? o['nombre'].trim().slice(0, 40) : '';
-  const acento = o['acento'] === 'tinta' ? 'tinta' : normalizarHex(o['acento'] as string);
+  const conTema = typeof o['acento'] === 'string' && ACENTOS_CON_TEMA.has(o['acento']);
+  const acento = conTema ? (o['acento'] as string) : normalizarHex(o['acento'] as string);
   return {
     nombre: nombre || d.nombre,
     logo: logoAceptable(o['logo'] as string) ? (o['logo'] as string) : null,
@@ -112,11 +130,22 @@ export function sanear(crudo: unknown): Apariencia {
   };
 }
 
+/**
+ * Lo guardado antes de la versión 2 con `'tinta'` pasa a `'azul'`: entonces la tinta era la de
+ * por defecto y se guardaba con cualquier cambio, no porque alguien la eligiera. Solo al LEER del
+ * almacenamiento: lo que se elige en Ajustes nunca pasa por aquí, así que la tinta elegida se queda.
+ */
+export function migrar(crudo: unknown): unknown {
+  if (!crudo || typeof crudo !== 'object') return crudo;
+  const o = crudo as Record<string, unknown>;
+  return o['version'] !== VERSION_APARIENCIA && o['acento'] === 'tinta' ? { ...o, acento: 'azul' } : o;
+}
+
 /** Lee la apariencia guardada. Sin almacenamiento o con basura dentro: la de por defecto. */
 export function leerApariencia(almacen: () => Storage): Apariencia {
   try {
     const texto = almacen().getItem(CLAVE_APARIENCIA);
-    return texto ? sanear(JSON.parse(texto)) : { ...APARIENCIA_POR_DEFECTO };
+    return texto ? sanear(migrar(JSON.parse(texto))) : { ...APARIENCIA_POR_DEFECTO };
   } catch {
     return { ...APARIENCIA_POR_DEFECTO };
   }
@@ -125,7 +154,7 @@ export function leerApariencia(almacen: () => Storage): Apariencia {
 /** `true` si quedó guardada. Modo privado, cuota llena o almacenamiento bloqueado: `false`. */
 export function guardarApariencia(almacen: () => Storage, a: Apariencia): boolean {
   try {
-    almacen().setItem(CLAVE_APARIENCIA, JSON.stringify(a));
+    almacen().setItem(CLAVE_APARIENCIA, JSON.stringify({ ...a, version: VERSION_APARIENCIA }));
     return true;
   } catch {
     return false;
@@ -144,9 +173,12 @@ export function aplicarApariencia(
   oscuro: boolean,
   enConsola: boolean,
 ): void {
-  const personalizado = enConsola && a.acento !== 'tinta' ? a.acento : null;
+  const personalizado = enConsola && !ACENTOS_CON_TEMA.has(a.acento) ? a.acento : null;
   if (enConsola) raiz.setAttribute('data-consola', '');
   else raiz.removeAttribute('data-consola');
+  // La tinta es lo que styles.scss pinta sin marca; el azul se marca para que cambie con el tema.
+  if (enConsola && a.acento === 'azul') raiz.setAttribute('data-acento', 'azul');
+  else raiz.removeAttribute('data-acento');
   if (enConsola && oscuro) raiz.setAttribute('data-tema', 'oscuro');
   else raiz.removeAttribute('data-tema');
   if (enConsola && a.densidad === 'compacta') raiz.setAttribute('data-densidad', 'compacta');

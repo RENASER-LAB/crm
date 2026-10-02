@@ -183,6 +183,17 @@
   --sombra-2: 0 8px 24px -6px rgb(15 27 61 / 0.1);
 }
 
+/* El acento azul, el de por defecto desde el rediseño. Lo marca core/apariencia con
+   data-acento="azul" porque cambia con el tema: --azul vale #1d4ed8 en claro y #2f5fe0 en
+   oscuro, y lo mismo su texto y su fondo suave. Es más específico que el tema oscuro, que
+   también define --acento (la tinta). La tinta no lleva marca: es lo que queda sin ella. */
+:root[data-consola][data-acento='azul'] {
+  --acento:       var(--azul);
+  --sobre-acento: var(--sobre-azul);
+  --acento-suave: var(--azul-suave);
+  --acento-texto: var(--azul-texto);
+}
+
 /* ====================  Tema oscuro  ====================
    Solo la consola: el atributo lo pone core/apariencia en las pantallas con
    barra lateral. Las públicas (pase, entrada, legales, login) y el escáner

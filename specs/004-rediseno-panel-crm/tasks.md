@@ -78,13 +78,20 @@ MockMvc en el backend. La constitución no deja publicar si falla `./mvnw verify
   - `--acento` tampoco cambia, porque `'tinta'` depende de él. Lo cambia T003.
   - `contraste.spec.ts` mide 11 parejas en claro y en oscuro, y comprueba que las públicas y los tokens de la puerta no cambian. Se verificó que falla si el gris del lateral baja a `#94a3b8` (6,58:1).
   - Pasan 421 pruebas y la build sale sin avisos.
-- [ ] T003 Hacer del azul el acento por defecto en `UI/core/apariencia/apariencia.ts` y `crm-ui/src/styles.scss`, sin romper «Tinta»:
+- [X] T003 Hacer del azul el acento por defecto en `UI/core/apariencia/apariencia.ts` y `crm-ui/src/styles.scss`, sin romper «Tinta»:
   - un acento nuevo `'azul'`, el primero de `ACENTOS` y el de `APARIENCIA_POR_DEFECTO`. Como `'tinta'`, **no escribe variables en línea**, porque su valor cambia con el tema: `#1d4ed8` en claro y `#2f5fe0` en oscuro;
   - en `styles.scss`, bajo `:root[data-consola]`, `--acento: var(--azul)` y `--sobre-acento: var(--sobre-azul)`;
   - `'tinta'` pasa a marcar `<html data-acento='tinta'>`, y el CSS le devuelve la tinta de siempre: `#18181b` en claro y `#ececef` en oscuro;
   - quien ya guardó `'tinta'` u otro color en `crm.apariencia` lo conserva. Solo cambia el acento de quien no eligió ninguno.
 
   Prueba en `UI/core/apariencia/apariencia.spec.ts` con los tres casos, y ampliar `UI/shared/ui/contraste.spec.ts` para que mida el acento por defecto en claro y en oscuro.
+
+  **Hecho el 02/10.** El diseño final, más sencillo de lo previsto:
+  - Solo se marca el azul, con `<html data-acento="azul">`. La tinta no lleva marca: es lo que el CSS pinta sin ella.
+  - **Migración, decidida por el dueño**: hasta ahora se guardaba el objeto entero con cualquier cambio, así que un `'tinta'` guardado no era una elección. Lo guardado lleva ahora `version: 2`, y `migrar()` pasa a azul lo anterior que diga `'tinta'`. Lo hace **solo al leer del almacenamiento**.
+  - Al probarlo con un clic real en Ajustes apareció un fallo: con la migración dentro de `sanear()`, que también usa `actualizar()`, **no se podía elegir «Tinta»**. Se movió la migración a la lectura y se añadió una prueba del store que lo reproduce.
+  - Comprobado en el navegador: lo antiguo se ve en azul, «Tinta» elegida se guarda con versión 2 y se conserva al recargar.
+  - Pasan 434 pruebas y la build sale sin avisos.
 - [ ] T004 [P] Crear `UI/shared/ui/avatar.ts`, con las iniciales dentro de un círculo, `UI/shared/ui/chip.ts`, con los estados y las etiquetas con texto y no solo con color, y `UI/shared/ui/contador.ts`, que muestra «99+» por encima de 99. Cada uno con su `.spec.ts`.
 - [ ] T005 [P] Crear `UI/shared/ui/tarjeta.ts`, con título, acción «Ver todo» opcional y estados de carga y de error propios; `UI/shared/ui/estado-vacio.ts`, que explica qué irá ahí; y `UI/shared/ui/proximamente.ts`, que se ve deshabilitado, no navega y avisa al pulsarlo. Cada uno con su `.spec.ts`.
 - [ ] T006 [P] Crear `UI/shared/ui/pestanas.ts` sobre las pestañas de `@angular/aria`: navegables con el teclado y con un contador opcional por pestaña. Con su `.spec.ts`. Depende de T001.

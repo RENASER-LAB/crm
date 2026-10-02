@@ -86,6 +86,31 @@ describe('paleta del rediseño (specs/004): contraste para personas de 40+', () 
     }
   }
 
+  // El acento por defecto (data-acento="azul"), que es más específico que el tema oscuro.
+  const azul = bloque(css, ":root[data-consola][data-acento='azul']");
+  const PAREJAS_ACENTO: readonly [string, string, number][] = [
+    ['--sobre-acento', '--acento', 4.5],
+    ['--acento-texto', '--superficie', 4.5],
+    ['--acento-texto', '--bg', 4.5],
+    ['--acento-texto', '--acento-suave', 4.5],
+  ];
+  for (const [tema, tokens] of [
+    ['claro', { ...consola, ...azul }],
+    ['oscuro', { ...oscura, ...azul }],
+  ] as const) {
+    for (const [texto, fondo, minimo] of PAREJAS_ACENTO) {
+      it(`${tema}, acento azul: ${texto} sobre ${fondo} llega a ${minimo}:1`, () => {
+        const ratio = contraste(resolver(tokens, texto), resolver(tokens, fondo));
+        expect(ratio).toBeGreaterThanOrEqual(minimo);
+      });
+    }
+  }
+
+  it('el acento azul sale de --azul, que cambia con el tema', () => {
+    expect(resolver({ ...consola, ...azul }, '--acento')).toBe('#1d4ed8');
+    expect(resolver({ ...oscura, ...azul }, '--acento')).toBe('#2f5fe0');
+  });
+
   it('las pantallas públicas conservan sus roles: la paleta nueva solo vive bajo data-consola', () => {
     expect(resolver(base, '--bg')).not.toBe(resolver(consola, '--bg'));
     expect(base['--bg']).toBe('var(--c-50)');
