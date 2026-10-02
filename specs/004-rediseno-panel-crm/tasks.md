@@ -53,7 +53,7 @@ MockMvc en el backend. La constitución no deja publicar si falla `./mvnw verify
 
 ## Phase 1: Setup
 
-- [ ] T001 Instalar `@angular/aria` y `@angular/cdk` en la línea 22.1, la de `@angular/core` 22.1.6, en `crm-ui/package.json` y `crm-ui/package-lock.json`. **Antes de instalar**, consultar con `npm view` la versión exacta (hoy, 22.1.8) y el tamaño de cada paquete, y **confirmarlos con el dueño**. Después, `npm run build` sin avisos de presupuesto y `ng test` en verde.
+- [X] T001 Instalar `@angular/aria` y `@angular/cdk` en la línea 22.1, la de `@angular/core` 22.1.6, en `crm-ui/package.json` y `crm-ui/package-lock.json`. **Antes de instalar**, consultar con `npm view` la versión exacta (hoy, 22.1.8) y el tamaño de cada paquete, y **confirmarlos con el dueño**. Después, `npm run build` sin avisos de presupuesto y `ng test` en verde. **Hecho el 02/10**: instalados `@angular/cdk` y `@angular/aria` fijados en `22.1.8`, con el sí del dueño. La build sale sin avisos y pasan las 397 pruebas. Las 13 vulnerabilidades de `npm audit` ya estaban antes; las de `@angular/router` y `piscina` se arreglan subiendo Angular a 22.2, que queda como tarea aparte.
 
 ---
 
