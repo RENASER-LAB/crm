@@ -70,7 +70,7 @@ vuelven a escribir a mano, que es justo lo que prohíbe el principio V de la con
 pieza puede mostrar una fecha que el CRM no respalde.
 
 **Independent Test**: En la campaña «Sistema de Alto Rendimiento · Sáb 26», con un día el sábado
-26 de septiembre de 5:00 p. m. a 9:00 p. m. en Arequipa, generar un flyer con el ángulo «El espejo»
+26 de setiembre de 5:00 p. m. a 9:00 p. m. en Arequipa, generar un flyer con el ángulo «El espejo»
 y comprobar que la vista previa muestra el contenido y, en los datos, exactamente esa fecha, esa
 hora y esa sede.
 
@@ -324,7 +324,7 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 - **FR-025**: La persona MUST poder descargar cada formato en PNG desde la misma versión, sin una
   llamada nueva a la IA, idéntico a su vista previa y con la misma tipografía.
 - **FR-026**: Las fechas y horas MUST mostrarse en castellano y con el mismo formato que el resto
-  de lo que lee la gente («sábado 26 de septiembre», «5:00 p. m.»), en la zona horaria del evento.
+  de lo que lee la gente («sábado 26 de setiembre», «5:00 p. m.»), en la zona horaria del evento.
 - **FR-027**: En una campaña de varios días, el flyer MUST anunciar por defecto todos los días, con
   la sede una sola vez si es la misma. La persona MUST poder limitarlo a algunos días.
 - **FR-028**: El flyer MUST componerse siempre con los datos vigentes de la campaña. Si cambiaron

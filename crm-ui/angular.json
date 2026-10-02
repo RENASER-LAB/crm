@@ -34,6 +34,7 @@
               "@fontsource-variable/geist-mono/index.css",
               "@fontsource/instrument-serif/400.css",
               "@fontsource/instrument-serif/400-italic.css",
+              "@angular/cdk/overlay-prebuilt.css",
               "src/styles.scss"
             ]
           },

@@ -240,7 +240,7 @@ components:
       description: Calculada por el servidor desde los días anunciados, con el formato de FormatoParaPersonas.
       properties:
         etiqueta: { type: string, example: FECHA }
-        valor: { type: string, example: 'sábado 26 de septiembre' }
+        valor: { type: string, example: 'sábado 26 de setiembre' }
     HallazgoFlyer:
       type: object
       properties:
@@ -249,7 +249,7 @@ components:
         severidad: { type: string, enum: [BLOQUEANTE] }
         campo: { type: string, example: pie }
         fragmento: { type: string, example: 'domingo 27' }
-        esperado: { type: string, nullable: true, example: 'sábado 26 de septiembre' }
+        esperado: { type: string, nullable: true, example: 'sábado 26 de setiembre' }
         estado: { type: string, enum: [ABIERTO, DESCARTADO] }
         motivoDescarte: { type: string, nullable: true }
         descartadoPor: { type: string, nullable: true }
@@ -294,7 +294,7 @@ components:
         marca: { type: object, properties: { nombre: { type: string }, firma: { type: string, nullable: true } } }
         nombrePonente: { type: string, nullable: true }
         datos: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/FilaDato' } }
-        diasDeLaCampana: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, etiqueta: { type: string, example: 'sábado 26 de septiembre · Arequipa' } } } }
+        diasDeLaCampana: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, etiqueta: { type: string, example: 'sábado 26 de setiembre · Arequipa' } } } }
         diasAnunciados: { type: array, nullable: true, items: { type: string, format: uuid }, description: Null = todos }
         diasNoCaben: { type: boolean }
         faltan: { type: array, items: { type: string, enum: [FECHA, HORA_INICIO, SEDE] }, description: Vacío si se puede generar }

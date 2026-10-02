@@ -19,7 +19,10 @@
         } @else {
           <span class="marca-icono" aria-hidden="true">{{ apariencia.inicial() }}</span>
         }
-        <span class="marca-texto">{{ apariencia.apariencia().nombre }} <b>CRM</b></span>
+        <span class="marca-texto">
+          <span class="marca-nombre">{{ apariencia.apariencia().nombre }}</span>
+          <span class="marca-sub">CRM de eventos</span>
+        </span>
       </a>
 
       <nav class="menu" aria-label="Principal">
@@ -35,8 +38,8 @@
                      [class.puerta]="i.puerta" [attr.title]="colapsado() ? i.etiqueta : null">
                     <app-icono [nombre]="i.icono" />
                     <span class="texto">{{ i.etiqueta }}</span>
-                    @if (i.aviso === 'atencion' && atencion.total() > 0) {
-                      <span class="alerta" [attr.aria-label]="atencion.total() + ' necesitan a una persona'">{{ atencion.total() }}</span>
+                    @if (i.aviso === 'atencion') {
+                      <app-contador [valor]="atencion.total()" tipo="urgente" etiqueta="necesitan a una persona" />
                     }
                   </a>
                 </li>
@@ -44,7 +47,40 @@
             </ul>
           </div>
         }
+
+        <!-- Lo que el CRM todavía no hace (FR-004): se ve, no navega, y al pulsarlo lo dice. -->
+        <div class="grupo proximos">
+          <p class="grupo-titulo">Próximamente</p>
+          <ul>
+            @for (i of proximamente; track i.etiqueta) {
+              <li>
+                <app-proximamente class="item-proximo" [nombre]="i.etiqueta" [mostrarEtiqueta]="false"
+                                  [attr.title]="colapsado() ? i.etiqueta + ' · Próximamente' : null">
+                  <app-icono [nombre]="i.icono" />
+                  <span class="texto">{{ i.etiqueta }}</span>
+                </app-proximamente>
+              </li>
+            }
+          </ul>
+        </div>
       </nav>
+
+      <section class="canales" aria-labelledby="titulo-canales">
+        <p class="grupo-titulo" id="titulo-canales">Canales conectados</p>
+        <ul>
+          @for (c of canales(); track c.canal) {
+            <li class="canal" [class.proximo]="c.estado === 'PROXIMAMENTE'" [attr.data-estado]="c.estado ?? 'DESCONOCIDO'"
+                [attr.title]="colapsado() ? c.etiqueta + ': ' + c.texto : null">
+              <app-icono [nombre]="c.icono" [style.color]="c.colorSobreOscuro" />
+              <span class="texto">{{ c.etiqueta }}</span>
+              <span class="estado">
+                @if (c.estado !== 'PROXIMAMENTE') { <span class="punto" aria-hidden="true"></span> }
+                <span class="estado-texto">{{ c.texto }}</span>
+              </span>
+            </li>
+          }
+        </ul>
+      </section>
 
       <div class="lateral-pie">
         <a [routerLink]="ajustes.ruta" routerLinkActive="activo" ariaCurrentWhenActive="page"
@@ -64,6 +100,11 @@
   <div class="area">
     @if (!fullscreen()) {
       <header class="barra">
+        <button type="button" class="boton-icono plegar" (click)="alternarLateral()"
+                [attr.aria-label]="colapsado() ? 'Desplegar el menú' : 'Plegar el menú a iconos'">
+          <app-icono nombre="menu" />
+        </button>
+
         <a class="marca marca-movil" routerLink="/inicio">
           @if (apariencia.apariencia().logo; as logo) {
             <img class="marca-logo" [src]="logo" alt="" />
@@ -82,6 +123,13 @@
           </p>
         }
 
+        <form class="buscador" role="search" (submit)="buscar($event, campo)">
+          <label class="sr-only" for="buscador">Buscar contactos</label>
+          <app-icono nombre="buscar" />
+          <input #campo id="buscador" type="search" name="q" autocomplete="off" [placeholder]="textoBuscador" />
+          <kbd class="atajo" aria-hidden="true">Ctrl K</kbd>
+        </form>
+
         <label class="selector">
           <span class="sr-only">Evento</span>
           <select [value]="eventoId() ?? ''" (change)="elegirEvento($any($event.target).value)">
@@ -93,12 +141,61 @@
         </label>
 
         @if (sesion.activa()) {
-          <button type="button" class="salir con-icono" (click)="sesion.salir()">
-            <app-icono nombre="salir" />
-            <span>Salir</span>
+          <button type="button" class="boton-icono campana" [cdkMenuTriggerFor]="menuAvisos" (cdkMenuOpened)="cargarAvisos()"
+                  [attr.aria-label]="atencion.total() > 0 ? 'Avisos: ' + atencion.total() + ' necesitan a una persona' : 'Avisos'">
+            <app-icono nombre="campana" />
+            <app-contador [valor]="atencion.total()" tipo="urgente" />
+          </button>
+
+          <button type="button" class="usuario" [cdkMenuTriggerFor]="menuUsuario"
+                  [attr.title]="nombreUsuario() ? null : 'Pon tu nombre en Ajustes'">
+            <app-avatar [nombre]="nombreUsuario()" tamano="sm" />
+            <span class="usuario-nombre" [class.sin-nombre]="!nombreUsuario()">{{ nombreUsuario() || 'Sin nombre' }}</span>
+            <app-icono nombre="desplegar" class="flecha" />
           </button>
         }
       </header>
+
+      <ng-template #menuAvisos>
+        <div class="desplegable avisos" cdkMenu aria-label="Necesitan a una persona">
+          <p class="desplegable-titulo" aria-hidden="true">Necesitan a una persona</p>
+          @switch (avisos().estado) {
+            @case ('cargando') {
+              <p class="desplegable-nota">Cargando…</p>
+            }
+            @case ('error') {
+              <p class="desplegable-nota">No se pudo cargar la lista. Vuelve a abrir la campana.</p>
+            }
+            @default {
+              @for (a of avisos().items; track a.id) {
+                <a cdkMenuItem class="aviso" routerLink="/conversaciones" [queryParams]="{ id: a.id }">
+                  <app-avatar [nombre]="a.nombre || a.telefono" tamano="sm" />
+                  <span class="aviso-texto">
+                    <span class="aviso-nombre">{{ a.nombre || a.telefono }}</span>
+                    <span class="aviso-detalle">{{ motivo(a) }} · {{ hace(a) }}</span>
+                  </span>
+                </a>
+              } @empty {
+                <p class="desplegable-nota">Nadie espera a una persona ahora mismo.</p>
+              }
+            }
+          }
+          <a cdkMenuItem class="ver-todo" routerLink="/conversaciones" [queryParams]="{ vista: 'pendientes' }">Ver todas en Conversaciones</a>
+        </div>
+      </ng-template>
+
+      <ng-template #menuUsuario>
+        <div class="desplegable" cdkMenu aria-label="Tu cuenta">
+          <a cdkMenuItem routerLink="/ajustes">
+            <app-icono nombre="ajustes" />
+            <span>Ajustes</span>
+          </a>
+          <button cdkMenuItem type="button" (cdkMenuItemTriggered)="sesion.salir()">
+            <app-icono nombre="salir" />
+            <span>Salir</span>
+          </button>
+        </div>
+      </ng-template>
     }
 
     <main id="contenido" [class.fullscreen]="fullscreen()">

@@ -25,7 +25,7 @@ falso y el almacén en disco, como exige el principio VI.
 
 | Paso | Resultado esperado |
 |---|---|
-| En la campaña completa, abrir «Flyer», elegir «El espejo» y pulsar «Generar» | Aparece la v1. Los datos dicen «sábado 26 de septiembre», «5:00 p. m.» y la sede, tal como están en la campaña |
+| En la campaña completa, abrir «Flyer», elegir «El espejo» y pulsar «Generar» | Aparece la v1. Los datos dicen «sábado 26 de setiembre», «5:00 p. m.» y la sede, tal como están en la campaña |
 | Repetir la misma petición, por ejemplo con un doble clic | Sigue habiendo una sola v1 y un solo uso en el costo |
 | Abrir «Flyer» en la campaña incompleta | No se puede generar y la pantalla dice «Falta: sede». El agente no recibe ninguna petición |
 | Generar con «El caso» en una campaña cuya información para el bot no tiene ningún caso | La versión sale con `sinCaso` y sin ningún testimonio ni cifra |

@@ -1,22 +1,57 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, resource, signal } from '@angular/core';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { SwUpdate, type VersionReadyEvent } from '@angular/service-worker';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { filter, firstValueFrom, map } from 'rxjs';
 import { Sesion } from './core/auth/sesion';
 import { AtencionPendiente } from './core/conversaciones/atencion-pendiente';
 import { EventosStore } from './core/eventos/eventos-store';
 import { SettingsStore } from './core/settings/settings-store';
 import { AparienciaStore } from './core/apariencia/apariencia';
-import { AJUSTES, SECCIONES, migasDe } from './core/navegacion/navegacion';
+import { AJUSTES, PROXIMAMENTE, SECCIONES, migasDe } from './core/navegacion/navegacion';
+import { EstadoCanal, PanelApi, etiquetaEstadoCanal } from './core/panel/panel.service';
+import { CANALES, ORDEN_CANALES, type Canal } from './shared/canales';
 import { Icono } from './shared/icono';
 import { MenuMovil } from './shared/menu-movil';
+import { haceCuanto } from './shared/numeros';
+import { Avatar } from './shared/ui/avatar';
+import { Contador } from './shared/ui/contador';
+import { Proximamente } from './shared/ui/proximamente';
+
+/** Lo que la campana enseña de cada conversación que espera a una persona. */
+export interface Aviso {
+  id: string;
+  nombre: string | null;
+  telefono: string;
+  atencion: 'RESPONDER' | 'PASADO_AL_EQUIPO' | null;
+  ultimaActividad: string | null;
+}
+
+/** Las que lista la campana: las mismas que cuenta el globo, las diez más recientes. */
+export const URL_AVISOS = '/api/conversaciones?pendientes=true&size=10';
+
+export const TEXTO_BUSCADOR = 'Buscar por nombre, teléfono, correo…';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, Icono, MenuMovil],
+  imports: [
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    CdkMenu,
+    CdkMenuItem,
+    CdkMenuTrigger,
+    Icono,
+    MenuMovil,
+    Avatar,
+    Contador,
+    Proximamente,
+  ],
   templateUrl: './app.html',
   styleUrl: './app.scss',
+  host: { '(document:keydown)': 'atajo($event)' },
 })
 export class App {
   private readonly router = inject(Router);
@@ -81,6 +116,7 @@ export class App {
   // ---- navegación agrupada
   protected readonly apariencia = inject(AparienciaStore);
   protected readonly secciones = SECCIONES;
+  protected readonly proximamente = PROXIMAMENTE;
   protected readonly ajustes = AJUSTES;
   protected readonly migas = computed(() => migasDe(this.url()));
   protected readonly colapsado = computed(() => this.apariencia.apariencia().lateralColapsado);
@@ -91,10 +127,93 @@ export class App {
     if (nav) this.apariencia.aplicar(!nav.fullscreen);
   });
 
+  // ---- «Canales conectados» (FR-005)
+  private readonly panel = inject(PanelApi);
+
+  /**
+   * Se pregunta solo con la sesión abierta y el lateral a la vista: una pantalla pública o el
+   * escáner no tienen por qué llamar a la API de administración.
+   */
+  private readonly estadoCanales = resource({
+    params: () => (this.sesion.activa() && !this.fullscreen() ? true : undefined),
+    loader: () => this.panel.canales(),
+  });
+
+  /**
+   * Los cinco, en su orden. Los que no son WhatsApp son «Próximamente» siempre (FR-004), llegue
+   * o no la respuesta. WhatsApp sin respuesta queda «Sin comprobar»: no se da por conectado.
+   */
+  protected readonly canales = computed(() => {
+    const r = this.estadoCanales;
+    const estados = new Map<Canal, EstadoCanal>(r.hasValue() ? r.value().canales.map((c) => [c.canal, c.estado]) : []);
+    return ORDEN_CANALES.map((canal) => {
+      const estado = estados.get(canal) ?? (canal === 'WHATSAPP' ? null : 'PROXIMAMENTE');
+      return {
+        canal,
+        estado,
+        ...CANALES[canal],
+        texto: estado ? etiquetaEstadoCanal(estado) : 'Sin comprobar',
+      };
+    });
+  });
+
   protected alternarLateral(): void {
     this.apariencia.actualizar({ lateralColapsado: !this.colapsado() });
   }
 
+
+  // ---- Barra superior (T013)
+  private readonly http = inject(HttpClient);
+  protected readonly textoBuscador = TEXTO_BUSCADOR;
+
+  /** Quien opera, como lo puso en Ajustes. Vacío si todavía no lo puso: no se inventa un nombre. */
+  protected readonly nombreUsuario = computed(() => this.settings.staffUsuario().trim());
+
+  /**
+   * Buscador provisional: con Enter lleva a Contactos filtrando por lo escrito. La búsqueda
+   * global, con resultados al vuelo, llega en la historia 4 (T037 a T039).
+   */
+  protected buscar(evento: Event, campo: HTMLInputElement): void {
+    evento.preventDefault();
+    const q = campo.value.trim();
+    if (!q) return;
+    void this.router.navigate(['/contactos'], { queryParams: { q } });
+    campo.blur();
+  }
+
+  /** Ctrl+K (o ⌘K) lleva al buscador desde cualquier parte de la consola. */
+  protected atajo(e: KeyboardEvent): void {
+    if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
+    const campo = document.getElementById('buscador') as HTMLInputElement | null;
+    if (!campo) return;
+    e.preventDefault();
+    campo.focus();
+    campo.select();
+  }
+
+  /** Lo que lista la campana. Se pide al abrirla: el número ya lo trae el sondeo de siempre. */
+  protected readonly avisos = signal<{ estado: 'cargando' | 'listo' | 'error'; items: Aviso[] }>({
+    estado: 'cargando',
+    items: [],
+  });
+
+  protected async cargarAvisos(): Promise<void> {
+    this.avisos.update((a) => ({ ...a, estado: 'cargando' }));
+    try {
+      const r = await firstValueFrom(this.http.get<{ items?: Aviso[] }>(URL_AVISOS));
+      this.avisos.set({ estado: 'listo', items: r?.items ?? [] });
+    } catch {
+      this.avisos.set({ estado: 'error', items: [] });
+    }
+  }
+
+  protected motivo(a: Aviso): string {
+    return a.atencion === 'PASADO_AL_EQUIPO' ? 'Pidió una persona' : 'Espera respuesta';
+  }
+
+  protected hace(a: Aviso): string {
+    return haceCuanto(a.ultimaActividad);
+  }
 
   protected elegirEvento(id: string): void {
     this.settings.eventoId.set(id || null);

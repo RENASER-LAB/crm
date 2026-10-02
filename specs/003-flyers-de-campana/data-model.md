@@ -91,7 +91,7 @@ campaña en cada lectura (R4).
 | `origen` | text | `DETERMINISTA` en esta versión |
 | `campo` | text | El campo del contenido donde está: `titular`, `bajada`, `pie`… |
 | `fragmento` | text | El texto que lo provoca, por ejemplo «domingo 27» |
-| `esperado` | text, nulo | Lo que dice la campaña, por ejemplo «sábado 26 de septiembre» |
+| `esperado` | text, nulo | Lo que dice la campaña, por ejemplo «sábado 26 de setiembre» |
 | `estado` | text | `ABIERTO` o `DESCARTADO` |
 | `motivo_descarte` | text, nulo | Obligatorio para descartar; hasta 500 caracteres |
 | `descartado_por` | text, nulo | El actor de la consola |

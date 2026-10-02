@@ -510,15 +510,70 @@ paths:
       responses:
         '204': { description: Registrada }
         '409': { description: La versión tiene hallazgos abiertos; no se puede descargar }
-
+  # ---- Panel rediseñado (specs/004-rediseno-panel-crm) ----
+  /api/admin/panel/canales:
+    get:
+      summary: 'Estado de cada canal para el bloque «Canales conectados»'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [canales]
+                properties:
+                  canales:
+                    type: array
+                    items:
+                      type: object
+                      required: [canal, estado]
+                      properties:
+                        canal: { type: string, enum: [WHATSAPP, FACEBOOK, INSTAGRAM, TIKTOK, LLAMADAS] }
+                        estado: { type: string, enum: [CONECTADO, PRUEBA, SIN_CONECTAR, PROXIMAMENTE] }
+  /api/admin/panel/indicadores:
+    get:
+      summary: 'Los 4 indicadores de Inicio, con su variación frente al periodo anterior'
+      parameters: [{ $ref: '#/components/parameters/Periodo' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [desde, hasta, indicadores]
+                properties:
+                  desde: { type: string, format: date }
+                  hasta: { type: string, format: date }
+                  indicadores: { type: array, items: { $ref: '#/components/schemas/Indicador' } }
+        '400': { description: 'Periodo desconocido' }
 components:
   parameters:
+    Periodo:
+      name: periodo
+      in: query
+      required: false
+      schema: { type: string, enum: [SEMANA, MES], default: SEMANA }
+      description: 'SEMANA son los últimos 7 días en hora de Lima, contando hoy, y MES los últimos 30. El anterior es el bloque igual justo antes'
     EventoId: { name: eventoId, in: path, required: true, schema: { type: string, format: uuid } }
     CampanaId: { name: campanaId, in: path, required: true, schema: { type: string, format: uuid } }
     VarianteId: { name: varianteId, in: path, required: true, schema: { type: string, format: uuid } }
     VersionId: { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
     Estado: { type: string, enum: [REGISTRADO, CONFIRMADO, ASISTIO, RESPONDIO, CANCELADO, NO_SHOW, BAJA] }
+    Indicador:
+      type: object
+      required: [clave, valor]
+      description: 'Lo que no aplica no viaja (nulo): la consola no lo pinta'
+      properties:
+        clave: { type: string, enum: [LEADS_NUEVOS, NECESITAN_PERSONA, INSCRITOS, ASISTENCIA_ULTIMO_EVENTO] }
+        valor: { type: integer, format: int64, description: 'En la asistencia, las personas escaneadas' }
+        anterior: { type: integer, format: int64, nullable: true, description: 'Nulo si no aplica (NECESITAN_PERSONA y ASISTENCIA_ULTIMO_EVENTO)' }
+        variacion: { type: number, nullable: true, description: 'Porcentaje con un decimal; nulo si anterior es nulo o 0' }
+        total: { type: integer, format: int64, nullable: true, description: 'Solo en ASISTENCIA_ULTIMO_EVENTO: los registrados' }
+        eventoId: { type: string, format: uuid, nullable: true, description: 'Solo en ASISTENCIA_ULTIMO_EVENTO; nulo si todavía no empezó ninguno' }
+        evento: { type: string, nullable: true }
     ErrorCode:
       type: object
       properties: { code: { type: string, enum: [SIN_CONSENTIMIENTO, SUPRIMIDO, REGISTRO_CERRADO] }, message: { type: string } }

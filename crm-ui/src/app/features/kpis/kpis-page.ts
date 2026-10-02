@@ -1,4 +1,5 @@
 import { Component, computed, inject, resource, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { EventosStore } from '../../core/eventos/eventos-store';
 import {
   KpisApi,
@@ -29,6 +30,18 @@ const ALTO = 100;
  * se refresca sola; esta se mira con calma, para decidir, y no necesita refrescarse. El evento es
  * el de la barra superior, como en el resto de la consola.
  */
+/** Los botones de rango rápido. */
+export const RAPIDOS: readonly number[] = [7, 30, 90];
+
+/**
+ * `?dias=7` abre la pantalla con ese botón ya elegido: lo usa la tarjeta «Inscritos» de Inicio
+ * para que se vea la misma cifra (specs/004, FR-021). Cualquier otro valor deja los 30 de siempre.
+ */
+export function diasDeLaUrl(valor: string | null): number {
+  const n = Number(valor);
+  return RAPIDOS.includes(n) ? n : 30;
+}
+
 @Component({
   selector: 'app-kpis-page',
   template: `
@@ -39,7 +52,7 @@ const ALTO = 100;
       </div>
       <div class="acciones filtros">
         <div class="rapidos" role="group" aria-label="Rango rápido">
-          @for (d of [7, 30, 90]; track d) {
+          @for (d of rapidos; track d) {
             <button type="button" [class.activo]="rapido() === d" (click)="ultimos(d)">{{ d }} días</button>
           }
         </div>
@@ -441,17 +454,20 @@ const ALTO = 100;
 })
 export class KpisPage {
   private readonly api = inject(KpisApi);
+  private readonly ruta = inject(ActivatedRoute, { optional: true });
   private readonly settings = inject(SettingsStore);
   private readonly eventos = inject(EventosStore);
 
   protected readonly ancho = ANCHO;
   protected readonly alto = ALTO;
 
-  private readonly inicial = rangoUltimos(30);
+  protected readonly rapidos = RAPIDOS;
+  private readonly diasIniciales = diasDeLaUrl(this.ruta?.snapshot.queryParamMap.get('dias') ?? null);
+  private readonly inicial = rangoUltimos(this.diasIniciales);
   protected readonly desde = signal(this.inicial.desde);
   protected readonly hasta = signal(this.inicial.hasta);
   /** El botón rápido que corresponde al rango, o ninguno si se eligió a mano. */
-  protected readonly rapido = signal<number | null>(30);
+  protected readonly rapido = signal<number | null>(this.diasIniciales);
 
   protected readonly kpis = resource({
     params: () => ({ eventoId: this.settings.eventoId(), desde: this.desde(), hasta: this.hasta() }),

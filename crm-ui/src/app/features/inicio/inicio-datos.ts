@@ -1,4 +1,7 @@
 import type { DiaDetalle, EventoAdminResumen } from '../../core/eventos/gestion-eventos';
+import type { ClaveIndicador, Indicador, PanelIndicadores, Periodo } from '../../core/panel/panel.service';
+import type { NombreIcono } from '../../shared/icono';
+import { describirVariacion, miles } from '../../shared/numeros';
 
 /**
  * Cuentas puras de la pantalla de Inicio: saludo, próximo evento y cuenta regresiva.
@@ -84,3 +87,98 @@ export function lineaDelDia(pendientes: number | null, hayEventoHoy: boolean): s
   if (hayEventoHoy) return 'Hoy hay evento. Que todo salga muy bien.';
   return 'Todo en orden por ahora. Aquí tienes el resumen del día.';
 }
+
+// ------------------------------------------------------------------ tarjetas de indicadores
+
+export interface TarjetaIndicador {
+  clave: ClaveIndicador;
+  etiqueta: string;
+  icono: NombreIcono;
+  /** Uno de los seis tonos de styles.scss (`--tono-N-*`). */
+  tono: number;
+  /** Ya formateado: «1,248», o «—» si no hay cifra que dar. */
+  valor: string;
+  variacion: { direccion: 'sube' | 'baja' | 'igual'; texto: string } | null;
+  /** La línea de abajo: contra qué se compara, o qué es la cifra. */
+  pie: string;
+  /** Solo en la asistencia: de qué evento es. */
+  detalle: string | null;
+  enlace: string;
+  queryParams: Record<string, string> | null;
+  /** Al abrir la asistencia se elige su evento en el selector de arriba, como haría la persona. */
+  eventoId: string | null;
+}
+
+export function diasDe(periodo: Periodo): number {
+  return periodo === 'MES' ? 30 : 7;
+}
+
+const BASE: Record<ClaveIndicador, Pick<TarjetaIndicador, 'etiqueta' | 'icono' | 'tono'>> = {
+  LEADS_NUEVOS: { etiqueta: 'Leads nuevos', icono: 'interesados', tono: 1 },
+  NECESITAN_PERSONA: { etiqueta: 'Necesitan a una persona', icono: 'conversaciones', tono: 2 },
+  INSCRITOS: { etiqueta: 'Inscritos', icono: 'asistentes', tono: 4 },
+  ASISTENCIA_ULTIMO_EVENTO: { etiqueta: 'Asistencia del último evento', icono: 'escaner', tono: 3 },
+};
+
+export const ORDEN_INDICADORES: readonly ClaveIndicador[] = [
+  'LEADS_NUEVOS',
+  'NECESITAN_PERSONA',
+  'INSCRITOS',
+  'ASISTENCIA_ULTIMO_EVENTO',
+];
+
+/**
+ * Las 4 tarjetas de Inicio (specs/004, T027), siempre las cuatro y en su orden. Sin datos todavía
+ * (cargando) salen con «—». Nada se inventa: sin con qué comparar no hay porcentaje, y sin evento
+ * empezado la asistencia no muestra un 0 que parezca un evento vacío.
+ */
+export function tarjetasIndicadores(datos: PanelIndicadores | null, periodo: Periodo): TarjetaIndicador[] {
+  const dias = diasDe(periodo);
+  const porClave = new Map((datos?.indicadores ?? []).map((i) => [i.clave, i]));
+  return ORDEN_INDICADORES.map((clave) => tarjeta(clave, porClave.get(clave) ?? null, dias));
+}
+
+function tarjeta(clave: ClaveIndicador, i: Indicador | null, dias: number): TarjetaIndicador {
+  const t: TarjetaIndicador = {
+    clave,
+    ...BASE[clave],
+    valor: i ? miles(i.valor) : '—',
+    variacion: null,
+    pie: '',
+    detalle: null,
+    enlace: '/inicio',
+    queryParams: null,
+    eventoId: null,
+  };
+  switch (clave) {
+    case 'LEADS_NUEVOS':
+    case 'INSCRITOS':
+      t.variacion = describirVariacion(i?.variacion);
+      t.pie = !i
+        ? `Últimos ${dias} días`
+        : t.variacion
+          ? `frente a los ${dias} días anteriores`
+          : `Los ${dias} días anteriores: ${miles(i.anterior ?? 0)}`;
+      t.enlace = clave === 'LEADS_NUEVOS' ? '/interesados' : '/kpis';
+      t.queryParams = clave === 'INSCRITOS' ? { dias: String(dias) } : null;
+      return t;
+    case 'NECESITAN_PERSONA':
+      t.pie = 'Esperan respuesta ahora';
+      t.enlace = '/conversaciones';
+      t.queryParams = { vista: 'pendientes' };
+      return t;
+    case 'ASISTENCIA_ULTIMO_EVENTO':
+      if (i && !i.eventoId) {
+        t.valor = '—';
+        t.pie = 'Aún no empezó ningún evento';
+        t.enlace = '/eventos';
+        return t;
+      }
+      t.pie = i ? (i.total ? `de ${miles(i.total)} registrados` : 'Sin registrados') : 'Personas escaneadas';
+      t.detalle = i?.evento ?? null;
+      t.eventoId = i?.eventoId ?? null;
+      t.enlace = '/metricas';
+      return t;
+  }
+}
+

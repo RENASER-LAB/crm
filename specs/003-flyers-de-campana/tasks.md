@@ -37,9 +37,26 @@ Los tres frentes —backend, consola y agente— se tocan solo a través de los 
 
 ---
 
-## Orden acordado (entrevista del 02/10)
+## Orden acordado (entrevistas del 02/10)
 
-Primero el **backend y el agente**. Las tareas de pantalla (T015 a T017, T029, T034 a T036, T039, T041 y T044) esperan a que el sistema de diseño del rediseño del panel (`specs/004`) esté en `main`; entonces esta rama se actualiza desde `main` y esas pantallas se hacen ya con el diseño nuevo.
+**Ya no hay bloqueo de pantallas.** El sistema de diseño del rediseño del panel (`specs/004`) entró en `main` el 02/10 y esta rama se actualizó desde `main` ese mismo día (conflictos en `contracts/openapi-crm.yaml` y `crm-ui/angular.json`, resueltos quedándose con lo de las dos ramas). Las pantallas del flyer se hacen ya con el diseño nuevo.
+
+Se trabaja **por bloques que se vean avanzar**, una tarea a la vez y con su entrevista:
+
+| Bloque | Tareas | Al cerrarlo |
+|---|---|---|
+| 1. Base | T005–T014 | El servidor lee el flyer de una campaña (`GET …/flyer`) |
+| 2. Primera pantalla | T015–T017 | La consola abre el flyer de una campaña con la maqueta y sus datos reales |
+| 3. Generar con IA | T018–T023 (agente, con revisión de Kuchao), T024–T028 (backend), T029 (pantalla) | Se genera un flyer con IA, con hallazgos y costo |
+| 4. Foto y descarga | T030–T036 | **MVP**: PNG descargable en los tres formatos |
+| 5. Salida a producción del MVP | T045, T046, T049, T050 → T051 (respaldo), T052 (PR), T053 | El MVP en producción, antes que versiones y fondo |
+| 6. Mejores versiones | T037–T041 | Historial, valoración y corrección a mano |
+| 7. Fondo con IA | T042–T044 | Opcional, apagado en producción |
+| 8. Cierre | T047, T048 (PR aparte) | |
+
+Con el MVP en producción (bloque 5) se vuelve al rediseño del panel (`specs/004`, gráficos de Inicio desde T019) y después se siguen los bloques 6 a 8.
+
+**Mes 9**: «setiembre», la forma de Perú, que es la que ya dan es-PE en Java y en el navegador, las confirmaciones de WhatsApp y los flyers de UHGO. `DetectorFechas` reconoce las dos formas, así que la revisión no cambia.
 
 ## Phase 1: Setup
 
@@ -80,7 +97,14 @@ del flyer y la maqueta en la consola.
   - `./mvnw verify` en verde, con 516 pruebas unitarias y 253 de integración, incluidas las de PostgreSQL 16 real. V20 queda aplicada en la base local.
   - **Ojo:** esas pruebas de PostgreSQL vacían la base local de `dev` (la del puerto 5434), así que se perdieron los datos de prueba locales.
   - No se despliega sin T051.
-- [ ] T005 [P] Extraer de `J/scheduling/application/ParametrosPlantilla.java` `horaLegible()` («5:00 p. m.», «9:30 a. m.», sin depender del locale de la JVM) y `FECHA_LARGA` (`EEEE d 'de' MMMM` en es-PE: «sábado 26 de septiembre») a `J/shared/FormatoParaPersonas.java`, como `hora(LocalTime)` y `fecha(LocalDate)`, y añadir `fechas(List<LocalDate>)` («viernes 25 y sábado 26 de septiembre»). `ParametrosPlantilla` pasa a usarlo **sin cambiar su salida**. Prueba en `T/shared/FormatoParaPersonasTest.java`; las pruebas actuales de `ParametrosPlantilla` siguen en verde.
+- [X] T005 [P] Extraer de `J/scheduling/application/ParametrosPlantilla.java` `horaLegible()` («5:00 p. m.», «9:30 a. m.», sin depender del locale de la JVM) y `FECHA_LARGA` (`EEEE d 'de' MMMM` en es-PE: «sábado 26 de setiembre») a `J/shared/FormatoParaPersonas.java`, como `hora(LocalTime)` y `fecha(LocalDate)`, y añadir `fechas(List<LocalDate>)` («viernes 25 y sábado 26 de setiembre»). `ParametrosPlantilla` pasa a usarlo **sin cambiar su salida**. Prueba en `T/shared/FormatoParaPersonasTest.java`; las pruebas actuales de `ParametrosPlantilla` siguen en verde.
+
+  **Hecho el 02/10** (entrevista: el mes 9 es «setiembre», y con varios días va cada uno con su nombre):
+  - `J/shared/FormatoParaPersonas.java` tiene `hora()` («5:00 p. m.», armada a mano), `fecha()` («sábado 26 de setiembre», es-PE de CLDR, que no depende del locale de la máquina) y `fechas()`:
+    - ordena las fechas, quita repetidos y nulos, y pone el mes una sola vez por mes: «viernes 25, sábado 26 y domingo 27 de setiembre», «martes 29, miércoles 30 de setiembre y jueves 1 de octubre»;
+    - sin ninguna fecha lanza `IllegalArgumentException`: nunca inventa una.
+  - `ParametrosPlantilla` usa `fecha()`, y `horaLegible()` delega en `hora()`.
+  - Pruebas: 11 en `T/shared/FormatoParaPersonasTest.java`, incluida la comparación con el formato antiguo en los 366 días de 2028. `ParametrosPlantillaTest` (20) y `EstructuraModulithTest` en verde.
 - [ ] T006 [P] Añadir a `J/shared/audit/Acciones.java` las 11 acciones: `FLYER_GENERADO`, `FLYER_CORREGIDO`, `FLYER_VALORADO`, `FLYER_EN_USO`, `FLYER_DIAS`, `FLYER_FOTO`, `FLYER_FOTO_ENCUADRE`, `FLYER_FONDO`, `FLYER_FONDO_QUITADO`, `FLYER_HALLAZGO_DESCARTADO` y `FLYER_DESCARGADO`.
 - [ ] T007 [P] Añadir `CONTACTO_EN_IMAGEN` a `Hallazgo.Tipo` en `J/campanas/dominio/Hallazgo.java`, sin tocar los tipos que ya existen.
 - [ ] T008 [P] Crear `J/campanas/flyer/dominio/Flyer.java` (la tabla `flyer`, con el enum `Foco {IZQUIERDA, CENTRO, DERECHA}`) y `J/campanas/flyer/dominio/FlyerRepository.java`. Depende de T004.
@@ -104,7 +128,7 @@ del flyer y la maqueta en la consola.
 sede de la campaña, con los hallazgos bloqueando y el costo registrado.
 
 **Independent Test**: en «Sistema de Alto Rendimiento · Sáb 26», generar con «El espejo» y
-comprobar que los datos dicen «sábado 26 de septiembre», «5:00 p. m.» y la sede. Ver la sección 1
+comprobar que los datos dicen «sábado 26 de setiembre», «5:00 p. m.» y la sede. Ver la sección 1
 de [quickstart.md](quickstart.md).
 
 ### Agente (en paralelo con el backend)

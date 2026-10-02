@@ -1,0 +1,325 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { App, URL_AVISOS } from './app';
+import { CLAVE_APARIENCIA } from './core/apariencia/apariencia';
+import { Sesion } from './core/auth/sesion';
+import { AtencionPendiente } from './core/conversaciones/atencion-pendiente';
+import { EventosStore } from './core/eventos/eventos-store';
+import { PanelCanales } from './core/panel/panel.service';
+import { SettingsStore } from './core/settings/settings-store';
+
+@Component({ template: '' })
+class Vacia {}
+
+const CANALES_FAKE: PanelCanales = {
+  canales: [
+    { canal: 'WHATSAPP', estado: 'PRUEBA' },
+    { canal: 'FACEBOOK', estado: 'PROXIMAMENTE' },
+    { canal: 'INSTAGRAM', estado: 'PROXIMAMENTE' },
+    { canal: 'TIKTOK', estado: 'PROXIMAMENTE' },
+    { canal: 'LLAMADAS', estado: 'PROXIMAMENTE' },
+  ],
+};
+
+describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
+  let f: ComponentFixture<App>;
+  let backend: HttpTestingController;
+  const activa = signal(true);
+  const pendientes = signal(0);
+  const salir = vi.fn();
+
+  beforeEach(() => {
+    localStorage.clear();
+    activa.set(true);
+    pendientes.set(0);
+    salir.mockClear();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          { path: 'escaner', component: Vacia, data: { fullscreen: true } },
+          { path: '**', component: Vacia },
+        ]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Sesion, useValue: { activa, salir } },
+        { provide: AtencionPendiente, useValue: { total: pendientes, iniciar: () => undefined } },
+        { provide: EventosStore, useValue: { eventos: { hasValue: () => false, value: () => [] } } },
+      ],
+    });
+    backend = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => backend.verify());
+
+  const raiz = () => f.nativeElement as HTMLElement;
+  const lateral = () => raiz().querySelector('.lateral') as HTMLElement | null;
+  /** Sin zone.js, whenStable() espera también a las peticiones abiertas: solo se usa tras responderlas. */
+  const listo = async () => {
+    await new Promise((r) => setTimeout(r, 0));
+    await f.whenStable();
+    f.detectChanges();
+  };
+  /** Un paso sin esperar a las peticiones: corre los efectos (el del recurso de canales) y pinta. */
+  const paso = async () => {
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r, 0));
+    f.detectChanges();
+  };
+
+  async function montar(url = '/inicio'): Promise<void> {
+    f = TestBed.createComponent(App);
+    f.detectChanges();
+    await TestBed.inject(Router).navigateByUrl(url);
+    await paso();
+  }
+
+  async function responderCanales(cuerpo: PanelCanales | null = CANALES_FAKE): Promise<void> {
+    const pedido = backend.expectOne('/api/admin/panel/canales');
+    if (cuerpo) pedido.flush(cuerpo);
+    else pedido.flush('caído', { status: 503, statusText: 'Service Unavailable' });
+    await listo();
+  }
+
+  it('muestra la marca con su subtítulo y los grupos en el orden del trabajo de una campaña', async () => {
+    await montar();
+    await responderCanales();
+    expect(lateral()!.querySelector('.marca-sub')?.textContent).toBe('CRM de eventos');
+    const titulos = [...lateral()!.querySelectorAll('.menu .grupo-titulo')].map((t) => t.textContent?.trim());
+    expect(titulos).toEqual(['Campaña', 'Personas', 'Puerta', 'Resultados', 'Próximamente']);
+  });
+
+  it('marca como activo el ítem de la ruta abierta, también en sus subrutas', async () => {
+    await montar('/eventos/e1/tablero');
+    await responderCanales();
+    const activos = [...lateral()!.querySelectorAll('a.activo')].map((a) => a.textContent?.trim());
+    expect(activos).toEqual(['Eventos']);
+    expect(lateral()!.querySelector('a.activo')?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('el contador de Conversaciones sigue a las que esperan a una persona, sin recargar, y con 0 no se pinta', async () => {
+    await montar();
+    await responderCanales();
+    const conversaciones = () => [...lateral()!.querySelectorAll('a')].find((a) => a.textContent?.includes('Conversaciones'))!;
+    expect(conversaciones().querySelector('.cont')).toBeNull();
+
+    pendientes.set(3);
+    await listo();
+    const cont = conversaciones().querySelector('.cont')!;
+    expect(cont.textContent?.trim()).toBe('3');
+    expect(cont.classList).toContain('urgente');
+    expect(cont.getAttribute('aria-label')).toBe('3 necesitan a una persona');
+  });
+
+  it('los «Próximamente» son botones sin enlace que no navegan', async () => {
+    await montar();
+    await responderCanales();
+    const proximos = [...lateral()!.querySelectorAll('.proximos button')] as HTMLButtonElement[];
+    expect(proximos.map((b) => b.textContent?.trim())).toEqual([
+      'Llamadas',
+      'Tickets',
+      'Redes sociales',
+      'Gestión de equipo',
+      'Base de conocimiento',
+    ]);
+    expect(lateral()!.querySelectorAll('.proximos a')).toHaveLength(0);
+    for (const b of proximos) expect(b.getAttribute('aria-disabled')).toBe('true');
+
+    proximos[0].click();
+    await listo();
+    expect(TestBed.inject(Router).url).toBe('/inicio');
+  });
+
+  it('«Canales conectados» muestra el estado real de WhatsApp y el resto como «Próximamente»', async () => {
+    await montar();
+    await responderCanales();
+    const filas = [...lateral()!.querySelectorAll('.canal')] as HTMLElement[];
+    expect(filas.map((c) => [c.querySelector('.texto')?.textContent, c.querySelector('.estado-texto')?.textContent])).toEqual([
+      ['WhatsApp', 'En prueba'],
+      ['Facebook', 'Próximamente'],
+      ['Instagram', 'Próximamente'],
+      ['TikTok', 'Próximamente'],
+      ['Llamadas', 'Próximamente'],
+    ]);
+    expect(filas[0].dataset['estado']).toBe('PRUEBA');
+    expect(filas[0].querySelector('.punto')).not.toBeNull();
+    expect(filas[1].querySelector('.punto')).toBeNull();
+  });
+
+  it('si el estado no llega, WhatsApp queda «Sin comprobar»: nunca se da por conectado', async () => {
+    await montar();
+    await responderCanales(null);
+    const whatsapp = lateral()!.querySelector('.canal') as HTMLElement;
+    expect(whatsapp.textContent).toContain('Sin comprobar');
+    expect(whatsapp.dataset['estado']).toBe('DESCONOCIDO');
+  });
+
+  it('sin sesión o en una pantalla completa no pregunta por los canales', async () => {
+    activa.set(false);
+    await montar();
+    backend.expectNone('/api/admin/panel/canales');
+
+    await TestBed.inject(Router).navigateByUrl('/escaner');
+    activa.set(true);
+    await paso();
+    expect(lateral()).toBeNull();
+    backend.expectNone('/api/admin/panel/canales');
+  });
+
+  it('se pliega a iconos y lo recuerda en el navegador', async () => {
+    await montar();
+    await responderCanales();
+    const plegar = lateral()!.querySelector('button.colapsar') as HTMLButtonElement;
+    plegar.click();
+    await listo();
+    expect(raiz().querySelector('.consola')?.classList).toContain('colapsada');
+    expect(plegar.getAttribute('aria-pressed')).toBe('true');
+    expect(JSON.parse(localStorage.getItem(CLAVE_APARIENCIA)!).lateralColapsado).toBe(true);
+  });
+
+  // ---- Barra superior (T013)
+
+  const barra = () => raiz().querySelector('.barra') as HTMLElement;
+  /** Los desplegables viven en el overlay del CDK, fuera del componente. */
+  const desplegable = () => [...document.querySelectorAll('.desplegable')].pop() as HTMLElement | undefined;
+
+  it('lleva el botón del menú, las migas, el buscador, el evento, la campana y el usuario', async () => {
+    await montar('/asistentes');
+    await responderCanales();
+    expect(barra().querySelector('.plegar')).not.toBeNull();
+    const migas = [...barra().querySelectorAll('.migas span:not(.sep)')].map((m) => m.textContent);
+    expect(migas).toEqual(['Personas', 'Asistentes']);
+    expect((barra().querySelector('#buscador') as HTMLInputElement).placeholder).toBe('Buscar por nombre, teléfono, correo…');
+    expect(barra().querySelector('select')?.textContent).toContain('Todos los eventos');
+    expect(barra().querySelector('.campana')).not.toBeNull();
+    expect(barra().querySelector('.usuario')).not.toBeNull();
+    // «Salir» ya no está a la vista: va en el menú del usuario.
+    expect(barra().textContent).not.toContain('Salir');
+  });
+
+  it('el botón del menú de la barra pliega el lateral igual que el del pie', async () => {
+    await montar();
+    await responderCanales();
+    const boton = barra().querySelector('.plegar') as HTMLButtonElement;
+    expect(boton.getAttribute('aria-label')).toBe('Plegar el menú a iconos');
+    boton.click();
+    await listo();
+    expect(raiz().querySelector('.consola')?.classList).toContain('colapsada');
+    expect(boton.getAttribute('aria-label')).toBe('Desplegar el menú');
+  });
+
+  it('el buscador lleva a Contactos con lo escrito; vacío no hace nada', async () => {
+    await montar();
+    await responderCanales();
+    const router = TestBed.inject(Router);
+    const campo = barra().querySelector('#buscador') as HTMLInputElement;
+
+    campo.value = '   ';
+    campo.form!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await listo();
+    expect(router.url).toBe('/inicio');
+
+    campo.value = ' Ana Torres ';
+    campo.form!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await listo();
+    expect(router.url).toBe('/contactos?q=Ana%20Torres');
+  });
+
+  it('Ctrl+K y ⌘K llevan al buscador', async () => {
+    await montar();
+    await responderCanales();
+    const ctrl = new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true });
+    document.dispatchEvent(ctrl);
+    expect(document.activeElement?.id).toBe('buscador');
+    expect(ctrl.defaultPrevented).toBe(true);
+
+    (document.activeElement as HTMLElement).blur();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'K', metaKey: true, cancelable: true }));
+    expect(document.activeElement?.id).toBe('buscador');
+
+    (document.activeElement as HTMLElement).blur();
+    const sola = new KeyboardEvent('keydown', { key: 'k', cancelable: true });
+    document.dispatchEvent(sola);
+    expect(sola.defaultPrevented).toBe(false);
+  });
+
+  it('la campana cuenta las que esperan y, al abrirla, lista cada una con su enlace', async () => {
+    pendientes.set(2);
+    await montar();
+    await responderCanales();
+    const campana = barra().querySelector('.campana') as HTMLButtonElement;
+    expect(campana.getAttribute('aria-label')).toBe('Avisos: 2 necesitan a una persona');
+    expect(campana.querySelector('.cont')?.textContent?.trim()).toBe('2');
+
+    campana.click();
+    await paso();
+    backend.expectOne(URL_AVISOS).flush({
+      items: [
+        { id: 'c1', nombre: 'Ana Torres', telefono: '+51 9** *** 111', atencion: 'PASADO_AL_EQUIPO', ultimaActividad: null },
+        { id: 'c2', nombre: null, telefono: '+51 9** *** 222', atencion: 'RESPONDER', ultimaActividad: null },
+      ],
+    });
+    await listo();
+
+    const avisos = [...desplegable()!.querySelectorAll('a.aviso')] as HTMLAnchorElement[];
+    expect(avisos.map((a) => a.querySelector('.aviso-nombre')?.textContent)).toEqual(['Ana Torres', '+51 9** *** 222']);
+    expect(avisos[0].querySelector('.aviso-detalle')?.textContent).toContain('Pidió una persona');
+    expect(avisos[1].querySelector('.aviso-detalle')?.textContent).toContain('Espera respuesta');
+    expect(avisos[0].getAttribute('href')).toBe('/conversaciones?id=c1');
+    expect(desplegable()!.querySelector('a.ver-todo')?.getAttribute('href')).toBe('/conversaciones?vista=pendientes');
+  });
+
+  it('la campana sin nadie esperando lo dice, y si falla lo avisa sin inventar la lista', async () => {
+    await montar();
+    await responderCanales();
+    const campana = barra().querySelector('.campana') as HTMLButtonElement;
+    expect(campana.getAttribute('aria-label')).toBe('Avisos');
+    expect(campana.querySelector('.cont')).toBeNull();
+
+    campana.click();
+    await paso();
+    backend.expectOne(URL_AVISOS).flush({ items: [] });
+    await listo();
+    expect(desplegable()!.textContent).toContain('Nadie espera a una persona ahora mismo.');
+
+    campana.click();
+    await listo();
+    campana.click();
+    await paso();
+    backend.expectOne(URL_AVISOS).flush('caído', { status: 503, statusText: 'Service Unavailable' });
+    await listo();
+    expect(desplegable()!.textContent).toContain('No se pudo cargar la lista.');
+    expect(desplegable()!.querySelectorAll('a.aviso')).toHaveLength(0);
+  });
+
+  it('el usuario sale con el nombre de Ajustes, sin inventar uno, y su menú lleva Ajustes y Salir', async () => {
+    await montar();
+    await responderCanales();
+    const usuario = () => barra().querySelector('.usuario') as HTMLButtonElement;
+    expect(usuario().querySelector('.usuario-nombre')?.textContent).toBe('Sin nombre');
+    expect(usuario().getAttribute('title')).toBe('Pon tu nombre en Ajustes');
+
+    TestBed.inject(SettingsStore).staffUsuario.set('  Ana Torres ');
+    await listo();
+    expect(usuario().querySelector('.usuario-nombre')?.textContent).toBe('Ana Torres');
+    expect(usuario().querySelector('app-avatar')?.textContent?.trim()).toBe('AT');
+
+    usuario().click();
+    await listo();
+    const opciones = [...desplegable()!.querySelectorAll('[role="menuitem"]')] as HTMLElement[];
+    expect(opciones.map((o) => o.textContent?.trim())).toEqual(['Ajustes', 'Salir']);
+    expect(opciones[0].getAttribute('href')).toBe('/ajustes');
+    opciones[1].click();
+    expect(salir).toHaveBeenCalledOnce();
+  });
+
+  it('sin sesión no hay campana ni usuario', async () => {
+    activa.set(false);
+    await montar();
+    expect(barra().querySelector('.campana')).toBeNull();
+    expect(barra().querySelector('.usuario')).toBeNull();
+  });
+});

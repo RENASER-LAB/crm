@@ -93,9 +93,9 @@ a la vista previa.
 **Decision**: el backend entrega las filas de datos listas para pintar, a partir de
 `DiasDeCampana` y `dia_evento`. Son como mucho tres: fecha, hora y sede. El formato se extrae de
 `ParametrosPlantilla` (`horaLegible()` y `FECHA_LARGA`) a un formateador compartido en `shared`
-(`FormatoParaPersonas`): «sábado 26 de septiembre», «5:00 p. m.», en la zona horaria del evento.
+(`FormatoParaPersonas`): «sábado 26 de setiembre», «5:00 p. m.», en la zona horaria del evento.
 
-En una campaña de varios días, la fecha va compacta («viernes 25 y sábado 26 de septiembre») y la
+En una campaña de varios días, la fecha va compacta («viernes 25 y sábado 26 de setiembre») y la
 sede aparece una vez si es la misma. Si las sedes difieren o los días no caben, la respuesta trae
 `diasNoCaben` y la consola propone limitar los días anunciados.
 

@@ -5,6 +5,7 @@ import {
   AparienciaStore,
   CLAVE_APARIENCIA,
   LOGO_MAX_BYTES,
+  VERSION_APARIENCIA,
   aplicarApariencia,
   guardarApariencia,
   leerApariencia,
@@ -74,6 +75,7 @@ describe('apariencia: funciones puras', () => {
     const a = { ...APARIENCIA_POR_DEFECTO, acento: '#7a1f3d', densidad: 'compacta' as const };
 
     aplicarApariencia(raiz, a, true, true);
+    expect(raiz.hasAttribute('data-consola')).toBe(true);
     expect(raiz.getAttribute('data-tema')).toBe('oscuro');
     expect(raiz.getAttribute('data-densidad')).toBe('compacta');
     expect(raiz.style.getPropertyValue('--acento')).toBe('#7a1f3d');
@@ -81,14 +83,50 @@ describe('apariencia: funciones puras', () => {
 
     // En /pase o /escaner no queda nada de la consola.
     aplicarApariencia(raiz, a, true, false);
+    expect(raiz.hasAttribute('data-consola')).toBe(false);
     expect(raiz.hasAttribute('data-tema')).toBe(false);
     expect(raiz.hasAttribute('data-densidad')).toBe(false);
     expect(raiz.style.getPropertyValue('--acento')).toBe('');
 
-    // El acento por defecto no escribe variables: lo decide el tema.
+    // El acento por defecto (azul) no escribe variables: lo pinta styles.scss según el tema.
     aplicarApariencia(raiz, APARIENCIA_POR_DEFECTO, false, true);
     expect(raiz.hasAttribute('data-tema')).toBe(false);
+    expect(raiz.getAttribute('data-acento')).toBe('azul');
     expect(raiz.style.getPropertyValue('--acento')).toBe('');
+
+    // La tinta tampoco: es lo que queda sin marca.
+    aplicarApariencia(raiz, { ...APARIENCIA_POR_DEFECTO, acento: 'tinta' }, false, true);
+    expect(raiz.hasAttribute('data-acento')).toBe(false);
+    expect(raiz.style.getPropertyValue('--acento')).toBe('');
+
+    // Fuera de la consola no queda la marca del azul.
+    aplicarApariencia(raiz, APARIENCIA_POR_DEFECTO, false, false);
+    expect(raiz.hasAttribute('data-acento')).toBe(false);
+  });
+
+  it('el azul es el acento por defecto desde el rediseño', () => {
+    expect(APARIENCIA_POR_DEFECTO.acento).toBe('azul');
+    expect(sanear({ acento: 'azul', version: VERSION_APARIENCIA }).acento).toBe('azul');
+  });
+
+  it('una «Tinta» guardada antes de la versión 2 pasa al azul al leerla', () => {
+    const guardado = (o: object) => () => ({ getItem: () => JSON.stringify(o) }) as unknown as Storage;
+    // Hasta la versión 1 se guardaba todo con cualquier cambio: esa tinta era la de por defecto.
+    expect(leerApariencia(guardado({ acento: 'tinta', lateralColapsado: true })).acento).toBe('azul');
+    // Elegida otra vez después del rediseño, se respeta.
+    expect(leerApariencia(guardado({ acento: 'tinta', version: VERSION_APARIENCIA })).acento).toBe('tinta');
+    // Un color propio no se toca, sea de la versión que sea.
+    expect(leerApariencia(guardado({ acento: '#7a1f3d' })).acento).toBe('#7a1f3d');
+    // Sanear no migra: lo que se elige en Ajustes pasa por sanear y tiene que quedarse.
+    expect(sanear({ acento: 'tinta' }).acento).toBe('tinta');
+  });
+
+  it('guarda con la versión, para que la tinta elegida no vuelva a migrarse', () => {
+    let guardado = '';
+    const almacen = { setItem: (_: string, v: string) => (guardado = v) } as unknown as Storage;
+    expect(guardarApariencia(() => almacen, { ...APARIENCIA_POR_DEFECTO, acento: 'tinta' })).toBe(true);
+    expect(JSON.parse(guardado)).toMatchObject({ acento: 'tinta', version: VERSION_APARIENCIA });
+    expect(sanear(JSON.parse(guardado)).acento).toBe('tinta');
   });
 });
 
@@ -112,6 +150,17 @@ describe('AparienciaStore', () => {
     expect(store.inicial()).toBe('A');
     expect(JSON.parse(localStorage.getItem(CLAVE_APARIENCIA)!)).toMatchObject({ nombre: 'Academia Sol', acento: '#0f5b66' });
     expect(leerApariencia(() => localStorage).tema).toBe('oscuro');
+  });
+
+  it('quien elige «Tinta» en Ajustes la conserva, también al volver a abrir', () => {
+    // Lo que había antes del rediseño: tinta sin versión, que se ve en azul.
+    localStorage.setItem(CLAVE_APARIENCIA, JSON.stringify({ acento: 'tinta', lateralColapsado: true }));
+    const store = TestBed.inject(AparienciaStore);
+    expect(store.apariencia().acento).toBe('azul');
+
+    store.actualizar({ acento: 'tinta' });
+    expect(store.apariencia().acento).toBe('tinta');
+    expect(leerApariencia(() => localStorage).acento).toBe('tinta');
   });
 
   it('restablecer vuelve a lo original pero respeta la barra lateral', () => {
