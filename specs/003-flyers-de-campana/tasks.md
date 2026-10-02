@@ -105,8 +105,16 @@ del flyer y la maqueta en la consola.
     - sin ninguna fecha lanza `IllegalArgumentException`: nunca inventa una.
   - `ParametrosPlantilla` usa `fecha()`, y `horaLegible()` delega en `hora()`.
   - Pruebas: 11 en `T/shared/FormatoParaPersonasTest.java`, incluida la comparación con el formato antiguo en los 366 días de 2028. `ParametrosPlantillaTest` (20) y `EstructuraModulithTest` en verde.
-- [ ] T006 [P] Añadir a `J/shared/audit/Acciones.java` las 11 acciones: `FLYER_GENERADO`, `FLYER_CORREGIDO`, `FLYER_VALORADO`, `FLYER_EN_USO`, `FLYER_DIAS`, `FLYER_FOTO`, `FLYER_FOTO_ENCUADRE`, `FLYER_FONDO`, `FLYER_FONDO_QUITADO`, `FLYER_HALLAZGO_DESCARTADO` y `FLYER_DESCARGADO`.
-- [ ] T007 [P] Añadir `CONTACTO_EN_IMAGEN` a `Hallazgo.Tipo` en `J/campanas/dominio/Hallazgo.java`, sin tocar los tipos que ya existen.
+- [X] T006 [P] Añadir a `J/shared/audit/Acciones.java` las 11 acciones: `FLYER_GENERADO`, `FLYER_CORREGIDO`, `FLYER_VALORADO`, `FLYER_EN_USO`, `FLYER_DIAS`, `FLYER_FOTO`, `FLYER_FOTO_ENCUADRE`, `FLYER_FONDO`, `FLYER_FONDO_QUITADO`, `FLYER_HALLAZGO_DESCARTADO` y `FLYER_DESCARGADO`.
+
+  **Hecho el 02/10**: las 11 constantes van en `J/shared/audit/Acciones.java`, en un bloque «Flyers de campaña», con una línea de explicación donde el nombre no basta (`FLYER_CORREGIDO` es una versión escrita o corregida a mano; `FLYER_FONDO`, el fondo pedido a la IA de imágenes).
+- [X] T007 [P] Añadir `CONTACTO_EN_IMAGEN` a `Hallazgo.Tipo` en `J/campanas/dominio/Hallazgo.java`, sin tocar los tipos que ya existen.
+
+  **Hecho el 02/10**:
+  - `CONTACTO_EN_IMAGEN` va antes de `OTRO`. Se guarda como texto (`EnumType.STRING`), así que el orden no afecta a las filas que ya existen, y ni V17 ni V20 restringen `tipo`: no pide migración.
+  - Siguiendo el paso 3 del README de campañas, su texto en la consola va en `TIPOS_HALLAZGO` de `crm-ui/src/app/core/campanas/campanas-api.ts`: «La imagen lleva un teléfono, un enlace o un QR».
+  - El agente no lo conoce, porque lo detecta la revisión determinista de T025.
+  - Prueba en `T/campanas/dominio/HallazgoTipoTest.java`: los tipos de antes siguen, y cada tipo tiene su texto en la consola.
 - [ ] T008 [P] Crear `J/campanas/flyer/dominio/Flyer.java` (la tabla `flyer`, con el enum `Foco {IZQUIERDA, CENTRO, DERECHA}`) y `J/campanas/flyer/dominio/FlyerRepository.java`. Depende de T004.
 - [ ] T009 [P] Crear `J/campanas/flyer/dominio/VersionFlyer.java` («Solo cambia de una versión su valoración; el contenido nunca»; enums `Angulo {ESPEJO, RECUPERA, CASO}`, `Origen {IA, PERSONA}` y `Veredicto {SIRVE, NO_SIRVE}`; id UUIDv7 con `J/shared/Uuid7.java`) y `J/campanas/flyer/dominio/VersionFlyerRepository.java`, con búsqueda por `(campanaId, idPeticion)` y el siguiente número de la campaña. Depende de T004.
 - [ ] T010 [P] Crear `J/campanas/flyer/dominio/HallazgoFlyer.java`, que reutiliza `Hallazgo.Tipo`, `Hallazgo.Severidad` y `Hallazgo.Origen`, con `descartar(motivo, actor)` («Obligatorio para descartar; hasta 500 caracteres»), y `J/campanas/flyer/dominio/HallazgoFlyerRepository.java`. Depende de T004 y T007.

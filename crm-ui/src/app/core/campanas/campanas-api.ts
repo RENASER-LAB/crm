@@ -386,6 +386,7 @@ export const TIPOS_HALLAZGO: Record<string, string> = {
   FORMULARIO_INCOMPLETO: 'Al formulario le falta un campo',
   DIA_DE_CAMPANA_AUSENTE: 'La landing no menciona el día de su campaña',
   OFRECE_OTROS_DIAS: 'El selector ofrece otros días del evento',
+  CONTACTO_EN_IMAGEN: 'La imagen lleva un teléfono, un enlace o un QR',
   OTRO: 'Otra incongruencia',
 };
 
