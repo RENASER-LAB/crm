@@ -76,6 +76,24 @@ public final class Acciones {
     /** Se eligió otra plantilla para un paso del flujo de un evento. */
     public static final String EVENTO_PLANTILLAS_ELEGIDAS = "EVENTO_PLANTILLAS_ELEGIDAS";
 
+    // Flyers de campaña (specs/003-flyers-de-campana)
+    /** Versión nueva escrita por la IA. */
+    public static final String FLYER_GENERADO = "FLYER_GENERADO";
+    /** Versión nueva escrita o corregida a mano. */
+    public static final String FLYER_CORREGIDO = "FLYER_CORREGIDO";
+    /** «Sirve» o «no sirve», con su motivo. */
+    public static final String FLYER_VALORADO = "FLYER_VALORADO";
+    public static final String FLYER_EN_USO = "FLYER_EN_USO";
+    /** Se eligieron los días que anuncia el flyer, o se volvió a todos. */
+    public static final String FLYER_DIAS = "FLYER_DIAS";
+    public static final String FLYER_FOTO = "FLYER_FOTO";
+    public static final String FLYER_FOTO_ENCUADRE = "FLYER_FOTO_ENCUADRE";
+    /** Fondo sintético pedido a la IA de imágenes. */
+    public static final String FLYER_FONDO = "FLYER_FONDO";
+    public static final String FLYER_FONDO_QUITADO = "FLYER_FONDO_QUITADO";
+    public static final String FLYER_HALLAZGO_DESCARTADO = "FLYER_HALLAZGO_DESCARTADO";
+    public static final String FLYER_DESCARGADO = "FLYER_DESCARGADO";
+
     private Acciones() {
     }
 }
