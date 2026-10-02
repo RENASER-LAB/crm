@@ -108,7 +108,15 @@ MockMvc en el backend. La constitución no deja publicar si falla `./mvnw verify
   - **Próximamente**, con la decisión de la entrevista: no es un botón `disabled`, sino `aria-disabled`, así que se puede enfocar y pulsar. Al pulsarlo sale **un globo al lado**: «Llamadas todavía no está en el CRM.», en el overlay del CDK (para que no lo recorte el lateral), con `role="status"` y cierre solo a los 4 s, con Esc o al pulsar fuera. Sin fechas prometidas.
   - Se añadió `@angular/cdk/overlay-prebuilt.css` a los estilos de `crm-ui/angular.json`.
   - Pasan 484 pruebas. La colocación real del globo se comprueba en el navegador en T012, cuando entre en el lateral.
-- [ ] T006 [P] Crear `UI/shared/ui/pestanas.ts` sobre las pestañas de `@angular/aria`: navegables con el teclado y con un contador opcional por pestaña. Con su `.spec.ts`. Depende de T001.
+- [X] T006 [P] Crear `UI/shared/ui/pestanas.ts` sobre las pestañas de `@angular/aria`: navegables con el teclado y con un contador opcional por pestaña. Con su `.spec.ts`. Depende de T001.
+
+  **Hecho el 02/10**:
+  - Dos variantes de las capturas: `pildora`, para los filtros de la bandeja, con la activa rellena de acento; y `subrayado`, para las secciones de una ficha.
+  - La selección es explícita (Enter o Espacio), para que recorrer las pestañas con las flechas no lance una petición por cada una.
+  - El contenido entra una vez y se pinta en el panel elegido.
+  - Aria exige `ngTabContent` en cada panel. Sin él, avisaba por consola con el elemento, y jsdom no lo podía imprimir: así se descubrió.
+  - Se añadió un espacio invisible entre la etiqueta y el contador, para que el lector de pantalla no lea «Todas243».
+  - Pasan 490 pruebas.
 - [ ] T007 [P] Añadir a `UI/shared/icono.ts` los iconos nuevos: buscar, campana, flecha, WhatsApp, Facebook, Instagram, TikTok, llamadas, tickets, redes sociales, equipo, base de conocimiento y descargar. Son glifos simples, no logotipos de marca. Ampliar su prueba.
 - [ ] T008 [P] Crear `UI/shared/numeros.ts`:
   - miles con espacio a la peruana («1 248»);
