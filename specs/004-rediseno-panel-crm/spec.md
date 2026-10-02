@@ -58,6 +58,8 @@ Son las dos capturas de la entrevista. En resumen:
 - Q: Hay una sola persona usando la consola; ¿qué se hace con el estado «En línea», el rol, «Mías»,
   «Sin asignar», «Asignar» y el rendimiento por agente? → A: Se adaptan a la pareja persona y bot,
   como recoge FR-010. El rendimiento pasa a ser por campaña.
+- Q: El bot solo se pausa para todos, no por conversación. ¿Qué pasa con «Tomar la conversación»? →
+  A: Sale como «Próximamente». Las pestañas persona y bot filtran por quién respondió por última vez.
 - Q: ¿Se quitan el escáner y el login? → A: No. Los dos siguen y funcionan igual (FR-034). El login
   toma el aspecto nuevo. El escáner toma el estilo nuevo en su marco, pero no en sus pantallas de
   resultado.
@@ -69,9 +71,13 @@ Son las dos capturas de la entrevista. En resumen:
 - **Próximamente**: un ítem visible pero deshabilitado, con esa etiqueta, que anuncia algo que el
   CRM todavía no hace. No abre ninguna pantalla y no muestra ningún número.
 - **Lead**: un contacto que todavía no se ha inscrito a nada.
-- **Origen**: por dónde llegó un contacto. Hoy son la landing, WhatsApp, a mano o importación.
-- **Etapa**: la posición de una oportunidad en el embudo. Hoy son: nuevo, interesado, tibio,
-  inscrito, confirmado, asistió, no vino y perdido.
+- **Origen**: por dónde llegó un contacto. Para quien se inscribió es la landing, un anuncio que
+  abre WhatsApp, WhatsApp directo o una importación. Para un lead que todavía no se inscribió es
+  WhatsApp, y se distingue por cómo llegó: por el menú del bot, con una inscripción a medias o con
+  una consulta.
+- **Etapa**: la posición de una oportunidad en el embudo. Hoy son: nuevo, interesado, inscrito,
+  confirmado, asistió y perdido. «Perdido» tiene un motivo: baja, cancelado, no vino o a mano.
+  «Tibio» no es una etapa, sino una temperatura del lead.
 - **Necesita a una persona**: una conversación que el bot no puede seguir y espera respuesta
   humana. Es el aviso de atención que ya existe.
 
@@ -150,7 +156,7 @@ Oportunidades, y que ningún bloque muestra datos inventados.
    y el total en el centro. No muestra ningún origen que el CRM no tenga.
 5. **Given** la persona cambia el periodo de un gráfico a «Este mes», **When** lo hace, **Then**
    el gráfico y sus porcentajes se recalculan para ese periodo.
-6. **Given** el embudo, **When** la persona pulsa una etapa, **Then** llega a Oportunidades
+6. **Given** el embudo, **When** la persona pulsa una etapa, **Then** llega a Contactos
    filtrada por esa etapa.
 7. **Given** la actividad reciente, **When** la persona pulsa «Ver todo», **Then** llega a la
    lista completa de esa actividad.
@@ -298,7 +304,10 @@ antes, que sus pruebas pasan y que usa solo los componentes del sistema nuevo.
 - **FR-010**: Los elementos de la referencia que suponen un equipo MUST adaptarse a la pareja
   **persona y bot**, porque hoy hay una sola persona usando la consola:
   - «Mías» pasa a «Las atiendo yo» y «Sin asignar» a «Las lleva el bot»;
-  - «Asignar» pasa a «Tomar la conversación», que pausa el bot como ya se puede hacer hoy;
+  - «Las atiendo yo» son las conversaciones cuya última respuesta salió del equipo desde la consola,
+    y «Las lleva el bot» las que respondió el bot por última vez;
+  - «Asignar» pasa a «Tomar la conversación», que aparece como «Próximamente». Hoy el bot solo se
+    puede pausar para todos, con el interruptor general que ya existe;
   - «Asignado a» pasa a «La atiende», con «el bot» o «una persona»;
   - la tabla de rendimiento por agente pasa a rendimiento por campaña;
   - el selector de estado «En línea» y el rol del usuario no se muestran.
@@ -318,7 +327,7 @@ antes, que sus pruebas pasan y que usa solo los componentes del sistema nuevo.
 - **FR-015**: Inicio MUST mostrar la tasa de conversión del periodo y su evolución por día. La tasa
   es el porcentaje de leads del periodo que se inscribieron a algún evento.
 - **FR-016**: Inicio MUST mostrar el embudo con las etapas reales de las oportunidades, con la
-  cantidad y el porcentaje de cada una, y cada etapa MUST llevar a Oportunidades filtrada.
+  cantidad y el porcentaje de cada una, y cada etapa MUST llevar a Contactos filtrada por esa etapa.
 - **FR-017**: Inicio MUST mostrar la actividad reciente: mensajes entrantes, leads nuevos,
   inscripciones y escaneos en la puerta. Cada ítem lleva su icono, su texto, hace cuánto pasó y un
   enlace, y el bloque lleva un «Ver todo».
