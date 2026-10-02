@@ -53,6 +53,21 @@ function contraste(a: string, b: string): number {
   return (x + 0.05) / (y + 0.05);
 }
 
+/** `rgb(52 180 100 / 0.16)` mezclado sobre `base` (#rrggbb), como lo pinta el navegador. */
+function opaco(valor: string, base: string): string {
+  const m = /^rgb\((\d+) (\d+) (\d+) \/ ([\d.]+)\)$/.exec(valor);
+  if (!m) return valor;
+  const alfa = Number(m[4]);
+  const b = base.replace('#', '');
+  return (
+    '#' +
+    [1, 2, 3]
+      .map((i, j) => Math.round(Number(m[i]) * alfa + parseInt(b.slice(j * 2, j * 2 + 2), 16) * (1 - alfa)))
+      .map((n) => n.toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
 /** [texto, fondo, mínimo]. 7:1 para lo que se lee; 4,5:1 para placeholders y texto sobre el azul. */
 const PAREJAS: readonly [string, string, number][] = [
   ['--texto', '--superficie', 7],
@@ -101,6 +116,30 @@ describe('paleta del rediseño (specs/004): contraste para personas de 40+', () 
     for (const [texto, fondo, minimo] of PAREJAS_ACENTO) {
       it(`${tema}, acento azul: ${texto} sobre ${fondo} llega a ${minimo}:1`, () => {
         const ratio = contraste(resolver(tokens, texto), resolver(tokens, fondo));
+        expect(ratio).toBeGreaterThanOrEqual(minimo);
+      });
+    }
+  }
+
+  // Avatares, contador urgente y etiquetas de estado (T004). Las iniciales y los contadores son
+  // texto: 7:1 en los avatares; 4,5:1 en el contador y las etiquetas, que van sobre color.
+  const PAREJAS_T004: readonly [string, string, number][] = [
+    ...[1, 2, 3, 4, 5, 6].map((n): [string, string, number] => [`--tono-${n}-texto`, `--tono-${n}-fondo`, 7]),
+    ['--sobre-urgente', '--urgente', 4.5],
+    ['--texto', '--borde', 4.5],
+    ['--ok-texto', '--ok-fondo', 4.5],
+    ['--info-texto', '--info-fondo', 4.5],
+    ['--aviso-texto', '--aviso-fondo', 4.5],
+    ['--mal-texto', '--mal-fondo', 4.5],
+  ];
+  for (const [tema, tokens] of [
+    ['claro', consola],
+    ['oscuro', oscura],
+  ] as const) {
+    for (const [texto, fondo, minimo] of PAREJAS_T004) {
+      it(`${tema}: ${texto} sobre ${fondo} llega a ${minimo}:1`, () => {
+        const superficie = resolver(tokens, '--superficie');
+        const ratio = contraste(resolver(tokens, texto), opaco(resolver(tokens, fondo), superficie));
         expect(ratio).toBeGreaterThanOrEqual(minimo);
       });
     }

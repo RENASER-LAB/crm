@@ -115,7 +115,7 @@ crm-ui/src/
     │   ├── navegacion/navegacion.ts  # grupos del flujo de campaña y «Próximamente»
     │   ├── apariencia/apariencia.ts  # acento por defecto: azul
     │   └── panel/panel.service.ts    # cliente de /api/admin/panel/*
-    ├── shared/ui/                    # componentes propios: tarjeta, indicador, chip, pestañas,
+    ├── shared/ui/                    # componentes propios: tarjeta, indicador, etiqueta, pestañas,
     │                                 # avatar, estado vacío, próximamente, buscador
     ├── shared/graficos/              # donut, línea y barras en SVG, con tabla accesible
     └── features/

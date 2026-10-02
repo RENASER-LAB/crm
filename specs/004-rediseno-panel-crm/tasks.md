@@ -92,7 +92,14 @@ MockMvc en el backend. La constitución no deja publicar si falla `./mvnw verify
   - Al probarlo con un clic real en Ajustes apareció un fallo: con la migración dentro de `sanear()`, que también usa `actualizar()`, **no se podía elegir «Tinta»**. Se movió la migración a la lectura y se añadió una prueba del store que lo reproduce.
   - Comprobado en el navegador: lo antiguo se ve en azul, «Tinta» elegida se guarda con versión 2 y se conserva al recargar.
   - Pasan 434 pruebas y la build sale sin avisos.
-- [ ] T004 [P] Crear `UI/shared/ui/avatar.ts`, con las iniciales dentro de un círculo, `UI/shared/ui/chip.ts`, con los estados y las etiquetas con texto y no solo con color, y `UI/shared/ui/contador.ts`, que muestra «99+» por encima de 99. Cada uno con su `.spec.ts`.
+- [X] T004 [P] Crear `UI/shared/ui/avatar.ts`, con las iniciales dentro de un círculo, `UI/shared/ui/etiqueta.ts`, con los estados y las etiquetas con texto y no solo con color, y `UI/shared/ui/contador.ts`, que muestra «99+» por encima de 99. Cada uno con su `.spec.ts`.
+
+  **Hecho el 02/10**, con las decisiones de la entrevista:
+  - **Avatar** con un color por persona: 6 tonos (`--tono-N-*`, todos ≥7:1 en claro y en oscuro), elegidos por FNV-1a del nombre, sin importar tildes ni mayúsculas. Sin letras, muestra «?». Nunca baja de 14 px. Es decorativo, salvo con `describir`.
+  - **Contador**: el rojo es solo para lo urgente, con un token propio `--urgente` (`#b42318`, 6,6:1 con blanco; el rojo de la captura daba 4,8). El azul es para avisos y el gris para las pestañas. Con 0 no se pinta, y para el lector de pantalla da el número exacto.
+  - **Etiqueta** (no `chip`, que en la consola ya es el botón de filtro), con los tonos ok, info, aviso, mal, neutro y acento. Siempre lleva texto, y el icono es opcional.
+  - `contraste.spec.ts` mide también estos colores, mezclando los fondos semitransparentes del oscuro.
+  - Pasan 471 pruebas. Todavía no se usan en ninguna pantalla.
 - [ ] T005 [P] Crear `UI/shared/ui/tarjeta.ts`, con título, acción «Ver todo» opcional y estados de carga y de error propios; `UI/shared/ui/estado-vacio.ts`, que explica qué irá ahí; y `UI/shared/ui/proximamente.ts`, que se ve deshabilitado, no navega y avisa al pulsarlo. Cada uno con su `.spec.ts`.
 - [ ] T006 [P] Crear `UI/shared/ui/pestanas.ts` sobre las pestañas de `@angular/aria`: navegables con el teclado y con un contador opcional por pestaña. Con su `.spec.ts`. Depende de T001.
 - [ ] T007 [P] Añadir a `UI/shared/icono.ts` los iconos nuevos: buscar, campana, flecha, WhatsApp, Facebook, Instagram, TikTok, llamadas, tickets, redes sociales, equipo, base de conocimiento y descargar. Son glifos simples, no logotipos de marca. Ampliar su prueba.
