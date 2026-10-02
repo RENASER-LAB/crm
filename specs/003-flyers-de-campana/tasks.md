@@ -37,6 +37,10 @@ Los tres frentes —backend, consola y agente— se tocan solo a través de los 
 
 ---
 
+## Orden acordado (entrevista del 02/10)
+
+Primero el **backend y el agente**. Las tareas de pantalla (T015 a T017, T029, T034 a T036, T039, T041 y T044) esperan a que el sistema de diseño del rediseño del panel (`specs/004`) esté en `main`; entonces esta rama se actualiza desde `main` y esas pantallas se hacen ya con el diseño nuevo.
+
 ## Phase 1: Setup
 
 **Purpose**: lo que las tres partes necesitan antes de empezar.
@@ -48,7 +52,14 @@ Los tres frentes —backend, consola y agente— se tocan solo a través de los 
   - `spring.servlet.multipart.max-file-size: 8MB` y `max-request-size: 9MB`, antes 6MB. Las landings mantienen su tope de 5 MB.
 
   Un modelo sin tarifa deja el costo nulo, nunca 0, y una franja mal escrita impide arrancar. Prueba en `T/campanas/CampanasPropertiesTest.java`. La dirección, la clave y el modelo de la API de imágenes pasan a T042.
-- [ ] T003 [P] Fusionar `specs/003-flyers-de-campana/contracts/flyers-api.yaml` en `contracts/openapi-crm.yaml` y `contracts/agent-redactar-flyer.yaml` en `contracts/openapi-agent.yaml` (la constitución exige hacerlo en el mismo cambio). Validar con PyYAML que los dos se leen y que ninguna descripción quedó partida por una coma.
+- [X] T003 [P] Fusionar `specs/003-flyers-de-campana/contracts/flyers-api.yaml` en `contracts/openapi-crm.yaml` y `contracts/agent-redactar-flyer.yaml` en `contracts/openapi-agent.yaml` (la constitución exige hacerlo en el mismo cambio). Validar con PyYAML que los dos se leen y que ninguna descripción quedó partida por una coma.
+
+  **Hecho el 02/10**:
+  - Se fusionaron 13 rutas y 11 esquemas en `contracts/openapi-crm.yaml`, y 1 ruta en `contracts/openapi-agent.yaml`, insertando el texto para no perder el formato ni los comentarios.
+  - El parámetro `CampanaId` ya existía y era idéntico: se reutilizó, y se añadió `VersionId`.
+  - Validado: sin claves duplicadas, sin referencias rotas y sin descripciones partidas por comas.
+  - **Decisión del dueño: se regeneró el cliente de la consola** (`npm run api:gen`). Trae las 19 funciones del flyer y también las de campañas, eventos y variantes que el contrato tenía desde la 001; el único archivo existente que cambia, `intake-request.ts`, solo gana campos opcionales.
+  - Pasan 397 pruebas de la consola, 169 del agente y `RespuestaAgenteTest`. La build sale sin avisos.
 
 ---
 
@@ -71,7 +82,7 @@ del flyer y la maqueta en la consola.
 - [ ] T013 Crear `J/campanas/flyer/aplicacion/DatosDelFlyer.java`: a partir de `DiasDeCampana.de(campanaId)` y `dias_anunciados`, devuelve **como mucho 3 filas** (FECHA, HORA, SEDE) formateadas con `FormatoParaPersonas` en la zona horaria del evento. Con varios días, fecha compacta y sede una sola vez si es la misma; `diasNoCaben` si las sedes difieren o no caben; `faltan` (`FECHA`, `HORA_INICIO`, `SEDE`) si ningún día está completo; `campanaPasada`; y la huella con `HuellaEvento.de(DatosEvento)`. Prueba en `T/campanas/flyer/DatosDelFlyerTest.java` con un día, dos días con la misma sede, dos sedes, un día incompleto y una campaña pasada. Depende de T005.
 - [ ] T014 Crear `J/campanas/flyer/aplicacion/ConsultaFlyer.java`, que arma `FlyerVista` según `contracts/flyers-api.yaml`, y `J/campanas/web/FlyerAdminController.java` con `GET /api/admin/campanas/{campanaId}/flyer`; los records de respuesta van dentro del controlador, como en `CampanasAdminController`. Prueba en `T/campanas/flyer/FlyerAdminIT.java` con 200 y 404. Depende de T008–T013.
 - [ ] T015 [P] Copiar `armarFlyer` de `RenaserUHGO/src/lib/flyer/plantilla.ts` a `UI/plantilla.ts` **sin cambiar la lógica**. Los colores pasan a un parámetro `Paleta`, definido en `UI/paleta.ts` con los de RENASER (fondo `#0a0a0a`, tinta `#f3f7f1`, tinta secundaria `#b1bcb5`, acento `#b5f78c`), y las familias pasan a `'Instrument Serif'` y `'Geist Variable'`, las cargadas en T001, con sus respaldos. La cabecera cita el origen: `RenaserUHGO/src/lib/flyer/plantilla.ts`, sin cambios desde el commit `892abe3`. Prueba en `UI/plantilla.spec.ts`: medidas de 1080 × 1350, 1080 × 1080 y 1080 × 1920; en historia, ningún texto en los 250 px de arriba ni en los de abajo; y el SVG sin teléfonos, sin `http` y sin QR.
-- [ ] T016 [P] Crear `UI/flyer.service.ts`, el cliente tipado de las 13 rutas de `contracts/flyers-api.yaml`, con un `idPeticion` (UUID) nuevo en cada petición de escritura. Prueba en `UI/flyer.service.spec.ts`.
+- [ ] T016 [P] Crear `UI/flyer.service.ts`, el cliente tipado de las 13 rutas de `contracts/flyers-api.yaml` (sobre las funciones generadas en `crm-ui/src/app/core/api`, que regeneró T003), con un `idPeticion` (UUID) nuevo en cada petición de escritura. Prueba en `UI/flyer.service.spec.ts`.
 - [ ] T017 Añadir la ruta `campanas/:id/flyer` en `crm-ui/src/app/app.routes.ts`, igual que `variantes/:id`; crear `UI/panel-flyer.ts`, que carga `FlyerVista` y compone la versión en uso en vertical con `armarFlyer` y las filas `datos` del servidor, o muestra «Todavía no hay versiones»; y añadir el enlace «Flyer» en cada campaña de `crm-ui/src/app/features/campanas/campanas-evento.ts`. Depende de T015 y T016.
 
 **Checkpoint**: la pantalla del flyer abre y lee la campaña. Ya se pueden empezar las historias.

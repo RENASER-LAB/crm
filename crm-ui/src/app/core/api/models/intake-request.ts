@@ -13,9 +13,21 @@ export interface IntakeRequest {
   email?: string;
   eventoSlug: string;
   nombre: string;
+
+  /**
+   * Todo opcional. campana/campana_version los pone el HTML final de una variante (spec 001); un código desconocido se ignora
+   */
   origen?: {
 'utm_source'?: string;
 'ctwa_clid'?: string | null;
+'utm_campaign'?: string | null;
+'utm_content'?: string | null;
+
+/**
+ * código de variante o campaña
+ */
+'campana'?: string | null;
+'campana_version'?: number | null;
 };
 
   /**
