@@ -14,7 +14,7 @@ class Anfitrion {
 
 /** Los que añadió el rediseño (specs/004, T007). */
 const NUEVOS: readonly NombreIcono[] = [
-  'buscar', 'campana', 'desplegar', 'descargar', 'llamadas', 'tickets', 'redes', 'equipo', 'conocimiento',
+  'buscar', 'campana', 'desplegar', 'menu', 'descargar', 'llamadas', 'tickets', 'redes', 'equipo', 'conocimiento',
   'whatsapp', 'facebook', 'instagram', 'tiktok',
 ];
 

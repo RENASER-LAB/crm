@@ -1,10 +1,11 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Kpis, rangoUltimos } from '../../core/kpis/kpis';
 import { SettingsStore } from '../../core/settings/settings-store';
-import { KpisPage } from './kpis-page';
+import { KpisPage, diasDeLaUrl } from './kpis-page';
 
 const KPIS: Kpis = {
   rango: { desde: '2026-09-01', hasta: '2026-09-03', eventoId: 'ev1', zona: 'America/Lima' },
@@ -158,5 +159,36 @@ describe('KpisPage', () => {
     http.expectOne((r) => r.url === '/api/admin/kpis').flush('x', { status: 500, statusText: 'Error' });
     await listo();
     expect(texto()).toContain('No se pudieron cargar los KPIs.');
+  });
+
+  it('?dias=7 (la tarjeta de Inicio) abre con los últimos 7 días elegidos', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ dias: '7' }) } } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    TestBed.inject(SettingsStore).eventoId.set('ev1');
+    f = TestBed.createComponent(KpisPage);
+    f.detectChanges();
+    const req = http.expectOne((r) => r.url === '/api/admin/kpis');
+    expect(req.request.params.get('desde')).toBe(rangoUltimos(7).desde);
+    req.flush(null, { status: 503, statusText: 'x' });
+    await listo();
+    const activo = (f.nativeElement as HTMLElement).querySelector('.rapidos .activo');
+    expect(activo?.textContent?.trim()).toBe('7 días');
+  });
+});
+
+describe('diasDeLaUrl', () => {
+  it('solo acepta los rangos de los botones; lo demás deja 30', () => {
+    expect(diasDeLaUrl('7')).toBe(7);
+    expect(diasDeLaUrl('90')).toBe(90);
+    expect(diasDeLaUrl('5')).toBe(30);
+    expect(diasDeLaUrl('abc')).toBe(30);
+    expect(diasDeLaUrl(null)).toBe(30);
   });
 });

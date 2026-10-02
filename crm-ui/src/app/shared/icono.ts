@@ -37,6 +37,8 @@ const TRAZOS = {
   campana: ['M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z', 'M10 20.5a2 2 0 0 0 4 0'],
   /** El chevrón de los ítems del menú con submenú. */
   desplegar: ['M10 7l5 5-5 5'],
+  /** El botón de la barra superior que pliega y despliega el lateral. */
+  menu: ['M4 7h16M4 12h16M4 17h16'],
   descargar: ['M12 4.5v11', 'M7.5 11 12 15.5 16.5 11', 'M5 19.5h14'],
   llamadas: ['M6.5 4.5h2.2l1.3 3.5-1.6 1.2a10 10 0 0 0 4.4 4.4l1.2-1.6 3.5 1.3v2.2a1.5 1.5 0 0 1-1.6 1.5A14 14 0 0 1 5 6.1a1.5 1.5 0 0 1 1.5-1.6z'],
   tickets: [

@@ -14,6 +14,9 @@ url: http://localhost:4300
 - tapOn:
     text: ".*Entrar.*"
     optional: true
+# Ya dentro de la consola: el buscador de la barra superior no sale en el login ni en las pantallas completas.
+# («Salir» ya no está a la vista: vive en el menú del usuario, specs/004 T013.)
 - extendedWaitUntil:
-    visible: "Salir"
+    visible:
+      id: "buscador"
     timeout: 15000

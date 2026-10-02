@@ -42,12 +42,16 @@ let siguiente = 0;
   `,
   styles: `
     :host { display: block; min-width: 0; }
+    /* Quien lo usa puede ajustar el hueco, la alineación, el alto y la opacidad con estas
+       variables (el lateral lo alinea con sus ítems y lo centra al plegarse; la hoja del
+       celular le da los 44 px de un control táctil). */
     .proximamente {
       display: flex;
       align-items: center;
-      gap: var(--e-2);
+      justify-content: var(--proximamente-justificar, flex-start);
+      gap: var(--proximamente-gap, var(--e-2));
       width: 100%;
-      min-height: 2.5rem;
+      min-height: var(--proximamente-alto, 2.5rem);
       padding: 0;
       border: 0;
       background: transparent;
@@ -55,7 +59,14 @@ let siguiente = 0;
       font: inherit;
       text-align: left;
       cursor: not-allowed;
-      opacity: 0.85;
+      opacity: var(--proximamente-opacidad, 0.85);
+    }
+    /* Los botones globales se aclaran al pasar y se hunden al pulsar: este no hace nada, así
+       que no debe parecer que sí. El fondo al pasar lo pone, si quiere, quien lo usa. */
+    .proximamente:hover,
+    .proximamente:active {
+      background: transparent;
+      transform: none;
     }
     .etiqueta {
       margin-left: auto;

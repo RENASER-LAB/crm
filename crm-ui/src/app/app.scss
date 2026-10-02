@@ -15,7 +15,10 @@
 
 .area { min-width: 0; }
 
-/* ======================  Barra lateral  ====================== */
+/* ======================  Barra lateral  ======================
+   Marino en los dos temas, como en las capturas de referencia (specs/004). El ítem activo es
+   una píldora azul rellena; el azul es fijo aquí aunque el acento de Ajustes sea otro, porque
+   un acento oscuro (la tinta) no se vería sobre el marino. */
 
 .lateral {
   display: none;
@@ -26,12 +29,13 @@
     height: 100dvh;
     display: flex;
     flex-direction: column;
-    gap: var(--e-2);
-    padding: var(--e-3) var(--e-2);
-    background: var(--superficie);
-    border-right: 1px solid var(--borde);
+    gap: var(--e-3);
+    padding: var(--e-4) var(--e-3);
+    background: var(--lateral-fondo);
+    color: var(--lateral-texto);
     overflow-y: auto;
     scrollbar-width: thin;
+    scrollbar-color: var(--lateral-borde) transparent;
   }
 }
 
@@ -66,11 +70,23 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    b { font-weight: 450; color: var(--texto-sec); }
   }
 }
 
-.menu { display: flex; flex-direction: column; gap: var(--e-3); flex: 1; }
+.lateral .marca {
+  gap: var(--e-3);
+  margin-bottom: var(--e-2);
+  color: var(--lateral-texto-fuerte);
+
+  &:hover { background: var(--lateral-hover); }
+  .marca-icono, .marca-logo { width: 2.5rem; height: 2.5rem; border-radius: var(--r-md); }
+  .marca-icono { background: var(--azul); color: var(--sobre-azul); font-size: 1.05rem; }
+  .marca-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+  .marca-nombre { font-size: var(--fs-md); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+  .marca-sub { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0; color: var(--lateral-titulo); }
+}
+
+.menu { display: flex; flex-direction: column; gap: var(--e-4); flex: 1; }
 
 ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 
@@ -78,8 +94,10 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   margin: 0 0 var(--e-1);
   padding: 0 var(--e-2);
   font-size: var(--fs-xs);
-  font-weight: 550;
-  color: var(--texto-ter);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--lateral-titulo);
   white-space: nowrap;
 }
 
@@ -90,53 +108,81 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   gap: var(--e-3);
   width: 100%;
   min-height: 2.5rem;
-  padding: 0.4rem var(--e-2);
+  padding: 0.35rem var(--e-3);
   border: 0;
-  border-radius: var(--r-sm);
+  border-radius: var(--r-md);
   background: none;
-  color: var(--texto-sec);
+  color: var(--lateral-texto);
   font-size: var(--fs-sm);
   font-weight: 500;
   text-align: left;
   text-decoration: none;
   transition: background-color var(--t-rapido) var(--curva), color var(--t-rapido) var(--curva);
 
-  &:hover { background: var(--c-100); color: var(--texto); }
+  &:hover { background: var(--lateral-hover); color: var(--lateral-texto-fuerte); }
   &.activo {
-    background: var(--acento-suave);
-    color: var(--texto);
+    background: var(--azul);
+    color: var(--sobre-azul);
     font-weight: 600;
-    /* Una marca fina a la izquierda: se ve el sitio aunque el acento sea gris. */
-    &::before {
-      content: '';
-      position: absolute;
-      left: -0.5rem;
-      top: 0.45rem;
-      bottom: 0.45rem;
-      width: 3px;
-      border-radius: 0 3px 3px 0;
-      background: var(--acento);
-    }
+    box-shadow: 0 6px 16px -6px rgb(29 78 216 / 0.6);
   }
-  &.puerta.activo::before { background: var(--puerta-ok); }
-  &.puerta app-icono { color: var(--puerta-ok); }
+  &.puerta app-icono { color: var(--lateral-ok); }
+  &.puerta.activo app-icono { color: inherit; }
   .texto { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
-.lateral .marca { color: var(--texto); }
-.lateral .marca:hover { background: var(--c-100); }
 
-.alerta {
-  display: inline-block;
-  min-width: 1.15rem;
-  padding: 0 0.35rem;
-  border-radius: var(--r-full);
-  background: var(--alerta);
-  color: #fff;
-  font-size: 0.75rem;
-  font-weight: 700;
-  line-height: 1.15rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
+/* «Próximamente»: el botón vive dentro del componente; aquí se viste su anfitrión como un ítem
+   más, un punto más apagado. */
+.item-proximo {
+  --proximamente-gap: var(--e-3);
+  /* Sin transparencia: el gris del título ya lo apaga y así sigue en 7:1. */
+  --proximamente-opacidad: 1;
+  padding: 0 var(--e-3);
+  border-radius: var(--r-md);
+  color: var(--lateral-titulo);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  transition: background-color var(--t-rapido) var(--curva);
+
+  &:hover { background: var(--lateral-hover); }
+  .texto { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* «Canales conectados» (FR-005): el icono de cada canal y su estado con un punto. */
+.canales {
+  padding-top: var(--e-3);
+  border-top: 1px solid var(--lateral-borde);
+
+  ul { gap: 0; }
+}
+
+.canal {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--e-3);
+  min-height: 2rem;
+  padding: 0 var(--e-3);
+  font-size: var(--fs-sm);
+  color: var(--lateral-texto);
+
+  .texto { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .estado {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-left: auto;
+    font-size: var(--fs-xs);
+    color: var(--lateral-texto-fuerte);
+    white-space: nowrap;
+  }
+  &.proximo .estado { color: var(--lateral-titulo); }
+
+  .punto { width: 0.5rem; height: 0.5rem; border-radius: var(--r-full); background: var(--lateral-titulo); }
+  &[data-estado='CONECTADO'] .punto { background: var(--lateral-ok); }
+  &[data-estado='PRUEBA'] .punto { background: var(--lateral-aviso); }
+  &[data-estado='SIN_CONECTAR'] .punto { background: var(--lateral-mal); }
 }
 
 .lateral-pie {
@@ -144,18 +190,29 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   flex-direction: column;
   gap: 2px;
   padding-top: var(--e-2);
-  border-top: 1px solid var(--borde);
+  border-top: 1px solid var(--lateral-borde);
 }
 
-/* Solo iconos: los textos se esconden, los títulos de grupo pasan a ser una raya. */
+/* Solo iconos: los textos se esconden, los títulos de grupo pasan a ser una raya, y de los
+   canales queda WhatsApp con su punto (entrevista de T012). */
 .colapsada .lateral {
-  .texto, .marca-texto { display: none; }
-  .grupo-titulo { height: 1px; margin: 0 var(--e-2) var(--e-2); padding: 0; overflow: hidden; color: transparent; background: var(--borde); }
+  padding-inline: var(--e-2);
+
+  .texto, .marca-texto, .estado-texto { display: none; }
+  .grupo-titulo { height: 1px; margin: 0 var(--e-2) var(--e-2); padding: 0; overflow: hidden; color: transparent; background: var(--lateral-borde); }
   a, button, .marca { justify-content: center; padding-inline: 0; }
-  .alerta { position: absolute; top: 0.1rem; right: 0.2rem; min-width: 0.95rem; padding: 0 0.2rem; font-size: 0.6rem; line-height: 0.95rem; }
+  .item-proximo { padding-inline: 0; --proximamente-justificar: center; }
+  app-contador { position: absolute; top: -0.2rem; right: -0.1rem; }
+
+  .canales .grupo-titulo { display: none; }
+  .canal { justify-content: center; padding-inline: 0; }
+  .canal.proximo { display: none; }
+  .canal .estado { position: absolute; top: 0.35rem; left: calc(50% + 0.35rem); margin: 0; }
+  .canal .punto { box-shadow: 0 0 0 2px var(--lateral-fondo); }
 }
 
-/* ======================  Barra superior  ====================== */
+/* ======================  Barra superior  ======================
+   Blanca, como en la referencia: menú, migas, buscador ancho, evento, campana y usuario. */
 
 .barra {
   position: sticky;
@@ -164,37 +221,127 @@ ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: col
   display: flex;
   align-items: center;
   gap: var(--e-3);
-  min-height: var(--barra-alto);
+  min-height: 4rem;
   padding: var(--e-2) var(--e-4);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
-  backdrop-filter: blur(8px);
+  background: var(--superficie);
   border-bottom: 1px solid var(--borde);
 
   .marca-movil { padding: 0; @media (min-width: 900px) { display: none; } }
+
+  /* En un celular angosto no caben el nombre, el evento, la campana y el avatar: queda el logo. */
+  @media (max-width: 479px) {
+    gap: var(--e-2);
+    padding-inline: var(--e-3);
+    .marca-movil .marca-texto { display: none; }
+  }
 }
+
+.boton-icono {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--texto-sec);
+
+  &:hover:not(:disabled) { background: var(--superficie-2); color: var(--texto); }
+  app-icono { width: 1.35rem; height: 1.35rem; }
+}
+
+/* Sin lateral en el celular: no hay nada que plegar. */
+.plegar { @media (max-width: 899px) { display: none; } }
+
+.campana app-contador { position: absolute; top: 0.05rem; right: 0.05rem; }
 
 .migas {
   display: none;
+  flex: none;
   margin: 0;
   font-size: var(--fs-sm);
   color: var(--texto-sec);
-  .actual { color: var(--texto); font-weight: 550; }
+  white-space: nowrap;
+  .actual { color: var(--texto); font-weight: 600; }
   .sep { margin: 0 0.4rem; color: var(--texto-ter); }
-  @media (min-width: 900px) { display: block; }
+  /* Por debajo, el sitio es para el buscador. */
+  @media (min-width: 1200px) { display: block; }
+}
+
+.buscador {
+  position: relative;
+  flex: 1;
+  min-width: 12rem;
+  max-width: 36rem;
+  display: flex;
+  align-items: center;
+  margin-left: var(--e-2);
+
+  app-icono {
+    position: absolute;
+    left: 0.85rem;
+    width: 1.15rem;
+    height: 1.15rem;
+    color: var(--texto-ter);
+    pointer-events: none;
+  }
+  input {
+    width: 100%;
+    min-height: 2.75rem;
+    padding: 0 4.25rem 0 2.6rem;
+    border: 1px solid var(--borde);
+    border-radius: var(--r-md);
+    background: var(--bg);
+    font-size: var(--fs-sm);
+
+    &:focus { background: var(--superficie); border-color: var(--acento); }
+    &::-webkit-search-cancel-button { display: none; }
+  }
+  .atajo {
+    position: absolute;
+    right: 0.6rem;
+    padding: 0.1rem 0.45rem;
+    border: 1px solid var(--borde);
+    border-radius: var(--r-sm);
+    background: var(--superficie);
+    color: var(--texto-ter);
+    font: inherit;
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  /* En el celular no cabe: Contactos tiene su propio buscador. */
+  @media (max-width: 599px) { display: none; }
 }
 
 .selector {
+  flex: none;
   margin-left: auto;
-  min-width: 0;
-  select { max-width: min(16rem, 46vw); font-size: var(--fs-sm); }
+  select { max-width: min(14rem, 46vw); min-height: 2.75rem; font-size: var(--fs-sm); }
 }
 
-.salir {
-  border-color: transparent;
+.usuario {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--e-2);
+  min-height: 2.75rem;
+  padding: 0 var(--e-2) 0 0.3rem;
+  border: 0;
+  border-radius: var(--r-full);
   background: none;
-  color: var(--texto-sec);
-  &:hover:not(:disabled) { color: var(--texto); }
-  @media (max-width: 899px) { display: none; }
+  color: var(--texto);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+
+  &:hover:not(:disabled) { background: var(--superficie-2); }
+  .usuario-nombre { max-width: 10rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sin-nombre { color: var(--texto-sec); font-weight: 500; }
+  .flecha { width: 1rem; height: 1rem; color: var(--texto-ter); transform: rotate(90deg); }
+  @media (max-width: 599px) { .usuario-nombre, .flecha { display: none; } }
 }
 
 /* ======================  Contenido  ====================== */

@@ -153,14 +153,22 @@ romper ninguna pantalla.
 correcto activo, los «Próximamente» no navegan y las pruebas siguen en verde. Es la sección 1 de
 [quickstart.md](quickstart.md).
 
-- [ ] T009 [P] [US1] Crear `GET /api/admin/panel/canales`, con los estados `CONECTADO` (proveedor `meta` con `phone-number-id`), `PRUEBA` (proveedor `fake`), `SIN_CONECTAR` y `PROXIMAMENTE` (todo lo que no sea WhatsApp):
+- [X] T009 [P] [US1] Crear `GET /api/admin/panel/canales`, con los estados `CONECTADO` (proveedor `meta` con `phone-number-id`), `PRUEBA` (proveedor `fake`), `SIN_CONECTAR` y `PROXIMAMENTE` (todo lo que no sea WhatsApp):
   - en `J/api/PanelAdminController.java`, con su vista en `J/api/dto/PanelCanales.java`;
   - leyendo `renaser.canal.proveedor` y `renaser.meta.phone-number-id` de la configuración, **sin importar nada de `whatsapp/`**;
   - con la ruta fusionada en `contracts/openapi-crm.yaml`.
 
   Prueba en `T/PanelAdminIT.java` con los dos proveedores y la respuesta con `gestion-eventos` apagado. `EstructuraModulithTest` en verde.
-- [ ] T010 [P] [US1] Crear `UI/core/panel/panel.service.ts`, el cliente de `/api/admin/panel`, por ahora con `canales()`. Las demás rutas se añaden en la tarea que crea cada endpoint. Con su `.spec.ts`.
-- [ ] T011 [US1] Reordenar `UI/core/navegacion/navegacion.ts` en el orden de FR-003:
+
+  **Hecho el 02/10**:
+  - `PanelCanales.de(proveedor, phoneNumberId)` es pura: `meta` con número es `CONECTADO`, sin número `SIN_CONECTAR`, y `fake` es `PRUEBA`. El resto, `PROXIMAMENTE`.
+  - El controlador lee la configuración con `@Value`, sin importar `whatsapp/`.
+  - Los casos de `meta` se prueban en `T/api/PanelCanalesTest.java`, porque encender `meta` en un IT activaría la pasarela real. `PanelAdminIT` prueba el cableado con `fake`, y `GestionEventosApagadaIT` comprueba el 404 con el interruptor apagado.
+  - La ruta se fusionó en `contracts/openapi-crm.yaml`. `EstructuraModulithTest` sigue en verde.
+- [X] T010 [P] [US1] Crear `UI/core/panel/panel.service.ts`, el cliente de `/api/admin/panel`, por ahora con `canales()`. Las demás rutas se añaden en la tarea que crea cada endpoint. Con su `.spec.ts`.
+
+  **Hecho el 02/10**: `PanelApi.canales()` con los tipos a mano (`EstadoCanal`, `PanelCanales`), sin regenerar el cliente en esta rama para no chocar con el de la 003. `etiquetaEstadoCanal()` da el texto de cada estado. 3 pruebas.
+- [X] T011 [US1] Reordenar `UI/core/navegacion/navegacion.ts` en el orden de FR-003:
   1. Inicio y Conversaciones;
   2. Eventos, Bot y Plantillas;
   3. Personas: Contactos, Interesados, Asistentes y Oportunidades;
@@ -170,7 +178,9 @@ correcto activo, los «Próximamente» no navegan y las pruebas siguen en verde.
   7. Ajustes, al pie.
 
   Se mantienen las etiquetas «Eventos» y «Plantillas». Actualizar su prueba.
-- [ ] T012 [US1] Rehacer el lateral en `UI/app.html`, `UI/app.scss` y `UI/app.ts`:
+
+  **Hecho el 02/10**: el grupo 2 se titula «Campaña» (entrevista). Los cinco «Próximamente» van en `PROXIMAMENTE`, sin ruta, fuera de `TODOS`, así que nunca se marcan activos ni entran en las migas. Las migas pasan a «Personas / Asistentes», «Campaña / Eventos», etc. 7 pruebas.
+- [X] T012 [US1] Rehacer el lateral en `UI/app.html`, `UI/app.scss` y `UI/app.ts`:
   - la marca de Apariencia y los grupos;
   - el ítem activo como píldora azul, y el contador de la bandeja con las que necesitan a una persona, desde `GET /api/conversaciones?pendientes=true`, actualizado sin recargar;
   - los ítems «Próximamente», que no navegan;
@@ -178,17 +188,62 @@ correcto activo, los «Próximamente» no navegan y las pruebas siguen en verde.
   - plegado a iconos, guardado en `crm.apariencia.lateralColapsado`.
 
   Con su `UI/app.spec.ts`. Depende de T009 a T011.
-- [ ] T013 [US1] Crear la barra superior en `UI/app.html` y `UI/app.scss`:
+
+  **Hecho el 02/10** (entrevista: subtítulo «CRM de eventos»; plegado, solo WhatsApp con su punto):
+  - Lateral marino en los dos temas. La píldora activa usa `--azul` siempre, aunque el acento de Ajustes sea otro, porque la tinta no se vería sobre el marino. `--lateral-ancho` pasa a 16,5 rem.
+  - El contador es `app-contador` urgente con el `AtencionPendiente` que ya sondeaba cada 30 s. No hacía falta otra llamada.
+  - Los «Próximamente» son `app-proximamente` sin enlace. El componente acepta `--proximamente-gap`, `--proximamente-justificar` y `--proximamente-opacidad`, y ya no hereda el fondo ni el hundido de los botones globales.
+  - «Canales conectados» lee `PanelApi.canales()` con un `resource`, solo con sesión y fuera de las pantallas completas. Si no llega respuesta, WhatsApp queda «Sin comprobar».
+  - Nuevos tokens `--lateral-ok`, `--lateral-aviso` y `--lateral-mal`, con su prueba de 3:1 en `contraste.spec.ts`.
+  - `app.spec.ts` es nuevo, con 8 pruebas. La suite completa: 564.
+  - En local, la consola 4300 habla con el backend de esta rama (`backend-004` en `.claude/launch.json`).
+- [X] T013 [US1] Crear la barra superior en `UI/app.html` y `UI/app.scss`:
   - el botón del menú;
   - un buscador que por ahora, con Enter, lleva a `/contactos?q=…` (la búsqueda global llega en la historia 4);
   - la campana, con la lista de conversaciones que necesitan a una persona y un enlace a cada una;
   - el usuario, con el avatar de iniciales y el nombre de `SettingsStore.staffUsuario`, sin estado «En línea» ni rol (FR-010).
 
   Ampliar `UI/app.spec.ts`.
-- [ ] T014 [US1] Adaptar `UI/shared/menu-movil.ts` a los grupos nuevos, con los «Próximamente» deshabilitados. Con su prueba.
-- [ ] T015 [P] [US1] Dar el aspecto nuevo al login en `UI/features/login/login-page.ts`: colores, logo y tipografía. **Misma lógica**: `core/auth/sesion.ts` no se toca, el parámetro `?volver=` y el botón «Entrar» se mantienen y `e2e/maestro/comun/entrar.yaml` sigue pasando. Con su prueba.
-- [ ] T016 [P] [US1] Dar el estilo nuevo solo al acceso y al marco del escáner en `UI/features/checkin/scanner.ts`. Las pantallas de resultado verde, amarillo y rojo, los tokens `--puerta-*` y el funcionamiento sin conexión **no cambian**. Con una prueba que lo verifique.
+
+  **Hecho el 02/10** (entrevista: el selector de evento se queda junto al buscador; «Salir» va al menú del usuario; las migas se mantienen; el «Solo iconos» del pie convive con el botón de la barra):
+  - La campana y el menú del usuario usan `@angular/cdk/menu`, que ya venía en el paquete instalado. Sus estilos (`.desplegable`) van en `styles.scss` porque viven en el overlay.
+  - La campana pide `GET /api/conversaciones?pendientes=true&size=10` al abrirse. El número sigue saliendo del sondeo de `AtencionPendiente`. Cada aviso enlaza a `/conversaciones?id=…`, y «Ver todas» a `?vista=pendientes`.
+  - El buscador con Enter lleva a `/contactos?q=…`, y Ctrl+K o ⌘K lo enfocan. Las migas se esconden por debajo de 1200 px y el buscador por debajo de 600.
+  - Sin nombre en Ajustes, el usuario sale como «Sin nombre», con la pista «Pon tu nombre en Ajustes».
+  - Icono nuevo `menu`.
+  - Maestro: `e2e/maestro/comun/entrar.yaml` ya no espera «Salir», sino el `id` `buscador`. No se pudo correr porque Maestro no está instalado en este equipo; queda para T017.
+  - 9 pruebas más en `app.spec.ts`; la suite completa: 573.
+- [X] T014 [US1] Adaptar `UI/shared/menu-movil.ts` a los grupos nuevos, con los «Próximamente» deshabilitados. Con su prueba.
+
+  **Hecho el 02/10**:
+  - La hoja «Más» ya leía `SECCIONES`, así que hereda los grupos nuevos. Le añadí «Próximamente» al final, con `app-proximamente` de 44 px (`--proximamente-alto`).
+  - El globo viejo (`.alerta`) pasa a `app-contador` urgente.
+  - Los títulos de grupo pasan de `--texto-ter` (4,5:1) a `--texto-sec` (7:1), como pide la regla 40+.
+  - En la barra, por debajo de 480 px, queda solo el logo de la marca, para que quepan el selector, la campana y el avatar.
+  - `menu-movil.spec.ts` es nuevo, con 6 pruebas.
+- [X] T015 [P] [US1] Dar el aspecto nuevo al login en `UI/features/login/login-page.ts`: colores, logo y tipografía. **Misma lógica**: `core/auth/sesion.ts` no se toca, el parámetro `?volver=` y el botón «Entrar» se mantienen y `e2e/maestro/comun/entrar.yaml` sigue pasando. Con su prueba.
+
+  **Hecho el 02/10** (entrevista: pantalla partida):
+  - A la izquierda el marino del lateral con la marca de Apariencia y «CRM de eventos». A la derecha, el formulario con el título «Entrar al panel» y el botón azul. En el celular queda solo el formulario, con la marca arriba.
+  - No cambian ni la lógica ni los textos y atributos que usa Maestro (`name="clave"`, «Clave del panel», «Entrar»). `core/auth/sesion.ts` está intacto.
+  - `login-page.spec.ts` es nuevo, con 5 pruebas: la marca, la clave buena con `?volver=`, el `?volver=` externo, la clave mala y la sesión vencida.
+- [X] T016 [P] [US1] Dar el estilo nuevo solo al acceso y al marco del escáner en `UI/features/checkin/scanner.ts`. Las pantallas de resultado verde, amarillo y rojo, los tokens `--puerta-*` y el funcionamiento sin conexión **no cambian**. Con una prueba que lo verifique.
+
+  **Hecho el 02/10**:
+  - Mientras se escanea, el fondo pasa de `#18181b` a `--lateral-fondo`. «← Consola» y «Registrar a mano» pasan a píldoras de 44 px.
+  - Las esquinas del visor se redondean y siguen blancas, que es lo que más se ve en un pasillo oscuro. El barrido toma el azul claro.
+  - Los tres veredictos, los chips de estado, la cola sin conexión y los `--puerta-*` no se tocan.
+  - `scanner-marco.spec.ts` (5 pruebas) lee la fuente y falla si cambia un veredicto. No monta el componente, porque abriría la cámara y la cola.
 - [ ] T017 [US1] Revisión visual del armazón contra la captura de referencia de la bandeja (su lateral y su barra superior): tema claro y oscuro, a 1366 y a 1920 px, en la vista previa. Recorrer las 27 rutas y la sección 1 de `specs/004-rediseno-panel-crm/quickstart.md`. Correr `npm --prefix crm-ui test`, `./mvnw verify` y Maestro `00`.
+
+  **Revisado el 02/10 (queda abierta por dos puntos)**:
+  - ✅ Barrido automático de las 19 rutas de la consola, a 1366 px en claro y a 1920 px en oscuro. Todas salen dentro del lateral y la barra, con el ítem activo y las migas correctos y sin desbordamiento horizontal. `/variantes/:id` no marca ítem porque no está en el menú, igual que antes.
+  - ✅ Las 7 pantallas completas (login, escáner, pase, entrada y legales) quedan fuera del armazón.
+  - ✅ Probado a mano: el globo de «Llamadas», el plegado recordado, «Canales conectados» con `fake` («En prueba»), la campana, el menú del usuario, Ctrl+K y el buscador, la hoja «Más» y el login en escritorio y celular.
+  - ✅ `npm --prefix crm-ui test`: 589 pruebas en verde.
+  - ✅ `./mvnw verify`: 760 pruebas, 0 fallos. Se corrió con `DATABASE_URL` apuntando a un puerto cerrado, para que los IT `@PostgresDisponible` se salten y no borren la base de desarrollo (38 saltadas).
+  - ⏳ Maestro `00`: no está instalado en este equipo. `comun/entrar.yaml` ya espera el `id` `buscador`.
+  - ⏳ La comparación final con las dos capturas de referencia la hace el dueño en http://localhost:4300.
 
 **Checkpoint**: primera entrega: el panel entero con el armazón nuevo.
 
@@ -209,13 +264,28 @@ Estas cinco tareas comparten `J/api/PanelAdminController.java`, `J/api/PanelLect
 como `KpisLector`. Cada tarea fusiona su ruta en `contracts/openapi-crm.yaml` y añade su método en
 `UI/core/panel/panel.service.ts`.
 
-- [ ] T018 [US2] Crear `GET /api/admin/panel/indicadores?periodo=SEMANA|MES`, con `SEMANA` por defecto: los últimos 7 días en hora de Lima, y el periodo anterior de la misma duración:
+- [X] T018 [US2] Crear `GET /api/admin/panel/indicadores?periodo=SEMANA|MES`, con `SEMANA` por defecto: los últimos 7 días en hora de Lima, y el periodo anterior de la misma duración:
   - `LEADS_NUEVOS`: el primer contacto de cada teléfono dentro del periodo, el más temprano entre `interesado.primer_contacto`, `asistente.creado_en` y `conversacion.creado_en`;
   - `NECESITAN_PERSONA`: con `anterior` nulo;
   - `INSCRITOS`;
   - `ASISTENCIA_ULTIMO_EVENTO`: los escaneados distintos frente a `total` registrados, con `anterior` nulo y `eventoId` y `evento` nulos si todavía no hubo ninguno.
 
   Reglas de data-model.md: `variacion` va como «Porcentaje con un decimal. **Nulo** si `anterior` es nulo o 0». Vista en `J/api/dto/PanelIndicadores.java`. Casos en `T/PanelAdminIT.java`: la semana anterior en 0, la base vacía y el corte de medianoche en Lima.
+
+  **Hecho el 02/10** (entrevista: ventana móvil de 7 o 30 días; «lead nuevo» es el primer contacto del teléfono; la asistencia es la del último evento que ya empezó; se trabaja por bloques visibles, T018 → T027, T019 → T023…):
+  - `PanelPeriodo` (`SEMANA` y `MES`) calcula los dos rangos en días de Lima. `PanelLector` usa el mismo estilo que `KpisLector` (`EntityManager` con SQL nativo, no `JdbcClient`) para que todo el paquete lea igual.
+  - Para que las cifras cuadren, cada una se cuenta como en su pantalla de detalle:
+    - los inscritos, como en KPIs (por fecha de alta, sin filtrar por estado);
+    - la asistencia, como en Métricas (escaneados distintos frente a todos los registrados);
+    - «necesitan a una persona», con `ConversacionConsultaService`, el mismo criterio de la bandeja y la campana.
+  - Lo nulo no viaja (`non_null`): la consola trata la ausencia como nulo.
+  - Pruebas: `T/api/PanelPeriodoTest.java` (4) y 4 casos más en `T/PanelAdminIT.java`:
+    - la base vacía;
+    - la semana, con el corte a las 00:05 y a las 23:55 de Lima;
+    - el mes;
+    - un periodo desconocido (400).
+
+    `GestionEventosApagadaIT` comprueba también el 404 con el interruptor apagado.
 - [ ] T019 [US2] Crear `GET /api/admin/panel/origenes?periodo=` con `LANDING`, `CTWA`, `WHATSAPP` e `IMPORTACION`:
   - para los inscritos, el origen sale de `consentimiento.canal_origen`;
   - para los leads sin inscripción, el origen es `WHATSAPP`, con un `desglose` por `interesado.origen` (`MENU`, `INSCRIPCION_A_MEDIAS` o `CONSULTA`);
@@ -232,12 +302,25 @@ como `KpisLector`. Cada tarea fusiona su ruta en `contracts/openapi-crm.yaml` y 
 - [ ] T024 [P] [US2] Crear `UI/shared/graficos/linea.ts` en SVG, por días, con hueco donde la tasa es nula y con una tabla accesible. Con su `.spec.ts`.
 - [ ] T025 [P] [US2] Crear `UI/shared/graficos/barras-embudo.ts`, con barras por etapa, cantidad, porcentaje y un enlace por etapa. Con su `.spec.ts`.
 - [ ] T026 [P] [US2] Hacer que `UI/features/contactos/contactos-page.ts` lea `?etapa=` (y `?q=`, que usa la barra superior de T013) de la dirección y aplique ese filtro. Con su prueba.
-- [ ] T027 [US2] Rehacer la parte de arriba de Inicio, en `UI/features/inicio/inicio-page.ts` e `inicio-datos.ts`:
+- [X] T027 [US2] Rehacer la parte de arriba de Inicio, en `UI/features/inicio/inicio-page.ts` e `inicio-datos.ts`:
   - el saludo según la hora de Lima, con el nombre de `staffUsuario` y la fecha;
   - las 4 tarjetas de indicadores, con la variación con flecha y texto, y sin porcentaje si es nula;
   - el bloque «Lo que necesita tu atención», visible sin desplazarse a 1366 × 768 (FR-013).
 
   Cada bloque carga y falla por su lado. Con su prueba. Depende de T018.
+
+  **Hecho el 02/10** (entrevista: cada tarjeta lleva a su detalle; sin evento empezado, la asistencia muestra «—» y «Aún no empezó ningún evento»):
+  - El saludo va en un banner azul suave: «Buenas tardes,» y el nombre de Ajustes en grande, o solo el saludo si no hay nombre. A la derecha, «Hoy» y la fecha. El 👋 va en un `::after` decorativo.
+  - Las 4 tarjetas llevan icono y etiqueta arriba, la cifra grande, la variación con flecha («Sube / Baja», verde o rojo) y una línea de comparación. Sin con qué comparar, dicen «Los 7 días anteriores: N», sin porcentaje.
+  - A dónde lleva cada una:
+    - Leads → Interesados;
+    - Necesitan a una persona → `/conversaciones?vista=pendientes`;
+    - Inscritos → `/kpis?dias=7`. KPIs acepta ahora `?dias=7|30|90` para enseñar el mismo rango;
+    - Asistencia → Métricas, eligiendo antes su evento en el selector de arriba, que es como Métricas sabe cuál mostrar.
+  - «Lo que necesita tu atención» pasa a tres tarjetas: conversaciones esperando, interesados calientes y el próximo evento. A 1366 × 768, el nombre del próximo evento queda a 547 px, sin desplazarse (FR-013).
+  - Las columnas usan consultas de contenedor, no de ventana.
+  - La lógica de las tarjetas está en `tarjetasIndicadores()` (`inicio-datos.ts`), probada aparte.
+  - Pruebas: 4 casos de tarjetas, 2 de la página, y `kpis-page.spec.ts` amplía con `?dias=`. La suite: 597.
 - [ ] T028 [US2] Añadir a Inicio:
   - el donut de orígenes (T019 y T023);
   - la conversión (T020 y T024);

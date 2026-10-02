@@ -166,6 +166,18 @@ describe('paleta del rediseño (specs/004): contraste para personas de 40+', () 
     }
   }
 
+  // Los puntos de estado del lateral y el icono del Escáner (T012): gráficos sobre el marino.
+  for (const punto of ['--lateral-ok', '--lateral-aviso', '--lateral-mal', '--lateral-titulo']) {
+    for (const [tema, tokens] of [
+      ['claro', consola],
+      ['oscuro', oscura],
+    ] as const) {
+      it(`${tema}: ${punto} se distingue sobre el lateral marino (3:1)`, () => {
+        expect(contraste(resolver(tokens, punto), resolver(tokens, '--lateral-fondo'))).toBeGreaterThanOrEqual(3);
+      });
+    }
+  }
+
   it('el acento azul sale de --azul, que cambia con el tema', () => {
     expect(resolver({ ...consola, ...azul }, '--acento')).toBe('#1d4ed8');
     expect(resolver({ ...oscura, ...azul }, '--acento')).toBe('#2f5fe0');
