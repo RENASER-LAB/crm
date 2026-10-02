@@ -249,7 +249,7 @@ antes, que sus pruebas pasan y que usa solo los componentes del sistema nuevo.
 - **Variación sin base**: si la semana anterior vale 0, no se muestra porcentaje. Si las dos valen
   0, se muestra «Sin datos esta semana».
 - **Números grandes**: un contador de más de 99 se muestra como «99+». Los valores grandes usan
-  separador de miles a la peruana (1 248).
+  formato de Perú (es-PE), como en las capturas: «1,248» y «6.8%».
 - **Nombres largos**: un nombre, un evento o una campaña largos se cortan con «…» y se leen
   completos al pasar el puntero o al abrirlos. Nunca rompen la tarjeta.
 - **Sin foto**: ningún contacto tiene foto, así que el avatar es un círculo con sus iniciales.

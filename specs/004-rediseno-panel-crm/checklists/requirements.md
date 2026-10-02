@@ -47,3 +47,6 @@
   - Crear un contacto a mano no existe: pasa a «Próximamente» (FR-018), y la búsqueda ya no lo
     ofrece.
   - La lista sigue 16/16.
+- Quinta pasada, 2026-10-02 (T008): el formato de números de los casos límite decía «1 248», que es
+  el del Sistema Internacional y no el de Perú. Se corrigió a es-PE («1,248» y «6.8%»), que es el
+  de las capturas, por decisión del dueño.

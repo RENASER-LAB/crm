@@ -125,13 +125,20 @@ MockMvc en el backend. La constitución no deja publicar si falla `./mvnw verify
   - Los colores van en tokens `--canal-X` (fondo claro) y `--canal-X-sobre-oscuro` (lateral marino y tema oscuro). Todos tienen 3:1 o más; el verde de WhatsApp es `#0f7a3d`, porque el oficial no llega a 2:1 sobre blanco.
   - Nuevos `UI/shared/canales.ts` (canal → etiqueta, icono y colores) y `UI/shared/icono.spec.ts`, que antes no existía.
   - Pasan todas las pruebas. El dueño revisa los glifos en una muestra generada desde el propio `icono.ts`.
-- [ ] T008 [P] Crear `UI/shared/numeros.ts`:
-  - miles con espacio a la peruana («1 248»);
+- [X] T008 [P] Crear `UI/shared/numeros.ts`:
+  - miles y decimales en formato es-PE, como en las capturas: «1,248» y «6.8%» (decisión del dueño en la entrevista de T008);
   - porcentaje con un decimal;
   - variación, que devuelve nulo si el valor anterior es nulo o 0, y nunca «∞» ni un 0 % falso;
   - «hace 2 min» en hora de Lima.
 
   Con su `UI/shared/numeros.spec.ts`.
+
+  **Hecho el 02/10**:
+  - `miles` («1,248»), `porcentaje` («6.8%», «25%»), `variacion` (nula si no hay con qué comparar) y `describirVariacion` (dirección para la flecha y texto; 0 se lee «Sin cambios»).
+  - `haceCuanto` (hace un momento, hace N min, hace N h, ayer, hace N días o la fecha) cuenta los días en `America/Lima`, así que «ayer» es el ayer de Lima en cualquier máquina. En es-PE, septiembre se abrevia «set.».
+  - Sin dato, «—», como `fechas.ts`.
+  - La entrevista corrigió el formato de la especificación (de «1 248» a «1,248»).
+  - Pasan 544 pruebas.
 
 **Checkpoint**: el sistema de diseño está listo. Ya se pueden empezar las historias.
 
