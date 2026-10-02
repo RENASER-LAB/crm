@@ -63,7 +63,7 @@ MockMvc en el backend. La constitución no deja publicar si falla `./mvnw verify
 
 **⚠️ CRITICAL**: ninguna historia empieza antes de terminar esta fase.
 
-- [ ] T002 Escribir los tokens nuevos en `crm-ui/src/styles.scss`, siguiendo R3:
+- [X] T002 Escribir los tokens nuevos en `crm-ui/src/styles.scss`, siguiendo R3:
   - lateral marino `#0f1b3d` con texto `#cbd5e1`;
   - acento por defecto `#1d4ed8`, con el blanco encima;
   - área de trabajo gris muy claro, y tarjetas blancas con radio de 14 px y sombra mínima;
@@ -71,7 +71,20 @@ MockMvc en el backend. La constitución no deja publicar si falla `./mvnw verify
   - variantes en `:root[data-tema='oscuro']`, donde el lateral sigue marino.
 
   No tocar los tokens `--puerta-*`. Añadir una prueba, `UI/shared/ui/contraste.spec.ts`, que lea los pares de tokens y falle si alguno baja de 7:1 en el texto secundario o de 4,5:1 en el texto sobre el acento.
-- [ ] T003 Cambiar en `UI/core/apariencia/apariencia.ts` el acento por defecto de `'tinta'` al azul. `'tinta'` sigue disponible como opción, y quien ya guardó un acento en `crm.apariencia` lo conserva. Prueba en `UI/core/apariencia/apariencia.spec.ts` con los dos casos.
+
+  **Hecho el 02/10**, con la paleta que aprobó el dueño en la entrevista:
+  - `core/apariencia` marca `<html data-consola>` en las pantallas de la consola, y los roles nuevos solo se aplican bajo ese atributo. Así las públicas (`/pase`, `/entrada` y legales), el login y el escáner conservan sus colores, como pide FR-034. Comprobado en el navegador.
+  - La escala `--c-*` no cambia, porque 56 sitios de las pantallas la usan directamente; cada pantalla se ajusta en su tarea de US5.
+  - `--acento` tampoco cambia, porque `'tinta'` depende de él. Lo cambia T003.
+  - `contraste.spec.ts` mide 11 parejas en claro y en oscuro, y comprueba que las públicas y los tokens de la puerta no cambian. Se verificó que falla si el gris del lateral baja a `#94a3b8` (6,58:1).
+  - Pasan 421 pruebas y la build sale sin avisos.
+- [ ] T003 Hacer del azul el acento por defecto en `UI/core/apariencia/apariencia.ts` y `crm-ui/src/styles.scss`, sin romper «Tinta»:
+  - un acento nuevo `'azul'`, el primero de `ACENTOS` y el de `APARIENCIA_POR_DEFECTO`. Como `'tinta'`, **no escribe variables en línea**, porque su valor cambia con el tema: `#1d4ed8` en claro y `#2f5fe0` en oscuro;
+  - en `styles.scss`, bajo `:root[data-consola]`, `--acento: var(--azul)` y `--sobre-acento: var(--sobre-azul)`;
+  - `'tinta'` pasa a marcar `<html data-acento='tinta'>`, y el CSS le devuelve la tinta de siempre: `#18181b` en claro y `#ececef` en oscuro;
+  - quien ya guardó `'tinta'` u otro color en `crm.apariencia` lo conserva. Solo cambia el acento de quien no eligió ninguno.
+
+  Prueba en `UI/core/apariencia/apariencia.spec.ts` con los tres casos, y ampliar `UI/shared/ui/contraste.spec.ts` para que mida el acento por defecto en claro y en oscuro.
 - [ ] T004 [P] Crear `UI/shared/ui/avatar.ts`, con las iniciales dentro de un círculo, `UI/shared/ui/chip.ts`, con los estados y las etiquetas con texto y no solo con color, y `UI/shared/ui/contador.ts`, que muestra «99+» por encima de 99. Cada uno con su `.spec.ts`.
 - [ ] T005 [P] Crear `UI/shared/ui/tarjeta.ts`, con título, acción «Ver todo» opcional y estados de carga y de error propios; `UI/shared/ui/estado-vacio.ts`, que explica qué irá ahí; y `UI/shared/ui/proximamente.ts`, que se ve deshabilitado, no navega y avisa al pulsarlo. Cada uno con su `.spec.ts`.
 - [ ] T006 [P] Crear `UI/shared/ui/pestanas.ts` sobre las pestañas de `@angular/aria`: navegables con el teclado y con un contador opcional por pestaña. Con su `.spec.ts`. Depende de T001.

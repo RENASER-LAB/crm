@@ -135,6 +135,8 @@ export function guardarApariencia(almacen: () => Storage, a: Apariencia): boolea
 /**
  * Pone la apariencia en `<html>` como atributos y variables CSS (styles.scss hace el resto).
  * Fuera de la consola lo quita todo, para que las pantallas públicas se vean como siempre.
+ * `data-consola` marca las pantallas con barra lateral: la paleta del rediseño (004) solo se
+ * aplica bajo ese atributo.
  */
 export function aplicarApariencia(
   raiz: HTMLElement,
@@ -143,6 +145,8 @@ export function aplicarApariencia(
   enConsola: boolean,
 ): void {
   const personalizado = enConsola && a.acento !== 'tinta' ? a.acento : null;
+  if (enConsola) raiz.setAttribute('data-consola', '');
+  else raiz.removeAttribute('data-consola');
   if (enConsola && oscuro) raiz.setAttribute('data-tema', 'oscuro');
   else raiz.removeAttribute('data-tema');
   if (enConsola && a.densidad === 'compacta') raiz.setAttribute('data-densidad', 'compacta');

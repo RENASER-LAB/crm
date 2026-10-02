@@ -74,6 +74,7 @@ describe('apariencia: funciones puras', () => {
     const a = { ...APARIENCIA_POR_DEFECTO, acento: '#7a1f3d', densidad: 'compacta' as const };
 
     aplicarApariencia(raiz, a, true, true);
+    expect(raiz.hasAttribute('data-consola')).toBe(true);
     expect(raiz.getAttribute('data-tema')).toBe('oscuro');
     expect(raiz.getAttribute('data-densidad')).toBe('compacta');
     expect(raiz.style.getPropertyValue('--acento')).toBe('#7a1f3d');
@@ -81,6 +82,7 @@ describe('apariencia: funciones puras', () => {
 
     // En /pase o /escaner no queda nada de la consola.
     aplicarApariencia(raiz, a, true, false);
+    expect(raiz.hasAttribute('data-consola')).toBe(false);
     expect(raiz.hasAttribute('data-tema')).toBe(false);
     expect(raiz.hasAttribute('data-densidad')).toBe(false);
     expect(raiz.style.getPropertyValue('--acento')).toBe('');

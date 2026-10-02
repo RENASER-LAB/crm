@@ -146,6 +146,41 @@
   --lateral-colapsado: 4rem;
   --barra-alto: 3.5rem;
   --tabbar-alto: 3.75rem;
+
+  /* ---- Rediseño del panel (specs/004) ----
+     Tokens nuevos que solo lee la consola: lateral marino y azul. Los
+     contrastes los mide shared/ui/contraste.spec.ts. */
+  --lateral-fondo:        #0f1b3d;
+  --lateral-texto:        #cbd5e1;
+  --lateral-texto-fuerte: #ffffff;
+  --lateral-titulo:       #aebbd0;
+  --lateral-hover:        rgb(255 255 255 / 0.06);
+  --lateral-borde:        rgb(255 255 255 / 0.08);
+  --azul:       #1d4ed8;
+  --sobre-azul: #ffffff;
+  --azul-suave: #e8efff;
+  --azul-texto: #1d4ed8;
+}
+
+/* =============  Consola rediseñada (specs/004)  =============
+   La paleta de las capturas de referencia: área gris muy clara, tarjetas
+   blancas, grises teñidos de azul y sombras mínimas. Solo bajo
+   data-consola, que pone core/apariencia en las pantallas con barra
+   lateral: las públicas (pase, entrada, legales, login) y el escáner
+   conservan los roles de arriba. Va antes del tema oscuro, que la
+   sobrescribe con la misma especificidad. */
+:root[data-consola] {
+  --bg:           #f4f6fb;
+  --superficie:   #ffffff;
+  --superficie-2: #f8fafc;
+  --borde:        #e4e8f0;
+  --borde-fuerte: #cfd6e3;
+  --texto:        #0f172a;
+  --texto-sec:    #475569;
+  --texto-ter:    #64748b;
+
+  --sombra-1: 0 1px 2px rgb(15 27 61 / 0.05);
+  --sombra-2: 0 8px 24px -6px rgb(15 27 61 / 0.1);
 }
 
 /* ====================  Tema oscuro  ====================
@@ -174,15 +209,23 @@
   --acento-suave: color-mix(in srgb, var(--acento) 12%, transparent);
   --acento-texto: color-mix(in srgb, var(--acento) 60%, #ffffff);
 
-  --bg:           #0e0e10;
-  --superficie:   #161618;
-  --superficie-2: #1b1b1e;
-  --borde:        #28282c;
-  --borde-fuerte: #3a3a40;
-  --texto:        #ececef;
-  --texto-sec:    #b4b4bc;
-  --texto-ter:    #8e8e98;
+  /* Fondo y superficies marino oscuro, como el lateral (specs/004). */
+  --bg:           #0b1120;
+  --superficie:   #121a2e;
+  --superficie-2: #162038;
+  --borde:        #223052;
+  --borde-fuerte: #2e3d63;
+  --texto:        #e8edf6;
+  --texto-sec:    #b6c2d6;
+  --texto-ter:    #8d9ab3;
   --peligro:      #f0786b;
+
+  /* El lateral se oscurece un punto para separarse del fondo; el azul se
+     aclara para que el blanco encima siga por encima de 4,5:1. */
+  --lateral-fondo: #0a1229;
+  --azul:          #2f5fe0;
+  --azul-suave:    #1c2a52;
+  --azul-texto:    #93b4ff;
   --ambar-texto:  #f5b453;
 
   --ok-fondo:    rgb(52 180 100 / 0.16);  --ok-texto:    #7fd79f;
@@ -194,10 +237,10 @@
   --sombra-2: 0 10px 28px -8px rgb(0 0 0 / 0.6);
 
   /* Los tokens opcionales que ya leía /conversaciones con su respaldo claro. */
-  --linea:    #28282c;
-  --tenue:    #b4b4bc;
-  --hover:    #1f1f23;
-  --activo:   #1d2533;
+  --linea:    #223052;
+  --tenue:    #b6c2d6;
+  --hover:    #18233d;
+  --activo:   #1c2a52;
   --entrante: #202024;
   --saliente: #173a2a;
 }
