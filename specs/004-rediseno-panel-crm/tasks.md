@@ -100,7 +100,14 @@ MockMvc en el backend. La constitución no deja publicar si falla `./mvnw verify
   - **Etiqueta** (no `chip`, que en la consola ya es el botón de filtro), con los tonos ok, info, aviso, mal, neutro y acento. Siempre lleva texto, y el icono es opcional.
   - `contraste.spec.ts` mide también estos colores, mezclando los fondos semitransparentes del oscuro.
   - Pasan 471 pruebas. Todavía no se usan en ninguna pantalla.
-- [ ] T005 [P] Crear `UI/shared/ui/tarjeta.ts`, con título, acción «Ver todo» opcional y estados de carga y de error propios; `UI/shared/ui/estado-vacio.ts`, que explica qué irá ahí; y `UI/shared/ui/proximamente.ts`, que se ve deshabilitado, no navega y avisa al pulsarlo. Cada uno con su `.spec.ts`.
+- [X] T005 [P] Crear `UI/shared/ui/tarjeta.ts`, con título, acción «Ver todo» opcional y estados de carga y de error propios; `UI/shared/ui/estado-vacio.ts`, que explica qué irá ahí; y `UI/shared/ui/proximamente.ts`, que se ve deshabilitado, no navega y avisa al pulsarlo. Cada uno con su `.spec.ts`.
+
+  **Hecho el 02/10**:
+  - **Tarjeta**: título (h2 o h3) ligado a la sección, acciones a la derecha, «Ver todo» opcional, y estados propios de carga (el `.esqueleto` de siempre, anunciado) y de error (avisa en su sitio, con «Reintentar»).
+  - **Estado vacío**: dice qué irá ahí y cómo llenarlo, con una acción opcional y nunca con números.
+  - **Próximamente**, con la decisión de la entrevista: no es un botón `disabled`, sino `aria-disabled`, así que se puede enfocar y pulsar. Al pulsarlo sale **un globo al lado**: «Llamadas todavía no está en el CRM.», en el overlay del CDK (para que no lo recorte el lateral), con `role="status"` y cierre solo a los 4 s, con Esc o al pulsar fuera. Sin fechas prometidas.
+  - Se añadió `@angular/cdk/overlay-prebuilt.css` a los estilos de `crm-ui/angular.json`.
+  - Pasan 484 pruebas. La colocación real del globo se comprueba en el navegador en T012, cuando entre en el lateral.
 - [ ] T006 [P] Crear `UI/shared/ui/pestanas.ts` sobre las pestañas de `@angular/aria`: navegables con el teclado y con un contador opcional por pestaña. Con su `.spec.ts`. Depende de T001.
 - [ ] T007 [P] Añadir a `UI/shared/icono.ts` los iconos nuevos: buscar, campana, flecha, WhatsApp, Facebook, Instagram, TikTok, llamadas, tickets, redes sociales, equipo, base de conocimiento y descargar. Son glifos simples, no logotipos de marca. Ampliar su prueba.
 - [ ] T008 [P] Crear `UI/shared/numeros.ts`:

@@ -126,6 +126,8 @@ describe('paleta del rediseño (specs/004): contraste para personas de 40+', () 
   const PAREJAS_T004: readonly [string, string, number][] = [
     ...[1, 2, 3, 4, 5, 6].map((n): [string, string, number] => [`--tono-${n}-texto`, `--tono-${n}-fondo`, 7]),
     ['--sobre-urgente', '--urgente', 4.5],
+    // El globo de «Próximamente» (T005): tinta invertida.
+    ['--superficie', '--texto', 7],
     ['--texto', '--borde', 4.5],
     ['--ok-texto', '--ok-fondo', 4.5],
     ['--info-texto', '--info-fondo', 4.5],
