@@ -147,6 +147,25 @@ describe('paleta del rediseño (specs/004): contraste para personas de 40+', () 
     }
   }
 
+  // Iconos de los canales (T007). Son gráficos, no texto: 3:1 frente a donde se pintan.
+  const canales = ['whatsapp', 'facebook', 'instagram', 'tiktok', 'llamadas'];
+  for (const canal of canales) {
+    for (const [tema, tokens] of [
+      ['claro', consola],
+      ['oscuro', oscura],
+    ] as const) {
+      for (const fondo of ['--superficie', '--bg']) {
+        it(`${tema}: el icono de ${canal} se distingue sobre ${fondo} (3:1)`, () => {
+          expect(contraste(resolver(tokens, `--canal-${canal}`), resolver(tokens, fondo))).toBeGreaterThanOrEqual(3);
+        });
+      }
+      it(`${tema}: el icono de ${canal} se distingue sobre el lateral marino (3:1)`, () => {
+        const color = resolver(tokens, `--canal-${canal}-sobre-oscuro`);
+        expect(contraste(color, resolver(tokens, '--lateral-fondo'))).toBeGreaterThanOrEqual(3);
+      });
+    }
+  }
+
   it('el acento azul sale de --azul, que cambia con el tema', () => {
     expect(resolver({ ...consola, ...azul }, '--acento')).toBe('#1d4ed8');
     expect(resolver({ ...oscura, ...azul }, '--acento')).toBe('#2f5fe0');

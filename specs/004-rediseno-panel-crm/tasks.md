@@ -117,7 +117,14 @@ MockMvc en el backend. La constitución no deja publicar si falla `./mvnw verify
   - Aria exige `ngTabContent` en cada panel. Sin él, avisaba por consola con el elemento, y jsdom no lo podía imprimir: así se descubrió.
   - Se añadió un espacio invisible entre la etiqueta y el contador, para que el lector de pantalla no lea «Todas243».
   - Pasan 490 pruebas.
-- [ ] T007 [P] Añadir a `UI/shared/icono.ts` los iconos nuevos: buscar, campana, flecha, WhatsApp, Facebook, Instagram, TikTok, llamadas, tickets, redes sociales, equipo, base de conocimiento y descargar. Son glifos simples, no logotipos de marca. Ampliar su prueba.
+- [X] T007 [P] Añadir a `UI/shared/icono.ts` los iconos nuevos: buscar, campana, flecha, WhatsApp, Facebook, Instagram, TikTok, llamadas, tickets, redes sociales, equipo, base de conocimiento y descargar. Son glifos simples, no logotipos de marca. Ampliar su prueba.
+
+  **Hecho el 02/10**:
+  - 13 iconos nuevos: `buscar`, `campana`, `desplegar` (el chevrón del submenú), `descargar`, `llamadas`, `tickets`, `redes`, `equipo`, `conocimiento`, `whatsapp`, `facebook`, `instagram` y `tiktok`. `flecha` y `cerrar` ya existían.
+  - **Decisión del dueño**: los canales llevan glifos propios de un trazo, con su color de marca.
+  - Los colores van en tokens `--canal-X` (fondo claro) y `--canal-X-sobre-oscuro` (lateral marino y tema oscuro). Todos tienen 3:1 o más; el verde de WhatsApp es `#0f7a3d`, porque el oficial no llega a 2:1 sobre blanco.
+  - Nuevos `UI/shared/canales.ts` (canal → etiqueta, icono y colores) y `UI/shared/icono.spec.ts`, que antes no existía.
+  - Pasan todas las pruebas. El dueño revisa los glifos en una muestra generada desde el propio `icono.ts`.
 - [ ] T008 [P] Crear `UI/shared/numeros.ts`:
   - miles con espacio a la peruana («1 248»);
   - porcentaje con un decimal;

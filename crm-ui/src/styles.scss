@@ -174,6 +174,16 @@
   --tono-4-fondo: #f3eafd;  --tono-4-texto: #4c1d95;
   --tono-5-fondo: #fbeaf0;  --tono-5-texto: #72243e;
   --tono-6-fondo: #e4e8f0;  --tono-6-texto: #1e293b;
+
+  /* Color de cada canal en sus iconos (shared/canales.ts): reconocible, pero con ≥3:1 sobre
+     el fondo, que en iconos es la regla. --canal-X es para fondo claro; --canal-X-sobre-oscuro,
+     para el lateral marino y el tema oscuro. El verde de WhatsApp es más oscuro que el oficial
+     (#25d366), que sobre blanco no llega a 2:1. */
+  --canal-whatsapp:  #0f7a3d;  --canal-whatsapp-sobre-oscuro:  #4ade80;
+  --canal-facebook:  #1877f2;  --canal-facebook-sobre-oscuro:  #7cb3ff;
+  --canal-instagram: #c13584;  --canal-instagram-sobre-oscuro: #f472b6;
+  --canal-tiktok:    #111827;  --canal-tiktok-sobre-oscuro:    #e5e7eb;
+  --canal-llamadas:  #475569;  --canal-llamadas-sobre-oscuro:  #cbd5e1;
 }
 
 /* =============  Consola rediseñada (specs/004)  =============
@@ -258,6 +268,12 @@
   --tono-4-fondo: #2e1f52;  --tono-4-texto: #d8c7ff;
   --tono-5-fondo: #3d1a2a;  --tono-5-texto: #f4c0d1;
   --tono-6-fondo: #2e3d63;  --tono-6-texto: #e2e8f0;
+
+  --canal-whatsapp:  var(--canal-whatsapp-sobre-oscuro);
+  --canal-facebook:  var(--canal-facebook-sobre-oscuro);
+  --canal-instagram: var(--canal-instagram-sobre-oscuro);
+  --canal-tiktok:    var(--canal-tiktok-sobre-oscuro);
+  --canal-llamadas:  var(--canal-llamadas-sobre-oscuro);
   --ambar-texto:  #f5b453;
 
   --ok-fondo:    rgb(52 180 100 / 0.16);  --ok-texto:    #7fd79f;
