@@ -175,6 +175,15 @@ class CapturaCRM(Contrato):
     version_base_crm: Revision | None = None
 
 
+class AtribucionCRM(Contrato):
+    """Enlace `(c:…)` con el que escribió el interlocutor; el CRM resuelve campaña y variante."""
+
+    subject_ref: SujetoCanal
+    atribucion_id: IdNuevo
+    codigo: str = Field(pattern=r"^[0-9a-hjkmnp-tv-z]{8}$")
+    canal: Literal["WHATSAPP"]
+
+
 class ResolverIdentidad(Contrato):
     subject_ref: SujetoCanal
     proposito: Literal["CONSULTAR_REGISTRO", "CONSULTAR_ASISTENCIA", "OPERACION"]

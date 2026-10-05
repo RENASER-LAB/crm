@@ -38,6 +38,8 @@ abstract class BaseConversacionUS4 extends PruebaDeIntegracion {
     @DynamicPropertySource
     static void configurarUS4(DynamicPropertyRegistry r) throws Exception {
         r.add("renaser.conversacion.integracion.habilitada", () -> "true");
+        // Las atribuciones (c:…) resuelven el código con OrigenDelContacto, que respeta este interruptor.
+        r.add("renaser.campanas.bot", () -> "true");
         r.add("renaser.conversacion.integracion.credenciales", () -> """
                 [{"token_sha256":"%s","ambito":"%s","cuentas":["%s"],"eventos":["%s"],
                   "scopes":["crm:capture","crm:capture:read","crm:knowledge:read","crm:projection"]},

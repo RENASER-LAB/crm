@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 import socket
 import subprocess
 import time
@@ -29,6 +30,7 @@ from renaser_conversacion.infraestructura.meta import MetaFake
 from renaser_conversacion.infraestructura.migraciones import aplicar
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.settings import Settings
+from renaser_conversacion.workers.atribuciones import Atribuciones
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.turnos import Turnos
 
@@ -439,6 +441,157 @@ async def probar(base, cuenta, evento, dias):
     return resultados
 
 
+async def probar_campana(base, cuenta, evento, dias, codigo):
+    """PAR-06: webhook firmado con el enlace (c:…), atribución HTTP al CRM e inscripción atribuida.
+
+    Mismo efecto que EntradaPorCampana del bot heredado (interesado tibio con campaña, paso
+    CAMPANA_ENTRADA) y la inscripción posterior queda en crm.campana_atribucion con canal WhatsApp.
+    """
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_campana_" + nuevo_id().hex,
+        burst_seconds=0,
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN),
+        crm_cuentas=frozenset({cuenta}),
+        crm_permitir_http_local=True,
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    telefono = "51999999042"
+    try:
+        with store.conexion() as con:
+            con.execute(
+                "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,'7712','NUEVO')",
+                (cuenta, "renaser-http-ficticio"),
+            )
+        async with ClienteCRM.configurado(settings) as crm:
+            with TestClient(crear_app(settings, store)) as api:
+
+                def ingresar(texto):
+                    mensaje = {
+                        "id": "wamid.campana-ficticia." + str(nuevo_id()),
+                        "from": telefono,
+                        "timestamp": str(int(ahora().timestamp())),
+                        "type": "text",
+                        "text": {"body": texto},
+                    }
+                    raw = json.dumps(
+                        {
+                            "object": "whatsapp_business_account",
+                            "entry": [
+                                {
+                                    "changes": [
+                                        {
+                                            "field": "messages",
+                                            "value": {
+                                                "metadata": {"phone_number_id": "7712"},
+                                                "messages": [mensaje],
+                                            },
+                                        }
+                                    ]
+                                }
+                            ],
+                        }
+                    ).encode()
+                    firma = (
+                        "sha256="
+                        + hmac.new(
+                            settings.meta_app_secret.get_secret_value().encode(), raw, hashlib.sha256
+                        ).hexdigest()
+                    )
+                    result = api.post(
+                        "/webhooks/whatsapp", content=raw, headers={"X-Hub-Signature-256": firma}
+                    )
+                    assert result.status_code == 200 and result.json()["aceptados"] == 1
+
+                ingresar(f"Hola, quiero info del encuentro (c:{codigo})")
+                ingresar("Hola (c:zzzzzzzz)")
+            atribuciones = Atribuciones(store, crm)
+            assert await atribuciones.una_vez() and await atribuciones.una_vez()
+            assert not await atribuciones.una_vez()
+            with store.conexion() as con:
+                estados = [
+                    (t["payload"]["codigo"], t["estado"], (t["resultado"] or {}).get("reason"))
+                    for t in con.execute(
+                        "SELECT * FROM trabajo_integracion WHERE tipo='atribucion.campana' "
+                        "ORDER BY created_at"
+                    ).fetchall()
+                ]
+            assert estados == [(codigo, "APLICADO", None), ("zzzzzzzz", "RECHAZADO", "codigo_desconocido")]
+            with psycopg.connect(DB) as con:
+                temperatura, campana = con.execute(
+                    """SELECT i.temperatura, i.campana_id FROM crm.interesado i
+                    WHERE i.telefono_normalizado=%s AND i.evento_id=%s""",
+                    ("+" + telefono, evento),
+                ).fetchone()
+                assert temperatura == "TIBIO" and campana is not None
+                assert (
+                    con.execute(
+                        """SELECT count(*) FROM crm.bot_recorrido WHERE telefono_normalizado=%s
+                        AND paso='CAMPANA_ENTRADA' AND campana_id=%s""",
+                        ("+" + telefono, campana),
+                    ).fetchone()[0]
+                    == 1
+                )
+            resultados = [
+                {
+                    "caso": "enlace (c:…) por webhook firmado, atribución HTTP e interesado",
+                    "estado": "APROBADO",
+                },
+                {"caso": "código desconocido sin efecto ni reintento", "estado": "APROBADO"},
+            ]
+            sujeto = SujetoCanal(
+                account_id=cuenta,
+                conversation_id=nuevo_id(),
+                message_id=nuevo_id(),
+                provider_message_id="wamid.ficticio." + str(nuevo_id()),
+                interlocutor=telefono,
+                occurred_at=ahora(),
+                evidence_hash=digest("Sí, acepto inscribirme"),
+            )
+            inscrita = await crm.aplicar(
+                SolicitudOperacion.model_validate(
+                    {
+                        "operation_id": nuevo_id(),
+                        "subject_ref": sujeto,
+                        "request_evidence": "Sí, acepto inscribirme",
+                        "expires_at": ahora() + timedelta(minutes=5),
+                        "correlation_id": nuevo_id(),
+                        "operation": {
+                            "type": "INSCRIBIR",
+                            "nombre": "Ana de campaña ficticia",
+                            "evento_id": evento,
+                            "dias": [dias[0]],
+                            "consentimiento": {
+                                "texto": "Autorizo mi entrada y los recordatorios de esta sesión.",
+                                "version": "ensayo-http-v1",
+                                "occurred_at": sujeto.occurred_at,
+                                "origen": "WHATSAPP",
+                                "message_id": sujeto.message_id,
+                            },
+                        },
+                    }
+                )
+            )
+            assert inscrita.estado == "APLICADA"
+            with psycopg.connect(DB) as con:
+                atribuida = con.execute(
+                    "SELECT campana_id, canal FROM crm.campana_atribucion WHERE asistente_id=%s",
+                    (inscrita.crm_ids["registro_id"],),
+                ).fetchall()
+            assert atribuida == [(campana, "WHATSAPP")]
+            resultados.append({"caso": "inscripción posterior atribuida a la campaña", "estado": "APROBADO"})
+            return resultados
+    finally:
+        store.cerrar()
+        with psycopg.connect(BOT_DB) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 def main():
     jar = ROOT / "target/renaser-crm-0.0.1-SNAPSHOT.jar"
     if not jar.exists():
@@ -462,6 +615,8 @@ def main():
                 "crm:records:read",
                 "crm:attendance:read",
                 "crm:tickets:read",
+                "crm:capture",
+                "crm:capture:read",
             ],
         }
     ]
@@ -491,6 +646,8 @@ def main():
         "--renaser.agenda.inbox-intervalo-ms=3600000",
         "--renaser.agenda.reaper-intervalo-ms=3600000",
         "--renaser.conversacion.integracion.habilitada=true",
+        # PAR-06: el enlace (c:…) se resuelve con OrigenDelContacto, que respeta este interruptor.
+        "--renaser.campanas.bot=true",
         "--renaser.conversacion.integracion.credenciales=" + json.dumps(permisos),
         "--logging.level.com.renaser.crm=INFO",
     ]
@@ -535,8 +692,22 @@ def main():
                                  VALUES(%s,%s,%s,'09:00','18:00')""",
                         (dia, evento, (datetime.now() + timedelta(days=3 + i)).date()),
                     )
+                # Campaña ficticia con código aleatorio (el código es único en toda la base).
+                codigo = "".join(secrets.choice("0123456789abcdefghjkmnpqrstvwxyz") for _ in range(8))
+                campana = nuevo_id()
+                con.execute(
+                    """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
+                    ruta_activa, creado_por, creado_en, actualizado_en)
+                    VALUES (%s,%s,%s,'Campaña HTTP ficticia',%s,'ACTIVA',false,'ensayo',now(),now())""",
+                    (campana, evento, dias[0], codigo),
+                )
+                con.execute(
+                    "INSERT INTO crm.campana_dia (campana_id, dia_evento_id) VALUES (%s,%s)",
+                    (campana, dias[0]),
+                )
             resultados = asyncio.run(probar(base, cuenta, evento, dias))
             resultados.extend(asyncio.run(probar_recorrido(base, cuenta, evento, dias)))
+            resultados.extend(asyncio.run(probar_campana(base, cuenta, evento, dias, codigo)))
             resumen = {
                 "resultado": "APROBADO",
                 "casos": resultados,

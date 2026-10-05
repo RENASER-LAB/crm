@@ -6,6 +6,7 @@ import random
 from pydantic import ValidationError
 
 from renaser_conversacion.agentes.validadores import validar
+from renaser_conversacion.dominio.campanas import sin_codigo
 from renaser_conversacion.dominio.contratos import CapturaCRM, ResultadoAplicacion, SobreIntegracion
 from renaser_conversacion.dominio.modelos import DatoCaptado, ErrorDominio, Propuesta, digest
 from renaser_conversacion.workers.cola import ColaIntegracion
@@ -77,7 +78,8 @@ class Sincronizacion:
                 or row["campo"] != captura.campo
                 or row["valor"] != captura.valor
                 or row["evidencia"] != captura.evidencia
-                or row["texto"] != captura.evidencia
+                # La evidencia se tomó del texto sin el enlace (c:…) de campaña (workers/cola.py).
+                or sin_codigo(row["texto"]) != captura.evidencia
                 or float(row["confianza"]) != captura.confianza
                 or row["version_base_crm"] != captura.version_base_crm
             ):
@@ -94,7 +96,7 @@ class Sincronizacion:
             )
             aceptada = validar(
                 Propuesta(respuesta="Verificación", datos=[dato]),
-                {"entradas": [{"texto": row["texto"]}], "publicaciones": []},
+                {"entradas": [{"texto": sin_codigo(row["texto"])}], "publicaciones": []},
             )
             if aceptada.datos != [dato]:
                 raise ErrorDominio("observacion_ambigua", "La observación requiere revisión humana", 422)

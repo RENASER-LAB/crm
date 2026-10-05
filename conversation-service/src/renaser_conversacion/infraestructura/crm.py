@@ -9,6 +9,7 @@ from pydantic import BaseModel, SecretStr, ValidationError
 
 from renaser_conversacion.dominio.contratos import (
     AsistenciaCRM,
+    AtribucionCRM,
     CapturaCRM,
     EntradasQR,
     IdentidadResuelta,
@@ -184,6 +185,57 @@ class ClienteCRM:
         if conocido:
             return conocido
         raise ErrorDominio("crm_temporal", "Resultado de la observación aún no disponible", 503, True)
+
+    def _atribucion(self, sobre: SobreIntegracion) -> AtribucionCRM:
+        try:
+            sobre = SobreIntegracion.model_validate(sobre.model_dump(mode="json"))
+            atribucion = AtribucionCRM.model_validate(sobre.payload)
+        except ValidationError:
+            raise ErrorDominio("atribucion_invalida", "Atribución fuera de contrato", 422) from None
+        self.exigir_sujeto(atribucion.subject_ref)
+        if (
+            sobre.type != "atribucion.campana"
+            or sobre.origin != "conversation-service"
+            or sobre.entity_type != "atribucion"
+            or sobre.entity_id != atribucion.atribucion_id
+        ):
+            raise ErrorDominio("atribucion_invalida", "Origen o entidad de atribución inválidos", 422)
+        return atribucion
+
+    async def consultar_atribucion(self, sobre: SobreIntegracion) -> ResultadoAplicacion | None:
+        atribucion = self._atribucion(sobre)
+        response = await self._request(
+            "GET",
+            f"/atribuciones/{sobre.event_id}",
+            params={"account_id": str(atribucion.subject_ref.account_id)},
+        )
+        if response.status_code == 404:
+            return None
+        return self._resultado_observacion(response, sobre)
+
+    async def registrar_atribucion(self, sobre: SobreIntegracion) -> ResultadoAplicacion:
+        """Mismo protocolo que las observaciones: reconciliar, POST idempotente, reconciliar."""
+        self._atribucion(sobre)
+        conocido = await self.consultar_atribucion(sobre)
+        if conocido:
+            return conocido
+        try:
+            response = await self._request(
+                "POST",
+                "/atribuciones",
+                json=sobre.model_dump(mode="json"),
+                headers={"Idempotency-Key": str(sobre.event_id)},
+            )
+            if response.status_code == 404:
+                raise ErrorDominio("crm_adaptador_ausente", "Adaptador CRM todavía no disponible", 503, True)
+            return self._resultado_observacion(response, sobre)
+        except ErrorDominio as error:
+            if not error.retryable:
+                raise
+        conocido = await self.consultar_atribucion(sobre)
+        if conocido:
+            return conocido
+        raise ErrorDominio("crm_temporal", "Resultado de la atribución aún no disponible", 503, True)
 
     @staticmethod
     def _validar_resultado(resultado: ResultadoOperacion, solicitud: SolicitudOperacion):

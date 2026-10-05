@@ -16,12 +16,14 @@ public class IntegracionConversacionController {
     private final PublicacionesConversacion publicaciones;
     private final ProyeccionesConversacion proyecciones;
     private final EntradasConversacion entradas;
+    private final AtribucionesConversacion atribuciones;
     public IntegracionConversacionController(IntegracionCredenciales credenciales, JsonContrato json,
             OperacionesConversacion operaciones, ConsultasConversacion consultas, ObservacionesConversacion observaciones,
-            PublicacionesConversacion publicaciones, ProyeccionesConversacion proyecciones, EntradasConversacion entradas) {
+            PublicacionesConversacion publicaciones, ProyeccionesConversacion proyecciones, EntradasConversacion entradas,
+            AtribucionesConversacion atribuciones) {
         this.credenciales = credenciales; this.json = json; this.operaciones = operaciones; this.consultas = consultas;
         this.observaciones = observaciones; this.publicaciones = publicaciones; this.proyecciones = proyecciones;
-        this.entradas = entradas;
+        this.entradas = entradas; this.atribuciones = atribuciones;
     }
     /** Entradas QR (PNG en base64) de una operación aplicada; nunca se cachean. */
     @GetMapping("/operaciones/{operation_id}/entradas")
@@ -71,6 +73,18 @@ public class IntegracionConversacionController {
     public JsonNode observacion(@RequestHeader(value = "Authorization", required = false) String token,
             @PathVariable UUID event_id, @RequestParam UUID account_id) {
         return observaciones.consultar(credenciales.autenticar(token, "crm:capture:read"), event_id, account_id);
+    }
+    /** Enlace (c:…) de campaña con el que escribió la persona (PAR-06); mismos scopes que las capturas. */
+    @PostMapping("/atribuciones")
+    public JsonNode atribucion(@RequestHeader(value = "Authorization", required = false) String token,
+            @RequestHeader("Idempotency-Key") String clave, @RequestBody byte[] cuerpo) {
+        var p = credenciales.autenticar(token, "crm:capture");
+        return atribuciones.registrar(p, json.leer(cuerpo), clave);
+    }
+    @GetMapping("/atribuciones/{event_id}")
+    public JsonNode atribucion(@RequestHeader(value = "Authorization", required = false) String token,
+            @PathVariable UUID event_id, @RequestParam UUID account_id) {
+        return atribuciones.consultar(credenciales.autenticar(token, "crm:capture:read"), event_id, account_id);
     }
     @GetMapping("/publicaciones")
     public JsonNode publicaciones(@RequestHeader(value = "Authorization", required = false) String token,

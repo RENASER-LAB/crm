@@ -43,17 +43,19 @@ public class OperacionesConversacion {
     private final AuditoriaService auditoria;
     private final EntityManager entidades;
     private final Clock reloj;
+    private final AtribucionesConversacion atribuciones;
 
     public OperacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
             ConsultasConversacion consultas, AsistenteRepository asistentes, AsistenteService estados,
             EventoRepository eventos, DiaEventoRepository dias, IntakeService intake, TicketService tickets,
             TicketCheckinRepository ticketsRepo, SupresionGlobalRepository supresiones, EventConfigSource configuracion,
-            AuditoriaService auditoria, EntityManager entidades, Clock reloj) {
+            AuditoriaService auditoria, EntityManager entidades, Clock reloj, AtribucionesConversacion atribuciones) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.consultas = consultas;
         this.asistentes = asistentes; this.estados = estados; this.eventos = eventos; this.dias = dias;
         this.intake = intake; this.tickets = tickets; this.ticketsRepo = ticketsRepo;
         this.supresiones = supresiones; this.configuracion = configuracion;
         this.auditoria = auditoria; this.entidades = entidades; this.reloj = reloj;
+        this.atribuciones = atribuciones;
     }
 
     @Transactional
@@ -198,8 +200,11 @@ public class OperacionesConversacion {
         JsonNode cons = op.path("consentimiento");
         var datos = new SolicitudIntake.DatosConsentimiento(true, cons.path("version").asString(), cons.path("texto").asString(),
                 null, CanalOrigen.WHATSAPP);
+        // Si llegó por el enlace (c:…) de una campaña de este evento, el intake atribuye el registro (PAR-06).
+        String campana = atribuciones.codigoPara(telefono, eventoId).orElse(null);
         var solicitud = new SolicitudIntake(e.getSlug(), op.path("nombre").asString(), telefono, null,
-                ids.stream().map(id -> dias.findById(id).orElseThrow().getFecha()).toList(), datos, null, null);
+                ids.stream().map(id -> dias.findById(id).orElseThrow().getFecha()).toList(), datos, null, null,
+                null, null, campana, null);
         var alta = intake.registrar(solicitud);
         alta.diasInscritos().forEach(d -> tickets.emitirSiFalta(alta.asistenteId(), d));
         aplicado(r, asistentes.findById(alta.asistenteId()).orElseThrow());

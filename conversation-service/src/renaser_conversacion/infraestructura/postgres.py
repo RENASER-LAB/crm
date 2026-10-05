@@ -5,6 +5,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from renaser_conversacion.dominio.campanas import registrar_atribucion
 from renaser_conversacion.dominio.modelos import Entrada, ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.settings import Settings
 
@@ -61,7 +62,7 @@ class Almacen:
             return bool(
                 conn.execute(
                     "SELECT EXISTS(SELECT 1 FROM schema_migrations "
-                    "WHERE version='013_eliminacion.sql') AS listo"
+                    "WHERE version='015_atribucion_campana.sql') AS listo"
                 ).fetchone()["listo"]
             )
 
@@ -166,6 +167,22 @@ class Almacen:
                     """INSERT INTO inbox(id,ambito,cuenta_id,provider_message_id,payload_hash,mensaje_id)
                     VALUES(%s,%s,%s,%s,%s,%s)""",
                     (nuevo_id(), cuenta["ambito"], cuenta["id"], entrada.provider_message_id, huella, mid),
+                )
+                # Enlace (c:…) de una campaña: se conserva y se informa al CRM (PAR-06).
+                registrar_atribucion(
+                    conn,
+                    self,
+                    cuenta,
+                    convo,
+                    {
+                        "id": mid,
+                        "tipo": entrada.tipo,
+                        "texto": entrada.texto,
+                        "interlocutor": entrada.remitente,
+                        "provider_message_id": entrada.provider_message_id,
+                        "occurred_at": entrada.timestamp,
+                        "payload_hash": huella,
+                    },
                 )
                 if convo["atencion"] == "CERRADA":
                     operador = conn.execute(
