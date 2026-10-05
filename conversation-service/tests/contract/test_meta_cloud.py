@@ -157,3 +157,62 @@ def test_rechazo_marca_rechazado_e_incierto_se_concilia_por_acuse(almacen, cuent
         ).fetchone()
     assert fila == {"estado": "ACEPTADO", "provider_id": "wamid.CONC", "delivery": "delivered",
                     "motivo": "conciliado_por_acuse"}  # fmt: skip
+
+
+def test_lista_interactiva_una_seccion_con_descripciones_opcionales():
+    lista = cuerpo_mensaje(
+        envio(
+            {
+                "type": "interactive",
+                "body": "¿Qué necesitas?",
+                "button_text": "Ver opciones",
+                "rows": [
+                    {"id": "horario", "title": "Horario"},
+                    {"id": "lugar", "title": "Lugar", "description": "Cómo llegar"},
+                ],
+            }
+        )
+    )
+    assert lista["interactive"]["type"] == "list"
+    assert lista["interactive"]["action"] == {
+        "button": "Ver opciones",
+        "sections": [
+            {
+                "rows": [
+                    {"id": "horario", "title": "Horario"},
+                    {"id": "lugar", "title": "Lugar", "description": "Cómo llegar"},
+                ]
+            }
+        ],
+    }
+
+
+def test_plantilla_con_cabecera_sube_la_imagen_y_la_referencia_por_id():
+    rutas = []
+
+    def manejador(request):
+        rutas.append(request.url.path)
+        if request.url.path.endswith("/media"):
+            assert b"\x89PNG" in request.content
+            return httpx.Response(200, json={"id": "MEDIA2"})
+        plantilla = json.loads(request.content)["template"]
+        assert plantilla["components"][0] == {
+            "type": "header",
+            "parameters": [{"type": "image", "image": {"id": "MEDIA2"}}],
+        }
+        assert plantilla["components"][1]["type"] == "body"
+        return httpx.Response(200, json={"messages": [{"id": "wamid.QR"}]})
+
+    medio = {"id": "m2", "mime": "image/png", "contenido": b"\x89PNG\r\n\x1a\nresto"}
+    contenido = {
+        "type": "template",
+        "name": "entrada_evento",
+        "language": "es",
+        "variables": {"1": "Rosa"},
+        "header_image": {"private_media_id": "m2", "sha256": "0" * 64},
+    }
+    assert canal(manejador).enviar(envio(contenido, medio=medio)) == "wamid.QR"
+    assert rutas == ["/v21.0/111/media", "/v21.0/111/messages"]
+    # Sin el medio resuelto no se manda la plantilla a medias.
+    with pytest.raises(RechazoCanal):
+        canal(manejador).enviar(envio(contenido))

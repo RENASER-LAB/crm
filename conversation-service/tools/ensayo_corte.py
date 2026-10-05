@@ -215,6 +215,30 @@ def recordatorio_vencido(telefono, dia, evento):
         )
 
 
+def agenda_qr_y_encuesta(telefono, dia, evento):
+    """Filas vencidas de entrada_evento (PNG que dibuja P2 del ticket) y encuesta_post_evento.
+
+    El ticket se emite aquí con un token ficticio: lo que se ensaya es la entrega del PNG por el
+    servicio nuevo, no la firma del token (cubierta por las pruebas de P2).
+    """
+    ticket = nuevo_id()
+    with psycopg.connect(CRM_DB) as con:
+        con.execute(
+            """INSERT INTO crm.ticket_checkin(id,asistente_id,dia_evento_id,token,emitido_en,expira_en)
+            SELECT %s,a.id,%s,%s,now(),now()+interval '7 days' FROM crm.asistente a
+            WHERE a.telefono_normalizado=%s""",
+            (ticket, dia, "token-ficticio-" + ticket.hex, "+" + telefono),
+        )
+        for plantilla in ("entrada_evento", "encuesta_post_evento"):
+            con.execute(
+                """INSERT INTO crm.envio_programado(id,asistente_id,dia_evento_id,evento_id,plantilla,
+                offset_min,send_at,momento_logico,estado,creado_en,ticket_id)
+                SELECT %s,a.id,%s,%s,%s,0,now(),now(),'PENDIENTE',now(),%s FROM crm.asistente a
+                WHERE a.telefono_normalizado=%s""",
+                (nuevo_id(), dia, evento, plantilla, ticket, "+" + telefono),
+            )
+
+
 def salidas_java(desde, telefonos):
     """Lo que salió por el gateway de Java (ids `fake.`) y lo que Java delegó (otro id)."""
     with psycopg.connect(CRM_DB) as con:
@@ -234,7 +258,9 @@ def envios_bot(store, telefonos):
     with store.conexion() as con:
         filas = con.execute(
             """SELECT i.interlocutor, e.origen, e.estado, e.motivo, e.provider_id, e.idempotency_key,
-            e.contenido->>'type' AS tipo FROM envio e JOIN conversacion c ON c.id=e.conversacion_id
+            e.contenido->>'type' AS tipo, e.contenido->>'name' AS plantilla,
+            e.contenido->'header_image'->>'private_media_id' AS medio
+            FROM envio e JOIN conversacion c ON c.id=e.conversacion_id
             JOIN identidad_canal i ON i.id=c.identidad_id WHERE i.interlocutor = ANY(%s)
             ORDER BY e.created_at""",
             (telefonos,),
@@ -275,12 +301,18 @@ def main() -> int:
                 (cuenta, AMBITO, PNID),
             )
             # Plantilla del recordatorio de agenda aprobada en el servicio nuevo (fixture local).
-            con.execute(
-                """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
-                variables,fuente,valid_until) VALUES(%s,%s,%s,'recordatorio_evento','es','APROBADA',
-                'TRAMITE',%s,'ensayo-corte',%s)""",
-                (nuevo_id(), AMBITO, cuenta, ["1", "2", "3", "4"], ahora() + timedelta(days=30)),
-            )
+            for nombre, variables in (
+                ("recordatorio_evento", ["1", "2", "3", "4"]),
+                # PAR-03/PAR-07: la entrada con QR (cabecera de imagen) y la encuesta posterior.
+                ("entrada_evento", ["1", "2"]),
+                ("encuesta_post_evento", ["1", "2"]),
+            ):
+                con.execute(
+                    """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+                    variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA',
+                    'TRAMITE',%s,'ensayo-corte',%s)""",
+                    (nuevo_id(), AMBITO, cuenta, nombre, variables, ahora() + timedelta(days=30)),
+                )
         token_bot = Autenticacion(store).alta_servicio(AMBITO, ["channel:send"], [cuenta])
         puerto_bot = puerto_libre()
         servidor = uvicorn.Server(
@@ -351,6 +383,9 @@ def main() -> int:
                 ingreso_python(chat, "sigo aquí")  # la persona vuelve a escribir al nuevo dueño
             inscribir(java, cuenta, evento, dia, agenda)
             recordatorio_vencido(agenda, dia, evento)
+            if fase == "NUEVO":
+                # La agenda real manda en NUEVO la entrada con su QR y la encuesta por el servicio nuevo.
+                agenda_qr_y_encuesta(agenda, dia, evento)
             if fase == "PREPARADO":
                 pendiente_drenaje = chat
             telefonos_todos += telefonos
@@ -396,9 +431,12 @@ def main() -> int:
                         (cuenta,),
                     ).fetchone()["n"]
                 with psycopg.connect(CRM_DB) as con:
+                    # Solo los de esta corrida: una corrida interrumpida no debe teñir la verificación.
                     registro["java_diferidos_delegados"] = con.execute(
-                        """SELECT count(*) FROM crm.envio_programado WHERE estado='PENDIENTE'
-                        AND motivo LIKE 'delegado_%%'"""
+                        """SELECT count(*) FROM crm.envio_programado e JOIN crm.asistente a
+                        ON a.id=e.asistente_id WHERE e.estado='PENDIENTE' AND e.motivo LIKE 'delegado_%%'
+                        AND a.telefono_normalizado=ANY(%s)""",
+                        (["+" + t for t in telefonos],),
                     ).fetchone()[0]
             java.detener()
             java = None
@@ -490,6 +528,17 @@ def verificar(fases, canal):
         and n.get("python_despachados_tras_drenaje") == 0
         and n.get("python_en_vuelo") == 0
         and n.get("java_diferidos_delegados") == 0,
+    }
+    # PAR-03/PAR-07: la entrada con QR de la agenda sale en NUEVO por el servicio, con el PNG en bytes.
+    qr = [e for e in python_real(n) if e["plantilla"] == "entrada_evento"]
+    imagenes = [m for m in canal.imagenes.values() if m["contenido"].startswith(b"\x89PNG")]
+    encuesta = [e for e in python_real(n) if e["plantilla"] == "encuesta_post_evento"]
+    v["NUEVO_agenda_qr_y_encuesta"] = {
+        "entrada_qr_aceptada": len(qr),
+        "con_medio_privado": sum(1 for e in qr if e["medio"]),
+        "png_en_canal": len(imagenes),
+        "encuesta_aceptada": len(encuesta),
+        "ok": len(qr) == 1 and qr[0]["medio"] and len(imagenes) == 1 and len(encuesta) == 1,
     }
     # En todo el ensayo, cada id de MetaFake corresponde a un único envío del servicio.
     v["global"] = {"metafake": len(canal.enviados), "ok": len(canal.enviados) == len(python_real(n))}

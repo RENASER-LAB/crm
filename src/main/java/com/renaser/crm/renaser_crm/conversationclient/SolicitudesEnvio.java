@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.conversationclient;
 
+import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
@@ -12,6 +13,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,9 +31,10 @@ import tools.jackson.databind.node.ObjectNode;
  * exactamente la misma solicitud, con el mismo {@code request_id}, y el servicio la deduplica.
  * Por eso aquí no se lee el reloj salvo para peticiones sin clave (consola), que no son repetibles.
  *
- * <p><b>Lo que el contrato no expresa no se aproxima.</b> Una plantilla con imagen (la entrada
- * con QR) o una lista interactiva lanzan {@link NoTraducible}: es preferible que el envío falle a
- * la vista a mandar otra cosa. Son huecos del contrato que hay que cerrar antes de NUEVO.
+ * <p><b>Lo que el contrato no expresa no se aproxima.</b> Lo que no cabe (un PNG demasiado grande,
+ * un menú sin opciones) lanza {@link NoTraducible}: es preferible que el envío falle a la vista a
+ * mandar otra cosa. La entrada con QR viaja como plantilla con {@code header_image} y el menú de
+ * lista como {@code interactive} con {@code rows}.
  *
  * <p>El sujeto y la autorización del contrato son referencias del CRM, no pruebas de canal: el CRM
  * no conoce los ids del servicio nuevo. Se derivan de forma estable y el servicio debe volver a
@@ -40,6 +43,7 @@ import tools.jackson.databind.node.ObjectNode;
 @Component
 public class SolicitudesEnvio {
     static final int MAX_BOTONES = 3, MAX_TITULO_BOTON = 20, MAX_CUERPO_INTERACTIVO = 1024, MAX_TEXTO = 4096;
+    static final int MAX_FILAS = 10, MAX_TITULO_FILA = 24, MAX_DESCRIPCION_FILA = 72, MAX_IMAGEN = 524288;
 
     /** El contrato no admite este contenido: no se manda nada en su lugar. */
     public static class NoTraducible extends RuntimeException {
@@ -135,27 +139,52 @@ public class SolicitudesEnvio {
                 if (p.texto().codePointCount(0, p.texto().length()) > MAX_TEXTO) throw new NoTraducible("texto_fuera_de_limite");
                 n.put("type", "text").put("body", p.texto());
             }
-            case PLANTILLA -> {
-                if (p.plantilla() == null || !p.plantilla().matches("[a-z0-9_]{1,512}")) throw new NoTraducible("plantilla_invalida");
-                n.put("type", "template").put("name", p.plantilla()).put("language", idioma);
-                List<String> params = p.params() == null ? List.of() : p.params();
-                if (params.size() > 30) throw new NoTraducible("plantilla_demasiadas_variables");
-                ObjectNode variables = n.putObject("variables");
-                for (int i = 0; i < params.size(); i++) variables.put(String.valueOf(i + 1), params.get(i) == null ? "" : params.get(i));
+            case PLANTILLA -> plantilla(n, p);
+            case PLANTILLA_CON_IMAGEN -> {
+                // La entrada con QR: la imagen viaja en bytes con su sha256 y el servicio la guarda como
+                // medio privado; nunca una URL. Fuera del recorte, igual que la plantilla sin imagen.
+                MediaAdjunto img = p.imagen();
+                if (img == null || img.contenido() == null || img.contenido().length == 0) throw new NoTraducible("imagen_vacia");
+                if (!"image/png".equals(img.mimeType())) throw new NoTraducible("imagen_no_png");
+                if (img.contenido().length > MAX_IMAGEN) throw new NoTraducible("imagen_fuera_de_limite");
+                plantilla(n, p);
+                n.putObject("header_image").put("mime", "image/png")
+                        .put("data_base64", Base64.getEncoder().encodeToString(img.contenido()))
+                        .put("sha256", JsonContrato.sha256(img.contenido()));
             }
-            // La entrada con QR: el contrato no tiene plantilla con cabecera de imagen ni medio privado del CRM.
-            case PLANTILLA_CON_IMAGEN -> throw new NoTraducible("plantilla_con_imagen_no_admitida");
             case INTERACTIVO -> {
                 MensajeInteractivo m = p.interactivo();
-                if (m == null || m.botones() == null || m.botones().isEmpty()) throw new NoTraducible("lista_interactiva_no_admitida");
-                if (m.botones().size() > MAX_BOTONES) throw new NoTraducible("demasiados_botones");
+                if (m == null) throw new NoTraducible("interactivo_vacio");
                 n.put("type", "interactive").put("body", recortar(m.texto(), MAX_CUERPO_INTERACTIVO));
-                ArrayNode botones = n.putArray("buttons");
-                // Mismo recorte que hace hoy el gateway de Meta: el id del botón no cambia.
-                m.botones().forEach(b -> botones.addObject().put("id", b.id()).put("title", recortar(b.titulo(), MAX_TITULO_BOTON)));
+                if (m.esLista()) {
+                    if (m.filas().size() > MAX_FILAS) throw new NoTraducible("demasiadas_filas");
+                    n.put("button_text", recortar(m.textoLista() == null || m.textoLista().isBlank()
+                            ? "Ver opciones" : m.textoLista(), MAX_TITULO_BOTON));
+                    ArrayNode filas = n.putArray("rows");
+                    // Mismos recortes que el gateway de Meta: título 24, descripción 72; el id no cambia.
+                    m.filas().forEach(f -> {
+                        ObjectNode fila = filas.addObject().put("id", f.id()).put("title", recortar(f.titulo(), MAX_TITULO_FILA));
+                        if (f.descripcion() != null && !f.descripcion().isBlank()) fila.put("description", recortar(f.descripcion(), MAX_DESCRIPCION_FILA));
+                    });
+                } else {
+                    if (m.botones().isEmpty()) throw new NoTraducible("interactivo_vacio");
+                    if (m.botones().size() > MAX_BOTONES) throw new NoTraducible("demasiados_botones");
+                    ArrayNode botones = n.putArray("buttons");
+                    // Mismo recorte que hace hoy el gateway de Meta: el id del botón no cambia.
+                    m.botones().forEach(b -> botones.addObject().put("id", b.id()).put("title", recortar(b.titulo(), MAX_TITULO_BOTON)));
+                }
             }
         }
         return n;
+    }
+
+    private void plantilla(ObjectNode n, PeticionEnvio p) {
+        if (p.plantilla() == null || !p.plantilla().matches("[a-z0-9_]{1,512}")) throw new NoTraducible("plantilla_invalida");
+        n.put("type", "template").put("name", p.plantilla()).put("language", idioma);
+        List<String> params = p.params() == null ? List.of() : p.params();
+        if (params.size() > 30) throw new NoTraducible("plantilla_demasiadas_variables");
+        ObjectNode variables = n.putObject("variables");
+        for (int i = 0; i < params.size(); i++) variables.put(String.valueOf(i + 1), params.get(i) == null ? "" : params.get(i));
     }
 
     /** UUIDv7 determinista: el instante dado en los 48 bits de tiempo y el resto de un hash de la semilla. */

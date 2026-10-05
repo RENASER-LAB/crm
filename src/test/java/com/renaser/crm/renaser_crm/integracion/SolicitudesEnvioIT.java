@@ -72,11 +72,24 @@ class SolicitudesEnvioIT extends PruebaDeIntegracion {
     }
 
     @Test
-    void par03LaEntradaConQrNoSeAproximaPorqueElContratoNoTienePlantillaConImagen() {
-        PeticionEnvio qr = PeticionEnvio.plantillaConImagen(UUID.randomUUID(), "+51999999402", "qr_acceso", List.of("Rosa", "5 oct"),
-                MediaAdjunto.png(new byte[] {1, 2, 3}, "qr.png"), OrigenEnvio.AGENDA).conClave("agenda:qr-1", Instant.now());
-        assertThatThrownBy(() -> traductor.traducir(qr, CUENTA)).isInstanceOf(SolicitudesEnvio.NoTraducible.class)
-                .hasMessage("plantilla_con_imagen_no_admitida");
+    void par03LaEntradaConQrViajaComoPlantillaConCabeceraDeImagenEnBytes() {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3};
+        PeticionEnvio qr = PeticionEnvio.plantillaConImagen(UUID.randomUUID(), "+51999999402", "entrada_evento", List.of("Rosa", "5 oct"),
+                MediaAdjunto.png(png, "qr.png"), OrigenEnvio.AGENDA).conClave("agenda:qr-1", Instant.now());
+        JsonNode c = traducir(qr).getFirst().cuerpo().path("content");
+        assertThat(c.path("type").asString()).isEqualTo("template");
+        assertThat(c.path("name").asString()).isEqualTo("entrada_evento");
+        assertThat(c.path("variables").path("2").asString()).isEqualTo("5 oct");
+        JsonNode cabecera = c.path("header_image");
+        assertThat(cabecera.path("mime").asString()).isEqualTo("image/png");
+        assertThat(java.util.Base64.getDecoder().decode(cabecera.path("data_base64").asString())).isEqualTo(png);
+        assertThat(cabecera.path("sha256").asString()).isEqualTo(JsonContrato.sha256(png));
+        // Nunca una URL: el servicio guarda los bytes como medio privado.
+        assertThat(c.toString()).doesNotContain("http");
+
+        PeticionEnvio jpg = PeticionEnvio.plantillaConImagen(UUID.randomUUID(), "+51999999402", "entrada_evento", List.of("Rosa"),
+                new MediaAdjunto(png, "image/jpeg", "qr.jpg"), OrigenEnvio.AGENDA).conClave("agenda:qr-2", Instant.now());
+        assertThatThrownBy(() -> traductor.traducir(jpg, CUENTA)).hasMessage("imagen_no_png");
     }
 
     @Test
@@ -98,7 +111,7 @@ class SolicitudesEnvioIT extends PruebaDeIntegracion {
     }
 
     @Test
-    void par05MenuBotonesConIdsYPinComoSegundaSolicitudListasNoAdmitidas() {
+    void par05MenuBotonesYListaConIdsYPinComoSegundaSolicitud() {
         var botones = MensajeInteractivo.conBotones("¿Qué quieres hacer?", List.of(
                 MensajeInteractivo.Opcion.de("menu:ubicacion", "📍 Cómo llegar al evento hoy"),
                 MensajeInteractivo.Opcion.de("menu:horario", "Horario")));
@@ -116,9 +129,18 @@ class SolicitudesEnvioIT extends PruebaDeIntegracion {
         assertThat(conPin.get(1).cuerpo().path("content").path("type").asString()).isEqualTo("location");
         assertThat(conPin.get(1).cuerpo().path("content").path("latitude").asDouble()).isEqualTo(-16.4);
 
-        var lista = MensajeInteractivo.conLista("Elige", "Ver opciones", List.of(MensajeInteractivo.Opcion.de("a", "A")));
-        assertThatThrownBy(() -> traductor.traducir(PeticionEnvio.interactivo(null, "+51999999404", lista, OrigenEnvio.MENU), CUENTA))
-                .hasMessage("lista_interactiva_no_admitida");
+        var lista = MensajeInteractivo.conLista("Elige", "Ver opciones", List.of(
+                MensajeInteractivo.Opcion.de("menu:horario", "Horario del evento de hoy en la sede"),
+                new MensajeInteractivo.Opcion("menu:ubicacion", "Ubicación", "Cómo llegar a la sede")));
+        JsonNode l = traducir(PeticionEnvio.interactivo(null, "+51999999404", lista, OrigenEnvio.MENU)
+                .conClave("respuesta:wamid.par05:2", Instant.now())).getFirst().cuerpo().path("content");
+        assertThat(l.path("type").asString()).isEqualTo("interactive");
+        assertThat(l.has("buttons")).isFalse();
+        assertThat(l.path("button_text").asString()).isEqualTo("Ver opciones");
+        assertThat(l.path("rows").get(0).path("id").asString()).isEqualTo("menu:horario");
+        assertThat(l.path("rows").get(0).path("title").asString()).hasSizeLessThanOrEqualTo(24);
+        assertThat(l.path("rows").get(0).has("description")).isFalse();
+        assertThat(l.path("rows").get(1).path("description").asString()).isEqualTo("Cómo llegar a la sede");
     }
 
     @Test

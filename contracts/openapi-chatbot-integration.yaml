@@ -1850,6 +1850,57 @@ components:
       - title
       title: Boton
       type: object
+    CabeceraImagen:
+      additionalProperties: false
+      description: 'Imagen privada que el CRM adjunta a una plantilla con cabecera
+        de imagen (la entrada QR).
+
+
+        Viaja en bytes (base64) con su sha256 y solo en la solicitud del CRM: el servicio
+        la guarda como
+
+        medio privado y el contenido persistido conserva el id del medio, nunca los
+        bytes ni una URL.'
+      properties:
+        mime:
+          title: Mime
+          type: string
+          enum:
+          - image/png
+        data_base64:
+          maxLength: 699052
+          minLength: 8
+          title: Data Base64
+          type: string
+        sha256:
+          pattern: ^[a-f0-9]{64}$
+          title: Sha256
+          type: string
+      required:
+      - mime
+      - data_base64
+      - sha256
+      title: CabeceraImagen
+      type: object
+    CabeceraPrivada:
+      additionalProperties: false
+      description: 'Forma persistida de la cabecera: el medio privado ya guardado.
+        El CRM nunca la envía así.'
+      properties:
+        private_media_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Private Media Id
+          type: string
+        sha256:
+          pattern: ^[a-f0-9]{64}$
+          title: Sha256
+          type: string
+      required:
+      - private_media_id
+      - sha256
+      title: CabeceraPrivada
+      type: object
     ContenidoImagen:
       additionalProperties: false
       properties:
@@ -1875,6 +1926,8 @@ components:
       type: object
     ContenidoInteractivo:
       additionalProperties: false
+      description: Botones (hasta 3) o una lista de hasta 10 filas que se abre con
+        `button_text`; nunca ambos.
       properties:
         type:
           title: Type
@@ -1887,16 +1940,33 @@ components:
           title: Body
           type: string
         buttons:
+          default: null
+          title: Buttons
           items:
             $ref: '#/components/schemas/Boton'
           maxItems: 3
           minItems: 1
-          title: Buttons
           type: array
+          nullable: true
+        button_text:
+          default: null
+          title: Button Text
+          maxLength: 20
+          minLength: 1
+          type: string
+          nullable: true
+        rows:
+          default: null
+          title: Rows
+          items:
+            $ref: '#/components/schemas/Fila'
+          maxItems: 10
+          minItems: 1
+          type: array
+          nullable: true
       required:
       - type
       - body
-      - buttons
       title: ContenidoInteractivo
       type: object
     ContenidoPlantilla:
@@ -1921,6 +1991,11 @@ components:
           maxProperties: 30
           title: Variables
           type: object
+        header_image:
+          anyOf:
+          - $ref: '#/components/schemas/CabeceraImagen'
+          - $ref: '#/components/schemas/CabeceraPrivada'
+          title: Header Image
       required:
       - type
       - name
@@ -1980,6 +2055,31 @@ components:
       - name
       - address
       title: ContenidoUbicacion
+      type: object
+    Fila:
+      additionalProperties: false
+      properties:
+        id:
+          maxLength: 200
+          minLength: 1
+          title: Id
+          type: string
+        title:
+          maxLength: 24
+          minLength: 1
+          title: Title
+          type: string
+        description:
+          default: null
+          title: Description
+          maxLength: 72
+          minLength: 1
+          type: string
+          nullable: true
+      required:
+      - id
+      - title
+      title: Fila
       type: object
     SujetoCanal:
       additionalProperties: false

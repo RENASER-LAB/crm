@@ -1,5 +1,8 @@
 """Tipos compartidos del contrato v1; no conceden autoridad de negocio por sí mismos."""
 
+import base64
+import binascii
+import hashlib
 from datetime import UTC
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -11,11 +14,15 @@ from pydantic import (
     ConfigDict,
     Field,
     JsonValue,
+    SerializerFunctionWrapHandler,
     WithJsonSchema,
+    model_serializer,
     model_validator,
 )
 
 from renaser_conversacion.dominio.modelos import digest
+
+MAX_IMAGEN = 524288  # Mismo tope que medio_saliente: una entrada QR pesa unos pocos KiB.
 
 
 def v7(value: UUID) -> UUID:
@@ -68,11 +75,56 @@ class ContenidoTexto(Contrato):
     body: Texto
 
 
-class ContenidoPlantilla(Contrato):
+class SinOpcionalesVacios(Contrato):
+    """Los campos opcionales ausentes no se serializan: la huella de un contenido sin ellos no cambia."""
+
+    @model_serializer(mode="wrap")
+    def _sin_nulos(self, handler: SerializerFunctionWrapHandler):
+        datos = handler(self)
+        return {k: v for k, v in datos.items() if v is not None} if isinstance(datos, dict) else datos
+
+
+class CabeceraImagen(Contrato):
+    """Imagen privada que el CRM adjunta a una plantilla con cabecera de imagen (la entrada QR).
+
+    Viaja en bytes (base64) con su sha256 y solo en la solicitud del CRM: el servicio la guarda como
+    medio privado y el contenido persistido conserva el id del medio, nunca los bytes ni una URL.
+    """
+
+    mime: Literal["image/png"]
+    data_base64: str = Field(min_length=8, max_length=4 * (MAX_IMAGEN // 3 + 1))
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+    def datos(self) -> bytes:
+        return base64.b64decode(self.data_base64, validate=True)
+
+    @model_validator(mode="after")
+    def png_integro(self):
+        try:
+            datos = self.datos()
+        except binascii.Error:
+            raise ValueError("Imagen en base64 inválido") from None
+        if not 1 <= len(datos) <= MAX_IMAGEN or not datos.startswith(b"\x89PNG\r\n\x1a\n"):
+            raise ValueError("La cabecera debe ser un PNG de hasta 512 KiB")
+        if hashlib.sha256(datos).hexdigest() != self.sha256:
+            raise ValueError("El sha256 no corresponde a la imagen")
+        return self
+
+
+class CabeceraPrivada(Contrato):
+    """Forma persistida de la cabecera: el medio privado ya guardado. El CRM nunca la envía así."""
+
+    private_media_id: IdNuevo
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class ContenidoPlantilla(SinOpcionalesVacios):
     type: Literal["template"]
     name: str = Field(pattern=r"^[a-z0-9_]{1,512}$")
     language: str = Field(pattern=r"^[a-z]{2,3}(?:_[A-Z]{2})?$")
     variables: dict[str, str] = Field(default_factory=dict, max_length=30)
+    # Solo plantillas aprobadas con cabecera de imagen (entrada_evento con su QR).
+    header_image: CabeceraImagen | CabeceraPrivada | None = None
 
 
 class ContenidoImagen(Contrato):
@@ -94,15 +146,30 @@ class Boton(Contrato):
     title: str = Field(min_length=1, max_length=20)
 
 
-class ContenidoInteractivo(Contrato):
+class Fila(SinOpcionalesVacios):
+    id: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=24)
+    description: str | None = Field(default=None, min_length=1, max_length=72)
+
+
+class ContenidoInteractivo(SinOpcionalesVacios):
+    """Botones (hasta 3) o una lista de hasta 10 filas que se abre con `button_text`; nunca ambos."""
+
     type: Literal["interactive"]
     body: str = Field(min_length=1, max_length=1024)
-    buttons: list[Boton] = Field(min_length=1, max_length=3)
+    buttons: list[Boton] | None = Field(default=None, min_length=1, max_length=3)
+    button_text: str | None = Field(default=None, min_length=1, max_length=20)
+    rows: list[Fila] | None = Field(default=None, min_length=1, max_length=10)
 
     @model_validator(mode="after")
     def ids_unicos(self):
-        if len({b.id for b in self.buttons}) != len(self.buttons):
-            raise ValueError("Los botones requieren identificadores distintos")
+        if (self.buttons is None) == (self.rows is None):
+            raise ValueError("Un mensaje interactivo lleva botones o filas, exactamente uno de los dos")
+        if (self.rows is None) != (self.button_text is None):
+            raise ValueError("La lista exige el texto del botón que la abre; los botones no lo llevan")
+        opciones = self.buttons or self.rows
+        if len({o.id for o in opciones}) != len(opciones):
+            raise ValueError("Las opciones requieren identificadores distintos")
         return self
 
 

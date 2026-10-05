@@ -172,6 +172,9 @@ class Bandeja:
             raise ErrorDominio("clave_invalida", "Clave de idempotencia requerida", 422)
         if body.origin != "MANUAL" or body.conversation_id != conversation_id:
             raise ErrorDominio("envio_invalido", "El envío manual debe corresponder a esta conversación", 422)
+        if body.content.type == "template" and body.content.header_image is not None:
+            # La cabecera con imagen es la entrada QR que emite el CRM; un operador no adjunta bytes.
+            raise ErrorDominio("cabecera_solo_crm", "La cabecera con imagen solo la envía el CRM", 422)
         huella = digest(body.model_dump(mode="json"))
         with self.almacen.conexion() as conn:
             c = cargar_conversacion(conn, actor, conversation_id, "chat:send", bloquear=True)

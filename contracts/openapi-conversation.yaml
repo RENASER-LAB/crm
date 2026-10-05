@@ -1241,6 +1241,56 @@ components:
       - id
       - title
       title: Boton
+    CabeceraImagen:
+      properties:
+        mime:
+          type: string
+          const: image/png
+          title: Mime
+        data_base64:
+          type: string
+          maxLength: 699052
+          minLength: 8
+          title: Data Base64
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Sha256
+      additionalProperties: false
+      type: object
+      required:
+      - mime
+      - data_base64
+      - sha256
+      title: CabeceraImagen
+      description: 'Imagen privada que el CRM adjunta a una plantilla con cabecera
+        de imagen (la entrada QR).
+
+
+        Viaja en bytes (base64) con su sha256 y solo en la solicitud del CRM: el servicio
+        la guarda como
+
+        medio privado y el contenido persistido conserva el id del medio, nunca los
+        bytes ni una URL.'
+    CabeceraPrivada:
+      properties:
+        private_media_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Private Media Id
+        sha256:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Sha256
+      additionalProperties: false
+      type: object
+      required:
+      - private_media_id
+      - sha256
+      title: CabeceraPrivada
+      description: 'Forma persistida de la cabecera: el medio privado ya guardado.
+        El CRM nunca la envía así.'
     ComandoAtencion:
       properties:
         expected_revision:
@@ -1301,19 +1351,38 @@ components:
           minLength: 1
           title: Body
         buttons:
-          items:
-            $ref: '#/components/schemas/Boton'
-          type: array
-          maxItems: 3
-          minItems: 1
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/Boton'
+            type: array
+            maxItems: 3
+            minItems: 1
+          - type: 'null'
           title: Buttons
+        button_text:
+          anyOf:
+          - type: string
+            maxLength: 20
+            minLength: 1
+          - type: 'null'
+          title: Button Text
+        rows:
+          anyOf:
+          - items:
+              $ref: '#/components/schemas/Fila'
+            type: array
+            maxItems: 10
+            minItems: 1
+          - type: 'null'
+          title: Rows
       additionalProperties: false
       type: object
       required:
       - type
       - body
-      - buttons
       title: ContenidoInteractivo
+      description: Botones (hasta 3) o una lista de hasta 10 filas que se abre con
+        `button_text`; nunca ambos.
     ContenidoPlantilla:
       properties:
         type:
@@ -1334,6 +1403,12 @@ components:
           type: object
           maxProperties: 30
           title: Variables
+        header_image:
+          anyOf:
+          - $ref: '#/components/schemas/CabeceraImagen'
+          - $ref: '#/components/schemas/CabeceraPrivada'
+          - type: 'null'
+          title: Header Image
       additionalProperties: false
       type: object
       required:
@@ -1509,6 +1584,31 @@ components:
       - state
       - revision
       title: EstadoAtencion
+    Fila:
+      properties:
+        id:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Id
+        title:
+          type: string
+          maxLength: 24
+          minLength: 1
+          title: Title
+        description:
+          anyOf:
+          - type: string
+            maxLength: 72
+            minLength: 1
+          - type: 'null'
+          title: Description
+      additionalProperties: false
+      type: object
+      required:
+      - id
+      - title
+      title: Fila
     Ingreso:
       properties:
         aceptados:

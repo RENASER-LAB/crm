@@ -6,17 +6,21 @@ y la conversación por (cuenta, interlocutor), se emite o busca la autorización
 misma política común que a cualquier otro origen antes de aceptar el envío en el outbox.
 """
 
+from datetime import timedelta
+
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio.atencion import auditar
-from renaser_conversacion.dominio.contratos import ResultadoEnvio, SolicitudEnvio
+from renaser_conversacion.dominio.contratos import CabeceraImagen, ResultadoEnvio, SolicitudEnvio
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import rechazar
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
 MODOS = (None, "SOMBRA")
+# La imagen dura lo que el envío puede seguir pendiente, más margen para conciliar un INCIERTO.
+VIGENCIA_CABECERA = timedelta(hours=24)
 FINALIDADES = {
     "RESPUESTA": "SERVICIO",
     "MANUAL": "SERVICIO",
@@ -51,7 +55,16 @@ class EnviosCRM:
             raise ErrorDominio("clave_invalida", "Idempotency-Key debe ser el request_id", 422)
         if modo not in MODOS:
             raise ErrorDominio("modo_invalido", "X-Modo-Envio solo admite SOMBRA", 422)
-        huella = digest({"body": body.model_dump(mode="json"), "modo": modo})
+        cuerpo = body.model_dump(mode="json")
+        cabecera = body.content.header_image if body.content.type == "template" else None
+        if cabecera is not None and not isinstance(cabecera, CabeceraImagen):
+            # Un id de medio ajeno no prueba nada: el CRM adjunta la imagen misma.
+            raise ErrorDominio("cabecera_invalida", "La cabecera debe traer la imagen", 422)
+        if cabecera is not None:
+            # La huella no incluye los bytes: es la misma entrada aunque el CRM vuelva a dibujar el QR,
+            # y el reintento recibe el resultado guardado en lugar de un conflicto.
+            del cuerpo["content"]["header_image"]
+        huella = digest({"body": cuerpo, "modo": modo})
         llave = "crm:" + clave
         interlocutor = body.subject_ref.interlocutor
         with self.almacen.conexion() as conn:
@@ -76,6 +89,11 @@ class EnviosCRM:
             aut, motivo_aut = self._autorizacion(conn, principal, cuenta, c, body, modo)
             plantilla = None
             contenido = body.content.model_dump(mode="json")
+            medio_id = None
+            if cabecera is not None:
+                # El contenido persistido referencia el medio privado; los bytes no viajan en el JSON.
+                medio_id = nuevo_id()
+                contenido["header_image"] = {"private_media_id": str(medio_id), "sha256": cabecera.sha256}
             if body.content.type == "template":
                 plantilla = conn.execute(
                     """SELECT * FROM plantilla_autorizada WHERE ambito=%s AND cuenta_id=%s
@@ -148,6 +166,15 @@ class EnviosCRM:
             conn.execute(
                 "UPDATE conversacion SET secuencia=secuencia+1,revision=%s WHERE id=%s", (revision, c["id"])
             )
+            # Un envío del CRM no invalida los del CRM ya en cola (la agenda manda entrada, ubicación y
+            # encuesta seguidas). Solo avanzan los ligados al contexto vigente: una entrada nueva de la
+            # persona o un cambio de atención siguen invalidándolos, igual que en la bandeja.
+            conn.execute(
+                """UPDATE envio SET expected_revision=%s,revision=revision+1
+                WHERE conversacion_id=%s AND estado='PENDIENTE' AND idempotency_key LIKE 'crm:%%'
+                AND expected_revision=%s""",
+                (revision, c["id"], c["revision"]),
+            )
             try:
                 with conn.transaction():
                     row = conn.execute(
@@ -174,6 +201,22 @@ class EnviosCRM:
             except errors.UniqueViolation:
                 # Misma clave para otro interlocutor: no compartió lock, no es la misma petición.
                 raise ErrorDominio("idempotencia_conflicto", "Clave ya usada por otra petición") from None
+            if medio_id and estado == "PENDIENTE":
+                # Solo se guarda la imagen de lo que va a salir; en SOMBRA o rechazado no queda copia.
+                conn.execute(
+                    """INSERT INTO medio_saliente(id,ambito,conversacion_id,envio_id,tipo,mime,contenido,
+                    sha256,expires_at) VALUES(%s,%s,%s,%s,'cabecera_plantilla',%s,%s,%s,%s)""",
+                    (
+                        medio_id,
+                        ambito,
+                        c["id"],
+                        envio_id,
+                        cabecera.mime,
+                        cabecera.datos(),
+                        cabecera.sha256,
+                        max(body.valid_until, ahora()) + VIGENCIA_CABECERA,
+                    ),
+                )
             auditar(
                 conn,
                 c,

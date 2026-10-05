@@ -1,5 +1,6 @@
 """T047 (autorización de envíos): POST /v1/envios que llama el CRM Java en fases SOMBRA/NUEVO."""
 
+import base64
 import hashlib
 from datetime import timedelta
 
@@ -277,3 +278,117 @@ def test_manual_del_crm_no_suplanta_al_operador(almacen, cuenta, api, token):
     almacen.ingresar([entrada("m1")])
     r = enviar(api, token, solicitud(cuenta, "MANUAL"))
     assert r.json()["execution"] == "RECHAZADO" and r.json()["reason"] == "operador_no_responsable"
+
+
+def png(semilla=b"qr"):
+    datos = b"\x89PNG\r\n\x1a\n" + semilla * 20
+    return datos, {
+        "mime": "image/png",
+        "data_base64": base64.b64encode(datos).decode(),
+        "sha256": hashlib.sha256(datos).hexdigest(),
+    }
+
+
+def test_plantilla_con_cabecera_de_imagen_guarda_el_qr_privado_y_lo_despacha(almacen, cuenta, api, token):
+    """PAR-03/PAR-07: la entrada de la agenda (entrada_evento con QR) sale por el servicio, sin URL."""
+    contenido = plantilla(almacen, cuenta, nombre="entrada_evento")
+    datos, cabecera = png()
+    cuerpo = solicitud(cuenta, content=contenido | {"header_image": cabecera})
+    r = enviar(api, token, cuerpo)
+    assert r.status_code == 202 and r.json()["execution"] == "PENDIENTE", r.text
+    [e] = envios(almacen)
+    # Lo persistido referencia el medio; los bytes no quedan en el JSON del envío.
+    assert "data_base64" not in str(e["contenido"])
+    medio_id = e["contenido"]["header_image"]["private_media_id"]
+    # El CRM vuelve a dibujar el QR al reintentar: misma entrada, mismo resultado, sin conflicto.
+    _, redibujado = png(b"otra")
+    reintento = enviar(api, token, cuerpo | {"content": contenido | {"header_image": redibujado}})
+    assert reintento.status_code == 200 and reintento.json() == r.json()
+    canal = despachar(almacen)
+    [(provider_id, enviado)] = canal.enviados.items()
+    assert enviado["header_image"]["private_media_id"] == medio_id
+    assert canal.imagenes[provider_id]["contenido"] == datos
+    assert envios(almacen)[0]["estado"] == "ACEPTADO"
+
+
+def test_cabecera_alterada_o_en_sombra_no_deja_imagen(almacen, cuenta, api, token):
+    contenido = plantilla(almacen, cuenta, nombre="entrada_evento")
+    _, cabecera = png()
+    alterada = cabecera | {"sha256": "0" * 64}
+    assert (
+        enviar(api, token, solicitud(cuenta, content=contenido | {"header_image": alterada})).status_code
+        == 422
+    )
+    sombra = enviar(
+        api, token, solicitud(cuenta, content=contenido | {"header_image": cabecera}), modo="SOMBRA"
+    )
+    assert sombra.json()["reason"] == "modo_sombra"
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM medio_saliente").fetchone()["n"] == 0
+
+
+def test_medio_caducado_rechaza_sin_llamar_al_canal(almacen, cuenta, api, token):
+    contenido = plantilla(almacen, cuenta, nombre="entrada_evento")
+    _, cabecera = png()
+    assert (
+        enviar(api, token, solicitud(cuenta, content=contenido | {"header_image": cabecera})).status_code
+        == 202
+    )
+    with almacen.conexion() as conn:
+        conn.execute("UPDATE medio_saliente SET contenido=NULL,eliminado_at=now(),revision=revision+1")
+    canal = despachar(almacen)
+    assert canal.enviados == {}
+    assert envios(almacen)[0]["motivo"] == "medio_no_disponible"
+
+
+def test_lista_interactiva_del_crm_se_despacha_tal_cual(almacen, cuenta, api, token):
+    """PAR-05: el menú de lista del CRM ya no falla como no traducible."""
+    almacen.ingresar([entrada("m1")])
+    lista = {
+        "type": "interactive",
+        "body": "¿Qué necesitas saber?",
+        "button_text": "Ver opciones",
+        "rows": [
+            {"id": "menu:horario", "title": "Horario"},
+            {"id": "menu:ubicacion", "title": "Ubicación", "description": "Cómo llegar a la sede"},
+        ],
+    }
+    assert enviar(api, token, solicitud(cuenta, origin="RESPUESTA", content=lista)).status_code == 202
+    canal = despachar(almacen)
+    assert list(canal.enviados.values()) == [lista]
+    mal = lista | {"buttons": [{"id": "x", "title": "X"}]}
+    assert enviar(api, token, solicitud(cuenta, origin="RESPUESTA", content=mal)).status_code == 422
+    sin_boton = {k: v for k, v in lista.items() if k != "button_text"}
+    assert enviar(api, token, solicitud(cuenta, origin="RESPUESTA", content=sin_boton)).status_code == 422
+
+
+def test_el_crm_no_puede_referenciar_un_medio_privado(almacen, cuenta, api, token):
+    contenido = plantilla(almacen, cuenta, nombre="entrada_evento")
+    ajeno = {"private_media_id": str(nuevo_id()), "sha256": "0" * 64}
+    r = enviar(api, token, solicitud(cuenta, content=contenido | {"header_image": ajeno}))
+    assert r.status_code == 422 and r.json()["code"] == "cabecera_invalida"
+
+
+def test_rafaga_de_agenda_no_se_invalida_entre_si(almacen, cuenta, api, token):
+    """PAR-07: entrada con QR, recordatorio y encuesta encolados seguidos salen los tres."""
+    contenido = plantilla(almacen, cuenta)
+    entrada_qr = plantilla(almacen, cuenta, nombre="entrada_evento")
+    _, cabecera = png()
+    cuerpos = [
+        solicitud(cuenta, content=contenido),
+        solicitud(cuenta, content=entrada_qr | {"header_image": cabecera}),
+        solicitud(cuenta, content=plantilla(almacen, cuenta, nombre="encuesta_post_evento")),
+    ]
+    for cuerpo in cuerpos:
+        assert enviar(api, token, cuerpo).status_code == 202
+    canal = despachar(almacen)
+    assert len(canal.enviados) == 3 and len(canal.imagenes) == 1
+    assert [e["estado"] for e in envios(almacen)] == ["ACEPTADO"] * 3
+
+
+def test_entrada_nueva_de_la_persona_sigue_invalidando_lo_encolado(almacen, cuenta, api, token):
+    almacen.ingresar([entrada("m1")])
+    assert enviar(api, token, solicitud(cuenta, origin="RESPUESTA")).status_code == 202
+    almacen.ingresar([entrada("m2")])  # La persona escribió otra cosa antes del despacho.
+    despachar(almacen)
+    assert envios(almacen)[0]["motivo"] == "revision_obsoleta"

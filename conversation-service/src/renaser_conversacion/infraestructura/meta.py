@@ -1,6 +1,15 @@
 from uuid import UUID
 
 
+def id_medio(contenido: dict) -> str | None:
+    """El medio privado que acompaña al envío: la imagen suelta o la cabecera de una plantilla."""
+    if contenido.get("type") == "image":
+        return contenido.get("private_media_id")
+    if contenido.get("type") == "template" and contenido.get("header_image"):
+        return contenido["header_image"].get("private_media_id")
+    return None
+
+
 class MetaFake:
     """Canal de ensayo. Nunca llama a Meta ni utiliza un teléfono real."""
 
@@ -14,11 +23,11 @@ class MetaFake:
         if self.fallar:
             raise TimeoutError("Resultado externo desconocido")
         provider_id = f"fake-{UUID(str(envio['id']))}"
-        if envio["contenido"].get("type") == "image":
+        if id_medio(envio["contenido"]):
             medio = envio.get("medio") or {}
             if (
                 {"link", "url"} & set(envio["contenido"])
-                or str(medio.get("id")) != str(envio["contenido"].get("private_media_id"))
+                or str(medio.get("id")) != str(id_medio(envio["contenido"]))
                 or not medio.get("contenido")
             ):
                 raise ValueError("Imagen sin medio privado resuelto")
@@ -41,6 +50,7 @@ RECHAZOS_DEFINITIVOS = {
     131026: "destinatario_no_disponible",
     131051: "tipo_no_soportado",
     132000: "plantilla_parametros",
+    132012: "plantilla_parametros",
     132001: "plantilla_inexistente",
     132005: "plantilla_texto_largo",
     132007: "plantilla_politica",
@@ -69,12 +79,21 @@ def cuerpo_mensaje(envio: dict, media_id: str | None = None) -> dict:
         variables = contenido.get("variables") or {}
         orden = sorted(variables, key=lambda k: (not k.isdigit(), int(k) if k.isdigit() else 0, k))
         plantilla = {"name": contenido["name"], "language": {"code": contenido["language"]}}
+        componentes = []
+        if contenido.get("header_image"):
+            if not media_id:
+                raise ValueError("Cabecera sin medio subido")
+            componentes.append(
+                {"type": "header", "parameters": [{"type": "image", "image": {"id": media_id}}]}
+            )
         if orden:
             parametros = [
                 {"type": "text", "text": variables[k]} | ({} if k.isdigit() else {"parameter_name": k})
                 for k in orden
             ]
-            plantilla["components"] = [{"type": "body", "parameters": parametros}]
+            componentes.append({"type": "body", "parameters": parametros})
+        if componentes:
+            plantilla["components"] = componentes
         return base | {"type": "template", "template": plantilla}
     if tipo == "image":
         if not media_id:
@@ -85,6 +104,21 @@ def cuerpo_mensaje(envio: dict, media_id: str | None = None) -> dict:
         campos = ("latitude", "longitude", "name", "address")
         return base | {"type": "location", "location": {k: contenido[k] for k in campos}}
     if tipo == "interactive":
+        if contenido.get("rows"):
+            filas = [
+                {"id": f["id"], "title": f["title"]}
+                | ({"description": f["description"]} if f.get("description") else {})
+                for f in contenido["rows"]
+            ]
+            return base | {
+                "type": "interactive",
+                "interactive": {
+                    "type": "list",
+                    "body": {"text": contenido["body"]},
+                    # Una sola sección sin título: Meta solo exige título cuando hay varias.
+                    "action": {"button": contenido["button_text"], "sections": [{"rows": filas}]},
+                },
+            }
         botones = [
             {"type": "reply", "reply": {"id": b["id"], "title": b["title"]}} for b in contenido["buttons"]
         ]
@@ -149,11 +183,9 @@ class MetaCloud:
     def enviar(self, envio: dict) -> str:
         phone_number_id = envio["cuenta_externa"]
         media_id = None
-        if envio["contenido"].get("type") == "image":
+        if id_medio(envio["contenido"]):
             medio = envio.get("medio") or {}
-            if str(medio.get("id")) != str(envio["contenido"].get("private_media_id")) or not medio.get(
-                "contenido"
-            ):
+            if str(medio.get("id")) != str(id_medio(envio["contenido"])) or not medio.get("contenido"):
                 raise RechazoCanal("medio_no_disponible")
             # Si la subida falla aún no se envió nada: el error es definitivo para este intento.
             try:

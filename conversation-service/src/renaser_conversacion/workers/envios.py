@@ -5,7 +5,7 @@ from pydantic import ValidationError
 from renaser_conversacion.dominio.contratos import AutorizacionRef
 from renaser_conversacion.dominio.modelos import ahora
 from renaser_conversacion.dominio.politica import rechazar
-from renaser_conversacion.infraestructura.meta import RechazoCanal
+from renaser_conversacion.infraestructura.meta import RechazoCanal, id_medio
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
 
@@ -116,12 +116,13 @@ class Despachador:
                 ahora(),
             )
             medio = None
-            if not razon and envio["contenido"].get("type") == "image":
+            medio_id = id_medio(envio["contenido"])
+            if not razon and medio_id:
                 # El canal recibe bytes privados propios; jamás una URL ni un medio de otra conversación.
                 medio = conn.execute(
                     """SELECT id,mime,contenido,sha256 FROM medio_saliente WHERE id=%s AND ambito=%s
                     AND conversacion_id=%s AND eliminado_at IS NULL AND expires_at>now()""",
-                    (envio["contenido"].get("private_media_id"), envio["ambito"], convo["id"]),
+                    (medio_id, envio["ambito"], convo["id"]),
                 ).fetchone()
                 if medio is None:
                     razon = "medio_no_disponible"

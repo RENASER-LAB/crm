@@ -68,6 +68,10 @@ def compatible_30(obj):
             data.pop("anyOf")
             data.update(nonnull[0])
             data["nullable"] = True
+        elif len(nonnull) != len(choices):
+            # Varias formas opcionales: el campo ausente se omite al serializar, nunca viaja null.
+            data["anyOf"] = nonnull
+            data.pop("default", None)
     # JsonValue es el único punto que admite un objeto JSON libre; no crea herramientas arbitrarias.
     if data.get("$ref") == "#/components/schemas/JsonValue":
         return {}
