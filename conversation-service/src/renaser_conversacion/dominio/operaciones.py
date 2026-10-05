@@ -48,9 +48,19 @@ class PropuestaInteractiva(Propuesta):
     contenido: ContenidoInteractivo
 
 
-def _titulo(texto: str) -> str:
+def _titulo(texto: str, maximo: int = 20) -> str:
     texto = " ".join(texto.split())
-    return texto if len(texto) <= 20 else texto[:19] + "…"
+    return texto if len(texto) <= maximo else texto[: maximo - 1] + "…"
+
+
+def opcion_elegida(contenido: dict) -> str:
+    """El id del botón o de la fila de lista que tocó la persona; vacío si escribió texto."""
+    interactivo = contenido.get("interactive", {})
+    return (interactivo.get("button_reply") or interactivo.get("list_reply") or {}).get("id", "")
+
+
+def _opciones(contenido: dict) -> list[dict]:
+    return (contenido.get("buttons") or []) + (contenido.get("rows") or [])
 
 
 def _instante(valor) -> datetime | None:
@@ -217,7 +227,7 @@ class HerramientasNegocio:
                 raise ErrorDominio(
                     "accion_automatica_suspendida", "La conversación está en atención humana", 409
                 )
-            boton = fuente["contenido"].get("interactive", {}).get("button_reply", {}).get("id", "")
+            boton = opcion_elegida(fuente["contenido"])
             op = s.operation
             permitidos = {
                 "CONFIRMAR_PARTICIPACION": lambda: f"confirmar:{op.registro_id}",
@@ -277,7 +287,7 @@ class HerramientasNegocio:
                 if not any(
                     m["contenido"].get("type") == "interactive"
                     and op.consentimiento.texto in m["contenido"].get("body", "")
-                    and any(b.get("id") == boton for b in m["contenido"].get("buttons", []))
+                    and any(b.get("id") == boton for b in _opciones(m["contenido"]))
                     for m in ofrecido
                 ):
                     raise ErrorDominio(
@@ -484,20 +494,38 @@ class HerramientasNegocio:
             captados = [DatoCaptado(campo="nombre", valor=literal[0], evidencia=literal[1])]
         elif not observado:
             return Propuesta(respuesta=PEDIR_NOMBRE, motivo="inscripcion_pide_nombre")
+        if len(eventos) > 3:
+            # Como el menú heredado: más de tres eventos van en una lista de hasta diez filas.
+            cuerpo = "¿En qué evento quieres inscribirte? Pulsa «Ver eventos» y elige uno."
+            if len(eventos) > 10:
+                cuerpo += "\nHay más eventos; el equipo puede ayudarte con otros."
+            contenido = ContenidoInteractivo(
+                type="interactive",
+                body=cuerpo,
+                button_text="Ver eventos",
+                rows=[
+                    {
+                        "id": f"evento:{p['id']}",
+                        "title": _titulo(datos["nombre"], 24),
+                        "description": _titulo(", ".join(d["etiqueta"] for d in dias[:6]), 72) or None,
+                    }
+                    for p, datos, dias in eventos[:10]
+                ],
+            )
+            return PropuestaInteractiva(
+                respuesta=contenido.body, contenido=contenido, datos=captados, motivo="menu_inscripcion"
+            )
         if len(eventos) > 1:
             lineas = [
                 f"- {datos['nombre'][:60]}: {', '.join(d['etiqueta'] for d in dias[:6])}"
-                for _, datos, dias in eventos[:3]
+                for _, datos, dias in eventos
             ]
             cuerpo = "¿En qué evento quieres inscribirte?\n" + "\n".join(lineas)
-            if len(eventos) > 3:
-                cuerpo += "\nHay más eventos; el equipo puede ayudarte con otros."
             contenido = ContenidoInteractivo(
                 type="interactive",
                 body=cuerpo[:1024],
                 buttons=[
-                    {"id": f"evento:{p['id']}", "title": _titulo(datos["nombre"])}
-                    for p, datos, _ in eventos[:3]
+                    {"id": f"evento:{p['id']}", "title": _titulo(datos["nombre"])} for p, datos, _ in eventos
                 ],
             )
             return PropuestaInteractiva(
@@ -536,7 +564,7 @@ class HerramientasNegocio:
     async def atender_turno(self, turno) -> Propuesta | None:
         """Los botones del usuario autorizan; el modelo nunca elige una acción comercial."""
         mensaje = turno["entradas"][-1]
-        boton = mensaje["contenido"].get("interactive", {}).get("button_reply", {}).get("id", "")
+        boton = opcion_elegida(mensaje["contenido"])
         partes = boton.split(":")
         ofrecer = partes[0] == "evento" or (not boton and self._quiere_inscribirse(turno))
         if not ofrecer and partes[0] not in {"inscribir", "confirmar", "cancelar", "dias", "qr"}:
