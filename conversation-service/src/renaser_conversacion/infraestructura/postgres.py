@@ -6,6 +6,7 @@ from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
 from renaser_conversacion.dominio.campanas import registrar_atribucion
+from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
 from renaser_conversacion.dominio.modelos import Entrada, ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.settings import Settings
 
@@ -62,7 +63,7 @@ class Almacen:
             return bool(
                 conn.execute(
                     "SELECT EXISTS(SELECT 1 FROM schema_migrations "
-                    "WHERE version='015_atribucion_campana.sql') AS listo"
+                    "WHERE version='016_flujo_respuesta.sql') AS listo"
                 ).fetchone()["listo"]
             )
 
@@ -168,22 +169,20 @@ class Almacen:
                     VALUES(%s,%s,%s,%s,%s,%s)""",
                     (nuevo_id(), cuenta["ambito"], cuenta["id"], entrada.provider_message_id, huella, mid),
                 )
+                guardado = {
+                    "id": mid,
+                    "tipo": entrada.tipo,
+                    "texto": entrada.texto,
+                    "contenido": entrada.contenido,
+                    "interlocutor": entrada.remitente,
+                    "provider_message_id": entrada.provider_message_id,
+                    "occurred_at": entrada.timestamp,
+                    "payload_hash": huella,
+                }
                 # Enlace (c:…) de una campaña: se conserva y se informa al CRM (PAR-06).
-                registrar_atribucion(
-                    conn,
-                    self,
-                    cuenta,
-                    convo,
-                    {
-                        "id": mid,
-                        "tipo": entrada.tipo,
-                        "texto": entrada.texto,
-                        "interlocutor": entrada.remitente,
-                        "provider_message_id": entrada.provider_message_id,
-                        "occurred_at": entrada.timestamp,
-                        "payload_hash": huella,
-                    },
-                )
+                registrar_atribucion(conn, self, cuenta, convo, guardado)
+                # Respuesta de un WhatsApp Flow (encuesta, días): la aplica el CRM (PAR-04).
+                registrar_flujo(conn, self, cuenta, convo, guardado)
                 if convo["atencion"] == "CERRADA":
                     operador = conn.execute(
                         """SELECT id FROM operador WHERE id=%s AND activo AND ambito=%s
@@ -206,10 +205,15 @@ class Almacen:
                             Jsonb({"estado": estado, "message_id": str(mid)}),
                         ),
                     )
+                # Un formulario respondido no pide respuesta del bot: si no había nada pendiente, no
+                # abre un turno (sí abre la ventana de 24 h, como cualquier mensaje de la persona).
+                al_dia = convo["procesada_hasta"] >= convo["ultima_entrada_secuencia"]
+                procesada = secuencia if es_formulario(entrada.tipo, entrada.contenido) and al_dia else None
                 conn.execute(
                     """UPDATE conversacion SET secuencia=%s,ultima_entrada_secuencia=%s,
+                    procesada_hasta=coalesce(%s,procesada_hasta),
                     ultima_entrada=greatest(ultima_entrada,%s),revision=revision+1 WHERE id=%s""",
-                    (secuencia, secuencia, min(entrada.timestamp, ahora()), convo["id"]),
+                    (secuencia, secuencia, procesada, min(entrada.timestamp, ahora()), convo["id"]),
                 )
                 if entrada.texto.strip().upper() == "BAJA":
                     conn.execute(

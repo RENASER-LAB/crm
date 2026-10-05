@@ -251,6 +251,54 @@ class AtribucionCRM(Contrato):
     canal: Literal["WHATSAPP"]
 
 
+ValorFlujo = Annotated[str, Field(max_length=2048)] | int | float | bool | None
+ElementoFlujo = Annotated[str, Field(max_length=256)] | int | float
+TokenFlujo = Annotated[
+    str,
+    Field(pattern=r"^[a-z0-9_]{1,64}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"),
+]
+DatosFlujo = Annotated[
+    dict[
+        Annotated[str, Field(min_length=1, max_length=64)],
+        ValorFlujo | Annotated[list[ElementoFlujo], Field(max_length=30)],
+    ],
+    Field(max_length=50),
+    # OpenAPI 3.0 no admite propertyNames: el límite de 64 de las claves queda en el validador.
+    WithJsonSchema(
+        {
+            "type": "object",
+            "maxProperties": 50,
+            "additionalProperties": {
+                "nullable": True,
+                "anyOf": [
+                    {"type": "string", "maxLength": 2048},
+                    {"type": "number"},
+                    {"type": "boolean"},
+                    {
+                        "type": "array",
+                        "maxItems": 30,
+                        "items": {"anyOf": [{"type": "string", "maxLength": 256}, {"type": "number"}]},
+                    },
+                ],
+            },
+        }
+    ),
+]
+
+
+class FlujoCRM(Contrato):
+    """Respuesta de un WhatsApp Flow (`nfm_reply`); el CRM valida el `flow_token` contra el sujeto.
+
+    `flow_token` es la convención del CRM al enviar: `<nombreFlow>:<asistenteId>`. Los datos son
+    planos (sin objetos anidados) y acotados: no se reenvía JSON arbitrario del canal.
+    """
+
+    subject_ref: SujetoCanal
+    flujo_id: IdNuevo
+    flow_token: TokenFlujo
+    datos: DatosFlujo
+
+
 class ResolverIdentidad(Contrato):
     subject_ref: SujetoCanal
     proposito: Literal["CONSULTAR_REGISTRO", "CONSULTAR_ASISTENCIA", "OPERACION"]

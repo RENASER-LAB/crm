@@ -30,7 +30,7 @@ from renaser_conversacion.infraestructura.meta import MetaFake
 from renaser_conversacion.infraestructura.migraciones import aplicar
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.settings import Settings
-from renaser_conversacion.workers.atribuciones import Atribuciones
+from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.turnos import Turnos
 
@@ -592,6 +592,164 @@ async def probar_campana(base, cuenta, evento, dias, codigo):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+def firmar_y_enviar(api, settings, cuenta_externa, mensaje):
+    """Webhook de Meta firmado con el secreto de ensayo, con un solo mensaje."""
+    raw = json.dumps(
+        {
+            "object": "whatsapp_business_account",
+            "entry": [
+                {
+                    "changes": [
+                        {
+                            "field": "messages",
+                            "value": {"metadata": {"phone_number_id": cuenta_externa}, "messages": [mensaje]},
+                        }
+                    ]
+                }
+            ],
+        }
+    ).encode()
+    firma = (
+        "sha256="
+        + hmac.new(settings.meta_app_secret.get_secret_value().encode(), raw, hashlib.sha256).hexdigest()
+    )
+    result = api.post("/webhooks/whatsapp", content=raw, headers={"X-Hub-Signature-256": firma})
+    assert result.status_code == 200 and result.json()["aceptados"] == 1
+
+
+async def inscribir(crm, cuenta, evento, dia, telefono, nombre):
+    sujeto = SujetoCanal(
+        account_id=cuenta,
+        conversation_id=nuevo_id(),
+        message_id=nuevo_id(),
+        provider_message_id="wamid.ficticio." + str(nuevo_id()),
+        interlocutor=telefono,
+        occurred_at=ahora(),
+        evidence_hash=digest("Sí, acepto inscribirme"),
+    )
+    resultado = await crm.aplicar(
+        SolicitudOperacion.model_validate(
+            {
+                "operation_id": nuevo_id(),
+                "subject_ref": sujeto,
+                "request_evidence": "Sí, acepto inscribirme",
+                "expires_at": ahora() + timedelta(minutes=5),
+                "correlation_id": nuevo_id(),
+                "operation": {
+                    "type": "INSCRIBIR",
+                    "nombre": nombre,
+                    "evento_id": evento,
+                    "dias": [dia],
+                    "consentimiento": {
+                        "texto": "Autorizo mi entrada y los recordatorios de esta sesión.",
+                        "version": "ensayo-http-v1",
+                        "occurred_at": sujeto.occurred_at,
+                        "origen": "WHATSAPP",
+                        "message_id": sujeto.message_id,
+                    },
+                },
+            }
+        )
+    )
+    assert resultado.estado == "APLICADA"
+    return resultado.crm_ids["registro_id"]
+
+
+async def probar_flujos(base, cuenta, evento, dias):
+    """PAR-04: encuesta de un WhatsApp Flow por webhook firmado hasta crm.feedback.
+
+    El flow_token con el asistente de otra persona no tiene efecto (RECHAZADO, sin feedback).
+    """
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_flujos_" + nuevo_id().hex,
+        burst_seconds=0,
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN),
+        crm_cuentas=frozenset({cuenta}),
+        crm_permitir_http_local=True,
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    propio, ajeno = "51999999044", "51999999045"
+    try:
+        with store.conexion() as con:
+            con.execute(
+                "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,'7713','NUEVO')",
+                (cuenta, "renaser-http-ficticio"),
+            )
+        async with ClienteCRM.configurado(settings) as crm:
+            mio = await inscribir(crm, cuenta, evento, dias[0], propio, "Eva de encuesta ficticia")
+            otro = await inscribir(crm, cuenta, evento, dias[0], ajeno, "Otra persona ficticia")
+
+            def encuesta(asistente, calificacion):
+                return {
+                    "id": "wamid.flujo-ficticio." + str(nuevo_id()),
+                    "from": propio,
+                    "timestamp": str(int(ahora().timestamp())),
+                    "type": "interactive",
+                    "interactive": {
+                        "type": "nfm_reply",
+                        "nfm_reply": {
+                            "name": "flow",
+                            "body": "Sent",
+                            "response_json": json.dumps(
+                                {
+                                    "flow_token": f"feedback_evento:{asistente}",
+                                    "calificacion": calificacion,
+                                    "bien": "La charla de ensayo",
+                                    "mejorar": "El sonido",
+                                }
+                            ),
+                        },
+                    },
+                }
+
+            with TestClient(crear_app(settings, store)) as api:
+                firmar_y_enviar(api, settings, "7713", encuesta(mio, 5))
+                firmar_y_enviar(api, settings, "7713", encuesta(otro, 1))
+            flujos = Flujos(store, crm)
+            assert await flujos.una_vez() and await flujos.una_vez()
+            assert not await flujos.una_vez()
+            with store.conexion() as con:
+                estados = [
+                    (t["estado"], (t["resultado"] or {}).get("reason"))
+                    for t in con.execute(
+                        "SELECT * FROM trabajo_integracion WHERE tipo='flujo.respondido' ORDER BY created_at"
+                    ).fetchall()
+                ]
+                # Un formulario respondido no abre turno del bot.
+                pendientes = con.execute(
+                    "SELECT count(*) n FROM conversacion WHERE ultima_entrada_secuencia>procesada_hasta"
+                ).fetchone()["n"]
+            assert estados == [("APLICADO", None), ("RECHAZADO", "asistente_ajeno")]
+            assert pendientes == 0
+            with psycopg.connect(DB) as con:
+                assert con.execute(
+                    "SELECT calificacion, bien, mejorar FROM crm.feedback WHERE asistente_id=%s", (mio,)
+                ).fetchall() == [(5, "La charla de ensayo", "El sonido")]
+                assert (
+                    con.execute(
+                        "SELECT count(*) FROM crm.feedback WHERE asistente_id=%s", (otro,)
+                    ).fetchone()[0]
+                    == 0
+                )
+            return [
+                {
+                    "caso": "encuesta de Flow por webhook firmado guardada en crm.feedback",
+                    "estado": "APROBADO",
+                },
+                {"caso": "flow_token de otra persona sin efecto", "estado": "APROBADO"},
+            ]
+    finally:
+        store.cerrar()
+        with psycopg.connect(BOT_DB) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
 def main():
     jar = ROOT / "target/renaser-crm-0.0.1-SNAPSHOT.jar"
     if not jar.exists():
@@ -708,6 +866,7 @@ def main():
             resultados = asyncio.run(probar(base, cuenta, evento, dias))
             resultados.extend(asyncio.run(probar_recorrido(base, cuenta, evento, dias)))
             resultados.extend(asyncio.run(probar_campana(base, cuenta, evento, dias, codigo)))
+            resultados.extend(asyncio.run(probar_flujos(base, cuenta, evento, dias)))
             resumen = {
                 "resultado": "APROBADO",
                 "casos": resultados,

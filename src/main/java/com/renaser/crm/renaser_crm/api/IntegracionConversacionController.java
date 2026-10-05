@@ -17,13 +17,14 @@ public class IntegracionConversacionController {
     private final ProyeccionesConversacion proyecciones;
     private final EntradasConversacion entradas;
     private final AtribucionesConversacion atribuciones;
+    private final FlujosConversacion flujos;
     public IntegracionConversacionController(IntegracionCredenciales credenciales, JsonContrato json,
             OperacionesConversacion operaciones, ConsultasConversacion consultas, ObservacionesConversacion observaciones,
             PublicacionesConversacion publicaciones, ProyeccionesConversacion proyecciones, EntradasConversacion entradas,
-            AtribucionesConversacion atribuciones) {
+            AtribucionesConversacion atribuciones, FlujosConversacion flujos) {
         this.credenciales = credenciales; this.json = json; this.operaciones = operaciones; this.consultas = consultas;
         this.observaciones = observaciones; this.publicaciones = publicaciones; this.proyecciones = proyecciones;
-        this.entradas = entradas; this.atribuciones = atribuciones;
+        this.entradas = entradas; this.atribuciones = atribuciones; this.flujos = flujos;
     }
     /** Entradas QR (PNG en base64) de una operación aplicada; nunca se cachean. */
     @GetMapping("/operaciones/{operation_id}/entradas")
@@ -85,6 +86,18 @@ public class IntegracionConversacionController {
     public JsonNode atribucion(@RequestHeader(value = "Authorization", required = false) String token,
             @PathVariable UUID event_id, @RequestParam UUID account_id) {
         return atribuciones.consultar(credenciales.autenticar(token, "crm:capture:read"), event_id, account_id);
+    }
+    /** Respuesta de un WhatsApp Flow (encuesta, días) recibida por el servicio (PAR-04). */
+    @PostMapping("/flujos")
+    public JsonNode flujo(@RequestHeader(value = "Authorization", required = false) String token,
+            @RequestHeader("Idempotency-Key") String clave, @RequestBody byte[] cuerpo) {
+        var p = credenciales.autenticar(token, "crm:capture");
+        return flujos.registrar(p, json.leer(cuerpo), clave);
+    }
+    @GetMapping("/flujos/{event_id}")
+    public JsonNode flujo(@RequestHeader(value = "Authorization", required = false) String token,
+            @PathVariable UUID event_id, @RequestParam UUID account_id) {
+        return flujos.consultar(credenciales.autenticar(token, "crm:capture:read"), event_id, account_id);
     }
     @GetMapping("/publicaciones")
     public JsonNode publicaciones(@RequestHeader(value = "Authorization", required = false) String token,

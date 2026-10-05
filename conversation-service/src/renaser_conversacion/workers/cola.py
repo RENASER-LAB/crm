@@ -9,6 +9,7 @@ from renaser_conversacion.agentes.conocimiento import publicaciones
 from renaser_conversacion.agentes.coordinador import INSTRUCCIONES_VERSION
 from renaser_conversacion.dominio.campanas import sin_codigo
 from renaser_conversacion.dominio.contratos import CapturaCRM, SobreIntegracion, SujetoCanal
+from renaser_conversacion.dominio.flujos import CONTENIDO_NEUTRO, es_formulario
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
 from renaser_conversacion.infraestructura.medios import enriquecer_mensajes
@@ -67,6 +68,9 @@ class Cola:
             for m in turno["historial"] + turno["entradas"]:
                 if m["direccion"] == "ENTRANTE" and m["texto"]:
                     m["texto"] = sin_codigo(m["texto"])
+                # La respuesta de un Flow la aplica el CRM; al modelo no llega su JSON crudo.
+                if m["direccion"] == "ENTRANTE" and es_formulario(m["tipo"], m["contenido"]):
+                    m["contenido"], m["texto"] = CONTENIDO_NEUTRO, ""
             turno["publicaciones"] = publicaciones(conn, turno["ambito"])
             return turno
 

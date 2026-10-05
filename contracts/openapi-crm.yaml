@@ -315,6 +315,10 @@ paths:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1atribuciones'
   /api/integraciones/conversacion/v1/atribuciones/{event_id}:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1atribuciones~1{event_id}'
+  /api/integraciones/conversacion/v1/flujos:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1flujos'
+  /api/integraciones/conversacion/v1/flujos/{event_id}:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1flujos~1{event_id}'
   /api/integraciones/conversacion/v1/identidades/resolver:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1identidades~1resolver'
   /api/integraciones/conversacion/v1/registros:
