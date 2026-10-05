@@ -43,6 +43,8 @@ public abstract class PruebaDeIntegracion {
             "conversacion_operacion", "conversacion_vinculo", "conversacion_contacto", "conversacion_cerrojo",
             // V21: observaciones, datos de contacto, feed de publicaciones y proyecciones del bot.
             "conversacion_observacion", "conversacion_dato_contacto", "conversacion_publicacion",
+            // V24: atribuciones de campaña informadas por el servicio de conversación.
+            "conversacion_atribucion",
             "conversacion_proyeccion_evento", "conversacion_proyeccion",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
             "campana_atribucion", "campana_hallazgo", "campana_revision", "campana_version",

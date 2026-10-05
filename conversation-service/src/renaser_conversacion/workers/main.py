@@ -17,6 +17,7 @@ from renaser_conversacion.infraestructura.meta import canal_configurado
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.infraestructura.transcripcion import transcriptor_configurado
 from renaser_conversacion.settings import Settings
+from renaser_conversacion.workers.atribuciones import Atribuciones
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.retencion import Retencion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
@@ -34,6 +35,7 @@ async def main():
     crm = ClienteCRM.configurado(settings)
     herramientas = HerramientasNegocio(almacen, crm) if crm else None
     sincronizacion = Sincronizacion(almacen, crm) if crm else None
+    atribuciones = Atribuciones(almacen, crm) if crm else None
     presupuestos = Presupuestos(almacen)
     turnos = Turnos(almacen, Coordinador(settings, presupuestos=presupuestos), herramientas)
     # Sin STT configurado, cada audio se deriva a una persona («transcripcion_no_disponible»).
@@ -67,6 +69,8 @@ async def main():
                     ocupado = await herramientas.una_vez() or ocupado
                 if sincronizacion:
                     ocupado = await sincronizacion.una_vez() or ocupado
+                if atribuciones:
+                    ocupado = await atribuciones.una_vez() or ocupado
                 ocupado = await asyncio.to_thread(envios.una_vez) or ocupado
                 if herramientas:
                     ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado

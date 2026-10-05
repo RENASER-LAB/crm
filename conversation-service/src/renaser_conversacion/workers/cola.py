@@ -7,6 +7,7 @@ from psycopg.types.json import Jsonb
 
 from renaser_conversacion.agentes.conocimiento import publicaciones
 from renaser_conversacion.agentes.coordinador import INSTRUCCIONES_VERSION
+from renaser_conversacion.dominio.campanas import sin_codigo
 from renaser_conversacion.dominio.contratos import CapturaCRM, SobreIntegracion, SujetoCanal
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
@@ -61,6 +62,11 @@ class Cola:
             # Audio transcrito entra como texto con su estado; adjuntos no procesables quedan marcados.
             enriquecer_mensajes(conn, turno["historial"])
             enriquecer_mensajes(conn, turno["entradas"])
+            # El enlace (c:…) ya quedó como atribución al ingresar: modelo, herramientas y
+            # validadores leen solo lo que la persona escribió.
+            for m in turno["historial"] + turno["entradas"]:
+                if m["direccion"] == "ENTRANTE" and m["texto"]:
+                    m["texto"] = sin_codigo(m["texto"])
             turno["publicaciones"] = publicaciones(conn, turno["ambito"])
             return turno
 
