@@ -12,6 +12,7 @@ from renaser_conversacion.dominio.contratos import (
     AtribucionCRM,
     CapturaCRM,
     EntradasQR,
+    FlujoCRM,
     IdentidadResuelta,
     RegistroCRM,
     ResolverIdentidad,
@@ -186,43 +187,50 @@ class ClienteCRM:
             return conocido
         raise ErrorDominio("crm_temporal", "Resultado de la observación aún no disponible", 503, True)
 
-    def _atribucion(self, sobre: SobreIntegracion) -> AtribucionCRM:
+    # Eventos del servicio que el CRM aplica con el protocolo de las observaciones: tipo del sobre,
+    # entidad, modelo del payload, campo con el id de la entidad y ruta.
+    EVENTOS = {
+        "atribucion.campana": ("atribucion", AtribucionCRM, "atribucion_id", "/atribuciones"),
+        "flujo.respondido": ("flujo", FlujoCRM, "flujo_id", "/flujos"),
+    }
+
+    def _evento(self, sobre: SobreIntegracion):
+        entidad, modelo, campo, ruta = self.EVENTOS.get(sobre.type, (None, None, None, None))
         try:
             sobre = SobreIntegracion.model_validate(sobre.model_dump(mode="json"))
-            atribucion = AtribucionCRM.model_validate(sobre.payload)
+            payload = modelo.model_validate(sobre.payload) if modelo else None
         except ValidationError:
-            raise ErrorDominio("atribucion_invalida", "Atribución fuera de contrato", 422) from None
-        self.exigir_sujeto(atribucion.subject_ref)
+            payload = None
+        if payload is None:
+            raise ErrorDominio("evento_invalido", "Evento fuera de contrato", 422)
+        self.exigir_sujeto(payload.subject_ref)
         if (
-            sobre.type != "atribucion.campana"
-            or sobre.origin != "conversation-service"
-            or sobre.entity_type != "atribucion"
-            or sobre.entity_id != atribucion.atribucion_id
+            sobre.origin != "conversation-service"
+            or sobre.entity_type != entidad
+            or sobre.entity_id != getattr(payload, campo)
         ):
-            raise ErrorDominio("atribucion_invalida", "Origen o entidad de atribución inválidos", 422)
-        return atribucion
+            raise ErrorDominio("evento_invalido", "Origen o entidad del evento inválidos", 422)
+        return payload, ruta
 
-    async def consultar_atribucion(self, sobre: SobreIntegracion) -> ResultadoAplicacion | None:
-        atribucion = self._atribucion(sobre)
+    async def consultar_evento(self, sobre: SobreIntegracion) -> ResultadoAplicacion | None:
+        payload, ruta = self._evento(sobre)
         response = await self._request(
-            "GET",
-            f"/atribuciones/{sobre.event_id}",
-            params={"account_id": str(atribucion.subject_ref.account_id)},
+            "GET", f"{ruta}/{sobre.event_id}", params={"account_id": str(payload.subject_ref.account_id)}
         )
         if response.status_code == 404:
             return None
         return self._resultado_observacion(response, sobre)
 
-    async def registrar_atribucion(self, sobre: SobreIntegracion) -> ResultadoAplicacion:
+    async def registrar_evento(self, sobre: SobreIntegracion) -> ResultadoAplicacion:
         """Mismo protocolo que las observaciones: reconciliar, POST idempotente, reconciliar."""
-        self._atribucion(sobre)
-        conocido = await self.consultar_atribucion(sobre)
+        _, ruta = self._evento(sobre)
+        conocido = await self.consultar_evento(sobre)
         if conocido:
             return conocido
         try:
             response = await self._request(
                 "POST",
-                "/atribuciones",
+                ruta,
                 json=sobre.model_dump(mode="json"),
                 headers={"Idempotency-Key": str(sobre.event_id)},
             )
@@ -232,10 +240,10 @@ class ClienteCRM:
         except ErrorDominio as error:
             if not error.retryable:
                 raise
-        conocido = await self.consultar_atribucion(sobre)
+        conocido = await self.consultar_evento(sobre)
         if conocido:
             return conocido
-        raise ErrorDominio("crm_temporal", "Resultado de la atribución aún no disponible", 503, True)
+        raise ErrorDominio("crm_temporal", "Resultado del evento aún no disponible", 503, True)
 
     @staticmethod
     def _validar_resultado(resultado: ResultadoOperacion, solicitud: SolicitudOperacion):

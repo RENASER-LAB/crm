@@ -1365,6 +1365,149 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/integraciones/conversacion/v1/flujos:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_flujos
+      x-implementation-status: implemented
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobreFlujo'
+      description: Respuesta de un WhatsApp Flow (encuesta feedback_evento, seleccion_dias)
+        con flow_token <nombreFlow>:<asistenteId> (PAR-04). El CRM solo la aplica
+        si ese asistente es del teléfono del subject_ref; si no, RECHAZADO sin efecto
+        y no se reintenta.
+  /api/integraciones/conversacion/v1/flujos/{event_id}:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_flujos_event_id
+      x-implementation-status: implemented
+      x-required-scope: crm:capture:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
   /api/integraciones/conversacion/v1/identidades/resolver:
     post:
       operationId: post__api_integraciones_conversacion_v1_identidades_resolver
@@ -2543,6 +2686,54 @@ components:
       - codigo
       - canal
       title: AtribucionCRM
+      type: object
+    FlujoCRM:
+      additionalProperties: false
+      description: 'Respuesta de un WhatsApp Flow (`nfm_reply`); el CRM valida el
+        `flow_token` contra el sujeto.
+
+
+        `flow_token` es la convención del CRM al enviar: `<nombreFlow>:<asistenteId>`.
+        Los datos son
+
+        planos (sin objetos anidados) y acotados: no se reenvía JSON arbitrario del
+        canal.'
+      properties:
+        subject_ref:
+          $ref: '#/components/schemas/SujetoCanal'
+        flujo_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Flujo Id
+          type: string
+        flow_token:
+          pattern: ^[a-z0-9_]{1,64}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Flow Token
+          type: string
+        datos:
+          additionalProperties:
+            anyOf:
+            - maxLength: 2048
+              type: string
+            - type: number
+            - type: boolean
+            - items:
+                anyOf:
+                - maxLength: 256
+                  type: string
+                - type: number
+              maxItems: 30
+              type: array
+            nullable: true
+          maxProperties: 50
+          title: Datos
+          type: object
+      required:
+      - subject_ref
+      - flujo_id
+      - flow_token
+      - datos
+      title: FlujoCRM
       type: object
     ResolverIdentidad:
       additionalProperties: false
@@ -3782,6 +3973,78 @@ components:
       - payload
       - payload_hash
       title: SobreAtribucion
+      type: object
+    SobreFlujo:
+      additionalProperties: false
+      properties:
+        schema_version:
+          title: Schema Version
+          type: integer
+          enum:
+          - 1
+        event_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Event Id
+          type: string
+        type:
+          maxLength: 4096
+          minLength: 1
+          title: Type
+          type: string
+        origin:
+          maxLength: 4096
+          minLength: 1
+          title: Origin
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        ambito:
+          maxLength: 4096
+          minLength: 1
+          title: Ambito
+          type: string
+        entity_type:
+          maxLength: 4096
+          minLength: 1
+          title: Entity Type
+          type: string
+        entity_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Entity Id
+          type: string
+        entity_version:
+          minimum: 1
+          title: Entity Version
+          type: integer
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+        payload:
+          $ref: '#/components/schemas/FlujoCRM'
+        payload_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Payload Hash
+          type: string
+      required:
+      - schema_version
+      - event_id
+      - type
+      - origin
+      - occurred_at
+      - ambito
+      - entity_type
+      - entity_id
+      - entity_version
+      - correlation_id
+      - payload
+      - payload_hash
+      title: SobreFlujo
       type: object
     SobrePublicacion:
       additionalProperties: false

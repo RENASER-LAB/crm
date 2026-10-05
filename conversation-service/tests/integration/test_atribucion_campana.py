@@ -130,7 +130,7 @@ async def test_atribucion_alterada_no_se_acredita(almacen, cuenta):
     crm = CRMFalso()
     assert await Atribuciones(almacen, cliente(cuenta, crm)).una_vez()
     [t] = filas(almacen, "trabajo_integracion")
-    assert t["estado"] == "INTERVENCION" and t["resultado"]["reason"] == "atribucion_no_acreditada"
+    assert t["estado"] == "INTERVENCION" and t["resultado"]["reason"] == "evento_no_acreditado"
     assert crm.posts == []
 
 
