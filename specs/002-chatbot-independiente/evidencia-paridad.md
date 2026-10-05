@@ -21,28 +21,40 @@ En E1 se actualizó el runner a la conducta vigente de T022: la inscripción ya 
 humano y el worker se drena como en producción. Además, ahora se exige que la imagen QR llegue al
 canal fake como bytes PNG.
 
+## Ejecuciones del 2026-10-05 (cierre de huecos)
+
+| Id | Qué | Dónde | Resultado |
+| --- | --- | --- | --- |
+| E6 | Corte con la agenda real de Java en NUEVO: recordatorio, **entrada_evento con QR** (cabecera de imagen en bytes → medio privado → MetaFake) y **encuesta_post_evento** | `tools/ensayo_corte.py` → `.e2e-artifacts/corte-20261005T145155Z/resumen.json` | Todas las verificaciones APROBADO; `NUEVO_agenda_qr_y_encuesta`: 1 entrada con medio privado, 1 PNG en el canal, 1 encuesta; gateway de Java = 0 |
+| E7 | E1 ampliado con atribución de campaña: enlace `(c:…)` por webhook firmado → atribución HTTP → interesado; código desconocido; inscripción posterior atribuida | `tools/probar_integracion_crm.py` → `.e2e-artifacts/crm-http-01a10c93-8e5b-76d7-bd1b-ff949610de91/resumen.json` | 16 casos APROBADO (13 previos + 3) |
+| E8 | Recorridos por webhook firmado: menú de 5 eventos en **lista** y elección por `list_reply`; pausa (no responde ni inscribe, ni con botón viejo) y reanudación; dos personas y dos eventos en el mismo lote; reinicio del proceso a mitad de la inscripción | `tests/integration/test_paridad_recorridos.py` | 4 aprobadas |
+| E9 | Contrato de envíos: plantilla con cabecera de imagen (bytes→medio privado, reintento con QR redibujado = mismo resultado, sha alterado 422, SOMBRA sin copia, medio caducado rechaza sin canal), listas interactivas, ráfaga de agenda sin invalidarse | `tests/integration/test_api_envios.py`, `tests/contract/test_meta_cloud.py`, Java `SolicitudesEnvioIT` | Python 337/337; Java 511 + 295, 0 fallos |
+
+Hallazgo corregido por E6: varios envíos del CRM encolados seguidos a la misma persona se
+invalidaban entre sí (`revision_obsoleta`); solo salía el último. Ahora un envío del CRM avanza los
+del CRM ya en cola, como hace la bandeja; una entrada nueva de la persona sigue invalidándolos.
+
 ## Filas
 
 | ID | Estado | Evidencia en el recorrido nuevo | Qué falta |
 | --- | --- | --- | --- |
-| PAR-01 Webhook, firma, dedup | **ACREDITADO (local)** | E3 `tests/contract/test_webhook.py`: firma obligatoria antes de aceptar, lote duplicado, 1 MiB, sin ACK si falla el commit, duplicado dentro del lote. E1 y E2 entran por el webhook firmado del servicio. | Webhook real de Meta |
-| PAR-02 Registro, nombre, consentimiento, cierre | **PARCIAL** | E1: webhook → consentimiento presentado → INSCRIBIR por HTTP en el CRM → REGISTRADO, con 100 recuperaciones sin duplicar. E4 `ConversacionOperacionesIT`: caducada, consentimiento ajeno, días de otro evento → rechazo. | No se ejecutó «reinicio a mitad» del recorrido nuevo ni el cierre de registro por hora |
-| PAR-03 QR e invalidación | **PARCIAL** | E1: «Reenviar QR» confirma REGISTRADO, invalida el token anterior, y la imagen QR privada llega al canal fake como PNG (`/operaciones/{id}/entradas`). E4 `ConversacionOperacionesIT`: un QR reemplazado no se entrega (409), no-store. | **No acreditado** el QR que manda la agenda (`entrada_evento`, plantilla con cabecera de imagen): el contrato `SolicitudEnvio` no tiene ese tipo y en NUEVO falla visible (`no_traducible:plantilla_con_imagen_no_admitida`) |
-| PAR-04 Confirmar, cancelar, días, feedback | **PARCIAL** | E1: botones reales de confirmación, días y cancelación, con versión comercial creciente y acuse. | Feedback/encuesta no ejecutado en el recorrido nuevo |
-| PAR-05 Menú, ubicación, horario, respuestas | **NO ACREDITADO** | Solo a nivel de traducción (E4 `SolicitudesEnvioIT` par05: ids de botón y pin como segunda solicitud). En NUEVO el menú heredado de Java no atiende: el webhook es del servicio. | El contrato no tiene listas interactivas (`lista_interactiva_no_admitida`). Falta un recorrido de menú/ubicación/horario del bot nuevo |
-| PAR-06 Campaña, variante, evento, día | **NO ACREDITADO** | El feed `/publicaciones` publica entradas CAMPANA (E4 `PublicacionesConversacionIT`), pero eso es catálogo, no paridad. | El servicio no atiende el enlace `(c:…)` ni conserva la atribución de campaña. No se ejecutó |
-| PAR-07 Agenda, QR, encuesta, reprogramación | **PARCIAL** | E2: el recordatorio de agenda (`recordatorio_evento`) se envía en LEGADO/SOMBRA/PREPARADO/RETORNO por Java, y en NUEVO **solo** por el servicio (gateway de Java = 0). Clave estable: el reintento tras el diferido recibe el resultado guardado sin otro envío. | QR de agenda (hueco del contrato, ver PAR-03); encuesta y reprogramación no ejecutadas en el recorrido nuevo |
-| PAR-08 Inscripción abandonada | **ACREDITADO (local)** | E2: el recordatorio de inscripción a medias sale una vez por fase. Un pendiente creado en PREPARADO se recuerda en NUEVO por el servicio (drenaje), sin duplicado y con la ventana del nuevo dueño. | WhatsApp real |
-| PAR-09 Baja, consentimiento, ventana, plantillas, topes | **ACREDITADO (local)** | E4 `EmisorUnicoIT` (NUEVO): una baja da SUPRIMIDO en Java sin llamar al servicio. E3 `test_politica`, `test_api_envios`: baja, ventana cerrada, plantilla no aprobada o con variables distintas, tope y caducidad rechazan para todo origen. E2 SOMBRA: decisiones comparadas `despacharia` = lo que Java envió. | WhatsApp real |
-| PAR-10 Responder desde consola, historial, pendientes | **PARCIAL** | Por diseño, en NUEVO el servicio rechaza `MANUAL` desde el CRM: se responde desde la bandeja nueva. La bandeja pasó Maestro 3/3 (respuesta manual, historial, pendientes, ventana cerrada) con verificación en PostgreSQL: [evidencia-atencion.md](evidencia-atencion.md). | Responder desde la consola antigua en NUEVO no existe a propósito |
-| PAR-11 Pausa y separación persona/evento | **NO ACREDITADO** | Solo pruebas de política (`cuenta_pausada`) e invariantes (E3), no un recorrido. | Recorrido de pausa con webhook en el servicio, y varios eventos por persona |
-| PAR-12 Otros consumidores IA | **PRESERVADO** | E5: las rutas `/agent/*` no se tocaron en esta feature; 101 pruebas de los archivos de la matriz aprobadas sin proveedor externo. | — (no es paridad del recorrido nuevo, sino no-regresión) |
+| PAR-01 Webhook, firma, dedup | **ACREDITADO (local)** | E3 `test_webhook.py`; E1/E2/E6/E7/E8 entran por el webhook firmado. | Webhook real de Meta |
+| PAR-02 Registro, nombre, consentimiento, cierre | **ACREDITADO (local)** | E1: consentimiento → INSCRIBIR → REGISTRADO con 100 recuperaciones. E8: reinicio del proceso a mitad, una sola inscripción y un solo acuse. Cierre por hora: `_dias_abiertos` con `cierre_registro_min` publicado (`test_inscripcion_automatica.py`). | WhatsApp real |
+| PAR-03 QR e invalidación | **ACREDITADO (local)** | E1: «Reenviar QR» invalida el anterior y entrega el PNG privado. E6: la **entrada con QR de la agenda** sale en NUEVO por el servicio como plantilla con cabecera de imagen, sin URL. E9: integridad del PNG y caducidad del medio. | WhatsApp real |
+| PAR-04 Confirmar, cancelar, días, feedback | **PARCIAL** | E1: confirmación, días y cancelación con versión y acuse. E6: la encuesta sale en NUEVO por el servicio. | La respuesta a la encuesta (Flow `nfm_reply`) aún no llega al CRM en NUEVO (en curso) |
+| PAR-05 Menú, ubicación, horario, respuestas | **ACREDITADO (local) con una diferencia** | E9: el menú de lista de Java ya se traduce (antes `lista_interactiva_no_admitida`). E8: el bot nuevo muestra más de 3 eventos en lista y atiende la fila elegida. Horario y sede respondidos con DeepSeek real desde lo publicado (casos C001–C008, C077, C082 de [evidencia-calidad.md](evidencia-calidad.md)). | El bot nuevo da sede, dirección y enlace de Maps, no el pin de mapa |
+| PAR-06 Campaña, variante, evento, día | **ACREDITADO (local)** | E7: `(c:…)` por webhook firmado → atribución → interesado TIBIO con campaña/variante; código desconocido sin efecto; inscripción posterior atribuida. | Variante archivada y `renaser.campanas.bot=false` no ejecutados en el recorrido nuevo |
+| PAR-07 Agenda, QR, encuesta, reprogramación | **ACREDITADO (local)** | E2/E6: recordatorio, entrada con QR y encuesta solo por el servicio en NUEVO, sin duplicar tras el drenaje. Reprogramación = ELEGIR_DIAS (E1). | WhatsApp real |
+| PAR-08 Inscripción abandonada | **ACREDITADO (local)** | E2: recordatorio una vez por fase y drenaje PREPARADO→NUEVO. | WhatsApp real |
+| PAR-09 Baja, consentimiento, ventana, plantillas, topes | **ACREDITADO (local)** | E4 `EmisorUnicoIT`; E3 `test_politica`, `test_api_envios`; E2 SOMBRA. | WhatsApp real |
+| PAR-10 Responder desde consola, historial, pendientes | **ACREDITADO con diferencia de diseño** | Bandeja nueva: Maestro 3/3 con verificación en PostgreSQL ([evidencia-atencion.md](evidencia-atencion.md)). | En NUEVO la consola antigua no envía manuales: se responde desde la bandeja nueva |
+| PAR-11 Pausa y separación persona/evento | **ACREDITADO (local)** | E8: con la cuenta pausada el mensaje se guarda pero no hay respuesta ni operación, ni con un botón viejo; al reanudar responde. Dos personas y dos eventos en el mismo lote quedan separados (oferta y nombre de cada una). | WhatsApp real |
+| PAR-12 Otros consumidores IA | **PRESERVADO** | E5: rutas `/agent/*` sin cambios. | — |
 
 ## Resumen
 
-- Acreditadas en local: PAR-01, PAR-08 y PAR-09. PAR-12 preservada.
-- Parciales: PAR-02, PAR-03, PAR-04 y PAR-07.
-- No acreditadas: PAR-05, PAR-06 y PAR-11. PAR-10 pasó a parcial tras el Maestro de la bandeja.
-- Huecos de contrato que bloquean paridad: plantilla con imagen (QR de agenda), listas
-  interactivas y atribución de campaña.
+- Acreditadas en local: PAR-01, 02, 03, 05 (sin pin), 06, 07, 08, 09, 10 (por la bandeja nueva) y 11.
+  PAR-12 preservada.
+- Parcial: PAR-04 (respuesta de la encuesta vía Flow).
+- Los huecos de contrato del 2 oct (plantilla con imagen, listas, atribución de campaña) quedaron cerrados.
 - Ninguna fila acredita WhatsApp real: todo usa el gateway fake de Java y MetaFake de Python.
