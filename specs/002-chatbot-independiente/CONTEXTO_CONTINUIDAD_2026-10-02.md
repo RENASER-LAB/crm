@@ -2,7 +2,7 @@
 
 > ## ⚠️ Actualización de cierre: 2026-10-02, 17:25 Lima
 >
-> **Esta sección reemplaza el estado descrito más abajo** (que es el corte de las 15:26).
+> **Vigente desde el 05/10: ver [CONTINUAR.md](CONTINUAR.md).** Esta sección reemplaza el estado descrito más abajo (que es el corte de las 15:26).
 > Ricardo autorizó retomar («continúa y termina lo que falta»). Resultado: **53/55 tareas con
 > evidencia** (`tasks.md`, sección «Estado al cierre»). Todo local, datos ficticios y canales falsos.
 > Única llamada externa: evaluación con DeepSeek real autorizada por Ricardo (94 % útil y correcto,
