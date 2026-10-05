@@ -127,6 +127,18 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 
 **Backlog.** Evaluar la precisión con landings reales en LangSmith: un dataset con las landings de RENASER WEEK (la verde con incongruencias y la «Hero negro»), cuántos hallazgos útiles encuentra, cuántos descarta el guardarraíl y cuánto acierta el mapeo. Afinar el prompt solo si falla ahí.
 
+## 2026-10-05 — Chatbot independiente: paridad cerrada y expediente de piloto (spec 002)
+
+**Avance.** T049 y T055 cerradas en la rama `new-chatbot` (55/55). Se cerraron los cuatro huecos que impedían que el servicio nuevo reemplazara al bot de Java. (1) **Entrada con QR de la agenda**: plantilla con `header_image`; el PNG viaja en bytes con su sha256 y el servicio lo guarda como medio privado (migración 014), nunca como URL. (2) **Listas interactivas** en el contrato; el bot nuevo usa una lista cuando hay más de 3 eventos. (3) **Atribución de campaña `(c:…)`** por `/atribuciones` (Python 015, Java V24). (4) **Respuestas de Flows** (encuesta y días) por `/flujos` (Python 016, Java V25).
+
+**Bug encontrado al ensayar.** Varios envíos del CRM seguidos a la misma persona (entrada, recordatorio, encuesta) se invalidaban entre sí por `revision_obsoleta` y solo salía el último. Ahora un envío del CRM avanza a los del CRM ya en cola, igual que la bandeja con los textos del mismo operador; una entrada nueva de la persona sigue invalidándolos.
+
+**Decisiones de Ricardo.** El piloto usa el número actual de eventos, con tope de IA de 10 USD/mes, Ricardo como único responsable y retención de 365 días. Además, **el piloto solo escribe a números del equipo**. Mientras el ruteo no tenga una lista de interlocutores autorizados, el número no pasa de SOMBRA.
+
+**Verificado.** Python 345 · Java 511 + 299 en PostgreSQL 15435 · conversation-ui 60 · crm-ui 399 · E1 18 casos (Python ↔ JAR real) · ensayo de corte de 5 fases 7/7, con la entrada QR y la encuesta en NUEVO. Todo local, con MetaFake, sin ningún mensaje real.
+
+**Backlog.** Lista de números del equipo en el ruteo por persona (requisito del piloto); pin de mapa en el bot nuevo (las publicaciones no llevan coordenadas); proveedor de transcripción de audio; conjunto de evaluación ciego.
+
 ---
 
 ## Cómo crece esta parte

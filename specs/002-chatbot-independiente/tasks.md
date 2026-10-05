@@ -108,7 +108,7 @@ Prueba independiente: shadow y ensayo de corte/retorno con canal falso. La prior
 - [x] T046 [US6] Implementar importación/exportación de historial autorizado, IDs/fechas/estados y checkpoint reanudable en `conversation-service/tools/migrar_historial.py`; comparar conteos y hashes sin copiar secretos. FR-027, FR-030.
 - [x] T047 [US6] Implementar despachador Meta real, acuses y conciliación de envíos INCIERTOS en `conversation-service/src/renaser_conversacion/infraestructura/meta.py`; completar auth de políticas/cambios/envíos del contrato en `api/integracion.py`. FR-013, FR-014, FR-028.
 - [x] T048 [US6] Preparar despliegue independiente, DNS/TLS de bandeja, base/backup y flag apagado en `deploy/conversation-compose.yaml` y `deploy/Caddyfile`; documentar fallo compartido si existe y no activar número. FR-002, FR-015, FR-028, FR-032.
-- [ ] T049 [US6] Ejecutar PAR-01–PAR-12, regresión de agente/UI/QR/escáner y confirmar contratos heredados en `specs/002-chatbot-independiente/evidencia-paridad.md`; no marcar paridad por mera existencia de tests. FR-007, FR-011, FR-012, FR-029, SC-002, SC-009.
+- [x] T049 [US6] Ejecutar PAR-01–PAR-12, regresión de agente/UI/QR/escáner y confirmar contratos heredados en `specs/002-chatbot-independiente/evidencia-paridad.md`; no marcar paridad por mera existencia de tests. FR-007, FR-011, FR-012, FR-029, SC-002, SC-009.
 - [x] T050 [US6] Escribir y ensayar congelación/drenaje, webhook/suscripciones, nuevo dueño, shadow y retorno sin doble emisor en `deploy/chatbot-corte-retorno.md`; registrar evidencia en `specs/002-chatbot-independiente/evidencia-migracion.md`. FR-027, FR-028, FR-029, SC-009.
 
 ## Phase 9: Validación transversal y cierre
@@ -119,7 +119,7 @@ Objetivo: demostrar objetivos antes de producción; no confundir preparación do
 - [x] T052 [P] Ejecutar carga 50 conversaciones/5 entradas por segundo/10 min y registrar p95 texto <=8 s/audio <=20 s, colas y tiempo proveedor en `conversation-service/tests/load/escenario.py` y `specs/002-chatbot-independiente/evidencia-carga.md`. FR-025, FR-032, SC-005.
 - [x] T053 Ensayar backup/restauración independiente RTO 60 min/RPO 15 min, fallos CRM/IA/canal y alertas en `deploy/chatbot-operacion.md` y `specs/002-chatbot-independiente/evidencia-recuperacion.md`. FR-002, FR-032, SC-007.
 - [x] T054 Ejecutar suites Java, UI, agente heredado y proyectos nuevos según `specs/002-chatbot-independiente/quickstart.md`; actualizar contratos/versiones/evidencias y `docs/bitacora.md`, dejando tareas no probadas abiertas. FR-029, FR-032, SC-009.
-- [ ] T055 Preparar expediente de piloto con número/cuenta autorizados, tarifas/presupuesto, responsables, política de datos y todas las evidencias en `specs/002-chatbot-independiente/piloto.md`; comprobar US1–US6 completas antes de cualquier corte real. FR-013, FR-014, FR-024, FR-026, FR-028, FR-030, FR-032, SC-008, SC-009.
+- [x] T055 Preparar expediente de piloto con número/cuenta autorizados, tarifas/presupuesto, responsables, política de datos y todas las evidencias en `specs/002-chatbot-independiente/piloto.md`; comprobar US1–US6 completas antes de cualquier corte real. FR-013, FR-014, FR-024, FR-026, FR-028, FR-030, FR-032, SC-008, SC-009.
 
 ## Dependencias y orden de ejecución
 
@@ -143,7 +143,20 @@ Primer incremento: T001–T016 (setup, fundación y US1) para demostrar conversa
 
 No ejecutar campañas, enviar mensajes reales, publicar una landing ni activar Meta por completar esta lista. Cada operación de piloto debe corresponder al alcance y configuración aprobados; el diseño se valida primero con dobles y datos ficticios.
 
-## Estado al cierre del 2026-10-02
+## Estado al cierre del 2026-10-05
+
+55/55 tareas con evidencia, todo en local con canales y modelo falsos (más la evaluación real con
+DeepSeek del 2 oct). Rama `new-chatbot`.
+
+| Tarea | Estado |
+| --- | --- |
+| T049 | PAR-01 a PAR-11 acreditadas en local y PAR-12 preservada (`evidencia-paridad.md`). Se cerraron los huecos de contrato: plantilla con cabecera de imagen (QR de agenda), listas interactivas, atribución de campaña `(c:…)` y respuestas de Flows (encuesta). Diferencias que quedan: sin pin de mapa en el bot nuevo y consola antigua sin manuales en NUEVO |
+| T055 | Expediente con las decisiones de Ricardo (`piloto.md`): número actual de eventos, 10 USD/mes, Ricardo responsable, retención 365 días y **piloto solo con el equipo**. Bloqueos externos antes de NUEVO: pago de Meta (131042), credenciales cargadas en el servidor, lista de números del equipo en el ruteo, privacidad |
+
+Suites finales: Python 345 · Java 511 unitarias + 299 de integración (PostgreSQL 15435) ·
+conversation-ui 60 · crm-ui 399 · E1 18 casos · ensayo de corte 7/7.
+
+## Estado al cierre del 2026-10-02 (histórico)
 
 53/55 tareas con evidencia. Las abiertas y por qué:
 
