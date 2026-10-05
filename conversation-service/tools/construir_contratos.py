@@ -25,12 +25,15 @@ IMPLEMENTADAS = {
     ("patch", "/v1/seguimientos/{id}"),
     ("get", "/v1/metricas"),
     ("post", "/v1/envios"),
+    ("post", "/api/integraciones/conversacion/v1/atribuciones"),
+    ("get", "/api/integraciones/conversacion/v1/atribuciones/{event_id}"),
 }
 MODELOS = [
     c.SolicitudEnvio,
     c.ResultadoEnvio,
     c.SobreIntegracion,
     c.CapturaCRM,
+    c.AtribucionCRM,
     c.ResolverIdentidad,
     c.IdentidadResuelta,
     c.SolicitudOperacion,
@@ -200,6 +203,8 @@ CONVERSACION = [
 CRM = [
     ("post", "/observaciones", "crm:capture", "SobreObservacion", "ResultadoAplicacion", "200", False),
     ("get", "/observaciones/{event_id}", "crm:capture:read", None, "ResultadoAplicacion", "200", False),
+    ("post", "/atribuciones", "crm:capture", "SobreAtribucion", "ResultadoAplicacion", "200", False),
+    ("get", "/atribuciones/{event_id}", "crm:capture:read", None, "ResultadoAplicacion", "200", False),
     ("post", "/identidades/resolver", "crm:identity", "ResolverIdentidad", "IdentidadResuelta", "200", False),
     ("get", "/registros", "crm:records:read", None, "RegistroCRM", "200", True),
     ("get", "/asistencias", "crm:attendance:read", None, "AsistenciaCRM", "200", True),
@@ -214,6 +219,7 @@ def construir():
     definitions = schemas()
     for nombre, payload in (
         ("SobreObservacion", "CapturaCRM"),
+        ("SobreAtribucion", "AtribucionCRM"),
         ("SobrePublicacion", "Publicacion"),
         ("SobrePolitica", "CambioPolitica"),
     ):
@@ -229,6 +235,11 @@ def construir():
         method, suffix, *rest = row
         ruta = "/api/integraciones/conversacion/v1" + suffix
         paths.setdefault(ruta, {})[method] = operation(method, ruta, *rest)
+    paths["/api/integraciones/conversacion/v1/atribuciones"]["post"]["description"] = (
+        "Enlace (c:<código>) de campaña con el que escribió el interlocutor (PAR-06). El CRM resuelve "
+        "campaña o variante y anota al interesado como lo hace el bot heredado; un código desconocido "
+        "devuelve RECHAZADO (codigo_desconocido) y no se reintenta."
+    )
     # Las lecturas de negocio requieren sujeto acreditado, no un contacto elegido libremente.
     for suffix in ("/registros", "/asistencias"):
         op = paths["/api/integraciones/conversacion/v1" + suffix]["get"]

@@ -1222,6 +1222,149 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/integraciones/conversacion/v1/atribuciones:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_atribuciones
+      x-implementation-status: implemented
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobreAtribucion'
+      description: Enlace (c:<código>) de campaña con el que escribió el interlocutor
+        (PAR-06). El CRM resuelve campaña o variante y anota al interesado como lo
+        hace el bot heredado; un código desconocido devuelve RECHAZADO (codigo_desconocido)
+        y no se reintenta.
+  /api/integraciones/conversacion/v1/atribuciones/{event_id}:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_atribuciones_event_id
+      x-implementation-status: implemented
+      x-required-scope: crm:capture:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
   /api/integraciones/conversacion/v1/identidades/resolver:
     post:
       operationId: post__api_integraciones_conversacion_v1_identidades_resolver
@@ -2372,6 +2515,34 @@ components:
       - evidencia
       - confianza
       title: CapturaCRM
+      type: object
+    AtribucionCRM:
+      additionalProperties: false
+      description: Enlace `(c:…)` con el que escribió el interlocutor; el CRM resuelve
+        campaña y variante.
+      properties:
+        subject_ref:
+          $ref: '#/components/schemas/SujetoCanal'
+        atribucion_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Atribucion Id
+          type: string
+        codigo:
+          pattern: ^[0-9a-hjkmnp-tv-z]{8}$
+          title: Codigo
+          type: string
+        canal:
+          title: Canal
+          type: string
+          enum:
+          - WHATSAPP
+      required:
+      - subject_ref
+      - atribucion_id
+      - codigo
+      - canal
+      title: AtribucionCRM
       type: object
     ResolverIdentidad:
       additionalProperties: false
@@ -3539,6 +3710,78 @@ components:
       - payload
       - payload_hash
       title: SobreObservacion
+      type: object
+    SobreAtribucion:
+      additionalProperties: false
+      properties:
+        schema_version:
+          title: Schema Version
+          type: integer
+          enum:
+          - 1
+        event_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Event Id
+          type: string
+        type:
+          maxLength: 4096
+          minLength: 1
+          title: Type
+          type: string
+        origin:
+          maxLength: 4096
+          minLength: 1
+          title: Origin
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        ambito:
+          maxLength: 4096
+          minLength: 1
+          title: Ambito
+          type: string
+        entity_type:
+          maxLength: 4096
+          minLength: 1
+          title: Entity Type
+          type: string
+        entity_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Entity Id
+          type: string
+        entity_version:
+          minimum: 1
+          title: Entity Version
+          type: integer
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+        payload:
+          $ref: '#/components/schemas/AtribucionCRM'
+        payload_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Payload Hash
+          type: string
+      required:
+      - schema_version
+      - event_id
+      - type
+      - origin
+      - occurred_at
+      - ambito
+      - entity_type
+      - entity_id
+      - entity_version
+      - correlation_id
+      - payload
+      - payload_hash
+      title: SobreAtribucion
       type: object
     SobrePublicacion:
       additionalProperties: false
