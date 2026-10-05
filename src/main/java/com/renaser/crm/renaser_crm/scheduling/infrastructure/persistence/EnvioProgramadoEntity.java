@@ -59,6 +59,10 @@ public class EnvioProgramadoEntity {
     @Column(name = "send_at", nullable = false)
     private Instant sendAt;
 
+    /** Hora planificada: diferir no la cambia; mover el día sí (V23). */
+    @Column(name = "momento_logico")
+    private Instant momentoLogico;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "estado", nullable = false)
     private EstadoEnvio estado = EstadoEnvio.PENDIENTE;
@@ -115,6 +119,7 @@ public class EnvioProgramadoEntity {
         this.plantilla = plantilla;
         this.offsetMin = offsetMin;
         this.sendAt = sendAt;
+        this.momentoLogico = sendAt;
         this.tarde = tarde;
     }
 
@@ -140,6 +145,11 @@ public class EnvioProgramadoEntity {
 
     public int getOffsetMin() {
         return offsetMin;
+    }
+
+    /** La hora planificada del envío, estable entre reintentos. */
+    public Instant getMomentoLogico() {
+        return momentoLogico != null ? momentoLogico : sendAt;
     }
 
     public Instant getSendAt() {
@@ -195,6 +205,7 @@ public class EnvioProgramadoEntity {
     /** La hora del día cambió: sale a la nueva hora, con el mismo desfase. */
     public void moverA(Instant nuevoSendAt) {
         this.sendAt = nuevoSendAt;
+        this.momentoLogico = nuevoSendAt;
     }
 
     /** Vuelve a la cola: el tier no alcanzaba hoy, no es un fallo del mensaje. */

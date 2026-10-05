@@ -1,0 +1,97 @@
+import asyncio
+import logging
+
+import httpx
+
+from renaser_conversacion.agentes.coordinador import Coordinador
+from renaser_conversacion.dominio.operaciones import HerramientasNegocio
+from renaser_conversacion.dominio.presupuesto import Presupuestos
+from renaser_conversacion.infraestructura.crm import ClienteCRM
+from renaser_conversacion.infraestructura.medios import (
+    CanalMediosFake,
+    CanalMediosMeta,
+    ProcesadorMedios,
+    almacen_privado_configurado,
+)
+from renaser_conversacion.infraestructura.meta import canal_configurado
+from renaser_conversacion.infraestructura.postgres import Almacen
+from renaser_conversacion.infraestructura.transcripcion import transcriptor_configurado
+from renaser_conversacion.settings import Settings
+from renaser_conversacion.workers.envios import Despachador
+from renaser_conversacion.workers.retencion import Retencion
+from renaser_conversacion.workers.sincronizacion import Sincronizacion
+from renaser_conversacion.workers.turnos import Turnos
+
+logger = logging.getLogger("renaser.worker")
+
+
+async def main():
+    settings = Settings()
+    if not settings.database_url.get_secret_value():
+        raise RuntimeError("Configure CONVERSATION_DATABASE_URL; no existe almacenamiento en RAM")
+    almacen = Almacen(settings)
+    almacen.abrir()
+    crm = ClienteCRM.configurado(settings)
+    herramientas = HerramientasNegocio(almacen, crm) if crm else None
+    sincronizacion = Sincronizacion(almacen, crm) if crm else None
+    presupuestos = Presupuestos(almacen)
+    turnos = Turnos(almacen, Coordinador(settings, presupuestos=presupuestos), herramientas)
+    # Sin STT configurado, cada audio se deriva a una persona («transcripcion_no_disponible»).
+    privado = almacen_privado_configurado(settings)
+    medios_http = None
+    if settings.channel_mode == "meta":
+        medios_http = httpx.AsyncClient(timeout=settings.meta_timeout_s)
+        canal_medios = CanalMediosMeta(
+            settings.meta_token.get_secret_value(), settings.meta_api_version, medios_http
+        )
+    else:
+        canal_medios = CanalMediosFake()
+    medios = ProcesadorMedios(
+        almacen,
+        canal_medios,
+        transcriptor_configurado(settings),
+        privado,
+        presupuestos,
+    )
+    retencion = Retencion(almacen, privado)
+    mantenimiento = 0.0
+    envios = Despachador(almacen, canal_configurado(settings))
+    try:
+        while True:
+            try:
+                if not await asyncio.to_thread(almacen.listo):
+                    raise RuntimeError("Migraciones pendientes")
+                ocupado = await medios.una_vez()
+                ocupado = await turnos.una_vez() or ocupado
+                if herramientas:
+                    ocupado = await herramientas.una_vez() or ocupado
+                if sincronizacion:
+                    ocupado = await sincronizacion.una_vez() or ocupado
+                ocupado = await asyncio.to_thread(envios.una_vez) or ocupado
+                if herramientas:
+                    ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado
+                reloj = asyncio.get_running_loop().time()
+                if reloj - mantenimiento > 60:
+                    mantenimiento = reloj
+                    await asyncio.to_thread(presupuestos.vencer_reservas)
+                    await asyncio.to_thread(medios.purgar_vencidos)
+                    await asyncio.to_thread(retencion.purgar_qr_vencidos)
+                    await asyncio.to_thread(retencion.purgar_retencion)
+                if not ocupado:
+                    await asyncio.sleep(0.2)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.warning("Worker detenido temporalmente; reintento sin efectos en memoria")
+                await asyncio.sleep(1)
+    finally:
+        if crm:
+            await crm.http.aclose()
+        if medios_http:
+            await medios_http.aclose()
+        almacen.cerrar()
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    asyncio.run(main())

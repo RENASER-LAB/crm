@@ -1,0 +1,188 @@
+from uuid import UUID
+
+
+class MetaFake:
+    """Canal de ensayo. Nunca llama a Meta ni utiliza un teléfono real."""
+
+    def __init__(self, fallar: bool = False):
+        self.fallar = fallar
+        self.enviados = {}
+        # Imágenes privadas recibidas por el canal de ensayo: bytes, nunca URL.
+        self.imagenes = {}
+
+    def enviar(self, envio: dict) -> str:
+        if self.fallar:
+            raise TimeoutError("Resultado externo desconocido")
+        provider_id = f"fake-{UUID(str(envio['id']))}"
+        if envio["contenido"].get("type") == "image":
+            medio = envio.get("medio") or {}
+            if (
+                {"link", "url"} & set(envio["contenido"])
+                or str(medio.get("id")) != str(envio["contenido"].get("private_media_id"))
+                or not medio.get("contenido")
+            ):
+                raise ValueError("Imagen sin medio privado resuelto")
+            self.imagenes[provider_id] = medio
+        self.enviados[provider_id] = envio["contenido"]
+        return provider_id
+
+
+class RechazoCanal(Exception):
+    """Meta rechazó el mensaje de forma definitiva: no salió y repetirlo no cambia el resultado."""
+
+    def __init__(self, motivo: str):
+        self.motivo = motivo
+        super().__init__(motivo)
+
+
+# Errores de Graph que significan «no se envió»; cualquier otro resultado se trata como incierto.
+RECHAZOS_DEFINITIVOS = {
+    131047: "ventana_24h_cerrada",
+    131026: "destinatario_no_disponible",
+    131051: "tipo_no_soportado",
+    132000: "plantilla_parametros",
+    132001: "plantilla_inexistente",
+    132005: "plantilla_texto_largo",
+    132007: "plantilla_politica",
+    132015: "plantilla_pausada",
+    132016: "plantilla_deshabilitada",
+    131049: "limite_marketing_meta",
+    131050: "destinatario_bloqueo_marketing",
+    100: "parametro_invalido",
+}
+
+
+def cuerpo_mensaje(envio: dict, media_id: str | None = None) -> dict:
+    """Traduce el contenido validado del contrato al cuerpo de Cloud API. Sin URLs de medios."""
+    contenido = envio["contenido"]
+    base = {
+        "messaging_product": "whatsapp",
+        "recipient_type": "individual",
+        "to": envio["interlocutor"],
+        # Meta devuelve este dato en cada acuse: permite conciliar un envío INCIERTO sin repetirlo.
+        "biz_opaque_callback_data": str(envio["id"]),
+    }
+    tipo = contenido["type"]
+    if tipo == "text":
+        return base | {"type": "text", "text": {"body": contenido["body"], "preview_url": False}}
+    if tipo == "template":
+        variables = contenido.get("variables") or {}
+        orden = sorted(variables, key=lambda k: (not k.isdigit(), int(k) if k.isdigit() else 0, k))
+        plantilla = {"name": contenido["name"], "language": {"code": contenido["language"]}}
+        if orden:
+            parametros = [
+                {"type": "text", "text": variables[k]} | ({} if k.isdigit() else {"parameter_name": k})
+                for k in orden
+            ]
+            plantilla["components"] = [{"type": "body", "parameters": parametros}]
+        return base | {"type": "template", "template": plantilla}
+    if tipo == "image":
+        if not media_id:
+            raise ValueError("Imagen sin medio subido")
+        imagen = {"id": media_id} | ({"caption": contenido["caption"]} if contenido.get("caption") else {})
+        return base | {"type": "image", "image": imagen}
+    if tipo == "location":
+        campos = ("latitude", "longitude", "name", "address")
+        return base | {"type": "location", "location": {k: contenido[k] for k in campos}}
+    if tipo == "interactive":
+        botones = [
+            {"type": "reply", "reply": {"id": b["id"], "title": b["title"]}} for b in contenido["buttons"]
+        ]
+        return base | {
+            "type": "interactive",
+            "interactive": {
+                "type": "button",
+                "body": {"text": contenido["body"]},
+                "action": {"buttons": botones},
+            },
+        }
+    raise ValueError("Tipo de contenido no soportado")
+
+
+class MetaCloud:
+    """Canal real de WhatsApp Cloud API. Sólo se construye con channel_mode=meta y token explícito.
+
+    Respeta el contrato del despachador: devuelve el wamid si Meta aceptó; lanza RechazoCanal si
+    Meta respondió que no lo enviará; cualquier otra falla (timeout, 5xx, respuesta rara) sube como
+    excepción y el envío queda INCIERTO, sin reintento ciego. Las imágenes se suben como bytes
+    privados (`/media`) y se envían por id; nunca por enlace público.
+    """
+
+    def __init__(self, token: str, version: str, http, timeout_s: float = 10):
+        import re
+
+        if not token or not re.fullmatch(r"v\d{1,3}\.\d", version or ""):
+            raise ValueError("Canal Meta sin token o versión de API")
+        self.token, self.version, self.http, self.timeout = token, version, http, timeout_s
+
+    def _url(self, phone_number_id: str, recurso: str) -> str:
+        if not phone_number_id.isdigit():
+            raise ValueError("phone_number_id inválido")
+        return f"https://graph.facebook.com/{self.version}/{phone_number_id}/{recurso}"
+
+    def _revisar(self, respuesta) -> dict:
+        try:
+            datos = respuesta.json()
+        except ValueError:
+            datos = {}
+        if respuesta.status_code in (400, 403, 404) and isinstance(datos.get("error"), dict):
+            codigo = datos["error"].get("code")
+            if codigo in RECHAZOS_DEFINITIVOS:
+                raise RechazoCanal(RECHAZOS_DEFINITIVOS[codigo])
+        if respuesta.status_code != 200:
+            raise RuntimeError(f"Respuesta de canal no concluyente: HTTP {respuesta.status_code}")
+        return datos
+
+    def _subir(self, phone_number_id: str, medio: dict) -> str:
+        respuesta = self.http.post(
+            self._url(phone_number_id, "media"),
+            headers={"Authorization": f"Bearer {self.token}"},
+            data={"messaging_product": "whatsapp", "type": medio["mime"]},
+            files={"file": ("entrada.png", medio["contenido"], medio["mime"])},
+            timeout=self.timeout,
+        )
+        media_id = self._revisar(respuesta).get("id")
+        if not media_id:
+            raise RuntimeError("Subida de medio sin id")
+        return media_id
+
+    def enviar(self, envio: dict) -> str:
+        phone_number_id = envio["cuenta_externa"]
+        media_id = None
+        if envio["contenido"].get("type") == "image":
+            medio = envio.get("medio") or {}
+            if str(medio.get("id")) != str(envio["contenido"].get("private_media_id")) or not medio.get(
+                "contenido"
+            ):
+                raise RechazoCanal("medio_no_disponible")
+            # Si la subida falla aún no se envió nada: el error es definitivo para este intento.
+            try:
+                media_id = self._subir(phone_number_id, medio)
+            except RechazoCanal:
+                raise
+            except Exception as exc:
+                raise RechazoCanal("subida_medio_fallida") from exc
+        respuesta = self.http.post(
+            self._url(phone_number_id, "messages"),
+            headers={"Authorization": f"Bearer {self.token}"},
+            json=cuerpo_mensaje(envio, media_id),
+            timeout=self.timeout,
+        )
+        mensajes = self._revisar(respuesta).get("messages") or []
+        if not mensajes or not mensajes[0].get("id"):
+            raise RuntimeError("Meta aceptó sin devolver wamid")
+        return mensajes[0]["id"]
+
+
+def canal_configurado(settings):
+    """MetaFake salvo configuración explícita del canal real."""
+    if settings.channel_mode != "meta":
+        return MetaFake()
+    import httpx
+
+    return MetaCloud(
+        settings.meta_token.get_secret_value(),
+        settings.meta_api_version,
+        httpx.Client(),
+        settings.meta_timeout_s,
+    )

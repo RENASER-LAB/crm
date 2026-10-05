@@ -1,0 +1,80 @@
+# Servicio de conversaciones (spec 002) para una instancia propia. NO está desplegado.
+#
+# Arranca con el número sin migrar: la cuenta se crea en fase SOMBRA/LEGADO y el CRM sigue siendo
+# el único emisor hasta el corte descrito en deploy/chatbot-corte-retorno.md. Con
+# CONVERSATION_ENVIRONMENT=production el servicio se niega a arrancar con canal o modelo falsos,
+# así que no puede quedar «medio encendido» por error.
+#
+# Valores en un .env junto a este archivo (ver conversation.env.ejemplo). Nada de secretos aquí.
+name: renaser-conversation
+
+services:
+  conversation-db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: renaser_conversation
+      POSTGRES_USER: ${CONVERSATION_DB_USER}
+      POSTGRES_PASSWORD: ${CONVERSATION_DB_PASSWORD}
+    volumes:
+      - conversation_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${CONVERSATION_DB_USER} -d renaser_conversation"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # Sin `ports`: la base sólo es visible en la red interna.
+
+  conversation-migrar:
+    image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
+    command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.infraestructura.migraciones"]
+    environment: &entorno
+      CONVERSATION_DATABASE_URL: postgresql://${CONVERSATION_DB_USER}:${CONVERSATION_DB_PASSWORD}@conversation-db:5432/renaser_conversation
+      CONVERSATION_ENVIRONMENT: production
+      CONVERSATION_MODEL_MODE: ${CONVERSATION_MODEL_MODE:-disabled}
+      CONVERSATION_CHANNEL_MODE: ${CONVERSATION_CHANNEL_MODE:?el canal real es obligatorio en producción}
+      CONVERSATION_META_APP_SECRET: ${CONVERSATION_META_APP_SECRET}
+      CONVERSATION_SESSION_SECURE: "true"
+      CONVERSATION_CRM_BASE_URL: ${CONVERSATION_CRM_BASE_URL:-}
+      CONVERSATION_CRM_TOKEN: ${CONVERSATION_CRM_TOKEN:-}
+      CONVERSATION_CRM_CUENTAS: ${CONVERSATION_CRM_CUENTAS:-[]}
+    depends_on:
+      conversation-db:
+        condition: service_healthy
+    restart: "no"
+
+  conversation-api:
+    image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
+    restart: unless-stopped
+    environment: *entorno
+    depends_on:
+      conversation-migrar:
+        condition: service_completed_successfully
+
+  conversation-worker:
+    image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
+    command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.workers.main"]
+    restart: unless-stopped
+    environment: *entorno
+    depends_on:
+      conversation-migrar:
+        condition: service_completed_successfully
+
+  conversation-caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMINIO_BANDEJA: ${DOMINIO_BANDEJA}
+    volumes:
+      - ./conversation.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${BANDEJA_DIST:-../conversation-ui/dist/conversation-ui/browser}:/srv/bandeja:ro
+      - conversation_caddy_data:/data
+    depends_on:
+      - conversation-api
+
+volumes:
+  conversation_pgdata:
+  conversation_caddy_data:

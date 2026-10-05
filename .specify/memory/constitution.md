@@ -1,10 +1,14 @@
 <!--
 Sync Impact Report
-- Version: plantilla sin llenar → 1.0.0 (primera constitución en .specify/)
-- Principios: I–V vienen de docs/07-speckit.md (14/09/2026); VI y VII son nuevos.
-- Secciones añadidas: Restricciones del stack, Flujo de trabajo, Governance.
+- Version: 1.0.0 → 2.0.0 (enmienda mayor para el chatbot independiente autorizado el 2026-10-02).
+- Principios modificados: I precisa consentimiento por finalidad y evidencia disponible;
+  V distingue autoridades de negocio y conversación; VII permite atención automática acotada.
+- Secciones añadidas: VIII Independencia comprobada y migración con paridad.
 - Secciones retiradas: ninguna.
-- TODO: ninguno.
+- Stack corregido contra pom.xml; LangGraph se conserva en rutas heredadas y se excluye del nuevo bot.
+- Las especificaciones anteriores conservan su contexto histórico. La nueva separación aplica
+  únicamente a los números migrados mediante el procedimiento de corte.
+- TODO: ninguno. Retirar este informe de sincronización antes del commit de la enmienda.
 -->
 # RENASER CRM Constitution
 
@@ -12,9 +16,12 @@ Sync Impact Report
 
 ### I. Consentimiento previo
 
-Nadie recibe un mensaje sin haberlo aceptado de forma explícita. De cada aceptación se guardan la
-hora, la IP, el texto exacto aceptado y la versión de la política. Un registro sin su fila de
-consentimiento es un bug crítico, no un caso borde.
+Todo envío MUST tener una base de autorización verificable según su finalidad y las reglas del
+canal. Responder una consulta iniciada por una persona no concede permiso para campañas futuras
+ni para inscribirla. Una inscripción MUST conservar el consentimiento requerido por el trámite:
+fecha, texto aceptado, versión y origen; IP solo cuando se obtiene legítimamente en ese canal.
+No se inventa la IP del interlocutor de WhatsApp a partir de la IP de Meta.
+Un registro sin el consentimiento exigido por su flujo es un bug crítico.
 
 ### II. Baja irreversible
 
@@ -31,11 +38,19 @@ validar. Un QR es texto que cualquiera puede leer.
 El escáner valida la firma en el propio dispositivo y encola los escaneos. Depender de la red en
 la puerta es un defecto de diseño.
 
-### V. El CRM es la fuente de verdad
+### V. Autoridad explícita de negocio y conversación
 
-Las fechas, horas, sedes, textos y horarios de envío se configuran fuera del código y el CRM es
-quien manda. Ninguna landing, campaña ni mensaje MUST mostrar una fecha u hora que el evento del
-CRM no respalde. Lo que se escribe a mano en un HTML se valida contra el CRM antes de publicarse.
+El CRM MUST conservar la autoridad de contactos comerciales, eventos, campañas, inscripciones,
+asistencias, entradas y agenda de negocio. Fechas, sedes, textos y horarios se configuran fuera
+del código. Ninguna landing ni mensaje puede inventar condiciones que su fuente no respalde.
+Lo escrito a mano en una landing se valida contra el CRM antes de publicarse.
+
+Para un número migrado, el servicio de conversación MUST ser la autoridad de mensajes, historial,
+turnos, observaciones, toma humana y política de envío. Solo existe un despachador activo por
+número. El CRM solicita envíos a ese despachador; sus proyecciones no constituyen otra autoridad.
+Las publicaciones locales MUST conservar fuente, versión y vigencia. Datos vencidos no se
+presentan como confirmación actual. La integración se realiza por contratos, sin acceso directo
+del bot a las tablas del CRM.
 
 ### VI. No romper producción
 
@@ -46,22 +61,42 @@ CRM no respalde. Lo que se escribe a mano en un HTML se valida contra el CRM ant
 - Cada puerto externo (WhatsAppGateway, TicketSigner, almacenamiento de archivos, agente) tiene
   una implementación falsa activa en el perfil `dev`.
 
-### VII. La IA propone, una persona decide
+### VII. Autonomía acotada y ejecución verificable
 
-Ningún agente publica, envía ni cambia datos de producción por su cuenta. Lo que un agente detecta
-bloquea la acción hasta que una persona lo corrige o lo descarta, y el descarte queda en la
-auditoría con quién lo hizo y por qué. Si el agente no está disponible, la acción se permite con
-un aviso visible, pero nunca en silencio.
+La IA puede redactar respuestas conversacionales y extraer observaciones dentro del alcance
+aprobado. Código determinista MUST validar permisos, vigencia, control humano y reglas de canal
+antes de producir efectos. La IA no concede autorizaciones ni afirma resultados no confirmados.
+Inscribir, confirmar, cancelar o reenviar una entrada requiere petición válida, requisitos del
+flujo y confirmación de la autoridad CRM; marcar presencia mantiene su mecanismo de control.
+
+Publicar landings, cambiar conocimiento oficial o iniciar campañas sigue requiriendo la decisión
+humana prevista en su flujo. Un fallo de IA MUST derivar o usar un respaldo aprobado; no permite
+eludir validaciones deterministas. Las revisiones y descartes conservan actor y motivo.
+
+### VIII. Independencia comprobada y migración con paridad
+
+El nuevo bot MUST iniciar, guardar entradas, mantener historial y permitir atención humana sin
+CRM disponible. Fallar una integración no agota los recursos de atención. La independencia
+del proceso no se presenta como independencia del servidor si comparten infraestructura.
+Los cambios y sus pendientes MUST persistir juntos; recepción y aplicación deduplican y resuelven
+conflictos. No se promete entrega exactamente una vez a través de proveedores externos.
+Antes del corte MUST probarse la matriz de funciones existentes, reinicios, desconexión del CRM,
+recuperación, toma humana y retorno con un único emisor por número.
 
 ## Restricciones del stack
 
-- Backend: Java 21, Spring Boot, PostgreSQL con Flyway. Consola y landing en Angular. Agente en
-  `agent-service` (Python, LangGraph, DeepSeek) y trazas en LangSmith.
+- Backend existente: Java 25, Spring Boot 4.1.1, PostgreSQL con Flyway; versiones regidas por
+  `pom.xml`. Consola y landing en Angular, según `crm-ui/package.json`.
+- Agente heredado: `agent-service` (Python 3.12, FastAPI, LangGraph), conservando sus contratos.
+  El nuevo recorrido conversacional usa Python/FastAPI con persistencia propia y no depende de
+  LangGraph. PydanticAI es candidato sujeto a prueba de compatibilidad, costo y calidad.
+  Las rutas IA que consume el CRM no se eliminan por sustituir el chatbot.
 - Mensajería: WhatsApp Cloud API por HTTP directo, sin SDK de terceros.
 - Los identificadores nuevos son UUIDv7 (ordenables por tiempo). Los que ya existen como UUIDv4
   se quedan como están.
-- Cada endpoint nuevo o modificado se refleja en `contracts/openapi-crm.yaml` o
-  `contracts/openapi-agent.yaml` en el mismo cambio.
+- Cada endpoint nuevo o modificado se refleja en su OpenAPI de `contracts/` en el mismo cambio:
+  CRM, agente heredado o servicio de conversación. Durante diseño se mantiene el contrato
+  propuesto en `specs/<feature>/contracts/`, sin presentarlo como implementado.
 - Toda operación que toque a un asistente, un evento o una campaña es idempotente y deja rastro en
   una auditoría de solo inserción.
 - El código de dominio, los mensajes y la documentación se escriben en español.
@@ -70,8 +105,8 @@ un aviso visible, pero nunca en silencio.
 
 - Cada paquete tiene un único dueño: P1 canal y agenda, P2 dominio, P3 consola y landing,
   P4 agente.
-- Orden de Spec Kit: constitution → specify → plan → tasks → implement, una tarea a la vez y
-  revisada.
+- Orden de Spec Kit: constitution → specify → plan → tasks → analyze → implement → converge;
+  implementar incrementos verificables y registrar las tareas realmente terminadas.
 - No se publica si falla alguno de estos: `./mvnw verify`, `ng test` o `uv run pytest`.
 - Cada commit sigue Conventional Commits y va sin líneas de atribución.
 - Al cerrar cada sesión de agent-service se actualiza `docs/bitacora.md`.
@@ -84,4 +119,4 @@ principio, MINOR si agrega uno o lo amplía, PATCH si solo aclara la redacción.
 de un plan (`/speckit-plan`) se ejecuta el Constitution Check contra estos principios. Cualquier
 violación se justifica en la tabla de complejidad del plan o no entra.
 
-**Version**: 1.0.0 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-09-30
+**Version**: 2.0.0 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-10-02

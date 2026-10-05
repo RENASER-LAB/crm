@@ -1,0 +1,349 @@
+from contextlib import nullcontext
+from datetime import timedelta
+from uuid import uuid4
+
+from psycopg import errors
+from psycopg.types.json import Jsonb
+
+from renaser_conversacion.agentes.conocimiento import publicaciones
+from renaser_conversacion.agentes.coordinador import INSTRUCCIONES_VERSION
+from renaser_conversacion.dominio.contratos import CapturaCRM, SobreIntegracion, SujetoCanal
+from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
+from renaser_conversacion.infraestructura.medios import enriquecer_mensajes
+from renaser_conversacion.infraestructura.postgres import Almacen, bloquear_sujeto
+
+
+class Cola:
+    def __init__(self, almacen: Almacen):
+        self.almacen = almacen
+
+    def tomar(self) -> dict | None:
+        with self.almacen.conexion() as conn:
+            turno = conn.execute(
+                """SELECT c.*, i.interlocutor FROM conversacion c
+                JOIN identidad_canal i ON i.id=c.identidad_id
+                JOIN cuenta_canal a ON a.id=c.cuenta_id
+                WHERE c.ultima_entrada_secuencia>c.procesada_hasta AND c.atencion='AUTOMATICA'
+                AND NOT a.bot_pausado AND (c.lease_until IS NULL OR c.lease_until<now())
+                AND NOT EXISTS(SELECT 1 FROM supresion s
+                               WHERE s.ambito=c.ambito AND s.interlocutor=i.interlocutor)
+                AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
+                     AND m.direccion='ENTRANTE')<=now()-(%s * interval '1 second')
+                AND NOT EXISTS(SELECT 1 FROM medio md WHERE md.conversacion_id=c.id
+                               AND md.estado IN ('PENDIENTE','PROCESANDO'))
+                ORDER BY c.created_at FOR UPDATE OF c SKIP LOCKED LIMIT 1""",
+                (self.almacen.settings.burst_seconds,),
+            ).fetchone()
+            if not turno:
+                return None
+            token = uuid4()
+            conn.execute(
+                "UPDATE conversacion SET worker_token=%s,lease_until=now()+(%s * interval '1 second') "
+                "WHERE id=%s",
+                (token, self.almacen.settings.lease_seconds, turno["id"]),
+            )
+            turno["worker_token"] = token
+            turno["historial"] = list(
+                reversed(
+                    conn.execute(
+                        """SELECT * FROM mensaje WHERE conversacion_id=%s
+                AND secuencia<=%s ORDER BY secuencia DESC LIMIT 40""",
+                        (turno["id"], turno["ultima_entrada_secuencia"]),
+                    ).fetchall()
+                )
+            )
+            turno["entradas"] = conn.execute(
+                """SELECT * FROM mensaje WHERE conversacion_id=%s
+                AND secuencia>%s AND secuencia<=%s AND direccion='ENTRANTE' ORDER BY secuencia""",
+                (turno["id"], turno["procesada_hasta"], turno["ultima_entrada_secuencia"]),
+            ).fetchall()
+            # Audio transcrito entra como texto con su estado; adjuntos no procesables quedan marcados.
+            enriquecer_mensajes(conn, turno["historial"])
+            enriquecer_mensajes(conn, turno["entradas"])
+            turno["publicaciones"] = publicaciones(conn, turno["ambito"])
+            return turno
+
+    def completar(self, turno: dict, propuesta: Propuesta, modelo: str, consumo=None) -> bool:
+        with self.almacen.conexion() as conn:
+            # Orden compartido con ingreso/despacho: sujeto -> cuenta -> conversación -> envío.
+            bloquear_sujeto(conn, turno["ambito"], turno["interlocutor"])
+            conn.execute("SELECT id FROM cuenta_canal WHERE id=%s FOR UPDATE", (turno["cuenta_id"],))
+            actual = conn.execute(
+                "SELECT * FROM conversacion WHERE id=%s FOR UPDATE", (turno["id"],)
+            ).fetchone()
+            valido = (
+                actual["worker_token"] == turno["worker_token"]
+                and actual["revision"] == turno["revision"]
+                and actual["atencion"] == "AUTOMATICA"
+                and actual["lease_until"] > ahora()
+                and not conn.execute(
+                    "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s",
+                    (turno["ambito"], turno["interlocutor"]),
+                ).fetchone()
+            )
+            if not valido:
+                if actual["worker_token"] == turno["worker_token"]:
+                    conn.execute(
+                        "UPDATE conversacion SET worker_token=NULL,lease_until=NULL WHERE id=%s",
+                        (turno["id"],),
+                    )
+                return False
+            for dato in propuesta.datos:
+                mensaje = next(m for m in turno["entradas"] if m["texto"] == dato.evidencia)
+                oid = nuevo_id()
+                inserted = conn.execute(
+                    """INSERT INTO observacion(id,ambito,conversacion_id,mensaje_id,sujeto,
+                    campo,valor,evidencia,confianza) VALUES(%s,%s,%s,%s,'interlocutor',%s,%s,%s,%s)
+                    ON CONFLICT(mensaje_id,campo) DO NOTHING RETURNING id""",
+                    (
+                        oid,
+                        turno["ambito"],
+                        turno["id"],
+                        mensaje["id"],
+                        dato.campo,
+                        dato.valor,
+                        dato.evidencia,
+                        dato.confianza,
+                    ),
+                ).fetchone()
+                if inserted:
+                    sujeto = SujetoCanal(
+                        account_id=turno["cuenta_id"],
+                        conversation_id=turno["id"],
+                        interlocutor=turno["interlocutor"],
+                        message_id=mensaje["id"],
+                        provider_message_id=mensaje["provider_message_id"],
+                        occurred_at=mensaje["occurred_at"],
+                        evidence_hash=mensaje["payload_hash"],
+                    )
+                    payload = CapturaCRM(
+                        subject_ref=sujeto,
+                        observacion_id=oid,
+                        sujeto="interlocutor",
+                        campo=dato.campo,
+                        valor=dato.valor,
+                        evidencia=dato.evidencia,
+                        confianza=dato.confianza,
+                    ).model_dump(mode="json", exclude_none=True)
+                    sobre = SobreIntegracion(
+                        schema_version=1,
+                        event_id=nuevo_id(),
+                        type="observacion.captada",
+                        origin="conversation-service",
+                        occurred_at=ahora(),
+                        ambito=turno["ambito"],
+                        entity_type="observacion",
+                        entity_id=oid,
+                        entity_version=1,
+                        correlation_id=nuevo_id(),
+                        payload=payload,
+                        payload_hash=digest(payload),
+                    )
+                    ColaIntegracion(self.almacen).encolar(sobre, conn=conn)
+            mid, eid = nuevo_id(), nuevo_id()
+            secuencia = actual["secuencia"] + 1
+            revision = actual["revision"] + 1
+            # Solo la ruta determinista aporta botones; el modelo devuelve texto plano.
+            interactivo = getattr(propuesta, "contenido", None)
+            content = (
+                ADAPTADOR_CONTENIDO.validate_python(interactivo.model_dump(mode="json")).model_dump(
+                    mode="json"
+                )
+                if interactivo is not None
+                else {"type": "text", "body": propuesta.respuesta}
+            )
+            grant_id = nuevo_id()
+            conn.execute(
+                """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,
+                    finalidad,evidencia,valid_until)
+                VALUES(%s,%s,%s,%s,'SERVICIO',%s,%s)""",
+                (
+                    grant_id,
+                    turno["ambito"],
+                    turno["cuenta_id"],
+                    turno["interlocutor"],
+                    Jsonb(
+                        {
+                            "message_id": str(turno["entradas"][-1]["id"]),
+                            "origen": "WHATSAPP",
+                            "proposito": "respuesta_solicitada",
+                        }
+                    ),
+                    turno["ultima_entrada"] + timedelta(hours=24),
+                ),
+            )
+            conn.execute(
+                """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,tipo,texto,
+                contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'SALIENTE',%s,%s,%s,%s,%s)""",
+                (
+                    mid,
+                    turno["ambito"],
+                    turno["cuenta_id"],
+                    turno["id"],
+                    secuencia,
+                    content["type"],
+                    propuesta.respuesta,
+                    Jsonb(content),
+                    digest(content),
+                    ahora(),
+                ),
+            )
+            conn.execute(
+                """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
+                payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,derivacion)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,%s)""",
+                (
+                    eid,
+                    turno["ambito"],
+                    turno["cuenta_id"],
+                    turno["id"],
+                    mid,
+                    f"turno:{turno['id']}:{turno['ultima_entrada_secuencia']}",
+                    digest(content),
+                    Jsonb(content),
+                    Jsonb({"id": str(grant_id), "revision": 1}),
+                    revision,
+                    ahora() + timedelta(minutes=5),
+                    propuesta.derivar,
+                ),
+            )
+            conn.execute(
+                """INSERT INTO ejecucion_ia(id,ambito,conversacion_id,turno,modelo,
+                    config_version,fuentes,motivo,tokens,costo)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (
+                    nuevo_id(),
+                    turno["ambito"],
+                    turno["id"],
+                    turno["ultima_entrada_secuencia"],
+                    modelo,
+                    INSTRUCCIONES_VERSION,
+                    Jsonb(propuesta.fuentes),
+                    propuesta.motivo,
+                    # Sin consumo medido queda NULL: costo desconocido, no cero.
+                    consumo.tokens if consumo else None,
+                    consumo.costo if consumo else None,
+                ),
+            )
+            conn.execute(
+                """UPDATE conversacion SET secuencia=%s,revision=%s,procesada_hasta=%s,
+                worker_token=NULL,lease_until=NULL,atencion=%s WHERE id=%s""",
+                (
+                    secuencia,
+                    revision,
+                    turno["ultima_entrada_secuencia"],
+                    "PENDIENTE_HUMANO" if propuesta.derivar else "AUTOMATICA",
+                    turno["id"],
+                ),
+            )
+            return True
+
+
+class ColaIntegracion:
+    """Repositorio durable. Ningún callback remoto se ejecuta mientras mantiene locks SQL."""
+
+    TERMINALES = frozenset({"APLICADO", "RECHAZADO", "CONFLICTO", "INTERVENCION"})
+
+    def __init__(self, almacen: Almacen):
+        self.almacen = almacen
+
+    def encolar(self, sobre: SobreIntegracion, conn=None) -> dict:
+        huella = digest(sobre.model_dump(mode="json"))
+        with nullcontext(conn) if conn is not None else self.almacen.conexion() as tx:
+            try:
+                # Un savepoint permite informar conflicto sin dejar la transacción externa abortada.
+                with tx.transaction():
+                    nuevo = tx.execute(
+                        """INSERT INTO trabajo_integracion(id,ambito,event_id,origen,entity_type,
+                        entidad_id,secuencia,tipo,payload,payload_hash,envelope_hash,correlation_id,occurred_at)
+                        VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                        ON CONFLICT(ambito,event_id) DO NOTHING RETURNING *""",
+                        (
+                            nuevo_id(),
+                            sobre.ambito,
+                            sobre.event_id,
+                            sobre.origin,
+                            sobre.entity_type,
+                            sobre.entity_id,
+                            sobre.entity_version,
+                            sobre.type,
+                            Jsonb(sobre.payload),
+                            sobre.payload_hash,
+                            huella,
+                            sobre.correlation_id,
+                            sobre.occurred_at,
+                        ),
+                    ).fetchone()
+            except errors.UniqueViolation:
+                raise ErrorDominio(
+                    "version_conflictiva", "La entidad ya tiene otro evento para esa versión"
+                ) from None
+            if nuevo:
+                return nuevo
+            anterior = tx.execute(
+                "SELECT * FROM trabajo_integracion WHERE ambito=%s AND event_id=%s",
+                (sobre.ambito, sobre.event_id),
+            ).fetchone()
+            if anterior["envelope_hash"] != huella:
+                raise ErrorDominio("idempotencia_conflicto", "Mismo evento con contenido distinto")
+            return anterior
+
+    def tomar(self, tipo: str | None = None, origen: str | None = None) -> dict | None:
+        """Orden por entidad: una versión espera a que la anterior exista y sea terminal.
+
+        Un conflicto o rechazo terminal libera la versión siguiente; si no, la entidad quedaría
+        bloqueada para siempre. El filtro tipo/origen impide reenviar eventos ajenos (eco).
+        """
+        with self.almacen.conexion() as conn:
+            conn.execute("""UPDATE trabajo_integracion SET estado='PENDIENTE',worker_token=NULL,
+                lease_until=NULL,revision=revision+1 WHERE estado='PROCESANDO' AND lease_until<=now()""")
+            trabajo = conn.execute(
+                """SELECT t.* FROM trabajo_integracion t
+                WHERE t.estado='PENDIENTE' AND t.next_at<=now()
+                AND (%(tipo)s::text IS NULL OR t.tipo=%(tipo)s)
+                AND (%(origen)s::text IS NULL OR t.origen=%(origen)s)
+                AND NOT EXISTS(SELECT 1 FROM trabajo_integracion p WHERE p.ambito=t.ambito
+                  AND p.origen=t.origen AND p.entity_type=t.entity_type AND p.entidad_id=t.entidad_id
+                  AND p.secuencia<t.secuencia AND p.estado IN ('PENDIENTE','PROCESANDO'))
+                AND (t.secuencia=1 OR EXISTS(SELECT 1 FROM trabajo_integracion p WHERE p.ambito=t.ambito
+                  AND p.origen=t.origen AND p.entity_type=t.entity_type AND p.entidad_id=t.entidad_id
+                  AND p.secuencia=t.secuencia-1 AND p.estado NOT IN ('PENDIENTE','PROCESANDO')))
+                ORDER BY t.created_at FOR UPDATE OF t SKIP LOCKED LIMIT 1""",
+                {"tipo": tipo, "origen": origen},
+            ).fetchone()
+            if trabajo is None:
+                return None
+            token = uuid4()
+            return conn.execute(
+                """UPDATE trabajo_integracion SET estado='PROCESANDO',worker_token=%s,
+                lease_until=now()+(%s * interval '1 second'),intentos=intentos+1,revision=revision+1
+                WHERE id=%s RETURNING *""",
+                (token, self.almacen.settings.lease_seconds, trabajo["id"]),
+            ).fetchone()
+
+    def completar(self, trabajo: dict, estado: str, resultado: dict) -> bool:
+        if estado not in self.TERMINALES:
+            raise ValueError("Estado terminal de integración inválido")
+        with self.almacen.conexion() as conn:
+            actualizado = conn.execute(
+                """UPDATE trabajo_integracion SET estado=%s,resultado=%s,
+                worker_token=NULL,lease_until=NULL,revision=revision+1
+                WHERE id=%s AND worker_token=%s AND revision=%s AND estado='PROCESANDO'
+                  AND lease_until>now() RETURNING id""",
+                (estado, Jsonb(resultado), trabajo["id"], trabajo["worker_token"], trabajo["revision"]),
+            ).fetchone()
+            return actualizado is not None
+
+    def reintentar(self, trabajo: dict, demora_s: float) -> bool:
+        if not 0 <= demora_s <= 3600:
+            raise ValueError("Demora de reintento fuera de límite")
+        with self.almacen.conexion() as conn:
+            actualizado = conn.execute(
+                """UPDATE trabajo_integracion SET estado='PENDIENTE',worker_token=NULL,
+                lease_until=NULL,next_at=now()+(%s * interval '1 second'),revision=revision+1
+                WHERE id=%s AND worker_token=%s AND revision=%s AND estado='PROCESANDO'
+                  AND lease_until>now() RETURNING id""",
+                (demora_s, trabajo["id"], trabajo["worker_token"], trabajo["revision"]),
+            ).fetchone()
+            return actualizado is not None

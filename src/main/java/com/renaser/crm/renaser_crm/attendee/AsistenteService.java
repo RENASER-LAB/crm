@@ -122,6 +122,7 @@ public class AsistenteService {
         for (UUID dia : diasElegidos) {
             asegurarInscripcion(asistenteId, dia);
         }
+        encontrado.get().registrarCambioInscripcion(reloj.instant());
         auditoria.registrar(actor, Acciones.DIAS_ACTUALIZADOS, "ASISTENTE", asistenteId, null,
                 "dias=" + diasElegidos);
     }

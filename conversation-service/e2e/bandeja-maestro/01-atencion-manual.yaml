@@ -1,0 +1,59 @@
+url: ${BASE_URL}
+name: Bandeja Angular toma humana y mensaje manual persistido
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    css: '#login'
+- inputText: rosa-e2e
+- tapOn:
+    css: '#password'
+- inputText: solo-e2e-rosa-12345
+- tapOn:
+    css: '#ingresar'
+- extendedWaitUntil:
+    visible: Conversaciones
+    timeout: 10000
+- tapOn:
+    css: 'button[data-phone="51999999001"]'
+- extendedWaitUntil:
+    visible: Me llamo Rosa
+    timeout: 10000
+- tapOn:
+    css: '#tomar'
+- extendedWaitUntil:
+    visible: La conversación está a tu cargo.
+    timeout: 10000
+- tapOn:
+    css: '#draft'
+- inputText: Rosa, revisaremos tu registro desde el equipo de RENASER.
+- tapOn:
+    css: '#enviar'
+- extendedWaitUntil:
+    visible: Rosa, revisaremos tu registro desde el equipo de RENASER.
+    timeout: 15000
+- extendedWaitUntil:
+    visible: Necesito apoyo con mi registro, sigo aquí.
+    timeout: 15000
+- assertVisible: Aceptado por el canal
+- takeScreenshot: bandeja-manual-tomada
+- tapOn:
+    css: '#devolver'
+- extendedWaitUntil:
+    visible: La conversación volvió al bot.
+    timeout: 10000
+- tapOn:
+    css: '#tomar'
+- extendedWaitUntil:
+    visible: La conversación está a tu cargo.
+    timeout: 10000
+- tapOn:
+    css: '#cerrar'
+- extendedWaitUntil:
+    visible: Conversación cerrada.
+    timeout: 10000
+- takeScreenshot: bandeja-conversacion-cerrada
+- tapOn: Cerrar sesión
+- extendedWaitUntil:
+    visible: Ingresar a atención
+    timeout: 10000

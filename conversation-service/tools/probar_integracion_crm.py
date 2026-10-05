@@ -1,0 +1,571 @@
+"""Contrato Python -> HTTP Java -> PostgreSQL ficticio del puerto 15435."""
+
+import asyncio
+import hashlib
+import hmac
+import json
+import os
+import socket
+import subprocess
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import httpx
+import psycopg
+from fastapi.testclient import TestClient
+from psycopg import sql
+from psycopg.types.json import Jsonb
+from pydantic import SecretStr
+
+from renaser_conversacion.agentes.coordinador import Coordinador
+from renaser_conversacion.api.app import crear_app
+from renaser_conversacion.dominio.contratos import ResolverIdentidad, SolicitudOperacion, SujetoCanal
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.operaciones import HerramientasNegocio
+from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.infraestructura.crm import ClienteCRM
+from renaser_conversacion.infraestructura.meta import MetaFake
+from renaser_conversacion.infraestructura.migraciones import aplicar
+from renaser_conversacion.infraestructura.postgres import Almacen
+from renaser_conversacion.settings import Settings
+from renaser_conversacion.workers.envios import Despachador
+from renaser_conversacion.workers.turnos import Turnos
+
+ROOT = Path(__file__).resolve().parents[2]
+DB = "postgresql://conversation_crm:solo-desarrollo@127.0.0.1:15435/renaser_conversation_crm"
+TOKEN = "credencial-ficticia-integracion-http"
+BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation"
+
+
+async def probar_recorrido(base, cuenta, evento, dias):
+    """Webhook HMAC, consentimiento ofrecido por operador y cinco acciones con CRM HTTP real.
+
+    El catálogo aprobado es fixture local. El canal y el modelo son falsos; no acredita entrega
+    de imagen QR, publicación de catálogo desde el CRM ni el menú heredado.
+    """
+    settings = Settings(
+        _env_file=None,
+        environment="test",
+        database_url=SecretStr(BOT_DB),
+        database_schema="http_" + nuevo_id().hex,
+        burst_seconds=0,
+        crm_base_url=base,
+        crm_token=SecretStr(TOKEN),
+        crm_cuentas=frozenset({cuenta}),
+        crm_permitir_http_local=True,
+    )
+    aplicar(settings)
+    store = Almacen(settings)
+    store.abrir()
+    try:
+        with store.conexion() as con:
+            con.execute(
+                "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,'7711','NUEVO')",
+                (cuenta, "renaser-http-ficticio"),
+            )
+        Autenticacion(store).alta_operador(
+            "renaser-http-ficticio",
+            "operador-http",
+            "solo-prueba-12345678",
+            ["chat:read", "chat:assign", "chat:send"],
+            [cuenta],
+        )
+        async with ClienteCRM.configurado(settings) as crm:
+            herramientas = HerramientasNegocio(store, crm)
+            turnos = Turnos(store, Coordinador(settings), herramientas)
+            canal = MetaFake()
+            envios = Despachador(store, canal)
+            with TestClient(crear_app(settings, store)) as api:
+                login = api.post(
+                    "/v1/sesion",
+                    json={
+                        "login": "operador-http",
+                        "password": "solo-prueba-12345678",
+                    },
+                )
+                assert login.status_code == 200
+                csrf = login.json()["csrf_token"]
+
+                def ingresar(texto, boton=None):
+                    mensaje = {
+                        "id": "wamid.recorrido-ficticio." + str(nuevo_id()),
+                        "from": "51999999041",
+                        "timestamp": str(int(ahora().timestamp())),
+                        "type": "interactive" if boton else "text",
+                    }
+                    if boton:
+                        mensaje["interactive"] = {
+                            "type": "button_reply",
+                            "button_reply": {
+                                "id": boton,
+                                "title": texto,
+                            },
+                        }
+                    else:
+                        mensaje["text"] = {"body": texto}
+                    raw = json.dumps(
+                        {
+                            "object": "whatsapp_business_account",
+                            "entry": [
+                                {
+                                    "changes": [
+                                        {
+                                            "field": "messages",
+                                            "value": {
+                                                "metadata": {"phone_number_id": "7711"},
+                                                "messages": [mensaje],
+                                            },
+                                        }
+                                    ],
+                                }
+                            ],
+                        }
+                    ).encode()
+                    firma = (
+                        "sha256="
+                        + hmac.new(
+                            settings.meta_app_secret.get_secret_value().encode(),
+                            raw,
+                            hashlib.sha256,
+                        ).hexdigest()
+                    )
+                    result = api.post(
+                        "/webhooks/whatsapp", content=raw, headers={"X-Hub-Signature-256": firma}
+                    )
+                    assert result.status_code == 200 and result.json()["aceptados"] == 1
+
+                def conversacion():
+                    with store.conexion() as con:
+                        return con.execute("SELECT * FROM conversacion").fetchone()
+
+                def comandar(action):
+                    c = conversacion()
+                    response = api.post(
+                        f"/v1/conversaciones/{c['id']}/atencion",
+                        json={"action": action, "expected_revision": c["revision"]},
+                        headers={"X-CSRF-Token": csrf, "Idempotency-Key": str(nuevo_id())},
+                    )
+                    assert response.status_code == 200, response.text
+                    return response.json()
+
+                ingresar("Me llamo Luis de ensayo")
+                assert await turnos.una_vez() and envios.una_vez()
+                pub = nuevo_id()
+                texto_consentimiento = "Autorizo mi inscripción ficticia y recordatorios de esta sesión."
+                with store.conexion() as con:
+                    contenido = {
+                        "type": "EVENTO",
+                        "palabras": ["evento"],
+                        "respuesta": "Encuentro ficticio",
+                        "facts": {
+                            "evento_id": str(evento),
+                            "dias": [str(dias[0])],
+                            "consentimiento": {"texto": texto_consentimiento, "version": "ensayo-v1"},
+                        },
+                    }
+                    con.execute(
+                        """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,
+                        published_at,valid_until,approved_by)
+                        VALUES(%s,%s,'fixture',%s,1,%s,%s,%s,'operador-http')""",
+                        (
+                            pub,
+                            "renaser-http-ficticio",
+                            str(evento),
+                            Jsonb(contenido),
+                            ahora(),
+                            ahora() + timedelta(hours=1),
+                        ),
+                    )
+                tomada = comandar("TOMAR")
+                cid = conversacion()["id"]
+                oferta = api.post(
+                    f"/v1/conversaciones/{cid}/mensajes",
+                    headers={"X-CSRF-Token": csrf, "Idempotency-Key": str(nuevo_id())},
+                    json={
+                        "request_id": str(nuevo_id()),
+                        "account_id": str(cuenta),
+                        "origin": "MANUAL",
+                        "subject_ref": tomada["subject_ref"],
+                        "authorization_ref": tomada["authorization_ref"],
+                        "valid_until": (ahora() + timedelta(minutes=5)).isoformat(),
+                        "correlation_id": str(nuevo_id()),
+                        "conversation_id": str(cid),
+                        "expected_revision": tomada["revision"],
+                        "content": {
+                            "type": "interactive",
+                            "body": texto_consentimiento,
+                            "buttons": [
+                                {
+                                    "id": f"inscribir:{pub}",
+                                    "title": "Acepto y me inscribo",
+                                }
+                            ],
+                        },
+                    },
+                )
+                assert oferta.status_code == 202, oferta.text
+                assert envios.una_vez()
+                assert comandar("DEVOLVER")["state"] == "AUTOMATICA"
+
+                async def operar(titulo, boton):
+                    ingresar(titulo, boton)
+                    assert await turnos.una_vez()
+                    with store.conexion() as con:
+                        solicitud = con.execute(
+                            "SELECT * FROM solicitud_negocio ORDER BY created_at DESC LIMIT 1"
+                        ).fetchone()
+                        assert solicitud["estado"] == "PENDIENTE"
+                        antes = con.execute(
+                            "SELECT texto FROM mensaje ORDER BY secuencia DESC LIMIT 1"
+                        ).fetchone()["texto"]
+                        assert "pendiente" in antes and "quedó" not in antes
+                    assert await herramientas.una_vez()
+                    with store.conexion() as con:
+                        resultado = con.execute(
+                            "SELECT resultado FROM solicitud_negocio WHERE id=%s",
+                            (solicitud["id"],),
+                        ).fetchone()["resultado"]
+                        assert resultado["estado"] == "APLICADA" and resultado["business_version"] >= 1
+                    # Como el worker: negocio, QR privado (T022: /operaciones/{id}/entradas), acuses y
+                    # envíos hasta quedar sin trabajo. El acuse solo sale con el QR ya resuelto.
+                    for _ in range(20):
+                        ocupado = await herramientas.una_vez()
+                        while envios.una_vez():
+                            ocupado = True
+                        ocupado = herramientas.notificar_una_vez() or ocupado
+                        while envios.una_vez():
+                            ocupado = True
+                        if not ocupado:
+                            break
+                    assert not herramientas.notificar_una_vez()
+                    return resultado
+
+                resultados = []
+                r = await operar("Acepto y me inscribo", f"inscribir:{pub}")
+                registro = r["crm_ids"]["registro_id"]
+                resultados.append(
+                    {
+                        "caso": "webhook, consentimiento presentado, inscripción HTTP y acuse",
+                        "estado": "APROBADO",
+                    }
+                )
+                # Desde T022 la inscripción ofrece botones para pedir la entrada (QR por
+                # /operaciones/{id}/entradas): ya no deriva a atención humana.
+                assert conversacion()["atencion"] == "AUTOMATICA"
+                with psycopg.connect(DB) as con:
+                    assert (
+                        con.execute("SELECT estado FROM crm.asistente WHERE id=%s", (registro,)).fetchone()[0]
+                        == "REGISTRADO"
+                    )
+                comandar("TOMAR")
+                comandar("DEVOLVER")
+                for titulo, boton, tipo in [
+                    (
+                        "Reenviar QR",
+                        f"qr:{registro}:{dias[0]}",
+                        "QR confirma REGISTRADO e invalida token anterior",
+                    ),
+                    ("Confirmo", f"confirmar:{registro}", "confirmación"),
+                    (
+                        "Elijo ambos días",
+                        f"dias:{registro}:" + ",".join(str(d) for d in dias),
+                        "selección de días",
+                    ),
+                    ("Cancelo", f"cancelar:{registro}", "cancelación"),
+                ]:
+                    previo = r["business_version"]
+                    r = await operar(titulo, boton)
+                    assert r["business_version"] > previo
+                    if boton.startswith("qr:"):
+                        # La imagen privada llegó al canal de ensayo como bytes PNG, nunca como URL.
+                        imagenes = [m.get("contenido") or b"" for m in canal.imagenes.values()]
+                        assert imagenes and all(bytes(i).startswith(b"\x89PNG\r\n\x1a\n") for i in imagenes)
+                        resultados.append(
+                            {"caso": "imagen QR privada entregada al canal fake", "estado": "APROBADO"}
+                        )
+                        with psycopg.connect(DB) as con:
+                            assert (
+                                con.execute(
+                                    "SELECT estado FROM crm.asistente WHERE id=%s",
+                                    (registro,),
+                                ).fetchone()[0]
+                                == "CONFIRMADO"
+                            )
+                            activos, invalidados = con.execute(
+                                """SELECT count(*) FILTER(WHERE invalidado_en IS NULL),
+                                count(*) FILTER(WHERE invalidado_en IS NOT NULL)
+                                FROM crm.ticket_checkin WHERE asistente_id=%s AND dia_evento_id=%s""",
+                                (registro, dias[0]),
+                            ).fetchone()
+                            assert activos == 1 and invalidados == 1
+                            assert (
+                                con.execute(
+                                    "SELECT invalidado_en FROM crm.ticket_checkin WHERE id=%s",
+                                    (r["crm_ids"]["ticket_id"],),
+                                ).fetchone()[0]
+                                is None
+                            )
+                    resultados.append(
+                        {"caso": "botón real, " + tipo + ", versión y acuse", "estado": "APROBADO"}
+                    )
+                    if conversacion()["atencion"] == "PENDIENTE_HUMANO":
+                        comandar("TOMAR")
+                        comandar("DEVOLVER")
+                with psycopg.connect(DB) as con:
+                    assert (
+                        con.execute(
+                            "SELECT count(*) FROM crm.ticket_checkin "
+                            "WHERE asistente_id=%s AND invalidado_en IS NULL",
+                            (registro,),
+                        ).fetchone()[0]
+                        == 0
+                    )
+                with store.conexion() as con:
+                    assert con.execute("SELECT count(*) n FROM solicitud_negocio").fetchone()["n"] == 5
+                    assert (
+                        con.execute("SELECT count(*) n FROM envio WHERE estado<>'ACEPTADO'").fetchone()["n"]
+                        == 0
+                    )
+                    assert (
+                        con.execute(
+                            "SELECT count(*) n FROM auditoria WHERE accion='operacion:acuse'"
+                        ).fetchone()["n"]
+                        == 5
+                    )
+                return resultados
+    finally:
+        store.cerrar()
+        with psycopg.connect(BOT_DB) as con:
+            con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
+
+
+async def probar(base, cuenta, evento, dias):
+    sujeto = SujetoCanal(
+        account_id=cuenta,
+        conversation_id=nuevo_id(),
+        message_id=nuevo_id(),
+        provider_message_id="wamid.ficticio." + str(nuevo_id()),
+        interlocutor="51999999040",
+        occurred_at=ahora(),
+        evidence_hash=digest("Sí, acepto inscribirme"),
+    )
+    resultados = []
+    async with ClienteCRM(base, SecretStr(TOKEN), frozenset({cuenta}), permitir_http_local=True) as crm:
+        inicial = SolicitudOperacion.model_validate(
+            {
+                "operation_id": nuevo_id(),
+                "subject_ref": sujeto,
+                "request_evidence": "Sí, acepto inscribirme",
+                "expires_at": ahora() + timedelta(minutes=5),
+                "correlation_id": nuevo_id(),
+                "operation": {
+                    "type": "INSCRIBIR",
+                    "nombre": "Rosa Ñañez de prueba",
+                    "evento_id": evento,
+                    "dias": [dias[0]],
+                    "consentimiento": {
+                        "texto": "Autorizo mi entrada y los recordatorios de esta sesión.",
+                        "version": "ensayo-http-v1",
+                        "occurred_at": sujeto.occurred_at,
+                        "origen": "WHATSAPP",
+                        "message_id": sujeto.message_id,
+                    },
+                },
+            }
+        )
+        actual = await crm.aplicar(inicial)
+        assert actual.estado == "APLICADA"
+        for _ in range(100):
+            assert await crm.aplicar(inicial) == actual
+        resultados.append({"caso": "inscripción y 100 recuperaciones", "estado": actual.estado})
+        identidad = await crm.resolver_identidad(ResolverIdentidad(subject_ref=sujeto, proposito="OPERACION"))
+        assert identidad.estado == "VINCULADA"
+        registro = actual.crm_ids["registro_id"]
+        operaciones = [
+            {"type": "CONFIRMAR_PARTICIPACION", "registro_id": registro},
+            {"type": "ELEGIR_DIAS", "registro_id": registro, "dias": dias},
+            {"type": "REENVIAR_QR", "registro_id": registro, "dia_id": dias[0]},
+            {"type": "CANCELAR_PARTICIPACION", "registro_id": registro},
+        ]
+        solicitudes = []
+        for op in operaciones:
+            solicitud = SolicitudOperacion.model_validate(
+                {
+                    "operation_id": nuevo_id(),
+                    "subject_ref": sujeto,
+                    "vinculo_id": identidad.vinculo_id,
+                    "expected_version": actual.business_version,
+                    "request_evidence": "Solicito " + op["type"],
+                    "expires_at": ahora() + timedelta(minutes=5),
+                    "correlation_id": nuevo_id(),
+                    "operation": op,
+                }
+            )
+            anterior = actual
+            actual = await crm.aplicar(solicitud)
+            assert actual.estado == "APLICADA" and actual.business_version > anterior.business_version
+            assert await crm.aplicar(solicitud) == actual
+            solicitudes.append(solicitud)
+            resultados.append({"caso": op["type"], "estado": actual.estado})
+        consulta = await crm.resolver_identidad(
+            ResolverIdentidad(subject_ref=sujeto, proposito="CONSULTAR_REGISTRO")
+        )
+        registros = await crm.registros(consulta, evento_id=evento, limit=1)
+        assert registros["items"][0].estado == "CANCELADO"
+        consulta_asistencia = await crm.resolver_identidad(
+            ResolverIdentidad(subject_ref=sujeto, proposito="CONSULTAR_ASISTENCIA")
+        )
+        primera = await crm.asistencias(consulta_asistencia, evento_id=evento, limit=1)
+        assert not primera["items"][0].presente and primera["next_cursor"]
+        segunda = await crm.asistencias(
+            consulta_asistencia, evento_id=evento, limit=1, cursor=primera["next_cursor"]
+        )
+        assert not segunda["items"][0].presente and segunda["next_cursor"] is None
+        assert primera["items"][0].dia_id != segunda["items"][0].dia_id
+        resultados.append(
+            {"caso": "lecturas autorizadas y paginación, sin marcar presencia", "estado": "APROBADO"}
+        )
+        alterada = inicial.model_copy(update={"request_evidence": "Contenido alterado"})
+        try:
+            await crm.aplicar(alterada)
+        except ErrorDominio as e:
+            assert e.status == 409
+        else:
+            raise AssertionError("No se rechazó el hash cambiado")
+        vieja = solicitudes[0].model_copy(update={"operation_id": nuevo_id()})
+        assert (await crm.aplicar(vieja)).estado == "CONFLICTO"
+        resultados.append({"caso": "hash alterado y versión desactualizada", "estado": "APROBADO"})
+    return resultados
+
+
+def main():
+    jar = ROOT / "target/renaser-crm-0.0.1-SNAPSHOT.jar"
+    if not jar.exists():
+        raise SystemExit("Primero compile el JAR local con ./mvnw -o -DskipTests package")
+    cuenta, evento, dias = nuevo_id(), nuevo_id(), [nuevo_id(), nuevo_id()]
+    salida = ROOT / "conversation-service/.e2e-artifacts" / ("crm-http-" + str(nuevo_id()))
+    salida.mkdir(parents=True)
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        puerto = sock.getsockname()[1]
+    permisos = [
+        {
+            "token_sha256": hashlib.sha256(TOKEN.encode()).hexdigest(),
+            "ambito": "renaser-http-ficticio",
+            "cuentas": [str(cuenta)],
+            "eventos": [str(evento)],
+            "scopes": [
+                "crm:identity",
+                "crm:operations",
+                "crm:operations:read",
+                "crm:records:read",
+                "crm:attendance:read",
+                "crm:tickets:read",
+            ],
+        }
+    ]
+    args = [
+        "java",
+        "-jar",
+        str(jar),
+        "--spring.profiles.active=dev",
+        "--server.address=127.0.0.1",
+        f"--server.port={puerto}",
+        "--spring.datasource.url=jdbc:postgresql://127.0.0.1:15435/renaser_conversation_crm?currentSchema=crm",
+        "--spring.datasource.username=conversation_crm",
+        "--spring.datasource.password=solo-desarrollo",
+        "--renaser.seed.enabled=false",
+        "--renaser.canal.proveedor=fake",
+        "--renaser.agente.modo=fake",
+        "--renaser.correo.habilitado=false",
+        "--spring.mail.host=127.0.0.1",
+        "--management.health.mail.enabled=false",
+        "--renaser.campanas.almacen=disco",
+        f"--renaser.campanas.disco-dir={salida / 'campanas'}",
+        "--renaser.ticket.dev-key-file=target/test-keys/ed25519.json",
+        "--renaser.noshow.cron=-",
+        "--renaser.plantillas.seguimiento-cron=-",
+        "--renaser.inscripcion-chat.recordatorio-cron=-",
+        "--renaser.agenda.envio-intervalo-ms=3600000",
+        "--renaser.agenda.inbox-intervalo-ms=3600000",
+        "--renaser.agenda.reaper-intervalo-ms=3600000",
+        "--renaser.conversacion.integracion.habilitada=true",
+        "--renaser.conversacion.integracion.credenciales=" + json.dumps(permisos),
+        "--logging.level.com.renaser.crm=INFO",
+    ]
+    proceso = None
+    with (salida / "java.log").open("w") as log:
+        try:
+            proceso = subprocess.Popen(
+                args,
+                cwd=ROOT,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                env={
+                    "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+                    "LANG": "C.UTF-8",
+                    "TZ": "America/Lima",
+                },
+            )
+            base = f"http://127.0.0.1:{puerto}"
+            inicio = time.monotonic()
+            while time.monotonic() - inicio < 60:
+                if proceso.poll() is not None:
+                    raise RuntimeError("Java terminó antes de estar listo; revise el log local")
+                try:
+                    if httpx.get(base + "/actuator/health", timeout=1).status_code == 200:
+                        break
+                except httpx.TransportError:
+                    pass
+                time.sleep(0.2)
+            else:
+                raise RuntimeError("Java no inició dentro del límite de ensayo")
+            with psycopg.connect(DB) as con:
+                con.execute(
+                    """INSERT INTO crm.evento (id, slug, nombre, sede, cierre_registro_min,
+                            tope_mensajes_dia, zona_horaria, creado_en, inscripcion_whatsapp, config_en_crm)
+                            VALUES (%s,%s,'Evento HTTP ficticio','Local de ensayo',
+                                    15,10,'America/Lima',now(),true,true)""",
+                    (evento, "ensayo-http-" + str(evento)),
+                )
+                for i, dia in enumerate(dias):
+                    con.execute(
+                        """INSERT INTO crm.dia_evento(id,evento_id,fecha,inicio,fin)
+                                 VALUES(%s,%s,%s,'09:00','18:00')""",
+                        (dia, evento, (datetime.now() + timedelta(days=3 + i)).date()),
+                    )
+            resultados = asyncio.run(probar(base, cuenta, evento, dias))
+            resultados.extend(asyncio.run(probar_recorrido(base, cuenta, evento, dias)))
+            resumen = {
+                "resultado": "APROBADO",
+                "casos": resultados,
+                "pid_java": proceso.pid,
+                "puerto_http": puerto,
+                "postgres": "127.0.0.1:15435",
+                "cuenta_ficticia": str(cuenta),
+                "evento_ficticio": str(evento),
+                "whatsapp": "fake",
+                "modelo": "fake",
+                "limites": [
+                    "Catálogo aprobado sembrado como fixture; no acredita sincronización ni menú heredado.",
+                    "Consentimiento presentado por operador mediante la API de conversación.",
+                    "Se verifica reemisión, invalidación de ticket y entrega de la imagen QR privada "
+                    "al canal fake (bytes PNG del CRM); no acredita entrega en WhatsApp real.",
+                ],
+            }
+            (salida / "resumen.json").write_text(json.dumps(resumen, ensure_ascii=False, indent=2) + "\n")
+            print(json.dumps(resumen, ensure_ascii=False, indent=2))
+            print("Evidencia local:", salida)
+        finally:
+            if proceso and proceso.poll() is None:
+                proceso.terminate()
+                try:
+                    proceso.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proceso.kill()
+                    proceso.wait(timeout=5)
+
+
+if __name__ == "__main__":
+    main()

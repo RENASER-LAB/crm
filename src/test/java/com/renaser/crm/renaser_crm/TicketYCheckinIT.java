@@ -196,7 +196,7 @@ class TicketYCheckinIT extends PruebaDeIntegracion {
     private void inscribir(Asistente asistente, DiaEvento dia) {
         jdbc.sql("insert into crm.inscripcion_dia (id, asistente_id, dia_evento_id, creado_en)"
                         + " values (?, ?, ?, ?)")
-                .params(UUID.randomUUID(), asistente.getId(), dia.getId(), reloj.instant())
+                .params(UUID.randomUUID(), asistente.getId(), dia.getId(), java.sql.Timestamp.from(reloj.instant()))
                 .update();
     }
 }

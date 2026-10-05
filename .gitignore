@@ -49,3 +49,6 @@ vault/eventos/demo-minutos.md
 
 # Imagen de muestra para la cabecera de qr_acceso. Es el QR de alguien: no se versiona.
 muestra-qr.png
+
+# caché de Angular CLI
+.angular/

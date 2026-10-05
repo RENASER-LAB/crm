@@ -30,10 +30,10 @@ import org.junit.jupiter.api.extension.ExtensionContext;
 @ExtendWith(PostgresDisponible.Condicion.class)
 public @interface PostgresDisponible {
 
-    String URL = System.getenv().getOrDefault(
+    String URL = BaseAislada.url() != null ? BaseAislada.url() : System.getenv().getOrDefault(
             "DATABASE_URL", "jdbc:postgresql://localhost:5434/renaser?currentSchema=crm");
-    String USUARIO = System.getenv().getOrDefault("DATABASE_USER", "crm_app");
-    String CLAVE = System.getenv().getOrDefault("DATABASE_PASSWORD", "crm_app");
+    String USUARIO = BaseAislada.url() != null ? "conversation_crm" : System.getenv().getOrDefault("DATABASE_USER", "crm_app");
+    String CLAVE = BaseAislada.url() != null ? "solo-desarrollo" : System.getenv().getOrDefault("DATABASE_PASSWORD", "crm_app");
 
     class Condicion implements ExecutionCondition {
 

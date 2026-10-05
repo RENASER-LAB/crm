@@ -1,0 +1,1121 @@
+"""Herramientas comerciales con evidencia guardada, botones explícitos y resultado durable."""
+
+import asyncio
+import re
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID, uuid4
+
+from psycopg.types.json import Jsonb
+from pydantic import ValidationError
+
+from renaser_conversacion.agentes.validadores import PATRONES, REFERENTE_AMBIGUO
+from renaser_conversacion.dominio.contratos import (
+    ContenidoInteractivo,
+    ResolverIdentidad,
+    ResultadoOperacion,
+    SolicitudOperacion,
+    SujetoCanal,
+)
+from renaser_conversacion.dominio.modelos import (
+    DatoCaptado,
+    ErrorDominio,
+    Propuesta,
+    ahora,
+    digest,
+    nuevo_id,
+)
+from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
+
+TIPOS_QR = ("REENVIAR_QR", "CONFIRMAR_PARTICIPACION")
+MAX_INTENTOS_QR = 5
+VIGENCIA_QR = timedelta(hours=24)
+# Solo intención explícita en primera persona; «inscribir a mi hermana» no activa la oferta.
+INTENCION_INSCRIPCION = re.compile(
+    r"\b(?:inscribirme|registrarme|apuntarme|quiero\s+inscribirme|quiero\s+participar)\b", re.IGNORECASE
+)
+NOMBRE_LITERAL = re.compile(r"^[^\W\d_]+(?:[ '-][^\W\d_]+){0,4}$")
+PEDIR_NOMBRE = "Con gusto te ayudo a inscribirte. ¿Cómo te llamas? Escríbelo así: Me llamo Nombre Apellido."
+SIN_EVENTOS = (
+    "En este momento no tengo una inscripción abierta por este medio. El equipo revisará tu consulta."
+)
+NO_DISPONIBLE = "Ese evento ya no admite inscripción por este medio. El equipo revisará tu consulta."
+LEYENDA_QR = "Tu entrada personal. Muéstrala en la puerta y no la compartas."
+
+
+class PropuestaInteractiva(Propuesta):
+    """Botones construidos por negocio con publicaciones aprobadas; nunca por el modelo."""
+
+    contenido: ContenidoInteractivo
+
+
+def _titulo(texto: str) -> str:
+    texto = " ".join(texto.split())
+    return texto if len(texto) <= 20 else texto[:19] + "…"
+
+
+def _instante(valor) -> datetime | None:
+    try:
+        momento = datetime.fromisoformat(str(valor))
+    except ValueError:
+        return None
+    return momento.astimezone(UTC) if momento.tzinfo else None
+
+
+def _dias_publicados(facts: dict) -> list[dict]:
+    """Admite días como UUID (campaña) u objetos publicados por el CRM con `dia_id`."""
+    dias = []
+    for numero, dia in enumerate(facts.get("dias") or [], 1):
+        bruto = dia.get("dia_id") if isinstance(dia, dict) else dia
+        try:
+            dia_id = str(UUID(str(bruto)))
+        except ValueError:
+            continue
+        etiqueta, inicio = f"Día {numero}", None
+        if isinstance(dia, dict):
+            try:
+                etiqueta = date.fromisoformat(str(dia.get("fecha"))).strftime("%d/%m")
+            except ValueError:
+                pass
+            inicio = _instante(dia.get("inicio_utc"))
+        dias.append({"id": dia_id, "etiqueta": etiqueta, "inicio": inicio})
+    return dias
+
+
+def _dias_abiertos(facts: dict, momento: datetime) -> list[dict]:
+    cierre = facts.get("cierre_registro_min")
+    cierre = cierre if isinstance(cierre, int) and cierre >= 0 else 0
+    return [
+        d
+        for d in _dias_publicados(facts)
+        if d["inicio"] is None or d["inicio"] - timedelta(minutes=cierre) > momento
+    ]
+
+
+def _inscribible(contenido: dict) -> dict | None:
+    """Datos aprobados para inscribir: evento, consentimiento versionado y canal habilitado."""
+    if not isinstance(contenido, dict) or contenido.get("type") != "EVENTO":
+        return None
+    facts = contenido.get("facts") or {}
+    consentimiento = facts.get("consentimiento") or {}
+    try:
+        evento_id = str(UUID(str(facts.get("evento_id"))))
+    except ValueError:
+        return None
+    if (
+        facts.get("inscripcion_whatsapp") is False
+        or not isinstance(consentimiento.get("texto"), str)
+        or not isinstance(consentimiento.get("version"), str)
+        or not consentimiento["texto"].strip()
+        or not consentimiento["version"].strip()
+    ):
+        return None
+    nombre = " ".join(str(facts.get("nombre") or contenido.get("respuesta") or "Evento").split())[:80]
+    return {
+        "evento_id": evento_id,
+        "nombre": nombre,
+        "consentimiento": {"texto": consentimiento["texto"], "version": consentimiento["version"]},
+        "facts": facts,
+    }
+
+
+def _vigencia(conn, ambito: str, publicacion_id, op) -> str | None:
+    """Revisa la última revisión de la entidad publicada: retirada, caducidad y datos aceptados."""
+    origen = conn.execute(
+        "SELECT fuente,entidad_externa FROM publicacion WHERE id=%s AND ambito=%s",
+        (publicacion_id, ambito),
+    ).fetchone()
+    if not origen:
+        return "catalogo_no_aprobado"
+    ultima = conn.execute(
+        """SELECT * FROM publicacion WHERE ambito=%s AND fuente=%s AND entidad_externa=%s
+        ORDER BY revision DESC LIMIT 1""",
+        (ambito, origen["fuente"], origen["entidad_externa"]),
+    ).fetchone()
+    momento = ahora()
+    if ultima["retirada"]:
+        return "publicacion_retirada"
+    if ultima["published_at"] > momento or ultima["valid_until"] is None or ultima["valid_until"] <= momento:
+        return "publicacion_vencida"
+    datos = _inscribible(ultima["contenido"])
+    if (
+        not datos
+        or datos["evento_id"] != str(op.evento_id)
+        or datos["consentimiento"] != {"texto": op.consentimiento.texto, "version": op.consentimiento.version}
+    ):
+        return "catalogo_cambiado"
+    abiertos = {d["id"] for d in _dias_abiertos(datos["facts"], momento)}
+    if not {str(d) for d in op.dias} <= abiertos:
+        return "dias_no_disponibles"
+    return None
+
+
+def _dias_del_boton(boton: str, facts: dict) -> list[str]:
+    partes = boton.split(":")
+    if len(partes) == 3:
+        return [str(UUID(partes[2]))]
+    return [d["id"] for d in _dias_abiertos(facts, ahora())]
+
+
+class HerramientasNegocio:
+    def __init__(self, almacen, crm):
+        self.almacen, self.crm = almacen, crm
+
+    @staticmethod
+    def _pendiente(s):
+        return ResultadoOperacion(
+            operation_id=s.operation_id,
+            request_hash=digest(s.model_dump(mode="json", exclude_none=True)),
+            estado="PENDIENTE",
+            as_of=ahora(),
+        )
+
+    def solicitar(
+        self, s: SolicitudOperacion, publicacion_id: UUID | None = None, turno: dict | None = None
+    ) -> ResultadoOperacion:
+        # Validar incluso objetos construidos con model_copy: no es un escape del contrato.
+        s = SolicitudOperacion.model_validate(s.model_dump(mode="json"))
+        payload = s.model_dump(mode="json", exclude_none=True)
+        hash_peticion = digest(payload)
+        sujeto = s.subject_ref
+        with self.almacen.conexion() as conn:
+            fuente = conn.execute(
+                """SELECT m.*,i.interlocutor FROM mensaje m
+                JOIN conversacion c ON c.id=m.conversacion_id
+                JOIN identidad_canal i ON i.id=c.identidad_id
+                WHERE m.id=%s AND m.cuenta_id=%s AND m.conversacion_id=%s AND m.direccion='ENTRANTE'""",
+                (sujeto.message_id, sujeto.account_id, sujeto.conversation_id),
+            ).fetchone()
+            if not fuente or any(
+                fuente[k] != v
+                for k, v in {
+                    "interlocutor": sujeto.interlocutor,
+                    "provider_message_id": sujeto.provider_message_id,
+                    "occurred_at": sujeto.occurred_at,
+                    "payload_hash": sujeto.evidence_hash,
+                    "texto": s.request_evidence,
+                }.items()
+            ):
+                raise ErrorDominio(
+                    "solicitud_sin_evidencia", "La petición no coincide con un mensaje guardado", 422
+                )
+            ambito = fuente["ambito"]
+            bloquear_sujeto(conn, ambito, sujeto.interlocutor)
+            cuenta = conn.execute(
+                "SELECT * FROM cuenta_canal WHERE id=%s FOR UPDATE", (sujeto.account_id,)
+            ).fetchone()
+            actual = conn.execute(
+                "SELECT * FROM conversacion WHERE id=%s FOR UPDATE", (sujeto.conversation_id,)
+            ).fetchone()
+            if turno and (
+                actual["worker_token"] != turno["worker_token"]
+                or actual["revision"] != turno["revision"]
+                or actual["lease_until"] is None
+                or actual["lease_until"] <= ahora()
+            ):
+                raise ErrorDominio("turno_obsoleto", "El turno ya no puede solicitar acciones", 409)
+            if actual["atencion"] != "AUTOMATICA" or cuenta["bot_pausado"] or cuenta["fase"] != "NUEVO":
+                raise ErrorDominio(
+                    "accion_automatica_suspendida", "La conversación está en atención humana", 409
+                )
+            boton = fuente["contenido"].get("interactive", {}).get("button_reply", {}).get("id", "")
+            op = s.operation
+            permitidos = {
+                "CONFIRMAR_PARTICIPACION": lambda: f"confirmar:{op.registro_id}",
+                "CANCELAR_PARTICIPACION": lambda: f"cancelar:{op.registro_id}",
+                "ELEGIR_DIAS": lambda: f"dias:{op.registro_id}:" + ",".join(str(d) for d in op.dias),
+                "REENVIAR_QR": lambda: f"qr:{op.registro_id}:{op.dia_id}",
+                # «Acepto: todos» o un día concreto; el día viaja literal en el ID del botón.
+                "INSCRIBIR": lambda: (
+                    boton
+                    if boton in (f"inscribir:{publicacion_id}", f"inscribir:{publicacion_id}:{op.dias[0]}")
+                    else None
+                ),
+            }
+            if not boton or boton != permitidos[op.type]():
+                raise ErrorDominio(
+                    "confirmacion_requerida", "La acción exige una selección explícita del usuario", 422
+                )
+            if op.type == "INSCRIBIR":
+                # Se valida contra la revisión ofrecida (lo que vio la persona) y contra la última.
+                ofrecida = conn.execute(
+                    "SELECT contenido FROM publicacion WHERE id=%s AND ambito=%s", (publicacion_id, ambito)
+                ).fetchone()
+                datos = _inscribible(ofrecida["contenido"]) if ofrecida else None
+                if (
+                    not datos
+                    or datos["evento_id"] != str(op.evento_id)
+                    or sorted(_dias_del_boton(boton, datos["facts"])) != sorted(str(d) for d in op.dias)
+                    or datos["consentimiento"]
+                    != {"texto": op.consentimiento.texto, "version": op.consentimiento.version}
+                ):
+                    raise ErrorDominio(
+                        "catalogo_no_aprobado", "El registro requiere datos y consentimiento aprobados", 422
+                    )
+                motivo = _vigencia(conn, ambito, publicacion_id, op)
+                if motivo:
+                    raise ErrorDominio(motivo, "La publicación ya no admite esta inscripción", 422)
+                nombre = conn.execute(
+                    """SELECT o.valor FROM observacion o JOIN mensaje m ON m.id=o.mensaje_id
+                    WHERE o.conversacion_id=%s AND o.campo='nombre' AND m.secuencia<%s
+                    ORDER BY m.secuencia DESC LIMIT 1""",
+                    (sujeto.conversation_id, fuente["secuencia"]),
+                ).fetchone()
+                if (
+                    not nombre
+                    or nombre["valor"] != op.nombre
+                    or op.consentimiento.occurred_at != fuente["occurred_at"]
+                    or op.consentimiento.origen != "WHATSAPP"
+                ):
+                    raise ErrorDominio(
+                        "inscripcion_sin_evidencia", "Nombre o consentimiento sin evidencia literal", 422
+                    )
+                ofrecido = conn.execute(
+                    """SELECT contenido FROM mensaje WHERE conversacion_id=%s AND direccion='SALIENTE'
+                    AND secuencia<%s ORDER BY secuencia DESC LIMIT 20""",
+                    (sujeto.conversation_id, fuente["secuencia"]),
+                ).fetchall()
+                if not any(
+                    m["contenido"].get("type") == "interactive"
+                    and op.consentimiento.texto in m["contenido"].get("body", "")
+                    and any(b.get("id") == boton for b in m["contenido"].get("buttons", []))
+                    for m in ofrecido
+                ):
+                    raise ErrorDominio(
+                        "consentimiento_no_presentado",
+                        "Debe presentarse el consentimiento antes de aceptarlo",
+                        422,
+                    )
+            anterior = conn.execute(
+                "SELECT * FROM solicitud_negocio WHERE ambito=%s AND operation_id=%s",
+                (ambito, s.operation_id),
+            ).fetchone()
+            if anterior:
+                if anterior["payload_hash"] != hash_peticion:
+                    raise ErrorDominio("idempotencia_conflicto", "La operación ya tiene otro contenido", 409)
+                return (
+                    ResultadoOperacion.model_validate(anterior["resultado"])
+                    if anterior["resultado"]
+                    else self._pendiente(s)
+                )
+            utilizado = conn.execute(
+                """SELECT 1 FROM solicitud_negocio WHERE conversacion_id=%s
+                AND datos->'subject_ref'->>'message_id'=%s""",
+                (sujeto.conversation_id, str(sujeto.message_id)),
+            ).fetchone()
+            if utilizado:
+                raise ErrorDominio("mensaje_ya_utilizado", "El mensaje ya autoriza una operación", 409)
+            pendiente = self._pendiente(s)
+            conn.execute(
+                """INSERT INTO solicitud_negocio(id,ambito,operation_id,conversacion_id,tipo,datos,
+                autorizacion,expires_at,payload_hash,resultado) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                (
+                    nuevo_id(),
+                    ambito,
+                    s.operation_id,
+                    sujeto.conversation_id,
+                    op.type,
+                    Jsonb(payload),
+                    Jsonb(
+                        {
+                            "message_id": str(sujeto.message_id),
+                            "publicacion_id": str(publicacion_id) if publicacion_id else None,
+                        }
+                    ),
+                    s.expires_at,
+                    hash_peticion,
+                    Jsonb(pendiente.model_dump(mode="json", exclude_none=True)),
+                ),
+            )
+            return pendiente
+
+    @staticmethod
+    def _sujeto(turno, mensaje):
+        return SujetoCanal(
+            account_id=turno["cuenta_id"],
+            conversation_id=turno["id"],
+            interlocutor=turno["interlocutor"],
+            message_id=mensaje["id"],
+            provider_message_id=mensaje["provider_message_id"],
+            occurred_at=mensaje["occurred_at"],
+            evidence_hash=mensaje["payload_hash"],
+        )
+
+    def _peticion_guardada(self, sujeto):
+        with self.almacen.conexion() as conn:
+            row = conn.execute(
+                """SELECT datos FROM solicitud_negocio WHERE conversacion_id=%s
+                AND datos->'subject_ref'->>'message_id'=%s ORDER BY created_at LIMIT 1""",
+                (sujeto.conversation_id, str(sujeto.message_id)),
+            ).fetchone()
+        return SolicitudOperacion.model_validate(row["datos"]) if row else None
+
+    def _inscripcion(self, turno, mensaje, publicacion_id, boton):
+        with self.almacen.conexion() as conn:
+            ofrecida = conn.execute(
+                "SELECT contenido FROM publicacion WHERE id=%s AND ambito=%s",
+                (publicacion_id, turno["ambito"]),
+            ).fetchone()
+            nombre = conn.execute(
+                """SELECT o.valor FROM observacion o JOIN mensaje m ON m.id=o.mensaje_id
+                WHERE o.conversacion_id=%s AND o.campo='nombre' AND m.secuencia<%s
+                ORDER BY m.secuencia DESC LIMIT 1""",
+                (turno["id"], mensaje["secuencia"]),
+            ).fetchone()
+        datos = _inscribible(ofrecida["contenido"]) if ofrecida else None
+        if not datos or not nombre:
+            raise ErrorDominio(
+                "inscripcion_incompleta", "Faltan nombre o datos de inscripción aprobados", 422
+            )
+        dias = _dias_del_boton(boton, datos["facts"])
+        if not dias:
+            raise ErrorDominio("dias_no_disponibles", "No quedan días abiertos para inscribirse", 422)
+        return {
+            "type": "INSCRIBIR",
+            "nombre": nombre["valor"],
+            "evento_id": datos["evento_id"],
+            "dias": dias,
+            "consentimiento": datos["consentimiento"]
+            | {
+                "occurred_at": mensaje["occurred_at"],
+                "message_id": mensaje["id"],
+                "origen": "WHATSAPP",
+            },
+        }
+
+    async def _registro(self, sujeto, registro_id):
+        identidad = await self.crm.resolver_identidad(
+            ResolverIdentidad(subject_ref=sujeto, proposito="CONSULTAR_REGISTRO")
+        )
+        if identidad.estado != "VINCULADA":
+            raise ErrorDominio(
+                "identidad_no_vinculada", "No se encontró un registro verificado para este canal", 422
+            )
+        cursor = None
+        for _ in range(10):
+            pagina = await self.crm.registros(identidad, limit=100, cursor=cursor)
+            registro = next((r for r in pagina["items"] if r.registro_id == registro_id), None)
+            if registro:
+                operacion = await self.crm.resolver_identidad(
+                    ResolverIdentidad(subject_ref=sujeto, proposito="OPERACION")
+                )
+                if operacion.estado != "VINCULADA":
+                    raise ErrorDominio("identidad_no_vinculada", "No se pudo acreditar la operación", 422)
+                return operacion, registro
+            cursor = pagina["next_cursor"]
+            if not cursor:
+                break
+        raise ErrorDominio("registro_no_visible", "El registro no corresponde a este canal", 404)
+
+    @staticmethod
+    def _nombre_literal(entradas, permitir_suelto: bool) -> tuple[str, str] | None:
+        """Nombre declarado literalmente por el interlocutor; terceros o ambigüedad no cuentan."""
+        for entrada in reversed(entradas):
+            if entrada["tipo"] != "text":
+                continue
+            texto = entrada["texto"].strip()
+            match = PATRONES["nombre"].fullmatch(texto)
+            valor = match.group(1).strip() if match else (texto if permitir_suelto else "")
+            if (
+                valor
+                and len(valor) <= 80
+                and NOMBRE_LITERAL.fullmatch(valor)
+                # Tras pedir el nombre se admite «Rosa Pérez», pero no un saludo de una palabra.
+                and (match or len(valor.split()) >= 2)
+                and " y " not in f" {valor.lower()} "
+                and not REFERENTE_AMBIGUO.search(valor)
+            ):
+                return valor, entrada["texto"]
+        return None
+
+    @staticmethod
+    def _pidio_nombre(turno) -> bool:
+        salientes = [m for m in turno["historial"] if m["direccion"] == "SALIENTE"]
+        return bool(salientes) and salientes[-1]["texto"] == PEDIR_NOMBRE
+
+    def _quiere_inscribirse(self, turno) -> bool:
+        textos = [e["texto"] for e in turno["entradas"] if e["tipo"] == "text"]
+        if any(INTENCION_INSCRIPCION.search(t) and not REFERENTE_AMBIGUO.search(t) for t in textos):
+            return True
+        texto = " ".join(textos).lower()
+        for publicacion in turno["publicaciones"]:
+            datos = _inscribible(publicacion["contenido"])
+            slug = str(datos["facts"].get("slug") or "").lower() if datos else ""
+            # El enlace del evento lleva su slug; entrar por él equivale a pedir la inscripción.
+            if len(slug) >= 3 and slug in texto:
+                return True
+        return self._pidio_nombre(turno) and self._nombre_literal(turno["entradas"], True) is not None
+
+    def _ofrecer_inscripcion(self, turno, partes) -> Propuesta:
+        """Menú de evento/días y consentimiento con botones; aceptar exige pulsar uno de ellos."""
+        momento = ahora()
+        eventos = []
+        for publicacion in turno["publicaciones"]:
+            datos = _inscribible(publicacion["contenido"])
+            dias = _dias_abiertos(datos["facts"], momento) if datos else []
+            if datos and dias:
+                eventos.append((publicacion, datos, dias))
+        eventos.sort(key=lambda e: (e[1]["nombre"], str(e[0]["id"])))
+        if partes[0] == "evento":
+            if len(partes) != 2:
+                raise ValueError("Botón inválido")
+            elegido = str(UUID(partes[1]))
+            eventos = [e for e in eventos if str(e[0]["id"]) == elegido]
+            if not eventos:
+                return Propuesta(respuesta=NO_DISPONIBLE, derivar=True, motivo="publicacion_no_vigente")
+        else:
+            texto = " ".join(e["texto"] for e in turno["entradas"] if e["tipo"] == "text").lower()
+            por_slug = [
+                e
+                for e in eventos
+                if len(str(e[1]["facts"].get("slug") or "")) >= 3
+                and str(e[1]["facts"]["slug"]).lower() in texto
+            ]
+            eventos = por_slug if len(por_slug) == 1 else eventos
+        if not eventos:
+            return Propuesta(respuesta=SIN_EVENTOS, derivar=True, motivo="sin_evento_inscribible")
+        captados = []
+        with self.almacen.conexion() as conn:
+            observado = conn.execute(
+                """SELECT 1 FROM observacion WHERE conversacion_id=%s AND campo='nombre' LIMIT 1""",
+                (turno["id"],),
+            ).fetchone()
+        literal = self._nombre_literal(turno["entradas"], self._pidio_nombre(turno))
+        if literal:
+            captados = [DatoCaptado(campo="nombre", valor=literal[0], evidencia=literal[1])]
+        elif not observado:
+            return Propuesta(respuesta=PEDIR_NOMBRE, motivo="inscripcion_pide_nombre")
+        if len(eventos) > 1:
+            lineas = [
+                f"- {datos['nombre'][:60]}: {', '.join(d['etiqueta'] for d in dias[:6])}"
+                for _, datos, dias in eventos[:3]
+            ]
+            cuerpo = "¿En qué evento quieres inscribirte?\n" + "\n".join(lineas)
+            if len(eventos) > 3:
+                cuerpo += "\nHay más eventos; el equipo puede ayudarte con otros."
+            contenido = ContenidoInteractivo(
+                type="interactive",
+                body=cuerpo[:1024],
+                buttons=[
+                    {"id": f"evento:{p['id']}", "title": _titulo(datos["nombre"])}
+                    for p, datos, _ in eventos[:3]
+                ],
+            )
+            return PropuestaInteractiva(
+                respuesta=contenido.body, contenido=contenido, datos=captados, motivo="menu_inscripcion"
+            )
+        publicacion, datos, dias = eventos[0]
+        pid = publicacion["id"]
+        botones = [
+            {"id": f"inscribir:{pid}", "title": "Acepto e inscribo" if len(dias) == 1 else "Acepto: todos"}
+        ]
+        if len(dias) == 2:
+            botones += [
+                {"id": f"inscribir:{pid}:{d['id']}", "title": _titulo(f"Acepto: {d['etiqueta']}")}
+                for d in dias
+            ]
+        cuerpo = (
+            f"Inscripción: {datos['nombre']}\nFechas: {', '.join(d['etiqueta'] for d in dias)}\n\n"
+            f"{datos['consentimiento']['texto']}\n\n"
+            "Si estás de acuerdo, pulsa una opción para aceptar e inscribirte."
+        )
+        if len(dias) > 2:
+            cuerpo += " Podrás pedir cambios de días después."
+        if len(cuerpo) > 1024:
+            # Recortar el consentimiento cambiaría lo aceptado: mejor atención humana.
+            return Propuesta(
+                respuesta="Para inscribirte, el equipo te compartirá la autorización completa.",
+                derivar=True,
+                motivo="consentimiento_extenso",
+                datos=captados,
+            )
+        contenido = ContenidoInteractivo(type="interactive", body=cuerpo, buttons=botones)
+        return PropuestaInteractiva(
+            respuesta=cuerpo, contenido=contenido, datos=captados, motivo="oferta_consentimiento"
+        )
+
+    async def atender_turno(self, turno) -> Propuesta | None:
+        """Los botones del usuario autorizan; el modelo nunca elige una acción comercial."""
+        mensaje = turno["entradas"][-1]
+        boton = mensaje["contenido"].get("interactive", {}).get("button_reply", {}).get("id", "")
+        partes = boton.split(":")
+        ofrecer = partes[0] == "evento" or (not boton and self._quiere_inscribirse(turno))
+        if not ofrecer and partes[0] not in {"inscribir", "confirmar", "cancelar", "dias", "qr"}:
+            return None
+        if turno["cuenta_id"] not in self.crm.cuentas:
+            return Propuesta(
+                respuesta="Esta cuenta necesita revisión del equipo para tramitar la solicitud.",
+                derivar=True,
+                motivo="crm_cuenta_no_autorizada",
+            )
+        if ofrecer:
+            try:
+                return await asyncio.to_thread(self._ofrecer_inscripcion, turno, partes)
+            except (ValidationError, ValueError):
+                return Propuesta(
+                    respuesta="La selección no contiene los datos necesarios. El equipo revisará el caso.",
+                    derivar=True,
+                    motivo="seleccion_comercial_invalida",
+                )
+        try:
+            sujeto = self._sujeto(turno, mensaje)
+            s = await asyncio.to_thread(self._peticion_guardada, sujeto)
+            publicacion_id = None
+            if s is None:
+                if partes[0] == "inscribir" and len(partes) in (2, 3):
+                    publicacion_id = UUID(partes[1])
+                    op = await asyncio.to_thread(self._inscripcion, turno, mensaje, publicacion_id, boton)
+                    vinculo, version = None, None
+                else:
+                    if len(partes) not in (2, 3):
+                        raise ValueError("Botón inválido")
+                    registro_id = UUID(partes[1])
+                    async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
+                        identidad, registro = await self._registro(sujeto, registro_id)
+                    vinculo, version = identidad.vinculo_id, registro.business_version
+                    op = {
+                        "type": {
+                            "confirmar": "CONFIRMAR_PARTICIPACION",
+                            "cancelar": "CANCELAR_PARTICIPACION",
+                            "dias": "ELEGIR_DIAS",
+                            "qr": "REENVIAR_QR",
+                        }[partes[0]],
+                        "registro_id": registro_id,
+                    }
+                    if partes[0] == "dias" and len(partes) == 3:
+                        op["dias"] = [UUID(d) for d in partes[2].split(",")]
+                    elif partes[0] == "qr" and len(partes) == 3:
+                        op["dia_id"] = UUID(partes[2])
+                s = SolicitudOperacion(
+                    operation_id=nuevo_id(),
+                    subject_ref=sujeto,
+                    vinculo_id=vinculo,
+                    expected_version=version,
+                    operation=op,
+                    request_evidence=mensaje["texto"],
+                    expires_at=ahora() + timedelta(minutes=5),
+                    correlation_id=nuevo_id(),
+                )
+                await asyncio.to_thread(self.solicitar, s, publicacion_id, turno)
+            # Resultado pendiente nunca promete IDs, inscripción ni asistencia aplicada.
+            return Propuesta(
+                respuesta="Recibí tu solicitud. Está pendiente de la confirmación del CRM.",
+                motivo="solicitud_comercial_guardada",
+            )
+        except ErrorDominio as error:
+            return Propuesta(
+                respuesta="No pude confirmar esta solicitud. El equipo revisará el caso.",
+                derivar=True,
+                motivo=error.code,
+            )
+        except TimeoutError:
+            return Propuesta(
+                respuesta="No pude verificar el registro a tiempo. El equipo revisará el caso.",
+                derivar=True,
+                motivo="crm_temporal",
+            )
+        except (ValidationError, ValueError, KeyError):
+            return Propuesta(
+                respuesta="La selección no contiene los datos necesarios. El equipo revisará el caso.",
+                derivar=True,
+                motivo="seleccion_comercial_invalida",
+            )
+
+    def consultar(self, s: SolicitudOperacion) -> ResultadoOperacion:
+        with self.almacen.conexion() as conn:
+            row = conn.execute(
+                """SELECT n.* FROM solicitud_negocio n JOIN conversacion c ON c.id=n.conversacion_id
+                WHERE n.operation_id=%s AND n.conversacion_id=%s AND c.cuenta_id=%s""",
+                (s.operation_id, s.subject_ref.conversation_id, s.subject_ref.account_id),
+            ).fetchone()
+        if not row:
+            raise ErrorDominio("operacion_no_visible", "Operación no visible", 404)
+        if row["payload_hash"] != digest(s.model_dump(mode="json", exclude_none=True)):
+            raise ErrorDominio("idempotencia_conflicto", "La operación tiene otro contenido", 409)
+        return ResultadoOperacion.model_validate(row["resultado"])
+
+    def _tomar(self):
+        with self.almacen.conexion() as conn:
+            row = conn.execute(
+                """SELECT n.*,i.interlocutor,c.cuenta_id FROM solicitud_negocio n
+                JOIN conversacion c ON c.id=n.conversacion_id JOIN identidad_canal i ON i.id=c.identidad_id
+                WHERE n.estado='PENDIENTE' AND n.next_at<=now()
+                AND (n.lease_until IS NULL OR n.lease_until<now())
+                AND NOT EXISTS(SELECT 1 FROM solicitud_negocio p WHERE p.conversacion_id=n.conversacion_id
+                    AND p.estado='PENDIENTE' AND (p.created_at,p.id)<(n.created_at,n.id))
+                ORDER BY n.created_at LIMIT 1"""
+            ).fetchone()
+            if row:
+                bloquear_sujeto(conn, row["ambito"], row["interlocutor"])
+                cuenta = conn.execute(
+                    "SELECT * FROM cuenta_canal WHERE id=%s FOR UPDATE", (row["cuenta_id"],)
+                ).fetchone()
+                convo = conn.execute(
+                    "SELECT * FROM conversacion WHERE id=%s FOR UPDATE", (row["conversacion_id"],)
+                ).fetchone()
+                reclamado = conn.execute(
+                    """SELECT * FROM solicitud_negocio WHERE id=%s AND estado='PENDIENTE' AND next_at<=now()
+                    AND (lease_until IS NULL OR lease_until<now()) FOR UPDATE SKIP LOCKED""",
+                    (row["id"],),
+                ).fetchone()
+                if not reclamado:
+                    return None
+                row.update(reclamado)
+                row["suspendida"] = (
+                    convo["atencion"] != "AUTOMATICA" or cuenta["bot_pausado"] or cuenta["fase"] != "NUEVO"
+                )
+                token = uuid4()
+                conn.execute(
+                    """UPDATE solicitud_negocio SET worker_token=%s,
+                    lease_until=now()+(%s * interval '1 second'),
+                    intentos=intentos+1,revision=revision+1 WHERE id=%s""",
+                    (token, self.almacen.settings.lease_seconds, row["id"]),
+                )
+                row["worker_token"] = token
+            return row
+
+    def _suprimido(self, row, s):
+        with self.almacen.conexion() as conn:
+            return bool(
+                conn.execute(
+                    "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s",
+                    (row["ambito"], s.subject_ref.interlocutor),
+                ).fetchone()
+            )
+
+    def _terminar(self, row, resultado):
+        if (
+            resultado.operation_id != UUID(str(row["operation_id"]))
+            or resultado.request_hash != row["payload_hash"]
+        ):
+            raise ErrorDominio("crm_protocolo_invalido", "Resultado comercial incoherente", 502)
+        s = SolicitudOperacion.model_validate(row["datos"])
+        if resultado.estado == "APLICADA":
+            registro = resultado.crm_ids.get("registro_id")
+            if (
+                registro is None
+                or (s.operation.type != "INSCRIBIR" and registro != s.operation.registro_id)
+                or (s.operation.type == "REENVIAR_QR" and not resultado.crm_ids.get("ticket_id"))
+            ):
+                raise ErrorDominio("crm_protocolo_invalido", "Faltan IDs comerciales de la acción", 502)
+        with self.almacen.conexion() as conn:
+            conn.execute(
+                """UPDATE solicitud_negocio SET estado=%s,resultado=%s,revision=revision+1,
+                worker_token=NULL,lease_until=NULL,next_at=%s
+                WHERE id=%s AND worker_token=%s AND lease_until>now()""",
+                (
+                    resultado.estado,
+                    Jsonb(resultado.model_dump(mode="json", exclude_none=True)),
+                    ahora() + timedelta(seconds=min(300, 2 ** min(row["intentos"] + 1, 8))),
+                    row["id"],
+                    row["worker_token"],
+                ),
+            )
+
+    @staticmethod
+    def _texto_resultado(s, r):
+        if r.estado == "APLICADA":
+            return {
+                "INSCRIBIR": "Tu inscripción quedó registrada. Pulsa un botón para recibir tu entrada.",
+                "CONFIRMAR_PARTICIPACION": "Tu participación quedó confirmada.",
+                "CANCELAR_PARTICIPACION": "Tu participación quedó cancelada.",
+                "ELEGIR_DIAS": "La selección de días quedó actualizada.",
+                "REENVIAR_QR": "Tu entrada fue reemitida; la anterior ya no es válida.",
+            }[s.operation.type]
+        if r.reason in (
+            "publicacion_retirada",
+            "publicacion_vencida",
+            "catalogo_cambiado",
+            "dias_no_disponibles",
+        ):
+            return "Esa inscripción ya no está disponible con esos datos. El equipo revisará el caso."
+        return {
+            "RECHAZADA": "No se aplicó la solicitud. El equipo revisará el caso.",
+            "CONFLICTO": "El registro cambió antes de aplicar tu solicitud. El equipo revisará el caso.",
+            "EXPIRADA": "La solicitud caducó antes de aplicarse. El equipo te ayudará a continuar.",
+        }[r.estado]
+
+    def _salidas(self, conn, row, s, r) -> tuple[list[tuple[str, dict]], bool]:
+        """Contenidos del acuse y si deriva; nunca anuncia nada que el CRM no haya aplicado."""
+        texto = self._texto_resultado(s, r)
+        if r.estado != "APLICADA":
+            return [("resultado", {"type": "text", "body": texto})], True
+        tipo = s.operation.type
+        if tipo == "INSCRIBIR":
+            registro = r.crm_ids["registro_id"]
+            etiquetas = {}
+            publicacion_id = row["autorizacion"].get("publicacion_id")
+            if publicacion_id:
+                publicada = conn.execute(
+                    "SELECT contenido FROM publicacion WHERE id=%s AND ambito=%s",
+                    (publicacion_id, row["ambito"]),
+                ).fetchone()
+                facts = (publicada["contenido"].get("facts") or {}) if publicada else {}
+                etiquetas = {d["id"]: d["etiqueta"] for d in _dias_publicados(facts)}
+            dias = [str(d) for d in s.operation.dias]
+            botones = [
+                {"id": f"qr:{registro}:{d}", "title": _titulo(f"Entrada {etiquetas.get(d, f'día {n}')}")}
+                for n, d in enumerate(dias[:3], 1)
+            ]
+            if len(dias) > 3:
+                texto += " El equipo te ayudará con las entradas de los demás días."
+            return [("resultado", {"type": "interactive", "body": texto, "buttons": botones})], len(dias) > 3
+        if tipo in TIPOS_QR:
+            qr = row["autorizacion"].get("qr") or {}
+            medios = conn.execute(
+                """SELECT id,dia_id FROM medio_saliente WHERE solicitud_id=%s AND eliminado_at IS NULL
+                AND expires_at>now() ORDER BY created_at,id""",
+                (row["id"],),
+            ).fetchall()
+            if qr.get("estado") == "LISTO" and medios:
+                imagenes = [
+                    (
+                        f"qr:{m['dia_id']}",
+                        {"type": "image", "private_media_id": str(m["id"]), "caption": LEYENDA_QR},
+                    )
+                    for m in medios
+                ]
+                return [("resultado", {"type": "text", "body": texto})] + imagenes, False
+            aviso = texto + " El equipo te ayudará a recibir el QR."
+            return [("resultado", {"type": "text", "body": aviso})], True
+        return [("resultado", {"type": "text", "body": texto})], False
+
+    def notificar_una_vez(self) -> bool:
+        """Publicar un acuse durable después de aplicar; nunca mientras controla un operador."""
+        with self.almacen.conexion() as conn:
+            row = conn.execute(
+                """SELECT n.*,i.interlocutor,c.cuenta_id FROM solicitud_negocio n
+                JOIN conversacion c ON c.id=n.conversacion_id JOIN identidad_canal i ON i.id=c.identidad_id
+                JOIN cuenta_canal a ON a.id=c.cuenta_id
+                WHERE n.estado<>'PENDIENTE' AND NOT(n.autorizacion ? 'notificacion')
+                AND (c.atencion<>'AUTOMATICA' OR a.bot_pausado OR a.fase<>'NUEVO'
+                    OR c.ultima_entrada IS NULL OR c.ultima_entrada<=now()-interval '24 hours'
+                    OR EXISTS(SELECT 1 FROM supresion s
+                        WHERE s.ambito=n.ambito AND s.interlocutor=i.interlocutor)
+                    OR (c.worker_token IS NULL AND c.ultima_entrada_secuencia<=c.procesada_hasta
+                        AND NOT EXISTS(SELECT 1 FROM envio e WHERE e.conversacion_id=c.id
+                            AND e.estado IN ('PENDIENTE','DESPACHANDO','INCIERTO'))
+                        -- El acuse de una operación con QR espera a que la imagen esté resuelta.
+                        AND (n.estado<>'APLICADA' OR n.tipo NOT IN ('REENVIAR_QR','CONFIRMAR_PARTICIPACION')
+                            OR coalesce(n.autorizacion->'qr'->>'estado','PENDIENTE')<>'PENDIENTE')))
+                ORDER BY n.created_at LIMIT 1"""
+            ).fetchone()
+            if not row:
+                return False
+            bloquear_sujeto(conn, row["ambito"], row["interlocutor"])
+            cuenta = conn.execute(
+                "SELECT * FROM cuenta_canal WHERE id=%s FOR UPDATE", (row["cuenta_id"],)
+            ).fetchone()
+            convo = conn.execute(
+                "SELECT * FROM conversacion WHERE id=%s FOR UPDATE", (row["conversacion_id"],)
+            ).fetchone()
+            row = conn.execute(
+                "SELECT * FROM solicitud_negocio WHERE id=%s FOR UPDATE", (row["id"],)
+            ).fetchone() | {"interlocutor": row["interlocutor"], "cuenta_id": row["cuenta_id"]}
+            if "notificacion" in row["autorizacion"]:
+                return False
+            baja = conn.execute(
+                "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s",
+                (row["ambito"], row["interlocutor"]),
+            ).fetchone()
+            motivo = (
+                "baja"
+                if baja
+                else (
+                    "atencion_humana"
+                    if convo["atencion"] != "AUTOMATICA"
+                    else ("cuenta_suspendida" if cuenta["bot_pausado"] or cuenta["fase"] != "NUEVO" else None)
+                )
+            )
+            if not motivo and (
+                convo["ultima_entrada"] is None or (convo["ultima_entrada"] + timedelta(hours=24) <= ahora())
+            ):
+                motivo = "ventana_cerrada"
+            if motivo:
+                self._marcar_notificacion(conn, row, "OMITIDA", motivo)
+                return True
+            # Esperar a que el turno y sus envíos terminen evita invalidar el acuse pendiente de ese turno.
+            if convo["worker_token"] or convo["ultima_entrada_secuencia"] > convo["procesada_hasta"]:
+                return False
+            if conn.execute(
+                """SELECT 1 FROM envio WHERE conversacion_id=%s
+                AND estado IN ('PENDIENTE','DESPACHANDO','INCIERTO')""",
+                (convo["id"],),
+            ).fetchone():
+                return False
+            s, r = (
+                SolicitudOperacion.model_validate(row["datos"]),
+                ResultadoOperacion.model_validate(row["resultado"]),
+            )
+            if (
+                r.estado == "APLICADA"
+                and s.operation.type in TIPOS_QR
+                and (row["autorizacion"].get("qr") or {}).get("estado", "PENDIENTE") == "PENDIENTE"
+            ):
+                return False
+            salidas, derivar = self._salidas(conn, row, s, r)
+            grant = nuevo_id()
+            revision, secuencia = convo["revision"] + 1, convo["secuencia"]
+            conn.execute(
+                """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,
+                finalidad,evidencia,valid_until) VALUES(%s,%s,%s,%s,'SERVICIO',%s,%s)""",
+                (
+                    grant,
+                    row["ambito"],
+                    row["cuenta_id"],
+                    row["interlocutor"],
+                    Jsonb(
+                        {
+                            "message_id": str(s.subject_ref.message_id),
+                            "operation_id": str(s.operation_id),
+                            "origen": "WHATSAPP",
+                            "proposito": "resultado_solicitado",
+                        }
+                    ),
+                    convo["ultima_entrada"] + timedelta(hours=24),
+                ),
+            )
+            eid = None
+            for clave, content in salidas:
+                mid, envio_id = nuevo_id(), nuevo_id()
+                eid = eid or envio_id
+                secuencia += 1
+                texto = content.get("body") or content.get("caption") or ""
+                conn.execute(
+                    """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,tipo,texto,
+                    contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'SALIENTE',%s,%s,%s,%s,%s)""",
+                    (
+                        mid,
+                        row["ambito"],
+                        row["cuenta_id"],
+                        convo["id"],
+                        secuencia,
+                        content["type"],
+                        texto,
+                        Jsonb(content),
+                        digest(content),
+                        ahora(),
+                    ),
+                )
+                # clock_timestamp conserva el orden texto -> imágenes dentro de la misma transacción.
+                conn.execute(
+                    """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
+                    payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,derivacion,
+                    created_at) VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,%s,clock_timestamp())""",
+                    (
+                        envio_id,
+                        row["ambito"],
+                        row["cuenta_id"],
+                        convo["id"],
+                        mid,
+                        f"negocio:{s.operation_id}:{clave}",
+                        digest(content),
+                        Jsonb(content),
+                        Jsonb({"id": str(grant), "revision": 1}),
+                        revision,
+                        ahora() + timedelta(minutes=5),
+                        derivar,
+                    ),
+                )
+            conn.execute(
+                """UPDATE conversacion SET secuencia=%s,revision=%s,atencion=%s WHERE id=%s""",
+                (secuencia, revision, "PENDIENTE_HUMANO" if derivar else "AUTOMATICA", convo["id"]),
+            )
+            self._marcar_notificacion(conn, row, "ENCOLADA", None, eid)
+            return True
+
+    @staticmethod
+    def _marcar_notificacion(conn, row, estado, motivo, envio_id=None):
+        datos = {"estado": estado, "motivo": motivo, "envio_id": str(envio_id) if envio_id else None}
+        conn.execute(
+            """UPDATE solicitud_negocio SET autorizacion=autorizacion||%s,revision=revision+1 WHERE id=%s""",
+            (Jsonb({"notificacion": datos}), row["id"]),
+        )
+        conn.execute(
+            """INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos)
+            VALUES(%s,%s,'herramientas-negocio','operacion:acuse',%s,%s)""",
+            (nuevo_id(), row["ambito"], str(row["operation_id"]), Jsonb(datos)),
+        )
+
+    def _publicacion_invalida(self, row, s) -> str | None:
+        publicacion_id = row["autorizacion"].get("publicacion_id")
+        if not publicacion_id:
+            return "catalogo_no_aprobado"
+        with self.almacen.conexion() as conn:
+            return _vigencia(conn, row["ambito"], UUID(publicacion_id), s.operation)
+
+    async def una_vez(self) -> bool:
+        row = await asyncio.to_thread(self._tomar)
+        if not row:
+            return await self._qr_una_vez()
+        s = SolicitudOperacion.model_validate(row["datos"])
+        try:
+            bloqueo = None
+            if row["suspendida"]:
+                bloqueo = "atencion_humana"
+            elif await asyncio.to_thread(self._suprimido, row, s):
+                bloqueo = "baja"
+            elif s.operation.type == "INSCRIBIR":
+                # Una solicitud diferida se revalida al ejecutarse: retirada, caducidad o cambio.
+                bloqueo = await asyncio.to_thread(self._publicacion_invalida, row, s)
+            if bloqueo:
+                if row["intentos"]:
+                    # Un GET 404 después de perder el ACK puede preceder al commit remoto.
+                    # Con toma, BAJA o retirada no repetir POST ni anunciar que no hubo efecto.
+                    resultado = await self.crm.consultar_operacion(s) or self._pendiente(s).model_copy(
+                        update={"reason": "resultado_desconocido"}
+                    )
+                else:
+                    resultado = self._pendiente(s).model_copy(
+                        update={"estado": "RECHAZADA", "reason": bloqueo}
+                    )
+            else:
+                resultado = await self.crm.aplicar(s)
+            await asyncio.to_thread(self._terminar, row, resultado)
+        except ErrorDominio as e:
+            estado = (
+                "CONFLICTO"
+                if e.status == 409
+                else ("RECHAZADA" if e.status in (401, 403, 422) else "PENDIENTE")
+            )
+            resultado = self._pendiente(s).model_copy(update={"estado": estado, "reason": e.code})
+            await asyncio.to_thread(self._terminar, row, resultado)
+        return True
+
+    # --- Entrega privada del QR: CRM autorizado -> almacenamiento propio -> outbox con política. ---
+
+    def _tomar_qr(self):
+        with self.almacen.conexion() as conn:
+            row = conn.execute(
+                """SELECT n.*,i.interlocutor,c.cuenta_id,c.atencion,a.bot_pausado,a.fase
+                FROM solicitud_negocio n JOIN conversacion c ON c.id=n.conversacion_id
+                JOIN identidad_canal i ON i.id=c.identidad_id JOIN cuenta_canal a ON a.id=c.cuenta_id
+                WHERE n.estado='APLICADA' AND n.tipo IN ('REENVIAR_QR','CONFIRMAR_PARTICIPACION')
+                AND NOT(n.autorizacion ? 'notificacion')
+                AND coalesce(n.autorizacion->'qr'->>'estado','PENDIENTE')='PENDIENTE'
+                AND coalesce((n.autorizacion->'qr'->>'next_at')::timestamptz,'-infinity')<=now()
+                AND (n.lease_until IS NULL OR n.lease_until<now())
+                ORDER BY n.created_at FOR UPDATE OF n SKIP LOCKED LIMIT 1"""
+            ).fetchone()
+            if not row:
+                return None
+            token = uuid4()
+            conn.execute(
+                """UPDATE solicitud_negocio SET worker_token=%s,
+                lease_until=now()+(%s * interval '1 second') WHERE id=%s""",
+                (token, self.almacen.settings.lease_seconds, row["id"]),
+            )
+            row["worker_token"] = token
+            row["suspendida"] = (
+                row["atencion"] != "AUTOMATICA" or row["bot_pausado"] or row["fase"] != "NUEVO"
+            )
+            row["suprimido"] = bool(
+                conn.execute(
+                    "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s",
+                    (row["ambito"], row["interlocutor"]),
+                ).fetchone()
+            )
+            return row
+
+    @staticmethod
+    def _validar_entradas(s, r, entradas) -> list[tuple]:
+        if entradas.operation_id != s.operation_id or entradas.registro_id != s.operation.registro_id:
+            raise ErrorDominio("crm_protocolo_invalido", "Las entradas no corresponden a la operación", 502)
+        if entradas.business_version != r.business_version:
+            # Otro cambio comercial posterior manda; no se envía un QR de un estado ya superado.
+            raise ErrorDominio("registro_cambio", "El registro cambió después de la operación", 409)
+        if s.operation.type == "REENVIAR_QR" and (
+            len(entradas.items) != 1
+            or entradas.items[0].dia_id != s.operation.dia_id
+            or entradas.items[0].ticket_id != r.crm_ids.get("ticket_id")
+        ):
+            raise ErrorDominio("ticket_reemplazado", "El QR vigente no es el reemitido", 409)
+        try:
+            return [(item, item.png()) for item in entradas.items]
+        except ValueError:
+            raise ErrorDominio("crm_protocolo_invalido", "Imagen QR fuera de contrato", 502) from None
+
+    def _cerrar_qr(self, row, estado, motivo, medios=(), reintento=None) -> bool:
+        with self.almacen.conexion() as conn:
+            bloquear_sujeto(conn, row["ambito"], row["interlocutor"])
+            conn.execute("SELECT id FROM cuenta_canal WHERE id=%s FOR UPDATE", (row["cuenta_id"],))
+            conn.execute("SELECT id FROM conversacion WHERE id=%s FOR UPDATE", (row["conversacion_id"],))
+            actual = conn.execute(
+                """SELECT * FROM solicitud_negocio WHERE id=%s AND worker_token=%s AND lease_until>now()
+                FOR UPDATE""",
+                (row["id"], row["worker_token"]),
+            ).fetchone()
+            if not actual:
+                return False
+            ids = []
+            for item, datos in medios:
+                fila = conn.execute(
+                    """INSERT INTO medio_saliente(id,ambito,conversacion_id,solicitud_id,tipo,mime,
+                    ticket_id,dia_id,contenido,sha256,expires_at)
+                    VALUES(%s,%s,%s,%s,'qr_entrada','image/png',%s,%s,%s,%s,now()+%s)
+                    ON CONFLICT(solicitud_id,dia_id) DO NOTHING RETURNING id""",
+                    (
+                        nuevo_id(),
+                        row["ambito"],
+                        row["conversacion_id"],
+                        row["id"],
+                        item.ticket_id,
+                        item.dia_id,
+                        datos,
+                        item.sha256,
+                        VIGENCIA_QR,
+                    ),
+                ).fetchone()
+                if fila:
+                    ids.append(fila["id"])
+            previo = actual["autorizacion"].get("qr") or {}
+            qr = {
+                "estado": estado,
+                "motivo": motivo,
+                "intentos": int(previo.get("intentos", 0)) + 1,
+                "next_at": reintento.isoformat() if reintento else None,
+                "medios": [str(i) for i in ids],
+                "tickets": [str(item.ticket_id) for item, _ in medios],
+            }
+            conn.execute(
+                """UPDATE solicitud_negocio SET autorizacion=autorizacion||%s,worker_token=NULL,
+                lease_until=NULL,revision=revision+1 WHERE id=%s""",
+                (Jsonb({"qr": qr}), row["id"]),
+            )
+            conn.execute(
+                """INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos)
+                VALUES(%s,%s,'herramientas-negocio','operacion:qr',%s,%s)""",
+                (nuevo_id(), row["ambito"], str(row["operation_id"]), Jsonb(qr)),
+            )
+            return True
+
+    async def _qr_una_vez(self) -> bool:
+        row = await asyncio.to_thread(self._tomar_qr)
+        if not row:
+            return False
+        s = SolicitudOperacion.model_validate(row["datos"])
+        r = ResultadoOperacion.model_validate(row["resultado"])
+        intentos = int((row["autorizacion"].get("qr") or {}).get("intentos", 0)) + 1
+        medios, reintento, estado, motivo = (), None, "LISTO", None
+        consulta = getattr(self.crm, "entradas_qr", None)
+        if row["suprimido"] or row["suspendida"]:
+            # BAJA y atención humana ganan: ni siquiera se pide la imagen al CRM.
+            estado, motivo = "OMITIDO", "baja" if row["suprimido"] else "atencion_humana"
+        elif consulta is None:
+            estado, motivo = "FALLIDO", "crm_sin_entradas"
+        else:
+            try:
+                async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
+                    entradas = await consulta(s)
+                medios = self._validar_entradas(s, r, entradas)
+            except TimeoutError:
+                estado, motivo = "PENDIENTE", "crm_temporal"
+            except ErrorDominio as error:
+                estado = "PENDIENTE" if error.retryable else "FALLIDO"
+                motivo = error.code
+            if estado == "PENDIENTE":
+                if intentos >= MAX_INTENTOS_QR:
+                    estado = "FALLIDO"
+                else:
+                    reintento = ahora() + timedelta(seconds=min(300, 2**intentos))
+        await asyncio.to_thread(self._cerrar_qr, row, estado, motivo, medios, reintento)
+        return True

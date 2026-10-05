@@ -92,7 +92,7 @@ paths:
       responses:
         '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
         '400': { description: Nombre vacío o slug inválido }
-        '409': { description: Slug repetido, o publicado sin ningún día (ProblemDetail con detail en español) }
+        '409': { description: 'Slug repetido, o publicado sin ningún día (ProblemDetail con detail en español)' }
   /api/admin/eventos/{eventoId}:
     parameters: [{ $ref: '#/components/parameters/EventoId' }]
     get: { responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } } } }
@@ -157,8 +157,8 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaGuardar' } } } }
       responses:
         '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } }
-        '400': { description: Un día sin fecha u horario, o con fin antes del inicio }
-        '409': { description: Nombre repetido en el evento, o el evento ya tiene otro día en esa fecha (otro horario o sede) }
+        '400': { description: 'Un día sin fecha u horario, o con fin antes del inicio' }
+        '409': { description: 'Nombre repetido en el evento, o el evento ya tiene otro día en esa fecha (otro horario o sede)' }
         '422': { description: diaEventoId no es de este evento }
   /api/admin/campanas/{campanaId}:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -168,7 +168,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaGuardar' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } }
-        '409': { description: Quitar un día con inscritos, cambiar la fecha de un día con inscritos o campaña archivada (ProblemDetail, detail en español) }
+        '409': { description: 'Quitar un día con inscritos, cambiar la fecha de un día con inscritos o campaña archivada (ProblemDetail, detail en español)' }
         '422': { description: Un id de día que no es de este evento }
   /api/admin/campanas/{campanaId}/archivar:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -306,6 +306,27 @@ paths:
                   total: { $ref: '#/components/schemas/Embudo' }
                   porVariante: { type: array, items: { allOf: [{ $ref: '#/components/schemas/Embudo' }, { type: object, properties: { varianteId: { type: string, format: uuid }, nombre: { type: string } } }] } }
                   bot: { type: object, properties: { entradas: { type: integer }, inscritosPorChat: { type: integer } } }
+  # Integración del chatbot independiente v1 (contrato previsto).
+  /api/integraciones/conversacion/v1/observaciones:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1observaciones'
+  /api/integraciones/conversacion/v1/observaciones/{event_id}:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1observaciones~1{event_id}'
+  /api/integraciones/conversacion/v1/identidades/resolver:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1identidades~1resolver'
+  /api/integraciones/conversacion/v1/registros:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1registros'
+  /api/integraciones/conversacion/v1/asistencias:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1asistencias'
+  /api/integraciones/conversacion/v1/operaciones:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1operaciones'
+  /api/integraciones/conversacion/v1/operaciones/{operation_id}:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1operaciones~1{operation_id}'
+  /api/integraciones/conversacion/v1/publicaciones:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1publicaciones'
+  /api/integraciones/conversacion/v1/proyecciones:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1proyecciones'
+  # Fin integración del chatbot independiente v1.
+
 components:
   parameters:
     EventoId: { name: eventoId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -464,7 +485,7 @@ components:
         sede: { type: string, nullable: true, description: 'Lugar propio del día (V18). Sin sede ni dirección, el del evento' }
         direccion: { type: string, nullable: true }
         mapsUrl: { type: string, nullable: true }
-        lat: { type: number, nullable: true, description: si hay mapsUrl, salen de él }
+        lat: { type: number, nullable: true, description: 'si hay mapsUrl, salen de él' }
         lng: { type: number, nullable: true }
     EventoGuardar:
       type: object
@@ -514,7 +535,7 @@ components:
           maxLength: 1024
           description: 'Variables {{1}}..{{n}} en orden; ni al principio ni al final (un punto detrás no cuenta); nunca pegadas'
           example: 'Hola {{1}}, {{2}} empieza en {{3}}, en {{4}}. Te esperamos.'
-        ejemplos: { type: array, items: { type: string }, description: Uno por variable, en orden }
+        ejemplos: { type: array, items: { type: string }, description: 'Uno por variable, en orden' }
         botones: { type: array, nullable: true, maxItems: 3, items: { type: string, maxLength: 25 }, description: Respuestas rápidas }
     PlantillaWhatsApp:
       type: object
@@ -570,7 +591,7 @@ components:
         estado: { type: string, enum: [ACTIVA, ARCHIVADA] }
         rutaActiva: { type: boolean }
         rutaRespuestas: { type: integer }
-        inscripcionWhatsappDelEvento: { type: boolean, description: si es false, «Inscribirme» del bot manda el enlace en vez del mini formulario }
+        inscripcionWhatsappDelEvento: { type: boolean, description: 'si es false, «Inscribirme» del bot manda el enlace en vez del mini formulario' }
         saludoWa: { type: string, nullable: true }
         variantes: { type: array, items: { $ref: '#/components/schemas/VarianteResumen' } }
         dias: { type: array, description: 'Las fechas de la campaña (V18), por fecha y hora; diaEventoId es la primera', items: { $ref: '#/components/schemas/DiaCampana' } }

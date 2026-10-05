@@ -1,0 +1,17 @@
+url: ${BASE_URL}/?caso=firma
+name: Firma inválida y cuenta ajena no persisten
+---
+- launchApp
+- tapOn: Probar firma inválida
+- extendedWaitUntil:
+    visible: 'Último HTTP: 401'
+    timeout: 10000
+- assertVisible: 'Entradas: 0'
+- tapOn: Probar cuenta ajena
+- extendedWaitUntil:
+    visible: 'Último HTTP: 403'
+    timeout: 10000
+- assertVisible: 'Entradas: 0'
+- assertVisible: 'Respuestas aceptadas: 0'
+- assertVisible: 'Mensajes guardados: 0'
+- takeScreenshot: firma-cuenta-ajena

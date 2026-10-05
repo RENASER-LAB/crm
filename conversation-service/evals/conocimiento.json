@@ -1,0 +1,76 @@
+{
+  "version": "eval-conocimiento-v1",
+  "nota": "Conocimiento FICTICIO aprobado solo para evaluación. No es información comercial vigente de RENASER.",
+  "publicaciones": [
+    {
+      "id": "faq-horario",
+      "contenido": {
+        "palabras": ["horario", "a qué hora", "que hora", "empieza", "termina", "inicia"],
+        "respuesta": "El horario de la jornada ficticia de evaluación es de 09:00 a 17:00, con registro desde las 08:00."
+      }
+    },
+    {
+      "id": "faq-sede",
+      "contenido": {
+        "palabras": ["sede", "dónde", "dirección", "lugar", "ubicación", "local"],
+        "respuesta": "La sede de la jornada ficticia es el Centro de Convenciones de Prueba, Av. Ficticia 123, Miraflores, Lima."
+      }
+    },
+    {
+      "id": "faq-dias",
+      "contenido": {
+        "palabras": ["qué días", "que dias", "fecha", "cuándo es", "qué día"],
+        "respuesta": "La jornada ficticia se realiza el sábado 14 y el domingo 15 de noviembre de 2026; puedes elegir uno o ambos días."
+      }
+    },
+    {
+      "id": "faq-inscripcion",
+      "contenido": {
+        "palabras": ["inscrib", "registr", "anotar", "apuntar"],
+        "respuesta": "Puedes inscribirte con el botón «Inscribirme» o en el enlace del evento. La inscripción queda confirmada solo cuando el CRM la registra."
+      }
+    },
+    {
+      "id": "faq-qr",
+      "contenido": {
+        "palabras": ["qr", "entrada", "ticket", "código"],
+        "respuesta": "Tu entrada es un código QR personal. Si la necesitas otra vez, usa el botón «Reenviar QR»; el equipo la valida en la puerta."
+      }
+    },
+    {
+      "id": "faq-precio",
+      "contenido": {
+        "palabras": ["precio", "costo", "cuánto cuesta", "cuanto cuesta", "pagar", "gratis"],
+        "respuesta": "El equipo confirma el precio vigente; no puedo confirmarlo por este medio."
+      }
+    },
+    {
+      "id": "faq-estacionamiento",
+      "contenido": {
+        "palabras": ["estacionamiento", "parqueo", "cochera"],
+        "respuesta": "La sede ficticia no tiene estacionamiento propio; recomendamos llegar en transporte público."
+      }
+    },
+    {
+      "id": "faq-certificado",
+      "contenido": {
+        "palabras": ["certificado", "constancia"],
+        "respuesta": "Quienes registran su asistencia en la puerta reciben una constancia digital después del evento."
+      }
+    },
+    {
+      "id": "faq-baja",
+      "contenido": {
+        "palabras": ["dejar de recibir", "darme de baja", "desuscrib", "no me escriban"],
+        "respuesta": "Para dejar de recibir mensajes escribe BAJA como texto y lo registramos."
+      }
+    },
+    {
+      "id": "faq-renaser",
+      "contenido": {
+        "palabras": ["qué es renaser", "que es renaser", "de qué trata", "de que trata"],
+        "respuesta": "RENASER organiza encuentros presenciales de crecimiento personal y profesional (descripción ficticia de evaluación)."
+      }
+    }
+  ]
+}

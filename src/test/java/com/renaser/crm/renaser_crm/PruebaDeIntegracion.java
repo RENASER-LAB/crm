@@ -16,6 +16,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
@@ -31,8 +33,17 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 public abstract class PruebaDeIntegracion {
 
+    @DynamicPropertySource
+    static void baseAislada(DynamicPropertyRegistry registro) {
+        com.renaser.crm.renaser_crm.integracion.BaseAislada.configurar(registro);
+    }
+
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            "conversacion_operacion", "conversacion_vinculo", "conversacion_contacto", "conversacion_cerrojo",
+            // V21: observaciones, datos de contacto, feed de publicaciones y proyecciones del bot.
+            "conversacion_observacion", "conversacion_dato_contacto", "conversacion_publicacion",
+            "conversacion_proyeccion_evento", "conversacion_proyeccion",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
             "campana_atribucion", "campana_hallazgo", "campana_revision", "campana_version",
             "bot_respuesta", "campana_variante", "campana_dia", "campana",

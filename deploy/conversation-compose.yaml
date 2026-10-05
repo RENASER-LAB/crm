@@ -1,0 +1,61 @@
+name: renaser-conversation-dev
+services:
+  crm-postgres:
+    profiles: [crm-test]
+    image: postgres:16
+    environment:
+      POSTGRES_DB: renaser_conversation_crm
+      POSTGRES_USER: conversation_crm
+      POSTGRES_PASSWORD: solo-desarrollo
+    ports:
+      - "127.0.0.1:15435:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conversation_crm -d renaser_conversation_crm"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    volumes:
+      - conversation_crm_pgdata:/var/lib/postgresql/data
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: renaser_conversation
+      POSTGRES_USER: conversation
+      POSTGRES_PASSWORD: solo-desarrollo
+    ports:
+      - "127.0.0.1:${CONVERSATION_POSTGRES_PORT:-15434}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conversation -d renaser_conversation"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+    volumes:
+      - conversation_pgdata:/var/lib/postgresql/data
+  api:
+    profiles: [app]
+    build: ../conversation-service
+    environment:
+      CONVERSATION_DATABASE_URL: postgresql://conversation:solo-desarrollo@postgres:5432/renaser_conversation
+      CONVERSATION_ENVIRONMENT: development
+      CONVERSATION_MODEL_MODE: fake
+      CONVERSATION_CHANNEL_MODE: fake
+      CONVERSATION_SESSION_SECURE: "false"
+    ports:
+      - "127.0.0.1:8010:8010"
+    depends_on:
+      postgres:
+        condition: service_healthy
+  worker:
+    profiles: [app]
+    build: ../conversation-service
+    command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.workers.main"]
+    environment:
+      CONVERSATION_DATABASE_URL: postgresql://conversation:solo-desarrollo@postgres:5432/renaser_conversation
+      CONVERSATION_MODEL_MODE: fake
+      CONVERSATION_CHANNEL_MODE: fake
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  conversation_crm_pgdata:
+  conversation_pgdata:

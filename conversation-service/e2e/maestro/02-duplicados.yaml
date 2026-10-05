@@ -1,0 +1,23 @@
+url: ${BASE_URL}/?caso=duplicados
+name: Webhook repetido y conflicto de contenido
+---
+- launchApp
+- tapOn: Preguntar horario
+- extendedWaitUntil:
+    visible: 'Respuestas aceptadas: 1'
+    timeout: 10000
+- tapOn: Repetir último webhook
+- extendedWaitUntil:
+    visible: Listo
+    timeout: 10000
+- assertVisible: 'Último HTTP: 200'
+- assertVisible: 'Duplicados: 1'
+- assertVisible: 'Entradas: 1'
+- assertVisible: 'Respuestas aceptadas: 1'
+- tapOn: Alterar contenido con mismo ID
+- extendedWaitUntil:
+    visible: 'Último HTTP: 409'
+    timeout: 10000
+- assertVisible: 'Entradas: 1'
+- assertVisible: 'Mensajes guardados: 2'
+- takeScreenshot: duplicados-conflicto

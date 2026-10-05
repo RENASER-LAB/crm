@@ -1,0 +1,98 @@
+<section class="panel" aria-labelledby="seguimiento-titulo">
+  <header class="panel-heading">
+    <div><div class="eyebrow">EQUIPO RENASER</div><h1 id="seguimiento-titulo">Seguimiento</h1>
+      <p class="lead">Tareas pendientes con cada persona: quién la atiende y para cuándo.</p></div>
+    @if (accounts().length > 1) {
+      <div class="field account-field">
+        <label for="seguimiento-cuenta">Cuenta de WhatsApp</label>
+        <select id="seguimiento-cuenta" [ngModel]="accountId()" (ngModelChange)="accountChange.emit($event)" [disabled]="locked()">
+          @for (account of accounts(); track account.account_id) { <option [value]="account.account_id">{{ account.cuenta_externa }} · {{ account.ambito }}</option> }
+        </select>
+      </div>
+    }
+  </header>
+
+  <div class="notes" aria-live="polite">
+    @if (error()) { <p class="alert error-alert" role="alert">{{ error() }}</p> }
+    @if (notice()) { <p class="alert notice-alert" role="status">{{ notice() }}</p> }
+  </div>
+
+  @if (canWrite()) {
+    <form class="card create" (ngSubmit)="create()">
+      <h2>Nuevo seguimiento</h2>
+      @if (pendingCreate(); as attempt) {
+        <p class="alert pending-alert">No sabemos si el seguimiento se creó. «Verificar creación» repite la misma solicitud y nunca crea uno duplicado.</p>
+        <button id="seguimiento-crear" type="submit" class="primary" [disabled]="busy()">{{ busy() ? 'Verificando…' : 'Verificar creación' }}</button>
+      } @else {
+        <div class="grid">
+          <div class="field">
+            <label for="seguimiento-conversacion">Conversación</label>
+            <select id="seguimiento-conversacion" name="conversacion" [(ngModel)]="newConversation" [disabled]="busy()" required>
+              <option value="">Elige una conversación</option>
+              @for (conversation of conversations(); track conversation.conversation_id) { <option [value]="conversation.conversation_id">+{{ conversation.interlocutor }}</option> }
+            </select>
+          </div>
+          <div class="field">
+            <label for="seguimiento-vence">Vence</label>
+            <input id="seguimiento-vence" name="vence" type="datetime-local" [(ngModel)]="newDue" [disabled]="busy()" required />
+          </div>
+        </div>
+        <div class="field">
+          <label for="seguimiento-nota">Qué hay que hacer</label>
+          <textarea id="seguimiento-nota" name="nota" rows="3" maxlength="4096" [(ngModel)]="newNote" [disabled]="busy()" placeholder="Ej.: Llamar para confirmar la sede del evento." required></textarea>
+        </div>
+        <div class="form-footer">
+          <label class="check"><input type="checkbox" name="asignarme" [(ngModel)]="assignToMe" [disabled]="busy()" />Quedará a mi cargo</label>
+          <button id="seguimiento-crear" type="submit" class="primary" [disabled]="busy() || !!pendingChange()">{{ busy() ? 'Guardando…' : 'Crear seguimiento' }}</button>
+        </div>
+      }
+    </form>
+  } @else {
+    <p class="alert">Tu usuario puede ver los seguimientos, pero no crearlos ni cambiarlos.</p>
+  }
+
+  <div class="list-bar">
+    <span>{{ visible().length }} {{ onlyOpen() ? 'abiertos' : 'en total' }}@if (overdue()) { · <strong class="late">{{ overdue() }} vencidos</strong> }</span>
+    <label class="check"><input type="checkbox" [ngModel]="onlyOpen()" (ngModelChange)="onlyOpen.set($event)" />Solo abiertos</label>
+    <button type="button" (click)="load()" [disabled]="loading() || locked()">Actualizar lista</button>
+  </div>
+
+  <ul class="tasks" [attr.aria-busy]="loading()">
+    @for (task of visible(); track task.id) {
+      <li class="card task" [class.late]="isOverdue(task, now())" [attr.data-seguimiento]="task.id">
+        <div class="task-top">
+          <span class="badge" [attr.data-estado]="task.estado">{{ labels[task.estado] }}</span>
+          <span class="due">{{ isOverdue(task, now()) ? 'Venció' : 'Vence' }} {{ task.vencimiento | date:'dd/MM/yyyy HH:mm' }}</span>
+        </div>
+        <p class="task-note">{{ task.evidencia }}</p>
+        <div class="task-meta">
+          <button type="button" class="link" (click)="openConversation.emit(task.conversation_id)" [disabled]="locked()">{{ phone(task) }}</button>
+          <span>Responsable: {{ responsable(task) }}</span>
+        </div>
+        @if (pendingChange(); as attempt) {
+          @if (attempt.taskId === task.id) {
+            <div class="task-actions"><button type="button" class="primary" (click)="act(task, attempt.action)" [disabled]="busy()">Verificar cambio</button></div>
+          }
+        } @else if (actions(task).length) {
+          @if (rescheduling() === task.id) {
+            <div class="reschedule">
+              <label [for]="'vence-' + task.id">Nuevo vencimiento</label>
+              <input [id]="'vence-' + task.id" type="datetime-local" [(ngModel)]="rescheduleValue" [disabled]="busy()" />
+              <button type="button" class="primary" (click)="act(task, 'REPROGRAMAR')" [disabled]="busy()">Guardar fecha</button>
+              <button type="button" (click)="rescheduling.set(null)" [disabled]="busy()">Volver</button>
+            </div>
+          } @else {
+            <div class="task-actions">
+              @for (action of actions(task); track action) {
+                <button type="button" [class.primary]="action === 'RESOLVER' || action === 'ASIGNARME'" (click)="act(task, action)" [disabled]="busy() || !!pendingCreate()">{{ actionLabels[action] }}</button>
+              }
+            </div>
+          }
+        }
+      </li>
+    } @empty {
+      <li class="empty">{{ loading() ? 'Cargando seguimientos…' : onlyOpen() ? 'No hay seguimientos abiertos en esta cuenta.' : 'Esta cuenta aún no tiene seguimientos.' }}</li>
+    }
+  </ul>
+  @if (nextCursor()) { <button type="button" class="more" (click)="load(true)" [disabled]="loading()">Cargar más seguimientos</button> }
+</section>

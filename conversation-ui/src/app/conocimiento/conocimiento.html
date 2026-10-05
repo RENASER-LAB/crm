@@ -1,0 +1,91 @@
+<section class="panel" aria-labelledby="conocimiento-titulo">
+  <header class="panel-heading">
+    <div><div class="eyebrow">CONOCIMIENTO DEL ASISTENTE</div><h1 id="conocimiento-titulo">Conocimiento</h1>
+      <p class="lead">Publica o retira una respuesta aprobada. Cada cambio es una revisión nueva; una revisión anterior nunca reemplaza a la vigente.</p></div>
+  </header>
+
+  @if (result(); as shown) {
+    <div class="card result" [attr.data-tono]="shown.tone" role="status" aria-live="polite">
+      <h2>{{ shown.title }}</h2>
+      <p>{{ shown.detail }}</p>
+      <p class="hint">Entrada <strong>{{ shown.externalEntity }}</strong> · comprobante <span class="mono">{{ shown.eventId }}</span></p>
+      <div class="task-actions">
+        <button type="button" class="primary" (click)="nextRevision()">Preparar revisión {{ (form.revision ?? 0) + 1 }}</button>
+        <button type="button" (click)="reset()">Nueva entrada</button>
+      </div>
+    </div>
+  }
+
+  <form class="card" (ngSubmit)="publish()">
+    <h2>Entrada de conocimiento</h2>
+    <fieldset class="plain" [disabled]="busy() || !!pending()">
+      <div class="grid">
+        <div class="field">
+          <label for="conocimiento-ambito">Ámbito</label>
+          <select id="conocimiento-ambito" name="ambito" [(ngModel)]="form.ambito" required>
+            @for (ambito of ambitos(); track ambito) { <option [value]="ambito">{{ ambito }}</option> }
+          </select>
+        </div>
+        <div class="field">
+          <label for="conocimiento-tipo">Tipo</label>
+          <select id="conocimiento-tipo" name="tipo" [(ngModel)]="form.type">
+            @for (type of types; track type.value) { <option [value]="type.value">{{ type.label }}</option> }
+          </select>
+        </div>
+        <div class="field">
+          <label for="conocimiento-entrada">Identificador de la entrada</label>
+          <input id="conocimiento-entrada" name="entrada" [(ngModel)]="form.externalEntity" maxlength="200" placeholder="Ej.: horario-atencion" required />
+          <p class="hint">Usa siempre el mismo para corregir la misma respuesta.</p>
+        </div>
+        <div class="field">
+          <label for="conocimiento-revision">Revisión</label>
+          <input id="conocimiento-revision" name="revision" type="number" min="1" step="1" [(ngModel)]="form.revision" required />
+          <p class="hint">Debe ser mayor que la vigente para reemplazarla.</p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="conocimiento-respuesta">Respuesta del asistente</label>
+        <textarea id="conocimiento-respuesta" name="respuesta" rows="5" maxlength="4096" [(ngModel)]="form.respuesta" required></textarea>
+      </div>
+      <div class="field">
+        <label for="conocimiento-palabras">Palabras clave</label>
+        <input id="conocimiento-palabras" name="palabras" [(ngModel)]="form.palabras" placeholder="horario, atención, abren" />
+        <p class="hint">Separadas por comas.</p>
+      </div>
+      <div class="grid">
+        <div class="field">
+          <label for="conocimiento-vigencia">Vigente hasta {{ form.type === 'FAQ' ? '(opcional)' : '' }}</label>
+          <input id="conocimiento-vigencia" name="vigencia" type="datetime-local" [(ngModel)]="form.validUntil" />
+        </div>
+        <div class="field">
+          <label for="conocimiento-datos">Datos (opcional)</label>
+          <textarea id="conocimiento-datos" name="datos" rows="3" [(ngModel)]="form.datos" placeholder="sede: Lima&#10;fecha: 12 de octubre"></textarea>
+          <p class="hint">Uno por línea, «clave: valor».</p>
+        </div>
+      </div>
+      <div class="grid">
+          <div class="field">
+            <label for="conocimiento-fuente">Fuente</label>
+            <input id="conocimiento-fuente" name="fuente" [(ngModel)]="form.source" maxlength="100" required />
+          </div>
+          <div class="field">
+            <label for="conocimiento-aprueba">Aprobado por (tu usuario)</label>
+            <input id="conocimiento-aprueba" name="aprueba" autocomplete="off" [(ngModel)]="form.approvedBy" maxlength="100" required />
+          </div>
+      </div>
+      <label class="check"><input type="checkbox" name="retirar" [(ngModel)]="form.retired" />Retirar esta entrada (el asistente dejará de usarla)</label>
+      <label class="check"><input id="conocimiento-apruebo" type="checkbox" name="apruebo" [(ngModel)]="approved" />Revisé el contenido y apruebo su publicación</label>
+    </fieldset>
+
+    @if (problems().length && !pending()) {
+      <div class="alert error-alert" role="alert"><ul class="plain-list">@for (problem of problems(); track problem) { <li>{{ problem }}</li> }</ul></div>
+    }
+    @if (error()) { <p class="alert" [class.pending-alert]="!!pending()" [class.error-alert]="!pending()" role="alert">{{ error() }}</p> }
+    <div class="form-footer">
+      <span class="hint">Se publica a nombre de {{ form.approvedBy || 'tu usuario' }}.</span>
+      <button id="conocimiento-publicar" type="submit" class="primary" [disabled]="busy()">
+        {{ busy() ? 'Publicando…' : pending() ? 'Verificar publicación' : form.retired ? 'Retirar entrada' : 'Publicar revisión' }}
+      </button>
+    </div>
+  </form>
+</section>

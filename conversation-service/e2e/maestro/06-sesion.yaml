@@ -1,0 +1,36 @@
+url: ${BASE_URL}/?caso=sesion
+name: Sesión real con contraseña y CSRF
+---
+- launchApp
+- tapOn:
+    css: '#clave'
+- inputText: clave-incorrecta
+- tapOn: Iniciar sesión
+- extendedWaitUntil:
+    visible: 'Último HTTP: 401'
+    timeout: 10000
+- assertVisible: 'Sesiones activas: 0'
+- tapOn:
+    css: '#clave'
+- eraseText: 100
+- inputText: solo-e2e-rosa-12345
+- tapOn: Iniciar sesión
+- extendedWaitUntil:
+    visible: 'Sesiones activas: 1'
+    timeout: 10000
+- assertVisible: 'Último HTTP: 200'
+- tapOn: Salir sin CSRF
+- extendedWaitUntil:
+    visible: 'Último HTTP: 403'
+    timeout: 10000
+- assertVisible: 'Sesiones activas: 1'
+- tapOn: Cerrar sesión
+- extendedWaitUntil:
+    visible: 'Sesiones activas: 0'
+    timeout: 10000
+- assertVisible: 'Último HTTP: 204'
+- tapOn: Cerrar sesión
+- extendedWaitUntil:
+    visible: 'Último HTTP: 401'
+    timeout: 10000
+- takeScreenshot: sesion-csrf-revocada
