@@ -1,4 +1,5 @@
 /** npm run generar -- trabajo/<id>/brief.json [--cambios "texto"] [--pagina landing|corta|registro|gracias] [--simular] [--presupuesto 6] */
+import '../env.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 import { generar } from '../index.ts';

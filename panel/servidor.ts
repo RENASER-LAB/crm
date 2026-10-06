@@ -4,6 +4,7 @@
  *   RN_GENERADOR=simulado no llama al agente: recorre las etapas y deja páginas de muestra
  *   RN_RAIZ=…             otra raíz de repositorio (pruebas)
  */
+import './src/env.ts';
 import { crearApp } from './src/app.ts';
 
 const puerto = Number(process.env.PUERTO ?? 8790);
