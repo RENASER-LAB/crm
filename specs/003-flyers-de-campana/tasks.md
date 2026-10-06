@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 26 de 53**, todas de backend: T001–T014, T024–T028, T030–T033, T037, T038 y T040. **Paso 4 cerrado.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 27 de 53**, todas de backend: T001–T014, T024–T028, T030–T033, T037, T038, T040 y T042. **Paso 4 cerrado.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -500,7 +500,23 @@ Apagado por defecto.
 **Independent Test**: con `RENASER_FLYERS_FONDOS_IA=true` y el generador falso, pedir un fondo,
 ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickstart.md).
 
-- [ ] T042 [P] [US5] Crear en `J/campanas/flyer/infraestructura/` el puerto `GeneradorFondos.java`; `GeneradorFondosOpenAi.java`, con HTTP directo por RestClient y sin SDK, que añade siempre «sin texto, sin logos y sin personas reconocibles» y deja el costo en null si no viene; y `GeneradorFondosFalso.java` para el perfil `dev`, que devuelve un PNG con un degradado oscuro. Solo está activo con `renaser.campanas.flyers.fondos-ia=true`. Su dirección, su clave (solo por variable de entorno) y su modelo se añaden aquí a `CampanasProperties.Flyers`, como se decidió en la entrevista de T002.
+- [X] T042 [P] [US5] Crear en `J/campanas/flyer/infraestructura/` el puerto `GeneradorFondos.java`; `GeneradorFondosOpenAi.java`, con HTTP directo por RestClient y sin SDK, que añade siempre «sin texto, sin logos y sin personas reconocibles» y deja el costo en null si no viene; y `GeneradorFondosFalso.java` para el perfil `dev`, que devuelve un PNG con un degradado oscuro. Solo está activo con `renaser.campanas.flyers.fondos-ia=true`. Su dirección, su clave (solo por variable de entorno) y su modelo se añaden aquí a `CampanasProperties.Flyers`, como se decidió en la entrevista de T002.
+
+  **Hecho el 06/10** (entrevista: **GPT Image 1 Mini**, **una sola imagen vertical de 1024 × 1536** para los tres formatos, **calidad media**; los precios, de la página oficial de OpenAI consultada ese día):
+  - El puerto `GeneradorFondos` vive en `J/campanas/flyer/aplicacion/`, como `RedactorFlyer`, y no en la infraestructura. Nunca lanza: devuelve `Resultado` con `llegoAlServicio`, para registrar el uso aunque falle (FR-031, como C1).
+  - Implementaciones en `infraestructura/`:
+    - `GeneradorFondosApagado`, con `fondos-ia=false`, lo de siempre;
+    - `GeneradorFondosFalso`, con `fondos-ia=true` y `renaser.agente.modo=fake` (no el perfil `dev`, como el redactor): un PNG de 1024 × 1536 con degradado oscuro;
+    - `GeneradorFondosOpenAi`, con `fondos-ia=true` y modo `http`: `POST /images/generations` con `model`, `size`, `quality` y `n=1`. A la escena se le añade siempre «sin texto, sin letras, sin logos y sin personas reconocibles», en castellano y en inglés.
+  - El uso se lee de `usage` (tokens de entrada, caché y salida) si viene. Sin clave no se llama y `disponible()` es falso, lo que alimentará `fondosDisponibles` (T043).
+  - La clave nunca se registra: el `toString` de `Fondos` la oculta, y ante un error solo se anota la clase y el código HTTP, nunca el cuerpo, que a veces la repite en parte.
+  - Configuración nueva, `CampanasProperties.Fondos` (`renaser.campanas.flyers.fondos.*`):
+    - `url`, `api-key` (solo `RENASER_FLYERS_FONDOS_API_KEY`), `modelo`, `calidad`, `tamano` y `timeout-ms` (120 s);
+    - la tarifa de `gpt-image-1-mini` en `precios`: 2,00 / 0,20 / 8,00 USD por millón, sin hora pico.
+  - Para encenderlo en producción hacen falta `RENASER_FLYERS_FONDOS_IA=true` y la clave. Eso lo decide y lo pone el dueño.
+  - Pruebas:
+    - `T/campanas/flyer/infraestructura/GeneradorFondosTest.java`, con 6 casos: la petición y la respuesta de OpenAI, sin clave, fallos, la clave oculta, falso y apagado, y la elección del bean.
+    - Un caso más en `CampanasPropertiesTest`, con los valores de `application.yaml`.
 - [ ] T043 [US5] Crear `J/campanas/flyer/aplicacion/FondoFlyer.java` y añadir `POST`, `DELETE` y `GET .../flyer/fondo` a `J/campanas/web/FlyerAdminController.java`: idempotente por `idPeticion`; escena de 10 a 500 caracteres («hasta 500 caracteres»); 503 si está apagado o falla; registra `uso_ia` con `FONDO_FLYER`; audita `FLYER_FONDO` y `FLYER_FONDO_QUITADO`. En `ConsultaFlyer`, `fondosDisponibles`. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T042.
 - [ ] T044 [US5] Añadir a `UI/foto-flyer.ts` la sección del fondo: la descripción viene rellenada con `fotoIdeal`, hay un aviso cuando `fondosDisponibles` es falso y se puede quitar el fondo. En `UI/panel-flyer.ts`, la foto tiene prioridad sobre el fondo. Actualizar las pruebas de los dos. Depende de T043.
 

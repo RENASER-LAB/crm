@@ -195,6 +195,17 @@ renaser:
       # Cuánto espera el CRM al redactor del flyer. El agente tiene 45 s y, si se le acaban, contesta
       # «no disponible» con su motivo: se espera algo más para recibirlo.
       redaccion-timeout-ms: ${RENASER_FLYERS_REDACCION_TIMEOUT_MS:50000}
+      # El servicio de imágenes del fondo, solo con fondos-ia=true (entrevista de T042): la API de
+      # imágenes de OpenAI, una sola imagen vertical para los tres formatos, en calidad media. Con
+      # renaser.agente.modo=fake se usa un degradado de prueba y no se llama a nadie.
+      fondos:
+        url: ${RENASER_FLYERS_FONDOS_URL:https://api.openai.com/v1}
+        # Solo por variable de entorno. Sin ella, el fondo no está disponible.
+        api-key: ${RENASER_FLYERS_FONDOS_API_KEY:}
+        modelo: ${RENASER_FLYERS_FONDOS_MODELO:gpt-image-1-mini}
+        calidad: ${RENASER_FLYERS_FONDOS_CALIDAD:medium}
+        tamano: ${RENASER_FLYERS_FONDOS_TAMANO:1024x1536}
+        timeout-ms: ${RENASER_FLYERS_FONDOS_TIMEOUT_MS:120000}
       # USD por millón de tokens, por modelo tal como lo informa el agente (uso.modelo). Un modelo
       # sin tarifa deja el costo en nulo, nunca en 0. Una clave con puntos va entre corchetes.
       precios:
@@ -205,6 +216,10 @@ renaser:
           # De lunes a viernes, en UTC; fuera de estas franjas rige valle. En Lima: de domingo a
           # jueves de 20:00 a 23:00, y de lunes a viernes de 01:00 a 05:00.
           horas-pico: ["01:00-04:00", "06:00-10:00"]
+        # https://developers.openai.com/api/docs/pricing, consultada el 06/10/2026: entrada de texto,
+        # entrada en caché y salida de imagen. OpenAI no distingue hora pico.
+        gpt-image-1-mini:
+          pico: { entrada: 2.00, entrada-cache: 0.20, salida: 8.00 }
 
   agente:
     # fake | http

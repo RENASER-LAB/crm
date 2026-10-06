@@ -206,6 +206,16 @@ OpenAI por HTTP directo, sin SDK, como el resto de integraciones) y `GeneradorFo
 con la instrucción «sin texto, sin logos y sin personas reconocibles». Como la API no siempre
 devuelve el costo, se registra como nulo.
 
+**Entrevista de T042 (06/10)**: GPT Image 1 Mini (`gpt-image-1-mini`), el más barato de la lista
+oficial de OpenAI, con 8 USD por millón de tokens de imagen generada frente a 30 de GPT Image 2.
+Una sola imagen vertical de 1024 × 1536 que se recorta para los tres formatos, como la foto.
+Calidad media. El modelo, la calidad, el tamaño, la dirección y el tiempo de espera son
+configurables (`renaser.campanas.flyers.fondos.*`), y la clave va solo por variable de entorno
+(`RENASER_FLYERS_FONDOS_API_KEY`). Si la API informa el uso, el costo se calcula con la tarifa
+oficial en `precios` (`gpt-image-1-mini`: 2,00 / 0,20 / 8,00 USD por millón, consultada el
+06/10/2026). Si no lo informa, queda nulo. El puerto vive en `aplicacion`, como `RedactorFlyer`.
+Con `renaser.agente.modo=fake` se usa un degradado de prueba.
+
 **Rationale**: DeepSeek no genera imágenes. Es P3 y opcional (FR-022), y el texto de la escena no
 lleva datos personales.
 

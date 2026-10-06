@@ -52,6 +52,21 @@ class CampanasPropertiesTest {
     }
 
     @Test
+    @DisplayName("application.yaml trae el fondo de la entrevista de T042 sin clave, y la tarifa oficial de gpt-image-1-mini")
+    void fondosDeApplicationYaml() throws IOException {
+        Flyers flyers = binderDeApplicationYaml().bind("renaser.campanas", CampanasProperties.class).get().flyers();
+
+        assertThat(flyers.fondos().url()).isEqualTo("https://api.openai.com/v1");
+        assertThat(flyers.fondos().modelo()).isEqualTo("gpt-image-1-mini");
+        assertThat(flyers.fondos().calidad()).isEqualTo("medium");
+        assertThat(flyers.fondos().tamano()).isEqualTo("1024x1536");
+        assertThat(flyers.fondos().tieneClave()).isFalse();
+        Tarifa imagen = flyers.tarifa("gpt-image-1-mini").orElseThrow();
+        assertPrecio(imagen.pico(), "2.00", "0.20", "8.00");
+        assertThat(imagen.valle()).isNull();
+    }
+
+    @Test
     @DisplayName("el techo de subida deja pasar la foto de 7 MB del flyer")
     void techoDeSubida() throws IOException {
         Binder binder = binderDeApplicationYaml();

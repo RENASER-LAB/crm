@@ -64,18 +64,57 @@ public record CampanasProperties(
      * @param marca    el bloque de marca del flyer (FR-029)
      * @param redaccionTimeoutMs cuánto espera el CRM al redactor: algo más que los 45 s del agente, para
      *                 recibir su «no disponible» con el motivo en vez de cortar antes. 50 000 por defecto
+     * @param fondos   el servicio de imágenes del fondo, que solo se usa con {@code fondosIa}
      */
-    public record Flyers(Boolean fondosIa, Map<String, Tarifa> precios, Marca marca, Long redaccionTimeoutMs) {
+    public record Flyers(Boolean fondosIa, Map<String, Tarifa> precios, Marca marca, Long redaccionTimeoutMs,
+                         Fondos fondos) {
 
         public Flyers {
             fondosIa = fondosIa != null && fondosIa;
             precios = precios == null ? Map.of() : Map.copyOf(precios);
             marca = marca == null ? new Marca(null, null) : marca;
             redaccionTimeoutMs = redaccionTimeoutMs == null || redaccionTimeoutMs <= 0 ? 50_000L : redaccionTimeoutMs;
+            fondos = fondos == null ? new Fondos(null, null, null, null, null, null) : fondos;
         }
 
         public Optional<Tarifa> tarifa(String modelo) {
             return modelo == null ? Optional.empty() : Optional.ofNullable(precios.get(modelo));
+        }
+    }
+
+    /**
+     * El servicio de imágenes del fondo sintético (specs/003, R8, T042): la API de imágenes de OpenAI
+     * por HTTP directo. Entrevista de T042: GPT Image 1 Mini, una sola imagen vertical para los tres
+     * formatos y calidad media.
+     *
+     * @param url       la base de la API, {@code https://api.openai.com/v1} si no se configura otra
+     * @param apiKey    solo por variable de entorno ({@code RENASER_FLYERS_FONDOS_API_KEY}); sin ella, el
+     *                  fondo no está disponible. Nunca sale en {@link #toString()}
+     * @param modelo    {@code gpt-image-1-mini}; es también la clave de su tarifa en {@code precios}
+     * @param calidad   {@code medium}
+     * @param tamano    {@code 1024x1536}: una sola imagen vertical que se recorta para cada formato
+     * @param timeoutMs cuánto se espera a la imagen; 120 000 por defecto
+     */
+    public record Fondos(String url, String apiKey, String modelo, String calidad, String tamano, Long timeoutMs) {
+
+        public Fondos {
+            url = url == null || url.isBlank() ? "https://api.openai.com/v1" : url.strip();
+            apiKey = apiKey == null || apiKey.isBlank() ? null : apiKey.strip();
+            modelo = modelo == null || modelo.isBlank() ? "gpt-image-1-mini" : modelo.strip();
+            calidad = calidad == null || calidad.isBlank() ? "medium" : calidad.strip();
+            tamano = tamano == null || tamano.isBlank() ? "1024x1536" : tamano.strip();
+            timeoutMs = timeoutMs == null || timeoutMs <= 0 ? 120_000L : timeoutMs;
+        }
+
+        public boolean tieneClave() {
+            return apiKey != null;
+        }
+
+        /** Sin la clave: un registro la imprimiría entera. */
+        @Override
+        public String toString() {
+            return "Fondos[url=" + url + ", apiKey=" + (apiKey == null ? "no" : "***") + ", modelo=" + modelo
+                    + ", calidad=" + calidad + ", tamano=" + tamano + ", timeoutMs=" + timeoutMs + "]";
         }
     }
 
@@ -182,7 +221,7 @@ public record CampanasProperties(
         String saludo = whatsapp == null || whatsapp.saludo() == null || whatsapp.saludo().isBlank()
                 ? "Hola, ya me registré, quiero mi entrada" : whatsapp.saludo().strip();
         whatsapp = new Whatsapp(numero, saludo);
-        flyers = flyers == null ? new Flyers(null, null, null, null) : flyers;
+        flyers = flyers == null ? new Flyers(null, null, null, null, null) : flyers;
         // El mismo texto que acepta quien se inscribe en la landing y en el chat
         // (InscripcionPorWhatsApp.CONSENTIMIENTO_*).
         consentimiento = consentimiento == null
