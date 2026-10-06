@@ -1,0 +1,146 @@
+# Contrato del kit
+
+Es el acuerdo entre el sitio (`sitio/`), el motor de cuestionarios (`sitio/src/kit/registro/`),
+el agente (`agente/`) y el panel (`panel/`). Si algo de aquí cambia, cambia en todos los lados.
+Los esquemas están en `contratos/src/` (zod). La spec funcional está en `specs/`.
+
+## Compilación: un evento por vez
+
+- `EVENTO=<id>` elige el evento. El build lee `sitio/src/eventos/<id>/` y deja **solo ese
+  evento** en `dist/`. Después `npm run exportar` lo copia a `salida/<id>/` y arma
+  `salida/<id>.zip`.
+- `npm run exportar -- <id> [--base /ruta/] [--pixel real|stub] [--registro-url URL]`
+  - `--base` es el `base` de Astro (por defecto `/`).
+  - `--pixel` va a `PUBLIC_PIXEL_MODO` (por defecto `stub`).
+  - `--registro-url` va a `PUBLIC_REGISTRO_URL` (por defecto vacía, que es el modo demo).
+- `npm run ver -- <id> [--puerto 4321]` sirve `salida/<id>/` en local, respetando `--base`.
+  Imprime la URL.
+- `npm run revisar -- <id>` y `npm run capturar -- <id>` viven en `agente/src/revisar/`.
+- Los scripts deben funcionar cuando se los llama desde `sitio/` con `cwd` en `sitio/`.
+
+## Rutas (relativas a la carpeta de salida)
+
+| Ruta | Archivo del evento | Componente del kit si falta |
+|---|---|---|
+| `/` | `landing/Landing.astro` | — (obligatorio) |
+| `/<variante>/` | `<variante>/Landing.astro` | — (obligatorio si está en `variantes`) |
+| `/registro/` | `registro/Cabecera.astro` + `registro/cuestionario.json` | `kit/registro/CabeceraBase.astro` |
+| `/gracias/` | `gracias/Gracias.astro` | `kit/GraciasBase.astro` |
+| `/privacidad/` | — | `kit/Privacidad.astro`, con `marca.privacidad.texto`; si `marca.privacidad.url` existe, el `Pie` enlaza ahí y esta ruta no se genera |
+
+`registro/` solo existe con `registro.modo === "cuestionario"`. Los archivos de rutas están en
+`sitio/src/pages/`: `index.astro`, `[variante]/index.astro`, `registro/index.astro`,
+`gracias/index.astro` y `privacidad/index.astro`.
+
+## Contexto de la página: `Astro.locals.rn`
+
+La ruta lo llena antes de renderizar. Los componentes del kit lo leen; la IA nunca lo arma.
+
+```ts
+Astro.locals.rn = {
+  evento: Evento,                 // evento.json validado
+  marca: Marca,                   // marca/marca.json validado
+  cuestionario: Cuestionario,     // el del evento, o cuestionarioCorto() si el modo es corto
+  pagina: 'landing' | string /* variante */ | 'registro' | 'gracias' | 'privacidad',
+  base: string,                   // import.meta.env.BASE_URL, termina en "/"
+  medio: (nombre: string) => ImageMetadata | string,  // archivos de src/eventos/<id>/medios/
+}
+```
+
+Las páginas del evento son componentes `.astro` **sin props**: todo lo leen del contexto o del kit.
+
+## Componentes del kit (`sitio/src/kit/`)
+
+Todos aceptan `class` y usan las variables de `tema.css` (§Tema). Entre paréntesis va el atributo
+que la revisión busca.
+
+| Componente | Props | Qué pinta |
+|---|---|---|
+| `Base.astro` | `titulo?` | `<html lang="es">`, head (SEO/OG desde `evento.seo`), `tema.css` del evento, `Seguimiento`, `<slot/>` y `Pie`. **Toda página lo usa**. |
+| `Seguimiento.astro` | — | Pixel y `window.rn` (§Seguimiento). `<script data-kit="seguimiento">`. |
+| `Pie.astro` | — | Política de privacidad, WhatsApp de consultas, redes y "© Renaser" (`data-kit="pie"`). |
+| `Dato.astro` | `campo`, `formato?: 'largo'\|'corto'`, `sesion?` | `<span data-kit-dato="{campo}">`. Campos: `fecha`, `hora_inicio`, `hora_registro`, `hora_fin`, `ciudad`, `lugar`, `direccion`, `cupos`. Sin `sesion` usa la próxima. |
+| `Sesiones.astro` | — | La lista de todas las sesiones (para eventos con varias fechas). |
+| `Precio.astro` | `plan` | `<span data-kit-dato="precio">` con la moneda ("S/ 150"). |
+| `BotonPlan.astro` | `plan`, slot | Va a `link_pago` o a WhatsApp con el plan en el mensaje. Manda `InitiateCheckout` con `value` y `currency` (`data-kit="plan"`). |
+| `BotonRegistro.astro` | slot | Va a `#registro` (modo corto) o a `{base}registro/` (`data-kit="cta"`). Después del evento muestra "Avísame de la próxima fecha". |
+| `BotonWhatsApp.astro` | `tipo?: 'consultas'\|'grupo'`, `flotante?`, `mensaje?`, slot | `wa.me` o el grupo. Manda `Contact` (`data-kit="whatsapp"`). Si no hay número o grupo, no pinta nada. |
+| `Cifras.astro` | slot con `let:cifra`… o clases | Solo las cifras aprobadas. Si no hay, no pinta nada. |
+| `Testimonios.astro` | ídem | Solo los aprobados. |
+| `Ponente.astro` | `id?` | Nombre, cargo, bio y foto (`data-kit="ponente"`). |
+| `Imagen.astro` | `src` (nombre en `medios/`), `alt`, `widths?`, `sizes?`, `loading?` | `<Image>` de `astro:assets`, optimizada. `alt` obligatorio. |
+| `VideoExterno.astro` | `url` (Vimeo/YouTube), `poster?` | Fachada: el iframe se carga recién al tocar. |
+| `VideoLigero.astro` | `src`, `poster` | `<video muted playsinline preload="none">` que se carga al entrar en pantalla. |
+| `CuentaRegresiva.astro` | — | Hasta la próxima sesión; se oculta al pasar. |
+| `AgregarCalendario.astro` | `sesion?` | Descarga un `.ics`. |
+| `registro/Registro.astro` | — | El motor (`data-kit="registro"`, `id="registro"`). En una landing con modo corto va en línea; en `/registro/` muestra el cuestionario por pasos. |
+| `registro/CabeceraBase.astro` | — | Cabecera por defecto del cuestionario: etiqueta, título e intro. |
+| `GraciasBase.astro` | — | Gracias por defecto: título, grupo de WhatsApp, video opcional, `AgregarCalendario` y redes. Con `?r=nc`, el mensaje amable para quien no calificó. |
+
+**Secciones:** cada sección de una landing lleva `data-seccion="<id>"`, con los ids de
+`SECCIONES` en `contratos/src/brief.ts`. Cada página tiene **un solo `<h1>`**.
+
+## Tema (`src/eventos/<id>/tema.css`)
+
+Define estas variables en `:root`; `kit/marca.css` trae valores por defecto para todas:
+
+```
+--rn-fondo --rn-superficie --rn-borde --rn-texto --rn-texto-suave --rn-acento --rn-acento-texto
+--rn-fuente-titulos --rn-fuente-texto --rn-radio --rn-radio-boton --rn-sombra-boton
+```
+
+Si el tema usa Google Fonts, las importa con `@import` al inicio. El kit no usa colores
+literales: todo sale de estas variables.
+
+## Seguimiento
+
+- `PUBLIC_PIXEL_MODO = 'real' | 'stub'`.
+  - `real`: código base de Meta con el Pixel del evento (`seguimiento.pixel_id` o el por defecto de
+    la marca).
+  - `stub`: `window.fbq` falso que hace `window.__eventosPixel.push({ tipo: 'track' | 'trackCustom', nombre, datos, opciones })`.
+- `window.rn`:
+  - `evento(nombre, datos?, eventID?)`: estándar o personalizado. Los personalizados llevan el
+    prefijo si existe, con el formato `<prefijo>_<Nombre>`.
+  - `utm()`, `fbp()`, `fbc()`, `pasado()`.
+- **Al cargar:**
+  - **landing o variante:** `PageView`, `ViewContent {content_name: campana, content_category: 'evento'}`
+    y `<prefijo>_Info_View`;
+  - **registro:** `PageView` y `<prefijo>_Formulario_Iniciado`;
+  - **gracias y privacidad:** solo `PageView`.
+- **Completo y calificado:** `Lead` y `CompleteRegistration`, cada uno con su `eventID`, más
+  `<prefijo>_Lead`.
+- **Completo y no calificado:** solo `<prefijo>_No_Calificado`.
+- **Botones:** `Contact` (WhatsApp) e `InitiateCheckout` (plan).
+- **Antes del primer paint**, `Base` pone `data-rn-estado="activo"|"pasado"` en `<html>`. Los
+  elementos con `data-rn-si="activo"` o `data-rn-si="pasado"` se muestran según ese estado.
+
+## Envío de registros
+
+El cuerpo es `EnvioRegistro` (`contratos/src/registro.ts`) y va por `POST` a
+`PUBLIC_REGISTRO_URL`:
+- al terminar el paso 1, con `completo: false`;
+- al terminar todo, con `completo: true`.
+
+Sin URL es el modo demo: no envía nada y deja un aviso en la consola. Si la URL falla, reintenta
+una vez, guarda el envío en `localStorage` (`rn-pendientes`) y deja seguir. El detalle está en
+`sitio/src/kit/CONTRATO-REGISTRO.md`.
+
+## Medios
+
+- Los archivos de cada evento van en `src/eventos/<id>/medios/`: `.jpg`, `.png` y `.webp` como
+  imágenes optimizadas, y `.mp4` como URL.
+- Los de la marca van en `marca/fotos/<ponente>/`.
+- `Imagen` y `rn.medio()` resuelven primero el evento y después la marca.
+
+## Quién toca qué (trabajo en paralelo)
+
+| Carpeta | Dueño |
+|---|---|
+| `contratos/` | coordinación (cambios con aviso) |
+| `sitio/` salvo lo de abajo | kit |
+| `sitio/src/kit/registro/`, `sitio/src/kit/CONTRATO-REGISTRO.md`, `marca/cuestionarios/` | motor de cuestionarios |
+| `sitio/src/eventos/ejemplo/`, `marca/marca.json` | evento de ejemplo |
+| `agente/`, `.claude/skills/` | agente |
+| `panel/` | panel |
+
+Nadie hace commits: los hace la coordinación.

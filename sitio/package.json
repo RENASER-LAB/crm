@@ -1,0 +1,33 @@
+{
+  "name": "sitio",
+  "type": "module",
+  "version": "0.0.1",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "exportar": "tsx scripts/exportar.ts",
+    "ver": "tsx scripts/ver.ts",
+    "revisar": "tsx ../agente/src/revisar/cli.ts",
+    "capturar": "tsx ../agente/src/revisar/capturar.ts",
+    "test": "vitest run",
+    "astro": "astro"
+  },
+  "dependencies": {
+    "@rn/contratos": "file:../contratos",
+    "@tailwindcss/vite": "^4.3.3",
+    "astro": "^7.3.6",
+    "tailwindcss": "^4.3.3",
+    "zod": "^3.25.76"
+  },
+  "allowScripts": {
+    "esbuild": true
+  },
+  "devDependencies": {
+    "happy-dom": "^20.14.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

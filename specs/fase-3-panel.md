@@ -184,7 +184,7 @@ Se configura una vez y se reutiliza en todos los eventos:
 - **Prototipo de referencia:** `specs/prototipo/panel.html`, clicable y con datos de ejemplo.
   Fija el recorrido, los textos y el estilo. La implementación lo sigue, pero conectada al
   servidor real.
-- HTML, CSS y JS **sin framework** (`agente/panel/`), servido por el mismo servidor.
+- HTML, CSS y JS **sin framework** (`panel/public/`), servido por el mismo servidor.
 - **Antes de escribir código,** pasar por la skill de diseño (frontend-design o impeccable):
   tokens, tipografía y un detalle distintivo.
 - **Base:** fondo oscuro con un acento, como la marca, pero sobrio. El panel es una herramienta;
@@ -213,7 +213,7 @@ En el paso 3, el botón **"✨ Crear más fotos con IA"** junto a las fotos de c
 - **No se crean fotos de público, grupos ni eventos.** El panel no ofrece esa opción.
 - El costo de cada tanda queda en `trabajo/<evento>/fotos-ia.json`.
 
-## 4. Servidor (`agente/servidor.ts`)
+## 4. Servidor (`panel/servidor.ts`)
 
 - Node 22 con Fastify, en `http://localhost:8790`. Sirve el panel, la API y las páginas
   generadas en `/vista/<evento>/` (desde `salida/<evento>/`).
