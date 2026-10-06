@@ -22,6 +22,7 @@ class GestionEventosApagadaIT extends PruebaDeIntegracion {
         mvc.perform(get("/api/admin/kpis")).andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/panel/canales")).andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/panel/indicadores")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/campanas/" + java.util.UUID.randomUUID() + "/flyer")).andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/interesados")).andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/contactos")).andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/oportunidades").param("eventoId", java.util.UUID.randomUUID().toString()))

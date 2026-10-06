@@ -1,0 +1,186 @@
+package com.renaser.crm.renaser_crm.campanas.flyer.aplicacion;
+
+import com.renaser.crm.renaser_crm.campanas.CampanasProperties;
+import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
+import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
+import com.renaser.crm.renaser_crm.campanas.dominio.Hallazgo;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DatosDelFlyer.Datos;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DatosDelFlyer.Falta;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DatosDelFlyer.Fila;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIa;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIaRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
+import com.renaser.crm.renaser_crm.shared.FormatoParaPersonas;
+import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Todo lo que la pantalla del flyer necesita para componer y avisar ({@code FlyerVista} de
+ * {@code contracts/flyers-api.yaml}, specs/003, T014). Solo lectura: abrir el flyer no crea nada;
+ * el flyer de la campaña nace la primera vez que se cambia algo de él.
+ *
+ * <p>El contenido de cada versión viaja tal como se guardó, sin volver a validarlo: si un límite de
+ * FR-002 cambiara mañana, las versiones de ayer se seguirían pudiendo abrir.
+ */
+@Component
+public class ConsultaFlyer {
+
+    public record FlyerVista(UUID campanaId, boolean archivada, boolean campanaPasada, Marca marca,
+                             String nombrePonente, List<Fila> datos, List<DiaDeLaCampana> diasDeLaCampana,
+                             List<UUID> diasAnunciados, boolean diasNoCaben, List<Falta> faltan,
+                             VersionVista versionEnUso, List<VersionResumen> versiones, Foto foto, Fondo fondo,
+                             boolean fondosDisponibles, boolean datosCambiados, Costo costo) {
+    }
+
+    public record Marca(String nombre, String firma) {
+    }
+
+    /** Para elegir los días anunciados: «sábado 26 de setiembre · Auditorio». */
+    public record DiaDeLaCampana(UUID id, String etiqueta) {
+    }
+
+    public record VersionVista(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
+                               UUID versionBaseId, JsonNode contenido, String fotoIdeal, boolean sinCaso,
+                               Integer titularSobra, VersionFlyer.Veredicto veredicto, String motivoValoracion,
+                               List<HallazgoVista> hallazgos, boolean bloqueada, BigDecimal costo, Instant creadoEn) {
+    }
+
+    public record HallazgoVista(UUID id, Hallazgo.Tipo tipo, Hallazgo.Severidad severidad, String campo,
+                                String fragmento, String esperado, HallazgoFlyer.Estado estado,
+                                String motivoDescarte, String descartadoPor, Instant descartadoEn) {
+    }
+
+    public record VersionResumen(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
+                                 String titular, String titularAcento, VersionFlyer.Veredicto veredicto,
+                                 boolean bloqueada) {
+    }
+
+    public record Foto(String tipo, Flyer.Foco foco, Integer bytes) {
+    }
+
+    public record Fondo(String escena) {
+    }
+
+    /** {@code conocido} es {@code null} si ningún uso tiene costo: nunca un 0 inventado (FR-031, FR-032). */
+    public record Costo(BigDecimal conocido, String moneda, long usosSinCosto) {
+    }
+
+    private final CampanaRepository campanas;
+    private final FlyerRepository flyers;
+    private final VersionFlyerRepository versiones;
+    private final HallazgoFlyerRepository hallazgos;
+    private final UsoIaRepository usos;
+    private final DatosDelFlyer datos;
+    private final CampanasProperties propiedades;
+    private final ObjectMapper json;
+
+    public ConsultaFlyer(CampanaRepository campanas, FlyerRepository flyers, VersionFlyerRepository versiones,
+                         HallazgoFlyerRepository hallazgos, UsoIaRepository usos, DatosDelFlyer datos,
+                         CampanasProperties propiedades, ObjectMapper json) {
+        this.campanas = campanas;
+        this.flyers = flyers;
+        this.versiones = versiones;
+        this.hallazgos = hallazgos;
+        this.usos = usos;
+        this.datos = datos;
+        this.propiedades = propiedades;
+        this.json = json;
+    }
+
+    @Transactional(readOnly = true)
+    public FlyerVista de(UUID campanaId) {
+        Campana campana = campanas.findById(campanaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la campaña " + campanaId));
+        Flyer flyer = flyers.findById(campanaId).orElse(null);
+        List<UUID> anunciados = flyer == null ? null : flyer.getDiasAnunciados();
+        Datos d = datos.de(campanaId, anunciados);
+
+        List<VersionFlyer> todas = versiones.findByCampanaIdOrderByNumeroDesc(campanaId);
+        Map<UUID, List<HallazgoFlyer>> porVersion = todas.isEmpty() ? Map.of()
+                : hallazgos.findByVersionIdIn(todas.stream().map(VersionFlyer::getId).toList()).stream()
+                        .collect(Collectors.groupingBy(HallazgoFlyer::getVersionId));
+
+        VersionVista enUso = flyer == null || flyer.getVersionEnUsoId() == null ? null
+                : todas.stream().filter(v -> v.getId().equals(flyer.getVersionEnUsoId())).findFirst()
+                        .map(v -> vista(v, porVersion.getOrDefault(v.getId(), List.of())))
+                        .orElse(null);
+
+        var marca = propiedades.flyers().marca();
+        return new FlyerVista(
+                campanaId,
+                campana.getEstado() == Campana.Estado.ARCHIVADA,
+                d.campanaPasada(),
+                new Marca(marca.nombre(), marca.firma()),
+                flyer == null ? null : flyer.getNombrePonente(),
+                d.filas(),
+                d.diasCampana().stream().map(ConsultaFlyer::dia).toList(),
+                anunciados,
+                d.diasNoCaben(),
+                d.faltan(),
+                enUso,
+                todas.stream().map(v -> resumen(v, porVersion.getOrDefault(v.getId(), List.of()))).toList(),
+                flyer != null && flyer.tieneFoto()
+                        ? new Foto(flyer.getFotoTipo(), flyer.getFotoFoco(), flyer.getFotoBytes()) : null,
+                flyer != null && flyer.tieneFondo() ? new Fondo(flyer.getFondoEscena()) : null,
+                propiedades.flyers().fondosIa(),
+                flyer != null && flyer.getUltimaDescargaHuella() != null
+                        && !flyer.getUltimaDescargaHuella().equals(d.huella()),
+                new Costo(usos.costoConocido(campanaId), UsoIa.MONEDA, usos.countByCampanaIdAndCostoIsNull(campanaId)));
+    }
+
+    /** Una versión entera, con sus hallazgos (los bloqueantes primero) y lo que costó. */
+    @Transactional(readOnly = true)
+    public VersionVista version(UUID campanaId, UUID versionId) {
+        VersionFlyer v = versiones.findByIdAndCampanaId(versionId, campanaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la versión " + versionId));
+        return vista(v, hallazgos.findByVersionIdOrderBySeveridadDescTipoAsc(versionId));
+    }
+
+    private VersionVista vista(VersionFlyer v, List<HallazgoFlyer> suyos) {
+        List<HallazgoFlyer> ordenados = suyos.stream()
+                .sorted(Comparator.comparing(HallazgoFlyer::getSeveridad).reversed()
+                        .thenComparing(HallazgoFlyer::getTipo))
+                .toList();
+        return new VersionVista(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(), v.getVersionBaseId(),
+                contenido(v), v.getFotoIdeal(), v.isSinCaso(), v.getTitularSobra(), v.getVeredicto(),
+                v.getMotivoValoracion(), ordenados.stream().map(ConsultaFlyer::hallazgo).toList(),
+                ordenados.stream().anyMatch(HallazgoFlyer::bloquea), usos.costoDeVersion(v.getId()), v.getCreadoEn());
+    }
+
+    private VersionResumen resumen(VersionFlyer v, List<HallazgoFlyer> suyos) {
+        JsonNode c = contenido(v);
+        return new VersionResumen(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(),
+                c.path("titular").asString(""), c.path("titularAcento").asString(""), v.getVeredicto(),
+                suyos.stream().anyMatch(HallazgoFlyer::bloquea));
+    }
+
+    private JsonNode contenido(VersionFlyer v) {
+        return json.readTree(v.getContenido());
+    }
+
+    private static HallazgoVista hallazgo(HallazgoFlyer h) {
+        return new HallazgoVista(h.getId(), h.getTipo(), h.getSeveridad(), h.getCampo(), h.getFragmento(),
+                h.getEsperado(), h.getEstado(), h.getMotivoDescarte(), h.getDescartadoPor(), h.getDescartadoEn());
+    }
+
+    private static DiaDeLaCampana dia(DatosEvento.Dia d) {
+        String fecha = FormatoParaPersonas.fecha(d.fecha());
+        return new DiaDeLaCampana(d.id(), d.sede() == null || d.sede().isBlank() ? fecha : fecha + " · " + d.sede().strip());
+    }
+}

@@ -61,16 +61,33 @@ public record CampanasProperties(
      *                 está disponible y todo lo demás funciona igual
      * @param precios  la tarifa de cada modelo, con la clave tal como la informa el agente en {@code uso.modelo}
      *                 ({@code deepseek-flash}). Un modelo sin tarifa deja el costo en nulo, «desconocido», nunca en 0
+     * @param marca    el bloque de marca del flyer (FR-029)
      */
-    public record Flyers(Boolean fondosIa, Map<String, Tarifa> precios) {
+    public record Flyers(Boolean fondosIa, Map<String, Tarifa> precios, Marca marca) {
 
         public Flyers {
             fondosIa = fondosIa != null && fondosIa;
             precios = precios == null ? Map.of() : Map.copyOf(precios);
+            marca = marca == null ? new Marca(null, null) : marca;
         }
 
         public Optional<Tarifa> tarifa(String modelo) {
             return modelo == null ? Optional.empty() : Optional.ofNullable(precios.get(modelo));
+        }
+    }
+
+    /**
+     * El bloque de marca del flyer (entrevista de T014): RENASER, sin firma hasta que la haya. La
+     * plantilla pone la firma si existe y, si no, el nombre.
+     *
+     * @param nombre {@code RENASER} si no se configura otro
+     * @param firma  {@code null} si no hay; en blanco cuenta como que no hay
+     */
+    public record Marca(String nombre, String firma) {
+
+        public Marca {
+            nombre = nombre == null || nombre.isBlank() ? "RENASER" : nombre.strip();
+            firma = firma == null || firma.isBlank() ? null : firma.strip();
         }
     }
 
@@ -162,7 +179,7 @@ public record CampanasProperties(
         String saludo = whatsapp == null || whatsapp.saludo() == null || whatsapp.saludo().isBlank()
                 ? "Hola, ya me registré, quiero mi entrada" : whatsapp.saludo().strip();
         whatsapp = new Whatsapp(numero, saludo);
-        flyers = flyers == null ? new Flyers(null, null) : flyers;
+        flyers = flyers == null ? new Flyers(null, null, null) : flyers;
         // El mismo texto que acepta quien se inscribe en la landing y en el chat
         // (InscripcionPorWhatsApp.CONSENTIMIENTO_*).
         consentimiento = consentimiento == null

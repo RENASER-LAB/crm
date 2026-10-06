@@ -19,5 +19,9 @@ public interface UsoIaRepository extends JpaRepository<UsoIa, UUID> {
 
     long countByCampanaIdAndCostoIsNull(UUID campanaId);
 
+    /** Lo que costó una versión, o {@code null} si no se sabe (o la escribió una persona). */
+    @Query("select sum(u.costo) from UsoIa u where u.versionId = :versionId and u.costo is not null")
+    BigDecimal costoDeVersion(@Param("versionId") UUID versionId);
+
     long countByCampanaId(UUID campanaId);
 }

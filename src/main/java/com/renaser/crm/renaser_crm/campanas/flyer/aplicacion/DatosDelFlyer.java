@@ -55,11 +55,12 @@ public class DatosDelFlyer {
 
     /**
      * @param dias          los días anunciados, por fecha y hora, con su sede ya resuelta
+     * @param diasCampana   todos los días de la campaña, por fecha y hora: entre ellos se eligen los anunciados
      * @param faltan        vacío si se puede generar: algún día anunciado tiene fecha, hora de inicio y sede
      * @param campanaPasada todos los días anunciados ya terminaron
      */
-    public record Datos(List<Fila> filas, List<DatosEvento.Dia> dias, boolean diasNoCaben, List<Falta> faltan,
-                        boolean campanaPasada, String huella, ZoneId zona) {
+    public record Datos(List<Fila> filas, List<DatosEvento.Dia> dias, List<DatosEvento.Dia> diasCampana,
+                        boolean diasNoCaben, List<Falta> faltan, boolean campanaPasada, String huella, ZoneId zona) {
     }
 
     // ---- la fila del flyer de UHGO: Geist semibold ≈ 0,56 em por carácter, la letra baja hasta 22 px
@@ -137,7 +138,8 @@ public class DatosDelFlyer {
         boolean pasada = !dias.isEmpty() && dias.stream()
                 .allMatch(d -> d.fecha().atTime(d.fin() == null ? d.inicio() : d.fin()).atZone(zona).toInstant()
                         .isBefore(ahora));
-        return new Datos(List.copyOf(filas), dias, diasNoCaben, faltan, pasada, huella(filas, dias), zona);
+        return new Datos(List.copyOf(filas), dias, diasCampana.stream().sorted(POR_FECHA).toList(), diasNoCaben, faltan,
+                pasada, huella(filas, dias), zona);
     }
 
     /**
