@@ -14,6 +14,11 @@ export interface ApiAdminCampanasCampanaIdFlyerHallazgosHallazgoIdDescartePost$P
   hallazgoId: string;
       body: {
 'motivo': string;
+
+/**
+ * El nombre de Ajustes de quien descarta; sin él se firma «consola» (entrevista de T028)
+ */
+'actor'?: string | null;
 }
 }
 

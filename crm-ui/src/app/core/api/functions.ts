@@ -121,3 +121,7 @@ export type { ApiAdminCampanasCampanaIdFlyerFondoDelete$Params as ApiAdminCampan
 export { apiAdminCampanasCampanaIdFlyerFondoDelete as apiAdminCampanasCampanaIdFlyerFondoDelete } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-delete';
 export type { ApiAdminCampanasCampanaIdFlyerDescargasPost$Params as ApiAdminCampanasCampanaIdFlyerDescargasPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-descargas-post';
 export { apiAdminCampanasCampanaIdFlyerDescargasPost as apiAdminCampanasCampanaIdFlyerDescargasPost } from './fn/operations/api-admin-campanas-campana-id-flyer-descargas-post';
+export type { ApiAdminPanelCanalesGet$Params as ApiAdminPanelCanalesGet$Params } from './fn/operations/api-admin-panel-canales-get';
+export { apiAdminPanelCanalesGet as apiAdminPanelCanalesGet } from './fn/operations/api-admin-panel-canales-get';
+export type { ApiAdminPanelIndicadoresGet$Params as ApiAdminPanelIndicadoresGet$Params } from './fn/operations/api-admin-panel-indicadores-get';
+export { apiAdminPanelIndicadoresGet as apiAdminPanelIndicadoresGet } from './fn/operations/api-admin-panel-indicadores-get';

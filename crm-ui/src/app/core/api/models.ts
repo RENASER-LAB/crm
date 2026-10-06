@@ -24,6 +24,7 @@ export type { Foco } from './models/foco';
 export type { Formato } from './models/formato';
 export type { Hallazgo } from './models/hallazgo';
 export type { HallazgoFlyer } from './models/hallazgo-flyer';
+export type { Indicador } from './models/indicador';
 export type { IntakeRequest } from './models/intake-request';
 export type { IntakeResponse } from './models/intake-response';
 export type { Lugar } from './models/lugar';
