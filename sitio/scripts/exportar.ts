@@ -43,6 +43,14 @@ cpSync(dist, destino, { recursive: true });
 const archivos: string[] = [];
 const recorrer = (dir: string) => { for (const n of readdirSync(dir)) { const p = path.join(dir, n); statSync(p).isDirectory() ? recorrer(p) : archivos.push(p); } };
 recorrer(destino);
+
+// Astro copia a _astro/ los originales de las imágenes aunque las páginas solo usen sus versiones
+// optimizadas (una foto de cámara pesa 15 MB). Se borra de _astro/ todo lo que ningún HTML, CSS o JS
+// nombra, para que la carpeta y el zip pesen lo que de verdad se publica.
+const textos = archivos.filter(a => /\.(html|css|js|mjs|json|svg|webmanifest)$/.test(a)).map(a => readFileSync(a, 'utf8')).join('\n');
+const sinUso = archivos.filter(a => a.includes(`${path.sep}_astro${path.sep}`) && !/\.(css|js|mjs)$/.test(a) && !textos.includes(path.basename(a)));
+for (const a of sinUso) rmSync(a);
+if (sinUso.length) archivos.splice(0, archivos.length, ...archivos.filter(a => !sinUso.includes(a)));
 const contenido: Record<string, Uint8Array> = {};
 for (const a of archivos) contenido[`${id}/${path.relative(destino, a).split(path.sep).join('/')}`] = readFileSync(a);
 const zip = path.join(raizSalida, `${id}.zip`);

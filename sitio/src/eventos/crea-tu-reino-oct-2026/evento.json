@@ -1,0 +1,49 @@
+{
+  "evento": "crea-tu-reino-oct-2026",
+  "campana": "Crea tu reino",
+  "seo": {
+    "titulo": "Crea tu reino",
+    "descripcion": "Crea tu reino · Arequipa",
+    "imagen": null
+  },
+  "sesiones": [
+    {
+      "id": "arequipa",
+      "ciudad": "Arequipa",
+      "lugar": "Selva Alegre",
+      "direccion": "",
+      "fecha": "2026-10-10",
+      "hora_registro": null,
+      "hora_inicio": "16:30",
+      "hora_fin": "20:30",
+      "mapa_url": null
+    }
+  ],
+  "acceso": {
+    "tipo": "gratuito",
+    "cupos": 30
+  },
+  "ponentes": [
+    "kelin"
+  ],
+  "planes": [],
+  "registro": {
+    "modo": "corto",
+    "filtro": false
+  },
+  "gracias": {
+    "titulo": null,
+    "grupo_whatsapp": null,
+    "video_vimeo": null,
+    "redes": true
+  },
+  "seguimiento": {
+    "pixel_id": null,
+    "prefijo_eventos": "Crea_Reino",
+    "registro_url": null
+  },
+  "variantes": [
+    "landing",
+    "corta"
+  ]
+}

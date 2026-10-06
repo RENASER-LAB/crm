@@ -1,0 +1,68 @@
+---
+// Registro: el cierre de la referencia (tarjeta oscura con el brillo naranja que sube desde abajo).
+// A la izquierda la invitación y los datos, a la derecha el formulario corto del kit.
+import { contexto } from '../../../lib/contexto';
+import Dato from '../../../kit/Dato.astro';
+import Registro from '../../../kit/registro/Registro.astro';
+
+const { evento } = contexto(Astro);
+const gratuito = evento.acceso.tipo === 'gratuito';
+const hayCupos = Boolean(evento.acceso.cupos);
+---
+<section data-seccion="registro" class="cr-sec reserva">
+  <div class="cr-dentro">
+    <div class="cierre">
+      <div class="cierre__brillo" aria-hidden="true"></div>
+      <div class="cierre__texto">
+        <p class="cierre__marca">RENA<span>SER</span></p>
+        <h2 class="cr-h2 cierre__titulo">Reserva tu lugar en el reino.</h2>
+        <p class="cr-bajada">
+          {gratuito && <>El acceso es libre. </>}
+          {hayCupos && <>Solo hay <Dato campo="cupos" /> cupos.</>}
+        </p>
+        <dl class="cierre__datos">
+          <div><dt>Cuándo</dt><dd><Dato campo="fecha" formato="largo" /> · <Dato campo="hora_inicio" /> a <Dato campo="hora_fin" /></dd></div>
+          <div><dt>Dónde</dt><dd><Dato campo="lugar" />, <Dato campo="ciudad" /></dd></div>
+        </dl>
+      </div>
+      <Registro class="cr-form cierre__form" />
+    </div>
+  </div>
+</section>
+
+<style>
+  .reserva { padding-bottom: clamp(40px, 6vw, 72px); }
+  .cierre {
+    position: relative; isolation: isolate; overflow: hidden;
+    display: grid; gap: 36px; padding: 36px 22px 32px;
+    border-radius: 28px; border: 1px solid var(--cr-linea); background: #0d0d0d;
+  }
+  .cierre__brillo {
+    position: absolute; inset: auto -20% -40% -20%; height: 70%; z-index: -1; pointer-events: none;
+    background: radial-gradient(60% 60% at 50% 100%, rgba(244, 112, 15, .85), rgba(226, 24, 12, .45) 45%, transparent 75%);
+    filter: blur(20px);
+  }
+  .cierre__texto { display: grid; gap: 18px; align-content: start; }
+  .cierre__marca { margin: 0 0 8px; font-size: 2rem; letter-spacing: .01em; }
+  .cierre__marca span { color: rgba(255, 255, 255, .6); }
+  .cierre__titulo { font-size: clamp(2.3rem, 5.4vw, 4rem); max-width: 12ch; }
+  .cierre__datos { margin: 8px 0 0; display: grid; gap: 14px; }
+  .cierre__datos div { display: grid; gap: 4px; }
+  .cierre__datos dt { font-size: .76rem; letter-spacing: .08em; text-transform: uppercase; color: var(--cr-tenue); }
+  .cierre__datos dd { margin: 0; font-size: 1.02rem; }
+
+  /* El formulario del kit, vestido con las variables del tema */
+  .cierre :global(.cr-form) {
+    --rn-superficie: rgba(255, 255, 255, .06);
+    --rn-borde: rgba(255, 255, 255, .18);
+    --rn-acento: #ffffff;
+    --rn-acento-texto: #0b0b0b;
+    background: rgba(10, 10, 10, .55); border: 1px solid var(--cr-linea); border-radius: 22px; padding: 22px;
+    backdrop-filter: blur(6px);
+  }
+
+  @media (min-width: 900px) {
+    .cierre { grid-template-columns: minmax(0, 1fr) minmax(0, .9fr); gap: 64px; padding: 64px 56px 56px; border-radius: 36px; }
+    .cierre :global(.cr-form) { padding: 32px; }
+  }
+</style>

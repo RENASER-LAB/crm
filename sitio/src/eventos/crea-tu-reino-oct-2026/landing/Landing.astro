@@ -1,0 +1,227 @@
+---
+// Landing larga de Crea tu reino. Sigue la plantilla de referencia elegida (Elena Voss, 21st.dev):
+// portada teñida, bloque en degradado con borde curvo y lista con puntos, columnas con íconos de trazo,
+// tarjetas en fila horizontal, ponente en tarjeta centrada y cierre con brillo. Fechas, horas, lugar,
+// cupos y ponente salen del kit; los textos retoman frases de la marca.
+import { contexto } from '../../../lib/contexto';
+import Base from '../../../kit/Base.astro';
+import BotonRegistro from '../../../kit/BotonRegistro.astro';
+import Ponente from '../../../kit/Ponente.astro';
+import CuentaRegresiva from '../../../kit/CuentaRegresiva.astro';
+import Imagen from '../../../kit/Imagen.astro';
+import Portada from '../secciones/Portada.astro';
+import ParaQuien from '../secciones/ParaQuien.astro';
+import Reserva from '../secciones/Reserva.astro';
+
+const { evento } = contexto(Astro);
+
+const golpes = [
+  { titulo: 'Cambias de estrategia', detalle: 'De curso, de socio, de método' },
+  { titulo: 'Trabajas más horas', detalle: 'Y te exiges más cada mes' },
+  { titulo: 'Y vuelves al mismo techo', detalle: 'Con otro nombre, la misma estructura' },
+];
+const piedras = [
+  { nombre: 'Los cimientos', puntos: ['Lo que crees de ti', 'Tu relación con el dinero', 'Lo que hoy llamas éxito'] },
+  { nombre: 'La estructura', puntos: ['Cómo decides', 'Cómo te organizas', 'Cómo lideras a otros'] },
+  { nombre: 'El territorio', puntos: ['Lo que quieres construir', 'Lo que tendrías que cambiar', 'Tu primer paso al salir'] },
+];
+const flecha = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>';
+---
+<Base>
+  <div class="cr">
+    <Fragment set:html={'<!-- CONTRATO · Tesis: el reino se construye desde quien lo dirige; se niega la landing de evento con agenda y logos. Mundo: negro casi puro y una sola fuerza naranja → rojo que tiñe fotos y bloques; Host Grotesk regular enorme; píldoras blancas con punto; líneas finas. Historia: se reconoce el techo, se ve el método, se conoce a Kelin, reserva. Primera pantalla: Kelin teñida a sangre, "Crea tu reino" a la izquierda en dos líneas, rótulos a la derecha, datos y botón blanco abajo. Forma: fijada por la referencia del usuario (Elena Voss). -->'} />
+    <header class="cr-barra">
+      <a class="cr-marca" href="#top" aria-label="Renaser, volver arriba">Rena<span>ser</span></a>
+      <BotonRegistro class="rn-boton cr-pildora barra__boton">Reservar</BotonRegistro>
+    </header>
+
+    <main id="top">
+      <Portada />
+
+      <section data-seccion="problema" class="problema">
+        <div class="problema__fondo">
+          <div class="cr-dentro problema__dentro">
+            <h2 class="cr-h2 cr-centro problema__titulo">Construyes hacia afuera. El cimiento está adentro.</h2>
+            <div class="problema__grid">
+              <ol class="linea" role="list">
+                {golpes.map(g => (
+                  <li><span class="linea__titulo">{g.titulo}</span><span class="linea__detalle">{g.detalle}</span></li>
+                ))}
+              </ol>
+              <figure class="tablero">
+                <div class="tablero__texto">
+                  <p class="tablero__frase">Ningún reino crece más que quien lo dirige.</p>
+                  <p class="tablero__cuerpo">La misma persona dirige tu negocio, administra tu dinero, construye tus relaciones y toma las decisiones que terminan creando tu vida.</p>
+                </div>
+                <div class="tablero__foto">
+                  <Imagen src="marca/fotos/kelin/2-1-.png" alt="Kelin Merma hablando con el micrófono frente al público en un encuentro de Renaser"
+                    widths={[480, 800, 1100]} sizes="(max-width: 900px) 92vw, 560px" class="tablero__img" />
+                </div>
+              </figure>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <ParaQuien />
+
+      <section data-seccion="metodo" class="cr-sec metodo">
+        <div class="cr-dentro metodo__cabeza">
+          <h2 class="cr-h2">Lo que vas a construir</h2>
+          <p class="cr-bajada">Esto no es otra terapia ni una charla para motivarte. Es un encuentro presencial para mirar tu vida y tu negocio como un solo sistema, y decidir qué vas a construir.</p>
+        </div>
+        <ol class="tarjetas" role="list" aria-label="Las tres partes del encuentro">
+          {piedras.map((p, i) => (
+            <li class:list={['tarjeta', i === 0 && 'tarjeta--fuego']}>
+              <span class="tarjeta__flecha"><Fragment set:html={flecha} /></span>
+              <h3>{p.nombre}</h3>
+              <ul role="list">{p.puntos.map(x => <li>{x}</li>)}</ul>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section data-seccion="ponentes" class="cr-sec ponente">
+        <div class="cr-dentro">
+          <h2 class="cr-h2 cr-centro">Quién lo dirige</h2>
+          {evento.ponentes.map(id => (
+            <Ponente id={id} foto={id === 'kelin' ? 'marca/fotos/kelin/1.png' : undefined} class="ficha" claseFoto="ficha__foto">
+              <BotonRegistro class="rn-boton cr-pildora ficha__cta">Quiero estar ahí</BotonRegistro>
+            </Ponente>
+          ))}
+        </div>
+      </section>
+
+      <section data-seccion="cuenta_regresiva" class="cuenta" data-rn-si="activo">
+        <div class="cr-dentro cuenta__dentro">
+          <p class="cuenta__texto">La puerta se abre en</p>
+          <CuentaRegresiva class="cuenta__reloj" />
+        </div>
+      </section>
+
+      <Reserva />
+    </main>
+
+    <div class="pegado" data-rn-si="activo" data-pegado hidden>
+      <BotonRegistro class="rn-boton cr-pildora cr-pildora--grande pegado__boton">Reservar mi lugar</BotonRegistro>
+    </div>
+  </div>
+</Base>
+
+<script>
+  // Botón fijo en el celular: aparece al pasar la portada y se va cuando el formulario está a la vista.
+  const barra = document.querySelector<HTMLElement>('[data-pegado]');
+  const portada = document.querySelector('[data-seccion="portada"]');
+  const registro = document.querySelector('[data-seccion="registro"]');
+  if (barra && portada && registro && 'IntersectionObserver' in window) {
+    barra.hidden = false;
+    const vistos = new Map<Element, boolean>([[portada, true], [registro, false]]);
+    const io = new IntersectionObserver((entradas) => {
+      entradas.forEach(e => vistos.set(e.target, e.isIntersecting));
+      barra.classList.toggle('pegado--visible', !vistos.get(portada) && !vistos.get(registro));
+    }, { threshold: 0 });
+    io.observe(portada); io.observe(registro);
+  }
+</script>
+
+<style>
+  .barra__boton { min-height: 40px; padding: 0 18px 0 16px; font-size: .9rem; }
+
+  /* Bloque en degradado con el borde de arriba curvo, como "Award winning work" */
+  .problema { padding-top: clamp(72px, 10vw, 140px); }
+  .problema__fondo {
+    position: relative; background: var(--cr-fuego);
+    clip-path: ellipse(160% 100% at 50% 100%);
+    padding-block: clamp(96px, 12vw, 168px) clamp(80px, 10vw, 140px);
+  }
+  .problema__fondo::after {
+    content: ""; position: absolute; inset: auto 0 0; height: 140px; pointer-events: none;
+    background: linear-gradient(180deg, transparent, var(--rn-fondo));
+  }
+  .problema__dentro { position: relative; z-index: 1; display: grid; gap: clamp(48px, 7vw, 88px); }
+  .problema__titulo { max-width: 15ch; margin-inline: auto; }
+  .problema__grid { display: grid; gap: 40px; }
+
+  .linea { list-style: none; margin: 0; padding: 0 0 0 22px; display: grid; gap: 30px; position: relative; }
+  .linea::before { content: ""; position: absolute; left: 4px; top: 8px; bottom: 8px; width: 1px; background: rgba(255, 255, 255, .55); }
+  .linea li { position: relative; display: grid; gap: 4px; }
+  .linea li::before { content: ""; position: absolute; left: -22px; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 4px rgba(255, 255, 255, .18); }
+  .linea__titulo { font-size: 1.15rem; line-height: 1.3; }
+  .linea__detalle { font-size: .88rem; color: rgba(255, 255, 255, .82); }
+
+  .tablero {
+    margin: 0; display: grid; overflow: hidden; border-radius: 22px; background: #f6f1ea; color: #141414;
+    box-shadow: 0 30px 60px -30px rgba(80, 10, 0, .55);
+  }
+  .tablero__texto { display: grid; gap: 16px; align-content: center; padding: 28px 24px; }
+  .tablero__frase { margin: 0; font-size: clamp(1.7rem, 3.2vw, 2.6rem); line-height: 1.08; letter-spacing: -.02em; text-wrap: balance; }
+  .tablero__cuerpo { margin: 0; font-size: 1rem; line-height: 1.55; color: #4a4440; max-width: 42ch; }
+  .tablero__foto { min-height: 260px; }
+  .tablero__foto :global(.tablero__img) { width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; display: block; }
+
+  /* Tarjetas en fila horizontal; la primera en degradado */
+  .metodo__cabeza { display: grid; gap: 22px; margin-bottom: clamp(48px, 6vw, 80px); }
+  .metodo__cabeza .cr-h2 { max-width: 12ch; }
+  .tarjetas {
+    list-style: none; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: min(78vw, 360px); gap: 14px;
+    overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 20px;
+    padding: 4px 20px 18px; scrollbar-width: thin;
+  }
+  .tarjeta {
+    scroll-snap-align: start; position: relative; display: grid; align-content: end; gap: 16px; min-height: 340px;
+    padding: 24px; border-radius: 20px; background: var(--cr-tarjeta); border: 1px solid var(--cr-linea);
+  }
+  .tarjeta--fuego { background: var(--cr-fuego); border-color: transparent; }
+  .tarjeta__flecha {
+    position: absolute; top: 18px; right: 18px; width: 34px; height: 34px; border-radius: 50%;
+    display: grid; place-items: center; border: 1px solid rgba(255, 255, 255, .4);
+  }
+  .tarjeta--fuego .tarjeta__flecha { background: #fff; color: #0b0b0b; border-color: transparent; }
+  .tarjeta__flecha :global(svg) { width: 15px; height: 15px; }
+  .tarjeta h3 { margin: 0; font-weight: 400; font-size: 1.7rem; letter-spacing: -.015em; }
+  .tarjeta ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .95rem; color: rgba(255, 255, 255, .86); }
+  .tarjeta ul li::before { content: "•"; margin-right: 8px; }
+
+  /* Ponente en tarjeta centrada, como la de testimonios */
+  .ponente .cr-h2 { margin-bottom: clamp(40px, 6vw, 72px); }
+  .ponente :global(.ficha) {
+    max-width: 640px; margin-inline: auto; justify-items: center; text-align: center;
+    padding: 0 24px 36px; border-radius: 22px; background: var(--cr-tarjeta); border: 1px solid var(--cr-linea);
+    grid-template-columns: none !important;
+  }
+  .ponente :global(.ficha__foto) {
+    width: 148px; height: 148px; aspect-ratio: 1; border-radius: 50%; object-fit: cover; object-position: 61% 22%;
+    margin-top: -74px; border: 3px solid var(--cr-naranja); box-shadow: 0 0 0 6px var(--rn-fondo);
+  }
+  .ponente :global(.rn-ponente__nombre) { font-weight: 400; font-size: 1.9rem; color: var(--cr-naranja); }
+  .ponente :global(.rn-ponente__cargo) { color: var(--rn-texto); font-size: .78rem; }
+  .ponente :global(.rn-ponente__bio) { font-size: 1.02rem; line-height: 1.6; max-width: 48ch; margin-inline: auto; }
+  .ponente :global(.ficha__cta) { margin-top: 22px; }
+  .ponente :global(.rn-ponente__texto) { display: grid; justify-items: center; }
+  .ponente :global(.ficha) { margin-top: 74px; }
+
+  .cuenta { padding-block: 24px clamp(40px, 6vw, 72px); }
+  .cuenta__dentro { display: grid; justify-items: center; gap: 18px; text-align: center; }
+  .cuenta__texto { margin: 0; color: var(--rn-texto-suave); font-size: 1.05rem; }
+  .cuenta :global(.cuenta__reloj) { --rn-superficie: var(--cr-tarjeta); --rn-borde: var(--cr-linea); --rn-acento: #fff; }
+
+  .pegado {
+    position: fixed; inset: auto 16px calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 20;
+    transform: translateY(140%); transition: transform .45s var(--cr-salida);
+  }
+  .pegado :global(.pegado__boton) { width: 100%; justify-content: center; }
+  .pegado.pegado--visible { transform: none; }
+
+  @media (min-width: 900px) {
+    .problema__grid { grid-template-columns: minmax(0, .42fr) minmax(0, 1fr); align-items: center; gap: 56px; }
+    .tablero { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); min-height: 380px; }
+    .tablero__texto { padding: 44px 40px; }
+    .metodo__cabeza { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: end; }
+    .tarjetas {
+      grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: visible;
+      width: min(100% - 40px, var(--rn-ancho)); margin-inline: auto; padding-inline: 0;
+    }
+    .tarjeta { min-height: 380px; padding: 28px; }
+    .pegado { display: none; }
+  }
+</style>
