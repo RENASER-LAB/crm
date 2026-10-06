@@ -446,24 +446,41 @@ paths:
         content: { multipart/form-data: { schema: { type: object, required: [archivo], properties: { archivo: { type: string, format: binary } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: No existe la campaña }
         '409': { description: Campaña archivada }
-        '413': { description: Más de 7 MB }
-        '415': { description: 'No es PNG, JPEG ni WebP' }
+        '413': { description: 'Más de 7 MB; más de 8 MB lo corta el servidor antes, con el mismo código' }
+        '415': { description: 'No es PNG, JPEG ni WebP. El detalle dice por qué (un PDF, una foto HEIC del iPhone…)' }
     get:
       summary: Los bytes de la foto, solo para la consola (FR-023)
+      description: >-
+        Con `Cache-Control: private, no-cache` y un ETag que solo cambia si cambia la foto: el
+        navegador pregunta cada vez con `If-None-Match` y, si es la misma, recibe un 304 sin bytes.
+      parameters:
+        - { name: If-None-Match, in: header, required: false, schema: { type: string } }
       responses:
-        '200': { description: OK, headers: { Cache-Control: { schema: { type: string, example: 'private, max-age=300' } } }, content: { image/png: {}, image/jpeg: {}, image/webp: {} } }
-        '404': { description: No hay foto }
+        '200':
+          description: OK
+          headers:
+            Cache-Control: { schema: { type: string, example: 'no-cache, private' } }
+            ETag: { schema: { type: string, example: '"foto-986fd2d9ccca7880.png"' } }
+          content: { image/png: {}, image/jpeg: {}, image/webp: {} }
+        '304': { description: La foto no cambió desde ese ETag }
+        '404': { description: No existe la campaña o no tiene foto }
 
   /api/admin/campanas/{campanaId}/flyer/foto/foco:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     put:
       summary: Cambiar el encuadre sin volver a subir la foto (FR-018)
+      description: El mismo encuadre otra vez no cambia nada ni deja otro rastro en la auditoría.
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [foco], properties: { foco: { $ref: '#/components/schemas/Foco' } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '400': { description: Un encuadre que no existe }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada o el flyer no tiene foto }
+        '422': { description: Falta el encuadre }
 
   /api/admin/campanas/{campanaId}/flyer/fondo:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]

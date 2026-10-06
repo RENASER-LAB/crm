@@ -10,12 +10,14 @@ import { RequestBuilder } from '../../request-builder';
 
 export interface ApiAdminCampanasCampanaIdFlyerFotoGet$Jpeg$Params {
   campanaId: string;
+  'If-None-Match'?: string;
 }
 
 export function apiAdminCampanasCampanaIdFlyerFotoGet$Jpeg(http: HttpClient, rootUrl: string, params: ApiAdminCampanasCampanaIdFlyerFotoGet$Jpeg$Params, context?: HttpContext): Observable<StrictHttpResponse<any>> {
   const rb = new RequestBuilder(rootUrl, apiAdminCampanasCampanaIdFlyerFotoGet$Jpeg.PATH, 'get');
   if (params) {
     rb.path('campanaId', params.campanaId, {});
+    rb.header('If-None-Match', params['If-None-Match'], {});
   }
 
   return http.request(

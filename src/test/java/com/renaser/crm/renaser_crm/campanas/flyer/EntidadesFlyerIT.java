@@ -107,7 +107,7 @@ class EntidadesFlyerIT extends PruebaDeIntegracion {
         Flyer flyer = new Flyer(campana, ahora);
         flyer.ponerEnUso(v1.getId(), ahora);
         flyer.anunciarDias(List.of(dia), ahora);
-        flyer.ponerFoto("flyers/" + campana + "/foto.webp", "image/webp", 2_000_000, ahora);
+        flyer.ponerFoto("campanas/" + campana + "/flyer/foto-0123456789abcdef.webp", "image/webp", 2_000_000, ahora);
         flyer.enfocar(Flyer.Foco.IZQUIERDA, ahora);
         flyers.save(flyer);
 

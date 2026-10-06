@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 20 de 53**, todas de backend: T001–T014, T024–T028 y T030.
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 21 de 53**, todas de backend: T001–T014, T024–T028, T030 y T031.
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -345,7 +345,15 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
   - `AlmacenLandings` tiene ahora `guardar(clave, bytes, tipo)`, para que S3 guarde la foto con su `Content-Type`. El de dos argumentos sigue guardando HTML.
   - No se quitan los metadatos EXIF (la ubicación de un celular, por ejemplo): el original nunca sale del CRM, y el PNG que se descarga lo redibuja el navegador sin metadatos.
   - Pruebas: `T/campanas/flyer/aplicacion/FotoFlyerTest.java`, con 6 casos de firma, motivo, clave y peso, y `T/campanas/flyer/FotoFlyerIT.java`, con 11 sobre el almacén en disco: subir, la misma foto, reemplazar, 7 MB y 1 byte, justo 7 MB, PDF, vacío, encuadre, sin foto, archivada y 404.
-- [ ] T031 [US2] Añadir a `J/campanas/web/FlyerAdminController.java` `PUT` y `GET .../flyer/foto` (el GET con `Cache-Control: private` y sin URL pública) y `PUT .../flyer/foto/foco`. Casos en `T/campanas/flyer/FlyerAdminIT.java`: 413, 415, la foto anterior intacta tras un rechazo, y 404 en el GET sin foto. Depende de T030.
+- [X] T031 [US2] Añadir a `J/campanas/web/FlyerAdminController.java` `PUT` y `GET .../flyer/foto` (el GET con `Cache-Control: private` y sin URL pública) y `PUT .../flyer/foto/foco`. Casos en `T/campanas/flyer/FlyerAdminIT.java`: 413, 415, la foto anterior intacta tras un rechazo, y 404 en el GET sin foto. Depende de T030.
+
+  **Hecho el 06/10** (sin entrevista: no había ninguna decisión del dueño):
+  - `PUT …/foto` (multipart, campo `archivo`) y `PUT …/foto/foco` devuelven la `FlyerVista` entera, como pide el contrato.
+  - El GET va con `Cache-Control: private, no-cache` y un ETag que sale de la clave, y por tanto del contenido, en vez del `max-age=300` del contrato: el navegador pregunta cada vez y recibe un 304 sin bytes si la foto es la misma, o la nueva en cuanto se reemplaza. También lleva `X-Content-Type-Options: nosniff`.
+  - Un archivo de más de 8 MB lo corta Spring (`spring.servlet.multipart`) antes de llegar al controlador. Sin manejador caía en la página de error por defecto, así que `ManejadorDeErrores` lo convierte en un 413 limpio. Tiene que ir ahí y no en `ManejadorCampanas`: el error llega antes de saber a qué controlador iba, y un manejador limitado a un paquete no lo ve.
+  - Contratos actualizados (`contracts/openapi-crm.yaml` y `flyers-api.yaml`): el ETag y el 304 del GET, y el 400, 404, 409 y 422 del encuadre.
+  - Pruebas: 5 casos nuevos en `FlyerAdminIT`, que suma 14. Son subir y servir con ETag y 304 (también tras reemplazarla), 413 y 415 con la foto anterior intacta, sin foto (404 y 409), el encuadre (400 y 422) y la campaña archivada.
+  - Probado en local con `curl` contra Tomcat, porque MockMvc no aplica el límite de 8 MB ni parsea el multipart de un `PUT`: una PNG, el 304, un PDF renombrado (415), 7 MB y 1 byte (413), 9 MB (413 de Spring) y el encuadre.
 - [ ] T032 [US2] Crear `J/campanas/flyer/aplicacion/AjustesFlyer.java` y añadir a `J/campanas/web/FlyerAdminController.java` `PUT .../flyer/dias` (los ids tienen que ser días de la campaña; null vuelve a todos; audita `FLYER_DIAS`) y `PUT .../flyer/ponente` («Hasta 60 caracteres»). Casos en `T/campanas/flyer/FlyerAdminIT.java`, con 422 para un día ajeno. Depende de T031.
 - [ ] T033 [US2] Crear `J/campanas/flyer/aplicacion/DescargasFlyer.java` y añadir `POST .../flyer/descargas` a `J/campanas/web/FlyerAdminController.java`: 409 si la versión tiene hallazgos abiertos **o si los días anunciados no caben** (`diasNoCaben`, entrevista de T013); guarda `ultima_descarga_huella` y `ultima_descarga_en`; audita `FLYER_DESCARGADO`. En `ConsultaFlyer`, `datosCambiados` compara la huella vigente con la de la última descarga. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T032.
 

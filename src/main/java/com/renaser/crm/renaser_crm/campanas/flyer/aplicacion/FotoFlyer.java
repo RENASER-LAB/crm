@@ -48,8 +48,12 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class FotoFlyer {
 
-    /** Los bytes y su tipo, para servirla a la consola. */
-    public record Foto(byte[] contenido, String tipo) {
+    /**
+     * Los bytes y su tipo, para servirla a la consola.
+     *
+     * @param etiqueta cambia si y solo si cambia la foto: sale de su clave, que sale de su contenido
+     */
+    public record Foto(byte[] contenido, String tipo, String etiqueta) {
     }
 
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n'};
@@ -146,7 +150,8 @@ public class FotoFlyer {
         }
         Flyer flyer = flyers.findById(campanaId).filter(Flyer::tieneFoto)
                 .orElseThrow(() -> new RecursoNoEncontradoException("El flyer no tiene foto"));
-        return new Foto(almacen.leer(flyer.getFotoClave()), flyer.getFotoTipo());
+        String clave = flyer.getFotoClave();
+        return new Foto(almacen.leer(clave), flyer.getFotoTipo(), clave.substring(clave.lastIndexOf('/') + 1));
     }
 
     private void editable(UUID campanaId) {

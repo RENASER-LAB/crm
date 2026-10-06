@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 /**
  * Traducción de los errores de dominio a los códigos del OpenAPI.
@@ -113,6 +114,17 @@ public class ManejadorDeErrores {
         String valores = valoresAdmitidos(e);
         return problema(HttpStatus.BAD_REQUEST, "Valor inválido para el parámetro '" + e.getName()
                 + "'" + (valores.isEmpty() ? "" : ". Valores admitidos: " + valores));
+    }
+
+    /**
+     * Un archivo más grande de lo que el servidor acepta ({@code spring.servlet.multipart}, 8 MB).
+     * Llega antes de saber a qué controlador iba, así que solo lo ve este manejador, que no está
+     * limitado a un paquete. Cada pantalla explica después su propio máximo.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ProblemDetail archivoDemasiadoGrande(MaxUploadSizeExceededException e) {
+        log.info("Subida rechazada por tamaño: {}", e.getMessage());
+        return problema(HttpStatus.CONTENT_TOO_LARGE, "El archivo es demasiado grande: el servidor acepta hasta 8 MB");
     }
 
     /**

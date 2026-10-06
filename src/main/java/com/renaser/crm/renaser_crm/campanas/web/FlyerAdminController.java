@@ -2,18 +2,28 @@ package com.renaser.crm.renaser_crm.campanas.web;
 
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ConsultaFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescarteHallazgoFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FotoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneracionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MultipartFile;
 
 /**
  * El flyer de una campaña ({@code contracts/flyers-api.yaml}, specs/003). Detrás de la clave del
@@ -33,14 +43,20 @@ public class FlyerAdminController {
     public record Descartar(String motivo, String actor) {
     }
 
+    public record Enfocar(Flyer.Foco foco) {
+    }
+
     private final ConsultaFlyer consulta;
     private final GeneracionFlyer generacion;
     private final DescarteHallazgoFlyer descarte;
+    private final FotoFlyer fotos;
 
-    public FlyerAdminController(ConsultaFlyer consulta, GeneracionFlyer generacion, DescarteHallazgoFlyer descarte) {
+    public FlyerAdminController(ConsultaFlyer consulta, GeneracionFlyer generacion, DescarteHallazgoFlyer descarte,
+                                FotoFlyer fotos) {
         this.consulta = consulta;
         this.generacion = generacion;
         this.descarte = descarte;
+        this.fotos = fotos;
     }
 
     /** Todo lo que la pantalla del flyer necesita para componer y avisar. 404 si la campaña no existe. */
@@ -71,5 +87,51 @@ public class FlyerAdminController {
                                                 @RequestBody Descartar peticion) {
         UUID versionId = descarte.descartar(campanaId, hallazgoId, peticion.motivo(), peticion.actor());
         return consulta.version(campanaId, versionId);
+    }
+
+    /**
+     * Subir o reemplazar la foto: 413 si pasa de 7 MB, 415 si no es PNG, JPEG ni WebP (por su
+     * contenido, no por su nombre) y 409 si la campaña está archivada. Tras un rechazo, la foto
+     * anterior sigue igual.
+     */
+    @PutMapping(path = "/foto", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ConsultaFlyer.FlyerVista subirFoto(@PathVariable UUID campanaId, @RequestParam("archivo") MultipartFile archivo) {
+        fotos.subir(campanaId, bytes(archivo));
+        return consulta.de(campanaId);
+    }
+
+    /**
+     * Los bytes de la foto, solo para la consola (FR-023): detrás de la clave del panel y nunca por
+     * una URL pública. {@code private, no-cache} con su ETag: el navegador pregunta cada vez y, si es
+     * la misma, recibe un 304 sin bytes; si se reemplazó, la nueva al momento.
+     */
+    @GetMapping("/foto")
+    public ResponseEntity<byte[]> foto(@PathVariable UUID campanaId, WebRequest peticion) {
+        FotoFlyer.Foto foto = fotos.leer(campanaId);
+        String etag = "\"" + foto.etiqueta() + "\"";
+        if (peticion.checkNotModified(etag)) {
+            return null;
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(foto.tipo()))
+                .cacheControl(CacheControl.noCache().cachePrivate())
+                .eTag(etag)
+                .header("X-Content-Type-Options", "nosniff")
+                .body(foto.contenido());
+    }
+
+    /** Cambiar el encuadre sin volver a subir la foto. 409 si no hay foto o la campaña está archivada. */
+    @PutMapping("/foto/foco")
+    public ConsultaFlyer.FlyerVista enfocar(@PathVariable UUID campanaId, @RequestBody Enfocar peticion) {
+        fotos.enfocar(campanaId, peticion.foco());
+        return consulta.de(campanaId);
+    }
+
+    private static byte[] bytes(MultipartFile archivo) {
+        try {
+            return archivo.getBytes();
+        } catch (IOException e) {
+            throw new UncheckedIOException("No se pudo leer el archivo subido", e);
+        }
     }
 }

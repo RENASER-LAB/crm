@@ -5,7 +5,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -36,10 +40,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** Las rutas del flyer de una campaña (specs/003, T014 y T028). */
+/** Las rutas del flyer de una campaña (specs/003, T014, T028 y T031). */
 class FlyerAdminIT extends PruebaDeIntegracion {
 
     /** El falso de siempre; el 503 se simula en su prueba. */
@@ -140,7 +146,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         Flyer flyer = new Flyer(campana, ahora);
         flyer.ponerEnUso(v1.getId(), ahora);
         flyer.cambiarPonente("Ana Torres", ahora);
-        flyer.ponerFoto("flyers/" + campana + "/foto.jpg", "image/jpeg", 2_000_000, ahora);
+        flyer.ponerFoto("campanas/" + campana + "/flyer/foto-0123456789abcdef.jpg", "image/jpeg", 2_000_000, ahora);
         flyer.registrarDescarga("una-huella-vieja", ahora);
         flyers.save(flyer);
 
@@ -290,5 +296,99 @@ class FlyerAdminIT extends PruebaDeIntegracion {
 
         jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
         descartar(otro.getId(), "{\"motivo\":\"Es el año, no un teléfono\"}").andExpect(status().isConflict());
+    }
+
+    // ---- T031: la foto
+
+    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
+
+    private org.springframework.test.web.servlet.ResultActions subirFoto(UUID campanaId, String nombre, byte[] bytes)
+            throws Exception {
+        return mvc.perform(multipart(HttpMethod.PUT, url(campanaId) + "/foto")
+                .file(new MockMultipartFile("archivo", nombre, "application/octet-stream", bytes)));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions enfocar(String cuerpo) throws Exception {
+        return mvc.perform(put(url(campana) + "/foto/foco").contentType(MediaType.APPLICATION_JSON).content(cuerpo));
+    }
+
+    @Test
+    @DisplayName("subir la foto devuelve el flyer con ella, y el GET la sirve privada, con su tipo y su ETag")
+    void foto() throws Exception {
+        subirFoto(campana, "retrato.png", PNG)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.foto.tipo").value("image/png"))
+                .andExpect(jsonPath("$.foto.foco").value("CENTRO"))
+                .andExpect(jsonPath("$.foto.bytes").value(PNG.length));
+
+        String etag = mvc.perform(get(url(campana) + "/foto"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/png"))
+                .andExpect(content().bytes(PNG))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.allOf(
+                        org.hamcrest.Matchers.containsString("private"), org.hamcrest.Matchers.containsString("no-cache"))))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andReturn().getResponse().getHeader("ETag");
+
+        mvc.perform(get(url(campana) + "/foto").header("If-None-Match", etag)).andExpect(status().isNotModified());
+
+        byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0, 16, 'J', 'F', 'I', 'F'};
+        subirFoto(campana, "otra.jpg", jpeg).andExpect(status().isOk());
+        mvc.perform(get(url(campana) + "/foto").header("If-None-Match", etag))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("image/jpeg"))
+                .andExpect(content().bytes(jpeg));
+    }
+
+    @Test
+    @DisplayName("413 con más de 7 MB y 415 con un PDF renombrado; la foto anterior sigue intacta")
+    void fotoRechazada() throws Exception {
+        subirFoto(campana, "retrato.png", PNG).andExpect(status().isOk());
+
+        byte[] grande = new byte[Flyer.FOTO_MAX_BYTES + 1];
+        grande[0] = (byte) 0xFF;
+        grande[1] = (byte) 0xD8;
+        grande[2] = (byte) 0xFF;
+        subirFoto(campana, "enorme.jpg", grande)
+                .andExpect(status().is(413))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("7 MB")));
+        subirFoto(campana, "retrato.png", "%PDF-1.7\n1 0 obj".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.startsWith("Es un PDF")));
+
+        mvc.perform(get(url(campana) + "/foto")).andExpect(status().isOk()).andExpect(content().bytes(PNG));
+        mvc.perform(get(url(campana))).andExpect(jsonPath("$.foto.tipo").value("image/png"));
+    }
+
+    @Test
+    @DisplayName("sin foto: el GET es un 404 y encuadrar un 409")
+    void sinFoto() throws Exception {
+        mvc.perform(get(url(campana) + "/foto")).andExpect(status().isNotFound());
+        enfocar("{\"foco\":\"DERECHA\"}").andExpect(status().isConflict());
+        mvc.perform(get(url(UUID.randomUUID()) + "/foto")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("el encuadre cambia sin volver a subir la foto; uno que no existe es un 400 y sin foco un 422")
+    void encuadre() throws Exception {
+        subirFoto(campana, "retrato.png", PNG).andExpect(status().isOk());
+
+        enfocar("{\"foco\":\"IZQUIERDA\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.foto.foco").value("IZQUIERDA"))
+                .andExpect(jsonPath("$.foto.tipo").value("image/png"));
+        enfocar("{\"foco\":\"ARRIBA\"}").andExpect(status().isBadRequest());
+        enfocar("{}").andExpect(status().is(422));
+    }
+
+    @Test
+    @DisplayName("con la campaña archivada no se sube ni se encuadra (409), pero la foto se sigue viendo")
+    void fotoArchivada() throws Exception {
+        subirFoto(campana, "retrato.png", PNG).andExpect(status().isOk());
+        jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
+
+        subirFoto(campana, "retrato.png", PNG).andExpect(status().isConflict());
+        enfocar("{\"foco\":\"DERECHA\"}").andExpect(status().isConflict());
+        mvc.perform(get(url(campana) + "/foto")).andExpect(status().isOk());
     }
 }
