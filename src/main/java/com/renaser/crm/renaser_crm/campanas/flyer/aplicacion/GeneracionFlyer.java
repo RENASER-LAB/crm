@@ -21,13 +21,17 @@ import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -193,9 +197,28 @@ public class GeneracionFlyer {
         List<RedactorFlyer.Dia> dias = d.dias().stream()
                 .map(dia -> new RedactorFlyer.Dia(dia.fecha(), dia.inicio(), dia.fin(), dia.sede()))
                 .toList();
-        // Los titulares anteriores y las «no sirve» los añade T038.
+
+        // FR-009 (T038): todo lo ya escrito para la campaña, de la más nueva a la más antigua. Las
+        // «no sirve» van con su motivo como ejemplo de lo que no hay que repetir; las demás, como
+        // titulares que no se repiten ni se parafrasean. Sin tope: cada una son unos 15 tokens.
+        List<RedactorFlyer.Titular> anteriores = new ArrayList<>();
+        List<RedactorFlyer.NoSirve> noSirve = new ArrayList<>();
+        Set<String> vistos = new HashSet<>();
+        for (VersionFlyer v : versiones.findByCampanaIdOrderByNumeroDesc(campana.getId())) {
+            JsonNode c = json.readTree(v.getContenido());
+            String titular = c.path("titular").asString("");
+            String acento = c.path("titularAcento").asString("");
+            if (titular.isBlank() || !vistos.add(titular + "|" + acento)) {
+                continue;
+            }
+            if (v.getVeredicto() == VersionFlyer.Veredicto.NO_SIRVE) {
+                noSirve.add(new RedactorFlyer.NoSirve(titular, acento, v.getMotivoValoracion()));
+            } else {
+                anteriores.add(new RedactorFlyer.Titular(titular, acento));
+            }
+        }
         return new RedactorFlyer.Peticion(angulo, new RedactorFlyer.Evento(nombreEvento, info), dias,
                 new RedactorFlyer.Marca(propiedades.flyers().marca().nombre()),
-                flyer == null ? null : flyer.getNombrePonente(), TITULAR_MAX_PALABRAS, List.of(), List.of());
+                flyer == null ? null : flyer.getNombrePonente(), TITULAR_MAX_PALABRAS, anteriores, noSirve);
     }
 }

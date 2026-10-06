@@ -228,4 +228,41 @@ class GeneracionFlyerIT extends PruebaDeIntegracion {
         assertThat(jdbc.sql("select version_id from crm.uso_ia where campana_id = ?").param(campana)
                 .query(UUID.class).optional()).isEmpty();
     }
+
+    @Test
+    @DisplayName("pasa al redactor los titulares anteriores y las «no sirve» con su motivo, sin repetir (FR-009, T038)")
+    void anterioresYNoSirve() {
+        java.time.Instant ahora = reloj.instant();
+        versiones.save(VersionFlyer.deIa(com.renaser.crm.renaser_crm.shared.Uuid7.nuevo(reloj), campana, 1,
+                VersionFlyer.Angulo.ESPEJO, contenido("Resuelves lo de todos", "y lo tuyo sigue esperando"), null, false,
+                null, UUID.randomUUID(), ahora));
+        VersionFlyer v2 = versiones.save(VersionFlyer.deIa(com.renaser.crm.renaser_crm.shared.Uuid7.nuevo(reloj), campana,
+                2, VersionFlyer.Angulo.CASO, contenido("Cambiar sí es posible", "y empieza hoy"), null, false, null,
+                UUID.randomUUID(), ahora));
+        v2.valorar(VersionFlyer.Veredicto.NO_SIRVE, "Suena a anuncio", ahora);
+        versiones.save(v2);
+        versiones.save(VersionFlyer.aMano(com.renaser.crm.renaser_crm.shared.Uuid7.nuevo(reloj), campana, 3,
+                VersionFlyer.Angulo.ESPEJO, contenido("Vuelve a decidir", "con la cabeza tranquila"), null,
+                UUID.randomUUID(), ahora));
+        versiones.save(VersionFlyer.aMano(com.renaser.crm.renaser_crm.shared.Uuid7.nuevo(reloj), campana, 4,
+                VersionFlyer.Angulo.ESPEJO, contenido("Vuelve a decidir", "con la cabeza tranquila"), null,
+                UUID.randomUUID(), ahora));
+        when(redactor.redactar(any())).thenReturn(escrito("Llevas años decidiendo", null));
+
+        generacion.generar(campana, VersionFlyer.Angulo.RECUPERA, UUID.randomUUID());
+
+        ArgumentCaptor<RedactorFlyer.Peticion> peticion = ArgumentCaptor.forClass(RedactorFlyer.Peticion.class);
+        verify(redactor).redactar(peticion.capture());
+        assertThat(peticion.getValue().anteriores()).containsExactly(
+                new RedactorFlyer.Titular("Vuelve a decidir", "con la cabeza tranquila"),
+                new RedactorFlyer.Titular("Resuelves lo de todos", "y lo tuyo sigue esperando"));
+        assertThat(peticion.getValue().noSirve()).containsExactly(
+                new RedactorFlyer.NoSirve("Cambiar sí es posible", "y empieza hoy", "Suena a anuncio"));
+    }
+
+    private static String contenido(String titular, String acento) {
+        return """
+                {"antetitulo":"SESIÓN PRIVADA","titular":"%s","titularAcento":"%s",\
+                "bajada":"Una tarde para ti.","puntos":["Un plan"],"accion":"RESERVA TU LUGAR"}""".formatted(titular, acento);
+    }
 }

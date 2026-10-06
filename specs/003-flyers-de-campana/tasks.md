@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 24 de 53**, todas de backend: T001–T014, T024–T028, T030–T033 y T037. **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 25 de 53**, todas de backend: T001–T014, T024–T028, T030–T033, T037 y T038. **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -442,7 +442,15 @@ volver a la v1. Ver la sección 3 de [quickstart.md](quickstart.md).
   - Pruebas:
     - `T/campanas/flyer/VersionesFlyerIT.java`, con 9 casos.
     - 1 caso de rutas en `FlyerAdminIT`, que suma 18.
-- [ ] T038 [US3] En `J/campanas/flyer/aplicacion/GeneracionFlyer.java`, pasar al redactor los titulares anteriores de la campaña (`anteriores`) y las versiones `NO_SIRVE` con su motivo (`noSirve`), como pide FR-009. Prueba en `T/campanas/flyer/GeneracionFlyerTest.java`, con el redactor falso capturando la petición.
+- [X] T038 [US3] En `J/campanas/flyer/aplicacion/GeneracionFlyer.java`, pasar al redactor los titulares anteriores de la campaña (`anteriores`) y las versiones `NO_SIRVE` con su motivo (`noSirve`), como pide FR-009. Prueba en `T/campanas/flyer/GeneracionFlyerTest.java`, con el redactor falso capturando la petición.
+
+  **Hecho el 06/10** (sin entrevista: no había ninguna decisión del dueño):
+  - Van todas las versiones de la campaña, también las escritas a mano, de la más nueva a la más antigua. Las «no sirve» van en `noSirve` con su motivo, que puede ser nulo; las demás, en `anteriores`.
+  - Un titular repetido (titular y acento iguales) va una sola vez; manda la versión más nueva.
+  - Sin tope: cada titular son unos 15 tokens, y un tope rompería FR-009.
+  - El titular se lee del JSON guardado con `readTree`, sin volver a validar el contenido entero, para que una versión antigua nunca impida generar.
+  - La prueba está en `T/campanas/flyer/GeneracionFlyerIT.java` (`anterioresYNoSirve`, que suma 10 casos) y no en un `GeneracionFlyerTest` aparte: el redactor simulado ya captura la petición ahí.
+  - Probado en local: con el redactor falso se generó la v2 de «Prueba flyer (local)» leyendo el contenido guardado de la v1.
 - [ ] T039 [US3] Crear `UI/historial-flyer.ts`, con cada versión (número, ángulo, origen, titular, valoración, en uso y bloqueada), la valoración con motivo, el botón para ponerla en uso y la opción de abrir cualquier versión; integrarlo en `UI/panel-flyer.ts`. Prueba en `UI/historial-flyer.spec.ts`. Depende de T037.
 
 **Checkpoint**: la historia 3 funciona sobre la 1, sin romperla.
