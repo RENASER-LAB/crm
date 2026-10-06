@@ -115,10 +115,34 @@ del flyer y la maqueta en la consola.
   - Siguiendo el paso 3 del README de campañas, su texto en la consola va en `TIPOS_HALLAZGO` de `crm-ui/src/app/core/campanas/campanas-api.ts`: «La imagen lleva un teléfono, un enlace o un QR».
   - El agente no lo conoce, porque lo detecta la revisión determinista de T025.
   - Prueba en `T/campanas/dominio/HallazgoTipoTest.java`: los tipos de antes siguen, y cada tipo tiene su texto en la consola.
-- [ ] T008 [P] Crear `J/campanas/flyer/dominio/Flyer.java` (la tabla `flyer`, con el enum `Foco {IZQUIERDA, CENTRO, DERECHA}`) y `J/campanas/flyer/dominio/FlyerRepository.java`. Depende de T004.
-- [ ] T009 [P] Crear `J/campanas/flyer/dominio/VersionFlyer.java` («Solo cambia de una versión su valoración; el contenido nunca»; enums `Angulo {ESPEJO, RECUPERA, CASO}`, `Origen {IA, PERSONA}` y `Veredicto {SIRVE, NO_SIRVE}`; id UUIDv7 con `J/shared/Uuid7.java`) y `J/campanas/flyer/dominio/VersionFlyerRepository.java`, con búsqueda por `(campanaId, idPeticion)` y el siguiente número de la campaña. Depende de T004.
-- [ ] T010 [P] Crear `J/campanas/flyer/dominio/HallazgoFlyer.java`, que reutiliza `Hallazgo.Tipo`, `Hallazgo.Severidad` y `Hallazgo.Origen`, con `descartar(motivo, actor)` («Obligatorio para descartar; hasta 500 caracteres»), y `J/campanas/flyer/dominio/HallazgoFlyerRepository.java`. Depende de T004 y T007.
-- [ ] T011 [P] Crear `J/campanas/flyer/dominio/UsoIa.java` (tipo «`TEXTO_FLYER` o `FONDO_FLYER`», costo «Nulo si no se conoce», moneda «`USD`») y `J/campanas/flyer/dominio/UsoIaRepository.java`, con la suma conocida y el número de usos sin costo de una campaña. Depende de T004.
+- [X] T008 [P] Crear `J/campanas/flyer/dominio/Flyer.java` (la tabla `flyer`, con el enum `Foco {IZQUIERDA, CENTRO, DERECHA}`) y `J/campanas/flyer/dominio/FlyerRepository.java`. Depende de T004.
+
+  **Hecho el 02/10** (entrevista: las cuatro entidades seguidas, con revisión al final):
+  - `Flyer` usa como id el de la campaña (`@AttributeOverride` sobre `campana_id`).
+  - Sus métodos validan antes que los `CHECK` de V20, para que el error diga qué falla: ponente hasta 60, foto PNG/JPEG/WebP de hasta 7 MB, escena hasta 500, al menos un día anunciado.
+  - Cada cambio actualiza `actualizado_en`.
+  - `dias_anunciados` pasa por `IdsJson`, un conversor JPA sin Jackson. `null` sigue significando «todos los días».
+- [X] T009 [P] Crear `J/campanas/flyer/dominio/VersionFlyer.java` («Solo cambia de una versión su valoración; el contenido nunca»; enums `Angulo {ESPEJO, RECUPERA, CASO}`, `Origen {IA, PERSONA}` y `Veredicto {SIRVE, NO_SIRVE}`; id UUIDv7 con `J/shared/Uuid7.java`) y `J/campanas/flyer/dominio/VersionFlyerRepository.java`, con búsqueda por `(campanaId, idPeticion)` y el siguiente número de la campaña. Depende de T004.
+
+  **Hecho el 02/10**:
+  - Hay dos fábricas, `deIa(...)` y `aMano(...)`; solo la hecha a mano lleva versión base, como pide `ck_flyer_version_base`.
+  - Las columnas del contenido van con `updatable = false`. La prueba de integración fuerza un cambio de `contenido` por reflexión y comprueba que la base no se entera.
+  - `valorar()` es lo único que cambia una versión, con un motivo opcional de hasta 300 caracteres.
+  - El repositorio busca por `(campanaId, idPeticion)` y por las «no sirve», y da el siguiente número.
+- [X] T010 [P] Crear `J/campanas/flyer/dominio/HallazgoFlyer.java`, que reutiliza `Hallazgo.Tipo`, `Hallazgo.Severidad` y `Hallazgo.Origen`, con `descartar(motivo, actor)` («Obligatorio para descartar; hasta 500 caracteres»), y `J/campanas/flyer/dominio/HallazgoFlyerRepository.java`. Depende de T004 y T007.
+
+  **Hecho el 02/10** (entrevista: **todos los tipos se pueden descartar, también `CONTACTO_EN_IMAGEN`**, por si el detector confunde una cifra con un teléfono; el motivo mide de 5 a 500 caracteres, como en las landings):
+  - Los estados son `ABIERTO` y `DESCARTADO`, sin `RESUELTO`. Descartar exige motivo y quién lo hace.
+  - `bloquea()` es abierto + bloqueante.
+  - El repositorio lista primero los bloqueantes y tiene `bloqueada(versionId)`.
+- [X] T011 [P] Crear `J/campanas/flyer/dominio/UsoIa.java` (tipo «`TEXTO_FLYER` o `FONDO_FLYER`», costo «Nulo si no se conoce», moneda «`USD`») y `J/campanas/flyer/dominio/UsoIaRepository.java`, con la suma conocida y el número de usos sin costo de una campaña. Depende de T004.
+
+  **Hecho el 02/10**:
+  - `UsoIa` es `@Immutable`, y su costo puede ser `null`, nunca negativo. Los tokens no son negativos, y la caché no supera a la entrada.
+  - `costoConocido()` devuelve `null` si ningún uso tiene costo (sin `coalesce` a 0), y los usos sin costo se cuentan aparte. Así la consola nunca suma un 0 inventado.
+  - Pruebas de T008–T011:
+    - unitarias en `T/campanas/flyer/dominio/`: `FlyerTest`, `VersionFlyerTest`, `HallazgoFlyerTest`, `UsoIaTest` e `IdsJsonTest`, 15 casos;
+    - de integración en `T/campanas/flyer/EntidadesFlyerIT.java`, 5 casos contra la V20 en H2.
 - [ ] T012 [P] Crear `J/campanas/flyer/aplicacion/ContenidoFlyer.java`: un record con los campos de FR-002 que valida cada límite y dice qué campo falla: antetítulo «2 o 3 palabras»; titular «45 caracteres»; titularAcento «45 caracteres»; bajada «100 caracteres»; pregunta «70 caracteres» (opcional); etiquetas «Hasta 4, de una palabra cada una» (opcionales); puntos «1 o 2, de hasta 46 caracteres cada uno»; acción «30 caracteres»; pie «60 caracteres» (opcional); notaMargen «De 3 a 5 palabras» (opcional). Prueba en `T/campanas/flyer/ContenidoFlyerTest.java`.
 - [ ] T013 Crear `J/campanas/flyer/aplicacion/DatosDelFlyer.java`: a partir de `DiasDeCampana.de(campanaId)` y `dias_anunciados`, devuelve **como mucho 3 filas** (FECHA, HORA, SEDE) formateadas con `FormatoParaPersonas` en la zona horaria del evento. Con varios días, fecha compacta y sede una sola vez si es la misma; `diasNoCaben` si las sedes difieren o no caben; `faltan` (`FECHA`, `HORA_INICIO`, `SEDE`) si ningún día está completo; `campanaPasada`; y la huella con `HuellaEvento.de(DatosEvento)`. Prueba en `T/campanas/flyer/DatosDelFlyerTest.java` con un día, dos días con la misma sede, dos sedes, un día incompleto y una campaña pasada. Depende de T005.
 - [ ] T014 Crear `J/campanas/flyer/aplicacion/ConsultaFlyer.java`, que arma `FlyerVista` según `contracts/flyers-api.yaml`, y `J/campanas/web/FlyerAdminController.java` con `GET /api/admin/campanas/{campanaId}/flyer`; los records de respuesta van dentro del controlador, como en `CampanasAdminController`. Prueba en `T/campanas/flyer/FlyerAdminIT.java` con 200 y 404. Depende de T008–T013.
