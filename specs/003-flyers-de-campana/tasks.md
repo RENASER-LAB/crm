@@ -55,6 +55,36 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 | 8. Vistas | T015–T017, T029, T034–T036, T039, T041, T044 | Las pantallas, ya sobre un backend completo |
 | 9. Cierre y salida a producción | T046–T053 | T051 (respaldo antes de V20) va siempre primero |
 
+### Plan con estimaciones (06/10)
+
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 20 de 53**, todas de backend: T001–T014 y T024–T026.
+
+| Paso | Tareas | Finalidad | Tiempo |
+|---|---|---|---|
+| 2. Generar (backend) | T027 | Orquestar la generación: comprobar datos, llamar al redactor, validar, guardar la versión, revisarla, registrar el costo y auditar. Idempotente | 2,5 h |
+| | T028 | Rutas para generar, ver una versión y descartar hallazgos, con sus pruebas (201, 200, 409, 422, 503) | 2 h |
+| | — | `/speckit-analyze`: comprobar que spec, plan y tareas siguen cuadrando | 0,5 h |
+| 3. Foto, días y descargas | T030 | Subir la foto: tipo por los primeros bytes, 7 MB como máximo, almacén privado | 1,5 h |
+| | T031 | Rutas de la foto y su encuadre (413, 415, 404) | 1,5 h |
+| | T032 | Días anunciados y nombre del ponente | 1 h |
+| | T033 | Registrar descargas: bloquea con hallazgos o días que no caben, guarda la huella | 1,5 h |
+| 4. Mejores versiones | T037 | Poner una versión en uso y valorarla («sirve / no sirve») | 1,5 h |
+| | T038 | Que el redactor no repita titulares y aprenda de los «no sirve» | 1 h |
+| | T040 | Versión escrita o corregida a mano, con las mismas comprobaciones | 1,5 h |
+| 5. Fondo con IA | T042 | Cliente del generador de imágenes y un falso para local; apagado por defecto | 2 h |
+| | T043 | Rutas para pedir, ver y quitar el fondo, con su costo | 1,5 h |
+| 6. Campaña archivada | T045 | Toda escritura da 409; ver y descargar sigue funcionando | 1 h |
+| 7. Agente (revisión de Kuchao) | T018–T023 | El redactor real en agent-service: esquemas, voz y ángulos, guardas, grafo, ruta y pruebas | 8,5 h |
+| 8. Vistas | T015–T017 | Plantilla del flyer, cliente de la consola y primera pantalla | 5 h |
+| | T029 | Generar desde la pantalla, con avisos, hallazgos y costo | 3 h |
+| | T034–T036 | Exportar PNG con las fuentes incrustadas, subir la foto y completar el panel | 7,5 h |
+| | T039, T041, T044 | Historial, editor a mano y fondo en pantalla | 5,5 h |
+| 9. Cierre y producción | T046 | Accesibilidad para 40+ y flujo e2e del flyer | 3 h |
+| | T047–T050 | Documentación, PATCH de la constitución, todas las pruebas y recorrido de `quickstart.md` | 3,5 h |
+| | T051–T053 | Respaldo de la base, PR con Kuchao y comprobación tras desplegar | 1,5 h |
+
+**Total pendiente: unas 57 h**, entre 8 y 9 jornadas de 6 a 7 horas útiles. Por bloques: backend del CRM unas 20 h, agente 8,5 h, vistas 21 h y cierre 8 h. Con el orden «backend primero», el flyer descargable llega al terminar las vistas, hacia la hora 50. Después sigue el rediseño del panel (`specs/004`): 38 tareas, unas 54 h.
+
 **Mes 9**: «setiembre», la forma de Perú, que es la que ya dan es-PE en Java y en el navegador, las confirmaciones de WhatsApp y los flyers de UHGO. `DetectorFechas` reconoce las dos formas, así que la revisión no cambia.
 
 ## Phase 1: Setup
@@ -222,8 +252,14 @@ de [quickstart.md](quickstart.md).
   - **Contactos**: teléfonos de 7 dígitos o más, enlaces y dominios, correos, @usuarios y «QR». «Escríbenos por WhatsApp», sin el número, sí puede ir.
   - Devuelve `Encontrado(tipo, campo, fragmento, esperado)`. El campo usa los mismos nombres que `ContenidoFlyer.Falla`, y `GeneracionFlyer` (T027) lo guardará como `HallazgoFlyer` bloqueante y determinista.
   - Prueba en `T/campanas/flyer/aplicacion/RevisionFlyerTest.java`, con 7 casos. La consulta de sedes se prueba de punta a punta en `FlyerAdminIT` con T028.
-- [ ] T026 [P] [US1] Crear `J/campanas/flyer/aplicacion/CostoIa.java`, que registra `uso_ia` y calcula el costo con la tarifa del modelo (`CampanasProperties.Flyers.tarifa`) y el precio vigente a la hora del uso (`Tarifa.vigente`, de T002). La entrada en caché se cobra a su precio y el resto como entrada; sin `tokensEntradaCache`, toda la entrada se cobra sin caché y el costo queda como techo. Sin tarifa o sin tokens, el costo es null, **nunca 0**. Prueba en `T/campanas/flyer/CostoIaTest.java`, con un uso en hora pico, uno en valle, uno con caché y uno de un modelo sin tarifa. Depende de T002 y T011.
-- [ ] T027 [US1] Crear `J/campanas/flyer/aplicacion/GeneracionFlyer.java`:
+- [X] T026 [P] [US1] Crear `J/campanas/flyer/aplicacion/CostoIa.java`, que registra `uso_ia` y calcula el costo con la tarifa del modelo (`CampanasProperties.Flyers.tarifa`) y el precio vigente a la hora del uso (`Tarifa.vigente`, de T002). La entrada en caché se cobra a su precio y el resto como entrada; sin `tokensEntradaCache`, toda la entrada se cobra sin caché y el costo queda como techo. Sin tarifa o sin tokens, el costo es null, **nunca 0**. Prueba en `T/campanas/flyer/CostoIaTest.java`, con un uso en hora pico, uno en valle, uno con caché y uno de un modelo sin tarifa. Depende de T002 y T011.
+
+  **Hecho el 06/10** (entrevista: **si falta la entrada o la salida, el costo es desconocido**, porque un costo parcial parecería el real y quedaría por debajo):
+  - `CostoIa.registrarTexto` siempre deja una fila (FR-031). Si el redactor no informó el modelo, se guarda como `desconocido`.
+  - Los tokens negativos cuentan como no informados. Una caché mayor que toda la entrada se ignora con un aviso en el log, en vez de romper la generación.
+  - `calcular()` usa `Tarifa.vigente` (pico o valle a esa hora) y redondea a 6 decimales, como la columna. La caché se cobra a su precio, o al de entrada si la tarifa no tiene uno.
+  - Prueba en `T/campanas/flyer/aplicacion/CostoIaTest.java`, con 6 casos y la tarifa oficial de `deepseek-flash`: pico, valle, sábado, sin caché informada, sin precio de caché, desconocido y cero tokens. El guardado se prueba de punta a punta en `FlyerAdminIT` con T028.
+- [X] T027 [US1] Crear `J/campanas/flyer/aplicacion/GeneracionFlyer.java`:
   - comprueba FR-004 **antes** de llamar al agente: si faltan datos, 422 y ninguna llamada;
   - es idempotente por `(campana_id, id_peticion)`: repetida, devuelve la misma versión sin otra llamada ni otro costo;
   - arma la petición con el evento, `evento_info`, los días como contexto, la marca, el ponente y el `titularMaxPalabras` del formato cuadrado;
@@ -231,6 +267,20 @@ de [quickstart.md](quickstart.md).
   - responde 409 si la campaña está archivada, y 503 con el motivo si el agente no está disponible.
 
   Depende de T024–T026.
+
+  **Hecho el 06/10** (entrevista: **techo de 8 palabras para el titular entero**, como la maqueta con foto de UHGO; **un texto de la IA que no cumple los límites es «no disponible» y su costo queda registrado**; **la primera versión entra en uso sola si no tiene hallazgos**):
+  - En `J/campanas/flyer/aplicacion/GeneracionFlyer.java`. El orden es este:
+    1. la idempotencia;
+    2. el 409 si la campaña está archivada;
+    3. FR-004 (422 con `FaltanDatosException` y ninguna llamada);
+    4. el redactor, fuera de toda transacción porque puede tardar 45 s;
+    5. `ContenidoFlyer`;
+    6. una sola transacción para la versión, los hallazgos de `RevisionFlyer`, el costo, la versión en uso y la auditoría.
+  - Si el agente no está disponible pero informó un uso, ese uso se registra igualmente. Para el 503, `RedactorNoDisponibleException` lleva el motivo.
+  - Si dos peticiones con el mismo `idPeticion` llegan a la vez, la segunda devuelve la de la primera. Si dos generaciones distintas se cruzan en el número de versión, 409 «vuelve a intentarlo».
+  - La petición al redactor lleva el nombre del evento, las entradas de `evento_info`, los días anunciados con su sede, la marca, el ponente y `TITULAR_MAX_PALABRAS = 8`. Los anteriores y las «no sirve» llegan en T038.
+  - Se audita `FLYER_GENERADO` con el actor `consola`, como el resto de campañas.
+  - Prueba en `T/campanas/flyer/GeneracionFlyerIT.java`, con 8 casos y el redactor simulado (`@MockitoBean`): genera, idempotente, con hallazgos, la segunda no entra en uso, faltan datos, archivada, no disponible y texto fuera de límites.
 - [ ] T028 [US1] Añadir a `J/campanas/web/FlyerAdminController.java` `POST .../flyer/versiones`, `GET .../flyer/versiones/{versionId}` y `POST .../flyer/hallazgos/{hallazgoId}/descarte` (motivo obligatorio; audita `FLYER_HALLAZGO_DESCARTADO` con el actor y el motivo). Casos en `T/campanas/flyer/FlyerAdminIT.java`: 201, 200 por repetición, 409 con la campaña archivada, 422 si faltan datos, 503 con el agente caído, y descarte con 422 sin motivo y 200 con motivo. Depende de T027.
 
 ### Consola
