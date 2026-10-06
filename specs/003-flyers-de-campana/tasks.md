@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 28 de 53**, todas de backend: T001–T014, T024–T028, T030–T033, T037, T038, T040, T042 y T043. **Paso 5 cerrado.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 29 de 53**, todas de backend: T001–T014, T024–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 6 cerrados: todo el backend del CRM está hecho.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -549,7 +549,13 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T045 [P] Campaña archivada (FR-035): casos en `T/campanas/flyer/FlyerAdminIT.java` que comprueban 409 en todas las rutas de escritura y que la lectura y `POST .../flyer/descargas` siguen funcionando.
+- [X] T045 [P] Campaña archivada (FR-035): casos en `T/campanas/flyer/FlyerAdminIT.java` que comprueban 409 en todas las rutas de escritura y que la lectura y `POST .../flyer/descargas` siguen funcionando.
+
+  **Hecho el 06/10** (sin entrevista: FR-035 ya lo decide):
+  - Un solo caso en `FlyerAdminIT` (`archivadaEnTodasLasRutas`, que suma 22). Prepara una campaña con versión en uso, una versión con hallazgo y foto, la archiva y recorre las 11 rutas de escritura: generar, a mano, valorar, en uso, descartar, días, ponente, foto, encuadre, pedir fondo y quitar fondo.
+  - Todas dan 409, y el mensaje de cada fallo nombra la ruta.
+  - Leer el flyer, ver una versión, ver la foto y registrar una descarga (204) siguen funcionando.
+  - No hizo falta cambiar código: cada servicio ya comprobaba el archivado antes de cualquier otra cosa, salvo los 422 de forma (falta el idPeticion, escena corta), que van antes porque no dependen de la campaña.
 - [ ] T046 [P] Accesibilidad para 40+ en las pantallas del flyer (letra de 16 px, mínimo 14 px, contraste 7:1 y controles de 44 px), revisada a 390 y a 1280 px, y el flujo e2e `e2e/maestro/07-flyer.yaml`: generar con el redactor falso, subir la foto y descargar.
 - [ ] T047 [P] Documentación: una sección «Flyer» en `J/campanas/README.md`, y la entrada de esta sesión en `agent-service/docs/bitacora.md`, que la constitución exige al cerrar cada sesión de agent-service.
 - [ ] T048 [P] Enmienda PATCH de `.specify/memory/constitution.md`, en un PR aparte: Java 25 en vez de 21, y el reparto del equipo del 01/10 (R13).

@@ -45,7 +45,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** Las rutas del flyer de una campaña (specs/003, T014, T028, T031–T033, T037, T040 y T043). */
+/** Las rutas del flyer de una campaña (specs/003, T014, T028, T031–T033, T037, T040, T043 y T045). */
 class FlyerAdminIT extends PruebaDeIntegracion {
 
     /** El falso de siempre; el 503 se simula en su prueba. */
@@ -527,5 +527,58 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(url(campana) + "/fondo"))
                 .andExpect(status().isNoContent());
         mvc.perform(get(url(campana))).andExpect(jsonPath("$.fondosDisponibles").value(false));
+    }
+
+    // ---- T045: campaña archivada (FR-035)
+
+    @Test
+    @DisplayName("archivada: las 11 rutas de escritura dan 409; leer, ver la foto y registrar una descarga siguen funcionando")
+    void archivadaEnTodasLasRutas() throws Exception {
+        VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        mvc.perform(put(url(campana) + "/en-uso").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"versionId\":\"" + v1.getId() + "\"}")).andExpect(status().isOk());
+        VersionFlyer v2 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 2, VersionFlyer.Angulo.CASO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        HallazgoFlyer h = hallazgos.save(new HallazgoFlyer(Uuid7.nuevo(reloj), v2.getId(), Hallazgo.Tipo.HORA_DISTINTA,
+                Hallazgo.Severidad.BLOQUEANTE, Hallazgo.Origen.IA, "pie", "7 pm", null));
+        subirFoto(campana, "retrato.png", PNG).andExpect(status().isOk());
+
+        jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
+
+        String json = MediaType.APPLICATION_JSON_VALUE;
+        String contenido = "{\"antetitulo\":\"SESIÓN PRIVADA\",\"titular\":\"Otro titular\",\"titularAcento\":\"por ti\","
+                + "\"bajada\":\"Bajada.\",\"puntos\":[\"Un plan\"],\"accion\":\"RESERVA\"}";
+        var escrituras = java.util.List.of(
+                post(url(campana) + "/versiones").contentType(json)
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"angulo\":\"ESPEJO\"}"),
+                post(url(campana) + "/versiones/manual").contentType(json)
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"angulo\":\"ESPEJO\",\"contenido\":" + contenido + "}"),
+                put(url(campana) + "/versiones/" + v1.getId() + "/valoracion").contentType(json).content("{\"veredicto\":\"SIRVE\"}"),
+                put(url(campana) + "/en-uso").contentType(json).content("{\"versionId\":\"" + v1.getId() + "\"}"),
+                post(url(campana) + "/hallazgos/" + h.getId() + "/descarte").contentType(json)
+                        .content("{\"motivo\":\"Es la hora de apertura\"}"),
+                put(url(campana) + "/dias").contentType(json).content("{\"diaEventoIds\":null}"),
+                put(url(campana) + "/ponente").contentType(json).content("{\"nombre\":\"Ana Torres\"}"),
+                multipart(HttpMethod.PUT, url(campana) + "/foto")
+                        .file(new MockMultipartFile("archivo", "otra.png", "image/png", PNG)),
+                put(url(campana) + "/foto/foco").contentType(json).content("{\"foco\":\"DERECHA\"}"),
+                post(url(campana) + "/fondo").contentType(json)
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"escena\":\"Un pasillo con luz cálida\"}"),
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(url(campana) + "/fondo"));
+        for (var escritura : escrituras) {
+            var r = mvc.perform(escritura).andReturn();
+            org.assertj.core.api.Assertions.assertThat(r.getResponse().getStatus())
+                    .as(r.getRequest().getMethod() + " " + r.getRequest().getRequestURI())
+                    .isEqualTo(409);
+        }
+
+        mvc.perform(get(url(campana))).andExpect(status().isOk()).andExpect(jsonPath("$.archivada").value(true))
+                .andExpect(jsonPath("$.versionEnUso.id").value(v1.getId().toString()));
+        mvc.perform(get(url(campana) + "/versiones/" + v2.getId())).andExpect(status().isOk());
+        mvc.perform(get(url(campana) + "/foto")).andExpect(status().isOk()).andExpect(content().bytes(PNG));
+        mvc.perform(post(url(campana) + "/descargas").contentType(json)
+                        .content("{\"versionId\":\"" + v1.getId() + "\",\"formato\":\"HISTORIA\"}"))
+                .andExpect(status().isNoContent());
     }
 }
