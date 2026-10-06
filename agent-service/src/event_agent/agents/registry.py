@@ -30,6 +30,8 @@ from event_agent.agents.redactar_mensaje.redactor import (
     RedactorMensajeApagado,
     RedactorMensajeLLM,
 )
+from event_agent.agents.redactar_flyer import RedactarFlyerDeps, build_redactar_flyer_graph
+from event_agent.agents.redactar_flyer.redactor import RedactorFlyer, RedactorFlyerApagado, RedactorFlyerLLM
 from event_agent.agents.revisar_landing import RevisarLandingDeps, build_revisar_landing_graph
 from event_agent.agents.revisar_landing.revisor import Revisor, RevisorApagado, RevisorLLM
 from event_agent.knowledge import VaultMarkdown
@@ -150,6 +152,22 @@ def armar_redactar_mensaje(settings: Settings, redactor: RedactorMensaje | None 
     return build_redactar_mensaje_graph(RedactarMensajeDeps(redactor or armar_redactor_mensaje(settings)))
 
 
+def armar_redactor_flyer(settings: Settings) -> RedactorFlyer:
+    """Cada llamada tiene casi todo el presupuesto de la ruta (45 s); con los reintentos, quien manda
+    es el presupuesto total de la ruta. Temperatura media: escribe una pieza de marca."""
+    motivo = modelo_disponible(settings)
+    if motivo:
+        log.warning("Redactar flyer apagado (%s): /agent/redactar-flyer responde disponible=false", motivo)
+        return RedactorFlyerApagado(motivo)
+    timeout_s = max(settings.flyer_budget_s - 1, 1)
+    return RedactorFlyerLLM(crear_modelo(settings, timeout_s=timeout_s, temperature=0.7), timeout_s=timeout_s)
+
+
+def armar_redactar_flyer(settings: Settings, redactor: RedactorFlyer | None = None) -> CompiledStateGraph:
+    nombre_modelo = settings.agent_llm_model.split(":", 1)[-1]
+    return build_redactar_flyer_graph(RedactarFlyerDeps(redactor or armar_redactor_flyer(settings), nombre_modelo))
+
+
 # --- Fábricas sin argumentos para `langgraph dev` / LangGraph Studio ---------
 # Studio pone su propio checkpointer: por eso aquí va None.
 
@@ -183,3 +201,7 @@ def revisar_landing_para_studio() -> CompiledStateGraph:
 
 def redactar_mensaje_para_studio() -> CompiledStateGraph:
     return armar_redactar_mensaje(get_settings())
+
+
+def redactar_flyer_para_studio() -> CompiledStateGraph:
+    return armar_redactar_flyer(get_settings())

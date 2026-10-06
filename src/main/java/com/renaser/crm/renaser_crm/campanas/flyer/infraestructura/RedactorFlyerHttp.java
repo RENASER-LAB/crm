@@ -44,22 +44,25 @@ public class RedactorFlyerHttp implements RedactorFlyer {
                 return Resultado.noDisponible("respuesta vacía");
             }
             if (!r.disponible() || r.contenido() == null) {
-                return Resultado.noDisponible(r.motivo() == null ? "sin contenido" : r.motivo());
+                // Sin texto, pero con lo que gastaron sus intentos: se registra igual (FR-031).
+                return new Resultado(false, r.motivo() == null || r.motivo().isBlank() ? "sin contenido" : r.motivo(),
+                        null, null, false, null, uso(r.uso()), true);
             }
             ContenidoJson c = r.contenido();
             return new Resultado(true, null,
                     new Borrador(c.antetitulo(), c.titular(), c.titularAcento(), c.bajada(), c.pregunta(),
                             c.etiquetas(), c.puntos(), c.accion(), c.pie(), c.notaMargen()),
-                    r.fotoIdeal(), Boolean.TRUE.equals(r.sinCaso()), r.titularSobra(),
-                    r.uso() == null ? null : new Uso(r.uso().modelo(), r.uso().tokensEntrada(),
-                            r.uso().tokensEntradaCache(), r.uso().tokensSalida()),
-                    true);
+                    r.fotoIdeal(), Boolean.TRUE.equals(r.sinCaso()), r.titularSobra(), uso(r.uso()), true);
         } catch (RuntimeException e) {
             log.warn("redactar-flyer no disponible: {}", e.toString());
             // Sin conexión no hubo llamada ni gasto; un tiempo agotado o un error a medias, sí pudo gastar.
             return sinConexion(e) ? Resultado.sinLlamada("agente no disponible")
                     : Resultado.noDisponible("agente no disponible");
         }
+    }
+
+    private static Uso uso(UsoJson u) {
+        return u == null ? null : new Uso(u.modelo(), u.tokensEntrada(), u.tokensEntradaCache(), u.tokensSalida());
     }
 
     /** El agente no aceptó la conexión: la petición no llegó. */

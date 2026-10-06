@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 32 de 53**, todas de backend: T001–T014, T018–T020, T024–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 6 cerrados: todo el backend del CRM está hecho.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 35 de 53**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -249,9 +249,29 @@ de [quickstart.md](quickstart.md).
     - en «El caso», sin información o con `sin_caso`, ningún testimonio entre comillas ni «nos cuenta».
   - Los dos contratos del agente actualizados: barreras, reintentos compartidos y el uso también sin texto. Esto cierra también el hallazgo I5 en el contrato.
   - Prueba en `agent-service/tests/test_redactar_flyer_guards.py`, con 38 casos. Las 207 pruebas del agente pasan.
-- [ ] T021 [US1] Crear `AG/agents/redactar_flyer/__init__.py`, `redactor.py` y `graph.py`, siguiendo `AG/agents/redactar_mensaje/`: `with_structured_output(..., include_raw=True)`; acortado del titular contra `titularMaxPalabras` con **hasta dos intentos**, devolviendo `titularSobra` con las palabras de más; `uso` con el modelo sin el proveedor (`deepseek-flash`, la clave de su tarifa en el CRM) y los tokens del mensaje crudo: los de `usage_metadata`, y la entrada en caché de `prompt_cache_hit_tokens`, todos null si no vienen; y un redactor «no disponible» que devuelve el motivo. Depende de T018–T020.
-- [ ] T022 [US1] Registrar `POST /agent/redactar-flyer` en `AG/api/routes.py` y `armar_redactar_flyer` en `AG/api/app.py` (`app.state.redactar_flyer`), con `run_name` y `tags` para LangSmith. Nunca responde 500: con el tiempo agotado (45 s) o un fallo, responde 200 con `disponible=false`. Depende de T021.
-- [ ] T023 [US1] Probar la ruta y el grafo en `agent-service/tests/test_redactar_flyer.py` con un modelo falso: respuesta válida, acortado (dos intentos y `titularSobra`), salida que viola los guards, tiempo agotado con `disponible=false`, y `uso` presente (con y sin `tokensEntradaCache`) o null. Depende de T022.
+- [X] T021 [US1] Crear `AG/agents/redactar_flyer/__init__.py`, `redactor.py` y `graph.py`, siguiendo `AG/agents/redactar_mensaje/`: `with_structured_output(..., include_raw=True)`; acortado del titular contra `titularMaxPalabras` con **hasta dos intentos**, devolviendo `titularSobra` con las palabras de más; `uso` con el modelo sin el proveedor (`deepseek-flash`, la clave de su tarifa en el CRM) y los tokens del mensaje crudo: los de `usage_metadata`, y la entrada en caché de `prompt_cache_hit_tokens`, todos null si no vienen; y un redactor «no disponible» que devuelve el motivo. Depende de T018–T020.
+- [X] T022 [US1] Registrar `POST /agent/redactar-flyer` en `AG/api/routes.py` y `armar_redactar_flyer` en `AG/api/app.py` (`app.state.redactar_flyer`), con `run_name` y `tags` para LangSmith. Nunca responde 500: con el tiempo agotado (45 s) o un fallo, responde 200 con `disponible=false`. Depende de T021.
+- [X] T023 [US1] Probar la ruta y el grafo en `agent-service/tests/test_redactar_flyer.py` con un modelo falso: respuesta válida, acortado (dos intentos y `titularSobra`), salida que viola los guards, tiempo agotado con `disponible=false`, y `uso` presente (con y sin `tokensEntradaCache`) o null. Depende de T022.
+
+  **T021–T023 hechas el 06/10, en un solo commit** (las decisiones eran las de T020). Necesitan la **revisión de Kuchao** en el PR.
+  - T021:
+    - `redactor.py`: `with_structured_output(FlyerModelo, include_raw=True)`. `tokens_de` lee `usage_metadata` del mensaje crudo, y la caché de `input_token_details.cache_read` o, si no está, de `prompt_cache_hit_tokens` de DeepSeek.
+    - Los tokens de varias llamadas se suman. Si una no los informó, ese número queda null, porque una suma parcial se quedaría corta.
+    - `RedactorFlyerApagado` lanza `RedactorApagado`: no hubo llamada ni uso.
+  - T021, en `graph.py`, con hasta 1 + 2 llamadas:
+    - Cada propuesta pasa las barreras. Lo que falla, y el titular que pasa del techo, vuelven como pedido de corrección con la propuesta anterior en la conversación.
+    - Se queda la mejor propuesta sin fallas, la de menos palabras de más. Si la hay, sale con `titularSobra` si aún sobra; si no, «no disponible» con `barreras:<códigos>` y el uso sumado.
+    - Una salida sin estructura cuenta como intento y sus tokens se suman. Un fallo del modelo da `modelo_no_disponible`, con el uso desconocido, porque pudo cobrarse; apagado da `modelo_apagado`, sin uso.
+  - T022:
+    - `POST /agent/redactar-flyer` en `routes.py`, con un presupuesto de 45 s (`AGENT_FLYER_BUDGET_S`; Spring espera 50) y nunca un 500: `tiempo_agotado` o `error` con `disponible=false`.
+    - `run_name` y `tags` para LangSmith, solo con el ángulo y sin datos del evento.
+    - `armar_redactor_flyer` y `armar_redactar_flyer` en `registry.py`: temperatura 0,7, y el modelo sin el proveedor (`deepseek-flash`) como clave de su tarifa.
+    - `app.state.redactar_flyer` y la entrada en `langgraph.json` para Studio.
+  - En el CRM, `RedactorFlyerHttp` ya no descarta el uso cuando el agente responde «no disponible»: los intentos pagados se registran con su costo (FR-031). Tiene un caso más en `RedactorFlyerTest`.
+  - Pruebas:
+    - `agent-service/tests/test_redactar_flyer.py`, con 13 casos: contrato (petición, respuesta, contenido y uso contra el YAML), válida, acortado, la mejor con `titularSobra`, falta corregida, falta que sigue, sin estructura, uso desconocido, «El caso» sin información, sin evento, tiempo agotado, caído o apagado, 422, y lectura de tokens.
+    - Las 220 pruebas del agente pasan.
+  - No se probó contra DeepSeek de verdad: las pruebas usan un modelo falso. Una prueba real cuesta muy poco, pero gasta la clave del equipo, y la decide el dueño.
 
 ### Backend
 

@@ -7,8 +7,8 @@ paths:
     post:
       summary: Escribe el contenido de un flyer de campaña. Nunca devuelve 500
       description: >
-        Presupuesto de 45 s. Si se agota o falla, responde 200 con disponible=false y un motivo. La
-        salida pasa por guardas antes de responder: longitudes de FR-002, sin signos de
+        Presupuesto de 45 s (AGENT_FLYER_BUDGET_S). Si se agota o falla, responde 200 con
+        disponible=false y un motivo. La salida pasa por guardas antes de responder: longitudes de FR-002, sin signos de
         exclamación, sin mencionar la inteligencia artificial, sin teléfonos, enlaces, correos,
         @usuarios ni QR, sin fechas, horas ni sedes, que pone el CRM, sin cifras que no estén en
         evento.info y, en «El caso» sin caso verificable, sin testimonios. Los días van en la

@@ -87,6 +87,20 @@ class RedactorFlyerTest {
     }
 
     @Test
+    @DisplayName("http: «no disponible» tras gastar en intentos trae su uso, para registrarlo (FR-031)")
+    void noDisponibleConUso() {
+        servidor.expect(requestTo(URL)).andRespond(withSuccess("""
+                {"disponible":false,"motivo":"barreras:contacto",
+                 "uso":{"modelo":"deepseek-flash","tokensEntrada":3000,"tokensEntradaCache":null,"tokensSalida":900}}""",
+                MediaType.APPLICATION_JSON));
+        Resultado r = http.redactar(peticion(VersionFlyer.Angulo.ESPEJO));
+        assertThat(r.disponible()).isFalse();
+        assertThat(r.motivo()).isEqualTo("barreras:contacto");
+        assertThat(r.uso()).isEqualTo(new RedactorFlyer.Uso("deepseek-flash", 3000, null, 900));
+        assertThat(r.llegoAlAgente()).isTrue();
+    }
+
+    @Test
     @DisplayName("http: un 500 o una respuesta rota es «no disponible», nunca una excepción; la petición sí llegó")
     void falla() {
         servidor.expect(requestTo(URL)).andRespond(withServerError());
