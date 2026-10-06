@@ -32,6 +32,9 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>FECHA: los días anunciados, cada uno con su nombre: «viernes 25 y sábado 26 de setiembre»;</li>
  *   <li>HORA: solo el inicio, «5:00 p. m.»;</li>
  *   <li>SEDE: una vez si es la misma;</li>
+ *   <li>«todos los días» son los que aún no terminaron, para no anunciar un día pasado. Si ya
+ *   terminaron todos, se muestran todos, con {@code campanaPasada}. Los elegidos a mano se respetan
+ *   tal cual (entrevista de T032);</li>
  *   <li>con sedes u horas de inicio distintas, o si la fila no cabe en el ancho del flyer, los días
  *   <b>no caben</b>: las filas enseñan todo (las horas y sedes juntas, en el orden de los días) para
  *   que se vea el problema, la consola propone limitar los días y la descarga queda bloqueada hasta
@@ -87,7 +90,7 @@ public class DatosDelFlyer {
     /**
      * Los datos del flyer de una campaña.
      *
-     * @param diasAnunciados los del flyer; {@code null} son todos los días de la campaña
+     * @param diasAnunciados los del flyer; {@code null} son todos los días de la campaña que no han terminado
      */
     @Transactional(readOnly = true)
     public Datos de(UUID campanaId, List<UUID> diasAnunciados) {
@@ -108,7 +111,7 @@ public class DatosDelFlyer {
 
     /** El cálculo, sin base de datos. */
     static Datos armar(List<DatosEvento.Dia> diasCampana, List<UUID> anunciados, ZoneId zona, Instant ahora) {
-        List<DatosEvento.Dia> dias = anunciados(diasCampana, anunciados);
+        List<DatosEvento.Dia> dias = anunciados(diasCampana, anunciados, zona, ahora);
         List<Falta> faltan = faltan(dias);
 
         List<Fila> filas = new ArrayList<>();
@@ -135,9 +138,7 @@ public class DatosDelFlyer {
         // Un día sin sede junto a otro con sede tampoco cabe: la fila diría la sede de otro día.
         boolean sedesDistintas = sedes.size() > 1 || (algunoSinSede && !sedes.isEmpty());
         boolean diasNoCaben = horas.size() > 1 || sedesDistintas || !cabe(filas);
-        boolean pasada = !dias.isEmpty() && dias.stream()
-                .allMatch(d -> d.fecha().atTime(d.fin() == null ? d.inicio() : d.fin()).atZone(zona).toInstant()
-                        .isBefore(ahora));
+        boolean pasada = !dias.isEmpty() && dias.stream().allMatch(d -> termino(d, zona, ahora));
         return new Datos(List.copyOf(filas), dias, diasCampana.stream().sorted(POR_FECHA).toList(), diasNoCaben, faltan,
                 pasada, huella(filas, dias), zona);
     }
@@ -145,15 +146,25 @@ public class DatosDelFlyer {
     /**
      * Los anunciados que siguen siendo de la campaña. Si ya no queda ninguno (los quitaron de la
      * campaña después de elegirlos), se vuelve a todos: un flyer nunca se queda sin días.
+     *
+     * <p>Sin elección ({@code null}), todos los que aún no terminaron; si terminaron todos, todos
+     * (entrevista de T032).
      */
-    private static List<DatosEvento.Dia> anunciados(List<DatosEvento.Dia> diasCampana, List<UUID> anunciados) {
+    private static List<DatosEvento.Dia> anunciados(List<DatosEvento.Dia> diasCampana, List<UUID> anunciados,
+                                                    ZoneId zona, Instant ahora) {
         List<DatosEvento.Dia> todos = diasCampana.stream().sorted(POR_FECHA).toList();
         if (anunciados == null) {
-            return todos;
+            List<DatosEvento.Dia> porVenir = todos.stream().filter(d -> !termino(d, zona, ahora)).toList();
+            return porVenir.isEmpty() ? todos : porVenir;
         }
         Set<UUID> elegidos = new HashSet<>(anunciados);
         List<DatosEvento.Dia> quedan = todos.stream().filter(d -> elegidos.contains(d.id())).toList();
         return quedan.isEmpty() ? todos : quedan;
+    }
+
+    /** El día ya terminó en la zona del evento: a su hora de fin, o a la de inicio si no tiene fin. */
+    private static boolean termino(DatosEvento.Dia d, ZoneId zona, Instant ahora) {
+        return d.fecha().atTime(d.fin() == null ? d.inicio() : d.fin()).atZone(zona).toInstant().isBefore(ahora);
     }
 
     /** FR-004: basta con un día anunciado completo. Si ninguno lo está, se dice qué falta. */

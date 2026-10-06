@@ -86,6 +86,8 @@ public final class Acciones {
     public static final String FLYER_EN_USO = "FLYER_EN_USO";
     /** Se eligieron los días que anuncia el flyer, o se volvió a todos. */
     public static final String FLYER_DIAS = "FLYER_DIAS";
+    /** Se puso, cambió o quitó el nombre de quien da la sesión. */
+    public static final String FLYER_PONENTE = "FLYER_PONENTE";
     public static final String FLYER_FOTO = "FLYER_FOTO";
     public static final String FLYER_FOTO_ENCUADRE = "FLYER_FOTO_ENCUADRE";
     /** Fondo sintético pedido a la IA de imágenes. */

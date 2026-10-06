@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 21 de 53**, todas de backend: T001–T014, T024–T028, T030 y T031.
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 22 de 53**, todas de backend: T001–T014, T024–T028 y T030–T032.
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -354,8 +354,30 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
   - Contratos actualizados (`contracts/openapi-crm.yaml` y `flyers-api.yaml`): el ETag y el 304 del GET, y el 400, 404, 409 y 422 del encuadre.
   - Pruebas: 5 casos nuevos en `FlyerAdminIT`, que suma 14. Son subir y servir con ETag y 304 (también tras reemplazarla), 413 y 415 con la foto anterior intacta, sin foto (404 y 409), el encuadre (400 y 422) y la campaña archivada.
   - Probado en local con `curl` contra Tomcat, porque MockMvc no aplica el límite de 8 MB ni parsea el multipart de un `PUT`: una PNG, el 304, un PDF renombrado (415), 7 MB y 1 byte (413), 9 MB (413 de Spring) y el encuadre.
-- [ ] T032 [US2] Crear `J/campanas/flyer/aplicacion/AjustesFlyer.java` y añadir a `J/campanas/web/FlyerAdminController.java` `PUT .../flyer/dias` (los ids tienen que ser días de la campaña; null vuelve a todos; audita `FLYER_DIAS`) y `PUT .../flyer/ponente` («Hasta 60 caracteres»). Casos en `T/campanas/flyer/FlyerAdminIT.java`, con 422 para un día ajeno. Depende de T031.
-- [ ] T033 [US2] Crear `J/campanas/flyer/aplicacion/DescargasFlyer.java` y añadir `POST .../flyer/descargas` a `J/campanas/web/FlyerAdminController.java`: 409 si la versión tiene hallazgos abiertos **o si los días anunciados no caben** (`diasNoCaben`, entrevista de T013); guarda `ultima_descarga_huella` y `ultima_descarga_en`; audita `FLYER_DESCARGADO`. En `ConsultaFlyer`, `datosCambiados` compara la huella vigente con la de la última descarga. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T032.
+- [X] T032 [US2] Crear `J/campanas/flyer/aplicacion/AjustesFlyer.java` y añadir a `J/campanas/web/FlyerAdminController.java` `PUT .../flyer/dias` (los ids tienen que ser días de la campaña; null vuelve a todos; audita `FLYER_DIAS`) y `PUT .../flyer/ponente` («Hasta 60 caracteres»). Casos en `T/campanas/flyer/FlyerAdminIT.java`, con 422 para un día ajeno. Depende de T031.
+
+  **Hecho el 06/10** (entrevista: al cambiar los días **se vuelven a revisar todas las versiones**; con «todos los días» **se quitan los que ya terminaron**):
+  - Días:
+    - Solo días de la campaña. Una lista vacía o un día ajeno dan 422, y `null` vuelve a todos.
+    - Los repetidos se quitan, y repetir los mismos días no cambia nada ni deja otra auditoría (FR-033).
+  - La revisión de nuevo pasa `RevisionFlyer` a cada versión con los días nuevos:
+    - Lo nuevo se guarda como hallazgo abierto.
+    - Los hallazgos deterministas que dejan de aplicar se cierran solos, firmados por `sistema` con el motivo «Ya no aplica: cambiaron los días anunciados».
+    - Los que descartó una persona se respetan; los que cerró el sistema pueden volver a abrirse.
+    - Si la v1 queda libre y no hay ninguna en uso, entra en uso sola (FR-013). La versión en uso que queda con hallazgos sigue en uso, pero bloqueada.
+    - `FLYER_DIAS` resume en el detalle cuántos hallazgos se abrieron y cuántos se cerraron.
+  - En `DatosDelFlyer`, «todos» son los días que aún no terminaron, y si terminaron todos, todos con `campanaPasada`. Los elegidos a mano se respetan tal cual.
+  - Ponente:
+    - Hasta 60 caracteres; en blanco se quita.
+    - Se rechaza (422) si lleva teléfono, enlace, correo, @usuario o QR: se pinta en la imagen y sería una forma de saltarse FR-029. Para eso `RevisionFlyer.contactos` pasa a ser visible en el paquete.
+    - Se audita con una acción nueva, `FLYER_PONENTE`.
+  - Límite conocido: la revisión de nuevo se hace al cambiar los días en el flyer, no cuando pasa un día ni cuando se editan los días de la campaña fuera del flyer. La propuesta para T033 es revisar la versión al descargarla, para cubrir esos casos.
+  - Spec (FR-010, FR-027, FR-029), data-model y los dos contratos actualizados.
+  - Pruebas:
+    - `T/campanas/flyer/AjustesFlyerIT.java`, con 7 casos: limitar, inválidos, revisar de nuevo (aparece, se cierra solo y vuelve), lo descartado por una persona, ponente, ponente inválido y archivada.
+    - 2 casos de rutas en `FlyerAdminIT`, que suma 16.
+    - `diasPasados` en `DatosDelFlyerTest`.
+- [ ] T033 [US2] *(Para su entrevista: revisar de nuevo la versión al descargarla, por el límite anotado en T032.)* Crear `J/campanas/flyer/aplicacion/DescargasFlyer.java` y añadir `POST .../flyer/descargas` a `J/campanas/web/FlyerAdminController.java`: 409 si la versión tiene hallazgos abiertos **o si los días anunciados no caben** (`diasNoCaben`, entrevista de T013); guarda `ultima_descarga_huella` y `ultima_descarga_en`; audita `FLYER_DESCARGADO`. En `ConsultaFlyer`, `datosCambiados` compara la huella vigente con la de la última descarga. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T032.
 
 ### Consola (en paralelo con el backend)
 

@@ -222,7 +222,8 @@ public class RevisionFlyer {
 
     // ------------------------------------------------------------------ contactos
 
-    private static List<Encontrado> contactos(String campo, String texto) {
+    /** Teléfonos, enlaces, correos, @usuarios y QR de un texto que se pinta en la imagen (FR-029). */
+    static List<Encontrado> contactos(String campo, String texto) {
         String plano = plano(texto);
         List<Encontrado> salida = new ArrayList<>();
         List<int[]> ocupados = new ArrayList<>();

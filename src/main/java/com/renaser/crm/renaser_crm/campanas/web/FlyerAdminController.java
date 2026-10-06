@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.campanas.web;
 
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.AjustesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ConsultaFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescarteHallazgoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FotoFlyer;
@@ -8,6 +9,7 @@ import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.CacheControl;
@@ -46,17 +48,27 @@ public class FlyerAdminController {
     public record Enfocar(Flyer.Foco foco) {
     }
 
+    /** {@code null} vuelve a todos los días que no han terminado. */
+    public record Dias(List<UUID> diaEventoIds) {
+    }
+
+    /** {@code null} o en blanco lo quita. */
+    public record Ponente(String nombre) {
+    }
+
     private final ConsultaFlyer consulta;
     private final GeneracionFlyer generacion;
     private final DescarteHallazgoFlyer descarte;
     private final FotoFlyer fotos;
+    private final AjustesFlyer ajustes;
 
     public FlyerAdminController(ConsultaFlyer consulta, GeneracionFlyer generacion, DescarteHallazgoFlyer descarte,
-                                FotoFlyer fotos) {
+                                FotoFlyer fotos, AjustesFlyer ajustes) {
         this.consulta = consulta;
         this.generacion = generacion;
         this.descarte = descarte;
         this.fotos = fotos;
+        this.ajustes = ajustes;
     }
 
     /** Todo lo que la pantalla del flyer necesita para componer y avisar. 404 si la campaña no existe. */
@@ -124,6 +136,23 @@ public class FlyerAdminController {
     @PutMapping("/foto/foco")
     public ConsultaFlyer.FlyerVista enfocar(@PathVariable UUID campanaId, @RequestBody Enfocar peticion) {
         fotos.enfocar(campanaId, peticion.foco());
+        return consulta.de(campanaId);
+    }
+
+    /**
+     * Limitar los días que anuncia el flyer. Las versiones se vuelven a revisar contra los días
+     * nuevos. 422 si la lista está vacía o algún día no es de la campaña; 409 si está archivada.
+     */
+    @PutMapping("/dias")
+    public ConsultaFlyer.FlyerVista anunciarDias(@PathVariable UUID campanaId, @RequestBody Dias peticion) {
+        ajustes.anunciarDias(campanaId, peticion.diaEventoIds());
+        return consulta.de(campanaId);
+    }
+
+    /** El nombre de quien da la sesión. 422 si pasa de 60 caracteres o lleva un dato de contacto. */
+    @PutMapping("/ponente")
+    public ConsultaFlyer.FlyerVista cambiarPonente(@PathVariable UUID campanaId, @RequestBody Ponente peticion) {
+        ajustes.cambiarPonente(campanaId, peticion.nombre());
         return consulta.de(campanaId);
     }
 

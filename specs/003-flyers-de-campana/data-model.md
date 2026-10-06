@@ -25,8 +25,8 @@ anunciados y la última descarga.
 |---|---|---|
 | `campana_id` | uuid, PK | FK a `campana(id)` |
 | `version_en_uso_id` | uuid, nulo | FK a `flyer_version(id)`. Solo una versión sin hallazgos bloqueantes abiertos |
-| `dias_anunciados` | text, nulo | JSON con ids de `dia_evento`. Nulo significa todos los días de la campaña (FR-027) |
-| `nombre_ponente` | text, nulo | Hasta 60 caracteres (supuesto de la especificación) |
+| `dias_anunciados` | text, nulo | JSON con ids de `dia_evento`. Nulo significa todos los días de la campaña que aún no terminaron, o todos si ya terminaron (FR-027, entrevista de T032) |
+| `nombre_ponente` | text, nulo | Hasta 60 caracteres (supuesto de la especificación), sin teléfonos, enlaces, correos, @usuarios ni QR (FR-029) |
 | `foto_clave` | text, nulo | Clave en el almacén: `campanas/<campanaId>/flyer/foto-<sha>.<ext>` (R7) |
 | `foto_tipo` | text, nulo | `image/png`, `image/jpeg` o `image/webp`, decidido por los primeros bytes |
 | `foto_bytes` | integer, nulo | Como mucho 7 340 032 (7 MB) |

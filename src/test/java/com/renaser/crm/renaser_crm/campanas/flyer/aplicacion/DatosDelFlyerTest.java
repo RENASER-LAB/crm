@@ -16,7 +16,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Las filas de fecha, hora y sede del flyer (specs/003, T013). */
+/** Las filas de fecha, hora y sede del flyer (specs/003, T013 y T032). */
 class DatosDelFlyerTest {
 
     private static final ZoneId LIMA = ZoneId.of("America/Lima");
@@ -128,6 +128,28 @@ class DatosDelFlyerTest {
         assertThat(armar(List.of(dia("2026-09-24", "07:00", "Auditorio")), null).campanaPasada()).isFalse();
         assertThat(armar(List.of(dia("2026-09-23", "17:00", "Auditorio"), dia("2026-09-30", "17:00", "Auditorio")), null)
                 .campanaPasada()).isFalse();
+    }
+
+    @Test
+    @DisplayName("«todos» son los días que no han terminado; los elegidos a mano se respetan aunque hayan pasado (T032)")
+    void diasPasados() {
+        DatosEvento.Dia mie = dia("2026-09-23", "17:00", "Auditorio");
+        DatosEvento.Dia sab = dia("2026-09-26", "17:00", "Auditorio");
+        DatosEvento.Dia dom = dia("2026-09-27", "17:00", "Auditorio");
+
+        Datos todos = armar(List.of(mie, sab, dom), null);
+        assertThat(todos.dias()).containsExactly(sab, dom);
+        assertThat(valores(todos)).contains("FECHA: sábado 26 y domingo 27 de setiembre");
+        assertThat(todos.diasCampana()).containsExactly(mie, sab, dom);
+        assertThat(todos.campanaPasada()).isFalse();
+
+        Datos aMano = armar(List.of(mie, sab, dom), List.of(mie.id(), sab.id()));
+        assertThat(aMano.dias()).containsExactly(mie, sab);
+
+        DatosEvento.Dia lun = dia("2026-09-21", "17:00", "Auditorio");
+        Datos pasada = armar(List.of(lun, mie), null);
+        assertThat(pasada.dias()).containsExactly(lun, mie);
+        assertThat(pasada.campanaPasada()).isTrue();
     }
 
     @Test

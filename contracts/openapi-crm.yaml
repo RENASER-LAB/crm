@@ -419,22 +419,32 @@ paths:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     put:
       summary: Limitar los días que anuncia el flyer; null vuelve a todos (FR-027)
+      description: >-
+        «Todos» son los días que aún no terminaron. Al cambiar los días se vuelven a revisar todas
+        las versiones: los hallazgos que dejan de aplicar se cierran solos, firmados por «sistema».
+        Repetir los mismos días no cambia nada.
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, properties: { diaEventoIds: { type: array, nullable: true, items: { type: string, format: uuid } } } } } }
+        content: { application/json: { schema: { type: object, properties: { diaEventoIds: { type: array, nullable: true, minItems: 1, items: { type: string, format: uuid } } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
-        '422': { description: Algún día no es de esta campaña }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: La lista está vacía o algún día no es de esta campaña }
 
   /api/admin/campanas/{campanaId}/flyer/ponente:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     put:
       summary: Nombre de quien da la sesión, o null para quitarlo
+      description: Se pinta en la imagen, así que no puede llevar teléfonos, enlaces, correos, @usuarios ni QR (FR-029).
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, properties: { nombre: { type: string, nullable: true, maxLength: 60 } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: Más de 60 caracteres o un dato de contacto }
 
   /api/admin/campanas/{campanaId}/flyer/foto:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]

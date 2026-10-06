@@ -45,7 +45,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** Las rutas del flyer de una campaña (specs/003, T014, T028 y T031). */
+/** Las rutas del flyer de una campaña (specs/003, T014, T028, T031 y T032). */
 class FlyerAdminIT extends PruebaDeIntegracion {
 
     /** El falso de siempre; el 503 se simula en su prueba. */
@@ -390,5 +390,39 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         subirFoto(campana, "retrato.png", PNG).andExpect(status().isConflict());
         enfocar("{\"foco\":\"DERECHA\"}").andExpect(status().isConflict());
         mvc.perform(get(url(campana) + "/foto")).andExpect(status().isOk());
+    }
+
+    // ---- T032: días anunciados y ponente
+
+    @Test
+    @DisplayName("PUT días: 200 con los anunciados; 422 con un día ajeno o una lista vacía; null vuelve a todos")
+    void dias() throws Exception {
+        mvc.perform(put(url(campana) + "/dias").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"diaEventoIds\":[\"" + dia.getId() + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.diasAnunciados[0]").value(dia.getId().toString()));
+        mvc.perform(put(url(campana) + "/dias").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"diaEventoIds\":[\"" + UUID.randomUUID() + "\"]}"))
+                .andExpect(status().is(422));
+        mvc.perform(put(url(campana) + "/dias").contentType(MediaType.APPLICATION_JSON).content("{\"diaEventoIds\":[]}"))
+                .andExpect(status().is(422));
+        mvc.perform(put(url(campana) + "/dias").contentType(MediaType.APPLICATION_JSON).content("{\"diaEventoIds\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.diasAnunciados").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("PUT ponente: 200 con el nombre; 422 si lleva un teléfono; 409 con la campaña archivada")
+    void ponente() throws Exception {
+        mvc.perform(put(url(campana) + "/ponente").contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Ana Torres\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombrePonente").value("Ana Torres"));
+        mvc.perform(put(url(campana) + "/ponente").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"nombre\":\"Ana 987 654 321\"}"))
+                .andExpect(status().is(422));
+
+        jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
+        mvc.perform(put(url(campana) + "/ponente").contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":null}"))
+                .andExpect(status().isConflict());
     }
 }
