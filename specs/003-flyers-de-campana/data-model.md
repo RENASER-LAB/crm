@@ -31,7 +31,7 @@ anunciados y la última descarga.
 | `foto_tipo` | text, nulo | `image/png`, `image/jpeg` o `image/webp`, decidido por los primeros bytes |
 | `foto_bytes` | integer, nulo | Como mucho 7 340 032 (7 MB) |
 | `foto_foco` | text | `IZQUIERDA`, `CENTRO` o `DERECHA`; por defecto `CENTRO` |
-| `fondo_clave` | text, nulo | Clave del fondo sintético en el almacén |
+| `fondo_clave` | text, nulo | Clave del fondo sintético en el almacén: `campanas/<campanaId>/flyer/fondo-<idPeticion>.<ext>`, que lo hace idempotente (T043) |
 | `fondo_escena` | text, nulo | La descripción con la que se pidió, hasta 500 caracteres |
 | `ultima_descarga_huella` | text, nulo | Huella de los datos en la última descarga (R11) |
 | `ultima_descarga_en` | timestamptz, nulo | |

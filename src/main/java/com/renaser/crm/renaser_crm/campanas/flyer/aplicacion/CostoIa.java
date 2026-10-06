@@ -71,6 +71,24 @@ public class CostoIa {
                 entrada, cache, salida, costo, ahora));
     }
 
+    /**
+     * Registra el uso de un fondo (T043). Como el texto, siempre deja una fila: sin uso informado, el
+     * costo queda desconocido.
+     */
+    public UsoIa registrarFondo(UUID campanaId, GeneradorFondos.Uso uso) {
+        Instant ahora = reloj.instant();
+        String modelo = uso == null || uso.modelo() == null || uso.modelo().isBlank() ? MODELO_DESCONOCIDO : uso.modelo().strip();
+        Integer entrada = noNegativo(uso == null ? null : uso.tokensEntrada());
+        Integer cache = noNegativo(uso == null ? null : uso.tokensEntradaCache());
+        Integer salida = noNegativo(uso == null ? null : uso.tokensSalida());
+        if (cache != null && entrada != null && cache > entrada) {
+            cache = null;
+        }
+        BigDecimal costo = calcular(propiedades.flyers().tarifa(modelo), entrada, cache, salida, ahora);
+        return usos.save(new UsoIa(Uuid7.nuevo(reloj), campanaId, null, UsoIa.Tipo.FONDO_FLYER, modelo,
+                entrada, cache, salida, costo, ahora));
+    }
+
     /** El cálculo, sin base de datos. En USD, con 6 decimales como la columna. */
     static BigDecimal calcular(Optional<Tarifa> tarifa, Integer entrada, Integer cache, Integer salida, Instant cuando) {
         if (tarifa.isEmpty() || entrada == null || salida == null) {

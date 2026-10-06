@@ -511,6 +511,10 @@ paths:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post:
       summary: Pedir un fondo sintético (FR-020); idempotente por idPeticion
+      description: >-
+        Una sola imagen vertical que se recorta para los tres formatos. Cada llamada que llega al
+        servicio queda en el costo, también si falla. Mientras se genera un fondo para la campaña,
+        otra petición da 409.
       requestBody:
         required: true
         content:
@@ -524,16 +528,24 @@ paths:
       responses:
         '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
         '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
-        '409': { description: Campaña archivada }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada, o ya se está generando otro fondo para ella }
+        '422': { description: Falta el idPeticion o la escena no tiene de 10 a 500 caracteres }
         '503': { description: El servicio de imágenes no está configurado o no respondió (FR-022), content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
     delete:
-      summary: Quitar el fondo sintético
-      responses: { '204': { description: Quitado } }
-    get:
-      summary: Los bytes del fondo, solo para la consola
+      summary: Quitar el fondo sintético (también si no había)
       responses:
-        '200': { description: OK, content: { image/png: {}, image/webp: {} } }
-        '404': { description: No hay fondo }
+        '204': { description: Quitado }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+    get:
+      summary: Los bytes del fondo, solo para la consola, como la foto (private, no-cache y ETag)
+      parameters:
+        - { name: If-None-Match, in: header, required: false, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { image/png: {}, image/jpeg: {}, image/webp: {} } }
+        '304': { description: El fondo no cambió desde ese ETag }
+        '404': { description: No existe la campaña o no tiene fondo }
 
   /api/admin/campanas/{campanaId}/flyer/descargas:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]

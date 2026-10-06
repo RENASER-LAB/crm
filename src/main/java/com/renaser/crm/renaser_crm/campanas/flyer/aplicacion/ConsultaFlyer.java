@@ -89,10 +89,11 @@ public class ConsultaFlyer {
     private final DatosDelFlyer datos;
     private final CampanasProperties propiedades;
     private final ObjectMapper json;
+    private final GeneradorFondos fondos;
 
     public ConsultaFlyer(CampanaRepository campanas, FlyerRepository flyers, VersionFlyerRepository versiones,
                          HallazgoFlyerRepository hallazgos, UsoIaRepository usos, DatosDelFlyer datos,
-                         CampanasProperties propiedades, ObjectMapper json) {
+                         CampanasProperties propiedades, ObjectMapper json, GeneradorFondos fondos) {
         this.campanas = campanas;
         this.flyers = flyers;
         this.versiones = versiones;
@@ -101,6 +102,7 @@ public class ConsultaFlyer {
         this.datos = datos;
         this.propiedades = propiedades;
         this.json = json;
+        this.fondos = fondos;
     }
 
     @Transactional(readOnly = true)
@@ -138,7 +140,8 @@ public class ConsultaFlyer {
                 flyer != null && flyer.tieneFoto()
                         ? new Foto(flyer.getFotoTipo(), flyer.getFotoFoco(), flyer.getFotoBytes()) : null,
                 flyer != null && flyer.tieneFondo() ? new Fondo(flyer.getFondoEscena()) : null,
-                propiedades.flyers().fondosIa(),
+                // Apagado o sin clave, la pantalla lo dice (FR-022, T043).
+                fondos.disponible(),
                 flyer != null && flyer.getUltimaDescargaHuella() != null
                         && !flyer.getUltimaDescargaHuella().equals(d.huella()),
                 new Costo(usos.costoConocido(campanaId), UsoIa.MONEDA, usos.countByCampanaIdAndCostoIsNull(campanaId)));

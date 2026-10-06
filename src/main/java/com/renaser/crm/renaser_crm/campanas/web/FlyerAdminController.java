@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ConsultaFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.CorreccionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescargasFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescarteHallazgoFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FondoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FotoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneracionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorFlyer;
@@ -20,6 +21,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -66,6 +68,9 @@ public class FlyerAdminController {
     public record EnUso(UUID versionId) {
     }
 
+    public record PedirFondo(UUID idPeticion, String escena) {
+    }
+
     /**
      * Una versión a mano. {@code contenido} llega sin comprobar, como un borrador: los límites los
      * comprueba el servidor y responde 422 con cada campo que falla.
@@ -85,10 +90,11 @@ public class FlyerAdminController {
     private final DescargasFlyer descargas;
     private final VersionesFlyer versiones;
     private final CorreccionFlyer correccion;
+    private final FondoFlyer fondos;
 
     public FlyerAdminController(ConsultaFlyer consulta, GeneracionFlyer generacion, DescarteHallazgoFlyer descarte,
                                 FotoFlyer fotos, AjustesFlyer ajustes, DescargasFlyer descargas,
-                                VersionesFlyer versiones, CorreccionFlyer correccion) {
+                                VersionesFlyer versiones, CorreccionFlyer correccion, FondoFlyer fondos) {
         this.consulta = consulta;
         this.generacion = generacion;
         this.descarte = descarte;
@@ -97,6 +103,7 @@ public class FlyerAdminController {
         this.descargas = descargas;
         this.versiones = versiones;
         this.correccion = correccion;
+        this.fondos = fondos;
     }
 
     /** Todo lo que la pantalla del flyer necesita para componer y avisar. 404 si la campaña no existe. */
@@ -195,6 +202,39 @@ public class FlyerAdminController {
     public ConsultaFlyer.FlyerVista enfocar(@PathVariable UUID campanaId, @RequestBody Enfocar peticion) {
         fotos.enfocar(campanaId, peticion.foco());
         return consulta.de(campanaId);
+    }
+
+    /**
+     * Pedir un fondo con IA: 201 el nuevo, 200 si la petición se repitió; 422 con una escena fuera de
+     * 10 a 500 caracteres; 409 si está archivada o ya se está generando otro; 503 si está apagado o falla.
+     */
+    @PostMapping("/fondo")
+    public ResponseEntity<ConsultaFlyer.FlyerVista> pedirFondo(@PathVariable UUID campanaId, @RequestBody PedirFondo peticion) {
+        FondoFlyer.Pedido p = fondos.pedir(campanaId, peticion.idPeticion(), peticion.escena());
+        return ResponseEntity.status(p.nuevo() ? HttpStatus.CREATED : HttpStatus.OK).body(consulta.de(campanaId));
+    }
+
+    /** Quitar el fondo. 204 también si no había. */
+    @DeleteMapping("/fondo")
+    public ResponseEntity<Void> quitarFondo(@PathVariable UUID campanaId) {
+        fondos.quitar(campanaId);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Los bytes del fondo, solo para la consola, como la foto: privado, con ETag y 304. */
+    @GetMapping("/fondo")
+    public ResponseEntity<byte[]> fondo(@PathVariable UUID campanaId, WebRequest peticion) {
+        FondoFlyer.Fondo fondo = fondos.leer(campanaId);
+        String etag = "\"" + fondo.etiqueta() + "\"";
+        if (peticion.checkNotModified(etag)) {
+            return null;
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(fondo.tipo()))
+                .cacheControl(CacheControl.noCache().cachePrivate())
+                .eTag(etag)
+                .header("X-Content-Type-Options", "nosniff")
+                .body(fondo.contenido());
     }
 
     /**

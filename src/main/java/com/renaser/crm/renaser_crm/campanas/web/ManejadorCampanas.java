@@ -4,6 +4,7 @@ import com.renaser.crm.renaser_crm.campanas.aplicacion.ArchivoRechazadoException
 import com.renaser.crm.renaser_crm.campanas.aplicacion.CampanaBloqueadaException;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DatoInvalidoException;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ContenidoFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FondoNoDisponibleException;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FaltanDatosException;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorNoDisponibleException;
 import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
@@ -67,6 +68,14 @@ public class ManejadorCampanas {
     public ProblemDetail contenidoInvalido(ContenidoFlyer.Invalido e) {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
         problema.setProperty("fallas", e.fallas());
+        return problema;
+    }
+
+    /** 503 del fondo: el servicio de imágenes está apagado o no respondió ({@code NoDisponible}, FR-022). */
+    @ExceptionHandler(FondoNoDisponibleException.class)
+    public ProblemDetail fondoNoDisponible(FondoNoDisponibleException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+        problema.setProperty("motivo", e.motivo());
         return problema;
     }
 

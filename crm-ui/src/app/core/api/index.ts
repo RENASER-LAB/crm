@@ -157,6 +157,8 @@ export type { ApiAdminCampanasCampanaIdFlyerFotoFocoPut$Params as ApiAdminCampan
 export { apiAdminCampanasCampanaIdFlyerFotoFocoPut as apiAdminCampanasCampanaIdFlyerFotoFocoPut } from './fn/operations/api-admin-campanas-campana-id-flyer-foto-foco-put';
 export type { ApiAdminCampanasCampanaIdFlyerFondoGet$Png$Params as ApiAdminCampanasCampanaIdFlyerFondoGet$Png$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-get-png';
 export { apiAdminCampanasCampanaIdFlyerFondoGet$Png as apiAdminCampanasCampanaIdFlyerFondoGet$Png } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-get-png';
+export type { ApiAdminCampanasCampanaIdFlyerFondoGet$Jpeg$Params as ApiAdminCampanasCampanaIdFlyerFondoGet$Jpeg$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-get-jpeg';
+export { apiAdminCampanasCampanaIdFlyerFondoGet$Jpeg as apiAdminCampanasCampanaIdFlyerFondoGet$Jpeg } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-get-jpeg';
 export type { ApiAdminCampanasCampanaIdFlyerFondoGet$Webp$Params as ApiAdminCampanasCampanaIdFlyerFondoGet$Webp$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-get-webp';
 export { apiAdminCampanasCampanaIdFlyerFondoGet$Webp as apiAdminCampanasCampanaIdFlyerFondoGet$Webp } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-get-webp';
 export type { ApiAdminCampanasCampanaIdFlyerFondoPost$Params as ApiAdminCampanasCampanaIdFlyerFondoPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-post';

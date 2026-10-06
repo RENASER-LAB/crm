@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 27 de 53**, todas de backend: T001–T014, T024–T028, T030–T033, T037, T038, T040 y T042. **Paso 4 cerrado.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 28 de 53**, todas de backend: T001–T014, T024–T028, T030–T033, T037, T038, T040, T042 y T043. **Paso 5 cerrado.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -517,7 +517,30 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
   - Pruebas:
     - `T/campanas/flyer/infraestructura/GeneradorFondosTest.java`, con 6 casos: la petición y la respuesta de OpenAI, sin clave, fallos, la clave oculta, falso y apagado, y la elección del bean.
     - Un caso más en `CampanasPropertiesTest`, con los valores de `application.yaml`.
-- [ ] T043 [US5] Crear `J/campanas/flyer/aplicacion/FondoFlyer.java` y añadir `POST`, `DELETE` y `GET .../flyer/fondo` a `J/campanas/web/FlyerAdminController.java`: idempotente por `idPeticion`; escena de 10 a 500 caracteres («hasta 500 caracteres»); 503 si está apagado o falla; registra `uso_ia` con `FONDO_FLYER`; audita `FLYER_FONDO` y `FLYER_FONDO_QUITADO`. En `ConsultaFlyer`, `fondosDisponibles`. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T042.
+- [X] T043 [US5] Crear `J/campanas/flyer/aplicacion/FondoFlyer.java` y añadir `POST`, `DELETE` y `GET .../flyer/fondo` a `J/campanas/web/FlyerAdminController.java`: idempotente por `idPeticion`; escena de 10 a 500 caracteres («hasta 500 caracteres»); 503 si está apagado o falla; registra `uso_ia` con `FONDO_FLYER`; audita `FLYER_FONDO` y `FLYER_FONDO_QUITADO`. En `ConsultaFlyer`, `fondosDisponibles`. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T042.
+
+  **Hecho el 06/10** (sin entrevista: las decisiones eran de T042):
+  - `pedir`:
+    1. una escena de 10 a 500 caracteres (422);
+    2. el 404 de la campaña y el 409 si está archivada;
+    3. la idempotencia;
+    4. 503 si `GeneradorFondos.disponible()` es falso, sin llamar;
+    5. la llamada;
+    6. el tipo por los primeros bytes (`FotoFlyer.tipoPorFirma`);
+    7. el almacén;
+    8. una transacción para el flyer, el costo y `FLYER_FONDO`, con la escena en el detalle.
+  - Idempotencia sin migración nueva: la clave lleva el `idPeticion` (`campanas/<campaña>/flyer/fondo-<idPeticion>.<ext>`). Mientras se genera un fondo para una campaña, otra petición da 409: un doble clic no paga dos imágenes. El CRM corre en una sola instancia, así que basta un mapa en memoria.
+  - Costo:
+    - `CostoIa.registrarFondo` deja una fila `FONDO_FLYER` por cada llamada que llegó al servicio, también si falla o devuelve algo que no es una imagen. Si no se informó el uso, el costo queda desconocido.
+    - Sin conexión no se registra nada.
+    - Con la tarifa de `gpt-image-1-mini`, 50 tokens de entrada y 1056 de salida son 0,008548 USD.
+  - `quitar` no borra del almacén y, sin fondo, no hace nada. `leer` sirve los bytes con `private, no-cache` y ETag, como la foto.
+  - `ConsultaFlyer.fondosDisponibles` sale ahora de `GeneradorFondos.disponible()`: es falso si está apagado o le falta la clave (FR-022).
+  - 503 con `motivo` (`NoDisponible`) en `ManejadorCampanas`, con `FondoNoDisponibleException`.
+  - Los dos contratos y el data-model actualizados.
+  - Pruebas:
+    - `T/campanas/flyer/FondoFlyerIT.java`, con 9 casos y el generador simulado: pedir, idempotente, en curso, apagado, falla, sin conexión o sin imagen, escena, quitar y archivada.
+    - 1 caso de rutas en `FlyerAdminIT`, que suma 21, con el fondo apagado como en producción.
 - [ ] T044 [US5] Añadir a `UI/foto-flyer.ts` la sección del fondo: la descripción viene rellenada con `fotoIdeal`, hay un aviso cuando `fondosDisponibles` es falso y se puede quitar el fondo. En `UI/panel-flyer.ts`, la foto tiene prioridad sobre el fondo. Actualizar las pruebas de los dos. Depende de T043.
 
 **Checkpoint**: las cinco historias funcionan cada una por su lado.

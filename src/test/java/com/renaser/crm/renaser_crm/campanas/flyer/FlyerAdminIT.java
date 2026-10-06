@@ -45,7 +45,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** Las rutas del flyer de una campaña (specs/003, T014, T028, T031–T033, T037 y T040). */
+/** Las rutas del flyer de una campaña (specs/003, T014, T028, T031–T033, T037, T040 y T043). */
 class FlyerAdminIT extends PruebaDeIntegracion {
 
     /** El falso de siempre; el 503 se simula en su prueba. */
@@ -512,5 +512,20 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                 .formatted(UUID.randomUUID(), "x".repeat(46)))
                 .andExpect(status().is(422))
                 .andExpect(jsonPath("$.fallas[0].campo").value("titular"));
+    }
+
+    // ---- T043: el fondo, con el generador apagado (lo de siempre)
+
+    @Test
+    @DisplayName("fondo apagado: POST 503 con motivo; GET 404; DELETE 204; fondosDisponibles falso")
+    void fondoApagado() throws Exception {
+        mvc.perform(post(url(campana) + "/fondo").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"escena\":\"Un pasillo con luz cálida\"}"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.motivo").exists());
+        mvc.perform(get(url(campana) + "/fondo")).andExpect(status().isNotFound());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(url(campana) + "/fondo"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get(url(campana))).andExpect(jsonPath("$.fondosDisponibles").value(false));
     }
 }
