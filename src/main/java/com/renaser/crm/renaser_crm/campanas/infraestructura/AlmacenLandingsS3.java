@@ -25,12 +25,12 @@ public class AlmacenLandingsS3 implements AlmacenLandings {
     }
 
     @Override
-    public void guardar(String clave, byte[] contenido) {
+    public void guardar(String clave, byte[] contenido, String tipo) {
         try {
             s3.putObject(PutObjectRequest.builder()
                             .bucket(bucket)
                             .key(clave)
-                            .contentType("text/html; charset=utf-8")
+                            .contentType(tipo)
                             .serverSideEncryption(ServerSideEncryption.AES256)
                             .build(),
                     RequestBody.fromBytes(contenido));

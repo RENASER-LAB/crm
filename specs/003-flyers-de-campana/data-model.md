@@ -27,7 +27,7 @@ anunciados y la última descarga.
 | `version_en_uso_id` | uuid, nulo | FK a `flyer_version(id)`. Solo una versión sin hallazgos bloqueantes abiertos |
 | `dias_anunciados` | text, nulo | JSON con ids de `dia_evento`. Nulo significa todos los días de la campaña (FR-027) |
 | `nombre_ponente` | text, nulo | Hasta 60 caracteres (supuesto de la especificación) |
-| `foto_clave` | text, nulo | Clave en el almacén: `flyers/<campanaId>/<uuid>.<ext>` |
+| `foto_clave` | text, nulo | Clave en el almacén: `campanas/<campanaId>/flyer/foto-<sha>.<ext>` (R7) |
 | `foto_tipo` | text, nulo | `image/png`, `image/jpeg` o `image/webp`, decidido por los primeros bytes |
 | `foto_bytes` | integer, nulo | Como mucho 7 340 032 (7 MB) |
 | `foto_foco` | text | `IZQUIERDA`, `CENTRO` o `DERECHA`; por defecto `CENTRO` |

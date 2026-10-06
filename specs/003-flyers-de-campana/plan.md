@@ -37,7 +37,7 @@ llama por HTTP directo, sin SDK, y solo si se enciende.
 
 **Storage**: PostgreSQL con V20 aditiva: `flyer`, `flyer_version`, `flyer_hallazgo` y `uso_ia`,
 con el JSON en `text` por H2. Las imágenes van al almacén del módulo (S3 en producción, disco en
-`dev`), con el prefijo `flyers/`.
+`dev`), bajo `campanas/<campaña>/flyer/`, donde el rol de la EC2 ya tiene permiso (R7).
 
 **Testing**: JUnit 5, AssertJ y MockMvc sobre H2 en modo PostgreSQL, más `EstructuraModulithTest`;
 Vitest para la plantilla (medidas, franjas de la historia y ausencia de contacto en la imagen) y
@@ -125,7 +125,7 @@ src/main/java/com/renaser/crm/renaser_crm/
 │   │                             # GeneradorFondos (puerto) + OpenAi + Falso; FlyersConfig
 │   ├── web/FlyerAdminController.java
 │   ├── revision/                 # DetectorFechas y DatosEvento: se reutilizan, no se tocan
-│   ├── infraestructura/          # AlmacenLandings: se reutiliza con el prefijo flyers/
+│   ├── infraestructura/          # AlmacenLandings: se reutiliza bajo campanas/<campaña>/flyer/
 │   ├── dominio/Hallazgo.java     # + el tipo CONTACTO_EN_IMAGEN
 │   └── CampanasProperties.java   # + record Flyers (fondos-ia, precios)
 ├── shared/

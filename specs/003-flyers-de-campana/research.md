@@ -172,7 +172,16 @@ HTML, añade hasta 45 s y una dependencia para diez campos de texto.
 ## R7. Fotos y fondos: almacén y validación
 
 **Decision**: reutilizar `AlmacenLandings` (S3 en producción, disco en `dev`) con claves
-`flyers/<campanaId>/<uuidv7>.<ext>`.
+`campanas/<campanaId>/flyer/foto-<sha>.<ext>`, junto a las landings (entrevista de T030, 06/10).
+El rol de la EC2 solo puede leer y escribir en `campanas/*` del bucket (`docs/16`), así que con
+`flyers/` la subida fallaría en producción. Así no hay que tocar AWS, y el bucket tiene el acceso
+público bloqueado. El fondo sintético irá igual, con `fondo-` en vez de `foto-`.
+
+- La clave sale del sha256 del contenido: subir la misma foto otra vez no cambia nada (FR-033).
+- Reemplazar la foto no borra la anterior: el almacén nunca borra ni reescribe, y el rol no tiene
+  permiso para borrar.
+- El almacén guarda cada objeto con su `Content-Type`: `guardar(clave, bytes, tipo)`. El de dos
+  argumentos sigue guardando HTML.
 
 - El tipo se decide por los primeros bytes, como `tipoPorFirma` de UHGO: PNG `89 50 4E 47`,
   JPEG `FF D8 FF` y WebP `RIFF....WEBP`.

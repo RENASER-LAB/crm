@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 19 de 53**, todas de backend: T001–T014 y T024–T028.
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 20 de 53**, todas de backend: T001–T014, T024–T028 y T030.
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -328,14 +328,23 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
 
 ### Backend
 
-- [ ] T030 [P] [US2] Crear `J/campanas/flyer/aplicacion/FotoFlyer.java`:
+- [X] T030 [P] [US2] Crear `J/campanas/flyer/aplicacion/FotoFlyer.java`:
   - decide el tipo por los primeros bytes: PNG `89 50 4E 47`, JPEG `FF D8 FF` y WebP `RIFF....WEBP`;
   - acepta «Como mucho 7 340 032 (7 MB)»;
-  - guarda en `AlmacenLandings` con la clave `flyers/<campanaId>/<uuidv7>.<ext>` y actualiza los campos `foto_*`;
+  - guarda en `AlmacenLandings` con la clave `campanas/<campanaId>/flyer/foto-<sha>.<ext>` (entrevista de T030) y actualiza los campos `foto_*`;
   - cambia el foco entre «`IZQUIERDA`, `CENTRO` o `DERECHA`»;
   - audita `FLYER_FOTO` y `FLYER_FOTO_ENCUADRE`.
 
   Prueba en `T/campanas/flyer/FotoFlyerTest.java` con un PDF renombrado, una imagen de 7 MB más 1 byte y los tres tipos válidos.
+
+  **Hecho el 06/10** (entrevista: la foto va **bajo `campanas/<campaña>/flyer/`**, donde el rol de la EC2 ya puede escribir, sin tocar AWS; **reemplazarla no borra la anterior**; si es pequeña **lo avisa la consola**, en T035, y el servidor no mira sus medidas):
+  - `subir`, `enfocar` y `leer` están en `FotoFlyer`. Primero se guarda en el almacén y después en la base: si el almacén falla, la base no cambia (502) y la foto anterior sigue.
+  - La clave lleva los 16 primeros caracteres del sha256 del contenido, no un UUID: subir la misma foto otra vez no cambia nada ni deja otra auditoría (FR-033). Con el mismo encuadre pasa igual.
+  - Una foto nueva vuelve al encuadre centrado, porque el anterior era para otra foto. Encuadrar sin foto da 409.
+  - Los rechazos reutilizan `ArchivoRechazadoException`, que `ManejadorCampanas` ya convierte en 413 o 415, y dicen por qué en palabras de quien sube la foto: el peso redondeado hacia arriba («7.1 MB», con el punto decimal de es-PE), «Es un PDF…» o «Es una foto HEIC, el formato de las fotos del iPhone…». En los demás casos dice que se mira lo que hay dentro del archivo, no su nombre.
+  - `AlmacenLandings` tiene ahora `guardar(clave, bytes, tipo)`, para que S3 guarde la foto con su `Content-Type`. El de dos argumentos sigue guardando HTML.
+  - No se quitan los metadatos EXIF (la ubicación de un celular, por ejemplo): el original nunca sale del CRM, y el PNG que se descarga lo redibuja el navegador sin metadatos.
+  - Pruebas: `T/campanas/flyer/aplicacion/FotoFlyerTest.java`, con 6 casos de firma, motivo, clave y peso, y `T/campanas/flyer/FotoFlyerIT.java`, con 11 sobre el almacén en disco: subir, la misma foto, reemplazar, 7 MB y 1 byte, justo 7 MB, PDF, vacío, encuadre, sin foto, archivada y 404.
 - [ ] T031 [US2] Añadir a `J/campanas/web/FlyerAdminController.java` `PUT` y `GET .../flyer/foto` (el GET con `Cache-Control: private` y sin URL pública) y `PUT .../flyer/foto/foco`. Casos en `T/campanas/flyer/FlyerAdminIT.java`: 413, 415, la foto anterior intacta tras un rechazo, y 404 en el GET sin foto. Depende de T030.
 - [ ] T032 [US2] Crear `J/campanas/flyer/aplicacion/AjustesFlyer.java` y añadir a `J/campanas/web/FlyerAdminController.java` `PUT .../flyer/dias` (los ids tienen que ser días de la campaña; null vuelve a todos; audita `FLYER_DIAS`) y `PUT .../flyer/ponente` («Hasta 60 caracteres»). Casos en `T/campanas/flyer/FlyerAdminIT.java`, con 422 para un día ajeno. Depende de T031.
 - [ ] T033 [US2] Crear `J/campanas/flyer/aplicacion/DescargasFlyer.java` y añadir `POST .../flyer/descargas` a `J/campanas/web/FlyerAdminController.java`: 409 si la versión tiene hallazgos abiertos **o si los días anunciados no caben** (`diasNoCaben`, entrevista de T013); guarda `ultima_descarga_huella` y `ultima_descarga_en`; audita `FLYER_DESCARGADO`. En `ConsultaFlyer`, `datosCambiados` compara la huella vigente con la de la última descarga. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T032.
@@ -349,7 +358,7 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
   - pasa el SVG a `Image`, lo dibuja en un `canvas` del tamaño exacto y exporta con `toBlob('image/png')`.
 
   Prueba en `UI/exportar-png.spec.ts`, con las medidas del canvas y el rechazo cuando las fuentes no cargan.
-- [ ] T035 [P] [US2] Crear `UI/foto-flyer.ts`: subir la foto (PNG, JPEG o WebP, con un mensaje claro ante 413 y 415) y cambiar el encuadre sin volver a subirla. Prueba en `UI/foto-flyer.spec.ts`.
+- [ ] T035 [P] [US2] Crear `UI/foto-flyer.ts`: subir la foto (PNG, JPEG o WebP, con un mensaje claro ante 413 y 415) y cambiar el encuadre sin volver a subirla. Al cargar la foto mira sus medidas y, si el lado corto mide menos de 1080 px, avisa de que en el flyer puede verse borrosa, sin impedir nada (entrevista de T030). Prueba en `UI/foto-flyer.spec.ts`.
 - [ ] T036 [US2] Completar `UI/panel-flyer.ts`:
   - selector de formato (vertical, cuadrado e historia), sin red y sin IA;
   - «Descargar PNG» en cada formato con `exportar-png.ts`, registrando la descarga en `POST .../flyer/descargas`;

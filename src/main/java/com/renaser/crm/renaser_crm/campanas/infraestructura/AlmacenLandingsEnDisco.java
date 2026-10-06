@@ -13,8 +13,9 @@ public class AlmacenLandingsEnDisco implements AlmacenLandings {
         this.raiz = raiz.toAbsolutePath().normalize();
     }
 
+    /** El disco no guarda el tipo: quien lee ya lo sabe por la base. */
     @Override
-    public void guardar(String clave, byte[] contenido) {
+    public void guardar(String clave, byte[] contenido, String tipo) {
         Path destino = resolver(clave);
         try {
             Files.createDirectories(destino.getParent());
