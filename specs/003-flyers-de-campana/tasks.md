@@ -57,13 +57,13 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 20 de 53**, todas de backend: T001–T014 y T024–T026.
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 19 de 53**, todas de backend: T001–T014 y T024–T028.
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
 | 2. Generar (backend) | T027 | Orquestar la generación: comprobar datos, llamar al redactor, validar, guardar la versión, revisarla, registrar el costo y auditar. Idempotente | 2,5 h |
 | | T028 | Rutas para generar, ver una versión y descartar hallazgos, con sus pruebas (201, 200, 409, 422, 503) | 2 h |
-| | — | `/speckit-analyze`: comprobar que spec, plan y tareas siguen cuadrando | 0,5 h |
+| | — | `/speckit-analyze`: comprobar que spec, plan y tareas siguen cuadrando. **Hecho el 06/10**: ningún hallazgo crítico. El C1 (una llamada que se agota sin informar uso no quedaba registrada) se corrigió en el código, y los de texto (I1–I9, U1, U2) en spec, research, data-model, plan y estas tareas | 0,5 h |
 | 3. Foto, días y descargas | T030 | Subir la foto: tipo por los primeros bytes, 7 MB como máximo, almacén privado | 1,5 h |
 | | T031 | Rutas de la foto y su encuadre (413, 415, 404) | 1,5 h |
 | | T032 | Días anunciados y nombre del ponente | 1 h |
@@ -114,7 +114,8 @@ Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. 
 **Purpose**: la base que usan todas las historias: tablas, entidades, datos del evento, la lectura
 del flyer y la maqueta en la consola.
 
-**⚠️ CRITICAL**: ninguna historia empieza antes de terminar esta fase.
+**Orden**: la parte de backend de esta fase (T004–T014) va antes que cualquier historia. La de la
+consola (T015–T017) se hace con el resto de vistas, en el paso 8 del «Orden acordado» (06/10).
 
 - [X] T004 Crear `src/main/resources/db/migration/V20__flyers.sql`, solo aditiva y compatible con H2 en modo PostgreSQL (JSON en `text`), con las cuatro tablas de `data-model.md`. **`flyer_version`**: `id` uuid PK; `campana_id` FK a `campana(id)`; `numero` («Único con `campana_id`»); `angulo` («`ESPEJO`, `RECUPERA` o `CASO`»); `contenido` text; `foto_ideal`; `origen` («`IA` o `PERSONA`»); `version_base_id` nulo FK a `flyer_version(id)`; `sin_caso` boolean; `titular_sobra` integer nulo; `veredicto` («`SIRVE` o `NO_SIRVE`»); `motivo_valoracion` («Hasta 300 caracteres»); `valorado_en`; `id_peticion` («Único con `campana_id`»); `creado_en`. **`flyer`**: `campana_id` uuid PK FK a `campana(id)`; `version_en_uso_id` nulo FK a `flyer_version(id)`; `dias_anunciados` («Nulo significa todos los días de la campaña»); `nombre_ponente` («Hasta 60 caracteres»); `foto_clave`; `foto_tipo` («`image/png`, `image/jpeg` o `image/webp`»); `foto_bytes` («Como mucho 7 340 032 (7 MB)»); `foto_foco` («`IZQUIERDA`, `CENTRO` o `DERECHA`; por defecto `CENTRO`»); `fondo_clave`; `fondo_escena` («hasta 500 caracteres»); `ultima_descarga_huella`; `ultima_descarga_en`; `creado_en`; `actualizado_en`. **`flyer_hallazgo`**: `id`; `version_id` FK; `tipo`; `severidad`; `origen`; `campo`; `fragmento`; `esperado` nulo; `estado` («`ABIERTO` o `DESCARTADO`»); `motivo_descarte` («Obligatorio para descartar; hasta 500 caracteres»); `descartado_por`; `descartado_en`. **`uso_ia`**: `id`; `campana_id` FK; `version_id` nulo; `tipo` («`TEXTO_FLYER` o `FONDO_FLYER`»); `modelo`; `tokens_entrada`, `tokens_entrada_cache` y `tokens_salida` nulos; `costo` numeric(12,6) («Nulo si no se conoce. **Nunca 0 por defecto**»); `moneda` («`USD`»); `creado_en`. Índices por `campana_id` y por `version_id`. **No se despliega sin T051.**
 
@@ -208,7 +209,8 @@ del flyer y la maqueta en la consola.
 - [ ] T016 [P] Crear `UI/flyer.service.ts`, el cliente tipado de las 13 rutas de `contracts/flyers-api.yaml` (sobre las funciones generadas en `crm-ui/src/app/core/api`, que regeneró T003), con un `idPeticion` (UUID) nuevo en cada petición de escritura. Prueba en `UI/flyer.service.spec.ts`.
 - [ ] T017 Añadir la ruta `campanas/:id/flyer` en `crm-ui/src/app/app.routes.ts`, igual que `variantes/:id`; crear `UI/panel-flyer.ts`, que carga `FlyerVista` y compone la versión en uso en vertical con `armarFlyer` y las filas `datos` del servidor, o muestra «Todavía no hay versiones»; y añadir el enlace «Flyer» en cada campaña de `crm-ui/src/app/features/campanas/campanas-evento.ts`. Depende de T015 y T016.
 
-**Checkpoint**: la pantalla del flyer abre y lee la campaña. Ya se pueden empezar las historias.
+**Checkpoint**: el servidor lee el flyer de una campaña (`GET …/flyer`, T014). Ya se puede seguir
+con el backend de las historias. La pantalla que lo abre (T015–T017) llega en el paso 8.
 
 ---
 
@@ -225,7 +227,7 @@ de [quickstart.md](quickstart.md).
 
 - [ ] T018 [P] [US1] Añadir a `AG/schemas.py` `RedactarFlyerRequest` y `RedactarFlyerResult` según `contracts/agent-redactar-flyer.yaml`, con el `max_length` de FR-002 en cada campo del contenido.
 - [ ] T019 [P] [US1] Crear `AG/agents/redactar_flyer/prompts.py` con la voz de FR-036 («una pieza, una idea»; sin urgencia falsa, promesas mágicas, frases grandilocuentes, signos de exclamación ni clichés; sin mencionar nunca la IA; sin inventar nunca fechas, precios, lugares, nombres, promociones, cifras, teléfonos, testimonios, beneficios ni certificaciones). Incluye los tres ángulos con las guías de la constante `ANGULOS` de `RenaserUHGO/src/lib/flyer/servidor.ts`, la dirección de foto de FR-037, castellano de Perú con tuteo y sin anglicismos que tengan palabra en español, y los bloques de titulares anteriores y de versiones «no sirve».
-- [ ] T020 [P] [US1] Crear `AG/agents/redactar_flyer/guards.py`: longitudes de FR-002; ningún «!»; ninguna mención a la inteligencia artificial; ningún teléfono ni URL; ninguna fecha, hora ni sede. Con «El caso» y sin caso en `evento.info`, marca `sinCaso` y no deja pasar ningún testimonio. Prueba en `agent-service/tests/test_redactar_flyer_guards.py`.
+- [ ] T020 [P] [US1] Crear `AG/agents/redactar_flyer/guards.py`: longitudes de FR-002; ningún «!»; ninguna mención a la inteligencia artificial; ningún teléfono, URL, correo, @usuario ni QR (FR-029, entrevista de T025); ninguna fecha, hora ni sede. Con «El caso» y sin caso en `evento.info`, marca `sinCaso` y no deja pasar ningún testimonio. Prueba en `agent-service/tests/test_redactar_flyer_guards.py`.
 - [ ] T021 [US1] Crear `AG/agents/redactar_flyer/__init__.py`, `redactor.py` y `graph.py`, siguiendo `AG/agents/redactar_mensaje/`: `with_structured_output(..., include_raw=True)`; acortado del titular contra `titularMaxPalabras` con **hasta dos intentos**, devolviendo `titularSobra` con las palabras de más; `uso` con el modelo sin el proveedor (`deepseek-flash`, la clave de su tarifa en el CRM) y los tokens del mensaje crudo: los de `usage_metadata`, y la entrada en caché de `prompt_cache_hit_tokens`, todos null si no vienen; y un redactor «no disponible» que devuelve el motivo. Depende de T018–T020.
 - [ ] T022 [US1] Registrar `POST /agent/redactar-flyer` en `AG/api/routes.py` y `armar_redactar_flyer` en `AG/api/app.py` (`app.state.redactar_flyer`), con `run_name` y `tags` para LangSmith. Nunca responde 500: con el tiempo agotado (45 s) o un fallo, responde 200 con `disponible=false`. Depende de T021.
 - [ ] T023 [US1] Probar la ruta y el grafo en `agent-service/tests/test_redactar_flyer.py` con un modelo falso: respuesta válida, acortado (dos intentos y `titularSobra`), salida que viola los guards, tiempo agotado con `disponible=false`, y `uso` presente (con y sin `tokensEntradaCache`) o null. Depende de T022.
@@ -240,9 +242,10 @@ de [quickstart.md](quickstart.md).
     - el falso se elige con `renaser.agente.modo=fake` (el de siempre en local), no con el perfil `dev`, igual que `RevisorIaFalso`.
   - El texto llega como `Borrador`, sin comprobar. Quien lo recibe lo pasa por `comprobado()`, que crea un `ContenidoFlyer`: el agente tiene guardas, pero el servidor no se fía.
   - `RedactorFlyerHttp` sigue el contrato `RedactarFlyerRequest`. Cualquier fallo (500, respuesta vacía o rota, tiempo agotado) es `noDisponible` y nunca una excepción. Si el agente dice «no disponible», se conserva su motivo.
+  - **Añadido con C1 del análisis (06/10):** `Resultado.llegoAlAgente` dice si la petición llegó al agente, para registrar su uso aunque falle. Sin conexión (`ConnectException`, host desconocido o sin ruta) devuelve `Resultado.sinLlamada`, porque no hubo llamada ni gasto.
   - El CRM espera `renaser.campanas.flyers.redaccion-timeout-ms`, 50 s por defecto: algo más que los 45 s del agente, para recibir su motivo en vez de cortar antes.
   - El falso no lee la información del evento, así que «El caso» sale siempre con `sinCaso` y no afirma ningún caso.
-  - Prueba en `T/campanas/flyer/infraestructura/RedactorFlyerTest.java`, con 4 casos y `MockRestServiceServer`, como los otros clientes del agente.
+  - Prueba en `T/campanas/flyer/infraestructura/RedactorFlyerTest.java`, con 5 casos y `MockRestServiceServer`, como los otros clientes del agente. El quinto, sin conexión, llegó con C1.
 - [X] T025 [P] [US1] Crear `J/campanas/flyer/aplicacion/RevisionFlyer.java`, que revisa todo el contenido: las fechas con `DetectorFechas.diasMencionados(texto, evento)` contra los días anunciados (`FECHA_FUERA_DEL_EVENTO`, `DIA_SEMANA_INCORRECTO`, `MES_INCORRECTO`, `ANIO_INCORRECTO`); las horas contra el inicio y el fin (`HORA_DISTINTA`); las sedes de `dia_evento` que aparecen y no son de la campaña (`SEDE_DISTINTA`); y los teléfonos, URLs o «QR» (`CONTACTO_EN_IMAGEN`). Todos son `BLOQUEANTE` y `DETERMINISTA`, con `campo`, `fragmento` y `esperado`. Prueba en `T/campanas/flyer/RevisionFlyerTest.java`. Depende de T007 y T013.
 
   **Hecho el 06/10** (entrevista: **se marca solo lo que no cuadra**, y una fecha u hora correcta repetida en el texto no bloquea; **las sedes se comparan con todas las registradas en el CRM**, de este y de otros eventos; **los correos y los @usuarios también cuentan como contacto**, lo que amplía FR-029 en `spec.md`):
@@ -276,11 +279,11 @@ de [quickstart.md](quickstart.md).
     4. el redactor, fuera de toda transacción porque puede tardar 45 s;
     5. `ContenidoFlyer`;
     6. una sola transacción para la versión, los hallazgos de `RevisionFlyer`, el costo, la versión en uso y la auditoría.
-  - Si el agente no está disponible pero informó un uso, ese uso se registra igualmente. Para el 503, `RedactorNoDisponibleException` lleva el motivo.
+  - Si la petición llegó al agente y no hubo texto (no disponible, tiempo agotado, error a medias), el uso se registra igual, con su costo si lo informó y desconocido si no (hallazgo C1 del análisis del 06/10, FR-031). Solo no se registra si ni siquiera se pudo conectar. Para el 503, `RedactorNoDisponibleException` lleva el motivo.
   - Si dos peticiones con el mismo `idPeticion` llegan a la vez, la segunda devuelve la de la primera. Si dos generaciones distintas se cruzan en el número de versión, 409 «vuelve a intentarlo».
   - La petición al redactor lleva el nombre del evento, las entradas de `evento_info`, los días anunciados con su sede, la marca, el ponente y `TITULAR_MAX_PALABRAS = 8`. Los anteriores y las «no sirve» llegan en T038.
   - Se audita `FLYER_GENERADO` con el actor `consola`, como el resto de campañas.
-  - Prueba en `T/campanas/flyer/GeneracionFlyerIT.java`, con 8 casos y el redactor simulado (`@MockitoBean`): genera, idempotente, con hallazgos, la segunda no entra en uso, faltan datos, archivada, no disponible y texto fuera de límites.
+  - Prueba en `T/campanas/flyer/GeneracionFlyerIT.java`, con 9 casos y el redactor simulado (`@MockitoBean`): genera, idempotente, con hallazgos, la segunda no entra en uso, faltan datos, archivada, no disponible (un uso con costo desconocido), sin conexión (ningún uso) y texto fuera de límites.
 - [X] T028 [US1] Añadir a `J/campanas/web/FlyerAdminController.java` `POST .../flyer/versiones`, `GET .../flyer/versiones/{versionId}` y `POST .../flyer/hallazgos/{hallazgoId}/descarte` (motivo obligatorio; audita `FLYER_HALLAZGO_DESCARTADO` con el actor y el motivo). Casos en `T/campanas/flyer/FlyerAdminIT.java`: 201, 200 por repetición, 409 con la campaña archivada, 422 si faltan datos, 503 con el agente caído, y descarte con 422 sin motivo y 200 con motivo. Depende de T027.
 
   **Hecho el 06/10** (entrevista: el descarte **se firma con el nombre de Ajustes** (`actor`, opcional) **o «consola»**; **si la primera versión deja de estar bloqueada al descartar, entra en uso sola** mientras no haya otra elegida):
@@ -494,17 +497,21 @@ Task: "T035 foto-flyer.ts con su prueba"
 
 ### MVP: historias 1 y 2
 
-1. Fases 1 y 2.
-2. US1: generar con los datos reales. **Parar y validar** con la sección 1 de [quickstart.md](quickstart.md).
-3. US2: foto y descarga. **Parar y validar** con la sección 2.
-4. Ya hay un flyer descargable: desplegar (fase 9) si se quiere usar.
+El MVP sigue siendo generar y descargar (US1 y US2), pero desde el 06/10 se construye en el
+«Orden acordado» del principio: **primero todo el backend y después las vistas**.
+
+1. Pasos 1 a 3: la base y el backend de US1 y US2. Cada tarea se prueba con sus pruebas de
+   integración y, en local, con `curl` sobre la campaña de prueba.
+2. Pasos 4 a 7: el backend de US3, US4 y US5, la campaña archivada y el agente real.
+3. Paso 8: las vistas. Con las de US1 y US2 (T015–T017, T029, T034–T036), **parar y validar** con
+   las secciones 1 y 2 de [quickstart.md](quickstart.md).
+4. Paso 9: el cierre y la salida a producción, con T051 (el respaldo antes de V20) siempre primero.
 
 ### Incremental Delivery
 
-1. Fases 1 y 2: la base.
-2. US1 y US2: el primer flyer descargable (MVP).
-3. US3 y US4: mejores versiones y corrección a mano.
-4. US5: el fondo opcional, que sigue apagado en producción hasta que se decida encenderlo.
+1. El backend, por pasos (1 a 7): cada paso cierra con sus pruebas en verde y probado en local.
+2. Las vistas (paso 8): US1 y US2 primero, que son el primer flyer descargable; después US3, US4 y
+   US5. El fondo sigue apagado en producción hasta que se decida encenderlo.
 
 Cada incremento se valida con su sección de la guía antes de seguir.
 

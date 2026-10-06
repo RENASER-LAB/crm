@@ -274,7 +274,9 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 - **FR-037**: La dirección de foto MUST describir una foto que se pueda tomar con un celular. Nunca
   propone una foto imposible, un montaje ni un cliché (billetes, cerebros, cadenas, autos de lujo).
 - **FR-008**: Si el titular no cabe en el formato, el sistema MUST acortarlo hasta dos veces y, si
-  sigue sin caber, avisar de cuántas palabras sobran.
+  sigue sin caber, avisar de cuántas palabras sobran. El techo es de 8 palabras para el titular
+  entero (las dos mitades juntas): el del formato cuadrado, el más estrecho, para que quepa en los
+  tres (entrevista de T027, 06/10).
 - **FR-009**: Una nueva generación para la misma campaña MUST NOT repetir ni parafrasear los
   titulares ya escritos para ella. Las versiones marcadas «no sirve», con su motivo, MUST llegar a
   la siguiente generación como ejemplo de lo que no hay que repetir.
@@ -282,7 +284,8 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 **Comprobación contra la campaña**
 
 - **FR-010**: El sistema MUST revisar cada versión, la escriba la IA o una persona, y mostrar como
-  hallazgo cualquier fecha, hora o lugar que no coincida con los días de la campaña.
+  hallazgo cualquier fecha, hora o lugar que no coincida con los días de la campaña, y cualquier
+  dato de contacto que la imagen no puede llevar (FR-029).
 - **FR-011**: Una versión con un hallazgo abierto MUST NOT poder ponerse en uso ni descargarse
   hasta que una persona la corrija o descarte el hallazgo con un motivo. El descarte queda
   registrado con quién, cuándo y por qué.
@@ -293,7 +296,9 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   con su ángulo, su contenido, su dirección de foto, su origen (IA o persona), su fecha y su
   costo.
 - **FR-013**: Cada campaña MUST tener como máximo una versión en uso, y la persona MUST poder
-  cambiarla a cualquier otra versión.
+  cambiarla a cualquier otra versión. Mientras no haya ninguna en uso, la primera versión de la
+  campaña entra en uso sola en cuanto no tiene hallazgos abiertos: al generarse sin ellos o al
+  descartarse el último (entrevistas de T027 y T028, 06/10).
 - **FR-014**: La persona MUST poder valorar cada versión como «sirve» o «no sirve», con un motivo
   opcional.
 - **FR-015**: La persona MUST poder corregir a mano cualquier campo del contenido. Lo corregido se
@@ -328,21 +333,27 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 - **FR-026**: Las fechas y horas MUST mostrarse en castellano y con el mismo formato que el resto
   de lo que lee la gente («sábado 26 de setiembre», «5:00 p. m.»), en la zona horaria del evento.
 - **FR-027**: En una campaña de varios días, el flyer MUST anunciar por defecto todos los días, con
-  la sede una sola vez si es la misma. La persona MUST poder limitarlo a algunos días.
+  la sede una sola vez si es la misma. La persona MUST poder limitarlo a algunos días. Si los días
+  anunciados tienen sedes u horas de inicio distintas, o no caben en el ancho del formato, el
+  sistema MUST avisarlo y enseñarlo todo en la vista previa, y MUST NOT dejar descargar hasta que
+  se limiten (entrevista de T013, 06/10).
 - **FR-028**: El flyer MUST componerse siempre con los datos vigentes de la campaña. Si cambiaron
   después de descargar una versión, el sistema MUST avisarlo al abrir el flyer.
 - **FR-029**: Cada flyer MUST contener los mismos elementos que el flyer de UHGO, y ninguno más:
   el contenido de FR-002; como máximo tres datos del evento (fecha, hora y sede); y el bloque de
   marca, con el nombre de la marca, su firma, la sede y, si lo hay, el nombre de quien da la
   sesión. Para actuar está el botón: la imagen MUST NOT llevar número de teléfono, QR, enlace,
-  correo ni @usuario (entrevista de T025, 06/10).
-  Si la información de la campaña dice dónde escribir, ese dato puede ir en el pie.
+  correo ni @usuario (entrevista de T025, 06/10). El pie puede decir por qué canal escribir
+  («Escríbenos por WhatsApp»), pero nunca el dato de contacto (análisis del 06/10).
 - **FR-030**: El sistema MUST NOT publicar el flyer en ninguna red. El flyer se queda en el CRM.
 
 **Costo, auditoría y acceso**
 
 - **FR-031**: Cada uso de IA, de texto o de imagen, MUST quedar registrado con su campaña, su tipo,
-  su fecha y su costo. Un costo desconocido MUST registrarse como desconocido, nunca como cero.
+  su fecha y su costo. Un costo desconocido MUST registrarse como desconocido, nunca como cero. Una
+  llamada que llegó a la IA y no dio un texto válido, porque se agotó el tiempo, falló a medias o
+  no cumplió los límites, también es un uso; solo no lo es cuando ni siquiera se pudo conectar
+  (análisis del 06/10).
 - **FR-032**: La campaña MUST mostrar el costo de IA de sus flyers: la suma de lo conocido y
   cuántos usos no tienen costo.
 - **FR-033**: Cada operación sobre el flyer —generar, corregir, valorar, poner en uso, subir foto,

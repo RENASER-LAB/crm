@@ -118,8 +118,10 @@ src/main/java/com/renaser/crm/renaser_crm/
 │   ├── flyer/
 │   │   ├── dominio/              # Flyer, VersionFlyer, HallazgoFlyer, UsoIa y sus repositorios
 │   │   ├── aplicacion/           # GeneracionFlyer, VersionesFlyer, RevisionFlyer, DatosDelFlyer,
-│   │   │                         # FotoFlyer, FondoFlyer, CostoIa, DescargasFlyer
-│   │   └── infraestructura/      # RedactorFlyer (puerto) + Http + Falso;
+│   │   │                         # ContenidoFlyer, ConsultaFlyer, DescarteHallazgoFlyer,
+│   │   │                         # FotoFlyer, FondoFlyer, CostoIa, DescargasFlyer;
+│   │   │                         # RedactorFlyer (puerto, como RevisorIa)
+│   │   └── infraestructura/      # RedactorFlyerHttp + RedactorFlyerFalso (por renaser.agente.modo);
 │   │                             # GeneradorFondos (puerto) + OpenAi + Falso; FlyersConfig
 │   ├── web/FlyerAdminController.java
 │   ├── revision/                 # DetectorFechas y DatosEvento: se reutilizan, no se tocan

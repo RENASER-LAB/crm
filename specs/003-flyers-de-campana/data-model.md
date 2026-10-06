@@ -93,7 +93,7 @@ campaña en cada lectura (R4).
 | `fragmento` | text | El texto que lo provoca, por ejemplo «domingo 27» |
 | `esperado` | text, nulo | Lo que dice la campaña, por ejemplo «sábado 26 de setiembre» |
 | `estado` | text | `ABIERTO` o `DESCARTADO` |
-| `motivo_descarte` | text, nulo | Obligatorio para descartar; hasta 500 caracteres |
+| `motivo_descarte` | text, nulo | Obligatorio para descartar; de 5 a 500 caracteres (entrevista de T008–T011) |
 | `descartado_por` | text, nulo | El actor de la consola |
 | `descartado_en` | timestamptz, nulo | |
 
@@ -103,7 +103,7 @@ campaña en cada lectura (R4).
 |---|---|---|
 | `id` | uuid, PK | UUIDv7 |
 | `campana_id` | uuid | FK a `campana(id)` |
-| `version_id` | uuid, nulo | La versión que salió de este uso, si es texto |
+| `version_id` | uuid, nulo | La versión que salió de este uso, si es texto. Nula si la llamada no dio un texto válido: el uso se registra igual (FR-031) |
 | `tipo` | text | `TEXTO_FLYER` o `FONDO_FLYER` |
 | `modelo` | text | Lo que informa el agente, sin el proveedor: por ejemplo `deepseek-flash`. Es la clave de su tarifa en `renaser.campanas.flyers.precios` |
 | `tokens_entrada` | integer, nulo | Toda la entrada, incluida la servida de la caché |
@@ -126,6 +126,9 @@ creada ──(sin hallazgos ABIERTOS)──► utilizable ──(se elige)──
 ```
 
 - Una versión **bloqueada** no se puede poner en uso ni descargar (FR-011).
+- Mientras la campaña no tiene ninguna versión en uso, **la primera** entra en uso sola al quedar
+  utilizable: al crearse sin hallazgos o al descartarse el último (FR-013, entrevistas de T027 y
+  T028). Las siguientes se eligen siempre a mano.
 - Corregir no desbloquea la versión: crea otra, que se revisa desde cero.
 - Solo cambia de una versión su valoración; el contenido nunca.
 

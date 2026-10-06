@@ -20,7 +20,7 @@ No queda ningún «NEEDS CLARIFICATION» abierto.
 **Rationale**: el flyer pertenece a la campaña (relación 1:1) y necesita casi todo lo que el
 módulo ya tiene: el almacén (`AlmacenLandings`), los datos del evento (`DatosEvento`), los días de
 la campaña (`DiasDeCampana`), los detectores (`DetectorFechas`), los tipos de hallazgo
-(`Hallazgo.Tipo`), la huella (`HuellaEvento`) y su configuración (`CampanasProperties`). Dentro del
+(`Hallazgo.Tipo`), el sha256 de las huellas (`HuellaEvento`) y su configuración (`CampanasProperties`). Dentro del
 mismo módulo, `EstructuraModulithTest` lo permite. Desde fuera, habría que exponer media docena de
 tipos internos.
 
@@ -120,15 +120,19 @@ ruta `POST /agent/redactar-flyer`.
   bot (`evento_info`, «Lo que el bot sabe»), los titulares anteriores de la campaña y las
   versiones marcadas «no sirve» con su motivo.
 - **Guards**: longitudes, ningún «!», ninguna mención a la inteligencia artificial, ningún
-  teléfono ni enlace, y ninguna fecha, hora o lugar, porque esos los pone el sistema.
+  teléfono, enlace, correo, @usuario ni QR (FR-029), y ninguna fecha, hora o lugar, porque esos
+  los pone el sistema.
 - **Acortado del titular**: si titular y acento superan el techo de palabras, el grafo pide hasta
   dos reescrituras y devuelve la mejor con `titularSobra` (palabras de más) para el aviso, como
   `ajustarTitular` de UHGO. El techo es el del formato cuadrado, el más estrecho, para que el
-  titular quepa en los tres. Spring lo manda como `titularMaxPalabras`.
+  titular quepa en los tres: **8 palabras** para el titular entero, las de la maqueta con foto de
+  UHGO (entrevista de T027). Spring lo manda como `titularMaxPalabras`.
 
-En Spring, un puerto `RedactorFlyer` con `RedactorFlyerHttp` (45 s de presupuesto; cualquier fallo
-cuenta como «no disponible», igual que `RevisorIaHttp`) y `RedactorFlyerFalso` para el perfil
-`dev`.
+En Spring, un puerto `RedactorFlyer` en `campanas/flyer/aplicacion`, como `RevisorIa`, para que
+quien genera no dependa de cómo se llega al agente. En la infraestructura, `RedactorFlyerHttp` (45 s
+de presupuesto en el agente y 50 s de espera en el CRM; cualquier fallo cuenta como «no
+disponible», igual que `RevisorIaHttp`) y `RedactorFlyerFalso`. Se elige con `renaser.agente.modo`
+(`fake` en local, `http` en producción), igual que el revisor (entrevista de T024).
 
 **Rationale**: el mismo servicio, modelo (DeepSeek) y trazas (LangSmith) que el resto, como manda
 la constitución. Los guards siguen el patrón de `redactar_mensaje`.
@@ -253,12 +257,13 @@ a la vez y las dos versiones valen (caso borde de la especificación).
 ## R11. El aviso de datos cambiados
 
 **Decision**: al descargar, la consola registra `POST .../flyer/descargas` con la versión, el
-formato y la huella de los datos, calculada con `HuellaEvento.de(DatosEvento)` sobre los días
-anunciados. Al abrir el flyer, el backend compara la huella vigente con la de la última descarga y
-devuelve `datosCambiados`.
+formato y la huella de los datos, que calcula `DatosDelFlyer`: el sha256 de las filas que se
+pintan y de los días anunciados. Al abrir el flyer, el backend compara la huella vigente con la de
+la última descarga y devuelve `datosCambiados`.
 
-**Rationale**: reutiliza la huella que ya usa la revisión de campañas, y la descarga queda además
-en la auditoría.
+**Rationale**: la huella cubre justo lo que sale en la imagen, y la descarga queda además en la
+auditoría. No se usa `HuellaEvento.de(DatosEvento)`, la de la revisión de campañas, porque no
+incluye la sede propia de cada día: si cambiara, el aviso no saltaría (entrevista de T013).
 
 ## R12. La pantalla en la consola
 
