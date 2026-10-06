@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 29 de 53**, todas de backend: T001–T014, T024–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 6 cerrados: todo el backend del CRM está hecho.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 32 de 53**, todas de backend: T001–T014, T018–T020, T024–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 6 cerrados: todo el backend del CRM está hecho.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -225,9 +225,30 @@ de [quickstart.md](quickstart.md).
 
 ### Agente (en paralelo con el backend)
 
-- [ ] T018 [P] [US1] Añadir a `AG/schemas.py` `RedactarFlyerRequest` y `RedactarFlyerResult` según `contracts/agent-redactar-flyer.yaml`, con el `max_length` de FR-002 en cada campo del contenido.
-- [ ] T019 [P] [US1] Crear `AG/agents/redactar_flyer/prompts.py` con la voz de FR-036 («una pieza, una idea»; sin urgencia falsa, promesas mágicas, frases grandilocuentes, signos de exclamación ni clichés; sin mencionar nunca la IA; sin inventar nunca fechas, precios, lugares, nombres, promociones, cifras, teléfonos, testimonios, beneficios ni certificaciones). Incluye los tres ángulos con las guías de la constante `ANGULOS` de `RenaserUHGO/src/lib/flyer/servidor.ts`, la dirección de foto de FR-037, castellano de Perú con tuteo y sin anglicismos que tengan palabra en español, y los bloques de titulares anteriores y de versiones «no sirve».
-- [ ] T020 [P] [US1] Crear `AG/agents/redactar_flyer/guards.py`: longitudes de FR-002; ningún «!»; ninguna mención a la inteligencia artificial; ningún teléfono, URL, correo, @usuario ni QR (FR-029, entrevista de T025); ninguna fecha, hora ni sede. Con «El caso» y sin caso en `evento.info`, marca `sinCaso` y no deja pasar ningún testimonio. Prueba en `agent-service/tests/test_redactar_flyer_guards.py`.
+- [X] T018 [P] [US1] Añadir a `AG/schemas.py` `RedactarFlyerRequest` y `RedactarFlyerResult` según `contracts/agent-redactar-flyer.yaml`, con el `max_length` de FR-002 en cada campo del contenido.
+- [X] T019 [P] [US1] Crear `AG/agents/redactar_flyer/prompts.py` con la voz de FR-036 («una pieza, una idea»; sin urgencia falsa, promesas mágicas, frases grandilocuentes, signos de exclamación ni clichés; sin mencionar nunca la IA; sin inventar nunca fechas, precios, lugares, nombres, promociones, cifras, teléfonos, testimonios, beneficios ni certificaciones). Incluye los tres ángulos con las guías de la constante `ANGULOS` de `RenaserUHGO/src/lib/flyer/servidor.ts`, la dirección de foto de FR-037, castellano de Perú con tuteo y sin anglicismos que tengan palabra en español, y los bloques de titulares anteriores y de versiones «no sirve».
+- [X] T020 [P] [US1] Crear `AG/agents/redactar_flyer/guards.py`: longitudes de FR-002; ningún «!»; ninguna mención a la inteligencia artificial; ningún teléfono, URL, correo, @usuario ni QR (FR-029, entrevista de T025); ninguna fecha, hora ni sede. Con «El caso» y sin caso en `evento.info`, marca `sinCaso` y no deja pasar ningún testimonio. Prueba en `agent-service/tests/test_redactar_flyer_guards.py`.
+
+  **T018–T020 hechas el 06/10, en un solo commit** (entrevista: lo que no pasa las barreras **vuelve al modelo como pedido de corrección**, con **dos reintentos en total**, compartidos con el acortado del titular; si al final solo sobra titular, sale con `titularSobra`, y si queda otra falta, «no disponible»). Las tres son las piezas de entrada del grafo y no se prueban por separado. Necesitan la **revisión de Kuchao** en el PR, porque `agent-service` es del frente de chatbots.
+  - T018, en `AG/schemas.py`:
+    - `RedactarFlyerRequest` (`titularMaxPalabras` ≥ 2) y `RedactarFlyerResult` con `ContenidoFlyer` y los `max_length` de FR-002.
+    - `UsoFlyer` y `no_disponible(motivo, uso)`: el uso va también sin texto, porque esas llamadas se pagaron (FR-031).
+  - T019:
+    - `AG/agents/redactar_flyer/prompts.py`: la voz de UHGO adaptada a RENASER y al castellano de Perú, los tres ángulos de `ANGULOS` y la prohibición de fechas, horas, sedes y contactos.
+    - La información del evento, los días, los titulares anteriores y las «no sirve» van como datos entre etiquetas.
+    - `render_correccion` arma el pedido de corrección.
+    - `modelo.py` es el esquema de salida, con las descripciones del de UHGO: `foto_ideal` (FR-037) y `sin_caso`.
+  - T020, en `AG/agents/redactar_flyer/guards.py`:
+    - los límites de FR-002, los mismos que `ContenidoFlyer` en Spring;
+    - ningún «¡» ni «!»;
+    - «IA» o «AI» solo en mayúsculas y como palabra («familia» no cuenta), además de «inteligencia artificial» y ChatGPT;
+    - ningún teléfono, enlace o dominio, correo, @usuario ni QR;
+    - fechas y horas («sábado 10», «10 de octubre», «17:00», «5 pm»; «un martes cualquiera» sí vale, como en la guía de «Lo que recupera»);
+    - las sedes de los días, sin importar tildes ni mayúsculas;
+    - cifras que no estén en la información del evento, con `sin_datos_inventados` del asistente del equipo;
+    - en «El caso», sin información o con `sin_caso`, ningún testimonio entre comillas ni «nos cuenta».
+  - Los dos contratos del agente actualizados: barreras, reintentos compartidos y el uso también sin texto. Esto cierra también el hallazgo I5 en el contrato.
+  - Prueba en `agent-service/tests/test_redactar_flyer_guards.py`, con 38 casos. Las 207 pruebas del agente pasan.
 - [ ] T021 [US1] Crear `AG/agents/redactar_flyer/__init__.py`, `redactor.py` y `graph.py`, siguiendo `AG/agents/redactar_mensaje/`: `with_structured_output(..., include_raw=True)`; acortado del titular contra `titularMaxPalabras` con **hasta dos intentos**, devolviendo `titularSobra` con las palabras de más; `uso` con el modelo sin el proveedor (`deepseek-flash`, la clave de su tarifa en el CRM) y los tokens del mensaje crudo: los de `usage_metadata`, y la entrada en caché de `prompt_cache_hit_tokens`, todos null si no vienen; y un redactor «no disponible» que devuelve el motivo. Depende de T018–T020.
 - [ ] T022 [US1] Registrar `POST /agent/redactar-flyer` en `AG/api/routes.py` y `armar_redactar_flyer` en `AG/api/app.py` (`app.state.redactar_flyer`), con `run_name` y `tags` para LangSmith. Nunca responde 500: con el tiempo agotado (45 s) o un fallo, responde 200 con `disponible=false`. Depende de T021.
 - [ ] T023 [US1] Probar la ruta y el grafo en `agent-service/tests/test_redactar_flyer.py` con un modelo falso: respuesta válida, acortado (dos intentos y `titularSobra`), salida que viola los guards, tiempo agotado con `disponible=false`, y `uso` presente (con y sin `tokensEntradaCache`) o null. Depende de T022.

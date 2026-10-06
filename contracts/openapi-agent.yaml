@@ -79,10 +79,14 @@ paths:
       description: >
         Presupuesto de 45 s. Si se agota o falla, responde 200 con disponible=false y un motivo. La
         salida pasa por guardas antes de responder: longitudes de FR-002, sin signos de
-        exclamación, sin mencionar la inteligencia artificial, sin teléfonos ni enlaces, y sin
-        fechas, horas ni sedes, que pone el CRM. Los días van en la entrada solo como contexto. Si
-        el titular no cabe en titularMaxPalabras, se piden hasta dos reescrituras y se devuelve la
-        mejor con titularSobra.
+        exclamación, sin mencionar la inteligencia artificial, sin teléfonos, enlaces, correos,
+        @usuarios ni QR, sin fechas, horas ni sedes, que pone el CRM, sin cifras que no estén en
+        evento.info y, en «El caso» sin caso verificable, sin testimonios. Los días van en la
+        entrada solo como contexto. Lo que no pasa las guardas vuelve al modelo como pedido de
+        corrección, y si el titular no cabe en titularMaxPalabras se pide acortarlo: hasta dos
+        reintentos en total, compartidos (entrevista de T020). Si al final solo sobra titular, se
+        devuelve con titularSobra; si queda otra falta, disponible=false. Con disponible=false, uso
+        va igual si se llamó al modelo, porque esas llamadas se pagaron (FR-031).
       requestBody:
         required: true
         content:
@@ -110,7 +114,7 @@ paths:
                       sede: { type: string, nullable: true }
                 marca: { type: object, required: [nombre], properties: { nombre: { type: string } } }
                 ponente: { type: string, nullable: true }
-                titularMaxPalabras: { type: integer, description: 'Techo del formato cuadrado, el más estrecho' }
+                titularMaxPalabras: { type: integer, minimum: 2, description: 'Techo del formato cuadrado, el más estrecho' }
                 anteriores:
                   type: array
                   description: Titulares ya escritos para esta campaña; no se repiten ni se parafrasean
@@ -150,7 +154,7 @@ paths:
                   uso:
                     type: object
                     nullable: true
-                    description: Leído de usage_metadata. Null si el proveedor no lo informó
+                    description: La suma de todas las llamadas al modelo, leída de usage_metadata. Null si el proveedor no lo informó
                     properties:
                       modelo: { type: string, example: deepseek-flash, description: 'El modelo sin el proveedor; es la clave de su tarifa en el CRM' }
                       tokensEntrada: { type: integer, nullable: true, description: 'Toda la entrada, incluida la servida de la caché' }
