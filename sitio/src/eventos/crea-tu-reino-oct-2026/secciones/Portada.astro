@@ -16,9 +16,9 @@ const ultima = palabras.pop();
 ---
 <section data-seccion="portada" class:list={['portada', corta && 'portada--corta']}>
   <div class="escena">
-    <div class="escena__foto" aria-hidden="true">
-      <Imagen src="marca/fotos/kelin/1.png" alt="" loading="eager" fetchpriority="high"
-        widths={[640, 960, 1440, 2000]} sizes="100vw" class="escena__img" />
+    <div class="escena__foto">
+      <Imagen src="kelin-ia-estudio-1.png" alt={ponente ? `Retrato de ${ponente.nombre}` : 'Retrato de la ponente'} loading="eager" fetchpriority="high"
+        widths={[640, 960, 1440]} sizes="100vw" class="escena__img" />
     </div>
     <div class="escena__velo" aria-hidden="true"></div>
 
@@ -60,18 +60,22 @@ const ultima = palabras.pop();
     min-height: min(76svh, 640px); display: grid; align-items: end;
     border-radius: 0 0 28px 28px; background: var(--cr-fuego);
   }
-  /* El tinte: la foto en grises se multiplica sobre el degradado del contenedor (aislado). */
-  .escena__foto { position: absolute; inset: 0; z-index: -2; mix-blend-mode: multiply; }
+  /* Retrato de estudio sobre fondo negro; el velo naranja → rojo se suma en modo "screen", así el
+     fondo oscuro se vuelve el campo de color de la referencia y la cara conserva su luz. */
+  .escena { background: #0b0604; }
+  .escena__foto { position: absolute; inset: 0; z-index: -2; }
   .escena__foto :global(.escena__img) {
-    width: 100%; height: 100%; object-fit: cover; object-position: 66% 22%;
-    filter: grayscale(1) contrast(1.22) brightness(1.12);
+    width: 100%; height: 100%; object-fit: cover; object-position: 72% 30%;
+    filter: saturate(1.08) contrast(1.06);
     animation: acercar 1.8s var(--cr-salida) both;
   }
   .escena__velo {
-    position: absolute; inset: 0; z-index: -1; pointer-events: none;
-    background:
-      radial-gradient(70% 55% at 0% 100%, rgba(255, 140, 40, .55), transparent 70%),
-      linear-gradient(180deg, rgba(7, 7, 7, .35) 0%, transparent 22%, transparent 55%, rgba(7, 7, 7, .5) 100%);
+    position: absolute; inset: 0; z-index: -1; pointer-events: none; mix-blend-mode: screen;
+    background: linear-gradient(100deg, rgba(244, 112, 15, .96) 0%, rgba(238, 74, 16, .72) 38%, rgba(226, 24, 12, .38) 72%, rgba(226, 24, 12, .22) 100%);
+  }
+  .escena::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(180deg, rgba(7, 7, 7, .28) 0%, transparent 20%, transparent 58%, rgba(7, 7, 7, .55) 100%);
   }
   .escena__contenido { display: grid; gap: 22px; padding-block: 120px 28px; }
 
@@ -108,7 +112,7 @@ const ultima = palabras.pop();
       min-height: max(640px, 92svh); border-radius: 0 0 36px 36px;
       width: min(100% - 48px, 1600px); margin-inline: auto;
     }
-    .escena__foto :global(.escena__img) { object-position: 70% 30%; }
+    .escena__foto :global(.escena__img) { object-position: 60% 28%; }
     .escena__contenido {
       grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-self: center;
       padding-block: 140px 160px;

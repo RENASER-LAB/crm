@@ -1,0 +1,26 @@
+{
+  "modelo": "gpt-image-2.5-sunburst",
+  "tamano": "1024x1536",
+  "prompt": "Photographic portrait of the exact same woman shown in the reference photos. Keep her face, facial features, skin tone, hair, age and body exactly as they are. Do not beautify, slim or rejuvenate her. No sunglasses and no added accessories. Chest-up close portrait. She looks at the camera with a gentle, genuine smile, head slightly tilted. Wearing her white ruffled one-shoulder top. Seamless deep charcoal-black studio backdrop. Dramatic warm lighting: a strong orange key light from the left and a subtle red rim light from the right, deep soft shadows. High-end editorial photography, 85mm lens, shallow depth of field, crisp detail on the face, natural skin texture. She is alone. No text, no logos, no watermark. Never full body.",
+  "referencias": [
+    "referencias/ref-1.jpg",
+    "referencias/ref-2.jpg",
+    "referencias/ref-3.jpg"
+  ],
+  "origen": "marca/fotos/kelin (recortadas)",
+  "consentimiento": "Autorizado por el equipo de Renaser (06/10/2026)",
+  "uso": {
+    "input_tokens": 3960,
+    "input_tokens_details": {
+      "image_tokens": 3763,
+      "text_tokens": 197
+    },
+    "output_tokens": 1372,
+    "output_tokens_details": {
+      "image_tokens": 1372,
+      "text_tokens": 0
+    },
+    "total_tokens": 5332
+  },
+  "creada": "2026-10-06T22:31:49.251Z"
+}

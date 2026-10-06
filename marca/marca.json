@@ -1,30 +1,80 @@
 {
   "ponentes": [
-    { "id": "kelin", "nombre": "Kelin Merma", "cargo": "Consultora empresarial · Arquitecta de empresarios y creadores",
+    {
+      "id": "kelin",
+      "nombre": "Kelin Merma",
+      "cargo": "Consultora empresarial · Arquitecta de empresarios y creadores",
       "bio": "Cofundadora de RENASER. Acompaña a empresarios, líderes y creadores a mirar su vida y su negocio como un solo sistema.",
-      "fotos": [], "ia_autorizada": false },
-    { "id": "darren", "nombre": "Darren Supa", "cargo": "El Alquimista", "bio": "", "fotos": [], "ia_autorizada": false }
+      "fotos": [
+        "marca/fotos/kelin/27.png",
+        "marca/fotos/kelin/26.png",
+        "marca/fotos/kelin/25.png",
+        "marca/fotos/kelin/2-1-.png",
+        "marca/fotos/kelin/1.png"
+      ],
+      "ia_autorizada": true
+    }
   ],
   "cifras": [
-    { "valor": "+12", "etiqueta": "años de experiencia", "aprobada": false },
-    { "valor": "+30 000", "etiqueta": "personas transformadas", "aprobada": false },
-    { "valor": "+1000", "etiqueta": "empresarios", "aprobada": false }
+    {
+      "valor": "+12",
+      "etiqueta": "años de experiencia",
+      "aprobada": false
+    },
+    {
+      "valor": "+30 000",
+      "etiqueta": "personas transformadas",
+      "aprobada": false
+    },
+    {
+      "valor": "+1000",
+      "etiqueta": "empresarios",
+      "aprobada": false
+    }
   ],
   "testimonios": [
-    { "nombre": "Asistente de Alquimia", "texto": "Yo vine desde lejos y valió la pena. Siento que renací.", "video_vimeo": null, "aprobado": false },
-    { "nombre": "Asistente de Alquimia", "texto": "Se acabó el mundo oscuro. Ahora tengo claridad para trabajar en mí y en mi negocio.", "video_vimeo": null, "aprobado": false },
-    { "nombre": "Asistente de Alquimia", "texto": "Ahora mi negocio tiene un propósito y yo también.", "video_vimeo": null, "aprobado": false }
+    {
+      "nombre": "Asistente de Alquimia",
+      "texto": "Yo vine desde lejos y valió la pena. Siento que renací.",
+      "video_vimeo": null,
+      "aprobado": false
+    },
+    {
+      "nombre": "Asistente de Alquimia",
+      "texto": "Se acabó el mundo oscuro. Ahora tengo claridad para trabajar en mí y en mi negocio.",
+      "video_vimeo": null,
+      "aprobado": false
+    },
+    {
+      "nombre": "Asistente de Alquimia",
+      "texto": "Ahora mi negocio tiene un propósito y yo también.",
+      "video_vimeo": null,
+      "aprobado": false
+    }
   ],
   "pixels": [
-    { "id": "1556298582507183", "nombre": "Pixel de Alquimia y Experience", "por_defecto": false },
-    { "id": "778440021931735", "nombre": "Pixel de Alto Rendimiento", "por_defecto": false }
+    {
+      "id": "1556298582507183",
+      "nombre": "Pixel de Alquimia y Experience",
+      "por_defecto": false
+    },
+    {
+      "id": "778440021931735",
+      "nombre": "Pixel de Alto Rendimiento",
+      "por_defecto": false
+    }
   ],
-  "whatsapp": { "consultas": "", "mensaje": "Hola, quiero información del evento" },
+  "whatsapp": {
+    "consultas": "",
+    "mensaje": "Hola, quiero información del evento"
+  },
   "redes": {},
-  "dominios_propios": ["escuelarenaser.com"],
+  "dominios_propios": [
+    "escuelarenaser.com"
+  ],
   "privacidad": {
     "url": null,
-    "borrador": true,
-    "texto": "BORRADOR — Falta el texto aprobado por Renaser.\n\nRENASER trata los datos personales que nos das en este formulario (nombre, número de WhatsApp, correo y respuestas) para gestionar tu registro al evento, contactarte sobre él y enviarte información de próximas experiencias, conforme a la Ley N.° 29733, Ley de Protección de Datos Personales, y su reglamento.\n\nTus datos no se venden ni se ceden a terceros. Puedes ejercer tus derechos de acceso, rectificación, cancelación y oposición escribiéndonos por WhatsApp."
+    "texto": "BORRADOR — Falta el texto aprobado por Renaser.\n\nRENASER trata los datos personales que nos das en este formulario (nombre, número de WhatsApp, correo y respuestas) para gestionar tu registro al evento, contactarte sobre él y enviarte información de próximas experiencias, conforme a la Ley N.° 29733, Ley de Protección de Datos Personales, y su reglamento.\n\nTus datos no se venden ni se ceden a terceros. Puedes ejercer tus derechos de acceso, rectificación, cancelación y oposición escribiéndonos por WhatsApp.",
+    "borrador": true
   }
 }
