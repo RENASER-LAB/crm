@@ -1,0 +1,792 @@
+<title>Panel de eventos Renaser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,600..800&family=Onest:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: herramienta de una columna (máx. 620px) con barra superior y barra de acciones fija abajo;
+   en escritorio, el resultado pone el celular a la izquierda y las acciones a la derecha. */
+:root{
+  --bg:#0B1020;--surface:#121A2E;--surface-2:#1A2440;--line:#28355A;--fg:#E9EEF8;--muted:#97A3BF;
+  --accent:#6AA4FF;--accent-ink:#071430;--accent-soft:rgba(106,164,255,.14);
+  --ok:#41D18E;--warn:#F0B44A;--bad:#FF7A7A;
+  --pv-bg:#050B1A;--pv-card:#0E1A33;--pv-line:#1F3358;--pv-fg:#EEF4FF;--pv-muted:#9FB3D6;--pv-accent:#4FB3FF;--pv-ink:#03132B;
+  --f-display:"Archivo",system-ui,sans-serif;--f-body:"Onest",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:14px;color-scheme:dark;
+}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){
+  --bg:#F3F5FA;--surface:#FFFFFF;--surface-2:#EAEFF8;--line:#D3DBEA;--fg:#0D1530;--muted:#55617D;
+  --accent:#2B67DB;--accent-ink:#FFFFFF;--accent-soft:rgba(43,103,219,.10);--ok:#12854F;--warn:#9A6700;--bad:#C23B3B;color-scheme:light}}
+:root[data-theme="light"]{
+  --bg:#F3F5FA;--surface:#FFFFFF;--surface-2:#EAEFF8;--line:#D3DBEA;--fg:#0D1530;--muted:#55617D;
+  --accent:#2B67DB;--accent-ink:#FFFFFF;--accent-soft:rgba(43,103,219,.10);--ok:#12854F;--warn:#9A6700;--bad:#C23B3B;color-scheme:light}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--f-body);-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--f-display);font-stretch:118%;letter-spacing:-.01em;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:1.65rem;font-weight:800}h2{font-size:1.25rem;font-weight:750}h3{font-size:1.02rem;font-weight:700}
+p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:620px;margin:0 auto;padding-inline:16px;padding-block:20px 120px;display:grid;gap:18px}
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.topbar .in{max-width:620px;margin:0 auto;padding:12px 16px;display:flex;align-items:center;gap:12px}
+.marca{font-family:var(--f-display);font-weight:800;font-stretch:118%;letter-spacing:.1em;font-size:.76rem;white-space:nowrap;text-transform:uppercase;display:flex;gap:8px;align-items:center}
+.marca i{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.topbar .sp{flex:1}
+body[data-vista="resultado"] .topbar .in{max-width:1480px}
+.proto{font-size:.72rem;color:var(--muted);border:1px dashed var(--line);border-radius:99px;padding:2px 10px}
+.icon-btn{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;cursor:pointer}
+.icon-btn svg{width:20px;height:20px}
+.muted{color:var(--muted)}.small{font-size:.85rem}
+.eyebrow{font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);font-weight:600}
+.btn{min-height:46px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+.btn:hover{border-color:var(--accent)}
+.btn svg{width:18px;height:18px}
+.btn-primary{background:var(--accent);color:var(--accent-ink);border-color:transparent;box-shadow:0 6px 24px -8px var(--accent)}
+.btn-primary:hover{filter:brightness(1.07)}
+.btn-big{min-height:56px;font-size:1.02rem;width:100%}
+.btn-link{background:none;border:0;color:var(--accent);font-weight:600;cursor:pointer;padding:6px 0}
+.btn-danger{color:var(--bad)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;display:grid;gap:10px;min-width:0}
+.ev{position:relative}
+.ev-top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.estado{display:inline-flex;align-items:center;gap:7px;font-size:.84rem;font-weight:600}
+.estado i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.e-listo{color:var(--ok)}.e-dis{color:var(--warn)}.e-bor{color:var(--muted)}.e-mal{color:var(--bad)}
+.barra{height:6px;border-radius:99px;background:var(--surface-2);overflow:hidden}
+.barra b{display:block;height:100%;background:var(--accent);border-radius:99px;transition:width .5s}
+.menu{position:absolute;right:12px;top:52px;z-index:5;background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:6px;display:grid;min-width:200px;box-shadow:0 16px 40px -12px rgba(0,0,0,.5)}
+.menu button{background:none;border:0;text-align:left;padding:10px 12px;border-radius:8px;cursor:pointer}
+.menu button:hover{background:var(--accent-soft)}
+.vacio{text-align:center;padding:40px 16px;display:grid;gap:12px;justify-items:center}
+/* asistente */
+.pasos{display:grid;gap:8px}
+.pasos .t{display:flex;justify-content:space-between;font-size:.85rem;color:var(--muted)}
+.field{display:grid;gap:6px;min-width:0}
+.field label{font-weight:600;font-size:.92rem}
+.field .hint{font-size:.8rem;color:var(--muted)}
+.field .err{font-size:.82rem;color:var(--bad)}
+.in-txt{width:100%;min-height:48px;padding:10px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);}
+textarea.in-txt{min-height:96px;resize:vertical}
+.in-txt:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 3px var(--accent-soft)}
+.in-txt.bad{border-color:var(--bad)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:420px){.grid2{grid-template-columns:1fr}}
+.sesion{border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:12px;background:var(--surface)}
+.opciones{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.opcion{border:1.5px solid var(--line);border-radius:var(--r);padding:16px;background:var(--surface);cursor:pointer;text-align:left;display:grid;gap:6px;align-content:start}
+.opcion svg{width:26px;height:26px;color:var(--accent)}
+.opcion[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.opcion strong{font-size:1rem}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:38px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--surface);cursor:pointer;font-weight:500;font-size:.9rem}
+.chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);border-color:transparent}
+.check{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line)}
+.check:last-child{border-bottom:0}
+.check input{width:22px;height:22px;margin-top:2px;accent-color:var(--accent);flex:none}
+.check .tx{display:grid;gap:2px;min-width:0}
+.check.off{opacity:.55}
+.check .why{font-size:.8rem;color:var(--warn)}
+.drop{border:1.5px dashed var(--line);border-radius:var(--r);padding:14px;display:grid;gap:12px;background:var(--surface)}
+.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.thumb{position:relative;aspect-ratio:4/5;border-radius:10px;overflow:hidden;background:var(--surface-2);max-width:100%}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb .x{position:absolute;top:4px;right:4px;width:26px;height:26px;border-radius:50%;border:0;background:rgba(5,10,25,.7);color:#fff;cursor:pointer}
+.thumb .tag{position:absolute;left:4px;bottom:4px;font-size:.66rem;padding:1px 6px;border-radius:6px;background:rgba(5,10,25,.7);color:#fff}
+.ph{width:100%;height:100%;display:grid;place-items:center;font-family:var(--f-display);font-weight:800;font-size:1.3rem;color:rgba(255,255,255,.9)}
+.add-tile{aspect-ratio:4/5;border-radius:10px;border:1.5px dashed var(--line);display:grid;place-items:center;cursor:pointer;color:var(--muted);font-size:.8rem;text-align:center;padding:6px;background:none}
+.ia-box{border:1px solid var(--accent);border-radius:var(--r);padding:14px;display:grid;gap:12px;background:var(--accent-soft)}
+.ia-res .thumb{outline:2px solid transparent}
+.ia-res .thumb.usada{outline-color:var(--ok)}
+.ia-acc{display:flex;gap:4px;position:absolute;left:4px;right:4px;bottom:4px}
+.ia-acc button{flex:1;font-size:.7rem;padding:4px 0;border-radius:6px;border:0;cursor:pointer;font-weight:600}
+.ia-acc .u{background:var(--ok);color:#04150C}.ia-acc .d{background:rgba(5,10,25,.75);color:#fff}
+details.av{border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;background:var(--surface)}
+details.av summary{cursor:pointer;font-weight:600}
+details.av[open] summary{margin-bottom:12px}
+.plan{display:grid;grid-template-columns:1.4fr .8fr auto;gap:8px;align-items:end}
+@media (max-width:480px){.plan{grid-template-columns:1fr 1fr}.plan .full{grid-column:1/-1}}
+.bottom{position:fixed;left:0;right:0;bottom:0;z-index:20;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(10px);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.bottom .in{max-width:620px;margin:0 auto;display:flex;gap:10px}
+.bottom .in .btn{flex:1}
+.resumen dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin:0;font-size:.9rem}
+.resumen dt{color:var(--muted)}.resumen dd{margin:0;min-width:0}
+.costo{font-size:.85rem;color:var(--muted);text-align:center}
+/* progreso */
+.etapas{display:grid;gap:12px;list-style:none;padding:0;margin:0}
+.etapas li{display:flex;gap:12px;align-items:center;color:var(--muted)}
+.etapas li .dot{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none;font-size:.75rem}
+.etapas li.hecha{color:var(--fg)}.etapas li.hecha .dot{background:var(--ok);border-color:var(--ok);color:#04150C}
+.etapas li.ahora{color:var(--fg);font-weight:600}.etapas li.ahora .dot{border-color:var(--accent);border-top-color:transparent;animation:gira 1s linear infinite}
+@keyframes gira{to{transform:rotate(360deg)}}
+/* resultado */
+.res{display:grid;gap:18px}
+@media (min-width:1000px){.wrap.ancho{max-width:1480px}.res{grid-template-columns:minmax(0,1fr) 300px;align-items:start}}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px}
+.tab{min-height:40px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;white-space:nowrap;font-weight:600;font-size:.9rem}
+.tab[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:transparent}
+.marco{margin:0 auto;width:min(410px,100%);height:min(864px,calc(100vh - 150px));min-height:620px;border-radius:38px;border:10px solid #0A0E18;background:var(--pv-bg);box-shadow:0 30px 60px -30px rgba(0,0,0,.6),0 0 0 1px var(--line);overflow:hidden;position:relative}
+.marco.esc{width:100%;max-width:none;height:max(640px,calc(100vh - 190px));border-radius:14px;border-width:8px}
+.marco .pant{height:100%;overflow-y:auto;container-type:inline-size;color:var(--pv-fg);font-family:var(--f-body)}
+.aviso{display:flex;gap:10px;font-size:.88rem;align-items:flex-start}
+.aviso i{width:8px;height:8px;border-radius:50%;background:var(--warn);margin-top:7px;flex:none}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;font-size:.9rem;z-index:50;max-width:calc(100% - 32px);box-shadow:0 12px 30px -10px rgba(0,0,0,.5)}
+/* vista previa de la landing generada (look propio del evento, igual en ambos temas) */
+.pv{background:var(--pv-bg);color:var(--pv-fg);min-height:100%}
+.pv-sec{padding:28px 20px;display:grid;gap:12px;border-bottom:1px solid var(--pv-line)}
+.pv-hero{padding:34px 20px 30px;background:radial-gradient(120% 70% at 50% 0%,color-mix(in srgb,var(--pv-accent) 32%,transparent),transparent 70%);text-align:center;display:grid;gap:12px;justify-items:center}
+.pv-eb{font-size:.62rem;letter-spacing:.3em;text-transform:uppercase;color:var(--pv-accent)}
+.pv-h{font-family:var(--f-display);font-weight:800;font-stretch:112%;font-size:2.1rem;line-height:.95;text-transform:uppercase;letter-spacing:-.01em}
+.pv-h em{font-style:normal;color:transparent;-webkit-text-stroke:1.2px var(--pv-accent)}
+.pv-h2{font-family:var(--f-display);font-weight:800;font-size:1.35rem;line-height:1.05}
+.pv-p{color:var(--pv-muted);font-size:.86rem}
+.pv-pills{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.pv-pill{font-size:.66rem;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--pv-line);border-radius:99px;padding:4px 10px}
+.pv-btn{display:inline-flex;justify-content:center;align-items:center;min-height:44px;padding:0 22px;border-radius:99px;background:var(--pv-accent);color:var(--pv-ink);font-weight:700;font-size:.78rem;letter-spacing:.1em;text-transform:uppercase;border:0;cursor:pointer;box-shadow:0 8px 26px -8px var(--pv-accent)}
+.pv-card{background:var(--pv-card);border:1px solid var(--pv-line);border-radius:16px;padding:14px;display:grid;gap:6px}
+.pv-li{display:flex;gap:10px;font-size:.86rem}.pv-li b{color:var(--pv-accent)}
+.pv-img{border-radius:16px;aspect-ratio:4/3;background:linear-gradient(135deg,color-mix(in srgb,var(--pv-accent) 50%,#0A1430),#0A1430);display:grid;align-items:end;padding:10px;font-size:.62rem;letter-spacing:.2em;text-transform:uppercase}
+.pv-q{display:grid;gap:10px}
+.pv-cards,.pv-duo{display:grid;gap:12px}
+.pv-qwrap{width:100%;max-width:640px;margin-inline:auto}
+@container (min-width:720px){
+  .pv-hero{padding:96px 8% 84px;gap:18px}
+  .pv-h{font-size:clamp(3rem,6.4cqi,5.6rem)}
+  .pv-p{font-size:1.02rem;max-width:62ch}
+  .pv-hero .pv-p{margin-inline:auto}
+  .pv-sec{padding:68px 8%;gap:18px}
+  .pv-h2{font-size:clamp(1.8rem,3.4cqi,2.9rem)}
+  .pv-cards{grid-template-columns:repeat(3,1fr);gap:16px}
+  .pv-duo{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:40px;align-items:center}
+  .pv-duo .pv-img{max-width:440px}
+  .pv-li{font-size:1rem}
+  .pv-pill{font-size:.74rem;padding:6px 14px}
+  .pv-btn{min-height:54px;font-size:.86rem;padding:0 34px}
+  #pv-form > *{max-width:520px}
+  .pv-sec > .pv-img{max-width:820px}
+}
+.pv-in{min-height:44px;border-radius:12px;border:1px solid var(--pv-line);background:var(--pv-card);color:var(--pv-fg);padding:0 12px;width:100%}
+.pv-op{display:flex;gap:10px;align-items:center;border:1px solid var(--pv-line);border-radius:12px;padding:10px 12px;font-size:.86rem;cursor:pointer;background:var(--pv-card)}
+.pv-op input{accent-color:var(--pv-accent)}
+.pv-bar{height:5px;border-radius:99px;background:var(--pv-line);overflow:hidden}.pv-bar b{display:block;height:100%;background:var(--pv-accent)}
+/* editor */
+.q{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:10px;background:var(--surface-2)}
+.q-top{display:flex;gap:8px;align-items:center}
+.q-top .tipo{font-size:.75rem;color:var(--muted);white-space:nowrap}
+.mini{width:34px;height:34px;border-radius:9px;border:1px solid var(--line);background:var(--surface);cursor:pointer;display:grid;place-items:center;flex:none}
+.op-row{display:flex;gap:8px;align-items:center}
+.op-row .in-txt{min-height:40px}
+.sw{display:inline-flex;gap:6px;align-items:center;font-size:.78rem;white-space:nowrap;color:var(--muted);cursor:pointer}
+.sw input{accent-color:var(--bad)}
+.toggle{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.toggle:last-child{border-bottom:0}
+.toggle input{width:44px;height:24px;accent-color:var(--accent)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<header class="topbar"><div class="in">
+  <button class="marca" data-a="inicio" style="background:none;border:0;cursor:pointer;color:inherit" aria-label="Ir a Mis eventos"><i></i>Renaser · Eventos</button>
+  <span class="sp"></span>
+  <span class="proto">Prototipo</span>
+  <button class="icon-btn" data-a="marca" aria-label="Marca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</div></header>
+<main id="app"></main>
+<div id="toast" class="toast" hidden role="status"></div>
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+const leer = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } };
+const ICO = {
+  form: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+  pasos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 14h8"/><circle cx="7" cy="6.5" r=".6" fill="currentColor"/></svg>',
+  gratis: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12v8H4v-8M2 7h20v5H2zM12 22V7M12 7S10 2 7 3s-1 4 5 4M12 7s2-5 5-4 1 4-5 4"/></svg>',
+  filtro: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>',
+  pago: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
+  chispa: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zM19 14l.9 2.1L22 17l-2.1.9L19 20l-.9-2.1L16 17l2.1-.9zM5 15l.7 1.6 1.6.7-1.6.7L5 19.6l-.7-1.6-1.6-.7 1.6-.7z"/></svg>',
+  arriba: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 15l6-6 6 6"/></svg>',
+  abajo: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>',
+  borrar: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>',
+  bajar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+  mas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>',
+  puntos: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>'
+};
+
+/* ---------- Datos de ejemplo ---------- */
+const PONENTES = [
+  { id: 'kelin', nombre: 'Kelin Merma', cargo: 'Consultora empresarial · Arquitecta de empresarios y creadores', ini: 'KM', tono: '#3B5BDB' },
+  { id: 'darren', nombre: 'Darren Supa', cargo: 'El Alquimista', ini: 'DS', tono: '#8A5A1F' }
+];
+const op = (t, d) => ({ t, d: !!d });
+const PLANTILLAS = {
+  alto: { nombre: 'Como el de Alto Rendimiento', pasos: [
+    { t: 'Tus datos', q: [ { k: 'nombre', l: 'Nombre completo' }, { k: 'email', l: 'Correo' }, { k: 'whatsapp', l: 'Tu número de WhatsApp' },
+      { k: 'una', l: '¿Cómo te enteraste del evento?', o: [op('Por un anuncio'), op('Me lo recomendó alguien'), op('Por redes sociales')] } ] },
+    { t: 'Lo que construiste', q: [ { k: 'varias', l: '¿Qué has construido hasta hoy?', o: [op('Un negocio'), op('Una carrera profesional'), op('Un equipo'), op('Patrimonio o inversiones'), op('Otro')] } ] },
+    { t: 'Lo que quieres multiplicar', q: [ { k: 'una', l: '¿Qué quieres multiplicar primero?', o: [op('Ingresos'), op('Rentabilidad'), op('Tiempo y libertad'), op('Relaciones'), op('Propósito')] } ] },
+    { t: 'Lo que ya probaste', q: [ { k: 'varias', l: '¿Qué soluciones probaste antes?', o: [op('Terapia'), op('Coaching'), op('Mentoría empresarial'), op('Cursos o libros'), op('Ninguna')] } ] },
+    { t: 'Resultados', q: [ { k: 'una', l: '¿Qué resultado obtuviste?', o: [op('Resultados duraderos'), op('Mejoré, pero volví a los mismos patrones'), op('Aprendí, pero no logré aplicarlo'), op('Todavía busco una solución')] } ] },
+    { t: 'Tu limitación', q: [ { k: 'largo', l: '¿Qué sientes que hoy te limita?' } ] },
+    { t: 'Inversión', q: [ { k: 'una', l: '¿Estás dispuesto a invertir en ti?', o: [op('Sí, quiero estar al 1000%'), op('Sí, pero depende de la inversión'), op('No, por ahora no busco invertir')] } ] },
+    { t: 'Compromiso', q: [ { k: 'una', l: '¿Autorizas el uso de tu imagen?', o: [op('Sí, autorizo el uso de mi imagen, voz y participación'), op('No autorizo, por lo tanto no asistiré', 1)] },
+      { k: 'una', l: '¿Te comprometes a asistir?', o: [op('Sí, me comprometo. Ahí estaré'), op('Aún no estoy seguro/a, prefiero dejar mi lugar', 1)] } ] }
+  ] },
+  alquimia: { nombre: 'Como el de Alquimia', pasos: [
+    { t: 'Inicio', q: [ { k: 'una', l: '¿Sientes que esta experiencia es para ti?', o: [op('Sí, completamente'), op('No, todavía siento que esto no es para mí', 1)] } ] },
+    { t: 'Tus datos', q: [ { k: 'nombre', l: '¿Cuál es tu nombre completo?' }, { k: 'whatsapp', l: 'Ingresa tu número de WhatsApp' } ] },
+    { t: 'Tu situación', q: [ { k: 'una', l: '¿A qué te dedicas hoy?', o: [op('Tengo una empresa establecida'), op('Tengo un emprendimiento'), op('Trabajo como empleado/a o profesional'), op('Estoy estudiando'), op('Otro')] } ] },
+    { t: 'Lo que buscas', q: [ { k: 'largo', l: '¿Qué te gustaría transformar con esta experiencia?' } ] },
+    { t: 'Compromiso', q: [ { k: 'una', l: '¿Autorizas el uso de tu imagen?', o: [op('Sí, autorizo'), op('No autorizo, por lo tanto desisto de asistir', 1)] },
+      { k: 'una', l: '¿Estás seguro/a de asistir?', o: [op('Estoy 100% seguro y comprometido(a)'), op('No, estoy en duda', 1)] },
+      { k: 'clave', l: 'Escribe CONTESTARÉ', w: 'CONTESTARÉ' } ] }
+  ] }
+};
+const TIPOS = { nombre: 'Nombre', email: 'Correo', whatsapp: 'WhatsApp', corto: 'Texto corto', largo: 'Texto largo', una: 'Elegir una', varias: 'Elegir varias', sesion: 'Elegir fecha', casilla: 'Casilla de autorización', clave: 'Palabra de confirmación' };
+const SECCIONES = [
+  { id: 'portada', n: 'Portada', d: 'Siempre va', fija: 1 },
+  { id: 'problema', n: 'El problema', d: 'El dolor que resuelve el evento' },
+  { id: 'para_quien', n: 'Para quién es', d: '"Es para ti si… / No es para ti si…"' },
+  { id: 'metodo', n: 'Qué vas a vivir', d: 'Los pasos o beneficios' },
+  { id: 'ponentes', n: 'Quién lo dirige', d: 'El ponente, con su foto' },
+  { id: 'galeria', n: 'Galería', d: 'Fotos de eventos pasados', req: 'galeria' },
+  { id: 'video', n: 'Video', d: 'El video principal', req: 'video' },
+  { id: 'cifras', n: 'Cifras', d: '"+12 años…", solo si están aprobadas', req: 'cifras' },
+  { id: 'testimonios', n: 'Testimonios', d: 'Solo si están aprobados', req: 'testimonios' },
+  { id: 'planes', n: 'Entradas y precios', d: 'Abre el editor de entradas' },
+  { id: 'ubicacion', n: 'Ubicación', d: 'Con mapa' },
+  { id: 'preguntas', n: 'Preguntas frecuentes', d: '' },
+  { id: 'whatsapp', n: 'Botón de WhatsApp flotante', d: '' },
+  { id: 'cuenta', n: 'Cuenta regresiva', d: '' },
+  { id: 'registro', n: 'Registro', d: 'Siempre va', fija: 1 }
+];
+const TEMAS = ['#4FB3FF', '#C9A44C', '#B5F78C', '#FF8A5C'];
+const ETAPAS = ['Revisando tus fotos', 'Mirando tus referencias', 'Diseñando la landing', 'Diseñando el cuestionario', 'Revisando que todo funcione', 'Preparando el HTML'];
+
+function nuevoBorrador() {
+  return { nombre: '', sesiones: [{ fecha: '', hora: '', registro: '', ciudad: 'Arequipa', lugar: '', direccion: '' }],
+    acceso: 'gratis', filtro: true, cupos: '', ponentes: ['kelin'], registro: 'corto', corta: false, plantilla: 'alto',
+    cuestionario: JSON.parse(JSON.stringify(PLANTILLAS.alto.pasos)),
+    refs: [], ref: '', indicaciones: '', secciones: Object.fromEntries(SECCIONES.map(s => [s.id, !['planes'].includes(s.id)])),
+    planes: [{ nombre: 'Entrada General', precio: '', link: '' }], grupo: '', pixel: '1556298582507183', prefijo: '', url: '' };
+}
+const BASE = {
+  vista: 'inicio', paso: 1, errores: {},
+  eventos: [
+    { id: 'e1', nombre: 'Alquimia para Crear Riqueza', fecha: '2026-11-14', ciudad: 'Arequipa', estado: 'listo', tema: 0, version: 1 },
+    { id: 'e2', nombre: 'Sistema de Alto Rendimiento', fecha: '2026-12-05', ciudad: 'Cusco', estado: 'disenando', avance: 60, tema: 2, version: 1 }
+  ],
+  b: nuevoBorrador(), actual: 'e1', tab: 'landing', escritorio: false, verAnterior: false,
+  marca: {
+    ia: { kelin: true, darren: false },
+    cifras: [{ v: '+12', e: 'años de experiencia', ok: false }, { v: '+30 000', e: 'personas transformadas', ok: false }],
+    testimonios: [{ n: 'Asistente de Alquimia', t: 'Vine desde lejos y valió la pena. Siento que renací.', ok: false }],
+    whatsapp: '51 9XX XXX XXX', instagram: '@escuelarenaser'
+  }
+};
+let S = Object.assign(JSON.parse(JSON.stringify(BASE)), leer('rn-panel', {}));
+S.menu = null; S.ia = null; S.creando = null; S.cambios = false;
+[S.b, ...S.eventos.map(e => e.datos || {})].forEach(d => { if (d.acceso === 'postulacion') { d.acceso = 'gratis'; d.filtro = true; } if (d.filtro === undefined) d.filtro = true; });
+// Las fotos viven solo en memoria: no se guardan en el navegador.
+const FOTOS = { kelin: [{ demo: 1 }, { demo: 1 }], darren: [], grupales: [], videos: [], ia: [] };
+const persistir = () => { const { menu, ia, creando, cambios, ...resto } = S; guardar('rn-panel', resto); };
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => (t.hidden = true), 2600);
+}
+const fechaLarga = f => { if (!f) return 'Fecha por definir'; const d = new Date(f + 'T12:00:00'); return d.toLocaleDateString('es-PE', { weekday: 'long', day: 'numeric', month: 'long' }); };
+const fechaCorta = f => { if (!f) return 'Sin fecha'; const d = new Date(f + 'T12:00:00'); return d.toLocaleDateString('es-PE', { weekday: 'short', day: 'numeric', month: 'short' }); };
+const disponible = req => {
+  if (!req) return [true];
+  if (req === 'cifras') return S.marca.cifras.some(c => c.ok) ? [true] : [false, 'No hay cifras aprobadas. Apruébalas en Marca.'];
+  if (req === 'testimonios') return S.marca.testimonios.some(c => c.ok) ? [true] : [false, 'No hay testimonios aprobados. Apruébalos en Marca.'];
+  if (req === 'galeria') return FOTOS.grupales.length >= 3 ? [true] : [false, 'Sube al menos 3 fotos del público en el paso 3.'];
+  if (req === 'video') return FOTOS.videos.length ? [true] : [false, 'Agrega un video o un link de Vimeo en el paso 3.'];
+  return [true];
+};
+
+/* ---------- Mis eventos ---------- */
+function vInicio() {
+  const evs = S.eventos;
+  const est = e => e.estado === 'listo' ? '<span class="estado e-listo"><i></i>Listo</span>'
+    : e.estado === 'disenando' ? `<span class="estado e-dis"><i></i>Diseñando… ${e.avance || 0}%</span>`
+    : e.estado === 'fallo' ? '<span class="estado e-mal"><i></i>Algo falló</span>' : '<span class="estado e-bor"><i></i>Borrador</span>';
+  const card = e => `<article class="card ev">
+    <div class="ev-top"><div style="display:grid;gap:4px;min-width:0"><h3>${esc(e.nombre)}</h3>
+      <p class="muted small">${esc(fechaCorta(e.fecha))} · ${esc(e.ciudad)}</p></div>
+      <button class="icon-btn" data-a="menu" data-id="${e.id}" aria-label="Más acciones" aria-expanded="${S.menu === e.id}">${ICO.puntos}</button></div>
+    ${est(e)}
+    ${e.estado === 'disenando' ? `<div class="barra"><b style="width:${e.avance || 0}%"></b></div>` : ''}
+    ${e.estado === 'listo' ? `<div class="row"><button class="btn" data-a="ver" data-id="${e.id}">Ver páginas</button><button class="btn" data-a="descargar" data-id="${e.id}">${ICO.bajar}Descargar</button></div>` : ''}
+    ${S.menu === e.id ? menu(e) : ''}
+  </article>`;
+  return `<div class="wrap">
+    <div style="display:grid;gap:6px"><p class="eyebrow">Mis eventos</p><h1>Crea las páginas de tu próximo evento</h1>
+      <p class="muted">Llenas los datos, la IA diseña la landing y el cuestionario, y descargas el HTML.</p></div>
+    <button class="btn btn-primary btn-big" data-a="nuevo">${ICO.mas}Nuevo evento</button>
+    ${evs.length ? evs.map(card).join('') : `<div class="card vacio"><h2>Todavía no hay eventos</h2><p class="muted">Empieza por el primero: solo necesitas el nombre, la fecha y el lugar.</p><button class="btn btn-primary" data-a="nuevo">Crear mi primer evento</button></div>`}
+  </div>`;
+}
+function menu(e) {
+  if (S.menu === e.id && S.confirmar) return `<div class="menu" role="menu"><p class="small" style="padding:8px 12px">¿Borrar "${esc(e.nombre)}"? No se puede deshacer.</p>
+    <button class="btn-danger" data-a="borrar-si" data-id="${e.id}">Sí, borrar</button><button data-a="menu-cerrar">Cancelar</button></div>`;
+  return `<div class="menu" role="menu">
+    <button data-a="cambios-ev" data-id="${e.id}">Pedir cambios</button>
+    <button data-a="duplicar" data-id="${e.id}">Duplicar</button>
+    <button data-a="editor-ev" data-id="${e.id}">Editar preguntas</button>
+    <button class="btn-danger" data-a="borrar" data-id="${e.id}">Borrar</button></div>`;
+}
+/* ---------- Asistente ---------- */
+const TITULOS = ['El evento', 'Las páginas', 'Fotos y estilo', 'Secciones'];
+const campo = (id, label, val, opt = {}) => `<div class="field"><label for="${id}">${label}${opt.op ? ' <span class="muted small">(opcional)</span>' : ''}</label>
+  ${opt.area ? `<textarea class="in-txt" id="${id}" data-b="${opt.b || id}" placeholder="${esc(opt.ph || '')}">${esc(val)}</textarea>`
+  : `<input class="in-txt${S.errores[opt.b || id] ? ' bad' : ''}" id="${id}" data-b="${opt.b || id}" type="${opt.type || 'text'}" value="${esc(val)}" placeholder="${esc(opt.ph || '')}" ${opt.im ? `inputmode="${opt.im}"` : ''}>`}
+  ${S.errores[opt.b || id] ? `<p class="err">${S.errores[opt.b || id]}</p>` : opt.hint ? `<p class="hint">${opt.hint}</p>` : ''}</div>`;
+
+function vAsistente() {
+  const p = S.paso, b = S.b;
+  const cuerpo = [null, paso1, paso2, paso3, paso4, resumen][p](b);
+  const cab = p <= 4 ? `<div class="pasos"><div class="t"><span>Paso ${p} de 4</span><span>${TITULOS[p - 1]}</span></div><div class="barra"><b style="width:${p * 25}%"></b></div></div>` : '';
+  const pie = p <= 4
+    ? `<div class="bottom"><div class="in"><button class="btn" data-a="atras">${p === 1 ? 'Cancelar' : 'Atrás'}</button><button class="btn btn-primary" data-a="siguiente">${p === 4 ? 'Revisar' : 'Siguiente'}</button></div></div>`
+    : `<div class="bottom"><div class="in"><button class="btn" data-a="atras">Atrás</button><button class="btn btn-primary" data-a="crear">Crear páginas</button></div></div>`;
+  return `<div class="wrap">${cab}${cuerpo}</div>${pie}`;
+}
+
+function paso1(b) {
+  const ses = b.sesiones.map((s, i) => `<div class="sesion">
+    ${b.sesiones.length > 1 ? `<div class="row" style="justify-content:space-between"><strong>Fecha ${i + 1}</strong><button class="btn-link btn-danger" data-a="quitar-sesion" data-i="${i}">Quitar</button></div>` : ''}
+    <div class="grid2">${campo('f' + i, 'Fecha', s.fecha, { type: 'date', b: `s.${i}.fecha` })}${campo('h' + i, 'Hora de inicio', s.hora, { type: 'time', b: `s.${i}.hora` })}</div>
+    <div class="grid2">${campo('c' + i, 'Ciudad', s.ciudad, { b: `s.${i}.ciudad` })}${campo('r' + i, 'Hora de registro', s.registro, { type: 'time', b: `s.${i}.registro`, op: 1 })}</div>
+    ${campo('l' + i, 'Lugar', s.lugar, { b: `s.${i}.lugar`, ph: 'Teatro Fénix' })}
+    ${campo('d' + i, 'Dirección', s.direccion, { b: `s.${i}.direccion`, op: 1 })}</div>`).join('');
+  const acc = [['gratis', 'Gratis', 'No pagan entrada. En el paso 2 eliges si se registran directo o pasan un filtro.', ICO.gratis],
+    ['pago', 'De pago', 'Compran su entrada (General, VIP…) con el link de Niubiz.', ICO.pago]];
+  return `<h1>¿De qué evento se trata?</h1>
+    ${campo('nombre', 'Nombre del evento', b.nombre, { ph: 'Alquimia para Crear Riqueza' })}
+    ${ses}
+    <button class="btn" data-a="agregar-sesion">${ICO.mas}Agregar otra fecha o ciudad</button>
+    <div class="field"><label>Acceso</label><div class="opciones">${acc.map(([v, t, d, ic]) =>
+      `<button class="opcion" data-a="acceso" data-v="${v}" aria-pressed="${b.acceso === v}">${ic}<strong>${t}</strong><span class="muted small">${d}</span></button>`).join('')}</div></div>
+    ${campo('cupos', 'Cupos', b.cupos, { op: 1, im: 'numeric', ph: '30' })}
+    <div class="field"><label>Quién lo dirige</label><div class="chips">${PONENTES.map(x =>
+      `<button class="chip" data-a="ponente" data-v="${x.id}" aria-pressed="${b.ponentes.includes(x.id)}">${x.nombre}</button>`).join('')}</div></div>`;
+}
+
+function resumenPreguntas(pasos) {
+  return `<div class="card" style="gap:8px"><div class="row" style="justify-content:space-between"><strong>${pasos.length} pasos · ${pasos.reduce((n, p) => n + p.q.length, 0)} preguntas</strong>
+    <button class="btn-link" data-a="editor">Editar preguntas</button></div>
+    <ol class="small muted" style="margin:0;padding-left:18px;display:grid;gap:2px">${pasos.map(p => `<li>${esc(p.t)}</li>`).join('')}</ol>
+    <p class="hint small muted">No hace falta tocarlo: ya viene listo.</p></div>`;
+}
+function paso2(b) {
+  const pl = [['alto', 'Como el de Alto Rendimiento'], ['alquimia', 'Como el de Alquimia'], ['ia', 'Que la IA lo arme'], ['copiar', 'Copiar el de otro evento']];
+  return `<h1>¿Cómo se registra la gente?</h1>
+    <div class="opciones">
+      <button class="opcion" data-a="registro" data-v="corto" aria-pressed="${b.registro === 'corto'}">${ICO.form}<strong>Formulario corto en la landing</strong><span class="muted small">Nombre y WhatsApp, sin salir de la página.</span></button>
+      <button class="opcion" data-a="registro" data-v="cuestionario" aria-pressed="${b.registro === 'cuestionario'}">${ICO.pasos}<strong>Cuestionario en una página aparte</strong><span class="muted small">Por pasos. Sirve de filtro.</span></button>
+    </div>
+    ${b.registro === 'cuestionario' ? `<div class="card" style="gap:0;padding-block:4px"><label class="check" style="border:0"><input type="checkbox" data-b="filtro" ${b.filtro ? 'checked' : ''}><span class="tx"><strong>Usarlo como filtro: ustedes eligen quién entra</strong>
+      <span class="muted small">${b.filtro ? 'Las respuestas marcadas con "Descarta" dejan fuera a la persona. En la landing sale "Libre acceso por postulación".' : 'Solo para conocerlos: entra todo el que lo llene.'}</span></span></label></div>` : ''}
+    <label class="check" style="border:0"><input type="checkbox" data-b="corta" ${b.corta ? 'checked' : ''}><span class="tx"><strong>Hacer también una versión corta de la landing</strong><span class="muted small">Va directo al registro. Útil para probar dos anuncios.</span></span></label>
+    ${b.registro === 'cuestionario' ? `<div class="field"><label>¿De dónde parten las preguntas?</label><div class="chips">${pl.map(([v, t]) =>
+      `<button class="chip" data-a="plantilla" data-v="${v}" aria-pressed="${b.plantilla === v}">${t}</button>`).join('')}</div></div>
+      ${S.armando ? '<div class="card"><p>La IA está armando las preguntas…</p><div class="barra"><b style="width:70%"></b></div></div>' : resumenPreguntas(b.cuestionario)}` : ''}`;
+}
+
+const placeholder = (ini, tono) => `<div class="ph" style="background:linear-gradient(160deg,${tono},#0A1226)">${ini}</div>`;
+function tiras(clave, etiqueta) {
+  const lista = FOTOS[clave] || [];
+  const p = PONENTES.find(x => x.id === clave);
+  return `<div class="drop" data-drop="${clave}"><div class="row" style="justify-content:space-between"><strong>${etiqueta}</strong><span class="muted small">${lista.length} ${lista.length === 1 ? 'archivo' : 'archivos'}</span></div>
+    <div class="thumbs">${lista.map((f, i) => `<div class="thumb">${f.demo ? placeholder(p ? p.ini : '··', p ? p.tono : '#2B4A7A') : f.video ? `<div class="ph" style="background:#1E2A4A;font-size:.8rem">Video</div>` : `<img src="${f.src}" alt="${esc(f.nombre || 'Foto subida')}">`}
+      ${f.ia ? '<span class="tag">IA</span>' : f.demo ? '<span class="tag">De la marca</span>' : ''}<button class="x" data-a="quitar-foto" data-k="${clave}" data-i="${i}" aria-label="Quitar">×</button></div>`).join('')}
+      <label class="add-tile">+ Agregar<input type="file" hidden multiple accept="${clave === 'videos' ? 'video/mp4' : 'image/*'}" data-file="${clave}"></label></div>
+    ${p ? `<button class="btn" data-a="ia-abrir" data-v="${clave}" style="justify-self:start">${ICO.chispa}Crear más fotos con IA</button>${S.ia && S.ia.p === clave ? cajaIA(p) : ''}` : ''}
+    ${clave === 'videos' ? `<div class="row"><input class="in-txt" id="vimeo" style="flex:1;min-width:0" placeholder="O pega un link de Vimeo"><button class="btn" data-a="vimeo">Agregar</button></div>` : ''}</div>`;
+}
+function cajaIA(p) {
+  const ia = S.ia, permitido = S.marca.ia[p.id];
+  if (!permitido) return `<div class="ia-box"><p><strong>${p.nombre} no autorizó fotos con IA.</strong></p><p class="small muted">Se activa en Marca, cuando dé su permiso.</p></div>`;
+  const cambios = ['Ropa', 'Pose', 'Fondo', 'Encuadre'];
+  return `<div class="ia-box">
+    <p class="small">Se crean 4 retratos de ${p.nombre.split(' ')[0]} a partir de sus fotos reales. Su cara no cambia.</p>
+    <div class="chips">${cambios.map(c => `<button class="chip" data-a="ia-chip" data-v="${c}" aria-pressed="${ia.chips.includes(c)}">${c}</button>`).join('')}</div>
+    <input class="in-txt" id="ia-txt" placeholder="Algo más (opcional): blazer claro, con micrófono…" value="${esc(ia.txt)}">
+    <label class="check" style="border:0;padding:0"><input type="checkbox" data-a="ia-ok" ${ia.ok ? 'checked' : ''}><span class="tx small">${p.nombre} aprobó que se creen fotos suyas con IA</span></label>
+    ${ia.estado === 'creando' ? '<p class="small">Creando 4 fotos… (unos 40 s en el panel real)</p><div class="barra"><b style="width:55%"></b></div>'
+      : ia.res ? `<div class="thumbs ia-res">${ia.res.map((r, i) => `<div class="thumb ${r === 'usada' ? 'usada' : ''}">${placeholder(p.ini, ['#4F46E5', '#0E7490', '#9D174D', '#7C5A10'][i])}<span class="tag" style="top:4px;bottom:auto">Ejemplo</span>
+        ${r === 'nueva' ? `<div class="ia-acc"><button class="u" data-a="ia-usar" data-i="${i}">Usar</button><button class="d" data-a="ia-descartar" data-i="${i}">Descartar</button></div>` : ''}</div>`).join('')}</div>`
+      : `<button class="btn btn-primary" data-a="ia-crear" ${ia.ok ? '' : 'disabled style="opacity:.5;cursor:not-allowed"'}>Crear 4 fotos · ≈ 0,33 USD</button>`}
+  </div>`;
+}
+function paso3(b) {
+  const sug = ['más sobrio', 'más energía', 'más premium', 'menos texto', 'colores claros'];
+  return `<h1>Fotos y estilo</h1><p class="muted">Todo es opcional. Sin nada, la IA usa las fotos de la marca y el estilo de Renaser.</p>
+    ${b.ponentes.map(id => tiras(id, 'Fotos de ' + PONENTES.find(x => x.id === id).nombre)).join('')}
+    ${tiras('grupales', 'Fotos del público / de eventos')}
+    ${tiras('videos', 'Videos')}
+    <div class="field"><label for="ref">¿Alguna página que te guste? <span class="muted small">(opcional)</span></label>
+      <div class="row"><input class="in-txt" id="ref" style="flex:1;min-width:0" placeholder="https://…" value="${esc(b.ref)}" data-b="ref"><button class="btn" data-a="ref">Agregar</button></div>
+      <p class="hint">Las de escuelarenaser.com sirven de base. De las demás solo se toma el estilo.</p>
+      ${b.refs.length ? `<div class="chips">${b.refs.map((r, i) => `<span class="chip" style="display:inline-flex;align-items:center;gap:8px;max-width:100%"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.replace(/^https?:\/\//, ''))}</span><button class="btn-link" data-a="quitar-ref" data-i="${i}" aria-label="Quitar">×</button></span>`).join('')}</div>` : ''}</div>
+    ${campo('ind', '¿Algo que quieras pedir?', b.indicaciones, { area: 1, b: 'indicaciones', op: 1, ph: 'Que se sienta exclusivo, con mucha foto del público…' })}
+    <div class="chips">${sug.map(s => `<button class="chip" data-a="sug" data-v="${s}">+ ${s}</button>`).join('')}</div>`;
+}
+function paso4(b) {
+  const filas = SECCIONES.map(s => {
+    const [ok, why] = disponible(s.req);
+    const on = s.fija || (ok && b.secciones[s.id]);
+    return `<label class="check ${ok ? '' : 'off'}"><input type="checkbox" data-sec="${s.id}" ${on ? 'checked' : ''} ${s.fija || !ok ? 'disabled' : ''}>
+      <span class="tx"><strong>${s.n}</strong>${s.d ? `<span class="muted small">${s.d}</span>` : ''}${!ok ? `<span class="why">${why}</span>` : ''}</span></label>`;
+  }).join('');
+  const planes = b.secciones.planes ? `<div class="card"><h3>Entradas</h3>${b.planes.map((p, i) => `<div class="plan">
+      <div class="field"><label for="pn${i}">Nombre</label><input class="in-txt" id="pn${i}" data-b="p.${i}.nombre" value="${esc(p.nombre)}"></div>
+      <div class="field"><label for="pp${i}">Precio (S/)</label><input class="in-txt" id="pp${i}" inputmode="decimal" data-b="p.${i}.precio" value="${esc(p.precio)}" placeholder="150"></div>
+      <button class="mini" data-a="quitar-plan" data-i="${i}" aria-label="Quitar entrada" style="margin-bottom:7px">${ICO.borrar}</button>
+      <div class="field full" style="grid-column:1/-1"><label for="pl${i}">Link de pago de Niubiz <span class="muted small">(opcional)</span></label><input class="in-txt" id="pl${i}" data-b="p.${i}.link" value="${esc(p.link)}" placeholder="https://pagolink.niubiz.com.pe/…"></div></div>`).join('<hr style="border:0;border-top:1px solid var(--line);width:100%">')}
+      <button class="btn" data-a="agregar-plan">${ICO.mas}Otra entrada</button></div>` : '';
+  return `<h1>¿Qué secciones lleva?</h1><p class="muted">Vienen todas marcadas. Quita las que no quieras.</p>
+    <div class="card" style="gap:0;padding-block:4px">${filas}</div>${planes}
+    ${campo('grupo', 'Después de registrarse, ¿a qué grupo de WhatsApp van?', b.grupo, { b: 'grupo', op: 1, ph: 'https://chat.whatsapp.com/…' })}
+    <details class="av"><summary>Opciones avanzadas</summary><div style="display:grid;gap:12px">
+      <div class="field"><label for="px">Pixel de Meta</label><select class="in-txt" id="px" data-b="pixel"><option value="1556298582507183" ${b.pixel === '1556298582507183' ? 'selected' : ''}>1556298582507183 (por defecto)</option><option value="778440021931735" ${b.pixel === '778440021931735' ? 'selected' : ''}>778440021931735</option></select></div>
+      ${campo('pref', 'Nombre de los eventos del Pixel', b.prefijo || sugerirPrefijo(b.nombre), { b: 'prefijo', hint: 'Se sugiere a partir del nombre del evento.' })}
+      ${campo('url', 'URL a la que se envían los registros', b.url, { b: 'url', op: 1, ph: 'https://…', hint: 'Sin URL, el formulario funciona en modo demo.' })}</div></details>`;
+}
+const sugerirPrefijo = n => (n || 'Evento').normalize('NFD').replace(/[̀-ͯ]/g, '').split(/\s+/).filter(w => w.length > 3).slice(0, 2).map(w => w[0].toUpperCase() + w.slice(1).toLowerCase()).join('_') || 'Evento';
+function resumen(b) {
+  const s = b.sesiones[0], secs = SECCIONES.filter(x => x.fija || (b.secciones[x.id] && disponible(x.req)[0])).length;
+  const fotos = Object.values(FOTOS).reduce((n, l) => n + l.length, 0);
+  const t = (paso, titulo, filas) => `<div class="card resumen"><div class="row" style="justify-content:space-between"><h3>${titulo}</h3><button class="btn-link" data-a="ir-paso" data-v="${paso}">Cambiar</button></div><dl>${filas.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('')}</dl></div>`;
+  return `<h1>Todo listo para crear</h1>
+    ${t(1, 'El evento', [['Nombre', b.nombre], ['Cuándo', b.sesiones.map(x => `${fechaLarga(x.fecha)} · ${x.hora}`).join(' / ')], ['Dónde', `${s.lugar}, ${s.ciudad}`], ['Acceso', b.acceso === 'pago' ? 'De pago' : 'Gratis'], ['Dirige', b.ponentes.map(id => PONENTES.find(x => x.id === id).nombre).join(', ')]])}
+    ${t(2, 'Las páginas', [['Registro', b.registro === 'corto' ? 'Formulario corto en la landing' : `Cuestionario de ${b.cuestionario.length} pasos · ${b.filtro ? 'con filtro' : 'sin filtro, solo para conocerlos'}`], ['Versión corta', b.corta ? 'Sí' : 'No']])}
+    ${t(3, 'Fotos y estilo', [['Archivos', `${fotos}`], ['Referencias', b.refs.length ? b.refs.length + ' links' : 'Solo la marca'], ['Pedido', b.indicaciones || '—']])}
+    ${t(4, 'Secciones', [['Incluidas', `${secs} secciones`], ['Grupo de WhatsApp', b.grupo || 'Sin definir']])}
+    <p class="costo">Costo aproximado: ≈ 3 USD · tarda unos 10 minutos</p>`;
+}
+/* ---------- Creando ---------- */
+function vCreando() {
+  const c = S.creando, e = S.eventos.find(x => x.id === c.id);
+  const etapas = ETAPAS.filter(t => e.datos.registro === 'cuestionario' || t !== 'Diseñando el cuestionario');
+  return `<div class="wrap"><p class="eyebrow">Creando páginas</p><h1>${esc(e.nombre)}</h1>
+    <div class="card"><ul class="etapas">${etapas.map((t, i) => `<li class="${i < c.etapa ? 'hecha' : i === c.etapa ? 'ahora' : ''}"><span class="dot">${i < c.etapa ? '✓' : ''}</span>${t}${i === c.etapa ? '…' : ''}</li>`).join('')}</ul></div>
+    <p class="muted small">Puedes cerrar esta pantalla: el evento sigue creándose y lo encuentras en Mis eventos.</p>
+    <button class="btn" data-a="inicio">Ir a Mis eventos</button></div>`;
+}
+
+/* ---------- Vista previa de las páginas generadas (ejemplo) ---------- */
+const DEMO = { nombre: 'Alquimia para Crear Riqueza', sesiones: [{ fecha: '2026-11-14', hora: '18:00', registro: '17:30', ciudad: 'Arequipa', lugar: 'Teatro Fénix' }],
+  ponentes: ['kelin'], registro: 'cuestionario', filtro: true, corta: true, cuestionario: PLANTILLAS.alquimia.pasos, planes: [], secciones: {}, acceso: 'gratis', cupos: '30' };
+function titular(n) { const w = (n || 'Tu evento').split(' '); if (w.length < 2) return esc(n); const u = w.pop(); return `${esc(w.join(' '))} <em>${esc(u)}</em>`; }
+function pvHero(d, corto) {
+  const s = d.sesiones[0];
+  return `<div class="pv-hero"><p class="pv-eb">Evento presencial · ${esc(s.ciudad || 'Tu ciudad')}</p>
+    <h2 class="pv-h">${titular(d.nombre)}</h2>
+    <p class="pv-p">No puedes cambiar lo que no comprendes. Transforma tu interior y el exterior cambiará.</p>
+    <div class="pv-pills"><span class="pv-pill">${esc(fechaCorta(s.fecha))}</span><span class="pv-pill">${esc(s.hora || '--:--')}</span><span class="pv-pill">${esc(s.lugar || 'Lugar')}</span></div>
+    <p class="pv-eb" style="letter-spacing:.14em">${d.acceso === 'pago' ? 'Entradas disponibles' : d.registro === 'cuestionario' && d.filtro !== false ? 'Libre acceso por postulación' : 'Entrada libre'}${d.cupos ? ` · solo ${esc(d.cupos)} cupos` : ''}</p>
+    <button class="pv-btn" data-a="pv-registro">${corto ? 'Reservar mi lugar' : 'Quiero asistir'}</button></div>`;
+}
+function pvForm() {
+  return `<div class="pv-sec" id="pv-form"><p class="pv-eb">Reserva tu lugar</p><h3 class="pv-h2">Completa tus datos</h3>
+    <input class="pv-in" placeholder="Nombre completo" aria-label="Nombre completo"><input class="pv-in" placeholder="Tu WhatsApp" inputmode="tel" aria-label="WhatsApp">
+    <label class="pv-op"><input type="checkbox"> Acepto la política de privacidad</label><button class="pv-btn" data-a="pv-enviar">Reservar mi lugar</button></div>`;
+}
+function pvLanding(d) {
+  const p = PONENTES.find(x => x.id === d.ponentes[0]) || PONENTES[0];
+  return `${pvHero(d)}
+    <div class="pv-sec"><p class="pv-eb">Una experiencia profunda</p><h3 class="pv-h2">El problema no siempre está donde crees.</h3>
+      <p class="pv-p">No está en el negocio. No está en el dinero. Está en patrones invisibles que dirigen tus decisiones.</p></div>
+    <div class="pv-sec"><p class="pv-eb">Para quién es</p><h3 class="pv-h2">Esta experiencia es para ti si…</h3>
+      <div class="pv-li"><b>+</b>Te sientes estancado y no sabes por qué.</div><div class="pv-li"><b>+</b>Has logrado cosas, pero sabes que podrías más.</div>
+      <div class="pv-li"><b>×</b>No es para ti si buscas fórmulas mágicas.</div></div>
+    <div class="pv-sec"><p class="pv-eb">Qué vas a vivir</p><div class="pv-cards">${['Ver', 'Identificar', 'Transformar'].map(t => `<div class="pv-card"><strong>${t}</strong><span class="pv-p">Qué está produciendo tus resultados actuales.</span></div>`).join('')}</div></div>
+    <div class="pv-sec"><div class="pv-duo"><div class="pv-img" style="aspect-ratio:4/5;background:linear-gradient(160deg,${p.tono},#0A1430)"><span>Foto de ${esc(p.nombre.split(' ')[0])}</span></div>
+      <div style="display:grid;gap:10px"><p class="pv-eb">Conduce la experiencia</p><h3 class="pv-h2">${esc(p.nombre)}</h3><p class="pv-p">${esc(p.cargo)}</p></div></div></div>
+    <div class="pv-sec"><p class="pv-eb">Comunidad en vivo</p><div class="pv-img"><span>Arequipa · comunidad</span></div></div>
+    ${d.registro === 'corto' ? pvForm() : `<div class="pv-sec" style="text-align:center;justify-items:center"><h3 class="pv-h2">Reserva tu lugar ahora.</h3><button class="pv-btn" data-a="pv-registro">Solicitar mi acceso</button></div>`}
+    <div class="pv-sec pv-p" style="font-size:.7rem;text-align:center">© Renaser · Política de privacidad</div>`;
+}
+function pvCorta(d) { return `${pvHero(d, 1)}<div class="pv-sec"><h3 class="pv-h2">Esta experiencia es para ti si…</h3><div class="pv-li"><b>+</b>Buscas respuestas más profundas que la motivación.</div></div>${pvForm()}`; }
+function pvCuestionario(d) {
+  const pasos = d.cuestionario, q = S.pvq, paso = pasos[q.i], s = d.sesiones[0];
+  const preg = x => {
+    if (['nombre', 'email', 'whatsapp', 'corto', 'clave'].includes(x.k)) return `<label class="pv-q"><span>${esc(x.l)}</span><input class="pv-in" ${x.k === 'whatsapp' ? 'inputmode="tel" placeholder="9XX XXX XXX"' : x.k === 'clave' ? `placeholder="${esc(x.w)}"` : ''}></label>`;
+    if (x.k === 'largo') return `<label class="pv-q"><span>${esc(x.l)}</span><textarea class="pv-in" style="min-height:80px;padding:10px 12px" placeholder="Escribe aquí…"></textarea></label>`;
+    return `<fieldset class="pv-q" style="border:0;padding:0;margin:0"><legend style="margin-bottom:8px">${esc(x.l)}</legend>${(x.o || []).map(o =>
+      `<label class="pv-op"><input type="${x.k === 'varias' ? 'checkbox' : 'radio'}" name="${esc(x.l)}" ${o.d ? 'data-desc="1"' : ''}> ${esc(o.t)}</label>`).join('')}</fieldset>`;
+  };
+  return `<div class="pv-hero" style="padding-bottom:18px"><p class="pv-eb">Registro oficial · ${esc(s.ciudad || '')}</p><h2 class="pv-h" style="font-size:1.7rem">Solicita tu acceso</h2>
+    <p class="pv-p">Este formulario no es solo un registro, es un filtro.</p></div>
+    <div class="pv-sec" style="border:0"><div class="pv-qwrap" style="display:grid;gap:12px"><div class="pv-bar"><b style="width:${((q.i + 1) / pasos.length) * 100}%"></b></div>
+      <p class="pv-eb">Paso ${q.i + 1} de ${pasos.length} · ${esc(paso.t)}</p>${paso.q.map(preg).join('')}
+      <div style="display:flex;gap:8px;justify-content:space-between">${q.i ? '<button class="pv-btn" style="background:transparent;color:var(--pv-fg);box-shadow:none;border:1px solid var(--pv-line)" data-a="pv-atras">Atrás</button>' : '<span></span>'}
+      <button class="pv-btn" data-a="pv-sig">${q.i === pasos.length - 1 ? 'Enviar' : 'Siguiente'}</button></div></div></div>`;
+}
+function pvGracias(d) {
+  if (S.pvq.nc) return `<div class="pv-hero" style="min-height:100%;align-content:center"><p class="pv-eb">Gracias por tu sinceridad</p><h2 class="pv-h2" style="font-size:1.6rem">Esta vez no es tu momento, y está bien.</h2>
+    <p class="pv-p">Guardamos tu solicitud. Si cambia algo, escríbenos y te avisamos de la próxima fecha.</p><button class="pv-btn" data-a="pv-reiniciar">Volver a empezar</button></div>`;
+  return `<div class="pv-hero" style="min-height:100%;align-content:center"><p class="pv-eb">Solicitud recibida</p><h2 class="pv-h" style="font-size:1.8rem">Felicidades. Ya casi estás <em>a bordo</em>.</h2>
+    <p class="pv-p">Solo falta un paso para recibir las indicaciones oficiales del evento.</p>
+    <button class="pv-btn" data-a="pv-grupo" style="background:#25D366">Unirme al grupo oficial</button>
+    <button class="pv-btn" style="background:transparent;color:var(--pv-fg);box-shadow:none;border:1px solid var(--pv-line)" data-a="pv-cal">Agregar a mi calendario</button>
+    <p class="pv-p" style="font-size:.75rem">Ahí recibirás la ubicación, recordatorios y confirmación de acceso.</p></div>`;
+}
+
+/* ---------- Resultado ---------- */
+function vResultado() {
+  const e = S.eventos.find(x => x.id === S.actual) || S.eventos[0];
+  const d = e.datos || DEMO;
+  const tabs = [['landing', 'Landing'], ...(d.corta ? [['corta', 'Corta']] : []), ...(d.registro === 'cuestionario' ? [['cuestionario', 'Cuestionario']] : []), ['gracias', 'Gracias']];
+  if (!tabs.some(t => t[0] === S.tab)) S.tab = 'landing';
+  const tema = S.verAnterior && e.temaAnterior != null ? e.temaAnterior : e.tema;
+  const pant = { landing: pvLanding, corta: pvCorta, cuestionario: pvCuestionario, gracias: pvGracias }[S.tab](d);
+  const quitadas = SECCIONES.filter(s => s.req && (d.secciones[s.id] !== false) && !disponible(s.req)[0]);
+  const enCambio = e.estado === 'disenando';
+  return `<div class="wrap ancho"><div style="display:grid;gap:6px"><p class="eyebrow">${enCambio ? 'Creando versión ' + (e.version + 1) + '…' : 'Listo · versión ' + e.version}</p><h1>${esc(e.nombre)}</h1>
+    <p class="muted small">${esc(fechaLarga(d.sesiones[0].fecha))} · ${esc(d.sesiones[0].ciudad)}</p></div>
+    <div class="res"><div style="display:grid;gap:12px;min-width:0">
+      <div class="row" style="justify-content:space-between"><div class="tabs" role="tablist">${tabs.map(([k, t]) => `<button class="tab" role="tab" data-a="tab" data-v="${k}" aria-selected="${S.tab === k}">${t}</button>`).join('')}</div>
+        <div class="chips"><button class="chip" data-a="disp" data-v="0" aria-pressed="${!S.escritorio}">Celular</button><button class="chip" data-a="disp" data-v="1" aria-pressed="${S.escritorio}">Escritorio</button></div></div>
+      <div class="marco ${S.escritorio ? 'esc' : ''}" id="marco"><div class="pant"><div class="pv" style="--pv-accent:${TEMAS[tema]}">${pant}</div></div></div>
+      ${e.temaAnterior != null ? `<button class="btn-link" data-a="anterior">${S.verAnterior ? 'Volver a la versión ' + e.version : 'Ver versión anterior'}</button>` : ''}
+    </div>
+    <div style="display:grid;gap:12px;align-content:start;min-width:0">
+      <button class="btn btn-primary btn-big" data-a="descargar" data-id="${e.id}">${ICO.bajar}Descargar HTML (.zip)</button>
+      <div class="row"><button class="btn" style="flex:1" data-a="cambios">Pedir cambios</button><button class="btn" style="flex:1" data-a="completa">Pantalla completa</button></div>
+      ${S.cambios ? `<div class="card"><h3>¿Qué quieres cambiar?</h3>
+        <textarea class="in-txt" id="cambio-txt" placeholder="Más foto del público arriba, el botón más grande…"></textarea>
+        <div class="chips">${['Todas', ...tabs.map(t => t[1])].map((t, i) => `<button class="chip" data-a="cambio-pag" data-v="${t}" aria-pressed="${(S.cambioPag || 'Todas') === t}">${t}</button>`).join('')}</div>
+        <button class="btn btn-primary" data-a="enviar-cambio" ${enCambio ? 'disabled' : ''}>${enCambio ? 'Aplicando cambios…' : 'Enviar'}</button></div>` : ''}
+      <div class="card"><h3>Lo que revisamos</h3>
+        <div class="aviso" style="color:var(--ok)"><i style="background:var(--ok)"></i>El Pixel y el registro funcionan de punta a punta.</div>
+        <div class="aviso" style="color:var(--ok)"><i style="background:var(--ok)"></i>Se ve bien en celular y pesa 0,9 MB.</div>
+        ${quitadas.map(s => `<div class="aviso"><i></i>Quitamos "${s.n}": ${disponible(s.req)[1].replace(/\.$/, '').replace(/^./, c => c.toLowerCase())}.</div>`).join('')}</div>
+      <p class="muted small">Prototipo: las páginas y los textos son de ejemplo.</p>
+    </div></div></div>`;
+}
+/* ---------- Editar preguntas ---------- */
+const filtroEditor = () => S.editorDe === 'b' ? S.b.filtro : ((S.eventos.find(e => e.id === S.editorDe) || {}).datos || {}).filtro !== false;
+const pasosEditor = () => S.editorDe === 'b' ? S.b.cuestionario : (S.eventos.find(e => e.id === S.editorDe) || {}).datos.cuestionario;
+function vEditor() {
+  const pasos = pasosEditor(), err = S.edErr;
+  const qcard = (x, i, j) => `<div class="q"><div class="q-top"><span class="tipo">${TIPOS[x.k]}</span><span style="flex:1"></span>
+      <button class="mini" data-a="ed-subir" data-i="${i}" data-j="${j}" aria-label="Subir">${ICO.arriba}</button><button class="mini" data-a="ed-bajar" data-i="${i}" data-j="${j}" aria-label="Bajar">${ICO.abajo}</button><button class="mini" data-a="ed-borrar" data-i="${i}" data-j="${j}" aria-label="Borrar pregunta">${ICO.borrar}</button></div>
+    <input class="in-txt" data-ed="${i}.${j}" value="${esc(x.l)}" aria-label="Texto de la pregunta">
+    ${x.o ? x.o.map((o, k) => `<div class="op-row"><input class="in-txt" style="flex:1;min-width:0" data-edo="${i}.${j}.${k}" value="${esc(o.t)}" aria-label="Opción">
+      <label class="sw" ${filtroEditor() ? '' : 'style="opacity:.45" title="Sin filtro: nadie queda fuera"'}><input type="checkbox" data-edc="${i}.${j}.${k}" ${o.d && filtroEditor() ? 'checked' : ''} ${filtroEditor() ? '' : 'disabled'}>Descarta</label><button class="mini" data-a="ed-op-borrar" data-i="${i}" data-j="${j}" data-k="${k}" aria-label="Quitar opción">×</button></div>`).join('') + `<button class="btn-link" data-a="ed-op-mas" data-i="${i}" data-j="${j}" style="justify-self:start">+ Opción</button>` : ''}
+    ${x.k === 'clave' ? `<p class="small muted">La persona tiene que escribir exactamente: <strong>${esc(x.w)}</strong></p>` : ''}</div>`;
+  return `<div class="wrap"><div class="row" style="justify-content:space-between"><div style="display:grid;gap:4px"><p class="eyebrow">Cuestionario</p><h1>Editar preguntas</h1></div></div>
+    ${filtroEditor() ? `<p class="muted small">"Descarta" significa que quien elige esa respuesta no pasa el filtro: no se cuenta como lead y ve un mensaje amable.</p>`
+      : `<div class="card" style="border-color:var(--accent)"><p class="small">Este cuestionario es <strong>solo para conocerlos</strong>: nadie queda fuera, así que "Descarta" está apagado. Para filtrar, actívalo en el paso 2.</p></div>`}
+    ${err ? `<div class="card" style="border-color:var(--bad)"><p style="color:var(--bad)"><strong>Falta algo:</strong> ${err}</p></div>` : ''}
+    ${pasos.map((p, i) => `<section class="card"><div class="row"><span class="eyebrow">Paso ${i + 1}</span><span style="flex:1"></span>${pasos.length > 1 ? `<button class="btn-link btn-danger" data-a="ed-paso-borrar" data-i="${i}">Quitar paso</button>` : ''}</div>
+      <input class="in-txt" data-edp="${i}" value="${esc(p.t)}" aria-label="Título del paso" style="font-weight:700">
+      ${p.q.map((x, j) => qcard(x, i, j)).join('')}
+      ${S.agregando === i ? `<div class="chips">${Object.entries(TIPOS).map(([k, t]) => `<button class="chip" data-a="ed-tipo" data-i="${i}" data-v="${k}">${t}</button>`).join('')}</div>`
+        : `<button class="btn" data-a="ed-agregar" data-i="${i}">${ICO.mas}Agregar pregunta</button>`}</section>`).join('')}
+    <button class="btn" data-a="ed-paso-mas">${ICO.mas}Agregar paso</button></div>
+    <div class="bottom"><div class="in"><button class="btn btn-primary" data-a="ed-listo">Guardar preguntas</button></div></div>`;
+}
+function validarCuestionario(pasos) {
+  const p1 = (pasos[0] || { q: [] }).q.map(x => x.k);
+  if (!p1.includes('nombre') || !p1.includes('whatsapp')) return 'el paso 1 debe pedir el nombre y el WhatsApp, para poder escribirle a quien no termina.';
+  const vacia = pasos.flatMap(p => p.q).find(x => !x.l.trim()); if (vacia) return 'hay una pregunta sin texto.';
+  const sinOp = pasos.flatMap(p => p.q).find(x => x.o && x.o.length < 2); if (sinOp) return `"${sinOp.l}" necesita al menos 2 opciones.`;
+  return null;
+}
+
+/* ---------- Marca ---------- */
+function vMarca() {
+  const m = S.marca;
+  return `<div class="wrap"><div style="display:grid;gap:6px"><p class="eyebrow">Marca</p><h1>Datos que se usan en todos los eventos</h1><p class="muted">Se configura una vez. La IA solo usa lo que esté aprobado aquí.</p></div>
+    <section class="card"><h2>Ponentes</h2>${PONENTES.map(p => `<div class="toggle"><div style="display:flex;gap:12px;align-items:center;min-width:0"><div class="thumb" style="width:48px;aspect-ratio:1;flex:none">${placeholder(p.ini, p.tono)}</div>
+      <div style="min-width:0"><strong>${p.nombre}</strong><p class="small muted">${esc(p.cargo)}</p></div></div>
+      <label class="sw" style="color:var(--fg)"><input type="checkbox" style="accent-color:var(--accent)" data-mia="${p.id}" ${m.ia[p.id] ? 'checked' : ''}>Fotos con IA</label></div>`).join('')}</section>
+    <section class="card"><h2>Cifras</h2><p class="small muted">Hoy no coinciden entre páginas. Aprueba solo las correctas.</p>${m.cifras.map((c, i) => `<div class="toggle"><span><strong>${esc(c.v)}</strong> ${esc(c.e)}</span>
+      <label class="sw" style="color:var(--fg)"><input type="checkbox" style="accent-color:var(--ok)" data-mc="${i}" ${c.ok ? 'checked' : ''}>Aprobada</label></div>`).join('')}</section>
+    <section class="card"><h2>Testimonios</h2>${m.testimonios.map((c, i) => `<div class="toggle"><span>"${esc(c.t)}" <span class="muted small">— ${esc(c.n)}</span></span>
+      <label class="sw" style="color:var(--fg)"><input type="checkbox" style="accent-color:var(--ok)" data-mt="${i}" ${c.ok ? 'checked' : ''}>Aprobado</label></div>`).join('')}</section>
+    <section class="card"><h2>Contacto</h2>
+      <div class="field"><label for="mw">WhatsApp de consultas</label><input class="in-txt" id="mw" data-mk="whatsapp" value="${esc(m.whatsapp)}" inputmode="tel"></div>
+      <div class="field"><label for="mi">Instagram</label><input class="in-txt" id="mi" data-mk="instagram" value="${esc(m.instagram)}"></div></section></div>`;
+}
+/* ---------- Render ---------- */
+const clon = o => JSON.parse(JSON.stringify(o));
+S.eventos.forEach((e, n) => { if (!e.datos) e.datos = n === 1 ? Object.assign(clon(DEMO), { nombre: e.nombre, sesiones: [{ fecha: e.fecha, hora: '18:00', ciudad: e.ciudad, lugar: 'Hotel Costa del Sol' }], cuestionario: clon(PLANTILLAS.alto.pasos), corta: false }) : clon(DEMO); });
+S.pvq = { i: 0, desc: false, nc: false };
+function render(arriba) {
+  const v = { inicio: vInicio, asistente: vAsistente, creando: vCreando, resultado: vResultado, editor: vEditor, marca: vMarca }[S.vista] || vInicio;
+  document.body.dataset.vista = S.vista;
+  $('#app').innerHTML = v();
+  if (arriba) window.scrollTo(0, 0);
+  persistir();
+}
+const ir = (vista, extra = {}) => { Object.assign(S, { menu: null, confirmar: false }, extra, { vista }); render(true); };
+function setRuta(obj, ruta, val) { const k = ruta.split('.'); let o = obj; k.slice(0, -1).forEach(x => (o = o[x])); o[k[k.length - 1]] = val; }
+function validarPaso1() {
+  const b = S.b, e = {};
+  if (!b.nombre.trim()) e.nombre = 'Escribe el nombre del evento.';
+  b.sesiones.forEach((s, i) => {
+    if (!s.fecha) e[`s.${i}.fecha`] = 'Elige la fecha.';
+    else if (new Date(s.fecha + 'T23:59:00') < new Date()) e[`s.${i}.fecha`] = 'Esa fecha ya pasó.';
+    if (!s.hora) e[`s.${i}.hora`] = 'Pon la hora de inicio.';
+    if (!s.ciudad.trim()) e[`s.${i}.ciudad`] = 'Escribe la ciudad.';
+    if (!s.lugar.trim()) e[`s.${i}.lugar`] = 'Escribe el lugar.';
+  });
+  S.errores = e; return !Object.keys(e).length;
+}
+function leerArchivos(k, files) {
+  [...files].forEach(f => {
+    if (k === 'videos') { FOTOS.videos.push({ video: 1, nombre: f.name }); render(); return; }
+    if (!f.type.startsWith('image/')) return;
+    const r = new FileReader(); r.onload = () => { FOTOS[k].push({ src: r.result, nombre: f.name }); render(); }; r.readAsDataURL(f);
+  });
+}
+
+/* ---------- Clics ---------- */
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-a]');
+  if (S.menu && !ev.target.closest('.menu') && !(el && el.dataset.a === 'menu')) { S.menu = null; S.confirmar = false; if (!el) return render(); }
+  if (!el) return;
+  const a = el.dataset.a, id = el.dataset.id, v = el.dataset.v, i = +el.dataset.i, j = +el.dataset.j, k = +el.dataset.k, b = S.b;
+  const evento = S.eventos.find(e => e.id === (id || S.actual));
+  switch (a) {
+    case 'inicio': return ir('inicio');
+    case 'marca': return ir('marca');
+    case 'nuevo': if (b.nombre) toast('Seguimos con tu borrador.'); return ir('asistente', { paso: S.paso > 5 ? 1 : S.paso || 1 });
+    case 'menu': S.menu = S.menu === id ? null : id; S.confirmar = false; return render();
+    case 'menu-cerrar': S.menu = null; return render();
+    case 'ver': S.pvq = { i: 0, desc: false, nc: false }; return ir('resultado', { actual: id, tab: 'landing', cambios: false, verAnterior: false });
+    case 'descargar': return toast(`En el panel real aquí se descarga ${evento.nombre.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\W+/g, '-')}.zip`);
+    case 'cambios-ev': S.pvq = { i: 0, desc: false, nc: false }; return ir('resultado', { actual: id, tab: 'landing', cambios: true });
+    case 'duplicar': S.b = Object.assign(nuevoBorrador(), clon(evento.datos)); S.b.sesiones.forEach(s => (s.fecha = '')); S.b.refs = S.b.refs || []; S.b.ref = '';
+      toast('Copiamos todo menos las fechas.'); return ir('asistente', { paso: 1, errores: {} });
+    case 'editor-ev': return ir('editor', { editorDe: id, volver: 'inicio', edErr: null, agregando: null });
+    case 'borrar': S.confirmar = true; return render();
+    case 'borrar-si': S.eventos = S.eventos.filter(e => e.id !== id); toast('Evento borrado.'); return ir('inicio');
+    case 'atras': if (S.paso === 1) return ir('inicio'); S.paso--; return render(true);
+    case 'siguiente': if (S.paso === 1 && !validarPaso1()) { render(); const f = document.querySelector('.in-txt.bad'); if (f) f.focus(); return; } S.paso++; return render(true);
+    case 'ir-paso': S.paso = +v; return render(true);
+    case 'crear': {
+      const nid = 'e' + Date.now(), s = b.sesiones[0];
+      S.eventos.unshift({ id: nid, nombre: b.nombre, fecha: s.fecha, ciudad: s.ciudad, estado: 'disenando', avance: 0, tema: Math.floor(Math.random() * TEMAS.length), version: 1, datos: clon(b) });
+      S.creando = { id: nid, etapa: 0 }; S.b = nuevoBorrador(); S.paso = 1; return ir('creando');
+    }
+    case 'agregar-sesion': b.sesiones.push({ fecha: '', hora: '', registro: '', ciudad: b.sesiones[0].ciudad, lugar: '', direccion: '' }); return render();
+    case 'quitar-sesion': b.sesiones.splice(i, 1); S.errores = {}; return render();
+    case 'acceso': b.acceso = v;
+      if (v === 'pago' && !b.secciones.planes) { b.secciones.planes = true; toast('Agrega las entradas y sus precios en el paso 4.'); }
+      return render();
+    case 'ponente': if (b.ponentes.includes(v)) { if (b.ponentes.length > 1) b.ponentes = b.ponentes.filter(x => x !== v); else toast('Elige al menos un ponente.'); } else b.ponentes.push(v); return render();
+    case 'registro': b.registro = v; return render();
+    case 'plantilla': b.plantilla = v;
+      if (v === 'alto' || v === 'alquimia') b.cuestionario = clon(PLANTILLAS[v].pasos);
+      if (v === 'copiar') { const otro = S.eventos.find(e => e.datos && e.datos.registro === 'cuestionario'); b.cuestionario = clon(otro ? otro.datos.cuestionario : PLANTILLAS.alto.pasos); toast(`Copiamos las preguntas de "${otro ? otro.nombre : 'Alto Rendimiento'}".`); }
+      if (v === 'ia') { S.armando = true; setTimeout(() => { S.armando = false; b.cuestionario = clon(PLANTILLAS.alquimia.pasos); b.cuestionario[3].t = 'Lo que buscas en ' + (b.nombre || 'este evento'); toast('La IA armó un borrador. Revísalo antes de usarlo.'); render(); }, 1600); }
+      return render();
+    case 'editor': return ir('editor', { editorDe: 'b', volver: 'asistente', edErr: null, agregando: null });
+    case 'quitar-foto': FOTOS[el.dataset.k].splice(i, 1); return render();
+    case 'ia-abrir': S.ia = S.ia && S.ia.p === v ? null : { p: v, chips: [], txt: '', ok: false, estado: null, res: null }; return render();
+    case 'ia-chip': S.ia.chips = S.ia.chips.includes(v) ? S.ia.chips.filter(x => x !== v) : [...S.ia.chips, v]; return render();
+    case 'ia-ok': S.ia.ok = el.checked; return render();
+    case 'ia-crear': if (!S.ia.ok) return; S.ia.estado = 'creando'; render(); setTimeout(() => { if (!S.ia) return; S.ia.estado = null; S.ia.res = ['nueva', 'nueva', 'nueva', 'nueva']; render(); }, 1800); return;
+    case 'ia-usar': S.ia.res[i] = 'usada'; FOTOS[S.ia.p].push({ demo: 1, ia: 1 }); toast('Foto agregada.'); return render();
+    case 'ia-descartar': S.ia.res.splice(i, 1); toast('Foto descartada y borrada.'); return render();
+    case 'vimeo': { const x = $('#vimeo'); if (!/vimeo\.com\//.test(x.value)) return toast('Pega un link de Vimeo, por ejemplo vimeo.com/123456.'); FOTOS.videos.push({ video: 1, nombre: x.value }); return render(); }
+    case 'ref': if (!/^https?:\/\/\S+\.\S+/.test(b.ref.trim())) return toast('Pega un link completo, que empiece con https://'); b.refs.push(b.ref.trim()); b.ref = ''; return render();
+    case 'quitar-ref': b.refs.splice(i, 1); return render();
+    case 'sug': b.indicaciones = (b.indicaciones ? b.indicaciones.replace(/\s*$/, '') + ', ' : '') + v; return render();
+    case 'agregar-plan': b.planes.push({ nombre: '', precio: '', link: '' }); return render();
+    case 'quitar-plan': b.planes.splice(i, 1); if (!b.planes.length) b.secciones.planes = false; return render();
+    case 'tab': S.tab = v; return render();
+    case 'disp': S.escritorio = v === '1'; return render();
+    case 'anterior': S.verAnterior = !S.verAnterior; return render();
+    case 'cambios': S.cambios = !S.cambios; return render();
+    case 'cambio-pag': S.cambioPag = v; return render();
+    case 'enviar-cambio': {
+      const txt = $('#cambio-txt').value.trim(); if (!txt) return toast('Escribe qué quieres cambiar.');
+      evento.estado = 'disenando'; render();
+      setTimeout(() => { evento.temaAnterior = evento.tema; evento.tema = (evento.tema + 1) % TEMAS.length; evento.version++; evento.estado = 'listo'; S.cambios = false; S.verAnterior = false; toast(`Versión ${evento.version} lista.`); render(); }, 2600);
+      return;
+    }
+    case 'completa': { const m = $('#marco'); if (m.requestFullscreen) m.requestFullscreen().catch(() => toast('Este navegador no permite pantalla completa aquí.')); else toast('Este navegador no permite pantalla completa aquí.'); return; }
+    case 'pv-registro': if (evento.datos.registro === 'cuestionario' && S.tab !== 'corta') { S.tab = 'cuestionario'; return render(); } { const f = document.getElementById('pv-form'); if (f) f.scrollIntoView({ behavior: 'smooth' }); } return;
+    case 'pv-enviar': S.pvq.nc = false; S.tab = 'gracias'; return render();
+    case 'pv-sig': {
+      if (evento.datos.filtro !== false && $('#marco').querySelector('input[data-desc]:checked')) S.pvq.desc = true;
+      if (S.pvq.i >= evento.datos.cuestionario.length - 1) { S.pvq.nc = S.pvq.desc; S.tab = 'gracias'; } else S.pvq.i++;
+      render(); $('#marco .pant').scrollTop = 0; return;
+    }
+    case 'pv-atras': S.pvq.i--; return render();
+    case 'pv-reiniciar': S.pvq = { i: 0, desc: false, nc: false }; S.tab = 'cuestionario'; return render();
+    case 'pv-grupo': return toast('En la página real abre el grupo de WhatsApp.');
+    case 'pv-cal': return toast('En la página real descarga el evento para el calendario.');
+    case 'ed-subir': case 'ed-bajar': { const q = pasosEditor()[i].q, n = a === 'ed-subir' ? j - 1 : j + 1; if (n < 0 || n >= q.length) return; [q[j], q[n]] = [q[n], q[j]]; return render(); }
+    case 'ed-borrar': pasosEditor()[i].q.splice(j, 1); return render();
+    case 'ed-op-mas': pasosEditor()[i].q[j].o.push(op('Nueva opción')); return render();
+    case 'ed-op-borrar': pasosEditor()[i].q[j].o.splice(k, 1); return render();
+    case 'ed-agregar': S.agregando = i; return render();
+    case 'ed-tipo': { const q = { k: v, l: TIPOS[v] === 'Palabra de confirmación' ? 'Escribe CONTESTARÉ' : 'Nueva pregunta' }; if (v === 'una' || v === 'varias') q.o = [op('Opción 1'), op('Opción 2')]; if (v === 'clave') q.w = 'CONTESTARÉ'; pasosEditor()[i].q.push(q); S.agregando = null; return render(); }
+    case 'ed-paso-mas': pasosEditor().push({ t: 'Nuevo paso', q: [] }); return render();
+    case 'ed-paso-borrar': pasosEditor().splice(i, 1); return render();
+    case 'ed-listo': { const e = validarCuestionario(pasosEditor()); S.edErr = e; if (e) { render(true); return; } toast('Preguntas guardadas.'); return ir(S.volver || 'inicio'); }
+  }
+});
+
+/* ---------- Escritura en campos ---------- */
+document.addEventListener('input', ev => {
+  const t = ev.target, d = t.dataset;
+  if (d.b && t.type !== 'checkbox') {
+    const r = d.b.startsWith('s.') ? d.b.replace(/^s\./, 'sesiones.') : d.b.startsWith('p.') ? d.b.replace(/^p\./, 'planes.') : d.b;
+    setRuta(S.b, r, t.value);
+    if (S.errores[d.b]) { delete S.errores[d.b]; t.classList.remove('bad'); const er = t.parentElement.querySelector('.err'); if (er) er.remove(); }
+  }
+  if (d.ed) { const [i, j] = d.ed.split('.'); pasosEditor()[i].q[j].l = t.value; }
+  if (d.edo) { const [i, j, k] = d.edo.split('.'); pasosEditor()[i].q[j].o[k].t = t.value; }
+  if (d.edp) pasosEditor()[d.edp].t = t.value;
+  if (d.mk) S.marca[d.mk] = t.value;
+  if (t.id === 'ia-txt' && S.ia) S.ia.txt = t.value;
+  persistir();
+});
+document.addEventListener('change', ev => {
+  const t = ev.target, d = t.dataset;
+  if (d.b === 'corta') { S.b.corta = t.checked; return persistir(); }
+  if (d.b === 'filtro') { S.b.filtro = t.checked; return render(); }
+  if (d.b === 'pixel') { S.b.pixel = t.value; return persistir(); }
+  if (d.sec) { S.b.secciones[d.sec] = t.checked; return render(); }
+  if (d.file) { leerArchivos(d.file, t.files); return; }
+  if (d.edc) { const [i, j, k] = d.edc.split('.'); pasosEditor()[i].q[j].o[k].d = t.checked; return persistir(); }
+  if (d.mia) { S.marca.ia[d.mia] = t.checked; return render(); }
+  if (d.mc) { S.marca.cifras[d.mc].ok = t.checked; return render(); }
+  if (d.mt) { S.marca.testimonios[d.mt].ok = t.checked; return render(); }
+});
+['dragover', 'dragleave', 'drop'].forEach(tipo => document.addEventListener(tipo, ev => {
+  const z = ev.target.closest && ev.target.closest('[data-drop]'); if (!z) return;
+  ev.preventDefault(); z.classList.toggle('over', tipo === 'dragover');
+  if (tipo === 'drop') leerArchivos(z.dataset.drop, ev.dataTransfer.files);
+}));
+
+/* ---------- Simulación del trabajo en segundo plano ---------- */
+setInterval(() => {
+  let cambio = false;
+  if (S.creando) {
+    const e = S.eventos.find(x => x.id === S.creando.id);
+    const total = ETAPAS.length - (e.datos.registro === 'cuestionario' ? 0 : 1);
+    S.creando.etapa++; e.avance = Math.round(S.creando.etapa / total * 100); cambio = true;
+    if (S.creando.etapa >= total) {
+      e.estado = 'listo'; S.creando = null; toast(`Las páginas de "${e.nombre}" están listas.`);
+      if (S.vista === 'creando') { S.pvq = { i: 0, desc: false, nc: false }; Object.assign(S, { actual: e.id, tab: 'landing', cambios: false, verAnterior: false, vista: 'resultado' }); }
+    }
+  }
+  S.eventos.forEach(e => { if (e.estado === 'disenando' && e.id === 'e2') { e.avance = Math.min(100, (e.avance || 0) + 4); if (e.avance >= 100) e.estado = 'listo'; cambio = true; } });
+  if (cambio && ['inicio', 'creando', 'resultado'].includes(S.vista) && !document.activeElement.matches('textarea,input')) render();
+}, 1300);
+
+if (window.claude && window.claude.hot) window.claude.hot.snapshot && window.claude.hot.snapshot(() => ({}));
+render();
+</script>

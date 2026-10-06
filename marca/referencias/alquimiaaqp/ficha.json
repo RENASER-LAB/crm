@@ -1,0 +1,219 @@
+{
+  "titulo": "",
+  "alto": 4502,
+  "titulos": [
+    "H1: ALQUIMIA PARA CREAR Riqueza",
+    "H2: Este evento es para ti si...",
+    "H2: Lo que descubrirás durante este evento",
+    "H2: Este evento no es para ti si...",
+    "H2: Comunidad, presencia y transformación.",
+    "H3: Reserva tu lugar"
+  ],
+  "campos": [
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "entry.865399991",
+      "placeholder": "",
+      "required": false,
+      "label": "Nombre completo"
+    },
+    {
+      "tag": "input",
+      "type": "tel",
+      "name": "entry.601808686",
+      "placeholder": "+51 999 999 999",
+      "required": false,
+      "label": "Número de WhatsApp"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Claridad para tomar mejores decisiones en mi vida, mi dinero o mi empresa."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Una nueva forma de comprender mi relación con la riqueza y los resultados."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Herramientas prácticas para elevar mi nivel de conciencia y aplicarlo en mi realidad."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Una metodología que me ayude a ordenar mi energía, mi enfoque y mis decisiones."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Inspiración para salir del piloto automático y actuar con más dirección."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Aún no lo tengo claro, pero siento que esta experiencia puede abrirme una nueva visión."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Estoy listo/a para invertir si siento que es la opción correcta."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Estoy interesado/a, pero necesito revisar mi economía."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Estoy abierto/a, aunque tendría que pensarlo antes de decidir."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Me interesa conocer la propuesta, pero no estoy seguro/a de invertir."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "En este momento no tengo posibilidad de invertir."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Solo deseo participar del evento, sin intención de adquirir algo adicional."
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "first_name",
+      "placeholder": "Nombre",
+      "required": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "email",
+      "name": "email",
+      "placeholder": "Correo electrónico",
+      "required": false,
+      "label": ""
+    }
+  ],
+  "botones": [
+    {
+      "t": "RESERVAR MI LUGAR",
+      "href": "#registro"
+    },
+    {
+      "t": "RESERVAR MI LUGAR AHORA",
+      "href": "#registro"
+    },
+    {
+      "t": "RESERVAR MI LUGAR AHORA",
+      "href": null
+    },
+    {
+      "t": "QUIERO MÁS INFORMACIÓN",
+      "href": "https://www.escuelarenaser.com/alquimiayriqueza"
+    }
+  ],
+  "videos": [],
+  "imagenes": 4,
+  "fuentes": [
+    [
+      "-apple-system",
+      73
+    ],
+    [
+      "Georgia",
+      13
+    ],
+    [
+      "Poppins",
+      10
+    ],
+    [
+      "\"Times New Roman\"",
+      1
+    ]
+  ],
+  "colores": [
+    [
+      "txt rgb(184, 135, 54)",
+      18
+    ],
+    [
+      "txt rgb(47, 42, 36)",
+      14
+    ],
+    [
+      "txt rgb(27, 20, 8)",
+      4
+    ],
+    [
+      "txt rgb(139, 47, 71)",
+      3
+    ],
+    [
+      "txt rgb(255, 250, 241)",
+      3
+    ],
+    [
+      "txt rgb(17, 16, 14)",
+      2
+    ],
+    [
+      "txt rgb(101, 91, 76)",
+      1
+    ],
+    [
+      "bg rgb(239, 229, 215)",
+      1
+    ]
+  ],
+  "texto": "DARREN SUPA RESERVAR MI LUGAR ¿Cómo transformar una bancarrota, una enfermedad o un divorcio en riqueza? ALQUIMIA PARA CREAR Riqueza EVENTO PRESENCIAL - AREQUIPA RESERVAR MI LUGAR AHORA Este evento es para ti si... + Te sientes estancado y no sabes exactamente por qué. + Has logrado cosas importantes, pero sabes que podrías estar viviendo una vida mucho mejor. + Sientes estrés, frustración o agotamiento constante. + Has probado distintas soluciones, pero los mismos problemas siguen apareciendo. + Buscas respuestas más profundas que la simple motivación. + Estás dispuesto a cuestionar aquello que hasta hoy has dado por cierto. Lo que descubrirás durante este evento + Por qué sigues repitiendo ciertos problemas o resultados en tu vida. + Cómo identificar patrones que podrían estar frenando tu crecimiento. + Por que muchas personas buscan respuestas durante años sin encontrar cambios reales. + Cómo desarrollar una nueva perspectiva para crear una vida más plena y consciente. + Principios que pueden ayudarte a generar prosperidad en todas las áreas de tu vida. Este evento no es para ti si... x Buscas fórmulas mágicas. x Quieres que alguien resuelva tus problemas por ti. x No estás dispuesto a observarte con honestidad. Comunidad, presencia y transformación. Claridad Comunidad Presencia Reserva tu lugar Completa tus datos y al finalizar podrás unirte al grupo de WhatsApp. RESERVAR MI LUGAR AHORA QUIERO MÁS INFORMACIÓN",
+  "pixel": [
+    "778440021931735:PageView"
+  ],
+  "bytes_declarados": 184101
+}

@@ -1,0 +1,100 @@
+{
+  "titulo": "%TITULO%",
+  "alto": 1280,
+  "titulos": [
+    "H2: Confirma tu asistencia."
+  ],
+  "campos": [
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "nombre",
+      "placeholder": "Tu nombre",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "email",
+      "name": "email",
+      "placeholder": "tu@email.com",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "tel",
+      "name": "whatsapp",
+      "placeholder": "Numero de WhatsApp",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "consentimiento",
+      "placeholder": "",
+      "required": true,
+      "label": "Autorizo que durante el evento se puedan tomar fotografias y videos donde aparezca mi imagen, y que estos materiales puedan ser usados y compartidos en los canales oficiales, redes sociales y comunicaciones de Alquimia para Crear Riqueza."
+    }
+  ],
+  "botones": [
+    {
+      "t": "Confirmar y descargar mi entrada",
+      "href": null
+    }
+  ],
+  "videos": [],
+  "imagenes": 1,
+  "fuentes": [
+    [
+      "-apple-system",
+      11
+    ],
+    [
+      "Biryani",
+      10
+    ],
+    [
+      "\"Times New Roman\"",
+      1
+    ],
+    [
+      "Georgia",
+      1
+    ]
+  ],
+  "colores": [
+    [
+      "bg rgb(17, 17, 17)",
+      1
+    ],
+    [
+      "txt rgba(255, 255, 255, 0.72)",
+      1
+    ],
+    [
+      "txt rgb(213, 169, 87)",
+      1
+    ],
+    [
+      "txt rgb(22, 77, 130)",
+      1
+    ],
+    [
+      "txt rgb(98, 115, 134)",
+      1
+    ],
+    [
+      "txt rgb(83, 101, 122)",
+      1
+    ],
+    [
+      "txt rgb(16, 23, 34)",
+      1
+    ]
+  ],
+  "texto": "Alquimia para Crear Riqueza 30 DE JUNIO - AREQUIPA REGISTRO FINAL Confirma tu asistencia. Completa tus datos. Tu entrada sera personal y se validara una sola vez en puerta. NOMBRE COMPLETO CORREO WHATSAPP Autorizo que durante el evento se puedan tomar fotografias y videos donde aparezca mi imagen, y que estos materiales puedan ser usados y compartidos en los canales oficiales, redes sociales y comunicaciones de Alquimia para Crear Riqueza. Confirmar y descargar mi entrada Registro desde las 5:00 p.m. Prohibido el ingreso a menores de edad. Prohibido llevar alimentos. No grabar durante el evento. Si llegas despues de las 6:00 p.m. y el aforo esta completo, no podremos garantizar asiento disponible.",
+  "pixel": [],
+  "bytes_declarados": 61
+}
