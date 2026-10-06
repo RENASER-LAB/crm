@@ -287,7 +287,9 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   hallazgo cualquier fecha, hora o lugar que no coincida con los días de la campaña, y cualquier
   dato de contacto que la imagen no puede llevar (FR-029). Si cambian los días anunciados, todas
   las versiones MUST revisarse de nuevo: los hallazgos que dejan de aplicar se cierran solos, y los
-  que descartó una persona se respetan (entrevista de T032, 06/10).
+  que descartó una persona se respetan (entrevista de T032, 06/10). Al descargar, la versión MUST
+  revisarse con los días de ese momento, porque cambian también sin tocar el flyer (entrevista de
+  T033, 06/10).
 - **FR-011**: Una versión con un hallazgo abierto MUST NOT poder ponerse en uso ni descargarse
   hasta que una persona la corrija o descarte el hallazgo con un motivo. El descarte queda
   registrado con quién, cuándo y por qué.

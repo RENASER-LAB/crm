@@ -524,6 +524,11 @@ paths:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post:
       summary: Registrar una descarga y la huella de los datos (FR-028, R11)
+      description: >-
+        La consola lo llama antes de componer el PNG y solo descarga con el 204. Antes de registrar,
+        la versión se revisa de nuevo con los días de ese momento: lo que aparezca queda guardado
+        como hallazgo aunque la respuesta sea 409. Se puede descargar cualquier versión sin
+        hallazgos, y también una campaña pasada o archivada.
       requestBody:
         required: true
         content:
@@ -536,7 +541,9 @@ paths:
                 formato: { $ref: '#/components/schemas/Formato' }
       responses:
         '204': { description: Registrada }
-        '409': { description: La versión tiene hallazgos abiertos o los días anunciados no caben (diasNoCaben); no se puede descargar }
+        '400': { description: Falta la versión o el formato }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: 'La versión tiene hallazgos abiertos (también los nuevos al revisarla con los días de hoy) o los días anunciados no caben (diasNoCaben); no se puede descargar' }
   # ---- Panel rediseñado (specs/004-rediseno-panel-crm) ----
   /api/admin/panel/canales:
     get:

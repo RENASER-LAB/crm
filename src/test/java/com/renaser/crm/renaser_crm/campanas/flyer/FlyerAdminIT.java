@@ -45,7 +45,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** Las rutas del flyer de una campaña (specs/003, T014, T028, T031 y T032). */
+/** Las rutas del flyer de una campaña (specs/003, T014, T028 y T031–T033). */
 class FlyerAdminIT extends PruebaDeIntegracion {
 
     /** El falso de siempre; el 503 se simula en su prueba. */
@@ -424,5 +424,28 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
         mvc.perform(put(url(campana) + "/ponente").contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":null}"))
                 .andExpect(status().isConflict());
+    }
+
+    // ---- T033: descargas
+
+    private org.springframework.test.web.servlet.ResultActions descargar(String cuerpo) throws Exception {
+        return mvc.perform(post(url(campana) + "/descargas").contentType(MediaType.APPLICATION_JSON).content(cuerpo));
+    }
+
+    @Test
+    @DisplayName("POST descargas: 204 si se puede; 409 con hallazgos abiertos; 400 sin formato; 404 con una versión ajena")
+    void descargas() throws Exception {
+        VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        descargar("{\"versionId\":\"" + v1.getId() + "\",\"formato\":\"VERTICAL\"}").andExpect(status().isNoContent());
+        descargar("{\"versionId\":\"" + v1.getId() + "\"}").andExpect(status().isBadRequest());
+        descargar("{\"versionId\":\"" + UUID.randomUUID() + "\",\"formato\":\"VERTICAL\"}").andExpect(status().isNotFound());
+
+        // De la IA: la revisión al descargar no lo cierra aunque el texto no lo produzca.
+        hallazgos.save(new HallazgoFlyer(Uuid7.nuevo(reloj), v1.getId(), Hallazgo.Tipo.HORA_DISTINTA,
+                Hallazgo.Severidad.BLOQUEANTE, Hallazgo.Origen.IA, "pie", "7 pm", null));
+        descargar("{\"versionId\":\"" + v1.getId() + "\",\"formato\":\"HISTORIA\"}")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("hallazgos abiertos")));
     }
 }

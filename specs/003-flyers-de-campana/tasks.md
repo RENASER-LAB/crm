@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 22 de 53**, todas de backend: T001–T014, T024–T028 y T030–T032.
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 23 de 53**, todas de backend: T001–T014, T024–T028 y T030–T033. **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -377,7 +377,22 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
     - `T/campanas/flyer/AjustesFlyerIT.java`, con 7 casos: limitar, inválidos, revisar de nuevo (aparece, se cierra solo y vuelve), lo descartado por una persona, ponente, ponente inválido y archivada.
     - 2 casos de rutas en `FlyerAdminIT`, que suma 16.
     - `diasPasados` en `DatosDelFlyerTest`.
-- [ ] T033 [US2] *(Para su entrevista: revisar de nuevo la versión al descargarla, por el límite anotado en T032.)* Crear `J/campanas/flyer/aplicacion/DescargasFlyer.java` y añadir `POST .../flyer/descargas` a `J/campanas/web/FlyerAdminController.java`: 409 si la versión tiene hallazgos abiertos **o si los días anunciados no caben** (`diasNoCaben`, entrevista de T013); guarda `ultima_descarga_huella` y `ultima_descarga_en`; audita `FLYER_DESCARGADO`. En `ConsultaFlyer`, `datosCambiados` compara la huella vigente con la de la última descarga. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T032.
+- [X] T033 [US2] Crear `J/campanas/flyer/aplicacion/DescargasFlyer.java` y añadir `POST .../flyer/descargas` a `J/campanas/web/FlyerAdminController.java`: 409 si la versión tiene hallazgos abiertos **o si los días anunciados no caben** (`diasNoCaben`, entrevista de T013); guarda `ultima_descarga_huella` y `ultima_descarga_en`; audita `FLYER_DESCARGADO`. En `ConsultaFlyer`, `datosCambiados` compara la huella vigente con la de la última descarga. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T032.
+
+  **Hecho el 06/10** (entrevista: **revisar la versión al descargarla** con los días de ese momento, lo que cubre el límite anotado en T032):
+  - La consola llama a `POST …/flyer/descargas` antes de componer el PNG y solo descarga con el 204.
+  - El orden:
+    1. 404 si la versión no es de la campaña.
+    2. Revisar de nuevo la versión, en su propia transacción, para que los hallazgos nuevos queden guardados aunque la descarga se rechace.
+    3. 409 si quedan hallazgos abiertos (el mensaje dice cuántos son nuevos) o si los días no caben.
+    4. La huella y la hora en el flyer, y `FLYER_DESCARGADO` con la versión, el formato y, si toca, «campaña pasada».
+  - La revisión de nuevo de T032 se movió a un componente compartido, `RevisionDeNuevo`, que usan `AjustesFlyer` y `DescargasFlyer`. `AjustesFlyer` revisa ahora de la v1 hacia adelante.
+  - Se puede descargar cualquier versión sin hallazgos, no solo la que está en uso (la spec la ofrece «por defecto»). También una campaña pasada o archivada, según los casos borde.
+  - Los hallazgos de la IA no los cierra la revisión determinista: solo se cierran los deterministas que el texto ya no produce.
+  - Los dos contratos y FR-010 actualizados; research R11 también.
+  - Pruebas:
+    - `T/campanas/flyer/DescargasFlyerIT.java`, con 7 casos: registra, datos cambiados (aviso que se va al descargar otra vez), hallazgo abierto, revisar al descargar con el día movido fuera del flyer, días que no caben, otra versión con campaña archivada y pasada, y 404.
+    - 1 caso de rutas en `FlyerAdminIT`, que suma 17: 204, 400, 404 y 409.
 
 ### Consola (en paralelo con el backend)
 

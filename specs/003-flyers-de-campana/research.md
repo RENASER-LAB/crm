@@ -271,7 +271,8 @@ pintan y de los días anunciados. Al abrir el flyer, el backend compara la huell
 la última descarga y devuelve `datosCambiados`.
 
 **Rationale**: la huella cubre justo lo que sale en la imagen, y la descarga queda además en la
-auditoría. No se usa `HuellaEvento.de(DatosEvento)`, la de la revisión de campañas, porque no
+auditoría. Antes de registrar, la versión se revisa de nuevo con los días de ese momento
+(entrevista de T033), y la descarga se rechaza (409) si aparece algo. No se usa `HuellaEvento.de(DatosEvento)`, la de la revisión de campañas, porque no
 incluye la sede propia de cada día: si cambiara, el aviso no saltaría (entrevista de T013).
 
 ## R12. La pantalla en la consola

@@ -7,6 +7,7 @@ import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.AjustesFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RevisionDeNuevo;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyer;
@@ -132,7 +133,7 @@ class AjustesFlyerIT extends PruebaDeIntegracion {
         ajustes.anunciarDias(campana, null);
         assertThat(de(v1)).singleElement().satisfies(h -> {
             assertThat(h.getEstado()).isEqualTo(HallazgoFlyer.Estado.DESCARTADO);
-            assertThat(h.getDescartadoPor()).isEqualTo(AjustesFlyer.SISTEMA);
+            assertThat(h.getDescartadoPor()).isEqualTo(RevisionDeNuevo.SISTEMA);
             assertThat(h.getMotivoDescarte()).isEqualTo("Ya no aplica: cambiaron los días anunciados");
         });
         assertThat(flyers.findById(campana).orElseThrow().getVersionEnUsoId()).isEqualTo(v1.getId());

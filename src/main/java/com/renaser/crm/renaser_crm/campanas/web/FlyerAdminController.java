@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.campanas.web;
 
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.AjustesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ConsultaFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescargasFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescarteHallazgoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FotoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneracionFlyer;
@@ -56,19 +57,24 @@ public class FlyerAdminController {
     public record Ponente(String nombre) {
     }
 
+    public record Descarga(UUID versionId, DescargasFlyer.Formato formato) {
+    }
+
     private final ConsultaFlyer consulta;
     private final GeneracionFlyer generacion;
     private final DescarteHallazgoFlyer descarte;
     private final FotoFlyer fotos;
     private final AjustesFlyer ajustes;
+    private final DescargasFlyer descargas;
 
     public FlyerAdminController(ConsultaFlyer consulta, GeneracionFlyer generacion, DescarteHallazgoFlyer descarte,
-                                FotoFlyer fotos, AjustesFlyer ajustes) {
+                                FotoFlyer fotos, AjustesFlyer ajustes, DescargasFlyer descargas) {
         this.consulta = consulta;
         this.generacion = generacion;
         this.descarte = descarte;
         this.fotos = fotos;
         this.ajustes = ajustes;
+        this.descargas = descargas;
     }
 
     /** Todo lo que la pantalla del flyer necesita para componer y avisar. 404 si la campaña no existe. */
@@ -154,6 +160,17 @@ public class FlyerAdminController {
     public ConsultaFlyer.FlyerVista cambiarPonente(@PathVariable UUID campanaId, @RequestBody Ponente peticion) {
         ajustes.cambiarPonente(campanaId, peticion.nombre());
         return consulta.de(campanaId);
+    }
+
+    /**
+     * Registrar una descarga, antes de componer el PNG. 204 si se puede; 409 si la versión tiene
+     * hallazgos abiertos (también los que aparezcan al revisarla con los días de hoy) o si los días
+     * no caben. La consola solo descarga con el 204.
+     */
+    @PostMapping("/descargas")
+    public ResponseEntity<Void> registrarDescarga(@PathVariable UUID campanaId, @RequestBody Descarga peticion) {
+        descargas.registrar(campanaId, peticion.versionId(), peticion.formato());
+        return ResponseEntity.noContent().build();
     }
 
     private static byte[] bytes(MultipartFile archivo) {
