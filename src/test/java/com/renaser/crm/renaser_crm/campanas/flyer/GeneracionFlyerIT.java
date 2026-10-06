@@ -92,7 +92,7 @@ class GeneracionFlyerIT extends PruebaDeIntegracion {
 
     private static RedactorFlyer.Resultado escrito(String titular, String pie) {
         return new RedactorFlyer.Resultado(true, null, borrador(titular, pie), "Retrato a cámara", false, null,
-                new RedactorFlyer.Uso("deepseek-flash", 1200, 800, 300));
+                new RedactorFlyer.Uso("deepseek-flash", 1200, 800, 300), true);
     }
 
     @Test
@@ -190,7 +190,7 @@ class GeneracionFlyerIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("la IA no disponible: 503 con su motivo, sin versión y sin costo si no informó uso")
+    @DisplayName("la IA no contestó a tiempo: 503 con su motivo, sin versión, y el uso registrado con costo desconocido")
     void noDisponible() {
         when(redactor.redactar(any())).thenReturn(RedactorFlyer.Resultado.noDisponible("tiempo_agotado"));
 
@@ -199,6 +199,17 @@ class GeneracionFlyerIT extends PruebaDeIntegracion {
 
         assertThat(e.motivo()).isEqualTo("tiempo_agotado");
         assertThat(versiones.findByCampanaIdOrderByNumeroDesc(campana)).isEmpty();
+        assertThat(usos.countByCampanaId(campana)).isEqualTo(1);
+        assertThat(usos.countByCampanaIdAndCostoIsNull(campana)).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("sin conexión con el agente no hubo llamada: 503 y ningún uso registrado")
+    void sinConexion() {
+        when(redactor.redactar(any())).thenReturn(RedactorFlyer.Resultado.sinLlamada("agente no disponible"));
+
+        assertThat(catchThrowableOfType(RedactorNoDisponibleException.class,
+                () -> generacion.generar(campana, VersionFlyer.Angulo.ESPEJO, UUID.randomUUID()))).isNotNull();
         assertThat(usos.countByCampanaId(campana)).isZero();
     }
 

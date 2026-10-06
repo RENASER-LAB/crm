@@ -39,7 +39,8 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>Una campaña archivada no genera (409, FR-035).</li>
  *   <li><b>Antes de llamar a la IA</b> comprueba FR-004: sin un día con fecha, hora de inicio y sede,
  *   422 con lo que falta y ninguna llamada.</li>
- *   <li>Pide el texto al redactor, fuera de cualquier transacción: puede tardar 45 s.</li>
+ *   <li>Pide el texto al redactor, fuera de cualquier transacción: puede tardar 45 s. Si la petición
+ *   llegó al agente y no hubo texto, el uso se registra igual, con costo desconocido si no lo informó.</li>
  *   <li>Lo comprueba con {@link ContenidoFlyer}. Si no cumple, «no disponible» y el costo queda
  *   registrado, porque la llamada se pagó (entrevista de T027).</li>
  *   <li>En una sola transacción: guarda la versión (origen IA, número siguiente), la revisa con
@@ -130,8 +131,9 @@ public class GeneracionFlyer {
 
         RedactorFlyer.Resultado r = redactor.redactar(peticion(campana, flyer, d, angulo));
         if (!r.disponible() || r.borrador() == null) {
-            if (r.uso() != null) {
-                // La llamada se hizo y gastó: queda registrada aunque no haya texto.
+            if (r.llegoAlAgente()) {
+                // La llamada se hizo y pudo gastar: queda registrada aunque no haya texto, con su costo
+                // si lo informó y desconocido si no (FR-031, SC-006; análisis del 06/10).
                 costo.registrarTexto(campanaId, null, r.uso());
             }
             throw new RedactorNoDisponibleException(r.motivo() == null ? "sin texto" : r.motivo());

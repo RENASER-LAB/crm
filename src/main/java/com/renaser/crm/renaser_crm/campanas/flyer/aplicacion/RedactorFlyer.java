@@ -79,17 +79,27 @@ public interface RedactorFlyer {
     }
 
     /**
-     * @param motivo       por qué no hay texto ({@code tiempo_agotado}, «agente no disponible»…), solo si no está disponible
-     * @param sinCaso      «El caso» no encontró ningún caso verificable en la información del evento (FR-006)
-     * @param titularSobra palabras de más que quedaron tras dos intentos de acortar (FR-008)
-     * @param uso          {@code null} si no se informó: el costo quedará como desconocido, nunca 0
+     * @param motivo        por qué no hay texto ({@code tiempo_agotado}, «agente no disponible»…), solo si no está disponible
+     * @param sinCaso       «El caso» no encontró ningún caso verificable en la información del evento (FR-006)
+     * @param titularSobra  palabras de más que quedaron tras dos intentos de acortar (FR-008)
+     * @param uso           {@code null} si no se informó: el costo quedará como desconocido, nunca 0
+     * @param llegoAlAgente la petición llegó al agente, aunque no contestara a tiempo: pudo gastar, así que
+     *                      el uso se registra aunque no diga cuánto (FR-031, SC-006). {@code false} solo si
+     *                      ni siquiera se pudo conectar: entonces no hubo gasto y registrarlo sería inventarlo
      */
     record Resultado(boolean disponible, String motivo, Borrador borrador, String fotoIdeal, boolean sinCaso,
-                     Integer titularSobra, Uso uso) {
+                     Integer titularSobra, Uso uso, boolean llegoAlAgente) {
 
+        /** Llegó al agente y no hubo texto: respondió que no, se agotó el tiempo o falló a medias. */
         public static Resultado noDisponible(String motivo) {
             return new Resultado(false, motivo == null || motivo.isBlank() ? "no disponible" : motivo,
-                    null, null, false, null, null);
+                    null, null, false, null, null, true);
+        }
+
+        /** Ni siquiera se pudo conectar con el agente: no hubo llamada ni gasto. */
+        public static Resultado sinLlamada(String motivo) {
+            return new Resultado(false, motivo == null || motivo.isBlank() ? "no disponible" : motivo,
+                    null, null, false, null, null, false);
         }
     }
 }

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
@@ -86,7 +87,7 @@ class RedactorFlyerTest {
     }
 
     @Test
-    @DisplayName("http: un 500 o una respuesta rota es «no disponible», nunca una excepción")
+    @DisplayName("http: un 500 o una respuesta rota es «no disponible», nunca una excepción; la petición sí llegó")
     void falla() {
         servidor.expect(requestTo(URL)).andRespond(withServerError());
         assertThat(http.redactar(peticion(VersionFlyer.Angulo.ESPEJO)))
@@ -94,7 +95,18 @@ class RedactorFlyerTest {
 
         servidor.reset();
         servidor.expect(requestTo(URL)).andRespond(withSuccess("no es json", MediaType.APPLICATION_JSON));
-        assertThat(http.redactar(peticion(VersionFlyer.Angulo.ESPEJO)).disponible()).isFalse();
+        Resultado roto = http.redactar(peticion(VersionFlyer.Angulo.ESPEJO));
+        assertThat(roto.disponible()).isFalse();
+        assertThat(roto.llegoAlAgente()).isTrue();
+    }
+
+    @Test
+    @DisplayName("http: sin conexión con el agente, la petición no llegó y no hubo gasto")
+    void sinConexion() {
+        servidor.expect(requestTo(URL)).andRespond(withException(new java.net.ConnectException("Connection refused")));
+        Resultado r = http.redactar(peticion(VersionFlyer.Angulo.ESPEJO));
+        assertThat(r.disponible()).isFalse();
+        assertThat(r.llegoAlAgente()).isFalse();
     }
 
     @Test

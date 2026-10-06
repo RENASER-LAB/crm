@@ -59,6 +59,6 @@ public class RedactorFlyerFalso implements RedactorFlyer {
     @Override
     public Resultado redactar(Peticion peticion) {
         return new Resultado(true, null, TEXTOS.get(peticion.angulo()), FOTO,
-                peticion.angulo() == VersionFlyer.Angulo.CASO, null, null);
+                peticion.angulo() == VersionFlyer.Angulo.CASO, null, null, true);
     }
 }
