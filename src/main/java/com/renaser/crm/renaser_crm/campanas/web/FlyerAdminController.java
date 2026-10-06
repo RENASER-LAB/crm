@@ -2,10 +2,12 @@ package com.renaser.crm.renaser_crm.campanas.web;
 
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.AjustesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ConsultaFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.CorreccionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescargasFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescarteHallazgoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FotoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneracionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.VersionesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
@@ -64,6 +66,14 @@ public class FlyerAdminController {
     public record EnUso(UUID versionId) {
     }
 
+    /**
+     * Una versión a mano. {@code contenido} llega sin comprobar, como un borrador: los límites los
+     * comprueba el servidor y responde 422 con cada campo que falla.
+     */
+    public record Manual(UUID idPeticion, UUID versionBaseId, VersionFlyer.Angulo angulo,
+                         RedactorFlyer.Borrador contenido, String fotoIdeal) {
+    }
+
     public record Valorar(VersionFlyer.Veredicto veredicto, String motivo) {
     }
 
@@ -74,10 +84,11 @@ public class FlyerAdminController {
     private final AjustesFlyer ajustes;
     private final DescargasFlyer descargas;
     private final VersionesFlyer versiones;
+    private final CorreccionFlyer correccion;
 
     public FlyerAdminController(ConsultaFlyer consulta, GeneracionFlyer generacion, DescarteHallazgoFlyer descarte,
                                 FotoFlyer fotos, AjustesFlyer ajustes, DescargasFlyer descargas,
-                                VersionesFlyer versiones) {
+                                VersionesFlyer versiones, CorreccionFlyer correccion) {
         this.consulta = consulta;
         this.generacion = generacion;
         this.descarte = descarte;
@@ -85,6 +96,7 @@ public class FlyerAdminController {
         this.ajustes = ajustes;
         this.descargas = descargas;
         this.versiones = versiones;
+        this.correccion = correccion;
     }
 
     /** Todo lo que la pantalla del flyer necesita para componer y avisar. 404 si la campaña no existe. */
@@ -100,6 +112,18 @@ public class FlyerAdminController {
     @PostMapping("/versiones")
     public ResponseEntity<ConsultaFlyer.VersionVista> generar(@PathVariable UUID campanaId, @RequestBody Generar peticion) {
         GeneracionFlyer.Generada g = generacion.generar(campanaId, peticion.angulo(), peticion.idPeticion());
+        return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(consulta.version(campanaId, g.version().getId()));
+    }
+
+    /**
+     * Escribir o corregir una versión a mano: 201 la nueva, 200 si la petición se repitió; 422 con
+     * cada campo que falla o si la corrección no cambia nada; 409 si la campaña está archivada.
+     */
+    @PostMapping("/versiones/manual")
+    public ResponseEntity<ConsultaFlyer.VersionVista> manual(@PathVariable UUID campanaId, @RequestBody Manual peticion) {
+        GeneracionFlyer.Generada g = correccion.crear(campanaId, peticion.idPeticion(), peticion.versionBaseId(),
+                peticion.angulo(), peticion.contenido(), peticion.fotoIdeal());
         return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(consulta.version(campanaId, g.version().getId()));
     }

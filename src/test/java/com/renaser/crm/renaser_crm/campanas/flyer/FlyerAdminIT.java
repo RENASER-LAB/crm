@@ -45,7 +45,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** Las rutas del flyer de una campaña (specs/003, T014, T028, T031–T033 y T037). */
+/** Las rutas del flyer de una campaña (specs/003, T014, T028, T031–T033, T037 y T040). */
 class FlyerAdminIT extends PruebaDeIntegracion {
 
     /** El falso de siempre; el 503 se simula en su prueba. */
@@ -474,5 +474,43 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         mvc.perform(put(url(campana) + "/versiones/" + v1.getId() + "/valoracion").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"veredicto\":\"QUIZAS\"}"))
                 .andExpect(status().isBadRequest());
+    }
+
+    // ---- T040: a mano
+
+    private org.springframework.test.web.servlet.ResultActions aMano(String cuerpo) throws Exception {
+        return mvc.perform(post(url(campana) + "/versiones/manual").contentType(MediaType.APPLICATION_JSON).content(cuerpo));
+    }
+
+    @Test
+    @DisplayName("POST a mano: 201; una fecha que la campaña no tiene da un hallazgo y 409 al ponerla en uso o descargarla")
+    void manual() throws Exception {
+        String otroDia = FormatoParaPersonas.fecha(dia.getFecha().plusDays(1));
+        String id = com.jayway.jsonpath.JsonPath.read(aMano("""
+                {"idPeticion":"%s","angulo":"ESPEJO","contenido":{"antetitulo":"SESIÓN PRIVADA",\
+                "titular":"Llevas años decidiendo","titularAcento":"por todos menos por ti",\
+                "bajada":"Una tarde para ti.","puntos":["Un plan"],"accion":"RESERVA TU LUGAR",\
+                "pie":"Te esperamos el %s"}}""".formatted(UUID.randomUUID(), otroDia))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.origen").value("PERSONA"))
+                .andExpect(jsonPath("$.bloqueada").value(true))
+                .andExpect(jsonPath("$.hallazgos[0].tipo").value("FECHA_FUERA_DEL_EVENTO"))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+
+        mvc.perform(put(url(campana) + "/en-uso").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"versionId\":\"" + id + "\"}")).andExpect(status().isConflict());
+        mvc.perform(post(url(campana) + "/descargas").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"versionId\":\"" + id + "\",\"formato\":\"VERTICAL\"}")).andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("POST a mano con un campo de más: 422 con la lista de fallas")
+    void manualInvalido() throws Exception {
+        aMano("""
+                {"idPeticion":"%s","angulo":"ESPEJO","contenido":{"antetitulo":"SESIÓN PRIVADA",\
+                "titular":"%s","titularAcento":"por ti","bajada":"Bajada.","puntos":["Un plan"],"accion":"RESERVA"}}"""
+                .formatted(UUID.randomUUID(), "x".repeat(46)))
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.fallas[0].campo").value("titular"));
     }
 }

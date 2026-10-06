@@ -119,8 +119,18 @@ public class VersionFlyer extends EntidadBase {
     /** Escrita o corregida a mano (FR-012). {@code versionBase}: la que se corrigió, o {@code null} si se escribió de cero. */
     public static VersionFlyer aMano(UUID id, UUID campanaId, int numero, Angulo angulo, String contenido,
                                      UUID versionBase, UUID idPeticion, Instant ahora) {
-        return new VersionFlyer(id, campanaId, numero, angulo, contenido, null, Origen.PERSONA, versionBase,
-                false, null, idPeticion, ahora);
+        return aMano(id, campanaId, numero, angulo, contenido, null, null, versionBase, idPeticion, ahora);
+    }
+
+    /**
+     * Con su dirección de foto y, si el titular pasa del techo, cuántas palabras sobran: a mano no
+     * se acorta, pero se avisa igual que con la IA (FR-008, T040).
+     */
+    public static VersionFlyer aMano(UUID id, UUID campanaId, int numero, Angulo angulo, String contenido,
+                                     String fotoIdeal, Integer titularSobra, UUID versionBase, UUID idPeticion,
+                                     Instant ahora) {
+        return new VersionFlyer(id, campanaId, numero, angulo, contenido, fotoIdeal, Origen.PERSONA, versionBase,
+                false, titularSobra, idPeticion, ahora);
     }
 
     /** «Sirve» o «no sirve», con un motivo opcional. Se puede cambiar de opinión: manda la última. */

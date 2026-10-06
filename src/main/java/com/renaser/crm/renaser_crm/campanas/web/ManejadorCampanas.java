@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.campanas.web;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ArchivoRechazadoException;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.CampanaBloqueadaException;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DatoInvalidoException;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ContenidoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FaltanDatosException;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorNoDisponibleException;
 import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
@@ -58,6 +59,14 @@ public class ManejadorCampanas {
     public ProblemDetail faltanDatos(FaltanDatosException e) {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
         problema.setProperty("faltan", e.faltan().stream().map(Enum::name).toList());
+        return problema;
+    }
+
+    /** 422 del flyer: el contenido no cumple FR-002; se dice cada campo que falla y por qué. */
+    @ExceptionHandler(ContenidoFlyer.Invalido.class)
+    public ProblemDetail contenidoInvalido(ContenidoFlyer.Invalido e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+        problema.setProperty("fallas", e.fallas());
         return problema;
     }
 

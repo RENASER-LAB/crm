@@ -129,6 +129,8 @@ creada ──(sin hallazgos ABIERTOS)──► utilizable ──(se elige)──
 - Mientras la campaña no tiene ninguna versión en uso, **la primera** entra en uso sola al quedar
   utilizable: al crearse sin hallazgos o al descartarse el último (FR-013, entrevistas de T027 y
   T028), salvo que esté marcada «no sirve». Las siguientes se eligen siempre a mano.
+- La **corrección de la versión en uso** la reemplaza en uso si sale sin hallazgos (entrevista de
+  T040).
 - Una versión **«no sirve»** no se puede poner en uso, y marcar «no sirve» la que está en uso la
   saca de uso: la campaña se queda sin versión en uso hasta elegir otra (entrevista de T037).
 - Poner una versión en uso, o descargarla, la revisa antes con los días de ese momento

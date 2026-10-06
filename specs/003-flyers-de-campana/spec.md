@@ -307,7 +307,8 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   opcional, y cambiar de opinión. Una versión «no sirve» MUST NOT ponerse en uso, y marcar «no
   sirve» la que está en uso la saca de uso (entrevista de T037, 06/10).
 - **FR-015**: La persona MUST poder corregir a mano cualquier campo del contenido. Lo corregido se
-  guarda como versión nueva, marcada como corregida por una persona.
+  guarda como versión nueva, marcada como corregida por una persona. Si corrige la versión en uso y
+  la corrección sale sin hallazgos, la corrección pasa a estar en uso (entrevista de T040, 06/10).
 - **FR-016**: Si la IA no está disponible, el sistema MUST mostrar un aviso visible y permitir
   escribir el contenido a mano. Nunca falla en silencio.
 

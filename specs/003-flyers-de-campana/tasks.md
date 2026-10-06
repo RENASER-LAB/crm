@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 25 de 53**, todas de backend: T001–T014, T024–T028, T030–T033, T037 y T038. **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 26 de 53**, todas de backend: T001–T014, T024–T028, T030–T033, T037, T038 y T040. **Paso 4 cerrado.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -465,7 +465,27 @@ mismas comprobaciones que el texto de la IA. Es la salida cuando la IA no respon
 **Independent Test**: cambiar la bajada y comprobar que nace una versión nueva y la anterior no
 cambia. Ver la sección 4 de [quickstart.md](quickstart.md).
 
-- [ ] T040 [US4] Añadir `POST .../flyer/versiones/manual` a `J/campanas/web/FlyerAdminController.java`, con su lógica en `J/campanas/flyer/aplicacion/CorreccionFlyer.java`: origen `PERSONA`; `versionBaseId` opcional; límites de `ContenidoFlyer` comprobados en el servidor (422 con el campo); `RevisionFlyer`; idempotencia por `idPeticion`; audita `FLYER_CORREGIDO`. Casos en `T/campanas/flyer/FlyerAdminIT.java`, incluido «domingo 27» en el pie, que tiene que dar un hallazgo `FECHA_FUERA_DEL_EVENTO` y un 409 al ponerla en uso o al descargarla.
+- [X] T040 [US4] Añadir `POST .../flyer/versiones/manual` a `J/campanas/web/FlyerAdminController.java`, con su lógica en `J/campanas/flyer/aplicacion/CorreccionFlyer.java`: origen `PERSONA`; `versionBaseId` opcional; límites de `ContenidoFlyer` comprobados en el servidor (422 con el campo); `RevisionFlyer`; idempotencia por `idPeticion`; audita `FLYER_CORREGIDO`. Casos en `T/campanas/flyer/FlyerAdminIT.java`, incluido «domingo 27» en el pie, que tiene que dar un hallazgo `FECHA_FUERA_DEL_EVENTO` y un 409 al ponerla en uso o al descargarla.
+
+  **Hecho el 06/10** (entrevista: **la corrección de la versión en uso la reemplaza en uso** si sale sin hallazgos):
+  - `CorreccionFlyer.crear` hace, en este orden:
+    1. la idempotencia por `idPeticion`;
+    2. el 404 de la campaña o de una base ajena y el 409 si está archivada;
+    3. los límites de `ContenidoFlyer`;
+    4. una sola transacción para la versión `PERSONA`, los hallazgos de `RevisionFlyer`, la entrada en uso y la auditoría.
+  - El 422 de un contenido inválido lleva ahora la propiedad `fallas` con cada campo y su motivo. Lo añade `ManejadorCampanas`, que vale también para la generación.
+  - En la petición, `contenido` llega como `RedactorFlyer.Borrador` (sin comprobar) y no como `ContenidoFlyer`: si Jackson llamara al constructor, un fallo de límites saldría como 400 sin la lista de campos.
+  - Decisiones técnicas:
+    - Una corrección idéntica a su base (mismo contenido, ángulo y dirección de foto) da 422 «no cambia nada».
+    - Sin `fotoIdeal`, se queda la de la base.
+    - Un titular de más de 8 palabras se guarda con `titularSobra`: a mano no se acorta, pero se avisa como con la IA (FR-008).
+    - `VersionFlyer.aMano` tiene una variante con la dirección de foto y `titularSobra`.
+  - En uso: la v1 entra sola si no tiene hallazgos (FR-013), y la corrección de la versión en uso la reemplaza si sale sin hallazgos. Si sale con hallazgos, la base sigue en uso.
+  - Auditoría `FLYER_CORREGIDO`, por ejemplo «v2 · a partir de v1 · ESPEJO · en uso» o «v1 · desde cero · RECUPERA · en uso».
+  - Spec (FR-015), data-model y los dos contratos actualizados.
+  - Pruebas:
+    - `T/campanas/flyer/CorreccionFlyerIT.java`, con 8 casos.
+    - 2 casos de rutas en `FlyerAdminIT`, que suma 20. Incluyen la fecha que la campaña no tiene en el pie: da `FECHA_FUERA_DEL_EVENTO`, y 409 al ponerla en uso y al descargarla.
 - [ ] T041 [US4] Crear `UI/editor-contenido.ts`: un campo por cada uno de FR-002, con su límite y un contador a la vista; guardar crea una versión nueva. Se abre desde una versión, para corregirla, o vacío desde el aviso 503 («Escribir a mano», FR-016). Prueba en `UI/editor-contenido.spec.ts`. Depende de T040.
 
 **Checkpoint**: con la IA caída, el flyer se puede escribir, revisar y descargar igual.
