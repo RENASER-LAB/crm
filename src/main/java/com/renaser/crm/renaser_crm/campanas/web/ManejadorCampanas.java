@@ -3,6 +3,8 @@ package com.renaser.crm.renaser_crm.campanas.web;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ArchivoRechazadoException;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.CampanaBloqueadaException;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DatoInvalidoException;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FaltanDatosException;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorNoDisponibleException;
 import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
 import com.renaser.crm.renaser_crm.campanas.montaje.GuionNoDisponibleException;
 import org.slf4j.Logger;
@@ -49,6 +51,22 @@ public class ManejadorCampanas {
                 "Todavía no se puede aprobar esta variante");
         problema.setProperty("motivos", e.motivos().stream().map(Enum::name).toList());
         return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problema);
+    }
+
+    /** 422 del flyer: a la campaña le faltan datos para generar; se dice cuáles ({@code FaltanDatos}). */
+    @ExceptionHandler(FaltanDatosException.class)
+    public ProblemDetail faltanDatos(FaltanDatosException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+        problema.setProperty("faltan", e.faltan().stream().map(Enum::name).toList());
+        return problema;
+    }
+
+    /** 503 del flyer: la IA no escribió; la consola ofrece escribir a mano ({@code NoDisponible}). */
+    @ExceptionHandler(RedactorNoDisponibleException.class)
+    public ProblemDetail redactorNoDisponible(RedactorNoDisponibleException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
+        problema.setProperty("motivo", e.motivo());
+        return problema;
     }
 
     @ExceptionHandler(DatoInvalidoException.class)

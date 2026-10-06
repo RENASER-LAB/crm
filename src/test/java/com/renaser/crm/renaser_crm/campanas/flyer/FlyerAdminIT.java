@@ -1,7 +1,11 @@
 package com.renaser.crm.renaser_crm.campanas.flyer;
 
 import static org.hamcrest.Matchers.closeTo;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -9,6 +13,7 @@ import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.campanas.dominio.Hallazgo;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyer;
@@ -17,6 +22,7 @@ import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIa;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIaRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.infraestructura.RedactorFlyerFalso;
 import com.renaser.crm.renaser_crm.shared.FormatoParaPersonas;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
 import java.math.BigDecimal;
@@ -30,9 +36,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** {@code GET /api/admin/campanas/{campanaId}/flyer} (specs/003, T014). */
+/** Las rutas del flyer de una campaña (specs/003, T014 y T028). */
 class FlyerAdminIT extends PruebaDeIntegracion {
+
+    /** El falso de siempre; el 503 se simula en su prueba. */
+    @MockitoBean
+    private RedactorFlyer redactor;
 
     private static final String CONTENIDO = """
             {"antetitulo":"SESIÓN PRIVADA","titular":"Llevas años decidiendo","titularAcento":"por todos menos por ti",\
@@ -56,6 +68,8 @@ class FlyerAdminIT extends PruebaDeIntegracion {
 
     @BeforeEach
     void preparar() {
+        RedactorFlyerFalso falso = new RedactorFlyerFalso();
+        when(redactor.redactar(any())).thenAnswer(inv -> falso.redactar(inv.getArgument(0)));
         ahora = reloj.instant().truncatedTo(ChronoUnit.MILLIS);
         Evento evento = crearEvento("flyer-" + UUID.randomUUID().toString().substring(0, 8), 15, 30);
         dia = crearDia(evento, LocalDate.now(zona).plusDays(5), LocalTime.of(17, 0), LocalTime.of(21, 0));
@@ -168,5 +182,113 @@ class FlyerAdminIT extends PruebaDeIntegracion {
     @DisplayName("una campaña que no existe es un 404")
     void noExiste() throws Exception {
         mvc.perform(get(url(UUID.randomUUID()))).andExpect(status().isNotFound());
+    }
+
+    // ---- T028: generar, ver una versión y descartar hallazgos
+
+    private org.springframework.test.web.servlet.ResultActions generar(UUID campanaId, String angulo, UUID peticion)
+            throws Exception {
+        return mvc.perform(post(url(campanaId) + "/versiones").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idPeticion\":\"" + peticion + "\",\"angulo\":\"" + angulo + "\"}"));
+    }
+
+    private org.springframework.test.web.servlet.ResultActions descartar(UUID hallazgoId, String cuerpo) throws Exception {
+        return mvc.perform(post(url(campana) + "/hallazgos/" + hallazgoId + "/descarte")
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo));
+    }
+
+    @Test
+    @DisplayName("generar: 201 la nueva (en uso, sin costo con el falso); la misma petición, 200 y la misma versión")
+    void generar() throws Exception {
+        UUID peticion = UUID.randomUUID();
+        String id = com.jayway.jsonpath.JsonPath.read(generar(campana, "ESPEJO", peticion)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.numero").value(1))
+                .andExpect(jsonPath("$.origen").value("IA"))
+                .andExpect(jsonPath("$.contenido.titular").value("Resuelves lo de todos"))
+                .andExpect(jsonPath("$.bloqueada").value(false))
+                .andExpect(jsonPath("$.costo").doesNotExist())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+
+        generar(campana, "ESPEJO", peticion).andExpect(status().isOk()).andExpect(jsonPath("$.id").value(id));
+        mvc.perform(get(url(campana)))
+                .andExpect(jsonPath("$.versionEnUso.id").value(id))
+                .andExpect(jsonPath("$.versiones.length()").value(1))
+                .andExpect(jsonPath("$.costo.usosSinCosto").value(1));
+        mvc.perform(get(url(campana) + "/versiones/" + id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.fotoIdeal").exists());
+    }
+
+    @Test
+    @DisplayName("generar: 409 archivada, 422 con lo que falta y 503 con el motivo")
+    void generarErrores() throws Exception {
+        Evento sinDias = crearEvento("vacio-" + UUID.randomUUID().toString().substring(0, 8), 15, 30);
+        generar(crearCampana(sinDias, "ACTIVA"), "ESPEJO", UUID.randomUUID())
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.faltan[0]").value("FECHA"))
+                .andExpect(jsonPath("$.faltan[2]").value("SEDE"));
+
+        doReturn(RedactorFlyer.Resultado.noDisponible("tiempo_agotado")).when(redactor).redactar(any());
+        generar(campana, "CASO", UUID.randomUUID())
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.motivo").value("tiempo_agotado"));
+
+        jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
+        generar(campana, "ESPEJO", UUID.randomUUID()).andExpect(status().isConflict());
+    }
+
+    @Test
+    @DisplayName("una versión de otra campaña es un 404")
+    void versionAjena() throws Exception {
+        VersionFlyer v = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        mvc.perform(get(url(UUID.randomUUID()) + "/versiones/" + v.getId())).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("descartar: 422 sin motivo o muy corto; 200 firmado con el nombre de Ajustes; la v1 entra en uso; 409 otra vez")
+    void descartar() throws Exception {
+        VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        HallazgoFlyer h = hallazgos.save(new HallazgoFlyer(Uuid7.nuevo(reloj), v1.getId(),
+                Hallazgo.Tipo.FECHA_FUERA_DEL_EVENTO, Hallazgo.Severidad.BLOQUEANTE, Hallazgo.Origen.DETERMINISTA,
+                "pie", "domingo 27", "sábado 26 de setiembre"));
+
+        descartar(h.getId(), "{}").andExpect(status().isUnprocessableContent());
+        descartar(h.getId(), "{\"motivo\":\"ok\"}").andExpect(status().isUnprocessableContent());
+        descartar(h.getId(), "{\"motivo\":\"Es la fecha límite de inscripción\",\"actor\":\"Ana Torres\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(v1.getId().toString()))
+                .andExpect(jsonPath("$.bloqueada").value(false))
+                .andExpect(jsonPath("$.hallazgos[0].estado").value("DESCARTADO"))
+                .andExpect(jsonPath("$.hallazgos[0].descartadoPor").value("Ana Torres"))
+                .andExpect(jsonPath("$.hallazgos[0].motivoDescarte").value("Es la fecha límite de inscripción"));
+
+        mvc.perform(get(url(campana))).andExpect(jsonPath("$.versionEnUso.id").value(v1.getId().toString()));
+        descartar(h.getId(), "{\"motivo\":\"Otra vez lo mismo\"}").andExpect(status().isConflict());
+        org.assertj.core.api.Assertions.assertThat(jdbc.sql(
+                "select actor from crm.auditoria where accion = 'FLYER_HALLAZGO_DESCARTADO' and entidad_id = ?")
+                .param(h.getId()).query(String.class).single()).isEqualTo("Ana Torres");
+    }
+
+    @Test
+    @DisplayName("descartar sin nombre firma «consola»; en una campaña archivada es un 409")
+    void descartarSinNombreYArchivada() throws Exception {
+        VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        HallazgoFlyer uno = hallazgos.save(new HallazgoFlyer(Uuid7.nuevo(reloj), v1.getId(), Hallazgo.Tipo.HORA_DISTINTA,
+                Hallazgo.Severidad.BLOQUEANTE, Hallazgo.Origen.DETERMINISTA, "pie", "7 pm", null));
+        HallazgoFlyer otro = hallazgos.save(new HallazgoFlyer(Uuid7.nuevo(reloj), v1.getId(), Hallazgo.Tipo.CONTACTO_EN_IMAGEN,
+                Hallazgo.Severidad.BLOQUEANTE, Hallazgo.Origen.DETERMINISTA, "pie", "2026", null));
+
+        descartar(uno.getId(), "{\"motivo\":\"Es la hora de apertura de puertas\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.bloqueada").value(true));
+        mvc.perform(get(url(campana))).andExpect(jsonPath("$.versionEnUso").doesNotExist());
+        org.assertj.core.api.Assertions.assertThat(hallazgos.findById(uno.getId()).orElseThrow().getDescartadoPor())
+                .isEqualTo("consola");
+
+        jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
+        descartar(otro.getId(), "{\"motivo\":\"Es el año, no un teléfono\"}").andExpect(status().isConflict());
     }
 }

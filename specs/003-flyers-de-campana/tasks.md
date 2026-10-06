@@ -281,7 +281,23 @@ de [quickstart.md](quickstart.md).
   - La petición al redactor lleva el nombre del evento, las entradas de `evento_info`, los días anunciados con su sede, la marca, el ponente y `TITULAR_MAX_PALABRAS = 8`. Los anteriores y las «no sirve» llegan en T038.
   - Se audita `FLYER_GENERADO` con el actor `consola`, como el resto de campañas.
   - Prueba en `T/campanas/flyer/GeneracionFlyerIT.java`, con 8 casos y el redactor simulado (`@MockitoBean`): genera, idempotente, con hallazgos, la segunda no entra en uso, faltan datos, archivada, no disponible y texto fuera de límites.
-- [ ] T028 [US1] Añadir a `J/campanas/web/FlyerAdminController.java` `POST .../flyer/versiones`, `GET .../flyer/versiones/{versionId}` y `POST .../flyer/hallazgos/{hallazgoId}/descarte` (motivo obligatorio; audita `FLYER_HALLAZGO_DESCARTADO` con el actor y el motivo). Casos en `T/campanas/flyer/FlyerAdminIT.java`: 201, 200 por repetición, 409 con la campaña archivada, 422 si faltan datos, 503 con el agente caído, y descarte con 422 sin motivo y 200 con motivo. Depende de T027.
+- [X] T028 [US1] Añadir a `J/campanas/web/FlyerAdminController.java` `POST .../flyer/versiones`, `GET .../flyer/versiones/{versionId}` y `POST .../flyer/hallazgos/{hallazgoId}/descarte` (motivo obligatorio; audita `FLYER_HALLAZGO_DESCARTADO` con el actor y el motivo). Casos en `T/campanas/flyer/FlyerAdminIT.java`: 201, 200 por repetición, 409 con la campaña archivada, 422 si faltan datos, 503 con el agente caído, y descarte con 422 sin motivo y 200 con motivo. Depende de T027.
+
+  **Hecho el 06/10** (entrevista: el descarte **se firma con el nombre de Ajustes** (`actor`, opcional) **o «consola»**; **si la primera versión deja de estar bloqueada al descartar, entra en uso sola** mientras no haya otra elegida):
+  - Las rutas están en `FlyerAdminController`. Las respuestas:
+    - generar: 201 si es nueva, 200 si la petición se repite;
+    - ver una versión: 404 si es de otra campaña;
+    - descartar: 409 si la campaña está archivada o el hallazgo ya estaba descartado.
+  - El descarte, en `DescarteHallazgoFlyer`, da 422 si el motivo no mide de 5 a 500 y audita `FLYER_HALLAZGO_DESCARTADO` con quien firma y el motivo.
+  - `ManejadorCampanas` convierte `FaltanDatosException` en 422 con `faltan` y `RedactorNoDisponibleException` en 503 con `motivo`, como el contrato.
+  - En los dos contratos, el descarte pasa a un motivo de 5 a 500 caracteres (antes de 3, por lo acordado en T010) y gana `actor`.
+  - Pruebas: 5 casos más en `T/campanas/flyer/FlyerAdminIT.java`, que ahora usa el redactor falso real detrás de un `@MockitoBean`:
+    - generar 201/200, con la versión en uso;
+    - 409, 422 y 503;
+    - versión ajena;
+    - descartar con 422, 200 firmado, entrada en uso y 409;
+    - sin nombre y archivada.
+  - Probado en local: generar en «Prueba flyer (local)» da 201, repetirlo da 200, y la v1 queda en uso.
 
 ### Consola
 

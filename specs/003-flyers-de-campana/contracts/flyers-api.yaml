@@ -99,7 +99,7 @@ paths:
       summary: Descartar un hallazgo con motivo (FR-011, principio VII)
       requestBody:
         required: true
-        content: { application/json: { schema: { type: object, required: [motivo], properties: { motivo: { type: string, minLength: 3, maxLength: 500 } } } } }
+        content: { application/json: { schema: { type: object, required: [motivo], properties: { motivo: { type: string, minLength: 5, maxLength: 500 }, actor: { type: string, nullable: true, description: 'El nombre de Ajustes de quien descarta; sin él se firma «consola» (entrevista de T028)' } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
         '409': { description: Ya estaba descartado o la campaña está archivada }
