@@ -95,6 +95,12 @@ public class Flyer extends EntidadBase {
         tocar(ahora);
     }
 
+    /** La campaña se queda sin versión en uso: la que estaba se marcó «no sirve» (entrevista de T037). */
+    public void quitarDeUso(Instant ahora) {
+        this.versionEnUsoId = null;
+        tocar(ahora);
+    }
+
     /** {@code null} vuelve a anunciar todos los días; una lista vacía no anuncia ninguno, y eso no vale. */
     public void anunciarDias(List<UUID> dias, Instant ahora) {
         if (dias != null && dias.isEmpty()) {

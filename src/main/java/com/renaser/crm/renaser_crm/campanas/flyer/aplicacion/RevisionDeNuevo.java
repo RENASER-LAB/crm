@@ -29,7 +29,8 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>Los hallazgos deterministas abiertos que dejan de aplicar se cierran solos, firmados por
  *   {@value #SISTEMA}.</li>
  *   <li>Lo que descartó una persona se respeta; lo que cerró el sistema puede volver a abrirse.</li>
- *   <li>Si la v1 queda libre y no hay ninguna en uso, entra en uso sola (FR-013).</li>
+ *   <li>Si la revisión deja libre a la v1 (cerró su último hallazgo) y no hay ninguna en uso, entra
+ *   en uso sola (FR-013), salvo que esté marcada «no sirve» (entrevista de T037).</li>
  * </ul>
  *
  * <p>No abre transacción: va dentro de la de quien la llama.
@@ -116,7 +117,8 @@ public class RevisionDeNuevo {
             }
         }
 
-        if (v.getNumero() == 1 && flyer.getVersionEnUsoId() == null && !hallazgos.bloqueada(v.getId())) {
+        if (cerrados > 0 && v.getNumero() == 1 && flyer.getVersionEnUsoId() == null
+                && v.getVeredicto() != VersionFlyer.Veredicto.NO_SIRVE && !hallazgos.bloqueada(v.getId())) {
             flyer.ponerEnUso(v.getId(), ahora);
             flyers.save(flyer);
         }

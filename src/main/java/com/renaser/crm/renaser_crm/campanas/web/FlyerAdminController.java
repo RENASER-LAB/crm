@@ -6,6 +6,7 @@ import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescargasFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescarteHallazgoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FotoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneracionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.VersionesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
 import java.io.IOException;
@@ -60,21 +61,30 @@ public class FlyerAdminController {
     public record Descarga(UUID versionId, DescargasFlyer.Formato formato) {
     }
 
+    public record EnUso(UUID versionId) {
+    }
+
+    public record Valorar(VersionFlyer.Veredicto veredicto, String motivo) {
+    }
+
     private final ConsultaFlyer consulta;
     private final GeneracionFlyer generacion;
     private final DescarteHallazgoFlyer descarte;
     private final FotoFlyer fotos;
     private final AjustesFlyer ajustes;
     private final DescargasFlyer descargas;
+    private final VersionesFlyer versiones;
 
     public FlyerAdminController(ConsultaFlyer consulta, GeneracionFlyer generacion, DescarteHallazgoFlyer descarte,
-                                FotoFlyer fotos, AjustesFlyer ajustes, DescargasFlyer descargas) {
+                                FotoFlyer fotos, AjustesFlyer ajustes, DescargasFlyer descargas,
+                                VersionesFlyer versiones) {
         this.consulta = consulta;
         this.generacion = generacion;
         this.descarte = descarte;
         this.fotos = fotos;
         this.ajustes = ajustes;
         this.descargas = descargas;
+        this.versiones = versiones;
     }
 
     /** Todo lo que la pantalla del flyer necesita para componer y avisar. 404 si la campaña no existe. */
@@ -97,6 +107,24 @@ public class FlyerAdminController {
     @GetMapping("/versiones/{versionId}")
     public ConsultaFlyer.VersionVista version(@PathVariable UUID campanaId, @PathVariable UUID versionId) {
         return consulta.version(campanaId, versionId);
+    }
+
+    /**
+     * Valorar una versión: «sirve» o «no sirve», con motivo opcional. Marcar «no sirve» la que está
+     * en uso la saca de uso. Devuelve la versión tal como queda.
+     */
+    @PutMapping("/versiones/{versionId}/valoracion")
+    public ConsultaFlyer.VersionVista valorar(@PathVariable UUID campanaId, @PathVariable UUID versionId,
+                                              @RequestBody Valorar peticion) {
+        versiones.valorar(campanaId, versionId, peticion.veredicto(), peticion.motivo());
+        return consulta.version(campanaId, versionId);
+    }
+
+    /** Elegir la versión en uso: 409 si tiene hallazgos abiertos, está marcada «no sirve» o la campaña está archivada. */
+    @PutMapping("/en-uso")
+    public ConsultaFlyer.FlyerVista ponerEnUso(@PathVariable UUID campanaId, @RequestBody EnUso peticion) {
+        versiones.ponerEnUso(campanaId, peticion.versionId());
+        return consulta.de(campanaId);
     }
 
     /** Descartar un hallazgo con motivo. Devuelve su versión tal como queda. */

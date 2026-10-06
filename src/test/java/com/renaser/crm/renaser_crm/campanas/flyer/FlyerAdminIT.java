@@ -45,7 +45,7 @@ import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** Las rutas del flyer de una campaña (specs/003, T014, T028 y T031–T033). */
+/** Las rutas del flyer de una campaña (specs/003, T014, T028, T031–T033 y T037). */
 class FlyerAdminIT extends PruebaDeIntegracion {
 
     /** El falso de siempre; el 503 se simula en su prueba. */
@@ -447,5 +447,32 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         descargar("{\"versionId\":\"" + v1.getId() + "\",\"formato\":\"HISTORIA\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("hallazgos abiertos")));
+    }
+
+    // ---- T037: en uso y valoración
+
+    @Test
+    @DisplayName("PUT valoración y PUT en uso: 200; «no sirve» saca de uso y luego no deja volver (409)")
+    void valoracionYEnUso() throws Exception {
+        VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        mvc.perform(put(url(campana) + "/en-uso").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"versionId\":\"" + v1.getId() + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versionEnUso.id").value(v1.getId().toString()));
+
+        mvc.perform(put(url(campana) + "/versiones/" + v1.getId() + "/valoracion").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"veredicto\":\"NO_SIRVE\",\"motivo\":\"Suena a anuncio\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.veredicto").value("NO_SIRVE"))
+                .andExpect(jsonPath("$.motivoValoracion").value("Suena a anuncio"));
+        mvc.perform(get(url(campana))).andExpect(jsonPath("$.versionEnUso").doesNotExist());
+
+        mvc.perform(put(url(campana) + "/en-uso").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"versionId\":\"" + v1.getId() + "\"}"))
+                .andExpect(status().isConflict());
+        mvc.perform(put(url(campana) + "/versiones/" + v1.getId() + "/valoracion").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"veredicto\":\"QUIZAS\"}"))
+                .andExpect(status().isBadRequest());
     }
 }

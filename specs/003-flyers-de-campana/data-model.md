@@ -128,13 +128,19 @@ creada ──(sin hallazgos ABIERTOS)──► utilizable ──(se elige)──
 - Una versión **bloqueada** no se puede poner en uso ni descargar (FR-011).
 - Mientras la campaña no tiene ninguna versión en uso, **la primera** entra en uso sola al quedar
   utilizable: al crearse sin hallazgos o al descartarse el último (FR-013, entrevistas de T027 y
-  T028). Las siguientes se eligen siempre a mano.
+  T028), salvo que esté marcada «no sirve». Las siguientes se eligen siempre a mano.
+- Una versión **«no sirve»** no se puede poner en uso, y marcar «no sirve» la que está en uso la
+  saca de uso: la campaña se queda sin versión en uso hasta elegir otra (entrevista de T037).
+- Poner una versión en uso, o descargarla, la revisa antes con los días de ese momento
+  (entrevistas de T032 y T033).
 - Corregir no desbloquea la versión: crea otra, que se revisa desde cero.
 - Solo cambia de una versión su valoración; el contenido nunca.
 
 ### Hallazgo
 
-`ABIERTO` → `DESCARTADO`, con motivo, quién y cuándo. No hay vuelta atrás. `RESUELTO`, que sí
+`ABIERTO` → `DESCARTADO`, con motivo, quién y cuándo. No hay vuelta atrás. Los que deja de
+producir una revisión de nuevo se cierran solos, firmados por `sistema`; si vuelven a aparecer,
+se abre uno nuevo (T032). `RESUELTO`, que sí
 existe en las landings, aquí no se usa: lo que corrige un hallazgo es una versión nueva.
 
 ### Campaña archivada

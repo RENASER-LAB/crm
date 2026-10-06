@@ -304,7 +304,8 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   campaña entra en uso sola en cuanto no tiene hallazgos abiertos: al generarse sin ellos o al
   descartarse el último (entrevistas de T027 y T028, 06/10).
 - **FR-014**: La persona MUST poder valorar cada versión como «sirve» o «no sirve», con un motivo
-  opcional.
+  opcional, y cambiar de opinión. Una versión «no sirve» MUST NOT ponerse en uso, y marcar «no
+  sirve» la que está en uso la saca de uso (entrevista de T037, 06/10).
 - **FR-015**: La persona MUST poder corregir a mano cualquier campo del contenido. Lo corregido se
   guarda como versión nueva, marcada como corregida por una persona.
 - **FR-016**: Si la IA no está disponible, el sistema MUST mostrar un aviso visible y permitir

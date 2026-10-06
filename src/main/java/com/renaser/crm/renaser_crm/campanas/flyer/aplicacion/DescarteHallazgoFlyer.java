@@ -25,7 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  * nombre que la persona puso en Ajustes, o «consola» si no puso ninguno (entrevista de T028).
  *
  * <p>Si con eso la primera versión deja de estar bloqueada y no hay ninguna en uso, entra en uso
- * sola, como cuando nace sin hallazgos (entrevistas de T027 y T028).
+ * sola, como cuando nace sin hallazgos (entrevistas de T027 y T028), salvo que esté marcada «no
+ * sirve» (entrevista de T037).
  */
 @Service
 public class DescarteHallazgoFlyer {
@@ -75,7 +76,8 @@ public class DescarteHallazgoFlyer {
         hallazgo.descartar(limpio, firma, ahora);
         hallazgos.save(hallazgo);
 
-        if (version.getNumero() == 1 && !hallazgos.bloqueada(version.getId())) {
+        if (version.getNumero() == 1 && version.getVeredicto() != VersionFlyer.Veredicto.NO_SIRVE
+                && !hallazgos.bloqueada(version.getId())) {
             Flyer flyer = flyers.findById(campanaId).orElse(null);
             if (flyer == null || flyer.getVersionEnUsoId() == null) {
                 Flyer enUso = flyer == null ? new Flyer(campanaId, ahora) : flyer;

@@ -378,6 +378,9 @@ paths:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
     put:
       summary: Valorar una versión (FR-014)
+      description: >-
+        Se puede cambiar de opinión; repetir la misma valoración no cambia nada. Marcar «no sirve»
+        la versión en uso la saca de uso.
       requestBody:
         required: true
         content:
@@ -390,7 +393,10 @@ paths:
                 motivo: { type: string, nullable: true, maxLength: 300 }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '400': { description: Un veredicto que no existe }
+        '404': { description: No existe la campaña o la versión no es suya }
         '409': { description: Campaña archivada }
+        '422': { description: Sin veredicto o con un motivo de más de 300 caracteres }
 
   /api/admin/campanas/{campanaId}/flyer/hallazgos/{hallazgoId}/descarte:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }, { name: hallazgoId, in: path, required: true, schema: { type: string, format: uuid } }]
@@ -408,12 +414,17 @@ paths:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     put:
       summary: Elegir la versión en uso (FR-013)
+      description: >-
+        Antes de decidir, la versión se revisa con los días de ese momento, como al descargar: lo
+        que aparezca queda guardado aunque la respuesta sea 409.
       requestBody:
         required: true
         content: { application/json: { schema: { type: object, required: [versionId], properties: { versionId: { type: string, format: uuid } } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
-        '409': { description: La versión tiene hallazgos abiertos o la campaña está archivada }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: 'La versión tiene hallazgos abiertos, está marcada «no sirve», o la campaña está archivada' }
+        '422': { description: Falta la versión }
 
   /api/admin/campanas/{campanaId}/flyer/dias:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]

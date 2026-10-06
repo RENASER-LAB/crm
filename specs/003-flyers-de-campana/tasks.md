@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 23 de 53**, todas de backend: T001–T014, T024–T028 y T030–T033. **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 24 de 53**, todas de backend: T001–T014, T024–T028, T030–T033 y T037. **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -426,7 +426,22 @@ siguiente generación aprende de lo marcado «no sirve».
 **Independent Test**: tres versiones con los tres ángulos; valorar dos; poner en uso la v2 y
 volver a la v1. Ver la sección 3 de [quickstart.md](quickstart.md).
 
-- [ ] T037 [US3] Crear `J/campanas/flyer/aplicacion/VersionesFlyer.java` y añadir a `J/campanas/web/FlyerAdminController.java` `PUT .../flyer/en-uso` (409 si la versión tiene hallazgos abiertos; una sola en uso; audita `FLYER_EN_USO`) y `PUT .../flyer/versiones/{versionId}/valoracion` (veredicto «`SIRVE` o `NO_SIRVE`», motivo «Hasta 300 caracteres»; audita `FLYER_VALORADO`). Casos en `T/campanas/flyer/FlyerAdminIT.java`.
+- [X] T037 [US3] Crear `J/campanas/flyer/aplicacion/VersionesFlyer.java` y añadir a `J/campanas/web/FlyerAdminController.java` `PUT .../flyer/en-uso` (409 si la versión tiene hallazgos abiertos; una sola en uso; audita `FLYER_EN_USO`) y `PUT .../flyer/versiones/{versionId}/valoracion` (veredicto «`SIRVE` o `NO_SIRVE`», motivo «Hasta 300 caracteres»; audita `FLYER_VALORADO`). Casos en `T/campanas/flyer/FlyerAdminIT.java`.
+
+  **Hecho el 06/10** (entrevista: **una versión «no sirve» no entra en uso**, y **marcar «no sirve» la que está en uso la saca de uso**):
+  - Poner en uso:
+    - 409 si está marcada «no sirve», si tiene hallazgos abiertos o si la campaña está archivada.
+    - Antes de decidir se revisa con los días de ese momento, como al descargar. Esto aplica la decisión de T033: lo que aparezca queda guardado aunque la respuesta sea 409.
+    - La auditoría dice cuál estaba antes («v1 (antes v2)»), y repetirla no deja otro rastro.
+  - Valorar:
+    - Se puede cambiar de opinión. El motivo se limpia y, en blanco, queda nulo; repetir lo mismo no deja otro rastro.
+    - Sin veredicto o con un motivo de más de 300 caracteres da 422; un veredicto que no existe, 400.
+    - Marcar «no sirve» la versión en uso llama a `Flyer.quitarDeUso` y lo anota en la auditoría («sale de uso»).
+  - La entrada en uso automática de la v1 (FR-013) respeta ahora «no sirve», tanto en `DescarteHallazgoFlyer` como en `RevisionDeNuevo`. En `RevisionDeNuevo` solo salta si esa revisión cerró el último hallazgo de la v1, que es lo que dice FR-013 («en cuanto no tiene hallazgos abiertos»). Así un cambio de días no vuelve a meter en uso la v1 después de que alguien sacara la versión en uso.
+  - Spec (FR-014), data-model (estados) y los dos contratos actualizados.
+  - Pruebas:
+    - `T/campanas/flyer/VersionesFlyerIT.java`, con 9 casos.
+    - 1 caso de rutas en `FlyerAdminIT`, que suma 18.
 - [ ] T038 [US3] En `J/campanas/flyer/aplicacion/GeneracionFlyer.java`, pasar al redactor los titulares anteriores de la campaña (`anteriores`) y las versiones `NO_SIRVE` con su motivo (`noSirve`), como pide FR-009. Prueba en `T/campanas/flyer/GeneracionFlyerTest.java`, con el redactor falso capturando la petición.
 - [ ] T039 [US3] Crear `UI/historial-flyer.ts`, con cada versión (número, ángulo, origen, titular, valoración, en uso y bloqueada), la valoración con motivo, el botón para ponerla en uso y la opción de abrir cualquier versión; integrarlo en `UI/panel-flyer.ts`. Prueba en `UI/historial-flyer.spec.ts`. Depende de T037.
 
