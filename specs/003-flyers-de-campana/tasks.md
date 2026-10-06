@@ -37,24 +37,23 @@ Los tres frentes —backend, consola y agente— se tocan solo a través de los 
 
 ---
 
-## Orden acordado (entrevistas del 02/10)
+## Orden acordado (entrevistas del 02/10 y 06/10)
 
 **Ya no hay bloqueo de pantallas.** El sistema de diseño del rediseño del panel (`specs/004`) entró en `main` el 02/10 y esta rama se actualizó desde `main` ese mismo día (conflictos en `contracts/openapi-crm.yaml` y `crm-ui/angular.json`, resueltos quedándose con lo de las dos ramas). Las pantallas del flyer se hacen ya con el diseño nuevo.
 
-Se trabaja **por bloques que se vean avanzar**, una tarea a la vez y con su entrevista:
+Se trabaja **primero toda la lógica del backend del CRM y después las vistas** (pedido del dueño el 06/10, que sustituye al orden por bloques visibles del 02/10). Una tarea a la vez, con su entrevista:
 
-| Bloque | Tareas | Al cerrarlo |
+| Paso | Tareas | Al cerrarlo |
 |---|---|---|
 | 1. Base | T005–T014 | El servidor lee el flyer de una campaña (`GET …/flyer`) |
-| 2. Primera pantalla | T015–T017 | La consola abre el flyer de una campaña con la maqueta y sus datos reales |
-| 3. Generar con IA | T018–T023 (agente, con revisión de Kuchao), T024–T028 (backend), T029 (pantalla) | Se genera un flyer con IA, con hallazgos y costo |
-| 4. Foto y descarga | T030–T036 | **MVP**: PNG descargable en los tres formatos |
-| 5. Salida a producción del MVP | T045, T046, T049, T050 → T051 (respaldo), T052 (PR), T053 | El MVP en producción, antes que versiones y fondo |
-| 6. Mejores versiones | T037–T041 | Historial, valoración y corrección a mano |
-| 7. Fondo con IA | T042–T044 | Opcional, apagado en producción |
-| 8. Cierre | T047, T048 (PR aparte) | |
-
-Con el MVP en producción (bloque 5) se vuelve al rediseño del panel (`specs/004`, gráficos de Inicio desde T019) y después se siguen los bloques 6 a 8.
+| 2. Backend de generar, con el redactor falso en `dev` | T024–T028 | Se genera una versión, con revisión de fechas, horas, sedes y contactos, costo e idempotencia, sin depender del agente |
+| 3. Backend de foto, días, ponente y descargas | T030–T033 | Todo el MVP del backend |
+| 4. Backend de versiones y corrección a mano | T037, T038, T040 | Historial, valoración y versión a mano |
+| 5. Backend del fondo con IA (apagado) | T042, T043 | |
+| 6. Campaña archivada | T045 | Toda escritura da 409 |
+| 7. Agente | T018–T023 (con revisión de Kuchao) | El redactor real detrás de `RedactorFlyerHttp` |
+| 8. Vistas | T015–T017, T029, T034–T036, T039, T041, T044 | Las pantallas, ya sobre un backend completo |
+| 9. Cierre y salida a producción | T046–T053 | T051 (respaldo antes de V20) va siempre primero |
 
 **Mes 9**: «setiembre», la forma de Perú, que es la que ya dan es-PE en Java y en el navegador, las confirmaciones de WhatsApp y los flyers de UHGO. `DetectorFechas` reconoce las dos formas, así que la revisión no cambia.
 
@@ -150,7 +149,18 @@ del flyer y la maqueta en la consola.
   - Comprueba todo a la vez. `ContenidoFlyer.Invalido`, que hereda de `DatoNoProcesableException` y por eso sale como 422, trae la lista entera de `Falla(campo, mensaje)`: `titular`, `puntos[1]`, `etiquetas[0]`…
   - Los máximos son los de FR-002 y los `maxLength` del contrato; el antetítulo admite además 40 caracteres.
   - Prueba en `T/campanas/flyer/ContenidoFlyerTest.java`, con 8 casos: límites, limpieza, grafemas (incluidos un emoji compuesto y una tilde combinada), palabras, etiquetas, puntos, todos los fallos a la vez y la ida y vuelta por JSON con los nombres del contrato, que al leerlo vuelve a comprobar.
-- [ ] T013 Crear `J/campanas/flyer/aplicacion/DatosDelFlyer.java`: a partir de `DiasDeCampana.de(campanaId)` y `dias_anunciados`, devuelve **como mucho 3 filas** (FECHA, HORA, SEDE) formateadas con `FormatoParaPersonas` en la zona horaria del evento. Con varios días, fecha compacta y sede una sola vez si es la misma; `diasNoCaben` si las sedes difieren o no caben; `faltan` (`FECHA`, `HORA_INICIO`, `SEDE`) si ningún día está completo; `campanaPasada`; y la huella con `HuellaEvento.de(DatosEvento)`. Prueba en `T/campanas/flyer/DatosDelFlyerTest.java` con un día, dos días con la misma sede, dos sedes, un día incompleto y una campaña pasada. Depende de T005.
+- [X] T013 Crear `J/campanas/flyer/aplicacion/DatosDelFlyer.java`: a partir de `DiasDeCampana.de(campanaId)` y `dias_anunciados`, devuelve **como mucho 3 filas** (FECHA, HORA, SEDE) formateadas con `FormatoParaPersonas` en la zona horaria del evento. Con varios días, fecha compacta y sede una sola vez si es la misma; `diasNoCaben` si las sedes difieren o no caben; `faltan` (`FECHA`, `HORA_INICIO`, `SEDE`) si ningún día está completo; `campanaPasada`; y la huella con `HuellaEvento.de(DatosEvento)`. Prueba en `T/campanas/flyer/DatosDelFlyerTest.java` con un día, dos días con la misma sede, dos sedes, un día incompleto y una campaña pasada. Depende de T005.
+
+  **Hecho el 06/10** (entrevista: la fila HORA lleva **solo el inicio**; con **sedes u horas de inicio distintas** los días no caben y se pide limitar; mientras no caben, la vista previa enseña todo y **no se puede descargar**):
+  - En `J/campanas/flyer/aplicacion/DatosDelFlyer.java`, con el cálculo puro (`armar`) separado de la lectura (`de`).
+  - Los días salen de `EventosDeCampanas.datos(campana)`, con la sede de cada día ya resuelta. Una campaña sin días propios es de todo el evento.
+  - Los días anunciados que ya no son de la campaña no cuentan, y si no queda ninguno se vuelve a todos.
+  - Los días no caben si hay sedes u horas distintas, si un día no tiene sede y otro sí, o si la fila no cabe. Para esto último se usa la misma cuenta que la plantilla de UHGO, con la letra mínima de 22 px en 928 px de ancho útil.
+  - `faltan` solo se rellena si ningún día anunciado está completo (FR-004).
+  - `campanaPasada` mira el fin de cada día en la zona del evento.
+  - **La huella es el sha256 de las filas que se pintan y de los días anunciados**, no la de `HuellaEvento`, porque esa no incluye la sede propia de cada día y el aviso de «datos cambiados» no saltaría.
+  - Prueba en `T/campanas/flyer/aplicacion/DatosDelFlyerTest.java`, con 10 casos. La ruta es esa y no `T/campanas/flyer/` porque prueba métodos del paquete.
+  - Se actualizaron el caso límite de varios días en `spec.md`, T033 y el 409 de `…/flyer/descargas` en los dos contratos.
 - [ ] T014 Crear `J/campanas/flyer/aplicacion/ConsultaFlyer.java`, que arma `FlyerVista` según `contracts/flyers-api.yaml`, y `J/campanas/web/FlyerAdminController.java` con `GET /api/admin/campanas/{campanaId}/flyer`; los records de respuesta van dentro del controlador, como en `CampanasAdminController`. Prueba en `T/campanas/flyer/FlyerAdminIT.java` con 200 y 404. Depende de T008–T013.
 - [ ] T015 [P] Copiar `armarFlyer` de `RenaserUHGO/src/lib/flyer/plantilla.ts` a `UI/plantilla.ts` **sin cambiar la lógica**. Los colores pasan a un parámetro `Paleta`, definido en `UI/paleta.ts` con los de RENASER (fondo `#0a0a0a`, tinta `#f3f7f1`, tinta secundaria `#b1bcb5`, acento `#b5f78c`), y las familias pasan a `'Instrument Serif'` y `'Geist Variable'`, las cargadas en T001, con sus respaldos. La cabecera cita el origen: `RenaserUHGO/src/lib/flyer/plantilla.ts`, sin cambios desde el commit `892abe3`. Prueba en `UI/plantilla.spec.ts`: medidas de 1080 × 1350, 1080 × 1080 y 1080 × 1920; en historia, ningún texto en los 250 px de arriba ni en los de abajo; y el SVG sin teléfonos, sin `http` y sin QR.
 - [ ] T016 [P] Crear `UI/flyer.service.ts`, el cliente tipado de las 13 rutas de `contracts/flyers-api.yaml` (sobre las funciones generadas en `crm-ui/src/app/core/api`, que regeneró T003), con un `idPeticion` (UUID) nuevo en cada petición de escritura. Prueba en `UI/flyer.service.spec.ts`.
@@ -229,7 +239,7 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
   Prueba en `T/campanas/flyer/FotoFlyerTest.java` con un PDF renombrado, una imagen de 7 MB más 1 byte y los tres tipos válidos.
 - [ ] T031 [US2] Añadir a `J/campanas/web/FlyerAdminController.java` `PUT` y `GET .../flyer/foto` (el GET con `Cache-Control: private` y sin URL pública) y `PUT .../flyer/foto/foco`. Casos en `T/campanas/flyer/FlyerAdminIT.java`: 413, 415, la foto anterior intacta tras un rechazo, y 404 en el GET sin foto. Depende de T030.
 - [ ] T032 [US2] Crear `J/campanas/flyer/aplicacion/AjustesFlyer.java` y añadir a `J/campanas/web/FlyerAdminController.java` `PUT .../flyer/dias` (los ids tienen que ser días de la campaña; null vuelve a todos; audita `FLYER_DIAS`) y `PUT .../flyer/ponente` («Hasta 60 caracteres»). Casos en `T/campanas/flyer/FlyerAdminIT.java`, con 422 para un día ajeno. Depende de T031.
-- [ ] T033 [US2] Crear `J/campanas/flyer/aplicacion/DescargasFlyer.java` y añadir `POST .../flyer/descargas` a `J/campanas/web/FlyerAdminController.java`: 409 si la versión tiene hallazgos abiertos; guarda `ultima_descarga_huella` y `ultima_descarga_en`; audita `FLYER_DESCARGADO`. En `ConsultaFlyer`, `datosCambiados` compara la huella vigente con la de la última descarga. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T032.
+- [ ] T033 [US2] Crear `J/campanas/flyer/aplicacion/DescargasFlyer.java` y añadir `POST .../flyer/descargas` a `J/campanas/web/FlyerAdminController.java`: 409 si la versión tiene hallazgos abiertos **o si los días anunciados no caben** (`diasNoCaben`, entrevista de T013); guarda `ultima_descarga_huella` y `ultima_descarga_en`; audita `FLYER_DESCARGADO`. En `ConsultaFlyer`, `datosCambiados` compara la huella vigente con la de la última descarga. Casos en `T/campanas/flyer/FlyerAdminIT.java`. Depende de T032.
 
 ### Consola (en paralelo con el backend)
 

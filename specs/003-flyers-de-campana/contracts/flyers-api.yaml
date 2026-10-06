@@ -210,7 +210,7 @@ paths:
                 formato: { $ref: '#/components/schemas/Formato' }
       responses:
         '204': { description: Registrada }
-        '409': { description: La versión tiene hallazgos abiertos; no se puede descargar }
+        '409': { description: La versión tiene hallazgos abiertos o los días anunciados no caben (diasNoCaben); no se puede descargar }
 
 components:
   parameters:

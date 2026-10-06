@@ -205,10 +205,12 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 
 ### Edge Cases
 
-- **Campaña de varios días.** Por defecto el flyer anuncia todos los días de la campaña. Si
-  comparten sede, la sede aparece una sola vez; si no, cada día lleva la suya. La persona puede
-  limitar el flyer a algunos de los días. Si los días no caben en el formato, el sistema avisa y
-  propone limitar.
+- **Campaña de varios días.** Por defecto el flyer anuncia todos los días de la campaña, con la
+  hora de inicio y la sede una sola vez si son las mismas. Si los días tienen sedes u horas de
+  inicio distintas, o no caben en el ancho del formato, no caben en las tres filas de datos: el
+  sistema lo avisa, la vista previa enseña todo para que se vea por qué, propone limitar los días
+  y no deja descargar hasta hacerlo (entrevista de T013, 06/10). La persona puede limitar el flyer
+  a algunos de los días.
 - **La campaña cambia después.** El flyer se compone siempre con los datos vigentes de la campaña.
   Si una fecha, hora o sede cambió después de descargar una versión, el sistema lo avisa al abrir
   el flyer, porque la pieza descargada ya no coincide.
