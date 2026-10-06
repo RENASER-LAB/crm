@@ -1,0 +1,19 @@
+---
+// Versión corta de prueba: va directo al registro en línea.
+import Base from '../../../kit/Base.astro';
+import Dato from '../../../kit/Dato.astro';
+import BotonRegistro from '../../../kit/BotonRegistro.astro';
+import Imagen from '../../../kit/Imagen.astro';
+import Registro from '../../../kit/registro/Registro.astro';
+---
+<Base>
+  <main class="mx-auto grid max-w-xl gap-10 px-5 py-12">
+    <section data-seccion="portada" class="grid gap-4 text-center">
+      <h1 class="text-4xl font-extrabold">Evento de Prueba · versión corta</h1>
+      <p><Dato campo="fecha" /> · <Dato campo="hora_inicio" /> · <Dato campo="lugar" />, <Dato campo="ciudad" /></p>
+      <div><BotonRegistro>Reservar mi lugar</BotonRegistro></div>
+    </section>
+    <section data-seccion="galeria"><Imagen src="grupal-1.jpg" alt="Público en un evento anterior" loading="eager" /></section>
+    <section data-seccion="registro"><Registro /></section>
+  </main>
+</Base>

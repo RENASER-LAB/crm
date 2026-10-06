@@ -1,0 +1,10 @@
+---
+// /gracias/: la del evento (gracias/Gracias.astro) o la del kit.
+import { crearContexto } from '../../lib/contexto';
+import GraciasBase from '../../kit/GraciasBase.astro';
+
+const propias = import.meta.glob<{ default: any }>('@evento/gracias/Gracias.astro', { eager: true });
+const Gracias = Object.values(propias)[0]?.default ?? GraciasBase;
+Astro.locals.rn = crearContexto('gracias');
+---
+<Gracias />

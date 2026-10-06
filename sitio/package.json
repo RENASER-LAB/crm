@@ -11,13 +11,14 @@
     "ver": "tsx scripts/ver.ts",
     "revisar": "tsx ../agente/src/revisar/cli.ts",
     "capturar": "tsx ../agente/src/revisar/capturar.ts",
-    "test": "vitest run",
+    "test": "vitest run && vitest run --config src/kit/registro/vitest.astro.config.ts",
     "astro": "astro"
   },
   "dependencies": {
     "@rn/contratos": "file:../contratos",
     "@tailwindcss/vite": "^4.3.3",
     "astro": "^7.3.6",
+    "fflate": "^0.8.3",
     "tailwindcss": "^4.3.3",
     "zod": "^3.25.76"
   },

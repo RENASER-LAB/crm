@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "titulo": "Solicita tu acceso",
+  "pasos": [
+    { "titulo": "Tus datos", "preguntas": [
+      { "id": "nombre", "tipo": "nombre", "etiqueta": "Nombre completo", "requerida": true },
+      { "id": "telefono", "tipo": "whatsapp", "etiqueta": "Tu WhatsApp", "requerida": true },
+      { "id": "fuente", "tipo": "opcion_unica", "etiqueta": "¿Cómo te enteraste?", "requerida": true,
+        "opciones": [ { "texto": "Por un anuncio", "descalifica": false, "puntos": 0 }, { "texto": "Por redes sociales", "descalifica": false, "puntos": 0 } ] }
+    ]},
+    { "titulo": "Compromiso", "preguntas": [
+      { "id": "imagen", "tipo": "opcion_unica", "etiqueta": "¿Autorizas el uso de tu imagen?", "requerida": true,
+        "opciones": [ { "texto": "Sí, autorizo", "descalifica": false, "puntos": 1 }, { "texto": "No autorizo, por lo tanto no asistiré", "descalifica": true, "puntos": 0 } ] },
+      { "id": "confirmacion", "tipo": "palabra_clave", "etiqueta": "Escribe CONTESTARÉ", "requerida": true, "palabra": "CONTESTARÉ" }
+    ]}
+  ],
+  "puntaje_minimo": null,
+  "consentimiento_datos": true
+}

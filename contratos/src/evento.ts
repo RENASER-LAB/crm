@@ -40,6 +40,8 @@ export const Gracias = z.object({
 export const Seguimiento = z.object({
   pixel_id: z.string().regex(/^\d{10,20}$/).nullable().default(null),
   prefijo_eventos: z.string().regex(/^[A-Za-z0-9_]+$/).nullable().default(null),
+  /** URL a la que el formulario envía los registros (PUBLIC_REGISTRO_URL). null = modo demo. `--registro-url` la pisa. */
+  registro_url: z.string().url().nullable().default(null),
 });
 
 export const Evento = z.object({

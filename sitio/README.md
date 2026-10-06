@@ -1,43 +1,13 @@
-# Astro Starter Kit: Minimal
+# sitio
 
-```sh
-npm create astro@latest -- --template minimal
+Proyecto Astro que convierte un evento de `src/eventos/<evento>/` en HTML estático.
+Contrato del kit: `../contratos/KIT.md`. Comandos: `../CLAUDE.md`.
+
+```bash
+EVENTO=prueba-kit npm run dev                                  # desarrollo
+npm run exportar -- prueba-kit [--base /ruta/] [--pixel real] [--registro-url URL]
+npm run ver -- prueba-kit                                      # sirve ../salida/prueba-kit/
+npm test                                                       # vitest
 ```
 
-> 🧑‍🚀 **Seasoned astronaut?** Delete this file. Have fun!
-
-## 🚀 Project Structure
-
-Inside of your Astro project, you'll see the following folders and files:
-
-```text
-/
-├── public/
-├── src/
-│   └── pages/
-│       └── index.astro
-└── package.json
-```
-
-Astro looks for `.astro` or `.md` files in the `src/pages/` directory. Each page is exposed as a route based on its file name.
-
-There's nothing special about `src/components/`, but that's where we like to put any Astro/React/Vue/Svelte/Preact components.
-
-Any static assets, like images, can be placed in the `public/` directory.
-
-## 🧞 Commands
-
-All commands are run from the root of the project, from a terminal:
-
-| Command                   | Action                                           |
-| :------------------------ | :----------------------------------------------- |
-| `npm install`             | Installs dependencies                            |
-| `npm run dev`             | Starts local dev server at `localhost:4321`      |
-| `npm run build`           | Build your production site to `./dist/`          |
-| `npm run preview`         | Preview your build locally, before deploying     |
-| `npm run astro ...`       | Run CLI commands like `astro add`, `astro check` |
-| `npm run astro -- --help` | Get help using the Astro CLI                     |
-
-## 👀 Want to learn more?
-
-Feel free to check [our documentation](https://docs.astro.build) or jump into our [Discord server](https://astro.build/chat).
+`src/eventos/prueba-kit/` es el evento de prueba del kit: usa todos los componentes, con imágenes de relleno.

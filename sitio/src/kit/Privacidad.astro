@@ -1,0 +1,26 @@
+---
+// Política de privacidad generada desde marca.privacidad.texto (párrafos separados por línea en blanco).
+import { contexto } from '../lib/contexto';
+import Base from './Base.astro';
+
+const { marca, base } = contexto(Astro);
+const parrafos = marca.privacidad.texto.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+---
+<Base>
+  <main class="rn-privacidad">
+    <h1>Política de privacidad</h1>
+    {marca.privacidad.borrador && <p class="rn-privacidad__aviso" role="note">Este texto es un borrador y todavía no fue aprobado.</p>}
+    {parrafos.map(p => <p>{p}</p>)}
+    <p><a href={base}>Volver al evento</a></p>
+  </main>
+</Base>
+
+<style is:global>
+  @layer rn-kit {
+    .rn-privacidad { max-width: 68ch; margin: 0 auto; padding: 48px 20px; display: grid; gap: 14px; }
+    .rn-privacidad h1 { margin: 0 0 8px; font-size: 2rem; }
+    .rn-privacidad p { margin: 0; color: var(--rn-texto-suave); white-space: pre-line; }
+    .rn-privacidad a { color: var(--rn-acento); }
+    .rn-privacidad__aviso { padding: 10px 14px; border: 1px dashed var(--rn-borde); border-radius: var(--rn-radio); color: var(--rn-texto) !important; }
+  }
+</style>

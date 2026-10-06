@@ -1,0 +1,20 @@
+---
+// Botón de compra de una entrada: link de pago (Niubiz) o WhatsApp. Manda InitiateCheckout.
+import { contexto } from '../lib/contexto';
+import { urlWhatsApp } from '../lib/formato';
+
+interface Props { plan: string; class?: string }
+const { evento, marca } = contexto(Astro);
+const plan = evento.planes.find(p => p.id === Astro.props.plan);
+if (!plan) throw new Error(`<BotonPlan plan="${Astro.props.plan}">: no existe esa entrada en evento.json`);
+const wa = urlWhatsApp(marca.whatsapp.consultas, `Hola, quiero la ${plan.nombre} de ${evento.campana}`);
+const href = plan.link_pago ?? wa;
+if (!href) console.warn(`[kit] La entrada "${plan.id}" no tiene link de pago ni hay WhatsApp de consultas: el botón no se muestra.`);
+const tieneTexto = Astro.slots.has('default');
+---
+{href && (
+  <a href={href} target="_blank" rel="noopener" data-kit="plan" data-rn-si="activo" data-plan={plan.id} data-valor={plan.precio} data-moneda={plan.moneda} data-nombre={plan.nombre}
+     class:list={[Astro.props.class ?? 'rn-boton']}>
+    {tieneTexto ? <slot /> : (plan.link_pago ? `Comprar ${plan.nombre}` : `Consultar ${plan.nombre}`)}
+  </a>
+)}

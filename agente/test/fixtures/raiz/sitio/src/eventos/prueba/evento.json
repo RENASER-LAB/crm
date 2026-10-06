@@ -1,0 +1,13 @@
+{
+  "evento": "prueba",
+  "campana": "Alquimia de Prueba",
+  "seo": { "titulo": "Alquimia de Prueba", "descripcion": "Evento de prueba", "imagen": null },
+  "sesiones": [{ "id": "aqp", "ciudad": "Arequipa", "lugar": "Teatro Fénix", "direccion": "", "fecha": "2099-01-10", "hora_registro": null, "hora_inicio": "18:00", "hora_fin": "21:00", "mapa_url": null }],
+  "acceso": { "tipo": "gratuito", "cupos": 30 },
+  "ponentes": ["kelin"],
+  "planes": [],
+  "registro": { "modo": "cuestionario", "filtro": true },
+  "gracias": { "titulo": null, "grupo_whatsapp": null, "video_vimeo": null, "redes": true },
+  "seguimiento": { "pixel_id": null, "prefijo_eventos": "Prueba" },
+  "variantes": ["landing"]
+}

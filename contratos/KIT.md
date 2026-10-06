@@ -12,7 +12,8 @@ Los esquemas están en `contratos/src/` (zod). La spec funcional está en `specs
 - `npm run exportar -- <id> [--base /ruta/] [--pixel real|stub] [--registro-url URL]`
   - `--base` es el `base` de Astro (por defecto `/`).
   - `--pixel` va a `PUBLIC_PIXEL_MODO` (por defecto `stub`).
-  - `--registro-url` va a `PUBLIC_REGISTRO_URL` (por defecto vacía, que es el modo demo).
+  - `--registro-url` va a `PUBLIC_REGISTRO_URL`. Por defecto usa `evento.seguimiento.registro_url`;
+    si es `null`, queda en modo demo.
 - `npm run ver -- <id> [--puerto 4321]` sirve `salida/<id>/` en local, respetando `--base`.
   Imprime la URL.
 - `npm run revisar -- <id>` y `npm run capturar -- <id>` viven en `agente/src/revisar/`.
@@ -29,8 +30,10 @@ Los esquemas están en `contratos/src/` (zod). La spec funcional está en `specs
 | `/privacidad/` | — | `kit/Privacidad.astro`, con `marca.privacidad.texto`; si `marca.privacidad.url` existe, el `Pie` enlaza ahí y esta ruta no se genera |
 
 `registro/` solo existe con `registro.modo === "cuestionario"`. Los archivos de rutas están en
-`sitio/src/pages/`: `index.astro`, `[variante]/index.astro`, `registro/index.astro`,
-`gracias/index.astro` y `privacidad/index.astro`.
+`sitio/src/pages/`: `index.astro`, `[variante]/index.astro`, `registro/[...r].astro`,
+`gracias/index.astro` y `privacidad/[...p].astro`. Las dos con rest params son así para que puedan
+no generarse. El `.zip` trae adentro una carpeta `<id>/`, y la exportación deja también
+`salida/<id>.json` con las opciones usadas.
 
 ## Contexto de la página: `Astro.locals.rn`
 
@@ -65,7 +68,7 @@ que la revisión busca.
 | `BotonPlan.astro` | `plan`, slot | Va a `link_pago` o a WhatsApp con el plan en el mensaje. Manda `InitiateCheckout` con `value` y `currency` (`data-kit="plan"`). |
 | `BotonRegistro.astro` | slot | Va a `#registro` (modo corto) o a `{base}registro/` (`data-kit="cta"`). Después del evento muestra "Avísame de la próxima fecha". |
 | `BotonWhatsApp.astro` | `tipo?: 'consultas'\|'grupo'`, `flotante?`, `mensaje?`, slot | `wa.me` o el grupo. Manda `Contact` (`data-kit="whatsapp"`). Si no hay número o grupo, no pinta nada. |
-| `Cifras.astro` | slot con `let:cifra`… o clases | Solo las cifras aprobadas. Si no hay, no pinta nada. |
+| `Cifras.astro` | hijo función `{(c) => …}` o clases | Solo las cifras aprobadas. Si no hay, no pinta nada. |
 | `Testimonios.astro` | ídem | Solo los aprobados. |
 | `Ponente.astro` | `id?` | Nombre, cargo, bio y foto (`data-kit="ponente"`). |
 | `Imagen.astro` | `src` (nombre en `medios/`), `alt`, `widths?`, `sizes?`, `loading?` | `<Image>` de `astro:assets`, optimizada. `alt` obligatorio. |
@@ -73,7 +76,7 @@ que la revisión busca.
 | `VideoLigero.astro` | `src`, `poster` | `<video muted playsinline preload="none">` que se carga al entrar en pantalla. |
 | `CuentaRegresiva.astro` | — | Hasta la próxima sesión; se oculta al pasar. |
 | `AgregarCalendario.astro` | `sesion?` | Descarga un `.ics`. |
-| `registro/Registro.astro` | — | El motor (`data-kit="registro"`, `id="registro"`). En una landing con modo corto va en línea; en `/registro/` muestra el cuestionario por pasos. |
+| `registro/Registro.astro` | — | El motor (`data-kit="registro"`). Tiene tres modos:<br>• **corto:** formulario de un paso en línea, con `id="registro"`. Va en landings con modo `corto`, y en variantes de eventos con cuestionario sin filtro.<br>• **enlace:** botón a `registro/`, sin `id`. Va en landings de eventos con cuestionario y filtro.<br>• **pasos:** el cuestionario completo, en `/registro/`. |
 | `registro/CabeceraBase.astro` | — | Cabecera por defecto del cuestionario: etiqueta, título e intro. |
 | `GraciasBase.astro` | — | Gracias por defecto: título, grupo de WhatsApp, video opcional, `AgregarCalendario` y redes. Con `?r=nc`, el mensaje amable para quien no calificó. |
 
@@ -87,7 +90,12 @@ Define estas variables en `:root`; `kit/marca.css` trae valores por defecto para
 ```
 --rn-fondo --rn-superficie --rn-borde --rn-texto --rn-texto-suave --rn-acento --rn-acento-texto
 --rn-fuente-titulos --rn-fuente-texto --rn-radio --rn-radio-boton --rn-sombra-boton
+--rn-whatsapp --rn-ancho --rn-error --rn-exito
 ```
+
+Los estilos del kit van en `@layer rn-kit`, por debajo de Tailwind, así el diseño del evento
+los puede pisar. Una página de gracias propia marca sus dos mensajes con `data-rn-gracias="ok"` y
+`data-rn-gracias="nc"`.
 
 Si el tema usa Google Fonts, las importa con `@import` al inicio. El kit no usa colores
 literales: todo sale de estas variables.
@@ -101,6 +109,8 @@ literales: todo sale de estas variables.
 - `window.rn`:
   - `evento(nombre, datos?, eventID?)`: estándar o personalizado. Los personalizados llevan el
     prefijo si existe, con el formato `<prefijo>_<Nombre>`.
+  - `personalizado(nombre, datos?)`: personalizado con el prefijo. En `stub` se registra como
+    `trackCustom`.
   - `utm()`, `fbp()`, `fbc()`, `pasado()`.
 - **Al cargar:**
   - **landing o variante:** `PageView`, `ViewContent {content_name: campana, content_category: 'evento'}`
@@ -124,6 +134,11 @@ El cuerpo es `EnvioRegistro` (`contratos/src/registro.ts`) y va por `POST` a
 Sin URL es el modo demo: no envía nada y deja un aviso en la consola. Si la URL falla, reintenta
 una vez, guarda el envío en `localStorage` (`rn-pendientes`) y deja seguir. El detalle está en
 `sitio/src/kit/CONTRATO-REGISTRO.md`.
+- La casilla de privacidad viaja como `acepta_privacidad: true`.
+- El campo trampa se llama `sitio_web`; si viene lleno, no se envía nada.
+- Los textos de un cuestionario pueden llevar marcadores (`{ciudad}`, `{fecha}`,
+  `{hora_inicio}`, `{hora_registro}`, `{lugar}`, `{campana}`). El motor los reemplaza con los
+  datos de `evento.json`, así las plantillas nunca traen fechas fijas.
 
 ## Medios
 
@@ -142,5 +157,21 @@ una vez, guarda el envío en `localStorage` (`rn-pendientes`) y deja seguir. El 
 | `sitio/src/eventos/ejemplo/`, `marca/marca.json` | evento de ejemplo |
 | `agente/`, `.claude/skills/` | agente |
 | `panel/` | panel |
+
+## Campos del formulario (para la revisión)
+
+- Cada campo del motor lleva `name="<id de la pregunta>"`.
+- Las opciones (`radio` o `checkbox`) llevan `value` con el texto de la opción.
+- La casilla de privacidad lleva `name="acepta_privacidad"`.
+
+La revisión automática del agente se apoya en esto.
+
+## Modos de generación del panel
+
+| `RN_GENERADOR` | Qué hace | Script |
+|---|---|---|
+| sin definir | Agente real: llama a Opus 5.5 y gasta | `npm start` |
+| `agente-simulado` | Recorrido real del agente (medios, referencias, revisión y exportación), sin el modelo | `npm run sin-modelo` |
+| `simulado` | Simulador interno del panel, sin el sitio | `npm run simulado` |
 
 Nadie hace commits: los hace la coordinación.

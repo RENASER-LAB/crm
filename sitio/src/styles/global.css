@@ -1,1 +1,4 @@
+/* Orden de capas: el kit queda por debajo de las utilidades de Tailwind, y el tema y las páginas
+   del evento (sin capa) quedan por encima de todo. Así la IA puede vestir el kit sin pelearse con él. */
+@layer theme, base, rn-kit, components, utilities;
 @import "tailwindcss";

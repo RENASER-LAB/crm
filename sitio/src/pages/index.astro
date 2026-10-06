@@ -1,0 +1,10 @@
+---
+// Landing principal: src/eventos/<EVENTO>/landing/Landing.astro
+import { crearContexto } from '../lib/contexto';
+
+const paginas = import.meta.glob<{ default: any }>('@evento/landing/Landing.astro', { eager: true });
+const Landing = Object.values(paginas)[0]?.default;
+if (!Landing) throw new Error(`\nFalta src/eventos/${__RN_EVENTO__}/landing/Landing.astro\n`);
+Astro.locals.rn = crearContexto('landing');
+---
+<Landing />

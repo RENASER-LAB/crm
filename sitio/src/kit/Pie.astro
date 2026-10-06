@@ -1,0 +1,38 @@
+---
+// Pie obligatorio de toda página: privacidad, WhatsApp de consultas, redes y "© Renaser".
+import { contexto } from '../lib/contexto';
+import { urlWhatsApp } from '../lib/formato';
+
+interface Props { class?: string }
+const { evento, marca, base } = contexto(Astro);
+const privacidad = marca.privacidad.url ?? `${base}privacidad/`;
+const wa = urlWhatsApp(marca.whatsapp.consultas, `${marca.whatsapp.mensaje || 'Hola, quiero información'} (${evento.campana})`);
+const redes = [
+  ['Instagram', marca.redes.instagram],
+  ['TikTok', marca.redes.tiktok],
+  ['YouTube', marca.redes.youtube],
+  ['Facebook', marca.redes.facebook],
+].filter((r): r is [string, string] => Boolean(r[1]));
+const anio = new Date().getFullYear();
+---
+<footer data-kit="pie" class:list={['rn-pie', Astro.props.class]}>
+  <div class="rn-pie__in">
+    <nav class="rn-pie__enlaces" aria-label="Información y contacto">
+      <a href={privacidad}>Política de privacidad</a>
+      {wa && <a href={wa} target="_blank" rel="noopener" data-rn-contacto>WhatsApp</a>}
+      {redes.map(([n, u]) => <a href={u} target="_blank" rel="noopener">{n}</a>)}
+    </nav>
+    <p class="rn-pie__copy">© {anio} Renaser</p>
+  </div>
+</footer>
+
+<style is:global>
+  @layer rn-kit {
+    .rn-pie { border-top: 1px solid var(--rn-borde); color: var(--rn-texto-suave); font-size: .8rem; }
+    .rn-pie__in { max-width: var(--rn-ancho); margin: 0 auto; padding: 28px 20px calc(28px + env(safe-area-inset-bottom, 0px)); display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+    .rn-pie__enlaces { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+    .rn-pie a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+    .rn-pie a:hover { color: var(--rn-texto); }
+    .rn-pie__copy { margin: 0; }
+  }
+</style>

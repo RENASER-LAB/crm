@@ -1,0 +1,19 @@
+{
+  "evento": "prueba-kit",
+  "campana": "Evento de Prueba del Kit",
+  "seo": { "titulo": "Evento de Prueba del Kit · Renaser", "descripcion": "Página de prueba que usa todos los componentes del kit.", "imagen": "og.jpg" },
+  "sesiones": [
+    { "id": "aqp", "ciudad": "Arequipa", "lugar": "Teatro Fénix", "direccion": "Calle Mercaderes 123", "fecha": "2026-11-14", "hora_registro": "17:30", "hora_inicio": "18:00", "hora_fin": "21:00", "mapa_url": null },
+    { "id": "cusco", "ciudad": "Cusco", "lugar": "Hotel de Prueba", "direccion": "", "fecha": "2026-11-21", "hora_registro": null, "hora_inicio": "18:00", "hora_fin": "21:00", "mapa_url": null }
+  ],
+  "acceso": { "tipo": "pagado", "cupos": 30 },
+  "ponentes": ["kelin"],
+  "planes": [
+    { "id": "general", "nombre": "Entrada General", "precio": 80, "moneda": "PEN", "incluye": ["Acceso al evento"], "link_pago": "https://pagolink.niubiz.com.pe/pagoseguro/PRUEBA/1", "destacado": false },
+    { "id": "vip", "nombre": "Entrada VIP", "precio": 150.5, "moneda": "PEN", "incluye": ["Primera fila", "Material"], "link_pago": null, "destacado": true }
+  ],
+  "registro": { "modo": "cuestionario", "filtro": true },
+  "gracias": { "titulo": null, "grupo_whatsapp": "https://chat.whatsapp.com/PRUEBA123abc", "video_vimeo": "https://vimeo.com/1202964899", "redes": true },
+  "seguimiento": { "pixel_id": "1556298582507183", "prefijo_eventos": "Prueba_Kit" },
+  "variantes": ["landing", "corta"]
+}

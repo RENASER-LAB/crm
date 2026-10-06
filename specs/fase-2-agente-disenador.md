@@ -41,8 +41,10 @@ como HTML en `salida/<evento>/` (fase 1, §7). Funciona desde la terminal, sin e
 - `metodo`: qué vas a vivir o los pasos, por ejemplo Ver · Identificar · Transformar.
 - Las demás: `ponentes`, `galeria`, `video`, `cifras`, `testimonios`, `planes`, `ubicacion`,
   `preguntas`, `whatsapp_flotante` y `cuenta_regresiva`.
-- La variante `corta` usa por defecto `portada`, `para_quien`, `galeria` y `registro`, con el
-  registro en modo `corto`.
+- La variante `corta` usa por defecto `portada`, `para_quien`, `galeria` y `registro`.
+  - Si el evento tiene cuestionario **con filtro**, su botón lleva al cuestionario: nadie se
+    saltea el filtro.
+  - Si no, muestra el formulario corto en línea.
 
 **Reglas de validación** (si una sección pide datos que no hay, se quita y se avisa; no falla):
 

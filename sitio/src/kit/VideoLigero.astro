@@ -1,0 +1,35 @@
+---
+// Video propio: no descarga nada hasta que entra en pantalla. Mudo y en bucle, salvo con `controles`.
+import { getImage } from 'astro:assets';
+import { contexto } from '../lib/contexto';
+
+interface Props { src: string; poster: string; controles?: boolean; titulo?: string; class?: string }
+const { src, poster, controles = false, titulo } = Astro.props;
+const { medio } = contexto(Astro);
+const url = medio(src);
+if (typeof url !== 'string') throw new Error(`<VideoLigero src="${src}">: no es un video (.mp4 o .webm).`);
+const p = medio(poster);
+if (typeof p === 'string') throw new Error(`<VideoLigero poster="${poster}">: el póster tiene que ser una imagen.`);
+const posterImg = await getImage({ src: p, width: Math.min(1280, p.width), format: 'webp', quality: 72 });
+---
+<video data-kit="video-ligero" data-src={url} poster={posterImg.src} muted playsinline loop={!controles} preload="none"
+  controls={controles} aria-label={titulo} class:list={['rn-video-ligero', Astro.props.class]}></video>
+
+<script>
+  const videos = document.querySelectorAll<HTMLVideoElement>('video[data-kit="video-ligero"]');
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cargar = (v: HTMLVideoElement) => {
+    if (v.src) return;
+    v.src = v.dataset.src ?? '';
+    if (!v.controls && !quieto) v.play().catch(() => {});
+    if (quieto) v.controls = true;
+  };
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((entradas) => entradas.forEach((e) => { if (e.isIntersecting) { cargar(e.target as HTMLVideoElement); io.unobserve(e.target); } }), { rootMargin: '200px' });
+    videos.forEach((v) => io.observe(v));
+  } else videos.forEach(cargar);
+</script>
+
+<style is:global>
+  @layer rn-kit { .rn-video-ligero { display: block; width: 100%; height: auto; border-radius: var(--rn-radio); background: var(--rn-superficie); } }
+</style>

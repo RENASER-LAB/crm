@@ -1,0 +1,38 @@
+---
+// Cuenta regresiva hasta la próxima sesión. Se oculta cuando ya empezó.
+import { inicioDeSesion } from '@rn/contratos';
+import { contexto } from '../lib/contexto';
+
+interface Props { class?: string }
+const { evento } = contexto(Astro);
+const inicios = evento.sesiones.map(inicioDeSesion).sort((a, b) => a - b);
+const unidades = [['d', 'días'], ['h', 'horas'], ['m', 'min'], ['s', 'seg']];
+---
+<div data-kit="cuenta-regresiva" data-inicios={inicios.join(',')} data-rn-si="activo" role="timer" aria-label="Tiempo que falta para el evento"
+  class:list={['rn-cuenta', Astro.props.class]}>
+  {unidades.map(([u, nombre]) => <div class="rn-cuenta__u"><span data-u={u}>--</span><small>{nombre}</small></div>)}
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-kit="cuenta-regresiva"]').forEach((el) => {
+    const inicios = (el.dataset.inicios ?? '').split(',').map(Number);
+    const pintar = () => {
+      const hasta = inicios.find((t) => t > Date.now());
+      if (!hasta) { el.hidden = true; return false; }
+      let s = Math.floor((hasta - Date.now()) / 1000);
+      const v = { d: Math.floor(s / 86400), h: Math.floor((s %= 86400) / 3600), m: Math.floor((s %= 3600) / 60), s: s % 60 };
+      for (const [u, n] of Object.entries(v)) { const c = el.querySelector(`[data-u="${u}"]`); if (c) c.textContent = String(n).padStart(2, '0'); }
+      return true;
+    };
+    if (pintar()) { const id = setInterval(() => { if (!pintar()) clearInterval(id); }, 1000); }
+  });
+</script>
+
+<style is:global>
+  @layer rn-kit {
+    .rn-cuenta { display: flex; gap: 10px; justify-content: center; }
+    .rn-cuenta__u { display: grid; justify-items: center; min-width: 64px; padding: 10px 8px; border: 1px solid var(--rn-borde); border-radius: var(--rn-radio); background: var(--rn-superficie); }
+    .rn-cuenta__u span { font-family: var(--rn-fuente-titulos); font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1; }
+    .rn-cuenta__u small { color: var(--rn-texto-suave); font-size: .65rem; letter-spacing: .14em; text-transform: uppercase; }
+  }
+</style>
