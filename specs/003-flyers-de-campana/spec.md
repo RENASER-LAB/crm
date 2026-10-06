@@ -334,7 +334,8 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 - **FR-029**: Cada flyer MUST contener los mismos elementos que el flyer de UHGO, y ninguno más:
   el contenido de FR-002; como máximo tres datos del evento (fecha, hora y sede); y el bloque de
   marca, con el nombre de la marca, su firma, la sede y, si lo hay, el nombre de quien da la
-  sesión. Para actuar está el botón: la imagen MUST NOT llevar número de teléfono, QR ni enlace.
+  sesión. Para actuar está el botón: la imagen MUST NOT llevar número de teléfono, QR, enlace,
+  correo ni @usuario (entrevista de T025, 06/10).
   Si la información de la campaña dice dónde escribir, ese dato puede ir en el pie.
 - **FR-030**: El sistema MUST NOT publicar el flyer en ninguna red. El flyer se queda en el CRM.
 
@@ -389,7 +390,7 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 - **SC-009**: Volver a generar nunca pierde una versión anterior: el 100 % de las versiones siguen
   en el historial.
 - **SC-010**: El 100 % de los flyers respetan los límites de cada campo y ninguno lleva en la
-  imagen un número de teléfono, un QR ni un enlace.
+  imagen un número de teléfono, un QR, un enlace, un correo ni un @usuario.
 
 ## Assumptions
 
