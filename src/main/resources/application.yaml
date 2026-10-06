@@ -192,6 +192,9 @@ renaser:
       marca:
         nombre: ${RENASER_FLYERS_MARCA:RENASER}
         firma: ${RENASER_FLYERS_FIRMA:}
+      # Cuánto espera el CRM al redactor del flyer. El agente tiene 45 s y, si se le acaban, contesta
+      # «no disponible» con su motivo: se espera algo más para recibirlo.
+      redaccion-timeout-ms: ${RENASER_FLYERS_REDACCION_TIMEOUT_MS:50000}
       # USD por millón de tokens, por modelo tal como lo informa el agente (uso.modelo). Un modelo
       # sin tarifa deja el costo en nulo, nunca en 0. Una clave con puntos va entre corchetes.
       precios:

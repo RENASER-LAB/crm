@@ -62,13 +62,16 @@ public record CampanasProperties(
      * @param precios  la tarifa de cada modelo, con la clave tal como la informa el agente en {@code uso.modelo}
      *                 ({@code deepseek-flash}). Un modelo sin tarifa deja el costo en nulo, «desconocido», nunca en 0
      * @param marca    el bloque de marca del flyer (FR-029)
+     * @param redaccionTimeoutMs cuánto espera el CRM al redactor: algo más que los 45 s del agente, para
+     *                 recibir su «no disponible» con el motivo en vez de cortar antes. 50 000 por defecto
      */
-    public record Flyers(Boolean fondosIa, Map<String, Tarifa> precios, Marca marca) {
+    public record Flyers(Boolean fondosIa, Map<String, Tarifa> precios, Marca marca, Long redaccionTimeoutMs) {
 
         public Flyers {
             fondosIa = fondosIa != null && fondosIa;
             precios = precios == null ? Map.of() : Map.copyOf(precios);
             marca = marca == null ? new Marca(null, null) : marca;
+            redaccionTimeoutMs = redaccionTimeoutMs == null || redaccionTimeoutMs <= 0 ? 50_000L : redaccionTimeoutMs;
         }
 
         public Optional<Tarifa> tarifa(String modelo) {
@@ -179,7 +182,7 @@ public record CampanasProperties(
         String saludo = whatsapp == null || whatsapp.saludo() == null || whatsapp.saludo().isBlank()
                 ? "Hola, ya me registré, quiero mi entrada" : whatsapp.saludo().strip();
         whatsapp = new Whatsapp(numero, saludo);
-        flyers = flyers == null ? new Flyers(null, null, null) : flyers;
+        flyers = flyers == null ? new Flyers(null, null, null, null) : flyers;
         // El mismo texto que acepta quien se inscribe en la landing y en el chat
         // (InscripcionPorWhatsApp.CONSENTIMIENTO_*).
         consentimiento = consentimiento == null

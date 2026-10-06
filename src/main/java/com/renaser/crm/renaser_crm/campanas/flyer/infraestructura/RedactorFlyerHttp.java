@@ -1,0 +1,98 @@
+package com.renaser.crm.renaser_crm.campanas.flyer.infraestructura;
+
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorFlyer;
+import java.time.LocalTime;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
+
+/**
+ * {@code POST /agent/redactar-flyer} en agent-service ({@code contracts/openapi-agent.yaml}). Igual
+ * que {@code RevisorIaHttp}: cualquier fallo —tiempo agotado, agente caído, respuesta vacía o rota—
+ * es «no disponible», nunca una excepción.
+ */
+public class RedactorFlyerHttp implements RedactorFlyer {
+
+    private static final Logger log = LoggerFactory.getLogger(RedactorFlyerHttp.class);
+
+    private final RestClient cliente;
+    private final String url;
+
+    public RedactorFlyerHttp(RestClient cliente, String baseUrl) {
+        this.cliente = cliente;
+        this.url = baseUrl.replaceAll("/+$", "") + "/agent/redactar-flyer";
+    }
+
+    @Override
+    public Resultado redactar(Peticion p) {
+        Cuerpo cuerpo = new Cuerpo(
+                p.angulo().name(),
+                new EventoJson(p.evento().nombre(), p.evento().info()),
+                p.dias().stream().map(d -> new DiaJson(d.fecha().toString(), hora(d.inicio()), hora(d.fin()), d.sede()))
+                        .toList(),
+                new MarcaJson(p.marca().nombre()),
+                p.ponente(),
+                p.titularMaxPalabras(),
+                p.anteriores().stream().map(t -> new TitularJson(t.titular(), t.titularAcento())).toList(),
+                p.noSirve().stream().map(n -> new NoSirveJson(n.titular(), n.titularAcento(), n.motivo())).toList());
+        try {
+            Respuesta r = cliente.post().uri(url).contentType(MediaType.APPLICATION_JSON)
+                    .body(cuerpo).retrieve().body(Respuesta.class);
+            if (r == null) {
+                return Resultado.noDisponible("respuesta vacía");
+            }
+            if (!r.disponible() || r.contenido() == null) {
+                return Resultado.noDisponible(r.motivo() == null ? "sin contenido" : r.motivo());
+            }
+            ContenidoJson c = r.contenido();
+            return new Resultado(true, null,
+                    new Borrador(c.antetitulo(), c.titular(), c.titularAcento(), c.bajada(), c.pregunta(),
+                            c.etiquetas(), c.puntos(), c.accion(), c.pie(), c.notaMargen()),
+                    r.fotoIdeal(), Boolean.TRUE.equals(r.sinCaso()), r.titularSobra(),
+                    r.uso() == null ? null : new Uso(r.uso().modelo(), r.uso().tokensEntrada(),
+                            r.uso().tokensEntradaCache(), r.uso().tokensSalida()));
+        } catch (RuntimeException e) {
+            log.warn("redactar-flyer no disponible: {}", e.toString());
+            return Resultado.noDisponible("agente no disponible");
+        }
+    }
+
+    /** «17:00», como lo pide el contrato. */
+    private static String hora(LocalTime hora) {
+        return hora == null ? null : hora.toString().substring(0, 5);
+    }
+
+    // ---- el cuerpo y la respuesta, con los nombres del contrato
+
+    record Cuerpo(String angulo, EventoJson evento, List<DiaJson> dias, MarcaJson marca, String ponente,
+                  int titularMaxPalabras, List<TitularJson> anteriores, List<NoSirveJson> noSirve) {
+    }
+
+    record EventoJson(String nombre, List<String> info) {
+    }
+
+    record DiaJson(String fecha, String inicio, String fin, String sede) {
+    }
+
+    record MarcaJson(String nombre) {
+    }
+
+    record TitularJson(String titular, String titularAcento) {
+    }
+
+    record NoSirveJson(String titular, String titularAcento, String motivo) {
+    }
+
+    record Respuesta(boolean disponible, String motivo, ContenidoJson contenido, String fotoIdeal, Boolean sinCaso,
+                     Integer titularSobra, UsoJson uso) {
+    }
+
+    record ContenidoJson(String antetitulo, String titular, String titularAcento, String bajada, String pregunta,
+                         List<String> etiquetas, List<String> puntos, String accion, String pie, String notaMargen) {
+    }
+
+    record UsoJson(String modelo, Integer tokensEntrada, Integer tokensEntradaCache, Integer tokensSalida) {
+    }
+}

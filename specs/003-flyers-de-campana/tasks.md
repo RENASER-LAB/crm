@@ -202,7 +202,17 @@ de [quickstart.md](quickstart.md).
 
 ### Backend
 
-- [ ] T024 [P] [US1] Crear en `J/campanas/flyer/infraestructura/` el puerto `RedactorFlyer.java`; `RedactorFlyerHttp.java`, que hace `POST {apiBase}/agent/redactar-flyer` con 45 s y trata cualquier fallo como «no disponible», igual que `J/campanas/infraestructura/RevisorIaHttp.java`; `RedactorFlyerFalso.java` para el perfil `dev`, con un contenido fijo válido y `uso` null; y `FlyersConfig.java`.
+- [X] T024 [P] [US1] Crear en `J/campanas/flyer/infraestructura/` el puerto `RedactorFlyer.java`; `RedactorFlyerHttp.java`, que hace `POST {apiBase}/agent/redactar-flyer` con 45 s y trata cualquier fallo como «no disponible», igual que `J/campanas/infraestructura/RevisorIaHttp.java`; `RedactorFlyerFalso.java` para el perfil `dev`, con un contenido fijo válido y `uso` null; y `FlyersConfig.java`.
+
+  **Hecho el 06/10** (entrevista: en local, el falso devuelve **un texto fijo y válido por ángulo, con el uso en `null`**, así que el costo sale «desconocido»; «la IA no responde» se prueba **con el agente real apagado**, `RENASER_AGENTE_MODO=http`, sin casos especiales en el código):
+  - **Dos cambios de ubicación respecto al texto de la tarea:**
+    - el puerto `RedactorFlyer` vive en `J/campanas/flyer/aplicacion/`, como `RevisorIa` en `campanas/revision`, para que `GeneracionFlyer` no dependa de la infraestructura;
+    - el falso se elige con `renaser.agente.modo=fake` (el de siempre en local), no con el perfil `dev`, igual que `RevisorIaFalso`.
+  - El texto llega como `Borrador`, sin comprobar. Quien lo recibe lo pasa por `comprobado()`, que crea un `ContenidoFlyer`: el agente tiene guardas, pero el servidor no se fía.
+  - `RedactorFlyerHttp` sigue el contrato `RedactarFlyerRequest`. Cualquier fallo (500, respuesta vacía o rota, tiempo agotado) es `noDisponible` y nunca una excepción. Si el agente dice «no disponible», se conserva su motivo.
+  - El CRM espera `renaser.campanas.flyers.redaccion-timeout-ms`, 50 s por defecto: algo más que los 45 s del agente, para recibir su motivo en vez de cortar antes.
+  - El falso no lee la información del evento, así que «El caso» sale siempre con `sinCaso` y no afirma ningún caso.
+  - Prueba en `T/campanas/flyer/infraestructura/RedactorFlyerTest.java`, con 4 casos y `MockRestServiceServer`, como los otros clientes del agente.
 - [ ] T025 [P] [US1] Crear `J/campanas/flyer/aplicacion/RevisionFlyer.java`, que revisa todo el contenido: las fechas con `DetectorFechas.diasMencionados(texto, evento)` contra los días anunciados (`FECHA_FUERA_DEL_EVENTO`, `DIA_SEMANA_INCORRECTO`, `MES_INCORRECTO`, `ANIO_INCORRECTO`); las horas contra el inicio y el fin (`HORA_DISTINTA`); las sedes de `dia_evento` que aparecen y no son de la campaña (`SEDE_DISTINTA`); y los teléfonos, URLs o «QR» (`CONTACTO_EN_IMAGEN`). Todos son `BLOQUEANTE` y `DETERMINISTA`, con `campo`, `fragmento` y `esperado`. Prueba en `T/campanas/flyer/RevisionFlyerTest.java`. Depende de T007 y T013.
 - [ ] T026 [P] [US1] Crear `J/campanas/flyer/aplicacion/CostoIa.java`, que registra `uso_ia` y calcula el costo con la tarifa del modelo (`CampanasProperties.Flyers.tarifa`) y el precio vigente a la hora del uso (`Tarifa.vigente`, de T002). La entrada en caché se cobra a su precio y el resto como entrada; sin `tokensEntradaCache`, toda la entrada se cobra sin caché y el costo queda como techo. Sin tarifa o sin tokens, el costo es null, **nunca 0**. Prueba en `T/campanas/flyer/CostoIaTest.java`, con un uso en hora pico, uno en valle, uno con caché y uno de un modelo sin tarifa. Depende de T002 y T011.
 - [ ] T027 [US1] Crear `J/campanas/flyer/aplicacion/GeneracionFlyer.java`:
