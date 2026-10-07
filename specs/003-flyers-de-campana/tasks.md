@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 38 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 39 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -396,7 +396,7 @@ de [quickstart.md](quickstart.md).
 
 ### Consola
 
-- [ ] T029 [US1] Completar `UI/panel-flyer.ts`:
+- [X] T029 [US1] Completar `UI/panel-flyer.ts`:
   - elegir ángulo y «Generar», con un `idPeticion` por clic y el botón deshabilitado mientras espera;
   - vista previa vertical;
   - avisos de 422 («Falta: sede»), de `sinCaso` y de `titularSobra`; el 503 con un aviso visible y el botón «Escribir a mano» (T041), sea cual sea su `motivo` (`tiempo_agotado`, `modelo_apagado`, `barreras:…`); y el 409 «Otra versión se generó a la vez; vuelve a intentarlo» (análisis del 07/10);
@@ -404,6 +404,34 @@ de [quickstart.md](quickstart.md).
   - el resumen de costo, con `conocido` y `usosSinCosto`, que nunca muestra «0» si el costo es desconocido.
 
   Prueba en `UI/panel-flyer.spec.ts`. Depende de T017 y T028.
+
+  **Hecho el 07/10** (entrevista: **tras generar se enseña la versión nueva**, con su estado y un botón «Poner en uso» si no tiene hallazgos ni es «no sirve»):
+  - Generar:
+    - el ángulo se elige entre las tres tarjetas, con la guía de cada una;
+    - «Generar» lleva un `idPeticion` por clic y se desactiva mientras espera («Generando… puede tardar un minuto»);
+    - si a la campaña le falta un dato (`faltan`), se dice antes de llamar a nadie y el botón no se activa.
+  - Avisos, en `UI/textos-flyer.ts`:
+    - el 422, con lo que falta, y el 409, con el detalle del servidor;
+    - el 503, con el motivo en palabras (`tiempo_agotado`, `modelo_apagado`, `barreras:…`) y la salida de escribirlo a mano. El botón «Escribir a mano» lo conecta T041;
+    - `sinCaso` y `titularSobra`.
+  - Hallazgos: en `UI/hallazgos-flyer.ts` y **no con `hallazgos.ts`**, que es el de las landings y lleva dentro «Relanzar revisión» y «Arreglar» de una variante. Comparte sus etiquetas (`tipoLegible`).
+    - Cada hallazgo dice el campo en palabras («el pie», «el punto 2») y el fragmento.
+    - Se descarta con un motivo de 5 a 500 caracteres, con su contador, firmado con el `staffUsuario` de Ajustes o, si no hay, «consola».
+    - Tras descartar se recarga la vista, porque la v1 puede entrar en uso sola.
+  - «Poner en uso»: ante un 409 recarga la versión, que puede traer hallazgos nuevos de la revisión con los días de hoy.
+  - El costo de la campaña, con `costoLegible`:
+    - «Costo de IA: US$ 0.0085, más 1 uso con costo desconocido»;
+    - «menos de US$ 0.0001»;
+    - «Costo de IA desconocido (2 usos…)»;
+    - «Todavía no hay usos de IA».
+
+    Nunca «0» si no se sabe.
+  - Campaña archivada: no se enseña «Generar».
+  - Pruebas:
+    - `UI/panel-flyer.spec.ts`, con 11 casos: la versión en uso, el costo, generar y poner en uso, el 503, lo que falta, el hallazgo y su descarte firmado, archivada, sin versiones, 404, y el adaptador.
+    - `UI/textos-flyer.spec.ts`, con 6 casos.
+    - La consola pasa 636 pruebas.
+  - Probado en el navegador con el entorno local y el redactor falso: generar con «Lo que recupera» dio la v4 «No está en uso», y «Poner en uso» la dejó en uso. La v3, escrita a mano, enseña «Al titular le sobran 2 palabras», y el costo sale como desconocido. Ningún error en la consola.
 
 **Checkpoint**: la historia 1 funciona sola. Se genera un flyer con los datos reales y se ve en la
 consola.

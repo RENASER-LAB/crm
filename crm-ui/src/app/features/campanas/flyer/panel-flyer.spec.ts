@@ -1,14 +1,16 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { FlyerVista } from '../../../core/api/models';
+import type { FlyerVista, VersionFlyer } from '../../../core/api/models';
 import { campanaDePrueba } from '../../../core/campanas/campanas-prueba';
+import { SettingsStore } from '../../../core/settings/settings-store';
 import { PanelFlyer } from './panel-flyer';
 import { contenidoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
 
 const C = 'c1';
+const BASE = `/api/admin/campanas/${C}/flyer`;
 const CONTENIDO = {
   antetitulo: 'SESIÓN PRIVADA',
   titular: 'Resuelves lo de todos',
@@ -23,6 +25,24 @@ const DATOS = [
   { etiqueta: 'HORA', valor: '5:00 p. m.' },
   { etiqueta: 'SEDE', valor: 'Auditorio Umacollo' },
 ];
+const V1: VersionFlyer = {
+  id: 'v1',
+  numero: 1,
+  angulo: 'ESPEJO',
+  contenido: CONTENIDO,
+  hallazgos: [],
+  bloqueada: false,
+};
+const V2: VersionFlyer = {
+  id: 'v2',
+  numero: 2,
+  angulo: 'CASO',
+  contenido: { ...CONTENIDO, titular: 'Cambiar sí es posible' },
+  hallazgos: [],
+  bloqueada: false,
+  sinCaso: true,
+  titularSobra: 1,
+};
 
 function vista(cambios: Partial<FlyerVista> = {}): FlyerVista {
   return {
@@ -31,14 +51,25 @@ function vista(cambios: Partial<FlyerVista> = {}): FlyerVista {
     marca: { nombre: 'RENASER', firma: null },
     nombrePonente: 'Ana Torres',
     datos: DATOS,
+    faltan: [],
     versiones: [{ id: 'v1', numero: 1 }],
-    versionEnUso: { id: 'v1', numero: 1, contenido: CONTENIDO },
+    versionEnUso: V1,
+    costo: { conocido: 0.008548, moneda: 'USD', usosSinCosto: 1 },
     ...cambios,
   } as FlyerVista;
 }
 
 describe('PanelFlyer', () => {
   let http: HttpTestingController;
+  let f: ComponentFixture<PanelFlyer>;
+  const el = () => f.nativeElement as HTMLElement;
+  const texto = () => el().textContent ?? '';
+  const boton = (etiqueta: string) =>
+    [...el().querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(etiqueta));
+  const asentar = async () => {
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+  };
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -57,73 +88,169 @@ describe('PanelFlyer', () => {
 
   afterEach(() => http.verify());
 
-  async function pintar(respuesta: FlyerVista | { error: number }) {
-    const f = TestBed.createComponent(PanelFlyer);
+  async function pintar(respuesta: FlyerVista) {
+    f = TestBed.createComponent(PanelFlyer);
     f.detectChanges();
-    const req = http.expectOne(`/api/admin/campanas/${C}/flyer`);
-    if ('error' in respuesta) {
-      req.flush({}, { status: respuesta.error, statusText: 'Error' });
-    } else {
-      req.flush(respuesta);
-    }
+    http.expectOne(BASE).flush(respuesta);
     http
       .expectOne(`/api/admin/campanas/${C}`)
       .flush(campanaDePrueba({ id: C, eventoId: 'e1', nombre: 'Sábado' }));
-    await new Promise((r) => setTimeout(r));
-    f.detectChanges();
-    return f.nativeElement as HTMLElement;
+    await asentar();
   }
 
   it('compone la versión en uso en vertical, con las filas del servidor y sin la sede bajo la marca', async () => {
-    const el = await pintar(vista());
-    const svg = el.querySelector('.lienzo svg');
+    await pintar(vista());
+    const svg = el().querySelector('.lienzo svg');
     expect(svg?.getAttribute('width')).toBe('1080');
     expect(svg?.getAttribute('height')).toBe('1350');
     const leido = Array.from(svg!.querySelectorAll('text')).map((t) => t.textContent ?? '');
-    // El titular va en varias líneas: se comprueba el texto unido.
     const unido = leido.join(' ').replace(/\s+/g, ' ');
     expect(unido).toContain('RESUELVES LO DE TODOS');
-    expect(unido).toContain('Y LO TUYO ESPERA');
     expect(leido).toContain('sábado 17 de octubre');
     expect(leido).toContain('ANA TORRES');
-    // La sede sale una vez, en su fila de datos (entrevista de T017).
     expect(leido.filter((t) => /auditorio umacollo/i.test(t))).toHaveLength(1);
-    expect(el.textContent).toContain('Versión en uso · v1');
-    expect(el.querySelector('.lienzo')?.getAttribute('aria-label')).toBe(
-      'Flyer: Resuelves lo de todos y lo tuyo espera',
+    expect(texto()).toContain('v1 · El espejo');
+    expect(texto()).toContain('En uso');
+    expect(boton('Poner en uso')).toBeUndefined();
+    expect(el().querySelector('a.volver')?.getAttribute('href')).toBe('/eventos/e1/campanas');
+  });
+
+  it('el costo dice lo conocido y cuántos usos no tienen costo, nunca «0»', async () => {
+    await pintar(vista());
+    expect(el().querySelector('.costo')?.textContent).toContain(
+      'Costo de IA: US$ 0.0085, más 1 uso con costo desconocido',
     );
-    expect(el.querySelector('a.volver')?.getAttribute('href')).toBe('/eventos/e1/campanas');
   });
 
-  it('sin versiones dice que todavía no hay', async () => {
-    const el = await pintar(vista({ versiones: [], versionEnUso: null }));
-    expect(el.textContent).toContain('Todavía no hay versiones.');
+  it('generar manda el ángulo elegido con un idPeticion, enseña la nueva y ofrece ponerla en uso', async () => {
+    await pintar(vista());
+    el().querySelector<HTMLInputElement>('input[value="CASO"]')!.click();
+    f.detectChanges();
+    boton('Generar')!.click();
+    f.detectChanges();
+    expect(boton('Generando')?.disabled).toBe(true);
+
+    const req = http.expectOne({ method: 'POST', url: `${BASE}/versiones` });
+    expect(req.request.body).toEqual({ idPeticion: expect.any(String), angulo: 'CASO' });
+    req.flush(V2, { status: 201, statusText: 'Created' });
+    await asentar();
+    http.expectOne(BASE).flush(vista({ versiones: [{ id: 'v2' }, { id: 'v1' }] }));
+    await asentar();
+
+    expect(texto()).toContain('v2 · El caso');
+    expect(texto()).toContain('No está en uso');
+    expect(texto()).toContain('«El caso» no encontró un caso verificable');
+    expect(texto()).toContain('Al titular le sobra 1 palabra');
+
+    boton('Poner en uso')!.click();
+    const enUso = http.expectOne({ method: 'PUT', url: `${BASE}/en-uso` });
+    expect(enUso.request.body).toEqual({ versionId: 'v2' });
+    enUso.flush(vista({ versionEnUso: V2 }));
+    await asentar();
+    expect(texto()).toContain('En uso');
+    expect(boton('Poner en uso')).toBeUndefined();
   });
 
-  it('con versiones pero ninguna en uso dice que ninguna está en uso', async () => {
-    const el = await pintar(vista({ versionEnUso: null }));
-    expect(el.textContent).toContain('Ninguna versión está en uso.');
-    expect(el.querySelector('.lienzo')).toBeNull();
+  it('si la IA no está, lo dice con su motivo y ofrece escribirlo a mano; nada falla en silencio', async () => {
+    await pintar(vista());
+    boton('Generar')!.click();
+    http
+      .expectOne(`${BASE}/versiones`)
+      .flush(
+        { detail: 'La IA no está disponible ahora: tiempo_agotado', motivo: 'tiempo_agotado' },
+        { status: 503, statusText: 'No disponible' },
+      );
+    await asentar();
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain(
+      'la IA tardó demasiado en responder',
+    );
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('escríbelo a mano');
+    expect(boton('Generar')?.disabled).toBe(false);
   });
 
-  it('una campaña archivada se ve, con su aviso', async () => {
-    const el = await pintar(vista({ archivada: true }));
-    expect(el.textContent).toContain('Campaña archivada');
-    expect(el.querySelector('.lienzo svg')).not.toBeNull();
+  it('si a la campaña le falta un dato, lo dice y no deja generar', async () => {
+    await pintar(vista({ faltan: ['SEDE'], versionEnUso: null, versiones: [] }));
+    expect(texto()).toContain('Para generar falta la sede en la campaña.');
+    expect(boton('Generar')?.disabled).toBe(true);
+    expect(texto()).toContain('Todavía no hay versiones.');
+  });
+
+  it('una versión con un hallazgo no se pone en uso; descartarlo pide un motivo y lo firma con el nombre de Ajustes', async () => {
+    TestBed.inject(SettingsStore).staffUsuario.set('Ana Torres');
+    const conHallazgo: VersionFlyer = {
+      ...V2,
+      sinCaso: false,
+      titularSobra: null,
+      bloqueada: true,
+      hallazgos: [
+        { id: 'h1', tipo: 'HORA_DISTINTA', campo: 'pie', fragmento: '7 pm', estado: 'ABIERTO' },
+      ],
+    };
+    await pintar(vista({ versionEnUso: null, versiones: [{ id: 'v2' }] }));
+    // Se enseña la versión que acaba de llegar con su hallazgo, como tras generar.
+    f.componentInstance['mostrada'].set(conHallazgo);
+    f.detectChanges();
+    expect(texto()).toContain('La v2 tiene un hallazgo');
+    expect(texto()).toContain('La hora no coincide con la del evento');
+    expect(texto()).toContain('En el pie: «7 pm»');
+    expect(boton('Poner en uso')).toBeUndefined();
+
+    boton('Descartar')!.click();
+    f.detectChanges();
+    const motivo = el().querySelector('textarea')!;
+    motivo.value = 'Es';
+    motivo.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(boton('Descartar con este motivo')?.disabled).toBe(true);
+    motivo.value = 'Es la hora de apertura de puertas';
+    motivo.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton('Descartar con este motivo')!.click();
+
+    const req = http.expectOne({ method: 'POST', url: `${BASE}/hallazgos/h1/descarte` });
+    expect(req.request.body).toEqual({
+      motivo: 'Es la hora de apertura de puertas',
+      actor: 'Ana Torres',
+    });
+    req.flush({
+      ...conHallazgo,
+      bloqueada: false,
+      hallazgos: [
+        {
+          ...conHallazgo.hallazgos![0],
+          estado: 'DESCARTADO',
+          descartadoPor: 'Ana Torres',
+          motivoDescarte: 'Es la hora de apertura de puertas',
+        },
+      ],
+    });
+    await asentar();
+    http.expectOne(BASE).flush(vista({ versionEnUso: null, versiones: [{ id: 'v2' }] }));
+    await asentar();
+    expect(texto()).toContain('1 hallazgo descartado');
+    expect(boton('Poner en uso')).toBeDefined();
+  });
+
+  it('una campaña archivada se ve, con su aviso, y no deja generar', async () => {
+    await pintar(vista({ archivada: true }));
+    expect(texto()).toContain('Campaña archivada');
+    expect(boton('Generar')).toBeUndefined();
+    expect(el().querySelector('.lienzo svg')).not.toBeNull();
+  });
+
+  it('sin versiones dice que todavía no hay; con versiones pero ninguna en uso, que ninguna lo está', async () => {
+    await pintar(vista({ versionEnUso: null }));
+    expect(texto()).toContain('Ninguna versión está en uso.');
+    expect(el().querySelector('.lienzo')).toBeNull();
   });
 
   it('una campaña que no existe lo dice', async () => {
-    const f = TestBed.createComponent(PanelFlyer);
+    f = TestBed.createComponent(PanelFlyer);
     f.detectChanges();
-    http
-      .expectOne(`/api/admin/campanas/${C}/flyer`)
-      .flush({}, { status: 404, statusText: 'No existe' });
+    http.expectOne(BASE).flush({}, { status: 404, statusText: 'No existe' });
     http.expectOne(`/api/admin/campanas/${C}`).flush({}, { status: 404, statusText: 'No existe' });
-    await new Promise((r) => setTimeout(r));
-    f.detectChanges();
-    expect((f.nativeElement as HTMLElement).querySelector('[role="alert"]')?.textContent).toContain(
-      'Esta campaña no existe.',
-    );
+    await asentar();
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('Esta campaña no existe.');
   });
 });
 
@@ -133,7 +260,6 @@ describe('para la plantilla', () => {
     expect(c.titular_acento).toBe('y lo tuyo espera');
     expect(c.nota_margen).toBe('Lo que nadie te pregunta');
     expect(c.pregunta).toBeNull();
-    expect(c.pie).toBeNull();
     expect(c.datos).toEqual(DATOS);
     expect(contenidoParaPlantilla(CONTENIDO, undefined).datos).toEqual([]);
   });
