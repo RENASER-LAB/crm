@@ -1,5 +1,12 @@
 import type { Contenido, Diseno, FilaDato, FlyerVista } from '../../../core/api/models';
-import type { ContenidoFlyer, DisenoFlyer, MarcaFlyer } from './plantilla';
+import { focoDePlantilla } from './descarga';
+import {
+  armarFlyer,
+  type ContenidoFlyer,
+  type DisenoFlyer,
+  type FormatoFlyer,
+  type MarcaFlyer,
+} from './plantilla';
 
 /**
  * Lo que manda el servidor, con los nombres de la plantilla de UHGO (specs/003, T017). La plantilla
@@ -46,4 +53,26 @@ export function marcaParaPlantilla(vista: FlyerVista): MarcaFlyer {
 /** El diseño de la plantilla para el de una versión; las de antes de la ampliación, editorial. */
 export function disenoParaPlantilla(diseno: Diseno | null | undefined): DisenoFlyer {
   return (diseno?.toLowerCase() as DisenoFlyer | undefined) ?? 'editorial';
+}
+
+/**
+ * Una versión compuesta en su diseño, con la foto de la campaña o, si no hay, su fondo (FR-021). La
+ * usan la vista grande y las miniaturas (T060): no llama a nadie.
+ */
+export function componerVersion(
+  vista: FlyerVista,
+  contenido: Contenido,
+  imagen: { foto: string | null; fondo: string | null },
+  formato: FormatoFlyer,
+  diseno: Diseno | null | undefined,
+): string {
+  return armarFlyer(
+    contenidoParaPlantilla(contenido, vista.datos),
+    marcaParaPlantilla(vista),
+    // La foto real siempre manda sobre el fondo sintético (FR-021).
+    vista.foto ? imagen.foto : vista.fondo ? imagen.fondo : null,
+    vista.foto ? focoDePlantilla(vista.foto.foco) : 'centro',
+    formato,
+    disenoParaPlantilla(diseno),
+  );
 }

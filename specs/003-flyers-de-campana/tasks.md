@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 52 de 69**: T001–T046, T055–T059 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 53 de 69**: T001–T046, T055–T060 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1126,7 +1126,7 @@ cuatro usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
     - el PNG del retrato se descargó con su 204 y sin aviso de letras.
 
     La campaña de prueba quedó sin ponente ni detalles, como estaba. La foto de la campaña de prueba es un degradado: con una foto real se verá en T062.
-- [ ] T060 [US6] La pantalla de las tres (R18):
+- [X] T060 [US6] La pantalla de las cuatro (R18):
   - `FlyerService.generar` pasa a `POST .../flyer/generaciones` (`npm run -s api:gen`);
   - en `UI/panel-flyer.ts`, «Generar cuatro versiones» sin elegir ángulo, con las cuatro parejas ángulo · diseño a la vista (T069);
   - los avisos de la que faltó y del titular repetido. Si faltó alguna, «Reintentar el que faltó», que repite la petición con el mismo `idPeticion`, y «Escribir a mano» (análisis del 07/10, U2);
@@ -1136,6 +1136,31 @@ cuatro usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
   - el editor (T041) compone con el diseño de su ángulo, si es desde cero, o con el de su base.
 
   Pruebas en `UI/panel-flyer.spec.ts`, `UI/miniaturas-flyer.spec.ts` y `UI/historial-flyer.spec.ts`. Depende de T056 y T059.
+
+  **Hecho el 07/10.** Sin entrevista: todo venía de R18. `FlyerService.generar` y la ruta `generaciones` ya estaban desde T056.
+  - **La tanda:** el panel guarda la última generación de la visita, con su `idPeticion` y sus versiones. No sobrevive a recargar la página: para eso está el historial.
+  - **El aviso** (`avisoDeTanda`) dice qué faltó, con su ángulo y su diseño, y si dos titulares salieron iguales (FR-009).
+  - **Reintentar:** si faltó alguna, el aviso ofrece «Reintentar la que faltó» (o «las que faltaron») y «Escribir a mano». Reintentar repite la petición con el mismo `idPeticion`, así que el servidor solo llama por las que faltaron, y abre la nueva.
+  - **`UI/miniaturas-flyer.ts`:**
+    - las versiones de la tanda, compuestas en vertical con su diseño, sin red (`componerVersion`, en `para-plantilla.ts`);
+    - cada una con su número, ángulo y diseño, y su estado sacado del resumen del flyer: en uso, con hallazgos o «no sirve»;
+    - tocarla la abre grande, como «Abrir» en el historial, y la abierta se marca;
+    - de dos en dos en el teléfono y de cuatro en fila desde 720 px.
+  - **El historial** muestra el diseño («v3 · Lo que recupera · dorado») e «IA · chat» en las que salieron del chat. Sus etiquetas de estado («En uso», «Con hallazgos», «Sirve», «No sirve») no tenían estilo y ahora llevan los tonos de la consola.
+  - **El editor** avisa del ángulo elegido (`anguloElegido`). Desde cero, la vista previa va en el diseño de ese ángulo (`disenoDeAngulo`, como `Diseno.deAngulo` en el servidor); corrigiendo, en el de la base.
+  - **Pruebas:**
+    - `miniaturas-flyer.spec.ts` (3);
+    - en `panel-flyer.spec.ts`: el reintento con el mismo `idPeticion`, las miniaturas y el clic que abre, el titular repetido y la vista previa del editor por ángulo;
+    - `historial-flyer.spec.ts` (el diseño y «chat»), `editor-contenido.spec.ts` (el ángulo elegido) y `textos-flyer.spec.ts`.
+
+    La prueba de la foto en el panel esperaba dos vueltas al `FileReader` y a veces fallaba con la suite entera; ahora espera cuatro, como la del fondo. La consola pasa 745, dos veces seguidas.
+  - **Comprobado en el navegador**, con la campaña de prueba local:
+    - «Generar cuatro versiones» enseñó las miniaturas de v13 a v16, con la abierta marcada;
+    - tocar la del retrato la abrió grande;
+    - el historial muestra el diseño de cada versión;
+    - a 375 px, de dos en dos y sin desplazamiento horizontal.
+
+    Una segunda generación dejó v17 a v20 en la base local.
 - [ ] T061 [US6] Rol, cupos y modalidad en `UI/ajustes-flyer.ts` (FR-039), junto al ponente, con `FlyerService.detalles`: los límites a la vista, «Guardar» y el 422 del contacto en el rol. Prueba en `UI/ajustes-flyer.spec.ts`. Depende de T057 y T060.
 - [ ] T062 [US6] El flujo `e2e/maestro/07-flyer.yaml` pasa a las cuatro versiones: generar, comprobar las cuatro miniaturas, abrir la dorada y la del retrato y descargarlas. Revisión para 40+ de las piezas nuevas a 390 y a 1280 px, en los temas claro y oscuro, como en T046. Depende de T060 y T061.
 

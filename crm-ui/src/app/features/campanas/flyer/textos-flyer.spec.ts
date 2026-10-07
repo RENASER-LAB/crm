@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import {
   avisoDeError,
   avisoDeFallidas,
+  avisoDeTanda,
   campoLegible,
   costoDeVersionLegible,
   costoLegible,
+  disenoDeAngulo,
   faltaLegible,
   motivoLegible,
   nombreDeAngulo,
@@ -58,7 +60,7 @@ describe('textos del flyer', () => {
     expect(
       avisoDeFallidas([{ angulo: 'CASO', diseno: 'CLARO', motivo: 'tiempo_agotado' }])?.texto,
     ).toBe(
-      'No salió «El caso · claro»: la IA tardó demasiado en responder. Las demás ya están guardadas; puedes volver a generar o escribirlo a mano.',
+      'No salió «El caso · claro»: la IA tardó demasiado en responder. Las demás ya están guardadas; puedes reintentar la que faltó o escribirla a mano.',
     );
     const dos = avisoDeFallidas([
       { angulo: 'ESPEJO', diseno: 'EDITORIAL', motivo: 'modelo_no_disponible' },
@@ -70,6 +72,27 @@ describe('textos del flyer', () => {
     expect(dos?.sinIa).toBe(true);
     // Sin diseño, solo el ángulo.
     expect(avisoDeFallidas([{ angulo: 'CASO', motivo: 'x' }])?.texto).toContain('«El caso»:');
+    expect(dos?.texto).toContain('puedes reintentar las que faltaron o escribirlas a mano.');
+  });
+
+  it('el aviso de una generación: lo que faltó y el titular repetido (T060)', () => {
+    expect(avisoDeTanda({ fallidas: [], titularRepetido: false })).toBeNull();
+    expect(avisoDeTanda({ titularRepetido: true })?.texto).toBe(
+      'Dos de las versiones salieron con el mismo titular. Puedes corregir una a mano o volver a generar.',
+    );
+    const ambos = avisoDeTanda({
+      fallidas: [{ angulo: 'CASO', diseno: 'CLARO', motivo: 'tiempo_agotado' }],
+      titularRepetido: true,
+    });
+    expect(ambos?.texto).toMatch(/^No salió «El caso · claro».*mismo titular/);
+    expect(ambos?.sinIa).toBe(true);
+  });
+
+  it('escrita desde cero, cada ángulo va en el diseño de su primera pieza (T060)', () => {
+    expect(disenoDeAngulo('ESPEJO')).toBe('EDITORIAL');
+    expect(disenoDeAngulo('RECUPERA')).toBe('DORADO');
+    expect(disenoDeAngulo('CASO')).toBe('CLARO');
+    expect(disenoDeAngulo(undefined)).toBe('EDITORIAL');
   });
 
   it('el costo de una versión: la escrita a mano no usó IA; la de IA sin costo lo dice', () => {

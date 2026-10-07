@@ -34,6 +34,7 @@ const V1: VersionFlyer = {
     [base]="base"
     [anguloInicial]="angulo"
     (cambio)="cambios.push($event)"
+    (anguloElegido)="angulos.push($event)"
     (guardada)="guardadas.push($event)"
     (cancelado)="cancelados.set(cancelados() + 1)"
   />`,
@@ -42,6 +43,7 @@ class Anfitrion {
   base: VersionFlyer | null = null;
   angulo: Angulo = 'RECUPERA';
   readonly cambios: Contenido[] = [];
+  readonly angulos: Angulo[] = [];
   readonly guardadas: VersionFlyer[] = [];
   readonly cancelados = signal(0);
 }
@@ -156,6 +158,16 @@ describe('EditorContenido', () => {
     expect(el().textContent).toContain('El titular completo tiene 10 palabras');
     expect(el().textContent).toContain('sobran 2');
     expect(boton('Guardar como versión nueva')?.disabled).toBe(false);
+  });
+
+  it('el ángulo elegido sale al abrir y al cambiarlo, para que la vista previa use su diseño (T060)', () => {
+    crear();
+    expect(f.componentInstance.angulos).toEqual(['RECUPERA']);
+    const select = el().querySelector('select')!;
+    select.value = 'CASO';
+    select.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(f.componentInstance.angulos).toEqual(['RECUPERA', 'CASO']);
   });
 
   it('cada cambio sale para la vista previa, ya limpio y sin casillas vacías', () => {

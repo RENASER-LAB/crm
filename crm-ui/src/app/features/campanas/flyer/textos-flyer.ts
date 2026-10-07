@@ -35,6 +35,14 @@ export const PIEZAS: { angulo: Angulo; diseno: Diseno }[] = [
   { angulo: 'ESPEJO', diseno: 'RETRATO' },
 ];
 
+/**
+ * El diseño de una versión escrita a mano desde cero: el de la primera pieza de su ángulo, como en el
+ * servidor (`Diseno.deAngulo`). «El espejo» va en el editorial.
+ */
+export function disenoDeAngulo(angulo: Angulo | undefined): Diseno {
+  return PIEZAS.find((p) => p.angulo === angulo)?.diseno ?? 'EDITORIAL';
+}
+
 const DISENOS: Record<Diseno, string> = {
   EDITORIAL: 'editorial',
   DORADO: 'dorado',
@@ -66,8 +74,28 @@ export function avisoDeFallidas(
   return {
     tono: 'aviso',
     sinIa: true,
-    texto: `No ${nombres.length === 1 ? 'salió' : 'salieron'} ${lista}: ${motivoLegible(fallidas[0].motivo)}. Las demás ya están guardadas; puedes volver a generar o escribirlo a mano.`,
+    texto: `No ${nombres.length === 1 ? 'salió' : 'salieron'} ${lista}: ${motivoLegible(fallidas[0].motivo)}. Las demás ya están guardadas; puedes reintentar ${nombres.length === 1 ? 'la que faltó o escribirla' : 'las que faltaron o escribirlas'} a mano.`,
   };
+}
+
+const REPETIDO =
+  'Dos de las versiones salieron con el mismo titular. Puedes corregir una a mano o volver a generar.';
+
+/**
+ * Lo que dice la pantalla tras generar (T060, R18): cuáles faltaron, y si dos titulares salieron
+ * iguales (FR-009). Null si todo salió bien.
+ */
+export function avisoDeTanda(g: {
+  fallidas?: { angulo?: Angulo; diseno?: Diseno; motivo?: string }[];
+  titularRepetido?: boolean;
+}): Aviso | null {
+  const faltan = avisoDeFallidas(g.fallidas);
+  if (!g.titularRepetido) {
+    return faltan;
+  }
+  return faltan
+    ? { ...faltan, texto: `${faltan.texto} ${REPETIDO}` }
+    : { tono: 'aviso', texto: REPETIDO };
 }
 
 const FALTAS: Record<string, string> = {
