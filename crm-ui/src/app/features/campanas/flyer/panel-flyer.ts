@@ -34,18 +34,22 @@ import { contenidoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
 import { armarFlyer, type FormatoFlyer } from './plantilla';
 import {
   ANGULOS,
+  DISENO_DE_ANGULO,
   avisoDeError,
+  avisoDeFallidas,
   costoLegible,
   faltaLegible,
   nombreDeAngulo,
+  nombreDeDiseno,
   type Aviso,
 } from './textos-flyer';
 
 /**
  * `/campanas/:id/flyer`: el flyer de una campaña (specs/003, T017 y T029).
  *
- * - Generar: se elige el ángulo y se pulsa «Generar», con un `idPeticion` por clic y el botón
- *   desactivado mientras espera. Si a la campaña le falta un dato, se dice antes de llamar a nadie.
+ * - Generar: «Generar tres versiones», una por ángulo y cada una en su diseño (T056), con un
+ *   `idPeticion` por clic y el botón desactivado mientras espera. Si a la campaña le falta un dato,
+ *   se dice antes de llamar a nadie. Si falta alguna de las tres, se avisa de cuál.
  * - Tras generar se enseña la versión nueva y si está en uso. Si no lo está, y no tiene hallazgos
  *   ni es «no sirve», un botón la pone en uso (entrevista de T029).
  * - Los avisos de 422 (falta un dato), 503 (la IA no está, con la salida de escribir a mano, T041),
@@ -121,25 +125,16 @@ import {
           [attr.inert]="editando() ? '' : null"
           [class.en-pausa]="!!editando()"
         >
-          <h2 id="t-generar">Generar una versión</h2>
-          <fieldset class="angulos" [disabled]="generando()">
-            <legend class="nota">Elige por dónde entra el texto</legend>
+          <h2 id="t-generar">Generar el flyer</h2>
+          <p class="nota">Salen tres versiones a la vez, una por ángulo y cada una en su diseño:</p>
+          <ul class="angulos">
             @for (a of angulos; track a.id) {
-              <label class="angulo" [class.elegido]="angulo() === a.id">
-                <input
-                  type="radio"
-                  name="angulo"
-                  [value]="a.id"
-                  [checked]="angulo() === a.id"
-                  (change)="angulo.set(a.id)"
-                />
-                <span
-                  ><strong>{{ a.nombre }}</strong
-                  ><small class="muted">{{ a.guia }}</small></span
-                >
-              </label>
+              <li class="angulo">
+                <strong>{{ a.nombre }} · {{ nombreDiseno(a.id) }}</strong>
+                <small class="muted">{{ a.guia }}</small>
+              </li>
             }
-          </fieldset>
+          </ul>
           @if (falta(); as f) {
             <p class="caja aviso" role="status">Para generar falta {{ f }} en la campaña.</p>
           }
@@ -150,7 +145,7 @@ import {
               (click)="generar()"
               [disabled]="generando() || !!falta()"
             >
-              {{ generando() ? 'Generando… puede tardar un minuto' : 'Generar' }}
+              {{ generando() ? 'Generando… puede tardar un minuto' : 'Generar tres versiones' }}
             </button>
             <button type="button" (click)="escribir(null)" [disabled]="generando()">
               Escribir a mano
@@ -192,7 +187,6 @@ import {
             <app-editor-contenido
               [campanaId]="campanaId"
               [base]="e.base"
-              [anguloInicial]="angulo()"
               (cambio)="borrador.set($event)"
               (guardada)="trasEscribir($event)"
               (cancelado)="cerrarEditor()"
@@ -401,33 +395,20 @@ import {
       min-width: 0;
     }
     .angulos {
-      border: none;
+      list-style: none;
       margin: 0;
       padding: 0;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
       gap: var(--e-2);
     }
-    .angulos legend {
-      margin-bottom: var(--e-2);
-    }
     .angulo {
-      display: flex;
-      gap: var(--e-2);
-      align-items: flex-start;
-      min-height: 44px;
-      padding: var(--e-3);
-      border: 1px solid var(--borde);
-      border-radius: var(--r-sm);
-      cursor: pointer;
-    }
-    .angulo.elegido {
-      border-color: var(--tinta);
-    }
-    .angulo span {
       display: flex;
       flex-direction: column;
       gap: var(--e-1);
+      padding: var(--e-3);
+      border: 1px solid var(--borde);
+      border-radius: var(--r-sm);
     }
     .lienzo {
       max-width: 420px;
@@ -504,7 +485,6 @@ export class PanelFlyer {
   protected readonly campana = signal<Campana | null>(null);
   /** La versión que se enseña: la recién generada o, si no, la que está en uso. */
   protected readonly mostrada = signal<VersionFlyer | null>(null);
-  protected readonly angulo = signal<Angulo>('ESPEJO');
   protected readonly generando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly aviso = signal<Aviso | null>(null);
@@ -567,6 +547,10 @@ export class PanelFlyer {
     return nombreDeAngulo(m.angulo);
   }
 
+  protected nombreDiseno(angulo: Angulo): string {
+    return nombreDeDiseno(DISENO_DE_ANGULO[angulo]);
+  }
+
   protected async generar(): Promise<void> {
     if (this.generando()) {
       return;
@@ -574,10 +558,15 @@ export class PanelFlyer {
     this.generando.set(true);
     this.aviso.set(null);
     try {
-      const v = await this.flyer.generar(this.campanaId, this.angulo(), nuevaPeticion());
+      const g = await this.flyer.generar(this.campanaId, nuevaPeticion());
       this.avisoVersion.set(null);
-      this.mostrada.set(v);
       await this.recargar();
+      // Se abre la que quedó en uso, si es una de las nuevas; si no, la primera (T056). La fila de
+      // miniaturas para elegir llega con T060.
+      const nuevas = g.versiones ?? [];
+      const enUso = this.vista()?.versionEnUso?.id;
+      this.mostrada.set(nuevas.find((v) => v.id === enUso) ?? nuevas[0] ?? this.mostrada());
+      this.aviso.set(avisoDeFallidas(g.fallidas));
     } catch (e) {
       this.aviso.set(avisoDeError(e, 'generar'));
     } finally {

@@ -2,12 +2,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
 import {
   avisoDeError,
+  avisoDeFallidas,
   campoLegible,
   costoDeVersionLegible,
   costoLegible,
   faltaLegible,
   motivoLegible,
   nombreDeAngulo,
+  nombreDeDiseno,
 } from './textos-flyer';
 
 describe('textos del flyer', () => {
@@ -39,6 +41,21 @@ describe('textos del flyer', () => {
       'Costo de IA: menos de US$ 0.0001, más 1 uso con costo desconocido',
     );
     expect(costoLegible(undefined)).toBe('Todavía no hay usos de IA.');
+  });
+
+  it('el diseño de cada versión, y el aviso de las que no salieron (T056)', () => {
+    expect(nombreDeDiseno('DORADO')).toBe('dorado');
+    expect(nombreDeDiseno(undefined)).toBe('editorial');
+    expect(avisoDeFallidas([])).toBeNull();
+    expect(avisoDeFallidas([{ angulo: 'CASO', motivo: 'tiempo_agotado' }])?.texto).toBe(
+      'No salió «El caso»: la IA tardó demasiado en responder. Las demás ya están guardadas; puedes volver a generar o escribirlo a mano.',
+    );
+    const dos = avisoDeFallidas([
+      { angulo: 'ESPEJO', motivo: 'modelo_no_disponible' },
+      { angulo: 'CASO', motivo: 'tiempo_agotado' },
+    ]);
+    expect(dos?.texto).toContain('No salieron «El espejo» y «El caso»: la IA no respondió.');
+    expect(dos?.sinIa).toBe(true);
   });
 
   it('el costo de una versión: la escrita a mano no usó IA; la de IA sin costo lo dice', () => {

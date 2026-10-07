@@ -10,11 +10,11 @@ import { apiAdminCampanasCampanaIdFlyerFondoDelete } from '../../../core/api/fn/
 import { apiAdminCampanasCampanaIdFlyerFondoPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-fondo-post';
 import { apiAdminCampanasCampanaIdFlyerFotoFocoPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-foto-foco-put';
 import { apiAdminCampanasCampanaIdFlyerFotoPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-foto-put';
+import { apiAdminCampanasCampanaIdFlyerGeneracionesPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-generaciones-post';
 import { apiAdminCampanasCampanaIdFlyerGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-get';
 import { apiAdminCampanasCampanaIdFlyerHallazgosHallazgoIdDescartePost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-hallazgos-hallazgo-id-descarte-post';
 import { apiAdminCampanasCampanaIdFlyerPonentePut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-ponente-put';
 import { apiAdminCampanasCampanaIdFlyerVersionesManualPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
-import { apiAdminCampanasCampanaIdFlyerVersionesPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-post';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-get';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdValoracionPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-valoracion-put';
 import type {
@@ -23,6 +23,7 @@ import type {
   FlyerVista,
   Foco,
   Formato,
+  Generacion,
   VersionFlyer,
 } from '../../../core/api/models';
 
@@ -69,10 +70,11 @@ export class FlyerService {
     });
   }
 
-  generar(campanaId: string, angulo: Angulo, idPeticion = nuevaPeticion()): Promise<VersionFlyer> {
-    return this.api.invoke(apiAdminCampanasCampanaIdFlyerVersionesPost, {
+  /** Las tres versiones a la vez, una por ángulo y cada una en su diseño (T056). */
+  generar(campanaId: string, idPeticion = nuevaPeticion()): Promise<Generacion> {
+    return this.api.invoke(apiAdminCampanasCampanaIdFlyerGeneracionesPost, {
       campanaId,
-      body: { idPeticion, angulo },
+      body: { idPeticion },
     });
   }
 

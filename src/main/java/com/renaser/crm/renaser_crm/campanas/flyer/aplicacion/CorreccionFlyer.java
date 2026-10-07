@@ -130,8 +130,11 @@ public class CorreccionFlyer {
         Flyer flyer = flyers.findById(campanaId).orElse(null);
         Datos d = datos.de(campanaId, flyer == null ? null : flyer.getDiasAnunciados());
         int numero = versiones.siguienteNumero(campanaId);
+        // FR-038 (análisis del 07/10, C1): la corrección conserva el diseño de su base; la escrita desde
+        // cero toma el de su ángulo, como en una generación.
+        VersionFlyer.Diseno diseno = base == null ? VersionFlyer.Diseno.deAngulo(angulo) : base.getDiseno();
         VersionFlyer version = versiones.save(VersionFlyer.aMano(Uuid7.nuevo(reloj), campanaId, numero, angulo,
-                contenidoJson, foto, sobra, base == null ? null : base.getId(), idPeticion, ahora));
+                diseno, contenidoJson, foto, sobra, base == null ? null : base.getId(), idPeticion, ahora));
 
         List<RevisionFlyer.Encontrado> encontrados = revision.revisar(contenido, d.dias(), d.zona());
         for (RevisionFlyer.Encontrado e : encontrados) {
@@ -151,6 +154,7 @@ public class CorreccionFlyer {
 
         auditoria.registrar(GeneracionFlyer.ACTOR, Acciones.FLYER_CORREGIDO, "FLYER_VERSION", version.getId(), null,
                 "v" + numero + (base == null ? " · desde cero" : " · a partir de v" + base.getNumero()) + " · " + angulo
+                        + " · " + diseno
                         + (encontrados.isEmpty() ? "" : " · " + encontrados.size() + " hallazgos")
                         + (entraEnUso ? " · en uso" : ""));
         return new Generada(version, true);

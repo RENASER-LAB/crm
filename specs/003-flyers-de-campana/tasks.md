@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 47 de 68**: T001–T046 y T055. La ampliación del 07/10 añadió T055–T068. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 48 de 68**: T001–T046, T055 y T056. La ampliación del 07/10 añadió T055–T068. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -936,7 +936,7 @@ usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
     - 2 casos más en `EntidadesFlyerIT`, que suma 7.
 
     `./mvnw verify` pasa 961, con 0 fallos y las 38 de Postgres saltadas.
-- [ ] T056 [US6] Generar tres a la vez (R15): `POST .../flyer/generaciones` en `J/campanas/web/FlyerAdminController.java`, que **reemplaza** a `POST .../flyer/versiones`, con su lógica en `J/campanas/flyer/aplicacion/GeneracionFlyer.java`:
+- [X] T056 [US6] Generar tres a la vez (R15): `POST .../flyer/generaciones` en `J/campanas/web/FlyerAdminController.java`, que **reemplaza** a `POST .../flyer/versiones`, con su lógica en `J/campanas/flyer/aplicacion/GeneracionFlyer.java`:
   - las tres llamadas a `RedactorFlyer` a la vez, con hilos virtuales: ESPEJO en EDITORIAL, RECUPERA en DORADO y CASO en CLARO;
   - un `idPeticion` por ángulo, derivado con `UUID.nameUUIDFromBytes(idPeticion + ":" + angulo)`, para que repetir devuelva lo que ya existe y solo vuelva a llamar por lo que faltó;
   - la respuesta `Generacion`: las versiones, las fallidas con su motivo y `titularRepetido`, con titulares normalizados sin mayúsculas, tildes ni signos (FR-009). 201, o 200 si no hay nada nuevo, y 503 solo si fallaron las tres;
@@ -946,19 +946,65 @@ usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
   - `CorreccionFlyer` (T040) guarda el diseño: el de su base, o el de su ángulo si se escribe desde cero (FR-038, análisis del 07/10, C1), con casos en `T/campanas/flyer/CorreccionFlyerIT.java`.
 
   `ConsultaFlyer` añade `diseno` y `desdeChat` a la versión y a su resumen. La ruta y sus esquemas se fusionan en `contracts/openapi-crm.yaml` en el mismo cambio. Casos en `T/campanas/flyer/GeneracionFlyerIT.java` y `T/campanas/flyer/FlyerAdminIT.java`: las tres, una que falla y su reintento con el mismo `idPeticion`, las tres que fallan, repetir, en curso, titular repetido, faltan datos y archivada. Depende de T055.
-- [ ] T057 [US6] Datos del dorado (FR-039, R16): `PUT .../flyer/detalles` con `rolPonente` («Hasta 60 caracteres», sin datos de contacto, la misma comprobación que el ponente), `cupos` («Mayor que 0») y `modalidad`. Null quita el dato. La lógica va en `J/campanas/flyer/aplicacion/AjustesFlyer.java`, y audita `FLYER_DETALLES`. `FlyerVista` los devuelve. La huella de `DatosDelFlyer` incluye ahora el ponente y estos tres datos, para el aviso de datos cambiados. Contrato fusionado en el mismo cambio. Casos en `T/campanas/flyer/FlyerAdminIT.java`: guardar, quitar, contacto en el rol (422), cupos 0 (422), archivada (409) y aviso de datos cambiados. Depende de T055.
+
+  **Hecho el 07/10** (sin entrevista: las decisiones eran de R15 y del análisis del 07/10):
+  - **`GeneracionFlyer.generar(campaña, idPeticion)`:**
+    1. busca lo que ya existe con el `idPeticion` de cada ángulo (`peticionDe`, con `UUID.nameUUIDFromBytes`);
+    2. comprueba la campaña (404), si está archivada (409) y si le faltan datos (422);
+    3. aplica el control «en curso» por campaña, un mapa en memoria como en `FondoFlyer`, que da 409;
+    4. llama al redactor por los ángulos que faltan, a la vez, con `Executors.newVirtualThreadPerTaskExecutor()`;
+    5. guarda las que salieron en una sola transacción, en el orden espejo, recupera y caso.
+
+    Cada versión lleva su diseño (`Diseno.deAngulo`), su revisión, su costo y su `FLYER_GENERADO`, con el diseño en el detalle. Si la campaña no tenía versiones ni ninguna en uso, entra la primera sin hallazgos.
+  - **Fallos:**
+    - la llamada que llegó a la IA y no dio texto, o dio uno fuera de límites, registra su uso igual y sale en `fallidas` con su motivo;
+    - si fallan las tres y no había ninguna de antes, 503 con el motivo de la primera;
+    - una carrera por el número de versión da 409.
+  - **`titularRepetido`:** compara el titular entero, en minúsculas, sin tildes ni signos.
+  - **Ruta:** `POST .../flyer/generaciones` (`FlyerAdminController.GeneracionVista`) reemplaza a `POST .../flyer/versiones`, que ahora da 4xx.
+  - **`ConsultaFlyer`** devuelve `diseno` y `desdeChat` en la versión y en el resumen.
+  - **El contrato** (la ruta, `Diseno` y `Generacion`) está fusionado en `contracts/openapi-crm.yaml`.
+  - **C1:** `CorreccionFlyer` guarda el diseño de su base o, desde cero, el de su ángulo, y lo anota en la auditoría.
+  - **Lo que T056 adelanta de T060**, para que la consola no se rompa entre tareas:
+    - `npm run -s api:gen`;
+    - `FlyerService.generar(campaña, idPeticion)` devuelve la `Generacion`;
+    - la sección «Generar el flyer» ya no elige ángulo: enseña las tres parejas ángulo · diseño y el botón «Generar tres versiones»;
+    - al terminar abre la versión en uso si es una de las nuevas, o la primera;
+    - `avisoDeFallidas` dice cuáles no salieron, con «Escribir a mano»;
+    - `e2e/maestro/07-flyer.yaml` usa ya el botón y el título nuevos.
+
+    Las miniaturas, «Reintentar el que faltó» y el dibujo con cada diseño siguen en T059 y T060.
+  - **Pruebas:**
+    - `GeneracionFlyerIT` (13): las tres con su diseño y contexto, repetir, una que falla y su reintento, las tres que fallan, en curso (con dos hilos y un cerrojo), hallazgos y orden de entrada en uso, segunda tanda, titular repetido, faltan datos, archivada, sin conexión, texto fuera de límites y FR-009;
+    - `FlyerAdminIT`: las tres por la ruta, la ruta vieja que ya no existe, y el diseño en la vista;
+    - `CorreccionFlyerIT` (9): el diseño;
+    - en la consola, `flyer.service.spec.ts`, `panel-flyer.spec.ts` (con las que faltaron) y `textos-flyer.spec.ts`.
+
+    `./mvnw verify` pasa 965, con 0 fallos y las 38 de Postgres saltadas; la consola pasa 710.
+  - **Comprobado en el navegador**, con la campaña de prueba local: «Generar tres versiones» creó v6 «El espejo» editorial, v7 «Lo que recupera» dorada y v8 «El caso» clara. La v4 siguió en uso, porque no era la primera tanda, y la pantalla abrió la v6. Por ahora las tres se ven en editorial: el dibujo de cada diseño llega con T059.
+  - **Incidente local:** la base de desarrollo tenía aplicado un borrador de V21, sin `en_respuesta_a`. VS Code compiló el archivo al guardarlo y el backend se reinició solo. Después el backend no arrancaba por el checksum. Se comprobó que no había datos en lo que añadió, se deshizo en una transacción y se aplicó la V21 definitiva. No se perdió nada.
+- [ ] T057 [US6] Datos del dorado (FR-039, R16): `PUT .../flyer/detalles` con `rolPonente` («Hasta 60 caracteres», sin datos de contacto, la misma comprobación que el ponente), `cupos` («Mayor que 0») y `modalidad`. Null quita el dato. La lógica va en `J/campanas/flyer/aplicacion/AjustesFlyer.java`, y audita `FLYER_DETALLES`. `FlyerVista` los devuelve, y también `programa`: el nombre del evento en el CRM, que pintan el dorado y el claro (entrevista del 07/10, R14). La huella de `DatosDelFlyer` incluye ahora el ponente, el programa y estos tres datos, para el aviso de datos cambiados. Contrato fusionado en el mismo cambio. Casos en `T/campanas/flyer/FlyerAdminIT.java`: guardar, quitar, contacto en el rol (422), cupos 0 (422), archivada (409) y aviso de datos cambiados. Depende de T055.
 - [ ] T058 [P] [US6] La letra del dorado (R14): **confirmar con el dueño la versión exacta y el tamaño antes de instalar** `@fontsource/playfair-display` (solo el peso 700), cargarla en `crm-ui/angular.json` como las otras y añadirla a `FUENTES` en `UI/exportar-png.ts`, para que el PNG no salga sin ella. Prueba en `UI/exportar-png.spec.ts`.
 - [ ] T059 [US6] Los diseños en `UI/plantilla.ts` (FR-038, R14): `armarFlyer` recibe el `diseno` (`editorial` por defecto, igual que hoy), y `UI/paleta.ts` gana `PALETAS`.
-  - **Dorado**: como el ejemplo del dueño. Titular en Playfair Display con la segunda mitad en dorado; una línea dorada y la bajada; una tarjeta con iconos SVG y una fila por dato (el antetítulo con el primer punto, la fecha y la hora, la sede y la modalidad, y los cupos); las etiquetas arriba a la derecha; el nombre y el rol de quien da la sesión; el botón relleno con su flecha; y la nota de margen al pie, entre dos líneas.
-  - **Claro**: la composición editorial con fondo marfil, tinta casi negra, acento verde oscuro y velo claro.
+  - **Dorado**: como el primer ejemplo del dueño. Titular en Playfair Display con la segunda mitad en dorado; una línea dorada y la bajada; una tarjeta con iconos SVG y una fila por dato (el nombre del programa con el primer punto, la fecha y la hora, la sede y la modalidad, y los cupos); las etiquetas arriba a la derecha; el nombre y el rol de quien da la sesión; el botón relleno con su flecha; y la nota de margen al pie, entre dos líneas.
+  - **Claro**: como el segundo ejemplo del dueño (07/10), en crema y terracota. Lleva, en orden:
+    - la marca arriba a la izquierda;
+    - el titular en Playfair marrón, con la segunda mitad en terracota;
+    - la pregunta, o la bajada;
+    - el bloque del programa, con la bajada o el primer punto debajo;
+    - dos líneas de datos en versalitas terracota: fecha y hora; sede, modalidad, cupos y ponente;
+    - el botón relleno en terracota;
+    - y un velo claro sobre la foto.
+  - **El programa**: hasta tres líneas en el claro y dos en el dorado; si no cabe, se corta con «…» y la pantalla avisa (R14).
 
   `UI/para-plantilla.ts` pasa el rol, los cupos y la modalidad. Pruebas en `UI/plantilla.spec.ts`, por cada diseño y formato:
   - las medidas y las franjas libres de la historia;
   - ningún contacto en la imagen;
-  - las filas vacías del dorado no salen, y la fecha, la hora y la sede siempre;
+  - las filas vacías del dorado y del claro no salen, y la fecha, la hora y la sede siempre;
+  - el programa largo se corta con «…»;
   - el editorial no cambia.
 
-  Comprobado en el navegador en los tres formatos, con y sin foto, contra la imagen de ejemplo. Depende de T058.
+  Comprobado en el navegador en los tres formatos, con y sin foto, contra los dos ejemplos del dueño. Depende de T058.
 - [ ] T060 [US6] La pantalla de las tres (R18):
   - `FlyerService.generar` pasa a `POST .../flyer/generaciones` (`npm run -s api:gen`);
   - en `UI/panel-flyer.ts`, «Generar tres versiones» sin elegir ángulo, con las tres parejas ángulo · diseño a la vista;

@@ -315,30 +315,33 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
         '404': { description: La campaña no existe }
 
-  /api/admin/campanas/{campanaId}/flyer/versiones:
+  /api/admin/campanas/{campanaId}/flyer/generaciones:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post:
-      summary: Generar una versión con IA (FR-001)
+      summary: Generar tres versiones con IA, una por ángulo y cada una en su diseño (FR-001, FR-038)
       description: >
-        Idempotente por idPeticion: repetirla devuelve la misma versión con 200, sin llamar otra vez
-        a la IA ni registrar otro costo. Antes de llamar a la IA comprueba que la campaña tenga al
-        menos un día con fecha, hora de inicio y sede.
+        Reemplaza al POST .../flyer/versiones de un solo ángulo (ampliación del 07/10, R15). Las tres
+        llamadas al redactor van a la vez: ESPEJO en EDITORIAL, RECUPERA en DORADO y CASO en CLARO.
+        Idempotente por idPeticion: cada ángulo guarda un idPeticion derivado del de la petición, y
+        repetirla devuelve las versiones que ya existen (200) y solo vuelve a llamar por los ángulos
+        que faltaron. Antes de llamar a la IA comprueba que la campaña tenga al menos un día con fecha,
+        hora de inicio y sede. Cada llamada que llegó a la IA registra su uso (FR-031). Si no hay
+        ninguna versión en uso, entra la primera sin hallazgos en ese orden (FR-013).
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [idPeticion, angulo]
+              required: [idPeticion]
               properties:
                 idPeticion: { type: string, format: uuid }
-                angulo: { $ref: '#/components/schemas/Angulo' }
       responses:
-        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
-        '200': { description: Petición repetida; devuelve la versión ya creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
-        '409': { description: Campaña archivada }
+        '201': { description: Al menos una versión nueva, content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
+        '200': { description: Petición repetida, sin nada nuevo, content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
+        '409': { description: 'Campaña archivada, o ya se está generando para esta campaña: no se llama a la IA (R15)' }
         '422': { description: A la campaña le faltan datos, content: { application/json: { schema: { $ref: '#/components/schemas/FaltanDatos' } } } }
-        '503': { description: La IA no está disponible; la consola ofrece escribir a mano (FR-016), content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
+        '503': { description: 'Fallaron las tres: la consola ofrece escribir a mano (FR-016)', content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
 
   /api/admin/campanas/{campanaId}/flyer/versiones/manual:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -976,6 +979,7 @@ components:
     Angulo: { type: string, enum: [ESPEJO, RECUPERA, CASO] }
     Foco: { type: string, enum: [IZQUIERDA, CENTRO, DERECHA] }
     Formato: { type: string, enum: [VERTICAL, CUADRADO, HISTORIA] }
+    Diseno: { type: string, enum: [EDITORIAL, DORADO, CLARO], description: 'FR-038. Las versiones anteriores a la ampliación del 07/10 son EDITORIAL' }
     Contenido:
       type: object
       description: Límites de FR-002. Nunca lleva fechas, horas ni sedes.
@@ -1017,7 +1021,9 @@ components:
         numero: { type: integer }
         angulo: { $ref: '#/components/schemas/Angulo' }
         origen: { type: string, enum: [IA, PERSONA] }
-        versionBaseId: { type: string, format: uuid, nullable: true }
+        diseno: { $ref: '#/components/schemas/Diseno' }
+        desdeChat: { type: boolean, description: 'La escribió el agente desde el chat (FR-012)' }
+        versionBaseId: { type: string, format: uuid, nullable: true, description: 'Solo en las correcciones a mano; la base de las del chat está en su mensaje' }
         contenido: { $ref: '#/components/schemas/Contenido' }
         fotoIdeal: { type: string, nullable: true }
         sinCaso: { type: boolean, description: «El caso» no encontró un caso verificable }
@@ -1035,6 +1041,8 @@ components:
         numero: { type: integer }
         angulo: { $ref: '#/components/schemas/Angulo' }
         origen: { type: string, enum: [IA, PERSONA] }
+        diseno: { $ref: '#/components/schemas/Diseno' }
+        desdeChat: { type: boolean }
         titular: { type: string }
         titularAcento: { type: string }
         veredicto: { type: string, enum: [SIRVE, NO_SIRVE], nullable: true }
@@ -1074,3 +1082,16 @@ components:
     NoDisponible:
       type: object
       properties: { motivo: { type: string } }
+    Generacion:
+      type: object
+      description: Lo que dejó una petición de generar (R15)
+      properties:
+        versiones: { type: array, items: { $ref: '#/components/schemas/VersionFlyer' }, description: 'Las que salieron, en el orden ESPEJO, RECUPERA, CASO' }
+        fallidas:
+          type: array
+          items:
+            type: object
+            properties:
+              angulo: { $ref: '#/components/schemas/Angulo' }
+              motivo: { type: string, example: tiempo_agotado }
+        titularRepetido: { type: boolean, description: 'Dos de las tres salieron con el mismo titular, sin contar mayúsculas, tildes ni signos (FR-009)' }

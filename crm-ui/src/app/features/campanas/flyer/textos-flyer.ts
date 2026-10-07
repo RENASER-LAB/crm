@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import type { Angulo, FlyerVista, VersionResumen } from '../../../core/api/models';
+import type { Angulo, Diseno, FlyerVista, VersionResumen } from '../../../core/api/models';
 
 /** Los tres ángulos, con la guía de cada uno en palabras de marketing (FR-007). */
 export const ANGULOS: { id: Angulo; nombre: string; guia: string }[] = [
@@ -22,6 +22,44 @@ export const ANGULOS: { id: Angulo; nombre: string; guia: string }[] = [
 
 export function nombreDeAngulo(angulo: Angulo | undefined): string {
   return ANGULOS.find((a) => a.id === angulo)?.nombre ?? '';
+}
+
+/** El diseño de cada ángulo en una generación (FR-038): el mismo reparto que el servidor. */
+export const DISENO_DE_ANGULO: Record<Angulo, Diseno> = {
+  ESPEJO: 'EDITORIAL',
+  RECUPERA: 'DORADO',
+  CASO: 'CLARO',
+};
+
+const DISENOS: Record<Diseno, string> = {
+  EDITORIAL: 'editorial',
+  DORADO: 'dorado',
+  CLARO: 'claro',
+};
+
+/** «dorado»; las versiones de antes de la ampliación son editoriales. */
+export function nombreDeDiseno(diseno: Diseno | undefined): string {
+  return DISENOS[diseno ?? 'EDITORIAL'];
+}
+
+/**
+ * Lo que dice la pantalla si no salieron todas (T056): cuáles faltaron y por qué, con el motivo de
+ * la primera. Las que salieron ya están guardadas.
+ */
+export function avisoDeFallidas(
+  fallidas: { angulo?: Angulo; motivo?: string }[] | undefined,
+): Aviso | null {
+  if (!fallidas?.length) {
+    return null;
+  }
+  const nombres = fallidas.map((f) => `«${nombreDeAngulo(f.angulo)}»`);
+  const lista =
+    nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`;
+  return {
+    tono: 'aviso',
+    sinIa: true,
+    texto: `No ${nombres.length === 1 ? 'salió' : 'salieron'} ${lista}: ${motivoLegible(fallidas[0].motivo)}. Las demás ya están guardadas; puedes volver a generar o escribirlo a mano.`,
+  };
 }
 
 const FALTAS: Record<string, string> = {

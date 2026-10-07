@@ -51,15 +51,27 @@ describe('FlyerService', () => {
     await responder(flyer.version(C, V), 'GET', `${BASE}/versiones/${V}`, { id: V });
   });
 
-  it('generar lleva un idPeticion nuevo en cada clic, y el mismo si se reintenta', async () => {
-    const uno = await responder(flyer.generar(C, 'ESPEJO'), 'POST', `${BASE}/versiones`, {}, 201);
-    const dos = await responder(flyer.generar(C, 'ESPEJO'), 'POST', `${BASE}/versiones`, {}, 201);
-    expect(uno.req.body).toEqual({ idPeticion: expect.stringMatching(UUID), angulo: 'ESPEJO' });
+  it('generar pide las tres con un idPeticion nuevo en cada clic, y el mismo si se reintenta (T056)', async () => {
+    const uno = await responder(
+      flyer.generar(C),
+      'POST',
+      `${BASE}/generaciones`,
+      { versiones: [] },
+      201,
+    );
+    const dos = await responder(
+      flyer.generar(C),
+      'POST',
+      `${BASE}/generaciones`,
+      { versiones: [] },
+      201,
+    );
+    expect(uno.req.body).toEqual({ idPeticion: expect.stringMatching(UUID) });
     expect(dos.req.body.idPeticion).not.toBe(uno.req.body.idPeticion);
 
     const id = nuevaPeticion();
-    const reintento = await responder(flyer.generar(C, 'CASO', id), 'POST', `${BASE}/versiones`);
-    expect(reintento.req.body).toEqual({ idPeticion: id, angulo: 'CASO' });
+    const reintento = await responder(flyer.generar(C, id), 'POST', `${BASE}/generaciones`);
+    expect(reintento.req.body).toEqual({ idPeticion: id });
   });
 
   it('escribir a mano manda la base, el ángulo, el contenido y la dirección de foto', async () => {
@@ -176,9 +188,9 @@ describe('FlyerService', () => {
   });
 
   it('un error llega tal cual, para que cada pantalla diga lo suyo', async () => {
-    const promesa = flyer.generar(C, 'ESPEJO');
+    const promesa = flyer.generar(C);
     http
-      .expectOne(`${BASE}/versiones`)
+      .expectOne(`${BASE}/generaciones`)
       .flush({ motivo: 'tiempo_agotado' }, { status: 503, statusText: 'No disponible' });
     await expect(promesa).rejects.toMatchObject({
       status: 503,

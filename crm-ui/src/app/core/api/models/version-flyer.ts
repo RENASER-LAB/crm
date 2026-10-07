@@ -3,6 +3,7 @@
 
 import { Angulo } from '../models/angulo';
 import { Contenido } from '../models/contenido';
+import { Diseno } from '../models/diseno';
 import { HallazgoFlyer } from '../models/hallazgo-flyer';
 export interface VersionFlyer {
   angulo?: Angulo;
@@ -18,6 +19,12 @@ export interface VersionFlyer {
    */
   costo?: number | null;
   creadoEn?: string;
+
+  /**
+   * La escribió el agente desde el chat (FR-012)
+   */
+  desdeChat?: boolean;
+  diseno?: Diseno;
   fotoIdeal?: string | null;
   hallazgos?: Array<HallazgoFlyer>;
   id?: string;
@@ -35,5 +42,9 @@ export interface VersionFlyer {
    */
   titularSobra?: number | null;
   veredicto?: ('SIRVE' | 'NO_SIRVE') | null;
+
+  /**
+   * Solo en las correcciones a mano; la base de las del chat está en su mensaje
+   */
   versionBaseId?: string | null;
 }

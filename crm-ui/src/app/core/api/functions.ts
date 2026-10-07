@@ -85,8 +85,8 @@ export type { ApiAdminCampanasCampanaIdEmbudoGet$Params as ApiAdminCampanasCampa
 export { apiAdminCampanasCampanaIdEmbudoGet as apiAdminCampanasCampanaIdEmbudoGet } from './fn/operations/api-admin-campanas-campana-id-embudo-get';
 export type { ApiAdminCampanasCampanaIdFlyerGet$Params as ApiAdminCampanasCampanaIdFlyerGet$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-get';
 export { apiAdminCampanasCampanaIdFlyerGet as apiAdminCampanasCampanaIdFlyerGet } from './fn/operations/api-admin-campanas-campana-id-flyer-get';
-export type { ApiAdminCampanasCampanaIdFlyerVersionesPost$Params as ApiAdminCampanasCampanaIdFlyerVersionesPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-post';
-export { apiAdminCampanasCampanaIdFlyerVersionesPost as apiAdminCampanasCampanaIdFlyerVersionesPost } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-post';
+export type { ApiAdminCampanasCampanaIdFlyerGeneracionesPost$Params as ApiAdminCampanasCampanaIdFlyerGeneracionesPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-generaciones-post';
+export { apiAdminCampanasCampanaIdFlyerGeneracionesPost as apiAdminCampanasCampanaIdFlyerGeneracionesPost } from './fn/operations/api-admin-campanas-campana-id-flyer-generaciones-post';
 export type { ApiAdminCampanasCampanaIdFlyerVersionesManualPost$Params as ApiAdminCampanasCampanaIdFlyerVersionesManualPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
 export { apiAdminCampanasCampanaIdFlyerVersionesManualPost as apiAdminCampanasCampanaIdFlyerVersionesManualPost } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
 export type { ApiAdminCampanasCampanaIdFlyerVersionesVersionIdGet$Params as ApiAdminCampanasCampanaIdFlyerVersionesVersionIdGet$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-get';

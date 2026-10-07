@@ -7,19 +7,17 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { Angulo } from '../../models/angulo';
-import { VersionFlyer } from '../../models/version-flyer';
+import { Generacion } from '../../models/generacion';
 
-export interface ApiAdminCampanasCampanaIdFlyerVersionesPost$Params {
+export interface ApiAdminCampanasCampanaIdFlyerGeneracionesPost$Params {
   campanaId: string;
       body: {
 'idPeticion': string;
-'angulo': Angulo;
 }
 }
 
-export function apiAdminCampanasCampanaIdFlyerVersionesPost(http: HttpClient, rootUrl: string, params: ApiAdminCampanasCampanaIdFlyerVersionesPost$Params, context?: HttpContext): Observable<StrictHttpResponse<VersionFlyer>> {
-  const rb = new RequestBuilder(rootUrl, apiAdminCampanasCampanaIdFlyerVersionesPost.PATH, 'post');
+export function apiAdminCampanasCampanaIdFlyerGeneracionesPost(http: HttpClient, rootUrl: string, params: ApiAdminCampanasCampanaIdFlyerGeneracionesPost$Params, context?: HttpContext): Observable<StrictHttpResponse<Generacion>> {
+  const rb = new RequestBuilder(rootUrl, apiAdminCampanasCampanaIdFlyerGeneracionesPost.PATH, 'post');
   if (params) {
     rb.path('campanaId', params.campanaId, {});
     rb.body(params.body, 'application/json');
@@ -30,9 +28,9 @@ export function apiAdminCampanasCampanaIdFlyerVersionesPost(http: HttpClient, ro
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<VersionFlyer>;
+      return r as StrictHttpResponse<Generacion>;
     })
   );
 }
 
-apiAdminCampanasCampanaIdFlyerVersionesPost.PATH = '/api/admin/campanas/{campanaId}/flyer/versiones';
+apiAdminCampanasCampanaIdFlyerGeneracionesPost.PATH = '/api/admin/campanas/{campanaId}/flyer/generaciones';

@@ -61,6 +61,7 @@ public class ConsultaFlyer {
     }
 
     public record VersionVista(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
+                               VersionFlyer.Diseno diseno, boolean desdeChat,
                                UUID versionBaseId, JsonNode contenido, String fotoIdeal, boolean sinCaso,
                                Integer titularSobra, VersionFlyer.Veredicto veredicto, String motivoValoracion,
                                List<HallazgoVista> hallazgos, boolean bloqueada, BigDecimal costo, Instant creadoEn) {
@@ -73,7 +74,7 @@ public class ConsultaFlyer {
 
     /** Una fila del historial (T039): sin el contenido entero, pero con lo que se valora y lo que costó. */
     public record VersionResumen(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
-                                 String titular, String titularAcento, VersionFlyer.Veredicto veredicto,
+                                 VersionFlyer.Diseno diseno, boolean desdeChat, String titular, String titularAcento, VersionFlyer.Veredicto veredicto,
                                  String motivoValoracion, boolean bloqueada, boolean enUso, BigDecimal costo,
                                  Instant creadoEn) {
     }
@@ -174,7 +175,8 @@ public class ConsultaFlyer {
                 .sorted(Comparator.comparing(HallazgoFlyer::getSeveridad).reversed()
                         .thenComparing(HallazgoFlyer::getTipo))
                 .toList();
-        return new VersionVista(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(), v.getVersionBaseId(),
+        return new VersionVista(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(), v.getDiseno(),
+                v.isDesdeChat(), v.getVersionBaseId(),
                 contenido(v), v.getFotoIdeal(), v.isSinCaso(), v.getTitularSobra(), v.getVeredicto(),
                 v.getMotivoValoracion(), ordenados.stream().map(ConsultaFlyer::hallazgo).toList(),
                 ordenados.stream().anyMatch(HallazgoFlyer::bloquea), usos.costoDeVersion(v.getId()), v.getCreadoEn());
@@ -182,8 +184,8 @@ public class ConsultaFlyer {
 
     private VersionResumen resumen(VersionFlyer v, List<HallazgoFlyer> suyos, boolean enUso, BigDecimal costo) {
         JsonNode c = contenido(v);
-        return new VersionResumen(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(),
-                c.path("titular").asString(""), c.path("titularAcento").asString(""), v.getVeredicto(),
+        return new VersionResumen(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(), v.getDiseno(),
+                v.isDesdeChat(), c.path("titular").asString(""), c.path("titularAcento").asString(""), v.getVeredicto(),
                 v.getMotivoValoracion(), suyos.stream().anyMatch(HallazgoFlyer::bloquea), enUso, costo,
                 v.getCreadoEn());
     }

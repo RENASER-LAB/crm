@@ -46,13 +46,13 @@ tags: [flyer]
     centerElement: true
 - tapOn: "Flyer"
 - extendedWaitUntil:
-    visible: "Generar una versión"
+    visible: "Generar el flyer"
     timeout: 15000
 - assertVisible: "Todavía no hay versiones."
 - assertVisible: "\\s*Escribir a mano\\s*"
 
-# Generar con el redactor falso: la primera versión sin hallazgos entra en uso sola (FR-013).
-- tapOn: "\\s*Generar\\s*"
+# Generar con el redactor falso: salen tres, y la primera sin hallazgos entra en uso sola (FR-013, T056).
+- tapOn: "\\s*Generar tres versiones\\s*"
 - extendedWaitUntil:
     visible: "\\s*v1 · El espejo\\s*"
     timeout: 60000

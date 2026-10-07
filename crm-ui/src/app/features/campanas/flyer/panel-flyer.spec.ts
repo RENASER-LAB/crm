@@ -148,17 +148,22 @@ describe('PanelFlyer', () => {
     );
   });
 
-  it('generar manda el ángulo elegido con un idPeticion, enseña la nueva y ofrece ponerla en uso', async () => {
+  it('generar pide las tres con un idPeticion, enseña la primera nueva y ofrece ponerla en uso (T056)', async () => {
     await pintar(vista());
-    el().querySelector<HTMLInputElement>('input[value="CASO"]')!.click();
-    f.detectChanges();
-    boton('Generar')!.click();
+    expect(texto()).toContain('El espejo · editorial');
+    expect(texto()).toContain('Lo que recupera · dorado');
+    expect(texto()).toContain('El caso · claro');
+    expect(el().querySelector('input[name="angulo"]')).toBeNull();
+    boton('Generar tres versiones')!.click();
     f.detectChanges();
     expect(boton('Generando')?.disabled).toBe(true);
 
-    const req = http.expectOne({ method: 'POST', url: `${BASE}/versiones` });
-    expect(req.request.body).toEqual({ idPeticion: expect.any(String), angulo: 'CASO' });
-    req.flush(V2, { status: 201, statusText: 'Created' });
+    const req = http.expectOne({ method: 'POST', url: `${BASE}/generaciones` });
+    expect(req.request.body).toEqual({ idPeticion: expect.any(String) });
+    req.flush(
+      { versiones: [V2], fallidas: [], titularRepetido: false },
+      { status: 201, statusText: 'Created' },
+    );
     await asentar();
     http.expectOne(BASE).flush(vista({ versiones: [{ id: 'v2' }, { id: 'v1' }] }));
     await asentar();
@@ -181,7 +186,7 @@ describe('PanelFlyer', () => {
     await pintar(vista());
     boton('Generar')!.click();
     http
-      .expectOne(`${BASE}/versiones`)
+      .expectOne(`${BASE}/generaciones`)
       .flush(
         { detail: 'La IA no está disponible ahora: tiempo_agotado', motivo: 'tiempo_agotado' },
         { status: 503, statusText: 'No disponible' },
@@ -200,6 +205,31 @@ describe('PanelFlyer', () => {
     f.detectChanges();
     expect(el().querySelector('#t-editor')?.textContent).toContain('Escribir a mano');
     expect(el().querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('si falta alguna de las tres, enseña la que quedó en uso y avisa de cuál faltó, con «Escribir a mano» (T056)', async () => {
+    await pintar(vista({ versionEnUso: null, versiones: [] }));
+    boton('Generar tres versiones')!.click();
+    http.expectOne(`${BASE}/generaciones`).flush(
+      {
+        versiones: [V1, V2],
+        fallidas: [{ angulo: 'RECUPERA', motivo: 'tiempo_agotado' }],
+        titularRepetido: false,
+      },
+      { status: 201, statusText: 'Created' },
+    );
+    await asentar();
+    http
+      .expectOne(BASE)
+      .flush(vista({ versionEnUso: V2, versiones: [{ id: 'v2' }, { id: 'v1' }] }));
+    await asentar();
+    expect(el().querySelector('#t-version')?.textContent).toContain('v2 · El caso');
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain(
+      'No salió «Lo que recupera»: la IA tardó demasiado en responder.',
+    );
+    expect(el().querySelector('[role="alert"] + .acciones button')?.textContent?.trim()).toBe(
+      'Escribir a mano',
+    );
   });
 
   it('si a la campaña le falta un dato, lo dice y no deja generar', async () => {

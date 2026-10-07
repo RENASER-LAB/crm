@@ -43,8 +43,13 @@ import org.springframework.web.multipart.MultipartFile;
 @ConditionalOnProperty(name = "renaser.gestion-eventos", havingValue = "true")
 public class FlyerAdminController {
 
-    /** {@code idPeticion}: uno nuevo por clic; repetirlo devuelve la misma versión. */
-    public record Generar(UUID idPeticion, VersionFlyer.Angulo angulo) {
+    /** {@code idPeticion}: uno nuevo por clic; repetirlo devuelve las mismas versiones (R15). */
+    public record Generar(UUID idPeticion) {
+    }
+
+    /** Lo que dejó una petición de generar: las versiones, las que fallaron y el aviso de FR-009. */
+    public record GeneracionVista(List<ConsultaFlyer.VersionVista> versiones, List<GeneracionFlyer.Fallida> fallidas,
+                                  boolean titularRepetido) {
     }
 
     /** {@code actor}: el nombre de Ajustes; sin él, se firma «consola». */
@@ -114,14 +119,17 @@ public class FlyerAdminController {
     }
 
     /**
-     * Generar una versión con IA: 201 la nueva, 200 si la petición se repitió; 409 si la campaña está
-     * archivada, 422 con lo que falta y 503 con el motivo si la IA no escribió.
+     * Generar tres versiones con IA, una por ángulo y cada una en su diseño (T056, R15): 201 si salió
+     * alguna nueva, 200 si la petición se repitió; 409 si la campaña está archivada o ya se está
+     * generando, 422 con lo que falta y 503 con el motivo si no salió ninguna.
      */
-    @PostMapping("/versiones")
-    public ResponseEntity<ConsultaFlyer.VersionVista> generar(@PathVariable UUID campanaId, @RequestBody Generar peticion) {
-        GeneracionFlyer.Generada g = generacion.generar(campanaId, peticion.angulo(), peticion.idPeticion());
-        return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
-                .body(consulta.version(campanaId, g.version().getId()));
+    @PostMapping("/generaciones")
+    public ResponseEntity<GeneracionVista> generar(@PathVariable UUID campanaId, @RequestBody Generar peticion) {
+        GeneracionFlyer.Generacion g = generacion.generar(campanaId, peticion.idPeticion());
+        GeneracionVista vista = new GeneracionVista(
+                g.versiones().stream().map(v -> consulta.version(campanaId, v.getId())).toList(),
+                g.fallidas(), g.titularRepetido());
+        return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK).body(vista);
     }
 
     /**

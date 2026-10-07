@@ -90,7 +90,9 @@ class CorreccionFlyerIT extends PruebaDeIntegracion {
         assertThat(v.getTitularSobra()).isNull();
         assertThat(enUso()).isEqualTo(v.getId());
         assertThat(jdbc.sql("select detalle from crm.auditoria where accion = 'FLYER_CORREGIDO' and entidad_id = ?")
-                .param(v.getId()).query(String.class).single()).isEqualTo("v1 · desde cero · RECUPERA · en uso");
+                .param(v.getId()).query(String.class).single()).isEqualTo("v1 · desde cero · RECUPERA · DORADO · en uso");
+        // Desde cero, el diseño es el de su ángulo (FR-038, C1).
+        assertThat(v.getDiseno()).isEqualTo(VersionFlyer.Diseno.DORADO);
     }
 
     @Test
@@ -176,5 +178,24 @@ class CorreccionFlyerIT extends PruebaDeIntegracion {
         jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
         assertThatThrownBy(() -> escribir(null, texto("Llevas años decidiendo", null)))
                 .isInstanceOf(OperacionNoPermitidaException.class);
+    }
+
+    @Test
+    @DisplayName("el diseño (FR-038, C1): una corrección conserva el de su base aunque cambie de ángulo; desde cero, el de su ángulo")
+    void diseno() {
+        VersionFlyer clara = versiones.save(VersionFlyer.deIa(com.renaser.crm.renaser_crm.shared.Uuid7.nuevo(reloj),
+                campana, versiones.siguienteNumero(campana), VersionFlyer.Angulo.CASO, VersionFlyer.Diseno.CLARO,
+                "{\"antetitulo\":\"SESIÓN PRIVADA\",\"titular\":\"Ella también dudaba\",\"titularAcento\":\"y fue\","
+                        + "\"bajada\":\"Una tarde.\",\"puntos\":[\"Un plan\"],\"accion\":\"RESERVA\"}",
+                null, false, null, UUID.randomUUID(), reloj.instant()));
+
+        VersionFlyer corregida = escribir(clara.getId(), texto("Ella también dudaba", null)).version();
+        assertThat(corregida.getAngulo()).isEqualTo(VersionFlyer.Angulo.ESPEJO);
+        assertThat(corregida.getDiseno()).isEqualTo(VersionFlyer.Diseno.CLARO);
+
+        assertThat(correccion.crear(campana, UUID.randomUUID(), null, VersionFlyer.Angulo.CASO,
+                texto("Cambiar sí es posible", null), null).version().getDiseno()).isEqualTo(VersionFlyer.Diseno.CLARO);
+        assertThat(escribir(null, texto("Llevas años decidiendo", null)).version().getDiseno())
+                .isEqualTo(VersionFlyer.Diseno.EDITORIAL);
     }
 }
