@@ -6,6 +6,7 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ContenidoFlyer;
@@ -112,6 +113,15 @@ class RedactorFlyerTest {
         Resultado roto = http.redactar(peticion(VersionFlyer.Angulo.ESPEJO));
         assertThat(roto.disponible()).isFalse();
         assertThat(roto.llegoAlAgente()).isTrue();
+    }
+
+    @Test
+    @DisplayName("http: un 4xx del agente (la ruta aún no existe, o la petición no vale) no llegó al modelo ni gastó")
+    void cuatroCientos() {
+        servidor.expect(requestTo(URL)).andRespond(withStatus(org.springframework.http.HttpStatus.NOT_FOUND));
+        Resultado r = http.redactar(peticion(VersionFlyer.Angulo.ESPEJO));
+        assertThat(r.disponible()).isFalse();
+        assertThat(r.llegoAlAgente()).isFalse();
     }
 
     @Test

@@ -12,6 +12,7 @@ import { Formato } from '../../models/formato';
 export interface ApiAdminCampanasCampanaIdFlyerDescargasPost$Params {
   campanaId: string;
       body: {
+'idPeticion': string;
 'versionId': string;
 'formato': Formato;
 }

@@ -274,7 +274,8 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 - **FR-037**: La dirección de foto MUST describir una foto que se pueda tomar con un celular. Nunca
   propone una foto imposible, un montaje ni un cliché (billetes, cerebros, cadenas, autos de lujo).
 - **FR-008**: Si el titular no cabe en el formato, el sistema MUST acortarlo hasta dos veces y, si
-  sigue sin caber, avisar de cuántas palabras sobran. El techo es de 8 palabras para el titular
+  sigue sin caber, avisar de cuántas palabras sobran. Esos dos intentos se comparten con las
+  correcciones que pidan las barreras del agente (entrevista de T020). El techo es de 8 palabras para el titular
   entero (las dos mitades juntas): el del formato cuadrado, el más estrecho, para que quepa en los
   tres (entrevista de T027, 06/10).
 - **FR-009**: Una nueva generación para la misma campaña MUST NOT repetir ni parafrasear los

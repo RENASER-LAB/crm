@@ -116,6 +116,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                 .andExpect(jsonPath("$.diasDeLaCampana[0].id").value(dia.getId().toString()))
                 .andExpect(jsonPath("$.diasDeLaCampana[0].etiqueta")
                         .value(FormatoParaPersonas.fecha(dia.getFecha()) + " · Auditorio"))
+                .andExpect(jsonPath("$.diasDeLaCampana[0].terminado").value(false))
                 .andExpect(jsonPath("$.diasAnunciados").doesNotExist())
                 .andExpect(jsonPath("$.diasNoCaben").value(false))
                 .andExpect(jsonPath("$.faltan.length()").value(0))
@@ -437,14 +438,14 @@ class FlyerAdminIT extends PruebaDeIntegracion {
     void descargas() throws Exception {
         VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
                 CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
-        descargar("{\"versionId\":\"" + v1.getId() + "\",\"formato\":\"VERTICAL\"}").andExpect(status().isNoContent());
+        descargar("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"versionId\":\"" + v1.getId() + "\",\"formato\":\"VERTICAL\"}").andExpect(status().isNoContent());
         descargar("{\"versionId\":\"" + v1.getId() + "\"}").andExpect(status().isBadRequest());
-        descargar("{\"versionId\":\"" + UUID.randomUUID() + "\",\"formato\":\"VERTICAL\"}").andExpect(status().isNotFound());
+        descargar("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"versionId\":\"" + UUID.randomUUID() + "\",\"formato\":\"VERTICAL\"}").andExpect(status().isNotFound());
 
         // De la IA: la revisión al descargar no lo cierra aunque el texto no lo produzca.
         hallazgos.save(new HallazgoFlyer(Uuid7.nuevo(reloj), v1.getId(), Hallazgo.Tipo.HORA_DISTINTA,
                 Hallazgo.Severidad.BLOQUEANTE, Hallazgo.Origen.IA, "pie", "7 pm", null));
-        descargar("{\"versionId\":\"" + v1.getId() + "\",\"formato\":\"HISTORIA\"}")
+        descargar("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"versionId\":\"" + v1.getId() + "\",\"formato\":\"HISTORIA\"}")
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("hallazgos abiertos")));
     }
@@ -500,7 +501,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         mvc.perform(put(url(campana) + "/en-uso").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"versionId\":\"" + id + "\"}")).andExpect(status().isConflict());
         mvc.perform(post(url(campana) + "/descargas").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"versionId\":\"" + id + "\",\"formato\":\"VERTICAL\"}")).andExpect(status().isConflict());
+                .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"versionId\":\"" + id + "\",\"formato\":\"VERTICAL\"}")).andExpect(status().isConflict());
     }
 
     @Test
@@ -578,7 +579,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         mvc.perform(get(url(campana) + "/versiones/" + v2.getId())).andExpect(status().isOk());
         mvc.perform(get(url(campana) + "/foto")).andExpect(status().isOk()).andExpect(content().bytes(PNG));
         mvc.perform(post(url(campana) + "/descargas").contentType(json)
-                        .content("{\"versionId\":\"" + v1.getId() + "\",\"formato\":\"HISTORIA\"}"))
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"versionId\":\"" + v1.getId() + "\",\"formato\":\"HISTORIA\"}"))
                 .andExpect(status().isNoContent());
     }
 }

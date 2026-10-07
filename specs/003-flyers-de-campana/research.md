@@ -120,10 +120,12 @@ ruta `POST /agent/redactar-flyer`.
   bot (`evento_info`, «Lo que el bot sabe»), los titulares anteriores de la campaña y las
   versiones marcadas «no sirve» con su motivo.
 - **Guards**: longitudes, ningún «!», ninguna mención a la inteligencia artificial, ningún
-  teléfono, enlace, correo, @usuario ni QR (FR-029), y ninguna fecha, hora o lugar, porque esos
-  los pone el sistema.
+  teléfono, enlace, correo, @usuario ni QR (FR-029), ninguna fecha, hora o lugar, porque esos
+  los pone el sistema, ninguna cifra que no esté en la información del evento y, en «El caso» sin
+  caso verificable, ningún testimonio. Lo que falla vuelve al modelo como pedido de corrección
+  (entrevista de T020).
 - **Acortado del titular**: si titular y acento superan el techo de palabras, el grafo pide hasta
-  dos reescrituras y devuelve la mejor con `titularSobra` (palabras de más) para el aviso, como
+  dos reescrituras, compartidas con las correcciones de los guards (dos reintentos en total), y devuelve la mejor con `titularSobra` (palabras de más) para el aviso, como
   `ajustarTitular` de UHGO. El techo es el del formato cuadrado, el más estrecho, para que el
   titular quepa en los tres: **8 palabras** para el titular entero, las de la maqueta con foto de
   UHGO (entrevista de T027). Spring lo manda como `titularMaxPalabras`.
@@ -175,7 +177,8 @@ HTML, añade hasta 45 s y una dependencia para diez campos de texto.
 `campanas/<campanaId>/flyer/foto-<sha>.<ext>`, junto a las landings (entrevista de T030, 06/10).
 El rol de la EC2 solo puede leer y escribir en `campanas/*` del bucket (`docs/16`), así que con
 `flyers/` la subida fallaría en producción. Así no hay que tocar AWS, y el bucket tiene el acceso
-público bloqueado. El fondo sintético irá igual, con `fondo-` en vez de `foto-`.
+público bloqueado. El fondo sintético va en la misma carpeta, como `fondo-<idPeticion>.<ext>`:
+la clave lleva el `idPeticion` y eso lo hace idempotente (T043).
 
 - La clave sale del sha256 del contenido: subir la misma foto otra vez no cambia nada (FR-033).
 - Reemplazar la foto no borra la anterior: el almacén nunca borra ni reescribe, y el rol no tiene
@@ -185,8 +188,9 @@ público bloqueado. El fondo sintético irá igual, con `fondo-` en vez de `foto
 
 - El tipo se decide por los primeros bytes, como `tipoPorFirma` de UHGO: PNG `89 50 4E 47`,
   JPEG `FF D8 FF` y WebP `RIFF....WEBP`.
-- El máximo es 7 MB en la aplicación. Spring limita hoy las subidas a 6 MB, así que hay que
-  subirlo a `max-file-size: 8MB` y `max-request-size: 9MB` para dejar margen al multipart.
+- El máximo es 7 MB en la aplicación. Spring limitaba las subidas a 6 MB y se subió a
+  `max-file-size: 8MB` y `max-request-size: 9MB`, para dejar margen al multipart. Un archivo de
+  más de 8 MB lo corta Spring con un 413 (T031).
 - La consola obtiene los bytes por `GET /api/admin/campanas/{id}/flyer/foto`, detrás del
   `basic_auth`, y nunca por una URL pública.
 
@@ -203,8 +207,8 @@ OpenAI por HTTP directo, sin SDK, como el resto de integraciones) y `GeneradorFo
 `dev` devuelve un degradado oscuro. Va **apagado por defecto**
 (`renaser.campanas.flyers.fondos-ia=false`, variable `RENASER_FLYERS_FONDOS_IA`), en el record
 `Flyers` de `CampanasProperties`, que ya usa el prefijo `renaser.campanas`. La escena se envía siempre
-con la instrucción «sin texto, sin logos y sin personas reconocibles». Como la API no siempre
-devuelve el costo, se registra como nulo.
+con la instrucción «sin texto, sin logos y sin personas reconocibles». Si la API no informa el
+uso, el costo se registra como nulo; si lo informa, se calcula con su tarifa (ver abajo).
 
 **Entrevista de T042 (06/10)**: GPT Image 1 Mini (`gpt-image-1-mini`), el más barato de la lista
 oficial de OpenAI, con 8 USD por millón de tokens de imagen generada frente a 30 de GPT Image 2.
@@ -266,6 +270,10 @@ caché, toda la entrada se cobra sin caché, y el costo queda como techo.
 única sobre `(campana_id, id_peticion)` hace que repetir la petición devuelva la misma versión,
 sin volver a llamar a la IA ni registrar otro costo. Las versiones son inmutables y se numeran
 dentro de la campaña. `flyer.version_en_uso_id` garantiza una sola versión en uso.
+
+Lo mismo, con su propio `idPeticion`, al pedir un fondo (en la clave del almacén, T043) y al
+registrar una descarga (en la clave de la auditoría, análisis del 07/10). Las demás escrituras son
+idempotentes por su naturaleza: el mismo cambio otra vez no hace nada ni deja otro rastro.
 
 **Rationale**: FR-033 y la regla transversal de la constitución, que exige que toda operación
 sobre una campaña sea idempotente.

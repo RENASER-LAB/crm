@@ -62,7 +62,8 @@ public class FlyerAdminController {
     public record Ponente(String nombre) {
     }
 
-    public record Descarga(UUID versionId, DescargasFlyer.Formato formato) {
+    /** {@code idPeticion}: uno por clic en «Descargar»; repetirlo no registra otra descarga. */
+    public record Descarga(UUID idPeticion, UUID versionId, DescargasFlyer.Formato formato) {
     }
 
     public record EnUso(UUID versionId) {
@@ -261,7 +262,7 @@ public class FlyerAdminController {
      */
     @PostMapping("/descargas")
     public ResponseEntity<Void> registrarDescarga(@PathVariable UUID campanaId, @RequestBody Descarga peticion) {
-        descargas.registrar(campanaId, peticion.versionId(), peticion.formato());
+        descargas.registrar(campanaId, peticion.idPeticion(), peticion.versionId(), peticion.formato());
         return ResponseEntity.noContent().build();
     }
 

@@ -10,6 +10,7 @@ import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyerRepository
 import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.audit.Acciones;
+import com.renaser.crm.renaser_crm.shared.audit.AuditoriaRepository;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import java.time.Clock;
 import java.time.Instant;
@@ -23,6 +24,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * servidor decide si se puede y guarda la huella de los datos para avisar si cambian después.
  *
  * <ol>
+ *   <li>Idempotente por {@code idPeticion} (uno por clic en «Descargar», análisis del 07/10): si ya
+ *   se registró, 204 sin otra revisión ni otra auditoría. La clave va en la auditoría.</li>
  *   <li>Antes, <b>revisa de nuevo la versión con los días de ahora</b> (entrevista de T033): los
  *   días cambian también sin tocar el flyer, porque pasa un día o se editan los de la campaña. Lo
  *   que aparezca queda guardado como hallazgo aunque la descarga se rechace.</li>
@@ -47,12 +50,14 @@ public class DescargasFlyer {
     private final DatosDelFlyer datos;
     private final RevisionDeNuevo revisionDeNuevo;
     private final AuditoriaService auditoria;
+    private final AuditoriaRepository auditorias;
     private final Clock reloj;
     private final TransactionTemplate transaccion;
 
     public DescargasFlyer(CampanaRepository campanas, FlyerRepository flyers, VersionFlyerRepository versiones,
                           HallazgoFlyerRepository hallazgos, DatosDelFlyer datos, RevisionDeNuevo revisionDeNuevo,
-                          AuditoriaService auditoria, Clock reloj, PlatformTransactionManager transacciones) {
+                          AuditoriaService auditoria, AuditoriaRepository auditorias, Clock reloj,
+                          PlatformTransactionManager transacciones) {
         this.campanas = campanas;
         this.flyers = flyers;
         this.versiones = versiones;
@@ -60,6 +65,7 @@ public class DescargasFlyer {
         this.datos = datos;
         this.revisionDeNuevo = revisionDeNuevo;
         this.auditoria = auditoria;
+        this.auditorias = auditorias;
         this.reloj = reloj;
         this.transaccion = new TransactionTemplate(transacciones);
     }
@@ -68,15 +74,18 @@ public class DescargasFlyer {
      * @throws RecursoNoEncontradoException  404 si la campaña no existe o la versión no es suya
      * @throws OperacionNoPermitidaException 409 si la versión tiene hallazgos abiertos o los días no caben
      */
-    public void registrar(UUID campanaId, UUID versionId, Formato formato) {
-        if (versionId == null || formato == null) {
-            throw new IllegalArgumentException("Hace falta la versión y el formato (VERTICAL, CUADRADO o HISTORIA)");
+    public void registrar(UUID campanaId, UUID idPeticion, UUID versionId, Formato formato) {
+        if (idPeticion == null || versionId == null || formato == null) {
+            throw new IllegalArgumentException("Hace falta el idPeticion, la versión y el formato (VERTICAL, CUADRADO o HISTORIA)");
         }
         if (!campanas.existsById(campanaId)) {
             throw new RecursoNoEncontradoException("No existe la campaña " + campanaId);
         }
         VersionFlyer version = versiones.findByIdAndCampanaId(versionId, campanaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("La versión no es de esta campaña"));
+        if (!auditorias.findByAccionAndClaveOrderByOcurridoEnDesc(Acciones.FLYER_DESCARGADO, idPeticion.toString()).isEmpty()) {
+            return;
+        }
 
         // La revisión se guarda aunque luego se rechace la descarga: por eso va en su propia transacción.
         Revisada r = transaccion.execute(estado -> {
@@ -102,7 +111,8 @@ public class DescargasFlyer {
             Flyer flyer = flyers.findById(campanaId).orElseThrow();
             flyer.registrarDescarga(r.datos().huella(), ahora);
             flyers.save(flyer);
-            auditoria.registrar(GeneracionFlyer.ACTOR, Acciones.FLYER_DESCARGADO, "FLYER_VERSION", version.getId(), null,
+            auditoria.registrarConClave(GeneracionFlyer.ACTOR, Acciones.FLYER_DESCARGADO, "FLYER_VERSION", version.getId(),
+                    idPeticion.toString(), null,
                     "v" + version.getNumero() + " · " + formato + (r.datos().campanaPasada() ? " · campaña pasada" : "")
                             + r.cambios().resumen());
         });

@@ -552,7 +552,9 @@ paths:
     post:
       summary: Registrar una descarga y la huella de los datos (FR-028, R11)
       description: >-
-        La consola lo llama antes de componer el PNG y solo descarga con el 204. Antes de registrar,
+        La consola lo llama antes de componer el PNG y solo descarga con el 204. Idempotente por
+        idPeticion, uno por clic en «Descargar»: repetirlo responde 204 sin otra revisión ni otra
+        entrada en la auditoría (análisis del 07/10). Antes de registrar,
         la versión se revisa de nuevo con los días de ese momento: lo que aparezca queda guardado
         como hallazgo aunque la respuesta sea 409. Se puede descargar cualquier versión sin
         hallazgos, y también una campaña pasada o archivada.
@@ -562,13 +564,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [versionId, formato]
+              required: [idPeticion, versionId, formato]
               properties:
+                idPeticion: { type: string, format: uuid }
                 versionId: { type: string, format: uuid }
                 formato: { $ref: '#/components/schemas/Formato' }
       responses:
         '204': { description: Registrada }
-        '400': { description: Falta la versión o el formato }
+        '400': { description: 'Falta el idPeticion, la versión o el formato' }
         '404': { description: No existe la campaña o la versión no es suya }
         '409': { description: 'La versión tiene hallazgos abiertos (también los nuevos al revisarla con los días de hoy) o los días anunciados no caben (diasNoCaben); no se puede descargar' }
   # ---- Panel rediseñado (specs/004-rediseno-panel-crm) ----
@@ -1047,8 +1050,8 @@ components:
         marca: { type: object, properties: { nombre: { type: string }, firma: { type: string, nullable: true } } }
         nombrePonente: { type: string, nullable: true }
         datos: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/FilaDato' } }
-        diasDeLaCampana: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, etiqueta: { type: string, example: 'sábado 26 de septiembre · Arequipa' } } } }
-        diasAnunciados: { type: array, nullable: true, items: { type: string, format: uuid }, description: Null = todos }
+        diasDeLaCampana: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, etiqueta: { type: string, example: 'sábado 26 de setiembre · Arequipa' }, terminado: { type: boolean, description: 'Ya pasó: «todos los días» no lo anuncia, pero se puede elegir a mano' } } } }
+        diasAnunciados: { type: array, nullable: true, items: { type: string, format: uuid }, description: 'Null = todos los que no han terminado (o todos, si ya terminaron todos)' }
         diasNoCaben: { type: boolean }
         faltan: { type: array, items: { type: string, enum: [FECHA, HORA_INICIO, SEDE] }, description: Vacío si se puede generar }
         versionEnUso: { allOf: [{ $ref: '#/components/schemas/VersionFlyer' }], nullable: true }

@@ -78,7 +78,7 @@ por flyer, una foto de hasta 7 MB por campaña y un solo usuario de consola.
 | **VI. No romper producción** | ⚠️ V20 exige un respaldo previo y **hoy no hay respaldo automático** | ✅ V20 es aditiva; `/api/intake` no se toca; los tres puertos externos tienen falso en `dev`. El respaldo queda como **tarea previa obligatoria** |
 | **VII. La IA propone, una persona decide** | ✅ Nada se publica; los hallazgos bloquean | ✅ Descarte con motivo auditado (R6); sin agente, aviso visible y redacción a mano (FR-016) |
 | **Stack** | ⚠️ El fondo usa un proveedor de imágenes fuera del stack declarado | ✅ Justificado en Complexity Tracking: opcional, apagado por defecto y detrás de un puerto |
-| **UUIDv7, OpenAPI, auditoría y español** | ✅ | ✅ `shared/Uuid7`; los contratos se fusionan en `contracts/openapi-*.yaml` en el mismo cambio; `AuditoriaService` con 11 acciones nuevas |
+| **UUIDv7, OpenAPI, auditoría y español** | ✅ | ✅ `shared/Uuid7`; los contratos se fusionan en `contracts/openapi-*.yaml` en el mismo cambio; `AuditoriaService` con 12 acciones nuevas |
 | **Un dueño por paquete** | ⚠️ El grafo nuevo vive en `agent-service`, que ahora es del frente de chatbots | ✅ El grafo es independiente del bot; el PR lo revisa Kuchao (R5) |
 | **Pruebas antes de publicar** | ✅ `./mvnw verify`, `ng test` y `uv run pytest` | ✅ La guía de [quickstart.md](quickstart.md) los incluye |
 
@@ -117,20 +117,22 @@ src/main/java/com/renaser/crm/renaser_crm/
 ├── campanas/
 │   ├── flyer/
 │   │   ├── dominio/              # Flyer, VersionFlyer, HallazgoFlyer, UsoIa y sus repositorios
-│   │   ├── aplicacion/           # GeneracionFlyer, VersionesFlyer, RevisionFlyer, DatosDelFlyer,
-│   │   │                         # ContenidoFlyer, ConsultaFlyer, DescarteHallazgoFlyer,
-│   │   │                         # FotoFlyer, FondoFlyer, CostoIa, DescargasFlyer;
-│   │   │                         # RedactorFlyer (puerto, como RevisorIa)
+│   │   ├── aplicacion/           # GeneracionFlyer, CorreccionFlyer, VersionesFlyer, AjustesFlyer,
+│   │   │                         # RevisionFlyer, RevisionDeNuevo, DatosDelFlyer, ContenidoFlyer,
+│   │   │                         # ConsultaFlyer, DescarteHallazgoFlyer, FotoFlyer, FondoFlyer,
+│   │   │                         # CostoIa, DescargasFlyer y sus excepciones;
+│   │   │                         # RedactorFlyer y GeneradorFondos (puertos, como RevisorIa)
 │   │   └── infraestructura/      # RedactorFlyerHttp + RedactorFlyerFalso (por renaser.agente.modo);
-│   │                             # GeneradorFondos (puerto) + OpenAi + Falso; FlyersConfig
+│   │                             # GeneradorFondosOpenAi + Falso + Apagado (por fondos-ia y el
+│   │                             # modo); FlyersConfig
 │   ├── web/FlyerAdminController.java
 │   ├── revision/                 # DetectorFechas y DatosEvento: se reutilizan, no se tocan
 │   ├── infraestructura/          # AlmacenLandings: se reutiliza bajo campanas/<campaña>/flyer/
 │   ├── dominio/Hallazgo.java     # + el tipo CONTACTO_EN_IMAGEN
-│   └── CampanasProperties.java   # + record Flyers (fondos-ia, precios)
+│   └── CampanasProperties.java   # + record Flyers (fondos-ia, precios, marca, redaccion, fondos)
 ├── shared/
 │   ├── FormatoParaPersonas.java  # extraído de ParametrosPlantilla (horaLegible y FECHA_LARGA)
-│   └── audit/Acciones.java       # + 11 acciones FLYER_*
+│   └── audit/Acciones.java       # + 12 acciones FLYER_* (FLYER_PONENTE, con T032)
 └── scheduling/application/ParametrosPlantilla.java  # pasa a usar FormatoParaPersonas
 
 src/main/resources/

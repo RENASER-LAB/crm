@@ -163,7 +163,7 @@ public class DatosDelFlyer {
     }
 
     /** El día ya terminó en la zona del evento: a su hora de fin, o a la de inicio si no tiene fin. */
-    private static boolean termino(DatosEvento.Dia d, ZoneId zona, Instant ahora) {
+    static boolean termino(DatosEvento.Dia d, ZoneId zona, Instant ahora) {
         return d.fecha().atTime(d.fin() == null ? d.inicio() : d.fin()).atZone(zona).toInstant().isBefore(ahora);
     }
 

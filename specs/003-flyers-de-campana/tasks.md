@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 06/10: 35 de 53**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 35 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -75,15 +75,17 @@ Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. 
 | | T043 | Rutas para pedir, ver y quitar el fondo, con su costo | 1,5 h |
 | 6. Campaña archivada | T045 | Toda escritura da 409; ver y descargar sigue funcionando | 1 h |
 | 7. Agente (revisión de Kuchao) | T018–T023 | El redactor real en agent-service: esquemas, voz y ángulos, guardas, grafo, ruta y pruebas | 8,5 h |
+| | — | Segundo `/speckit-analyze`, tras los pasos 3 a 7. **Hecho el 07/10**: ningún hallazgo crítico. Se corrigieron en el código la descarga idempotente por `idPeticion` (K1) y el campo `terminado` de cada día (U4), ambos con entrevista, y un 4xx del agente, que ya no cuenta como uso (G4). Las tareas de vistas recogen ahora las decisiones del 06/10 (U1–U6). Se añadió T054 para SC-003 (G1) y se corrigieron `quickstart.md`, `plan.md`, `research.md` y las dependencias de estas tareas | 1 h |
 | 8. Vistas | T015–T017 | Plantilla del flyer, cliente de la consola y primera pantalla | 5 h |
 | | T029 | Generar desde la pantalla, con avisos, hallazgos y costo | 3 h |
 | | T034–T036 | Exportar PNG con las fuentes incrustadas, subir la foto y completar el panel | 7,5 h |
 | | T039, T041, T044 | Historial, editor a mano y fondo en pantalla | 5,5 h |
 | 9. Cierre y producción | T046 | Accesibilidad para 40+ y flujo e2e del flyer | 3 h |
 | | T047–T050 | Documentación, PATCH de la constitución, todas las pruebas y recorrido de `quickstart.md` | 3,5 h |
+| | T054 | Evaluar SC-003 con el modelo real (con permiso del dueño para usar la clave) | 1 h |
 | | T051–T053 | Respaldo de la base, PR con Kuchao y comprobación tras desplegar | 1,5 h |
 
-**Total pendiente: unas 57 h**, entre 8 y 9 jornadas de 6 a 7 horas útiles. Por bloques: backend del CRM unas 20 h, agente 8,5 h, vistas 21 h y cierre 8 h. Con el orden «backend primero», el flyer descargable llega al terminar las vistas, hacia la hora 50. Después sigue el rediseño del panel (`specs/004`): 38 tareas, unas 54 h.
+**Al 07/10 quedan unas 30 h**: las vistas (unas 21 h), el cierre (unas 8 h) y T054 (1 h). El cálculo del 06/10 era este: **total pendiente: unas 57 h**, entre 8 y 9 jornadas de 6 a 7 horas útiles. Por bloques: backend del CRM unas 20 h, agente 8,5 h, vistas 21 h y cierre 8 h. Con el orden «backend primero», el flyer descargable llega al terminar las vistas, hacia la hora 50. Después sigue el rediseño del panel (`specs/004`): 38 tareas, unas 54 h.
 
 **Mes 9**: «setiembre», la forma de Perú, que es la que ya dan es-PE en Java y en el navegador, las confirmaciones de WhatsApp y los flyers de UHGO. `DetectorFechas` reconoce las dos formas, así que la revisión no cambia.
 
@@ -348,7 +350,7 @@ de [quickstart.md](quickstart.md).
 - [ ] T029 [US1] Completar `UI/panel-flyer.ts`:
   - elegir ángulo y «Generar», con un `idPeticion` por clic y el botón deshabilitado mientras espera;
   - vista previa vertical;
-  - avisos de 422 («Falta: sede»), de 503 (aviso visible), de `sinCaso` y de `titularSobra`;
+  - avisos de 422 («Falta: sede»), de `sinCaso` y de `titularSobra`; el 503 con un aviso visible y el botón «Escribir a mano» (T041), sea cual sea su `motivo` (`tiempo_agotado`, `modelo_apagado`, `barreras:…`); y el 409 «Otra versión se generó a la vez; vuelve a intentarlo» (análisis del 07/10);
   - hallazgos con `crm-ui/src/app/features/campanas/hallazgos.ts` y su descarte con motivo;
   - el resumen de costo, con `conocido` y `usosSinCosto`, que nunca muestra «0» si el costo es desconocido.
 
@@ -440,16 +442,21 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
 - [ ] T034 [P] [US2] Crear `UI/exportar-png.ts`, como `serializarConFuentes` de UHGO:
   - espera `document.fonts.load` de `'Instrument Serif'` (regular y cursiva) y `'Geist Variable'` con un tope de 5 s; si no cargan, **no descarga** y avisa;
   - incrusta como woff2 en base64 las reglas `@font-face` de **cada** familia que pide el SVG, leídas de `document.styleSheets` porque la build pone hash a los archivos. Si falta la de alguna, no descarga: UHGO solo incrusta la primera de cada lista y por eso su PNG sale con la letra del sistema;
-  - incrusta la foto o el fondo como `data:`, obtenidos de `GET .../flyer/foto`;
+  - incrusta la foto o, si no hay, el fondo, como `data:`: obtenidos de `GET .../flyer/foto` o de `GET .../flyer/fondo`, los dos con ETag (análisis del 07/10);
   - pasa el SVG a `Image`, lo dibuja en un `canvas` del tamaño exacto y exporta con `toBlob('image/png')`.
 
   Prueba en `UI/exportar-png.spec.ts`, con las medidas del canvas y el rechazo cuando las fuentes no cargan.
 - [ ] T035 [P] [US2] Crear `UI/foto-flyer.ts`: subir la foto (PNG, JPEG o WebP, con un mensaje claro ante 413 y 415) y cambiar el encuadre sin volver a subirla. Al cargar la foto mira sus medidas y, si el lado corto mide menos de 1080 px, avisa de que en el flyer puede verse borrosa, sin impedir nada (entrevista de T030). Prueba en `UI/foto-flyer.spec.ts`.
 - [ ] T036 [US2] Completar `UI/panel-flyer.ts`:
   - selector de formato (vertical, cuadrado e historia), sin red y sin IA;
-  - «Descargar PNG» en cada formato con `exportar-png.ts`, registrando la descarga en `POST .../flyer/descargas`;
+  - «Descargar PNG» en cada formato, en este orden (entrevista de T033 y análisis del 07/10):
+    1. un `idPeticion` nuevo por clic;
+    2. `POST .../flyer/descargas`;
+    3. solo con el 204, `exportar-png.ts`.
+
+    Con un 409, no se descarga, y se recarga la versión para enseñar sus hallazgos, también los nuevos de la revisión con los días de hoy, o el selector de días si no caben;
   - avisos de `datosCambiados` y `campanaPasada`;
-  - selector de días anunciados cuando `diasNoCaben`;
+  - selector de días anunciados cuando `diasNoCaben`, que marca los días con `terminado` (ya pasaron: «todos los días» no los anuncia, pero se pueden elegir a mano). Al cambiarlos, las versiones se vuelven a revisar: hay que recargar los hallazgos;
   - campo del ponente y la foto de `foto-flyer.ts`.
 
   Actualizar `UI/panel-flyer.spec.ts`. Depende de T033–T035.
@@ -492,7 +499,12 @@ volver a la v1. Ver la sección 3 de [quickstart.md](quickstart.md).
   - El titular se lee del JSON guardado con `readTree`, sin volver a validar el contenido entero, para que una versión antigua nunca impida generar.
   - La prueba está en `T/campanas/flyer/GeneracionFlyerIT.java` (`anterioresYNoSirve`, que suma 10 casos) y no en un `GeneracionFlyerTest` aparte: el redactor simulado ya captura la petición ahí.
   - Probado en local: con el redactor falso se generó la v2 de «Prueba flyer (local)» leyendo el contenido guardado de la v1.
-- [ ] T039 [US3] Crear `UI/historial-flyer.ts`, con cada versión (número, ángulo, origen, titular, valoración, en uso y bloqueada), la valoración con motivo, el botón para ponerla en uso y la opción de abrir cualquier versión; integrarlo en `UI/panel-flyer.ts`. Prueba en `UI/historial-flyer.spec.ts`. Depende de T037.
+- [ ] T039 [US3] Crear `UI/historial-flyer.ts`, con cada versión (número, ángulo, origen, titular, valoración, en uso y bloqueada), la valoración con motivo, el botón para ponerla en uso y la opción de abrir cualquier versión; integrarlo en `UI/panel-flyer.ts`. Reglas de la entrevista de T037:
+  - «Poner en uso» va desactivado en las versiones «no sirve», con el motivo a la vista;
+  - antes de marcar «no sirve» la versión en uso, la consola avisa de que sale de uso;
+  - un 409 al poner en uso puede traer hallazgos nuevos de la revisión con los días de hoy: se recargan.
+
+  Prueba en `UI/historial-flyer.spec.ts`. Depende de T037.
 
 **Checkpoint**: la historia 3 funciona sobre la 1, sin romperla.
 
@@ -527,7 +539,14 @@ cambia. Ver la sección 4 de [quickstart.md](quickstart.md).
   - Pruebas:
     - `T/campanas/flyer/CorreccionFlyerIT.java`, con 8 casos.
     - 2 casos de rutas en `FlyerAdminIT`, que suma 20. Incluyen la fecha que la campaña no tiene en el pie: da `FECHA_FUERA_DEL_EVENTO`, y 409 al ponerla en uso y al descargarla.
-- [ ] T041 [US4] Crear `UI/editor-contenido.ts`: un campo por cada uno de FR-002, con su límite y un contador a la vista; guardar crea una versión nueva. Se abre desde una versión, para corregirla, o vacío desde el aviso 503 («Escribir a mano», FR-016). Prueba en `UI/editor-contenido.spec.ts`. Depende de T040.
+- [ ] T041 [US4] Crear `UI/editor-contenido.ts`: un campo por cada uno de FR-002, con su límite y un contador a la vista; guardar crea una versión nueva. Se abre desde una versión, para corregirla, o vacío desde el aviso 503 («Escribir a mano», FR-016). Lo decidido en T040:
+  - el 422 trae `fallas` con el campo y el motivo, y cada uno se marca en su campo;
+  - el 422 «no cambia nada» se avisa sin guardar;
+  - la dirección de foto (`fotoIdeal`) también se edita;
+  - un titular de más de 8 palabras se guarda con el aviso de `titularSobra`;
+  - si se corrige la versión en uso y sale sin hallazgos, la consola dice que la corrección pasó a estar en uso.
+
+  Prueba en `UI/editor-contenido.spec.ts`. Depende de T040.
 
 **Checkpoint**: con la IA caída, el flyer se puede escribir, revisar y descargar igual.
 
@@ -582,7 +601,13 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
   - Pruebas:
     - `T/campanas/flyer/FondoFlyerIT.java`, con 9 casos y el generador simulado: pedir, idempotente, en curso, apagado, falla, sin conexión o sin imagen, escena, quitar y archivada.
     - 1 caso de rutas en `FlyerAdminIT`, que suma 21, con el fondo apagado como en producción.
-- [ ] T044 [US5] Añadir a `UI/foto-flyer.ts` la sección del fondo: la descripción viene rellenada con `fotoIdeal`, hay un aviso cuando `fondosDisponibles` es falso y se puede quitar el fondo. En `UI/panel-flyer.ts`, la foto tiene prioridad sobre el fondo. Actualizar las pruebas de los dos. Depende de T043.
+- [ ] T044 [US5] Añadir a `UI/foto-flyer.ts` la sección del fondo: la descripción viene rellenada con `fotoIdeal`, hay un aviso cuando `fondosDisponibles` es falso y se puede quitar el fondo. Lo decidido en T043:
+  - la descripción, de 10 a 500 caracteres, con su contador;
+  - un `idPeticion` por clic, y el botón desactivado mientras se genera, que puede tardar;
+  - el 409 «ya se está generando» y el 503 con su `motivo`, con un aviso visible;
+  - la imagen se lee de `GET .../flyer/fondo`.
+
+  En `UI/panel-flyer.ts`, la foto tiene prioridad sobre el fondo. Actualizar las pruebas de los dos. Depende de T043.
 
 **Checkpoint**: las cinco historias funcionan cada una por su lado.
 
@@ -598,10 +623,14 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
   - Leer el flyer, ver una versión, ver la foto y registrar una descarga (204) siguen funcionando.
   - No hizo falta cambiar código: cada servicio ya comprobaba el archivado antes de cualquier otra cosa, salvo los 422 de forma (falta el idPeticion, escena corta), que van antes porque no dependen de la campaña.
 - [ ] T046 [P] Accesibilidad para 40+ en las pantallas del flyer (letra de 16 px, mínimo 14 px, contraste 7:1 y controles de 44 px), revisada a 390 y a 1280 px, y el flujo e2e `e2e/maestro/07-flyer.yaml`: generar con el redactor falso, subir la foto y descargar.
-- [ ] T047 [P] Documentación: una sección «Flyer» en `J/campanas/README.md`, y la entrada de esta sesión en `agent-service/docs/bitacora.md`, que la constitución exige al cerrar cada sesión de agent-service.
+- [ ] T047 [P] Documentación: una sección «Flyer» en `J/campanas/README.md`, y la entrada de esta sesión en `agent-service/docs/bitacora.md`, que la constitución exige al cerrar cada sesión de agent-service. *(La entrada de la bitácora ya se añadió con T021–T023, el 06/10: falta el README.)*
 - [ ] T048 [P] Enmienda PATCH de `.specify/memory/constitution.md`, en un PR aparte: Java 25 en vez de 21, y el reparto del equipo del 01/10 (R13).
 - [ ] T049 Correr `./mvnw verify`, `npm --prefix crm-ui test` y `cd agent-service && uv run pytest`: los tres en verde.
 - [ ] T050 Recorrer `specs/003-flyers-de-campana/quickstart.md` de punta a punta y anotar los resultados.
+- [ ] T054 [P] Evaluar **SC-003** con el modelo real, **con permiso del dueño para usar la clave del equipo** (G1 del análisis del 07/10):
+  - 20 generaciones con «El caso» en `agent-service/evals/`: la mitad sobre campañas con un caso verificable en `evento.info` y la otra mitad sin ninguno;
+  - se cuentan los testimonios y las cifras que no estén en la información, el criterio pide 0, y cuántas pasan a la primera, tras corregir y como «no disponible»;
+  - los resultados se anotan en `agent-service/docs/bitacora.md`. Cuesta unos céntimos de DeepSeek.
 
 ---
 
@@ -611,7 +640,11 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
 
 - [ ] T051 **Respaldo de la base antes de V20**, la primera tarea de despliegue y condición del Constitution Check. Es el procedimiento de `docs/PENDIENTES-campanas-fechas-plantillas.md`. Entrar por SSM, porque el SSH no responde: `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`. Después: `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos` y `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v20-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`. Comprobar que el archivo existe y no está vacío. `deploy/respaldo.sh` no sirve todavía, porque necesita `CUBO_RESPALDO` y el cron a S3 sigue pendiente (punto 0.2 de `docs/20-plan-mejora-crm-y-landings.md`). **Sin este respaldo no se fusiona.**
 - [ ] T052 Abrir el PR de `003-flyers-de-campana` con la revisión de Kuchao para todo lo que toca `agent-service/`, la otra condición del Constitution Check. No fusionar el día de un evento: el despliegue a `main` es automático.
-- [ ] T053 Tras el despliegue: `select max(version::int) from crm.flyway_schema_history` tiene que dar 20; `RENASER_FLYERS_FONDOS_IA` sigue en `false`; y `GET /api/admin/campanas/{id}/flyer` sin clave da 401.
+- [ ] T053 Tras el despliegue:
+  - `select max(version::int) from crm.flyway_schema_history` tiene que dar 20;
+  - `RENASER_FLYERS_FONDOS_IA` sigue en `false` y `RENASER_FLYERS_FONDOS_API_KEY` sigue sin poner, mientras el dueño no decida otra cosa;
+  - `GET /api/admin/campanas/{id}/flyer` sin clave da 401;
+  - el agente desplegado responde `POST /agent/redactar-flyer`: el flujo `desplegar.yml` lo actualiza en el mismo despliegue (análisis del 07/10).
 
 ---
 
@@ -620,7 +653,7 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
 ### Phase Dependencies
 
 - **Setup (1)**: sin dependencias.
-- **Foundational (2)**: depende de Setup y **bloquea todas las historias**.
+- **Foundational (2)**: depende de Setup. Su parte de backend (T004–T014) va antes que cualquier historia; la de la consola (T015–T017) va con las vistas, en el paso 8 del «Orden acordado» (análisis del 07/10).
 - **US1 (3)**: depende de la fase 2.
 - **US2 (4)**: depende de la fase 2. Para descargar necesita una versión, que le da la US1 (o la US4).
 - **US3 (5)** y **US4 (6)**: dependen de la US1.
@@ -646,8 +679,9 @@ Fase 2 ──► US1 ──┬──► US2 ──► US5
 
 - **Setup**: T001, T002 y T003, los tres a la vez.
 - **Foundational**: tras T004, T008–T011 a la vez; T005, T006, T007, T012, T015 y T016 desde el principio.
-- **US1**: el agente (T018–T023) y el backend (T024–T026) a la vez; la consola (T029) espera a T028.
-- **US2**: el backend (T030–T033) y la consola (T034 y T035) a la vez.
+- **US1**: el agente (T018–T023) y el backend (T024–T026) a la vez; la consola (T029) espera a T028. *(Al 07/10, el backend y el agente están hechos.)*
+- **US2**: el backend (T030–T033) y la consola (T034 y T035) a la vez. *(Al 07/10, el backend está hecho.)*
+- **Paso 8 (vistas)**: T015 y T016 a la vez; después T017, y desde ahí T029, T034 y T035 en paralelo.
 - **Entre historias**: con la US1 terminada, la US3 y la US4 pueden ir en paralelo.
 
 Las tareas que tocan `FlyerAdminController.java` no llevan [P] entre sí: es el mismo archivo.

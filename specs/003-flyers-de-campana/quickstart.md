@@ -4,8 +4,9 @@
 [data-model.md](data-model.md)
 
 Cada sección prueba una historia de la [especificación](spec.md) con un resultado que se puede
-comprobar. No hace falta la IA real: el perfil `dev` trae un redactor falso, un generador de fondos
-falso y el almacén en disco, como exige el principio VI.
+comprobar. No hace falta la IA real: en local va el redactor falso y el almacén en disco, como exige
+el principio VI. El generador de fondos falso solo está con `RENASER_FLYERS_FONDOS_IA=true`; sin
+eso, el fondo está apagado, como en producción.
 
 ## Requisitos previos
 
@@ -14,18 +15,19 @@ falso y el almacén en disco, como exige el principio VI.
   `npm --prefix crm-ui install`, porque T001 añade `@fontsource/instrument-serif`.
 - Para probar con la IA real: `agent-service` con `DEEPSEEK_API_KEY` y el backend con
   `RENASER_AGENTE_MODO=http`.
-- Tener dos campañas:
-  - **completa**: «Sistema de Alto Rendimiento · Sáb 26», un día, el 26/09 de 17:00 a 21:00, con
-    sede;
-  - **incompleta**: una con día pero sin sede.
-- Tener tres archivos: un JPEG de unos 3 MB, un PDF renombrado a `.jpg` y una imagen de más de
-  7 MB.
+- Tener tres campañas, con fechas **futuras**, porque «todos los días» no anuncia los que ya
+  terminaron:
+  - **completa**: un día dentro de una o dos semanas, de 17:00 a 21:00, con sede;
+  - **incompleta**: una con día pero sin sede;
+  - **de varios días**: dos días con la misma sede y hora, y un tercero que ya pasó.
+- Tener cuatro archivos: un JPEG de unos 3 MB, una foto pequeña (menos de 1080 px de lado
+  corto), un PDF renombrado a `.jpg` y una imagen de más de 7 MB.
 
 ## 1. Generar con los datos de la campaña (historia 1)
 
 | Paso | Resultado esperado |
 |---|---|
-| En la campaña completa, abrir «Flyer», elegir «El espejo» y pulsar «Generar» | Aparece la v1. Los datos dicen «sábado 26 de setiembre», «5:00 p. m.» y la sede, tal como están en la campaña |
+| En la campaña completa, abrir «Flyer», elegir «El espejo» y pulsar «Generar» | Aparece la v1, en uso. Los datos dicen la fecha del día con su nombre («sábado 17 de octubre»), «5:00 p. m.» y la sede, tal como están en la campaña |
 | Repetir la misma petición, por ejemplo con un doble clic | Sigue habiendo una sola v1 y un solo uso en el costo |
 | Abrir «Flyer» en la campaña incompleta | No se puede generar y la pantalla dice «Falta: sede». El agente no recibe ninguna petición |
 | Generar con «El caso» en una campaña cuya información para el bot no tiene ningún caso | La versión sale con `sinCaso` y sin ningún testimonio ni cifra |
@@ -38,9 +40,11 @@ falso y el almacén en disco, como exige el principio VI.
 |---|---|
 | Subir el JPEG de 3 MB | La foto aparece a sangre, bajo el velo |
 | Cambiar el encuadre a la izquierda | El flyer se recompone sin volver a subir la foto: en la red no hay otro `PUT .../foto` |
-| Subir el PDF renombrado | 415, con un mensaje que lo explica. La foto anterior no cambia |
+| Subir el PDF renombrado | 415, con un mensaje que dice que es un PDF. La foto anterior no cambia |
+| Subir una foto de menos de 1080 px de lado corto | Se sube, con un aviso de que puede verse borrosa |
 | Subir la imagen de más de 7 MB | 413. La foto anterior no cambia |
 | Descargar los tres formatos | `file` informa de PNG de 1080 × 1350, 1080 × 1080 y 1080 × 1920 |
+| Repetir el registro de una descarga con el mismo `idPeticion`, por ejemplo reenviándolo desde las herramientas del navegador | 204, y en la auditoría sigue habiendo una sola `FLYER_DESCARGADO` para ese clic |
 | Con la caché desactivada, bloquear las peticiones `*.woff2` en las herramientas del navegador, recargar y descargar | No se descarga, y se avisa de que la tipografía no cargó |
 
 Que la historia deje libres los 250 px de arriba y de abajo lo comprueba la prueba de Vitest de la
@@ -53,13 +57,17 @@ plantilla, midiendo las cajas de texto. No hace falta medirlo a ojo.
 | Generar una versión con cada ángulo | Tres versiones en el historial, con ángulo, fecha y costo |
 | Marcar la v1 como «no sirve», con un motivo, y generar otra | La petición al agente lleva la v1 en `noSirve` y su titular en `anteriores` |
 | Poner en uso la v2 y después la v1 | En cada momento hay una sola versión en uso, y ninguna se pierde |
+| Marcar «no sirve» la versión en uso | Sale de uso y la campaña se queda sin versión en uso. «Poner en uso» queda desactivado en ella |
 
 ## 4. Corrección a mano (historia 4)
 
 | Paso | Resultado esperado |
 |---|---|
 | Cambiar la bajada y guardar | Nace una versión de origen `PERSONA`; la anterior no cambia |
-| Escribir «domingo 27» en el pie | Hallazgo `FECHA_FUERA_DEL_EVENTO`. Ponerla en uso o descargarla da 409 |
+| Corregir una errata en la versión en uso | La corrección queda en uso en su lugar |
+| Guardar sin cambiar nada | 422 «no cambia nada» y ninguna versión nueva |
+| Escribir un titular de 46 caracteres | 422, con el campo `titular` marcado |
+| Escribir en el pie el día siguiente al de la campaña, con su nombre y número («domingo 18») | Hallazgo `FECHA_FUERA_DEL_EVENTO`. Ponerla en uso o descargarla da 409 |
 | Descartar el hallazgo sin motivo | 422 |
 | Descartarlo con un motivo | La versión se desbloquea, y la auditoría registra `FLYER_HALLAZGO_DESCARTADO` con el actor y el motivo |
 | Escribir «Escríbenos al 987 654 321» en el pie | Hallazgo `CONTACTO_EN_IMAGEN` |
@@ -70,6 +78,7 @@ plantilla, midiendo las cajas de texto. No hace falta medirlo a ojo.
 |---|---|
 | Con `RENASER_FLYERS_FONDOS_IA=false`, abrir el flyer | La opción de fondo dice que no está disponible; todo lo demás funciona |
 | Con `RENASER_FLYERS_FONDOS_IA=true` y el generador falso, pedir un fondo | Aparece el degradado bajo el velo y se registra un uso `FONDO_FLYER` con costo nulo |
+| Pedir otro fondo mientras se genera el primero | 409 «ya se está generando»; se paga una sola imagen |
 | Subir una foto con el fondo puesto | Se ve la foto: la foto real tiene prioridad |
 | Quitar el fondo sin foto | El flyer vuelve a texto completo |
 
@@ -79,6 +88,9 @@ plantilla, midiendo las cajas de texto. No hace falta medirlo a ojo.
 |---|---|
 | Descargar, cambiar la hora del día a 18:00 y volver a abrir el flyer | Aviso de datos cambiados, y los datos ya dicen «6:00 p. m.» |
 | Abrir el flyer de una campaña de dos días con sedes distintas | `diasNoCaben` y la propuesta de limitar los días |
+| Abrir el flyer de la campaña de varios días | Los datos anuncian solo los dos días que vienen; el selector marca el pasado como terminado y deja elegirlo a mano |
+| Con una versión que nombra uno de los días, limitar el flyer al otro | La versión gana un hallazgo nuevo; al volver a todos los días, se cierra solo, firmado por `sistema` |
+| Poner como ponente «Ana 987 654 321» | 422: el nombre se pinta en la imagen y no puede llevar contactos |
 | Limitar a un solo día | Los datos muestran solo ese día y su sede |
 | Archivar la campaña | Todo queda de solo lectura, salvo descargar |
 

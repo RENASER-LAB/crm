@@ -19,7 +19,9 @@ import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
 import com.renaser.crm.renaser_crm.shared.FormatoParaPersonas;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -51,8 +53,11 @@ public class ConsultaFlyer {
     public record Marca(String nombre, String firma) {
     }
 
-    /** Para elegir los días anunciados: «sábado 26 de setiembre · Auditorio». */
-    public record DiaDeLaCampana(UUID id, String etiqueta) {
+    /**
+     * Para elegir los días anunciados: «sábado 26 de setiembre · Auditorio». {@code terminado}: ya
+     * pasó, así que «todos los días» no lo anuncia, aunque se puede elegir a mano (análisis del 07/10).
+     */
+    public record DiaDeLaCampana(UUID id, String etiqueta, boolean terminado) {
     }
 
     public record VersionVista(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
@@ -90,10 +95,12 @@ public class ConsultaFlyer {
     private final CampanasProperties propiedades;
     private final ObjectMapper json;
     private final GeneradorFondos fondos;
+    private final Clock reloj;
 
     public ConsultaFlyer(CampanaRepository campanas, FlyerRepository flyers, VersionFlyerRepository versiones,
                          HallazgoFlyerRepository hallazgos, UsoIaRepository usos, DatosDelFlyer datos,
-                         CampanasProperties propiedades, ObjectMapper json, GeneradorFondos fondos) {
+                         CampanasProperties propiedades, ObjectMapper json, GeneradorFondos fondos,
+                         Clock reloj) {
         this.campanas = campanas;
         this.flyers = flyers;
         this.versiones = versiones;
@@ -103,6 +110,7 @@ public class ConsultaFlyer {
         this.propiedades = propiedades;
         this.json = json;
         this.fondos = fondos;
+        this.reloj = reloj;
     }
 
     @Transactional(readOnly = true)
@@ -131,7 +139,7 @@ public class ConsultaFlyer {
                 new Marca(marca.nombre(), marca.firma()),
                 flyer == null ? null : flyer.getNombrePonente(),
                 d.filas(),
-                d.diasCampana().stream().map(ConsultaFlyer::dia).toList(),
+                d.diasCampana().stream().map(dia -> dia(dia, d.zona(), reloj.instant())).toList(),
                 anunciados,
                 d.diasNoCaben(),
                 d.faltan(),
@@ -182,8 +190,9 @@ public class ConsultaFlyer {
                 h.getEsperado(), h.getEstado(), h.getMotivoDescarte(), h.getDescartadoPor(), h.getDescartadoEn());
     }
 
-    private static DiaDeLaCampana dia(DatosEvento.Dia d) {
+    private static DiaDeLaCampana dia(DatosEvento.Dia d, ZoneId zona, Instant ahora) {
         String fecha = FormatoParaPersonas.fecha(d.fecha());
-        return new DiaDeLaCampana(d.id(), d.sede() == null || d.sede().isBlank() ? fecha : fecha + " · " + d.sede().strip());
+        return new DiaDeLaCampana(d.id(), d.sede() == null || d.sede().isBlank() ? fecha : fecha + " · " + d.sede().strip(),
+                DatosDelFlyer.termino(d, zona, ahora));
     }
 }

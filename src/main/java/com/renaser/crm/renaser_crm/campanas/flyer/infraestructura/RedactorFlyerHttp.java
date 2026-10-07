@@ -6,6 +6,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
 /**
@@ -65,8 +66,14 @@ public class RedactorFlyerHttp implements RedactorFlyer {
         return u == null ? null : new Uso(u.modelo(), u.tokensEntrada(), u.tokensEntradaCache(), u.tokensSalida());
     }
 
-    /** El agente no aceptó la conexión: la petición no llegó. */
+    /**
+     * La petición no llegó al modelo: el agente no aceptó la conexión, o la rechazó con un 4xx (la
+     * ruta no existe todavía o la petición no es válida), y entonces no llamó a nadie ni gastó nada.
+     */
     private static boolean sinConexion(Throwable e) {
+        if (e instanceof HttpClientErrorException) {
+            return true;
+        }
         for (Throwable t = e; t != null; t = t.getCause()) {
             if (t instanceof java.net.ConnectException || t instanceof java.net.UnknownHostException
                     || t instanceof java.net.NoRouteToHostException) {

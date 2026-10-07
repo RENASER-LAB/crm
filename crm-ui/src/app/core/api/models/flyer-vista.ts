@@ -30,12 +30,17 @@ export interface FlyerVista {
   datosCambiados?: boolean;
 
   /**
-   * Null = todos
+   * Null = todos los que no han terminado (o todos, si ya terminaron todos)
    */
   diasAnunciados?: Array<string> | null;
   diasDeLaCampana?: Array<{
 'id'?: string;
 'etiqueta'?: string;
+
+/**
+ * Ya pasó: «todos los días» no lo anuncia, pero se puede elegir a mano
+ */
+'terminado'?: boolean;
 }>;
   diasNoCaben?: boolean;
 

@@ -83,7 +83,7 @@ class DescargasFlyerIT extends PruebaDeIntegracion {
     void registra() {
         VersionFlyer v1 = version(1, SIN_FECHAS);
 
-        descargas.registrar(campana, v1.getId(), Formato.HISTORIA);
+        descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.HISTORIA);
 
         var flyer = flyers.findById(campana).orElseThrow();
         assertThat(flyer.getUltimaDescargaHuella()).isNotBlank();
@@ -96,12 +96,12 @@ class DescargasFlyerIT extends PruebaDeIntegracion {
     @DisplayName("si la sede cambia después de descargar, avisa; al descargar otra vez, el aviso se va")
     void datosCambiados() {
         VersionFlyer v1 = version(1, SIN_FECHAS);
-        descargas.registrar(campana, v1.getId(), Formato.VERTICAL);
+        descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.VERTICAL);
 
         jdbc.sql("update crm.dia_evento set sede = 'Hotel Libertador' where id = ?").param(dia.getId()).update();
         assertThat(consulta.de(campana).datosCambiados()).isTrue();
 
-        descargas.registrar(campana, v1.getId(), Formato.VERTICAL);
+        descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.VERTICAL);
         assertThat(consulta.de(campana).datosCambiados()).isFalse();
     }
 
@@ -112,7 +112,7 @@ class DescargasFlyerIT extends PruebaDeIntegracion {
         hallazgos.save(new HallazgoFlyer(Uuid7.nuevo(reloj), v1.getId(), Hallazgo.Tipo.CONTACTO_EN_IMAGEN,
                 Hallazgo.Severidad.BLOQUEANTE, Hallazgo.Origen.IA, "pie", "987 654 321", null));
 
-        assertThatThrownBy(() -> descargas.registrar(campana, v1.getId(), Formato.CUADRADO))
+        assertThatThrownBy(() -> descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.CUADRADO))
                 .isInstanceOf(OperacionNoPermitidaException.class)
                 .hasMessageContaining("hallazgos abiertos");
         assertThat(flyers.findById(campana).orElseThrow().getUltimaDescargaHuella()).isNull();
@@ -124,12 +124,12 @@ class DescargasFlyerIT extends PruebaDeIntegracion {
         String contenido = SIN_FECHAS.replace("Una tarde para ordenar tus prioridades.",
                 "Te esperamos el " + FormatoParaPersonas.fecha(dia.getFecha()) + ".");
         VersionFlyer v1 = version(1, contenido);
-        descargas.registrar(campana, v1.getId(), Formato.VERTICAL);
+        descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.VERTICAL);
 
         // Alguien mueve el día de la campaña un día después, fuera del flyer.
         jdbc.sql("update crm.dia_evento set fecha = ? where id = ?").params(dia.getFecha().plusDays(1), dia.getId()).update();
 
-        assertThatThrownBy(() -> descargas.registrar(campana, v1.getId(), Formato.VERTICAL))
+        assertThatThrownBy(() -> descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.VERTICAL))
                 .isInstanceOf(OperacionNoPermitidaException.class)
                 .hasMessageContaining("1 de ellos nuevos");
         assertThat(hallazgos.findByVersionIdOrderBySeveridadDescTipoAsc(v1.getId())).singleElement()
@@ -147,7 +147,7 @@ class DescargasFlyerIT extends PruebaDeIntegracion {
         jdbc.sql("insert into crm.campana_dia (campana_id, dia_evento_id) values (?, ?)").params(campana, otro.getId()).update();
         VersionFlyer v1 = version(1, SIN_FECHAS);
 
-        assertThatThrownBy(() -> descargas.registrar(campana, v1.getId(), Formato.VERTICAL))
+        assertThatThrownBy(() -> descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.VERTICAL))
                 .isInstanceOf(OperacionNoPermitidaException.class)
                 .hasMessageContaining("no caben");
     }
@@ -157,23 +157,39 @@ class DescargasFlyerIT extends PruebaDeIntegracion {
     void otrasVersionesArchivadaYPasada() {
         version(1, SIN_FECHAS);
         VersionFlyer v2 = version(2, SIN_FECHAS);
-        descargas.registrar(campana, v2.getId(), Formato.CUADRADO);
+        descargas.registrar(campana, UUID.randomUUID(), v2.getId(), Formato.CUADRADO);
         assertThat(auditoria(v2)).isEqualTo("v2 · CUADRADO");
 
         jdbc.sql("update crm.dia_evento set fecha = ? where id = ?").params(LocalDate.now(zona).minusDays(3), dia.getId()).update();
         jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
         VersionFlyer v3 = version(3, SIN_FECHAS);
-        descargas.registrar(campana, v3.getId(), Formato.HISTORIA);
+        descargas.registrar(campana, UUID.randomUUID(), v3.getId(), Formato.HISTORIA);
         assertThat(auditoria(v3)).isEqualTo("v3 · HISTORIA · campaña pasada");
+        assertThat(consulta.de(campana).diasDeLaCampana()).singleElement().satisfies(d -> assertThat(d.terminado()).isTrue());
     }
 
     @Test
     @DisplayName("una versión de otra campaña, o una campaña que no existe: 404")
     void noExiste() {
         VersionFlyer v1 = version(1, SIN_FECHAS);
-        assertThatThrownBy(() -> descargas.registrar(campana, UUID.randomUUID(), Formato.VERTICAL))
+        assertThatThrownBy(() -> descargas.registrar(campana, UUID.randomUUID(), UUID.randomUUID(), Formato.VERTICAL))
                 .isInstanceOf(RecursoNoEncontradoException.class);
-        assertThatThrownBy(() -> descargas.registrar(UUID.randomUUID(), v1.getId(), Formato.VERTICAL))
+        assertThatThrownBy(() -> descargas.registrar(UUID.randomUUID(), UUID.randomUUID(), v1.getId(), Formato.VERTICAL))
                 .isInstanceOf(RecursoNoEncontradoException.class);
+    }
+
+    @Test
+    @DisplayName("la misma descarga dos veces (un reintento, un doble clic): una sola auditoría y sin volver a revisar")
+    void idempotente() {
+        VersionFlyer v1 = version(1, SIN_FECHAS);
+        UUID peticion = UUID.randomUUID();
+
+        descargas.registrar(campana, peticion, v1.getId(), Formato.VERTICAL);
+        jdbc.sql("update crm.dia_evento set sede = 'Hotel Libertador' where id = ?").param(dia.getId()).update();
+        descargas.registrar(campana, peticion, v1.getId(), Formato.VERTICAL);
+
+        assertThat(auditoria(v1)).isEqualTo("v1 · VERTICAL");
+        // La segunda no guardó la huella nueva: sigue avisando de que los datos cambiaron.
+        assertThat(consulta.de(campana).datosCambiados()).isTrue();
     }
 }
