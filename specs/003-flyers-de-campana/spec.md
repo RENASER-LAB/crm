@@ -6,6 +6,9 @@
 
 **Status**: Draft (clarificada, pendiente de aprobación)
 
+**Ampliada**: 2026-10-07, con tres versiones de diseño distinto en cada generación (historia 6) y
+un chat para pedir cambios al agente (historia 7), a pedido del dueño.
+
 **Input**: User description: "Flyers del evento generados desde la campaña en el CRM. Hoy los flyers
 se hacen fuera del CRM, a mano, y las fechas, horarios y sede se vuelven a escribir, así que el
 flyer puede decir algo distinto de la landing y de los recordatorios de WhatsApp. Desde la
@@ -32,6 +35,30 @@ varias organizaciones, sincronizar con UHGO y generar la cara de una persona."
   flyer de UHGO. Para actuar está el botón. La imagen no lleva número de teléfono, QR ni enlace. Si
   la información de la campaña dice dónde escribir, ese dato puede ir en el pie, nunca inventado.
 
+### Session 2026-10-07
+
+Ampliación pedida por el dueño con un flyer de ejemplo: fondo oscuro, acento dorado, tarjeta de
+datos con iconos, nombre y rol de quien da la sesión y botón relleno.
+
+- Q: ¿Va en una spec nueva o en esta? → A: Se amplía esta, antes del PR.
+- Q: ¿Qué es «al menos tres flyers por campaña, con diseño distinto cada uno»? → A: Cada vez que
+  se pide el flyer nacen tres versiones, cada una con su texto y su diseño. Son tres llamadas a la
+  IA por clic.
+- Q: ¿Con qué ángulo va cada una? → A: Una por ángulo: «El espejo», «Lo que recupera» y «El
+  caso». Ya no se elige el ángulo antes de generar.
+- Q: ¿Cuáles son los tres diseños? → A: El editorial de hoy, con el acento verde de RENASER; el
+  dorado del ejemplo; y uno claro, de fondo claro con letras oscuras.
+- Q: El dorado muestra el rol de quien da la sesión, los cupos y la modalidad, que el CRM no
+  tiene. → A: Son campos nuevos y opcionales que llena el equipo. Si están vacíos, su fila no sale,
+  y la IA nunca los escribe. La fecha y la hora salen siempre.
+- Q: Si la campaña no tiene versión en uso, ¿cuál de las tres entra en uso? → A: Como hasta ahora
+  (FR-013): la primera de las tres que salga sin hallazgos.
+- Q: ¿Qué cambia el chat con el agente, y cómo? → A: Solo el texto. Cada petición crea una versión
+  nueva, con las comprobaciones de siempre. La anterior no se pierde y la conversación queda
+  guardada.
+- Q: Si el chat corrige la versión en uso y sale sin hallazgos, ¿pasa a estar en uso? → A: Sí,
+  como la corrección a mano (FR-015).
+
 ## Glosario
 
 - **Campaña**: la que ya existe en el CRM, dentro de un evento. Abarca uno o varios **días**, y
@@ -44,14 +71,21 @@ varias organizaciones, sincronizar con UHGO y generar la cara de una persona."
   de la campaña; nunca los escribe la IA ni una persona en el flyer.
 - **Ángulo**: la entrada del texto. «El espejo» parte del dolor que la persona reconoce en sí
   misma; «Lo que recupera», de lo que quiere de vuelta, en concreto; «El caso», de una prueba real.
+  Cada vez que se pide el flyer se escribe una versión por ángulo (historia 6).
+- **Diseño**: la maqueta de una versión. **Editorial**: fondo casi negro y acento verde de
+  RENASER, el de siempre. **Dorado**: fondo oscuro, acento dorado, tarjeta de datos con iconos,
+  nombre y rol de quien da la sesión y botón relleno. **Claro**: fondo claro y letras oscuras. Cada
+  versión nace con su diseño y no lo cambia.
+- **Chat con el agente**: la conversación de una campaña en la que la persona pide cambios de texto
+  sobre la versión que ve. Cada cambio aplicado es una versión nueva.
 - **Dirección de foto**: lo que la IA propone fotografiar para esa versión. Es una sugerencia para
   quien toma la foto, no una imagen.
 - **Foto de marca**: la foto real que sube la persona de marketing, normalmente de quien da la
   sesión.
 - **Fondo sintético**: una imagen generada con IA para el fondo, sin texto, sin logos y sin rostros
   reconocibles. Es opcional.
-- **Versión**: cada contenido generado o corregido. Es inmutable. Una sola versión por campaña está
-  **en uso**.
+- **Versión**: cada contenido generado o corregido, con su ángulo y su diseño. Es inmutable. Una
+  sola versión por campaña está **en uso**.
 - **Formato**: la forma del lienzo: **vertical** (1080 × 1350, feed), **cuadrado**
   (1080 × 1080) e **historia** (1080 × 1920).
 - **Hallazgo**: una diferencia que el sistema detecta entre el contenido y los datos de la campaña,
@@ -61,25 +95,25 @@ varias organizaciones, sincronizar con UHGO y generar la cara de una persona."
 
 ### User Story 1 - Generar el flyer con los datos reales de la campaña (Priority: P1)
 
-Marketing abre una campaña, elige un ángulo y pide el flyer. El sistema escribe el contenido, lo
-maqueta con las fechas, horas y sede de los días de la campaña y muestra la vista previa en formato
-vertical. Si todavía no hay foto, el flyer se compone solo con texto y ya se puede descargar.
+Marketing abre una campaña y pide el flyer. El sistema escribe el contenido, lo maqueta con las
+fechas, horas y sede de los días de la campaña y muestra la vista previa en formato vertical. Desde
+la ampliación del 07/10 nacen tres versiones a la vez, una por ángulo y cada una con su diseño
+(historia 6). Si todavía no hay foto, el flyer se compone solo con texto y ya se puede descargar.
 
 **Why this priority**: Es la razón de la funcionalidad. Hoy el flyer se hace fuera y las fechas se
 vuelven a escribir a mano, que es justo lo que prohíbe el principio V de la constitución: ninguna
 pieza puede mostrar una fecha que el CRM no respalde.
 
 **Independent Test**: En la campaña «Sistema de Alto Rendimiento · Sáb 26», con un día el sábado
-26 de setiembre de 5:00 p. m. a 9:00 p. m. en Arequipa, generar un flyer con el ángulo «El espejo»
-y comprobar que la vista previa muestra el contenido y, en los datos, exactamente esa fecha, esa
-hora y esa sede.
+26 de setiembre de 5:00 p. m. a 9:00 p. m. en Arequipa, pedir el flyer y comprobar que cada versión
+muestra su contenido y, en los datos, exactamente esa fecha, esa hora y esa sede.
 
 **Acceptance Scenarios**:
 
-1. **Given** una campaña con un día completo (fecha, hora de inicio y sede), **When** se elige un
-   ángulo y se pide el flyer, **Then** aparece una versión con titular en dos partes, bajada,
-   puntos y texto del botón, y los datos muestran la fecha, la hora y la sede tal como están en la
-   campaña.
+1. **Given** una campaña con un día completo (fecha, hora de inicio y sede), **When** se pide el
+   flyer, **Then** aparecen las versiones (tres, historia 6), cada una con titular en dos partes,
+   bajada, puntos y texto del botón, y los datos muestran la fecha, la hora y la sede tal como
+   están en la campaña.
 2. **Given** que el contenido escrito menciona una fecha, una hora o un lugar que la campaña no
    tiene, **When** se crea la versión, **Then** el sistema muestra el hallazgo y esa versión no se
    puede poner en uso ni descargar hasta que una persona la corrija o descarte el hallazgo con un
@@ -130,21 +164,21 @@ idéntico a su vista previa.
 
 ### User Story 3 - Probar ángulos y quedarse con la mejor versión (Priority: P2)
 
-Marketing genera el flyer con distintos ángulos. Cada generación queda como una versión en el
-historial. La persona marca cada versión como «sirve» o «no sirve», con un motivo si quiere, y
+Marketing genera el flyer, y cada generación deja en el historial una versión por ángulo
+(historia 6). La persona marca cada versión como «sirve» o «no sirve», con un motivo si quiere, y
 elige la versión en uso. La siguiente generación no repite los titulares ya escritos para la
 campaña y tiene en cuenta esas valoraciones.
 
 **Why this priority**: Mejora el resultado y deja que el sistema aprenda del criterio del equipo,
 pero una sola buena versión ya entrega valor.
 
-**Independent Test**: Generar tres versiones con los tres ángulos, valorar dos, poner en uso la
-segunda y volver después a la primera, comprobando que ninguna se pierde.
+**Independent Test**: Generar una vez (tres versiones, con los tres ángulos), valorar dos, poner en
+uso la segunda y volver después a la primera, comprobando que ninguna se pierde.
 
 **Acceptance Scenarios**:
 
-1. **Given** una campaña con dos versiones, **When** se genera una tercera, **Then** las tres
-   están en el historial con su ángulo, su fecha y su costo.
+1. **Given** una campaña con versiones, **When** se genera otra vez, **Then** las tres nuevas y las
+   anteriores están en el historial, con su ángulo, su diseño, su fecha y su costo.
 2. **Given** una versión, **When** se marca «no sirve» con un motivo, **Then** queda guardada la
    valoración con su fecha.
 3. **Given** versiones anteriores en la campaña, **When** se genera otra, **Then** su titular no
@@ -203,6 +237,76 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 
 ---
 
+### User Story 6 - Tres versiones, cada una con su diseño (Priority: P2)
+
+Cada vez que marketing pide el flyer nacen tres versiones a la vez, una por ángulo y cada una con
+un diseño distinto: el editorial de RENASER, el dorado y el claro. Así compara tres piezas de
+verdad distintas y se queda con una.
+
+**Why this priority**: El dueño pidió al menos tres flyers por campaña, con diseño distinto cada
+uno (07/10). Comparar tres piezas a la vez es más rápido que generarlas de una en una. A cambio,
+cada clic cuesta tres llamadas a la IA.
+
+**Independent Test**: En una campaña con un día completo y sin versiones, pedir el flyer una vez y
+comprobar que nacen tres versiones con los tres ángulos y los tres diseños, que la primera sin
+hallazgos entra en uso y que el costo registra tres usos.
+
+**Acceptance Scenarios**:
+
+1. **Given** una campaña con un día completo y sin versiones, **When** se pide el flyer, **Then**
+   nacen tres versiones: «El espejo» en el diseño editorial, «Lo que recupera» en el dorado y «El
+   caso» en el claro. La primera sin hallazgos, en ese orden, entra en uso.
+2. **Given** que una de las tres llamadas falla, porque la IA no respondió o el texto no cumplió,
+   **When** termina la generación, **Then** se guardan las que salieron, y un aviso dice cuál faltó
+   y que se puede reintentar o escribir a mano.
+3. **Given** el diseño dorado y una campaña con el rol de quien da la sesión, los cupos y la
+   modalidad escritos, **When** se compone, **Then** la tarjeta los muestra. Si alguno está vacío,
+   su fila no sale. La fecha, la hora y la sede salen siempre.
+4. **Given** cualquiera de los tres diseños, **When** se cambia de formato o se descarga, **Then**
+   se cumple lo mismo que hoy: las medidas, las zonas libres de historia, la letra incrustada y
+   ningún dato de contacto.
+5. **Given** la misma petición repetida (un doble clic), **When** llega otra vez, **Then** no nacen
+   otras tres versiones ni se cobra de nuevo.
+6. **Given** las versiones anteriores a esta ampliación, **When** se abren, **Then** se ven en el
+   diseño editorial, el único que había.
+
+---
+
+### User Story 7 - Pedir cambios al agente por chat (Priority: P2)
+
+Si una versión no convence, la persona escribe en un chat junto al flyer lo que quiere cambiar:
+«haz el titular más corto», «menos formal». El agente aplica el cambio sobre la versión que se ve y
+crea una versión nueva, con el mismo ángulo y diseño, que pasa las mismas comprobaciones que
+cualquier texto. La conversación queda guardada.
+
+**Why this priority**: Corregir a mano exige escribir el cambio uno mismo. Pedirlo en palabras es
+más rápido, y sale más barato que generar las tres de nuevo.
+
+**Independent Test**: Sobre una versión, pedir por chat «el titular más corto» y comprobar que nace
+una versión nueva con el cambio, el mismo ángulo y el mismo diseño; que la anterior sigue igual; y
+que la conversación y el costo quedan registrados.
+
+**Acceptance Scenarios**:
+
+1. **Given** una versión abierta, **When** se pide un cambio de texto por chat, **Then** el agente
+   responde, nace una versión nueva con el cambio, con el ángulo y el diseño de la anterior, y la
+   vista previa la enseña.
+2. **Given** una petición que el flyer no permite (otra fecha, un teléfono, un enlace, una cifra
+   que no está en la información de la campaña), **When** se envía, **Then** el agente explica por
+   qué no puede y no crea ninguna versión.
+3. **Given** que el cambio deja en el texto una fecha que la campaña no tiene, **When** nace la
+   versión, **Then** sale con su hallazgo y el mismo bloqueo que cualquier otra.
+4. **Given** la versión en uso, **When** el cambio sale sin hallazgos, **Then** la versión nueva
+   pasa a estar en uso, como con la corrección a mano.
+5. **Given** que la IA no está disponible, **When** se envía un mensaje, **Then** un aviso visible
+   lo dice y ofrece corregir a mano. El mensaje no se pierde.
+6. **Given** una conversación, **When** se vuelve a abrir el flyer, **Then** se ven los mensajes
+   con su fecha y la versión que creó cada uno.
+7. **Given** una campaña archivada, **When** se abre el flyer, **Then** el chat se puede leer, pero
+   no se puede escribir.
+
+---
+
 ### Edge Cases
 
 - **Campaña de varios días.** Por defecto el flyer anuncia todos los días de la campaña, con la
@@ -221,11 +325,16 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   formatos donde cabe. El enlace de Maps nunca se imprime: es una imagen.
 - **La tipografía no ha cargado.** La descarga espera a que esté disponible o avisa. Nunca se
   descarga con una letra distinta de la de la vista previa, porque el titular cambiaría de ancho.
-- **Doble clic en «generar».** Una misma petición repetida no crea dos versiones ni cobra dos veces.
+- **Doble clic en «generar».** Una misma petición repetida no crea versiones de más ni cobra dos veces.
 - **Dos pestañas a la vez.** Si se genera en dos pestañas sobre la misma campaña, se guardan las
   dos versiones; queda en uso la última que se eligió.
 - **Costo desconocido.** Se registra como desconocido. El resumen de la campaña muestra la suma de
   lo conocido y cuántos usos no tienen costo.
+- **Una de las tres versiones no sale.** Se guardan las que salieron y se avisa de cuál faltó. Cada
+  llamada que llegó a la IA cuenta como un uso, haya dado texto o no.
+- **Un mensaje de chat que no pide un cambio** («¿qué te parece?»). El agente responde sin crear
+  versión.
+- **Dos mensajes seguidos.** Mientras el agente trabaja en uno, no se puede enviar otro.
 
 ## Requirements *(mandatory)*
 
@@ -233,8 +342,9 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 
 **Generación del contenido**
 
-- **FR-001**: Desde una campaña, la persona MUST poder pedir un flyer eligiendo uno de tres
-  ángulos: «El espejo», «Lo que recupera» o «El caso».
+- **FR-001**: Desde una campaña, la persona MUST poder pedir el flyer. Cada petición MUST crear tres
+  versiones, una por ángulo («El espejo», «Lo que recupera» y «El caso»), cada una en su diseño
+  (FR-038). Ya no se elige el ángulo antes de generar (entrevista del 07/10).
 - **FR-002**: La IA MUST escribir solo el contenido y una dirección de foto, con estos límites, que
   son los del flyer de UHGO:
 
@@ -279,8 +389,9 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   entero (las dos mitades juntas): el del formato cuadrado, el más estrecho, para que quepa en los
   tres (entrevista de T027, 06/10).
 - **FR-009**: Una nueva generación para la misma campaña MUST NOT repetir ni parafrasear los
-  titulares ya escritos para ella. Las versiones marcadas «no sirve», con su motivo, MUST llegar a
-  la siguiente generación como ejemplo de lo que no hay que repetir.
+  titulares ya escritos para ella, y las tres versiones de una misma generación MUST NOT
+  repetirse entre sí. Las versiones marcadas «no sirve», con su motivo, MUST llegar a la siguiente
+  generación como ejemplo de lo que no hay que repetir.
 
 **Comprobación contra la campaña**
 
@@ -297,13 +408,15 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 
 **Versiones**
 
-- **FR-012**: Cada generación y cada corrección a mano MUST crear una versión nueva e inmutable,
-  con su ángulo, su contenido, su dirección de foto, su origen (IA o persona), su fecha y su
-  costo.
+- **FR-012**: Cada versión MUST ser nueva e inmutable, con su ángulo, su diseño, su contenido, su
+  dirección de foto, su origen (IA o persona; si es de la IA, si salió de una generación o del
+  chat), su fecha y su costo. Son versiones nuevas cada una de las tres de una generación, cada
+  corrección a mano y cada cambio aplicado desde el chat.
 - **FR-013**: Cada campaña MUST tener como máximo una versión en uso, y la persona MUST poder
   cambiarla a cualquier otra versión. Mientras no haya ninguna en uso, la primera versión de la
   campaña entra en uso sola en cuanto no tiene hallazgos abiertos: al generarse sin ellos o al
-  descartarse el último (entrevistas de T027 y T028, 06/10).
+  descartarse el último (entrevistas de T027 y T028, 06/10). De las tres de una generación, es la
+  primera sin hallazgos en el orden de FR-038 (entrevista del 07/10).
 - **FR-014**: La persona MUST poder valorar cada versión como «sirve» o «no sirve», con un motivo
   opcional, y cambiar de opinión. Una versión «no sirve» MUST NOT ponerse en uso, y marcar «no
   sirve» la que está en uso la saca de uso (entrevista de T037, 06/10).
@@ -348,9 +461,11 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   se limiten (entrevista de T013, 06/10).
 - **FR-028**: El flyer MUST componerse siempre con los datos vigentes de la campaña. Si cambiaron
   después de descargar una versión, el sistema MUST avisarlo al abrir el flyer.
-- **FR-029**: Cada flyer MUST contener los mismos elementos que el flyer de UHGO, y ninguno más:
-  el contenido de FR-002; como máximo tres datos del evento (fecha, hora y sede); y el bloque de
-  marca, con el nombre de la marca, su firma y, si lo hay, el nombre de quien da la sesión. La
+- **FR-029**: Cada flyer MUST contener los elementos de su diseño, y ninguno más: el contenido de
+  FR-002; como máximo tres datos del evento (fecha, hora y sede); el bloque de marca, con el nombre
+  de la marca, su firma y, si lo hay, el nombre de quien da la sesión; y, solo en el diseño dorado,
+  los datos de FR-039 que el equipo haya escrito. El editorial y el claro llevan los mismos
+  elementos que el flyer de UHGO (ampliación del 07/10). La
   sede sale una sola vez, en su fila de datos, y no también bajo la marca (entrevista de T017,
   07/10). Para actuar está el botón: la imagen MUST NOT llevar número de teléfono, QR, enlace,
   correo ni @usuario (entrevista de T025, 06/10). El pie puede decir por qué canal escribir
@@ -358,17 +473,52 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   quien da la sesión tampoco puede llevarlo, porque también se pinta en la imagen (T032).
 - **FR-030**: El sistema MUST NOT publicar el flyer en ninguna red. El flyer se queda en el CRM.
 
+**Diseños**
+
+- **FR-038**: El flyer MUST componerse en tres diseños fijos, iguales para todas las campañas:
+  - **editorial**: fondo casi negro y acento verde de RENASER, el de siempre;
+  - **dorado**: fondo oscuro, acento dorado, una tarjeta con iconos para los datos, el nombre y el
+    rol de quien da la sesión, y un botón relleno, como el ejemplo que pasó el dueño el 07/10;
+  - **claro**: fondo claro y letras oscuras.
+
+  En cada generación, «El espejo» va en el editorial, «Lo que recupera» en el dorado y «El caso»
+  en el claro. Una versión escrita a mano desde cero toma el diseño de su ángulo. Una corrección, a
+  mano o desde el chat, conserva el diseño de su base. Las versiones anteriores a esta ampliación
+  son editoriales. Los tres diseños MUST cumplir FR-024 a FR-029 y SC-004 y SC-005.
+- **FR-039**: La persona MUST poder escribir en el flyer de la campaña tres datos opcionales: el rol
+  de quien da la sesión (hasta 60 caracteres), los cupos (un número entero mayor que cero) y la
+  modalidad (presencial o virtual). Si están vacíos, su fila no sale. La IA MUST NOT escribirlos ni
+  inventarlos, y el rol MUST NOT llevar datos de contacto (FR-029).
+
+**Chat con el agente**
+
+- **FR-040**: Junto al flyer MUST haber un chat con el agente para pedir cambios de texto sobre la
+  versión que se ve. Cada petición que el agente puede aplicar MUST crear una versión nueva
+  (FR-012), con el ángulo y el diseño de su base, y pasar las mismas comprobaciones que cualquier
+  texto (FR-002, FR-008, FR-010, FR-011 y FR-036). Si la base estaba en uso y la versión nueva sale
+  sin hallazgos, pasa a estar en uso, como con FR-015 (entrevista del 07/10).
+- **FR-041**: El chat MUST cambiar solo el contenido y la dirección de foto. No cambia fechas,
+  horas, sedes, diseño, foto ni los datos de FR-039. Si la petición pide algo que el flyer no
+  permite, el agente MUST explicar por qué y no crear ninguna versión. Si el mensaje no pide un
+  cambio, responde sin crear versión.
+- **FR-042**: La conversación MUST quedar guardada por campaña: cada mensaje con su fecha, quién lo
+  escribió (la persona o el agente) y la versión que creó, si creó una. Si la IA no está
+  disponible, el chat MUST decirlo y ofrecer corregir a mano (FR-016), sin perder el mensaje. En
+  una campaña archivada el chat se lee, pero no se escribe (FR-035).
+
 **Costo, auditoría y acceso**
 
 - **FR-031**: Cada uso de IA, de texto o de imagen, MUST quedar registrado con su campaña, su tipo,
-  su fecha y su costo. Un costo desconocido MUST registrarse como desconocido, nunca como cero. Una
+  su fecha y su costo: también cada una de las tres llamadas de una generación y cada mensaje del
+  chat que llegó a la IA. Un costo desconocido MUST registrarse como desconocido, nunca como cero. Una
   llamada que llegó a la IA y no dio un texto válido, porque se agotó el tiempo, falló a medias o
   no cumplió los límites, también es un uso; solo no lo es cuando ni siquiera se pudo conectar
   (análisis del 06/10).
 - **FR-032**: La campaña MUST mostrar el costo de IA de sus flyers: la suma de lo conocido y
   cuántos usos no tienen costo.
-- **FR-033**: Cada operación sobre el flyer —generar, corregir, valorar, poner en uso, subir foto,
-  pedir o quitar fondo, descartar un hallazgo— MUST dejar rastro en la auditoría. Repetir la misma
+- **FR-033**: Cada operación sobre el flyer —generar, corregir, pedir un cambio por chat, valorar,
+  poner en uso, subir foto, pedir o quitar fondo, escribir los datos de FR-039, descartar un
+  hallazgo— MUST dejar rastro en la auditoría. Repetir la misma
   petición MUST NOT duplicar el resultado.
 - **FR-034**: Al flyer MUST acceder el mismo equipo que hoy gestiona campañas con la clave del
   panel. No hay roles nuevos.
@@ -377,10 +527,14 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
 
 ### Key Entities
 
-- **Flyer de campaña**: el conjunto de versiones de una campaña. Sabe qué versión está en uso y qué
-  días de la campaña anuncia.
-- **Versión de flyer**: ángulo, contenido, dirección de foto, origen (IA o persona), valoración
-  («sirve» o «no sirve» y motivo), hallazgos y fecha. Es inmutable.
+- **Flyer de campaña**: el conjunto de versiones de una campaña. Sabe qué versión está en uso, qué
+  días de la campaña anuncia y, si se escribieron, el rol de quien da la sesión, los cupos y la
+  modalidad (FR-039).
+- **Versión de flyer**: ángulo, diseño, contenido, dirección de foto, origen (IA de una generación,
+  IA del chat o persona), valoración («sirve» o «no sirve» y motivo), hallazgos y fecha. Es
+  inmutable.
+- **Mensaje del chat**: campaña, quién lo escribió (la persona o el agente), texto, fecha, la
+  versión sobre la que se pidió y la versión que creó, si creó una.
 - **Hallazgo**: una diferencia entre el contenido y los datos de la campaña. Está abierto,
   corregido o descartado con un motivo.
 - **Foto de marca**: el archivo que sube la persona, con su tipo, su tamaño y su encuadre.
@@ -413,13 +567,23 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   en el historial.
 - **SC-010**: El 100 % de los flyers respetan los límites de cada campo y ninguno lleva en la
   imagen un número de teléfono, un QR, un enlace, un correo ni un @usuario.
+- **SC-011**: El 100 % de las generaciones que llegan a la IA dejan tres versiones, con tres
+  ángulos y tres diseños distintos, o avisan de cuál faltó.
+- **SC-012**: En una muestra de al menos 20 cambios pedidos por chat, el 100 % de las versiones
+  creadas conservan el ángulo y el diseño de su base y cumplen FR-002 y FR-029, y al menos 8 de cada
+  10 aplican el cambio pedido, según la persona que lo pidió.
 
 ## Assumptions
 
 - Hay **un flyer por campaña**, con sus versiones. No hace falta uno por variante: las variantes son
   landings, y el flyer anuncia la campaña.
-- La identidad visual del flyer es la de RENASER y es fija en esta versión: fondo casi negro y
-  acento verde, como en sus landings. Cambiarla por campaña queda fuera.
+- La identidad visual del flyer es fija: los tres diseños de FR-038 son los mismos para todas las
+  campañas. El editorial es el de RENASER, con fondo casi negro y acento verde, como sus landings.
+  Elegir colores por campaña queda fuera.
+- Generar cuesta tres llamadas a la IA por clic, una por versión (entrevista del 07/10). Cada
+  cambio pedido por chat cuesta una llamada más.
+- El rol de quien da la sesión, los cupos y la modalidad no existen hoy en el CRM: se escriben en el
+  flyer, como el nombre de quien da la sesión.
 - El CRM no tiene hoy un campo para el nombre de quien da la sesión. Si el flyer lo muestra, se
   escribe en el flyer.
 - El nombre y la firma de la marca se configuran una sola vez, para RENASER.
@@ -434,4 +598,5 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   composición y sus decisiones de diseño. No hay sincronización con UHGO.
 - Quedan fuera: publicar en Instagram o Meta, video, editar el diseño arrastrando elementos, varias
   organizaciones, sincronizar con UHGO, generar la cara de una persona, cambiar la identidad visual
-  por campaña y preparar el flyer para imprenta.
+  por campaña, cambiar el diseño, la foto o los datos desde el chat, y preparar el flyer para
+  imprenta.
