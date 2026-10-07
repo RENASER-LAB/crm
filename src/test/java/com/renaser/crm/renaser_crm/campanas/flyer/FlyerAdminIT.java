@@ -571,7 +571,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
     // ---- T045: campaña archivada (FR-035)
 
     @Test
-    @DisplayName("archivada: las 11 rutas de escritura dan 409; leer, ver la foto y registrar una descarga siguen funcionando")
+    @DisplayName("archivada: las 13 rutas de escritura dan 409; leer, ver la foto y registrar una descarga siguen funcionando")
     void archivadaEnTodasLasRutas() throws Exception {
         VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
                 CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
@@ -605,7 +605,10 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                 put(url(campana) + "/foto/foco").contentType(json).content("{\"foco\":\"DERECHA\"}"),
                 post(url(campana) + "/fondo").contentType(json)
                         .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"escena\":\"Un pasillo con luz cálida\"}"),
-                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(url(campana) + "/fondo"));
+                org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(url(campana) + "/fondo"),
+                post(url(campana) + "/chat").contentType(json).content("{\"idPeticion\":\"" + UUID.randomUUID()
+                        + "\",\"versionId\":\"" + v1.getId() + "\",\"mensaje\":\"Más corto\"}"));
+        org.assertj.core.api.Assertions.assertThat(escrituras).hasSize(13);
         for (var escritura : escrituras) {
             var r = mvc.perform(escritura).andReturn();
             org.assertj.core.api.Assertions.assertThat(r.getResponse().getStatus())
@@ -620,6 +623,65 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         mvc.perform(post(url(campana) + "/descargas").contentType(json)
                         .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"versionId\":\"" + v1.getId() + "\",\"formato\":\"HISTORIA\"}"))
                 .andExpect(status().isNoContent());
+    }
+
+    // ---- T065: el chat con el agente
+
+    private org.springframework.test.web.servlet.ResultActions chatear(UUID peticion, UUID versionId, String mensaje)
+            throws Exception {
+        return mvc.perform(post(url(campana) + "/chat").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"idPeticion\":\"" + peticion + "\",\"versionId\":\"" + versionId + "\",\"mensaje\":\""
+                        + mensaje + "\",\"actor\":\"Andy\"}"));
+    }
+
+    @Test
+    @DisplayName("chat: 201 con la pareja y la versión nueva (con el falso); repetir, 200; la conversación en orden")
+    void chat() throws Exception {
+        VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.CASO,
+                VersionFlyer.Diseno.CLARO, CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        UUID peticion = UUID.randomUUID();
+
+        chatear(peticion, v1.getId(), "Hazlo más directo").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mensajes.length()").value(2))
+                .andExpect(jsonPath("$.mensajes[0].autor").value("PERSONA"))
+                .andExpect(jsonPath("$.mensajes[0].texto").value("Hazlo más directo"))
+                .andExpect(jsonPath("$.mensajes[0].actor").value("Andy"))
+                .andExpect(jsonPath("$.mensajes[0].versionBaseNumero").value(1))
+                .andExpect(jsonPath("$.mensajes[1].autor").value("AGENTE"))
+                .andExpect(jsonPath("$.mensajes[1].tipo").value("CAMBIO"))
+                .andExpect(jsonPath("$.mensajes[1].versionCreadaNumero").value(2))
+                .andExpect(jsonPath("$.version.numero").value(2))
+                .andExpect(jsonPath("$.version.desdeChat").value(true))
+                .andExpect(jsonPath("$.version.diseno").value("CLARO"))
+                .andExpect(jsonPath("$.version.angulo").value("CASO"))
+                .andExpect(jsonPath("$.version.contenido.titular").value("Tu tiempo también cuenta"))
+                .andExpect(jsonPath("$.enUso").value(false));
+
+        chatear(peticion, v1.getId(), "Hazlo más directo").andExpect(status().isOk())
+                .andExpect(jsonPath("$.version.numero").value(2));
+
+        chatear(UUID.randomUUID(), v1.getId(), "Pon la fecha").andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mensajes[1].tipo").value("NO_PERMITIDO"))
+                .andExpect(jsonPath("$.version").doesNotExist());
+
+        mvc.perform(get(url(campana) + "/chat")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(4))
+                .andExpect(jsonPath("$[0].texto").value("Hazlo más directo"))
+                .andExpect(jsonPath("$[1].tipo").value("CAMBIO"))
+                .andExpect(jsonPath("$[2].texto").value("Pon la fecha"))
+                .andExpect(jsonPath("$[3].tipo").value("NO_PERMITIDO"));
+        assertThat(auditadas("FLYER_CHAT")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("chat: 422 con un mensaje vacío, 404 con una versión ajena o una campaña que no existe")
+    void chatErrores() throws Exception {
+        VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        chatear(UUID.randomUUID(), v1.getId(), " ").andExpect(status().isUnprocessableContent());
+        chatear(UUID.randomUUID(), UUID.randomUUID(), "Más corto").andExpect(status().isNotFound());
+        mvc.perform(get(url(UUID.randomUUID()) + "/chat")).andExpect(status().isNotFound());
+        mvc.perform(get(url(campana) + "/chat")).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(0));
     }
 
     // ---- T057: los datos del dorado, el programa y el aviso de datos cambiados

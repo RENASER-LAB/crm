@@ -11,6 +11,7 @@ import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIa;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIaRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
@@ -170,6 +171,28 @@ public class ConsultaFlyer {
                 flyer != null && flyer.getUltimaDescargaHuella() != null
                         && !flyer.getUltimaDescargaHuella().equals(DatosDelFlyer.huellaDeLaImagen(d, flyer)),
                 new Costo(usos.costoConocido(campanaId), UsoIa.MONEDA, usos.countByCampanaIdAndCostoIsNull(campanaId)));
+    }
+
+    /**
+     * Un mensaje del chat (contrato {@code MensajeFlyer}, T065), con el número de la versión que se
+     * veía y, si hubo cambio, el de la que creó.
+     */
+    public record MensajeVista(UUID id, MensajeFlyer.Autor autor, String texto, MensajeFlyer.Tipo tipo,
+                               UUID versionBaseId, Integer versionBaseNumero, UUID versionCreadaId,
+                               Integer versionCreadaNumero, String actor, Instant creadoEn) {
+    }
+
+    /** Los mensajes, en el orden dado, con los números de sus versiones. */
+    @Transactional(readOnly = true)
+    public List<MensajeVista> mensajes(UUID campanaId, List<MensajeFlyer> lista) {
+        Map<UUID, Integer> numeros = versiones.findByCampanaIdOrderByNumeroDesc(campanaId).stream()
+                .collect(Collectors.toMap(VersionFlyer::getId, VersionFlyer::getNumero));
+        return lista.stream()
+                .map(m -> new MensajeVista(m.getId(), m.getAutor(), m.getTexto(), m.getTipo(), m.getVersionBaseId(),
+                        numeros.get(m.getVersionBaseId()), m.getVersionCreadaId(),
+                        m.getVersionCreadaId() == null ? null : numeros.get(m.getVersionCreadaId()), m.getActor(),
+                        m.getCreadoEn()))
+                .toList();
     }
 
     /** Una versión entera, con sus hallazgos (los bloqueantes primero) y lo que costó. */

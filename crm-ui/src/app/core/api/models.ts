@@ -30,6 +30,7 @@ export type { Indicador } from './models/indicador';
 export type { IntakeRequest } from './models/intake-request';
 export type { IntakeResponse } from './models/intake-response';
 export type { Lugar } from './models/lugar';
+export type { MensajeFlyer } from './models/mensaje-flyer';
 export type { Metricas } from './models/metricas';
 export type { Modalidad } from './models/modalidad';
 export type { NoDisponible } from './models/no-disponible';

@@ -35,6 +35,7 @@ export type { Indicador } from './models/indicador';
 export type { IntakeRequest } from './models/intake-request';
 export type { IntakeResponse } from './models/intake-response';
 export type { Lugar } from './models/lugar';
+export type { MensajeFlyer } from './models/mensaje-flyer';
 export type { Metricas } from './models/metricas';
 export type { Modalidad } from './models/modalidad';
 export type { NoDisponible } from './models/no-disponible';
@@ -150,6 +151,10 @@ export type { ApiAdminCampanasCampanaIdFlyerPonentePut$Params as ApiAdminCampana
 export { apiAdminCampanasCampanaIdFlyerPonentePut as apiAdminCampanasCampanaIdFlyerPonentePut } from './fn/operations/api-admin-campanas-campana-id-flyer-ponente-put';
 export type { ApiAdminCampanasCampanaIdFlyerDetallesPut$Params as ApiAdminCampanasCampanaIdFlyerDetallesPut$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-detalles-put';
 export { apiAdminCampanasCampanaIdFlyerDetallesPut as apiAdminCampanasCampanaIdFlyerDetallesPut } from './fn/operations/api-admin-campanas-campana-id-flyer-detalles-put';
+export type { ApiAdminCampanasCampanaIdFlyerChatGet$Params as ApiAdminCampanasCampanaIdFlyerChatGet$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-chat-get';
+export { apiAdminCampanasCampanaIdFlyerChatGet as apiAdminCampanasCampanaIdFlyerChatGet } from './fn/operations/api-admin-campanas-campana-id-flyer-chat-get';
+export type { ApiAdminCampanasCampanaIdFlyerChatPost$Params as ApiAdminCampanasCampanaIdFlyerChatPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-chat-post';
+export { apiAdminCampanasCampanaIdFlyerChatPost as apiAdminCampanasCampanaIdFlyerChatPost } from './fn/operations/api-admin-campanas-campana-id-flyer-chat-post';
 export type { ApiAdminCampanasCampanaIdFlyerFotoGet$Png$Params as ApiAdminCampanasCampanaIdFlyerFotoGet$Png$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-foto-get-png';
 export { apiAdminCampanasCampanaIdFlyerFotoGet$Png as apiAdminCampanasCampanaIdFlyerFotoGet$Png } from './fn/operations/api-admin-campanas-campana-id-flyer-foto-get-png';
 export type { ApiAdminCampanasCampanaIdFlyerFotoGet$Jpeg$Params as ApiAdminCampanasCampanaIdFlyerFotoGet$Jpeg$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-foto-get-jpeg';

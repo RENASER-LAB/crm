@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 57 de 69**: T001–T046, T055–T064 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 58 de 69**: T001–T046, T055–T065 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1244,7 +1244,7 @@ sección 8 de [quickstart.md](quickstart.md).
     El uso va nulo, así que el costo sale «desconocido».
   - **`FlyersConfig`** elige uno u otro con `renaser.agente.modo`. El tiempo es el del redactor: 45 s en el agente y 50 s aquí (`redaccion-timeout-ms`).
   - **Pruebas:** `CorrectorFlyerTest` (14), con `MockRestServiceServer` para el cliente y el falso aparte. `./mvnw verify` pasa 984, con 0 fallos y las 38 de Postgres saltadas. El backend local arranca con los dos beans.
-- [ ] T065 [US7] `GET` y `POST .../flyer/chat` (FR-040 a FR-042, R17), con la lógica en `J/campanas/flyer/aplicacion/ChatFlyer.java`:
+- [X] T065 [US7] `GET` y `POST .../flyer/chat` (FR-040 a FR-042, R17), con la lógica en `J/campanas/flyer/aplicacion/ChatFlyer.java`:
   1. si ya hay un mensaje con ese `idPeticion`, devuelve lo guardado sin llamar a nadie. El mensaje tiene «De 1 a 500 caracteres» y su actor;
   2. llama a `CorrectorFlyer` con la versión que se ve;
   3. si hay un `CAMBIO`, lo comprueba con `ContenidoFlyer` y lo revisa con `RevisionFlyer`;
@@ -1256,6 +1256,31 @@ sección 8 de [quickstart.md](quickstart.md).
   5. si la base estaba en uso y la nueva sale sin hallazgos, la pone en uso.
 
   Sin agente: 503 y no se guarda nada. Archivada: 409. Contrato fusionado en el mismo cambio. Casos en `T/campanas/flyer/ChatFlyerIT.java` y `T/campanas/flyer/FlyerAdminIT.java`: cambio, cambio sobre la versión en uso, `NO_PERMITIDO`, `RESPUESTA`, cambio con una fecha que da hallazgo, repetir, 503, 422 y archivada. Depende de T055 y T064.
+
+  **Hecho el 07/10.** Sin entrevista: todo venía de R17.
+  - **`ChatFlyer.enviar`, en orden:**
+    1. con un `idPeticion` repetido, devuelve la pareja guardada sin llamar a nadie;
+    2. comprueba el mensaje con las reglas de `MensajeFlyer` (422) y firma con el actor, o «consola»;
+    3. con la campaña archivada, 409; con una versión ajena, 404;
+    4. llama a `CorrectorFlyer` fuera de cualquier transacción, con la versión que se ve, sus días, `evento.info`, la marca y el techo del titular;
+    5. un `CAMBIO` se comprueba con `ContenidoFlyer`;
+    6. en una sola transacción guarda el mensaje de la persona y, si hubo cambio, la versión `delChat` (origen IA, `desde_chat`, el ángulo y el diseño de la base, el `idPeticion` del mensaje y sin `version_base_id`) con su revisión. Después, la respuesta del agente con la versión creada, el uso `TEXTO_FLYER` y la auditoría `FLYER_CHAT`, sobre la campaña y con «sobre vN · TIPO · vM · en uso»;
+    7. si la base estaba en uso y la nueva salió sin hallazgos, la reemplaza.
+  - **Sin respuesta del agente** (o con un `CAMBIO` que no cumple FR-002), 503 y no se guarda ningún mensaje ni versión. Si la llamada llegó al agente, su uso sí se registra, con costo desconocido si no lo informó: FR-031 pide registrar cada mensaje del chat que llegó a la IA. R17 habla de no guardar los mensajes.
+  - **Si el mismo envío llega dos veces a la vez**, gana el primero.
+  - **Las rutas:** `GET .../flyer/chat` (la conversación) y `POST .../flyer/chat` (201 o 200, con `mensajes`, `version` y `enUso`). `ConsultaFlyer.mensajes` añade los números de la versión base y de la creada.
+  - **`Acciones.FLYER_CHAT`** es nueva. El contrato está fusionado (la ruta y `MensajeFlyer`) y el cliente de la consola, regenerado.
+  - **Pruebas:**
+    - `ChatFlyerIT` (7), con el corrector simulado: cambio, cambio sobre la versión en uso, cambio con una fecha que da hallazgo y no reemplaza, `NO_PERMITIDO` y `RESPUESTA`, repetir, 503 (con y sin llamada, y un cambio que no cumple) y 422, 404 y archivada sin llamar;
+    - `FlyerAdminIT` (26), con el falso: las rutas y la conversación en orden, los errores y el chat entre las 13 escrituras que dan 409 en una campaña archivada.
+
+    `./mvnw verify` pasa 993, con 0 fallos y las 38 de Postgres saltadas.
+  - **Comprobado contra el servidor local**, con el falso, sobre la v24 de la campaña de prueba:
+    - el cambio dio 201 con la v25 en retrato, desde el chat y sin tocar la v4 en uso;
+    - repetir dio 200;
+    - «Pon la fecha» dio `NO_PERMITIDO` sin versión;
+    - el mensaje vacío dio 422;
+    - la conversación quedó con sus 4 mensajes en orden.
 - [ ] T066 [US7] `UI/chat-flyer.ts` (`app-chat-flyer`), integrado en `UI/panel-flyer.ts` bajo la versión abierta (R18):
   - «Sobre la vN · ángulo», la conversación con su hora y «Abrir vN» en las respuestas que crearon una;
   - el campo de hasta 500 caracteres con su contador, y el botón desactivado mientras el agente trabaja;
