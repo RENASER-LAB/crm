@@ -650,6 +650,39 @@ describe('PanelFlyer', () => {
     expect(imagen?.getAttribute('href')).toMatch(/^data:image\/jpeg;base64,/);
     expect(imagen?.getAttribute('preserveAspectRatio')).toBe('xMaxYMid slice');
   });
+
+  // ---- T044: el fondo
+
+  it('sin foto, el fondo entra en la vista previa, centrado', async () => {
+    await pintar(vista({ foto: null, fondo: { escena: 'Una sala con luz de tarde' } }));
+    http.expectOne(`${BASE}/fondo`).flush(new Blob(['png'], { type: 'image/png' }));
+    // El blob pasa a `data:` con un FileReader, que necesita unas vueltas.
+    for (let i = 0; i < 4; i++) {
+      await asentar();
+    }
+    const imagen = el().querySelector('.lienzo svg image');
+    expect(imagen?.getAttribute('href')).toMatch(/^data:image\/png;base64,/);
+    expect(imagen?.getAttribute('preserveAspectRatio')).toBe('xMidYMid slice');
+    expect(texto()).toContain('Foto, fondo, días y ponente');
+  });
+
+  it('con foto y fondo, manda la foto: el fondo ni se pide (FR-021)', async () => {
+    await pintar(
+      vista({
+        foto: { tipo: 'image/jpeg', foco: 'IZQUIERDA', bytes: 1000 },
+        fondo: { escena: 'Una sala con luz de tarde' },
+        fondosDisponibles: true,
+      }),
+    );
+    http.expectOne(`${BASE}/foto`).flush(new Blob(['jpeg'], { type: 'image/jpeg' }));
+    await asentar();
+    await asentar();
+    http.expectNone(`${BASE}/fondo`);
+    expect(el().querySelector('.lienzo svg image')?.getAttribute('href')).toMatch(
+      /^data:image\/jpeg;base64,/,
+    );
+    expect(texto()).toContain('Hay foto: el flyer usa la foto');
+  });
 });
 
 describe('para la plantilla', () => {

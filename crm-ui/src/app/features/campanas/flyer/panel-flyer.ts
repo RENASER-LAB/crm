@@ -26,6 +26,7 @@ import {
 import { EditorContenido } from './editor-contenido';
 import { SinLetras } from './exportar-png';
 import { FlyerService, nuevaPeticion } from './flyer.service';
+import { FondoFlyer } from './fondo-flyer';
 import { FotoFlyer } from './foto-flyer';
 import { HallazgosFlyer } from './hallazgos-flyer';
 import { HistorialFlyer } from './historial-flyer';
@@ -59,6 +60,8 @@ import {
  * - El editor a mano (T041): «Corregir a mano» en cada versión y «Escribir a mano» junto a «Generar»
  *   y en el aviso de cuando la IA no responde. Mientras se escribe, la vista previa sigue al texto
  *   (entrevista de T041), y generar y el historial quedan en pausa (`inert`).
+ * - El fondo con IA (T044), que solo se usa sin foto: la foto siempre manda (FR-021). El fondo va
+ *   centrado, porque no tiene encuadre.
  *
  * El SVG se pinta en línea y no como `<img>`: dentro de una imagen, el SVG no alcanza las fuentes
  * de la página y el titular saldría con otra letra. Es seguro porque la plantilla escapa todo el
@@ -73,6 +76,7 @@ import {
     HistorialFlyer,
     EditorContenido,
     FotoFlyer,
+    FondoFlyer,
     AjustesFlyer,
   ],
   template: `
@@ -321,13 +325,23 @@ import {
       }
 
       <section class="card seccion" aria-labelledby="t-ajustes">
-        <h2 id="t-ajustes">Foto, días y ponente</h2>
+        <h2 id="t-ajustes">Foto, fondo, días y ponente</h2>
         <app-foto-flyer
           [campanaId]="campanaId"
           [foto]="v.foto ?? null"
           [archivada]="!!v.archivada"
           (cambio)="vista.set($event)"
           (imagen)="foto.set($event)"
+        />
+        <app-fondo-flyer
+          [campanaId]="campanaId"
+          [fondo]="v.fondo ?? null"
+          [hayFoto]="!!v.foto"
+          [disponible]="!!v.fondosDisponibles"
+          [archivada]="!!v.archivada"
+          [descripcion]="mostrada()?.fotoIdeal ?? null"
+          (cambio)="vista.set($event)"
+          (imagen)="fondo.set($event)"
         />
         <app-ajustes-flyer
           [campanaId]="campanaId"
@@ -473,6 +487,8 @@ export class PanelFlyer {
   protected readonly formato = signal<FormatoFlyer>('vertical');
   /** La foto en `data:`, de `app-foto-flyer`. */
   protected readonly foto = signal<string | null>(null);
+  /** El fondo en `data:`, de `app-fondo-flyer`; solo se usa sin foto. */
+  protected readonly fondo = signal<string | null>(null);
   protected readonly descargando = signal(false);
   protected readonly avisoDescarga = signal<Aviso | null>(null);
   protected readonly cargando = signal(true);
@@ -718,8 +734,9 @@ export class PanelFlyer {
     return armarFlyer(
       contenidoParaPlantilla(contenido, v.datos),
       marcaParaPlantilla(v),
-      v.foto ? this.foto() : null,
-      focoDePlantilla(v.foto?.foco),
+      // La foto real siempre manda sobre el fondo sintético (FR-021).
+      v.foto ? this.foto() : v.fondo ? this.fondo() : null,
+      v.foto ? focoDePlantilla(v.foto.foco) : 'centro',
       formato,
     );
   }

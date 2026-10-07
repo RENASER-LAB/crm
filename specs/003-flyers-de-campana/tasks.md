@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 44 de 54**: T001–T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 45 de 54**: T001–T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -843,13 +843,48 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
   - Pruebas:
     - `T/campanas/flyer/FondoFlyerIT.java`, con 9 casos y el generador simulado: pedir, idempotente, en curso, apagado, falla, sin conexión o sin imagen, escena, quitar y archivada.
     - 1 caso de rutas en `FlyerAdminIT`, que suma 21, con el fondo apagado como en producción.
-- [ ] T044 [US5] Añadir a `UI/foto-flyer.ts` la sección del fondo: la descripción viene rellenada con `fotoIdeal`, hay un aviso cuando `fondosDisponibles` es falso y se puede quitar el fondo. Lo decidido en T043:
+- [X] T044 [US5] Añadir a `UI/foto-flyer.ts` la sección del fondo: la descripción viene rellenada con `fotoIdeal`, hay un aviso cuando `fondosDisponibles` es falso y se puede quitar el fondo. Lo decidido en T043:
   - la descripción, de 10 a 500 caracteres, con su contador;
   - un `idPeticion` por clic, y el botón desactivado mientras se genera, que puede tardar;
   - el 409 «ya se está generando» y el 503 con su `motivo`, con un aviso visible;
   - la imagen se lee de `GET .../flyer/fondo`.
 
   En `UI/panel-flyer.ts`, la foto tiene prioridad sobre el fondo. Actualizar las pruebas de los dos. Depende de T043.
+
+  **Hecho el 07/10**. Entrevista:
+  - **con foto no se puede pedir fondo**: la foto siempre manda (FR-021) y hoy no hay forma de quitarla, así que un fondo nunca se vería. Si quedó uno de antes, se puede quitar;
+  - **pedirlo se confirma en la misma fila**, porque es una llamada de pago. La confirmación dice que tiene costo y que queda en el costo de IA de la campaña, sin dar un monto que no se conoce de antemano.
+  - **Cambio sobre el texto de la tarea:** la sección va en su propio componente, `UI/fondo-flyer.ts` (`app-fondo-flyer`), y no dentro de `foto-flyer.ts`, que ya tenía 340 líneas. Es lo mismo que se hizo con `ajustes-flyer.ts` y `descarga.ts`. En la pantalla va bajo la foto, en la sección «Foto, fondo, días y ponente».
+  - **La descripción:**
+    - viene de la dirección de foto (`fotoIdeal`) de la versión que se ve, hasta que se toca;
+    - tiene un contador de 10 a 500 caracteres. Fuera de rango avisa sin impedir pedir, como el editor (T041), y el servidor responde 422 antes de llamar, sin costo.
+  - **Pedir el fondo:**
+    - «Generar el fondo» o «Generar otro fondo», y después «Sí, generar el fondo»;
+    - mientras tanto, el botón queda desactivado y dice «puede tardar un minuto»;
+    - el `idPeticion` se reutiliza si se reintenta la misma escena tras un fallo, y es nuevo en cualquier otro caso.
+  - **Avisos:**
+    - el 503 trae su `motivo`: «No se pudo generar el fondo: … El resto del flyer funciona igual.» (`avisoDeFondo`);
+    - el 409 «ya se está generando» y el 422 salen con su detalle;
+    - sin conexión, se dice.
+  - **Sin el servicio configurado** (`fondosDisponibles` falso), lo dice y no ofrece generar (FR-022).
+  - **La imagen** se lee de `GET .../flyer/fondo`, pasa a `data:` y sale por `imagen`. Con foto ni se pide.
+  - **Quitar el fondo:** `DELETE` y se recarga el flyer, que vuelve a texto completo.
+  - **Campaña archivada:** el fondo se ve, pero no se pide ni se quita.
+  - **`UI/panel-flyer.ts`:** compone con la foto si la hay; si no, con el fondo, centrado (no tiene encuadre); y si no hay ninguno, a texto completo.
+  - **Pruebas:**
+    - `UI/fondo-flyer.spec.ts`, con 9 casos;
+    - 2 casos nuevos en `UI/panel-flyer.spec.ts`, que suma 29: sin foto entra el fondo, centrado; con foto manda la foto y el fondo ni se pide.
+
+    La consola pasa 708 pruebas. No hubo cambios en el backend.
+  - **Comprobado en el navegador**, en la consola local, con el generador falso (sin llamadas ni costo):
+    1. Con foto, la sección solo lo explica.
+    2. Se quitaron un momento los datos de la foto en la base local, con un respaldo antes.
+    3. La descripción vino de la v4.
+    4. Pedir el fondo mostró la confirmación y, al confirmar, respondió 201. El fondo apareció en la miniatura y en la vista previa, centrado.
+    5. La línea de costo sumó un uso con costo desconocido: el generador falso no informa uso.
+    6. Quitarlo devolvió el flyer a texto completo.
+
+    Al terminar, la foto quedó igual que en el respaldo, y `launch.json` y el backend volvieron a su estado, con el fondo apagado. Quedan en la base local el uso de IA de esa prueba y su imagen en el almacén, que quitar el fondo no borra por diseño (T043).
 
 **Checkpoint**: las cinco historias funcionan cada una por su lado.
 
