@@ -1,13 +1,15 @@
 /* El iframe del editor visual: escala (celular 390 px, escritorio 1280 px), resaltado y selección,
    edición de textos en el lugar, vista en vivo de los ajustes y de las fotos cambiadas. */
 import { E, cambiar, css, nuevoId } from './estado.js';
-import { bloqueoDe, tipoDe, NOMBRE_TIPO, textoEn, textosIguales, pistaDe, imgDe } from './dom.js';
+import { bloqueoDe, tipoDe, NOMBRE_TIPO, textoEn, textosIguales, pistaDe, imgDe, elementoConFormato, htmlLimpio, textoPlano } from './dom.js';
 import { urlFoto, urlVista } from './api.js';
 
 const ANCHO = { celular: 390, escritorio: 1280 };
 /** Los nodos de texto y las fotos tocados en la página cargada: id del cambio → nodo y cómo estaba. */
 const nodos = new Map();
 const fotos = new Map();
+/** Los elementos editados con formato: id del cambio → elemento, su HTML y su texto originales. */
+const conFormato = new Map();
 let iframe = null, lienzo = null, cajaHover = null, cajaSel = null, raf = 0, hover = null;
 let al = {};
 
@@ -54,13 +56,14 @@ export function escalar() {
 function alCargar() {
   const d = doc();
   if (!d?.documentElement) return;
-  nodos.clear(); fotos.clear(); E.editando = null;
+  nodos.clear(); fotos.clear(); conFormato.clear(); E.editando = null;
   E.pagina = d.documentElement.dataset.rnPagina || E.paginaId;
   // Estilo del editor dentro de la página, y los ajustes en vivo en lugar de los del build.
   d.getElementById('rn-ajustes')?.remove();
   const base = d.createElement('style');
   base.id = 'rn-editor-base';
-  base.textContent = `[data-rn-editando]{outline:2px solid #6AA4FF;outline-offset:3px;border-radius:2px;background:rgba(106,164,255,.14);cursor:text;-webkit-user-modify:read-write-plaintext-only}
+  base.textContent = `[data-rn-editando]{outline:2px solid #6AA4FF;outline-offset:3px;border-radius:2px;background:rgba(106,164,255,.14);cursor:text}
+    [data-rn-editando="texto"]{-webkit-user-modify:read-write-plaintext-only}
     html{cursor:default}a,button,[role="button"],summary,label{cursor:default!important}`;
   const vivo = d.createElement('style');
   vivo.id = 'rn-ajustes-editor';
@@ -124,10 +127,16 @@ function alDobleClic(ev) {
 }
 
 /* ---------- edición de textos en el lugar ---------- */
-/** Empieza a editar un nodo de texto. Devuelve false si está bloqueado. */
+/**
+ * Empieza a editar un nodo de texto. Si su elemento está escrito directo en la plantilla, se edita el
+ * elemento entero con negrita y saltos de línea; si no, solo ese texto, sin formato. Devuelve false si
+ * está bloqueado.
+ */
 export function editarTexto(nodo) {
   const d = doc();
   if (!nodo || !d || E.editando) return false;
+  const rico = elementoConFormato(nodo, E.formato);
+  if (rico) return editarConFormato(rico);
   const el = nodo.parentElement;
   const b = bloqueoDe(el);
   if (b) { al.bloqueado?.(b); return false; }
@@ -135,7 +144,7 @@ export function editarTexto(nodo) {
   const lead = nodo.data.match(/^\s*/)[0], trail = nodo.data.slice(lead.length).match(/\s*$/)[0];
   const actual = nodo.data.slice(lead.length, nodo.data.length - trail.length);
   const span = d.createElement('span');
-  span.setAttribute('data-rn-editando', '');
+  span.setAttribute('data-rn-editando', 'texto');
   try { span.contentEditable = 'plaintext-only'; } catch { span.contentEditable = 'true'; }
   if (span.contentEditable !== 'plaintext-only') span.contentEditable = 'true';
   span.spellcheck = true;
@@ -167,9 +176,14 @@ function cerrarEdicion(texto) {
   ed.izq.remove(); ed.der.remove();
   ed.span.replaceWith(ed.nodo);
 }
-export function cancelarTexto() { if (E.editando) cerrarEdicion(E.editando.actual); }
+export function cancelarTexto() {
+  const ed = E.editando; if (!ed) return;
+  if (ed.formato) { cerrarFormato(); ed.el.innerHTML = ed.htmlAntes; return; }
+  cerrarEdicion(ed.actual);
+}
 export function confirmarTexto() {
   const ed = E.editando; if (!ed) return;
+  if (ed.formato) return confirmarFormato();
   const nuevo = (ed.span.textContent ?? '').replace(/\s+/g, ' ').trim();
   if (!nuevo) { cerrarEdicion(ed.actual); al.aviso?.('El texto no puede quedar vacío. Si quieres quitarlo, oculta el elemento.'); return; }
   if (nuevo.length > 2000) { cerrarEdicion(ed.actual); al.aviso?.('Ese texto es demasiado largo (máx. 2000 caracteres).'); return; }
@@ -184,6 +198,77 @@ export function confirmarTexto() {
     const rec = { id, antes, despues: nuevo, pista: pistaDe(ed.nodo.parentElement) };
     if (i >= 0) E.textos[i] = { ...E.textos[i], despues: nuevo }; else E.textos.push(rec);
   });
+}
+
+/* ---------- textos con formato (negrita y saltos de línea) ---------- */
+function editarConFormato(el) {
+  const d = doc();
+  const b = bloqueoDe(el);
+  if (b) { al.bloqueado?.(b); return false; }
+  const ctl = new AbortController(), on = { signal: ctl.signal };
+  E.editando = { formato: true, el, span: el, htmlAntes: el.innerHTML, ctl };
+  el.setAttribute('data-rn-editando', 'formato');
+  el.contentEditable = 'true';
+  el.spellcheck = true;
+  el.addEventListener('keydown', ev => {
+    const mod = ev.ctrlKey || ev.metaKey, k = ev.key.toLowerCase();
+    if (ev.key === 'Enter' && ev.shiftKey) { ev.preventDefault(); if (!d.execCommand('insertLineBreak')) d.execCommand('insertHTML', false, '<br>'); }
+    else if (ev.key === 'Enter') { ev.preventDefault(); confirmarTexto(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); cancelarTexto(); }
+    else if (mod && k === 'b') { ev.preventDefault(); d.execCommand('bold'); }
+    else if (mod && (k === 'i' || k === 'u')) ev.preventDefault(); // solo negrita
+    ev.stopPropagation();
+  }, on);
+  el.addEventListener('paste', ev => {
+    ev.preventDefault();
+    d.execCommand('insertText', false, (ev.clipboardData?.getData('text/plain') ?? '').replace(/\s+/g, ' '));
+  }, on);
+  el.addEventListener('blur', () => setTimeout(() => { if (E.editando?.el === el && d.activeElement !== el) confirmarTexto(); }, 0), on);
+  el.focus();
+  const rango = d.createRange(); rango.selectNodeContents(el);
+  const s = d.getSelection(); s.removeAllRanges(); s.addRange(rango);
+  al.seleccionar?.(el);
+  return true;
+}
+function cerrarFormato() {
+  const ed = E.editando; if (!ed) return;
+  E.editando = null;
+  ed.ctl.abort();
+  ed.el.removeAttribute('contenteditable');
+  ed.el.removeAttribute('data-rn-editando');
+  ed.el.removeAttribute('spellcheck');
+}
+function confirmarFormato() {
+  const ed = E.editando, el = ed.el;
+  const html = htmlLimpio(el), texto = textoPlano(el);
+  cerrarFormato();
+  if (!texto) { el.innerHTML = ed.htmlAntes; al.aviso?.('El texto no puede quedar vacío. Si quieres quitarlo, oculta el elemento.'); return; }
+  if (texto.length > 2000) { el.innerHTML = ed.htmlAntes; al.aviso?.('Ese texto es demasiado largo (máx. 2000 caracteres).'); return; }
+  let id = [...conFormato].find(([, v]) => v.el === el)?.[0];
+  // Cómo estaba al cargar la página (no al empezar esta edición): con eso compara el servidor.
+  let orig = id ? conFormato.get(id) : null;
+  if (!orig) {
+    const tmp = el.ownerDocument.createElement('div');
+    tmp.innerHTML = ed.htmlAntes;
+    orig = { el, html: htmlLimpio(tmp), texto: textoPlano(tmp), htmlDom: ed.htmlAntes };
+  }
+  if (html === orig.html && !id) { el.innerHTML = ed.htmlAntes; return; } // no cambió nada
+  el.innerHTML = html;
+  cambiar(() => {
+    if (!id) { id = nuevoId(); conFormato.set(id, orig); }
+    const i = E.textos.findIndex(t => t.id === id);
+    if (html === orig.html) { if (i >= 0) E.textos.splice(i, 1); return; }
+    const rec = { id, antes: orig.texto, despues: texto, html, pista: el.getAttribute('data-rn-src') };
+    if (i >= 0) E.textos[i] = rec; else E.textos.push(rec);
+  });
+}
+/** Pone en negrita lo elegido del texto que se está editando (botón del panel). */
+export function negrita() {
+  const ed = E.editando;
+  if (!ed?.formato) return false;
+  ed.el.focus();
+  doc()?.execCommand('bold');
+  return true;
 }
 
 /* ---------- fotos ---------- */
@@ -220,6 +305,11 @@ export function cambiarFoto(el, nombre) {
 
 /* ---------- el DOM al día con el estado (deshacer, rehacer, quitar) ---------- */
 export function sincronizar() {
+  for (const [id, v] of conFormato) {
+    if (E.editando?.el === v.el) continue;
+    const t = E.textos.find(x => x.id === id);
+    v.el.innerHTML = t ? t.html : v.htmlDom;
+  }
   for (const [id, v] of nodos) {
     const t = E.textos.find(x => x.id === id);
     v.nodo.data = v.lead + (t ? t.despues : v.antes) + v.trail;
@@ -234,7 +324,15 @@ export function sincronizar() {
 function reaplicar() {
   const d = doc(); if (!d?.body) return;
   for (const t of E.textos) {
-    if (nodos.has(t.id)) continue;
+    if (nodos.has(t.id) || conFormato.has(t.id)) continue;
+    if (t.html !== undefined) {
+      let el = null;
+      try { el = [...d.querySelectorAll(`[data-rn-src="${CSS.escape(t.pista)}"]`)].find(x => textoPlano(x) === t.antes) ?? null; } catch { /* pista rara */ }
+      if (!el) continue;
+      conFormato.set(t.id, { el, html: htmlLimpio(el), texto: t.antes, htmlDom: el.innerHTML });
+      el.innerHTML = t.html;
+      continue;
+    }
     const candidatos = textosIguales(d, t.antes);
     const nodo = candidatos.find(n => pistaDe(n.parentElement) === t.pista) ?? (t.todas || !t.pista ? candidatos[0] : candidatos.length === 1 ? candidatos[0] : null);
     if (!nodo) continue;
@@ -249,4 +347,4 @@ function reaplicar() {
   }
 }
 /** Para la lista de cambios: el nodo de un texto pendiente en la página cargada. */
-export const nodoDe = id => nodos.get(id)?.nodo ?? null;
+export const nodoDe = id => nodos.get(id)?.nodo ?? conFormato.get(id)?.el ?? null;

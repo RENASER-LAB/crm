@@ -62,6 +62,8 @@ function montar() {
     bloqueado: b => toast(b.mensaje), aviso: m => toast(m),
   });
   raiz.addEventListener('click', alClic);
+  // Los botones que actúan sobre el texto que se está escribiendo (Negrita) no le quitan el foco.
+  raiz.addEventListener('mousedown', ev => { if (ev.target.closest('[data-mantener]')) ev.preventDefault(); });
   raiz.addEventListener('input', ev => alValor(ev, false));
   raiz.addEventListener('change', ev => alValor(ev, true));
   pintar();
@@ -79,6 +81,7 @@ function pintarBarra() {
     <span class="sp"></span>
     <button class="mini dv-icono" data-ev="deshacer" ${E.historia.length ? '' : 'disabled'} aria-label="Deshacer" title="Deshacer (Ctrl+Z)">${ICO_DESHACER}</button>
     <button class="mini dv-icono" data-ev="rehacer" ${E.rehacer.length ? '' : 'disabled'} aria-label="Rehacer" title="Rehacer (Ctrl+Shift+Z)">${ICO_REHACER}</button>
+    ${E.sinAplicar.length ? `<button class="btn dv-alerta" data-ev="ver-sin-aplicar" title="Ver cuáles son">${E.sinAplicar.length === 1 ? '1 ajuste ya no encuentra su elemento' : `${E.sinAplicar.length} ajustes ya no encuentran su elemento`}</button>` : ''}
     <button class="btn" data-ev="historial" ${E.info ? '' : 'disabled'}>Historial</button>
     <button class="btn btn-primary" data-ev="guardar" ${!E.info || ocupado || E.guardando || !n ? 'disabled' : ''}>${n ? `Guardar (${n})` : 'Guardado'}</button>
     ${ocupado ? '<p class="banda dv-banda">Hay un trabajo en curso para este evento: espera a que termine para guardar.</p>' : ''}`;
@@ -94,8 +97,26 @@ function pintarLado() {
 const ICO_DESHACER = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>';
 const ICO_REHACER = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>';
 
+/**
+ * Reglas guardadas que ya no se aplican bien: en esta página su selector no encuentra exactamente un
+ * elemento (pasa cuando la IA cambió la página después del ajuste), o su página ya no existe.
+ */
+function revisarAjustes() {
+  const d = marco.doc(), ids = new Set(paginas().map(p => p.id));
+  E.sinAplicar = [];
+  for (const r of E.ajustes.reglas) {
+    const etiqueta = r.etiqueta ?? r.selector;
+    if (!ids.has(r.pagina)) { E.sinAplicar.push({ id: r.id, etiqueta, motivo: `Su página ("${r.pagina}") ya no existe.` }); continue; }
+    if (r.pagina !== E.pagina || !d?.body) continue;
+    let n = 0;
+    try { n = d.querySelectorAll(r.selector).length; } catch { n = 0; }
+    if (n !== 1) E.sinAplicar.push({ id: r.id, etiqueta, motivo: n ? `Encuentra ${n} elementos: se aplicaría a todos.` : 'Ya no encuentra su elemento en esta página.' });
+  }
+}
+
 let pintarLadoAlCambiar = true;
 function alCambiar() {
+  revisarAjustes();
   marco.pintarCss();
   marco.sincronizar();
   pintarBarra();
@@ -105,6 +126,7 @@ function alCargarPagina() {
   const d = marco.doc();
   E.colores = d ? coloresDelTema(d) : [];
   E.sel = null; E.selector = null; E.capas = [];
+  revisarAjustes();
   pintar();
 }
 
@@ -205,6 +227,9 @@ const ACC = {
     if (!n) return toast('Ese elemento ya no está en la página.');
     seleccionar(n); verEnPagina(n);
   },
+  'negrita': () => { if (!marco.negrita()) toast('Primero haz doble clic en el texto para escribir.'); },
+  'ver-sin-aplicar': () => { seleccionar(null); setTimeout(() => $('#dv-sin-aplicar')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30); },
+  'quitar-sin-aplicar': () => { const ids = new Set(E.sinAplicar.map(x => x.id)); cambiar(() => { E.ajustes.reglas = E.ajustes.reglas.filter(r => !ids.has(r.id)); }); },
   'editar-texto': () => { const n = primerTexto(E.sel); if (!n) return toast('Este elemento no tiene texto propio. Elige el texto directamente.'); marco.editarTexto(n); },
   'fotos': () => elegirFoto(),
   'valor': el => cambiar(() => fijar(E.selector, el.dataset.prop, el.dataset.valor, etiquetaDe(E.sel))),
@@ -224,6 +249,7 @@ const ACC = {
   }),
   'quitar-regla': el => cambiar(() => { E.ajustes.reglas = E.ajustes.reglas.filter(r => r.id !== el.dataset.id); }),
   'ir-ficha': async () => { if (await confirmarSalida()) ctx.abrirResultado(E.evento); },
+  'ir-datos': async () => { if (await confirmarSalida()) ctx.abrirDatos(E.evento); },
   'ir-marca': async () => { if (await confirmarSalida()) ctx.ejecutar('marca', {}); },
   'ir-preguntas': async () => { if (await confirmarSalida()) ctx.ejecutar('editor-ev', { id: E.evento }); },
 };
@@ -253,7 +279,7 @@ escucharTeclado();
 
 /* ---------- guardar ---------- */
 const cuerpo = () => ({
-  textos: E.textos.map(({ antes, despues, pista, todas, dato }) => ({ antes, despues, ...(pista ? { pista } : {}), ...(todas ? { todas: true } : {}), ...(dato ? { dato } : {}) })),
+  textos: E.textos.map(({ antes, despues, pista, todas, dato, html }) => ({ antes, despues, ...(pista ? { pista } : {}), ...(todas ? { todas: true } : {}), ...(dato ? { dato } : {}), ...(html !== undefined ? { html } : {}) })),
   imagenes: E.imagenes.map(({ antes, despues, pista, todas }) => ({ antes, despues, ...(pista ? { pista } : {}), ...(todas ? { todas: true } : {}) })),
   ajustes: E.ajustes,
 });

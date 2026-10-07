@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
-import { Cuestionario, EnvioRegistro, Evento, Marca, cuestionarioCorto, finDeSesion, type Control, type Pregunta } from '@rn/contratos';
+import { Ajustes, Cuestionario, EnvioRegistro, Evento, Marca, cuestionarioCorto, finDeSesion, type Control, type Pregunta } from '@rn/contratos';
 import { SCRIPT_NAME, escribirJson, leerJson, rutaChrome, rutas } from '../rutas.ts';
 import { exportar } from '../exportar.ts';
 import { bajarYVolver, mosaicos } from '../referencias.ts';
@@ -157,6 +157,39 @@ async function revisarBase(browser: Browser, url: string, paginas: Pagina[]): Pr
   await ctx.close();
   return [...new Set(fallas)];
 }
+
+/** Un ajuste manual del editor visual (ajustes.json) que ya no encuentra su elemento en su página. */
+export interface AjusteSinAplicar { id: string; pagina: string; etiqueta: string; encontrados: number }
+
+/**
+ * Abre cada página que tiene ajustes y cuenta cuántos elementos encuentra el selector de cada regla.
+ * Un ajuste vale si encuentra exactamente uno: después de un pedido de cambios la IA pudo haber
+ * cambiado la estructura (specs/fase-4-editor-visual.md). Un selector que no se puede leer cuenta como 0.
+ */
+export async function ajustesSinAplicar(browser: Browser, url: string, paginas: Pagina[], ajustes: Ajustes): Promise<AjusteSinAplicar[]> {
+  const malos: AjusteSinAplicar[] = [];
+  const ctx = await browser.newContext(MOVIL);
+  try {
+    for (const p of paginas) {
+      const reglas = ajustes.reglas.filter(x => x.pagina === p.pagina);
+      if (!reglas.length) continue;
+      const page = await ctx.newPage();
+      await page.goto(url + p.ruta, { waitUntil: 'domcontentloaded', timeout: 30_000 }).catch(() => undefined);
+      const cuentas = await page.evaluate(sels => sels.map(x => { try { return document.querySelectorAll(x).length; } catch { return 0; } }), reglas.map(x => x.selector)).catch(() => reglas.map(() => 0));
+      await page.close();
+      reglas.forEach((x, i) => { if (cuentas[i] !== 1) malos.push({ id: x.id, pagina: p.pagina, etiqueta: x.etiqueta || x.selector, encontrados: cuentas[i] }); });
+    }
+    // Reglas de páginas que ya no existen.
+    const existentes = new Set(paginas.map(p => p.pagina));
+    for (const x of ajustes.reglas) if (!existentes.has(x.pagina)) malos.push({ id: x.id, pagina: x.pagina, etiqueta: x.etiqueta || x.selector, encontrados: 0 });
+  } finally { await ctx.close(); }
+  return malos;
+}
+
+export const detalleAjustes = (malos: AjusteSinAplicar[], total: number) =>
+  `${malos.length} de ${total} ajuste${total === 1 ? '' : 's'} manual${total === 1 ? '' : 'es'} ya no encuentra${malos.length === 1 ? '' : 'n'} su elemento: ` +
+  malos.slice(0, 6).map(m => `${m.pagina}: ${m.etiqueta}${m.encontrados > 1 ? ` (encuentra ${m.encontrados})` : ''}`).join('; ') +
+  (malos.length > 6 ? '…' : '') + '. Revísalos en el editor visual.';
 
 const axeFuente = () => fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 
@@ -425,6 +458,14 @@ export async function revisar(id: string, o: OpcionesRevisar = {}): Promise<Resu
     }
     await ctxTmp.close();
     await flujoPasado(browser, s, evento, cs);
+    // Ajustes manuales del editor visual: avisa los que la IA dejó sin elemento (no bloquea).
+    const fAjustes = path.join(r.evento, 'ajustes.json');
+    const ajustes = fs.existsSync(fAjustes) ? Ajustes.safeParse(leerJson(fAjustes)) : null;
+    if (ajustes?.success && ajustes.data.reglas.length) {
+      log('Revisando los ajustes manuales…');
+      const malos = await ajustesSinAplicar(browser, s.url, paginas, ajustes.data);
+      cs.agregar('ajustes', 'Ajustes manuales', false, !malos.length, malos.length ? detalleAjustes(malos, ajustes.data.reglas.length) : `${ajustes.data.reglas.length} encuentran su elemento`);
+    } else if (ajustes && !ajustes.success) avisos.push('ajustes.json no es válido: los ajustes manuales no se pudieron revisar.');
     // Con molde, parecerse al molde es lo buscado: no se avisa por parecerse al último evento.
     if (!hayMolde) {
       const parecido = parecidoConUltimo(id);

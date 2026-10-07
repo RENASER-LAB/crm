@@ -134,6 +134,48 @@ export function textosIguales(doc, texto) {
 /** El data-rn-src del elemento más cercano que lo tenga (la pista para ubicar el texto en el código). */
 export const pistaDe = el => el?.closest?.('[data-rn-src]')?.getAttribute('data-rn-src') ?? undefined;
 
+/* ---------- Negrita y saltos de línea ---------- */
+const FORMATO = new Set(['STRONG', 'B', 'EM', 'I', 'BR']);
+const soloFormato = n => [...n.childNodes].every(c => c.nodeType === 3 || c.nodeType === 8 || (c.nodeType === 1 && FORMATO.has(c.tagName) && soloFormato(c)));
+
+/**
+ * El elemento que se edita con formato para este nodo de texto: el primer ancestro que no es de formato,
+ * si su data-rn-src está en `formato` (el servidor sabe que su contenido está escrito directo en la
+ * plantilla) y en la página solo tiene texto, <strong>, <b>, <em>, <i> y <br>. Si no, null.
+ */
+export function elementoConFormato(nodo, formato) {
+  let el = nodo?.nodeType === 3 ? nodo.parentElement : nodo;
+  while (el && FORMATO.has(el.tagName)) el = el.parentElement;
+  const pista = el?.getAttribute?.('data-rn-src');
+  if (!pista || !formato?.has(pista)) return null;
+  return soloFormato(el) ? el : null;
+}
+
+const escHtml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** El contenido del elemento como lo guarda el servidor: texto escapado, <strong>, <em> y <br>. */
+export function htmlLimpio(el) {
+  const ir = (n, en) => {
+    let s = '';
+    for (const c of n.childNodes) {
+      if (c.nodeType === 3) { s += escHtml(c.data.replace(/\s+/g, ' ')); continue; }
+      if (c.nodeType !== 1) continue;
+      const t = c.tagName;
+      if (t === 'BR') s += '<br>';
+      else if (t === 'STRONG' || t === 'B') { const x = ir(c, { ...en, strong: true }); s += en.strong || !x.trim() ? x : `<strong>${x}</strong>`; }
+      else if (t === 'EM' || t === 'I') { const x = ir(c, { ...en, em: true }); s += en.em || !x.trim() ? x : `<em>${x}</em>`; }
+      else if (t === 'DIV' || t === 'P') { const x = ir(c, en); s += (s && x ? '<br>' : '') + x; } // Chrome a veces arma bloques
+      else s += ir(c, en);
+    }
+    return s;
+  };
+  return ir(el, {}).replace(/ {2,}/g, ' ').replace(/^(?:\s|<br>)+|(?:\s|<br>)+$/g, '');
+}
+/** El texto sin formato del elemento (un salto de línea cuenta como espacio), como lo compara el servidor. */
+export function textoPlano(el) {
+  const ir = n => [...n.childNodes].map(c => c.nodeType === 3 ? c.data : c.nodeType === 1 ? (c.tagName === 'BR' ? ' ' : ir(c)) : '').join('');
+  return ir(el).replace(/\s+/g, ' ').trim();
+}
+
 /* ---------- Secciones ---------- */
 /** Secciones de primer nivel (las que no están dentro de otra sección), en orden visual. */
 export function seccionesDe(doc) {

@@ -9,8 +9,12 @@ export const E = {
   evento: null, info: null, cargando: false, error: null,
   pagina: 'landing', paginaId: 'landing', dispositivo: 'celular', enLosDos: false,
   ajustes: vacios(), guardados: vacios(),
-  /** [{ id, antes, despues, pista, todas? }] */
+  /** [{ id, antes, despues, pista, todas?, html? }]; con html, es el contenido entero del elemento de la pista. */
   textos: [], imagenes: [],
+  /** data-rn-src de los elementos que aceptan negrita y saltos de línea (los da el servidor). */
+  formato: new Set(),
+  /** Reglas guardadas que en esta página ya no encuentran su elemento (o encuentran varios). */
+  sinAplicar: [],
   historia: [], rehacer: [], ultima: { clave: null, en: 0 },
   sel: null, editando: null, guardando: false, erroresGuardado: null, colores: [],
   /** Lo llama cambiar(): repintar CSS, DOM y panel. Lo pone index.js. */
@@ -22,6 +26,7 @@ export function reiniciar(evento) {
     evento, info: null, cargando: true, error: null, pagina: 'landing', paginaId: 'landing',
     ajustes: vacios(), guardados: vacios(), textos: [], imagenes: [], historia: [], rehacer: [],
     ultima: { clave: null, en: 0 }, sel: null, editando: null, guardando: false, erroresGuardado: null, colores: [],
+    formato: new Set(), sinAplicar: [],
   });
 }
 export function conInfo(info) {
@@ -29,6 +34,7 @@ export function conInfo(info) {
   const a = info.ajustes && typeof info.ajustes === 'object' ? info.ajustes : vacios();
   E.ajustes = { version: 1, tema: { ...(a.tema ?? {}) }, reglas: clon(a.reglas ?? []).map(r => ({ ...r, dispositivo: r.dispositivo ?? 'todos' })) };
   E.guardados = clon(E.ajustes);
+  E.formato = new Set(Array.isArray(info.formato) ? info.formato : []);
 }
 
 let n = 0;

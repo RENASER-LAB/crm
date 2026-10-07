@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarCambios, MENSAJES, nuevoNombre, patron } from '../src/editor/codigo.ts';
+import { aplicarCambios, htmlAPlantilla, MENSAJES, nuevoNombre, patron, pistasConFormato } from '../src/editor/codigo.ts';
 
 const portada = `---
 import Imagen from '../../../kit/Imagen.astro';
@@ -154,5 +154,70 @@ describe('el nombre del evento', () => {
   it('dos pedazos del nombre se cambian uno detrás del otro', async () => {
     const r = await aplicarCambios(archivos(), [{ antes: 'Crea tu', despues: 'Construye tu', dato: 'campana' }, { antes: 'reino', despues: 'imperio', dato: 'campana' }], [], new Set(), 'Crea tu reino');
     expect(r.campana).toBe('Construye tu imperio');
+  });
+});
+
+describe('negrita y saltos de línea', () => {
+  const SECCION = `---
+const xs = ['De una lista'];
+---
+<section data-seccion="problema">
+  <h2 class="t">Construyes hacia afuera. <strong>El cimiento</strong> está adentro.</h2>
+  <p>Hola {nombre}</p>
+  <h3>{xs[0]}</h3>
+  <p class="c">Él dijo &amp; más<br />adiós</p>
+  <Boton>Reservar</Boton>
+  <p><span>Suelto</span></p>
+</section>`;
+  const archivos = () => new Map([['secciones/Problema.astro', SECCION]]);
+  const H2 = 'secciones/Problema.astro:5:3', C = 'secciones/Problema.astro:8:3';
+
+  it('solo ofrece formato en elementos escritos directo en la plantilla', async () => {
+    expect(await pistasConFormato(archivos())).toEqual([H2, C, 'secciones/Problema.astro:10:6'].sort());
+  });
+
+  it('convierte el HTML del editor a código de plantilla, y rechaza lo demás', () => {
+    expect(htmlAPlantilla('Hola<br/>mundo')).toEqual({ fuente: 'Hola<br />mundo', texto: 'Hola mundo' });
+    expect(htmlAPlantilla('a <b>b</b> <i>c</i>')).toEqual({ fuente: 'a <strong>b</strong> <em>c</em>', texto: 'a b c' });
+    expect(htmlAPlantilla('<strong></strong>x &amp; {y} &lt;z&gt;')).toEqual({ fuente: 'x &amp; &#123;y&#125; &lt;z&gt;', texto: 'x & {y} <z>' });
+    for (const malo of ['<a href="x">x</a>', '<strong>sin cerrar', '<span>x</span>', '<strong class="a">x</strong>', '</em>x', 'a > b', '<br>x</br>'])
+      expect(htmlAPlantilla(malo), malo).toBeNull();
+  });
+
+  it('reemplaza el contenido del elemento, con tildes y entidades', async () => {
+    const r = await aplicarCambios(archivos(), [
+      { antes: 'Construyes hacia afuera. El cimiento está adentro.', despues: 'Tu reino empieza por ti y {nada} <x>', pista: H2, html: 'Tu reino <b>empieza</b> por ti<br>y &amp; {nada} &lt;x&gt;' },
+      { antes: 'Él dijo & más adiós', despues: 'Él dijo más', pista: C, html: 'Él <strong>dijo</strong> más' },
+    ], [], new Set());
+    expect(r.errores).toEqual([]);
+    const nuevo = r.archivos.get('secciones/Problema.astro')!;
+    expect(nuevo).toContain('<h2 class="t">Tu reino <strong>empieza</strong> por ti<br />y &amp; &#123;nada&#125; &lt;x&gt;</h2>');
+    expect(nuevo).toContain('<p class="c">Él <strong>dijo</strong> más</p>');
+    expect(nuevo).toContain('<p>Hola {nombre}</p>');
+  });
+
+  it('rechaza formato donde no se puede y lo que no es negrita, cursiva o salto', async () => {
+    const r = await aplicarCambios(archivos(), [
+      { antes: 'De una lista', despues: 'x', pista: 'secciones/Problema.astro:7:3', html: '<strong>x</strong>' },
+      { antes: 'Hola', despues: 'x', pista: 'secciones/Problema.astro:6:3', html: 'x<br>y' },
+      { antes: 'Construyes hacia afuera. El cimiento está adentro.', despues: 'x', pista: H2, html: '<a href="https://x.y">x</a>' },
+      { antes: 'Otro texto que ya no está', despues: 'x', pista: C, html: 'x' },
+      { antes: 'Suelto', despues: '', pista: 'secciones/Problema.astro:10:6', html: '<strong> </strong>' },
+    ], [], new Set());
+    expect(r.errores.map(e => [e.indice, e.mensaje])).toEqual([
+      [0, MENSAJES.sinFormato], [1, MENSAJES.sinFormato], [2, MENSAJES.formatoNoPermitido], [3, MENSAJES.cambioElCodigo], [4, MENSAJES.vacio],
+    ]);
+    expect(r.archivos.size).toBe(0);
+  });
+
+  it('el texto sin formato sigue igual al lado de uno con formato', async () => {
+    const r = await aplicarCambios(archivos(), [
+      { antes: 'Él dijo & más adiós', despues: 'x', pista: C, html: 'Él dijo<br>adiós' },
+      { antes: 'Reservar', despues: 'Quiero mi lugar' },
+    ], [], new Set());
+    expect(r.errores).toEqual([]);
+    const nuevo = r.archivos.get('secciones/Problema.astro')!;
+    expect(nuevo).toContain('<p class="c">Él dijo<br />adiós</p>');
+    expect(nuevo).toContain('<Boton>Quiero mi lugar</Boton>');
   });
 });

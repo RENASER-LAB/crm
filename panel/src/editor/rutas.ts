@@ -15,7 +15,7 @@ import { ErrorPanel } from '../errores.ts';
 import { mensajesZod } from '../brief-panel.ts';
 import type { Cola } from '../cola.ts';
 import type { Exportar } from '../exportar.ts';
-import { aplicarCambios } from './codigo.ts';
+import { aplicarCambios, pistasConFormato } from './codigo.ts';
 
 interface Contexto { r: Rutas; cola: Cola; exportar: Exportar }
 
@@ -28,7 +28,10 @@ const FUERA = (rel: string) => rel === 'evento.json' || /^(medios|fuentes|regist
 const BUSCABLE = /\.(astro|ts|js|mjs|json)$/;
 
 const Cambio = z.object({ antes: z.string().max(4000), despues: z.string().max(4000), pista: z.string().max(300).optional(), todas: z.boolean().optional(), dato: z.literal('campana').optional() });
-const CuerpoGuardar = z.object({ textos: z.array(Cambio).max(200).default([]), imagenes: z.array(Cambio).max(50).default([]), ajustes: Ajustes.optional() });
+/** Un texto con formato (negrita, saltos) reemplaza el contenido del elemento de su pista: la pista es obligatoria. */
+const CambioTexto = Cambio.extend({ html: z.string().max(8000).optional() })
+  .refine(c => c.html === undefined || !!c.pista, { message: 'Un texto con formato necesita la pista (data-rn-src) de su elemento.', path: ['pista'] });
+const CuerpoGuardar = z.object({ textos: z.array(CambioTexto).max(200).default([]), imagenes: z.array(Cambio).max(50).default([]), ajustes: Ajustes.optional() });
 
 const hora = (iso: string) => new Date(iso).toLocaleString('es-PE', { timeZone: 'America/Lima', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 
@@ -96,6 +99,13 @@ export function rutasEditor(app: FastifyInstance, { r, cola, exportar }: Context
       if (await existe(path.join(dist(id), rel, 'index.html'))) lista.push({ id: v, nombre: NOMBRE_PAGINA(v), ruta: `/editor-vista/${id}/${rel}` });
     }
     return lista;
+  };
+
+  /** data-rn-src de los elementos escritos directo en la plantilla: ahí se puede usar negrita y saltos. */
+  const formato = async (id: string) => {
+    const contenidos = new Map<string, string>();
+    for (const rel of await recorrer(carpeta(id))) if (!FUERA(rel) && rel.endsWith('.astro')) contenidos.set(rel, await fs.readFile(path.join(carpeta(id), rel), 'utf8'));
+    return pistasConFormato(contenidos);
   };
 
   const medios = async (id: string) => ({
@@ -177,7 +187,7 @@ export function rutasEditor(app: FastifyInstance, { r, cola, exportar }: Context
       const res = await reexportar(id);
       if (!res.ok) throw new ErrorPanel(500, 'No pude preparar la página para editarla.', [res.salida.slice(-800)]);
     }
-    return { evento: id, paginas: await paginas(id), ajustes: await leerAjustes(id), medios: await medios(id), ediciones: await ediciones(id), ocupado: cola.ocupado(id) };
+    return { evento: id, paginas: await paginas(id), ajustes: await leerAjustes(id), medios: await medios(id), ediciones: await ediciones(id), ocupado: cola.ocupado(id), formato: await formato(id) };
   });
 
   /* ---------- la página con marcas, desde sitio/dist/ ---------- */

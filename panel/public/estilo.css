@@ -296,3 +296,7 @@ span.dv-lista-n{cursor:default}
 .dv-foto img{width:100%;aspect-ratio:4/5;object-fit:cover;display:block;background:var(--bg)}
 .dv-foto span{font-size:.72rem;padding:2px 6px 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted)}
 .dv .hint,.dv-dialogo .hint{font-size:.8rem;color:var(--muted)}
+/* Editor visual: ajustes sin aplicar y formato del texto */
+.dv-alerta{border-color:color-mix(in srgb,var(--warn) 70%,transparent);color:var(--warn);background:color-mix(in srgb,var(--warn) 9%,transparent)}
+.dv-sin{display:inline-block;font-size:.72rem;font-weight:600;color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 60%,transparent);border-radius:999px;padding:0 7px;margin-right:4px}
+.dv-formato{display:flex;gap:8px;flex-wrap:wrap}

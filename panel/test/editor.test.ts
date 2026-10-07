@@ -74,6 +74,7 @@ describe('abrir el editor', () => {
       ajustes: { version: 1, tema: {}, reglas: [] },
       medios: { evento: ['kelin-1.png', 'kelin-2.png'], marca: ['marca/fotos/kelin/retrato.png'] },
       ediciones: [], ocupado: false,
+      formato: ['secciones/Portada.astro:5:3'],
     });
     expect(exportaciones).toHaveLength(0);
     expect((await app.inject('/api/eventos/no-existe/editor')).statusCode).toBe(404);
@@ -228,6 +229,21 @@ describe('restaurar', () => {
     expect((await app.inject({ method: 'POST', url: `/api/eventos/${ID}/editor/restaurar`, payload: { edicion: 2 } })).statusCode).toBe(200);
     expect(await leer('secciones/Portada.astro')).toContain('Construye tu reino');
     expect((await app.inject({ method: 'POST', url: `/api/eventos/${ID}/editor/restaurar`, payload: { edicion: 9 } })).statusCode).toBe(404);
+    await app.close();
+  });
+});
+
+describe('texto con formato', () => {
+  it('guarda negrita y saltos de línea en un elemento de la plantilla; sin pista es un error', async () => {
+    const { app, leer, guardar } = await preparar();
+    const r = await guardar({ textos: [{ antes: 'Crea tu reino', despues: 'Crea tu reino ya', pista: 'secciones/Portada.astro:5:3', html: 'Crea tu <b>reino</b><br>ya' }] });
+    expect(r.statusCode, r.body).toBe(200);
+    expect(await leer('secciones/Portada.astro')).toContain('<h1 class="titulo">Crea tu <strong>reino</strong><br />ya</h1>');
+    const sinPista = await guardar({ textos: [{ antes: 'Crea tu reino', despues: 'x', html: '<b>x</b>' }] });
+    expect(sinPista.statusCode).toBe(400);
+    const lista = await guardar({ textos: [{ antes: 'Cambias de estrategia', despues: 'x', pista: 'secciones/Portada.astro:8:22', html: '<b>x</b>' }] });
+    expect(lista.statusCode).toBe(422);
+    expect(lista.json().errores[0].mensaje).toMatch(/solo se pueden usar en textos escritos directo/);
     await app.close();
   });
 });

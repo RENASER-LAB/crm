@@ -8,7 +8,16 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { RAIZ_REPO } from '../rutas.ts';
 
-export interface CambioTexto { antes: string; despues: string; pista?: string; todas?: boolean; /** Confirmado: el texto es el nombre del evento. */ dato?: 'campana' }
+export interface CambioTexto {
+  antes: string; despues: string; pista?: string; todas?: boolean;
+  /** Confirmado: el texto es el nombre del evento. */
+  dato?: 'campana';
+  /**
+   * Contenido nuevo con formato (solo texto, <strong>, <em> y <br>) para el elemento de `pista`, que
+   * tiene que estar escrito directo en la plantilla. `antes` y `despues` son su texto sin formato.
+   */
+  html?: string;
+}
 export interface CambioFoto { antes: string; despues: string; pista?: string; todas?: boolean }
 export type TipoCambio = 'texto' | 'foto';
 export interface ErrorCambio { indice: number; tipo: TipoCambio; mensaje: string }
@@ -47,6 +56,9 @@ export const MENSAJES = {
   fotoNoEsta: 'Esta foto no se elige en el código del evento: sale de la marca o del kit.',
   fotoNoExiste: (n: string) => `La foto "${n}" no está en las fotos del evento ni en las de la marca.`,
   choque: 'Dos cambios tocan el mismo texto. Guarda uno y después el otro.',
+  sinFormato: 'La negrita y los saltos de línea solo se pueden usar en textos escritos directo en la página. Este sale de una lista o de un dato: edítalo sin formato.',
+  formatoNoPermitido: 'Ese texto trae un formato que no se puede guardar: solo negrita, cursiva y saltos de línea.',
+  cambioElCodigo: 'Este texto cambió en el código desde que abriste el editor. Recarga la página y vuelve a editarlo.',
 } as const;
 
 /* ---------- parser de Astro (el mismo del sitio) ---------- */
@@ -225,6 +237,109 @@ function reemplazo(o: Ocurrencia, nuevo: string, contenido: string, indice: numb
   return { archivo: o.archivo, inicio: tramo.nodo[0], fin: tramo.nodo[1], texto: `{${JSON.stringify(valor)}}`, indice, tipo };
 }
 
+/* ---------- negrita y saltos de línea ---------- */
+
+/** Las únicas etiquetas que puede tener un texto con formato. */
+const FORMATO = new Set(['strong', 'b', 'em', 'i', 'br']);
+interface ElementoConFormato { interior: [number, number]; texto: string }
+
+const ENTIDADES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', hellip: '…', lbrace: '{', rbrace: '}' };
+export const decodificar = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) =>
+  e[0] === '#' ? String.fromCodePoint(e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENTIDADES[e.toLowerCase()] ?? m);
+/** Texto sin formato para comparar: entidades leídas, espacios duros como espacios. */
+const plano = (s: string) => limpiar(s.replace(/\u00a0/g, ' '));
+
+/**
+ * Elementos HTML del archivo cuyo contenido está escrito directo en la plantilla: texto y <strong>,
+ * <b>, <em>, <i> o <br> sin atributos (sin expresiones {…} ni componentes). Clave: inicio de la etiqueta,
+ * la misma posición que marca data-rn-src.
+ */
+function elementosConFormato(parse: Parse, contenido: string): Map<number, ElementoConFormato> {
+  const mapa = new Map<number, ElementoConFormato>();
+  let ast: any;
+  try { ast = parse(contenido).ast; } catch { return mapa; }
+  const nombre = (n: any) => n.openingElement?.name?.type === 'JSXIdentifier' ? String(n.openingElement.name.name) : '';
+  const textoDe = (hijos: any[]): string | null => {
+    let t = '';
+    for (const h of hijos) {
+      if (h.type === 'JSXText') { t += decodificar(contenido.slice(h.start, h.end)); continue; }
+      if (h.type !== 'JSXElement' || !FORMATO.has(nombre(h)) || h.openingElement.attributes?.length) return null;
+      if (nombre(h) === 'br') { if (h.children?.length) return null; t += ' '; continue; }
+      if (!h.closingElement) return null;
+      const dentro = textoDe(h.children ?? []);
+      if (dentro === null) return null;
+      t += dentro;
+    }
+    return t;
+  };
+  const visitar = (n: any) => {
+    if (!n || typeof n !== 'object') return;
+    if (Array.isArray(n)) { n.forEach(visitar); return; }
+    if (n.type === 'JSXElement') {
+      const nm = nombre(n);
+      if (/^[a-z]/.test(nm) && !FORMATO.has(nm) && !SIN_TEXTO.has(nm) && n.closingElement && !n.openingElement.selfClosing) {
+        const t = textoDe(n.children ?? []);
+        if (t !== null && plano(t)) mapa.set(n.openingElement.start, { interior: [n.openingElement.end, n.closingElement.start], texto: plano(t) });
+      }
+    }
+    for (const [k, v] of Object.entries(n)) if (k !== 'parent' && v && typeof v === 'object') visitar(v);
+  };
+  visitar(ast.body);
+  return mapa;
+}
+
+/** Línea y columna (desde 1) de una posición, como las calcula el plugin que marca data-rn-src. */
+function lineaColumna(fuente: string) {
+  const inicios = [0];
+  for (let i = 0; i < fuente.length; i++) if (fuente[i] === '\n') inicios.push(i + 1);
+  return (pos: number): [number, number] => {
+    let a = 0, b = inicios.length - 1;
+    while (a < b) { const m = (a + b + 1) >> 1; if (inicios[m] <= pos) a = m; else b = m - 1; }
+    return [a + 1, pos - inicios[a] + 1];
+  };
+}
+
+/** Las pistas (data-rn-src) de los elementos que aceptan negrita y saltos de línea. */
+export async function pistasConFormato(contenidos: Map<string, string>): Promise<string[]> {
+  const parse = await cargarParser();
+  const lista: string[] = [];
+  for (const [archivo, c] of contenidos) {
+    if (!archivo.endsWith('.astro')) continue;
+    const lugar = lineaColumna(c);
+    for (const pos of elementosConFormato(parse, c).keys()) { const [l, col] = lugar(pos); lista.push(`${archivo}:${l}:${col}`); }
+  }
+  return lista.sort();
+}
+
+/**
+ * HTML que manda el editor → código de plantilla. Acepta texto (con entidades), <strong>/<b>, <em>/<i>
+ * y <br>, sin atributos y bien cerrados; null si trae cualquier otra cosa. Devuelve también el texto sin
+ * formato (un salto cuenta como un espacio).
+ */
+export function htmlAPlantilla(html: string): { fuente: string; texto: string } | null {
+  let fuente = '', texto = '';
+  const abiertas: string[] = [];
+  for (const parte of html.split(/(<[^<>]*>)/)) {
+    if (!parte) continue;
+    if (parte.startsWith('<')) {
+      const m = /^<\s*(\/)?\s*([a-z]+)\s*(\/)?\s*>$/i.exec(parte);
+      if (!m) return null;
+      const etiqueta = ({ b: 'strong', i: 'em' } as Record<string, string>)[m[2].toLowerCase()] ?? m[2].toLowerCase();
+      if (etiqueta === 'br') { if (m[1]) return null; fuente += '<br />'; texto += ' '; continue; }
+      if ((etiqueta !== 'strong' && etiqueta !== 'em') || m[3]) return null;
+      if (m[1]) { if (abiertas.pop() !== etiqueta) return null; fuente += `</${etiqueta}>`; }
+      else { abiertas.push(etiqueta); fuente += `<${etiqueta}>`; }
+      continue;
+    }
+    if (/[<>]/.test(parte)) return null;
+    const t = decodificar(parte).replace(/[\r\n\t]+/g, ' ');
+    fuente += escPlantilla(t.replace(/&/g, '&amp;'));
+    texto += t;
+  }
+  if (abiertas.length) return null;
+  return { fuente: fuente.replace(/<(strong|em)><\/\1>/g, ''), texto: plano(texto) };
+}
+
 const limpiar = (s: string) => s.replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').trim();
 export const NOMBRE_MEDIO = /^(?:marca\/fotos\/)?[A-Za-z0-9][A-Za-z0-9 ._()-]*(?:\/[A-Za-z0-9][A-Za-z0-9 ._()-]*)*$/;
 
@@ -239,8 +354,9 @@ export async function aplicarCambios(contenidos: Map<string, string>, textos: Ca
   const errores: ErrorCambio[] = [], ambiguos: Ambiguo[] = [], reemplazos: Reemplazo[] = [], porConfirmar: DatoPorConfirmar[] = [];
   let campana = campanaActual, campanaCambiada = false;
 
-  // Si el mismo texto se editó dos veces (A → B y B → C), vale como A → C.
-  const pendientes = textos.map((t, indice) => ({ ...t, indice, antes: limpiar(t.antes ?? ''), despues: limpiar(t.despues ?? '') }));
+  // Si el mismo texto se editó dos veces (A → B y B → C), vale como A → C. Los que traen formato van aparte.
+  const pendientes = textos.map((t, indice) => ({ ...t, indice, antes: limpiar(t.antes ?? ''), despues: limpiar(t.despues ?? '') })).filter(t => t.html === undefined);
+  const conFormato = textos.map((t, indice) => ({ ...t, indice })).filter(t => typeof t.html === 'string');
   for (let i = pendientes.length - 1; i > 0; i--) {
     const previo = pendientes.slice(0, i).reverse().find(p => p.despues === pendientes[i].antes);
     if (previo) { previo.despues = pendientes[i].despues; previo.todas ||= pendientes[i].todas; previo.dato ??= pendientes[i].dato; pendientes.splice(i, 1); }
@@ -269,6 +385,21 @@ export async function aplicarCambios(contenidos: Map<string, string>, textos: Ca
     }
     const ocs = resolver(encontradas, t, t.indice, 'texto', MENSAJES.noEsta);
     for (const o of ocs ?? []) reemplazos.push(reemplazo(o, t.despues, contenidos.get(o.archivo)!, t.indice, 'texto'));
+  }
+
+  // Con formato: se reemplaza el contenido entero del elemento de la pista.
+  const formatoDe = new Map<string, Map<number, ElementoConFormato>>();
+  for (const t of conFormato) {
+    const p = leerPista(t.pista, contenidos);
+    if (p && !formatoDe.has(p.archivo) && p.archivo.endsWith('.astro')) formatoDe.set(p.archivo, elementosConFormato(parse, contenidos.get(p.archivo)!));
+    const el = p ? formatoDe.get(p.archivo)?.get(p.posicion) : undefined;
+    if (!p || !el) { errores.push({ indice: t.indice, tipo: 'texto', mensaje: MENSAJES.sinFormato }); continue; }
+    if (plano(t.antes ?? '') && el.texto !== plano(t.antes)) { errores.push({ indice: t.indice, tipo: 'texto', mensaje: MENSAJES.cambioElCodigo }); continue; }
+    const nuevo = htmlAPlantilla(t.html!);
+    if (!nuevo) { errores.push({ indice: t.indice, tipo: 'texto', mensaje: MENSAJES.formatoNoPermitido }); continue; }
+    if (!nuevo.texto) { errores.push({ indice: t.indice, tipo: 'texto', mensaje: MENSAJES.vacio }); continue; }
+    if (nuevo.texto.length > MAX_TEXTO) { errores.push({ indice: t.indice, tipo: 'texto', mensaje: MENSAJES.largo }); continue; }
+    reemplazos.push({ archivo: p.archivo, inicio: el.interior[0], fin: el.interior[1], texto: nuevo.fuente, indice: t.indice, tipo: 'texto' });
   }
 
   imagenes.forEach((f, indice) => {

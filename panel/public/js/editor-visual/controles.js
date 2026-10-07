@@ -1,7 +1,7 @@
 /* Panel derecho del editor visual: controles del elemento elegido, o Tema, Secciones y Cambios cuando
    no hay nada elegido. Solo arma HTML; los eventos los atiende index.js (data-ev, data-prop). */
 import { E, valorAjuste, tieneAjustes, reglasDePagina } from './estado.js';
-import { tipoDe, imgDe, bloqueoDe, sePuedeOcultar, etiquetaDe, rutaDe, seccionesDe, aHex, NOMBRE_TIPO } from './dom.js';
+import { tipoDe, imgDe, bloqueoDe, sePuedeOcultar, etiquetaDe, rutaDe, seccionesDe, aHex, NOMBRE_TIPO, elementoConFormato, primerTexto } from './dom.js';
 import { doc } from './marco.js';
 import { esc, ICO } from '../util.js';
 import { SECCIONES } from '../estado.js';
@@ -80,13 +80,27 @@ function control(prop) {
   return '';
 }
 
+/* ---------- escribir el texto ---------- */
+/** Botón para escribir y, si el texto está escrito directo en la plantilla, Negrita y saltos de línea. */
+function vEscribir(el) {
+  const ed = E.editando;
+  if (ed?.formato && (ed.el === el || ed.el.contains(el) || el.contains(ed.el))) {
+    return `<div class="dv-formato" role="group" aria-label="Formato del texto"><button class="btn" data-ev="negrita" data-mantener title="Negrita (Ctrl+B)"><strong>N</strong> Negrita</button></div>
+      <p class="hint"><strong>Shift+Enter</strong>: salto de línea · <strong>Ctrl+B</strong>: negrita · <strong>Enter</strong>: listo · <strong>Esc</strong>: cancelar.</p>`;
+  }
+  if (ed && !ed.formato) return '<p class="hint">Este texto sale de una lista o de un dato del código: se escribe sin negrita ni saltos de línea.</p>';
+  const nodo = primerTexto(el);
+  const conFormato = !!(nodo && elementoConFormato(nodo, E.formato));
+  return `<button class="btn" data-ev="editar-texto">Escribir el texto</button><p class="hint">O haz doble clic sobre el texto en la página.${conFormato ? ' Puedes usar negrita (Ctrl+B) y saltos de línea (Shift+Enter).' : ''}</p>`;
+}
+
 /* ---------- con un elemento elegido ---------- */
 function vElemento() {
   const el = E.sel, tipo = tipoDe(el), b = bloqueoDe(el);
   const img = tipo === 'imagen' ? imgDe(el) : null;
   const ruta = rutaDe(el).slice(-5);
   const nombreEl = n => { const c = [...n.classList].find(x => !/^astro-/.test(x)); return n.hasAttribute('data-seccion') ? nombreSeccion(n.getAttribute('data-seccion')) : `${n.tagName.toLowerCase()}${c ? '.' + c : ''}`; };
-  const irA = b?.tipo === 'dato' ? '<button class="btn" data-ev="ir-ficha">Ir a la ficha del evento</button>'
+  const irA = b?.tipo === 'dato' ? '<button class="btn" data-ev="ir-datos">Cambiar los datos del evento</button>'
     : b?.tipo === 'marca' ? '<button class="btn" data-ev="ir-marca">Abrir Marca</button>'
     : b?.tipo === 'registro' && E.info?.tiene_cuestionario !== false ? '<button class="btn" data-ev="ir-preguntas">Editar preguntas</button>' : '';
   const capas = (E.capas ?? []).filter(c => c.isConnected);
@@ -97,7 +111,7 @@ function vElemento() {
     ${capas.length > 1 ? `<details class="dv-capas"><summary>Hay ${capas.length} cosas en ese punto</summary><div class="dv-chips">${capas.map((c, i) => `<button class="chip" data-ev="sel-capa" data-i="${i}" aria-pressed="${c === el}">${esc(NOMBRE_TIPO[tipoDe(c)])} · ${esc(c.tagName.toLowerCase())}</button>`).join('')}</div></details>` : ''}
     ${!E.selector ? '<div class="dv-aviso">No encontré una forma estable de nombrar este elemento, así que no se le pueden poner ajustes. Elige el contenedor de arriba.</div>' : ''}
     ${b ? `<div class="dv-aviso">${esc(b.mensaje)}${irA ? `<div class="row" style="margin-top:8px">${irA}</div>` : ''}</div>` : ''}
-    ${(tipo === 'texto' || tipo === 'boton') && !b ? '<button class="btn" data-ev="editar-texto">Escribir el texto</button><p class="hint">O haz doble clic sobre el texto en la página.</p>' : ''}
+    ${(tipo === 'texto' || tipo === 'boton') && !b ? vEscribir(el) : ''}
     ${img ? (img.hasAttribute('data-rn-medio') ? `<button class="btn" data-ev="fotos">Cambiar foto</button>` : '<p class="hint">Esta imagen no sale de las fotos del evento: se puede ajustar, pero no cambiar desde aquí.</p>') : ''}
   </div>
   ${E.selector ? `<div class="dv-bloque"><div class="dv-ctl-top"><h3>Ajustes</h3><span class="small muted">en ${dondeVale()}</span></div>
@@ -115,7 +129,12 @@ function vGeneral() {
   const reglas = reglasDePagina();
   const pendientes = [...E.textos.map(t => ({ t: 'texto', id: t.id, txt: `"${t.antes}" → "${t.despues}"` })), ...E.imagenes.map(f => ({ t: 'foto', id: f.id, txt: `${f.antes} → ${f.despues}` }))];
   const disp = { todos: 'Celular y escritorio', celular: 'Celular', escritorio: 'Escritorio' };
-  return `<div class="dv-bloque dv-ayuda"><p><strong>Clic</strong> en algo de la página para elegirlo. <strong>Doble clic</strong> en un texto para escribir encima.</p>
+  const sinAplicar = E.sinAplicar.length ? `<div class="dv-bloque" id="dv-sin-aplicar"><div class="dv-aviso"><h3 style="margin:0 0 4px">Ajustes sin aplicar</h3>
+      <p class="small" style="margin:0 0 8px">Pasa cuando la página cambió (por ejemplo, un pedido de cambios a la IA) después de ajustarla a mano. Quítalos y vuelve a ajustar ese elemento.</p>
+      <ul class="dv-lista">${E.sinAplicar.map(x => `<li><span class="dv-lista-n">${esc(x.etiqueta)} <span class="muted small">${esc(x.motivo)}</span></span><button class="btn-link btn-danger" data-ev="quitar-regla" data-id="${esc(x.id)}">Quitar</button></li>`).join('')}</ul>
+      ${E.sinAplicar.length > 1 ? '<button class="btn" data-ev="quitar-sin-aplicar">Quitar todos</button>' : ''}</div></div>` : '';
+  const sinElemento = new Set(E.sinAplicar.map(x => x.id));
+  return `${sinAplicar}<div class="dv-bloque dv-ayuda"><p><strong>Clic</strong> en algo de la página para elegirlo. <strong>Doble clic</strong> en un texto para escribir encima.</p>
       <p class="small muted">Los textos y las fotos cambian en todas las páginas que comparten esa parte. Los tamaños y colores, solo en esta página y en ${dondeVale()}.</p></div>
     <div class="dv-bloque"><h3>Secciones</h3>${secs.length ? `<ul class="dv-lista">${secs.map((s, i) => {
       const id = s.getAttribute('data-seccion');
@@ -132,7 +151,7 @@ function vGeneral() {
       ${pendientes.map(p => `<li><span class="dv-lista-n">${p.t === 'texto' ? 'Texto' : 'Foto'}: ${esc(p.txt.length > 90 ? p.txt.slice(0, 88) + '…' : p.txt)}</span><button class="btn-link btn-danger" data-ev="quitar-pend" data-tipo="${p.t}" data-id="${esc(p.id)}">Quitar</button></li>`).join('')}
     </ul>` : '<p class="small muted">Nada todavía.</p>'}</div>
     <div class="dv-bloque"><h3>Ajustes de esta página</h3>${reglas.length ? `<ul class="dv-lista">
-      ${reglas.map(r => `<li><button class="dv-lista-n" data-ev="sel-regla" data-id="${esc(r.id)}">${esc(r.etiqueta ?? r.selector)} <span class="muted small">${disp[r.dispositivo]} · ${Object.entries(r.propiedades).map(([k, v]) => k === 'display' && v === 'none' ? 'oculto' : k === 'order' ? 'orden' : CTL[k]?.n.toLowerCase() ?? k).join(', ')}</span></button><button class="btn-link btn-danger" data-ev="quitar-regla" data-id="${esc(r.id)}">Quitar</button></li>`).join('')}
+      ${reglas.map(r => `<li><button class="dv-lista-n" data-ev="sel-regla" data-id="${esc(r.id)}">${sinElemento.has(r.id) ? '<span class="dv-sin" title="Ya no encuentra su elemento">sin aplicar</span> ' : ''}${esc(r.etiqueta ?? r.selector)} <span class="muted small">${disp[r.dispositivo]} · ${Object.entries(r.propiedades).map(([k, v]) => k === 'display' && v === 'none' ? 'oculto' : k === 'order' ? 'orden' : CTL[k]?.n.toLowerCase() ?? k).join(', ')}</span></button><button class="btn-link btn-danger" data-ev="quitar-regla" data-id="${esc(r.id)}">Quitar</button></li>`).join('')}
     </ul><p class="hint">Incluye los ajustes ya guardados. Clic en uno para ir a ese elemento.</p>` : '<p class="small muted">Esta página no tiene ajustes.</p>'}</div>`;
 }
 

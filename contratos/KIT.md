@@ -160,6 +160,11 @@ una vez, guarda el envío en `localStorage` (`rn-pendientes`) y deja seguir. El 
   - `reglas` son CSS por página y por dispositivo (celular hasta 899.98 px, escritorio desde 900 px).
   - Solo lo escribe el panel. El agente no puede tocarlo.
   - Si no valida, el build se detiene.
+  - Cada regla se engancha a la estructura de la página. Si un cambio la deja sin su elemento, el editor
+    y el control "Ajustes manuales" de la revisión avisan.
+- **Negrita y saltos de línea:** el editor los guarda como `<strong>` y `<br />`, solo dentro de
+  elementos cuyo texto está escrito directo en la plantilla (sin `{…}` ni componentes). Un texto que
+  sale de una lista en el frontmatter se edita sin formato.
 - **`<style id="rn-ajustes">`:** `Base` pinta ahí `ajustesCss(ajustes, pagina)`, al final del
   `<head>`. Va sin capa y con `!important`, para quedar encima del tema y de las secciones.
 
