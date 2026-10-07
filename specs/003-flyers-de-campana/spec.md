@@ -373,9 +373,9 @@ que la conversación y el costo quedan registrados.
 
 **Generación del contenido**
 
-- **FR-001**: Desde una campaña, la persona MUST poder pedir el flyer. Cada petición MUST crear tres
-  versiones, una por ángulo («El espejo», «Lo que recupera» y «El caso»), cada una en su diseño
-  (FR-038). Ya no se elige el ángulo antes de generar (entrevista del 07/10).
+- **FR-001**: Desde una campaña, la persona MUST poder pedir el flyer. Cada petición MUST crear cuatro
+  versiones: una por ángulo («El espejo», «Lo que recupera» y «El caso») y otra de «El espejo» en el
+  retrato, cada una en su diseño (FR-038). Ya no se elige el ángulo antes de generar (entrevista del 07/10).
 - **FR-002**: La IA MUST escribir solo el contenido y una dirección de foto, con estos límites, que
   son los del flyer de UHGO:
 

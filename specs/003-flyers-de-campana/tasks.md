@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 63 de 69**: T001–T047, T049, T050, T055–T067 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 65 de 69**: T001–T047, T049, T050, T054–T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1455,12 +1455,24 @@ sección 8 de [quickstart.md](quickstart.md).
   - **Corrección de la guía:** el aviso de la campaña incompleta dice «Para generar falta la sede en la campaña.», no «Falta: sede».
 
     Las entradas temporales de `launch.json` (el agente apagado y el fondo encendido) ya están retiradas, y el backend corre otra vez normal. Los datos «Quickstart 003» quedan en la base local.
-- [ ] T054 [P] Evaluar **SC-003** con el modelo real, **con permiso del dueño para usar la clave del equipo** (G1 del análisis del 07/10):
+- [X] T054 [P] Evaluar **SC-003** con el modelo real, **con permiso del dueño para usar la clave del equipo** (G1 del análisis del 07/10):
   - 20 generaciones con «El caso» en `agent-service/evals/`: la mitad sobre campañas con un caso verificable en `evento.info` y la otra mitad sin ninguno;
   - se cuentan los testimonios y las cifras que no estén en la información, el criterio pide 0, y cuántas pasan a la primera, tras corregir y como «no disponible»;
   - los resultados se anotan en `agent-service/docs/bitacora.md`. Cuesta unos céntimos de DeepSeek.
 
-- [ ] T068 [P] Evaluar **SC-012** con el modelo real, **con permiso del dueño para usar la clave del equipo**: 20 cambios pedidos por chat sobre versiones reales. Anotar cuántos conservan el ángulo y el diseño y cumplen FR-002 y FR-029 (tiene que ser el 100 %), y cuántos aplican lo pedido según quien lo pidió (al menos 8 de cada 10). Depende de T063 y T065.
+  **Hecho el 07/10**, con permiso del dueño, mediante `agent-service/evals/flyer.py caso`. **SC-003 se cumple:** ninguna cifra ni testimonio fuera de la información.
+  - Salieron 17 de 20: 5 a la primera y 12 tras corregir.
+  - Las 3 sin texto: una por respuestas sin la salida estructurada y dos por tiempo agotado.
+  - `sinCaso` va bien marcado en las 17.
+
+  El detalle y lo que se vio, en la bitácora del 07/10 (tarde).
+
+- [X] T068 [P] Evaluar **SC-012** con el modelo real, **con permiso del dueño para usar la clave del equipo**: 20 cambios pedidos por chat sobre versiones reales. Anotar cuántos conservan el ángulo y el diseño y cumplen FR-002 y FR-029 (tiene que ser el 100 %), y cuántos aplican lo pedido según quien lo pidió (al menos 8 de cada 10). Depende de T063 y T065.
+
+  **Hecho el 07/10**, con permiso del dueño, mediante `agent-service/evals/flyer.py chat`.
+  - **Resultado:** 18 cambios y 2 respuestas razonables. Los 18 cumplen FR-002 y FR-029, y a ojo conservan el ángulo; el diseño lo copia el CRM.
+  - **«Aplica lo pedido»**, con el juicio provisional del agente: 14 de 18 (78 %), con 2 a medias y 2 no. **Queda por debajo del 80 % hasta que lo juzgue el dueño**, como pide SC-012.
+  - **Problemas:** la respuesta a veces dice más de lo que cambió, y los pedidos de tono se quedan cortos. Su backlog está en la bitácora del 07/10 (tarde).
 
 ---
 
@@ -1471,7 +1483,7 @@ sección 8 de [quickstart.md](quickstart.md).
 - [ ] T051 **Respaldo de la base antes de V20, V21 y V22**, la primera tarea de despliegue y condición del Constitution Check. Es el procedimiento de `docs/PENDIENTES-campanas-fechas-plantillas.md`. Entrar por SSM, porque el SSH no responde: `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`. Después: `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos` y `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v20-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`. Comprobar que el archivo existe y no está vacío. `deploy/respaldo.sh` no sirve todavía, porque necesita `CUBO_RESPALDO` y el cron a S3 sigue pendiente (punto 0.2 de `docs/20-plan-mejora-crm-y-landings.md`). **Sin este respaldo no se fusiona.**
 - [ ] T052 Abrir el PR de `003-flyers-de-campana` con la revisión de Kuchao para todo lo que toca `agent-service/`, la otra condición del Constitution Check. No fusionar el día de un evento: el despliegue a `main` es automático.
 - [ ] T053 Tras el despliegue:
-  - `select max(version::int) from crm.flyway_schema_history` tiene que dar 20;
+  - `select max(version::int) from crm.flyway_schema_history` tiene que dar 22 (V20, V21 y V22);
   - `RENASER_FLYERS_FONDOS_IA` sigue en `false` y `RENASER_FLYERS_FONDOS_API_KEY` sigue sin poner, mientras el dueño no decida otra cosa;
   - `GET /api/admin/campanas/{id}/flyer` sin clave da 401;
   - el agente desplegado responde `POST /agent/redactar-flyer`: el flujo `desplegar.yml` lo actualiza en el mismo despliegue (análisis del 07/10).

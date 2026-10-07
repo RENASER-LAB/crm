@@ -172,6 +172,32 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 
 **Revisión de Kuchao** pendiente, en el PR de la 003 (T052).
 
+## 2026-10-07 (tarde) — El redactor y el chat del flyer contra DeepSeek de verdad (SC-003 y SC-012)
+
+**Propósito.** Medir con el modelo real lo que hasta ahora solo se había probado con modelos falsos (T054 y T068), con permiso del dueño para usar la clave del equipo. El script es `evals/flyer.py`: `caso` para SC-003 y `chat` para SC-012. Sus eventos son datos de prueba ficticios.
+
+**SC-003, «El caso» (20 generaciones: 10 con un caso en la información y 10 sin ninguno).**
+- **Salieron 17:** 5 a la primera y 12 tras corregir.
+- **Sin texto, 3:** una porque el modelo respondió tres veces sin la salida estructurada (`barreras:sin_estructura`), y dos por tiempo agotado.
+- **Ninguna cifra ni testimonio fuera de la información.** Las 8 con caso cuentan solo lo que dice `evento.info`: Rosa, el equipo de 12 personas, Luis de 5 a 7 horas, los 400 soles… **SC-003 se cumple.**
+- **`sinCaso` bien marcado** en las 17: sin la marca las 8 con caso, y con ella las 9 sin caso.
+
+**SC-012, el chat (20 pedidos de cambio sobre 4 versiones escritas por el modelo).**
+- **Respuestas:** 18 cambios y 2 respuestas, las dos razonables porque lo pedido ya estaba (el titular ya hablaba de tiempo y el botón ya invitaba a reservar). Ningún «no disponible».
+- **Llamadas:** 18 salieron a la primera y 2 tras corregir. El modelo nunca dejó de devolver la salida estructurada.
+- **Los 18 cambios cumplen FR-002 y FR-029.** A ojo conservan el ángulo; el diseño lo pone el CRM, que copia el de la base (`ChatFlyerIT`).
+- **«Aplica lo pedido»**, con el juicio provisional del agente que corrió el eval: 14 sí, 2 a medias (cambiar las etiquetas y hacer la pregunta más directa) y 2 no («más serio» y «más humano», donde cambió una palabra). Son 14/18 (78 %), bajo el 80 % que pide SC-012. Contando las medias como medio, 83 %; contando las dos respuestas, 16/20. **SC-012 lo decide quien pidió el cambio**, según la spec: queda para el dueño.
+
+**Problemas vistos.**
+- En 4 de los 18 cambios, **la respuesta del chat dice más de lo que cambió**: nombra campos que no tocó o vende un cambio mayor del que hizo. Lo que lee la persona no coincide con el flyer.
+- **Los pedidos de tono se quedan cortos.** La regla de «dejar lo demás igual» le pesa más que el pedido.
+- **El redactor pierde mucho en la salida estructurada:** solo 5 de 20 a la primera en «El caso», casi siempre por respuestas sin el esquema.
+
+**Backlog.**
+- En `corregir_flyer`, construir la respuesta desde los campos que cambiaron de verdad, o comprobarla contra ellos.
+- Dejar que los pedidos de tono toquen más de una frase.
+- Probar el modo de salida estructurada de DeepSeek (`json_mode` o *function calling*) para bajar los reintentos del redactor.
+
 ## Cómo crece esta parte
 
 ### Crece sin fricción (está diseñado para eso)
