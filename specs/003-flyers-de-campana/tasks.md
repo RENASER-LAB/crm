@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 39 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 40 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -516,13 +516,39 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
 
 ### Consola (en paralelo con el backend)
 
-- [ ] T034 [P] [US2] Crear `UI/exportar-png.ts`, como `serializarConFuentes` de UHGO:
+- [X] T034 [P] [US2] Crear `UI/exportar-png.ts`, como `serializarConFuentes` de UHGO:
   - espera `document.fonts.load` de `'Instrument Serif'` (regular y cursiva) y `'Geist Variable'` con un tope de 5 s; si no cargan, **no descarga** y avisa;
   - incrusta como woff2 en base64 las reglas `@font-face` de **cada** familia que pide el SVG, leídas de `document.styleSheets` porque la build pone hash a los archivos. Si falta la de alguna, no descarga: UHGO solo incrusta la primera de cada lista y por eso su PNG sale con la letra del sistema;
   - incrusta la foto o, si no hay, el fondo, como `data:`: obtenidos de `GET .../flyer/foto` o de `GET .../flyer/fondo`, los dos con ETag (análisis del 07/10);
   - pasa el SVG a `Image`, lo dibuja en un `canvas` del tamaño exacto y exporta con `toBlob('image/png')`.
 
   Prueba en `UI/exportar-png.spec.ts`, con las medidas del canvas y el rechazo cuando las fuentes no cargan.
+
+  **Hecho el 07/10** (sin entrevista: no había ninguna decisión del dueño):
+  - `exportarPng(svg)` hace, en este orden:
+    1. espera las tres letras (`FUENTES`) con `document.fonts.load` y un tope de 5 s; si no llegan, lanza `SinLetras` y no descarga;
+    2. `svgAutonomo` incrusta **todas** las reglas `@font-face` de cada familia que pide el SVG (las 9 de la consola) como `data:font/woff2`, y las imágenes que no sean `data:`. Si una familia no tiene regla o no se puede leer, `SinLetras`;
+    3. dibuja en un lienzo del tamaño del propio SVG y exporta con `toBlob('image/png')`.
+  - El SVG va al `Image` como `data:…;charset=utf-8,` con `encodeURIComponent` y no en base64: con una foto de 7 MB dentro, convertirlo byte a byte desbordaría la pila.
+  - `blobADataUri` pasa la foto o el fondo (`FlyerService.foto()` y `.fondo()`) a `data:`, para que la pieza no dependa de nada externo.
+  - El acceso al navegador va en un `Entorno` inyectable; `entornoNavegador()` es el real.
+  - Prueba en `UI/exportar-png.spec.ts`, con 9 casos y un `Entorno` falso:
+    - las medidas del lienzo en los tres formatos;
+    - las tres letras y el tope de 5 s;
+    - sin letras no descarga;
+    - una regla que falta o no se lee;
+    - las 5 reglas incrustadas sin las de otras familias, con la URL resuelta contra la hoja;
+    - la imagen incrustada;
+    - `blobADataUri`.
+
+    La consola pasa 645 pruebas.
+  - Comprobado en Chrome, en la consola local, con el código de `entornoNavegador`:
+    - las hojas se leen y hay 9 reglas `@font-face` de «Instrument Serif» y «Geist Variable»;
+    - `./media/…` se resuelve contra la hoja y responde 200 `font/woff2`;
+    - las tres letras cargan;
+    - un SVG en `data:` dibujado en el lienzo da un `image/png` sin bloquear el lienzo.
+
+    La descarga de punta a punta se prueba en T036, al conectar el botón.
 - [ ] T035 [P] [US2] Crear `UI/foto-flyer.ts`: subir la foto (PNG, JPEG o WebP, con un mensaje claro ante 413 y 415) y cambiar el encuadre sin volver a subirla. Al cargar la foto mira sus medidas y, si el lado corto mide menos de 1080 px, avisa de que en el flyer puede verse borrosa, sin impedir nada (entrevista de T030). Prueba en `UI/foto-flyer.spec.ts`.
 - [ ] T036 [US2] Completar `UI/panel-flyer.ts`:
   - selector de formato (vertical, cuadrado e historia), sin red y sin IA;
