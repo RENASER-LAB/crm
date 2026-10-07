@@ -350,8 +350,9 @@ su costo queda registrado y que al quitarlo el flyer vuelve a texto completo.
   después de descargar una versión, el sistema MUST avisarlo al abrir el flyer.
 - **FR-029**: Cada flyer MUST contener los mismos elementos que el flyer de UHGO, y ninguno más:
   el contenido de FR-002; como máximo tres datos del evento (fecha, hora y sede); y el bloque de
-  marca, con el nombre de la marca, su firma, la sede y, si lo hay, el nombre de quien da la
-  sesión. Para actuar está el botón: la imagen MUST NOT llevar número de teléfono, QR, enlace,
+  marca, con el nombre de la marca, su firma y, si lo hay, el nombre de quien da la sesión. La
+  sede sale una sola vez, en su fila de datos, y no también bajo la marca (entrevista de T017,
+  07/10). Para actuar está el botón: la imagen MUST NOT llevar número de teléfono, QR, enlace,
   correo ni @usuario (entrevista de T025, 06/10). El pie puede decir por qué canal escribir
   («Escríbenos por WhatsApp»), pero nunca el dato de contacto (análisis del 06/10). El nombre de
   quien da la sesión tampoco puede llevarlo, porque también se pinta en la imagen (T032).

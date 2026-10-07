@@ -105,6 +105,7 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
                  routerLink="/bot" [queryParams]="{ evento: c.eventoId, campana: c.id }">
                 Ruta del bot: {{ c.rutaActiva ? 'activa' : 'la del evento' }}</a>
               <span class="acciones">
+                <a class="enlace flyer" [routerLink]="['/campanas', c.id, 'flyer']">Flyer</a>
                 <button type="button" class="enlace" (click)="empezarEdicion(c)">Editar</button>
                 @if (confirmandoArchivar() === c.id) {
                   <span class="acciones" role="group" aria-label="Confirmar">¿Archivar «{{ c.nombre }}» y sus variantes?

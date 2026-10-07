@@ -12,7 +12,7 @@ p { margin: 0; }
 .acciones { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
 textarea { font: inherit; padding: 0.45rem 0.7rem; border: 1px solid var(--c-300); border-radius: var(--r-sm); resize: vertical; background: var(--superficie); color: var(--texto); }
 code { font-family: var(--mono); font-size: 0.875rem; }
-button.enlace { border: none; background: none; padding: var(--e-1); color: var(--texto-sec); text-decoration: underline; font-weight: 400; }
+button.enlace, a.enlace { border: none; background: none; padding: var(--e-1); color: var(--texto-sec); text-decoration: underline; font-weight: 400; }
 button.peligro-lleno { background: var(--peligro); border-color: var(--peligro); color: var(--c-0); }
 .peligro { color: var(--peligro); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

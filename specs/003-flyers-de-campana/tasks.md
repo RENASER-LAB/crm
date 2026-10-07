@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 37 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 38 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -237,7 +237,28 @@ consola (T015–T017) se hace con el resto de vistas, en el paso 8 del «Orden a
     - la pantalla puede pasar el suyo, uno por clic, y reutilizarlo si reintenta, para que el servidor no repita el trabajo ni el costo (FR-033).
   - Los errores llegan como `HttpErrorResponse`, para que cada pantalla diga lo suyo ante un 409, un 422 o un 503.
   - Prueba en `UI/flyer.service.spec.ts`, con 10 casos y `HttpTestingController`: método, URL y cuerpo de cada ruta, el `idPeticion` nuevo en cada clic y el mismo al reintentar, el multipart de la foto, las imágenes como `Blob` y el error tal cual. La consola pasa 618 pruebas.
-- [ ] T017 Añadir la ruta `campanas/:id/flyer` en `crm-ui/src/app/app.routes.ts`, igual que `variantes/:id`; crear `UI/panel-flyer.ts`, que carga `FlyerVista` y compone la versión en uso en vertical con `armarFlyer` y las filas `datos` del servidor, o muestra «Todavía no hay versiones»; y añadir el enlace «Flyer» en cada campaña de `crm-ui/src/app/features/campanas/campanas-evento.ts`. Depende de T015 y T016.
+- [X] T017 Añadir la ruta `campanas/:id/flyer` en `crm-ui/src/app/app.routes.ts`, igual que `variantes/:id`; crear `UI/panel-flyer.ts`, que carga `FlyerVista` y compone la versión en uso en vertical con `armarFlyer` y las filas `datos` del servidor, o muestra «Todavía no hay versiones»; y añadir el enlace «Flyer» en cada campaña de `crm-ui/src/app/features/campanas/campanas-evento.ts`. Depende de T015 y T016.
+
+  **Hecho el 07/10** (entrevista: **la sede sale solo en su fila de datos**, no también bajo la marca; FR-029 ajustado):
+  - La ruta `campanas/:id/flyer`, con `conSesion` y carga diferida, igual que `variantes/:id`.
+  - `UI/panel-flyer.ts`:
+    - carga a la vez `FlyerVista` y la campaña, para el nombre y el enlace de vuelta a las campañas del evento;
+    - compone la versión en uso en vertical con `armarFlyer`;
+    - si no hay versión en uso, dice «Todavía no hay versiones» o «Ninguna versión está en uso»;
+    - avisa si la campaña está archivada y explica un 404.
+  - El SVG se pinta en línea con `bypassSecurityTrustHtml` y no como `<img>`: dentro de una imagen, el SVG no alcanza las fuentes de la página. Es seguro porque la plantilla escapa todo el texto que mete.
+  - Usa `campanas.css` y los estilos de cabecera de `variante-detalle`.
+  - `UI/para-plantilla.ts` pasa la `VersionFlyer` y las filas del servidor a los tipos de la plantilla, que no se toca (`titularAcento` → `titular_acento`, `notaMargen` → `nota_margen`). La marca lleva el nombre, la firma y el ponente, con `lugar` nulo.
+  - El enlace «Flyer» va en las acciones de cada campaña en `campanas-evento.ts`. En `campanas.css`, `.enlace` vale ahora también para `<a>`, para que se vea como «Editar» y «Archivar».
+  - Pruebas:
+    - `UI/panel-flyer.spec.ts`, con 7 casos:
+      - la versión en uso compuesta (1080 × 1350, el titular, la fila de fecha, el ponente y la sede una sola vez);
+      - sin versiones, y con versiones pero ninguna en uso;
+      - archivada y 404;
+      - el adaptador y la marca sin sede.
+    - Un caso más en `campanas-evento.spec.ts`, el del enlace.
+    - La consola pasa 626 pruebas.
+  - Probado en el navegador con el entorno local: «Prueba flyer (local)» enseña su v3 en uso con Instrument Serif, el acento verde y la fila de datos, sin errores en la consola, y el enlace «Flyer» lleva a la pantalla.
 
 **Checkpoint**: el servidor lee el flyer de una campaña (`GET …/flyer`, T014). Ya se puede seguir
 con el backend de las historias. La pantalla que lo abre (T015–T017) llega en el paso 8.
