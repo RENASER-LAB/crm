@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 59 de 69**: T001–T046, T055–T066 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 60 de 69**: T001–T046, T055–T067 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1315,7 +1315,23 @@ sección 8 de [quickstart.md](quickstart.md).
     - el texto mide 14 px o más y el contraste pasa de 7:1 (el más bajo, la hora en claro, 7,24:1);
     - los botones miden 44 px a 390 px y 40 px a 1280 px;
     - no hay desborde.
-- [ ] T067 [US7] Flujo e2e `e2e/maestro/08-flyer-chat.yaml`, con el corrector falso: pedir un cambio y ver la versión nueva, pedir una fecha y ver el «no se puede», y recargar y ver la conversación. Añadirlo a `config.yaml` y al README. Depende de T066.
+- [X] T067 [US7] Flujo e2e `e2e/maestro/08-flyer-chat.yaml`, con el corrector falso: pedir un cambio y ver la versión nueva, pedir una fecha y ver el «no se puede», y recargar y ver la conversación. Añadirlo a `config.yaml` y al README. Depende de T066.
+
+  **Hecho el 07/10.** **Historia 7 completa.** La ampliación del 07/10 queda cerrada salvo T068, que necesita la clave del equipo.
+  - **El flujo 08**, con el corrector falso:
+    1. crea un evento y una campaña con fecha y sede, y genera las cuatro versiones;
+    2. en el chat bajo la v1 en uso, pide «Haz el titular más corto»: nace la v5, se abre, reemplaza a la v1 en uso con su aviso, y el chat pasa a «Sobre la v5»;
+    3. pide «Pon la fecha del evento» y ve el «no se puede», sin «Abrir v6»;
+    4. vuelve a las campañas, entra otra vez al flyer y ve la conversación guardada, con «Abrir v5».
+  - **Ajustes de Maestro**, apuntados en el propio flujo:
+    - los textos largos se comprueban con `(?s)\\s*…`, porque llevan saltos de línea;
+    - tras el cambio, la pantalla sube al título de la versión nueva, y la respuesta se busca bajando;
+    - para volver se busca el «‹» subiendo rápido y con 60 s de margen. En la suite completa, subir buscando el título «Flyer» no llegaba en 20 s.
+  - **Dónde queda:** en `config.yaml` y en el README.
+  - **Corridas**, con la consola en el puerto 4300 (entrada temporal en `launch.json`, ya retirada):
+    - el 08 pasa solo, dos veces;
+    - el 07 y el 08 pasan seguidos (2 min y 1 min 50 s);
+    - en la suite completa pasan 00 a 04 y el 07. El 05 falla igual que en T046, por algo previo y ajeno al flyer. El 08 falló ahí solo por la subida lenta, ya corregida, y pasó en la corrida del 07 y el 08 seguidos.
 
 **Checkpoint**: las siete historias funcionan, cada una por su lado.
 
