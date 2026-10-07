@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.campanas.flyer.dominio;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -22,6 +23,19 @@ public interface UsoIaRepository extends JpaRepository<UsoIa, UUID> {
     /** Lo que costó una versión, o {@code null} si no se sabe (o la escribió una persona). */
     @Query("select sum(u.costo) from UsoIa u where u.versionId = :versionId and u.costo is not null")
     BigDecimal costoDeVersion(@Param("versionId") UUID versionId);
+
+    /**
+     * {@link #costoDeVersion} de todas las versiones de la campaña en una sola consulta, para el
+     * historial. Una versión que no sale no tiene costo conocido.
+     */
+    @Query("""
+            select new com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIaRepository$CostoDeVersion(u.versionId, sum(u.costo))
+            from UsoIa u where u.campanaId = :campanaId and u.versionId is not null and u.costo is not null
+            group by u.versionId""")
+    List<CostoDeVersion> costosPorVersion(@Param("campanaId") UUID campanaId);
+
+    record CostoDeVersion(UUID versionId, BigDecimal costo) {
+    }
 
     long countByCampanaId(UUID campanaId);
 }

@@ -346,8 +346,10 @@ components:
         titular: { type: string }
         titularAcento: { type: string }
         veredicto: { type: string, enum: [SIRVE, NO_SIRVE], nullable: true }
+        motivoValoracion: { type: string, nullable: true }
         bloqueada: { type: boolean }
         enUso: { type: boolean }
+        costo: { type: number, nullable: true, description: 'Null si no se conoce o la escribió una persona. Nunca 0 inventado' }
         creadoEn: { type: string, format: date-time }
     FlyerVista:
       type: object

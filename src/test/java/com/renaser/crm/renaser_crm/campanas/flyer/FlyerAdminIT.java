@@ -135,8 +135,10 @@ class FlyerAdminIT extends PruebaDeIntegracion {
     void conFlyer() throws Exception {
         VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
                 CONTENIDO, "Persona mirando a cámara", false, null, UUID.randomUUID(), ahora));
-        versiones.save(VersionFlyer.aMano(Uuid7.nuevo(reloj), campana, 2, VersionFlyer.Angulo.ESPEJO, CONTENIDO,
-                v1.getId(), UUID.randomUUID(), ahora));
+        VersionFlyer v2 = VersionFlyer.aMano(Uuid7.nuevo(reloj), campana, 2, VersionFlyer.Angulo.ESPEJO, CONTENIDO,
+                v1.getId(), UUID.randomUUID(), ahora.plusSeconds(60));
+        v2.valorar(VersionFlyer.Veredicto.NO_SIRVE, "Suena a anuncio", ahora.plusSeconds(90));
+        versiones.save(v2);
         hallazgos.save(new HallazgoFlyer(Uuid7.nuevo(reloj), v1.getId(), Hallazgo.Tipo.FECHA_FUERA_DEL_EVENTO,
                 Hallazgo.Severidad.BLOQUEANTE, Hallazgo.Origen.DETERMINISTA, "pie", "domingo 27", "sábado 26 de setiembre"));
         usos.save(new UsoIa(Uuid7.nuevo(reloj), campana, v1.getId(), UsoIa.Tipo.TEXTO_FLYER, "deepseek-flash",
@@ -167,8 +169,17 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                 .andExpect(jsonPath("$.versiones[0].numero").value(2))
                 .andExpect(jsonPath("$.versiones[0].origen").value("PERSONA"))
                 .andExpect(jsonPath("$.versiones[0].bloqueada").value(false))
+                // T039: el historial dice cuál está en uso, cuándo nació, lo que costó y por qué no sirve.
+                .andExpect(jsonPath("$.versiones[0].enUso").value(false))
+                .andExpect(jsonPath("$.versiones[0].veredicto").value("NO_SIRVE"))
+                .andExpect(jsonPath("$.versiones[0].motivoValoracion").value("Suena a anuncio"))
+                .andExpect(jsonPath("$.versiones[0].costo").doesNotExist())
+                .andExpect(jsonPath("$.versiones[0].creadoEn").value(ahora.plusSeconds(60).toString()))
                 .andExpect(jsonPath("$.versiones[1].titularAcento").value("por todos menos por ti"))
                 .andExpect(jsonPath("$.versiones[1].bloqueada").value(true))
+                .andExpect(jsonPath("$.versiones[1].enUso").value(true))
+                .andExpect(jsonPath("$.versiones[1].veredicto").doesNotExist())
+                .andExpect(jsonPath("$.versiones[1].costo").value(closeTo(0.0042, 1e-9)))
                 .andExpect(jsonPath("$.foto.tipo").value("image/jpeg"))
                 .andExpect(jsonPath("$.foto.foco").value("CENTRO"))
                 .andExpect(jsonPath("$.datosCambiados").value(true))

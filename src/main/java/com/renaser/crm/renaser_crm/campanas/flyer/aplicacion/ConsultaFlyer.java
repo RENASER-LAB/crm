@@ -71,9 +71,11 @@ public class ConsultaFlyer {
                                 String motivoDescarte, String descartadoPor, Instant descartadoEn) {
     }
 
+    /** Una fila del historial (T039): sin el contenido entero, pero con lo que se valora y lo que costó. */
     public record VersionResumen(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
                                  String titular, String titularAcento, VersionFlyer.Veredicto veredicto,
-                                 boolean bloqueada) {
+                                 String motivoValoracion, boolean bloqueada, boolean enUso, BigDecimal costo,
+                                 Instant creadoEn) {
     }
 
     public record Foto(String tipo, Flyer.Foco foco, Integer bytes) {
@@ -130,6 +132,9 @@ public class ConsultaFlyer {
                 : todas.stream().filter(v -> v.getId().equals(flyer.getVersionEnUsoId())).findFirst()
                         .map(v -> vista(v, porVersion.getOrDefault(v.getId(), List.of())))
                         .orElse(null);
+        Map<UUID, BigDecimal> costos = todas.isEmpty() ? Map.of()
+                : usos.costosPorVersion(campanaId).stream().collect(Collectors.toMap(
+                        UsoIaRepository.CostoDeVersion::versionId, UsoIaRepository.CostoDeVersion::costo));
 
         var marca = propiedades.flyers().marca();
         return new FlyerVista(
@@ -144,7 +149,8 @@ public class ConsultaFlyer {
                 d.diasNoCaben(),
                 d.faltan(),
                 enUso,
-                todas.stream().map(v -> resumen(v, porVersion.getOrDefault(v.getId(), List.of()))).toList(),
+                todas.stream().map(v -> resumen(v, porVersion.getOrDefault(v.getId(), List.of()),
+                        enUso != null && v.getId().equals(enUso.id()), costos.get(v.getId()))).toList(),
                 flyer != null && flyer.tieneFoto()
                         ? new Foto(flyer.getFotoTipo(), flyer.getFotoFoco(), flyer.getFotoBytes()) : null,
                 flyer != null && flyer.tieneFondo() ? new Fondo(flyer.getFondoEscena()) : null,
@@ -174,11 +180,12 @@ public class ConsultaFlyer {
                 ordenados.stream().anyMatch(HallazgoFlyer::bloquea), usos.costoDeVersion(v.getId()), v.getCreadoEn());
     }
 
-    private VersionResumen resumen(VersionFlyer v, List<HallazgoFlyer> suyos) {
+    private VersionResumen resumen(VersionFlyer v, List<HallazgoFlyer> suyos, boolean enUso, BigDecimal costo) {
         JsonNode c = contenido(v);
         return new VersionResumen(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(),
                 c.path("titular").asString(""), c.path("titularAcento").asString(""), v.getVeredicto(),
-                suyos.stream().anyMatch(HallazgoFlyer::bloquea));
+                v.getMotivoValoracion(), suyos.stream().anyMatch(HallazgoFlyer::bloquea), enUso, costo,
+                v.getCreadoEn());
     }
 
     private JsonNode contenido(VersionFlyer v) {

@@ -5,9 +5,15 @@ import { Angulo } from '../models/angulo';
 export interface VersionResumen {
   angulo?: Angulo;
   bloqueada?: boolean;
+
+  /**
+   * Null si no se conoce o la escribió una persona. Nunca 0 inventado
+   */
+  costo?: number | null;
   creadoEn?: string;
   enUso?: boolean;
   id?: string;
+  motivoValoracion?: string | null;
   numero?: number;
   origen?: 'IA' | 'PERSONA';
   titular?: string;
