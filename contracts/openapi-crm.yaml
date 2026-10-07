@@ -335,13 +335,338 @@ paths:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1proyecciones'
   # Fin integración del chatbot independiente v1.
 
+  # ---- Flyers de campaña (specs/003-flyers-de-campana) ----
+  /api/admin/campanas/{campanaId}/flyer:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: Todo lo que la pantalla del flyer necesita para componer y avisar
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: La campaña no existe }
+
+  /api/admin/campanas/{campanaId}/flyer/versiones:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    post:
+      summary: Generar una versión con IA (FR-001)
+      description: >
+        Idempotente por idPeticion: repetirla devuelve la misma versión con 200, sin llamar otra vez
+        a la IA ni registrar otro costo. Antes de llamar a la IA comprueba que la campaña tenga al
+        menos un día con fecha, hora de inicio y sede.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, angulo]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                angulo: { $ref: '#/components/schemas/Angulo' }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '200': { description: Petición repetida; devuelve la versión ya creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '409': { description: Campaña archivada }
+        '422': { description: A la campaña le faltan datos, content: { application/json: { schema: { $ref: '#/components/schemas/FaltanDatos' } } } }
+        '503': { description: La IA no está disponible; la consola ofrece escribir a mano (FR-016), content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
+
+  /api/admin/campanas/{campanaId}/flyer/versiones/manual:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    post:
+      summary: Crear una versión escrita o corregida por una persona (FR-015, FR-016)
+      description: >
+        Con versionBaseId es una corrección; sin él, el contenido se escribió desde cero (por
+        ejemplo, con la IA caída). El servidor comprueba los límites de FR-002 y pasa los
+        detectores igual que con un texto de la IA. Sin fotoIdeal se queda la de la base. Si la base
+        estaba en uso y la corrección sale sin hallazgos, la corrección pasa a estar en uso; la
+        primera versión de la campaña entra en uso sola si no tiene hallazgos. Un titular de más de
+        8 palabras se guarda con titularSobra.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, angulo, contenido]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                versionBaseId: { type: string, format: uuid, nullable: true }
+                angulo: { $ref: '#/components/schemas/Angulo' }
+                contenido: { $ref: '#/components/schemas/Contenido' }
+                fotoIdeal: { type: string, nullable: true, maxLength: 600 }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '404': { description: No existe la campaña o la versión base no es suya }
+        '409': { description: Campaña archivada }
+        '422': { description: 'Un campo supera su límite (la propiedad fallas lista cada campo y por qué), falta algo, o la corrección no cambia nada respecto a su base' }
+
+  /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
+    get:
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '404': { description: La versión no es de esta campaña }
+
+  /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/valoracion:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
+    put:
+      summary: Valorar una versión (FR-014)
+      description: >-
+        Se puede cambiar de opinión; repetir la misma valoración no cambia nada. Marcar «no sirve»
+        la versión en uso la saca de uso.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [veredicto]
+              properties:
+                veredicto: { type: string, enum: [SIRVE, NO_SIRVE] }
+                motivo: { type: string, nullable: true, maxLength: 300 }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '400': { description: Un veredicto que no existe }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: Campaña archivada }
+        '422': { description: Sin veredicto o con un motivo de más de 300 caracteres }
+
+  /api/admin/campanas/{campanaId}/flyer/hallazgos/{hallazgoId}/descarte:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }, { name: hallazgoId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Descartar un hallazgo con motivo (FR-011, principio VII)
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [motivo], properties: { motivo: { type: string, minLength: 5, maxLength: 500 }, actor: { type: string, nullable: true, description: 'El nombre de Ajustes de quien descarta; sin él se firma «consola» (entrevista de T028)' } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '409': { description: Ya estaba descartado o la campaña está archivada }
+        '422': { description: Falta el motivo }
+
+  /api/admin/campanas/{campanaId}/flyer/en-uso:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Elegir la versión en uso (FR-013)
+      description: >-
+        Antes de decidir, la versión se revisa con los días de ese momento, como al descargar: lo
+        que aparezca queda guardado aunque la respuesta sea 409.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [versionId], properties: { versionId: { type: string, format: uuid } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: 'La versión tiene hallazgos abiertos, está marcada «no sirve», o la campaña está archivada' }
+        '422': { description: Falta la versión }
+
+  /api/admin/campanas/{campanaId}/flyer/dias:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Limitar los días que anuncia el flyer; null vuelve a todos (FR-027)
+      description: >-
+        «Todos» son los días que aún no terminaron. Al cambiar los días se vuelven a revisar todas
+        las versiones: los hallazgos que dejan de aplicar se cierran solos, firmados por «sistema».
+        Repetir los mismos días no cambia nada.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { diaEventoIds: { type: array, nullable: true, minItems: 1, items: { type: string, format: uuid } } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: La lista está vacía o algún día no es de esta campaña }
+
+  /api/admin/campanas/{campanaId}/flyer/ponente:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Nombre de quien da la sesión, o null para quitarlo
+      description: Se pinta en la imagen, así que no puede llevar teléfonos, enlaces, correos, @usuarios ni QR (FR-029).
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, properties: { nombre: { type: string, nullable: true, maxLength: 60 } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: Más de 60 caracteres o un dato de contacto }
+
+  /api/admin/campanas/{campanaId}/flyer/foto:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Subir o reemplazar la foto de marca (FR-017)
+      description: El tipo se decide por los primeros bytes, no por la extensión ni por el Content-Type.
+      requestBody:
+        required: true
+        content: { multipart/form-data: { schema: { type: object, required: [archivo], properties: { archivo: { type: string, format: binary } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '413': { description: 'Más de 7 MB; más de 8 MB lo corta el servidor antes, con el mismo código' }
+        '415': { description: 'No es PNG, JPEG ni WebP. El detalle dice por qué (un PDF, una foto HEIC del iPhone…)' }
+    get:
+      summary: Los bytes de la foto, solo para la consola (FR-023)
+      description: >-
+        Con `Cache-Control: private, no-cache` y un ETag que solo cambia si cambia la foto: el
+        navegador pregunta cada vez con `If-None-Match` y, si es la misma, recibe un 304 sin bytes.
+      parameters:
+        - { name: If-None-Match, in: header, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: OK
+          headers:
+            Cache-Control: { schema: { type: string, example: 'no-cache, private' } }
+            ETag: { schema: { type: string, example: '"foto-986fd2d9ccca7880.png"' } }
+          content: { image/png: {}, image/jpeg: {}, image/webp: {} }
+        '304': { description: La foto no cambió desde ese ETag }
+        '404': { description: No existe la campaña o no tiene foto }
+
+  /api/admin/campanas/{campanaId}/flyer/foto/foco:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Cambiar el encuadre sin volver a subir la foto (FR-018)
+      description: El mismo encuadre otra vez no cambia nada ni deja otro rastro en la auditoría.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [foco], properties: { foco: { $ref: '#/components/schemas/Foco' } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '400': { description: Un encuadre que no existe }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada o el flyer no tiene foto }
+        '422': { description: Falta el encuadre }
+
+  /api/admin/campanas/{campanaId}/flyer/fondo:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    post:
+      summary: Pedir un fondo sintético (FR-020); idempotente por idPeticion
+      description: >-
+        Una sola imagen vertical que se recorta para los tres formatos. Cada llamada que llega al
+        servicio queda en el costo, también si falla. Mientras se genera un fondo para la campaña,
+        otra petición da 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, escena]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                escena: { type: string, minLength: 10, maxLength: 500 }
+      responses:
+        '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada, o ya se está generando otro fondo para ella }
+        '422': { description: Falta el idPeticion o la escena no tiene de 10 a 500 caracteres }
+        '503': { description: El servicio de imágenes no está configurado o no respondió (FR-022), content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
+    delete:
+      summary: Quitar el fondo sintético (también si no había)
+      responses:
+        '204': { description: Quitado }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+    get:
+      summary: Los bytes del fondo, solo para la consola, como la foto (private, no-cache y ETag)
+      parameters:
+        - { name: If-None-Match, in: header, required: false, schema: { type: string } }
+      responses:
+        '200': { description: OK, content: { image/png: {}, image/jpeg: {}, image/webp: {} } }
+        '304': { description: El fondo no cambió desde ese ETag }
+        '404': { description: No existe la campaña o no tiene fondo }
+
+  /api/admin/campanas/{campanaId}/flyer/descargas:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    post:
+      summary: Registrar una descarga y la huella de los datos (FR-028, R11)
+      description: >-
+        La consola lo llama antes de componer el PNG y solo descarga con el 204. Idempotente por
+        idPeticion, uno por clic en «Descargar»: repetirlo responde 204 sin otra revisión ni otra
+        entrada en la auditoría (análisis del 07/10). Antes de registrar,
+        la versión se revisa de nuevo con los días de ese momento: lo que aparezca queda guardado
+        como hallazgo aunque la respuesta sea 409. Se puede descargar cualquier versión sin
+        hallazgos, y también una campaña pasada o archivada.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, versionId, formato]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                versionId: { type: string, format: uuid }
+                formato: { $ref: '#/components/schemas/Formato' }
+      responses:
+        '204': { description: Registrada }
+        '400': { description: 'Falta el idPeticion, la versión o el formato' }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: 'La versión tiene hallazgos abiertos (también los nuevos al revisarla con los días de hoy) o los días anunciados no caben (diasNoCaben); no se puede descargar' }
+  # ---- Panel rediseñado (specs/004-rediseno-panel-crm) ----
+  /api/admin/panel/canales:
+    get:
+      summary: 'Estado de cada canal para el bloque «Canales conectados»'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [canales]
+                properties:
+                  canales:
+                    type: array
+                    items:
+                      type: object
+                      required: [canal, estado]
+                      properties:
+                        canal: { type: string, enum: [WHATSAPP, FACEBOOK, INSTAGRAM, TIKTOK, LLAMADAS] }
+                        estado: { type: string, enum: [CONECTADO, PRUEBA, SIN_CONECTAR, PROXIMAMENTE] }
+  /api/admin/panel/indicadores:
+    get:
+      summary: 'Los 4 indicadores de Inicio, con su variación frente al periodo anterior'
+      parameters: [{ $ref: '#/components/parameters/Periodo' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [desde, hasta, indicadores]
+                properties:
+                  desde: { type: string, format: date }
+                  hasta: { type: string, format: date }
+                  indicadores: { type: array, items: { $ref: '#/components/schemas/Indicador' } }
+        '400': { description: 'Periodo desconocido' }
 components:
   parameters:
+    Periodo:
+      name: periodo
+      in: query
+      required: false
+      schema: { type: string, enum: [SEMANA, MES], default: SEMANA }
+      description: 'SEMANA son los últimos 7 días en hora de Lima, contando hoy, y MES los últimos 30. El anterior es el bloque igual justo antes'
     EventoId: { name: eventoId, in: path, required: true, schema: { type: string, format: uuid } }
     CampanaId: { name: campanaId, in: path, required: true, schema: { type: string, format: uuid } }
     VarianteId: { name: varianteId, in: path, required: true, schema: { type: string, format: uuid } }
+    VersionId: { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
     Estado: { type: string, enum: [REGISTRADO, CONFIRMADO, ASISTIO, RESPONDIO, CANCELADO, NO_SHOW, BAJA] }
+    Indicador:
+      type: object
+      required: [clave, valor]
+      description: 'Lo que no aplica no viaja (nulo): la consola no lo pinta'
+      properties:
+        clave: { type: string, enum: [LEADS_NUEVOS, NECESITAN_PERSONA, INSCRITOS, ASISTENCIA_ULTIMO_EVENTO] }
+        valor: { type: integer, format: int64, description: 'En la asistencia, las personas escaneadas' }
+        anterior: { type: integer, format: int64, nullable: true, description: 'Nulo si no aplica (NECESITAN_PERSONA y ASISTENCIA_ULTIMO_EVENTO)' }
+        variacion: { type: number, nullable: true, description: 'Porcentaje con un decimal; nulo si anterior es nulo o 0' }
+        total: { type: integer, format: int64, nullable: true, description: 'Solo en ASISTENCIA_ULTIMO_EVENTO: los registrados' }
+        eventoId: { type: string, format: uuid, nullable: true, description: 'Solo en ASISTENCIA_ULTIMO_EVENTO; nulo si todavía no empezó ninguno' }
+        evento: { type: string, nullable: true }
     ErrorCode:
       type: object
       properties: { code: { type: string, enum: [SIN_CONSENTIMIENTO, SUPRIMIDO, REGISTRO_CERRADO] }, message: { type: string } }
@@ -676,3 +1001,105 @@ components:
         pidioEntrada: { type: integer }
         confirmados: { type: integer }
         asistieron: { type: integer }
+    # ---- Flyers de campaña (specs/003-flyers-de-campana) ----
+    Angulo: { type: string, enum: [ESPEJO, RECUPERA, CASO] }
+    Foco: { type: string, enum: [IZQUIERDA, CENTRO, DERECHA] }
+    Formato: { type: string, enum: [VERTICAL, CUADRADO, HISTORIA] }
+    Contenido:
+      type: object
+      description: Límites de FR-002. Nunca lleva fechas, horas ni sedes.
+      required: [antetitulo, titular, titularAcento, bajada, puntos, accion]
+      properties:
+        antetitulo: { type: string, maxLength: 40, description: 2 o 3 palabras }
+        titular: { type: string, maxLength: 45 }
+        titularAcento: { type: string, maxLength: 45 }
+        bajada: { type: string, maxLength: 100 }
+        pregunta: { type: string, nullable: true, maxLength: 70 }
+        etiquetas: { type: array, nullable: true, maxItems: 4, items: { type: string, description: Una sola palabra } }
+        puntos: { type: array, minItems: 1, maxItems: 2, items: { type: string, maxLength: 46 } }
+        accion: { type: string, maxLength: 30 }
+        pie: { type: string, nullable: true, maxLength: 60 }
+        notaMargen: { type: string, nullable: true, description: De 3 a 5 palabras }
+    FilaDato:
+      type: object
+      description: Calculada por el servidor desde los días anunciados, con el formato de FormatoParaPersonas.
+      properties:
+        etiqueta: { type: string, example: FECHA }
+        valor: { type: string, example: 'sábado 26 de septiembre' }
+    HallazgoFlyer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, example: FECHA_FUERA_DEL_EVENTO }
+        severidad: { type: string, enum: [BLOQUEANTE] }
+        campo: { type: string, example: pie }
+        fragmento: { type: string, example: 'domingo 27' }
+        esperado: { type: string, nullable: true, example: 'sábado 26 de septiembre' }
+        estado: { type: string, enum: [ABIERTO, DESCARTADO] }
+        motivoDescarte: { type: string, nullable: true }
+        descartadoPor: { type: string, nullable: true }
+        descartadoEn: { type: string, format: date-time, nullable: true }
+    VersionFlyer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        numero: { type: integer }
+        angulo: { $ref: '#/components/schemas/Angulo' }
+        origen: { type: string, enum: [IA, PERSONA] }
+        versionBaseId: { type: string, format: uuid, nullable: true }
+        contenido: { $ref: '#/components/schemas/Contenido' }
+        fotoIdeal: { type: string, nullable: true }
+        sinCaso: { type: boolean, description: «El caso» no encontró un caso verificable }
+        titularSobra: { type: integer, nullable: true, description: Palabras de más tras dos intentos }
+        veredicto: { type: string, enum: [SIRVE, NO_SIRVE], nullable: true }
+        motivoValoracion: { type: string, nullable: true }
+        hallazgos: { type: array, items: { $ref: '#/components/schemas/HallazgoFlyer' } }
+        bloqueada: { type: boolean, description: Tiene hallazgos abiertos }
+        costo: { type: number, nullable: true, description: Null si no se conoce. Nunca 0 inventado }
+        creadoEn: { type: string, format: date-time }
+    VersionResumen:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        numero: { type: integer }
+        angulo: { $ref: '#/components/schemas/Angulo' }
+        origen: { type: string, enum: [IA, PERSONA] }
+        titular: { type: string }
+        titularAcento: { type: string }
+        veredicto: { type: string, enum: [SIRVE, NO_SIRVE], nullable: true }
+        motivoValoracion: { type: string, nullable: true }
+        bloqueada: { type: boolean }
+        enUso: { type: boolean }
+        costo: { type: number, nullable: true, description: 'Null si no se conoce o la escribió una persona. Nunca 0 inventado' }
+        creadoEn: { type: string, format: date-time }
+    FlyerVista:
+      type: object
+      properties:
+        campanaId: { type: string, format: uuid }
+        archivada: { type: boolean }
+        campanaPasada: { type: boolean, description: Todos los días anunciados ya pasaron }
+        marca: { type: object, properties: { nombre: { type: string }, firma: { type: string, nullable: true } } }
+        nombrePonente: { type: string, nullable: true }
+        datos: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/FilaDato' } }
+        diasDeLaCampana: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, etiqueta: { type: string, example: 'sábado 26 de setiembre · Arequipa' }, terminado: { type: boolean, description: 'Ya pasó: «todos los días» no lo anuncia, pero se puede elegir a mano' } } } }
+        diasAnunciados: { type: array, nullable: true, items: { type: string, format: uuid }, description: 'Null = todos los que no han terminado (o todos, si ya terminaron todos)' }
+        diasNoCaben: { type: boolean }
+        faltan: { type: array, items: { type: string, enum: [FECHA, HORA_INICIO, SEDE] }, description: Vacío si se puede generar }
+        versionEnUso: { allOf: [{ $ref: '#/components/schemas/VersionFlyer' }], nullable: true }
+        versiones: { type: array, items: { $ref: '#/components/schemas/VersionResumen' } }
+        foto: { type: object, nullable: true, properties: { tipo: { type: string }, foco: { $ref: '#/components/schemas/Foco' }, bytes: { type: integer } } }
+        fondo: { type: object, nullable: true, properties: { escena: { type: string } } }
+        fondosDisponibles: { type: boolean, description: Si el servicio de imágenes está configurado }
+        datosCambiados: { type: boolean, description: Los datos cambiaron desde la última descarga }
+        costo:
+          type: object
+          properties:
+            conocido: { type: number, nullable: true, description: Suma de los usos con costo conocido }
+            moneda: { type: string, example: USD }
+            usosSinCosto: { type: integer }
+    FaltanDatos:
+      type: object
+      properties: { faltan: { type: array, items: { type: string, enum: [FECHA, HORA_INICIO, SEDE] } } }
+    NoDisponible:
+      type: object
+      properties: { motivo: { type: string } }

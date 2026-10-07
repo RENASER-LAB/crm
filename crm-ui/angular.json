@@ -2,7 +2,8 @@
   "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
   "version": 1,
   "cli": {
-    "packageManager": "npm"
+    "packageManager": "npm",
+    "analytics": false
   },
   "newProjectRoot": "projects",
   "projects": {
@@ -32,6 +33,9 @@
             "styles": [
               "@fontsource-variable/geist/index.css",
               "@fontsource-variable/geist-mono/index.css",
+              "@fontsource/instrument-serif/400.css",
+              "@fontsource/instrument-serif/400-italic.css",
+              "@angular/cdk/overlay-prebuilt.css",
               "src/styles.scss"
             ]
           },

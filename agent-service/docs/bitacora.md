@@ -141,6 +141,25 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 
 ---
 
+## 2026-10-06 — El texto de los flyers de campaña, con la voz de UHGO (spec 003)
+
+**Propósito.** El equipo hacía los flyers de cada campaña fuera del CRM, y las fechas o sedes se escapaban mal escritas. En la spec `003-flyers-de-campana`, el CRM compone el flyer con los datos reales de la campaña, y el agente `redactar_flyer` escribe solo el texto: antetítulo, titular en dos mitades, bajada, puntos, botón y la dirección de la foto, con la voz del brief de dirección de arte de UHGO y sus tres ángulos (El espejo, Lo que recupera, El caso).
+
+**Avance.** Paquete `agents/redactar_flyer/` (`modelo.py`, `prompts.py`, `guards.py`, `redactor.py`, `graph.py`): `START → entrada → redactar → END`, sin checkpointer, registrado en `registry.py` y `langgraph.json`. Contrato `POST /agent/redactar-flyer` en `contracts/openapi-agent.yaml`. En Spring lo llama `RedactorFlyerHttp` cuando `renaser.agente.modo=http`.
+
+**Barreras.** Los límites de FR-002, los mismos que `ContenidoFlyer` en Spring. Además: ningún «¡» ni «!», ninguna mención a la IA y ningún teléfono, enlace, correo, @usuario ni QR. Tampoco fechas, horas ni sedes, que pinta el CRM. Ninguna cifra que no esté en la información del evento, con `sin_datos_inventados` del asistente del equipo, y en «El caso» sin caso verificable, ningún testimonio.
+
+**Decisiones.**
+- Lo que no pasa las barreras, y el titular que pasa del techo, vuelven al modelo como pedido de corrección: **dos reintentos en total**, compartidos (entrevista de T020). Si al final solo sobra titular, sale la mejor propuesta con `titularSobra`; si queda otra falta, `disponible=false` con `barreras:<códigos>`.
+- **El uso va siempre que se llamó al modelo**, también sin texto, porque esas llamadas se pagaron: es la suma de todas. Si una llamada no informó un número, ese número va null, porque una suma parcial se quedaría corta. La caché sale de `input_token_details.cache_read` o, si no está, de `prompt_cache_hit_tokens` de DeepSeek.
+- Presupuesto de **45 s** (`AGENT_FLYER_BUDGET_S`); Spring espera 50. Nunca un 500.
+- Temperatura 0,7: escribe una pieza de marca, no clasifica.
+- En la traza de LangSmith solo va el ángulo.
+
+**Verificado.** 38 tests en `tests/test_redactar_flyer_guards.py` y 13 en `tests/test_redactar_flyer.py`, con un modelo falso y sin red: contrato, acortado, corrección, reintentos agotados, uso sumado o desconocido, «El caso» sin información, tiempo agotado, modelo caído o apagado, y lectura de tokens. **No se probó contra DeepSeek de verdad.**
+
+**Backlog.** Probarlo con la clave real sobre una campaña de prueba y medir cuántas generaciones pasan a la primera, cuántas tras corregir y cuántas acaban en «escribir a mano». Afinar el prompt solo si falla ahí.
+
 ## Cómo crece esta parte
 
 ### Crece sin fricción (está diseñado para eso)

@@ -25,9 +25,11 @@ spring:
     default-property-inclusion: non_null
   servlet:
     multipart:
-      # El HTML de una campaña trae las imágenes en base64: hasta 5 MB (renaser.campanas.max-bytes).
-      max-file-size: 6MB
-      max-request-size: 6MB
+      # El techo común de cualquier subida; después cada una aplica su propio tope. El HTML de una
+      # campaña, que trae las imágenes en base64, hasta 5 MB (renaser.campanas.max-bytes); la foto
+      # de un flyer, hasta 7 MB.
+      max-file-size: 8MB
+      max-request-size: 9MB
   mail:
     # SMTP de cualquier proveedor: Gmail, Brevo, SendGrid o el correo corporativo. Cambiar de
     # proveedor es cambiar estas cuatro variables, nunca código.
@@ -182,6 +184,42 @@ renaser:
     whatsapp:
       numero: ${RENASER_CAMPANAS_WHATSAPP_NUMERO:51928439930}
       saludo: ${RENASER_CAMPANAS_WHATSAPP_SALUDO:Hola, ya me registré, quiero mi entrada}
+    # El flyer de cada campaña (specs/003-flyers-de-campana).
+    flyers:
+      # Fondo sintético con IA (historia 5). Apagado: la pantalla dice que no está disponible.
+      fondos-ia: ${RENASER_FLYERS_FONDOS_IA:false}
+      # Bloque de marca del flyer (FR-029). Sin firma, la plantilla pone el nombre (entrevista de T014).
+      marca:
+        nombre: ${RENASER_FLYERS_MARCA:RENASER}
+        firma: ${RENASER_FLYERS_FIRMA:}
+      # Cuánto espera el CRM al redactor del flyer. El agente tiene 45 s y, si se le acaban, contesta
+      # «no disponible» con su motivo: se espera algo más para recibirlo.
+      redaccion-timeout-ms: ${RENASER_FLYERS_REDACCION_TIMEOUT_MS:50000}
+      # El servicio de imágenes del fondo, solo con fondos-ia=true (entrevista de T042): la API de
+      # imágenes de OpenAI, una sola imagen vertical para los tres formatos, en calidad media. Con
+      # renaser.agente.modo=fake se usa un degradado de prueba y no se llama a nadie.
+      fondos:
+        url: ${RENASER_FLYERS_FONDOS_URL:https://api.openai.com/v1}
+        # Solo por variable de entorno. Sin ella, el fondo no está disponible.
+        api-key: ${RENASER_FLYERS_FONDOS_API_KEY:}
+        modelo: ${RENASER_FLYERS_FONDOS_MODELO:gpt-image-1-mini}
+        calidad: ${RENASER_FLYERS_FONDOS_CALIDAD:medium}
+        tamano: ${RENASER_FLYERS_FONDOS_TAMANO:1024x1536}
+        timeout-ms: ${RENASER_FLYERS_FONDOS_TIMEOUT_MS:120000}
+      # USD por millón de tokens, por modelo tal como lo informa el agente (uso.modelo). Un modelo
+      # sin tarifa deja el costo en nulo, nunca en 0. Una clave con puntos va entre corchetes.
+      precios:
+        # https://api-docs.deepseek.com/quick_start/pricing, consultada el 01/10/2026.
+        deepseek-flash:
+          pico: { entrada: 0.30, entrada-cache: 0.006, salida: 1.20 }
+          valle: { entrada: 0.15, entrada-cache: 0.003, salida: 0.60 }
+          # De lunes a viernes, en UTC; fuera de estas franjas rige valle. En Lima: de domingo a
+          # jueves de 20:00 a 23:00, y de lunes a viernes de 01:00 a 05:00.
+          horas-pico: ["01:00-04:00", "06:00-10:00"]
+        # https://developers.openai.com/api/docs/pricing, consultada el 06/10/2026: entrada de texto,
+        # entrada en caché y salida de imagen. OpenAI no distingue hora pico.
+        gpt-image-1-mini:
+          pico: { entrada: 2.00, entrada-cache: 0.20, salida: 8.00 }
 
   agente:
     # fake | http

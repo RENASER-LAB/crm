@@ -1,0 +1,106 @@
+openapi: 3.0.3
+info:
+  title: agent-service · corregir flyer (fragmento que se fusiona en contracts/openapi-agent.yaml)
+  version: 0.1.0
+  description: >
+    Ampliación del 07/10 (historia 7, R17): el chat del flyer. Necesita la revisión de Kuchao, como
+    redactar-flyer.
+paths:
+  /agent/corregir-flyer:
+    post:
+      summary: Aplica a un flyer el cambio de texto que pide una persona. Nunca devuelve 500
+      description: >
+        Presupuesto de 45 s (AGENT_FLYER_BUDGET_S), como redactar-flyer. Una sola salida
+        estructurada decide el tipo. CAMBIO: el contenido nuevo, con lo pedido aplicado y lo demás
+        igual. RESPUESTA: el mensaje no pedía un cambio («¿qué te parece?»); se contesta sin
+        contenido. NO_PERMITIDO: lo pedido no cabe en el flyer, porque toca fechas, horas o sedes
+        (las pone el CRM), un teléfono, enlace, correo, @usuario o QR (FR-029), una cifra, un
+        testimonio o un beneficio que no está en evento.info (FR-036), el diseño, la foto, el rol,
+        los cupos o la modalidad (FR-041); se explica en respuesta. Un CAMBIO pasa por las mismas
+        guardas que redactar-flyer, importadas y no copiadas, con el mismo bucle de hasta dos
+        reintentos compartidos con el acortado del titular. Si al final solo sobra titular, se
+        devuelve con titularSobra; si queda otra falta, disponible=false. Con disponible=false, uso
+        va igual si se llamó al modelo (FR-031).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [angulo, contenido, instruccion, evento, marca, titularMaxPalabras]
+              properties:
+                angulo: { type: string, enum: [ESPEJO, RECUPERA, CASO], description: El de la base; el cambio no lo cambia }
+                contenido:
+                  type: object
+                  description: El de la versión que se ve, con los límites de FR-002
+                  properties:
+                    antetitulo: { type: string }
+                    titular: { type: string }
+                    titularAcento: { type: string }
+                    bajada: { type: string }
+                    pregunta: { type: string, nullable: true }
+                    etiquetas: { type: array, nullable: true, items: { type: string } }
+                    puntos: { type: array, items: { type: string } }
+                    accion: { type: string }
+                    pie: { type: string, nullable: true }
+                    notaMargen: { type: string, nullable: true }
+                fotoIdeal: { type: string, nullable: true }
+                instruccion: { type: string, minLength: 1, maxLength: 500, description: Lo que escribió la persona }
+                evento:
+                  type: object
+                  required: [nombre]
+                  properties:
+                    nombre: { type: string }
+                    info: { type: array, items: { type: string }, description: 'Las entradas de «Lo que el bot sabe», única fuente para casos y beneficios' }
+                dias:
+                  type: array
+                  description: Contexto, como en redactar-flyer. El agente no copia estos datos al contenido
+                  items:
+                    type: object
+                    properties:
+                      fecha: { type: string, format: date }
+                      inicio: { type: string, example: '17:00' }
+                      fin: { type: string, nullable: true }
+                      sede: { type: string, nullable: true }
+                marca: { type: object, required: [nombre], properties: { nombre: { type: string } } }
+                ponente: { type: string, nullable: true }
+                titularMaxPalabras: { type: integer, minimum: 2, description: 'Techo del formato cuadrado, el más estrecho' }
+      responses:
+        '200':
+          description: OK, aunque no esté disponible
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [disponible]
+                properties:
+                  disponible: { type: boolean }
+                  motivo: { type: string, nullable: true, example: tiempo_agotado }
+                  tipo: { type: string, enum: [CAMBIO, RESPUESTA, NO_PERMITIDO], nullable: true }
+                  respuesta: { type: string, nullable: true, maxLength: 1000, description: 'Lo que lee la persona en el chat, en castellano de Perú y tuteando' }
+                  contenido:
+                    type: object
+                    nullable: true
+                    description: Solo con tipo CAMBIO
+                    properties:
+                      antetitulo: { type: string }
+                      titular: { type: string }
+                      titularAcento: { type: string }
+                      bajada: { type: string }
+                      pregunta: { type: string, nullable: true }
+                      etiquetas: { type: array, nullable: true, items: { type: string } }
+                      puntos: { type: array, items: { type: string } }
+                      accion: { type: string }
+                      pie: { type: string, nullable: true }
+                      notaMargen: { type: string, nullable: true }
+                  fotoIdeal: { type: string, nullable: true }
+                  titularSobra: { type: integer, nullable: true }
+                  uso:
+                    type: object
+                    nullable: true
+                    description: Como en redactar-flyer
+                    properties:
+                      modelo: { type: string, example: deepseek-flash }
+                      tokensEntrada: { type: integer, nullable: true }
+                      tokensEntradaCache: { type: integer, nullable: true }
+                      tokensSalida: { type: integer, nullable: true }

@@ -72,6 +72,94 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RedactarFlujosResult' } } } }
         '422': { description: Entrada bloqueada (evento_sin_nombre) o inválida }
         '503': { description: Modelo no disponible, timeout o salida inutilizable }
+  # ---- Redactar el flyer de una campaña (specs/003-flyers-de-campana) ----
+  /agent/redactar-flyer:
+    post:
+      summary: Escribe el contenido de un flyer de campaña. Nunca devuelve 500
+      description: >
+        Presupuesto de 45 s (AGENT_FLYER_BUDGET_S). Si se agota o falla, responde 200 con
+        disponible=false y un motivo. La salida pasa por guardas antes de responder: longitudes de FR-002, sin signos de
+        exclamación, sin mencionar la inteligencia artificial, sin teléfonos, enlaces, correos,
+        @usuarios ni QR, sin fechas, horas ni sedes, que pone el CRM, sin cifras que no estén en
+        evento.info y, en «El caso» sin caso verificable, sin testimonios. Los días van en la
+        entrada solo como contexto. Lo que no pasa las guardas vuelve al modelo como pedido de
+        corrección, y si el titular no cabe en titularMaxPalabras se pide acortarlo: hasta dos
+        reintentos en total, compartidos (entrevista de T020). Si al final solo sobra titular, se
+        devuelve con titularSobra; si queda otra falta, disponible=false. Con disponible=false, uso
+        va igual si se llamó al modelo, porque esas llamadas se pagaron (FR-031).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [angulo, evento, marca, titularMaxPalabras]
+              properties:
+                angulo: { type: string, enum: [ESPEJO, RECUPERA, CASO] }
+                evento:
+                  type: object
+                  required: [nombre]
+                  properties:
+                    nombre: { type: string }
+                    info: { type: array, items: { type: string }, description: 'Las entradas de «Lo que el bot sabe» (evento_info), única fuente para casos y beneficios' }
+                dias:
+                  type: array
+                  description: Contexto. El redactor no copia estos datos al contenido
+                  items:
+                    type: object
+                    properties:
+                      fecha: { type: string, format: date }
+                      inicio: { type: string, example: '17:00' }
+                      fin: { type: string, nullable: true }
+                      sede: { type: string, nullable: true }
+                marca: { type: object, required: [nombre], properties: { nombre: { type: string } } }
+                ponente: { type: string, nullable: true }
+                titularMaxPalabras: { type: integer, minimum: 2, description: 'Techo del formato cuadrado, el más estrecho' }
+                anteriores:
+                  type: array
+                  description: Titulares ya escritos para esta campaña; no se repiten ni se parafrasean
+                  items: { type: object, properties: { titular: { type: string }, titularAcento: { type: string } } }
+                noSirve:
+                  type: array
+                  description: Versiones marcadas «no sirve», como ejemplo de lo que no hay que repetir
+                  items: { type: object, properties: { titular: { type: string }, titularAcento: { type: string }, motivo: { type: string, nullable: true } } }
+      responses:
+        '200':
+          description: OK, aunque no esté disponible
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [disponible]
+                properties:
+                  disponible: { type: boolean }
+                  motivo: { type: string, nullable: true, example: tiempo_agotado }
+                  contenido:
+                    type: object
+                    nullable: true
+                    properties:
+                      antetitulo: { type: string }
+                      titular: { type: string }
+                      titularAcento: { type: string }
+                      bajada: { type: string }
+                      pregunta: { type: string, nullable: true }
+                      etiquetas: { type: array, nullable: true, items: { type: string } }
+                      puntos: { type: array, items: { type: string } }
+                      accion: { type: string }
+                      pie: { type: string, nullable: true }
+                      notaMargen: { type: string, nullable: true }
+                  fotoIdeal: { type: string, nullable: true }
+                  sinCaso: { type: boolean }
+                  titularSobra: { type: integer, nullable: true }
+                  uso:
+                    type: object
+                    nullable: true
+                    description: La suma de todas las llamadas al modelo, leída de usage_metadata. Null si el proveedor no lo informó
+                    properties:
+                      modelo: { type: string, example: deepseek-flash, description: 'El modelo sin el proveedor; es la clave de su tarifa en el CRM' }
+                      tokensEntrada: { type: integer, nullable: true, description: 'Toda la entrada, incluida la servida de la caché' }
+                      tokensEntradaCache: { type: integer, nullable: true, description: 'La parte de la entrada que el proveedor sirvió de su caché (prompt_cache_hit_tokens en DeepSeek)' }
+                      tokensSalida: { type: integer, nullable: true }
 components:
   schemas:
     Intencion:

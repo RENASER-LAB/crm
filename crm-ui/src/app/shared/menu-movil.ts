@@ -13,25 +13,28 @@ import {
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { Sesion } from '../core/auth/sesion';
 import { AtencionPendiente } from '../core/conversaciones/atencion-pendiente';
-import { AJUSTES, SECCIONES, itemsTabbar, masActivo } from '../core/navegacion/navegacion';
+import { AJUSTES, PROXIMAMENTE, SECCIONES, itemsTabbar, masActivo } from '../core/navegacion/navegacion';
 import { Icono } from './icono';
+import { Contador } from './ui/contador';
+import { Proximamente } from './ui/proximamente';
 
 /**
  * Navegación del celular: cuatro pestañas fijas abajo (lo que más se usa, con el escáner a
  * mano para la puerta) y «Más», que abre una hoja con todo el CRM agrupado igual que la
- * barra lateral del escritorio. En pantallas anchas no se muestra.
+ * barra lateral del escritorio, «Próximamente» incluido (specs/004). En pantallas anchas no
+ * se muestra.
  */
 @Component({
   selector: 'app-menu-movil',
-  imports: [RouterLink, RouterLinkActive, Icono],
+  imports: [RouterLink, RouterLinkActive, Icono, Contador, Proximamente],
   template: `
     <nav class="tabbar" aria-label="Accesos rápidos">
       @for (t of tabs; track t.ruta) {
         <a [routerLink]="t.ruta" routerLinkActive="activo" ariaCurrentWhenActive="page" [class.puerta]="t.puerta">
           <span class="tab-icono">
             <app-icono [nombre]="t.icono" />
-            @if (t.aviso === 'atencion' && atencion.total() > 0) {
-              <span class="alerta" [attr.aria-label]="atencion.total() + ' necesitan a una persona'">{{ atencion.total() }}</span>
+            @if (t.aviso === 'atencion') {
+              <app-contador [valor]="atencion.total()" tipo="urgente" etiqueta="necesitan a una persona" />
             }
           </span>
           <span>{{ t.etiqueta }}</span>
@@ -62,14 +65,25 @@ import { Icono } from './icono';
                 <a [routerLink]="i.ruta" routerLinkActive="activo" ariaCurrentWhenActive="page" [class.puerta]="i.puerta">
                   <app-icono [nombre]="i.icono" />
                   <span>{{ i.etiqueta }}</span>
-                  @if (i.aviso === 'atencion' && atencion.total() > 0) {
-                    <span class="alerta">{{ atencion.total() }}</span>
+                  @if (i.aviso === 'atencion') {
+                    <app-contador [valor]="atencion.total()" tipo="urgente" etiqueta="necesitan a una persona" />
                   }
                 </a>
               </li>
             }
           </ul>
         }
+        <p class="titulo">Próximamente</p>
+        <ul class="proximos">
+          @for (i of proximamente; track i.etiqueta) {
+            <li>
+              <app-proximamente class="item-proximo" [nombre]="i.etiqueta" [mostrarEtiqueta]="false">
+                <app-icono [nombre]="i.icono" />
+                <span>{{ i.etiqueta }}</span>
+              </app-proximamente>
+            </li>
+          }
+        </ul>
         <ul class="pie">
           <li>
             <a [routerLink]="ajustes.ruta" routerLinkActive="activo" ariaCurrentWhenActive="page">
@@ -107,12 +121,7 @@ import { Icono } from './icono';
     .tabbar .activo .tab-icono { background: var(--acento-suave); }
     .puerta app-icono { color: var(--puerta-ok); }
     .tab-icono { position: relative; display: grid; place-items: center; width: 3rem; height: 1.8rem; border-radius: var(--r-full); }
-    .tab-icono .alerta { position: absolute; top: -0.2rem; right: 0.1rem; }
-
-    .alerta {
-      min-width: 1.15rem; padding: 0 0.35rem; border-radius: var(--r-full); background: var(--alerta); color: #fff;
-      font-size: 0.75rem; font-weight: 700; line-height: 1.15rem; text-align: center; font-variant-numeric: tabular-nums;
-    }
+    .tab-icono app-contador { position: absolute; top: -0.45rem; right: -0.1rem; }
 
     .velo { position: fixed; inset: 0; z-index: var(--z-modal); background: rgb(0 0 0 / 0.35); }
     .hoja {
@@ -124,14 +133,26 @@ import { Icono } from './icono';
     @keyframes subir { from { transform: translateY(100%); } }
     .cabeza { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--e-2); }
     .cerrar { border: 0; background: none; padding: var(--e-2); }
-    .titulo { margin: var(--e-3) 0 var(--e-1); padding: 0 var(--e-2); font-size: var(--fs-xs); font-weight: 550; color: var(--texto-ter); }
+    .titulo {
+      margin: var(--e-3) 0 var(--e-1); padding: 0 var(--e-2);
+      font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--texto-sec);
+    }
     ul { list-style: none; margin: 0; padding: 0; }
     .hoja li a, .hoja li button {
       display: flex; align-items: center; gap: var(--e-3); width: 100%; min-height: 2.75rem; padding: 0.4rem var(--e-2);
       border: 0; border-radius: var(--r-sm); background: none; color: var(--texto); font-weight: 500; text-align: left; text-decoration: none;
     }
     .hoja li a.activo { background: var(--acento-suave); font-weight: 600; }
-    .hoja .alerta { margin-left: auto; }
+    .hoja li a app-contador { margin-left: auto; }
+    /* Lo que el CRM todavía no hace: se ve, no navega; al tocarlo lo dice. 44 px, como el resto. */
+    .item-proximo {
+      --proximamente-gap: var(--e-3);
+      --proximamente-alto: 2.75rem;
+      --proximamente-opacidad: 1;
+      padding: 0 var(--e-2);
+      color: var(--texto-sec);
+      font-weight: 500;
+    }
     .pie { margin-top: var(--e-3); padding-top: var(--e-2); border-top: 1px solid var(--borde); }
   `,
 })
@@ -142,6 +163,7 @@ export class MenuMovil {
   protected readonly sesion = inject(Sesion);
   protected readonly atencion = inject(AtencionPendiente);
   protected readonly secciones = SECCIONES;
+  protected readonly proximamente = PROXIMAMENTE;
   protected readonly ajustes = AJUSTES;
   protected readonly tabs = itemsTabbar();
   protected readonly masMarcado = computed(() => masActivo(this.url()));

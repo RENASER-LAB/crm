@@ -10,10 +10,14 @@ url: http://localhost:4300
 - tapOn:
     id: "clave"
 - inputText: ${CLAVE || 'dev'}
-# A veces el inputText ya envía el formulario: el botón es opcional.
+# A veces el inputText ya envía el formulario: el botón es opcional. El patrón es el texto entero del
+# botón: «.*Entrar.*» también casaba con el título «Entrar al panel», y el toque caía ahí.
 - tapOn:
-    text: ".*Entrar.*"
+    text: "\\s*Entrar\\s*"
     optional: true
+# Ya dentro de la consola: el buscador de la barra superior no sale en el login ni en las pantallas completas.
+# («Salir» ya no está a la vista: vive en el menú del usuario, specs/004 T013.)
 - extendedWaitUntil:
-    visible: "Salir"
+    visible:
+      id: "buscador"
     timeout: 15000

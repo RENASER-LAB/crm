@@ -15,6 +15,8 @@ from event_agent.schemas import (
     FeedbackRequest,
     FeedbackResult,
     RedactarFlujosRequest,
+    RedactarFlyerRequest,
+    RedactarFlyerResult,
     RedactarFlujosResult,
     RedactarMensajeRequest,
     RedactarMensajeResult,
@@ -113,6 +115,32 @@ async def redactar_mensaje(req: RedactarMensajeRequest, request: Request) -> Red
         log.exception("redactar_mensaje: el grafo falló")
         resultado = RedactarMensajeResult.no_disponible("error")
     log.info("redactar_mensaje %s → disponible=%s motivo=%s en %.0f ms", req.tipo.value, resultado.disponible,
+             resultado.motivo, (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+@router.post("/agent/redactar-flyer", response_model=RedactarFlyerResult)
+async def redactar_flyer(req: RedactarFlyerRequest, request: Request) -> RedactarFlyerResult:
+    """El contenido de un flyer de campaña. Presupuesto de 45 s (Spring espera 50). Pase lo que
+    pase, 200: si se agota o falla, disponible=false con el motivo, y la consola ofrece escribir a
+    mano. Si el presupuesto se agota, el uso de las llamadas hechas no se conoce: va null."""
+    settings, grafo = request.app.state.settings, request.app.state.redactar_flyer
+    inicio = time.perf_counter()
+    # Sin datos del evento en la traza: solo el ángulo.
+    config = {"run_name": "redactar_flyer", "tags": ["redactar_flyer", req.angulo.value]}
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")}, config=config),
+            timeout=settings.flyer_budget_s,
+        )
+        resultado = RedactarFlyerResult.model_validate(salida["resultado"])
+    except TimeoutError:
+        log.warning("redactar_flyer: presupuesto de %.1fs agotado", settings.flyer_budget_s)
+        resultado = RedactarFlyerResult.no_disponible("tiempo_agotado")
+    except Exception:
+        log.exception("redactar_flyer: el grafo falló")
+        resultado = RedactarFlyerResult.no_disponible("error")
+    log.info("redactar_flyer %s → disponible=%s motivo=%s en %.0f ms", req.angulo.value, resultado.disponible,
              resultado.motivo, (time.perf_counter() - inicio) * 1000)
     return resultado
 

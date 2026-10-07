@@ -443,3 +443,101 @@ class RedactarMensajeResult(BaseModel):
     def no_disponible(cls, motivo: str) -> "RedactarMensajeResult":
         """Respuesta segura: Spring manda su texto de respaldo."""
         return cls(disponible=False, texto="", motivo=motivo)
+
+
+# ---- Redactar flyer (specs/003-flyers-de-campana) ----
+# El contenido de un flyer de campaña con la voz y la plantilla de UHGO. Las fechas, horas y sedes
+# NO van en el contenido: las pinta el CRM. Presupuesto de 45 s. Nunca un 500: si falla, 200 con
+# disponible=false, el motivo y, si se llamó al modelo, el uso, porque esa llamada se pagó.
+
+LIMITE_ANTETITULO = 40
+LIMITE_TITULAR = 45
+LIMITE_BAJADA = 100
+LIMITE_PREGUNTA = 70
+MAX_ETIQUETAS = 4
+LIMITE_PUNTO = 46
+MAX_PUNTOS = 2
+LIMITE_ACCION = 30
+LIMITE_PIE = 60
+
+
+class AnguloFlyer(str, Enum):
+    ESPEJO = "ESPEJO"
+    RECUPERA = "RECUPERA"
+    CASO = "CASO"
+
+
+class EventoFlyer(BaseModel):
+    nombre: str
+    info: list[str] = Field(default_factory=list, description="«Lo que el bot sabe»: única fuente de casos y beneficios")
+
+
+class DiaFlyer(BaseModel):
+    """Contexto. El redactor no copia estos datos al contenido."""
+    fecha: date
+    inicio: str | None = None
+    fin: str | None = None
+    sede: str | None = None
+
+
+class MarcaFlyer(BaseModel):
+    nombre: str
+
+
+class TitularAnterior(BaseModel):
+    titular: str
+    titularAcento: str | None = None
+
+
+class NoSirveFlyer(BaseModel):
+    titular: str
+    titularAcento: str | None = None
+    motivo: str | None = None
+
+
+class RedactarFlyerRequest(BaseModel):
+    angulo: AnguloFlyer
+    evento: EventoFlyer
+    dias: list[DiaFlyer] = Field(default_factory=list)
+    marca: MarcaFlyer
+    ponente: str | None = None
+    titularMaxPalabras: int = Field(ge=2, description="Techo del formato cuadrado, el más estrecho")
+    anteriores: list[TitularAnterior] = Field(default_factory=list)
+    noSirve: list[NoSirveFlyer] = Field(default_factory=list)
+
+
+class ContenidoFlyer(BaseModel):
+    """Los límites de FR-002. El CRM los vuelve a comprobar: no se fía."""
+    antetitulo: str = Field(max_length=LIMITE_ANTETITULO)
+    titular: str = Field(max_length=LIMITE_TITULAR)
+    titularAcento: str = Field(max_length=LIMITE_TITULAR)
+    bajada: str = Field(max_length=LIMITE_BAJADA)
+    pregunta: str | None = Field(default=None, max_length=LIMITE_PREGUNTA)
+    etiquetas: list[str] | None = Field(default=None, max_length=MAX_ETIQUETAS)
+    puntos: list[str] = Field(min_length=1, max_length=MAX_PUNTOS)
+    accion: str = Field(max_length=LIMITE_ACCION)
+    pie: str | None = Field(default=None, max_length=LIMITE_PIE)
+    notaMargen: str | None = None
+
+
+class UsoFlyer(BaseModel):
+    """Leído del mensaje crudo del modelo. Cada número es null si el proveedor no lo informó."""
+    modelo: str = Field(description="Sin el proveedor («deepseek-flash»): la clave de su tarifa en el CRM")
+    tokensEntrada: int | None = Field(default=None, description="Toda la entrada, incluida la de la caché")
+    tokensEntradaCache: int | None = None
+    tokensSalida: int | None = None
+
+
+class RedactarFlyerResult(BaseModel):
+    disponible: bool
+    motivo: str | None = Field(default=None, description="Por qué disponible=false")
+    contenido: ContenidoFlyer | None = None
+    fotoIdeal: str | None = None
+    sinCaso: bool = False
+    titularSobra: int | None = Field(default=None, description="Palabras de más tras dos intentos de acortar")
+    uso: UsoFlyer | None = None
+
+    @classmethod
+    def no_disponible(cls, motivo: str, uso: UsoFlyer | None = None) -> "RedactarFlyerResult":
+        """Sin texto. Si se llamó al modelo, el uso va igual: esa llamada se pagó (FR-031)."""
+        return cls(disponible=False, motivo=motivo, uso=uso)

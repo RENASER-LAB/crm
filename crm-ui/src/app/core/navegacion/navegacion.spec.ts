@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   AJUSTES,
+  PROXIMAMENTE,
   RUTAS_TABBAR,
   SECCIONES,
   TODOS,
@@ -14,22 +15,36 @@ import {
 } from './navegacion';
 
 describe('navegación agrupada', () => {
-  it('agrupa las pantallas de siempre como en un CRM de agencia, sin perder ninguna URL', () => {
-    expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Contactos', 'Ventas', 'Eventos', 'Automatización', 'Reportes']);
+  it('agrupa las pantallas en el orden del trabajo de una campaña, sin perder ninguna URL', () => {
+    expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Campaña', 'Personas', 'Puerta', 'Resultados']);
     const porSeccion = Object.fromEntries(SECCIONES.map((s) => [s.id, s.items.map((i) => i.ruta)]));
     expect(porSeccion['principal']).toEqual(['/inicio', '/conversaciones']);
-    expect(porSeccion['contactos']).toEqual(['/contactos', '/asistentes', '/interesados']);
-    expect(porSeccion['ventas']).toEqual(['/oportunidades']);
-    expect(porSeccion['eventos']).toEqual(['/eventos', '/escaner']);
-    expect(porSeccion['automatizacion']).toEqual(['/bot', '/plantillas']);
-    expect(porSeccion['reportes']).toEqual(['/kpis', '/metricas']);
+    expect(porSeccion['campana']).toEqual(['/eventos', '/bot', '/plantillas']);
+    expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/asistentes', '/oportunidades']);
+    expect(porSeccion['puerta']).toEqual(['/escaner']);
+    expect(porSeccion['resultados']).toEqual(['/kpis', '/metricas']);
     expect(AJUSTES.ruta).toBe('/ajustes');
+    // Las etiquetas que buscan los flujos de Maestro no cambian.
+    expect(TODOS.map((i) => i.etiqueta)).toEqual(expect.arrayContaining(['Eventos', 'Plantillas']));
 
     const rutas = TODOS.map((i) => i.ruta);
     for (const r of ['/eventos', '/asistentes', '/conversaciones', '/interesados', '/bot', '/metricas', '/kpis', '/escaner', '/ajustes']) {
       expect(rutas).toContain(r);
     }
     expect(new Set(rutas).size).toBe(rutas.length);
+  });
+
+  it('los módulos que el CRM no tiene van aparte, sin ruta, y nunca se marcan activos', () => {
+    expect(PROXIMAMENTE.map((i) => i.etiqueta)).toEqual([
+      'Llamadas',
+      'Tickets',
+      'Redes sociales',
+      'Gestión de equipo',
+      'Base de conocimiento',
+    ]);
+    for (const i of PROXIMAMENTE) expect(i).not.toHaveProperty('ruta');
+    expect(TODOS.map((i) => i.etiqueta)).not.toContain('Llamadas');
+    expect(itemActivo('/llamadas')).toBeNull();
   });
 
   it('solo Conversaciones lleva el globo de pendientes y solo el Escáner va marcado como puerta', () => {
@@ -56,8 +71,9 @@ describe('navegación agrupada', () => {
     expect(itemActivo('/ajustes')?.etiqueta).toBe('Ajustes');
     expect(itemActivo('/login')).toBeNull();
 
-    expect(seccionActiva('/interesados')?.id).toBe('contactos');
-    expect(seccionActiva('/metricas')?.id).toBe('reportes');
+    expect(seccionActiva('/interesados')?.id).toBe('personas');
+    expect(seccionActiva('/metricas')?.id).toBe('resultados');
+    expect(seccionActiva('/bot')?.id).toBe('campana');
     expect(seccionActiva('/ajustes')).toBeNull();
   });
 
@@ -73,12 +89,13 @@ describe('navegación agrupada', () => {
   });
 
   it('arma las migas con el grupo y la pantalla', () => {
-    expect(migasDe('/asistentes/3')).toEqual(['Contactos', 'Asistentes']);
-    expect(migasDe('/kpis?desde=2026-09-01')).toEqual(['Reportes', 'KPIs']);
-    expect(migasDe('/eventos/nuevo')).toEqual(['Eventos']);
+    expect(migasDe('/asistentes/3')).toEqual(['Personas', 'Asistentes']);
+    expect(migasDe('/kpis?desde=2026-09-01')).toEqual(['Resultados', 'KPIs']);
+    expect(migasDe('/eventos/nuevo')).toEqual(['Campaña', 'Eventos']);
+    expect(migasDe('/plantillas')).toEqual(['Campaña', 'Plantillas']);
     expect(migasDe('/inicio')).toEqual(['Inicio']);
-    expect(migasDe('/contactos/abc')).toEqual(['Contactos']);
-    expect(migasDe('/oportunidades?evento=e1')).toEqual(['Ventas', 'Oportunidades']);
+    expect(migasDe('/contactos/abc')).toEqual(['Personas', 'Contactos']);
+    expect(migasDe('/oportunidades?evento=e1')).toEqual(['Personas', 'Oportunidades']);
     expect(migasDe('/nada')).toEqual([]);
   });
 });

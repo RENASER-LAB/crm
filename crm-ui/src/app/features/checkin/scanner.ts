@@ -243,7 +243,9 @@ interface Resultado {
       min-height: 100dvh;
       display: grid;
       place-items: center;
-      background: #18181b;
+      /* El marino del lateral de la consola (specs/004, T016): solo el marco mientras se
+         escanea. Los tres veredictos de abajo y sus --puerta-* no cambian. */
+      background: var(--lateral-fondo);
       color: #fff;
       overflow: hidden;
       transition: background-color 160ms var(--curva);
@@ -269,12 +271,17 @@ interface Resultado {
       top: env(safe-area-inset-top, 0);
       left: 0;
       z-index: 2;
+      display: inline-flex;
+      align-items: center;
+      min-height: 2.75rem;
       margin: var(--e-3);
-      padding: var(--e-2) var(--e-3);
-      color: rgb(255 255 255 / 0.75);
-      font-size: 0.875rem;
+      padding: 0 var(--e-4);
+      color: rgb(255 255 255 / 0.85);
+      font-size: var(--fs-sm);
+      font-weight: 600;
       text-decoration: none;
-      border-radius: var(--r-sm);
+      border: 1px solid rgb(255 255 255 / 0.16);
+      border-radius: var(--r-full);
       background: rgb(0 0 0 / 0.25);
     }
 
@@ -323,10 +330,10 @@ interface Resultado {
         aspect-ratio: 1;
         border: 3px solid rgb(255 255 255 / 0.9);
       }
-      i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 6px 0 0 0; }
-      i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 6px 0 0; }
-      i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 6px; }
-      i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 6px 0; }
+      i:nth-child(1) { top: 0; left: 0; border-right: 0; border-bottom: 0; border-radius: 12px 0 0 0; }
+      i:nth-child(2) { top: 0; right: 0; border-left: 0; border-bottom: 0; border-radius: 0 12px 0 0; }
+      i:nth-child(3) { bottom: 0; left: 0; border-right: 0; border-top: 0; border-radius: 0 0 0 12px; }
+      i:nth-child(4) { bottom: 0; right: 0; border-left: 0; border-top: 0; border-radius: 0 0 12px 0; }
     }
 
     .barrido {
@@ -335,7 +342,9 @@ interface Resultado {
       right: 6%;
       height: 2px;
       border-radius: 2px;
-      background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.85), transparent);
+      /* Las esquinas siguen blancas, que es lo que más se ve en un pasillo oscuro; el barrido
+         toma el azul claro de la consola. */
+      background: linear-gradient(90deg, transparent, rgb(147 180 255 / 0.95), transparent);
       animation: barrer 2.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
     }
 
@@ -390,12 +399,14 @@ interface Resultado {
       bottom: calc(env(safe-area-inset-bottom, 0px) + var(--e-2));
       right: var(--e-3);
       z-index: 2;
-      padding: var(--e-2) var(--e-3);
+      min-height: 2.75rem;
+      padding: 0 var(--e-4);
       background: rgb(0 0 0 / 0.3);
       border: 1px solid rgb(255 255 255 / 0.25);
       color: rgb(255 255 255 / 0.85);
-      font-size: 0.875rem;
-      border-radius: var(--r-sm);
+      font-size: var(--fs-sm);
+      font-weight: 600;
+      border-radius: var(--r-full);
     }
 
     /* ==========  Registro a mano  ==========

@@ -48,6 +48,9 @@ public abstract class PruebaDeIntegracion {
             // V25: respuestas de WhatsApp Flows informadas por el servicio de conversación.
             "conversacion_flujo",
             "conversacion_proyeccion_evento", "conversacion_proyeccion",
+            // Flyers (V26): apuntan a campana. El flyer apunta a su versión en uso, y la versión
+            // corregida a la que corrige: se sueltan esas referencias antes de borrar (ver limpiarBase).
+            "uso_ia", "flyer_hallazgo", "flyer", "flyer_version",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
             "campana_atribucion", "campana_hallazgo", "campana_revision", "campana_version",
             "bot_respuesta", "campana_variante", "campana_dia", "campana",
@@ -80,6 +83,9 @@ public abstract class PruebaDeIntegracion {
 
     @BeforeEach
     void limpiarBase() {
+        // Una versión corregida apunta a la que corrige: sin soltar ese enlace, borrarlas todas de
+        // una vez puede tropezar con el orden en que la base revisa la clave ajena.
+        jdbc.sql("update crm.flyer_version set version_base_id = null").update();
         TABLAS.forEach(tabla -> jdbc.sql("delete from crm." + tabla).update());
     }
 

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import com.renaser.crm.renaser_crm.shared.FormatoParaPersonas;
 import com.renaser.crm.renaser_crm.shared.ports.DiaConfig;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
 import com.renaser.crm.renaser_crm.shared.ports.Lugar;
@@ -38,8 +39,6 @@ import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 public final class ParametrosPlantilla {
 
     private static final Locale ES_PE = Locale.forLanguageTag("es-PE");
-    private static final DateTimeFormatter FECHA_LARGA =
-            DateTimeFormatter.ofPattern("EEEE d 'de' MMMM", ES_PE);
     private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("HH:mm", ES_PE);
 
     private ParametrosPlantilla() {
@@ -66,7 +65,7 @@ public final class ParametrosPlantilla {
         MessagingContext.Dia dia = diaDe(contexto, diaEventoId);
         String falta = tiempoRestante(Math.abs(offsetMin));
         if (dia != null && dia.fecha() != null && dia.inicio() != null) {
-            falta += " (" + dia.fecha().format(FECHA_LARGA) + ", " + horario(dia.inicio(), dia.fin()) + ")";
+            falta += " (" + FormatoParaPersonas.fecha(dia.fecha()) + ", " + horario(dia.inicio(), dia.fin()) + ")";
         }
         return parametros(
                 nombre(contexto),
@@ -126,10 +125,9 @@ public final class ParametrosPlantilla {
                 : "de %s a %s".formatted(inicio.format(HORA), fin.format(HORA));
     }
 
-    /** «5:00 p. m.», «9:30 a. m.»: como se dice en Perú, sin depender del locale de la JVM. */
+    /** «5:00 p. m.», «9:30 a. m.»: vive en {@link FormatoParaPersonas#hora}, que comparte con el flyer. */
     static String horaLegible(LocalTime hora) {
-        int h = hora.getHour() % 12 == 0 ? 12 : hora.getHour() % 12;
-        return "%d:%02d %s".formatted(h, hora.getMinute(), hora.getHour() < 12 ? "a. m." : "p. m.");
+        return FormatoParaPersonas.hora(hora);
     }
 
     /** «2 horas», «1 hora», «30 minutos», «4 minutos». Sin decimales ni jerga. */
@@ -168,7 +166,7 @@ public final class ParametrosPlantilla {
 
     /** «Jueves 2 de octubre de 17:00 a 20:00». */
     private static String fechaYHora(LocalDate fecha, LocalTime inicio, LocalTime fin) {
-        return "%s %s".formatted(capitalizar(fecha.format(FECHA_LARGA)), horario(inicio, fin));
+        return "%s %s".formatted(capitalizar(FormatoParaPersonas.fecha(fecha)), horario(inicio, fin));
     }
 
     /**

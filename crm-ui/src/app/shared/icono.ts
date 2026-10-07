@@ -31,6 +31,42 @@ const TRAZOS = {
   lugar: ['M12 20.5s-6.5-5.6-6.5-10.5a6.5 6.5 0 0 1 13 0c0 4.9-6.5 10.5-6.5 10.5z', c(12, 10, 2.3)],
   reloj: [c(12, 12, 8.5), 'M12 7.5V12l3 2'],
   cerrar: ['M6.5 6.5l11 11M17.5 6.5l-11 11'],
+
+  // ---- Rediseño del panel (specs/004) ----
+  buscar: [c(10.5, 10.5, 6), 'M15 15l5 5'],
+  campana: ['M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z', 'M10 20.5a2 2 0 0 0 4 0'],
+  /** El chevrón de los ítems del menú con submenú. */
+  desplegar: ['M10 7l5 5-5 5'],
+  /** El botón de la barra superior que pliega y despliega el lateral. */
+  menu: ['M4 7h16M4 12h16M4 17h16'],
+  descargar: ['M12 4.5v11', 'M7.5 11 12 15.5 16.5 11', 'M5 19.5h14'],
+  llamadas: ['M6.5 4.5h2.2l1.3 3.5-1.6 1.2a10 10 0 0 0 4.4 4.4l1.2-1.6 3.5 1.3v2.2a1.5 1.5 0 0 1-1.6 1.5A14 14 0 0 1 5 6.1a1.5 1.5 0 0 1 1.5-1.6z'],
+  tickets: [
+    'M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5v2a2.5 2.5 0 0 0 0 5v2a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5v-2a2.5 2.5 0 0 0 0-5z',
+    'M14.5 8v1.5M14.5 11.25v1.5M14.5 14.5V16',
+  ],
+  /** Redes sociales: el megáfono de las capturas. */
+  redes: ['M4.5 10v4a1 1 0 0 0 1 1H8l7 4.5v-15L8 9H5.5a1 1 0 0 0-1 1z', 'M18 9.5a3.5 3.5 0 0 1 0 5', 'M9 15l1 4.5'],
+  equipo: [
+    c(12, 8, 3), 'M6.5 19.5c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8',
+    c(5.5, 10, 2), 'M2.5 17.5c.3-1.8 1.5-2.9 3-3.1',
+    c(18.5, 10, 2), 'M21.5 17.5c-.3-1.8-1.5-2.9-3-3.1',
+  ],
+  /** Base de conocimiento: un libro abierto. */
+  conocimiento: ['M12 6.5C10 5 7.5 4.5 4.5 5v13c3-.5 5.5 0 7.5 1.5 2-1.5 4.5-2 7.5-1.5V5c-3-.5-5.5 0-7.5 1.5z', 'M12 6.5v13'],
+
+  // Canales: glifos propios de un trazo, no los logotipos. Su color sale de shared/canales.ts.
+  whatsapp: [
+    'M4.5 19.5l1.1-3.5A8 8 0 1 1 8.4 18.5z',
+    'M9.2 8.8c.2-.6.8-.7 1.1-.2l.6 1.2c.2.4 0 .7-.3 1 .5 1 1.4 1.9 2.4 2.4.3-.3.6-.5 1-.3l1.2.6c.5.3.4.9-.2 1.1-2.9 1-6.8-2.9-5.8-5.8z',
+  ],
+  facebook: [c(12, 12, 8.5), 'M14.5 8.5h-1.2a1.8 1.8 0 0 0-1.8 1.8v10.2', 'M9.5 13h5'],
+  instagram: [
+    'M7.5 4h9A3.5 3.5 0 0 1 20 7.5v9a3.5 3.5 0 0 1-3.5 3.5h-9A3.5 3.5 0 0 1 4 16.5v-9A3.5 3.5 0 0 1 7.5 4z',
+    c(12, 12, 3.5),
+    c(16.6, 7.4, 0.4),
+  ],
+  tiktok: ['M13.5 4v10.5a3.5 3.5 0 1 1-3.5-3.5', 'M13.5 4c.4 2.4 2 4 4.5 4.3'],
 } as const;
 
 export type NombreIcono = keyof typeof TRAZOS;

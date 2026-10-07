@@ -1,0 +1,212 @@
+openapi: 3.0.3
+info:
+  title: 'CRM · panel (fragmento que se fusiona en contracts/openapi-crm.yaml)'
+  version: 0.1.0
+  description: 'Endpoints de solo lectura para Inicio, los canales y la búsqueda global del panel rediseñado. Todos van bajo /api/admin, detrás del basic_auth de Caddy.'
+paths:
+  /api/admin/panel/indicadores:
+    get:
+      summary: 'Los 4 indicadores de Inicio, con su variación frente al periodo anterior'
+      parameters: [{ $ref: '#/components/parameters/Periodo' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [desde, hasta, indicadores]
+                properties:
+                  desde: { type: string, format: date }
+                  hasta: { type: string, format: date }
+                  indicadores: { type: array, items: { $ref: '#/components/schemas/Indicador' } }
+  /api/admin/panel/origenes:
+    get:
+      summary: 'Leads nuevos del periodo por origen'
+      parameters: [{ $ref: '#/components/parameters/Periodo' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [desde, hasta, total, origenes]
+                properties:
+                  desde: { type: string, format: date }
+                  hasta: { type: string, format: date }
+                  total: { type: integer }
+                  origenes:
+                    type: array
+                    description: 'Solo los orígenes con al menos un lead en el periodo'
+                    items:
+                      type: object
+                      required: [origen, cantidad, porcentaje]
+                      properties:
+                        origen: { $ref: '#/components/schemas/Origen' }
+                        cantidad: { type: integer }
+                        porcentaje: { type: number }
+                        desglose:
+                          type: array
+                          nullable: true
+                          description: 'Solo en WHATSAPP: cómo llegaron los leads sin inscripción'
+                          items:
+                            type: object
+                            properties:
+                              via: { type: string, enum: [MENU, INSCRIPCION_A_MEDIAS, CONSULTA] }
+                              cantidad: { type: integer }
+  /api/admin/panel/conversion:
+    get:
+      summary: 'Tasa de conversión de leads a inscritos, por día'
+      parameters: [{ $ref: '#/components/parameters/Periodo' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [desde, hasta, puntos]
+                properties:
+                  desde: { type: string, format: date }
+                  hasta: { type: string, format: date }
+                  tasa: { type: number, nullable: true, description: 'Nula si el periodo no tiene leads' }
+                  variacion: { type: number, nullable: true, description: 'Nula si el periodo anterior no tiene tasa' }
+                  puntos:
+                    type: array
+                    description: 'Uno por día del periodo, sin huecos'
+                    items:
+                      type: object
+                      required: [fecha, leads, inscritos]
+                      properties:
+                        fecha: { type: string, format: date }
+                        leads: { type: integer }
+                        inscritos: { type: integer }
+                        tasa: { type: number, nullable: true }
+  /api/admin/panel/campanas:
+    get:
+      summary: 'Rendimiento por campaña en el periodo'
+      parameters: [{ $ref: '#/components/parameters/Periodo' }]
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [desde, hasta, campanas]
+                properties:
+                  desde: { type: string, format: date }
+                  hasta: { type: string, format: date }
+                  campanas:
+                    type: array
+                    items:
+                      type: object
+                      required: [campanaId, campana, eventoId, evento, leads, inscritos, conversaciones]
+                      properties:
+                        campanaId: { type: string, format: uuid }
+                        campana: { type: string }
+                        eventoId: { type: string, format: uuid }
+                        evento: { type: string }
+                        leads: { type: integer }
+                        inscritos: { type: integer }
+                        conversaciones: { type: integer }
+                        conversion: { type: number, nullable: true, description: 'Nula si no hubo leads' }
+  /api/admin/panel/actividad:
+    get:
+      summary: 'Actividad reciente: mensajes entrantes, leads nuevos, inscripciones y escaneos'
+      parameters:
+        - { name: limite, in: query, required: false, schema: { type: integer, default: 20, minimum: 1, maximum: 50 } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [tipo, ocurrido, titulo, enlace]
+                      properties:
+                        tipo: { type: string, enum: [MENSAJE_ENTRANTE, LEAD_NUEVO, INSCRIPCION, ESCANEO] }
+                        ocurrido: { type: string, format: date-time }
+                        titulo: { type: string, example: 'Mensaje de Ana Torres' }
+                        detalle: { type: string, nullable: true, maxLength: 120 }
+                        canal: { type: string, nullable: true, enum: [WHATSAPP] }
+                        enlace: { type: string, example: '/contactos/0192…' }
+  /api/admin/panel/canales:
+    get:
+      summary: 'Estado de cada canal para el bloque «Canales conectados»'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [canales]
+                properties:
+                  canales:
+                    type: array
+                    items:
+                      type: object
+                      required: [canal, estado]
+                      properties:
+                        canal: { type: string, enum: [WHATSAPP, FACEBOOK, INSTAGRAM, TIKTOK, LLAMADAS] }
+                        estado: { type: string, enum: [CONECTADO, PRUEBA, SIN_CONECTAR, PROXIMAMENTE] }
+  /api/admin/panel/buscar:
+    get:
+      summary: 'Búsqueda global por nombre, teléfono o correo'
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 2 }, description: 'Si tiene dígitos, se comparan solo los dígitos con el teléfono' }
+      responses:
+        '200':
+          description: 'Hasta 10 resultados'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resultados]
+                properties:
+                  resultados:
+                    type: array
+                    maxItems: 10
+                    items:
+                      type: object
+                      required: [clave, nombre, telefono, coincide]
+                      properties:
+                        clave: { type: string, description: 'La que acepta GET /api/admin/contactos/{clave}' }
+                        nombre: { type: string }
+                        telefono: { type: string, example: '+51987654321' }
+                        email: { type: string, nullable: true }
+                        origen: { allOf: [{ $ref: '#/components/schemas/Origen' }], nullable: true }
+                        coincide: { type: string, enum: [NOMBRE, TELEFONO, EMAIL] }
+                        conversacionId: { type: string, format: uuid, nullable: true }
+        '400': { description: 'q demasiado corto: menos de 2 caracteres, o menos de 3 dígitos si es un teléfono' }
+components:
+  parameters:
+    Periodo:
+      name: periodo
+      in: query
+      required: false
+      schema: { type: string, enum: [SEMANA, MES], default: SEMANA }
+      description: 'SEMANA son los últimos 7 días en hora de Lima, y MES los últimos 30. El anterior es el bloque igual justo antes'
+  schemas:
+    Origen:
+      type: string
+      enum: [LANDING, CTWA, WHATSAPP, IMPORTACION]
+    Indicador:
+      type: object
+      required: [clave, valor]
+      properties:
+        clave: { type: string, enum: [LEADS_NUEVOS, NECESITAN_PERSONA, INSCRITOS, ASISTENCIA_ULTIMO_EVENTO] }
+        valor: { type: integer }
+        anterior: { type: integer, nullable: true, description: 'Nulo si no aplica (NECESITAN_PERSONA y ASISTENCIA_ULTIMO_EVENTO)' }
+        variacion: { type: number, nullable: true, description: 'Porcentaje con un decimal; nulo si anterior es nulo o 0' }
+        total: { type: integer, nullable: true, description: 'Solo en ASISTENCIA_ULTIMO_EVENTO: los registrados' }
+        eventoId: { type: string, format: uuid, nullable: true }
+        evento: { type: string, nullable: true }

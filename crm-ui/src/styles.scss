@@ -142,10 +142,85 @@
   --fs-2xl:  clamp(1.6rem, 1.2rem + 1.6vw, 2.25rem);
 
   /* ---- Estructura de la consola ---- */
-  --lateral-ancho: 15rem;
+  --lateral-ancho: 16.5rem;
   --lateral-colapsado: 4rem;
   --barra-alto: 3.5rem;
   --tabbar-alto: 3.75rem;
+
+  /* ---- Rediseño del panel (specs/004) ----
+     Tokens nuevos que solo lee la consola: lateral marino y azul. Los
+     contrastes los mide shared/ui/contraste.spec.ts. */
+  --lateral-fondo:        #0f1b3d;
+  --lateral-texto:        #cbd5e1;
+  --lateral-texto-fuerte: #ffffff;
+  --lateral-titulo:       #aebbd0;
+  --lateral-hover:        rgb(255 255 255 / 0.06);
+  --lateral-borde:        rgb(255 255 255 / 0.08);
+  /* Los puntos de estado de «Canales conectados» y el icono del Escáner, sobre el marino. El
+     texto de al lado dice el estado: el color no es lo único que lo cuenta. */
+  --lateral-ok:    #4ade80;
+  --lateral-aviso: #fbbf24;
+  --lateral-mal:   #f87171;
+  --azul:       #1d4ed8;
+  --sobre-azul: #ffffff;
+  --azul-suave: #e8efff;
+  --azul-texto: #1d4ed8;
+
+  /* Contador de lo que urge (lo que espera a una persona). No es --peligro: en oscuro
+     ese es un rojo claro, y el blanco encima no se leería. */
+  --urgente:       #b42318;
+  --sobre-urgente: #ffffff;
+
+  /* Seis tonos para los avatares con iniciales: cada persona tiene siempre el mismo,
+     sacado de su nombre (shared/ui/avatar.ts). Todos ≥7:1. */
+  --tono-1-fondo: #e8efff;  --tono-1-texto: #1e3a8a;
+  --tono-2-fondo: #e1f5ee;  --tono-2-texto: #085041;
+  --tono-3-fondo: #faeee0;  --tono-3-texto: #7a3b06;
+  --tono-4-fondo: #f3eafd;  --tono-4-texto: #4c1d95;
+  --tono-5-fondo: #fbeaf0;  --tono-5-texto: #72243e;
+  --tono-6-fondo: #e4e8f0;  --tono-6-texto: #1e293b;
+
+  /* Color de cada canal en sus iconos (shared/canales.ts): reconocible, pero con ≥3:1 sobre
+     el fondo, que en iconos es la regla. --canal-X es para fondo claro; --canal-X-sobre-oscuro,
+     para el lateral marino y el tema oscuro. El verde de WhatsApp es más oscuro que el oficial
+     (#25d366), que sobre blanco no llega a 2:1. */
+  --canal-whatsapp:  #0f7a3d;  --canal-whatsapp-sobre-oscuro:  #4ade80;
+  --canal-facebook:  #1877f2;  --canal-facebook-sobre-oscuro:  #7cb3ff;
+  --canal-instagram: #c13584;  --canal-instagram-sobre-oscuro: #f472b6;
+  --canal-tiktok:    #111827;  --canal-tiktok-sobre-oscuro:    #e5e7eb;
+  --canal-llamadas:  #475569;  --canal-llamadas-sobre-oscuro:  #cbd5e1;
+}
+
+/* =============  Consola rediseñada (specs/004)  =============
+   La paleta de las capturas de referencia: área gris muy clara, tarjetas
+   blancas, grises teñidos de azul y sombras mínimas. Solo bajo
+   data-consola, que pone core/apariencia en las pantallas con barra
+   lateral: las públicas (pase, entrada, legales, login) y el escáner
+   conservan los roles de arriba. Va antes del tema oscuro, que la
+   sobrescribe con la misma especificidad. */
+:root[data-consola] {
+  --bg:           #f4f6fb;
+  --superficie:   #ffffff;
+  --superficie-2: #f8fafc;
+  --borde:        #e4e8f0;
+  --borde-fuerte: #cfd6e3;
+  --texto:        #0f172a;
+  --texto-sec:    #475569;
+  --texto-ter:    #64748b;
+
+  --sombra-1: 0 1px 2px rgb(15 27 61 / 0.05);
+  --sombra-2: 0 8px 24px -6px rgb(15 27 61 / 0.1);
+}
+
+/* El acento azul, el de por defecto desde el rediseño. Lo marca core/apariencia con
+   data-acento="azul" porque cambia con el tema: --azul vale #1d4ed8 en claro y #2f5fe0 en
+   oscuro, y lo mismo su texto y su fondo suave. Es más específico que el tema oscuro, que
+   también define --acento (la tinta). La tinta no lleva marca: es lo que queda sin ella. */
+:root[data-consola][data-acento='azul'] {
+  --acento:       var(--azul);
+  --sobre-acento: var(--sobre-azul);
+  --acento-suave: var(--azul-suave);
+  --acento-texto: var(--azul-texto);
 }
 
 /* ====================  Tema oscuro  ====================
@@ -174,15 +249,36 @@
   --acento-suave: color-mix(in srgb, var(--acento) 12%, transparent);
   --acento-texto: color-mix(in srgb, var(--acento) 60%, #ffffff);
 
-  --bg:           #0e0e10;
-  --superficie:   #161618;
-  --superficie-2: #1b1b1e;
-  --borde:        #28282c;
-  --borde-fuerte: #3a3a40;
-  --texto:        #ececef;
-  --texto-sec:    #b4b4bc;
-  --texto-ter:    #8e8e98;
+  /* Fondo y superficies marino oscuro, como el lateral (specs/004). */
+  --bg:           #0b1120;
+  --superficie:   #121a2e;
+  --superficie-2: #162038;
+  --borde:        #223052;
+  --borde-fuerte: #2e3d63;
+  --texto:        #e8edf6;
+  --texto-sec:    #b6c2d6;
+  --texto-ter:    #8d9ab3;
   --peligro:      #f0786b;
+
+  /* El lateral se oscurece un punto para separarse del fondo; el azul se
+     aclara para que el blanco encima siga por encima de 4,5:1. */
+  --lateral-fondo: #0a1229;
+  --azul:          #2f5fe0;
+  --azul-suave:    #1c2a52;
+  --azul-texto:    #93b4ff;
+
+  --tono-1-fondo: #1c2a52;  --tono-1-texto: #c7d7ff;
+  --tono-2-fondo: #0f3a30;  --tono-2-texto: #9fe1cb;
+  --tono-3-fondo: #3d2a10;  --tono-3-texto: #fac775;
+  --tono-4-fondo: #2e1f52;  --tono-4-texto: #d8c7ff;
+  --tono-5-fondo: #3d1a2a;  --tono-5-texto: #f4c0d1;
+  --tono-6-fondo: #2e3d63;  --tono-6-texto: #e2e8f0;
+
+  --canal-whatsapp:  var(--canal-whatsapp-sobre-oscuro);
+  --canal-facebook:  var(--canal-facebook-sobre-oscuro);
+  --canal-instagram: var(--canal-instagram-sobre-oscuro);
+  --canal-tiktok:    var(--canal-tiktok-sobre-oscuro);
+  --canal-llamadas:  var(--canal-llamadas-sobre-oscuro);
   --ambar-texto:  #f5b453;
 
   --ok-fondo:    rgb(52 180 100 / 0.16);  --ok-texto:    #7fd79f;
@@ -194,10 +290,10 @@
   --sombra-2: 0 10px 28px -8px rgb(0 0 0 / 0.6);
 
   /* Los tokens opcionales que ya leía /conversaciones con su respaldo claro. */
-  --linea:    #28282c;
-  --tenue:    #b4b4bc;
-  --hover:    #1f1f23;
-  --activo:   #1d2533;
+  --linea:    #223052;
+  --tenue:    #b6c2d6;
+  --hover:    #18233d;
+  --activo:   #1c2a52;
   --entrante: #202024;
   --saliente: #173a2a;
 }
@@ -577,4 +673,75 @@ button.con-icono svg { width: 1rem; height: 1rem; flex: none; }
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* ====  Desplegables de la barra superior (specs/004, T013)  ====
+   La campana y el menú del usuario. Viven en el overlay del CDK, fuera de la
+   carcasa, por eso van aquí y no en app.scss. */
+.desplegable {
+  display: flex;
+  flex-direction: column;
+  min-width: 14rem;
+  max-width: min(24rem, calc(100vw - 2rem));
+  margin-top: var(--e-1);
+  padding: var(--e-2);
+  border: 1px solid var(--borde);
+  border-radius: var(--r-lg);
+  background: var(--superficie);
+  color: var(--texto);
+  box-shadow: var(--sombra-2);
+
+  > a, > button {
+    display: flex;
+    align-items: center;
+    gap: var(--e-3);
+    min-height: 2.75rem;
+    padding: 0.35rem var(--e-3);
+    border: 0;
+    border-radius: var(--r-md);
+    background: none;
+    color: var(--texto);
+    font: inherit;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+
+    &:hover, &:focus-visible { background: var(--superficie-2); }
+    &:active { transform: none; }
+    app-icono { width: 1.15rem; height: 1.15rem; color: var(--texto-sec); }
+  }
+}
+
+.desplegable-titulo {
+  margin: var(--e-1) var(--e-3) var(--e-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--texto-sec);
+}
+
+.desplegable-nota {
+  margin: 0;
+  padding: var(--e-2) var(--e-3) var(--e-3);
+  font-size: var(--fs-sm);
+  color: var(--texto-sec);
+}
+
+.avisos {
+  width: 22rem;
+
+  .aviso-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+  .aviso-nombre { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .aviso-detalle { font-size: var(--fs-xs); color: var(--texto-sec); }
+  > a.ver-todo {
+    justify-content: center;
+    margin-top: var(--e-1);
+    border-top: 1px solid var(--borde);
+    border-radius: 0 0 var(--r-md) var(--r-md);
+    color: var(--acento-texto);
+    font-weight: 600;
+  }
 }
