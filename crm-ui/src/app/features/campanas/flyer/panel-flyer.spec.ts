@@ -6,6 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { FlyerVista, VersionFlyer } from '../../../core/api/models';
 import { campanaDePrueba } from '../../../core/campanas/campanas-prueba';
 import { SettingsStore } from '../../../core/settings/settings-store';
+import { EXPORTAR_PNG, GUARDAR_ARCHIVO } from './descarga';
+import { SinLetras } from './exportar-png';
+import { MEDIR_IMAGEN } from './foto-flyer';
 import { PanelFlyer } from './panel-flyer';
 import { contenidoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
 
@@ -62,6 +65,10 @@ function vista(cambios: Partial<FlyerVista> = {}): FlyerVista {
 describe('PanelFlyer', () => {
   let http: HttpTestingController;
   let f: ComponentFixture<PanelFlyer>;
+  /** Los PNG que «salieron» y los archivos que «se guardaron». */
+  let exportados: string[];
+  let guardados: string[];
+  let exportar: (svg: string) => Promise<Blob>;
   const el = () => f.nativeElement as HTMLElement;
   const texto = () => el().textContent ?? '';
   const boton = (etiqueta: string) =>
@@ -72,6 +79,12 @@ describe('PanelFlyer', () => {
   };
 
   beforeEach(() => {
+    exportados = [];
+    guardados = [];
+    exportar = async (svg) => {
+      exportados.push(svg);
+      return new Blob(['png'], { type: 'image/png' });
+    };
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -81,6 +94,9 @@ describe('PanelFlyer', () => {
           provide: ActivatedRoute,
           useValue: { snapshot: { paramMap: convertToParamMap({ id: C }) } },
         },
+        { provide: EXPORTAR_PNG, useValue: (svg: string) => exportar(svg) },
+        { provide: GUARDAR_ARCHIVO, useValue: (_: Blob, nombre: string) => guardados.push(nombre) },
+        { provide: MEDIR_IMAGEN, useValue: async () => ({ ancho: 2000, alto: 3000 }) },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -251,6 +267,136 @@ describe('PanelFlyer', () => {
     http.expectOne(`/api/admin/campanas/${C}`).flush({}, { status: 404, statusText: 'No existe' });
     await asentar();
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('Esta campaña no existe.');
+  });
+
+  // ---- T036: formatos, descarga, avisos y foto
+
+  /** Responde el registro de cada formato con 204, o con un 409 de hallazgos nuevos. */
+  async function servirDescargas(formatos: string[], estado = 204) {
+    for (const formato of formatos) {
+      await asentar();
+      const req = http.expectOne({ method: 'POST', url: `${BASE}/descargas` });
+      expect(req.request.body).toEqual({
+        idPeticion: expect.any(String),
+        versionId: 'v1',
+        formato,
+      });
+      if (estado === 204) {
+        req.flush(null, { status: 204, statusText: 'No Content' });
+      } else {
+        req.flush(
+          {
+            detail:
+              'La v1 tiene hallazgos abiertos, 1 de ellos nuevos al revisarla con los días de hoy',
+          },
+          { status: estado, statusText: 'Conflict' },
+        );
+        return;
+      }
+    }
+  }
+
+  it('cambia de formato sin pedir nada: la vista previa toma las medidas de cada uno', async () => {
+    await pintar(vista());
+    boton('Historia')!.click();
+    f.detectChanges();
+    expect(el().querySelector('.lienzo svg')?.getAttribute('height')).toBe('1920');
+    expect(boton('Historia')?.getAttribute('aria-pressed')).toBe('true');
+    boton('Cuadrado')!.click();
+    f.detectChanges();
+    expect(el().querySelector('.lienzo svg')?.getAttribute('height')).toBe('1080');
+  });
+
+  it('descargar compone el PNG, registra la descarga y solo con el 204 guarda el archivo', async () => {
+    await pintar(vista());
+    boton('Historia')!.click();
+    f.detectChanges();
+    boton('Descargar PNG')!.click();
+    await servirDescargas(['HISTORIA']);
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    expect(exportados).toHaveLength(1);
+    expect(exportados[0]).toContain('height="1920"');
+    expect(guardados).toEqual(['flyer-sabado-v1-historia.png']);
+  });
+
+  it('«Descargar los tres» baja vertical, cuadrado e historia, cada uno con su registro', async () => {
+    await pintar(vista());
+    boton('Descargar los tres')!.click();
+    await servirDescargas(['VERTICAL', 'CUADRADO', 'HISTORIA']);
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    expect(guardados).toEqual([
+      'flyer-sabado-v1-vertical.png',
+      'flyer-sabado-v1-cuadrado.png',
+      'flyer-sabado-v1-historia.png',
+    ]);
+  });
+
+  it('un 409 al registrar no guarda nada, lo dice y recarga la versión con sus hallazgos nuevos', async () => {
+    await pintar(vista());
+    boton('Descargar PNG')!.click();
+    await servirDescargas(['VERTICAL'], 409);
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    http.expectOne(`${BASE}/versiones/v1`).flush({
+      ...V1,
+      bloqueada: true,
+      hallazgos: [
+        {
+          id: 'h9',
+          tipo: 'FECHA_FUERA_DEL_EVENTO',
+          campo: 'pie',
+          fragmento: 'domingo 18',
+          estado: 'ABIERTO',
+        },
+      ],
+    });
+    await asentar();
+    expect(guardados).toEqual([]);
+    expect(texto()).toContain('hallazgos abiertos');
+    expect(texto()).toContain('Una fecha que no es del evento');
+    expect(boton('Descargar PNG')?.disabled).toBe(true);
+  });
+
+  it('si las letras no cargan, no registra ni descarga y lo dice', async () => {
+    exportar = async () => {
+      throw new SinLetras('La tipografía del flyer no terminó de cargar: no se descarga.');
+    };
+    await pintar(vista());
+    boton('Descargar PNG')!.click();
+    await asentar();
+    expect(guardados).toEqual([]);
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain(
+      'La tipografía del flyer no terminó de cargar',
+    );
+  });
+
+  it('con días que no caben no se puede descargar, y dice por qué', async () => {
+    await pintar(vista({ diasNoCaben: true }));
+    expect(boton('Descargar PNG')?.disabled).toBe(true);
+    expect(texto()).toContain(
+      'Los días anunciados no caben en el flyer: limítalos abajo para poder descargar.',
+    );
+  });
+
+  it('avisa si los datos cambiaron desde la última descarga y si la campaña ya pasó', async () => {
+    await pintar(vista({ datosCambiados: true, campanaPasada: true }));
+    expect(texto()).toContain('Los datos de la campaña cambiaron desde la última descarga');
+    expect(texto()).toContain('Todos los días que anuncia el flyer ya pasaron.');
+  });
+
+  it('con foto, la vista previa la lleva con su encuadre', async () => {
+    await pintar(vista({ foto: { tipo: 'image/jpeg', foco: 'DERECHA', bytes: 1000 } }));
+    http.expectOne(`${BASE}/foto`).flush(new Blob(['jpeg'], { type: 'image/jpeg' }));
+    await asentar();
+    await asentar();
+    const imagen = el().querySelector('.lienzo svg image');
+    expect(imagen?.getAttribute('href')).toMatch(/^data:image\/jpeg;base64,/);
+    expect(imagen?.getAttribute('preserveAspectRatio')).toBe('xMaxYMid slice');
   });
 });
 

@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 41 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 42 de 54**: T001–T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -568,7 +568,7 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
     - los textos.
 
     La consola pasa 656 pruebas. La prueba en el navegador va con T036, al meter el componente en la pantalla.
-- [ ] T036 [US2] Completar `UI/panel-flyer.ts`:
+- [X] T036 [US2] Completar `UI/panel-flyer.ts`:
   - selector de formato (vertical, cuadrado e historia), sin red y sin IA;
   - «Descargar PNG» en cada formato, en este orden (entrevista de T033 y análisis del 07/10):
     1. un `idPeticion` nuevo por clic;
@@ -581,6 +581,40 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
   - campo del ponente y la foto de `foto-flyer.ts`.
 
   Actualizar `UI/panel-flyer.spec.ts`. Depende de T033–T035.
+
+  **Hecho el 07/10** (entrevista: **un botón «Descargar PNG» para el formato elegido, más «Descargar los tres»**):
+  - Formato: «Vertical», «Cuadrado» e «Historia», con sus medidas y `aria-pressed`. Recomponen la vista previa sin red y sin IA.
+  - Descarga, en `UI/descarga.ts` y `descargar()`. Por cada formato:
+    1. compone el SVG y exporta el PNG (`exportar-png.ts`);
+    2. `POST .../flyer/descargas` con un `idPeticion` nuevo;
+    3. solo con el 204 entrega el archivo, `flyer-<campaña>-v<n>-<formato>.png`;
+    4. al terminar, recarga el flyer: el aviso de datos cambiados se va con la huella nueva.
+
+    **Cambio de orden sobre el texto de la tarea:** se exporta **antes** de registrar. Si las letras no cargan (`SinLetras`), el servidor no cuenta una descarga que no ocurrió. El archivo sigue sin llegar a la persona hasta el 204, así que la decisión de T033 se mantiene.
+  - Con un 409 no se entrega nada: sale el motivo, y se recargan el flyer y la versión, con los hallazgos nuevos de la revisión. Sin letras, se avisa y no se registra nada.
+  - La descarga se bloquea, con su motivo, cuando la versión tiene hallazgos abiertos o los días no caben.
+  - Avisos de `datosCambiados` y de `campanaPasada`.
+  - Sección «Foto, días y ponente»:
+    - la foto de `foto-flyer.ts` entra en la vista previa y en el PNG, con su encuadre;
+    - los días y el ponente van en `UI/ajustes-flyer.ts` (`app-ajustes-flyer`).
+  - Días anunciados:
+    - el selector está siempre a mano (FR-027) y se abre solo cuando `diasNoCaben`;
+    - ofrece «Todos los días que no han pasado» o «Solo estos días», y marca «(ya pasó)» los que tienen `terminado`;
+    - al guardar se recarga la versión, porque el servidor las revisó de nuevo.
+  - Ponente: hasta 60 caracteres; en blanco se quita.
+  - Pruebas:
+    - `UI/ajustes-flyer.spec.ts`, con 5 casos;
+    - 8 casos nuevos en `UI/panel-flyer.spec.ts`, que suma 19: formatos, una descarga, las tres, el 409, sin letras, días que no caben, avisos y la foto en la vista previa.
+
+    La consola pasa 669 pruebas.
+  - Comprobado en el navegador, en la consola local, con la campaña de prueba (v4 en uso y la foto de 64 px). El guardado se interceptó para no bajar archivos:
+    - el cambio de formato;
+    - «Descargar PNG» da un PNG cuadrado de 1080 × 1080, con Instrument Serif, Geist y la foto, y el registro responde 204;
+    - «Descargar los tres» da los tres PNG con sus medidas y tres 204;
+    - limitar los días y volver a todos (200);
+    - el ponente sale bajo la marca y se quita (200).
+
+    Después la campaña de prueba quedó como estaba. No se pudo ver en vivo cómo se va el aviso de datos cambiados, porque esa campaña no lo tenía: lo cubre la prueba.
 
 **Checkpoint**: historias 1 y 2 completas. **Ya hay un flyer descargable**: es el primer incremento
 entregable.

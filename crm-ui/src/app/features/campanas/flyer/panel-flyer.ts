@@ -4,10 +4,21 @@ import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { Angulo, FlyerVista, VersionFlyer } from '../../../core/api/models';
 import { Campana, CampanasApi } from '../../../core/campanas/campanas-api';
+import { AjustesFlyer } from './ajustes-flyer';
+import {
+  EXPORTAR_PNG,
+  FORMATOS,
+  GUARDAR_ARCHIVO,
+  focoDePlantilla,
+  formatoDeApi,
+  nombreDeArchivo,
+} from './descarga';
+import { SinLetras } from './exportar-png';
 import { FlyerService, nuevaPeticion } from './flyer.service';
+import { FotoFlyer } from './foto-flyer';
 import { HallazgosFlyer } from './hallazgos-flyer';
 import { contenidoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
-import { armarFlyer } from './plantilla';
+import { armarFlyer, type FormatoFlyer } from './plantilla';
 import {
   ANGULOS,
   avisoDeError,
@@ -27,6 +38,11 @@ import {
  * - Los avisos de 422 (falta un dato), 503 (la IA no está, con la salida de escribir a mano, T041),
  *   `sinCaso`, `titularSobra` y 409, y los hallazgos con su descarte.
  * - El costo de IA de la campaña, que nunca dice «0» si no se sabe (FR-032).
+ * - Formatos y descarga (T036): vertical, cuadrado e historia, sin red y sin IA. «Descargar PNG»
+ *   baja el formato visible y «Descargar los tres», los tres (entrevista de T036). Cada uno se
+ *   compone primero en memoria (ahí se comprueban las letras), se registra con su `idPeticion` y
+ *   solo con el 204 se guarda: nunca hay archivo sin registro ni registro de un PNG que no salió.
+ * - Los avisos de datos cambiados y de campaña pasada; la foto (T035), los días y el ponente.
  *
  * El SVG se pinta en línea y no como `<img>`: dentro de una imagen, el SVG no alcanza las fuentes
  * de la página y el titular saldría con otra letra. Es seguro porque la plantilla escapa todo el
@@ -34,7 +50,7 @@ import {
  */
 @Component({
   selector: 'app-panel-flyer',
-  imports: [RouterLink, HallazgosFlyer],
+  imports: [RouterLink, HallazgosFlyer, FotoFlyer, AjustesFlyer],
   template: `
     @if (cargando()) {
       <p class="card vacio">Cargando el flyer…</p>
@@ -59,6 +75,15 @@ import {
         <p class="caja aviso">
           Campaña archivada: su flyer se puede ver y descargar, pero no cambiar.
         </p>
+      }
+      @if (v.datosCambiados) {
+        <p class="caja aviso" role="status">
+          Los datos de la campaña cambiaron desde la última descarga: el flyer que circula ya no
+          coincide. Descárgalo otra vez.
+        </p>
+      }
+      @if (v.campanaPasada) {
+        <p class="caja aviso" role="status">Todos los días que anuncia el flyer ya pasaron.</p>
       }
 
       @if (!v.archivada) {
@@ -144,8 +169,56 @@ import {
             [archivada]="!!v.archivada"
             (cambio)="trasDescartar($event)"
           />
+          <div class="formatos" role="group" aria-label="Formato">
+            @for (fmt of formatos; track fmt.id) {
+              <button
+                type="button"
+                [attr.aria-pressed]="formato() === fmt.id"
+                [class.elegido]="formato() === fmt.id"
+                (click)="formato.set(fmt.id)"
+              >
+                {{ fmt.nombre }} <small class="muted">{{ fmt.medidas }}</small>
+              </button>
+            }
+          </div>
           @if (svg(); as s) {
-            <div class="lienzo" role="img" [attr.aria-label]="descripcion()" [innerHTML]="s"></div>
+            <div
+              class="lienzo"
+              [attr.data-formato]="formato()"
+              role="img"
+              [attr.aria-label]="descripcion()"
+              [innerHTML]="s"
+            ></div>
+          }
+          <span class="acciones">
+            <button
+              type="button"
+              class="primary"
+              (click)="descargar([formato()])"
+              [disabled]="!!bloqueoDescarga() || descargando()"
+            >
+              {{ descargando() ? 'Descargando…' : 'Descargar PNG' }}
+            </button>
+            <button
+              type="button"
+              (click)="descargar(todos)"
+              [disabled]="!!bloqueoDescarga() || descargando()"
+            >
+              Descargar los tres
+            </button>
+          </span>
+          @if (bloqueoDescarga(); as b) {
+            <p class="nota">{{ b }}</p>
+          }
+          @if (avisoDescarga(); as a) {
+            <p
+              class="caja"
+              [class.aviso]="a.tono === 'aviso'"
+              [class.mal]="a.tono === 'mal'"
+              role="alert"
+            >
+              {{ a.texto }}
+            </p>
           }
         </section>
       } @else if ((v.versiones?.length ?? 0) > 0) {
@@ -153,6 +226,23 @@ import {
       } @else {
         <p class="card vacio">Todavía no hay versiones.</p>
       }
+
+      <section class="card seccion" aria-labelledby="t-ajustes">
+        <h2 id="t-ajustes">Foto, días y ponente</h2>
+        <app-foto-flyer
+          [campanaId]="campanaId"
+          [foto]="v.foto ?? null"
+          [archivada]="!!v.archivada"
+          (cambio)="vista.set($event)"
+          (imagen)="foto.set($event)"
+        />
+        <app-ajustes-flyer
+          [campanaId]="campanaId"
+          [vista]="v"
+          [archivada]="!!v.archivada"
+          (cambio)="trasAjustes($event)"
+        />
+      </section>
 
       <p class="nota costo">{{ costo() }}</p>
     }
@@ -204,6 +294,21 @@ import {
     .lienzo {
       max-width: 420px;
     }
+    .lienzo[data-formato='historia'] {
+      max-width: 320px;
+    }
+    .formatos {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--e-2);
+    }
+    .formatos button {
+      min-height: 44px;
+    }
+    .formatos button.elegido {
+      border-color: var(--tinta);
+      font-weight: 650;
+    }
     .lienzo ::ng-deep svg {
       display: block;
       width: 100%;
@@ -216,9 +321,18 @@ export class PanelFlyer {
   private readonly flyer = inject(FlyerService);
   private readonly campanas = inject(CampanasApi);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly exportar = inject(EXPORTAR_PNG);
+  private readonly guardar = inject(GUARDAR_ARCHIVO);
   protected readonly campanaId = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
 
   protected readonly angulos = ANGULOS;
+  protected readonly formatos = FORMATOS;
+  protected readonly todos: FormatoFlyer[] = FORMATOS.map((f) => f.id);
+  protected readonly formato = signal<FormatoFlyer>('vertical');
+  /** La foto en `data:`, de `app-foto-flyer`. */
+  protected readonly foto = signal<string | null>(null);
+  protected readonly descargando = signal(false);
+  protected readonly avisoDescarga = signal<Aviso | null>(null);
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly vista = signal<FlyerVista | null>(null);
@@ -243,21 +357,25 @@ export class PanelFlyer {
     );
   });
 
-  /** La versión mostrada, compuesta en vertical; null si no hay ninguna. */
-  protected readonly svg = computed<SafeHtml | null>(() => {
-    const v = this.vista();
+  /** Por qué no se puede descargar la versión que se ve, o null. */
+  protected readonly bloqueoDescarga = computed(() => {
     const m = this.mostrada();
-    if (!v || !m?.contenido) {
+    if (!m) {
       return null;
     }
-    const texto = armarFlyer(
-      contenidoParaPlantilla(m.contenido, v.datos),
-      marcaParaPlantilla(v),
-      null,
-      'centro',
-      'vertical',
-    );
-    return this.sanitizer.bypassSecurityTrustHtml(texto);
+    if (m.bloqueada) {
+      return 'Con hallazgos abiertos no se descarga: corrígela o descártalos con un motivo.';
+    }
+    if (this.vista()?.diasNoCaben) {
+      return 'Los días anunciados no caben en el flyer: limítalos abajo para poder descargar.';
+    }
+    return null;
+  });
+
+  /** La versión mostrada, en el formato elegido y con la foto; null si no hay ninguna. */
+  protected readonly svg = computed<SafeHtml | null>(() => {
+    const texto = this.componer(this.formato());
+    return texto ? this.sanitizer.bypassSecurityTrustHtml(texto) : null;
   });
 
   protected readonly descripcion = computed(() => {
@@ -310,10 +428,72 @@ export class PanelFlyer {
     }
   }
 
+  /**
+   * Cada formato: compone el PNG en memoria (las letras se comprueban ahí), registra la descarga con
+   * su `idPeticion` y solo con el 204 guarda el archivo. Ante un 409 recarga la versión y el flyer:
+   * puede haber hallazgos nuevos de la revisión con los días de hoy, o días que no caben.
+   */
+  protected async descargar(formatos: FormatoFlyer[]): Promise<void> {
+    const m = this.mostrada();
+    if (!m?.id || this.descargando() || this.bloqueoDescarga()) {
+      return;
+    }
+    this.descargando.set(true);
+    this.avisoDescarga.set(null);
+    try {
+      for (const f of formatos) {
+        const texto = this.componer(f);
+        if (!texto) {
+          return;
+        }
+        const png = await this.exportar(texto);
+        await this.flyer.registrarDescarga(this.campanaId, m.id, formatoDeApi(f), nuevaPeticion());
+        this.guardar(png, nombreDeArchivo(this.campana()?.nombre, m.numero, f));
+      }
+      await this.recargar();
+    } catch (e) {
+      if (e instanceof SinLetras) {
+        this.avisoDescarga.set({ tono: 'aviso', texto: e.message });
+      } else {
+        this.avisoDescarga.set(avisoDeError(e, 'descargar el flyer'));
+        if (e instanceof HttpErrorResponse && e.status === 409) {
+          await this.recargar();
+          this.mostrada.set(await this.flyer.version(this.campanaId, m.id).catch(() => m));
+        }
+      }
+    } finally {
+      this.descargando.set(false);
+    }
+  }
+
+  protected async trasAjustes(v: FlyerVista): Promise<void> {
+    this.vista.set(v);
+    // Con los días cambiados, las versiones se revisaron de nuevo: la que se ve puede tener hallazgos.
+    const m = this.mostrada();
+    if (m?.id) {
+      this.mostrada.set(await this.flyer.version(this.campanaId, m.id).catch(() => m));
+    }
+  }
+
   protected async trasDescartar(v: VersionFlyer): Promise<void> {
     this.mostrada.set(v);
     // La v1 puede haber entrado en uso al quedar libre (FR-013).
     await this.recargar();
+  }
+
+  private componer(formato: FormatoFlyer): string | null {
+    const v = this.vista();
+    const m = this.mostrada();
+    if (!v || !m?.contenido) {
+      return null;
+    }
+    return armarFlyer(
+      contenidoParaPlantilla(m.contenido, v.datos),
+      marcaParaPlantilla(v),
+      v.foto ? this.foto() : null,
+      focoDePlantilla(v.foto?.foco),
+      formato,
+    );
   }
 
   private async recargar(): Promise<void> {
