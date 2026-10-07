@@ -10,6 +10,9 @@ Migración **V21**, también solo aditiva, para la ampliación del 07/10 (histor
 columnas nuevas con valor por defecto o nulas, y la tabla `flyer_mensaje`. No cambia ninguna
 restricción de V20.
 
+Migración **V22**, para el cuarto diseño (R20): amplía el CHECK de `flyer_version.diseno` de V21
+con `RETRATO`. Ninguna fila deja de cumplirlo, y no toca datos, columnas ni otras restricciones.
+
 ```text
 campana (existe) 1 ──── 0..1 flyer
 campana (existe) 1 ──── 0..* flyer_version ──── 0..* flyer_hallazgo
@@ -59,7 +62,7 @@ Inmutable: corregir crea otra fila.
 | `contenido` | text | JSON con los campos de FR-002; ver [abajo](#contenido-json) |
 | `foto_ideal` | text | La dirección de foto (FR-037) |
 | `origen` | text | `IA` o `PERSONA` (FR-012) |
-| `diseno` | text | **V21.** `EDITORIAL`, `DORADO` o `CLARO`, por defecto `EDITORIAL`: así quedan las versiones anteriores (FR-038) |
+| `diseno` | text | **V21.** `EDITORIAL`, `DORADO`, `CLARO` o, desde **V22**, `RETRATO`; por defecto `EDITORIAL`: así quedan las versiones anteriores (FR-038) |
 | `desde_chat` | boolean | **V21.** Verdadero si la escribió el agente desde el chat (FR-012). Por defecto falso |
 | `version_base_id` | uuid, nulo | La versión que se corrigió, si `origen` es `PERSONA`. Las del chat no lo usan, porque `ck_flyer_version_base` lo prohíbe en las de la IA: su base está en `flyer_mensaje` (R17) |
 | `sin_caso` | boolean | Verdadero si «El caso» no encontró ningún caso verificable (FR-006) |
@@ -67,7 +70,7 @@ Inmutable: corregir crea otra fila.
 | `veredicto` | text, nulo | `SIRVE` o `NO_SIRVE` (FR-014). Es lo único que cambia de una versión |
 | `motivo_valoracion` | text, nulo | Hasta 300 caracteres |
 | `valorado_en` | timestamptz, nulo | |
-| `id_peticion` | uuid | Único con `campana_id`: repetir la petición devuelve esta fila (R10). En una generación de tres, cada ángulo guarda uno derivado del de la petición (R15) |
+| `id_peticion` | uuid | Único con `campana_id`: repetir la petición devuelve esta fila (R10). En una generación, cada pieza (ángulo y diseño) guarda uno derivado del de la petición (R15, R20) |
 | `creado_en` | timestamptz | |
 
 ### Contenido (JSON)
@@ -160,8 +163,8 @@ creada ──(sin hallazgos ABIERTOS)──► utilizable ──(se elige)──
   T028), salvo que esté marcada «no sirve». Las siguientes se eligen siempre a mano.
 - La **corrección de la versión en uso** la reemplaza en uso si sale sin hallazgos (entrevista de
   T040). Igual con un **cambio del chat** sobre la versión en uso (entrevista del 07/10).
-- En una **generación de tres**, si no hay ninguna en uso, entra la primera utilizable en el orden
-  espejo, recupera y caso (FR-013).
+- En una **generación de cuatro**, si no hay ninguna en uso, entra la primera utilizable en el orden
+  editorial, dorado, claro y retrato (FR-013, R20).
 - Una versión **«no sirve»** no se puede poner en uso, y marcar «no sirve» la que está en uso la
   saca de uso: la campaña se queda sin versión en uso hasta elegir otra (entrevista de T037).
 - Poner una versión en uso, o descargarla, la revisa antes con los días de ese momento
@@ -193,7 +196,7 @@ salvo descargar (FR-035).
 | El motivo, obligatorio para descartar un hallazgo | FR-011 |
 | `costo` nulo cuando no se conoce | FR-031 |
 | La misma `id_peticion` en una campaña no crea otra versión | FR-033 |
-| `diseno`, uno de `EDITORIAL`, `DORADO` o `CLARO`; el de una corrección es el de su base | FR-038 |
+| `diseno`, uno de `EDITORIAL`, `DORADO`, `CLARO` o `RETRATO`; el de una corrección es el de su base | FR-038 |
 | `rol_ponente` hasta 60 caracteres y sin contacto; `cupos` mayor que 0; `modalidad`, `PRESENCIAL` o `VIRTUAL` | FR-039 |
 | El mensaje de la persona, de 1 a 500 caracteres; el chat no escribe en una campaña archivada | FR-040 a FR-042 |
 
@@ -204,6 +207,6 @@ Se usa la que ya existe (`AuditoriaService.registrarSiempre`), con estas accione
 `FLYER_EN_USO`, `FLYER_DIAS`, `FLYER_FOTO`, `FLYER_FOTO_ENCUADRE`, `FLYER_FONDO`,
 `FLYER_FONDO_QUITADO`, `FLYER_HALLAZGO_DESCARTADO` y `FLYER_DESCARGADO`. La ampliación del 07/10
 añade `FLYER_CHAT` (cada mensaje enviado, con el tipo de respuesta y la versión creada) y
-`FLYER_DETALLES` (rol, cupos y modalidad). Cada una de las tres versiones de una generación deja su
+`FLYER_DETALLES` (rol, cupos y modalidad). Cada una de las cuatro versiones de una generación deja su
 `FLYER_GENERADO`. El tipo de entidad es
 `CAMPANA` y el id, el de la campaña.

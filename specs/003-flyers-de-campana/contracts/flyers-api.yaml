@@ -19,13 +19,13 @@ paths:
   /api/admin/campanas/{campanaId}/flyer/generaciones:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post:
-      summary: Generar tres versiones con IA, una por ángulo y cada una en su diseño (FR-001, FR-038)
+      summary: Generar cuatro versiones con IA, cada una con su ángulo y su diseño (FR-001, FR-038)
       description: >
-        Reemplaza al POST .../flyer/versiones de un solo ángulo (ampliación del 07/10, R15). Las tres
-        llamadas al redactor van a la vez: ESPEJO en EDITORIAL, RECUPERA en DORADO y CASO en CLARO.
-        Idempotente por idPeticion: cada ángulo guarda un idPeticion derivado del de la petición, y
-        repetirla devuelve las versiones que ya existen (200) y solo vuelve a llamar por los ángulos
-        que faltaron. Antes de llamar a la IA comprueba que la campaña tenga al menos un día con fecha,
+        Reemplaza al POST .../flyer/versiones de un solo ángulo (ampliación del 07/10, R15). Las cuatro
+        llamadas al redactor van a la vez: ESPEJO en EDITORIAL, RECUPERA en DORADO, CASO en CLARO y
+        ESPEJO en RETRATO (R20). Idempotente por idPeticion: cada pieza guarda un idPeticion derivado
+        del de la petición, y repetirla devuelve las versiones que ya existen (200) y solo vuelve a
+        llamar por las piezas que faltaron. Antes de llamar a la IA comprueba que la campaña tenga al menos un día con fecha,
         hora de inicio y sede. Cada llamada que llegó a la IA registra su uso (FR-031). Si no hay
         ninguna versión en uso, entra la primera sin hallazgos en ese orden (FR-013).
       requestBody:
@@ -42,7 +42,7 @@ paths:
         '200': { description: Petición repetida, sin nada nuevo, content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
         '409': { description: 'Campaña archivada, o ya se está generando para esta campaña: no se llama a la IA (R15)' }
         '422': { description: A la campaña le faltan datos, content: { application/json: { schema: { $ref: '#/components/schemas/FaltanDatos' } } } }
-        '503': { description: 'Fallaron las tres: la consola ofrece escribir a mano (FR-016)', content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
+        '503': { description: 'Fallaron todas: la consola ofrece escribir a mano (FR-016)', content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
 
   /api/admin/campanas/{campanaId}/flyer/versiones/manual:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -356,7 +356,7 @@ components:
     Angulo: { type: string, enum: [ESPEJO, RECUPERA, CASO] }
     Foco: { type: string, enum: [IZQUIERDA, CENTRO, DERECHA] }
     Formato: { type: string, enum: [VERTICAL, CUADRADO, HISTORIA] }
-    Diseno: { type: string, enum: [EDITORIAL, DORADO, CLARO], description: 'FR-038. Las versiones anteriores a la ampliación del 07/10 son EDITORIAL' }
+    Diseno: { type: string, enum: [EDITORIAL, DORADO, CLARO, RETRATO], description: 'FR-038, R20. Las versiones anteriores a la ampliación del 07/10 son EDITORIAL' }
     Modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL] }
     Contenido:
       type: object
@@ -437,7 +437,7 @@ components:
         campanaPasada: { type: boolean, description: Todos los días anunciados ya pasaron }
         marca: { type: object, properties: { nombre: { type: string }, firma: { type: string, nullable: true } } }
         nombrePonente: { type: string, nullable: true }
-        programa: { type: string, description: 'El nombre del evento en el CRM, tal como está; lo pintan el dorado y el claro (R14). La IA nunca lo escribe' }
+        programa: { type: string, description: 'El nombre del evento en el CRM, tal como está; lo pintan el dorado, el claro y el retrato (R14, R20). La IA nunca lo escribe' }
         rolPonente: { type: string, nullable: true }
         cupos: { type: integer, nullable: true }
         modalidad: { allOf: [{ $ref: '#/components/schemas/Modalidad' }], nullable: true }
@@ -468,15 +468,16 @@ components:
       type: object
       description: Lo que dejó una petición de generar (R15)
       properties:
-        versiones: { type: array, items: { $ref: '#/components/schemas/VersionFlyer' }, description: 'Las que salieron, en el orden ESPEJO, RECUPERA, CASO' }
+        versiones: { type: array, items: { $ref: '#/components/schemas/VersionFlyer' }, description: 'Las que salieron, en el orden ESPEJO·EDITORIAL, RECUPERA·DORADO, CASO·CLARO, ESPEJO·RETRATO' }
         fallidas:
           type: array
           items:
             type: object
             properties:
               angulo: { $ref: '#/components/schemas/Angulo' }
+              diseno: { $ref: '#/components/schemas/Diseno' }
               motivo: { type: string, example: tiempo_agotado }
-        titularRepetido: { type: boolean, description: 'Dos de las tres salieron con el mismo titular, sin contar mayúsculas, tildes ni signos (FR-009)' }
+        titularRepetido: { type: boolean, description: 'Dos de las versiones salieron con el mismo titular, sin contar mayúsculas, tildes ni signos (FR-009)' }
     MensajeFlyer:
       type: object
       properties:
