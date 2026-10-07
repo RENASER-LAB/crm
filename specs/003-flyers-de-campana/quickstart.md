@@ -29,7 +29,7 @@ eso, el fondo está apagado, como en producción.
 |---|---|
 | En la campaña completa, abrir «Flyer» y pulsar «Generar cuatro versiones» | Aparecen v1 a v4, con sus ángulos y diseños, y la v1 queda en uso. Los datos dicen la fecha del día con su nombre («sábado 17 de octubre»), «5:00 p. m.» y la sede, tal como están en la campaña |
 | Repetir la misma petición, por ejemplo con un doble clic | Siguen siendo cuatro versiones y cuatro usos en el costo; el clic que llega mientras se genera da «ya se está generando» |
-| Abrir «Flyer» en la campaña incompleta | No se puede generar y la pantalla dice «Falta: sede». El agente no recibe ninguna petición |
+| Abrir «Flyer» en la campaña incompleta | No se puede generar y la pantalla dice «Para generar falta la sede en la campaña.». El agente no recibe ninguna petición |
 | Generar en una campaña cuya información para el bot no tiene ningún caso | La versión de «El caso» sale con `sinCaso` y sin ningún testimonio ni cifra |
 | Apagar el agente con `RENASER_AGENTE_MODO=http` y volver a generar | Aviso visible y la opción de escribir a mano. Nada falla en silencio |
 | Mirar el costo de la campaña | Con el redactor falso, el uso sale como **desconocido**, nunca como 0 |

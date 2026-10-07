@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 62 de 69**: T001–T047, T049, T055–T067 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 63 de 69**: T001–T047, T049, T050, T055–T067 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1398,7 +1398,63 @@ sección 8 de [quickstart.md](quickstart.md).
   - `uv run pytest` en agent-service: 243.
 
   Las 38 saltadas son las pruebas con `@PostgresDisponible`. En local se corren con `DATABASE_URL` apuntando a nada, porque usan la base de desarrollo (localhost:5434) y la borran. El CI tampoco las corre: no levanta Postgres. Para correrlas hay que respaldar la base local antes, o levantar otra.
-- [ ] T050 Recorrer `specs/003-flyers-de-campana/quickstart.md` de punta a punta, con las secciones 7 y 8 de la ampliación, y anotar los resultados.
+- [X] T050 Recorrer `specs/003-flyers-de-campana/quickstart.md` de punta a punta, con las secciones 7 y 8 de la ampliación, y anotar los resultados.
+
+  **Hecho el 07/10**, en local, con el redactor, el corrector y el generador de fondos falsos.
+  - **Montaje:**
+    - un evento «Quickstart 003» con sus campañas creadas por la API: la completa (sábado 17, de 17:00 a 21:00, Auditorio Umacollo), la incompleta (sin sede), la de varios días (jueves 15 y viernes 16 en el Hotel Libertador, y un domingo 4 ya pasado) y otra de dos días con sedes distintas;
+    - las imágenes, generadas en el navegador: un JPEG de 2,9 MB, uno de 800 × 600, uno de 8,9 MB y un PDF con nombre `.jpg`. Se subieron por el campo de la pantalla.
+  - **Lo que da lo esperado:**
+    - **Sección 1:**
+      - v1 a v4 con su ángulo y su diseño, la v1 en uso, y los datos «sábado 17 de octubre», «5:00 p. m.» y la sede;
+      - la petición repetida da 200 con las mismas cuatro, sin usos nuevos;
+      - la incompleta da 422 «le falta: sede»;
+      - «El caso» sale con `sinCaso` (el evento no tiene información) y el costo, «desconocido (4 usos…)».
+    - **Sección 2:**
+      - la grande se sube (200) y la PDF da 415 con su aviso;
+      - la enorme la frena la pantalla, y el servidor solo da 413; la foto anterior no cambia;
+      - la pequeña sube con el aviso de que puede verse borrosa;
+      - encuadrar solo manda `PUT .../foto/foco`;
+      - los tres PNG miden 1080 × 1350, 1080 × 1080 y 1080 × 1920;
+      - repetir el registro con el mismo `idPeticion` da dos 204 y una sola auditoría.
+    - **Sección 3:**
+      - marcar «no sirve» la que está en uso la saca de uso;
+      - poner en uso una «no sirve» da 409, y su botón del historial sale desactivado;
+      - hay siempre una sola en uso y no se pierde ninguna.
+    - **Sección 4:**
+      - la corrección nace como `PERSONA` y la errata en la versión en uso la reemplaza;
+      - sin cambios da 422, y con 46 caracteres, 422 con el campo `titular`;
+      - «domingo 18» deja `FECHA_FUERA_DEL_EVENTO`, y ponerla en uso o descargarla da 409;
+      - descartar sin motivo da 422, y con motivo desbloquea y audita el actor y el motivo;
+      - el teléfono da `CONTACTO_EN_IMAGEN`.
+    - **Sección 5:**
+      - dos fondos a la vez dan 201 y 409, con un solo uso `FONDO_FLYER` de costo nulo;
+      - el fondo se ve, la foto subida encima manda, y quitar el fondo sin foto deja el texto.
+    - **Sección 6:**
+      - a las 18:00 salen el aviso de datos cambiados y «6:00 p. m.»;
+      - con dos sedes, `diasNoCaben`;
+      - la de varios días anuncia jueves y viernes y marca el domingo como terminado;
+      - limitar al otro día abre un hallazgo en la versión que nombra el «jueves 15», y volver a todos lo cierra firmado por «sistema»;
+      - el ponente con teléfono da 422, y un solo día muestra solo ese día;
+      - archivada, desaparece «Generar», el chat solo se lee, y generar y chatear dan 409, mientras una versión sin hallazgos se sigue descargando (204).
+    - **Sección 7:**
+      - la dorada y la del retrato llevan la foto, Playfair y los datos del dorado, y salen en sus tres medidas sin aviso de letras;
+      - el rol con teléfono da 422, y sin cupos su fila no sale.
+    - **Sección 8:**
+      - sobre la v14 en uso, el cambio crea la v17 del chat, con el ángulo y el diseño de la base, en uso en su lugar;
+      - la fecha da `NO_PERMITIDO` y la pregunta, `RESPUESTA`;
+      - la conversación guarda las tres parejas.
+    - **Con el agente apagado** (el backend apuntando a un puerto sin nada):
+      - generar avisa «no se pudo conectar con la IA» con «Escribir a mano»;
+      - en el chat, el pedido se queda escrito con «Corregir a mano», sin mensajes ni usos nuevos.
+  - **Lo que no se pudo hacer en el navegador del panel, y qué lo cubre:**
+    - el clic que llega mientras se genera, porque el falso responde al instante: `GeneracionFlyerIT.enCurso`;
+    - que la generación siguiente lleve la «no sirve» en la petición, porque el falso no la lee: `GeneracionFlyerIT.anterioresYNoSirve`;
+    - bloquear los `.woff2`: el test «sin letras no descarga» de `exportar-png.spec.ts`;
+    - `file` sobre `~/Descargas`, porque este navegador no guarda ahí: las medidas se leyeron de los PNG en la página.
+  - **Corrección de la guía:** el aviso de la campaña incompleta dice «Para generar falta la sede en la campaña.», no «Falta: sede».
+
+    Las entradas temporales de `launch.json` (el agente apagado y el fondo encendido) ya están retiradas, y el backend corre otra vez normal. Los datos «Quickstart 003» quedan en la base local.
 - [ ] T054 [P] Evaluar **SC-003** con el modelo real, **con permiso del dueño para usar la clave del equipo** (G1 del análisis del 07/10):
   - 20 generaciones con «El caso» en `agent-service/evals/`: la mitad sobre campañas con un caso verificable en `evento.info` y la otra mitad sin ninguno;
   - se cuentan los testimonios y las cifras que no estén en la información, el criterio pide 0, y cuántas pasan a la primera, tras corregir y como «no disponible»;
