@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 53 de 69**: T001–T046, T055–T060 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 54 de 69**: T001–T046, T055–T061 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1161,7 +1161,25 @@ cuatro usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
     - a 375 px, de dos en dos y sin desplazamiento horizontal.
 
     Una segunda generación dejó v17 a v20 en la base local.
-- [ ] T061 [US6] Rol, cupos y modalidad en `UI/ajustes-flyer.ts` (FR-039), junto al ponente, con `FlyerService.detalles`: los límites a la vista, «Guardar» y el 422 del contacto en el rol. Prueba en `UI/ajustes-flyer.spec.ts`. Depende de T057 y T060.
+- [X] T061 [US6] Rol, cupos y modalidad en `UI/ajustes-flyer.ts` (FR-039), junto al ponente, con `FlyerService.detalles`: los límites a la vista, «Guardar» y el 422 del contacto en el rol. Prueba en `UI/ajustes-flyer.spec.ts`. Depende de T057 y T060.
+
+  **Hecho el 07/10.** Sin entrevista: los límites venían de T057.
+  - **`FlyerService.detalles`** manda los tres juntos a `PUT .../flyer/detalles`.
+  - **El formulario**, en `AjustesFlyer`, va bajo el ponente, en la sección «Foto, fondo, días y ponente». Una nota explica que los datos son para el dorado, el claro y el retrato, que vacíos no salen y que la IA nunca los escribe.
+    - **El rol**, con su contador «n / 60».
+    - **Los cupos**, como número: si no es un entero desde 1, se marca y no deja guardar.
+    - **La modalidad**: «Sin indicar», «Presencial» o «Virtual».
+    - **«Guardar los datos»** solo se activa si algo cambió. Vacío, cada dato se manda como `null` y se quita. El 422 del rol con un contacto se dice con el motivo del servidor.
+    - **Con la campaña archivada**, todo queda desactivado.
+  - **Pruebas:**
+    - `ajustes-flyer.spec.ts` (8): parten de lo guardado y se guardan juntos, vaciarlos los quita, los cupos inválidos no se guardan, el 422 y la archivada;
+    - `flyer.service.spec.ts`, con la llamada.
+
+    La consola pasa 748.
+  - **Comprobado en el navegador**, con la campaña de prueba local:
+    - guardar «Coach de alto rendimiento», 30 cupos y presencial dio 200, y la v18 dorada pintó «30 CUPOS» y «PRESENCIAL»;
+    - un rol con teléfono mostró el motivo del 422;
+    - vaciarlos los quitó, y la campaña quedó sin datos.
 - [ ] T062 [US6] El flujo `e2e/maestro/07-flyer.yaml` pasa a las cuatro versiones: generar, comprobar las cuatro miniaturas, abrir la dorada y la del retrato y descargarlas. Revisión para 40+ de las piezas nuevas a 390 y a 1280 px, en los temas claro y oscuro, como en T046. Depende de T060 y T061.
 
 **Checkpoint**: cada «Generar» da tres flyers distintos, y la historia 1 sigue funcionando.

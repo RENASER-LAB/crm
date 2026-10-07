@@ -134,6 +134,14 @@ describe('FlyerService', () => {
       `${BASE}/ponente`,
     );
     expect(ponente.req.body).toEqual({ nombre: 'Ana Torres' });
+
+    // T061: rol, cupos y modalidad, juntos.
+    const detalles = await responder(
+      flyer.detalles(C, { rolPonente: 'Coach', cupos: 30, modalidad: 'PRESENCIAL' }),
+      'PUT',
+      `${BASE}/detalles`,
+    );
+    expect(detalles.req.body).toEqual({ rolPonente: 'Coach', cupos: 30, modalidad: 'PRESENCIAL' });
   });
 
   it('subir la foto va en multipart con el campo «archivo»; el encuadre, en JSON', async () => {

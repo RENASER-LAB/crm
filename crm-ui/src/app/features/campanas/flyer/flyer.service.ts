@@ -14,6 +14,7 @@ import { apiAdminCampanasCampanaIdFlyerGeneracionesPost } from '../../../core/ap
 import { apiAdminCampanasCampanaIdFlyerGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-get';
 import { apiAdminCampanasCampanaIdFlyerHallazgosHallazgoIdDescartePost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-hallazgos-hallazgo-id-descarte-post';
 import { apiAdminCampanasCampanaIdFlyerPonentePut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-ponente-put';
+import { apiAdminCampanasCampanaIdFlyerDetallesPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-detalles-put';
 import { apiAdminCampanasCampanaIdFlyerVersionesManualPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-get';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdValoracionPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-valoracion-put';
@@ -24,6 +25,7 @@ import type {
   Foco,
   Formato,
   Generacion,
+  Modalidad,
   VersionFlyer,
 } from '../../../core/api/models';
 
@@ -143,6 +145,17 @@ export class FlyerService {
       campanaId,
       body: { nombre },
     });
+  }
+
+  /**
+   * El rol de quien da la sesión, los cupos y la modalidad (FR-039, T057). Los pintan el dorado, el
+   * claro y el retrato; `null` quita cada dato.
+   */
+  detalles(
+    campanaId: string,
+    datos: { rolPonente: string | null; cupos: number | null; modalidad: Modalidad | null },
+  ): Promise<FlyerVista> {
+    return this.api.invoke(apiAdminCampanasCampanaIdFlyerDetallesPut, { campanaId, body: datos });
   }
 
   subirFoto(campanaId: string, archivo: Blob): Promise<FlyerVista> {
