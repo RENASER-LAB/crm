@@ -123,6 +123,7 @@ La conversación del chat de una campaña (FR-042). Solo inserción.
 | `version_creada_id` | uuid, nulo | FK a `flyer_version(id)`: la que creó el cambio, si hubo |
 | `id_peticion` | uuid, nulo | En los de la persona: único con `campana_id`, para no repetir un envío (FR-033) |
 | `actor` | text, nulo | En los de la persona: el nombre de Ajustes o `consola`, como en los descartes |
+| `en_respuesta_a` | uuid, nulo | FK a `flyer_mensaje(id)`. En los del agente: el mensaje de la persona al que contesta, uno solo por mensaje. Ordena la conversación, porque la pareja se guarda con la misma hora (T055) |
 | `creado_en` | timestamptz | |
 
 ## uso_ia

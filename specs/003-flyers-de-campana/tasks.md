@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 46 de 68**: T001–T046. La ampliación del 07/10 añadió T055–T068. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 47 de 68**: T001–T046 y T055. La ampliación del 07/10 añadió T055–T068. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -702,7 +702,7 @@ volver a la v1. Ver la sección 3 de [quickstart.md](quickstart.md).
 
     El `boton()` de `panel-flyer.spec.ts` ya no busca dentro del historial, porque este tiene su propio «Poner en uso».
 
-    La consola pasa 683 pruebas, y `./mvnw verify` pasa 1039, con 0 fallos y las 38 de Postgres saltadas.
+    La consola pasa 683 pruebas, y `./mvnw verify` pasa 949, con 0 fallos y las 38 de Postgres saltadas. *(Corregido el 07/10, con T055: aquí ponía 1039 porque el recuento sumaba también 90 pruebas de informes viejos que quedaban en `target/surefire-reports`.)*
   - **Comprobado en el navegador**, en la consola local, con la campaña de prueba:
     - el historial de sus 4 versiones;
     - abrir la v1, en menos de 1 s y con el foco en su título;
@@ -908,12 +908,34 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
 versiones» y comprobar las tres con sus ángulos y diseños, la primera sin hallazgos en uso y tres
 usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
 
-- [ ] T055 [US6] Migración `src/main/resources/db/migration/V21__flyers_disenos_y_chat.sql`, **solo aditiva** (R19), que no cambia ninguna restricción de V20:
+- [X] T055 [US6] Migración `src/main/resources/db/migration/V21__flyers_disenos_y_chat.sql`, **solo aditiva** (R19), que no cambia ninguna restricción de V20:
   - en `flyer_version`: `diseno text NOT NULL DEFAULT 'EDITORIAL'`, con CHECK `EDITORIAL`, `DORADO` o `CLARO`, y `desde_chat boolean NOT NULL DEFAULT false`;
   - en `flyer`: `rol_ponente` («Hasta 60 caracteres»), `cupos` («Mayor que 0») y `modalidad` (`PRESENCIAL` o `VIRTUAL`), nulas;
   - la tabla `flyer_mensaje` del [modelo de datos](data-model.md).
 
   Las entidades: `VersionFlyer` gana `Diseno` y `desdeChat`; `Flyer`, el rol, los cupos y la modalidad; y `MensajeFlyer`, con su repositorio, en `J/campanas/flyer/dominio/`. Prueba de la migración sobre H2 y de cada entidad. Depende de T045.
+
+  **Hecho el 07/10** (sin entrevista: las columnas, los límites y la tabla estaban fijados en el plan y en el modelo de datos):
+  - `src/main/resources/db/migration/V21__flyers_disenos_y_chat.sql`, solo aditiva. Cada regla nueva va en su propio `ADD CONSTRAINT`, con nombre, y no dentro de `ADD COLUMN`, que no tenía precedente en las migraciones y podía no pasar en H2. No toca ninguna restricción de V20.
+  - **Cambio sobre el modelo de datos:** `flyer_mensaje` tiene además `en_respuesta_a`, de modo que la respuesta del agente apunta al mensaje de la persona al que contesta, con una sola respuesta por mensaje. Lo pide T065, para devolver la misma pareja al repetir un envío. También ordena la conversación: la pareja se guarda con la misma hora, y con el reloj fijo de las pruebas el UUIDv7 no la ordenaba. `MensajeFlyerRepository.conversacion` pone cada respuesta detrás de su pregunta. Las reglas de la tabla:
+    - la persona firma, lleva `idPeticion` y escribe de 1 a 500 caracteres;
+    - el agente lleva su tipo y su `en_respuesta_a`, y responde hasta 1000;
+    - solo un `CAMBIO` lleva versión creada.
+  - `VersionFlyer`:
+    - `Diseno`, con `deAngulo`: espejo en editorial, recupera en dorado y caso en claro;
+    - `desdeChat`;
+    - la fábrica `delChat`, de la IA y sin versión base, y variantes de `deIa` y `aMano` con el diseño.
+
+    Las fábricas de siempre siguen guardando el diseño editorial: los servicios pasan a las variantes en T056.
+  - `Flyer.cambiarDetalles`: el rol limpio y de hasta 60 caracteres, los cupos desde 1 y la modalidad. En blanco o `null`, el dato se quita.
+  - `MensajeFlyer` (`dePersona` y `delAgente`) mide los caracteres como `char_length`: un emoji cuenta uno.
+  - `PruebaDeIntegracion` limpia también `flyer_mensaje`, borrando antes las respuestas del agente.
+  - Pruebas:
+    - `VersionFlyerTest` (5), `FlyerTest` (6) y `MensajeFlyerTest` (2);
+    - `T/campanas/flyer/MigracionDisenosYChatIT.java` (5): los valores por defecto, los CHECK, los mensajes, y que la regla de V20 sigue rechazando una versión de la IA con base;
+    - 2 casos más en `EntidadesFlyerIT`, que suma 7.
+
+    `./mvnw verify` pasa 961, con 0 fallos y las 38 de Postgres saltadas.
 - [ ] T056 [US6] Generar tres a la vez (R15): `POST .../flyer/generaciones` en `J/campanas/web/FlyerAdminController.java`, que **reemplaza** a `POST .../flyer/versiones`, con su lógica en `J/campanas/flyer/aplicacion/GeneracionFlyer.java`:
   - las tres llamadas a `RedactorFlyer` a la vez, con hilos virtuales: ESPEJO en EDITORIAL, RECUPERA en DORADO y CASO en CLARO;
   - un `idPeticion` por ángulo, derivado con `UUID.nameUUIDFromBytes(idPeticion + ":" + angulo)`, para que repetir devuelva lo que ya existe y solo vuelva a llamar por lo que faltó;

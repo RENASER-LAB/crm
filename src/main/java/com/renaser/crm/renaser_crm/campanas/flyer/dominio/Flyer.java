@@ -16,7 +16,9 @@ import java.util.UUID;
 
 /**
  * El flyer de una campaña (specs/003, data-model.md): uno por campaña, con lo que no cambia de
- * versión a versión. La foto, el fondo, los días anunciados, el ponente y la última descarga.
+ * versión a versión. La foto, el fondo, los días anunciados, el ponente y la última descarga. Desde
+ * V21, también el rol de quien da la sesión, los cupos y la modalidad, que pinta el diseño dorado
+ * (FR-039).
  *
  * <p>Las reglas que también guarda V20 como {@code CHECK} se comprueban aquí antes, para que el
  * error diga qué falla en vez de llegar como una violación de la base. Lo que depende de otras
@@ -31,7 +33,11 @@ public class Flyer extends EntidadBase {
     /** Dónde se centra la foto al recortarla para cada formato. */
     public enum Foco { IZQUIERDA, CENTRO, DERECHA }
 
+    /** Cómo es el evento, para la tarjeta del diseño dorado (FR-039). */
+    public enum Modalidad { PRESENCIAL, VIRTUAL }
+
     public static final int PONENTE_MAX = 60;
+    public static final int ROL_MAX = 60;
     public static final int ESCENA_MAX = 500;
     /** 7 MB. */
     public static final int FOTO_MAX_BYTES = 7_340_032;
@@ -47,6 +53,14 @@ public class Flyer extends EntidadBase {
 
     @Column(name = "nombre_ponente")
     private String nombrePonente;
+
+    @Column(name = "rol_ponente")
+    private String rolPonente;
+
+    private Integer cupos;
+
+    @Enumerated(EnumType.STRING)
+    private Modalidad modalidad;
 
     @Column(name = "foto_clave")
     private String fotoClave;
@@ -120,6 +134,25 @@ public class Flyer extends EntidadBase {
         tocar(ahora);
     }
 
+    /**
+     * Los datos del diseño dorado (FR-039). Cada uno es opcional: {@code null}, o un rol en blanco, lo
+     * quita y su fila no sale. Que el rol no lleve datos de contacto lo comprueba el servicio, como
+     * con el ponente.
+     */
+    public void cambiarDetalles(String rol, Integer cupos, Modalidad modalidad, Instant ahora) {
+        String limpio = rol == null ? "" : rol.strip();
+        if (limpio.length() > ROL_MAX) {
+            throw new IllegalArgumentException("El rol admite hasta " + ROL_MAX + " caracteres");
+        }
+        if (cupos != null && cupos < 1) {
+            throw new IllegalArgumentException("Los cupos tienen que ser al menos 1");
+        }
+        this.rolPonente = limpio.isEmpty() ? null : limpio;
+        this.cupos = cupos;
+        this.modalidad = modalidad;
+        tocar(ahora);
+    }
+
     /** El tipo ya viene decidido por los primeros bytes (FotoFlyer); aquí solo se comprueba que sea uno de los tres. */
     public void ponerFoto(String clave, String tipo, int bytes, Instant ahora) {
         if (clave == null || clave.isBlank()) {
@@ -185,6 +218,9 @@ public class Flyer extends EntidadBase {
     /** {@code null}: todos los días de la campaña. */
     public List<UUID> getDiasAnunciados() { return diasAnunciados; }
     public String getNombrePonente() { return nombrePonente; }
+    public String getRolPonente() { return rolPonente; }
+    public Integer getCupos() { return cupos; }
+    public Modalidad getModalidad() { return modalidad; }
     public String getFotoClave() { return fotoClave; }
     public String getFotoTipo() { return fotoTipo; }
     public Integer getFotoBytes() { return fotoBytes; }

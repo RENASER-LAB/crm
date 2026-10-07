@@ -74,4 +74,24 @@ class FlyerTest {
         assertThatThrownBy(() -> flyer.ponerFondo("k", "x".repeat(501), DESPUES))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("los datos del dorado (T055): rol de hasta 60 caracteres, cupos desde 1 y modalidad; null o en blanco los quita")
+    void detalles() {
+        flyer.cambiarDetalles("  Arquitecta de empresarios y creadores  ", 30, Flyer.Modalidad.PRESENCIAL, DESPUES);
+        assertThat(flyer.getRolPonente()).isEqualTo("Arquitecta de empresarios y creadores");
+        assertThat(flyer.getCupos()).isEqualTo(30);
+        assertThat(flyer.getModalidad()).isEqualTo(Flyer.Modalidad.PRESENCIAL);
+        assertThat(flyer.getActualizadoEn()).isEqualTo(DESPUES);
+
+        flyer.cambiarDetalles("   ", null, null, DESPUES);
+        assertThat(flyer.getRolPonente()).isNull();
+        assertThat(flyer.getCupos()).isNull();
+        assertThat(flyer.getModalidad()).isNull();
+
+        assertThatThrownBy(() -> flyer.cambiarDetalles("x".repeat(61), null, null, DESPUES))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> flyer.cambiarDetalles(null, 0, null, DESPUES))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }
