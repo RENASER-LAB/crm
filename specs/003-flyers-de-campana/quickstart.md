@@ -94,6 +94,30 @@ plantilla, midiendo las cajas de texto. No hace falta medirlo a ojo.
 | Limitar a un solo día | Los datos muestran solo ese día y su sede |
 | Archivar la campaña | Todo queda de solo lectura, salvo descargar |
 
+## 7. Tres versiones con su diseño (historia 6, ampliación del 07/10)
+
+| Paso | Resultado esperado |
+|---|---|
+| En una campaña con un día completo y sin versiones, pulsar «Generar tres versiones» | Nacen v1 «El espejo» en editorial, v2 «Lo que recupera» en dorado y v3 «El caso» en claro; la primera sin hallazgos entra en uso; tres usos `TEXTO_FLYER` |
+| Mirar la fila de miniaturas y tocar la dorada | Se abre grande, sin red, con la tarjeta de datos y el botón relleno |
+| Escribir el rol «Arquitecta de empresarios y creadores», 30 cupos y modalidad presencial | La tarjeta dorada los muestra; borrar los cupos quita su fila; la fecha, la hora y la sede siguen |
+| Poner como rol «Ana 987 654 321» | 422: el rol se pinta en la imagen y no puede llevar contactos |
+| Repetir la misma petición (mismo `idPeticion`) | 200 con las mismas tres; ningún uso nuevo |
+| Con el redactor falso fallando en «El caso» | Se guardan las otras dos y el aviso dice que faltó «El caso» |
+| Descargar los tres formatos de la versión dorada | PNG de 1080 × 1350, 1080 × 1080 y 1080 × 1920 con Playfair Display incrustada, idénticos a la vista previa |
+| Abrir una versión de antes de la ampliación | Se ve en el diseño editorial |
+
+## 8. Chat con el agente (historia 7, ampliación del 07/10)
+
+| Paso | Resultado esperado |
+|---|---|
+| Sobre la versión en uso, escribir «haz el titular más corto» | Responde el agente y nace una versión nueva con el mismo ángulo y diseño, marcada «chat»; si sale sin hallazgos, queda en uso |
+| Escribir «pon la fecha del domingo 27» | El agente explica que las fechas las pone la campaña y no crea versión (`NO_PERMITIDO`) |
+| Escribir «¿qué te parece?» | Responde sin crear versión (`RESPUESTA`) |
+| Recargar el flyer | La conversación sigue, con cada mensaje, su hora y «Abrir vN» en los que crearon una |
+| Con el agente apagado, enviar un mensaje | Aviso visible, el texto se queda en el campo y se ofrece corregir a mano |
+| Archivar la campaña | El chat se lee, pero no se escribe |
+
 ## Comandos
 
 ```bash

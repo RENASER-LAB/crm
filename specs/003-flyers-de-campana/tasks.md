@@ -19,7 +19,7 @@ ya hay un flyer descargable.**
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: se puede hacer en paralelo (otro archivo, sin depender de una tarea pendiente)
-- **[Story]**: la historia a la que pertenece (US1 a US5)
+- **[Story]**: la historia a la que pertenece (US1 a US7; US6 y US7 son la ampliación del 07/10)
 
 ## Rutas
 
@@ -53,11 +53,12 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 | 6. Campaña archivada | T045 | Toda escritura da 409 |
 | 7. Agente | T018–T023 (con revisión de Kuchao) | El redactor real detrás de `RedactorFlyerHttp` |
 | 8. Vistas | T015–T017, T029, T034–T036, T039, T041, T044 | Las pantallas, ya sobre un backend completo |
-| 9. Cierre y salida a producción | T046–T053 | T051 (respaldo antes de V20) va siempre primero |
+| 8b. Ampliación del 07/10: tres diseños y chat | T055–T067 | Cada «Generar» da tres versiones con su diseño, y el chat pide cambios al agente |
+| 9. Cierre y salida a producción | T046–T054, T068 | T051 (respaldo antes de V20 y V21) va siempre primero |
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 46 de 54**: T001–T046. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 46 de 68**: T001–T046. La ampliación del 07/10 añadió T055–T068. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -80,12 +81,18 @@ Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. 
 | | T029 | Generar desde la pantalla, con avisos, hallazgos y costo | 3 h |
 | | T034–T036 | Exportar PNG con las fuentes incrustadas, subir la foto y completar el panel | 7,5 h |
 | | T039, T041, T044 | Historial, editor a mano y fondo en pantalla | 5,5 h |
+| 8b. Ampliación del 07/10 | T055 | V21 y las entidades | 1,5 h |
+| | T056, T057 | Generar tres a la vez; rol, cupos y modalidad | 4,5 h |
+| | T058, T059 | Playfair Display y los diseños dorado y claro en la plantilla | 5,5 h |
+| | T060–T062 | La pantalla de las tres, los datos del dorado y el e2e | 6 h |
+| | T063 | El grafo `corregir_flyer` (con revisión de Kuchao) | 4 h |
+| | T064–T067 | El chat en Spring y en la consola, y su e2e | 8,5 h |
 | 9. Cierre y producción | T046 | Accesibilidad para 40+ y flujo e2e del flyer | 3 h |
 | | T047–T050 | Documentación, PATCH de la constitución, todas las pruebas y recorrido de `quickstart.md` | 3,5 h |
-| | T054 | Evaluar SC-003 con el modelo real (con permiso del dueño para usar la clave) | 1 h |
+| | T054, T068 | Evaluar SC-003 y SC-012 con el modelo real (con permiso del dueño para usar la clave) | 2 h |
 | | T051–T053 | Respaldo de la base, PR con Kuchao y comprobación tras desplegar | 1,5 h |
 
-**Al 07/10 quedan unas 30 h**: las vistas (unas 21 h), el cierre (unas 8 h) y T054 (1 h). El cálculo del 06/10 era este: **total pendiente: unas 57 h**, entre 8 y 9 jornadas de 6 a 7 horas útiles. Por bloques: backend del CRM unas 20 h, agente 8,5 h, vistas 21 h y cierre 8 h. Con el orden «backend primero», el flyer descargable llega al terminar las vistas, hacia la hora 50. Después sigue el rediseño del panel (`specs/004`): 38 tareas, unas 54 h.
+**Al 07/10, tras T046, quedan unas 37 h**: la ampliación (unas 30 h, T055–T067) y el cierre (unas 7 h, T047–T054 y T068). Antes de la ampliación quedaban unas 30 h: las vistas (unas 21 h), el cierre (unas 8 h) y T054 (1 h). El cálculo del 06/10 era este: **total pendiente: unas 57 h**, entre 8 y 9 jornadas de 6 a 7 horas útiles. Por bloques: backend del CRM unas 20 h, agente 8,5 h, vistas 21 h y cierre 8 h. Con el orden «backend primero», el flyer descargable llega al terminar las vistas, hacia la hora 50. Después sigue el rediseño del panel (`specs/004`): 38 tareas, unas 54 h.
 
 **Mes 9**: «setiembre», la forma de Perú, que es la que ya dan es-PE en Java y en el navegador, las confirmaciones de WhatsApp y los flyers de UHGO. `DetectorFechas` reconoce las dos formas, así que la revisión no cambia.
 
@@ -890,6 +897,100 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
 
 ---
 
+## Phase 7.1: User Story 6 - Tres versiones, cada una con su diseño (Priority: P2)
+
+**Goal**: cada «Generar» crea tres versiones a la vez, una por ángulo y cada una en su diseño
+(editorial, dorado y claro), y la pantalla las enseña en miniatura para elegir. Ampliación del
+07/10: ver la sesión de ese día en [spec.md](spec.md) y R14–R16 y R18–R19 en
+[research.md](research.md).
+
+**Independent Test**: en una campaña con un día completo y sin versiones, pulsar «Generar tres
+versiones» y comprobar las tres con sus ángulos y diseños, la primera sin hallazgos en uso y tres
+usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
+
+- [ ] T055 [US6] Migración `src/main/resources/db/migration/V21__flyers_disenos_y_chat.sql`, **solo aditiva** (R19), que no cambia ninguna restricción de V20:
+  - en `flyer_version`: `diseno text NOT NULL DEFAULT 'EDITORIAL'`, con CHECK `EDITORIAL`, `DORADO` o `CLARO`, y `desde_chat boolean NOT NULL DEFAULT false`;
+  - en `flyer`: `rol_ponente` («Hasta 60 caracteres»), `cupos` («Mayor que 0») y `modalidad` (`PRESENCIAL` o `VIRTUAL`), nulas;
+  - la tabla `flyer_mensaje` del [modelo de datos](data-model.md).
+
+  Las entidades: `VersionFlyer` gana `Diseno` y `desdeChat`; `Flyer`, el rol, los cupos y la modalidad; y `MensajeFlyer`, con su repositorio, en `J/campanas/flyer/dominio/`. Prueba de la migración sobre H2 y de cada entidad. Depende de T045.
+- [ ] T056 [US6] Generar tres a la vez (R15): `POST .../flyer/generaciones` en `J/campanas/web/FlyerAdminController.java`, que **reemplaza** a `POST .../flyer/versiones`, con su lógica en `J/campanas/flyer/aplicacion/GeneracionFlyer.java`:
+  - las tres llamadas a `RedactorFlyer` a la vez, con hilos virtuales: ESPEJO en EDITORIAL, RECUPERA en DORADO y CASO en CLARO;
+  - un `idPeticion` por ángulo, derivado con `UUID.nameUUIDFromBytes(idPeticion + ":" + angulo)`, para que repetir devuelva lo que ya existe y solo vuelva a llamar por lo que faltó;
+  - la respuesta `Generacion`: las versiones, las fallidas con su motivo y `titularRepetido`, con titulares normalizados sin mayúsculas, tildes ni signos (FR-009). 201, o 200 si no hay nada nuevo, y 503 solo si fallaron las tres;
+  - un uso por cada llamada que llegó a la IA (FR-031) y un `FLYER_GENERADO` por versión;
+  - si no hay ninguna en uso, entra la primera sin hallazgos en el orden espejo, recupera y caso (FR-013).
+
+  `ConsultaFlyer` añade `diseno` y `desdeChat` a la versión y a su resumen. La ruta y sus esquemas se fusionan en `contracts/openapi-crm.yaml` en el mismo cambio. Casos en `T/campanas/flyer/GeneracionFlyerIT.java` y `T/campanas/flyer/FlyerAdminIT.java`: las tres, una que falla, las tres que fallan, repetir, titular repetido, faltan datos y archivada. Depende de T055.
+- [ ] T057 [US6] Datos del dorado (FR-039, R16): `PUT .../flyer/detalles` con `rolPonente` («Hasta 60 caracteres», sin datos de contacto, la misma comprobación que el ponente), `cupos` («Mayor que 0») y `modalidad`. Null quita el dato. La lógica va en `J/campanas/flyer/aplicacion/AjustesFlyer.java`, y audita `FLYER_DETALLES`. `FlyerVista` los devuelve. La huella de `DatosDelFlyer` incluye ahora el ponente y estos tres datos, para el aviso de datos cambiados. Contrato fusionado en el mismo cambio. Casos en `T/campanas/flyer/FlyerAdminIT.java`: guardar, quitar, contacto en el rol (422), cupos 0 (422), archivada (409) y aviso de datos cambiados. Depende de T055.
+- [ ] T058 [P] [US6] La letra del dorado (R14): **confirmar con el dueño la versión exacta y el tamaño antes de instalar** `@fontsource/playfair-display` (solo el peso 700), cargarla en `crm-ui/angular.json` como las otras y añadirla a `FUENTES` en `UI/exportar-png.ts`, para que el PNG no salga sin ella. Prueba en `UI/exportar-png.spec.ts`.
+- [ ] T059 [US6] Los diseños en `UI/plantilla.ts` (FR-038, R14): `armarFlyer` recibe el `diseno` (`editorial` por defecto, igual que hoy), y `UI/paleta.ts` gana `PALETAS`.
+  - **Dorado**: como el ejemplo del dueño. Titular en Playfair Display con la segunda mitad en dorado; una línea dorada y la bajada; una tarjeta con iconos SVG y una fila por dato (el antetítulo con el primer punto, la fecha y la hora, la sede y la modalidad, y los cupos); las etiquetas arriba a la derecha; el nombre y el rol de quien da la sesión; el botón relleno con su flecha; y la nota de margen al pie, entre dos líneas.
+  - **Claro**: la composición editorial con fondo marfil, tinta casi negra, acento verde oscuro y velo claro.
+
+  `UI/para-plantilla.ts` pasa el rol, los cupos y la modalidad. Pruebas en `UI/plantilla.spec.ts`, por cada diseño y formato:
+  - las medidas y las franjas libres de la historia;
+  - ningún contacto en la imagen;
+  - las filas vacías del dorado no salen, y la fecha, la hora y la sede siempre;
+  - el editorial no cambia.
+
+  Comprobado en el navegador en los tres formatos, con y sin foto, contra la imagen de ejemplo. Depende de T058.
+- [ ] T060 [US6] La pantalla de las tres (R18):
+  - `FlyerService.generar` pasa a `POST .../flyer/generaciones` (`npm run -s api:gen`);
+  - en `UI/panel-flyer.ts`, «Generar tres versiones» sin elegir ángulo, con las tres parejas ángulo · diseño a la vista;
+  - los avisos de la que faltó y del titular repetido;
+  - la vista previa y el PNG compuestos con el diseño de cada versión;
+  - la fila de tres miniaturas en `UI/miniaturas-flyer.ts`, sin red, con ángulo, diseño y estado, que se abren grandes al tocarlas;
+  - el historial (`UI/historial-flyer.ts`) muestra el diseño y «chat»;
+  - el editor (T041) compone con el diseño de su ángulo, si es desde cero, o con el de su base.
+
+  Pruebas en `UI/panel-flyer.spec.ts`, `UI/miniaturas-flyer.spec.ts` y `UI/historial-flyer.spec.ts`. Depende de T056 y T059.
+- [ ] T061 [US6] Rol, cupos y modalidad en `UI/ajustes-flyer.ts` (FR-039), junto al ponente, con `FlyerService.detalles`: los límites a la vista, «Guardar» y el 422 del contacto en el rol. Prueba en `UI/ajustes-flyer.spec.ts`. Depende de T057 y T060.
+- [ ] T062 [US6] El flujo `e2e/maestro/07-flyer.yaml` pasa a las tres versiones: generar, comprobar las tres miniaturas, abrir la dorada y descargarla. Revisión para 40+ de las piezas nuevas a 390 y a 1280 px, en los temas claro y oscuro, como en T046. Depende de T060 y T061.
+
+**Checkpoint**: cada «Generar» da tres flyers distintos, y la historia 1 sigue funcionando.
+
+---
+
+## Phase 7.2: User Story 7 - Pedir cambios al agente por chat (Priority: P2)
+
+**Goal**: un chat junto al flyer para pedir cambios de texto. Cada cambio aplicado es una versión
+nueva, con las comprobaciones de siempre, y la conversación queda guardada. Ampliación del 07/10:
+R17 y R18 en [research.md](research.md).
+
+**Independent Test**: sobre una versión, pedir «el titular más corto» y comprobar la versión nueva
+con el mismo ángulo y diseño, la anterior intacta y la conversación y el costo registrados. Ver la
+sección 8 de [quickstart.md](quickstart.md).
+
+- [ ] T063 [P] [US7] El grafo `corregir_flyer` en `AG/agents/corregir_flyer/` (`prompts.py`, `corrector.py`, `graph.py`) y la ruta `POST /agent/corregir-flyer` en `AG/api/routes.py`, según [el contrato](contracts/agent-corregir-flyer.yaml), con el esquema en `AG/schemas.py`:
+  - una salida estructurada con `tipo` (`CAMBIO`, `RESPUESTA` o `NO_PERMITIDO`), la `respuesta` para la persona y, si es un cambio, el contenido;
+  - las guardas de `redactar_flyer`, **importadas y no copiadas**, con el mismo bucle de hasta dos reintentos y el techo del titular;
+  - presupuesto de 45 s; nunca devuelve 500.
+
+  Pruebas en `agent-service/tests/test_corregir_flyer.py`: cada tipo, una fecha o un contacto pedidos dan `NO_PERMITIDO`, las guardas, el titular largo y el agotado. El contrato se fusiona en `contracts/openapi-agent.yaml`, y se añade la entrada en `agent-service/docs/bitacora.md`. **Revisión de Kuchao.** Depende del contrato.
+- [ ] T064 [US7] El puerto `CorrectorFlyer` en `J/campanas/flyer/aplicacion/` (nunca lanza: devuelve `noDisponible` con un motivo, como `RedactorFlyer`), con `CorrectorFlyerHttp` (45 s en el agente, 50 s en el CRM) y `CorrectorFlyerFalso` en `J/campanas/flyer/infraestructura/`, elegidos con `renaser.agente.modo`. El falso responde de forma determinista: un cambio, una respuesta o un `NO_PERMITIDO`, según palabras clave del mensaje, para las pruebas y el e2e. Prueba del cliente HTTP con `MockRestServiceServer`. Depende del contrato.
+- [ ] T065 [US7] `GET` y `POST .../flyer/chat` (FR-040 a FR-042, R17), con la lógica en `J/campanas/flyer/aplicacion/ChatFlyer.java`:
+  1. guarda el mensaje de la persona, idempotente por `idPeticion`, con «De 1 a 500 caracteres» y su actor;
+  2. llama a `CorrectorFlyer` con la versión que se ve;
+  3. si hay un `CAMBIO`, lo comprueba con `ContenidoFlyer`, lo revisa con `RevisionFlyer` y crea la versión con origen `IA`, `desde_chat`, el ángulo y el diseño de la base y sin `version_base_id`. Si la base estaba en uso y la nueva sale sin hallazgos, la pone en uso;
+  4. guarda la respuesta del agente con la versión creada;
+  5. registra el uso `TEXTO_FLYER` y audita `FLYER_CHAT`.
+
+  Sin agente: 503 y no se guarda nada. Archivada: 409. Contrato fusionado en el mismo cambio. Casos en `T/campanas/flyer/ChatFlyerIT.java` y `T/campanas/flyer/FlyerAdminIT.java`: cambio, cambio sobre la versión en uso, `NO_PERMITIDO`, `RESPUESTA`, cambio con una fecha que da hallazgo, repetir, 503, 422 y archivada. Depende de T055 y T064.
+- [ ] T066 [US7] `UI/chat-flyer.ts` (`app-chat-flyer`), integrado en `UI/panel-flyer.ts` bajo la versión abierta (R18):
+  - «Sobre la vN · ángulo», la conversación con su hora y «Abrir vN» en las respuestas que crearon una;
+  - el campo de hasta 500 caracteres con su contador, y el botón desactivado mientras el agente trabaja;
+  - con un 503, el texto se queda con el aviso y «Corregir a mano»;
+  - en una campaña archivada solo se lee;
+  - tras un cambio, la pantalla abre la versión nueva y recarga el flyer.
+
+  `FlyerService` gana `chat` y `pedirCambio`. Pruebas en `UI/chat-flyer.spec.ts` y `UI/panel-flyer.spec.ts`. Revisión para 40+ a 390 y a 1280 px. Depende de T065.
+- [ ] T067 [US7] Flujo e2e `e2e/maestro/08-flyer-chat.yaml`, con el corrector falso: pedir un cambio y ver la versión nueva, pedir una fecha y ver el «no se puede», y recargar y ver la conversación. Añadirlo a `config.yaml` y al README. Depende de T066.
+
+**Checkpoint**: las siete historias funcionan, cada una por su lado.
+
+---
+
 ## Phase 8: Polish & Cross-Cutting Concerns
 
 - [X] T045 [P] Campaña archivada (FR-035): casos en `T/campanas/flyer/FlyerAdminIT.java` que comprueban 409 en todas las rutas de escritura y que la lectura y `POST .../flyer/descargas` siguen funcionando.
@@ -931,14 +1032,16 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
 
     En la base local, el flyer de la campaña del 07 quedó con la descarga registrada.
   - **Pruebas:** la consola pasa 708.
-- [ ] T047 [P] Documentación: una sección «Flyer» en `J/campanas/README.md`, y la entrada de esta sesión en `agent-service/docs/bitacora.md`, que la constitución exige al cerrar cada sesión de agent-service. *(La entrada de la bitácora ya se añadió con T021–T023, el 06/10: falta el README.)*
+- [ ] T047 [P] Documentación: una sección «Flyer» en `J/campanas/README.md`, con los tres diseños y el chat de la ampliación, y la entrada de esta sesión en `agent-service/docs/bitacora.md`, que la constitución exige al cerrar cada sesión de agent-service. *(La entrada de la bitácora ya se añadió con T021–T023, el 06/10: falta el README.)*
 - [ ] T048 [P] Enmienda PATCH de `.specify/memory/constitution.md`, en un PR aparte: Java 25 en vez de 21, y el reparto del equipo del 01/10 (R13).
 - [ ] T049 Correr `./mvnw verify`, `npm --prefix crm-ui test` y `cd agent-service && uv run pytest`: los tres en verde.
-- [ ] T050 Recorrer `specs/003-flyers-de-campana/quickstart.md` de punta a punta y anotar los resultados.
+- [ ] T050 Recorrer `specs/003-flyers-de-campana/quickstart.md` de punta a punta, con las secciones 7 y 8 de la ampliación, y anotar los resultados.
 - [ ] T054 [P] Evaluar **SC-003** con el modelo real, **con permiso del dueño para usar la clave del equipo** (G1 del análisis del 07/10):
   - 20 generaciones con «El caso» en `agent-service/evals/`: la mitad sobre campañas con un caso verificable en `evento.info` y la otra mitad sin ninguno;
   - se cuentan los testimonios y las cifras que no estén en la información, el criterio pide 0, y cuántas pasan a la primera, tras corregir y como «no disponible»;
   - los resultados se anotan en `agent-service/docs/bitacora.md`. Cuesta unos céntimos de DeepSeek.
+
+- [ ] T068 [P] Evaluar **SC-012** con el modelo real, **con permiso del dueño para usar la clave del equipo**: 20 cambios pedidos por chat sobre versiones reales. Anotar cuántos conservan el ángulo y el diseño y cumplen FR-002 y FR-029 (tiene que ser el 100 %), y cuántos aplican lo pedido según quien lo pidió (al menos 8 de cada 10). Depende de T063 y T065.
 
 ---
 
@@ -966,6 +1069,8 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
 - **US2 (4)**: depende de la fase 2. Para descargar necesita una versión, que le da la US1 (o la US4).
 - **US3 (5)** y **US4 (6)**: dependen de la US1.
 - **US5 (7)**: depende de la US2, porque usa su pantalla de foto.
+- **US6 (7.1)**: depende de la US1 (cambia su generación) y de las vistas del paso 8. T055 va primero, porque la US7 también lo necesita.
+- **US7 (7.2)**: depende de T055, de la US4 (reutiliza el camino de `CorreccionFlyer`) y de la US3 (abre versiones del historial). El agente (T063) solo depende de su contrato.
 - **Polish (8)**: depende de las historias que se vayan a entregar.
 - **Despliegue (9)**: depende de Polish. T051 va siempre primero.
 
@@ -991,6 +1096,7 @@ Fase 2 ──► US1 ──┬──► US2 ──► US5
 - **US2**: el backend (T030–T033) y la consola (T034 y T035) a la vez. *(Al 07/10, el backend está hecho.)*
 - **Paso 8 (vistas)**: T015 y T016 a la vez; después T017, y desde ahí T029, T034 y T035 en paralelo.
 - **Entre historias**: con la US1 terminada, la US3 y la US4 pueden ir en paralelo.
+- **Ampliación**: tras T055, T056, T057 y T058 a la vez, y el agente (T063) desde el principio. Después T059 → T060 → T061 → T062 para la US6, y T064 → T065 → T066 → T067 para la US7.
 
 Las tareas que tocan `FlyerAdminController.java` no llevan [P] entre sí: es el mismo archivo.
 
@@ -1030,7 +1136,10 @@ El MVP sigue siendo generar y descargar (US1 y US2), pero desde el 06/10 se cons
 2. Pasos 4 a 7: el backend de US3, US4 y US5, la campaña archivada y el agente real.
 3. Paso 8: las vistas. Con las de US1 y US2 (T015–T017, T029, T034–T036), **parar y validar** con
    las secciones 1 y 2 de [quickstart.md](quickstart.md).
-4. Paso 9: el cierre y la salida a producción, con T051 (el respaldo antes de V20) siempre primero.
+4. Paso 8b, la ampliación del 07/10: la US6 (tres versiones con su diseño) y la US7 (chat). Al
+   cerrarla, **parar y validar** con las secciones 7 y 8 de [quickstart.md](quickstart.md).
+5. Paso 9: el cierre y la salida a producción, con T051 (el respaldo antes de V20 y V21) siempre
+   primero.
 
 ### Incremental Delivery
 

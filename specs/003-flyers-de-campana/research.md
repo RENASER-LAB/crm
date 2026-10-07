@@ -310,3 +310,170 @@ adoptó el 01/10: letra de 16 px, mínimo 14 px, contraste 7:1 y controles de 44
 - La constitución reparte los paquetes entre P1 y P4, pero el reparto del equipo cambió el 01/10
   (CRM y flyers, Andy; chatbots, Kuchao; ManyChat, Edson; landing y videos, N4ND0). Se propone
   actualizarlo en la misma enmienda.
+
+---
+
+## Ampliación del 07/10: tres diseños y chat con el agente
+
+Decisiones de las historias 6 y 7, con las entrevistas del 07/10 (ver la sesión de ese día en
+[spec.md](spec.md)). Se tomaron sobre el código de la rama en `8cc92d0`.
+
+## R14. Los tres diseños en la plantilla
+
+**Decision**: `armarFlyer` recibe un `diseno` (`'editorial' | 'dorado' | 'claro'`, por defecto
+`'editorial'`), igual que hoy recibe el formato. Los tres usan la misma tabla de posiciones de
+cada formato, así que las medidas y las franjas libres de la historia (FR-024, SC-005) no cambian.
+
+- **Editorial**: la plantilla de hoy, sin tocar (R2). Es la de las versiones anteriores a la
+  ampliación.
+- **Dorado**, el ejemplo del dueño. Paleta de fondo azul noche casi negro, tinta marfil y acento
+  dorado, y estos elementos:
+  - el titular en **Playfair Display** negrita, con la segunda mitad en dorado;
+  - una línea dorada corta bajo el titular, y la bajada debajo;
+  - una **tarjeta** con borde dorado fino y una fila por dato, cada una con su icono dibujado en
+    SVG, sin imágenes externas:
+    1. el antetítulo como título de la tarjeta, con el primer punto debajo;
+    2. la fecha y la hora;
+    3. la sede y la modalidad;
+    4. los cupos.
+
+    Una fila sin dato no sale (FR-039). La fecha, la hora y la sede salen siempre (FR-029).
+  - las etiquetas arriba a la derecha, en columna;
+  - el nombre de quien da la sesión, con su rol debajo de una línea dorada;
+  - el botón relleno en dorado, con su flecha;
+  - la nota de margen como frase al pie, entre dos líneas.
+- **Claro**: la composición editorial con una paleta clara: fondo marfil, tinta casi negra y un
+  acento verde oscuro, porque el verde de RENASER no da contraste sobre claro. El velo de la foto
+  pasa a ser claro.
+
+La paleta de cada diseño vive en `paleta.ts` (`PALETAS`) y se elige con el diseño.
+
+**Letra**: Playfair Display 700, con licencia OFL, desde `@fontsource/playfair-display`, que es una
+dependencia nueva aprobada por el dueño el 07/10. Se carga en `angular.json` como las otras, y
+`exportar-png.ts` la añade a `FUENTES`: el PNG no se descarga sin ella (R3).
+
+**Rationale**: compone en SVG como hasta ahora, sin red ni IA al cambiar de diseño o de formato
+(SC-007), y el PNG sigue siendo idéntico a la vista previa (SC-004).
+
+**Alternatives considered**:
+- Un diseño libre por campaña: queda fuera de la spec.
+- La serif actual en el dorado: el dueño eligió la negrita.
+
+## R15. Tres versiones a la vez
+
+**Decision**: una ruta nueva, `POST .../flyer/generaciones` con `{ idPeticion }`, reemplaza a
+`POST .../flyer/versiones`, que pedía un solo ángulo. La 003 no está desplegada, así que el
+contrato se puede cambiar sin compatibilidad.
+
+- `GeneracionFlyer` lanza las tres llamadas a `RedactorFlyer` **a la vez**, con hilos virtuales:
+  «El espejo», «Lo que recupera» y «El caso». Cada una es una `Peticion` de hoy. Así tarda como
+  una sola, y el agente no cambia.
+- **Idempotencia sin tocar la restricción `(campana_id, id_peticion)`**: cada ángulo guarda un
+  `idPeticion` derivado del de la petición, con `UUID.nameUUIDFromBytes(idPeticion + ":" +
+  angulo)`. Repetir la petición devuelve las versiones que ya existen y solo vuelve a llamar por
+  los ángulos que faltaron.
+- **Respuesta**:
+  - 201 con `{ versiones: [...], fallidas: [{ angulo, motivo }] }`;
+  - 200 si todo ya existía;
+  - 503 solo si fallaron las tres, con el motivo de la primera.
+
+  Cada llamada que llegó a la IA registra su uso, dé texto o no (FR-031).
+- **En uso (FR-013)**: si no hay ninguna, entra la primera sin hallazgos en el orden espejo,
+  recupera y caso.
+- **Diseño** (FR-038): espejo va en editorial, recupera en dorado y caso en claro. Se guarda en la
+  versión.
+- **Titulares repetidos (FR-009)**: tras las tres, se comparan sus titulares normalizados (sin
+  mayúsculas, tildes ni signos). Si dos coinciden, la respuesta lo dice en `titularRepetido` y la
+  consola lo avisa.
+
+**Rationale**: el dueño prefirió la espera de una sola llamada a que las tres se vean entre sí
+(entrevista del 07/10). Derivar el `idPeticion` evita una migración que cambie la restricción.
+
+**Alternatives considered**:
+- Una tras otra: cumple mejor FR-009, pero tarda el triple.
+- Una sola llamada que escriba las tres: cambia el agente y su presupuesto de 45 s.
+
+## R16. Los datos del diseño dorado
+
+**Decision**: tres columnas nuevas en `flyer`: `rol_ponente` (hasta 60 caracteres), `cupos`
+(entero mayor que 0) y `modalidad` (`PRESENCIAL` o `VIRTUAL`). Se escriben con
+`PUT .../flyer/detalles`, junto al ponente en la consola.
+
+- El rol pasa por la misma comprobación de contacto que el nombre del ponente (FR-029).
+- `FlyerVista` los devuelve, y la plantilla dorada los pinta.
+- Cambiarlos no revisa las versiones: no son fechas, horas ni sedes.
+- Como salen en la imagen, entran en la huella de `DatosDelFlyer` y disparan el aviso de datos
+  cambiados (R11). Entra también el nombre del ponente, que hoy no está en la huella aunque también
+  sale en la imagen.
+
+## R17. El chat con el agente
+
+**Decision**:
+
+- **En agent-service**: un grafo nuevo, `corregir_flyer`, con la ruta `POST /agent/corregir-flyer`
+  ([contrato](contracts/agent-corregir-flyer.yaml)).
+  - Recibe el contenido y la dirección de foto de la base, su ángulo, la instrucción, los datos de
+    la campaña, `evento.info`, la marca y el techo del titular.
+  - Una sola salida estructurada decide el `tipo`: `CAMBIO`, `RESPUESTA` o `NO_PERMITIDO`, con la
+    `respuesta` para la persona y, si es un cambio, el contenido nuevo.
+  - El contenido pasa por **las mismas guardas** que `redactar_flyer` (se importan, no se copian)
+    y por el mismo bucle de hasta dos reintentos. Presupuesto de 45 s.
+  - Necesita la **revisión de Kuchao**, como R5.
+- **En Spring**: un puerto `CorrectorFlyer`, con `CorrectorFlyerHttp` y `CorrectorFlyerFalso`,
+  elegidos con `renaser.agente.modo` como el redactor. Lo usa `ChatFlyer`, que:
+  1. guarda el mensaje de la persona, idempotente por `idPeticion`;
+  2. llama al agente;
+  3. comprueba el contenido (`ContenidoFlyer`) y lo revisa (`RevisionFlyer`), como `CorreccionFlyer`;
+  4. crea la versión con origen `IA`, `desde_chat = true`, el ángulo y el diseño de la base, y sin
+     `version_base_id`, porque `ck_flyer_version_base` solo lo permite en versiones de persona: la
+     base queda en el mensaje;
+  5. si la base estaba en uso y la nueva sale sin hallazgos, la pone en uso (FR-040, como T040);
+  6. guarda la respuesta del agente con la versión que creó;
+  7. registra el uso como `TEXTO_FLYER` y audita `FLYER_CHAT`.
+- **Sin agente (503)**: no se guarda nada, y la consola conserva el texto escrito para reintentar
+  o corregir a mano (FR-042).
+- **Rutas**: `GET .../flyer/chat` (la conversación) y `POST .../flyer/chat`, con
+  `{ idPeticion, versionId, mensaje }` y un mensaje de hasta 500 caracteres. El POST responde
+  `{ mensajes: [persona, agente], version }`, donde `version` es nula si no hubo cambio.
+
+**Rationale**: el chat es una corrección hecha por la IA. Reutiliza el camino de `CorreccionFlyer`
+y las guardas del redactor, así que FR-040 no abre una puerta nueva a fechas o contactos.
+
+**Alternatives considered**:
+- Reutilizar `/agent/redactar-flyer` con una instrucción: ese grafo escribe desde cero y no sabe
+  decir «no se puede».
+- Que el agente proponga y la persona aplique: el dueño eligió que se aplique al pedirlo.
+
+## R18. La pantalla
+
+**Decision**:
+
+- **«Generar»**: ya no tiene ángulos. Un botón, «Generar tres versiones», y debajo las tres
+  parejas: «El espejo · editorial», «Lo que recupera · dorado» y «El caso · claro».
+- **Al terminar**: una **fila de tres miniaturas**, compuestas con la plantilla en pequeño y sin
+  red, con su ángulo, su diseño y su estado (en uso o con hallazgos). Al tocar una se abre grande,
+  como «Abrir» en el historial. El aviso dice qué ángulo faltó, o si dos titulares salieron iguales.
+- **El historial** muestra el diseño de cada versión, y «chat» en las que salieron de él.
+- **Chat** (`chat-flyer.ts`): una tarjeta «Pedir cambios al agente» bajo la versión abierta.
+  - Dice sobre qué versión se pide («Sobre la v4 · Lo que recupera»).
+  - La conversación tiene cada mensaje con su hora, y en las respuestas que crearon una versión,
+    «Abrir vN».
+  - El campo admite hasta 500 caracteres, y el botón se desactiva mientras el agente trabaja.
+  - En una campaña archivada solo se lee.
+  - Con un 503, el texto se queda en el campo con el aviso, y se ofrece «Corregir a mano».
+- **Rol, cupos y modalidad**: en la sección «Foto, fondo, días y ponente», junto al ponente.
+- **El editor** (T041): desde cero, el diseño es el de su ángulo; corrigiendo, el de la base.
+
+## R19. Migración V21
+
+**Decision**: V21, **solo aditiva**:
+
+- en `flyer_version`:
+  - `diseno text NOT NULL DEFAULT 'EDITORIAL'`, con CHECK `EDITORIAL`, `DORADO` o `CLARO`. Las
+    versiones que ya existen quedan editoriales;
+  - `desde_chat boolean NOT NULL DEFAULT false`;
+- en `flyer`: `rol_ponente`, `cupos` y `modalidad`, nulas y con sus CHECK;
+- la tabla nueva `flyer_mensaje` ([modelo de datos](data-model.md)).
+
+No cambia ninguna restricción de V20. Va en el mismo despliegue que V20, después del respaldo
+(T051).

@@ -58,6 +58,12 @@ datos con iconos, nombre y rol de quien da la sesión y botón relleno.
   guardada.
 - Q: Si el chat corrige la versión en uso y sale sin hallazgos, ¿pasa a estar en uso? → A: Sí,
   como la corrección a mano (FR-015).
+- Q: ¿Las tres versiones se escriben a la vez o una tras otra? → A: A la vez: tarda como una sola.
+  No se ven entre sí, así que solo se avisa si dos titulares salen iguales (FR-009).
+- Q: ¿Qué letra lleva el titular del diseño dorado? → A: Una serif negrita nueva, como la del
+  ejemplo (Playfair Display, licencia OFL).
+- Q: Al terminar de generar, ¿cómo se comparan las tres? → A: En una fila de tres miniaturas, con
+  su ángulo y su diseño; al tocar una se abre grande.
 
 ## Glosario
 
@@ -262,12 +268,15 @@ hallazgos entra en uso y que el costo registra tres usos.
 3. **Given** el diseño dorado y una campaña con el rol de quien da la sesión, los cupos y la
    modalidad escritos, **When** se compone, **Then** la tarjeta los muestra. Si alguno está vacío,
    su fila no sale. La fecha, la hora y la sede salen siempre.
-4. **Given** cualquiera de los tres diseños, **When** se cambia de formato o se descarga, **Then**
+4. **Given** que la generación terminó, **When** se mira la pantalla, **Then** las tres nuevas se
+   ven en una fila de miniaturas con su ángulo y su diseño, y al tocar una se abre grande, sin
+   llamar a la IA.
+5. **Given** cualquiera de los tres diseños, **When** se cambia de formato o se descarga, **Then**
    se cumple lo mismo que hoy: las medidas, las zonas libres de historia, la letra incrustada y
    ningún dato de contacto.
-5. **Given** la misma petición repetida (un doble clic), **When** llega otra vez, **Then** no nacen
+6. **Given** la misma petición repetida (un doble clic), **When** llega otra vez, **Then** no nacen
    otras tres versiones ni se cobra de nuevo.
-6. **Given** las versiones anteriores a esta ampliación, **When** se abren, **Then** se ven en el
+7. **Given** las versiones anteriores a esta ampliación, **When** se abren, **Then** se ven en el
    diseño editorial, el único que había.
 
 ---
@@ -389,9 +398,11 @@ que la conversación y el costo quedan registrados.
   entero (las dos mitades juntas): el del formato cuadrado, el más estrecho, para que quepa en los
   tres (entrevista de T027, 06/10).
 - **FR-009**: Una nueva generación para la misma campaña MUST NOT repetir ni parafrasear los
-  titulares ya escritos para ella, y las tres versiones de una misma generación MUST NOT
-  repetirse entre sí. Las versiones marcadas «no sirve», con su motivo, MUST llegar a la siguiente
-  generación como ejemplo de lo que no hay que repetir.
+  titulares ya escritos para ella. Las tres versiones de una generación se piden a la vez y no se
+  ven entre sí (entrevista del 07/10): su ángulo distinto las separa, y si dos salen con el mismo
+  titular, sin contar mayúsculas, tildes ni signos, el sistema MUST avisarlo. Las versiones
+  marcadas «no sirve», con su motivo, MUST llegar a la siguiente generación como ejemplo de lo que
+  no hay que repetir.
 
 **Comprobación contra la campaña**
 
