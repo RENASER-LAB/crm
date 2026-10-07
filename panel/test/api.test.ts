@@ -149,3 +149,24 @@ describe('reinicio', () => {
     await app.close();
   });
 });
+
+describe('referencias con molde', () => {
+  it('el brief sale con cada link y su modo, y acepta links sueltos de borradores viejos', async () => {
+    const raiz = await repoTemporal();
+    const { app, cola } = await appDePrueba(raiz);
+    const res = await crearEvento(app, { ...datosEvento(), referencias: ['https://inspiracion.com', { url: 'https://molde.com', modo: 'modelo' }] as any });
+    expect(res.statusCode, res.body).toBe(201);
+    const { evento } = res.json();
+    await cola.vaciar();
+    const brief = JSON.parse(await fs.readFile(path.join(raiz, 'trabajo', evento, 'brief.json'), 'utf8'));
+    expect(brief.referencias).toEqual([{ url: 'https://inspiracion.com', modo: 'inspiracion' }, { url: 'https://molde.com', modo: 'modelo' }]);
+    await app.close();
+  });
+  it('rechaza dos moldes con un mensaje claro', async () => {
+    const { app } = await appDePrueba(await repoTemporal());
+    const res = await crearEvento(app, { ...datosEvento(), referencias: [{ url: 'https://a.com', modo: 'modelo' }, { url: 'https://b.com', modo: 'modelo' }] as any });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toMatch(/Solo una referencia puede ser/);
+    await app.close();
+  });
+});

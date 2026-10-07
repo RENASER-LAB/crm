@@ -19,7 +19,10 @@ export const PLANTILLA = {
 /** Repositorio de mentira en una carpeta temporal, con la marca real y una plantilla. */
 export async function repoTemporal(marca?: (m: any) => void) {
   const raiz = await fs.mkdtemp(path.join(os.tmpdir(), 'rn-panel-'));
+  // Se parte de la marca real pero sin el estado que el equipo va cambiando desde el panel (fotos
+  // subidas, autorizaciones): las pruebas no deben depender de eso.
   const m = JSON.parse(await fs.readFile(MARCA_REAL, 'utf8'));
+  for (const p of m.ponentes) { p.fotos = []; p.ia_autorizada = false; }
   marca?.(m);
   await fs.mkdir(path.join(raiz, 'marca', 'cuestionarios'), { recursive: true });
   await fs.writeFile(path.join(raiz, 'marca', 'marca.json'), JSON.stringify(m));

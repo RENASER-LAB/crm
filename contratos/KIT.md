@@ -158,6 +158,21 @@ una vez, guarda el envío en `localStorage` (`rn-pendientes`) y deja seguir. El 
 | `agente/`, `.claude/skills/` | agente |
 | `panel/` | panel |
 
+## Referencias y molde
+
+- `brief.referencias` acepta un link suelto (inspiración) o `{ url, modo: "inspiracion" | "modelo" }`.
+  Se normaliza a objetos; como mucho uno es `modelo` (el molde, "Que se parezca a esta").
+- El agente deja en `trabajo/<id>/referencias/`:
+  - `<n>/mosaico-{movil,escritorio}-N.jpg`, capturadas pantalla por pantalla;
+  - `<n>/ficha.json`;
+  - si es el molde, también `<n>/ficha-molde.json` y `<n>/pantalla-{movil,escritorio}-0N.jpg`;
+  - `referencias.json` (la lista, con `modo`) y `fuentes.json` (las fuentes del molde).
+- Las fuentes del molde que están en Google Fonts se descargan a `sitio/src/eventos/<id>/fuentes/`
+  antes de la sesión; el `@font-face` lo pega el agente en `tema.css`.
+- Con molde, la revisión arma `trabajo/<id>/capturas/comparacion-{movil,escritorio}.jpg` y agrega
+  el aviso `molde` ("Parecido con el molde"); el aviso `parecido` ("Distinto del último evento")
+  no corre.
+
 ## Campos del formulario (para la revisión)
 
 - Cada campo del motor lleva `name="<id de la pregunta>"`.

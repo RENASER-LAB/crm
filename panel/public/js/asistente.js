@@ -4,6 +4,8 @@ import { $, esc, api, toast, clon, fechaLarga, sumarHoras, sugerirPrefijo, ICO }
 
 const TITULOS = ['El evento', 'Las páginas', 'Fotos y estilo', 'Secciones'];
 const ponente = id => S.marca?.ponentes.find(p => p.id === id);
+const moldeDe = b => (b.referencias ?? []).find(r => r.modo === 'modelo') ?? null;
+const host = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return u; } };
 const fotoMarcaUrl = rel => `/api/marca/fotos/${rel.split('/').slice(-2).map(encodeURIComponent).join('/')}`;
 
 const campo = (id, label, val, o = {}) => {
@@ -140,8 +142,14 @@ function paso3() {
     ${tiras('videos', 'Videos')}
     <div class="field"><label for="ref">¿Alguna página que te guste? <span class="muted small">(opcional)</span></label>
       <div class="row"><input class="in-txt" id="ref" style="flex:1;min-width:0" placeholder="https://…" value="${esc(b.ref)}" data-b="ref"><button class="btn" data-a="ref">Agregar</button></div>
-      <p class="hint">Las de escuelarenaser.com sirven de base. De las demás solo se toma el estilo.</p>
-      ${b.referencias.length ? `<div class="chips">${b.referencias.map((r, i) => `<span class="chip" style="display:inline-flex;align-items:center;gap:8px;max-width:100%"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(r.replace(/^https?:\/\//, ''))}</span><button class="btn-link" data-a="quitar-ref" data-i="${i}" aria-label="Quitar">×</button></span>`).join('')}</div>` : ''}</div>
+      <p class="hint">Marca una como <strong>«Que se parezca a esta»</strong> y la página copia su forma (orden de secciones, tipografía, colores, botones) con el contenido de tu evento. Las demás son solo inspiración. Solo una puede ser el molde. Nunca se copian textos ni imágenes de páginas ajenas.</p>
+      ${b.referencias.length ? `<ul class="refs" role="list">${b.referencias.map((r, i) => `<li class="ref-fila${r.modo === 'modelo' ? ' ref-fila--molde' : ''}">
+        <span class="ref-url" title="${esc(r.url)}">${esc(r.url.replace(/^https?:\/\//, ''))}</span>
+        <div class="segmento" role="radiogroup" aria-label="Cómo usar esta página">
+          <button class="chip" role="radio" aria-checked="${r.modo !== 'modelo'}" aria-pressed="${r.modo !== 'modelo'}" data-a="ref-modo" data-i="${i}" data-v="inspiracion">Solo inspiración</button>
+          <button class="chip" role="radio" aria-checked="${r.modo === 'modelo'}" aria-pressed="${r.modo === 'modelo'}" data-a="ref-modo" data-i="${i}" data-v="modelo">Que se parezca a esta</button>
+        </div>
+        <button class="btn-link" data-a="quitar-ref" data-i="${i}" aria-label="Quitar ${esc(r.url)}">Quitar</button></li>`).join('')}</ul>` : ''}</div>
     ${campo('ind', '¿Algo que quieras pedir?', b.indicaciones, { area: 1, b: 'indicaciones', op: 1, ph: 'Que se sienta exclusivo, con mucha foto del público…' })}
     <div class="chips">${sug.map(s => `<button class="chip" data-a="sug" data-v="${s}">+ ${s}</button>`).join('')}</div>`;
 }
@@ -179,7 +187,7 @@ function resumen() {
     ${S.erroresServidor ? `<div class="errores" role="alert"><p><strong>${esc(S.erroresServidor.mensaje)}</strong></p>${S.erroresServidor.detalles.length ? `<ul>${S.erroresServidor.detalles.map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}</div>` : ''}
     ${t(1, 'El evento', [['Nombre', b.campana], ['Cuándo', b.sesiones.map(x => `${fechaLarga(x.fecha)} · ${x.hora_inicio}`).join(' / ')], ['Dónde', `${s.lugar}, ${s.ciudad}`], ['Acceso', b.acceso === 'pagado' ? 'De pago' : 'Gratis'], ['Dirige', b.ponentes.map(id => ponente(id)?.nombre ?? id).join(', ')]])}
     ${t(2, 'Las páginas', [['Registro', b.modo === 'corto' ? 'Formulario corto en la landing' : `Cuestionario de ${b.cuestionario?.pasos.length ?? 0} pasos · ${b.filtro ? 'con filtro' : 'sin filtro, solo para conocerlos'}`], ['Versión corta', b.corta ? 'Sí' : 'No']])}
-    ${t(3, 'Fotos y estilo', [['Archivos nuevos', `${archivos}`], ['Referencias', b.referencias.length ? `${b.referencias.length} links` : 'Solo la marca'], ['Pedido', b.indicaciones || '—']])}
+    ${t(3, 'Fotos y estilo', [['Archivos nuevos', `${archivos}`], ['Referencias', b.referencias.length ? `${b.referencias.length} link${b.referencias.length === 1 ? '' : 's'}${moldeDe(b) ? ` · se parece a ${host(moldeDe(b).url)}` : ' · solo inspiración'}` : 'Solo la marca'], ['Pedido', b.indicaciones || '—']])}
     ${t(4, 'Secciones', [['Incluidas', `${secs} secciones`], ['Grupo de WhatsApp', b.grupo || 'Sin definir'], ['Registros', b.registro_url ? 'Se envían a la URL indicada' : 'Modo demo (sin URL)']])}
     <p class="costo">Costo aproximado: ≈ 3 USD · tarda unos 10 minutos${S.config.simulado ? ' · ahora el panel está en simulación: no gasta nada' : ''}</p>`;
 }
@@ -296,7 +304,20 @@ export const acciones = {
   },
   'vimeo': (el, ctx) => { const x = $('#vimeo'); const v = x.value.trim(); if (!/^https?:\/\/(www\.|player\.)?vimeo\.com\/\S+/.test(v)) return toast('Pega un link de Vimeo, por ejemplo https://vimeo.com/123456.'); S.b.vimeo.push(v); persistir(); ctx.render(); },
   'quitar-vimeo': (el, ctx) => { S.b.vimeo.splice(Number(el.dataset.i), 1); persistir(); ctx.render(); },
-  'ref': (el, ctx) => { const v = S.b.ref.trim(); if (!/^https?:\/\/\S+\.\S+/.test(v)) return toast('Pega un link completo, que empiece con https://'); S.b.referencias.push(v); S.b.ref = ''; persistir(); ctx.render(); },
+  'ref': (el, ctx) => {
+    const v = S.b.ref.trim();
+    if (!/^https?:\/\/\S+\.\S+/.test(v)) return toast('Pega un link completo, que empiece con https://');
+    if (S.b.referencias.some(r => r.url === v)) return toast('Ese link ya está en la lista.');
+    S.b.referencias.push({ url: v, modo: 'inspiracion' }); S.b.ref = ''; persistir(); ctx.render();
+  },
+  'ref-modo': (el, ctx) => {
+    const i = Number(el.dataset.i), modo = el.dataset.v === 'modelo' ? 'modelo' : 'inspiracion';
+    const antes = moldeDe(S.b);
+    // Solo una puede ser el molde: elegir otra le pasa la marca.
+    S.b.referencias.forEach((r, j) => { r.modo = j === i ? modo : (modo === 'modelo' ? 'inspiracion' : r.modo); });
+    if (modo === 'modelo') toast(antes && antes.url !== S.b.referencias[i].url ? `Ahora el molde es ${host(S.b.referencias[i].url)}.` : 'La página se va a parecer a esta.');
+    persistir(); ctx.render();
+  },
   'quitar-ref': (el, ctx) => { S.b.referencias.splice(Number(el.dataset.i), 1); persistir(); ctx.render(); },
   'sug': (el, ctx) => { S.b.indicaciones = (S.b.indicaciones ? S.b.indicaciones.replace(/[\s,]*$/, '') + ', ' : '') + el.dataset.v; persistir(); ctx.render(); },
   'agregar-plan': (el, ctx) => { S.b.planes.push({ nombre: '', precio: '', incluye: '', link_pago: '' }); ctx.render(); },

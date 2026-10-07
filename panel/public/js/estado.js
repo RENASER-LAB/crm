@@ -26,6 +26,10 @@ export const sesionVacia = (ciudad = 'Arequipa') => ({ fecha: '', hora_inicio: '
 export const cuestionarioDeCero = () => ({ version: 1, titulo: 'Solicita tu acceso', intro: { etiqueta: '', texto: '' }, puntaje_minimo: null, consentimiento_datos: true,
   pasos: [{ titulo: 'Tus datos', preguntas: [{ id: 'nombre', tipo: 'nombre', etiqueta: 'Nombre completo', requerida: true }, { id: 'telefono', tipo: 'whatsapp', etiqueta: 'Tu número de WhatsApp', requerida: true }] }] });
 
+/** Referencias: un link suelto (borradores viejos) es "Solo inspiración". */
+export const normalizarReferencias = refs => (refs ?? []).map(r => typeof r === 'string' ? { url: r, modo: 'inspiracion' } : { url: r.url, modo: r.modo === 'modelo' ? 'modelo' : 'inspiracion' });
+export function normalizarBorrador(b) { return Object.assign(b, { referencias: normalizarReferencias(b.referencias) }); }
+
 export function nuevoBorrador() {
   return {
     borrador_id: uuid(), campana: '', sesiones: [sesionVacia()], acceso: 'gratuito', cupos: '', ponentes: [],
@@ -40,7 +44,7 @@ export const S = {
   vista: 'inicio', paso: leer('rn-paso', 1), errores: {}, erroresServidor: null,
   config: { simulado: false, claves: { anthropic: false, openai: false } },
   eventos: [], marca: null, plantillas: [],
-  b: leer('rn-borrador', null) ?? nuevoBorrador(),
+  b: normalizarBorrador(leer('rn-borrador', null) ?? nuevoBorrador()),
   menu: null, confirmar: false, ia: null, armando: false, enviando: false,
   trabajo: null, detalle: null, tab: 'landing', escritorio: false, version: null, cambios: false, cambioPag: 'todas',
   editor: null, marcaEd: null, marcaErr: null, copiarDe: null,

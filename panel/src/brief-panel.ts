@@ -20,7 +20,8 @@ export const DatosPanel = z.object({
   filtro: z.boolean().default(true),
   corta: z.boolean().default(false),
   cuestionario: z.unknown().nullable().default(null),
-  referencias: z.array(z.string()).default([]),
+  /** Un link suelto (borradores viejos) es inspiración; el modo "modelo" es el molde. */
+  referencias: z.array(z.union([z.string(), z.object({ url: z.string(), modo: z.enum(['inspiracion', 'modelo']).default('inspiracion') })])).default([]),
   indicaciones: z.string().default(''),
   secciones: z.array(z.string()).default([...SECCIONES]),
   planes: z.array(z.object({ nombre: z.string().trim(), precio: z.number().nonnegative(), incluye: z.array(z.string()).default([]), link_pago: z.string().nullable().default(null), destacado: z.boolean().default(false) })).default([]),
@@ -115,7 +116,7 @@ export async function armarBrief(r: Rutas, d: DatosPanel, evento: string, archiv
     planes: d.planes.filter(p => p.nombre).map(p => ({ ...p, id: slugDe(p.nombre, planesUsados), moneda: 'PEN', link_pago: p.link_pago || null, incluye: p.incluye.filter(Boolean) })),
     registro: { modo: d.modo, filtro: d.modo === 'cuestionario' ? d.filtro : false, ...(cuestionario ? { cuestionario } : {}) },
     gracias: { grupo_whatsapp: d.grupo_whatsapp || null, video_vimeo: null, redes: true },
-    medios, referencias: d.referencias.filter(Boolean),
+    medios, referencias: d.referencias.map(x => typeof x === 'string' ? { url: x.trim(), modo: 'inspiracion' as const } : { url: x.url.trim(), modo: x.modo }).filter(x => x.url),
     seguimiento: { pixel_id: d.pixel_id || null, prefijo_eventos: d.prefijo_eventos || null },
   };
   const b = Brief.safeParse(crudo);

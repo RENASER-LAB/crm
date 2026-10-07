@@ -92,7 +92,11 @@ un resumen y **"Crear páginas"**.
   - **Fotos del público / de eventos**;
   - **Videos**: archivo o link de Vimeo.
 - **"✨ Crear más fotos con IA"** junto a las fotos del ponente (§3).
-- "¿Alguna página que te guste?": pegar links, opcional.
+- "¿Alguna página que te guste?": pegar links, opcional. Cada link trae dos opciones:
+  **"Solo inspiración"** (por defecto: se toma el estilo) o **"Que se parezca a esta"** (el
+  molde: la página copia su forma con el contenido del evento). Solo uno puede ser el molde;
+  elegir otro le pasa la marca. El resumen dice a cuál se parece. Nunca se copian textos ni
+  imágenes de páginas ajenas.
 - "¿Algo que quieras pedir?": texto libre, opcional, con chips de ejemplo que se agregan al
   tocarlos: *más sobrio*, *más energía*, *más premium*, *menos texto*, *colores claros*.
 

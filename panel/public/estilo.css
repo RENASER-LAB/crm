@@ -200,3 +200,12 @@ a.btn{color:inherit}
 a.btn-primary{color:var(--accent-ink)}
 .oculto-visual{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 body[data-vista="editor"] .topbar .in{max-width:1180px}
+
+/* Referencias: cada link con su modo ("Solo inspiración" o "Que se parezca a esta") */
+.refs{list-style:none;margin:6px 0 0;padding:0;display:grid;gap:10px}
+.ref-fila{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.ref-fila--molde{border-color:var(--accent);background:var(--accent-soft)}
+.ref-url{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ref-fila .segmento{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.ref-fila .btn-link{grid-column:2;grid-row:1;justify-self:end}
+@media (min-width:640px){.ref-fila{grid-template-columns:minmax(0,1fr) auto auto}.ref-fila .segmento{grid-column:auto}.ref-fila .btn-link{grid-column:auto;grid-row:auto}}

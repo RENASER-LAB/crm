@@ -11,6 +11,7 @@ import { Cuestionario, EnvioRegistro, Evento, Marca, cuestionarioCorto, finDeSes
 import { SCRIPT_NAME, escribirJson, leerJson, rutaChrome, rutas } from '../rutas.ts';
 import { exportar } from '../exportar.ts';
 import { bajarYVolver, mosaicos } from '../referencias.ts';
+import { compararConMolde, moldeDelEvento } from './molde.ts';
 import { servir, type Servidor } from './servidor.ts';
 
 export interface Pagina { pagina: string; ruta: string }
@@ -394,6 +395,15 @@ export async function revisar(id: string, o: OpcionesRevisar = {}): Promise<Resu
       log(`Capturando ${p.pagina}…`);
       capturas.push(...await capturar(browser, s.url + p.ruta, path.join(dirCapturas, p.pagina)));
     }
+    const hayMolde = !!moldeDelEvento(id);
+    if (hayMolde) {
+      log('Comparando con el molde…');
+      const comp = await compararConMolde(id, browser, s.url, dirCapturas).catch(e => { avisos.push(`No se pudo armar la comparación con el molde (${(e as Error).message.split('\n')[0]}).`); return null; });
+      if (comp) {
+        capturas.push(...comp.capturas);
+        if (!o.soloCapturas) cs.agregar('molde', 'Parecido con el molde', false, comp.parecido.ok, comp.parecido.detalle);
+      }
+    }
     if (o.soloCapturas) return finalizar();
     for (const p of paginas) {
       log(`Revisando ${p.pagina}…`);
@@ -415,8 +425,11 @@ export async function revisar(id: string, o: OpcionesRevisar = {}): Promise<Resu
     }
     await ctxTmp.close();
     await flujoPasado(browser, s, evento, cs);
-    const parecido = parecidoConUltimo(id);
-    cs.agregar('parecido', 'Distinto del último evento', false, !parecido, parecido ?? undefined);
+    // Con molde, parecerse al molde es lo buscado: no se avisa por parecerse al último evento.
+    if (!hayMolde) {
+      const parecido = parecidoConUltimo(id);
+      cs.agregar('parecido', 'Distinto del último evento', false, !parecido, parecido ?? undefined);
+    }
   } finally {
     await s?.cerrar();
     await browser.close();

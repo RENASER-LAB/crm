@@ -29,7 +29,7 @@ como HTML en `salida/<evento>/` (fase 1, §7). Funciona desde la terminal, sin e
   "medios": { "ponentes": { "kelin": ["…/k1.jpg"] }, "grupales": ["…/g1.jpg"],
               "videos": [], "videos_vimeo": [], "ia": [] },
   "referencias": ["https://www.escuelarenaser.com/alquimiayriqueza",
-                  "https://zen-customizable-webgl-shader-agency-template-v2.21st.app/"],
+                  { "url": "https://elena-voss-portfolio-template-v3.21st.app/", "modo": "modelo" }],
   "seguimiento": { "pixel_id": null, "prefijo_eventos": "Alquimia_Nov" }
 }
 ```
@@ -67,18 +67,35 @@ como HTML en `salida/<evento>/` (fase 1, §7). Funciona desde la terminal, sin e
    (`kelin-1.webp`, `grupal-3.webp`). Videos propios con `ffmpeg`: 720p, H.264, sin audio, menos
    de 8 MB y un póster.
 3. **Referencias** (`agente/referencias.ts`):
+   - Cada link tiene un modo:
+     - **inspiración** (un string suelto, o `{ url, modo: "inspiracion" }`): se toma el estilo;
+     - **modelo** (`{ url, modo: "modelo" }`): es el **molde**, la página tiene que parecerse a
+       esta. Hay como mucho un molde por evento; con más de uno el brief no valida.
    - Siempre se incluyen 3 capturas de `marca/referencias/` (las del mismo tipo de evento o las
      más recientes) como base de la marca.
    - Por cada link, Playwright:
-     - abre la página y espera `networkidle` más 2 s;
-     - baja poco a poco para que carguen las imágenes diferidas;
-     - saca una captura de página completa en 390×844 y otra en 1440×900, y las corta en
-       mosaicos legibles;
+     - abre la página y espera `networkidle` más 2,5 s;
+     - captura **pantalla por pantalla** a 390×844 y a 1440×900: baja con la rueda de a 150 px y
+       espera cada animación antes de capturar. Así las plantillas animadas (21st.dev, GSAP), que
+       muestran su contenido al hacer scroll, no salen con bloques negros. Las pantallas se arman
+       en mosaicos (5 por imagen en celular, 2×2 en escritorio);
      - genera una ficha: tipografías, colores, títulos h1–h3 en orden, campos, canvas/WebGL o
        video. Si el link es de `dominios_propios`, también el texto.
-   - Se guarda en `trabajo/<evento>/referencias/<n>/`. Timeout de 30 s por link; si falla, se
-     sigue sin esa referencia.
-   - No se descarga nada de las referencias de terceros.
+   - **Del molde,** además:
+     - `ficha-molde.json`, sacada en escritorio: secciones en orden con su alto, tipo de
+       composición (portada, columnas, texto + imagen, carrusel horizontal, lista, acordeón),
+       fondo, columnas e imágenes; escala tipográfica de h1, h2, h3 y cuerpo; familias; colores
+       de fondo dominantes por superficie y de texto; radios; tratamiento de fotos (filtros y
+       `mix-blend-mode`); botones; y las fuentes que cargó la página;
+     - las primeras 4 pantallas sueltas de cada modo, para el montaje de comparación.
+   - **Fuentes del molde** (`agente/fuentes.ts`): si su familia está en Google Fonts, el código
+     (no la IA, que no tiene red) baja el woff2 latino a `sitio/src/eventos/<id>/fuentes/` y le
+     pasa al agente las líneas de `@font-face`. Si no está (fuente comercial), se avisa y se
+     sugiere la más parecida que sí está. Queda en `trabajo/<id>/referencias/fuentes.json`.
+   - Se guarda en `trabajo/<evento>/referencias/<n>/`. Timeout de 45 s por link; si falla, se
+     sigue sin esa referencia (con molde, se avisa que no se pudo usar).
+   - De las referencias de terceros no se descarga nada más que capturas, fichas y, del molde,
+     sus fuentes desde Google Fonts.
 4. **Sesión del agente** (§3).
 5. **Informe** `trabajo/<evento>/informe.json`: estado, controles, rondas, tokens, costo,
    capturas y la ruta de la salida.
@@ -116,9 +133,18 @@ Todo usa el mismo `tema.css`, así el cuestionario y la página de gracias se ve
 evento.
 
 **`prompt-sistema.md` debe fijar:**
-- **Diseño nuevo por evento.** La marca se reconoce en el tono, los fondos oscuros con un
-  acento, los títulos grandes, las etiquetas espaciadas y las tarjetas suaves. Hay que
+- **Sin molde: diseño nuevo por evento.** La marca se reconoce en el tono, los fondos oscuros
+  con un acento, los títulos grandes, las etiquetas espaciadas y las tarjetas suaves. Hay que
   **variar** el acento, las tipografías y la composición, y no repetir el último evento.
+- **Con molde: que se parezca.** La regla anterior no aplica. Se replica la estructura y el orden
+  de las secciones, la composición de cada bloque, la escala tipográfica, la tipografía, la
+  estrategia de color, el tratamiento de fotos, los botones y el ritmo. Cambia solo el contenido:
+  textos de Renaser, datos con el kit y fotos de los ponentes. El celular sigue primero: si el
+  molde está pensado para escritorio, se adapta su lógica sin perder la forma. Lo aprendido a
+  mano queda escrito (retrato a sangre con un degradado en `screen` sobre una foto de estudio
+  oscura, o la foto en grises en `multiply`; el `mix-blend-mode` en el contenedor, no en la
+  `<img>`; píldoras con `box-sizing: border-box`). El prompt de usuario trae una sección "Molde"
+  con la ficha resumida y las fuentes ya descargadas.
 - **Referencias:**
   - las de la marca y las de `dominios_propios` pueden retomar frases;
   - las de terceros son solo estilo, ritmo y estructura: nunca sus textos, logos ni imágenes,
@@ -172,7 +198,8 @@ Script en `sitio/`. Revisa **todas las páginas** del evento:
 | Sin textos de relleno: `Lorem`, `TODO`, `undefined`, `{{`, `NaN` | sí |
 | Contraste (axe-core, solo serios) | aviso |
 | Secciones del brief presentes (`data-seccion`) | aviso |
-| Parecido con el último evento (paleta y tipografías iguales) | aviso |
+| Parecido con el último evento (paleta y tipografías iguales); no corre si hay molde | aviso |
+| **Parecido con el molde** (si hay molde): familia tipográfica principal, cuántos de los 3 colores dominantes del molde aparecen y cantidad de secciones. Además arma `capturas/comparacion-movil.jpg` y `comparacion-escritorio.jpg` (arriba las primeras 4 pantallas del molde, abajo las de la landing), que el agente mira en cada ronda | aviso |
 
 `npm run capturar -- <evento>` solo saca capturas.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Brief, Cuestionario, Evento, calificar, cuestionarioCorto, erroresBrief, eventoDesdeBrief, eventoPasado, normalizar, seccionesPosibles, sugerirSlug, telefonoE164, validarRespuesta, Marca } from './index.ts';
+import { Brief, referenciaModelo, Cuestionario, Evento, calificar, cuestionarioCorto, erroresBrief, eventoDesdeBrief, eventoPasado, normalizar, seccionesPosibles, sugerirSlug, telefonoE164, validarRespuesta, Marca } from './index.ts';
 
 const marca = Marca.parse({ ponentes: [{ id: 'kelin', nombre: 'Kelin Merma' }], privacidad: { texto: 'x' } });
 const sesion = { id: 'aqp', ciudad: 'Arequipa', lugar: 'Teatro Fénix', fecha: '2099-11-14', hora_inicio: '18:00', hora_fin: '21:00' };
@@ -68,6 +68,28 @@ describe('evento y brief', () => {
     expect(erroresBrief(Brief.parse({ ...brief, sesiones: [{ ...sesion, fecha: '2020-01-01' }] }))).toHaveLength(1);
     expect(eventoPasado(eventoDesdeBrief(brief), Date.parse('2099-11-15T03:00:00Z'))).toBe(true);
     expect(eventoPasado(eventoDesdeBrief(brief), Date.parse('2099-11-15T01:00:00Z'))).toBe(false);
+  });
+});
+
+describe('referencias', () => {
+  const base = { evento: 'alquimia-aqp-nov-2099', campana: 'Alquimia', sesiones: [sesion], acceso: { tipo: 'gratuito' }, ponentes: ['kelin'], registro: { modo: 'corto' } };
+  it('un string es inspiración y se normaliza a objeto', () => {
+    const b = Brief.parse({ ...base, referencias: ['https://a.com', { url: 'https://b.com', modo: 'modelo' }] });
+    expect(b.referencias).toEqual([{ url: 'https://a.com', modo: 'inspiracion' }, { url: 'https://b.com', modo: 'modelo' }]);
+    expect(referenciaModelo(b.referencias)?.url).toBe('https://b.com');
+  });
+  it('sin modo es inspiración y sin molde no hay modelo', () => {
+    const b = Brief.parse({ ...base, referencias: [{ url: 'https://a.com' }] });
+    expect(b.referencias[0].modo).toBe('inspiracion');
+    expect(referenciaModelo(b.referencias)).toBeNull();
+  });
+  it('rechaza más de un molde y links repetidos', () => {
+    expect(() => Brief.parse({ ...base, referencias: [{ url: 'https://a.com', modo: 'modelo' }, { url: 'https://b.com', modo: 'modelo' }] })).toThrow(/Solo una referencia/);
+    expect(() => Brief.parse({ ...base, referencias: ['https://a.com', { url: 'https://a.com', modo: 'modelo' }] })).toThrow(/repetida/);
+  });
+  it('un brief ya parseado vuelve a validar igual', () => {
+    const b = Brief.parse({ ...base, referencias: ['https://a.com', { url: 'https://b.com', modo: 'modelo' }] });
+    expect(Brief.parse(b).referencias).toEqual(b.referencias);
   });
 });
 

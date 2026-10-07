@@ -1,5 +1,5 @@
 /* Panel de eventos Renaser: arranque, pantallas, clics y consultas periódicas. */
-import { S, ARCH, SECCIONES, persistir, reiniciarBorrador, completarConMarca, nuevoBorrador } from './estado.js';
+import { S, ARCH, SECCIONES, persistir, reiniciarBorrador, completarConMarca, nuevoBorrador, normalizarReferencias } from './estado.js';
 import { $, api, toast, clon } from './util.js';
 import * as asistente from './asistente.js';
 import * as eventos from './eventos.js';
@@ -38,7 +38,7 @@ function borradorDesde(d) {
     campana: d.campana, acceso: d.acceso, cupos: d.cupos ?? '', ponentes: d.ponentes, modo: d.modo, filtro: d.filtro, corta: d.corta,
     cuestionario: d.cuestionario, partida: d.cuestionario ? 'copiar' : null,
     sesiones: d.sesiones.map(s => ({ ...s, hora_registro: s.hora_registro ?? '', direccion: s.direccion ?? '' })),
-    referencias: d.referencias, indicaciones: d.indicaciones,
+    referencias: normalizarReferencias(d.referencias), indicaciones: d.indicaciones,
     secciones: Object.fromEntries(SECCIONES.map(s => [s.id, d.secciones.includes(s.id)])),
     planes: d.planes.length ? d.planes.map(p => ({ nombre: p.nombre, precio: String(p.precio), incluye: p.incluye.join('\n'), link_pago: p.link_pago ?? '' })) : b.planes,
     grupo: d.grupo_whatsapp ?? '', pixel: d.pixel_id ?? '', prefijo: d.prefijo_eventos ?? '', vimeo: d.videos_vimeo, previos: d.previos,

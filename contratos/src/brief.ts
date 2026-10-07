@@ -9,6 +9,26 @@ export type SeccionId = typeof SECCIONES[number];
 export const SECCIONES_OBLIGATORIAS: SeccionId[] = ['portada', 'registro'];
 export const SECCIONES_CORTA: SeccionId[] = ['portada', 'para_quien', 'galeria', 'registro'];
 
+/**
+ * Una referencia: "inspiracion" (se toma el estilo, como siempre) o "modelo" (molde: la página se
+ * parece a esta y solo cambia el contenido). Un string suelto es una referencia de inspiración.
+ */
+export const MODOS_REFERENCIA = ['inspiracion', 'modelo'] as const;
+export const Referencia = z.union([
+  Url.transform(url => ({ url, modo: 'inspiracion' as const })),
+  z.object({ url: Url, modo: z.enum(MODOS_REFERENCIA).default('inspiracion') }),
+]);
+export type Referencia = z.infer<typeof Referencia>;
+export const Referencias = z.array(Referencia).default([]).superRefine((refs, ctx) => {
+  if (refs.filter(r => r.modo === 'modelo').length > 1)
+    ctx.addIssue({ code: 'custom', message: 'Solo una referencia puede ser "Que se parezca a esta" (modelo)' });
+  const urls = refs.map(r => r.url);
+  const rep = urls.find((u, i) => urls.indexOf(u) !== i);
+  if (rep) ctx.addIssue({ code: 'custom', message: `La referencia ${rep} está repetida` });
+});
+/** La referencia que hace de molde, o null. */
+export const referenciaModelo = (refs: Referencia[]) => refs.find(r => r.modo === 'modelo') ?? null;
+
 export const Brief = z.object({
   evento: Slug,
   campana: z.string().min(1),
@@ -32,7 +52,7 @@ export const Brief = z.object({
     videos_vimeo: z.array(Url).default([]),
     ia: z.array(z.string()).default([]),
   }).default({}),
-  referencias: z.array(Url).default([]),
+  referencias: Referencias,
   seguimiento: Seguimiento.default({}),
 });
 export type Brief = z.infer<typeof Brief>;

@@ -1,6 +1,7 @@
 /**
- * Diseño simulado (--simular): no llama al modelo. Copia el evento de ejemplo si existe (menos sus datos y
- * medios) o escribe una landing mínima que usa el kit, para probar el recorrido completo sin gastar.
+ * Diseño simulado (--simular): no llama al modelo. Copia el evento de ejemplo si existe (menos sus datos;
+ * sus fotos de relleno sí, porque su landing las usa) o escribe una landing mínima que usa el kit, para
+ * probar el recorrido completo sin gastar.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { rutas } from './rutas.ts';
 import { tokensVacios } from './costo.ts';
 import type { ResultadoDiseno } from './disenar.ts';
 
-const NO_COPIAR = new Set(['evento.json', 'cuestionario.json', 'medios']);
+const NO_COPIAR = new Set(['evento.json', 'cuestionario.json']);
 
 function copiarSinDatos(origen: string, destino: string) {
   fs.mkdirSync(destino, { recursive: true });

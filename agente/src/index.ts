@@ -8,6 +8,7 @@ import type { Brief, Etapa, Generar, Informe, OpcionesGenerar } from '@rn/contra
 import { ErrorBrief, escribirDatos, prepararBrief } from './brief.ts';
 import { prepararMedios, type Medio } from './medios.ts';
 import { capturarReferencias, referenciasDeMarca, type Referencia } from './referencias.ts';
+import { descargarFuentesMolde, familiasDelMolde, type FuenteMolde } from './fuentes.ts';
 import { disenar, type ResultadoDiseno } from './disenar.ts';
 import { simularDiseno } from './simular.ts';
 import { buscarTemaAnterior, promptUsuario } from './prompt.ts';
@@ -81,11 +82,22 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
       ...await capturarReferencias(prep.brief.referencias, dirRefs, prep.marca.dominios_propios, avisos, o.signal),
     ];
     escribirJson(path.join(dirRefs, 'referencias.json'), referencias);
+    // El molde ("Que se parezca a esta"): sus fuentes las baja el código, porque el agente no tiene red.
+    const molde = referencias.find(x => x.modo === 'modelo' && x.fichaMolde) ?? null;
+    if (prep.brief.referencias.some(x => x.modo === 'modelo') && !molde) avisos.push('No se pudo capturar la página molde: el diseño se hizo solo con la base de la marca.');
+    let fuentesMolde: FuenteMolde[] = [];
+    const fFuentes = path.join(dirRefs, 'fuentes.json');
+    if (molde) {
+      fuentesMolde = o.cambios && fs.existsSync(fFuentes) ? leerJson<FuenteMolde[]>(fFuentes)
+        : await descargarFuentesMolde(familiasDelMolde(leerJson(molde.fichaMolde!)), r.evento).catch(() => []);
+      escribirJson(fFuentes, fuentesMolde);
+      for (const fu of fuentesMolde.filter(x => !x.enGoogle)) avisos.push(`La fuente del molde "${fu.familia}" no está en Google Fonts: se sugirió ${fu.sugerencia}.`);
+    }
     if (cancelado()) return informe('fallo', 'Se canceló.');
 
     avance('disenando');
     const prompt = promptUsuario({
-      prep, medios, referencias, temaAnterior: buscarTemaAnterior(id),
+      prep, medios, referencias, fuentesMolde, temaAnterior: buscarTemaAnterior(id),
       hayEjemplo: fs.existsSync(path.join(r.eventos, 'ejemplo/landing/Landing.astro')) && id !== 'ejemplo',
       cambios: o.cambios, pagina: o.pagina, versionAnterior,
     });
