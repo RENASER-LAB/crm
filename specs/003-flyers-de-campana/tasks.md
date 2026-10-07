@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 54 de 69**: T001–T046, T055–T061 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 55 de 69**: T001–T046, T055–T062 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1180,7 +1180,25 @@ cuatro usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
     - guardar «Coach de alto rendimiento», 30 cupos y presencial dio 200, y la v18 dorada pintó «30 CUPOS» y «PRESENCIAL»;
     - un rol con teléfono mostró el motivo del 422;
     - vaciarlos los quitó, y la campaña quedó sin datos.
-- [ ] T062 [US6] El flujo `e2e/maestro/07-flyer.yaml` pasa a las cuatro versiones: generar, comprobar las cuatro miniaturas, abrir la dorada y la del retrato y descargarlas. Revisión para 40+ de las piezas nuevas a 390 y a 1280 px, en los temas claro y oscuro, como en T046. Depende de T060 y T061.
+- [X] T062 [US6] El flujo `e2e/maestro/07-flyer.yaml` pasa a las cuatro versiones: generar, comprobar las cuatro miniaturas, abrir la dorada y la del retrato y descargarlas. Revisión para 40+ de las piezas nuevas a 390 y a 1280 px, en los temas claro y oscuro, como en T046. Depende de T060 y T061.
+
+  **Hecho el 07/10.** **Historia 6 completa.**
+  - **El flujo 07:**
+    - genera las cuatro y espera a «Las de esta generación». Las miniaturas empujan el título de la versión fuera de la vista, y Maestro solo da por visible lo que está en pantalla;
+    - comprueba las cuatro miniaturas con su diseño y la v1 en uso, y que no salta el aviso de titular repetido;
+    - descarga la editorial en sus formatos;
+    - abre desde su miniatura la dorada y la del retrato, descarga cada una y comprueba que no hay aviso de error ni de letras.
+
+    El README de e2e lo dice.
+  - **Corrida**, con la consola en el puerto 4300 contra el backend de siempre (entrada temporal en `launch.json`, ya retirada): pasan 00, 01, 02, 03, 04 y el 07, que tarda 1 min 54 s. El 05 falla igual que en T046 («Cambios guardados.» no aparece); es previo y ajeno al flyer.
+  - **Revisión para 40+** de lo nuevo (miniaturas, aviso de la tanda, «Reintentar», historial con diseño, formulario de rol, cupos y modalidad), a 390 y 1280 px y en los temas claro y oscuro:
+    - todo el texto mide 14 px o más;
+    - el texto secundario pasa 7:1: 9,63:1 en oscuro y 7,58:1 en claro;
+    - los controles miden 44 px a 390 px y 40 px a 1280 px, como el resto de la consola;
+    - no hay desborde horizontal; las miniaturas van de dos en dos a 390 px y de cuatro en fila a 1280 px.
+
+    Las etiquetas de estado usan los tonos globales: en claro, «En uso» da 5,65:1, «Con hallazgos» 6,06:1 y «No sirve» 6,37:1. Como en T046, cumplen el AA y no se tocan, porque son de toda la consola.
+  - **En la base local**, cada corrida del 07 crea su evento y su campaña: las dos completas quedaron con tres descargas registradas cada una. La campaña de prueba quedó con v21 a v24.
 
 **Checkpoint**: cada «Generar» da tres flyers distintos, y la historia 1 sigue funcionando.
 

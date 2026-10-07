@@ -20,7 +20,7 @@ Las capturas (las de `takeScreenshot` y las de cada fallo) quedan en `capturas/<
 | 03-flujo-de-mensajes | tres fases, «El evento» = «Fecha y hora de cada campaña» (sin «a las»), vista previa del recordatorio, «+ Recordatorio» y guardar |
 | 04-plantillas | preset Recordatorio → «Enviada a Meta…» → Aprobada; con RECHAZAR → Rechazada con motivo; `{{1}}` al inicio → error del cliente |
 | 05-plantilla-en-paso | elegir una plantilla aprobada en el paso Recordatorio, guardar y verla elegida al volver |
-| 07-flyer | campaña con fecha y sede → flyer: generar con el redactor falso (la v1 entra en uso), cambiar de formato, descargar el PNG sin aviso de error, el historial, la zona de la foto y el fondo apagado (specs/003, T046) |
+| 07-flyer | campaña con fecha y sede → flyer: generar las cuatro versiones con el redactor falso (sus miniaturas con el diseño de cada una, y la v1 en uso), cambiar de formato, descargar el PNG de la editorial, la dorada y la del retrato sin aviso de error, el historial, la zona de la foto y el fondo apagado (specs/003, T046 y T062) |
 
 ## Datos
 
