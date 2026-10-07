@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 45 de 54**: T001–T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 46 de 54**: T001–T046. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -899,7 +899,38 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
   - Todas dan 409, y el mensaje de cada fallo nombra la ruta.
   - Leer el flyer, ver una versión, ver la foto y registrar una descarga (204) siguen funcionando.
   - No hizo falta cambiar código: cada servicio ya comprobaba el archivado antes de cualquier otra cosa, salvo los 422 de forma (falta el idPeticion, escena corta), que van antes porque no dependen de la campaña.
-- [ ] T046 [P] Accesibilidad para 40+ en las pantallas del flyer (letra de 16 px, mínimo 14 px, contraste 7:1 y controles de 44 px), revisada a 390 y a 1280 px, y el flujo e2e `e2e/maestro/07-flyer.yaml`: generar con el redactor falso, subir la foto y descargar.
+- [X] T046 [P] Accesibilidad para 40+ en las pantallas del flyer (letra de 16 px, mínimo 14 px, contraste 7:1 y controles de 44 px), revisada a 390 y a 1280 px, y el flujo e2e `e2e/maestro/07-flyer.yaml`: generar con el redactor falso, subir la foto y descargar.
+
+  **Hecho el 07/10**. Entrevista:
+  - **Maestro no estaba instalado:** se descargó la CLI 2.11.0 (`maestro.zip`, 315 MB, de las versiones oficiales de github.com/mobile-dev-inc/maestro) y se descomprimió en `~/.maestro`, sin script de instalación. Al correr, Selenium descargó `chromedriver` 154 (11,9 MB, de Chrome for Testing) a `~/.cache/selenium`. Las dos descargas, con permiso del dueño.
+  - **El e2e no sube la foto:** Maestro web no puede elegir un fichero, así que comprueba la zona de subida, como el 02 con la landing.
+  - **Revisión de accesibilidad:** con un script en el navegador, sobre todo el panel salvo la imagen del flyer:
+    - la letra de cada texto, con 14 px como mínimo;
+    - el contraste contra el fondo real, con la opacidad de los antepasados;
+    - el alto de cada control: 44 px con dedo o hasta 640 px de ancho, y 40 px con ratón.
+
+    Se revisó a 390 y a 1280 px, en los temas claro y oscuro, y también con el editor, el «No sirve» del historial y los días abiertos.
+  - **Dos fallos corregidos:**
+    - los `<small>` sin tamaño propio heredaban el `smaller` del navegador y salían a 13,3 px. Ahora `small { font-size: var(--fs-xs) }` en `campanas.css`, la hoja que comparten las pantallas de campañas, así que sube también las demás de campañas;
+    - el «‹» para volver medía 24 px de alto; ahora tiene un área de 44 × 44 en `UI/panel-flyer.ts`.
+  - **Contraste:**
+    - el texto secundario pasa 7:1 en todos los casos;
+    - por debajo de 7:1 quedan solo los tokens globales con fondo de color: el botón principal (5,48:1 en oscuro y 6,70:1 en claro), las cajas de aviso (6,37:1) y la etiqueta «En uso» (5,65:1). Cumplen el AA de WCAG (4,5:1) y la regla de la consola, que pide 7:1 al texto secundario sobre la superficie. No se tocan, porque son de toda la consola.
+  - **Sin desborde** horizontal a 390 px. A 1280 px el editor y la vista previa quedan lado a lado.
+  - **`e2e/maestro/07-flyer.yaml`:**
+    - crea un evento y una campaña con fecha y sede, y entra a su flyer;
+    - genera con el redactor falso, y la v1 entra en uso;
+    - cambia de formato y descarga el PNG, esperando a que acabe y sin aviso de error;
+    - comprueba el historial, la zona de la foto y el aviso de fondo apagado.
+
+    Añadido a `config.yaml` y al README.
+  - **Arreglo en `e2e/maestro/comun/entrar.yaml`:** el toque opcional `.*Entrar.*` caía en el título «Entrar al panel», y ningún flujo pasaba del login. Ahora casa solo con el texto del botón.
+  - **Corrida de la suite**, con la consola en el puerto 4300 contra el backend de siempre (un momento en `launch.json`, que quedó como estaba):
+    - pasan 00, 01, 02, 03, 04 y el 07 nuevo (1 min 6 s);
+    - **falla el 05** («Plantilla en un paso del flujo»): tras «Guardar» no aparece «Cambios guardados.». Falla igual corrido solo, y esta rama no tocó eventos ni plantillas: es un fallo previo, ajeno al flyer, y queda propuesto aparte.
+
+    En la base local, el flyer de la campaña del 07 quedó con la descarga registrada.
+  - **Pruebas:** la consola pasa 708.
 - [ ] T047 [P] Documentación: una sección «Flyer» en `J/campanas/README.md`, y la entrada de esta sesión en `agent-service/docs/bitacora.md`, que la constitución exige al cerrar cada sesión de agent-service. *(La entrada de la bitácora ya se añadió con T021–T023, el 06/10: falta el README.)*
 - [ ] T048 [P] Enmienda PATCH de `.specify/memory/constitution.md`, en un PR aparte: Java 25 en vez de 21, y el reparto del equipo del 01/10 (R13).
 - [ ] T049 Correr `./mvnw verify`, `npm --prefix crm-ui test` y `cd agent-service && uv run pytest`: los tres en verde.

@@ -383,7 +383,14 @@ import {
     :host {
       max-width: 72rem;
     }
+    /* Un área de 44 × 44 px: el «‹» solo medía 24 de alto (40+, T046). */
     .volver {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 2.75rem;
+      min-height: 2.75rem;
+      border-radius: var(--r-sm);
       color: var(--texto-sec);
       text-decoration: none;
       font-size: 1.5rem;

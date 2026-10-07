@@ -20,6 +20,7 @@ Las capturas (las de `takeScreenshot` y las de cada fallo) quedan en `capturas/<
 | 03-flujo-de-mensajes | tres fases, «El evento» = «Fecha y hora de cada campaña» (sin «a las»), vista previa del recordatorio, «+ Recordatorio» y guardar |
 | 04-plantillas | preset Recordatorio → «Enviada a Meta…» → Aprobada; con RECHAZAR → Rechazada con motivo; `{{1}}` al inicio → error del cliente |
 | 05-plantilla-en-paso | elegir una plantilla aprobada en el paso Recordatorio, guardar y verla elegida al volver |
+| 07-flyer | campaña con fecha y sede → flyer: generar con el redactor falso (la v1 entra en uso), cambiar de formato, descargar el PNG sin aviso de error, el historial, la zona de la foto y el fondo apagado (specs/003, T046) |
 
 ## Datos
 
@@ -49,4 +50,5 @@ Todas las rutas piden la clave (`/login`). En el perfil dev el Spring no comprue
 - `inputText` escribe donde cayó el clic y `eraseText` solo borra hacia atrás; `pressKey` web solo
   admite Enter y Backspace. Para reemplazar un valor se toca el rótulo (cursor al final) y se borra.
 - No puede elegir ficheros: la subida del HTML de la landing no se prueba, solo que el campo existe.
+  Tampoco la foto del flyer (07): se comprueba la zona de subida.
 - 06-navegacion-movil no se escribió: `maestro test --screen-size` existe pero no se llegó a probar (el backend se paró antes).
