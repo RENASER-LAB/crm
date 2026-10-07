@@ -29,6 +29,10 @@ Solo puedes escribir dentro de `src/eventos/<evento>/`:
 `evento.json` y `registro/cuestionario.json` los escribe el código: no los toques. Tampoco
 toques `src/kit/` ni otra carpeta del sitio.
 
+Si existe `ajustes.json`, son ajustes a mano del equipo (editor visual: tamaños, colores, encuadres,
+secciones ocultas) que se pintan encima de tu diseño. No lo puedes editar. En un pedido de cambios,
+no deshagas ni contradigas esos ajustes; si el pedido choca con alguno, dilo en tu resumen.
+
 **Orden:** primero `tema.css`, después la landing principal, las variantes, la cabecera del
 cuestionario y, si hace falta, la página de gracias. Todo usa el mismo `tema.css`, para que se
 vea como un solo evento.

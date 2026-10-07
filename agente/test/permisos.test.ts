@@ -17,6 +17,12 @@ describe('permisos del agente', () => {
     expect(ok('Write', { file_path: 'src/eventos/alquimia-nov/evento.json' })).toBe('deny');
     expect(ok('Edit', { file_path: 'src/eventos/alquimia-nov/registro/cuestionario.json' })).toBe('deny');
   });
+  it('no deja tocar los ajustes a mano del editor visual', () => {
+    expect(ok('Write', { file_path: 'src/eventos/alquimia-nov/ajustes.json' })).toBe('deny');
+    expect(ok('Edit', { file_path: '/repo/sitio/src/eventos/alquimia-nov/ajustes.json' })).toBe('deny');
+    // Otro ajustes.json más adentro no es el del editor.
+    expect(ok('Write', { file_path: 'src/eventos/alquimia-nov/datos/ajustes.json' })).toBe('allow');
+  });
   it('lee dentro del repositorio, sin .env', () => {
     expect(ok('Read', { file_path: '/repo/marca/referencias/x/mosaico-1.jpg' })).toBe('allow');
     expect(ok('Read', { file_path: '../contratos/KIT.md' })).toBe('allow');

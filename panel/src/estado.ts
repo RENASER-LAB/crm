@@ -20,6 +20,9 @@ export const TEXTO_ETAPA: Record<EtapaPanel, string> = {
   fallo: 'Algo falló',
   interrumpido: 'Se interrumpió',
 };
+/** Nombre de cada página para el panel. */
+export const NOMBRE_PAGINA = (v: string) => v === 'landing' ? 'Landing' : v === 'registro' ? 'Cuestionario' : v === 'gracias' ? 'Gracias' : v.charAt(0).toUpperCase() + v.slice(1);
+
 export const ETAPAS_EN_CURSO: Etapa[] = ['validando', 'medios', 'referencias', 'disenando', 'revisando', 'exportando'];
 
 export interface EstadoEvento {

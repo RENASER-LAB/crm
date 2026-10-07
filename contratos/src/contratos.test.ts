@@ -100,3 +100,34 @@ describe('utilidades', () => {
     expect(telefonoE164('987 654 321')).toBe('51987654321');
   });
 });
+
+describe('ajustes del editor', () => {
+  it('pinta CSS por página y dispositivo, con el tema para todas', async () => {
+    const { Ajustes, ajustesCss } = await import('./index.ts');
+    const a = Ajustes.parse({
+      tema: { '--rn-primario': '#ff6a00' },
+      reglas: [
+        { id: 'a1', pagina: 'landing', selector: '[data-seccion="portada"] .titulo', propiedades: { 'font-size': '64px' } },
+        { id: 'a2', pagina: 'landing', dispositivo: 'escritorio', selector: '[data-seccion="portada"] .titulo', propiedades: { 'font-size': '120px', color: '#fff' } },
+        { id: 'a3', pagina: 'corta', dispositivo: 'celular', selector: '[data-seccion="metodo"]', propiedades: { display: 'none' } },
+      ],
+    });
+    const css = ajustesCss(a, 'landing');
+    expect(css).toContain(':root:root{--rn-primario:#ff6a00}');
+    expect(css).toContain('[data-seccion="portada"] .titulo{font-size:64px !important}');
+    expect(css).toContain('@media (min-width: 900px){');
+    expect(css).not.toContain('metodo');
+    expect(ajustesCss(a, 'corta')).toContain('@media (max-width: 899.98px){\n[data-seccion="metodo"]{display:none !important}');
+  });
+
+  it('no deja meter CSS peligroso ni propiedades fuera de la lista', async () => {
+    const { Ajustes } = await import('./index.ts');
+    const base = { id: 'x', pagina: 'landing', selector: '.a' };
+    expect(Ajustes.safeParse({ reglas: [{ ...base, propiedades: { 'background-color': 'url(https://x.y/a.png)' } }] }).success).toBe(false);
+    expect(Ajustes.safeParse({ reglas: [{ ...base, propiedades: { color: 'red;}body{display:none' } }] }).success).toBe(false);
+    expect(Ajustes.safeParse({ reglas: [{ ...base, propiedades: { position: 'fixed' } }] }).success).toBe(false);
+    expect(Ajustes.safeParse({ reglas: [{ ...base, selector: '.a{}</style>', propiedades: { color: 'red' } }] }).success).toBe(false);
+    expect(Ajustes.safeParse({ reglas: [{ ...base, propiedades: {} }] }).success).toBe(false);
+    expect(Ajustes.safeParse({ tema: { 'rn-primario': 'red' } }).success).toBe(false);
+  });
+});

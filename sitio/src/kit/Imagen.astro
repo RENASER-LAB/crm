@@ -1,5 +1,6 @@
 ---
 // Imagen optimizada de medios/ (evento) o marca/fotos/. El alt es obligatorio ("" si es decorativa).
+// data-rn-medio lleva el src tal cual para que el editor visual sepa qué foto cambiar (exportar lo quita).
 import { Image } from 'astro:assets';
 import { contexto } from '../lib/contexto';
 
@@ -12,4 +13,4 @@ const anchos = (widths ?? [480, 800, 1200, 1600]).filter(w => w <= m.width);
 if (!anchos.length) anchos.push(m.width);
 ---
 <Image src={m} alt={alt} widths={anchos} sizes={sizes ?? '(max-width: 768px) 100vw, 768px'} loading={loading} decoding="async"
-  fetchpriority={fetchpriority} format="webp" quality={78} class={Astro.props.class} />
+  fetchpriority={fetchpriority} format="webp" quality={78} class={Astro.props.class} data-rn-medio={src} />

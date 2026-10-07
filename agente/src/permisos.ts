@@ -2,7 +2,7 @@
  * Qué puede hacer el agente diseñador. Función pura: la usa `canUseTool` y se prueba sola.
  *
  * - Escribir y editar: solo dentro de sitio/src/eventos/<id>/, salvo evento.json y cuestionario.json
- *   (esos los escribe el código a partir del brief).
+ *   (esos los escribe el código a partir del brief) y ajustes.json (lo escribe el editor visual del panel).
  * - Leer y buscar: dentro del repositorio, salvo secretos (.env) y node_modules.
  * - Bash: solo `npm run exportar|revisar|capturar -- <id>` y los scripts locales de la skill de diseño.
  * - Todo lo demás (web, subagentes, otras herramientas) se niega con un motivo.
@@ -61,6 +61,8 @@ function decidirSinRegistro(herramienta: string, input: Record<string, unknown>,
     const base = path.basename(abs);
     if (base === 'evento.json' || base === 'cuestionario.json')
       return negar(`${base} lo escribe el código a partir del brief: los datos del evento no se tocan.`);
+    if (path.relative(carpetaEvento, abs) === 'ajustes.json')
+      return negar('ajustes.json son los ajustes a mano del equipo (editor visual): no se tocan. Si un pedido los contradice, dilo en tu resumen.');
     return permitir(input);
   }
 

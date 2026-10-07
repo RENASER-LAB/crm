@@ -1,6 +1,6 @@
 // Carga y valida los datos del evento que se está compilando. Si algo no valida, el build se
 // detiene con un mensaje en español que dice qué archivo y qué campo arreglar.
-import { Cuestionario, Evento, Marca, cuestionarioCorto, validarContraMarca } from '@rn/contratos';
+import { Ajustes, Cuestionario, Evento, Marca, ajustesVacios, cuestionarioCorto, validarContraMarca } from '@rn/contratos';
 import eventoCrudo from '@evento/evento.json';
 import marcaCruda from '@marca/marca.json';
 
@@ -26,6 +26,16 @@ function validar<T>(esquema: Esquema<T>, datos: unknown, archivo: string): T {
 }
 
 const cuestionarios = import.meta.glob('@evento/registro/cuestionario.json', { eager: true, import: 'default' });
+const ajustesCrudos = import.meta.glob('@evento/ajustes.json', { eager: true, import: 'default' });
+
+let ajustes: Ajustes | null = null;
+/** Ajustes manuales del editor visual (ajustes.json del evento); vacíos si no hay. */
+export function cargarAjustes(): Ajustes {
+  if (ajustes) return ajustes;
+  const crudo = Object.values(ajustesCrudos)[0];
+  ajustes = crudo === undefined ? ajustesVacios() : validar(Ajustes as unknown as Esquema<Ajustes>, crudo, `src/eventos/${__RN_EVENTO__}/ajustes.json`);
+  return ajustes;
+}
 
 let cache: { evento: Evento; marca: Marca; cuestionario: Cuestionario } | null = null;
 

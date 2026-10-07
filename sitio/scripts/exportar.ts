@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statS
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { zipSync } from 'fflate';
-import { leerArgumentos, normalizarBase, salir } from './argumentos.ts';
+import { leerArgumentos, normalizarBase, quitarMarcas, salir } from './argumentos.ts';
 
 const sitio = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { posicionales, opciones } = leerArgumentos();
@@ -43,6 +43,13 @@ cpSync(dist, destino, { recursive: true });
 const archivos: string[] = [];
 const recorrer = (dir: string) => { for (const n of readdirSync(dir)) { const p = path.join(dir, n); statSync(p).isDirectory() ? recorrer(p) : archivos.push(p); } };
 recorrer(destino);
+
+// Las marcas del editor visual (data-rn-src, data-rn-medio) solo sirven en dist/: la salida va limpia.
+for (const a of archivos.filter(a => a.endsWith('.html'))) {
+  const html = readFileSync(a, 'utf8');
+  const limpio = quitarMarcas(html);
+  if (limpio !== html) writeFileSync(a, limpio);
+}
 
 // Astro copia a _astro/ los originales de las imágenes aunque las páginas solo usen sus versiones
 // optimizadas (una foto de cámara pesa 15 MB). Se borra de _astro/ todo lo que ningún HTML, CSS o JS

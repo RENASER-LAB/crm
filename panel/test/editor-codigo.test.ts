@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import { aplicarCambios, MENSAJES, patron } from '../src/editor/codigo.ts';
+
+const portada = `---
+import Imagen from '../../../kit/Imagen.astro';
+import BotonRegistro from '../../../kit/BotonRegistro.astro';
+const golpes = [
+  { titulo: 'Cambias de estrategia', detalle: "De curso, de socio" },
+  { titulo: 'Trabajas más horas', detalle: \`Y te exiges más\` },
+];
+---
+<section data-seccion="portada">
+  <h1 class="titulo">
+    Crea tu
+    reino
+  </h1>
+  <p class="bajada">Tu negocio &amp; tu vida responden a la misma persona.</p>
+  <Imagen src="kelin-ia-estudio-1.png" alt="Retrato de Kelin" />
+  <BotonRegistro class="rn-boton">Reservar mi lugar</BotonRegistro>
+  <img src="x.png" alt="Reservar mi lugar" />
+  <style>.titulo { content: 'Crea tu reino' }</style>
+  <ol>{golpes.map(g => <li><span>{g.titulo}</span><span>{g.detalle}</span></li>)}</ol>
+</section>`;
+const reserva = `<section data-seccion="reserva">
+  <h2>Reservar mi lugar</h2>
+  <Encabezado titulo="Lo que vas a construir" />
+  <BotonRegistro>Reservar mi lugar</BotonRegistro>
+</section>`;
+const textos = `export const frases = ['Ningún reino crece más que quien lo dirige.'];\n`;
+
+const archivos = () => new Map([
+  ['secciones/Portada.astro', portada],
+  ['secciones/Reserva.astro', reserva],
+  ['textos.ts', textos],
+]);
+const medios = new Set(['kelin-ia-estudio-1.png', 'kelin-ia-estudio-4.png', 'marca/fotos/kelin/2-1-.png']);
+const texto = (antes: string, despues: string, extra = {}) => aplicarCambios(archivos(), [{ antes, despues, ...extra }], [], medios);
+
+describe('cambiar textos en el código del evento', () => {
+  it('en la plantilla, aunque el código tenga saltos de línea y entidades', async () => {
+    let r = await texto('Crea tu reino', 'Construye tu reino');
+    expect(r.errores).toEqual([]);
+    const p = r.archivos.get('secciones/Portada.astro')!;
+    expect(p).toContain('<h1 class="titulo">\n    Construye tu reino\n  </h1>');
+    // El CSS de <style> no es texto de la página: no se toca.
+    expect(p).toContain("content: 'Crea tu reino'");
+    r = await texto('Tu negocio & tu vida responden a la misma persona.', 'Tu negocio y tu vida {son} <uno>.');
+    expect(r.archivos.get('secciones/Portada.astro')).toContain('<p class="bajada">Tu negocio y tu vida &#123;son&#125; &lt;uno&gt;.</p>');
+  });
+
+  it('en un string del frontmatter, con su comilla escapada', async () => {
+    let r = await texto('Cambias de estrategia', "Cambias de 'plan'");
+    expect(r.archivos.get('secciones/Portada.astro')).toContain("titulo: 'Cambias de \\'plan\\''");
+    r = await texto('De curso, de socio', 'De "curso"');
+    expect(r.archivos.get('secciones/Portada.astro')).toContain('detalle: "De \\"curso\\""');
+    r = await texto('Y te exiges más', 'Te exiges ${más}');
+    expect(r.archivos.get('secciones/Portada.astro')).toContain('detalle: `Te exiges \\${más}`');
+    r = await texto('Ningún reino crece más que quien lo dirige.', 'Ningún reino crece más que tú.');
+    expect(r.archivos.get('textos.ts')).toBe("export const frases = ['Ningún reino crece más que tú.'];\n");
+  });
+
+  it('en el atributo de un componente; si trae su comilla, pasa a expresión', async () => {
+    let r = await texto('Lo que vas a construir', 'Lo que vas a crear');
+    expect(r.archivos.get('secciones/Reserva.astro')).toContain('<Encabezado titulo="Lo que vas a crear" />');
+    r = await texto('Lo que vas a construir', 'Lo que "tú" vas a crear');
+    expect(r.archivos.get('secciones/Reserva.astro')).toContain('<Encabezado titulo={"Lo que \\"tú\\" vas a crear"} />');
+  });
+
+  it('si aparece varias veces pregunta; con todas: true cambia todas (pero no el alt de una etiqueta HTML)', async () => {
+    let r = await texto('Reservar mi lugar', 'Quiero mi lugar');
+    expect(r.ambiguos).toEqual([{ indice: 0, tipo: 'texto', ocurrencias: 3 }]);
+    expect(r.archivos.size).toBe(0);
+    r = await texto('Reservar mi lugar', 'Quiero mi lugar', { todas: true });
+    expect(r.archivos.get('secciones/Reserva.astro')).toBe(reserva.replaceAll('Reservar mi lugar', 'Quiero mi lugar'));
+    expect(r.archivos.get('secciones/Portada.astro')).toContain('<BotonRegistro class="rn-boton">Quiero mi lugar</BotonRegistro>');
+    expect(r.archivos.get('secciones/Portada.astro')).toContain('alt="Reservar mi lugar"');
+  });
+
+  it('la pista del elemento elige la ocurrencia de su archivo o de su elemento', async () => {
+    // El <h2> de Reserva.astro (línea 2, columna 3): su archivo lo tiene dos veces, pero solo una dentro del elemento.
+    const r = await texto('Reservar mi lugar', 'Separa tu lugar', { pista: 'secciones/Reserva.astro:2:3' });
+    expect(r.ambiguos).toEqual([]);
+    expect(r.archivos.get('secciones/Reserva.astro')).toContain('<h2>Separa tu lugar</h2>\n  <Encabezado titulo="Lo que vas a construir" />\n  <BotonRegistro>Reservar mi lugar</BotonRegistro>');
+    // Una pista del kit (fuera del evento) no ayuda.
+    expect((await texto('Reservar mi lugar', 'X', { pista: '../../kit/BotonRegistro.astro:3:1' })).ambiguos).toHaveLength(1);
+  });
+
+  it('explica cuando no se puede: no está, vacío, demasiado largo', async () => {
+    expect((await texto('Sábado 14 de noviembre', 'Domingo')).errores).toEqual([{ indice: 0, tipo: 'texto', mensaje: MENSAJES.noEsta }]);
+    expect((await texto('Crea tu reino', '   ')).errores[0].mensaje).toBe(MENSAJES.vacio);
+    expect((await texto('Crea tu reino', 'x'.repeat(2001))).errores[0].mensaje).toBe(MENSAJES.largo);
+    // Todo o nada: con un error, no se escribe ninguno de los otros cambios.
+    const r = await aplicarCambios(archivos(), [{ antes: 'Crea tu reino', despues: 'Otro' }, { antes: 'No existe', despues: 'X' }], [], medios);
+    expect(r.archivos.size).toBe(0);
+    expect(r.errores).toEqual([{ indice: 1, tipo: 'texto', mensaje: MENSAJES.noEsta }]);
+  });
+
+  it('dos ediciones seguidas del mismo texto valen como una; saltos de línea se vuelven espacios', async () => {
+    const r = await aplicarCambios(archivos(), [{ antes: 'Crea tu reino', despues: 'Uno' }, { antes: 'Uno', despues: 'Dos\nlíneas' }], [], medios);
+    expect(r.errores).toEqual([]);
+    expect(r.archivos.get('secciones/Portada.astro')).toContain('Dos líneas');
+  });
+
+  it('el patrón ignora espacios y entidades', () => {
+    const re = new RegExp(patron("Tu negocio & l'amour"));
+    expect(re.test("Tu   negocio\n &amp; l\\'amour")).toBe(true);
+    expect(re.test('Tu negocio &nbsp;&amp; l&#39;amour')).toBe(true);
+  });
+});
+
+describe('cambiar fotos', () => {
+  it('cambia el src del <Imagen> por una del evento o de la marca', async () => {
+    let r = await aplicarCambios(archivos(), [], [{ antes: 'kelin-ia-estudio-1.png', despues: 'kelin-ia-estudio-4.png' }], medios);
+    expect(r.archivos.get('secciones/Portada.astro')).toContain('<Imagen src="kelin-ia-estudio-4.png" alt="Retrato de Kelin" />');
+    r = await aplicarCambios(archivos(), [], [{ antes: 'kelin-ia-estudio-1.png', despues: 'marca/fotos/kelin/2-1-.png' }], medios);
+    expect(r.archivos.get('secciones/Portada.astro')).toContain('<Imagen src="marca/fotos/kelin/2-1-.png"');
+  });
+
+  it('no acepta fotos que no existen ni fotos que no están en el código', async () => {
+    let r = await aplicarCambios(archivos(), [], [{ antes: 'kelin-ia-estudio-1.png', despues: 'otra.png' }], medios);
+    expect(r.errores).toEqual([{ indice: 0, tipo: 'foto', mensaje: MENSAJES.fotoNoExiste('otra.png') }]);
+    r = await aplicarCambios(archivos(), [], [{ antes: '../../etc/passwd', despues: 'kelin-ia-estudio-4.png' }], medios);
+    expect(r.errores[0].mensaje).toBe(MENSAJES.fotoNoEsta);
+    r = await aplicarCambios(archivos(), [], [{ antes: 'x.png', despues: 'kelin-ia-estudio-4.png' }], medios);
+    expect(r.errores[0].mensaje).toBe(MENSAJES.fotoNoEsta);
+  });
+});

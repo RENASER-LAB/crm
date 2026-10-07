@@ -5,3 +5,4 @@ export * from './evento.ts';
 export * from './registro.ts';
 export * from './brief.ts';
 export * from './generar.ts';
+export * from './ajustes.ts';

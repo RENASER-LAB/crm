@@ -147,6 +147,22 @@ una vez, guarda el envío en `localStorage` (`rn-pendientes`) y deja seguir. El 
 - Los de la marca van en `marca/fotos/<ponente>/`.
 - `Imagen` y `rn.medio()` resuelven primero el evento y después la marca.
 
+## Editor visual (fase 4)
+
+- **`data-rn-src="<archivo>:<línea>:<columna>"`:** el plugin `sitio/plugins/anotar-fuente.mjs` lo
+  agrega a cada elemento HTML de los `.astro` del evento. La ruta es relativa a
+  `src/eventos/<id>/` y la columna se cuenta en unidades de string de JS.
+- **`data-rn-medio="<src>"`:** lo pone `Imagen` en el `<img>`, con el `src` tal cual se escribió.
+- **Dónde quedan las marcas:** las dos solo están en `sitio/dist/<id>/`, que es de donde lee el
+  editor. `exportar` las quita de `salida/` y del zip.
+- **`src/eventos/<id>/ajustes.json`:** ajustes a mano (`Ajustes` en `contratos/src/ajustes.ts`):
+  - `tema` son variables de `:root` para todas las páginas;
+  - `reglas` son CSS por página y por dispositivo (celular hasta 899.98 px, escritorio desde 900 px).
+  - Solo lo escribe el panel. El agente no puede tocarlo.
+  - Si no valida, el build se detiene.
+- **`<style id="rn-ajustes">`:** `Base` pinta ahí `ajustesCss(ajustes, pagina)`, al final del
+  `<head>`. Va sin capa y con `!important`, para quedar encima del tema y de las secciones.
+
 ## Quién toca qué (trabajo en paralelo)
 
 | Carpeta | Dueño |

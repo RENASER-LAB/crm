@@ -29,7 +29,7 @@ export function vInicio() {
     ${estado(e)}
     ${enCurso(e) ? `<div class="barra"><b style="width:${e.avance}%"></b></div><div class="row"><button class="btn" data-a="ver-progreso" data-id="${esc(e.trabajo_id)}" data-ev="${esc(e.evento)}">Ver progreso</button></div>` : ''}
     ${!enCurso(e) && e.etapa !== 'listo' ? `<p class="small muted">${esc(e.mensaje)}</p><div class="row"><button class="btn" data-a="reintentar" data-id="${esc(e.evento)}">Intentar de nuevo</button></div>` : ''}
-    ${e.version && !enCurso(e) ? `<div class="row"><button class="btn" data-a="ver" data-id="${esc(e.evento)}">Ver páginas</button><a class="btn" href="/api/eventos/${esc(e.evento)}/descargar" download>${ICO.bajar}Descargar</a></div>` : ''}
+    ${e.version && !enCurso(e) ? `<div class="row"><button class="btn" data-a="ver" data-id="${esc(e.evento)}">Ver páginas</button><button class="btn" data-a="diseno-ev" data-id="${esc(e.evento)}">${ICO.pincel}Editar diseño</button><a class="btn" href="/api/eventos/${esc(e.evento)}/descargar" download>${ICO.bajar}Descargar</a></div>` : ''}
     ${S.menu === e.evento ? menu(e) : ''}
   </article>`;
   return `<div class="wrap">
@@ -84,6 +84,7 @@ export function vResultado() {
     </div>
     <div style="display:grid;gap:12px;align-content:start;min-width:0">
       <a class="btn btn-primary btn-big" href="/api/eventos/${esc(d.evento)}/descargar" download>${ICO.bajar}Descargar HTML (.zip)</a>
+      ${d.version && !trabajando ? `<button class="btn" data-a="diseno-ev" data-id="${esc(d.evento)}">${ICO.pincel}Editar diseño a mano</button><p class="small muted" style="margin-top:-6px">Textos, tamaños, colores y fotos, sin gastar IA.</p>` : ''}
       <div class="row"><button class="btn" style="flex:1" data-a="cambios" ${trabajando ? 'disabled' : ''}>Pedir cambios</button><a class="btn" style="flex:1" href="${esc(src)}" target="_blank" rel="noopener">${ICO.abrir}Pantalla completa</a></div>
       ${trabajando ? `<div class="card"><p><strong>Aplicando tus cambios…</strong></p><p class="small muted">${esc(d.mensaje)}</p><div class="barra"><b style="width:${d.avance}%"></b></div></div>` : ''}
       ${S.cambios && !trabajando ? `<div class="card"><h3>¿Qué quieres cambiar?</h3>

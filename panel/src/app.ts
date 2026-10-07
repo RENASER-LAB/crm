@@ -8,7 +8,7 @@ import fastifyMultipart from '@fastify/multipart';
 import Anthropic from '@anthropic-ai/sdk';
 import { Brief, Cuestionario, Marca, finDeSesion, inicioDeSesion, type Generar } from '@rn/contratos';
 import { rutasDesde, RAIZ_REPO, esSlug, esIdSeguro, existe, leerJSON, escribirJSON, nombreSeguro, dentroDe, type Rutas } from './rutas.ts';
-import { ETAPAS_EN_CURSO, TERMINADAS, TEXTO_ETAPA, leerEstado, listarEventos, marcarInterrumpidos, type EstadoEvento } from './estado.ts';
+import { ETAPAS_EN_CURSO, NOMBRE_PAGINA, TERMINADAS, TEXTO_ETAPA, leerEstado, listarEventos, marcarInterrumpidos, type EstadoEvento } from './estado.ts';
 import { Cola } from './cola.ts';
 import { obtenerGenerador } from './generador.ts';
 import { exportadorReal, type Exportar } from './exportar.ts';
@@ -16,6 +16,7 @@ import { DatosPanel, armarBrief, datosDesdeBrief, idLibre, mensajesZod, type Arc
 import { crearFotos, proponerCuestionario, type ClienteClaude } from './ia.ts';
 import { ErrorPanel } from './errores.ts';
 import { comprimir } from './zip.ts';
+import { rutasEditor } from './editor/rutas.ts';
 
 export interface OpcionesApp {
   raiz?: string;
@@ -29,7 +30,6 @@ export interface OpcionesApp {
 }
 
 const PUBLICO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'public');
-const NOMBRE_PAGINA = (v: string) => v === 'landing' ? 'Landing' : v === 'registro' ? 'Cuestionario' : v === 'gracias' ? 'Gracias' : v.charAt(0).toUpperCase() + v.slice(1);
 
 export async function crearApp(op: OpcionesApp = {}) {
   const r: Rutas = rutasDesde(op.raiz ?? RAIZ_REPO);
@@ -285,6 +285,9 @@ export async function crearApp(op: OpcionesApp = {}) {
     await escribirJSON(r.marca, m);
     return { marca: m };
   });
+
+  /* ---------- Editor visual (fase 4) ---------- */
+  rutasEditor(app, { r, cola, exportar });
 
   /* ---------- Páginas generadas ----------
    * Se exportan con base "/", así que sus recursos piden "/_astro/…". La primera visita a

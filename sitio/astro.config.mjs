@@ -2,6 +2,7 @@
 // Un build = un evento. EVENTO elige la carpeta de src/eventos/; RN_BASE es la ruta donde se va a servir.
 import { defineConfig } from 'astro/config';
 import tailwindcss from '@tailwindcss/vite';
+import { anotarFuente } from './plugins/anotar-fuente.mjs';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -24,7 +25,8 @@ export default defineConfig({
   outDir: process.env.RN_OUT || path.join(raiz, 'dist', EVENTO),
   devToolbar: { enabled: false },
   vite: {
-    plugins: [tailwindcss()],
+    // anotarFuente: marcas data-rn-src para el editor visual (exportar las quita de la salida).
+    plugins: [anotarFuente({ carpeta }), tailwindcss()],
     resolve: {
       alias: {
         '@evento': carpeta,

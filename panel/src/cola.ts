@@ -17,7 +17,15 @@ export class Cola {
 
   constructor(private r: Rutas, private generar: () => Promise<Generar>, private exportar: Exportar, private log: (m: string) => void = console.log) {}
 
-  ocupado(evento: string) { return this.enCurso?.evento === evento || this.pendientes.some(p => p.evento === evento); }
+  /** Eventos que el editor visual está guardando: mientras tanto no se encola nada para ellos. */
+  private bloqueos = new Set<string>();
+  ocupado(evento: string) { return this.bloqueos.has(evento) || this.enCurso?.evento === evento || this.pendientes.some(p => p.evento === evento); }
+  /** Corre `fn` con el evento bloqueado. Devuelve null si ya estaba ocupado. */
+  async conBloqueo<T>(evento: string, fn: () => Promise<T>): Promise<T | null> {
+    if (this.ocupado(evento)) return null;
+    this.bloqueos.add(evento);
+    try { return await fn(); } finally { this.bloqueos.delete(evento); }
+  }
 
   async encolar(evento: string, tipo: 'crear' | 'cambios', brief: Brief, opciones: OpcionesGenerar = {}): Promise<string> {
     const trabajo_id = `t-${Date.now().toString(36)}-${randomUUID().slice(0, 6)}`;

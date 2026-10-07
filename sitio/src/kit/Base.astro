@@ -3,7 +3,9 @@
 import '../styles/global.css';
 import './marca.css';
 import { getImage } from 'astro:assets';
+import { ajustesCss } from '@rn/contratos';
 import { contexto } from '../lib/contexto';
+import { cargarAjustes } from '../lib/carga';
 import { finDelEvento, scriptEstado } from '../lib/estado';
 import Seguimiento from './Seguimiento.astro';
 import Pie from './Pie.astro';
@@ -17,6 +19,9 @@ const { evento, pagina } = rn;
 const nombres: Record<string, string> = { registro: 'Regístrate', gracias: 'Gracias', privacidad: 'Política de privacidad' };
 const titulo = Astro.props.titulo ?? (nombres[pagina] ? `${nombres[pagina]} · ${evento.campana}` : evento.seo.titulo);
 const descripcion = Astro.props.descripcion ?? evento.seo.descripcion;
+
+// Ajustes del editor visual: van al final del head, encima del tema y de las secciones.
+const cssAjustes = ajustesCss(cargarAjustes(), pagina);
 
 let ogImagen: string | null = null;
 if (evento.seo.imagen) {
@@ -46,6 +51,7 @@ if (evento.seo.imagen) {
     {ogImagen && <meta name="twitter:card" content="summary_large_image" />}
     <Seguimiento />
     <slot name="head" />
+    {cssAjustes && <style is:inline id="rn-ajustes" set:html={cssAjustes}></style>}
   </head>
   <body>
     <slot />

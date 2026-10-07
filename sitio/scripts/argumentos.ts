@@ -22,3 +22,6 @@ export function normalizarBase(b: string | true | undefined): string {
 }
 
 export const salir = (mensaje: string): never => { console.error(`\n✗ ${mensaje}\n`); process.exit(1); };
+
+/** Quita del HTML las marcas del editor visual (data-rn-src, data-rn-medio). Astro siempre las escribe entre comillas dobles. */
+export const quitarMarcas = (html: string) => html.replace(/\sdata-rn-(?:src|medio)="[^"]*"/g, '');

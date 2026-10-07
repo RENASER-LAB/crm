@@ -5,8 +5,9 @@ import * as asistente from './asistente.js';
 import * as eventos from './eventos.js';
 import * as editor from './editor.js';
 import * as marca from './marca.js';
+import * as diseno from './editor-visual/index.js';
 
-const VISTAS = { inicio: eventos.vInicio, asistente: asistente.vAsistente, progreso: eventos.vProgreso, resultado: eventos.vResultado, editor: editor.vEditor, marca: marca.vMarca };
+const VISTAS = { inicio: eventos.vInicio, asistente: asistente.vAsistente, progreso: eventos.vProgreso, resultado: eventos.vResultado, editor: editor.vEditor, marca: marca.vMarca, diseno: diseno.vDiseno };
 
 function render(arriba) {
   document.body.dataset.vista = S.vista;
@@ -14,6 +15,9 @@ function render(arriba) {
   if (arriba) window.scrollTo(0, 0);
 }
 function ir(vista, extra = {}) {
+  // Salir del editor visual con cambios sin guardar: primero se pregunta.
+  if (S.vista === 'diseno' && vista !== 'diseno' && diseno.hayCambios()) { diseno.confirmarSalida().then(ok => ok && ir(vista, extra)); return; }
+  if (vista !== 'diseno' && location.hash.startsWith('#/editar/')) history.replaceState(null, '', location.pathname + location.search);
   Object.assign(S, { menu: null, confirmar: false }, extra, { vista });
   render(true);
   if (vista === 'inicio') cargarEventos().then(() => S.vista === 'inicio' && render());
@@ -29,7 +33,13 @@ function seguirTrabajo(trabajo_id, evento) {
   ir('progreso'); void consultarTrabajo();
 }
 function abrirEditor(op) { editor.abrir(op); ir('editor'); }
-const ctx = { render, ir, cargarEventos, recargarDetalle, abrirResultado, seguirTrabajo, abrirEditor };
+/** Editor visual de la página generada: #/editar/<evento>. */
+function abrirDiseno(id) {
+  if (S.vista === 'diseno' && diseno.hayCambios()) return;
+  diseno.abrir(id, ctx); ir('diseno');
+  if (location.hash !== `#/editar/${id}`) history.replaceState(null, '', `#/editar/${id}`);
+}
+const ctx = { render, ir, cargarEventos, recargarDetalle, abrirResultado, seguirTrabajo, abrirEditor, abrirDiseno, ejecutar: (accion, dataset = {}) => ACCIONES[accion]({ dataset }, ctx) };
 
 /** De los datos de "Duplicar" (DatosPanel) al borrador del asistente. */
 function borradorDesde(d) {
@@ -57,6 +67,7 @@ const locales = {
       toast('Copiamos todo menos las fechas.'); ir('asistente', { paso: 1, errores: {} });
     } catch (e) { toast(e.message); }
   },
+  'diseno-ev': el => abrirDiseno(el.dataset.id),
   'editor-ev': async el => {
     try { const r = await api(`/api/eventos/${el.dataset.id}/cuestionario`); abrirEditor({ de: el.dataset.id, cuestionario: r.cuestionario, filtro: r.filtro, volver: 'inicio' }); }
     catch (e) { toast(e.message); }
@@ -115,6 +126,11 @@ setInterval(async () => {
   }
 }, 1500);
 
+window.addEventListener('hashchange', () => {
+  const m = /^#\/editar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(location.hash);
+  if (m && S.config && !(S.vista === 'diseno' && diseno.abierto() === m[1])) abrirDiseno(m[1]);
+});
+
 /* ---------- arranque ---------- */
 (async () => {
   try {
@@ -122,7 +138,8 @@ setInterval(async () => {
     S.config = estado; S.marca = m.marca; S.plantillas = p.plantillas;
     $('#modo').hidden = !estado.simulado;
     completarConMarca(); persistir();
-    S.vista = 'inicio'; render();
+    const editar = /^#\/editar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(location.hash);
+    if (editar) abrirDiseno(editar[1]); else { S.vista = 'inicio'; render(); }
   } catch (e) {
     $('#app').innerHTML = `<div class="wrap"><div class="errores" role="alert"><p><strong>No se pudo abrir el panel.</strong> ${e.message}</p></div><button class="btn" onclick="location.reload()">Intentar de nuevo</button></div>`;
   }
