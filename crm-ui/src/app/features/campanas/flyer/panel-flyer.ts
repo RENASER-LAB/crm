@@ -25,6 +25,7 @@ import { HallazgosFlyer } from './hallazgos-flyer';
 import { HistorialFlyer } from './historial-flyer';
 import { componerVersion, disenoParaPlantilla } from './para-plantilla';
 import { MiniaturasFlyer } from './miniaturas-flyer';
+import { ChatFlyer } from './chat-flyer';
 import { programaRecortado, type FormatoFlyer } from './plantilla';
 import {
   ANGULOS,
@@ -74,6 +75,7 @@ import {
     HallazgosFlyer,
     HistorialFlyer,
     EditorContenido,
+    ChatFlyer,
     MiniaturasFlyer,
     FotoFlyer,
     FondoFlyer,
@@ -315,6 +317,15 @@ import {
             </p>
           }
         </section>
+        <!-- El chat bajo la versión abierta (T066): el cambio nace sobre lo que se ve. -->
+        <app-chat-flyer
+          [campanaId]="campanaId"
+          [version]="m"
+          [archivada]="!!v.archivada"
+          (cambio)="trasChat($event)"
+          (abrir)="abrir($event)"
+          (corregirAMano)="escribir(m)"
+        />
       } @else if ((v.versiones?.length ?? 0) > 0) {
         <p class="card vacio">
           Ninguna versión está en uso: abre una del historial para verla o ponerla en uso.
@@ -794,6 +805,24 @@ export class PanelFlyer {
       this.avisoVersion.set({
         tono: 'aviso',
         texto: `La v${base!.numero} sigue en uso hasta que la v${v.numero} quede sin hallazgos.`,
+      });
+    }
+  }
+
+  /**
+   * Nació una versión desde el chat (T066): se abre y se recarga el flyer. Si reemplazó a la que
+   * estaba en uso, se dice (FR-040).
+   */
+  protected async trasChat(e: { version: VersionFlyer; enUso: boolean }): Promise<void> {
+    const antes = this.vista()?.versionEnUso?.numero;
+    this.mostrar(e.version);
+    await this.recargar();
+    if (e.enUso) {
+      this.avisoVersion.set({
+        tono: 'ok',
+        texto: antes
+          ? `La v${e.version.numero} pasó a estar en uso en lugar de la v${antes}.`
+          : `La v${e.version.numero} está en uso.`,
       });
     }
   }

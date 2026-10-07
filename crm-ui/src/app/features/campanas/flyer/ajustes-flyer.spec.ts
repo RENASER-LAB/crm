@@ -217,15 +217,13 @@ describe('AjustesFlyer', () => {
     rol.dispatchEvent(new Event('input'));
     f.detectChanges();
     boton('Guardar los datos')!.click();
-    http
-      .expectOne(`${BASE}/detalles`)
-      .flush(
-        {
-          detail:
-            'El rol se pinta en la imagen: no puede llevar teléfonos, enlaces, correos, @usuarios ni QR',
-        },
-        { status: 422, statusText: 'No' },
-      );
+    http.expectOne(`${BASE}/detalles`).flush(
+      {
+        detail:
+          'El rol se pinta en la imagen: no puede llevar teléfonos, enlaces, correos, @usuarios ni QR',
+      },
+      { status: 422, statusText: 'No' },
+    );
     await asentar();
     expect(el().querySelector('[role="alert"]')?.textContent).toContain(
       'El rol se pinta en la imagen',

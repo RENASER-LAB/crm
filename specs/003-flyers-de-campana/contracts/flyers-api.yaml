@@ -218,17 +218,8 @@ paths:
                 mensaje: { type: string, minLength: 1, maxLength: 500 }
                 actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; sin él, «consola»' }
       responses:
-        '201':
-          description: El mensaje y la respuesta, y la versión nueva si hubo cambio
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  mensajes: { type: array, items: { $ref: '#/components/schemas/MensajeFlyer' } }
-                  version: { allOf: [{ $ref: '#/components/schemas/VersionFlyer' }], nullable: true }
-                  enUso: { type: boolean, description: La versión nueva quedó en uso }
-        '200': { description: Petición repetida; devuelve lo mismo }
+        '201': { description: El mensaje y la respuesta, y la versión nueva si hubo cambio, content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaChat' } } } }
+        '200': { description: Petición repetida; devuelve lo mismo, content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaChat' } } } }
         '404': { description: No existe la campaña o la versión no es suya }
         '409': { description: Campaña archivada }
         '422': { description: Mensaje vacío o de más de 500 caracteres }
@@ -478,6 +469,13 @@ components:
               diseno: { $ref: '#/components/schemas/Diseno' }
               motivo: { type: string, example: tiempo_agotado }
         titularRepetido: { type: boolean, description: 'Dos de las versiones salieron con el mismo titular, sin contar mayúsculas, tildes ni signos (FR-009)' }
+    RespuestaChat:
+      type: object
+      description: Lo que dejó un mensaje del chat (T065)
+      properties:
+        mensajes: { type: array, items: { $ref: '#/components/schemas/MensajeFlyer' } }
+        version: { allOf: [{ $ref: '#/components/schemas/VersionFlyer' }], nullable: true }
+        enUso: { type: boolean, description: La versión nueva quedó en uso }
     MensajeFlyer:
       type: object
       properties:

@@ -142,6 +142,20 @@ describe('FlyerService', () => {
       `${BASE}/detalles`,
     );
     expect(detalles.req.body).toEqual({ rolPonente: 'Coach', cupos: 30, modalidad: 'PRESENCIAL' });
+
+    // T066: la conversación y un pedido, con su idPeticion.
+    await responder(flyer.chat(C), 'GET', `${BASE}/chat`);
+    const pedido = await responder(
+      flyer.pedirCambio(C, 'v3', 'Más corto', 'Ana Torres', 'p-1'),
+      'POST',
+      `${BASE}/chat`,
+    );
+    expect(pedido.req.body).toEqual({
+      idPeticion: 'p-1',
+      versionId: 'v3',
+      mensaje: 'Más corto',
+      actor: 'Ana Torres',
+    });
   });
 
   it('subir la foto va en multipart con el campo «archivo»; el encuadre, en JSON', async () => {

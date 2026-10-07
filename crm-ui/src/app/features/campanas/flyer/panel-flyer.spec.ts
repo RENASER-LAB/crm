@@ -112,7 +112,11 @@ describe('PanelFlyer', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // El chat bajo la versión abierta carga su conversación al aparecer (T066): vacía, si la prueba no la atendió.
+    http.match(`${BASE}/chat`).forEach((r) => r.flush([]));
+    http.verify();
+  });
 
   async function pintar(respuesta: FlyerVista) {
     f = TestBed.createComponent(PanelFlyer);
@@ -349,6 +353,53 @@ describe('PanelFlyer', () => {
     select.dispatchEvent(new Event('change'));
     f.detectChanges();
     expect(previa()).toContain('claro-velo');
+  });
+
+  it('el chat va bajo la versión abierta; un cambio abre la versión nueva, recarga y avisa si quedó en uso (T066)', async () => {
+    await pintar(vista());
+    http.expectOne(`${BASE}/chat`).flush([]);
+    await asentar();
+    expect(el().querySelector('#t-chat')?.textContent).toContain('Pedir cambios al agente');
+    expect(texto()).toContain('Sobre la v1 · El espejo');
+
+    const campo = el().querySelector<HTMLTextAreaElement>('textarea[name="mensaje"]')!;
+    campo.value = 'Haz el titular más corto';
+    campo.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton('Pedir el cambio')!.click();
+    const V5: VersionFlyer = { ...V1, id: 'v5', numero: 5, desdeChat: true };
+    http
+      .expectOne({ method: 'POST', url: `${BASE}/chat` })
+      .flush({ mensajes: [], version: V5, enUso: true }, { status: 201, statusText: 'Created' });
+    await asentar();
+    http
+      .expectOne(BASE)
+      .flush(vista({ versionEnUso: V5, versiones: [{ id: 'v5' }, { id: 'v1' }] }));
+    await asentar();
+
+    expect(el().querySelector('#t-version')?.textContent).toContain('v5 · El espejo');
+    expect(texto()).toContain('La v5 pasó a estar en uso en lugar de la v1.');
+  });
+
+  it('con el agente caído, «Corregir a mano» abre el editor sobre la versión abierta (T066)', async () => {
+    await pintar(vista());
+    http.expectOne(`${BASE}/chat`).flush([]);
+    await asentar();
+    const campo = el().querySelector<HTMLTextAreaElement>('textarea[name="mensaje"]')!;
+    campo.value = 'Más corto';
+    campo.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton('Pedir el cambio')!.click();
+    http
+      .expectOne(`${BASE}/chat`)
+      .flush({ motivo: 'tiempo_agotado' }, { status: 503, statusText: 'No disponible' });
+    await asentar();
+    boton('Corregir a mano')!.click();
+    f.detectChanges();
+    expect(el().querySelector('#t-editor')).not.toBeNull();
+    expect(el().querySelector<HTMLInputElement>('[name="titular"]')?.value).toBe(
+      'Resuelves lo de todos',
+    );
   });
 
   it('si dos titulares salieron iguales, lo avisa (FR-009)', async () => {

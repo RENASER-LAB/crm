@@ -98,6 +98,22 @@ export function avisoDeTanda(g: {
     : { tono: 'aviso', texto: REPETIDO };
 }
 
+/**
+ * El aviso del chat cuando algo falla (T066). Con un 503 el agente no respondió: el pedido sigue
+ * escrito para reintentar, y se ofrece corregir a mano (FR-042).
+ */
+export function avisoDeChat(e: unknown): Aviso {
+  if (e instanceof HttpErrorResponse && e.status === 503) {
+    const motivo = (e.error as { motivo?: string } | null)?.motivo;
+    return {
+      tono: 'aviso',
+      sinIa: true,
+      texto: `El agente no respondió: ${motivoLegible(motivo)}. Tu pedido sigue escrito: vuelve a intentarlo o corrígelo a mano.`,
+    };
+  }
+  return avisoDeError(e, 'pedir el cambio');
+}
+
 const FALTAS: Record<string, string> = {
   FECHA: 'la fecha',
   HORA_INICIO: 'la hora de inicio',

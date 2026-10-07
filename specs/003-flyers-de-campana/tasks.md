@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 58 de 69**: T001–T046, T055–T065 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 59 de 69**: T001–T046, T055–T066 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1281,7 +1281,7 @@ sección 8 de [quickstart.md](quickstart.md).
     - «Pon la fecha» dio `NO_PERMITIDO` sin versión;
     - el mensaje vacío dio 422;
     - la conversación quedó con sus 4 mensajes en orden.
-- [ ] T066 [US7] `UI/chat-flyer.ts` (`app-chat-flyer`), integrado en `UI/panel-flyer.ts` bajo la versión abierta (R18):
+- [X] T066 [US7] `UI/chat-flyer.ts` (`app-chat-flyer`), integrado en `UI/panel-flyer.ts` bajo la versión abierta (R18):
   - «Sobre la vN · ángulo», la conversación con su hora y «Abrir vN» en las respuestas que crearon una;
   - el campo de hasta 500 caracteres con su contador, y el botón desactivado mientras el agente trabaja;
   - con un 503, el texto se queda con el aviso y «Corregir a mano»;
@@ -1289,6 +1289,32 @@ sección 8 de [quickstart.md](quickstart.md).
   - tras un cambio, la pantalla abre la versión nueva y recarga el flyer.
 
   `FlyerService` gana `chat` y `pedirCambio`. Pruebas en `UI/chat-flyer.spec.ts` y `UI/panel-flyer.spec.ts`. Revisión para 40+ a 390 y a 1280 px. Depende de T065.
+
+  **Hecho el 07/10.** Sin entrevista: venía de R18.
+  - **`FlyerService`** gana `chat` y `pedirCambio`. El contrato daba contenido solo al 201 del `POST .../chat`, y el cliente generado devolvía `void`. Ahora el 201 y el 200 comparten el esquema `RespuestaChat`, en los dos contratos, y el cliente está regenerado.
+  - **`ChatFlyer`** (`app-chat-flyer`) va bajo la tarjeta de la versión abierta:
+    - dice «Sobre la vN · ángulo» y avisa de que las fechas, la sede, la foto y el diseño no se piden ahí;
+    - la conversación de la campaña lleva en cada mensaje quién lo escribió (el nombre de Ajustes, o «consola»), su hora, la versión sobre la que se pidió y «Abrir vN» si creó una;
+    - el campo admite hasta 500 caracteres, con su contador, que se pone en rojo al pasarse. El botón dice «El agente está trabajando…» y queda desactivado mientras tanto;
+    - reintentar el mismo texto repite el `idPeticion`, y escribir otro pide uno nuevo;
+    - con un 503 (`avisoDeChat`), el texto se queda escrito, con el motivo y «Corregir a mano»;
+    - con la campaña archivada solo se lee.
+  - **Tras un cambio**, el panel abre la versión nueva, recarga el flyer y, si reemplazó a la que estaba en uso, lo dice («La v5 pasó a estar en uso en lugar de la v1.»). «Corregir a mano» abre el editor sobre la versión abierta.
+  - **Pruebas:**
+    - `chat-flyer.spec.ts` (6);
+    - 2 casos nuevos en `panel-flyer.spec.ts`: el cambio que abre y avisa, y «Corregir a mano». Las pruebas del panel atienden con una lista vacía la conversación que carga el chat al aparecer;
+    - `flyer.service.spec.ts`, con las dos llamadas.
+
+    La consola pasa 756. De paso se formateó `ajustes-flyer.spec.ts`, que quedó sin Prettier en T061.
+  - **Comprobado en el navegador**, con la campaña de prueba local y el falso:
+    - sobre la v24, «Hazlo más directo» creó y abrió la v26, y el chat pasó a decir «Sobre la v26»;
+    - «Pon la fecha del evento» dio el «no se puede» sin versión.
+
+    Faltaba el espacio entre el nombre y la hora («consola· 7 oct.»), porque Angular quita el que va entre etiquetas. Quedó arreglado.
+  - **Revisión para 40+**, a 390 y 1280 px y en los temas claro y oscuro:
+    - el texto mide 14 px o más y el contraste pasa de 7:1 (el más bajo, la hora en claro, 7,24:1);
+    - los botones miden 44 px a 390 px y 40 px a 1280 px;
+    - no hay desborde.
 - [ ] T067 [US7] Flujo e2e `e2e/maestro/08-flyer-chat.yaml`, con el corrector falso: pedir un cambio y ver la versión nueva, pedir una fecha y ver el «no se puede», y recargar y ver la conversación. Añadirlo a `config.yaml` y al README. Depende de T066.
 
 **Checkpoint**: las siete historias funcionan, cada una por su lado.

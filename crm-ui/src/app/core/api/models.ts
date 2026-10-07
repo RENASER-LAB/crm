@@ -37,6 +37,7 @@ export type { NoDisponible } from './models/no-disponible';
 export type { OpcionMapeo } from './models/opcion-mapeo';
 export type { PlantillaNueva } from './models/plantilla-nueva';
 export type { PlantillaWhatsApp } from './models/plantilla-whats-app';
+export type { RespuestaChat } from './models/respuesta-chat';
 export type { ScanRequest } from './models/scan-request';
 export type { ScanResult } from './models/scan-result';
 export type { VarianteDetalle } from './models/variante-detalle';
