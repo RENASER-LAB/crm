@@ -919,9 +919,11 @@ usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
   - un `idPeticion` por ángulo, derivado con `UUID.nameUUIDFromBytes(idPeticion + ":" + angulo)`, para que repetir devuelva lo que ya existe y solo vuelva a llamar por lo que faltó;
   - la respuesta `Generacion`: las versiones, las fallidas con su motivo y `titularRepetido`, con titulares normalizados sin mayúsculas, tildes ni signos (FR-009). 201, o 200 si no hay nada nuevo, y 503 solo si fallaron las tres;
   - un uso por cada llamada que llegó a la IA (FR-031) y un `FLYER_GENERADO` por versión;
-  - si no hay ninguna en uso, entra la primera sin hallazgos en el orden espejo, recupera y caso (FR-013).
+  - si no hay ninguna en uso, entra la primera sin hallazgos en el orden espejo, recupera y caso (FR-013);
+  - un control «en curso» por campaña, como el de `FondoFlyer`: mientras se generan las tres, otra petición da 409 «ya se está generando» y no llama a la IA (análisis del 07/10, U1);
+  - `CorreccionFlyer` (T040) guarda el diseño: el de su base, o el de su ángulo si se escribe desde cero (FR-038, análisis del 07/10, C1), con casos en `T/campanas/flyer/CorreccionFlyerIT.java`.
 
-  `ConsultaFlyer` añade `diseno` y `desdeChat` a la versión y a su resumen. La ruta y sus esquemas se fusionan en `contracts/openapi-crm.yaml` en el mismo cambio. Casos en `T/campanas/flyer/GeneracionFlyerIT.java` y `T/campanas/flyer/FlyerAdminIT.java`: las tres, una que falla, las tres que fallan, repetir, titular repetido, faltan datos y archivada. Depende de T055.
+  `ConsultaFlyer` añade `diseno` y `desdeChat` a la versión y a su resumen. La ruta y sus esquemas se fusionan en `contracts/openapi-crm.yaml` en el mismo cambio. Casos en `T/campanas/flyer/GeneracionFlyerIT.java` y `T/campanas/flyer/FlyerAdminIT.java`: las tres, una que falla y su reintento con el mismo `idPeticion`, las tres que fallan, repetir, en curso, titular repetido, faltan datos y archivada. Depende de T055.
 - [ ] T057 [US6] Datos del dorado (FR-039, R16): `PUT .../flyer/detalles` con `rolPonente` («Hasta 60 caracteres», sin datos de contacto, la misma comprobación que el ponente), `cupos` («Mayor que 0») y `modalidad`. Null quita el dato. La lógica va en `J/campanas/flyer/aplicacion/AjustesFlyer.java`, y audita `FLYER_DETALLES`. `FlyerVista` los devuelve. La huella de `DatosDelFlyer` incluye ahora el ponente y estos tres datos, para el aviso de datos cambiados. Contrato fusionado en el mismo cambio. Casos en `T/campanas/flyer/FlyerAdminIT.java`: guardar, quitar, contacto en el rol (422), cupos 0 (422), archivada (409) y aviso de datos cambiados. Depende de T055.
 - [ ] T058 [P] [US6] La letra del dorado (R14): **confirmar con el dueño la versión exacta y el tamaño antes de instalar** `@fontsource/playfair-display` (solo el peso 700), cargarla en `crm-ui/angular.json` como las otras y añadirla a `FUENTES` en `UI/exportar-png.ts`, para que el PNG no salga sin ella. Prueba en `UI/exportar-png.spec.ts`.
 - [ ] T059 [US6] Los diseños en `UI/plantilla.ts` (FR-038, R14): `armarFlyer` recibe el `diseno` (`editorial` por defecto, igual que hoy), y `UI/paleta.ts` gana `PALETAS`.
@@ -938,7 +940,7 @@ usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
 - [ ] T060 [US6] La pantalla de las tres (R18):
   - `FlyerService.generar` pasa a `POST .../flyer/generaciones` (`npm run -s api:gen`);
   - en `UI/panel-flyer.ts`, «Generar tres versiones» sin elegir ángulo, con las tres parejas ángulo · diseño a la vista;
-  - los avisos de la que faltó y del titular repetido;
+  - los avisos de la que faltó y del titular repetido. Si faltó alguna, «Reintentar el que faltó», que repite la petición con el mismo `idPeticion`, y «Escribir a mano» (análisis del 07/10, U2);
   - la vista previa y el PNG compuestos con el diseño de cada versión;
   - la fila de tres miniaturas en `UI/miniaturas-flyer.ts`, sin red, con ángulo, diseño y estado, que se abren grandes al tocarlas;
   - el historial (`UI/historial-flyer.ts`) muestra el diseño y «chat»;
@@ -970,11 +972,15 @@ sección 8 de [quickstart.md](quickstart.md).
   Pruebas en `agent-service/tests/test_corregir_flyer.py`: cada tipo, una fecha o un contacto pedidos dan `NO_PERMITIDO`, las guardas, el titular largo y el agotado. El contrato se fusiona en `contracts/openapi-agent.yaml`, y se añade la entrada en `agent-service/docs/bitacora.md`. **Revisión de Kuchao.** Depende del contrato.
 - [ ] T064 [US7] El puerto `CorrectorFlyer` en `J/campanas/flyer/aplicacion/` (nunca lanza: devuelve `noDisponible` con un motivo, como `RedactorFlyer`), con `CorrectorFlyerHttp` (45 s en el agente, 50 s en el CRM) y `CorrectorFlyerFalso` en `J/campanas/flyer/infraestructura/`, elegidos con `renaser.agente.modo`. El falso responde de forma determinista: un cambio, una respuesta o un `NO_PERMITIDO`, según palabras clave del mensaje, para las pruebas y el e2e. Prueba del cliente HTTP con `MockRestServiceServer`. Depende del contrato.
 - [ ] T065 [US7] `GET` y `POST .../flyer/chat` (FR-040 a FR-042, R17), con la lógica en `J/campanas/flyer/aplicacion/ChatFlyer.java`:
-  1. guarda el mensaje de la persona, idempotente por `idPeticion`, con «De 1 a 500 caracteres» y su actor;
+  1. si ya hay un mensaje con ese `idPeticion`, devuelve lo guardado sin llamar a nadie. El mensaje tiene «De 1 a 500 caracteres» y su actor;
   2. llama a `CorrectorFlyer` con la versión que se ve;
-  3. si hay un `CAMBIO`, lo comprueba con `ContenidoFlyer`, lo revisa con `RevisionFlyer` y crea la versión con origen `IA`, `desde_chat`, el ángulo y el diseño de la base y sin `version_base_id`. Si la base estaba en uso y la nueva sale sin hallazgos, la pone en uso;
-  4. guarda la respuesta del agente con la versión creada;
-  5. registra el uso `TEXTO_FLYER` y audita `FLYER_CHAT`.
+  3. si hay un `CAMBIO`, lo comprueba con `ContenidoFlyer` y lo revisa con `RevisionFlyer`;
+  4. en **una sola transacción** (análisis del 07/10, I2), guarda:
+     - el mensaje de la persona;
+     - la versión, si hubo cambio, con origen `IA`, `desde_chat`, el ángulo y el diseño de la base, el `idPeticion` del mensaje (U3) y sin `version_base_id`;
+     - la respuesta del agente, con la versión creada;
+     - el uso `TEXTO_FLYER` y la auditoría `FLYER_CHAT`;
+  5. si la base estaba en uso y la nueva sale sin hallazgos, la pone en uso.
 
   Sin agente: 503 y no se guarda nada. Archivada: 409. Contrato fusionado en el mismo cambio. Casos en `T/campanas/flyer/ChatFlyerIT.java` y `T/campanas/flyer/FlyerAdminIT.java`: cambio, cambio sobre la versión en uso, `NO_PERMITIDO`, `RESPUESTA`, cambio con una fecha que da hallazgo, repetir, 503, 422 y archivada. Depende de T055 y T064.
 - [ ] T066 [US7] `UI/chat-flyer.ts` (`app-chat-flyer`), integrado en `UI/panel-flyer.ts` bajo la versión abierta (R18):
@@ -1049,7 +1055,7 @@ sección 8 de [quickstart.md](quickstart.md).
 
 **Purpose**: las dos condiciones del Constitution Check, y comprobar que llegó bien.
 
-- [ ] T051 **Respaldo de la base antes de V20**, la primera tarea de despliegue y condición del Constitution Check. Es el procedimiento de `docs/PENDIENTES-campanas-fechas-plantillas.md`. Entrar por SSM, porque el SSH no responde: `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`. Después: `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos` y `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v20-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`. Comprobar que el archivo existe y no está vacío. `deploy/respaldo.sh` no sirve todavía, porque necesita `CUBO_RESPALDO` y el cron a S3 sigue pendiente (punto 0.2 de `docs/20-plan-mejora-crm-y-landings.md`). **Sin este respaldo no se fusiona.**
+- [ ] T051 **Respaldo de la base antes de V20 y V21**, la primera tarea de despliegue y condición del Constitution Check. Es el procedimiento de `docs/PENDIENTES-campanas-fechas-plantillas.md`. Entrar por SSM, porque el SSH no responde: `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`. Después: `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos` y `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v20-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`. Comprobar que el archivo existe y no está vacío. `deploy/respaldo.sh` no sirve todavía, porque necesita `CUBO_RESPALDO` y el cron a S3 sigue pendiente (punto 0.2 de `docs/20-plan-mejora-crm-y-landings.md`). **Sin este respaldo no se fusiona.**
 - [ ] T052 Abrir el PR de `003-flyers-de-campana` con la revisión de Kuchao para todo lo que toca `agent-service/`, la otra condición del Constitution Check. No fusionar el día de un evento: el despliegue a `main` es automático.
 - [ ] T053 Tras el despliegue:
   - `select max(version::int) from crm.flyway_schema_history` tiene que dar 20;
@@ -1078,8 +1084,9 @@ sección 8 de [quickstart.md](quickstart.md).
 
 ```text
 Fase 2 ──► US1 ──┬──► US2 ──► US5
-                 ├──► US3
-                 └──► US4
+                 ├──► US3 ──┐
+                 ├──► US4 ──┴──► US7 (chat; necesita T055)
+                 └──► US6 (tres diseños; T055 primero)
 ```
 
 ### Within Each User Story

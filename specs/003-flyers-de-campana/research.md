@@ -378,10 +378,15 @@ contrato se puede cambiar sin compatibilidad.
   - 503 solo si fallaron las tres, con el motivo de la primera.
 
   Cada llamada que llegó a la IA registra su uso, dé texto o no (FR-031).
+- **En curso**: mientras se generan las tres para una campaña, otra petición da 409 «ya se está
+  generando» y no llama a la IA, con un mapa en memoria como el de `FondoFlyer` (T043). La
+  idempotencia por `idPeticion` cubre la repetición cuando la primera ya terminó; el mapa cubre el
+  doble clic que llega mientras la primera sigue en curso, que si no se pagaría dos veces.
 - **En uso (FR-013)**: si no hay ninguna, entra la primera sin hallazgos en el orden espejo,
   recupera y caso.
 - **Diseño** (FR-038): espejo va en editorial, recupera en dorado y caso en claro. Se guarda en la
-  versión.
+  versión. Las versiones a mano (T040) también lo guardan, en `CorreccionFlyer`: una corrección
+  conserva el de su base, y una escrita desde cero toma el de su ángulo.
 - **Titulares repetidos (FR-009)**: tras las tres, se comparan sus titulares normalizados (sin
   mayúsculas, tildes ni signos). Si dos coinciden, la respuesta lo dice en `titularRepetido` y la
   consola lo avisa.
@@ -421,15 +426,18 @@ contrato se puede cambiar sin compatibilidad.
   - Necesita la **revisión de Kuchao**, como R5.
 - **En Spring**: un puerto `CorrectorFlyer`, con `CorrectorFlyerHttp` y `CorrectorFlyerFalso`,
   elegidos con `renaser.agente.modo` como el redactor. Lo usa `ChatFlyer`, que:
-  1. guarda el mensaje de la persona, idempotente por `idPeticion`;
+  1. si ya hay un mensaje con ese `idPeticion`, devuelve lo guardado sin llamar a nadie;
   2. llama al agente;
-  3. comprueba el contenido (`ContenidoFlyer`) y lo revisa (`RevisionFlyer`), como `CorreccionFlyer`;
-  4. crea la versión con origen `IA`, `desde_chat = true`, el ángulo y el diseño de la base, y sin
-     `version_base_id`, porque `ck_flyer_version_base` solo lo permite en versiones de persona: la
-     base queda en el mensaje;
-  5. si la base estaba en uso y la nueva sale sin hallazgos, la pone en uso (FR-040, como T040);
-  6. guarda la respuesta del agente con la versión que creó;
-  7. registra el uso como `TEXTO_FLYER` y audita `FLYER_CHAT`.
+  3. si es un cambio, comprueba el contenido (`ContenidoFlyer`) y lo revisa (`RevisionFlyer`), como
+     `CorreccionFlyer`;
+  4. en **una sola transacción**, guarda:
+     - el mensaje de la persona;
+     - la versión, si hubo cambio, con origen `IA`, `desde_chat = true`, el ángulo y el diseño de la
+       base, el `idPeticion` del mensaje y sin `version_base_id`, porque `ck_flyer_version_base`
+       solo lo permite en versiones de persona: la base queda en el mensaje;
+     - la respuesta del agente, con la versión que creó;
+     - el uso `TEXTO_FLYER` y la auditoría `FLYER_CHAT`;
+  5. si la base estaba en uso y la nueva sale sin hallazgos, la pone en uso (FR-040, como T040).
 - **Sin agente (503)**: no se guarda nada, y la consola conserva el texto escrito para reintentar
   o corregir a mano (FR-042).
 - **Rutas**: `GET .../flyer/chat` (la conversación) y `POST .../flyer/chat`, con
@@ -453,6 +461,8 @@ y las guardas del redactor, así que FR-040 no abre una puerta nueva a fechas o 
 - **Al terminar**: una **fila de tres miniaturas**, compuestas con la plantilla en pequeño y sin
   red, con su ángulo, su diseño y su estado (en uso o con hallazgos). Al tocar una se abre grande,
   como «Abrir» en el historial. El aviso dice qué ángulo faltó, o si dos titulares salieron iguales.
+  Si faltó alguno, ofrece «Reintentar el que faltó», que repite la petición con el mismo
+  `idPeticion` y solo llama por ese ángulo, y «Escribir a mano».
 - **El historial** muestra el diseño de cada versión, y «chat» en las que salieron de él.
 - **Chat** (`chat-flyer.ts`): una tarjeta «Pedir cambios al agente» bajo la versión abierta.
   - Dice sobre qué versión se pide («Sobre la v4 · Lo que recupera»).

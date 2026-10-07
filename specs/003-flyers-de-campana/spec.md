@@ -471,7 +471,9 @@ que la conversación y el costo quedan registrados.
   sistema MUST avisarlo y enseñarlo todo en la vista previa, y MUST NOT dejar descargar hasta que
   se limiten (entrevista de T013, 06/10).
 - **FR-028**: El flyer MUST componerse siempre con los datos vigentes de la campaña. Si cambiaron
-  después de descargar una versión, el sistema MUST avisarlo al abrir el flyer.
+  después de descargar una versión, el sistema MUST avisarlo al abrir el flyer. Cuentan todos los
+  datos que pinta la imagen: las fechas, horas y sedes, el nombre de quien da la sesión y los datos
+  de FR-039 (ampliación del 07/10, R16).
 - **FR-029**: Cada flyer MUST contener los elementos de su diseño, y ninguno más: el contenido de
   FR-002; como máximo tres datos del evento (fecha, hora y sede); el bloque de marca, con el nombre
   de la marca, su firma y, si lo hay, el nombre de quien da la sesión; y, solo en el diseño dorado,

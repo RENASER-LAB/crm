@@ -40,7 +40,7 @@ paths:
       responses:
         '201': { description: Al menos una versión nueva, content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
         '200': { description: Petición repetida, sin nada nuevo, content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
-        '409': { description: Campaña archivada }
+        '409': { description: 'Campaña archivada, o ya se está generando para esta campaña: no se llama a la IA (R15)' }
         '422': { description: A la campaña le faltan datos, content: { application/json: { schema: { $ref: '#/components/schemas/FaltanDatos' } } } }
         '503': { description: 'Fallaron las tres: la consola ofrece escribir a mano (FR-016)', content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
 

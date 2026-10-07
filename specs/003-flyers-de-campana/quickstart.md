@@ -27,10 +27,10 @@ eso, el fondo está apagado, como en producción.
 
 | Paso | Resultado esperado |
 |---|---|
-| En la campaña completa, abrir «Flyer», elegir «El espejo» y pulsar «Generar» | Aparece la v1, en uso. Los datos dicen la fecha del día con su nombre («sábado 17 de octubre»), «5:00 p. m.» y la sede, tal como están en la campaña |
-| Repetir la misma petición, por ejemplo con un doble clic | Sigue habiendo una sola v1 y un solo uso en el costo |
+| En la campaña completa, abrir «Flyer» y pulsar «Generar tres versiones» | Aparecen v1, v2 y v3, una por ángulo, y la v1 queda en uso. Los datos dicen la fecha del día con su nombre («sábado 17 de octubre»), «5:00 p. m.» y la sede, tal como están en la campaña |
+| Repetir la misma petición, por ejemplo con un doble clic | Siguen siendo tres versiones y tres usos en el costo; el clic que llega mientras se genera da «ya se está generando» |
 | Abrir «Flyer» en la campaña incompleta | No se puede generar y la pantalla dice «Falta: sede». El agente no recibe ninguna petición |
-| Generar con «El caso» en una campaña cuya información para el bot no tiene ningún caso | La versión sale con `sinCaso` y sin ningún testimonio ni cifra |
+| Generar en una campaña cuya información para el bot no tiene ningún caso | La versión de «El caso» sale con `sinCaso` y sin ningún testimonio ni cifra |
 | Apagar el agente con `RENASER_AGENTE_MODO=http` y volver a generar | Aviso visible y la opción de escribir a mano. Nada falla en silencio |
 | Mirar el costo de la campaña | Con el redactor falso, el uso sale como **desconocido**, nunca como 0 |
 
@@ -54,7 +54,7 @@ plantilla, midiendo las cajas de texto. No hace falta medirlo a ojo.
 
 | Paso | Resultado esperado |
 |---|---|
-| Generar una versión con cada ángulo | Tres versiones en el historial, con ángulo, fecha y costo |
+| Generar una vez | Tres versiones en el historial, con su ángulo, su diseño, su fecha y su costo |
 | Marcar la v1 como «no sirve», con un motivo, y generar otra | La petición al agente lleva la v1 en `noSirve` y su titular en `anteriores` |
 | Poner en uso la v2 y después la v1 | En cada momento hay una sola versión en uso, y ninguna se pierde |
 | Marcar «no sirve» la versión en uso | Sale de uso y la campaña se queda sin versión en uso. «Poner en uso» queda desactivado en ella |
@@ -103,7 +103,7 @@ plantilla, midiendo las cajas de texto. No hace falta medirlo a ojo.
 | Escribir el rol «Arquitecta de empresarios y creadores», 30 cupos y modalidad presencial | La tarjeta dorada los muestra; borrar los cupos quita su fila; la fecha, la hora y la sede siguen |
 | Poner como rol «Ana 987 654 321» | 422: el rol se pinta en la imagen y no puede llevar contactos |
 | Repetir la misma petición (mismo `idPeticion`) | 200 con las mismas tres; ningún uso nuevo |
-| Con el redactor falso fallando en «El caso» | Se guardan las otras dos y el aviso dice que faltó «El caso» |
+| Apagar el agente con `RENASER_AGENTE_MODO=http` y generar | Fallan las tres: aviso visible y «Escribir a mano». Que falle solo una (se guardan las otras dos, el aviso dice cuál faltó y «Reintentar el que faltó» llama solo por ella) lo prueba `GeneracionFlyerIT`, con el redactor simulado |
 | Descargar los tres formatos de la versión dorada | PNG de 1080 × 1350, 1080 × 1080 y 1080 × 1920 con Playfair Display incrustada, idénticos a la vista previa |
 | Abrir una versión de antes de la ampliación | Se ve en el diseño editorial |
 

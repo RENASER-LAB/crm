@@ -77,8 +77,10 @@ para la exportación; pytest para los guards y los límites del redactor.
 - V20 y V21 solo se aplican después de un respaldo de la base;
 - cada clic en «Generar» cuesta tres llamadas a la IA, y cada cambio pedido por chat, una más.
 
-**Scale/Scope**: decenas de eventos al año, de 1 a 7 campañas por evento, entre 5 y 20 versiones
-por flyer, una foto de hasta 7 MB por campaña y un solo usuario de consola.
+**Scale/Scope**: decenas de eventos al año, de 1 a 7 campañas por evento, entre 15 y 60 versiones
+por flyer desde la ampliación del 07/10 (tres por generación, más las del chat y las escritas a
+mano), una foto de hasta 7 MB por campaña y un solo usuario de consola. A esa escala el historial
+no necesita paginación.
 
 ## Constitution Check
 
