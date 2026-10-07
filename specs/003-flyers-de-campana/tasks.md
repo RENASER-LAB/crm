@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 42 de 54**: T001–T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 43 de 54**: T001–T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -654,12 +654,56 @@ volver a la v1. Ver la sección 3 de [quickstart.md](quickstart.md).
   - El titular se lee del JSON guardado con `readTree`, sin volver a validar el contenido entero, para que una versión antigua nunca impida generar.
   - La prueba está en `T/campanas/flyer/GeneracionFlyerIT.java` (`anterioresYNoSirve`, que suma 10 casos) y no en un `GeneracionFlyerTest` aparte: el redactor simulado ya captura la petición ahí.
   - Probado en local: con el redactor falso se generó la v2 de «Prueba flyer (local)» leyendo el contenido guardado de la v1.
-- [ ] T039 [US3] Crear `UI/historial-flyer.ts`, con cada versión (número, ángulo, origen, titular, valoración, en uso y bloqueada), la valoración con motivo, el botón para ponerla en uso y la opción de abrir cualquier versión; integrarlo en `UI/panel-flyer.ts`. Reglas de la entrevista de T037:
+- [X] T039 [US3] Crear `UI/historial-flyer.ts`, con cada versión (número, ángulo, origen, titular, valoración, en uso y bloqueada), la valoración con motivo, el botón para ponerla en uso y la opción de abrir cualquier versión; integrarlo en `UI/panel-flyer.ts`. Reglas de la entrevista de T037:
   - «Poner en uso» va desactivado en las versiones «no sirve», con el motivo a la vista;
   - antes de marcar «no sirve» la versión en uso, la consola avisa de que sale de uso;
   - un 409 al poner en uso puede traer hallazgos nuevos de la revisión con los días de hoy: se recargan.
 
   Prueba en `UI/historial-flyer.spec.ts`. Depende de T037.
+
+  **Hecho el 07/10**. Entrevista:
+  - **el costo y el motivo van en el resumen de cada versión**, para que la lista los muestre con una sola llamada;
+  - **«Sirve» guarda al momento, y «No sirve» pide en la misma fila un motivo opcional**, que es lo que aprende el redactor.
+  - **Backend.** `VersionResumen`, en `J/campanas/flyer/aplicacion/ConsultaFlyer.java`:
+    - **arreglo:** el contrato ya prometía `enUso` y `creadoEn`, pero el servidor no los mandaba;
+    - **campos nuevos:** `motivoValoracion` y `costo`, añadidos a `flyers-api.yaml` y `contracts/openapi-crm.yaml`. Solo suman campos al contrato;
+    - **el costo:** sale de una sola consulta agrupada por versión (`UsoIaRepository.costosPorVersion`), con la misma regla que `costoDeVersion`. Sin costo conocido, es `null` y nunca 0;
+    - **prueba:** el caso `conFlyer` de `T/campanas/flyer/FlyerAdminIT.java` comprueba los cuatro campos.
+  - **`HistorialFlyer` (`app-historial-flyer`).** Cada versión, la más nueva primero, con:
+    - número, ángulo y titular;
+    - origen («IA» o «A mano»), fecha y costo: «sin IA», «costo desconocido» o el monto (`costoDeVersionLegible`);
+    - «En uso», «Con hallazgos» y «Sirve» o «No sirve», con su motivo.
+
+    La versión que se ve arriba lleva `aria-current`.
+  - **Acciones de cada fila:**
+    - «Abrir»;
+    - «Poner en uso», desactivado en las «no sirve» y en las que tienen hallazgos, con el motivo en `aria-describedby`;
+    - «Sirve» y «No sirve». En una ya «no sirve», el motivo se puede corregir.
+
+    Antes de marcar «no sirve» la versión en uso, la fila avisa de que sale de uso, y el botón dice «Marcar «no sirve» y sacarla de uso». No usa `confirm()`, como el resto de la consola. Con la campaña archivada solo se abre.
+  - **Pantalla (`UI/panel-flyer.ts`):**
+    - abrir una versión trae solo esa versión, sin IA (SC-007), y lleva el foco a su título;
+    - poner en uso desde el historial la enseña arriba;
+    - tras valorar se recarga el flyer, porque «no sirve» saca de uso;
+    - un 409 al poner en uso recarga y abre la versión, para ver sus hallazgos nuevos;
+    - la tarjeta de una versión «no sirve» lo dice, con su motivo;
+    - sin versión en uso, la pantalla remite al historial.
+  - **Pruebas:**
+    - `UI/historial-flyer.spec.ts`, con 9 casos;
+    - 4 casos nuevos en `UI/panel-flyer.spec.ts`, que suma 23: abrir, poner en uso, «no sirve» en la versión en uso y el 409;
+    - 1 caso nuevo en `UI/textos-flyer.spec.ts`.
+
+    El `boton()` de `panel-flyer.spec.ts` ya no busca dentro del historial, porque este tiene su propio «Poner en uso».
+
+    La consola pasa 683 pruebas, y `./mvnw verify` pasa 1039, con 0 fallos y las 38 de Postgres saltadas.
+  - **Comprobado en el navegador**, en la consola local, con la campaña de prueba:
+    - el historial de sus 4 versiones;
+    - abrir la v1, en menos de 1 s y con el foco en su título;
+    - ponerla en uso;
+    - marcarla «no sirve» con motivo, que la saca de uso y desactiva «Poner en uso» con su motivo;
+    - volver a «sirve» y poner otra vez en uso la v4.
+
+    La campaña de prueba quedó como estaba. El 409 no se probó en vivo, porque ninguna versión tenía hallazgos: lo cubre la prueba.
 
 **Checkpoint**: la historia 3 funciona sobre la 1, sin romperla.
 

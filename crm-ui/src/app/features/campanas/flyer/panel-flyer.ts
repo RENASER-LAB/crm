@@ -1,5 +1,14 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import type { Angulo, FlyerVista, VersionFlyer } from '../../../core/api/models';
@@ -17,6 +26,7 @@ import { SinLetras } from './exportar-png';
 import { FlyerService, nuevaPeticion } from './flyer.service';
 import { FotoFlyer } from './foto-flyer';
 import { HallazgosFlyer } from './hallazgos-flyer';
+import { HistorialFlyer } from './historial-flyer';
 import { contenidoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
 import { armarFlyer, type FormatoFlyer } from './plantilla';
 import {
@@ -34,7 +44,7 @@ import {
  * - Generar: se elige el ángulo y se pulsa «Generar», con un `idPeticion` por clic y el botón
  *   desactivado mientras espera. Si a la campaña le falta un dato, se dice antes de llamar a nadie.
  * - Tras generar se enseña la versión nueva y si está en uso. Si no lo está, y no tiene hallazgos
- *   ni es «no sirve», un botón la pone en uso (entrevista de T029). El historial llega con T039.
+ *   ni es «no sirve», un botón la pone en uso (entrevista de T029).
  * - Los avisos de 422 (falta un dato), 503 (la IA no está, con la salida de escribir a mano, T041),
  *   `sinCaso`, `titularSobra` y 409, y los hallazgos con su descarte.
  * - El costo de IA de la campaña, que nunca dice «0» si no se sabe (FR-032).
@@ -43,6 +53,7 @@ import {
  *   compone primero en memoria (ahí se comprueban las letras), se registra con su `idPeticion` y
  *   solo con el 204 se guarda: nunca hay archivo sin registro ni registro de un PNG que no salió.
  * - Los avisos de datos cambiados y de campaña pasada; la foto (T035), los días y el ponente.
+ * - El historial (T039): abrir cualquier versión arriba, ponerla en uso y valorarla.
  *
  * El SVG se pinta en línea y no como `<img>`: dentro de una imagen, el SVG no alcanza las fuentes
  * de la página y el titular saldría con otra letra. Es seguro porque la plantilla escapa todo el
@@ -50,7 +61,7 @@ import {
  */
 @Component({
   selector: 'app-panel-flyer',
-  imports: [RouterLink, HallazgosFlyer, FotoFlyer, AjustesFlyer],
+  imports: [RouterLink, HallazgosFlyer, HistorialFlyer, FotoFlyer, AjustesFlyer],
   template: `
     @if (cargando()) {
       <p class="card vacio">Cargando el flyer…</p>
@@ -136,7 +147,9 @@ import {
       @if (mostrada(); as m) {
         <section class="card seccion" aria-labelledby="t-version">
           <div class="cabecera">
-            <h2 id="t-version">v{{ m.numero }} · {{ nombreAngulo(m) }}</h2>
+            <h2 id="t-version" tabindex="-1" #tituloVersion>
+              v{{ m.numero }} · {{ nombreAngulo(m) }}
+            </h2>
             <span class="estado" [attr.data-tono]="enUso() ? 'ok' : null">{{
               enUso() ? 'En uso' : 'No está en uso'
             }}</span>
@@ -148,6 +161,13 @@ import {
               </span>
             }
           </div>
+          @if (m.veredicto === 'NO_SIRVE') {
+            <p class="caja aviso">
+              Marcada «no sirve»: no se puede poner en uso.{{
+                m.motivoValoracion ? ' Motivo: ' + m.motivoValoracion : ''
+              }}
+            </p>
+          }
           @if (m.sinCaso) {
             <p class="caja aviso">
               «El caso» no encontró un caso verificable en la información del evento: el texto va
@@ -222,9 +242,30 @@ import {
           }
         </section>
       } @else if ((v.versiones?.length ?? 0) > 0) {
-        <p class="card vacio">Ninguna versión está en uso.</p>
+        <p class="card vacio">
+          Ninguna versión está en uso: abre una del historial para verla o ponerla en uso.
+        </p>
       } @else {
         <p class="card vacio">Todavía no hay versiones.</p>
+      }
+
+      @if (v.versiones?.length) {
+        <section class="card seccion" aria-labelledby="t-historial">
+          <h2 id="t-historial">Historial</h2>
+          @if (avisoAbrir(); as a) {
+            <p class="caja mal" role="alert">{{ a.texto }}</p>
+          }
+          <app-historial-flyer
+            [campanaId]="campanaId"
+            [versiones]="v.versiones ?? []"
+            [abierta]="mostrada()?.id ?? null"
+            [archivada]="!!v.archivada"
+            (abrir)="abrir($event)"
+            (valorada)="trasValorar($event)"
+            (enUso)="trasPonerEnUso($event)"
+            (rechazada)="trasRechazo($event)"
+          />
+        </section>
       }
 
       <section class="card seccion" aria-labelledby="t-ajustes">
@@ -323,6 +364,8 @@ export class PanelFlyer {
   private readonly sanitizer = inject(DomSanitizer);
   private readonly exportar = inject(EXPORTAR_PNG);
   private readonly guardar = inject(GUARDAR_ARCHIVO);
+  private readonly injector = inject(Injector);
+  private readonly tituloVersion = viewChild<ElementRef<HTMLElement>>('tituloVersion');
   protected readonly campanaId = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
 
   protected readonly angulos = ANGULOS;
@@ -343,6 +386,7 @@ export class PanelFlyer {
   protected readonly generando = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly aviso = signal<Aviso | null>(null);
+  protected readonly avisoAbrir = signal<Aviso | null>(null);
 
   protected readonly falta = computed(() => faltaLegible(this.vista()?.faltan));
   protected readonly costo = computed(() => costoLegible(this.vista()?.costo));
@@ -475,6 +519,37 @@ export class PanelFlyer {
     }
   }
 
+  /** Abre arriba una versión del historial y lleva el foco a su título (SC-007: sin IA). */
+  protected async abrir(id: string): Promise<void> {
+    this.avisoAbrir.set(null);
+    try {
+      this.mostrar(await this.flyer.version(this.campanaId, id));
+    } catch (e) {
+      this.avisoAbrir.set(avisoDeError(e, 'abrir la versión'));
+    }
+  }
+
+  protected async trasValorar(v: VersionFlyer): Promise<void> {
+    if (v.id === this.mostrada()?.id) {
+      this.mostrada.set(v);
+    }
+    // «No sirve» en la versión en uso la saca de uso.
+    await this.recargar();
+  }
+
+  protected trasPonerEnUso(vista: FlyerVista): void {
+    this.vista.set(vista);
+    if (vista.versionEnUso) {
+      this.mostrar(vista.versionEnUso);
+    }
+  }
+
+  /** Un 409 al poner en uso: la revisión pudo dejar hallazgos nuevos, que se ven al abrirla. */
+  protected async trasRechazo(id: string): Promise<void> {
+    await this.recargar();
+    await this.abrir(id);
+  }
+
   protected async trasDescartar(v: VersionFlyer): Promise<void> {
     this.mostrada.set(v);
     // La v1 puede haber entrado en uso al quedar libre (FR-013).
@@ -494,6 +569,13 @@ export class PanelFlyer {
       focoDePlantilla(v.foto?.foco),
       formato,
     );
+  }
+
+  private mostrar(v: VersionFlyer): void {
+    this.mostrada.set(v);
+    afterNextRender(() => this.tituloVersion()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 
   private async recargar(): Promise<void> {

@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import type { Angulo, FlyerVista } from '../../../core/api/models';
+import type { Angulo, FlyerVista, VersionResumen } from '../../../core/api/models';
 
 /** Los tres ángulos, con la guía de cada uno en palabras de marketing (FR-007). */
 export const ANGULOS: { id: Angulo; nombre: string; guia: string }[] = [
@@ -76,12 +76,24 @@ export function costoLegible(costo: FlyerVista['costo']): string {
       ? `Costo de IA desconocido (${desconocidos})`
       : 'Todavía no hay usos de IA.';
   }
-  const moneda = costo?.moneda === 'USD' || !costo?.moneda ? 'US$' : costo.moneda;
-  const monto =
-    conocido > 0 && conocido < 0.0001
-      ? `menos de ${moneda} 0.0001`
-      : `${moneda} ${conocido.toFixed(4)}`;
-  return sinCosto > 0 ? `Costo de IA: ${monto}, más ${desconocidos}` : `Costo de IA: ${monto}`;
+  const total = monto(conocido, costo?.moneda);
+  return sinCosto > 0 ? `Costo de IA: ${total}, más ${desconocidos}` : `Costo de IA: ${total}`;
+}
+
+/**
+ * Lo que costó una versión, para el historial (T039). La escrita a mano no usó IA; la de IA sin
+ * costo conocido lo dice, nunca «0».
+ */
+export function costoDeVersionLegible(v: Pick<VersionResumen, 'origen' | 'costo'>): string {
+  if (v.origen === 'PERSONA') {
+    return 'sin IA';
+  }
+  return v.costo == null ? 'costo desconocido' : monto(v.costo, 'USD');
+}
+
+function monto(valor: number, moneda: string | undefined): string {
+  const signo = moneda === 'USD' || !moneda ? 'US$' : moneda;
+  return valor > 0 && valor < 0.0001 ? `menos de ${signo} 0.0001` : `${signo} ${valor.toFixed(4)}`;
 }
 
 const MOTIVOS: Record<string, string> = {

@@ -55,7 +55,7 @@ function vista(cambios: Partial<FlyerVista> = {}): FlyerVista {
     nombrePonente: 'Ana Torres',
     datos: DATOS,
     faltan: [],
-    versiones: [{ id: 'v1', numero: 1 }],
+    versiones: [{ id: 'v1', numero: 1, angulo: 'ESPEJO', origen: 'IA', enUso: true }],
     versionEnUso: V1,
     costo: { conocido: 0.008548, moneda: 'USD', usosSinCosto: 1 },
     ...cambios,
@@ -71,8 +71,18 @@ describe('PanelFlyer', () => {
   let exportar: (svg: string) => Promise<Blob>;
   const el = () => f.nativeElement as HTMLElement;
   const texto = () => el().textContent ?? '';
+  /** Un botón de la pantalla, fuera del historial (ese tiene su propio «Poner en uso»). */
   const boton = (etiqueta: string) =>
-    [...el().querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(etiqueta));
+    [...el().querySelectorAll('button')].find(
+      (b) => !b.closest('app-historial-flyer') && b.textContent?.trim().startsWith(etiqueta),
+    );
+  /** La fila de la vN del historial y uno de sus botones. */
+  const fila = (n: number) =>
+    [...el().querySelectorAll<HTMLElement>('app-historial-flyer li')].find((li) =>
+      li.textContent?.trim().startsWith(`v${n} ·`),
+    )!;
+  const enHistorial = (n: number, etiqueta: string) =>
+    [...fila(n).querySelectorAll('button')].find((b) => b.textContent?.trim() === etiqueta);
   const asentar = async () => {
     await new Promise((r) => setTimeout(r));
     f.detectChanges();
@@ -256,7 +266,7 @@ describe('PanelFlyer', () => {
 
   it('sin versiones dice que todavía no hay; con versiones pero ninguna en uso, que ninguna lo está', async () => {
     await pintar(vista({ versionEnUso: null }));
-    expect(texto()).toContain('Ninguna versión está en uso.');
+    expect(texto()).toContain('Ninguna versión está en uso: abre una del historial');
     expect(el().querySelector('.lienzo')).toBeNull();
   });
 
@@ -267,6 +277,114 @@ describe('PanelFlyer', () => {
     http.expectOne(`/api/admin/campanas/${C}`).flush({}, { status: 404, statusText: 'No existe' });
     await asentar();
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('Esta campaña no existe.');
+  });
+
+  // ---- T039: el historial
+
+  const DOS = [
+    {
+      id: 'v2',
+      numero: 2,
+      angulo: 'CASO' as const,
+      origen: 'IA' as const,
+      titular: 'Cambiar sí es posible',
+      enUso: false,
+    },
+    { id: 'v1', numero: 1, angulo: 'ESPEJO' as const, origen: 'IA' as const, enUso: true },
+  ];
+
+  it('el historial abre cualquier versión arriba, sin IA, y lleva el foco a su título', async () => {
+    await pintar(vista({ versiones: DOS }));
+    expect(fila(1).getAttribute('aria-current')).toBe('true');
+
+    enHistorial(2, 'Abrir')!.click();
+    http.expectOne({ method: 'GET', url: `${BASE}/versiones/v2` }).flush(V2);
+    await asentar();
+    expect(texto()).toContain('v2 · El caso');
+    expect(texto()).toContain('No está en uso');
+    const leido = Array.from(el().querySelectorAll('.lienzo svg text'))
+      .map((t) => t.textContent)
+      .join(' ');
+    expect(leido).toContain('CAMBIAR SÍ ES POSIBLE');
+    expect(fila(2).getAttribute('aria-current')).toBe('true');
+    expect(document.activeElement?.id).toBe('t-version');
+  });
+
+  it('poner en uso desde el historial la enseña arriba, en uso', async () => {
+    await pintar(vista({ versiones: DOS }));
+    enHistorial(2, 'Poner en uso')!.click();
+    const req = http.expectOne({ method: 'PUT', url: `${BASE}/en-uso` });
+    expect(req.request.body).toEqual({ versionId: 'v2' });
+    req.flush(
+      vista({
+        versionEnUso: V2,
+        versiones: [
+          { ...DOS[0], enUso: true },
+          { ...DOS[1], enUso: false },
+        ],
+      }),
+    );
+    await asentar();
+    expect(texto()).toContain('v2 · El caso');
+    expect(el().querySelector('.cabecera .estado')?.textContent).toContain('En uso');
+    expect(enHistorial(2, 'Poner en uso')).toBeUndefined();
+  });
+
+  it('marcar «no sirve» la versión en uso la saca de uso y lo dice arriba', async () => {
+    await pintar(vista());
+    enHistorial(1, 'No sirve')!.click();
+    f.detectChanges();
+    expect(fila(1).textContent).toContain('sale de uso');
+    enHistorial(1, 'Marcar «no sirve» y sacarla de uso')!.click();
+    const req = http.expectOne({ method: 'PUT', url: `${BASE}/versiones/v1/valoracion` });
+    expect(req.request.body).toEqual({ veredicto: 'NO_SIRVE', motivo: null });
+    req.flush({ ...V1, veredicto: 'NO_SIRVE' });
+    await asentar();
+    http.expectOne(BASE).flush(
+      vista({
+        versionEnUso: null,
+        versiones: [{ ...vista().versiones![0], enUso: false, veredicto: 'NO_SIRVE' }],
+      }),
+    );
+    await asentar();
+    expect(texto()).toContain('v1 · El espejo');
+    expect(texto()).toContain('No está en uso');
+    expect(texto()).toContain('Marcada «no sirve»: no se puede poner en uso.');
+    expect(boton('Poner en uso')).toBeUndefined();
+    expect(enHistorial(1, 'Poner en uso')!.disabled).toBe(true);
+  });
+
+  it('un 409 al poner en uso desde el historial recarga y abre la versión con sus hallazgos nuevos', async () => {
+    await pintar(vista({ versiones: DOS }));
+    enHistorial(2, 'Poner en uso')!.click();
+    http
+      .expectOne({ method: 'PUT', url: `${BASE}/en-uso` })
+      .flush(
+        { detail: 'La v2 tiene hallazgos abiertos: corrígela o descarta los hallazgos' },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await asentar();
+    http.expectOne(BASE).flush(vista({ versiones: [{ ...DOS[0], bloqueada: true }, DOS[1]] }));
+    await asentar();
+    http.expectOne(`${BASE}/versiones/v2`).flush({
+      ...V2,
+      bloqueada: true,
+      hallazgos: [
+        {
+          id: 'h9',
+          tipo: 'FECHA_FUERA_DEL_EVENTO',
+          campo: 'pie',
+          fragmento: 'domingo 27',
+          estado: 'ABIERTO',
+        },
+      ],
+    });
+    await asentar();
+    expect(texto()).toContain('La v2 tiene un hallazgo');
+    expect(fila(2).querySelector('[role="alert"]')?.textContent).toContain(
+      'La v2 tiene hallazgos abiertos',
+    );
+    expect(enHistorial(2, 'Poner en uso')!.disabled).toBe(true);
   });
 
   // ---- T036: formatos, descarga, avisos y foto

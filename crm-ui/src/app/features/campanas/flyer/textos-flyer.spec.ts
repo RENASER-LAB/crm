@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   avisoDeError,
   campoLegible,
+  costoDeVersionLegible,
   costoLegible,
   faltaLegible,
   motivoLegible,
@@ -38,6 +39,13 @@ describe('textos del flyer', () => {
       'Costo de IA: menos de US$ 0.0001, más 1 uso con costo desconocido',
     );
     expect(costoLegible(undefined)).toBe('Todavía no hay usos de IA.');
+  });
+
+  it('el costo de una versión: la escrita a mano no usó IA; la de IA sin costo lo dice', () => {
+    expect(costoDeVersionLegible({ origen: 'IA', costo: 0.0042 })).toBe('US$ 0.0042');
+    expect(costoDeVersionLegible({ origen: 'IA', costo: 0.00003 })).toBe('menos de US$ 0.0001');
+    expect(costoDeVersionLegible({ origen: 'IA', costo: null })).toBe('costo desconocido');
+    expect(costoDeVersionLegible({ origen: 'PERSONA', costo: null })).toBe('sin IA');
   });
 
   it('los motivos del agente, en palabras', () => {
