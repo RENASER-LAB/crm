@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 40 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 41 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -549,7 +549,25 @@ formatos con las medidas exactas. Ver la sección 2 de [quickstart.md](quickstar
     - un SVG en `data:` dibujado en el lienzo da un `image/png` sin bloquear el lienzo.
 
     La descarga de punta a punta se prueba en T036, al conectar el botón.
-- [ ] T035 [P] [US2] Crear `UI/foto-flyer.ts`: subir la foto (PNG, JPEG o WebP, con un mensaje claro ante 413 y 415) y cambiar el encuadre sin volver a subirla. Al cargar la foto mira sus medidas y, si el lado corto mide menos de 1080 px, avisa de que en el flyer puede verse borrosa, sin impedir nada (entrevista de T030). Prueba en `UI/foto-flyer.spec.ts`.
+- [X] T035 [P] [US2] Crear `UI/foto-flyer.ts`: subir la foto (PNG, JPEG o WebP, con un mensaje claro ante 413 y 415) y cambiar el encuadre sin volver a subirla. Al cargar la foto mira sus medidas y, si el lado corto mide menos de 1080 px, avisa de que en el flyer puede verse borrosa, sin impedir nada (entrevista de T030). Prueba en `UI/foto-flyer.spec.ts`.
+
+  **Hecho el 07/10** (sin entrevista: el aviso de foto pequeña ya se decidió en T030):
+  - `FotoFlyer` (`app-foto-flyer`), con las entradas `campanaId`, `foto` y `archivada`, y las salidas `cambio` (la `FlyerVista` tras subir o encuadrar) e `imagen` (la foto en `data:`, para que la pantalla la componga en T036 sin pedirla otra vez).
+  - Subir:
+    - zona para soltar o elegir el archivo (`accept` PNG, JPEG y WebP), como la de las variantes;
+    - más de 7 MB o un archivo vacío se dicen **antes** de subir, para no gastar la subida;
+    - los rechazos del servidor salen en claro (`errorDeSubidaFoto`): el 415 trae su propio motivo (PDF o HEIC), el 413 y el 502.
+  - Encuadre: «Izquierda», «Centro» y «Derecha», con `aria-pressed` y 44 px de alto. No vuelve a subir ni a pedir la foto: solo se pide de nuevo si cambian su tipo o su peso, o tras una subida.
+  - Mide la foto con `MEDIR_IMAGEN` (por defecto un `Image`; inyectable para las pruebas) y, si el lado corto no llega a 1080 px, avisa de que puede verse borrosa, sin impedir nada (entrevista de T030).
+  - Campaña archivada: se ve la foto, pero sin subir ni encuadrar.
+  - Prueba en `UI/foto-flyer.spec.ts`, con 11 casos:
+    - sin foto y con foto;
+    - la foto pequeña y más de 7 MB;
+    - subir, y el rechazo con su motivo;
+    - el encuadre y la campaña archivada;
+    - los textos.
+
+    La consola pasa 656 pruebas. La prueba en el navegador va con T036, al meter el componente en la pantalla.
 - [ ] T036 [US2] Completar `UI/panel-flyer.ts`:
   - selector de formato (vertical, cuadrado e historia), sin red y sin IA;
   - «Descargar PNG» en cada formato, en este orden (entrevista de T033 y análisis del 07/10):
