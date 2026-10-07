@@ -110,7 +110,7 @@ Opciones de `query()` de `@anthropic-ai/claude-agent-sdk`:
 | Opción | Valor |
 |---|---|
 | `model` | `claude-opus-5-5` |
-| `effort` | `high` (por defecto viene en `medium`) |
+| `effort` | `medium` por defecto; se cambia con `ESFUERZO` en `.env` (`low` a `max`). Más alto razona más y cuesta más |
 | `cwd` | `sitio/` |
 | `additionalDirectories` | `trabajo/<evento>/` y `marca/` (solo lectura) |
 | `allowedTools` | `Read`, `Write`, `Edit`, `Glob`, `Grep`, `Bash`, `Skill` |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk';
-import { disenar, opcionesSesion, MODELO } from '../src/disenar.ts';
+import { disenar, esfuerzo, opcionesSesion, MODELO } from '../src/disenar.ts';
 
 const asistente = (id: string, usage: object, content: unknown[] = []) => ({ type: 'assistant', message: { id, usage, content }, parent_tool_use_id: null, uuid: 'u', session_id: 's' });
 function consultaFalsa(mensajes: unknown[], capturar?: (o: Options) => void) {
@@ -11,11 +11,19 @@ function consultaFalsa(mensajes: unknown[], capturar?: (o: Options) => void) {
 }
 
 describe('sesión de diseño (sin modelo)', () => {
+  it('el esfuerzo sale de ESFUERZO y por defecto es medium', () => {
+    expect(esfuerzo(undefined)).toBe('medium');
+    expect(esfuerzo('')).toBe('medium');
+    expect(esfuerzo('alto')).toBe('medium');
+    expect(esfuerzo('high')).toBe('high');
+    expect(esfuerzo('low')).toBe('low');
+  });
+
   it('configura el SDK según la spec', async () => {
     const o = opcionesSesion('alquimia-nov', 6, { revisiones: 0, denegaciones: [] });
     expect(o.model).toBe(MODELO);
     expect(MODELO).toBe('claude-opus-5-5');
-    expect(o.effort).toBe('high');
+    expect(o.effort).toBe(esfuerzo());
     expect(o.cwd).toMatch(/sitio$/);
     expect(o.maxBudgetUsd).toBe(6);
     expect(o.maxTurns).toBe(80);

@@ -10,6 +10,12 @@ import { costoUsd, sumarTokens, tokensDeUso, tokensVacios, type Tokens, type Uso
 export const MODELO = 'claude-opus-5-5';
 export const SKILL = 'impeccable';
 
+/** Cuánto razona el modelo. El razonamiento se cobra como salida, así que más alto es más caro. */
+export const ESFUERZOS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type Esfuerzo = (typeof ESFUERZOS)[number];
+export const esfuerzo = (valor = process.env.ESFUERZO): Esfuerzo =>
+  (ESFUERZOS as readonly string[]).includes(valor ?? '') ? (valor as Esfuerzo) : 'medium';
+
 export const promptSistema = () => fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'prompt-sistema.md'), 'utf8');
 
 /** Opciones de query(): ver specs/fase-2-agente-disenador.md §3. */
@@ -17,7 +23,7 @@ export function opcionesSesion(id: string, presupuestoUsd: number, reg: Registro
   const r = rutas(id);
   return {
     model: MODELO,
-    effort: 'high',
+    effort: esfuerzo(),
     cwd: r.sitio,
     additionalDirectories: [r.trabajo, r.marca, r.contratos],
     // Herramientas disponibles. Ninguna va en allowedTools: así toda escritura y todo Bash pasan por canUseTool.
