@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 35 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 37 de 54**, todas de backend: T001–T014, T018–T028, T030–T033, T037, T038, T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -207,8 +207,36 @@ consola (T015–T017) se hace con el resto de vistas, en el paso 8 del «Orden a
   - Está listo `ConsultaFlyer.version(campanaId, versionId)` para `GET …/versiones/{id}` de T028.
   - Pruebas: `T/campanas/flyer/FlyerAdminIT.java`, con 4 casos: sin flyer, con flyer completo, archivada y 404. `GestionEventosApagadaIT` comprueba el 404 con el interruptor apagado.
   - Probado en local con una campaña de prueba («Prueba flyer (local)»).
-- [ ] T015 [P] Copiar `armarFlyer` de `RenaserUHGO/src/lib/flyer/plantilla.ts` a `UI/plantilla.ts` **sin cambiar la lógica**. Los colores pasan a un parámetro `Paleta`, definido en `UI/paleta.ts` con los de RENASER (fondo `#0a0a0a`, tinta `#f3f7f1`, tinta secundaria `#b1bcb5`, acento `#b5f78c`), y las familias pasan a `'Instrument Serif'` y `'Geist Variable'`, las cargadas en T001, con sus respaldos. La cabecera cita el origen: `RenaserUHGO/src/lib/flyer/plantilla.ts`, sin cambios desde el commit `892abe3`. Prueba en `UI/plantilla.spec.ts`: medidas de 1080 × 1350, 1080 × 1080 y 1080 × 1920; en historia, ningún texto en los 250 px de arriba ni en los de abajo; y el SVG sin teléfonos, sin `http` y sin QR.
-- [ ] T016 [P] Crear `UI/flyer.service.ts`, el cliente tipado de las 13 rutas de `contracts/flyers-api.yaml` (sobre las funciones generadas en `crm-ui/src/app/core/api`, que regeneró T003), con un `idPeticion` (UUID) nuevo en cada petición de escritura. Prueba en `UI/flyer.service.spec.ts`.
+- [X] T015 [P] Copiar `armarFlyer` de `RenaserUHGO/src/lib/flyer/plantilla.ts` a `UI/plantilla.ts` **sin cambiar la lógica**. Los colores pasan a un parámetro `Paleta`, definido en `UI/paleta.ts` con los de RENASER (fondo `#0a0a0a`, tinta `#f3f7f1`, tinta secundaria `#b1bcb5`, acento `#b5f78c`), y las familias pasan a `'Instrument Serif'` y `'Geist Variable'`, las cargadas en T001, con sus respaldos. La cabecera cita el origen: `RenaserUHGO/src/lib/flyer/plantilla.ts`, sin cambios desde el commit `892abe3`. Prueba en `UI/plantilla.spec.ts`: medidas de 1080 × 1350, 1080 × 1080 y 1080 × 1920; en historia, ningún texto en los 250 px de arriba ni en los de abajo; y el SVG sin teléfonos, sin `http` y sin QR.
+
+  **Hecho el 07/10** (sin entrevista: la tarea ya fijaba la paleta, las fuentes y las pruebas). Entró en el commit `6c79f9c`, junto con los arreglos del segundo análisis:
+  - `UI/plantilla.ts` es la copia de `RenaserUHGO/src/lib/flyer/plantilla.ts`, sin cambios desde `892abe3`, que sigue siendo el último commit que lo toca. Solo cambian dos cosas:
+    - las cuatro constantes de color pasan al parámetro `paleta` de `armarFlyer`, el último, con `PALETA_RENASER` por defecto, y `riel` lo recibe;
+    - las familias pasan a `'Instrument Serif'` y `'Geist Variable'` con sus respaldos.
+  - Formateado con el Prettier de la consola.
+  - `UI/paleta.ts` define `Paleta` y `PALETA_RENASER`: fondo `#0a0a0a`, tinta `#f3f7f1`, tinta secundaria `#b1bcb5` y acento `#b5f78c`.
+  - **Comprobado que la lógica es la misma:** se compilaron la plantilla de UHGO y la copia con `typescript.transpileModule` y se ejecutaron con la paleta de UHGO. Las 36 combinaciones (3 formatos, 3 encuadres, con y sin foto, 2 contenidos) dan un SVG idéntico, salvo el nombre de las fuentes.
+  - Los tipos se quedan como en UHGO (`ContenidoFlyer` con `titular_acento`, `nota_margen` y `datos`): el paso de la `VersionVista` del servidor a ese tipo es de T017.
+  - Prueba en `UI/plantilla.spec.ts`, con 11 casos:
+    - las medidas de los tres formatos y `DIMENSIONES`;
+    - en historia, ningún `<text>` ni el botón dentro de los 250 px de arriba ni de abajo, con todo lleno, con foto y sin acento ni pregunta;
+    - la paleta y las fuentes, y otra paleta;
+    - ningún enlace, teléfono ni QR en el texto visible;
+    - el escape de «<» y «&»;
+    - la foto con el encuadre `xMaxYMid slice`;
+    - la firma de la marca.
+  - La consola pasa 608 pruebas.
+- [X] T016 [P] Crear `UI/flyer.service.ts`, el cliente tipado de las 13 rutas de `contracts/flyers-api.yaml` (sobre las funciones generadas en `crm-ui/src/app/core/api`, que regeneró T003), con un `idPeticion` (UUID) nuevo en cada petición de escritura. Prueba en `UI/flyer.service.spec.ts`.
+
+  **Hecho el 07/10** (sin entrevista: no había ninguna decisión del dueño):
+  - `FlyerService` cubre las 13 rutas, que son 16 operaciones.
+  - Las rutas JSON van por `Api.invoke`, con las funciones generadas de `core/api`, como `attendee-list`.
+  - La foto y el fondo van por `HttpClient`, con `responseType: 'blob'` y `Accept: image/*`: el cliente generado obliga a elegir una variante por tipo (PNG, JPEG o WebP), y la imagen puede ser cualquiera de los tres. Del ETag se encarga el navegador.
+  - `idPeticion`:
+    - en las cuatro escrituras idempotentes (generar, escribir a mano, pedir un fondo y registrar una descarga), con `nuevaPeticion()` (`crypto.randomUUID()`) por defecto;
+    - la pantalla puede pasar el suyo, uno por clic, y reutilizarlo si reintenta, para que el servidor no repita el trabajo ni el costo (FR-033).
+  - Los errores llegan como `HttpErrorResponse`, para que cada pantalla diga lo suyo ante un 409, un 422 o un 503.
+  - Prueba en `UI/flyer.service.spec.ts`, con 10 casos y `HttpTestingController`: método, URL y cuerpo de cada ruta, el `idPeticion` nuevo en cada clic y el mismo al reintentar, el multipart de la foto, las imágenes como `Blob` y el error tal cual. La consola pasa 618 pruebas.
 - [ ] T017 Añadir la ruta `campanas/:id/flyer` en `crm-ui/src/app/app.routes.ts`, igual que `variantes/:id`; crear `UI/panel-flyer.ts`, que carga `FlyerVista` y compone la versión en uso en vertical con `armarFlyer` y las filas `datos` del servidor, o muestra «Todavía no hay versiones»; y añadir el enlace «Flyer» en cada campaña de `crm-ui/src/app/features/campanas/campanas-evento.ts`. Depende de T015 y T016.
 
 **Checkpoint**: el servidor lee el flyer de una campaña (`GET …/flyer`, T014). Ya se puede seguir
