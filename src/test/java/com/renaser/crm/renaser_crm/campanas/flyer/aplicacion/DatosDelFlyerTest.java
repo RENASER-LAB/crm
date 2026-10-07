@@ -6,6 +6,7 @@ import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DatosDelFlyer.Datos
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DatosDelFlyer.Etiqueta;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DatosDelFlyer.Falta;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DatosDelFlyer.Fila;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -163,5 +164,30 @@ class DatosDelFlyerTest {
         assertThat(armar(List.of(otraSede), null).huella()).isNotEqualTo(antes);
         DatosEvento.Dia otraHora = new DatosEvento.Dia(d.id(), d.fecha(), LocalTime.of(18, 0), d.fin(), "Auditorio", null);
         assertThat(armar(List.of(otraHora), null).huella()).isNotEqualTo(antes);
+    }
+
+    @Test
+    @DisplayName("la huella de la imagen (T057, R16): cambia con el programa, el ponente, el rol, los cupos o la modalidad")
+    void huellaDeLaImagen() {
+        DatosEvento.Dia d = dia("2026-09-26", "17:00", "Auditorio");
+        Datos datos = DatosDelFlyer.armar(List.of(d), null, LIMA, AHORA, "Sistema de Alto Rendimiento");
+        Flyer flyer = new Flyer(UUID.randomUUID(), AHORA);
+        String antes = DatosDelFlyer.huellaDeLaImagen(datos, flyer);
+        assertThat(DatosDelFlyer.huellaDeLaImagen(datos, flyer)).isEqualTo(antes);
+        assertThat(datos.programa()).isEqualTo("Sistema de Alto Rendimiento");
+
+        Datos otroPrograma = DatosDelFlyer.armar(List.of(d), null, LIMA, AHORA, "Otro programa");
+        assertThat(DatosDelFlyer.huellaDeLaImagen(otroPrograma, flyer)).isNotEqualTo(antes);
+
+        flyer.cambiarPonente("Ana Torres", AHORA);
+        String conPonente = DatosDelFlyer.huellaDeLaImagen(datos, flyer);
+        assertThat(conPonente).isNotEqualTo(antes);
+        flyer.cambiarDetalles(null, 30, null, AHORA);
+        String conCupos = DatosDelFlyer.huellaDeLaImagen(datos, flyer);
+        assertThat(conCupos).isNotEqualTo(conPonente);
+        flyer.cambiarDetalles(null, 30, Flyer.Modalidad.VIRTUAL, AHORA);
+        assertThat(DatosDelFlyer.huellaDeLaImagen(datos, flyer)).isNotEqualTo(conCupos);
+        // Sin flyer todavía, solo cuentan los datos y el programa.
+        assertThat(DatosDelFlyer.huellaDeLaImagen(datos, null)).isNotBlank();
     }
 }

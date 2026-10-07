@@ -36,6 +36,7 @@ export type { IntakeRequest } from './models/intake-request';
 export type { IntakeResponse } from './models/intake-response';
 export type { Lugar } from './models/lugar';
 export type { Metricas } from './models/metricas';
+export type { Modalidad } from './models/modalidad';
 export type { NoDisponible } from './models/no-disponible';
 export type { OpcionMapeo } from './models/opcion-mapeo';
 export type { PlantillaNueva } from './models/plantilla-nueva';
@@ -147,6 +148,8 @@ export type { ApiAdminCampanasCampanaIdFlyerDiasPut$Params as ApiAdminCampanasCa
 export { apiAdminCampanasCampanaIdFlyerDiasPut as apiAdminCampanasCampanaIdFlyerDiasPut } from './fn/operations/api-admin-campanas-campana-id-flyer-dias-put';
 export type { ApiAdminCampanasCampanaIdFlyerPonentePut$Params as ApiAdminCampanasCampanaIdFlyerPonentePut$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-ponente-put';
 export { apiAdminCampanasCampanaIdFlyerPonentePut as apiAdminCampanasCampanaIdFlyerPonentePut } from './fn/operations/api-admin-campanas-campana-id-flyer-ponente-put';
+export type { ApiAdminCampanasCampanaIdFlyerDetallesPut$Params as ApiAdminCampanasCampanaIdFlyerDetallesPut$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-detalles-put';
+export { apiAdminCampanasCampanaIdFlyerDetallesPut as apiAdminCampanasCampanaIdFlyerDetallesPut } from './fn/operations/api-admin-campanas-campana-id-flyer-detalles-put';
 export type { ApiAdminCampanasCampanaIdFlyerFotoGet$Png$Params as ApiAdminCampanasCampanaIdFlyerFotoGet$Png$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-foto-get-png';
 export { apiAdminCampanasCampanaIdFlyerFotoGet$Png as apiAdminCampanasCampanaIdFlyerFotoGet$Png } from './fn/operations/api-admin-campanas-campana-id-flyer-foto-get-png';
 export type { ApiAdminCampanasCampanaIdFlyerFotoGet$Jpeg$Params as ApiAdminCampanasCampanaIdFlyerFotoGet$Jpeg$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-foto-get-jpeg';

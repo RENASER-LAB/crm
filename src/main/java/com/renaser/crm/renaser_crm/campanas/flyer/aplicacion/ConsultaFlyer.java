@@ -43,8 +43,13 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class ConsultaFlyer {
 
+    /**
+     * @param programa el nombre del evento en el CRM, que pintan el dorado y el claro (R14)
+     * @param rolPonente, cupos, modalidad los datos del dorado (FR-039, T057)
+     */
     public record FlyerVista(UUID campanaId, boolean archivada, boolean campanaPasada, Marca marca,
-                             String nombrePonente, List<Fila> datos, List<DiaDeLaCampana> diasDeLaCampana,
+                             String nombrePonente, String programa, String rolPonente, Integer cupos,
+                             Flyer.Modalidad modalidad, List<Fila> datos, List<DiaDeLaCampana> diasDeLaCampana,
                              List<UUID> diasAnunciados, boolean diasNoCaben, List<Falta> faltan,
                              VersionVista versionEnUso, List<VersionResumen> versiones, Foto foto, Fondo fondo,
                              boolean fondosDisponibles, boolean datosCambiados, Costo costo) {
@@ -144,6 +149,10 @@ public class ConsultaFlyer {
                 d.campanaPasada(),
                 new Marca(marca.nombre(), marca.firma()),
                 flyer == null ? null : flyer.getNombrePonente(),
+                d.programa(),
+                flyer == null ? null : flyer.getRolPonente(),
+                flyer == null ? null : flyer.getCupos(),
+                flyer == null ? null : flyer.getModalidad(),
                 d.filas(),
                 d.diasCampana().stream().map(dia -> dia(dia, d.zona(), reloj.instant())).toList(),
                 anunciados,
@@ -157,8 +166,9 @@ public class ConsultaFlyer {
                 flyer != null && flyer.tieneFondo() ? new Fondo(flyer.getFondoEscena()) : null,
                 // Apagado o sin clave, la pantalla lo dice (FR-022, T043).
                 fondos.disponible(),
+                // Todo lo que pinta la imagen fuera del texto: datos, programa y detalles del flyer (R16).
                 flyer != null && flyer.getUltimaDescargaHuella() != null
-                        && !flyer.getUltimaDescargaHuella().equals(d.huella()),
+                        && !flyer.getUltimaDescargaHuella().equals(DatosDelFlyer.huellaDeLaImagen(d, flyer)),
                 new Costo(usos.costoConocido(campanaId), UsoIa.MONEDA, usos.countByCampanaIdAndCostoIsNull(campanaId)));
     }
 

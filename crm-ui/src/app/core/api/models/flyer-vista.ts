@@ -3,6 +3,7 @@
 
 import { FilaDato } from '../models/fila-dato';
 import { Foco } from '../models/foco';
+import { Modalidad } from '../models/modalidad';
 import { VersionFlyer } from '../models/version-flyer';
 import { VersionResumen } from '../models/version-resumen';
 export interface FlyerVista {
@@ -22,6 +23,7 @@ export interface FlyerVista {
 'moneda'?: string;
 'usosSinCosto'?: number;
 };
+  cupos?: number | null;
   datos?: Array<FilaDato>;
 
   /**
@@ -65,7 +67,14 @@ export interface FlyerVista {
 'nombre'?: string;
 'firma'?: string | null;
 };
+  modalidad?: Modalidad | null;
   nombrePonente?: string | null;
+
+  /**
+   * El nombre del evento en el CRM, tal como está; lo pintan el dorado y el claro (R14). La IA nunca lo escribe
+   */
+  programa?: string;
+  rolPonente?: string | null;
   versionEnUso?: VersionFlyer | null;
   versiones?: Array<VersionResumen>;
 }

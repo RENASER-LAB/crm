@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.campanas.flyer;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.closeTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
@@ -593,6 +594,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                         .content("{\"motivo\":\"Es la hora de apertura\"}"),
                 put(url(campana) + "/dias").contentType(json).content("{\"diaEventoIds\":null}"),
                 put(url(campana) + "/ponente").contentType(json).content("{\"nombre\":\"Ana Torres\"}"),
+                put(url(campana) + "/detalles").contentType(json).content("{\"cupos\":30}"),
                 multipart(HttpMethod.PUT, url(campana) + "/foto")
                         .file(new MockMultipartFile("archivo", "otra.png", "image/png", PNG)),
                 put(url(campana) + "/foto/foco").contentType(json).content("{\"foco\":\"DERECHA\"}"),
@@ -613,5 +615,61 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         mvc.perform(post(url(campana) + "/descargas").contentType(json)
                         .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"versionId\":\"" + v1.getId() + "\",\"formato\":\"HISTORIA\"}"))
                 .andExpect(status().isNoContent());
+    }
+
+    // ---- T057: los datos del dorado, el programa y el aviso de datos cambiados
+
+    private org.springframework.test.web.servlet.ResultActions detalles(String cuerpo) throws Exception {
+        return mvc.perform(put(url(campana) + "/detalles").contentType(MediaType.APPLICATION_JSON).content(cuerpo));
+    }
+
+    private long auditadas(String accion) {
+        return jdbc.sql("select count(*) from crm.auditoria where accion = ?").param(accion).query(Long.class).single();
+    }
+
+    @Test
+    @DisplayName("PUT detalles: rol, cupos y modalidad se guardan y se quitan; 422 con contacto en el rol, rol largo o cupos 0; la vista trae el programa")
+    void detallesDelDorado() throws Exception {
+        String datos = "{\"rolPonente\":\"  Arquitecta de empresarios y creadores \",\"cupos\":30,\"modalidad\":\"PRESENCIAL\"}";
+        detalles(datos)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rolPonente").value("Arquitecta de empresarios y creadores"))
+                .andExpect(jsonPath("$.cupos").value(30))
+                .andExpect(jsonPath("$.modalidad").value("PRESENCIAL"))
+                .andExpect(jsonPath("$.programa").value(org.hamcrest.Matchers.startsWith("Evento flyer-")));
+        assertThat(jdbc.sql("select detalle from crm.auditoria where accion = 'FLYER_DETALLES'").query(String.class).single())
+                .isEqualTo("Arquitecta de empresarios y creadores · 30 cupos · PRESENCIAL");
+        // Lo mismo otra vez no deja otro rastro.
+        detalles(datos).andExpect(status().isOk());
+        assertThat(auditadas("FLYER_DETALLES")).isEqualTo(1);
+
+        detalles("{\"rolPonente\":\"Escríbeme al 987 654 321\"}").andExpect(status().is(422));
+        detalles("{\"rolPonente\":\"" + "x".repeat(61) + "\"}").andExpect(status().is(422));
+        detalles("{\"cupos\":0}").andExpect(status().is(422));
+
+        detalles("{}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rolPonente").doesNotExist())
+                .andExpect(jsonPath("$.cupos").doesNotExist())
+                .andExpect(jsonPath("$.modalidad").doesNotExist());
+        assertThat(auditadas("FLYER_DETALLES")).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("el aviso de datos cambiados salta también si cambia lo que pinta el flyer: ponente, rol, cupos o modalidad (R16)")
+    void datosCambiadosPorElFlyer() throws Exception {
+        VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        String descarga = "{\"idPeticion\":\"%s\",\"versionId\":\"" + v1.getId() + "\",\"formato\":\"VERTICAL\"}";
+        descargar(descarga.formatted(UUID.randomUUID())).andExpect(status().isNoContent());
+        mvc.perform(get(url(campana))).andExpect(jsonPath("$.datosCambiados").value(false));
+
+        detalles("{\"cupos\":20}").andExpect(status().isOk()).andExpect(jsonPath("$.datosCambiados").value(true));
+        descargar(descarga.formatted(UUID.randomUUID())).andExpect(status().isNoContent());
+        mvc.perform(get(url(campana))).andExpect(jsonPath("$.datosCambiados").value(false));
+
+        mvc.perform(put(url(campana) + "/ponente").contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Ana Torres\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.datosCambiados").value(true));
     }
 }

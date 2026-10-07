@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -126,6 +127,45 @@ public class AjustesFlyer {
         flyers.save(flyer);
         auditoria.registrar(GeneracionFlyer.ACTOR, Acciones.FLYER_PONENTE, "FLYER", campanaId, null,
                 nuevo == null ? "quitado" : nuevo);
+        return flyer;
+    }
+
+    /**
+     * Los datos del diseño dorado (FR-039, T057): cada uno opcional; {@code null}, o un rol en blanco,
+     * lo quita. No revisa las versiones, porque no son fechas, horas ni sedes; sí cambian la huella de
+     * la imagen (R16).
+     *
+     * @throws DatoNoProcesableException 422 si el rol pasa de 60 caracteres o lleva un dato de contacto, o
+     *                                   si los cupos son menos de 1
+     */
+    @Transactional
+    public Flyer cambiarDetalles(UUID campanaId, String rol, Integer cupos, Flyer.Modalidad modalidad) {
+        editable(campanaId);
+        String limpio = rol == null ? "" : rol.strip();
+        if (limpio.length() > Flyer.ROL_MAX) {
+            throw new DatoNoProcesableException("El rol admite hasta " + Flyer.ROL_MAX + " caracteres");
+        }
+        if (!RevisionFlyer.contactos("rol", limpio).isEmpty()) {
+            throw new DatoNoProcesableException(
+                    "El rol se pinta en la imagen: no puede llevar teléfonos, enlaces, correos, @usuarios ni QR");
+        }
+        if (cupos != null && cupos < 1) {
+            throw new DatoNoProcesableException("Los cupos tienen que ser al menos 1");
+        }
+        String nuevo = limpio.isEmpty() ? null : limpio;
+        Instant ahora = reloj.instant();
+        Flyer flyer = flyers.findById(campanaId).orElseGet(() -> new Flyer(campanaId, ahora));
+        if (Objects.equals(flyer.getRolPonente(), nuevo) && Objects.equals(flyer.getCupos(), cupos)
+                && flyer.getModalidad() == modalidad) {
+            return flyer;
+        }
+        flyer.cambiarDetalles(nuevo, cupos, modalidad, ahora);
+        flyers.save(flyer);
+        String detalle = Stream.of(nuevo, cupos == null ? null : cupos + " cupos",
+                        modalidad == null ? null : modalidad.name())
+                .filter(Objects::nonNull).collect(Collectors.joining(" · "));
+        auditoria.registrar(GeneracionFlyer.ACTOR, Acciones.FLYER_DETALLES, "FLYER", campanaId, null,
+                detalle.isEmpty() ? "quitados" : detalle);
         return flyer;
     }
 

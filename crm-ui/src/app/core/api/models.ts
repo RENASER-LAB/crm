@@ -31,6 +31,7 @@ export type { IntakeRequest } from './models/intake-request';
 export type { IntakeResponse } from './models/intake-response';
 export type { Lugar } from './models/lugar';
 export type { Metricas } from './models/metricas';
+export type { Modalidad } from './models/modalidad';
 export type { NoDisponible } from './models/no-disponible';
 export type { OpcionMapeo } from './models/opcion-mapeo';
 export type { PlantillaNueva } from './models/plantilla-nueva';

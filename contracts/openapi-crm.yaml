@@ -464,6 +464,30 @@ paths:
         '409': { description: Campaña archivada }
         '422': { description: Más de 60 caracteres o un dato de contacto }
 
+  /api/admin/campanas/{campanaId}/flyer/detalles:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Rol de quien da la sesión, cupos y modalidad, para el diseño dorado (FR-039)
+      description: >
+        Opcionales: null quita el dato y su fila no sale. Los escribe el equipo; la IA nunca. El rol
+        se pinta en la imagen, así que no puede llevar datos de contacto (FR-029). Entran en la huella
+        del aviso de datos cambiados (R16). Audita FLYER_DETALLES.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rolPonente: { type: string, nullable: true, maxLength: 60 }
+                cupos: { type: integer, nullable: true, minimum: 1 }
+                modalidad: { allOf: [{ $ref: '#/components/schemas/Modalidad' }], nullable: true }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: 'Rol de más de 60 caracteres o con un dato de contacto, o cupos menores que 1' }
+
   /api/admin/campanas/{campanaId}/flyer/foto:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     put:
@@ -980,6 +1004,7 @@ components:
     Foco: { type: string, enum: [IZQUIERDA, CENTRO, DERECHA] }
     Formato: { type: string, enum: [VERTICAL, CUADRADO, HISTORIA] }
     Diseno: { type: string, enum: [EDITORIAL, DORADO, CLARO], description: 'FR-038. Las versiones anteriores a la ampliación del 07/10 son EDITORIAL' }
+    Modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL] }
     Contenido:
       type: object
       description: Límites de FR-002. Nunca lleva fechas, horas ni sedes.
@@ -1059,6 +1084,10 @@ components:
         campanaPasada: { type: boolean, description: Todos los días anunciados ya pasaron }
         marca: { type: object, properties: { nombre: { type: string }, firma: { type: string, nullable: true } } }
         nombrePonente: { type: string, nullable: true }
+        programa: { type: string, description: 'El nombre del evento en el CRM, tal como está; lo pintan el dorado y el claro (R14). La IA nunca lo escribe' }
+        rolPonente: { type: string, nullable: true }
+        cupos: { type: integer, nullable: true }
+        modalidad: { allOf: [{ $ref: '#/components/schemas/Modalidad' }], nullable: true }
         datos: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/FilaDato' } }
         diasDeLaCampana: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, etiqueta: { type: string, example: 'sábado 26 de setiembre · Arequipa' }, terminado: { type: boolean, description: 'Ya pasó: «todos los días» no lo anuncia, pero se puede elegir a mano' } } } }
         diasAnunciados: { type: array, nullable: true, items: { type: string, format: uuid }, description: 'Null = todos los que no han terminado (o todos, si ya terminaron todos)' }

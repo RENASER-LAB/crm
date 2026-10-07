@@ -67,6 +67,10 @@ public class FlyerAdminController {
     public record Ponente(String nombre) {
     }
 
+    /** Los datos del diseño dorado; {@code null} quita cada uno (FR-039). */
+    public record Detalles(String rolPonente, Integer cupos, Flyer.Modalidad modalidad) {
+    }
+
     /** {@code idPeticion}: uno por clic en «Descargar»; repetirlo no registra otra descarga. */
     public record Descarga(UUID idPeticion, UUID versionId, DescargasFlyer.Formato formato) {
     }
@@ -260,6 +264,13 @@ public class FlyerAdminController {
     @PutMapping("/ponente")
     public ConsultaFlyer.FlyerVista cambiarPonente(@PathVariable UUID campanaId, @RequestBody Ponente peticion) {
         ajustes.cambiarPonente(campanaId, peticion.nombre());
+        return consulta.de(campanaId);
+    }
+
+    /** Rol, cupos y modalidad (T057): 200 con el flyer; 422 si el rol lleva contacto o los cupos son menos de 1. */
+    @PutMapping("/detalles")
+    public ConsultaFlyer.FlyerVista cambiarDetalles(@PathVariable UUID campanaId, @RequestBody Detalles peticion) {
+        ajustes.cambiarDetalles(campanaId, peticion.rolPonente(), peticion.cupos(), peticion.modalidad());
         return consulta.de(campanaId);
     }
 
