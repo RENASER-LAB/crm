@@ -57,7 +57,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 43 de 54**: T001–T040, T042, T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 44 de 54**: T001–T043 y T045. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -738,7 +738,7 @@ cambia. Ver la sección 4 de [quickstart.md](quickstart.md).
   - Pruebas:
     - `T/campanas/flyer/CorreccionFlyerIT.java`, con 8 casos.
     - 2 casos de rutas en `FlyerAdminIT`, que suma 20. Incluyen la fecha que la campaña no tiene en el pie: da `FECHA_FUERA_DEL_EVENTO`, y 409 al ponerla en uso y al descargarla.
-- [ ] T041 [US4] Crear `UI/editor-contenido.ts`: un campo por cada uno de FR-002, con su límite y un contador a la vista; guardar crea una versión nueva. Se abre desde una versión, para corregirla, o vacío desde el aviso 503 («Escribir a mano», FR-016). Lo decidido en T040:
+- [X] T041 [US4] Crear `UI/editor-contenido.ts`: un campo por cada uno de FR-002, con su límite y un contador a la vista; guardar crea una versión nueva. Se abre desde una versión, para corregirla, o vacío desde el aviso 503 («Escribir a mano», FR-016). Lo decidido en T040:
   - el 422 trae `fallas` con el campo y el motivo, y cada uno se marca en su campo;
   - el 422 «no cambia nada» se avisa sin guardar;
   - la dirección de foto (`fotoIdeal`) también se edita;
@@ -746,6 +746,49 @@ cambia. Ver la sección 4 de [quickstart.md](quickstart.md).
   - si se corrige la versión en uso y sale sin hallazgos, la consola dice que la corrección pasó a estar en uso.
 
   Prueba en `UI/editor-contenido.spec.ts`. Depende de T040.
+
+  **Hecho el 07/10**. Entrevista:
+  - **vista previa en vivo** mientras se escribe;
+  - **«Escribir a mano» siempre junto a «Generar»**, además de en el aviso de cuando la IA no responde;
+  - **pasar un límite no impide guardar**: el contador se pone en rojo y lo dice, y el servidor tiene la última palabra con su 422.
+  - **`EditorContenido` (`app-editor-contenido`):**
+    - el ángulo y un campo por cada uno de FR-002, en su orden, con la dirección de foto;
+    - cada campo con su ayuda y su contador: caracteres, o palabras en el antetítulo y la nota al margen;
+    - los dos puntos y las cuatro etiquetas en su grupo.
+  - **Cómo cuenta:** igual que `ContenidoFlyer`. Los caracteres son tal como se ven (`Intl.Segmenter`: una tilde o un emoji cuentan uno) y se cuentan sobre el texto limpio; las palabras van separadas por espacios.
+  - **Avisos mientras se escribe**, sin bloquear nada (`avisosDelBorrador`):
+    - pasar un límite de caracteres o de palabras;
+    - una etiqueta de más de una palabra;
+    - el titular completo de más de 8 palabras, justo debajo del titular: se guarda con `titularSobra`.
+  - **Guardar** manda los opcionales vacíos como `null`, sin las casillas en blanco.
+    - **Un 422 con `fallas`:** marca cada una en su campo, aunque el punto se haya escrito en la segunda casilla, dice cuántas hay y lleva el foco al primer campo marcado. Al tocar un campo, su falla se borra.
+    - **El 422 «no cambia nada»:** se avisa sin guardar.
+    - **El `idPeticion`:** se reutiliza al reintentar sin cambios y se renueva con cada cambio.
+  - **Cancelar:** sin cambios sale; con cambios pide confirmar en la misma fila, sin `confirm()`.
+  - **Accesibilidad:**
+    - cada campo tiene un `<label for>` con solo su nombre, y el contador, la ayuda y el mensaje van en `aria-describedby`. Así el nombre del campo no repite la ayuda;
+    - los campos miden 44 px.
+  - **Pantalla (`UI/panel-flyer.ts`):**
+    - «Corregir a mano» en cada versión, y «Escribir a mano» junto a «Generar» y en el aviso 503 (FR-016);
+    - con el editor abierto, la tarjeta de la versión se cambia por el editor, con los formatos y la vista previa del borrador al lado (debajo en pantallas estrechas);
+    - «Generar» y el historial quedan en pausa (`inert`);
+    - al guardar se enseña la versión nueva y se recarga el flyer. Si se corrigió la versión en uso, dice «La corrección pasó a estar en uso en lugar de la vN», o que la anterior sigue en uso hasta que la nueva quede sin hallazgos;
+    - la campaña archivada no ofrece ni corregir ni escribir.
+  - **Avisos:** `Aviso` tiene ahora el tono `ok`.
+  - **Pruebas:**
+    - `UI/editor-contenido.spec.ts`, con 10 casos;
+    - 4 casos nuevos en `UI/panel-flyer.spec.ts`, que suma 27, y el del 503 ahora abre el editor desde su aviso.
+
+    La consola pasa 697 pruebas. No hubo cambios en el backend.
+  - **Comprobado en el navegador**, en la consola local, con la campaña de prueba:
+    - corregir la v4: el editor parte de ella, con el foco en su título, y «Generar» y el historial en pausa;
+    - un titular de 51 caracteres: el contador en rojo, el aviso de las palabras de más y la vista previa al momento;
+    - el 422 del servidor marca el titular y le da el foco;
+    - volver al texto de la v4 da el 422 «no cambia nada»;
+    - guardar un cambio en la bajada crea la v5, que pasa a estar en uso en lugar de la v4, y la pantalla lo dice;
+    - «Escribir a mano» desde cero, con la vista previa vacía sin errores.
+
+    Después la v4 volvió a estar en uso. La v5 se queda en el historial, porque las versiones no se borran.
 
 **Checkpoint**: con la IA caída, el flyer se puede escribir, revisar y descargar igual.
 

@@ -192,6 +192,14 @@ describe('PanelFlyer', () => {
     );
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('escríbelo a mano');
     expect(boton('Generar')?.disabled).toBe(false);
+
+    // T041: el aviso trae su propio «Escribir a mano», que abre el editor vacío (FR-016).
+    const enElAviso = el().querySelector<HTMLButtonElement>('[role="alert"] + .acciones button')!;
+    expect(enElAviso.textContent?.trim()).toBe('Escribir a mano');
+    enElAviso.click();
+    f.detectChanges();
+    expect(el().querySelector('#t-editor')?.textContent).toContain('Escribir a mano');
+    expect(el().querySelector('[role="alert"]')).toBeNull();
   });
 
   it('si a la campaña le falta un dato, lo dice y no deja generar', async () => {
@@ -385,6 +393,132 @@ describe('PanelFlyer', () => {
       'La v2 tiene hallazgos abiertos',
     );
     expect(enHistorial(2, 'Poner en uso')!.disabled).toBe(true);
+  });
+
+  // ---- T041: el editor a mano
+
+  const enEditor = (nombre: string) =>
+    el().querySelector<HTMLInputElement>(`app-editor-contenido [name="${nombre}"]`)!;
+  const escribirEn = (nombre: string, valor: string) => {
+    enEditor(nombre).value = valor;
+    enEditor(nombre).dispatchEvent(new Event('input'));
+    f.detectChanges();
+  };
+  const textoDelLienzo = () =>
+    Array.from(el().querySelectorAll('.lienzo svg text'))
+      .map((t) => t.textContent)
+      .join(' ')
+      .replace(/\s+/g, ' ');
+  const V3: VersionFlyer = {
+    ...V1,
+    id: 'v3',
+    numero: 3,
+    origen: 'PERSONA',
+    versionBaseId: 'v1',
+    contenido: { ...CONTENIDO, titular: 'Vuelve a decidir' },
+  };
+
+  it('«Escribir a mano» abre el editor vacío con la vista previa en vivo, y deja lo demás en pausa', async () => {
+    await pintar(vista());
+    boton('Escribir a mano')!.click();
+    await asentar();
+    expect(el().querySelector('#t-editor')?.textContent).toContain('Escribir a mano');
+    expect(document.activeElement?.id).toBe('t-editor');
+    expect(el().querySelector('section[aria-labelledby="t-generar"]')?.hasAttribute('inert')).toBe(
+      true,
+    );
+    expect(
+      el().querySelector('section[aria-labelledby="t-historial"]')?.hasAttribute('inert'),
+    ).toBe(true);
+    expect(boton('Descargar PNG')).toBeUndefined();
+
+    escribirEn('titular', 'Vuelve a decidir');
+    expect(textoDelLienzo()).toContain('VUELVE A DECIDIR');
+    expect(textoDelLienzo()).not.toContain('RESUELVES LO DE TODOS');
+    boton('Historia')!.click();
+    f.detectChanges();
+    expect(el().querySelector('.lienzo svg')?.getAttribute('height')).toBe('1920');
+
+    boton('Cancelar')!.click();
+    f.detectChanges();
+    boton('Descartar lo escrito')!.click();
+    await asentar();
+    expect(el().querySelector('#t-editor')).toBeNull();
+    expect(texto()).toContain('v1 · El espejo');
+    expect(textoDelLienzo()).toContain('RESUELVES LO DE TODOS');
+    expect(el().querySelector('section[aria-labelledby="t-generar"]')?.hasAttribute('inert')).toBe(
+      false,
+    );
+  });
+
+  it('corregir la versión en uso: guardar enseña la nueva y dice que pasó a estar en uso', async () => {
+    await pintar(vista());
+    boton('Corregir a mano')!.click();
+    await asentar();
+    expect(el().querySelector('#t-editor')?.textContent).toContain('Corregir la v1');
+    expect(texto()).toContain('Se guarda como versión nueva: la v1 no cambia.');
+    expect(enEditor('titular').value).toBe('Resuelves lo de todos');
+
+    escribirEn('titular', 'Vuelve a decidir');
+    boton('Guardar como versión nueva')!.click();
+    const req = http.expectOne({ method: 'POST', url: `${BASE}/versiones/manual` });
+    expect(req.request.body.versionBaseId).toBe('v1');
+    expect(req.request.body.contenido.titular).toBe('Vuelve a decidir');
+    req.flush(V3, { status: 201, statusText: 'Created' });
+    await asentar();
+    http.expectOne(BASE).flush(
+      vista({
+        versionEnUso: V3,
+        versiones: [
+          { id: 'v3', numero: 3, angulo: 'ESPEJO', origen: 'PERSONA', enUso: true },
+          { id: 'v1', numero: 1, angulo: 'ESPEJO', origen: 'IA', enUso: false },
+        ],
+      }),
+    );
+    await asentar();
+    expect(el().querySelector('#t-version')?.textContent).toContain('v3 · El espejo');
+    expect(el().querySelector('[role="status"].ok')?.textContent).toContain(
+      'La corrección pasó a estar en uso en lugar de la v1.',
+    );
+    expect(textoDelLienzo()).toContain('VUELVE A DECIDIR');
+  });
+
+  it('si la corrección sale con hallazgos, la anterior sigue en uso y lo dice', async () => {
+    await pintar(vista());
+    boton('Corregir a mano')!.click();
+    await asentar();
+    escribirEn('pie', 'Te esperamos el domingo 27');
+    boton('Guardar como versión nueva')!.click();
+    http.expectOne(`${BASE}/versiones/manual`).flush(
+      {
+        ...V3,
+        bloqueada: true,
+        hallazgos: [
+          {
+            id: 'h3',
+            tipo: 'FECHA_FUERA_DEL_EVENTO',
+            campo: 'pie',
+            fragmento: 'domingo 27',
+            estado: 'ABIERTO',
+          },
+        ],
+      },
+      { status: 201, statusText: 'Created' },
+    );
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    expect(texto()).toContain('La v3 tiene un hallazgo');
+    expect(el().querySelector('[role="status"].aviso')?.textContent).toContain(
+      'La v1 sigue en uso hasta que la v3 quede sin hallazgos.',
+    );
+    expect(boton('Descargar PNG')?.disabled).toBe(true);
+  });
+
+  it('una campaña archivada no ofrece corregir ni escribir a mano', async () => {
+    await pintar(vista({ archivada: true }));
+    expect(boton('Corregir a mano')).toBeUndefined();
+    expect(boton('Escribir a mano')).toBeUndefined();
   });
 
   // ---- T036: formatos, descarga, avisos y foto

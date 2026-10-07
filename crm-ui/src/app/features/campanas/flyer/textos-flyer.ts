@@ -119,7 +119,7 @@ export function motivoLegible(motivo: string | undefined | null): string {
 
 /** Lo que dice la pantalla ante un error al generar o al cambiar algo. */
 export interface Aviso {
-  tono: 'aviso' | 'mal';
+  tono: 'aviso' | 'mal' | 'ok';
   texto: string;
   /** Un 503 de la IA: la salida es escribir a mano (FR-016, T041). */
   sinIa?: boolean;
