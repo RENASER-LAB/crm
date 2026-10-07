@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 56 de 69**: T001–T046, T055–T063 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 57 de 69**: T001–T046, T055–T064 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1231,7 +1231,19 @@ sección 8 de [quickstart.md](quickstart.md).
   - **El contrato** está fusionado en `contracts/openapi-agent.yaml`. La prueba de espejo compara los esquemas con el contrato general y con el fragmento de la spec.
   - **La bitácora** tiene su entrada del 07/10.
   - **Pruebas:** `tests/test_corregir_flyer.py` (23), con un modelo falso. La suite de agent-service pasa 243. No se probó contra DeepSeek: eso es T068.
-- [ ] T064 [US7] El puerto `CorrectorFlyer` en `J/campanas/flyer/aplicacion/` (nunca lanza: devuelve `noDisponible` con un motivo, como `RedactorFlyer`), con `CorrectorFlyerHttp` (45 s en el agente, 50 s en el CRM) y `CorrectorFlyerFalso` en `J/campanas/flyer/infraestructura/`, elegidos con `renaser.agente.modo`. El falso responde de forma determinista: un cambio, una respuesta o un `NO_PERMITIDO`, según palabras clave del mensaje, para las pruebas y el e2e. Prueba del cliente HTTP con `MockRestServiceServer`. Depende del contrato.
+- [X] T064 [US7] El puerto `CorrectorFlyer` en `J/campanas/flyer/aplicacion/` (nunca lanza: devuelve `noDisponible` con un motivo, como `RedactorFlyer`), con `CorrectorFlyerHttp` (45 s en el agente, 50 s en el CRM) y `CorrectorFlyerFalso` en `J/campanas/flyer/infraestructura/`, elegidos con `renaser.agente.modo`. El falso responde de forma determinista: un cambio, una respuesta o un `NO_PERMITIDO`, según palabras clave del mensaje, para las pruebas y el e2e. Prueba del cliente HTTP con `MockRestServiceServer`. Depende del contrato.
+
+  **Hecho el 07/10.** Sin entrevista: venía del contrato.
+  - **El puerto** `CorrectorFlyer` reutiliza los tipos de `RedactorFlyer`: el evento, los días, la marca, el borrador sin comprobar y el uso. Su `Resultado` lleva el `Tipo` (`CAMBIO`, `RESPUESTA` o `NO_PERMITIDO`), la `respuesta` y, solo con `CAMBIO`, el borrador. Sus `noDisponible` y `sinLlamada` son como los del redactor.
+  - **`CorrectorFlyerHttp`:** el cuerpo con los nombres del contrato. Un `CAMBIO` sin texto o un tipo desconocido es «no disponible», con el uso que traiga. Sin conexión o con un 4xx, la petición no llegó ni gastó.
+  - **`CorrectorFlyerFalso`**, determinista, sobre el texto sin tildes y con límites de palabra («ahora» no es «hora», ni «control» es «rol»):
+    - si nombra fechas, horas, sedes, contactos, el diseño, la foto, el rol, los cupos o la modalidad, `NO_PERMITIDO`;
+    - si es una pregunta, `RESPUESTA`;
+    - si no, `CAMBIO`: alterna el titular entre dos frases fijas y deja lo demás igual.
+
+    El uso va nulo, así que el costo sale «desconocido».
+  - **`FlyersConfig`** elige uno u otro con `renaser.agente.modo`. El tiempo es el del redactor: 45 s en el agente y 50 s aquí (`redaccion-timeout-ms`).
+  - **Pruebas:** `CorrectorFlyerTest` (14), con `MockRestServiceServer` para el cliente y el falso aparte. `./mvnw verify` pasa 984, con 0 fallos y las 38 de Postgres saltadas. El backend local arranca con los dos beans.
 - [ ] T065 [US7] `GET` y `POST .../flyer/chat` (FR-040 a FR-042, R17), con la lógica en `J/campanas/flyer/aplicacion/ChatFlyer.java`:
   1. si ya hay un mensaje con ese `idPeticion`, devuelve lo guardado sin llamar a nadie. El mensaje tiene «De 1 a 500 caracteres» y su actor;
   2. llama a `CorrectorFlyer` con la versión que se ve;
