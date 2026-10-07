@@ -1,6 +1,7 @@
 /* Mis eventos, progreso de un trabajo y resultado (páginas en el marco de celular). */
 import { S, ETAPAS } from './estado.js';
 import { esc, api, toast, fechaCorta, fechaLarga, ICO } from './util.js';
+import { ICO_DATOS } from './datos-evento.js';
 
 const EN_CURSO = ['en_cola', 'validando', 'medios', 'referencias', 'disenando', 'revisando', 'exportando'];
 export const enCurso = e => EN_CURSO.includes(e.etapa);
@@ -17,6 +18,7 @@ function menu(e) {
     <button class="btn-danger" data-a="borrar-si" data-id="${esc(e.evento)}">Sí, borrar</button><button data-a="menu-cerrar">Cancelar</button></div>`;
   return `<div class="menu" role="menu">
     ${e.version ? `<button data-a="cambios-ev" data-id="${esc(e.evento)}">Pedir cambios</button>` : ''}
+    ${e.version && !enCurso(e) ? `<button data-a="datos-ev" data-id="${esc(e.evento)}">Datos del evento</button>` : ''}
     <button data-a="duplicar" data-id="${esc(e.evento)}">Duplicar</button>
     ${e.tiene_cuestionario ? `<button data-a="editor-ev" data-id="${esc(e.evento)}">Editar preguntas</button>` : ''}
     <button class="btn-danger" data-a="borrar" data-id="${esc(e.evento)}">Borrar</button></div>`;
@@ -84,7 +86,8 @@ export function vResultado() {
     </div>
     <div style="display:grid;gap:12px;align-content:start;min-width:0">
       <a class="btn btn-primary btn-big" href="/api/eventos/${esc(d.evento)}/descargar" download>${ICO.bajar}Descargar HTML (.zip)</a>
-      ${d.version && !trabajando ? `<button class="btn" data-a="diseno-ev" data-id="${esc(d.evento)}">${ICO.pincel}Editar diseño a mano</button><p class="small muted" style="margin-top:-6px">Textos, tamaños, colores y fotos, sin gastar IA.</p>` : ''}
+      ${d.version && !trabajando ? `<button class="btn" data-a="diseno-ev" data-id="${esc(d.evento)}">${ICO.pincel}Editar diseño a mano</button><p class="small muted" style="margin-top:-6px">Textos, tamaños, colores y fotos, sin gastar IA.</p>
+        <button class="btn" data-a="datos-ev" data-id="${esc(d.evento)}">${ICO_DATOS}Datos del evento</button><p class="small muted" style="margin-top:-6px">Fechas, lugar, cupos y precios, sin gastar IA.</p>` : ''}
       <div class="row"><button class="btn" style="flex:1" data-a="cambios" ${trabajando ? 'disabled' : ''}>Pedir cambios</button><a class="btn" style="flex:1" href="${esc(src)}" target="_blank" rel="noopener">${ICO.abrir}Pantalla completa</a></div>
       ${trabajando ? `<div class="card"><p><strong>Aplicando tus cambios…</strong></p><p class="small muted">${esc(d.mensaje)}</p><div class="barra"><b style="width:${d.avance}%"></b></div></div>` : ''}
       ${S.cambios && !trabajando ? `<div class="card"><h3>¿Qué quieres cambiar?</h3>

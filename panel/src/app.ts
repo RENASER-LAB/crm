@@ -17,6 +17,7 @@ import { crearFotos, proponerCuestionario, type ClienteClaude } from './ia.ts';
 import { ErrorPanel } from './errores.ts';
 import { comprimir } from './zip.ts';
 import { rutasEditor } from './editor/rutas.ts';
+import { rutasDatos } from './datos-evento.ts';
 
 export interface OpcionesApp {
   raiz?: string;
@@ -288,6 +289,7 @@ export async function crearApp(op: OpcionesApp = {}) {
 
   /* ---------- Editor visual (fase 4) ---------- */
   rutasEditor(app, { r, cola, exportar });
+  rutasDatos(app, { r, cola, exportar });
 
   /* ---------- Páginas generadas ----------
    * Se exportan con base "/", así que sus recursos piden "/_astro/…". La primera visita a

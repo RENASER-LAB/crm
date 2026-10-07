@@ -6,8 +6,9 @@ import * as eventos from './eventos.js';
 import * as editor from './editor.js';
 import * as marca from './marca.js';
 import * as diseno from './editor-visual/index.js';
+import * as datos from './datos-evento.js';
 
-const VISTAS = { inicio: eventos.vInicio, asistente: asistente.vAsistente, progreso: eventos.vProgreso, resultado: eventos.vResultado, editor: editor.vEditor, marca: marca.vMarca, diseno: diseno.vDiseno };
+const VISTAS = { inicio: eventos.vInicio, asistente: asistente.vAsistente, progreso: eventos.vProgreso, resultado: eventos.vResultado, editor: editor.vEditor, marca: marca.vMarca, diseno: diseno.vDiseno, datos: datos.vDatos };
 
 function render(arriba) {
   document.body.dataset.vista = S.vista;
@@ -17,7 +18,9 @@ function render(arriba) {
 function ir(vista, extra = {}) {
   // Salir del editor visual con cambios sin guardar: primero se pregunta.
   if (S.vista === 'diseno' && vista !== 'diseno' && diseno.hayCambios()) { diseno.confirmarSalida().then(ok => ok && ir(vista, extra)); return; }
-  if (vista !== 'diseno' && location.hash.startsWith('#/editar/')) history.replaceState(null, '', location.pathname + location.search);
+  // Salir de los datos del evento con cambios sin guardar: también se pregunta.
+  if (S.vista === 'datos' && vista !== 'datos' && datos.hayCambios() && !confirm('Tienes cambios sin guardar en los datos del evento. ¿Salir igual?')) return;
+  if ((vista !== 'diseno' && location.hash.startsWith('#/editar/')) || (vista !== 'datos' && location.hash.startsWith('#/datos/'))) history.replaceState(null, '', location.pathname + location.search);
   Object.assign(S, { menu: null, confirmar: false }, extra, { vista });
   render(true);
   if (vista === 'inicio') cargarEventos().then(() => S.vista === 'inicio' && render());
@@ -39,7 +42,13 @@ function abrirDiseno(id) {
   diseno.abrir(id, ctx); ir('diseno');
   if (location.hash !== `#/editar/${id}`) history.replaceState(null, '', `#/editar/${id}`);
 }
-const ctx = { render, ir, cargarEventos, recargarDetalle, abrirResultado, seguirTrabajo, abrirEditor, abrirDiseno, ejecutar: (accion, dataset = {}) => ACCIONES[accion]({ dataset }, ctx) };
+/** Datos del evento (fechas, lugar, cupos, precios) sin la IA: #/datos/<evento>. */
+function abrirDatos(id) {
+  if (S.vista === 'datos' && datos.abierto() === id) return;
+  void datos.abrir(id, ctx); ir('datos');
+  if (location.hash !== `#/datos/${id}`) history.replaceState(null, '', `#/datos/${id}`);
+}
+const ctx = { render, ir, cargarEventos, recargarDetalle, abrirResultado, seguirTrabajo, abrirEditor, abrirDiseno, abrirDatos, ejecutar: (accion, dataset = {}) => ACCIONES[accion]({ dataset }, ctx) };
 
 /** De los datos de "Duplicar" (DatosPanel) al borrador del asistente. */
 function borradorDesde(d) {
@@ -68,12 +77,13 @@ const locales = {
     } catch (e) { toast(e.message); }
   },
   'diseno-ev': el => abrirDiseno(el.dataset.id),
+  'datos-ev': el => abrirDatos(el.dataset.id),
   'editor-ev': async el => {
     try { const r = await api(`/api/eventos/${el.dataset.id}/cuestionario`); abrirEditor({ de: el.dataset.id, cuestionario: r.cuestionario, filtro: r.filtro, volver: 'inicio' }); }
     catch (e) { toast(e.message); }
   },
 };
-const ACCIONES = { ...asistente.acciones, ...eventos.acciones, ...editor.acciones, ...marca.acciones, ...locales };
+const ACCIONES = { ...asistente.acciones, ...eventos.acciones, ...editor.acciones, ...marca.acciones, ...datos.acciones, ...locales };
 
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-a]');
@@ -87,6 +97,7 @@ document.addEventListener('input', ev => {
   const t = ev.target;
   if (S.vista === 'editor' && editor.escribir(t)) return;
   if (S.vista === 'marca' && marca.escribir(t)) return;
+  if (S.vista === 'datos' && datos.escribir(t)) return;
   if (S.vista === 'asistente') { const r = asistente.escribir(t); if (r === 'render') render(); }
 });
 document.addEventListener('change', async ev => {
@@ -129,6 +140,8 @@ setInterval(async () => {
 window.addEventListener('hashchange', () => {
   const m = /^#\/editar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(location.hash);
   if (m && S.config && !(S.vista === 'diseno' && diseno.abierto() === m[1])) abrirDiseno(m[1]);
+  const d = /^#\/datos\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(location.hash);
+  if (d && S.config && !(S.vista === 'datos' && datos.abierto() === d[1])) abrirDatos(d[1]);
 });
 
 /* ---------- arranque ---------- */
@@ -139,7 +152,8 @@ window.addEventListener('hashchange', () => {
     $('#modo').hidden = !estado.simulado;
     completarConMarca(); persistir();
     const editar = /^#\/editar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(location.hash);
-    if (editar) abrirDiseno(editar[1]); else { S.vista = 'inicio'; render(); }
+    const deDatos = /^#\/datos\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(location.hash);
+    if (editar) abrirDiseno(editar[1]); else if (deDatos) abrirDatos(deDatos[1]); else { S.vista = 'inicio'; render(); }
   } catch (e) {
     $('#app').innerHTML = `<div class="wrap"><div class="errores" role="alert"><p><strong>No se pudo abrir el panel.</strong> ${e.message}</p></div><button class="btn" onclick="location.reload()">Intentar de nuevo</button></div>`;
   }

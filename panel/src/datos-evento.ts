@@ -1,0 +1,166 @@
+/**
+ * Datos del evento editables sin la IA: nombre, SEO, fechas y horas, lugar, acceso y cupos, entradas,
+ * página de gracias y Pixel. La fuente de verdad es trabajo/<id>/brief.json (el agente vuelve a armar
+ * evento.json desde el brief en cada corrida), así que se cambia el brief, se escribe evento.json con
+ * eventoDesdeBrief y se vuelve a exportar. No cambian el slug, las variantes, el modo de registro, los
+ * ponentes ni las secciones: eso es diseño. El nombre de los eventos del Pixel (prefijo_eventos)
+ * tampoco: cambiarlo corta las métricas que ya se juntaron con el nombre anterior.
+ */
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { Brief, Marca, erroresBrief, eventoDesdeBrief, finDeSesion, sugerirSlug, validarContraMarca, type Evento } from '@rn/contratos';
+import { escribirJSON, esSlug, existe, leerJSON, type Rutas } from './rutas.ts';
+import { ErrorPanel } from './errores.ts';
+import { mensajesZod } from './brief-panel.ts';
+import type { Cola } from './cola.ts';
+import type { Exportar } from './exportar.ts';
+
+const texto = z.string().trim();
+/** "" y null valen lo mismo: no hay dato. */
+const opcional = z.string().trim().nullable().default(null).transform(v => v || null);
+
+/** Lo que manda y recibe el formulario. Las sesiones y entradas que ya existían traen su id. */
+export const DatosEvento = z.object({
+  campana: texto.min(1, 'Escribe el nombre del evento'),
+  /** Vacíos = se arman solos con el nombre y las ciudades. */
+  seo: z.object({ titulo: texto.default(''), descripcion: texto.default('') }).default({}),
+  sesiones: z.array(z.object({
+    id: z.string().optional(),
+    ciudad: texto, lugar: texto, direccion: texto.default(''),
+    fecha: z.string(), hora_inicio: z.string(), hora_fin: z.string(),
+    hora_registro: opcional, mapa_url: opcional,
+  })).min(1, 'Tiene que haber al menos una fecha'),
+  acceso: z.object({ tipo: z.enum(['gratuito', 'pagado']), cupos: z.number().int().positive().nullable().default(null) }),
+  planes: z.array(z.object({
+    id: z.string().optional(),
+    nombre: texto, precio: z.number().nonnegative(), moneda: z.enum(['PEN', 'USD']).default('PEN'),
+    incluye: z.array(z.string()).default([]), link_pago: opcional, destacado: z.boolean().default(false),
+  })).default([]),
+  gracias: z.object({ titulo: opcional, grupo_whatsapp: opcional, video_vimeo: opcional, redes: z.boolean().default(true) }).default({}),
+  pixel_id: opcional,
+}).strict();
+export type DatosEvento = z.infer<typeof DatosEvento>;
+
+/** Del brief al formulario. */
+export function datosDe(b: Brief): DatosEvento {
+  return {
+    campana: b.campana,
+    seo: { titulo: b.seo?.titulo ?? '', descripcion: b.seo?.descripcion ?? '' },
+    sesiones: b.sesiones.map(s => ({ id: s.id, ciudad: s.ciudad, lugar: s.lugar, direccion: s.direccion, fecha: s.fecha, hora_inicio: s.hora_inicio, hora_fin: s.hora_fin, hora_registro: s.hora_registro, mapa_url: s.mapa_url })),
+    acceso: { tipo: b.acceso.tipo, cupos: b.acceso.cupos },
+    planes: b.planes.map(p => ({ id: p.id, nombre: p.nombre, precio: p.precio, moneda: p.moneda, incluye: p.incluye, link_pago: p.link_pago, destacado: p.destacado })),
+    gracias: { titulo: b.gracias.titulo, grupo_whatsapp: b.gracias.grupo_whatsapp, video_vimeo: b.gracias.video_vimeo, redes: b.gracias.redes },
+    pixel_id: b.seguimiento.pixel_id,
+  };
+}
+
+/**
+ * Ids de sesiones y entradas: las que ya existían conservan el suyo, porque el diseño puede nombrarlas
+ * (<Dato sesion="arequipa">, <BotonPlan plan="vip">). Las nuevas reciben uno libre.
+ */
+function conIds<T extends { id?: string }>(lista: T[], previos: string[], base: (x: T) => string): (T & { id: string })[] {
+  const usados = new Set<string>();
+  const conservados = lista.map(x => (x.id && previos.includes(x.id) && !usados.has(x.id) ? (usados.add(x.id), x.id) : null));
+  return lista.map((x, i) => {
+    let id = conservados[i];
+    if (!id) { const b = sugerirSlug(base(x)) || 'item'; id = b; for (let n = 2; usados.has(id); n++) id = `${b}-${n}`; usados.add(id); }
+    return { ...x, id };
+  });
+}
+
+/** El brief con los datos nuevos, o los errores en palabras simples. Las fechas pasadas son avisos. */
+export function briefConDatos(b: Brief, d: DatosEvento, marca: Marca, ahora = Date.now()): { brief?: Brief; evento?: Evento; errores: string[]; avisos: string[] } {
+  const seo: Record<string, unknown> = { ...(b.seo ?? {}) };
+  delete seo.titulo; delete seo.descripcion;
+  if (d.seo.titulo) seo.titulo = d.seo.titulo;
+  if (d.seo.descripcion) seo.descripcion = d.seo.descripcion;
+  const crudo = {
+    ...b,
+    campana: d.campana,
+    seo: Object.keys(seo).length ? seo : undefined,
+    sesiones: conIds(d.sesiones, b.sesiones.map(s => s.id), s => s.ciudad || 'sesion'),
+    acceso: d.acceso,
+    planes: conIds(d.planes.filter(p => p.nombre), b.planes.map(p => p.id), p => p.nombre).map(p => ({ ...p, incluye: p.incluye.map(x => x.trim()).filter(Boolean) })),
+    gracias: { ...b.gracias, ...d.gracias },
+    seguimiento: { ...b.seguimiento, pixel_id: d.pixel_id },
+  };
+  const nb = Brief.safeParse(crudo);
+  if (!nb.success) return { errores: mensajesZod(nb.error), avisos: [] };
+  // Con ahora = 0 ninguna sesión "ya pasó": eso aquí es un aviso, no un error.
+  const errores = erroresBrief(nb.data, 0);
+  let evento: Evento | undefined;
+  try { evento = eventoDesdeBrief(nb.data); errores.push(...validarContraMarca(evento, marca)); }
+  // Duck typing: el zod de contratos puede ser otra copia que el del panel, y ahí instanceof falla.
+  catch (e) { if (Array.isArray((e as z.ZodError)?.issues)) errores.push(...mensajesZod(e as z.ZodError)); else throw e; }
+  if (errores.length) return { errores, avisos: [] };
+  return { brief: nb.data, evento, errores, avisos: avisos(nb.data, ahora) };
+}
+
+export function avisos(b: Brief, ahora = Date.now()): string[] {
+  const lista = b.sesiones.filter(s => finDeSesion(s) < ahora).map(s => `La fecha del ${s.fecha} en ${s.ciudad} ya pasó: la página muestra "Este encuentro ya se realizó".`);
+  if (b.planes.length && !b.secciones.includes('planes')) lista.push('El diseño no tiene la sección de entradas y precios: los precios solo se ven donde el diseño ya los muestra. Para agregar la sección, pídeselo a la IA.');
+  return lista;
+}
+
+interface Contexto { r: Rutas; cola: Cola; exportar: Exportar }
+
+export function rutasDatos(app: FastifyInstance, { r, cola, exportar }: Contexto) {
+  const archivos = (id: string) => ({ brief: path.join(r.trabajo, id, 'brief.json'), evento: path.join(r.eventos, id, 'evento.json') });
+  const evento = (req: FastifyRequest) => {
+    const id = (req.params as { evento?: string }).evento;
+    if (!esSlug(id)) throw new ErrorPanel(404, 'Ese evento no existe.');
+    return id;
+  };
+  const leerBrief = async (id: string) => {
+    const crudo = await leerJSON(archivos(id).brief);
+    if (!crudo) throw new ErrorPanel(404, 'Ese evento no existe o no se creó desde el panel.');
+    const b = Brief.safeParse(crudo);
+    if (!b.success) throw new ErrorPanel(422, 'Los datos guardados de este evento no se pueden leer.', mensajesZod(b.error));
+    return b.data;
+  };
+  const registroUrl = async (id: string) => (await leerJSON<{ registro_url?: string | null }>(path.join(r.trabajo, id, 'panel.json')))?.registro_url ?? null;
+  const reexportar = async (id: string) => exportar(id, { registroUrl: await registroUrl(id), pixel: 'real' });
+
+  app.get('/api/eventos/:evento/datos', async req => {
+    const id = evento(req), b = await leerBrief(id);
+    const marca = Marca.parse(await leerJSON(r.marca));
+    let auto = { titulo: b.campana, descripcion: '' };
+    try { auto = eventoDesdeBrief({ ...b, seo: { imagen: b.seo?.imagen ?? null } }).seo; } catch { /* el brief viejo no valida contra Evento: se muestra el nombre */ }
+    return {
+      evento: id, datos: datosDe(b), avisos: avisos(b), ocupado: cola.ocupado(id),
+      /** Lo que se usa si los campos de SEO quedan vacíos (se muestra de ejemplo). */
+      automatico: { seo: { titulo: auto.titulo, descripcion: auto.descripcion } },
+      pixels: marca.pixels, prefijo_eventos: b.seguimiento.prefijo_eventos,
+      tiene_planes: b.secciones.includes('planes'),
+    };
+  });
+
+  app.put('/api/eventos/:evento/datos', async (req, reply) => {
+    const id = evento(req), b = await leerBrief(id);
+    const d = DatosEvento.safeParse(req.body ?? {});
+    if (!d.success) throw new ErrorPanel(422, 'Revisa los datos.', mensajesZod(d.error));
+    const marca = Marca.parse(await leerJSON(r.marca));
+    const nuevo = briefConDatos(b, d.data, marca);
+    if (!nuevo.brief || !nuevo.evento) throw new ErrorPanel(422, 'Revisa los datos.', nuevo.errores);
+    if (JSON.stringify(nuevo.brief) === JSON.stringify(b)) return { ok: true, sin_cambios: true, mensaje: 'No había nada que cambiar.', avisos: nuevo.avisos, datos: datosDe(b) };
+
+    const a = archivos(id);
+    if (!(await existe(a.evento))) throw new ErrorPanel(409, 'Este evento todavía no tiene páginas. Créalas primero.');
+    const res = await cola.conBloqueo(id, async () => {
+      const antes = { brief: await fs.readFile(a.brief, 'utf8'), evento: await fs.readFile(a.evento, 'utf8') };
+      await escribirJSON(a.brief, nuevo.brief);
+      await escribirJSON(a.evento, nuevo.evento);
+      const exp = await reexportar(id);
+      if (exp.ok) return { codigo: 200, cuerpo: { ok: true, mensaje: 'Datos guardados. El HTML ya está actualizado.', avisos: nuevo.avisos, datos: datosDe(nuevo.brief!) } };
+      // No compiló: se deja todo como estaba.
+      await fs.writeFile(a.brief, antes.brief);
+      await fs.writeFile(a.evento, antes.evento);
+      await reexportar(id);
+      return { codigo: 422, cuerpo: { error: 'La página no compiló con estos datos, así que se dejó todo como estaba.', detalles: [exp.salida.slice(-1500)] } };
+    });
+    if (!res) throw new ErrorPanel(409, 'Este evento se está creando o guardando. Espera a que termine.');
+    return reply.code(res.codigo).send(res.cuerpo);
+  });
+}

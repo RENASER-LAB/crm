@@ -122,7 +122,7 @@ export async function armarBrief(r: Rutas, d: DatosPanel, evento: string, archiv
   const b = Brief.safeParse(crudo);
   if (!b.success) return { errores: [...errores, ...mensajesZod(b.error)] };
   errores.push(...erroresBrief(b.data, ahora));
-  try { errores.push(...validarContraMarca(eventoDesdeBrief(b.data), marca)); } catch (e) { if (e instanceof z.ZodError) errores.push(...mensajesZod(e)); else throw e; }
+  try { errores.push(...validarContraMarca(eventoDesdeBrief(b.data), marca)); } catch (e) { if (Array.isArray((e as z.ZodError)?.issues)) errores.push(...mensajesZod(e as z.ZodError)); else throw e; } // contratos trae su propio zod: instanceof no sirve
   return errores.length ? { errores } : { brief: b.data, errores };
 }
 
