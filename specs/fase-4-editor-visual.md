@@ -15,6 +15,7 @@ separado para celular y escritorio. No gasta API: nada de esto pasa por el agent
 | Botones | Color de fondo y de texto, tamaño de letra, redondeo | `ajustes.json` |
 | Secciones (`[data-seccion]`) | Fondo, espacio arriba y abajo, ocultar, subir o bajar | `ajustes.json` |
 | Tema | Las variables de color de `:root` (`--rn-*` y las del evento) | `ajustes.json` → `tema` |
+| Nombre del evento (`campana`) | Escribirlo sobre la página, con confirmación: cambia en todas las páginas, la pestaña, el SEO, el calendario y WhatsApp (la URL no) | `evento.json` (`campana` y, donde estaba, `seo`) y `trabajo/<id>/brief.json` |
 
 **Bloqueado, con el motivo a la vista:**
 - Fecha, hora, lugar, cupos y precios (`[data-kit-dato]`, `[data-kit="sesiones"]`, `[data-kit="plan"]`,
@@ -107,7 +108,11 @@ Se busca `antes` en los archivos de texto de la carpeta del evento, salvo `event
   se cambia esa;
 - si no, hace falta `todas: true`.
 
-Sin ninguna: 422 "Este texto no está en el código del evento: sale de los datos o del kit".
+Sin ninguna, si el texto es el nombre del evento o un pedazo de palabras completas que aparece una
+sola vez ("reino" en "Crea tu reino"), responde 409 con `datos: [{ indice, campo: "campana", antes, despues }]`.
+Con `dato: "campana"` en ese cambio, se escribe en `evento.json` y en el brief. Cada copia guarda el
+nombre y el SEO de ese momento, y restaurar los devuelve. Si no es el nombre: 422 "Este texto no está en
+el código del evento: sale de los datos o del kit".
 
 El texto nuevo se escapa según dónde cae:
 - en el HTML de la plantilla, `{ } < >` como entidades;

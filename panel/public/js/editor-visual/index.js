@@ -253,7 +253,7 @@ escucharTeclado();
 
 /* ---------- guardar ---------- */
 const cuerpo = () => ({
-  textos: E.textos.map(({ antes, despues, pista, todas }) => ({ antes, despues, ...(pista ? { pista } : {}), ...(todas ? { todas: true } : {}) })),
+  textos: E.textos.map(({ antes, despues, pista, todas, dato }) => ({ antes, despues, ...(pista ? { pista } : {}), ...(todas ? { todas: true } : {}), ...(dato ? { dato } : {}) })),
   imagenes: E.imagenes.map(({ antes, despues, pista, todas }) => ({ antes, despues, ...(pista ? { pista } : {}), ...(todas ? { todas: true } : {}) })),
   ajustes: E.ajustes,
 });
@@ -272,15 +272,29 @@ async function guardar() {
         await cargarInfo(true);
         return;
       }
-      if (r.status === 409 && Array.isArray(r.datos.ambiguos) && r.datos.ambiguos.length) {
+      const ambiguos = Array.isArray(r.datos.ambiguos) ? r.datos.ambiguos : [];
+      const datos = Array.isArray(r.datos.datos) ? r.datos.datos : [];
+      if (r.status === 409 && (ambiguos.length || datos.length)) {
         $('#dv-guardando').hidden = true;
         const quitar = [];
-        for (const a of r.datos.ambiguos) {
-          const lista = a.tipo === 'imagen' ? E.imagenes : E.textos;
+        // Textos que son el nombre del evento: cambiarlos cambia evento.json y todo lo que lo usa.
+        for (const d of datos) {
+          const rec = E.textos[d.indice]; if (!rec) continue;
+          const v = await dialogo({
+            titulo: '¿Cambiar el nombre del evento?',
+            html: `<p class="muted">"${esc(d.antes)}" es el nombre del evento. Si lo cambias a <strong>"${esc(d.despues)}"</strong>, cambia en todas las páginas, en el título de la pestaña, en el calendario y en los mensajes de WhatsApp. La dirección de la página no cambia.</p>`,
+            botones: [{ texto: 'Cancelar', valor: 'cancelar' }, { texto: 'No cambiarlo', valor: 'no' }, { texto: 'Sí, cambiar el nombre', valor: 'si', primario: true }],
+          });
+          if (v === 'si') rec.dato = 'campana';
+          else if (v === 'no') quitar.push(rec);
+          else { toast('No se guardó nada. Tus cambios siguen aquí.'); return; }
+        }
+        for (const a of ambiguos) {
+          const lista = a.tipo === 'imagen' || a.tipo === 'foto' ? E.imagenes : E.textos;
           const rec = lista[a.indice]; if (!rec) continue;
           const v = await dialogo({
             titulo: `Aparece ${a.ocurrencias} veces. ¿Cambiar en todas?`,
-            html: `<p class="muted">${a.tipo === 'imagen' ? `La foto <strong>${esc(rec.antes)}</strong>` : `El texto <strong>"${esc(rec.antes)}"</strong>`} está ${a.ocurrencias} veces en el evento y no sé cuál es la que cambiaste.</p>`,
+            html: `<p class="muted">${a.tipo === 'imagen' || a.tipo === 'foto' ? `La foto <strong>${esc(rec.antes)}</strong>` : `El texto <strong>"${esc(rec.antes)}"</strong>`} está ${a.ocurrencias} veces en el evento y no sé cuál es la que cambiaste.</p>`,
             botones: [{ texto: 'Cancelar', valor: 'cancelar' }, { texto: 'No cambiarlo', valor: 'no' }, { texto: 'Sí, en todas', valor: 'si', primario: true }],
           });
           if (v === 'si') rec.todas = true;
@@ -293,9 +307,10 @@ async function guardar() {
         continue;
       }
       E.erroresGuardado = api.erroresDe(r.datos).map(e => {
-        const lista = e.tipo === 'imagen' ? enviado.imagenes : e.tipo === 'texto' ? enviado.textos : null;
+        const foto = e.tipo === 'imagen' || e.tipo === 'foto';
+        const lista = foto ? enviado.imagenes : e.tipo === 'texto' ? enviado.textos : null;
         const c = lista && Number.isInteger(e.indice) ? lista[e.indice] : null;
-        return { mensaje: e.mensaje ?? e.error ?? String(e), cambio: c ? `${e.tipo === 'imagen' ? 'Foto' : 'Texto'} "${c.antes}"` : null };
+        return { mensaje: e.mensaje ?? e.error ?? String(e), cambio: c ? `${foto ? 'Foto' : 'Texto'} "${c.antes}"` : null };
       });
       if (r.status === 409) { E.info.ocupado = true; E.erroresGuardado = [{ mensaje: r.datos.error || 'Hay un trabajo en curso para este evento. Espera a que termine.' }]; }
       toast(r.status === 422 ? 'Hay cambios que no se pudieron aplicar: mira el panel de la derecha.' : (r.datos.error || 'No se pudo guardar.'));

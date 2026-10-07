@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aplicarCambios, MENSAJES, patron } from '../src/editor/codigo.ts';
+import { aplicarCambios, MENSAJES, nuevoNombre, patron } from '../src/editor/codigo.ts';
 
 const portada = `---
 import Imagen from '../../../kit/Imagen.astro';
@@ -123,5 +123,36 @@ describe('cambiar fotos', () => {
     expect(r.errores[0].mensaje).toBe(MENSAJES.fotoNoEsta);
     r = await aplicarCambios(archivos(), [], [{ antes: 'x.png', despues: 'kelin-ia-estudio-4.png' }], medios);
     expect(r.errores[0].mensaje).toBe(MENSAJES.fotoNoEsta);
+  });
+});
+
+describe('el nombre del evento', () => {
+  const NOMBRE = 'Sistema de Alto Rendimiento';
+  const archivos = () => new Map([['landing/Landing.astro', '---\nconst { evento } = contexto(Astro);\n---\n<h1>{evento.campana}</h1>']]);
+
+  it('reconoce el nombre entero o un pedazo de palabras completas', () => {
+    expect(nuevoNombre(NOMBRE, NOMBRE, 'Sistema de Alto Impacto')).toBe('Sistema de Alto Impacto');
+    expect(nuevoNombre('Crea tu reino', 'reino', 'imperio')).toBe('Crea tu imperio');
+    expect(nuevoNombre('Crea tu reino', ' Crea  tu ', 'Construye tu')).toBe('Construye tu reino');
+    expect(nuevoNombre('Crea tu reino', 'rein', 'x')).toBeNull();
+    expect(nuevoNombre('Crea tu reino', 'Otra cosa', 'x')).toBeNull();
+  });
+
+  it('pide confirmación sin tocar nada; confirmado, devuelve el nombre nuevo', async () => {
+    const cambio = { antes: NOMBRE, despues: 'Sistema de Alto Impacto' };
+    const r1 = await aplicarCambios(archivos(), [cambio], [], new Set(), NOMBRE);
+    expect(r1.porConfirmar).toEqual([{ indice: 0, campo: 'campana', antes: NOMBRE, despues: 'Sistema de Alto Impacto' }]);
+    expect(r1.errores).toEqual([]);
+    expect(r1.archivos.size).toBe(0);
+    expect(r1.campana).toBeUndefined();
+    const r2 = await aplicarCambios(archivos(), [{ ...cambio, dato: 'campana' }], [], new Set(), NOMBRE);
+    expect(r2).toMatchObject({ errores: [], ambiguos: [], porConfirmar: [], campana: 'Sistema de Alto Impacto' });
+    const r3 = await aplicarCambios(archivos(), [{ antes: 'Otra cosa', despues: 'x' }], [], new Set(), NOMBRE);
+    expect(r3.errores).toEqual([{ indice: 0, tipo: 'texto', mensaje: MENSAJES.noEsta }]);
+  });
+
+  it('dos pedazos del nombre se cambian uno detrás del otro', async () => {
+    const r = await aplicarCambios(archivos(), [{ antes: 'Crea tu', despues: 'Construye tu', dato: 'campana' }, { antes: 'reino', despues: 'imperio', dato: 'campana' }], [], new Set(), 'Crea tu reino');
+    expect(r.campana).toBe('Construye tu imperio');
   });
 });

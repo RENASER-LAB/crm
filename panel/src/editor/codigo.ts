@@ -8,16 +8,35 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { RAIZ_REPO } from '../rutas.ts';
 
-export interface CambioTexto { antes: string; despues: string; pista?: string; todas?: boolean }
+export interface CambioTexto { antes: string; despues: string; pista?: string; todas?: boolean; /** Confirmado: el texto es el nombre del evento. */ dato?: 'campana' }
 export interface CambioFoto { antes: string; despues: string; pista?: string; todas?: boolean }
 export type TipoCambio = 'texto' | 'foto';
 export interface ErrorCambio { indice: number; tipo: TipoCambio; mensaje: string }
 export interface Ambiguo { indice: number; tipo: TipoCambio; ocurrencias: number }
+/** Un texto que no está en el código pero es el nombre del evento (o un pedazo): hay que confirmarlo. */
+export interface DatoPorConfirmar { indice: number; campo: 'campana'; antes: string; despues: string }
 export interface ResultadoCambios {
   /** Solo los archivos que cambian (ruta relativa a la carpeta del evento → contenido nuevo). */
   archivos: Map<string, string>;
   errores: ErrorCambio[];
   ambiguos: Ambiguo[];
+  porConfirmar: DatoPorConfirmar[];
+  /** El nombre nuevo del evento, si se confirmó un cambio. */
+  campana?: string;
+}
+
+/**
+ * El nombre del evento con `antes` reemplazado por `despues`, si `antes` es el nombre entero o un
+ * pedazo de palabras completas que aparece una sola vez ("reino" en "Crea tu reino"). Si no, null.
+ */
+export function nuevoNombre(campana: string, antes: string, despues: string): string | null {
+  const c = limpiar(campana), a = limpiar(antes);
+  if (!a) return null;
+  if (c === a) return limpiar(despues);
+  const hits = [...c.matchAll(new RegExp(`(^|\\s)${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=\\s|$)`, 'g'))];
+  if (hits.length !== 1) return null;
+  const i = hits[0].index! + hits[0][1].length;
+  return limpiar(c.slice(0, i) + despues + c.slice(i + a.length));
 }
 
 export const MAX_TEXTO = 2000;
@@ -213,17 +232,18 @@ export const NOMBRE_MEDIO = /^(?:marca\/fotos\/)?[A-Za-z0-9][A-Za-z0-9 ._()-]*(?
  * Aplica los cambios a los archivos del evento. Todo o nada: si hay errores o ambigüedades, `archivos`
  * vuelve vacío. `medios` son los nombres válidos para una foto nueva (del evento y "marca/fotos/…").
  */
-export async function aplicarCambios(contenidos: Map<string, string>, textos: CambioTexto[], imagenes: CambioFoto[], medios: Set<string>): Promise<ResultadoCambios> {
+export async function aplicarCambios(contenidos: Map<string, string>, textos: CambioTexto[], imagenes: CambioFoto[], medios: Set<string>, campanaActual?: string): Promise<ResultadoCambios> {
   const parse = await cargarParser();
   const lecturas = new Map<string, Lectura>();
   for (const [archivo, c] of contenidos) { const l = leerTramos(parse, archivo, c); if (l) lecturas.set(archivo, l); }
-  const errores: ErrorCambio[] = [], ambiguos: Ambiguo[] = [], reemplazos: Reemplazo[] = [];
+  const errores: ErrorCambio[] = [], ambiguos: Ambiguo[] = [], reemplazos: Reemplazo[] = [], porConfirmar: DatoPorConfirmar[] = [];
+  let campana = campanaActual, campanaCambiada = false;
 
   // Si el mismo texto se editó dos veces (A → B y B → C), vale como A → C.
   const pendientes = textos.map((t, indice) => ({ ...t, indice, antes: limpiar(t.antes ?? ''), despues: limpiar(t.despues ?? '') }));
   for (let i = pendientes.length - 1; i > 0; i--) {
     const previo = pendientes.slice(0, i).reverse().find(p => p.despues === pendientes[i].antes);
-    if (previo) { previo.despues = pendientes[i].despues; previo.todas ||= pendientes[i].todas; pendientes.splice(i, 1); }
+    if (previo) { previo.despues = pendientes[i].despues; previo.todas ||= pendientes[i].todas; previo.dato ??= pendientes[i].dato; pendientes.splice(i, 1); }
   }
 
   const resolver = (ocs: Ocurrencia[], c: { pista?: string; todas?: boolean }, indice: number, tipo: TipoCambio, noEsta: string): Ocurrencia[] | null => {
@@ -239,7 +259,15 @@ export async function aplicarCambios(contenidos: Map<string, string>, textos: Ca
     if (!t.despues) { errores.push({ indice: t.indice, tipo: 'texto', mensaje: MENSAJES.vacio }); continue; }
     if (t.despues.length > MAX_TEXTO) { errores.push({ indice: t.indice, tipo: 'texto', mensaje: MENSAJES.largo }); continue; }
     if (!t.antes || t.antes === t.despues) continue;
-    const ocs = resolver(buscar(lecturas, contenidos, t.antes, () => null), t, t.indice, 'texto', MENSAJES.noEsta);
+    const encontradas = buscar(lecturas, contenidos, t.antes, () => null);
+    // No está en el código, pero es el nombre del evento: se cambia en evento.json si se confirma.
+    const nombre = !encontradas.length && campana !== undefined ? nuevoNombre(campana, t.antes, t.despues) : null;
+    if (nombre !== null) {
+      if (t.dato === 'campana') { campana = nombre; campanaCambiada = true; }
+      else porConfirmar.push({ indice: t.indice, campo: 'campana', antes: limpiar(campana!), despues: nombre });
+      continue;
+    }
+    const ocs = resolver(encontradas, t, t.indice, 'texto', MENSAJES.noEsta);
     for (const o of ocs ?? []) reemplazos.push(reemplazo(o, t.despues, contenidos.get(o.archivo)!, t.indice, 'texto'));
   }
 
@@ -262,11 +290,11 @@ export async function aplicarCambios(contenidos: Map<string, string>, textos: Ca
   }
 
   const archivos = new Map<string, string>();
-  if (errores.length || ambiguos.length) return { archivos, errores, ambiguos };
+  if (errores.length || ambiguos.length || porConfirmar.length) return { archivos, errores, ambiguos, porConfirmar };
   for (const [archivo, lista] of porArchivo) {
     let c = contenidos.get(archivo)!;
     for (const r of [...lista].sort((x, y) => y.inicio - x.inicio)) c = c.slice(0, r.inicio) + r.texto + c.slice(r.fin);
     archivos.set(archivo, c);
   }
-  return { archivos, errores, ambiguos };
+  return { archivos, errores, ambiguos, porConfirmar, ...(campanaCambiada ? { campana } : {}) };
 }

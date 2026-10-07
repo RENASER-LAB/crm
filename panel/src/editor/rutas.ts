@@ -27,7 +27,7 @@ const FUERA = (rel: string) => rel === 'evento.json' || /^(medios|fuentes|regist
 /** Donde puede estar un texto o el src de una foto. */
 const BUSCABLE = /\.(astro|ts|js|mjs|json)$/;
 
-const Cambio = z.object({ antes: z.string().max(4000), despues: z.string().max(4000), pista: z.string().max(300).optional(), todas: z.boolean().optional() });
+const Cambio = z.object({ antes: z.string().max(4000), despues: z.string().max(4000), pista: z.string().max(300).optional(), todas: z.boolean().optional(), dato: z.literal('campana').optional() });
 const CuerpoGuardar = z.object({ textos: z.array(Cambio).max(200).default([]), imagenes: z.array(Cambio).max(50).default([]), ajustes: Ajustes.optional() });
 
 const hora = (iso: string) => new Date(iso).toLocaleString('es-PE', { timeZone: 'America/Lima', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
@@ -124,12 +124,30 @@ export function rutasEditor(app: FastifyInstance, { r, cola, exportar }: Context
       await fs.copyFile(path.join(carpeta(id), rel), path.join(destino, 'codigo', rel));
     }
     const etiqueta = motivo === 'restaurar' ? `Antes de restaurar · ${hora(en)}` : n === 1 ? `Versión original, antes de editar a mano · ${hora(en)}` : `Antes de la edición · ${hora(en)}`;
-    await escribirJSON(path.join(destino, 'edicion.json'), { id: n, en, etiqueta, motivo });
+    // El nombre del evento también se edita desde aquí: se guarda para poder volver a él.
+    const ev = await leerJSON<{ campana?: string; seo?: unknown }>(path.join(carpeta(id), 'evento.json'));
+    await escribirJSON(path.join(destino, 'edicion.json'), { id: n, en, etiqueta, motivo, ...(ev?.campana ? { campana: ev.campana, seo: ev.seo } : {}) });
     return n;
+  };
+
+  /** Cambia el nombre del evento en evento.json (también en el SEO, donde estaba el nombre viejo) y en el brief. */
+  const renombrar = async (id: string, campana: string, seo?: { titulo: string; descripcion: string; imagen?: string | null }) => {
+    const archivo = path.join(carpeta(id), 'evento.json');
+    const ev = await leerJSON<{ campana: string; seo: { titulo: string; descripcion: string; imagen?: string | null } }>(archivo);
+    if (!ev || ev.campana === campana) return;
+    const viejo = ev.campana;
+    ev.seo = seo ?? { ...ev.seo, titulo: ev.seo.titulo.split(viejo).join(campana), descripcion: ev.seo.descripcion.split(viejo).join(campana) };
+    ev.campana = campana;
+    await escribirJSON(archivo, ev);
+    const brief = path.join(r.trabajo, id, 'brief.json');
+    const b = await leerJSON<{ campana?: string }>(brief);
+    if (b) await escribirJSON(brief, { ...b, campana });
   };
 
   /** Deja el código del evento como en la copia n (datos, fotos y preguntas no se tocan). */
   const restaurar = async (id: string, n: number) => {
+    const datos = await leerJSON<{ campana?: string; seo?: { titulo: string; descripcion: string; imagen?: string | null } }>(path.join(dirEdiciones(id), String(n), 'edicion.json'));
+    if (datos?.campana) await renombrar(id, datos.campana, datos.seo);
     const origen = path.join(dirEdiciones(id), String(n), 'codigo');
     for (const rel of await recorrer(carpeta(id))) if (!FUERA(rel)) await fs.rm(path.join(carpeta(id), rel), { force: true });
     for (const rel of await recorrer(origen)) {
@@ -242,15 +260,19 @@ export function rutasEditor(app: FastifyInstance, { r, cola, exportar }: Context
         contenidos.set(rel, await fs.readFile(path.join(carpeta(id), rel), 'utf8'));
       }
       const m = await medios(id);
-      const cambios = await aplicarCambios(contenidos, textos, imagenes, new Set([...m.evento, ...m.marca]));
+      const campana = (await leerJSON<{ campana?: string }>(path.join(carpeta(id), 'evento.json')))?.campana;
+      const cambios = await aplicarCambios(contenidos, textos, imagenes, new Set([...m.evento, ...m.marca]), campana);
       if (cambios.errores.length) return { codigo: 422, cuerpo: { error: 'Algunos cambios no se pudieron aplicar.', detalles: cambios.errores.map(e => e.mensaje), errores: cambios.errores } };
-      if (cambios.ambiguos.length) {
-        const n = cambios.ambiguos[0].ocurrencias;
-        return { codigo: 409, cuerpo: { error: cambios.ambiguos.length === 1 ? `Este cambio aparece ${n} veces en el evento.` : 'Algunos cambios aparecen varias veces en el evento.', detalles: [], ambiguos: cambios.ambiguos } };
+      if (cambios.ambiguos.length || cambios.porConfirmar.length) {
+        const n = cambios.ambiguos[0]?.ocurrencias;
+        const error = !cambios.ambiguos.length ? 'Ese texto es el nombre del evento: confirma que quieres cambiarlo.'
+          : cambios.ambiguos.length === 1 ? `Este cambio aparece ${n} veces en el evento.` : 'Algunos cambios aparecen varias veces en el evento.';
+        return { codigo: 409, cuerpo: { error, detalles: [], ambiguos: cambios.ambiguos, datos: cambios.porConfirmar } };
       }
       // 2. Copia, escribir y exportar.
       const copia = await copiar(id, 'guardar');
       for (const [rel, contenido] of cambios.archivos) await fs.writeFile(path.join(carpeta(id), rel), contenido);
+      if (cambios.campana) await renombrar(id, cambios.campana);
       if (ajustes) {
         const destino = path.join(carpeta(id), 'ajustes.json');
         if (!Object.keys(ajustes.tema).length && !ajustes.reglas.length) await fs.rm(destino, { force: true });

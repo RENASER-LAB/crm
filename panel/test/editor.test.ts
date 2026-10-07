@@ -153,7 +153,7 @@ describe('guardar', () => {
     const { app, raiz, leer, guardar, exportaciones } = await preparar();
     let res = await guardar({ textos: [{ antes: 'Reservar mi lugar', despues: 'Quiero mi lugar' }] });
     expect(res.statusCode).toBe(409);
-    expect(res.json()).toEqual({ error: 'Este cambio aparece 2 veces en el evento.', detalles: [], ambiguos: [{ indice: 0, tipo: 'texto', ocurrencias: 2 }] });
+    expect(res.json()).toEqual({ error: 'Este cambio aparece 2 veces en el evento.', detalles: [], ambiguos: [{ indice: 0, tipo: 'texto', ocurrencias: 2 }], datos: [] });
     expect(await leer('secciones/Portada.astro')).toBe(PORTADA);
     await expect(fs.access(path.join(raiz, 'trabajo', ID, 'ediciones'))).rejects.toThrow();
     expect(exportaciones).toHaveLength(0);
@@ -228,6 +228,33 @@ describe('restaurar', () => {
     expect((await app.inject({ method: 'POST', url: `/api/eventos/${ID}/editor/restaurar`, payload: { edicion: 2 } })).statusCode).toBe(200);
     expect(await leer('secciones/Portada.astro')).toContain('Construye tu reino');
     expect((await app.inject({ method: 'POST', url: `/api/eventos/${ID}/editor/restaurar`, payload: { edicion: 9 } })).statusCode).toBe(404);
+    await app.close();
+  });
+});
+
+describe('nombre del evento', () => {
+  it('pide confirmar; confirmado cambia evento.json (con su SEO) y el brief, y restaurar lo devuelve', async () => {
+    const { raiz, ev, app, guardar } = await preparar();
+    const NOMBRE = 'Sistema de Alto Rendimiento', NUEVO = 'Sistema de Alto Impacto';
+    await fs.writeFile(path.join(ev, 'evento.json'), JSON.stringify({ evento: ID, campana: NOMBRE, seo: { titulo: NOMBRE, descripcion: `${NOMBRE} · Arequipa`, imagen: null }, variantes: ['landing', 'corta'] }));
+    const brief = path.join(raiz, 'trabajo', ID, 'brief.json');
+    await fs.writeFile(brief, JSON.stringify({ campana: NOMBRE, indicaciones: 'x' }));
+    const leerEvento = async () => JSON.parse(await fs.readFile(path.join(ev, 'evento.json'), 'utf8'));
+
+    const r1 = await guardar({ textos: [{ antes: NOMBRE, despues: NUEVO }] });
+    expect(r1.statusCode, r1.body).toBe(409);
+    expect(r1.json()).toMatchObject({ ambiguos: [], datos: [{ indice: 0, campo: 'campana', antes: NOMBRE, despues: NUEVO }] });
+    expect((await leerEvento()).campana).toBe(NOMBRE);
+
+    const r2 = await guardar({ textos: [{ antes: NOMBRE, despues: NUEVO, dato: 'campana' }] });
+    expect(r2.statusCode, r2.body).toBe(200);
+    expect(await leerEvento()).toMatchObject({ campana: NUEVO, seo: { titulo: NUEVO, descripcion: `${NUEVO} · Arequipa`, imagen: null } });
+    expect(JSON.parse(await fs.readFile(brief, 'utf8'))).toEqual({ campana: NUEVO, indicaciones: 'x' });
+
+    const r3 = await app.inject({ method: 'POST', url: `/api/eventos/${ID}/editor/restaurar`, payload: { edicion: r2.json().edicion } });
+    expect(r3.statusCode, r3.body).toBe(200);
+    expect(await leerEvento()).toMatchObject({ campana: NOMBRE, seo: { titulo: NOMBRE } });
+    expect(JSON.parse(await fs.readFile(brief, 'utf8')).campana).toBe(NOMBRE);
     await app.close();
   });
 });
