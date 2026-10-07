@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 48 de 68**: T001–T046, T055 y T056. La ampliación del 07/10 añadió T055–T068. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 50 de 68**: T001–T046 y T055–T058. La ampliación del 07/10 añadió T055–T068. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -983,8 +983,42 @@ usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
     `./mvnw verify` pasa 965, con 0 fallos y las 38 de Postgres saltadas; la consola pasa 710.
   - **Comprobado en el navegador**, con la campaña de prueba local: «Generar tres versiones» creó v6 «El espejo» editorial, v7 «Lo que recupera» dorada y v8 «El caso» clara. La v4 siguió en uso, porque no era la primera tanda, y la pantalla abrió la v6. Por ahora las tres se ven en editorial: el dibujo de cada diseño llega con T059.
   - **Incidente local:** la base de desarrollo tenía aplicado un borrador de V21, sin `en_respuesta_a`. VS Code compiló el archivo al guardarlo y el backend se reinició solo. Después el backend no arrancaba por el checksum. Se comprobó que no había datos en lo que añadió, se deshizo en una transacción y se aplicó la V21 definitiva. No se perdió nada.
-- [ ] T057 [US6] Datos del dorado (FR-039, R16): `PUT .../flyer/detalles` con `rolPonente` («Hasta 60 caracteres», sin datos de contacto, la misma comprobación que el ponente), `cupos` («Mayor que 0») y `modalidad`. Null quita el dato. La lógica va en `J/campanas/flyer/aplicacion/AjustesFlyer.java`, y audita `FLYER_DETALLES`. `FlyerVista` los devuelve, y también `programa`: el nombre del evento en el CRM, que pintan el dorado y el claro (entrevista del 07/10, R14). La huella de `DatosDelFlyer` incluye ahora el ponente, el programa y estos tres datos, para el aviso de datos cambiados. Contrato fusionado en el mismo cambio. Casos en `T/campanas/flyer/FlyerAdminIT.java`: guardar, quitar, contacto en el rol (422), cupos 0 (422), archivada (409) y aviso de datos cambiados. Depende de T055.
-- [ ] T058 [P] [US6] La letra del dorado (R14): **confirmar con el dueño la versión exacta y el tamaño antes de instalar** `@fontsource/playfair-display` (solo el peso 700), cargarla en `crm-ui/angular.json` como las otras y añadirla a `FUENTES` en `UI/exportar-png.ts`, para que el PNG no salga sin ella. Prueba en `UI/exportar-png.spec.ts`.
+- [X] T057 [US6] Datos del dorado (FR-039, R16): `PUT .../flyer/detalles` con `rolPonente` («Hasta 60 caracteres», sin datos de contacto, la misma comprobación que el ponente), `cupos` («Mayor que 0») y `modalidad`. Null quita el dato. La lógica va en `J/campanas/flyer/aplicacion/AjustesFlyer.java`, y audita `FLYER_DETALLES`. `FlyerVista` los devuelve, y también `programa`: el nombre del evento en el CRM, que pintan el dorado y el claro (entrevista del 07/10, R14). La huella de `DatosDelFlyer` incluye ahora el ponente, el programa y estos tres datos, para el aviso de datos cambiados. Contrato fusionado en el mismo cambio. Casos en `T/campanas/flyer/FlyerAdminIT.java`: guardar, quitar, contacto en el rol (422), cupos 0 (422), archivada (409) y aviso de datos cambiados. Depende de T055.
+
+  **Hecho el 07/10** (sin entrevista: los límites venían del modelo de datos, y el programa, de la entrevista del 07/10):
+  - **`AjustesFlyer.cambiarDetalles`:**
+    - el rol limpio, de hasta 60 caracteres y sin datos de contacto (`RevisionFlyer.contactos`, como el ponente);
+    - los cupos desde 1, y la modalidad;
+    - `null`, o un rol en blanco, quita el dato;
+    - repetir lo mismo no deja rastro;
+    - audita `FLYER_DETALLES` con «rol · 30 cupos · PRESENCIAL» o «quitados».
+  - **La ruta:** `PUT .../flyer/detalles`, con el registro `Detalles` en el controlador, que devuelve la vista. Contrato fusionado: la ruta, `Modalidad` y los campos de la vista.
+  - **La vista** (`FlyerVista`) gana `programa`, que es `evento.nombre`, y `rolPonente`, `cupos` y `modalidad`. `DatosDelFlyer.Datos` lleva ahora el programa.
+  - **La huella:** `DatosDelFlyer.huellaDeLaImagen(datos, flyer)` suma a la de las filas y los días el programa, el ponente, el rol, los cupos y la modalidad. La guarda `DescargasFlyer` y la compara `ConsultaFlyer` para el aviso de datos cambiados (FR-028 ampliado). Las descargas anteriores guardaron la huella vieja, así que su flyer avisará una vez de datos cambiados: solo pasa en las bases locales, porque la 003 no está desplegada.
+  - **Pruebas:**
+    - `DatosDelFlyerTest` (12), con la huella de la imagen;
+    - 2 casos nuevos en `FlyerAdminIT`, que suma 24: los detalles con sus 422 y el programa, y el aviso de datos cambiados por los cupos y el ponente. `/detalles` entra en la lista de escrituras de una campaña archivada (409).
+
+    `./mvnw verify` pasa 968, con 0 fallos y las 38 de Postgres saltadas; la consola pasa 710.
+  - **Comprobado contra el servidor local:**
+    - guardar los tres datos (200), con el programa «Evento dirige-tu-vida», el nombre del evento local;
+    - el rol con un teléfono (422);
+    - quitarlos (200). La campaña de prueba quedó sin ellos.
+
+    El flyer pinta el nombre del evento tal como está en el CRM: un evento con nombre de trabajo hay que renombrarlo antes de usar el dorado o el claro.
+- [X] T058 [P] [US6] La letra del dorado (R14): **confirmar con el dueño la versión exacta y el tamaño antes de instalar** `@fontsource/playfair-display` (solo el peso 700), cargarla en `crm-ui/angular.json` como las otras y añadirla a `FUENTES` en `UI/exportar-png.ts`, para que el PNG no salga sin ella. Prueba en `UI/exportar-png.spec.ts`.
+
+  **Hecho el 07/10.** El dueño aprobó `@fontsource/playfair-display` 5.3.0, con licencia OFL-1.1 y de la misma línea que Geist e Instrument Serif. Se carga solo el peso 700.
+  - **Lo que pesa:** el paquete ocupa 1,5 MB en `node_modules`, pero la consola solo carga `700.css` (1,8 KB). Para el español el navegador baja el archivo latino (23 KB), y el latin-ext (13 KB) solo si aparece una letra que lo necesite. El lockfile solo añade este paquete.
+  - **En el código:**
+    - `700.css` en los estilos de `crm-ui/angular.json`;
+    - `"700 16px 'Playfair Display'"` en `FUENTES`, así que la descarga la espera, con el mismo tope de 5 s.
+
+    `svgAutonomo` ya incrustaba solo las familias que pide el SVG, así que el editorial no la lleva dentro.
+  - **Pruebas:** `exportar-png.spec.ts` (10). La espera de las cuatro letras, y un caso nuevo: un SVG con Playfair la lleva dentro con sus dos subconjuntos, y sin su regla no descarga. Además el editorial no la incrusta. La consola pasa 711, y `ng build` copia los archivos del 700.
+  - **Comprobado en el navegador** (servidor de la consola reiniciado por el cambio de `angular.json`):
+    - `document.fonts.load` deja la Playfair Display 700 cargada, con sus 4 reglas;
+    - el PNG de la campaña de prueba se descargó con su 204 y sin el aviso de letras.
 - [ ] T059 [US6] Los diseños en `UI/plantilla.ts` (FR-038, R14): `armarFlyer` recibe el `diseno` (`editorial` por defecto, igual que hoy), y `UI/paleta.ts` gana `PALETAS`.
   - **Dorado**: como el primer ejemplo del dueño. Titular en Playfair Display con la segunda mitad en dorado; una línea dorada y la bajada; una tarjeta con iconos SVG y una fila por dato (el nombre del programa con el primer punto, la fecha y la hora, la sede y la modalidad, y los cupos); las etiquetas arriba a la derecha; el nombre y el rol de quien da la sesión; el botón relleno con su flecha; y la nota de margen al pie, entre dos líneas.
   - **Claro**: como el segundo ejemplo del dueño (07/10), en crema y terracota. Lleva, en orden:
