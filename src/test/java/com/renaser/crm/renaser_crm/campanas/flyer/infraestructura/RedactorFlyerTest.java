@@ -151,4 +151,15 @@ class RedactorFlyerTest {
                     .doesNotContainPattern("\\d{6,}").doesNotContain("http");
         }
     }
+
+    @Test
+    @DisplayName("falso: las dos de «El espejo» de una generación salen con titulares distintos, y los dos valen (R20)")
+    void falsoDosEspejos() {
+        RedactorFlyerFalso falso = new RedactorFlyerFalso();
+        ContenidoFlyer uno = falso.redactar(peticion(VersionFlyer.Angulo.ESPEJO)).borrador().comprobado();
+        ContenidoFlyer otro = falso.redactar(peticion(VersionFlyer.Angulo.ESPEJO)).borrador().comprobado();
+        assertThat(otro.titular()).isNotEqualTo(uno.titular());
+        assertThat(otro.pregunta()).doesNotContain("!");
+        assertThat(falso.redactar(peticion(VersionFlyer.Angulo.ESPEJO)).borrador().titular()).isEqualTo(uno.titular());
+    }
 }

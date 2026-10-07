@@ -123,7 +123,7 @@ public class FlyerAdminController {
     }
 
     /**
-     * Generar tres versiones con IA, una por ángulo y cada una en su diseño (T056, R15): 201 si salió
+     * Generar cuatro versiones con IA, cada una con su ángulo y su diseño (T056, T069, R15, R20): 201 si salió
      * alguna nueva, 200 si la petición se repitió; 409 si la campaña está archivada o ya se está
      * generando, 422 con lo que falta y 503 con el motivo si no salió ninguna.
      */

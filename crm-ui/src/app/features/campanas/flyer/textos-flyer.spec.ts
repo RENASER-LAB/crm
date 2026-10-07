@@ -10,6 +10,7 @@ import {
   motivoLegible,
   nombreDeAngulo,
   nombreDeDiseno,
+  PIEZAS,
 } from './textos-flyer';
 
 describe('textos del flyer', () => {
@@ -43,19 +44,32 @@ describe('textos del flyer', () => {
     expect(costoLegible(undefined)).toBe('Todavía no hay usos de IA.');
   });
 
-  it('el diseño de cada versión, y el aviso de las que no salieron (T056)', () => {
+  it('el diseño de cada versión, las cuatro piezas y el aviso de las que no salieron (T056, T069)', () => {
     expect(nombreDeDiseno('DORADO')).toBe('dorado');
+    expect(nombreDeDiseno('RETRATO')).toBe('retrato');
     expect(nombreDeDiseno(undefined)).toBe('editorial');
+    expect(PIEZAS.map((p) => `${p.angulo}·${p.diseno}`)).toEqual([
+      'ESPEJO·EDITORIAL',
+      'RECUPERA·DORADO',
+      'CASO·CLARO',
+      'ESPEJO·RETRATO',
+    ]);
     expect(avisoDeFallidas([])).toBeNull();
-    expect(avisoDeFallidas([{ angulo: 'CASO', motivo: 'tiempo_agotado' }])?.texto).toBe(
-      'No salió «El caso»: la IA tardó demasiado en responder. Las demás ya están guardadas; puedes volver a generar o escribirlo a mano.',
+    expect(
+      avisoDeFallidas([{ angulo: 'CASO', diseno: 'CLARO', motivo: 'tiempo_agotado' }])?.texto,
+    ).toBe(
+      'No salió «El caso · claro»: la IA tardó demasiado en responder. Las demás ya están guardadas; puedes volver a generar o escribirlo a mano.',
     );
     const dos = avisoDeFallidas([
-      { angulo: 'ESPEJO', motivo: 'modelo_no_disponible' },
-      { angulo: 'CASO', motivo: 'tiempo_agotado' },
+      { angulo: 'ESPEJO', diseno: 'EDITORIAL', motivo: 'modelo_no_disponible' },
+      { angulo: 'ESPEJO', diseno: 'RETRATO', motivo: 'tiempo_agotado' },
     ]);
-    expect(dos?.texto).toContain('No salieron «El espejo» y «El caso»: la IA no respondió.');
+    expect(dos?.texto).toContain(
+      'No salieron «El espejo · editorial» y «El espejo · retrato»: la IA no respondió.',
+    );
     expect(dos?.sinIa).toBe(true);
+    // Sin diseño, solo el ángulo.
+    expect(avisoDeFallidas([{ angulo: 'CASO', motivo: 'x' }])?.texto).toContain('«El caso»:');
   });
 
   it('el costo de una versión: la escrita a mano no usó IA; la de IA sin costo lo dice', () => {

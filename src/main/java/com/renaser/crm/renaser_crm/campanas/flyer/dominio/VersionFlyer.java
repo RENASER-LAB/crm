@@ -35,11 +35,14 @@ public class VersionFlyer extends EntidadBase {
 
     public enum Veredicto { SIRVE, NO_SIRVE }
 
-    /** La maqueta de la versión (FR-038). Las anteriores a V21 son editoriales. */
+    /** La maqueta de la versión (FR-038). Las anteriores a V21 son editoriales; el retrato llega con V22 (R20). */
     public enum Diseno {
-        EDITORIAL, DORADO, CLARO;
+        EDITORIAL, DORADO, CLARO, RETRATO;
 
-        /** En cada generación, y en una versión escrita a mano desde cero: espejo, recupera y caso, en ese orden. */
+        /**
+         * El de una versión escrita a mano desde cero, y el de las tres primeras piezas de una generación:
+         * espejo, recupera y caso, en ese orden. La cuarta pieza, el retrato, repite «El espejo» (R20).
+         */
         public static Diseno deAngulo(Angulo angulo) {
             return switch (Objects.requireNonNull(angulo, "angulo")) {
                 case ESPEJO -> EDITORIAL;

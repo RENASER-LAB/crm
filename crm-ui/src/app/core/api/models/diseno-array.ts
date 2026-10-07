@@ -9,5 +9,6 @@ import { Diseno } from './diseno';
 export const DISENO: Diseno[] = [
   'EDITORIAL',
   'DORADO',
-  'CLARO'
+  'CLARO',
+  'RETRATO'
 ];

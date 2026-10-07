@@ -3,7 +3,7 @@
 
 
 /**
- * FR-038. Las versiones anteriores a la ampliación del 07/10 son EDITORIAL
+ * FR-038, R20. Las versiones anteriores a la ampliación del 07/10 son EDITORIAL
  */
-export type Diseno = 'EDITORIAL' | 'DORADO' | 'CLARO';
+export type Diseno = 'EDITORIAL' | 'DORADO' | 'CLARO' | 'RETRATO';
 

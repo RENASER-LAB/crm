@@ -53,12 +53,12 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 | 6. Campaña archivada | T045 | Toda escritura da 409 |
 | 7. Agente | T018–T023 (con revisión de Kuchao) | El redactor real detrás de `RedactorFlyerHttp` |
 | 8. Vistas | T015–T017, T029, T034–T036, T039, T041, T044 | Las pantallas, ya sobre un backend completo |
-| 8b. Ampliación del 07/10: tres diseños y chat | T055–T067 | Cada «Generar» da tres versiones con su diseño, y el chat pide cambios al agente |
-| 9. Cierre y salida a producción | T046–T054, T068 | T051 (respaldo antes de V20 y V21) va siempre primero |
+| 8b. Ampliación del 07/10: cuatro diseños y chat | T055–T067, T069 | Cada «Generar» da cuatro versiones con su diseño, y el chat pide cambios al agente |
+| 9. Cierre y salida a producción | T046–T054, T068 | T051 (respaldo antes de V20, V21 y V22) va siempre primero |
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 50 de 68**: T001–T046 y T055–T058. La ampliación del 07/10 añadió T055–T068. **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 51 de 69**: T001–T046, T055–T058 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -83,8 +83,9 @@ Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. 
 | | T039, T041, T044 | Historial, editor a mano y fondo en pantalla | 5,5 h |
 | 8b. Ampliación del 07/10 | T055 | V21 y las entidades | 1,5 h |
 | | T056, T057 | Generar tres a la vez; rol, cupos y modalidad | 4,5 h |
-| | T058, T059 | Playfair Display y los diseños dorado y claro en la plantilla | 5,5 h |
-| | T060–T062 | La pantalla de las tres, los datos del dorado y el e2e | 6 h |
+| | T069 | El cuarto diseño en el backend: V22 y cuatro a la vez | 2,5 h |
+| | T058, T059 | Playfair Display y los diseños dorado, claro y retrato en la plantilla | 7 h |
+| | T060–T062 | La pantalla de las cuatro, los datos del dorado y el e2e | 6 h |
 | | T063 | El grafo `corregir_flyer` (con revisión de Kuchao) | 4 h |
 | | T064–T067 | El chat en Spring y en la consola, y su e2e | 8,5 h |
 | 9. Cierre y producción | T046 | Accesibilidad para 40+ y flujo e2e del flyer | 3 h |
@@ -897,16 +898,17 @@ ver su costo registrado y quitarlo. Ver la sección 5 de [quickstart.md](quickst
 
 ---
 
-## Phase 7.1: User Story 6 - Tres versiones, cada una con su diseño (Priority: P2)
+## Phase 7.1: User Story 6 - Cuatro versiones, cada una con su diseño (Priority: P2)
 
-**Goal**: cada «Generar» crea tres versiones a la vez, una por ángulo y cada una en su diseño
-(editorial, dorado y claro), y la pantalla las enseña en miniatura para elegir. Ampliación del
-07/10: ver la sesión de ese día en [spec.md](spec.md) y R14–R16 y R18–R19 en
-[research.md](research.md).
+**Goal**: cada «Generar» crea cuatro versiones a la vez, cada una con su ángulo y su diseño
+(editorial, dorado, claro y retrato), y la pantalla las enseña en miniatura para elegir. Ampliación
+del 07/10: ver la sesión de ese día en [spec.md](spec.md) y R14–R16 y R18–R20 en
+[research.md](research.md). Eran tres hasta el tercer ejemplo del dueño, que añadió el retrato y
+T069 (R20).
 
-**Independent Test**: en una campaña con un día completo y sin versiones, pulsar «Generar tres
-versiones» y comprobar las tres con sus ángulos y diseños, la primera sin hallazgos en uso y tres
-usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
+**Independent Test**: en una campaña con un día completo y sin versiones, pulsar «Generar cuatro
+versiones» y comprobar las cuatro con sus ángulos y diseños, la primera sin hallazgos en uso y
+cuatro usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
 
 - [X] T055 [US6] Migración `src/main/resources/db/migration/V21__flyers_disenos_y_chat.sql`, **solo aditiva** (R19), que no cambia ninguna restricción de V20:
   - en `flyer_version`: `diseno text NOT NULL DEFAULT 'EDITORIAL'`, con CHECK `EDITORIAL`, `DORADO` o `CLARO`, y `desde_chat boolean NOT NULL DEFAULT false`;
@@ -1019,7 +1021,57 @@ usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
   - **Comprobado en el navegador** (servidor de la consola reiniciado por el cambio de `angular.json`):
     - `document.fonts.load` deja la Playfair Display 700 cargada, con sus 4 reglas;
     - el PNG de la campaña de prueba se descargó con su 204 y sin el aviso de letras.
-- [ ] T059 [US6] Los diseños en `UI/plantilla.ts` (FR-038, R14): `armarFlyer` recibe el `diseno` (`editorial` por defecto, igual que hoy), y `UI/paleta.ts` gana `PALETAS`.
+- [X] T069 [US6] El cuarto diseño en el backend (R20). Va antes de T059:
+  - la migración `src/main/resources/db/migration/V22__flyer_diseno_retrato.sql` amplía el CHECK `ck_flyer_version_diseno` de V21 con `RETRATO`: lo quita y lo vuelve a crear con un valor más, sin tocar datos, columnas ni otras restricciones;
+  - `VersionFlyer.Diseno` gana `RETRATO`;
+  - `GeneracionFlyer.ORDEN` pasa a ser la lista de cuatro piezas, cada una con su ángulo y su diseño: espejo·editorial, recupera·dorado, caso·claro y espejo·retrato. El `idPeticion` de cada pieza se deriva con el ángulo y el diseño, y `Fallida` gana `diseno`;
+  - el contrato fusionado (`Diseno` con `RETRATO` y `fallidas[].diseno`) y el cliente regenerado;
+  - en la consola: «Generar cuatro versiones», las cuatro parejas, `nombreDeDiseno('RETRATO')` y el aviso de la que faltó con su diseño. El flujo `e2e/maestro/07-flyer.yaml` usa el botón nuevo.
+
+  Pruebas:
+  - `MigracionDisenosYChatIT`: acepta `RETRATO`;
+  - `GeneracionFlyerIT`: cuatro versiones y cuatro usos, la idempotencia y la que falta con su diseño;
+  - `FlyerAdminIT`, `textos-flyer.spec.ts` y `panel-flyer.spec.ts`.
+
+  Depende de T056.
+
+  **Hecho el 07/10.** La entrevista de ese día, con el tercer ejemplo del dueño, decidió lo siguiente:
+  - el retrato es un cuarto diseño, no reemplaza al editorial;
+  - la foto va en color;
+  - salen cuatro versiones al generar, la cuarta de «El espejo»;
+  - el diseño se llama «retrato».
+
+  La spec, R20, el modelo de datos, el plan, `quickstart.md` y los contratos se actualizaron en el mismo cambio.
+  - **V22:** quita el CHECK `ck_flyer_version_diseno` y lo vuelve a crear con `RETRATO`. El backend local la aplicó al crear el archivo, que se escribió completo de una vez.
+  - **`GeneracionFlyer`:**
+    - `ORDEN` es ahora la lista de cuatro `Pieza`, cada una con su ángulo y su diseño;
+    - el `idPeticion` de cada pieza se deriva con `idPeticion:ángulo:diseño`;
+    - `Fallida` gana `diseno`;
+    - la entrada en uso sigue el orden de las piezas.
+
+    `Diseno.deAngulo` sigue para lo escrito a mano desde cero, así que «El espejo» va en editorial.
+  - **El redactor falso** alterna dos textos de «El espejo», «Resuelves lo de todos» y «Cuidas de todos». Si no, en local las dos versiones saldrían con el mismo titular y el aviso de FR-009 saltaría en cada generación. El agente real usa temperatura 0,7, así que sus dos textos varían solos.
+  - **La consola:**
+    - «Generar cuatro versiones», con las cuatro parejas a la vista (`PIEZAS` sustituye a `DISENO_DE_ANGULO`);
+    - `nombreDeDiseno('RETRATO')` dice «retrato»;
+    - el aviso de lo que faltó nombra el diseño («El espejo · retrato»).
+
+    El cliente se regeneró y el flujo e2e 07 usa el botón nuevo.
+  - **Pruebas:**
+    - `GeneracionFlyerIT` (14): cuatro versiones y cuatro usos, el reintento de la que faltó, que toma el número siguiente, y un caso nuevo, «fallan las dos de El espejo», con su diseño;
+    - `FlyerAdminIT` (24);
+    - `MigracionDisenosYChatIT`, que acepta `RETRATO`;
+    - `RedactorFlyerTest` (8), que comprueba que el falso da dos titulares distintos;
+    - `textos-flyer.spec.ts` y `panel-flyer.spec.ts`.
+
+    `./mvnw verify` pasa 970, con 0 fallos y las 38 de Postgres saltadas; la consola pasa 711.
+  - **Comprobado en el navegador**, con la campaña de prueba local:
+    - la pantalla enseña las cuatro parejas;
+    - «Generar cuatro versiones» dio 201 con v9 editorial, v10 dorada, v11 clara y v12 retrato;
+    - sin fallidas ni titular repetido, y las dos de «El espejo» con textos distintos.
+
+    Hasta T059 todas se ven en editorial.
+- [ ] T059 [US6] Los diseños en `UI/plantilla.ts` (FR-038, R14, R20): `armarFlyer` recibe el `diseno` (`editorial` por defecto, igual que hoy), y `UI/paleta.ts` gana `PALETAS`.
   - **Dorado**: como el primer ejemplo del dueño. Titular en Playfair Display con la segunda mitad en dorado; una línea dorada y la bajada; una tarjeta con iconos SVG y una fila por dato (el nombre del programa con el primer punto, la fecha y la hora, la sede y la modalidad, y los cupos); las etiquetas arriba a la derecha; el nombre y el rol de quien da la sesión; el botón relleno con su flecha; y la nota de margen al pie, entre dos líneas.
   - **Claro**: como el segundo ejemplo del dueño (07/10), en crema y terracota. Lleva, en orden:
     - la marca arriba a la izquierda;
@@ -1029,28 +1081,38 @@ usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
     - dos líneas de datos en versalitas terracota: fecha y hora; sede, modalidad, cupos y ponente;
     - el botón relleno en terracota;
     - y un velo claro sobre la foto.
-  - **El programa**: hasta tres líneas en el claro y dos en el dorado; si no cabe, se corta con «…» y la pantalla avisa (R14).
+  - **Retrato**: como el tercer ejemplo del dueño (07/10, R20):
+    - la foto en color en una columna a la izquierda, con su encuadre;
+    - a la derecha, un panel casi negro con la marca arriba, centrada, y una línea corta verde azulada;
+    - el titular en Playfair marfil, con la segunda mitad en oro;
+    - una línea verde azulada y la bajada;
+    - el programa en una tarjeta con borde verde azulado, con el primer punto debajo;
+    - la línea de datos en versalitas, como en el claro;
+    - y el botón relleno en oro.
+
+    Sin foto, el panel ocupa todo el ancho.
+  - **El programa**: hasta tres líneas en el claro y el retrato, y dos en el dorado; si no cabe, se corta con «…» y la pantalla avisa (R14).
 
   `UI/para-plantilla.ts` pasa el rol, los cupos y la modalidad. Pruebas en `UI/plantilla.spec.ts`, por cada diseño y formato:
   - las medidas y las franjas libres de la historia;
   - ningún contacto en la imagen;
-  - las filas vacías del dorado y del claro no salen, y la fecha, la hora y la sede siempre;
+  - las filas vacías del dorado, del claro y del retrato no salen, y la fecha, la hora y la sede siempre;
   - el programa largo se corta con «…»;
   - el editorial no cambia.
 
-  Comprobado en el navegador en los tres formatos, con y sin foto, contra los dos ejemplos del dueño. Depende de T058.
+  Comprobado en el navegador en los tres formatos, con y sin foto, contra los tres ejemplos del dueño. Depende de T058 y T069.
 - [ ] T060 [US6] La pantalla de las tres (R18):
   - `FlyerService.generar` pasa a `POST .../flyer/generaciones` (`npm run -s api:gen`);
-  - en `UI/panel-flyer.ts`, «Generar tres versiones» sin elegir ángulo, con las tres parejas ángulo · diseño a la vista;
+  - en `UI/panel-flyer.ts`, «Generar cuatro versiones» sin elegir ángulo, con las cuatro parejas ángulo · diseño a la vista (T069);
   - los avisos de la que faltó y del titular repetido. Si faltó alguna, «Reintentar el que faltó», que repite la petición con el mismo `idPeticion`, y «Escribir a mano» (análisis del 07/10, U2);
   - la vista previa y el PNG compuestos con el diseño de cada versión;
-  - la fila de tres miniaturas en `UI/miniaturas-flyer.ts`, sin red, con ángulo, diseño y estado, que se abren grandes al tocarlas;
+  - la fila de cuatro miniaturas en `UI/miniaturas-flyer.ts`, sin red, con ángulo, diseño y estado, que se abren grandes al tocarlas;
   - el historial (`UI/historial-flyer.ts`) muestra el diseño y «chat»;
   - el editor (T041) compone con el diseño de su ángulo, si es desde cero, o con el de su base.
 
   Pruebas en `UI/panel-flyer.spec.ts`, `UI/miniaturas-flyer.spec.ts` y `UI/historial-flyer.spec.ts`. Depende de T056 y T059.
 - [ ] T061 [US6] Rol, cupos y modalidad en `UI/ajustes-flyer.ts` (FR-039), junto al ponente, con `FlyerService.detalles`: los límites a la vista, «Guardar» y el 422 del contacto en el rol. Prueba en `UI/ajustes-flyer.spec.ts`. Depende de T057 y T060.
-- [ ] T062 [US6] El flujo `e2e/maestro/07-flyer.yaml` pasa a las tres versiones: generar, comprobar las tres miniaturas, abrir la dorada y descargarla. Revisión para 40+ de las piezas nuevas a 390 y a 1280 px, en los temas claro y oscuro, como en T046. Depende de T060 y T061.
+- [ ] T062 [US6] El flujo `e2e/maestro/07-flyer.yaml` pasa a las cuatro versiones: generar, comprobar las cuatro miniaturas, abrir la dorada y la del retrato y descargarlas. Revisión para 40+ de las piezas nuevas a 390 y a 1280 px, en los temas claro y oscuro, como en T046. Depende de T060 y T061.
 
 **Checkpoint**: cada «Generar» da tres flyers distintos, y la historia 1 sigue funcionando.
 
@@ -1157,7 +1219,7 @@ sección 8 de [quickstart.md](quickstart.md).
 
 **Purpose**: las dos condiciones del Constitution Check, y comprobar que llegó bien.
 
-- [ ] T051 **Respaldo de la base antes de V20 y V21**, la primera tarea de despliegue y condición del Constitution Check. Es el procedimiento de `docs/PENDIENTES-campanas-fechas-plantillas.md`. Entrar por SSM, porque el SSH no responde: `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`. Después: `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos` y `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v20-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`. Comprobar que el archivo existe y no está vacío. `deploy/respaldo.sh` no sirve todavía, porque necesita `CUBO_RESPALDO` y el cron a S3 sigue pendiente (punto 0.2 de `docs/20-plan-mejora-crm-y-landings.md`). **Sin este respaldo no se fusiona.**
+- [ ] T051 **Respaldo de la base antes de V20, V21 y V22**, la primera tarea de despliegue y condición del Constitution Check. Es el procedimiento de `docs/PENDIENTES-campanas-fechas-plantillas.md`. Entrar por SSM, porque el SSH no responde: `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`. Después: `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos` y `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v20-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`. Comprobar que el archivo existe y no está vacío. `deploy/respaldo.sh` no sirve todavía, porque necesita `CUBO_RESPALDO` y el cron a S3 sigue pendiente (punto 0.2 de `docs/20-plan-mejora-crm-y-landings.md`). **Sin este respaldo no se fusiona.**
 - [ ] T052 Abrir el PR de `003-flyers-de-campana` con la revisión de Kuchao para todo lo que toca `agent-service/`, la otra condición del Constitution Check. No fusionar el día de un evento: el despliegue a `main` es automático.
 - [ ] T053 Tras el despliegue:
   - `select max(version::int) from crm.flyway_schema_history` tiene que dar 20;
@@ -1205,7 +1267,7 @@ Fase 2 ──► US1 ──┬──► US2 ──► US5
 - **US2**: el backend (T030–T033) y la consola (T034 y T035) a la vez. *(Al 07/10, el backend está hecho.)*
 - **Paso 8 (vistas)**: T015 y T016 a la vez; después T017, y desde ahí T029, T034 y T035 en paralelo.
 - **Entre historias**: con la US1 terminada, la US3 y la US4 pueden ir en paralelo.
-- **Ampliación**: tras T055, T056, T057 y T058 a la vez, y el agente (T063) desde el principio. Después T059 → T060 → T061 → T062 para la US6, y T064 → T065 → T066 → T067 para la US7.
+- **Ampliación**: tras T055, T056, T057 y T058 a la vez, y el agente (T063) desde el principio. Después T069 → T059 → T060 → T061 → T062 para la US6, y T064 → T065 → T066 → T067 para la US7.
 
 Las tareas que tocan `FlyerAdminController.java` no llevan [P] entre sí: es el mismo archivo.
 
@@ -1245,9 +1307,9 @@ El MVP sigue siendo generar y descargar (US1 y US2), pero desde el 06/10 se cons
 2. Pasos 4 a 7: el backend de US3, US4 y US5, la campaña archivada y el agente real.
 3. Paso 8: las vistas. Con las de US1 y US2 (T015–T017, T029, T034–T036), **parar y validar** con
    las secciones 1 y 2 de [quickstart.md](quickstart.md).
-4. Paso 8b, la ampliación del 07/10: la US6 (tres versiones con su diseño) y la US7 (chat). Al
+4. Paso 8b, la ampliación del 07/10: la US6 (cuatro versiones con su diseño) y la US7 (chat). Al
    cerrarla, **parar y validar** con las secciones 7 y 8 de [quickstart.md](quickstart.md).
-5. Paso 9: el cierre y la salida a producción, con T051 (el respaldo antes de V20 y V21) siempre
+5. Paso 9: el cierre y la salida a producción, con T051 (el respaldo antes de V20, V21 y V22) siempre
    primero.
 
 ### Incremental Delivery

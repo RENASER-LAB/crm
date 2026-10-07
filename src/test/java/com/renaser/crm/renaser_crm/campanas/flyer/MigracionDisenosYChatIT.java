@@ -35,7 +35,7 @@ class MigracionDisenosYChatIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("una versión sin diseño es editorial y no viene del chat; el diseño es uno de los tres")
+    @DisplayName("una versión sin diseño es editorial y no viene del chat; el diseño es uno de los cuatro (V22)")
     void disenoDeLasVersiones() {
         UUID version = version(1, "IA", null);
         Map<String, Object> fila = jdbc.sql("select diseno, desde_chat from crm.flyer_version where id = ?")
@@ -44,6 +44,7 @@ class MigracionDisenosYChatIT extends PruebaDeIntegracion {
         assertThat(fila.get("desde_chat")).isEqualTo(false);
 
         jdbc.sql("update crm.flyer_version set diseno = 'DORADO' where id = ?").param(version).update();
+        jdbc.sql("update crm.flyer_version set diseno = 'RETRATO' where id = ?").param(version).update();
         assertThatThrownBy(() -> jdbc.sql("update crm.flyer_version set diseno = 'NEON' where id = ?").param(version).update())
                 .isInstanceOf(DataIntegrityViolationException.class);
     }

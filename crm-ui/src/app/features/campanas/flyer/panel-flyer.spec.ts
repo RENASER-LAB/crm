@@ -148,13 +148,19 @@ describe('PanelFlyer', () => {
     );
   });
 
-  it('generar pide las tres con un idPeticion, enseña la primera nueva y ofrece ponerla en uso (T056)', async () => {
+  it('generar pide las cuatro con un idPeticion, enseña la primera nueva y ofrece ponerla en uso (T056, T069)', async () => {
     await pintar(vista());
-    expect(texto()).toContain('El espejo · editorial');
-    expect(texto()).toContain('Lo que recupera · dorado');
-    expect(texto()).toContain('El caso · claro');
+    expect(texto()).toContain('Salen cuatro versiones a la vez');
+    expect(
+      Array.from(el().querySelectorAll('.angulos strong')).map((s) => s.textContent?.trim()),
+    ).toEqual([
+      'El espejo · editorial',
+      'Lo que recupera · dorado',
+      'El caso · claro',
+      'El espejo · retrato',
+    ]);
     expect(el().querySelector('input[name="angulo"]')).toBeNull();
-    boton('Generar tres versiones')!.click();
+    boton('Generar cuatro versiones')!.click();
     f.detectChanges();
     expect(boton('Generando')?.disabled).toBe(true);
 
@@ -207,13 +213,13 @@ describe('PanelFlyer', () => {
     expect(el().querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('si falta alguna de las tres, enseña la que quedó en uso y avisa de cuál faltó, con «Escribir a mano» (T056)', async () => {
+  it('si falta alguna de las cuatro, enseña la que quedó en uso y avisa de cuál faltó, con «Escribir a mano» (T056)', async () => {
     await pintar(vista({ versionEnUso: null, versiones: [] }));
-    boton('Generar tres versiones')!.click();
+    boton('Generar cuatro versiones')!.click();
     http.expectOne(`${BASE}/generaciones`).flush(
       {
         versiones: [V1, V2],
-        fallidas: [{ angulo: 'RECUPERA', motivo: 'tiempo_agotado' }],
+        fallidas: [{ angulo: 'RECUPERA', diseno: 'DORADO', motivo: 'tiempo_agotado' }],
         titularRepetido: false,
       },
       { status: 201, statusText: 'Created' },
@@ -225,7 +231,7 @@ describe('PanelFlyer', () => {
     await asentar();
     expect(el().querySelector('#t-version')?.textContent).toContain('v2 · El caso');
     expect(el().querySelector('[role="alert"]')?.textContent).toContain(
-      'No salió «Lo que recupera»: la IA tardó demasiado en responder.',
+      'No salió «Lo que recupera · dorado»: la IA tardó demasiado en responder.',
     );
     expect(el().querySelector('[role="alert"] + .acciones button')?.textContent?.trim()).toBe(
       'Escribir a mano',

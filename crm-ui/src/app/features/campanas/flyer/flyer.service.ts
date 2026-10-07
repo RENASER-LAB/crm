@@ -70,7 +70,7 @@ export class FlyerService {
     });
   }
 
-  /** Las tres versiones a la vez, una por ángulo y cada una en su diseño (T056). */
+  /** Las cuatro versiones a la vez, cada una con su ángulo y su diseño (T056, T069). */
   generar(campanaId: string, idPeticion = nuevaPeticion()): Promise<Generacion> {
     return this.api.invoke(apiAdminCampanasCampanaIdFlyerGeneracionesPost, {
       campanaId,

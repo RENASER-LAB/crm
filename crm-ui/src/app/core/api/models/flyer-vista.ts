@@ -71,7 +71,7 @@ export interface FlyerVista {
   nombrePonente?: string | null;
 
   /**
-   * El nombre del evento en el CRM, tal como está; lo pintan el dorado y el claro (R14). La IA nunca lo escribe
+   * El nombre del evento en el CRM, tal como está; lo pintan el dorado, el claro y el retrato (R14, R20). La IA nunca lo escribe
    */
   programa?: string;
   rolPonente?: string | null;

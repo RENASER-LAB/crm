@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import type { Angulo, Contenido, FlyerVista, VersionFlyer } from '../../../core/api/models';
+import type { Contenido, FlyerVista, VersionFlyer } from '../../../core/api/models';
 import { Campana, CampanasApi } from '../../../core/campanas/campanas-api';
 import { AjustesFlyer } from './ajustes-flyer';
 import {
@@ -34,7 +34,7 @@ import { contenidoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
 import { armarFlyer, type FormatoFlyer } from './plantilla';
 import {
   ANGULOS,
-  DISENO_DE_ANGULO,
+  PIEZAS,
   avisoDeError,
   avisoDeFallidas,
   costoLegible,
@@ -47,9 +47,9 @@ import {
 /**
  * `/campanas/:id/flyer`: el flyer de una campaña (specs/003, T017 y T029).
  *
- * - Generar: «Generar tres versiones», una por ángulo y cada una en su diseño (T056), con un
+ * - Generar: «Generar cuatro versiones», cada una con su ángulo y su diseño (T056, T069), con un
  *   `idPeticion` por clic y el botón desactivado mientras espera. Si a la campaña le falta un dato,
- *   se dice antes de llamar a nadie. Si falta alguna de las tres, se avisa de cuál.
+ *   se dice antes de llamar a nadie. Si falta alguna de las cuatro, se avisa de cuál.
  * - Tras generar se enseña la versión nueva y si está en uso. Si no lo está, y no tiene hallazgos
  *   ni es «no sirve», un botón la pone en uso (entrevista de T029).
  * - Los avisos de 422 (falta un dato), 503 (la IA no está, con la salida de escribir a mano, T041),
@@ -126,12 +126,12 @@ import {
           [class.en-pausa]="!!editando()"
         >
           <h2 id="t-generar">Generar el flyer</h2>
-          <p class="nota">Salen tres versiones a la vez, una por ángulo y cada una en su diseño:</p>
+          <p class="nota">Salen cuatro versiones a la vez, cada una con su ángulo y su diseño:</p>
           <ul class="angulos">
-            @for (a of angulos; track a.id) {
+            @for (p of piezas; track p.clave) {
               <li class="angulo">
-                <strong>{{ a.nombre }} · {{ nombreDiseno(a.id) }}</strong>
-                <small class="muted">{{ a.guia }}</small>
+                <strong>{{ p.nombre }}</strong>
+                <small class="muted">{{ p.guia }}</small>
               </li>
             }
           </ul>
@@ -145,7 +145,7 @@ import {
               (click)="generar()"
               [disabled]="generando() || !!falta()"
             >
-              {{ generando() ? 'Generando… puede tardar un minuto' : 'Generar tres versiones' }}
+              {{ generando() ? 'Generando… puede tardar un minuto' : 'Generar cuatro versiones' }}
             </button>
             <button type="button" (click)="escribir(null)" [disabled]="generando()">
               Escribir a mano
@@ -469,7 +469,15 @@ export class PanelFlyer {
   private readonly tituloEditor = viewChild<ElementRef<HTMLElement>>('tituloEditor');
   protected readonly campanaId = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
 
-  protected readonly angulos = ANGULOS;
+  /** Lo que sale al generar, en el orden del servidor (T056, T069). */
+  protected readonly piezas = PIEZAS.map((p) => {
+    const angulo = ANGULOS.find((a) => a.id === p.angulo)!;
+    return {
+      clave: p.diseno,
+      nombre: `${angulo.nombre} · ${nombreDeDiseno(p.diseno)}`,
+      guia: angulo.guia,
+    };
+  });
   protected readonly formatos = FORMATOS;
   protected readonly todos: FormatoFlyer[] = FORMATOS.map((f) => f.id);
   protected readonly formato = signal<FormatoFlyer>('vertical');
@@ -545,10 +553,6 @@ export class PanelFlyer {
 
   protected nombreAngulo(m: VersionFlyer): string {
     return nombreDeAngulo(m.angulo);
-  }
-
-  protected nombreDiseno(angulo: Angulo): string {
-    return nombreDeDiseno(DISENO_DE_ANGULO[angulo]);
   }
 
   protected async generar(): Promise<void> {

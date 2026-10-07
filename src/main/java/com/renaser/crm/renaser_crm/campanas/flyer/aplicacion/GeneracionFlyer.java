@@ -25,7 +25,7 @@ import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,31 +45,33 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Generar el flyer con IA: <b>tres versiones a la vez, una por ángulo y cada una en su diseño</b>
- * (specs/003, FR-001, FR-038, T027 y T056, R15).
+ * Generar el flyer con IA: <b>cuatro versiones a la vez, cada una con su ángulo y su diseño</b>
+ * (specs/003, FR-001, FR-038, T027, T056 y T069, R15 y R20). Las tres primeras van una por ángulo; la
+ * cuarta repite «El espejo», en el retrato.
  *
  * <ol>
- *   <li><b>Idempotente</b> por {@code (campaña, idPeticion)}: cada ángulo guarda un {@code idPeticion}
+ *   <li><b>Idempotente</b> por {@code (campaña, idPeticion)}: cada pieza guarda un {@code idPeticion}
  *   derivado del de la petición. Repetirla —doble clic, reintento— devuelve las que ya existen y solo
- *   vuelve a llamar por los ángulos que faltaron (FR-033).</li>
+ *   vuelve a llamar por las piezas que faltaron (FR-033).</li>
  *   <li>Una campaña archivada no genera (409, FR-035).</li>
  *   <li><b>Antes de llamar a la IA</b> comprueba FR-004: sin un día con fecha, hora de inicio y sede,
  *   422 con lo que falta y ninguna llamada.</li>
  *   <li><b>En curso</b>: mientras se generan las de una campaña, otra petición da 409 y no llama a la
- *   IA. Si no, un doble clic que llega antes de que termine el primero pagaría otras tres
+ *   IA. Si no, un doble clic que llega antes de que termine el primero pagaría otras cuatro
  *   (análisis del 07/10, U1). El CRM corre en una sola instancia: basta un mapa en memoria, como en
  *   {@code FondoFlyer}.</li>
- *   <li>Pide los tres textos al redactor <b>a la vez</b>, con hilos virtuales y fuera de cualquier
+ *   <li>Pide los cuatro textos al redactor <b>a la vez</b>, con hilos virtuales y fuera de cualquier
  *   transacción: tarda lo que la más lenta, hasta 45 s. Si una llamada llegó al agente y no hubo
  *   texto, su uso se registra igual, con costo desconocido si no lo informó.</li>
  *   <li>Comprueba cada texto con {@link ContenidoFlyer}. El que no cumple cuenta como fallido, y su
  *   costo queda registrado, porque la llamada se pagó (entrevista de T027).</li>
- *   <li>En una sola transacción guarda las que salieron, en el orden espejo, recupera y caso: cada
- *   una con su número, su diseño ({@link VersionFlyer.Diseno#deAngulo}), su revisión con
+ *   <li>En una sola transacción guarda las que salieron, en el orden de {@link #ORDEN}: cada una con
+ *   su número, el diseño de su pieza, su revisión con
  *   {@link RevisionFlyer}, su costo con {@link CostoIa} y su {@code FLYER_GENERADO}. Si la campaña no
  *   tenía ninguna versión ni ninguna en uso, entra en uso la primera sin hallazgos (FR-013).</li>
- *   <li>Si fallaron las tres y no había ninguna de antes, 503 con el motivo de la primera. Si falló
- *   alguna, se devuelve con su motivo, y si dos titulares salieron iguales, se avisa (FR-009).</li>
+ *   <li>Si fallaron todas y no había ninguna de antes, 503 con el motivo de la primera. Si falló
+ *   alguna, se devuelve con su ángulo, su diseño y su motivo, y si dos titulares salieron iguales, se
+ *   avisa (FR-009).</li>
  * </ol>
  */
 @Service
@@ -84,16 +86,26 @@ public class GeneracionFlyer {
 
     static final String ACTOR = "consola";
 
-    /** El orden de los ángulos: el de los números, el del diseño y el de la entrada en uso (FR-013, FR-038). */
-    public static final List<VersionFlyer.Angulo> ORDEN = List.of(VersionFlyer.Angulo.ESPEJO,
-            VersionFlyer.Angulo.RECUPERA, VersionFlyer.Angulo.CASO);
+    /** Una de las versiones de cada generación: el ángulo con que se escribe y el diseño en que se pinta. */
+    public record Pieza(VersionFlyer.Angulo angulo, VersionFlyer.Diseno diseno) {
+    }
+
+    /**
+     * Las piezas de cada generación, en el orden de los números y de la entrada en uso (FR-013, FR-038).
+     * Las tres primeras, una por ángulo; la cuarta repite «El espejo» en el retrato (R20).
+     */
+    public static final List<Pieza> ORDEN = List.of(
+            new Pieza(VersionFlyer.Angulo.ESPEJO, VersionFlyer.Diseno.EDITORIAL),
+            new Pieza(VersionFlyer.Angulo.RECUPERA, VersionFlyer.Diseno.DORADO),
+            new Pieza(VersionFlyer.Angulo.CASO, VersionFlyer.Diseno.CLARO),
+            new Pieza(VersionFlyer.Angulo.ESPEJO, VersionFlyer.Diseno.RETRATO));
 
     /** La versión y si se acaba de crear ({@code false}: era una petición repetida). */
     public record Generada(VersionFlyer version, boolean nueva) {
     }
 
-    /** Un ángulo que no salió, con el motivo del redactor. */
-    public record Fallida(VersionFlyer.Angulo angulo, String motivo) {
+    /** Una pieza que no salió, con el motivo del redactor. Lleva el diseño: dos piezas comparten «El espejo». */
+    public record Fallida(VersionFlyer.Angulo angulo, VersionFlyer.Diseno diseno, String motivo) {
     }
 
     /**
@@ -162,10 +174,10 @@ public class GeneracionFlyer {
         if (idPeticion == null) {
             throw new DatoNoProcesableException("Falta el idPeticion");
         }
-        Map<VersionFlyer.Angulo, VersionFlyer> hechas = new EnumMap<>(VersionFlyer.Angulo.class);
-        for (VersionFlyer.Angulo angulo : ORDEN) {
-            versiones.findByCampanaIdAndIdPeticion(campanaId, peticionDe(idPeticion, angulo))
-                    .ifPresent(v -> hechas.put(angulo, v));
+        Map<Pieza, VersionFlyer> hechas = new HashMap<>();
+        for (Pieza pieza : ORDEN) {
+            versiones.findByCampanaIdAndIdPeticion(campanaId, peticionDe(idPeticion, pieza))
+                    .ifPresent(v -> hechas.put(pieza, v));
         }
         if (hechas.size() == ORDEN.size()) {
             return resultado(hechas, List.of(), false);
@@ -186,27 +198,28 @@ public class GeneracionFlyer {
                     "Ya se está generando el flyer de esta campaña: espera a que termine");
         }
         try {
-            List<VersionFlyer.Angulo> faltan = ORDEN.stream().filter(a -> !hechas.containsKey(a)).toList();
-            Map<VersionFlyer.Angulo, RedactorFlyer.Resultado> resultados = redactarALaVez(campana, flyer, d, faltan);
+            List<Pieza> faltan = ORDEN.stream().filter(p -> !hechas.containsKey(p)).toList();
+            Map<Pieza, RedactorFlyer.Resultado> resultados = redactarALaVez(campana, flyer, d, faltan);
 
-            Map<VersionFlyer.Angulo, Listo> listos = new LinkedHashMap<>();
+            Map<Pieza, Listo> listos = new LinkedHashMap<>();
             List<Fallida> fallidas = new ArrayList<>();
-            for (VersionFlyer.Angulo angulo : faltan) {
-                RedactorFlyer.Resultado r = resultados.get(angulo);
+            for (Pieza pieza : faltan) {
+                RedactorFlyer.Resultado r = resultados.get(pieza);
                 if (!r.disponible() || r.borrador() == null) {
                     if (r.llegoAlAgente()) {
                         // La llamada se hizo y pudo gastar: queda registrada aunque no haya texto, con su
                         // costo si lo informó y desconocido si no (FR-031, SC-006; análisis del 06/10).
                         costo.registrarTexto(campanaId, null, r.uso());
                     }
-                    fallidas.add(new Fallida(angulo, r.motivo() == null ? "sin texto" : r.motivo()));
+                    fallidas.add(new Fallida(pieza.angulo(), pieza.diseno(), r.motivo() == null ? "sin texto" : r.motivo()));
                     continue;
                 }
                 try {
-                    listos.put(angulo, new Listo(r, r.borrador().comprobado()));
+                    listos.put(pieza, new Listo(r, r.borrador().comprobado()));
                 } catch (ContenidoFlyer.Invalido e) {
                     costo.registrarTexto(campanaId, null, r.uso());
-                    fallidas.add(new Fallida(angulo, "el texto no cumplió los límites (" + e.getMessage() + ")"));
+                    fallidas.add(new Fallida(pieza.angulo(), pieza.diseno(),
+                            "el texto no cumplió los límites (" + e.getMessage() + ")"));
                 }
             }
             if (listos.isEmpty() && hechas.isEmpty()) {
@@ -227,22 +240,24 @@ public class GeneracionFlyer {
     }
 
     /**
-     * El {@code idPeticion} de un ángulo, derivado del de la petición: así repetirla encuentra cada
-     * versión sin cambiar la restricción única de V20 (R15).
+     * El {@code idPeticion} de una pieza, derivado del de la petición: así repetirla encuentra cada
+     * versión sin cambiar la restricción única de V20 (R15). Lleva el diseño, porque dos piezas comparten
+     * ángulo (R20).
      */
-    static UUID peticionDe(UUID idPeticion, VersionFlyer.Angulo angulo) {
-        return UUID.nameUUIDFromBytes((idPeticion + ":" + angulo).getBytes(StandardCharsets.UTF_8));
+    static UUID peticionDe(UUID idPeticion, Pieza pieza) {
+        return UUID.nameUUIDFromBytes((idPeticion + ":" + pieza.angulo() + ":" + pieza.diseno())
+                .getBytes(StandardCharsets.UTF_8));
     }
 
-    /** Las llamadas al redactor, a la vez. El redactor no lanza; si algo lanza igual, ese ángulo falla. */
-    private Map<VersionFlyer.Angulo, RedactorFlyer.Resultado> redactarALaVez(Campana campana, Flyer flyer, Datos d,
-                                                                            List<VersionFlyer.Angulo> angulos) {
-        Map<VersionFlyer.Angulo, RedactorFlyer.Resultado> resultados = new EnumMap<>(VersionFlyer.Angulo.class);
-        Map<VersionFlyer.Angulo, Future<RedactorFlyer.Resultado>> pendientes = new EnumMap<>(VersionFlyer.Angulo.class);
+    /** Las llamadas al redactor, a la vez. El redactor no lanza; si algo lanza igual, esa pieza falla. */
+    private Map<Pieza, RedactorFlyer.Resultado> redactarALaVez(Campana campana, Flyer flyer, Datos d,
+                                                               List<Pieza> piezas) {
+        Map<Pieza, RedactorFlyer.Resultado> resultados = new HashMap<>();
+        Map<Pieza, Future<RedactorFlyer.Resultado>> pendientes = new LinkedHashMap<>();
         try (ExecutorService hilos = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (VersionFlyer.Angulo angulo : angulos) {
-                RedactorFlyer.Peticion p = peticion(campana, flyer, d, angulo);
-                pendientes.put(angulo, hilos.submit(() -> redactor.redactar(p)));
+            for (Pieza pieza : piezas) {
+                RedactorFlyer.Peticion p = peticion(campana, flyer, d, pieza.angulo());
+                pendientes.put(pieza, hilos.submit(() -> redactor.redactar(p)));
             }
             for (var pendiente : pendientes.entrySet()) {
                 try {
@@ -258,8 +273,8 @@ public class GeneracionFlyer {
         return resultados;
     }
 
-    private void guardar(UUID campanaId, UUID idPeticion, Datos d, Map<VersionFlyer.Angulo, Listo> listos,
-                         Map<VersionFlyer.Angulo, VersionFlyer> hechas) {
+    private void guardar(UUID campanaId, UUID idPeticion, Datos d, Map<Pieza, Listo> listos,
+                         Map<Pieza, VersionFlyer> hechas) {
         Instant ahora = reloj.instant();
         int numero = versiones.siguienteNumero(campanaId);
         Flyer flyer = flyers.findById(campanaId).orElse(null);
@@ -267,16 +282,17 @@ public class GeneracionFlyer {
         boolean puedeEntrar = numero == 1 && (flyer == null || flyer.getVersionEnUsoId() == null);
         VersionFlyer aPonerEnUso = null;
 
-        for (VersionFlyer.Angulo angulo : ORDEN) {
-            Listo listo = listos.get(angulo);
+        for (Pieza pieza : ORDEN) {
+            Listo listo = listos.get(pieza);
             if (listo == null) {
                 continue;
             }
             RedactorFlyer.Resultado r = listo.resultado();
-            VersionFlyer.Diseno diseno = VersionFlyer.Diseno.deAngulo(angulo);
+            VersionFlyer.Angulo angulo = pieza.angulo();
+            VersionFlyer.Diseno diseno = pieza.diseno();
             VersionFlyer version = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campanaId, numero, angulo,
                     diseno, json.writeValueAsString(listo.contenido()), r.fotoIdeal(), r.sinCaso(), r.titularSobra(),
-                    peticionDe(idPeticion, angulo), ahora));
+                    peticionDe(idPeticion, pieza), ahora));
 
             List<RevisionFlyer.Encontrado> encontrados = revision.revisar(listo.contenido(), d.dias(), d.zona());
             for (RevisionFlyer.Encontrado e : encontrados) {
@@ -291,7 +307,7 @@ public class GeneracionFlyer {
                     "v" + numero + " · " + angulo + " · " + diseno
                             + (encontrados.isEmpty() ? "" : " · " + encontrados.size() + " hallazgos")
                             + (version == aPonerEnUso ? " · en uso" : ""));
-            hechas.put(angulo, version);
+            hechas.put(pieza, version);
             numero++;
         }
         if (aPonerEnUso != null) {
@@ -301,8 +317,7 @@ public class GeneracionFlyer {
         }
     }
 
-    private Generacion resultado(Map<VersionFlyer.Angulo, VersionFlyer> hechas, List<Fallida> fallidas,
-                                 boolean nueva) {
+    private Generacion resultado(Map<Pieza, VersionFlyer> hechas, List<Fallida> fallidas, boolean nueva) {
         List<VersionFlyer> enOrden = ORDEN.stream().filter(hechas::containsKey).map(hechas::get).toList();
         return new Generacion(enOrden, List.copyOf(fallidas), titularRepetido(enOrden), nueva);
     }

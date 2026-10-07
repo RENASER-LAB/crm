@@ -209,7 +209,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
 
     // ---- T028: generar, ver una versión y descartar hallazgos
 
-    /** Las tres a la vez, una por ángulo (T056). */
+    /** Las cuatro a la vez, cada una con su ángulo y su diseño (T056, T069). */
     private org.springframework.test.web.servlet.ResultActions generar(UUID campanaId, UUID peticion) throws Exception {
         return mvc.perform(post(url(campanaId) + "/generaciones").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"idPeticion\":\"" + peticion + "\"}"));
@@ -221,21 +221,26 @@ class FlyerAdminIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("generar: 201 las tres, cada una en su diseño (la primera en uso, sin costo con el falso); la misma petición, 200 y las mismas")
+    @DisplayName("generar: 201 las cuatro, cada una en su diseño (la primera en uso, sin costo con el falso); la misma petición, 200 y las mismas")
     void generar() throws Exception {
         UUID peticion = UUID.randomUUID();
         String respuesta = generar(campana, peticion)
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.versiones.length()").value(3))
+                .andExpect(jsonPath("$.versiones.length()").value(4))
                 .andExpect(jsonPath("$.versiones[0].numero").value(1))
                 .andExpect(jsonPath("$.versiones[0].angulo").value("ESPEJO"))
                 .andExpect(jsonPath("$.versiones[0].diseno").value("EDITORIAL"))
                 .andExpect(jsonPath("$.versiones[1].diseno").value("DORADO"))
                 .andExpect(jsonPath("$.versiones[2].angulo").value("CASO"))
                 .andExpect(jsonPath("$.versiones[2].diseno").value("CLARO"))
+                .andExpect(jsonPath("$.versiones[3].numero").value(4))
+                .andExpect(jsonPath("$.versiones[3].angulo").value("ESPEJO"))
+                .andExpect(jsonPath("$.versiones[3].diseno").value("RETRATO"))
                 .andExpect(jsonPath("$.versiones[0].origen").value("IA"))
                 .andExpect(jsonPath("$.versiones[0].desdeChat").value(false))
-                .andExpect(jsonPath("$.versiones[0].contenido.titular").value("Resuelves lo de todos"))
+                // Las dos de «El espejo» van a la vez: cualquiera puede llevarse cualquiera de los dos textos del falso.
+                .andExpect(jsonPath("$.versiones[0].contenido.titular")
+                        .value(org.hamcrest.Matchers.oneOf("Resuelves lo de todos", "Cuidas de todos")))
                 .andExpect(jsonPath("$.versiones[0].bloqueada").value(false))
                 .andExpect(jsonPath("$.versiones[0].costo").doesNotExist())
                 .andExpect(jsonPath("$.fallidas.length()").value(0))
@@ -244,13 +249,13 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         String id = com.jayway.jsonpath.JsonPath.read(respuesta, "$.versiones[0].id");
 
         generar(campana, peticion).andExpect(status().isOk())
-                .andExpect(jsonPath("$.versiones.length()").value(3))
+                .andExpect(jsonPath("$.versiones.length()").value(4))
                 .andExpect(jsonPath("$.versiones[0].id").value(id));
         mvc.perform(get(url(campana)))
                 .andExpect(jsonPath("$.versionEnUso.id").value(id))
-                .andExpect(jsonPath("$.versiones.length()").value(3))
-                .andExpect(jsonPath("$.versiones[0].diseno").value("CLARO"))
-                .andExpect(jsonPath("$.costo.usosSinCosto").value(3));
+                .andExpect(jsonPath("$.versiones.length()").value(4))
+                .andExpect(jsonPath("$.versiones[0].diseno").value("RETRATO"))
+                .andExpect(jsonPath("$.costo.usosSinCosto").value(4));
         mvc.perform(get(url(campana) + "/versiones/" + id)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.fotoIdeal").exists());
         // La ruta de un solo ángulo ya no existe (R15).

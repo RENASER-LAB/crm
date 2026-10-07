@@ -24,17 +24,22 @@ export function nombreDeAngulo(angulo: Angulo | undefined): string {
   return ANGULOS.find((a) => a.id === angulo)?.nombre ?? '';
 }
 
-/** El diseño de cada ángulo en una generación (FR-038): el mismo reparto que el servidor. */
-export const DISENO_DE_ANGULO: Record<Angulo, Diseno> = {
-  ESPEJO: 'EDITORIAL',
-  RECUPERA: 'DORADO',
-  CASO: 'CLARO',
-};
+/**
+ * Las piezas de cada generación (FR-038, R20), en el orden y con el reparto del servidor: una por
+ * ángulo y la cuarta, otra de «El espejo», en el retrato.
+ */
+export const PIEZAS: { angulo: Angulo; diseno: Diseno }[] = [
+  { angulo: 'ESPEJO', diseno: 'EDITORIAL' },
+  { angulo: 'RECUPERA', diseno: 'DORADO' },
+  { angulo: 'CASO', diseno: 'CLARO' },
+  { angulo: 'ESPEJO', diseno: 'RETRATO' },
+];
 
 const DISENOS: Record<Diseno, string> = {
   EDITORIAL: 'editorial',
   DORADO: 'dorado',
   CLARO: 'claro',
+  RETRATO: 'retrato',
 };
 
 /** «dorado»; las versiones de antes de la ampliación son editoriales. */
@@ -44,15 +49,18 @@ export function nombreDeDiseno(diseno: Diseno | undefined): string {
 
 /**
  * Lo que dice la pantalla si no salieron todas (T056): cuáles faltaron y por qué, con el motivo de
- * la primera. Las que salieron ya están guardadas.
+ * la primera. Cada una se nombra con su ángulo y su diseño, porque dos comparten «El espejo» (R20).
+ * Las que salieron ya están guardadas.
  */
 export function avisoDeFallidas(
-  fallidas: { angulo?: Angulo; motivo?: string }[] | undefined,
+  fallidas: { angulo?: Angulo; diseno?: Diseno; motivo?: string }[] | undefined,
 ): Aviso | null {
   if (!fallidas?.length) {
     return null;
   }
-  const nombres = fallidas.map((f) => `«${nombreDeAngulo(f.angulo)}»`);
+  const nombres = fallidas.map(
+    (f) => `«${nombreDeAngulo(f.angulo)}${f.diseno ? ' · ' + nombreDeDiseno(f.diseno) : ''}»`,
+  );
   const lista =
     nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`;
   return {
