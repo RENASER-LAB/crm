@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 60 de 69**: T001–T046, T055–T067 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 62 de 69**: T001–T047, T049, T055–T067 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1378,9 +1378,26 @@ sección 8 de [quickstart.md](quickstart.md).
 
     En la base local, el flyer de la campaña del 07 quedó con la descarga registrada.
   - **Pruebas:** la consola pasa 708.
-- [ ] T047 [P] Documentación: una sección «Flyer» en `J/campanas/README.md`, con los tres diseños y el chat de la ampliación, y la entrada de esta sesión en `agent-service/docs/bitacora.md`, que la constitución exige al cerrar cada sesión de agent-service. *(La entrada de la bitácora ya se añadió con T021–T023, el 06/10: falta el README.)*
+- [X] T047 [P] Documentación: una sección «Flyer» en `J/campanas/README.md`, con los tres diseños y el chat de la ampliación, y la entrada de esta sesión en `agent-service/docs/bitacora.md`, que la constitución exige al cerrar cada sesión de agent-service. *(La entrada de la bitácora ya se añadió con T021–T023, el 06/10: falta el README.)*
+
+  **Hecho el 07/10.**
+  - **La sección «Flyer» de `J/campanas/README.md`:**
+    - qué es y dónde vive, con sus tablas V20 a V22;
+    - las versiones y quién las pone en uso, y la generación de cuatro a la vez;
+    - los cuatro diseños, la revisión, el chat y el costo;
+    - los tres puertos con su real y su falso, y los interruptores `renaser.campanas.flyers.*`.
+
+    La introducción la enlaza, y «Qué NO hace» gana dos puntos: el flyer no se publica, y la IA no escribe los datos.
+  - **La bitácora de agent-service** ya tiene sus entradas del 06/10 (el redactor, T021–T023) y del 07/10 (el chat, T063).
 - [ ] T048 [P] Enmienda PATCH de `.specify/memory/constitution.md`, en un PR aparte: Java 25 en vez de 21, y el reparto del equipo del 01/10 (R13).
-- [ ] T049 Correr `./mvnw verify`, `npm --prefix crm-ui test` y `cd agent-service && uv run pytest`: los tres en verde.
+- [X] T049 Correr `./mvnw verify`, `npm --prefix crm-ui test` y `cd agent-service && uv run pytest`: los tres en verde.
+
+  **Hecho el 07/10**, sobre `e0c0dd3` más la documentación de T047. Los tres en verde:
+  - `./mvnw verify`: 993 pruebas, 0 fallos y 38 saltadas, contadas solo de los informes de esta corrida;
+  - `npm --prefix crm-ui test`: 756;
+  - `uv run pytest` en agent-service: 243.
+
+  Las 38 saltadas son las pruebas con `@PostgresDisponible`. En local se corren con `DATABASE_URL` apuntando a nada, porque usan la base de desarrollo (localhost:5434) y la borran. El CI tampoco las corre: no levanta Postgres. Para correrlas hay que respaldar la base local antes, o levantar otra.
 - [ ] T050 Recorrer `specs/003-flyers-de-campana/quickstart.md` de punta a punta, con las secciones 7 y 8 de la ampliación, y anotar los resultados.
 - [ ] T054 [P] Evaluar **SC-003** con el modelo real, **con permiso del dueño para usar la clave del equipo** (G1 del análisis del 07/10):
   - 20 generaciones con «El caso» en `agent-service/evals/`: la mitad sobre campañas con un caso verificable en `evento.info` y la otra mitad sin ninguno;
