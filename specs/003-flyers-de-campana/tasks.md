@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 55 de 69**: T001–T046, T055–T062 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 56 de 69**: T001–T046, T055–T063 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1214,12 +1214,23 @@ R17 y R18 en [research.md](research.md).
 con el mismo ángulo y diseño, la anterior intacta y la conversación y el costo registrados. Ver la
 sección 8 de [quickstart.md](quickstart.md).
 
-- [ ] T063 [P] [US7] El grafo `corregir_flyer` en `AG/agents/corregir_flyer/` (`prompts.py`, `corrector.py`, `graph.py`) y la ruta `POST /agent/corregir-flyer` en `AG/api/routes.py`, según [el contrato](contracts/agent-corregir-flyer.yaml), con el esquema en `AG/schemas.py`:
+- [X] T063 [P] [US7] El grafo `corregir_flyer` en `AG/agents/corregir_flyer/` (`prompts.py`, `corrector.py`, `graph.py`) y la ruta `POST /agent/corregir-flyer` en `AG/api/routes.py`, según [el contrato](contracts/agent-corregir-flyer.yaml), con el esquema en `AG/schemas.py`:
   - una salida estructurada con `tipo` (`CAMBIO`, `RESPUESTA` o `NO_PERMITIDO`), la `respuesta` para la persona y, si es un cambio, el contenido;
   - las guardas de `redactar_flyer`, **importadas y no copiadas**, con el mismo bucle de hasta dos reintentos y el techo del titular;
   - presupuesto de 45 s; nunca devuelve 500.
 
   Pruebas en `agent-service/tests/test_corregir_flyer.py`: cada tipo, una fecha o un contacto pedidos dan `NO_PERMITIDO`, las guardas, el titular largo y el agotado. El contrato se fusiona en `contracts/openapi-agent.yaml`, y se añade la entrada en `agent-service/docs/bitacora.md`. **Revisión de Kuchao.** Depende del contrato.
+
+  **Hecho el 07/10.** Sin entrevista: las decisiones eran las de R17 y el contrato. Necesita la **revisión de Kuchao** en el PR (T052), como T021–T023.
+  - **El paquete:** `agents/corregir_flyer/` con `prompts.py` (el `SYSTEM` de `redactar_flyer` más las reglas del chat), `corrector.py` (la salida estructurada `CorreccionModelo`) y `graph.py`.
+  - **Dónde se conecta:** `registry.py`, `api/app.py`, `langgraph.json` y la ruta en `api/routes.py`. Los esquemas `CorregirFlyerRequest`, `CorregirFlyerResult` y `TipoCorreccion` van en `schemas.py`.
+  - **Las barreras de `redactar_flyer`, importadas:** la comprobación de contactos, fechas, horas y sedes pasó a la función pública `guards.contacto_fecha_o_sede`, sin cambiar su comportamiento (sus 51 tests siguen igual).
+  - **Sin llamar al modelo:** lo que pide la persona con un contacto, una fecha, una hora o la sede es `NO_PERMITIDO` desde el principio.
+  - **Tras los reintentos,** si solo quedan faltas de ese tipo, la persona pidió eso: `NO_PERMITIDO` con explicación fija y el uso. Con otra falta, `disponible=false` y `barreras:<códigos>`.
+  - **Un `CAMBIO` que no cambia nada** vuelve al modelo.
+  - **El contrato** está fusionado en `contracts/openapi-agent.yaml`. La prueba de espejo compara los esquemas con el contrato general y con el fragmento de la spec.
+  - **La bitácora** tiene su entrada del 07/10.
+  - **Pruebas:** `tests/test_corregir_flyer.py` (23), con un modelo falso. La suite de agent-service pasa 243. No se probó contra DeepSeek: eso es T068.
 - [ ] T064 [US7] El puerto `CorrectorFlyer` en `J/campanas/flyer/aplicacion/` (nunca lanza: devuelve `noDisponible` con un motivo, como `RedactorFlyer`), con `CorrectorFlyerHttp` (45 s en el agente, 50 s en el CRM) y `CorrectorFlyerFalso` en `J/campanas/flyer/infraestructura/`, elegidos con `renaser.agente.modo`. El falso responde de forma determinista: un cambio, una respuesta o un `NO_PERMITIDO`, según palabras clave del mensaje, para las pruebas y el e2e. Prueba del cliente HTTP con `MockRestServiceServer`. Depende del contrato.
 - [ ] T065 [US7] `GET` y `POST .../flyer/chat` (FR-040 a FR-042, R17), con la lógica en `J/campanas/flyer/aplicacion/ChatFlyer.java`:
   1. si ya hay un mensaje con ese `idPeticion`, devuelve lo guardado sin llamar a nadie. El mensaje tiene «De 1 a 500 caracteres» y su actor;

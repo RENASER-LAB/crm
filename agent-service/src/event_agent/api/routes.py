@@ -12,6 +12,8 @@ from pydantic import BaseModel
 from event_agent.schemas import (
     AgentRequest,
     AgentResult,
+    CorregirFlyerRequest,
+    CorregirFlyerResult,
     FeedbackRequest,
     FeedbackResult,
     RedactarFlujosRequest,
@@ -142,6 +144,33 @@ async def redactar_flyer(req: RedactarFlyerRequest, request: Request) -> Redacta
         resultado = RedactarFlyerResult.no_disponible("error")
     log.info("redactar_flyer %s → disponible=%s motivo=%s en %.0f ms", req.angulo.value, resultado.disponible,
              resultado.motivo, (time.perf_counter() - inicio) * 1000)
+    return resultado
+
+
+@router.post("/agent/corregir-flyer", response_model=CorregirFlyerResult)
+async def corregir_flyer(req: CorregirFlyerRequest, request: Request) -> CorregirFlyerResult:
+    """El chat del flyer: aplica el cambio de texto que pide una persona, contesta o explica por qué
+    no se puede (historia 7, T063). Presupuesto de 45 s, como redactar-flyer; Spring espera 50. Pase
+    lo que pase, 200: si se agota o falla, disponible=false con el motivo, y la consola ofrece
+    corregir a mano."""
+    settings, grafo = request.app.state.settings, request.app.state.corregir_flyer
+    inicio = time.perf_counter()
+    # Ni lo que pidió la persona ni el texto del flyer van a la traza: solo el ángulo.
+    config = {"run_name": "corregir_flyer", "tags": ["corregir_flyer", req.angulo.value]}
+    try:
+        salida = await asyncio.wait_for(
+            grafo.ainvoke({"peticion": req.model_dump(mode="json")}, config=config),
+            timeout=settings.flyer_budget_s,
+        )
+        resultado = CorregirFlyerResult.model_validate(salida["resultado"])
+    except TimeoutError:
+        log.warning("corregir_flyer: presupuesto de %.1fs agotado", settings.flyer_budget_s)
+        resultado = CorregirFlyerResult.no_disponible("tiempo_agotado")
+    except Exception:
+        log.exception("corregir_flyer: el grafo falló")
+        resultado = CorregirFlyerResult.no_disponible("error")
+    log.info("corregir_flyer %s → disponible=%s tipo=%s motivo=%s en %.0f ms", req.angulo.value, resultado.disponible,
+             resultado.tipo.value if resultado.tipo else None, resultado.motivo, (time.perf_counter() - inicio) * 1000)
     return resultado
 
 

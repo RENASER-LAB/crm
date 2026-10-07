@@ -32,6 +32,7 @@ from event_agent.schemas import (
     MAX_PUNTOS,
     AnguloFlyer,
     ContenidoFlyer,
+    DiaFlyer,
     RedactarFlyerRequest,
 )
 
@@ -124,6 +125,22 @@ def _plano(texto: str) -> str:
     return " ".join(sin_tildes.lower().split())
 
 
+def contacto_fecha_o_sede(texto: str, dias: list[DiaFlyer]) -> list[Falla]:
+    """Lo que la imagen nunca lleva: teléfonos, enlaces, correos, @usuarios y QR (FR-029), y las
+    fechas, horas y sedes, que pinta el sistema. También lo usa «corregir flyer» sobre lo que pide
+    la persona, para no llamar al modelo por algo que no se puede (T063)."""
+    fallas: list[Falla] = []
+    if any(p.search(texto) for p in (_RE_TELEFONO, _RE_CORREO, _RE_USUARIO, _RE_ENLACE, _RE_QR)):
+        fallas.append(Falla("contacto", "Quita los teléfonos, enlaces, correos, @usuarios y QR: para actuar está el botón."))
+    if _RE_FECHA.search(texto) or _RE_HORA.search(texto):
+        fallas.append(Falla("fecha_u_hora", "Quita las fechas y horas: el sistema las pinta en su propia fila."))
+    sedes = {_plano(d.sede) for d in dias if d.sede and len(_plano(d.sede)) >= 5}
+    plano = _plano(texto)
+    if any(re.search(rf"(?<![a-z0-9]){re.escape(s)}(?![a-z0-9])", plano) for s in sedes):
+        fallas.append(Falla("sede", "Quita la sede: el sistema la pinta en su propia fila."))
+    return fallas
+
+
 def revisar(m: FlyerModelo, req: RedactarFlyerRequest) -> list[Falla]:
     """Todo lo que impide usar la propuesta, con un mensaje que el modelo entienda para corregirlo."""
     fallas: list[Falla] = []
@@ -167,14 +184,7 @@ def revisar(m: FlyerModelo, req: RedactarFlyerRequest) -> list[Falla]:
     if _RE_IA_SIGLAS.search(todo) or _RE_IA_NOMBRE.search(todo):
         fallas.append(Falla("menciona_ia", "No menciones la inteligencia artificial."))
 
-    if any(p.search(todo) for p in (_RE_TELEFONO, _RE_CORREO, _RE_USUARIO, _RE_ENLACE, _RE_QR)):
-        fallas.append(Falla("contacto", "Quita los teléfonos, enlaces, correos, @usuarios y QR: para actuar está el botón."))
-    if _RE_FECHA.search(todo) or _RE_HORA.search(todo):
-        fallas.append(Falla("fecha_u_hora", "Quita las fechas y horas: el sistema las pinta en su propia fila."))
-    sedes = {_plano(d.sede) for d in req.dias if d.sede and len(_plano(d.sede)) >= 5}
-    plano = _plano(todo)
-    if any(re.search(rf"(?<![a-z0-9]){re.escape(s)}(?![a-z0-9])", plano) for s in sedes):
-        fallas.append(Falla("sede", "Quita la sede: el sistema la pinta en su propia fila."))
+    fallas += contacto_fecha_o_sede(todo, req.dias)
 
     hechos = "\n".join([req.evento.nombre, req.marca.nombre, req.ponente or "", *req.evento.info])
     _, inventados = sin_datos_inventados(todo, hechos)
