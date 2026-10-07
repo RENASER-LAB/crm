@@ -10,7 +10,7 @@ import { EXPORTAR_PNG, GUARDAR_ARCHIVO } from './descarga';
 import { SinLetras } from './exportar-png';
 import { MEDIR_IMAGEN } from './foto-flyer';
 import { PanelFlyer } from './panel-flyer';
-import { contenidoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
+import { contenidoParaPlantilla, disenoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
 
 const C = 'c1';
 const BASE = `/api/admin/campanas/${C}/flyer`;
@@ -139,6 +139,47 @@ describe('PanelFlyer', () => {
     expect(texto()).toContain('En uso');
     expect(boton('Poner en uso')).toBeUndefined();
     expect(el().querySelector('a.volver')?.getAttribute('href')).toBe('/eventos/e1/campanas');
+  });
+
+  it('compone cada versión en su diseño, con el programa y los datos del dorado (T059)', async () => {
+    const dorada: VersionFlyer = {
+      ...V1,
+      id: 'v3',
+      numero: 3,
+      angulo: 'RECUPERA',
+      diseno: 'DORADO',
+    };
+    await pintar(
+      vista({
+        versionEnUso: dorada,
+        programa: 'Sistema de alto rendimiento',
+        rolPonente: 'Arquitecta de empresarios',
+        cupos: 30,
+        modalidad: 'PRESENCIAL',
+      }),
+    );
+    const svg = el().querySelector('.lienzo svg')!;
+    const unido = Array.from(svg.querySelectorAll('text'))
+      .map((t) => t.textContent ?? '')
+      .join(' ');
+    expect(svg.outerHTML).toContain('Playfair Display');
+    expect(unido).toContain('SISTEMA DE ALTO');
+    expect(unido).toContain('30 CUPOS');
+    expect(unido).toContain('AUDITORIO UMACOLLO · PRESENCIAL');
+    expect(unido).toContain('ARQUITECTA DE EMPRESARIOS');
+    expect(texto()).not.toContain('El nombre del evento es largo');
+  });
+
+  it('si el nombre del evento no cabe en el diseño, avisa y deja descargar (R14)', async () => {
+    await pintar(
+      vista({
+        versionEnUso: { ...V1, diseno: 'CLARO' },
+        programa:
+          'Programa intensivo de alto rendimiento para empresarias, emprendedores y creadores de contenido',
+      }),
+    );
+    expect(texto()).toContain('El nombre del evento es largo para el diseño claro');
+    expect(boton('Descargar PNG')?.disabled).toBe(false);
   });
 
   it('el costo dice lo conocido y cuántos usos no tienen costo, nunca «0»', async () => {
@@ -731,18 +772,37 @@ describe('para la plantilla', () => {
     expect(contenidoParaPlantilla(CONTENIDO, undefined).datos).toEqual([]);
   });
 
-  it('la marca lleva el nombre, la firma y el ponente, nunca la sede', () => {
-    expect(marcaParaPlantilla(vista())).toEqual({
+  it('la marca lleva el nombre, la firma, el ponente, el programa y los datos de FR-039, nunca la sede', () => {
+    expect(
+      marcaParaPlantilla(
+        vista({ programa: 'Sistema', rolPonente: 'Coach', cupos: 30, modalidad: 'VIRTUAL' }),
+      ),
+    ).toEqual({
       nombre: 'RENASER',
       firma: null,
       lugar: null,
       ponente: 'Ana Torres',
+      programa: 'Sistema',
+      rol: 'Coach',
+      cupos: 30,
+      modalidad: 'VIRTUAL',
     });
     expect(marcaParaPlantilla({} as FlyerVista)).toEqual({
       nombre: 'RENASER',
       firma: null,
       lugar: null,
       ponente: null,
+      programa: null,
+      rol: null,
+      cupos: null,
+      modalidad: null,
     });
+  });
+
+  it('el diseño de cada versión; las de antes de la ampliación, editorial (T059)', () => {
+    expect(disenoParaPlantilla('RETRATO')).toBe('retrato');
+    expect(disenoParaPlantilla('DORADO')).toBe('dorado');
+    expect(disenoParaPlantilla(undefined)).toBe('editorial');
+    expect(disenoParaPlantilla(null)).toBe('editorial');
   });
 });

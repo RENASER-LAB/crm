@@ -58,7 +58,7 @@ Se trabaja **primero toda la lógica del backend del CRM y después las vistas**
 
 ### Plan con estimaciones (06/10)
 
-Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 51 de 69**: T001–T046, T055–T058 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
+Tiempo de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluye esperas, como la revisión de Kuchao o una ventana de despliegue sin evento. Está calculado con el ritmo del 06/10, en que se cerraron T012 a T026. **Hechas al 07/10: 52 de 69**: T001–T046, T055–T059 y T069. La ampliación del 07/10 añadió T055–T068, y el tercer ejemplo del dueño, T069 (R20). **Pasos 1 a 7 cerrados: todo el backend del CRM y el agente están hechos.** **Paso 3 cerrado: el backend del MVP está completo.** **Historias 1 y 2 completas: ya hay un flyer descargable.** **Paso 8 cerrado: las cinco historias funcionan en la consola.**
 
 | Paso | Tareas | Finalidad | Tiempo |
 |---|---|---|---|
@@ -1071,7 +1071,7 @@ cuatro usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
     - sin fallidas ni titular repetido, y las dos de «El espejo» con textos distintos.
 
     Hasta T059 todas se ven en editorial.
-- [ ] T059 [US6] Los diseños en `UI/plantilla.ts` (FR-038, R14, R20): `armarFlyer` recibe el `diseno` (`editorial` por defecto, igual que hoy), y `UI/paleta.ts` gana `PALETAS`.
+- [X] T059 [US6] Los diseños en `UI/plantilla.ts` (FR-038, R14, R20): `armarFlyer` recibe el `diseno` (`editorial` por defecto, igual que hoy), y `UI/paleta.ts` gana `PALETAS`.
   - **Dorado**: como el primer ejemplo del dueño. Titular en Playfair Display con la segunda mitad en dorado; una línea dorada y la bajada; una tarjeta con iconos SVG y una fila por dato (el nombre del programa con el primer punto, la fecha y la hora, la sede y la modalidad, y los cupos); las etiquetas arriba a la derecha; el nombre y el rol de quien da la sesión; el botón relleno con su flecha; y la nota de margen al pie, entre dos líneas.
   - **Claro**: como el segundo ejemplo del dueño (07/10), en crema y terracota. Lleva, en orden:
     - la marca arriba a la izquierda;
@@ -1101,6 +1101,31 @@ cuatro usos registrados. Ver la sección 7 de [quickstart.md](quickstart.md).
   - el editorial no cambia.
 
   Comprobado en el navegador en los tres formatos, con y sin foto, contra los tres ejemplos del dueño. Depende de T058 y T069.
+
+  **Hecho el 07/10.** Sin entrevista: los tres dibujos siguen R14 y R20 y los tres ejemplos del dueño. Los ejemplos se compararon a ojo y no se guardaron en el repositorio.
+  - **Archivos:**
+    - `armarFlyer` recibe el `diseno` como sexto parámetro y reparte a `armarEditorial`, que es la maqueta de UHGO sin tocar, y a `armarDorado`, `armarClaro` y `armarRetrato`, en `UI/diseno-dorado.ts`, `UI/diseno-claro.ts` y `UI/diseno-retrato.ts`;
+    - las piezas comunes pasaron a `UI/svg-flyer.ts`: escapar, repartir, la tabla de formatos, el botón relleno y los iconos de trazo;
+    - `PALETAS` lleva los colores medidos en cada ejemplo.
+  - **Medidas:** los anchos de Playfair y Geist se midieron en el navegador. Las horas no se parten («9:00 a. / m.»), y las líneas de datos se cortan entre dato y dato.
+  - **Cómo compone cada diseño:** de mayor a menor talla, como el editorial, y suelta primero lo menos importante: el punto, la bajada o la pregunta. El titular llega a cinco líneas, como en los ejemplos, y el aire que sobra se reparte.
+  - **Lo que pinta cada diseño:** los elementos de R14 y R20, y ninguno más. El dorado lleva además la marca arriba a la izquierda, porque FR-029 la pide en todos. Ninguno de los tres pinta el antetítulo ni el pie, y el claro y el retrato tampoco las etiquetas, como en los ejemplos.
+  - **El programa:**
+    - en el dorado, hasta dos líneas;
+    - en el claro y el retrato, hasta tres, en dos mitades por palabras, con la segunda en terracota o en oro;
+    - si no cabe, se corta con «…» y la pantalla avisa, sin impedir la descarga (`programaRecortado`).
+  - **Identificadores propios:** cada SVG lleva sus propios `id`. Con varias piezas en la página, un degradado repetido dejaba de pintarse si la primera estaba oculta, y eso le afectará a las miniaturas de T060.
+  - **En la consola:** `UI/para-plantilla.ts` pasa el programa, el rol, los cupos y la modalidad. El panel ya compone la versión que se ve con su diseño; mientras se edita, con el de la base. Lo demás de la pantalla queda para T060.
+  - **Pruebas:**
+    - `plantilla.spec.ts` (33), por diseño, formato y con o sin foto: las medidas, las franjas de la historia, que nada se salga, ningún contacto, las filas vacías que no salen con la fecha, la hora y la sede siempre, las horas sin partir, el programa cortado, los `id` propios y que el editorial no cambia;
+    - `panel-flyer.spec.ts`: compone en dorado con sus datos y avisa del programa largo.
+
+    El editorial se comparó además con el del último commit en 108 combinaciones, y sale idéntico. La consola pasa 736 y `ng build` no cambia el tamaño inicial.
+  - **Comprobado en el navegador**, con una página de muestras temporal (ya borrada) y con las v10 a v12 de la campaña de prueba local:
+    - los cuatro diseños en los tres formatos, con foto y sin ella, frente a los tres ejemplos;
+    - el PNG del retrato se descargó con su 204 y sin aviso de letras.
+
+    La campaña de prueba quedó sin ponente ni detalles, como estaba. La foto de la campaña de prueba es un degradado: con una foto real se verá en T062.
 - [ ] T060 [US6] La pantalla de las tres (R18):
   - `FlyerService.generar` pasa a `POST .../flyer/generaciones` (`npm run -s api:gen`);
   - en `UI/panel-flyer.ts`, «Generar cuatro versiones» sin elegir ángulo, con las cuatro parejas ángulo · diseño a la vista (T069);

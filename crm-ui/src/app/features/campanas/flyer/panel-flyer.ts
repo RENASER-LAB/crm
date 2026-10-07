@@ -30,8 +30,8 @@ import { FondoFlyer } from './fondo-flyer';
 import { FotoFlyer } from './foto-flyer';
 import { HallazgosFlyer } from './hallazgos-flyer';
 import { HistorialFlyer } from './historial-flyer';
-import { contenidoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
-import { armarFlyer, type FormatoFlyer } from './plantilla';
+import { contenidoParaPlantilla, disenoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
+import { armarFlyer, programaRecortado, type FormatoFlyer } from './plantilla';
 import {
   ANGULOS,
   PIEZAS,
@@ -237,6 +237,12 @@ import {
             <p class="caja aviso">
               «El caso» no encontró un caso verificable en la información del evento: el texto va
               por el mecanismo, sin testimonios.
+            </p>
+          }
+          @if (programaLargo()) {
+            <p class="caja aviso" role="status">
+              El nombre del evento es largo para el diseño {{ nombreDisenoMostrado() }} y sale
+              cortado con «…». Puedes acortarlo en el evento; el flyer se descarga igual.
             </p>
           }
           @if (m.titularSobra) {
@@ -536,6 +542,19 @@ export class PanelFlyer {
     return null;
   });
 
+  /** Si el nombre del programa sale cortado en el diseño de la versión que se ve (R14). */
+  protected readonly programaLargo = computed(() => {
+    const v = this.vista();
+    const m = this.mostrada();
+    return (
+      !!v &&
+      !!m &&
+      programaRecortado(v.programa, disenoParaPlantilla(m.diseno), !!(v.foto || v.fondo))
+    );
+  });
+
+  protected readonly nombreDisenoMostrado = computed(() => nombreDeDiseno(this.mostrada()?.diseno));
+
   /** La versión mostrada, en el formato elegido y con la foto; null si no hay ninguna. */
   protected readonly svg = computed<SafeHtml | null>(() => {
     const texto = this.componer(this.formato());
@@ -738,6 +757,10 @@ export class PanelFlyer {
       v.foto ? this.foto() : v.fondo ? this.fondo() : null,
       v.foto ? focoDePlantilla(v.foto.foco) : 'centro',
       formato,
+      // El diseño de la versión que se ve; mientras se edita, el de la base (T059; el editor, en T060).
+      disenoParaPlantilla(
+        this.editando() ? this.editando()?.base?.diseno : this.mostrada()?.diseno,
+      ),
     );
   }
 
