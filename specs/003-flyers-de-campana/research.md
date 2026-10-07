@@ -332,7 +332,8 @@ cada formato, así que las medidas y las franjas libres de la historia (FR-024, 
   - una línea dorada corta bajo el titular, y la bajada debajo;
   - una **tarjeta** con borde dorado fino y una fila por dato, cada una con su icono dibujado en
     SVG, sin imágenes externas:
-    1. el antetítulo como título de la tarjeta, con el primer punto debajo;
+    1. el **nombre del programa** (el del evento en el CRM) como título de la tarjeta, con el
+       primer punto debajo;
     2. la fecha y la hora;
     3. la sede y la modalidad;
     4. los cupos.
@@ -342,9 +343,24 @@ cada formato, así que las medidas y las franjas libres de la historia (FR-024, 
   - el nombre de quien da la sesión, con su rol debajo de una línea dorada;
   - el botón relleno en dorado, con su flecha;
   - la nota de margen como frase al pie, entre dos líneas.
-- **Claro**: la composición editorial con una paleta clara: fondo marfil, tinta casi negra y un
-  acento verde oscuro, porque el verde de RENASER no da contraste sobre claro. El velo de la foto
-  pasa a ser claro.
+- **Claro**, el segundo ejemplo del dueño (07/10). Paleta de fondo crema, tinta marrón muy oscura y
+  acento terracota, y estos elementos:
+  - la marca arriba a la izquierda, con una línea corta debajo;
+  - el titular en **Playfair Display** negrita, en marrón, con la segunda mitad en terracota;
+  - una línea terracota corta y, debajo, la pregunta, o la bajada si no hay pregunta;
+  - el **bloque del programa**: el nombre del evento en serif negrita, con su segunda mitad, si la
+    tiene, en terracota; una línea corta; y la bajada, o el primer punto si la bajada ya salió
+    arriba;
+  - **dos líneas de datos** en versalitas terracota: la fecha y la hora, y la sede, la modalidad,
+    los cupos y el nombre de quien da la sesión. Lo que esté vacío no sale;
+  - el botón relleno en terracota, con letras crema y su flecha.
+
+  La foto va a sangre con un velo claro a la izquierda, para que el texto lea, como en el ejemplo.
+- **El nombre del programa** sale de `evento.nombre`, tal como está en el CRM, y `FlyerVista` lo
+  devuelve como `programa`. Se reparte en líneas: hasta tres en el claro y dos en la tarjeta del
+  dorado. Si aun así no cabe, la plantilla lo corta con «…» y la pantalla avisa de que el nombre
+  del evento es largo para ese diseño. Avisa, pero no impide descargar. Entra en la huella de
+  `DatosDelFlyer` (R16).
 
 La paleta de cada diseño vive en `paleta.ts` (`PALETAS`) y se elige con el diseño.
 
@@ -408,8 +424,8 @@ contrato se puede cambiar sin compatibilidad.
 - `FlyerVista` los devuelve, y la plantilla dorada los pinta.
 - Cambiarlos no revisa las versiones: no son fechas, horas ni sedes.
 - Como salen en la imagen, entran en la huella de `DatosDelFlyer` y disparan el aviso de datos
-  cambiados (R11). Entra también el nombre del ponente, que hoy no está en la huella aunque también
-  sale en la imagen.
+  cambiados (R11). Entran también el nombre del ponente, que hoy no está en la huella aunque también
+  sale en la imagen, y el nombre del programa (R14).
 
 ## R17. El chat con el agente
 

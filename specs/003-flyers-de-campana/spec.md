@@ -64,6 +64,12 @@ datos con iconos, nombre y rol de quien da la sesión y botón relleno.
   ejemplo (Playfair Display, licencia OFL).
 - Q: Al terminar de generar, ¿cómo se comparan las tres? → A: En una fila de tres miniaturas, con
   su ángulo y su diseño; al tocar una se abre grande.
+- Q: El dueño pasó un segundo ejemplo, de fondo claro: ¿el diseño claro lo sigue? → A: Sí, en crema
+  y terracota: titular en serif negrita marrón con la segunda mitad en terracota, la pregunta, el
+  bloque del programa, una línea de datos en terracota y el botón relleno.
+- Q: Los dos ejemplos destacan el nombre del programa («Sistema de Alto Rendimiento»). ¿De dónde
+  sale? → A: Del nombre del evento en el CRM, tal como está: es un dato real y la IA nunca lo
+  escribe. Sale en el claro y en la tarjeta del dorado.
 
 ## Glosario
 
@@ -80,8 +86,11 @@ datos con iconos, nombre y rol de quien da la sesión y botón relleno.
   Cada vez que se pide el flyer se escribe una versión por ángulo (historia 6).
 - **Diseño**: la maqueta de una versión. **Editorial**: fondo casi negro y acento verde de
   RENASER, el de siempre. **Dorado**: fondo oscuro, acento dorado, tarjeta de datos con iconos,
-  nombre y rol de quien da la sesión y botón relleno. **Claro**: fondo claro y letras oscuras. Cada
-  versión nace con su diseño y no lo cambia.
+  nombre y rol de quien da la sesión y botón relleno. **Claro**: fondo crema, titular marrón con la
+  segunda mitad en terracota, el nombre del programa y botón relleno en terracota. Cada versión
+  nace con su diseño y no lo cambia.
+- **Programa**: el nombre del evento en el CRM («Sistema de Alto Rendimiento»), tal como está. Lo
+  pintan los diseños dorado y claro; la IA nunca lo escribe.
 - **Chat con el agente**: la conversación de una campaña en la que la persona pide cambios de texto
   sobre la versión que ve. Cada cambio aplicado es una versión nueva.
 - **Dirección de foto**: lo que la IA propone fotografiar para esa versión. Es una sugerencia para
@@ -476,9 +485,11 @@ que la conversación y el costo quedan registrados.
   de FR-039 (ampliación del 07/10, R16).
 - **FR-029**: Cada flyer MUST contener los elementos de su diseño, y ninguno más: el contenido de
   FR-002; como máximo tres datos del evento (fecha, hora y sede); el bloque de marca, con el nombre
-  de la marca, su firma y, si lo hay, el nombre de quien da la sesión; y, solo en el diseño dorado,
-  los datos de FR-039 que el equipo haya escrito. El editorial y el claro llevan los mismos
-  elementos que el flyer de UHGO (ampliación del 07/10). La
+  de la marca, su firma y, si lo hay, el nombre de quien da la sesión; en los diseños dorado y
+  claro, el nombre del programa, que es el del evento en el CRM; y, de los datos de FR-039 que el
+  equipo haya escrito, los que pinta su diseño: el dorado, los tres; el claro, la modalidad y los
+  cupos. El editorial lleva los mismos elementos que el flyer de UHGO
+  (ampliación del 07/10). La
   sede sale una sola vez, en su fila de datos, y no también bajo la marca (entrevista de T017,
   07/10). Para actuar está el botón: la imagen MUST NOT llevar número de teléfono, QR, enlace,
   correo ni @usuario (entrevista de T025, 06/10). El pie puede decir por qué canal escribir
@@ -492,7 +503,9 @@ que la conversación y el costo quedan registrados.
   - **editorial**: fondo casi negro y acento verde de RENASER, el de siempre;
   - **dorado**: fondo oscuro, acento dorado, una tarjeta con iconos para los datos, el nombre y el
     rol de quien da la sesión, y un botón relleno, como el ejemplo que pasó el dueño el 07/10;
-  - **claro**: fondo claro y letras oscuras.
+  - **claro**: como el segundo ejemplo del dueño (07/10): fondo crema, titular en serif negrita
+    marrón con la segunda mitad en terracota, la pregunta, el bloque del programa, una línea de
+    datos en terracota y el botón relleno en terracota.
 
   En cada generación, «El espejo» va en el editorial, «Lo que recupera» en el dorado y «El caso»
   en el claro. Una versión escrita a mano desde cero toma el diseño de su ángulo. Una corrección, a
@@ -597,6 +610,8 @@ que la conversación y el costo quedan registrados.
   cambio pedido por chat cuesta una llamada más.
 - El rol de quien da la sesión, los cupos y la modalidad no existen hoy en el CRM: se escriben en el
   flyer, como el nombre de quien da la sesión.
+- El nombre del programa es el nombre del evento en el CRM. Si el equipo quiere enseñar otro, lo
+  cambia en el evento.
 - El CRM no tiene hoy un campo para el nombre de quien da la sesión. Si el flyer lo muestra, se
   escribe en el flyer.
 - El nombre y la firma de la marca se configuran una sola vez, para RENASER.

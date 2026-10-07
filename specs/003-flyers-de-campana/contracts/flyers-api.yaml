@@ -437,6 +437,7 @@ components:
         campanaPasada: { type: boolean, description: Todos los días anunciados ya pasaron }
         marca: { type: object, properties: { nombre: { type: string }, firma: { type: string, nullable: true } } }
         nombrePonente: { type: string, nullable: true }
+        programa: { type: string, description: 'El nombre del evento en el CRM, tal como está; lo pintan el dorado y el claro (R14). La IA nunca lo escribe' }
         rolPonente: { type: string, nullable: true }
         cupos: { type: integer, nullable: true }
         modalidad: { allOf: [{ $ref: '#/components/schemas/Modalidad' }], nullable: true }
