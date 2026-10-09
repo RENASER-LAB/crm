@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     media_dir: str = ""
     circuito_fallos: int = Field(default=3, ge=1, le=20)
     circuito_abierto_s: int = Field(default=60, ge=5, le=3600)
+    # Grupo al que se invita a quien llega desde Facebook, Instagram o TikTok. Vacío: el equipo
+    # lo comparte a mano (la conversación queda pendiente de atención humana).
+    grupo_whatsapp_url: str = Field(
+        default="", pattern=r"^(https://chat\.whatsapp\.com/[A-Za-z0-9]{10,40})?$"
+    )
 
     @model_validator(mode="after")
     def validar_produccion(self):

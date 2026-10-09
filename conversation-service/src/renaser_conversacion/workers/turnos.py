@@ -1,5 +1,6 @@
 import asyncio
 
+from renaser_conversacion.dominio import captacion
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.infraestructura.medios import propuesta_por_medios
 from renaser_conversacion.workers.cola import Cola
@@ -19,6 +20,10 @@ class Turnos:
         contexto = {k: turno[k] for k in ("historial", "entradas", "publicaciones", "interlocutor")}
         # Adjuntos no procesables y audio incierto se resuelven antes de herramientas y modelo.
         propuesta, modelo, consumo = propuesta_por_medios(turno["entradas"]), "medios-v1", SIN_PROVEEDOR
+        if not propuesta:
+            # Quien llega desde una publicación en redes: saludo, nombre, ciudad y grupo.
+            propuesta = captacion.atender(turno, self.cola.almacen.settings.grupo_whatsapp_url)
+            modelo = captacion.MODELO if propuesta else modelo
         if not propuesta and self.herramientas:
             propuesta, modelo = await self.herramientas.atender_turno(turno), "determinista-comercial-v1"
         if not propuesta:
