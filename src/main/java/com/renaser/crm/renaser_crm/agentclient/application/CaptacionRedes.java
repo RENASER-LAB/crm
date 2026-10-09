@@ -93,7 +93,7 @@ public class CaptacionRedes {
                     + "ya gracias listo bien hi hello saludos info información informacion quiero quisiera queria "
                     + "quería necesito puedo tengo eres es soy estoy un una uno el lo los le les mi mis tu tus que "
                     + "qué como cómo para por favor con sin bot pedir dar hablar nombre ciudad casa aquí aqui acá "
-                    + "aca allá nomás nomas nada nose sé se cual cuál ninguno ninguna prefiero gusta").split(" "));
+                    + "aca allá nomás nomas nada nose sé se cual cuál ninguno ninguna prefiero gusta nueva nuevo nuevas nuevos").split(" "));
     // «Buenos Aires», «Buenavista»: en un lugar, «buenos» no es un saludo.
     static final Set<String> NO_LUGARES = NO_DATOS.stream()
             .filter(p -> !Set.of("buenos", "buen", "buenas", "dia", "día", "san").contains(p))

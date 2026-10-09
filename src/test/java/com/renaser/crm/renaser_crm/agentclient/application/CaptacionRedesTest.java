@@ -80,6 +80,7 @@ class CaptacionRedesTest {
         assertThat(CaptacionRedes.nombre("quiero pedir una pizza", true)).isNull();
         assertThat(CaptacionRedes.nombre("eres un bot tonto", true)).isNull();
         assertThat(CaptacionRedes.nombre("987654321", true)).isNull();
+        assertThat(CaptacionRedes.nombre("soy nueva", true)).isNull();
         assertThat(CaptacionRedes.deCortesia("JUAN PEREZ")).isEqualTo("Juan");
         assertThat(CaptacionRedes.deCortesia("maría-josé ruiz")).isEqualTo("María-José");
     }

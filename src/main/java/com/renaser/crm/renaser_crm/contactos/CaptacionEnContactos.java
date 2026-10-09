@@ -35,8 +35,10 @@ class CaptacionEnContactos implements CaptacionRedesSink {
     public void ciudad(String telefono, String ciudad) {
         apuntar(telefono, "ciudad", t -> {
             contactos.anotar(t, "Ciudad: " + ciudad, AUTOR);
-            if (ciudad.length() <= Etiquetas.LARGO_MAXIMO) {
-                contactos.etiquetar(t, ciudad);
+            // «Lima, Perú» se etiqueta «lima»: la etiqueta es para filtrar por ciudad.
+            String etiqueta = ciudad.split(",")[0].strip();
+            if (!etiqueta.isEmpty() && etiqueta.length() <= Etiquetas.LARGO_MAXIMO) {
+                contactos.etiquetar(t, etiqueta);
             }
         });
     }

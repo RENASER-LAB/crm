@@ -34,7 +34,7 @@ class CaptacionRedesIT extends PruebaConCampanasEncendidas {
         escribe(NATALIA, "Natalia Pérez");
         assertThat(ultimoTexto(NATALIA)).startsWith("¡Gracias, Natalia!").contains("ciudad o distrito");
 
-        escribe(NATALIA, "Soy de Arequipa");
+        escribe(NATALIA, "Soy de Arequipa, Perú");
         assertThat(ultimoTexto(NATALIA)).startsWith("¡Listo, Natalia!").contains(ENLACE);
 
         escribe(NATALIA, "¿cuánto cuesta?");
@@ -49,7 +49,7 @@ class CaptacionRedesIT extends PruebaConCampanasEncendidas {
         assertThat(jdbc.sql("select etiqueta from crm.contacto_etiqueta where telefono_normalizado = ?")
                 .param(NATALIA).query(String.class).list()).containsExactlyInAnyOrder("instagram", "arequipa");
         assertThat(jdbc.sql("select texto from crm.contacto_nota where telefono_normalizado = ?")
-                .param(NATALIA).query(String.class).list()).containsExactly("Ciudad: Arequipa");
+                .param(NATALIA).query(String.class).list()).containsExactly("Ciudad: Arequipa, Perú");
     }
 
     @Test
