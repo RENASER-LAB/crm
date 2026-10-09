@@ -36,6 +36,16 @@ GRUPO = (
     "Te invito a nuestro grupo de WhatsApp, ahí compartimos los próximos eventos y novedades:\n{enlace}"
 )
 SIN_GRUPO = "¡Listo{nombre}! 🙌 Ya tenemos tus datos. En breve el equipo te comparte el enlace del grupo."
+OTRA_VEZ_GRUPO = (
+    "¡Hola de nuevo! 😊 Ya tenemos tus datos. Este es el enlace de nuestro grupo de WhatsApp:\n{enlace}"
+)
+# Lo que dicen todos los mensajes de cierre: quien lo recibió ya completó el recorrido.
+YA_REGISTRADO = "Ya tenemos tus datos."
+# Palabras que no son un nombre aunque lleguen solas cuando se pide («hola», «buenas tardes»).
+NO_NOMBRES = frozenset(
+    "hola holaa ola buenas buenos buen dia dias día días tarde tardes noche noches ok okay oki si sí no "
+    "gracias listo bien hi hello saludos info información informacion".split()
+)
 GRACIAS = re.compile(r"^¡Gracias, (.+?)! ")
 
 NOMBRE = re.compile(r"^[^\W\d_]+(?:[ '-][^\W\d_]+){0,5}$")
@@ -72,6 +82,7 @@ def _nombre(texto: str, permitir_uno: bool) -> str | None:
         and (permitir_uno or len(valor.split()) >= 2)
         and " y " not in f" {valor.lower()} "
         and not REFERENTE_AMBIGUO.search(valor)
+        and not any(p in NO_NOMBRES for p in valor.lower().split())
     ):
         return valor
     return None
@@ -136,12 +147,21 @@ def atender(turno: dict, enlace_grupo: str) -> Propuesta | None:
             motivo="captacion_envia_grupo",
         )
 
-    red = _red(texto)
-    if red is None:
+    # La red puede venir en cualquiera de los mensajes del turno («vengo de Instagram» + «hola»).
+    con_red = [e for e in turno["entradas"] if e["tipo"] == "text" and _red(e["texto"] or "")]
+    if not con_red:
         return None
+    if any(m["direccion"] == "SALIENTE" and YA_REGISTRADO in (m["texto"] or "") for m in turno["historial"]):
+        # Ya completó el recorrido: no se le vuelven a pedir los datos.
+        if not enlace_grupo:
+            return None
+        return Propuesta(
+            respuesta=OTRA_VEZ_GRUPO.format(enlace=enlace_grupo), motivo="captacion_reenvia_grupo"
+        )
+    red = _red(con_red[-1]["texto"])
     nombre_red = NOMBRES_RED.get(red.lower(), "TikTok")
     return Propuesta(
         respuesta=SALUDO.format(red=nombre_red),
-        datos=[DatoCaptado(campo="interes", valor=red, evidencia=entrada["texto"])],
+        datos=[DatoCaptado(campo="interes", valor=red, evidencia=con_red[-1]["texto"])],
         motivo="captacion_saludo",
     )

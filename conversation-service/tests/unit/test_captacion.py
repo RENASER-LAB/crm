@@ -89,3 +89,22 @@ def test_si_el_equipo_escribe_en_medio_el_recorrido_se_suelta():
 def test_un_boton_no_entra_al_recorrido():
     turno = {"historial": [], "entradas": [_msg("ENTRANTE", "", tipo="interactive")]}
     assert captacion.atender(turno, ENLACE) is None
+
+
+def test_un_saludo_no_es_un_nombre_ni_a_la_segunda():
+    _, repregunta, suelto = _conversar("vengo de instagram", "hola", "buenas tardes")
+    assert repregunta.respuesta == captacion.PIDE_NOMBRE_OTRA_VEZ
+    assert suelto is None
+
+
+def test_la_red_en_cualquier_mensaje_del_turno():
+    entradas = [_msg("ENTRANTE", "vengo de instagram"), _msg("ENTRANTE", "hola")]
+    propuesta = captacion.atender({"historial": entradas, "entradas": entradas}, ENLACE)
+    assert "desde Instagram" in propuesta.respuesta
+    assert propuesta.datos[0].evidencia == "vengo de instagram"
+
+
+def test_quien_ya_termino_recibe_otra_vez_el_enlace_sin_repetir_preguntas():
+    *_, otra_vez = _conversar("vengo de instagram", "Ana Ruiz", "Cusco", "vengo de instagram")
+    assert ENLACE in otra_vez.respuesta and not otra_vez.datos
+    assert "nombre completo" not in otra_vez.respuesta
