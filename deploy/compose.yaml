@@ -93,6 +93,9 @@ services:
       RENASER_CAMPANAS_API_BASE: ${RENASER_CAMPANAS_API_BASE:-https://${DOMINIO}}
       # Ruta del bot por campana. Apagada: el bot contesta como siempre.
       RENASER_CAMPANAS_BOT: ${RENASER_CAMPANAS_BOT:-false}
+      # Grupo al que el bot invita a quien llega desde Facebook, Instagram o TikTok
+      # (https://chat.whatsapp.com/...). Vacio: el bot toma los datos y el equipo pasa el enlace.
+      RENASER_BOT_GRUPO_WHATSAPP: ${RENASER_BOT_GRUPO_WHATSAPP:-}
 
       # Meta / WhatsApp (P1). Vacias no estorban: solo se leen con proveedor=meta.
       META_APP_ID: ${META_APP_ID:-}

@@ -71,6 +71,10 @@ management:
       show-details: always
 
 renaser:
+  bot:
+    # Grupo al que el bot invita a quien llega desde Facebook, Instagram o TikTok
+    # (https://chat.whatsapp.com/...). Vacío: el bot toma los datos y el equipo comparte el enlace.
+    grupo-whatsapp: ${RENASER_BOT_GRUPO_WHATSAPP:}
   # Gestión de eventos (/api/admin/eventos). Encenderla SOLO cuando el Caddyfile del servidor
   # tenga /api/admin* en el basic_auth: el despliegue automático no copia el Caddyfile.
   gestion-eventos: ${RENASER_GESTION_EVENTOS:false}
