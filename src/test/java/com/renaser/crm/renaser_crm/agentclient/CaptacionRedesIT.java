@@ -53,7 +53,7 @@ class CaptacionRedesIT extends PruebaConCampanasEncendidas {
     }
 
     @Test
-    @DisplayName("sin decir de dónde viene: el bot de siempre; un asistente que nombra una red tampoco entra")
+    @DisplayName("sin decir de dónde viene: el bot de siempre; un asistente entra solo con «vengo de …»")
     void fueraDelRecorrido() throws Exception {
         escribe(SIN_RED, "hola");
         assertThat(salientes(SIN_RED)).isNotEmpty();
@@ -61,8 +61,10 @@ class CaptacionRedesIT extends PruebaConCampanasEncendidas {
 
         Evento evento = crearEvento("redes-" + java.util.UUID.randomUUID().toString().substring(0, 8), 15, 30);
         registrar(evento, crearDiaFuturo(evento).getFecha(), ASISTENTE);
-        escribe(ASISTENTE, "vengo de facebook");
+        escribe(ASISTENTE, "tengo facebook");
         assertThat(salientes(ASISTENTE).stream().map(String::valueOf))
                 .noneMatch(s -> s.contains("nombre completo"));
+        escribe(ASISTENTE, "Muchacho vengo de Instagram");
+        assertThat(ultimoTexto(ASISTENTE)).contains("desde Instagram").contains("nombre completo");
     }
 }

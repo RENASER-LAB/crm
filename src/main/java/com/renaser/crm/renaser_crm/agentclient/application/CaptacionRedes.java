@@ -52,6 +52,13 @@ public class CaptacionRedes {
     static final Pattern RED = Pattern.compile(
             "\\b(instagr[ae][mn]|intagram|insta|facebook|face|fb|tik\\s?to[kc]|tic\\s?to[kc])\\b", FLAGS);
 
+    // «vengo de Instagram», «te vi en face»: el texto de la publicación. Con esto entra cualquiera,
+    // también quien ya fue a un evento; sin esto, solo quien todavía no es asistente.
+    static final Pattern VENGO_DE = Pattern.compile(
+            "\\b(?:vengo|vine|llegu[eé]|escribo|te vi|los vi|les vi|lo vi|vi)\\s+(?:de|desde|en|por)\\s+"
+                    + "(?:el |la |tu |su )?(?:publicaci[oó]n (?:de |en )?)?"
+                    + "(?:instagr[ae][mn]|intagram|insta|facebook|face|fb|tik\\s?to[kc]|tic\\s?to[kc])\\b", FLAGS);
+
     static final String SALUDO = "¡Hola! 😊 Qué alegría que nos escribas desde %s. Te damos la bienvenida a "
             + "RENASER.\n\nPara registrarte, ¿me compartes tu nombre completo?";
     // Marcas fijas al final de cada pregunta: con ellas se sabe en qué paso va la persona.
@@ -120,7 +127,8 @@ public class CaptacionRedes {
     /**
      * @param texto        lo que acaba de escribir la persona
      * @param anterior     el último mensaje que le mandamos (vacío si ninguno)
-     * @param puedeEmpezar si un mensaje con la red puede abrir el recorrido (no a quien ya es asistente)
+     * @param puedeEmpezar si basta nombrar la red para abrir el recorrido (quien aún no es asistente);
+     *                     si no, hace falta decir «vengo de …» / «te vi en …»
      * @return vacío si el mensaje no es de este recorrido: sigue el menú de siempre
      */
     public Optional<Respuesta> atender(String texto, String anterior, boolean puedeEmpezar) {
@@ -184,7 +192,7 @@ public class CaptacionRedes {
             return enlaceGrupo.isEmpty() ? Optional.empty()
                     : Optional.of(Respuesta.soloTexto(OTRA_VEZ_GRUPO.formatted(enlaceGrupo)));
         }
-        if (!puedeEmpezar) {
+        if (!puedeEmpezar && !VENGO_DE.matcher(texto).find()) {
             return Optional.empty();
         }
         String laRed = nombreRed(red.group(1));

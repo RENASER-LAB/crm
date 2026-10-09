@@ -60,9 +60,14 @@ class CaptacionRedesTest {
     }
 
     @Test
-    @DisplayName("quien ya es asistente no empieza el recorrido por nombrar una red")
-    void asistenteNoEmpieza() {
-        assertThat(captacion.atender("lo vi en facebook, ¿a qué hora es?", "", false)).isEmpty();
+    @DisplayName("quien ya es asistente entra solo si dice «vengo de …»; nombrar la red en una pregunta no basta")
+    void asistente() {
+        assertThat(captacion.atender("¿el evento de facebook a qué hora es?", "", false)).isEmpty();
+        assertThat(captacion.atender("tengo instagram", "", false)).isEmpty();
+        for (String texto : new String[] {"Muchacho vengo de Instagram", "Hola, vine de TikTok",
+                "te vi en face", "vengo de la publicación de Instagram", "Hola soy Natalia y vengo desde fb"}) {
+            assertThat(captacion.atender(texto, "", false)).as(texto).isPresent();
+        }
     }
 
     @Test
