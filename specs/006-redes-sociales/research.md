@@ -72,6 +72,11 @@ es la traducción directa de una función de `instagram.mjs`. Tiene dos implemen
 - **La clave va en la cabecera `Authorization: Bearer`, no en la URL.** Así nunca aparece en registros
   de acceso ni en mensajes de error con la URL, lo que mejora `meta.mjs`. La clave de la página, que
   hace falta para contar las conversaciones, se pide a Meta en cada consulta y solo vive en memoria.
+
+  **Una sola excepción** (hallada en T008): `debug_token`, que dice si la clave es temporal y cuándo
+  vence (FR-014). Meta exige la clave a inspeccionar en el parámetro `input_token` de la URL. Viaja
+  cifrada por HTTPS, el lector nunca registra una URL, y `borrar` la quita de cualquier error de red
+  que la repita.
 - **Reintentos**: con los códigos de límite de uso de Meta (4, 17, 32 y 613), dos reintentos con
   2 s y 4 s de espera, como `meta.mjs`.
 - **Errores**:

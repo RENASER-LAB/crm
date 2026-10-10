@@ -233,7 +233,27 @@ con el real solo si el dueño lo permite.
   - **La elección**: `J/redes/infraestructura/RedesConfig.java` elige la implementación por
     `renaser.redes.modo` (`fake` por defecto), como `AgenteConfig`.
   - **Pruebas**: `T/redes/LectorInstagramFalsoTest.java`.
-- [ ] T008 [US1] **`J/redes/infraestructura/LectorInstagramMeta.java`**. Traduce `TAB/server/meta.mjs` e
+- [X] T008 [US1] **`J/redes/infraestructura/LectorInstagramMeta.java`**. **Hecho el 10/10**:
+  - **`LectorInstagramMetaTest`, 11 pruebas** con una Graph API simulada y una clave inventada:
+    - las cuentas, con la clave en la cabecera y no en la URL;
+    - los totales con nulos;
+    - el reintento por límite de uso y el que sigue limitado;
+    - el 190 y el caso sin clave, que no llama a Meta;
+    - **SC-002**: ni la excepción ni la salida capturada contienen la clave, ni con un error de Meta ni
+      con uno de red;
+    - el estado de la clave (válida, temporal o inválida);
+    - las publicaciones (reel con segundos; carrusel sin estadísticas, con los me gusta del objeto);
+    - las conversaciones con la clave de la página, parando en la primera antigua y, si fallan, con el
+      motivo sin la clave;
+    - el crecimiento.
+  - **`RedesConfigTest`, 3 pruebas**: el falso por defecto, `meta` sin clave arranca, y el registro no
+    muestra la clave.
+  - **La única llamada con la clave en la URL** es `debug_token`, porque Meta lo exige; está anotada
+    en research R2.
+  - **Lo que se corrigió por el camino**: las llaves de `fields` se codifican construyendo la URL
+    antes de codificarla.
+
+  Traduce `TAB/server/meta.mjs` e
   `instagram.mjs`, con las mismas métricas, campos y límites:
   - **Cliente**: `RestClient` con conexión y lectura según `RedesProperties`, y la base
     `https://graph.facebook.com/{graphVersion}`.
