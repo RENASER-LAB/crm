@@ -187,6 +187,17 @@ renaser:
       numero: ${RENASER_CAMPANAS_WHATSAPP_NUMERO:51928439930}
       saludo: ${RENASER_CAMPANAS_WHATSAPP_SALUDO:Hola, ya me registré, quiero mi entrada}
 
+  # Redes sociales (specs/006): lee de Meta las cuentas de Instagram. Es OTRA app de Meta que la de
+  # WhatsApp (renaser.meta): otra clave y otros permisos. Sin clave arranca igual y la sección lo dice.
+  redes:
+    # fake | meta
+    modo: ${RENASER_REDES_MODO:fake}
+    meta:
+      token: ${RENASER_REDES_META_TOKEN:}
+      graph-version: ${RENASER_REDES_META_GRAPH_VERSION:v26.0}
+      # igId que se abre la primera vez. Vacío: renaser.consulting o la primera que lea la clave.
+      cuenta-por-defecto: ${RENASER_REDES_IG_POR_DEFECTO:}
+
   agente:
     # fake | http
     modo: ${RENASER_AGENTE_MODO:fake}

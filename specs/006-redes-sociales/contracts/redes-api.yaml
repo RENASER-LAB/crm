@@ -1,0 +1,266 @@
+openapi: 3.0.3
+info:
+  title: RENASER CRM · Redes sociales (specs/006-redes-sociales)
+  version: 0.6.0
+  description: >-
+    Rutas nuevas de la sección «Redes sociales». Todas bajo /api/admin, detrás del basic_auth de
+    Caddy y de renaser.gestion-eventos=true. Se fusionan en contracts/openapi-crm.yaml en la misma
+    tarea que crea cada ruta. Ninguna respuesta lleva la clave de Meta (FR-005).
+paths:
+  /api/admin/redes/estado:
+    get:
+      summary: Modo y estado de la clave de Meta (FR-014)
+      responses:
+        '200': { description: Estado, content: { application/json: { schema: { $ref: '#/components/schemas/EstadoRedes' } } } }
+
+  /api/admin/redes/cuentas:
+    get:
+      summary: Cuentas de Instagram que la clave puede leer (FR-007)
+      description: Cacheadas 10 minutos. Si Meta falla y hay copia guardada, responde con ella.
+      responses:
+        '200':
+          description: Cuentas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cuentas, copia]
+                properties:
+                  cuentas: { type: array, items: { $ref: '#/components/schemas/CuentaInstagram' } }
+                  porDefecto: { type: string, nullable: true, description: igId de la cuenta por defecto }
+                  generadoEn: { type: string, format: date-time }
+                  copia: { type: boolean }
+                  copiaMotivo: { type: string, nullable: true }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+
+  /api/admin/redes/cuentas/{igId}/resumen:
+    parameters:
+      - { name: igId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-013)' }
+    get:
+      summary: Resumen y publicaciones de una cuenta en un periodo (FR-008 a FR-013)
+      responses:
+        '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenCuenta' } } } }
+        '400': { description: igId no numérico o dias fuera de 7, 14 o 30 }
+        '404': { description: La cuenta no está entre las que lee la clave }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+
+  /api/admin/redes/ideas:
+    get:
+      summary: Ideas sin quitar (FR-016, FR-021, FR-022)
+      parameters:
+        - { name: eventoId, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: desde, in: query, required: false, schema: { type: string, format: date-time }, description: 'Con hasta: solo las que tienen publicarEn en [desde, hasta)' }
+        - { name: hasta, in: query, required: false, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: Ideas, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/IdeaContenido' } } } } }
+    post:
+      summary: Crear una idea (FR-016, FR-018, FR-026). Idempotente por idPeticion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/IdeaEditable'
+                - type: object
+                  required: [idPeticion]
+                  properties:
+                    idPeticion: { type: string, format: uuid }
+                    etapa: { $ref: '#/components/schemas/EtapaIdea' }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/IdeaContenido' } } } }
+        '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/IdeaContenido' } } } }
+        '422': { description: 'Título vacío o largo, guion de más de 4000, valor fuera de lista, campaña inexistente o de otro evento' }
+
+  /api/admin/redes/ideas/{ideaId}:
+    parameters: [{ name: ideaId, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Editar una idea (FR-016). Gana el último cambio
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/IdeaEditable' } } } }
+      responses:
+        '200': { description: Editada, content: { application/json: { schema: { $ref: '#/components/schemas/IdeaContenido' } } } }
+        '404': { description: No existe }
+        '409': { description: Está quitada }
+        '422': { description: Como al crear }
+
+  /api/admin/redes/ideas/{ideaId}/etapa:
+    parameters: [{ name: ideaId, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Cambiar de etapa (FR-017)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [etapa]
+              properties:
+                etapa: { $ref: '#/components/schemas/EtapaIdea' }
+                actor: { type: string, nullable: true, maxLength: 60 }
+      responses:
+        '200': { description: Cambiada (o ya estaba en esa etapa), content: { application/json: { schema: { $ref: '#/components/schemas/IdeaContenido' } } } }
+        '404': { description: No existe }
+        '409': { description: Está quitada }
+
+  /api/admin/redes/ideas/{ideaId}/quitar:
+    parameters: [{ name: ideaId, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Quitar una idea sin borrarla (FR-019)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                actor: { type: string, nullable: true, maxLength: 60 }
+      responses:
+        '204': { description: Quitada (o ya lo estaba) }
+        '404': { description: No existe }
+
+components:
+  schemas:
+    EstadoRedes:
+      type: object
+      required: [modo, clave]
+      properties:
+        modo: { type: string, enum: [fake, meta] }
+        clave: { type: string, enum: [FALTA, VALIDA, TEMPORAL, INVALIDA] }
+        venceEn: { type: string, format: date-time, nullable: true, description: Solo si es TEMPORAL }
+    CuentaInstagram:
+      type: object
+      required: [igId, usuario]
+      properties:
+        igId: { type: string }
+        paginaId: { type: string }
+        paginaNombre: { type: string }
+        usuario: { type: string }
+        seguidores: { type: integer, nullable: true }
+    Totales:
+      type: object
+      description: 'Cada valor puede ser null: no disponible, nunca 0 inventado (FR-012)'
+      properties:
+        alcance: { type: integer, nullable: true }
+        visualizaciones: { type: integer, nullable: true }
+        cuentasQueInteractuaron: { type: integer, nullable: true }
+        interacciones: { type: integer, nullable: true }
+        visitasPerfil: { type: integer, nullable: true }
+        toquesEnlaces: { type: integer, nullable: true }
+        clicsSitio: { type: integer, nullable: true }
+        meGusta: { type: integer, nullable: true }
+        comentarios: { type: integer, nullable: true }
+        guardados: { type: integer, nullable: true }
+        compartidos: { type: integer, nullable: true }
+        respuestas: { type: integer, nullable: true }
+        reposts: { type: integer, nullable: true }
+    PuntoSerie:
+      type: object
+      properties:
+        fecha: { type: string, format: date }
+        valor: { type: integer }
+    Publicacion:
+      type: object
+      properties:
+        id: { type: string }
+        texto: { type: string, description: 'Primera línea, hasta 120 caracteres. Se muestra como texto (FR-015)' }
+        tipo: { type: string, enum: [REEL, CARRUSEL, VIDEO, POST] }
+        publicadaEn: { type: string, format: date-time }
+        enlace: { type: string, format: uri }
+        alcance: { type: integer, nullable: true }
+        visualizaciones: { type: integer, nullable: true }
+        guardados: { type: integer, nullable: true }
+        compartidos: { type: integer, nullable: true }
+        meGusta: { type: integer, nullable: true }
+        comentarios: { type: integer, nullable: true }
+        interacciones: { type: integer, nullable: true }
+        segundosMedios: { type: number, nullable: true, description: Solo reels }
+    ResumenCuenta:
+      type: object
+      required: [generadoEn, periodo, cuenta, totales, publicaciones, conversaciones, copia]
+      properties:
+        generadoEn: { type: string, format: date-time }
+        copia: { type: boolean, description: 'true si es la última copia guardada porque Meta falló' }
+        copiaMotivo: { type: string, nullable: true, description: 'Mensaje de Meta, sin la clave' }
+        periodo:
+          type: object
+          properties:
+            dias: { type: integer, enum: [7, 14, 30] }
+            desde: { type: string, format: date-time }
+            hasta: { type: string, format: date-time }
+        cuenta:
+          type: object
+          properties:
+            igId: { type: string }
+            paginaId: { type: string }
+            paginaNombre: { type: string }
+            usuario: { type: string }
+            nombre: { type: string, nullable: true }
+            seguidores: { type: integer, nullable: true }
+            publicaciones: { type: integer, nullable: true }
+            foto: { type: string, format: uri, nullable: true, description: 'URL firmada del CDN de Meta; caduca (research R7)' }
+        totales: { $ref: '#/components/schemas/Totales' }
+        anterior: { allOf: [{ $ref: '#/components/schemas/Totales' }], nullable: true }
+        crecimientoSeguidores:
+          type: object
+          nullable: true
+          description: Null con menos de 100 seguidores
+          properties:
+            nuevos: { type: integer }
+            seFueron: { type: integer }
+            neto: { type: integer }
+            nuevosPorDia: { type: array, items: { $ref: '#/components/schemas/PuntoSerie' } }
+        serieAlcance: { type: array, items: { $ref: '#/components/schemas/PuntoSerie' } }
+        alcancePorFormato:
+          type: array
+          items:
+            type: object
+            properties:
+              tipo: { type: string, description: 'REEL, POST, CAROUSEL_CONTAINER, STORY, AD, IGTV…' }
+              valor: { type: integer }
+        publicaciones: { type: array, maxItems: 25, items: { $ref: '#/components/schemas/Publicacion' } }
+        conversaciones:
+          type: object
+          properties:
+            cantidad: { type: integer, nullable: true }
+            motivo: { type: string, nullable: true }
+    ProblemaRedes:
+      type: object
+      properties:
+        title: { type: string }
+        detail: { type: string, description: Sin la clave de Meta }
+        codigo: { type: string, enum: [SIN_CLAVE, CLAVE_INVALIDA, META_NO_DISPONIBLE] }
+    FormatoIdea: { type: string, enum: [REEL, CARRUSEL, HISTORIA, ANUNCIO] }
+    ObjetivoIdea: { type: string, enum: [AGENDA, DM_PALABRA_CLAVE, REGISTRO, VENTA, PERFIL] }
+    EtapaIdea: { type: string, enum: [IDEA, GUION, GRABADO, PROGRAMADO] }
+    IdeaEditable:
+      type: object
+      required: [titulo, formato, objetivo]
+      properties:
+        titulo: { type: string, minLength: 1, maxLength: 200 }
+        formato: { $ref: '#/components/schemas/FormatoIdea' }
+        objetivo: { $ref: '#/components/schemas/ObjetivoIdea' }
+        guion: { type: string, nullable: true, maxLength: 4000 }
+        publicarEn: { type: string, format: date-time, nullable: true }
+        eventoId: { type: string, format: uuid, nullable: true }
+        campanaId: { type: string, format: uuid, nullable: true }
+        actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; vacío → «consola»' }
+    IdeaContenido:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        titulo: { type: string }
+        formato: { $ref: '#/components/schemas/FormatoIdea' }
+        objetivo: { $ref: '#/components/schemas/ObjetivoIdea' }
+        etapa: { $ref: '#/components/schemas/EtapaIdea' }
+        guion: { type: string, nullable: true }
+        publicarEn: { type: string, format: date-time, nullable: true }
+        eventoId: { type: string, format: uuid, nullable: true }
+        campanaId: { type: string, format: uuid, nullable: true }
+        creadoEn: { type: string, format: date-time }
+        creadoPor: { type: string }
+        actualizadoEn: { type: string, format: date-time }
+        actualizadoPor: { type: string }

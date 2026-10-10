@@ -67,6 +67,13 @@ export const routes: Routes = [
     loadComponent: () => import('./features/kpis/kpis-page').then((m) => m.KpisPage),
   },
   {
+    // Redes sociales (specs/006): Instagram del equipo, el pipeline de contenido, su calendario y el
+    // generador de guiones. Su API es /api/admin/redes, detras del basic_auth de Caddy.
+    path: 'redes',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/redes/redes-page').then((m) => m.RedesPage),
+  },
+  {
     // Monitor de WhatsApp. Un numero en la Cloud API de Meta no tiene bandeja de
     // entrada: esta pantalla es la unica forma de leer lo que escribe la gente.
     // Va detras del basic_auth de Caddy, como /asistentes y /metricas.
