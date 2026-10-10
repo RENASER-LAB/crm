@@ -360,23 +360,26 @@ con el real solo si el dueño lo permite.
   `firstValueFrom`, como `UI/core/plantillas/plantillas-api.ts`:
   - `estado()`, `cuentas()` y `resumen(igId, dias, actualizar)`, con sus interfaces del contrato;
   - los errores 502 y 503 se traducen a un aviso con su `codigo`.
-- [ ] T013 [P] [US1] **`UI/shared/graficos/linea.ts`** con su spec. Es la serie diaria de
+- [X] T013 [P] [US1] **`UI/shared/graficos/linea.ts`** con su spec. **Hecho el 10/10**: 5 pruebas, contando las de `escala.ts` (`pasoBonito`, `rejilla` y `diaMes`, compartidas con las columnas). Es la serie diaria de
   `TAB/web/index.html:451-480`:
   - la rejilla con `niceStep`, el área, las marcas de inicio, mitad y fin en `dd/mm`, y el último
     punto destacado;
   - los colores con tokens;
   - `role="img"`, un `aria-label` con el resumen y una tabla `.sr-only` con los datos;
   - «Sin datos en el periodo» si la serie está vacía.
-- [ ] T014 [P] [US1] **`UI/shared/graficos/donut.ts`** con su spec. Es el reparto de
+- [X] T014 [P] [US1] **`UI/shared/graficos/donut.ts`** con su spec. **Hecho el 10/10**: 4 pruebas. Una encontró un fallo de verdad: Angular quita el espacio entre etiquetas y el lector de pantalla habría leído «Me gusta700». Es el reparto de
   `TAB/web/index.html:498-508`: el total en el centro, la leyenda con cantidad y porcentaje, «Sin
   interacciones en el periodo», tokens `--tono-*` y la tabla accesible.
-- [ ] T015 [P] [US1] **`UI/shared/graficos/barras-embudo.ts`** con su spec. Tiene dos modos:
+- [X] T015 [P] [US1] **`UI/shared/graficos/barras-embudo.ts`** con su spec. **Hecho el 10/10**: 5 pruebas. Es una lista con las cifras en texto y las barras ocultas al lector de pantalla, así que no necesita tabla aparte. Tiene dos modos:
   - **barras horizontales** (`TAB/web/index.html:510-519`);
   - **embudo** (`:482-496`), en escala logarítmica, con «base», «→ %» entre pasos y filas
     «pendiente» rayadas, con la nota de la escala.
 
   Lleva la tabla accesible.
-- [ ] T016 [P] [US1] **`UI/shared/graficos/columnas.ts`** con su spec. Es el tiempo de visualización
+- [X] T016 [P] [US1] **`UI/shared/graficos/columnas.ts`** con su spec. **Hecho el 10/10**:
+  - 4 pruebas;
+  - la consola pasa de 614 a 636 pruebas en verde;
+  - `ng build` compila, y sus tres avisos de tamaño son de archivos anteriores. Es el tiempo de visualización
   de `TAB/web/index.html:521-536`: hasta 8 columnas, la mejor destacada, la etiqueta de valor y de
   fecha, el enlace a la publicación en cada una, y «No hay reels en las últimas publicaciones».
 - [ ] T017 [US1] **El encabezado de `UI/features/redes/redes-page.ts`**:
