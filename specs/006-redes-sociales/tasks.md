@@ -296,7 +296,20 @@ con el real solo si el dueño lo permite.
   - **Ningún nulo pasa a cero.**
   - **Pruebas**: `T/redes/aplicacion/ResumenCuentaTest.java` con el falso, con los periodos de 7, 14
     y 30 días, menos de 100 seguidores, `SIN_DM` y el periodo anterior que falla.
-- [ ] T010 [US1] **`J/redes/aplicacion/CacheRedes.java`** con la entidad `J/redes/dominio/CopiaRedes.java`
+- [X] T010 [US1] **Hecho el 10/10**: 8 pruebas en `CacheRedesTest`, con un reloj que solo avanza
+  cuando la prueba lo pide y la tabla en memoria. Cubren:
+  - los 10 minutos;
+  - una clave por cuenta y periodo, y `actualizar`;
+  - la copia con su fecha;
+  - la copia marcada cuando Meta falla, con la fecha original y el motivo;
+  - sin copia, el fallo sube y no se queda en memoria;
+  - una cuenta ajena o un periodo raro no usan la copia;
+  - el estado en memoria y sin copia;
+  - dos peticiones a la vez hacen una sola pregunta.
+
+  Las cuentas viajan en `CuentasLeidas`, con la misma marca de copia que el resumen.
+
+  **Pedido original**: `J/redes/aplicacion/CacheRedes.java` con la entidad `J/redes/dominio/CopiaRedes.java`
   y su repositorio (research R3):
   - **Caché**: 10 minutos por clave (`cuentas`, `estado` y `resumen:{ig}:{dias}`), con
     `ConcurrentHashMap` y un solo cálculo a la vez por clave. `actualizar` invalida la entrada.
