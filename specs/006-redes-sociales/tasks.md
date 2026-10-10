@@ -278,7 +278,16 @@ con el real solo si el dueño lo permite.
     - los reintentos, el 190 y la clave vacía;
     - **SC-002**: un error de Meta que contiene la clave no la deja en la excepción ni en la salida
       capturada.
-- [ ] T009 [US1] **`J/redes/aplicacion/ResumenCuenta.java`**: arma `ResumenCuenta` (`buildDashboard`
+- [X] T009 [US1] **Hecho el 10/10**:
+  - **Los nombres**: el servicio es `ResumenesDeCuenta` y lo que devuelve es el record `ResumenCuenta`,
+    para que no se llamen igual.
+  - **Lecturas a la vez**: las ocho van en hilos virtuales, como el `Promise.all` del tablero.
+  - **Validación**: el `igId` tiene que ser numérico y el periodo, de 7, 14 o 30 días; si no, 400.
+  - **Pruebas**: 9 en `ResumenesDeCuentaTest`: los tres periodos, la cuenta completa, menos de 100
+    seguidores sin ceros inventados, la bandeja de mensajes sin respuesta, el periodo anterior que
+    falla, 404 y 400, y Meta caída o con la clave inválida.
+
+  **Pedido original**: `J/redes/aplicacion/ResumenCuenta.java` arma `ResumenCuenta` (`buildDashboard`
   de `instagram.mjs:125-161`):
   - **Periodos**: el periodo y el anterior se calculan con el `Clock` del proyecto.
   - **La cuenta** tiene que estar entre las de `cuentas()`; si no, lanza `RecursoNoEncontradoException`.
