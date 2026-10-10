@@ -349,7 +349,14 @@ con el real solo si el dueño lo permite.
 
 ### Consola (en paralelo con el backend)
 
-- [ ] T012 [P] [US1] **`UI/core/redes/redes-api.ts`** con su spec. Va con `HttpClient` y
+- [X] T012 [P] [US1] **`UI/core/redes/redes-api.ts`** con su spec. **Hecho el 10/10**:
+  - **4 pruebas**: el estado y las cuentas, el parámetro `actualizar` solo cuando se pide, el resumen con
+    su periodo, y `avisoDeError`.
+  - **Campos opcionales (`?`)**: los datos que pueden faltar lo son, porque el backend no envía los
+    nulos (T011).
+  - **`avisoDeError`** traduce cinco casos: `SIN_CLAVE`, `CLAVE_INVALIDA`, `META_NO_DISPONIBLE` (con el
+    detalle de Meta, que ya llega sin la clave), `SIN_CONEXION` y el `detail` del servidor para todo lo
+    demás. Va con `HttpClient` y
   `firstValueFrom`, como `UI/core/plantillas/plantillas-api.ts`:
   - `estado()`, `cuentas()` y `resumen(igId, dias, actualizar)`, con sus interfaces del contrato;
   - los errores 502 y 503 se traducen a un aviso con su `codigo`.
