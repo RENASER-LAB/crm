@@ -21,6 +21,7 @@ import {
 import { miles } from '../../shared/numeros';
 import { Avatar } from '../../shared/ui/avatar';
 import { OpcionPestana, Pestanas } from '../../shared/ui/pestanas';
+import { ResumenRedes } from './resumen-redes';
 
 /** Las cinco pestañas de la sección, en el orden de la spec (FR-002). */
 export const PESTANAS_REDES: readonly OpcionPestana[] = [
@@ -79,7 +80,7 @@ interface AvisoCabecera {
 @Component({
   selector: 'app-redes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Pestanas, Avatar],
+  imports: [Pestanas, Avatar, ResumenRedes],
   template: `
     <header class="page-head cabecera">
       <div class="quien">
@@ -156,7 +157,13 @@ interface AvisoCabecera {
     >
       @switch (pestana()) {
         @case ('resumen') {
-          <p class="vacio">Aquí irá el resumen de la cuenta.</p>
+          @if (resumen(); as r) {
+            <app-resumen-redes [resumen]="r" [cargando]="cargando()" />
+          } @else if (cargando()) {
+            <p class="vacio">Leyendo Instagram…</p>
+          } @else {
+            <p class="vacio">No hay datos de Instagram para enseñar.</p>
+          }
         }
         @case ('contenido') {
           <p class="vacio">Aquí irán las publicaciones.</p>

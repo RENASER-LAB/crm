@@ -409,7 +409,16 @@ con el real solo si el dueño lo permite.
     fecha y su motivo; y los errores.
   - **Lo que se recuerda**: la cuenta y el periodo, en `localStorage` con `try/catch`.
   - **Pruebas**: ampliar `redes-page.spec.ts`.
-- [ ] T018 [US1] **`UI/features/redes/resumen-redes.ts`** con su spec (FR-009 y FR-010):
+- [X] T018 [US1] **`UI/features/redes/resumen-redes.ts`** con su spec (FR-009 y FR-010). **Hecho el
+  10/10**:
+  - **Los cálculos** son funciones puras en `resumen-redes-datos.ts`, con las cuentas del tablero.
+  - **«Guardados y compartidos»** suma lo que hay, y es «No disponible» solo si faltan los dos.
+  - **Pruebas**: 9 de la pestaña, que cubren los diez indicadores en orden, las variaciones relativas y
+    en puntos, los seguidores con y sin crecimiento, ningún dato inventado, la serie, el embudo con sus
+    pendientes, el aviso de anuncios y los reels en el día de Lima. La consola pasa de 643 a 652, y
+    `ng build` compila.
+
+  Lo que pedía la tarea:
   - **Los diez indicadores** con `indicador.ts` (T006), calculados como en
     `TAB/web/index.html:421-438`. La interacción y el CTR van en pp.
   - **La serie** con `linea.ts`: seguidores nuevos o, si no los hay, alcance, con su pico o su total.
