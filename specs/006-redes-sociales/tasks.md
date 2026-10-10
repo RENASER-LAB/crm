@@ -382,7 +382,22 @@ con el real solo si el dueño lo permite.
   - `ng build` compila, y sus tres avisos de tamaño son de archivos anteriores. Es el tiempo de visualización
   de `TAB/web/index.html:521-536`: hasta 8 columnas, la mejor destacada, la etiqueta de valor y de
   fecha, el enlace a la publicación en cada una, y «No hay reels en las últimas publicaciones».
-- [ ] T017 [US1] **El encabezado de `UI/features/redes/redes-page.ts`**:
+- [X] T017 [US1] **El encabezado de `UI/features/redes/redes-page.ts`**. **Hecho el 10/10**:
+  - **Pruebas**: `redes-page.spec.ts` pasa de 3 a 10 pruebas, y la consola, de 636 a 643, todas en
+    verde. `ng build` compila. Cubren:
+    - las pestañas;
+    - la cuenta por defecto y su línea de periodo;
+    - la cuenta y el periodo que se recuerdan;
+    - cambiar el periodo y la cuenta;
+    - «Actualizar» con `actualizar=true`;
+    - el aviso de clave temporal y el de copia guardada;
+    - la clave inválida y el 503 como alertas, sin cifras;
+    - la foto que no carga, que pasa a iniciales;
+    - una respuesta vieja que no pisa a la nueva.
+  - **Datos**: el estado de la página son signals; el resumen queda en `resumen()` para la pestaña
+    (T018).
+
+  Lo que pedía la tarea:
   - **La cuenta**: un `<select>` con «@usuario · N seg.». Si la guardada ya no está, se abre
     `porDefecto`.
   - **El periodo**: «7 d», «14 d» y «30 d» con `aria-pressed`.

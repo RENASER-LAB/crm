@@ -1,4 +1,25 @@
-import { ChangeDetectionStrategy, Component, effect, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  OnInit,
+  computed,
+  effect,
+  inject,
+  signal,
+} from '@angular/core';
+import { fechaHoraLima, fechaLima } from '../../core/redes/formato';
+import {
+  AvisoRedes,
+  CuentaInstagram,
+  EstadoRedes,
+  PERIODOS,
+  Periodo,
+  RedesApi,
+  ResumenCuenta,
+  avisoDeError,
+} from '../../core/redes/redes-api';
+import { miles } from '../../shared/numeros';
+import { Avatar } from '../../shared/ui/avatar';
 import { OpcionPestana, Pestanas } from '../../shared/ui/pestanas';
 
 /** Las cinco pestañas de la sección, en el orden de la spec (FR-002). */
@@ -10,16 +31,41 @@ export const PESTANAS_REDES: readonly OpcionPestana[] = [
   { valor: 'generador', etiqueta: 'Generador' },
 ];
 
-/** Dónde se recuerda la última pestaña: es una comodidad de cada navegador, no un dato del equipo. */
+/** Comodidades de cada navegador, no datos del equipo (FR-002, FR-007). */
 export const CLAVE_PESTANA = 'crm.redes.pestana';
+export const CLAVE_CUENTA = 'crm.redes.cuenta';
+export const CLAVE_DIAS = 'crm.redes.dias';
+
+function leer(clave: string): string | null {
+  try {
+    return localStorage.getItem(clave);
+  } catch {
+    return null; // modo privado o almacenamiento bloqueado
+  }
+}
+
+function guardar(clave: string, valor: string): void {
+  try {
+    localStorage.setItem(clave, valor);
+  } catch {
+    /* sin almacenamiento: la sección sigue, solo no se recuerda */
+  }
+}
 
 function pestanaGuardada(): string {
-  try {
-    const valor = localStorage.getItem(CLAVE_PESTANA);
-    return PESTANAS_REDES.some((p) => p.valor === valor) ? valor! : 'resumen';
-  } catch {
-    return 'resumen'; // modo privado o almacenamiento bloqueado
-  }
+  const valor = leer(CLAVE_PESTANA);
+  return PESTANAS_REDES.some((p) => p.valor === valor) ? valor! : 'resumen';
+}
+
+function diasGuardados(): Periodo {
+  const n = Number(leer(CLAVE_DIAS));
+  return (PERIODOS as readonly number[]).includes(n) ? (n as Periodo) : 30;
+}
+
+/** Un aviso de la cabecera: el tono decide el color y si se anuncia con urgencia. */
+interface AvisoCabecera {
+  tono: 'aviso' | 'mal';
+  texto: string;
 }
 
 /**
@@ -27,20 +73,80 @@ function pestanaGuardada(): string {
  * generador de guiones (specs/006-redes-sociales). Trae al CRM el «Renaser Command Center», con el
  * diseño de la consola.
  *
- * Por ahora es el armazón (T004): el encabezado y las cinco pestañas. Cada pestaña llega con su
- * historia.
+ * La cabecera (T017) elige la cuenta y el periodo, los recuerda en este navegador, pide «Actualizar»
+ * a Meta y avisa de la clave y de la copia guardada. Cada pestaña llega con su historia.
  */
 @Component({
   selector: 'app-redes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Pestanas],
+  imports: [Pestanas, Avatar],
   template: `
-    <header class="page-head">
-      <div>
-        <h1>Redes sociales</h1>
-        <p class="muted sub">Instagram del equipo, lo que se está preparando y cuándo sale</p>
+    <header class="page-head cabecera">
+      <div class="quien">
+        @if (foto(); as url) {
+          <img
+            class="foto"
+            [src]="url"
+            alt=""
+            referrerpolicy="no-referrer"
+            (error)="fotoFalla.set(true)"
+          />
+        } @else if (resumen()?.cuenta?.usuario; as usuario) {
+          <app-avatar [nombre]="usuario" tamano="lg" />
+        }
+        <div>
+          <p class="etiqueta-seccion">Redes sociales</p>
+          <h1>{{ titulo() }}</h1>
+          @if (subtitulo()) {
+            <p class="muted sub">{{ subtitulo() }}</p>
+          }
+        </div>
+      </div>
+      <div class="acciones controles">
+        @if (cuentas().length) {
+          <label class="sr-only" for="redes-cuenta">Cuenta de Instagram</label>
+          <select
+            id="redes-cuenta"
+            [value]="ig() ?? ''"
+            (change)="elegirCuenta($any($event.target).value)"
+          >
+            @for (c of cuentas(); track c.igId) {
+              <option [value]="c.igId">{{ '@' + c.usuario }} · {{ seguidoresCortos(c) }}</option>
+            }
+          </select>
+        }
+        <div class="periodos" role="group" aria-label="Periodo">
+          @for (d of periodos; track d) {
+            <button
+              type="button"
+              class="chip"
+              [class.activo]="dias() === d"
+              [attr.aria-pressed]="dias() === d"
+              (click)="elegirPeriodo(d)"
+            >
+              {{ d }} días
+            </button>
+          }
+        </div>
+        <button type="button" (click)="actualizar()" [disabled]="cargando()">
+          {{ cargando() ? 'Actualizando…' : 'Actualizar' }}
+        </button>
       </div>
     </header>
+
+    @for (a of avisos(); track a.texto) {
+      <p
+        class="aviso-cabecera"
+        [attr.data-tono]="a.tono"
+        [attr.role]="a.tono === 'mal' ? 'alert' : 'status'"
+      >
+        {{ a.texto }}
+      </p>
+    }
+
+    @if (lineaPeriodo(); as linea) {
+      <p class="linea-periodo">{{ linea }}</p>
+    }
 
     <app-pestanas
       [opciones]="pestanas"
@@ -67,20 +173,246 @@ function pestanaGuardada(): string {
       }
     </app-pestanas>
   `,
+  styles: `
+    .cabecera {
+      align-items: flex-end;
+    }
+    .quien {
+      display: flex;
+      align-items: center;
+      gap: var(--e-3);
+      min-width: 0;
+    }
+    .quien h1 {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    .foto {
+      width: 3.25rem;
+      height: 3.25rem;
+      border-radius: var(--r-full);
+      object-fit: cover;
+      border: 2px solid var(--acento);
+      background: var(--superficie-2);
+      flex: none;
+    }
+    .etiqueta-seccion {
+      margin: 0;
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      color: var(--acento-texto);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .controles {
+      flex-wrap: wrap;
+    }
+    .controles select {
+      max-width: 18rem;
+    }
+    .periodos {
+      display: flex;
+      gap: var(--e-2);
+    }
+    .aviso-cabecera {
+      margin: 0 0 var(--e-3);
+      padding: var(--e-3) var(--e-4);
+      border-radius: var(--r-md);
+      border: 1px solid;
+      font-size: var(--fs-sm);
+    }
+    .aviso-cabecera[data-tono='aviso'] {
+      background: var(--aviso-fondo);
+      color: var(--aviso-texto);
+      border-color: currentColor;
+    }
+    .aviso-cabecera[data-tono='mal'] {
+      background: var(--mal-fondo);
+      color: var(--mal-texto);
+      border-color: currentColor;
+    }
+    .linea-periodo {
+      margin: 0 0 var(--e-4);
+      font-size: var(--fs-sm);
+      color: var(--texto-sec);
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  `,
 })
-export class RedesPage {
+export class RedesPage implements OnInit {
+  private readonly api = inject(RedesApi);
+
   protected readonly pestanas = PESTANAS_REDES;
+  protected readonly periodos = PERIODOS;
   protected readonly pestana = signal<string | undefined>(pestanaGuardada());
+
+  readonly estado = signal<EstadoRedes | null>(null);
+  readonly cuentas = signal<CuentaInstagram[]>([]);
+  readonly ig = signal<string | null>(null);
+  readonly dias = signal<Periodo>(diasGuardados());
+  readonly resumen = signal<ResumenCuenta | null>(null);
+  readonly cargando = signal(false);
+  readonly error = signal<AvisoRedes | null>(null);
+  /** La URL de la foto caduca: si no carga, van las iniciales. */
+  protected readonly fotoFalla = signal(false);
+  private readonly copiaDeCuentas = signal<{ copia: boolean; generadoEn?: string } | null>(null);
+  /** Solo cuenta la última petición: un cambio rápido de cuenta no pinta una respuesta vieja. */
+  private peticion = 0;
+
+  protected readonly titulo = computed(() => {
+    const usuario =
+      this.resumen()?.cuenta.usuario ?? this.cuentas().find((c) => c.igId === this.ig())?.usuario;
+    return usuario ? '@' + usuario : 'Redes sociales';
+  });
+
+  protected readonly subtitulo = computed(() => {
+    const c = this.resumen()?.cuenta;
+    if (!c) return '';
+    return [
+      c.nombre ?? c.paginaNombre,
+      c.seguidores != null ? `${miles(c.seguidores)} seguidores` : null,
+      c.publicaciones != null ? `${miles(c.publicaciones)} publicaciones` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  });
+
+  protected readonly foto = computed(() =>
+    this.fotoFalla() ? null : (this.resumen()?.cuenta.foto ?? null),
+  );
+
+  protected readonly lineaPeriodo = computed(() => {
+    const r = this.resumen();
+    if (!r) return '';
+    return `Periodo ${fechaLima(r.periodo.desde)} – ${fechaLima(r.periodo.hasta)} · comparado con los ${r.periodo.dias} días anteriores · datos de Meta del ${fechaHoraLima(r.generadoEn)}`;
+  });
+
+  readonly avisos = computed<AvisoCabecera[]>(() => {
+    const lista: AvisoCabecera[] = [];
+    const e = this.estado();
+    if (e?.clave === 'INVALIDA') {
+      lista.push({
+        tono: 'mal',
+        texto: 'La clave de Meta no es válida: hay que generar una nueva y ponerla en el servidor.',
+      });
+    } else if (e?.clave === 'FALTA') {
+      lista.push({
+        tono: 'aviso',
+        texto:
+          'Falta la clave de Meta en el servidor. Mientras tanto, el pipeline, el calendario y el generador funcionan.',
+      });
+    } else if (e?.clave === 'TEMPORAL') {
+      lista.push({
+        tono: 'aviso',
+        texto: `La clave de Meta es temporal: vence el ${fechaHoraLima(e.venceEn)}. Hay que cambiarla por la permanente del usuario del sistema para que la sección no se corte.`,
+      });
+    }
+    const r = this.resumen();
+    if (r?.copia) {
+      lista.push({
+        tono: 'aviso',
+        texto: `Se muestra la última copia guardada, del ${fechaHoraLima(r.generadoEn)}, porque Meta no respondió: ${r.copiaMotivo ?? 'sin motivo'}.`,
+      });
+    } else if (this.copiaDeCuentas()?.copia && !r) {
+      lista.push({
+        tono: 'aviso',
+        texto: `La lista de cuentas es la última copia guardada, del ${fechaHoraLima(this.copiaDeCuentas()?.generadoEn)}.`,
+      });
+    }
+    const err = this.error();
+    if (err && !lista.some((a) => a.texto === err.texto))
+      lista.push({ tono: 'mal', texto: err.texto });
+    return lista;
+  });
 
   constructor() {
     effect(() => {
       const valor = this.pestana();
-      if (!valor) return;
-      try {
-        localStorage.setItem(CLAVE_PESTANA, valor);
-      } catch {
-        /* sin almacenamiento: la sección sigue, solo no se recuerda */
-      }
+      if (valor) guardar(CLAVE_PESTANA, valor);
     });
+  }
+
+  ngOnInit(): void {
+    void this.cargar(false);
+  }
+
+  protected seguidoresCortos(c: CuentaInstagram): string {
+    return c.seguidores != null ? `${miles(c.seguidores)} seg.` : 'sin dato';
+  }
+
+  elegirCuenta(igId: string): void {
+    if (!igId || igId === this.ig()) return;
+    this.ig.set(igId);
+    guardar(CLAVE_CUENTA, igId);
+    void this.cargarResumen(false);
+  }
+
+  elegirPeriodo(dias: Periodo): void {
+    if (dias === this.dias()) return;
+    this.dias.set(dias);
+    guardar(CLAVE_DIAS, String(dias));
+    void this.cargarResumen(false);
+  }
+
+  actualizar(): Promise<void> {
+    return this.cargar(true);
+  }
+
+  /** El estado, las cuentas y el resumen de la elegida. */
+  private async cargar(actualizar: boolean): Promise<void> {
+    this.cargando.set(true);
+    this.error.set(null);
+    const [estado, cuentas] = await Promise.allSettled([
+      this.api.estado(actualizar),
+      this.api.cuentas(actualizar),
+    ]);
+    if (estado.status === 'fulfilled') this.estado.set(estado.value);
+    if (cuentas.status === 'rejected') {
+      this.error.set(avisoDeError(cuentas.reason));
+      this.cargando.set(false);
+      return;
+    }
+    const lista = cuentas.value.cuentas;
+    this.cuentas.set(lista);
+    this.copiaDeCuentas.set({ copia: cuentas.value.copia, generadoEn: cuentas.value.generadoEn });
+    const guardada = leer(CLAVE_CUENTA);
+    const elegida = [guardada, this.ig(), cuentas.value.porDefecto, lista[0]?.igId].find(
+      (id) => !!id && lista.some((c) => c.igId === id),
+    );
+    this.ig.set(elegida ?? null);
+    if (!elegida) {
+      this.cargando.set(false);
+      return;
+    }
+    await this.cargarResumen(actualizar);
+  }
+
+  private async cargarResumen(actualizar: boolean): Promise<void> {
+    const ig = this.ig();
+    if (!ig) return;
+    const esta = ++this.peticion;
+    this.cargando.set(true);
+    this.error.set(null);
+    try {
+      const r = await this.api.resumen(ig, this.dias(), actualizar);
+      if (esta !== this.peticion) return;
+      this.fotoFalla.set(false);
+      this.resumen.set(r);
+    } catch (e) {
+      if (esta !== this.peticion) return;
+      this.resumen.set(null);
+      this.error.set(avisoDeError(e));
+    } finally {
+      if (esta === this.peticion) this.cargando.set(false);
+    }
   }
 }
