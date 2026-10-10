@@ -206,7 +206,17 @@ con el real solo si el dueño lo permite.
 
 ### Backend
 
-- [ ] T007 [US1] **El puerto y el falso** (research R2):
+- [X] T007 [US1] **El puerto y el falso** (research R2). **Hecho el 10/10**:
+  - **Las excepciones** son una sola clase sellada, `FalloMeta`, con `SinClave`, `ClaveInvalida` y
+    `NoDisponible` dentro. Cada una tiene su `codigo()`, el de la API: `SIN_CLAVE`, `CLAVE_INVALIDA` y
+    `META_NO_DISPONIBLE`.
+  - **Los tipos** son records dentro de `LectorInstagram`.
+  - **El falso** usa el `Clock` del proyecto: un periodo que terminó hace más de una hora es el
+    «anterior» y da un 15 % menos, para que se vea la variación.
+  - **Pruebas**: 7 en `LectorInstagramFalsoTest`, y siguen en verde `EstructuraModulithTest` y el
+    arranque de la aplicación.
+
+  Lo que pedía la tarea:
   - **El puerto**: `J/redes/aplicacion/LectorInstagram.java`, con `cuentas()`, `estadoClave()`,
     `perfil(ig)`, `totales(ig, desde, hasta)`, `alcancePorFormato(ig, desde, hasta)`,
     `serieAlcance(ig, desde, hasta)`, `crecimientoSeguidores(ig, desde, hasta)`,
