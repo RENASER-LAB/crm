@@ -97,6 +97,13 @@ services:
       # (https://chat.whatsapp.com/...). Vacio: el bot toma los datos y el equipo pasa el enlace.
       RENASER_BOT_GRUPO_WHATSAPP: ${RENASER_BOT_GRUPO_WHATSAPP:-}
 
+      # Redes sociales (specs/006). OTRA app de Meta que la de WhatsApp: no reutilizar las META_*.
+      # `fake` hasta poner la clave; con `meta` y la clave vacia arranca igual y la seccion lo dice.
+      RENASER_REDES_MODO: ${RENASER_REDES_MODO:-fake}
+      RENASER_REDES_META_TOKEN: ${RENASER_REDES_META_TOKEN:-}
+      RENASER_REDES_META_GRAPH_VERSION: ${RENASER_REDES_META_GRAPH_VERSION:-v26.0}
+      RENASER_REDES_IG_POR_DEFECTO: ${RENASER_REDES_IG_POR_DEFECTO:-}
+
       # Meta / WhatsApp (P1). Vacias no estorban: solo se leen con proveedor=meta.
       META_APP_ID: ${META_APP_ID:-}
       META_APP_SECRET: ${META_APP_SECRET:-}
