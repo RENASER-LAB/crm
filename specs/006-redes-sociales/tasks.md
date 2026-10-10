@@ -165,7 +165,13 @@ el ritmo de la 003.
   - **Pruebas que se actualizan**: `UI/core/navegacion/navegacion.spec.ts` (`:19-25` y `:38-44`),
     `UI/app.spec.ts` (`:117-128`) y `UI/shared/menu-movil.spec.ts` (`:82-93`).
   - **Prueba nueva**: `redes-page.spec.ts`, con las pestañas y que la elegida se recuerda.
-- [ ] T005 [P] **`UI/core/redes/formato.ts`** con su spec (research R8):
+- [X] T005 [P] **`UI/core/redes/formato.ts`** con su spec (research R8). **Hecho el 10/10**:
+  - 9 pruebas, entre ellas una que comprueba que las 23:30 de Lima siguen siendo el mismo día aunque
+    en UTC ya sea el siguiente;
+  - la variación devuelve `{direccion, texto}` sin signo, porque el signo lo da la flecha, como en
+    Inicio.
+
+  Lo que pedía la tarea:
   - `fechaLima(iso)`, `fechaHoraLima(iso)` y `diaLima(iso)` (`YYYY-MM-DD` en Lima), con
     `Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima' })`;
   - `variacionEnPuntos(actual, anterior)`, que da «+1.2 pp», «= periodo ant.» o null;
@@ -173,7 +179,11 @@ el ritmo de la 003.
     ant.» o null, con las reglas de `TAB/web/index.html:399-410`;
   - reutiliza `UI/shared/numeros.ts`;
   - **pruebas**: cada caso, también el cambio de día en Lima frente a UTC.
-- [ ] T006 [P] **`UI/shared/ui/indicador.ts`** con su spec (research R6). Es la tarjeta de indicador
+- [X] T006 [P] **`UI/shared/ui/indicador.ts`** con su spec (research R6). **Hecho el 10/10**:
+  - 5 pruebas: valor, variación con flecha y «Sube»/«Baja», sin variación, no disponible y cargando;
+  - la consola pasa de 597 a 614 pruebas en verde.
+
+  Es la tarjeta de indicador
   sacada del patrón de `UI/features/inicio/inicio-page.ts:83-113`:
   - **Entradas**: `etiqueta`, `valor`, `detalle`, `variacion` (texto y dirección `sube`, `baja` o
     `igual`, o null), `tono` (1–6) y `noDisponible`.
