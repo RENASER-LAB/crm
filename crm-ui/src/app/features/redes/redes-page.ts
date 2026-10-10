@@ -21,6 +21,7 @@ import {
 import { miles } from '../../shared/numeros';
 import { Avatar } from '../../shared/ui/avatar';
 import { OpcionPestana, Pestanas } from '../../shared/ui/pestanas';
+import { ContenidoRedes } from './contenido-redes';
 import { ResumenRedes } from './resumen-redes';
 
 /** Las cinco pestañas de la sección, en el orden de la spec (FR-002). */
@@ -80,7 +81,7 @@ interface AvisoCabecera {
 @Component({
   selector: 'app-redes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Pestanas, Avatar, ResumenRedes],
+  imports: [Pestanas, Avatar, ResumenRedes, ContenidoRedes],
   template: `
     <header class="page-head cabecera">
       <div class="quien">
@@ -166,7 +167,13 @@ interface AvisoCabecera {
           }
         }
         @case ('contenido') {
-          <p class="vacio">Aquí irán las publicaciones.</p>
+          @if (resumen(); as r) {
+            <app-contenido-redes [resumen]="r" />
+          } @else if (cargando()) {
+            <p class="vacio">Leyendo Instagram…</p>
+          } @else {
+            <p class="vacio">No hay publicaciones de Instagram para enseñar.</p>
+          }
         }
         @case ('pipeline') {
           <p class="vacio">Aquí irá el pipeline de ideas.</p>

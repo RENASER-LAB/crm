@@ -250,6 +250,10 @@ con el real solo si el dueño lo permite.
     muestra la clave.
   - **La única llamada con la clave en la URL** es `debug_token`, porque Meta lo exige; está anotada
     en research R2.
+  - **Corrección del 10/10, con la clave real en local**: Meta a veces corta la conexión («Connection
+    reset») al pedir `/media`, y el resumen entero caía con un 502. Ahora un corte de red se reintenta
+    dos veces, como un límite de uso; un tiempo agotado no se reintenta, para no alargar la espera de
+    las bandejas grandes. Hay una prueba más (12). Las tres cuentas reales cargan en 4–12 s sin caché.
   - **Lo que se corrigió por el camino**: las llaves de `fields` se codifican construyendo la URL
     antes de codificarla.
 
@@ -431,7 +435,22 @@ con el real solo si el dueño lo permite.
   - **La rejilla** se adapta a 1366 y a 1920.
   - **Pruebas**: cada cálculo con un `ResumenCuenta` de ejemplo, los nulos («—», «n/d» y «No
     disponible») y la cuenta de menos de 100 seguidores.
-- [ ] T019 [US1] **Revisión visual de la historia 1**:
+- [X] T019 [US1] **Revisión visual de la historia 1**. **Hecho el 10/10, con el visto bueno del dueño.**
+  - **Cómo se revisó**: contra una base Postgres **temporal**, en el puerto 5436 y en `tmpfs`, porque la
+    base de desarrollo tiene las V20–V22 de los flyers, que esta rama no conoce. La de desarrollo no
+    tocó la V30.
+  - **Dónde**: en tema oscuro y claro, a 1366 × 768.
+  - **Lo que se corrigió**:
+    - las etiquetas de las tarjetas chocaban con la clase global `.etiqueta`, que las ponía en
+      mayúsculas; ahora la clase es `.nombre`;
+    - los ejes de la línea y de las columnas medían 9–10 px reales; ahora miden 14 px o más, como
+      piden las reglas de 40+;
+    - la fecha final de la línea se cortaba; ahora las marcas de los extremos se alinean hacia dentro;
+    - «interacciones» salía del centro del donut a 9,5 px; ahora va debajo, en HTML;
+    - las tarjetas no llenaban su columna.
+  - **Pruebas**: 652 en verde.
+
+  Lo que pedía la tarea:
   - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080, con el acento cambiado;
   - comparar con el tablero de partida, que debe tener la misma información con el diseño de la
     consola;
@@ -448,7 +467,14 @@ con el real solo si el dueño lo permite.
 
 **Independent Test**: el recorrido 4 de [quickstart.md](quickstart.md).
 
-- [ ] T020 [US2] **`UI/features/redes/contenido-redes.ts`** con su spec (FR-011 y FR-015):
+- [X] T020 [US2] **`UI/features/redes/contenido-redes.ts`** con su spec (FR-011 y FR-015). **Hecho el
+  10/10**:
+  - **6 pruebas**: el orden por alcance (las que no lo tienen, al final), la marca del periodo, las
+    celdas con la fecha de Lima y «—» donde falta un dato, un texto con `<b>` que se ve como texto,
+    el enlace en otra pestaña y el caso sin publicaciones.
+  - **Comprobado en local con las 25 publicaciones reales de @renaser.consulting.**
+
+  Lo que pedía la tarea:
   - la tabla `.tabla` de `TAB/web/index.html:538-547`, con las publicaciones ordenadas por alcance
     (las que no lo tienen, al final);
   - el formato en `.etiqueta`, la fecha en Lima, las cifras con `miles` o «—», y los segundos
