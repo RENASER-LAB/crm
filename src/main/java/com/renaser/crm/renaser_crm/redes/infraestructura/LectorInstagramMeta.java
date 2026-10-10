@@ -1,5 +1,6 @@
 package com.renaser.crm.renaser_crm.redes.infraestructura;
 
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -305,6 +306,13 @@ public class LectorInstagramMeta implements LectorInstagram {
                                 StandardCharsets.UTF_8));
             } catch (RestClientException e) {
                 String mensaje = "No se pudo conectar con Meta: " + borrar(e.getMessage(), conClave);
+                // Un corte de conexión de Meta («Connection reset») suele pasar a la primera: se reintenta
+                // como un límite de uso. Un tiempo agotado no, para no multiplicar la espera.
+                if (intento < REINTENTOS && !esTiempoAgotado(e)) {
+                    log.warn("redes: {} (reintento {})", mensaje, intento + 1);
+                    esperar(espera.multipliedBy(intento + 1L));
+                    continue;
+                }
                 log.warn("redes: {}", mensaje);
                 throw new FalloMeta.NoDisponible(mensaje);
             }
@@ -335,6 +343,13 @@ public class LectorInstagramMeta implements LectorInstagram {
             log.warn("redes: Meta respondió algo que no es JSON");
             throw new FalloMeta.NoDisponible("Respuesta inválida de Meta.");
         }
+    }
+
+    private static boolean esTiempoAgotado(Throwable e) {
+        for (Throwable c = e; c != null; c = c.getCause()) {
+            if (c instanceof SocketTimeoutException) return true;
+        }
+        return false;
     }
 
     private static void esperar(Duration tiempo) {

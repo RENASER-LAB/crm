@@ -171,6 +171,24 @@ class LectorInstagramMetaTest {
     }
 
     @Test
+    @DisplayName("un corte de conexión de Meta se reintenta; un tiempo agotado no")
+    void cortesDeRed() {
+        LectorInstagramMeta lector = lector();
+        meta.expect(requestTo(startsWith(BASE + "/IG1"))).andRespond(withException(new IOException("Connection reset")));
+        meta.expect(requestTo(startsWith(BASE + "/IG1"))).andRespond(withSuccess(
+                "{\"username\":\"renaser.prueba\",\"followers_count\":74}", MediaType.APPLICATION_JSON));
+        assertThat(lector.perfil("IG1").seguidores()).isEqualTo(74L);
+        meta.verify();
+
+        LectorInstagramMeta otro = lector();
+        meta.expect(requestTo(startsWith(BASE + "/IG1")))
+                .andRespond(withException(new java.net.SocketTimeoutException("Read timed out")));
+        assertThatThrownBy(() -> otro.perfil("IG1")).isInstanceOf(FalloMeta.NoDisponible.class)
+                .hasMessageContaining("Read timed out");
+        meta.verify();
+    }
+
+    @Test
     @DisplayName("SC-002: un error de Meta o de red que repite la clave no la deja en la excepción ni en la salida")
     void nuncaLaClave(CapturedOutput salida) {
         LectorInstagramMeta lector = lector();
@@ -178,7 +196,7 @@ class LectorInstagramMetaTest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .body(errorDeMeta(100, "Invalid OAuth access token " + CLAVE + " for this field")));
         meta.expect(requestTo(startsWith(BASE + "/IG1"))).andRespond(
-                withException(new IOException("I/O error on GET https://graph.prueba?access_token=" + CLAVE)));
+                withException(new java.net.SocketTimeoutException("Read timed out on GET https://graph.prueba?access_token=" + CLAVE)));
 
         assertThatThrownBy(() -> lector.perfil("IG1")).isInstanceOf(FalloMeta.NoDisponible.class)
                 .satisfies(e -> assertThat(e.getMessage()).doesNotContain(CLAVE).contains("***"));
