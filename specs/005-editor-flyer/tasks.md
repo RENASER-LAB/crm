@@ -1,0 +1,729 @@
+---
+
+description: "Tareas de implementación: Editor del flyer, simple y tipo Canva"
+---
+
+# Tasks: Editor del flyer, simple y tipo Canva
+
+**Input**: los documentos de diseño de `/specs/005-editor-flyer/`.
+
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md),
+[data-model.md](data-model.md), [contracts/](contracts/), [quickstart.md](quickstart.md)
+
+**Tests**: se escriben **junto a cada pieza, en la misma tarea**, porque la constitución no deja
+publicar si falla `./mvnw verify` o `ng test`.
+
+**Organization**: por historia, en tres entregas:
+
+1. **Historias 1 y 2**: la pantalla de una sola vista y las pestañas.
+2. **Historia 3**: mover y cambiar el tamaño de los bloques.
+3. **Historias 4 y 5**: el texto en el lienzo, y los colores y las letras.
+
+**Con la primera entrega ya se resuelve la queja del dueño:** la pantalla deja de ser complicada.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: se puede hacer en paralelo, porque toca otro archivo y no depende de ninguna tarea
+  pendiente.
+- **[Story]**: la historia a la que pertenece, de US1 a US5.
+
+## Rutas
+
+| Abreviatura | Ruta |
+|---|---|
+| `J/` | `src/main/java/com/renaser/crm/renaser_crm/` |
+| `T/` | `src/test/java/com/renaser/crm/renaser_crm/` |
+| `UI/` | `crm-ui/src/app/features/campanas/flyer/` |
+| `M/` | `e2e/maestro/` |
+
+**Reglas que valen para todas las tareas:**
+
+- **Contrato**: cada ruta nueva o cambiada se fusiona en `contracts/openapi-crm.yaml` en la misma
+  tarea que la crea, y en esa tarea se regenera el cliente con `cd crm-ui && npm run -s api:gen`.
+- **e2e**: si una tarea cambia un texto o un id que usa un flujo de Maestro, actualiza ese flujo en
+  el mismo cambio.
+- **Tareas sin [P] entre sí**: las que tocan `J/campanas/web/FlyerAdminController.java` o
+  `UI/panel-flyer.ts`, porque comparten archivo.
+
+## Plan con estimaciones (09/10)
+
+Son horas de trabajo efectivo por tarea: entrevista, código, pruebas y revisión. No incluyen esperas
+como la revisión del PR o una ventana de despliegue sin evento. Están calculadas con el ritmo de la
+003, entre 1,5 y 3 h por tarea.
+
+| Fase | Tareas | Finalidad | Tiempo |
+|---|---|---|---|
+| 1. Setup | T001 | Registrar cuántas pruebas pasan hoy, para comparar | 0,5 h |
+| 2. Foundational | T002 | Congelar el SVG de hoy de los 4 diseños y los 3 formatos, para detectar cualquier cambio | 1 h |
+| 3. Historias 1 y 2 | T003–T013 | La pantalla de una sola vista, las pestañas y «otro diseño». **Primera entrega** | 18 h |
+| 4. Historia 3 | T014–T031 | V23, guardar la maquetación, la plantilla con bloques, avisos, la capa de edición y el guardado automático | 38 h |
+| 5. Historia 4 | T032 | Escribir el texto sobre el flyer | 4 h |
+| 6. Historia 5 | T033–T034 | Colores, letras y fondo, y la revisión visual | 5 h |
+| 7. Polish | T035–T038 | Accesibilidad y teclado, documentación, todas las pruebas y el recorrido de `quickstart.md` | 5 h |
+| 8. Despliegue | T039–T041 | Respaldo antes de V23, PR y comprobación tras desplegar | 1,5 h |
+
+**Total: unas 73 h**, entre 11 y 12 jornadas de 6 a 7 horas útiles. La primera entrega llega hacia la
+hora 20.
+
+---
+
+## Phase 1: Setup
+
+**Purpose**: el punto de partida.
+
+- [ ] T001 **Registrar las pruebas de partida** en la rama `005-editor-flyer`:
+  - correr `DATABASE_URL='jdbc:postgresql://localhost:1/nada' ./mvnw -q verify`,
+    `cd crm-ui && npx ng test --watch=false` y `cd agent-service && uv run pytest -q`;
+  - contar solo los informes de esta ejecución;
+  - anotar los totales en este archivo, junto a esta tarea. Al cerrar la 003 eran 993 (38 saltados),
+    756 y 243.
+
+  Si algo falla, se para y se avisa al dueño antes de seguir.
+
+---
+
+## Phase 2: Foundational
+
+**Purpose**: la red de seguridad de la plantilla, antes de tocarla (research R2).
+
+**⚠️ CRITICAL**: la fase 4 no empieza sin esta tarea.
+
+- [ ] T002 **Congelar el SVG de hoy**: crear `UI/plantilla-congelada.spec.ts`.
+  - Por cada uno de los 4 diseños (`EDITORIAL`, `DORADO`, `CLARO`, `RETRATO`) y los 3 formatos
+    (`vertical`, `cuadrado`, `historia`), compone con `armarFlyer` un contenido fijo de prueba, sin
+    foto y con foto de `data:` fija.
+  - Pasa el resultado por `sinSufijos` (sácalo de `plantilla.spec.ts` a un ayudante compartido si
+    hace falta) y lo compara con `toMatchFileSnapshot('./__congelados__/<diseno>-<formato>[-foto].svg')`.
+  - Son 24 archivos, que se generan una vez con el código de hoy y se suben al repo.
+  - **No se cambia ningún otro archivo.** Así, desde aquí, cualquier byte distinto en la salida sin
+    maquetación hace fallar la prueba.
+
+**Checkpoint**: la salida de hoy está congelada.
+
+---
+
+## Phase 3: Historias 1 y 2 — Una sola pantalla y las pestañas (Priority: P1) 🎯 MVP
+
+**Goal**:
+- El flyer grande al centro; arriba, el formato y «Descargar»; abajo, la tira de versiones con
+  «Generar»; a la izquierda, las pestañas Diseños, Texto, Foto, Datos y Chat con lo que ya hace la
+  003.
+- «Diseños» crea una versión con el mismo texto en otro diseño.
+- Todavía no se mueve nada.
+
+**Independent Test**: el recorrido 1 y 2 de [quickstart.md](quickstart.md). Generar, recorrer la
+tira, cambiar los tres formatos, poner en uso, descargar los tres PNG, corregir en Texto, cambiar la
+foto, limitar días, pedir un cambio por chat y elegir otro diseño. Todo en 1366 × 768 sin desplazar
+la página.
+
+### Backend
+
+- [ ] T003 [US2] **«El mismo texto en otro diseño»** (FR-108, FR-128, research R7):
+  - **Servicio.** En `J/campanas/flyer/aplicacion/CorreccionFlyer.java`, añadir
+    `otroDiseno(campanaId, versionBaseId, idPeticion, diseno, actor)`:
+    - reutiliza `guardar` con el diseño explícito, mediante `VersionFlyer.aMano(..., Diseno diseno, ...)`
+      (`VersionFlyer.java:190`);
+    - copia de la base el contenido, la dirección de foto, el ángulo y `titularSobra`;
+    - el origen es `PERSONA` y `versionBaseId` es la base;
+    - pasa la misma revisión y crea los mismos hallazgos;
+    - sigue la regla de la versión en uso (`:145-153`): si la base estaba en uso y la nueva no tiene
+      hallazgos, pasa a estar en uso;
+    - errores: **422** si el diseño es el mismo de la base, **409** si la campaña está archivada,
+      **404** si la versión no es de la campaña;
+    - si el `idPeticion` se repite, devuelve la misma versión;
+    - audita `FLYER_DISENO` (nueva en `J/shared/audit/Acciones.java`) con el detalle
+      «v7 · a partir de v3 · CLARO[ · en uso]». El actor sale del cuerpo, o «consola» si viene vacío.
+  - **Ruta.** `POST /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/diseno` en
+    `J/campanas/web/FlyerAdminController.java`, con el cuerpo `{idPeticion, diseno, actor}`: 201 si
+    crea una versión, 200 si la petición se repite.
+  - **Contrato.** Fusionar la ruta en `contracts/openapi-crm.yaml` desde
+    [contracts/maquetacion-api.yaml](contracts/maquetacion-api.yaml) y correr `api:gen`.
+  - **Pruebas.** En `T/campanas/flyer/DisenoFlyerIT.java`:
+    - 201 con el mismo contenido y otro diseño, y 200 al repetir;
+    - 422 con el mismo diseño, 409 con la campaña archivada y 404 con otra campaña;
+    - la nueva entra en uso si la base lo estaba y sale limpia;
+    - un hallazgo de la base se repite en la nueva;
+    - la fila de auditoría.
+- [ ] T004 [US2] **`actor` en la corrección a mano** (research R7):
+  - el cuerpo de `POST …/versiones/manual` acepta `actor`, opcional y de hasta 60 caracteres, en el
+    record `Manual` del controlador y en `CorreccionFlyer.crear`;
+  - `FLYER_CORREGIDO` deja de escribir siempre «consola» y usa el actor; si viene vacío, sigue
+    siendo «consola»;
+  - fusionar el campo en `contracts/openapi-crm.yaml` y correr `api:gen`;
+  - ampliar `T/campanas/flyer/CorreccionFlyerIT.java` con un caso con actor y otro sin él.
+
+  Va después de T003, porque las dos tocan el mismo controlador.
+
+### Consola (en paralelo con el backend)
+
+- [ ] T005 [P] [US1] **`UI/barra-flyer.ts`** con `UI/barra-flyer.spec.ts`. Es la barra de arriba
+  (FR-101 y FR-104):
+  - **Entradas**: el nombre de la campaña, el formato, el motivo de bloqueo de la descarga, el costo
+    de IA, si está ocupada y si está archivada.
+  - **Salidas**: `formato` y `descargar(formatos[])`.
+  - **El formato** es un grupo de tres botones de radio («Vertical», «Cuadrado», «Historia»).
+  - **«Descargar»** baja el formato que se ve, y su menú ofrece los otros dos. Desactivado, muestra el
+    motivo a la vista (FR-105).
+  - **El costo** es el de `costo` de `panel-flyer.ts`, con su texto de «sin costo conocido».
+  - **Estilo**: tokens de la consola y controles de 40/44 px (FR-109).
+  - **Pruebas**: el cambio de formato, la descarga de uno y de los tres, el motivo cuando está
+    desactivada, la campaña archivada y el teclado en los radios.
+
+  El estado del guardado y deshacer llegan en T029.
+- [ ] T006 [P] [US1] **`UI/tira-versiones.ts`** con `UI/tira-versiones.spec.ts`. Junta
+  `miniaturas-flyer.ts` y `historial-flyer.ts` (FR-103 y FR-106):
+  - **Las miniaturas**: todas las versiones de la más nueva a la más vieja, cada una compuesta en el
+    formato elegido con `componerVersion`. Cada una lleva su número, su ángulo, su diseño (con
+    `textos-flyer.ts`), «En uso», su valoración y «Con hallazgos».
+  - **Al tocar una** emite `abrir(id)`. La abierta queda marcada con `aria-current`.
+  - **«Generar»**, al final, explica antes de empezar que son cuatro llamadas a la IA y pide
+    confirmación.
+  - **Lo que ya hacía `miniaturas-flyer.ts`** sigue igual: avisar de la versión que faltó en la
+    última generación, con «Reintentar», y de dos titulares iguales.
+  - **Scroll horizontal por dentro**, con flechas izquierda y derecha cuando la tira no cabe.
+  - **Pruebas**: el orden, las marcas, abrir, confirmar «Generar», reintentar la que faltó y la
+    campaña archivada sin «Generar».
+
+  Lo que sirva de `miniaturas-flyer.spec.ts` y `historial-flyer.spec.ts` se pasa aquí.
+- [ ] T007 [P] [US1] **`UI/lienzo-flyer.ts`** con `UI/lienzo-flyer.spec.ts`. Es el centro (FR-101,
+  FR-104 y FR-105):
+  - **El SVG**: `[innerHTML]` del SVG ya saneado, como `panel-flyer.ts:404-411`. Su tamaño se ajusta
+    al alto y al ancho disponibles, y la historia cabe entera.
+  - **Los hallazgos**: encima, `app-hallazgos-flyer` como aviso, con «Corregir» y «Descartar con
+    motivo».
+  - **La barra de la versión**:
+    - su número, su ángulo, su diseño, su origen, su fecha y su costo;
+    - «Poner en uso», con las reglas de FR-013 y FR-014 de la 003;
+    - «Sirve» y «No sirve» con motivo, con la lógica de `historial-flyer.ts`.
+  - **Avisos**: «datos cambiados» (FR-028 de la 003) y «programa largo».
+  - **Pruebas**: el SVG, la barra, los hallazgos, que «Poner en uso» se desactive con hallazgos o
+    con «no sirve», y la campaña archivada.
+- [ ] T008 [P] [US2] **`UI/pestanas-flyer.ts`** con `UI/pestanas-flyer.spec.ts`. Son las pestañas
+  Diseños, Texto, Foto, Datos y Chat, con `@angular/aria` (ya instalado, 22.1.8):
+  - una sola pestaña abierta a la vez y el contenido proyectado (`ng-content` con `select`);
+  - flechas, Inicio y Fin entre pestañas;
+  - la pestaña elegida se recuerda mientras dura la sesión de la página;
+  - entrada `abrir` para que otra pieza la cambie: por ejemplo, «Corregir a mano» abre Texto;
+  - por dentro, cada panel se desplaza solo (FR-102);
+  - **pruebas**: el cambio con ratón y con teclado, abrir desde fuera, y los roles y `aria-selected`.
+- [ ] T009 [US2] **`UI/disenos-flyer.ts`** con `UI/disenos-flyer.spec.ts`. Es la pestaña Diseños
+  (FR-108):
+  - las cuatro miniaturas con el texto de la versión abierta, compuestas en el formato elegido, con
+    la suya marcada;
+  - elegir otro llama a `FlyerService.otroDiseno(campanaId, versionId, diseno, actor, idPeticion)`,
+    que es nuevo en `UI/flyer.service.ts`;
+  - si se reintenta, repite el mismo `idPeticion`;
+  - emite `creada(version)`, con un aviso si salió con hallazgos o pasó a estar en uso;
+  - en una campaña archivada solo se ve.
+  - **Pruebas**: las cuatro con la marcada, la petición con su cuerpo, repetir el `idPeticion` al
+    reintentar, el 422 si es el mismo diseño y la campaña archivada.
+
+  Depende de T003.
+- [ ] T010 [US2] **La pestaña Texto en `UI/editor-contenido.ts`**:
+  - quitar su vista previa propia: emite `borrador` y el lienzo lo pinta (FR-107);
+  - el guardado manda el `actor` de Ajustes (T004);
+  - actualizar `UI/editor-contenido.spec.ts`, sin perder los casos de límites y contadores.
+
+  Depende de T004.
+- [ ] T011 [US1] [US2] **Cambiar la plantilla de `UI/panel-flyer.ts` a la rejilla**, en una sola
+  tarea (research R8):
+  - **La rejilla**: barra arriba (T005), pestañas a la izquierda (T008) con Diseños (T009), Texto
+    (T010), Foto (`foto-flyer.ts` y `fondo-flyer.ts`), Datos (`ajustes-flyer.ts`) y Chat
+    (`chat-flyer.ts`); el lienzo al centro (T007); y la tira abajo (T006).
+  - **El alto**: la pantalla ocupa `100dvh` menos la cabecera, y en 1366 × 768 no se desplaza
+    (FR-102).
+  - **Sin cambios de estado**: `panel-flyer.ts` conserva todo su estado y sus métodos (generar,
+    descargar, poner en uso, idempotencia). Solo cambia su plantilla y sus estilos.
+  - **«Corregir a mano»** del chat y de los hallazgos abre la pestaña Texto.
+  - **Retirar las piezas sustituidas**: `miniaturas-flyer.ts` e `historial-flyer.ts` y sus specs, si
+    T006 ya cubre todos sus casos.
+  - **`UI/panel-flyer.spec.ts`**: actualizar sus 38 pruebas a los selectores nuevos sin perder ningún
+    caso de estado.
+  - **Maestro**: actualizar `M/07-flyer.yaml` y `M/08-flyer-chat.yaml` a la pantalla nueva. El
+    chat pasa a la pestaña Chat, ya no hace falta desplazar la página, y cambian `t-version` y
+    «Las de esta generación». Correrlos en el puerto 4300.
+  - Al terminar, `npx ng test --watch=false` en verde y `npx prettier --check` limpio.
+- [ ] T012 [US1] **Accesibilidad de la pantalla nueva**:
+  - letra base de 16 px y mínima de 14;
+  - controles de 44 px con el dedo y de 40 con el ratón;
+  - contraste del texto secundario de 7:1;
+  - foco visible y orden de tabulación: barra, pestañas, lienzo y tira;
+  - por debajo de 1024 px se ve y se descarga.
+
+  Se comprueba en el navegador con el backend `dev`, y se anota en esta tarea lo que se corrigió.
+- [ ] T013 [US1] **Revisión visual de la primera entrega**:
+  - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080, con los 4 diseños y los 3 formatos;
+  - comparar con la disposición de la entrevista: lienzo al centro, pestañas a la izquierda, formato
+    y «Descargar» arriba, tira abajo;
+  - las capturas van al scratchpad, no al repo;
+  - **el dueño da el visto bueno antes de seguir.**
+
+**Checkpoint**: **primera entrega**. La pantalla nueva sustituye a la página larga, con todo lo de la
+003 y «otro diseño».
+
+---
+
+## Phase 4: Historia 3 — Mover y cambiar el tamaño, por formato (Priority: P2)
+
+**Goal**: mover los bloques y cambiar su tamaño en el formato que se ve. El cambio se guarda solo
+en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
+
+**Independent Test**: el recorrido 3 a 6 de [quickstart.md](quickstart.md).
+- En historia, mover el titular, agrandar el botón y llevar la nota a la franja: aparece el aviso y
+  se puede descargar.
+- Recargar: el cambio sigue, los otros dos formatos no cambiaron y no nació ninguna versión.
+- Hacerlo todo solo con el teclado.
+- Probar el conflicto entre dos pestañas.
+- Ver el aviso de «cambió después de descargar».
+
+### Backend
+
+- [ ] T014 [US3] **Migración `src/main/resources/db/migration/V23__flyer_maquetacion.sql`**, solo
+  aditiva ([data-model.md](data-model.md)). Crea la tabla `crm.flyer_maquetacion`:
+  - **Columnas**: `id uuid PK`, `campana_id uuid NOT NULL`, `version_id uuid NOT NULL`,
+    `formato text NOT NULL`, `bloques text NOT NULL DEFAULT '{}'`, `fondo text NULL`,
+    `huella text NOT NULL`, `revision integer NOT NULL DEFAULT 0`,
+    `actualizado_en timestamptz NOT NULL`, `actualizado_por text NOT NULL`,
+    `descargada_en timestamptz NULL`, `descargada_revision integer NULL` y
+    `creado_en timestamptz NOT NULL`.
+  - **FK compuesta**: `(campana_id, version_id) REFERENCES crm.flyer_version(campana_id, id)`.
+  - **Restricciones**: `CHECK (formato IN ('VERTICAL','CUADRADO','HISTORIA'))`,
+    `UNIQUE (version_id, formato)`, `CHECK (revision >= 0)`,
+    `CHECK (descargada_revision IS NULL OR descargada_revision <= revision)` y
+    `CHECK (char_length(actualizado_por) <= 60)`.
+  - **No toca** ninguna tabla ni restricción de V20 a V22.
+  - **Pruebas**: añadir `flyer_maquetacion` a `T/PruebaDeIntegracion.java` (`TABLAS`, delante de
+    `flyer_version`), y crear `T/campanas/flyer/MigracionMaquetacionIT.java` con los CHECK, el UNIQUE,
+    la FK con otra campaña y que `flyer_version` no cambió.
+
+  **Aviso**: esta migración se aplica sola en el backend local en cuanto devtools reinicia. No se
+  edita después de aplicarla en `dev`.
+- [ ] T015 [P] [US3] **`J/campanas/flyer/aplicacion/AjustesDeBloque.java`** con
+  `T/campanas/flyer/aplicacion/AjustesDeBloqueTest.java`. Valida y normaliza el JSON (research R1):
+  - **Claves**: solo `antetitulo`, `titular`, `bajada`, `pregunta`, `etiquetas`, `puntos`, `boton`,
+    `pie`, `nota`, `datos`, `marca`, `ponente`, `programa`, `tarjeta` y `foto`.
+  - **Campos**: solo `x`, `y`, `escala`, `ancho`, `alto`, `colores` y `letra`.
+    - `x` e `y` entre −2160 y 3840;
+    - `escala` entre 0,2 y 5, y nunca en `foto`;
+    - `ancho` y `alto` entre 40 y 3840, y solo en `foto`;
+    - `colores`: de 1 a 4, cada uno `^#[0-9a-fA-F]{6}$`;
+    - `letra`: `GEIST`, `INSTRUMENT_SERIF` o `PLAYFAIR`.
+  - **Fondo**: `fondo` es nulo o `#RRGGBB`.
+  - **Normalización**: un bloque sin ningún campo se quita, las claves se ordenan y los colores van en
+    minúsculas.
+  - **Huella**: sha256 del JSON normalizado y del fondo.
+  - **Bloques cambiados**: calcula, frente a la fila anterior, qué cambió en cada bloque (sitio,
+    escala, tamaño, color o letra), para el detalle de la auditoría.
+  - **Límite**: el JSON tiene como máximo 16 KB.
+  - **Errores**: `ContenidoFlyer.Invalido` con `fallas` por campo, que da 422.
+  - **Pruebas**: cada regla con su caso límite.
+- [ ] T016 [US3] **Entidad `J/campanas/flyer/dominio/MaquetacionFlyer.java`** y
+  `MaquetacionFlyerRepository.java`, sobre `EntidadBase`, con su id UUIDv7:
+  - `@Version` sobre `revision`;
+  - `findByVersionIdAndFormato` y `findByVersionIdIn` (para las vistas);
+  - métodos `guardar(bloques, fondo, huella, actor, ahora)` y `marcarDescarga(ahora)`.
+  - **Pruebas**: ampliar `T/campanas/flyer/EntidadesFlyerIT.java` con que la fila se guarda y se
+    actualiza, que `revision` sube, y que `flyer_version` sigue sin poder cambiarse.
+
+  Depende de T014.
+- [ ] T017 [US3] **Servicio `J/campanas/flyer/aplicacion/MaquetacionesFlyer.java`**: `guardar(campanaId,
+  versionId, formato, idPeticion, revisionVista, bloques, fondo, actor)` (research R4).
+  1. Si el `idPeticion` ya está en `auditoria.clave` de `FLYER_MAQUETACION`, devuelve la actual sin
+     guardar, como en `DescargasFlyer.java:86`.
+  2. 404 si la campaña no existe o la versión no es suya; 409 si la campaña está archivada.
+  3. Valida con `AjustesDeBloque`.
+  4. Si `revisionVista` no es la `revision` actual (0 si no hay fila), lanza `MaquetacionCambiada`
+     con la actual.
+  5. Si la huella no cambió, devuelve la actual sin subir la revisión ni auditar.
+  6. Si no, guarda y audita `FLYER_MAQUETACION`, con entidad `FLYER_VERSION`, `clave = idPeticion`,
+     el actor (o «consola») y el detalle «vN · FORMATO · bloque (qué), …», o «… · restablecida» si
+     `bloques` es `{}` y `fondo` es nulo.
+  7. Una carrera de `@Version` también da `MaquetacionCambiada`.
+
+  Todo va en `TransactionTemplate`, como `CorreccionFlyer`. Depende de T015 y T016.
+- [ ] T018 [US3] **Ruta `PUT /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/maquetaciones/{formato}`**
+  en `FlyerAdminController.java`:
+  - el cuerpo es `{idPeticion, revision, bloques, fondo, actor}` y la respuesta, 200 con
+    `Maquetacion`;
+  - `MaquetacionCambiada` → 409 `application/problem+json` con la propiedad `actual`, en
+    `J/campanas/web/ManejadorCampanas.java`;
+  - fusionar la ruta y los esquemas (`AjusteBloque`, `BloquesMaquetacion`, `Maquetacion`,
+    `MaquetacionCambiada`, `Color` y `Letra`) en `contracts/openapi-crm.yaml` y correr `api:gen`.
+  - **Pruebas** en `T/campanas/flyer/FlyerMaquetacionIT.java`:
+    - el primer guardado con revisión 0;
+    - repetir el `idPeticion`;
+    - la misma huella, sin otra fila de auditoría;
+    - el 409 por revisión, con `actual`, y el 409 de la campaña archivada;
+    - el 404 de otra campaña y los 422 de los límites;
+    - el detalle de la auditoría;
+    - restablecer;
+    - que `flyer_version` no cambia;
+    - que un formato no toca los otros.
+
+  Depende de T017.
+- [ ] T019 [US3] **Las vistas y la descarga** (FR-123, research R5):
+  - **Las vistas**: `J/campanas/flyer/aplicacion/ConsultaFlyer.java` añade `maquetaciones` (las filas
+    de la versión) a `VersionFlyer` y a `VersionResumen`, con una sola consulta por flyer
+    (`findByVersionIdIn`). También añade `maquetacionCambiada`: los formatos con
+    `revision > descargada_revision`.
+  - **La descarga**: `DescargasFlyer.java`, al registrarla, crea la fila si falta (revisión 0, `{}`,
+    con la huella de lo vacío) y pone `descargada_en` y `descargada_revision`.
+  - **Contrato**: fusionar los dos campos en `contracts/openapi-crm.yaml` y correr `api:gen`.
+  - **Pruebas**: ampliar `T/campanas/flyer/DescargasFlyerIT.java` (la descarga marca la fila, y un
+    guardado posterior hace aparecer el formato en `maquetacionCambiada`) y `FlyerAdminIT.java` (los
+    campos en `GET …/flyer` y en `GET …/versiones/{id}`).
+
+### Consola: la plantilla (en paralelo con el backend)
+
+- [ ] T020 [P] [US3] **`UI/maquetacion.ts`** con `UI/maquetacion.spec.ts`:
+  - **Tipos**: `IdBloque` (los 15 de research R1), `AjusteBloque`, `MaquetacionFormato`
+    (`{bloques, fondo}`), `Caja` (`{x, y, ancho, alto}`) y `BloquePintado` (`{id, inicial: Caja,
+    final: Caja, cortado: boolean}`).
+  - **`LETRAS`**: las tres familias de research R10, con su nombre visible y su `font-family`
+    exacto, el mismo que usan `SERIF`, `SANS` y `PLAYFAIR` de `svg-flyer.ts:75-79`.
+  - **`estiloDe(maq, id)`**: devuelve, por papel, el color y la letra cambiados o los del diseño.
+  - **`transformDe(inicial, ajuste)`**: devuelve `translate(x y) scale(s) translate(-x0 -y0)`, o nada
+    si el bloque no está movido.
+  - **`cajaFinal(inicial, ajuste)`** y **`normalizar(maq)`**, que normaliza igual que el servidor.
+  - **Pruebas**: cada función, con los casos límite de escala y de la foto.
+- [ ] T021 [US3] **La plantilla editorial acepta la maquetación** (research R2), en `UI/plantilla.ts` y
+  `UI/svg-flyer.ts`:
+  - **Una función nueva**, `armarFlyerConBloques(c, marca, foto, foco, formato, diseno, maq)`, que
+    devuelve `{svg, bloques: BloquePintado[], quitados: IdBloque[]}`.
+  - **`armarFlyer` no cambia de firma ni de salida.** Sin maquetación, `armarFlyerConBloques`
+    devuelve en `svg` exactamente lo mismo que `armarFlyer`.
+  - **Con maquetación, aunque esté vacía**, el editorial:
+    - agrupa cada bloque en `<g data-bloque="…">`;
+    - calcula su caja inicial con las mismas variables con las que lo coloca hoy, con `anchoDe` para
+      el ancho;
+    - aplica `transformDe` al bloque movido;
+    - pinta `fill` y `font-family` con `estiloDe`;
+    - en la foto, cambia el marco del `<image>` y de su recorte y mantiene el encuadre;
+    - marca `cortado` cuando `repartir` puso «…»;
+    - lista en `quitados` los bloques opcionales que su bucle de ajuste quitó.
+  - **Ids**: `data-bloque` y no `id`, por `conIdsPropios`.
+  - **Pruebas** en `UI/maquetacion-plantilla.spec.ts`: sin maquetación, igual a `armarFlyer`; con una
+    vacía, el mismo dibujo agrupado; el titular movido y escalado, con colores y letra; la foto
+    redimensionada; `cortado` y `quitados`. `UI/plantilla-congelada.spec.ts` (T002) sigue en verde.
+
+  Depende de T002 y T020.
+- [ ] T022 [P] [US3] **Lo mismo en `UI/diseno-dorado.ts`**: sus bloques son `marca`, `etiquetas`,
+  `titular`, `bajada`, `tarjeta`, `ponente`, `boton` y `nota`. Los iconos siguen siendo
+  `<g transform>` dentro de la tarjeta, y el oro con degradado pasa a liso si se cambia su color. Se
+  amplía `UI/maquetacion-plantilla.spec.ts`. Depende de T021.
+- [ ] T023 [P] [US3] **Lo mismo en `UI/diseno-claro.ts`**: sus bloques son `marca`, `titular`,
+  `pregunta`, `programa`, `bajada`, `datos` y `boton`. Se amplía `UI/maquetacion-plantilla.spec.ts`.
+  Depende de T021.
+- [ ] T024 [P] [US3] **Lo mismo en `UI/diseno-retrato.ts`**: sus bloques son `foto`, `marca`,
+  `titular`, `bajada`, `programa`, `datos` y `boton`. Sin foto, la columna no se pinta y su
+  maquetación se conserva. Se amplía `UI/maquetacion-plantilla.spec.ts`. Depende de T021.
+- [ ] T025 [US3] **Comprobar que la plantilla de la 003 no cambió**:
+  - `git diff origin/003-flyers-de-campana -- crm-ui/src/app/features/campanas/flyer/plantilla.spec.ts`
+    no muestra cambios de aserciones; como mucho, el ayudante `sinSufijos` movido en T002;
+  - `UI/plantilla-congelada.spec.ts` y todo `npx ng test --watch=false` pasan en verde;
+  - `componerVersion` (`UI/para-plantilla.ts`) pasa la maquetación y, sin ella, sigue llamando a
+    `armarFlyer`;
+  - una prueba nueva en `UI/exportar-png.spec.ts` comprueba que el PNG se hace con el mismo SVG que el
+    lienzo con maquetación, y que las letras cambiadas se incrustan.
+
+  Si algo cambió, se para y se corrige antes de seguir.
+- [ ] T026 [P] [US3] **`UI/avisos-maquetacion.ts`** con `UI/avisos-maquetacion.spec.ts`: la función
+  pura `avisosDeMaquetacion(bloques, quitados, formato, fondo, estilos)` (research R6, FR-116). Da
+  seis avisos, cada uno con el bloque al que afecta:
+  - **fuera del lienzo**: la caja final no está entera en 0–1080 × 0–alto;
+  - **tapa otro bloque**: dos cajas finales se cruzan y las iniciales no se cruzaban;
+  - **en la franja de Instagram**: solo en historia, la caja final cruza `y < 250` o `y > 1670` y
+    la inicial no;
+  - **el texto no cabe**: el bloque tiene `cortado`;
+  - **el diseño quitó un bloque**: por cada uno de `quitados`;
+  - **contraste bajo**: el contraste WCAG 2 del color del texto con el fondo es menor de 4,5:1, o
+    de 3:1 si la letra mide 72 px o más del lienzo (tamaño × escala). Sobre la foto no se mide, y el
+    aviso dice «sobre la foto: compruébalo a ojo».
+
+  Ningún aviso bloquea. **Pruebas**: cada aviso y su caso límite, y ningún aviso con la maquetación
+  del diseño.
+
+### Consola: editar y guardar
+
+- [ ] T027 [US3] **`UI/editor-maquetacion.ts`** con `UI/editor-maquetacion.spec.ts`. Es el estado con
+  signals de la maquetación de la versión abierta (research R3 y R4):
+  - **Por formato**: `MaquetacionFormato`, la revisión vista y el estado del guardado
+    (`GUARDADO`, `GUARDANDO`, `SIN_GUARDAR` o `CONFLICTO`).
+  - **La pila de deshacer y rehacer**: hasta 50 pasos por versión y formato.
+  - **Guardado automático** a los 1,5 s del último cambio, con
+    `FlyerService.guardarMaquetacion(...)`, nuevo en `UI/flyer.service.ts`. También guarda ya mismo
+    con `vaciar()` antes de cambiar de versión o de formato.
+  - **Al reintentar**, repite el mismo `idPeticion` mientras no haya otro cambio.
+  - **El 409 por revisión** pasa a `CONFLICTO` con la maquetación de la otra persona. Ofrece
+    `cargarLaSuya()` y `quedarmeConLaMia()`, que reenvía con la revisión nueva.
+  - **Sin red** queda en `SIN_GUARDAR` y reintenta.
+  - **Al salir**: `beforeunload`, y un `canDeactivate` en la ruta de `crm-ui/src/app/app.routes.ts`
+    que pregunta si hay cambios sin guardar.
+  - **Copiar la maquetación** a una versión nueva que nace del texto (FR-118): un guardado por
+    formato con revisión 0.
+  - **Pruebas** con temporizadores falsos: la espera de 1,5 s, `vaciar`, deshacer y rehacer, el
+    tope de 50, el conflicto con sus dos salidas, reintentar con el mismo `idPeticion`, la copia y
+    la campaña archivada.
+
+  Depende de T018 (el cliente generado) y de T020.
+- [ ] T028 [US3] **La capa de edición en `UI/lienzo-flyer.ts`** (research R3, FR-110, FR-111 y FR-114):
+  - **La capa**: un segundo `<svg>` con el mismo `viewBox`, encima del flyer y solo a partir de
+    1024 px (`matchMedia('(min-width: 64rem)')`). Lleva un rectángulo por bloque que se puede
+    enfocar (`role="button"`, `tabindex="0"`, `aria-label` con el nombre del bloque en
+    `textos-flyer.ts`), y el marco con 4 asas del elegido.
+  - **Arrastrar y redimensionar** con eventos de puntero y `setPointerCapture`, pasando a coordenadas
+    del lienzo con `getScreenCTM().inverse()`. Mientras se arrastra solo cambia el `transform` del
+    `<g data-bloque>` en el DOM, dentro de `requestAnimationFrame`. Al soltar, hay un solo cambio en
+    `editor-maquetacion.ts`.
+  - **Las asas** cambian la escala; en la foto, el ancho y el alto.
+  - **Guías e imán**: los bordes y centros del lienzo y de los otros bloques, a menos de 8 px. Alt
+    desactiva el imán.
+  - **Teclado**:
+    - las flechas mueven 5 px y Mayús+flechas, 40 px;
+    - Alt+↑ y Alt+↓ cambian la escala un 5 %;
+    - Ctrl+Z deshace, y Ctrl+Mayús+Z o Ctrl+Y rehacen;
+    - cada paso se anuncia con `LiveAnnouncer` de `@angular/cdk/a11y`.
+  - **La barra del bloque**: campos de posición, escala (o ancho y alto en la foto), «Restablecer
+    bloque», «Traer al centro» y «Restablecer formato».
+  - **Los avisos** de T026 se ven en el bloque y en una lista junto al lienzo.
+  - **Pruebas** en `UI/lienzo-flyer.spec.ts`, con eventos de puntero simulados y `getScreenCTM`
+    falso: arrastrar, redimensionar, el imán y Alt, el teclado, el anuncio, la barra, restablecer,
+    que no se monte por debajo de 1024 px, y que el SVG del flyer no lleve la capa.
+
+  Depende de T021 a T027.
+- [ ] T029 [US3] **Conectarlo en `UI/panel-flyer.ts`, `UI/barra-flyer.ts` y `UI/tira-versiones.ts`**:
+  - **La barra**: el estado del guardado y deshacer/rehacer.
+  - **«Descargar»**: con avisos, recuerda que sale tal como se ve, una vez por descarga y sin pedir
+    confirmación.
+  - **El lienzo y la descarga** componen con la maquetación de la versión abierta y el formato.
+  - **La tira**: cada miniatura usa su maquetación (`VersionResumen.maquetaciones`).
+  - **Avisos**:
+    - al cambiar la maquetación de la versión en uso, avisa de que hay que volver a descargarla;
+    - al abrir, `maquetacionCambiada` lo avisa junto a «datos cambiados».
+  - **Copiar la maquetación**: las versiones nuevas de la pestaña Texto y del chat copian la
+    maquetación de su base (T027). Las de Diseños y las de una generación no la copian.
+  - **Pruebas**: ampliar `UI/panel-flyer.spec.ts`, `UI/barra-flyer.spec.ts` y
+    `UI/tira-versiones.spec.ts`.
+- [ ] T030 [US3] **El flujo e2e `M/09-flyer-editor.yaml`**:
+  - crea la campaña y genera, como el 07;
+  - pasa a historia, elige el titular, escribe la posición `y` = 100 en su barra y ve el aviso de la
+    franja;
+  - espera «Guardado», vuelve a entrar y comprueba que el titular sigue en la franja y que cuadrado
+    no cambió;
+  - descarga con el aviso.
+
+  Se corre con los demás en el puerto 4300 y se documenta en `M/README.md`.
+- [ ] T031 [US3] **Revisión visual de la historia 3**:
+  - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080, con un bloque elegido en cada
+    diseño;
+  - las asas encierran el texto en los 4 diseños y los 3 formatos;
+  - el arrastre va fluido en historia;
+  - **el dueño da el visto bueno antes de seguir.**
+
+**Checkpoint**: **segunda entrega**. Se mueve y se cambia el tamaño por formato, con guardado y
+avisos.
+
+---
+
+## Phase 5: Historia 4 — Tocar el texto sobre el flyer (Priority: P3)
+
+**Goal**: escribir el contenido directamente en el lienzo, de modo que cada edición crea una versión
+nueva con la maquetación de su base.
+
+**Independent Test**: el recorrido 7 (primera parte) de [quickstart.md](quickstart.md).
+
+- [ ] T032 [US4] **Escribir en el lienzo**, en `UI/lienzo-flyer.ts` con su spec (FR-120 y FR-121):
+  - **Abrir el campo**: doble clic, o Intro con el bloque enfocado, en un bloque de contenido abre
+    encima un campo HTML situado con la caja final del bloque. Los bloques de contenido son
+    `antetitulo`, `titular` (las dos mitades), `bajada`, `pregunta`, `etiquetas`, `puntos`, `boton`,
+    `pie` y `nota`.
+  - **El contador** muestra el límite de FR-002 de la 003, con los límites de `editor-contenido.ts`.
+    Si un texto pasa del límite, no se guarda.
+  - **Confirmar**: Intro o salir del campo crea **una** versión con `POST …/versiones/manual`, con el
+    actor y todo lo cambiado. Después copia la maquetación de la base (T027) y abre la versión
+    nueva.
+  - **Esc** descarta el cambio sin crear versión.
+  - **Los bloques que no son contenido** (`datos`, `programa`, `marca`, `ponente` y `tarjeta`) no se
+    escriben: un aviso dice de dónde salen y lleva a la pestaña Datos o a la campaña.
+  - **Pruebas**: abrir y escribir, Intro, salir del campo, Esc, el límite, una sola versión con dos
+    campos cambiados, la maquetación copiada y los bloques que no son contenido.
+
+**Checkpoint**: el texto se escribe sobre el flyer.
+
+---
+
+## Phase 6: Historia 5 — Colores y letras libres (Priority: P3)
+
+**Goal**: cambiar libremente el color y la letra de cada bloque y el color del fondo, con aviso de
+contraste.
+
+**Independent Test**: el recorrido 7 (segunda parte) de [quickstart.md](quickstart.md).
+
+- [ ] T033 [US5] **Colores, letras y fondo**, en la barra del bloque de `UI/lienzo-flyer.ts`, con su
+  spec (FR-115):
+  - **Color**: un `<input type="color">` y un campo `#RRGGBB` por papel. El titular tiene dos, uno
+    por mitad. El botón, relleno y texto.
+  - **Letra**: un selector con las tres de `LETRAS` (T020). Playfair solo en negrita.
+  - **Tamaño**: «Tamaño» en porcentaje, que es la escala.
+  - **Fondo**: «Color del fondo» con el lienzo sin selección.
+  - **«Restablecer»** vuelve a los colores y la letra del diseño.
+  - **Guardado**: cada cambio es un paso de deshacer y se guarda por formato (T027).
+  - **Contraste**: aparece el aviso de T026.
+  - **Pruebas**: cada control, el titular con dos colores, restablecer, el aviso de contraste, que la
+    letra cambiada esté en el SVG y en el PNG (T025) y que los otros formatos no cambien.
+- [ ] T034 [US5] **Revisión visual de las historias 4 y 5**:
+  - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080;
+  - el campo de texto sobre cada diseño;
+  - los colores y las letras en los 4 diseños;
+  - **el dueño da el visto bueno.**
+
+**Checkpoint**: **tercera entrega**. La 005 está completa.
+
+---
+
+## Phase 7: Polish & Cross-Cutting Concerns
+
+- [ ] T035 **Teclado y lector de pantalla de punta a punta** (SC-105): todo lo del ratón en el
+  lienzo se hace también con el teclado, el foco nunca se pierde al abrir una versión o una pestaña,
+  y los anuncios se entienden. Se corrige lo que falte y se anota aquí.
+- [ ] T036 [P] **Documentación**:
+  - la sección «Flyer» de `src/main/java/com/renaser/crm/renaser_crm/campanas/README.md`: la pantalla
+    nueva, la maquetación, las dos rutas y V23;
+  - una nota en FR-012, FR-024, FR-033 y FR-038 de `specs/003-flyers-de-campana/spec.md` que lleve a
+    FR-124 a FR-128 de esta spec;
+  - `M/README.md` con el flujo 09.
+- [ ] T037 **Todas las pruebas en verde**: `./mvnw verify`, `ng test` y los e2e 00 a 04, 07, 08 y 09.
+  El 05 ya fallaba antes de la 003. Se cuentan solo los informes de esta ejecución y se comparan con
+  T001.
+- [ ] T038 **Recorrer [quickstart.md](quickstart.md) de punta a punta**, con el backend `dev` y en los
+  dos temas. Se anota en esta tarea lo que se comprobó y lo que se corrigió.
+
+---
+
+## Phase 8: Despliegue
+
+**Purpose**: las dos condiciones del Constitution Check, y comprobar que llegó bien.
+
+- [ ] T039 **Respaldo de la base antes de V23. Solo lo hace el dueño, y solo con su palabra.** Es el
+  mismo procedimiento de T051 de la 003:
+  - entrar por SSM con `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`;
+  - ejecutar `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos`;
+  - volcar con `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v23-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`;
+  - comprobar que el archivo existe y no está vacío.
+
+  **Sin este respaldo no se fusiona.**
+- [ ] T040 **El PR de `005-editor-flyer`**, después de que la 003 (RENASER-LAB/crm#1) esté en `main`:
+  1. traer `main` a la rama;
+  2. correr de nuevo T037;
+  3. abrir el PR con la descripción de los cambios y de V23.
+
+  No toca `agent-service/`, así que no necesita la revisión de Kuchao. No se fusiona el día de un
+  evento.
+- [ ] T041 **Tras el despliegue**:
+  - `select max(version::int) from crm.flyway_schema_history` tiene que dar 23;
+  - `PUT …/maquetaciones/VERTICAL` sin clave da 401;
+  - en producción, abrir un flyer, mover un bloque, recargar y comprobar que sigue en su sitio;
+  - restablecer ese formato al terminar.
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (1)**: sin dependencias.
+- **Foundational (2)**: T002 depende de T001. Bloquea la fase 4, no la 3.
+- **Historias 1 y 2 (3)**: dependen de la fase 1.
+- **Historia 3 (4)**: depende de la fase 3, porque monta la capa sobre el lienzo nuevo, y de T002.
+- **Historia 4 (5)** e **historia 5 (6)**: dependen de la fase 4, porque usan la capa y el guardado.
+  Entre sí son independientes.
+- **Polish (7)**: depende de las historias que se entreguen.
+- **Despliegue (8)**: depende de Polish y de que la 003 esté fusionada. T039 va siempre primero.
+
+### Dentro de cada fase
+
+```text
+Fase 3:  T003 ──► T004 ──► T010 ─┐
+         T003 ──► T009 ──────────┤
+         T005, T006, T007, T008 ─┴──► T011 ──► T012 ──► T013
+Fase 4:  T014 ──► T016 ─┐
+         T015 ──────────┴──► T017 ──► T018 ──► T019
+         T002, T020 ──► T021 ──► T022, T023, T024 ──► T025
+         T026 (solo depende de T020)
+         T018, T020 ──► T027 ──► T028 ──► T029 ──► T030 ──► T031
+Fase 5:  T028, T029 ──► T032
+Fase 6:  T028, T029 ──► T033 ──► T034
+```
+
+- La prueba va en la misma tarea que la pieza, y la tarea se cierra en verde.
+- El backend va antes que la consola que lo usa, con el cliente regenerado en la misma tarea.
+
+### Parallel Opportunities
+
+- **Fase 3**: el backend (T003 → T004) y la consola (T005, T006, T007 y T008) a la vez.
+- **Fase 4**:
+  - el backend (T014 → T019) y la plantilla de la consola (T020 → T025) a la vez;
+  - T015 a la vez que T014;
+  - T022, T023 y T024 a la vez entre sí;
+  - T026 en cuanto esté T020.
+- **Fases 5 y 6**: T032 y T033 a la vez, porque tocan partes distintas de `lienzo-flyer.ts` (el
+  campo de texto y la barra del bloque). Si chocan, se hacen una detrás de otra.
+
+---
+
+## Parallel Example: fase 3
+
+```bash
+Task: "T003 POST …/diseno en CorreccionFlyer y FlyerAdminController, con DisenoFlyerIT"
+Task: "T005 barra-flyer.ts con su spec"
+Task: "T006 tira-versiones.ts con su spec"
+Task: "T007 lienzo-flyer.ts con su spec"
+Task: "T008 pestanas-flyer.ts con su spec"
+```
+
+## Parallel Example: fase 4
+
+```bash
+Task: "T014 V23 con MigracionMaquetacionIT"
+Task: "T015 AjustesDeBloque con su prueba"
+Task: "T020 maquetacion.ts con su spec"
+# y, tras T021:
+Task: "T022 dorado con maquetación"
+Task: "T023 claro con maquetación"
+Task: "T024 retrato con maquetación"
+```
+
+---
+
+## Implementation Strategy
+
+### MVP: historias 1 y 2 (fase 3)
+
+Resuelven lo que pidió el dueño: que la pantalla se entienda.
+
+1. T001 y T002: el punto de partida y la plantilla congelada.
+2. La fase 3, con T011 como la tarea que cambia la pantalla de una vez.
+3. **Parar y validar** con el recorrido 1 y 2 de [quickstart.md](quickstart.md) y la revisión
+   visual (T013).
+
+### Entregas siguientes
+
+1. **Historia 3** (fase 4): primero el backend y la plantilla en paralelo, y después la capa de
+   edición. Al terminar, **parar y validar** con el recorrido 3 a 6 y T031.
+2. **Historias 4 y 5** (fases 5 y 6). Al terminar, **parar y validar** con el recorrido 7 y T034.
+3. **Polish y despliegue**, con T039 (el respaldo) siempre primero.
+
+### Una tarea a la vez
+
+Como en la 003: para cada tarea, entrevista con el dueño solo si hay una decisión suya, después
+implementar, verificar, marcar la tarea con «**Hecho el dd/mm**» y dar al dueño los comandos de
+commit. El commit y el push los hace el dueño.
+
+---
+
+## Notes
+
+- Una tarea marcada [P] toca otro archivo y no depende de nada pendiente.
+- Commits en Conventional Commits y **sin líneas de atribución**, como manda la constitución.
+- V23 no se edita después de aplicarla en el backend local, porque devtools la aplica al reiniciar.
+- Nada de esto se despliega el día de un evento.
