@@ -26,7 +26,7 @@ describe('geometriaColumnas', () => {
     expect(g.lineas.map((l) => l.texto)).toEqual(['0s', '5s', '10s']);
     expect(g.columnas.map((c) => c.mejor)).toEqual([false, true, false]);
     expect(g.columnas[1].alto).toBeGreaterThan(g.columnas[2].alto);
-    expect(g.columnas[1].y + g.columnas[1].alto).toBeCloseTo(136);
+    expect(g.columnas[1].y + g.columnas[1].alto).toBeCloseTo(160);
   });
 
   it('como mucho 8, las últimas; sin columnas, nada', () => {

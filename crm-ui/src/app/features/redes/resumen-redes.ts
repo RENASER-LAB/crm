@@ -130,6 +130,9 @@ import {
       display: flex;
       min-width: 0;
     }
+    .indicadores app-indicador {
+      flex: 1;
+    }
     @container (min-width: 760px) {
       .indicadores {
         grid-template-columns: repeat(3, minmax(0, 1fr));

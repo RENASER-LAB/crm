@@ -39,7 +39,7 @@ function montar() {
 describe('Indicador', () => {
   it('muestra la etiqueta, el valor, la variación con su flecha y el detalle', () => {
     const { el, texto } = montar();
-    expect(el.querySelector('.etiqueta')?.textContent).toBe('Alcance');
+    expect(el.querySelector('.nombre')?.textContent).toBe('Alcance');
     expect(el.querySelector('.valor')?.textContent?.trim()).toBe('12,480');
     expect(el.querySelector('.icono')?.getAttribute('data-tono')).toBe('2');
     expect(el.querySelector('.icono')?.getAttribute('aria-hidden')).toBe('true');

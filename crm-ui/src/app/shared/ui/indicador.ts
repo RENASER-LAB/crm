@@ -30,7 +30,7 @@ export type TonoIndicador = 1 | 2 | 3 | 4 | 5 | 6;
             ><app-icono [nombre]="i"
           /></span>
         }
-        <span class="etiqueta">{{ etiqueta() }}</span>
+        <span class="nombre">{{ etiqueta() }}</span>
       </span>
       <span class="cuerpo">
         @if (cargando()) {
@@ -112,7 +112,7 @@ export type TonoIndicador = 1 | 2 | 3 | 4 | 5 | 6;
         color: var(--tono-6-texto);
       }
     }
-    .etiqueta {
+    .nombre {
       font-size: var(--fs-sm);
       font-weight: 600;
       color: var(--texto-sec);

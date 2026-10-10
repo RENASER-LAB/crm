@@ -28,14 +28,15 @@ describe('geometriaLinea', () => {
     const g = geometriaLinea(SERIE)!;
     expect(g.lineas.map((l) => l.texto)).toEqual(['0', '200', '400']);
     expect(g.marcas.map((m) => m.texto)).toEqual(['08/10', '09/10', '10/10']);
-    expect(g.camino.startsWith('M46.0,')).toBe(true);
+    expect(g.camino.startsWith('M60.0,')).toBe(true);
+    expect(g.marcas.map((m) => m.ancla)).toEqual(['start', 'middle', 'end']);
     expect(g.camino.split('L')).toHaveLength(3);
     expect(g.area.endsWith('Z')).toBe(true);
     expect(g.ultimo.x).toBeCloseTo(626);
   });
 
   it('un solo punto va al centro; sin puntos no hay geometría', () => {
-    expect(geometriaLinea([{ fecha: '2026-10-10', valor: 5 }])!.ultimo.x).toBeCloseTo(336);
+    expect(geometriaLinea([{ fecha: '2026-10-10', valor: 5 }])!.ultimo.x).toBeCloseTo(343);
     expect(geometriaLinea([])).toBeNull();
   });
 });
@@ -64,7 +65,7 @@ describe('GraficoLinea', () => {
     );
     expect(el.querySelectorAll('tbody tr')).toHaveLength(3);
     expect(el.querySelector('caption')?.textContent?.trim()).toBe('Alcance diario');
-    expect(el.querySelector('.trazo')?.getAttribute('d')).toContain('M46.0');
+    expect(el.querySelector('.trazo')?.getAttribute('d')).toContain('M60.0');
   });
 
   it('sin datos lo dice en vez de dibujar un gráfico vacío', () => {

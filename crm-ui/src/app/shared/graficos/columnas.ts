@@ -12,10 +12,10 @@ export interface Columna {
 }
 
 const ANCHO = 300;
-const ALTO = 160;
-const IZQ = 30;
-const ABAJO = 24;
-const ARRIBA = 16;
+const ALTO = 190;
+const IZQ = 40;
+const ABAJO = 30;
+const ARRIBA = 24;
 
 export interface ColumnaPintada extends Columna {
   x: number;
@@ -70,7 +70,7 @@ export function geometriaColumnas(columnas: readonly Columna[]): {
       <svg [attr.viewBox]="viewBox" role="img" [attr.aria-label]="resumen()">
         @for (l of g.lineas; track l.y) {
           <line class="rejilla" [attr.x1]="izq" [attr.x2]="ancho" [attr.y1]="l.y" [attr.y2]="l.y" />
-          <text class="eje" [attr.x]="izq - 5" [attr.y]="l.y + 3" text-anchor="end">
+          <text class="eje" [attr.x]="izq - 6" [attr.y]="l.y + 5" text-anchor="end">
             {{ l.texto }}
           </text>
         }
@@ -101,7 +101,7 @@ export function geometriaColumnas(columnas: readonly Columna[]): {
               <title>{{ c.titulo }} · {{ c.valor }} s</title>
             </rect>
           }
-          <text class="valor" [attr.x]="c.x + c.ancho / 2" [attr.y]="c.y - 4" text-anchor="middle">
+          <text class="valor" [attr.x]="c.x + c.ancho / 2" [attr.y]="c.y - 6" text-anchor="middle">
             {{ c.valor }}
           </text>
           <text class="eje" [attr.x]="c.x + c.ancho / 2" [attr.y]="alto - 8" text-anchor="middle">
@@ -149,11 +149,11 @@ export function geometriaColumnas(columnas: readonly Columna[]): {
     }
     .eje {
       fill: var(--texto-sec);
-      font-size: 9px;
+      font-size: 15px;
     }
     .valor {
       fill: var(--texto);
-      font-size: 9px;
+      font-size: 15px;
       font-variant-numeric: tabular-nums;
     }
     .columna {

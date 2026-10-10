@@ -62,22 +62,24 @@ export function segmentosDonut(partes: readonly ParteDonut[]): {
   template: `
     @if (datos().total > 0) {
       <div class="donut">
-        <svg viewBox="0 0 130 130" role="img" [attr.aria-label]="resumen()">
-          @for (s of datos().segmentos; track s.etiqueta) {
-            <circle
-              cx="65"
-              cy="65"
-              [attr.r]="radio"
-              class="arco"
-              [attr.data-tono]="s.tono"
-              [attr.stroke-dasharray]="s.trazo"
-              [attr.stroke-dashoffset]="s.desplazamiento"
-              transform="rotate(-90 65 65)"
-            />
-          }
-          <text x="65" y="63" text-anchor="middle" class="total">{{ miles(datos().total) }}</text>
-          <text x="65" y="80" text-anchor="middle" class="unidad">{{ unidad() }}</text>
-        </svg>
+        <div class="figura">
+          <svg viewBox="0 0 130 130" role="img" [attr.aria-label]="resumen()">
+            @for (s of datos().segmentos; track s.etiqueta) {
+              <circle
+                cx="65"
+                cy="65"
+                [attr.r]="radio"
+                class="arco"
+                [attr.data-tono]="s.tono"
+                [attr.stroke-dasharray]="s.trazo"
+                [attr.stroke-dashoffset]="s.desplazamiento"
+                transform="rotate(-90 65 65)"
+              />
+            }
+            <text x="65" y="72" text-anchor="middle" class="total">{{ miles(datos().total) }}</text>
+          </svg>
+          <p class="unidad">{{ unidad() }}</p>
+        </div>
         <ul class="leyenda">
           @for (s of datos().segmentos; track s.etiqueta) {
             <li>
@@ -114,12 +116,14 @@ export function segmentosDonut(partes: readonly ParteDonut[]): {
     }
     .total {
       fill: var(--texto);
-      font-size: 17px;
+      font-size: 22px;
       font-weight: 700;
     }
     .unidad {
-      fill: var(--texto-sec);
-      font-size: 9.5px;
+      margin: var(--e-1) 0 0;
+      text-align: center;
+      font-size: var(--fs-xs);
+      color: var(--texto-sec);
     }
     .leyenda {
       list-style: none;

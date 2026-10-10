@@ -10,14 +10,14 @@ export interface PuntoLinea {
 
 const ANCHO = 640;
 const ALTO = 220;
-const IZQ = 46;
+const IZQ = 60;
 const DER = 14;
-const ARRIBA = 14;
-const ABAJO = 28;
+const ARRIBA = 16;
+const ABAJO = 34;
 
 export interface GeometriaLinea {
   lineas: { y: number; texto: string }[];
-  marcas: { x: number; texto: string }[];
+  marcas: { x: number; texto: string; ancla: 'start' | 'middle' | 'end' }[];
   camino: string;
   area: string;
   ultimo: { x: number; y: number };
@@ -36,9 +36,12 @@ export function geometriaLinea(puntos: readonly PuntoLinea[]): GeometriaLinea | 
 
   const lineas: { y: number; texto: string }[] = [];
   for (let v = 0; v <= tope; v += paso) lineas.push({ y: y(v), texto: miles(v) });
+  // Las marcas de los extremos se alinean hacia dentro: centradas, se cortarían.
   const marcas = [...new Set([0, Math.floor((n - 1) / 2), n - 1])].map((i) => ({
     x: x(i),
     texto: diaMes(puntos[i].fecha),
+    ancla: (n === 1 ? 'middle' : i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle') as
+      'start' | 'middle' | 'end',
   }));
   const camino = puntos
     .map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.valor).toFixed(1)}`)
@@ -66,12 +69,12 @@ export function geometriaLinea(puntos: readonly PuntoLinea[]): GeometriaLinea | 
             [attr.y1]="l.y"
             [attr.y2]="l.y"
           />
-          <text class="eje" [attr.x]="izq - 8" [attr.y]="l.y + 4" text-anchor="end">
+          <text class="eje" [attr.x]="izq - 8" [attr.y]="l.y + 5" text-anchor="end">
             {{ l.texto }}
           </text>
         }
         @for (m of g.marcas; track m.x) {
-          <text class="eje" [attr.x]="m.x" [attr.y]="alto - 8" text-anchor="middle">
+          <text class="eje" [attr.x]="m.x" [attr.y]="alto - 8" [attr.text-anchor]="m.ancla">
             {{ m.texto }}
           </text>
         }
@@ -119,7 +122,7 @@ export function geometriaLinea(puntos: readonly PuntoLinea[]): GeometriaLinea | 
     }
     .eje {
       fill: var(--texto-sec);
-      font-size: 11px;
+      font-size: 16px;
       font-variant-numeric: tabular-nums;
     }
     .area {
