@@ -318,7 +318,20 @@ con el real solo si el dueño lo permite.
   - **Pruebas**: `T/redes/aplicacion/CacheRedesTest.java` con un reloj falso: que caduca a los 10
     minutos, `actualizar`, la copia ante cada fallo, el error sin copia y que dos peticiones a la vez
     hacen un solo cálculo.
-- [ ] T011 [US1] **`J/redes/web/RedesAdminController.java`** con
+- [X] T011 [US1] **Hecho el 10/10**:
+  - **Pruebas**: 8 en `RedesAdminIT`, que cubren el estado (válida y temporal), las cuentas con la de por
+    defecto, la forma del resumen, la cuenta pequeña, los 400 y el 404, la caché con su copia, el 502 y
+    el 503 con su código y SC-002. El backend pasa de 792 a **838 pruebas**, todas en verde.
+  - **Los datos que faltan no viajan como `null`**: el proyecto tiene
+    `default-property-inclusion: non_null`, así que un dato que Meta no dio no aparece en el JSON. La
+    consola tiene que tratarlo como opcional (T012).
+  - **`CacheRedes.olvidar()`** sirve para que cada prueba de integración empiece sin nada en memoria.
+  - **Contrato**: las tres rutas y sus 7 esquemas ya están en `contracts/openapi-crm.yaml`.
+  - **Sin `api:gen`**: el cliente generado de `main` está desactualizado (solo tiene 11 operaciones), y
+    regenerarlo metía decenas de archivos ajenos. Como la consola usa servicios escritos a mano desde
+    la 004, se dejó como estaba.
+
+  **Pedido original**: `J/redes/web/RedesAdminController.java` con
   `@ConditionalOnProperty(renaser.gestion-eventos=true)`. Sus rutas son `GET /api/admin/redes/estado`,
   `GET /api/admin/redes/cuentas` (con `porDefecto`: `cuentaPorDefecto`, si no `renaser.consulting`,
   si no la primera) y `GET /api/admin/redes/cuentas/{igId}/resumen?dias=&actualizar=`.

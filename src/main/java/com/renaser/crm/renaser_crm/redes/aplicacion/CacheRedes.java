@@ -94,6 +94,11 @@ public class CacheRedes {
                 () -> resumenes.resumen(igId, dias));
     }
 
+    /** Olvida todo lo guardado en memoria (la copia de la base sigue). Para las pruebas de integración. */
+    public void olvidar() {
+        memoria.clear();
+    }
+
     // ------------------------------------------------------------------ el mecanismo
 
     /**
