@@ -33,6 +33,8 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            // Redes sociales (specs/006): idea_contenido apunta a campana y a evento.
+            "idea_contenido", "redes_copia",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
             "campana_atribucion", "campana_hallazgo", "campana_revision", "campana_version",
             "bot_respuesta", "campana_variante", "campana_dia", "campana",
