@@ -111,8 +111,17 @@ el ritmo de la 003.
   - **Prueba**: `T/redes/RedesPropertiesTest.java`, con los valores por defecto y que `toString` no
     muestra la clave.
   - `EstructuraModulithTest` sigue en verde.
-- [ ] T003 **La migración `src/main/resources/db/migration/V30__redes_sociales.sql`** (el número es
-  provisional; T036 lo fija), solo aditiva y según [data-model.md](data-model.md):
+- [X] T003 **La migración `src/main/resources/db/migration/V30__redes_sociales.sql`** (el número es
+  provisional; T036 lo fija), solo aditiva y según [data-model.md](data-model.md).
+
+  **Hecho el 10/10**, probado solo contra H2 y con el backend local parado, así que la base de
+  desarrollo no la tiene aplicada:
+  - `MigracionRedesIT` tiene 8 pruebas: la idea mínima en IDEA, el título, las tres listas, el guion
+    de 4000, campaña con evento y las FK, `id_peticion` único, quitar con quién y los actores, y las
+    claves de la copia;
+  - las 792 pruebas del backend siguen en verde (las 781 de T001, más 3 y 8).
+
+  Lo que pedía la tarea:
   - **`crm.redes_copia`**: `clave text PK`, `datos text NOT NULL` y `generado_en timestamptz NOT NULL`,
     con `CHECK (clave = 'cuentas' OR clave LIKE 'resumen:%')`.
   - **`crm.idea_contenido`**: `id uuid PK`, `titulo text NOT NULL`, `formato text NOT NULL`,
@@ -136,7 +145,15 @@ el ritmo de la 003.
 
   **Aviso**: devtools aplica esta migración sola en la base local al reiniciar. No se edita después
   de aplicarla.
-- [ ] T004 [P] **El menú y la ruta** (research R9):
+- [X] T004 [P] **El menú y la ruta** (research R9). **Hecho el 10/10**:
+  - «Redes sociales» está en Resultados, con `/redes` y el armazón de la página;
+  - pasan 32 pruebas del menú, de la aplicación y de la página, 3 de ellas nuevas en
+    `redes-page.spec.ts`;
+  - solo se formatearon los archivos nuevos, porque los demás ya estaban sin Prettier en `main`;
+  - la revisión en el navegador queda para T019, porque arrancar el backend `dev` aplicaría V30 en
+    la base local.
+
+  Lo que pedía la tarea:
   - **El menú**: en `UI/core/navegacion/navegacion.ts`, se quita `{ etiqueta: 'Redes sociales',
     icono: 'redes' }` de `PROXIMAMENTE` y se añade `{ ruta: '/redes', etiqueta: 'Redes sociales',
     icono: 'redes' }` al grupo `resultados`, detrás de Métricas.

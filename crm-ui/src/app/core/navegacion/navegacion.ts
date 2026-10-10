@@ -73,6 +73,8 @@ export const SECCIONES: readonly SeccionNav[] = [
     items: [
       { ruta: '/kpis', etiqueta: 'KPIs', icono: 'kpis' },
       { ruta: '/metricas', etiqueta: 'Métricas', icono: 'metricas' },
+      // Instagram del equipo (specs/006): salió de «Próximamente» al traer el Command Center al CRM.
+      { ruta: '/redes', etiqueta: 'Redes sociales', icono: 'redes' },
     ],
   },
 ];
@@ -81,7 +83,6 @@ export const SECCIONES: readonly SeccionNav[] = [
 export const PROXIMAMENTE: readonly ItemProximo[] = [
   { etiqueta: 'Llamadas', icono: 'llamadas' },
   { etiqueta: 'Tickets', icono: 'tickets' },
-  { etiqueta: 'Redes sociales', icono: 'redes' },
   { etiqueta: 'Gestión de equipo', icono: 'equipo' },
   { etiqueta: 'Base de conocimiento', icono: 'conocimiento' },
 ];
