@@ -73,6 +73,10 @@ management:
       show-details: always
 
 renaser:
+  bot:
+    # Grupo al que el bot invita a quien llega desde Facebook, Instagram o TikTok
+    # (https://chat.whatsapp.com/...). Vacío: el bot toma los datos y el equipo comparte el enlace.
+    grupo-whatsapp: ${RENASER_BOT_GRUPO_WHATSAPP:}
   # Gestión de eventos (/api/admin/eventos). Encenderla SOLO cuando el Caddyfile del servidor
   # tenga /api/admin* en el basic_auth: el despliegue automático no copia el Caddyfile.
   gestion-eventos: ${RENASER_GESTION_EVENTOS:false}
@@ -220,6 +224,17 @@ renaser:
         # entrada en caché y salida de imagen. OpenAI no distingue hora pico.
         gpt-image-1-mini:
           pico: { entrada: 2.00, entrada-cache: 0.20, salida: 8.00 }
+
+  # Redes sociales (specs/006): lee de Meta las cuentas de Instagram. Es OTRA app de Meta que la de
+  # WhatsApp (renaser.meta): otra clave y otros permisos. Sin clave arranca igual y la sección lo dice.
+  redes:
+    # fake | meta
+    modo: ${RENASER_REDES_MODO:fake}
+    meta:
+      token: ${RENASER_REDES_META_TOKEN:}
+      graph-version: ${RENASER_REDES_META_GRAPH_VERSION:v26.0}
+      # igId que se abre la primera vez. Vacío: renaser.consulting o la primera que lea la clave.
+      cuenta-por-defecto: ${RENASER_REDES_IG_POR_DEFECTO:}
 
   agente:
     # fake | http

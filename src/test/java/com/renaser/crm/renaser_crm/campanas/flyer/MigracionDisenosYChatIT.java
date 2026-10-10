@@ -14,8 +14,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
 
 /**
- * V21 (specs/003, ampliación del 07/10, T055): el diseño de cada versión, si salió del chat, los
- * datos del diseño dorado y la conversación. Solo aditiva: las reglas de V20 siguen igual. Corre
+ * V22 (specs/003, ampliación del 07/10, T055): el diseño de cada versión, si salió del chat, los
+ * datos del diseño dorado y la conversación. Solo aditiva: las reglas de V21 siguen igual. Corre
  * sobre H2 en modo PostgreSQL, como todas.
  */
 class MigracionDisenosYChatIT extends PruebaDeIntegracion {
@@ -35,7 +35,7 @@ class MigracionDisenosYChatIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("una versión sin diseño es editorial y no viene del chat; el diseño es uno de los cuatro (V22)")
+    @DisplayName("una versión sin diseño es editorial y no viene del chat; el diseño es uno de los cuatro (V23)")
     void disenoDeLasVersiones() {
         UUID version = version(1, "IA", null);
         Map<String, Object> fila = jdbc.sql("select diseno, desde_chat from crm.flyer_version where id = ?")
@@ -50,8 +50,8 @@ class MigracionDisenosYChatIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("V20 no cambia: una versión de la IA, también del chat, sigue sin poder llevar versión base")
-    void restriccionDeV20() {
+    @DisplayName("V21 no cambia: una versión de la IA, también del chat, sigue sin poder llevar versión base")
+    void restriccionDeV21() {
         UUID base = version(1, "IA", null);
         assertThatThrownBy(() -> jdbc.sql("""
                 insert into crm.flyer_version (id, campana_id, numero, angulo, contenido, origen, version_base_id, desde_chat, id_peticion, creado_en)

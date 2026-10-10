@@ -17,8 +17,8 @@ import org.hibernate.annotations.Immutable;
  *
  * <p>Cada mensaje nombra la versión que se veía al pedir. La respuesta del agente apunta al mensaje
  * de la persona al que contesta y, si aplicó un cambio, a la versión que creó: esa versión no guarda
- * su base, porque V20 reserva {@code version_base_id} a las escritas a mano (R17). Las reglas que
- * V21 guarda como {@code CHECK} se comprueban aquí antes, para que el error diga qué falla.
+ * su base, porque V21 reserva {@code version_base_id} a las escritas a mano (R17). Las reglas que
+ * V22 guarda como {@code CHECK} se comprueban aquí antes, para que el error diga qué falla.
  */
 @Entity
 @Immutable

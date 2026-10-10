@@ -2,12 +2,12 @@
 -- R19 y data-model.md).
 --
 -- Solo aditiva: columnas nuevas, con valor por defecto o nulas, y una tabla nueva. No cambia
--- ninguna restricción de V20. Va en el mismo despliegue que V20, después del respaldo (T051).
+-- ninguna restricción de V21. Va en el mismo despliegue que V21, después del respaldo (T051).
 
 -- El diseño de cada versión (FR-038). Las que ya existen eran todas editoriales.
 ALTER TABLE flyer_version ADD COLUMN diseno text NOT NULL DEFAULT 'EDITORIAL';
 ALTER TABLE flyer_version ADD CONSTRAINT ck_flyer_version_diseno CHECK (diseno IN ('EDITORIAL', 'DORADO', 'CLARO'));
--- La escribió el agente desde el chat (FR-012). Su base no va en version_base_id, que V20 reserva a
+-- La escribió el agente desde el chat (FR-012). Su base no va en version_base_id, que V21 reserva a
 -- las escritas a mano (ck_flyer_version_base): queda en el mensaje que la pidió.
 ALTER TABLE flyer_version ADD COLUMN desde_chat boolean NOT NULL DEFAULT false;
 

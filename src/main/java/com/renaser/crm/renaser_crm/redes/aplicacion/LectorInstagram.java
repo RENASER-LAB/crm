@@ -1,0 +1,117 @@
+package com.renaser.crm.renaser_crm.redes.aplicacion;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * Lo que el CRM lee de las cuentas de Instagram del equipo (specs/006, research R2). Solo lectura: no
+ * hay ninguna operación que publique, responda o cambie algo en Meta (FR-006).
+ *
+ * <p>Cada operación es la traducción de una función de {@code instagram.mjs} del tablero de partida.
+ * Real ({@code LectorInstagramMeta}) o falso ({@code LectorInstagramFalso}) según
+ * {@code renaser.redes.modo}.
+ *
+ * <p>Las cifras son {@code Long} o {@code Double} y pueden ser nulas: nula quiere decir que Meta no la
+ * dio, nunca cero (FR-012). Los fallos son {@link FalloMeta}, sin la clave en el mensaje.
+ */
+public interface LectorInstagram {
+
+    /** Las cuentas profesionales de Instagram que la clave puede leer, con su página de Facebook. */
+    List<CuentaInstagram> cuentas();
+
+    /** Si hay clave, si vale y si vence. No lanza {@link FalloMeta.SinClave}: lo dice el estado. */
+    EstadoClave estadoClave();
+
+    Perfil perfil(String igId);
+
+    /** Los 13 totales del periodo [desde, hasta). */
+    Totales totales(String igId, Instant desde, Instant hasta);
+
+    /** Alcance por tipo de contenido (REEL, POST, CAROUSEL_CONTAINER, STORY, AD…), de mayor a menor. */
+    List<AlcanceFormato> alcancePorFormato(String igId, Instant desde, Instant hasta);
+
+    /** Alcance por día del periodo. */
+    List<PuntoSerie> serieAlcance(String igId, Instant desde, Instant hasta);
+
+    /** Seguidores que llegaron y se fueron. Vacío si Meta no lo da: con menos de 100 seguidores, nunca. */
+    Optional<CrecimientoSeguidores> crecimientoSeguidores(String igId, Instant desde, Instant hasta);
+
+    /** Las últimas 25 publicaciones, con sus métricas si Meta las tiene. */
+    List<Publicacion> publicaciones(String igId);
+
+    /** Conversaciones por mensaje directo con actividad desde {@code desde}. No lanza: si falla, lo dice. */
+    Conversaciones conversaciones(String paginaId, Instant desde);
+
+    // ------------------------------------------------------------------ tipos
+
+    record CuentaInstagram(String igId, String paginaId, String paginaNombre, String usuario, Long seguidores) {
+    }
+
+    enum Clave { FALTA, VALIDA, TEMPORAL, INVALIDA }
+
+    /** @param venceEn solo si es {@link Clave#TEMPORAL} */
+    record EstadoClave(Clave clave, Instant venceEn) {
+
+        public static EstadoClave falta() {
+            return new EstadoClave(Clave.FALTA, null);
+        }
+    }
+
+    /** @param foto URL firmada del CDN de Meta; caduca */
+    record Perfil(String usuario, String nombre, Long seguidores, Long publicaciones, String foto) {
+    }
+
+    /** Los 13 de {@code TOTAL_METRICS} de {@code instagram.mjs}, con nombres en español. */
+    record Totales(
+            Long alcance,
+            Long visualizaciones,
+            Long cuentasQueInteractuaron,
+            Long interacciones,
+            Long visitasPerfil,
+            Long toquesEnlaces,
+            Long clicsSitio,
+            Long meGusta,
+            Long comentarios,
+            Long guardados,
+            Long compartidos,
+            Long respuestas,
+            Long reposts) {
+    }
+
+    record AlcanceFormato(String tipo, long valor) {
+    }
+
+    record PuntoSerie(LocalDate fecha, long valor) {
+    }
+
+    record CrecimientoSeguidores(long nuevos, long seFueron, long neto, List<PuntoSerie> nuevosPorDia) {
+    }
+
+    enum TipoPublicacion { REEL, CARRUSEL, VIDEO, POST }
+
+    /**
+     * @param texto          la primera línea, hasta 120 caracteres
+     * @param segundosMedios tiempo medio de visualización, solo en reels
+     */
+    record Publicacion(
+            String id,
+            String texto,
+            TipoPublicacion tipo,
+            Instant publicadaEn,
+            String enlace,
+            Long alcance,
+            Long visualizaciones,
+            Long guardados,
+            Long compartidos,
+            Long meGusta,
+            Long comentarios,
+            Long interacciones,
+            Double segundosMedios) {
+    }
+
+    /** @param motivo por qué no hay cantidad, si no la hay */
+    record Conversaciones(Long cantidad, String motivo) {
+    }
+}

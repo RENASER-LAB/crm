@@ -27,6 +27,8 @@ public interface InteresadosSink {
     String ORIGEN_INSCRIPCION_A_MEDIAS = "INSCRIPCION_A_MEDIAS";
     /** Escribió o preguntó algo, sin elegir nada concreto. */
     String ORIGEN_CONSULTA = "CONSULTA";
+    /** Llegó desde una publicación de Facebook, Instagram o TikTok y dejó sus datos al bot. */
+    String ORIGEN_REDES = "REDES";
 
     /**
      * @param telefono     como llega; se normaliza dentro (uno inválido se ignora)

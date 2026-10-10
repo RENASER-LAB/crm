@@ -675,6 +675,51 @@ paths:
                   hasta: { type: string, format: date }
                   indicadores: { type: array, items: { $ref: '#/components/schemas/Indicador' } }
         '400': { description: 'Periodo desconocido' }
+  # ---- Redes sociales (specs/006-redes-sociales) ----
+  # Lo que Meta no dio no viene en el JSON (default-property-inclusion: non_null): nunca un 0.
+  /api/admin/redes/estado:
+    get:
+      summary: Modo y estado de la clave de Meta (FR-014)
+      parameters:
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Estado, content: { application/json: { schema: { $ref: '#/components/schemas/EstadoRedes' } } } }
+        '502': { description: Meta no respondió, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  /api/admin/redes/cuentas:
+    get:
+      summary: Cuentas de Instagram que la clave puede leer (FR-007)
+      description: Cacheadas 10 minutos. Si Meta falla y hay copia guardada, responde con ella.
+      parameters:
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Cuentas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cuentas, copia]
+                properties:
+                  cuentas: { type: array, items: { $ref: '#/components/schemas/CuentaInstagram' } }
+                  porDefecto: { type: string, nullable: true, description: 'igId de la cuenta por defecto' }
+                  generadoEn: { type: string, format: date-time }
+                  copia: { type: boolean }
+                  copiaMotivo: { type: string, nullable: true }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  /api/admin/redes/cuentas/{igId}/resumen:
+    parameters:
+      - { name: igId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-013)' }
+    get:
+      summary: Resumen y publicaciones de una cuenta en un periodo (FR-008 a FR-013)
+      responses:
+        '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenCuenta' } } } }
+        '400': { description: igId no numérico o dias fuera de 7, 14 o 30 }
+        '404': { description: La cuenta no está entre las que lee la clave }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
 components:
   parameters:
     Periodo:
@@ -1181,3 +1226,265 @@ components:
               diseno: { $ref: '#/components/schemas/Diseno' }
               motivo: { type: string, example: tiempo_agotado }
         titularRepetido: { type: boolean, description: 'Dos de las versiones salieron con el mismo titular, sin contar mayúsculas, tildes ni signos (FR-009)' }
+    # ---- Redes sociales (specs/006-redes-sociales) ----
+    EstadoRedes:
+      type: object
+      required:
+      - modo
+      - clave
+      properties:
+        modo:
+          type: string
+          enum:
+          - fake
+          - meta
+        clave:
+          type: string
+          enum:
+          - FALTA
+          - VALIDA
+          - TEMPORAL
+          - INVALIDA
+        venceEn:
+          type: string
+          format: date-time
+          nullable: true
+          description: Solo si es TEMPORAL
+    CuentaInstagram:
+      type: object
+      required:
+      - igId
+      - usuario
+      properties:
+        igId:
+          type: string
+        paginaId:
+          type: string
+        paginaNombre:
+          type: string
+        usuario:
+          type: string
+        seguidores:
+          type: integer
+          nullable: true
+    Totales:
+      type: object
+      description: 'Cada valor puede ser null: no disponible, nunca 0 inventado (FR-012)'
+      properties:
+        alcance:
+          type: integer
+          nullable: true
+        visualizaciones:
+          type: integer
+          nullable: true
+        cuentasQueInteractuaron:
+          type: integer
+          nullable: true
+        interacciones:
+          type: integer
+          nullable: true
+        visitasPerfil:
+          type: integer
+          nullable: true
+        toquesEnlaces:
+          type: integer
+          nullable: true
+        clicsSitio:
+          type: integer
+          nullable: true
+        meGusta:
+          type: integer
+          nullable: true
+        comentarios:
+          type: integer
+          nullable: true
+        guardados:
+          type: integer
+          nullable: true
+        compartidos:
+          type: integer
+          nullable: true
+        respuestas:
+          type: integer
+          nullable: true
+        reposts:
+          type: integer
+          nullable: true
+    PuntoSerie:
+      type: object
+      properties:
+        fecha:
+          type: string
+          format: date
+        valor:
+          type: integer
+    Publicacion:
+      type: object
+      properties:
+        id:
+          type: string
+        texto:
+          type: string
+          description: Primera línea, hasta 120 caracteres. Se muestra como texto (FR-015)
+        tipo:
+          type: string
+          enum:
+          - REEL
+          - CARRUSEL
+          - VIDEO
+          - POST
+        publicadaEn:
+          type: string
+          format: date-time
+        enlace:
+          type: string
+          format: uri
+        alcance:
+          type: integer
+          nullable: true
+        visualizaciones:
+          type: integer
+          nullable: true
+        guardados:
+          type: integer
+          nullable: true
+        compartidos:
+          type: integer
+          nullable: true
+        meGusta:
+          type: integer
+          nullable: true
+        comentarios:
+          type: integer
+          nullable: true
+        interacciones:
+          type: integer
+          nullable: true
+        segundosMedios:
+          type: number
+          nullable: true
+          description: Solo reels
+    ResumenCuenta:
+      type: object
+      required:
+      - generadoEn
+      - periodo
+      - cuenta
+      - totales
+      - publicaciones
+      - conversaciones
+      - copia
+      properties:
+        generadoEn:
+          type: string
+          format: date-time
+        copia:
+          type: boolean
+          description: true si es la última copia guardada porque Meta falló
+        copiaMotivo:
+          type: string
+          nullable: true
+          description: Mensaje de Meta, sin la clave
+        periodo:
+          type: object
+          properties:
+            dias:
+              type: integer
+              enum:
+              - 7
+              - 14
+              - 30
+            desde:
+              type: string
+              format: date-time
+            hasta:
+              type: string
+              format: date-time
+        cuenta:
+          type: object
+          properties:
+            igId:
+              type: string
+            paginaId:
+              type: string
+            paginaNombre:
+              type: string
+            usuario:
+              type: string
+            nombre:
+              type: string
+              nullable: true
+            seguidores:
+              type: integer
+              nullable: true
+            publicaciones:
+              type: integer
+              nullable: true
+            foto:
+              type: string
+              format: uri
+              nullable: true
+              description: URL firmada del CDN de Meta; caduca (research R7)
+        totales:
+          $ref: '#/components/schemas/Totales'
+        anterior:
+          allOf:
+          - $ref: '#/components/schemas/Totales'
+          nullable: true
+        crecimientoSeguidores:
+          type: object
+          nullable: true
+          description: Null con menos de 100 seguidores
+          properties:
+            nuevos:
+              type: integer
+            seFueron:
+              type: integer
+            neto:
+              type: integer
+            nuevosPorDia:
+              type: array
+              items:
+                $ref: '#/components/schemas/PuntoSerie'
+        serieAlcance:
+          type: array
+          items:
+            $ref: '#/components/schemas/PuntoSerie'
+        alcancePorFormato:
+          type: array
+          items:
+            type: object
+            properties:
+              tipo:
+                type: string
+                description: REEL, POST, CAROUSEL_CONTAINER, STORY, AD, IGTV…
+              valor:
+                type: integer
+        publicaciones:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/Publicacion'
+        conversaciones:
+          type: object
+          properties:
+            cantidad:
+              type: integer
+              nullable: true
+            motivo:
+              type: string
+              nullable: true
+    ProblemaRedes:
+      type: object
+      properties:
+        title:
+          type: string
+        detail:
+          type: string
+          description: Sin la clave de Meta
+        codigo:
+          type: string
+          enum:
+          - SIN_CLAVE
+          - CLAVE_INVALIDA
+          - META_NO_DISPONIBLE

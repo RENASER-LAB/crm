@@ -241,7 +241,7 @@ public class GeneracionFlyer {
 
     /**
      * El {@code idPeticion} de una pieza, derivado del de la petición: así repetirla encuentra cada
-     * versión sin cambiar la restricción única de V20 (R15). Lleva el diseño, porque dos piezas comparten
+     * versión sin cambiar la restricción única de V21 (R15). Lleva el diseño, porque dos piezas comparten
      * ángulo (R20).
      */
     static UUID peticionDe(UUID idPeticion, Pieza pieza) {

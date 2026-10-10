@@ -1483,7 +1483,7 @@ sección 8 de [quickstart.md](quickstart.md).
 - [ ] T051 **Respaldo de la base antes de V20, V21 y V22**, la primera tarea de despliegue y condición del Constitution Check. Es el procedimiento de `docs/PENDIENTES-campanas-fechas-plantillas.md`. Entrar por SSM, porque el SSH no responde: `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`. Después: `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos` y `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v20-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`. Comprobar que el archivo existe y no está vacío. `deploy/respaldo.sh` no sirve todavía, porque necesita `CUBO_RESPALDO` y el cron a S3 sigue pendiente (punto 0.2 de `docs/20-plan-mejora-crm-y-landings.md`). **Sin este respaldo no se fusiona.**
 - [ ] T052 Abrir el PR de `003-flyers-de-campana` con la revisión de Kuchao para todo lo que toca `agent-service/`, la otra condición del Constitution Check. No fusionar el día de un evento: el despliegue a `main` es automático.
 - [ ] T053 Tras el despliegue:
-  - `select max(version::int) from crm.flyway_schema_history` tiene que dar 22 (V20, V21 y V22);
+  - `select max(version::int) from crm.flyway_schema_history` tiene que dar 23: V20 es la de Redes sociales (006), que entró antes en main, y las del flyer pasaron a V21, V22 y V23 (10/10);
   - `RENASER_FLYERS_FONDOS_IA` sigue en `false` y `RENASER_FLYERS_FONDOS_API_KEY` sigue sin poner, mientras el dueño no decida otra cosa;
   - `GET /api/admin/campanas/{id}/flyer` sin clave da 401;
   - el agente desplegado responde `POST /agent/redactar-flyer`: el flujo `desplegar.yml` lo actualiza en el mismo despliegue (análisis del 07/10).

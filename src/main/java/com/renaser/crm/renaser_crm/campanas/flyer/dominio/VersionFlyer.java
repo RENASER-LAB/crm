@@ -19,8 +19,8 @@ import java.util.UUID;
  * <p>El contenido es el JSON de FR-002, sin fechas, horas ni sedes: esas las calcula el servidor
  * desde la campaña en cada lectura. Lo valida {@code ContenidoFlyer} antes de llegar aquí.
  *
- * <p>Desde V21 (ampliación del 07/10), cada versión guarda su {@link Diseno} y si la escribió el
- * agente desde el chat. Las del chat son de la IA y no llevan {@code versionBaseId}, que V20 reserva
+ * <p>Desde V22 (ampliación del 07/10), cada versión guarda su {@link Diseno} y si la escribió el
+ * agente desde el chat. Las del chat son de la IA y no llevan {@code versionBaseId}, que V21 reserva
  * a las escritas a mano: su base queda en el {@link MensajeFlyer} que las pidió (R17).
  */
 @Entity
@@ -35,7 +35,7 @@ public class VersionFlyer extends EntidadBase {
 
     public enum Veredicto { SIRVE, NO_SIRVE }
 
-    /** La maqueta de la versión (FR-038). Las anteriores a V21 son editoriales; el retrato llega con V22 (R20). */
+    /** La maqueta de la versión (FR-038). Las anteriores a V22 son editoriales; el retrato llega con V23 (R20). */
     public enum Diseno {
         EDITORIAL, DORADO, CLARO, RETRATO;
 

@@ -19,6 +19,9 @@ renaser:
     proveedor: fake
   agente:
     modo: fake
+  # Redes sociales (specs/006): cuentas de prueba ficticias, sin llamar a Meta.
+  redes:
+    modo: fake
   mensajes:
     libres:
       habilitado: ${RENASER_MENSAJES_LIBRES:true}

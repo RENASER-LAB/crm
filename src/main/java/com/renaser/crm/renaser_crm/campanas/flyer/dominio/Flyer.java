@@ -17,10 +17,10 @@ import java.util.UUID;
 /**
  * El flyer de una campaña (specs/003, data-model.md): uno por campaña, con lo que no cambia de
  * versión a versión. La foto, el fondo, los días anunciados, el ponente y la última descarga. Desde
- * V21, también el rol de quien da la sesión, los cupos y la modalidad, que pinta el diseño dorado
+ * V22, también el rol de quien da la sesión, los cupos y la modalidad, que pinta el diseño dorado
  * (FR-039).
  *
- * <p>Las reglas que también guarda V20 como {@code CHECK} se comprueban aquí antes, para que el
+ * <p>Las reglas que también guarda V21 como {@code CHECK} se comprueban aquí antes, para que el
  * error diga qué falla en vez de llegar como una violación de la base. Lo que depende de otras
  * tablas (que los días sean de la campaña, que la versión en uso no esté bloqueada) lo comprueban
  * los servicios.
