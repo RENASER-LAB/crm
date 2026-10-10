@@ -637,7 +637,16 @@ Contenido.
 
 ## Phase 9: Despliegue
 
-- [ ] T036 **Fijar el número de la migración**, justo antes del PR:
+- [X] T036 **Fijar el número de la migración**, justo antes del PR. **Hecho el 10/10**:
+  - **El dueño decidió que la 006 entra en `main` antes que la 003.** La migración pasa de V30 a
+    **`V20__redes_sociales.sql`**, el primer número libre después de V19.
+  - **Lo que queda pendiente**: la 003 tiene que renumerar sus V20–V22 a V21–V23 antes de su PR, y la
+    rama `new-chatbot` de Ricardo tiene que coordinar las suyas.
+  - **Pruebas**: el backend pasa 839, todas en verde.
+  - **La base de desarrollo no se tocó**: la V30 solo llegó a aplicarse en la base temporal de las
+    revisiones.
+
+  Lo que pedía la tarea:
   1. ver la V más alta de `main` en ese momento y de las ramas que entren antes (la 003 y
      `new-chatbot`);
   2. renombrar `V30__redes_sociales.sql` al primer número libre;

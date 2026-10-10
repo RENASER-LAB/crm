@@ -1,9 +1,9 @@
 -- Redes sociales (specs/006-redes-sociales): la última copia buena de lo que se leyó de Meta, y las
 -- ideas del pipeline de contenido del equipo.
 --
--- Número PROVISIONAL: V30 para no chocar con las V20–V22 de los flyers (003), ya aplicadas en las bases
--- de desarrollo, ni con las de la rama new-chatbot. Antes del PR se renombra al primer número libre en
--- main (tarea T036 de la 006). No editar una vez aplicada.
+-- V20 (T036, 10/10): Redes sociales entra en main antes que los flyers (003), así que toma el primer
+-- número libre después de V19. Las V20–V22 de la 003 se renumeran antes de su PR, y la rama new-chatbot
+-- tiene que coordinar las suyas. No editar una vez aplicada.
 --
 -- Solo aditiva: dos tablas nuevas; ninguna tabla ni restricción existente cambia. JSON como texto, igual
 -- que V17 y V19, porque los tests corren esto sobre H2.
