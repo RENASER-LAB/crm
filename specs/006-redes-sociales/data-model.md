@@ -56,7 +56,7 @@ Es una idea del pipeline del equipo (FR-016 a FR-023).
 | `guion` | text, nulo | `CHECK (guion IS NULL OR char_length(guion) <= 4000)` |
 | `publicar_en` | timestamptz, nulo | La fecha y hora de publicación. La consola la escribe y la lee en la hora de Lima |
 | `evento_id` | uuid, nulo | FK a `evento(id)` |
-| `campana_id` | uuid, nulo | FK a `campana(id)`. Si está, `evento_id` es el de la campaña: lo comprueba el servicio con `ConsultaCampanas` y responde 422 si no coincide |
+| `campana_id` | uuid, nulo | FK a `campana(id)`. Si está, `evento_id` es el de la campaña: lo comprueba el servicio con `EstadoDeCampanas` y responde 422 si no coincide |
 | `id_peticion` | uuid | `UNIQUE`. Es la idempotencia de la creación |
 | `quitada_en` | timestamptz, nulo | Si no es nulo, la idea está quitada: no sale en el pipeline ni en el calendario (FR-019) |
 | `quitada_por` | text, nulo | Hasta 60 caracteres |

@@ -19,7 +19,7 @@ Resultados del menú. Tiene cinco pestañas: Resumen, Contenido, Pipeline, Calen
 - **Caché y copia (R3).** Una caché en memoria de 10 minutos y la última copia buena en la tabla
   `redes_copia`, para cuando Meta falla.
 - **El pipeline (R4).** Se guarda en `idea_contenido`, con idempotencia, auditoría, quitar sin borrar
-  y evento o campaña opcional, comprobada con un puerto `ConsultaCampanas`.
+  y evento o campaña opcional, comprobada con un puerto `EstadoDeCampanas`.
 - **La consola.**
   - Los gráficos se hacen en SVG propio con los tokens, en `shared/graficos/`, con los nombres que la
     004 les había reservado (R6).
@@ -85,7 +85,7 @@ RENASER-LAB/crm#2.
 | **VII. La IA propone, una persona decide** | ✅ No hay IA. Nada se publica en Meta (FR-006 y FR-023) | ✅ El lector solo usa `GET`, y el generador es por plantillas |
 | **Stack** | ✅ Java, Spring y Angular, sin dependencias nuevas | ✅ Igual (R3 y R6) |
 | **UUIDv7, OpenAPI, auditoría y español** | ✅ | ✅ `idea_contenido.id` es UUIDv7. Las 8 rutas se fusionan en `contracts/openapi-crm.yaml` en su tarea. Hay 4 acciones `IDEA_*` nuevas, y crear es idempotente por `idPeticion` |
-| **Un dueño por paquete** | ✅ `redes/` es nuevo y de CRM (Andy). `campanas/` también es de Andy (puerto `ConsultaCampanas`). No se toca `whatsapp/` ni `agent-service/` | Igual |
+| **Un dueño por paquete** | ✅ `redes/` es nuevo y de CRM (Andy). `campanas/` también es de Andy (puerto `EstadoDeCampanas`). No se toca `whatsapp/` ni `agent-service/` | Igual |
 | **Pruebas antes de publicar** | ✅ | ✅ Están en la guía de [quickstart.md](quickstart.md) |
 
 **Resultado**: pasa, sin violaciones. Para implementar y desplegar quedan tres condiciones:
@@ -133,8 +133,8 @@ src/main/java/com/renaser/crm/renaser_crm/
 │   │   ├── LectorInstagramFalso.java        # dev y test
 │   │   └── RedesConfig.java                 # elige la implementación por renaser.redes.modo
 │   └── web/       RedesAdminController.java, ManejadorRedes.java
-├── shared/ports/ConsultaCampanas.java       # nuevo: si existe la campaña, su evento y si está archivada
-├── campanas/aplicacion/ConsultaCampanasJpa.java   # la implementación (Andy)
+├── shared/ports/EstadoDeCampanas.java       # nuevo: si existe la campaña, su evento y si está archivada
+├── campanas/aplicacion/EstadoDeCampanasDb.java   # la implementación (Andy)
 └── shared/audit/Acciones.java               # + IDEA_CREADA, IDEA_EDITADA, IDEA_ETAPA, IDEA_QUITADA
 
 src/main/resources/

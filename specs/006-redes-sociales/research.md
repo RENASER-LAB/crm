@@ -45,7 +45,7 @@ Lo que el código de hoy obliga a tener en cuenta:
 - **Sus tablas**: `redes_copia` e `idea_contenido` (R3 y R4). No escribe fuera de ellas.
 - **Eventos y campañas**: los referencia solo por id. Para comprobar que una campaña existe, saber
   su evento y si está archivada, usa un puerto nuevo en `shared/ports`,
-  `ConsultaCampanas`, implementado dentro de `campanas`. Así no importa `campanas.dominio`, que es
+  `EstadoDeCampanas`, implementado dentro de `campanas`. Así no importa `campanas.dominio`, que es
   interno.
 - **Auditoría**: por `shared.audit`, que es interfaz con nombre.
 - **Verificación**: `EstructuraModulithTest` (`ApplicationModules.verify()`) lo comprueba solo.
@@ -162,7 +162,7 @@ FR-005 se cumple por construcción, y además se prueba (SC-002).
   200, como `/versiones/manual` de la 003.
   - Editar, cambiar de etapa y quitar son idempotentes por naturaleza, porque fijan un estado.
   - Si dos personas cambian lo mismo, gana el último cambio (caso borde de la spec).
-- **Coherencia**: si llega `campanaId`, el servicio lo comprueba con `ConsultaCampanas` (R1).
+- **Coherencia**: si llega `campanaId`, el servicio lo comprueba con `EstadoDeCampanas` (R1).
   - Si no existe, 422.
   - Si llega `eventoId` y no coincide con el de la campaña, 422.
   - Si solo llega la campaña, el servicio rellena `eventoId` con el suyo.
