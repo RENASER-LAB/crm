@@ -1,10 +1,21 @@
 <!--
 Sync Impact Report
-- Version: plantilla sin llenar → 1.0.0 (primera constitución en .specify/)
-- Principios: I–V vienen de docs/07-speckit.md (14/09/2026); VI y VII son nuevos.
-- Secciones añadidas: Restricciones del stack, Flujo de trabajo, Governance.
+- Version: 1.0.0 → 1.0.1 (PATCH: pone al día dos datos desactualizados; ningún principio ni
+  regla se agrega, se quita o se redefine).
+- Principios modificados: ninguno.
+- Restricciones del stack: «Java 21» → «Java 25», que es lo que usan `pom.xml`
+  (`<java.version>25</java.version>`) y `.github/workflows/desplegar.yml` (`java-version: '25'`).
+- Flujo de trabajo: el reparto P1–P4 → el reparto por frentes del 01/10/2026
+  (specs/003-flyers-de-campana/research.md, R13). La regla de un único dueño por paquete no cambia.
+- Secciones añadidas: ninguna.
 - Secciones retiradas: ninguna.
-- TODO: ninguno.
+- Documentos que siguen con el dato viejo (fuera de esta enmienda):
+  - README.md: la columna «Dueño» usa P1–P4.
+  - docs/20-plan-mejora-crm-y-landings.md: «Dueños según docs/13: P1 canal y agenda…».
+  - docs/07-speckit.md: «Stack: Java 21 + Spring Boot…» (registro histórico del 14/09).
+  - Plantillas de .specify/templates/: no nombran ni la versión de Java ni el reparto; sin cambios.
+- TODO(REPARTO_PAQUETES): no está escrito a qué frente pasa cada paquete fuera de `agent-service/`
+  y `whatsapp/` (p. ej. `scheduling/`, `agentclient/`, `crm-ui/`, `contracts/`, la landing).
 -->
 # RENASER CRM Constitution
 
@@ -55,7 +66,7 @@ un aviso visible, pero nunca en silencio.
 
 ## Restricciones del stack
 
-- Backend: Java 21, Spring Boot, PostgreSQL con Flyway. Consola y landing en Angular. Agente en
+- Backend: Java 25, Spring Boot, PostgreSQL con Flyway. Consola y landing en Angular. Agente en
   `agent-service` (Python, LangGraph, DeepSeek) y trazas en LangSmith.
 - Mensajería: WhatsApp Cloud API por HTTP directo, sin SDK de terceros.
 - Los identificadores nuevos son UUIDv7 (ordenables por tiempo). Los que ya existen como UUIDv4
@@ -68,8 +79,10 @@ un aviso visible, pero nunca en silencio.
 
 ## Flujo de trabajo
 
-- Cada paquete tiene un único dueño: P1 canal y agenda, P2 dominio, P3 consola y landing,
-  P4 agente.
+- Cada paquete tiene un único dueño. Desde el 01/10/2026 el equipo se reparte por frentes: CRM y
+  flyers, Andy; chatbots, Kuchao; ManyChat, Edson; landing y videos, N4ND0. `agent-service/` es
+  del frente de chatbots, así que lo que lo toque pasa por la revisión de Kuchao; `whatsapp/` es
+  de Edson. TODO(REPARTO_PAQUETES): falta escribir a qué frente pasan los demás paquetes.
 - Orden de Spec Kit: constitution → specify → plan → tasks → implement, una tarea a la vez y
   revisada.
 - No se publica si falla alguno de estos: `./mvnw verify`, `ng test` o `uv run pytest`.
@@ -84,4 +97,4 @@ principio, MINOR si agrega uno o lo amplía, PATCH si solo aclara la redacción.
 de un plan (`/speckit-plan`) se ejecuta el Constitution Check contra estos principios. Cualquier
 violación se justifica en la tabla de complejidad del plan o no entra.
 
-**Version**: 1.0.0 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-09-30
+**Version**: 1.0.1 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-10-07
