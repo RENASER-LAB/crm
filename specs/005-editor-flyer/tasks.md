@@ -55,15 +55,15 @@ como la revisión del PR o una ventana de despliegue sin evento. Están calculad
 |---|---|---|---|
 | 1. Setup | T001 | Registrar cuántas pruebas pasan hoy, para comparar | 0,5 h |
 | 2. Foundational | T002 | Congelar el SVG de hoy de los 4 diseños y los 3 formatos, para detectar cualquier cambio | 1 h |
-| 3. Historias 1 y 2 | T003–T013 | La pantalla de una sola vista, las pestañas y «otro diseño». **Primera entrega** | 18 h |
+| 3. Historias 1 y 2 | T003–T013 y T042 | La pantalla de una sola vista, las pestañas, «otro diseño» y la prueba con tres personas. **Primera entrega** | 19 h |
 | 4. Historia 3 | T014–T031 | V24, guardar la maquetación, la plantilla con bloques, avisos, la capa de edición y el guardado automático | 38 h |
 | 5. Historia 4 | T032 | Escribir el texto sobre el flyer | 4 h |
 | 6. Historia 5 | T033–T034 | Colores, letras y fondo, y la revisión visual | 5 h |
 | 7. Polish | T035–T038 | Accesibilidad y teclado, documentación, todas las pruebas y el recorrido de `quickstart.md` | 5 h |
 | 8. Despliegue | T039–T041 | Respaldo antes de V24, PR y comprobación tras desplegar | 1,5 h |
 
-**Total: unas 73 h**, entre 11 y 12 jornadas de 6 a 7 horas útiles. La primera entrega llega hacia la
-hora 20.
+**Total: unas 74 h**, entre 11 y 12 jornadas de 6 a 7 horas útiles. La primera entrega llega hacia la
+hora 21.
 
 ---
 
@@ -235,6 +235,8 @@ la página.
   - **Sin cambios de estado**: `panel-flyer.ts` conserva todo su estado y sus métodos (generar,
     descargar, poner en uso, idempotencia). Solo cambia su plantilla y sus estilos.
   - **«Corregir a mano»** del chat y de los hallazgos abre la pestaña Texto.
+  - **Qué versión se abre** (US1, escenarios 1 y 6): la que está en uso; si no hay ninguna, la última;
+    y tras «Generar», la primera de las nuevas. Con su prueba en `UI/panel-flyer.spec.ts`.
   - **Retirar las piezas sustituidas**: `miniaturas-flyer.ts` e `historial-flyer.ts` y sus specs, si
     T006 ya cubre todos sus casos.
   - **`UI/panel-flyer.spec.ts`**: actualizar sus 38 pruebas a los selectores nuevos sin perder ningún
@@ -257,6 +259,12 @@ la página.
     y «Descargar» arriba, tira abajo;
   - las capturas van al scratchpad, no al repo;
   - **el dueño da el visto bueno antes de seguir.**
+- [ ] T042 [US1] **Prueba con tres personas (SC-101)**, después de T013. Numerada al final para no
+  renumerar las demás (análisis del 12/10). Tres personas del equipo que no han usado la pantalla
+  nueva, con el backend `dev` o en producción con una campaña de prueba, sin ayuda: generar, elegir
+  una versión, ponerla en uso y descargar los tres formatos. Cronometrar a cada una sin contar la
+  espera de la IA; cada una tiene que tardar menos de 3 minutos. Anotar aquí los tiempos y dónde se
+  atascó cada una; lo que se corrija vuelve a pasar por T013.
 
 **Checkpoint**: **primera entrega**. La pantalla nueva sustituye a la página larga, con todo lo de la
 003 y «otro diseño».
@@ -338,7 +346,15 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   6. Si no, guarda y audita `FLYER_MAQUETACION`, con entidad `FLYER_VERSION`, `clave = idPeticion`,
      el actor (o «consola») y el detalle «vN · FORMATO · bloque (qué), …», o «… · restablecida» si
      `bloques` es `{}` y `fondo` es nulo.
-  7. Una carrera de `@Version` también da `MaquetacionCambiada`.
+  7. Una carrera de `@Version` también da `MaquetacionCambiada`, y también el error de duplicado de
+     `UNIQUE (version_id, formato)` cuando dos pestañas hacen a la vez el primer guardado con
+     revisión 0 (research R4).
+  8. **`copiarDeBase(baseId, nuevaId)`** (FR-118, research R4): copia las filas de la base con
+     `revision` 1 y sin las marcas de descarga. La llaman `CorreccionFlyer` (pestaña Texto y texto en
+     el lienzo) y `ChatFlyer` **dentro de su misma transacción**, y su auditoría añade «maquetación
+     copiada de vN». Pruebas nuevas en `T/campanas/flyer/CorreccionFlyerIT.java` y
+     `T/campanas/flyer/ChatFlyerIT.java`: la versión nueva trae las filas de su base, y si falla la
+     copia no nace la versión.
 
   Todo va en `TransactionTemplate`, como `CorreccionFlyer`. Depende de T015 y T016.
 - [ ] T018 [US3] **Ruta `PUT /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/maquetaciones/{formato}`**
@@ -353,7 +369,8 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     - el primer guardado con revisión 0;
     - repetir el `idPeticion`;
     - la misma huella, sin otra fila de auditoría;
-    - el 409 por revisión, con `actual`, y el 409 de la campaña archivada;
+    - el 409 por revisión, con `actual`, el 409 de dos primeros guardados a la vez y el 409 de la
+      campaña archivada;
     - el 404 de otra campaña y los 422 de los límites;
     - el detalle de la auditoría;
     - restablecer;
@@ -404,7 +421,8 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   - **Ids**: `data-bloque` y no `id`, por `conIdsPropios`.
   - **Pruebas** en `UI/maquetacion-plantilla.spec.ts`: sin maquetación, igual a `armarFlyer`; con una
     vacía, el mismo dibujo agrupado; el titular movido y escalado, con colores y letra; la foto
-    redimensionada; `cortado` y `quitados`. `UI/plantilla-congelada.spec.ts` (T002) sigue en verde.
+    redimensionada; `cortado` y `quitados`; y que, si cambian los días o el ponente (FR-119), el
+    bloque conserva su sitio y su tamaño. `UI/plantilla-congelada.spec.ts` (T002) sigue en verde.
 
   Depende de T002 y T020.
 - [ ] T022 [P] [US3] **Lo mismo en `UI/diseno-dorado.ts`**: sus bloques son `marca`, `etiquetas`,
@@ -440,8 +458,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     de 3:1 si la letra mide 72 px o más del lienzo (tamaño × escala). Sobre la foto no se mide, y el
     aviso dice «sobre la foto: compruébalo a ojo».
 
-  Ningún aviso bloquea. **Pruebas**: cada aviso y su caso límite, y ningún aviso con la maquetación
-  del diseño.
+  Ningún aviso bloquea. **Pruebas**: cada aviso y su caso límite, ningún aviso con la maquetación
+  del diseño, y el aviso de «el texto no cabe» cuando unos días o un ponente más largos ya no caben
+  en un bloque movido (FR-119).
 
 ### Consola: editar y guardar
 
@@ -457,13 +476,14 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   - **El 409 por revisión** pasa a `CONFLICTO` con la maquetación de la otra persona. Ofrece
     `cargarLaSuya()` y `quedarmeConLaMia()`, que reenvía con la revisión nueva.
   - **Sin red** queda en `SIN_GUARDAR` y reintenta.
-  - **Al salir**: `beforeunload`, y un `canDeactivate` en la ruta de `crm-ui/src/app/app.routes.ts`
-    que pregunta si hay cambios sin guardar.
-  - **Copiar la maquetación** a una versión nueva que nace del texto (FR-118): un guardado por
-    formato con revisión 0.
+  - **Al salir** (FR-113): un `canDeactivate` en la ruta de `crm-ui/src/app/app.routes.ts` que
+    **primero intenta guardar** con `vaciar()` y solo pregunta si ese guardado falla; y
+    `beforeunload` si se cierra la pestaña con cambios sin guardar.
+  - **La copia de FR-118 no la hace la consola**: la hace el servidor (T017). Al abrir una versión
+    nueva del texto o del chat, la consola solo carga sus maquetaciones.
   - **Pruebas** con temporizadores falsos: la espera de 1,5 s, `vaciar`, deshacer y rehacer, el
-    tope de 50, el conflicto con sus dos salidas, reintentar con el mismo `idPeticion`, la copia y
-    la campaña archivada.
+    tope de 50, el conflicto con sus dos salidas, reintentar con el mismo `idPeticion`, salir con
+    guardado bueno (no pregunta) y con guardado fallido (pregunta), y la campaña archivada.
 
   Depende de T018 (el cliente generado) y de T020.
 - [ ] T028 [US3] **La capa de edición en `UI/lienzo-flyer.ts`** (research R3, FR-110, FR-111 y FR-114):
@@ -486,8 +506,11 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   - **La barra del bloque**: campos de posición, escala (o ancho y alto en la foto), «Restablecer
     bloque», «Traer al centro» y «Restablecer formato».
   - **Los avisos** de T026 se ven en el bloque y en una lista junto al lienzo.
+  - **No se borran bloques** (FR-117): Supr y Retroceso no hacen nada sobre un bloque elegido, y la
+    barra del bloque no ofrece borrar.
   - **Pruebas** en `UI/lienzo-flyer.spec.ts`, con eventos de puntero simulados y `getScreenCTM`
     falso: arrastrar, redimensionar, el imán y Alt, el teclado, el anuncio, la barra, restablecer,
+    que Supr no borra nada,
     que no se monte por debajo de 1024 px, y que el SVG del flyer no lleve la capa.
 
   Depende de T021 a T027.
@@ -500,8 +523,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   - **Avisos**:
     - al cambiar la maquetación de la versión en uso, avisa de que hay que volver a descargarla;
     - al abrir, `maquetacionCambiada` lo avisa junto a «datos cambiados».
-  - **Copiar la maquetación**: las versiones nuevas de la pestaña Texto y del chat copian la
-    maquetación de su base (T027). Las de Diseños y las de una generación no la copian.
+  - **La maquetación de las versiones nuevas**: las de la pestaña Texto y del chat ya llegan con la
+    de su base, copiada por el servidor (T017); la pantalla solo la carga. Las de Diseños y las de
+    una generación no tienen.
   - **Pruebas**: ampliar `UI/panel-flyer.spec.ts`, `UI/barra-flyer.spec.ts` y
     `UI/tira-versiones.spec.ts`.
 - [ ] T030 [US3] **El flujo e2e `M/09-flyer-editor.yaml`**:
@@ -517,7 +541,8 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080, con un bloque elegido en cada
     diseño;
   - las asas encierran el texto en los 4 diseños y los 3 formatos;
-  - el arrastre va fluido en historia;
+  - el arrastre va a 50 imágenes por segundo o más en historia, en 1366 × 768 (SC-106), medido con
+    el panel de rendimiento del navegador, y se anota la cifra;
   - **el dueño da el visto bueno antes de seguir.**
 
 **Checkpoint**: **segunda entrega**. Se mueve y se cambia el tamaño por formato, con guardado y
@@ -645,7 +670,7 @@ contraste.
 ```text
 Fase 3:  T003 ──► T004 ──► T010 ─┐
          T003 ──► T009 ──────────┤
-         T005, T006, T007, T008 ─┴──► T011 ──► T012 ──► T013
+         T005, T006, T007, T008 ─┴──► T011 ──► T012 ──► T013 ──► T042
 Fase 4:  T014 ──► T016 ─┐
          T015 ──────────┴──► T017 ──► T018 ──► T019
          T002, T020 ──► T021 ──► T022, T023, T024 ──► T025
@@ -704,7 +729,7 @@ Resuelven lo que pidió el dueño: que la pantalla se entienda.
 1. T001 y T002: el punto de partida y la plantilla congelada.
 2. La fase 3, con T011 como la tarea que cambia la pantalla de una vez.
 3. **Parar y validar** con el recorrido 1 y 2 de [quickstart.md](quickstart.md) y la revisión
-   visual (T013).
+   visual (T013), y la prueba con tres personas (T042).
 
 ### Entregas siguientes
 

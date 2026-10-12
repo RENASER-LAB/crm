@@ -48,8 +48,9 @@ añade:
   edita.
 - **Bloque**: cada pieza que se puede seleccionar en el lienzo. Según el diseño, son: el
   antetítulo, el titular (las dos mitades juntas), la bajada, la pregunta, las etiquetas, los
-  puntos, el botón, el pie, la nota de margen, los datos del evento, la marca (con quien da la
-  sesión y su rol), el programa, la tarjeta de datos (modalidad y cupos) y la foto. Los adornos de un
+  puntos, el botón, el pie, la nota de margen, los datos del evento, la marca, quien da la sesión
+  y su rol, el programa, la tarjeta de datos y la foto. En el dorado, la tarjeta reúne el programa,
+  el punto, la fecha, la sede, la modalidad y los cupos. Los adornos de un
   bloque (líneas, iconos, el borde de la tarjeta) se mueven con él. El fondo no es un bloque: no se
   mueve, pero su color se puede cambiar.
 - **Maquetación**: dónde va cada bloque, de qué tamaño, con qué color y con qué letra y tamaño de
@@ -340,8 +341,10 @@ un texto gris claro sobre fondo crema muestra el aviso de contraste.
   siguen siendo los de FR-029 de la 003. Ningún bloque se borra desde el lienzo; un campo opcional
   se quita corrigiendo el texto.
 - **FR-118**: Una versión nueva que nace de un cambio de texto (Texto, lienzo o chat) MUST copiar la
-  maquetación de su base en los tres formatos. Las versiones de una generación, las que nacen de
-  cambiar de diseño (FR-108) y las anteriores a esta spec MUST usar la maquetación de su diseño.
+  maquetación de su base en los tres formatos, en la misma operación que la crea: una versión nueva
+  nunca queda sin la maquetación de su base, aunque se cierre la pestaña o falle la red. Las
+  versiones de una generación, las que nacen de cambiar de diseño (FR-108) y las anteriores a esta
+  spec MUST usar la maquetación de su diseño.
 - **FR-119**: Si cambian los datos que pinta un bloque (días, quien da la sesión, FR-039), el bloque
   MUST conservar su sitio y su tamaño, y avisar si su texto ya no cabe.
 
@@ -407,8 +410,8 @@ un texto gris claro sobre fondo crema muestra el aviso de contraste.
   versión.
 - **SC-105**: Todo lo que se hace con el ratón en el lienzo (seleccionar, mover, cambiar el tamaño,
   restablecer, deshacer) se puede hacer también solo con el teclado.
-- **SC-106**: Al arrastrar o cambiar el tamaño de un bloque, el lienzo lo sigue sin retraso
-  perceptible, y el guardado no interrumpe a quien edita.
+- **SC-106**: Al arrastrar o cambiar el tamaño de un bloque, el lienzo lo sigue a 50 imágenes por
+  segundo o más en el formato historia, en 1366 × 768, y el guardado no interrumpe a quien edita.
 - **SC-107**: El 100 % de los bloques que quedan fuera del lienzo, tapan otro o caen en las franjas
   de la historia muestran su aviso, y ningún aviso de maquetación impide descargar.
 - **SC-108**: El 100 % de los guardados y restablecimientos de maquetación aparecen en la auditoría

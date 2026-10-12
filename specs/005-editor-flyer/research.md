@@ -176,8 +176,9 @@ mismo `viewBox`, puesto encima del flyer. **No hace falta ninguna dependencia nu
 - **El cuerpo** lleva `idPeticion`, `revision`, `bloques`, `fondo` y `actor`. `revision` es la que la
   consola vio: `0` si la fila todavía no existe. Ver [el contrato](contracts/maquetacion-api.yaml).
 - **Cuándo guarda la consola**: a los **1,5 s** del último cambio, y siempre antes de cambiar de
-  versión, de formato o de pestaña del navegador. Si quedan cambios sin guardar, salir de la
-  pantalla pregunta (`canDeactivate` y `beforeunload`). El estado se ve en la barra: «Guardado»,
+  versión, de formato o de pestaña del navegador. Al salir de la pantalla intenta guardar primero,
+  y solo pregunta si ese guardado falla (`canDeactivate`); al cerrar la pestaña con cambios sin
+  guardar avisa el navegador (`beforeunload`). El estado se ve en la barra: «Guardado»,
   «Guardando…» o «Sin guardar» (FR-113).
 - **Concurrencia optimista**, nueva en el proyecto: una columna `revision` que sube de uno en uno,
   con `@Version` de JPA para la carrera entre dos peticiones.
@@ -185,6 +186,14 @@ mismo `viewBox`, puesto encima del flyer. **No hace falta ninguna dependencia nu
     y quién la guardó, y no guarda nada.
   - La consola ofrece entonces «Cargar la suya» o «Quedarme con la mía». Lo segundo vuelve a enviar
     con la revisión nueva y pisa la otra, como dice el caso borde de la spec.
+  - **Dos primeros guardados a la vez** (dos pestañas, las dos con revisión 0): el segundo choca con
+    `UNIQUE (version_id, formato)`. Ese error de duplicado se responde igual que el choque de
+    revisiones: 409 con la maquetación vigente.
+- **La copia de FR-118 la hace el servidor**, en la misma transacción que crea la versión nueva
+  (`CorreccionFlyer` para la pestaña Texto y el texto en el lienzo, y `ChatFlyer` para el chat): copia
+  las filas de la base, con `revision` 1 y sin las marcas de descarga. La auditoría de la corrección o
+  del chat lo dice («maquetación copiada de vN»); no hay otra fila `FLYER_MAQUETACION`. Así una versión
+  nueva nunca queda sin maquetación por una pestaña cerrada o un fallo de red.
 - **Idempotencia**: el `idPeticion` va en `auditoria.clave`, como hace `DescargasFlyer.java:86`.
   - Si se repite un `idPeticion` ya guardado, la ruta devuelve la maquetación actual sin volver a
     guardar ni a auditar.

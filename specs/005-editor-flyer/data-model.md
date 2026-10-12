@@ -90,8 +90,9 @@ Un bloque sin ningún campo no se guarda, porque es lo mismo que no tenerlo. El 
 
 - **Campaña archivada**: ningún guardado se acepta (409, FR-127).
 - **Versión nueva**:
-  - si nace del texto (corrección a mano, texto en el lienzo o chat), la consola copia las tres
-    filas de su base con un guardado por formato, con `revision` 0 en la versión nueva (FR-118);
+  - si nace del texto (corrección a mano, texto en el lienzo o chat), **el servidor** copia las
+    filas de su base en la misma transacción que la crea, con `revision` 1 y sin las marcas de
+    descarga (FR-118, research R4);
   - si nace de una generación o de otro diseño, no tiene filas.
 
 ## flyer_version: sin cambios en la base

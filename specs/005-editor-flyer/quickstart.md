@@ -37,10 +37,13 @@ Lo que deben cubrir:
 
 | Suite | Qué comprueba |
 |---|---|
-| `FlyerMaquetacionIT` | Guardar, repetir el `idPeticion`, la misma huella sin rastro, el 409 por revisión y por campaña archivada, el 404 de otra campaña, los 422 de los límites, `FLYER_MAQUETACION` con los bloques cambiados, y que `flyer_version` no cambia |
+| `FlyerMaquetacionIT` | Guardar, repetir el `idPeticion`, la misma huella sin rastro, el 409 por revisión, por dos primeros guardados a la vez y por campaña archivada, el 404 de otra campaña, los 422 de los límites, `FLYER_MAQUETACION` con los bloques cambiados, y que `flyer_version` no cambia |
 | `DisenoFlyerIT` | La versión nueva con el mismo contenido en otro diseño, el 422 del mismo diseño, la versión en uso, los hallazgos y `FLYER_DISENO` |
 | `DescargasFlyerIT` | La descarga marca `descargada_revision`, y `maquetacionCambiada` aparece tras un guardado posterior |
-| `maquetacion.spec.ts` | Sin maquetación, el SVG es idéntico al de la 003. Con ella, cada bloque va en su `<g data-bloque>` con su transformación, colores y letra, y el PNG usa el mismo SVG |
+| `maquetacion.spec.ts` | Los tipos, los ids de bloque, las letras (R10) y `estiloDe()` |
+| `plantilla-congelada.spec.ts` | Sin maquetación, el SVG de los 4 diseños y los 3 formatos es idéntico al de la 003 |
+| `maquetacion-plantilla.spec.ts` | Con maquetación, cada bloque va en su `<g data-bloque>` con su transformación, colores y letra; si cambian los días o el ponente, el bloque conserva su sitio (FR-119) |
+| `exportar-png.spec.ts` | El PNG usa el mismo SVG que el lienzo con maquetación |
 | `avisos-maquetacion.spec.ts` | Los seis avisos de research R6, cada uno con su caso límite |
 | `lienzo-flyer.spec.ts` | Arrastrar con eventos de puntero, el imán, el teclado, deshacer y rehacer, y el guardado a los 1,5 s |
 | Flujos e2e 07 y 08 | Actualizados a la pantalla nueva. Uno nuevo, `09-flyer-editor.yaml`, mueve un bloque y descarga |

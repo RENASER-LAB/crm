@@ -131,7 +131,8 @@ src/main/java/com/renaser/crm/renaser_crm/
 │   ├── aplicacion/
 │   │   ├── MaquetacionesFlyer.java            # nueva: guardar, revisión, huella, bloques cambiados y auditoría
 │   │   ├── AjustesDeBloque.java               # nueva: validación del JSON (claves, rangos, colores, 16 KB)
-│   │   ├── CorreccionFlyer.java               # + otroDiseno(...) y el actor del cuerpo
+│   │   ├── CorreccionFlyer.java               # + otroDiseno(...), el actor del cuerpo y la copia de la maquetación (FR-118)
+│   │   ├── ChatFlyer.java                     # + la copia de la maquetación de la base (FR-118)
 │   │   ├── DescargasFlyer.java                # + marca descargada_en y descargada_revision
 │   │   └── ConsultaFlyer.java                 # + maquetaciones y maquetacionCambiada en las vistas
 │   └── (infraestructura/ no cambia)
@@ -151,6 +152,9 @@ src/test/java/com/renaser/crm/renaser_crm/
 
 crm-ui/src/app/features/campanas/flyer/
 ├── maquetacion.ts            # nuevo: tipos, ids de bloque, letras (R10) y estiloDe()
+├── plantilla-congelada.spec.ts      # nuevo (T002): el SVG de hoy, congelado
+├── __congelados__/                  # nuevo (T002): los 12 SVG de referencia (4 diseños × 3 formatos)
+├── maquetacion-plantilla.spec.ts    # nuevo (T021–T024): los diseños con maquetación
 ├── avisos-maquetacion.ts     # nuevo: los seis avisos (R6), función pura
 ├── plantilla.ts, diseno-dorado.ts, diseno-claro.ts, diseno-retrato.ts, svg-flyer.ts
 │                             # + parámetro opcional maquetacion, <g data-bloque> y cajas (R2)
