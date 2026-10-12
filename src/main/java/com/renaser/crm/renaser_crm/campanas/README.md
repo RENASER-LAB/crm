@@ -114,7 +114,7 @@ La pieza de Instagram de cada campaña (`specs/003-flyers-de-campana/`). La IA e
 el CRM pone las fechas, horas y sedes de los días de la campaña. La consola compone el flyer en
 SVG y lo baja como PNG. Vive en `flyer/` (`dominio/`, `aplicacion/` e `infraestructura/`) y sus
 rutas en `web/FlyerAdminController`, bajo `/api/admin/campanas/{id}/flyer` (`contracts/flyers-api.yaml`
-en la spec, fusionado en `contracts/openapi-crm.yaml`). Tablas: V20, V21 y V22.
+en la spec, fusionado en `contracts/openapi-crm.yaml`). Tablas: V21, V22 y V23.
 
 ```
 Campaña → Flyer (uno) → Versión (v1, v2…; IA, a mano o del chat) → vista previa y PNG en la consola

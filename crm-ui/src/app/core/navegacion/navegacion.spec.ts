@@ -22,13 +22,13 @@ describe('navegación agrupada', () => {
     expect(porSeccion['campana']).toEqual(['/eventos', '/bot', '/plantillas']);
     expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/asistentes', '/oportunidades']);
     expect(porSeccion['puerta']).toEqual(['/escaner']);
-    expect(porSeccion['resultados']).toEqual(['/kpis', '/metricas']);
+    expect(porSeccion['resultados']).toEqual(['/kpis', '/metricas', '/redes']);
     expect(AJUSTES.ruta).toBe('/ajustes');
     // Las etiquetas que buscan los flujos de Maestro no cambian.
     expect(TODOS.map((i) => i.etiqueta)).toEqual(expect.arrayContaining(['Eventos', 'Plantillas']));
 
     const rutas = TODOS.map((i) => i.ruta);
-    for (const r of ['/eventos', '/asistentes', '/conversaciones', '/interesados', '/bot', '/metricas', '/kpis', '/escaner', '/ajustes']) {
+    for (const r of ['/eventos', '/asistentes', '/conversaciones', '/interesados', '/bot', '/metricas', '/kpis', '/redes', '/escaner', '/ajustes']) {
       expect(rutas).toContain(r);
     }
     expect(new Set(rutas).size).toBe(rutas.length);
@@ -38,7 +38,6 @@ describe('navegación agrupada', () => {
     expect(PROXIMAMENTE.map((i) => i.etiqueta)).toEqual([
       'Llamadas',
       'Tickets',
-      'Redes sociales',
       'Gestión de equipo',
       'Base de conocimiento',
     ]);

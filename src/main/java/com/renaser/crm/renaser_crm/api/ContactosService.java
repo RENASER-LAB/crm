@@ -492,6 +492,7 @@ public class ContactosService {
             case "MENU" -> "Tocó el evento en el menú";
             case "INSCRIPCION_A_MEDIAS" -> "Empezó a inscribirse";
             case "CONSULTA" -> "Escribió";
+            case "REDES" -> "Llegó desde redes";
             default -> origen;
         };
     }

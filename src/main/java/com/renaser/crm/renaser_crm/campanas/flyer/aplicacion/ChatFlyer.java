@@ -47,7 +47,7 @@ import tools.jackson.databind.ObjectMapper;
  *   porque pudo gastar (FR-031). Un {@code CAMBIO} que no cumple FR-002 cuenta como sin respuesta.</li>
  *   <li>En <b>una sola transacción</b> guarda el mensaje de la persona; la versión, si hubo cambio,
  *   con origen IA, {@code desde_chat}, el ángulo y el diseño de la base, el {@code idPeticion} del
- *   mensaje y sin versión base (V20 la reserva a las de persona: la base queda en el mensaje); su
+ *   mensaje y sin versión base (V21 la reserva a las de persona: la base queda en el mensaje); su
  *   revisión con {@link RevisionFlyer}; la respuesta del agente con la versión creada; el uso y la
  *   auditoría {@code FLYER_CHAT}.</li>
  *   <li>Si la base estaba en uso y la versión nueva sale sin hallazgos, la reemplaza en uso (FR-040,

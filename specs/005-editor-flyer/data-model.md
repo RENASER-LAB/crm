@@ -4,17 +4,17 @@
 
 ## Qué cambia en la base
 
-**Migración V23**, solo aditiva y aplicada después de un respaldo:
+**Migración V24**, solo aditiva y aplicada después de un respaldo:
 - una tabla nueva, `flyer_maquetacion`;
 - dos acciones nuevas de auditoría, que solo existen en código (`Acciones.java`);
-- ninguna columna de `flyer_version` ni de `flyer` cambia, ni ninguna restricción de V20, V21 y V22.
+- ninguna columna de `flyer_version` ni de `flyer` cambia, ni ninguna restricción de V21, V22 y V23.
 
 Como en las migraciones anteriores, el JSON va en `text` para que las pruebas sobre H2 sigan
 funcionando, y el id es un UUIDv7 (`shared/Uuid7`).
 
 ```text
 campana (existe) 1 ──── 0..* flyer_version (existe; inmutable salvo la valoración)
-flyer_version     1 ──── 0..3 flyer_maquetacion   (V23; una por formato)
+flyer_version     1 ──── 0..3 flyer_maquetacion   (V24; una por formato)
 ```
 
 Hay que añadir `flyer_maquetacion` a `PruebaDeIntegracion.TABLAS`, delante de `flyer_version`.

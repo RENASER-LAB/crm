@@ -17,7 +17,7 @@ entrega por partes, una por historia:
 - **Historias 4 y 5.** Escribir el texto sobre el propio flyer, y colores y letras libres.
 
 **Enfoque técnico**:
-- **Dónde se guarda.** La maquetación va en una tabla nueva, `flyer_maquetacion` (V23, solo
+- **Dónde se guarda.** La maquetación va en una tabla nueva, `flyer_maquetacion` (V24, solo
   aditiva), con una fila por versión y formato que guarda solo lo cambiado respecto del diseño
   (research R1). El contenido de `flyer_version` no cambia, así que FR-012 enmendado se cumple sin
   tocar la 003.
@@ -43,7 +43,7 @@ entrega por partes, una por historia:
 - Las letras son las de `@fontsource` que ya carga `angular.json`.
 
 **Storage**:
-- PostgreSQL con Flyway: la V23 añade `flyer_maquetacion`.
+- PostgreSQL con Flyway: la V24 añade `flyer_maquetacion`.
 - El JSON va en `text`, por las pruebas sobre H2.
 
 **Testing**:
@@ -65,7 +65,7 @@ escritorio de 1024 px o más.
 - ninguna de las 143 pruebas de la plantilla de la 003 puede cambiar de resultado;
 - el PNG sale idéntico al lienzo (SC-103);
 - `flyer_version` no se actualiza;
-- V23 solo se aplica después de un respaldo;
+- V24 solo se aplica después de un respaldo;
 - en 1366 × 768 no se desplaza la página (SC-102);
 - no se despliega el día de un evento.
 
@@ -88,7 +88,7 @@ Se comprueba contra la constitución 1.0.1.
 | **III. Cero datos personales en el QR** | El flyer no lleva QR (FR-029 de la 003, FR-117) | Igual: la maquetación no añade elementos |
 | **IV. La puerta funciona sin internet** | No aplica | Igual |
 | **V. El CRM es la fuente de verdad** | ✅ Las fechas, horas y sedes siguen saliendo de la campaña. La maquetación no las escribe (FR-117 y FR-121) | ✅ Mover un dato puede ocultarlo, pero nunca enseña uno que la campaña no respalde. «Fuera del lienzo» lo avisa (R6) |
-| **VI. No romper producción** | ⚠️ V23 exige un respaldo previo | ✅ V23 es aditiva, la API solo crece y no hay puertos externos nuevos. El respaldo queda como tarea previa obligatoria |
+| **VI. No romper producción** | ⚠️ V24 exige un respaldo previo | ✅ V24 es aditiva, la API solo crece y no hay puertos externos nuevos. El respaldo queda como tarea previa obligatoria |
 | **VII. La IA propone, una persona decide** | ⚠️ Los avisos de maquetación no bloquean la descarga | ✅ No es una violación (R6): ningún agente los produce, los hallazgos de la 003 siguen bloqueando igual, la maquetación no cambia el texto, y que los avisos no bloqueen lo decidió el dueño (entrevista del 07/10). En Diseños no se llama a la IA |
 | **Stack** | ✅ Sin dependencias ni proveedores nuevos | ✅ Igual (R3 y R10) |
 | **UUIDv7, OpenAPI, auditoría y español** | ✅ | ✅ `flyer_maquetacion.id` es UUIDv7. Las dos rutas y el campo `actor` se fusionan en `contracts/openapi-crm.yaml` en la misma tarea que los crea. Hay dos acciones nuevas, `FLYER_MAQUETACION` y `FLYER_DISENO`, ambas idempotentes por `idPeticion` |
@@ -97,7 +97,7 @@ Se comprueba contra la constitución 1.0.1.
 
 **Resultado**: pasa, sin violaciones. Para implementar quedan dos condiciones:
 
-1. **Hacer un respaldo de la base antes de desplegar V23**, como con V20 a V22.
+1. **Hacer un respaldo de la base antes de desplegar V24**, como con V21 a V23.
 2. **Fusionar antes la 003** (RENASER-LAB/crm#1), porque la 005 parte de su rama y enmienda su FR-012.
 
 La concurrencia optimista es nueva en el proyecto (R4), pero no contradice ninguna regla.
@@ -111,7 +111,7 @@ specs/005-editor-flyer/
 ├── spec.md                        # Especificación (/speckit-specify), con la entrevista del 07/10
 ├── plan.md                        # Este archivo
 ├── research.md                    # Fase 0: 10 decisiones (R1–R10)
-├── data-model.md                  # Fase 1: V23, flyer_maquetacion y su JSON
+├── data-model.md                  # Fase 1: V24, flyer_maquetacion y su JSON
 ├── quickstart.md                  # Fase 1: validación de punta a punta
 ├── contracts/
 │   └── maquetacion-api.yaml       # 2 rutas nuevas y actor en /versiones/manual → contracts/openapi-crm.yaml
@@ -138,14 +138,14 @@ src/main/java/com/renaser/crm/renaser_crm/
 ├── campanas/web/FlyerAdminController.java     # + PUT …/maquetaciones/{formato} y POST …/diseno
 └── shared/audit/Acciones.java                 # + FLYER_MAQUETACION y FLYER_DISENO
 
-src/main/resources/db/migration/V23__flyer_maquetacion.sql   # solo aditiva
+src/main/resources/db/migration/V24__flyer_maquetacion.sql   # solo aditiva
 
 src/test/java/com/renaser/crm/renaser_crm/
 ├── PruebaDeIntegracion.java                   # + flyer_maquetacion en TABLAS
 └── campanas/flyer/
     ├── FlyerMaquetacionIT.java                # nueva
     ├── DisenoFlyerIT.java                     # nueva
-    ├── MigracionMaquetacionIT.java            # nueva: V23 aditiva y sus CHECK
+    ├── MigracionMaquetacionIT.java            # nueva: V24 aditiva y sus CHECK
     ├── AjustesDeBloqueTest.java               # nueva
     └── DescargasFlyerIT.java, FlyerAdminIT.java   # se amplían
 

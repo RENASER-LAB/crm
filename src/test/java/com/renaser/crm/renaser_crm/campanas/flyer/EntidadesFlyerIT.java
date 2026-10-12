@@ -29,7 +29,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Las entidades del flyer (specs/003, T008–T011 y T055) contra V20 y V21 reales, en H2: se guardan
+ * Las entidades del flyer (specs/003, T008–T011 y T055) contra V21 y V22 reales, en H2: se guardan
  * y se leen con sus reglas, y el contenido de una versión no se puede sobrescribir.
  */
 class EntidadesFlyerIT extends PruebaDeIntegracion {
@@ -171,7 +171,7 @@ class EntidadesFlyerIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("V21: la versión guarda su diseño y si salió del chat; el flyer, el rol, los cupos y la modalidad")
+    @DisplayName("V22: la versión guarda su diseño y si salió del chat; el flyer, el rol, los cupos y la modalidad")
     void disenoYDetalles() {
         VersionFlyer dorada = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, versiones.siguienteNumero(campana),
                 VersionFlyer.Angulo.RECUPERA, VersionFlyer.Diseno.DORADO, "{}", null, false, null, UUID.randomUUID(), ahora));
@@ -197,7 +197,7 @@ class EntidadesFlyerIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("V21: la conversación pone cada respuesta tras su pregunta aunque tengan la misma hora; la petición encuentra el mensaje")
+    @DisplayName("V22: la conversación pone cada respuesta tras su pregunta aunque tengan la misma hora; la petición encuentra el mensaje")
     void conversacion() {
         VersionFlyer base = nuevaVersion("{}");
         VersionFlyer nueva = nuevaVersion("{\"titular\":\"corto\"}");

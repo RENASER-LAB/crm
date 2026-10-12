@@ -13,7 +13,7 @@ Esta guía es para validar, no para implementar. Las rutas están en
    - la consola en el puerto 4200;
    - Postgres en el 5434.
 2. **Haz un respaldo de la base local** antes de correr pruebas con `@PostgresDisponible`, porque
-   las ITs la vacían. En producción, V23 solo se aplica después del respaldo (Constitución VI).
+   las ITs la vacían. En producción, V24 solo se aplica después del respaldo (Constitución VI).
 3. Ten una campaña con al menos un día con fecha, hora y sede, y un flyer generado: cuatro
    versiones, la v1 en uso.
 

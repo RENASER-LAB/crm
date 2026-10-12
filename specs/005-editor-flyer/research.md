@@ -33,7 +33,7 @@ Lo que el código de hoy obliga a tener en cuenta:
 
 ## R1. La maquetación: una fila por versión y formato, con solo lo cambiado
 
-**Decision**: una tabla nueva, `flyer_maquetacion`, en la migración **V23**, solo aditiva. Tiene una
+**Decision**: una tabla nueva, `flyer_maquetacion`, en la migración **V24**, solo aditiva. Tiene una
 fila por versión y formato (`UNIQUE (version_id, formato)`), con los **ajustes respecto del diseño**
 en JSON (`text`, como el resto de JSON del módulo, por H2). No se toca ninguna columna de
 `flyer_version`.
@@ -284,7 +284,7 @@ con `idPeticion`, `diseno` y `actor`.
 - Reutiliza `CorreccionFlyer.guardar` (`CorreccionFlyer.java:127`) con un diseño explícito.
   `VersionFlyer.aMano(..., Diseno diseno, ...)` ya existe (`VersionFlyer.java:190`).
 - Copia de la base el contenido, la dirección de foto, el ángulo y `titularSobra`. El origen es
-  `PERSONA` y la base, la versión abierta, que cumple `ck_flyer_version_base` de V20.
+  `PERSONA` y la base, la versión abierta, que cumple `ck_flyer_version_base` de V21.
 - Pasa la misma revisión y crea los mismos hallazgos.
 - Sigue la regla de la versión en uso de la corrección a mano (`:145-153`): si la base estaba en uso
   y la nueva no tiene hallazgos, pasa a estar en uso.
@@ -335,7 +335,7 @@ dentro de las pestañas:
    tarea. En esa misma tarea se actualizan `panel-flyer.spec.ts` y los flujos e2e 07 y 08, que
    buscan textos y ids de la página larga (`t-version`, «Las de esta generación», «Pedir cambios al
    agente»). Las pruebas de las piezas que se reutilizan no cambian.
-2. **Historia 3: mover y cambiar el tamaño.** Llegan V23, la ruta de la maquetación, la plantilla
+2. **Historia 3: mover y cambiar el tamaño.** Llegan V24, la ruta de la maquetación, la plantilla
    con la maquetación (R2), la capa de edición (R3) y los avisos (R6).
 3. **Historias 4 y 5: el texto en el lienzo, y los colores y las letras.**
 

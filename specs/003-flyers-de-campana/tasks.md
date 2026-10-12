@@ -1389,7 +1389,9 @@ sección 8 de [quickstart.md](quickstart.md).
 
     La introducción la enlaza, y «Qué NO hace» gana dos puntos: el flyer no se publica, y la IA no escribe los datos.
   - **La bitácora de agent-service** ya tiene sus entradas del 06/10 (el redactor, T021–T023) y del 07/10 (el chat, T063).
-- [ ] T048 [P] Enmienda PATCH de `.specify/memory/constitution.md`, en un PR aparte: Java 25 en vez de 21, y el reparto del equipo del 01/10 (R13).
+- [X] T048 [P] Enmienda PATCH de `.specify/memory/constitution.md`, en un PR aparte: Java 25 en vez de 21, y el reparto del equipo del 01/10 (R13).
+
+  **Hecho el 12/10.** Fusionada en `main` con el PR #2 (constitución 1.0.1). No despliega: solo cambia un `.md`.
 - [X] T049 Correr `./mvnw verify`, `npm --prefix crm-ui test` y `cd agent-service && uv run pytest`: los tres en verde.
 
   **Hecho el 07/10**, sobre `e0c0dd3` más la documentación de T047. Los tres en verde:
@@ -1473,6 +1475,7 @@ sección 8 de [quickstart.md](quickstart.md).
   - **Resultado:** 18 cambios y 2 respuestas razonables. Los 18 cumplen FR-002 y FR-029, y a ojo conservan el ángulo; el diseño lo copia el CRM.
   - **«Aplica lo pedido»**, con el juicio provisional del agente: 14 de 18 (78 %), con 2 a medias y 2 no. **Queda por debajo del 80 % hasta que lo juzgue el dueño**, como pide SC-012.
   - **Problemas:** la respuesta a veces dice más de lo que cambió, y los pedidos de tono se quedan cortos. Su backlog está en la bitácora del 07/10 (tarde).
+  - **Juicio del dueño (12/10):** sale así. Acepta el 78 % aunque quede por debajo del 80 % de SC-012, porque los fallos son de tono y no de contenido: los 18 cumplen FR-002 y FR-029. Las dos mejoras pasan al backlog de `corregir_flyer`: que la respuesta cuente solo los campos que cambiaron de verdad y que los pedidos de tono puedan tocar más de una frase.
 
 ---
 
@@ -1480,14 +1483,24 @@ sección 8 de [quickstart.md](quickstart.md).
 
 **Purpose**: las dos condiciones del Constitution Check, y comprobar que llegó bien.
 
-- [ ] T051 **Respaldo de la base antes de V20, V21 y V22**, la primera tarea de despliegue y condición del Constitution Check. Es el procedimiento de `docs/PENDIENTES-campanas-fechas-plantillas.md`. Entrar por SSM, porque el SSH no responde: `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`. Después: `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos` y `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v20-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`. Comprobar que el archivo existe y no está vacío. `deploy/respaldo.sh` no sirve todavía, porque necesita `CUBO_RESPALDO` y el cron a S3 sigue pendiente (punto 0.2 de `docs/20-plan-mejora-crm-y-landings.md`). **Sin este respaldo no se fusiona.**
-- [ ] T052 Abrir el PR de `003-flyers-de-campana` con la revisión de Kuchao para todo lo que toca `agent-service/`, la otra condición del Constitution Check. No fusionar el día de un evento: el despliegue a `main` es automático.
-- [ ] T053 Tras el despliegue:
-  - `select max(version::int) from crm.flyway_schema_history` tiene que dar 22 (V20, V21 y V22);
+- [X] T051 **Respaldo de la base antes de V20, V21 y V22**, la primera tarea de despliegue y condición del Constitution Check. Es el procedimiento de `docs/PENDIENTES-campanas-fechas-plantillas.md`. Entrar por SSM, porque el SSH no responde: `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`. Después: `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos` y `docker compose exec -T db pg_dump -U renaser renaser | gzip > respaldos/antes-de-v20-$(date -u +%Y%m%dT%H%M%SZ).sql.gz`. Comprobar que el archivo existe y no está vacío. `deploy/respaldo.sh` no sirve todavía, porque necesita `CUBO_RESPALDO` y el cron a S3 sigue pendiente (punto 0.2 de `docs/20-plan-mejora-crm-y-landings.md`). **Sin este respaldo no se fusiona.**
+
+  **Hecho el 12/10** por el dueño, por SSM: `respaldos/antes-de-v21-v23-flyers-20261012T144642Z.sql.gz` (256 927 bytes). Producción estaba en Flyway 20 (Redes sociales); las del flyer son ahora V21, V22 y V23.
+- [X] T052 Abrir el PR de `003-flyers-de-campana` con la revisión de Kuchao para todo lo que toca `agent-service/`, la otra condición del Constitution Check. No fusionar el día de un evento: el despliegue a `main` es automático.
+
+  **Hecho el 12/10.** PR #1 revisado por Kuchao (`ricardoIsmael`), que lo fusionó él mismo en `main` (squash, 17e9496) a las 14:44 UTC. La aprobación se dio fuera de GitHub: el PR no tiene ninguna revisión registrada. Sin evento esa semana. El respaldo de T051 (14:46) es anterior a la actualización de la instancia (14:48), así que vale.
+- [X] T053 Tras el despliegue:
+  - `select max(version::int) from crm.flyway_schema_history` tiene que dar 23: V20 es la de Redes sociales (006), que entró antes en main, y las del flyer pasaron a V21, V22 y V23 (10/10);
   - `RENASER_FLYERS_FONDOS_IA` sigue en `false` y `RENASER_FLYERS_FONDOS_API_KEY` sigue sin poner, mientras el dueño no decida otra cosa;
   - `GET /api/admin/campanas/{id}/flyer` sin clave da 401;
   - el agente desplegado responde `POST /agent/redactar-flyer`: el flujo `desplegar.yml` lo actualiza en el mismo despliegue (análisis del 07/10).
 
+
+  **Hecho el 12/10.** Despliegue `desplegar` 38265076832 correcto; comprobado por SSM y desde fuera, solo leyendo:
+  - Flyway: V20 (redes), V21, V22 y V23, las cuatro con éxito;
+  - `RENASER_AGENTE_MODO=http`; `RENASER_FLYERS_FONDOS_IA` sin poner (vale `false` por defecto) y ninguna `RENASER_FLYERS_FONDOS_API_KEY`;
+  - sin clave, `GET /api/admin/campanas/{id}/flyer` da 401; `/actuator/health` da 200 con la base `UP`;
+  - el agente desplegado (`renaser-agent:17e9496c2776`, sano) publica `/agent/redactar-flyer` y `/agent/corregir-flyer`.
 ---
 
 ## Dependencies & Execution Order

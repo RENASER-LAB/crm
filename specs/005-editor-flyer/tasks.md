@@ -56,11 +56,11 @@ como la revisión del PR o una ventana de despliegue sin evento. Están calculad
 | 1. Setup | T001 | Registrar cuántas pruebas pasan hoy, para comparar | 0,5 h |
 | 2. Foundational | T002 | Congelar el SVG de hoy de los 4 diseños y los 3 formatos, para detectar cualquier cambio | 1 h |
 | 3. Historias 1 y 2 | T003–T013 | La pantalla de una sola vista, las pestañas y «otro diseño». **Primera entrega** | 18 h |
-| 4. Historia 3 | T014–T031 | V23, guardar la maquetación, la plantilla con bloques, avisos, la capa de edición y el guardado automático | 38 h |
+| 4. Historia 3 | T014–T031 | V24, guardar la maquetación, la plantilla con bloques, avisos, la capa de edición y el guardado automático | 38 h |
 | 5. Historia 4 | T032 | Escribir el texto sobre el flyer | 4 h |
 | 6. Historia 5 | T033–T034 | Colores, letras y fondo, y la revisión visual | 5 h |
 | 7. Polish | T035–T038 | Accesibilidad y teclado, documentación, todas las pruebas y el recorrido de `quickstart.md` | 5 h |
-| 8. Despliegue | T039–T041 | Respaldo antes de V23, PR y comprobación tras desplegar | 1,5 h |
+| 8. Despliegue | T039–T041 | Respaldo antes de V24, PR y comprobación tras desplegar | 1,5 h |
 
 **Total: unas 73 h**, entre 11 y 12 jornadas de 6 a 7 horas útiles. La primera entrega llega hacia la
 hora 20.
@@ -278,7 +278,7 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
 
 ### Backend
 
-- [ ] T014 [US3] **Migración `src/main/resources/db/migration/V23__flyer_maquetacion.sql`**, solo
+- [ ] T014 [US3] **Migración `src/main/resources/db/migration/V24__flyer_maquetacion.sql`**, solo
   aditiva ([data-model.md](data-model.md)). Crea la tabla `crm.flyer_maquetacion`:
   - **Columnas**: `id uuid PK`, `campana_id uuid NOT NULL`, `version_id uuid NOT NULL`,
     `formato text NOT NULL`, `bloques text NOT NULL DEFAULT '{}'`, `fondo text NULL`,
@@ -291,7 +291,7 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     `UNIQUE (version_id, formato)`, `CHECK (revision >= 0)`,
     `CHECK (descargada_revision IS NULL OR descargada_revision <= revision)` y
     `CHECK (char_length(actualizado_por) <= 60)`.
-  - **No toca** ninguna tabla ni restricción de V20 a V22.
+  - **No toca** ninguna tabla ni restricción de V21 a V23.
   - **Pruebas**: añadir `flyer_maquetacion` a `T/PruebaDeIntegracion.java` (`TABLAS`, delante de
     `flyer_version`), y crear `T/campanas/flyer/MigracionMaquetacionIT.java` con los CHECK, el UNIQUE,
     la FK con otra campaña y que `flyer_version` no cambió.
@@ -588,7 +588,7 @@ contraste.
   y los anuncios se entienden. Se corrige lo que falte y se anota aquí.
 - [ ] T036 [P] **Documentación**:
   - la sección «Flyer» de `src/main/java/com/renaser/crm/renaser_crm/campanas/README.md`: la pantalla
-    nueva, la maquetación, las dos rutas y V23;
+    nueva, la maquetación, las dos rutas y V24;
   - una nota en FR-012, FR-024, FR-033 y FR-038 de `specs/003-flyers-de-campana/spec.md` que lleve a
     FR-124 a FR-128 de esta spec;
   - `M/README.md` con el flujo 09.
@@ -604,7 +604,7 @@ contraste.
 
 **Purpose**: las dos condiciones del Constitution Check, y comprobar que llegó bien.
 
-- [ ] T039 **Respaldo de la base antes de V23. Solo lo hace el dueño, y solo con su palabra.** Es el
+- [ ] T039 **Respaldo de la base antes de V24. Solo lo hace el dueño, y solo con su palabra.** Es el
   mismo procedimiento de T051 de la 003:
   - entrar por SSM con `aws ssm start-session --profile prod --target i-07b52f26e9f7fc4cb`;
   - ejecutar `sudo -i; cd /home/ec2-user/renaser && mkdir -p respaldos`;
@@ -615,12 +615,12 @@ contraste.
 - [ ] T040 **El PR de `005-editor-flyer`**, después de que la 003 (RENASER-LAB/crm#1) esté en `main`:
   1. traer `main` a la rama;
   2. correr de nuevo T037;
-  3. abrir el PR con la descripción de los cambios y de V23.
+  3. abrir el PR con la descripción de los cambios y de V24.
 
   No toca `agent-service/`, así que no necesita la revisión de Kuchao. No se fusiona el día de un
   evento.
 - [ ] T041 **Tras el despliegue**:
-  - `select max(version::int) from crm.flyway_schema_history` tiene que dar 23;
+  - `select max(version::int) from crm.flyway_schema_history` tiene que dar 24;
   - `PUT …/maquetaciones/VERTICAL` sin clave da 401;
   - en producción, abrir un flyer, mover un bloque, recargar y comprobar que sigue en su sitio;
   - restablecer ese formato al terminar.
@@ -684,7 +684,7 @@ Task: "T008 pestanas-flyer.ts con su spec"
 ## Parallel Example: fase 4
 
 ```bash
-Task: "T014 V23 con MigracionMaquetacionIT"
+Task: "T014 V24 con MigracionMaquetacionIT"
 Task: "T015 AjustesDeBloque con su prueba"
 Task: "T020 maquetacion.ts con su spec"
 # y, tras T021:
@@ -725,5 +725,5 @@ commit. El commit y el push los hace el dueño.
 
 - Una tarea marcada [P] toca otro archivo y no depende de nada pendiente.
 - Commits en Conventional Commits y **sin líneas de atribución**, como manda la constitución.
-- V23 no se edita después de aplicarla en el backend local, porque devtools la aplica al reiniciar.
+- V24 no se edita después de aplicarla en el backend local, porque devtools la aplica al reiniciar.
 - Nada de esto se despliega el día de un evento.
