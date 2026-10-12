@@ -54,6 +54,11 @@ interface Entrada {
   fallo: boolean;
   /** La de la otra persona, tras un 409 por revisión. */
   conflicto: Maquetacion | null;
+  /**
+   * El gesto del último cambio (T033): otro cambio del mismo gesto (un color mientras se elige en el
+   * cuadro) pisa ese paso en vez de apilar otro. Nulo tras deshacer, rehacer o cualquier otro cambio.
+   */
+  grupo?: string | null;
 }
 
 /** Lo que no se pinta: a dónde se guarda, el temporizador y el envío en curso. */
@@ -102,7 +107,8 @@ function estadoDe(e: Entrada | undefined): EstadoGuardado {
  * - **Por versión y formato** guarda la maquetación que se ve, la revisión que el servidor dio y su
  *   pila de deshacer y rehacer (hasta 50 pasos, en memoria: al recargar empieza vacía). Un formato
  *   no toca los otros dos (FR-112).
- * - **Cada cambio** es un paso, y se guarda solo a los 1,5 s del último con
+ * - **Cada cambio** es un paso (los seguidos de un mismo gesto con `grupo`, uno solo: T033), y se
+ *   guarda solo a los 1,5 s del último con
  *   `FlyerService.guardarMaquetacion`. `vaciar()` guarda ya lo pendiente; `abrir` lo hace al cambiar
  *   de versión o de formato, y la pantalla también cuando la pestaña del navegador se oculta.
  * - **Reintentar** repite el mismo `idPeticion` mientras no haya otro cambio, así el servidor no deja
@@ -243,7 +249,13 @@ export class EditorMaquetacion {
           conflicto: null,
         };
       } else if (revision > e.revision && estadoDe(e) === 'GUARDADO') {
-        nuevas[clave] = { ...e, maquetacion: delServidor, guardada: delServidor, revision };
+        nuevas[clave] = {
+          ...e,
+          maquetacion: delServidor,
+          guardada: delServidor,
+          revision,
+          grupo: null,
+        };
       }
     }
     this.entradas.set(nuevas);
@@ -271,9 +283,14 @@ export class EditorMaquetacion {
   /**
    * Un cambio en el formato abierto: un paso de deshacer, y se guarda a los 1,5 s. No hace nada en
    * una campaña archivada ni si no cambia nada. Devuelve si se aplicó.
+   *
+   * @param grupo el gesto al que pertenece (T033): los cambios seguidos del mismo gesto, como los
+   *   colores por los que pasa el cuadro de color antes de cerrarse, son **un** solo paso de deshacer.
+   *   Sin él, cada cambio es un paso.
    */
   cambiar(
     nueva: MaquetacionFormato | ((actual: MaquetacionFormato) => MaquetacionFormato),
+    grupo?: string,
   ): boolean {
     const clave = this.claveAbierta();
     const e = clave ? this.entradas()[clave] : undefined;
@@ -284,21 +301,35 @@ export class EditorMaquetacion {
     if (igual(siguiente, e.maquetacion)) {
       return false;
     }
+    const mismoGesto = !!grupo && e.grupo === grupo && e.deshacer.length > 0;
+    // Del mismo gesto: se pisa el paso. Si vuelve a como estaba antes del gesto, el paso desaparece.
+    const vuelta = mismoGesto && igual(siguiente, e.deshacer[e.deshacer.length - 1]);
     this.poner(clave, {
       maquetacion: siguiente,
-      deshacer: apilar(e.deshacer, e.maquetacion),
+      deshacer: vuelta
+        ? e.deshacer.slice(0, -1)
+        : mismoGesto
+          ? e.deshacer
+          : apilar(e.deshacer, e.maquetacion),
       rehacer: [],
+      grupo: vuelta ? null : (grupo ?? null),
     });
     this.cambiado(clave);
     return true;
   }
 
-  /** Cambia unos campos de un bloque; un campo `undefined` vuelve al del diseño. */
-  ajustar(id: IdBloque, cambios: AjusteBloque): boolean {
-    return this.cambiar((m) => ({
-      ...m,
-      bloques: { ...m.bloques, [id]: { ...m.bloques[id], ...cambios } },
-    }));
+  /**
+   * Cambia unos campos de un bloque; un campo `undefined` vuelve al del diseño. Con `grupo`, los
+   * cambios seguidos del mismo gesto son un solo paso (ver `cambiar`).
+   */
+  ajustar(id: IdBloque, cambios: AjusteBloque, grupo?: string): boolean {
+    return this.cambiar(
+      (m) => ({
+        ...m,
+        bloques: { ...m.bloques, [id]: { ...m.bloques[id], ...cambios } },
+      }),
+      grupo,
+    );
   }
 
   /** «Restablecer bloque» (FR-114): vuelve a la maquetación del diseño. */
@@ -315,9 +346,9 @@ export class EditorMaquetacion {
     return this.cambiar(SIN_CAMBIOS);
   }
 
-  /** El color del fondo, o null para el del diseño (FR-115). */
-  cambiarFondo(fondo: string | null): boolean {
-    return this.cambiar((m) => ({ ...m, fondo }));
+  /** El color del fondo, o null para el del diseño (FR-115). `grupo`, como en `cambiar`. */
+  cambiarFondo(fondo: string | null, grupo?: string): boolean {
+    return this.cambiar((m) => ({ ...m, fondo }), grupo);
   }
 
   deshacer(): boolean {
@@ -370,6 +401,7 @@ export class EditorMaquetacion {
       rehacer: [],
       fallo: false,
       conflicto: null,
+      grupo: null,
     });
   }
 
@@ -439,7 +471,7 @@ export class EditorMaquetacion {
     };
     pasos[desde] = e[desde].slice(0, -1);
     pasos[hacia] = apilar(e[hacia], e.maquetacion);
-    this.poner(clave, { maquetacion: e[desde][e[desde].length - 1], ...pasos });
+    this.poner(clave, { maquetacion: e[desde][e[desde].length - 1], ...pasos, grupo: null });
     this.cambiado(clave);
     return true;
   }

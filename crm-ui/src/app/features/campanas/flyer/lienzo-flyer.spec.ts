@@ -5,12 +5,21 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { FlyerVista, Maquetacion, VersionFlyer } from '../../../core/api/models';
+import type { Contenido, FlyerVista, Maquetacion, VersionFlyer } from '../../../core/api/models';
 import { formatoFechaHora } from '../../../shared/fechas';
 import type { AvisoMaquetacion } from './avisos-maquetacion';
 import { EditorMaquetacion } from './editor-maquetacion';
 import { FlyerService } from './flyer.service';
-import { LienzoFlyer, imantar, type Valoracion } from './lienzo-flyer';
+import {
+  LienzoFlyer,
+  coloresConCambio,
+  imantar,
+  leerColor,
+  type DestinoTexto,
+  type FallaTexto,
+  type TextoEscrito,
+  type Valoracion,
+} from './lienzo-flyer';
 import { cajaFinal, type BloquePintado, type Caja } from './maquetacion';
 import type { FormatoFlyer } from './plantilla';
 import type { Aviso } from './textos-flyer';
@@ -325,13 +334,21 @@ describe('LienzoFlyer', () => {
 // ---- T028: la capa de edición
 
 const caja = (x: number, y: number, ancho: number, alto: number): Caja => ({ x, y, ancho, alto });
-/** Cuatro bloques de un vertical: la foto a sangre, el titular, la bajada y la marca. */
+/**
+ * Cuatro bloques de un vertical: la foto a sangre, el titular, la bajada y la marca. Con los colores
+ * del dorado (la versión abierta es dorada): el titular, marfil, el oro con degradado y su raya.
+ */
 const BLOQUES: BloquePintado[] = [
-  { id: 'titular', inicial: caja(100, 200, 400, 100), talla: 80 },
-  { id: 'bajada', inicial: caja(100, 400, 600, 80), talla: 30 },
-  { id: 'marca', inicial: caja(700, 1200, 300, 60), talla: 40 },
-  { id: 'foto', inicial: caja(0, 0, 1080, 1350), talla: null },
-].map((b) => ({ ...b, final: b.inicial, cortado: false, colores: [] }) as BloquePintado);
+  {
+    id: 'titular',
+    inicial: caja(100, 200, 400, 100),
+    talla: 80,
+    colores: ['#f7f2e6', 'url(#dorado-oro)', '#c9a066'],
+  },
+  { id: 'bajada', inicial: caja(100, 400, 600, 80), talla: 30, colores: ['#f7f2e6'] },
+  { id: 'marca', inicial: caja(700, 1200, 300, 60), talla: 40, colores: [] },
+  { id: 'foto', inicial: caja(0, 0, 1080, 1350), talla: null, colores: [] },
+].map((b) => ({ ...b, final: b.inicial, cortado: false }) as BloquePintado);
 /** El SVG del flyer: cada bloque en su `<g data-bloque>`, hijo directo del `<svg>` (T021). */
 const SVG_BLOQUES =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350" width="1080" height="1350">' +
@@ -339,7 +356,21 @@ const SVG_BLOQUES =
   '<g data-bloque="titular"><text>Resuelves lo de todos</text></g>' +
   '<g data-bloque="bajada"><text>Una tarde</text></g>' +
   '<g data-bloque="marca"><text>RENASER</text></g></svg>';
-const V_MAQ: VersionFlyer = { ...V3, maquetaciones: [] };
+const CONTENIDO: Contenido = {
+  antetitulo: 'SESIÓN PRIVADA',
+  titular: 'Resuelves lo de todos',
+  titularAcento: 'y lo tuyo espera',
+  bajada: 'Una tarde para mirar tus prioridades.',
+  puntos: ['Tus prioridades, claras'],
+  accion: 'RESERVA TU LUGAR',
+  notaMargen: 'Lo que nadie te pregunta',
+};
+const V_MAQ: VersionFlyer = {
+  ...V3,
+  maquetaciones: [],
+  contenido: CONTENIDO,
+  fotoIdeal: 'Una mujer mirando por la ventana',
+};
 
 @Component({
   imports: [LienzoFlyer],
@@ -348,19 +379,30 @@ const V_MAQ: VersionFlyer = { ...V3, maquetaciones: [] };
     <app-lienzo-flyer
       campanaId="c1"
       [vista]="vista()"
-      [version]="version"
+      [version]="version()"
       [svg]="svg"
       formato="vertical"
       [bloques]="bloques()"
       [avisosMaquetacion]="avisos()"
+      [escribirTexto]="escribir"
+      (irA)="destinos.push($event)"
     />
   `,
 })
 class AnfitrionCapa {
   readonly editor = inject(EditorMaquetacion);
   readonly vista = signal<FlyerVista>(vista());
-  readonly version = V_MAQ;
+  readonly version = signal<VersionFlyer>(V_MAQ);
   readonly svg = inject(DomSanitizer).bypassSecurityTrustHtml(SVG_BLOQUES);
+  /** Lo que el lienzo pidió guardar (T032) y adónde quiso llevar el aviso de un bloque. */
+  readonly pedidos: TextoEscrito[] = [];
+  readonly destinos: DestinoTexto[] = [];
+  /** Lo que responde el panel: null si se guardó. */
+  responder: (t: TextoEscrito) => Promise<FallaTexto | null> = async () => null;
+  readonly escribir = (t: TextoEscrito) => {
+    this.pedidos.push(t);
+    return this.responder(t);
+  };
   readonly avisos = signal<AvisoMaquetacion[]>([]);
   /** Como el panel: las cajas finales salen de la maquetación del editor. */
   readonly bloques = computed(() =>
@@ -464,7 +506,16 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     const c = capa();
     if (c) {
       Object.assign(c, {
-        getScreenCTM: () => ({ inverse: () => ({ a: 2, b: 0, c: 0, d: 2, e: -20, f: -40 }) }),
+        // Del lienzo a la pantalla, la mitad y corrida (10, 20); de vuelta, la inversa.
+        getScreenCTM: () => ({
+          a: 0.5,
+          b: 0,
+          c: 0,
+          d: 0.5,
+          e: 10,
+          f: 20,
+          inverse: () => ({ a: 2, b: 0, c: 0, d: 2, e: -20, f: -40 }),
+        }),
       });
     }
   }
@@ -821,5 +872,512 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
       'La marca se sale del lienzo',
     );
     expect(document.activeElement).toBe(rect('marca'));
+  });
+
+  // ---- T032: escribir en el lienzo
+
+  const campoTexto = () => el().querySelector<HTMLFormElement>('form.escribir');
+  const texto = (nombre: string) =>
+    campoTexto()!.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${nombre}"]`)!;
+  const contadorDe = (nombre: string) =>
+    el().querySelector(`#${texto(nombre).getAttribute('aria-describedby')!.split(' ')[0]}`)!;
+  const escribirEn = (nombre: string, valor: string) => {
+    texto(nombre).value = valor;
+    texto(nombre).dispatchEvent(new Event('input', { bubbles: true }));
+    pintar();
+  };
+  const teclaEn = (nombre: string, key: string) => {
+    const ev = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    texto(nombre).dispatchEvent(ev);
+    pintar();
+    return ev;
+  };
+  const dobleClic = (id: string) => {
+    rect(id).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+    pintar();
+  };
+  const asentar = async () => {
+    await f.whenStable();
+    await new Promise((r) => setTimeout(r));
+    pintar();
+  };
+  const V_NUEVA: VersionFlyer = {
+    ...V_MAQ,
+    id: 'v4',
+    numero: 4,
+    origen: 'PERSONA',
+    contenido: { ...CONTENIDO, titular: 'Vuelve a decidir' },
+  };
+
+  it('doble clic en un bloque del contenido abre encima un campo con sus textos, en su caja final y con su contador', async () => {
+    montar();
+    dobleClic('titular');
+    await asentar();
+    const c = campoTexto()!;
+    expect(c).not.toBeNull();
+    // La caja del titular (100, 200, 400 de ancho) pasada a la pantalla con getScreenCTM: la mitad y
+    // corrida (10, 20). Un bloque estrecho no deja escribir cómodo: el campo mide al menos 288 px.
+    expect(c.style.left).toBe('60px');
+    expect(c.style.top).toBe('120px');
+    expect(c.style.width).toBe('288px');
+    // El titular tiene sus dos mitades, cada una con su contador del límite de FR-002 (45).
+    expect(texto('titular').value).toBe('Resuelves lo de todos');
+    expect(texto('titularAcento').value).toBe('y lo tuyo espera');
+    expect(c.querySelector('label')?.textContent).toBe('Primera mitad del titular');
+    expect(contadorDe('titular').textContent?.trim()).toBe('21/45');
+    expect(contadorDe('titularAcento').textContent?.trim()).toBe('16/45');
+    expect(document.activeElement).toBe(texto('titular'));
+    // Elige el bloque, sin asas que asomen bajo el campo; la barra dice cómo se escribe.
+    expect(el().querySelector('.barra-bloque h2')?.textContent?.trim()).toBe('Titular');
+    expect(el().querySelector('.asa')).toBeNull();
+    expect(el().querySelector('.barra-bloque .nota')?.textContent).toContain(
+      'Doble clic o Intro para escribir su texto.',
+    );
+
+    escribirEn('titular', 'Vuelve a decidir');
+    expect(contadorDe('titular').textContent?.trim()).toBe('16/45');
+    // La bajada va en un área de dos líneas.
+    teclaEn('titular', 'Escape');
+    dobleClic('bajada');
+    await asentar();
+    expect(texto('bajada').tagName).toBe('TEXTAREA');
+    expect(contadorDe('bajada').textContent?.trim()).toBe('37/100');
+  });
+
+  it('Intro con el bloque enfocado abre el campo; Intro guarda una versión con todo lo cambiado, sobre la abierta', async () => {
+    montar();
+    rect('titular').focus();
+    const intro = tecla('titular', 'Enter');
+    expect(intro.defaultPrevented).toBe(true);
+    await asentar();
+    expect(campoTexto()).not.toBeNull();
+
+    // Las dos mitades cambiadas: una sola versión.
+    escribirEn('titular', 'Vuelve a decidir');
+    escribirEn('titularAcento', 'lo que es tuyo');
+    expect(a().pedidos).toHaveLength(0);
+    const ev = teclaEn('titularAcento', 'Enter');
+    expect(ev.defaultPrevented).toBe(true);
+    await asentar();
+    expect(a().pedidos).toHaveLength(1);
+    const p = a().pedidos[0];
+    expect(p.base).toBe(V_MAQ);
+    expect(p.bloque).toBe('titular');
+    expect(p.idPeticion).toMatch(/\S/);
+    // El contenido entero de la base, con lo cambiado y sin las casillas vacías.
+    expect(p.contenido).toEqual({
+      ...CONTENIDO,
+      titular: 'Vuelve a decidir',
+      titularAcento: 'lo que es tuyo',
+      pregunta: null,
+      etiquetas: null,
+      pie: null,
+    });
+  });
+
+  it('Espacio elige el bloque sin abrir el campo, como antes', () => {
+    montar();
+    rect('titular').focus();
+    tecla('titular', ' ');
+    expect(el().querySelector('.barra-bloque h2')?.textContent?.trim()).toBe('Titular');
+    expect(campoTexto()).toBeNull();
+    expect(anuncios.at(-1)).toBe('Titular: x 100, y 200, 100 %');
+    // «Escribir el texto» de la barra también lo abre.
+    boton('Escribir el texto')!.click();
+    pintar();
+    expect(campoTexto()).not.toBeNull();
+  });
+
+  it('salir del campo guarda; pasar de una mitad a la otra no es salir', async () => {
+    montar();
+    dobleClic('titular');
+    await asentar();
+    escribirEn('titular', 'Vuelve a decidir');
+    texto('titularAcento').focus();
+    pintar();
+    expect(a().pedidos).toHaveLength(0);
+    rect('bajada').focus();
+    pintar();
+    await asentar();
+    expect(a().pedidos).toHaveLength(1);
+    expect(a().pedidos[0].contenido.titular).toBe('Vuelve a decidir');
+  });
+
+  it('al guardarse se abre la versión nueva y el campo se cierra', async () => {
+    montar();
+    // El panel responde cuando la prueba quiere: antes, abre la versión nueva.
+    let responder!: () => void;
+    a().responder = () =>
+      new Promise((r) => {
+        responder = () => {
+          a().version.set(V_NUEVA);
+          r(null);
+        };
+      });
+    dobleClic('titular');
+    await asentar();
+    escribirEn('titular', 'Vuelve a decidir');
+    teclaEn('titular', 'Enter');
+    // Mientras guarda, el campo lo dice y no deja escribir ni pedir otra.
+    expect(boton('Guardando…')?.disabled).toBe(true);
+    expect((texto('titular') as HTMLInputElement).readOnly).toBe(true);
+    teclaEn('titular', 'Enter');
+    await asentar();
+    expect(a().pedidos).toHaveLength(1);
+    expect(campoTexto()).not.toBeNull();
+    responder();
+    await asentar();
+    expect(campoTexto()).toBeNull();
+  });
+
+  it('Esc descarta lo escrito sin crear versión, y el foco vuelve al bloque', async () => {
+    montar();
+    dobleClic('titular');
+    await asentar();
+    escribirEn('titular', 'Otra cosa');
+    const esc = teclaEn('titular', 'Escape');
+    expect(esc.defaultPrevented).toBe(true);
+    await asentar();
+    expect(campoTexto()).toBeNull();
+    expect(a().pedidos).toHaveLength(0);
+    expect(document.activeElement).toBe(rect('titular'));
+    expect(anuncios.at(-1)).toBe('Se descartó lo escrito: el texto sigue como estaba.');
+
+    // Sin cambios, Intro solo cierra: no hay versión que crear.
+    dobleClic('titular');
+    await asentar();
+    teclaEn('titular', 'Enter');
+    await asentar();
+    expect(campoTexto()).toBeNull();
+    expect(a().pedidos).toHaveLength(0);
+  });
+
+  it('un texto que pasa de su límite no se guarda: ni con Intro ni al salir', async () => {
+    montar();
+    dobleClic('titular');
+    await asentar();
+    escribirEn('titular', 'x'.repeat(46));
+    expect(contadorDe('titular').textContent?.trim()).toBe('46/45');
+    expect(contadorDe('titular').classList).toContain('pasa');
+    expect(texto('titular').getAttribute('aria-invalid')).toBe('true');
+    expect(campoTexto()!.textContent).toContain('Tiene 46 caracteres; el máximo es 45.');
+
+    teclaEn('titular', 'Enter');
+    await asentar();
+    expect(a().pedidos).toHaveLength(0);
+    expect(campoTexto()!.querySelector('[role="alert"]')?.textContent).toContain(
+      'No se guardó: un texto pasa de su límite',
+    );
+    rect('bajada').focus();
+    await asentar();
+    expect(a().pedidos).toHaveLength(0);
+    expect(campoTexto()).not.toBeNull();
+
+    // Acortado, se guarda.
+    texto('titular').focus();
+    escribirEn('titular', 'x'.repeat(45));
+    teclaEn('titular', 'Enter');
+    await asentar();
+    expect(a().pedidos).toHaveLength(1);
+  });
+
+  it('si el servidor no lo acepta, el campo sigue abierto con la falla en su texto; reintentar repite el idPeticion', async () => {
+    montar();
+    a().responder = async () => ({
+      texto: 'No se guardó: hay que corregir lo marcado.',
+      fallas: [
+        { campo: 'titular', mensaje: 'El titular habla del formato del evento.' },
+        { campo: 'notaMargen', mensaje: 'La nota al margen lleva de 3 a 5 palabras (tiene 2).' },
+      ],
+    });
+    dobleClic('titular');
+    await asentar();
+    escribirEn('titular', 'Un taller de dos horas');
+    teclaEn('titular', 'Enter');
+    await asentar();
+    expect(campoTexto()).not.toBeNull();
+    expect(texto('titular').getAttribute('aria-invalid')).toBe('true');
+    expect(campoTexto()!.textContent).toContain('El titular habla del formato del evento.');
+    // La falla de un texto de otro bloque se dice en el aviso del campo.
+    expect(campoTexto()!.querySelector('[role="alert"]')?.textContent).toContain(
+      'La nota al margen lleva de 3 a 5 palabras',
+    );
+
+    teclaEn('titular', 'Enter');
+    await asentar();
+    expect(a().pedidos).toHaveLength(2);
+    expect(a().pedidos[1].idPeticion).toBe(a().pedidos[0].idPeticion);
+
+    // Un cambio pide uno nuevo, y borra la falla de ese texto.
+    escribirEn('titular', 'Vuelve a decidir');
+    expect(campoTexto()!.textContent).not.toContain('El titular habla del formato del evento.');
+    teclaEn('titular', 'Enter');
+    await asentar();
+    expect(a().pedidos[2].idPeticion).not.toBe(a().pedidos[0].idPeticion);
+  });
+
+  it('los bloques que no son contenido no se escriben: dicen de dónde sale su texto y llevan a la pestaña Datos o a la Foto', async () => {
+    montar();
+    dobleClic('marca');
+    await asentar();
+    expect(campoTexto()).toBeNull();
+    expect(el().querySelector('.barra-bloque h2')?.textContent?.trim()).toBe('Marca');
+    expect(el().querySelector('.origen-texto')?.textContent).toContain(
+      'Quien da la sesión se cambia en la pestaña Datos',
+    );
+    expect(anuncios.at(-1)).toContain('Marca: La marca es la de la campaña');
+    expect(boton('Escribir el texto')).toBeUndefined();
+    boton('Abrir la pestaña Datos')!.click();
+    expect(a().destinos).toEqual(['datos']);
+
+    rect('foto').focus();
+    tecla('foto', 'Enter');
+    await asentar();
+    expect(campoTexto()).toBeNull();
+    expect(el().querySelector('.origen-texto')?.textContent).toContain(
+      'se cambia en la pestaña Foto',
+    );
+    boton('Abrir la pestaña Foto')!.click();
+    expect(a().destinos).toEqual(['datos', 'foto']);
+    expect(a().pedidos).toHaveLength(0);
+  });
+
+  // ---- T033: colores, letras y fondo
+
+  const estilo = () => el().querySelector<HTMLFieldSetElement>('.barra-bloque fieldset.estilo');
+  const fondo = () => el().querySelector<HTMLFieldSetElement>('fieldset.fondo-formato');
+  const entrada = (nombre: string) =>
+    el().querySelector<HTMLInputElement | HTMLSelectElement>(`.lado [name="${nombre}"]`)!;
+  /** Cambia un campo como la persona: `input` mientras elige y `change` al cerrar o confirmar. */
+  const poner = (nombre: string, valor: string, evento: 'input' | 'change' = 'change') => {
+    entrada(nombre).value = valor;
+    entrada(nombre).dispatchEvent(new Event(evento, { bubbles: true }));
+    pintar();
+  };
+
+  it('colores: un cuadro de color con su nombre a la vista y su valor escrito por papel; el titular, uno por mitad', () => {
+    montar();
+    elegir('titular');
+    expect(estilo()?.querySelector('legend')?.textContent?.trim()).toBe('Colores y letra');
+    const colores = [...estilo()!.querySelectorAll<HTMLInputElement>('input[type="color"]')];
+    // Cada cuadro tiene su etiqueta visible, con el papel de `PAPELES`.
+    expect(
+      colores.map((c) => el().querySelector(`label[for="${c.id}"]`)?.textContent?.trim()),
+    ).toEqual(['Primera mitad', 'Segunda mitad', 'Raya']);
+    expect(colores.map((c) => c.value)).toEqual(['#f7f2e6', '#f0d9a6', '#c9a066']);
+    // Al lado, su valor escrito; el oro con degradado no tiene uno y lo dice.
+    expect([0, 1, 2].map((i) => entrada(`hex-${i}`).value)).toEqual(['#f7f2e6', '', '#c9a066']);
+    expect(entrada('hex-0').getAttribute('aria-label')).toBe('Primera mitad, escrito');
+    expect(estilo()!.textContent).toContain('Ahora lleva el degradado del diseño.');
+    // Los colores del diseño, como atajo del cuadro.
+    const lista = el().querySelector<HTMLDataListElement>(`#${colores[0].getAttribute('list')}`)!;
+    expect([...lista.querySelectorAll('option')].map((o) => o.value)).toContain('#f0d9a6');
+
+    poner('color-0', '#FF0000');
+    expect(bloques().titular).toEqual({ colores: ['#ff0000'] });
+    expect(anuncios.at(-1)).toBe('Titular, primera mitad: #ff0000.');
+    expect(entrada('hex-0').value).toBe('#ff0000');
+
+    // La otra mitad, escrita: cada mitad lleva el suyo.
+    poner('hex-1', '#00AA00');
+    expect(bloques().titular).toEqual({ colores: ['#ff0000', '#00aa00'] });
+    expect(entrada('hex-1').value).toBe('#00aa00');
+    expect(estilo()!.textContent).not.toContain('degradado');
+  });
+
+  it('cambiar un papel posterior al oro con degradado lo deja liso, con el acento del diseño', () => {
+    montar();
+    elegir('titular');
+    poner('hex-2', '#123456');
+    expect(bloques().titular).toEqual({ colores: ['#f7f2e6', '#f0d9a6', '#123456'] });
+  });
+
+  it('el cuadro cambia el lienzo al momento y lo elegido hasta cerrarlo es un solo paso de deshacer', () => {
+    montar();
+    elegir('bajada');
+    poner('color-0', '#111111', 'input');
+    expect(bloques().bajada).toEqual({ colores: ['#111111'] });
+    poner('color-0', '#222222', 'input');
+    poner('color-0', '#333333');
+    expect(bloques().bajada).toEqual({ colores: ['#333333'] });
+    expect(anuncios.filter((x) => x.startsWith('Bajada, texto'))).toEqual([
+      'Bajada, texto: #333333.',
+    ]);
+    // El siguiente color, otro paso.
+    poner('color-0', '#444444');
+    a().editor.deshacer();
+    expect(bloques().bajada).toEqual({ colores: ['#333333'] });
+    a().editor.deshacer();
+    expect(bloques()).toEqual({});
+    expect(a().editor.puedeDeshacer()).toBe(false);
+  });
+
+  it('un color mal escrito no cambia nada y dice cómo escribirlo; #abc vale por #aabbcc', () => {
+    montar();
+    elegir('bajada');
+    poner('hex-0', 'rojo');
+    expect(bloques()).toEqual({});
+    expect(entrada('hex-0').value).toBe('#f7f2e6');
+    expect(entrada('hex-0').getAttribute('aria-invalid')).toBe('true');
+    expect(el().querySelector('.barra-bloque [role="alert"]')?.textContent).toContain(
+      'Escríbelo como #1a2b3c',
+    );
+
+    poner('hex-0', 'abc');
+    expect(bloques().bajada).toEqual({ colores: ['#aabbcc'] });
+    expect(el().querySelector('.barra-bloque [role="alert"]')).toBeNull();
+    expect(entrada('hex-0').getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('la letra: las tres que carga la consola, Playfair solo en negrita, o la del diseño', () => {
+    montar();
+    elegir('titular');
+    const select = entrada('letra') as HTMLSelectElement;
+    expect(el().querySelector('.barra-bloque .letra span')?.textContent).toBe('Letra');
+    expect([...select.options].map((o) => o.textContent?.trim())).toEqual([
+      'La del diseño',
+      'Geist',
+      'Instrument Serif',
+      'Playfair Display (solo en negrita)',
+    ]);
+    expect(select.value).toBe('');
+
+    poner('letra', 'PLAYFAIR');
+    expect(bloques().titular).toEqual({ letra: 'PLAYFAIR' });
+    expect(anuncios.at(-1)).toBe('Titular: letra Playfair Display, solo en negrita.');
+    expect((entrada('letra') as HTMLSelectElement).value).toBe('PLAYFAIR');
+
+    poner('letra', '');
+    expect(bloques()).toEqual({});
+    expect(anuncios.at(-1)).toBe('Titular: la letra del diseño.');
+  });
+
+  it('el tamaño de la letra es el «Tamaño (%)»: la escala del bloque, sin otro campo', () => {
+    montar();
+    elegir('titular');
+    expect(estilo()!.textContent).toContain('El tamaño de la letra es el «Tamaño (%)» de arriba.');
+    poner('escala', '120');
+    expect(bloques().titular).toEqual({ escala: 1.2 });
+  });
+
+  it('«Restablecer colores y letra» vuelve a los del diseño sin mover el bloque', () => {
+    montar();
+    elegir('titular');
+    const restablecer = () => boton('Restablecer colores y letra')!;
+    expect(restablecer().disabled).toBe(true);
+    tecla('titular', 'ArrowRight');
+    poner('color-0', '#ff0000');
+    poner('letra', 'GEIST');
+    expect(bloques().titular).toEqual({ x: 105, y: 200, colores: ['#ff0000'], letra: 'GEIST' });
+
+    restablecer().click();
+    pintar();
+    expect(bloques().titular).toEqual({ x: 105, y: 200 });
+    expect(anuncios.at(-1)).toBe(
+      'Titular volvió a los colores y la letra del diseño. Ctrl + Z lo deshace.',
+    );
+    expect(restablecer().disabled).toBe(true);
+    expect(entrada('hex-0').value).toBe('#f7f2e6');
+    a().editor.deshacer();
+    expect(bloques().titular).toEqual({ x: 105, y: 200, colores: ['#ff0000'], letra: 'GEIST' });
+  });
+
+  it('la foto no tiene colores ni letra; un bloque sin colores del diseño solo ofrece la letra', () => {
+    montar();
+    elegir('foto');
+    expect(estilo()).toBeNull();
+    elegir('marca');
+    expect(estilo()?.querySelectorAll('input[type="color"]')).toHaveLength(0);
+    expect(entrada('letra')).not.toBeNull();
+  });
+
+  it('con el lienzo sin selección, «Color del fondo» del formato, que se restablece y se deshace', () => {
+    montar();
+    expect(fondo()?.querySelector('legend')?.textContent?.trim()).toBe('Fondo');
+    const cuadro = entrada('fondo') as HTMLInputElement;
+    expect(el().querySelector(`label[for="${cuadro.id}"]`)?.textContent?.trim()).toBe(
+      'Color del fondo',
+    );
+    // El del diseño dorado.
+    expect(cuadro.value).toBe('#070b16');
+    expect(entrada('hex-fondo').value).toBe('#070b16');
+    expect(fondo()!.textContent).toContain('Solo cambia el formato vertical.');
+    expect(boton('Restablecer fondo')?.disabled).toBe(true);
+
+    poner('fondo', '#fbf1e4', 'input');
+    poner('fondo', '#ffffff');
+    expect(a().editor.maquetacion()).toEqual({ bloques: {}, fondo: '#ffffff' });
+    expect(anuncios.at(-1)).toBe('Fondo: #ffffff.');
+    poner('hex-fondo', 'nada');
+    expect(a().editor.maquetacion().fondo).toBe('#ffffff');
+    expect(fondo()!.querySelector('[role="alert"]')?.textContent).toContain('no se entiende');
+    expect(entrada('hex-fondo').value).toBe('#ffffff');
+
+    boton('Restablecer fondo')!.click();
+    pintar();
+    expect(a().editor.maquetacion().fondo).toBeNull();
+    expect(anuncios.at(-1)).toBe('El fondo volvió al del diseño. Ctrl + Z lo deshace.');
+    a().editor.deshacer();
+    expect(a().editor.maquetacion().fondo).toBe('#ffffff');
+    a().editor.deshacer();
+    expect(a().editor.maquetacion().fondo).toBeNull();
+
+    // Con un bloque elegido, la barra del bloque ocupa su sitio.
+    elegir('titular');
+    expect(fondo()).toBeNull();
+  });
+
+  it('no ofrece el fondo por debajo de 1024 px ni en una campaña archivada', () => {
+    ancha = false;
+    montar();
+    expect(fondo()).toBeNull();
+    f.destroy();
+    ancha = true;
+    montar(true);
+    expect(fondo()).toBeNull();
+  });
+
+  it('el aviso de contraste sale en la barra del bloque, en una zona que se anuncia', () => {
+    montar();
+    elegir('titular');
+    a().avisos.set([
+      {
+        tipo: 'contraste',
+        bloque: 'titular',
+        contraste: { medido: 1.1, minimo: 3 },
+        texto:
+          'El texto del titular se distingue poco de lo que tiene detrás y cuesta leerlo. Prueba un color más claro o más oscuro.',
+      },
+    ]);
+    pintar();
+    const zona = el().querySelector('.barra-bloque .avisos-bloque')!;
+    expect(zona.getAttribute('aria-live')).toBe('polite');
+    expect(zona.textContent).toContain('El texto del titular se distingue poco');
+    expect(el().querySelector('.avisos-maq')?.textContent).toContain('Puede leerse mal.');
+  });
+});
+
+describe('colores escritos y cambiados (T033)', () => {
+  it('leerColor entiende #rrggbb, sin # y #rgb; lo demás es null', () => {
+    expect(leerColor(' #1A2B3C ')).toBe('#1a2b3c');
+    expect(leerColor('1a2b3c')).toBe('#1a2b3c');
+    expect(leerColor('#abc')).toBe('#aabbcc');
+    expect(leerColor('rojo')).toBeNull();
+    expect(leerColor('#12345')).toBeNull();
+    expect(leerColor('')).toBeNull();
+  });
+
+  it('coloresConCambio no deja huecos: antes, el color de ahora (el degradado, liso); después, lo cambiado', () => {
+    const actuales = ['#f7f2e6', 'url(#dorado-oro)', '#c9a066'];
+    expect(coloresConCambio(actuales, 0, 0, '#FF0000', '#f0d9a6')).toEqual(['#ff0000']);
+    expect(coloresConCambio(actuales, 0, 2, '#123456', '#f0d9a6')).toEqual([
+      '#f7f2e6',
+      '#f0d9a6',
+      '#123456',
+    ]);
+    // Los de después que ya estaban cambiados se conservan.
+    expect(coloresConCambio(['#111111', '#222222', '#333333'], 3, 0, '#000000', '#f0d9a6')).toEqual(
+      ['#000000', '#222222', '#333333'],
+    );
   });
 });

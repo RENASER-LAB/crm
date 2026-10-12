@@ -45,7 +45,7 @@ type Texto =
   | 'notaMargen'
   | 'fotoIdeal';
 
-interface Borrador extends Record<Texto, string> {
+export interface Borrador extends Record<Texto, string> {
   angulo: Angulo;
   /** Siempre 2: el segundo es opcional. */
   puntos: string[];
@@ -179,6 +179,24 @@ export function avisosDelBorrador(b: Borrador): Record<string, string> {
     }
   });
   return avisos;
+}
+
+/**
+ * El límite de FR-002 de un campo (`titular`, `puntos[1]`, `etiquetas[0]`…), para el contador de
+ * quien escribe fuera de este formulario: el campo sobre el lienzo (specs/005, T032). Son los mismos
+ * de `avisosDelBorrador`; una etiqueta es una sola palabra. Null si el campo no tiene límite.
+ */
+export function limiteDeCampo(
+  campo: string,
+): { max?: number; palabras?: readonly [number, number] } | null {
+  if (/^puntos\[\d+\]$/.test(campo)) {
+    return { max: LIMITE.punto };
+  }
+  if (/^etiquetas\[\d+\]$/.test(campo)) {
+    return { palabras: [1, 1] };
+  }
+  const c = [...ARRIBA, ...ABAJO].find((x) => x.clave === campo);
+  return c && (c.max || c.palabras) ? { max: c.max, palabras: c.palabras } : null;
 }
 
 /**
@@ -608,7 +626,7 @@ function vacio(angulo: Angulo): Borrador {
   };
 }
 
-function desdeVersion(v: VersionFlyer): Borrador {
+export function desdeVersion(v: VersionFlyer): Borrador {
   const c = v.contenido;
   const relleno = (lista: string[] | null | undefined, largo: number) =>
     Array.from({ length: largo }, (_, i) => lista?.[i] ?? '');
@@ -637,7 +655,11 @@ function contenidoDe(b: Borrador): Contenido {
  * El contenido que se manda, con los opcionales vacíos en null y sin los puntos ni las etiquetas en
  * blanco. Guarda en qué casilla estaba cada uno, para marcar las `fallas` donde se escribieron.
  */
-function paraEnviar(b: Borrador): { contenido: Contenido; puntos: number[]; etiquetas: number[] } {
+export function paraEnviar(b: Borrador): {
+  contenido: Contenido;
+  puntos: number[];
+  etiquetas: number[];
+} {
   const llenos = (lista: string[]) =>
     lista.map((x, i) => [limpio(x), i] as const).filter(([x]) => x !== '');
   const puntos = llenos(b.puntos);
@@ -661,7 +683,7 @@ function paraEnviar(b: Borrador): { contenido: Contenido; puntos: number[]; etiq
 }
 
 /** `puntos[0]` del servidor es el primer punto escrito, que puede estar en la segunda casilla. */
-function enElFormulario(campo: string, puntos: number[], etiquetas: number[]): string {
+export function enElFormulario(campo: string, puntos: number[], etiquetas: number[]): string {
   const m = /^(puntos|etiquetas)\[(\d+)\]$/.exec(campo);
   if (!m) {
     return campo;
@@ -670,7 +692,7 @@ function enElFormulario(campo: string, puntos: number[], etiquetas: number[]): s
   return casilla === undefined ? m[1] : `${m[1]}[${casilla}]`;
 }
 
-function fallasDe(e: unknown): { campo: string; mensaje: string }[] {
+export function fallasDe(e: unknown): { campo: string; mensaje: string }[] {
   if (!(e instanceof HttpErrorResponse) || e.status !== 422) {
     return [];
   }

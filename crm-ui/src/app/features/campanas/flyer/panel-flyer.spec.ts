@@ -1577,6 +1577,234 @@ describe('PanelFlyer', () => {
     expect(editor().editable()).toBe(false);
     expect(titularDelLienzo()?.getAttribute('transform')).toMatch(/^translate\(40 600\)/);
   });
+
+  // ---- T032: escribir en el lienzo
+
+  it('colores y letra del titular y el fondo: en el lienzo y en el PNG, solo en su formato (FR-115, FR-122)', async () => {
+    await pintar(vista());
+    expect(titularDelLienzo()?.outerHTML).not.toContain('Playfair Display');
+    expect(svgDelLienzo()!.outerHTML).not.toContain('#fbf1e4');
+    // Una mitad de cada color, otra letra y otro fondo, como desde la barra del bloque.
+    editor().ajustar('titular', { colores: ['#ff0000', '#00aa00'] });
+    editor().ajustar('titular', { letra: 'PLAYFAIR' });
+    editor().cambiarFondo('#fbf1e4');
+    f.detectChanges();
+    const titular = titularDelLienzo()!;
+    expect(titular.outerHTML).toContain('Playfair Display');
+    expect(titular.querySelector('[fill="#ff0000"]')).not.toBeNull();
+    expect(titular.querySelector('[fill="#00aa00"]')).not.toBeNull();
+    expect(svgDelLienzo()!.outerHTML).toContain('#fbf1e4');
+    const enElLienzo = titular.outerHTML;
+
+    descargar().click();
+    const put = http.expectOne(PUT_MAQ('v1', 'VERTICAL'));
+    expect(put.request.body).toMatchObject({
+      bloques: { titular: { colores: ['#ff0000', '#00aa00'], letra: 'PLAYFAIR' } },
+      fondo: '#fbf1e4',
+    });
+    put.flush({ formato: 'VERTICAL', revision: 1, bloques: put.request.body.bloques });
+    await servirDescargas(['VERTICAL']);
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    // El PNG sale del mismo SVG que el lienzo: la letra y los colores cambiados van dentro.
+    expect(exportados).toHaveLength(1);
+    expect(exportados[0]).toContain(enElLienzo);
+    expect(exportados[0]).toContain('#fbf1e4');
+
+    // Los otros formatos no cambian (FR-112).
+    formato('Cuadrado');
+    expect(editor().maquetacion()).toEqual({ bloques: {}, fondo: null });
+    expect(titularDelLienzo()?.outerHTML).not.toContain('Playfair Display');
+    expect(titularDelLienzo()?.querySelector('[fill="#ff0000"]')).toBeNull();
+    expect(svgDelLienzo()!.outerHTML).not.toContain('#fbf1e4');
+  });
+
+  it('un texto que casi no se distingue de lo que tiene detrás avisa de contraste, sin bloquear la descarga', async () => {
+    await pintar(vista());
+    expect(el().querySelector('app-lienzo-flyer .avisos-maq')).toBeNull();
+    // Casi negro sobre el negro del editorial.
+    editor().ajustar('titular', { colores: ['#151515', '#151515'] });
+    f.detectChanges();
+    const avisos = el().querySelector('app-lienzo-flyer .avisos-maq')!.textContent;
+    expect(avisos).toContain('Puede leerse mal.');
+    expect(avisos).toContain('El texto del titular se distingue poco');
+    expect(descargar().disabled).toBe(false);
+
+    // Restablecer los colores lo quita; un fondo claro bajo el texto claro lo trae en otros bloques.
+    editor().ajustar('titular', { colores: undefined });
+    editor().cambiarFondo('#f3f7f1');
+    f.detectChanges();
+    const conFondo = el().querySelector('app-lienzo-flyer .avisos-maq')!.textContent;
+    expect(conFondo).toContain('El texto del titular se distingue poco');
+    expect(conFondo).toContain('El texto de la bajada se distingue poco');
+    editor().cambiarFondo(null);
+    f.detectChanges();
+    expect(el().querySelector('app-lienzo-flyer .avisos-maq')).toBeNull();
+  });
+
+  describe('escribir en el lienzo (T032)', () => {
+    beforeEach(() => {
+      // Desde 1024 px se monta la capa de edición del lienzo.
+      Object.defineProperty(document.defaultView!, 'matchMedia', {
+        configurable: true,
+        value: (consulta: string) => ({
+          matches: consulta === '(min-width: 64rem)',
+          media: consulta,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+        }),
+      });
+    });
+
+    afterEach(() => {
+      delete (document.defaultView as unknown as Record<string, unknown>)['matchMedia'];
+    });
+
+    const rectDe = (id: string) =>
+      el().querySelector<SVGRectElement>(`app-lienzo-flyer rect.bloque[data-id="${id}"]`)!;
+    const campo = (nombre: string) =>
+      el().querySelector<HTMLInputElement>(`app-lienzo-flyer form.escribir [name="${nombre}"]`)!;
+    const escribirEnLienzo = (nombre: string, valor: string) => {
+      campo(nombre).value = valor;
+      campo(nombre).dispatchEvent(new Event('input'));
+      f.detectChanges();
+    };
+    const intro = (en: Element) => {
+      en.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+      f.detectChanges();
+    };
+    const V3_COPIADA: VersionFlyer = {
+      ...V1,
+      id: 'v3',
+      numero: 3,
+      origen: 'PERSONA',
+      versionBaseId: 'v1',
+      contenido: { ...CONTENIDO, titular: 'Vuelve a decidir', titularAcento: 'lo que es tuyo' },
+      maquetaciones: [
+        { formato: 'VERTICAL', revision: 1, bloques: { titular: { escala: 1.2 } }, fondo: null },
+      ],
+    };
+
+    it('Intro sobre el titular abre el campo; Intro crea una sola versión con las dos mitades, firmada, y abre la nueva con la maquetación que copió el servidor', async () => {
+      TestBed.inject(SettingsStore).staffUsuario.set('Ana Torres');
+      await pintar(vista({ versionEnUso: { ...V1, fotoIdeal: 'Una mujer en la ventana' } }));
+      rectDe('titular').focus();
+      intro(rectDe('titular'));
+      await asentar();
+      expect(campo('titular').value).toBe('Resuelves lo de todos');
+
+      escribirEnLienzo('titular', 'Vuelve a decidir');
+      escribirEnLienzo('titularAcento', 'lo que es tuyo');
+      intro(campo('titularAcento'));
+      await asentar();
+      const req = http.expectOne({ method: 'POST', url: `${BASE}/versiones/manual` });
+      expect(req.request.body).toEqual({
+        idPeticion: expect.any(String),
+        angulo: 'ESPEJO',
+        contenido: {
+          ...CONTENIDO,
+          titular: 'Vuelve a decidir',
+          titularAcento: 'lo que es tuyo',
+          pregunta: null,
+          etiquetas: null,
+          pie: null,
+        },
+        versionBaseId: 'v1',
+        fotoIdeal: 'Una mujer en la ventana',
+        actor: 'Ana Torres',
+      });
+      req.flush(V3_COPIADA, { status: 201, statusText: 'Created' });
+      await asentar();
+      http.expectOne(BASE).flush(
+        vista({
+          versionEnUso: V3_COPIADA,
+          versiones: [
+            { id: 'v3', numero: 3, angulo: 'ESPEJO', origen: 'PERSONA', enUso: true },
+            { id: 'v1', numero: 1, angulo: 'ESPEJO', origen: 'IA', enUso: false },
+          ],
+        }),
+      );
+      await asentar();
+      // Se abre la nueva, con la maquetación que ya copió el servidor: nadie la guarda de nuevo.
+      expect(el().querySelector('#t-version')?.textContent).toContain('v3 · El espejo');
+      expect(editor().versionId()).toBe('v3');
+      expect(editor().maquetacion()).toEqual({
+        bloques: { titular: { escala: 1.2 } },
+        fondo: null,
+      });
+      expect(titularDelLienzo()?.getAttribute('transform')).toContain('scale(1.2)');
+      http.expectNone({ method: 'PUT' });
+      expect(el().querySelector('app-lienzo-flyer form.escribir')).toBeNull();
+      expect(el().querySelector('[role="status"].ok')?.textContent).toContain(
+        'La corrección pasó a estar en uso en lugar de la v1.',
+      );
+    });
+
+    it('con la maquetación sin guardar, la guarda antes de crear la versión, para que la copia la lleve', async () => {
+      await pintar(vista());
+      editor().ajustar('titular', { x: 40, y: 600 });
+      f.detectChanges();
+      rectDe('bajada').focus();
+      intro(rectDe('bajada'));
+      await asentar();
+      escribirEnLienzo('bajada', 'Una tarde para decidir con calma.');
+      intro(campo('bajada'));
+      await asentar();
+      // Primero la maquetación; la versión, después.
+      http.expectNone({ method: 'POST', url: `${BASE}/versiones/manual` });
+      const put = http.expectOne({ method: 'PUT', url: PUT_MAQ('v1', 'VERTICAL') });
+      put.flush({ formato: 'VERTICAL', revision: 1, bloques: put.request.body.bloques });
+      await asentar();
+      const req = http.expectOne({ method: 'POST', url: `${BASE}/versiones/manual` });
+      expect(req.request.body.contenido.bajada).toBe('Una tarde para decidir con calma.');
+      expect(req.request.body.contenido.titular).toBe('Resuelves lo de todos');
+      req.flush({ ...V3_COPIADA, maquetaciones: [] }, { status: 201, statusText: 'Created' });
+      await asentar();
+      http.expectOne(BASE).flush(vista());
+      await asentar();
+      expect(editor().versionId()).toBe('v3');
+    });
+
+    it('si el servidor no lo acepta, el campo sigue abierto con la falla en su texto y no se abre nada', async () => {
+      await pintar(vista());
+      rectDe('titular').focus();
+      intro(rectDe('titular'));
+      await asentar();
+      escribirEnLienzo('titular', 'Un taller de dos horas');
+      intro(campo('titular'));
+      await asentar();
+      http
+        .expectOne({ method: 'POST', url: `${BASE}/versiones/manual` })
+        .flush(
+          { fallas: [{ campo: 'titular', mensaje: 'El titular habla del formato del evento.' }] },
+          { status: 422, statusText: 'Unprocessable Entity' },
+        );
+      await asentar();
+      const form = el().querySelector('app-lienzo-flyer form.escribir')!;
+      expect(form.textContent).toContain('El titular habla del formato del evento.');
+      expect(form.querySelector('[role="alert"]')?.textContent).toContain(
+        'No se guardó: hay que corregir lo marcado.',
+      );
+      expect(editor().versionId()).toBe('v1');
+    });
+
+    it('un bloque que no es contenido no se escribe: su aviso abre la pestaña Datos', async () => {
+      await pintar(vista());
+      rectDe('marca').focus();
+      intro(rectDe('marca'));
+      await asentar();
+      expect(el().querySelector('app-lienzo-flyer form.escribir')).toBeNull();
+      boton('Abrir la pestaña Datos')!.click();
+      await asentar();
+      const elegida = el().querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      expect(elegida?.textContent?.trim()).toBe('Datos');
+      expect(document.activeElement).toBe(elegida);
+      http.expectNone({ method: 'POST' });
+    });
+  });
 });
 
 describe('para la plantilla', () => {

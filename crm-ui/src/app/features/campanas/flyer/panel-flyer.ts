@@ -12,7 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type {
   Angulo,
   Contenido,
@@ -22,6 +22,7 @@ import type {
   VersionResumen,
 } from '../../../core/api/models';
 import { Campana, CampanasApi } from '../../../core/campanas/campanas-api';
+import { SettingsStore } from '../../../core/settings/settings-store';
 import { formatoFechaHora } from '../../../shared/fechas';
 import { AjustesFlyer } from './ajustes-flyer';
 import { avisosDeMaquetacion, fondoDelFlyer, type AvisoMaquetacion } from './avisos-maquetacion';
@@ -29,14 +30,20 @@ import { BarraFlyer } from './barra-flyer';
 import { ChatFlyer } from './chat-flyer';
 import { EXPORTAR_PNG, FORMATOS, GUARDAR_ARCHIVO, formatoDeApi, nombreDeArchivo } from './descarga';
 import { DisenosFlyer } from './disenos-flyer';
-import { EditorContenido } from './editor-contenido';
+import { EditorContenido, fallasDe } from './editor-contenido';
 import { EditorMaquetacion } from './editor-maquetacion';
 import { SinLetras } from './exportar-png';
 import { FlyerService, nuevaPeticion } from './flyer.service';
 import { FondoFlyer } from './fondo-flyer';
 import { FotoFlyer } from './foto-flyer';
 import { ImagenFlyer } from './imagen-flyer';
-import { LienzoFlyer, type Valoracion } from './lienzo-flyer';
+import {
+  LienzoFlyer,
+  type DestinoTexto,
+  type FallaTexto,
+  type TextoEscrito,
+  type Valoracion,
+} from './lienzo-flyer';
 import {
   SIN_CAMBIOS,
   maquetacionDelFormato,
@@ -108,6 +115,11 @@ import {
  * ofrece deshacer y rehacer; el conflicto con otra persona y la pregunta al salir se responden en la
  * propia pantalla, debajo de la barra. Las versiones nuevas de Texto y del chat llegan con la
  * maquetación de su base, copiada por el servidor (FR-118): solo se cargan.
+ *
+ * **Escribir en el lienzo** (specs/005, T032): el lienzo abre el campo sobre el bloque y, al
+ * confirmar, llama a `escribirEnLienzo`, que guarda lo pendiente de la maquetación, crea la versión
+ * nueva y la abre, igual que «Guardar como versión nueva» de Texto. El aviso de un bloque que no se
+ * escribe llega por `irA` y abre la pestaña Datos o la Foto, o el evento.
  */
 @Component({
   selector: 'app-panel-flyer',
@@ -367,6 +379,8 @@ import {
           (valorar)="valorar($event)"
           (corregir)="escribir($event)"
           (cambio)="trasDescartar($event)"
+          [escribirTexto]="escribirEnLienzo"
+          (irA)="irA($event)"
         />
 
         <div
@@ -537,6 +551,9 @@ export class PanelFlyer {
   private readonly exportar = inject(EXPORTAR_PNG);
   private readonly guardar = inject(GUARDAR_ARCHIVO);
   private readonly injector = inject(Injector);
+  private readonly ajustes = inject(SettingsStore);
+  private readonly router = inject(Router);
+  private readonly anfitrion = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly lienzo = viewChild(LienzoFlyer);
   private readonly tituloEditor = viewChild<ElementRef<HTMLElement>>('tituloEditor');
   private readonly botonQuedarse = viewChild<ElementRef<HTMLButtonElement>>('quedarse');
@@ -549,6 +566,55 @@ export class PanelFlyer {
   /** Lo que el chat hace antes de pedir un cambio: guardar la maquetación pendiente (FR-118). */
   protected readonly guardarMaquetacion = () =>
     this.editorMaquetacion.pendiente() ? this.editorMaquetacion.vaciar() : null;
+
+  /**
+   * Lo escrito en un bloque del lienzo (T032, FR-120): **una** versión nueva con
+   * `POST …/versiones/manual`, como una corrección a mano, sobre la versión abierta y con su ángulo,
+   * firmada con el nombre de Ajustes. Antes se guarda la maquetación pendiente, para que la copia
+   * del servidor lleve lo último (FR-118); si no se puede guardar, no se crea la versión. La copia
+   * la hace el servidor en la misma operación: aquí solo se abre la versión nueva, que llega con sus
+   * maquetaciones. Devuelve null si se guardó, o por qué no, para que el lienzo lo diga en su campo.
+   */
+  protected readonly escribirEnLienzo = async (t: TextoEscrito): Promise<FallaTexto | null> => {
+    const base = t.base;
+    if (this.editorMaquetacion.pendiente() && !(await this.editorMaquetacion.vaciar())) {
+      return {
+        texto:
+          'No se guardó: la maquetación todavía no está guardada y la versión nueva tiene que llevarla. Resuélvelo arriba y vuelve a intentarlo.',
+        fallas: [],
+      };
+    }
+    let v: VersionFlyer;
+    try {
+      v = await this.flyer.escribir(
+        this.campanaId,
+        {
+          angulo: base.angulo ?? 'ESPEJO',
+          contenido: t.contenido,
+          versionBaseId: base.id ?? null,
+          fotoIdeal: base.fotoIdeal ?? null,
+          actor: this.ajustes.staffUsuario().trim() || null,
+        },
+        t.idPeticion,
+      );
+    } catch (e) {
+      const fallas = fallasDe(e);
+      return {
+        texto: fallas.length
+          ? 'No se guardó: hay que corregir lo marcado.'
+          : avisoDeError(e, 'guardar el texto').texto,
+        fallas,
+      };
+    }
+    await this.trasEscribir(v, base).catch(() => undefined);
+    if (!this.avisoVersion()) {
+      this.avisoVersion.set({
+        tono: 'ok',
+        texto: `El texto se guardó como v${v.numero}; la v${base.numero} no cambia.`,
+      });
+    }
+    return null;
+  };
 
   /**
    * La pestaña abierta, de ida y vuelta con `app-pestanas-flyer`. `undefined`: la recordada de la
@@ -957,8 +1023,10 @@ export class PanelFlyer {
    * La versión nueva se enseña arriba. Si se corrigió la que estaba en uso, se dice si la corrección
    * la reemplazó o si la anterior sigue en uso porque la nueva salió con hallazgos (T040).
    */
-  protected async trasEscribir(v: VersionFlyer): Promise<void> {
-    const base = this.editando()?.base ?? null;
+  protected async trasEscribir(
+    v: VersionFlyer,
+    base: VersionFlyer | null = this.editando()?.base ?? null,
+  ): Promise<void> {
     const baseEnUso = !!base?.id && base.id === this.vista()?.versionEnUso?.id;
     this.editando.set(null);
     this.borrador.set(null);
@@ -995,6 +1063,28 @@ export class PanelFlyer {
           : `La v${e.version.numero} está en uso.`,
       });
     }
+  }
+
+  /**
+   * El aviso de un bloque que no se escribe en el lienzo (FR-121) lleva a donde se cambia su texto:
+   * la pestaña Datos o la Foto, con el foco en ella, o el evento.
+   */
+  protected irA(destino: DestinoTexto): void {
+    if (destino === 'evento') {
+      const eventoId = this.campana()?.eventoId;
+      if (eventoId) {
+        void this.router.navigate(['/eventos', eventoId]);
+      }
+      return;
+    }
+    this.pestana.set(destino);
+    afterNextRender(
+      () =>
+        this.anfitrion.nativeElement
+          .querySelector<HTMLElement>('app-pestanas-flyer [role="tab"][aria-selected="true"]')
+          ?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected async trasDescartar(v: VersionFlyer): Promise<void> {

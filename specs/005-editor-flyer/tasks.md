@@ -735,13 +735,15 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   Se corre con los demás en el puerto 4300 y se documenta en `M/README.md`.
 
   **Escrito el 12/10, sin ejecutar** (hace falta el entorno de Maestro en el puerto 4300). En vertical y con el titular fuera del lienzo, porque Maestro web no elige opciones de un `<select>`: la franja de la historia y que un formato no toca los otros quedan en Vitest y en `FlyerMaquetacionIT`. Documentado en `M/README.md`.
-- [ ] T031 [US3] **Revisión visual de la historia 3**:
+- [X] T031 [US3] **Revisión visual de la historia 3**:
   - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080, con un bloque elegido en cada
     diseño;
   - las asas encierran el texto en los 4 diseños y los 3 formatos;
   - el arrastre va a 50 imágenes por segundo o más en historia, en 1366 × 768 (SC-106), medido con
     el panel de rendimiento del navegador, y se anota la cifra;
   - **el dueño da el visto bueno antes de seguir.**
+
+  **Hecho el 12/10: visto bueno del dueño** a mover y redimensionar (probado en dev con la V24: el titular movido con el teclado se guarda en `flyer_maquetacion` con su auditoría y Ctrl+Z lo deshace).
 
 **Checkpoint**: **segunda entrega**. Se mueve y se cambia el tamaño por formato, con guardado y
 avisos.
@@ -755,7 +757,7 @@ nueva con la maquetación de su base.
 
 **Independent Test**: el recorrido 7 (primera parte) de [quickstart.md](quickstart.md).
 
-- [ ] T032 [US4] **Escribir en el lienzo**, en `UI/lienzo-flyer.ts` con su spec (FR-120 y FR-121):
+- [X] T032 [US4] **Escribir en el lienzo**, en `UI/lienzo-flyer.ts` con su spec (FR-120 y FR-121):
   - **Abrir el campo**: doble clic, o Intro con el bloque enfocado, en un bloque de contenido abre
     encima un campo HTML situado con la caja final del bloque. Los bloques de contenido son
     `antetitulo`, `titular` (las dos mitades), `bajada`, `pregunta`, `etiquetas`, `puntos`, `boton`,
@@ -771,6 +773,8 @@ nueva con la maquetación de su base.
   - **Pruebas**: abrir y escribir, Intro, salir del campo, Esc, el límite, una sola versión con dos
     campos cambiados, la maquetación copiada y los bloques que no son contenido.
 
+  **Hecho el 12/10** (agente, revisado). Doble clic, Intro o «Escribir el texto» en un bloque de contenido abren encima un formulario con la caja del bloque y un contador por texto (límites de FR-002 compartidos con `editor-contenido.ts`); Espacio elige. Intro, «Guardar» o salir del campo crean una sola versión (`POST …/versiones/manual` con el actor), después de guardar la maquetación pendiente; la consola no copia la maquetación, la trae el servidor. Esc descarta. Si pasa del límite o hay un 422, el campo sigue abierto con la falla y el reintento repite el `idPeticion`. Los bloques que no son contenido dicen de dónde sale su texto y llevan a la pestaña Datos, a Foto o al evento. Consola: 1196 pruebas.
+
 **Checkpoint**: el texto se escribe sobre el flyer.
 
 ---
@@ -782,7 +786,7 @@ contraste.
 
 **Independent Test**: el recorrido 7 (segunda parte) de [quickstart.md](quickstart.md).
 
-- [ ] T033 [US5] **Colores, letras y fondo**, en la barra del bloque de `UI/lienzo-flyer.ts`, con su
+- [X] T033 [US5] **Colores, letras y fondo**, en la barra del bloque de `UI/lienzo-flyer.ts`, con su
   spec (FR-115):
   - **Color**: un `<input type="color">` y un campo `#RRGGBB` por papel. El titular tiene dos, uno
     por mitad. El botón, relleno y texto.
@@ -794,6 +798,8 @@ contraste.
   - **Contraste**: aparece el aviso de T026.
   - **Pruebas**: cada control, el titular con dos colores, restablecer, el aviso de contraste, que la
     letra cambiada esté en el SVG y en el PNG (T025) y que los otros formatos no cambien.
+
+  **Hecho el 12/10** (agente, revisado y visto en dev a 1366 × 768, tema oscuro: ningún texto < 14 px ni control < 40 × 40 px en la barra del bloque, la página no se desplaza). Grupo «Colores y letra» en la barra del bloque (todos menos la foto): un cuadro de color de 44 px por papel con su nombre y su `#rrggbb` escrito al lado (cada mitad del titular por separado), la letra («La del diseño», Geist, Instrument Serif, Playfair Display solo en negrita) y «Restablecer colores y letra»; el tamaño de letra es el «Tamaño (%)». El fondo, sin bloque elegido. Un gesto con el cuadro de color es un solo paso de deshacer (`grupo` en el editor). Los avisos de contraste se anuncian y no bloquean. Un oro con degradado pasa a liso si se cambia un color posterior. Consola: 1211 pruebas.
 - [ ] T034 [US5] **Revisión visual de las historias 4 y 5**:
   - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080;
   - el campo de texto sobre cada diseño;
