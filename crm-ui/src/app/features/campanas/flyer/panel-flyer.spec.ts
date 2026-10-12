@@ -1142,23 +1142,94 @@ describe('PanelFlyer', () => {
     expect(el().querySelector('[role="tabpanel"]:not([inert]) app-foto-flyer')).not.toBeNull();
   });
 
-  it('con foto y fondo, manda la foto: el fondo ni se pide (FR-021)', async () => {
+  // ---- specs/005, T043: la foto subida o la imagen con IA (FR-130)
+
+  /** Con foto y fondo: los dos se piden (el fondo, para su miniatura) y pasan a `data:`. */
+  const conLasDos = async (cambios: Partial<FlyerVista> = {}) => {
     await pintar(
       vista({
         foto: { tipo: 'image/jpeg', foco: 'IZQUIERDA', bytes: 1000 },
         fondo: { escena: 'Una sala con luz de tarde' },
         fondosDisponibles: true,
+        ...cambios,
       }),
     );
     http.expectOne(`${BASE}/foto`).flush(new Blob(['jpeg'], { type: 'image/jpeg' }));
-    await asentar();
-    await asentar();
-    http.expectNone(`${BASE}/fondo`);
-    expect(svgDelLienzo()?.querySelector('image')?.getAttribute('href')).toMatch(
-      /^data:image\/jpeg;base64,/,
-    );
+    http.expectOne(`${BASE}/fondo`).flush(new Blob(['png'], { type: 'image/png' }));
+    for (let i = 0; i < 4; i++) {
+      await asentar();
+    }
+  };
+  const imagenDelLienzo = () => svgDelLienzo()?.querySelector('image');
+  const radioImagen = (valor: string) =>
+    el().querySelector<HTMLInputElement>(`app-imagen-flyer input[type="radio"][value="${valor}"]`);
+
+  it('con foto y fondo sin elección guardada, manda la foto (la regla de antes)', async () => {
+    await conLasDos();
+    expect(imagenDelLienzo()?.getAttribute('href')).toMatch(/^data:image\/jpeg;base64,/);
+    expect(imagenDelLienzo()?.getAttribute('preserveAspectRatio')).toBe('xMinYMid slice');
     await pestana('Foto');
-    expect(texto()).toContain('Hay foto: el flyer usa la foto');
+    expect(texto()).not.toContain('Hay foto: el flyer usa la foto');
+    expect(radioImagen('FOTO')?.checked).toBe(true);
+  });
+
+  it('con la imagen con IA elegida, el lienzo lleva el fondo, centrado, aunque haya foto', async () => {
+    await conLasDos({ imagen: 'FONDO' });
+    expect(imagenDelLienzo()?.getAttribute('href')).toMatch(/^data:image\/png;base64,/);
+    expect(imagenDelLienzo()?.getAttribute('preserveAspectRatio')).toBe('xMidYMid slice');
+    await pestana('Foto');
+    expect(radioImagen('FONDO')?.checked).toBe(true);
+  });
+
+  it('«El flyer usa» va arriba de la pestaña Foto, con las dos miniaturas; elegir cambia el lienzo', async () => {
+    await conLasDos({ imagen: 'FOTO', programa: 'Sistema' });
+    await pestana('Foto');
+    const panel = el().querySelector('[role="tabpanel"]:not([inert])')!;
+    const piezas = [...panel.querySelectorAll('app-imagen-flyer, app-foto-flyer, app-fondo-flyer')];
+    expect(piezas.map((p) => p.tagName.toLowerCase())).toEqual([
+      'app-imagen-flyer',
+      'app-foto-flyer',
+      'app-fondo-flyer',
+    ]);
+    expect(panel.querySelector('app-imagen-flyer legend')?.textContent?.trim()).toBe(
+      'El flyer usa:',
+    );
+    const minis = [...panel.querySelectorAll('app-imagen-flyer img')].map((i) =>
+      i.getAttribute('src'),
+    );
+    expect(minis[0]).toMatch(/^data:image\/jpeg/);
+    expect(minis[1]).toMatch(/^data:image\/png/);
+    // La escena del fondo nace con el nombre del evento.
+    expect(panel.querySelector<HTMLTextAreaElement>('#f-escena')?.value).toMatch(
+      /^Para el evento «Sistema»: /,
+    );
+
+    radioImagen('FONDO')!.click();
+    f.detectChanges();
+    const req = http.expectOne({ method: 'PUT', url: `${BASE}/imagen` });
+    expect(req.request.body).toEqual(expect.objectContaining({ imagen: 'FONDO' }));
+    req.flush(
+      vista({
+        foto: { tipo: 'image/jpeg', foco: 'IZQUIERDA', bytes: 1000 },
+        fondo: { escena: 'Una sala con luz de tarde' },
+        fondosDisponibles: true,
+        imagen: 'FONDO',
+      }),
+    );
+    for (let i = 0; i < 3; i++) {
+      await asentar();
+    }
+    expect(imagenDelLienzo()?.getAttribute('href')).toMatch(/^data:image\/png;base64,/);
+    expect(radioImagen('FONDO')?.checked).toBe(true);
+  });
+
+  it('en una campaña archivada «El flyer usa» solo se ve', async () => {
+    await conLasDos({ archivada: true, imagen: 'FONDO' });
+    await pestana('Foto');
+    expect(el().querySelector<HTMLFieldSetElement>('app-imagen-flyer fieldset')?.disabled).toBe(
+      true,
+    );
+    expect(radioImagen('FONDO')?.checked).toBe(true);
   });
 
   // ---- T029: la maquetación en la pantalla

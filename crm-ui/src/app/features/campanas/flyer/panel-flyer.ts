@@ -35,6 +35,7 @@ import { SinLetras } from './exportar-png';
 import { FlyerService, nuevaPeticion } from './flyer.service';
 import { FondoFlyer } from './fondo-flyer';
 import { FotoFlyer } from './foto-flyer';
+import { ImagenFlyer } from './imagen-flyer';
 import { LienzoFlyer, type Valoracion } from './lienzo-flyer';
 import {
   SIN_CAMBIOS,
@@ -42,7 +43,12 @@ import {
   type FlyerConBloques,
   type MaquetacionFormato,
 } from './maquetacion';
-import { componerVersion, componerVersionConBloques, disenoParaPlantilla } from './para-plantilla';
+import {
+  componerVersion,
+  componerVersionConBloques,
+  disenoParaPlantilla,
+  imagenDelFlyer,
+} from './para-plantilla';
 import { PestanasFlyer, type PestanaFlyer } from './pestanas-flyer';
 import type { FormatoFlyer } from './plantilla';
 import { TiraVersiones } from './tira-versiones';
@@ -63,8 +69,9 @@ import {
  * - **Arriba**, `app-barra-flyer`: el nombre de la campaña, el formato, «Descargar» y el costo de IA
  *   (FR-032 de la 003, que nunca dice «0» si no se sabe).
  * - **A la izquierda**, `app-pestanas-flyer`: Diseños (`app-disenos-flyer`), Texto (el editor a mano,
- *   T041), Foto (la foto, T035, y el fondo con IA, T044, que solo se usa sin foto: la foto siempre
- *   manda, FR-021), Datos (los días y el ponente) y Chat (T066).
+ *   T041), Foto («El flyer usa», `app-imagen-flyer`, para elegir entre la foto subida y la imagen con
+ *   IA, FR-130; la foto, T035, y el fondo con IA, T044, que se genera aunque haya foto), Datos (los
+ *   días y el ponente) y Chat (T066).
  * - **Al centro**, `app-lienzo-flyer`: la versión abierta, grande, sobre una mesa de trabajo, con
  *   «Poner en uso» a su lado (FR-013 de la 003; sin «sirve» ni «no sirve», FR-129), los hallazgos y
  *   los avisos. «Descargar» está arriba, en la barra (tipo Canva, revisión del 12/10). Mientras se
@@ -113,6 +120,7 @@ import {
     EditorContenido,
     FotoFlyer,
     FondoFlyer,
+    ImagenFlyer,
     AjustesFlyer,
     ChatFlyer,
     LienzoFlyer,
@@ -285,6 +293,17 @@ import {
           </div>
 
           <div pestana="foto" class="herramienta">
+            <!-- Arriba, cuál usa el flyer (FR-130): las miniaturas son las mismas que se componen. -->
+            <app-imagen-flyer
+              [campanaId]="campanaId"
+              [elegida]="imagenEnUso()"
+              [hayFoto]="!!v.foto"
+              [hayFondo]="!!v.fondo"
+              [foto]="foto()"
+              [fondo]="fondo()"
+              [archivada]="!!v.archivada"
+              (cambio)="vista.set($event)"
+            />
             <app-foto-flyer
               [campanaId]="campanaId"
               [foto]="v.foto ?? null"
@@ -299,6 +318,7 @@ import {
               [disponible]="!!v.fondosDisponibles"
               [archivada]="!!v.archivada"
               [descripcion]="mostrada()?.fotoIdeal ?? null"
+              [programa]="v.programa ?? null"
               (cambio)="vista.set($event)"
               (imagen)="fondo.set($event)"
             />
@@ -538,7 +558,7 @@ export class PanelFlyer {
   protected readonly formato = signal<FormatoFlyer>('vertical');
   /** La foto en `data:`, de `app-foto-flyer`. */
   protected readonly foto = signal<string | null>(null);
-  /** El fondo en `data:`, de `app-fondo-flyer`; solo se usa sin foto. */
+  /** El fondo en `data:`, de `app-fondo-flyer`; se usa si es la imagen elegida (FR-130). */
   protected readonly fondo = signal<string | null>(null);
   protected readonly descargando = signal(false);
   protected readonly avisoDescarga = signal<Aviso | null>(null);
@@ -549,6 +569,11 @@ export class PanelFlyer {
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly vista = signal<FlyerVista | null>(null);
+  /** La imagen que usa el flyer, la misma con la que se compone (FR-130). */
+  protected readonly imagenEnUso = computed(() => {
+    const v = this.vista();
+    return v ? imagenDelFlyer(v) : null;
+  });
   protected readonly campana = signal<Campana | null>(null);
   /**
    * La versión abierta en el lienzo: al entrar, la que está en uso o, si no hay, la última; tras

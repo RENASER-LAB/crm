@@ -388,6 +388,14 @@ un texto gris claro sobre fondo crema muestra el aviso de contraste.
   sirve» sigue sin poder ponerse en uso, pero la pantalla MUST ofrecer «Recuperarla», que la vuelve a
   marcar «sirve». «Descargar» MUST ser el botón más visible de la pantalla, con su icono, arriba a la
   derecha junto al formato (diseño tipo Canva elegido por el dueño el 12/10).
+- **FR-130** (decisión del dueño, 12/10): FR-021 de la 003 («si hay foto, la foto tiene prioridad»)
+  cambia: la persona MUST poder generar la imagen con IA aunque haya foto, y elegir cuál usa el flyer
+  («Foto subida» o «Imagen con IA»); las dos se conservan y se puede cambiar cuando se quiera, sin
+  llamar a nadie. Al generar una imagen nueva, el flyer pasa a usarla; al subir una foto, la foto. Sin
+  elección guardada vale la regla de antes (la foto si la hay). La descripción de la imagen MUST
+  venir rellena del evento (su nombre y la dirección de foto de la versión), y se puede editar antes
+  de generar. La elección se guarda en el flyer, se audita y la usan el lienzo, las miniaturas y la
+  descarga.
 
 ### Key Entities
 

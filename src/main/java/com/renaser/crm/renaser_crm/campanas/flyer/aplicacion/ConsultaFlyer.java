@@ -50,13 +50,15 @@ public class ConsultaFlyer {
     /**
      * @param programa el nombre del evento en el CRM, que pintan el dorado y el claro (R14)
      * @param rolPonente, cupos, modalidad los datos del dorado (FR-039, T057)
+     * @param imagen la que usa el flyer de verdad (specs/005, FR-130): la elegida, o sin elección la foto
+     *               si la hay y si no el fondo; {@code null} si no hay ninguna
      */
     public record FlyerVista(UUID campanaId, boolean archivada, boolean campanaPasada, Marca marca,
                              String nombrePonente, String programa, String rolPonente, Integer cupos,
                              Flyer.Modalidad modalidad, List<Fila> datos, List<DiaDeLaCampana> diasDeLaCampana,
                              List<UUID> diasAnunciados, boolean diasNoCaben, List<Falta> faltan,
                              VersionVista versionEnUso, List<VersionResumen> versiones, Foto foto, Fondo fondo,
-                             boolean fondosDisponibles, boolean datosCambiados, Costo costo) {
+                             Flyer.Imagen imagen, boolean fondosDisponibles, boolean datosCambiados, Costo costo) {
     }
 
     public record Marca(String nombre, String firma) {
@@ -195,6 +197,7 @@ public class ConsultaFlyer {
                 flyer != null && flyer.tieneFoto()
                         ? new Foto(flyer.getFotoTipo(), flyer.getFotoFoco(), flyer.getFotoBytes()) : null,
                 flyer != null && flyer.tieneFondo() ? new Fondo(flyer.getFondoEscena()) : null,
+                flyer == null ? null : flyer.imagenEfectiva(),
                 // Apagado o sin clave, la pantalla lo dice (FR-022, T043).
                 fondos.disponible(),
                 // Todo lo que pinta la imagen fuera del texto: datos, programa y detalles del flyer (R16).

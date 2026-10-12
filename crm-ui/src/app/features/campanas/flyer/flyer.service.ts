@@ -12,6 +12,7 @@ import { apiAdminCampanasCampanaIdFlyerFotoFocoPut } from '../../../core/api/fn/
 import { apiAdminCampanasCampanaIdFlyerFotoPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-foto-put';
 import { apiAdminCampanasCampanaIdFlyerGeneracionesPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-generaciones-post';
 import { apiAdminCampanasCampanaIdFlyerGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-get';
+import { apiAdminCampanasCampanaIdFlyerImagenPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-imagen-put';
 import { apiAdminCampanasCampanaIdFlyerHallazgosHallazgoIdDescartePost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-hallazgos-hallazgo-id-descarte-post';
 import { apiAdminCampanasCampanaIdFlyerPonentePut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-ponente-put';
 import { apiAdminCampanasCampanaIdFlyerDetallesPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-detalles-put';
@@ -31,6 +32,7 @@ import type {
   Foco,
   Formato,
   Generacion,
+  ImagenFlyer,
   Maquetacion,
   MensajeFlyer,
   Modalidad,
@@ -276,6 +278,18 @@ export class FlyerService {
 
   fondo(campanaId: string): Promise<Blob> {
     return this.imagen(campanaId, 'fondo');
+  }
+
+  /**
+   * Elegir la imagen que usa el flyer, la foto subida o la imagen con IA (specs/005, FR-130, T043).
+   *
+   * @param actor el nombre de Ajustes; sin él, el servidor firma «consola»
+   */
+  elegirImagen(campanaId: string, imagen: ImagenFlyer, actor: string | null): Promise<FlyerVista> {
+    return this.api.invoke(apiAdminCampanasCampanaIdFlyerImagenPut, {
+      campanaId,
+      body: { imagen, actor },
+    });
   }
 
   /** Antes de componer el PNG: solo se descarga si responde 204 (T033, T036). */

@@ -29,6 +29,7 @@ export type { Formato } from './models/formato';
 export type { Generacion } from './models/generacion';
 export type { Hallazgo } from './models/hallazgo';
 export type { HallazgoFlyer } from './models/hallazgo-flyer';
+export type { ImagenFlyer } from './models/imagen-flyer';
 export type { Indicador } from './models/indicador';
 export type { IntakeRequest } from './models/intake-request';
 export type { IntakeResponse } from './models/intake-response';

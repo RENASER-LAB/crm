@@ -34,6 +34,7 @@ export type { Formato } from './models/formato';
 export type { Generacion } from './models/generacion';
 export type { Hallazgo } from './models/hallazgo';
 export type { HallazgoFlyer } from './models/hallazgo-flyer';
+export type { ImagenFlyer } from './models/imagen-flyer';
 export type { Indicador } from './models/indicador';
 export type { IntakeRequest } from './models/intake-request';
 export type { IntakeResponse } from './models/intake-response';
@@ -186,6 +187,8 @@ export type { ApiAdminCampanasCampanaIdFlyerFondoPost$Params as ApiAdminCampanas
 export { apiAdminCampanasCampanaIdFlyerFondoPost as apiAdminCampanasCampanaIdFlyerFondoPost } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-post';
 export type { ApiAdminCampanasCampanaIdFlyerFondoDelete$Params as ApiAdminCampanasCampanaIdFlyerFondoDelete$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-delete';
 export { apiAdminCampanasCampanaIdFlyerFondoDelete as apiAdminCampanasCampanaIdFlyerFondoDelete } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-delete';
+export type { ApiAdminCampanasCampanaIdFlyerImagenPut$Params as ApiAdminCampanasCampanaIdFlyerImagenPut$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-imagen-put';
+export { apiAdminCampanasCampanaIdFlyerImagenPut as apiAdminCampanasCampanaIdFlyerImagenPut } from './fn/operations/api-admin-campanas-campana-id-flyer-imagen-put';
 export type { ApiAdminCampanasCampanaIdFlyerDescargasPost$Params as ApiAdminCampanasCampanaIdFlyerDescargasPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-descargas-post';
 export { apiAdminCampanasCampanaIdFlyerDescargasPost as apiAdminCampanasCampanaIdFlyerDescargasPost } from './fn/operations/api-admin-campanas-campana-id-flyer-descargas-post';
 export type { ApiAdminPanelCanalesGet$Params as ApiAdminPanelCanalesGet$Params } from './fn/operations/api-admin-panel-canales-get';

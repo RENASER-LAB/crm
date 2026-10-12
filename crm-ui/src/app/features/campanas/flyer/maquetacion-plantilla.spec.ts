@@ -6,6 +6,7 @@ import {
   componerVersion,
   componerVersionConBloques,
   contenidoParaPlantilla,
+  imagenDelFlyer,
   marcaParaPlantilla,
 } from './para-plantilla';
 import {
@@ -532,5 +533,69 @@ describe('componerVersion pasa la maquetación (T025)', () => {
     const con = componerVersionConBloques(VISTA, CONTENIDO, IMAGEN, 'historia', 'DORADO', maq);
     expect(sinSufijos(con.svg)).toBe(sinSufijos(svg));
     expect(con.bloques.find((b) => b.id === 'titular')?.final.y).toBe(100);
+  });
+});
+
+describe('la imagen que usa el flyer: la foto subida o la imagen con IA (specs/005, FR-130, T043)', () => {
+  const FOTO = { tipo: 'image/png', foco: 'DERECHA', bytes: 10 } as const;
+  const FONDO = { escena: 'Un auditorio en penumbra' };
+  const vista = (v: Partial<FlyerVista>) =>
+    ({
+      marca: { nombre: 'RENASER', firma: null },
+      programa: 'Sistema de alto rendimiento',
+      datos: [],
+      ...v,
+    }) as unknown as FlyerVista;
+  const CONTENIDO: Contenido = {
+    antetitulo: 'Sesión privada',
+    titular: 'Resuelves lo de todos',
+    titularAcento: 'y lo tuyo sigue esperando',
+    bajada: 'Una tarde para ti.',
+    puntos: ['Un plan'],
+    accion: 'Reserva tu lugar',
+  };
+  const URIS = { foto: 'data:image/png;base64,Rk9UTw==', fondo: 'data:image/png;base64,Rk9ORE8=' };
+  const armado = (v: FlyerVista, uri: string | null, foco: 'izquierda' | 'centro' | 'derecha') =>
+    sinSufijos(
+      armarFlyer(
+        contenidoParaPlantilla(CONTENIDO, v.datos),
+        marcaParaPlantilla(v),
+        uri,
+        foco,
+        'historia',
+        'editorial',
+      ),
+    );
+
+  it('la elegida manda: FOTO la foto, FONDO el fondo, aunque haya las dos', () => {
+    expect(imagenDelFlyer(vista({ foto: FOTO, fondo: FONDO, imagen: 'FOTO' }))).toBe('FOTO');
+    expect(imagenDelFlyer(vista({ foto: FOTO, fondo: FONDO, imagen: 'FONDO' }))).toBe('FONDO');
+  });
+
+  it('sin `imagen` (una API de antes), la regla de antes: la foto si la hay, si no el fondo', () => {
+    expect(imagenDelFlyer(vista({ foto: FOTO, fondo: FONDO }))).toBe('FOTO');
+    expect(imagenDelFlyer(vista({ fondo: FONDO }))).toBe('FONDO');
+    expect(imagenDelFlyer(vista({ foto: null, fondo: null }))).toBeNull();
+    expect(imagenDelFlyer(vista({ imagen: null }))).toBeNull();
+  });
+
+  it('una elegida que la vista no trae no se usa', () => {
+    expect(imagenDelFlyer(vista({ foto: FOTO, imagen: 'FONDO' }))).toBe('FOTO');
+    expect(imagenDelFlyer(vista({ imagen: 'FOTO' }))).toBeNull();
+  });
+
+  it('componerVersion pinta la elegida; el fondo va centrado, la foto con su encuadre', () => {
+    const conFondo = vista({ foto: FOTO, fondo: FONDO, imagen: 'FONDO' });
+    expect(sinSufijos(componerVersion(conFondo, CONTENIDO, URIS, 'historia', 'EDITORIAL'))).toBe(
+      armado(conFondo, URIS.fondo, 'centro'),
+    );
+    const conFoto = vista({ foto: FOTO, fondo: FONDO, imagen: 'FOTO' });
+    expect(sinSufijos(componerVersion(conFoto, CONTENIDO, URIS, 'historia', 'EDITORIAL'))).toBe(
+      armado(conFoto, URIS.foto, 'derecha'),
+    );
+    const deAntes = vista({ foto: FOTO, fondo: FONDO });
+    expect(sinSufijos(componerVersion(deAntes, CONTENIDO, URIS, 'historia', 'EDITORIAL'))).toBe(
+      armado(deAntes, URIS.foto, 'derecha'),
+    );
   });
 });

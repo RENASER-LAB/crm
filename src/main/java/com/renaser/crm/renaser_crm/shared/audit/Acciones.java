@@ -104,6 +104,8 @@ public final class Acciones {
     /** Fondo sintético pedido a la IA de imágenes. */
     public static final String FLYER_FONDO = "FLYER_FONDO";
     public static final String FLYER_FONDO_QUITADO = "FLYER_FONDO_QUITADO";
+    /** Se eligió la imagen que usa el flyer: «Foto subida» o «Imagen con IA» (specs/005, FR-130). */
+    public static final String FLYER_IMAGEN = "FLYER_IMAGEN";
     public static final String FLYER_HALLAZGO_DESCARTADO = "FLYER_HALLAZGO_DESCARTADO";
     public static final String FLYER_DESCARGADO = "FLYER_DESCARGADO";
 

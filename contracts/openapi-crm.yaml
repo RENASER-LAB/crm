@@ -646,7 +646,9 @@ paths:
       description: >-
         Una sola imagen vertical que se recorta para los tres formatos. Cada llamada que llega al
         servicio queda en el costo, también si falla. Mientras se genera un fondo para la campaña,
-        otra petición da 409.
+        otra petición da 409. Se puede pedir aunque haya foto: el fondo nuevo pasa a ser la imagen
+        del flyer y la foto se conserva (specs/005, FR-130); una petición repetida no cambia la
+        elección. Quitar el fondo elegido vuelve a la regla de antes (la foto si la hay).
       requestBody:
         required: true
         content:
@@ -678,6 +680,31 @@ paths:
         '200': { description: OK, content: { image/png: {}, image/jpeg: {}, image/webp: {} } }
         '304': { description: El fondo no cambió desde ese ETag }
         '404': { description: No existe la campaña o no tiene fondo }
+
+  /api/admin/campanas/{campanaId}/flyer/imagen:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Elegir la imagen que usa el flyer, la foto subida o la imagen con IA (specs/005, FR-130)
+      description: >-
+        Las dos se conservan y se puede cambiar cuando se quiera. Subir una foto ya elige FOTO y
+        generar un fondo ya elige FONDO. Elegir la que ya está elegida no cambia nada ni deja otro
+        rastro. Audita FLYER_IMAGEN con «Foto subida» o «Imagen con IA».
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imagen]
+              properties:
+                imagen: { $ref: '#/components/schemas/ImagenFlyer' }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; sin él, «consola»' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '400': { description: Una imagen que no existe en el enum }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: 'Falta la imagen, o se elige FOTO sin foto o FONDO sin imagen con IA' }
 
   /api/admin/campanas/{campanaId}/flyer/descargas:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -1155,6 +1182,7 @@ components:
     Formato: { type: string, enum: [VERTICAL, CUADRADO, HISTORIA] }
     Diseno: { type: string, enum: [EDITORIAL, DORADO, CLARO, RETRATO], description: 'FR-038, R20. Las versiones anteriores a la ampliación del 07/10 son EDITORIAL' }
     Modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL] }
+    ImagenFlyer: { type: string, enum: [FOTO, FONDO], description: 'La foto subida o la imagen con IA (specs/005, FR-130)' }
     # ---- Maquetación del flyer (specs/005-editor-flyer, research R1 y R4) ----
     Color: { type: string, pattern: '^#[0-9a-fA-F]{6}$', description: 'El servidor lo guarda en minúsculas' }
     Letra: { type: string, enum: [GEIST, INSTRUMENT_SERIF, PLAYFAIR], description: 'Las que ya carga la consola (research R10); PLAYFAIR solo en negrita' }
@@ -1305,6 +1333,7 @@ components:
         versiones: { type: array, items: { $ref: '#/components/schemas/VersionResumen' } }
         foto: { type: object, nullable: true, properties: { tipo: { type: string }, foco: { $ref: '#/components/schemas/Foco' }, bytes: { type: integer } } }
         fondo: { type: object, nullable: true, properties: { escena: { type: string } } }
+        imagen: { allOf: [{ $ref: '#/components/schemas/ImagenFlyer' }], nullable: true, description: 'La que usa el flyer de verdad (FR-130): la elegida, o sin elección la foto si la hay y si no el fondo. Null si no hay ninguna' }
         fondosDisponibles: { type: boolean, description: Si el servicio de imágenes está configurado }
         datosCambiados: { type: boolean, description: Los datos cambiaron desde la última descarga }
         costo:

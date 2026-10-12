@@ -557,6 +557,68 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                 .andExpect(jsonPath("$.fallas[0].campo").value("titular"));
     }
 
+    // ---- specs/005, T043: elegir entre la foto y la imagen con IA (FR-130)
+
+    private org.springframework.test.web.servlet.ResultActions elegirImagen(String cuerpo) throws Exception {
+        return mvc.perform(put(url(campana) + "/imagen").contentType(MediaType.APPLICATION_JSON).content(cuerpo));
+    }
+
+    /** Un fondo ya generado, sin pasar por el generador (aquí está apagado). */
+    private void conFondo() {
+        Flyer flyer = flyers.findById(campana).orElseGet(() -> new Flyer(campana, ahora));
+        flyer.ponerFondo("campanas/" + campana + "/flyer/fondo-x.png", "Un auditorio en penumbra", ahora);
+        flyers.save(flyer);
+    }
+
+    @Test
+    @DisplayName("PUT imagen: 200 con la elegida en la vista; las dos se conservan; auditada con «Foto subida» / «Imagen con IA»")
+    void imagen() throws Exception {
+        mvc.perform(get(url(campana))).andExpect(jsonPath("$.imagen").doesNotExist());
+        subirFoto(campana, "retrato.png", PNG).andExpect(status().isOk()).andExpect(jsonPath("$.imagen").value("FOTO"));
+        conFondo();
+        mvc.perform(get(url(campana))).andExpect(jsonPath("$.imagen").value("FONDO"));
+
+        elegirImagen("{\"imagen\":\"FOTO\",\"actor\":\"Andy\"}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.imagen").value("FOTO"))
+                .andExpect(jsonPath("$.foto.tipo").value("image/png"))
+                .andExpect(jsonPath("$.fondo.escena").value("Un auditorio en penumbra"));
+        // La misma otra vez no deja otro rastro.
+        elegirImagen("{\"imagen\":\"FOTO\",\"actor\":\"Andy\"}").andExpect(status().isOk());
+        elegirImagen("{\"imagen\":\"FONDO\"}").andExpect(status().isOk()).andExpect(jsonPath("$.imagen").value("FONDO"));
+
+        assertThat(jdbc.sql("select actor || ' · ' || detalle from crm.auditoria where accion = 'FLYER_IMAGEN' and entidad_id = ?")
+                .param(campana).query(String.class).list())
+                .containsExactlyInAnyOrder("Andy · Foto subida", "consola · Imagen con IA");
+        assertThat(flyers.findById(campana).orElseThrow().getImagen()).isEqualTo(Flyer.Imagen.FONDO);
+    }
+
+    @Test
+    @DisplayName("PUT imagen: 422 sin imagen o con una que no existe; 400 con una desconocida; 404 sin campaña")
+    void imagenQueNoExiste() throws Exception {
+        elegirImagen("{\"imagen\":\"FOTO\"}").andExpect(status().is(422));
+        elegirImagen("{\"imagen\":\"FONDO\"}").andExpect(status().is(422));
+        elegirImagen("{}").andExpect(status().is(422));
+        elegirImagen("{\"imagen\":\"VIDEO\"}").andExpect(status().isBadRequest());
+        mvc.perform(put(url(UUID.randomUUID()) + "/imagen").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"imagen\":\"FOTO\"}")).andExpect(status().isNotFound());
+
+        subirFoto(campana, "retrato.png", PNG).andExpect(status().isOk());
+        elegirImagen("{\"imagen\":\"FONDO\"}").andExpect(status().is(422));
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'FLYER_IMAGEN' and entidad_id = ?")
+                .param(campana).query(Long.class).single()).isZero();
+    }
+
+    @Test
+    @DisplayName("sin elección guardada (un flyer de antes de V25), la vista sigue la regla de antes: la foto si la hay")
+    void imagenSinEleccion() throws Exception {
+        subirFoto(campana, "retrato.png", PNG).andExpect(status().isOk());
+        conFondo();
+        jdbc.sql("update crm.flyer set imagen = null where campana_id = ?").param(campana).update();
+
+        mvc.perform(get(url(campana))).andExpect(jsonPath("$.imagen").value("FOTO"));
+    }
+
     // ---- T043: el fondo, con el generador apagado (lo de siempre)
 
     @Test
@@ -575,7 +637,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
     // ---- T045: campaña archivada (FR-035)
 
     @Test
-    @DisplayName("archivada: las 15 rutas de escritura dan 409; leer, ver la foto y registrar una descarga siguen funcionando")
+    @DisplayName("archivada: las 16 rutas de escritura dan 409; leer, ver la foto y registrar una descarga siguen funcionando")
     void archivadaEnTodasLasRutas() throws Exception {
         VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
                 CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
@@ -607,6 +669,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                 multipart(HttpMethod.PUT, url(campana) + "/foto")
                         .file(new MockMultipartFile("archivo", "otra.png", "image/png", PNG)),
                 put(url(campana) + "/foto/foco").contentType(json).content("{\"foco\":\"DERECHA\"}"),
+                put(url(campana) + "/imagen").contentType(json).content("{\"imagen\":\"FOTO\"}"),
                 post(url(campana) + "/fondo").contentType(json)
                         .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"escena\":\"Un pasillo con luz cálida\"}"),
                 org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(url(campana) + "/fondo"),
@@ -616,7 +679,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                         .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"diseno\":\"CLARO\"}"),
                 put(url(campana) + "/versiones/" + v1.getId() + "/maquetaciones/HISTORIA").contentType(json)
                         .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"revision\":0,\"bloques\":{\"titular\":{\"x\":1}}}"));
-        org.assertj.core.api.Assertions.assertThat(escrituras).hasSize(15);
+        org.assertj.core.api.Assertions.assertThat(escrituras).hasSize(16);
         for (var escritura : escrituras) {
             var r = mvc.perform(escritura).andReturn();
             org.assertj.core.api.Assertions.assertThat(r.getResponse().getStatus())

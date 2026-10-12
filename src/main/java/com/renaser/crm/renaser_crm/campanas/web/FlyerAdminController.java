@@ -86,6 +86,10 @@ public class FlyerAdminController {
     public record PedirFondo(UUID idPeticion, String escena) {
     }
 
+    /** La imagen que usa el flyer (specs/005, FR-130). {@code actor}: el nombre de Ajustes; sin él, «consola». */
+    public record ElegirImagen(Flyer.Imagen imagen, String actor) {
+    }
+
     /**
      * Una versión a mano. {@code contenido} llega sin comprobar, como un borrador: los límites los
      * comprueba el servidor y responde 422 con cada campo que falla.
@@ -331,6 +335,16 @@ public class FlyerAdminController {
                 .eTag(etag)
                 .header("X-Content-Type-Options", "nosniff")
                 .body(fondo.contenido());
+    }
+
+    /**
+     * Elegir la imagen que usa el flyer, la foto subida o la imagen con IA (specs/005, FR-130): 200 con el
+     * flyer; 422 si falta o la elegida no existe; 409 si la campaña está archivada.
+     */
+    @PutMapping("/imagen")
+    public ConsultaFlyer.FlyerVista elegirImagen(@PathVariable UUID campanaId, @RequestBody ElegirImagen peticion) {
+        ajustes.elegirImagen(campanaId, peticion.imagen(), peticion.actor());
+        return consulta.de(campanaId);
     }
 
     /**

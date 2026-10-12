@@ -232,6 +232,20 @@ describe('FlyerService', () => {
     await responder(flyer.quitarFondo(C), 'DELETE', `${BASE}/fondo`, null, 204);
   });
 
+  it('elegir la imagen del flyer es un PUT con la elegida y quien la elige (FR-130)', async () => {
+    const { req, valor } = await responder(
+      flyer.elegirImagen(C, 'FONDO', 'Ana Torres'),
+      'PUT',
+      `${BASE}/imagen`,
+      { campanaId: C, imagen: 'FONDO' },
+    );
+    expect(req.body).toEqual({ imagen: 'FONDO', actor: 'Ana Torres' });
+    expect(valor.imagen).toBe('FONDO');
+
+    const sinNombre = await responder(flyer.elegirImagen(C, 'FOTO', null), 'PUT', `${BASE}/imagen`);
+    expect(sinNombre.req.body).toEqual({ imagen: 'FOTO', actor: null });
+  });
+
   it('registrar una descarga lleva su idPeticion, la versión y el formato', async () => {
     const id = nuevaPeticion();
     const { req } = await responder(
@@ -291,15 +305,13 @@ describe('FlyerService', () => {
       { revision: 1, bloques, fondo: null },
       null,
     );
-    http
-      .expectOne({ method: 'PUT', url: `${BASE}/versiones/${V}/maquetaciones/CUADRADO` })
-      .flush(
-        {
-          title: 'La maquetación cambió',
-          actual: { formato: 'CUADRADO', bloques: {}, revision: 3 },
-        },
-        { status: 409, statusText: 'Conflict' },
-      );
+    http.expectOne({ method: 'PUT', url: `${BASE}/versiones/${V}/maquetaciones/CUADRADO` }).flush(
+      {
+        title: 'La maquetación cambió',
+        actual: { formato: 'CUADRADO', bloques: {}, revision: 3 },
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
     await expect(choque).rejects.toMatchObject({ status: 409, error: { actual: { revision: 3 } } });
   });
 

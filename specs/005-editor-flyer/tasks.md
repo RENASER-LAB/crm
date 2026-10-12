@@ -414,6 +414,16 @@ la página.
   desplaza; barra de arriba 48 px.
 
   **Hecho el 12/10: visto bueno del dueño** a la pantalla tipo Canva (`fcc4060`).
+- [X] T043 [US1] **Elegir entre la foto y la imagen con IA (FR-130)**, pedido por el dueño el 12/10:
+  - migración `V25__flyer_imagen_elegida.sql`, solo aditiva: columna `imagen` en `flyer`, nula o
+    `FOTO`/`FONDO`; ruta para elegirla con su auditoría; la elección en la vista del flyer;
+  - al generar un fondo se elige `FONDO`; al subir una foto, `FOTO`;
+  - en la consola, generar aunque haya foto, el selector «El flyer usa» en la pestaña Foto, la
+    composición (`para-plantilla.ts`) con la elegida, y la escena rellena con el nombre del evento y la
+    dirección de foto;
+  - pruebas en el backend y la consola. En producción, V25 va con el respaldo de T039.
+
+  **Hecho el 12/10** (agente, revisado y visto en dev con V25 aplicada tras respaldo). V25 añade `flyer.imagen` (nula, FOTO o FONDO). `PUT …/flyer/imagen` en `AjustesFlyer`, auditoría `FLYER_IMAGEN` («Foto subida» / «Imagen con IA»); la vista trae la imagen efectiva. Generar un fondo elige FONDO aunque haya foto; subir una foto elige FOTO; quitar el fondo elegido deja la elección en nula (vale la regla de antes). En la consola, `imagen-flyer.ts` con «El flyer usa:» arriba de la pestaña Foto; `imagenDelFlyer(vista)` en `para-plantilla.ts` para el lienzo, la tira, Diseños y la descarga; la escena nace de «Para el evento «X»: <dirección de foto>»; los textos dicen «imagen» en vez de «fondo». Backend: 1129 pruebas (38 saltadas); consola: 1183.
 - [ ] T042 [US1] **Prueba con tres personas (SC-101)**, después de T013. Numerada al final para no
   renumerar las demás (análisis del 12/10). Tres personas del equipo que no han usado la pantalla
   nueva, con el backend `dev` o en producción con una campaña de prueba, sin ayuda: generar, elegir

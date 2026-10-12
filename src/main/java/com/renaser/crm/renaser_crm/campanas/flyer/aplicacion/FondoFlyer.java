@@ -25,7 +25,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * El fondo sintético del flyer (specs/003, FR-020 a FR-023, T043): pedirlo, quitarlo y servirlo a la consola.
  *
  * <ul>
- *   <li>Escena de 10 a 500 caracteres. La consola la rellena con la dirección de foto.</li>
+ *   <li>Escena de 10 a 500 caracteres. La consola la rellena con el nombre del evento y la dirección de
+ *   foto (specs/005, FR-130).</li>
+ *   <li>Se puede pedir aunque haya foto, y el fondo nuevo pasa a ser la imagen del flyer; la foto se
+ *   conserva y se puede volver a elegir (specs/005, FR-130). Una petición repetida no cambia la
+ *   elección. Quitar el fondo elegido vuelve a la regla de antes: la foto si la hay.</li>
  *   <li>503 si el fondo está apagado, sin clave o el servicio falla (FR-022). El resto del flyer sigue igual.</li>
  *   <li>Cada llamada que llegó al servicio queda en {@code uso_ia} como {@code FONDO_FLYER}, también
  *   si falla, con costo desconocido si no se informó (FR-031, como el texto).</li>

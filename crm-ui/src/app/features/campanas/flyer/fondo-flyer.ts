@@ -22,6 +22,42 @@ export function avisoDeEscena(escena: string): string | null {
   return null;
 }
 
+/**
+ * La descripción con la que nace la escena (specs/005, FR-130): el nombre del evento y la dirección de
+ * foto de la versión abierta, en una frase que se puede editar antes de generar. Sin dirección de
+ * foto, una escena genérica sobre el evento. Nunca pasa del máximo que comprueba el servidor: si con
+ * el evento no cabe, va solo la dirección, recortada si hace falta.
+ */
+export function escenaDelEvento(
+  programa: string | null | undefined,
+  direccion: string | null | undefined,
+): string {
+  const evento = programa?.trim() ?? '';
+  const foto = direccion?.trim() ?? '';
+  if (foto) {
+    const conEvento = evento ? `Para el evento «${evento}»: ${foto}` : foto;
+    return caracteres(conEvento) <= ESCENA_MAX ? conEvento : recortar(foto);
+  }
+  const generica = evento
+    ? `Para el evento «${evento}»: ${ESCENA_GENERICA.charAt(0).toLowerCase()}${ESCENA_GENERICA.slice(1)}`
+    : ESCENA_GENERICA;
+  return caracteres(generica) <= ESCENA_MAX ? generica : ESCENA_GENERICA;
+}
+
+/** La escena sin dirección de foto: un lugar, sin texto ni personas reconocibles. */
+export const ESCENA_GENERICA =
+  'Un espacio amplio y luminoso preparado para recibir a los asistentes, con luz cálida, sin texto y sin personas reconocibles.';
+
+function recortar(texto: string): string {
+  const letras = Array.from(texto);
+  return letras.length <= ESCENA_MAX
+    ? texto
+    : `${letras
+        .slice(0, ESCENA_MAX - 1)
+        .join('')
+        .trimEnd()}…`;
+}
+
 /** Lo que se dice si el fondo no sale. El 503 trae su motivo, ya en palabras (FR-022). */
 export function avisoDeFondo(e: unknown): Aviso {
   if (e instanceof HttpErrorResponse) {
@@ -46,111 +82,106 @@ export function avisoDeFondo(e: unknown): Aviso {
 }
 
 /**
- * El fondo sintético del flyer (specs/003, US5, FR-020 a FR-022, T044). Solo tiene sentido sin
- * foto: la foto siempre manda (FR-021) y hoy no se puede quitar, así que con foto no se deja pedir
- * un fondo que nunca se vería; uno que quedara de antes se puede quitar (entrevista de T044).
+ * El fondo sintético del flyer, la «imagen con IA» (specs/003, US5, FR-020 a FR-022, T044). Desde
+ * specs/005 (FR-130, T043) se puede generar aunque haya foto: se conservan las dos y el flyer usa la
+ * que se elija arriba, en `app-imagen-flyer`; el fondo nuevo pasa a usarse al generarlo.
  *
- * - La descripción viene de la dirección de foto de la versión que se ve, hasta que se toque.
+ * - La descripción viene del nombre del evento y de la dirección de foto de la versión que se ve
+ *   (`escenaDelEvento`), hasta que se toque.
  * - Pedirlo es una llamada de pago: se confirma en la misma fila antes de llamar (entrevista de
  *   T044). El `idPeticion` se reutiliza si se reintenta la misma escena tras un fallo, y es nuevo
  *   en cualquier otro caso; el 409 «ya se está generando» evita pagar dos.
  * - Sin el servicio configurado (`fondosDisponibles` falso), lo dice y todo lo demás sigue igual.
  *
- * Entrega el fondo en `data:` (`imagen`) para que la pantalla lo componga.
+ * Entrega el fondo en `data:` (`imagen`) siempre que lo haya, para que la pantalla lo componga si es
+ * el elegido y para su miniatura en «El flyer usa».
  */
 @Component({
   selector: 'app-fondo-flyer',
   template: `
-    <h3 class="titulo">Fondo con IA</h3>
-    @if (hayFoto()) {
-      <p class="nota">Hay foto: el flyer usa la foto, que siempre manda sobre el fondo.</p>
-      @if (fondo() && !archivada()) {
-        <p class="nota">Queda un fondo de antes, que no se usa mientras haya foto.</p>
-        <span class="acciones">
-          <button type="button" (click)="quitar()" [disabled]="ocupado()">
-            {{ quitando() ? 'Quitando…' : 'Quitar el fondo' }}
-          </button>
-        </span>
-      }
-    } @else {
-      @if (fondo(); as f) {
-        <div class="fondo">
-          @if (uri(); as u) {
-            <img [src]="u" alt="El fondo del flyer" class="miniatura" />
-          }
-          <div class="datos">
-            <strong>Fondo puesto</strong>
-            <span class="muted">«{{ f.escena }}»</span>
-            @if (!archivada()) {
-              <span class="acciones">
-                <button type="button" (click)="quitar()" [disabled]="ocupado()">
-                  {{ quitando() ? 'Quitando…' : 'Quitar el fondo' }}
-                </button>
-              </span>
-            }
-          </div>
-        </div>
-      } @else {
-        <p class="nota">Sin foto ni fondo, el flyer va a texto completo.</p>
-      }
-
-      @if (!disponible()) {
-        <p class="caja aviso" role="status">
-          El fondo con IA no está disponible: el servicio de imágenes no está configurado. Todo lo
-          demás del flyer funciona igual.
-        </p>
-      } @else if (!archivada()) {
-        <form class="pedir" (submit)="$event.preventDefault(); pedir()">
-          <div class="campo">
-            <span class="cabeza">
-              <label for="f-escena">Describe la escena</label>
-              <small class="contador" id="c-escena" [class.pasa]="!!avisoEscena()"
-                >{{ largo() }}/{{ max }}</small
-              >
-            </span>
-            <textarea
-              id="f-escena"
-              rows="3"
-              [value]="escena()"
-              (input)="escribir($any($event.target).value)"
-              [disabled]="generando()"
-              [attr.aria-invalid]="avisoEscena() ? true : null"
-              aria-describedby="c-escena a-escena m-escena"
-            ></textarea>
-            <small class="nota" id="a-escena"
-              >Viene de la dirección de foto de la versión. Se pide siempre sin texto, sin logos y
-              sin personas reconocibles.</small
-            >
-            <small class="mensaje" id="m-escena">{{ avisoEscena() }}</small>
-          </div>
-          @if (confirmando()) {
-            <div class="caja aviso" role="status">
-              <p>
-                Generar el fondo llama al servicio de imágenes y tiene costo, que queda en el costo
-                de IA de la campaña.
-              </p>
-              <span class="acciones">
-                <button type="submit" class="primary">Sí, generar el fondo</button>
-                <button type="button" class="enlace" (click)="confirmando.set(false)">
-                  Cancelar
-                </button>
-              </span>
-            </div>
-          } @else {
+    <h3 class="titulo">Imagen con IA</h3>
+    @if (fondo(); as f) {
+      <div class="fondo">
+        @if (uri(); as u) {
+          <img [src]="u" alt="El fondo del flyer" class="miniatura" />
+        }
+        <div class="datos">
+          <strong>Imagen con IA puesta</strong>
+          <span class="muted">«{{ f.escena }}»</span>
+          @if (!archivada()) {
             <span class="acciones">
-              <button type="button" (click)="confirmar()" [disabled]="ocupado()">
-                {{
-                  generando()
-                    ? 'Generando el fondo… puede tardar un minuto'
-                    : fondo()
-                      ? 'Generar otro fondo'
-                      : 'Generar el fondo'
-                }}
+              <button type="button" (click)="quitar()" [disabled]="ocupado()">
+                {{ quitando() ? 'Quitando…' : 'Quitar la imagen' }}
               </button>
             </span>
           }
-        </form>
-      }
+        </div>
+      </div>
+    } @else if (hayFoto()) {
+      <p class="nota">
+        También puedes generar una imagen con IA aunque haya foto: se conservan las dos y eliges
+        arriba cuál usa el flyer.
+      </p>
+    } @else {
+      <p class="nota">Sin foto ni imagen con IA, el flyer va a texto completo.</p>
+    }
+
+    @if (!disponible()) {
+      <p class="caja aviso" role="status">
+        El fondo con IA no está disponible: el servicio de imágenes no está configurado. Todo lo
+        demás del flyer funciona igual.
+      </p>
+    } @else if (!archivada()) {
+      <form class="pedir" (submit)="$event.preventDefault(); pedir()">
+        <div class="campo">
+          <span class="cabeza">
+            <label for="f-escena">Describe la escena</label>
+            <small class="contador" id="c-escena" [class.pasa]="!!avisoEscena()"
+              >{{ largo() }}/{{ max }}</small
+            >
+          </span>
+          <textarea
+            id="f-escena"
+            rows="3"
+            [value]="escena()"
+            (input)="escribir($any($event.target).value)"
+            [disabled]="generando()"
+            [attr.aria-invalid]="avisoEscena() ? true : null"
+            aria-describedby="c-escena a-escena m-escena"
+          ></textarea>
+          <small class="nota" id="a-escena"
+            >Viene del nombre del evento y de la dirección de foto de la versión; puedes cambiarla.
+            Se pide siempre sin texto, sin logos y sin personas reconocibles.</small
+          >
+          <small class="mensaje" id="m-escena">{{ avisoEscena() }}</small>
+        </div>
+        @if (confirmando()) {
+          <div class="caja aviso" role="status">
+            <p>
+              Generar la imagen llama al servicio de imágenes y tiene costo, que queda en el costo
+              de IA de la campaña.
+            </p>
+            <span class="acciones">
+              <button type="submit" class="primary">Sí, generar la imagen</button>
+              <button type="button" class="enlace" (click)="confirmando.set(false)">
+                Cancelar
+              </button>
+            </span>
+          </div>
+        } @else {
+          <span class="acciones">
+            <button type="button" (click)="confirmar()" [disabled]="ocupado()">
+              {{
+                generando()
+                  ? 'Generando la imagen… puede tardar un minuto'
+                  : fondo()
+                    ? 'Generar otra imagen'
+                    : 'Generar la imagen'
+              }}
+            </button>
+          </span>
+        }
+      </form>
     }
     @if (aviso(); as a) {
       <p
@@ -238,10 +269,12 @@ export class FondoFlyer {
   readonly archivada = input(false);
   /** La dirección de foto de la versión que se ve, para rellenar la descripción. */
   readonly descripcion = input<string | null>(null);
+  /** El nombre del evento (`programa` de la vista), para rellenar la descripción (FR-130). */
+  readonly programa = input<string | null>(null);
 
   /** El flyer tal como queda tras pedir o quitar el fondo. */
   readonly cambio = output<FlyerVista>();
-  /** El fondo en `data:`, o null si no hay o no se usa: para componer la vista previa y el PNG. */
+  /** El fondo en `data:`, o null si no hay: para la miniatura y, si es el elegido, la vista previa y el PNG. */
   readonly imagen = output<string | null>();
 
   private readonly flyer = inject(FlyerService);
@@ -262,14 +295,14 @@ export class FondoFlyer {
   /** Se reutiliza si se reintenta la misma escena tras un fallo. */
   private peticion: { escena: string; id: string } | null = null;
   /** Qué fondo está cargado: cambia con la escena; tras pedir otro se carga a mano. */
-  private readonly clave = computed(() => (this.hayFoto() ? null : (this.fondo()?.escena ?? null)));
+  private readonly clave = computed(() => this.fondo()?.escena ?? null);
   private cargada: string | null = null;
 
   constructor() {
     effect(() => {
-      const d = this.descripcion();
+      const d = escenaDelEvento(this.programa(), this.descripcion());
       if (!this.tocada) {
-        this.escena.set(d ?? '');
+        this.escena.set(d);
       }
     });
     effect(() => {
@@ -306,9 +339,9 @@ export class FondoFlyer {
       const vista = await this.flyer.pedirFondo(this.campanaId(), escena, this.peticion.id);
       this.peticion = null;
       // Otro fondo puede traer la misma escena: se pide aquí y no cuando la pantalla repinte.
-      this.cargada = vista.foto ? null : (vista.fondo?.escena ?? null);
+      this.cargada = vista.fondo?.escena ?? null;
       this.cambio.emit(vista);
-      await this.cargar(!!vista.fondo && !vista.foto);
+      await this.cargar(!!vista.fondo);
     } catch (e) {
       this.aviso.set(avisoDeFondo(e));
     } finally {
