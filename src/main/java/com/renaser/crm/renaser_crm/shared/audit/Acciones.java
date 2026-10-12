@@ -81,6 +81,8 @@ public final class Acciones {
     public static final String FLYER_GENERADO = "FLYER_GENERADO";
     /** Versión nueva escrita o corregida a mano. */
     public static final String FLYER_CORREGIDO = "FLYER_CORREGIDO";
+    /** Versión nueva con el mismo texto que otra, en otro diseño (specs/005, FR-108). */
+    public static final String FLYER_DISENO = "FLYER_DISENO";
     /** «Sirve» o «no sirve», con su motivo. */
     public static final String FLYER_VALORADO = "FLYER_VALORADO";
     public static final String FLYER_EN_USO = "FLYER_EN_USO";

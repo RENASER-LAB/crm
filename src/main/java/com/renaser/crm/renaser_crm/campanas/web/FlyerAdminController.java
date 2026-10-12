@@ -94,6 +94,10 @@ public class FlyerAdminController {
     public record Valorar(VersionFlyer.Veredicto veredicto, String motivo) {
     }
 
+    /** El mismo texto en otro diseño (specs/005, FR-108). {@code actor}: el nombre de Ajustes; sin él, «consola». */
+    public record OtroDiseno(UUID idPeticion, VersionFlyer.Diseno diseno, String actor) {
+    }
+
     /**
      * Un mensaje del chat sobre la versión que se ve (T065). {@code idPeticion}: uno por envío;
      * repetirlo devuelve lo guardado. {@code actor}: el nombre de Ajustes; sin él, «consola».
@@ -161,6 +165,19 @@ public class FlyerAdminController {
     public ResponseEntity<ConsultaFlyer.VersionVista> manual(@PathVariable UUID campanaId, @RequestBody Manual peticion) {
         GeneracionFlyer.Generada g = correccion.crear(campanaId, peticion.idPeticion(), peticion.versionBaseId(),
                 peticion.angulo(), peticion.contenido(), peticion.fotoIdeal());
+        return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(consulta.version(campanaId, g.version().getId()));
+    }
+
+    /**
+     * El mismo texto en otro diseño (specs/005, FR-108, R7): 201 la nueva, 200 si la petición se repitió;
+     * 422 si el diseño es el de la base; 409 si la campaña está archivada; 404 si la versión no es suya.
+     */
+    @PostMapping("/versiones/{versionId}/diseno")
+    public ResponseEntity<ConsultaFlyer.VersionVista> otroDiseno(@PathVariable UUID campanaId, @PathVariable UUID versionId,
+                                                               @RequestBody OtroDiseno peticion) {
+        GeneracionFlyer.Generada g = correccion.otroDiseno(campanaId, versionId, peticion.idPeticion(), peticion.diseno(),
+                peticion.actor());
         return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(consulta.version(campanaId, g.version().getId()));
     }

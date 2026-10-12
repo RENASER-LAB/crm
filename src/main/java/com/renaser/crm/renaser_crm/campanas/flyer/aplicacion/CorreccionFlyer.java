@@ -42,12 +42,16 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>Sin dirección de foto, se queda la de la base.</li>
  *   <li>En uso: la primera versión entra sola si no tiene hallazgos (FR-013), y la corrección de la
  *   versión en uso la reemplaza si sale sin hallazgos (entrevista de T040).</li>
+ *   <li>«El mismo texto en otro diseño» (specs/005, FR-108, R7): {@link #otroDiseno} copia la base en el
+ *   diseño pedido, con las mismas reglas de revisión y de versión en uso.</li>
  * </ul>
  */
 @Service
 public class CorreccionFlyer {
 
     public static final int FOTO_IDEAL_MAX = 600;
+    /** Como la firma del chat ({@code MensajeFlyer}): el nombre de Ajustes de quien lo pidió. */
+    public static final int ACTOR_MAX = 60;
 
     private final CampanaRepository campanas;
     private final FlyerRepository flyers;
@@ -114,8 +118,66 @@ public class CorreccionFlyer {
         int palabras = ContenidoFlyer.cuantasPalabras(contenido.titular()) + ContenidoFlyer.cuantasPalabras(contenido.titularAcento());
         Integer sobra = palabras > GeneracionFlyer.TITULAR_MAX_PALABRAS ? palabras - GeneracionFlyer.TITULAR_MAX_PALABRAS : null;
 
+        // FR-038 (análisis del 07/10, C1): la corrección conserva el diseño de su base; la escrita desde
+        // cero toma el de su ángulo, como en una generación.
+        VersionFlyer.Diseno diseno = base == null ? VersionFlyer.Diseno.deAngulo(angulo) : base.getDiseno();
+        return enTransaccion(campanaId, idPeticion, () -> {
+            Guardada g = guardar(campanaId, idPeticion, base, angulo, diseno, contenido, contenidoJson, foto, sobra);
+            auditoria.registrar(GeneracionFlyer.ACTOR, Acciones.FLYER_CORREGIDO, "FLYER_VERSION", g.version().getId(), null,
+                    "v" + g.version().getNumero() + (base == null ? " · desde cero" : " · a partir de v" + base.getNumero())
+                            + " · " + angulo + " · " + diseno + g.resumen());
+            return new Generada(g.version(), true);
+        });
+    }
+
+    /**
+     * El mismo texto en otro diseño (specs/005, FR-108, FR-128, research R7). Copia de la base el
+     * contenido, la dirección de foto, el ángulo y {@code titularSobra}, sin llamar a la IA. La versión
+     * nueva no lleva maquetación: usa la de su diseño (FR-118).
+     *
+     * @param actor el nombre de Ajustes de quien lo pidió; en blanco, «consola»
+     * @throws RecursoNoEncontradoException  404 si la campaña no existe o la versión no es suya
+     * @throws OperacionNoPermitidaException 409 si la campaña está archivada
+     * @throws DatoNoProcesableException     422 si falta algo, el actor es largo o el diseño es el de la base
+     */
+    public Generada otroDiseno(UUID campanaId, UUID versionBaseId, UUID idPeticion, VersionFlyer.Diseno diseno,
+                               String actor) {
+        if (idPeticion == null || versionBaseId == null || diseno == null) {
+            throw new DatoNoProcesableException("Hace falta el idPeticion, la versión y el diseño");
+        }
+        String firma = actor == null || actor.isBlank() ? GeneracionFlyer.ACTOR : actor.strip();
+        if (firma.length() > ACTOR_MAX) {
+            throw new DatoNoProcesableException("El nombre de quien lo pide admite hasta " + ACTOR_MAX + " caracteres");
+        }
+        Optional<VersionFlyer> repetida = versiones.findByCampanaIdAndIdPeticion(campanaId, idPeticion);
+        if (repetida.isPresent()) {
+            return new Generada(repetida.get(), false);
+        }
+        Campana campana = campanas.findById(campanaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("No existe la campaña " + campanaId));
+        if (campana.getEstado() == Campana.Estado.ARCHIVADA) {
+            throw new OperacionNoPermitidaException("La campaña está archivada: su flyer se puede ver y descargar, pero no cambiar");
+        }
+        VersionFlyer base = versiones.findByIdAndCampanaId(versionBaseId, campanaId)
+                .orElseThrow(() -> new RecursoNoEncontradoException("La versión no es de esta campaña"));
+        if (base.getDiseno() == diseno) {
+            throw new DatoNoProcesableException("La v" + base.getNumero() + " ya está en el diseño " + diseno);
+        }
+        ContenidoFlyer contenido = json.readValue(base.getContenido(), ContenidoFlyer.class);
+
+        return enTransaccion(campanaId, idPeticion, () -> {
+            Guardada g = guardar(campanaId, idPeticion, base, base.getAngulo(), diseno, contenido, base.getContenido(),
+                    base.getFotoIdeal(), base.getTitularSobra());
+            auditoria.registrar(firma, Acciones.FLYER_DISENO, "FLYER_VERSION", g.version().getId(), null,
+                    "v" + g.version().getNumero() + " · a partir de v" + base.getNumero() + " · " + diseno + g.resumen());
+            return new Generada(g.version(), true);
+        });
+    }
+
+    /** Dos peticiones iguales a la vez: la segunda choca con el único de {@code (campaña, idPeticion)} y devuelve la primera. */
+    private Generada enTransaccion(UUID campanaId, UUID idPeticion, java.util.function.Supplier<Generada> trabajo) {
         try {
-            return transaccion.execute(estado -> guardar(campanaId, idPeticion, base, angulo, contenido, contenidoJson, foto, sobra));
+            return transaccion.execute(estado -> trabajo.get());
         } catch (DataIntegrityViolationException e) {
             return versiones.findByCampanaIdAndIdPeticion(campanaId, idPeticion)
                     .map(v -> new Generada(v, false))
@@ -124,15 +186,20 @@ public class CorreccionFlyer {
         }
     }
 
-    private Generada guardar(UUID campanaId, UUID idPeticion, VersionFlyer base, VersionFlyer.Angulo angulo,
-                             ContenidoFlyer contenido, String contenidoJson, String foto, Integer sobra) {
+    /** La versión guardada, cuántos hallazgos salieron y si entró en uso: lo que dice la auditoría. */
+    private record Guardada(VersionFlyer version, int hallazgos, boolean enUso) {
+        String resumen() {
+            return (hallazgos == 0 ? "" : " · " + hallazgos + " hallazgos") + (enUso ? " · en uso" : "");
+        }
+    }
+
+    private Guardada guardar(UUID campanaId, UUID idPeticion, VersionFlyer base, VersionFlyer.Angulo angulo,
+                             VersionFlyer.Diseno diseno, ContenidoFlyer contenido, String contenidoJson, String foto,
+                             Integer sobra) {
         Instant ahora = reloj.instant();
         Flyer flyer = flyers.findById(campanaId).orElse(null);
         Datos d = datos.de(campanaId, flyer == null ? null : flyer.getDiasAnunciados());
         int numero = versiones.siguienteNumero(campanaId);
-        // FR-038 (análisis del 07/10, C1): la corrección conserva el diseño de su base; la escrita desde
-        // cero toma el de su ángulo, como en una generación.
-        VersionFlyer.Diseno diseno = base == null ? VersionFlyer.Diseno.deAngulo(angulo) : base.getDiseno();
         VersionFlyer version = versiones.save(VersionFlyer.aMano(Uuid7.nuevo(reloj), campanaId, numero, angulo,
                 diseno, contenidoJson, foto, sobra, base == null ? null : base.getId(), idPeticion, ahora));
 
@@ -151,12 +218,6 @@ public class CorreccionFlyer {
             f.ponerEnUso(version.getId(), ahora);
             flyers.save(f);
         }
-
-        auditoria.registrar(GeneracionFlyer.ACTOR, Acciones.FLYER_CORREGIDO, "FLYER_VERSION", version.getId(), null,
-                "v" + numero + (base == null ? " · desde cero" : " · a partir de v" + base.getNumero()) + " · " + angulo
-                        + " · " + diseno
-                        + (encontrados.isEmpty() ? "" : " · " + encontrados.size() + " hallazgos")
-                        + (entraEnUso ? " · en uso" : ""));
-        return new Generada(version, true);
+        return new Guardada(version, encontrados.size(), entraEnUso);
     }
 }

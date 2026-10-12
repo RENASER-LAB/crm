@@ -145,7 +145,7 @@ la página.
 
 ### Backend
 
-- [ ] T003 [US2] **«El mismo texto en otro diseño»** (FR-108, FR-128, research R7):
+- [X] T003 [US2] **«El mismo texto en otro diseño»** (FR-108, FR-128, research R7):
   - **Servicio.** En `J/campanas/flyer/aplicacion/CorreccionFlyer.java`, añadir
     `otroDiseno(campanaId, versionBaseId, idPeticion, diseno, actor)`:
     - reutiliza `guardar` con el diseño explícito, mediante `VersionFlyer.aMano(..., Diseno diseno, ...)`
@@ -171,6 +171,21 @@ la página.
     - la nueva entra en uso si la base lo estaba y sale limpia;
     - un hallazgo de la base se repite en la nueva;
     - la fila de auditoría.
+
+  **Hecho el 12/10.** Sin entrevista: las decisiones eran las de R7 y el contrato.
+  - `CorreccionFlyer.otroDiseno(...)`: comparte con la corrección a mano el guardado (`guardar`, que
+    ahora recibe el diseño y devuelve los hallazgos y si entró en uso) y la carrera del `idPeticion`
+    (`enTransaccion`). Cada una audita lo suyo: `FLYER_CORREGIDO` sigue igual, byte a byte.
+  - El actor admite hasta 60 caracteres, como la firma del chat; más, 422. En blanco, «consola».
+  - El detalle lleva también los hallazgos si los hay, igual que `FLYER_CORREGIDO`:
+    «v2 · a partir de v1 · CLARO · en uso».
+  - Ruta y contrato en `contracts/openapi-crm.yaml`. De `api:gen` solo se queda la operación nueva:
+    también generaba los modelos de Redes sociales, que siguen pendientes aparte.
+  - `DisenoFlyerIT`, 6 pruebas: el 201 y el 200 al repetir; los 422 (mismo diseño, sin diseño, actor
+    largo), el 404 (otra campaña o versión que no existe) y el 409; entra en uso; no entra si la base
+    no estaba en uso; el hallazgo repetido; y la auditoría con y sin nombre. Además, la ruta nueva entra
+    en `FlyerAdminIT.archivadaEnTodasLasRutas`, que pasa de 13 a 14 escrituras.
+  - Backend: 1070 pruebas (38 saltadas), 0 fallos. Consola: 842 en verde.
 - [ ] T004 [US2] **`actor` en la corrección a mano** (research R7):
   - el cuerpo de `POST …/versiones/manual` acepta `actor`, opcional y de hasta 60 caracteres, en el
     record `Manual` del controlador y en `CorreccionFlyer.crear`;

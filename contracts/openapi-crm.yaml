@@ -381,6 +381,34 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
         '404': { description: La versión no es de esta campaña }
 
+  /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/diseno:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
+    post:
+      summary: El mismo texto en otro diseño (specs/005, FR-108, FR-128)
+      description: >
+        Crea una versión nueva con el contenido, la dirección de foto, el ángulo y titularSobra de la
+        base, en el diseño pedido, con origen PERSONA y la base como versionBaseId. No llama a la IA.
+        Pasa la misma revisión que una corrección a mano y, si la base estaba en uso y la nueva sale
+        sin hallazgos, pasa a estar en uso. No lleva maquetación: usa la de su diseño (FR-118). Deja
+        FLYER_DISENO en la auditoría, firmada con actor (sin él, «consola»).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, diseno]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                diseno: { $ref: '#/components/schemas/Diseno' }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; sin él, «consola»' }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: Campaña archivada }
+        '422': { description: 'El diseño es el mismo que el de la base, falta algo o el actor pasa de 60 caracteres' }
+
   /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/valoracion:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
     put:

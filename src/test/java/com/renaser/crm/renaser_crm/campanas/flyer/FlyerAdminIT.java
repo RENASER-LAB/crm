@@ -607,8 +607,10 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                         .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"escena\":\"Un pasillo con luz cálida\"}"),
                 org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete(url(campana) + "/fondo"),
                 post(url(campana) + "/chat").contentType(json).content("{\"idPeticion\":\"" + UUID.randomUUID()
-                        + "\",\"versionId\":\"" + v1.getId() + "\",\"mensaje\":\"Más corto\"}"));
-        org.assertj.core.api.Assertions.assertThat(escrituras).hasSize(13);
+                        + "\",\"versionId\":\"" + v1.getId() + "\",\"mensaje\":\"Más corto\"}"),
+                post(url(campana) + "/versiones/" + v1.getId() + "/diseno").contentType(json)
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"diseno\":\"CLARO\"}"));
+        org.assertj.core.api.Assertions.assertThat(escrituras).hasSize(14);
         for (var escritura : escrituras) {
             var r = mvc.perform(escritura).andReturn();
             org.assertj.core.api.Assertions.assertThat(r.getResponse().getStatus())
