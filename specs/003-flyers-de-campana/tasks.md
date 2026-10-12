@@ -1389,7 +1389,9 @@ sección 8 de [quickstart.md](quickstart.md).
 
     La introducción la enlaza, y «Qué NO hace» gana dos puntos: el flyer no se publica, y la IA no escribe los datos.
   - **La bitácora de agent-service** ya tiene sus entradas del 06/10 (el redactor, T021–T023) y del 07/10 (el chat, T063).
-- [ ] T048 [P] Enmienda PATCH de `.specify/memory/constitution.md`, en un PR aparte: Java 25 en vez de 21, y el reparto del equipo del 01/10 (R13).
+- [X] T048 [P] Enmienda PATCH de `.specify/memory/constitution.md`, en un PR aparte: Java 25 en vez de 21, y el reparto del equipo del 01/10 (R13).
+
+  **Hecho el 12/10.** Fusionada en `main` con el PR #2 (constitución 1.0.1). No despliega: solo cambia un `.md`.
 - [X] T049 Correr `./mvnw verify`, `npm --prefix crm-ui test` y `cd agent-service && uv run pytest`: los tres en verde.
 
   **Hecho el 07/10**, sobre `e0c0dd3` más la documentación de T047. Los tres en verde:
