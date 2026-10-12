@@ -188,7 +188,15 @@ describe('EditorContenido', () => {
     crear(V1);
     escribir(campo('bajada'), 'Una tarde para ordenar lo tuyo.');
     escribir(casilla('Etiquetas', 0), '');
+    boton('Guardar como versión nueva')!.focus();
     boton('Guardar como versión nueva')!.click();
+    f.detectChanges();
+    // Mientras guarda: aria-disabled, y el foco se queda en «Guardando…» (T035).
+    expect(boton('Guardando…')?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(boton('Guardando…'));
+    boton('Cancelar')!.click();
+    f.detectChanges();
+    expect(boton('Seguir escribiendo')).toBeUndefined();
     const primera = http.expectOne({ method: 'POST', url: `${BASE}/versiones/manual` });
     expect(primera.request.body).toEqual({
       idPeticion: expect.any(String),
@@ -311,5 +319,28 @@ describe('EditorContenido', () => {
     f.detectChanges();
     boton('Descartar lo escrito')!.click();
     expect(f.componentInstance.cancelados()).toBe(2);
+  });
+
+  it('la pregunta al cancelar se lleva el foco a «Seguir escribiendo»; Esc o seguir lo devuelven a «Cancelar» (T035)', async () => {
+    crear(V1);
+    escribir(campo('titular'), 'Otro titular');
+    boton('Cancelar')!.focus();
+    boton('Cancelar')!.click();
+    await asentar();
+    const pregunta = el().querySelector('.editor [role="group"]')!;
+    expect(pregunta.getAttribute('aria-labelledby')).toBe(pregunta.querySelector('p')!.id);
+    expect(document.activeElement).toBe(boton('Seguir escribiendo'));
+
+    pregunta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await asentar();
+    expect(boton('Seguir escribiendo')).toBeUndefined();
+    expect(document.activeElement).toBe(boton('Cancelar'));
+    expect(f.componentInstance.cancelados()).toBe(0);
+
+    boton('Cancelar')!.click();
+    await asentar();
+    boton('Seguir escribiendo')!.click();
+    await asentar();
+    expect(document.activeElement).toBe(boton('Cancelar'));
   });
 });

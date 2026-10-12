@@ -1,9 +1,23 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type { FlyerVista } from '../../../core/api/models';
 import { caracteres } from './editor-contenido';
 import { blobADataUri } from './exportar-png';
 import { FlyerService, nuevaPeticion } from './flyer.service';
+import { rescatarFoco } from './foco';
 import type { Aviso } from './textos-flyer';
 
 /** La escena, como la comprueba el servidor (T043). */
@@ -99,7 +113,7 @@ export function avisoDeFondo(e: unknown): Aviso {
 @Component({
   selector: 'app-fondo-flyer',
   template: `
-    <h3 class="titulo">Imagen con IA</h3>
+    <h3 class="titulo" tabindex="-1" #titulo>Imagen con IA</h3>
     @if (fondo(); as f) {
       <div class="fondo">
         @if (uri(); as u) {
@@ -110,7 +124,7 @@ export function avisoDeFondo(e: unknown): Aviso {
           <span class="muted">«{{ f.escena }}»</span>
           @if (!archivada()) {
             <span class="acciones">
-              <button type="button" (click)="quitar()" [disabled]="ocupado()">
+              <button type="button" (click)="quitar()" [attr.aria-disabled]="ocupado() || null">
                 {{ quitando() ? 'Quitando…' : 'Quitar la imagen' }}
               </button>
             </span>
@@ -156,21 +170,30 @@ export function avisoDeFondo(e: unknown): Aviso {
           <small class="mensaje" id="m-escena">{{ avisoEscena() }}</small>
         </div>
         @if (confirmando()) {
-          <div class="caja aviso" role="status">
-            <p>
+          <!-- La pregunta se lleva el foco y Esc la cierra, como la de «Generar» de la tira (T035). -->
+          <div
+            class="caja aviso"
+            role="group"
+            aria-labelledby="p-confirmar-fondo"
+            (keydown.escape)="cancelar()"
+          >
+            <p id="p-confirmar-fondo">
               Generar la imagen llama al servicio de imágenes y tiene costo, que queda en el costo
               de IA de la campaña.
             </p>
             <span class="acciones">
-              <button type="submit" class="primary">Sí, generar la imagen</button>
-              <button type="button" class="enlace" (click)="confirmando.set(false)">
-                Cancelar
-              </button>
+              <button #siGenerar type="submit" class="primary">Sí, generar la imagen</button>
+              <button type="button" class="enlace" (click)="cancelar()">Cancelar</button>
             </span>
           </div>
         } @else {
           <span class="acciones">
-            <button type="button" (click)="confirmar()" [disabled]="ocupado()">
+            <button
+              #generarBoton
+              type="button"
+              (click)="confirmar()"
+              [attr.aria-disabled]="ocupado() || null"
+            >
               {{
                 generando()
                   ? 'Generando la imagen… puede tardar un minuto'
@@ -278,6 +301,11 @@ export class FondoFlyer {
   readonly imagen = output<string | null>();
 
   private readonly flyer = inject(FlyerService);
+  private readonly injector = inject(Injector);
+  private readonly documento = inject(DOCUMENT);
+  private readonly titulo = viewChild<ElementRef<HTMLElement>>('titulo');
+  private readonly botonGenerar = viewChild<ElementRef<HTMLButtonElement>>('generarBoton');
+  private readonly botonSi = viewChild<ElementRef<HTMLButtonElement>>('siGenerar');
 
   protected readonly max = ESCENA_MAX;
   protected readonly escena = signal('');
@@ -312,6 +340,25 @@ export class FondoFlyer {
         void this.cargar(clave !== null);
       }
     });
+    // Al quitarlo, «Quitar la imagen» se va con él: si el foco se perdió, va a «Generar» (T035).
+    let habia = false;
+    effect(() => {
+      const hay = !!this.fondo();
+      if (habia && !hay) {
+        this.despues(() =>
+          rescatarFoco(
+            this.documento,
+            this.botonGenerar()?.nativeElement,
+            this.titulo()?.nativeElement,
+          ),
+        );
+      }
+      habia = hay;
+    });
+  }
+
+  private despues(hacer: () => void): void {
+    afterNextRender(hacer, { injector: this.injector });
   }
 
   protected escribir(valor: string): void {
@@ -319,9 +366,20 @@ export class FondoFlyer {
     this.escena.set(valor);
   }
 
+  /** La pregunta antes de pagar: se lleva el foco a «Sí, generar la imagen». */
   protected confirmar(): void {
+    if (this.ocupado()) {
+      return;
+    }
     this.aviso.set(null);
     this.confirmando.set(true);
+    this.despues(() => this.botonSi()?.nativeElement.focus());
+  }
+
+  /** Cancelar o Esc: la pregunta se cierra y el foco vuelve a «Generar la imagen». */
+  protected cancelar(): void {
+    this.confirmando.set(false);
+    this.despues(() => this.botonGenerar()?.nativeElement.focus());
   }
 
   protected async pedir(): Promise<void> {
@@ -335,6 +393,8 @@ export class FondoFlyer {
     this.confirmando.set(false);
     this.generando.set(true);
     this.aviso.set(null);
+    // «Sí, generar» se va con la pregunta: el foco pasa a «Generando…», que sigue enfocable.
+    this.despues(() => this.botonGenerar()?.nativeElement.focus());
     try {
       const vista = await this.flyer.pedirFondo(this.campanaId(), escena, this.peticion.id);
       this.peticion = null;

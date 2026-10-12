@@ -85,7 +85,7 @@ function vista(extra: Partial<FlyerVista> = {}): FlyerVista {
       (ponerEnUso)="enUso.push($event)"
       (valorar)="valoraciones.push($event)"
       (corregir)="corregidas.push($event)"
-      (cambio)="cambios.push($event)"
+      (cambio)="cambios.push($event); version.set($event)"
     />
   `,
 })
@@ -173,7 +173,8 @@ describe('LienzoFlyer', () => {
 
     a.ocupado.set(true);
     pintar();
-    expect(boton('Poniendo en uso…')?.disabled).toBe(true);
+    // aria-disabled y no disabled: el foco no se pierde mientras espera (T035).
+    expect(boton('Poniendo en uso…')?.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('con hallazgos: aviso encima, «Poner en uso» desactivado con el motivo a la vista, y «Corregir a mano»', () => {
@@ -245,7 +246,7 @@ describe('LienzoFlyer', () => {
 
     a.ocupado.set(true);
     pintar();
-    expect(boton('Recuperando…')?.disabled).toBe(true);
+    expect(boton('Recuperando…')?.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('campaña archivada: se ve la versión y sus hallazgos, pero no hay nada que cambiar', () => {
@@ -328,6 +329,92 @@ describe('LienzoFlyer', () => {
     const lienzo = f.debugElement.children[0].componentInstance as LienzoFlyer;
     lienzo.enfocar();
     expect(document.activeElement).toBe(el.querySelector('h2'));
+  });
+
+  // ---- T035: el foco no se pierde cuando el botón pulsado se va
+
+  const asentar = async (f: ComponentFixture<Anfitrion>) => {
+    await f.whenStable();
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+  };
+
+  it('tras poner en uso, su botón se va y el foco pasa al título de la versión (T035)', async () => {
+    const { f, el, a, boton, pintar } = montar();
+    boton('Poner en uso')!.focus();
+    boton('Poner en uso')!.click();
+    a.ocupado.set(true);
+    pintar();
+    // Mientras espera, el foco sigue en el botón: no está desactivado, solo ocupado.
+    expect(document.activeElement).toBe(boton('Poniendo en uso…'));
+
+    a.vista.set(vista({ versionEnUso: { id: 'v3', numero: 3 } }));
+    a.ocupado.set(false);
+    await asentar(f);
+    expect(boton('Poner en uso')).toBeUndefined();
+    expect(document.activeElement).toBe(el.querySelector('#t-version'));
+  });
+
+  it('si poner en uso falla, el foco se queda en «Poner en uso» (T035)', async () => {
+    const { f, a, boton, pintar } = montar();
+    boton('Poner en uso')!.focus();
+    boton('Poner en uso')!.click();
+    a.ocupado.set(true);
+    pintar();
+    a.aviso.set({ tono: 'mal', texto: 'No se pudo poner en uso la versión.' });
+    a.ocupado.set(false);
+    await asentar(f);
+    expect(document.activeElement).toBe(boton('Poner en uso'));
+  });
+
+  it('tras recuperarla, su aviso se va y el foco pasa a «Poner en uso» (T035)', async () => {
+    const { f, a, boton, pintar } = montar((x) => x.version.set({ ...V3, veredicto: 'NO_SIRVE' }));
+    boton('Recuperarla')!.focus();
+    boton('Recuperarla')!.click();
+    a.ocupado.set(true);
+    pintar();
+    expect(document.activeElement).toBe(boton('Recuperando…'));
+    a.version.set({ ...V3, veredicto: 'SIRVE' });
+    a.ocupado.set(false);
+    await asentar(f);
+    expect(document.activeElement).toBe(boton('Poner en uso'));
+  });
+
+  it('descartar el último hallazgo lleva el foco al título de la versión; Cancelar y Esc vuelven a «Descartar» (T035)', async () => {
+    const { f, el, a, boton, pintar } = montar((x) => x.version.set(CON_HALLAZGO));
+    boton('Descartar')!.focus();
+    boton('Descartar')!.click();
+    await asentar(f);
+    const area = el.querySelector<HTMLTextAreaElement>('.descarte textarea')!;
+    expect(document.activeElement).toBe(area);
+
+    // Esc y Cancelar cierran el motivo y devuelven el foco a «Descartar».
+    area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await asentar(f);
+    expect(el.querySelector('.descarte')).toBeNull();
+    expect(document.activeElement).toBe(boton('Descartar'));
+    boton('Descartar')!.click();
+    await asentar(f);
+    boton('Cancelar')!.click();
+    await asentar(f);
+    expect(document.activeElement).toBe(boton('Descartar'));
+
+    boton('Descartar')!.click();
+    await asentar(f);
+    const motivo = el.querySelector<HTMLTextAreaElement>('.descarte textarea')!;
+    motivo.value = 'El sábado 27 es la segunda fecha';
+    motivo.dispatchEvent(new Event('input'));
+    pintar();
+    boton('Descartar con este motivo')!.focus();
+    boton('Descartar con este motivo')!.click();
+    pintar();
+    const limpia = { ...V3, hallazgos: [{ ...CON_HALLAZGO.hallazgos![0], estado: 'DESCARTADO' }] };
+    http.expectOne(`${BASE}/hallazgos/h1/descarte`).flush(limpia);
+    // Como el panel, el anfitrión abre al momento la versión que queda.
+    await asentar(f);
+    expect(a.cambios).toEqual([limpia]);
+    expect(el.querySelector('.hallazgos button')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('#t-version'));
   });
 });
 
@@ -621,7 +708,7 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     pintar();
     expect(ajustar).toHaveBeenCalledTimes(1);
     expect(bloques()).toEqual({ titular: { x: 250, y: 250 } });
-    expect(anuncios.at(-1)).toBe('Titular: x 250, y 250, 100 %');
+    expect(anuncios.at(-1)).toBe('Titular: 250 desde la izquierda, 250 desde arriba, tamaño 100 %');
     // Un paso de deshacer.
     expect(a().editor.deshacer()).toBe(true);
     expect(bloques()).toEqual({});
@@ -658,7 +745,7 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     pintar();
     expect(bloques()).toEqual({ titular: { x: 100, y: 200, escala: 1.75 } });
     expect(rect('titular').getAttribute('width')).toBe('700');
-    expect(anuncios.at(-1)).toBe('Titular: x 100, y 200, 175 %');
+    expect(anuncios.at(-1)).toBe('Titular: 100 desde la izquierda, 200 desde arriba, tamaño 175 %');
   });
 
   it('en la foto, las asas cambian el ancho y el alto', () => {
@@ -669,7 +756,9 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     puntero('pointerup', capa()!, 100, 50);
     pintar();
     expect(bloques()).toEqual({ foto: { x: 100, y: 50, ancho: 980, alto: 1300 } });
-    expect(anuncios.at(-1)).toBe('Foto: x 100, y 50, 980 × 1300');
+    expect(anuncios.at(-1)).toBe(
+      'Foto: 100 desde la izquierda, 50 desde arriba, 980 de ancho y 1300 de alto',
+    );
   });
 
   it('el imán pega a menos de 8 px del borde de otro bloque y dibuja la guía; Alt lo desactiva', () => {
@@ -713,7 +802,7 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     rect('titular').focus();
     tecla('titular', 'ArrowRight');
     expect(bloques().titular).toEqual({ x: 105, y: 200 });
-    expect(anuncios.at(-1)).toBe('Titular: x 105, y 200, 100 %');
+    expect(anuncios.at(-1)).toBe('Titular: 105 desde la izquierda, 200 desde arriba, tamaño 100 %');
     // La flecha también lo elige: se ve su barra.
     expect(el().querySelector('.barra-bloque h2')?.textContent?.trim()).toBe('Titular');
 
@@ -726,7 +815,7 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     const alt = tecla('titular', 'ArrowUp', { altKey: true });
     expect(alt.defaultPrevented).toBe(true);
     expect(bloques().titular).toEqual({ x: 100, y: 235, escala: 1.05 });
-    expect(anuncios.at(-1)).toBe('Titular: x 100, y 235, 105 %');
+    expect(anuncios.at(-1)).toBe('Titular: 100 desde la izquierda, 235 desde arriba, tamaño 105 %');
     tecla('titular', 'ArrowDown', { altKey: true });
     tecla('titular', 'ArrowDown', { altKey: true });
     expect(bloques().titular?.escala).toBe(0.95);
@@ -781,7 +870,7 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     campo('x').dispatchEvent(new Event('change'));
     pintar();
     expect(bloques().titular).toEqual({ x: 40 });
-    expect(anuncios.at(-1)).toBe('Titular: x 40, y 200, 100 %');
+    expect(anuncios.at(-1)).toBe('Titular: 40 desde la izquierda, 200 desde arriba, tamaño 100 %');
 
     campo('escala').value = '150';
     campo('escala').dispatchEvent(new Event('change'));
@@ -815,13 +904,14 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
   it('«Traer al centro», «Restablecer bloque», «Restablecer formato» y «Listo»', () => {
     montar();
     elegir('bajada');
-    expect(boton('Restablecer bloque')?.disabled).toBe(true);
-    expect(boton('Restablecer formato')?.disabled).toBe(true);
+    // aria-disabled: tras restablecer, el foco se queda en el botón (T035).
+    expect(boton('Restablecer bloque')?.getAttribute('aria-disabled')).toBe('true');
+    expect(boton('Restablecer formato')?.getAttribute('aria-disabled')).toBe('true');
 
     boton('Traer al centro')!.click();
     pintar();
     expect(bloques().bajada).toEqual({ x: 240, y: 635 });
-    expect(boton('Restablecer bloque')?.disabled).toBe(false);
+    expect(boton('Restablecer bloque')?.getAttribute('aria-disabled')).toBeNull();
 
     boton('Restablecer bloque')!.click();
     pintar();
@@ -844,6 +934,47 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     pintar();
     expect(el().querySelector('.barra-bloque')).toBeNull();
     expect(el().querySelector('#t-version')).not.toBeNull();
+  });
+
+  it('restablecer no saca el foco del botón, y Deshacer de fuera del lienzo dice lo que pasó (T035)', () => {
+    montar();
+    elegir('bajada');
+    boton('Traer al centro')!.click();
+    pintar();
+    const restablecer = boton('Restablecer bloque')!;
+    restablecer.focus();
+    restablecer.click();
+    pintar();
+    expect(bloques()).toEqual({});
+    // Ya no hay nada que restablecer: aria-disabled, y el foco se queda donde estaba.
+    expect(restablecer.getAttribute('aria-disabled')).toBe('true');
+    expect(restablecer.disabled).toBe(false);
+    expect(document.activeElement).toBe(restablecer);
+    restablecer.click();
+    pintar();
+    expect(anuncios.at(-1)).toBe('Bajada volvió a como está en el diseño.');
+
+    // «Deshacer» de la barra de arriba lo hace el lienzo, que lo anuncia como Ctrl+Z.
+    const lienzo = f.debugElement.query((d) => d.componentInstance instanceof LienzoFlyer)
+      .componentInstance as LienzoFlyer;
+    lienzo.deshacer();
+    expect(bloques().bajada).toEqual({ x: 240, y: 635 });
+    expect(anuncios.at(-1)).toBe('Se deshizo el último cambio.');
+    lienzo.rehacer();
+    expect(bloques()).toEqual({});
+    expect(anuncios.at(-1)).toBe('Se rehízo el cambio.');
+    lienzo.rehacer();
+    expect(anuncios.at(-1)).toBe('No hay nada que rehacer.');
+  });
+
+  it('enfocar() con un bloque elegido lleva el foco a su rectángulo: no hay título que enfocar (T035)', () => {
+    montar();
+    elegir('bajada');
+    (document.body as HTMLElement).focus();
+    const lienzo = f.debugElement.query((d) => d.componentInstance instanceof LienzoFlyer)
+      .componentInstance as LienzoFlyer;
+    lienzo.enfocar();
+    expect(document.activeElement).toBe(rect('bajada'));
   });
 
   it('los avisos se ven en el bloque y en una lista junto al lienzo, que lleva a su bloque', async () => {
@@ -981,7 +1112,7 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     tecla('titular', ' ');
     expect(el().querySelector('.barra-bloque h2')?.textContent?.trim()).toBe('Titular');
     expect(campoTexto()).toBeNull();
-    expect(anuncios.at(-1)).toBe('Titular: x 100, y 200, 100 %');
+    expect(anuncios.at(-1)).toBe('Titular: 100 desde la izquierda, 200 desde arriba, tamaño 100 %');
     // «Escribir el texto» de la barra también lo abre.
     boton('Escribir el texto')!.click();
     pintar();
@@ -1019,7 +1150,7 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     escribirEn('titular', 'Vuelve a decidir');
     teclaEn('titular', 'Enter');
     // Mientras guarda, el campo lo dice y no deja escribir ni pedir otra.
-    expect(boton('Guardando…')?.disabled).toBe(true);
+    expect(boton('Guardando…')?.getAttribute('aria-disabled')).toBe('true');
     expect((texto('titular') as HTMLInputElement).readOnly).toBe(true);
     teclaEn('titular', 'Enter');
     await asentar();
@@ -1050,6 +1181,52 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     await asentar();
     expect(campoTexto()).toBeNull();
     expect(a().pedidos).toHaveLength(0);
+  });
+
+  it('abierto con «Escribir el texto», Esc devuelve el foco a ese botón, no al bloque (T035)', async () => {
+    montar();
+    elegir('titular');
+    boton('Escribir el texto')!.focus();
+    boton('Escribir el texto')!.click();
+    await asentar();
+    expect(document.activeElement).toBe(texto('titular'));
+    teclaEn('titular', 'Escape');
+    await asentar();
+    expect(campoTexto()).toBeNull();
+    expect(document.activeElement).toBe(boton('Escribir el texto'));
+  });
+
+  it('la ayuda de los bloques dice dónde está su barra, y el anuncio usa las palabras de sus campos (T035)', () => {
+    montar();
+    const ayuda = el().querySelector(`#${rect('titular').getAttribute('aria-describedby')}`)!;
+    expect(ayuda.textContent).toContain('su barra, con la posición exacta, los colores y la letra');
+    rect('titular').focus();
+    tecla('titular', ' ');
+    expect(anuncios.at(-1)).toBe('Titular: 100 desde la izquierda, 200 desde arriba, tamaño 100 %');
+    expect(anuncios.at(-1)).not.toMatch(/\bx \d|\by \d/);
+  });
+
+  it('si no se guardó, el foco va al texto que hay que corregir, también si se pulsó «Guardar» (T035)', async () => {
+    montar();
+    a().responder = async () => ({
+      texto: 'No se guardó: hay que corregir lo marcado.',
+      fallas: [{ campo: 'titularAcento', mensaje: 'Sobra una palabra.' }],
+    });
+    dobleClic('titular');
+    await asentar();
+    escribirEn('titularAcento', 'y lo tuyo espera siempre');
+    const guardar = [...campoTexto()!.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Guardar',
+    )!;
+    guardar.focus();
+    campoTexto()!.dispatchEvent(new Event('submit', { cancelable: true }));
+    pintar();
+    // Mientras guarda, «Guardando…» sigue enfocable: el foco no se pierde.
+    expect(document.activeElement?.textContent?.trim()).toBe('Guardando…');
+    await asentar();
+    await asentar();
+    expect(texto('titularAcento').getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(texto('titularAcento'));
   });
 
   it('un texto que pasa de su límite no se guarda: ni con Intro ni al salir', async () => {
@@ -1264,7 +1441,7 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     montar();
     elegir('titular');
     const restablecer = () => boton('Restablecer colores y letra')!;
-    expect(restablecer().disabled).toBe(true);
+    expect(restablecer().getAttribute('aria-disabled')).toBe('true');
     tecla('titular', 'ArrowRight');
     poner('color-0', '#ff0000');
     poner('letra', 'GEIST');
@@ -1276,7 +1453,7 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     expect(anuncios.at(-1)).toBe(
       'Titular volvió a los colores y la letra del diseño. Ctrl + Z lo deshace.',
     );
-    expect(restablecer().disabled).toBe(true);
+    expect(restablecer().getAttribute('aria-disabled')).toBe('true');
     expect(entrada('hex-0').value).toBe('#f7f2e6');
     a().editor.deshacer();
     expect(bloques().titular).toEqual({ x: 105, y: 200, colores: ['#ff0000'], letra: 'GEIST' });
@@ -1302,7 +1479,7 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     expect(cuadro.value).toBe('#070b16');
     expect(entrada('hex-fondo').value).toBe('#070b16');
     expect(fondo()!.textContent).toContain('Solo cambia el formato vertical.');
-    expect(boton('Restablecer fondo')?.disabled).toBe(true);
+    expect(boton('Restablecer fondo')?.getAttribute('aria-disabled')).toBe('true');
 
     poner('fondo', '#fbf1e4', 'input');
     poner('fondo', '#ffffff');

@@ -32,7 +32,8 @@ const TEXTOS_GUARDADO: Record<EstadoGuardado, string> = {
  * - **El formato** es un `<select>` nativo con su etiqueta: el teclado y el lector de pantalla ya
  *   saben usarlo, y ocupa poco.
  * - **«Descargar»** baja el formato que se ve. La flecha de al lado despliega los otros dos y «Los
- *   tres formatos». Escape lo cierra y devuelve el foco a la flecha.
+ *   tres formatos». Escape lo cierra y devuelve el foco a la flecha, también al elegir una opción;
+ *   salir con Tab lo cierra. Mientras descarga, los dos botones siguen enfocables (`aria-disabled`).
  * - **Desactivada**, el motivo se lee a la vista junto al botón, no solo en un `title` (FR-105). Una
  *   campaña archivada sí se descarga: solo se avisa de que no se puede cambiar.
  *
@@ -68,7 +69,16 @@ const TEXTOS_GUARDADO: Record<EstadoGuardado, string> = {
 
       @if (guardado(); as g) {
         <div class="edicion" role="group" aria-label="Maquetación">
-          <span class="guardado" role="status" [attr.data-estado]="g">
+          <!--
+            Mientras guarda, el estado no se anuncia (aria-busy): así cada cambio no dice «Guardando…»
+            y «Guardado», solo «Guardado» al final (T035).
+          -->
+          <span
+            class="guardado"
+            role="status"
+            [attr.data-estado]="g"
+            [attr.aria-busy]="g === 'GUARDANDO' || null"
+          >
             <span class="punto" aria-hidden="true"></span>{{ textoGuardado() }}
           </span>
           @if (g === 'SIN_GUARDAR') {
@@ -78,10 +88,10 @@ const TEXTOS_GUARDADO: Record<EstadoGuardado, string> = {
             type="button"
             class="paso"
             data-paso="deshacer"
-            [disabled]="!puedeDeshacer()"
+            [attr.aria-disabled]="!puedeDeshacer() || null"
             aria-keyshortcuts="Control+Z"
             title="Deshacer (Ctrl + Z)"
-            (click)="deshacer.emit()"
+            (click)="puedeDeshacer() && deshacer.emit()"
           >
             <span class="sr-only">Deshacer</span>
           </button>
@@ -89,10 +99,10 @@ const TEXTOS_GUARDADO: Record<EstadoGuardado, string> = {
             type="button"
             class="paso"
             data-paso="rehacer"
-            [disabled]="!puedeRehacer()"
+            [attr.aria-disabled]="!puedeRehacer() || null"
             aria-keyshortcuts="Control+Shift+Z Control+Y"
             title="Rehacer (Ctrl + Mayús + Z)"
-            (click)="rehacer.emit()"
+            (click)="puedeRehacer() && rehacer.emit()"
           >
             <span class="sr-only">Rehacer</span>
           </button>
@@ -110,12 +120,13 @@ const TEXTOS_GUARDADO: Record<EstadoGuardado, string> = {
         </select>
       </label>
 
-      <div class="descarga">
+      <div class="descarga" (keydown.escape)="cerrar(true)" (focusout)="salir($event)">
         <div class="grupo">
           <button
             type="button"
             class="primary bajar"
-            [disabled]="desactivada()"
+            [disabled]="!!bloqueo()"
+            [attr.aria-disabled]="ocupada() || null"
             [attr.aria-describedby]="bloqueo() ? idMotivo : null"
             (click)="bajar([formato()])"
           >
@@ -127,7 +138,8 @@ const TEXTOS_GUARDADO: Record<EstadoGuardado, string> = {
             type="button"
             class="primary mas"
             aria-label="Otros formatos"
-            [disabled]="desactivada()"
+            [disabled]="!!bloqueo()"
+            [attr.aria-disabled]="ocupada() || null"
             [attr.aria-expanded]="abierto()"
             [attr.aria-controls]="idMenu"
             (click)="alternar()"
@@ -136,19 +148,13 @@ const TEXTOS_GUARDADO: Record<EstadoGuardado, string> = {
           </button>
         </div>
         @if (abierto()) {
-          <div
-            class="menu"
-            [id]="idMenu"
-            role="group"
-            aria-label="Otros formatos"
-            (keydown.escape)="cerrar(true)"
-          >
+          <div class="menu" [id]="idMenu" role="group" aria-label="Otros formatos">
             @for (f of otros(); track f.id) {
-              <button type="button" (click)="bajar([f.id])">
+              <button type="button" (click)="bajar([f.id], true)">
                 {{ f.nombre }} <small>{{ f.medidas }}</small>
               </button>
             }
-            <button type="button" (click)="bajar(todos)">Los tres formatos</button>
+            <button type="button" (click)="bajar(todos, true)">Los tres formatos</button>
           </div>
         }
       </div>
@@ -334,6 +340,15 @@ const TEXTOS_GUARDADO: Record<EstadoGuardado, string> = {
         font-weight: 400;
       }
     }
+    /*
+     * Ocupados con aria-disabled y no disabled (T035): el foco se queda en el botón mientras dura la
+     * descarga, o tras deshacer el último paso, en vez de perderse. Se ven como desactivados.
+     */
+    button[aria-disabled='true'] {
+      opacity: 0.45;
+      cursor: default;
+      pointer-events: none;
+    }
     @media (pointer: coarse), (max-width: 40rem) {
       .formato select,
       .mas,
@@ -396,7 +411,9 @@ export class BarraFlyer {
   }
 
   protected alternar(): void {
-    this.abierto.update((a) => !a);
+    if (!this.desactivada()) {
+      this.abierto.update((a) => !a);
+    }
   }
 
   protected cerrar(devolverFoco = false): void {
@@ -409,10 +426,27 @@ export class BarraFlyer {
     }
   }
 
-  protected bajar(formatos: FormatoFlyer[]): void {
-    this.abierto.set(false);
+  /**
+   * Pide los formatos. Desde el menú, el menú se cierra y el foco vuelve a la flecha, que sigue en la
+   * página (desactivada con `aria-disabled` mientras descarga): no se pierde con la opción que se va.
+   */
+  protected bajar(formatos: FormatoFlyer[], desdeMenu = false): void {
+    if (desdeMenu) {
+      this.cerrar(true);
+    } else {
+      this.abierto.set(false);
+    }
     if (!this.desactivada()) {
       this.descargar.emit(formatos);
+    }
+  }
+
+  /** Si el foco sale de la descarga con Tab, el menú se cierra: no se queda abierto tapando nada. */
+  protected salir(e: FocusEvent): void {
+    const destino = e.relatedTarget as Node | null;
+    const descarga = e.currentTarget as HTMLElement;
+    if (destino && !descarga.contains(destino)) {
+      this.abierto.set(false);
     }
   }
 

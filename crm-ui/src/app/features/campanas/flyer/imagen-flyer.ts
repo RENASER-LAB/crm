@@ -1,8 +1,20 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, ElementRef, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import type { FlyerVista, ImagenFlyer as Imagen } from '../../../core/api/models';
 import { SettingsStore } from '../../../core/settings/settings-store';
 import { FlyerService } from './flyer.service';
+import { rescatarFoco } from './foco';
 
 /** Lo que se dice si no se pudo cambiar la imagen. El 409 y el 422 ya traen el motivo en claro. */
 export function avisoDeImagen(e: unknown): string {
@@ -177,6 +189,8 @@ export class ImagenFlyer {
   private readonly flyer = inject(FlyerService);
   private readonly ajustes = inject(SettingsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly documento = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
 
   protected readonly guardando = signal(false);
   protected readonly aviso = signal<string | null>(null);
@@ -222,6 +236,15 @@ export class ImagenFlyer {
     } finally {
       this.pendiente.set(null);
       this.guardando.set(false);
+      // Mientras guarda, los radios se desactivan y el foco se pierde: vuelve al marcado (T035).
+      afterNextRender(
+        () =>
+          rescatarFoco(
+            this.documento,
+            this.host.nativeElement.querySelector('input[name="imagen-flyer"]:checked'),
+          ),
+        { injector: this.injector },
+      );
     }
   }
 }

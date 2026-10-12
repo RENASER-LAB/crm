@@ -800,11 +800,13 @@ contraste.
     letra cambiada esté en el SVG y en el PNG (T025) y que los otros formatos no cambien.
 
   **Hecho el 12/10** (agente, revisado y visto en dev a 1366 × 768, tema oscuro: ningún texto < 14 px ni control < 40 × 40 px en la barra del bloque, la página no se desplaza). Grupo «Colores y letra» en la barra del bloque (todos menos la foto): un cuadro de color de 44 px por papel con su nombre y su `#rrggbb` escrito al lado (cada mitad del titular por separado), la letra («La del diseño», Geist, Instrument Serif, Playfair Display solo en negrita) y «Restablecer colores y letra»; el tamaño de letra es el «Tamaño (%)». El fondo, sin bloque elegido. Un gesto con el cuadro de color es un solo paso de deshacer (`grupo` en el editor). Los avisos de contraste se anuncian y no bloquean. Un oro con degradado pasa a liso si se cambia un color posterior. Consola: 1211 pruebas.
-- [ ] T034 [US5] **Revisión visual de las historias 4 y 5**:
+- [X] T034 [US5] **Revisión visual de las historias 4 y 5**:
   - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080;
   - el campo de texto sobre cada diseño;
   - los colores y las letras en los 4 diseños;
   - **el dueño da el visto bueno.**
+
+  **Hecho el 12/10: visto bueno del dueño** a escribir sobre el flyer (T032) y a los colores, letras y fondo (T033).
 
 **Checkpoint**: **tercera entrega**. La 005 está completa.
 
@@ -812,18 +814,55 @@ contraste.
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T035 **Teclado y lector de pantalla de punta a punta** (SC-105): todo lo del ratón en el
+- [X] T035 **Teclado y lector de pantalla de punta a punta** (SC-105): todo lo del ratón en el
   lienzo se hace también con el teclado, el foco nunca se pierde al abrir una versión o una pestaña,
   y los anuncios se entienden. Se corrige lo que falte y se anota aquí.
-- [ ] T036 [P] **Documentación**:
+
+  **Hecho el 12/10** (agente y coordinador). La causa principal: el foco se perdía cuando un botón se
+  desactivaba o desaparecía por su propia acción. Se arregla con `foco.ts` (rescatar el foco, primer
+  control, atajo de deshacer) y con `aria-disabled` en lugar de `disabled` en los botones que esperan.
+  - Ctrl+Z, Ctrl+Mayús+Z y Ctrl+Y valen en toda la pantalla, salvo en campos de texto.
+  - El menú de descarga se cierra con Esc y con Tab, y devuelve el foco a la flecha.
+  - El estado del guardado lleva `aria-busy`.
+  - Cada acción deja el foco en un sitio previsible: poner en uso, recuperar, descartar un hallazgo,
+    conflicto, fondo, foto, «El flyer usa», chat, editor de Texto y Datos.
+  - Los anuncios del lienzo dicen «105 desde la izquierda, 200 desde arriba, tamaño 100 %» en lugar de
+    «x 105, y 200». Hay que actualizar el ejemplo de `research.md` R3.
+  - `ng test`: 1239 pruebas en verde (28 nuevas).
+  - Queda para T038, con navegador y lector real: el aspecto de `aria-disabled`, el contorno de foco de
+    la zona de la foto, `aria-busy` y los `role=status` dentro de un `@if`.
+- [X] T036 [P] **Documentación**:
   - la sección «Flyer» de `src/main/java/com/renaser/crm/renaser_crm/campanas/README.md`: la pantalla
     nueva, la maquetación, las dos rutas y V24;
   - una nota en FR-012, FR-024, FR-033 y FR-038 de `specs/003-flyers-de-campana/spec.md` que lleve a
     FR-124 a FR-128 de esta spec;
   - `M/README.md` con el flujo 09.
+
+  **Hecho el 12/10** (agente y coordinador). README de `campanas`: pantalla tipo Canva, maquetación (V24), imagen elegida (V25), las rutas nuevas y las auditorías. Notas en la 003 (FR-012→FR-124, FR-014→FR-129, FR-021→FR-130, FR-024→FR-125, FR-033→FR-126, FR-035→FR-127, FR-038→FR-128 y el glosario). `e2e/maestro/README.md` con 07, 08 y 09 al día y sus limitaciones. `quickstart.md` reescrito sobre la pantalla real. En la 005: V25 en `data-model.md`, `PUT …/flyer/imagen` en `maquetacion-api.yaml`, y notas en FR-103 y FR-104 por FR-129. Pendiente menor: `FotoFlyer` firma «consola» al volver a la foto porque `PUT /foto` no recibe `actor`.
 - [ ] T037 **Todas las pruebas en verde**: `./mvnw verify`, `ng test` y los e2e 00 a 04, 07, 08 y 09.
   El 05 ya fallaba antes de la 003. Se cuentan solo los informes de esta ejecución y se comparan con
   T001.
+
+  **En pausa el 12/10** (el dueño pasa primero a redes sociales). Hecho:
+  - `./mvnw verify`: 1129 pruebas, 38 omitidas, 0 fallos.
+  - `ng test`: 1239 pruebas; solo falla a veces la inestable de Oportunidades.
+  - e2e:
+    - pasan del 00 al 04;
+    - fallan el 07, el 08 y el 09 porque Maestro abre la ventana a 1024 × 625. A ese tamaño, el
+      menú lateral y las tres columnas dejaban el lienzo en unos 80 px.
+
+  Decisión del dueño: por debajo de 1280 × 640 la pantalla se apila con el flyer arriba. La capa de
+  edición sigue desde 1024. Ya está cambiada la consulta en `panel-flyer.ts` y `lienzo-flyer.ts`.
+
+  Falta:
+  - comprobarlo en el navegador a 1024 × 625 y a 1366 × 768;
+  - actualizar FR-101 y research R9;
+  - adaptar los flujos al carril de herramientas: el 08 toca «Chat», el 09 «Titular» y el 07 la
+    miniatura v2;
+  - repetir los e2e.
+
+  Los servidores temporales `e2e-backend` (8095) y `e2e-consola` (4300) siguen en
+  `.claude/launch.json`: quitarlos al cerrar T037 y no subirlos.
 - [ ] T038 **Recorrer [quickstart.md](quickstart.md) de punta a punta**, con el backend `dev` y en los
   dos temas. Se anota en esta tarea lo que se comprobó y lo que se corrigió.
 

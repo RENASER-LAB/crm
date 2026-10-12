@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,15 +8,18 @@ import {
   afterNextRender,
   afterRenderEffect,
   computed,
+  effect,
   inject,
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import type { FlyerVista, VersionFlyer } from '../../../core/api/models';
 import { Icono } from '../../../shared/icono';
+import { rescatarFoco } from './foco';
 import { maquetacionDelFormato, type MaquetacionFormato } from './maquetacion';
 import { componerVersion } from './para-plantilla';
 import type { FormatoFlyer } from './plantilla';
@@ -100,8 +104,8 @@ interface Miniatura {
                   <button
                     type="button"
                     class="primary"
-                    [disabled]="generando()"
-                    (click)="reintentar.emit()"
+                    [attr.aria-disabled]="generando() || null"
+                    (click)="!generando() && reintentar.emit()"
                   >
                     {{ n === 1 ? 'Reintentar la que faltó' : 'Reintentar las que faltaron' }}
                   </button>
@@ -109,8 +113,8 @@ interface Miniatura {
                 <button
                   type="button"
                   [class.primary]="!faltaron()"
-                  [disabled]="generando()"
-                  (click)="escribir.emit()"
+                  [attr.aria-disabled]="generando() || null"
+                  (click)="!generando() && escribir.emit()"
                 >
                   Escribir a mano
                 </button>
@@ -127,7 +131,7 @@ interface Miniatura {
             class="flecha"
             aria-label="Ver las versiones de la izquierda"
             [attr.aria-controls]="idPista"
-            [disabled]="alInicio()"
+            [attr.aria-disabled]="alInicio() || null"
             (click)="mover(-1)"
           >
             <span aria-hidden="true">‹</span>
@@ -185,7 +189,7 @@ interface Miniatura {
             class="flecha"
             aria-label="Ver las versiones de la derecha"
             [attr.aria-controls]="idPista"
-            [disabled]="alFinal()"
+            [attr.aria-disabled]="alFinal() || null"
             (click)="mover(1)"
           >
             <span aria-hidden="true">›</span>
@@ -217,7 +221,8 @@ interface Miniatura {
                 #generarBoton
                 type="button"
                 class="primary con-icono"
-                [disabled]="generando() || !!falta()"
+                [disabled]="!!falta()"
+                [attr.aria-disabled]="generando() || null"
                 [attr.aria-describedby]="falta() ? idFalta : null"
                 (click)="pedirGenerar()"
               >
@@ -505,6 +510,7 @@ export class TiraVersiones {
 
   private readonly sanitizer = inject(DomSanitizer);
   private readonly injector = inject(Injector);
+  private readonly documento = inject(DOCUMENT);
   private readonly pista = viewChild<ElementRef<HTMLElement>>('pista');
   private readonly botonGenerar = viewChild<ElementRef<HTMLButtonElement>>('generarBoton');
   private readonly botonConfirmar = viewChild<ElementRef<HTMLButtonElement>>('confirmar');
@@ -573,6 +579,19 @@ export class TiraVersiones {
       this.piezas();
       this.medir();
     });
+    // Al acabar de generar, el aviso con «Reintentar» puede irse: si el foco se perdió con él, va a
+    // «Generar» (T035).
+    let antes = false;
+    effect(() => {
+      const ahora = this.generando();
+      if (antes && !ahora) {
+        afterNextRender(
+          () => rescatarFoco(this.documento, untracked(this.botonGenerar)?.nativeElement),
+          { injector: this.injector },
+        );
+      }
+      antes = ahora;
+    });
     const destruir = inject(DestroyRef);
     afterNextRender(() => {
       const pista = this.pista()?.nativeElement;
@@ -600,7 +619,8 @@ export class TiraVersiones {
   /** Mueve la tira casi un ancho entero, hacia la izquierda (-1) o la derecha (1). */
   protected mover(sentido: -1 | 1): void {
     const pista = this.pista()?.nativeElement;
-    if (!pista) {
+    // En la punta, la flecha no hace nada: sigue enfocable (aria-disabled) para no perder el foco.
+    if (!pista || (sentido < 0 ? this.alInicio() : this.alFinal())) {
       return;
     }
     const quieto =
@@ -622,11 +642,18 @@ export class TiraVersiones {
     });
   }
 
+  /**
+   * Confirmado: la pregunta se va y el foco vuelve a «Generar», que mientras genera dice «Generando…»
+   * y sigue enfocable (`aria-disabled`, T035).
+   */
   protected confirmarGenerar(): void {
     this.confirmando.set(false);
     if (!this.generando() && !this.archivada()) {
       this.generar.emit();
     }
+    afterNextRender(() => this.botonGenerar()?.nativeElement.focus(), {
+      injector: this.injector,
+    });
   }
 
   /** Cancelar (o Escape) cierra la pregunta y devuelve el foco a «Generar». */

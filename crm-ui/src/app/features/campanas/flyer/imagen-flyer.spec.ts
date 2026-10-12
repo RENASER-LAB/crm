@@ -92,6 +92,32 @@ describe('ImagenFlyer', () => {
     expect(el().querySelector('fieldset')!.disabled).toBe(false);
   });
 
+  it('con el teclado: mientras guarda los radios se desactivan, y al acabar el foco vuelve al marcado (T035)', async () => {
+    // El navegador saca el foco de un radio que se desactiva; jsdom no: se hace a mano, antes de
+    // pintar (jsdom no deja quitar el foco de algo ya desactivado).
+    const pulsarYPerderFoco = (valor: Imagen) => {
+      radio(valor)!.focus();
+      radio(valor)!.click();
+      radio(valor)!.blur();
+      f.detectChanges();
+    };
+    pulsarYPerderFoco('FONDO');
+    expect(el().querySelector('fieldset')!.disabled).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+    http.expectOne(`${BASE}/imagen`).flush({ campanaId: 'c1', imagen: 'FONDO' });
+    await asentar();
+    expect(document.activeElement).toBe(radio('FONDO'));
+
+    // Si falla, al que sigue en uso.
+    pulsarYPerderFoco('FOTO');
+    http
+      .expectOne(`${BASE}/imagen`)
+      .flush({ detail: 'No' }, { status: 409, statusText: 'Conflict' });
+    await asentar();
+    expect(radio('FONDO')!.checked).toBe(true);
+    expect(document.activeElement).toBe(radio('FONDO'));
+  });
+
   it('sin nombre en Ajustes, el actor va nulo (firma «consola»)', async () => {
     pulsar('FONDO');
     const req = http.expectOne(`${BASE}/imagen`);

@@ -104,6 +104,18 @@ Un bloque sin ningún campo no se guarda, porque es lo mismo que no tenerlo. El 
   que la tira pinte cada miniatura con su maquetación sin una petición por versión.
 - **`maquetacionCambiada`**: los formatos en los que `revision > descargada_revision` (research R5).
 
+## flyer: la imagen elegida (V25, FR-130)
+
+**Migración V25** (`V25__flyer_imagen_elegida.sql`), solo aditiva: la columna nula `imagen` en
+`flyer`, con `CHECK (imagen IS NULL OR imagen IN ('FOTO','FONDO'))`.
+
+- **FOTO**: el flyer usa la foto subida; **FONDO**: la imagen con IA; **nula**: la regla de la 003
+  (la foto si la hay; si no, la imagen con IA).
+- Subir una foto elige FOTO; generar una imagen con IA elige FONDO; quitar la imagen elegida vuelve a
+  nula. Elegir a mano usa `PUT …/flyer/imagen` y audita `FLYER_IMAGEN`.
+- La vista del flyer lleva `imagen`, la imagen efectiva, y la usan el lienzo, la tira, Diseños y la
+  descarga.
+
 ## Acciones de auditoría nuevas
 
 Se añaden a `shared/audit/Acciones.java`. Las dos usan la entidad `FLYER_VERSION`, y el `idPeticion`

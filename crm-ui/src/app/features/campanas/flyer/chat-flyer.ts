@@ -1,8 +1,22 @@
-import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type { MensajeFlyer, VersionFlyer } from '../../../core/api/models';
 import { SettingsStore } from '../../../core/settings/settings-store';
 import { formatoFechaHora } from '../../../shared/fechas';
 import { FlyerService, nuevaPeticion } from './flyer.service';
+import { rescatarFoco } from './foco';
 import { avisoDeChat, type Aviso } from './textos-flyer';
 
 const MENSAJE_MAX = 500;
@@ -42,6 +56,7 @@ const caracteres = (texto: string) => [...texto.trim()].length;
           <label class="campo">
             <span>¿Qué quieres cambiar de la v{{ version().numero }}?</span>
             <textarea
+              #mensaje
               name="mensaje"
               rows="3"
               [maxLength]="max"
@@ -61,7 +76,13 @@ const caracteres = (texto: string) => [...texto.trim()].length;
             </span>
           </label>
           <span class="acciones">
-            <button type="submit" class="primary" [disabled]="!puedeEnviar()">
+            <!-- Mientras trabaja, aria-disabled: el foco se queda en el botón (T035). -->
+            <button
+              type="submit"
+              class="primary"
+              [disabled]="!enviando() && !puedeEnviar()"
+              [attr.aria-disabled]="enviando() || null"
+            >
               {{ enviando() ? 'El agente está trabajando…' : 'Pedir el cambio' }}
             </button>
           </span>
@@ -184,6 +205,9 @@ export class ChatFlyer implements OnInit {
 
   private readonly flyer = inject(FlyerService);
   private readonly ajustes = inject(SettingsStore);
+  private readonly documento = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  private readonly campo = viewChild<ElementRef<HTMLTextAreaElement>>('mensaje');
 
   protected readonly max = MENSAJE_MAX;
   protected readonly mensajes = signal<MensajeFlyer[]>([]);
@@ -254,6 +278,11 @@ export class ChatFlyer implements OnInit {
       this.aviso.set(avisoDeChat(e));
     } finally {
       this.enviando.set(false);
+      // Con el campo vacío, «Pedir el cambio» se desactiva y pierde el foco: va al campo, para
+      // escribir el siguiente. Si nació una versión, el panel ya lo llevó a su título (T035).
+      afterNextRender(() => rescatarFoco(this.documento, this.campo()?.nativeElement), {
+        injector: this.injector,
+      });
     }
   }
 }

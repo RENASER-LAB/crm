@@ -291,9 +291,12 @@ un texto gris claro sobre fondo crema muestra el aviso de contraste.
 - **FR-103**: La tira de versiones MUST mostrar todas las versiones de la campaña, de la más nueva a
   la más vieja, cada una con su miniatura en el formato elegido, su número, su ángulo, su diseño, si
   está en uso, su valoración y si tiene hallazgos abiertos. Tocar una la abre en el lienzo.
+  *(Desde FR-129, la valoración ya no se ve.)*
 - **FR-104**: Desde el lienzo o la tira, la persona MUST poder poner en uso, valorar («sirve» o «no
   sirve», con motivo) y ver el origen, la fecha y el costo de la versión abierta, con las reglas de
   FR-013 y FR-014 de la 003. El costo de IA de la campaña (FR-032 de la 003) MUST seguir a la vista.
+  *(Desde FR-129 no se valora en la pantalla: solo «Recuperarla» para una versión que ya era «no
+  sirve».)*
 - **FR-105**: Los hallazgos abiertos de la versión abierta MUST verse sobre el lienzo, cada uno con
   «Corregir» y «Descartar con motivo», y «Descargar» MUST estar desactivado con el motivo mientras
   haya alguno (FR-011 de la 003).

@@ -1,6 +1,18 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import {
+  Component,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import type { FlyerVista, Modalidad } from '../../../core/api/models';
 import { FlyerService } from './flyer.service';
+import { primerEnfocable, rescatarFoco } from './foco';
 import { avisoDeError, type Aviso } from './textos-flyer';
 
 const PONENTE_MAX = 60;
@@ -16,6 +28,8 @@ const ROL_MAX = 60;
  * - Rol, cupos y modalidad (FR-039, T061): los pintan el dorado, el claro y el retrato. Son
  *   opcionales y vacíos no salen; la IA nunca los escribe. El rol, hasta 60 caracteres y sin datos
  *   de contacto, como el ponente; los cupos, un entero desde 1. Se guardan los tres juntos.
+ * - Al guardar se dice qué se guardó (`role="status"`), y el foco vuelve a donde estaba: mientras
+ *   guarda, los campos se desactivan y el botón se queda desactivado si ya no hay cambios (T035).
  */
 @Component({
   selector: 'app-ajustes-flyer',
@@ -172,6 +186,9 @@ const ROL_MAX = 60;
         {{ a.texto }}
       </p>
     }
+    @if (hecho(); as h) {
+      <p class="caja ok" role="status">{{ h }}</p>
+    }
   `,
   styleUrl: '../campanas.css',
   styles: `
@@ -245,11 +262,15 @@ export class AjustesFlyer {
   readonly cambio = output<FlyerVista>();
 
   private readonly flyer = inject(FlyerService);
+  private readonly documento = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
 
   protected readonly max = PONENTE_MAX;
   protected readonly abierto = signal(false);
   protected readonly ocupado = signal(false);
   protected readonly aviso = signal<Aviso | null>(null);
+  /** «Se guardaron los días que anuncia el flyer.»: lo último que se guardó bien. */
+  protected readonly hecho = signal<string | null>(null);
   /** `null`: todos los días que no han pasado. */
   protected readonly elegidos = signal<string[] | null>(null);
   protected readonly ponente = signal('');
@@ -301,6 +322,7 @@ export class AjustesFlyer {
     await this.guardar(
       () => this.flyer.anunciarDias(this.campanaId(), this.elegidos()),
       'guardar los días',
+      'Se guardaron los días que anuncia el flyer.',
     );
   }
 
@@ -309,6 +331,7 @@ export class AjustesFlyer {
     await this.guardar(
       () => this.flyer.cambiarPonente(this.campanaId(), nombre || null),
       'guardar el nombre',
+      nombre ? 'Se guardó quien da la sesión.' : 'Se quitó quien da la sesión.',
     );
   }
 
@@ -326,21 +349,34 @@ export class AjustesFlyer {
           modalidad: this.modalidad() || null,
         }),
       'guardar los datos',
+      'Se guardaron el rol, los cupos y la modalidad.',
     );
   }
 
-  private async guardar(accion: () => Promise<FlyerVista>, que: string): Promise<void> {
+  private async guardar(
+    accion: () => Promise<FlyerVista>,
+    que: string,
+    hecho: string,
+  ): Promise<void> {
     if (this.ocupado()) {
       return;
     }
+    // Dónde estaba el foco: el botón o el campo (Intro) se desactivan mientras guarda.
+    const antes = this.documento.activeElement;
+    const zona = antes?.closest('form, fieldset') ?? null;
     this.ocupado.set(true);
     this.aviso.set(null);
+    this.hecho.set(null);
     try {
       this.cambio.emit(await accion());
+      this.hecho.set(hecho);
     } catch (e) {
       this.aviso.set(avisoDeError(e, que));
     } finally {
       this.ocupado.set(false);
+      afterNextRender(() => rescatarFoco(this.documento, antes, primerEnfocable(zona)), {
+        injector: this.injector,
+      });
     }
   }
 }

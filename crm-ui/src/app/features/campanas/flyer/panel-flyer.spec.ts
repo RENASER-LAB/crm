@@ -1,8 +1,9 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlyerVista, VersionFlyer } from '../../../core/api/models';
 import { campanaDePrueba } from '../../../core/campanas/campanas-prueba';
 import { SettingsStore } from '../../../core/settings/settings-store';
@@ -300,7 +301,7 @@ describe('PanelFlyer', () => {
     http.expectNone(`${BASE}/generaciones`);
     boton('Generar las cuatro')!.click();
     f.detectChanges();
-    expect(boton('Generando')?.disabled).toBe(true);
+    expect(boton('Generando')?.getAttribute('aria-disabled')).toBe('true');
 
     const req = http.expectOne({ method: 'POST', url: `${BASE}/generaciones` });
     expect(req.request.body).toEqual({ idPeticion: expect.any(String) });
@@ -743,7 +744,7 @@ describe('PanelFlyer', () => {
     const fallo = http.expectOne({ method: 'PUT', url: `${BASE}/versiones/v2/valoracion` });
     expect(fallo.request.body).toEqual({ veredicto: 'SIRVE', motivo: null });
     f.detectChanges();
-    expect(boton('Recuperando…')?.disabled).toBe(true);
+    expect(boton('Recuperando…')?.getAttribute('aria-disabled')).toBe('true');
     fallo.flush({}, { status: 500, statusText: 'Error' });
     await asentar();
     expect(el().querySelector('app-lienzo-flyer .version [role="alert"]')?.textContent).toContain(
@@ -751,7 +752,7 @@ describe('PanelFlyer', () => {
     );
     // El aviso de la versión no se mezcla con el de «Generar».
     expect(el().querySelector('app-tira-versiones [role="alert"]')).toBeNull();
-    expect(boton('Recuperarla')?.disabled).toBe(false);
+    expect(boton('Recuperarla')?.getAttribute('aria-disabled')).toBeNull();
 
     boton('Recuperarla')!.click();
     http
@@ -1023,7 +1024,8 @@ describe('PanelFlyer', () => {
     descargar().click();
     f.detectChanges();
     expect(descargar().textContent?.trim()).toBe('Descargando…');
-    expect(descargar().disabled).toBe(true);
+    // aria-disabled: el foco se queda en el botón mientras dura (T035).
+    expect(descargar().getAttribute('aria-disabled')).toBe('true');
     await servirDescargas(['HISTORIA']);
     await asentar();
     http.expectOne(BASE).flush(vista());
@@ -1031,6 +1033,7 @@ describe('PanelFlyer', () => {
     expect(exportados).toHaveLength(1);
     expect(guardados).toEqual(['flyer-sabado-v1-historia.png']);
     expect(descargar().textContent?.trim()).toBe('Descargar');
+    expect(descargar().getAttribute('aria-disabled')).toBeNull();
     expect(descargar().disabled).toBe(false);
   });
 
@@ -1300,7 +1303,7 @@ describe('PanelFlyer', () => {
   it('la barra dice si está guardado y deshace y rehace los cambios de la maquetación (FR-113, FR-114)', async () => {
     await pintar(vista());
     expect(estadoGuardado()).toBe('Guardado');
-    expect(boton('Deshacer')?.disabled).toBe(true);
+    expect(boton('Deshacer')?.getAttribute('aria-disabled')).toBe('true');
 
     editor().ajustar('titular', { x: 40, y: 600 });
     f.detectChanges();
@@ -1309,7 +1312,7 @@ describe('PanelFlyer', () => {
     boton('Deshacer')!.click();
     f.detectChanges();
     expect(titularDelLienzo()?.getAttribute('transform')).toBeNull();
-    expect(boton('Rehacer')?.disabled).toBe(false);
+    expect(boton('Rehacer')?.getAttribute('aria-disabled')).toBeNull();
     boton('Rehacer')!.click();
     f.detectChanges();
     expect(titularDelLienzo()?.getAttribute('transform')).toMatch(/^translate\(40 600\)/);
@@ -1423,6 +1426,142 @@ describe('PanelFlyer', () => {
     await asentar();
     boton('Quedarme y seguir')!.click();
     expect(await otra).toBe(false);
+  });
+
+  // ---- T035: teclado, foco y anuncios de punta a punta
+
+  /** Lo que se anuncia con el LiveAnnouncer, en orden. */
+  const espiarAnuncios = () => {
+    const anuncios: string[] = [];
+    vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockImplementation(async (m) => {
+      anuncios.push(String(m));
+    });
+    return anuncios;
+  };
+  /** Ctrl + una tecla sobre un elemento, como la persona. */
+  const ctrl = (en: Element, key: string, extra: KeyboardEventInit = {}) => {
+    const ev = new KeyboardEvent('keydown', {
+      key,
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+      ...extra,
+    });
+    en.dispatchEvent(ev);
+    f.detectChanges();
+    return ev;
+  };
+
+  it('Ctrl+Z y Ctrl+Y (o Ctrl+Mayús+Z) deshacen y rehacen en toda la pantalla y se anuncian; en un campo de texto, no (T035)', async () => {
+    const anuncios = espiarAnuncios();
+    await pintar(vista());
+    editor().ajustar('titular', { x: 40, y: 600 });
+    f.detectChanges();
+    const deshacer = boton('Deshacer')!;
+    deshacer.focus();
+    expect(ctrl(deshacer, 'z').defaultPrevented).toBe(true);
+    expect(editor().maquetacion().bloques).toEqual({});
+    expect(anuncios.at(-1)).toBe('Se deshizo el último cambio.');
+    // Era el último paso: «Deshacer» queda con aria-disabled y el foco no se va.
+    expect(deshacer.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(deshacer);
+
+    ctrl(deshacer, 'y');
+    expect(editor().maquetacion().bloques).toEqual({ titular: { x: 40, y: 600 } });
+    expect(anuncios.at(-1)).toBe('Se rehízo el cambio.');
+    ctrl(deshacer, 'z');
+    ctrl(deshacer, 'Z', { shiftKey: true });
+    expect(editor().maquetacion().bloques).toEqual({ titular: { x: 40, y: 600 } });
+
+    // Con el ratón, los botones de la barra también lo dicen.
+    boton('Deshacer')!.click();
+    f.detectChanges();
+    expect(editor().maquetacion().bloques).toEqual({});
+    expect(anuncios.at(-1)).toBe('Se deshizo el último cambio.');
+    boton('Rehacer')!.click();
+    f.detectChanges();
+    expect(anuncios.at(-1)).toBe('Se rehízo el cambio.');
+
+    // En un campo donde se escribe, Ctrl+Z es el del navegador: no toca la maquetación.
+    await pestana('Chat');
+    const area = el().querySelector('app-chat-flyer textarea')!;
+    expect(ctrl(area, 'z').defaultPrevented).toBe(false);
+    expect(editor().maquetacion().bloques).toEqual({ titular: { x: 40, y: 600 } });
+  });
+
+  it('mientras se escribe en Texto no hay maquetación que deshacer: Ctrl+Z no la toca (T035)', async () => {
+    await pintar(vista());
+    editor().ajustar('titular', { x: 40 });
+    await pestana('Texto');
+    boton('Corregir a mano')!.click();
+    await asentar();
+    const titulo = el().querySelector('#t-editor')!;
+    expect(ctrl(titulo, 'z').defaultPrevented).toBe(false);
+    expect(editor().maquetacion().bloques).toEqual({ titular: { x: 40 } });
+    http.match({ method: 'PUT' }).forEach((r) => r.flush({ revision: 1 }));
+  });
+
+  it('el conflicto y la pregunta al salir se van sin perder el foco: va al título de la versión (T035)', async () => {
+    await pintar(vista());
+    editor().ajustar('titular', { x: 40 });
+    void editor().vaciar();
+    http
+      .expectOne(PUT_MAQ('v1', 'VERTICAL'))
+      .flush(
+        { actual: { formato: 'VERTICAL', revision: 4, bloques: {}, fondo: null } },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await asentar();
+    boton('Cargar la suya')!.focus();
+    boton('Cargar la suya')!.click();
+    await asentar();
+    expect(el().querySelector('.arriba .conflicto')).toBeNull();
+    expect(document.activeElement?.id).toBe('t-version');
+
+    editor().ajustar('titular', { x: 80 });
+    const salida = editor().salir();
+    http
+      .expectOne(PUT_MAQ('v1', 'VERTICAL'))
+      .flush({ detail: 'No' }, { status: 500, statusText: 'Error' });
+    await asentar();
+    await asentar();
+    expect(document.activeElement?.textContent?.trim()).toBe('Quedarme y seguir');
+    boton('Quedarme y seguir')!.click();
+    expect(await salida).toBe(false);
+    await asentar();
+    expect(el().querySelector('[role="alertdialog"]')).toBeNull();
+    expect(document.activeElement?.id).toBe('t-version');
+    http.match({ method: 'PUT' }).forEach((r) => r.flush({ revision: 5 }));
+  });
+
+  it('cancelar el editor sin ninguna versión deja el foco en la pestaña Texto, no en la página (T035)', async () => {
+    await pintar(vista({ versionEnUso: null, versiones: [] }));
+    await pestana('Texto');
+    boton('Escribir a mano')!.focus();
+    boton('Escribir a mano')!.click();
+    await asentar();
+    expect(document.activeElement?.id).toBe('t-editor');
+    boton('Cancelar')!.click();
+    await asentar();
+    expect(el().querySelector('#t-editor')).toBeNull();
+    const enTexto = el().querySelector('[role="tabpanel"]:not([inert]) .herramienta')!;
+    expect(enTexto.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement?.textContent?.trim()).toBe('Escribir a mano');
+  });
+
+  it('«Abrir la pestaña Foto» lleva el foco a «El flyer usa», dentro de la pestaña (T035)', async () => {
+    await pintar(
+      vista({ foto: { tipo: 'image/png', bytes: 10, foco: 'CENTRO' } } as Partial<FlyerVista>),
+    );
+    http.match(`${BASE}/foto`).forEach((r) => r.flush(new Blob(['x'], { type: 'image/png' })));
+    (f.componentInstance as unknown as { irA(d: string): void }).irA('foto');
+    await asentar();
+    const panel = el().querySelector('[role="tabpanel"]:not([inert])')!;
+    expect(el().querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+      'Foto',
+    );
+    expect(panel.contains(document.activeElement)).toBe(true);
+    expect((document.activeElement as HTMLInputElement).name).toBe('imagen-flyer');
   });
 
   it('descargar guarda antes lo pendiente y baja el PNG con la maquetación, igual que el lienzo (FR-122)', async () => {
@@ -1791,7 +1930,7 @@ describe('PanelFlyer', () => {
       expect(editor().versionId()).toBe('v1');
     });
 
-    it('un bloque que no es contenido no se escribe: su aviso abre la pestaña Datos', async () => {
+    it('un bloque que no es contenido no se escribe: su aviso abre la pestaña Datos, con el foco dentro', async () => {
       await pintar(vista());
       rectDe('marca').focus();
       intro(rectDe('marca'));
@@ -1801,7 +1940,11 @@ describe('PanelFlyer', () => {
       await asentar();
       const elegida = el().querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
       expect(elegida?.textContent?.trim()).toBe('Datos');
-      expect(document.activeElement).toBe(elegida);
+      // El foco va al primer control de la pestaña, no se queda en su nombre (T035).
+      const panel = el().querySelector('[role="tabpanel"]:not([inert])')!;
+      expect(panel.contains(document.activeElement)).toBe(true);
+      expect(document.activeElement?.tagName).toBe('SUMMARY');
+      expect(document.activeElement?.textContent).toContain('Días que anuncia el flyer');
       http.expectNone({ method: 'POST' });
     });
   });

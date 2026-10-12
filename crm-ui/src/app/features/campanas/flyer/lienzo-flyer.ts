@@ -9,6 +9,7 @@ import {
   afterNextRender,
   afterRenderEffect,
   computed,
+  effect,
   inject,
   input,
   linkedSignal,
@@ -35,6 +36,7 @@ import {
 } from './editor-contenido';
 import { EditorMaquetacion } from './editor-maquetacion';
 import { nuevaPeticion } from './flyer.service';
+import { enfocable, rescatarFoco } from './foco';
 import { HallazgosFlyer } from './hallazgos-flyer';
 import {
   LETRAS,
@@ -471,7 +473,8 @@ export function redimensionar(
  *   «Escribir el texto» de su barra. Se abre encima un campo HTML con la caja final del bloque,
  *   pasada a la pantalla con `getScreenCTM()`, con un contador por texto con el límite de FR-002 de
  *   la 003 (los de `editor-contenido.ts`).
- * - **Guardar**: Intro, «Guardar» o salir del campo. Si nada cambió, solo se cierra; si un texto
+ * - **Guardar**: Intro, «Guardar» o salir del campo. Si nada cambió, solo se cierra (y el foco vuelve
+ *   a lo que lo abrió: el bloque o «Escribir el texto»); si un texto
  *   pasa de su límite, no se guarda y se dice. Si no, el lienzo pide al panel (`escribirTexto`)
  *   **una** versión nueva con el contenido entero de la base y todo lo cambiado; el panel guarda
  *   antes la maquetación pendiente, la copia de la maquetación la hace el servidor (FR-118), y al
@@ -662,7 +665,11 @@ export function redimensionar(
                   </select>
                 </label>
                 <p class="nota">El tamaño de la letra es el «Tamaño (%)» de arriba.</p>
-                <button type="button" [disabled]="!est.cambiado" (click)="restablecerEstilo()">
+                <button
+                  type="button"
+                  [attr.aria-disabled]="!est.cambiado || null"
+                  (click)="restablecerEstilo()"
+                >
                   Restablecer colores y letra
                 </button>
               </fieldset>
@@ -674,10 +681,19 @@ export function redimensionar(
             </div>
             <div class="botones">
               <button type="button" (click)="alCentro()">Traer al centro</button>
-              <button type="button" [disabled]="!bloqueCambiado()" (click)="restablecerBloque()">
+              <!-- aria-disabled: tras restablecer, el foco se queda en el botón (T035). -->
+              <button
+                type="button"
+                [attr.aria-disabled]="!bloqueCambiado() || null"
+                (click)="restablecerBloque()"
+              >
                 Restablecer bloque
               </button>
-              <button type="button" [disabled]="!formatoCambiado()" (click)="restablecerFormato()">
+              <button
+                type="button"
+                [attr.aria-disabled]="!formatoCambiado() || null"
+                (click)="restablecerFormato()"
+              >
                 Restablecer formato
               </button>
             </div>
@@ -697,10 +713,12 @@ export function redimensionar(
             @if (!archivada() && !enUso() && m.veredicto !== 'NO_SIRVE') {
               <span class="acciones">
                 <button
+                  #botonEnUso
                   type="button"
                   class="primary"
                   (click)="pedirEnUso(m)"
-                  [disabled]="!!bloqueo() || ocupado()"
+                  [disabled]="!!bloqueo()"
+                  [attr.aria-disabled]="ocupado() || null"
                   [attr.aria-describedby]="bloqueo() ? idBloqueo : null"
                 >
                   {{ ocupado() && pedido() === 'enUso' ? 'Poniendo en uso…' : 'Poner en uso' }}
@@ -719,7 +737,11 @@ export function redimensionar(
             @if (!archivada() && m.veredicto === 'NO_SIRVE') {
               <div class="caja aviso descartada">
                 <p>Esta versión se descartó antes: no se puede poner en uso.</p>
-                <button type="button" (click)="recuperar(m)" [disabled]="ocupado()">
+                <button
+                  type="button"
+                  (click)="recuperar(m)"
+                  [attr.aria-disabled]="ocupado() || null"
+                >
                   {{ ocupado() && pedido() === 'recuperar' ? 'Recuperando…' : 'Recuperarla' }}
                 </button>
               </div>
@@ -779,7 +801,11 @@ export function redimensionar(
                   Solo cambia el formato {{ fo.formato }}. Elige el color en el cuadro o escríbelo
                   como #1a2b3c.
                 </p>
-                <button type="button" [disabled]="!fo.cambiado" (click)="restablecerFondo()">
+                <button
+                  type="button"
+                  [attr.aria-disabled]="!fo.cambiado || null"
+                  (click)="restablecerFondo()"
+                >
                   Restablecer fondo
                 </button>
               </fieldset>
@@ -800,7 +826,7 @@ export function redimensionar(
             [campanaId]="campanaId()"
             [version]="m"
             [archivada]="archivada()"
-            (cambio)="cambio.emit($event)"
+            (cambio)="trasDescartar($event)"
           />
           @if (hayHallazgos() && !archivada()) {
             <span class="acciones">
@@ -999,7 +1025,8 @@ export function redimensionar(
             <p class="sr-only" [id]="idAyudaCapa">
               Espacio elige el bloque. Intro escribe su texto o, si el texto sale de otro sitio,
               dice de dónde. Las flechas lo mueven 5 píxeles; con Mayús, 40. Alt y flecha arriba o
-              abajo cambian su tamaño. Control Z deshace. Escape lo suelta.
+              abajo cambian su tamaño. Control Z deshace. Escape lo suelta. Con un bloque elegido,
+              su barra, con la posición exacta, los colores y la letra, va antes del lienzo.
             </p>
             @if (escritura(); as e) {
               <!--
@@ -1075,14 +1102,14 @@ export function redimensionar(
                   <button
                     type="submit"
                     class="primary"
-                    [disabled]="e.guardando"
+                    [attr.aria-disabled]="e.guardando || null"
                     (pointerdown)="$event.preventDefault()"
                   >
                     {{ e.guardando ? 'Guardando…' : 'Guardar' }}
                   </button>
                   <button
                     type="button"
-                    [disabled]="e.guardando"
+                    [attr.aria-disabled]="e.guardando || null"
                     (pointerdown)="$event.preventDefault()"
                     (click)="descartar()"
                   >
@@ -1120,11 +1147,11 @@ export function redimensionar(
       min-height: 0;
     }
     /*
-     * Desde 1024 px el flyer se queda con todo el alto (FR-101): la cabecera de la versión, sus acciones
+     * Desde 1280 × 640 px (la consulta de panel-flyer.ts) el flyer se queda con todo el alto (FR-101): la cabecera de la versión, sus acciones
      * y los avisos van en una columna a su derecha, que se desplaza sola. En el DOM van antes, para que el
      * lector de pantalla lea la versión y sus hallazgos antes que la imagen.
      */
-    @media (min-width: 64rem) {
+    @media (min-width: 80rem) and (min-height: 40rem) {
       :host {
         display: grid;
         grid-template-columns: minmax(0, 1fr) minmax(12rem, 15rem);
@@ -1322,8 +1349,9 @@ export function redimensionar(
     /*
      * El lienzo ocupa lo que queda y el SVG se ajusta al lado que limite, con su proporción: ancho =
      * min(ancho disponible, alto disponible × proporción). Sin alto definido (la página se desplaza,
-     * por debajo de 1024 px), el marco toma un alto mínimo que deja ver el flyer entero. Desde 1024 px
-     * la rejilla del panel le da un alto acotado (FR-102): el mínimo baja para que quepa en 1366 × 768.
+     * por debajo de 1280 × 640 px), el marco toma un alto mínimo que deja ver el flyer entero. Desde
+     * ahí la rejilla del panel le da un alto acotado (FR-102): el mínimo baja para que quepa en
+     * 1366 × 768.
      */
     /* La mesa de trabajo: un fondo neutro con puntos, y el flyer encima con sombra (tipo Canva). */
     .marco {
@@ -1341,7 +1369,7 @@ export function redimensionar(
       display: grid;
       place-items: center;
     }
-    @media (min-width: 64rem) {
+    @media (min-width: 80rem) and (min-height: 40rem) {
       .marco {
         min-height: 10rem;
       }
@@ -1631,10 +1659,12 @@ export class LienzoFlyer {
   protected readonly pedido = signal<'enUso' | 'recuperar' | null>(null);
 
   private readonly titulo = viewChild<ElementRef<HTMLElement>>('titulo');
+  private readonly botonEnUso = viewChild<ElementRef<HTMLButtonElement>>('botonEnUso');
   private readonly lienzo = viewChild<ElementRef<HTMLElement>>('lienzo');
   private readonly capa = viewChild<ElementRef<SVGSVGElement>>('capa');
   private readonly campoTexto = viewChild<ElementRef<HTMLFormElement>>('campoTexto');
   private readonly documento = inject(DOCUMENT);
+  private readonly anfitrion = inject<ElementRef<HTMLElement>>(ElementRef);
 
   /** Desde 1024 px (`64rem`) se edita; por debajo, la capa no se monta (research R9). */
   private readonly ancha = signal(false);
@@ -1650,6 +1680,8 @@ export class LienzoFlyer {
   private readonly provisional = signal<{ id: IdBloque; caja: Caja; guias: Guias } | null>(null);
   private gesto: Gesto | null = null;
   private cuadroPedido = false;
+  /** Lo que abrió el campo de escribir (el bloque o «Escribir el texto»): ahí vuelve el foco. */
+  private abridorEscritura: Element | null = null;
   /**
    * El campo abierto para escribir en un bloque (T032). Se cierra al cambiar de versión o de
    * formato: así se cierra solo cuando el panel abre la versión que nació de lo escrito.
@@ -1862,6 +1894,24 @@ export class LienzoFlyer {
     consulta?.addEventListener?.('change', alCambiar);
     inject(DestroyRef).onDestroy(() => consulta?.removeEventListener?.('change', alCambiar));
 
+    // Al acabar «Poner en uso» o «Recuperarla», su botón puede irse con la versión que cambió: si el
+    // foco se perdió, va a «Poner en uso» o al título de la versión (T035).
+    effect(() => {
+      if (this.ocupado() || !untracked(this.pedido)) {
+        return;
+      }
+      untracked(() => this.pedido.set(null));
+      afterNextRender(
+        () =>
+          rescatarFoco(
+            this.documento,
+            this.botonEnUso()?.nativeElement,
+            this.titulo()?.nativeElement,
+          ),
+        { injector: this.injector },
+      );
+    });
+
     // Cuánto mide en pantalla una unidad del lienzo: con eso, las asas miden siempre 44 px.
     afterRenderEffect((alLimpiar) => {
       const capa = this.capa()?.nativeElement;
@@ -1886,9 +1936,30 @@ export class LienzoFlyer {
     });
   }
 
-  /** Lleva el foco al título de la versión, para quien la acaba de abrir desde la tira (SC-007). */
+  /**
+   * Lleva el foco al título de la versión, para quien la acaba de abrir desde la tira (SC-007). Con un
+   * bloque elegido no hay título: va a su rectángulo.
+   */
   enfocar(): void {
-    this.titulo()?.nativeElement.focus();
+    const id = this.elegido();
+    (this.titulo()?.nativeElement ?? (id ? this.rectDe(id) : null))?.focus();
+  }
+
+  /**
+   * Se descartó un hallazgo: la versión que queda sale al panel. Si el foco se perdió con el hallazgo,
+   * va al «Descartar» del siguiente o al título de la versión (T035).
+   */
+  protected trasDescartar(v: VersionFlyer): void {
+    this.cambio.emit(v);
+    afterNextRender(
+      () =>
+        rescatarFoco(
+          this.documento,
+          this.anfitrion.nativeElement.querySelector('app-hallazgos-flyer .hallazgos button'),
+          this.titulo()?.nativeElement,
+        ),
+      { injector: this.injector },
+    );
   }
 
   protected angulo(m: VersionFlyer): string {
@@ -2275,24 +2346,28 @@ export class LienzoFlyer {
     return hecho;
   }
 
-  /** «Titular: x 120, y 340, 110 %» (research R3); la foto dice su ancho y su alto. */
+  /**
+   * «Titular: 120 desde la izquierda, 340 desde arriba, tamaño 110 %» (research R3), con las palabras
+   * de los campos de la barra y no «x» e «y» (T035); la foto dice su ancho y su alto.
+   */
   private anunciar(id: IdBloque, inicial: Caja, ajuste: AjusteBloque): void {
     const c = cajaFinal(inicial, ajuste);
     const tamano =
       id === 'foto'
-        ? `${Math.round(c.ancho)} × ${Math.round(c.alto)}`
-        : `${Math.round((ajuste.escala ?? 1) * 100)} %`;
+        ? `${Math.round(c.ancho)} de ancho y ${Math.round(c.alto)} de alto`
+        : `tamaño ${Math.round((ajuste.escala ?? 1) * 100)} %`;
     this.anunciador.announce(
-      `${nombreDeBloque(id)}: x ${Math.round(c.x)}, y ${Math.round(c.y)}, ${tamano}`,
+      `${nombreDeBloque(id)}: ${Math.round(c.x)} desde la izquierda, ${Math.round(c.y)} desde arriba, ${tamano}`,
     );
   }
 
-  private deshacer(): void {
+  /** Deshace un paso de la maquetación y lo dice: lo usan Ctrl+Z y «Deshacer» de la barra (T035). */
+  deshacer(): void {
     const hecho = !!this.editor?.deshacer();
     this.anunciador.announce(hecho ? 'Se deshizo el último cambio.' : 'No hay nada que deshacer.');
   }
 
-  private rehacer(): void {
+  rehacer(): void {
     const hecho = !!this.editor?.rehacer();
     this.anunciador.announce(hecho ? 'Se rehízo el cambio.' : 'No hay nada que rehacer.');
   }
@@ -2540,6 +2615,7 @@ export class LienzoFlyer {
     }
     this.elegir(b.id);
     if (actual?.id !== b.id) {
+      this.abridorEscritura = this.documento.activeElement;
       const borrador = desdeVersion(m);
       this.escritura.set({
         id: b.id,
@@ -2623,7 +2699,16 @@ export class LienzoFlyer {
     }
     this.escritura.set(null);
     this.anunciador.announce('Se descartó lo escrito: el texto sigue como estaba.');
-    afterNextRender(() => this.rectDe(e.id)?.focus(), { injector: this.injector });
+    this.volverDelCampo(e.id);
+  }
+
+  /** Al cerrar el campo, el foco vuelve a lo que lo abrió (T035); si ya no está, al bloque. */
+  private volverDelCampo(id: IdBloque): void {
+    const abridor = this.abridorEscritura;
+    this.abridorEscritura = null;
+    afterNextRender(() => [abridor, this.rectDe(id)].find((x) => enfocable(x))?.focus(), {
+      injector: this.injector,
+    });
   }
 
   /**
@@ -2643,7 +2728,7 @@ export class LienzoFlyer {
     if (e.textos.every((t) => limpio(t.valor) === limpio(t.original))) {
       this.escritura.set(null);
       if (conFoco) {
-        afterNextRender(() => this.rectDe(e.id)?.focus(), { injector: this.injector });
+        this.volverDelCampo(e.id);
       }
       return;
     }
@@ -2689,6 +2774,22 @@ export class LienzoFlyer {
       fallas,
       error: [falla.texto, ...otras].join(' '),
     });
+    // Con Intro o «Guardar», el foco va al primer texto que hay que corregir; si no hay ninguno
+    // marcado y el foco se perdió, al primero.
+    if (conFoco) {
+      afterNextRender(
+        () => {
+          const form = this.campoTexto()?.nativeElement;
+          const mal = form?.querySelector<HTMLElement>('[aria-invalid="true"]');
+          if (mal) {
+            mal.focus();
+          } else {
+            rescatarFoco(this.documento, form?.querySelector('input, textarea'));
+          }
+        },
+        { injector: this.injector },
+      );
+    }
   }
 
   /** El borrador de la versión con lo escrito en el campo. */

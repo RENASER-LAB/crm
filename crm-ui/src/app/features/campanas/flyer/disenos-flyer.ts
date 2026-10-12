@@ -140,8 +140,11 @@ function nombreDe(d: Diseno): string {
     button.miniatura:hover:not([aria-disabled='true']) {
       border-color: var(--borde-fuerte);
     }
+    /* El suyo y, mientras se crea otro, los cuatro: no se atenúan como un botón ocupado. */
     button.miniatura[aria-disabled='true'] {
+      opacity: 1;
       cursor: default;
+      pointer-events: auto;
     }
     .miniatura.marcada {
       border-color: var(--tinta);

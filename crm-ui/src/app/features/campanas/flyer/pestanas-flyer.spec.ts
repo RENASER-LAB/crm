@@ -136,6 +136,17 @@ describe('PestanasFlyer', () => {
     );
   });
 
+  it('el panel abierto entra con Tab después de las pestañas y se llama como la suya (T035)', () => {
+    const { el, pestanas } = montar();
+    const panel = el.querySelector<HTMLElement>('[role="tabpanel"]:not([inert])')!;
+    expect(panel.getAttribute('tabindex')).toBe('0');
+    const nombre = panel.getAttribute('aria-labelledby');
+    expect(nombre).toBe(pestanas()[0].id);
+    expect(pestanas()[0].getAttribute('aria-controls')).toBe(panel.id);
+    // Los demás, en pausa: ni se ven ni entran con Tab.
+    expect(el.querySelectorAll('[role="tabpanel"][inert]')).toHaveLength(4);
+  });
+
   it('abrir desde fuera: «Corregir a mano» abre Texto aunque se esté en otra', () => {
     const { f, a, pestanas, seleccionadas, visible } = montar();
     pestanas()[4].click();

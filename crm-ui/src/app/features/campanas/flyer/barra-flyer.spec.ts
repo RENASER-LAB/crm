@@ -194,12 +194,52 @@ describe('BarraFlyer', () => {
     expect(a.pedidas).toEqual([]);
   });
 
-  it('mientras descarga, el botón lo dice y no deja pedir otra', () => {
+  it('mientras descarga, el botón lo dice y no deja pedir otra; el foco no se pierde (T035)', () => {
     const { f, a, boton, flecha } = montar();
+    boton('Descargar')!.focus();
     a.ocupada.set(true);
     f.detectChanges();
-    expect(boton('Descargando…')?.disabled).toBe(true);
-    expect(flecha().disabled).toBe(true);
+    // Desactivados con aria-disabled: siguen enfocables y el foco se queda donde estaba.
+    const bajar = boton('Descargando…')!;
+    expect(bajar.getAttribute('aria-disabled')).toBe('true');
+    expect(flecha().getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(bajar);
+    bajar.click();
+    flecha().click();
+    f.detectChanges();
+    expect(a.pedidas).toEqual([]);
+    expect(f.nativeElement.querySelector('.menu')).toBeNull();
+  });
+
+  it('teclado: Esc con el foco en la flecha cierra el menú; elegir una opción devuelve el foco a la flecha; salir con Tab lo cierra (T035)', () => {
+    const { f, el, a, flecha } = montar();
+    const abrir = flecha();
+    abrir.focus();
+    abrir.click();
+    f.detectChanges();
+    abrir.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(el.querySelector('.menu')).toBeNull();
+    expect(document.activeElement).toBe(abrir);
+
+    abrir.click();
+    f.detectChanges();
+    const opcion = el.querySelector<HTMLButtonElement>('.menu button')!;
+    opcion.focus();
+    opcion.click();
+    f.detectChanges();
+    expect(a.pedidas).toEqual([['cuadrado']]);
+    expect(el.querySelector('.menu')).toBeNull();
+    expect(document.activeElement).toBe(abrir);
+
+    abrir.click();
+    f.detectChanges();
+    const fuera = el.querySelector<HTMLButtonElement>('#fuera')!;
+    el.querySelector('.menu button')!.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: fuera }),
+    );
+    f.detectChanges();
+    expect(el.querySelector('.menu')).toBeNull();
   });
 
   it('archivada: lo avisa bajo el nombre, pero se sigue pudiendo descargar', () => {
@@ -248,6 +288,8 @@ describe('BarraFlyer', () => {
       expect(estado()?.textContent?.trim()).toBe(texto);
       expect(estado()?.getAttribute('role')).toBe('status');
       expect(estado()?.getAttribute('data-estado')).toBe(g);
+      // «Guardando…» no se anuncia: solo cómo queda (T035).
+      expect(estado()?.getAttribute('aria-busy')).toBe(g === 'GUARDANDO' ? 'true' : null);
     }
   });
 
@@ -266,8 +308,12 @@ describe('BarraFlyer', () => {
     const { f, a, boton } = montar();
     a.guardado.set('GUARDADO');
     f.detectChanges();
-    expect(boton('Deshacer')?.disabled).toBe(true);
-    expect(boton('Rehacer')?.disabled).toBe(true);
+    // Sin pasos: desactivados con aria-disabled, para que el foco no se pierda al deshacer el último.
+    expect(boton('Deshacer')?.getAttribute('aria-disabled')).toBe('true');
+    expect(boton('Rehacer')?.getAttribute('aria-disabled')).toBe('true');
+    boton('Deshacer')!.click();
+    boton('Rehacer')!.click();
+    expect(a.pasos).toEqual([]);
     expect(boton('Deshacer')?.getAttribute('aria-keyshortcuts')).toBe('Control+Z');
     expect(boton('Rehacer')?.getAttribute('aria-keyshortcuts')).toBe('Control+Shift+Z Control+Y');
 
@@ -278,6 +324,13 @@ describe('BarraFlyer', () => {
     f.detectChanges();
     boton('Rehacer')!.click();
     expect(a.pasos).toEqual(['deshacer', 'rehacer']);
+
+    // Al deshacer el último paso, el botón sigue enfocable y el foco no se va.
+    boton('Deshacer')!.focus();
+    a.puedeDeshacer.set(false);
+    f.detectChanges();
+    expect(boton('Deshacer')?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(boton('Deshacer'));
   });
 
   it('con avisos, recuerda que sale tal como se ve, sin pedir confirmación ni desactivar «Descargar»', () => {

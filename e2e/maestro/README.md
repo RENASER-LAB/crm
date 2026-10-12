@@ -20,9 +20,9 @@ Las capturas (las de `takeScreenshot` y las de cada fallo) quedan en `capturas/<
 | 03-flujo-de-mensajes | tres fases, «El evento» = «Fecha y hora de cada campaña» (sin «a las»), vista previa del recordatorio, «+ Recordatorio» y guardar |
 | 04-plantillas | preset Recordatorio → «Enviada a Meta…» → Aprobada; con RECHAZAR → Rechazada con motivo; `{{1}}` al inicio → error del cliente |
 | 05-plantilla-en-paso | elegir una plantilla aprobada en el paso Recordatorio, guardar y verla elegida al volver |
-| 07-flyer | campaña con fecha y sede → flyer: generar las cuatro versiones con el redactor falso (sus miniaturas con el diseño de cada una, y la v1 en uso), cambiar de formato, descargar el PNG de la editorial, la dorada y la del retrato sin aviso de error, abrir versiones desde la tira, la pestaña Foto y el fondo apagado (specs/003, T046 y T062; pantalla de una sola vista de specs/005, T011) |
-| 08-flyer-chat | campaña con fecha y sede → flyer: generar, pedir un cambio por chat con el corrector falso (nace la v5, se abre y reemplaza a la v1 en uso), pedir una fecha y ver el «no se puede» sin versión nueva, y volver a entrar y ver la conversación guardada con «Abrir v5» (specs/003, T067) |
-| 09-flyer-editor | campaña con fecha y sede → flyer: generar, elegir el titular en la capa de edición, escribir su posición fuera del lienzo y ver el aviso, «Guardado» sin versión nueva, volver a entrar y verlo en su sitio, y descargar con el recordatorio (specs/005, T030; en vertical, porque Maestro web no elige opciones de un `<select>`) |
+| 07-flyer | campaña con fecha y sede → flyer en la pantalla tipo Canva: sin versiones, «Escribir a mano» en la pestaña Texto; «Generar 4 nuevas con IA» avisa de las cuatro llamadas y «Generar las cuatro» las crea con el redactor falso (las cuatro en la tira, cada una con su diseño, y la v1 en uso); el desplegable «Formato» está arriba (no se cambia: Maestro web no elige opciones de un `<select>`); «Descargar» el vertical de la editorial, la dorada y la del retrato, abiertas desde la tira, sin aviso de error ni de tipografía; la v4 dice «No está en uso» con «Poner en uso»; la pestaña Foto con la zona de subida y el fondo con IA apagado (specs/003, T046 y T062; specs/005, T011) |
+| 08-flyer-chat | campaña con fecha y sede → flyer: «Generar 4 nuevas con IA», y en la pestaña Chat pedir un cambio con el corrector falso (nace la v5, el lienzo la abre y reemplaza a la v1 en uso), pedir una fecha y ver el «no se puede» sin versión nueva, y volver a entrar con «‹», abrir otra vez la pestaña Chat y ver la conversación guardada con «Abrir v5» (specs/003, T067; pestaña Chat de specs/005, T011) |
+| 09-flyer-editor | campaña con fecha y sede → flyer: «Generar 4 nuevas con IA», elegir el titular en la capa de edición, escribir «Desde arriba (px)» fuera del lienzo en la barra del bloque y ver el aviso, «Guardado» sin versión nueva, volver a entrar y ver el titular en su sitio con su aviso, y «Descargar» con el recordatorio «Sale tal como se ve» (specs/005, T030; en vertical, porque Maestro web no elige opciones de un `<select>`) |
 
 ## Datos
 
@@ -52,5 +52,9 @@ Todas las rutas piden la clave (`/login`). En el perfil dev el Spring no comprue
 - `inputText` escribe donde cayó el clic y `eraseText` solo borra hacia atrás; `pressKey` web solo
   admite Enter y Backspace. Para reemplazar un valor se toca el rótulo (cursor al final) y se borra.
 - No puede elegir ficheros: la subida del HTML de la landing no se prueba, solo que el campo existe.
-  Tampoco la foto del flyer (07): se comprueba la zona de subida.
+  Tampoco la foto del flyer (07): se comprueba la zona de subida. Por lo mismo, «El flyer usa:»
+  (foto subida o imagen con IA, specs/005 T043) no tiene flujo: lo cubren `imagen-flyer.spec.ts`,
+  `FotoFlyerIT` y `FondoFlyerIT`.
+- No elige opciones de un `<select>` nativo: el formato del flyer (07 y 09) se queda en vertical, y
+  el cambio de formato lo prueban los specs de Vitest.
 - 06-navegacion-movil no se escribió: `maestro test --screen-size` existe pero no se llegó a probar (el backend se paró antes).

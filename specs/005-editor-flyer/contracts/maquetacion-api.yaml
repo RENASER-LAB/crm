@@ -76,6 +76,30 @@ paths:
         '409': { description: Campaña archivada }
         '422': { description: El diseño es el mismo que el de la base }
 
+  /api/admin/campanas/{campanaId}/flyer/imagen:
+    parameters:
+      - { name: campanaId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Elegir la imagen que usa el flyer, la foto subida o la imagen con IA (FR-130)
+      description: >-
+        Añadido el 12/10 (T043). Las dos se conservan y se puede cambiar cuando se quiera. Audita
+        FLYER_IMAGEN. El contrato completo está en contracts/openapi-crm.yaml.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imagen]
+              properties:
+                imagen: { type: string, enum: [FOTO, FONDO] }
+                actor: { type: string, nullable: true, maxLength: 60 }
+      responses:
+        '200': { description: La vista del flyer, con la imagen efectiva }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: Se elige FOTO sin foto o FONDO sin imagen con IA }
+
   /api/admin/campanas/{campanaId}/flyer/versiones/manual:
     post:
       summary: '(Cambio aditivo) acepta actor, como el chat'

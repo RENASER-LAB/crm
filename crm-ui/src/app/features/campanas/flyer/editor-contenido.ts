@@ -326,21 +326,37 @@ export function limiteDeCampo(
       }
 
       @if (confirmarSalida()) {
-        <div class="caja aviso" role="status">
-          <p>Lo que escribiste no se ha guardado y se pierde.</p>
+        <!--
+          La pregunta se lleva el foco a «Seguir escribiendo», lo que no pierde nada; Esc es seguir
+          escribiendo y el foco vuelve a «Cancelar» (T035).
+        -->
+        <div
+          class="caja aviso"
+          role="group"
+          aria-labelledby="p-salir-editor"
+          (keydown.escape)="seguir()"
+        >
+          <p id="p-salir-editor">Lo que escribiste no se ha guardado y se pierde.</p>
           <span class="acciones">
             <button type="button" (click)="cancelado.emit()">Descartar lo escrito</button>
-            <button type="button" class="enlace" (click)="confirmarSalida.set(false)">
+            <button type="button" class="enlace seguir" (click)="seguir()">
               Seguir escribiendo
             </button>
           </span>
         </div>
       } @else {
         <span class="acciones">
-          <button type="submit" class="primary" [disabled]="guardando()">
+          <button type="submit" class="primary" [attr.aria-disabled]="guardando() || null">
             {{ guardando() ? 'Guardando…' : 'Guardar como versión nueva' }}
           </button>
-          <button type="button" (click)="salir()" [disabled]="guardando()">Cancelar</button>
+          <button
+            type="button"
+            class="cancelar"
+            (click)="salir()"
+            [attr.aria-disabled]="guardando() || null"
+          >
+            Cancelar
+          </button>
         </span>
       }
     </form>
@@ -535,11 +551,28 @@ export class EditorContenido implements OnInit {
   }
 
   protected salir(): void {
+    if (this.guardando()) {
+      return;
+    }
     if (this.tocado()) {
       this.confirmarSalida.set(true);
+      this.enfocarDespues('.seguir');
     } else {
       this.cancelado.emit();
     }
+  }
+
+  /** «Seguir escribiendo» o Esc: la pregunta se va y el foco vuelve a «Cancelar». */
+  protected seguir(): void {
+    this.confirmarSalida.set(false);
+    this.enfocarDespues('button.cancelar');
+  }
+
+  private enfocarDespues(selector: string): void {
+    afterNextRender(
+      () => this.anfitrion.nativeElement.querySelector<HTMLElement>(selector)?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected async guardar(): Promise<void> {

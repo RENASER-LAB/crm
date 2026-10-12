@@ -185,7 +185,8 @@ describe('ChatFlyer', () => {
     escribir('  Haz el titular más corto ');
     boton('Pedir el cambio')!.click();
     f.detectChanges();
-    expect(boton('El agente está trabajando…')?.disabled).toBe(true);
+    // aria-disabled mientras trabaja: el foco no se pierde (T035).
+    expect(boton('El agente está trabajando…')?.getAttribute('aria-disabled')).toBe('true');
     expect(campo().disabled).toBe(true);
 
     const req = http.expectOne({ method: 'POST', url: `${BASE}/chat` });
@@ -218,7 +219,10 @@ describe('ChatFlyer', () => {
   it('«no se puede» o una respuesta se suman a la conversación sin versión nueva', async () => {
     await crear([]);
     escribir('Pon la fecha');
+    boton('Pedir el cambio')!.focus();
     boton('Pedir el cambio')!.click();
+    f.detectChanges();
+    expect(document.activeElement).toBe(boton('El agente está trabajando…'));
     http.expectOne(`${BASE}/chat`).flush(
       {
         mensajes: [
@@ -240,6 +244,9 @@ describe('ChatFlyer', () => {
     expect(f.componentInstance.cambios).toEqual([]);
     expect(texto()).toContain('Las fechas salen de la campaña.');
     expect(el().querySelector('.conversacion button')).toBeNull();
+    // Con el campo vacío, «Pedir el cambio» se desactiva: el foco pasa al campo (T035).
+    expect(boton('Pedir el cambio')?.disabled).toBe(true);
+    expect(document.activeElement).toBe(campo());
   });
 
   it('con un 503 el pedido se queda escrito, avisa, ofrece corregir a mano y reintentar repite el idPeticion', async () => {

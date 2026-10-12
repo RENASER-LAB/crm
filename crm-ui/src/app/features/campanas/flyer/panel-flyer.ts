@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -34,6 +35,7 @@ import { EditorContenido, fallasDe } from './editor-contenido';
 import { EditorMaquetacion } from './editor-maquetacion';
 import { SinLetras } from './exportar-png';
 import { FlyerService, nuevaPeticion } from './flyer.service';
+import { atajoDeshacer, enfocable, primerEnfocable, rescatarFoco, seEscribeEn } from './foco';
 import { FondoFlyer } from './fondo-flyer';
 import { FotoFlyer } from './foto-flyer';
 import { ImagenFlyer } from './imagen-flyer';
@@ -99,9 +101,10 @@ import {
  * - Mientras se escribe, la tira, Diseños y el chat quedan en pausa (`inert`), y no se descarga: el
  *   lienzo enseña el borrador, no la versión.
  *
- * El alto: desde 1024 px la pantalla ocupa el alto de la ventana menos la cabecera de la consola, y
- * solo se desplazan por dentro una pestaña, el lienzo y la tira (FR-102). Por debajo se apila: se ve,
- * se cambia de versión y de formato y se descarga.
+ * El alto: desde 1280 × 640 px la pantalla ocupa el alto de la ventana menos la cabecera de la
+ * consola, y solo se desplazan por dentro una pestaña, el lienzo y la tira (FR-102). Por debajo se
+ * apila, con el flyer arriba en grande: entre 1024 y 1280 px, con el menú lateral, las tres columnas
+ * dejaban el lienzo en unos 80 px (e2e del 12/10). La capa de edición sigue desde 1024 px.
  *
  * El SVG se pinta en línea y no como `<img>`: dentro de una imagen, el SVG no alcanza las fuentes
  * de la página y el titular saldría con otra letra. Es seguro porque la plantilla escapa todo el
@@ -120,6 +123,12 @@ import {
  * confirmar, llama a `escribirEnLienzo`, que guarda lo pendiente de la maquetación, crea la versión
  * nueva y la abre, igual que «Guardar como versión nueva» de Texto. El aviso de un bloque que no se
  * escribe llega por `irA` y abre la pestaña Datos o la Foto, o el evento.
+ *
+ * **Teclado y foco** (specs/005, T035; SC-105): Ctrl+Z, y Ctrl+Mayús+Z o Ctrl+Y, valen en toda la
+ * pantalla, salvo en un campo donde se escribe. Al abrir una versión el foco va a su título; al abrir
+ * una pestaña desde fuera, a su primer control; cuando una pregunta o un botón se va, a donde siga
+ * teniendo sentido (`foco.ts`). Los botones que esperan (descargar, generar, guardar…) se marcan con
+ * `aria-disabled`, no con `disabled`, para que el foco no se pierda mientras dura.
  */
 @Component({
   selector: 'app-panel-flyer',
@@ -144,7 +153,7 @@ import {
     } @else if (error()) {
       <p class="card vacio error" role="alert">{{ error() }}</p>
     } @else if (vista(); as v) {
-      <div class="pantalla">
+      <div class="pantalla" (keydown)="atajos($event)">
         <header class="arriba">
           <div class="encabezado">
             @if (campana(); as c) {
@@ -170,8 +179,8 @@ import {
               [puedeRehacer]="editorMaquetacion.puedeRehacer()"
               [recordatorio]="recordatorio()"
               (descargar)="descargar($event)"
-              (deshacer)="editorMaquetacion.deshacer()"
-              (rehacer)="editorMaquetacion.rehacer()"
+              (deshacer)="deshacer()"
+              (rehacer)="rehacer()"
               (reintentar)="editorMaquetacion.reintentar()"
             />
           </div>
@@ -198,17 +207,10 @@ import {
                 Si sales ahora, se pierden los últimos cambios de la maquetación de este flyer.
               </p>
               <span class="acciones">
-                <button
-                  #quedarse
-                  type="button"
-                  class="primary"
-                  (click)="editorMaquetacion.responderSalida(false)"
-                >
+                <button #quedarse type="button" class="primary" (click)="responderSalida(false)">
                   Quedarme y seguir
                 </button>
-                <button type="button" (click)="editorMaquetacion.responderSalida(true)">
-                  Salir sin guardar
-                </button>
+                <button type="button" (click)="responderSalida(true)">Salir sin guardar</button>
               </span>
             </div>
           }
@@ -217,9 +219,7 @@ import {
             <div class="caja aviso pregunta conflicto" role="alert">
               <p>{{ textoConflicto(c) }}</p>
               <span class="acciones">
-                <button type="button" (click)="editorMaquetacion.cargarLaSuya()">
-                  Cargar la suya
-                </button>
+                <button type="button" (click)="cargarLaSuya()">Cargar la suya</button>
                 <button type="button" class="primary" (click)="quedarmeConLaMia()">
                   Quedarme con la mía
                 </button>
@@ -415,7 +415,8 @@ import {
   styles: `
     /*
      * La rejilla (FR-101): barra arriba, pestañas a la izquierda, lienzo al centro y tira abajo. Por
-     * debajo de 1024 px se apila y la página se desplaza: primero lo que se ve y se descarga.
+     * debajo de 1280 × 640 px se apila y la página se desplaza: primero lo que se ve y se descarga.
+     * La misma consulta va en lienzo-flyer.ts.
      */
     .pantalla {
       display: grid;
@@ -498,7 +499,7 @@ import {
       flex-direction: column;
       gap: var(--e-2);
     }
-    @media (min-width: 64rem) {
+    @media (min-width: 80rem) and (min-height: 40rem) {
       /*
        * 100dvh menos la cabecera de la consola (4rem y su borde): en 1366 × 768 la página no se
        * desplaza (FR-102, SC-102). La pantalla recupera casi todo el margen de arriba y de abajo de
@@ -554,6 +555,9 @@ export class PanelFlyer {
   private readonly ajustes = inject(SettingsStore);
   private readonly router = inject(Router);
   private readonly anfitrion = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly documento = inject(DOCUMENT);
+  /** El control que abrió el editor de Texto, para volver a él si al cerrarlo no hay versión. */
+  private abridorEditor: Element | null = null;
   private readonly lienzo = viewChild(LienzoFlyer);
   private readonly tituloEditor = viewChild<ElementRef<HTMLElement>>('tituloEditor');
   private readonly botonQuedarse = viewChild<ElementRef<HTMLButtonElement>>('quedarse');
@@ -812,6 +816,69 @@ export class PanelFlyer {
 
   protected quedarmeConLaMia(): void {
     void this.editorMaquetacion.quedarmeConLaMia();
+    this.devolverFocoAlLienzo();
+  }
+
+  protected cargarLaSuya(): void {
+    this.editorMaquetacion.cargarLaSuya();
+    this.devolverFocoAlLienzo();
+  }
+
+  /** «Quedarme y seguir» o «Salir sin guardar»: la pregunta se va y el foco no se pierde con ella. */
+  protected responderSalida(salir: boolean): void {
+    this.editorMaquetacion.responderSalida(salir);
+    if (!salir) {
+      this.devolverFocoAlLienzo();
+    }
+  }
+
+  /** «Deshacer» y «Rehacer» de la barra: los hace el lienzo, que dice lo que pasó (T035). */
+  protected deshacer(): void {
+    const lienzo = this.lienzo();
+    if (lienzo) {
+      lienzo.deshacer();
+    } else {
+      this.editorMaquetacion.deshacer();
+    }
+  }
+
+  protected rehacer(): void {
+    const lienzo = this.lienzo();
+    if (lienzo) {
+      lienzo.rehacer();
+    } else {
+      this.editorMaquetacion.rehacer();
+    }
+  }
+
+  /**
+   * Ctrl+Z, y Ctrl+Mayús+Z o Ctrl+Y, en toda la pantalla y no solo sobre un bloque (T035): también
+   * con el foco en la barra del bloque, en «Restablecer…» o en «Deshacer». No en un campo donde se
+   * escribe (ahí deshace lo escrito, como siempre), ni si ya lo atendió el bloque, ni mientras no hay
+   * maquetación que cambiar.
+   */
+  protected atajos(e: KeyboardEvent): void {
+    const paso = atajoDeshacer(e);
+    if (!paso || e.defaultPrevented || seEscribeEn(e.target) || !this.guardado()) {
+      return;
+    }
+    e.preventDefault();
+    if (paso === 'deshacer') {
+      this.deshacer();
+    } else {
+      this.rehacer();
+    }
+  }
+
+  /** Tras una pregunta que se va, el foco vuelve al título de la versión si se había perdido. */
+  private devolverFocoAlLienzo(): void {
+    afterNextRender(
+      () => {
+        const titulo = this.anfitrion.nativeElement.querySelector('#t-version');
+        rescatarFoco(this.documento, titulo);
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
@@ -1002,15 +1069,31 @@ export class PanelFlyer {
     this.aviso.set(null);
     this.avisoVersion.set(null);
     this.borrador.set(null);
+    this.abridorEditor = this.documento.activeElement;
     this.editando.set({ base });
     this.pestana.set('texto');
     afterNextRender(() => this.tituloEditor()?.nativeElement.focus(), { injector: this.injector });
   }
 
+  /**
+   * Cancelar el editor: el foco va al título de la versión. Si no hay ninguna (se escribía desde cero
+   * sin versiones), al control que lo abrió o a «Escribir a mano» de la pestaña Texto (T035).
+   */
   protected cerrarEditor(): void {
+    const abridor = this.abridorEditor;
+    this.abridorEditor = null;
     this.editando.set(null);
     this.borrador.set(null);
-    afterNextRender(() => this.lienzo()?.enfocar(), { injector: this.injector });
+    afterNextRender(
+      () => {
+        this.lienzo()?.enfocar();
+        const texto = this.anfitrion.nativeElement.querySelector(
+          'app-pestanas-flyer [role="tabpanel"]:not([inert]) .herramienta',
+        );
+        rescatarFoco(this.documento, abridor, primerEnfocable(texto));
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Nació una versión en otro diseño (FR-108): se abre en el lienzo y la tira la recibe. */
@@ -1067,7 +1150,8 @@ export class PanelFlyer {
 
   /**
    * El aviso de un bloque que no se escribe en el lienzo (FR-121) lleva a donde se cambia su texto:
-   * la pestaña Datos o la Foto, con el foco en ella, o el evento.
+   * la pestaña Datos o la Foto, con el foco en su primer control (T035; si no tiene ninguno, en la
+   * pestaña), o el evento.
    */
   protected irA(destino: DestinoTexto): void {
     if (destino === 'evento') {
@@ -1079,10 +1163,12 @@ export class PanelFlyer {
     }
     this.pestana.set(destino);
     afterNextRender(
-      () =>
-        this.anfitrion.nativeElement
-          .querySelector<HTMLElement>('app-pestanas-flyer [role="tab"][aria-selected="true"]')
-          ?.focus(),
+      () => {
+        const raiz = this.anfitrion.nativeElement;
+        const panel = raiz.querySelector('app-pestanas-flyer [role="tabpanel"]:not([inert])');
+        const pestana = raiz.querySelector('app-pestanas-flyer [role="tab"][aria-selected="true"]');
+        [primerEnfocable(panel), pestana].find(enfocable)?.focus();
+      },
       { injector: this.injector },
     );
   }

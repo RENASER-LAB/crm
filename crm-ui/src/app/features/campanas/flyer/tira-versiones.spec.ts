@@ -286,7 +286,45 @@ describe('TiraVersiones', () => {
     f.detectChanges();
     const b = boton('Generando…')!;
     expect(b.textContent?.trim()).toBe('Generando… puede tardar un minuto');
-    expect(b.disabled).toBe(true);
+    // aria-disabled: sigue enfocable mientras dura (T035).
+    expect(b.getAttribute('aria-disabled')).toBe('true');
+    b.click();
+    f.detectChanges();
+    expect(el().querySelector('.confirmar')).toBeNull();
+  });
+
+  it('confirmar devuelve el foco a «Generar», que lo conserva mientras genera; al acabar, si el aviso se va, el foco no se pierde (T035)', async () => {
+    boton('Generar 4 nuevas con IA')!.click();
+    f.detectChanges();
+    await f.whenStable();
+    boton('Generar las cuatro')!.click();
+    a().generando.set(true);
+    f.detectChanges();
+    await f.whenStable();
+    expect(document.activeElement).toBe(boton('Generando…'));
+    a().generando.set(false);
+    f.detectChanges();
+    await f.whenStable();
+    expect(document.activeElement).toBe(boton('Generar 4 nuevas con IA'));
+
+    // «Reintentar» se va con su aviso cuando salen todas: el foco pasa a «Generar».
+    a().aviso.set(
+      avisoDeTanda({ fallidas: [{ angulo: 'CASO', diseno: 'CLARO', motivo: 'tiempo_agotado' }] }),
+    );
+    a().faltaron.set(1);
+    f.detectChanges();
+    const reintentar = boton('Reintentar la que faltó')!;
+    reintentar.focus();
+    reintentar.click();
+    a().generando.set(true);
+    f.detectChanges();
+    expect(document.activeElement).toBe(reintentar);
+    a().aviso.set(null);
+    a().faltaron.set(0);
+    a().generando.set(false);
+    f.detectChanges();
+    await f.whenStable();
+    expect(document.activeElement).toBe(boton('Generar 4 nuevas con IA'));
   });
 
   it('si a la campaña le falta un dato, «Generar» se desactiva con el motivo a la vista', () => {
@@ -322,7 +360,11 @@ describe('TiraVersiones', () => {
 
     a().generando.set(true);
     f.detectChanges();
-    expect(boton('Reintentar las que faltaron')!.disabled).toBe(true);
+    expect(boton('Reintentar las que faltaron')!.getAttribute('aria-disabled')).toBe('true');
+    boton('Reintentar las que faltaron')!.click();
+    boton('Escribir a mano')!.click();
+    expect(a().reintentos).toBe(1);
+    expect(a().escritas).toBe(1);
   });
 
   it('avisa de dos titulares iguales, sin ofrecer reintentar', () => {
@@ -390,8 +432,11 @@ describe('TiraVersiones', () => {
     expect(ant.getAttribute('aria-label')).toBe('Ver las versiones de la izquierda');
     expect(sig.getAttribute('aria-label')).toBe('Ver las versiones de la derecha');
     expect(sig.getAttribute('aria-controls')).toBe(p.id);
-    expect(ant.disabled).toBe(true);
-    expect(sig.disabled).toBe(false);
+    // En la punta, aria-disabled: la flecha sigue enfocable y no hace nada (T035).
+    expect(ant.getAttribute('aria-disabled')).toBe('true');
+    expect(sig.getAttribute('aria-disabled')).toBeNull();
+    ant.click();
+    expect(scrollBy).not.toHaveBeenCalled();
 
     sig.click();
     expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: 320 }));
@@ -399,8 +444,12 @@ describe('TiraVersiones', () => {
     izquierda = 600;
     p.dispatchEvent(new Event('scroll'));
     f.detectChanges();
-    expect(ant.disabled).toBe(false);
-    expect(sig.disabled).toBe(true);
+    expect(ant.getAttribute('aria-disabled')).toBeNull();
+    expect(sig.getAttribute('aria-disabled')).toBe('true');
+    sig.focus();
+    sig.click();
+    expect(scrollBy).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(sig);
     ant.click();
     expect(scrollBy).toHaveBeenLastCalledWith(expect.objectContaining({ left: -320 }));
   });

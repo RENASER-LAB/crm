@@ -105,7 +105,9 @@ describe('FondoFlyer', () => {
     expect(boton('Sí, generar la imagen')).toBeUndefined();
 
     generar();
-    expect(boton('Generando la imagen… puede tardar un minuto')?.disabled).toBe(true);
+    expect(
+      boton('Generando la imagen… puede tardar un minuto')?.getAttribute('aria-disabled'),
+    ).toBe('true');
     const req = http.expectOne({ method: 'POST', url: `${BASE}/fondo` });
     expect(req.request.body).toEqual({ idPeticion: expect.any(String), escena: DIRECCION });
     req.flush({ campanaId: 'c1', fondo: { escena: DIRECCION } });
@@ -123,6 +125,40 @@ describe('FondoFlyer', () => {
     expect(texto()).toContain('Imagen con IA puesta');
     expect(texto()).toContain(`«${DIRECCION}»`);
     expect(boton('Generar otra imagen')).toBeDefined();
+  });
+
+  it('el foco no se pierde: la pregunta se lo lleva, Esc y Cancelar lo devuelven, y al pedir queda en «Generando…» (T035)', async () => {
+    boton('Generar la imagen')!.focus();
+    boton('Generar la imagen')!.click();
+    await asentar();
+    const pregunta = el().querySelector('.pedir [role="group"]')!;
+    expect(pregunta.getAttribute('aria-labelledby')).toBe(pregunta.querySelector('p')!.id);
+    expect(document.activeElement).toBe(boton('Sí, generar la imagen'));
+
+    pregunta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await asentar();
+    expect(boton('Sí, generar la imagen')).toBeUndefined();
+    expect(document.activeElement).toBe(boton('Generar la imagen'));
+
+    boton('Generar la imagen')!.click();
+    await asentar();
+    boton('Cancelar')!.click();
+    await asentar();
+    expect(document.activeElement).toBe(boton('Generar la imagen'));
+
+    boton('Generar la imagen')!.click();
+    await asentar();
+    boton('Sí, generar la imagen')!.click();
+    await asentar();
+    const generando = boton('Generando la imagen… puede tardar un minuto')!;
+    expect(document.activeElement).toBe(generando);
+    // Mientras genera no vuelve a preguntar.
+    generando.click();
+    f.detectChanges();
+    expect(boton('Sí, generar la imagen')).toBeUndefined();
+    http.expectOne(`${BASE}/fondo`).flush({}, { status: 0, statusText: 'Sin red' });
+    await asentar();
+    expect(document.activeElement).toBe(boton('Generar la imagen'));
   });
 
   it('tras un fallo, reintentar la misma escena repite el idPeticion; cambiarla pide uno nuevo', async () => {
@@ -182,7 +218,12 @@ describe('FondoFlyer', () => {
     http.expectOne(`${BASE}/fondo`).flush(new Blob(['png'], { type: 'image/png' }));
     await asentar();
 
+    boton('Quitar la imagen')!.focus();
     boton('Quitar la imagen')!.click();
+    f.detectChanges();
+    // Mientras quita, el botón lo dice y sigue enfocable.
+    expect(boton('Quitando…')?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(boton('Quitando…'));
     http.expectOne({ method: 'DELETE', url: `${BASE}/fondo` }).flush(null, {
       status: 204,
       statusText: 'No Content',
@@ -197,6 +238,8 @@ describe('FondoFlyer', () => {
     await asentar();
     expect(f.componentInstance.imagenes.at(-1)).toBeNull();
     expect(texto()).toContain('Sin foto ni imagen con IA');
+    // «Quitar la imagen» se fue con el fondo: el foco pasa a «Generar la imagen» (T035).
+    expect(document.activeElement).toBe(boton('Generar la imagen'));
   });
 
   it('sin el servicio configurado lo dice y no ofrece generar', () => {
