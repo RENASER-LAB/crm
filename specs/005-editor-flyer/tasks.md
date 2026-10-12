@@ -102,7 +102,7 @@ hora 21.
 
 **⚠️ CRITICAL**: la fase 4 no empieza sin esta tarea.
 
-- [ ] T002 **Congelar el SVG de hoy**: crear `UI/plantilla-congelada.spec.ts`.
+- [X] T002 **Congelar el SVG de hoy**: crear `UI/plantilla-congelada.spec.ts`.
   - Por cada uno de los 4 diseños (`EDITORIAL`, `DORADO`, `CLARO`, `RETRATO`) y los 3 formatos
     (`vertical`, `cuadrado`, `historia`), compone con `armarFlyer` un contenido fijo de prueba, sin
     foto y con foto de `data:` fija.
@@ -111,6 +111,19 @@ hora 21.
   - Son 24 archivos, que se generan una vez con el código de hoy y se suben al repo.
   - **No se cambia ningún otro archivo.** Así, desde aquí, cualquier byte distinto en la salida sin
     maquetación hace fallar la prueba.
+
+  **Hecho el 12/10.** `UI/plantilla-congelada.spec.ts` con 25 pruebas (la cuenta de casos y los 24
+  SVG) y los 24 archivos en `UI/__congelados__/`, de 3,6 a 8,3 KB.
+  - Contenido y marca de prueba con todo puesto, para que cada diseño pinte todas sus piezas; foto en
+    `data:` fija y foco `centro`.
+  - `sinSufijos` va copiado dentro de la spec: `plantilla.spec.ts` no se toca.
+  - Con `@angular/build:unit-test`, `toMatchFileSnapshot` escribe junto a la spec. En CI
+    (`CI=true`) no escribe: compara y falla.
+  - **Comprobado que muerde:** cambiar `letter-spacing` de 3.2 a 3.3 en `riel()` hizo fallar los 6
+    SVG del editorial, el único diseño que lo usa; se revirtió con `git checkout`.
+  - Consola: 842 pruebas en verde (817 + 25). `prettier --check` limpio. Ningún otro archivo cambió.
+  - Si un cambio de la plantilla es a propósito: `npx ng test --watch=false --update` y revisar el
+    diff de los SVG antes de subirlo.
 
 **Checkpoint**: la salida de hoy está congelada.
 
