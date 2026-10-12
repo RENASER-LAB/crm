@@ -180,6 +180,10 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                 .andExpect(jsonPath("$.versiones[0].motivoValoracion").value("Suena a anuncio"))
                 .andExpect(jsonPath("$.versiones[0].costo").doesNotExist())
                 .andExpect(jsonPath("$.versiones[0].creadoEn").value(ahora.plusSeconds(60).toString()))
+                // El texto entero, para la miniatura de la tira (specs/005, FR-103).
+                .andExpect(jsonPath("$.versiones[1].contenido.titular").value("Llevas años decidiendo"))
+                .andExpect(jsonPath("$.versiones[1].contenido.puntos[0]").value("Un plan para 90 días"))
+                .andExpect(jsonPath("$.versiones[1].hallazgos").doesNotExist())
                 .andExpect(jsonPath("$.versiones[1].titularAcento").value("por todos menos por ti"))
                 .andExpect(jsonPath("$.versiones[1].bloqueada").value(true))
                 .andExpect(jsonPath("$.versiones[1].enUso").value(true))

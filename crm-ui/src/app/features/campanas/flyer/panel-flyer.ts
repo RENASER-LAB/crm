@@ -1,4 +1,3 @@
-import { NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
@@ -12,56 +11,70 @@ import {
 } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import type { Angulo, Contenido, FlyerVista, VersionFlyer } from '../../../core/api/models';
+import type {
+  Angulo,
+  Contenido,
+  FlyerVista,
+  VersionFlyer,
+  VersionResumen,
+} from '../../../core/api/models';
 import { Campana, CampanasApi } from '../../../core/campanas/campanas-api';
 import { AjustesFlyer } from './ajustes-flyer';
-import { EXPORTAR_PNG, FORMATOS, GUARDAR_ARCHIVO, formatoDeApi, nombreDeArchivo } from './descarga';
+import { BarraFlyer } from './barra-flyer';
+import { ChatFlyer } from './chat-flyer';
+import { EXPORTAR_PNG, GUARDAR_ARCHIVO, formatoDeApi, nombreDeArchivo } from './descarga';
+import { DisenosFlyer } from './disenos-flyer';
 import { EditorContenido } from './editor-contenido';
 import { SinLetras } from './exportar-png';
 import { FlyerService, nuevaPeticion } from './flyer.service';
 import { FondoFlyer } from './fondo-flyer';
 import { FotoFlyer } from './foto-flyer';
-import { HallazgosFlyer } from './hallazgos-flyer';
-import { HistorialFlyer } from './historial-flyer';
-import { componerVersion, disenoParaPlantilla } from './para-plantilla';
-import { MiniaturasFlyer } from './miniaturas-flyer';
-import { ChatFlyer } from './chat-flyer';
-import { programaRecortado, type FormatoFlyer } from './plantilla';
+import { LienzoFlyer, type Valoracion } from './lienzo-flyer';
+import { componerVersion } from './para-plantilla';
+import { PestanasFlyer, type PestanaFlyer } from './pestanas-flyer';
+import type { FormatoFlyer } from './plantilla';
+import { TiraVersiones } from './tira-versiones';
 import {
-  ANGULOS,
-  PIEZAS,
   avisoDeError,
   avisoDeTanda,
-  disenoDeAngulo,
   costoLegible,
-  faltaLegible,
-  nombreDeAngulo,
-  nombreDeDiseno,
+  disenoDeAngulo,
   type Aviso,
 } from './textos-flyer';
 
 /**
- * `/campanas/:id/flyer`: el flyer de una campaña (specs/003, T017 y T029).
+ * `/campanas/:id/flyer`: el flyer de una campaña (specs/003, T017 y T029), en una sola vista
+ * (specs/005, T011, research R8). Este componente sigue siendo el dueño del estado: la versión
+ * abierta, el formato, la vista, la generación, la descarga y el editor. Las piezas de la pantalla
+ * solo pintan y avisan:
  *
- * - Generar: «Generar cuatro versiones», cada una con su ángulo y su diseño (T056, T069), con un
- *   `idPeticion` por clic y el botón desactivado mientras espera. Si a la campaña le falta un dato,
- *   se dice antes de llamar a nadie. Si falta alguna de las cuatro, se avisa de cuál.
- * - Tras generar se enseña la versión nueva y si está en uso. Si no lo está, y no tiene hallazgos
- *   ni es «no sirve», un botón la pone en uso (entrevista de T029).
- * - Los avisos de 422 (falta un dato), 503 (la IA no está, con la salida de escribir a mano, T041),
- *   `sinCaso`, `titularSobra` y 409, y los hallazgos con su descarte.
- * - El costo de IA de la campaña, que nunca dice «0» si no se sabe (FR-032).
- * - Formatos y descarga (T036): vertical, cuadrado e historia, sin red y sin IA. «Descargar PNG»
- *   baja el formato visible y «Descargar los tres», los tres (entrevista de T036). Cada uno se
- *   compone primero en memoria (ahí se comprueban las letras), se registra con su `idPeticion` y
- *   solo con el 204 se guarda: nunca hay archivo sin registro ni registro de un PNG que no salió.
- * - Los avisos de datos cambiados y de campaña pasada; la foto (T035), los días y el ponente.
- * - El historial (T039): abrir cualquier versión arriba, ponerla en uso y valorarla.
- * - El editor a mano (T041): «Corregir a mano» en cada versión y «Escribir a mano» junto a «Generar»
- *   y en el aviso de cuando la IA no responde. Mientras se escribe, la vista previa sigue al texto
- *   (entrevista de T041), y generar y el historial quedan en pausa (`inert`).
- * - El fondo con IA (T044), que solo se usa sin foto: la foto siempre manda (FR-021). El fondo va
- *   centrado, porque no tiene encuadre.
+ * - **Arriba**, `app-barra-flyer`: el nombre de la campaña, el formato, «Descargar» y el costo de IA
+ *   (FR-032 de la 003, que nunca dice «0» si no se sabe).
+ * - **A la izquierda**, `app-pestanas-flyer`: Diseños (`app-disenos-flyer`), Texto (el editor a mano,
+ *   T041), Foto (la foto, T035, y el fondo con IA, T044, que solo se usa sin foto: la foto siempre
+ *   manda, FR-021), Datos (los días y el ponente) y Chat (T066).
+ * - **Al centro**, `app-lienzo-flyer`: la versión abierta, grande, con su barra (poner en uso y
+ *   valorar, con las reglas de FR-013 y FR-014 de la 003), los hallazgos y los avisos. Mientras se
+ *   escribe en Texto, el lienzo pinta el borrador (FR-107).
+ * - **Abajo**, `app-tira-versiones`: todas las versiones y «Generar», con su aviso de la última
+ *   generación y «Reintentar» lo que faltó (T060, R18).
+ *
+ * Qué versión se abre (US1, escenarios 1 y 6): la que está en uso; si no hay ninguna, la última; y
+ * tras «Generar», la primera de las nuevas. «Corregir a mano» (del lienzo, del chat o «Escribir a
+ * mano» de la tira) abre la pestaña Texto.
+ *
+ * - Generar: cuatro versiones, cada una con su ángulo y su diseño (T056, T069), con un `idPeticion`
+ *   por clic. Reintentar repite el mismo `idPeticion`: el servidor solo vuelve a llamar por las que
+ *   faltaron.
+ * - Descargar (T036): cada formato se compone primero en memoria (ahí se comprueban las letras), se
+ *   registra con su `idPeticion` y solo con el 204 se guarda: nunca hay archivo sin registro ni
+ *   registro de un PNG que no salió.
+ * - Mientras se escribe, la tira, Diseños y el chat quedan en pausa (`inert`), y no se descarga: el
+ *   lienzo enseña el borrador, no la versión.
+ *
+ * El alto: desde 1024 px la pantalla ocupa el alto de la ventana menos la cabecera de la consola, y
+ * solo se desplazan por dentro una pestaña, el lienzo y la tira (FR-102). Por debajo se apila: se ve,
+ * se cambia de versión y de formato y se descarga.
  *
  * El SVG se pinta en línea y no como `<img>`: dentro de una imagen, el SVG no alcanza las fuentes
  * de la página y el titular saldría con otra letra. Es seguro porque la plantilla escapa todo el
@@ -71,15 +84,16 @@ import {
   selector: 'app-panel-flyer',
   imports: [
     RouterLink,
-    NgTemplateOutlet,
-    HallazgosFlyer,
-    HistorialFlyer,
+    BarraFlyer,
+    PestanasFlyer,
+    DisenosFlyer,
     EditorContenido,
-    ChatFlyer,
-    MiniaturasFlyer,
     FotoFlyer,
     FondoFlyer,
     AjustesFlyer,
+    ChatFlyer,
+    LienzoFlyer,
+    TiraVersiones,
   ],
   template: `
     @if (cargando()) {
@@ -87,225 +101,30 @@ import {
     } @else if (error()) {
       <p class="card vacio error" role="alert">{{ error() }}</p>
     } @else if (vista(); as v) {
-      <header class="page-head">
-        @if (campana(); as c) {
-          <a
-            class="volver"
-            [routerLink]="['/eventos', c.eventoId, 'campanas']"
-            aria-label="Volver a las campañas"
-            >‹</a
-          >
-        }
-        <div class="titulo">
-          <h1>Flyer</h1>
-          <p class="muted">{{ campana()?.nombre ?? 'Campaña' }}</p>
-        </div>
-      </header>
-      @if (v.archivada) {
-        <p class="caja aviso">
-          Campaña archivada: su flyer se puede ver y descargar, pero no cambiar.
-        </p>
-      }
-      @if (v.datosCambiados) {
-        <p class="caja aviso" role="status">
-          Los datos de la campaña cambiaron desde la última descarga: el flyer que circula ya no
-          coincide. Descárgalo otra vez.
-        </p>
-      }
-      @if (v.campanaPasada) {
-        <p class="caja aviso" role="status">Todos los días que anuncia el flyer ya pasaron.</p>
-      }
-
-      @if (!v.archivada) {
-        <section
-          class="card seccion"
-          aria-labelledby="t-generar"
-          [attr.inert]="editando() ? '' : null"
-          [class.en-pausa]="!!editando()"
-        >
-          <h2 id="t-generar">Generar el flyer</h2>
-          <p class="nota">Salen cuatro versiones a la vez, cada una con su ángulo y su diseño:</p>
-          <ul class="angulos">
-            @for (p of piezas; track p.clave) {
-              <li class="angulo">
-                <strong>{{ p.nombre }}</strong>
-                <small class="muted">{{ p.guia }}</small>
-              </li>
+      <div class="pantalla">
+        <header class="arriba">
+          <div class="encabezado">
+            @if (campana(); as c) {
+              <a
+                class="volver"
+                [routerLink]="['/eventos', c.eventoId, 'campanas']"
+                aria-label="Volver a las campañas"
+                >‹</a
+              >
             }
-          </ul>
-          @if (falta(); as f) {
-            <p class="caja aviso" role="status">Para generar falta {{ f }} en la campaña.</p>
-          }
-          <span class="acciones">
-            <button
-              type="button"
-              class="primary"
-              (click)="generar()"
-              [disabled]="generando() || !!falta()"
-            >
-              {{ generando() ? 'Generando… puede tardar un minuto' : 'Generar cuatro versiones' }}
-            </button>
-            <button type="button" (click)="escribir(null)" [disabled]="generando()">
-              Escribir a mano
-            </button>
-          </span>
-          @if (aviso(); as a) {
-            <p
-              class="caja"
-              [class.aviso]="a.tono === 'aviso'"
-              [class.mal]="a.tono === 'mal'"
-              role="alert"
-            >
-              {{ a.texto }}
-            </p>
-            @if (a.sinIa) {
-              <span class="acciones">
-                @if (faltaron(); as n) {
-                  <button
-                    type="button"
-                    class="primary"
-                    (click)="generar(true)"
-                    [disabled]="generando()"
-                  >
-                    {{ n === 1 ? 'Reintentar la que faltó' : 'Reintentar las que faltaron' }}
-                  </button>
-                }
-                <button
-                  type="button"
-                  [class.primary]="!faltaron()"
-                  (click)="escribir(null)"
-                  [disabled]="generando()"
-                >
-                  Escribir a mano
-                </button>
-              </span>
-            }
-          }
-          @if (tanda()?.versiones?.length) {
-            <h3 class="sub">Las de esta generación</h3>
-            <app-miniaturas-flyer
-              [vista]="v"
-              [versiones]="tanda()!.versiones"
-              [foto]="foto()"
-              [fondo]="fondo()"
-              [abierta]="mostrada()?.id ?? null"
-              (abrir)="abrir($event)"
+            <!-- El nombre de la campaña ya va en la barra: el título se lee, sin gastar una fila. -->
+            <h1 class="sr-only">Flyer</h1>
+            <app-barra-flyer
+              class="barra"
+              [campana]="campana()?.nombre ?? 'Campaña'"
+              [(formato)]="formato"
+              [bloqueo]="bloqueoBarra()"
+              [costo]="costo()"
+              [ocupada]="descargando()"
+              [archivada]="!!v.archivada"
+              (descargar)="descargar($event)"
             />
-          }
-        </section>
-      }
-
-      @if (editando(); as e) {
-        <section class="card seccion" aria-labelledby="t-editor">
-          <h2 id="t-editor" tabindex="-1" #tituloEditor>
-            {{ e.base ? 'Corregir la v' + e.base.numero : 'Escribir a mano' }}
-          </h2>
-          <p class="nota">
-            {{
-              e.base
-                ? 'Se guarda como versión nueva: la v' + e.base.numero + ' no cambia.'
-                : 'Se guarda como versión nueva, con las mismas comprobaciones que el texto de la IA.'
-            }}
-          </p>
-          <div class="edicion">
-            <app-editor-contenido
-              [campanaId]="campanaId"
-              [base]="e.base"
-              (cambio)="borrador.set($event)"
-              (anguloElegido)="anguloEditor.set($event)"
-              (guardada)="trasEscribir($event)"
-              (cancelado)="cerrarEditor()"
-            />
-            <div class="previa">
-              <ng-container *ngTemplateOutlet="previa" />
-            </div>
           </div>
-        </section>
-      } @else if (mostrada(); as m) {
-        <section class="card seccion" aria-labelledby="t-version">
-          <div class="cabecera">
-            <h2 id="t-version" tabindex="-1" #tituloVersion>
-              v{{ m.numero }} · {{ nombreAngulo(m) }}
-            </h2>
-            <span class="estado" [attr.data-tono]="enUso() ? 'ok' : null">{{
-              enUso() ? 'En uso' : 'No está en uso'
-            }}</span>
-            @if (!v.archivada) {
-              <span class="acciones">
-                @if (puedePonerEnUso()) {
-                  <button type="button" (click)="ponerEnUso()" [disabled]="ocupado()">
-                    {{ ocupado() ? 'Poniendo en uso…' : 'Poner en uso' }}
-                  </button>
-                }
-                <button type="button" (click)="escribir(m)">Corregir a mano</button>
-              </span>
-            }
-          </div>
-          @if (avisoVersion(); as a) {
-            <p
-              class="caja"
-              [class.ok]="a.tono === 'ok'"
-              [class.aviso]="a.tono === 'aviso'"
-              role="status"
-            >
-              {{ a.texto }}
-            </p>
-          }
-          @if (m.veredicto === 'NO_SIRVE') {
-            <p class="caja aviso">
-              Marcada «no sirve»: no se puede poner en uso.{{
-                m.motivoValoracion ? ' Motivo: ' + m.motivoValoracion : ''
-              }}
-            </p>
-          }
-          @if (m.sinCaso) {
-            <p class="caja aviso">
-              «El caso» no encontró un caso verificable en la información del evento: el texto va
-              por el mecanismo, sin testimonios.
-            </p>
-          }
-          @if (programaLargo()) {
-            <p class="caja aviso" role="status">
-              El nombre del evento es largo para el diseño {{ nombreDisenoMostrado() }} y sale
-              cortado con «…». Puedes acortarlo en el evento; el flyer se descarga igual.
-            </p>
-          }
-          @if (m.titularSobra) {
-            <p class="caja aviso">
-              Al titular le
-              {{
-                m.titularSobra === 1 ? 'sobra 1 palabra' : 'sobran ' + m.titularSobra + ' palabras'
-              }}
-              para el formato cuadrado.
-            </p>
-          }
-          <app-hallazgos-flyer
-            [campanaId]="campanaId"
-            [version]="m"
-            [archivada]="!!v.archivada"
-            (cambio)="trasDescartar($event)"
-          />
-          <ng-container *ngTemplateOutlet="previa" />
-          <span class="acciones">
-            <button
-              type="button"
-              class="primary"
-              (click)="descargar([formato()])"
-              [disabled]="!!bloqueoDescarga() || descargando()"
-            >
-              {{ descargando() ? 'Descargando…' : 'Descargar PNG' }}
-            </button>
-            <button
-              type="button"
-              (click)="descargar(todos)"
-              [disabled]="!!bloqueoDescarga() || descargando()"
-            >
-              Descargar los tres
-            </button>
-          </span>
-          @if (bloqueoDescarga(); as b) {
-            <p class="nota">{{ b }}</p>
-          }
           @if (avisoDescarga(); as a) {
             <p
               class="caja"
@@ -316,110 +135,193 @@ import {
               {{ a.texto }}
             </p>
           }
-        </section>
-        <!-- El chat bajo la versión abierta (T066): el cambio nace sobre lo que se ve. -->
-        <app-chat-flyer
-          [campanaId]="campanaId"
-          [version]="m"
-          [archivada]="!!v.archivada"
-          (cambio)="trasChat($event)"
-          (abrir)="abrir($event)"
-          (corregirAMano)="escribir(m)"
-        />
-      } @else if ((v.versiones?.length ?? 0) > 0) {
-        <p class="card vacio">
-          Ninguna versión está en uso: abre una del historial para verla o ponerla en uso.
-        </p>
-      } @else {
-        <p class="card vacio">Todavía no hay versiones.</p>
-      }
+        </header>
 
-      @if (v.versiones?.length) {
-        <section
-          class="card seccion"
-          aria-labelledby="t-historial"
+        <app-pestanas-flyer class="zona herramientas" [(abierta)]="pestana">
+          <div
+            pestana="disenos"
+            [attr.inert]="editando() ? '' : null"
+            [class.en-pausa]="!!editando()"
+          >
+            @if (mostrada(); as m) {
+              <app-disenos-flyer
+                [campanaId]="campanaId"
+                [vista]="v"
+                [version]="m"
+                [formato]="formato()"
+                [foto]="foto()"
+                [fondo]="fondo()"
+                (creada)="trasDiseno($event)"
+              />
+            } @else {
+              <p class="nota">{{ sinVersion() }}</p>
+            }
+          </div>
+
+          <div pestana="texto" class="herramienta">
+            @if (editando(); as e) {
+              <h2 id="t-editor" tabindex="-1" #tituloEditor>
+                {{ e.base ? 'Corregir la v' + e.base.numero : 'Escribir a mano' }}
+              </h2>
+              <p class="nota">
+                {{
+                  e.base
+                    ? 'Se guarda como versión nueva: la v' + e.base.numero + ' no cambia.'
+                    : 'Se guarda como versión nueva, con las mismas comprobaciones que el texto de la IA.'
+                }}
+              </p>
+              <!-- Uno por apertura: el editor toma su base al nacer. -->
+              @for (x of [e]; track x) {
+                <app-editor-contenido
+                  [campanaId]="campanaId"
+                  [base]="x.base"
+                  (borrador)="borrador.set($event)"
+                  (anguloElegido)="anguloEditor.set($event)"
+                  (guardada)="trasEscribir($event)"
+                  (cancelado)="cerrarEditor()"
+                />
+              }
+            } @else if (v.archivada) {
+              <p class="nota">
+                Campaña archivada: su flyer se puede ver y descargar, pero no cambiar.
+              </p>
+            } @else {
+              <p class="nota">
+                Cada corrección se guarda como versión nueva, con las mismas comprobaciones que el
+                texto de la IA: la de partida no cambia.
+              </p>
+              <span class="acciones">
+                @if (mostrada(); as m) {
+                  <button type="button" class="primary" (click)="escribir(m)">
+                    Corregir a mano
+                  </button>
+                }
+                <button type="button" (click)="escribir(null)" [disabled]="generando()">
+                  Escribir a mano
+                </button>
+              </span>
+            }
+          </div>
+
+          <div pestana="foto" class="herramienta">
+            <app-foto-flyer
+              [campanaId]="campanaId"
+              [foto]="v.foto ?? null"
+              [archivada]="!!v.archivada"
+              (cambio)="vista.set($event)"
+              (imagen)="foto.set($event)"
+            />
+            <app-fondo-flyer
+              [campanaId]="campanaId"
+              [fondo]="v.fondo ?? null"
+              [hayFoto]="!!v.foto"
+              [disponible]="!!v.fondosDisponibles"
+              [archivada]="!!v.archivada"
+              [descripcion]="mostrada()?.fotoIdeal ?? null"
+              (cambio)="vista.set($event)"
+              (imagen)="fondo.set($event)"
+            />
+          </div>
+
+          <app-ajustes-flyer
+            pestana="datos"
+            [campanaId]="campanaId"
+            [vista]="v"
+            [archivada]="!!v.archivada"
+            (cambio)="trasAjustes($event)"
+          />
+
+          <div pestana="chat" [attr.inert]="editando() ? '' : null" [class.en-pausa]="!!editando()">
+            @if (mostrada(); as m) {
+              <!-- El chat sobre la versión abierta (T066): el cambio nace sobre lo que se ve. -->
+              <app-chat-flyer
+                [campanaId]="campanaId"
+                [version]="m"
+                [archivada]="!!v.archivada"
+                (cambio)="trasChat($event)"
+                (abrir)="abrir($event)"
+                (corregirAMano)="escribir(m)"
+              />
+            } @else {
+              <p class="nota">{{ sinVersion() }}</p>
+            }
+          </div>
+        </app-pestanas-flyer>
+
+        <app-lienzo-flyer
+          class="zona centro"
+          [campanaId]="campanaId"
+          [vista]="v"
+          [version]="editando() ? null : mostrada()"
+          [svg]="svg()"
+          [descripcion]="descripcion()"
+          [formato]="formato()"
+          [ocupado]="ocupado()"
+          [aviso]="avisoVersion()"
+          (ponerEnUso)="ponerEnUso()"
+          (valorar)="valorar($event)"
+          (corregir)="escribir($event)"
+          (cambio)="trasDescartar($event)"
+        />
+
+        <div
+          class="zona abajo"
           [attr.inert]="editando() ? '' : null"
           [class.en-pausa]="!!editando()"
         >
-          <h2 id="t-historial">Historial</h2>
           @if (avisoAbrir(); as a) {
             <p class="caja mal" role="alert">{{ a.texto }}</p>
           }
-          <app-historial-flyer
-            [campanaId]="campanaId"
-            [versiones]="v.versiones ?? []"
+          <app-tira-versiones
+            [vista]="v"
+            [completas]="completas()"
+            [formato]="formato()"
+            [foto]="foto()"
+            [fondo]="fondo()"
             [abierta]="mostrada()?.id ?? null"
-            [archivada]="!!v.archivada"
+            [generando]="generando()"
+            [aviso]="aviso()"
+            [faltaron]="faltaron()"
             (abrir)="abrir($event)"
-            (valorada)="trasValorar($event)"
-            (enUso)="trasPonerEnUso($event)"
-            (rechazada)="trasRechazo($event)"
+            (generar)="generar()"
+            (reintentar)="generar(true)"
+            (escribir)="escribir(null)"
           />
-        </section>
-      }
-
-      <section class="card seccion" aria-labelledby="t-ajustes">
-        <h2 id="t-ajustes">Foto, fondo, días y ponente</h2>
-        <app-foto-flyer
-          [campanaId]="campanaId"
-          [foto]="v.foto ?? null"
-          [archivada]="!!v.archivada"
-          (cambio)="vista.set($event)"
-          (imagen)="foto.set($event)"
-        />
-        <app-fondo-flyer
-          [campanaId]="campanaId"
-          [fondo]="v.fondo ?? null"
-          [hayFoto]="!!v.foto"
-          [disponible]="!!v.fondosDisponibles"
-          [archivada]="!!v.archivada"
-          [descripcion]="mostrada()?.fotoIdeal ?? null"
-          (cambio)="vista.set($event)"
-          (imagen)="fondo.set($event)"
-        />
-        <app-ajustes-flyer
-          [campanaId]="campanaId"
-          [vista]="v"
-          [archivada]="!!v.archivada"
-          (cambio)="trasAjustes($event)"
-        />
-      </section>
-
-      <p class="nota costo">{{ costo() }}</p>
-    }
-
-    <ng-template #previa>
-      <div class="formatos" role="group" aria-label="Formato">
-        @for (fmt of formatos; track fmt.id) {
-          <button
-            type="button"
-            [attr.aria-pressed]="formato() === fmt.id"
-            [class.elegido]="formato() === fmt.id"
-            (click)="formato.set(fmt.id)"
-          >
-            {{ fmt.nombre }} <small class="muted">{{ fmt.medidas }}</small>
-          </button>
-        }
+        </div>
       </div>
-      @if (svg(); as s) {
-        <div
-          class="lienzo"
-          [attr.data-formato]="formato()"
-          role="img"
-          [attr.aria-label]="descripcion()"
-          [innerHTML]="s"
-        ></div>
-      }
-    </ng-template>
+    }
   `,
   styleUrl: '../campanas.css',
   styles: `
-    :host {
-      max-width: 72rem;
+    /*
+     * La rejilla (FR-101): barra arriba, pestañas a la izquierda, lienzo al centro y tira abajo. Por
+     * debajo de 1024 px se apila y la página se desplaza: primero lo que se ve y se descarga.
+     */
+    .pantalla {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--e-3);
+    }
+    .arriba {
+      display: flex;
+      flex-direction: column;
+      gap: var(--e-2);
+      min-width: 0;
+    }
+    .encabezado {
+      display: flex;
+      align-items: center;
+      gap: var(--e-2) var(--e-3);
+      min-width: 0;
+    }
+    .barra {
+      flex: 1 1 auto;
+      min-width: 0;
     }
     /* Un área de 44 × 44 px: el «‹» solo medía 24 de alto (40+, T046). */
     .volver {
       display: inline-flex;
+      flex: none;
       align-items: center;
       justify-content: center;
       min-width: 2.75rem;
@@ -430,75 +332,87 @@ import {
       font-size: 1.5rem;
       line-height: 1;
     }
-    .titulo {
-      flex: 1 1 14rem;
+    .volver:focus-visible {
+      outline: 3px solid var(--acento);
+      outline-offset: 2px;
+    }
+    .zona {
       min-width: 0;
+      padding: var(--e-3);
+      background: var(--superficie);
+      border: 1px solid var(--borde);
+      border-radius: var(--r-md);
     }
-    .sub {
-      margin: var(--e-4) 0 0;
-      font-size: 1.0625rem;
+    .herramientas {
+      order: 3;
+      min-height: 24rem;
     }
-    .angulos {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
-      gap: var(--e-2);
+    .centro {
+      order: 1;
     }
-    .angulo {
+    .abajo {
+      order: 2;
       display: flex;
       flex-direction: column;
-      gap: var(--e-1);
-      padding: var(--e-3);
-      border: 1px solid var(--borde);
-      border-radius: var(--r-sm);
-    }
-    .lienzo {
-      max-width: 420px;
-    }
-    .lienzo[data-formato='historia'] {
-      max-width: 320px;
-    }
-    .formatos {
-      display: flex;
-      flex-wrap: wrap;
       gap: var(--e-2);
     }
-    .formatos button {
-      min-height: 44px;
-    }
-    .formatos button.elegido {
-      border-color: var(--tinta);
-      font-weight: 650;
-    }
-    .en-pausa {
-      opacity: 0.55;
-    }
-    .edicion {
-      display: grid;
-      gap: var(--e-4);
-    }
-    .previa {
+    .herramienta {
       display: flex;
       flex-direction: column;
       gap: var(--e-3);
     }
-    @media (min-width: 64rem) {
-      .edicion {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 26rem);
-        align-items: start;
-      }
-      .previa {
-        position: sticky;
-        top: var(--e-4);
-      }
+    .herramienta h2 {
+      font-size: var(--fs-md);
     }
-    .lienzo ::ng-deep svg {
-      display: block;
-      width: 100%;
-      height: auto;
-      border-radius: var(--r-sm);
+    .nota {
+      font-size: var(--fs-xs);
+    }
+    .en-pausa {
+      opacity: 0.55;
+    }
+    @media (min-width: 64rem) {
+      /*
+       * 100dvh menos la cabecera de la consola (4rem y su borde): en 1366 × 768 la página no se
+       * desplaza (FR-102, SC-102). La pantalla recupera casi todo el margen de arriba y de abajo de
+       * <main> (var(--e-6)), que aquí es alto que le falta al lienzo; deja var(--e-3).
+       */
+      :host {
+        height: calc(100dvh - 4rem - 1px - 2 * var(--e-3));
+        min-height: 34rem;
+        margin-block: calc(var(--e-3) - var(--e-6));
+      }
+      .pantalla {
+        height: 100%;
+        grid-template-columns: minmax(20rem, 24rem) minmax(0, 1fr);
+        grid-template-rows: auto minmax(0, 1fr) auto;
+        grid-template-areas:
+          'arriba arriba'
+          'herramientas centro'
+          'abajo abajo';
+      }
+      .arriba {
+        grid-area: arriba;
+      }
+      /* El orden visual es el del DOM y el de tabulación: barra, pestañas, lienzo y tira. */
+      .herramientas {
+        grid-area: herramientas;
+        order: 0;
+        min-height: 0;
+      }
+      .centro {
+        grid-area: centro;
+        order: 0;
+        min-height: 0;
+        overflow: auto;
+      }
+      .abajo {
+        grid-area: abajo;
+        order: 0;
+        max-height: 26dvh;
+        overflow: auto;
+        padding-block: var(--e-2);
+        --tira-alto-miniatura: 4.5rem;
+      }
     }
   `,
 })
@@ -509,21 +423,15 @@ export class PanelFlyer {
   private readonly exportar = inject(EXPORTAR_PNG);
   private readonly guardar = inject(GUARDAR_ARCHIVO);
   private readonly injector = inject(Injector);
-  private readonly tituloVersion = viewChild<ElementRef<HTMLElement>>('tituloVersion');
+  private readonly lienzo = viewChild(LienzoFlyer);
   private readonly tituloEditor = viewChild<ElementRef<HTMLElement>>('tituloEditor');
   protected readonly campanaId = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
 
-  /** Lo que sale al generar, en el orden del servidor (T056, T069). */
-  protected readonly piezas = PIEZAS.map((p) => {
-    const angulo = ANGULOS.find((a) => a.id === p.angulo)!;
-    return {
-      clave: p.diseno,
-      nombre: `${angulo.nombre} · ${nombreDeDiseno(p.diseno)}`,
-      guia: angulo.guia,
-    };
-  });
-  protected readonly formatos = FORMATOS;
-  protected readonly todos: FormatoFlyer[] = FORMATOS.map((f) => f.id);
+  /**
+   * La pestaña abierta, de ida y vuelta con `app-pestanas-flyer`. `undefined`: la recordada de la
+   * sesión, o Diseños. «Corregir a mano» la pone en Texto.
+   */
+  protected readonly pestana = signal<PestanaFlyer | undefined>(undefined);
   protected readonly formato = signal<FormatoFlyer>('vertical');
   /** La foto en `data:`, de `app-foto-flyer`. */
   protected readonly foto = signal<string | null>(null);
@@ -535,12 +443,16 @@ export class PanelFlyer {
   protected readonly error = signal<string | null>(null);
   protected readonly vista = signal<FlyerVista | null>(null);
   protected readonly campana = signal<Campana | null>(null);
-  /** La versión que se enseña: la recién generada o, si no, la que está en uso. */
+  /**
+   * La versión abierta en el lienzo: al entrar, la que está en uso o, si no hay, la última; tras
+   * generar, la primera de las nuevas; si no, la que se abrió de la tira, de Diseños o del chat.
+   */
   protected readonly mostrada = signal<VersionFlyer | null>(null);
   protected readonly generando = signal(false);
   /**
    * La última generación de esta visita (T060): su `idPeticion`, para reintentar solo lo que faltó, y
-   * sus versiones, para las miniaturas. No sobrevive a recargar la página: para eso está el historial.
+   * sus versiones enteras, para la tira. No sobrevive a recargar la página: la tira compone las demás
+   * con el texto del resumen.
    */
   protected readonly tanda = signal<{
     idPeticion: string;
@@ -549,18 +461,29 @@ export class PanelFlyer {
   } | null>(null);
   /** Cuántas faltaron en la última generación; 0 si ninguna. */
   protected readonly faltaron = computed(() => this.tanda()?.faltaron ?? 0);
+  /** Las versiones que ya están enteras aquí, para que la tira las componga con su texto. */
+  protected readonly completas = computed(() => {
+    const m = this.mostrada();
+    const tanda = this.tanda()?.versiones ?? [];
+    return m ? [...tanda, m] : tanda;
+  });
   /** El ángulo del editor: escrita desde cero, la versión va en el diseño de su ángulo. */
   protected readonly anguloEditor = signal<Angulo>('ESPEJO');
+  /** Mientras se pone en uso o se valora la versión abierta. */
   protected readonly ocupado = signal(false);
+  /** Lo que dijo la última generación, o su error: va en la tira, junto a «Generar». */
   protected readonly aviso = signal<Aviso | null>(null);
   protected readonly avisoAbrir = signal<Aviso | null>(null);
-  /** Lo que pasó con la versión en uso al guardar una corrección. */
+  /**
+   * Lo que pasó con la versión abierta: si la corrección o el chat la dejaron en uso, o el error al
+   * ponerla en uso o al valorarla. Va en el lienzo, separado del de «Generar».
+   */
   protected readonly avisoVersion = signal<Aviso | null>(null);
   /** Abierto el editor: con la versión que se corrige, o sin ella para escribir desde cero. */
   protected readonly editando = signal<{ base: VersionFlyer | null } | null>(null);
-  /** El texto del editor, para la vista previa en vivo. */
+  /** El texto del editor, que el lienzo pinta en vivo (FR-107). */
   protected readonly borrador = signal<Contenido | null>(null);
-  /** Lo que enseña la vista previa: lo que se escribe o la versión abierta. */
+  /** Lo que enseña el lienzo: lo que se escribe o la versión abierta. */
   private readonly contenidoVisible = computed(() =>
     this.editando() ? this.borrador() : (this.mostrada()?.contenido ?? null),
   );
@@ -576,18 +499,7 @@ export class PanelFlyer {
     return e.base ? e.base.diseno : disenoDeAngulo(this.anguloEditor());
   });
 
-  protected readonly falta = computed(() => faltaLegible(this.vista()?.faltan));
   protected readonly costo = computed(() => costoLegible(this.vista()?.costo));
-  protected readonly enUso = computed(() => {
-    const m = this.mostrada();
-    return !!m?.id && m.id === this.vista()?.versionEnUso?.id;
-  });
-  protected readonly puedePonerEnUso = computed(() => {
-    const m = this.mostrada();
-    return (
-      !!m && !this.vista()?.archivada && !this.enUso() && !m.bloqueada && m.veredicto !== 'NO_SIRVE'
-    );
-  });
 
   /** Por qué no se puede descargar la versión que se ve, o null. */
   protected readonly bloqueoDescarga = computed(() => {
@@ -599,23 +511,28 @@ export class PanelFlyer {
       return 'Con hallazgos abiertos no se descarga: corrígela o descártalos con un motivo.';
     }
     if (this.vista()?.diasNoCaben) {
-      return 'Los días anunciados no caben en el flyer: limítalos abajo para poder descargar.';
+      return 'Los días anunciados no caben en el flyer: limítalos en la pestaña Datos para poder descargar.';
     }
     return null;
   });
 
-  /** Si el nombre del programa sale cortado en el diseño de la versión que se ve (R14). */
-  protected readonly programaLargo = computed(() => {
-    const v = this.vista();
-    const m = this.mostrada();
-    return (
-      !!v &&
-      !!m &&
-      programaRecortado(v.programa, disenoParaPlantilla(m.diseno), !!(v.foto || v.fondo))
-    );
+  /**
+   * Lo que la barra dice junto a «Descargar» desactivado: mientras se escribe, el lienzo enseña el
+   * borrador y no la versión; sin versión abierta, no hay nada que bajar.
+   */
+  protected readonly bloqueoBarra = computed(() => {
+    if (this.editando()) {
+      return 'Mientras se escribe, el lienzo enseña el borrador: guárdalo o cancélalo para descargar.';
+    }
+    return this.mostrada() ? this.bloqueoDescarga() : this.sinVersion();
   });
 
-  protected readonly nombreDisenoMostrado = computed(() => nombreDeDiseno(this.mostrada()?.diseno));
+  /** Lo que dicen Diseños, el chat y la barra cuando no hay versión abierta. */
+  protected readonly sinVersion = computed(() =>
+    (this.vista()?.versiones?.length ?? 0) > 0
+      ? 'Abre una versión de la tira.'
+      : 'Todavía no hay versiones.',
+  );
 
   /** La versión mostrada, en el formato elegido y con la foto; null si no hay ninguna. */
   protected readonly svg = computed<SafeHtml | null>(() => {
@@ -630,10 +547,6 @@ export class PanelFlyer {
 
   constructor() {
     void this.cargar();
-  }
-
-  protected nombreAngulo(m: VersionFlyer): string {
-    return nombreDeAngulo(m.angulo);
   }
 
   /**
@@ -655,13 +568,12 @@ export class PanelFlyer {
       await this.recargar();
       const todas = g.versiones ?? [];
       this.tanda.set({ idPeticion, versiones: todas, faltaron: g.fallidas?.length ?? 0 });
-      // Se abre la que quedó en uso, si es una de las nuevas; si no, la primera nueva.
       const yaEstaban = new Set(
         (antes?.idPeticion === idPeticion ? antes.versiones : []).map((v) => v.id),
       );
+      // Se abre la primera de las nuevas (FR-106, US1 escenario 6), esté o no en uso.
       const nuevas = todas.filter((v) => !yaEstaban.has(v.id));
-      const enUso = this.vista()?.versionEnUso?.id;
-      this.mostrada.set(nuevas.find((v) => v.id === enUso) ?? nuevas[0] ?? this.mostrada());
+      this.mostrada.set(nuevas[0] ?? this.mostrada());
       this.aviso.set(avisoDeTanda(g));
     } catch (e) {
       this.aviso.set(avisoDeError(e, 'generar'));
@@ -670,21 +582,46 @@ export class PanelFlyer {
     }
   }
 
+  /** Pone en uso la versión abierta, desde el lienzo. */
   protected async ponerEnUso(): Promise<void> {
     const m = this.mostrada();
     if (!m?.id || this.ocupado()) {
       return;
     }
     this.ocupado.set(true);
-    this.aviso.set(null);
+    this.avisoVersion.set(null);
     try {
       const vista = await this.flyer.ponerEnUso(this.campanaId, m.id);
       this.vista.set(vista);
       this.mostrada.set(vista.versionEnUso ?? m);
     } catch (e) {
-      this.aviso.set(avisoDeError(e, 'poner en uso la versión'));
-      // Un 409 puede traer hallazgos nuevos de la revisión con los días de hoy.
+      this.avisoVersion.set(avisoDeError(e, 'poner en uso la versión'));
+      // Un 409 puede traer hallazgos nuevos de la revisión con los días de hoy: en la tira y en la
+      // versión abierta.
+      if (e instanceof HttpErrorResponse && e.status === 409) {
+        await this.recargar().catch(() => undefined);
+      }
       this.mostrada.set(await this.flyer.version(this.campanaId, m.id).catch(() => m));
+    } finally {
+      this.ocupado.set(false);
+    }
+  }
+
+  /**
+   * «Sirve» o «No sirve», con su motivo, desde el lienzo (la lógica del historial de la 003, que
+   * se retiró en T011). «No sirve» en la versión en uso la saca de uso: se recarga el flyer.
+   */
+  protected async valorar(e: Valoracion): Promise<void> {
+    if (this.ocupado()) {
+      return;
+    }
+    this.ocupado.set(true);
+    this.avisoVersion.set(null);
+    try {
+      const nueva = await this.flyer.valorar(this.campanaId, e.versionId, e.veredicto, e.motivo);
+      await this.trasValorar(nueva);
+    } catch (err) {
+      this.avisoVersion.set(avisoDeError(err, 'guardar la valoración'));
     } finally {
       this.ocupado.set(false);
     }
@@ -697,7 +634,7 @@ export class PanelFlyer {
    */
   protected async descargar(formatos: FormatoFlyer[]): Promise<void> {
     const m = this.mostrada();
-    if (!m?.id || this.descargando() || this.bloqueoDescarga()) {
+    if (!m?.id || this.descargando() || this.bloqueoDescarga() || this.editando()) {
       return;
     }
     this.descargando.set(true);
@@ -737,7 +674,7 @@ export class PanelFlyer {
     }
   }
 
-  /** Abre arriba una versión del historial y lleva el foco a su título (SC-007: sin IA). */
+  /** Abre en el lienzo una versión de la tira o del chat y lleva el foco a su título (SC-007: sin IA). */
   protected async abrir(id: string): Promise<void> {
     this.avisoAbrir.set(null);
     try {
@@ -755,32 +692,29 @@ export class PanelFlyer {
     await this.recargar();
   }
 
-  protected trasPonerEnUso(vista: FlyerVista): void {
-    this.vista.set(vista);
-    if (vista.versionEnUso) {
-      this.mostrar(vista.versionEnUso);
-    }
-  }
-
-  /** Un 409 al poner en uso: la revisión pudo dejar hallazgos nuevos, que se ven al abrirla. */
-  protected async trasRechazo(id: string): Promise<void> {
-    await this.recargar();
-    await this.abrir(id);
-  }
-
-  /** Abre el editor: para corregir `base`, o vacío para escribir desde cero (FR-015, FR-016). */
+  /**
+   * Abre el editor en la pestaña Texto: para corregir `base`, o vacío para escribir desde cero
+   * (FR-015, FR-016). Llega de «Corregir a mano» del lienzo y del chat, y de «Escribir a mano».
+   */
   protected escribir(base: VersionFlyer | null): void {
     this.aviso.set(null);
     this.avisoVersion.set(null);
     this.borrador.set(null);
     this.editando.set({ base });
+    this.pestana.set('texto');
     afterNextRender(() => this.tituloEditor()?.nativeElement.focus(), { injector: this.injector });
   }
 
   protected cerrarEditor(): void {
     this.editando.set(null);
     this.borrador.set(null);
-    afterNextRender(() => this.tituloVersion()?.nativeElement.focus(), { injector: this.injector });
+    afterNextRender(() => this.lienzo()?.enfocar(), { injector: this.injector });
+  }
+
+  /** Nació una versión en otro diseño (FR-108): se abre en el lienzo y la tira la recibe. */
+  protected async trasDiseno(v: VersionFlyer): Promise<void> {
+    this.mostrar(v);
+    await this.recargar();
   }
 
   /**
@@ -853,13 +787,22 @@ export class PanelFlyer {
   private mostrar(v: VersionFlyer): void {
     this.avisoVersion.set(null);
     this.mostrada.set(v);
-    afterNextRender(() => this.tituloVersion()?.nativeElement.focus(), {
-      injector: this.injector,
-    });
+    afterNextRender(() => this.lienzo()?.enfocar(), { injector: this.injector });
   }
 
   private async recargar(): Promise<void> {
     this.vista.set(await this.flyer.ver(this.campanaId));
+  }
+
+  /** Sin versión en uso se abre la última (US1, escenario 1); si no se puede traer, ninguna. */
+  private async ultima(vista: FlyerVista): Promise<VersionFlyer | null> {
+    const ultima = (vista.versiones ?? [])
+      .filter((r) => !!r.id)
+      .reduce<VersionResumen | null>(
+        (a, r) => (!a || (r.numero ?? 0) > (a.numero ?? 0) ? r : a),
+        null,
+      );
+    return ultima?.id ? this.flyer.version(this.campanaId, ultima.id).catch(() => null) : null;
   }
 
   private async cargar(): Promise<void> {
@@ -869,7 +812,7 @@ export class PanelFlyer {
         this.campanas.campana(this.campanaId).catch(() => null),
       ]);
       this.vista.set(vista);
-      this.mostrada.set(vista.versionEnUso ?? null);
+      this.mostrada.set(vista.versionEnUso ?? (await this.ultima(vista)));
       this.campana.set(campana);
     } catch (e) {
       this.error.set(

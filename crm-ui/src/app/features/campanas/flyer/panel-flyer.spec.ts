@@ -71,24 +71,53 @@ describe('PanelFlyer', () => {
   let exportar: (svg: string) => Promise<Blob>;
   const el = () => f.nativeElement as HTMLElement;
   const texto = () => el().textContent ?? '';
-  /** Un botón de la pantalla, fuera del historial (ese tiene su propio «Poner en uso»). */
+  /** Un botón de la pantalla por cómo empieza su texto: el primero, en el orden de la página. */
   const boton = (etiqueta: string) =>
-    [...el().querySelectorAll('button')].find(
-      (b) => !b.closest('app-historial-flyer') && b.textContent?.trim().startsWith(etiqueta),
-    );
-  /** La fila de la vN del historial y uno de sus botones. */
-  const fila = (n: number) =>
-    [...el().querySelectorAll<HTMLElement>('app-historial-flyer li')].find((li) =>
-      li.textContent?.trim().startsWith(`v${n} ·`),
+    [...el().querySelectorAll('button')].find((b) => b.textContent?.trim().startsWith(etiqueta));
+  /** El SVG grande, el del lienzo: Diseños y la tira tienen los suyos, en pequeño. */
+  const svgDelLienzo = () => el().querySelector('app-lienzo-flyer .lienzo svg');
+  const textoDelLienzo = () =>
+    Array.from(el().querySelectorAll('app-lienzo-flyer .lienzo svg text'))
+      .map((t) => t.textContent)
+      .join(' ')
+      .replace(/\s+/g, ' ');
+  /** La miniatura de la vN en la tira. */
+  const mini = (n: number) =>
+    [...el().querySelectorAll<HTMLButtonElement>('app-tira-versiones .miniatura')].find((m) =>
+      m.querySelector('strong')?.textContent?.trim().startsWith(`v${n} ·`),
     )!;
-  const enHistorial = (n: number, etiqueta: string) =>
-    [...fila(n).querySelectorAll('button')].find((b) => b.textContent?.trim() === etiqueta);
+  /** Abre una pestaña de la izquierda con el ratón, como la persona. */
+  const pestana = async (nombre: string) => {
+    [...el().querySelectorAll<HTMLElement>('[role="tab"]')]
+      .find((t) => t.textContent?.trim() === nombre)!
+      .click();
+    await asentar();
+  };
+  /** El formato de la barra de arriba. */
+  const formato = (nombre: string) => {
+    [...el().querySelectorAll<HTMLInputElement>('app-barra-flyer input[type="radio"]')]
+      .find((r) => r.closest('label')?.textContent?.includes(nombre))!
+      .click();
+    f.detectChanges();
+  };
+  /** «Descargar» de la barra: el formato que se ve. */
+  const descargar = () =>
+    el().querySelector<HTMLButtonElement>('app-barra-flyer .grupo button.primary')!;
+  /** «Generar» de la tira, ya confirmado: son cuatro llamadas a la IA (FR-106). */
+  const generar = () => {
+    boton('Generar')!.click();
+    f.detectChanges();
+    boton('Generar las cuatro')!.click();
+    f.detectChanges();
+  };
   const asentar = async () => {
     await new Promise((r) => setTimeout(r));
     f.detectChanges();
   };
 
   beforeEach(() => {
+    // La pestaña se recuerda en la sesión: cada prueba empieza en Diseños.
+    sessionStorage.clear();
     exportados = [];
     guardados = [];
     exportar = async (svg) => {
@@ -113,9 +142,10 @@ describe('PanelFlyer', () => {
   });
 
   afterEach(() => {
-    // El chat bajo la versión abierta carga su conversación al aparecer (T066): vacía, si la prueba no la atendió.
+    // El chat de la pestaña Chat carga su conversación al nacer (T066): vacía, si la prueba no la atendió.
     http.match(`${BASE}/chat`).forEach((r) => r.flush([]));
     http.verify();
+    sessionStorage.clear();
   });
 
   async function pintar(respuesta: FlyerVista) {
@@ -128,9 +158,29 @@ describe('PanelFlyer', () => {
     await asentar();
   }
 
+  it('una sola vista: barra arriba, pestañas a la izquierda, lienzo al centro y tira abajo (FR-101)', async () => {
+    await pintar(vista());
+    const zonas = [...el().querySelector('.pantalla')!.children].map((z) =>
+      z.tagName.toLowerCase(),
+    );
+    // El orden del DOM es el de tabulación: barra, pestañas, lienzo y tira.
+    expect(zonas).toEqual(['header', 'app-pestanas-flyer', 'app-lienzo-flyer', 'div']);
+    expect(el().querySelector('header app-barra-flyer .campana')?.textContent).toBe('Sábado');
+    expect([...el().querySelectorAll('[role="tab"]')].map((t) => t.textContent?.trim())).toEqual([
+      'Diseños',
+      'Texto',
+      'Foto',
+      'Datos',
+      'Chat',
+    ]);
+    expect(el().querySelector('.abajo app-tira-versiones')).not.toBeNull();
+    // Diseños se abre la primera vez, con los cuatro diseños de la versión abierta.
+    expect(el().querySelectorAll('app-disenos-flyer .miniatura')).toHaveLength(4);
+  });
+
   it('compone la versión en uso en vertical, con las filas del servidor y sin la sede bajo la marca', async () => {
     await pintar(vista());
-    const svg = el().querySelector('.lienzo svg');
+    const svg = svgDelLienzo();
     expect(svg?.getAttribute('width')).toBe('1080');
     expect(svg?.getAttribute('height')).toBe('1350');
     const leido = Array.from(svg!.querySelectorAll('text')).map((t) => t.textContent ?? '');
@@ -162,7 +212,7 @@ describe('PanelFlyer', () => {
         modalidad: 'PRESENCIAL',
       }),
     );
-    const svg = el().querySelector('.lienzo svg')!;
+    const svg = svgDelLienzo()!;
     const unido = Array.from(svg.querySelectorAll('text'))
       .map((t) => t.textContent ?? '')
       .join(' ');
@@ -183,29 +233,69 @@ describe('PanelFlyer', () => {
       }),
     );
     expect(texto()).toContain('El nombre del evento es largo para el diseño claro');
-    expect(boton('Descargar PNG')?.disabled).toBe(false);
+    expect(descargar().disabled).toBe(false);
   });
 
   it('el costo dice lo conocido y cuántos usos no tienen costo, nunca «0»', async () => {
     await pintar(vista());
-    expect(el().querySelector('.costo')?.textContent).toContain(
+    expect(el().querySelector('app-barra-flyer .costo')?.textContent).toContain(
       'Costo de IA: US$ 0.0085, más 1 uso con costo desconocido',
     );
   });
 
+  it('qué versión se abre: la que está en uso; si no hay, la última; y tras generar, la primera nueva (US1)', async () => {
+    // Sin versión en uso, la de número más alto, aunque el resumen venga desordenado.
+    await pintar(
+      vista({
+        versionEnUso: null,
+        versiones: [
+          { id: 'v1', numero: 1, angulo: 'ESPEJO' },
+          { id: 'v2', numero: 2, angulo: 'CASO' },
+        ],
+      }),
+    );
+    http.expectOne({ method: 'GET', url: `${BASE}/versiones/v2` }).flush(V2);
+    await asentar();
+    expect(el().querySelector('#t-version')?.textContent).toContain('v2 · El caso');
+    expect(mini(2).getAttribute('aria-current')).toBe('true');
+
+    // Tras generar, la primera de las nuevas, aunque la que quedó en uso sea otra.
+    const V3: VersionFlyer = { ...V1, id: 'v3', numero: 3, angulo: 'RECUPERA', diseno: 'DORADO' };
+    const V4: VersionFlyer = { ...V2, id: 'v4', numero: 4 };
+    generar();
+    http
+      .expectOne(`${BASE}/generaciones`)
+      .flush(
+        { versiones: [V3, V4], fallidas: [], titularRepetido: false },
+        { status: 201, statusText: 'Created' },
+      );
+    await asentar();
+    http.expectOne(BASE).flush(
+      vista({
+        versionEnUso: V4,
+        versiones: [
+          { id: 'v4', numero: 4, enUso: true },
+          { id: 'v3', numero: 3 },
+          { id: 'v2', numero: 2 },
+          { id: 'v1', numero: 1 },
+        ],
+      }),
+    );
+    await asentar();
+    expect(el().querySelector('#t-version')?.textContent).toContain('v3 · Lo que recupera');
+    expect(mini(3).getAttribute('aria-current')).toBe('true');
+  });
+
   it('generar pide las cuatro con un idPeticion, enseña la primera nueva y ofrece ponerla en uso (T056, T069)', async () => {
     await pintar(vista());
-    expect(texto()).toContain('Salen cuatro versiones a la vez');
-    expect(
-      Array.from(el().querySelectorAll('.angulos strong')).map((s) => s.textContent?.trim()),
-    ).toEqual([
-      'El espejo · editorial',
-      'Lo que recupera · dorado',
-      'El caso · claro',
-      'El espejo · retrato',
-    ]);
-    expect(el().querySelector('input[name="angulo"]')).toBeNull();
-    boton('Generar cuatro versiones')!.click();
+    boton('Generar')!.click();
+    f.detectChanges();
+    // Antes de empezar dice que son cuatro llamadas a la IA, con cada ángulo y su diseño (FR-106).
+    expect(el().querySelector('app-tira-versiones .confirmar')?.textContent).toContain(
+      'El espejo · editorial, Lo que recupera · dorado, El caso · claro y El espejo · retrato',
+    );
+    http.expectNone(`${BASE}/generaciones`);
+    boton('Generar las cuatro')!.click();
     f.detectChanges();
     expect(boton('Generando')?.disabled).toBe(true);
 
@@ -235,7 +325,7 @@ describe('PanelFlyer', () => {
 
   it('si la IA no está, lo dice con su motivo y ofrece escribirlo a mano; nada falla en silencio', async () => {
     await pintar(vista());
-    boton('Generar')!.click();
+    generar();
     http
       .expectOne(`${BASE}/generaciones`)
       .flush(
@@ -249,18 +339,21 @@ describe('PanelFlyer', () => {
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('escríbelo a mano');
     expect(boton('Generar')?.disabled).toBe(false);
 
-    // T041: el aviso trae su propio «Escribir a mano», que abre el editor vacío (FR-016).
+    // T041: el aviso trae su propio «Escribir a mano», que abre el editor vacío en Texto (FR-016).
     const enElAviso = el().querySelector<HTMLButtonElement>('[role="alert"] + .acciones button')!;
     expect(enElAviso.textContent?.trim()).toBe('Escribir a mano');
     enElAviso.click();
-    f.detectChanges();
+    await asentar();
+    expect(el().querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+      'Texto',
+    );
     expect(el().querySelector('#t-editor')?.textContent).toContain('Escribir a mano');
     expect(el().querySelector('[role="alert"]')).toBeNull();
   });
 
-  it('si falta alguna de las cuatro, enseña la que quedó en uso y avisa de cuál faltó, con «Escribir a mano» (T056)', async () => {
+  it('si falta alguna de las cuatro, abre la primera que salió y avisa de cuál faltó, con «Escribir a mano» (T056)', async () => {
     await pintar(vista({ versionEnUso: null, versiones: [] }));
-    boton('Generar cuatro versiones')!.click();
+    generar();
     http.expectOne(`${BASE}/generaciones`).flush(
       {
         versiones: [V1, V2],
@@ -274,7 +367,7 @@ describe('PanelFlyer', () => {
       .expectOne(BASE)
       .flush(vista({ versionEnUso: V2, versiones: [{ id: 'v2' }, { id: 'v1' }] }));
     await asentar();
-    expect(el().querySelector('#t-version')?.textContent).toContain('v2 · El caso');
+    expect(el().querySelector('#t-version')?.textContent).toContain('v1 · El espejo');
     expect(el().querySelector('[role="alert"]')?.textContent).toContain(
       'No salió «Lo que recupera · dorado»: la IA tardó demasiado en responder.',
     );
@@ -282,12 +375,12 @@ describe('PanelFlyer', () => {
       (b) => b.textContent?.trim(),
     );
     expect(acciones).toEqual(['Reintentar la que faltó', 'Escribir a mano']);
-    expect(el().querySelectorAll('app-miniaturas-flyer .miniatura')).toHaveLength(2);
+    expect(el().querySelectorAll('app-tira-versiones .miniatura')).toHaveLength(2);
   });
 
   it('«Reintentar la que faltó» repite la petición con el mismo idPeticion y abre la que salió (T060, R18)', async () => {
     await pintar(vista({ versionEnUso: null, versiones: [] }));
-    boton('Generar cuatro versiones')!.click();
+    generar();
     const primera = http.expectOne(`${BASE}/generaciones`);
     const id = primera.request.body.idPeticion;
     primera.flush(
@@ -304,6 +397,7 @@ describe('PanelFlyer', () => {
       .flush(vista({ versionEnUso: V1, versiones: [{ id: 'v2' }, { id: 'v1' }] }));
     await asentar();
 
+    // Reintentar repite la misma petición: no vuelve a preguntar.
     boton('Reintentar la que faltó')!.click();
     const reintento = http.expectOne(`${BASE}/generaciones`);
     expect(reintento.request.body).toEqual({ idPeticion: id });
@@ -313,26 +407,33 @@ describe('PanelFlyer', () => {
       { status: 201, statusText: 'Created' },
     );
     await asentar();
-    http
-      .expectOne(BASE)
-      .flush(vista({ versionEnUso: V1, versiones: [{ id: 'v3' }, { id: 'v2' }, { id: 'v1' }] }));
+    http.expectOne(BASE).flush(
+      vista({
+        versionEnUso: V1,
+        versiones: [
+          { id: 'v3', numero: 3, angulo: 'RECUPERA', diseno: 'DORADO' },
+          { id: 'v2', numero: 2, angulo: 'CASO' },
+          { id: 'v1', numero: 1, angulo: 'ESPEJO', enUso: true },
+        ],
+      }),
+    );
     await asentar();
     expect(el().querySelector('#t-version')?.textContent).toContain('v3 · Lo que recupera');
     expect(el().querySelector('[role="alert"]')).toBeNull();
     expect(boton('Reintentar la que faltó')).toBeUndefined();
-    const minis = Array.from(el().querySelectorAll('app-miniaturas-flyer .miniatura'));
+    const minis = Array.from(el().querySelectorAll('app-tira-versiones .miniatura'));
     expect(minis.map((m) => m.querySelector('strong')?.textContent?.trim())).toEqual([
-      'v1 · El espejo',
       'v3 · Lo que recupera',
       'v2 · El caso',
+      'v1 · El espejo',
     ]);
-    expect(minis[0].textContent).toContain('En uso');
-    expect(minis[1].textContent).toContain('dorado');
-    expect(minis[1].getAttribute('aria-pressed')).toBe('true');
-    expect(minis[1].querySelector('svg')?.outerHTML).toContain('Playfair Display');
+    expect(minis[2].textContent).toContain('En uso');
+    expect(minis[0].textContent).toContain('dorado');
+    expect(minis[0].getAttribute('aria-current')).toBe('true');
+    expect(minis[0].querySelector('svg')?.outerHTML).toContain('Playfair Display');
 
-    // Tocar una miniatura la abre grande, como «Abrir» en el historial.
-    (minis[2] as HTMLButtonElement).click();
+    // Tocar una miniatura la abre grande en el lienzo.
+    (minis[1] as HTMLButtonElement).click();
     http.expectOne(`${BASE}/versiones/v2`).flush(V2);
     await asentar();
     expect(el().querySelector('#t-version')?.textContent).toContain('v2 · El caso');
@@ -340,9 +441,10 @@ describe('PanelFlyer', () => {
 
   it('escribir desde cero compone en el diseño del ángulo elegido; corregir, en el de la base (T060)', async () => {
     await pintar(vista());
+    await pestana('Texto');
     boton('Escribir a mano')!.click();
-    f.detectChanges();
-    const previa = () => el().querySelector('.previa .lienzo svg')?.outerHTML ?? '';
+    await asentar();
+    const previa = () => svgDelLienzo()?.outerHTML ?? '';
     expect(previa()).not.toContain('Playfair Display');
     const select = el().querySelector<HTMLSelectElement>('#f-angulo')!;
     select.value = 'RECUPERA';
@@ -355,10 +457,10 @@ describe('PanelFlyer', () => {
     expect(previa()).toContain('claro-velo');
   });
 
-  it('el chat va bajo la versión abierta; un cambio abre la versión nueva, recarga y avisa si quedó en uso (T066)', async () => {
+  it('el chat va en su pestaña, sobre la versión abierta; un cambio abre la versión nueva, recarga y avisa si quedó en uso (T066)', async () => {
     await pintar(vista());
     http.expectOne(`${BASE}/chat`).flush([]);
-    await asentar();
+    await pestana('Chat');
     expect(el().querySelector('#t-chat')?.textContent).toContain('Pedir cambios al agente');
     expect(texto()).toContain('Sobre la v1 · El espejo');
 
@@ -379,12 +481,13 @@ describe('PanelFlyer', () => {
 
     expect(el().querySelector('#t-version')?.textContent).toContain('v5 · El espejo');
     expect(texto()).toContain('La v5 pasó a estar en uso en lugar de la v1.');
+    expect(document.activeElement?.id).toBe('t-version');
   });
 
-  it('con el agente caído, «Corregir a mano» abre el editor sobre la versión abierta (T066)', async () => {
+  it('con el agente caído, «Corregir a mano» del chat abre Texto con la versión abierta (T066)', async () => {
     await pintar(vista());
     http.expectOne(`${BASE}/chat`).flush([]);
-    await asentar();
+    await pestana('Chat');
     const campo = el().querySelector<HTMLTextAreaElement>('textarea[name="mensaje"]')!;
     campo.value = 'Más corto';
     campo.dispatchEvent(new Event('input'));
@@ -395,7 +498,10 @@ describe('PanelFlyer', () => {
       .flush({ motivo: 'tiempo_agotado' }, { status: 503, statusText: 'No disponible' });
     await asentar();
     boton('Corregir a mano')!.click();
-    f.detectChanges();
+    await asentar();
+    expect(el().querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+      'Texto',
+    );
     expect(el().querySelector('#t-editor')).not.toBeNull();
     expect(el().querySelector<HTMLInputElement>('[name="titular"]')?.value).toBe(
       'Resuelves lo de todos',
@@ -404,7 +510,7 @@ describe('PanelFlyer', () => {
 
   it('si dos titulares salieron iguales, lo avisa (FR-009)', async () => {
     await pintar(vista());
-    boton('Generar cuatro versiones')!.click();
+    generar();
     http
       .expectOne(`${BASE}/generaciones`)
       .flush(
@@ -426,29 +532,31 @@ describe('PanelFlyer', () => {
     expect(texto()).toContain('Todavía no hay versiones.');
   });
 
+  const CON_HALLAZGO: VersionFlyer = {
+    ...V2,
+    sinCaso: false,
+    titularSobra: null,
+    bloqueada: true,
+    hallazgos: [
+      { id: 'h1', tipo: 'HORA_DISTINTA', campo: 'pie', fragmento: '7 pm', estado: 'ABIERTO' },
+    ],
+  };
+
   it('una versión con un hallazgo no se pone en uso; descartarlo pide un motivo y lo firma con el nombre de Ajustes', async () => {
     TestBed.inject(SettingsStore).staffUsuario.set('Ana Torres');
-    const conHallazgo: VersionFlyer = {
-      ...V2,
-      sinCaso: false,
-      titularSobra: null,
-      bloqueada: true,
-      hallazgos: [
-        { id: 'h1', tipo: 'HORA_DISTINTA', campo: 'pie', fragmento: '7 pm', estado: 'ABIERTO' },
-      ],
-    };
-    await pintar(vista({ versionEnUso: null, versiones: [{ id: 'v2' }] }));
-    // Se enseña la versión que acaba de llegar con su hallazgo, como tras generar.
-    f.componentInstance['mostrada'].set(conHallazgo);
-    f.detectChanges();
+    // Sin versión en uso se abre la última: llega con su hallazgo.
+    await pintar(vista({ versionEnUso: null, versiones: [{ id: 'v2', numero: 2 }] }));
+    http.expectOne(`${BASE}/versiones/v2`).flush(CON_HALLAZGO);
+    await asentar();
     expect(texto()).toContain('La v2 tiene un hallazgo');
     expect(texto()).toContain('La hora no coincide con la del evento');
     expect(texto()).toContain('En el pie: «7 pm»');
-    expect(boton('Poner en uso')).toBeUndefined();
+    expect(boton('Poner en uso')?.disabled).toBe(true);
+    expect(descargar().disabled).toBe(true);
 
     boton('Descartar')!.click();
     f.detectChanges();
-    const motivo = el().querySelector('textarea')!;
+    const motivo = el().querySelector<HTMLTextAreaElement>('app-lienzo-flyer .descarte textarea')!;
     motivo.value = 'Es';
     motivo.dispatchEvent(new Event('input'));
     f.detectChanges();
@@ -464,11 +572,11 @@ describe('PanelFlyer', () => {
       actor: 'Ana Torres',
     });
     req.flush({
-      ...conHallazgo,
+      ...CON_HALLAZGO,
       bloqueada: false,
       hallazgos: [
         {
-          ...conHallazgo.hallazgos![0],
+          ...CON_HALLAZGO.hallazgos![0],
           estado: 'DESCARTADO',
           descartadoPor: 'Ana Torres',
           motivoDescarte: 'Es la hora de apertura de puertas',
@@ -479,20 +587,51 @@ describe('PanelFlyer', () => {
     http.expectOne(BASE).flush(vista({ versionEnUso: null, versiones: [{ id: 'v2' }] }));
     await asentar();
     expect(texto()).toContain('1 hallazgo descartado');
-    expect(boton('Poner en uso')).toBeDefined();
+    expect(boton('Poner en uso')?.disabled).toBe(false);
+  });
+
+  it('«Corregir a mano» de los hallazgos abre la pestaña Texto con esa versión', async () => {
+    await pintar(vista({ versionEnUso: null, versiones: [{ id: 'v2', numero: 2 }] }));
+    http.expectOne(`${BASE}/versiones/v2`).flush(CON_HALLAZGO);
+    await asentar();
+    expect(el().querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+      'Diseños',
+    );
+    boton('Corregir a mano')!.click();
+    await asentar();
+    expect(el().querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+      'Texto',
+    );
+    expect(el().querySelector('#t-editor')?.textContent).toContain('Corregir la v2');
+    expect(el().querySelector<HTMLInputElement>('[name="titular"]')?.value).toBe(
+      'Cambiar sí es posible',
+    );
+    expect(document.activeElement?.id).toBe('t-editor');
   });
 
   it('una campaña archivada se ve, con su aviso, y no deja generar', async () => {
     await pintar(vista({ archivada: true }));
-    expect(texto()).toContain('Campaña archivada');
+    expect(texto()).toContain('Archivada: se ve y se descarga, no se cambia');
     expect(boton('Generar')).toBeUndefined();
-    expect(el().querySelector('.lienzo svg')).not.toBeNull();
+    expect(svgDelLienzo()).not.toBeNull();
+    expect(descargar().disabled).toBe(false);
   });
 
-  it('sin versiones dice que todavía no hay; con versiones pero ninguna en uso, que ninguna lo está', async () => {
+  it('sin versiones dice que todavía no hay; si la última no se puede traer, que ninguna está en uso', async () => {
+    await pintar(vista({ versionEnUso: null, versiones: [] }));
+    expect(el().querySelector('app-lienzo-flyer')?.textContent).toContain(
+      'Todavía no hay versiones.',
+    );
+    expect(el().querySelector('app-lienzo-flyer .lienzo')).toBeNull();
+    expect(descargar().disabled).toBe(true);
+    f.destroy();
+
     await pintar(vista({ versionEnUso: null }));
-    expect(texto()).toContain('Ninguna versión está en uso: abre una del historial');
-    expect(el().querySelector('.lienzo')).toBeNull();
+    http.expectOne(`${BASE}/versiones/v1`).flush({}, { status: 500, statusText: 'Error' });
+    await asentar();
+    expect(texto()).toContain('Ninguna versión está en uso: abre una de la tira');
+    expect(el().querySelector('app-lienzo-flyer .lienzo')).toBeNull();
+    expect(texto()).toContain('Abre una versión de la tira.');
   });
 
   it('una campaña que no existe lo dice', async () => {
@@ -504,7 +643,7 @@ describe('PanelFlyer', () => {
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('Esta campaña no existe.');
   });
 
-  // ---- T039: el historial
+  // ---- T039 en la pantalla nueva: la tira abre, el lienzo pone en uso y valora
 
   const DOS = [
     {
@@ -518,26 +657,41 @@ describe('PanelFlyer', () => {
     { id: 'v1', numero: 1, angulo: 'ESPEJO' as const, origen: 'IA' as const, enUso: true },
   ];
 
-  it('el historial abre cualquier versión arriba, sin IA, y lleva el foco a su título', async () => {
-    await pintar(vista({ versiones: DOS }));
-    expect(fila(1).getAttribute('aria-current')).toBe('true');
-
-    enHistorial(2, 'Abrir')!.click();
-    http.expectOne({ method: 'GET', url: `${BASE}/versiones/v2` }).flush(V2);
+  /** Abre la v2 desde la tira. */
+  async function abrirV2(version: VersionFlyer = V2) {
+    mini(2).click();
+    http.expectOne({ method: 'GET', url: `${BASE}/versiones/v2` }).flush(version);
     await asentar();
+  }
+
+  it('la tira abre cualquier versión en el lienzo, sin IA, y lleva el foco a su título', async () => {
+    await pintar(vista({ versiones: DOS }));
+    expect(mini(1).getAttribute('aria-current')).toBe('true');
+
+    await abrirV2();
     expect(texto()).toContain('v2 · El caso');
     expect(texto()).toContain('No está en uso');
-    const leido = Array.from(el().querySelectorAll('.lienzo svg text'))
-      .map((t) => t.textContent)
-      .join(' ');
-    expect(leido).toContain('CAMBIAR SÍ ES POSIBLE');
-    expect(fila(2).getAttribute('aria-current')).toBe('true');
+    expect(textoDelLienzo()).toContain('CAMBIAR SÍ ES POSIBLE');
+    expect(mini(2).getAttribute('aria-current')).toBe('true');
+    expect(mini(1).getAttribute('aria-current')).toBeNull();
     expect(document.activeElement?.id).toBe('t-version');
   });
 
-  it('poner en uso desde el historial la enseña arriba, en uso', async () => {
+  it('si la versión no se puede abrir, lo dice junto a la tira', async () => {
     await pintar(vista({ versiones: DOS }));
-    enHistorial(2, 'Poner en uso')!.click();
+    mini(2).click();
+    http.expectOne(`${BASE}/versiones/v2`).flush({}, { status: 500, statusText: 'Error' });
+    await asentar();
+    expect(el().querySelector('.abajo [role="alert"]')?.textContent).toContain(
+      'No se pudo abrir la versión',
+    );
+    expect(el().querySelector('#t-version')?.textContent).toContain('v1 · El espejo');
+  });
+
+  it('poner en uso desde el lienzo la marca en uso, también en la tira', async () => {
+    await pintar(vista({ versiones: DOS }));
+    await abrirV2();
+    boton('Poner en uso')!.click();
     const req = http.expectOne({ method: 'PUT', url: `${BASE}/en-uso` });
     expect(req.request.body).toEqual({ versionId: 'v2' });
     req.flush(
@@ -551,18 +705,24 @@ describe('PanelFlyer', () => {
     );
     await asentar();
     expect(texto()).toContain('v2 · El caso');
-    expect(el().querySelector('.cabecera .estado')?.textContent).toContain('En uso');
-    expect(enHistorial(2, 'Poner en uso')).toBeUndefined();
+    expect(el().querySelector('app-lienzo-flyer .estado[data-tono="ok"]')?.textContent).toContain(
+      'En uso',
+    );
+    expect(boton('Poner en uso')).toBeUndefined();
+    expect(mini(2).textContent).toContain('En uso');
+    expect(mini(1).textContent).not.toContain('En uso');
   });
 
-  it('marcar «no sirve» la versión en uso la saca de uso y lo dice arriba', async () => {
+  it('marcar «no sirve» la versión en uso la saca de uso y lo dice en el lienzo', async () => {
     await pintar(vista());
-    enHistorial(1, 'No sirve')!.click();
+    boton('No sirve')!.click();
     f.detectChanges();
-    expect(fila(1).textContent).toContain('sale de uso');
-    enHistorial(1, 'Marcar «no sirve» y sacarla de uso')!.click();
+    expect(el().querySelector('app-lienzo-flyer .no-sirve')?.textContent).toContain('sale de uso');
+    boton('Marcar «no sirve» y sacarla de uso')!.click();
     const req = http.expectOne({ method: 'PUT', url: `${BASE}/versiones/v1/valoracion` });
     expect(req.request.body).toEqual({ veredicto: 'NO_SIRVE', motivo: null });
+    f.detectChanges();
+    expect(boton('Guardando…')?.disabled).toBe(true);
     req.flush({ ...V1, veredicto: 'NO_SIRVE' });
     await asentar();
     http.expectOne(BASE).flush(
@@ -575,13 +735,43 @@ describe('PanelFlyer', () => {
     expect(texto()).toContain('v1 · El espejo');
     expect(texto()).toContain('No está en uso');
     expect(texto()).toContain('Marcada «no sirve»: no se puede poner en uso.');
-    expect(boton('Poner en uso')).toBeUndefined();
-    expect(enHistorial(1, 'Poner en uso')!.disabled).toBe(true);
+    expect(boton('Poner en uso')?.disabled).toBe(true);
+    expect(mini(1).textContent).toContain('No sirve');
+    expect(mini(1).textContent).not.toContain('En uso');
   });
 
-  it('un 409 al poner en uso desde el historial recarga y abre la versión con sus hallazgos nuevos', async () => {
+  it('«Sirve» se guarda al momento; si falla, lo dice en el lienzo sin tocar la versión', async () => {
     await pintar(vista({ versiones: DOS }));
-    enHistorial(2, 'Poner en uso')!.click();
+    await abrirV2();
+    boton('Sirve')!.click();
+    const sirve = http.expectOne({ method: 'PUT', url: `${BASE}/versiones/v2/valoracion` });
+    expect(sirve.request.body).toEqual({ veredicto: 'SIRVE', motivo: null });
+    sirve.flush({}, { status: 500, statusText: 'Error' });
+    await asentar();
+    expect(el().querySelector('app-lienzo-flyer .version [role="alert"]')?.textContent).toContain(
+      'No se pudo guardar la valoración',
+    );
+    // El aviso de la versión no se mezcla con el de «Generar».
+    expect(el().querySelector('app-tira-versiones [role="alert"]')).toBeNull();
+
+    boton('Sirve')!.click();
+    http
+      .expectOne({ method: 'PUT', url: `${BASE}/versiones/v2/valoracion` })
+      .flush({ ...V2, veredicto: 'SIRVE' });
+    await asentar();
+    http.expectOne(BASE).flush(vista({ versiones: [{ ...DOS[0], veredicto: 'SIRVE' }, DOS[1]] }));
+    await asentar();
+    expect(el().querySelector('app-lienzo-flyer [role="alert"]')).toBeNull();
+    expect(el().querySelector('app-lienzo-flyer .estado[data-tono="info"]')?.textContent).toBe(
+      'Sirve',
+    );
+    expect(mini(2).textContent).toContain('Sirve');
+  });
+
+  it('un 409 al poner en uso recarga y abre la versión con sus hallazgos nuevos', async () => {
+    await pintar(vista({ versiones: DOS }));
+    await abrirV2();
+    boton('Poner en uso')!.click();
     http
       .expectOne({ method: 'PUT', url: `${BASE}/en-uso` })
       .flush(
@@ -606,13 +796,43 @@ describe('PanelFlyer', () => {
     });
     await asentar();
     expect(texto()).toContain('La v2 tiene un hallazgo');
-    expect(fila(2).querySelector('[role="alert"]')?.textContent).toContain(
+    expect(el().querySelector('app-lienzo-flyer .version [role="alert"]')?.textContent).toContain(
       'La v2 tiene hallazgos abiertos',
     );
-    expect(enHistorial(2, 'Poner en uso')!.disabled).toBe(true);
+    expect(boton('Poner en uso')!.disabled).toBe(true);
+    expect(mini(2).textContent).toContain('Con hallazgos');
   });
 
-  // ---- T041: el editor a mano
+  // ---- T009: Diseños
+
+  it('elegir otro diseño abre la versión nueva en el lienzo y la tira la recibe (FR-108)', async () => {
+    await pintar(vista());
+    const claro = [
+      ...el().querySelectorAll<HTMLButtonElement>('app-disenos-flyer .miniatura'),
+    ].find((b) => b.textContent?.includes('Claro'))!;
+    claro.click();
+    const req = http.expectOne({ method: 'POST', url: `${BASE}/versiones/v1/diseno` });
+    expect(req.request.body.diseno).toBe('CLARO');
+    const V6: VersionFlyer = { ...V1, id: 'v6', numero: 6, diseno: 'CLARO', origen: 'PERSONA' };
+    req.flush(V6, { status: 201, statusText: 'Created' });
+    await asentar();
+    http.expectOne(BASE).flush(
+      vista({
+        versionEnUso: V6,
+        versiones: [
+          { id: 'v6', numero: 6, angulo: 'ESPEJO', diseno: 'CLARO', enUso: true },
+          { id: 'v1', numero: 1, angulo: 'ESPEJO' },
+        ],
+      }),
+    );
+    await asentar();
+    expect(el().querySelector('#t-version')?.textContent).toContain('v6 · El espejo · claro');
+    expect(svgDelLienzo()?.outerHTML).toContain('claro-velo');
+    expect(mini(6).getAttribute('aria-current')).toBe('true');
+    expect(document.activeElement?.id).toBe('t-version');
+  });
+
+  // ---- T041: el editor a mano, en la pestaña Texto
 
   const enEditor = (nombre: string) =>
     el().querySelector<HTMLInputElement>(`app-editor-contenido [name="${nombre}"]`)!;
@@ -621,11 +841,6 @@ describe('PanelFlyer', () => {
     enEditor(nombre).dispatchEvent(new Event('input'));
     f.detectChanges();
   };
-  const textoDelLienzo = () =>
-    Array.from(el().querySelectorAll('.lienzo svg text'))
-      .map((t) => t.textContent)
-      .join(' ')
-      .replace(/\s+/g, ' ');
   const V3: VersionFlyer = {
     ...V1,
     id: 'v3',
@@ -635,26 +850,26 @@ describe('PanelFlyer', () => {
     contenido: { ...CONTENIDO, titular: 'Vuelve a decidir' },
   };
 
-  it('«Escribir a mano» abre el editor vacío con la vista previa en vivo, y deja lo demás en pausa', async () => {
+  it('«Escribir a mano» abre el editor vacío, el lienzo pinta el borrador y lo demás queda en pausa', async () => {
     await pintar(vista());
+    await pestana('Texto');
     boton('Escribir a mano')!.click();
     await asentar();
     expect(el().querySelector('#t-editor')?.textContent).toContain('Escribir a mano');
     expect(document.activeElement?.id).toBe('t-editor');
-    expect(el().querySelector('section[aria-labelledby="t-generar"]')?.hasAttribute('inert')).toBe(
-      true,
+    expect(el().querySelector('.abajo')?.hasAttribute('inert')).toBe(true);
+    expect(descargar().disabled).toBe(true);
+    expect(el().querySelector('app-barra-flyer .motivo')?.textContent).toContain(
+      'Mientras se escribe, el lienzo enseña el borrador',
     );
-    expect(
-      el().querySelector('section[aria-labelledby="t-historial"]')?.hasAttribute('inert'),
-    ).toBe(true);
-    expect(boton('Descargar PNG')).toBeUndefined();
+    // Mientras se escribe, el lienzo no ofrece acciones sobre la versión: solo pinta el borrador.
+    expect(el().querySelector('#t-version')).toBeNull();
 
     escribirEn('titular', 'Vuelve a decidir');
     expect(textoDelLienzo()).toContain('VUELVE A DECIDIR');
     expect(textoDelLienzo()).not.toContain('RESUELVES LO DE TODOS');
-    boton('Historia')!.click();
-    f.detectChanges();
-    expect(el().querySelector('.lienzo svg')?.getAttribute('height')).toBe('1920');
+    formato('Historia');
+    expect(svgDelLienzo()?.getAttribute('height')).toBe('1920');
 
     boton('Cancelar')!.click();
     f.detectChanges();
@@ -663,13 +878,14 @@ describe('PanelFlyer', () => {
     expect(el().querySelector('#t-editor')).toBeNull();
     expect(texto()).toContain('v1 · El espejo');
     expect(textoDelLienzo()).toContain('RESUELVES LO DE TODOS');
-    expect(el().querySelector('section[aria-labelledby="t-generar"]')?.hasAttribute('inert')).toBe(
-      false,
-    );
+    expect(el().querySelector('.abajo')?.hasAttribute('inert')).toBe(false);
+    expect(descargar().disabled).toBe(false);
+    expect(document.activeElement?.id).toBe('t-version');
   });
 
   it('corregir la versión en uso: guardar enseña la nueva y dice que pasó a estar en uso', async () => {
     await pintar(vista());
+    await pestana('Texto');
     boton('Corregir a mano')!.click();
     await asentar();
     expect(el().querySelector('#t-editor')?.textContent).toContain('Corregir la v1');
@@ -698,10 +914,12 @@ describe('PanelFlyer', () => {
       'La corrección pasó a estar en uso en lugar de la v1.',
     );
     expect(textoDelLienzo()).toContain('VUELVE A DECIDIR');
+    expect(el().querySelector('#t-editor')).toBeNull();
   });
 
   it('si la corrección sale con hallazgos, la anterior sigue en uso y lo dice', async () => {
     await pintar(vista());
+    await pestana('Texto');
     boton('Corregir a mano')!.click();
     await asentar();
     escribirEn('pie', 'Te esperamos el domingo 27');
@@ -726,14 +944,16 @@ describe('PanelFlyer', () => {
     http.expectOne(BASE).flush(vista());
     await asentar();
     expect(texto()).toContain('La v3 tiene un hallazgo');
-    expect(el().querySelector('[role="status"].aviso')?.textContent).toContain(
+    expect(el().querySelector('app-lienzo-flyer .version .caja.aviso')?.textContent).toContain(
       'La v1 sigue en uso hasta que la v3 quede sin hallazgos.',
     );
-    expect(boton('Descargar PNG')?.disabled).toBe(true);
+    expect(descargar().disabled).toBe(true);
   });
 
   it('una campaña archivada no ofrece corregir ni escribir a mano', async () => {
     await pintar(vista({ archivada: true }));
+    await pestana('Texto');
+    expect(texto()).toContain('Campaña archivada: su flyer se puede ver y descargar');
     expect(boton('Corregir a mano')).toBeUndefined();
     expect(boton('Escribir a mano')).toBeUndefined();
   });
@@ -765,22 +985,30 @@ describe('PanelFlyer', () => {
     }
   }
 
-  it('cambia de formato sin pedir nada: la vista previa toma las medidas de cada uno', async () => {
+  it('cambia de formato arriba sin pedir nada: el lienzo toma las medidas de cada uno', async () => {
     await pintar(vista());
-    boton('Historia')!.click();
-    f.detectChanges();
-    expect(el().querySelector('.lienzo svg')?.getAttribute('height')).toBe('1920');
-    expect(boton('Historia')?.getAttribute('aria-pressed')).toBe('true');
-    boton('Cuadrado')!.click();
-    f.detectChanges();
-    expect(el().querySelector('.lienzo svg')?.getAttribute('height')).toBe('1080');
+    formato('Historia');
+    expect(svgDelLienzo()?.getAttribute('height')).toBe('1920');
+    expect(
+      el().querySelector<HTMLInputElement>('app-barra-flyer .elegido input[type="radio"]')?.checked,
+    ).toBe(true);
+    expect(el().querySelector('app-barra-flyer .elegido')?.textContent).toContain('Historia');
+    formato('Cuadrado');
+    expect(svgDelLienzo()?.getAttribute('height')).toBe('1080');
+    // La tira y Diseños siguen al formato.
+    expect(el().querySelector('app-tira-versiones .lienzo')?.getAttribute('data-formato')).toBe(
+      'cuadrado',
+    );
+    expect(el().querySelector('app-disenos-flyer svg')?.getAttribute('viewBox')).toBe(
+      '0 0 1080 1080',
+    );
   });
 
   it('descargar compone el PNG, registra la descarga y solo con el 204 guarda el archivo', async () => {
     await pintar(vista());
-    boton('Historia')!.click();
-    f.detectChanges();
-    boton('Descargar PNG')!.click();
+    formato('Historia');
+    expect(descargar().textContent?.trim()).toBe('Descargar Historia');
+    descargar().click();
     await servirDescargas(['HISTORIA']);
     await asentar();
     http.expectOne(BASE).flush(vista());
@@ -790,9 +1018,11 @@ describe('PanelFlyer', () => {
     expect(guardados).toEqual(['flyer-sabado-v1-historia.png']);
   });
 
-  it('«Descargar los tres» baja vertical, cuadrado e historia, cada uno con su registro', async () => {
+  it('«Los tres» baja vertical, cuadrado e historia, cada uno con su registro', async () => {
     await pintar(vista());
-    boton('Descargar los tres')!.click();
+    boton('Otros formatos')!.click();
+    f.detectChanges();
+    boton('Los tres')!.click();
     await servirDescargas(['VERTICAL', 'CUADRADO', 'HISTORIA']);
     await asentar();
     http.expectOne(BASE).flush(vista());
@@ -806,7 +1036,7 @@ describe('PanelFlyer', () => {
 
   it('un 409 al registrar no guarda nada, lo dice y recarga la versión con sus hallazgos nuevos', async () => {
     await pintar(vista());
-    boton('Descargar PNG')!.click();
+    descargar().click();
     await servirDescargas(['VERTICAL'], 409);
     await asentar();
     http.expectOne(BASE).flush(vista());
@@ -826,9 +1056,14 @@ describe('PanelFlyer', () => {
     });
     await asentar();
     expect(guardados).toEqual([]);
-    expect(texto()).toContain('hallazgos abiertos');
+    expect(el().querySelector('.arriba [role="alert"]')?.textContent).toContain(
+      'No se pudo descargar el flyer',
+    );
+    expect(el().querySelector('app-barra-flyer .motivo')?.textContent).toContain(
+      'Con hallazgos abiertos no se descarga',
+    );
     expect(texto()).toContain('Una fecha que no es del evento');
-    expect(boton('Descargar PNG')?.disabled).toBe(true);
+    expect(descargar().disabled).toBe(true);
   });
 
   it('si las letras no cargan, no registra ni descarga y lo dice', async () => {
@@ -836,7 +1071,7 @@ describe('PanelFlyer', () => {
       throw new SinLetras('La tipografía del flyer no terminó de cargar: no se descarga.');
     };
     await pintar(vista());
-    boton('Descargar PNG')!.click();
+    descargar().click();
     await asentar();
     expect(guardados).toEqual([]);
     expect(el().querySelector('[role="alert"]')?.textContent).toContain(
@@ -846,9 +1081,9 @@ describe('PanelFlyer', () => {
 
   it('con días que no caben no se puede descargar, y dice por qué', async () => {
     await pintar(vista({ diasNoCaben: true }));
-    expect(boton('Descargar PNG')?.disabled).toBe(true);
-    expect(texto()).toContain(
-      'Los días anunciados no caben en el flyer: limítalos abajo para poder descargar.',
+    expect(descargar().disabled).toBe(true);
+    expect(el().querySelector('app-barra-flyer .motivo')?.textContent).toContain(
+      'Los días anunciados no caben en el flyer: limítalos en la pestaña Datos para poder descargar.',
     );
   });
 
@@ -858,31 +1093,33 @@ describe('PanelFlyer', () => {
     expect(texto()).toContain('Todos los días que anuncia el flyer ya pasaron.');
   });
 
-  it('con foto, la vista previa la lleva con su encuadre', async () => {
+  it('con foto, el lienzo la lleva con su encuadre, aunque la pestaña Foto no se haya abierto', async () => {
     await pintar(vista({ foto: { tipo: 'image/jpeg', foco: 'DERECHA', bytes: 1000 } }));
     http.expectOne(`${BASE}/foto`).flush(new Blob(['jpeg'], { type: 'image/jpeg' }));
     // El blob pasa a `data:` con un FileReader, que necesita unas vueltas, como el del fondo.
     for (let i = 0; i < 4; i++) {
       await asentar();
     }
-    const imagen = el().querySelector('.lienzo svg image');
+    const imagen = svgDelLienzo()?.querySelector('image');
     expect(imagen?.getAttribute('href')).toMatch(/^data:image\/jpeg;base64,/);
     expect(imagen?.getAttribute('preserveAspectRatio')).toBe('xMaxYMid slice');
   });
 
   // ---- T044: el fondo
 
-  it('sin foto, el fondo entra en la vista previa, centrado', async () => {
+  it('sin foto, el fondo entra en el lienzo, centrado, y se ve en la pestaña Foto', async () => {
     await pintar(vista({ foto: null, fondo: { escena: 'Una sala con luz de tarde' } }));
     http.expectOne(`${BASE}/fondo`).flush(new Blob(['png'], { type: 'image/png' }));
     // El blob pasa a `data:` con un FileReader, que necesita unas vueltas.
     for (let i = 0; i < 4; i++) {
       await asentar();
     }
-    const imagen = el().querySelector('.lienzo svg image');
+    const imagen = svgDelLienzo()?.querySelector('image');
     expect(imagen?.getAttribute('href')).toMatch(/^data:image\/png;base64,/);
     expect(imagen?.getAttribute('preserveAspectRatio')).toBe('xMidYMid slice');
-    expect(texto()).toContain('Foto, fondo, días y ponente');
+    await pestana('Foto');
+    expect(el().querySelector('[role="tabpanel"]:not([inert]) app-fondo-flyer')).not.toBeNull();
+    expect(el().querySelector('[role="tabpanel"]:not([inert]) app-foto-flyer')).not.toBeNull();
   });
 
   it('con foto y fondo, manda la foto: el fondo ni se pide (FR-021)', async () => {
@@ -897,9 +1134,10 @@ describe('PanelFlyer', () => {
     await asentar();
     await asentar();
     http.expectNone(`${BASE}/fondo`);
-    expect(el().querySelector('.lienzo svg image')?.getAttribute('href')).toMatch(
+    expect(svgDelLienzo()?.querySelector('image')?.getAttribute('href')).toMatch(
       /^data:image\/jpeg;base64,/,
     );
+    await pestana('Foto');
     expect(texto()).toContain('Hay foto: el flyer usa la foto');
   });
 });

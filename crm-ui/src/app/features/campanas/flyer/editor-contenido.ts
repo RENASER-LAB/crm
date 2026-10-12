@@ -13,6 +13,7 @@ import {
   signal,
 } from '@angular/core';
 import type { Angulo, Contenido, VersionFlyer } from '../../../core/api/models';
+import { SettingsStore } from '../../../core/settings/settings-store';
 import { FlyerService, nuevaPeticion } from './flyer.service';
 import { ANGULOS, avisoDeError, type Aviso } from './textos-flyer';
 
@@ -191,13 +192,15 @@ export function avisosDelBorrador(b: Borrador): Record<string, string> {
  *   (entrevista de T041). El 422 del servidor trae `fallas`, y cada una se marca en su campo. El 422
  *   de una corrección que no cambia nada se avisa sin guardar.
  * - Un titular de más de 8 palabras se avisa y se guarda; la versión sale con `titularSobra`.
- * - Cada cambio sale por `borrador`, para la vista previa en vivo de la pantalla.
+ * - No tiene vista previa propia (specs/005, T010): cada cambio sale por `borrador`, ya limpio, y el
+ *   lienzo de la pantalla lo pinta al momento (FR-107).
+ * - Guardar firma la auditoría con el nombre de Ajustes; sin él, el servidor firma «consola» (T004).
  * - El `idPeticion` se reutiliza si se reintenta sin cambiar nada, y se renueva con cada cambio.
  */
 @Component({
   selector: 'app-editor-contenido',
   template: `
-    @let b = borrador();
+    @let b = escrito();
     <form class="editor" (submit)="$event.preventDefault(); guardar()" novalidate>
       <div class="campo">
         <label for="f-angulo">Ángulo</label>
@@ -440,17 +443,21 @@ export class EditorContenido implements OnInit {
   /** El ángulo con que empieza si se escribe desde cero: el elegido para generar. */
   readonly anguloInicial = input<Angulo>('ESPEJO');
 
-  /** El texto tal como va, en cada cambio: para la vista previa en vivo. */
-  readonly cambio = output<Contenido>();
+  /**
+   * El contenido tal como va, al abrir y en cada cambio: el editor no tiene vista previa propia, lo
+   * pinta el lienzo al momento (specs/005, FR-107, T010).
+   */
+  readonly borrador = output<Contenido>();
   /**
    * El ángulo elegido, al abrir y en cada cambio: escrita desde cero, la versión va en el diseño de
-   * su ángulo, y la vista previa lo sigue (T060).
+   * su ángulo, y el lienzo lo sigue (T060).
    */
   readonly anguloElegido = output<Angulo>();
   readonly guardada = output<VersionFlyer>();
   readonly cancelado = output<void>();
 
   private readonly flyer = inject(FlyerService);
+  private readonly ajustes = inject(SettingsStore);
   private readonly anfitrion = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
@@ -462,7 +469,8 @@ export class EditorContenido implements OnInit {
   protected readonly caracteres = caracteres;
   protected readonly palabras = palabras;
 
-  protected readonly borrador = signal<Borrador>(vacio('ESPEJO'));
+  /** Lo escrito en el formulario, casilla por casilla. */
+  protected readonly escrito = signal<Borrador>(vacio('ESPEJO'));
   protected readonly guardando = signal(false);
   protected readonly aviso = signal<Aviso | null>(null);
   protected readonly confirmarSalida = signal(false);
@@ -472,19 +480,19 @@ export class EditorContenido implements OnInit {
   /** Se reutiliza al reintentar sin cambios; un cambio pide uno nuevo. */
   private peticion: string | null = null;
 
-  private readonly avisos = computed(() => avisosDelBorrador(this.borrador()));
+  private readonly avisos = computed(() => avisosDelBorrador(this.escrito()));
   protected readonly palabrasTitular = computed(
-    () => palabras(this.borrador().titular) + palabras(this.borrador().titularAcento),
+    () => palabras(this.escrito().titular) + palabras(this.escrito().titularAcento),
   );
   protected readonly guiaAngulo = computed(
-    () => ANGULOS.find((a) => a.id === this.borrador().angulo)?.guia ?? '',
+    () => ANGULOS.find((a) => a.id === this.escrito().angulo)?.guia ?? '',
   );
 
   ngOnInit(): void {
     const base = this.base();
-    this.borrador.set(base ? desdeVersion(base) : vacio(this.anguloInicial()));
-    this.cambio.emit(contenidoDe(this.borrador()));
-    this.anguloElegido.emit(this.borrador().angulo);
+    this.escrito.set(base ? desdeVersion(base) : vacio(this.anguloInicial()));
+    this.borrador.emit(contenidoDe(this.escrito()));
+    this.anguloElegido.emit(this.escrito().angulo);
   }
 
   /** Lo que se dice bajo un campo: primero lo que dijo el servidor, si no, lo que se ve al escribir. */
@@ -493,7 +501,7 @@ export class EditorContenido implements OnInit {
   }
 
   protected cambiar(clave: Texto | 'angulo', valor: string): void {
-    this.borrador.update((b) => ({ ...b, [clave]: valor }));
+    this.escrito.update((b) => ({ ...b, [clave]: valor }));
     this.olvidar(clave);
     if (clave === 'angulo') {
       this.anguloElegido.emit(valor as Angulo);
@@ -501,7 +509,7 @@ export class EditorContenido implements OnInit {
   }
 
   protected cambiarLista(lista: 'puntos' | 'etiquetas', i: number, valor: string): void {
-    this.borrador.update((b) => ({
+    this.escrito.update((b) => ({
       ...b,
       [lista]: b[lista].map((x, j) => (j === i ? valor : x)),
     }));
@@ -520,7 +528,7 @@ export class EditorContenido implements OnInit {
     if (this.guardando()) {
       return;
     }
-    const b = this.borrador();
+    const b = this.escrito();
     const { contenido, puntos, etiquetas } = paraEnviar(b);
     this.peticion ??= nuevaPeticion();
     this.guardando.set(true);
@@ -533,6 +541,7 @@ export class EditorContenido implements OnInit {
           contenido,
           versionBaseId: this.base()?.id ?? null,
           fotoIdeal: limpio(b.fotoIdeal) || null,
+          actor: this.ajustes.staffUsuario().trim() || null,
         },
         this.peticion,
       );
@@ -578,7 +587,7 @@ export class EditorContenido implements OnInit {
         return resto;
       });
     }
-    this.cambio.emit(contenidoDe(this.borrador()));
+    this.borrador.emit(contenidoDe(this.escrito()));
   }
 }
 
@@ -619,7 +628,7 @@ function desdeVersion(v: VersionFlyer): Borrador {
   };
 }
 
-/** Para la vista previa: lo escrito, sin las casillas vacías. */
+/** Para el lienzo: lo escrito, sin las casillas vacías. */
 function contenidoDe(b: Borrador): Contenido {
   return paraEnviar(b).contenido;
 }

@@ -18,11 +18,13 @@ import { apiAdminCampanasCampanaIdFlyerDetallesPut } from '../../../core/api/fn/
 import { apiAdminCampanasCampanaIdFlyerChatGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-chat-get';
 import { apiAdminCampanasCampanaIdFlyerChatPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-chat-post';
 import { apiAdminCampanasCampanaIdFlyerVersionesManualPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
+import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdDisenoPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-diseno-post';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-get';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdValoracionPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-valoracion-put';
 import type {
   Angulo,
   Contenido,
+  Diseno,
   FlyerVista,
   Foco,
   Formato,
@@ -44,6 +46,8 @@ export interface VersionAMano {
   contenido: Contenido;
   versionBaseId?: string | null;
   fotoIdeal?: string | null;
+  /** Quién la escribe: el nombre de Ajustes; sin él, el servidor firma «consola» (specs/005, T004). */
+  actor?: string | null;
 }
 
 /**
@@ -97,7 +101,29 @@ export class FlyerService {
         contenido: version.contenido,
         versionBaseId: version.versionBaseId ?? null,
         fotoIdeal: version.fotoIdeal ?? null,
+        actor: version.actor ?? null,
       },
+    });
+  }
+
+  /**
+   * El mismo texto de una versión en otro diseño, sin IA (specs/005, FR-108, R7). Crea una versión
+   * nueva hecha por una persona; la de partida no cambia. Responde 201 con la nueva, 200 si se repite
+   * el `idPeticion`, 422 si el diseño es el mismo de la base y 409 si la campaña está archivada.
+   *
+   * @param actor el nombre de Ajustes; sin él, el servidor firma «consola»
+   */
+  otroDiseno(
+    campanaId: string,
+    versionId: string,
+    diseno: Diseno,
+    actor: string | null,
+    idPeticion = nuevaPeticion(),
+  ): Promise<VersionFlyer> {
+    return this.api.invoke(apiAdminCampanasCampanaIdFlyerVersionesVersionIdDisenoPost, {
+      campanaId,
+      versionId,
+      body: { idPeticion, diseno, actor },
     });
   }
 

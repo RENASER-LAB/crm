@@ -78,11 +78,15 @@ public class ConsultaFlyer {
                                 String motivoDescarte, String descartadoPor, Instant descartadoEn) {
     }
 
-    /** Una fila del historial (T039): sin el contenido entero, pero con lo que se valora y lo que costó. */
+    /**
+     * Una fila del historial (T039), con lo que se valora y lo que costó. Desde specs/005 (T011) trae
+     * también el contenido, para que la tira pinte la miniatura de cada versión sin pedirlas una a una
+     * (FR-103); sin los hallazgos, que solo trae {@link VersionVista}.
+     */
     public record VersionResumen(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
                                  VersionFlyer.Diseno diseno, boolean desdeChat, String titular, String titularAcento, VersionFlyer.Veredicto veredicto,
                                  String motivoValoracion, boolean bloqueada, boolean enUso, BigDecimal costo,
-                                 Instant creadoEn) {
+                                 Instant creadoEn, JsonNode contenido) {
     }
 
     public record Foto(String tipo, Flyer.Foco foco, Integer bytes) {
@@ -220,7 +224,7 @@ public class ConsultaFlyer {
         return new VersionResumen(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(), v.getDiseno(),
                 v.isDesdeChat(), c.path("titular").asString(""), c.path("titularAcento").asString(""), v.getVeredicto(),
                 v.getMotivoValoracion(), suyos.stream().anyMatch(HallazgoFlyer::bloquea), enUso, costo,
-                v.getCreadoEn());
+                v.getCreadoEn(), c);
     }
 
     private JsonNode contenido(VersionFlyer v) {

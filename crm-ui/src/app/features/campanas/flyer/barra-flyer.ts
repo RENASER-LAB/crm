@@ -39,6 +39,7 @@ let siguienteId = 0;
         @if (archivada()) {
           <span class="archivada">Archivada: se ve y se descarga, no se cambia</span>
         }
+        <span class="costo">{{ costo() }}</span>
       </div>
 
       <fieldset class="formatos">
@@ -101,8 +102,6 @@ let siguienteId = 0;
           <p class="motivo" [id]="idMotivo">{{ b }}</p>
         }
       </div>
-
-      <p class="costo">{{ costo() }}</p>
     </div>
   `,
   styles: `
@@ -113,21 +112,29 @@ let siguienteId = 0;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--e-3) var(--e-5);
+      gap: var(--e-3) var(--e-4);
     }
+    /*
+     * Dos líneas finas (FR-102): arriba el nombre, «archivada» y el costo, sin partirse (lo que no cabe
+     * se corta con «…»); debajo el formato, «Descargar» y su motivo.
+     */
     .titulo {
       display: flex;
-      flex-direction: column;
-      gap: var(--e-1);
+      align-items: baseline;
+      gap: var(--e-3);
       min-width: 0;
-      flex: 1 1 12rem;
+      flex: 1 1 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      > * {
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
     }
     .campana {
+      flex: 0 1 auto;
       font-size: var(--fs-md);
       font-weight: 650;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
     .archivada {
       font-size: var(--fs-xs);
@@ -159,6 +166,12 @@ let siguienteId = 0;
         font-weight: 400;
         color: var(--texto-sec);
       }
+      /* Las medidas solo donde sobra ancho; en el menú de descarga se ven siempre. */
+      @media (max-width: 100rem) {
+        small {
+          display: none;
+        }
+      }
       &.elegido {
         background: var(--acento-suave);
         color: var(--acento-texto);
@@ -175,13 +188,18 @@ let siguienteId = 0;
       margin: 0;
       cursor: pointer;
     }
+    /* El motivo va al lado de los botones, no debajo: la barra se queda en una fila (FR-102). */
     .descarga {
       position: relative;
       display: flex;
-      flex-direction: column;
-      gap: var(--e-1);
+      align-items: center;
+      gap: var(--e-1) var(--e-3);
+      /* Se encoge el motivo antes que saltar de línea: la base es la de los dos botones. */
+      flex: 1 1 20rem;
+      min-width: 0;
     }
     .grupo {
+      flex: none;
       display: inline-flex;
       gap: var(--e-1);
     }
@@ -209,13 +227,14 @@ let siguienteId = 0;
       }
     }
     .motivo {
+      flex: 1 1 auto;
+      min-width: 0;
       margin: 0;
       max-width: 24rem;
       font-size: var(--fs-xs);
       color: var(--texto-sec);
     }
     .costo {
-      margin: 0;
       font-size: var(--fs-xs);
       color: var(--texto-sec);
     }

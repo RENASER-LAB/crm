@@ -93,14 +93,49 @@ describe('FlyerService', () => {
       contenido: CONTENIDO,
       versionBaseId: V,
       fotoIdeal: 'Retrato',
+      actor: null,
     });
     const desdeCero = await responder(
-      flyer.escribir(C, { angulo: 'ESPEJO', contenido: CONTENIDO }),
+      flyer.escribir(C, { angulo: 'ESPEJO', contenido: CONTENIDO, actor: 'Ana Torres' }),
       'POST',
       `${BASE}/versiones/manual`,
     );
     expect(desdeCero.req.body.versionBaseId).toBeNull();
     expect(desdeCero.req.body.fotoIdeal).toBeNull();
+    // specs/005, T004: quien corrige firma la auditoría.
+    expect(desdeCero.req.body.actor).toBe('Ana Torres');
+  });
+
+  it('otro diseño manda el diseño, el actor y su idPeticion, nuevo en cada clic y el mismo si se reintenta (specs/005, T009)', async () => {
+    const uno = await responder(
+      flyer.otroDiseno(C, V, 'CLARO', 'Ana Torres'),
+      'POST',
+      `${BASE}/versiones/${V}/diseno`,
+      { id: 'v7', diseno: 'CLARO' },
+      201,
+    );
+    expect(uno.req.body).toEqual({
+      idPeticion: expect.stringMatching(UUID),
+      diseno: 'CLARO',
+      actor: 'Ana Torres',
+    });
+    expect(uno.valor).toEqual({ id: 'v7', diseno: 'CLARO' });
+
+    const dos = await responder(
+      flyer.otroDiseno(C, V, 'CLARO', null),
+      'POST',
+      `${BASE}/versiones/${V}/diseno`,
+    );
+    expect(dos.req.body.idPeticion).not.toBe(uno.req.body.idPeticion);
+    expect(dos.req.body.actor).toBeNull();
+
+    const id = nuevaPeticion();
+    const reintento = await responder(
+      flyer.otroDiseno(C, V, 'RETRATO', null, id),
+      'POST',
+      `${BASE}/versiones/${V}/diseno`,
+    );
+    expect(reintento.req.body).toEqual({ idPeticion: id, diseno: 'RETRATO', actor: null });
   });
 
   it('valorar, poner en uso y descartar un hallazgo', async () => {

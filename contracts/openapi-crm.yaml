@@ -1186,6 +1186,7 @@ components:
         enUso: { type: boolean }
         costo: { type: number, nullable: true, description: 'Null si no se conoce o la escribió una persona. Nunca 0 inventado' }
         creadoEn: { type: string, format: date-time }
+        contenido: { $ref: '#/components/schemas/Contenido', description: 'El texto entero, para la miniatura de la tira (specs/005, FR-103). Sin hallazgos: esos van en VersionFlyer' }
     FlyerVista:
       type: object
       properties:

@@ -1,0 +1,377 @@
+import { Component, signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { FlyerVista, VersionFlyer, VersionResumen } from '../../../core/api/models';
+import type { FormatoFlyer } from './plantilla';
+import { TiraVersiones } from './tira-versiones';
+import { avisoDeError, avisoDeTanda, type Aviso } from './textos-flyer';
+
+const CONTENIDO = {
+  antetitulo: 'Sesión privada',
+  titular: 'Resuelves lo de todos',
+  titularAcento: 'y lo tuyo sigue esperando',
+  bajada: 'Una tarde para mirar tus prioridades con calma.',
+  puntos: ['Un plan'],
+  accion: 'Reserva tu lugar',
+};
+const completa = (
+  id: string,
+  numero: number,
+  angulo: VersionFlyer['angulo'],
+  diseno: VersionFlyer['diseno'],
+) =>
+  ({
+    id,
+    numero,
+    angulo,
+    diseno,
+    contenido: CONTENIDO,
+    hallazgos: [],
+    bloqueada: false,
+  }) as VersionFlyer;
+const CUATRO = [
+  completa('v1', 1, 'ESPEJO', 'EDITORIAL'),
+  completa('v2', 2, 'RECUPERA', 'DORADO'),
+  completa('v3', 3, 'CASO', 'CLARO'),
+  completa('v4', 4, 'ESPEJO', 'RETRATO'),
+];
+/**
+ * El resumen como lo da el servidor, desordenado a propósito, y una v5 que no llegó entera ni trae
+ * `contenido` (el último recurso: su titular).
+ */
+const RESUMEN: VersionResumen[] = [
+  { id: 'v2', numero: 2, angulo: 'RECUPERA', diseno: 'DORADO', bloqueada: true },
+  { id: 'v4', numero: 4, angulo: 'ESPEJO', diseno: 'RETRATO' },
+  {
+    id: 'v5',
+    numero: 5,
+    angulo: 'CASO',
+    diseno: 'CLARO',
+    titular: 'Vuelve a decidir',
+    titularAcento: 'con la cabeza tranquila',
+  },
+  { id: 'v1', numero: 1, angulo: 'ESPEJO', enUso: true, veredicto: 'SIRVE' },
+  { id: 'v3', numero: 3, angulo: 'CASO', diseno: 'CLARO', veredicto: 'NO_SIRVE' },
+];
+const VISTA = {
+  campanaId: 'c1',
+  marca: { nombre: 'RENASER' },
+  programa: 'Sistema de alto rendimiento',
+  datos: [
+    { etiqueta: 'FECHA', valor: 'sábado 17 de octubre' },
+    { etiqueta: 'HORA', valor: '5:00 p. m.' },
+    { etiqueta: 'SEDE', valor: 'Auditorio Umacollo' },
+  ],
+  versionEnUso: CUATRO[0],
+  versiones: RESUMEN,
+  faltan: [],
+} as FlyerVista;
+
+@Component({
+  imports: [TiraVersiones],
+  template: `<app-tira-versiones
+    [vista]="vista()"
+    [completas]="completas()"
+    [formato]="formato()"
+    [abierta]="abierta()"
+    [generando]="generando()"
+    [aviso]="aviso()"
+    [faltaron]="faltaron()"
+    (abrir)="abiertas.push($event)"
+    (generar)="generadas = generadas + 1"
+    (reintentar)="reintentos = reintentos + 1"
+    (escribir)="escritas = escritas + 1"
+  />`,
+})
+class Anfitrion {
+  readonly vista = signal<FlyerVista>(VISTA);
+  /** La v1 llega en `versionEnUso`; las otras tres, de la última generación. */
+  readonly completas = signal<VersionFlyer[]>(CUATRO.slice(1));
+  readonly formato = signal<FormatoFlyer>('vertical');
+  readonly abierta = signal<string | null>('v2');
+  readonly generando = signal(false);
+  readonly aviso = signal<Aviso | null>(null);
+  readonly faltaron = signal(0);
+  readonly abiertas: string[] = [];
+  generadas = 0;
+  reintentos = 0;
+  escritas = 0;
+}
+
+/** La tira de versiones de la pantalla del flyer (specs/005, T006; FR-103 y FR-106). */
+describe('TiraVersiones', () => {
+  let f: ComponentFixture<Anfitrion>;
+  const el = () => f.nativeElement as HTMLElement;
+  const a = () => f.componentInstance;
+  const minis = () => [...el().querySelectorAll<HTMLButtonElement>('.miniatura')];
+  const texto = (e: Element | null | undefined) => e?.textContent?.replace(/\s+/g, ' ').trim();
+  const boton = (etiqueta: string) =>
+    [...el().querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.trim().startsWith(etiqueta),
+    );
+  const pista = () => el().querySelector<HTMLElement>('.pista')!;
+  const flechas = () => [...el().querySelectorAll<HTMLButtonElement>('.flecha')];
+
+  beforeEach(() => {
+    f = TestBed.createComponent(Anfitrion);
+    f.detectChanges();
+  });
+
+  it('todas las versiones, de la más nueva a la más vieja, con su número, ángulo y diseño', () => {
+    expect(minis().map((m) => texto(m.querySelector('strong')))).toEqual([
+      'v5 · El caso',
+      'v4 · El espejo',
+      'v3 · El caso',
+      'v2 · Lo que recupera',
+      'v1 · El espejo',
+    ]);
+    // Las de antes de la ampliación no traen diseño: son editoriales.
+    expect(minis().map((m) => texto(m.querySelector('.diseno')))).toEqual([
+      'claro',
+      'retrato',
+      'claro',
+      'dorado',
+      'editorial',
+    ]);
+  });
+
+  it('cada una compuesta en su diseño y en el formato elegido, sin red y con sus propios id', () => {
+    const svgs = () => minis().map((m) => m.querySelector('svg'));
+    // La v5 no llegó entera ni trae su texto en el resumen: se ve su titular, sin SVG.
+    expect(svgs()[0]).toBeNull();
+    expect(texto(minis()[0].querySelector('.sin-texto'))).toBe(
+      'Vuelve a decidir con la cabeza tranquila',
+    );
+    const compuestas = svgs().slice(1) as SVGElement[];
+    expect(compuestas.every((s) => s.getAttribute('viewBox') === '0 0 1080 1350')).toBe(true);
+    expect(compuestas[3].outerHTML).toContain("'Instrument Serif'");
+    expect(compuestas[2].outerHTML).toContain("'Playfair Display'");
+    expect(compuestas[0].outerHTML).toContain('retrato-columna');
+    const ids = compuestas.flatMap((s) => [...s.querySelectorAll('[id]')].map((e) => e.id));
+    expect(new Set(ids).size).toBe(ids.length);
+
+    a().formato.set('historia');
+    f.detectChanges();
+    expect(
+      (svgs().slice(1) as SVGElement[]).every((s) => s.getAttribute('viewBox') === '0 0 1080 1920'),
+    ).toBe(true);
+    expect(minis()[1].querySelector('.lienzo')?.getAttribute('data-formato')).toBe('historia');
+
+    // Cuando el panel la trae entera, la v5 se compone.
+    a().completas.set([...CUATRO.slice(1), completa('v5', 5, 'CASO', 'CLARO')]);
+    f.detectChanges();
+    expect(svgs()[0]?.getAttribute('viewBox')).toBe('0 0 1080 1920');
+  });
+
+  it('la que no llegó entera se compone con el contenido de su resumen, sin pedir nada', () => {
+    a().completas.set([]);
+    a().vista.set({
+      ...VISTA,
+      versiones: RESUMEN.map((r) => (r.id === 'v5' ? r : { ...r, contenido: CONTENIDO })),
+    });
+    f.detectChanges();
+    const svgs = () => minis().map((m) => m.querySelector('svg'));
+    // Sin `contenido` ni versión entera, el titular sigue siendo el último recurso.
+    expect(svgs()[0]).toBeNull();
+    const compuestas = svgs().slice(1) as SVGElement[];
+    expect(compuestas.every((s) => s?.getAttribute('viewBox') === '0 0 1080 1350')).toBe(true);
+    expect(compuestas[0].outerHTML).toContain('retrato-columna');
+    expect(compuestas[2].outerHTML).toContain("'Playfair Display'");
+
+    a().vista.set({
+      ...VISTA,
+      versiones: RESUMEN.map((r) =>
+        r.id === 'v5' ? { ...r, contenido: { ...CONTENIDO, titular: 'Vuelve a decidir' } } : r,
+      ),
+    });
+    f.detectChanges();
+    expect(minis()[0].querySelector('.sin-texto')).toBeNull();
+    const leido = [...svgs()[0]!.querySelectorAll('text')].map((t) => t.textContent).join(' ');
+    expect(leido.replace(/\s+/g, ' ')).toContain('VUELVE A DECIDIR');
+  });
+
+  it('las marcas salen del resumen del flyer: en uso, valoración y hallazgos', () => {
+    const marcas = minis().map((m) =>
+      [...m.querySelectorAll('.estado')].map((e) => e.textContent?.trim()),
+    );
+    expect(marcas).toEqual([[], [], ['No sirve'], ['Con hallazgos'], ['En uso', 'Sirve']]);
+    expect(minis()[4].querySelector('[data-tono="ok"]')?.textContent?.trim()).toBe('En uso');
+  });
+
+  it('la abierta lleva aria-current, y tocar otra pide abrirla', () => {
+    expect(minis().map((m) => m.getAttribute('aria-current'))).toEqual([
+      null,
+      null,
+      null,
+      'true',
+      null,
+    ]);
+    minis()[1].click();
+    expect(a().abiertas).toEqual(['v4']);
+
+    a().abierta.set('v4');
+    f.detectChanges();
+    expect(minis()[1].getAttribute('aria-current')).toBe('true');
+    expect(minis()[3].getAttribute('aria-current')).toBeNull();
+  });
+
+  it('«Generar» dice antes que son cuatro llamadas a la IA y solo genera al confirmar', () => {
+    boton('Generar')!.click();
+    f.detectChanges();
+    expect(a().generadas).toBe(0);
+    const pregunta = el().querySelector('.confirmar')!;
+    expect(texto(pregunta)).toContain('cuatro llamadas a la IA');
+    expect(texto(pregunta)).toContain(
+      'El espejo · editorial, Lo que recupera · dorado, El caso · claro y El espejo · retrato',
+    );
+    expect(pregunta.getAttribute('role')).toBe('group');
+    expect(pregunta.getAttribute('aria-labelledby')).toBe(pregunta.querySelector('p')!.id);
+    expect(document.activeElement).toBe(boton('Generar las cuatro'));
+
+    boton('Cancelar')!.click();
+    f.detectChanges();
+    expect(el().querySelector('.confirmar')).toBeNull();
+    expect(a().generadas).toBe(0);
+    expect(document.activeElement).toBe(boton('Generar'));
+
+    boton('Generar')!.click();
+    f.detectChanges();
+    boton('Generar las cuatro')!.click();
+    f.detectChanges();
+    expect(a().generadas).toBe(1);
+    expect(el().querySelector('.confirmar')).toBeNull();
+  });
+
+  it('Escape cierra la pregunta sin generar y devuelve el foco a «Generar»', () => {
+    boton('Generar')!.click();
+    f.detectChanges();
+    el()
+      .querySelector('.confirmar')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    f.detectChanges();
+    expect(el().querySelector('.confirmar')).toBeNull();
+    expect(a().generadas).toBe(0);
+    expect(document.activeElement).toBe(boton('Generar'));
+  });
+
+  it('mientras genera, «Generar» lo dice y no deja pedir otra', () => {
+    a().generando.set(true);
+    f.detectChanges();
+    const b = boton('Generando…')!;
+    expect(b.textContent?.trim()).toBe('Generando… puede tardar un minuto');
+    expect(b.disabled).toBe(true);
+  });
+
+  it('si a la campaña le falta un dato, «Generar» se desactiva con el motivo a la vista', () => {
+    a().vista.set({ ...VISTA, faltan: ['FECHA', 'SEDE'] });
+    f.detectChanges();
+    const b = boton('Generar')!;
+    expect(b.disabled).toBe(true);
+    const motivo = el().querySelector(`#${b.getAttribute('aria-describedby')}`);
+    expect(motivo?.textContent?.trim()).toBe(
+      'Para generar falta la fecha y la sede en la campaña.',
+    );
+  });
+
+  it('si faltó una en la última generación, lo dice y «Reintentar la que faltó» la pide', () => {
+    a().aviso.set(
+      avisoDeTanda({ fallidas: [{ angulo: 'CASO', diseno: 'CLARO', motivo: 'tiempo_agotado' }] }),
+    );
+    a().faltaron.set(1);
+    f.detectChanges();
+    const aviso = el().querySelector('[role="alert"]')!;
+    expect(texto(aviso)).toContain('No salió «El caso · claro»: la IA tardó demasiado');
+
+    boton('Reintentar la que faltó')!.click();
+    expect(a().reintentos).toBe(1);
+    // Reintentar repite la misma petición: no vuelve a preguntar.
+    expect(el().querySelector('.confirmar')).toBeNull();
+    boton('Escribir a mano')!.click();
+    expect(a().escritas).toBe(1);
+
+    a().faltaron.set(2);
+    f.detectChanges();
+    expect(boton('Reintentar las que faltaron')).toBeDefined();
+
+    a().generando.set(true);
+    f.detectChanges();
+    expect(boton('Reintentar las que faltaron')!.disabled).toBe(true);
+  });
+
+  it('avisa de dos titulares iguales, sin ofrecer reintentar', () => {
+    a().aviso.set(avisoDeTanda({ titularRepetido: true }));
+    f.detectChanges();
+    expect(texto(el().querySelector('[role="alert"]'))).toContain(
+      'Dos de las versiones salieron con el mismo titular',
+    );
+    expect(boton('Reintentar')).toBeUndefined();
+    expect(boton('Escribir a mano')).toBeUndefined();
+  });
+
+  it('si la IA no responde, ofrece escribir a mano', () => {
+    a().aviso.set(avisoDeError(new Error('x'), 'generar'));
+    f.detectChanges();
+    expect(texto(el().querySelector('[role="alert"]'))).toBe(
+      'No se pudo generar. Vuelve a intentarlo.',
+    );
+    expect(boton('Escribir a mano')).toBeUndefined();
+
+    a().aviso.set({ tono: 'aviso', sinIa: true, texto: 'No se pudo generar: la IA no respondió.' });
+    f.detectChanges();
+    expect(boton('Reintentar')).toBeUndefined();
+    expect(boton('Escribir a mano')!.classList).toContain('primary');
+  });
+
+  it('campaña archivada: se ven y se abren, pero sin «Generar» ni avisos de generar', () => {
+    a().aviso.set(avisoDeTanda({ titularRepetido: true }));
+    a().vista.set({ ...VISTA, archivada: true });
+    f.detectChanges();
+    expect(boton('Generar')).toBeUndefined();
+    expect(el().querySelector('.generar')).toBeNull();
+    expect(el().querySelector('[role="alert"]')).toBeNull();
+    expect(minis()).toHaveLength(5);
+    minis()[0].click();
+    expect(a().abiertas).toEqual(['v5']);
+  });
+
+  it('sin versiones lo dice, y deja generar', () => {
+    a().vista.set({ ...VISTA, versionEnUso: null, versiones: [] });
+    a().completas.set([]);
+    f.detectChanges();
+    expect(minis()).toHaveLength(0);
+    expect(texto(el().querySelector('.vacia'))).toBe('Todavía no hay versiones.');
+    expect(boton('Generar')).toBeDefined();
+  });
+
+  it('si la tira cabe no hay flechas; si no cabe, se desplaza con ellas', () => {
+    expect(flechas()).toHaveLength(0);
+
+    const p = pista();
+    let izquierda = 0;
+    Object.defineProperty(p, 'clientWidth', { configurable: true, value: 400 });
+    Object.defineProperty(p, 'scrollWidth', { configurable: true, value: 1000 });
+    Object.defineProperty(p, 'scrollLeft', { configurable: true, get: () => izquierda });
+    const scrollBy = vi.fn();
+    (p as unknown as { scrollBy: typeof scrollBy }).scrollBy = scrollBy;
+    p.dispatchEvent(new Event('scroll'));
+    f.detectChanges();
+
+    const [ant, sig] = flechas();
+    expect(ant.getAttribute('aria-label')).toBe('Ver las versiones de la izquierda');
+    expect(sig.getAttribute('aria-label')).toBe('Ver las versiones de la derecha');
+    expect(sig.getAttribute('aria-controls')).toBe(p.id);
+    expect(ant.disabled).toBe(true);
+    expect(sig.disabled).toBe(false);
+
+    sig.click();
+    expect(scrollBy).toHaveBeenCalledWith(expect.objectContaining({ left: 320 }));
+
+    izquierda = 600;
+    p.dispatchEvent(new Event('scroll'));
+    f.detectChanges();
+    expect(ant.disabled).toBe(false);
+    expect(sig.disabled).toBe(true);
+    ant.click();
+    expect(scrollBy).toHaveBeenLastCalledWith(expect.objectContaining({ left: -320 }));
+  });
+});

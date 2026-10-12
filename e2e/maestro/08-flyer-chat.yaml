@@ -5,6 +5,9 @@
 # El falso responde siempre igual (CorrectorFlyerFalso): un pedido sin palabras prohibidas cambia el
 # titular; uno con «fecha» es NO_PERMITIDO. La v1 entra en uso al generar, así que el cambio sobre
 # ella la reemplaza en uso (FR-040).
+#
+# En la pantalla de una sola vista (specs/005, T011) el chat vive en la pestaña Chat y la página no se
+# desplaza desde 1024 px: solo la conversación, dentro de su pestaña.
 url: http://localhost:4300
 name: 08 · Chat del flyer
 tags: [flyer]
@@ -45,24 +48,25 @@ tags: [flyer]
     centerElement: true
 - tapOn: "Flyer"
 - extendedWaitUntil:
-    visible: "Generar el flyer"
+    visible: "\\s*Generar\\s*"
     timeout: 15000
 
-# Las cuatro versiones con el redactor falso; la v1 queda abierta y en uso.
-- tapOn: "\\s*Generar cuatro versiones\\s*"
+# Las cuatro versiones con el redactor falso, desde la tira; la v1 queda abierta y en uso.
+- tapOn: "\\s*Generar\\s*"
+- tapOn: "\\s*Generar las cuatro\\s*"
 - extendedWaitUntil:
-    visible: "Las de esta generación"
+    visible:
+      id: "t-version"
+      text: "\\s*v1 · El espejo · editorial\\s*"
     timeout: 60000
 
-# El chat va bajo la versión abierta.
-- scrollUntilVisible:
-    element: "Pedir cambios al agente"
-    direction: DOWN
-    centerElement: true
+# El chat va en su pestaña, sobre la versión abierta.
+- tapOn: "Chat"
+- assertVisible: "Pedir cambios al agente"
 - assertVisible: "(?s)\\s*Sobre la v1 · El espejo.*"
 - assertVisible: "Todavía no hay mensajes."
 
-# Un cambio: nace la v5, la pantalla la abre (sube a su título) y reemplaza a la v1 en uso.
+# Un cambio: nace la v5, el lienzo la abre (el foco va a su título) y reemplaza a la v1 en uso.
 - tapOn: "Lo que quieres cambiar"
 - inputText: Haz el titular más corto
 - tapOn: "\\s*Pedir el cambio\\s*"
@@ -71,7 +75,8 @@ tags: [flyer]
     timeout: 20000
 - assertVisible:
     id: "t-version"
-    text: "\\s*v5 · El espejo\\s*"
+    text: "\\s*v5 · El espejo · editorial\\s*"
+- assertVisible: "\\s*v5 · El espejo\\s*"
 - takeScreenshot: 08-cambio
 - scrollUntilVisible:
     element: "\\s*Cambié el titular, como pediste\\.\\s*"
@@ -95,13 +100,8 @@ tags: [flyer]
 - assertNotVisible: ".*El agente no respondió.*"
 - takeScreenshot: 08-no-se-puede
 
-# Volver a entrar: la conversación quedó guardada, y la v5 es la que está en uso.
-# La página es larga (miniaturas, versión, chat, historial): se sube rápido y con margen.
-- scrollUntilVisible:
-    element: "‹"
-    direction: UP
-    speed: 90
-    timeout: 60000
+# Volver a entrar: la conversación quedó guardada, y la v5 es la que está en uso. La página ya no se
+# desplaza: «‹» está a la vista. La pestaña Chat se recuerda en la sesión.
 - tapOn:
     text: "‹"
 - extendedWaitUntil:
@@ -114,12 +114,11 @@ tags: [flyer]
     centerElement: true
 - tapOn: "Flyer"
 - extendedWaitUntil:
-    visible: "Generar el flyer"
+    visible:
+      id: "t-version"
+      text: "\\s*v5 · El espejo · editorial\\s*"
     timeout: 15000
-- scrollUntilVisible:
-    element: "Pedir cambios al agente"
-    direction: DOWN
-    centerElement: true
+- tapOn: "Chat"
 - assertVisible: "(?s)\\s*Sobre la v5 · El espejo.*"
 - scrollUntilVisible:
     element: "Haz el titular más corto"

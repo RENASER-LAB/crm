@@ -231,7 +231,7 @@ la página.
     `[(formato)]`), y la salida es `descargar`.
   - `barra-flyer.spec.ts`, 10 pruebas. Consola: 852 en verde; `ng build` y prettier limpios. Todavía
     no se monta en la pantalla: eso es T011, y se ve en la revisión de T013.
-- [ ] T006 [P] [US1] **`UI/tira-versiones.ts`** con `UI/tira-versiones.spec.ts`. Junta
+- [X] T006 [P] [US1] **`UI/tira-versiones.ts`** con `UI/tira-versiones.spec.ts`. Junta
   `miniaturas-flyer.ts` y `historial-flyer.ts` (FR-103 y FR-106):
   - **Las miniaturas**: todas las versiones de la más nueva a la más vieja, cada una compuesta en el
     formato elegido con `componerVersion`. Cada una lleva su número, su ángulo, su diseño (con
@@ -246,7 +246,16 @@ la página.
     campaña archivada sin «Generar».
 
   Lo que sirva de `miniaturas-flyer.spec.ts` y `historial-flyer.spec.ts` se pasa aquí.
-- [ ] T007 [P] [US1] **`UI/lienzo-flyer.ts`** con `UI/lienzo-flyer.spec.ts`. Es el centro (FR-101,
+
+  **Hecho el 12/10** (agente, revisado). `tira-versiones.ts`, 14 pruebas. No llama a la API: entradas
+  `vista`, `completas`, `formato`, `foto`, `fondo`, `abierta`, `generando`, `aviso` y `faltaron`; salidas
+  `abrir`, `generar` (ya confirmado dentro de la tira), `reintentar` y `escribir`. «Generar» queda fuera
+  de la zona que se desplaza, a la derecha; «Reintentar» no pide confirmación, como hoy. Pasados los
+  casos de composición, ids únicos y marcas de los specs viejos; poner en uso y valorar van al lienzo.
+  **Decisión del dueño (12/10):** el resumen de cada versión trae su `contenido` (cambio aditivo en
+  `ConsultaFlyer.VersionResumen` y en el contrato, con su aserción en `FlyerAdminIT`), para pintar la
+  miniatura de todas sin una petición por versión.
+- [X] T007 [P] [US1] **`UI/lienzo-flyer.ts`** con `UI/lienzo-flyer.spec.ts`. Es el centro (FR-101,
   FR-104 y FR-105):
   - **El SVG**: `[innerHTML]` del SVG ya saneado, como `panel-flyer.ts:404-411`. Su tamaño se ajusta
     al alto y al ancho disponibles, y la historia cabe entera.
@@ -259,7 +268,13 @@ la página.
   - **Avisos**: «datos cambiados» (FR-028 de la 003) y «programa largo».
   - **Pruebas**: el SVG, la barra, los hallazgos, que «Poner en uso» se desactive con hallazgos o
     con «no sirve», y la campaña archivada.
-- [ ] T008 [P] [US2] **`UI/pestanas-flyer.ts`** con `UI/pestanas-flyer.spec.ts`. Son las pestañas
+
+  **Hecho el 12/10** (agente, revisado). `lienzo-flyer.ts`, 17 pruebas. Recibe el SVG ya saneado del
+  panel; emite `ponerEnUso`, `valorar`, `corregir` y `cambio` (el panel llama al servicio, R8); `enfocar()`
+  sustituye a `#tituloVersion`. «Poner en uso» no aparece si ya está en uso o la campaña está archivada;
+  «Corregir a mano» solo con hallazgos abiertos. Conserva los avisos de hoy: datos cambiados, campaña
+  pasada, programa largo, sin caso y titular que sobra.
+- [X] T008 [P] [US2] **`UI/pestanas-flyer.ts`** con `UI/pestanas-flyer.spec.ts`. Son las pestañas
   Diseños, Texto, Foto, Datos y Chat, con `@angular/aria` (ya instalado, 22.1.8):
   - una sola pestaña abierta a la vez y el contenido proyectado (`ng-content` con `select`);
   - flechas, Inicio y Fin entre pestañas;
@@ -267,7 +282,13 @@ la página.
   - entrada `abrir` para que otra pieza la cambie: por ejemplo, «Corregir a mano» abre Texto;
   - por dentro, cada panel se desplaza solo (FR-102);
   - **pruebas**: el cambio con ratón y con teclado, abrir desde fuera, y los roles y `aria-selected`.
-- [ ] T009 [US2] **`UI/disenos-flyer.ts`** con `UI/disenos-flyer.spec.ts`. Es la pestaña Diseños
+
+  **Hecho el 12/10** (agente, revisado). `pestanas-flyer.ts`, 12 pruebas, sobre `@angular/aria/tabs`.
+  Contenido proyectado con el atributo estático `pestana="…"`; `[(abierta)]` para abrir desde fuera.
+  Las flechas cambian de pestaña al moverse (abrir una no pide nada al servidor). La elegida se recuerda
+  en `sessionStorage` (`crm.flyer.pestana`, con try/catch), la misma para todas las campañas. Cada panel
+  se pinta la primera vez y se conserva oculto, para no perder lo escrito.
+- [X] T009 [US2] **`UI/disenos-flyer.ts`** con `UI/disenos-flyer.spec.ts`. Es la pestaña Diseños
   (FR-108):
   - las cuatro miniaturas con el texto de la versión abierta, compuestas en el formato elegido, con
     la suya marcada;
@@ -280,13 +301,23 @@ la página.
     reintentar, el 422 si es el mismo diseño y la campaña archivada.
 
   Depende de T003.
-- [ ] T010 [US2] **La pestaña Texto en `UI/editor-contenido.ts`**:
+
+  **Hecho el 12/10** (agente, revisado). `disenos-flyer.ts`, 7 pruebas, y `FlyerService.otroDiseno(...)`
+  con su prueba. El diseño que ya tiene la versión no se puede elegir (no se manda nada); el 422 se trata
+  igual si llega. Repite el `idPeticion` al reintentar el mismo diseño. Que la nueva pasó a estar en uso
+  se deduce con la regla de R7, porque la respuesta solo trae la versión.
+- [X] T010 [US2] **La pestaña Texto en `UI/editor-contenido.ts`**:
   - quitar su vista previa propia: emite `borrador` y el lienzo lo pinta (FR-107);
   - el guardado manda el `actor` de Ajustes (T004);
   - actualizar `UI/editor-contenido.spec.ts`, sin perder los casos de límites y contadores.
 
   Depende de T004.
-- [ ] T011 [US1] [US2] **Cambiar la plantilla de `UI/panel-flyer.ts` a la rejilla**, en una sola
+
+  **Hecho el 12/10** (agente, revisado). El editor nunca tuvo vista previa propia: la tenía el panel al
+  lado. Su salida pasa a llamarse `borrador` (sale al abrir y en cada cambio) y el guardado manda el
+  `actor` de Ajustes. 12 pruebas, sin perder límites ni contadores. En el panel solo cambió el nombre
+  del evento; su vista previa la quita T011.
+- [X] T011 [US1] [US2] **Cambiar la plantilla de `UI/panel-flyer.ts` a la rejilla**, en una sola
   tarea (research R8):
   - **La rejilla**: barra arriba (T005), pestañas a la izquierda (T008) con Diseños (T009), Texto
     (T010), Foto (`foto-flyer.ts` y `fondo-flyer.ts`), Datos (`ajustes-flyer.ts`) y Chat
@@ -306,7 +337,29 @@ la página.
     chat pasa a la pestaña Chat, ya no hace falta desplazar la página, y cambian `t-version` y
     «Las de esta generación». Correrlos en el puerto 4300.
   - Al terminar, `npx ng test --watch=false` en verde y `npx prettier --check` limpio.
-- [ ] T012 [US1] **Accesibilidad de la pantalla nueva**:
+
+  **Hecho el 12/10** (agente, revisado y ajustado en el navegador).
+  - Rejilla desde 1024 px: barra arriba, pestañas a la izquierda (`minmax(20rem, 24rem)`), lienzo al
+    centro y tira abajo; alto `100dvh` menos la cabecera. Por debajo de 1024 px se apila: barra, lienzo,
+    tira y pestañas.
+  - `panel-flyer.ts` conserva su estado; añade `valorar(...)`, `trasDiseno(...)` y el aviso propio de
+    la versión (el error de «Poner en uso» ya no se mezcla con el de «Generar»). Qué versión se abre: la
+    que está en uso; si no hay, la última; tras «Generar», la primera nueva.
+  - La vista previa junto al editor se quitó: mientras se escribe, el lienzo pinta el borrador, la tira
+    queda `inert` y «Descargar» se desactiva con su motivo.
+  - Retirados `miniaturas-flyer.*` e `historial-flyer.*` tras pasar cada caso a la tira, al lienzo, al
+    panel o a `textos-flyer.spec.ts`.
+  - **Ajuste tras verlo en el navegador** (el flyer medía unos 60 px de alto en 1366 × 768): la cabecera
+    de la versión y los avisos van en una columna a la derecha del flyer; la barra queda en dos líneas
+    finas (nombre, archivada y costo; formato, «Descargar» y su motivo); cada versión de la tira es una
+    tarjeta horizontal; la `.fila` de la tira no se parte. Resultado en 1366 × 768: barra 81 px, flyer
+    375 px de alto, tira 134 px, y la página no se desplaza. En 1920 × 1080, el flyer mide 498 px: lo
+    limita el ancho máximo de 1200 px de `<main>` de la consola.
+  - Maestro 07 y 08 actualizados a la pantalla nueva (y su línea del README). **No se ejecutaron**: hace
+    falta el entorno de Maestro en el puerto 4300.
+  - Consola: 900 pruebas en verde (las de miniaturas e historial se fueron con sus piezas); `ng build` y
+    prettier limpios.
+- [X] T012 [US1] **Accesibilidad de la pantalla nueva**:
   - letra base de 16 px y mínima de 14;
   - controles de 44 px con el dedo y de 40 con el ratón;
   - contraste del texto secundario de 7:1;
@@ -314,6 +367,18 @@ la página.
   - por debajo de 1024 px se ve y se descarga.
 
   Se comprueba en el navegador con el backend `dev`, y se anota en esta tarea lo que se corrigió.
+
+  **Hecho el 12/10**, con el backend `dev` sobre la base local renumerada (Flyway valida las 22
+  migraciones; confirma A4) y la campaña «Prueba flyer (local)», 26 versiones, en 1366 × 768:
+  - en las cinco pestañas, ningún texto visible por debajo de 14 px y ningún control por debajo de
+    40 px (41 a 46 controles medidos por pestaña);
+  - orden de tabulación: volver, barra, pestañas, lienzo y tira;
+  - la página no se desplaza; tema claro y oscuro revisados;
+  - a 900 px se ve el flyer y se descarga.
+  **Corregido:** la columna de avisos del lienzo se desbordaba y cortaba el texto de los hallazgos; la
+  tira partía su fila y «Generar» quedaba cortado. **Visto y no corregido aquí:** por debajo de 1024 px
+  toda la consola se desplaza en horizontal porque la barra superior del armazón (spec 004) no se
+  encoge; pasa igual en Inicio, así que va como tarea aparte.
 - [ ] T013 [US1] **Revisión visual de la primera entrega**:
   - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080, con los 4 diseños y los 3 formatos;
   - comparar con la disposición de la entrevista: lienzo al centro, pestañas a la izquierda, formato
