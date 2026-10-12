@@ -71,7 +71,7 @@ hora 21.
 
 **Purpose**: el punto de partida.
 
-- [ ] T001 **Registrar las pruebas de partida** en la rama `005-editor-flyer`:
+- [X] T001 **Registrar las pruebas de partida** en la rama `005-editor-flyer`:
   - correr `DATABASE_URL='jdbc:postgresql://localhost:1/nada' ./mvnw -q verify`,
     `cd crm-ui && npx ng test --watch=false` y `cd agent-service && uv run pytest -q`;
   - contar solo los informes de esta ejecución;
@@ -79,6 +79,20 @@ hora 21.
     756 y 243.
 
   Si algo falla, se para y se avisa al dueño antes de seguir.
+
+  **Hecho el 12/10**, en `57bcbd6` (con `main` dentro: la 003 en producción y Redes sociales), con
+  `clean verify` y la base de desarrollo parada. Todo en verde:
+
+  | Suite | Pruebas | Saltadas | Fallos |
+  |---|---|---|---|
+  | Backend, unitarias (surefire, 93 informes) | 675 | 0 | 0 |
+  | Backend, integración (failsafe, 64 informes) | 389 | 38 | 0 |
+  | **Backend, total** | **1064** | **38** | **0** |
+  | Consola, Vitest (91 archivos) | 817 | 0 | 0 |
+  | Agente, pytest | 243 | 0 | 0 |
+
+  Las 38 saltadas son las `@PostgresDisponible`, como siempre con `DATABASE_URL` a `localhost:1`.
+  Frente al cierre de la 003, el backend sube 71 y la consola 61: son las de Redes sociales (006).
 
 ---
 
