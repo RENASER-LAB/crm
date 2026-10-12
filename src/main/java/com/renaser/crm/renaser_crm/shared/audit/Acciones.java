@@ -83,6 +83,11 @@ public final class Acciones {
     public static final String FLYER_CORREGIDO = "FLYER_CORREGIDO";
     /** Versión nueva con el mismo texto que otra, en otro diseño (specs/005, FR-108). */
     public static final String FLYER_DISENO = "FLYER_DISENO";
+    /**
+     * Un guardado de la maquetación de una versión en un formato que cambia algo, o su restablecimiento
+     * (specs/005, FR-126). La versión no cambia: es la misma fila de {@code flyer_maquetacion}.
+     */
+    public static final String FLYER_MAQUETACION = "FLYER_MAQUETACION";
     /** «Sirve» o «no sirve», con su motivo. */
     public static final String FLYER_VALORADO = "FLYER_VALORADO";
     public static final String FLYER_EN_USO = "FLYER_EN_USO";

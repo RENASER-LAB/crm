@@ -244,6 +244,65 @@ describe('FlyerService', () => {
     expect(req.body).toEqual({ idPeticion: id, versionId: V, formato: 'HISTORIA' });
   });
 
+  it('guardar la maquetación hace PUT por versión y formato con la revisión vista, el actor y su idPeticion (specs/005, T027)', async () => {
+    const URL = `${BASE}/versiones/${V}/maquetaciones/HISTORIA`;
+    const bloques = { titular: { x: 120, y: 100, escala: 1.1 } };
+    const uno = await responder(
+      flyer.guardarMaquetacion(C, V, 'HISTORIA', { revision: 0, bloques, fondo: null }, 'Ana'),
+      'PUT',
+      URL,
+      { formato: 'HISTORIA', bloques, fondo: null, revision: 1 },
+    );
+    expect(uno.req.body).toEqual({
+      idPeticion: expect.stringMatching(UUID),
+      revision: 0,
+      bloques,
+      fondo: null,
+      actor: 'Ana',
+    });
+    expect(uno.valor.revision).toBe(1);
+
+    const id = nuevaPeticion();
+    const reintento = await responder(
+      flyer.guardarMaquetacion(
+        C,
+        V,
+        'HISTORIA',
+        { revision: 1, bloques: {}, fondo: '#112233' },
+        null,
+        id,
+      ),
+      'PUT',
+      URL,
+      { formato: 'HISTORIA', bloques: {}, fondo: '#112233', revision: 2 },
+    );
+    expect(reintento.req.body).toEqual({
+      idPeticion: id,
+      revision: 1,
+      bloques: {},
+      fondo: '#112233',
+      actor: null,
+    });
+
+    const choque = flyer.guardarMaquetacion(
+      C,
+      V,
+      'CUADRADO',
+      { revision: 1, bloques, fondo: null },
+      null,
+    );
+    http
+      .expectOne({ method: 'PUT', url: `${BASE}/versiones/${V}/maquetaciones/CUADRADO` })
+      .flush(
+        {
+          title: 'La maquetación cambió',
+          actual: { formato: 'CUADRADO', bloques: {}, revision: 3 },
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+    await expect(choque).rejects.toMatchObject({ status: 409, error: { actual: { revision: 3 } } });
+  });
+
   it('un error llega tal cual, para que cada pantalla diga lo suyo', async () => {
     const promesa = flyer.generar(C);
     http

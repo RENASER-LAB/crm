@@ -11,6 +11,8 @@ import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MaquetacionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MaquetacionFlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIa;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIaRepository;
@@ -32,6 +34,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * Todo lo que la pantalla del flyer necesita para componer y avisar ({@code FlyerVista} de
@@ -66,11 +69,25 @@ public class ConsultaFlyer {
     public record DiaDeLaCampana(UUID id, String etiqueta, boolean terminado) {
     }
 
+    /**
+     * Desde specs/005 (T019) trae también sus maquetaciones, una por formato con fila, y los formatos
+     * cuya maquetación cambió después de su última descarga (FR-123, research R5).
+     */
     public record VersionVista(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
                                VersionFlyer.Diseno diseno, boolean desdeChat,
                                UUID versionBaseId, JsonNode contenido, String fotoIdeal, boolean sinCaso,
                                Integer titularSobra, VersionFlyer.Veredicto veredicto, String motivoValoracion,
-                               List<HallazgoVista> hallazgos, boolean bloqueada, BigDecimal costo, Instant creadoEn) {
+                               List<HallazgoVista> hallazgos, boolean bloqueada, BigDecimal costo, Instant creadoEn,
+                               List<MaquetacionVista> maquetaciones, List<MaquetacionFlyer.Formato> maquetacionCambiada) {
+    }
+
+    /**
+     * La maquetación de una versión en un formato ({@code Maquetacion} del contrato, specs/005): solo
+     * lo cambiado respecto del diseño, y la revisión que la consola devuelve al guardar (research R4).
+     * Sin fila, la del diseño: revisión 0, sin ajustes y sin quién.
+     */
+    public record MaquetacionVista(MaquetacionFlyer.Formato formato, JsonNode bloques, String fondo, int revision,
+                                   Instant actualizadoEn, String actualizadoPor) {
     }
 
     public record HallazgoVista(UUID id, Hallazgo.Tipo tipo, Hallazgo.Severidad severidad, String campo,
@@ -81,12 +98,14 @@ public class ConsultaFlyer {
     /**
      * Una fila del historial (T039), con lo que se valora y lo que costó. Desde specs/005 (T011) trae
      * también el contenido, para que la tira pinte la miniatura de cada versión sin pedirlas una a una
-     * (FR-103); sin los hallazgos, que solo trae {@link VersionVista}.
+     * (FR-103); sin los hallazgos, que solo trae {@link VersionVista}. Y sus maquetaciones (T019), para
+     * pintar cada miniatura con la suya.
      */
     public record VersionResumen(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
                                  VersionFlyer.Diseno diseno, boolean desdeChat, String titular, String titularAcento, VersionFlyer.Veredicto veredicto,
                                  String motivoValoracion, boolean bloqueada, boolean enUso, BigDecimal costo,
-                                 Instant creadoEn, JsonNode contenido) {
+                                 Instant creadoEn, JsonNode contenido, List<MaquetacionVista> maquetaciones,
+                                 List<MaquetacionFlyer.Formato> maquetacionCambiada) {
     }
 
     public record Foto(String tipo, Flyer.Foco foco, Integer bytes) {
@@ -103,6 +122,7 @@ public class ConsultaFlyer {
     private final FlyerRepository flyers;
     private final VersionFlyerRepository versiones;
     private final HallazgoFlyerRepository hallazgos;
+    private final MaquetacionFlyerRepository maquetaciones;
     private final UsoIaRepository usos;
     private final DatosDelFlyer datos;
     private final CampanasProperties propiedades;
@@ -111,13 +131,15 @@ public class ConsultaFlyer {
     private final Clock reloj;
 
     public ConsultaFlyer(CampanaRepository campanas, FlyerRepository flyers, VersionFlyerRepository versiones,
-                         HallazgoFlyerRepository hallazgos, UsoIaRepository usos, DatosDelFlyer datos,
+                         HallazgoFlyerRepository hallazgos, MaquetacionFlyerRepository maquetaciones,
+                         UsoIaRepository usos, DatosDelFlyer datos,
                          CampanasProperties propiedades, ObjectMapper json, GeneradorFondos fondos,
                          Clock reloj) {
         this.campanas = campanas;
         this.flyers = flyers;
         this.versiones = versiones;
         this.hallazgos = hallazgos;
+        this.maquetaciones = maquetaciones;
         this.usos = usos;
         this.datos = datos;
         this.propiedades = propiedades;
@@ -138,10 +160,13 @@ public class ConsultaFlyer {
         Map<UUID, List<HallazgoFlyer>> porVersion = todas.isEmpty() ? Map.of()
                 : hallazgos.findByVersionIdIn(todas.stream().map(VersionFlyer::getId).toList()).stream()
                         .collect(Collectors.groupingBy(HallazgoFlyer::getVersionId));
+        // Una sola consulta para las maquetaciones de todas las versiones (T019).
+        Map<UUID, List<MaquetacionFlyer>> maquetadas = maquetadas(todas.stream().map(VersionFlyer::getId).toList());
 
         VersionVista enUso = flyer == null || flyer.getVersionEnUsoId() == null ? null
                 : todas.stream().filter(v -> v.getId().equals(flyer.getVersionEnUsoId())).findFirst()
-                        .map(v -> vista(v, porVersion.getOrDefault(v.getId(), List.of())))
+                        .map(v -> vista(v, porVersion.getOrDefault(v.getId(), List.of()),
+                                maquetadas.getOrDefault(v.getId(), List.of())))
                         .orElse(null);
         Map<UUID, BigDecimal> costos = todas.isEmpty() ? Map.of()
                 : usos.costosPorVersion(campanaId).stream().collect(Collectors.toMap(
@@ -165,6 +190,7 @@ public class ConsultaFlyer {
                 d.faltan(),
                 enUso,
                 todas.stream().map(v -> resumen(v, porVersion.getOrDefault(v.getId(), List.of()),
+                        maquetadas.getOrDefault(v.getId(), List.of()),
                         enUso != null && v.getId().equals(enUso.id()), costos.get(v.getId()))).toList(),
                 flyer != null && flyer.tieneFoto()
                         ? new Foto(flyer.getFotoTipo(), flyer.getFotoFoco(), flyer.getFotoBytes()) : null,
@@ -204,10 +230,38 @@ public class ConsultaFlyer {
     public VersionVista version(UUID campanaId, UUID versionId) {
         VersionFlyer v = versiones.findByIdAndCampanaId(versionId, campanaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la versión " + versionId));
-        return vista(v, hallazgos.findByVersionIdOrderBySeveridadDescTipoAsc(versionId));
+        return vista(v, hallazgos.findByVersionIdOrderBySeveridadDescTipoAsc(versionId),
+                maquetadas(List.of(versionId)).getOrDefault(versionId, List.of()));
     }
 
-    private VersionVista vista(VersionFlyer v, List<HallazgoFlyer> suyos) {
+    /** La maquetación de una fila, tal como la ve la consola. */
+    public static MaquetacionVista maquetacion(MaquetacionFlyer m, ObjectMapper json) {
+        return new MaquetacionVista(m.getFormato(), json.readTree(m.getBloques()), m.getFondo(), m.getRevision(),
+                m.getActualizadoEn(), m.getActualizadoPor());
+    }
+
+    /** La de un formato sin fila: la del diseño, con la revisión 0 que la consola manda en su primer guardado. */
+    public static MaquetacionVista delDiseno(MaquetacionFlyer.Formato formato) {
+        return new MaquetacionVista(formato, JsonNodeFactory.instance.objectNode(), null, 0, null, null);
+    }
+
+    private Map<UUID, List<MaquetacionFlyer>> maquetadas(List<UUID> versionIds) {
+        return versionIds.isEmpty() ? Map.of()
+                : maquetaciones.findByVersionIdIn(versionIds).stream()
+                        .sorted(Comparator.comparing(MaquetacionFlyer::getFormato))
+                        .collect(Collectors.groupingBy(MaquetacionFlyer::getVersionId));
+    }
+
+    private List<MaquetacionVista> vistasDe(List<MaquetacionFlyer> suyas) {
+        return suyas.stream().map(m -> maquetacion(m, json)).toList();
+    }
+
+    /** Los formatos cuya maquetación cambió después de su última descarga (FR-123). */
+    private static List<MaquetacionFlyer.Formato> cambiadas(List<MaquetacionFlyer> suyas) {
+        return suyas.stream().filter(MaquetacionFlyer::cambiadaTrasDescargar).map(MaquetacionFlyer::getFormato).toList();
+    }
+
+    private VersionVista vista(VersionFlyer v, List<HallazgoFlyer> suyos, List<MaquetacionFlyer> suyas) {
         List<HallazgoFlyer> ordenados = suyos.stream()
                 .sorted(Comparator.comparing(HallazgoFlyer::getSeveridad).reversed()
                         .thenComparing(HallazgoFlyer::getTipo))
@@ -216,15 +270,17 @@ public class ConsultaFlyer {
                 v.isDesdeChat(), v.getVersionBaseId(),
                 contenido(v), v.getFotoIdeal(), v.isSinCaso(), v.getTitularSobra(), v.getVeredicto(),
                 v.getMotivoValoracion(), ordenados.stream().map(ConsultaFlyer::hallazgo).toList(),
-                ordenados.stream().anyMatch(HallazgoFlyer::bloquea), usos.costoDeVersion(v.getId()), v.getCreadoEn());
+                ordenados.stream().anyMatch(HallazgoFlyer::bloquea), usos.costoDeVersion(v.getId()), v.getCreadoEn(),
+                vistasDe(suyas), cambiadas(suyas));
     }
 
-    private VersionResumen resumen(VersionFlyer v, List<HallazgoFlyer> suyos, boolean enUso, BigDecimal costo) {
+    private VersionResumen resumen(VersionFlyer v, List<HallazgoFlyer> suyos, List<MaquetacionFlyer> suyas,
+                                   boolean enUso, BigDecimal costo) {
         JsonNode c = contenido(v);
         return new VersionResumen(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(), v.getDiseno(),
                 v.isDesdeChat(), c.path("titular").asString(""), c.path("titularAcento").asString(""), v.getVeredicto(),
                 v.getMotivoValoracion(), suyos.stream().anyMatch(HallazgoFlyer::bloquea), enUso, costo,
-                v.getCreadoEn(), c);
+                v.getCreadoEn(), c, vistasDe(suyas), cambiadas(suyas));
     }
 
     private JsonNode contenido(VersionFlyer v) {

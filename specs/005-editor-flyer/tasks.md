@@ -441,7 +441,7 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
 
 ### Backend
 
-- [ ] T014 [US3] **Migración `src/main/resources/db/migration/V24__flyer_maquetacion.sql`**, solo
+- [X] T014 [US3] **Migración `src/main/resources/db/migration/V24__flyer_maquetacion.sql`**, solo
   aditiva ([data-model.md](data-model.md)). Crea la tabla `crm.flyer_maquetacion`:
   - **Columnas**: `id uuid PK`, `campana_id uuid NOT NULL`, `version_id uuid NOT NULL`,
     `formato text NOT NULL`, `bloques text NOT NULL DEFAULT '{}'`, `fondo text NULL`,
@@ -461,7 +461,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
 
   **Aviso**: esta migración se aplica sola en el backend local en cuanto devtools reinicia. No se
   edita después de aplicarla en `dev`.
-- [ ] T015 [P] [US3] **`J/campanas/flyer/aplicacion/AjustesDeBloque.java`** con
+
+  **Hecho el 12/10** (agente, revisado). `V24__flyer_maquetacion.sql`, solo aditiva: `flyer_maquetacion` con FK compuesta a `flyer_version(campana_id, id)`, `UNIQUE (version_id, formato)`, CHECK de formato, revisión ≥ 0, descarga ≤ revisión y actor ≤ 60. `MigracionMaquetacionIT` (6). En `TABLAS` de `PruebaDeIntegracion`.
+- [X] T015 [P] [US3] **`J/campanas/flyer/aplicacion/AjustesDeBloque.java`** con
   `T/campanas/flyer/aplicacion/AjustesDeBloqueTest.java`. Valida y normaliza el JSON (research R1):
   - **Claves**: solo `antetitulo`, `titular`, `bajada`, `pregunta`, `etiquetas`, `puntos`, `boton`,
     `pie`, `nota`, `datos`, `marca`, `ponente`, `programa`, `tarjeta` y `foto`.
@@ -480,7 +482,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   - **Límite**: el JSON tiene como máximo 16 KB.
   - **Errores**: `ContenidoFlyer.Invalido` con `fallas` por campo, que da 422.
   - **Pruebas**: cada regla con su caso límite.
-- [ ] T016 [US3] **Entidad `J/campanas/flyer/dominio/MaquetacionFlyer.java`** y
+
+  **Hecho el 12/10** (agente, revisado). `AjustesDeBloque`: valida los 15 ids y los 7 campos con sus límites y devuelve todas las fallas a la vez (422); normaliza y calcula la huella sha256; `cambiados(...)` da el detalle de la auditoría. `letra` en la foto también da 422. `AjustesDeBloqueTest` (14).
+- [X] T016 [US3] **Entidad `J/campanas/flyer/dominio/MaquetacionFlyer.java`** y
   `MaquetacionFlyerRepository.java`, sobre `EntidadBase`, con su id UUIDv7:
   - `@Version` sobre `revision`;
   - `findByVersionIdAndFormato` y `findByVersionIdIn` (para las vistas);
@@ -489,7 +493,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     actualiza, que `revision` sube, y que `flyer_version` sigue sin poder cambiarse.
 
   Depende de T014.
-- [ ] T017 [US3] **Servicio `J/campanas/flyer/aplicacion/MaquetacionesFlyer.java`**: `guardar(campanaId,
+
+  **Hecho el 12/10** (agente, revisado). `MaquetacionFlyer` con `@Version` en `revision`; las marcas de descarga no suben la revisión (`@OptimisticLock(excluded = true)`). `EntidadesFlyerIT` +2.
+- [X] T017 [US3] **Servicio `J/campanas/flyer/aplicacion/MaquetacionesFlyer.java`**: `guardar(campanaId,
   versionId, formato, idPeticion, revisionVista, bloques, fondo, actor)` (research R4).
   1. Si el `idPeticion` ya está en `auditoria.clave` de `FLYER_MAQUETACION`, devuelve la actual sin
      guardar, como en `DescargasFlyer.java:86`.
@@ -512,7 +518,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
      copia no nace la versión.
 
   Todo va en `TransactionTemplate`, como `CorreccionFlyer`. Depende de T015 y T016.
-- [ ] T018 [US3] **Ruta `PUT /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/maquetaciones/{formato}`**
+
+  **Hecho el 12/10** (agente, revisado). `MaquetacionesFlyer.guardar` en el orden 404 → idempotencia → 409 archivada → validar → revisión → misma huella → guardar y auditar. **El primer guardado deja la fila en revisión 1** (la 0 es la fila vacía que crea una descarga). La carrera de `@Version`, el duplicado del UNIQUE (U1) y el timeout de bloqueo dan `MaquetacionCambiada`. `copiarDeBase` dentro de la transacción de `CorreccionFlyer.crear` (solo con base; no en `otroDiseno`) y de `ChatFlyer.guardar` (C1), con «maquetación copiada de vN» en su auditoría. `CorreccionFlyerIT` +4, `ChatFlyerIT` +2.
+- [X] T018 [US3] **Ruta `PUT /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/maquetaciones/{formato}`**
   en `FlyerAdminController.java`:
   - el cuerpo es `{idPeticion, revision, bloques, fondo, actor}` y la respuesta, 200 con
     `Maquetacion`;
@@ -533,7 +541,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     - que un formato no toca los otros.
 
   Depende de T017.
-- [ ] T019 [US3] **Las vistas y la descarga** (FR-123, research R5):
+
+  **Hecho el 12/10** (agente, revisado). La ruta PUT con su 409 problem+json y `actual` en `ManejadorCampanas`. Contrato fusionado y cliente regenerado, sin lo de Redes. `FlyerMaquetacionIT` (11), con el choque de dos primeros guardados concurrente de verdad; la ruta entra en la prueba de «archivada» de `FlyerAdminIT` (15 escrituras). Backend: 1115 pruebas (38 saltadas), 0 fallos.
+- [X] T019 [US3] **Las vistas y la descarga** (FR-123, research R5):
   - **Las vistas**: `J/campanas/flyer/aplicacion/ConsultaFlyer.java` añade `maquetaciones` (las filas
     de la versión) a `VersionFlyer` y a `VersionResumen`, con una sola consulta por flyer
     (`findByVersionIdIn`). También añade `maquetacionCambiada`: los formatos con
@@ -545,9 +555,10 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     guardado posterior hace aparecer el formato en `maquetacionCambiada`) y `FlyerAdminIT.java` (los
     campos en `GET …/flyer` y en `GET …/versiones/{id}`).
 
+  **Hecho el 12/10** (agente, revisado). `maquetaciones` y `maquetacionCambiada` en `VersionFlyer` y `VersionResumen`, con una sola consulta por flyer; la descarga crea la fila si falta y la marca. `DescargasFlyerIT` +3, `FlyerAdminIT` +1.
 ### Consola: la plantilla (en paralelo con el backend)
 
-- [ ] T020 [P] [US3] **`UI/maquetacion.ts`** con `UI/maquetacion.spec.ts`:
+- [X] T020 [P] [US3] **`UI/maquetacion.ts`** con `UI/maquetacion.spec.ts`:
   - **Tipos**: `IdBloque` (los 15 de research R1), `AjusteBloque`, `MaquetacionFormato`
     (`{bloques, fondo}`), `Caja` (`{x, y, ancho, alto}`) y `BloquePintado` (`{id, inicial: Caja,
     final: Caja, cortado: boolean}`).
@@ -558,7 +569,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     si el bloque no está movido.
   - **`cajaFinal(inicial, ajuste)`** y **`normalizar(maq)`**, que normaliza igual que el servidor.
   - **Pruebas**: cada función, con los casos límite de escala y de la foto.
-- [ ] T021 [US3] **La plantilla editorial acepta la maquetación** (research R2), en `UI/plantilla.ts` y
+
+  **Hecho el 12/10** (agente, revisado). `maquetacion.ts`: tipos, `LETRAS`, `PAPELES`, `LIMITES`, `estiloDe`, `fondoDe`, `transformDe`, `cajaFinal`, `normalizar` (acota para no mandar nunca algo que daría 422), `maquetacionDelFormato` y `Maquetador`. 30 pruebas.
+- [X] T021 [US3] **La plantilla editorial acepta la maquetación** (research R2), en `UI/plantilla.ts` y
   `UI/svg-flyer.ts`:
   - **Una función nueva**, `armarFlyerConBloques(c, marca, foto, foco, formato, diseno, maq)`, que
     devuelve `{svg, bloques: BloquePintado[], quitados: IdBloque[]}`.
@@ -580,17 +593,25 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     bloque conserva su sitio y su tamaño. `UI/plantilla-congelada.spec.ts` (T002) sigue en verde.
 
   Depende de T002 y T020.
-- [ ] T022 [P] [US3] **Lo mismo en `UI/diseno-dorado.ts`**: sus bloques son `marca`, `etiquetas`,
+
+  **Hecho el 12/10** (agente, revisado). `armarFlyerConBloques(...)` → `{svg, bloques, quitados}`; `BloquePintado` lleva también `colores` y `talla` (para el contraste y los 72 px de T026). `armarFlyer` no cambia. La cabecera pequeña del editorial va con el antetítulo; `marca` es la firma del cierre.
+- [X] T022 [P] [US3] **Lo mismo en `UI/diseno-dorado.ts`**: sus bloques son `marca`, `etiquetas`,
   `titular`, `bajada`, `tarjeta`, `ponente`, `boton` y `nota`. Los iconos siguen siendo
   `<g transform>` dentro de la tarjeta, y el oro con degradado pasa a liso si se cambia su color. Se
   amplía `UI/maquetacion-plantilla.spec.ts`. Depende de T021.
-- [ ] T023 [P] [US3] **Lo mismo en `UI/diseno-claro.ts`**: sus bloques son `marca`, `titular`,
+
+  **Hecho el 12/10** (agente, revisado). También declara `foto`.
+- [X] T023 [P] [US3] **Lo mismo en `UI/diseno-claro.ts`**: sus bloques son `marca`, `titular`,
   `pregunta`, `programa`, `bajada`, `datos` y `boton`. Se amplía `UI/maquetacion-plantilla.spec.ts`.
   Depende de T021.
-- [ ] T024 [P] [US3] **Lo mismo en `UI/diseno-retrato.ts`**: sus bloques son `foto`, `marca`,
+
+  **Hecho el 12/10** (agente, revisado). También declara `foto`; los bloques del flujo se llaman por lo que pintan.
+- [X] T024 [P] [US3] **Lo mismo en `UI/diseno-retrato.ts`**: sus bloques son `foto`, `marca`,
   `titular`, `bajada`, `programa`, `datos` y `boton`. Sin foto, la columna no se pinta y su
   maquetación se conserva. Se amplía `UI/maquetacion-plantilla.spec.ts`. Depende de T021.
-- [ ] T025 [US3] **Comprobar que la plantilla de la 003 no cambió**:
+
+  **Hecho el 12/10** (agente, revisado). `programa` es la tarjeta, con el punto dentro.
+- [X] T025 [US3] **Comprobar que la plantilla de la 003 no cambió**:
   - `git diff origin/003-flyers-de-campana -- crm-ui/src/app/features/campanas/flyer/plantilla.spec.ts`
     no muestra cambios de aserciones; como mucho, el ayudante `sinSufijos` movido en T002;
   - `UI/plantilla-congelada.spec.ts` y todo `npx ng test --watch=false` pasan en verde;
@@ -600,7 +621,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     lienzo con maquetación, y que las letras cambiadas se incrustan.
 
   Si algo cambió, se para y se corrige antes de seguir.
-- [ ] T026 [P] [US3] **`UI/avisos-maquetacion.ts`** con `UI/avisos-maquetacion.spec.ts`: la función
+
+  **Hecho el 12/10** (agente, revisado). Los 24 SVG congelados siguen idénticos (md5 antes y después; git no los ve cambiados) y `plantilla.spec.ts` no se tocó. `componerVersion(..., maquetacion?)` y `componerVersionConBloques(...)`. `exportar-png.spec.ts` +2. Consola: 1019 pruebas. `maquetacion-plantilla.spec.ts` (81).
+- [X] T026 [P] [US3] **`UI/avisos-maquetacion.ts`** con `UI/avisos-maquetacion.spec.ts`: la función
   pura `avisosDeMaquetacion(bloques, quitados, formato, fondo, estilos)` (research R6, FR-116). Da
   seis avisos, cada uno con el bloque al que afecta:
   - **fuera del lienzo**: la caja final no está entera en 0–1080 × 0–alto;
@@ -617,9 +640,11 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   del diseño, y el aviso de «el texto no cabe» cuando unos días o un ponente más largos ya no caben
   en un bloque movido (FR-119).
 
+  **Hecho el 12/10** (agente, revisado). `avisosDeMaquetacion(bloques, quitados, formato, fondo, {diseno, maq})` → `{tipo, bloque, otro?, texto, contraste?}`, más `TITULOS_AVISO`, `NOMBRES_BLOQUE` y `contrasteWcag` para T028. Textos sin jerga y en singular o plural. Sobre la foto solo avisa si la persona cambió algo (si no, avisaría con la maquetación del diseño); la foto a sangre no cuenta para «tapa», la columna del retrato sí. 87 pruebas; consola: 1123.
+
 ### Consola: editar y guardar
 
-- [ ] T027 [US3] **`UI/editor-maquetacion.ts`** con `UI/editor-maquetacion.spec.ts`. Es el estado con
+- [X] T027 [US3] **`UI/editor-maquetacion.ts`** con `UI/editor-maquetacion.spec.ts`. Es el estado con
   signals de la maquetación de la versión abierta (research R3 y R4):
   - **Por formato**: `MaquetacionFormato`, la revisión vista y el estado del guardado
     (`GUARDADO`, `GUARDANDO`, `SIN_GUARDAR` o `CONFLICTO`).
@@ -641,6 +666,8 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     guardado bueno (no pregunta) y con guardado fallido (pregunta), y la campaña archivada.
 
   Depende de T018 (el cliente generado) y de T020.
+
+  **Hecho el 12/10** (agente, revisado). `EditorMaquetacion` (`@Injectable()`, lo provee el panel): señales de estado, deshacer y rehacer (50), guardado a los 1,5 s (durante la espera el estado es «Guardando…»; «Sin guardar» solo si un intento falló), un solo guardado a la vez por versión y formato, reintento cada 5 s solo sin red o con 5xx, guarda también al ocultar la pestaña. 409 con `actual` → conflicto con «Cargar la suya» / «Quedarme con la mía»; 409 sin `actual` → archivada. `FlyerService.guardarMaquetacion(...)`. `canDeactivate` `guardarMaquetacionAlSalir` en `app.routes.ts`: primero guarda y solo pregunta si falla, con la pregunta dentro de la pantalla (sin `confirm()`). Una versión sin fila da `{bloques: {}, fondo: null}`, así el SVG lleva los `<g data-bloque>`. 16 pruebas + 1 del servicio; consola: 1123.
 - [ ] T028 [US3] **La capa de edición en `UI/lienzo-flyer.ts`** (research R3, FR-110, FR-111 y FR-114):
   - **La capa**: un segundo `<svg>` con el mismo `viewBox`, encima del flyer y solo a partir de
     1024 px (`matchMedia('(min-width: 64rem)')`). Lleva un rectángulo por bloque que se puede

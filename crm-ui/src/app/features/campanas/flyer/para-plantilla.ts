@@ -1,7 +1,9 @@
 import type { Contenido, Diseno, FilaDato, FlyerVista } from '../../../core/api/models';
 import { focoDePlantilla } from './descarga';
+import type { FlyerConBloques, MaquetacionFormato } from './maquetacion';
 import {
   armarFlyer,
+  armarFlyerConBloques,
   type ContenidoFlyer,
   type DisenoFlyer,
   type FormatoFlyer,
@@ -58,6 +60,9 @@ export function disenoParaPlantilla(diseno: Diseno | null | undefined): DisenoFl
 /**
  * Una versión compuesta en su diseño, con la foto de la campaña o, si no hay, su fondo (FR-021). La
  * usan la vista grande y las miniaturas (T060): no llama a nadie.
+ *
+ * Con `maquetacion` (specs/005, T025), la compone con la de ese formato, como el lienzo y el PNG; sin
+ * ella, sigue siendo `armarFlyer`, el SVG de la 003.
  */
 export function componerVersion(
   vista: FlyerVista,
@@ -65,8 +70,41 @@ export function componerVersion(
   imagen: { foto: string | null; fondo: string | null },
   formato: FormatoFlyer,
   diseno: Diseno | null | undefined,
+  maquetacion?: MaquetacionFormato | null,
 ): string {
-  return armarFlyer(
+  if (maquetacion) {
+    return componerVersionConBloques(vista, contenido, imagen, formato, diseno, maquetacion).svg;
+  }
+  return armarFlyer(...argumentos(vista, contenido, imagen, formato, diseno));
+}
+
+/**
+ * Lo mismo que `componerVersion` con la maquetación del formato, y además los bloques pintados: sus
+ * cajas, si se cortó su texto y los que el diseño quitó (specs/005, research R2). Es lo que necesitan
+ * la capa de edición del lienzo y los avisos (T026, T028).
+ */
+export function componerVersionConBloques(
+  vista: FlyerVista,
+  contenido: Contenido,
+  imagen: { foto: string | null; fondo: string | null },
+  formato: FormatoFlyer,
+  diseno: Diseno | null | undefined,
+  maquetacion: MaquetacionFormato,
+): FlyerConBloques {
+  return armarFlyerConBloques(
+    ...argumentos(vista, contenido, imagen, formato, diseno),
+    maquetacion,
+  );
+}
+
+function argumentos(
+  vista: FlyerVista,
+  contenido: Contenido,
+  imagen: { foto: string | null; fondo: string | null },
+  formato: FormatoFlyer,
+  diseno: Diseno | null | undefined,
+) {
+  return [
     contenidoParaPlantilla(contenido, vista.datos),
     marcaParaPlantilla(vista),
     // La foto real siempre manda sobre el fondo sintético (FR-021).
@@ -74,5 +112,5 @@ export function componerVersion(
     vista.foto ? focoDePlantilla(vista.foto.foco) : 'centro',
     formato,
     disenoParaPlantilla(diseno),
-  );
+  ] as const;
 }

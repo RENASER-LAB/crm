@@ -9,9 +9,11 @@ import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescarteHallazgoFly
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FondoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FotoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneracionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.MaquetacionesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.VersionesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MaquetacionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
 import java.io.IOException;
@@ -34,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.databind.JsonNode;
 
 /**
  * El flyer de una campaña ({@code contracts/flyers-api.yaml}, specs/003). Detrás de la clave del
@@ -99,6 +102,14 @@ public class FlyerAdminController {
     }
 
     /**
+     * La maquetación de un formato (specs/005, R4): solo lo cambiado respecto del diseño.
+     * {@code revision}: la que vio la consola, 0 si aún no hay fila. {@code bloques} {@code {}} y
+     * {@code fondo} nulo la restablecen. {@code actor}: el nombre de Ajustes; sin él, «consola».
+     */
+    public record GuardarMaquetacion(UUID idPeticion, Integer revision, JsonNode bloques, String fondo, String actor) {
+    }
+
+    /**
      * Un mensaje del chat sobre la versión que se ve (T065). {@code idPeticion}: uno por envío;
      * repetirlo devuelve lo guardado. {@code actor}: el nombre de Ajustes; sin él, «consola».
      */
@@ -120,11 +131,12 @@ public class FlyerAdminController {
     private final CorreccionFlyer correccion;
     private final FondoFlyer fondos;
     private final ChatFlyer chat;
+    private final MaquetacionesFlyer maquetaciones;
 
     public FlyerAdminController(ConsultaFlyer consulta, GeneracionFlyer generacion, DescarteHallazgoFlyer descarte,
                                 FotoFlyer fotos, AjustesFlyer ajustes, DescargasFlyer descargas,
                                 VersionesFlyer versiones, CorreccionFlyer correccion, FondoFlyer fondos,
-                                ChatFlyer chat) {
+                                ChatFlyer chat, MaquetacionesFlyer maquetaciones) {
         this.consulta = consulta;
         this.generacion = generacion;
         this.descarte = descarte;
@@ -135,6 +147,7 @@ public class FlyerAdminController {
         this.correccion = correccion;
         this.fondos = fondos;
         this.chat = chat;
+        this.maquetaciones = maquetaciones;
     }
 
     /** Todo lo que la pantalla del flyer necesita para componer y avisar. 404 si la campaña no existe. */
@@ -180,6 +193,20 @@ public class FlyerAdminController {
                 peticion.actor());
         return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(consulta.version(campanaId, g.version().getId()));
+    }
+
+    /**
+     * Guardar la maquetación de una versión en un formato (specs/005, FR-110 a FR-115, FR-124, FR-126, R4),
+     * sobre la misma versión: 200 con la que queda, también si la petición se repitió o no cambió nada;
+     * 409 {@code application/problem+json} con {@code actual} si otra persona guardó desde que se abrió,
+     * y 409 sin ella si la campaña está archivada; 404 si la versión no es suya; 422 con {@code fallas}.
+     */
+    @PutMapping("/versiones/{versionId}/maquetaciones/{formato}")
+    public ConsultaFlyer.MaquetacionVista guardarMaquetacion(@PathVariable UUID campanaId, @PathVariable UUID versionId,
+                                                            @PathVariable MaquetacionFlyer.Formato formato,
+                                                            @RequestBody GuardarMaquetacion peticion) {
+        return maquetaciones.guardar(campanaId, versionId, formato, peticion.idPeticion(), peticion.revision(),
+                peticion.bloques(), peticion.fondo(), peticion.actor());
     }
 
     /** La conversación del chat con el agente, la más antigua primero (FR-042). 404 si la campaña no existe. */

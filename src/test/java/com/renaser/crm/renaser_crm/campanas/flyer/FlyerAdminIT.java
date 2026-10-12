@@ -575,7 +575,7 @@ class FlyerAdminIT extends PruebaDeIntegracion {
     // ---- T045: campaña archivada (FR-035)
 
     @Test
-    @DisplayName("archivada: las 13 rutas de escritura dan 409; leer, ver la foto y registrar una descarga siguen funcionando")
+    @DisplayName("archivada: las 15 rutas de escritura dan 409; leer, ver la foto y registrar una descarga siguen funcionando")
     void archivadaEnTodasLasRutas() throws Exception {
         VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
                 CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
@@ -613,8 +613,10 @@ class FlyerAdminIT extends PruebaDeIntegracion {
                 post(url(campana) + "/chat").contentType(json).content("{\"idPeticion\":\"" + UUID.randomUUID()
                         + "\",\"versionId\":\"" + v1.getId() + "\",\"mensaje\":\"Más corto\"}"),
                 post(url(campana) + "/versiones/" + v1.getId() + "/diseno").contentType(json)
-                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"diseno\":\"CLARO\"}"));
-        org.assertj.core.api.Assertions.assertThat(escrituras).hasSize(14);
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"diseno\":\"CLARO\"}"),
+                put(url(campana) + "/versiones/" + v1.getId() + "/maquetaciones/HISTORIA").contentType(json)
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"revision\":0,\"bloques\":{\"titular\":{\"x\":1}}}"));
+        org.assertj.core.api.Assertions.assertThat(escrituras).hasSize(15);
         for (var escritura : escrituras) {
             var r = mvc.perform(escritura).andReturn();
             org.assertj.core.api.Assertions.assertThat(r.getResponse().getStatus())
@@ -744,5 +746,67 @@ class FlyerAdminIT extends PruebaDeIntegracion {
         mvc.perform(put(url(campana) + "/ponente").contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Ana Torres\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.datosCambiados").value(true));
+    }
+
+    // ---- specs/005, T019: las maquetaciones en las vistas
+
+    @Test
+    @DisplayName("GET …/flyer y GET …/versiones/{id} traen las maquetaciones de cada versión y las cambiadas después de descargar")
+    void maquetacionesEnLasVistas() throws Exception {
+        VersionFlyer v1 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 1, VersionFlyer.Angulo.ESPEJO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        VersionFlyer v2 = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, 2, VersionFlyer.Angulo.CASO,
+                CONTENIDO, null, false, null, UUID.randomUUID(), ahora));
+        mvc.perform(put(url(campana) + "/en-uso").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"versionId\":\"" + v1.getId() + "\"}")).andExpect(status().isOk());
+        String maquetacion = url(campana) + "/versiones/" + v1.getId() + "/maquetaciones/";
+        mvc.perform(put(maquetacion + "HISTORIA").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"revision\":0,"
+                                + "\"bloques\":{\"titular\":{\"x\":96}},\"fondo\":\"#14110D\",\"actor\":\"Andy\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(put(maquetacion + "VERTICAL").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"revision\":0,\"bloques\":{\"boton\":{\"escala\":1.2}}}"))
+                .andExpect(status().isOk());
+        mvc.perform(post(url(campana) + "/descargas").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"versionId\":\"" + v1.getId() + "\",\"formato\":\"HISTORIA\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(put(maquetacion + "HISTORIA").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"idPeticion\":\"" + UUID.randomUUID() + "\",\"revision\":1,\"bloques\":{\"titular\":{\"x\":120}}}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.revision").value(2));
+
+        mvc.perform(get(url(campana)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.versionEnUso.maquetaciones.length()").value(2))
+                .andExpect(jsonPath("$.versionEnUso.maquetaciones[0].formato").value("VERTICAL"))
+                .andExpect(jsonPath("$.versionEnUso.maquetaciones[1].formato").value("HISTORIA"))
+                .andExpect(jsonPath("$.versionEnUso.maquetacionCambiada.length()").value(1))
+                .andExpect(jsonPath("$.versionEnUso.maquetacionCambiada[0]").value("HISTORIA"))
+                // La tira: v2 primero, sin maquetación; v1 con las suyas.
+                .andExpect(jsonPath("$.versiones[0].id").value(v2.getId().toString()))
+                .andExpect(jsonPath("$.versiones[0].maquetaciones.length()").value(0))
+                .andExpect(jsonPath("$.versiones[0].maquetacionCambiada.length()").value(0))
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[0].formato").value("VERTICAL"))
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[0].bloques.boton.escala").value(1.2))
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[0].revision").value(1))
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[0].actualizadoPor").value("consola"))
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[0].fondo").doesNotExist())
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[1].formato").value("HISTORIA"))
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[1].bloques.titular.x").value(120))
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[1].fondo").doesNotExist())
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[1].revision").value(2))
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[1].actualizadoPor").value("consola"))
+                .andExpect(jsonPath("$.versiones[1].maquetaciones[1].actualizadoEn").exists())
+                .andExpect(jsonPath("$.versiones[1].maquetacionCambiada[0]").value("HISTORIA"));
+
+        mvc.perform(get(url(campana) + "/versiones/" + v1.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maquetaciones.length()").value(2))
+                .andExpect(jsonPath("$.maquetaciones[1].bloques.titular.x").value(120))
+                .andExpect(jsonPath("$.maquetacionCambiada[0]").value("HISTORIA"));
+        mvc.perform(get(url(campana) + "/versiones/" + v2.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maquetaciones.length()").value(0))
+                .andExpect(jsonPath("$.maquetacionCambiada.length()").value(0));
     }
 }

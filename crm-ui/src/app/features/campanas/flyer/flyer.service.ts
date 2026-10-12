@@ -20,15 +20,18 @@ import { apiAdminCampanasCampanaIdFlyerChatPost } from '../../../core/api/fn/ope
 import { apiAdminCampanasCampanaIdFlyerVersionesManualPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdDisenoPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-diseno-post';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-get';
+import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdMaquetacionesFormatoPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-maquetaciones-formato-put';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdValoracionPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-valoracion-put';
 import type {
   Angulo,
+  BloquesMaquetacion,
   Contenido,
   Diseno,
   FlyerVista,
   Foco,
   Formato,
   Generacion,
+  Maquetacion,
   MensajeFlyer,
   Modalidad,
   RespuestaChat,
@@ -125,6 +128,41 @@ export class FlyerService {
       versionId,
       body: { idPeticion, diseno, actor },
     });
+  }
+
+  /**
+   * Guarda la maquetación de una versión en un formato (specs/005, R4, FR-113, FR-126): solo lo
+   * cambiado respecto del diseño, sobre la misma versión y sin IA. `revision` es la que la consola
+   * vio (0 si el formato aún no tiene fila). Responde 200 con la vigente; con la misma huella no sube
+   * la revisión, y con un `idPeticion` repetido devuelve lo guardado sin volver a guardar. Un 409 con
+   * `actual` es que otra persona guardó antes (`MaquetacionCambiada`); sin `actual`, que la campaña
+   * está archivada. Un 422 trae `fallas`.
+   *
+   * @param actor el nombre de Ajustes; sin él, el servidor firma «consola»
+   */
+  guardarMaquetacion(
+    campanaId: string,
+    versionId: string,
+    formato: Formato,
+    maquetacion: { revision: number; bloques: BloquesMaquetacion; fondo: string | null },
+    actor: string | null,
+    idPeticion = nuevaPeticion(),
+  ): Promise<Maquetacion> {
+    return this.api.invoke(
+      apiAdminCampanasCampanaIdFlyerVersionesVersionIdMaquetacionesFormatoPut,
+      {
+        campanaId,
+        versionId,
+        formato,
+        body: {
+          idPeticion,
+          revision: maquetacion.revision,
+          bloques: maquetacion.bloques,
+          fondo: maquetacion.fondo,
+          actor,
+        },
+      },
+    );
   }
 
   valorar(

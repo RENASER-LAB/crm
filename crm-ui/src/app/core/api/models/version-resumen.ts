@@ -4,6 +4,8 @@
 import { Angulo } from '../models/angulo';
 import { Contenido } from '../models/contenido';
 import { Diseno } from '../models/diseno';
+import { Formato } from '../models/formato';
+import { Maquetacion } from '../models/maquetacion';
 export interface VersionResumen {
   angulo?: Angulo;
   bloqueada?: boolean;
@@ -22,6 +24,16 @@ export interface VersionResumen {
   diseno?: Diseno;
   enUso?: boolean;
   id?: string;
+
+  /**
+   * Formatos con la maquetación cambiada después de su última descarga (FR-123)
+   */
+  maquetacionCambiada?: Array<Formato>;
+
+  /**
+   * De 0 a 3, una por formato con fila, para pintar cada miniatura con la suya (specs/005, T019)
+   */
+  maquetaciones?: Array<Maquetacion>;
   motivoValoracion?: string | null;
   numero?: number;
   origen?: 'IA' | 'PERSONA';

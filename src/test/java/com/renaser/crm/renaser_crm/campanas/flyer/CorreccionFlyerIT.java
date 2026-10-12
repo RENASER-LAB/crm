@@ -3,6 +3,8 @@ package com.renaser.crm.renaser_crm.campanas.flyer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -13,9 +15,11 @@ import com.renaser.crm.renaser_crm.campanas.dominio.Hallazgo;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ContenidoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.CorreccionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneracionFlyer.Generada;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.MaquetacionesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorFlyer.Borrador;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MaquetacionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyerRepository;
 import com.renaser.crm.renaser_crm.shared.DatoNoProcesableException;
@@ -32,8 +36,13 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import tools.jackson.databind.ObjectMapper;
 
-/** Versiones escritas o corregidas a mano (specs/003, T040; el actor, specs/005, T004). */
+/**
+ * Versiones escritas o corregidas a mano (specs/003, T040; el actor, specs/005, T004; la copia de la
+ * maquetación, specs/005, T017).
+ */
 class CorreccionFlyerIT extends PruebaDeIntegracion {
 
     @Autowired
@@ -47,6 +56,13 @@ class CorreccionFlyerIT extends PruebaDeIntegracion {
 
     @Autowired
     private HallazgoFlyerRepository hallazgos;
+
+    /** Real; solo la prueba de la copia que falla lo cambia. */
+    @MockitoSpyBean
+    private MaquetacionesFlyer maquetaciones;
+
+    @Autowired
+    private ObjectMapper json;
 
     private DiaEvento dia;
     private UUID campana;
@@ -237,5 +253,83 @@ class CorreccionFlyerIT extends PruebaDeIntegracion {
                 .andReturn().getResponse().getContentAsString(), "$.id");
 
         assertThat(firmaDe(UUID.fromString(id))).isEqualTo("Andy");
+    }
+
+    // ---- specs/005, FR-118: la corrección lleva la maquetación de su base
+
+    private void maquetar(UUID version, MaquetacionFlyer.Formato formato, int revision, String bloques) {
+        maquetaciones.guardar(campana, version, formato, UUID.randomUUID(), revision, json.readTree(bloques), null, "Andy");
+    }
+
+    private java.util.Map<String, String> filasDe(UUID version) {
+        return jdbc.sql("""
+                select formato, revision || ' ' || bloques || ' ' || coalesce(cast(descargada_revision as varchar), '-')
+                    || ' ' || actualizado_por as fila
+                from crm.flyer_maquetacion where version_id = ?""")
+                .param(version).query((rs, i) -> java.util.Map.entry(rs.getString("formato"), rs.getString("fila")))
+                .list().stream().collect(java.util.stream.Collectors.toMap(java.util.Map.Entry::getKey,
+                        java.util.Map.Entry::getValue));
+    }
+
+    @Test
+    @DisplayName("FR-118: la corrección trae la maquetación de su base, con la revisión 1 y sin la descarga; la auditoría lo dice")
+    void copiaLaMaquetacion() {
+        VersionFlyer v1 = escribir(null, texto("Llevas años decidiendo", null)).version();
+        maquetar(v1.getId(), MaquetacionFlyer.Formato.HISTORIA, 0, "{\"titular\":{\"x\":96}}");
+        maquetar(v1.getId(), MaquetacionFlyer.Formato.HISTORIA, 1, "{\"titular\":{\"x\":120}}");
+        maquetar(v1.getId(), MaquetacionFlyer.Formato.VERTICAL, 0, "{\"boton\":{\"escala\":1.2}}");
+        jdbc.sql("update crm.flyer_maquetacion set descargada_en = actualizado_en, descargada_revision = revision where version_id = ?")
+                .param(v1.getId()).update();
+
+        VersionFlyer v2 = escribir(v1.getId(), texto("Llevas años eligiendo", null)).version();
+
+        assertThat(filasDe(v2.getId())).containsOnly(
+                java.util.Map.entry("HISTORIA", "1 {\"titular\":{\"x\":120}} - Andy"),
+                java.util.Map.entry("VERTICAL", "1 {\"boton\":{\"escala\":1.2}} - Andy"));
+        // La base no cambia.
+        assertThat(filasDe(v1.getId())).containsEntry("HISTORIA", "2 {\"titular\":{\"x\":120}} 2 Andy");
+        assertThat(jdbc.sql("select detalle from crm.auditoria where accion = 'FLYER_CORREGIDO' and entidad_id = ?")
+                .param(v2.getId()).query(String.class).single())
+                .isEqualTo("v2 · a partir de v1 · ESPEJO · EDITORIAL · en uso · maquetación copiada de v1");
+    }
+
+    @Test
+    @DisplayName("FR-118: desde cero, o en otro diseño, la versión nueva no lleva maquetación: usa la de su diseño")
+    void sinCopia() {
+        VersionFlyer v1 = escribir(null, texto("Llevas años decidiendo", null)).version();
+        maquetar(v1.getId(), MaquetacionFlyer.Formato.HISTORIA, 0, "{\"titular\":{\"x\":96}}");
+
+        VersionFlyer otroDiseno = correccion.otroDiseno(campana, v1.getId(), UUID.randomUUID(), VersionFlyer.Diseno.CLARO,
+                null).version();
+        VersionFlyer deCero = escribir(null, texto("Cambiar sí es posible", null)).version();
+
+        assertThat(filasDe(otroDiseno.getId())).isEmpty();
+        assertThat(filasDe(deCero.getId())).isEmpty();
+        assertThat(jdbc.sql("select detalle from crm.auditoria where accion = 'FLYER_DISENO' and entidad_id = ?")
+                .param(otroDiseno.getId()).query(String.class).single()).doesNotContain("maquetación");
+    }
+
+    @Test
+    @DisplayName("FR-118: si falla la copia de la maquetación, la versión no nace (misma transacción)")
+    void copiaFallida() {
+        VersionFlyer v1 = escribir(null, texto("Llevas años decidiendo", null)).version();
+        maquetar(v1.getId(), MaquetacionFlyer.Formato.HISTORIA, 0, "{\"titular\":{\"x\":96}}");
+        doThrow(new IllegalStateException("la copia se cayó")).when(maquetaciones).copiarDeBase(any(), any());
+
+        assertThatThrownBy(() -> escribir(v1.getId(), texto("Llevas años eligiendo", null)))
+                .isInstanceOf(IllegalStateException.class).hasMessage("la copia se cayó");
+
+        assertThat(versiones.findByCampanaIdOrderByNumeroDesc(campana)).extracting(VersionFlyer::getId)
+                .containsExactly(v1.getId());
+        assertThat(enUso()).isEqualTo(v1.getId());
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'FLYER_CORREGIDO'").query(Long.class).single())
+                .isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("la copia solo se hace dentro de una transacción")
+    void copiaFueraDeTransaccion() {
+        assertThatThrownBy(() -> maquetaciones.copiarDeBase(UUID.randomUUID(), UUID.randomUUID()))
+                .isInstanceOf(IllegalStateException.class);
     }
 }

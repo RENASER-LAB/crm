@@ -44,6 +44,8 @@ import tools.jackson.databind.ObjectMapper;
  *   versión en uso la reemplaza si sale sin hallazgos (entrevista de T040).</li>
  *   <li>«El mismo texto en otro diseño» (specs/005, FR-108, R7): {@link #otroDiseno} copia la base en el
  *   diseño pedido, con las mismas reglas de revisión y de versión en uso.</li>
+ *   <li>Una corrección lleva la maquetación de su base, copiada en la misma transacción que la crea
+ *   (specs/005, FR-118, R4). «Otro diseño» no: usa la de su diseño.</li>
  * </ul>
  */
 @Service
@@ -59,6 +61,7 @@ public class CorreccionFlyer {
     private final HallazgoFlyerRepository hallazgos;
     private final DatosDelFlyer datos;
     private final RevisionFlyer revision;
+    private final MaquetacionesFlyer maquetaciones;
     private final AuditoriaService auditoria;
     private final ObjectMapper json;
     private final Clock reloj;
@@ -66,7 +69,7 @@ public class CorreccionFlyer {
 
     public CorreccionFlyer(CampanaRepository campanas, FlyerRepository flyers, VersionFlyerRepository versiones,
                            HallazgoFlyerRepository hallazgos, DatosDelFlyer datos, RevisionFlyer revision,
-                           AuditoriaService auditoria, ObjectMapper json, Clock reloj,
+                           MaquetacionesFlyer maquetaciones, AuditoriaService auditoria, ObjectMapper json, Clock reloj,
                            PlatformTransactionManager transacciones) {
         this.campanas = campanas;
         this.flyers = flyers;
@@ -74,6 +77,7 @@ public class CorreccionFlyer {
         this.hallazgos = hallazgos;
         this.datos = datos;
         this.revision = revision;
+        this.maquetaciones = maquetaciones;
         this.auditoria = auditoria;
         this.json = json;
         this.reloj = reloj;
@@ -131,9 +135,12 @@ public class CorreccionFlyer {
         VersionFlyer.Diseno diseno = base == null ? VersionFlyer.Diseno.deAngulo(angulo) : base.getDiseno();
         return enTransaccion(campanaId, idPeticion, () -> {
             Guardada g = guardar(campanaId, idPeticion, base, angulo, diseno, contenido, contenidoJson, foto, sobra);
+            // FR-118: la corrección (pestaña Texto o texto en el lienzo) se queda con la maquetación de su base.
+            int copiadas = base == null ? 0 : maquetaciones.copiarDeBase(base.getId(), g.version().getId());
             auditoria.registrar(firma, Acciones.FLYER_CORREGIDO, "FLYER_VERSION", g.version().getId(), null,
                     "v" + g.version().getNumero() + (base == null ? " · desde cero" : " · a partir de v" + base.getNumero())
-                            + " · " + angulo + " · " + diseno + g.resumen());
+                            + " · " + angulo + " · " + diseno + g.resumen()
+                            + (copiadas > 0 ? " · maquetación copiada de v" + base.getNumero() : ""));
             return new Generada(g.version(), true);
         });
     }
@@ -179,8 +186,11 @@ public class CorreccionFlyer {
         });
     }
 
-    /** Quién firma la auditoría: el nombre de Ajustes, o «consola» si viene en blanco. 422 si pasa de {@link #ACTOR_MAX}. */
-    private static String firma(String actor) {
+    /**
+     * Quién firma la auditoría: el nombre de Ajustes, o «consola» si viene en blanco. 422 si pasa de
+     * {@link #ACTOR_MAX}. La usa también {@link MaquetacionesFlyer}.
+     */
+    static String firma(String actor) {
         String firma = actor == null || actor.isBlank() ? GeneracionFlyer.ACTOR : actor.strip();
         if (firma.length() > ACTOR_MAX) {
             throw new DatoNoProcesableException("El nombre de quien lo pide admite hasta " + ACTOR_MAX + " caracteres");

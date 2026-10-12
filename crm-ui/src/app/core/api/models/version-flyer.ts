@@ -4,7 +4,9 @@
 import { Angulo } from '../models/angulo';
 import { Contenido } from '../models/contenido';
 import { Diseno } from '../models/diseno';
+import { Formato } from '../models/formato';
 import { HallazgoFlyer } from '../models/hallazgo-flyer';
+import { Maquetacion } from '../models/maquetacion';
 export interface VersionFlyer {
   angulo?: Angulo;
 
@@ -28,6 +30,16 @@ export interface VersionFlyer {
   fotoIdeal?: string | null;
   hallazgos?: Array<HallazgoFlyer>;
   id?: string;
+
+  /**
+   * Formatos con la maquetación cambiada después de su última descarga (FR-123)
+   */
+  maquetacionCambiada?: Array<Formato>;
+
+  /**
+   * De 0 a 3, una por formato con fila (specs/005, T019)
+   */
+  maquetaciones?: Array<Maquetacion>;
   motivoValoracion?: string | null;
   numero?: number;
   origen?: 'IA' | 'PERSONA';
