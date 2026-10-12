@@ -379,7 +379,7 @@ la página.
   tira partía su fila y «Generar» quedaba cortado. **Visto y no corregido aquí:** por debajo de 1024 px
   toda la consola se desplaza en horizontal porque la barra superior del armazón (spec 004) no se
   encoge; pasa igual en Inicio, así que va como tarea aparte.
-- [ ] T013 [US1] **Revisión visual de la primera entrega**:
+- [X] T013 [US1] **Revisión visual de la primera entrega**:
   - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080, con los 4 diseños y los 3 formatos;
   - comparar con la disposición de la entrevista: lienzo al centro, pestañas a la izquierda, formato
     y «Descargar» arriba, tira abajo;
@@ -412,6 +412,8 @@ la página.
   Iconos nuevos en `shared/icono.ts`: `disenos`, `texto`, `imagen` y `chispas`. Medido en dev a
   1366 × 768, claro y oscuro: ningún texto < 14 px, ningún control < 40 × 40 px, la página no se
   desplaza; barra de arriba 48 px.
+
+  **Hecho el 12/10: visto bueno del dueño** a la pantalla tipo Canva (`fcc4060`).
 - [ ] T042 [US1] **Prueba con tres personas (SC-101)**, después de T013. Numerada al final para no
   renumerar las demás (análisis del 12/10). Tres personas del equipo que no han usado la pantalla
   nueva, con el backend `dev` o en producción con una campaña de prueba, sin ayuda: generar, elegir
