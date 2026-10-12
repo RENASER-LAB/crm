@@ -33,6 +33,10 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            // Flyers (V21 y V22): apuntan a campana. El flyer apunta a su versión en uso, la versión
+            // corregida a la que corrige y los mensajes del chat a sus versiones: se sueltan esas
+            // referencias antes de borrar (ver limpiarBase).
+            "uso_ia", "flyer_hallazgo", "flyer_mensaje", "flyer", "flyer_version",
             // Redes sociales (specs/006): idea_contenido apunta a campana y a evento.
             "idea_contenido", "redes_copia",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
@@ -67,6 +71,11 @@ public abstract class PruebaDeIntegracion {
 
     @BeforeEach
     void limpiarBase() {
+        // Una versión corregida apunta a la que corrige: sin soltar ese enlace, borrarlas todas de
+        // una vez puede tropezar con el orden en que la base revisa la clave ajena.
+        jdbc.sql("update crm.flyer_version set version_base_id = null").update();
+        // Igual con la respuesta del agente, que apunta al mensaje al que contesta (V22).
+        jdbc.sql("delete from crm.flyer_mensaje where autor = 'AGENTE'").update();
         TABLAS.forEach(tabla -> jdbc.sql("delete from crm." + tabla).update());
     }
 

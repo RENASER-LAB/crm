@@ -28,6 +28,12 @@ public class Hallazgo extends EntidadBase {
         FORMULARIO_INCOMPLETO,
         DIA_DE_CAMPANA_AUSENTE,
         OFRECE_OTROS_DIAS,
+        /**
+         * Flyers (specs/003): un teléfono, un enlace o un QR en el texto de la imagen. Para actuar
+         * está el botón del anuncio; la imagen no lleva ninguno. Lo detecta la revisión
+         * determinista, no la IA, así que el agente no lo conoce.
+         */
+        CONTACTO_EN_IMAGEN,
         OTRO
     }
 

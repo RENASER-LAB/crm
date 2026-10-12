@@ -10,3 +10,5 @@ executionOrder:
     - 03-flujo-de-mensajes
     - 04-plantillas
     - 05-plantilla-en-paso
+    - 07-flyer
+    - 08-flyer-chat

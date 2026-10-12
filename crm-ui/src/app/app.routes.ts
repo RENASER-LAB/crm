@@ -55,6 +55,12 @@ export const routes: Routes = [
     loadComponent: () => import('./features/campanas/variante-detalle').then((m) => m.VarianteDetallePage),
   },
   {
+    // El flyer de una campaña (specs/003): la versión en uso, y más adelante generar, foto y descarga.
+    path: 'campanas/:id/flyer',
+    canActivate: [conSesion],
+    loadComponent: () => import('./features/campanas/flyer/panel-flyer').then((m) => m.PanelFlyer),
+  },
+  {
     path: 'metricas',
     canActivate: [conSesion],
     loadComponent: () => import('./features/metrics/metrics-panel').then((m) => m.MetricsPanel),

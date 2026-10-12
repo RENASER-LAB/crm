@@ -20,6 +20,8 @@ Las capturas (las de `takeScreenshot` y las de cada fallo) quedan en `capturas/<
 | 03-flujo-de-mensajes | tres fases, «El evento» = «Fecha y hora de cada campaña» (sin «a las»), vista previa del recordatorio, «+ Recordatorio» y guardar |
 | 04-plantillas | preset Recordatorio → «Enviada a Meta…» → Aprobada; con RECHAZAR → Rechazada con motivo; `{{1}}` al inicio → error del cliente |
 | 05-plantilla-en-paso | elegir una plantilla aprobada en el paso Recordatorio, guardar y verla elegida al volver |
+| 07-flyer | campaña con fecha y sede → flyer: generar las cuatro versiones con el redactor falso (sus miniaturas con el diseño de cada una, y la v1 en uso), cambiar de formato, descargar el PNG de la editorial, la dorada y la del retrato sin aviso de error, el historial, la zona de la foto y el fondo apagado (specs/003, T046 y T062) |
+| 08-flyer-chat | campaña con fecha y sede → flyer: generar, pedir un cambio por chat con el corrector falso (nace la v5, se abre y reemplaza a la v1 en uso), pedir una fecha y ver el «no se puede» sin versión nueva, y volver a entrar y ver la conversación guardada con «Abrir v5» (specs/003, T067) |
 
 ## Datos
 
@@ -49,4 +51,5 @@ Todas las rutas piden la clave (`/login`). En el perfil dev el Spring no comprue
 - `inputText` escribe donde cayó el clic y `eraseText` solo borra hacia atrás; `pressKey` web solo
   admite Enter y Backspace. Para reemplazar un valor se toca el rótulo (cursor al final) y se borra.
 - No puede elegir ficheros: la subida del HTML de la landing no se prueba, solo que el campo existe.
+  Tampoco la foto del flyer (07): se comprueba la zona de subida.
 - 06-navegacion-movil no se escribió: `maestro test --screen-size` existe pero no se llegó a probar (el backend se paró antes).

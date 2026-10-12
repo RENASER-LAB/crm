@@ -76,6 +76,13 @@ describe('CampanasEvento', () => {
     expect(el.querySelector('select')).toBeNull();
   });
 
+  it('cada campaña activa tiene su enlace «Flyer» (specs/003, T017)', async () => {
+    const { el } = await pintar();
+    const enlace = el.querySelector<HTMLAnchorElement>('a.flyer');
+    expect(enlace?.textContent?.trim()).toBe('Flyer');
+    expect(enlace?.getAttribute('href')).toBe(`/campanas/${campanaDePrueba().id}/flyer`);
+  });
+
   it('avisa si el evento no tiene inscripción por WhatsApp', async () => {
     const { el } = await pintar();
     expect(el.textContent).toContain('no tiene la inscripción por WhatsApp');

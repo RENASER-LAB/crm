@@ -1,7 +1,8 @@
 # campanas — P2 + P3
 
 El HTML de cada landing por evento: se guarda, se revisa contra el CRM y se entrega listo para
-registrar (`specs/001-campanas-landing-html/`).
+registrar (`specs/001-campanas-landing-html/`). Desde la spec 003, también el flyer de cada
+campaña: ver [Flyer](#flyer).
 
 ```
 Evento (attendee) → Campaña (día opcional) → Variante → Versión (v1, v2…) → HTML final
@@ -107,6 +108,68 @@ Otros: `max-bytes` (5 MB), `revision-timeout-ms` (50 s; el agente corta a los 45
 `consentimiento.{version,texto}` y `prefijo-pais` (`+51`). Pasar de fake a real se hace siempre
 por configuración, nunca en el código.
 
+## Flyer
+
+La pieza de Instagram de cada campaña (`specs/003-flyers-de-campana/`). La IA escribe el texto y
+el CRM pone las fechas, horas y sedes de los días de la campaña. La consola compone el flyer en
+SVG y lo baja como PNG. Vive en `flyer/` (`dominio/`, `aplicacion/` e `infraestructura/`) y sus
+rutas en `web/FlyerAdminController`, bajo `/api/admin/campanas/{id}/flyer` (`contracts/flyers-api.yaml`
+en la spec, fusionado en `contracts/openapi-crm.yaml`). Tablas: V21, V22 y V23.
+
+```
+Campaña → Flyer (uno) → Versión (v1, v2…; IA, a mano o del chat) → vista previa y PNG en la consola
+                      → hallazgos, foto o fondo, días anunciados, ponente, rol, cupos y modalidad
+                      → conversación del chat con el agente
+```
+
+- **Versión.** Inmutable: su ángulo («El espejo», «Lo que recupera», «El caso»), su diseño, su
+  contenido, su dirección de foto, su origen y su costo. Una sola está en uso. La primera entra en
+  uso sola si no tiene hallazgos, y una corrección (a mano o del chat) de la que está en uso la
+  reemplaza si sale sin hallazgos.
+- **Generar** (`GeneracionFlyer`, `POST /generaciones`) crea **cuatro versiones a la vez**, cada una
+  con su ángulo y su diseño: espejo en editorial, recupera en dorado, caso en claro y otra de espejo
+  en retrato. Es idempotente por `idPeticion` (cada pieza deriva el suyo) y repetirlo solo pide las
+  que faltaron. Mientras una generación está en curso, otra petición da 409.
+- **Diseños** (FR-038). El editorial es la maqueta de UHGO; el dorado, el claro y el retrato salen
+  de los tres ejemplos del dueño. Se dibujan solo en la consola
+  (`crm-ui/src/app/features/campanas/flyer/plantilla.ts` y `diseno-*.ts`). El servidor guarda el
+  diseño de cada versión y los datos que pintan: el programa (`evento.nombre`), el rol, los cupos y
+  la modalidad.
+- **Revisión** (`RevisionFlyer`). Determinista: fechas con el día de la semana, el mes o el año
+  equivocados, o fuera de los días anunciados; horas y sedes distintas; y contactos en la imagen.
+  Cada hallazgo bloquea la descarga hasta corregir o descartarlo con motivo. Las cifras sin respaldo
+  las frena antes el agente, con sus guardas. `RevisionDeNuevo` vuelve a revisar al cambiar los días y al descargar,
+  porque los días cambian sin tocar el flyer.
+- **Chat** (`ChatFlyer`, `GET` y `POST /chat`). La persona pide un cambio de texto sobre la versión
+  que ve. El agente responde con un **cambio** (versión nueva, con el ángulo y el diseño de la base
+  y las mismas comprobaciones), una **respuesta** o un **«no se puede»** (fechas, sedes, contactos,
+  el diseño o la foto). La conversación queda guardada. Sin agente, 503 y no se guarda ningún mensaje.
+- **Costo** (`CostoIa`). Cada llamada que llegó a la IA queda en `uso_ia`, también la que no dio
+  texto, con el precio de `precios` según la hora (pico o valle). Un costo que no se conoce queda
+  en nulo, nunca en 0.
+
+**Consume:**
+
+| Puerto | Real | Fake |
+|---|---|---|
+| `RedactorFlyer` | `RedactorFlyerHttp` → `POST /agent/redactar-flyer` (`renaser.agente.modo=http`) | `RedactorFlyerFalso`: un texto fijo por ángulo, y dos que alterna para «El espejo» |
+| `CorrectorFlyer` | `CorrectorFlyerHttp` → `POST /agent/corregir-flyer` | `CorrectorFlyerFalso`: «no se puede» si nombra fechas, contactos, el diseño…; respuesta si es una pregunta; si no, cambia el titular |
+| `GeneradorFondos` | `GeneradorFondosOpenAi` (con `fondos-ia=true` y `modo=http`) | `GeneradorFondosFalso` (un degradado) o `GeneradorFondosApagado` (`fondos-ia=false`, por defecto) |
+
+La foto de marca va al mismo `AlmacenLandings` que el HTML de las landings. Los dos puertos del
+agente nunca lanzan: devuelven «no disponible» con un motivo, y la consola ofrece escribir o
+corregir a mano.
+
+**Interruptores `renaser.campanas.flyers.*`:**
+
+| Propiedad | Variable | Por defecto | Qué hace |
+|---|---|---|---|
+| `marca.nombre`, `marca.firma` | `RENASER_FLYERS_MARCA`, `RENASER_FLYERS_FIRMA` | `RENASER`, vacía | El bloque de marca del flyer |
+| `redaccion-timeout-ms` | `RENASER_FLYERS_REDACCION_TIMEOUT_MS` | `50000` | Lo que espera el CRM al redactor y al corrector; el agente corta a los 45 s |
+| `fondos-ia` | `RENASER_FLYERS_FONDOS_IA` | `false` | El fondo sintético con IA. Apagado, la consola lo dice y el flyer va sin fondo |
+| `fondos.*` | `RENASER_FLYERS_FONDOS_*` | OpenAI, `gpt-image-1-mini` | El servicio de imágenes, solo con `fondos-ia` |
+| `precios.<modelo>` | — | `deepseek-flash`, … | La tarifa por millón de tokens, en pico y valle, para `uso_ia` |
+
 ## Qué NO hace
 
 - **No sirve la landing.** No hay URL pública: el CRM entrega un archivo y el despliegue en un
@@ -116,3 +179,8 @@ por configuración, nunca en el código.
 - No ejecuta el HTML subido en el origen de la consola: la vista previa va en un iframe aislado.
 - No escribe fuera de sus tablas. El registro de asistentes sigue siendo de `intake`.
 - No inicia conversaciones: la ruta del bot solo contesta al mensaje que acaba de llegar.
+- **El flyer no se publica.** Se descarga como PNG y se sube a mano a Instagram. El servidor no
+  compone la imagen: lo hace la consola, para que el PNG sea idéntico a la vista previa.
+- **La IA no escribe los datos.** Las fechas, horas y sedes salen de los días de la campaña, y el
+  rol, los cupos y la modalidad los escribe el equipo. El chat cambia solo el texto: el diseño, la
+  foto y los datos se cambian en la pantalla.

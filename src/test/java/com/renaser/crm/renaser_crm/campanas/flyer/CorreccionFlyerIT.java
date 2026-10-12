@@ -1,0 +1,201 @@
+package com.renaser.crm.renaser_crm.campanas.flyer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
+import com.renaser.crm.renaser_crm.attendee.DiaEvento;
+import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.renaser.crm.renaser_crm.campanas.dominio.Hallazgo;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ContenidoFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.CorreccionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneracionFlyer.Generada;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorFlyer.Borrador;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyerRepository;
+import com.renaser.crm.renaser_crm.shared.DatoNoProcesableException;
+import com.renaser.crm.renaser_crm.shared.FormatoParaPersonas;
+import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
+import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+/** Versiones escritas o corregidas a mano (specs/003, T040). */
+class CorreccionFlyerIT extends PruebaDeIntegracion {
+
+    @Autowired
+    private CorreccionFlyer correccion;
+
+    @Autowired
+    private FlyerRepository flyers;
+
+    @Autowired
+    private VersionFlyerRepository versiones;
+
+    @Autowired
+    private HallazgoFlyerRepository hallazgos;
+
+    private DiaEvento dia;
+    private UUID campana;
+
+    @BeforeEach
+    void preparar() {
+        Evento evento = crearEvento("correccion-" + UUID.randomUUID().toString().substring(0, 8), 15, 30);
+        dia = crearDia(evento, LocalDate.now(zona).plusDays(10), LocalTime.of(17, 0), LocalTime.of(21, 0));
+        jdbc.sql("update crm.dia_evento set sede = 'Auditorio' where id = ?").param(dia.getId()).update();
+        campana = UUID.randomUUID();
+        OffsetDateTime cuando = OffsetDateTime.now(reloj);
+        jdbc.sql("""
+                insert into crm.campana (id, evento_id, nombre, codigo, estado, creado_por, creado_en, actualizado_en)
+                values (?, ?, 'Sábado', ?, 'ACTIVA', 'prueba', ?, ?)
+                """).params(campana, evento.getId(), "c" + campana.toString().substring(0, 8), cuando, cuando).update();
+        jdbc.sql("insert into crm.campana_dia (campana_id, dia_evento_id) values (?, ?)").params(campana, dia.getId()).update();
+    }
+
+    private static Borrador texto(String titular, String pie) {
+        return new Borrador("SESIÓN PRIVADA", titular, "por todos menos por ti", "Una tarde para ordenar tus prioridades.",
+                null, null, List.of("Un plan para 90 días"), "RESERVA TU LUGAR", pie, null);
+    }
+
+    private Generada escribir(UUID base, Borrador texto) {
+        return correccion.crear(campana, UUID.randomUUID(), base, VersionFlyer.Angulo.ESPEJO, texto, null);
+    }
+
+    private UUID enUso() {
+        return flyers.findById(campana).map(f -> f.getVersionEnUsoId()).orElse(null);
+    }
+
+    @Test
+    @DisplayName("desde cero (la IA caída): versión de una persona, sin base, y la v1 entra en uso sola")
+    void desdeCero() {
+        Generada g = correccion.crear(campana, UUID.randomUUID(), null, VersionFlyer.Angulo.RECUPERA,
+                texto("Llevas años decidiendo", null), "Retrato a cámara");
+
+        VersionFlyer v = g.version();
+        assertThat(g.nueva()).isTrue();
+        assertThat(v.getNumero()).isEqualTo(1);
+        assertThat(v.getOrigen()).isEqualTo(VersionFlyer.Origen.PERSONA);
+        assertThat(v.getVersionBaseId()).isNull();
+        assertThat(v.getFotoIdeal()).isEqualTo("Retrato a cámara");
+        assertThat(v.getTitularSobra()).isNull();
+        assertThat(enUso()).isEqualTo(v.getId());
+        assertThat(jdbc.sql("select detalle from crm.auditoria where accion = 'FLYER_CORREGIDO' and entidad_id = ?")
+                .param(v.getId()).query(String.class).single()).isEqualTo("v1 · desde cero · RECUPERA · DORADO · en uso");
+        // Desde cero, el diseño es el de su ángulo (FR-038, C1).
+        assertThat(v.getDiseno()).isEqualTo(VersionFlyer.Diseno.DORADO);
+    }
+
+    @Test
+    @DisplayName("corregir la versión en uso: nace otra, la anterior no cambia, y la corrección la reemplaza (T040)")
+    void corregirLaEnUso() {
+        VersionFlyer v1 = escribir(null, texto("Llevas años decidiendo", null)).version();
+        String antes = v1.getContenido();
+
+        VersionFlyer v2 = escribir(v1.getId(), texto("Llevas años eligiendo", null)).version();
+
+        assertThat(v2.getNumero()).isEqualTo(2);
+        assertThat(v2.getVersionBaseId()).isEqualTo(v1.getId());
+        assertThat(v2.getContenido()).contains("Llevas años eligiendo");
+        assertThat(versiones.findById(v1.getId()).orElseThrow().getContenido()).isEqualTo(antes);
+        assertThat(enUso()).isEqualTo(v2.getId());
+    }
+
+    @Test
+    @DisplayName("una fecha que la campaña no tiene: el mismo hallazgo que con la IA, y la base sigue en uso")
+    void fechaFuera() {
+        VersionFlyer v1 = escribir(null, texto("Llevas años decidiendo", null)).version();
+        String otroDia = FormatoParaPersonas.fecha(dia.getFecha().plusDays(1));
+
+        VersionFlyer v2 = escribir(v1.getId(), texto("Llevas años decidiendo", "Te esperamos el " + otroDia)).version();
+
+        assertThat(hallazgos.findByVersionIdOrderBySeveridadDescTipoAsc(v2.getId())).singleElement().satisfies(h -> {
+            assertThat(h.getTipo()).isEqualTo(Hallazgo.Tipo.FECHA_FUERA_DEL_EVENTO);
+            assertThat(h.getCampo()).isEqualTo("pie");
+        });
+        assertThat(hallazgos.bloqueada(v2.getId())).isTrue();
+        assertThat(enUso()).isEqualTo(v1.getId());
+    }
+
+    @Test
+    @DisplayName("la misma petición dos veces devuelve la misma versión")
+    void idempotente() {
+        UUID peticion = UUID.randomUUID();
+        Generada una = correccion.crear(campana, peticion, null, VersionFlyer.Angulo.ESPEJO, texto("Llevas años decidiendo", null), null);
+        Generada otra = correccion.crear(campana, peticion, null, VersionFlyer.Angulo.ESPEJO, texto("Llevas años decidiendo", null), null);
+
+        assertThat(otra.nueva()).isFalse();
+        assertThat(otra.version().getId()).isEqualTo(una.version().getId());
+        assertThat(versiones.findByCampanaIdOrderByNumeroDesc(campana)).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("los límites de FR-002 se comprueban: 422 con cada campo que falla")
+    void limites() {
+        Borrador largo = new Borrador("SESIÓN PRIVADA", "x".repeat(46), "por ti", "Bajada.", null, null,
+                List.of("Uno", "Dos", "Tres"), "RESERVA", null, null);
+
+        ContenidoFlyer.Invalido e = catchThrowableOfType(ContenidoFlyer.Invalido.class, () -> escribir(null, largo));
+
+        assertThat(e.fallas()).extracting(ContenidoFlyer.Falla::campo).contains("titular", "puntos");
+        assertThat(versiones.findByCampanaIdOrderByNumeroDesc(campana)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("una corrección que no cambia nada: 422; sin dirección de foto, se queda la de la base")
+    void sinCambios() {
+        VersionFlyer v1 = correccion.crear(campana, UUID.randomUUID(), null, VersionFlyer.Angulo.ESPEJO,
+                texto("Llevas años decidiendo", null), "Retrato a cámara").version();
+
+        assertThatThrownBy(() -> escribir(v1.getId(), texto("Llevas años decidiendo", null)))
+                .isInstanceOf(DatoNoProcesableException.class).hasMessageContaining("no cambia nada");
+        assertThat(escribir(v1.getId(), texto("Llevas años decidiendo", "Cupos limitados")).version().getFotoIdeal())
+                .isEqualTo("Retrato a cámara");
+    }
+
+    @Test
+    @DisplayName("un titular de más de 8 palabras se guarda con el aviso de cuántas sobran (FR-008)")
+    void titularLargo() {
+        Borrador largo = new Borrador("SESIÓN PRIVADA", "Llevas muchos años decidiendo cosas", "por todos menos por ti",
+                "Bajada.", null, null, List.of("Un plan"), "RESERVA", null, null);
+        assertThat(escribir(null, largo).version().getTitularSobra()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("archivada: 409; base de otra campaña: 404")
+    void archivadaYAjena() {
+        assertThatThrownBy(() -> escribir(UUID.randomUUID(), texto("Llevas años decidiendo", null)))
+                .isInstanceOf(RecursoNoEncontradoException.class);
+        jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
+        assertThatThrownBy(() -> escribir(null, texto("Llevas años decidiendo", null)))
+                .isInstanceOf(OperacionNoPermitidaException.class);
+    }
+
+    @Test
+    @DisplayName("el diseño (FR-038, C1): una corrección conserva el de su base aunque cambie de ángulo; desde cero, el de su ángulo")
+    void diseno() {
+        VersionFlyer clara = versiones.save(VersionFlyer.deIa(com.renaser.crm.renaser_crm.shared.Uuid7.nuevo(reloj),
+                campana, versiones.siguienteNumero(campana), VersionFlyer.Angulo.CASO, VersionFlyer.Diseno.CLARO,
+                "{\"antetitulo\":\"SESIÓN PRIVADA\",\"titular\":\"Ella también dudaba\",\"titularAcento\":\"y fue\","
+                        + "\"bajada\":\"Una tarde.\",\"puntos\":[\"Un plan\"],\"accion\":\"RESERVA\"}",
+                null, false, null, UUID.randomUUID(), reloj.instant()));
+
+        VersionFlyer corregida = escribir(clara.getId(), texto("Ella también dudaba", null)).version();
+        assertThat(corregida.getAngulo()).isEqualTo(VersionFlyer.Angulo.ESPEJO);
+        assertThat(corregida.getDiseno()).isEqualTo(VersionFlyer.Diseno.CLARO);
+
+        assertThat(correccion.crear(campana, UUID.randomUUID(), null, VersionFlyer.Angulo.CASO,
+                texto("Cambiar sí es posible", null), null).version().getDiseno()).isEqualTo(VersionFlyer.Diseno.CLARO);
+        assertThat(escribir(null, texto("Llevas años decidiendo", null)).version().getDiseno())
+                .isEqualTo(VersionFlyer.Diseno.EDITORIAL);
+    }
+}
