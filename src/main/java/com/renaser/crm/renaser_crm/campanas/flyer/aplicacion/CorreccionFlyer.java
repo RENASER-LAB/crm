@@ -80,19 +80,27 @@ public class CorreccionFlyer {
         this.transaccion = new TransactionTemplate(transacciones);
     }
 
+    /** Sin nombre de quien corrige: firma «consola». */
+    public Generada crear(UUID campanaId, UUID idPeticion, UUID versionBaseId, VersionFlyer.Angulo angulo,
+                          RedactorFlyer.Borrador texto, String fotoIdeal) {
+        return crear(campanaId, idPeticion, versionBaseId, angulo, texto, fotoIdeal, null);
+    }
+
     /**
      * @param versionBaseId la versión que se corrige, o {@code null} si se escribe desde cero
      * @param texto         el contenido tal como lo escribió la persona, sin comprobar
+     * @param actor         el nombre de Ajustes de quien corrige; en blanco, «consola» (specs/005, T004)
      * @throws RecursoNoEncontradoException  404 si la campaña no existe o la base no es suya
      * @throws OperacionNoPermitidaException 409 si la campaña está archivada
      * @throws ContenidoFlyer.Invalido       422 con cada campo que falla
-     * @throws DatoNoProcesableException     422 si falta algo o la corrección no cambia nada
+     * @throws DatoNoProcesableException     422 si falta algo, el actor es largo o la corrección no cambia nada
      */
     public Generada crear(UUID campanaId, UUID idPeticion, UUID versionBaseId, VersionFlyer.Angulo angulo,
-                          RedactorFlyer.Borrador texto, String fotoIdeal) {
+                          RedactorFlyer.Borrador texto, String fotoIdeal, String actor) {
         if (idPeticion == null || angulo == null || texto == null) {
             throw new DatoNoProcesableException("Hace falta el idPeticion, el ángulo y el contenido");
         }
+        String firma = firma(actor);
         Optional<VersionFlyer> repetida = versiones.findByCampanaIdAndIdPeticion(campanaId, idPeticion);
         if (repetida.isPresent()) {
             return new Generada(repetida.get(), false);
@@ -123,7 +131,7 @@ public class CorreccionFlyer {
         VersionFlyer.Diseno diseno = base == null ? VersionFlyer.Diseno.deAngulo(angulo) : base.getDiseno();
         return enTransaccion(campanaId, idPeticion, () -> {
             Guardada g = guardar(campanaId, idPeticion, base, angulo, diseno, contenido, contenidoJson, foto, sobra);
-            auditoria.registrar(GeneracionFlyer.ACTOR, Acciones.FLYER_CORREGIDO, "FLYER_VERSION", g.version().getId(), null,
+            auditoria.registrar(firma, Acciones.FLYER_CORREGIDO, "FLYER_VERSION", g.version().getId(), null,
                     "v" + g.version().getNumero() + (base == null ? " · desde cero" : " · a partir de v" + base.getNumero())
                             + " · " + angulo + " · " + diseno + g.resumen());
             return new Generada(g.version(), true);
@@ -145,10 +153,7 @@ public class CorreccionFlyer {
         if (idPeticion == null || versionBaseId == null || diseno == null) {
             throw new DatoNoProcesableException("Hace falta el idPeticion, la versión y el diseño");
         }
-        String firma = actor == null || actor.isBlank() ? GeneracionFlyer.ACTOR : actor.strip();
-        if (firma.length() > ACTOR_MAX) {
-            throw new DatoNoProcesableException("El nombre de quien lo pide admite hasta " + ACTOR_MAX + " caracteres");
-        }
+        String firma = firma(actor);
         Optional<VersionFlyer> repetida = versiones.findByCampanaIdAndIdPeticion(campanaId, idPeticion);
         if (repetida.isPresent()) {
             return new Generada(repetida.get(), false);
@@ -172,6 +177,15 @@ public class CorreccionFlyer {
                     "v" + g.version().getNumero() + " · a partir de v" + base.getNumero() + " · " + diseno + g.resumen());
             return new Generada(g.version(), true);
         });
+    }
+
+    /** Quién firma la auditoría: el nombre de Ajustes, o «consola» si viene en blanco. 422 si pasa de {@link #ACTOR_MAX}. */
+    private static String firma(String actor) {
+        String firma = actor == null || actor.isBlank() ? GeneracionFlyer.ACTOR : actor.strip();
+        if (firma.length() > ACTOR_MAX) {
+            throw new DatoNoProcesableException("El nombre de quien lo pide admite hasta " + ACTOR_MAX + " caracteres");
+        }
+        return firma;
     }
 
     /** Dos peticiones iguales a la vez: la segunda choca con el único de {@code (campaña, idPeticion)} y devuelve la primera. */

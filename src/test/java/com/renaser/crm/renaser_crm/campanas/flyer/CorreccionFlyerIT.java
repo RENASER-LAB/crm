@@ -3,6 +3,8 @@ package com.renaser.crm.renaser_crm.campanas.flyer;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
@@ -29,8 +31,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 
-/** Versiones escritas o corregidas a mano (specs/003, T040). */
+/** Versiones escritas o corregidas a mano (specs/003, T040; el actor, specs/005, T004). */
 class CorreccionFlyerIT extends PruebaDeIntegracion {
 
     @Autowired
@@ -197,5 +200,42 @@ class CorreccionFlyerIT extends PruebaDeIntegracion {
                 texto("Cambiar sí es posible", null), null).version().getDiseno()).isEqualTo(VersionFlyer.Diseno.CLARO);
         assertThat(escribir(null, texto("Llevas años decidiendo", null)).version().getDiseno())
                 .isEqualTo(VersionFlyer.Diseno.EDITORIAL);
+    }
+
+    private String firmaDe(UUID version) {
+        return jdbc.sql("select actor from crm.auditoria where accion = 'FLYER_CORREGIDO' and entidad_id = ?")
+                .param(version).query(String.class).single();
+    }
+
+    @Test
+    @DisplayName("el actor (specs/005, T004): FLYER_CORREGIDO lo firma quien corrigió; sin nombre o en blanco, «consola»")
+    void actor() {
+        VersionFlyer v1 = escribir(null, texto("Llevas años decidiendo", null)).version();
+        VersionFlyer v2 = correccion.crear(campana, UUID.randomUUID(), v1.getId(), VersionFlyer.Angulo.ESPEJO,
+                texto("Llevas años eligiendo", null), null, "  Andy  ").version();
+        VersionFlyer v3 = correccion.crear(campana, UUID.randomUUID(), v2.getId(), VersionFlyer.Angulo.ESPEJO,
+                texto("Llevas años esperando", null), null, " ").version();
+
+        assertThat(firmaDe(v1.getId())).isEqualTo("consola");
+        assertThat(firmaDe(v2.getId())).isEqualTo("Andy");
+        assertThat(firmaDe(v3.getId())).isEqualTo("consola");
+        assertThatThrownBy(() -> correccion.crear(campana, UUID.randomUUID(), v3.getId(), VersionFlyer.Angulo.ESPEJO,
+                texto("Llevas años probando", null), null, "x".repeat(61)))
+                .isInstanceOf(DatoNoProcesableException.class).hasMessageContaining("60");
+    }
+
+    @Test
+    @DisplayName("el actor llega por la ruta: POST …/versiones/manual con «actor» firma la auditoría")
+    void actorPorLaRuta() throws Exception {
+        String id = com.jayway.jsonpath.JsonPath.read(mvc.perform(post("/api/admin/campanas/" + campana + "/flyer/versiones/manual")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"idPeticion":"%s","angulo":"ESPEJO","actor":"Andy","contenido":{"antetitulo":"SESIÓN PRIVADA",\
+                                "titular":"Llevas años decidiendo","titularAcento":"por todos menos por ti",\
+                                "bajada":"Una tarde para ti.","puntos":["Un plan"],"accion":"RESERVA TU LUGAR"}}""".formatted(UUID.randomUUID())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+
+        assertThat(firmaDe(UUID.fromString(id))).isEqualTo("Andy");
     }
 }

@@ -367,12 +367,13 @@ paths:
                 angulo: { $ref: '#/components/schemas/Angulo' }
                 contenido: { $ref: '#/components/schemas/Contenido' }
                 fotoIdeal: { type: string, nullable: true, maxLength: 600 }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes de quien corrige; sin él, «consola» (specs/005, T004)' }
       responses:
         '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
         '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
         '404': { description: No existe la campaña o la versión base no es suya }
         '409': { description: Campaña archivada }
-        '422': { description: 'Un campo supera su límite (la propiedad fallas lista cada campo y por qué), falta algo, o la corrección no cambia nada respecto a su base' }
+        '422': { description: 'Un campo supera su límite (la propiedad fallas lista cada campo y por qué), falta algo, o la corrección no cambia nada respecto a su base, o el actor pasa de 60 caracteres' }
 
   /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]

@@ -88,7 +88,7 @@ public class FlyerAdminController {
      * comprueba el servidor y responde 422 con cada campo que falla.
      */
     public record Manual(UUID idPeticion, UUID versionBaseId, VersionFlyer.Angulo angulo,
-                         RedactorFlyer.Borrador contenido, String fotoIdeal) {
+                         RedactorFlyer.Borrador contenido, String fotoIdeal, String actor) {
     }
 
     public record Valorar(VersionFlyer.Veredicto veredicto, String motivo) {
@@ -164,7 +164,7 @@ public class FlyerAdminController {
     @PostMapping("/versiones/manual")
     public ResponseEntity<ConsultaFlyer.VersionVista> manual(@PathVariable UUID campanaId, @RequestBody Manual peticion) {
         GeneracionFlyer.Generada g = correccion.crear(campanaId, peticion.idPeticion(), peticion.versionBaseId(),
-                peticion.angulo(), peticion.contenido(), peticion.fotoIdeal());
+                peticion.angulo(), peticion.contenido(), peticion.fotoIdeal(), peticion.actor());
         return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(consulta.version(campanaId, g.version().getId()));
     }

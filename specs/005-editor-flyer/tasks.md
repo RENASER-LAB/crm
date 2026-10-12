@@ -186,7 +186,7 @@ la página.
     no estaba en uso; el hallazgo repetido; y la auditoría con y sin nombre. Además, la ruta nueva entra
     en `FlyerAdminIT.archivadaEnTodasLasRutas`, que pasa de 13 a 14 escrituras.
   - Backend: 1070 pruebas (38 saltadas), 0 fallos. Consola: 842 en verde.
-- [ ] T004 [US2] **`actor` en la corrección a mano** (research R7):
+- [X] T004 [US2] **`actor` en la corrección a mano** (research R7):
   - el cuerpo de `POST …/versiones/manual` acepta `actor`, opcional y de hasta 60 caracteres, en el
     record `Manual` del controlador y en `CorreccionFlyer.crear`;
   - `FLYER_CORREGIDO` deja de escribir siempre «consola» y usa el actor; si viene vacío, sigue
@@ -195,6 +195,13 @@ la página.
   - ampliar `T/campanas/flyer/CorreccionFlyerIT.java` con un caso con actor y otro sin él.
 
   Va después de T003, porque las dos tocan el mismo controlador.
+
+  **Hecho el 12/10.** `CorreccionFlyer.crear` gana el parámetro `actor`; la firma de 6 argumentos se
+  queda como atajo sin nombre («consola»), para no tocar a quien ya la usa. La comprobación del actor
+  (en blanco, «consola»; más de 60 caracteres, 422) es la misma que la de T003, en `firma(...)`.
+  `CorreccionFlyerIT` pasa de 9 a 11 pruebas: el servicio con nombre, sin él, en blanco y largo; y la
+  ruta con `actor` en el cuerpo. De `api:gen` solo se queda el campo nuevo en la operación de
+  `/versiones/manual`. Backend: 1072 pruebas (38 saltadas), 0 fallos. Consola: 842 en verde.
 
 ### Consola (en paralelo con el backend)
 
