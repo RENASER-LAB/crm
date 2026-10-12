@@ -11,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,6 +19,8 @@ import org.springframework.stereotype.Service;
 
 import com.renaser.crm.renaser_crm.redes.aplicacion.LectorInstagram.CuentaInstagram;
 import com.renaser.crm.renaser_crm.redes.aplicacion.LectorInstagram.EstadoClave;
+import com.renaser.crm.renaser_crm.redes.dominio.CopiaDetalle;
+import com.renaser.crm.renaser_crm.redes.dominio.CopiaDetalleRepository;
 import com.renaser.crm.renaser_crm.redes.dominio.CopiaRedes;
 import com.renaser.crm.renaser_crm.redes.dominio.CopiaRedesRepository;
 
@@ -40,6 +43,16 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <p>La aplicación corre en una sola instancia, así que un mapa en memoria basta y no añade
  * dependencias.
+ *
+ * <p>Desde la 008 (research R8) guarda también las fichas, las páginas de Facebook y sus resúmenes, sin
+ * cambiar lo de la 006:
+ * <ul>
+ *   <li>la copia de cada clave va a su tabla, y lo decide un solo método ({@link #tablaDe}): {@code cuentas}
+ *       y {@code resumen:<igId>:<días>} a {@code redes_copia}; las demás a {@code redes_copia_detalle};</li>
+ *   <li>una ficha con alguna cifra en {@code FALLO_META} no pisa la copia que ya hay: solo se guarda si no
+ *       había ninguna;</li>
+ *   <li>con muchas más claves, al empezar un cálculo nuevo se quitan de la memoria las entradas caducadas.</li>
+ * </ul>
  */
 @Service
 public class CacheRedes {
@@ -50,6 +63,11 @@ public class CacheRedes {
     public static final Duration VIDA = Duration.ofMinutes(10);
     public static final String CUENTAS = "cuentas";
     private static final String ESTADO = "estado";
+    /** Las claves de la 006 que van a {@code redes_copia}: {@code resumen:<igId>:<días>}, con el igId en dígitos. */
+    private static final Pattern RESUMEN_DE_CUENTA = Pattern.compile("resumen:\\d+:\\d+");
+
+    /** La tabla donde va la copia de una clave (research R8). */
+    enum Tabla { REDES_COPIA, REDES_COPIA_DETALLE }
 
     /** Las cuentas que lee la clave, con la marca de copia como el resumen. */
     public record CuentasLeidas(List<CuentaInstagram> cuentas, Instant generadoEn, boolean copia, String copiaMotivo) {
@@ -65,15 +83,17 @@ public class CacheRedes {
     private final ResumenesDeCuenta resumenes;
     private final LectorInstagram lector;
     private final CopiaRedesRepository copias;
+    private final CopiaDetalleRepository copiasDetalle;
     private final ObjectMapper json;
     private final Clock reloj;
     private final Map<String, Entrada> memoria = new ConcurrentHashMap<>();
 
     public CacheRedes(ResumenesDeCuenta resumenes, LectorInstagram lector, CopiaRedesRepository copias,
-                      ObjectMapper json, Clock reloj) {
+                      CopiaDetalleRepository copiasDetalle, ObjectMapper json, Clock reloj) {
         this.resumenes = resumenes;
         this.lector = lector;
         this.copias = copias;
+        this.copiasDetalle = copiasDetalle;
         this.json = json;
         this.reloj = reloj;
     }
@@ -94,18 +114,47 @@ public class CacheRedes {
                 () -> resumenes.resumen(igId, dias));
     }
 
+    /**
+     * La ficha de una publicación (specs/008, FR-007), con su clave {@code ficha:ig:<mediaId>} o
+     * {@code ficha:fb:<postId>}. Si Meta falla y hay copia, la copia marcada; una ficha con alguna cifra
+     * caída no pisa la copia que ya hay. {@link PublicacionNoExiste} no es un fallo de Meta: sube sin copia.
+     */
+    public <F extends FichaPublicacion> F ficha(String clave, boolean actualizar, Class<F> tipo, Supplier<F> calcular) {
+        if (!clave.startsWith("ficha:ig:") && !clave.startsWith("ficha:fb:")) {
+            throw new IllegalArgumentException("La clave de una ficha empieza por ficha:ig: o ficha:fb:.");
+        }
+        return obtener(clave, actualizar, tipo, (ficha, motivo) -> tipo.cast(ficha.comoCopia(motivo)), calcular);
+    }
+
     /** Olvida todo lo guardado en memoria (la copia de la base sigue). Para las pruebas de integración. */
     public void olvidar() {
         memoria.clear();
     }
 
+    /** Cuántas entradas hay en memoria. Para las pruebas de la limpieza. */
+    int enMemoria() {
+        return memoria.size();
+    }
+
+    /**
+     * Dónde va la copia de una clave: las de la 006 ({@code cuentas} y {@code resumen:<igId>:<días>}) a
+     * {@code redes_copia}, cuyo CHECK no admite otras; todas las demás, también {@code resumen:fb:…}, a
+     * {@code redes_copia_detalle} (V28).
+     */
+    static Tabla tablaDe(String clave) {
+        return CUENTAS.equals(clave) || RESUMEN_DE_CUENTA.matcher(clave).matches() ? Tabla.REDES_COPIA
+                : Tabla.REDES_COPIA_DETALLE;
+    }
+
     // ------------------------------------------------------------------ el mecanismo
 
     /**
+     * El mecanismo de toda la caché; los servicios de la 008 del mismo paquete lo usan con sus claves.
+     *
      * @param comoCopia cómo marcar la copia guardada; {@code null}, sin copia
      */
-    private <T> T obtener(String clave, boolean actualizar, Class<T> tipo, BiFunction<T, String, T> comoCopia,
-                          Supplier<T> calcular) {
+    <T> T obtener(String clave, boolean actualizar, Class<T> tipo, BiFunction<T, String, T> comoCopia,
+                  Supplier<T> calcular) {
         if (actualizar) memoria.remove(clave);
 
         Instant ahora = reloj.instant();
@@ -113,6 +162,7 @@ public class CacheRedes {
         Entrada entrada = memoria.compute(clave, (k, actual) -> vigente(actual, ahora) ? actual : nueva);
 
         if (entrada == nueva) {
+            limpiarCaducadas(ahora);
             try {
                 T valor = calcular.get();
                 if (comoCopia != null) guardarCopia(clave, valor);
@@ -139,6 +189,11 @@ public class CacheRedes {
         }
     }
 
+    /** Quita las entradas terminadas que ya no valen; las que se están calculando se quedan. */
+    private void limpiarCaducadas(Instant ahora) {
+        memoria.entrySet().removeIf(e -> e.getValue().valor().isDone() && !vigente(e.getValue(), ahora));
+    }
+
     /** Una entrada vale si aún se está calculando o si se terminó bien hace menos de 10 minutos. */
     private static boolean vigente(Entrada entrada, Instant ahora) {
         if (entrada == null) return false;
@@ -149,7 +204,19 @@ public class CacheRedes {
 
     private void guardarCopia(String clave, Object valor) {
         try {
-            copias.save(new CopiaRedes(clave, json.writeValueAsString(valor), reloj.instant()));
+            Tabla tabla = tablaDe(clave);
+            if (valor instanceof FichaPublicacion ficha && ficha.tieneFalloMeta()
+                    && (tabla == Tabla.REDES_COPIA ? copias.existsById(clave) : copiasDetalle.existsById(clave))) {
+                // Una ficha a medias no pisa la copia que ya hay (research R8).
+                log.info("redes: la ficha {} tiene cifras caídas; se queda la copia anterior", clave);
+                return;
+            }
+            String datos = json.writeValueAsString(valor);
+            if (tabla == Tabla.REDES_COPIA) {
+                copias.save(new CopiaRedes(clave, datos, reloj.instant()));
+            } else {
+                copiasDetalle.save(new CopiaDetalle(clave, datos, reloj.instant()));
+            }
         } catch (RuntimeException e) {
             // Sin copia la sección sigue funcionando: solo no tendrá respaldo si Meta falla después.
             log.warn("redes: no se pudo guardar la copia de {}: {}", clave, e.getClass().getSimpleName());
@@ -157,13 +224,15 @@ public class CacheRedes {
     }
 
     private <T> T leerCopia(String clave, Class<T> tipo) {
-        return copias.findById(clave).map(c -> {
-            try {
-                return json.readValue(c.getDatos(), tipo);
-            } catch (JacksonException e) {
-                log.warn("redes: la copia de {} no se pudo leer", clave);
-                return null;
-            }
-        }).orElse(null);
+        String datos = tablaDe(clave) == Tabla.REDES_COPIA
+                ? copias.findById(clave).map(CopiaRedes::getDatos).orElse(null)
+                : copiasDetalle.findById(clave).map(CopiaDetalle::getDatos).orElse(null);
+        if (datos == null) return null;
+        try {
+            return json.readValue(datos, tipo);
+        } catch (JacksonException e) {
+            log.warn("redes: la copia de {} no se pudo leer", clave);
+            return null;
+        }
     }
 }

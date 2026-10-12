@@ -1,0 +1,155 @@
+package com.renaser.crm.renaser_crm.redes;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.Set;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.client.RestClient;
+
+import com.renaser.crm.renaser_crm.redes.infraestructura.ClienteGraphMeta;
+import com.tngtech.archunit.base.DescribedPredicate;
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.domain.JavaMethodCall;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import com.tngtech.archunit.lang.ArchRule;
+
+/**
+ * El CRM solo lee de Meta (specs/008, research R1; FR-024). La clave nueva del usuario del sistema
+ * también puede publicar, así que la protección no depende de la clave sino del código, y esta regla la
+ * vigila en cada {@code ./mvnw verify}:
+ * <ul>
+ *   <li>en {@code redes}, solo {@link ClienteGraphMeta} toca un cliente HTTP ({@code RestClient},
+ *       {@code RestTemplate}, {@code WebClient}, {@code java.net.http}, {@code HttpURLConnection} o las
+ *       fábricas de {@code org.springframework.http.client});</li>
+ *   <li>{@link ClienteGraphMeta} no llama a {@code post}, {@code put}, {@code patch}, {@code delete} ni
+ *       {@code method}, ni a las variantes de escritura de {@code RestTemplate}.</li>
+ * </ul>
+ *
+ * <p>«Tocar» es llamar a un método o a un constructor, o leer un campo: el constructor de la 006 de
+ * {@code LectorInstagramMeta} recibe un {@code RestClient} solo para pasárselo a {@link ClienteGraphMeta},
+ * y eso no cuenta. Con ArchUnit, que llega en el classpath de pruebas por {@code spring-modulith-core}.
+ */
+class SoloLecturaMetaTest {
+
+    private static final Set<String> ESCRITURAS = Set.of("post", "put", "patch", "delete", "method",
+            "postForObject", "postForEntity", "postForLocation", "patchForObject", "exchange", "execute");
+
+    /** {@code exchange} de RestClient es la lectura de la respuesta de un GET; el de RestTemplate lleva el método. */
+    private static final String REST_CLIENT = "org.springframework.web.client.RestClient";
+
+    private static boolean esClienteHttp(String clase) {
+        return esDe(clase, REST_CLIENT)
+                || esDe(clase, "org.springframework.web.client.RestTemplate")
+                || esDe(clase, "org.springframework.web.reactive.function.client.WebClient")
+                || clase.startsWith("java.net.http.")
+                || esDe(clase, "java.net.HttpURLConnection")
+                || esDe(clase, "javax.net.ssl.HttpsURLConnection")
+                || clase.startsWith("org.springframework.http.client.");
+    }
+
+    /** La clase o una de sus anidadas ({@code RestClient$RequestHeadersUriSpec}), no {@code RestClientException}. */
+    private static boolean esDe(String clase, String tipo) {
+        return clase.equals(tipo) || clase.startsWith(tipo + "$");
+    }
+
+    private static final DescribedPredicate<JavaMethodCall> UNA_ESCRITURA = DescribedPredicate.describe(
+            "una escritura HTTP (post, put, patch, delete, method…)", llamada -> {
+                String duena = llamada.getTargetOwner().getName();
+                String nombre = llamada.getName();
+                if (!esClienteHttp(duena) || !ESCRITURAS.contains(nombre)) return false;
+                // RestClient.exchange() lee la respuesta del GET que ya se armó: no escribe.
+                return !(esDe(duena, REST_CLIENT) && nombre.equals("exchange"));
+            });
+
+    /** En {@code redes}, nadie más que {@code permitida} toca un cliente HTTP. */
+    static ArchRule soloUnClienteHttp(String permitida) {
+        return noClasses().that().resideInAPackage("..redes..").and().doNotHaveFullyQualifiedName(permitida)
+                .should().accessTargetWhere(DescribedPredicate.describe("un cliente HTTP",
+                        acceso -> esClienteHttp(acceso.getTargetOwner().getName())))
+                .because("solo ClienteGraphMeta habla con Meta (research R1 y R3)");
+    }
+
+    /** {@code clase} solo pide con GET. */
+    static ArchRule soloGet(String clase) {
+        return noClasses().that().haveFullyQualifiedName(clase).should().callMethodWhere(UNA_ESCRITURA)
+                .because("el CRM solo lee de Meta (FR-024)");
+    }
+
+    private static final JavaClasses REDES = new ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.renaser.crm.renaser_crm.redes");
+
+    @Test
+    @DisplayName("en redes, solo ClienteGraphMeta toca un cliente HTTP")
+    void unSoloCliente() {
+        soloUnClienteHttp(ClienteGraphMeta.class.getName()).check(REDES);
+    }
+
+    @Test
+    @DisplayName("ClienteGraphMeta solo hace GET")
+    void soloGetEnElCliente() {
+        soloGet(ClienteGraphMeta.class.getName()).check(REDES);
+    }
+
+    @Test
+    @DisplayName("la regla de verdad muerde: una clase de redes que publica con RestClient o con java.net.http no pasa")
+    void laReglaFalla() {
+        JavaClasses publican = new ClassFileImporter().importClasses(LectorQuePublica.class, LectorQueUsaHttpClient.class);
+
+        assertThatThrownBy(() -> soloUnClienteHttp(ClienteGraphMeta.class.getName()).check(publican))
+                .isInstanceOf(AssertionError.class)
+                .hasMessageContaining(LectorQuePublica.class.getSimpleName())
+                .hasMessageContaining(LectorQueUsaHttpClient.class.getSimpleName());
+        assertThatThrownBy(() -> soloGet(LectorQuePublica.class.getName()).check(publican))
+                .isInstanceOf(AssertionError.class).hasMessageContaining("post");
+    }
+
+    @Test
+    @DisplayName("y deja pasar a quien solo lee con GET")
+    void laReglaDejaLeer() {
+        JavaClasses lee = new ClassFileImporter().importClasses(LectorQueLee.class, TraductorSinHttp.class);
+
+        assertThatCode(() -> soloGet(LectorQueLee.class.getName()).check(lee)).doesNotThrowAnyException();
+        assertThatCode(() -> soloUnClienteHttp(LectorQueLee.class.getName()).check(lee)).doesNotThrowAnyException();
+    }
+
+    // ------------------------------------------------------------------ clases de prueba (nunca se usan)
+
+    /** Lo que la regla tiene que parar: un POST a Meta desde redes. */
+    static class LectorQuePublica {
+        void publicar(RestClient meta) {
+            meta.post().uri("https://graph.prueba/v26.0/P1/feed").retrieve();
+        }
+    }
+
+    /** Otro cliente HTTP, saltándose ClienteGraphMeta. */
+    static class LectorQueUsaHttpClient {
+        Object leer(HttpClient cliente) throws Exception {
+            return cliente.send(HttpRequest.newBuilder(URI.create("https://graph.prueba")).build(),
+                    HttpResponse.BodyHandlers.discarding());
+        }
+    }
+
+    /** Una clase de redes que no habla con nadie. */
+    static class TraductorSinHttp {
+        String traducir(String tipo) {
+            return "REELS".equals(tipo) ? "REEL" : "POST";
+        }
+    }
+
+    /** Lo que sí vale: un GET. */
+    static class LectorQueLee {
+        Object leer(RestClient meta) {
+            return meta.get().uri("https://graph.prueba/v26.0/me").retrieve();
+        }
+    }
+}

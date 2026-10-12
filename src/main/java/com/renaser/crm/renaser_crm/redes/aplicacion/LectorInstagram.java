@@ -44,6 +44,22 @@ public interface LectorInstagram {
     /** Conversaciones por mensaje directo con actividad desde {@code desde}. No lanza: si falla, lo dice. */
     Conversaciones conversaciones(String paginaId, Instant desde);
 
+    /**
+     * La ficha de una publicación (specs/008, historia 1; research R6 y R7): el objeto, para la vista
+     * previa, y sus cifras por grupos. Lo que Meta no da para ese tipo, o no dio, lleva su motivo, nunca un
+     * 0 (FR-005). Un grupo que falla deja sus cifras con {@code FALLO_META} y no tumba la ficha.
+     *
+     * <p>No rellena {@code usuario}: lo pone el servicio con la cuenta de la lista.
+     *
+     * @throws PublicacionNoExiste                                     si Meta dice que ya no existe o que la
+     *                                                                 clave ya no puede leerla (100/33)
+     * @throws com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException si la publicación es de otra
+     *                                                                 cuenta ({@code owner} distinto)
+     * @throws FalloMeta                                               si falla la lectura del objeto, o la
+     *                                                                 clave no sirve
+     */
+    FichaPublicacion.FichaInstagram ficha(String igId, String mediaId);
+
     // ------------------------------------------------------------------ tipos
 
     record CuentaInstagram(String igId, String paginaId, String paginaNombre, String usuario, Long seguidores) {

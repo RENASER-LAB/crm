@@ -720,6 +720,22 @@ paths:
         '404': { description: La cuenta no está entre las que lee la clave }
         '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
         '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # ---- Fichas de publicación (specs/008-fichas-publicacion) ----
+  # Una cifra que Meta no dio lleva su motivo, nunca un 0 (FR-005). Solo GET a Meta (FR-024).
+  /api/admin/redes/cuentas/{igId}/publicaciones/{mediaId}:
+    parameters:
+      - { name: igId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: mediaId, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,80}$' } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-007)' }
+    get:
+      summary: Ficha de una publicación de Instagram (FR-011 a FR-016)
+      description: Cacheada 10 minutos. Si Meta falla y hay copia guardada, responde con ella (copia=true).
+      responses:
+        '200': { description: Ficha, content: { application/json: { schema: { $ref: '#/components/schemas/FichaInstagram' } } } }
+        '400': { description: igId no numérico, o mediaId con otros caracteres o de más de 80 }
+        '404': { description: 'La cuenta no está entre las que lee la clave, o la publicación es de otra cuenta (sin codigo); o ya no existe o la clave ya no puede leerla (codigo PUBLICACION_NO_EXISTE, nunca con copia)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
 components:
   parameters:
     Periodo:
@@ -1479,6 +1495,8 @@ components:
       properties:
         title:
           type: string
+        status:
+          type: integer
         detail:
           type: string
           description: Sin la clave de Meta
@@ -1488,3 +1506,215 @@ components:
           - SIN_CLAVE
           - CLAVE_INVALIDA
           - META_NO_DISPONIBLE
+          - PUBLICACION_NO_EXISTE
+          description: PUBLICACION_NO_EXISTE (specs/008), con 404
+    # ---- Fichas de publicación (specs/008-fichas-publicacion) ----
+    Motivo:
+      type: string
+      enum:
+      - TIPO
+      - RED
+      - ANTIGUEDAD
+      - PERMISO
+      - MINIMO_PERSONAS
+      - FALLO_META
+      - COMPARTIDA
+      - PERIODO
+      - SIN_DATO
+      - SIN_CONFIRMAR
+      description: >-
+        Por qué una cifra no tiene valor (FR-005). SIN_DATO: Meta responde sin el dato y es su respuesta
+        normal (el «Fatal» 2207086 de facebook_views). SIN_CONFIRMAR: el nombre de la cifra en Meta todavía
+        no se vio en una respuesta real.
+    Cifra:
+      type: object
+      description: >-
+        Un valor o un motivo, nunca los dos ni ninguno; lo nulo no viaja. Tiempos en milisegundos. Los
+        porcentajes, como los da Meta (reels_skip_rate 83.3 es el 83,3 %).
+      properties:
+        valor:
+          type: number
+          nullable: true
+        conPromocion:
+          type: number
+          nullable: true
+          description: 'Solo Instagram (FR-015): el total con la promoción, si Meta lo da y es distinto de valor'
+        motivo:
+          allOf:
+          - $ref: '#/components/schemas/Motivo'
+          nullable: true
+        detalle:
+          type: string
+          nullable: true
+          description: El mensaje de Meta sin la clave, o qué falta; solo con motivo
+    Desglose:
+      type: object
+      description: Sus partes de mayor a menor, o el motivo. Sin partes ni motivo, Meta respondió que no hubo nada
+      properties:
+        partes:
+          type: array
+          items:
+            type: object
+            required:
+            - clave
+            - valor
+            properties:
+              clave:
+                type: string
+                description: 'En las acciones del perfil: bio_link_clicked, call, email, direction, text, other'
+              valor:
+                type: number
+        motivo:
+          allOf:
+          - $ref: '#/components/schemas/Motivo'
+          nullable: true
+        detalle:
+          type: string
+          nullable: true
+    Medio:
+      type: object
+      required:
+      - tipo
+      properties:
+        tipo:
+          type: string
+          enum:
+          - IMAGEN
+          - VIDEO
+        url:
+          type: string
+          nullable: true
+          description: Firmada por Meta; caduca. Nula si Meta no la da (derechos de autor)
+        miniatura:
+          type: string
+          nullable: true
+          description: Solo videos
+    AvisoFicha:
+      type: string
+      enum:
+      - ANTIGUA_SIN_ESTADISTICAS
+      - COMPARTIDA
+      - SIN_PERMISO_ESTADISTICAS
+      - ME_GUSTA_OCULTOS
+      - IMAGEN_NO_DISPONIBLE
+      - REEL_SIN_PERMISO_DE_GESTION
+      description: El de menos de 48 horas no viene del servidor; lo calcula la consola con publicadaEn
+    Procedencia:
+      type: object
+      required:
+      - copia
+      properties:
+        generadoEn:
+          type: string
+          format: date-time
+        copia:
+          type: boolean
+          description: true si es la última copia guardada porque Meta falló
+        copiaMotivo:
+          type: string
+          nullable: true
+          description: Mensaje de Meta, sin la clave
+    FichaInstagram:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        required:
+        - red
+        - id
+        - igId
+        - tipo
+        - medios
+        - resumen
+        - interacciones
+        - perfil
+        - avisos
+        properties:
+          red:
+            type: string
+            enum:
+            - INSTAGRAM
+          id:
+            type: string
+          igId:
+            type: string
+          usuario:
+            type: string
+          tipo:
+            type: string
+            enum:
+            - POST
+            - CARRUSEL
+            - VIDEO
+            - REEL
+          publicadaEn:
+            type: string
+            format: date-time
+          enlace:
+            type: string
+          texto:
+            type: string
+            description: Completo; se muestra como texto
+          medios:
+            type: array
+            description: Uno, o los del carrusel en orden
+            items:
+              $ref: '#/components/schemas/Medio'
+          resumen:
+            type: object
+            properties:
+              visualizaciones:
+                $ref: '#/components/schemas/Cifra'
+              alcance:
+                $ref: '#/components/schemas/Cifra'
+              interacciones:
+                $ref: '#/components/schemas/Cifra'
+              toquesEnlaceBio:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: En reels, motivo TIPO
+              seguidores:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Seguidores ganados (follows). En reels, motivo TIPO
+              vistasEnFacebook:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: facebook_views, en todos los tipos; SIN_DATO si no se publicó también en Facebook
+          interacciones:
+            type: object
+            properties:
+              meGusta:
+                $ref: '#/components/schemas/Cifra'
+              comentarios:
+                $ref: '#/components/schemas/Cifra'
+              compartidos:
+                $ref: '#/components/schemas/Cifra'
+              guardados:
+                $ref: '#/components/schemas/Cifra'
+              reposts:
+                $ref: '#/components/schemas/Cifra'
+          perfil:
+            type: object
+            description: En reels, motivo TIPO (Meta no lo da y no se le pide)
+            properties:
+              visitas:
+                $ref: '#/components/schemas/Cifra'
+              acciones:
+                $ref: '#/components/schemas/Desglose'
+          reproduccion:
+            type: object
+            nullable: true
+            description: Solo reels; en los demás no viaja
+            properties:
+              tiempoMedio:
+                $ref: '#/components/schemas/Cifra'
+              tiempoTotal:
+                $ref: '#/components/schemas/Cifra'
+              saltadoEn3s:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: reels_skip_rate, en porcentaje
+          avisos:
+            type: array
+            items:
+              $ref: '#/components/schemas/AvisoFicha'

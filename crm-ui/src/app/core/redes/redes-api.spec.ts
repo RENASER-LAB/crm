@@ -41,6 +41,44 @@ describe('RedesApi', () => {
     req.flush({ periodo: { dias: 7 }, copia: false });
     expect((await resumen).periodo.dias).toBe(7);
   });
+
+  it('pide la ficha de una publicación de Instagram, y «actualizar» la pide de nuevo a Meta (specs/008, T021)', async () => {
+    const ficha = api.fichaInstagram('17841400000000000', 'uno-1');
+    const req = http.expectOne(
+      (r) => r.url === '/api/admin/redes/cuentas/17841400000000000/publicaciones/uno-1',
+    );
+    expect(req.request.method).toBe('GET');
+    expect(req.request.params.has('actualizar')).toBe(false);
+    req.flush({
+      red: 'INSTAGRAM',
+      id: 'uno-1',
+      igId: '17841400000000000',
+      tipo: 'REEL',
+      medios: [{ tipo: 'VIDEO', miniatura: 'https://cdn.prueba/m.jpg' }],
+      resumen: { visualizaciones: { valor: 1200 }, vistasEnFacebook: { motivo: 'SIN_DATO' } },
+      interacciones: {},
+      perfil: { visitas: { motivo: 'TIPO' }, acciones: { motivo: 'TIPO' } },
+      reproduccion: { saltadoEn3s: { valor: 83.3 } },
+      avisos: [],
+      copia: false,
+    });
+    const f = await ficha;
+    expect(f.resumen.visualizaciones?.valor).toBe(1200);
+    expect(f.resumen.vistasEnFacebook?.motivo).toBe('SIN_DATO');
+    expect(f.perfil.acciones?.motivo).toBe('TIPO');
+
+    const otra = api.fichaInstagram('17841400000000000', 'uno-1', true);
+    const pedido = http.expectOne((r) => r.url.endsWith('/publicaciones/uno-1'));
+    expect(pedido.request.params.get('actualizar')).toBe('true');
+    pedido.flush({ copia: true });
+    expect((await otra).copia).toBe(true);
+  });
+
+  it('codifica los ids en la ruta', async () => {
+    const ficha = api.fichaInstagram('1/2', 'a b');
+    http.expectOne('/api/admin/redes/cuentas/1%2F2/publicaciones/a%20b').flush({ copia: false });
+    await ficha;
+  });
 });
 
 describe('avisoDeError', () => {
@@ -67,5 +105,15 @@ describe('avisoDeError', () => {
     );
     expect(avisoDeError(error(500, null)).texto).toBe('El servidor respondió 500.');
     expect(avisoDeError(new Error('x')).codigo).toBe('OTRO');
+  });
+
+  it('la publicación borrada (404 PUBLICACION_NO_EXISTE) no afirma más de lo que se sabe (research R7)', () => {
+    const aviso = avisoDeError(
+      error(404, { codigo: 'PUBLICACION_NO_EXISTE', detail: 'Meta: 100/33' }),
+    );
+    expect(aviso.codigo).toBe('PUBLICACION_NO_EXISTE');
+    expect(aviso.texto).toBe(
+      'Esta publicación ya no existe en la red o la clave ya no puede leerla.',
+    );
   });
 });

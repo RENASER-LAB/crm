@@ -1,15 +1,12 @@
 package com.renaser.crm.renaser_crm.redes.infraestructura;
 
 import java.time.Clock;
-import java.time.Duration;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
-import org.springframework.web.client.RestClient;
 
 import com.renaser.crm.renaser_crm.redes.RedesProperties;
 
@@ -19,6 +16,9 @@ import tools.jackson.databind.ObjectMapper;
  * Fake ⇄ real del lector de Instagram: configuración ({@code renaser.redes.modo}), no código, igual que
  * {@code AgenteConfig}. A diferencia de WhatsApp, {@code meta} sin clave no impide arrancar: la sección
  * dice que falta (spec, casos borde).
+ *
+ * <p>En modo {@code meta}, el único cliente HTTP del módulo es {@link ClienteGraphMeta} (specs/008,
+ * research R3): esta clase no toca {@code RestClient}, para que {@code SoloLecturaMetaTest} lo vigile.
  */
 @Configuration
 public class RedesConfig {
@@ -37,7 +37,7 @@ public class RedesConfig {
 
     @Bean
     @ConditionalOnProperty(name = "renaser.redes.modo", havingValue = "meta")
-    LectorInstagramMeta lectorInstagramMeta(RedesProperties propiedades, ObjectMapper json) {
+    ClienteGraphMeta clienteGraphMeta(RedesProperties propiedades, ObjectMapper json) {
         RedesProperties.Meta meta = propiedades.meta();
         // Nunca la clave: solo si la hay.
         if (meta.tieneClave()) {
@@ -46,10 +46,12 @@ public class RedesConfig {
         } else {
             log.warn("redes.modo=meta sin RENASER_REDES_META_TOKEN - la sección Redes sociales dirá que falta la clave");
         }
-        SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
-        fabrica.setConnectTimeout(Duration.ofMillis(meta.connectTimeoutMs()));
-        fabrica.setReadTimeout(Duration.ofMillis(meta.readTimeoutMs()));
-        return new LectorInstagramMeta(RestClient.builder().requestFactory(fabrica).build(),
-                GRAPH + "/" + meta.graphVersion(), meta, json, Duration.ofSeconds(2));
+        return ClienteGraphMeta.paraMeta(GRAPH + "/" + meta.graphVersion(), meta, json);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "renaser.redes.modo", havingValue = "meta")
+    LectorInstagramMeta lectorInstagramMeta(ClienteGraphMeta clienteGraphMeta, Clock reloj) {
+        return new LectorInstagramMeta(clienteGraphMeta, reloj);
     }
 }

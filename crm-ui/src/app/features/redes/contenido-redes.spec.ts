@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { Publicacion, ResumenCuenta } from '../../core/redes/redes-api';
-import { ContenidoRedes, dentroDelPeriodo, porAlcance } from './contenido-redes';
+import { ContenidoRedes, dentroDelPeriodo, idFila, porAlcance } from './contenido-redes';
 
 const PUBLICACIONES: Publicacion[] = [
   {
@@ -60,10 +60,16 @@ describe('contenido: orden y periodo', () => {
 
 @Component({
   imports: [ContenidoRedes],
-  template: `<app-contenido-redes [resumen]="resumen()" />`,
+  template: `<app-contenido-redes
+    [resumen]="resumen()"
+    [elegida]="elegida()"
+    (abrir)="abiertas.push($event.id)"
+  />`,
 })
 class Anfitrion {
   readonly resumen = signal<ResumenCuenta>(RESUMEN);
+  readonly elegida = signal<string | null>(null);
+  readonly abiertas: string[] = [];
 }
 
 describe('ContenidoRedes', () => {
@@ -97,16 +103,42 @@ describe('ContenidoRedes', () => {
   it('el texto de Instagram se ve como texto, nunca como HTML (FR-015)', () => {
     const { el } = montar();
     expect(el.querySelector('tbody b')).toBeNull();
-    expect(el.querySelector('tbody a')?.textContent).toBe('<b>Un carrusel</b> & más');
+    expect(el.querySelector('tbody button')?.textContent?.trim()).toBe('<b>Un carrusel</b> & más');
   });
 
-  it('la publicación con enlace abre Instagram en otra pestaña; sin enlace, solo el texto', () => {
-    const { el } = montar();
-    const enlaces = [...el.querySelectorAll('tbody a')];
-    expect(enlaces).toHaveLength(1);
-    expect(enlaces[0].getAttribute('href')).toBe('https://www.instagram.com/p/X/');
-    expect(enlaces[0].getAttribute('target')).toBe('_blank');
-    expect(enlaces[0].getAttribute('rel')).toBe('noopener');
+  // specs/008, FR-001: sustituye a «la publicación con enlace abre Instagram en otra pestaña» (006,
+  // historia 2, escenario 3). El enlace a Instagram va ahora dentro de la ficha.
+  it('cada fila es un botón con id estable que abre su ficha, y ya no un enlace a Instagram', () => {
+    const { f, el } = montar();
+    expect(el.querySelector('tbody a')).toBeNull();
+    const botones = [...el.querySelectorAll<HTMLButtonElement>('tbody button')];
+    expect(botones.map((b) => b.id)).toEqual([idFila('nuevo'), idFila('viejo'), idFila('sin')]);
+    expect(botones[0].getAttribute('type')).toBe('button');
+    expect(botones[0].getAttribute('aria-label')).toBe('<b>Un carrusel</b> & más (abre su ficha)');
+
+    botones[1].click();
+    expect(f.componentInstance.abiertas).toEqual(['viejo']);
+    // Tocar la fila, fuera del texto, también la abre.
+    (el.querySelectorAll('tbody tr')[2].querySelector('.fecha') as HTMLElement).click();
+    expect(f.componentInstance.abiertas).toEqual(['viejo', 'sin']);
+  });
+
+  it('marca la elegida con aria-current, sin volver a pintar la lista (SC-004)', () => {
+    const { f, el } = montar();
+    const filas = [...el.querySelectorAll('tbody tr')];
+    expect(el.querySelector('[aria-current]')).toBeNull();
+
+    f.componentInstance.elegida.set('viejo');
+    f.detectChanges();
+    const elegidas = [...el.querySelectorAll('[aria-current="true"]')];
+    expect(elegidas.map((b) => b.id)).toEqual([idFila('viejo')]);
+    expect(filas[1].classList).toContain('elegida');
+    // Las mismas filas del DOM: no se pintaron de nuevo.
+    expect([...el.querySelectorAll('tbody tr')]).toEqual(filas);
+
+    f.componentInstance.elegida.set(null);
+    f.detectChanges();
+    expect(el.querySelector('[aria-current]')).toBeNull();
   });
 
   it('sin publicaciones lo dice', () => {

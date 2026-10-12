@@ -1,5 +1,9 @@
 package com.renaser.crm.renaser_crm.redes;
 
+import static com.renaser.crm.renaser_crm.redes.infraestructura.LectorInstagramFalso.FICHA_BORRADA;
+import static com.renaser.crm.renaser_crm.redes.infraestructura.LectorInstagramFalso.FICHA_CARRUSEL;
+import static com.renaser.crm.renaser_crm.redes.infraestructura.LectorInstagramFalso.FICHA_POST;
+import static com.renaser.crm.renaser_crm.redes.infraestructura.LectorInstagramFalso.FICHA_REEL;
 import static com.renaser.crm.renaser_crm.redes.infraestructura.LectorInstagramFalso.IG_DOS;
 import static com.renaser.crm.renaser_crm.redes.infraestructura.LectorInstagramFalso.IG_UNO;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,6 +30,7 @@ import com.renaser.crm.renaser_crm.redes.infraestructura.LectorInstagramFalso.Fa
 /**
  * La API de Redes sociales con el lector falso (specs/006, T011): las tres rutas de lectura, la caché, la
  * copia guardada y los fallos de Meta. Con una clave configurada, para comprobar que no sale (SC-002).
+ * Desde la 008 (T020), también la ficha de una publicación de Instagram.
  */
 @TestPropertySource(properties = "renaser.redes.meta.token=" + RedesAdminIT.CLAVE)
 class RedesAdminIT extends PruebaDeIntegracion {
@@ -161,5 +166,131 @@ class RedesAdminIT extends PruebaDeIntegracion {
         assertThat(cuerpo(BASE + "/cuentas/" + IG_UNO + "/resumen")).doesNotContain(CLAVE);
         lector.simular(Fallo.CLAVE_INVALIDA);
         assertThat(cuerpo(BASE + "/cuentas/" + IG_DOS + "/resumen?actualizar=true")).doesNotContain(CLAVE);
+    }
+
+    // ------------------------------------------------------------------ la ficha de Instagram (specs/008, T020)
+
+    private String ficha(String igId, String mediaId) {
+        return BASE + "/cuentas/" + igId + "/publicaciones/" + mediaId;
+    }
+
+    @Test
+    @DisplayName("la ficha de un reel: la forma del contrato, lo que no vale para el tipo con TIPO y sin valor")
+    void fichaReel() throws Exception {
+        mvc.perform(get(ficha(IG_UNO, FICHA_REEL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.red").value("INSTAGRAM"))
+                .andExpect(jsonPath("$.id").value(FICHA_REEL))
+                .andExpect(jsonPath("$.igId").value(IG_UNO))
+                .andExpect(jsonPath("$.usuario").value("cuenta.prueba.uno"))
+                .andExpect(jsonPath("$.tipo").value("REEL"))
+                .andExpect(jsonPath("$.publicadaEn", matchesPattern("\\d{4}-\\d{2}-\\d{2}T.*Z")))
+                .andExpect(jsonPath("$.generadoEn").isString())
+                .andExpect(jsonPath("$.copia").value(false))
+                .andExpect(jsonPath("$.copiaMotivo").doesNotExist())
+                .andExpect(jsonPath("$.enlace").isString())
+                .andExpect(jsonPath("$.texto").isString())
+                .andExpect(jsonPath("$.medios[0].tipo").value("VIDEO"))
+                .andExpect(jsonPath("$.resumen.visualizaciones.valor").value(5400))
+                .andExpect(jsonPath("$.resumen.visualizaciones.motivo").doesNotExist())
+                .andExpect(jsonPath("$.resumen.vistasEnFacebook.valor").value(360))
+                .andExpect(jsonPath("$.resumen.toquesEnlaceBio.motivo").value("TIPO"))
+                .andExpect(jsonPath("$.resumen.toquesEnlaceBio.valor").doesNotExist())
+                .andExpect(jsonPath("$.resumen.seguidores.motivo").value("TIPO"))
+                .andExpect(jsonPath("$.interacciones.reposts.valor").value(6))
+                .andExpect(jsonPath("$.perfil.visitas.motivo").value("TIPO"))
+                .andExpect(jsonPath("$.perfil.acciones.motivo").value("TIPO"))
+                .andExpect(jsonPath("$.reproduccion.tiempoMedio.valor").value(6400))
+                .andExpect(jsonPath("$.reproduccion.saltadoEn3s.valor").value(30.0))
+                .andExpect(jsonPath("$.reproduccion.vistasEnFacebook").doesNotExist())
+                .andExpect(jsonPath("$.avisos", hasSize(0)));
+    }
+
+    @Test
+    @DisplayName("el post sin reproducción, con promoción y acciones; el carrusel con tres imágenes y SIN_DATO en Facebook")
+    void fichaPostYCarrusel() throws Exception {
+        mvc.perform(get(ficha(IG_UNO, FICHA_POST)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tipo").value("POST"))
+                .andExpect(jsonPath("$.reproduccion").doesNotExist())
+                .andExpect(jsonPath("$.resumen.visualizaciones.conPromocion").isNumber())
+                .andExpect(jsonPath("$.resumen.toquesEnlaceBio.valor").isNumber())
+                .andExpect(jsonPath("$.perfil.acciones.partes[0].clave").value("bio_link_clicked"))
+                .andExpect(jsonPath("$.perfil.acciones.motivo").doesNotExist());
+
+        mvc.perform(get(ficha(IG_UNO, FICHA_CARRUSEL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tipo").value("CARRUSEL"))
+                .andExpect(jsonPath("$.medios", hasSize(3)))
+                .andExpect(jsonPath("$.medios[2].url", matchesPattern("data:image/svg\\+xml,.*")))
+                .andExpect(jsonPath("$.resumen.vistasEnFacebook.motivo").value("SIN_DATO"))
+                .andExpect(jsonPath("$.resumen.vistasEnFacebook.detalle").isString())
+                .andExpect(jsonPath("$.resumen.vistasEnFacebook.valor").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("ficha: 400 con ids inválidos; 404 con cuenta ajena, publicación de otra cuenta o borrada (PUBLICACION_NO_EXISTE)")
+    void fichaValidaciones() throws Exception {
+        mvc.perform(get(ficha("abc", FICHA_POST))).andExpect(status().isBadRequest());
+        mvc.perform(get(ficha(IG_UNO, "uno.3"))).andExpect(status().isBadRequest());
+        mvc.perform(get(ficha(IG_UNO, "a".repeat(81)))).andExpect(status().isBadRequest());
+
+        mvc.perform(get(ficha("123", FICHA_POST))).andExpect(status().isNotFound());
+        mvc.perform(get(ficha(IG_UNO, "dos-1")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.codigo").doesNotExist());
+        mvc.perform(get(ficha(IG_DOS, FICHA_POST))).andExpect(status().isNotFound());
+
+        mvc.perform(get(ficha(IG_UNO, FICHA_BORRADA)))
+                .andExpect(status().isNotFound())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.codigo").value("PUBLICACION_NO_EXISTE"))
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.detail").value("La publicación ya no existe en la red o la clave ya no puede leerla."));
+    }
+
+    @Test
+    @DisplayName("ficha: 10 minutos en memoria, la copia en redes_copia_detalle, y con «actualizar» y Meta caída, la copia")
+    void fichaCacheYCopia() throws Exception {
+        String url = ficha(IG_UNO, FICHA_REEL);
+        mvc.perform(get(url)).andExpect(jsonPath("$.copia").value(false));
+        assertThat(jdbc.sql("select count(*) from crm.redes_copia_detalle where clave = :c")
+                .param("c", "ficha:ig:" + FICHA_REEL).query(Long.class).single()).isEqualTo(1L);
+        assertThat(jdbc.sql("select count(*) from crm.redes_copia where clave like 'ficha:%'")
+                .query(Long.class).single()).isZero();
+
+        lector.simular(Fallo.META_CAIDA);
+        mvc.perform(get(url)).andExpect(status().isOk()).andExpect(jsonPath("$.copia").value(false));
+
+        mvc.perform(get(url).param("actualizar", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.copia").value(true))
+                .andExpect(jsonPath("$.copiaMotivo").value("Meta no respondió (simulado)."))
+                .andExpect(jsonPath("$.usuario").value("cuenta.prueba.uno"))
+                .andExpect(jsonPath("$.reproduccion.tiempoMedio.valor").value(6400));
+
+        // Una ficha guardada tampoco se enseña pedida desde otra cuenta.
+        mvc.perform(get(ficha(IG_DOS, FICHA_REEL))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("ficha sin copia: 502 si Meta no respondió y 503 si la clave no vale; ninguna respuesta lleva la clave")
+    void fichaFallosYClave() throws Exception {
+        mvc.perform(get(BASE + "/cuentas")).andExpect(status().isOk());
+        assertThat(cuerpo(ficha(IG_UNO, FICHA_POST))).doesNotContain(CLAVE);
+        assertThat(cuerpo(ficha(IG_UNO, FICHA_BORRADA))).doesNotContain(CLAVE);
+
+        lector.simular(Fallo.META_CAIDA);
+        mvc.perform(get(ficha(IG_UNO, FICHA_CARRUSEL)))
+                .andExpect(status().isBadGateway())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.codigo").value("META_NO_DISPONIBLE"));
+        assertThat(cuerpo(ficha(IG_UNO, FICHA_CARRUSEL))).doesNotContain(CLAVE);
+
+        lector.simular(Fallo.CLAVE_INVALIDA);
+        mvc.perform(get(ficha(IG_UNO, FICHA_CARRUSEL)))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.codigo").value("CLAVE_INVALIDA"));
+        assertThat(cuerpo(ficha(IG_UNO, FICHA_CARRUSEL))).doesNotContain(CLAVE);
     }
 }

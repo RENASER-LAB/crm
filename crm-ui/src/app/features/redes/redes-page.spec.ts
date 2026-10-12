@@ -6,7 +6,14 @@ import {
 } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { Cuentas, EstadoRedes, ResumenCuenta } from '../../core/redes/redes-api';
+import {
+  Cuentas,
+  EstadoRedes,
+  FichaInstagram,
+  Publicacion,
+  ResumenCuenta,
+} from '../../core/redes/redes-api';
+import { idFila } from './contenido-redes';
 import { CLAVE_CUENTA, CLAVE_DIAS, CLAVE_PESTANA, RedesPage } from './redes-page';
 
 const UNO = '10000000000000001';
@@ -48,6 +55,44 @@ function resumen(
 }
 
 const CLAVES = [CLAVE_PESTANA, CLAVE_CUENTA, CLAVE_DIAS];
+
+const PUBLICACIONES: Publicacion[] = [
+  {
+    id: 'uno-1',
+    tipo: 'POST',
+    texto: 'Un post',
+    publicadaEn: '2026-10-01T12:30:00Z',
+    alcance: 900,
+  },
+  {
+    id: 'uno-3',
+    tipo: 'REEL',
+    texto: 'Un reel',
+    publicadaEn: '2026-09-20T12:30:00Z',
+    alcance: 500,
+  },
+];
+
+function fichaDe(p: Publicacion): FichaInstagram {
+  return {
+    red: 'INSTAGRAM',
+    id: p.id,
+    igId: UNO,
+    usuario: 'cuenta.prueba.uno',
+    tipo: p.tipo,
+    publicadaEn: p.publicadaEn,
+    enlace: `https://www.instagram.com/p/${p.id}/`,
+    texto: p.texto,
+    medios: [],
+    resumen: {},
+    interacciones: {},
+    perfil: {},
+    reproduccion: null,
+    avisos: [],
+    generadoEn: '2026-10-12T15:00:00Z',
+    copia: false,
+  };
+}
 
 /** La página de Redes sociales: pestañas (T004) y cabecera (T017). */
 describe('RedesPage', () => {
@@ -146,6 +191,11 @@ describe('RedesPage', () => {
     expect(pedido.request.params.get('dias')).toBe('14');
     pedido.flush(resumen(DOS, 14));
     await asentar();
+    // El selector enseña la cuenta abierta, aunque no sea la primera de la lista (antes enseñaba
+    // la primera: el valor se fijaba antes de que existieran las opciones).
+    const selector = el().querySelector<HTMLSelectElement>('#redes-cuenta')!;
+    expect(selector.selectedIndex).toBe(1);
+    expect(selector.value).toBe(DOS);
   });
 
   it('cambiar el periodo o la cuenta pide el resumen otra vez y lo recuerda', async () => {
@@ -250,5 +300,130 @@ describe('RedesPage', () => {
     primera.flush(resumen(UNO, 30));
     await asentar();
     expect(el().querySelector('h1')?.textContent).toBe('@cuenta.prueba.dos');
+  });
+
+  describe('la ficha en Contenido (specs/008, T026)', () => {
+    const pedidoDeFicha = (id: string): TestRequest =>
+      http.expectOne((r) => r.url === `/api/admin/redes/cuentas/${UNO}/publicaciones/${id}`);
+    const fila = (id: string) => el().querySelector<HTMLButtonElement>('#' + idFila(id))!;
+    const panel = () => el().querySelector('app-ficha-publicacion');
+    const escape = (en: Element) =>
+      en.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    async function abrirContenido() {
+      localStorage.setItem(CLAVE_PESTANA, 'contenido');
+      await abrir(ESTADO, { publicaciones: PUBLICACIONES });
+      expect(panel()).toBeNull();
+    }
+
+    it('tocar una fila abre su ficha al lado, con la fila marcada y la lista intacta', async () => {
+      await abrirContenido();
+      const filas = [...el().querySelectorAll('tbody tr')];
+      fila('uno-1').click();
+      f.detectChanges();
+      pedidoDeFicha('uno-1').flush(fichaDe(PUBLICACIONES[0]));
+      await asentar();
+
+      expect(panel()).not.toBeNull();
+      expect(el().querySelector('.contenido')?.classList).toContain('con-ficha');
+      expect(fila('uno-1').getAttribute('aria-current')).toBe('true');
+      expect(el().querySelector('aside h2')?.textContent?.trim()).toBe(
+        'Post de @cuenta.prueba.uno',
+      );
+      expect(document.activeElement).toBe(el().querySelector('aside h2'));
+      // La lista no se volvió a pintar (SC-004).
+      expect([...el().querySelectorAll('tbody tr')]).toEqual(filas);
+      // El enlace a Instagram está en la ficha (FR-004).
+      expect(el().querySelector('aside a')?.getAttribute('href')).toBe(
+        'https://www.instagram.com/p/uno-1/',
+      );
+    });
+
+    it('tocar otra fila cambia la ficha sin cerrarla', async () => {
+      await abrirContenido();
+      fila('uno-1').click();
+      f.detectChanges();
+      pedidoDeFicha('uno-1').flush(fichaDe(PUBLICACIONES[0]));
+      await asentar();
+      const aside = el().querySelector('aside');
+
+      fila('uno-3').click();
+      f.detectChanges();
+      pedidoDeFicha('uno-3').flush(fichaDe(PUBLICACIONES[1]));
+      await asentar();
+      expect(el().querySelector('aside')).toBe(aside);
+      expect(el().querySelector('aside h2')?.textContent?.trim()).toBe(
+        'Reel de @cuenta.prueba.uno',
+      );
+      expect(fila('uno-1').getAttribute('aria-current')).toBeNull();
+      expect(fila('uno-3').getAttribute('aria-current')).toBe('true');
+    });
+
+    it('Escape cierra el panel y el foco vuelve al botón de la fila', async () => {
+      await abrirContenido();
+      fila('uno-3').click();
+      f.detectChanges();
+      pedidoDeFicha('uno-3').flush(fichaDe(PUBLICACIONES[1]));
+      await asentar();
+
+      escape(el().querySelector('aside h2')!);
+      f.detectChanges();
+      expect(panel()).toBeNull();
+      expect(el().querySelector('.contenido')?.classList).not.toContain('con-ficha');
+      expect(document.activeElement).toBe(fila('uno-3'));
+      expect(fila('uno-3').getAttribute('aria-current')).toBeNull();
+    });
+
+    it('«Cerrar», o Escape desde la lista, también lo cierran y devuelven el foco', async () => {
+      await abrirContenido();
+      fila('uno-1').click();
+      f.detectChanges();
+      pedidoDeFicha('uno-1').flush(fichaDe(PUBLICACIONES[0]));
+      await asentar();
+      [...el().querySelectorAll('aside button')]
+        .find((b) => b.textContent?.trim() === 'Cerrar')!
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      f.detectChanges();
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(fila('uno-1'));
+
+      fila('uno-3').click();
+      f.detectChanges();
+      pedidoDeFicha('uno-3').flush(fichaDe(PUBLICACIONES[1]));
+      await asentar();
+      fila('uno-1').focus();
+      escape(fila('uno-1'));
+      f.detectChanges();
+      expect(panel()).toBeNull();
+      expect(document.activeElement).toBe(fila('uno-3'));
+    });
+
+    it('cambiar de cuenta o de pestaña cierra la ficha', async () => {
+      await abrirContenido();
+      fila('uno-1').click();
+      f.detectChanges();
+      pedidoDeFicha('uno-1').flush(fichaDe(PUBLICACIONES[0]));
+      await asentar();
+
+      pestanas()[0].click();
+      f.detectChanges();
+      TestBed.tick();
+      pestanas()[1].click();
+      f.detectChanges();
+      TestBed.tick();
+      expect(panel()).toBeNull();
+
+      fila('uno-1').click();
+      f.detectChanges();
+      pedidoDeFicha('uno-1').flush(fichaDe(PUBLICACIONES[0]));
+      await asentar();
+      const select = el().querySelector('select')!;
+      select.value = DOS;
+      select.dispatchEvent(new Event('change'));
+      f.detectChanges();
+      expect(panel()).toBeNull();
+      pedidoDeResumen().flush(resumen(DOS, 30));
+      await asentar();
+    });
   });
 });

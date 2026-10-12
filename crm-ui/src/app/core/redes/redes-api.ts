@@ -84,6 +84,109 @@ export interface Publicacion {
   segundosMedios?: number;
 }
 
+// ------------------------------------------------------------------ fichas (specs/008)
+
+/**
+ * Por qué una cifra de la ficha no tiene valor (data-model «Motivo»). El texto para la pantalla lo
+ * pone `core/redes/ficha.ts`.
+ */
+export type Motivo =
+  | 'TIPO'
+  | 'RED'
+  | 'ANTIGUEDAD'
+  | 'PERMISO'
+  | 'MINIMO_PERSONAS'
+  | 'FALLO_META'
+  | 'COMPARTIDA'
+  | 'PERIODO'
+  | 'SIN_DATO'
+  | 'SIN_CONFIRMAR';
+
+/**
+ * Una cifra de la ficha: un valor **o** un motivo, nunca los dos ni ninguno (FR-005). Los tiempos
+ * llegan en milisegundos y los porcentajes como los da Meta (83.3 es el 83.3 %).
+ */
+export interface Cifra {
+  valor?: number;
+  /** Solo Instagram (FR-015): el total con la promoción, si es distinto del orgánico. */
+  conPromocion?: number;
+  motivo?: Motivo;
+  /** El mensaje de Meta sin la clave, o qué falta. Solo con motivo. */
+  detalle?: string;
+}
+
+/** Una cifra repartida por partes (acciones en el perfil, reacciones…), de mayor a menor. */
+export interface Desglose {
+  partes?: { clave: string; valor: number }[];
+  /** Si no hay partes porque Meta no las dio. Sin partes y sin motivo: Meta dio una lista vacía. */
+  motivo?: Motivo;
+  detalle?: string;
+}
+
+/** Una imagen o un video de la publicación. Las URL las firma Meta y caducan. */
+export interface Medio {
+  tipo: 'IMAGEN' | 'VIDEO';
+  /** Nula si Meta no la da (derechos de autor). */
+  url?: string;
+  /** Solo videos. */
+  miniatura?: string;
+}
+
+/** Los avisos que el servidor pone en una ficha; la consola los explica en una línea cada uno. */
+export type AvisoFicha =
+  | 'ANTIGUA_SIN_ESTADISTICAS'
+  | 'COMPARTIDA'
+  | 'SIN_PERMISO_ESTADISTICAS'
+  | 'ME_GUSTA_OCULTOS'
+  | 'IMAGEN_NO_DISPONIBLE'
+  | 'REEL_SIN_PERMISO_DE_GESTION';
+
+/**
+ * La ficha de una publicación de Instagram (contracts/redes-fichas-api.yaml, `FichaInstagram`). Cada
+ * cifra trae su valor o su motivo; una que falta del todo se pinta «—», nunca 0.
+ */
+export interface FichaInstagram extends Procedencia {
+  red: 'INSTAGRAM';
+  id: string;
+  igId: string;
+  usuario?: string;
+  tipo: TipoPublicacion;
+  publicadaEn?: string;
+  enlace?: string;
+  /** Completo. Se pinta como texto, nunca como HTML. */
+  texto?: string;
+  medios: Medio[];
+  resumen: {
+    visualizaciones?: Cifra;
+    alcance?: Cifra;
+    interacciones?: Cifra;
+    toquesEnlaceBio?: Cifra;
+    seguidores?: Cifra;
+    /**
+     * `facebook_views`, en imágenes, carruseles y reels (decisión del dueño del 12/10). Con el
+     * «Fatal» de Meta, motivo SIN_DATO: no se publicó también en Facebook.
+     */
+    vistasEnFacebook?: Cifra;
+  };
+  interacciones: {
+    meGusta?: Cifra;
+    comentarios?: Cifra;
+    compartidos?: Cifra;
+    guardados?: Cifra;
+    reposts?: Cifra;
+  };
+  /** En reels, motivo TIPO: Meta no lo da. */
+  perfil: { visitas?: Cifra; acciones?: Desglose };
+  /** Solo reels; nula en los demás. */
+  reproduccion?: {
+    tiempoMedio?: Cifra;
+    tiempoTotal?: Cifra;
+    /** `reels_skip_rate`, en porcentaje. */
+    saltadoEn3s?: Cifra;
+  } | null;
+  avisos: AvisoFicha[];
+}
+
 export interface ResumenCuenta extends Procedencia {
   periodo: { dias: Periodo; desde: string; hasta: string };
   cuenta: {
@@ -143,12 +246,30 @@ export class RedesApi {
       }),
     );
   }
+
+  /**
+   * La ficha de una publicación de Instagram (specs/008, historia 1). Con `actualizar`, el servidor
+   * la pide de nuevo a Meta (FR-007). Si la publicación ya no existe, 404 con `PUBLICACION_NO_EXISTE`.
+   */
+  fichaInstagram(igId: string, mediaId: string, actualizar = false): Promise<FichaInstagram> {
+    return firstValueFrom(
+      this.http.get<FichaInstagram>(
+        `${BASE}/cuentas/${encodeURIComponent(igId)}/publicaciones/${encodeURIComponent(mediaId)}`,
+        { params: conActualizar(actualizar) },
+      ),
+    );
+  }
 }
 
 // ------------------------------------------------------------------ errores
 
 export type CodigoAviso =
-  'SIN_CLAVE' | 'CLAVE_INVALIDA' | 'META_NO_DISPONIBLE' | 'SIN_CONEXION' | 'OTRO';
+  | 'SIN_CLAVE'
+  | 'CLAVE_INVALIDA'
+  | 'META_NO_DISPONIBLE'
+  | 'PUBLICACION_NO_EXISTE'
+  | 'SIN_CONEXION'
+  | 'OTRO';
 
 export interface AvisoRedes {
   codigo: CodigoAviso;
@@ -161,6 +282,8 @@ const TEXTOS: Record<Exclude<CodigoAviso, 'OTRO'>, string> = {
   CLAVE_INVALIDA:
     'La clave de Meta venció o no es válida: hay que generar una nueva y ponerla en el servidor.',
   META_NO_DISPONIBLE: 'Meta no respondió y no hay una copia guardada para enseñar.',
+  // Meta da el mismo error si falta un permiso: no se afirma más de lo que se sabe (research R7).
+  PUBLICACION_NO_EXISTE: 'Esta publicación ya no existe en la red o la clave ya no puede leerla.',
   SIN_CONEXION: 'No se pudo contactar con el CRM. Revisa la conexión y vuelve a intentarlo.',
 };
 
@@ -173,6 +296,8 @@ export function avisoDeError(error: unknown): AvisoRedes {
     return { codigo: 'OTRO', texto: 'Algo salió mal al leer Redes sociales.' };
   if (error.status === 0) return { codigo: 'SIN_CONEXION', texto: TEXTOS.SIN_CONEXION };
   const cuerpo = (error.error ?? {}) as { codigo?: string; detail?: string };
+  if (cuerpo.codigo === 'PUBLICACION_NO_EXISTE')
+    return { codigo: cuerpo.codigo, texto: TEXTOS.PUBLICACION_NO_EXISTE };
   if (
     cuerpo.codigo === 'SIN_CLAVE' ||
     cuerpo.codigo === 'CLAVE_INVALIDA' ||

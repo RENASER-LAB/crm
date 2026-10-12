@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DOCUMENT,
   OnInit,
   computed,
   effect,
@@ -14,6 +15,7 @@ import {
   EstadoRedes,
   PERIODOS,
   Periodo,
+  Publicacion,
   RedesApi,
   ResumenCuenta,
   avisoDeError,
@@ -21,7 +23,8 @@ import {
 import { miles } from '../../shared/numeros';
 import { Avatar } from '../../shared/ui/avatar';
 import { OpcionPestana, Pestanas } from '../../shared/ui/pestanas';
-import { ContenidoRedes } from './contenido-redes';
+import { ContenidoRedes, idFila } from './contenido-redes';
+import { FichaPublicacion } from './ficha-publicacion';
 import { ResumenRedes } from './resumen-redes';
 
 /** Las cinco pestañas de la sección, en el orden de la spec (FR-002). */
@@ -81,7 +84,7 @@ interface AvisoCabecera {
 @Component({
   selector: 'app-redes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Pestanas, Avatar, ResumenRedes, ContenidoRedes],
+  imports: [Pestanas, Avatar, ResumenRedes, ContenidoRedes, FichaPublicacion],
   template: `
     <header class="page-head cabecera">
       <div class="quien">
@@ -113,7 +116,11 @@ interface AvisoCabecera {
             (change)="elegirCuenta($any($event.target).value)"
           >
             @for (c of cuentas(); track c.igId) {
-              <option [value]="c.igId">{{ '@' + c.usuario }} · {{ seguidoresCortos(c) }}</option>
+              <!-- [selected] además de [value] en el <select>: el valor se fija antes de que existan las
+                   opciones y el navegador enseñaba la primera, no la abierta. -->
+              <option [value]="c.igId" [selected]="c.igId === ig()">
+                {{ '@' + c.usuario }} · {{ seguidoresCortos(c) }}
+              </option>
             }
           </select>
         }
@@ -168,7 +175,23 @@ interface AvisoCabecera {
         }
         @case ('contenido') {
           @if (resumen(); as r) {
-            <app-contenido-redes [resumen]="r" />
+            <div class="contenido" [class.con-ficha]="abierta()">
+              <div class="lista" (keydown.escape)="cerrarFicha()">
+                <app-contenido-redes
+                  [resumen]="r"
+                  [elegida]="abierta()?.publicacion?.id ?? null"
+                  (abrir)="abrirFicha($event)"
+                />
+              </div>
+              @if (abierta(); as a) {
+                <app-ficha-publicacion
+                  [igId]="a.igId"
+                  [publicacion]="a.publicacion"
+                  [usuario]="r.cuenta.usuario"
+                  (cerrar)="cerrarFicha()"
+                />
+              }
+            </div>
           } @else if (cargando()) {
             <p class="vacio">Leyendo Instagram…</p>
           } @else {
@@ -245,6 +268,22 @@ interface AvisoCabecera {
       color: var(--mal-texto);
       border-color: currentColor;
     }
+    /* Contenido con la ficha (specs/008, FR-003): dos columnas desde 1366 px; por debajo, el panel
+       tapa la lista él solo (position: fixed en ficha-publicacion.ts). */
+    .contenido {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--e-4);
+    }
+    .lista {
+      min-width: 0;
+    }
+    @media (min-width: 1366px) {
+      .contenido.con-ficha {
+        grid-template-columns: minmax(0, 1fr) 30rem;
+        align-items: start;
+      }
+    }
     .linea-periodo {
       margin: 0 0 var(--e-4);
       font-size: var(--fs-sm);
@@ -264,6 +303,7 @@ interface AvisoCabecera {
 })
 export class RedesPage implements OnInit {
   private readonly api = inject(RedesApi);
+  private readonly documento = inject(DOCUMENT);
 
   protected readonly pestanas = PESTANAS_REDES;
   protected readonly periodos = PERIODOS;
@@ -276,6 +316,8 @@ export class RedesPage implements OnInit {
   readonly resumen = signal<ResumenCuenta | null>(null);
   readonly cargando = signal(false);
   readonly error = signal<AvisoRedes | null>(null);
+  /** La publicación cuya ficha está abierta en Contenido (specs/008, historia 1). */
+  readonly abierta = signal<{ igId: string; publicacion: Publicacion } | null>(null);
   /** La URL de la foto caduca: si no carga, van las iniciales. */
   protected readonly fotoFalla = signal(false);
   private readonly copiaDeCuentas = signal<{ copia: boolean; generadoEn?: string } | null>(null);
@@ -352,6 +394,8 @@ export class RedesPage implements OnInit {
     effect(() => {
       const valor = this.pestana();
       if (valor) guardar(CLAVE_PESTANA, valor);
+      // Fuera de Contenido no hay ficha: al volver, no se abre sola ni se lleva el foco.
+      if (valor !== 'contenido') this.abierta.set(null);
     });
   }
 
@@ -363,8 +407,25 @@ export class RedesPage implements OnInit {
     return c.seguidores != null ? `${miles(c.seguidores)} seg.` : 'sin dato';
   }
 
+  /** Tocar una fila abre su ficha; con una abierta, la cambia sin cerrarla (FR-001, FR-002). */
+  abrirFicha(publicacion: Publicacion): void {
+    const igId = this.ig();
+    if (!igId) return;
+    this.abierta.set({ igId, publicacion });
+  }
+
+  /** Cierra la ficha y devuelve el foco al botón de su fila (FR-002). */
+  cerrarFicha(): void {
+    const a = this.abierta();
+    if (!a) return;
+    this.abierta.set(null);
+    this.documento.getElementById(idFila(a.publicacion.id))?.focus();
+  }
+
   elegirCuenta(igId: string): void {
     if (!igId || igId === this.ig()) return;
+    // La ficha abierta es de la otra cuenta.
+    this.abierta.set(null);
     this.ig.set(igId);
     guardar(CLAVE_CUENTA, igId);
     void this.cargarResumen(false);

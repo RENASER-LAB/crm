@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.renaser.crm.renaser_crm.redes.RedesProperties;
 import com.renaser.crm.renaser_crm.redes.aplicacion.CacheRedes;
+import com.renaser.crm.renaser_crm.redes.aplicacion.FichaPublicacion.FichaInstagram;
+import com.renaser.crm.renaser_crm.redes.aplicacion.FichasDePublicacion;
 import com.renaser.crm.renaser_crm.redes.aplicacion.LectorInstagram.Clave;
 import com.renaser.crm.renaser_crm.redes.aplicacion.LectorInstagram.CuentaInstagram;
 import com.renaser.crm.renaser_crm.redes.aplicacion.LectorInstagram.EstadoClave;
@@ -25,6 +27,9 @@ import com.renaser.crm.renaser_crm.redes.aplicacion.ResumenCuenta;
  * <p>Ninguna respuesta lleva la clave de Meta (FR-005). Los fallos de Meta los traduce
  * {@link ManejadorRedes}: 503 si falta la clave o no vale, 502 si Meta no respondió, siempre que no haya
  * copia guardada.
+ *
+ * <p>Desde la 008 (specs/008, contracts/redes-fichas-api.yaml), la ficha de cada publicación de Instagram.
+ * Una publicación que ya no existe es 404 con {@code codigo: PUBLICACION_NO_EXISTE}.
  */
 @RestController
 @RequestMapping("/api/admin/redes")
@@ -44,10 +49,12 @@ public class RedesAdminController {
     static final String USUARIO_POR_DEFECTO = "renaser.consulting";
 
     private final CacheRedes cache;
+    private final FichasDePublicacion fichas;
     private final RedesProperties propiedades;
 
-    public RedesAdminController(CacheRedes cache, RedesProperties propiedades) {
+    public RedesAdminController(CacheRedes cache, FichasDePublicacion fichas, RedesProperties propiedades) {
         this.cache = cache;
+        this.fichas = fichas;
         this.propiedades = propiedades;
     }
 
@@ -68,6 +75,13 @@ public class RedesAdminController {
     public ResumenCuenta resumen(@PathVariable String igId, @RequestParam(defaultValue = "30") int dias,
                                  @RequestParam(defaultValue = "false") boolean actualizar) {
         return cache.resumen(igId, dias, actualizar);
+    }
+
+    /** La ficha de una publicación de Instagram (historia 1; FR-011 a FR-016), 10 minutos en caché. */
+    @GetMapping("/cuentas/{igId}/publicaciones/{mediaId}")
+    public FichaInstagram fichaInstagram(@PathVariable String igId, @PathVariable String mediaId,
+                                         @RequestParam(defaultValue = "false") boolean actualizar) {
+        return fichas.fichaInstagram(igId, mediaId, actualizar);
     }
 
     /** La configurada si la clave la lee; si no, renaser.consulting; si no, la primera. */
