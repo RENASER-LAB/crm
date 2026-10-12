@@ -31,9 +31,9 @@ export interface Valoracion {
  * grande, con lo que se hace sobre ella.
  *
  * - **La barra de la versión**: su número, su ángulo, su diseño, si está en uso, su origen, su fecha y
- *   su costo. «Descargar PNG» junto al flyer (el formato es el de la barra de arriba) y «Poner en uso»
- *   con la regla de FR-013 de la 003: con hallazgos no se pone en uso, y el motivo se lee junto al
- *   botón. En una campaña archivada solo se ve y se descarga.
+ *   su costo, y «Poner en uso» con la regla de FR-013 de la 003: con hallazgos no se pone en uso, y el
+ *   motivo se lee junto al botón. «Descargar» está arriba, en la barra (tipo Canva). En una campaña
+ *   archivada solo se ve.
  * - **Sin valoración** (decisión del dueño del 12/10, FR-129): «Sirve» y «No sirve» no se ven. Una
  *   versión que ya estaba «no sirve» ofrece «Recuperarla», para no quedar bloqueada sin explicación.
  * - **Los avisos**: los hallazgos (`app-hallazgos-flyer`, que descarta con su motivo) con «Corregir a
@@ -43,7 +43,7 @@ export interface Valoracion {
  *   (1080 × 1920) se ve entera sin desplazar.
  *
  * No guarda estado de la pantalla ni llama a la API (R8): el panel le pasa lo que pinta, escucha
- * `ponerEnUso`, `valorar` (solo para recuperar) y `descargar`, y le devuelve si está ocupado y el aviso
+ * `ponerEnUso` y `valorar` (solo para recuperar), y le devuelve si está ocupado y el aviso
  * de la última acción. Solo descartar un hallazgo lo hace `app-hallazgos-flyer` por dentro, como hoy, y el
  * lienzo reenvía la versión que queda en `cambio`.
  *
@@ -68,32 +68,18 @@ export interface Valoracion {
           </div>
           <p class="nota origen">{{ origen(m) }} · {{ fecha(m) }} · {{ costo(m) }}</p>
 
-          <span class="acciones">
-            <button
-              type="button"
-              class="primary descargar"
-              (click)="descargar.emit()"
-              [disabled]="!!bloqueoDescarga() || descargando()"
-              [attr.aria-describedby]="bloqueoDescarga() ? idDescarga : null"
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" />
-              </svg>
-              {{ descargando() ? 'Descargando…' : 'Descargar PNG' }}
-            </button>
-            @if (!archivada() && !enUso() && m.veredicto !== 'NO_SIRVE') {
+          @if (!archivada() && !enUso() && m.veredicto !== 'NO_SIRVE') {
+            <span class="acciones">
               <button
                 type="button"
+                class="primary"
                 (click)="pedirEnUso(m)"
                 [disabled]="!!bloqueo() || ocupado()"
                 [attr.aria-describedby]="bloqueo() ? idBloqueo : null"
               >
                 {{ ocupado() && pedido() === 'enUso' ? 'Poniendo en uso…' : 'Poner en uso' }}
               </button>
-            }
-          </span>
-          @if (bloqueoDescarga(); as b) {
-            <p class="nota" [id]="idDescarga">{{ b }}</p>
+            </span>
           }
           @if (!archivada() && !enUso() && m.veredicto !== 'NO_SIRVE' && bloqueo(); as b) {
             <p class="nota" [id]="idBloqueo">{{ b }}</p>
@@ -219,7 +205,7 @@ export interface Valoracion {
     @media (min-width: 64rem) {
       :host {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(15rem, 19rem);
+        grid-template-columns: minmax(0, 1fr) minmax(12rem, 15rem);
         grid-template-rows: minmax(0, 1fr);
       }
       .lado {
@@ -263,21 +249,6 @@ export interface Valoracion {
       align-items: center;
       gap: var(--e-2);
     }
-    .descargar {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--e-2);
-      svg {
-        width: 1.15rem;
-        height: 1.15rem;
-        flex: none;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 2;
-        stroke-linecap: round;
-        stroke-linejoin: round;
-      }
-    }
     .descartada {
       display: flex;
       flex-direction: column;
@@ -308,7 +279,16 @@ export interface Valoracion {
      * por debajo de 1024 px), el marco toma un alto mínimo que deja ver el flyer entero. Desde 1024 px
      * la rejilla del panel le da un alto acotado (FR-102): el mínimo baja para que quepa en 1366 × 768.
      */
+    /* La mesa de trabajo: un fondo neutro con puntos, y el flyer encima con sombra (tipo Canva). */
     .marco {
+      padding: var(--e-4);
+      border-radius: var(--r-md);
+      background-color: var(--superficie-2);
+      background-image: radial-gradient(
+        color-mix(in srgb, var(--texto) 12%, transparent) 1px,
+        transparent 1px
+      );
+      background-size: 1.25rem 1.25rem;
       flex: 1 1 0;
       min-height: min(32rem, 70dvh);
       container-type: size;
@@ -339,6 +319,7 @@ export interface Valoracion {
       width: 100%;
       height: 100%;
       border-radius: var(--r-sm);
+      box-shadow: var(--sombra-2);
     }
     .vacio {
       color: var(--texto-sec);
@@ -361,17 +342,12 @@ export class LienzoFlyer {
   readonly ocupado = input(false);
   /** Lo que pasó con la última acción sobre la versión abierta, o null. */
   readonly aviso = input<Aviso | null>(null);
-  /** Por qué no se puede descargar, o null (FR-105). */
-  readonly bloqueoDescarga = input<string | null>(null);
-  /** Mientras baja una descarga. */
-  readonly descargando = input(false);
 
   /** Poner en uso la versión con este id. */
   readonly ponerEnUso = output<string>();
   /** Valorar la versión abierta: solo «Recuperarla», que la vuelve a marcar «sirve». */
   readonly valorar = output<Valoracion>();
-  /** Descargar la versión abierta en el formato que se ve. */
-  readonly descargar = output<void>();
+
   /** «Corregir a mano»: el panel abre la pestaña Texto con esta versión. */
   readonly corregir = output<VersionFlyer>();
   /** La versión tal como queda tras descartar un hallazgo. */
@@ -379,7 +355,6 @@ export class LienzoFlyer {
 
   private readonly id = ++siguienteId;
   protected readonly idBloqueo = `bloqueo-en-uso-${this.id}`;
-  protected readonly idDescarga = `bloqueo-descarga-${this.id}`;
 
   /** Qué botón se pulsó, para decir «Poniendo en uso…» o «Recuperando…» en el suyo. */
   protected readonly pedido = signal<'enUso' | 'recuperar' | null>(null);

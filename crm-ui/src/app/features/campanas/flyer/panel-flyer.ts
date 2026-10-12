@@ -53,8 +53,9 @@ import {
  * - **A la izquierda**, `app-pestanas-flyer`: Diseños (`app-disenos-flyer`), Texto (el editor a mano,
  *   T041), Foto (la foto, T035, y el fondo con IA, T044, que solo se usa sin foto: la foto siempre
  *   manda, FR-021), Datos (los días y el ponente) y Chat (T066).
- * - **Al centro**, `app-lienzo-flyer`: la versión abierta, grande, con «Descargar PNG» y «Poner en
- *   uso» a su lado (FR-013 de la 003; sin «sirve» ni «no sirve», FR-129), los hallazgos y los avisos. Mientras se
+ * - **Al centro**, `app-lienzo-flyer`: la versión abierta, grande, sobre una mesa de trabajo, con
+ *   «Poner en uso» a su lado (FR-013 de la 003; sin «sirve» ni «no sirve», FR-129), los hallazgos y
+ *   los avisos. «Descargar» está arriba, en la barra (tipo Canva, revisión del 12/10). Mientras se
  *   escribe en Texto, el lienzo pinta el borrador (FR-107).
  * - **Abajo**, `app-tira-versiones`: todas las versiones y «Generar», con su aviso de la última
  *   generación y «Reintentar» lo que faltó (T060, R18).
@@ -258,11 +259,8 @@ import {
           [formato]="formato()"
           [ocupado]="ocupado()"
           [aviso]="avisoVersion()"
-          [bloqueoDescarga]="bloqueoDescarga()"
-          [descargando]="descargando()"
           (ponerEnUso)="ponerEnUso()"
           (valorar)="valorar($event)"
-          (descargar)="descargar([formato()])"
           (corregir)="escribir($event)"
           (cambio)="trasDescartar($event)"
         />
@@ -346,9 +344,12 @@ import {
       border: 1px solid var(--borde);
       border-radius: var(--r-md);
     }
+    /* La barra de iconos llega al borde de su zona: sin relleno y con las esquinas recortadas. */
     .herramientas {
       order: 3;
       min-height: 24rem;
+      padding: 0;
+      overflow: hidden;
     }
     .centro {
       order: 1;
@@ -386,7 +387,7 @@ import {
       }
       .pantalla {
         height: 100%;
-        grid-template-columns: minmax(20rem, 24rem) minmax(0, 1fr);
+        grid-template-columns: minmax(23rem, 26rem) minmax(0, 1fr);
         grid-template-rows: auto minmax(0, 1fr) auto;
         grid-template-areas:
           'arriba arriba'

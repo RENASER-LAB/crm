@@ -68,11 +68,8 @@ function vista(extra: Partial<FlyerVista> = {}): FlyerVista {
       [formato]="formato()"
       [ocupado]="ocupado()"
       [aviso]="aviso()"
-      [bloqueoDescarga]="bloqueoDescarga()"
-      [descargando]="descargando()"
       (ponerEnUso)="enUso.push($event)"
       (valorar)="valoraciones.push($event)"
-      (descargar)="descargas = descargas + 1"
       (corregir)="corregidas.push($event)"
       (cambio)="cambios.push($event)"
     />
@@ -86,10 +83,7 @@ class Anfitrion {
   readonly formato = signal<FormatoFlyer>('vertical');
   readonly ocupado = signal(false);
   readonly aviso = signal<Aviso | null>(null);
-  readonly bloqueoDescarga = signal<string | null>(null);
-  readonly descargando = signal(false);
   readonly enUso: string[] = [];
-  descargas = 0;
   readonly valoraciones: Valoracion[] = [];
   readonly corregidas: VersionFlyer[] = [];
   readonly cambios: VersionFlyer[] = [];
@@ -214,35 +208,12 @@ describe('LienzoFlyer', () => {
     expect(texto()).not.toMatch(/sirve/i);
   });
 
-  it('«Descargar PNG» es la acción principal, con su icono, y pide la descarga al panel', () => {
-    const { a, boton, pintar } = montar();
-    const descargar = boton('Descargar PNG')!;
-    expect(descargar.classList).toContain('primary');
-    expect(descargar.classList).toContain('descargar');
-    expect(descargar.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
-    expect(boton('Poner en uso')?.classList).not.toContain('primary');
-    descargar.click();
-    expect(a.descargas).toBe(1);
-
-    a.descargando.set(true);
-    pintar();
-    expect(boton('Descargando…')?.disabled).toBe(true);
-  });
-
-  it('con un motivo para no descargar, «Descargar PNG» se desactiva y el motivo se lee enlazado', () => {
-    const { el, a, boton, pintar } = montar();
-    expect(boton('Descargar PNG')?.hasAttribute('aria-describedby')).toBe(false);
-
-    a.bloqueoDescarga.set('Tiene hallazgos abiertos: corrígela antes de descargarla.');
-    pintar();
-    const descargar = boton('Descargar PNG')!;
-    expect(descargar.disabled).toBe(true);
-    const motivo = el.querySelector(`#${descargar.getAttribute('aria-describedby')}`);
-    expect(motivo?.textContent?.trim()).toBe(
-      'Tiene hallazgos abiertos: corrígela antes de descargarla.',
-    );
-    descargar.click();
-    expect(a.descargas).toBe(0);
+  it('«Poner en uso» es la acción principal del lienzo; la descarga está solo en la barra', () => {
+    const { el, boton } = montar();
+    expect(boton('Poner en uso')?.classList).toContain('primary');
+    expect(
+      [...el.querySelectorAll('button')].some((b) => /Descarga/.test(b.textContent ?? '')),
+    ).toBe(false);
   });
 
   it('una versión que ya estaba «no sirve» no se pone en uso, pero se puede recuperar', () => {
@@ -261,7 +232,6 @@ describe('LienzoFlyer', () => {
     a.ocupado.set(true);
     pintar();
     expect(boton('Recuperando…')?.disabled).toBe(true);
-    expect(boton('Descargar PNG')?.disabled).toBe(false);
   });
 
   it('campaña archivada: se ve la versión y sus hallazgos, pero no hay nada que cambiar', () => {
@@ -276,15 +246,12 @@ describe('LienzoFlyer', () => {
     }
   });
 
-  it('campaña archivada: se descarga, pero una versión «no sirve» no ofrece recuperarla', () => {
-    const { el, a, boton } = montar((x) => {
+  it('campaña archivada: una versión «no sirve» no ofrece recuperarla', () => {
+    const { el, boton } = montar((x) => {
       x.vista.set(vista({ archivada: true }));
       x.version.set({ ...V3, veredicto: 'NO_SIRVE' });
     });
-    const descargar = boton('Descargar PNG')!;
-    expect(descargar.disabled).toBe(false);
-    descargar.click();
-    expect(a.descargas).toBe(1);
+    expect(el.querySelector('.lienzo svg')).not.toBeNull();
     expect(boton('Recuperarla')).toBeUndefined();
     expect(el.querySelector('.descartada')).toBeNull();
   });

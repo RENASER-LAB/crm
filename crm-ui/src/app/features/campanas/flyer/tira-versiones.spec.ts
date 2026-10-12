@@ -117,6 +117,15 @@ describe('TiraVersiones', () => {
     f.detectChanges();
   });
 
+  it('un título a la vista dice qué es la tira y cuántas hay, con la ayuda para abrirlas', () => {
+    const seccion = el().querySelector('section.tira')!;
+    const titulo = el().querySelector('h2.titulo')!;
+    expect(texto(titulo)).toBe('Versiones de este flyer (5)');
+    expect(titulo.classList).not.toContain('sr-only');
+    expect(seccion.getAttribute('aria-labelledby')).toBe(titulo.id);
+    expect(texto(el().querySelector('.ayuda'))).toBe('Toca una para verla en grande.');
+  });
+
   it('todas las versiones, de la más nueva a la más vieja, con su número, ángulo y diseño', () => {
     expect(minis().map((m) => texto(m.querySelector('strong')))).toEqual([
       'v5 · El caso',
@@ -220,8 +229,16 @@ describe('TiraVersiones', () => {
     expect(minis()[3].getAttribute('aria-current')).toBeNull();
   });
 
+  it('«Generar 4 nuevas con IA» es una acción principal, con su icono', () => {
+    const b = boton('Generar')!;
+    expect(b.textContent?.trim()).toBe('Generar 4 nuevas con IA');
+    expect(b.classList).toContain('primary');
+    expect(b.classList).toContain('con-icono');
+    expect(b.querySelector('app-icono svg')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
   it('«Generar» dice antes que son cuatro llamadas a la IA y solo genera al confirmar', () => {
-    boton('Generar')!.click();
+    boton('Generar 4 nuevas con IA')!.click();
     f.detectChanges();
     expect(a().generadas).toBe(0);
     const pregunta = el().querySelector('.confirmar')!;
@@ -237,9 +254,9 @@ describe('TiraVersiones', () => {
     f.detectChanges();
     expect(el().querySelector('.confirmar')).toBeNull();
     expect(a().generadas).toBe(0);
-    expect(document.activeElement).toBe(boton('Generar'));
+    expect(document.activeElement).toBe(boton('Generar 4 nuevas con IA'));
 
-    boton('Generar')!.click();
+    boton('Generar 4 nuevas con IA')!.click();
     f.detectChanges();
     boton('Generar las cuatro')!.click();
     f.detectChanges();
@@ -345,7 +362,10 @@ describe('TiraVersiones', () => {
     f.detectChanges();
     expect(minis()).toHaveLength(0);
     expect(texto(el().querySelector('.vacia'))).toBe('Todavía no hay versiones.');
-    expect(boton('Generar')).toBeDefined();
+    // El título queda, sin la cuenta ni la ayuda para abrirlas.
+    expect(texto(el().querySelector('h2.titulo'))).toBe('Versiones de este flyer');
+    expect(el().querySelector('.ayuda')).toBeNull();
+    expect(boton('Generar 4 nuevas con IA')).toBeDefined();
   });
 
   it('si la tira cabe no hay flechas; si no cabe, se desplaza con ellas', () => {

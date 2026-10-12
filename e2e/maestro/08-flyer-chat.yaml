@@ -48,11 +48,11 @@ tags: [flyer]
     centerElement: true
 - tapOn: "Flyer"
 - extendedWaitUntil:
-    visible: "\\s*Generar\\s*"
+    visible: "\\s*Generar 4 nuevas con IA\\s*"
     timeout: 15000
 
 # Las cuatro versiones con el redactor falso, desde la tira; la v1 queda abierta y en uso.
-- tapOn: "\\s*Generar\\s*"
+- tapOn: "\\s*Generar 4 nuevas con IA\\s*"
 - tapOn: "\\s*Generar las cuatro\\s*"
 - extendedWaitUntil:
     visible:

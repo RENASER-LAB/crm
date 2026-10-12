@@ -49,7 +49,7 @@ tags: [flyer]
     centerElement: true
 - tapOn: "Flyer"
 - extendedWaitUntil:
-    visible: "\\s*Generar\\s*"
+    visible: "\\s*Generar 4 nuevas con IA\\s*"
     timeout: 15000
 - assertVisible: "Todavía no hay versiones."
 # «Escribir a mano» vive en la pestaña Texto.
@@ -59,7 +59,7 @@ tags: [flyer]
 
 # Generar desde la tira: antes dice que son cuatro llamadas a la IA (FR-106). Salen cuatro, la primera
 # sin hallazgos entra en uso sola (FR-013, T056, T069) y la primera nueva se abre en el lienzo.
-- tapOn: "\\s*Generar\\s*"
+- tapOn: "\\s*Generar 4 nuevas con IA\\s*"
 - assertVisible: "(?s).*El espejo · retrato.*"
 - tapOn: "\\s*Generar las cuatro\\s*"
 - extendedWaitUntil:
@@ -79,17 +79,16 @@ tags: [flyer]
 - assertVisible: "En uso"
 - takeScreenshot: 07-version-en-uso
 
-# Cambiar de formato arriba no llama a nadie.
-- tapOn: "\\s*Cuadrado\\s*"
-- tapOn: "\\s*Historia\\s*"
-- tapOn: "\\s*Vertical\\s*"
+# El formato es un desplegable nativo arriba (tipo Canva, 12/10): Maestro web no elige opciones de un
+# <select>, así que aquí solo se comprueba que está; el cambio de formato lo prueban los specs de Vitest.
+- assertVisible: "\\s*Formato\\s*"
 
 # Descargar: el PNG se compone con las letras dentro y solo se entrega con el 204 del registro.
-- tapOn: "\\s*Descargar Vertical\\s*"
+- tapOn: "\\s*Descargar\\s*"
 - extendedWaitUntil:
     notVisible: ".*Descargando.*"
     timeout: 20000
-- assertVisible: "\\s*Descargar Vertical\\s*"
+- assertVisible: "\\s*Descargar\\s*"
 - assertNotVisible: ".*No se pudo.*"
 - assertNotVisible: ".*tipografía del flyer no terminó de cargar.*"
 
@@ -101,7 +100,7 @@ tags: [flyer]
       id: "t-version"
       text: "\\s*v2 · Lo que recupera · dorado\\s*"
     timeout: 15000
-- tapOn: "\\s*Descargar Vertical\\s*"
+- tapOn: "\\s*Descargar\\s*"
 - extendedWaitUntil:
     notVisible: ".*Descargando.*"
     timeout: 20000
@@ -114,7 +113,7 @@ tags: [flyer]
       id: "t-version"
       text: "\\s*v4 · El espejo · retrato\\s*"
     timeout: 15000
-- tapOn: "\\s*Descargar Vertical\\s*"
+- tapOn: "\\s*Descargar\\s*"
 - extendedWaitUntil:
     notVisible: ".*Descargando.*"
     timeout: 20000

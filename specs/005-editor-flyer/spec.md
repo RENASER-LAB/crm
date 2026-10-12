@@ -386,7 +386,8 @@ un texto gris claro sobre fondo crema muestra el aviso de contraste.
   en la pantalla: no hay botones ni marcas de valoración, y la pantalla MUST NOT pedirla. Las
   valoraciones ya guardadas se conservan en la base y en la auditoría. Una versión que quedó «no
   sirve» sigue sin poder ponerse en uso, pero la pantalla MUST ofrecer «Recuperarla», que la vuelve a
-  marcar «sirve». «Descargar PNG» MUST estar también junto al flyer, al lado de «Poner en uso».
+  marcar «sirve». «Descargar» MUST ser el botón más visible de la pantalla, con su icono, arriba a la
+  derecha junto al formato (diseño tipo Canva elegido por el dueño el 12/10).
 
 ### Key Entities
 

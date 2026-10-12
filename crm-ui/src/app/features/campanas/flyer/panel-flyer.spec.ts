@@ -93,16 +93,18 @@ describe('PanelFlyer', () => {
       .click();
     await asentar();
   };
-  /** El formato de la barra de arriba. */
+  /** El desplegable del formato, en la barra de arriba. */
+  const selectFormato = () =>
+    el().querySelector<HTMLSelectElement>('app-barra-flyer .formato select')!;
+  /** Elige un formato en la barra de arriba, como la persona. */
   const formato = (nombre: string) => {
-    [...el().querySelectorAll<HTMLInputElement>('app-barra-flyer input[type="radio"]')]
-      .find((r) => r.closest('label')?.textContent?.includes(nombre))!
-      .click();
+    const select = selectFormato();
+    select.value = [...select.options].find((o) => o.textContent?.includes(nombre))!.value;
+    select.dispatchEvent(new Event('change'));
     f.detectChanges();
   };
   /** «Descargar» de la barra: el formato que se ve. */
-  const descargar = () =>
-    el().querySelector<HTMLButtonElement>('app-barra-flyer .grupo button.primary')!;
+  const descargar = () => el().querySelector<HTMLButtonElement>('app-barra-flyer button.bajar')!;
   /** «Generar» de la tira, ya confirmado: son cuatro llamadas a la IA (FR-106). */
   const generar = () => {
     boton('Generar')!.click();
@@ -984,10 +986,8 @@ describe('PanelFlyer', () => {
     await pintar(vista());
     formato('Historia');
     expect(svgDelLienzo()?.getAttribute('height')).toBe('1920');
-    expect(
-      el().querySelector<HTMLInputElement>('app-barra-flyer .elegido input[type="radio"]')?.checked,
-    ).toBe(true);
-    expect(el().querySelector('app-barra-flyer .elegido')?.textContent).toContain('Historia');
+    expect(selectFormato().value).toBe('historia');
+    expect(selectFormato().selectedOptions[0]?.textContent).toContain('Historia');
     formato('Cuadrado');
     expect(svgDelLienzo()?.getAttribute('height')).toBe('1080');
     // La tira y Diseños siguen al formato.
@@ -1002,7 +1002,7 @@ describe('PanelFlyer', () => {
   it('descargar compone el PNG, registra la descarga y solo con el 204 guarda el archivo', async () => {
     await pintar(vista());
     formato('Historia');
-    expect(descargar().textContent?.trim()).toBe('Descargar Historia');
+    expect(descargar().textContent?.trim()).toBe('Descargar');
     descargar().click();
     await servirDescargas(['HISTORIA']);
     await asentar();
@@ -1013,40 +1013,31 @@ describe('PanelFlyer', () => {
     expect(guardados).toEqual(['flyer-sabado-v1-historia.png']);
   });
 
-  it('«Descargar PNG» del lienzo baja el formato que se ve, como la barra', async () => {
+  it('mientras descarga, «Descargar» de la barra lo dice y no deja pedir otra; el lienzo no tiene el suyo', async () => {
     await pintar(vista());
+    expect(el().querySelector('app-lienzo-flyer button.descargar')).toBeNull();
     formato('Historia');
-    const delLienzo = () =>
-      el().querySelector<HTMLButtonElement>('app-lienzo-flyer button.descargar')!;
-    expect(delLienzo().textContent?.trim()).toBe('Descargar PNG');
-    delLienzo().click();
+    descargar().click();
     f.detectChanges();
-    expect(delLienzo().textContent?.trim()).toBe('Descargando…');
-    expect(delLienzo().disabled).toBe(true);
+    expect(descargar().textContent?.trim()).toBe('Descargando…');
+    expect(descargar().disabled).toBe(true);
     await servirDescargas(['HISTORIA']);
     await asentar();
     http.expectOne(BASE).flush(vista());
     await asentar();
     expect(exportados).toHaveLength(1);
-    expect(exportados[0]).toContain('height="1920"');
     expect(guardados).toEqual(['flyer-sabado-v1-historia.png']);
-    expect(delLienzo().disabled).toBe(false);
+    expect(descargar().textContent?.trim()).toBe('Descargar');
+    expect(descargar().disabled).toBe(false);
   });
 
-  it('«Descargar PNG» del lienzo se desactiva con el mismo motivo que la barra', async () => {
-    await pintar(vista({ diasNoCaben: true }));
-    const delLienzo = el().querySelector<HTMLButtonElement>('app-lienzo-flyer button.descargar')!;
-    expect(delLienzo.disabled).toBe(true);
-    expect(
-      el().querySelector(`#${delLienzo.getAttribute('aria-describedby')}`)?.textContent,
-    ).toContain('Los días anunciados no caben en el flyer');
-  });
-
-  it('«Los tres» baja vertical, cuadrado e historia, cada uno con su registro', async () => {
+  it('«Los tres formatos» baja vertical, cuadrado e historia, cada uno con su registro', async () => {
     await pintar(vista());
-    boton('Otros formatos')!.click();
+    el()
+      .querySelector<HTMLButtonElement>('app-barra-flyer button[aria-label="Otros formatos"]')!
+      .click();
     f.detectChanges();
-    boton('Los tres')!.click();
+    boton('Los tres formatos')!.click();
     await servirDescargas(['VERTICAL', 'CUADRADO', 'HISTORIA']);
     await asentar();
     http.expectOne(BASE).flush(vista());
@@ -1106,9 +1097,11 @@ describe('PanelFlyer', () => {
   it('con días que no caben no se puede descargar, y dice por qué', async () => {
     await pintar(vista({ diasNoCaben: true }));
     expect(descargar().disabled).toBe(true);
-    expect(el().querySelector('app-barra-flyer .motivo')?.textContent).toContain(
+    const motivo = el().querySelector('app-barra-flyer .motivo')!;
+    expect(motivo.textContent).toContain(
       'Los días anunciados no caben en el flyer: limítalos en la pestaña Datos para poder descargar.',
     );
+    expect(descargar().getAttribute('aria-describedby')).toBe(motivo.id);
   });
 
   it('avisa si los datos cambiaron desde la última descarga y si la campaña ya pasó', async () => {

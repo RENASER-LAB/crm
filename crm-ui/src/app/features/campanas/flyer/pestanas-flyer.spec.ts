@@ -58,6 +58,11 @@ describe('PestanasFlyer', () => {
       'Datos',
       'Chat',
     ]);
+    // Cada pestaña lleva su icono, decorativo: se lee el nombre.
+    for (const p of pestanas()) {
+      expect(p.querySelector('app-icono svg')?.getAttribute('aria-hidden')).toBe('true');
+      expect(p.querySelector('span')?.textContent).toBe(p.textContent?.trim());
+    }
     const paneles = [...el.querySelectorAll('[role="tabpanel"]')];
     expect(paneles.length).toBe(5);
     pestanas().forEach((p, i) => {
@@ -84,30 +89,40 @@ describe('PestanasFlyer', () => {
     expect(visible()).toEqual(['Días, quien da la sesión y cupos']);
   });
 
-  it('con el teclado: las flechas, Inicio y Fin cambian de pestaña', () => {
+  it('con el teclado: las flechas arriba y abajo, Inicio y Fin cambian de pestaña', () => {
     const { a, pestanas, seleccionadas, visible, tecla } = montar();
     pestanas()[0].focus();
-    tecla('ArrowRight');
+    tecla('ArrowDown');
     expect(a.pestana()).toBe('texto');
     expect(visible()).toEqual(['El editor del texto']);
     tecla('End');
     expect(a.pestana()).toBe('chat');
     expect(seleccionadas()).toEqual(['false', 'false', 'false', 'false', 'true']);
-    tecla('ArrowRight');
+    tecla('ArrowDown');
     // Da la vuelta: de la última a la primera.
     expect(a.pestana()).toBe('disenos');
-    tecla('ArrowLeft');
+    tecla('ArrowUp');
     expect(a.pestana()).toBe('chat');
     tecla('Home');
     expect(a.pestana()).toBe('disenos');
     expect(visible()).toEqual(['Las cuatro miniaturas']);
   });
 
+  it('la lista es vertical: las flechas izquierda y derecha no cambian de pestaña', () => {
+    const { a, lista, pestanas, seleccionadas, tecla } = montar();
+    expect(lista().getAttribute('aria-orientation')).toBe('vertical');
+    pestanas()[0].focus();
+    tecla('ArrowRight');
+    tecla('ArrowLeft');
+    expect(a.pestana()).toBeUndefined();
+    expect(seleccionadas()[0]).toBe('true');
+  });
+
   it('con el teclado, el foco va con la pestaña elegida y solo ella entra con Tab', () => {
     const { el, pestanas, tecla } = montar();
     pestanas()[0].focus();
-    tecla('ArrowRight');
-    tecla('ArrowRight');
+    tecla('ArrowDown');
+    tecla('ArrowDown');
     expect(document.activeElement).toBe(pestanas()[2]);
     expect(pestanas().map((p) => p.getAttribute('tabindex'))).toEqual([
       '-1',

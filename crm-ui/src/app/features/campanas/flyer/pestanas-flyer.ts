@@ -1,15 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, effect, model, signal } from '@angular/core';
 import { Tab, TabContent, TabList, TabPanel, Tabs } from '@angular/aria/tabs';
+import { Icono, type NombreIcono } from '../../../shared/icono';
 
 /** Las cinco pestañas de la columna izquierda, en su orden. */
 export type PestanaFlyer = 'disenos' | 'texto' | 'foto' | 'datos' | 'chat';
 
-export const PESTANAS_FLYER: readonly { id: PestanaFlyer; nombre: string }[] = [
-  { id: 'disenos', nombre: 'Diseños' },
-  { id: 'texto', nombre: 'Texto' },
-  { id: 'foto', nombre: 'Foto' },
-  { id: 'datos', nombre: 'Datos' },
-  { id: 'chat', nombre: 'Chat' },
+export const PESTANAS_FLYER: readonly { id: PestanaFlyer; nombre: string; icono: NombreIcono }[] = [
+  { id: 'disenos', nombre: 'Diseños', icono: 'disenos' },
+  { id: 'texto', nombre: 'Texto', icono: 'texto' },
+  { id: 'foto', nombre: 'Foto', icono: 'imagen' },
+  { id: 'datos', nombre: 'Datos', icono: 'ajustes' },
+  { id: 'chat', nombre: 'Chat', icono: 'conversaciones' },
 ];
 
 /** Dónde se recuerda la pestaña mientras dura la sesión de la página. */
@@ -64,19 +65,23 @@ function recordar(p: PestanaFlyer): void {
 @Component({
   selector: 'app-pestanas-flyer',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Tabs, TabList, Tab, TabPanel, TabContent],
+  imports: [Tabs, TabList, Tab, TabPanel, TabContent, Icono],
   template: `
     <div ngTabs class="pestanas">
       <ul
         ngTabList
         class="lista"
         aria-label="Herramientas del flyer"
+        orientation="vertical"
         selectionMode="follow"
         [selectedTab]="elegida()"
         (selectedTabChange)="elegir($event)"
       >
         @for (p of pestanas; track p.id) {
-          <li ngTab [value]="p.id" class="pestana">{{ p.nombre }}</li>
+          <li ngTab [value]="p.id" class="pestana">
+            <app-icono [nombre]="p.icono" />
+            <span>{{ p.nombre }}</span>
+          </li>
         }
       </ul>
       <!-- Cinco paneles a mano: el select de ng-content tiene que ser estático. -->
@@ -105,47 +110,56 @@ function recordar(p: PestanaFlyer): void {
       min-height: 0;
       min-width: 0;
     }
+    /*
+     * Tipo Canva (revisión T013 del dueño, 12/10): un carril de iconos con su nombre debajo a la
+     * izquierda, y al lado el panel de la herramienta abierta. Las flechas arriba y abajo cambian de
+     * herramienta (orientation="vertical").
+     */
     .pestanas {
-      display: flex;
-      flex-direction: column;
+      display: grid;
+      grid-template-columns: 4.75rem minmax(0, 1fr);
       flex: 1 1 auto;
       min-height: 0;
     }
     .lista {
+      grid-row: 1 / span 5;
       display: flex;
-      flex: none;
+      flex-direction: column;
       gap: var(--e-1);
       margin: 0;
-      padding: 0;
+      padding: var(--e-2) var(--e-1);
       list-style: none;
-      border-bottom: 1px solid var(--borde);
-      /* Solo en horizontal: con overflow-x a secas salía una barra vertical por el borde de 1 px. */
-      overflow-x: auto;
-      overflow-y: hidden;
+      border-right: 1px solid var(--borde);
+      background: var(--superficie-2);
+      overflow-y: auto;
+      overflow-x: hidden;
       scrollbar-width: thin;
     }
     .pestana {
-      display: inline-flex;
-      flex: 1 0 auto;
+      display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 2.5rem;
-      padding: 0 var(--e-3);
-      margin-bottom: -1px;
-      border-bottom: 2px solid transparent;
-      border-radius: var(--r-sm) var(--r-sm) 0 0;
-      font-size: var(--fs-sm);
+      gap: var(--e-1);
+      min-height: 4rem;
+      padding: var(--e-2) var(--e-1);
+      border-radius: var(--r-md);
+      font-size: var(--fs-xs);
       font-weight: 550;
       color: var(--texto-sec);
-      white-space: nowrap;
+      text-align: center;
       cursor: pointer;
       user-select: none;
+      app-icono {
+        width: 1.5rem;
+        height: 1.5rem;
+      }
       &:hover {
         color: var(--texto);
+        background: var(--superficie);
       }
       &[aria-selected='true'] {
         color: var(--acento-texto);
-        border-bottom-color: var(--acento);
         background: var(--acento-suave);
       }
       &:focus-visible {
@@ -154,11 +168,12 @@ function recordar(p: PestanaFlyer): void {
       }
     }
     .panel {
-      flex: 1 1 auto;
+      grid-column: 2;
+      grid-row: 1 / span 5;
       min-height: 0;
       overflow: auto;
       overscroll-behavior: contain;
-      padding: var(--e-4) var(--e-1) var(--e-4) 0;
+      padding: var(--e-4);
       background: var(--superficie);
       &[inert] {
         display: none;
@@ -191,11 +206,6 @@ function recordar(p: PestanaFlyer): void {
       overflow: hidden;
       clip-path: inset(50%);
       white-space: nowrap;
-    }
-    @media (pointer: coarse) {
-      .pestana {
-        min-height: 2.75rem;
-      }
     }
   `,
 })

@@ -15,6 +15,7 @@ import {
 } from '@angular/core';
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import type { FlyerVista, VersionFlyer } from '../../../core/api/models';
+import { Icono } from '../../../shared/icono';
 import { componerVersion } from './para-plantilla';
 import type { FormatoFlyer } from './plantilla';
 import { PIEZAS, faltaLegible, nombreDeAngulo, nombreDeDiseno, type Aviso } from './textos-flyer';
@@ -58,10 +59,22 @@ interface Miniatura {
  */
 @Component({
   selector: 'app-tira-versiones',
+  imports: [Icono],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="tira" [attr.aria-labelledby]="idTitulo">
-      <h2 class="sr-only" [id]="idTitulo">Versiones</h2>
+      <!-- Un título a la vista: sin él no se entendía para qué era la tira (revisión T013, 12/10). -->
+      <div class="encabezado">
+        <h2 class="titulo" [id]="idTitulo">
+          Versiones de este flyer
+          @if (piezas().length) {
+            <span class="cuantas">({{ piezas().length }})</span>
+          }
+        </h2>
+        @if (piezas().length) {
+          <span class="ayuda">Toca una para verla en grande.</span>
+        }
+      </div>
 
       @if (!archivada()) {
         @if (aviso(); as a) {
@@ -197,12 +210,13 @@ interface Miniatura {
               <button
                 #generarBoton
                 type="button"
-                class="primary"
+                class="primary con-icono"
                 [disabled]="generando() || !!falta()"
                 [attr.aria-describedby]="falta() ? idFalta : null"
                 (click)="pedirGenerar()"
               >
-                {{ generando() ? 'Generando… puede tardar un minuto' : 'Generar' }}
+                <app-icono nombre="chispas" />
+                {{ generando() ? 'Generando… puede tardar un minuto' : 'Generar 4 nuevas con IA' }}
               </button>
               @if (falta(); as f) {
                 <p class="nota" [id]="idFalta">Para generar falta {{ f }} en la campaña.</p>
@@ -253,6 +267,39 @@ interface Miniatura {
       overflow-x: auto;
       overscroll-behavior-x: contain;
       scroll-snap-type: x proximity;
+      /* Sin barra a la vista: para moverse están las flechas (y la rueda o el dedo). */
+      scrollbar-width: none;
+      &::-webkit-scrollbar {
+        display: none;
+      }
+    }
+    .con-icono {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--e-2);
+      app-icono {
+        width: 1.15rem;
+        height: 1.15rem;
+      }
+    }
+    .encabezado {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 0 var(--e-3);
+    }
+    .titulo {
+      margin: 0;
+      font-size: var(--fs-sm);
+      font-weight: 650;
+    }
+    .cuantas {
+      font-weight: 400;
+      color: var(--texto-sec);
+    }
+    .ayuda {
+      font-size: var(--fs-xs);
+      color: var(--texto-sec);
     }
     .pista > li {
       flex: 0 0 auto;
@@ -267,16 +314,22 @@ interface Miniatura {
      * Una tarjeta horizontal: la miniatura a la izquierda y el texto a la derecha. Así la tira es baja y
      * le deja el alto al lienzo en 1366 × 768 (FR-102).
      */
+    /*
+     * Tipo Canva (revisión del 12/10): una miniatura pequeña con su número debajo, como la tira de
+     * páginas; «En uso» y «Con hallazgos» van encima de la imagen. El ángulo y el diseño se leen con el
+     * lector de pantalla y en el lienzo al abrirla.
+     */
     .miniatura {
-      width: 19rem;
+      position: relative;
+      width: 7.5rem;
       height: auto;
       min-height: 2.75rem;
       display: flex;
-      flex-direction: row;
+      flex-direction: column;
       align-items: center;
-      gap: var(--e-2);
-      padding: var(--e-2);
-      text-align: left;
+      gap: var(--e-1);
+      padding: var(--e-2) var(--e-1) var(--e-1);
+      text-align: center;
       background: var(--superficie);
       border: 2px solid var(--borde);
       border-radius: var(--r-md);
@@ -329,22 +382,41 @@ interface Miniatura {
     .texto {
       display: flex;
       flex-direction: column;
-      align-items: flex-start;
-      gap: var(--e-1);
+      align-items: center;
+      width: 100%;
       min-width: 0;
     }
+    /* Una línea: «v26 · El espejo», cortada con «…» si no cabe. */
     .miniatura strong {
-      font-size: var(--fs-sm);
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--fs-xs);
       line-height: 1.3;
     }
+    /* El diseño se lee con el lector de pantalla; a la vista ya se ve en la miniatura. */
     .diseno {
-      font-size: var(--fs-xs);
-      color: var(--texto-sec);
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
+    /* Las marcas, encima de la miniatura: «En uso» arriba a la izquierda. */
     .marcas {
+      position: absolute;
+      top: var(--e-1);
+      left: var(--e-1);
+      right: var(--e-1);
       display: flex;
       flex-wrap: wrap;
-      gap: var(--e-1);
+      gap: 2px;
+      pointer-events: none;
+    }
+    .marcas .estado {
+      box-shadow: var(--sombra-1);
     }
     .flecha {
       flex: 0 0 auto;

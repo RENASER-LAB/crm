@@ -9,19 +9,21 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { Icono } from '../../../shared/icono';
 import { FORMATOS } from './descarga';
 import type { FormatoFlyer } from './plantilla';
 
 let siguienteId = 0;
 
 /**
- * La barra de arriba de la pantalla del flyer (specs/005, T005; FR-101, FR-104 y FR-105): el nombre de
- * la campaña, el formato que se ve, «Descargar» y el costo de IA.
+ * La barra de arriba de la pantalla del flyer (specs/005, T005; FR-101, FR-104 y FR-105), tipo Canva
+ * desde la revisión del dueño del 12/10: a la izquierda el nombre de la campaña con su costo de IA, y a
+ * la derecha el formato y «Descargar», que es el botón más visible de la pantalla.
  *
- * - **El formato** son tres radios nativos con el mismo `name`: el navegador ya mueve la selección con
- *   las flechas y Tab entra y sale del grupo de una vez.
- * - **«Descargar»** baja el formato que se ve. A su lado, «Otros formatos» despliega los otros dos y
- *   «Los tres». Escape lo cierra y devuelve el foco al botón que lo abrió.
+ * - **El formato** es un `<select>` nativo con su etiqueta: el teclado y el lector de pantalla ya
+ *   saben usarlo, y ocupa poco.
+ * - **«Descargar»** baja el formato que se ve. La flecha de al lado despliega los otros dos y «Los
+ *   tres formatos». Escape lo cierra y devuelve el foco a la flecha.
  * - **Desactivada**, el motivo se lee a la vista junto al botón, no solo en un `title` (FR-105). Una
  *   campaña archivada sí se descarga: solo se avisa de que no se puede cambiar.
  *
@@ -31,55 +33,58 @@ let siguienteId = 0;
 @Component({
   selector: 'app-barra-flyer',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [Icono],
   host: { '(document:click)': 'fuera($event)' },
   template: `
     <div class="barra">
       <div class="titulo">
         <span class="campana">{{ campana() }}</span>
-        @if (archivada()) {
-          <span class="archivada">Archivada: se ve y se descarga, no se cambia</span>
-        }
-        <span class="costo">{{ costo() }}</span>
+        <span class="meta">
+          @if (archivada()) {
+            <span class="archivada">Archivada: se ve y se descarga, no se cambia</span>
+          }
+          <span class="costo">{{ costo() }}</span>
+        </span>
       </div>
 
-      <fieldset class="formatos">
-        <legend class="sr-only">Formato</legend>
-        @for (f of formatos; track f.id) {
-          <label class="formato" [class.elegido]="formato() === f.id">
-            <input
-              type="radio"
-              [name]="nombreGrupo"
-              [value]="f.id"
-              [checked]="formato() === f.id"
-              (change)="formato.set(f.id)"
-            />
-            <span>{{ f.nombre }}</span>
-            <small>{{ f.medidas }}</small>
-          </label>
-        }
-      </fieldset>
+      @if (bloqueo(); as b) {
+        <p class="motivo" [id]="idMotivo">{{ b }}</p>
+      }
+
+      <label class="formato">
+        <span>Formato</span>
+        <select [value]="formato()" (change)="elegir($event)">
+          @for (f of formatos; track f.id) {
+            <option [value]="f.id" [selected]="formato() === f.id">
+              {{ f.nombre }} · {{ f.medidas }}
+            </option>
+          }
+        </select>
+      </label>
 
       <div class="descarga">
         <div class="grupo">
           <button
             type="button"
-            class="primary"
+            class="primary bajar"
             [disabled]="desactivada()"
             [attr.aria-describedby]="bloqueo() ? idMotivo : null"
             (click)="bajar([formato()])"
           >
-            {{ ocupada() ? 'Descargando…' : 'Descargar ' + nombreDe(formato()) }}
+            <app-icono nombre="descargar" />
+            {{ ocupada() ? 'Descargando…' : 'Descargar' }}
           </button>
           <button
             #abrir
             type="button"
-            class="mas"
+            class="primary mas"
+            aria-label="Otros formatos"
             [disabled]="desactivada()"
             [attr.aria-expanded]="abierto()"
             [attr.aria-controls]="idMenu"
             (click)="alternar()"
           >
-            Otros formatos
+            <span aria-hidden="true">▾</span>
           </button>
         </div>
         @if (abierto()) {
@@ -95,11 +100,8 @@ let siguienteId = 0;
                 {{ f.nombre }} <small>{{ f.medidas }}</small>
               </button>
             }
-            <button type="button" (click)="bajar(todos)">Los tres</button>
+            <button type="button" (click)="bajar(todos)">Los tres formatos</button>
           </div>
-        }
-        @if (bloqueo(); as b) {
-          <p class="motivo" [id]="idMotivo">{{ b }}</p>
         }
       </div>
     </div>
@@ -110,98 +112,74 @@ let siguienteId = 0;
     }
     .barra {
       display: flex;
-      flex-wrap: wrap;
       align-items: center;
-      gap: var(--e-3) var(--e-4);
+      gap: var(--e-2) var(--e-4);
     }
-    /*
-     * Dos líneas finas (FR-102): arriba el nombre, «archivada» y el costo, sin partirse (lo que no cabe
-     * se corta con «…»); debajo el formato, «Descargar» y su motivo.
-     */
     .titulo {
       display: flex;
-      align-items: baseline;
-      gap: var(--e-3);
+      flex-direction: column;
+      flex: 1 1 auto;
       min-width: 0;
-      flex: 1 1 100%;
-      white-space: nowrap;
-      overflow: hidden;
       > * {
         overflow: hidden;
         text-overflow: ellipsis;
+        white-space: nowrap;
       }
     }
     .campana {
-      flex: 0 1 auto;
       font-size: var(--fs-md);
       font-weight: 650;
     }
-    .archivada {
+    .meta {
+      display: flex;
+      gap: var(--e-3);
       font-size: var(--fs-xs);
       color: var(--texto-sec);
     }
-    .formatos {
-      display: inline-flex;
+    .motivo {
+      flex: 0 1 20rem;
       margin: 0;
-      padding: 0;
-      border: 1px solid var(--borde-fuerte);
-      border-radius: var(--r-sm);
-      overflow: hidden;
+      font-size: var(--fs-xs);
+      color: var(--texto-sec);
+      text-align: right;
     }
     .formato {
-      position: relative;
       display: inline-flex;
-      align-items: baseline;
-      gap: var(--e-1);
-      min-height: 2.5rem;
-      padding: 0.45rem 0.85rem;
+      align-items: center;
+      gap: var(--e-2);
+      flex: none;
       font-size: var(--fs-sm);
       font-weight: 550;
-      cursor: pointer;
-      & + & {
-        border-left: 1px solid var(--borde-fuerte);
-      }
-      small {
-        font-size: var(--fs-xs);
-        font-weight: 400;
-        color: var(--texto-sec);
-      }
-      /* Las medidas solo donde sobra ancho; en el menú de descarga se ven siempre. */
-      @media (max-width: 100rem) {
-        small {
-          display: none;
-        }
-      }
-      &.elegido {
-        background: var(--acento-suave);
-        color: var(--acento-texto);
-      }
-      &:has(input:focus-visible) {
-        outline: 2px solid var(--acento);
-        outline-offset: -2px;
+      color: var(--texto-sec);
+      select {
+        min-height: 2.5rem;
+        font-size: var(--fs-sm);
       }
     }
-    .formato input {
-      position: absolute;
-      opacity: 0;
-      inset: 0;
-      margin: 0;
-      cursor: pointer;
-    }
-    /* El motivo va al lado de los botones, no debajo: la barra se queda en una fila (FR-102). */
     .descarga {
       position: relative;
-      display: flex;
-      align-items: center;
-      gap: var(--e-1) var(--e-3);
-      /* Se encoge el motivo antes que saltar de línea: la base es la de los dos botones. */
-      flex: 1 1 20rem;
-      min-width: 0;
+      flex: none;
     }
     .grupo {
-      flex: none;
       display: inline-flex;
-      gap: var(--e-1);
+    }
+    .bajar {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--e-2);
+      border-start-end-radius: 0;
+      border-end-end-radius: 0;
+      app-icono {
+        width: 1.15rem;
+        height: 1.15rem;
+      }
+    }
+    .mas {
+      min-width: 2.5rem;
+      padding-inline: var(--e-2);
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+      border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent);
     }
     .menu {
       position: absolute;
@@ -226,31 +204,19 @@ let siguienteId = 0;
         font-weight: 400;
       }
     }
-    .motivo {
-      flex: 1 1 auto;
-      min-width: 0;
-      margin: 0;
-      max-width: 24rem;
-      font-size: var(--fs-xs);
-      color: var(--texto-sec);
-    }
-    .costo {
-      font-size: var(--fs-xs);
-      color: var(--texto-sec);
-    }
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
     @media (pointer: coarse), (max-width: 40rem) {
-      .formato {
+      .formato select,
+      .mas {
         min-height: 2.75rem;
+      }
+    }
+    /* Por debajo de 64rem la barra se parte: primero el nombre, debajo el formato y «Descargar». */
+    @media (max-width: 64rem) {
+      .barra {
+        flex-wrap: wrap;
+      }
+      .titulo {
+        flex-basis: 100%;
       }
     }
   `,
@@ -274,7 +240,6 @@ export class BarraFlyer {
   protected readonly formatos = FORMATOS;
   protected readonly todos: FormatoFlyer[] = FORMATOS.map((f) => f.id);
   private readonly id = ++siguienteId;
-  protected readonly nombreGrupo = `formato-flyer-${this.id}`;
   protected readonly idMenu = `descargas-flyer-${this.id}`;
   protected readonly idMotivo = `motivo-descarga-${this.id}`;
 
@@ -284,8 +249,8 @@ export class BarraFlyer {
 
   private readonly botonOtros = viewChild.required<ElementRef<HTMLElement>>('abrir');
 
-  protected nombreDe(f: FormatoFlyer): string {
-    return FORMATOS.find((x) => x.id === f)?.nombre ?? f;
+  protected elegir(e: Event): void {
+    this.formato.set((e.target as HTMLSelectElement).value as FormatoFlyer);
   }
 
   protected alternar(): void {

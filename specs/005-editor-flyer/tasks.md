@@ -397,6 +397,21 @@ la página.
   - Corregidos dos espacios que faltaban («Foto subida», «Días que anuncia el flyer»).
   - En local, la pestaña Foto dice «No se pudo cargar la foto» porque el almacén de archivos no está
     levantado en dev: no es de la pantalla.
+
+  **Segunda revisión (12/10): «para qué sirve la barra de abajo» y «el diseño no me convence».** El
+  dueño eligió la dirección tipo Canva entre tres bocetos:
+  - herramientas en un carril de iconos con su nombre a la izquierda (tablist vertical, flechas arriba
+    y abajo) y el panel de la herramienta al lado;
+  - barra de arriba en una fila: nombre y costo; formato como `<select>`; «⬇ Descargar» destacado con
+    su flecha para los otros formatos y «Los tres formatos». El «Descargar PNG» junto al flyer se quita:
+    la descarga está en un solo sitio;
+  - el flyer sobre una mesa de trabajo con puntos y sombra;
+  - la tira con título («Versiones de este flyer (N) · Toca una para verla en grande»), sin barra de
+    desplazamiento a la vista, tarjetas compactas con «En uso» y «Con hallazgos» sobre la imagen, y
+    «Generar 4 nuevas con IA» con su icono.
+  Iconos nuevos en `shared/icono.ts`: `disenos`, `texto`, `imagen` y `chispas`. Medido en dev a
+  1366 × 768, claro y oscuro: ningún texto < 14 px, ningún control < 40 × 40 px, la página no se
+  desplaza; barra de arriba 48 px.
 - [ ] T042 [US1] **Prueba con tres personas (SC-101)**, después de T013. Numerada al final para no
   renumerar las demás (análisis del 12/10). Tres personas del equipo que no han usado la pantalla
   nueva, con el backend `dev` o en producción con una campaña de prueba, sin ayuda: generar, elegir

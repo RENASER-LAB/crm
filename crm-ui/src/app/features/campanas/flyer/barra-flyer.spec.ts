@@ -31,54 +31,78 @@ function montar() {
   const f = TestBed.createComponent(Anfitrion);
   f.detectChanges();
   const el = f.nativeElement as HTMLElement;
-  const radios = () => [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+  const select = () => el.querySelector<HTMLSelectElement>('.formato select')!;
   const botones = () => [...el.querySelectorAll<HTMLButtonElement>('button')];
   const boton = (texto: string) => botones().find((b) => b.textContent?.trim().startsWith(texto));
-  return { f, el, a: f.componentInstance, radios, boton };
+  /** La flecha de «Otros formatos»: solo se nombra con `aria-label`. */
+  const flecha = () => el.querySelector<HTMLButtonElement>('button[aria-label="Otros formatos"]')!;
+  return { f, el, a: f.componentInstance, select, boton, flecha };
 }
 
-/** La barra de arriba del flyer (specs/005, T005). */
+/** La barra de arriba del flyer (specs/005, T005; tipo Canva desde la revisión del 12/10). */
 describe('BarraFlyer', () => {
-  it('pinta la campaña, el costo y los tres formatos, con el que se ve elegido', () => {
-    const { el, radios } = montar();
+  it('pinta la campaña, el costo y los tres formatos en un desplegable, con el que se ve elegido', () => {
+    const { el, select } = montar();
     expect(el.querySelector('.campana')?.textContent).toBe('Sábado 26');
-    expect(el.querySelector('.costo')?.textContent).toBe('Costo de IA: 0,01 USD');
-    expect(radios().map((r) => r.value)).toEqual(['vertical', 'cuadrado', 'historia']);
-    expect(radios().map((r) => r.checked)).toEqual([true, false, false]);
-    expect(el.querySelector('legend')?.textContent).toBe('Formato');
+    expect(el.querySelector('.meta .costo')?.textContent).toBe('Costo de IA: 0,01 USD');
+    const opciones = [...select().options];
+    expect(opciones.map((o) => o.value)).toEqual(['vertical', 'cuadrado', 'historia']);
+    expect(opciones.map((o) => o.textContent?.trim())).toEqual([
+      'Vertical · 1080 × 1350',
+      'Cuadrado · 1080 × 1080',
+      'Historia · 1080 × 1920',
+    ]);
+    expect(select().value).toBe('vertical');
+    expect(el.querySelector('input[type="radio"]')).toBeNull();
   });
 
-  it('cambiar de radio cambia el formato del panel, y el botón dice cuál baja', () => {
-    const { f, a, radios, boton } = montar();
-    radios()[2].click();
+  it('el desplegable lleva su etiqueta «Formato»', () => {
+    const { select } = montar();
+    const etiqueta = select().closest('label');
+    expect(etiqueta?.classList).toContain('formato');
+    expect(etiqueta?.querySelector('span')?.textContent).toBe('Formato');
+  });
+
+  it('elegir otro formato en el desplegable cambia el formato del panel', () => {
+    const { f, a, select } = montar();
+    select().value = 'historia';
+    select().dispatchEvent(new Event('change'));
     f.detectChanges();
     expect(a.formato()).toBe('historia');
-    expect(boton('Descargar')?.textContent?.trim()).toBe('Descargar Historia');
+    expect(select().value).toBe('historia');
+  });
 
+  it('si el panel cambia el formato desde fuera, el desplegable lo sigue', () => {
+    const { f, a, select } = montar();
     a.formato.set('cuadrado');
     f.detectChanges();
-    expect(radios().map((r) => r.checked)).toEqual([false, true, false]);
+    expect(select().value).toBe('cuadrado');
+    expect([...select().options].map((o) => o.selected)).toEqual([false, true, false]);
   });
 
-  it('teclado: los radios comparten nombre (las flechas son del navegador) y cada uno tiene su etiqueta', () => {
-    const { radios } = montar();
-    const nombres = new Set(radios().map((r) => r.name));
-    expect(nombres.size).toBe(1);
-    expect([...nombres][0]).toMatch(/^formato-flyer-\d+$/);
-    for (const r of radios()) {
-      expect(r.closest('label')?.textContent).toMatch(/Vertical|Cuadrado|Historia/);
-    }
-  });
-
-  it('«Descargar» baja el formato que se ve', () => {
-    const { a, boton } = montar();
-    boton('Descargar Vertical')!.click();
+  it('«Descargar» es la acción principal, con su icono, y baja el formato que se ve', () => {
+    const { f, a, select, boton } = montar();
+    const bajar = boton('Descargar')!;
+    expect(bajar.textContent?.trim()).toBe('Descargar');
+    expect(bajar.classList).toContain('primary');
+    expect(bajar.classList).toContain('bajar');
+    expect(bajar.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    bajar.click();
     expect(a.pedidas).toEqual([['vertical']]);
+
+    select().value = 'cuadrado';
+    select().dispatchEvent(new Event('change'));
+    f.detectChanges();
+    boton('Descargar')!.click();
+    expect(a.pedidas[1]).toEqual(['cuadrado']);
   });
 
-  it('«Otros formatos» ofrece los otros dos y «Los tres»; elegir uno lo baja y cierra el menú', () => {
-    const { f, el, a, boton } = montar();
-    const abrir = boton('Otros formatos')!;
+  it('la flecha «Otros formatos» ofrece los otros dos y «Los tres formatos»; elegir uno lo baja y cierra el menú', () => {
+    const { f, el, a, boton, flecha } = montar();
+    const abrir = flecha();
+    expect(abrir.classList).toContain('primary');
+    expect(abrir.classList).toContain('mas');
+    expect(abrir.querySelector('span')?.getAttribute('aria-hidden')).toBe('true');
     expect(abrir.getAttribute('aria-expanded')).toBe('false');
 
     abrir.click();
@@ -86,10 +110,12 @@ describe('BarraFlyer', () => {
     expect(abrir.getAttribute('aria-expanded')).toBe('true');
     const menu = el.querySelector('.menu')!;
     expect(abrir.getAttribute('aria-controls')).toBe(menu.id);
+    expect(menu.getAttribute('role')).toBe('group');
+    expect(menu.getAttribute('aria-label')).toBe('Otros formatos');
     const opciones = [...menu.querySelectorAll('button')].map((b) =>
       b.textContent?.replace(/\s+/g, ' ').trim(),
     );
-    expect(opciones).toEqual(['Cuadrado 1080 × 1080', 'Historia 1080 × 1920', 'Los tres']);
+    expect(opciones).toEqual(['Cuadrado 1080 × 1080', 'Historia 1080 × 1920', 'Los tres formatos']);
 
     (menu.querySelectorAll('button')[1] as HTMLButtonElement).click();
     f.detectChanges();
@@ -98,13 +124,25 @@ describe('BarraFlyer', () => {
 
     abrir.click();
     f.detectChanges();
-    boton('Los tres')!.click();
+    boton('Los tres formatos')!.click();
     expect(a.pedidas[1]).toEqual(['vertical', 'cuadrado', 'historia']);
   });
 
-  it('Escape cierra el menú y devuelve el foco al botón; un clic fuera también lo cierra', () => {
-    const { f, el, boton } = montar();
-    const abrir = boton('Otros formatos')!;
+  it('el menú ofrece siempre los dos formatos que no se ven', () => {
+    const { f, el, a, flecha } = montar();
+    a.formato.set('historia');
+    f.detectChanges();
+    flecha().click();
+    f.detectChanges();
+    const opciones = [...el.querySelectorAll('.menu button')].map((b) =>
+      b.textContent?.replace(/\s+/g, ' ').trim(),
+    );
+    expect(opciones).toEqual(['Vertical 1080 × 1350', 'Cuadrado 1080 × 1080', 'Los tres formatos']);
+  });
+
+  it('Escape cierra el menú y devuelve el foco a la flecha; un clic fuera también lo cierra', () => {
+    const { f, el, flecha } = montar();
+    const abrir = flecha();
     abrir.click();
     f.detectChanges();
     el.querySelector('.menu')!.dispatchEvent(
@@ -122,40 +160,54 @@ describe('BarraFlyer', () => {
   });
 
   it('con un motivo, la descarga se desactiva y el motivo se lee a la vista, enlazado al botón (FR-105)', () => {
-    const { f, el, a, boton } = montar();
+    const { f, el, a, boton, flecha } = montar();
+    expect(boton('Descargar')!.hasAttribute('aria-describedby')).toBe(false);
     a.bloqueo.set('Con hallazgos abiertos no se descarga.');
     f.detectChanges();
 
     const bajar = boton('Descargar')!;
     expect(bajar.disabled).toBe(true);
-    expect(boton('Otros formatos')!.disabled).toBe(true);
+    expect(flecha().disabled).toBe(true);
     const motivo = el.querySelector('.motivo')!;
     expect(motivo.textContent).toBe('Con hallazgos abiertos no se descarga.');
     expect(bajar.getAttribute('aria-describedby')).toBe(motivo.id);
+    // El motivo se lee antes que el desplegable del formato.
+    expect(
+      motivo.compareDocumentPosition(el.querySelector('.formato')!) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     bajar.click();
     expect(a.pedidas).toEqual([]);
   });
 
   it('mientras descarga, el botón lo dice y no deja pedir otra', () => {
-    const { f, a, boton } = montar();
+    const { f, a, boton, flecha } = montar();
     a.ocupada.set(true);
     f.detectChanges();
     expect(boton('Descargando…')?.disabled).toBe(true);
+    expect(flecha().disabled).toBe(true);
   });
 
-  it('archivada: lo avisa, pero se sigue pudiendo descargar', () => {
+  it('archivada: lo avisa bajo el nombre, pero se sigue pudiendo descargar', () => {
     const { f, el, a, boton } = montar();
     a.archivada.set(true);
     f.detectChanges();
-    expect(el.querySelector('.archivada')?.textContent).toContain('no se cambia');
+    expect(el.querySelector('.meta .archivada')?.textContent).toContain('no se cambia');
     boton('Descargar')!.click();
     expect(a.pedidas).toEqual([['vertical']]);
   });
 
-  it('dos barras en la misma página no comparten nombre de grupo ni ids', () => {
-    const una = montar().radios()[0].name;
-    const otra = montar().radios()[0].name;
-    expect(una).not.toBe(otra);
+  it('dos barras en la misma página no comparten ids', () => {
+    const ids = () => {
+      const { f, a, el, flecha } = montar();
+      a.bloqueo.set('No se descarga.');
+      f.detectChanges();
+      return [flecha().getAttribute('aria-controls'), el.querySelector('.motivo')!.id];
+    };
+    const una = ids();
+    const otra = ids();
+    expect(una[0]).not.toBe(otra[0]);
+    expect(una[1]).not.toBe(otra[1]);
   });
 });
