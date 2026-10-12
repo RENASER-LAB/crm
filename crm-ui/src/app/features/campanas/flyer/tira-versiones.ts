@@ -141,18 +141,14 @@ interface Miniatura {
                 <span class="texto">
                   <strong>v{{ m.numero }} · {{ m.angulo }}</strong>
                   <span class="diseno">{{ m.diseno }}</span>
-                  @if (m.enUso || m.bloqueada || m.veredicto) {
+                  <!-- Sin «sirve» ni «no sirve»: la valoración ya no se ve (FR-129). -->
+                  @if (m.enUso || m.bloqueada) {
                     <span class="marcas">
                       @if (m.enUso) {
                         <span class="estado" data-tono="ok">En uso</span>
                       }
                       @if (m.bloqueada) {
                         <span class="estado" data-tono="mal">Con hallazgos</span>
-                      }
-                      @if (m.veredicto === 'SIRVE') {
-                        <span class="estado" data-tono="info">Sirve</span>
-                      } @else if (m.veredicto === 'NO_SIRVE') {
-                        <span class="estado" data-tono="aviso">No sirve</span>
                       }
                     </span>
                   }

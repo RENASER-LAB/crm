@@ -53,8 +53,8 @@ import {
  * - **A la izquierda**, `app-pestanas-flyer`: Diseños (`app-disenos-flyer`), Texto (el editor a mano,
  *   T041), Foto (la foto, T035, y el fondo con IA, T044, que solo se usa sin foto: la foto siempre
  *   manda, FR-021), Datos (los días y el ponente) y Chat (T066).
- * - **Al centro**, `app-lienzo-flyer`: la versión abierta, grande, con su barra (poner en uso y
- *   valorar, con las reglas de FR-013 y FR-014 de la 003), los hallazgos y los avisos. Mientras se
+ * - **Al centro**, `app-lienzo-flyer`: la versión abierta, grande, con «Descargar PNG» y «Poner en
+ *   uso» a su lado (FR-013 de la 003; sin «sirve» ni «no sirve», FR-129), los hallazgos y los avisos. Mientras se
  *   escribe en Texto, el lienzo pinta el borrador (FR-107).
  * - **Abajo**, `app-tira-versiones`: todas las versiones y «Generar», con su aviso de la última
  *   generación y «Reintentar» lo que faltó (T060, R18).
@@ -258,8 +258,11 @@ import {
           [formato]="formato()"
           [ocupado]="ocupado()"
           [aviso]="avisoVersion()"
+          [bloqueoDescarga]="bloqueoDescarga()"
+          [descargando]="descargando()"
           (ponerEnUso)="ponerEnUso()"
           (valorar)="valorar($event)"
+          (descargar)="descargar([formato()])"
           (corregir)="escribir($event)"
           (cambio)="trasDescartar($event)"
         />
@@ -608,8 +611,8 @@ export class PanelFlyer {
   }
 
   /**
-   * «Sirve» o «No sirve», con su motivo, desde el lienzo (la lógica del historial de la 003, que
-   * se retiró en T011). «No sirve» en la versión en uso la saca de uso: se recarga el flyer.
+   * La valoración desde el lienzo. Desde FR-129 (12/10) solo llega «Recuperarla», que vuelve a marcar
+   * «sirve» una versión descartada; se recarga el flyer para que «Poner en uso» quede activo.
    */
   protected async valorar(e: Valoracion): Promise<void> {
     if (this.ocupado()) {

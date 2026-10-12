@@ -102,16 +102,39 @@ describe('ChatFlyer', () => {
 
   afterEach(() => http.verify());
 
-  it('dice sobre qué versión se pide y enseña la conversación con su hora, su base y «Abrir vN»', async () => {
+  it('pregunta qué cambiar de la versión abierta, con su ayuda, antes de la conversación', async () => {
     await crear();
-    expect(texto()).toContain('Sobre la v3 · Lo que recupera');
+    const pregunta = el().querySelector('.pedido .campo > span')!;
+    expect(pregunta.textContent?.trim()).toBe('¿Qué quieres cambiar de la v3?');
+    expect(texto()).toContain('Solo el texto. Cada cambio crea una versión nueva.');
+    expect(campo().getAttribute('aria-describedby')).toBe('chat-ayuda chat-contador');
+    expect(texto()).not.toContain('Sobre la v3');
+
+    // El formulario va primero en el DOM: para pedir un cambio no hay que bajar.
+    const formulario = el().querySelector('form.pedido')!;
+    const conversacion = el().querySelector('.conversacion')!;
+    expect(
+      formulario.compareDocumentPosition(conversacion) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    f.componentInstance.version.set({ ...V3, id: 'v4', numero: 4 });
+    f.detectChanges();
+    expect(pregunta.textContent?.trim()).toBe('¿Qué quieres cambiar de la v4?');
+  });
+
+  it('enseña la conversación, la más nueva primero, con su hora, su base y «Abrir vN»', async () => {
+    await crear();
     const mensajes = [...el().querySelectorAll('.conversacion li')];
     expect(mensajes).toHaveLength(2);
-    expect(mensajes[0].textContent).toContain('Andy');
-    expect(mensajes[0].textContent).toContain('sobre la v1');
-    expect(mensajes[0].textContent).toContain('Haz el titular más corto');
-    expect(mensajes[1].textContent).toContain('Agente');
-    expect(mensajes[1].querySelector('.quien')?.textContent).toMatch(/\d/);
+    expect(el().querySelector('.conversacion')?.getAttribute('aria-label')).toBe(
+      'Conversación con el agente, la más nueva primero',
+    );
+    expect(mensajes[0].textContent).toContain('Agente');
+    expect(mensajes[0].textContent).toContain('Acorté el titular.');
+    expect(mensajes[0].querySelector('.quien')?.textContent).toMatch(/\d/);
+    expect(mensajes[1].textContent).toContain('Andy');
+    expect(mensajes[1].textContent).toContain('sobre la v1');
+    expect(mensajes[1].textContent).toContain('Haz el titular más corto');
     boton('Abrir v2')!.click();
     expect(f.componentInstance.abiertas).toEqual(['v2']);
   });

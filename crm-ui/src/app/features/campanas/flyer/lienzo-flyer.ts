@@ -4,7 +4,6 @@ import {
   ElementRef,
   computed,
   input,
-  linkedSignal,
   output,
   signal,
   viewChild,
@@ -16,8 +15,6 @@ import { HallazgosFlyer } from './hallazgos-flyer';
 import { disenoParaPlantilla } from './para-plantilla';
 import { programaRecortado, type FormatoFlyer } from './plantilla';
 import { costoDeVersionLegible, nombreDeAngulo, nombreDeDiseno, type Aviso } from './textos-flyer';
-
-const MOTIVO_MAX = 300;
 
 let siguienteId = 0;
 
@@ -33,20 +30,21 @@ export interface Valoracion {
  * El centro de la pantalla del flyer (specs/005, T007; FR-101, FR-104 y FR-105): la versión abierta,
  * grande, con lo que se hace sobre ella.
  *
- * - **La barra de la versión**: su número, su ángulo, su diseño, si está en uso, su valoración, su
- *   origen, su fecha y su costo. «Poner en uso», «Sirve» y «No sirve» con las reglas de FR-013 y
- *   FR-014 de la 003, como hacía su historial: una versión con hallazgos o «no sirve» no se pone
- *   en uso, y el motivo se lee a la vista junto al botón; marcar «no sirve» la que está en uso la saca
- *   de uso, y antes se avisa. En una campaña archivada solo se ve.
+ * - **La barra de la versión**: su número, su ángulo, su diseño, si está en uso, su origen, su fecha y
+ *   su costo. «Descargar PNG» junto al flyer (el formato es el de la barra de arriba) y «Poner en uso»
+ *   con la regla de FR-013 de la 003: con hallazgos no se pone en uso, y el motivo se lee junto al
+ *   botón. En una campaña archivada solo se ve y se descarga.
+ * - **Sin valoración** (decisión del dueño del 12/10, FR-129): «Sirve» y «No sirve» no se ven. Una
+ *   versión que ya estaba «no sirve» ofrece «Recuperarla», para no quedar bloqueada sin explicación.
  * - **Los avisos**: los hallazgos (`app-hallazgos-flyer`, que descarta con su motivo) con «Corregir a
  *   mano», los datos cambiados desde la última descarga (FR-028 de la 003), el nombre del evento que
  *   sale cortado (R14 de la 003), la campaña pasada, «El caso» sin caso y el titular que sobra.
  * - **El SVG**, en línea y del tamaño que quepa en el alto y el ancho que quedan: la historia
  *   (1080 × 1920) se ve entera sin desplazar.
  *
- * No guarda estado de la pantalla ni llama a la API para poner en uso o valorar (R8): el panel le
- * pasa lo que pinta, escucha `ponerEnUso` y `valorar`, y le devuelve si está ocupado y el aviso de la
- * última acción. Solo descartar un hallazgo lo hace `app-hallazgos-flyer` por dentro, como hoy, y el
+ * No guarda estado de la pantalla ni llama a la API (R8): el panel le pasa lo que pinta, escucha
+ * `ponerEnUso`, `valorar` (solo para recuperar) y `descargar`, y le devuelve si está ocupado y el aviso
+ * de la última acción. Solo descartar un hallazgo lo hace `app-hallazgos-flyer` por dentro, como hoy, y el
  * lienzo reenvía la versión que queda en `cambio`.
  *
  * El SVG llega ya compuesto y marcado como seguro por el panel (`bypassSecurityTrustHtml` sobre la
@@ -64,93 +62,55 @@ export interface Valoracion {
             <h2 class="titulo" id="t-version" tabindex="-1" #titulo>
               v{{ m.numero }} · {{ angulo(m) }} · {{ diseno(m) }}
             </h2>
-            <span class="estados">
-              <span class="estado" [attr.data-tono]="enUso() ? 'ok' : null">{{
-                enUso() ? 'En uso' : 'No está en uso'
-              }}</span>
-              @if (m.veredicto === 'SIRVE') {
-                <span class="estado" data-tono="info">Sirve</span>
-              } @else if (m.veredicto === 'NO_SIRVE') {
-                <span class="estado" data-tono="aviso">No sirve</span>
-              }
-            </span>
+            <span class="estado" [attr.data-tono]="enUso() ? 'ok' : null">{{
+              enUso() ? 'En uso' : 'No está en uso'
+            }}</span>
           </div>
           <p class="nota origen">{{ origen(m) }} · {{ fecha(m) }} · {{ costo(m) }}</p>
 
-          @if (!archivada()) {
-            <span class="acciones">
-              @if (!enUso()) {
-                <button
-                  type="button"
-                  class="primary"
-                  (click)="pedirEnUso(m)"
-                  [disabled]="!!bloqueo() || ocupado()"
-                  [attr.aria-describedby]="bloqueo() ? idBloqueo : null"
-                >
-                  {{ ocupado() && pedido() === 'enUso' ? 'Poniendo en uso…' : 'Poner en uso' }}
-                </button>
-              }
+          <span class="acciones">
+            <button
+              type="button"
+              class="primary descargar"
+              (click)="descargar.emit()"
+              [disabled]="!!bloqueoDescarga() || descargando()"
+              [attr.aria-describedby]="bloqueoDescarga() ? idDescarga : null"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 19.5h14" />
+              </svg>
+              {{ descargando() ? 'Descargando…' : 'Descargar PNG' }}
+            </button>
+            @if (!archivada() && !enUso() && m.veredicto !== 'NO_SIRVE') {
               <button
                 type="button"
-                [attr.aria-pressed]="m.veredicto === 'SIRVE'"
-                (click)="pedirValorar(m, 'SIRVE', null)"
-                [disabled]="m.veredicto === 'SIRVE' || ocupado()"
+                (click)="pedirEnUso(m)"
+                [disabled]="!!bloqueo() || ocupado()"
+                [attr.aria-describedby]="bloqueo() ? idBloqueo : null"
               >
-                {{ ocupado() && pedido() === 'sirve' ? 'Guardando…' : 'Sirve' }}
+                {{ ocupado() && pedido() === 'enUso' ? 'Poniendo en uso…' : 'Poner en uso' }}
               </button>
-              <button
-                type="button"
-                [attr.aria-pressed]="m.veredicto === 'NO_SIRVE'"
-                [attr.aria-expanded]="valorando()"
-                (click)="empezarNoSirve(m)"
-                [disabled]="ocupado()"
-              >
-                No sirve
-              </button>
-            </span>
-            @if (!enUso() && bloqueo(); as b) {
-              <p class="nota" [id]="idBloqueo">{{ b }}</p>
             }
-            @if (m.veredicto === 'NO_SIRVE' && m.motivoValoracion) {
-              <p class="nota">Por qué no sirve: {{ m.motivoValoracion }}</p>
-            }
+          </span>
+          @if (bloqueoDescarga(); as b) {
+            <p class="nota" [id]="idDescarga">{{ b }}</p>
+          }
+          @if (!archivada() && !enUso() && m.veredicto !== 'NO_SIRVE' && bloqueo(); as b) {
+            <p class="nota" [id]="idBloqueo">{{ b }}</p>
+          }
 
-            @if (valorando()) {
-              <form class="no-sirve" (submit)="$event.preventDefault(); pedirNoSirve(m)">
-                @if (enUso()) {
-                  <p class="caja aviso" role="status">
-                    La v{{ m.numero }} está en uso: al marcarla «no sirve» sale de uso, y la campaña
-                    se queda sin versión en uso hasta que elijas otra.
-                  </p>
-                }
-                <label class="campo">
-                  <span
-                    >¿Por qué no sirve?
-                    <small class="muted">(opcional; {{ motivo().length }}/{{ max }})</small></span
-                  >
-                  <textarea
-                    rows="2"
-                    [maxLength]="max"
-                    [value]="motivo()"
-                    (input)="motivo.set(valor($event))"
-                  ></textarea>
-                </label>
-                <span class="acciones">
-                  <button type="submit" class="primary" [disabled]="ocupado()">
-                    {{
-                      ocupado() && pedido() === 'noSirve'
-                        ? 'Guardando…'
-                        : enUso()
-                          ? 'Marcar «no sirve» y sacarla de uso'
-                          : 'Guardar «no sirve»'
-                    }}
-                  </button>
-                  <button type="button" class="enlace" (click)="valorando.set(false)">
-                    Cancelar
-                  </button>
-                </span>
-              </form>
-            }
+          <!--
+            La valoración de la 003 ya no se ve ni se pide (decisión del dueño, 12/10; FR-129). Una
+            versión que quedó marcada «no sirve» no se puede poner en uso (FR-014 de la 003): en vez de
+            dejarla sin salida, se ofrece recuperarla, que la vuelve a marcar «sirve».
+          -->
+          @if (!archivada() && m.veredicto === 'NO_SIRVE') {
+            <div class="caja aviso descartada">
+              <p>Esta versión se descartó antes: no se puede poner en uso.</p>
+              <button type="button" (click)="recuperar(m)" [disabled]="ocupado()">
+                {{ ocupado() && pedido() === 'recuperar' ? 'Recuperando…' : 'Recuperarla' }}
+              </button>
+            </div>
           }
 
           @if (aviso(); as a) {
@@ -294,18 +254,38 @@ export interface Valoracion {
       font-size: var(--fs-md);
       font-weight: 650;
     }
-    .estados {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--e-1);
-    }
     .nota {
       font-size: var(--fs-xs);
     }
-    .no-sirve {
+    .cabecera {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--e-2);
+    }
+    .descargar {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--e-2);
+      svg {
+        width: 1.15rem;
+        height: 1.15rem;
+        flex: none;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+    }
+    .descartada {
       display: flex;
       flex-direction: column;
+      align-items: flex-start;
       gap: var(--e-2);
+      p {
+        margin: 0;
+      }
     }
     /*
      * Los avisos no se comen el lienzo: si son muchos, se desplazan ellos. Tampoco se encogen a cero
@@ -381,27 +361,28 @@ export class LienzoFlyer {
   readonly ocupado = input(false);
   /** Lo que pasó con la última acción sobre la versión abierta, o null. */
   readonly aviso = input<Aviso | null>(null);
+  /** Por qué no se puede descargar, o null (FR-105). */
+  readonly bloqueoDescarga = input<string | null>(null);
+  /** Mientras baja una descarga. */
+  readonly descargando = input(false);
 
   /** Poner en uso la versión con este id. */
   readonly ponerEnUso = output<string>();
-  /** Valorar la versión abierta. */
+  /** Valorar la versión abierta: solo «Recuperarla», que la vuelve a marcar «sirve». */
   readonly valorar = output<Valoracion>();
+  /** Descargar la versión abierta en el formato que se ve. */
+  readonly descargar = output<void>();
   /** «Corregir a mano»: el panel abre la pestaña Texto con esta versión. */
   readonly corregir = output<VersionFlyer>();
   /** La versión tal como queda tras descartar un hallazgo. */
   readonly cambio = output<VersionFlyer>();
 
-  protected readonly max = MOTIVO_MAX;
-  protected readonly idBloqueo = `bloqueo-en-uso-${++siguienteId}`;
+  private readonly id = ++siguienteId;
+  protected readonly idBloqueo = `bloqueo-en-uso-${this.id}`;
+  protected readonly idDescarga = `bloqueo-descarga-${this.id}`;
 
-  /** Qué botón se pulsó, para decir «Poniendo en uso…» o «Guardando…» en el suyo. */
-  protected readonly pedido = signal<'enUso' | 'sirve' | 'noSirve' | null>(null);
-  /**
-   * El «no sirve» abierto y su motivo. Se cierran al cambiar la versión: tras guardar, el panel pasa
-   * la versión nueva; si falla, la versión no cambia y el formulario sigue escrito junto al aviso.
-   */
-  protected readonly valorando = linkedSignal({ source: this.version, computation: () => false });
-  protected readonly motivo = linkedSignal({ source: this.version, computation: () => '' });
+  /** Qué botón se pulsó, para decir «Poniendo en uso…» o «Recuperando…» en el suyo. */
+  protected readonly pedido = signal<'enUso' | 'recuperar' | null>(null);
 
   private readonly titulo = viewChild<ElementRef<HTMLElement>>('titulo');
 
@@ -411,12 +392,9 @@ export class LienzoFlyer {
     return !!id && id === this.vista().versionEnUso?.id;
   });
 
-  /** Por qué no se puede poner en uso (FR-013 y FR-014 de la 003), o null. */
+  /** Por qué no se puede poner en uso (FR-013 de la 003), o null. «No sirve» se trata aparte. */
   protected readonly bloqueo = computed(() => {
     const m = this.version();
-    if (m?.veredicto === 'NO_SIRVE') {
-      return 'Marcada «no sirve»: no se puede poner en uso. Márcala «sirve» si cambias de opinión.';
-    }
     if (m?.bloqueada) {
       return 'Tiene hallazgos abiertos: corrígela o descártalos con un motivo.';
     }
@@ -462,37 +440,20 @@ export class LienzoFlyer {
     return costoDeVersionLegible(m);
   }
 
-  protected valor(e: Event): string {
-    return (e.target as HTMLTextAreaElement).value;
-  }
-
   protected pedirEnUso(m: VersionFlyer): void {
     if (!m.id || this.bloqueo() || this.ocupado()) {
       return;
     }
     this.pedido.set('enUso');
-    this.valorando.set(false);
     this.ponerEnUso.emit(m.id);
   }
 
-  protected empezarNoSirve(m: VersionFlyer): void {
-    this.motivo.set(m.veredicto === 'NO_SIRVE' ? (m.motivoValoracion ?? '') : '');
-    this.valorando.set(true);
-  }
-
-  protected pedirNoSirve(m: VersionFlyer): void {
-    this.pedirValorar(m, 'NO_SIRVE', this.motivo());
-  }
-
-  protected pedirValorar(
-    m: VersionFlyer,
-    veredicto: 'SIRVE' | 'NO_SIRVE',
-    motivo: string | null,
-  ): void {
+  /** Vuelve a marcar «sirve» una versión descartada, para que se pueda poner en uso (FR-129). */
+  protected recuperar(m: VersionFlyer): void {
     if (!m.id || this.ocupado()) {
       return;
     }
-    this.pedido.set(veredicto === 'SIRVE' ? 'sirve' : 'noSirve');
-    this.valorar.emit({ versionId: m.id, veredicto, motivo: motivo?.trim() || null });
+    this.pedido.set('recuperar');
+    this.valorar.emit({ versionId: m.id, veredicto: 'SIRVE', motivo: null });
   }
 }

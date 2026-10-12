@@ -462,7 +462,7 @@ describe('PanelFlyer', () => {
     http.expectOne(`${BASE}/chat`).flush([]);
     await pestana('Chat');
     expect(el().querySelector('#t-chat')?.textContent).toContain('Pedir cambios al agente');
-    expect(texto()).toContain('Sobre la v1 · El espejo');
+    expect(texto()).toContain('¿Qué quieres cambiar de la v1?');
 
     const campo = el().querySelector<HTMLTextAreaElement>('textarea[name="mensaje"]')!;
     campo.value = 'Haz el titular más corto';
@@ -643,7 +643,7 @@ describe('PanelFlyer', () => {
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('Esta campaña no existe.');
   });
 
-  // ---- T039 en la pantalla nueva: la tira abre, el lienzo pone en uso y valora
+  // ---- T039 en la pantalla nueva: la tira abre, el lienzo pone en uso y recupera una descartada
 
   const DOS = [
     {
@@ -713,48 +713,44 @@ describe('PanelFlyer', () => {
     expect(mini(1).textContent).not.toContain('En uso');
   });
 
-  it('marcar «no sirve» la versión en uso la saca de uso y lo dice en el lienzo', async () => {
-    await pintar(vista());
-    boton('No sirve')!.click();
-    f.detectChanges();
-    expect(el().querySelector('app-lienzo-flyer .no-sirve')?.textContent).toContain('sale de uso');
-    boton('Marcar «no sirve» y sacarla de uso')!.click();
-    const req = http.expectOne({ method: 'PUT', url: `${BASE}/versiones/v1/valoracion` });
-    expect(req.request.body).toEqual({ veredicto: 'NO_SIRVE', motivo: null });
-    f.detectChanges();
-    expect(boton('Guardando…')?.disabled).toBe(true);
-    req.flush({ ...V1, veredicto: 'NO_SIRVE' });
-    await asentar();
-    http.expectOne(BASE).flush(
+  it('el lienzo no pide la valoración: sin «Sirve» ni «No sirve», tampoco en la tira (FR-129)', async () => {
+    await pintar(
       vista({
-        versionEnUso: null,
-        versiones: [{ ...vista().versiones![0], enUso: false, veredicto: 'NO_SIRVE' }],
+        versiones: [
+          { ...DOS[0], veredicto: 'NO_SIRVE' },
+          { ...DOS[1], veredicto: 'SIRVE' },
+        ],
       }),
     );
-    await asentar();
-    expect(texto()).toContain('v1 · El espejo');
-    expect(texto()).toContain('No está en uso');
-    expect(texto()).toContain('Marcada «no sirve»: no se puede poner en uso.');
-    expect(boton('Poner en uso')?.disabled).toBe(true);
-    expect(mini(1).textContent).toContain('No sirve');
-    expect(mini(1).textContent).not.toContain('En uso');
+    expect(boton('Sirve')).toBeUndefined();
+    expect(boton('No sirve')).toBeUndefined();
+    expect(mini(1).textContent).not.toMatch(/sirve/i);
+    expect(mini(2).textContent).not.toMatch(/sirve/i);
   });
 
-  it('«Sirve» se guarda al momento; si falla, lo dice en el lienzo sin tocar la versión', async () => {
-    await pintar(vista({ versiones: DOS }));
-    await abrirV2();
-    boton('Sirve')!.click();
-    const sirve = http.expectOne({ method: 'PUT', url: `${BASE}/versiones/v2/valoracion` });
-    expect(sirve.request.body).toEqual({ veredicto: 'SIRVE', motivo: null });
-    sirve.flush({}, { status: 500, statusText: 'Error' });
+  it('«Recuperarla» vuelve a marcar «sirve» una versión descartada y recarga; si falla, lo dice en el lienzo', async () => {
+    await pintar(vista({ versiones: [{ ...DOS[0], veredicto: 'NO_SIRVE' }, DOS[1]] }));
+    await abrirV2({ ...V2, veredicto: 'NO_SIRVE' });
+    expect(el().querySelector('app-lienzo-flyer .descartada')?.textContent).toContain(
+      'Esta versión se descartó antes: no se puede poner en uso.',
+    );
+    expect(boton('Poner en uso')).toBeUndefined();
+
+    boton('Recuperarla')!.click();
+    const fallo = http.expectOne({ method: 'PUT', url: `${BASE}/versiones/v2/valoracion` });
+    expect(fallo.request.body).toEqual({ veredicto: 'SIRVE', motivo: null });
+    f.detectChanges();
+    expect(boton('Recuperando…')?.disabled).toBe(true);
+    fallo.flush({}, { status: 500, statusText: 'Error' });
     await asentar();
     expect(el().querySelector('app-lienzo-flyer .version [role="alert"]')?.textContent).toContain(
       'No se pudo guardar la valoración',
     );
     // El aviso de la versión no se mezcla con el de «Generar».
     expect(el().querySelector('app-tira-versiones [role="alert"]')).toBeNull();
+    expect(boton('Recuperarla')?.disabled).toBe(false);
 
-    boton('Sirve')!.click();
+    boton('Recuperarla')!.click();
     http
       .expectOne({ method: 'PUT', url: `${BASE}/versiones/v2/valoracion` })
       .flush({ ...V2, veredicto: 'SIRVE' });
@@ -762,10 +758,9 @@ describe('PanelFlyer', () => {
     http.expectOne(BASE).flush(vista({ versiones: [{ ...DOS[0], veredicto: 'SIRVE' }, DOS[1]] }));
     await asentar();
     expect(el().querySelector('app-lienzo-flyer [role="alert"]')).toBeNull();
-    expect(el().querySelector('app-lienzo-flyer .estado[data-tono="info"]')?.textContent).toBe(
-      'Sirve',
-    );
-    expect(mini(2).textContent).toContain('Sirve');
+    expect(el().querySelector('app-lienzo-flyer .descartada')).toBeNull();
+    expect(boton('Recuperarla')).toBeUndefined();
+    expect(boton('Poner en uso')?.disabled).toBe(false);
   });
 
   it('un 409 al poner en uso recarga y abre la versión con sus hallazgos nuevos', async () => {
@@ -1016,6 +1011,35 @@ describe('PanelFlyer', () => {
     expect(exportados).toHaveLength(1);
     expect(exportados[0]).toContain('height="1920"');
     expect(guardados).toEqual(['flyer-sabado-v1-historia.png']);
+  });
+
+  it('«Descargar PNG» del lienzo baja el formato que se ve, como la barra', async () => {
+    await pintar(vista());
+    formato('Historia');
+    const delLienzo = () =>
+      el().querySelector<HTMLButtonElement>('app-lienzo-flyer button.descargar')!;
+    expect(delLienzo().textContent?.trim()).toBe('Descargar PNG');
+    delLienzo().click();
+    f.detectChanges();
+    expect(delLienzo().textContent?.trim()).toBe('Descargando…');
+    expect(delLienzo().disabled).toBe(true);
+    await servirDescargas(['HISTORIA']);
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    expect(exportados).toHaveLength(1);
+    expect(exportados[0]).toContain('height="1920"');
+    expect(guardados).toEqual(['flyer-sabado-v1-historia.png']);
+    expect(delLienzo().disabled).toBe(false);
+  });
+
+  it('«Descargar PNG» del lienzo se desactiva con el mismo motivo que la barra', async () => {
+    await pintar(vista({ diasNoCaben: true }));
+    const delLienzo = el().querySelector<HTMLButtonElement>('app-lienzo-flyer button.descargar')!;
+    expect(delLienzo.disabled).toBe(true);
+    expect(
+      el().querySelector(`#${delLienzo.getAttribute('aria-describedby')}`)?.textContent,
+    ).toContain('Los días anunciados no caben en el flyer');
   });
 
   it('«Los tres» baja vertical, cuadrado e historia, cada uno con su registro', async () => {

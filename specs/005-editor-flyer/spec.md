@@ -382,6 +382,11 @@ un texto gris claro sobre fondo crema muestra el aviso de contraste.
 - **FR-128**: FR-038 de la 003 («una corrección, a mano o desde el chat, conserva el diseño de su
   base») se amplía: además, una persona puede pedir el mismo texto en otro diseño, y eso es una
   versión nueva (FR-108). El diseño de cada versión sigue sin cambiar.
+- **FR-129** (revisión T013 del dueño, 12/10): FR-014 de la 003 («sirve» o «no sirve») deja de verse
+  en la pantalla: no hay botones ni marcas de valoración, y la pantalla MUST NOT pedirla. Las
+  valoraciones ya guardadas se conservan en la base y en la auditoría. Una versión que quedó «no
+  sirve» sigue sin poder ponerse en uso, pero la pantalla MUST ofrecer «Recuperarla», que la vuelve a
+  marcar «sirve». «Descargar PNG» MUST estar también junto al flyer, al lado de «Poner en uso».
 
 ### Key Entities
 

@@ -190,12 +190,17 @@ describe('TiraVersiones', () => {
     expect(leido.replace(/\s+/g, ' ')).toContain('VUELVE A DECIDIR');
   });
 
-  it('las marcas salen del resumen del flyer: en uso, valoración y hallazgos', () => {
+  it('las marcas salen del resumen del flyer: solo en uso y hallazgos, sin la valoración (FR-129)', () => {
     const marcas = minis().map((m) =>
       [...m.querySelectorAll('.estado')].map((e) => e.textContent?.trim()),
     );
-    expect(marcas).toEqual([[], [], ['No sirve'], ['Con hallazgos'], ['En uso', 'Sirve']]);
+    // El resumen trae «sirve» en la v1 y «no sirve» en la v3, pero la tira ya no lo pinta.
+    expect(marcas).toEqual([[], [], [], ['Con hallazgos'], ['En uso']]);
     expect(minis()[4].querySelector('[data-tono="ok"]')?.textContent?.trim()).toBe('En uso');
+    expect(minis()[2].querySelector('.marcas')).toBeNull();
+    for (const m of minis()) {
+      expect(m.textContent).not.toMatch(/sirve/i);
+    }
   });
 
   it('la abierta lleva aria-current, y tocar otra pide abrirla', () => {

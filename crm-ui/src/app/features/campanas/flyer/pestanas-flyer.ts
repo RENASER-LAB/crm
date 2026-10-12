@@ -119,7 +119,9 @@ function recordar(p: PestanaFlyer): void {
       padding: 0;
       list-style: none;
       border-bottom: 1px solid var(--borde);
+      /* Solo en horizontal: con overflow-x a secas salía una barra vertical por el borde de 1 px. */
       overflow-x: auto;
+      overflow-y: hidden;
       scrollbar-width: thin;
     }
     .pestana {
@@ -165,6 +167,30 @@ function recordar(p: PestanaFlyer): void {
         outline: 2px solid var(--acento);
         outline-offset: -2px;
       }
+    }
+    /*
+     * Una sola superficie (decisión del dueño, 12/10: «simple y fácil»). Las piezas de la 003 traen su
+     * tarjeta y su título; dentro de una pestaña sobran: la pestaña ya es el marco y su nombre el
+     * título. El título se queda para el lector de pantalla.
+     */
+    .panel ::ng-deep .card.seccion {
+      padding: 0;
+      margin: 0;
+      border: 0;
+      border-radius: 0;
+      background: transparent;
+      box-shadow: none;
+      overflow: visible;
+    }
+    .panel ::ng-deep .card.seccion > h2:first-child {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
     @media (pointer: coarse) {
       .pestana {

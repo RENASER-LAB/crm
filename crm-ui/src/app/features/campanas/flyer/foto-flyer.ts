@@ -101,7 +101,7 @@ export const MEDIR_IMAGEN = new InjectionToken<
         }
         <div class="datos">
           <p>
-            <strong>Foto subida</strong>
+            <strong>Foto subida</strong>{{ ' ' }}
             <span class="muted">{{ formato(f.tipo) }} · {{ peso(f.bytes) }}</span>
           </p>
           @if (medidas(); as m) {

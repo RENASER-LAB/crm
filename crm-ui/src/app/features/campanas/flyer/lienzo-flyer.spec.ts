@@ -68,8 +68,11 @@ function vista(extra: Partial<FlyerVista> = {}): FlyerVista {
       [formato]="formato()"
       [ocupado]="ocupado()"
       [aviso]="aviso()"
+      [bloqueoDescarga]="bloqueoDescarga()"
+      [descargando]="descargando()"
       (ponerEnUso)="enUso.push($event)"
       (valorar)="valoraciones.push($event)"
+      (descargar)="descargas = descargas + 1"
       (corregir)="corregidas.push($event)"
       (cambio)="cambios.push($event)"
     />
@@ -83,7 +86,10 @@ class Anfitrion {
   readonly formato = signal<FormatoFlyer>('vertical');
   readonly ocupado = signal(false);
   readonly aviso = signal<Aviso | null>(null);
+  readonly bloqueoDescarga = signal<string | null>(null);
+  readonly descargando = signal(false);
   readonly enUso: string[] = [];
+  descargas = 0;
   readonly valoraciones: Valoracion[] = [];
   readonly corregidas: VersionFlyer[] = [];
   readonly cambios: VersionFlyer[] = [];
@@ -144,9 +150,12 @@ describe('LienzoFlyer', () => {
     expect(el.querySelector('.estado[data-tono="ok"]')?.textContent).toBe('En uso');
     expect(boton('Poner en uso')).toBeUndefined();
 
+    // La valoración ya no se marca junto a «En uso» (FR-129).
     a.version.set({ ...V3, veredicto: 'SIRVE' });
     pintar();
-    expect(el.querySelector('.estado[data-tono="info"]')?.textContent).toBe('Sirve');
+    expect([...el.querySelectorAll('.estado')].map((e) => e.textContent?.trim())).toEqual([
+      'No está en uso',
+    ]);
   });
 
   it('«Poner en uso» pide al panel la versión abierta y, mientras espera, lo dice', () => {
@@ -157,8 +166,6 @@ describe('LienzoFlyer', () => {
     a.ocupado.set(true);
     pintar();
     expect(boton('Poniendo en uso…')?.disabled).toBe(true);
-    expect(boton('Sirve')?.disabled).toBe(true);
-    expect(boton('No sirve')?.disabled).toBe(true);
   });
 
   it('con hallazgos: aviso encima, «Poner en uso» desactivado con el motivo a la vista, y «Corregir a mano»', () => {
@@ -199,101 +206,62 @@ describe('LienzoFlyer', () => {
     );
   });
 
-  it('«no sirve»: desactiva «Poner en uso» con el motivo, y enseña por qué no sirve', () => {
-    const { el, boton, texto } = montar((x) =>
+  it('no pide la valoración: sin «Sirve», «No sirve» ni motivo (FR-129)', () => {
+    const { el, boton, texto } = montar();
+    expect(boton('Sirve')).toBeUndefined();
+    expect(boton('No sirve')).toBeUndefined();
+    expect(el.querySelector('textarea')).toBeNull();
+    expect(texto()).not.toMatch(/sirve/i);
+  });
+
+  it('«Descargar PNG» es la acción principal, con su icono, y pide la descarga al panel', () => {
+    const { a, boton, pintar } = montar();
+    const descargar = boton('Descargar PNG')!;
+    expect(descargar.classList).toContain('primary');
+    expect(descargar.classList).toContain('descargar');
+    expect(descargar.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(boton('Poner en uso')?.classList).not.toContain('primary');
+    descargar.click();
+    expect(a.descargas).toBe(1);
+
+    a.descargando.set(true);
+    pintar();
+    expect(boton('Descargando…')?.disabled).toBe(true);
+  });
+
+  it('con un motivo para no descargar, «Descargar PNG» se desactiva y el motivo se lee enlazado', () => {
+    const { el, a, boton, pintar } = montar();
+    expect(boton('Descargar PNG')?.hasAttribute('aria-describedby')).toBe(false);
+
+    a.bloqueoDescarga.set('Tiene hallazgos abiertos: corrígela antes de descargarla.');
+    pintar();
+    const descargar = boton('Descargar PNG')!;
+    expect(descargar.disabled).toBe(true);
+    const motivo = el.querySelector(`#${descargar.getAttribute('aria-describedby')}`);
+    expect(motivo?.textContent?.trim()).toBe(
+      'Tiene hallazgos abiertos: corrígela antes de descargarla.',
+    );
+    descargar.click();
+    expect(a.descargas).toBe(0);
+  });
+
+  it('una versión que ya estaba «no sirve» no se pone en uso, pero se puede recuperar', () => {
+    const { el, a, boton, pintar, texto } = montar((x) =>
       x.version.set({ ...V3, veredicto: 'NO_SIRVE', motivoValoracion: 'Suena a anuncio' }),
     );
-    const poner = boton('Poner en uso')!;
-    expect(poner.disabled).toBe(true);
-    expect(el.querySelector(`#${poner.getAttribute('aria-describedby')}`)?.textContent).toContain(
-      'Marcada «no sirve»',
+    expect(boton('Poner en uso')).toBeUndefined();
+    expect(el.querySelector('.descartada')?.textContent).toContain(
+      'Esta versión se descartó antes: no se puede poner en uso.',
     );
-    expect(texto()).toContain('Por qué no sirve: Suena a anuncio');
-    expect(el.querySelector('.estado[data-tono="aviso"]')?.textContent).toBe('No sirve');
-    expect(boton('No sirve')?.getAttribute('aria-pressed')).toBe('true');
-  });
+    expect(texto()).not.toContain('Suena a anuncio');
 
-  it('«Sirve» se pide al momento; «No sirve» pide un motivo opcional y lo manda sin espacios', () => {
-    const { el, a, boton, pintar } = montar();
-    boton('Sirve')!.click();
+    boton('Recuperarla')!.click();
     expect(a.valoraciones).toEqual([{ versionId: 'v3', veredicto: 'SIRVE', motivo: null }]);
-
-    boton('No sirve')!.click();
-    pintar();
-    expect(boton('No sirve')?.getAttribute('aria-expanded')).toBe('true');
-    const area = el.querySelector<HTMLTextAreaElement>('.no-sirve textarea')!;
-    expect(area.maxLength).toBe(300);
-    area.value = '  Suena a anuncio  ';
-    area.dispatchEvent(new Event('input'));
-    pintar();
-    expect(el.querySelector('.no-sirve small')?.textContent).toContain('19/300');
-    boton('Guardar «no sirve»')!.click();
-    expect(a.valoraciones[1]).toEqual({
-      versionId: 'v3',
-      veredicto: 'NO_SIRVE',
-      motivo: 'Suena a anuncio',
-    });
-
-    // Sin motivo también vale: va como null, no como cadena vacía.
-    area.value = '   ';
-    area.dispatchEvent(new Event('input'));
-    pintar();
-    boton('Guardar «no sirve»')!.click();
-    expect(a.valoraciones[2]).toEqual({ versionId: 'v3', veredicto: 'NO_SIRVE', motivo: null });
-  });
-
-  it('si la valoración falla, el motivo sigue escrito junto al aviso; con la versión nueva se cierra', () => {
-    const { el, a, boton, pintar } = montar();
-    boton('No sirve')!.click();
-    pintar();
-    const area = el.querySelector<HTMLTextAreaElement>('.no-sirve textarea')!;
-    area.value = 'Muy largo';
-    area.dispatchEvent(new Event('input'));
-    pintar();
-    boton('Guardar «no sirve»')!.click();
 
     a.ocupado.set(true);
     pintar();
-    expect(boton('Guardando…')?.disabled).toBe(true);
-    a.ocupado.set(false);
-    a.aviso.set({ tono: 'mal', texto: 'No se pudo guardar la valoración. Vuelve a intentarlo.' });
-    pintar();
-    expect(el.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
-      'No se pudo guardar la valoración. Vuelve a intentarlo.',
-    );
-    expect(el.querySelector<HTMLTextAreaElement>('.no-sirve textarea')?.value).toBe('Muy largo');
-
-    a.aviso.set(null);
-    a.version.set({ ...V3, veredicto: 'NO_SIRVE', motivoValoracion: 'Muy largo' });
-    pintar();
-    expect(el.querySelector('.no-sirve')).toBeNull();
-  });
-
-  it('marcar «no sirve» la que está en uso avisa antes de que salga de uso', () => {
-    const { el, a, boton, pintar } = montar((x) => x.version.set({ ...V3, id: 'v1', numero: 1 }));
-    boton('No sirve')!.click();
-    pintar();
-    expect(el.querySelector('.no-sirve .caja')?.textContent).toContain(
-      'al marcarla «no sirve» sale',
-    );
-    expect(boton('Marcar «no sirve» y sacarla de uso')).toBeDefined();
-
-    // Cancelar cierra la pregunta sin pedir nada al panel.
-    boton('Cancelar')!.click();
-    pintar();
-    expect(el.querySelector('.no-sirve')).toBeNull();
-    expect(a.valoraciones).toEqual([]);
-  });
-
-  it('en una versión ya «no sirve», el motivo se puede corregir', () => {
-    const { el, boton, pintar } = montar((x) =>
-      x.version.set({ ...V3, veredicto: 'NO_SIRVE', motivoValoracion: 'Suena a anuncio' }),
-    );
-    boton('No sirve')!.click();
-    pintar();
-    expect(el.querySelector<HTMLTextAreaElement>('.no-sirve textarea')?.value).toBe(
-      'Suena a anuncio',
-    );
+    expect(boton('Recuperando…')?.disabled).toBe(true);
+    expect(boton('Descargar PNG')?.disabled).toBe(false);
   });
 
   it('campaña archivada: se ve la versión y sus hallazgos, pero no hay nada que cambiar', () => {
@@ -306,6 +274,19 @@ describe('LienzoFlyer', () => {
     for (const t of ['Poner en uso', 'Sirve', 'No sirve', 'Corregir a mano', 'Descartar']) {
       expect(boton(t)).toBeUndefined();
     }
+  });
+
+  it('campaña archivada: se descarga, pero una versión «no sirve» no ofrece recuperarla', () => {
+    const { el, a, boton } = montar((x) => {
+      x.vista.set(vista({ archivada: true }));
+      x.version.set({ ...V3, veredicto: 'NO_SIRVE' });
+    });
+    const descargar = boton('Descargar PNG')!;
+    expect(descargar.disabled).toBe(false);
+    descargar.click();
+    expect(a.descargas).toBe(1);
+    expect(boton('Recuperarla')).toBeUndefined();
+    expect(el.querySelector('.descartada')).toBeNull();
   });
 
   it('avisa de los datos cambiados desde la última descarga y de la campaña pasada (FR-028 de la 003)', () => {

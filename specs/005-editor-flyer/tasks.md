@@ -385,6 +385,18 @@ la página.
     y «Descargar» arriba, tira abajo;
   - las capturas van al scratchpad, no al repo;
   - **el dueño da el visto bueno antes de seguir.**
+
+  **Primera revisión del dueño (12/10)** y lo que se cambió:
+  - «Sirve / No sirve» no se entiende: se quita de la pantalla (FR-129). Una versión que ya era «no
+    sirve» ofrece «Recuperarla».
+  - No encontraba «Descargar»: ahora también está junto al flyer, «Descargar PNG» con icono, al lado
+    de «Poner en uso».
+  - Panel de edición más simple: sin cajas dentro de cajas ni barras de desplazamiento anidadas (la
+    fila de pestañas tenía una), sin el título repetido de cada pestaña, y el chat con la pregunta
+    arriba («¿Qué quieres cambiar de la vN?») y la conversación debajo, la más nueva primero.
+  - Corregidos dos espacios que faltaban («Foto subida», «Días que anuncia el flyer»).
+  - En local, la pestaña Foto dice «No se pudo cargar la foto» porque el almacén de archivos no está
+    levantado en dev: no es de la pantalla.
 - [ ] T042 [US1] **Prueba con tres personas (SC-101)**, después de T013. Numerada al final para no
   renumerar las demás (análisis del 12/10). Tres personas del equipo que no han usado la pantalla
   nueva, con el backend `dev` o en producción con una campaña de prueba, sin ayuda: generar, elegir

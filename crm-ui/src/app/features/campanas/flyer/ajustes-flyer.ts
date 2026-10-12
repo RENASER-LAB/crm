@@ -27,7 +27,7 @@ const ROL_MAX = 60;
       (toggle)="abierto.set($any($event.target).open)"
     >
       <summary>
-        <strong>Días que anuncia el flyer</strong>
+        <strong>Días que anuncia el flyer</strong>{{ ' ' }}
         <span class="muted">{{
           v.diasAnunciados
             ? v.diasAnunciados.length + (v.diasAnunciados.length === 1 ? ' elegido' : ' elegidos')
