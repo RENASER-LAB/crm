@@ -1475,6 +1475,7 @@ sección 8 de [quickstart.md](quickstart.md).
   - **Resultado:** 18 cambios y 2 respuestas razonables. Los 18 cumplen FR-002 y FR-029, y a ojo conservan el ángulo; el diseño lo copia el CRM.
   - **«Aplica lo pedido»**, con el juicio provisional del agente: 14 de 18 (78 %), con 2 a medias y 2 no. **Queda por debajo del 80 % hasta que lo juzgue el dueño**, como pide SC-012.
   - **Problemas:** la respuesta a veces dice más de lo que cambió, y los pedidos de tono se quedan cortos. Su backlog está en la bitácora del 07/10 (tarde).
+  - **Juicio del dueño (12/10):** sale así. Acepta el 78 % aunque quede por debajo del 80 % de SC-012, porque los fallos son de tono y no de contenido: los 18 cumplen FR-002 y FR-029. Las dos mejoras pasan al backlog de `corregir_flyer`: que la respuesta cuente solo los campos que cambiaron de verdad y que los pedidos de tono puedan tocar más de una frase.
 
 ---
 
