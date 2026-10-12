@@ -53,6 +53,7 @@ const CONVERSACION: MensajeFlyer[] = [
     campanaId="c1"
     [version]="version()"
     [archivada]="archivada()"
+    [antesDePedir]="antes()"
     (cambio)="cambios.push($event)"
     (abrir)="abiertas.push($event)"
     (corregirAMano)="aMano.set(aMano() + 1)"
@@ -61,6 +62,7 @@ const CONVERSACION: MensajeFlyer[] = [
 class Anfitrion {
   readonly version = signal<VersionFlyer>(V3);
   readonly archivada = signal(false);
+  readonly antes = signal<(() => Promise<unknown> | null) | null>(null);
   readonly cambios: { version: VersionFlyer; enUso: boolean }[] = [];
   readonly abiertas: string[] = [];
   readonly aMano = signal(0);
@@ -120,6 +122,32 @@ describe('ChatFlyer', () => {
     f.componentInstance.version.set({ ...V3, id: 'v4', numero: 4 });
     f.detectChanges();
     expect(pregunta.textContent?.trim()).toBe('¿Qué quieres cambiar de la v4?');
+  });
+
+  it('antes de pedir el cambio llama a «antes de pedir» (guardar la maquetación, FR-118) y espera', async () => {
+    const orden: string[] = [];
+    let soltar!: () => void;
+    await crear([]);
+    f.componentInstance.antes.set(
+      () =>
+        new Promise<void>((r) => {
+          orden.push('antes');
+          soltar = r;
+        }),
+    );
+    // Sin nada que guardar, «antes de pedir» devuelve null y el pedido sale al momento (lo prueba el panel).
+    f.detectChanges();
+    escribir('Haz el titular más corto');
+    boton('Pedir el cambio')!.click();
+    await asentar();
+    http.expectNone({ method: 'POST', url: `${BASE}/chat` });
+    soltar();
+    await asentar();
+    const req = http.expectOne({ method: 'POST', url: `${BASE}/chat` });
+    orden.push('pedir');
+    expect(orden).toEqual(['antes', 'pedir']);
+    req.flush({ mensajes: [], version: null, enUso: false });
+    await asentar();
   });
 
   it('enseña la conversación, la más nueva primero, con su hora, su base y «Abrir vN»', async () => {

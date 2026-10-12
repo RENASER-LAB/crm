@@ -16,6 +16,7 @@ import {
 import { DomSanitizer, type SafeHtml } from '@angular/platform-browser';
 import type { FlyerVista, VersionFlyer } from '../../../core/api/models';
 import { Icono } from '../../../shared/icono';
+import { maquetacionDelFormato, type MaquetacionFormato } from './maquetacion';
 import { componerVersion } from './para-plantilla';
 import type { FormatoFlyer } from './plantilla';
 import { PIEZAS, faltaLegible, nombreDeAngulo, nombreDeDiseno, type Aviso } from './textos-flyer';
@@ -56,6 +57,11 @@ interface Miniatura {
  * entera, si el panel la pasó en `completas`, o con el `contenido` de su resumen (decisión del dueño,
  * 12/10): no se pide versión por versión. Solo si el resumen no trae `contenido` se pinta su titular.
  * Poner en uso y valorar van en el lienzo (T007).
+ *
+ * **Cada miniatura con su maquetación** (specs/005, T029): la del formato elegido en
+ * `VersionResumen.maquetaciones`; si la versión ya se abrió en esta visita, la que se ve en el editor
+ * (`maquetacionDe`), que lleva lo último aunque el resumen aún no se haya recargado. Sin ninguna, la
+ * del diseño, con el SVG de la 003.
  */
 @Component({
   selector: 'app-tira-versiones',
@@ -480,6 +486,13 @@ export class TiraVersiones {
   readonly aviso = input<Aviso | null>(null);
   /** Cuántas faltaron en la última generación; 0 si ninguna. */
   readonly faltaron = input(0);
+  /**
+   * La maquetación que se ve de una versión ya abierta, o null: la da el editor del panel. Las demás
+   * miniaturas usan la de su resumen.
+   */
+  readonly maquetacionDe = input<
+    ((versionId: string, formato: FormatoFlyer) => MaquetacionFormato | null) | null
+  >(null);
 
   /** Pide abrir en el lienzo la versión con este id. */
   readonly abrir = output<string>();
@@ -533,6 +546,9 @@ export class TiraVersiones {
         const entera = enteras.get(r.id!);
         const diseno = r.diseno ?? entera?.diseno;
         const contenido = entera?.contenido ?? r.contenido;
+        const maquetacion =
+          this.maquetacionDe()?.(r.id!, formato) ??
+          maquetacionDelFormato(r.maquetaciones ?? entera?.maquetaciones, formato);
         return {
           id: r.id!,
           numero: r.numero ?? entera?.numero,
@@ -544,7 +560,7 @@ export class TiraVersiones {
           titular: [r.titular, r.titularAcento].filter(Boolean).join(' '),
           svg: contenido
             ? this.sanitizer.bypassSecurityTrustHtml(
-                componerVersion(vista, contenido, imagen, formato, diseno),
+                componerVersion(vista, contenido, imagen, formato, diseno, maquetacion),
               )
             : null,
         };

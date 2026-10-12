@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { BarraFlyer } from './barra-flyer';
+import type { EstadoGuardado } from './editor-maquetacion';
 import type { FormatoFlyer } from './plantilla';
 
 @Component({
@@ -14,7 +15,14 @@ import type { FormatoFlyer } from './plantilla';
       costo="Costo de IA: 0,01 USD"
       [ocupada]="ocupada()"
       [archivada]="archivada()"
+      [guardado]="guardado()"
+      [puedeDeshacer]="puedeDeshacer()"
+      [puedeRehacer]="puedeRehacer()"
+      [recordatorio]="recordatorio()"
       (descargar)="pedidas.push($event)"
+      (deshacer)="pasos.push('deshacer')"
+      (rehacer)="pasos.push('rehacer')"
+      (reintentar)="pasos.push('reintentar')"
     />
     <button type="button" id="fuera">Fuera</button>
   `,
@@ -24,7 +32,12 @@ class Anfitrion {
   readonly bloqueo = signal<string | null>(null);
   readonly ocupada = signal(false);
   readonly archivada = signal(false);
+  readonly guardado = signal<EstadoGuardado | null>(null);
+  readonly puedeDeshacer = signal(false);
+  readonly puedeRehacer = signal(false);
+  readonly recordatorio = signal<string | null>(null);
   readonly pedidas: FormatoFlyer[][] = [];
+  readonly pasos: string[] = [];
 }
 
 function montar() {
@@ -209,5 +222,72 @@ describe('BarraFlyer', () => {
     const otra = ids();
     expect(una[0]).not.toBe(otra[0]);
     expect(una[1]).not.toBe(otra[1]);
+  });
+
+  // ---- T029: el guardado de la maquetación, deshacer y rehacer, y el recordatorio de la descarga
+
+  it('sin nada que cambiar, no dice nada del guardado ni ofrece deshacer', () => {
+    const { el, boton } = montar();
+    expect(el.querySelector('.guardado')).toBeNull();
+    expect(boton('Deshacer')).toBeUndefined();
+    expect(boton('Rehacer')).toBeUndefined();
+  });
+
+  it('dice «Guardado», «Guardando…», «Sin guardar» u otra persona la cambió, como estado (FR-113)', () => {
+    const { f, el, a } = montar();
+    const estado = () => el.querySelector('.guardado');
+    const dice: [EstadoGuardado, string][] = [
+      ['GUARDADO', 'Guardado'],
+      ['GUARDANDO', 'Guardando…'],
+      ['SIN_GUARDAR', 'Sin guardar'],
+      ['CONFLICTO', 'Otra persona la cambió'],
+    ];
+    for (const [g, texto] of dice) {
+      a.guardado.set(g);
+      f.detectChanges();
+      expect(estado()?.textContent?.trim()).toBe(texto);
+      expect(estado()?.getAttribute('role')).toBe('status');
+      expect(estado()?.getAttribute('data-estado')).toBe(g);
+    }
+  });
+
+  it('«Sin guardar» ofrece «Reintentar»; los otros estados, no', () => {
+    const { f, a, boton } = montar();
+    a.guardado.set('GUARDADO');
+    f.detectChanges();
+    expect(boton('Reintentar')).toBeUndefined();
+    a.guardado.set('SIN_GUARDAR');
+    f.detectChanges();
+    boton('Reintentar')!.click();
+    expect(a.pasos).toEqual(['reintentar']);
+  });
+
+  it('«Deshacer» y «Rehacer» se activan cuando hay pasos y lo piden al panel, con su atajo (FR-114)', () => {
+    const { f, a, boton } = montar();
+    a.guardado.set('GUARDADO');
+    f.detectChanges();
+    expect(boton('Deshacer')?.disabled).toBe(true);
+    expect(boton('Rehacer')?.disabled).toBe(true);
+    expect(boton('Deshacer')?.getAttribute('aria-keyshortcuts')).toBe('Control+Z');
+    expect(boton('Rehacer')?.getAttribute('aria-keyshortcuts')).toBe('Control+Shift+Z Control+Y');
+
+    a.puedeDeshacer.set(true);
+    f.detectChanges();
+    boton('Deshacer')!.click();
+    a.puedeRehacer.set(true);
+    f.detectChanges();
+    boton('Rehacer')!.click();
+    expect(a.pasos).toEqual(['deshacer', 'rehacer']);
+  });
+
+  it('con avisos, recuerda que sale tal como se ve, sin pedir confirmación ni desactivar «Descargar»', () => {
+    const { f, el, a, boton } = montar();
+    expect(el.querySelector('.recordatorio')).toBeNull();
+    a.recordatorio.set('Sale tal como se ve, con 2 avisos de maquetación.');
+    f.detectChanges();
+    const r = el.querySelector('.recordatorio')!;
+    expect(r.textContent?.trim()).toBe('Sale tal como se ve, con 2 avisos de maquetación.');
+    expect(r.getAttribute('role')).toBe('status');
+    expect(boton('Descargar')?.disabled).toBe(false);
   });
 });

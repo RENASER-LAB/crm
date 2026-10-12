@@ -175,6 +175,12 @@ export class ChatFlyer implements OnInit {
   readonly abrir = output<string>();
   /** Con el agente caído: abrir el editor sobre la versión abierta. */
   readonly corregirAMano = output<void>();
+  /**
+   * Lo que el panel hace antes de pedir el cambio: guardar la maquetación pendiente. El servidor copia
+   * la de la base a la versión nueva (FR-118), y así la copia lleva el último cambio y no el de hace
+   * 1,5 s. Sin ella, el chat pide directamente.
+   */
+  readonly antesDePedir = input<(() => Promise<unknown> | null) | null>(null);
 
   private readonly flyer = inject(FlyerService);
   private readonly ajustes = inject(SettingsStore);
@@ -225,6 +231,11 @@ export class ChatFlyer implements OnInit {
     this.enviando.set(true);
     this.aviso.set(null);
     try {
+      // Solo se espera si hay algo que guardar: si no, el pedido sale al momento, como antes.
+      const guardando = this.antesDePedir()?.();
+      if (guardando) {
+        await guardando;
+      }
       const r = await this.flyer.pedirCambio(
         this.campanaId(),
         version.id,

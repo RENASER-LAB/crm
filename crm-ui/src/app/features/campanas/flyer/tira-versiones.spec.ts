@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FlyerVista, VersionFlyer, VersionResumen } from '../../../core/api/models';
+import type { MaquetacionFormato } from './maquetacion';
 import type { FormatoFlyer } from './plantilla';
 import { TiraVersiones } from './tira-versiones';
 import { avisoDeError, avisoDeTanda, type Aviso } from './textos-flyer';
@@ -77,6 +78,7 @@ const VISTA = {
     [generando]="generando()"
     [aviso]="aviso()"
     [faltaron]="faltaron()"
+    [maquetacionDe]="maquetacionDe()"
     (abrir)="abiertas.push($event)"
     (generar)="generadas = generadas + 1"
     (reintentar)="reintentos = reintentos + 1"
@@ -92,6 +94,9 @@ class Anfitrion {
   readonly generando = signal(false);
   readonly aviso = signal<Aviso | null>(null);
   readonly faltaron = signal(0);
+  readonly maquetacionDe = signal<
+    ((id: string, f: FormatoFlyer) => MaquetacionFormato | null) | null
+  >(null);
   readonly abiertas: string[] = [];
   generadas = 0;
   reintentos = 0;
@@ -398,5 +403,55 @@ describe('TiraVersiones', () => {
     expect(sig.disabled).toBe(true);
     ant.click();
     expect(scrollBy).toHaveBeenLastCalledWith(expect.objectContaining({ left: -320 }));
+  });
+
+  // ---- T029: cada miniatura con su maquetación
+
+  /** El `<g data-bloque>` del titular en la miniatura de la vN. */
+  const titularDe = (n: number) =>
+    minis()
+      .find((m) => texto(m.querySelector('strong'))?.startsWith(`v${n} ·`))
+      ?.querySelector('svg > g[data-bloque="titular"]');
+
+  it('cada miniatura usa la maquetación de su resumen en el formato elegido; sin fila, la del diseño', () => {
+    a().vista.set({
+      ...VISTA,
+      versiones: RESUMEN.map((r) =>
+        r.id === 'v4'
+          ? {
+              ...r,
+              maquetaciones: [
+                {
+                  formato: 'HISTORIA',
+                  revision: 2,
+                  bloques: { titular: { x: 40, y: 600 } },
+                  fondo: null,
+                },
+              ],
+            }
+          : r,
+      ),
+    });
+    f.detectChanges();
+    // En vertical la v4 no tiene fila: el SVG de la 003, sin bloques marcados.
+    expect(titularDe(4)).toBeNull();
+
+    a().formato.set('historia');
+    f.detectChanges();
+    expect(titularDe(4)?.getAttribute('transform')).toMatch(/^translate\(40 600\) scale\(1\)/);
+    // Las demás siguen con la de su diseño.
+    expect(titularDe(3)).toBeNull();
+  });
+
+  it('la versión ya abierta usa la maquetación que se ve en el editor, aunque el resumen no la traiga', () => {
+    const vistas: string[] = [];
+    a().maquetacionDe.set((id, formato) => {
+      vistas.push(`${id}|${formato}`);
+      return id === 'v2' ? { bloques: { titular: { escala: 1.5 } }, fondo: null } : null;
+    });
+    f.detectChanges();
+    expect(titularDe(2)?.getAttribute('transform')).toContain('scale(1.5)');
+    expect(titularDe(4)).toBeNull();
+    expect(vistas).toContain('v2|vertical');
   });
 });

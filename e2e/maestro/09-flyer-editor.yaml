@@ -1,0 +1,113 @@
+# 9. El editor del flyer (specs/005, historia 3, T030): mover un bloque en el lienzo, ver su aviso, que
+# se guarda solo, que sigue en su sitio al volver a entrar y que se descarga con el aviso.
+#
+# T030 pedía hacerlo en el formato historia, con la franja de Instagram. Maestro web no elige opciones
+# de un <select> nativo (el formato, desde la pantalla tipo Canva del 12/10), así que el flujo se queda
+# en vertical y lleva el titular fuera del lienzo, que avisa igual. La franja de la historia y que un
+# formato no toca los otros los cubren avisos-maquetacion.spec.ts, panel-flyer.spec.ts y
+# FlyerMaquetacionIT.
+url: http://localhost:4300
+name: 09 · Editor del flyer
+tags: [flyer]
+---
+- runScript: comun/datos.js
+- runFlow: comun/entrar.yaml
+- runFlow:
+    file: comun/crear-evento.yaml
+    env:
+      NOMBRE: E2E editor ${output.sufijo}
+- tapOn: "Ir a Campañas ›"
+- extendedWaitUntil:
+    visible:
+      id: "t-nueva"
+    timeout: 15000
+
+# Una campaña con lo que pide el flyer, como en el 07.
+- tapOn:
+    id: "cf\\d+-nombre"
+- inputText: Editor E2E ${output.sufijo}
+- tapOn: "Fecha\\s*"
+- inputText: ${output.fecha1}
+- scrollUntilVisible:
+    element: "Enlace de Google Maps"
+    direction: DOWN
+- tapOn: "Sede"
+- inputText: Hotel E2E ${output.sufijo}
+- scrollUntilVisible:
+    element: "\\s*Crear campaña\\s*"
+    direction: DOWN
+- tapOn: "\\s*Crear campaña\\s*"
+- extendedWaitUntil:
+    visible: "Campaña «Editor E2E ${output.sufijo}» creada.*"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Flyer"
+    direction: DOWN
+    centerElement: true
+- tapOn: "Flyer"
+- extendedWaitUntil:
+    visible: "\\s*Generar 4 nuevas con IA\\s*"
+    timeout: 15000
+
+# Generar con el redactor falso: se abre la v1, editorial.
+- tapOn: "\\s*Generar 4 nuevas con IA\\s*"
+- tapOn: "\\s*Generar las cuatro\\s*"
+- extendedWaitUntil:
+    visible:
+      id: "t-version"
+      text: "\\s*v1 · El espejo · editorial\\s*"
+    timeout: 60000
+
+# Elegir el titular en la capa de edición y escribir su posición en la barra del bloque: arriba del
+# todo y fuera del lienzo. Sale su aviso, que no impide nada (FR-116).
+- tapOn: "Titular"
+- extendedWaitUntil:
+    visible: "\\s*Desde arriba \\(px\\)\\s*"
+    timeout: 5000
+- tapOn:
+    text: "\\s*Desde arriba \\(px\\)\\s*"
+- eraseText: 10
+- inputText: "-400"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: ".*se sale del lienzo.*|.*fuera del lienzo.*"
+    timeout: 5000
+- takeScreenshot: 09-titular-fuera
+
+# Se guarda solo a los 1,5 s, sin crear versión ni llamar a la IA (FR-113).
+- extendedWaitUntil:
+    visible: "\\s*Guardado\\s*"
+    timeout: 10000
+- assertNotVisible: "\\s*Sin guardar\\s*"
+- assertNotVisible: "\\s*v5 · .*"
+
+# Volver a entrar: el titular sigue fuera, con su aviso (SC-104).
+- tapOn: "‹"
+- extendedWaitUntil:
+    visible:
+      id: "t-nueva"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Flyer"
+    direction: DOWN
+    centerElement: true
+- tapOn: "Flyer"
+- extendedWaitUntil:
+    visible:
+      id: "t-version"
+      text: "\\s*v1 · El espejo · editorial\\s*"
+    timeout: 15000
+- extendedWaitUntil:
+    visible: ".*se sale del lienzo.*|.*fuera del lienzo.*"
+    timeout: 10000
+
+# Descargar con avisos: sale tal como se ve, sin pedir confirmación (FR-116).
+- tapOn: "\\s*Descargar\\s*"
+- extendedWaitUntil:
+    visible: ".*Sale tal como se ve.*"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: ".*Descargando.*"
+    timeout: 20000
+- assertNotVisible: ".*No se pudo.*"
+- takeScreenshot: 09-descargado-con-aviso

@@ -37,6 +37,7 @@
               "@fontsource/instrument-serif/400-italic.css",
               "@fontsource/playfair-display/700.css",
               "@angular/cdk/overlay-prebuilt.css",
+              "@angular/cdk/a11y-prebuilt.css",
               "src/styles.scss"
             ]
           },

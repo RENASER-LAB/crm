@@ -5,8 +5,10 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
@@ -15,22 +17,32 @@ import type {
   Angulo,
   Contenido,
   FlyerVista,
+  Maquetacion,
   VersionFlyer,
   VersionResumen,
 } from '../../../core/api/models';
 import { Campana, CampanasApi } from '../../../core/campanas/campanas-api';
+import { formatoFechaHora } from '../../../shared/fechas';
 import { AjustesFlyer } from './ajustes-flyer';
+import { avisosDeMaquetacion, fondoDelFlyer, type AvisoMaquetacion } from './avisos-maquetacion';
 import { BarraFlyer } from './barra-flyer';
 import { ChatFlyer } from './chat-flyer';
-import { EXPORTAR_PNG, GUARDAR_ARCHIVO, formatoDeApi, nombreDeArchivo } from './descarga';
+import { EXPORTAR_PNG, FORMATOS, GUARDAR_ARCHIVO, formatoDeApi, nombreDeArchivo } from './descarga';
 import { DisenosFlyer } from './disenos-flyer';
 import { EditorContenido } from './editor-contenido';
+import { EditorMaquetacion } from './editor-maquetacion';
 import { SinLetras } from './exportar-png';
 import { FlyerService, nuevaPeticion } from './flyer.service';
 import { FondoFlyer } from './fondo-flyer';
 import { FotoFlyer } from './foto-flyer';
 import { LienzoFlyer, type Valoracion } from './lienzo-flyer';
-import { componerVersion } from './para-plantilla';
+import {
+  SIN_CAMBIOS,
+  maquetacionDelFormato,
+  type FlyerConBloques,
+  type MaquetacionFormato,
+} from './maquetacion';
+import { componerVersion, componerVersionConBloques, disenoParaPlantilla } from './para-plantilla';
 import { PestanasFlyer, type PestanaFlyer } from './pestanas-flyer';
 import type { FormatoFlyer } from './plantilla';
 import { TiraVersiones } from './tira-versiones';
@@ -80,9 +92,19 @@ import {
  * El SVG se pinta en línea y no como `<img>`: dentro de una imagen, el SVG no alcanza las fuentes
  * de la página y el titular saldría con otra letra. Es seguro porque la plantilla escapa todo el
  * texto que mete.
+ *
+ * **La maquetación** (specs/005, T029; FR-113, FR-114, FR-116, FR-122 y FR-123): la pantalla provee
+ * el `EditorMaquetacion` y lo expone como `editorMaquetacion`, que es lo que busca el `canDeactivate`
+ * de la ruta. Al abrir una versión o cambiar de formato le pide `abrir(...)`; el lienzo, la tira y la
+ * descarga componen con la maquetación de esa versión y ese formato, así el PNG sale igual que el
+ * lienzo. Antes de descargar se guarda lo pendiente (`vaciar()`). La barra dice si está guardado y
+ * ofrece deshacer y rehacer; el conflicto con otra persona y la pregunta al salir se responden en la
+ * propia pantalla, debajo de la barra. Las versiones nuevas de Texto y del chat llegan con la
+ * maquetación de su base, copiada por el servidor (FR-118): solo se cargan.
  */
 @Component({
   selector: 'app-panel-flyer',
+  providers: [EditorMaquetacion],
   imports: [
     RouterLink,
     BarraFlyer,
@@ -123,12 +145,70 @@ import {
               [costo]="costo()"
               [ocupada]="descargando()"
               [archivada]="!!v.archivada"
+              [guardado]="guardado()"
+              [puedeDeshacer]="editorMaquetacion.puedeDeshacer()"
+              [puedeRehacer]="editorMaquetacion.puedeRehacer()"
+              [recordatorio]="recordatorio()"
               (descargar)="descargar($event)"
+              (deshacer)="editorMaquetacion.deshacer()"
+              (rehacer)="editorMaquetacion.rehacer()"
+              (reintentar)="editorMaquetacion.reintentar()"
             />
           </div>
           @if (avisoDescarga(); as a) {
             <p
               class="caja"
+              [class.aviso]="a.tono === 'aviso'"
+              [class.mal]="a.tono === 'mal'"
+              role="alert"
+            >
+              {{ a.texto }}
+            </p>
+          }
+          <!-- Salir con la maquetación sin guardar: se pregunta aquí, sin confirm() (FR-113). -->
+          @if (editorMaquetacion.preguntaSalida()) {
+            <div
+              class="caja mal pregunta salida"
+              role="alertdialog"
+              aria-labelledby="t-salida"
+              aria-describedby="d-salida"
+            >
+              <p id="t-salida"><strong>La maquetación no se pudo guardar.</strong></p>
+              <p id="d-salida">
+                Si sales ahora, se pierden los últimos cambios de la maquetación de este flyer.
+              </p>
+              <span class="acciones">
+                <button
+                  #quedarse
+                  type="button"
+                  class="primary"
+                  (click)="editorMaquetacion.responderSalida(false)"
+                >
+                  Quedarme y seguir
+                </button>
+                <button type="button" (click)="editorMaquetacion.responderSalida(true)">
+                  Salir sin guardar
+                </button>
+              </span>
+            </div>
+          }
+          <!-- Otra persona guardó en medio (R4): se elige aquí, y hasta entonces no se guarda nada. -->
+          @if (editorMaquetacion.conflicto(); as c) {
+            <div class="caja aviso pregunta conflicto" role="alert">
+              <p>{{ textoConflicto(c) }}</p>
+              <span class="acciones">
+                <button type="button" (click)="editorMaquetacion.cargarLaSuya()">
+                  Cargar la suya
+                </button>
+                <button type="button" class="primary" (click)="quedarmeConLaMia()">
+                  Quedarme con la mía
+                </button>
+              </span>
+            </div>
+          }
+          @if (editorMaquetacion.aviso(); as a) {
+            <p
+              class="caja aviso-maquetacion"
               [class.aviso]="a.tono === 'aviso'"
               [class.mal]="a.tono === 'mal'"
               role="alert"
@@ -239,6 +319,7 @@ import {
                 [campanaId]="campanaId"
                 [version]="m"
                 [archivada]="!!v.archivada"
+                [antesDePedir]="guardarMaquetacion"
                 (cambio)="trasChat($event)"
                 (abrir)="abrir($event)"
                 (corregirAMano)="escribir(m)"
@@ -255,6 +336,9 @@ import {
           [vista]="v"
           [version]="editando() ? null : mostrada()"
           [svg]="svg()"
+          [bloques]="compuesto()?.bloques ?? []"
+          [avisosMaquetacion]="avisosMaquetacion()"
+          [enUsoCambiada]="enUsoCambiada()"
           [descripcion]="descripcion()"
           [formato]="formato()"
           [ocupado]="ocupado()"
@@ -283,6 +367,7 @@ import {
             [generando]="generando()"
             [aviso]="aviso()"
             [faltaron]="faltaron()"
+            [maquetacionDe]="maquetacionDeTira"
             (abrir)="abrir($event)"
             (generar)="generar()"
             (reintentar)="generar(true)"
@@ -374,6 +459,11 @@ import {
     .en-pausa {
       opacity: 0.55;
     }
+    .pregunta {
+      display: flex;
+      flex-direction: column;
+      gap: var(--e-2);
+    }
     @media (min-width: 64rem) {
       /*
        * 100dvh menos la cabecera de la consola (4rem y su borde): en 1366 × 768 la página no se
@@ -429,7 +519,16 @@ export class PanelFlyer {
   private readonly injector = inject(Injector);
   private readonly lienzo = viewChild(LienzoFlyer);
   private readonly tituloEditor = viewChild<ElementRef<HTMLElement>>('tituloEditor');
+  private readonly botonQuedarse = viewChild<ElementRef<HTMLButtonElement>>('quedarse');
   protected readonly campanaId = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
+  /**
+   * La maquetación de la versión abierta (T027). Pública y con este nombre: el `canDeactivate` de la
+   * ruta (`app.routes.ts`) la busca para guardar antes de salir.
+   */
+  readonly editorMaquetacion = inject(EditorMaquetacion);
+  /** Lo que el chat hace antes de pedir un cambio: guardar la maquetación pendiente (FR-118). */
+  protected readonly guardarMaquetacion = () =>
+    this.editorMaquetacion.pendiente() ? this.editorMaquetacion.vaciar() : null;
 
   /**
    * La pestaña abierta, de ida y vuelta con `app-pestanas-flyer`. `undefined`: la recordada de la
@@ -443,6 +542,10 @@ export class PanelFlyer {
   protected readonly fondo = signal<string | null>(null);
   protected readonly descargando = signal(false);
   protected readonly avisoDescarga = signal<Aviso | null>(null);
+  /** «Sale tal como se ve, con 2 avisos de maquetación.»: una vez por descarga, sin preguntar. */
+  protected readonly recordatorio = signal<string | null>(null);
+  /** Las versiones cuya maquetación se cambió en esta visita (historia 3, escenario 9). */
+  private readonly tocadas = signal<ReadonlySet<string>>(new Set());
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly vista = signal<FlyerVista | null>(null);
@@ -538,11 +641,38 @@ export class PanelFlyer {
       : 'Todavía no hay versiones.',
   );
 
-  /** La versión mostrada, en el formato elegido y con la foto; null si no hay ninguna. */
+  /**
+   * La versión mostrada, en el formato elegido, con la foto y su maquetación, y los bloques que pintó
+   * (para la capa de edición); null si no hay ninguna.
+   */
+  protected readonly compuesto = computed(() => this.componer(this.formato()));
+
   protected readonly svg = computed<SafeHtml | null>(() => {
-    const texto = this.componer(this.formato());
-    return texto ? this.sanitizer.bypassSecurityTrustHtml(texto) : null;
+    const c = this.compuesto();
+    return c ? this.sanitizer.bypassSecurityTrustHtml(c.svg) : null;
   });
+
+  /** Los avisos de la maquetación del formato que se ve (T026): no bloquean nada (FR-116). */
+  protected readonly avisosMaquetacion = computed(() =>
+    this.avisosDe(this.compuesto(), this.formato(), this.maquetacionVisible(this.formato())),
+  );
+
+  /** Lo que dice la barra del guardado, o null si no hay nada que se pueda cambiar. */
+  protected readonly guardado = computed(() =>
+    this.mostrada() && !this.editando() && this.editorMaquetacion.editable()
+      ? this.editorMaquetacion.estado()
+      : null,
+  );
+
+  /** La versión en uso cambió su maquetación en esta visita: hay que volver a descargarla. */
+  protected readonly enUsoCambiada = computed(() => {
+    const id = this.mostrada()?.id;
+    return !!id && id === this.vista()?.versionEnUso?.id && this.tocadas().has(id);
+  });
+
+  /** Para la tira: la maquetación que se ve de las versiones ya abiertas. */
+  protected readonly maquetacionDeTira = (id: string, formato: FormatoFlyer) =>
+    this.editorMaquetacion.maquetacionDe(id, formato);
 
   protected readonly descripcion = computed(() => {
     const c = this.contenidoVisible();
@@ -551,6 +681,46 @@ export class PanelFlyer {
 
   constructor() {
     void this.cargar();
+    // Abrir otra versión o cambiar de formato abre su maquetación; la anterior se guarda ya (FR-113).
+    effect(() => {
+      const m = this.mostrada();
+      const formato = this.formato();
+      const v = this.vista();
+      if (m?.id && v) {
+        this.editorMaquetacion.abrir(this.campanaId, m, formato, !!v.archivada);
+      }
+    });
+    // Un cambio de maquetación en esta visita: si es la versión en uso, se avisa que hay que volver
+    // a descargarla (historia 3, escenario 9).
+    effect(() => {
+      const id = this.editorMaquetacion.versionId();
+      if (id && this.editorMaquetacion.puedeDeshacer()) {
+        untracked(() => this.tocadas.update((s) => (s.has(id) ? s : new Set([...s, id]))));
+      }
+    });
+    // La pregunta al salir se lleva el foco: quien usa el teclado la tiene delante.
+    effect(() => {
+      if (this.editorMaquetacion.preguntaSalida()) {
+        afterNextRender(() => this.botonQuedarse()?.nativeElement.focus(), {
+          injector: this.injector,
+        });
+      }
+    });
+  }
+
+  /** «Ana guardó otra maquetación de este formato el …»: quién y cuándo, si se sabe. */
+  protected textoConflicto(c: Maquetacion): string {
+    const quien = c.actualizadoPor?.trim() || 'Otra persona';
+    const cuando = c.actualizadoEn ? ` (${formatoFechaHora(c.actualizadoEn)})` : '';
+    return (
+      `${quien} guardó otra maquetación de este formato${cuando} mientras la cambiabas. ` +
+      '«Cargar la suya» la pone en el lienzo (la tuya queda en Deshacer); «Quedarme con la mía» ' +
+      'guarda la tuya encima de la suya.'
+    );
+  }
+
+  protected quedarmeConLaMia(): void {
+    void this.editorMaquetacion.quedarmeConLaMia();
   }
 
   /**
@@ -643,16 +813,51 @@ export class PanelFlyer {
     }
     this.descargando.set(true);
     this.avisoDescarga.set(null);
+    this.recordatorio.set(null);
     try {
+      // Cada PNG sale con la maquetación guardada de su formato (FR-122): primero se guarda lo
+      // pendiente. Si no se puede guardar, no se descarga algo distinto de lo guardado.
+      if (!(await this.editorMaquetacion.vaciar())) {
+        this.avisoDescarga.set({
+          tono: 'aviso',
+          texto:
+            'La maquetación todavía no está guardada: no se descarga, para que el PNG sea igual al flyer guardado. Resuélvelo arriba y vuelve a descargar.',
+        });
+        return;
+      }
+      const piezas: { formato: FormatoFlyer; svg: string; avisos: number }[] = [];
       for (const f of formatos) {
-        const texto = this.componer(f, m.contenido ?? null);
-        if (!texto) {
+        const maq = this.maquetacionDe(m, f);
+        const c = this.componer(f, m.contenido ?? null, maq);
+        if (!c) {
           return;
         }
-        const png = await this.exportar(texto);
-        await this.flyer.registrarDescarga(this.campanaId, m.id, formatoDeApi(f), nuevaPeticion());
-        this.guardar(png, nombreDeArchivo(this.campana()?.nombre, m.numero, f));
+        piezas.push({ formato: f, svg: c.svg, avisos: this.avisosDe(c, f, maq).length });
       }
+      // Con avisos, se recuerda que sale tal como se ve, sin pedir confirmación (FR-116).
+      this.recordatorio.set(recordatorioDeDescarga(piezas));
+      for (const p of piezas) {
+        const png = await this.exportar(p.svg);
+        await this.flyer.registrarDescarga(
+          this.campanaId,
+          m.id,
+          formatoDeApi(p.formato),
+          nuevaPeticion(),
+        );
+        this.guardar(png, nombreDeArchivo(this.campana()?.nombre, m.numero, p.formato));
+      }
+      // Lo descargado ya no está «cambiado después de descargar» (FR-123), y la versión en uso ya
+      // se volvió a bajar.
+      const bajados: string[] = formatos.map(formatoDeApi);
+      this.mostrada.update((v) =>
+        v && v.id === m.id && v.maquetacionCambiada?.length
+          ? {
+              ...v,
+              maquetacionCambiada: v.maquetacionCambiada.filter((x) => !bajados.includes(x)),
+            }
+          : v,
+      );
+      this.tocadas.update((s) => new Set([...s].filter((id) => id !== m.id)));
       await this.recargar();
     } catch (e) {
       if (e instanceof SinLetras) {
@@ -701,6 +906,8 @@ export class PanelFlyer {
    * (FR-015, FR-016). Llega de «Corregir a mano» del lienzo y del chat, y de «Escribir a mano».
    */
   protected escribir(base: VersionFlyer | null): void {
+    // La versión nueva copia la maquetación guardada de su base (FR-118): se guarda ya lo pendiente.
+    void this.editorMaquetacion.vaciar();
     this.aviso.set(null);
     this.avisoVersion.set(null);
     this.borrador.set(null);
@@ -771,25 +978,71 @@ export class PanelFlyer {
     await this.recargar();
   }
 
+  /**
+   * Compone en un formato con su maquetación: el lienzo y la descarga usan el mismo texto (FR-122).
+   * Sin maquetación (escribir desde cero), el SVG de la 003 y sin bloques.
+   */
   private componer(
     formato: FormatoFlyer,
     contenido: Contenido | null = this.contenidoVisible(),
-  ): string | null {
+    maq: MaquetacionFormato | null = this.maquetacionVisible(formato),
+  ): FlyerConBloques | null {
     const v = this.vista();
     if (!v || !contenido) {
       return null;
     }
-    return componerVersion(
-      v,
-      contenido,
-      { foto: this.foto(), fondo: this.fondo() },
-      formato,
-      this.disenoVisible(),
+    const imagen = { foto: this.foto(), fondo: this.fondo() };
+    const diseno = this.disenoVisible();
+    return maq
+      ? componerVersionConBloques(v, contenido, imagen, formato, diseno, maq)
+      : { svg: componerVersion(v, contenido, imagen, formato, diseno), bloques: [], quitados: [] };
+  }
+
+  /**
+   * La maquetación de una versión en un formato: la que se ve en el editor si ya se abrió; si no, la
+   * de su fila, o la del diseño. Null sin versión.
+   */
+  private maquetacionDe(
+    v: VersionFlyer | null | undefined,
+    formato: FormatoFlyer,
+  ): MaquetacionFormato | null {
+    if (!v?.id) {
+      return null;
+    }
+    return (
+      this.editorMaquetacion.maquetacionDe(v.id, formato) ??
+      maquetacionDelFormato(v.maquetaciones, formato) ??
+      SIN_CAMBIOS
     );
+  }
+
+  /**
+   * La de lo que se ve: la de la versión abierta o, mientras se corrige, la de la base, que es la que
+   * copiará la versión nueva (FR-118). Escribiendo desde cero no hay.
+   */
+  private maquetacionVisible(formato: FormatoFlyer): MaquetacionFormato | null {
+    const e = this.editando();
+    return this.maquetacionDe(e ? e.base : this.mostrada(), formato);
+  }
+
+  private avisosDe(
+    c: FlyerConBloques | null,
+    formato: FormatoFlyer,
+    maq: MaquetacionFormato | null,
+  ): AvisoMaquetacion[] {
+    if (!c || !maq || this.editando()) {
+      return [];
+    }
+    const diseno = disenoParaPlantilla(this.disenoVisible());
+    return avisosDeMaquetacion(c.bloques, c.quitados, formato, fondoDelFlyer(diseno, maq), {
+      diseno,
+      maq,
+    });
   }
 
   private mostrar(v: VersionFlyer): void {
     this.avisoVersion.set(null);
+    this.recordatorio.set(null);
     this.mostrada.set(v);
     afterNextRender(() => this.lienzo()?.enfocar(), { injector: this.injector });
   }
@@ -828,4 +1081,29 @@ export class PanelFlyer {
       this.cargando.set(false);
     }
   }
+}
+
+/**
+ * «Sale tal como se ve, con 2 avisos de maquetación.» o, con varios formatos, en cuáles. Null sin
+ * avisos.
+ */
+function recordatorioDeDescarga(
+  piezas: { formato: FormatoFlyer; avisos: number }[],
+): string | null {
+  const con = piezas.filter((p) => p.avisos > 0);
+  if (!con.length) {
+    return null;
+  }
+  if (piezas.length === 1) {
+    const n = con[0].avisos;
+    return `Sale tal como se ve, con ${n} ${n === 1 ? 'aviso' : 'avisos'} de maquetación.`;
+  }
+  const partes = con.map(
+    (p) => `${FORMATOS.find((f) => f.id === p.formato)?.nombre.toLowerCase()} (${p.avisos})`,
+  );
+  const donde =
+    partes.length === 1
+      ? partes[0]
+      : `${partes.slice(0, -1).join(', ')} y ${partes[partes.length - 1]}`;
+  return `Sale tal como se ve, con avisos de maquetación en ${donde}.`;
 }

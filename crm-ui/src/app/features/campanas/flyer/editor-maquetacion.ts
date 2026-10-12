@@ -141,6 +141,8 @@ export class EditorMaquetacion {
 
   /** El formato abierto, o null sin versión. */
   readonly formato = computed(() => this.abierta()?.formato ?? null);
+  /** La versión abierta, o null: la capa de edición solo se monta sobre ella (T028). */
+  readonly versionId = computed(() => this.abierta()?.versionId ?? null);
   /** La maquetación que se ve en el formato abierto: con ella se compone el lienzo. */
   readonly maquetacion = computed(() => this.entrada()?.maquetacion ?? SIN_CAMBIOS);
   /** La revisión del servidor en el formato abierto: 0 si aún no tiene fila. */
@@ -256,6 +258,14 @@ export class EditorMaquetacion {
   maquetacionDel(formato: FormatoFlyer): MaquetacionFormato {
     const a = this.abierta();
     return (a && this.entradas()[claveDe(a.versionId, formato)]?.maquetacion) || SIN_CAMBIOS;
+  }
+
+  /**
+   * La maquetación que se ve de cualquier versión ya abierta en esta visita, o null si no se abrió:
+   * la tira pinta con ella las miniaturas, aunque su resumen aún no traiga lo último (T029).
+   */
+  maquetacionDe(versionId: string, formato: FormatoFlyer): MaquetacionFormato | null {
+    return this.entradas()[claveDe(versionId, formato)]?.maquetacion ?? null;
   }
 
   /**

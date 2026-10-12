@@ -7,6 +7,7 @@ import type { FlyerVista, VersionFlyer } from '../../../core/api/models';
 import { campanaDePrueba } from '../../../core/campanas/campanas-prueba';
 import { SettingsStore } from '../../../core/settings/settings-store';
 import { EXPORTAR_PNG, GUARDAR_ARCHIVO } from './descarga';
+import { EditorMaquetacion } from './editor-maquetacion';
 import { SinLetras } from './exportar-png';
 import { MEDIR_IMAGEN } from './foto-flyer';
 import { PanelFlyer } from './panel-flyer';
@@ -1011,6 +1012,8 @@ describe('PanelFlyer', () => {
     expect(exportados).toHaveLength(1);
     expect(exportados[0]).toContain('height="1920"');
     expect(guardados).toEqual(['flyer-sabado-v1-historia.png']);
+    // Con la maquetación del diseño no hay avisos: nada que recordar (T029).
+    expect(el().querySelector('app-barra-flyer .recordatorio')).toBeNull();
   });
 
   it('mientras descarga, «Descargar» de la barra lo dice y no deja pedir otra; el lienzo no tiene el suyo', async () => {
@@ -1156,6 +1159,352 @@ describe('PanelFlyer', () => {
     );
     await pestana('Foto');
     expect(texto()).toContain('Hay foto: el flyer usa la foto');
+  });
+
+  // ---- T029: la maquetación en la pantalla
+
+  const PUT_MAQ = (version: string, formato: string) =>
+    `${BASE}/versiones/${version}/maquetaciones/${formato}`;
+  const editor = () => f.componentInstance.editorMaquetacion;
+  const titularDelLienzo = () => svgDelLienzo()?.querySelector(':scope > g[data-bloque="titular"]');
+  const estadoGuardado = () => el().querySelector('app-barra-flyer .guardado')?.textContent?.trim();
+  /** La v1 con el titular movido en el vertical (revisión 2); cuadrado e historia, sin fila. */
+  const V1_MOVIDA: VersionFlyer = {
+    ...V1,
+    maquetaciones: [
+      { formato: 'VERTICAL', revision: 2, bloques: { titular: { x: 40, y: 600 } }, fondo: null },
+    ],
+  };
+
+  it('la pantalla provee su editor de maquetación, público para el canDeactivate, y le abre la versión y el formato', async () => {
+    await pintar(vista());
+    expect(editor()).toBeInstanceOf(EditorMaquetacion);
+    // Uno por pantalla: no es el de la raíz.
+    expect(editor()).not.toBe(TestBed.inject(EditorMaquetacion, null, { optional: true }));
+    expect(editor().versionId()).toBe('v1');
+    expect(editor().formato()).toBe('vertical');
+    formato('Historia');
+    expect(editor().formato()).toBe('historia');
+  });
+
+  it('el lienzo compone con la maquetación de la versión abierta en cada formato', async () => {
+    await pintar(vista({ versionEnUso: V1_MOVIDA }));
+    expect(titularDelLienzo()?.getAttribute('transform')).toMatch(
+      /^translate\(40 600\) scale\(1\)/,
+    );
+    // El texto no cambia: solo su sitio.
+    expect(textoDelLienzo()).toContain('RESUELVES LO DE TODOS');
+    // El cuadrado no tiene fila: la del diseño (FR-112).
+    formato('Cuadrado');
+    expect(titularDelLienzo()).not.toBeNull();
+    expect(titularDelLienzo()?.getAttribute('transform')).toBeNull();
+  });
+
+  it('una versión nueva del texto llega con la maquetación copiada por el servidor: solo se carga (FR-118)', async () => {
+    await pintar(vista());
+    await pestana('Texto');
+    boton('Corregir a mano')!.click();
+    await asentar();
+    escribirEn('titular', 'Vuelve a decidir');
+    boton('Guardar como versión nueva')!.click();
+    http.expectOne({ method: 'POST', url: `${BASE}/versiones/manual` }).flush(
+      {
+        ...V3,
+        maquetaciones: [
+          { formato: 'VERTICAL', revision: 1, bloques: { titular: { escala: 1.2 } }, fondo: null },
+        ],
+      },
+      { status: 201, statusText: 'Created' },
+    );
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    expect(editor().versionId()).toBe('v3');
+    expect(editor().maquetacion()).toEqual({ bloques: { titular: { escala: 1.2 } }, fondo: null });
+    expect(titularDelLienzo()?.getAttribute('transform')).toContain('scale(1.2)');
+    // Nadie guardó nada: la copia ya la hizo el servidor.
+    http.expectNone({ method: 'PUT' });
+  });
+
+  it('la barra dice si está guardado y deshace y rehace los cambios de la maquetación (FR-113, FR-114)', async () => {
+    await pintar(vista());
+    expect(estadoGuardado()).toBe('Guardado');
+    expect(boton('Deshacer')?.disabled).toBe(true);
+
+    editor().ajustar('titular', { x: 40, y: 600 });
+    f.detectChanges();
+    expect(estadoGuardado()).toBe('Guardando…');
+    expect(titularDelLienzo()?.getAttribute('transform')).toMatch(/^translate\(40 600\)/);
+    boton('Deshacer')!.click();
+    f.detectChanges();
+    expect(titularDelLienzo()?.getAttribute('transform')).toBeNull();
+    expect(boton('Rehacer')?.disabled).toBe(false);
+    boton('Rehacer')!.click();
+    f.detectChanges();
+    expect(titularDelLienzo()?.getAttribute('transform')).toMatch(/^translate\(40 600\)/);
+
+    void editor().vaciar();
+    const put = http.expectOne({ method: 'PUT', url: PUT_MAQ('v1', 'VERTICAL') });
+    expect(put.request.body).toEqual(
+      expect.objectContaining({ revision: 0, bloques: { titular: { x: 40, y: 600 } } }),
+    );
+    put.flush({ formato: 'VERTICAL', revision: 1, bloques: put.request.body.bloques });
+    await asentar();
+    expect(estadoGuardado()).toBe('Guardado');
+  });
+
+  it('sin red queda «Sin guardar» con «Reintentar», que repite el guardado', async () => {
+    await pintar(vista());
+    editor().ajustar('titular', { x: 40 });
+    void editor().vaciar();
+    http
+      .expectOne(PUT_MAQ('v1', 'VERTICAL'))
+      .error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    await asentar();
+    expect(estadoGuardado()).toBe('Sin guardar');
+    expect(el().querySelector('.arriba .aviso-maquetacion')?.textContent).toContain(
+      'No hay conexión con el CRM',
+    );
+    boton('Reintentar')!.click();
+    http
+      .expectOne(PUT_MAQ('v1', 'VERTICAL'))
+      .flush({ formato: 'VERTICAL', revision: 1, bloques: { titular: { x: 40 } } });
+    await asentar();
+    expect(estadoGuardado()).toBe('Guardado');
+    expect(el().querySelector('.arriba .aviso-maquetacion')).toBeNull();
+  });
+
+  it('el conflicto con otra persona se resuelve en la pantalla: «Cargar la suya» o «Quedarme con la mía»', async () => {
+    await pintar(vista());
+    const choque = async () => {
+      void editor().vaciar();
+      http.expectOne(PUT_MAQ('v1', 'VERTICAL')).flush(
+        {
+          title: 'La maquetación cambió',
+          actual: {
+            formato: 'VERTICAL',
+            revision: 4,
+            bloques: { bajada: { y: 900 } },
+            fondo: null,
+            actualizadoPor: 'Ana Torres',
+          },
+        },
+        { status: 409, statusText: 'Conflict' },
+      );
+      await asentar();
+    };
+
+    editor().ajustar('titular', { x: 40 });
+    await choque();
+    const caja = el().querySelector('.arriba .conflicto')!;
+    expect(caja.getAttribute('role')).toBe('alert');
+    expect(caja.textContent).toContain('Ana Torres guardó otra maquetación de este formato');
+    expect(estadoGuardado()).toBe('Otra persona la cambió');
+    boton('Cargar la suya')!.click();
+    f.detectChanges();
+    expect(el().querySelector('.arriba .conflicto')).toBeNull();
+    expect(editor().maquetacion().bloques).toEqual({ bajada: { y: 900 } });
+    expect(estadoGuardado()).toBe('Guardado');
+
+    // Otra vez, y ahora se queda con la suya propia: reenvía sobre la revisión de la otra persona.
+    editor().ajustar('titular', { x: 80 });
+    void editor().vaciar();
+    http.expectOne(PUT_MAQ('v1', 'VERTICAL')).flush(
+      {
+        actual: { formato: 'VERTICAL', revision: 6, bloques: {}, fondo: null },
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await asentar();
+    boton('Quedarme con la mía')!.click();
+    const reenvio = http.expectOne(PUT_MAQ('v1', 'VERTICAL'));
+    expect(reenvio.request.body.revision).toBe(6);
+    expect(reenvio.request.body.bloques).toEqual({ bajada: { y: 900 }, titular: { x: 80 } });
+    reenvio.flush({ formato: 'VERTICAL', revision: 7, bloques: reenvio.request.body.bloques });
+    await asentar();
+    expect(el().querySelector('.arriba .conflicto')).toBeNull();
+    expect(estadoGuardado()).toBe('Guardado');
+  });
+
+  it('salir con la maquetación sin guardar: si el guardado falla, pregunta en la pantalla, con el foco en quedarse', async () => {
+    await pintar(vista());
+    editor().ajustar('titular', { x: 40 });
+    const salida = editor().salir();
+    http
+      .expectOne(PUT_MAQ('v1', 'VERTICAL'))
+      .flush({ detail: 'No' }, { status: 500, statusText: 'Error' });
+    await asentar();
+    await asentar();
+    const pregunta = el().querySelector('.arriba [role="alertdialog"]')!;
+    expect(pregunta.textContent).toContain('La maquetación no se pudo guardar.');
+    expect(document.activeElement?.textContent?.trim()).toBe('Quedarme y seguir');
+    boton('Salir sin guardar')!.click();
+    expect(await salida).toBe(true);
+    f.detectChanges();
+    expect(el().querySelector('[role="alertdialog"]')).toBeNull();
+
+    // Y si se queda, no sale.
+    const otra = editor().salir();
+    http
+      .expectOne(PUT_MAQ('v1', 'VERTICAL'))
+      .flush({ detail: 'No' }, { status: 500, statusText: 'Error' });
+    await asentar();
+    await asentar();
+    boton('Quedarme y seguir')!.click();
+    expect(await otra).toBe(false);
+  });
+
+  it('descargar guarda antes lo pendiente y baja el PNG con la maquetación, igual que el lienzo (FR-122)', async () => {
+    await pintar(vista());
+    editor().ajustar('titular', { x: 40, y: 600 });
+    f.detectChanges();
+    const lienzo = svgDelLienzo()!.querySelector(':scope > g[data-bloque="titular"]')!.outerHTML;
+    descargar().click();
+    // Primero el guardado; la descarga espera.
+    http.expectNone(`${BASE}/descargas`);
+    const put = http.expectOne(PUT_MAQ('v1', 'VERTICAL'));
+    put.flush({ formato: 'VERTICAL', revision: 1, bloques: put.request.body.bloques });
+    await servirDescargas(['VERTICAL']);
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    expect(exportados).toHaveLength(1);
+    expect(exportados[0]).toContain(lienzo);
+    expect(guardados).toEqual(['flyer-sabado-v1-vertical.png']);
+  });
+
+  it('si la maquetación no se puede guardar, no descarga y dice por qué', async () => {
+    await pintar(vista());
+    editor().ajustar('titular', { x: 40 });
+    descargar().click();
+    http
+      .expectOne(PUT_MAQ('v1', 'VERTICAL'))
+      .error(new ProgressEvent('error'), { status: 0, statusText: 'Unknown Error' });
+    await asentar();
+    await asentar();
+    expect(exportados).toEqual([]);
+    http.expectNone(`${BASE}/descargas`);
+    expect(el().querySelector('.arriba [role="alert"]')?.textContent).toContain(
+      'La maquetación todavía no está guardada',
+    );
+  });
+
+  it('con avisos de maquetación, se ven junto al lienzo y «Descargar» recuerda que sale tal como se ve, sin preguntar', async () => {
+    await pintar(
+      vista({
+        versionEnUso: {
+          ...V1,
+          maquetaciones: [
+            {
+              formato: 'VERTICAL',
+              revision: 1,
+              bloques: { titular: { x: 2000, y: 600 } },
+              fondo: null,
+            },
+          ],
+        },
+      }),
+    );
+    expect(el().querySelector('app-lienzo-flyer .avisos-maq')?.textContent).toContain(
+      'Fuera del lienzo',
+    );
+    expect(descargar().disabled).toBe(false);
+    el()
+      .querySelector<HTMLButtonElement>('app-barra-flyer button[aria-label="Otros formatos"]')!
+      .click();
+    f.detectChanges();
+    boton('Los tres formatos')!.click();
+    f.detectChanges();
+    await asentar();
+    expect(el().querySelector('app-barra-flyer .recordatorio')?.textContent?.trim()).toBe(
+      'Sale tal como se ve, con avisos de maquetación en vertical (1).',
+    );
+    await servirDescargas(['VERTICAL', 'CUADRADO', 'HISTORIA']);
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    expect(guardados).toHaveLength(3);
+    expect(el().querySelector('[role="alertdialog"]')).toBeNull();
+  });
+
+  it('al abrir, avisa si la maquetación cambió después de descargar, junto a los datos cambiados (FR-123)', async () => {
+    await pintar(
+      vista({ datosCambiados: true, versionEnUso: { ...V1, maquetacionCambiada: ['HISTORIA'] } }),
+    );
+    expect(texto()).toContain('Los datos de la campaña cambiaron desde la última descarga');
+    expect(texto()).toContain(
+      'La maquetación del formato historia cambió desde la última descarga',
+    );
+    formato('Historia');
+    descargar().click();
+    await servirDescargas(['HISTORIA']);
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    expect(texto()).not.toContain('La maquetación del formato historia cambió');
+  });
+
+  it('cambiar la maquetación de la versión en uso avisa que hay que volver a descargarla; sigue en uso', async () => {
+    await pintar(vista());
+    expect(texto()).not.toContain('Cambiaste la maquetación de la versión en uso');
+    editor().ajustar('titular', { x: 40 });
+    f.detectChanges();
+    const aviso = el().querySelector('app-lienzo-flyer .en-uso-cambiada');
+    expect(aviso?.textContent).toContain(
+      'Cambiaste la maquetación de la versión en uso. Sigue en uso; si ya la compartiste, descárgala otra vez.',
+    );
+    expect(aviso?.getAttribute('role')).toBe('status');
+    expect(el().querySelector('app-lienzo-flyer .estado[data-tono="ok"]')?.textContent).toBe(
+      'En uso',
+    );
+
+    descargar().click();
+    const put = http.expectOne(PUT_MAQ('v1', 'VERTICAL'));
+    put.flush({ formato: 'VERTICAL', revision: 1, bloques: put.request.body.bloques });
+    await servirDescargas(['VERTICAL']);
+    await asentar();
+    http.expectOne(BASE).flush(vista());
+    await asentar();
+    expect(el().querySelector('app-lienzo-flyer .en-uso-cambiada')).toBeNull();
+  });
+
+  it('la tira pinta cada miniatura con su maquetación, y la abierta con la que se ve ahora', async () => {
+    await pintar(
+      vista({
+        versiones: [
+          {
+            id: 'v2',
+            numero: 2,
+            angulo: 'CASO',
+            contenido: V2.contenido,
+            maquetaciones: [
+              {
+                formato: 'VERTICAL',
+                revision: 1,
+                bloques: { titular: { escala: 0.8 } },
+                fondo: null,
+              },
+            ],
+          },
+          { id: 'v1', numero: 1, angulo: 'ESPEJO', enUso: true },
+        ],
+      }),
+    );
+    const titularDe = (n: number) =>
+      mini(n).querySelector('svg > g[data-bloque="titular"]')?.getAttribute('transform');
+    expect(titularDe(2)).toContain('scale(0.8)');
+    expect(titularDe(1)).toBeNull();
+    editor().ajustar('titular', { x: 40, y: 600 });
+    f.detectChanges();
+    expect(titularDe(1)).toMatch(/^translate\(40 600\)/);
+  });
+
+  it('una campaña archivada no ofrece deshacer ni dice nada del guardado: la maquetación solo se ve', async () => {
+    await pintar(vista({ archivada: true, versionEnUso: V1_MOVIDA }));
+    expect(el().querySelector('app-barra-flyer .guardado')).toBeNull();
+    expect(boton('Deshacer')).toBeUndefined();
+    expect(editor().editable()).toBe(false);
+    expect(titularDelLienzo()?.getAttribute('transform')).toMatch(/^translate\(40 600\)/);
   });
 });
 

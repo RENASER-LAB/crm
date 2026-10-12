@@ -11,9 +11,18 @@ import {
 } from '@angular/core';
 import { Icono } from '../../../shared/icono';
 import { FORMATOS } from './descarga';
+import type { EstadoGuardado } from './editor-maquetacion';
 import type { FormatoFlyer } from './plantilla';
 
 let siguienteId = 0;
+
+/** Lo que dice la barra del guardado, sin jerga (FR-113). */
+const TEXTOS_GUARDADO: Record<EstadoGuardado, string> = {
+  GUARDADO: 'Guardado',
+  GUARDANDO: 'Guardando…',
+  SIN_GUARDAR: 'Sin guardar',
+  CONFLICTO: 'Otra persona la cambió',
+};
 
 /**
  * La barra de arriba de la pantalla del flyer (specs/005, T005; FR-101, FR-104 y FR-105), tipo Canva
@@ -27,8 +36,14 @@ let siguienteId = 0;
  * - **Desactivada**, el motivo se lee a la vista junto al botón, no solo en un `title` (FR-105). Una
  *   campaña archivada sí se descarga: solo se avisa de que no se puede cambiar.
  *
- * No sabe nada de versiones ni de la API: el panel le pasa lo que pinta y escucha `descargar`. El
- * estado del guardado y deshacer llegan en T029.
+ * - **La maquetación** (specs/005, T029; FR-113 y FR-114): el estado del guardado («Guardado»,
+ *   «Guardando…», «Sin guardar» con «Reintentar», o que otra persona la cambió) y «Deshacer» y
+ *   «Rehacer». Solo se ven con una versión abierta que se puede cambiar.
+ * - **El recordatorio de la descarga**: con avisos de maquetación, «Descargar» recuerda que el flyer
+ *   sale tal como se ve, una vez por descarga y sin pedir confirmación (FR-116).
+ *
+ * No sabe nada de versiones ni de la API: el panel le pasa lo que pinta y escucha `descargar`,
+ * `deshacer`, `rehacer` y `reintentar`.
  */
 @Component({
   selector: 'app-barra-flyer',
@@ -49,6 +64,39 @@ let siguienteId = 0;
 
       @if (bloqueo(); as b) {
         <p class="motivo" [id]="idMotivo">{{ b }}</p>
+      }
+
+      @if (guardado(); as g) {
+        <div class="edicion" role="group" aria-label="Maquetación">
+          <span class="guardado" role="status" [attr.data-estado]="g">
+            <span class="punto" aria-hidden="true"></span>{{ textoGuardado() }}
+          </span>
+          @if (g === 'SIN_GUARDAR') {
+            <button type="button" class="reintentar" (click)="reintentar.emit()">Reintentar</button>
+          }
+          <button
+            type="button"
+            class="paso"
+            data-paso="deshacer"
+            [disabled]="!puedeDeshacer()"
+            aria-keyshortcuts="Control+Z"
+            title="Deshacer (Ctrl + Z)"
+            (click)="deshacer.emit()"
+          >
+            <span class="sr-only">Deshacer</span>
+          </button>
+          <button
+            type="button"
+            class="paso"
+            data-paso="rehacer"
+            [disabled]="!puedeRehacer()"
+            aria-keyshortcuts="Control+Shift+Z Control+Y"
+            title="Rehacer (Ctrl + Mayús + Z)"
+            (click)="rehacer.emit()"
+          >
+            <span class="sr-only">Rehacer</span>
+          </button>
+        </div>
       }
 
       <label class="formato">
@@ -104,6 +152,10 @@ let siguienteId = 0;
           </div>
         }
       </div>
+
+      @if (recordatorio(); as r) {
+        <p class="recordatorio" role="status">{{ r }}</p>
+      }
     </div>
   `,
   styles: `
@@ -112,13 +164,15 @@ let siguienteId = 0;
     }
     .barra {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
       gap: var(--e-2) var(--e-4);
     }
+    /* Base 0: el nombre toma lo que sobra y nunca empuja a la línea de abajo lo de la derecha. */
     .titulo {
       display: flex;
       flex-direction: column;
-      flex: 1 1 auto;
+      flex: 1 1 0;
       min-width: 0;
       > * {
         overflow: hidden;
@@ -135,6 +189,82 @@ let siguienteId = 0;
       gap: var(--e-3);
       font-size: var(--fs-xs);
       color: var(--texto-sec);
+    }
+    .edicion {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--e-2);
+      flex: none;
+    }
+    .guardado {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--e-2);
+      min-width: 7.5rem;
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      color: var(--texto-sec);
+      white-space: nowrap;
+    }
+    .punto {
+      width: 0.625rem;
+      height: 0.625rem;
+      flex: none;
+      border-radius: var(--r-full);
+      background: var(--c-400);
+    }
+    .guardado[data-estado='GUARDADO'] .punto {
+      background: var(--puerta-ok);
+    }
+    .guardado[data-estado='GUARDANDO'] .punto {
+      background: var(--puerta-warn);
+    }
+    .guardado[data-estado='SIN_GUARDAR'],
+    .guardado[data-estado='CONFLICTO'] {
+      color: var(--mal-texto);
+      .punto {
+        background: var(--puerta-bad);
+      }
+    }
+    /*
+     * Deshacer y rehacer, solo con su flecha (tipo Canva): así la barra cabe en una línea en
+     * 1366 × 768. El nombre lo lee el lector de pantalla, y con el ratón sale en el «title».
+     */
+    .paso {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 2.5rem;
+      padding-inline: var(--e-2);
+    }
+    /* La flecha es decoración: con «/ ''» el lector de pantalla no la lee dos veces. */
+    .paso::before {
+      font-size: var(--fs-xl);
+      line-height: 1;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+    .paso[data-paso='deshacer']::before {
+      content: '↶' / '';
+    }
+    .paso[data-paso='rehacer']::before {
+      content: '↷' / '';
+    }
+    .recordatorio {
+      flex: 1 1 100%;
+      margin: 0;
+      padding: var(--e-2) var(--e-3);
+      border-radius: var(--r-sm);
+      font-size: var(--fs-xs);
+      background: var(--aviso-fondo);
+      color: var(--aviso-texto);
+      text-align: right;
     }
     .motivo {
       flex: 0 1 20rem;
@@ -206,15 +336,15 @@ let siguienteId = 0;
     }
     @media (pointer: coarse), (max-width: 40rem) {
       .formato select,
-      .mas {
+      .mas,
+      .paso,
+      .reintentar {
         min-height: 2.75rem;
+        min-width: 2.75rem;
       }
     }
     /* Por debajo de 64rem la barra se parte: primero el nombre, debajo el formato y «Descargar». */
     @media (max-width: 64rem) {
-      .barra {
-        flex-wrap: wrap;
-      }
       .titulo {
         flex-basis: 100%;
       }
@@ -233,9 +363,20 @@ export class BarraFlyer {
   /** Mientras baja una descarga. */
   readonly ocupada = input(false);
   readonly archivada = input(false);
+  /** El estado del guardado de la maquetación (FR-113), o null si no hay nada que cambiar. */
+  readonly guardado = input<EstadoGuardado | null>(null);
+  readonly puedeDeshacer = input(false);
+  readonly puedeRehacer = input(false);
+  /** «Sale tal como se ve, con 2 avisos de maquetación.»: lo dice el panel al descargar. */
+  readonly recordatorio = input<string | null>(null);
 
   /** Los formatos que se piden; el panel compone y guarda cada PNG. */
   readonly descargar = output<FormatoFlyer[]>();
+  /** Deshacer o rehacer un paso de la maquetación (FR-114). */
+  readonly deshacer = output<void>();
+  readonly rehacer = output<void>();
+  /** Volver a intentar el guardado que falló. */
+  readonly reintentar = output<void>();
 
   protected readonly formatos = FORMATOS;
   protected readonly todos: FormatoFlyer[] = FORMATOS.map((f) => f.id);
@@ -246,6 +387,7 @@ export class BarraFlyer {
   protected readonly abierto = signal(false);
   protected readonly desactivada = computed(() => !!this.bloqueo() || this.ocupada());
   protected readonly otros = computed(() => FORMATOS.filter((f) => f.id !== this.formato()));
+  protected readonly textoGuardado = computed(() => TEXTOS_GUARDADO[this.guardado() ?? 'GUARDADO']);
 
   private readonly botonOtros = viewChild.required<ElementRef<HTMLElement>>('abrir');
 

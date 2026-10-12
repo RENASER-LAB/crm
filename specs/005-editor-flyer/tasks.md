@@ -668,7 +668,7 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   Depende de T018 (el cliente generado) y de T020.
 
   **Hecho el 12/10** (agente, revisado). `EditorMaquetacion` (`@Injectable()`, lo provee el panel): señales de estado, deshacer y rehacer (50), guardado a los 1,5 s (durante la espera el estado es «Guardando…»; «Sin guardar» solo si un intento falló), un solo guardado a la vez por versión y formato, reintento cada 5 s solo sin red o con 5xx, guarda también al ocultar la pestaña. 409 con `actual` → conflicto con «Cargar la suya» / «Quedarme con la mía»; 409 sin `actual` → archivada. `FlyerService.guardarMaquetacion(...)`. `canDeactivate` `guardarMaquetacionAlSalir` en `app.routes.ts`: primero guarda y solo pregunta si falla, con la pregunta dentro de la pantalla (sin `confirm()`). Una versión sin fila da `{bloques: {}, fondo: null}`, así el SVG lleva los `<g data-bloque>`. 16 pruebas + 1 del servicio; consola: 1123.
-- [ ] T028 [US3] **La capa de edición en `UI/lienzo-flyer.ts`** (research R3, FR-110, FR-111 y FR-114):
+- [X] T028 [US3] **La capa de edición en `UI/lienzo-flyer.ts`** (research R3, FR-110, FR-111 y FR-114):
   - **La capa**: un segundo `<svg>` con el mismo `viewBox`, encima del flyer y solo a partir de
     1024 px (`matchMedia('(min-width: 64rem)')`). Lleva un rectángulo por bloque que se puede
     enfocar (`role="button"`, `tabindex="0"`, `aria-label` con el nombre del bloque en
@@ -696,7 +696,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     que no se monte por debajo de 1024 px, y que el SVG del flyer no lleve la capa.
 
   Depende de T021 a T027.
-- [ ] T029 [US3] **Conectarlo en `UI/panel-flyer.ts`, `UI/barra-flyer.ts` y `UI/tira-versiones.ts`**:
+
+  **Hecho el 12/10** (agente, revisado y probado en el navegador con el backend dev y la V24). Capa `<svg class="capa">` encima del flyer, solo desde 1024 px y si la campaña se puede cambiar; rectángulos enfocables con `aria-label` y asas de 44 px; arrastre con un solo `ajustar()` al soltar; asas que escalan (en la foto, ancho y alto); imán a 8 px con guías y Alt; teclado (flechas, Mayús, Alt+↑/↓, Ctrl+Z/Y, Intro/Espacio eligen, Esc suelta) anunciado con LiveAnnouncer; Supr y Retroceso no borran. **La barra del bloque va en la columna derecha** del lienzo, en el sitio de la versión mientras hay un bloque elegido: encima del lienzo le quitaba 48 px de alto. Avisos con marco ámbar y una lista. El orden de Tab es el de lectura del diseño. Los estilos de accesibilidad del CDK (`a11y-prebuilt.css`) se cargan en `angular.json`. `lienzo-flyer.spec.ts` 17 → 35.
+- [X] T029 [US3] **Conectarlo en `UI/panel-flyer.ts`, `UI/barra-flyer.ts` y `UI/tira-versiones.ts`**:
   - **La barra**: el estado del guardado y deshacer/rehacer.
   - **«Descargar»**: con avisos, recuerda que sale tal como se ve, una vez por descarga y sin pedir
     confirmación.
@@ -710,7 +712,9 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
     una generación no tienen.
   - **Pruebas**: ampliar `UI/panel-flyer.spec.ts`, `UI/barra-flyer.spec.ts` y
     `UI/tira-versiones.spec.ts`.
-- [ ] T030 [US3] **El flujo e2e `M/09-flyer-editor.yaml`**:
+
+  **Hecho el 12/10** (agente, revisado). `providers: [EditorMaquetacion]` y `editorMaquetacion` público en el panel; un `effect` abre la versión y el formato; lienzo, descarga y tira componen con su maquetación; antes de descargar se guarda (`vaciar()`) y, si no se puede, no se descarga y se dice por qué; la barra enseña «Guardado / Guardando… / Sin guardar + Reintentar / Otra persona la cambió» y Deshacer y Rehacer; el conflicto y la pregunta al salir se pintan dentro de la pantalla. El chat guarda la maquetación pendiente antes de pedir el cambio (`antesDePedir`, para que la copia de FR-118 lleve el último cambio). Probado en dev: mover el titular con el teclado lo guarda en `flyer_maquetacion` (revisión 1) con su auditoría «v4 · VERTICAL · titular (sitio)», y Ctrl+Z lo deshace. Consola: 1163 pruebas.
+- [X] T030 [US3] **El flujo e2e `M/09-flyer-editor.yaml`**:
   - crea la campaña y genera, como el 07;
   - pasa a historia, elige el titular, escribe la posición `y` = 100 en su barra y ve el aviso de la
     franja;
@@ -719,6 +723,8 @@ en la misma versión, avisa sin bloquear, y deja deshacer y usar el teclado.
   - descarga con el aviso.
 
   Se corre con los demás en el puerto 4300 y se documenta en `M/README.md`.
+
+  **Escrito el 12/10, sin ejecutar** (hace falta el entorno de Maestro en el puerto 4300). En vertical y con el titular fuera del lienzo, porque Maestro web no elige opciones de un `<select>`: la franja de la historia y que un formato no toca los otros quedan en Vitest y en `FlyerMaquetacionIT`. Documentado en `M/README.md`.
 - [ ] T031 [US3] **Revisión visual de la historia 3**:
   - capturas en tema claro y oscuro, a 1366 × 768 y a 1920 × 1080, con un bloque elegido en cada
     diseño;
