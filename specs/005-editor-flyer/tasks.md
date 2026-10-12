@@ -205,7 +205,7 @@ la página.
 
 ### Consola (en paralelo con el backend)
 
-- [ ] T005 [P] [US1] **`UI/barra-flyer.ts`** con `UI/barra-flyer.spec.ts`. Es la barra de arriba
+- [X] T005 [P] [US1] **`UI/barra-flyer.ts`** con `UI/barra-flyer.spec.ts`. Es la barra de arriba
   (FR-101 y FR-104):
   - **Entradas**: el nombre de la campaña, el formato, el motivo de bloqueo de la descarga, el costo
     de IA, si está ocupada y si está archivada.
@@ -219,6 +219,18 @@ la página.
     desactivada, la campaña archivada y el teclado en los radios.
 
   El estado del guardado y deshacer llegan en T029.
+
+  **Hecho el 12/10.** Sin entrevista: la disposición es la de la spec.
+  - **El formato**: tres radios nativos con el mismo `name` dentro de un `fieldset` con su
+    `legend`. Las flechas y Tab los mueve el navegador; `@angular/aria` no trae grupo de radios.
+  - **«Descargar» + «Otros formatos»**: un desplegable (`aria-expanded` y `aria-controls`) con los
+    otros dos y «Los tres». Escape lo cierra y devuelve el foco; un clic fuera también lo cierra.
+  - **El motivo** se lee junto al botón y está enlazado con `aria-describedby`. Archivada se avisa,
+    pero se descarga.
+  - Entradas `campana`, `bloqueo`, `costo`, `ocupada` y `archivada`; `formato` es un `model` (para
+    `[(formato)]`), y la salida es `descargar`.
+  - `barra-flyer.spec.ts`, 10 pruebas. Consola: 852 en verde; `ng build` y prettier limpios. Todavía
+    no se monta en la pantalla: eso es T011, y se ve en la revisión de T013.
 - [ ] T006 [P] [US1] **`UI/tira-versiones.ts`** con `UI/tira-versiones.spec.ts`. Junta
   `miniaturas-flyer.ts` y `historial-flyer.ts` (FR-103 y FR-106):
   - **Las miniaturas**: todas las versiones de la más nueva a la más vieja, cada una compuesta en el
