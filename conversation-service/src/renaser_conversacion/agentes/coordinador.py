@@ -73,6 +73,25 @@ Datos (`datos`): lo que la persona dice de sí misma en las entradas, con cualqu
 - Solo si es claro que habla de sí misma. Nunca de otra persona ni deduciendo lo que no dijo."""
 
 
+# Lo que ve el modelo: lo justo para entender. Sin IDs, hashes ni el contenido crudo de Meta (gasta
+# tokens y no aporta) y solo lo último de la conversación: con 40 mensajes enteros el turno superaba el
+# tope de tokens y la persona recibía el respaldo.
+MENSAJES_DE_HISTORIAL = 12
+
+
+def para_el_modelo(contexto: dict) -> dict:
+    historial = [
+        {"de": "persona" if m.get("direccion") == "ENTRANTE" else "bot", "texto": m.get("texto") or ""}
+        for m in contexto.get("historial", [])
+        if (m.get("texto") or "").strip()
+    ][-MENSAJES_DE_HISTORIAL:]
+    entradas = [{"texto": e.get("texto") or "", "tipo": e.get("tipo")} for e in contexto.get("entradas", [])]
+    publicaciones = [
+        {"id": str(p["id"]), "contenido": p.get("contenido")} for p in contexto.get("publicaciones", [])
+    ]
+    return {"historial": historial, "entradas": entradas, "publicaciones": publicaciones}
+
+
 class MotorPydantic:
     """Puerto tipado; el modelo se inyecta. No configura un proveedor de pago por defecto."""
 
@@ -101,7 +120,7 @@ class MotorPydantic:
         from pydantic_ai.usage import UsageLimits
 
         result = await self.agent.run(
-            json.dumps(contexto, default=str, ensure_ascii=False),
+            json.dumps(para_el_modelo(contexto), default=str, ensure_ascii=False),
             usage_limits=UsageLimits(
                 request_limit=self.settings.model_request_limit,
                 total_tokens_limit=self.settings.model_token_limit,

@@ -1338,6 +1338,94 @@
    ],
    "atencion": "AUTOMATICA",
    "baja": false
+  },
+  {
+   "id": "111",
+   "categoria": "larga",
+   "pasos": [
+    {
+     "mensaje": "Hola"
+    },
+    {
+     "mensaje": "1"
+    },
+    {
+     "mensaje": "Ana Torres"
+    },
+    {
+     "mensaje": "Arequipa"
+    },
+    {
+     "mensaje": "gracias"
+    },
+    {
+     "mensaje": "Hola"
+    },
+    {
+     "mensaje": "¿qué es esto?"
+    },
+    {
+     "mensaje": "ok"
+    },
+    {
+     "mensaje": "Hola"
+    },
+    {
+     "mensaje": "¿hay eventos?"
+    },
+    {
+     "mensaje": "Me siento mal"
+    },
+    {
+     "mensaje": "Hoal"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "112",
+   "categoria": "larga",
+   "pasos": [
+    {
+     "mensaje": "vengo de Instagram"
+    },
+    {
+     "mensaje": "Luis Ramos"
+    },
+    {
+     "mensaje": "Lima"
+    },
+    {
+     "mensaje": "¿cuánto cuesta?"
+    },
+    {
+     "mensaje": "ok"
+    },
+    {
+     "mensaje": "jaja"
+    },
+    {
+     "mensaje": "Hola"
+    },
+    {
+     "mensaje": "quiero inscribirme"
+    },
+    {
+     "mensaje": "Luis"
+    },
+    {
+     "mensaje": "Hola"
+    },
+    {
+     "mensaje": "estoy aburrido"
+    },
+    {
+     "mensaje": "adiós"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
   }
  ]
 }
