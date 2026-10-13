@@ -84,7 +84,7 @@ import { GuiaVariante } from './guia-variante';
         </section>
 
         <section class="card seccion" id="paso-aprobar">
-          <p class="paso-num">Paso 3 · y la descarga del HTML final</p>
+          <p class="paso-num">Paso 3 · {{ esSitio() ? 'y la publicación' : 'y la descarga del HTML final' }}</p>
           <app-aprobar [variante]="v" [diaCampana]="campana()?.diaEventoId ?? null" [evento]="eventoDeCampana()"
                        (cambio)="recargar()" />
         </section>
@@ -254,6 +254,12 @@ export class VarianteDetallePage {
   protected valor(e: Event): string {
     return (e.target as HTMLInputElement).value;
   }
+
+  /** La versión vigente es un sitio del generador de landings (specs/010): se publica, no se descarga. */
+  protected readonly esSitio = computed(() => {
+    const v = this.variante();
+    return !!v?.versiones.find(x => x.numero === v.versionVigente)?.sitio;
+  });
 
   /** El generador de landings (specs/010) vive en el puerto 8444 del mismo dominio, con la misma clave. */
   protected urlGenerador(varianteId: string): string {

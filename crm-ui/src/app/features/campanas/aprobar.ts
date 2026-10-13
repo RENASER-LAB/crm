@@ -39,7 +39,7 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
   selector: 'app-aprobar',
   template: `
     @let v = variante();
-    <h2>Aprobar y descargar</h2>
+    <h2>{{ esSitio() ? 'Aprobar y publicar' : 'Aprobar y descargar' }}</h2>
 
     <!-- 1. Mapeo -->
     @if (v.opciones.length) {
@@ -72,6 +72,8 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
             {{ guardandoMapeo() ? 'Guardando…' : 'Confirmar días' }}</button>
         </span>
       </div>
+    } @else if (v.versionVigente && esSitio()) {
+      <p class="caja">Hecha con el generador de landings: su formulario manda el día de cada sesión, no hay opciones que mapear.</p>
     } @else if (v.versionVigente) {
       <p class="caja" [class.aviso]="!diaCampana()">
         @if (diaCampana(); as d) { Este HTML no tiene selector de sesión: todos se registran el {{ diaDeId(d) }}, el día de la campaña. }
@@ -136,6 +138,7 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
                 <input readonly [value]="'POST ' + ep" aria-label="Endpoint de registro" />
                 <button type="button" (click)="copiar(ep)">Copiar</button>
               </dd>
+              @if (!aprobadaEsSitio()) {
               <dt>Cada opción registra en</dt>
               <dd>
                 <ul class="destinos">
@@ -146,12 +149,13 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
                   }
                 </ul>
               </dd>
+              }
               <dt>Atribución</dt>
               <dd>código <code>{{ v.codigo }}</code> · versión {{ v.versionAprobada }} · más las UTM del anuncio</dd>
             </dl>
           </div>
         }
-        <p class="caja aviso">{{ cors() }}</p>
+        @if (!aprobadaEsSitio()) { <p class="caja aviso">{{ cors() }}</p> }
       </div>
     }
     <p class="mensaje" aria-live="polite">@if (aviso(); as a) { <span [class.error]="a.malo">{{ a.texto }}</span> }</p>

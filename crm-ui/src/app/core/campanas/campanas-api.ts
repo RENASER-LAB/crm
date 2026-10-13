@@ -564,6 +564,9 @@ const PASOS: Omit<PasoGuia, 'estado'>[] = [
  * En qué paso está la variante y qué hacer ahora. Es lo primero que se ve en la pantalla: con
  * cinco secciones a la vista, quien no es técnico no sabía por dónde seguir.
  */
+/** La vigente es un sitio del generador de landings (specs/010). */
+export const esSitio = (v: VarianteDetalle) => !!v.versiones.find((x) => x.numero === v.versionVigente)?.sitio;
+
 export function guiaDe(v: VarianteDetalle, diaCampana: string | null): Guia {
   const r = v.revision;
   const bloqueos = bloqueantesAbiertos(r).length;
@@ -589,7 +592,8 @@ export function guiaDe(v: VarianteDetalle, diaCampana: string | null): Guia {
       boton: 'Ver los errores', seccion: 'revision', tono: 'mal' };
   } else if (v.versionAprobada !== v.versionVigente) {
     actual = 3;
-    const falta = v.opciones.length ? !mapeoCompleto(v) : !diaCampana;
+    // Un sitio del generador (specs/010) manda el día de cada sesión: no hay nada que mapear.
+    const falta = esSitio(v) ? false : v.opciones.length ? !mapeoCompleto(v) : !diaCampana;
     siguiente = falta
       ? { texto: 'Confirma a qué día del evento va cada opción del formulario y aprueba.',
           boton: 'Confirmar y aprobar', seccion: 'aprobar', tono: 'aviso' }
@@ -597,8 +601,11 @@ export function guiaDe(v: VarianteDetalle, diaCampana: string | null): Guia {
           boton: 'Aprobar', seccion: 'aprobar', tono: 'ok' };
   } else {
     actual = 4;
-    siguiente = { texto: '¡Lista! Descarga el HTML final para publicarlo y comparte el enlace de WhatsApp de esta landing.',
-      boton: 'Descargar y compartir', seccion: 'compartir', tono: 'ok' };
+    siguiente = esSitio(v)
+      ? { texto: `¡Publicada! Pon el link /l/${v.codigo}/ en el anuncio y comparte el enlace de WhatsApp de esta landing.`,
+          boton: 'Ver y compartir', seccion: 'compartir', tono: 'ok' }
+      : { texto: '¡Lista! Descarga el HTML final para publicarlo y comparte el enlace de WhatsApp de esta landing.',
+          boton: 'Descargar y compartir', seccion: 'compartir', tono: 'ok' };
   }
 
   return {
