@@ -52,3 +52,6 @@ muestra-qr.png
 
 # Caché de Angular CLI: en la raíz del repo, en crm-ui y en conversation-ui
 .angular/
+
+# Bandeja compilada que monta el Caddy del perfil chatbot (deploy/compose.yaml)
+deploy/bandeja/

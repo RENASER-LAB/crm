@@ -1,4 +1,6 @@
 # Servicio de conversaciones (spec 002) para una instancia propia. NO está desplegado.
+# Para la MISMA instancia y la MISMA base del CRM (perfil `chatbot` de compose.yaml), ver
+# deploy/chatbot-una-base.md; este archivo es para una instancia aparte con base propia.
 #
 # Arranca con el número sin migrar: la cuenta se crea en fase SOMBRA/LEGADO y el CRM sigue siendo
 # el único emisor hasta el corte descrito en deploy/chatbot-corte-retorno.md. Con

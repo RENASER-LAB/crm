@@ -16,7 +16,14 @@ def aplicar(settings: Settings) -> None:
     scripts = sorted(p for p in recursos.iterdir() if p.name.endswith(".sql"))
     with psycopg.connect(settings.database_url.get_secret_value(), connect_timeout=2) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(77291101)")
-        conn.execute(sql.SQL("CREATE SCHEMA IF NOT EXISTS {} ").format(esquema))
+        # Con base propia el bot crea su esquema. En la base del CRM lo crea antes el dueño
+        # (deploy/conversation-db-init.sql) y el rol del bot no tiene CREATE sobre la base:
+        # CREATE SCHEMA IF NOT EXISTS lo exigiría aunque el esquema ya exista.
+        existe = conn.execute(
+            "SELECT 1 FROM pg_namespace WHERE nspname=%s", (settings.database_schema,)
+        ).fetchone()
+        if not existe:
+            conn.execute(sql.SQL("CREATE SCHEMA {}").format(esquema))
         conn.execute(sql.SQL("SET LOCAL search_path TO {}, public").format(esquema))
         conn.execute("SET LOCAL TIME ZONE 'UTC'")
         conn.execute("""CREATE TABLE IF NOT EXISTS schema_migrations

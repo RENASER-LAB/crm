@@ -1,0 +1,38 @@
+# CRM + bandeja del chatbot nuevo (specs/002) en UN solo Caddy, para la misma instancia.
+#
+# Solo un proceso puede escuchar en 80/443, así que el Caddy del CRM sirve también la bandeja.
+# Se activa con CADDYFILE=Caddyfile.chatbot en el .env; sin esa línea Caddy sigue leyendo el
+# Caddyfile de siempre y nada de esto existe.
+#
+# El sitio del CRM se importa tal cual desde el Caddyfile de siempre: no se duplica, así un cambio
+# allí (basic_auth, rutas) vale para los dos modos.
+import /etc/caddy/crm.caddy
+
+# {$DOMINIO_BANDEJA} tiene que resolver YA a esta instancia (Let's Encrypt valida por el 80).
+# La bandeja llama a /v1 desde la raíz: necesita su propio subdominio, no una ruta del CRM.
+{$DOMINIO_BANDEJA} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+	}
+
+	# El webhook de Meta (en la fase NUEVO), la API de la bandeja, lo que delega el CRM
+	# (/v1/envios) y la salud van al servicio. La autenticación es propia (sesión por operador +
+	# CSRF; HMAC en el webhook; credencial en /v1/envios): aquí no hay basic_auth.
+	@servicio path /v1/* /webhooks/* /health/*
+	handle @servicio {
+		reverse_proxy conversation-api:8010
+	}
+
+	# La bandeja Angular compilada; cualquier otra ruta cae en index.html.
+	handle {
+		root * /srv/bandeja
+		try_files {path} /index.html
+		file_server
+	}
+}
