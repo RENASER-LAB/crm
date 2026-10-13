@@ -98,5 +98,44 @@ describe('Páginas legales · públicas y coherentes con el backend', () => {
     it('términos dan el número del bot con el que se escribe la gente', () => {
       expect(textoDe(TerminosPage)).toContain('+51 928 439 930');
     });
+
+    describe('TikTok (specs/007, T033)', () => {
+      it('privacidad dice qué lee el CRM de la cuenta del centro, que no publica y cómo se borra', () => {
+        const texto = textoDe(PrivacidadPage);
+        for (const dato of [
+          'La cuenta de TikTok del centro',
+          'seguidores',
+          'vídeos públicos',
+          'No publica nada',
+          'cifrado',
+          'Una foto diaria',
+          'Desconectar',
+        ]) {
+          expect(texto, dato).toContain(dato);
+        }
+      });
+
+      it('términos y eliminación también hablan de TikTok, con la misma forma de retirarlo', () => {
+        const terminos = textoDe(TerminosPage);
+        expect(terminos).toContain('La conexión con TikTok');
+        expect(terminos).toContain('No publica');
+        const eliminacion = textoDe(EliminacionDatosPage);
+        expect(eliminacion).toContain('Los datos de TikTok');
+        expect(eliminacion).toContain('Eliminar datos de TikTok');
+        expect(eliminacion).toContain('Desconectar');
+      });
+
+      it('la fecha de arriba dice que se actualizaron', () => {
+        for (const pagina of [PrivacidadPage, TerminosPage, EliminacionDatosPage]) {
+          expect(textoDe(pagina)).toContain('Última actualización: 13 de octubre de 2026');
+        }
+      });
+
+      it('siguen públicas: las tres rutas no piden sesión', () => {
+        for (const path of ['privacidad', 'terminos', 'eliminacion-datos']) {
+          expect(ruta(path)?.canActivate, path).toBeUndefined();
+        }
+      });
+    });
   });
 });

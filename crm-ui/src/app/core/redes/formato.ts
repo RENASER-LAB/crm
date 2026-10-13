@@ -49,6 +49,15 @@ export function fechaHoraLima(instante: string | Date | null | undefined): strin
   return d ? FECHA_HORA.format(d) : SIN_DATO;
 }
 
+/**
+ * Un día sin hora ('AAAA-MM-DD', como los periodos y las fotos de TikTok) → «13/10/2026». No pasa por
+ * `Date`: medianoche UTC en Lima es la noche del día anterior. Sin un día válido, «—».
+ */
+export function fechaDeDia(dia: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dia ?? '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : SIN_DATO;
+}
+
 /** El día de Lima de un instante, como 'AAAA-MM-DD': el que usa el calendario. Nulo sin fecha. */
 export function diaLima(instante: string | Date | null | undefined): string | null {
   const d = aFecha(instante);

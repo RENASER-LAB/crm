@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
 import com.renaser.crm.renaser_crm.redes.infraestructura.ClienteGraphMeta;
+import com.renaser.crm.renaser_crm.redes.infraestructura.ClienteTiktok;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
@@ -70,9 +71,14 @@ class SoloLecturaMetaTest {
                 return !(esDe(duena, REST_CLIENT) && nombre.equals("exchange"));
             });
 
-    /** En {@code redes}, nadie más que {@code permitida} toca un cliente HTTP. */
-    static ArchRule soloUnClienteHttp(String permitida) {
+    /**
+     * En {@code redes}, nadie más que {@code permitida} toca un cliente HTTP. {@code otrasRedes} son los clientes
+     * de otras redes, que vigila su propia regla: {@code ClienteTiktok} (specs/007, T055).
+     */
+    static ArchRule soloUnClienteHttp(String permitida, String... otrasRedes) {
         return noClasses().that().resideInAPackage("..redes..").and().doNotHaveFullyQualifiedName(permitida)
+                .and(DescribedPredicate.describe("no son el cliente de otra red",
+                        clase -> !java.util.Set.of(otrasRedes).contains(clase.getName())))
                 .should().accessTargetWhere(DescribedPredicate.describe("un cliente HTTP",
                         acceso -> esClienteHttp(acceso.getTargetOwner().getName())))
                 .because("solo ClienteGraphMeta habla con Meta (research R1 y R3)");
@@ -91,7 +97,7 @@ class SoloLecturaMetaTest {
     @Test
     @DisplayName("en redes, solo ClienteGraphMeta toca un cliente HTTP")
     void unSoloCliente() {
-        soloUnClienteHttp(ClienteGraphMeta.class.getName()).check(REDES);
+        soloUnClienteHttp(ClienteGraphMeta.class.getName(), ClienteTiktok.class.getName()).check(REDES);
     }
 
     @Test

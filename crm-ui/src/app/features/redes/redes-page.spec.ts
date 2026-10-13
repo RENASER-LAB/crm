@@ -5,6 +5,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   Cuentas,
@@ -17,20 +18,83 @@ import {
   ResumenCuenta,
   ResumenPagina,
 } from '../../core/redes/redes-api';
+import { EstadoTiktok, IR_A_URL, ResumenTiktok, VideosTiktok } from '../../core/redes/tiktok-api';
+import { SettingsStore } from '../../core/settings/settings-store';
 import { CLAVE_ORDEN_FACEBOOK, CLAVE_ORDEN_INSTAGRAM, idFila } from './contenido-redes';
+import { CLAVE_ORDEN_TIKTOK } from './contenido-tiktok';
 import {
   CLAVE_CUENTA,
   CLAVE_DIAS,
   CLAVE_PESTANA,
   RedesPage,
+  avisoDeVuelta,
   leerEleccion,
   separador,
+  valorDeEleccion,
 } from './redes-page';
 
 const UNO = '10000000000000001';
 const DOS = '10000000000000002';
 
 const ESTADO: EstadoRedes = { modo: 'fake', clave: 'VALIDA' };
+/** TikTok apagado: el selector y la página, como antes de la 007. */
+const TIKTOK_APAGADO: EstadoTiktok = { modo: 'apagado', app: 'FALTA', conexion: 'SIN_CONECTAR' };
+const TT_ACTIVA: EstadoTiktok = {
+  modo: 'fake',
+  app: 'LISTA',
+  conexion: 'ACTIVA',
+  cuenta: { usuario: 'renaser_demo', nombre: 'Renaser demo', seguidores: 45210 },
+  ultimaFoto: '2026-10-13',
+};
+const TT_SIN_CONECTAR: EstadoTiktok = { modo: 'fake', app: 'LISTA', conexion: 'SIN_CONECTAR' };
+
+function periodoTt(dias: 7 | 14 | 30) {
+  const desde = { 7: '2026-10-06', 14: '2026-09-29', 30: '2026-09-13' }[dias];
+  return { dias, desde, hasta: '2026-10-13' };
+}
+
+function resumenTt(dias: 7 | 14 | 30, extra: Partial<ResumenTiktok> = {}): ResumenTiktok {
+  return {
+    periodo: periodoTt(dias),
+    cuenta: { usuario: 'renaser_demo', nombre: 'Renaser demo' },
+    ahora: { seguidores: 45210, seguidos: 120, meGusta: 1250000, videos: 45 },
+    cambio: { desdeFecha: '2026-10-07', cifras: { seguidores: 85 } },
+    datosDesde: '2026-09-20',
+    serieSeguidores: [
+      { fecha: '2026-10-07', valor: 45125 },
+      { fecha: '2026-10-13', valor: 45210 },
+    ],
+    noDisponibles: ['ALCANCE', 'TIEMPO_DE_VISIONADO', 'FUENTES_DE_TRAFICO', 'AUDIENCIA'],
+    generadoEn: '2026-10-13T15:00:00Z',
+    copia: false,
+    ...extra,
+  };
+}
+
+function videosTt(dias: 7 | 14 | 30, extra: Partial<VideosTiktok> = {}): VideosTiktok {
+  return {
+    periodo: periodoTt(dias),
+    videos: [
+      {
+        id: 'v1',
+        titulo: 'Un vídeo viejo',
+        publicadoEn: '2026-09-01T12:00:00Z',
+        vistas: 900,
+        enPeriodo: false,
+      },
+      {
+        id: 'v2',
+        titulo: '<b>&</b>',
+        publicadoEn: '2026-10-10T12:00:00Z',
+        vistas: 50,
+        enPeriodo: true,
+      },
+    ],
+    generadoEn: '2026-10-13T15:00:00Z',
+    copia: false,
+    ...extra,
+  };
+}
 const CUENTAS: Cuentas = {
   cuentas: [
     { igId: UNO, usuario: 'cuenta.prueba.uno', seguidores: 2360 },
@@ -71,6 +135,7 @@ const CLAVES = [
   CLAVE_DIAS,
   CLAVE_ORDEN_INSTAGRAM,
   CLAVE_ORDEN_FACEBOOK,
+  CLAVE_ORDEN_TIKTOK,
 ];
 
 /** Sin páginas y sin permisos que falten: Instagram como en la 006. */
@@ -201,6 +266,8 @@ describe('RedesPage', () => {
     http.expectOne((r) => r.url === `/api/admin/redes/paginas/${paginaId}/resumen`);
   const pedidoDePaginas = (): TestRequest =>
     http.expectOne((r) => r.url === '/api/admin/redes/paginas');
+  const pedidoDeEstadoTiktok = (): TestRequest =>
+    http.expectOne((r) => r.url === '/api/admin/redes/tiktok/estado');
   const selector = () => el().querySelector<HTMLSelectElement>('#redes-cuenta')!;
   const elegir = (valor: string) => {
     selector().value = valor;
@@ -215,9 +282,11 @@ describe('RedesPage', () => {
     estado: EstadoRedes = ESTADO,
     cuentas: Cuentas = CUENTAS,
     paginas: Paginas = SIN_PAGINAS,
+    tiktok: EstadoTiktok = TIKTOK_APAGADO,
   ) {
     f = TestBed.createComponent(RedesPage);
     f.detectChanges();
+    pedidoDeEstadoTiktok().flush(tiktok);
     pedidoDePaginas().flush(paginas);
     http.expectOne((r) => r.url === '/api/admin/redes/estado').flush(estado);
     http.expectOne((r) => r.url === '/api/admin/redes/cuentas').flush(cuentas);
@@ -231,10 +300,21 @@ describe('RedesPage', () => {
     await asentar();
   }
 
+  /** Las URL a las que la página mandó al navegador (TikTok), en vez de navegar de verdad. */
+  let visitadas: string[];
+
   beforeEach(() => {
     CLAVES.forEach((c) => localStorage.removeItem(c));
+    // El nombre de Ajustes vive en este navegador: cada prueba empieza sin él.
+    localStorage.removeItem('crm.staffUsuario');
+    visitadas = [];
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: IR_A_URL, useValue: (url: string) => visitadas.push(url) },
+      ],
     });
     http = TestBed.inject(HttpTestingController);
   });
@@ -242,6 +322,7 @@ describe('RedesPage', () => {
   afterEach(() => {
     http.verify();
     CLAVES.forEach((c) => localStorage.removeItem(c));
+    localStorage.removeItem('crm.staffUsuario');
   });
 
   it('tiene su título y las cinco pestañas, con Resumen abierta la primera vez', async () => {
@@ -337,6 +418,7 @@ describe('RedesPage', () => {
     const estado = http.expectOne((r) => r.url === '/api/admin/redes/estado');
     const cuentas = http.expectOne((r) => r.url === '/api/admin/redes/cuentas');
     const paginas = pedidoDePaginas();
+    pedidoDeEstadoTiktok().flush(TIKTOK_APAGADO);
     expect(estado.request.params.get('actualizar')).toBe('true');
     expect(cuentas.request.params.get('actualizar')).toBe('true');
     expect(paginas.request.params.get('actualizar')).toBe('true');
@@ -366,6 +448,7 @@ describe('RedesPage', () => {
   it('una clave inválida, o sin cuentas por un 503, se avisa con urgencia y sin inventar cifras', async () => {
     f = TestBed.createComponent(RedesPage);
     f.detectChanges();
+    pedidoDeEstadoTiktok().flush(TIKTOK_APAGADO);
     http
       .expectOne((r) => r.url === '/api/admin/redes/estado')
       .flush({ modo: 'meta', clave: 'INVALIDA' });
@@ -710,6 +793,7 @@ describe('RedesPage', () => {
       localStorage.setItem(CLAVE_CUENTA, `fb:${PAG_DOS}`);
       f = TestBed.createComponent(RedesPage);
       f.detectChanges();
+      pedidoDeEstadoTiktok().flush(TIKTOK_APAGADO);
       http.expectOne((r) => r.url === '/api/admin/redes/estado').flush(ESTADO);
       http.expectOne((r) => r.url === '/api/admin/redes/cuentas').flush(CUENTAS);
       await asentar();
@@ -824,6 +908,7 @@ describe('RedesPage', () => {
         )!;
         boton.click();
         await asentar();
+        pedidoDeEstadoTiktok().flush(TIKTOK_APAGADO);
         pedidoDePaginas().flush(PAGINAS);
         http.expectOne((r) => r.url === '/api/admin/redes/estado').flush(ESTADO);
         http.expectOne((r) => r.url === '/api/admin/redes/cuentas').flush(CUENTAS);
@@ -949,6 +1034,7 @@ describe('RedesPage', () => {
     it('si las páginas fallan, Instagram no se entera y un aviso lo dice', async () => {
       f = TestBed.createComponent(RedesPage);
       f.detectChanges();
+      pedidoDeEstadoTiktok().flush(TIKTOK_APAGADO);
       pedidoDePaginas().flush(
         { codigo: 'META_NO_DISPONIBLE' },
         { status: 502, statusText: 'Meta no respondió' },
@@ -1113,6 +1199,414 @@ describe('RedesPage', () => {
         await asentar();
         expect(panel()).toBeNull();
         expect(el().querySelector('.contenido')?.classList).not.toContain('con-ficha');
+      });
+    });
+  });
+
+  describe('TikTok (specs/007)', () => {
+    const grupos = () =>
+      [...el().querySelectorAll('optgroup')].map((g) => ({
+        grupo: g.label,
+        opciones: [...g.querySelectorAll('option')].map((o) => [o.value, o.textContent?.trim()]),
+      }));
+    const pedidoDeResumenTiktok = (): TestRequest =>
+      http.expectOne((r) => r.url === '/api/admin/redes/tiktok/resumen');
+    const pedidoDeVideosTiktok = (): TestRequest =>
+      http.expectOne((r) => r.url === '/api/admin/redes/tiktok/videos');
+    const avisos = () =>
+      [...el().querySelectorAll('.aviso-cabecera')].map((a) =>
+        (a.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      );
+    const boton = (texto: string) =>
+      [...el().querySelectorAll<HTMLButtonElement>('button')].find(
+        (b) => b.textContent?.trim() === texto,
+      );
+    const periodo = (dias: number) =>
+      [...el().querySelectorAll<HTMLButtonElement>('.periodos button')].find(
+        (b) => b.textContent?.trim() === `${dias} días`,
+      )!;
+
+    /** Con TikTok guardado como elegido: monta y responde lo que pida la pestaña abierta. */
+    async function abrirTiktok(
+      tiktok: EstadoTiktok = TT_ACTIVA,
+      extra: { resumen?: Partial<ResumenTiktok>; videos?: Partial<VideosTiktok> } = {},
+    ) {
+      localStorage.setItem(CLAVE_CUENTA, 'tt');
+      await montar(ESTADO, CUENTAS, SIN_PAGINAS, tiktok);
+      if (localStorage.getItem(CLAVE_PESTANA) === 'contenido') {
+        const p = pedidoDeVideosTiktok();
+        p.flush(videosTt(Number(p.request.params.get('dias')) as 30, extra.videos));
+      } else {
+        const p = pedidoDeResumenTiktok();
+        p.flush(resumenTt(Number(p.request.params.get('dias')) as 30, extra.resumen));
+      }
+      await asentar();
+    }
+
+    describe('el grupo «TikTok» en el selector (T030)', () => {
+      it('lee y escribe el valor tt', () => {
+        expect(leerEleccion('tt')).toEqual({ red: 'tt', id: '' });
+        expect(valorDeEleccion({ red: 'tt', id: '' })).toBe('tt');
+        expect(leerEleccion('tt:1')).toBeNull();
+      });
+
+      it('con TikTok conectado, un tercer grupo con «@usuario · seguidores» y la etiqueta lo nombra', async () => {
+        await montar(ESTADO, CUENTAS, PAGINAS, TT_ACTIVA);
+        pedidoDeResumen().flush(resumen(UNO, 30));
+        await asentar();
+        expect(grupos().map((g) => g.grupo)).toEqual(['Instagram', 'Facebook', 'TikTok']);
+        expect(grupos()[2].opciones).toEqual([['tt', '@renaser_demo · 45,210 seg.']]);
+        expect(el().querySelector('label[for="redes-cuenta"]')?.textContent?.trim()).toBe(
+          'Cuenta de Instagram, página de Facebook o TikTok',
+        );
+        // Sin elegirla, Instagram sigue siendo la abierta.
+        expect(selector().value).toBe(`ig:${UNO}`);
+      });
+
+      it('sin conectar, sin la app o por reconectar, la opción lo dice; apagado, no hay grupo', async () => {
+        const opcion = async (tiktok: EstadoTiktok) => {
+          await montar(ESTADO, CUENTAS, SIN_PAGINAS, tiktok);
+          pedidoDeResumen().flush(resumen(UNO, 30));
+          await asentar();
+          return grupos().find((g) => g.grupo === 'TikTok')?.opciones[0]?.[1];
+        };
+        expect(await opcion(TT_SIN_CONECTAR)).toBe('TikTok · sin conectar');
+        expect(await opcion({ ...TT_SIN_CONECTAR, app: 'FALTA' })).toBe(
+          'TikTok · no disponible todavía',
+        );
+        expect(await opcion({ ...TT_ACTIVA, conexion: 'RECONECTAR', motivo: 'Caducó.' })).toBe(
+          '@renaser_demo · hay que reconectar',
+        );
+        expect(await opcion(TIKTOK_APAGADO)).toBeUndefined();
+      });
+
+      it('elegir TikTok lo recuerda como tt, pide su resumen y enseña la cuenta, sin pedir nada a Meta', async () => {
+        await montar(ESTADO, CUENTAS, SIN_PAGINAS, TT_ACTIVA);
+        pedidoDeResumen().flush(resumen(UNO, 30));
+        await asentar();
+
+        elegir('tt');
+        const pedido = pedidoDeResumenTiktok();
+        expect(pedido.request.params.get('dias')).toBe('30');
+        expect(pedido.request.params.has('actualizar')).toBe(false);
+        pedido.flush(resumenTt(30));
+        await asentar();
+
+        expect(localStorage.getItem(CLAVE_CUENTA)).toBe('tt');
+        expect(selector().value).toBe('tt');
+        expect(el().querySelector('h1')?.textContent).toBe('@renaser_demo');
+        expect(texto()).toContain(
+          'Cuenta de TikTok · Renaser demo · 45,210 seguidores · 45 vídeos',
+        );
+        expect(texto()).toContain(
+          'Periodo 13/09/2026 – 13/10/2026 · datos de TikTok del 13/10/2026',
+        );
+        expect(el().querySelector('app-resumen-tiktok')).not.toBeNull();
+        expect(el().querySelector('app-resumen-redes')).toBeNull();
+        http.expectNone((r) => r.url.startsWith('/api/admin/redes/cuentas/'));
+      });
+
+      it('al volver, se abre TikTok si estaba elegido; y si su estado falla, Instagram como siempre', async () => {
+        await abrirTiktok();
+        expect(selector().value).toBe('tt');
+        expect(selector().options[selector().selectedIndex].value).toBe('tt');
+
+        localStorage.setItem(CLAVE_CUENTA, 'tt');
+        f = TestBed.createComponent(RedesPage);
+        f.detectChanges();
+        pedidoDeEstadoTiktok().flush({}, { status: 500, statusText: 'Error' });
+        pedidoDePaginas().flush(SIN_PAGINAS);
+        http.expectOne((r) => r.url === '/api/admin/redes/estado').flush(ESTADO);
+        http.expectOne((r) => r.url === '/api/admin/redes/cuentas').flush(CUENTAS);
+        await asentar();
+        pedidoDeResumen().flush(resumen(UNO, 30));
+        await asentar();
+        expect(selector().value).toBe(`ig:${UNO}`);
+        expect(grupos().map((g) => g.grupo)).toEqual(['Instagram']);
+        expect(el().querySelector('[role="alert"]')).toBeNull();
+      });
+
+      it('sin cuentas de Instagram (falla Meta), TikTok guardado se abre igual', async () => {
+        localStorage.setItem(CLAVE_CUENTA, 'tt');
+        f = TestBed.createComponent(RedesPage);
+        f.detectChanges();
+        pedidoDeEstadoTiktok().flush(TT_ACTIVA);
+        pedidoDePaginas().flush(SIN_PAGINAS);
+        http
+          .expectOne((r) => r.url === '/api/admin/redes/estado')
+          .flush({ modo: 'meta', clave: 'FALTA' });
+        http
+          .expectOne((r) => r.url === '/api/admin/redes/cuentas')
+          .flush({ codigo: 'SIN_CLAVE' }, { status: 503, statusText: 'No disponible' });
+        await asentar();
+        pedidoDeResumenTiktok().flush(resumenTt(30));
+        await asentar();
+        expect(selector().value).toBe('tt');
+        expect(el().querySelector('app-resumen-tiktok')).not.toBeNull();
+      });
+    });
+
+    describe('conectar, la vuelta y desconectar (T031, T032)', () => {
+      it('sin conectar, Resumen y Contenido enseñan «Conectar TikTok» y no se pide nada a TikTok', async () => {
+        TestBed.inject(SettingsStore).staffUsuario.set('Ana');
+        localStorage.setItem(CLAVE_CUENTA, 'tt');
+        await montar(ESTADO, CUENTAS, SIN_PAGINAS, TT_SIN_CONECTAR);
+        expect(el().querySelector('app-conexion-tiktok')).not.toBeNull();
+        expect(el().querySelector('h1')?.textContent).toBe('TikTok');
+        expect(boton('Desconectar')).toBeUndefined();
+
+        pestanas()[1].click();
+        await asentar();
+        expect(el().querySelector('app-conexion-tiktok')).not.toBeNull();
+        http.expectNone(
+          (r) => r.url.includes('/tiktok/resumen') || r.url.includes('/tiktok/videos'),
+        );
+
+        boton('Conectar TikTok')!.click();
+        const req = http.expectOne('/api/admin/redes/tiktok/conexion');
+        expect(req.request.body).toEqual({ staffUsuario: 'Ana' });
+        req.flush({ urlAutorizacion: '/api/redes/tiktok/callback?code=CODIGO-DE-PRUEBA&state=s' });
+        await asentar();
+        expect(visitadas).toEqual(['/api/redes/tiktok/callback?code=CODIGO-DE-PRUEBA&state=s']);
+      });
+
+      it('al volver de TikTok elige TikTok, dice «Conectada como @usuario» y limpia la URL', async () => {
+        localStorage.setItem(CLAVE_PESTANA, 'pipeline');
+        const router = TestBed.inject(Router);
+        await router.navigateByUrl('/?red=tiktok&tiktok=conectada');
+        await montar(ESTADO, CUENTAS, SIN_PAGINAS, TT_ACTIVA);
+        pedidoDeResumenTiktok().flush(resumenTt(30));
+        await asentar();
+
+        expect(selector().value).toBe('tt');
+        expect(localStorage.getItem(CLAVE_CUENTA)).toBe('tt');
+        expect(pestanas()[0].getAttribute('aria-selected')).toBe('true');
+        const aviso = el().querySelector('.aviso-cabecera[data-tono="ok"]');
+        expect(aviso?.textContent?.trim()).toBe('Conectada como @renaser_demo.');
+        expect(aviso?.getAttribute('role')).toBe('status');
+        expect(router.url).toBe('/');
+      });
+
+      it('un enlace caducado se avisa con urgencia y TikTok sigue sin conectar', async () => {
+        await TestBed.inject(Router).navigateByUrl('/?red=tiktok&tiktok=enlace-caducado');
+        await montar(ESTADO, CUENTAS, SIN_PAGINAS, TT_SIN_CONECTAR);
+        const alerta = el().querySelector('[role="alert"]');
+        expect(alerta?.textContent).toContain(
+          'El enlace de conexión no es válido o caducó; vuelve a pulsar «Conectar TikTok».',
+        );
+        expect(el().querySelector('app-conexion-tiktok')).not.toBeNull();
+        expect(TestBed.inject(Router).url).toBe('/');
+      });
+
+      it('cada resultado de la vuelta tiene su aviso; uno desconocido, ninguno', () => {
+        expect(avisoDeVuelta('cancelada', null)?.texto).toContain('Se canceló en TikTok');
+        expect(avisoDeVuelta('faltan-permisos', null)?.texto).toContain('los cuatro');
+        expect(avisoDeVuelta('no-disponible', null)?.tono).toBe('aviso');
+        expect(avisoDeVuelta('fallo', null)?.tono).toBe('mal');
+        expect(avisoDeVuelta('conectada', null)?.texto).toBe('TikTok quedó conectado.');
+        expect(avisoDeVuelta('<script>', null)).toBeNull();
+      });
+
+      it('«Desconectar» pide confirmación con el foco en «Cancelar», y «Cancelar» lo devuelve', async () => {
+        TestBed.inject(SettingsStore).staffUsuario.set('Ana');
+        await abrirTiktok();
+        const desconectar = boton('Desconectar')!;
+        desconectar.click();
+        await asentar();
+        expect(desconectar.getAttribute('aria-expanded')).toBe('true');
+        expect(texto()).toContain('¿Desconectar TikTok?');
+        expect(texto()).toContain('Las fotos guardadas se conservan.');
+        expect(document.activeElement?.id).toBe('tt-cancelar');
+
+        boton('Cancelar')!.click();
+        await asentar();
+        expect(el().querySelector('#tt-confirmar')).toBeNull();
+        expect(document.activeElement?.id).toBe('tt-desconectar');
+      });
+
+      it('«Sí, desconectar» retira el permiso con quién lo pidió y vuelve a «sin conectar»', async () => {
+        TestBed.inject(SettingsStore).staffUsuario.set('Ana');
+        await abrirTiktok();
+        boton('Desconectar')!.click();
+        await asentar();
+        boton('Sí, desconectar')!.click();
+        const req = http.expectOne((r) => r.url === '/api/admin/redes/tiktok/conexion');
+        expect(req.request.method).toBe('DELETE');
+        expect(req.request.params.get('staffUsuario')).toBe('Ana');
+        req.flush(null, { status: 204, statusText: 'No Content' });
+        await asentar();
+        pedidoDeEstadoTiktok().flush(TT_SIN_CONECTAR);
+        await asentar();
+
+        expect(el().querySelector('#tt-confirmar')).toBeNull();
+        expect(el().querySelector('app-resumen-tiktok')).toBeNull();
+        expect(el().querySelector('app-conexion-tiktok')).not.toBeNull();
+        expect(avisos()).toContain(
+          'TikTok quedó desconectado: el CRM ya no puede leer la cuenta. Las fotos guardadas se conservan.',
+        );
+        expect(grupos().find((g) => g.grupo === 'TikTok')?.opciones[0][1]).toBe(
+          'TikTok · sin conectar',
+        );
+      });
+
+      it('sin nombre en Ajustes no se puede desconectar: lo dice y el botón está apagado', async () => {
+        await abrirTiktok();
+        boton('Desconectar')!.click();
+        await asentar();
+        expect(texto()).toContain('Pon tu nombre en Ajustes para desconectar');
+        expect(boton('Sí, desconectar')!.disabled).toBe(true);
+      });
+    });
+
+    describe('Resumen con TikTok (T042)', () => {
+      it('el periodo y «Actualizar» vuelven a pedir el resumen; «Actualizar» con actualizar=true', async () => {
+        await abrirTiktok();
+        periodo(7).click();
+        const p7 = pedidoDeResumenTiktok();
+        expect(p7.request.params.get('dias')).toBe('7');
+        p7.flush(resumenTt(7));
+        await asentar();
+        expect(texto()).toContain('Periodo 06/10/2026 – 13/10/2026');
+
+        boton('Actualizar')!.click();
+        await asentar();
+        pedidoDeEstadoTiktok().flush(TT_ACTIVA);
+        pedidoDePaginas().flush(SIN_PAGINAS);
+        http.expectOne((r) => r.url === '/api/admin/redes/estado').flush(ESTADO);
+        http.expectOne((r) => r.url === '/api/admin/redes/cuentas').flush(CUENTAS);
+        await asentar();
+        const otra = pedidoDeResumenTiktok();
+        expect(otra.request.params.get('actualizar')).toBe('true');
+        expect(otra.request.params.get('dias')).toBe('7');
+        otra.flush(resumenTt(7));
+        await asentar();
+      });
+
+      it('la copia se avisa con la hora de la última foto y su motivo', async () => {
+        await abrirTiktok(TT_ACTIVA, {
+          resumen: {
+            copia: true,
+            copiaMotivo: 'TikTok no respondió.',
+            generadoEn: '2026-10-13T11:00:00Z',
+          },
+        });
+        expect(avisos()).toContain(
+          'Se muestra la última foto guardada, del 13/10/2026, 6:00 a. m., porque no se pudo leer TikTok: TikTok no respondió..',
+        );
+      });
+
+      it('si la conexión vence pronto lo dice con la fecha, y «Reconectar ahora» va a TikTok', async () => {
+        TestBed.inject(SettingsStore).staffUsuario.set('Ana');
+        await abrirTiktok({ ...TT_ACTIVA, renovacionVenceEn: '2026-11-01T15:00:00Z' });
+        expect(avisos().some((a) => a.includes('La conexión con TikTok vence el 01/11/2026'))).toBe(
+          true,
+        );
+        boton('Reconectar ahora')!.click();
+        http
+          .expectOne('/api/admin/redes/tiktok/conexion')
+          .flush({ urlAutorizacion: 'https://www.tiktok.com/v2/auth/authorize/?state=s' });
+        await asentar();
+        expect(visitadas).toEqual(['https://www.tiktok.com/v2/auth/authorize/?state=s']);
+      });
+
+      it('por reconectar: «Reconectar TikTok» arriba y la última foto debajo, como copia', async () => {
+        TestBed.inject(SettingsStore).staffUsuario.set('Ana');
+        await abrirTiktok(
+          { ...TT_ACTIVA, conexion: 'RECONECTAR', motivo: 'TikTok rechazó la renovación.' },
+          { resumen: { copia: true, copiaMotivo: 'Hay que reconectar.' } },
+        );
+        expect(el().querySelector('app-conexion-tiktok')?.textContent).toContain(
+          'Reconectar TikTok',
+        );
+        expect(el().querySelector('app-resumen-tiktok')).not.toBeNull();
+        expect(avisos().some((a) => a.startsWith('Se muestra la última foto guardada'))).toBe(true);
+      });
+
+      it('si el servidor dice que hay que reconectar, no hay error encima: se relee el estado', async () => {
+        TestBed.inject(SettingsStore).staffUsuario.set('Ana');
+        localStorage.setItem(CLAVE_CUENTA, 'tt');
+        await montar(ESTADO, CUENTAS, SIN_PAGINAS, TT_ACTIVA);
+        pedidoDeResumenTiktok().flush(
+          { codigo: 'RECONECTAR' },
+          { status: 409, statusText: 'Conflict' },
+        );
+        await asentar();
+        pedidoDeEstadoTiktok().flush({ ...TT_ACTIVA, conexion: 'RECONECTAR' });
+        await asentar();
+        expect(el().querySelector('[role="alert"]')).toBeNull();
+        expect(el().querySelector('app-conexion-tiktok')?.textContent).toContain(
+          'Reconectar TikTok',
+        );
+      });
+
+      it('si TikTok falla sin foto guardada, un error claro y ninguna cifra', async () => {
+        localStorage.setItem(CLAVE_CUENTA, 'tt');
+        await montar(ESTADO, CUENTAS, SIN_PAGINAS, TT_ACTIVA);
+        pedidoDeResumenTiktok().flush(
+          { codigo: 'TIKTOK_NO_DISPONIBLE' },
+          { status: 502, statusText: 'Bad Gateway' },
+        );
+        await asentar();
+        expect(el().querySelector('[role="alert"]')?.textContent).toContain(
+          'TikTok no respondió y no hay una foto guardada para enseñar.',
+        );
+        expect(el().querySelector('app-resumen-tiktok')).toBeNull();
+      });
+    });
+
+    describe('Contenido con TikTok (T046)', () => {
+      it('pide los vídeos del periodo y los enseña, del más nuevo al más antiguo; el periodo los vuelve a pedir', async () => {
+        localStorage.setItem(CLAVE_PESTANA, 'contenido');
+        await abrirTiktok();
+        expect(el().querySelector('app-contenido-tiktok h2')?.textContent?.trim()).toBe(
+          'Vídeos más recientes',
+        );
+        const titulos = [...el().querySelectorAll('app-contenido-tiktok .tabla .titulo')].map(
+          (t) => t.textContent,
+        );
+        expect(titulos).toEqual(['<b>&</b>', 'Un vídeo viejo']);
+
+        periodo(14).click();
+        const p = pedidoDeVideosTiktok();
+        expect(p.request.params.get('dias')).toBe('14');
+        p.flush(videosTt(14));
+        await asentar();
+
+        // Resumen se pide al abrirlo, con el periodo de ahora.
+        pestanas()[0].click();
+        await asentar();
+        const r = pedidoDeResumenTiktok();
+        expect(r.request.params.get('dias')).toBe('14');
+        r.flush(resumenTt(14));
+        await asentar();
+        // Y al volver a Contenido no se vuelve a pedir: ya están los del periodo.
+        pestanas()[1].click();
+        await asentar();
+        http.expectNone((x) => x.url.includes('/tiktok/videos'));
+      });
+
+      it('la copia de los vídeos se avisa con su hora y su motivo', async () => {
+        localStorage.setItem(CLAVE_PESTANA, 'contenido');
+        await abrirTiktok(TT_ACTIVA, {
+          videos: { copia: true, copiaMotivo: 'TikTok tardó demasiado.' },
+        });
+        expect(
+          avisos().some((a) =>
+            a.includes('porque no se pudo leer TikTok: TikTok tardó demasiado.'),
+          ),
+        ).toBe(true);
+      });
+
+      it('volver a Instagram quita lo de TikTok de la cabecera y pide su resumen', async () => {
+        await TestBed.inject(Router).navigateByUrl('/?red=tiktok&tiktok=conectada');
+        await abrirTiktok();
+        elegir(`ig:${UNO}`);
+        pedidoDeResumen().flush(resumen(UNO, 30));
+        await asentar();
+        expect(el().querySelector('h1')?.textContent).toBe('@cuenta.prueba.uno');
+        expect(avisos()).toEqual([]);
+        expect(boton('Desconectar')).toBeUndefined();
+        expect(localStorage.getItem(CLAVE_CUENTA)).toBe(`ig:${UNO}`);
       });
     });
   });

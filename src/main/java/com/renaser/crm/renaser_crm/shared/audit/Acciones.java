@@ -109,6 +109,14 @@ public final class Acciones {
     public static final String FLYER_HALLAZGO_DESCARTADO = "FLYER_HALLAZGO_DESCARTADO";
     public static final String FLYER_DESCARGADO = "FLYER_DESCARGADO";
 
+    // TikTok en Redes sociales (specs/007, research R14). Entidad TIKTOK_CONEXION, con el id de la conexión.
+    /** Alguien conectó (o volvió a conectar) la cuenta de TikTok desde la consola: {@code consola:<staffUsuario>}. */
+    public static final String TIKTOK_CONECTADA = "TIKTOK_CONECTADA";
+    /** Alguien desconectó la cuenta de TikTok: los permisos se borraron (FR-006). */
+    public static final String TIKTOK_DESCONECTADA = "TIKTOK_DESCONECTADA";
+    /** TikTok rechazó la renovación o el permiso no se pudo descifrar: el actor es {@code sistema}. */
+    public static final String TIKTOK_RECONECTAR = "TIKTOK_RECONECTAR";
+
     private Acciones() {
     }
 }

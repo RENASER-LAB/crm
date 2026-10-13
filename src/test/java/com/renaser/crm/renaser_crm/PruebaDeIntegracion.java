@@ -54,6 +54,8 @@ public abstract class PruebaDeIntegracion {
             "uso_ia", "flyer_hallazgo", "flyer_mensaje", "flyer", "flyer_maquetacion", "flyer_version",
             // Redes sociales (specs/006 y 008): idea_contenido apunta a campana y a evento.
             "idea_contenido", "redes_copia", "redes_copia_detalle",
+            // TikTok (specs/007, V33): la foto de un vídeo apunta a su vídeo.
+            "redes_tiktok_foto_video", "redes_tiktok_video", "redes_tiktok_foto_cuenta", "redes_tiktok_conexion",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
             "campana_atribucion", "campana_hallazgo", "campana_revision", "campana_version",
             "bot_respuesta", "campana_variante", "campana_dia", "campana",
