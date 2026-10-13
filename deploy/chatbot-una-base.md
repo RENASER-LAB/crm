@@ -96,11 +96,24 @@ emisor por número en todo momento.
 otro: `pg_restore`/`psql` con `-n crm` o `-n conversacion` sobre un volcado con `pg_dump -Fc`.
 `respaldo-conversacion.sh` es para la base aparte y aquí no aplica.
 
+## Modelo y conocimiento
+
+Con `CONVERSATION_MODEL_MODE=real` el bot contesta con DeepSeek (`deepseek-flash`, thinking apagado),
+pero **solo afirma lo que el CRM publica**: el worker lee cada minuto el feed
+`/api/integraciones/conversacion/v1/publicaciones` (eventos vigentes con sede, días y horas; campañas)
+y lo guarda como conocimiento. Lo que no está publicado (precios, por ejemplo) pasa a una persona.
+Para eso la credencial del CRM necesita `crm:knowledge:read` y los eventos en su lista `eventos`.
+
+Sin presupuesto vigente el bot no llama al modelo y deriva. Fijar el tope del mes:
+
+```bash
+docker compose exec conversation-worker /app/.venv/bin/python tools/presupuesto.py --ambito renaser --usd 10
+```
+
+Referencia del ensayo: ~2 s y ~0,006 USD por respuesta (tarifa estimada 0,002 USD/1k tokens).
+
 ## Lo que falta antes de NUEVO con personas reales
 
-- **Modelo real:** `CONVERSATION_MODEL_MODE` solo admite `fake` o `disabled`; DeepSeek no está
-  conectado al servicio. Con `disabled`, todo lo que no sea un flujo fijo pasa a una persona.
-  `fake` contesta «Propuesta de prueba»: nunca en producción.
 - **Datos de captación al CRM:** lo que capta el flujo de redes (red, nombre, ciudad) queda en
   `INTERVENCION / observacion_ambigua` en la cola del bot y no llega al CRM; el bot de Spring sí
   lo deja como interesado con su etiqueta.

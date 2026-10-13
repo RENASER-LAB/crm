@@ -212,8 +212,13 @@ services:
       CONVERSATION_META_APP_SECRET: ${META_APP_SECRET:-}
       CONVERSATION_META_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN:-}
       CONVERSATION_META_API_VERSION: ${META_GRAPH_VERSION:-v23.0}
-      # `disabled`: el texto libre pasa a una persona. Aún no hay un modo con modelo real.
+      # `real` = DeepSeek (deepseek-flash) con el tope de `tools/presupuesto.py`; `disabled` = el texto
+      # libre pasa a una persona. Clave propia a propósito: con DEEPSEEK_API_KEY del agente y el bot en
+      # `disabled`, el servicio se negaría a arrancar (credencial sin modo real).
       CONVERSATION_MODEL_MODE: ${CONVERSATION_MODEL_MODE:-disabled}
+      CONVERSATION_MODEL_API_KEY: ${CONVERSATION_MODEL_API_KEY:-}
+      CONVERSATION_MODEL_NAME: ${CONVERSATION_MODEL_NAME:-deepseek-flash}
+      CONVERSATION_MODEL_PRECIO_1K_TOKENS: ${CONVERSATION_MODEL_PRECIO_1K_TOKENS:-0.002}
       # Operaciones comerciales por la API del CRM (https://DOMINIO; dentro de la red es el Caddy).
       # Vacío = el bot conversa y capta, pero no inscribe ni confirma.
       CONVERSATION_CRM_BASE_URL: ${CONVERSATION_CRM_BASE_URL:-}

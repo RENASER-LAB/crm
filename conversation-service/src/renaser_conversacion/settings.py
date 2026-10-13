@@ -12,7 +12,11 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     database_url: SecretStr = SecretStr("")
     database_schema: str = Field(default="conversacion", pattern=r"^[a-z][a-z0-9_]{0,62}$")
-    model_mode: Literal["fake", "disabled"] = "fake"
+    model_mode: Literal["fake", "disabled", "real"] = "fake"
+    # Modelo real (OpenAI-compatible; DeepSeek por decisión del 2026-10-05): solo con model_mode=real.
+    model_name: str = "deepseek-flash"
+    model_base_url: str = "https://api.deepseek.com"
+    model_api_key: SecretStr = SecretStr("")
     channel_mode: Literal["fake", "meta"] = "fake"
     meta_app_secret: SecretStr = SecretStr("solo-desarrollo-firma")
     meta_verify_token: SecretStr = SecretStr("solo-desarrollo-verificacion")
@@ -74,6 +78,16 @@ class Settings(BaseSettings):
                     raise ValueError("El origen STT debe ser HTTPS y sin credenciales en la URL")
         elif self.stt_api_key.get_secret_value():
             raise ValueError("La credencial STT solo se admite con stt_mode=openai")
+        if self.model_mode == "real":
+            if not self.model_api_key.get_secret_value() or not self.model_name:
+                raise ValueError("El modelo real exige credencial y nombre explícitos")
+            if self.model_precio_1k_tokens is None:
+                raise ValueError("El modelo real exige tarifa configurada para reservar presupuesto")
+            modelo = httpx.URL(self.model_base_url)
+            if modelo.scheme != "https" or modelo.username or modelo.password or modelo.query:
+                raise ValueError("El origen del modelo debe ser HTTPS y sin credenciales en la URL")
+        elif self.model_api_key.get_secret_value():
+            raise ValueError("La credencial del modelo solo se admite con model_mode=real")
         if self.channel_mode == "meta":
             if not self.meta_token.get_secret_value():
                 raise ValueError("El canal Meta exige token explícito")
@@ -108,4 +122,7 @@ class Settings(BaseSettings):
                 raise ValueError("Producción no admite transcripción falsa")
             if self.channel_mode == "fake":
                 raise ValueError("Producción exige el canal real configurado")
+            if self.model_mode == "fake":
+                # El motor falso contesta «Propuesta de prueba»: nunca a personas reales.
+                raise ValueError("Producción no admite el modelo falso; use real o disabled")
         return self

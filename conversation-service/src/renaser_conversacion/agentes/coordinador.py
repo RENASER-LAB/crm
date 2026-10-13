@@ -100,6 +100,30 @@ class MotorPydantic:
         return result.output, tokens
 
 
+def motor_configurado(settings: Settings):
+    """El motor de producción según model_mode; None deja el falso (pruebas) o nada (disabled)."""
+    if settings.model_mode != "real":
+        return None
+    from pydantic_ai.models.openai import OpenAIChatModel
+    from pydantic_ai.providers.openai import OpenAIProvider
+
+    # DeepSeek activa «thinking» por defecto y en ese modo rechaza el tool_choice forzado que usa la
+    # salida estructurada (HTTP 400). Igual que evals/run.py y agent-service: apagado, temperatura 0.
+    ajustes: dict = {"temperature": 0, "timeout": settings.model_timeout_s}
+    if "deepseek" in settings.model_base_url:
+        ajustes["extra_body"] = {"thinking": {"type": "disabled"}}
+    modelo = OpenAIChatModel(
+        settings.model_name,
+        provider=OpenAIProvider(
+            base_url=settings.model_base_url, api_key=settings.model_api_key.get_secret_value()
+        ),
+        settings=ajustes,
+    )
+    motor = MotorPydantic(modelo, settings)
+    motor.nombre = f"real:{settings.model_name}"
+    return motor
+
+
 class Coordinador:
     def __init__(self, settings: Settings, motor=None, presupuestos=None):
         self.settings = settings
