@@ -62,6 +62,9 @@ services:
       # SMTP caído deja el health en DOWN con la aplicación sana.
       MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
 
+      # Webhook de Hotmart (specs/009-pagos-hotmart). Vacío = apagado (503).
+      HOTMART_HOTTOK: ${HOTMART_HOTTOK:-}
+
       # Obligatorio si la landing vive en Systeme.io. Sin esto el navegador
       # bloquea el POST y nadie queda inscrito, sin ningún error visible.
       CORS_ORIGENES: ${CORS_ORIGENES}
@@ -107,6 +110,17 @@ services:
       # clave, la pantalla dice que no esta disponible. Encendido por el dueno el 12/10/2026.
       RENASER_FLYERS_FONDOS_IA: ${RENASER_FLYERS_FONDOS_IA:-false}
       RENASER_FLYERS_FONDOS_API_KEY: ${RENASER_FLYERS_FONDOS_API_KEY:-}
+
+      # TikTok en Redes sociales (specs/007). `apagado` por defecto: TikTok no sale y produccion
+      # nunca ensena la cuenta ficticia por descuido. Con `tiktok` y alguna vacia arranca igual y
+      # TikTok sale «No disponible todavia». Vacias no estorban: la vuelta toma la de por defecto
+      # (https://crm.23-21-173-90.sslip.io/api/redes/tiktok/callback) y la foto, cada hora de 06 a 23.
+      RENASER_REDES_TIKTOK_MODO: ${RENASER_REDES_TIKTOK_MODO:-apagado}
+      RENASER_REDES_TIKTOK_CLIENT_KEY: ${RENASER_REDES_TIKTOK_CLIENT_KEY:-}
+      RENASER_REDES_TIKTOK_CLIENT_SECRET: ${RENASER_REDES_TIKTOK_CLIENT_SECRET:-}
+      RENASER_REDES_TIKTOK_REDIRECT_URI: ${RENASER_REDES_TIKTOK_REDIRECT_URI:-}
+      RENASER_REDES_TIKTOK_CLAVE_CIFRADO: ${RENASER_REDES_TIKTOK_CLAVE_CIFRADO:-}
+      RENASER_REDES_TIKTOK_FOTO_CRON: ${RENASER_REDES_TIKTOK_FOTO_CRON:-}
 
       # Meta / WhatsApp (P1). Vacias no estorban: solo se leen con proveedor=meta.
       META_APP_ID: ${META_APP_ID:-}

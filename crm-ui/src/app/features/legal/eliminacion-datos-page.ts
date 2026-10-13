@@ -15,6 +15,7 @@ import { LegalShell } from './legal-shell';
   template: `
     <app-legal-shell
       titulo="Eliminar mis datos"
+      actualizado="13 de octubre de 2026"
       entradilla="Cómo dejar de recibir mensajes y cómo pedir que borremos lo que tenemos de ti."
     >
       <h2>Dos cosas distintas</h2>
@@ -91,6 +92,24 @@ import { LegalShell } from './legal-shell';
         También podemos conservar registros mínimos de auditoría —qué se envió y cuándo— si una
         obligación legal lo exige, sin usarlos para volver a contactarte.
       </p>
+
+      <h2 id="tiktok">Los datos de TikTok</h2>
+      <p>
+        De TikTok solo leemos la cuenta del propio centro, no la de las personas que se inscriben.
+        Para borrar lo que guardamos de ella:
+      </p>
+      <ul>
+        <li>
+          <strong>El permiso de TikTok</strong>: «Desconectar» en el CRM lo retira en TikTok y lo
+          borra de nuestro servidor en el acto. También se puede retirar desde los ajustes de la
+          cuenta en TikTok.
+        </li>
+        <li>
+          <strong>Las fotos diarias de las cifras</strong>: se conservan al desconectar. Para que las
+          borremos, escribe a <a href="mailto:renaserlab@gmail.com">renaserlab&#64;gmail.com</a> con
+          el asunto <span class="dato">Eliminar datos de TikTok</span>.
+        </li>
+      </ul>
 
       <h2>Plazo</h2>
       <p>

@@ -12,8 +12,9 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Red } from '../../core/redes/ficha';
-import { fechaHoraLima, fechaLima } from '../../core/redes/formato';
+import { fechaDeDia, fechaHoraLima, fechaLima } from '../../core/redes/formato';
 import {
   AvisoRedes,
   CuentaInstagram,
@@ -29,14 +30,26 @@ import {
   ResumenPagina,
   avisoDeError,
 } from '../../core/redes/redes-api';
+import {
+  EstadoTiktok,
+  IR_A_URL,
+  ResumenTiktok,
+  TiktokApi,
+  VideosTiktok,
+  avisoDeErrorTiktok,
+} from '../../core/redes/tiktok-api';
+import { SettingsStore } from '../../core/settings/settings-store';
 import { miles } from '../../shared/numeros';
 import { Avatar } from '../../shared/ui/avatar';
 import { OpcionPestana, Pestanas } from '../../shared/ui/pestanas';
 import { ContenidoPagina, inicioDelPeriodo } from './contenido-pagina';
+import { ConexionTiktokVista } from './conexion-tiktok';
 import { ContenidoRedes, idFila } from './contenido-redes';
+import { ContenidoTiktok } from './contenido-tiktok';
 import { FichaPublicacion } from './ficha-publicacion';
 import { ResumenPaginaVista } from './resumen-pagina';
 import { ResumenRedes } from './resumen-redes';
+import { ResumenTiktokVista } from './resumen-tiktok';
 
 /** Las cinco pestañas de la sección, en el orden de la spec (FR-002). */
 export const PESTANAS_REDES: readonly OpcionPestana[] = [
@@ -78,24 +91,85 @@ function diasGuardados(): Periodo {
   return (PERIODOS as readonly number[]).includes(n) ? (n as Periodo) : 30;
 }
 
-/** Una cuenta de Instagram o una página de Facebook del selector (specs/008, FR-017). */
+/**
+ * Una cuenta de Instagram o una página de Facebook del selector (specs/008, FR-017), o la cuenta de
+ * TikTok (specs/007, R10), que es una sola y no lleva id.
+ */
 export interface Eleccion {
-  red: 'ig' | 'fb';
+  red: 'ig' | 'fb' | 'tt';
   id: string;
 }
 
+/** La opción de TikTok: el valor `tt` del selector. */
+export const TIKTOK: Eleccion = { red: 'tt', id: '' };
+
 /**
- * Lee `ig:{id}` o `fb:{id}` (el valor del selector y de `crm.redes.cuenta`). Un valor de solo dígitos
- * es el que guardaba la 006 y se lee como Instagram. Cualquier otra cosa, nula.
+ * Lee `ig:{id}`, `fb:{id}` o `tt` (el valor del selector y de `crm.redes.cuenta`). Un valor de solo
+ * dígitos es el que guardaba la 006 y se lee como Instagram. Cualquier otra cosa, nula.
  */
 export function leerEleccion(valor: string | null | undefined): Eleccion | null {
+  if (valor === 'tt') return TIKTOK;
   const conRed = /^(ig|fb):([0-9]+)$/.exec(valor ?? '');
   if (conRed) return { red: conRed[1] as Eleccion['red'], id: conRed[2] };
   return valor && /^[0-9]+$/.test(valor) ? { red: 'ig', id: valor } : null;
 }
 
 export function valorDeEleccion(e: Eleccion | null): string {
-  return e ? `${e.red}:${e.id}` : '';
+  if (!e) return '';
+  return e.red === 'tt' ? 'tt' : `${e.red}:${e.id}`;
+}
+
+/** TikTok sale en el selector salvo con el modo apagado o si su estado no se pudo leer. */
+function tiktokVisible(e: EstadoTiktok | null | undefined): boolean {
+  return !!e && e.modo !== 'apagado';
+}
+
+/**
+ * Lo que dice la página al volver de TikTok, por el `resultado` de la vuelta
+ * (`/redes?red=tiktok&tiktok=<resultado>`, contracts/redes-tiktok-api.yaml).
+ */
+export function avisoDeVuelta(
+  resultado: string,
+  usuario: string | null | undefined,
+): AvisoCabecera | null {
+  switch (resultado) {
+    case 'conectada':
+      return {
+        tono: 'ok',
+        texto: usuario ? `Conectada como @${usuario}.` : 'TikTok quedó conectado.',
+      };
+    case 'cancelada':
+      return {
+        tono: 'aviso',
+        texto:
+          'Se canceló en TikTok y no se conectó nada. Puedes volver a pulsar «Conectar TikTok» cuando quieras.',
+      };
+    case 'faltan-permisos':
+      return {
+        tono: 'aviso',
+        texto:
+          'En TikTok no se aceptaron todos los permisos que pide el CRM, así que sigue sin conectar. Vuelve a pulsar «Conectar TikTok» y deja aceptados los cuatro.',
+      };
+    case 'enlace-caducado':
+      return {
+        tono: 'mal',
+        texto: 'El enlace de conexión no es válido o caducó; vuelve a pulsar «Conectar TikTok».',
+      };
+    case 'no-disponible':
+      return {
+        tono: 'aviso',
+        texto:
+          'TikTok no está disponible todavía: falta configurar la app de TikTok en el servidor.',
+      };
+    case 'fallo':
+      return {
+        tono: 'mal',
+        texto:
+          'TikTok no respondió al conectar y no se guardó nada. Vuelve a intentarlo en unos minutos.',
+      };
+    default:
+      return null;
+  }
 }
 
 /**
@@ -116,8 +190,8 @@ export function separador(i: number, n: number): string {
 }
 
 /** Un aviso de la cabecera: el tono decide el color y si se anuncia con urgencia. */
-interface AvisoCabecera {
-  tono: 'aviso' | 'mal';
+export interface AvisoCabecera {
+  tono: 'ok' | 'aviso' | 'mal';
   texto: string;
 }
 
@@ -132,11 +206,18 @@ interface AvisoCabecera {
  * Desde la 008 (historia 2) el selector tiene dos grupos, «Instagram» y «Facebook», y recuerda
  * `ig:{id}` o `fb:{id}`. Las páginas se piden aparte: si fallan o faltan permisos de Facebook,
  * Instagram sigue igual y un aviso dice qué permisos faltan, por su nombre (FR-017, FR-020).
+ *
+ * Desde la 007 hay un tercer grupo, «TikTok», con una sola opción de valor `tt` (research R10): no
+ * sale con el modo apagado, y si su estado falla, Instagram y Facebook siguen igual. Con TikTok
+ * elegido, Resumen y Contenido enseñan su cuenta, o «Conectar TikTok» / «Reconectar TikTok»
+ * mientras no se pueda leer. La vuelta de TikTok (`?red=tiktok&tiktok=<resultado>`) elige TikTok,
+ * dice cómo fue y limpia la URL; «Desconectar» va en la cabecera, con confirmación.
  */
 @Component({
   selector: 'app-redes-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
+    RouterLink,
     Pestanas,
     Avatar,
     ResumenRedes,
@@ -144,6 +225,9 @@ interface AvisoCabecera {
     ContenidoRedes,
     ContenidoPagina,
     FichaPublicacion,
+    ConexionTiktokVista,
+    ResumenTiktokVista,
+    ContenidoTiktok,
   ],
   template: `
     <header class="page-head cabecera">
@@ -168,8 +252,8 @@ interface AvisoCabecera {
         </div>
       </div>
       <div class="acciones controles">
-        @if (cuentas().length || paginas().length) {
-          <label class="sr-only" for="redes-cuenta">Cuenta de Instagram o página de Facebook</label>
+        @if (cuentas().length || paginas().length || hayTiktok()) {
+          <label class="sr-only" for="redes-cuenta">{{ etiquetaSelector() }}</label>
           <select
             id="redes-cuenta"
             [value]="valorElegido()"
@@ -200,6 +284,13 @@ interface AvisoCabecera {
                 }
               </optgroup>
             }
+            @if (hayTiktok()) {
+              <optgroup label="TikTok">
+                <option value="tt" [selected]="valorElegido() === 'tt'">
+                  {{ opcionTiktok() }}
+                </option>
+              </optgroup>
+            }
           </select>
         }
         <div class="periodos" role="group" aria-label="Periodo">
@@ -218,8 +309,69 @@ interface AvisoCabecera {
         <button type="button" (click)="actualizar()" [disabled]="cargando()">
           {{ cargando() ? 'Actualizando…' : 'Actualizar' }}
         </button>
+        @if (esTiktok() && tiktokLee()) {
+          <button
+            type="button"
+            id="tt-desconectar"
+            [attr.aria-expanded]="confirmandoDesconexion()"
+            aria-controls="tt-confirmar"
+            (click)="pedirDesconexion()"
+          >
+            Desconectar
+          </button>
+        }
       </div>
     </header>
+
+    @if (esTiktok() && confirmandoDesconexion()) {
+      <!-- Desconectar pide confirmación en la misma pantalla, como pausar el bot. -->
+      <div
+        id="tt-confirmar"
+        class="aviso-cabecera confirmar"
+        data-tono="aviso"
+        role="group"
+        aria-labelledby="tt-confirmar-texto"
+        (keydown.escape)="cancelarDesconexion()"
+      >
+        <p id="tt-confirmar-texto">
+          ¿Desconectar TikTok? El CRM retira su permiso en TikTok y deja de leer la cuenta. Las
+          fotos guardadas se conservan.
+        </p>
+        @if (!staff().trim()) {
+          <p>
+            Pon tu nombre en <a routerLink="/ajustes">Ajustes</a> para desconectar: queda en la
+            auditoría quién lo hizo.
+          </p>
+        }
+        <div class="botones">
+          <button type="button" id="tt-cancelar" (click)="cancelarDesconexion()">Cancelar</button>
+          <button
+            type="button"
+            class="peligro-lleno"
+            [disabled]="desconectando() || !staff().trim()"
+            (click)="desconectarTiktok()"
+          >
+            {{ desconectando() ? 'Desconectando…' : 'Sí, desconectar' }}
+          </button>
+        </div>
+      </div>
+    }
+
+    @if (venceTiktok(); as vence) {
+      <div class="aviso-cabecera vence" data-tono="aviso" role="status">
+        <p>
+          La conexión con TikTok vence el {{ vence }}. Para que no se corte, hay que reconectar
+          antes: se entra otra vez con la cuenta del centro y se aceptan los permisos.
+        </p>
+        @if (staff().trim()) {
+          <button type="button" (click)="reconectarAhora()" [disabled]="reconectando()">
+            {{ reconectando() ? 'Abriendo TikTok…' : 'Reconectar ahora' }}
+          </button>
+        } @else {
+          <p>Pon tu nombre en <a routerLink="/ajustes">Ajustes</a> para reconectar.</p>
+        }
+      </div>
+    }
 
     @for (a of avisos(); track a.texto) {
       <p
@@ -264,7 +416,24 @@ interface AvisoCabecera {
     >
       @switch (pestana()) {
         @case ('resumen') {
-          @if (esPagina()) {
+          @if (esTiktok()) {
+            @if (estadoTiktok(); as et) {
+              <div class="tiktok">
+                @if (!tiktokConectada()) {
+                  <app-conexion-tiktok [estado]="et" />
+                }
+                @if (tiktokLee()) {
+                  @if (resumenTiktok(); as rt) {
+                    <app-resumen-tiktok [resumen]="rt" [cargando]="cargando()" />
+                  } @else if (cargando()) {
+                    <p class="vacio">Leyendo TikTok…</p>
+                  } @else if (tiktokConectada()) {
+                    <p class="vacio">No hay datos de TikTok para enseñar.</p>
+                  }
+                }
+              </div>
+            }
+          } @else if (esPagina()) {
             <!-- Historia 4 (T047): el resumen de la página en el periodo elegido. -->
             @if (resumenPagina(); as rp) {
               <app-resumen-pagina
@@ -286,7 +455,24 @@ interface AvisoCabecera {
           }
         }
         @case ('contenido') {
-          @if (esPagina()) {
+          @if (esTiktok()) {
+            @if (estadoTiktok(); as et) {
+              <div class="tiktok">
+                @if (!tiktokConectada()) {
+                  <app-conexion-tiktok [estado]="et" />
+                }
+                @if (tiktokLee()) {
+                  @if (videosTiktok(); as vt) {
+                    <app-contenido-tiktok [videos]="vt" />
+                  } @else if (cargando()) {
+                    <p class="vacio">Leyendo TikTok…</p>
+                  } @else if (tiktokConectada()) {
+                    <p class="vacio">No hay vídeos de TikTok para enseñar.</p>
+                  }
+                }
+              </div>
+            }
+          } @else if (esPagina()) {
             @if (publicacionesPagina(); as pp) {
               @let fb = abierta()?.red === 'FACEBOOK' ? abierta() : null;
               <div class="contenido" [class.con-ficha]="fb">
@@ -412,6 +598,52 @@ interface AvisoCabecera {
       color: var(--mal-texto);
       border-color: currentColor;
     }
+    .aviso-cabecera[data-tono='ok'] {
+      background: var(--ok-fondo);
+      color: var(--ok-texto);
+      border-color: currentColor;
+    }
+    /* La confirmación de Desconectar y el aviso de que vence: texto y botones en la misma caja. */
+    .confirmar,
+    .vence {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--e-2) var(--e-4);
+    }
+    .confirmar p,
+    .vence p {
+      margin: 0;
+      flex: 1 1 22rem;
+    }
+    .confirmar a,
+    .vence a {
+      color: inherit;
+      font-weight: 650;
+    }
+    .confirmar .botones {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--e-2);
+    }
+    .confirmar button,
+    .vence button {
+      min-height: 2.75rem;
+      color: var(--texto);
+    }
+    button.peligro-lleno {
+      background: var(--peligro);
+      border-color: var(--peligro);
+      color: var(--c-0);
+    }
+    button.peligro-lleno:hover:not(:disabled) {
+      background: var(--peligro);
+      opacity: 0.9;
+    }
+    .tiktok {
+      display: grid;
+      gap: var(--e-4);
+    }
     .permisos p {
       margin: 0;
     }
@@ -457,9 +689,15 @@ interface AvisoCabecera {
 })
 export class RedesPage implements OnInit {
   private readonly api = inject(RedesApi);
+  private readonly tiktokApi = inject(TiktokApi);
+  private readonly irA = inject(IR_A_URL);
   private readonly documento = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly ruta = inject(ActivatedRoute, { optional: true });
+  private readonly router = inject(Router, { optional: true });
+  /** Quién conecta o desconecta TikTok: va a la auditoría (research R14). */
+  protected readonly staff = inject(SettingsStore).staffUsuario;
 
   protected readonly pestanas = PESTANAS_REDES;
   protected readonly periodos = PERIODOS;
@@ -477,6 +715,7 @@ export class RedesPage implements OnInit {
     return e?.red === 'ig' ? e.id : null;
   });
   readonly esPagina = computed(() => this.elegida()?.red === 'fb');
+  readonly esTiktok = computed(() => this.elegida()?.red === 'tt');
   readonly pagina = computed(() => {
     const e = this.elegida();
     return e?.red === 'fb' ? (this.paginas().find((p) => p.paginaId === e.id) ?? null) : null;
@@ -495,6 +734,59 @@ export class RedesPage implements OnInit {
   readonly abierta = signal<FichaAbierta | null>(null);
   /** La URL de la foto caduca: si no carga, van las iniciales. */
   protected readonly fotoFalla = signal(false);
+
+  // ---------------------------------------------------------------- TikTok (specs/007)
+
+  /** El estado de TikTok; nulo si no se pudo leer (entonces no sale en el selector). */
+  readonly estadoTiktok = signal<EstadoTiktok | null>(null);
+  readonly resumenTiktok = signal<ResumenTiktok | null>(null);
+  readonly videosTiktok = signal<VideosTiktok | null>(null);
+  /** El `resultado` de la vuelta de TikTok, mientras la persona siga en TikTok. */
+  readonly vueltaTiktok = signal<string | null>(null);
+  /** Lo que pasó al desconectar o al ir a reconectar. */
+  private readonly avisoTiktok = signal<AvisoCabecera | null>(null);
+  readonly confirmandoDesconexion = signal(false);
+  protected readonly desconectando = signal(false);
+  protected readonly reconectando = signal(false);
+
+  protected readonly hayTiktok = computed(() => tiktokVisible(this.estadoTiktok()));
+  /** Con la app lista y una conexión, activa o por reconectar: hay datos (o su última foto). */
+  readonly tiktokLee = computed(() => {
+    const e = this.estadoTiktok();
+    return e?.app === 'LISTA' && (e.conexion === 'ACTIVA' || e.conexion === 'RECONECTAR');
+  });
+  readonly tiktokConectada = computed(() => {
+    const e = this.estadoTiktok();
+    return e?.app === 'LISTA' && e.conexion === 'ACTIVA';
+  });
+  private readonly cuentaTiktok = computed(
+    () => this.resumenTiktok()?.cuenta ?? this.estadoTiktok()?.cuenta ?? null,
+  );
+
+  protected readonly etiquetaSelector = computed(() =>
+    this.hayTiktok()
+      ? 'Cuenta de Instagram, página de Facebook o TikTok'
+      : 'Cuenta de Instagram o página de Facebook',
+  );
+
+  /** «@usuario · 45,210 seg.», «TikTok · sin conectar» o «TikTok · no disponible todavía». */
+  protected readonly opcionTiktok = computed(() => {
+    const e = this.estadoTiktok();
+    if (!e || e.app === 'FALTA') return 'TikTok · no disponible todavía';
+    const usuario = e.cuenta?.usuario;
+    if (e.conexion === 'SIN_CONECTAR' || !usuario) return 'TikTok · sin conectar';
+    if (e.conexion === 'RECONECTAR') return `@${usuario} · hay que reconectar`;
+    return e.cuenta?.seguidores != null
+      ? `@${usuario} · ${miles(e.cuenta.seguidores)} seg.`
+      : `@${usuario}`;
+  });
+
+  /** La fecha en que vence el permiso de renovación, si quedan menos de 30 días (R3). */
+  protected readonly venceTiktok = computed(() => {
+    const e = this.estadoTiktok();
+    if (!this.esTiktok() || e?.conexion !== 'ACTIVA' || !e.renovacionVenceEn) return null;
+    return fechaLima(e.renovacionVenceEn);
+  });
   private readonly copiaDeCuentas = signal<{ copia: boolean; generadoEn?: string } | null>(null);
   private readonly faltanEnPaginas = signal<string[]>([]);
   /** Solo cuenta la última petición: un cambio rápido de cuenta no pinta una respuesta vieja. */
@@ -508,6 +800,10 @@ export class RedesPage implements OnInit {
   ]);
 
   protected readonly titulo = computed(() => {
+    if (this.esTiktok()) {
+      const usuario = this.cuentaTiktok()?.usuario;
+      return usuario ? '@' + usuario : 'TikTok';
+    }
     if (this.esPagina()) return this.pagina()?.nombre ?? 'Redes sociales';
     const usuario =
       this.resumen()?.cuenta.usuario ?? this.cuentas().find((c) => c.igId === this.ig())?.usuario;
@@ -515,6 +811,19 @@ export class RedesPage implements OnInit {
   });
 
   protected readonly subtitulo = computed(() => {
+    if (this.esTiktok()) {
+      const c = this.cuentaTiktok();
+      const ahora = this.resumenTiktok()?.ahora;
+      const seguidores = ahora?.seguidores ?? c?.seguidores;
+      return [
+        'Cuenta de TikTok',
+        c?.nombre,
+        seguidores != null ? `${miles(seguidores)} seguidores` : null,
+        ahora?.videos != null ? `${miles(ahora.videos)} vídeos` : null,
+      ]
+        .filter(Boolean)
+        .join(' · ');
+    }
     if (this.esPagina()) {
       const p = this.pagina();
       if (!p) return '';
@@ -542,12 +851,21 @@ export class RedesPage implements OnInit {
 
   protected readonly foto = computed(() => {
     if (this.fotoFalla()) return null;
+    if (this.esTiktok()) return this.cuentaTiktok()?.foto ?? null;
     if (this.esPagina()) return this.pagina()?.foto ?? null;
     return this.resumen()?.cuenta.foto ?? null;
   });
 
-  protected readonly nombreAvatar = computed(() =>
-    this.esPagina() ? (this.pagina()?.nombre ?? null) : (this.resumen()?.cuenta?.usuario ?? null),
+  protected readonly nombreAvatar = computed(() => {
+    if (this.esTiktok()) return this.cuentaTiktok()?.usuario ?? null;
+    return this.esPagina()
+      ? (this.pagina()?.nombre ?? null)
+      : (this.resumen()?.cuenta?.usuario ?? null);
+  });
+
+  /** Lo que se ve de TikTok: los vídeos en Contenido y el resumen en lo demás. */
+  private readonly lecturaTiktok = computed(() =>
+    this.pestana() === 'contenido' ? this.videosTiktok() : this.resumenTiktok(),
   );
 
   /** Con una página, lo que se ve depende de la pestaña: el resumen o las publicaciones. */
@@ -556,6 +874,12 @@ export class RedesPage implements OnInit {
   );
 
   protected readonly lineaPeriodo = computed(() => {
+    if (this.esTiktok()) {
+      // Los periodos de TikTok son días de Lima, sin hora: se escriben tal cual.
+      const t = this.lecturaTiktok();
+      if (!t?.periodo) return '';
+      return `Periodo ${fechaDeDia(t.periodo.desde)} – ${fechaDeDia(t.periodo.hasta)} · datos de TikTok del ${fechaHoraLima(t.generadoEn)}`;
+    }
     if (this.enResumenDePagina()) {
       const rp = this.resumenPagina();
       if (!rp?.periodo) return '';
@@ -597,17 +921,33 @@ export class RedesPage implements OnInit {
         texto: `La clave de Meta es temporal: vence el ${fechaHoraLima(e.venceEn)}. Hay que cambiarla por la permanente del usuario del sistema para que la sección no se corte.`,
       });
     }
-    const copia = this.enResumenDePagina()
-      ? this.resumenPagina()
-      : this.esPagina()
-        ? this.publicacionesPagina()
-        : this.resumen();
-    if (copia?.copia) {
+    const vuelta = this.vueltaTiktok();
+    if (vuelta) {
+      const a = avisoDeVuelta(vuelta, this.estadoTiktok()?.cuenta?.usuario);
+      if (a) lista.push(a);
+    }
+    const avisoTiktok = this.avisoTiktok();
+    if (avisoTiktok) lista.push(avisoTiktok);
+    const copiaTiktok = this.esTiktok() ? this.lecturaTiktok() : null;
+    const copia = this.esTiktok()
+      ? null
+      : this.enResumenDePagina()
+        ? this.resumenPagina()
+        : this.esPagina()
+          ? this.publicacionesPagina()
+          : this.resumen();
+    if (copiaTiktok?.copia) {
+      // La copia de TikTok es la última foto diaria guardada (R7).
+      lista.push({
+        tono: 'aviso',
+        texto: `Se muestra la última foto guardada, del ${fechaHoraLima(copiaTiktok.generadoEn)}, porque no se pudo leer TikTok: ${copiaTiktok.copiaMotivo ?? 'sin motivo'}.`,
+      });
+    } else if (copia?.copia) {
       lista.push({
         tono: 'aviso',
         texto: `Se muestra la última copia guardada, del ${fechaHoraLima(copia.generadoEn)}, porque Meta no respondió: ${copia.copiaMotivo ?? 'sin motivo'}.`,
       });
-    } else if (this.copiaDeCuentas()?.copia && !copia && !this.esPagina()) {
+    } else if (this.copiaDeCuentas()?.copia && !copia && !this.esPagina() && !this.esTiktok()) {
       lista.push({
         tono: 'aviso',
         texto: `La lista de cuentas es la última copia guardada, del ${fechaHoraLima(this.copiaDeCuentas()?.generadoEn)}.`,
@@ -632,13 +972,37 @@ export class RedesPage implements OnInit {
       if (valor) guardar(CLAVE_PESTANA, valor);
       // Fuera de Contenido no hay ficha: al volver, no se abre sola ni se lleva el foco.
       if (valor !== 'contenido') this.abierta.set(null);
-      // Con una página, cada pestaña pide lo suyo la primera vez que se abre (historia 4).
-      untracked(() => this.cargarLoQueFaltaDeLaPagina());
+      // Con una página o TikTok, cada pestaña pide lo suyo la primera vez que se abre (historia 4).
+      untracked(() => {
+        this.cargarLoQueFaltaDeLaPagina();
+        this.cargarLoQueFaltaDeTiktok();
+      });
     });
   }
 
   ngOnInit(): void {
+    this.leerVueltaDeTiktok();
     void this.cargar(false);
+  }
+
+  /**
+   * Al volver de TikTok (`?red=tiktok&tiktok=<resultado>`): TikTok queda elegido, se recuerda el
+   * resultado para el aviso y los parámetros salen de la URL, sin dejar una entrada en el historial.
+   */
+  private leerVueltaDeTiktok(): void {
+    const q = this.ruta?.snapshot.queryParamMap;
+    if (q?.get('red') !== 'tiktok') return;
+    guardar(CLAVE_CUENTA, valorDeEleccion(TIKTOK));
+    const resultado = q.get('tiktok');
+    if (resultado) this.vueltaTiktok.set(resultado);
+    // Se vuelve a ver la cuenta: Resumen, salvo que estuviera en Contenido.
+    if (this.pestana() !== 'contenido') this.pestana.set('resumen');
+    void this.router?.navigate([], {
+      relativeTo: this.ruta,
+      queryParams: { red: null, tiktok: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 
   protected seguidoresCortos(c: CuentaInstagram): string {
@@ -688,11 +1052,17 @@ export class RedesPage implements OnInit {
     this.fotoFalla.set(false);
     this.elegida.set(e);
     guardar(CLAVE_CUENTA, valorDeEleccion(e));
-    if (e.red === 'fb') {
+    if (e.red !== 'ig') {
       // Ni el resumen de Instagram ni lo de otra página bajo el nombre de esta.
       this.resumen.set(null);
       this.publicacionesPagina.set(null);
       this.resumenPagina.set(null);
+    }
+    if (e.red !== 'tt') {
+      // Los avisos de TikTok son de TikTok.
+      this.vueltaTiktok.set(null);
+      this.avisoTiktok.set(null);
+      this.confirmandoDesconexion.set(false);
     }
     void this.cargarElegida(false);
   }
@@ -703,7 +1073,8 @@ export class RedesPage implements OnInit {
     guardar(CLAVE_DIAS, String(dias));
     // Con una página, en Contenido el periodo solo cambia la marca: no hay nada que pedir. En Resumen
     // se pide el de la página; si no se ve, se pide al abrir Resumen.
-    if (!this.esPagina()) void this.cargarResumen(false);
+    if (this.esTiktok()) this.cargarLoQueFaltaDeTiktok();
+    else if (!this.esPagina()) void this.cargarResumen(false);
     else if (this.enResumenDePagina()) void this.cargarResumenPagina(false);
   }
 
@@ -719,6 +1090,7 @@ export class RedesPage implements OnInit {
     this.cargando.set(true);
     this.error.set(null);
     const paginas = this.cargarPaginas(actualizar);
+    const tiktok = this.cargarEstadoTiktok();
     const antes = this.elegida();
     const [estado, cuentas] = await Promise.allSettled([
       this.api.estado(actualizar),
@@ -727,13 +1099,19 @@ export class RedesPage implements OnInit {
     if (estado.status === 'fulfilled') this.estado.set(estado.value);
     if (cuentas.status === 'rejected') {
       this.error.set(avisoDeError(cuentas.reason));
+      // TikTok no depende de Meta: si estaba elegido, se abre igual.
+      const quiereTiktok = [leerEleccion(leer(CLAVE_CUENTA)), antes].some((e) => e?.red === 'tt');
+      if (quiereTiktok && tiktokVisible(await tiktok) && this.elegida() === antes) {
+        this.elegida.set(TIKTOK);
+        return this.cargarElegida(actualizar);
+      }
       this.cargando.set(false);
       return;
     }
     const lista = cuentas.value.cuentas;
     this.cuentas.set(lista);
     this.copiaDeCuentas.set({ copia: cuentas.value.copia, generadoEn: cuentas.value.generadoEn });
-    const elegida = await this.escoger(lista, cuentas.value.porDefecto, paginas);
+    const elegida = await this.escoger(lista, cuentas.value.porDefecto, paginas, tiktok);
     // Si la persona eligió otra mientras se leía, manda la suya (y su propia carga).
     if (this.elegida() !== antes) return;
     this.elegida.set(elegida);
@@ -744,20 +1122,38 @@ export class RedesPage implements OnInit {
     await this.cargarElegida(actualizar);
   }
 
-  /** La guardada en este navegador, la que estaba abierta, la de por defecto o la primera. */
+  /**
+   * La guardada en este navegador, la que estaba abierta, la de por defecto o la primera; sin cuentas
+   * ni páginas, TikTok si está.
+   */
   private async escoger(
     lista: CuentaInstagram[],
     porDefecto: string | undefined,
     paginas: Promise<PaginaFacebook[]>,
+    tiktok: Promise<EstadoTiktok | null>,
   ): Promise<Eleccion | null> {
     for (const c of [leerEleccion(leer(CLAVE_CUENTA)), this.elegida()]) {
       if (c?.red === 'ig' && lista.some((x) => x.igId === c.id)) return c;
       if (c?.red === 'fb' && (await paginas).some((p) => p.paginaId === c.id)) return c;
+      if (c?.red === 'tt' && tiktokVisible(await tiktok)) return TIKTOK;
     }
     const ig = [porDefecto, lista[0]?.igId].find((id) => !!id && lista.some((c) => c.igId === id));
     if (ig) return { red: 'ig', id: ig };
     const primera = (await paginas)[0];
-    return primera ? { red: 'fb', id: primera.paginaId } : null;
+    if (primera) return { red: 'fb', id: primera.paginaId };
+    return tiktokVisible(await tiktok) ? TIKTOK : null;
+  }
+
+  /** Nunca falla: si el estado de TikTok no se lee, TikTok no sale y lo demás sigue igual. */
+  private async cargarEstadoTiktok(): Promise<EstadoTiktok | null> {
+    try {
+      const e = await this.tiktokApi.estado();
+      this.estadoTiktok.set(e);
+      return e;
+    } catch {
+      this.estadoTiktok.set(null);
+      return null;
+    }
   }
 
   /** Nunca falla: si las páginas no se leen, se avisa y la lista queda vacía. */
@@ -780,6 +1176,7 @@ export class RedesPage implements OnInit {
    * publicaciones en Contenido; lo otro se pide al cambiar de pestaña.
    */
   private async cargarElegida(actualizar: boolean): Promise<void> {
+    if (this.esTiktok()) return this.cargarTiktok(actualizar);
     if (!this.esPagina()) return this.cargarResumen(actualizar);
     const pestana = this.pestana();
     if (pestana === 'resumen') return this.cargarResumenPagina(actualizar);
@@ -799,6 +1196,136 @@ export class RedesPage implements OnInit {
     } else if (pestana === 'contenido') {
       if (this.publicacionesPagina()?.paginaId !== e.id) void this.cargarPublicaciones(false);
     }
+  }
+
+  /**
+   * Lo de TikTok en la pestaña abierta: el resumen en Resumen y los vídeos en Contenido. Sin conexión
+   * no se pide nada (lo dice la pantalla de conectar); por reconectar, sí: llega la última foto.
+   */
+  private async cargarTiktok(actualizar: boolean): Promise<void> {
+    const pestana = this.pestana();
+    if (this.tiktokLee() && pestana === 'resumen') return this.cargarResumenTiktok(actualizar);
+    if (this.tiktokLee() && pestana === 'contenido') return this.cargarVideosTiktok(actualizar);
+    this.cargando.set(false);
+  }
+
+  /** Al abrir Resumen o Contenido, o al cambiar el periodo, pide lo que no está o es de otro periodo. */
+  private cargarLoQueFaltaDeTiktok(): void {
+    if (!this.esTiktok() || !this.tiktokLee()) return;
+    const pestana = this.pestana();
+    if (pestana === 'resumen' && this.resumenTiktok()?.periodo?.dias !== this.dias())
+      void this.cargarResumenTiktok(false);
+    else if (pestana === 'contenido' && this.videosTiktok()?.periodo?.dias !== this.dias())
+      void this.cargarVideosTiktok(false);
+  }
+
+  private cargarResumenTiktok(actualizar: boolean): Promise<void> {
+    return this.leerTiktok(
+      () => this.tiktokApi.resumen(this.dias(), actualizar),
+      (r) => this.resumenTiktok.set(r),
+    );
+  }
+
+  private cargarVideosTiktok(actualizar: boolean): Promise<void> {
+    return this.leerTiktok(
+      () => this.tiktokApi.videos(this.dias(), actualizar),
+      (v) => this.videosTiktok.set(v),
+    );
+  }
+
+  /**
+   * Una lectura de TikTok, con la misma regla que las demás: solo cuenta la última. Si el servidor
+   * dice que no hay conexión, hay que reconectar o falta la app, el estado cambió desde que se leyó:
+   * se vuelve a pedir y la pantalla de conectar lo explica, sin un error encima.
+   */
+  private async leerTiktok<T>(
+    pedir: () => Promise<T>,
+    poner: (v: T | null) => void,
+  ): Promise<void> {
+    const esta = ++this.peticion;
+    this.cargando.set(true);
+    this.error.set(null);
+    try {
+      const r = await pedir();
+      if (esta !== this.peticion) return;
+      this.fotoFalla.set(false);
+      poner(r);
+    } catch (e) {
+      if (esta !== this.peticion) return;
+      poner(null);
+      const aviso = avisoDeErrorTiktok(e);
+      if (
+        aviso.codigo === 'SIN_CONEXION' ||
+        aviso.codigo === 'RECONECTAR' ||
+        aviso.codigo === 'SIN_APP'
+      )
+        void this.cargarEstadoTiktok();
+      else this.error.set({ codigo: 'OTRO', texto: aviso.texto });
+    } finally {
+      if (esta === this.peticion) this.cargando.set(false);
+    }
+  }
+
+  /** Muestra la confirmación y deja el foco en «Cancelar», lo que no rompe nada. */
+  pedirDesconexion(): void {
+    this.confirmandoDesconexion.set(true);
+    this.enfocar('#tt-cancelar');
+  }
+
+  cancelarDesconexion(): void {
+    this.confirmandoDesconexion.set(false);
+    this.enfocar('#tt-desconectar');
+  }
+
+  /**
+   * Retira el permiso en TikTok y borra los guardados (FR-006). Las fotos se conservan. Después,
+   * TikTok queda «sin conectar» y la pantalla ofrece conectar otra vez.
+   */
+  async desconectarTiktok(): Promise<void> {
+    const staff = this.staff().trim();
+    if (!staff || this.desconectando()) return;
+    this.desconectando.set(true);
+    this.avisoTiktok.set(null);
+    try {
+      await this.tiktokApi.desconectar(staff);
+      this.confirmandoDesconexion.set(false);
+      this.vueltaTiktok.set(null);
+      this.resumenTiktok.set(null);
+      this.videosTiktok.set(null);
+      this.avisoTiktok.set({
+        tono: 'ok',
+        texto:
+          'TikTok quedó desconectado: el CRM ya no puede leer la cuenta. Las fotos guardadas se conservan.',
+      });
+      await this.cargarEstadoTiktok();
+    } catch (e) {
+      this.avisoTiktok.set({
+        tono: 'mal',
+        texto: `No se pudo desconectar TikTok. ${avisoDeErrorTiktok(e).texto}`,
+      });
+    } finally {
+      this.desconectando.set(false);
+    }
+  }
+
+  /** Antes de que venza: vuelve a pasar por TikTok sin desconectar (misma cuenta, misma fila). */
+  async reconectarAhora(): Promise<void> {
+    const staff = this.staff().trim();
+    if (!staff || this.reconectando()) return;
+    this.reconectando.set(true);
+    this.avisoTiktok.set(null);
+    try {
+      this.irA(await this.tiktokApi.iniciarConexion(staff));
+    } catch (e) {
+      this.avisoTiktok.set({ tono: 'mal', texto: avisoDeErrorTiktok(e).texto });
+      this.reconectando.set(false);
+    }
+  }
+
+  private enfocar(selector: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
   }
 
   private async cargarResumen(actualizar: boolean): Promise<void> {

@@ -58,7 +58,9 @@ public class IntakeController {
         // Importación (una hoja de cálculo, gente que atiende otro número): queda registrada sin
         // entrada todavía, así que la agenda no le programa el QR. Si escribe al bot y la pide,
         // se le emite en ese momento; en la puerta, el check-in manual la emite si falta.
-        List<TicketEmitidoDto> emitidos = esImportacion(peticion) ? List.of() : emitir(resultado);
+        // Evento de pago (specs/009): la entrada la emite el webhook de Hotmart cuando el pago se aprueba.
+        List<TicketEmitidoDto> emitidos = esImportacion(peticion) || Boolean.TRUE.equals(peticion.requierePago())
+                ? List.of() : emitir(resultado);
         avisarPorCorreo(peticion, emitidos);
         IntakeResponse cuerpo = new IntakeResponse(resultado.asistenteId(), resultado.estado(),
                 resultado.diasInscritos(), emitidos);

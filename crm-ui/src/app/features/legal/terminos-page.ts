@@ -11,6 +11,7 @@ import { LegalShell } from './legal-shell';
   template: `
     <app-legal-shell
       titulo="Términos del servicio"
+      actualizado="13 de octubre de 2026"
       entradilla="Las reglas de tu entrada, del control de acceso y del seguimiento por WhatsApp."
     >
       <h2>Qué es esto</h2>
@@ -106,6 +107,26 @@ import { LegalShell } from './legal-shell';
           Nuestras sesiones son de formación y desarrollo personal. El contenido es informativo y
           no garantiza ningún resultado concreto.
         </li>
+      </ul>
+
+      <h2 id="tiktok">La conexión con TikTok</h2>
+      <p>
+        El CRM interno del equipo puede conectarse a la cuenta de TikTok del propio centro con el
+        inicio de sesión de TikTok. Es una herramienta de uso interno: solo la usa el equipo de
+        RENASER, solo con la cuenta del centro y solo para <strong>leer</strong> su perfil, sus
+        cifras y sus vídeos públicos.
+      </p>
+      <ul>
+        <li>No publica, no edita ni borra nada en TikTok, y no envía mensajes.</li>
+        <li>
+          La conexión se puede retirar en cualquier momento: con «Desconectar» en el CRM o desde los
+          ajustes de la cuenta en TikTok.
+        </li>
+        <li>
+          Qué se lee, qué se guarda y cómo se borra está en la
+          <a href="/privacidad#tiktok">política de privacidad</a>.
+        </li>
+        <li>El uso de TikTok se rige además por los términos de TikTok.</li>
       </ul>
 
       <h2>Cambios y ley aplicable</h2>

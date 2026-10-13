@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { diaLima, fechaHoraLima, fechaLima, variacionEnPuntos, variacionRelativa } from './formato';
+import {
+  diaLima,
+  fechaDeDia,
+  fechaHoraLima,
+  fechaLima,
+  variacionEnPuntos,
+  variacionRelativa,
+} from './formato';
 
 /** Fechas en Lima y variaciones de Redes sociales (specs/006, T005). */
 describe('formato de Redes sociales', () => {
@@ -22,6 +29,12 @@ describe('formato de Redes sociales', () => {
       expect(fechaHoraLima(undefined)).toBe('—');
       expect(fechaLima('no es una fecha')).toBe('—');
       expect(diaLima(null)).toBeNull();
+    });
+
+    it('un día sin hora (los de TikTok) se escribe tal cual, sin moverlo a la víspera (specs/007)', () => {
+      expect(fechaDeDia('2026-10-13')).toBe('13/10/2026');
+      expect(fechaDeDia('2026-10-13T00:00:00Z')).toBe('—');
+      expect(fechaDeDia(undefined)).toBe('—');
     });
   });
 

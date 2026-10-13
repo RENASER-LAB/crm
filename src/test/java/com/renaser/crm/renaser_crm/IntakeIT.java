@@ -164,6 +164,28 @@ class IntakeIT extends PruebaDeIntegracion {
         assertThat(publicados.stream(TicketEmitido.class)).hasSize(1);
     }
 
+    /**
+     * Contrato (specs/009): {@code requierePago} es opcional. En true, el registro queda hecho y con su
+     * confirmación, pero sin entrada: la emite el webhook de Hotmart cuando el pago se aprueba.
+     */
+    @Test
+    void unEventoDePagoRegistraSinEntradaHastaQueSePague() throws Exception {
+        Evento evento = crearEvento("congreso", 15, 4);
+        crearDiaFuturo(evento);
+
+        mvc.perform(post("/api/intake").contentType(MediaType.APPLICATION_JSON)
+                        .content(cuerpo("congreso", TELEFONO, true).replace("\"origen\"", "\"requierePago\":true,\"origen\"")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estado").value("REGISTRADO"))
+                .andExpect(jsonPath("$.diasInscritos.length()").value(1))
+                .andExpect(jsonPath("$.tickets.length()").value(0));
+
+        assertThat(publicados.stream(AsistenteRegistrado.class)).singleElement()
+                .extracting(AsistenteRegistrado::enElChat).isEqualTo(false);
+        assertThat(publicados.stream(TicketEmitido.class)).isEmpty();
+        assertThat(consentimientos.findAll()).hasSize(1);
+    }
+
     private String cuerpo(String slug, String telefono, boolean aceptado) {
         return """
                 {"eventoSlug":"%s","nombre":"Ana Quispe","telefono":"%s",
