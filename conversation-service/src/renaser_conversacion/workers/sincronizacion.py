@@ -6,6 +6,7 @@ import random
 from pydantic import ValidationError
 
 from renaser_conversacion.agentes.validadores import validar
+from renaser_conversacion.dominio import captacion
 from renaser_conversacion.dominio.campanas import sin_codigo
 from renaser_conversacion.dominio.contratos import CapturaCRM, ResultadoAplicacion, SobreIntegracion
 from renaser_conversacion.dominio.modelos import DatoCaptado, ErrorDominio, Propuesta, digest
@@ -94,11 +95,17 @@ class Sincronizacion:
                 evidencia=captura.evidencia,
                 confianza=captura.confianza,
             )
-            aceptada = validar(
-                Propuesta(respuesta="Verificación", datos=[dato]),
-                {"entradas": [{"texto": sin_codigo(row["texto"])}], "publicaciones": []},
-            )
-            if aceptada.datos != [dato]:
+            if row["productor"] == captacion.MODELO:
+                # La captación pregunta y la persona contesta suelto («Ana Torres», «Arequipa»): el
+                # validador de propuestas del modelo pide «me llamo …» y lo rechazaría siempre.
+                acreditada = captacion.dato_acreditable(dato.campo, dato.valor, sin_codigo(row["texto"]))
+            else:
+                aceptada = validar(
+                    Propuesta(respuesta="Verificación", datos=[dato]),
+                    {"entradas": [{"texto": sin_codigo(row["texto"])}], "publicaciones": []},
+                )
+                acreditada = aceptada.datos == [dato]
+            if not acreditada:
                 raise ErrorDominio("observacion_ambigua", "La observación requiere revisión humana", 422)
         return sobre
 

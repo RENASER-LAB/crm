@@ -104,7 +104,8 @@ class Cola:
                 oid = nuevo_id()
                 inserted = conn.execute(
                     """INSERT INTO observacion(id,ambito,conversacion_id,mensaje_id,sujeto,
-                    campo,valor,evidencia,confianza) VALUES(%s,%s,%s,%s,'interlocutor',%s,%s,%s,%s)
+                    campo,valor,evidencia,confianza,productor)
+                    VALUES(%s,%s,%s,%s,'interlocutor',%s,%s,%s,%s,%s)
                     ON CONFLICT(mensaje_id,campo) DO NOTHING RETURNING id""",
                     (
                         oid,
@@ -115,6 +116,7 @@ class Cola:
                         dato.valor,
                         dato.evidencia,
                         dato.confianza,
+                        modelo,
                     ),
                 ).fetchone()
                 if inserted:

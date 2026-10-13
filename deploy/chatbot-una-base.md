@@ -112,14 +112,20 @@ docker compose exec conversation-worker /app/.venv/bin/python tools/presupuesto.
 
 Referencia del ensayo: ~2 s y ~0,006 USD por respuesta (tarifa estimada 0,002 USD/1k tokens).
 
-## Lo que falta antes de NUEVO con personas reales
+## Captación al CRM
 
-- **Datos de captación al CRM:** lo que capta el flujo de redes (red, nombre, ciudad) queda en
-  `INTERVENCION / observacion_ambigua` en la cola del bot y no llega al CRM; el bot de Spring sí
-  lo deja como interesado con su etiqueta.
-- **Solo números del equipo:** no existe una lista de interlocutores autorizados que el ruteo
-  respete por persona; sin ella, NUEVO alcanza a cualquiera que escriba al número.
+Lo que capta el flujo de redes llega a la ficha como con el bot de Spring: la red deja un
+interesado REDES con su etiqueta (`instagram`, `facebook`, `tiktok`), el nombre va a ese interesado y
+la ciudad queda como etiqueta y nota «bot (redes)». A un asistente no se le crea interesado, y
+repetir el mismo dato no duplica notas. Necesita `crm:capture` en la credencial del CRM.
+
+## Antes de NUEVO
+
+- **NUEVO contesta a cualquiera que escriba** (decisión de Ricardo del 2026-10-13: sin lista de
+  números del equipo).
 - **Meta 131042** (método de pago): sin él fallan las plantillas (agenda, QR) en cualquier fase.
+- **El CRM de producción tiene que venir de esta rama** (endpoints de integración y V24–V29): hoy
+  despliega `main`.
 
 ## Prueba local
 

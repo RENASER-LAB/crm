@@ -2,6 +2,8 @@ package com.renaser.crm.renaser_crm.conversationclient;
 
 import com.renaser.crm.renaser_crm.consent.SupresionGlobalRepository;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
+import com.renaser.crm.renaser_crm.shared.ports.CaptacionRedesSink;
+import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
@@ -30,7 +32,9 @@ import tools.jackson.databind.node.ObjectNode;
  *   <li>Una observación más antigua que el valor vigente no lo cambia (RECHAZADO).</li>
  *   <li>Un dato ambiguo, de un tercero o sin respaldo en la evidencia no se aplica.</li>
  * </ul>
- * La ficha (asistente, interesado) y la temperatura del interés no se tocan desde aquí.
+ * Lo aplicado llega a la ficha como con la captación del bot de Spring ({@code CaptacionRedes}):
+ * la red (Facebook, Instagram o TikTok) deja un interesado REDES con su etiqueta, el nombre va a ese
+ * interesado y la ciudad queda como etiqueta. Al asistente no se le toca la ficha.
  */
 @Service
 public class ObservacionesConversacion {
@@ -50,11 +54,24 @@ public class ObservacionesConversacion {
     private final SupresionGlobalRepository supresiones;
     private final AuditoriaService auditoria;
     private final Clock reloj;
+    private final InteresadosSink interesados;
+    private final CaptacionRedesSink captados;
+
+    /** La red tal como la nombra la captación («insta», «fb», «tik tok»…), o null si no es una red. */
+    static String red(String valor) {
+        String v = valor.toLowerCase(Locale.ROOT).replace(" ", "");
+        if (v.startsWith("insta") || v.startsWith("intagram")) return "instagram";
+        if (v.startsWith("face") || v.equals("fb")) return "facebook";
+        if (v.startsWith("tiktok") || v.startsWith("tiktoc")) return "tiktok";
+        return null;
+    }
 
     public ObservacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
-            SupresionGlobalRepository supresiones, AuditoriaService auditoria, Clock reloj) {
+            SupresionGlobalRepository supresiones, AuditoriaService auditoria, Clock reloj,
+            InteresadosSink interesados, CaptacionRedesSink captados) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion;
         this.supresiones = supresiones; this.auditoria = auditoria; this.reloj = reloj;
+        this.interesados = interesados; this.captados = captados;
     }
 
     /** Dato vigente de un campo. */
@@ -116,6 +133,8 @@ public class ObservacionesConversacion {
             resultado(r, "INTERVENCION", vigente, "confianza_insuficiente");
         } else {
             decidir(p, telefono, campo, valor, observadoEn, base, evento, vigente, r);
+            // Solo si el dato cambió: repetir lo mismo («sin_cambios») no duplica notas ni etiquetas.
+            if ("APLICADO".equals(r.path("estado").asString()) && !r.hasNonNull("reason")) aLaFicha(telefono, campo, valor);
         }
 
         Instant ahora = reloj.instant();
@@ -205,6 +224,34 @@ public class ObservacionesConversacion {
                 .query((rs, i) -> new Dato(rs.getString("valor"), rs.getString("origen"),
                         com.renaser.crm.renaser_crm.shared.JdbcFechas.instante(rs, "vigente_desde"), rs.getLong("revision")))
                 .optional();
+    }
+
+    /**
+     * La ficha que ve el equipo, como la deja la captación de Spring. Solo para quien no es asistente:
+     * a un inscrito no se le crea un interesado. Un nombre sin red conocida entra como CONSULTA
+     * (alguien que escribió), igual que el menú con un número desconocido.
+     */
+    void aLaFicha(String telefono, String campo, String valor) {
+        long asistente = jdbc.sql("select count(*) from crm.asistente where telefono_normalizado = ?")
+                .params(telefono).query(Long.class).single();
+        if (asistente > 0) return;
+        String red = red(valor);
+        if (campo.equals("interes") && red != null) {
+            captados.red(telefono, red);
+            interesados.registrar(telefono, null, InteresadosSink.ORIGEN_REDES, InteresadosSink.Temperatura.TIBIO);
+            return;
+        }
+        boolean desdeRedes = jdbc.sql("""
+                select count(*) from crm.conversacion_dato_contacto
+                where telefono_normalizado = ? and campo = 'interes' and (lower(valor) like 'insta%' or lower(valor) like 'face%' or lower(valor) = 'fb' or lower(replace(valor, ' ', '')) like 'tiktok%')
+                """).params(telefono).query(Long.class).single() > 0;
+        String origen = desdeRedes ? InteresadosSink.ORIGEN_REDES : InteresadosSink.ORIGEN_CONSULTA;
+        if (campo.equals("nombre")) {
+            interesados.registrar(telefono, null, origen, InteresadosSink.Temperatura.TIBIO, valor);
+        } else if (campo.equals("ciudad")) {
+            // Como en Spring: la ciudad es etiqueta y nota; no crea ni cambia el interesado.
+            captados.ciudad(telefono, valor);
+        }
     }
 
     @Transactional(readOnly = true)
