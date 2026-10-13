@@ -167,6 +167,44 @@ describe('FotoFlyer', () => {
     ).toBe('true');
   });
 
+  it('el foco no se pierde: el encuadre pulsado sigue enfocable mientras guarda, y tras subir vuelve al campo de archivo (T035)', async () => {
+    f.componentInstance.foto.set(FOTO);
+    f.detectChanges();
+    await servirFoto();
+    const izquierda = () =>
+      [...el().querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Izquierda')!;
+    izquierda().focus();
+    izquierda().click();
+    f.detectChanges();
+    expect(izquierda().getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(izquierda());
+    http
+      .expectOne({ method: 'PUT', url: `${BASE}/foto/foco` })
+      .flush({ campanaId: 'c1', foto: { ...FOTO, foco: 'IZQUIERDA' } });
+    await asentar();
+    expect(izquierda().getAttribute('aria-disabled')).toBeNull();
+    expect(document.activeElement).toBe(izquierda());
+
+    // El campo de archivo, invisible, se ve enfocado en su zona; tras subir, el foco vuelve a él.
+    const campo = el().querySelector<HTMLInputElement>('input[type="file"]')!;
+    campo.focus();
+    const subida = hijo()['subir'](new File(['png'], 'retrato.png', { type: 'image/png' }));
+    // El navegador saca el foco del campo que se desactiva; jsdom no: se hace a mano.
+    campo.blur();
+    f.detectChanges();
+    expect(campo.disabled).toBe(true);
+    expect(document.activeElement).toBe(document.body);
+    http
+      .expectOne({ method: 'PUT', url: `${BASE}/foto` })
+      .flush({ campanaId: 'c1', foto: { tipo: 'image/png', foco: 'CENTRO', bytes: 3 } });
+    await new Promise((r) => setTimeout(r));
+    http.expectOne(`${BASE}/foto`).flush(new Blob(['png'], { type: 'image/png' }));
+    await subida;
+    await asentar();
+    expect(campo.disabled).toBe(false);
+    expect(document.activeElement).toBe(campo);
+  });
+
   it('con la campaña archivada se ve la foto, pero no se sube ni se encuadra', async () => {
     f.componentInstance.foto.set(FOTO);
     f.componentInstance.archivada.set(true);

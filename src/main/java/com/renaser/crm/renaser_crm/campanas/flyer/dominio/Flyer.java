@@ -18,7 +18,7 @@ import java.util.UUID;
  * El flyer de una campaña (specs/003, data-model.md): uno por campaña, con lo que no cambia de
  * versión a versión. La foto, el fondo, los días anunciados, el ponente y la última descarga. Desde
  * V22, también el rol de quien da la sesión, los cupos y la modalidad, que pinta el diseño dorado
- * (FR-039).
+ * (FR-039). Desde V25, la imagen que usa: la foto subida o la imagen con IA (specs/005, FR-130).
  *
  * <p>Las reglas que también guarda V21 como {@code CHECK} se comprueban aquí antes, para que el
  * error diga qué falla en vez de llegar como una violación de la base. Lo que depende de otras
@@ -35,6 +35,9 @@ public class Flyer extends EntidadBase {
 
     /** Cómo es el evento, para la tarjeta del diseño dorado (FR-039). */
     public enum Modalidad { PRESENCIAL, VIRTUAL }
+
+    /** La imagen que usa el flyer (specs/005, FR-130): la foto subida o el fondo con IA. */
+    public enum Imagen { FOTO, FONDO }
 
     public static final int PONENTE_MAX = 60;
     public static final int ROL_MAX = 60;
@@ -80,6 +83,10 @@ public class Flyer extends EntidadBase {
 
     @Column(name = "fondo_escena")
     private String fondoEscena;
+
+    /** {@code null}: la regla de antes, la foto si la hay y si no el fondo (FR-130). */
+    @Enumerated(EnumType.STRING)
+    private Imagen imagen;
 
     @Column(name = "ultima_descarga_huella")
     private String ultimaDescargaHuella;
@@ -153,7 +160,10 @@ public class Flyer extends EntidadBase {
         tocar(ahora);
     }
 
-    /** El tipo ya viene decidido por los primeros bytes (FotoFlyer); aquí solo se comprueba que sea uno de los tres. */
+    /**
+     * El tipo ya viene decidido por los primeros bytes (FotoFlyer); aquí solo se comprueba que sea uno de los tres.
+     * Una foto nueva pasa a ser la imagen del flyer (FR-130).
+     */
     public void ponerFoto(String clave, String tipo, int bytes, Instant ahora) {
         if (clave == null || clave.isBlank()) {
             throw new IllegalArgumentException("La foto necesita su clave en el almacén");
@@ -167,6 +177,7 @@ public class Flyer extends EntidadBase {
         this.fotoClave = clave;
         this.fotoTipo = tipo;
         this.fotoBytes = bytes;
+        this.imagen = Imagen.FOTO;
         tocar(ahora);
     }
 
@@ -175,6 +186,7 @@ public class Flyer extends EntidadBase {
         tocar(ahora);
     }
 
+    /** Un fondo nuevo pasa a ser la imagen del flyer, aunque haya foto (FR-130). */
     public void ponerFondo(String clave, String escena, Instant ahora) {
         if (clave == null || clave.isBlank()) {
             throw new IllegalArgumentException("El fondo necesita su clave en el almacén");
@@ -185,13 +197,46 @@ public class Flyer extends EntidadBase {
         }
         this.fondoClave = clave;
         this.fondoEscena = limpia.isEmpty() ? null : limpia;
+        this.imagen = Imagen.FONDO;
         tocar(ahora);
     }
 
+    /** Si el fondo era el elegido, la elección vuelve a nula: la regla de antes, que usa la foto si la hay. */
     public void quitarFondo(Instant ahora) {
         this.fondoClave = null;
         this.fondoEscena = null;
+        if (imagen == Imagen.FONDO) {
+            this.imagen = null;
+        }
         tocar(ahora);
+    }
+
+    /**
+     * Elegir la imagen que usa el flyer (FR-130). Las dos se conservan: elegir una no quita la otra.
+     *
+     * @throws IllegalStateException si se elige la foto sin foto o el fondo sin fondo
+     */
+    public void elegirImagen(Imagen elegida, Instant ahora) {
+        Objects.requireNonNull(elegida, "imagen");
+        if (elegida == Imagen.FOTO && !tieneFoto()) {
+            throw new IllegalStateException("El flyer no tiene foto subida");
+        }
+        if (elegida == Imagen.FONDO && !tieneFondo()) {
+            throw new IllegalStateException("El flyer no tiene imagen con IA");
+        }
+        this.imagen = elegida;
+        tocar(ahora);
+    }
+
+    /**
+     * La imagen que usa el flyer de verdad: la elegida si existe; si no, la regla de antes (la foto si
+     * la hay, si no el fondo); {@code null} si no hay ninguna.
+     */
+    public Imagen imagenEfectiva() {
+        if (imagen == Imagen.FOTO && tieneFoto() || imagen == Imagen.FONDO && tieneFondo()) {
+            return imagen;
+        }
+        return tieneFoto() ? Imagen.FOTO : tieneFondo() ? Imagen.FONDO : null;
     }
 
     /** La huella de los datos de la campaña en este momento: si cambian después, se avisa (R11). */
@@ -227,6 +272,8 @@ public class Flyer extends EntidadBase {
     public Foco getFotoFoco() { return fotoFoco; }
     public String getFondoClave() { return fondoClave; }
     public String getFondoEscena() { return fondoEscena; }
+    /** La elegida, {@code null} sin elección; la que se usa, {@link #imagenEfectiva()}. */
+    public Imagen getImagen() { return imagen; }
     public String getUltimaDescargaHuella() { return ultimaDescargaHuella; }
     public Instant getUltimaDescargaEn() { return ultimaDescargaEn; }
     public Instant getCreadoEn() { return creadoEn; }

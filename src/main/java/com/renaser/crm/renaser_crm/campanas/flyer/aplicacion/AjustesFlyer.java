@@ -38,6 +38,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p><b>Ponente.</b> Hasta 60 caracteres; en blanco se quita. Se pinta en la imagen, así que no
  * puede llevar teléfonos, enlaces, correos, @usuarios ni QR: sería una forma de saltarse FR-029.
  *
+ * <p><b>Imagen.</b> La que usa el flyer, la foto subida o la imagen con IA (specs/005, FR-130). Las dos
+ * se conservan; subir una foto o generar un fondo ya la elige sola ({@link FotoFlyer}, {@link FondoFlyer}).
+ *
  * <p>Repetir el mismo cambio no hace nada ni deja otro rastro (FR-033).
  */
 @Service
@@ -167,6 +170,43 @@ public class AjustesFlyer {
         auditoria.registrar(GeneracionFlyer.ACTOR, Acciones.FLYER_DETALLES, "FLYER", campanaId, null,
                 detalle.isEmpty() ? "quitados" : detalle);
         return flyer;
+    }
+
+    /**
+     * Elegir la imagen que usa el flyer (FR-130). Elegir la que ya usa no cambia nada ni deja otro rastro.
+     *
+     * @param actor el nombre de Ajustes; en blanco, «consola»
+     * @throws DatoNoProcesableException     422 sin imagen, si se elige la foto sin foto o la imagen con IA
+     *                                       sin ella, o si el actor pasa de 60 caracteres
+     * @throws OperacionNoPermitidaException 409 si la campaña está archivada
+     */
+    @Transactional
+    public Flyer elegirImagen(UUID campanaId, Flyer.Imagen imagen, String actor) {
+        if (imagen == null) {
+            throw new DatoNoProcesableException("Falta la imagen: FOTO o FONDO");
+        }
+        String firma = CorreccionFlyer.firma(actor);
+        editable(campanaId);
+        Instant ahora = reloj.instant();
+        Flyer flyer = flyers.findById(campanaId).orElseGet(() -> new Flyer(campanaId, ahora));
+        if (imagen == Flyer.Imagen.FOTO && !flyer.tieneFoto()) {
+            throw new DatoNoProcesableException("El flyer no tiene foto subida: súbela primero");
+        }
+        if (imagen == Flyer.Imagen.FONDO && !flyer.tieneFondo()) {
+            throw new DatoNoProcesableException("El flyer no tiene imagen con IA: genérala primero");
+        }
+        if (flyer.getImagen() == imagen) {
+            return flyer;
+        }
+        flyer.elegirImagen(imagen, ahora);
+        flyers.save(flyer);
+        auditoria.registrar(firma, Acciones.FLYER_IMAGEN, "FLYER", campanaId, null, nombre(imagen));
+        return flyer;
+    }
+
+    /** Cómo se llama cada imagen en la pantalla y en la auditoría. */
+    static String nombre(Flyer.Imagen imagen) {
+        return imagen == Flyer.Imagen.FOTO ? "Foto subida" : "Imagen con IA";
     }
 
     /** Revisa cada versión contra los días nuevos y devuelve el resumen para la auditoría. */

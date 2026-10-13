@@ -10,9 +10,11 @@ import com.renaser.crm.renaser_crm.campanas.dominio.Hallazgo;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ConsultaFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescargasFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescargasFlyer.Formato;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.MaquetacionesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MaquetacionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyerRepository;
 import com.renaser.crm.renaser_crm.shared.FormatoParaPersonas;
@@ -27,8 +29,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.ObjectMapper;
 
-/** Registrar una descarga del flyer (specs/003, T033). */
+/** Registrar una descarga del flyer (specs/003, T033; la marca de la maquetación, specs/005, T019). */
 class DescargasFlyerIT extends PruebaDeIntegracion {
 
     private static final String SIN_FECHAS = """
@@ -49,6 +52,12 @@ class DescargasFlyerIT extends PruebaDeIntegracion {
 
     @Autowired
     private HallazgoFlyerRepository hallazgos;
+
+    @Autowired
+    private MaquetacionesFlyer maquetaciones;
+
+    @Autowired
+    private ObjectMapper json;
 
     private Evento evento;
     private DiaEvento dia;
@@ -191,5 +200,79 @@ class DescargasFlyerIT extends PruebaDeIntegracion {
         assertThat(auditoria(v1)).isEqualTo("v1 · VERTICAL");
         // La segunda no guardó la huella nueva: sigue avisando de que los datos cambiaron.
         assertThat(consulta.de(campana).datosCambiados()).isTrue();
+    }
+
+    // ---- specs/005, T019: «cambió después de descargar», por versión y formato (FR-123, R5)
+
+    private String fila(VersionFlyer v, MaquetacionFlyer.Formato formato) {
+        return jdbc.sql("""
+                select revision || ' ' || bloques || ' ' || coalesce(cast(descargada_revision as varchar), '-')
+                    || ' ' || case when descargada_en is null then 'sin-descarga' else 'descargada' end
+                from crm.flyer_maquetacion where version_id = ? and formato = ?""")
+                .params(v.getId(), formato.name()).query(String.class).optional().orElse("sin fila");
+    }
+
+    private void maquetar(VersionFlyer v, MaquetacionFlyer.Formato formato, int revision, String bloques) {
+        maquetaciones.guardar(campana, v.getId(), formato, UUID.randomUUID(), revision, json.readTree(bloques), null, "Andy");
+    }
+
+    @Test
+    @DisplayName("la descarga crea la fila de la maquetación si falta (revisión 0, sin ajustes) y la marca; un guardado después la avisa")
+    void marcaLaMaquetacion() {
+        VersionFlyer v1 = version(1, SIN_FECHAS);
+
+        descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.HISTORIA);
+
+        assertThat(fila(v1, MaquetacionFlyer.Formato.HISTORIA)).isEqualTo("0 {} 0 descargada");
+        assertThat(fila(v1, MaquetacionFlyer.Formato.VERTICAL)).isEqualTo("sin fila");
+        assertThat(consulta.de(campana).versiones().getFirst().maquetacionCambiada()).isEmpty();
+
+        maquetar(v1, MaquetacionFlyer.Formato.HISTORIA, 0, "{\"titular\":{\"x\":120}}");
+
+        assertThat(consulta.de(campana).versiones().getFirst().maquetacionCambiada())
+                .containsExactly(MaquetacionFlyer.Formato.HISTORIA);
+        assertThat(consulta.version(campana, v1.getId()).maquetacionCambiada())
+                .containsExactly(MaquetacionFlyer.Formato.HISTORIA);
+
+        // Descargar otra vez la pone al día, sin subir la revisión.
+        descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.HISTORIA);
+        assertThat(fila(v1, MaquetacionFlyer.Formato.HISTORIA)).isEqualTo("1 {\"titular\":{\"x\":120}} 1 descargada");
+        assertThat(consulta.version(campana, v1.getId()).maquetacionCambiada()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("una fila guardada antes de descargar no avisa; cada formato se marca por su lado")
+    void marcaPorFormato() {
+        VersionFlyer v1 = version(1, SIN_FECHAS);
+        maquetar(v1, MaquetacionFlyer.Formato.VERTICAL, 0, "{\"boton\":{\"x\":10}}");
+        maquetar(v1, MaquetacionFlyer.Formato.CUADRADO, 0, "{\"boton\":{\"x\":20}}");
+        // Guardada pero nunca descargada: no es «cambió después de descargar».
+        assertThat(consulta.version(campana, v1.getId()).maquetacionCambiada()).isEmpty();
+
+        descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.VERTICAL);
+        maquetar(v1, MaquetacionFlyer.Formato.VERTICAL, 1, "{\"boton\":{\"x\":11}}");
+        maquetar(v1, MaquetacionFlyer.Formato.CUADRADO, 1, "{\"boton\":{\"x\":21}}");
+
+        assertThat(fila(v1, MaquetacionFlyer.Formato.CUADRADO)).isEqualTo("2 {\"boton\":{\"x\":21}} - sin-descarga");
+        assertThat(consulta.version(campana, v1.getId()).maquetacionCambiada())
+                .containsExactly(MaquetacionFlyer.Formato.VERTICAL);
+    }
+
+    @Test
+    @DisplayName("una descarga rechazada (409) o repetida no marca la maquetación")
+    void rechazadaNoMarca() {
+        VersionFlyer v1 = version(1, SIN_FECHAS);
+        hallazgos.save(new HallazgoFlyer(Uuid7.nuevo(reloj), v1.getId(), Hallazgo.Tipo.CONTACTO_EN_IMAGEN,
+                Hallazgo.Severidad.BLOQUEANTE, Hallazgo.Origen.IA, "pie", "987 654 321", null));
+        assertThatThrownBy(() -> descargas.registrar(campana, UUID.randomUUID(), v1.getId(), Formato.CUADRADO))
+                .isInstanceOf(OperacionNoPermitidaException.class);
+        assertThat(fila(v1, MaquetacionFlyer.Formato.CUADRADO)).isEqualTo("sin fila");
+
+        VersionFlyer v2 = version(2, SIN_FECHAS);
+        UUID peticion = UUID.randomUUID();
+        descargas.registrar(campana, peticion, v2.getId(), Formato.CUADRADO);
+        maquetar(v2, MaquetacionFlyer.Formato.CUADRADO, 0, "{\"boton\":{\"x\":20}}");
+        descargas.registrar(campana, peticion, v2.getId(), Formato.CUADRADO);
+        assertThat(fila(v2, MaquetacionFlyer.Formato.CUADRADO)).isEqualTo("1 {\"boton\":{\"x\":20}} 0 descargada");
     }
 }

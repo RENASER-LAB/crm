@@ -16,10 +16,13 @@
  * entre los bloques, como en el ejemplo.
  */
 
+import { Maquetador, unirCajas, type Caja } from './maquetacion';
 import { PALETAS } from './paleta';
 import type { ContenidoFlyer, MarcaFlyer } from './plantilla';
 import {
   botonRelleno,
+  cajaDeRaya,
+  cajaDeTexto,
   cuposLegible,
   datosDelEvento,
   EM,
@@ -27,6 +30,7 @@ import {
   equilibrar,
   FORMATOS,
   lineasDeDatos,
+  medidasBoton,
   mitadesDelPrograma,
   modalidadLegible,
   PLAYFAIR,
@@ -64,6 +68,7 @@ export function armarClaro(
   foto: string | null,
   foco: FocoFoto,
   formato: FormatoFlyer,
+  m: Maquetador = new Maquetador(),
 ): string {
   const L = FORMATOS[formato];
   const ALTO = L.alto;
@@ -71,16 +76,39 @@ export function armarClaro(
   const ancho = anchoDelTexto(conFoto);
   const datos = datosDelEvento(c.datos);
   const yBoton = ALTO + L.yBoton;
+  /* El fondo de la maquetación (specs/005) cambia el fondo y el velo. */
+  const FONDO = m.fondo(P.fondo);
+
+  /* La foto a sangre con un velo claro a la izquierda, para que el texto lea, como en el ejemplo.
+     Con maquetación, el marco de la foto puede cambiar; el recorte la sigue (specs/005). */
+  const marco = m.marcoFoto({ x: 0, y: 0, ancho: A, alto: ALTO });
+  const bloqueFoto = conFoto
+    ? `${m.bloque(
+        'foto',
+        `<image href="${foto}" x="${marco.x}" y="${marco.y}" width="${marco.ancho}" height="${marco.alto}" preserveAspectRatio="${encuadre(foco)} slice" clip-path="url(#claro-lienzo)"/>`,
+        { x: 0, y: 0, ancho: A, alto: ALTO },
+      )}
+  <rect width="${A}" height="${ALTO}" fill="url(#claro-velo)"/>`
+    : '';
 
   // Unos píxeles más abajo que en el editorial: la marca es más grande y en historia tocaría la franja.
   const yMarca = L.yMarcaArriba + 8;
-  const cabecera =
-    texto(M, yMarca, (marca.firma?.trim() || marca.nombre).toUpperCase(), {
-      familia: SERIF,
+  const estMarca = m.estilo('marca', [P.acento, P.acento]);
+  const firma = (marca.firma?.trim() || marca.nombre).toUpperCase();
+  const cabecera = m.bloque(
+    'marca',
+    texto(M, yMarca, firma, {
+      familia: estMarca.familia(SERIF),
       talla: 32,
-      color: P.acento,
+      color: estMarca.colores[0],
       espaciado: 10,
-    }) + raya(M, yMarca + 26, M + 96, yMarca + 26, P.acento, 2);
+    }) + raya(M, yMarca + 26, M + 96, yMarca + 26, estMarca.colores[1], 2),
+    unirCajas([
+      cajaDeTexto(M, yMarca, firma, { talla: 32, em: EM.serifMayus, espaciado: 10 }),
+      cajaDeRaya(M, yMarca + 26, M + 96, yMarca + 26, 2),
+    ]),
+    { talla: 32 },
+  );
 
   /* Abajo, de abajo arriba: el botón y, encima, las líneas de datos. */
   const caben = porLinea(ancho, 19, EM.sansMayus, 3.2);
@@ -96,15 +124,18 @@ export function armarClaro(
   ];
   let yDato = yBoton - 42 - 44 - (lineasDatos.length - 1) * 34;
   const finFlujo = yDato - 19 - 44;
-  const bloqueDatos = lineasDatos
+  const estDatos = m.estilo('datos', [P.acento]);
+  const cajasDatos: Caja[] = [];
+  const partesDatos = lineasDatos
     .map((l) => {
       const t = texto(M, yDato, l, {
-        familia: SANS,
+        familia: estDatos.familia(SANS),
         talla: 19,
-        color: P.acento,
+        color: estDatos.colores[0],
         peso: 600,
         espaciado: 3.2,
       });
+      cajasDatos.push(cajaDeTexto(M, yDato, l, { talla: 19, em: EM.sansMayus, espaciado: 3.2 }));
       yDato += 34;
       return t;
     })
@@ -113,9 +144,22 @@ export function armarClaro(
   const programa = programaClaro(marca.programa, conFoto);
   const primerPunto = (c.puntos ?? [])[0];
 
+  /* Los bloques del flujo por lo que pintan (specs/005): arriba va la pregunta o, si no hay, la
+     bajada; bajo el programa, la bajada o, si ya salió arriba, el primer punto. */
+  const arriba = c.pregunta?.trim() || c.bajada;
+  const bajadaArriba = !c.pregunta?.trim();
+  const debajo = bajadaArriba ? primerPunto : c.bajada;
+  const idArriba = bajadaArriba ? 'bajada' : 'pregunta';
+  const idDebajo = bajadaArriba ? 'puntos' : 'bajada';
+  const estTitular = m.estilo('titular', [P.tinta, P.acento]);
+  const estArriba = m.estilo(idArriba, [P.tinta2, P.acento]);
+  const estPrograma = m.estilo('programa', [P.tinta, P.acento]);
+  const estDebajo = m.estilo(idDebajo, [P.tinta2, P.acento]);
+
   /* El flujo de arriba: titular, pregunta, programa y lo de debajo. `aire` se suma a cada hueco. */
   const componer = (talla: number, lineasPregunta: number, conDebajo: boolean, aire = 0) => {
-    const partes: string[] = [];
+    const titular: string[] = [];
+    const cajasTitular: Caja[] = [];
     const cabenTitular = porLinea(ancho, talla, EM.playfairMayus, -1.5);
     const lineasA = equilibrar(c.titular.toUpperCase(), cabenTitular, c.titular_acento ? 3 : 5);
     const lineasB = c.titular_acento
@@ -123,62 +167,115 @@ export function armarClaro(
       : [];
     let y = yMarca + 62 + Math.round(talla * 0.74);
     for (const [lineas, color] of [
-      [lineasA, P.tinta],
-      [lineasB, P.acento],
+      [lineasA, estTitular.colores[0]],
+      [lineasB, estTitular.colores[1]],
     ] as const) {
       for (const l of lineas) {
-        partes.push(
-          texto(M, y, l, { familia: PLAYFAIR, talla, color, peso: 700, espaciado: -1.5 }),
+        titular.push(
+          texto(M, y, l, {
+            familia: estTitular.familia(PLAYFAIR),
+            talla,
+            color,
+            peso: 700,
+            espaciado: -1.5,
+          }),
         );
+        cajasTitular.push(cajaDeTexto(M, y, l, { talla, em: EM.playfairMayus, espaciado: -1.5 }));
         y += talla * 0.94;
       }
     }
 
     /* La pregunta, o la bajada si no hay pregunta. */
-    const arriba = c.pregunta?.trim() || c.bajada;
-    const bajadaArriba = !c.pregunta?.trim();
+    const partesArriba: string[] = [];
+    const cajasArriba: Caja[] = [];
+    let lineasArriba: string[] = [];
     if (arriba && lineasPregunta > 0) {
       y += 10 + aire;
-      partes.push(raya(M, y, M + 96, y, P.acento, 2));
+      partesArriba.push(raya(M, y, M + 96, y, estArriba.colores[1], 2));
+      cajasArriba.push(cajaDeRaya(M, y, M + 96, y, 2));
       y += 10;
-      equilibrar(arriba, porLinea(ancho, 34, EM.sans), lineasPregunta).forEach((l) => {
+      lineasArriba = equilibrar(arriba, porLinea(ancho, 34, EM.sans), lineasPregunta);
+      lineasArriba.forEach((l) => {
         y += 42;
-        partes.push(texto(M, y, l, { familia: SANS, talla: 34, color: P.tinta2 }));
+        partesArriba.push(
+          texto(M, y, l, {
+            familia: estArriba.familia(SANS),
+            talla: 34,
+            color: estArriba.colores[0],
+          }),
+        );
+        cajasArriba.push(cajaDeTexto(M, y, l, { talla: 34, em: EM.sans }));
       });
     }
 
     /* El programa, con su segunda mitad en terracota. */
     const lineasPrograma = [
-      ...programa.primera.map((l) => [l, P.tinta] as const),
-      ...programa.segunda.map((l) => [l, P.acento] as const),
+      ...programa.primera.map((l) => [l, estPrograma.colores[0]] as const),
+      ...programa.segunda.map((l) => [l, estPrograma.colores[1]] as const),
     ];
+    const partesPrograma: string[] = [];
+    const cajasPrograma: Caja[] = [];
     if (lineasPrograma.length) {
       y += 36 + aire;
       lineasPrograma.forEach(([l, color]) => {
         y += TALLA_PROGRAMA * 0.8;
-        partes.push(
+        partesPrograma.push(
           texto(M, y, l, {
-            familia: PLAYFAIR,
+            familia: estPrograma.familia(PLAYFAIR),
             talla: TALLA_PROGRAMA,
             color,
             peso: 700,
             espaciado: -0.5,
           }),
         );
+        cajasPrograma.push(
+          cajaDeTexto(M, y, l, { talla: TALLA_PROGRAMA, em: EM.playfairMayus, espaciado: -0.5 }),
+        );
         y += 8;
       });
     }
-    const debajo = bajadaArriba ? primerPunto : c.bajada;
+    const partesDebajo: string[] = [];
+    const cajasDebajo: Caja[] = [];
+    let lineasDebajo: string[] = [];
     if (conDebajo && debajo) {
       y += 16;
-      partes.push(raya(M, y, M + 96, y, P.acento, 2));
+      partesDebajo.push(raya(M, y, M + 96, y, estDebajo.colores[1], 2));
+      cajasDebajo.push(cajaDeRaya(M, y, M + 96, y, 2));
       y += 6;
-      equilibrar(debajo, porLinea(ancho, 30, EM.sans), 2).forEach((l) => {
+      lineasDebajo = equilibrar(debajo, porLinea(ancho, 30, EM.sans), 2);
+      lineasDebajo.forEach((l) => {
         y += 38;
-        partes.push(texto(M, y, l, { familia: SANS, talla: 30, color: P.tinta2 }));
+        partesDebajo.push(
+          texto(M, y, l, {
+            familia: estDebajo.familia(SANS),
+            talla: 30,
+            color: estDebajo.colores[0],
+          }),
+        );
+        cajasDebajo.push(cajaDeTexto(M, y, l, { talla: 30, em: EM.sans }));
       });
     }
-    return { svg: partes.join(''), fin: y, recortado: recortado([...lineasA, ...lineasB]) };
+    const cortado = recortado([...lineasA, ...lineasB]);
+    return {
+      svg: () =>
+        m.bloque('titular', titular.join(''), unirCajas(cajasTitular), { cortado, talla }) +
+        m.bloque(idArriba, partesArriba.join(''), unirCajas(cajasArriba), {
+          cortado: recortado(lineasArriba),
+          talla: 34,
+        }) +
+        m.bloque('programa', partesPrograma.join(''), unirCajas(cajasPrograma), {
+          cortado: recortado([...programa.primera, ...programa.segunda]),
+          talla: TALLA_PROGRAMA,
+        }) +
+        m.bloque(idDebajo, partesDebajo.join(''), unirCajas(cajasDebajo), {
+          cortado: recortado(lineasDebajo),
+          talla: 30,
+        }),
+      fin: y,
+      recortado: cortado,
+      conArriba: lineasPregunta > 0,
+      conDebajo,
+    };
   };
 
   const tallaMax = Math.min(L.tallaMax + 12, 128);
@@ -201,36 +298,50 @@ export function armarClaro(
     }
   }
   flujo ??= componer(tallas[tallas.length - 1], 0, false);
+  /* Lo que el bucle soltó porque no cabía (specs/005). */
+  if (arriba && !flujo.conArriba) {
+    m.quitar(idArriba);
+  }
+  if (debajo && !flujo.conDebajo) {
+    m.quitar(idDebajo);
+  }
 
-  const boton = botonRelleno(c.accion, yBoton, {
-    relleno: P.acento,
-    letra: P.sobreAcento,
-    izquierda: M,
-    anchoMin: 520,
-    anchoMax: conFoto ? 620 : A - M * 2,
+  const estBoton = m.estilo('boton', [P.acento, P.sobreAcento]);
+  const formaBoton = { izquierda: M, anchoMin: 520, anchoMax: conFoto ? 620 : A - M * 2 };
+  const medidas = medidasBoton(c.accion, yBoton, formaBoton);
+  /* Los bloques se anotan en el orden en que se pintan (specs/005). */
+  const flujoSvg = flujo.svg();
+  const bloqueDatos = m.bloque('datos', partesDatos, unirCajas(cajasDatos), {
+    cortado: recortado(lineasDatos),
+    talla: 19,
   });
-
-  /* La foto a sangre con un velo claro a la izquierda, para que el texto lea, como en el ejemplo. */
-  const bloqueFoto = conFoto
-    ? `<image href="${foto}" x="0" y="0" width="${A}" height="${ALTO}" preserveAspectRatio="${encuadre(foco)} slice" clip-path="url(#claro-lienzo)"/>
-  <rect width="${A}" height="${ALTO}" fill="url(#claro-velo)"/>`
-    : '';
+  const boton = m.bloque(
+    'boton',
+    botonRelleno(c.accion, yBoton, {
+      relleno: estBoton.colores[0],
+      letra: estBoton.colores[1],
+      familia: estBoton.familia(SANS),
+      ...formaBoton,
+    }),
+    medidas.caja,
+    { cortado: medidas.cortado, talla: medidas.talla },
+  );
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${A}" height="${ALTO}" viewBox="0 0 ${A} ${ALTO}">
   <defs>
-    <clipPath id="claro-lienzo"><rect x="0" y="0" width="${A}" height="${ALTO}"/></clipPath>
+    <clipPath id="claro-lienzo"><rect x="${marco.x}" y="${marco.y}" width="${marco.ancho}" height="${marco.alto}"/></clipPath>
     <linearGradient id="claro-velo" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="${P.fondo}" stop-opacity="0.96"/>
-      <stop offset="0.45" stop-color="${P.fondo}" stop-opacity="0.86"/>
-      <stop offset="0.68" stop-color="${P.fondo}" stop-opacity="0.3"/>
-      <stop offset="1" stop-color="${P.fondo}" stop-opacity="0"/>
+      <stop offset="0" stop-color="${FONDO}" stop-opacity="0.96"/>
+      <stop offset="0.45" stop-color="${FONDO}" stop-opacity="0.86"/>
+      <stop offset="0.68" stop-color="${FONDO}" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="${FONDO}" stop-opacity="0"/>
     </linearGradient>
   </defs>
 
-  <rect width="${A}" height="${ALTO}" fill="${P.fondo}"/>
+  <rect width="${A}" height="${ALTO}" fill="${FONDO}"/>
   ${bloqueFoto}
   ${cabecera}
-  ${flujo.svg}
+  ${flujoSvg}
   ${bloqueDatos}
   ${boton}
 </svg>`;

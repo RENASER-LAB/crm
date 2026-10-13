@@ -5,6 +5,8 @@
  * que los compartan el dorado, el claro y el retrato.
  */
 
+import type { Caja } from './maquetacion';
+
 export type FormatoFlyer = 'vertical' | 'cuadrado' | 'historia';
 export type FocoFoto = 'izquierda' | 'centro' | 'derecha';
 
@@ -103,6 +105,40 @@ export function anchoDe(texto: string, talla: number, em: number, espaciado = 0)
 }
 
 /**
+ * Lo que sube una letra sobre su línea base y lo que baja por debajo, en em, para la caja estimada de
+ * un texto (specs/005, research R2). Son las mismas cifras con las que las pruebas de la 003 miden
+ * las franjas de la historia.
+ */
+export const SUBE = 0.8;
+export const BAJA = 0.25;
+
+/**
+ * La caja estimada de una línea de texto (specs/005, research R2): el ancho de `anchoDe` y el alto de
+ * `SUBE` y `BAJA`, colocada según su anclaje. Es la misma estimación con la que los diseños deciden
+ * si algo cabe; no se mide en el navegador.
+ */
+export function cajaDeTexto(
+  x: number,
+  y: number,
+  contenido: string,
+  a: { talla: number; em: number; espaciado?: number; anclaje?: 'start' | 'middle' | 'end' },
+): Caja {
+  const ancho = Math.max(0, anchoDe(contenido, a.talla, a.em, a.espaciado ?? 0));
+  const x0 = a.anclaje === 'middle' ? x - ancho / 2 : a.anclaje === 'end' ? x - ancho : x;
+  return { x: x0, y: y - a.talla * SUBE, ancho, alto: a.talla * (SUBE + BAJA) };
+}
+
+/** La caja de una raya recta, con su grosor. */
+export function cajaDeRaya(x1: number, y1: number, x2: number, y2: number, grosor = 2): Caja {
+  return {
+    x: Math.min(x1, x2) - (y1 === y2 ? 0 : grosor / 2),
+    y: Math.min(y1, y2) - (x1 === x2 ? 0 : grosor / 2),
+    ancho: Math.abs(x2 - x1) + (y1 === y2 ? 0 : grosor),
+    alto: Math.abs(y2 - y1) + (x1 === x2 ? 0 : grosor),
+  };
+}
+
+/**
  * Un formato = el mismo sistema visual recompuesto, nunca estirado. Las
  * coordenadas del bloque de cierre van desde abajo; las del arranque, desde
  * arriba. La historia (9:16) respeta las franjas que Instagram tapa con su
@@ -198,7 +234,8 @@ export function raya(x1: number, y1: number, x2: number, y2: number, color: stri
 
 /**
  * Un botón relleno con su texto en mayúsculas y la flecha detrás. Crece con el texto, como el de la
- * plantilla editorial, y se centra en `centro`, o arranca en `x` si se pasa `izquierda`.
+ * plantilla editorial, y se centra en `centro`, o arranca en `x` si se pasa `izquierda`. `familia`
+ * es la letra de su texto: la de la maquetación (specs/005) o, por defecto, Geist.
  */
 export function botonRelleno(
   accion: string,
@@ -211,8 +248,36 @@ export function botonRelleno(
     anchoMin?: number;
     anchoMax?: number;
     talla?: number;
+    familia?: string;
   },
 ): string {
+  const { talla, espaciado, textoBoton, anchoTexto, caja } = medidasBoton(accion, y, a);
+  const centro = caja.x + caja.ancho / 2;
+  const xTexto = centro - 22;
+  const xFlecha = Math.round(xTexto + anchoTexto / 2 + 20);
+  return (
+    `<rect x="${r(caja.x)}" y="${r(y - 42)}" width="${r(caja.ancho)}" height="84" rx="42" fill="${a.relleno}"/>` +
+    texto(xTexto, y + 9, textoBoton, {
+      familia: a.familia ?? SANS,
+      talla,
+      color: a.letra,
+      peso: 600,
+      espaciado,
+      anclaje: 'middle',
+    }) +
+    `<path d="M ${xFlecha} ${y} h 28 m -10 -10 l 10 10 l -10 10" fill="none" stroke="${a.letra}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`
+  );
+}
+
+/**
+ * Lo que mide el botón relleno: su texto, si salió cortado con «…», y su caja, que es la del
+ * rectángulo (specs/005, research R2).
+ */
+export function medidasBoton(
+  accion: string,
+  y: number,
+  a: { centro?: number; izquierda?: number; anchoMin?: number; anchoMax?: number; talla?: number },
+) {
   const talla = a.talla ?? 26;
   const espaciado = 1.5;
   const textoBoton = (repartir(accion, 28, 1)[0] ?? accion).toUpperCase();
@@ -222,21 +287,8 @@ export function botonRelleno(
     Math.max(a.anchoMin ?? 460, Math.round(anchoTexto + 190)),
   );
   const x = a.izquierda ?? (a.centro ?? 540) - ancho / 2;
-  const centro = x + ancho / 2;
-  const xTexto = centro - 22;
-  const xFlecha = Math.round(xTexto + anchoTexto / 2 + 20);
-  return (
-    `<rect x="${r(x)}" y="${r(y - 42)}" width="${r(ancho)}" height="84" rx="42" fill="${a.relleno}"/>` +
-    texto(xTexto, y + 9, textoBoton, {
-      familia: SANS,
-      talla,
-      color: a.letra,
-      peso: 600,
-      espaciado,
-      anclaje: 'middle',
-    }) +
-    `<path d="M ${xFlecha} ${y} h 28 m -10 -10 l 10 10 l -10 10" fill="none" stroke="${a.letra}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`
-  );
+  const caja: Caja = { x, y: y - 42, ancho, alto: 84 };
+  return { talla, espaciado, textoBoton, anchoTexto, cortado: textoBoton.endsWith('…'), caja };
 }
 
 /** Redondea a un decimal: el SVG pesa menos y se lee mejor en las pruebas. */

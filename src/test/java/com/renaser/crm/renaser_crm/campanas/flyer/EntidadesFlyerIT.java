@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.campanas.flyer;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 import com.renaser.crm.renaser_crm.attendee.Evento;
@@ -9,6 +10,8 @@ import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MaquetacionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MaquetacionFlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIa;
@@ -27,10 +30,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 /**
- * Las entidades del flyer (specs/003, T008–T011 y T055) contra V21 y V22 reales, en H2: se guardan
- * y se leen con sus reglas, y el contenido de una versión no se puede sobrescribir.
+ * Las entidades del flyer (specs/003, T008–T011 y T055; specs/005, T016) contra V21, V22 y V24 reales,
+ * en H2: se guardan y se leen con sus reglas, y el contenido de una versión no se puede sobrescribir.
  */
 class EntidadesFlyerIT extends PruebaDeIntegracion {
 
@@ -48,6 +52,9 @@ class EntidadesFlyerIT extends PruebaDeIntegracion {
 
     @Autowired
     private MensajeFlyerRepository mensajes;
+
+    @Autowired
+    private MaquetacionFlyerRepository maquetaciones;
 
     private UUID campana;
     private Instant ahora;
@@ -218,5 +225,65 @@ class EntidadesFlyerIT extends PruebaDeIntegracion {
                 .contains(nueva.getId());
         assertThat(mensajes.findByEnRespuestaA(otra.getId())).isEmpty();
         assertThat(mensajes.findById(respuesta.getId()).orElseThrow().getTipo()).isEqualTo(MensajeFlyer.Tipo.CAMBIO);
+    }
+
+    @Test
+    @DisplayName("V24: la maquetación se guarda y se actualiza, la revisión sube con cada guardado y la descarga no la sube")
+    void maquetacion() {
+        VersionFlyer v = nuevaVersion("{\"titular\":\"original\"}");
+        MaquetacionFlyer nueva = maquetaciones.save(MaquetacionFlyer.guardada(Uuid7.nuevo(reloj), campana, v.getId(),
+                MaquetacionFlyer.Formato.HISTORIA, "{\"titular\":{\"x\":96}}", null, "huella-1", "Andy", ahora));
+        assertThat(nueva.getRevision()).isEqualTo(1);
+
+        MaquetacionFlyer leida = maquetaciones.findByVersionIdAndFormato(v.getId(), MaquetacionFlyer.Formato.HISTORIA)
+                .orElseThrow();
+        assertThat(leida.getBloques()).isEqualTo("{\"titular\":{\"x\":96}}");
+        assertThat(leida.getActualizadoPor()).isEqualTo("Andy");
+        assertThat(leida.getDescargadaRevision()).isNull();
+        assertThat(leida.cambiadaTrasDescargar()).isFalse();
+
+        leida.guardar("{\"titular\":{\"x\":120}}", "#14110d", "huella-2", "consola", ahora.plusSeconds(5));
+        MaquetacionFlyer guardada = maquetaciones.save(leida);
+        assertThat(guardada.getRevision()).isEqualTo(2);
+
+        MaquetacionFlyer descargada = maquetaciones.findById(nueva.getId()).orElseThrow();
+        descargada.marcarDescarga(ahora.plusSeconds(10));
+        descargada = maquetaciones.save(descargada);
+        assertThat(descargada.getRevision()).isEqualTo(2);
+        assertThat(descargada.getDescargadaRevision()).isEqualTo(2);
+        assertThat(descargada.cambiadaTrasDescargar()).isFalse();
+
+        MaquetacionFlyer otraVez = maquetaciones.findById(nueva.getId()).orElseThrow();
+        otraVez.guardar("{}", null, "huella-3", "consola", ahora.plusSeconds(15));
+        otraVez = maquetaciones.save(otraVez);
+        assertThat(otraVez.getRevision()).isEqualTo(3);
+        assertThat(otraVez.cambiadaTrasDescargar()).isTrue();
+        assertThat(jdbc.sql("select revision || ' ' || descargada_revision || ' ' || bloques from crm.flyer_maquetacion where id = ?")
+                .param(nueva.getId()).query(String.class).single()).isEqualTo("3 2 {}");
+        // Una descarga sin fila previa la crea en la revisión 0, sin ajustes.
+        MaquetacionFlyer vacia = maquetaciones.save(MaquetacionFlyer.delDiseno(Uuid7.nuevo(reloj), campana, v.getId(),
+                MaquetacionFlyer.Formato.CUADRADO, "vacia", "consola", ahora));
+        assertThat(vacia.getRevision()).isZero();
+        assertThat(maquetaciones.findByVersionIdIn(List.of(v.getId()))).extracting(MaquetacionFlyer::getFormato)
+                .containsExactlyInAnyOrder(MaquetacionFlyer.Formato.HISTORIA, MaquetacionFlyer.Formato.CUADRADO);
+        // flyer_version sigue sin poder cambiarse: guardar la maquetación no la toca.
+        assertThat(versiones.findById(v.getId()).orElseThrow().getContenido()).isEqualTo("{\"titular\":\"original\"}");
+    }
+
+    @Test
+    @DisplayName("V24: dos guardados sobre la misma revisión no se pisan; el segundo choca (@Version)")
+    void maquetacionConcurrente() {
+        VersionFlyer v = nuevaVersion("{}");
+        MaquetacionFlyer m = maquetaciones.save(MaquetacionFlyer.guardada(Uuid7.nuevo(reloj), campana, v.getId(),
+                MaquetacionFlyer.Formato.VERTICAL, "{}", null, "h", "consola", ahora));
+        MaquetacionFlyer una = maquetaciones.findById(m.getId()).orElseThrow();
+        MaquetacionFlyer otra = maquetaciones.findById(m.getId()).orElseThrow();
+
+        una.guardar("{\"pie\":{\"x\":1}}", null, "h1", "Andy", ahora);
+        maquetaciones.save(una);
+        otra.guardar("{\"pie\":{\"x\":2}}", null, "h2", "Ana", ahora);
+
+        assertThatThrownBy(() -> maquetaciones.save(otra)).isInstanceOf(ObjectOptimisticLockingFailureException.class);
+        assertThat(maquetaciones.findById(m.getId()).orElseThrow().getActualizadoPor()).isEqualTo("Andy");
     }
 }

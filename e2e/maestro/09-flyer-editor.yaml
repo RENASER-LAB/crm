@@ -1,0 +1,170 @@
+# 9. El editor del flyer (specs/005, historia 3, T030): mover un bloque en el lienzo, ver su aviso, que
+# se guarda solo, que sigue en su sitio al volver a entrar y que se descarga con el aviso.
+#
+# T030 pedía hacerlo en el formato historia, con la franja de Instagram. Maestro web no elige opciones
+# de un <select> nativo (el formato, desde la pantalla tipo Canva del 12/10), así que el flujo se queda
+# en vertical y lleva el titular fuera del lienzo, que avisa igual. La franja de la historia y que un
+# formato no toca los otros los cubren avisos-maquetacion.spec.ts, panel-flyer.spec.ts y
+# FlyerMaquetacionIT.
+#
+# Maestro web abre a 1024 × 625: la pantalla está apilada (FR-101, decisión del dueño del 12/10) y la
+# capa de edición está, porque se monta desde 1024 px. De arriba abajo: la barra, el flyer con su capa,
+# la columna de la versión (con un bloque elegido, la barra del bloque), la tira y las herramientas.
+#
+# La capa de edición es un <svg>, y Maestro web no lee nada dentro de un <svg> (ni con `css:`): el
+# bloque no se toca por su nombre. Se toca el flyer (el `role="img"` del lienzo, con `aria-label`
+# «Flyer: <titular>») en un punto relativo: en la v1 del redactor falso, editorial y vertical, el
+# titular ocupa del 20 al 40 % del alto y empieza al 7 % del ancho; (30 %, 30 %) cae en su segunda
+# línea. El clic llega al rectángulo del titular en la capa, que está encima.
+url: http://localhost:4300
+name: 09 · Editor del flyer
+tags: [flyer]
+---
+- runScript: comun/datos.js
+- runFlow: comun/entrar.yaml
+- runFlow:
+    file: comun/crear-evento.yaml
+    env:
+      NOMBRE: E2E editor ${output.sufijo}
+- tapOn: "Ir a Campañas ›"
+- extendedWaitUntil:
+    visible:
+      id: "t-nueva"
+    timeout: 15000
+
+# Una campaña con lo que pide el flyer, como en el 07.
+- tapOn:
+    id: "cf\\d+-nombre"
+- inputText: Editor E2E ${output.sufijo}
+- tapOn: "Fecha\\s*"
+- inputText: ${output.fecha1}
+- scrollUntilVisible:
+    element: "Enlace de Google Maps"
+    direction: DOWN
+- tapOn: "Sede"
+- inputText: Hotel E2E ${output.sufijo}
+- scrollUntilVisible:
+    element: "\\s*Crear campaña\\s*"
+    direction: DOWN
+- tapOn: "\\s*Crear campaña\\s*"
+- extendedWaitUntil:
+    visible: "Campaña «Editor E2E ${output.sufijo}» creada.*"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Flyer"
+    direction: DOWN
+    centerElement: true
+- tapOn: "Flyer"
+- extendedWaitUntil:
+    visible: "Todavía no hay versiones."
+    timeout: 15000
+
+# Generar con el redactor falso, desde la tira: se abre la v1, editorial.
+- scrollUntilVisible:
+    element: "\\s*Generar 4 nuevas con IA\\s*"
+    direction: DOWN
+    centerElement: true
+- tapOn: "\\s*Generar 4 nuevas con IA\\s*"
+- tapOn: "\\s*Generar las cuatro\\s*"
+- extendedWaitUntil:
+    visible: "\\s*Generar 4 nuevas con IA\\s*"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      id: "t-version"
+      text: "\\s*v1 · El espejo · editorial\\s*"
+    direction: UP
+
+# Elegir el titular en la capa de edición (ver arriba) y escribir su posición en la barra del bloque,
+# que sale debajo del flyer: 400 px a la izquierda del borde, medio fuera del lienzo. Sale su aviso,
+# que no impide nada (FR-116). Se escribe en «Desde la izquierda» y no en «Desde arriba»: inputText
+# escribe en el primer <label class="campo"> de la barra (ver README, limitaciones).
+- scrollUntilVisible:
+    element:
+      id: "Flyer: .*"
+    direction: UP
+    centerElement: true
+- tapOn:
+    id: "Flyer: .*"
+    point: "30%,30%"
+- scrollUntilVisible:
+    element: "\\s*Desde arriba \\(px\\)\\s*"
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+# La barra es la del titular.
+- assertVisible:
+    text: "Titular"
+    above:
+      text: "\\s*Desde arriba \\(px\\)\\s*"
+- tapOn:
+    text: "\\s*Desde la izquierda \\(px\\)\\s*"
+- eraseText: 10
+- inputText: "-400"
+- pressKey: Enter
+# Salir del campo también confirma el valor (el `change` del <input>), por si Intro no lo hizo.
+- tapOn:
+    text: "\\s*Desde arriba \\(px\\)\\s*"
+- scrollUntilVisible:
+    element: ".*se sale del lienzo.*|.*fuera del lienzo.*"
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+- takeScreenshot: 09-titular-fuera
+
+# Se guarda solo a los 1,5 s, sin crear versión ni llamar a la IA (FR-113). El estado está en la
+# barra, arriba; la tira, abajo, sigue con cuatro versiones.
+- scrollUntilVisible:
+    element: "\\s*Guardado\\s*"
+    direction: UP
+    timeout: 10000
+- assertNotVisible: "\\s*Sin guardar\\s*"
+- scrollUntilVisible:
+    element: "\\s*v4 · El espejo\\s*"
+    direction: DOWN
+    centerElement: true
+- assertNotVisible: "\\s*v5 · .*"
+
+# Volver a entrar: el titular sigue fuera, con su aviso (SC-104). Al entrar no se mueve el foco: la
+# cabecera de la versión y los avisos están debajo del flyer.
+- scrollUntilVisible:
+    element:
+      id: "Volver a las campañas"
+    direction: UP
+- tapOn:
+    id: "Volver a las campañas"
+- extendedWaitUntil:
+    visible:
+      id: "t-nueva"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "Flyer"
+    direction: DOWN
+    centerElement: true
+- tapOn: "Flyer"
+- scrollUntilVisible:
+    element:
+      id: "t-version"
+      text: "\\s*v1 · El espejo · editorial\\s*"
+    direction: DOWN
+    timeout: 15000
+- scrollUntilVisible:
+    element: ".*se sale del lienzo.*|.*fuera del lienzo.*"
+    direction: DOWN
+    centerElement: true
+    timeout: 10000
+
+# Descargar con avisos: sale tal como se ve, sin pedir confirmación (FR-116). El recordatorio sale en
+# la barra, debajo de «Descargar».
+- scrollUntilVisible:
+    element: "\\s*Descargar\\s*"
+    direction: UP
+- tapOn: "\\s*Descargar\\s*"
+- extendedWaitUntil:
+    visible: ".*Sale tal como se ve.*"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible: ".*Descargando.*"
+    timeout: 20000
+- assertNotVisible: ".*No se pudo.*"
+- takeScreenshot: 09-descargado-con-aviso
