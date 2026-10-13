@@ -111,7 +111,7 @@ public class EtiquetasYNotas {
                         where telefono_normalizado = ? order by creado_en desc""")
                 .param(telefono)
                 .query((rs, n) -> new Nota(rs.getObject(1, UUID.class), rs.getString(2), rs.getString(3),
-                        rs.getObject(4, Instant.class)))
+                        com.renaser.crm.renaser_crm.shared.JdbcFechas.instante(rs, 4)))
                 .list();
     }
 

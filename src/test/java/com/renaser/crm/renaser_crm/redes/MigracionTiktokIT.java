@@ -32,7 +32,7 @@ import com.renaser.crm.renaser_crm.redes.dominio.TiktokVideoRepository;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
 
 /**
- * La migración de TikTok (V27, provisional) sobre H2, y sus entidades (specs/007, T011 y T012): las
+ * La migración de TikTok (V33) sobre H2, y sus entidades (specs/007, T011 y T012): las
  * restricciones caen aquí antes que en producción. Ningún valor es real: el {@code open_id} y los
  * permisos «cifrados» son inventados.
  */

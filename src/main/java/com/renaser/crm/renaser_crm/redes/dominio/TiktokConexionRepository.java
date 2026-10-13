@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 
-/** Las conexiones con TikTok. Como mucho una vigente (no desconectada): la regla la pone V27. */
+/** Las conexiones con TikTok. Como mucho una vigente (no desconectada): la regla la pone V33. */
 public interface TiktokConexionRepository extends JpaRepository<TiktokConexion, UUID> {
 
     /** La conexión vigente: {@code ACTIVA} o {@code RECONECTAR}. */

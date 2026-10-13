@@ -1,0 +1,166 @@
+from uuid import uuid4
+
+from pydantic import ValidationError
+
+from renaser_conversacion.dominio.contratos import AutorizacionRef
+from renaser_conversacion.dominio.modelos import ahora
+from renaser_conversacion.dominio.politica import rechazar
+from renaser_conversacion.infraestructura.meta import RechazoCanal, id_medio
+from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
+
+
+class Despachador:
+    def __init__(self, almacen, canal):
+        self.almacen, self.canal = almacen, canal
+
+    def una_vez(self) -> bool:
+        with self.almacen.conexion() as conn:
+            conn.execute("""UPDATE envio SET estado='INCIERTO',motivo='lease_despacho_vencido',
+                revision=revision+1
+                WHERE estado='DESPACHANDO' AND lease_until<now()""")
+        with self.almacen.conexion() as conn:
+            envio = conn.execute("""SELECT e.* FROM envio e WHERE e.estado='PENDIENTE'
+                AND NOT EXISTS(SELECT 1 FROM envio otro WHERE otro.conversacion_id=e.conversacion_id
+                  AND otro.estado IN ('DESPACHANDO','INCIERTO'))
+                ORDER BY e.created_at LIMIT 1""").fetchone()
+            if not envio:
+                return False
+            operador = None
+            if envio["origen"] == "MANUAL" and envio["operador_envio"]:
+                # Mismo orden que las acciones humanas: operador -> sujeto -> cuenta -> conversación.
+                operador = conn.execute(
+                    "SELECT id,ambito,scopes,cuentas FROM operador WHERE id=%s AND activo FOR SHARE",
+                    (envio["operador_envio"],),
+                ).fetchone()
+            identidad = conn.execute(
+                """SELECT i.interlocutor FROM conversacion c
+                JOIN identidad_canal i ON i.id=c.identidad_id WHERE c.id=%s""",
+                (envio["conversacion_id"],),
+            ).fetchone()
+            # Orden persistente: sujeto -> cuenta -> conversación -> envío.
+            bloquear_sujeto(conn, envio["ambito"], identidad["interlocutor"])
+            cuenta = conn.execute(
+                "SELECT * FROM cuenta_canal WHERE id=%s FOR UPDATE", (envio["cuenta_id"],)
+            ).fetchone()
+            convo = conn.execute(
+                """SELECT c.*,i.interlocutor FROM conversacion c
+                JOIN identidad_canal i ON i.id=c.identidad_id WHERE c.id=%s FOR UPDATE OF c""",
+                (envio["conversacion_id"],),
+            ).fetchone()
+            envio = conn.execute(
+                """SELECT * FROM envio WHERE id=%s AND estado='PENDIENTE'
+                AND NOT EXISTS(SELECT 1 FROM envio otro WHERE otro.conversacion_id=%s
+                    AND otro.estado IN ('DESPACHANDO','INCIERTO'))
+                FOR UPDATE SKIP LOCKED""",
+                (envio["id"], convo["id"]),
+            ).fetchone()
+            if envio is None:
+                return False
+            if envio["origen"] == "MANUAL" and (
+                not operador
+                or operador["id"] != envio["operador_envio"]
+                or operador["ambito"] != envio["ambito"]
+                or envio["cuenta_id"] not in operador["cuentas"]
+                or "chat:send" not in operador["scopes"]
+            ):
+                conn.execute(
+                    """UPDATE envio SET estado='RECHAZADO',motivo='operador_no_autorizado',
+                    revision=revision+1 WHERE id=%s""",
+                    (envio["id"],),
+                )
+                return True
+            aut = None
+            try:
+                referencia = AutorizacionRef.model_validate(envio["autorizacion"])
+                aut = conn.execute(
+                    "SELECT * FROM autorizacion_envio WHERE id=%s FOR SHARE", (referencia.id,)
+                ).fetchone()
+            except ValidationError:
+                pass
+            plantilla = None
+            if envio["contenido"].get("type") == "template":
+                plantilla = conn.execute(
+                    """SELECT * FROM plantilla_autorizada WHERE ambito=%s AND cuenta_id=%s
+                    AND nombre=%s AND idioma=%s FOR SHARE""",
+                    (
+                        envio["ambito"],
+                        envio["cuenta_id"],
+                        envio["contenido"].get("name"),
+                        envio["contenido"].get("language"),
+                    ),
+                ).fetchone()
+            suprimido = bool(
+                conn.execute(
+                    "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s",
+                    (envio["ambito"], convo["interlocutor"]),
+                ).fetchone()
+            )
+            enviados = conn.execute(
+                """SELECT count(*) AS n FROM envio WHERE conversacion_id=%s
+                AND estado IN ('DESPACHANDO','ACEPTADO','INCIERTO') AND created_at>now()-interval '1 hour'""",
+                (convo["id"],),
+            ).fetchone()["n"]
+            razon = rechazar(
+                envio
+                | convo
+                | {
+                    "fase": cuenta["fase"],
+                    "bot_pausado": cuenta["bot_pausado"],
+                    "suprimido": suprimido,
+                    "envios_hora": enviados,
+                    "limite": self.almacen.settings.response_limit,
+                    "autorizacion_ref": envio["autorizacion"],
+                    "autorizacion_local": aut,
+                    "plantilla_local": plantilla,
+                },
+                ahora(),
+            )
+            medio = None
+            medio_id = id_medio(envio["contenido"])
+            if not razon and medio_id:
+                # El canal recibe bytes privados propios; jamás una URL ni un medio de otra conversación.
+                medio = conn.execute(
+                    """SELECT id,mime,contenido,sha256 FROM medio_saliente WHERE id=%s AND ambito=%s
+                    AND conversacion_id=%s AND eliminado_at IS NULL AND expires_at>now()""",
+                    (medio_id, envio["ambito"], convo["id"]),
+                ).fetchone()
+                if medio is None:
+                    razon = "medio_no_disponible"
+            if razon:
+                conn.execute(
+                    "UPDATE envio SET estado='RECHAZADO',motivo=%s,revision=revision+1 WHERE id=%s",
+                    (razon, envio["id"]),
+                )
+                return True
+            token = uuid4()
+            conn.execute(
+                """UPDATE envio SET estado='DESPACHANDO',worker_token=%s,
+                lease_until=now()+(%s * interval '1 second'),revision=revision+1 WHERE id=%s""",
+                (token, self.almacen.settings.lease_seconds, envio["id"]),
+            )
+        # La llamada externa sucede después del commit. Un resultado desconocido jamás se reintenta a ciegas.
+        try:
+            salida = envio | {
+                "interlocutor": convo["interlocutor"],
+                "cuenta_externa": cuenta["cuenta_externa"],
+            }
+            if medio is not None:
+                salida["medio"] = {
+                    "id": medio["id"],
+                    "mime": medio["mime"],
+                    "contenido": bytes(medio["contenido"]),
+                    "sha256": medio["sha256"],
+                }
+            provider_id = self.canal.enviar(salida)
+            estado, motivo = "ACEPTADO", None
+        except RechazoCanal as rechazo:
+            provider_id, estado, motivo = None, "RECHAZADO", rechazo.motivo
+        except Exception:
+            provider_id, estado, motivo = None, "INCIERTO", "resultado_externo_desconocido"
+        with self.almacen.conexion() as conn:
+            conn.execute(
+                """UPDATE envio SET estado=%s,provider_id=%s,motivo=%s,lease_until=NULL,
+                revision=revision+1 WHERE id=%s AND worker_token=%s AND estado='DESPACHANDO'""",
+                (estado, provider_id, motivo, envio["id"], token),
+            )
+        return True

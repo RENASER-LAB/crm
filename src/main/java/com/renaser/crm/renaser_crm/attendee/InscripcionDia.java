@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.attendee;
 
 import com.renaser.crm.renaser_crm.shared.EntidadBase;
+import com.renaser.crm.renaser_crm.shared.Uuid7;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
@@ -25,7 +26,7 @@ public class InscripcionDia extends EntidadBase {
     }
 
     public InscripcionDia(UUID asistenteId, UUID diaEventoId, Instant creadoEn) {
-        super(UUID.randomUUID());
+        super(Uuid7.nuevo());
         this.asistenteId = asistenteId;
         this.diaEventoId = diaEventoId;
         this.creadoEn = creadoEn;

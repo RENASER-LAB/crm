@@ -404,8 +404,16 @@ las vistas ganadas y la marca de «publicado en el periodo»; el título `<b>&</
 
 ## Phase 7: Fusión y despliegue (lo hace o lo aprueba el dueño)
 
-- [ ] T054 **Renumerar la migración** justo antes del PR: comprobar el último número en `main` y en la
+- [X] T054 **Renumerar la migración** justo antes del PR: comprobar el último número en `main` y en la
   005, la 008 y `new-chatbot`, y renombrar `MIG/V27__redes_tiktok.sql` si hace falta (y su cabecera).
+
+  **Hecho el 13/10** (coordinador). `main` trajo la 005 (V24 y V25), la 008 (V26) y new-chatbot (V27–V32,
+  PR #7), así que la de TikTok pasa a `V33__redes_tiktok.sql`. Al día la cabecera, `MigracionTiktokIT`, las
+  entidades y los documentos de la spec.
+  - Desde new-chatbot, las reglas de Caddy del CRM viven en `deploy/crm.caddy`. `TiktokVueltaIT.publicaEnCaddy`
+    las lee de ahí, y la vuelta sigue siendo pública (el `@bot` del chatbot solo toma `/v1/*` y `/health/*`).
+  - `verify` con `main` dentro: 911 pruebas unitarias y 604 de integración (38 saltadas), 0 fallos.
+    `ng test`: 1468.
 - [X] T055 **Fusionar con la 008** si entra antes: ampliar su `T/redes/SoloLecturaMetaTest.java` para
   permitir `ClienteTiktok` con su lista cerrada (research R1), y juntar en
   `UI/features/redes/redes-page.ts` los grupos «Instagram», «Facebook» y «TikTok» (`ig:`, `fb:` y

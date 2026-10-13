@@ -374,7 +374,7 @@ quiera, con la demo grabada sobre el CRM real.
 
 ## R12. La migración V27, provisional
 
-**Decision**: `V27__redes_tiktok.sql` crea `redes_tiktok_conexion`, `redes_tiktok_video`,
+**Decision**: `V33__redes_tiktok.sql` crea `redes_tiktok_conexion`, `redes_tiktok_video`,
 `redes_tiktok_foto_cuenta` y `redes_tiktok_foto_video` ([data-model.md](data-model.md)). Solo
 aditiva, sin tocar ninguna tabla existente, con tipos que también acepta H2.
 

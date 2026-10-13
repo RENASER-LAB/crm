@@ -1,0 +1,37 @@
+url: ${BASE_URL}
+name: Bandeja Angular bloquea texto con ventana cerrada
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    css: '#login'
+- inputText: rosa-e2e
+- tapOn:
+    css: '#password'
+- inputText: solo-e2e-rosa-12345
+- tapOn:
+    css: '#ingresar'
+- extendedWaitUntil:
+    visible: Conversaciones
+    timeout: 10000
+- tapOn:
+    css: 'button[data-phone="51999999002"]'
+- extendedWaitUntil:
+    visible: La ventana de respuesta de 24 horas está cerrada. No se puede enviar texto libre.
+    timeout: 10000
+- tapOn:
+    css: '#tomar'
+- extendedWaitUntil:
+    visible: La conversación está a tu cargo.
+    timeout: 10000
+- tapOn:
+    css: '#draft'
+- inputText: Esta respuesta no debe enviarse con ventana vencida.
+- assertVisible:
+    css: '#enviar:disabled'
+- assertVisible: '.*Espera un nuevo mensaje para abrir la ventana de respuesta.*'
+- takeScreenshot: bandeja-ventana-vencida
+- tapOn: Cerrar sesión
+- extendedWaitUntil:
+    visible: Ingresar a atención
+    timeout: 10000

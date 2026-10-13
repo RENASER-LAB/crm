@@ -121,7 +121,8 @@ public class EnvioEjecutor {
 
         PeticionEnvio peticion;
         try {
-            peticion = construir(fila, contexto.get(), config);
+            // Clave lógica estable: misma fila, misma solicitud aunque se reintente o se reinicie.
+            peticion = construir(fila, contexto.get(), config).conClave(clave(fila, ""), fila.getMomentoLogico());
         } catch (DatosInsuficientes e) {
             return faltaDatoDeP2(fila, e.getMessage());
         }
@@ -131,7 +132,8 @@ public class EnvioEjecutor {
                 : libres.redactar(fila, contexto.get(), config, tipoLibre(fila.getPlantilla(), config));
         if (libre.isPresent()) {
             ResultadoEnvio deTexto = mensajeria.enviar(PeticionEnvio.texto(contexto.get().asistenteId(),
-                    contexto.get().telefonoE164(), libre.get().texto(), OrigenEnvio.AGENDA));
+                    contexto.get().telefonoE164(), libre.get().texto(), OrigenEnvio.AGENDA)
+                    .conClave(clave(fila, ":libre"), fila.getMomentoLogico()));
             log.info("schedule.libre asistenteId={} plantilla={} ia={} estado={} motivo={}",
                     fila.getAsistenteId(), fila.getPlantilla(), libre.get().deIa(), deTexto.estado(),
                     deTexto.motivo());
@@ -150,11 +152,19 @@ public class EnvioEjecutor {
         ResultadoEnvio resultado = mensajeria.enviar(peticion);
         if (fila.isAPedido() && fila.getPlantilla().equals(config.plantillas().qr())
                 && resultado.estado() == ResultadoEnvio.Estado.ENVIADO) {
-            enviarUbicacionTrasQr(contexto.get(), config, fila.getDiaEventoId());
+            enviarUbicacionTrasQr(contexto.get(), config, fila.getDiaEventoId(), fila);
         }
         String motivo = via != null && resultado.salio() ? via : resultado.motivo();
         return new Resultado(aEstadoEnvio(resultado.estado()), motivo, resultado.outboxId(),
                 resultado.providerMessageId());
+    }
+
+    /**
+     * Clave lógica del envío: la fila y su hora planificada. Un reintento (diferido) conserva la
+     * clave; mover el día crea otro envío lógico con otra clave.
+     */
+    static String clave(EnvioProgramadoEntity fila, String parte) {
+        return "agenda:" + fila.getId() + ":" + fila.getMomentoLogico().toEpochMilli() + parte;
     }
 
     /** Los pasos que pueden salir como texto libre: el recordatorio y la encuesta. Lo demás, {@code null}. */
@@ -250,7 +260,8 @@ public class EnvioEjecutor {
      * libre —nos acaba de escribir, la ventana está abierta— y si falla no toca al QR, que ya salió.
      * Si el día de esa entrada tiene su propio lugar, va ese; si no, el del evento.
      */
-    private void enviarUbicacionTrasQr(MessagingContext contexto, EventConfig config, UUID diaEventoId) {
+    private void enviarUbicacionTrasQr(MessagingContext contexto, EventConfig config, UUID diaEventoId,
+                                       EnvioProgramadoEntity fila) {
         try {
             Lugar delDia = lugarDelDia(contexto, diaEventoId);
             String lugar;
@@ -290,7 +301,8 @@ public class EnvioEjecutor {
                             OrigenEnvio.A_PEDIDO)
                     : PeticionEnvio.texto(contexto.asistenteId(), contexto.telefonoE164(), texto.toString(),
                             OrigenEnvio.A_PEDIDO);
-            ResultadoEnvio resultado = mensajeria.enviar(peticion);
+            ResultadoEnvio resultado = mensajeria.enviar(
+                    peticion.conClave(clave(fila, ":ubicacion-qr"), fila.getMomentoLogico()));
             log.info("schedule.ubicacion_tras_qr asistenteId={} estado={} motivo={}",
                     contexto.asistenteId(), resultado.estado(), resultado.motivo());
         } catch (RuntimeException e) {

@@ -4,6 +4,7 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Angulo, Contenido, VersionFlyer } from '../../../core/api/models';
+import { SettingsStore } from '../../../core/settings/settings-store';
 import { EditorContenido, caracteres, limpio, palabras } from './editor-contenido';
 
 const BASE = '/api/admin/campanas/c1/flyer';
@@ -33,7 +34,7 @@ const V1: VersionFlyer = {
     campanaId="c1"
     [base]="base"
     [anguloInicial]="angulo"
-    (cambio)="cambios.push($event)"
+    (borrador)="borradores.push($event)"
     (anguloElegido)="angulos.push($event)"
     (guardada)="guardadas.push($event)"
     (cancelado)="cancelados.set(cancelados() + 1)"
@@ -42,13 +43,13 @@ const V1: VersionFlyer = {
 class Anfitrion {
   base: VersionFlyer | null = null;
   angulo: Angulo = 'RECUPERA';
-  readonly cambios: Contenido[] = [];
+  readonly borradores: Contenido[] = [];
   readonly angulos: Angulo[] = [];
   readonly guardadas: VersionFlyer[] = [];
   readonly cancelados = signal(0);
 }
 
-/** El editor a mano del flyer (specs/003, US4, T041). */
+/** El editor a mano del flyer (specs/003, US4, T041), sin vista previa propia (specs/005, T010). */
 describe('EditorContenido', () => {
   let http: HttpTestingController;
   let f: ComponentFixture<Anfitrion>;
@@ -89,6 +90,7 @@ describe('EditorContenido', () => {
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     http = TestBed.inject(HttpTestingController);
+    TestBed.inject(SettingsStore).staffUsuario.set('');
   });
 
   afterEach(() => http.verify());
@@ -117,7 +119,7 @@ describe('EditorContenido', () => {
       '0/46',
     );
     expect(el().querySelectorAll('fieldset input')).toHaveLength(6);
-    expect(f.componentInstance.cambios.at(-1)).toMatchObject({ titular: '', puntos: [] });
+    expect(f.componentInstance.borradores.at(-1)).toMatchObject({ titular: '', puntos: [] });
   });
 
   it('corregir: parte de la versión, con su ángulo, sus puntos, sus etiquetas y su dirección de foto', () => {
@@ -129,7 +131,7 @@ describe('EditorContenido', () => {
     expect(casilla('Puntos', 1).value).toBe('Un plan para 90 días');
     expect(casilla('Etiquetas', 1).value).toBe('RUMBO');
     expect(casilla('Etiquetas', 2).value).toBe('');
-    expect(f.componentInstance.cambios.at(-1)?.titular).toBe('Resuelves lo de todos');
+    expect(f.componentInstance.borradores.at(-1)?.titular).toBe('Resuelves lo de todos');
   });
 
   it('pasar un límite pone el contador en rojo y lo dice bajo el campo, pero deja guardar', () => {
@@ -160,7 +162,7 @@ describe('EditorContenido', () => {
     expect(boton('Guardar como versión nueva')?.disabled).toBe(false);
   });
 
-  it('el ángulo elegido sale al abrir y al cambiarlo, para que la vista previa use su diseño (T060)', () => {
+  it('el ángulo elegido sale al abrir y al cambiarlo, para que el lienzo use su diseño (T060)', () => {
     crear();
     expect(f.componentInstance.angulos).toEqual(['RECUPERA']);
     const select = el().querySelector('select')!;
@@ -170,11 +172,12 @@ describe('EditorContenido', () => {
     expect(f.componentInstance.angulos).toEqual(['RECUPERA', 'CASO']);
   });
 
-  it('cada cambio sale para la vista previa, ya limpio y sin casillas vacías', () => {
+  it('no tiene vista previa propia: cada cambio sale por «borrador», ya limpio y sin casillas vacías, para el lienzo (specs/005, T010)', () => {
     crear();
     escribir(campo('titular'), '  Vuelve   a decidir ');
     escribir(casilla('Puntos', 1), 'Un plan');
-    const ultimo = f.componentInstance.cambios.at(-1)!;
+    expect(el().querySelector('svg, .previa, .lienzo')).toBeNull();
+    const ultimo = f.componentInstance.borradores.at(-1)!;
     expect(ultimo.titular).toBe('Vuelve a decidir');
     expect(ultimo.puntos).toEqual(['Un plan']);
     expect(ultimo.etiquetas).toBeNull();
@@ -185,7 +188,15 @@ describe('EditorContenido', () => {
     crear(V1);
     escribir(campo('bajada'), 'Una tarde para ordenar lo tuyo.');
     escribir(casilla('Etiquetas', 0), '');
+    boton('Guardar como versión nueva')!.focus();
     boton('Guardar como versión nueva')!.click();
+    f.detectChanges();
+    // Mientras guarda: aria-disabled, y el foco se queda en «Guardando…» (T035).
+    expect(boton('Guardando…')?.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(boton('Guardando…'));
+    boton('Cancelar')!.click();
+    f.detectChanges();
+    expect(boton('Seguir escribiendo')).toBeUndefined();
     const primera = http.expectOne({ method: 'POST', url: `${BASE}/versiones/manual` });
     expect(primera.request.body).toEqual({
       idPeticion: expect.any(String),
@@ -204,6 +215,7 @@ describe('EditorContenido', () => {
         pie: null,
         notaMargen: 'Lo que nadie te pregunta',
       },
+      actor: null,
     });
     const id = primera.request.body.idPeticion;
     primera.flush({}, { status: 0, statusText: 'Sin red' });
@@ -224,6 +236,18 @@ describe('EditorContenido', () => {
     expect(otra.request.body.idPeticion).not.toBe(id);
     expect(otra.request.body.contenido.pie).toBe('Cupos limitados');
     otra.flush({ id: 'v2', numero: 2 }, { status: 201, statusText: 'Created' });
+    await asentar();
+    expect(f.componentInstance.guardadas.map((v) => v.id)).toEqual(['v2']);
+  });
+
+  it('guardar firma con el nombre de Ajustes, sin los espacios de los extremos (specs/005, T004)', async () => {
+    TestBed.inject(SettingsStore).staffUsuario.set('  Ana Torres ');
+    crear(V1);
+    escribir(campo('pie'), 'Cupos limitados');
+    boton('Guardar como versión nueva')!.click();
+    const req = http.expectOne(`${BASE}/versiones/manual`);
+    expect(req.request.body.actor).toBe('Ana Torres');
+    req.flush({ id: 'v2', numero: 2 }, { status: 201, statusText: 'Created' });
     await asentar();
     expect(f.componentInstance.guardadas.map((v) => v.id)).toEqual(['v2']);
   });
@@ -295,5 +319,28 @@ describe('EditorContenido', () => {
     f.detectChanges();
     boton('Descartar lo escrito')!.click();
     expect(f.componentInstance.cancelados()).toBe(2);
+  });
+
+  it('la pregunta al cancelar se lleva el foco a «Seguir escribiendo»; Esc o seguir lo devuelven a «Cancelar» (T035)', async () => {
+    crear(V1);
+    escribir(campo('titular'), 'Otro titular');
+    boton('Cancelar')!.focus();
+    boton('Cancelar')!.click();
+    await asentar();
+    const pregunta = el().querySelector('.editor [role="group"]')!;
+    expect(pregunta.getAttribute('aria-labelledby')).toBe(pregunta.querySelector('p')!.id);
+    expect(document.activeElement).toBe(boton('Seguir escribiendo'));
+
+    pregunta.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await asentar();
+    expect(boton('Seguir escribiendo')).toBeUndefined();
+    expect(document.activeElement).toBe(boton('Cancelar'));
+    expect(f.componentInstance.cancelados()).toBe(0);
+
+    boton('Cancelar')!.click();
+    await asentar();
+    boton('Seguir escribiendo')!.click();
+    await asentar();
+    expect(document.activeElement).toBe(boton('Cancelar'));
   });
 });

@@ -64,7 +64,7 @@ zoneless y signals.
 - en la consola, `shared/ui/pestanas.ts`, `shared/ui/indicador.ts`, `shared/ui/avatar.ts`,
   `shared/graficos/linea.ts` y `shared/numeros.ts`.
 
-**Storage**: PostgreSQL con Flyway. Una migración aditiva, **`V27__redes_tiktok.sql` (provisional)**,
+**Storage**: PostgreSQL con Flyway. Una migración aditiva, **`V33__redes_tiktok.sql` (provisional)**,
 con `redes_tiktok_conexion`, `redes_tiktok_video`, `redes_tiktok_foto_cuenta` y
 `redes_tiktok_foto_video` ([data-model.md](data-model.md)).
 
@@ -192,7 +192,7 @@ src/main/java/com/renaser/crm/renaser_crm/
 └── shared/audit/Acciones.java                   # + TIKTOK_CONECTADA, TIKTOK_DESCONECTADA, TIKTOK_RECONECTAR
 
 src/main/resources/
-├── db/migration/V27__redes_tiktok.sql           # provisional (R12)
+├── db/migration/V33__redes_tiktok.sql           # provisional (R12)
 ├── application.yaml                             # + renaser.redes.tiktok.* (modo apagado por defecto)
 └── application-dev.yaml                         # + renaser.redes.tiktok.modo: fake
 src/test/resources/application-test.yaml         # + modo fake y foto-cron "-"

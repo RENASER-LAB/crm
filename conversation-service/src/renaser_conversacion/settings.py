@@ -1,0 +1,131 @@
+from decimal import Decimal
+from typing import Literal
+from uuid import UUID
+
+import httpx
+from pydantic import Field, SecretStr, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="CONVERSATION_", env_file=".env", extra="ignore")
+    environment: Literal["development", "test", "production"] = "development"
+    database_url: SecretStr = SecretStr("")
+    database_schema: str = Field(default="conversacion", pattern=r"^[a-z][a-z0-9_]{0,62}$")
+    model_mode: Literal["fake", "disabled", "real"] = "fake"
+    # Modelo real (OpenAI-compatible; DeepSeek por decisión del 2026-10-05): solo con model_mode=real.
+    model_name: str = "deepseek-flash"
+    model_base_url: str = "https://api.deepseek.com"
+    model_api_key: SecretStr = SecretStr("")
+    # Tope mensual de IA que el worker asegura cada mes (hora de Lima). Sin valor, se fija a mano
+    # con tools/presupuesto.py; sin presupuesto vigente el bot no llama al modelo y deriva.
+    presupuesto_modelo_usd_mes: Decimal | None = Field(default=None, gt=0)
+    channel_mode: Literal["fake", "meta"] = "fake"
+    meta_app_secret: SecretStr = SecretStr("solo-desarrollo-firma")
+    meta_verify_token: SecretStr = SecretStr("solo-desarrollo-verificacion")
+    # Canal real (T047): apagado salvo channel_mode=meta con token y versión explícitos.
+    meta_token: SecretStr = SecretStr("")
+    meta_api_version: str = Field(default="v21.0", pattern=r"^v\d{1,3}\.\d$")
+    meta_timeout_s: float = Field(default=10, gt=0, le=30)
+    session_secure: bool = False
+    session_hours: int = Field(default=8, ge=1, le=24)
+    db_timeout_s: float = Field(default=1, gt=0, le=10)
+    model_timeout_s: float = Field(default=5, gt=0, le=30)
+    lease_seconds: int = Field(default=30, ge=10, le=120)
+    burst_seconds: float = Field(default=0.3, ge=0, le=3)
+    response_limit: int = Field(default=30, ge=1, le=100)
+    model_request_limit: int = Field(default=2, ge=1, le=5)
+    model_token_limit: int = Field(default=4000, ge=256, le=10000)
+    crm_base_url: str = ""
+    crm_token: SecretStr = SecretStr("")
+    crm_cuentas: frozenset[UUID] = frozenset()
+    crm_timeout_s: float = Field(default=2, gt=0, le=10)
+    crm_permitir_http_local: bool = False
+    # Retención (FR-030). Sin valor no se purga nada: un default no borra historial real.
+    retencion_historial_dias: int | None = Field(default=None, ge=1, le=3650)
+    # Audio y presupuesto (US5). Sin configuración explícita el STT real permanece apagado.
+    stt_mode: Literal["disabled", "fake", "openai"] = "disabled"
+    stt_api_key: SecretStr = SecretStr("")
+    stt_model: str = ""
+    stt_base_url: str = ""
+    stt_timeout_s: float = Field(default=15, gt=0, le=60)
+    stt_confianza_minima: float = Field(default=0.6, ge=0, le=1)
+    stt_precio_minuto: Decimal | None = Field(default=None, gt=0)
+    model_precio_1k_tokens: Decimal | None = Field(default=None, gt=0)
+    media_dir: str = ""
+    circuito_fallos: int = Field(default=3, ge=1, le=20)
+    circuito_abierto_s: int = Field(default=60, ge=5, le=3600)
+    # Grupo al que se invita a quien llega desde Facebook, Instagram o TikTok. Vacío: el equipo
+    # lo comparte a mano (la conversación queda pendiente de atención humana).
+    grupo_whatsapp_url: str = Field(
+        default="", pattern=r"^(https://chat\.whatsapp\.com/[A-Za-z0-9]{10,40})?$"
+    )
+
+    @model_validator(mode="after")
+    def validar_produccion(self):
+        if self.lease_seconds <= self.model_timeout_s + 2:
+            raise ValueError("El lease debe superar el timeout del modelo con margen de confirmación")
+        if self.stt_mode != "disabled":
+            if self.lease_seconds <= self.stt_timeout_s + 2:
+                raise ValueError("El lease debe superar el timeout de transcripción con margen")
+            if not self.media_dir:
+                raise ValueError("La transcripción exige un directorio privado de medios")
+        if self.stt_mode == "openai":
+            if not self.stt_api_key.get_secret_value() or not self.stt_model:
+                raise ValueError("El STT real exige credencial y modelo explícitos")
+            if self.stt_precio_minuto is None:
+                raise ValueError("El STT real exige tarifa configurada para reservar presupuesto")
+            if self.stt_base_url:
+                stt = httpx.URL(self.stt_base_url)
+                if stt.scheme != "https" or stt.username or stt.password or stt.query:
+                    raise ValueError("El origen STT debe ser HTTPS y sin credenciales en la URL")
+        elif self.stt_api_key.get_secret_value():
+            raise ValueError("La credencial STT solo se admite con stt_mode=openai")
+        if self.model_mode == "real":
+            if not self.model_api_key.get_secret_value() or not self.model_name:
+                raise ValueError("El modelo real exige credencial y nombre explícitos")
+            if self.model_precio_1k_tokens is None:
+                raise ValueError("El modelo real exige tarifa configurada para reservar presupuesto")
+            modelo = httpx.URL(self.model_base_url)
+            if modelo.scheme != "https" or modelo.username or modelo.password or modelo.query:
+                raise ValueError("El origen del modelo debe ser HTTPS y sin credenciales en la URL")
+        elif self.model_api_key.get_secret_value():
+            raise ValueError("La credencial del modelo solo se admite con model_mode=real")
+        if self.channel_mode == "meta":
+            if not self.meta_token.get_secret_value():
+                raise ValueError("El canal Meta exige token explícito")
+            if self.meta_app_secret.get_secret_value().startswith("solo-desarrollo"):
+                raise ValueError("El canal Meta exige el secreto real de la app para validar el webhook")
+            if self.lease_seconds <= self.meta_timeout_s * 2 + 2:
+                raise ValueError("El lease debe cubrir subida de medio y envío con margen")
+        elif self.meta_token.get_secret_value():
+            raise ValueError("El token de Meta solo se admite con channel_mode=meta")
+        if self.crm_base_url:
+            url = httpx.URL(self.crm_base_url)
+            local = url.host in ("localhost", "127.0.0.1", "::1")
+            http_local = self.crm_permitir_http_local and self.environment != "production" and local
+            if url.scheme != "https" and not (url.scheme == "http" and http_local):
+                raise ValueError("CRM requiere HTTPS; HTTP solo se admite explícitamente en loopback local")
+            if url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
+                raise ValueError("El origen CRM no puede contener credenciales, rutas ni parámetros")
+            if not self.crm_token.get_secret_value() or not self.crm_cuentas:
+                raise ValueError("La integración CRM exige credencial y cuentas autorizadas")
+            if any(c.version != 7 for c in self.crm_cuentas):
+                raise ValueError("Las cuentas de conversación deben ser UUIDv7")
+            if self.lease_seconds <= self.crm_timeout_s * 3 + 2:
+                raise ValueError("El lease debe cubrir consulta, operación y recuperación CRM con margen")
+        elif self.crm_token.get_secret_value() or self.crm_cuentas:
+            raise ValueError("La credencial y las cuentas requieren un origen CRM configurado")
+        if self.environment == "production":
+            if not self.session_secure or not self.database_url.get_secret_value():
+                raise ValueError("Producción requiere base propia y cookie segura")
+            if self.meta_app_secret.get_secret_value().startswith("solo-desarrollo"):
+                raise ValueError("Producción requiere secreto del canal configurado")
+            if self.stt_mode == "fake":
+                raise ValueError("Producción no admite transcripción falsa")
+            if self.channel_mode == "fake":
+                raise ValueError("Producción exige el canal real configurado")
+            if self.model_mode == "fake":
+                # El motor falso contesta «Propuesta de prueba»: nunca a personas reales.
+                raise ValueError("Producción no admite el modelo falso; use real o disabled")
+        return self

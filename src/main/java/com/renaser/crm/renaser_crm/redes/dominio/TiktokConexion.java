@@ -27,7 +27,7 @@ import jakarta.persistence.Table;
  * ACTIVA | RECONECTAR --desconectar--> DESCONECTADA (permisos a nulo)
  * </pre>
  * Quién decide cada una es {@code ConexionesTiktok}; aquí solo se aplica y se mantiene coherente
- * {@code vigente} con {@code estado}, como pide el CHECK de V27.
+ * {@code vigente} con {@code estado}, como pide el CHECK de V33.
  */
 @Entity
 @Table(name = "redes_tiktok_conexion")
@@ -67,7 +67,7 @@ public class TiktokConexion extends EntidadBase {
     /** Por qué hay que reconectar, en palabras para la persona. Nunca un permiso. */
     private String motivo;
 
-    /** {@code true} mientras no está desconectada; nulo cuando lo está (la regla «una sola», V27). */
+    /** {@code true} mientras no está desconectada; nulo cuando lo está (la regla «una sola», V33). */
     private Boolean vigente;
 
     @Column(name = "conectada_por", nullable = false)

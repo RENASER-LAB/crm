@@ -38,7 +38,7 @@ public class EtapasManuales {
     public List<Perdida> todas() {
         return jdbc.sql("select telefono_normalizado, evento_id, motivo, autor, creado_en from crm.oportunidad_etapa")
                 .query((rs, n) -> new Perdida(rs.getString(1), rs.getObject(2, UUID.class), rs.getString(3),
-                        rs.getString(4), rs.getObject(5, Instant.class)))
+                        rs.getString(4), com.renaser.crm.renaser_crm.shared.JdbcFechas.instante(rs, 5)))
                 .list();
     }
 

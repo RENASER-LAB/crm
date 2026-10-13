@@ -50,6 +50,17 @@ public class OutboxRegistro {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void marcarDelegado(UUID outboxId, String motivo) {
+        repositorio.findById(outboxId).ifPresent(o -> o.marcarDelegado(motivo));
+    }
+
+    /** Otro intento ya quedó aceptado con ese id del proveedor (repetición idempotente). */
+    @Transactional(readOnly = true)
+    public boolean yaAceptado(String providerMessageId) {
+        return providerMessageId != null && repositorio.findByProviderMessageId(providerMessageId).isPresent();
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void marcarFallido(UUID outboxId, String motivo) {
         repositorio.findById(outboxId).ifPresent(o -> o.marcarFallido(motivo));
     }

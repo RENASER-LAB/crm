@@ -1,0 +1,32 @@
+# Bandeja y API del servicio de conversaciones (spec 002), en su propio dominio y su propio Caddy.
+#
+# Va aparte del Caddyfile del CRM a propósito: un error aquí (certificado, DNS, configuración)
+# no tumba la consola, el escáner ni el registro. El único punto compartido es la instancia, si
+# se decide alojar ambos en la misma máquina; ver deploy/chatbot-operacion.md.
+#
+# {$DOMINIO_BANDEJA} debe resolver a esta instancia antes de arrancar (Let's Encrypt valida por 80).
+{$DOMINIO_BANDEJA} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+	}
+
+	# El webhook de Meta, la API de la bandeja y la salud van al servicio. La autenticación es
+	# propia (sesión por operador + CSRF; HMAC en el webhook): aquí no hay basic_auth.
+	@servicio path /v1/* /webhooks/* /health/*
+	handle @servicio {
+		reverse_proxy conversation-api:8010
+	}
+
+	# La bandeja Angular compilada; cualquier otra ruta cae en index.html.
+	handle {
+		root * /srv/bandeja
+		try_files {path} /index.html
+		file_server
+	}
+}

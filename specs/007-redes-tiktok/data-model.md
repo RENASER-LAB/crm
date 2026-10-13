@@ -2,7 +2,7 @@
 
 **Fase 1 de** [plan.md](plan.md) · **Fecha**: 2026-10-13
 
-Una migración aditiva, **`V27__redes_tiktok.sql` (número provisional, research R12)**, con cuatro
+Una migración aditiva, **`V33__redes_tiktok.sql` (número provisional, research R12)**, con cuatro
 tablas nuevas. No cambia ninguna tabla existente. Tipos que también acepta H2 (las pruebas corren la
 migración sobre H2): `text`, `bigint`, `integer`, `date`, `timestamp with time zone`, `uuid`.
 

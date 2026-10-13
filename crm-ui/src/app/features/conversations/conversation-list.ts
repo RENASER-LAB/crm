@@ -20,6 +20,7 @@ import {
 } from '../../core/conversaciones/filtros';
 import { Responder } from './responder';
 import { ResumenIaPanel } from './resumen-ia';
+import { urlBandejaIndependiente } from './bandeja-independiente';
 
 /**
  * Monitor de conversaciones de WhatsApp: `/conversaciones`.
@@ -134,6 +135,9 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       <aside class="lista">
         <header>
           <h1>Conversaciones</h1>
+          @if (bandejaNueva; as url) {
+            <a class="bandeja-nueva" [href]="url" target="_blank" rel="noopener">Abrir bandeja de atención</a>
+          }
           <input type="search" [value]="filtro().q" (input)="buscar($event)"
                  placeholder="Nombre o teléfono" aria-label="Buscar conversación" />
 
@@ -329,6 +333,7 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
       overflow: hidden;
     }
 
+    .bandeja-nueva { display: inline-block; margin: 0 0 8px; font-size: 14px; }
     .lista header { padding: 14px 14px 10px; border-bottom: 1px solid var(--linea, #e4e4e7); }
     .lista h1 { margin: 0 0 10px; font-size: 18px; letter-spacing: -.02em; }
 
@@ -556,6 +561,8 @@ export function etiquetaAtencion(atencion: Resumen['atencion'] | undefined): str
 })
 export class ConversationList {
   private readonly sesion = inject(Sesion);
+  /** Enlace a la bandeja independiente; null mientras no se configure. */
+  protected readonly bandejaNueva = urlBandejaIndependiente();
   protected readonly resumenes = signal<Resumen[]>([]);
   protected readonly abierta = signal<Detalle | null>(null);
   protected readonly abiertaId = signal<string | null>(null);

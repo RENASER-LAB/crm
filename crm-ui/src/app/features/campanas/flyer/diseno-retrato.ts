@@ -16,10 +16,13 @@
  * todo cabe sin recortar el titular; si no, acorta la bajada, la suelta y suelta el punto.
  */
 
+import { Maquetador, unirCajas, type Caja } from './maquetacion';
 import { PALETAS } from './paleta';
 import type { ContenidoFlyer, MarcaFlyer } from './plantilla';
 import {
   botonRelleno,
+  cajaDeRaya,
+  cajaDeTexto,
   cuposLegible,
   datosDelEvento,
   EM,
@@ -33,6 +36,7 @@ import {
   recortado,
   repartir,
   lineasDeDatos,
+  medidasBoton,
   mitadesDelPrograma,
   SANS,
   SERIF,
@@ -70,6 +74,7 @@ export function armarRetrato(
   foto: string | null,
   foco: FocoFoto,
   formato: FormatoFlyer,
+  m: Maquetador = new Maquetador(),
 ): string {
   const L = FORMATOS[formato];
   const ALTO = L.alto;
@@ -77,17 +82,44 @@ export function armarRetrato(
   const { x0, ancho, centro } = panel(conFoto);
   const datos = datosDelEvento(c.datos);
   const yBoton = ALTO + L.yBoton;
+  /* El fondo de la maquetación (specs/005) cambia el fondo y el de la tarjeta. */
+  const FONDO = m.fondo(P.fondo);
+
+  /* La columna de la foto. Con maquetación, su marco puede cambiar y el recorte lo sigue; sin foto
+     no se pinta, y su maquetación se queda guardada para cuando vuelva (specs/005). */
+  const marco = m.marcoFoto({ x: 0, y: 0, ancho: COLUMNA, alto: ALTO });
+  const bloqueFoto = conFoto
+    ? m.bloque(
+        'foto',
+        `<image href="${foto}" x="${marco.x}" y="${marco.y}" width="${marco.ancho}" height="${marco.alto}" preserveAspectRatio="${encuadre(foco)} slice" clip-path="url(#retrato-columna)"/>`,
+        { x: 0, y: 0, ancho: COLUMNA, alto: ALTO },
+      )
+    : '';
 
   // Unos píxeles más abajo que en el editorial: la marca es más grande y en historia tocaría la franja.
   const yMarca = L.yMarcaArriba + 8;
-  const cabecera =
-    texto(centro, yMarca, (marca.firma?.trim() || marca.nombre).toUpperCase(), {
-      familia: SERIF,
+  const estMarca = m.estilo('marca', [P.tinta, P.detalle]);
+  const firma = (marca.firma?.trim() || marca.nombre).toUpperCase();
+  const cabecera = m.bloque(
+    'marca',
+    texto(centro, yMarca, firma, {
+      familia: estMarca.familia(SERIF),
       talla: 30,
-      color: P.tinta,
+      color: estMarca.colores[0],
       espaciado: 12,
       anclaje: 'middle',
-    }) + raya(centro - 50, yMarca + 28, centro + 50, yMarca + 28, P.detalle, 2);
+    }) + raya(centro - 50, yMarca + 28, centro + 50, yMarca + 28, estMarca.colores[1], 2),
+    unirCajas([
+      cajaDeTexto(centro, yMarca, firma, {
+        talla: 30,
+        em: EM.serifMayus,
+        espaciado: 12,
+        anclaje: 'middle',
+      }),
+      cajaDeRaya(centro - 50, yMarca + 28, centro + 50, yMarca + 28, 2),
+    ]),
+    { talla: 30 },
+  );
 
   /* Abajo, de abajo arriba: el botón, las líneas de datos y la tarjeta del programa. */
   const caben = porLinea(ancho, 18, EM.sansMayus, 3.6);
@@ -103,16 +135,26 @@ export function armarRetrato(
   ];
   let yDato = yBoton - 42 - 46 - (lineasDatos.length - 1) * 32;
   const finTarjeta = yDato - 18 - 34;
-  const bloqueDatos = lineasDatos
+  const estDatos = m.estilo('datos', [P.tinta2]);
+  const cajasDatos: Caja[] = [];
+  const partesDatos = lineasDatos
     .map((l) => {
       const t = texto(centro, yDato, l, {
-        familia: SANS,
+        familia: estDatos.familia(SANS),
         talla: 18,
-        color: P.tinta2,
+        color: estDatos.colores[0],
         peso: 500,
         espaciado: 3.6,
         anclaje: 'middle',
       });
+      cajasDatos.push(
+        cajaDeTexto(centro, yDato, l, {
+          talla: 18,
+          em: EM.sansMayus,
+          espaciado: 3.6,
+          anclaje: 'middle',
+        }),
+      );
       yDato += 32;
       return t;
     })
@@ -121,11 +163,14 @@ export function armarRetrato(
   const programa = programaRetrato(marca.programa, conFoto);
   const primerPunto = (c.puntos ?? [])[0];
 
+  /* La tarjeta del programa, con sus papeles (specs/005): la primera mitad, la segunda (el oro), el
+     borde y el texto del punto. */
+  const estPrograma = m.estilo('programa', [P.tinta, 'url(#retrato-oro)', P.detalle, P.tinta2]);
   const tarjeta = (conPunto: boolean) => {
     const punto =
       conPunto && primerPunto ? repartir(primerPunto, porLinea(ancho - 80, 26, EM.sans, 1), 2) : [];
     if (!programa.primera.length && !punto.length) {
-      return { svg: () => '', alto: 0 };
+      return { svg: () => '', alto: 0, cortado: false };
     }
     /* La primera mitad en versalitas espaciadas y la segunda en oro; sin segunda mitad, en oro. */
     const enVersalitas = programa.segunda.length ? programa.primera : [];
@@ -144,9 +189,9 @@ export function armarRetrato(
       const dy = y;
       piezas.push((arriba) =>
         texto(centro, arriba + dy, l, {
-          familia: SERIF,
+          familia: estPrograma.familia(SERIF),
           talla: 32,
-          color: P.tinta,
+          color: estPrograma.colores[0],
           espaciado: 7,
           anclaje: 'middle',
         }),
@@ -158,9 +203,9 @@ export function armarRetrato(
       const dy = y;
       piezas.push((arriba) =>
         texto(centro, arriba + dy, l, {
-          familia: PLAYFAIR,
+          familia: estPrograma.familia(PLAYFAIR),
           talla: TALLA_PROGRAMA,
-          color: 'url(#retrato-oro)',
+          color: estPrograma.colores[1],
           peso: 700,
           anclaje: 'middle',
         }),
@@ -174,9 +219,9 @@ export function armarRetrato(
         const dy = y;
         piezas.push((arriba) =>
           texto(centro, arriba + dy, l, {
-            familia: SANS,
+            familia: estPrograma.familia(SANS),
             talla: 26,
-            color: P.tinta2,
+            color: estPrograma.colores[3],
             espaciado: 1,
             anclaje: 'middle',
           }),
@@ -186,16 +231,20 @@ export function armarRetrato(
     }
     return {
       alto,
+      cortado: recortado([...programa.primera, ...programa.segunda, ...punto]),
       svg: (arriba: number) =>
-        `<rect x="${x0}" y="${arriba}" width="${ancho}" height="${alto}" rx="16" fill="${P.fondo}" fill-opacity="0.7" stroke="${P.detalle}" stroke-width="1.6"/>` +
+        `<rect x="${x0}" y="${arriba}" width="${ancho}" height="${alto}" rx="16" fill="${FONDO}" fill-opacity="0.7" stroke="${estPrograma.colores[2]}" stroke-width="1.6"/>` +
         piezas.map((p) => p(arriba)).join(''),
     };
   };
 
   /* El flujo de arriba: titular, raya y bajada. */
   /* `bajar` reparte el aire que sobre, para que no quede un hueco sobre la tarjeta. */
+  const estTitular = m.estilo('titular', [P.tinta, 'url(#retrato-oro)', P.detalle]);
+  const estBajada = m.estilo('bajada', [P.tinta]);
   const componer = (talla: number, lineasBajada: number, bajar = 0) => {
     const partes: string[] = [];
+    const cajas: Caja[] = [];
     const caben = porLinea(ancho, talla, EM.playfairMayus, -1);
     const lineasA = equilibrar(c.titular.toUpperCase(), caben, c.titular_acento ? 3 : 5);
     const lineasB = c.titular_acento
@@ -203,29 +252,67 @@ export function armarRetrato(
       : [];
     let y = yMarca + 72 + bajar + Math.round(talla * 0.74);
     for (const [lineas, color] of [
-      [lineasA, P.tinta],
-      [lineasB, 'url(#retrato-oro)'],
+      [lineasA, estTitular.colores[0]],
+      [lineasB, estTitular.colores[1]],
     ] as const) {
       for (const l of lineas) {
-        partes.push(texto(x0, y, l, { familia: PLAYFAIR, talla, color, peso: 700, espaciado: -1 }));
+        partes.push(
+          texto(x0, y, l, {
+            familia: estTitular.familia(PLAYFAIR),
+            talla,
+            color,
+            peso: 700,
+            espaciado: -1,
+          }),
+        );
+        cajas.push(cajaDeTexto(x0, y, l, { talla, em: EM.playfairMayus, espaciado: -1 }));
         y += talla * 0.95;
       }
     }
     y += 6;
-    partes.push(raya(x0, y, x0 + 150, y, P.detalle, 2));
+    partes.push(raya(x0, y, x0 + 150, y, estTitular.colores[2], 2));
+    cajas.push(cajaDeRaya(x0, y, x0 + 150, y, 2));
+    const partesBajada: string[] = [];
+    const cajasBajada: Caja[] = [];
+    let bajada: string[] = [];
     if (lineasBajada > 0 && c.bajada) {
       y += 8;
-      repartir(c.bajada, porLinea(ancho, 36, EM.sans), lineasBajada).forEach((l) => {
+      bajada = repartir(c.bajada, porLinea(ancho, 36, EM.sans), lineasBajada);
+      bajada.forEach((l) => {
         y += 46;
-        partes.push(texto(x0, y, l, { familia: SANS, talla: 36, color: P.tinta, espaciado: 0.5 }));
+        partesBajada.push(
+          texto(x0, y, l, {
+            familia: estBajada.familia(SANS),
+            talla: 36,
+            color: estBajada.colores[0],
+            espaciado: 0.5,
+          }),
+        );
+        cajasBajada.push(cajaDeTexto(x0, y, l, { talla: 36, em: EM.sans, espaciado: 0.5 }));
       });
     }
-    return { svg: partes.join(''), fin: y, recortado: recortado([...lineasA, ...lineasB]) };
+    const cortado = recortado([...lineasA, ...lineasB]);
+    return {
+      svg: () =>
+        m.bloque('titular', partes.join(''), unirCajas(cajas), { cortado, talla }) +
+        m.bloque('bajada', partesBajada.join(''), unirCajas(cajasBajada), {
+          cortado: recortado(bajada),
+          talla: 36,
+        }),
+      fin: y,
+      recortado: cortado,
+      conBajada: lineasBajada > 0,
+    };
   };
 
   const tallaMax = Math.min(L.tallaMax, conFoto ? 112 : 124);
   const tallas = [124, 112, 100, 92, 84, 76, 68, 60, 54].filter((t) => t <= tallaMax);
-  let elegido: { flujo: ReturnType<typeof componer>; tarjeta: string } | null = null;
+  let elegido: {
+    flujo: ReturnType<typeof componer>;
+    tarjeta: ReturnType<typeof tarjeta>;
+    arriba: number;
+    conPunto: boolean;
+  } | null = null;
   bucle: for (const [lineasBajada, conPunto] of [
     [3, true],
     [2, true],
@@ -240,7 +327,9 @@ export function armarRetrato(
         const sobra = finTarjeta - t.alto - 44 - flujo.fin;
         elegido = {
           flujo: componer(talla, lineasBajada, Math.min(Math.round(sobra * 0.4), 90)),
-          tarjeta: t.svg(finTarjeta - t.alto),
+          tarjeta: t,
+          arriba: finTarjeta - t.alto,
+          conPunto,
         };
         break bucle;
       }
@@ -250,25 +339,49 @@ export function armarRetrato(
     const t = tarjeta(false);
     elegido = {
       flujo: componer(tallas[tallas.length - 1], 0),
-      tarjeta: t.svg(finTarjeta - t.alto),
+      tarjeta: t,
+      arriba: finTarjeta - t.alto,
+      conPunto: false,
     };
   }
+  /* Lo que el bucle soltó porque no cabía (specs/005): la bajada y el punto de la tarjeta. */
+  if (c.bajada && !elegido.flujo.conBajada) {
+    m.quitar('bajada');
+  }
+  if (primerPunto && !elegido.conPunto) {
+    m.quitar('puntos');
+  }
+  const estBoton = m.estilo('boton', ['url(#retrato-boton)', P.sobreAcento]);
+  const formaBoton = { izquierda: x0, anchoMin: ancho, anchoMax: ancho };
+  const medidas = medidasBoton(c.accion, yBoton, formaBoton);
+  /* Los bloques se anotan en el orden en que se pintan (specs/005). */
+  const flujoSvg = elegido.flujo.svg();
+  const bloqueTarjeta = m.bloque(
+    'programa',
+    elegido.tarjeta.svg(elegido.arriba),
+    { x: x0, y: elegido.arriba, ancho, alto: elegido.tarjeta.alto },
+    { cortado: elegido.tarjeta.cortado, talla: TALLA_PROGRAMA },
+  );
 
-  const boton = botonRelleno(c.accion, yBoton, {
-    relleno: 'url(#retrato-boton)',
-    letra: P.sobreAcento,
-    izquierda: x0,
-    anchoMin: ancho,
-    anchoMax: ancho,
+  const bloqueDatos = m.bloque('datos', partesDatos, unirCajas(cajasDatos), {
+    cortado: recortado(lineasDatos),
+    talla: 18,
   });
-
-  const bloqueFoto = conFoto
-    ? `<image href="${foto}" x="0" y="0" width="${COLUMNA}" height="${ALTO}" preserveAspectRatio="${encuadre(foco)} slice" clip-path="url(#retrato-columna)"/>`
-    : '';
+  const boton = m.bloque(
+    'boton',
+    botonRelleno(c.accion, yBoton, {
+      relleno: estBoton.colores[0],
+      letra: estBoton.colores[1],
+      familia: estBoton.familia(SANS),
+      ...formaBoton,
+    }),
+    medidas.caja,
+    { cortado: medidas.cortado, talla: medidas.talla },
+  );
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${A}" height="${ALTO}" viewBox="0 0 ${A} ${ALTO}">
   <defs>
-    <clipPath id="retrato-columna"><rect x="0" y="0" width="${COLUMNA}" height="${ALTO}"/></clipPath>
+    <clipPath id="retrato-columna"><rect x="${marco.x}" y="${marco.y}" width="${marco.ancho}" height="${marco.alto}"/></clipPath>
     <linearGradient id="retrato-oro" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="${P.acento}"/>
       <stop offset="1" stop-color="${P.acento2}"/>
@@ -284,12 +397,12 @@ export function armarRetrato(
     </radialGradient>
   </defs>
 
-  <rect width="${A}" height="${ALTO}" fill="${P.fondo}"/>
+  <rect width="${A}" height="${ALTO}" fill="${FONDO}"/>
   <rect width="${A}" height="${ALTO}" fill="url(#retrato-brillo)"/>
   ${bloqueFoto}
   ${cabecera}
-  ${elegido.flujo.svg}
-  ${elegido.tarjeta}
+  ${flujoSvg}
+  ${bloqueTarjeta}
   ${bloqueDatos}
   ${boton}
 </svg>`;

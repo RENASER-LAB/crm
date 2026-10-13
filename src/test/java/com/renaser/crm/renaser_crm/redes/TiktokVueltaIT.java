@@ -185,9 +185,12 @@ class TiktokVueltaIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("la vuelta es pública en Caddy: el basic_auth de deploy/Caddyfile no cubre /api/redes/tiktok/callback")
+    @DisplayName("la vuelta es pública en Caddy: el basic_auth de deploy/crm.caddy no cubre /api/redes/tiktok/callback")
     void publicaEnCaddy() throws IOException {
-        List<String> lineas = Files.readAllLines(Path.of("deploy", "Caddyfile"));
+        // Desde new-chatbot (PR #7) las reglas del CRM viven en deploy/crm.caddy, que importan Caddyfile y
+        // Caddyfile.chatbot; el bloque @bot de este último solo toma /v1/* y /health/*.
+        List<String> lineas = new java.util.ArrayList<>(Files.readAllLines(Path.of("deploy", "crm.caddy")));
+        lineas.addAll(Files.readAllLines(Path.of("deploy", "Caddyfile")));
         List<String> protegidas = lineas.stream().map(String::strip)
                 .filter(l -> l.startsWith("@interno path "))
                 .flatMap(l -> Arrays.stream(l.substring("@interno path ".length()).split("\\s+")))

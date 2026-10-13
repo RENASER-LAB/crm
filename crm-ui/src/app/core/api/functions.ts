@@ -91,6 +91,10 @@ export type { ApiAdminCampanasCampanaIdFlyerVersionesManualPost$Params as ApiAdm
 export { apiAdminCampanasCampanaIdFlyerVersionesManualPost as apiAdminCampanasCampanaIdFlyerVersionesManualPost } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
 export type { ApiAdminCampanasCampanaIdFlyerVersionesVersionIdGet$Params as ApiAdminCampanasCampanaIdFlyerVersionesVersionIdGet$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-get';
 export { apiAdminCampanasCampanaIdFlyerVersionesVersionIdGet as apiAdminCampanasCampanaIdFlyerVersionesVersionIdGet } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-get';
+export type { ApiAdminCampanasCampanaIdFlyerVersionesVersionIdDisenoPost$Params as ApiAdminCampanasCampanaIdFlyerVersionesVersionIdDisenoPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-diseno-post';
+export { apiAdminCampanasCampanaIdFlyerVersionesVersionIdDisenoPost as apiAdminCampanasCampanaIdFlyerVersionesVersionIdDisenoPost } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-diseno-post';
+export type { ApiAdminCampanasCampanaIdFlyerVersionesVersionIdMaquetacionesFormatoPut$Params as ApiAdminCampanasCampanaIdFlyerVersionesVersionIdMaquetacionesFormatoPut$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-maquetaciones-formato-put';
+export { apiAdminCampanasCampanaIdFlyerVersionesVersionIdMaquetacionesFormatoPut as apiAdminCampanasCampanaIdFlyerVersionesVersionIdMaquetacionesFormatoPut } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-maquetaciones-formato-put';
 export type { ApiAdminCampanasCampanaIdFlyerVersionesVersionIdValoracionPut$Params as ApiAdminCampanasCampanaIdFlyerVersionesVersionIdValoracionPut$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-valoracion-put';
 export { apiAdminCampanasCampanaIdFlyerVersionesVersionIdValoracionPut as apiAdminCampanasCampanaIdFlyerVersionesVersionIdValoracionPut } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-valoracion-put';
 export type { ApiAdminCampanasCampanaIdFlyerHallazgosHallazgoIdDescartePost$Params as ApiAdminCampanasCampanaIdFlyerHallazgosHallazgoIdDescartePost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-hallazgos-hallazgo-id-descarte-post';
@@ -127,6 +131,8 @@ export type { ApiAdminCampanasCampanaIdFlyerFondoPost$Params as ApiAdminCampanas
 export { apiAdminCampanasCampanaIdFlyerFondoPost as apiAdminCampanasCampanaIdFlyerFondoPost } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-post';
 export type { ApiAdminCampanasCampanaIdFlyerFondoDelete$Params as ApiAdminCampanasCampanaIdFlyerFondoDelete$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-delete';
 export { apiAdminCampanasCampanaIdFlyerFondoDelete as apiAdminCampanasCampanaIdFlyerFondoDelete } from './fn/operations/api-admin-campanas-campana-id-flyer-fondo-delete';
+export type { ApiAdminCampanasCampanaIdFlyerImagenPut$Params as ApiAdminCampanasCampanaIdFlyerImagenPut$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-imagen-put';
+export { apiAdminCampanasCampanaIdFlyerImagenPut as apiAdminCampanasCampanaIdFlyerImagenPut } from './fn/operations/api-admin-campanas-campana-id-flyer-imagen-put';
 export type { ApiAdminCampanasCampanaIdFlyerDescargasPost$Params as ApiAdminCampanasCampanaIdFlyerDescargasPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-descargas-post';
 export { apiAdminCampanasCampanaIdFlyerDescargasPost as apiAdminCampanasCampanaIdFlyerDescargasPost } from './fn/operations/api-admin-campanas-campana-id-flyer-descargas-post';
 export type { ApiAdminPanelCanalesGet$Params as ApiAdminPanelCanalesGet$Params } from './fn/operations/api-admin-panel-canales-get';

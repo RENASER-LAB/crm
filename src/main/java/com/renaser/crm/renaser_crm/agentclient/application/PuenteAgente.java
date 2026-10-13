@@ -123,6 +123,11 @@ public class PuenteAgente {
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void alRecibirMensaje(MensajeEntranteRecibido evento) {
+        // Turno del mensaje entrante: cada respuesta recibe una clave estable respuesta:<wamid>:<n>.
+        com.renaser.crm.renaser_crm.whatsapp.ClaveDeEnvio.atenderEnTurno(evento.providerMessageId(), () -> atender(evento));
+    }
+
+    private void atender(MensajeEntranteRecibido evento) {
         // Bot en pausa (/bot): el mensaje ya está guardado y se ve en /conversaciones; solo no se
         // contesta. La baja y los botones de plantilla no pasan por aquí y siguen igual.
         if (pausa != null && pausa.enPausa()) {

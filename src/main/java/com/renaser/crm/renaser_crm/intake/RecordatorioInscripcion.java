@@ -143,8 +143,12 @@ public class RecordatorioInscripcion {
         if (reclamada == null || reclamada != 1) {
             return false;
         }
+        // Un recordatorio por pendiente: su clave y su instante salen del pendiente reclamado.
         ResultadoEnvio resultado = mensajeria.enviar(PeticionEnvio.texto(null, pendiente.getTelefono(),
-                texto(pendiente, evento.get()), OrigenEnvio.INSCRIPCION));
+                texto(pendiente, evento.get()), OrigenEnvio.INSCRIPCION)
+                .conClave("inscripcion-recordatorio:" + pendiente.getEventoId() + ":"
+                        + com.renaser.crm.renaser_crm.shared.Telefonos.huella(pendiente.getTelefono()) + ":"
+                        + pendiente.getActualizadoEn().toEpochMilli(), pendiente.getActualizadoEn()));
         log.info("inscripcion_chat.recordatorio evento={} paso={} resultado={}", evento.get().getSlug(),
                 pendiente.getPaso(), resultado.estado());
         return resultado.salio();

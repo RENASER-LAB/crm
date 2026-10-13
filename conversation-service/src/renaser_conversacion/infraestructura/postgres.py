@@ -1,0 +1,271 @@
+import hashlib
+from contextlib import contextmanager
+
+from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
+from psycopg_pool import ConnectionPool
+
+from renaser_conversacion.dominio.campanas import registrar_atribucion
+from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
+from renaser_conversacion.dominio.modelos import Entrada, ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.settings import Settings
+
+
+def bloquear_sujeto(conn, ambito: str, interlocutor: str):
+    # La baja abarca todas las cuentas del ámbito. El lock existe en PostgreSQL, no en RAM.
+    conn.execute(
+        "SELECT pg_advisory_xact_lock(hashtextextended(current_schema()||':'||%s||':'||%s,0))",
+        (ambito, interlocutor),
+    )
+
+
+def eliminado_despues(conn, ambito: str, interlocutor: str, ocurrido) -> bool:
+    """True si el sujeto se eliminó después de `ocurrido` (ver workers/retencion.py)."""
+    sujeto = hashlib.sha256(f"{ambito}:{interlocutor}".encode()).hexdigest()
+    fila = conn.execute(
+        "SELECT eliminado_at FROM tombstone WHERE ambito=%s AND sujeto=%s", (ambito, sujeto)
+    ).fetchone()
+    return bool(fila) and ocurrido <= fila["eliminado_at"]
+
+
+class Almacen:
+    def __init__(self, settings: Settings):
+        self.settings = settings
+        self.pool = ConnectionPool(
+            settings.database_url.get_secret_value(),
+            min_size=0,
+            max_size=10,
+            open=False,
+            timeout=settings.db_timeout_s,
+            kwargs={
+                "row_factory": dict_row,
+                "connect_timeout": 2,
+                "options": f"-c search_path={settings.database_schema},public -c timezone=UTC",
+            },
+        )
+
+    def abrir(self):
+        self.pool.open()
+
+    def cerrar(self):
+        self.pool.close()
+
+    @contextmanager
+    def conexion(self):
+        with self.pool.connection() as conn:
+            with conn.transaction():
+                yield conn
+
+    def listo(self) -> bool:
+        if not self.settings.database_url.get_secret_value():
+            return False
+        with self.conexion() as conn:
+            return bool(
+                conn.execute(
+                    "SELECT EXISTS(SELECT 1 FROM schema_migrations "
+                    "WHERE version='017_productor_observacion.sql') AS listo"
+                ).fetchone()["listo"]
+            )
+
+    def crear_cuenta(self, ambito: str, externa: str, fase: str = "SOMBRA") -> dict:
+        with self.conexion() as conn:
+            return conn.execute(
+                """INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase)
+                VALUES(%s,%s,%s,%s) RETURNING *""",
+                (nuevo_id(), ambito, externa, fase),
+            ).fetchone()
+
+    def ingresar(
+        self,
+        entradas: list[Entrada],
+        acuses: list[dict] | None = None,
+        cuentas_externas: list[str] | None = None,
+    ) -> dict:
+        if not self.settings.database_url.get_secret_value():
+            raise ErrorDominio("persistencia_no_disponible", "Base propia no configurada", 503, True)
+        resultado = {"aceptados": 0, "duplicados": 0}
+        with self.conexion() as conn:
+            # Orden estable de locks incluso en lotes con varias cuentas.
+            externas = sorted(
+                set(cuentas_externas or [])
+                | {e.cuenta_externa for e in entradas}
+                | {a["cuenta_externa"] for a in (acuses or [])}
+            )
+            cuentas = {}
+            for externa in externas:
+                rows = conn.execute(
+                    "SELECT * FROM cuenta_canal WHERE cuenta_externa=%s AND proveedor='whatsapp' ORDER BY id",
+                    (externa,),
+                ).fetchall()
+                if len(rows) != 1:
+                    raise ErrorDominio("cuenta_no_autorizada", "Cuenta de canal no autorizada", 403)
+                cuentas[externa] = rows[0]
+            for ambito, interlocutor in sorted(
+                {(cuentas[e.cuenta_externa]["ambito"], e.remitente) for e in entradas}
+            ):
+                bloquear_sujeto(conn, ambito, interlocutor)
+            for externa in externas:
+                cuentas[externa] = conn.execute(
+                    "SELECT * FROM cuenta_canal WHERE id=%s FOR UPDATE", (cuentas[externa]["id"],)
+                ).fetchone()
+            for entrada in entradas:
+                cuenta = cuentas[entrada.cuenta_externa]
+                huella = digest(entrada.model_dump(mode="json"))
+                previo = conn.execute(
+                    "SELECT payload_hash FROM inbox WHERE cuenta_id=%s AND provider_message_id=%s",
+                    (cuenta["id"], entrada.provider_message_id),
+                ).fetchone()
+                if previo:
+                    if previo["payload_hash"] != huella:
+                        raise ErrorDominio("idempotencia_conflicto", "Misma clave con contenido distinto")
+                    resultado["duplicados"] += 1
+                    continue
+                if entrada.timestamp.tzinfo is None or (entrada.timestamp - ahora()).total_seconds() > 300:
+                    raise ErrorDominio("fecha_invalida", "Fecha de entrada inválida", 422)
+                if eliminado_despues(conn, cuenta["ambito"], entrada.remitente, entrada.timestamp):
+                    # Evento anterior a una eliminación (p. ej. reintento del webhook): no la revierte.
+                    resultado["descartados"] = resultado.get("descartados", 0) + 1
+                    continue
+                identidad = conn.execute(
+                    """INSERT INTO identidad_canal(id,ambito,cuenta_id,interlocutor)
+                    VALUES(%s,%s,%s,%s) ON CONFLICT(ambito,cuenta_id,interlocutor) DO NOTHING RETURNING *""",
+                    (nuevo_id(), cuenta["ambito"], cuenta["id"], entrada.remitente),
+                ).fetchone()
+                if not identidad:
+                    identidad = conn.execute(
+                        "SELECT * FROM identidad_canal WHERE cuenta_id=%s AND interlocutor=%s",
+                        (cuenta["id"], entrada.remitente),
+                    ).fetchone()
+                conn.execute(
+                    """INSERT INTO conversacion(id,ambito,cuenta_id,identidad_id) VALUES(%s,%s,%s,%s)
+                    ON CONFLICT(ambito,cuenta_id,identidad_id) DO NOTHING""",
+                    (nuevo_id(), cuenta["ambito"], cuenta["id"], identidad["id"]),
+                )
+                convo = conn.execute(
+                    "SELECT * FROM conversacion WHERE identidad_id=%s FOR UPDATE", (identidad["id"],)
+                ).fetchone()
+                secuencia = convo["secuencia"] + 1
+                mid = nuevo_id()
+                conn.execute(
+                    """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,
+                    provider_message_id,tipo,texto,contenido,payload_hash,occurred_at)
+                    VALUES(%s,%s,%s,%s,%s,'ENTRANTE',%s,%s,%s,%s,%s,%s)""",
+                    (
+                        mid,
+                        cuenta["ambito"],
+                        cuenta["id"],
+                        convo["id"],
+                        secuencia,
+                        entrada.provider_message_id,
+                        entrada.tipo,
+                        entrada.texto,
+                        Jsonb(entrada.contenido),
+                        huella,
+                        entrada.timestamp,
+                    ),
+                )
+                conn.execute(
+                    """INSERT INTO inbox(id,ambito,cuenta_id,provider_message_id,payload_hash,mensaje_id)
+                    VALUES(%s,%s,%s,%s,%s,%s)""",
+                    (nuevo_id(), cuenta["ambito"], cuenta["id"], entrada.provider_message_id, huella, mid),
+                )
+                guardado = {
+                    "id": mid,
+                    "tipo": entrada.tipo,
+                    "texto": entrada.texto,
+                    "contenido": entrada.contenido,
+                    "interlocutor": entrada.remitente,
+                    "provider_message_id": entrada.provider_message_id,
+                    "occurred_at": entrada.timestamp,
+                    "payload_hash": huella,
+                }
+                # Enlace (c:…) de una campaña: se conserva y se informa al CRM (PAR-06).
+                registrar_atribucion(conn, self, cuenta, convo, guardado)
+                # Respuesta de un WhatsApp Flow (encuesta, días): la aplica el CRM (PAR-04).
+                registrar_flujo(conn, self, cuenta, convo, guardado)
+                if convo["atencion"] == "CERRADA":
+                    operador = conn.execute(
+                        """SELECT id FROM operador WHERE id=%s AND activo AND ambito=%s
+                        AND 'chat:assign'=ANY(scopes) AND %s=ANY(cuentas) FOR SHARE""",
+                        (convo["operador_id"], cuenta["ambito"], cuenta["id"]),
+                    ).fetchone()
+                    estado = "PENDIENTE_HUMANO" if operador else "AUTOMATICA"
+                    conn.execute(
+                        """UPDATE conversacion SET atencion=%s,operador_id=%s,
+                        worker_token=NULL,lease_until=NULL,revision=revision+1 WHERE id=%s""",
+                        (estado, operador["id"] if operador else None, convo["id"]),
+                    )
+                    conn.execute(
+                        """INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos)
+                        VALUES(%s,%s,'canal','atencion:reabrir',%s,%s)""",
+                        (
+                            nuevo_id(),
+                            cuenta["ambito"],
+                            str(convo["id"]),
+                            Jsonb({"estado": estado, "message_id": str(mid)}),
+                        ),
+                    )
+                # Un formulario respondido no pide respuesta del bot: si no había nada pendiente, no
+                # abre un turno (sí abre la ventana de 24 h, como cualquier mensaje de la persona).
+                al_dia = convo["procesada_hasta"] >= convo["ultima_entrada_secuencia"]
+                procesada = secuencia if es_formulario(entrada.tipo, entrada.contenido) and al_dia else None
+                conn.execute(
+                    """UPDATE conversacion SET secuencia=%s,ultima_entrada_secuencia=%s,
+                    procesada_hasta=coalesce(%s,procesada_hasta),
+                    ultima_entrada=greatest(ultima_entrada,%s),revision=revision+1 WHERE id=%s""",
+                    (secuencia, secuencia, procesada, min(entrada.timestamp, ahora()), convo["id"]),
+                )
+                if entrada.texto.strip().upper() == "BAJA":
+                    conn.execute(
+                        """INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia)
+                        VALUES(%s,%s,%s,'BAJA','canal') ON CONFLICT(ambito,interlocutor) DO NOTHING""",
+                        (nuevo_id(), cuenta["ambito"], entrada.remitente),
+                    )
+                    conn.execute(
+                        """UPDATE envio e SET estado='RECHAZADO',motivo='baja',revision=e.revision+1
+                        FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                        WHERE e.conversacion_id=c.id AND e.ambito=%s AND i.interlocutor=%s
+                        AND e.estado='PENDIENTE'""",
+                        (cuenta["ambito"], entrada.remitente),
+                    )
+                    conn.execute(
+                        """UPDATE tarea_seguimiento t SET estado='CANCELADA',revision=t.revision+1
+                        FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                        WHERE t.conversacion_id=c.id AND t.ambito=%s AND i.interlocutor=%s
+                        AND t.estado IN ('PENDIENTE','ASIGNADA')""",
+                        (cuenta["ambito"], entrada.remitente),
+                    )
+                resultado["aceptados"] += 1
+            for acuse in acuses or []:
+                cuenta = cuentas[acuse["cuenta_externa"]]
+                conn.execute(
+                    """INSERT INTO acuse(id,ambito,cuenta_id,provider_id,estado,occurred_at,payload)
+                    VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING""",
+                    (
+                        nuevo_id(),
+                        cuenta["ambito"],
+                        cuenta["id"],
+                        acuse["provider_id"],
+                        acuse["estado"],
+                        acuse["timestamp"],
+                        Jsonb(acuse["payload"]),
+                    ),
+                )
+                referencia = (acuse["payload"] or {}).get("biz_opaque_callback_data")
+                if referencia:
+                    # Conciliación: un envío INCIERTO cuyo acuse llegó sí salió. Se registra su wamid
+                    # en vez de repetirlo. Sólo para la misma cuenta y sin wamid previo.
+                    conn.execute(
+                        """UPDATE envio SET estado='ACEPTADO',provider_id=%s,motivo='conciliado_por_acuse',
+                        lease_until=NULL,revision=revision+1
+                        WHERE cuenta_id=%s AND id::text=%s AND estado='INCIERTO' AND provider_id IS NULL""",
+                        (acuse["provider_id"], cuenta["id"], referencia),
+                    )
+                conn.execute(
+                    """UPDATE envio SET delivery=%s,revision=revision+1
+                    WHERE cuenta_id=%s AND provider_id=%s AND
+                    (delivery IS NULL OR array_position(ARRAY['sent','delivered','read','failed'],delivery)
+                    < array_position(ARRAY['sent','delivered','read','failed'],%s))""",
+                    (acuse["estado"], cuenta["id"], acuse["provider_id"], acuse["estado"]),
+                )
+        return resultado

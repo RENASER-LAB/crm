@@ -103,6 +103,10 @@ services:
       RENASER_REDES_META_TOKEN: ${RENASER_REDES_META_TOKEN:-}
       RENASER_REDES_META_GRAPH_VERSION: ${RENASER_REDES_META_GRAPH_VERSION:-v26.0}
       RENASER_REDES_IG_POR_DEFECTO: ${RENASER_REDES_IG_POR_DEFECTO:-}
+      # Fondo del flyer con IA (specs/003, historia 5): la API de imagenes de OpenAI. Apagado y sin
+      # clave, la pantalla dice que no esta disponible. Encendido por el dueno el 12/10/2026.
+      RENASER_FLYERS_FONDOS_IA: ${RENASER_FLYERS_FONDOS_IA:-false}
+      RENASER_FLYERS_FONDOS_API_KEY: ${RENASER_FLYERS_FONDOS_API_KEY:-}
 
       # TikTok en Redes sociales (specs/007). `apagado` por defecto: TikTok no sale y produccion
       # nunca ensena la cuenta ficticia por descuido. Con `tiktok` y alguna vacia arranca igual y
@@ -124,6 +128,19 @@ services:
       WEBHOOK_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN:-}
       META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
       META_IDIOMA_PLANTILLAS: ${META_IDIOMA_PLANTILLAS:-es}
+
+      # Chatbot nuevo (specs/002). Todo apagado por defecto: el número sigue en LEGADO y el CRM
+      # es el único que habla con Meta. Las fases y su orden: deploy/chatbot-corte-retorno.md.
+      # El bot vive en el mismo dominio (https://DOMINIO/v1/*, ver Caddyfile.chatbot) y el cliente
+      # exige TLS: dentro de la red de compose el dominio apunta al propio Caddy, sin salir de la máquina.
+      RENASER_CONVERSACION_ENVIOS_HABILITADO: ${RENASER_CONVERSACION_ENVIOS_HABILITADO:-false}
+      RENASER_CONVERSACION_ENVIOS_BASE_URL: https://${DOMINIO}
+      RENASER_CONVERSACION_ENVIOS_TOKEN: ${RENASER_CONVERSACION_ENVIOS_TOKEN:-}
+      RENASER_CONVERSACION_ENVIOS_AMBITO: ${RENASER_CONVERSACION_ENVIOS_AMBITO:-renaser}
+      RENASER_CONVERSACION_ENVIOS_NUMEROS: ${RENASER_CONVERSACION_ENVIOS_NUMEROS:-[]}
+      # Lo que el bot puede pedirle al CRM (inscribir, confirmar, QR...), con credencial propia.
+      RENASER_CONVERSACION_INTEGRACION_HABILITADA: ${RENASER_CONVERSACION_INTEGRACION_HABILITADA:-false}
+      RENASER_CONVERSACION_INTEGRACION_CREDENCIALES: ${RENASER_CONVERSACION_INTEGRACION_CREDENCIALES:-[]}
     healthcheck:
       # La imagen (eclipse-temurin:25-jre) no trae wget ni curl: con `wget` el
       # contenedor se queda en `unhealthy` para siempre con la aplicacion sana.
@@ -167,22 +184,127 @@ services:
     # Sin `ports`: solo lo alcanza `app` por la red interna, igual que la base.
     # El healthcheck viene en la imagen (GET /health).
 
+  # ---- Chatbot nuevo (specs/002) en la MISMA base `renaser`, esquema `conversacion` ----
+  # Perfil `chatbot`: un `docker compose up -d` normal NO arranca nada de esto. Se enciende con
+  # COMPOSE_PROFILES=chatbot en el .env. Paso a paso y vuelta atrás: deploy/chatbot-una-base.md.
+  #
+  # Crea (o pone al día) el rol `conversation` y su esquema con el usuario dueño de la base.
+  conversation-db-init:
+    profiles: ["chatbot"]
+    image: postgres:16
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: renaser
+      PGUSER: ${DB_USER}
+      PGPASSWORD: ${DB_PASSWORD}
+      CLAVE_CONVERSACION: ${CONVERSATION_DB_PASSWORD:-}
+    volumes:
+      - ./conversation-db-init.sql:/conversation-db-init.sql:ro
+    command: ["sh", "-c", "[ -n \"$$CLAVE_CONVERSACION\" ] || { echo 'Falta CONVERSATION_DB_PASSWORD en el .env' >&2; exit 1; }; exec psql -X -q -f /conversation-db-init.sql"]
+    restart: "no"
+
+  # Migraciones del bot, con su rol: solo pueden tocar `conversacion`.
+  conversation-migrar:
+    profiles: ["chatbot"]
+    image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
+    command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.infraestructura.migraciones"]
+    depends_on:
+      conversation-db-init:
+        condition: service_completed_successfully
+    environment: &conversacion
+      CONVERSATION_DATABASE_URL: postgresql://conversation:${CONVERSATION_DB_PASSWORD:-}@db:5432/renaser
+      CONVERSATION_DATABASE_SCHEMA: conversacion
+      # En producción el servicio se niega a arrancar con canal falso o sin secreto de Meta:
+      # no puede quedar «medio encendido». En SOMBRA/LEGADO igual no envía nada.
+      CONVERSATION_ENVIRONMENT: ${CONVERSATION_ENVIRONMENT:-production}
+      CONVERSATION_SESSION_SECURE: "true"
+      CONVERSATION_CHANNEL_MODE: ${CONVERSATION_CHANNEL_MODE:-meta}
+      # El mismo número y la misma app de Meta que el CRM: no hay credenciales nuevas.
+      CONVERSATION_META_TOKEN: ${WHATSAPP_TOKEN:-}
+      CONVERSATION_META_APP_SECRET: ${META_APP_SECRET:-}
+      CONVERSATION_META_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN:-}
+      CONVERSATION_META_API_VERSION: ${META_GRAPH_VERSION:-v23.0}
+      # `real` = DeepSeek (deepseek-flash) con tope mensual; `disabled` = el texto
+      # libre pasa a una persona. Clave propia a propósito: con DEEPSEEK_API_KEY del agente y el bot en
+      # `disabled`, el servicio se negaría a arrancar (credencial sin modo real).
+      CONVERSATION_MODEL_MODE: ${CONVERSATION_MODEL_MODE:-disabled}
+      CONVERSATION_MODEL_API_KEY: ${CONVERSATION_MODEL_API_KEY:-}
+      CONVERSATION_MODEL_NAME: ${CONVERSATION_MODEL_NAME:-deepseek-flash}
+      CONVERSATION_MODEL_PRECIO_1K_TOKENS: ${CONVERSATION_MODEL_PRECIO_1K_TOKENS:-0.002}
+      # El worker asegura cada mes este tope (USD, hora de Lima); sin presupuesto el bot deriva.
+      CONVERSATION_PRESUPUESTO_MODELO_USD_MES: ${CONVERSATION_PRESUPUESTO_MODELO_USD_MES:-10}
+      # Operaciones y captación por la API del CRM: https://DOMINIO (dentro de la red es el Caddy).
+      # Vacío = el bot conversa y capta, pero no inscribe ni confirma.
+      CONVERSATION_CRM_BASE_URL: ${CONVERSATION_CRM_BASE_URL:-}
+      CONVERSATION_CRM_TOKEN: ${CONVERSATION_CRM_TOKEN:-}
+      CONVERSATION_CRM_CUENTAS: ${CONVERSATION_CRM_CUENTAS:-[]}
+      CONVERSATION_RETENCION_HISTORIAL_DIAS: ${CONVERSATION_RETENCION_HISTORIAL_DIAS:-365}
+      # El mismo grupo al que invita el bot de Spring a quien llega desde redes.
+      CONVERSATION_GRUPO_WHATSAPP_URL: ${RENASER_BOT_GRUPO_WHATSAPP:-}
+    restart: "no"
+
+  conversation-api:
+    profiles: ["chatbot"]
+    image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
+    restart: unless-stopped
+    depends_on:
+      conversation-migrar:
+        condition: service_completed_successfully
+    environment: *conversacion
+    # La instancia tiene 1,9 GB: sin tope, un bot desbocado se lleva por delante a Postgres y al CRM.
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8010/health/ready', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Sin `ports`: el webhook y la bandeja entran por Caddy.
+
+  conversation-worker:
+    profiles: ["chatbot"]
+    image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
+    command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.workers.main"]
+    restart: unless-stopped
+    depends_on:
+      conversation-migrar:
+        condition: service_completed_successfully
+    environment: *conversacion
+    mem_limit: 256m
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on: [app]
-    ports: ["80:80", "443:443"]
+    # 8443: la bandeja del bot nuevo (solo con Caddyfile.chatbot; sin él nadie escucha ahí).
+    ports: ["80:80", "443:443", "8443:8443"]
     environment:
       DOMINIO: ${DOMINIO}
+      # Solo con Caddyfile.chatbot: `/webhooks/whatsapp*` manda el webhook de Meta al bot nuevo (NUEVO).
+      WEBHOOK_AL_BOT: ${WEBHOOK_AL_BOT:-}
       # Hash bcrypt de la clave del panel interno (`caddy hash-password`).
       # La clave en claro no se guarda en ninguna parte.
       PANEL_HASH: ${PANEL_HASH}
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # CADDYFILE=Caddyfile.chatbot suma el bot y la bandeja; sin la línea, el Caddyfile de siempre.
+      # Los dos importan las reglas del CRM de crm.caddy.
+      - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
+      - ./crm.caddy:/etc/caddy/crm.caddy:ro
+      # La bandeja compilada (conversation-ui/dist/conversation-ui/browser).
+      - ${BANDEJA_DIST:-./bandeja}:/srv/bandeja:ro
       # Los certificados se guardan: sin esto, cada reinicio vuelve a pedirlos y
       # Let's Encrypt limita a cinco por dominio y semana.
       - caddydata:/data
       - caddyconfig:/config
+    networks:
+      default:
+        # Dentro de la red, el dominio es este Caddy: el CRM y el bot se llaman con TLS y
+        # certificado válido sin salir de la instancia.
+        aliases:
+          - ${DOMINIO}
 
 volumes:
   pgdata:

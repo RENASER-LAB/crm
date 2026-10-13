@@ -1,0 +1,4201 @@
+openapi: 3.0.3
+info:
+  title: Diseño de integración RENASER v1
+  version: 1.0.0
+  description: Contrato tipado v1. Solo las rutas implemented están disponibles; las
+    rutas planned todavía requieren implementación.
+paths:
+  /v1/conversaciones:
+    get:
+      operationId: get__v1_conversaciones
+      x-implementation-status: implemented
+      x-required-scope: chat:read
+      security:
+      - ServiceBearer: []
+      - OperatorSession: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ResumenConversacion'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                    maxLength: 2048
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+  /v1/conversaciones/{id}/mensajes:
+    get:
+      operationId: get__v1_conversaciones_id_mensajes
+      x-implementation-status: implemented
+      x-required-scope: chat:read
+      security:
+      - ServiceBearer: []
+      - OperatorSession: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MensajeListado'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                    maxLength: 2048
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+    post:
+      operationId: post__v1_conversaciones_id_mensajes
+      x-implementation-status: implemented
+      x-required-scope: chat:send
+      security:
+      - ServiceBearer: []
+      - OperatorSession: []
+      responses:
+        '202':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoEnvio'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolicitudEnvio'
+      x-cookie-write-requires-csrf: true
+  /v1/conversaciones/{id}/atencion:
+    post:
+      operationId: post__v1_conversaciones_id_atencion
+      x-implementation-status: implemented
+      x-required-scope: chat:assign
+      security:
+      - ServiceBearer: []
+      - OperatorSession: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoAtencion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '202':
+          description: Toma pendiente hasta conciliar despacho en vuelo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EstadoAtencion'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComandoAtencion'
+      x-cookie-write-requires-csrf: true
+  /v1/envios:
+    post:
+      operationId: post__v1_envios
+      x-implementation-status: implemented
+      x-required-scope: channel:send
+      security:
+      - ServiceBearer: []
+      responses:
+        '202':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoEnvio'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '200':
+          description: 'Reintento con la misma Idempotency-Key y el mismo cuerpo:
+            resultado guardado'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoEnvio'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: X-Modo-Envio
+        in: header
+        required: false
+        schema:
+          type: string
+          enum:
+          - SOMBRA
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolicitudEnvio'
+      description: 'Cliente: CRM Java (credencial de servicio con channel:send y la
+        cuenta en sus cuentas). Idempotency-Key debe ser request_id; misma clave y
+        mismo cuerpo/modo devuelven 200 con el resultado guardado, otro cuerpo devuelve
+        409. subject_ref, authorization_ref, conversation_id y expected_revision son
+        referencias estables derivadas por Java, no evidencia del canal: el servicio
+        resuelve identidad y conversación por (account_id, interlocutor), usa su propia
+        revisión y aplica la política común (fase NUEVO, baja, ventana 24 h para no
+        plantillas, plantilla APROBADA, tope, pausa, valid_until). SERVICIO/TRAMITE
+        (RESPUESTA, AGENDA, INSCRIPCION) se acreditan con una autorización local emitida
+        para la credencial; CAMPANA exige autorización local CAMPANA vigente (si no:
+        RECHAZADO sin_consentimiento_campana); MANUAL se rechaza con operador_no_responsable
+        porque exige operador de la bandeja. Un rechazo de política se guarda como
+        execution=RECHAZADO con reason. Con X-Modo-Envio: SOMBRA el envío se persiste
+        con execution=RECHAZADO y reason=modo_sombra, jamás se despacha, y la auditoría
+        registra la decisión que habría tomado la política. 202 no confirma entrega.'
+  /v1/envios/{id}:
+    get:
+      operationId: get__v1_envios_id
+      x-implementation-status: planned
+      x-required-scope: channel:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoEnvio'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /v1/publicaciones:
+    post:
+      operationId: post__v1_publicaciones
+      x-implementation-status: implemented
+      x-required-scope: knowledge:publish
+      security:
+      - ServiceBearer: []
+      - OperatorSession: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobrePublicacion'
+      x-cookie-write-requires-csrf: true
+  /v1/politicas:
+    post:
+      operationId: post__v1_politicas
+      x-implementation-status: planned
+      x-required-scope: policy:write
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobrePolitica'
+  /v1/cambios:
+    get:
+      operationId: get__v1_cambios
+      x-implementation-status: planned
+      x-required-scope: integration:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SobreIntegracion'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                    maxLength: 2048
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+  /v1/seguimientos:
+    post:
+      operationId: post__v1_seguimientos
+      x-implementation-status: implemented
+      x-required-scope: followup:write
+      security:
+      - ServiceBearer: []
+      - OperatorSession: []
+      responses:
+        '202':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Seguimiento'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeguimientoNuevo'
+      x-cookie-write-requires-csrf: true
+    get:
+      operationId: get__v1_seguimientos
+      x-implementation-status: implemented
+      x-required-scope: followup:read
+      security:
+      - ServiceBearer: []
+      - OperatorSession: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Seguimiento'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                    maxLength: 2048
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+  /v1/seguimientos/{id}:
+    patch:
+      operationId: patch__v1_seguimientos_id
+      x-implementation-status: implemented
+      x-required-scope: followup:write
+      security:
+      - ServiceBearer: []
+      - OperatorSession: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Seguimiento'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      - name: X-CSRF-Token
+        in: header
+        required: false
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SeguimientoCambio'
+      x-cookie-write-requires-csrf: true
+  /v1/metricas:
+    get:
+      operationId: get__v1_metricas
+      x-implementation-status: implemented
+      x-required-scope: metrics:read
+      security:
+      - ServiceBearer: []
+      - OperatorSession: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Metricas'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: desde
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+      - name: hasta
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date-time
+  /api/integraciones/conversacion/v1/observaciones:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_observaciones
+      x-implementation-status: planned
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobreObservacion'
+  /api/integraciones/conversacion/v1/observaciones/{event_id}:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_observaciones_event_id
+      x-implementation-status: planned
+      x-required-scope: crm:capture:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/integraciones/conversacion/v1/atribuciones:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_atribuciones
+      x-implementation-status: implemented
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobreAtribucion'
+      description: Enlace (c:<código>) de campaña con el que escribió el interlocutor
+        (PAR-06). El CRM resuelve campaña o variante y anota al interesado como lo
+        hace el bot heredado; un código desconocido devuelve RECHAZADO (codigo_desconocido)
+        y no se reintenta.
+  /api/integraciones/conversacion/v1/atribuciones/{event_id}:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_atribuciones_event_id
+      x-implementation-status: implemented
+      x-required-scope: crm:capture:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/integraciones/conversacion/v1/flujos:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_flujos
+      x-implementation-status: implemented
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobreFlujo'
+      description: Respuesta de un WhatsApp Flow (encuesta feedback_evento, seleccion_dias)
+        con flow_token <nombreFlow>:<asistenteId> (PAR-04). El CRM solo la aplica
+        si ese asistente es del teléfono del subject_ref; si no, RECHAZADO sin efecto
+        y no se reintenta.
+  /api/integraciones/conversacion/v1/flujos/{event_id}:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_flujos_event_id
+      x-implementation-status: implemented
+      x-required-scope: crm:capture:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: event_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/integraciones/conversacion/v1/identidades/resolver:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_identidades_resolver
+      x-implementation-status: implemented
+      x-required-scope: crm:identity
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/IdentidadResuelta'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResolverIdentidad'
+  /api/integraciones/conversacion/v1/registros:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_registros
+      x-implementation-status: implemented
+      x-required-scope: crm:records:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/RegistroCRM'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                    maxLength: 2048
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+      - name: vinculo_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: conversation_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: evento_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+  /api/integraciones/conversacion/v1/asistencias:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_asistencias
+      x-implementation-status: implemented
+      x-required-scope: crm:attendance:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AsistenciaCRM'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                    maxLength: 2048
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+      - name: vinculo_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: conversation_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: evento_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+  /api/integraciones/conversacion/v1/operaciones:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_operaciones
+      x-implementation-status: implemented
+      x-required-scope: crm:operations
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoOperacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '202':
+          description: Petición guardada; negocio todavía pendiente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoOperacion'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SolicitudOperacion'
+  /api/integraciones/conversacion/v1/operaciones/{operation_id}:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_operaciones_operation_id
+      x-implementation-status: implemented
+      x-required-scope: crm:operations:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoOperacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: operation_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/integraciones/conversacion/v1/publicaciones:
+    get:
+      operationId: get__api_integraciones_conversacion_v1_publicaciones
+      x-implementation-status: planned
+      x-required-scope: crm:knowledge:read
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - items
+                - next_cursor
+                additionalProperties: false
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Publicacion'
+                  next_cursor:
+                    type: string
+                    nullable: true
+                    maxLength: 2048
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 2048
+  /api/integraciones/conversacion/v1/proyecciones:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_proyecciones
+      x-implementation-status: planned
+      x-required-scope: crm:projection
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobreIntegracion'
+components:
+  schemas:
+    AutorizacionRef:
+      additionalProperties: false
+      properties:
+        id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+          type: string
+        revision:
+          minimum: 1
+          title: Revision
+          type: integer
+      required:
+      - id
+      - revision
+      title: AutorizacionRef
+      type: object
+    Boton:
+      additionalProperties: false
+      properties:
+        id:
+          maxLength: 256
+          minLength: 1
+          title: Id
+          type: string
+        title:
+          maxLength: 20
+          minLength: 1
+          title: Title
+          type: string
+      required:
+      - id
+      - title
+      title: Boton
+      type: object
+    CabeceraImagen:
+      additionalProperties: false
+      description: 'Imagen privada que el CRM adjunta a una plantilla con cabecera
+        de imagen (la entrada QR).
+
+
+        Viaja en bytes (base64) con su sha256 y solo en la solicitud del CRM: el servicio
+        la guarda como
+
+        medio privado y el contenido persistido conserva el id del medio, nunca los
+        bytes ni una URL.'
+      properties:
+        mime:
+          title: Mime
+          type: string
+          enum:
+          - image/png
+        data_base64:
+          maxLength: 699052
+          minLength: 8
+          title: Data Base64
+          type: string
+        sha256:
+          pattern: ^[a-f0-9]{64}$
+          title: Sha256
+          type: string
+      required:
+      - mime
+      - data_base64
+      - sha256
+      title: CabeceraImagen
+      type: object
+    CabeceraPrivada:
+      additionalProperties: false
+      description: 'Forma persistida de la cabecera: el medio privado ya guardado.
+        El CRM nunca la envía así.'
+      properties:
+        private_media_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Private Media Id
+          type: string
+        sha256:
+          pattern: ^[a-f0-9]{64}$
+          title: Sha256
+          type: string
+      required:
+      - private_media_id
+      - sha256
+      title: CabeceraPrivada
+      type: object
+    ContenidoImagen:
+      additionalProperties: false
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - image
+        private_media_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Private Media Id
+          type: string
+        caption:
+          default: ''
+          maxLength: 1024
+          title: Caption
+          type: string
+      required:
+      - type
+      - private_media_id
+      title: ContenidoImagen
+      type: object
+    ContenidoInteractivo:
+      additionalProperties: false
+      description: Botones (hasta 3) o una lista de hasta 10 filas que se abre con
+        `button_text`; nunca ambos.
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - interactive
+        body:
+          maxLength: 1024
+          minLength: 1
+          title: Body
+          type: string
+        buttons:
+          default: null
+          title: Buttons
+          items:
+            $ref: '#/components/schemas/Boton'
+          maxItems: 3
+          minItems: 1
+          type: array
+          nullable: true
+        button_text:
+          default: null
+          title: Button Text
+          maxLength: 20
+          minLength: 1
+          type: string
+          nullable: true
+        rows:
+          default: null
+          title: Rows
+          items:
+            $ref: '#/components/schemas/Fila'
+          maxItems: 10
+          minItems: 1
+          type: array
+          nullable: true
+      required:
+      - type
+      - body
+      title: ContenidoInteractivo
+      type: object
+    ContenidoPlantilla:
+      additionalProperties: false
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - template
+        name:
+          pattern: ^[a-z0-9_]{1,512}$
+          title: Name
+          type: string
+        language:
+          pattern: ^[a-z]{2,3}(?:_[A-Z]{2})?$
+          title: Language
+          type: string
+        variables:
+          additionalProperties:
+            type: string
+          maxProperties: 30
+          title: Variables
+          type: object
+        header_image:
+          anyOf:
+          - $ref: '#/components/schemas/CabeceraImagen'
+          - $ref: '#/components/schemas/CabeceraPrivada'
+          title: Header Image
+      required:
+      - type
+      - name
+      - language
+      title: ContenidoPlantilla
+      type: object
+    ContenidoTexto:
+      additionalProperties: false
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - text
+        body:
+          maxLength: 4096
+          minLength: 1
+          title: Body
+          type: string
+      required:
+      - type
+      - body
+      title: ContenidoTexto
+      type: object
+    ContenidoUbicacion:
+      additionalProperties: false
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - location
+        latitude:
+          maximum: 90
+          minimum: -90
+          title: Latitude
+          type: number
+        longitude:
+          maximum: 180
+          minimum: -180
+          title: Longitude
+          type: number
+        name:
+          maxLength: 256
+          minLength: 1
+          title: Name
+          type: string
+        address:
+          maxLength: 1024
+          minLength: 1
+          title: Address
+          type: string
+      required:
+      - type
+      - latitude
+      - longitude
+      - name
+      - address
+      title: ContenidoUbicacion
+      type: object
+    Fila:
+      additionalProperties: false
+      properties:
+        id:
+          maxLength: 200
+          minLength: 1
+          title: Id
+          type: string
+        title:
+          maxLength: 24
+          minLength: 1
+          title: Title
+          type: string
+        description:
+          default: null
+          title: Description
+          maxLength: 72
+          minLength: 1
+          type: string
+          nullable: true
+      required:
+      - id
+      - title
+      title: Fila
+      type: object
+    SujetoCanal:
+      additionalProperties: false
+      properties:
+        account_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+          type: string
+        interlocutor:
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+          type: string
+        conversation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Conversation Id
+          type: string
+        message_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Message Id
+          type: string
+        provider_message_id:
+          maxLength: 4096
+          minLength: 1
+          title: Provider Message Id
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        evidence_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Evidence Hash
+          type: string
+      required:
+      - account_id
+      - interlocutor
+      - conversation_id
+      - message_id
+      - provider_message_id
+      - occurred_at
+      - evidence_hash
+      title: SujetoCanal
+      type: object
+    SolicitudEnvio:
+      additionalProperties: false
+      properties:
+        request_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Request Id
+          type: string
+        account_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+          type: string
+        origin:
+          enum:
+          - RESPUESTA
+          - MANUAL
+          - AGENDA
+          - INSCRIPCION
+          - CAMPANA
+          title: Origin
+          type: string
+        subject_ref:
+          $ref: '#/components/schemas/SujetoCanal'
+        content:
+          discriminator:
+            mapping:
+              image: '#/components/schemas/ContenidoImagen'
+              interactive: '#/components/schemas/ContenidoInteractivo'
+              location: '#/components/schemas/ContenidoUbicacion'
+              template: '#/components/schemas/ContenidoPlantilla'
+              text: '#/components/schemas/ContenidoTexto'
+            propertyName: type
+          oneOf:
+          - $ref: '#/components/schemas/ContenidoTexto'
+          - $ref: '#/components/schemas/ContenidoPlantilla'
+          - $ref: '#/components/schemas/ContenidoImagen'
+          - $ref: '#/components/schemas/ContenidoUbicacion'
+          - $ref: '#/components/schemas/ContenidoInteractivo'
+          title: Content
+        authorization_ref:
+          $ref: '#/components/schemas/AutorizacionRef'
+        valid_until:
+          format: date-time
+          title: Valid Until
+          type: string
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+        conversation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Conversation Id
+          type: string
+        expected_revision:
+          minimum: 0
+          title: Expected Revision
+          type: integer
+      required:
+      - request_id
+      - account_id
+      - origin
+      - subject_ref
+      - content
+      - authorization_ref
+      - valid_until
+      - correlation_id
+      - conversation_id
+      - expected_revision
+      title: SolicitudEnvio
+      type: object
+    ResultadoEnvio:
+      additionalProperties: false
+      properties:
+        envio_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Envio Id
+          type: string
+        execution:
+          enum:
+          - PENDIENTE
+          - DESPACHANDO
+          - ACEPTADO
+          - RECHAZADO
+          - INCIERTO
+          title: Execution
+          type: string
+        delivery:
+          default: null
+          title: Delivery
+          enum:
+          - sent
+          - delivered
+          - read
+          - failed
+          type: string
+          nullable: true
+        provider_id:
+          default: null
+          title: Provider Id
+          type: string
+          nullable: true
+        reason:
+          default: null
+          title: Reason
+          type: string
+          nullable: true
+        revision:
+          minimum: 1
+          title: Revision
+          type: integer
+      required:
+      - envio_id
+      - execution
+      - revision
+      title: ResultadoEnvio
+      type: object
+    SobreIntegracion:
+      additionalProperties: false
+      properties:
+        schema_version:
+          title: Schema Version
+          type: integer
+          enum:
+          - 1
+        event_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Event Id
+          type: string
+        type:
+          maxLength: 4096
+          minLength: 1
+          title: Type
+          type: string
+        origin:
+          maxLength: 4096
+          minLength: 1
+          title: Origin
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        ambito:
+          maxLength: 4096
+          minLength: 1
+          title: Ambito
+          type: string
+        entity_type:
+          maxLength: 4096
+          minLength: 1
+          title: Entity Type
+          type: string
+        entity_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Entity Id
+          type: string
+        entity_version:
+          minimum: 1
+          title: Entity Version
+          type: integer
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+        payload:
+          additionalProperties: {}
+          title: Payload
+          type: object
+        payload_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Payload Hash
+          type: string
+      required:
+      - schema_version
+      - event_id
+      - type
+      - origin
+      - occurred_at
+      - ambito
+      - entity_type
+      - entity_id
+      - entity_version
+      - correlation_id
+      - payload
+      - payload_hash
+      title: SobreIntegracion
+      type: object
+    CapturaCRM:
+      additionalProperties: false
+      properties:
+        subject_ref:
+          $ref: '#/components/schemas/SujetoCanal'
+        observacion_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Observacion Id
+          type: string
+        sujeto:
+          title: Sujeto
+          type: string
+          enum:
+          - interlocutor
+        campo:
+          enum:
+          - nombre
+          - ciudad
+          - interes
+          title: Campo
+          type: string
+        valor:
+          maxLength: 256
+          minLength: 1
+          title: Valor
+          type: string
+        evidencia:
+          maxLength: 4096
+          minLength: 1
+          title: Evidencia
+          type: string
+        confianza:
+          maximum: 1
+          minimum: 0
+          title: Confianza
+          type: number
+        version_base_crm:
+          default: null
+          title: Version Base Crm
+          minimum: 1
+          type: integer
+          nullable: true
+      required:
+      - subject_ref
+      - observacion_id
+      - sujeto
+      - campo
+      - valor
+      - evidencia
+      - confianza
+      title: CapturaCRM
+      type: object
+    AtribucionCRM:
+      additionalProperties: false
+      description: Enlace `(c:…)` con el que escribió el interlocutor; el CRM resuelve
+        campaña y variante.
+      properties:
+        subject_ref:
+          $ref: '#/components/schemas/SujetoCanal'
+        atribucion_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Atribucion Id
+          type: string
+        codigo:
+          pattern: ^[0-9a-hjkmnp-tv-z]{8}$
+          title: Codigo
+          type: string
+        canal:
+          title: Canal
+          type: string
+          enum:
+          - WHATSAPP
+      required:
+      - subject_ref
+      - atribucion_id
+      - codigo
+      - canal
+      title: AtribucionCRM
+      type: object
+    FlujoCRM:
+      additionalProperties: false
+      description: 'Respuesta de un WhatsApp Flow (`nfm_reply`); el CRM valida el
+        `flow_token` contra el sujeto.
+
+
+        `flow_token` es la convención del CRM al enviar: `<nombreFlow>:<asistenteId>`.
+        Los datos son
+
+        planos (sin objetos anidados) y acotados: no se reenvía JSON arbitrario del
+        canal.'
+      properties:
+        subject_ref:
+          $ref: '#/components/schemas/SujetoCanal'
+        flujo_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Flujo Id
+          type: string
+        flow_token:
+          pattern: ^[a-z0-9_]{1,64}:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+          title: Flow Token
+          type: string
+        datos:
+          additionalProperties:
+            anyOf:
+            - maxLength: 2048
+              type: string
+            - type: number
+            - type: boolean
+            - items:
+                anyOf:
+                - maxLength: 256
+                  type: string
+                - type: number
+              maxItems: 30
+              type: array
+            nullable: true
+          maxProperties: 50
+          title: Datos
+          type: object
+      required:
+      - subject_ref
+      - flujo_id
+      - flow_token
+      - datos
+      title: FlujoCRM
+      type: object
+    ResolverIdentidad:
+      additionalProperties: false
+      properties:
+        subject_ref:
+          $ref: '#/components/schemas/SujetoCanal'
+        proposito:
+          enum:
+          - CONSULTAR_REGISTRO
+          - CONSULTAR_ASISTENCIA
+          - OPERACION
+          title: Proposito
+          type: string
+      required:
+      - subject_ref
+      - proposito
+      title: ResolverIdentidad
+      type: object
+    IdentidadResuelta:
+      additionalProperties: false
+      properties:
+        estado:
+          enum:
+          - VINCULADA
+          - NO_VINCULADA
+          - AMBIGUA
+          title: Estado
+          type: string
+        subject_ref:
+          $ref: '#/components/schemas/SujetoCanal'
+        crm_contact_id:
+          default: null
+          title: Crm Contact Id
+          format: uuid
+          type: string
+          nullable: true
+        vinculo_id:
+          default: null
+          title: Vinculo Id
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          type: string
+          nullable: true
+        revision:
+          default: null
+          title: Revision
+          minimum: 1
+          type: integer
+          nullable: true
+      required:
+      - estado
+      - subject_ref
+      title: IdentidadResuelta
+      type: object
+    CancelarParticipacion:
+      additionalProperties: false
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - CANCELAR_PARTICIPACION
+        registro_id:
+          format: uuid
+          title: Registro Id
+          type: string
+      required:
+      - type
+      - registro_id
+      title: CancelarParticipacion
+      type: object
+    ConfirmarParticipacion:
+      additionalProperties: false
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - CONFIRMAR_PARTICIPACION
+        registro_id:
+          format: uuid
+          title: Registro Id
+          type: string
+      required:
+      - type
+      - registro_id
+      title: ConfirmarParticipacion
+      type: object
+    Consentimiento:
+      additionalProperties: false
+      properties:
+        texto:
+          maxLength: 4096
+          minLength: 1
+          title: Texto
+          type: string
+        version:
+          maxLength: 4096
+          minLength: 1
+          title: Version
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        origen:
+          enum:
+          - WHATSAPP
+          - LANDING
+          title: Origen
+          type: string
+        message_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Message Id
+          type: string
+      required:
+      - texto
+      - version
+      - occurred_at
+      - origen
+      - message_id
+      title: Consentimiento
+      type: object
+    ElegirDias:
+      additionalProperties: false
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - ELEGIR_DIAS
+        registro_id:
+          format: uuid
+          title: Registro Id
+          type: string
+        dias:
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          title: Dias
+          type: array
+      required:
+      - type
+      - registro_id
+      - dias
+      title: ElegirDias
+      type: object
+    Inscribir:
+      additionalProperties: false
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - INSCRIBIR
+        nombre:
+          maxLength: 256
+          minLength: 1
+          title: Nombre
+          type: string
+        evento_id:
+          format: uuid
+          title: Evento Id
+          type: string
+        dias:
+          items:
+            format: uuid
+            type: string
+          maxItems: 100
+          minItems: 1
+          title: Dias
+          type: array
+        consentimiento:
+          $ref: '#/components/schemas/Consentimiento'
+      required:
+      - type
+      - nombre
+      - evento_id
+      - dias
+      - consentimiento
+      title: Inscribir
+      type: object
+    ReenviarQR:
+      additionalProperties: false
+      properties:
+        type:
+          title: Type
+          type: string
+          enum:
+          - REENVIAR_QR
+        registro_id:
+          format: uuid
+          title: Registro Id
+          type: string
+        dia_id:
+          format: uuid
+          title: Dia Id
+          type: string
+      required:
+      - type
+      - registro_id
+      - dia_id
+      title: ReenviarQR
+      type: object
+    SolicitudOperacion:
+      additionalProperties: false
+      properties:
+        operation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Operation Id
+          type: string
+        subject_ref:
+          $ref: '#/components/schemas/SujetoCanal'
+        vinculo_id:
+          default: null
+          title: Vinculo Id
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          type: string
+          nullable: true
+        expected_version:
+          default: null
+          title: Expected Version
+          minimum: 1
+          type: integer
+          nullable: true
+        operation:
+          discriminator:
+            mapping:
+              CANCELAR_PARTICIPACION: '#/components/schemas/CancelarParticipacion'
+              CONFIRMAR_PARTICIPACION: '#/components/schemas/ConfirmarParticipacion'
+              ELEGIR_DIAS: '#/components/schemas/ElegirDias'
+              INSCRIBIR: '#/components/schemas/Inscribir'
+              REENVIAR_QR: '#/components/schemas/ReenviarQR'
+            propertyName: type
+          oneOf:
+          - $ref: '#/components/schemas/Inscribir'
+          - $ref: '#/components/schemas/ConfirmarParticipacion'
+          - $ref: '#/components/schemas/CancelarParticipacion'
+          - $ref: '#/components/schemas/ElegirDias'
+          - $ref: '#/components/schemas/ReenviarQR'
+          title: Operation
+        request_evidence:
+          maxLength: 4096
+          minLength: 1
+          title: Request Evidence
+          type: string
+        expires_at:
+          format: date-time
+          title: Expires At
+          type: string
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+      required:
+      - operation_id
+      - subject_ref
+      - operation
+      - request_evidence
+      - expires_at
+      - correlation_id
+      title: SolicitudOperacion
+      type: object
+    ResultadoOperacion:
+      additionalProperties: false
+      properties:
+        operation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Operation Id
+          type: string
+        request_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Request Hash
+          type: string
+        estado:
+          enum:
+          - PENDIENTE
+          - APLICADA
+          - RECHAZADA
+          - CONFLICTO
+          - EXPIRADA
+          title: Estado
+          type: string
+        reason:
+          default: null
+          title: Reason
+          type: string
+          nullable: true
+        crm_ids:
+          additionalProperties:
+            format: uuid
+            type: string
+          title: Crm Ids
+          type: object
+        business_version:
+          default: null
+          title: Business Version
+          minimum: 1
+          type: integer
+          nullable: true
+        as_of:
+          format: date-time
+          title: As Of
+          type: string
+      required:
+      - operation_id
+      - request_hash
+      - estado
+      - as_of
+      title: ResultadoOperacion
+      type: object
+    ResultadoAplicacion:
+      additionalProperties: false
+      properties:
+        event_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Event Id
+          type: string
+        estado:
+          enum:
+          - APLICADO
+          - RECHAZADO
+          - CONFLICTO
+          - INTERVENCION
+          title: Estado
+          type: string
+        revision:
+          minimum: 1
+          title: Revision
+          type: integer
+        reason:
+          default: null
+          title: Reason
+          type: string
+          nullable: true
+      required:
+      - event_id
+      - estado
+      - revision
+      title: ResultadoAplicacion
+      type: object
+    Conocimiento:
+      additionalProperties: false
+      properties:
+        type:
+          enum:
+          - FAQ
+          - EVENTO
+          - CAMPANA
+          title: Type
+          type: string
+        palabras:
+          items:
+            type: string
+          maxItems: 100
+          title: Palabras
+          type: array
+        respuesta:
+          maxLength: 4096
+          minLength: 1
+          title: Respuesta
+          type: string
+        facts:
+          additionalProperties: true
+          title: Facts
+          type: object
+      required:
+      - type
+      - palabras
+      - respuesta
+      title: Conocimiento
+      type: object
+    Publicacion:
+      additionalProperties: false
+      properties:
+        source:
+          maxLength: 4096
+          minLength: 1
+          title: Source
+          type: string
+        external_entity:
+          maxLength: 4096
+          minLength: 1
+          title: External Entity
+          type: string
+        revision:
+          minimum: 1
+          title: Revision
+          type: integer
+        published_at:
+          format: date-time
+          title: Published At
+          type: string
+        valid_until:
+          default: null
+          title: Valid Until
+          format: date-time
+          type: string
+          nullable: true
+        retired:
+          title: Retired
+          type: boolean
+        content:
+          $ref: '#/components/schemas/Conocimiento'
+        approved_by:
+          maxLength: 4096
+          minLength: 1
+          title: Approved By
+          type: string
+      required:
+      - source
+      - external_entity
+      - revision
+      - published_at
+      - retired
+      - content
+      - approved_by
+      title: Publicacion
+      type: object
+    CambioPolitica:
+      additionalProperties: false
+      properties:
+        account_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+          type: string
+        subject:
+          default: null
+          title: Subject
+          pattern: ^[0-9]{5,20}$
+          type: string
+          nullable: true
+        action:
+          enum:
+          - BAJA
+          - AUTORIZACION
+          - ELIMINACION
+          - PAUSA_CUENTA
+          title: Action
+          type: string
+        evidence:
+          maxLength: 4096
+          minLength: 1
+          title: Evidence
+          type: string
+        revision:
+          minimum: 1
+          title: Revision
+          type: integer
+        paused:
+          default: null
+          title: Paused
+          type: boolean
+          nullable: true
+        finalidad:
+          default: null
+          title: Finalidad
+          enum:
+          - SERVICIO
+          - TRAMITE
+          - CAMPANA
+          type: string
+          nullable: true
+        expires_at:
+          default: null
+          title: Expires At
+          format: date-time
+          type: string
+          nullable: true
+      required:
+      - account_id
+      - action
+      - evidence
+      - revision
+      title: CambioPolitica
+      type: object
+    ComandoAtencion:
+      additionalProperties: false
+      properties:
+        expected_revision:
+          minimum: 0
+          title: Expected Revision
+          type: integer
+        action:
+          enum:
+          - TOMAR
+          - DEVOLVER
+          - CERRAR
+          title: Action
+          type: string
+        operador_id:
+          default: null
+          title: Operador Id
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          type: string
+          nullable: true
+      required:
+      - expected_revision
+      - action
+      title: ComandoAtencion
+      type: object
+    EstadoAtencion:
+      additionalProperties: false
+      properties:
+        conversation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Conversation Id
+          type: string
+        state:
+          enum:
+          - AUTOMATICA
+          - PENDIENTE_HUMANO
+          - TOMADA
+          - CERRADA
+          title: State
+          type: string
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+        operador_id:
+          default: null
+          title: Operador Id
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          type: string
+          nullable: true
+        subject_ref:
+          default: null
+          $ref: '#/components/schemas/SujetoCanal'
+          nullable: true
+        authorization_ref:
+          default: null
+          $ref: '#/components/schemas/AutorizacionRef'
+          nullable: true
+        window_until:
+          default: null
+          title: Window Until
+          format: date-time
+          type: string
+          nullable: true
+      required:
+      - conversation_id
+      - state
+      - revision
+      title: EstadoAtencion
+      type: object
+    SeguimientoNuevo:
+      additionalProperties: false
+      properties:
+        source_operation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Source Operation Id
+          type: string
+        conversation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Conversation Id
+          type: string
+        responsable:
+          default: null
+          title: Responsable
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          type: string
+          nullable: true
+        vencimiento:
+          format: date-time
+          title: Vencimiento
+          type: string
+        evidencia:
+          maxLength: 4096
+          minLength: 1
+          title: Evidencia
+          type: string
+      required:
+      - source_operation_id
+      - conversation_id
+      - vencimiento
+      - evidencia
+      title: SeguimientoNuevo
+      type: object
+    SeguimientoCambio:
+      additionalProperties: false
+      properties:
+        expected_revision:
+          minimum: 1
+          title: Expected Revision
+          type: integer
+        responsable:
+          default: null
+          title: Responsable
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          type: string
+          nullable: true
+        estado:
+          enum:
+          - PENDIENTE
+          - ASIGNADA
+          - RESUELTA
+          - CANCELADA
+          title: Estado
+          type: string
+        vencimiento:
+          format: date-time
+          title: Vencimiento
+          type: string
+      required:
+      - expected_revision
+      - estado
+      - vencimiento
+      title: SeguimientoCambio
+      type: object
+    Seguimiento:
+      additionalProperties: false
+      properties:
+        source_operation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Source Operation Id
+          type: string
+        conversation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Conversation Id
+          type: string
+        responsable:
+          default: null
+          title: Responsable
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          type: string
+          nullable: true
+        vencimiento:
+          format: date-time
+          title: Vencimiento
+          type: string
+        evidencia:
+          maxLength: 4096
+          minLength: 1
+          title: Evidencia
+          type: string
+        id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Id
+          type: string
+        revision:
+          minimum: 1
+          title: Revision
+          type: integer
+        estado:
+          enum:
+          - PENDIENTE
+          - ASIGNADA
+          - RESUELTA
+          - CANCELADA
+          title: Estado
+          type: string
+      required:
+      - source_operation_id
+      - conversation_id
+      - vencimiento
+      - evidencia
+      - id
+      - revision
+      - estado
+      title: Seguimiento
+      type: object
+    RegistroCRM:
+      additionalProperties: false
+      properties:
+        registro_id:
+          format: uuid
+          title: Registro Id
+          type: string
+        evento_id:
+          format: uuid
+          title: Evento Id
+          type: string
+        estado:
+          maxLength: 4096
+          minLength: 1
+          title: Estado
+          type: string
+        dias:
+          items:
+            format: uuid
+            type: string
+          title: Dias
+          type: array
+        business_version:
+          minimum: 1
+          title: Business Version
+          type: integer
+        as_of:
+          format: date-time
+          title: As Of
+          type: string
+      required:
+      - registro_id
+      - evento_id
+      - estado
+      - dias
+      - business_version
+      - as_of
+      title: RegistroCRM
+      type: object
+    AsistenciaCRM:
+      additionalProperties: false
+      properties:
+        registro_id:
+          format: uuid
+          title: Registro Id
+          type: string
+        dia_id:
+          format: uuid
+          title: Dia Id
+          type: string
+        presente:
+          title: Presente
+          type: boolean
+        verified_at:
+          default: null
+          title: Verified At
+          format: date-time
+          type: string
+          nullable: true
+        as_of:
+          format: date-time
+          title: As Of
+          type: string
+      required:
+      - registro_id
+      - dia_id
+      - presente
+      - as_of
+      title: AsistenciaCRM
+      type: object
+    ResumenConversacion:
+      additionalProperties: false
+      properties:
+        conversation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Conversation Id
+          type: string
+        account_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+          type: string
+        state:
+          enum:
+          - AUTOMATICA
+          - PENDIENTE_HUMANO
+          - TOMADA
+          - CERRADA
+          title: State
+          type: string
+        revision:
+          minimum: 0
+          title: Revision
+          type: integer
+        pending:
+          title: Pending
+          type: boolean
+        window_until:
+          default: null
+          title: Window Until
+          format: date-time
+          type: string
+          nullable: true
+        interlocutor:
+          pattern: ^[0-9]{5,20}$
+          title: Interlocutor
+          type: string
+        operador_id:
+          default: null
+          title: Operador Id
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          type: string
+          nullable: true
+        last_activity:
+          default: null
+          title: Last Activity
+          format: date-time
+          type: string
+          nullable: true
+      required:
+      - conversation_id
+      - account_id
+      - state
+      - revision
+      - pending
+      - interlocutor
+      title: ResumenConversacion
+      type: object
+    MensajeListado:
+      additionalProperties: false
+      properties:
+        message_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Message Id
+          type: string
+        sequence:
+          minimum: 1
+          title: Sequence
+          type: integer
+        direction:
+          enum:
+          - ENTRANTE
+          - SALIENTE
+          title: Direction
+          type: string
+        content:
+          additionalProperties: true
+          title: Content
+          type: object
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        source:
+          maxLength: 4096
+          minLength: 1
+          title: Source
+          type: string
+        execution:
+          default: null
+          title: Execution
+          type: string
+          nullable: true
+        delivery:
+          default: null
+          title: Delivery
+          type: string
+          nullable: true
+      required:
+      - message_id
+      - sequence
+      - direction
+      - content
+      - occurred_at
+      - source
+      title: MensajeListado
+      type: object
+    LatenciaMetricas:
+      additionalProperties: false
+      properties:
+        scope:
+          default: entrada_a_respuesta_preparada
+          title: Scope
+          type: string
+          enum:
+          - entrada_a_respuesta_preparada
+        samples:
+          minimum: 0
+          title: Samples
+          type: integer
+        p50_ms:
+          default: null
+          title: P50 Ms
+          minimum: 0
+          type: integer
+          nullable: true
+        p95_ms:
+          default: null
+          title: P95 Ms
+          minimum: 0
+          type: integer
+          nullable: true
+      required:
+      - samples
+      title: LatenciaMetricas
+      type: object
+    PendientesMetricas:
+      additionalProperties: false
+      properties:
+        human:
+          minimum: 0
+          title: Human
+          type: integer
+        business_operations:
+          minimum: 0
+          title: Business Operations
+          type: integer
+        capture_sync:
+          minimum: 0
+          title: Capture Sync
+          type: integer
+        media:
+          minimum: 0
+          title: Media
+          type: integer
+      required:
+      - human
+      - business_operations
+      - capture_sync
+      - media
+      title: PendientesMetricas
+      type: object
+    PresupuestoMetricas:
+      additionalProperties: false
+      properties:
+        resource:
+          enum:
+          - modelo
+          - transcripcion
+          title: Resource
+          type: string
+        currency:
+          pattern: ^[A-Z]{3}$
+          title: Currency
+          type: string
+        limit:
+          minimum: 0
+          title: Limit
+          type: number
+        used:
+          minimum: 0
+          title: Used
+          type: number
+        percent:
+          minimum: 0
+          title: Percent
+          type: number
+        stopped:
+          title: Stopped
+          type: boolean
+        alerts:
+          items:
+            enum:
+            - 80
+            - 100
+            type: integer
+          title: Alerts
+          type: array
+      required:
+      - resource
+      - currency
+      - limit
+      - used
+      - percent
+      - stopped
+      - alerts
+      title: PresupuestoMetricas
+      type: object
+    Metricas:
+      additionalProperties: false
+      properties:
+        captured:
+          minimum: 0
+          title: Captured
+          type: integer
+        confirmed_conversions:
+          minimum: 0
+          title: Confirmed Conversions
+          type: integer
+        pending:
+          minimum: 0
+          title: Pending
+          type: integer
+        known_cost:
+          minimum: 0
+          title: Known Cost
+          type: number
+        unknown_cost_executions:
+          minimum: 0
+          title: Unknown Cost Executions
+          type: integer
+        as_of:
+          format: date-time
+          title: As Of
+          type: string
+        account_id:
+          default: null
+          title: Account Id
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          type: string
+          nullable: true
+        period_from:
+          default: null
+          title: Period From
+          format: date-time
+          type: string
+          nullable: true
+        period_to:
+          default: null
+          title: Period To
+          format: date-time
+          type: string
+          nullable: true
+        conversations:
+          default: 0
+          minimum: 0
+          title: Conversations
+          type: integer
+        confirmed_operations:
+          additionalProperties:
+            minimum: 0
+            type: integer
+          title: Confirmed Operations
+          type: object
+        pending_detail:
+          default: null
+          $ref: '#/components/schemas/PendientesMetricas'
+          nullable: true
+        derived_to_human:
+          default: 0
+          minimum: 0
+          title: Derived To Human
+          type: integer
+        failed_sends:
+          default: 0
+          minimum: 0
+          title: Failed Sends
+          type: integer
+        uncertain_sends:
+          default: 0
+          minimum: 0
+          title: Uncertain Sends
+          type: integer
+        latency:
+          default: null
+          $ref: '#/components/schemas/LatenciaMetricas'
+          nullable: true
+        total_cost:
+          default: null
+          title: Total Cost
+          minimum: 0
+          type: number
+          nullable: true
+        executions_by_model:
+          additionalProperties:
+            minimum: 0
+            type: integer
+          title: Executions By Model
+          type: object
+        budgets:
+          items:
+            $ref: '#/components/schemas/PresupuestoMetricas'
+          title: Budgets
+          type: array
+      required:
+      - captured
+      - confirmed_conversions
+      - pending
+      - known_cost
+      - unknown_cost_executions
+      - as_of
+      title: Metricas
+      type: object
+    ErrorEstandar:
+      properties:
+        code:
+          title: Code
+          type: string
+        message:
+          title: Message
+          type: string
+        correlation_id:
+          title: Correlation Id
+          type: string
+        retryable:
+          title: Retryable
+          type: boolean
+        details:
+          default: null
+          title: Details
+          additionalProperties: true
+          type: object
+          nullable: true
+      required:
+      - code
+      - message
+      - correlation_id
+      - retryable
+      title: ErrorEstandar
+      type: object
+    SobreObservacion:
+      additionalProperties: false
+      properties:
+        schema_version:
+          title: Schema Version
+          type: integer
+          enum:
+          - 1
+        event_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Event Id
+          type: string
+        type:
+          maxLength: 4096
+          minLength: 1
+          title: Type
+          type: string
+        origin:
+          maxLength: 4096
+          minLength: 1
+          title: Origin
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        ambito:
+          maxLength: 4096
+          minLength: 1
+          title: Ambito
+          type: string
+        entity_type:
+          maxLength: 4096
+          minLength: 1
+          title: Entity Type
+          type: string
+        entity_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Entity Id
+          type: string
+        entity_version:
+          minimum: 1
+          title: Entity Version
+          type: integer
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+        payload:
+          $ref: '#/components/schemas/CapturaCRM'
+        payload_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Payload Hash
+          type: string
+      required:
+      - schema_version
+      - event_id
+      - type
+      - origin
+      - occurred_at
+      - ambito
+      - entity_type
+      - entity_id
+      - entity_version
+      - correlation_id
+      - payload
+      - payload_hash
+      title: SobreObservacion
+      type: object
+    SobreAtribucion:
+      additionalProperties: false
+      properties:
+        schema_version:
+          title: Schema Version
+          type: integer
+          enum:
+          - 1
+        event_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Event Id
+          type: string
+        type:
+          maxLength: 4096
+          minLength: 1
+          title: Type
+          type: string
+        origin:
+          maxLength: 4096
+          minLength: 1
+          title: Origin
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        ambito:
+          maxLength: 4096
+          minLength: 1
+          title: Ambito
+          type: string
+        entity_type:
+          maxLength: 4096
+          minLength: 1
+          title: Entity Type
+          type: string
+        entity_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Entity Id
+          type: string
+        entity_version:
+          minimum: 1
+          title: Entity Version
+          type: integer
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+        payload:
+          $ref: '#/components/schemas/AtribucionCRM'
+        payload_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Payload Hash
+          type: string
+      required:
+      - schema_version
+      - event_id
+      - type
+      - origin
+      - occurred_at
+      - ambito
+      - entity_type
+      - entity_id
+      - entity_version
+      - correlation_id
+      - payload
+      - payload_hash
+      title: SobreAtribucion
+      type: object
+    SobreFlujo:
+      additionalProperties: false
+      properties:
+        schema_version:
+          title: Schema Version
+          type: integer
+          enum:
+          - 1
+        event_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Event Id
+          type: string
+        type:
+          maxLength: 4096
+          minLength: 1
+          title: Type
+          type: string
+        origin:
+          maxLength: 4096
+          minLength: 1
+          title: Origin
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        ambito:
+          maxLength: 4096
+          minLength: 1
+          title: Ambito
+          type: string
+        entity_type:
+          maxLength: 4096
+          minLength: 1
+          title: Entity Type
+          type: string
+        entity_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Entity Id
+          type: string
+        entity_version:
+          minimum: 1
+          title: Entity Version
+          type: integer
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+        payload:
+          $ref: '#/components/schemas/FlujoCRM'
+        payload_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Payload Hash
+          type: string
+      required:
+      - schema_version
+      - event_id
+      - type
+      - origin
+      - occurred_at
+      - ambito
+      - entity_type
+      - entity_id
+      - entity_version
+      - correlation_id
+      - payload
+      - payload_hash
+      title: SobreFlujo
+      type: object
+    SobrePublicacion:
+      additionalProperties: false
+      properties:
+        schema_version:
+          title: Schema Version
+          type: integer
+          enum:
+          - 1
+        event_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Event Id
+          type: string
+        type:
+          maxLength: 4096
+          minLength: 1
+          title: Type
+          type: string
+        origin:
+          maxLength: 4096
+          minLength: 1
+          title: Origin
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        ambito:
+          maxLength: 4096
+          minLength: 1
+          title: Ambito
+          type: string
+        entity_type:
+          maxLength: 4096
+          minLength: 1
+          title: Entity Type
+          type: string
+        entity_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Entity Id
+          type: string
+        entity_version:
+          minimum: 1
+          title: Entity Version
+          type: integer
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+        payload:
+          $ref: '#/components/schemas/Publicacion'
+        payload_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Payload Hash
+          type: string
+      required:
+      - schema_version
+      - event_id
+      - type
+      - origin
+      - occurred_at
+      - ambito
+      - entity_type
+      - entity_id
+      - entity_version
+      - correlation_id
+      - payload
+      - payload_hash
+      title: SobrePublicacion
+      type: object
+    SobrePolitica:
+      additionalProperties: false
+      properties:
+        schema_version:
+          title: Schema Version
+          type: integer
+          enum:
+          - 1
+        event_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Event Id
+          type: string
+        type:
+          maxLength: 4096
+          minLength: 1
+          title: Type
+          type: string
+        origin:
+          maxLength: 4096
+          minLength: 1
+          title: Origin
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        ambito:
+          maxLength: 4096
+          minLength: 1
+          title: Ambito
+          type: string
+        entity_type:
+          maxLength: 4096
+          minLength: 1
+          title: Entity Type
+          type: string
+        entity_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Entity Id
+          type: string
+        entity_version:
+          minimum: 1
+          title: Entity Version
+          type: integer
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+        payload:
+          $ref: '#/components/schemas/CambioPolitica'
+        payload_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Payload Hash
+          type: string
+      required:
+      - schema_version
+      - event_id
+      - type
+      - origin
+      - occurred_at
+      - ambito
+      - entity_type
+      - entity_id
+      - entity_version
+      - correlation_id
+      - payload
+      - payload_hash
+      title: SobrePolitica
+      type: object
+  securitySchemes:
+    ServiceBearer:
+      type: http
+      scheme: bearer
+      bearerFormat: opaque
+    OperatorSession:
+      type: apiKey
+      in: cookie
+      name: renaser_session

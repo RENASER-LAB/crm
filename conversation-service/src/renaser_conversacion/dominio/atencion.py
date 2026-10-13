@@ -1,0 +1,178 @@
+"""Toma humana durable, con el mismo orden de locks que la entrada y el despachador."""
+
+from datetime import timedelta
+
+from psycopg.types.json import Jsonb
+
+from renaser_conversacion.dominio.contratos import AutorizacionRef, EstadoAtencion, SujetoCanal
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
+
+
+def cargar_conversacion(conn, principal, conversation_id, scope, *, bloquear=False):
+    c = conn.execute(
+        """SELECT c.*,i.interlocutor FROM conversacion c
+        JOIN identidad_canal i ON i.id=c.identidad_id WHERE c.id=%s""",
+        (conversation_id,),
+    ).fetchone()
+    if not c:
+        raise ErrorDominio("conversacion_no_disponible", "Conversación no disponible", 404)
+    Autenticacion.vigente(conn, principal, scope, c["cuenta_id"], c["ambito"])
+    if bloquear:
+        bloquear_sujeto(conn, c["ambito"], c["interlocutor"])
+        conn.execute("SELECT 1 FROM cuenta_canal WHERE id=%s FOR UPDATE", (c["cuenta_id"],))
+        c = conn.execute(
+            """SELECT c.*,i.interlocutor FROM conversacion c
+            JOIN identidad_canal i ON i.id=c.identidad_id WHERE c.id=%s FOR UPDATE OF c""",
+            (conversation_id,),
+        ).fetchone()
+    return c
+
+
+def sujeto(conn, c):
+    m = conn.execute(
+        """SELECT * FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE'
+        ORDER BY secuencia DESC LIMIT 1""",
+        (c["id"],),
+    ).fetchone()
+    if not m:
+        return None
+    return SujetoCanal(
+        account_id=c["cuenta_id"],
+        conversation_id=c["id"],
+        interlocutor=c["interlocutor"],
+        message_id=m["id"],
+        provider_message_id=m["provider_message_id"],
+        occurred_at=m["occurred_at"],
+        evidence_hash=m["payload_hash"],
+    )
+
+
+def auditar(conn, c, actor, accion, datos):
+    conn.execute(
+        "INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos) VALUES(%s,%s,%s,%s,%s,%s)",
+        (nuevo_id(), c["ambito"], str(actor), accion, str(c["id"]), Jsonb(datos)),
+    )
+
+
+class Atencion:
+    def __init__(self, almacen):
+        self.almacen = almacen
+
+    def comando(self, principal, conversation_id, body, clave):
+        if not clave or len(clave) > 256:
+            raise ErrorDominio("clave_invalida", "Clave de idempotencia requerida", 422)
+        with self.almacen.conexion() as conn:
+            c = cargar_conversacion(conn, principal, conversation_id, "chat:assign", bloquear=True)
+            operador_id = body.operador_id or principal["id"]
+            if principal.get("_servicio"):
+                if body.operador_id is None:
+                    raise ErrorDominio("responsable_requerido", "El servicio debe indicar responsable", 422)
+                Autenticacion.vigente(conn, {"id": operador_id}, "chat:assign", c["cuenta_id"], c["ambito"])
+            elif operador_id != principal["id"]:
+                raise ErrorDominio("responsable_ajeno", "No puede actuar como otro operador", 403)
+            huella = digest({"conversation_id": str(conversation_id), "body": body.model_dump(mode="json")})
+            nuevo = conn.execute(
+                """INSERT INTO comando_atencion(id,ambito,cuenta_id,conversacion_id,actor,clave,payload_hash)
+                VALUES(%s,%s,%s,%s,%s,%s,%s) ON CONFLICT(ambito,clave) DO NOTHING RETURNING id""",
+                (nuevo_id(), c["ambito"], c["cuenta_id"], c["id"], principal["id"], clave, huella),
+            ).fetchone()
+            if not nuevo:
+                previo = conn.execute(
+                    "SELECT * FROM comando_atencion WHERE ambito=%s AND clave=%s", (c["ambito"], clave)
+                ).fetchone()
+                if previo["payload_hash"] != huella or previo["actor"] != principal["id"]:
+                    raise ErrorDominio("idempotencia_conflicto", "Clave ya usada por otra petición")
+                return EstadoAtencion.model_validate(previo["resultado"])
+            if c["revision"] != body.expected_revision:
+                raise ErrorDominio("revision_obsoleta", "La conversación cambió; actualice la bandeja")
+            if c["operador_id"] is not None and c["operador_id"] != operador_id:
+                raise ErrorDominio("responsable_ajeno", "Otro operador tiene esta conversación")
+            en_vuelo = conn.execute(
+                """SELECT 1 FROM envio WHERE conversacion_id=%s
+                AND estado IN ('DESPACHANDO','INCIERTO') LIMIT 1""",
+                (c["id"],),
+            ).fetchone()
+            en_vuelo = (
+                en_vuelo
+                or conn.execute(
+                    """SELECT 1 FROM solicitud_negocio WHERE conversacion_id=%s
+                AND estado='PENDIENTE' AND worker_token IS NOT NULL AND lease_until>now() LIMIT 1""",
+                    (c["id"],),
+                ).fetchone()
+            )
+            if body.action == "TOMAR":
+                # Refrescar la propia toma no cancela mensajes manuales ya aceptados en la cola.
+                estado = (
+                    "TOMADA" if c["atencion"] == "TOMADA" else ("PENDIENTE_HUMANO" if en_vuelo else "TOMADA")
+                )
+            else:
+                if c["operador_id"] != operador_id:
+                    raise ErrorDominio("responsable_requerido", "Primero tome la conversación")
+                if en_vuelo:
+                    raise ErrorDominio("despacho_pendiente", "Debe conciliar el envío en curso")
+                estado = "AUTOMATICA" if body.action == "DEVOLVER" else "CERRADA"
+            responsable = None if estado == "AUTOMATICA" else operador_id
+            if body.action == "TOMAR" and c["atencion"] == "TOMADA":
+                actualizado = c
+            else:
+                conn.execute(
+                    """UPDATE envio SET estado='RECHAZADO',motivo='atencion_humana',revision=revision+1
+                    WHERE conversacion_id=%s AND estado='PENDIENTE'""",
+                    (c["id"],),
+                )
+                actualizado = conn.execute(
+                    """UPDATE conversacion SET atencion=%s,operador_id=%s,revision=revision+1,
+                    worker_token=NULL,lease_until=NULL,procesada_hasta=ultima_entrada_secuencia
+                    WHERE id=%s RETURNING *""",
+                    (estado, responsable, c["id"]),
+                ).fetchone()
+            ventana = c["ultima_entrada"] + timedelta(hours=24) if c["ultima_entrada"] else None
+            result = EstadoAtencion(
+                conversation_id=c["id"],
+                state=estado,
+                revision=actualizado["revision"],
+                operador_id=responsable,
+                window_until=ventana,
+            )
+            if estado == "TOMADA" and ventana and ventana > ahora():
+                acreditado = sujeto(conn, c)
+                grant_id = nuevo_id()
+                conn.execute(
+                    """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,finalidad,
+                    evidencia,valid_until) VALUES(%s,%s,%s,%s,'SERVICIO',%s,%s)""",
+                    (
+                        grant_id,
+                        c["ambito"],
+                        c["cuenta_id"],
+                        c["interlocutor"],
+                        Jsonb(
+                            {
+                                "message_id": str(acreditado.message_id),
+                                "origen": "WHATSAPP",
+                                "proposito": "atencion_humana_solicitada",
+                            }
+                        ),
+                        ventana,
+                    ),
+                )
+                result.subject_ref = acreditado
+                result.authorization_ref = AutorizacionRef(id=grant_id, revision=1)
+            auditar(
+                conn,
+                c,
+                principal["id"],
+                "atencion:" + body.action.lower(),
+                {
+                    "anterior": c["atencion"],
+                    "estado": estado,
+                    "revision": result.revision,
+                    "operador_id": str(responsable) if responsable else None,
+                },
+            )
+            conn.execute(
+                "UPDATE comando_atencion SET resultado=%s,revision=revision+1 WHERE id=%s",
+                (Jsonb(result.model_dump(mode="json")), nuevo["id"]),
+            )
+            return result

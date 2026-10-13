@@ -7,6 +7,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 
@@ -38,6 +40,11 @@ import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
         "renaser.agenda.reaper-intervalo-ms=3600000"
 })
 public abstract class BaseIntegracion {
+
+    @DynamicPropertySource
+    static void baseAislada(DynamicPropertyRegistry registro) {
+        BaseAislada.configurar(registro);
+    }
 
     @TestConfiguration
     static class ConfiguracionDePrueba {

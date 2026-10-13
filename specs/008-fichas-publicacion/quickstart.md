@@ -70,7 +70,7 @@ cd e2e/maestro && ~/.maestro/bin/maestro test --headless --test-output-dir captu
 
 Maestro necesita la consola en el puerto 4300 y el backend `dev` (ver
 [e2e/maestro/README.md](../../e2e/maestro/README.md)). El flujo de esta spec es
-`e2e/maestro/redes-ficha.yaml` (T049): la ficha de Instagram, la de Facebook y el Resumen de una página
+`e2e/maestro/10-redes-ficha.yaml` (T049): la ficha de Instagram, la de Facebook y el Resumen de una página
 con los lectores falsos.
 
 Al contar las pruebas de Maven, suma solo los informes de esta ejecución.
