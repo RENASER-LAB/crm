@@ -21,6 +21,7 @@ function formulario(d) {
     planes: d.planes.map(p => ({ id: p.id, nombre: p.nombre, precio: String(p.precio), moneda: p.moneda, incluye: p.incluye.join('\n'), link_pago: p.link_pago ?? '', destacado: p.destacado })),
     gracias: { titulo: d.gracias.titulo ?? '', grupo_whatsapp: d.gracias.grupo_whatsapp ?? '', video_vimeo: d.gracias.video_vimeo ?? '', redes: d.gracias.redes },
     pixel_id: d.pixel_id ?? '',
+    crm_evento: d.crm_evento ?? '',
   };
 }
 
@@ -34,6 +35,7 @@ function cuerpo() {
     planes: f.planes.filter(p => t(p.nombre) || t(p.precio)).map(p => ({ ...(p.id ? { id: p.id } : {}), nombre: t(p.nombre), precio: Number(t(p.precio).replace(',', '.')), moneda: p.moneda, incluye: String(p.incluye).split('\n').map(x => x.trim()).filter(Boolean), link_pago: t(p.link_pago) || null, destacado: !!p.destacado })),
     gracias: { titulo: t(f.gracias.titulo) || null, grupo_whatsapp: t(f.gracias.grupo_whatsapp) || null, video_vimeo: t(f.gracias.video_vimeo) || null, redes: !!f.gracias.redes },
     pixel_id: f.pixel_id || null,
+    crm_evento: t(f.crm_evento).toLowerCase() || null,
   };
 }
 
@@ -60,6 +62,7 @@ function validar() {
   });
   if (f.tipo === 'pagado' && !f.planes.some(p => String(p.nombre).trim() && String(p.precio).trim())) e.planes = 'Un evento de pago necesita al menos una entrada con nombre y precio.';
   for (const k of ['grupo_whatsapp', 'video_vimeo']) if (t(f.gracias[k]) && !/^https?:\/\//.test(t(f.gracias[k]))) e[`g.${k}`] = 'Tiene que empezar con https://';
+  if (t(f.crm_evento) && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(t(f.crm_evento).toLowerCase())) e.crm_evento = 'Solo letras sin tildes, números y guiones, como en el CRM.';
   return e;
 }
 
@@ -109,7 +112,7 @@ function vPlanes() {
       <button class="mini" data-a="datos-quitar-plan" data-i="${i}" aria-label="Quitar entrada" style="margin-bottom:7px">${ICO.borrar}</button>
       <div class="field" style="grid-column:1/-1"><label for="d-p-${i}-moneda">Moneda</label><select class="in-txt" id="d-p-${i}-moneda" data-d="p.${i}.moneda"><option value="PEN" ${p.moneda === 'PEN' ? 'selected' : ''}>Soles (S/)</option><option value="USD" ${p.moneda === 'USD' ? 'selected' : ''}>Dólares (US$)</option></select></div>
       ${campo(`p.${i}.incluye`, 'Qué incluye <span class="muted small">(una cosa por línea, opcional)</span>', p.incluye, { area: 1, full: 1 })}
-      ${campo(`p.${i}.link_pago`, 'Link de pago de Niubiz', p.link_pago, { op: 1, full: 1, ph: 'https://pagolink.niubiz.com.pe/…', hint: 'Sin link, el botón lleva a WhatsApp con la entrada en el mensaje.' })}
+      ${campo(`p.${i}.link_pago`, 'Link de pago: Hotmart o Niubiz', p.link_pago, { op: 1, full: 1, ph: 'https://pay.hotmart.com/…', hint: 'El link del checkout de esta entrada. Sin link, el botón lleva a WhatsApp con la entrada en el mensaje.' })}
       <div style="grid-column:1/-1">${casilla(`p.${i}.destacado`, 'Destacarla', p.destacado, 'Se muestra como la recomendada.')}</div></div>`).join('<hr style="border:0;border-top:1px solid var(--line);width:100%">');
   return `<div class="card"><h3>Entradas y precios</h3>
     ${!f.planes.length ? `<p class="muted small">${f.tipo === 'pagado' ? 'Agrega al menos una entrada.' : 'Es gratis: no hace falta poner entradas.'}</p>` : filas}
@@ -157,6 +160,9 @@ export function vDatos() {
     <details class="av"><summary>Google y redes (SEO)</summary><div style="display:grid;gap:12px">
       ${campo('seo.titulo', 'Título', f.seo.titulo, { ph: auto.titulo || '', hint: 'Vacío = se arma solo con el nombre del evento.' })}
       ${campo('seo.descripcion', 'Descripción', f.seo.descripcion, { area: 1, ph: auto.descripcion || '', hint: 'Vacío = el nombre del evento y las ciudades.' })}</div></details>
+
+    <details class="av" ${f.crm_evento ? 'open' : ''}><summary>CRM</summary><div style="display:grid;gap:12px">
+      ${campo('crm_evento', 'Evento en el CRM', f.crm_evento, { op: 1, ph: 'renaser-riqueza-16', hint: 'El mismo nombre corto del evento en el CRM. Con esto, cada registro llega al CRM y, en un evento de pago, el pago de Hotmart se asocia a este evento.' })}</div></details>
 
     <details class="av"><summary>Pixel de Meta</summary><div style="display:grid;gap:12px">
       <div class="field"><label for="d-pixel_id">Pixel</label><select class="in-txt" id="d-pixel_id" data-d="pixel_id"><option value="">El de la marca por defecto${porDefecto ? ` (${esc(porDefecto)})` : ''}</option>${pixels.map(x => `<option value="${esc(x.id)}" ${f.pixel_id === x.id ? 'selected' : ''}>${esc(x.id)}${x.nombre ? ` · ${esc(x.nombre)}` : ''}</option>`).join('')}</select></div>

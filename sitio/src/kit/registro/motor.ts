@@ -5,7 +5,18 @@
  */
 import { calificar, validarRespuesta, telefonoE164, EnvioRegistro, type Cuestionario, type Pregunta, type Respuesta, type Respuestas } from '@rn/contratos';
 
-export interface SesionOpcion { id: string; etiqueta: string }
+export interface SesionOpcion { id: string; etiqueta: string; fecha?: string }
+
+/** El registro también va al CRM (POST <CRM>/api/intake, contrato IntakeRequest del CRM). */
+export interface ConfigCrm {
+  url: string;
+  /** Slug del evento en el CRM (seguimiento.crm_evento). */
+  evento: string;
+  /** Evento de pago: el CRM no emite la entrada hasta que Hotmart avisa el pago. */
+  requierePago: boolean;
+  textoVersion: string;
+  textoAceptado: string;
+}
 
 /** Lo que Registro.astro deja en <script type="application/json" data-rn-config>. */
 export interface ConfigMotor {
@@ -25,6 +36,10 @@ export interface ConfigMotor {
   finEvento: number;
   /** Agrega la casilla de política de privacidad al final del último paso. */
   privacidad: boolean;
+  /** null o ausente = el CRM no se entera. */
+  crm?: ConfigCrm | null;
+  /** Evento de pago: guarda nombre, correo y WhatsApp en la sesión para rellenar el checkout en gracias. */
+  pago?: boolean;
 }
 
 export interface Rastreo { utm(): Record<string, string>; fbclid(): string | null; fbp(): string | null; fbc(): string | null }
@@ -53,6 +68,21 @@ export const ID_PRIVACIDAD = 'acepta_privacidad';
 /** Campo trampa: las personas no lo ven; los robots lo llenan. */
 export const ID_TRAMPA = 'sitio_web';
 export const CLAVE_PENDIENTES = 'rn-pendientes';
+export const CLAVE_PENDIENTES_CRM = 'rn-pendientes-crm';
+/** Datos del registro para rellenar el checkout de Hotmart en gracias (solo eventos de pago). */
+export const CLAVE_COMPRADOR = 'rn-comprador';
+
+/** Cuerpo de POST /api/intake del CRM. */
+export interface EnvioCrm {
+  eventoSlug: string;
+  nombre: string;
+  telefono: string;
+  email?: string;
+  dias: string[];
+  consentimiento: { aceptado: true; textoVersion: string; textoAceptado: string; canalOrigen: 'LANDING' };
+  origen: { utm_source: string | null; utm_campaign: string | null; utm_content: string | null };
+  requierePago?: true;
+}
 const MAX_PENDIENTES = 50;
 
 export type Resultado =
@@ -156,6 +186,67 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
     } catch { return false; } finally { if (t) clearTimeout(t); }
   }
 
+  /** Nombre, WhatsApp (+51…) y correo, de las preguntas de esos tipos. */
+  function contacto() {
+    const r = respuestasLimpias();
+    const de = (tipo: string) => {
+      const q = pasos.flatMap(p => p.preguntas).find(x => x.tipo === tipo);
+      const v = q ? r[q.id] : undefined;
+      return typeof v === 'string' && v ? v : undefined;
+    };
+    const tel = de('whatsapp');
+    return { nombre: de('nombre'), telefono: tel ? `+${tel}` : undefined, email: de('email') };
+  }
+
+  function cuerpoCrm(c: ConfigCrm): EnvioCrm | null {
+    const { nombre, telefono, email } = contacto();
+    // Sin nombre, WhatsApp o consentimiento el CRM lo rechaza: no se manda.
+    if (!nombre || !telefono || (cfg.privacidad && estado.respuestas[ID_PRIVACIDAD] !== true)) return null;
+    const sesion = cfg.sesiones.length > 1 ? cfg.sesiones.find(x => x.id === valorSesion()) : undefined;
+    const utm = env.rastreo.utm();
+    return {
+      eventoSlug: c.evento, nombre, telefono, ...(email ? { email } : {}),
+      // Con una sola sesión, vacío: el CRM inscribe en todos los días abiertos del evento.
+      dias: sesion?.fecha ? [sesion.fecha] : [],
+      consentimiento: { aceptado: true, textoVersion: c.textoVersion, textoAceptado: c.textoAceptado, canalOrigen: 'LANDING' },
+      origen: { utm_source: utm.source ?? null, utm_campaign: utm.campaign ?? null, utm_content: utm.content ?? null },
+      ...(c.requierePago ? { requierePago: true as const } : {}),
+    };
+  }
+
+  /** 'ok', 'rechazado' (4xx: el CRM dijo que no, reintentar no sirve) o 'error' (red o 5xx). */
+  async function postCrm(url: string, body: EnvioCrm): Promise<'ok' | 'rechazado' | 'error'> {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ctrl ? setTimeout(() => ctrl.abort(), env.timeoutMs ?? 8000) : null;
+    try {
+      const r = await env.fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), keepalive: true, signal: ctrl?.signal });
+      return r.ok ? 'ok' : r.status >= 400 && r.status < 500 ? 'rechazado' : 'error';
+    } catch { return 'error'; } finally { if (t) clearTimeout(t); }
+  }
+
+  /** Manda el registro al CRM; si la red falla, reintenta una vez y lo deja en pendientes. */
+  async function enviarCrm(): Promise<'enviado' | 'rechazado' | 'pendiente' | 'ninguno'> {
+    const c = cfg.crm;
+    const body = c ? cuerpoCrm(c) : null;
+    if (!c || !body) return 'ninguno';
+    let r = await postCrm(c.url, body);
+    if (r === 'error') { await new Promise(x => setTimeout(x, env.esperaReintento ?? 1200)); r = await postCrm(c.url, body); }
+    if (r === 'ok') return 'enviado';
+    if (r === 'rechazado') { env.consola.warn('[registro] El CRM no aceptó el registro.'); return 'rechazado'; }
+    try {
+      const lista: { url: string; body: EnvioCrm }[] = JSON.parse(env.local?.getItem(CLAVE_PENDIENTES_CRM) || '[]');
+      env.local?.setItem(CLAVE_PENDIENTES_CRM, JSON.stringify([...lista.filter(x => x.body.telefono !== body.telefono || x.body.eventoSlug !== body.eventoSlug), { url: c.url, body }].slice(-MAX_PENDIENTES)));
+    } catch { /* sin almacenamiento */ }
+    return 'pendiente';
+  }
+
+  /** En un evento de pago, deja los datos para rellenar el checkout de Hotmart en gracias. */
+  function guardarComprador() {
+    if (!cfg.pago) return;
+    const { nombre, telefono, email } = contacto();
+    try { env.sesion?.setItem(CLAVE_COMPRADOR, JSON.stringify({ nombre: nombre ?? null, email: email ?? null, telefono: telefono ? telefono.replace(/^\+51/, '') : null })); } catch { /* nada */ }
+  }
+
   function guardarPendiente(body: EnvioRegistro) {
     try {
       const lista: EnvioRegistro[] = JSON.parse(env.local?.getItem(CLAVE_PENDIENTES) || '[]');
@@ -177,6 +268,19 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
 
   /** Reintenta los envíos que quedaron pendientes en visitas anteriores. */
   async function reintentarPendientes(): Promise<number> {
+    let crm = 0;
+    try {
+      const lista: { url: string; body: EnvioCrm }[] = JSON.parse(env.local?.getItem(CLAVE_PENDIENTES_CRM) || '[]');
+      if (lista.length) {
+        const quedan: typeof lista = [];
+        for (const p of lista) if ((await postCrm(p.url, p.body)) === 'error') quedan.push(p); else crm++;
+        quedan.length ? env.local?.setItem(CLAVE_PENDIENTES_CRM, JSON.stringify(quedan)) : env.local?.removeItem(CLAVE_PENDIENTES_CRM);
+      }
+    } catch { /* sin almacenamiento */ }
+    return crm + (await reintentarRegistros());
+  }
+
+  async function reintentarRegistros(): Promise<number> {
     if (!cfg.registroUrl) return 0;
     let lista: EnvioRegistro[] = [];
     try { lista = JSON.parse(env.local?.getItem(CLAVE_PENDIENTES) || '[]'); } catch { return 0; }
@@ -237,7 +341,12 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
 
       const cal = calificar(cfg.cuestionario, respuestasLimpias(), cfg.filtro);
       const ids = cal.calificado ? { lead: env.uuid(), complete_registration: env.uuid() } : {};
-      const envio = await enviar(cuerpo(true, { calificado: cal.calificado, puntaje: cal.puntaje, event_ids: ids }));
+      // Al CRM solo quien califica: es una inscripción al evento (con su entrada y sus mensajes).
+      const [envio] = await Promise.all([
+        enviar(cuerpo(true, { calificado: cal.calificado, puntaje: cal.puntaje, event_ids: ids })),
+        cal.calificado ? enviarCrm() : Promise.resolve('ninguno' as const),
+      ]);
+      if (cal.calificado) guardarComprador();
       emitirPixel(cal.calificado, ids);
       limpiar();
       const destino = cal.calificado ? gracias : `${gracias}?r=nc`;

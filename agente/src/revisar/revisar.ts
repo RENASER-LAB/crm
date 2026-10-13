@@ -288,6 +288,7 @@ async function flujoCuestionario(browser: Browser, s: Servidor, c: Cuestionario,
   const pixel = await espiarPixel(ctx);
   const page = await ctx.newPage();
   s.recibidos.length = 0;
+  s.recibidosCrm.length = 0;
   const id = descalificar ? 'cuestionario_no_calificado' : 'cuestionario_calificado';
   const nombre = descalificar ? 'Cuestionario no calificado: sin Lead y con el mensaje amable' : 'Cuestionario calificado de punta a punta';
   try {
@@ -325,6 +326,7 @@ async function flujoCuestionario(browser: Browser, s: Servidor, c: Cuestionario,
       if (pref && !tiene(pixel, `${pref}_Lead`)) problemas.push(`no mandó ${pref}_Lead`);
     }
     cs.agregar(id, nombre, true, !problemas.length, problemas.join(', ') || undefined);
+    revisarCrm(s, evento, descalificar ? 'nada' : 'uno', 'cuestionario', cs);
   } catch (e) {
     cs.agregar(id, nombre, true, false, `no se pudo llenar: ${(e as Error).message.split('\n')[0]}`);
   } finally { await ctx.close(); }
@@ -336,14 +338,82 @@ async function flujoCorto(browser: Browser, s: Servidor, p: Pagina, evento: Even
   const pixel = await espiarPixel(ctx);
   const page = await ctx.newPage();
   s.recibidos.length = 0;
+  s.recibidosCrm.length = 0;
   try {
     await page.goto(s.url + p.ruta, { waitUntil: 'networkidle', timeout: 30_000 });
     const llego = await llenarCuestionario(page, cuestionarioCorto(evento.sesiones.length > 1), { descalificar: false });
     const problemas = [!llego && 'no llegó a gracias', !tiene(pixel, 'Lead') && 'no mandó Lead', !s.recibidos.length && 'no envió el registro'].filter(Boolean);
     cs.agregar('registro_corto', 'Formulario corto: enviar desde la landing lleva a gracias', true, !problemas.length, problemas.length ? `${p.pagina}: ${problemas.join(', ')}` : undefined);
+    revisarCrm(s, evento, 'uno', p.pagina, cs);
   } catch (e) {
     cs.agregar('registro_corto', 'Formulario corto: enviar desde la landing lleva a gracias', true, false, `${p.pagina}: ${(e as Error).message.split('\n')[0]}`);
   } finally { await ctx.close(); }
+}
+
+/** Evento de pago: las entradas con link de pago y sin él. */
+export const pagoAparte = (e: Evento) => e.acceso.tipo === 'pagado' && e.planes.some(p => p.link_pago);
+
+/**
+ * Con evento en el CRM (seguimiento.crm_evento), el registro de quien califica llega a <CRM>/api/intake
+ * con el contrato del CRM; quien no califica no llega. El CRM es el falso del servidor de la revisión.
+ */
+export function revisarCrm(s: Servidor, evento: Evento, esperado: 'uno' | 'nada', donde: string, cs: Controles) {
+  const slug = evento.seguimiento.crm_evento;
+  if (!slug) return;
+  const nombre = 'El registro llega al CRM';
+  const llegados = s.recibidosCrm as Record<string, any>[];
+  if (esperado === 'nada') {
+    cs.agregar('crm', nombre, true, !llegados.length, llegados.length ? `${donde}: mandó al CRM a quien no calificó` : undefined);
+    return;
+  }
+  const b = llegados[0];
+  const problemas: string[] = [];
+  if (llegados.length !== 1) problemas.push(llegados.length ? `${llegados.length} envíos en vez de 1` : 'no llegó nada');
+  if (b) {
+    if (b.eventoSlug !== slug) problemas.push(`eventoSlug "${b.eventoSlug}" en vez de "${slug}"`);
+    if (!/^\+51\d{9}$/.test(String(b.telefono))) problemas.push('el teléfono no está en formato +51…');
+    if (!b.nombre) problemas.push('falta el nombre');
+    if (b.consentimiento?.aceptado !== true || b.consentimiento?.canalOrigen !== 'LANDING' || !b.consentimiento?.textoVersion || !b.consentimiento?.textoAceptado)
+      problemas.push('el consentimiento está incompleto');
+    if (pagoAparte(evento) && b.requierePago !== true) problemas.push('evento de pago sin requierePago');
+    if (!pagoAparte(evento) && b.requierePago) problemas.push('requierePago en un evento sin pago');
+  }
+  cs.agregar('crm', nombre, true, !problemas.length, problemas.length ? `${donde}: ${problemas.join(', ')}` : undefined);
+}
+
+/**
+ * Evento de pago: en la landing, los botones de las entradas con link llevan al registro (no al pago), y
+ * gracias muestra el pago (componente Pago) con el link de cada entrada.
+ */
+async function flujoPago(browser: Browser, s: Servidor, paginas: Pagina[], evento: Evento, cs: Controles) {
+  if (!pagoAparte(evento)) return;
+  const nombre = 'Evento de pago: primero el registro y el pago en gracias';
+  const conLink = evento.planes.filter(p => p.link_pago);
+  const ctx = await browser.newContext(MOVIL);
+  await ctx.addInitScript({ content: SCRIPT_NAME });
+  const page = await ctx.newPage();
+  const problemas: string[] = [];
+  try {
+    for (const p of paginas.filter(x => x.pagina !== 'registro' && x.pagina !== 'gracias')) {
+      await page.goto(s.url + p.ruta, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      const directos = await page.evaluate(ids => [...document.querySelectorAll('[data-kit="plan"]')]
+        .filter(a => ids.includes(a.getAttribute('data-plan') ?? '') && !a.hasAttribute('data-rn-registro'))
+        .map(a => a.getAttribute('data-plan')), conLink.map(x => x.id));
+      if (directos.length) problemas.push(`${p.pagina}: ${directos.join(', ')} va directo al pago, sin registro`);
+    }
+    await page.goto(s.url + 'gracias/', { waitUntil: 'domcontentloaded', timeout: 30_000 });
+    const enGracias = await page.evaluate(() => {
+      const pago = document.querySelector('[data-kit="pago"]');
+      const visible = !!pago && pago.getBoundingClientRect().height > 0;
+      return { visible, links: pago ? [...pago.querySelectorAll('[data-kit="plan"]')].map(a => a.getAttribute('href') ?? '') : [] };
+    });
+    if (!enGracias.visible) problemas.push('gracias no muestra el pago (falta <Pago />)');
+    const faltan = conLink.filter(p => !enGracias.links.some(h => h === p.link_pago));
+    if (enGracias.visible && faltan.length) problemas.push(`en gracias falta el pago de ${faltan.map(p => p.nombre).join(', ')}`);
+  } catch (e) {
+    problemas.push((e as Error).message.split('\n')[0]);
+  } finally { await ctx.close(); }
+  cs.agregar('pago', nombre, true, !problemas.length, problemas.join('; ') || undefined);
 }
 
 async function flujoPasado(browser: Browser, s: Servidor, evento: Evento, cs: Controles) {
@@ -411,7 +481,7 @@ export async function revisar(id: string, o: OpcionesRevisar = {}): Promise<Resu
       log('Probando la salida bajo una ruta (--base /prueba/)…');
       const sb = await servir(() => r.salida, '/prueba/');
       try {
-        const ex = await exportar(id, { pixel: 'stub', base: '/prueba/', registroUrl: sb.receptor });
+        const ex = await exportar(id, { pixel: 'stub', base: '/prueba/', registroUrl: sb.receptor, crmUrl: sb.crm });
         if (ex.ok) { const f = await revisarBase(browser, sb.url, paginas); cs.agregar('base', 'Funciona servida bajo una ruta (--base /prueba/)', true, !f.length, f.slice(0, 4).join('; ') || undefined); }
         else cs.agregar('build', 'El build pasa', true, false, ex.log.trim().split('\n').slice(-8).join('\n'));
       } finally { await sb.cerrar(); }
@@ -420,7 +490,7 @@ export async function revisar(id: string, o: OpcionesRevisar = {}): Promise<Resu
     s = await servir(() => r.salida, '/');
     if (!o.omitirExportar) {
       log('Exportando con el Pixel de prueba…');
-      const ex = await exportar(id, { pixel: 'stub', registroUrl: s.receptor });
+      const ex = await exportar(id, { pixel: 'stub', registroUrl: s.receptor, crmUrl: s.crm });
       cs.agregar('build', 'El build pasa', true, ex.ok, ex.ok ? undefined : ex.log.trim().split('\n').slice(-8).join('\n'));
       if (!ex.ok) return finalizar();
     } else cs.agregar('build', 'El build pasa', true, fs.existsSync(path.join(r.salida, 'index.html')), 'salida ya exportada');
@@ -457,6 +527,7 @@ export async function revisar(id: string, o: OpcionesRevisar = {}): Promise<Resu
       if (enLinea) await flujoCorto(browser, s, p, evento, cs);
     }
     await ctxTmp.close();
+    await flujoPago(browser, s, paginas, evento, cs);
     await flujoPasado(browser, s, evento, cs);
     // Ajustes manuales del editor visual: avisa los que la IA dejó sin elemento (no bloquea).
     const fAjustes = path.join(r.evento, 'ajustes.json');

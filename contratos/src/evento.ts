@@ -20,7 +20,10 @@ export const Plan = z.object({
   precio: z.number().nonnegative(),
   moneda: z.enum(['PEN', 'USD']).default('PEN'),
   incluye: z.array(z.string()).default([]),
-  /** Link de pago (Niubiz). Sin link, el botón va a WhatsApp con el plan en el mensaje. */
+  /**
+   * Link de pago (checkout de Hotmart o de Niubiz). Sin link, el botón va a WhatsApp con el plan en el
+   * mensaje. Al de Hotmart el kit le suma el evento, la campaña y el fbclid (sitio/src/lib/link-pago.ts).
+   */
   link_pago: Url.nullable().default(null),
   destacado: z.boolean().default(false),
 });
@@ -42,6 +45,12 @@ export const Seguimiento = z.object({
   prefijo_eventos: z.string().regex(/^[A-Za-z0-9_]+$/).nullable().default(null),
   /** URL a la que el formulario envía los registros (PUBLIC_REGISTRO_URL). null = modo demo. `--registro-url` la pisa. */
   registro_url: z.string().url().nullable().default(null),
+  /**
+   * Slug del evento en el CRM (vault/eventos/<slug>.md). Con esto y PUBLIC_CRM_URL, el registro también
+   * va a <CRM>/api/intake, y en un evento de pago el link de Hotmart lleva este slug en `src` para que el
+   * webhook del CRM sepa de qué evento es la compra. null = el CRM no se entera.
+   */
+  crm_evento: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'El evento del CRM va en minúsculas y con guiones').nullable().default(null),
 });
 
 export const Evento = z.object({

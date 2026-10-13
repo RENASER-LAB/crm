@@ -189,3 +189,70 @@ describe('modo corto', () => {
     expect(t.enviados[0]).toMatchObject({ pagina: 'landing', paso: 1, completo: true, calificado: true });
   });
 });
+
+describe('CRM', () => {
+  const CRM = { url: 'https://crm.example/api/intake', evento: 'alto-rendimiento', requierePago: false, textoVersion: 'landing-abc', textoAceptado: 'Acepto la política de privacidad y que me contacten por WhatsApp sobre este evento.' };
+  /** fetch que guarda a qué URL fue cada envío y responde lo que diga `estado`. */
+  function conUrl(estado: (url: string) => number = () => 200) {
+    const llamadas: { url: string; body: any }[] = [];
+    const t = entorno({ fetch: vi.fn(async (u: string, i: RequestInit) => { llamadas.push({ url: u, body: JSON.parse(String(i.body)) }); const s = estado(u); return { ok: s < 400, status: s }; }) });
+    return { ...t, llamadas, alCrm: () => llamadas.filter(x => x.url === CRM.url).map(x => x.body) };
+  }
+
+  it('quien califica también va al CRM, con su consentimiento y en el formato de /api/intake', async () => {
+    const t = conUrl();
+    await completar(crearMotor(config({ crm: CRM }), t.env));
+    expect(t.alCrm()).toEqual([{
+      eventoSlug: 'alto-rendimiento', nombre: 'Ana Pérez', telefono: '+51987654321', dias: [],
+      consentimiento: { aceptado: true, textoVersion: 'landing-abc', textoAceptado: CRM.textoAceptado, canalOrigen: 'LANDING' },
+      origen: { utm_source: 'facebook', utm_campaign: 'alquimia', utm_content: null },
+    }]);
+    // El envío de siempre sigue yendo a PUBLIC_REGISTRO_URL.
+    expect(t.llamadas.filter(x => x.url === 'https://registros.example/api')).toHaveLength(2);
+  });
+
+  it('quien no califica no va al CRM; sin crm, nada va al CRM', async () => {
+    const t = conUrl();
+    await completar(crearMotor(config({ crm: CRM }), t.env), { compromiso: 'No estoy seguro(a) todavía' });
+    expect(t.alCrm()).toEqual([]);
+    const sin = conUrl();
+    await completar(crearMotor(config(), sin.env));
+    expect(sin.llamadas.every(x => x.url !== CRM.url)).toBe(true);
+  });
+
+  it('evento de pago: avisa que requiere pago y guarda al comprador para el checkout', async () => {
+    const t = conUrl();
+    await completar(crearMotor(config({ crm: { ...CRM, requierePago: true }, pago: true }), t.env));
+    expect(t.alCrm()[0]).toMatchObject({ requierePago: true });
+    expect(JSON.parse(t.env.sesion!.getItem('rn-comprador')!)).toEqual({ nombre: 'Ana Pérez', email: null, telefono: '987654321' });
+    // Sin evento de pago no se guarda nada.
+    const libre = conUrl();
+    await completar(crearMotor(config({ crm: CRM }), libre.env));
+    expect(libre.env.sesion!.getItem('rn-comprador')).toBeNull();
+  });
+
+  it('con varias sesiones manda el día elegido', async () => {
+    const t = conUrl();
+    const sesiones = [{ id: 'aqp', etiqueta: 'Arequipa', fecha: '2026-11-14' }, { id: 'cus', etiqueta: 'Cusco', fecha: '2026-11-21' }];
+    await completar(crearMotor(config({ crm: CRM, sesiones }), t.env), { sesion: 'cus' });
+    expect(t.alCrm()[0].dias).toEqual(['2026-11-21']);
+  });
+
+  it('si el CRM rechaza (4xx) no reintenta; si la red falla, queda pendiente y se manda en la próxima visita', async () => {
+    const rechazo = conUrl(u => (u === CRM.url ? 422 : 200));
+    const r = await completar(crearMotor(config({ crm: CRM }), rechazo.env));
+    expect(r).toMatchObject({ tipo: 'fin', calificado: true });
+    expect(rechazo.alCrm()).toHaveLength(1);
+    expect(rechazo.env.local!.getItem('rn-pendientes-crm')).toBeNull();
+
+    let caido = true;
+    const red = conUrl(u => (u === CRM.url && caido ? 503 : 200));
+    await completar(crearMotor(config({ crm: CRM }), red.env));
+    expect(red.alCrm()).toHaveLength(2);
+    expect(JSON.parse(red.env.local!.getItem('rn-pendientes-crm')!)).toHaveLength(1);
+    caido = false;
+    const m = crearMotor(config({ crm: CRM }), red.env);
+    expect(await m.reintentarPendientes()).toBe(1);
+    expect(red.env.local!.getItem('rn-pendientes-crm')).toBeNull();
+  });
+});

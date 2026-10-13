@@ -3,7 +3,12 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import { rutas } from './rutas.ts';
 
-export interface OpcionesExportar { pixel?: 'real' | 'stub'; base?: string; registroUrl?: string; signal?: AbortSignal; timeoutMs?: number }
+export interface OpcionesExportar {
+  pixel?: 'real' | 'stub'; base?: string; registroUrl?: string;
+  /** Base del CRM (/api/intake). Sin esto, exportar usa RN_CRM_URL del entorno; '' lo apaga. */
+  crmUrl?: string;
+  signal?: AbortSignal; timeoutMs?: number;
+}
 export interface ResultadoExportar { ok: boolean; codigo: number | null; salida: string; zip: string; log: string }
 
 export function correrEnSitio(args: string[], o: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<{ codigo: number | null; log: string }> {
@@ -24,6 +29,7 @@ export async function exportar(id: string, o: OpcionesExportar = {}): Promise<Re
   const args = ['exportar', '--', id, '--pixel', o.pixel ?? 'stub'];
   if (o.base) args.push('--base', o.base);
   if (o.registroUrl) args.push('--registro-url', o.registroUrl);
+  if (o.crmUrl !== undefined) args.push('--crm-url', o.crmUrl);
   const { codigo, log } = await correrEnSitio(args, o);
   return { ok: codigo === 0 && fs.existsSync(r.salida), codigo, salida: r.salida, zip: r.zip, log };
 }

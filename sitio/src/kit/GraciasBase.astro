@@ -6,6 +6,7 @@ import Base from './Base.astro';
 import BotonWhatsApp from './BotonWhatsApp.astro';
 import VideoExterno from './VideoExterno.astro';
 import AgregarCalendario from './AgregarCalendario.astro';
+import Pago from './Pago.astro';
 
 const { evento, marca } = contexto(Astro);
 const g = evento.gracias;
@@ -23,6 +24,7 @@ const redes = [['Instagram', marca.redes.instagram], ['TikTok', marca.redes.tikt
       <span data-rn-gracias="ok">{g.titulo ?? 'Felicidades. Ya casi estás a bordo.'}</span>
       <span data-rn-gracias="nc">Esta vez no es tu momento, y está bien.</span>
     </h1>
+    <Pago />
     <div data-rn-gracias="ok" class="rn-gracias__bloque">
       <p>{g.grupo_whatsapp
         ? 'Solo falta un último paso: únete al grupo oficial. Ahí recibirás la ubicación, los recordatorios y la confirmación de acceso.'

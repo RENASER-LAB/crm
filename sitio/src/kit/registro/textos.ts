@@ -46,3 +46,14 @@ export function rellenar(texto: string, evento: Evento, s: Sesion): string {
     .join(' · ')
     .replace(/\{(\w+)\}/g, '');
 }
+
+/**
+ * La casilla de consentimiento del registro, en tres partes (la del medio es el enlace a la política).
+ * El texto completo es lo que el CRM guarda como consentimiento aceptado: si cambia, cambia su versión.
+ */
+export const CONSENTIMIENTO = {
+  antes: 'Acepto la ',
+  enlace: 'política de privacidad',
+  despues: ' y que me contacten por WhatsApp sobre este evento.',
+} as const;
+export const TEXTO_CONSENTIMIENTO = `${CONSENTIMIENTO.antes}${CONSENTIMIENTO.enlace}${CONSENTIMIENTO.despues}`;

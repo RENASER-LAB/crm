@@ -164,6 +164,11 @@ es la forma que hay que reproducir. Cambia solo el contenido.
   gracias con los envíos y los eventos correctos. Lo hace el kit si usas `Registro`.
 - `pasado`: después del evento se cierra el registro y se ve un aviso (`data-rn-si="pasado"`;
   `BotonRegistro` y `Registro` ya lo hacen).
+- `crm`: si el evento está en el CRM, el registro de quien califica llega a su `/api/intake` (lo hace
+  `Registro`).
+- `pago`: en un evento de pago, los botones de las entradas llevan al registro (lo hace `BotonPlan`) y
+  gracias muestra el pago con `<Pago />`. `GraciasBase` ya lo trae; una gracias propia lo tiene que
+  incluir.
 
 **Avisan, sin bloquear:** `secciones` (están las del brief), `contraste` (axe-core),
 `pasado_whatsapp`, `molde` (parecido con el molde), `parecido` (distinto del último evento) y

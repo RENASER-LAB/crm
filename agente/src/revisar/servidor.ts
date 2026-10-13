@@ -1,6 +1,7 @@
 /**
  * Servidor local para la revisión: sirve salida/<id>/ (con gzip, como un hosting real) bajo un `base`
- * y hace de receptor falso de registros en /__receptor/registro (guarda lo que llega).
+ * y hace de receptor falso de registros en /__receptor/registro y del CRM en /__receptor/crm/api/intake
+ * (guarda lo que llega). Así la revisión nunca le escribe al CRM de verdad.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -20,22 +21,27 @@ export interface Servidor {
   /** URL del receptor de registros. */
   receptor: string;
   recibidos: unknown[];
+  /** Base del CRM falso: el registro va a <crm>/api/intake. */
+  crm: string;
+  recibidosCrm: unknown[];
   cerrar(): Promise<void>;
 }
 
 export async function servir(dir: () => string, base = '/'): Promise<Servidor> {
   const recibidos: unknown[] = [];
+  const recibidosCrm: unknown[] = [];
   const b = base.endsWith('/') ? base : base + '/';
   const srv = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://x');
-    if (url.pathname === '/__receptor/registro') {
+    const destino = url.pathname === '/__receptor/registro' ? recibidos : url.pathname === '/__receptor/crm/api/intake' ? recibidosCrm : null;
+    if (destino) {
       res.setHeader('Access-Control-Allow-Origin', '*');
       res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'content-type');
       if (req.method === 'OPTIONS') { res.writeHead(204).end(); return; }
       let cuerpo = '';
       req.on('data', c => (cuerpo += c));
-      req.on('end', () => { try { recibidos.push(JSON.parse(cuerpo)); } catch { recibidos.push({ __invalido: cuerpo }); } res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}'); });
+      req.on('end', () => { try { destino.push(JSON.parse(cuerpo)); } catch { destino.push({ __invalido: cuerpo }); } res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}'); });
       return;
     }
     if (!url.pathname.startsWith(b)) { res.writeHead(404).end('fuera del base'); return; }
@@ -57,6 +63,8 @@ export async function servir(dir: () => string, base = '/'): Promise<Servidor> {
     url: `http://127.0.0.1:${port}${b}`,
     receptor: `http://127.0.0.1:${port}/__receptor/registro`,
     recibidos,
+    crm: `http://127.0.0.1:${port}/__receptor/crm`,
+    recibidosCrm,
     cerrar: () => new Promise(ok => srv.close(() => ok())),
   };
 }

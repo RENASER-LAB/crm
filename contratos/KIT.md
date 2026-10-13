@@ -9,11 +9,14 @@ Los esquemas están en `contratos/src/` (zod). La spec funcional está en `specs
 - `EVENTO=<id>` elige el evento. El build lee `sitio/src/eventos/<id>/` y deja **solo ese
   evento** en `dist/`. Después `npm run exportar` lo copia a `salida/<id>/` y arma
   `salida/<id>.zip`.
-- `npm run exportar -- <id> [--base /ruta/] [--pixel real|stub] [--registro-url URL]`
+- `npm run exportar -- <id> [--base /ruta/] [--pixel real|stub] [--registro-url URL] [--crm-url URL]`
   - `--base` es el `base` de Astro (por defecto `/`).
   - `--pixel` va a `PUBLIC_PIXEL_MODO` (por defecto `stub`).
   - `--registro-url` va a `PUBLIC_REGISTRO_URL`. Por defecto usa `evento.seguimiento.registro_url`;
     si es `null`, queda en modo demo.
+  - `--crm-url` va a `PUBLIC_CRM_URL` (por defecto `RN_CRM_URL` del entorno; vacía = sin CRM). Con eso y
+    `evento.seguimiento.crm_evento`, el registro de quien califica también va a `<CRM>/api/intake`. La
+    revisión siempre la apunta a su CRM falso.
 - `npm run ver -- <id> [--puerto 4321]` sirve `salida/<id>/` en local, respetando `--base`.
   Imprime la URL.
 - `npm run revisar -- <id>` y `npm run capturar -- <id>` viven en `agente/src/revisar/`.
@@ -65,7 +68,8 @@ que la revisión busca.
 | `Dato.astro` | `campo`, `formato?: 'largo'\|'corto'`, `sesion?` | `<span data-kit-dato="{campo}">`. Campos: `fecha`, `hora_inicio`, `hora_registro`, `hora_fin`, `ciudad`, `lugar`, `direccion`, `cupos`. Sin `sesion` usa la próxima. |
 | `Sesiones.astro` | `claseItem?` | La lista de todas las sesiones (para eventos con varias fechas). |
 | `Precio.astro` | `plan` | `<span data-kit-dato="precio">` con la moneda ("S/ 150"). |
-| `BotonPlan.astro` | `plan`, slot | Va a `link_pago` o a WhatsApp con el plan en el mensaje. Manda `InitiateCheckout` con `value` y `currency` (`data-kit="plan"`). |
+| `BotonPlan.astro` | `plan`, slot | Va a `link_pago` (checkout de Hotmart o Niubiz) o a WhatsApp con el plan en el mensaje. Manda `InitiateCheckout` con `value` y `currency` (`data-kit="plan"`). Al link de Hotmart le suma `src` (el evento del CRM o el id del evento), `sck` (página y campaña), las UTM, el `fbclid` y los datos del registro (`name`, `email`, `phonenumber`) al tocarlo. **Evento de pago, fuera de gracias:** lleva al registro (`data-rn-registro`) y recuerda la entrada; el pago se hace en gracias. |
+| `Pago.astro` | `titulo?` | En un evento de pago, el paso que sigue al registro: cada entrada con link de pago y su `BotonPlan` (`data-kit="pago"`). Va en gracias; `GraciasBase` ya lo trae. Fuera de un evento de pago no pinta nada. |
 | `BotonRegistro.astro` | `textoPasado?`, slot | Va a `#registro` (modo corto) o a `{base}registro/` (`data-kit="cta"`). Después del evento muestra "Avísame de la próxima fecha". |
 | `BotonWhatsApp.astro` | `tipo?: 'consultas'\|'grupo'`, `flotante?`, `mensaje?`, slot | `wa.me` o el grupo. Manda `Contact` (`data-kit="whatsapp"`). Si no hay número o grupo, no pinta nada. |
 | `Cifras.astro` | hijo función `{(c) => …}`, o `claseItem?` | Solo las cifras aprobadas. Si no hay, no pinta nada. |
@@ -151,6 +155,7 @@ literales: todo sale de estas variables.
   - `personalizado(nombre, datos?)`: personalizado con el prefijo. En `stub` se registra como
     `trackCustom`.
   - `utm()`, `fbp()`, `fbc()`, `pasado()`.
+  - `linkPago(url)`: el link de Hotmart con `src`, `sck`, las UTM y el `fbclid` (`sitio/src/lib/link-pago.ts`); los demás links quedan igual.
 - **Al cargar:**
   - **landing o variante:** `PageView`, `ViewContent {content_name: campana, content_category: 'evento'}`
     y `<prefijo>_Info_View`;
@@ -162,6 +167,18 @@ literales: todo sale de estas variables.
 - **Botones:** `Contact` (WhatsApp) e `InitiateCheckout` (plan).
 - **Antes del primer paint**, `Base` pone `data-rn-estado="activo"|"pasado"` en `<html>`. Los
   elementos con `data-rn-si="activo"` o `data-rn-si="pasado"` se muestran según ese estado.
+
+## CRM y pagos
+
+- **Registro al CRM:** con `PUBLIC_CRM_URL` y `seguimiento.crm_evento` (slug del evento en el CRM), quien
+  califica también va a `POST <CRM>/api/intake` con el contrato del CRM: nombre, `+51…`, correo, el día de
+  la sesión elegida (vacío si hay una sola), el consentimiento de la casilla (texto y versión) y las UTM.
+  Si el CRM responde 4xx no se reintenta; si la red falla, queda en `rn-pendientes-crm`. El CRM tiene que
+  aceptar el origen de la landing (`CORS_ORIGENES`).
+- **Evento de pago** (`acceso.tipo = pagado` y alguna entrada con `link_pago`): primero el registro, después
+  el pago. Los `BotonPlan` de la landing llevan al registro; el registro avisa `requierePago: true` al CRM
+  (que no emite la entrada todavía) y deja nombre, correo y WhatsApp en `rn-comprador` (sessionStorage);
+  gracias muestra `<Pago />`. El webhook de Hotmart del CRM emite la entrada cuando el pago se aprueba.
 
 ## Envío de registros
 

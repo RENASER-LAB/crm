@@ -166,7 +166,7 @@ function paso4() {
       <div class="field"><label for="pp${i}">Precio (S/)</label><input class="in-txt" id="pp${i}" inputmode="decimal" data-b="p.${i}.precio" value="${esc(p.precio)}" placeholder="150"></div>
       <button class="mini" data-a="quitar-plan" data-i="${i}" aria-label="Quitar entrada" style="margin-bottom:7px">${ICO.borrar}</button>
       <div class="field full" style="grid-column:1/-1"><label for="pi${i}">Qué incluye <span class="muted small">(una cosa por línea, opcional)</span></label><textarea class="in-txt" id="pi${i}" data-b="p.${i}.incluye" style="min-height:70px">${esc(p.incluye)}</textarea></div>
-      <div class="field full" style="grid-column:1/-1"><label for="pl${i}">Link de pago de Niubiz <span class="muted small">(opcional)</span></label><input class="in-txt" id="pl${i}" data-b="p.${i}.link_pago" value="${esc(p.link_pago)}" placeholder="https://pagolink.niubiz.com.pe/…"></div></div>`).join('<hr style="border:0;border-top:1px solid var(--line);width:100%">')}
+      <div class="field full" style="grid-column:1/-1"><label for="pl${i}">Link de pago: Hotmart o Niubiz <span class="muted small">(opcional)</span></label><input class="in-txt" id="pl${i}" data-b="p.${i}.link_pago" value="${esc(p.link_pago)}" placeholder="https://pay.hotmart.com/…"><span class="small muted">El link del checkout de esta entrada. Sin link, el botón lleva a WhatsApp.</span></div></div>`).join('<hr style="border:0;border-top:1px solid var(--line);width:100%">')}
       <button class="btn" data-a="agregar-plan">${ICO.mas}Otra entrada</button>
       ${S.errores.planes ? `<p class="err">${S.errores.planes}</p>` : ''}</div>` : '';
   const pixels = S.marca?.pixels ?? [];

@@ -40,6 +40,8 @@ export const DatosEvento = z.object({
   })).default([]),
   gracias: z.object({ titulo: opcional, grupo_whatsapp: opcional, video_vimeo: opcional, redes: z.boolean().default(true) }).default({}),
   pixel_id: opcional,
+  /** Slug del evento en el CRM (seguimiento.crm_evento): el registro va a su /api/intake. */
+  crm_evento: opcional,
 }).strict();
 export type DatosEvento = z.infer<typeof DatosEvento>;
 
@@ -53,6 +55,7 @@ export function datosDe(b: Brief): DatosEvento {
     planes: b.planes.map(p => ({ id: p.id, nombre: p.nombre, precio: p.precio, moneda: p.moneda, incluye: p.incluye, link_pago: p.link_pago, destacado: p.destacado })),
     gracias: { titulo: b.gracias.titulo, grupo_whatsapp: b.gracias.grupo_whatsapp, video_vimeo: b.gracias.video_vimeo, redes: b.gracias.redes },
     pixel_id: b.seguimiento.pixel_id,
+    crm_evento: b.seguimiento.crm_evento,
   };
 }
 
@@ -84,7 +87,7 @@ export function briefConDatos(b: Brief, d: DatosEvento, marca: Marca, ahora = Da
     acceso: d.acceso,
     planes: conIds(d.planes.filter(p => p.nombre), b.planes.map(p => p.id), p => p.nombre).map(p => ({ ...p, incluye: p.incluye.map(x => x.trim()).filter(Boolean) })),
     gracias: { ...b.gracias, ...d.gracias },
-    seguimiento: { ...b.seguimiento, pixel_id: d.pixel_id },
+    seguimiento: { ...b.seguimiento, pixel_id: d.pixel_id, crm_evento: d.crm_evento ?? null },
   };
   const nb = Brief.safeParse(crudo);
   if (!nb.success) return { errores: mensajesZod(nb.error), avisos: [] };

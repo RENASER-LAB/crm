@@ -8,7 +8,8 @@
  */
 import { cuestionarioCorto, finDeSesion, proximaSesion, type Cuestionario, type Evento, type Marca, type Pregunta } from '@rn/contratos';
 import { ID_PRIVACIDAD, ID_TRAMPA, type ConfigMotor } from './motor';
-import { etiquetaSesion, rellenar } from './textos';
+import { createHash } from 'node:crypto';
+import { CONSENTIMIENTO, TEXTO_CONSENTIMIENTO, etiquetaSesion, rellenar } from './textos';
 import { modoRegistro } from './modo';
 
 interface Props { class?: string }
@@ -36,6 +37,13 @@ const hrefProxima = waConsultas
   ? `https://wa.me/${waConsultas}?text=${encodeURIComponent(`Hola, quiero que me avisen de la próxima fecha de ${evento.campana}`)}`
   : null;
 
+// El CRM (PUBLIC_CRM_URL lo pone exportar con --crm-url o RN_CRM_URL): el registro también va a su
+// /api/intake. Evento de pago (entradas con link de pago): primero el registro, después el pago en gracias.
+const crmUrl = String(import.meta.env.PUBLIC_CRM_URL ?? '').replace(/\/+$/, '');
+const pagoAparte = evento.acceso.tipo === 'pagado' && evento.planes.some(p => p.link_pago);
+// La versión del consentimiento cambia si cambia el texto de la casilla o la política a la que enlaza.
+const versionConsentimiento = `landing-${createHash('sha256').update(`${TEXTO_CONSENTIMIENTO}\n${marca.privacidad.url ?? marca.privacidad.texto}`).digest('hex').slice(0, 10)}`;
+
 // El navegador recibe los textos ya llenos con los datos del evento.
 const cuestionarioListo: Cuestionario = {
   ...cuestionario,
@@ -53,9 +61,17 @@ const config: ConfigMotor = {
   registroUrl: import.meta.env.PUBLIC_REGISTRO_URL ?? evento.seguimiento.registro_url ?? '',
   base,
   prefijo: evento.seguimiento.prefijo_eventos,
-  sesiones: evento.sesiones.map(s => ({ id: s.id, etiqueta: etiquetaSesion(s) })),
+  sesiones: evento.sesiones.map(s => ({ id: s.id, etiqueta: etiquetaSesion(s), fecha: s.fecha })),
   finEvento: Math.max(...evento.sesiones.map(finDeSesion)),
   privacidad: cuestionario.consentimiento_datos,
+  crm: crmUrl && evento.seguimiento.crm_evento && cuestionario.consentimiento_datos ? {
+    url: `${crmUrl}/api/intake`,
+    evento: evento.seguimiento.crm_evento,
+    requierePago: pagoAparte,
+    textoVersion: versionConsentimiento,
+    textoAceptado: TEXTO_CONSENTIMIENTO,
+  } : null,
+  pago: pagoAparte,
 };
 
 const uid = (q: string) => `rn-${pagina}-${q}`;
@@ -138,7 +154,7 @@ const entrada = (q: Pregunta) => ({
               <div class="rn-campo">
                 <label class="rn-op rn-casilla" for={uid(ID_PRIVACIDAD)}>
                   <input id={uid(ID_PRIVACIDAD)} type="checkbox" name={ID_PRIVACIDAD} value="si" aria-describedby={`${uid(ID_PRIVACIDAD)}-error`} />
-                  <span>Acepto la <a href={hrefPrivacidad} target="_blank" rel="noopener">política de privacidad</a> y que me contacten por WhatsApp sobre este evento.</span>
+                  <span>{CONSENTIMIENTO.antes}<a href={hrefPrivacidad} target="_blank" rel="noopener">{CONSENTIMIENTO.enlace}</a>{CONSENTIMIENTO.despues}</span>
                 </label>
                 <p class="rn-err" id={`${uid(ID_PRIVACIDAD)}-error`} data-rn-error={ID_PRIVACIDAD} aria-live="polite"></p>
               </div>
