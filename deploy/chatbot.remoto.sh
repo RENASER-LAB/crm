@@ -53,6 +53,17 @@ salud() {
 }
 version_crm() { sql "select coalesce(max(version::int),0) from crm.flyway_schema_history where success"; }
 
+copiar_bandeja() {
+  # Dentro de la MISMA carpeta: Caddy la monta, y una carpeta reemplazada (rm + cp) le deja la
+  # vieja, ya borrada, y la bandeja da 404 hasta reiniciarlo.
+  mkdir -p bandeja && find bandeja -mindepth 1 -delete && cp -r "$1/." bandeja/
+  if docker compose ps --status running --services 2>/dev/null | grep -qx caddy \
+     && ! docker compose exec -T caddy test -f /srv/bandeja/index.html; then
+    echo "   Caddy veía la carpeta anterior de la bandeja: se reinicia (unos segundos)"
+    docker compose restart caddy >/dev/null
+  fi
+}
+
 respaldar() {
   for f in compose.yaml Caddyfile .env; do [ -f "$f" ] && cp -p "$f" "$f.antes-chatbot-$SELLO"; done
   echo "-- respaldos: compose.yaml/Caddyfile/.env.antes-chatbot-$SELLO"
@@ -79,7 +90,7 @@ sombra() {
   diff -u compose.yaml "paquete-$SELLO/compose.yaml" > "compose.yaml.diff-$SELLO" || true
   echo "   compose.yaml: $(grep -cE '^[-+][^-+]' "compose.yaml.diff-$SELLO" || true) líneas cambian (detalle en compose.yaml.diff-$SELLO)"
   cp "paquete-$SELLO"/{compose.yaml,Caddyfile,crm.caddy,Caddyfile.chatbot,conversation-db-init.sql} .
-  rm -rf bandeja && cp -r "paquete-$SELLO/bandeja" bandeja && rm -rf "paquete-$SELLO"
+  copiar_bandeja "paquete-$SELLO/bandeja" && rm -rf "paquete-$SELLO"
 
   echo "-- .env"
   local perfiles; perfiles=$(env_get COMPOSE_PROFILES)
@@ -197,7 +208,7 @@ actualizar() {
   docker tag "$IMAGEN_REMOTA" renaser-conversation:local
   local id; id=$(docker create renaser-conversation:local)
   rm -rf "paquete-$SELLO"; docker cp "$id:/paquete" "paquete-$SELLO" >/dev/null; docker rm -f "$id" >/dev/null
-  rm -rf bandeja && cp -r "paquete-$SELLO/bandeja" bandeja && rm -rf "paquete-$SELLO"
+  copiar_bandeja "paquete-$SELLO/bandeja" && rm -rf "paquete-$SELLO"
   echo "-- bot con la imagen nueva (migraciones del bot si las hay; el CRM sigue igual)"
   docker compose up -d conversation-api conversation-worker
   esperar_sano conversation-api
