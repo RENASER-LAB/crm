@@ -36,6 +36,7 @@ def id_estable(*partes: str, ms: int) -> UUID:
 
 class ConocimientoCRM:
     INTERVALO_S = 60
+    REINTENTO_S = 10
 
     def __init__(self, almacen, crm, cuentas):
         self.almacen = almacen
@@ -118,6 +119,9 @@ class ConocimientoCRM:
                     if not datos["items"] or datos["next_cursor"] in (None, anterior):
                         break
             except ErrorDominio as error:
-                # El CRM caído o una credencial vencida no frenan la conversación: se reintenta luego.
+                # El CRM caído o una credencial vencida no frenan la conversación. Se reintenta pronto:
+                # tras un reinicio del CRM, un minuto sin conocimiento deriva a una persona lo que el
+                # bot sí sabría contestar.
                 logger.warning("conocimiento.feed_no_disponible cuenta=%s motivo=%s", cuenta, error.code)
+                self.proxima = min(self.proxima, time.monotonic() + self.REINTENTO_S)
         return hubo

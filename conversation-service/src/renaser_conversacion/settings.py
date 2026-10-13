@@ -17,6 +17,9 @@ class Settings(BaseSettings):
     model_name: str = "deepseek-flash"
     model_base_url: str = "https://api.deepseek.com"
     model_api_key: SecretStr = SecretStr("")
+    # Tope mensual de IA que el worker asegura cada mes (hora de Lima). Sin valor, se fija a mano
+    # con tools/presupuesto.py; sin presupuesto vigente el bot no llama al modelo y deriva.
+    presupuesto_modelo_usd_mes: Decimal | None = Field(default=None, gt=0)
     channel_mode: Literal["fake", "meta"] = "fake"
     meta_app_secret: SecretStr = SecretStr("solo-desarrollo-firma")
     meta_verify_token: SecretStr = SecretStr("solo-desarrollo-verificacion")

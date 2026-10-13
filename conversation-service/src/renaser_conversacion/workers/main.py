@@ -85,6 +85,8 @@ async def main():
                 if reloj - mantenimiento > 60:
                     mantenimiento = reloj
                     await asyncio.to_thread(presupuestos.vencer_reservas)
+                    if tope := settings.presupuesto_modelo_usd_mes:
+                        await asyncio.to_thread(presupuestos.asegurar_mes, tope)
                     await asyncio.to_thread(medios.purgar_vencidos)
                     await asyncio.to_thread(retencion.purgar_qr_vencidos)
                     await asyncio.to_thread(retencion.purgar_retencion)

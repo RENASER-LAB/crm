@@ -1,16 +1,23 @@
-# CRM + bandeja del chatbot nuevo (specs/002) en UN solo Caddy, para la misma instancia.
+# CRM + chatbot nuevo (specs/002) en UN solo Caddy y UN solo dominio. Se activa con
+# CADDYFILE=Caddyfile.chatbot en el .env; sin esa línea Caddy lee el Caddyfile de siempre.
 #
-# Solo un proceso puede escuchar en 80/443, así que el Caddy del CRM sirve también la bandeja.
-# Se activa con CADDYFILE=Caddyfile.chatbot en el .env; sin esa línea Caddy sigue leyendo el
-# Caddyfile de siempre y nada de esto existe.
-#
-# El sitio del CRM se importa tal cual desde el Caddyfile de siempre: no se duplica, así un cambio
-# allí (basic_auth, rutas) vale para los dos modos.
-import /etc/caddy/crm.caddy
+# No hace falta DNS nuevo ni tocar la app de Meta:
+#   https://DOMINIO/v1/* y /health/*  → el bot (lo que el CRM le delega y su salud). El CRM no usa
+#                                       esas rutas: todo lo suyo vive en /api, /webhooks, /actuator…
+#   https://DOMINIO/webhooks/whatsapp → Java, salvo en la fase NUEVO: WEBHOOK_AL_BOT=/webhooks/whatsapp*
+#                                       en el .env y `docker compose up -d caddy`. Vaciarla es el RETORNO.
+#   https://DOMINIO:8443              → la bandeja (mismo certificado; abrir 8443 en el grupo de seguridad).
+import crm.caddy
 
-# {$DOMINIO_BANDEJA} tiene que resolver YA a esta instancia (Let's Encrypt valida por el 80).
-# La bandeja llama a /v1 desde la raíz: necesita su propio subdominio, no una ruta del CRM.
-{$DOMINIO_BANDEJA} {
+{$DOMINIO} {
+	@bot path /v1/* /health/* {$WEBHOOK_AL_BOT:}
+	handle @bot {
+		reverse_proxy conversation-api:8010
+	}
+	import crm
+}
+
+{$DOMINIO}:8443 {
 	encode zstd gzip
 
 	header {
@@ -21,10 +28,8 @@ import /etc/caddy/crm.caddy
 		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 	}
 
-	# El webhook de Meta (en la fase NUEVO), la API de la bandeja, lo que delega el CRM
-	# (/v1/envios) y la salud van al servicio. La autenticación es propia (sesión por operador +
-	# CSRF; HMAC en el webhook; credencial en /v1/envios): aquí no hay basic_auth.
-	@servicio path /v1/* /webhooks/* /health/*
+	# La API de la bandeja; la autenticación es propia (sesión por operador + CSRF).
+	@servicio path /v1/* /health/*
 	handle @servicio {
 		reverse_proxy conversation-api:8010
 	}
