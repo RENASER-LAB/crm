@@ -3,7 +3,10 @@
 
 import { Angulo } from '../models/angulo';
 import { Contenido } from '../models/contenido';
+import { Diseno } from '../models/diseno';
+import { Formato } from '../models/formato';
 import { HallazgoFlyer } from '../models/hallazgo-flyer';
+import { Maquetacion } from '../models/maquetacion';
 export interface VersionFlyer {
   angulo?: Angulo;
 
@@ -18,9 +21,25 @@ export interface VersionFlyer {
    */
   costo?: number | null;
   creadoEn?: string;
+
+  /**
+   * La escribió el agente desde el chat (FR-012)
+   */
+  desdeChat?: boolean;
+  diseno?: Diseno;
   fotoIdeal?: string | null;
   hallazgos?: Array<HallazgoFlyer>;
   id?: string;
+
+  /**
+   * Formatos con la maquetación cambiada después de su última descarga (FR-123)
+   */
+  maquetacionCambiada?: Array<Formato>;
+
+  /**
+   * De 0 a 3, una por formato con fila (specs/005, T019)
+   */
+  maquetaciones?: Array<Maquetacion>;
   motivoValoracion?: string | null;
   numero?: number;
   origen?: 'IA' | 'PERSONA';
@@ -35,5 +54,9 @@ export interface VersionFlyer {
    */
   titularSobra?: number | null;
   veredicto?: ('SIRVE' | 'NO_SIRVE') | null;
+
+  /**
+   * Solo en las correcciones a mano; la base de las del chat está en su mensaje
+   */
   versionBaseId?: string | null;
 }

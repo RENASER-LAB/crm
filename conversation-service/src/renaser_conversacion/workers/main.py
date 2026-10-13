@@ -3,7 +3,7 @@ import logging
 
 import httpx
 
-from renaser_conversacion.agentes.coordinador import Coordinador
+from renaser_conversacion.agentes.coordinador import Coordinador, motor_configurado
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 from renaser_conversacion.dominio.presupuesto import Presupuestos
 from renaser_conversacion.infraestructura.crm import ClienteCRM
@@ -18,6 +18,7 @@ from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.infraestructura.transcripcion import transcriptor_configurado
 from renaser_conversacion.settings import Settings
 from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos
+from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.retencion import Retencion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
@@ -35,10 +36,13 @@ async def main():
     crm = ClienteCRM.configurado(settings)
     herramientas = HerramientasNegocio(almacen, crm) if crm else None
     sincronizacion = Sincronizacion(almacen, crm) if crm else None
+    # Lo que el bot sabe de eventos y campañas sale del feed del CRM (sin CRM: solo lo publicado a mano).
+    conocimiento = ConocimientoCRM(almacen, crm, settings.crm_cuentas) if crm else None
     # Hechos del canal que aplica el CRM: enlace (c:…) de campaña y respuestas de Flows.
     entregas = [Atribuciones(almacen, crm), Flujos(almacen, crm)] if crm else []
     presupuestos = Presupuestos(almacen)
-    turnos = Turnos(almacen, Coordinador(settings, presupuestos=presupuestos), herramientas)
+    coordinador = Coordinador(settings, motor_configurado(settings), presupuestos=presupuestos)
+    turnos = Turnos(almacen, coordinador, herramientas)
     # Sin STT configurado, cada audio se deriva a una persona («transcripcion_no_disponible»).
     privado = almacen_privado_configurado(settings)
     medios_http = None
@@ -70,6 +74,8 @@ async def main():
                     ocupado = await herramientas.una_vez() or ocupado
                 if sincronizacion:
                     ocupado = await sincronizacion.una_vez() or ocupado
+                if conocimiento:
+                    ocupado = await conocimiento.una_vez() or ocupado
                 for entrega in entregas:
                     ocupado = await entrega.una_vez() or ocupado
                 ocupado = await asyncio.to_thread(envios.una_vez) or ocupado
@@ -79,6 +85,10 @@ async def main():
                 if reloj - mantenimiento > 60:
                     mantenimiento = reloj
                     await asyncio.to_thread(presupuestos.vencer_reservas)
+                    if minutos := settings.devolver_al_bot_min:
+                        await asyncio.to_thread(turnos.cola.devolver_sin_atender, minutos)
+                    if tope := settings.presupuesto_modelo_usd_mes:
+                        await asyncio.to_thread(presupuestos.asegurar_mes, tope)
                     await asyncio.to_thread(medios.purgar_vencidos)
                     await asyncio.to_thread(retencion.purgar_qr_vencidos)
                     await asyncio.to_thread(retencion.purgar_retencion)

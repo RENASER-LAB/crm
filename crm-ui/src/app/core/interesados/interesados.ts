@@ -62,6 +62,8 @@ export function etiquetaOrigen(origen: string): string {
       return 'Empezó a inscribirse';
     case 'CONSULTA':
       return 'Escribió';
+    case 'REDES':
+      return 'Llegó desde redes';
     default:
       return origen;
   }

@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.campanas.flyer.infraestructura;
 
 import com.renaser.crm.renaser_crm.campanas.CampanasProperties;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.CorrectorFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneradorFondos;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorFlyer;
 import java.time.Duration;
@@ -12,8 +13,9 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 /**
- * El redactor del flyer y el generador de fondos, con el mismo interruptor que el resto del agente:
- * {@code renaser.agente.modo} ({@code fake} por defecto, {@code http} en producción).
+ * El redactor del flyer, el corrector del chat y el generador de fondos, con el mismo interruptor que
+ * el resto del agente: {@code renaser.agente.modo} ({@code fake} por defecto, {@code http} en
+ * producción).
  */
 @Configuration
 class FlyersConfig {
@@ -36,6 +38,23 @@ class FlyersConfig {
     @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "fake", matchIfMissing = true)
     RedactorFlyer redactorFlyerFalso() {
         return new RedactorFlyerFalso();
+    }
+
+    /** El chat del flyer (T064): el mismo presupuesto que el redactor, 45 s en el agente y 50 s aquí. */
+    @Bean
+    @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "http")
+    CorrectorFlyer correctorFlyerHttp(CampanasProperties propiedades,
+                                      @Value("${renaser.agente.base-url:http://localhost:8000}") String baseUrl) {
+        SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
+        fabrica.setConnectTimeout(Duration.ofSeconds(3));
+        fabrica.setReadTimeout(Duration.ofMillis(propiedades.flyers().redaccionTimeoutMs()));
+        return new CorrectorFlyerHttp(RestClient.builder().requestFactory(fabrica).build(), baseUrl);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "renaser.agente.modo", havingValue = "fake", matchIfMissing = true)
+    CorrectorFlyer correctorFlyerFalso() {
+        return new CorrectorFlyerFalso();
     }
 
     /**

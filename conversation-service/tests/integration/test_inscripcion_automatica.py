@@ -104,6 +104,10 @@ class SinModelo:
 
     async def responder(self, contexto):
         self.llamadas += 1
+        # Como el modelo real, entiende que pedir la propia inscripción es INSCRIBIR (no de un tercero).
+        texto = " ".join(e["texto"] for e in contexto["entradas"] if e.get("tipo") == "text").lower()
+        if "inscribirme" in texto and not any(p in texto for p in ("hermana", "ella")):
+            return Propuesta(respuesta="-", accion="INSCRIBIR", motivo="modelo")
         return Propuesta(respuesta="Respuesta del modelo de ensayo.", motivo="modelo")
 
 
@@ -242,7 +246,8 @@ async def test_recorrido_completo_oferta_consentimiento_inscripcion_y_qr_privado
     assert ids == [f"inscribir:{pub}", f"inscribir:{pub}:{dia1}", f"inscribir:{pub}:{dia2}"]
     despachar(almacen, canal)
     assert any(c.get("type") == "interactive" for c in canal.enviados.values())
-    assert not crm.aplicadas and modelo.llamadas == 0
+    # El modelo se consulta una vez, para entender «quiero inscribirme»; el resto es determinista.
+    assert not crm.aplicadas and modelo.llamadas == 1
 
     titulo = oferta["contenido"]["buttons"][1]["title"]
     almacen.ingresar([boton("i3", f"inscribir:{pub}:{dia1}", titulo)])
@@ -277,7 +282,7 @@ async def test_recorrido_completo_oferta_consentimiento_inscripcion_y_qr_privado
         assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "AUTOMATICA"
         fila = con.execute("SELECT * FROM medio_saliente").fetchone()
         assert fila["ticket_id"] == crm.tickets[dia1] and fila["expires_at"] > ahora()
-    assert modelo.llamadas == 0
+    assert modelo.llamadas == 1
 
 
 @pytest.mark.asyncio
@@ -326,8 +331,10 @@ async def test_tercero_o_pregunta_no_activan_la_oferta(almacen, cuenta, mensaje)
     turnos = Turnos(almacen, modelo, HerramientasNegocio(almacen, CRMFicticio(cuenta["id"])))
     almacen.ingresar([texto("t1", mensaje)])
     await turnos.una_vez()
+    # Ninguno abre la inscripción: decide el modelo (que entiende a quién se refiere), no una regla.
+    ids = [b["id"] for m in salientes(almacen) for b in (m["contenido"] or {}).get("buttons") or []]
+    assert not any(i.startswith(("inscribir:", "evento:")) for i in ids)
     assert modelo.llamadas == 1
-    assert all(m["tipo"] == "text" for m in salientes(almacen))
 
 
 @pytest.mark.asyncio
@@ -337,9 +344,11 @@ async def test_sin_consentimiento_publicado_no_hay_oferta_y_se_deriva(almacen, c
     almacen.ingresar([texto("c1", "Quiero inscribirme")])
     await turnos.una_vez()
     with almacen.conexion() as con:
-        assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "PENDIENTE_HUMANO"
-        assert con.execute("SELECT motivo FROM ejecucion_ia").fetchone()["motivo"] == "sin_evento_inscribible"
-    assert salientes(almacen)[-1]["tipo"] == "text"
+        # Sin consentimiento publicado no hay inscripción por WhatsApp: se toman los datos para avisarle,
+        # sin pasar a una persona ni dejarla sin respuesta.
+        assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "AUTOMATICA"
+        assert con.execute("SELECT motivo FROM ejecucion_ia").fetchone()["motivo"] == "accion_inscribir"
+    assert salientes(almacen)[-1]["texto"].endswith("¿me compartes tu nombre completo?")
 
 
 async def inscripcion_encolada(almacen, cuenta, crm):

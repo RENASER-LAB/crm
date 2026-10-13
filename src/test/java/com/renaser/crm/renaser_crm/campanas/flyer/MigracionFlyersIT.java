@@ -16,7 +16,7 @@ import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 import com.renaser.crm.renaser_crm.attendee.Evento;
 
 /**
- * V26 (specs/003-flyers-de-campana): las cuatro tablas del flyer y las reglas de data-model.md que
+ * V21 (specs/003-flyers-de-campana): las cuatro tablas del flyer y las reglas de data-model.md que
  * la base garantiza sola, aunque falle el código. Corre sobre H2 en modo PostgreSQL, como todas.
  */
 class MigracionFlyersIT extends PruebaDeIntegracion {

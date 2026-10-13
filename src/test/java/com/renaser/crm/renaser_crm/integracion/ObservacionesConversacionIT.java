@@ -86,8 +86,12 @@ class ObservacionesConversacionIT extends BaseConversacionUS4 {
         }
         assertThat(valor("+51999999041", "nombre")).isEqualTo("Rosa Ñañez");
         assertThat(jdbc.sql("select count(*) from crm.conversacion_observacion").query(Long.class).single()).isEqualTo(1);
-        // Sin ficha en el CRM el contacto queda sin vincular: crm_contact_id puede ser NULL.
-        assertThat(jdbc.sql("select count(*) from crm.conversacion_observacion where crm_contact_id is null").query(Long.class).single()).isEqualTo(1);
+        // Un nombre de alguien sin ficha la crea (interesado CONSULTA, como el menú con un desconocido),
+        // así que la observación ya queda vinculada a ese contacto.
+        assertThat(jdbc.sql("select nombre || '|' || origen from crm.interesado where telefono_normalizado = '+51999999041'")
+                .query(String.class).list()).containsExactly("Rosa Ñañez|CONSULTA");
+        assertThat(jdbc.sql("select crm_contact_id from crm.conversacion_observacion").query(UUID.class).single())
+                .isEqualTo(JsonContrato.contactoPublico("+51999999041"));
         assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'CONVERSACION_OBSERVACION'")
                 .query(Long.class).single()).isEqualTo(1);
 
@@ -107,7 +111,7 @@ class ObservacionesConversacionIT extends BaseConversacionUS4 {
         UUID contacto = jdbc.sql("select crm_contact_id from crm.conversacion_observacion").query(UUID.class).single();
         assertThat(contacto).isEqualTo(IndiceContactos.idDe("+51999999042")).isEqualTo(JsonContrato.contactoPublico("+51999999042"));
         assertThat(contacto.version()).isEqualTo(3);
-        // La ficha y el interés comercial no se tocan desde la observación.
+        // La ciudad va como etiqueta: el interesado que ya existía no cambia ni se duplica.
         assertThat(jdbc.sql("select count(*) from crm.interesado where nombre is null").query(Long.class).single()).isEqualTo(1);
         assertThat(jdbc.sql("select temperatura from crm.interesado").query(String.class).single()).isEqualTo("FRIO");
     }
@@ -231,5 +235,37 @@ class ObservacionesConversacionIT extends BaseConversacionUS4 {
         assertThat(r.path("estado").asString()).isEqualTo("RECHAZADO");
         assertThat(r.path("reason").asString()).isEqualTo("sujeto_suprimido");
         assertThat(jdbc.sql("select count(*) from crm.conversacion_dato_contacto").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void laCaptacionDesdeRedesLlegaALaFichaComoConElBotDeSpring() throws Exception {
+        Instant ahora = Instant.now();
+        assertThat(registrar(observacion("51999999051", "interes", "insta", "hola, vengo de insta", 1.0, ahora))
+                .path("estado").asString()).isEqualTo("APLICADO");
+        assertThat(registrar(observacion("51999999051", "nombre", "Ana Torres", "Ana Torres", 1.0, ahora.plusSeconds(5)))
+                .path("estado").asString()).isEqualTo("APLICADO");
+        assertThat(registrar(observacion("51999999051", "ciudad", "Arequipa", "Arequipa", 1.0, ahora.plusSeconds(10)))
+                .path("estado").asString()).isEqualTo("APLICADO");
+
+        assertThat(jdbc.sql("select nombre, origen from crm.interesado where telefono_normalizado = '+51999999051'")
+                .query((rs, i) -> rs.getString(1) + "|" + rs.getString(2)).list()).containsExactly("Ana Torres|REDES");
+        assertThat(jdbc.sql("select etiqueta from crm.contacto_etiqueta where telefono_normalizado = '+51999999051'")
+                .query(String.class).list()).containsExactlyInAnyOrder("instagram", "arequipa");
+
+        // Repetir la ciudad (otra observación, mismo valor) no duplica la nota.
+        registrar(observacion("51999999051", "ciudad", "Arequipa", "Arequipa", 1.0, ahora.plusSeconds(20)));
+        assertThat(jdbc.sql("select count(*) from crm.contacto_nota where telefono_normalizado = '+51999999051'")
+                .query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void aUnAsistenteNoSeLeCreaInteresado() throws Exception {
+        jdbc.sql("""
+                insert into crm.asistente (id, evento_id, nombre, telefono_normalizado, estado, creado_en, actualizado_en)
+                values (?, ?, 'Inscrita', '+51999999052', 'REGISTRADO', now(), now())
+                """).params(Uuid7.nuevo(), EVENTO).update();
+        registrar(observacion("51999999052", "interes", "Instagram", "vengo de Instagram", 1.0, Instant.now()));
+        assertThat(jdbc.sql("select count(*) from crm.interesado where telefono_normalizado = '+51999999052'")
+                .query(Long.class).single()).isZero();
     }
 }

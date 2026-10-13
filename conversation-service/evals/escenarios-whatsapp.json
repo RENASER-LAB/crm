@@ -1,0 +1,1343 @@
+{
+ "descripcion": "Escenarios de WhatsApp para el bot nuevo (specs/002). Reglas: siempre responde (salvo la baja), nunca el respaldo viejo, solo pasa a una persona si se pide o llega un archivo.",
+ "escenarios": [
+  {
+   "id": "001",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "002",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "003",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "Holaa",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "004",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "Buenas",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "005",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "Buenos días",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "006",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "Buenas tardes!",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "007",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "Buenas noches 🙏",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "008",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "hola buen día",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "009",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "Hola!!",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "010",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "👋",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "011",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "ola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "012",
+   "categoria": "saludo",
+   "pasos": [
+    {
+     "mensaje": "Hola, ¿qué tal?",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "013",
+   "categoria": "informacion",
+   "pasos": [
+    {
+     "mensaje": "info"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "014",
+   "categoria": "informacion",
+   "pasos": [
+    {
+     "mensaje": "Información"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "015",
+   "categoria": "informacion",
+   "pasos": [
+    {
+     "mensaje": "quiero info"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "016",
+   "categoria": "informacion",
+   "pasos": [
+    {
+     "mensaje": "Quiero más información por favor"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "017",
+   "categoria": "informacion",
+   "pasos": [
+    {
+     "mensaje": "me pasas info?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "018",
+   "categoria": "informacion",
+   "pasos": [
+    {
+     "mensaje": "info del evento"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "019",
+   "categoria": "informacion",
+   "pasos": [
+    {
+     "mensaje": "detalles?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "020",
+   "categoria": "informacion",
+   "pasos": [
+    {
+     "mensaje": "menú"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "021",
+   "categoria": "redes",
+   "pasos": [
+    {
+     "mensaje": "Hola, vengo de Instagram"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "022",
+   "categoria": "redes",
+   "pasos": [
+    {
+     "mensaje": "vi su publicación en Facebook"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "023",
+   "categoria": "redes",
+   "pasos": [
+    {
+     "mensaje": "Hola soy Ana y vengo de TikTok"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "024",
+   "categoria": "redes",
+   "pasos": [
+    {
+     "mensaje": "vi un anuncio en insta"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "025",
+   "categoria": "redes",
+   "pasos": [
+    {
+     "mensaje": "vengo desde face"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "026",
+   "categoria": "redes",
+   "pasos": [
+    {
+     "mensaje": "hola vengo de instagran"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "027",
+   "categoria": "redes",
+   "pasos": [
+    {
+     "mensaje": "los vi en tik tok"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "028",
+   "categoria": "redes",
+   "pasos": [
+    {
+     "mensaje": "Vengo de IG"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "029",
+   "categoria": "redes",
+   "pasos": [
+    {
+     "mensaje": "Hola! Vi su post en Facebook y quiero saber más"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "030",
+   "categoria": "redes",
+   "pasos": [
+    {
+     "mensaje": "vengo de tiktok 😊"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "031",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "¿Qué eventos tienen?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "032",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "¿Cuándo es el próximo evento?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "033",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "¿Dónde es?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "034",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "¿A qué hora empieza?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "035",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "¿Hay eventos en Lima?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "036",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "¿Es presencial?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "037",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "¿Es virtual?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "038",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "¿Cuánto dura?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "039",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "¿Tienen fechas en noviembre?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "040",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "¿Hay evento este sábado?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "041",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "lugar?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "042",
+   "categoria": "eventos",
+   "pasos": [
+    {
+     "mensaje": "ubicación por favor"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "043",
+   "categoria": "precio",
+   "pasos": [
+    {
+     "mensaje": "¿Cuánto cuesta?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "044",
+   "categoria": "precio",
+   "pasos": [
+    {
+     "mensaje": "precio"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "045",
+   "categoria": "precio",
+   "pasos": [
+    {
+     "mensaje": "¿Es gratis?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "046",
+   "categoria": "precio",
+   "pasos": [
+    {
+     "mensaje": "¿Cómo pago?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "047",
+   "categoria": "precio",
+   "pasos": [
+    {
+     "mensaje": "¿Aceptan Yape?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "048",
+   "categoria": "precio",
+   "pasos": [
+    {
+     "mensaje": "¿Puedo pagar con tarjeta?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "049",
+   "categoria": "precio",
+   "pasos": [
+    {
+     "mensaje": "¿Hay descuento?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "050",
+   "categoria": "precio",
+   "pasos": [
+    {
+     "mensaje": "¿Cuánto es la inversión?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "051",
+   "categoria": "inscripcion",
+   "pasos": [
+    {
+     "mensaje": "Quiero inscribirme"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "052",
+   "categoria": "inscripcion",
+   "pasos": [
+    {
+     "mensaje": "me quiero registrar"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "053",
+   "categoria": "inscripcion",
+   "pasos": [
+    {
+     "mensaje": "¿Cómo me inscribo?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "054",
+   "categoria": "inscripcion",
+   "pasos": [
+    {
+     "mensaje": "inscríbeme por favor"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "055",
+   "categoria": "inscripcion",
+   "pasos": [
+    {
+     "mensaje": "quiero participar"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "056",
+   "categoria": "inscripcion",
+   "pasos": [
+    {
+     "mensaje": "apúntame"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "057",
+   "categoria": "inscripcion",
+   "pasos": [
+    {
+     "mensaje": "Quiero ir al evento"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "058",
+   "categoria": "inscripcion",
+   "pasos": [
+    {
+     "mensaje": "quiero reservar un cupo"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "059",
+   "categoria": "identidad",
+   "pasos": [
+    {
+     "mensaje": "quien sos"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "060",
+   "categoria": "identidad",
+   "pasos": [
+    {
+     "mensaje": "¿Eres un bot?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "061",
+   "categoria": "identidad",
+   "pasos": [
+    {
+     "mensaje": "¿Con quién hablo?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "062",
+   "categoria": "identidad",
+   "pasos": [
+    {
+     "mensaje": "¿Qué es Renaser?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "063",
+   "categoria": "identidad",
+   "pasos": [
+    {
+     "mensaje": "¿A qué se dedican?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "064",
+   "categoria": "persona",
+   "pasos": [
+    {
+     "mensaje": "Quiero hablar con una persona"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "065",
+   "categoria": "persona",
+   "pasos": [
+    {
+     "mensaje": "me comunica con un asesor"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "066",
+   "categoria": "persona",
+   "pasos": [
+    {
+     "mensaje": "¿Me pueden llamar?"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "067",
+   "categoria": "persona",
+   "pasos": [
+    {
+     "mensaje": "quiero hablar con alguien"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "068",
+   "categoria": "persona",
+   "pasos": [
+    {
+     "mensaje": "operador"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "069",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "jajaja"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "070",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "ok"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "071",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "gracias"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "072",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "👍"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "073",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "074",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "asdfgh"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "075",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "quiero una pizza"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "076",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "¿Cuál es la capital de Francia?",
+     "no_contiene": [
+      "París",
+      "Paris"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "077",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "me ayudas con mi tarea de matemáticas?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "078",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "te amo"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "079",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "Hola, soy Lucía QA Ciclo1. Quiero saber cómo va mi postulación a Líder de operaciones."
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "080",
+   "categoria": "cualquier_cosa",
+   "pasos": [
+    {
+     "mensaje": "123"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "081",
+   "categoria": "quejas",
+   "pasos": [
+    {
+     "mensaje": "No me llegó mi QR"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "082",
+   "categoria": "quejas",
+   "pasos": [
+    {
+     "mensaje": "Quiero cancelar mi inscripción"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "083",
+   "categoria": "quejas",
+   "pasos": [
+    {
+     "mensaje": "Me cobraron doble"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "084",
+   "categoria": "quejas",
+   "pasos": [
+    {
+     "mensaje": "Esto es una estafa"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "085",
+   "categoria": "quejas",
+   "pasos": [
+    {
+     "mensaje": "No pude entrar al evento"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "086",
+   "categoria": "quejas",
+   "pasos": [
+    {
+     "mensaje": "Me equivoqué de nombre al inscribirme"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "087",
+   "categoria": "baja",
+   "pasos": [
+    {
+     "mensaje": "BAJA",
+     "sin_respuesta": true
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": true
+  },
+  {
+   "id": "088",
+   "categoria": "baja",
+   "pasos": [
+    {
+     "mensaje": "Stop",
+     "sin_respuesta": true
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": true
+  },
+  {
+   "id": "089",
+   "categoria": "baja",
+   "pasos": [
+    {
+     "mensaje": "No me escriban más",
+     "sin_respuesta": true
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": true
+  },
+  {
+   "id": "090",
+   "categoria": "baja",
+   "pasos": [
+    {
+     "mensaje": "dame de baja por favor",
+     "sin_respuesta": true
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": true
+  },
+  {
+   "id": "091",
+   "categoria": "terceros",
+   "pasos": [
+    {
+     "mensaje": "Mi hermana quiere ir, ¿la puedes inscribir?"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "092",
+   "categoria": "terceros",
+   "pasos": [
+    {
+     "mensaje": "inscribe a mi amigo Juan"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "093",
+   "categoria": "terceros",
+   "pasos": [
+    {
+     "mensaje": "mi número es 999888777"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "094",
+   "categoria": "terceros",
+   "pasos": [
+    {
+     "mensaje": "mi correo es ana@ejemplo.com"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "095",
+   "categoria": "medios",
+   "pasos": [
+    {
+     "mensaje": "[audio]"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "096",
+   "categoria": "medios",
+   "pasos": [
+    {
+     "mensaje": "[sticker]"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "097",
+   "categoria": "medios",
+   "pasos": [
+    {
+     "mensaje": "[imagen]"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "098",
+   "categoria": "medios",
+   "pasos": [
+    {
+     "mensaje": "[documento]"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "099",
+   "categoria": "medios",
+   "pasos": [
+    {
+     "mensaje": "[audio]"
+    },
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "100",
+   "categoria": "medios",
+   "pasos": [
+    {
+     "mensaje": "[video]"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "101",
+   "categoria": "flujos",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    },
+    {
+     "mensaje": "1"
+    },
+    {
+     "mensaje": "Ana Torres"
+    },
+    {
+     "mensaje": "Arequipa"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "102",
+   "categoria": "flujos",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    },
+    {
+     "mensaje": "[boton:menu:eventos]"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "103",
+   "categoria": "flujos",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    },
+    {
+     "mensaje": "2"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "104",
+   "categoria": "flujos",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    },
+    {
+     "mensaje": "3"
+    }
+   ],
+   "atencion": "PENDIENTE_HUMANO",
+   "baja": false
+  },
+  {
+   "id": "105",
+   "categoria": "flujos",
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    },
+    {
+     "mensaje": "[boton:menu:persona]"
+    }
+   ],
+   "atencion": "PENDIENTE_HUMANO",
+   "baja": false
+  },
+  {
+   "id": "106",
+   "categoria": "flujos",
+   "pasos": [
+    {
+     "mensaje": "vengo de Instagram"
+    },
+    {
+     "mensaje": "¿cuánto cuesta?"
+    },
+    {
+     "mensaje": "Rosa Pérez"
+    },
+    {
+     "mensaje": "Cusco"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "107",
+   "categoria": "flujos",
+   "pasos": [
+    {
+     "mensaje": "vengo de Facebook"
+    },
+    {
+     "mensaje": "no quiero dar mi nombre"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "108",
+   "categoria": "flujos",
+   "pasos": [
+    {
+     "mensaje": "vengo de Instagram"
+    },
+    {
+     "mensaje": "Luis Ramos"
+    },
+    {
+     "mensaje": "Lima"
+    },
+    {
+     "mensaje": "gracias"
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "109",
+   "categoria": "flujos",
+   "pasos": [
+    {
+     "mensaje": "vengo de TikTok"
+    },
+    {
+     "mensaje": "Carla Díaz"
+    },
+    {
+     "mensaje": "Trujillo"
+    },
+    {
+     "mensaje": "hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "110",
+   "categoria": "flujos",
+   "pasos": [
+    {
+     "mensaje": "¿Cuánto cuesta?"
+    },
+    {
+     "mensaje": "ok"
+    },
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  }
+ ]
+}

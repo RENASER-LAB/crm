@@ -11,6 +11,7 @@ import { LegalShell } from './legal-shell';
   template: `
     <app-legal-shell
       titulo="Política de privacidad"
+      actualizado="13 de octubre de 2026"
       entradilla="Qué datos te pedimos cuando sacas tu entrada, para qué los usamos y cómo pedir que los borremos."
     >
       <h2>Quién trata tus datos</h2>
@@ -77,6 +78,10 @@ import { LegalShell } from './legal-shell';
           recibir los mensajes. Meta trata esos mensajes según sus propias condiciones.
         </li>
         <li><strong>Amazon Web Services</strong>, donde está alojado el sistema y la base de datos.</li>
+        <li>
+          <strong>TikTok</strong>, solo para leer las cifras de la cuenta del propio centro, como se
+          explica <a href="/privacidad#tiktok">más abajo</a>. No recibe tus datos de inscripción.
+        </li>
         <li><strong>Nuestro proveedor de correo</strong>, para enviarte la entrada.</li>
       </ul>
       <p>
@@ -97,6 +102,47 @@ import { LegalShell } from './legal-shell';
           en <a href="/eliminacion-datos">Eliminar mis datos</a>.
         </p>
       </div>
+
+      <h2 id="tiktok">La cuenta de TikTok del centro</h2>
+      <p>
+        Nuestro CRM interno puede conectarse a la cuenta de TikTok <strong>del propio
+        centro</strong> (@centrorenaser_oficial) para que el equipo vea cómo va. Lo conecta una
+        persona del equipo, que entra con esa cuenta en TikTok y acepta. Con ese permiso, el CRM
+        solo <strong>lee</strong>:
+      </p>
+      <ul>
+        <li><strong>El perfil de la cuenta</strong>: su nombre, su usuario y su foto.</li>
+        <li>
+          <strong>Sus cifras</strong>: seguidores, cuentas seguidas, «me gusta» totales y número de
+          vídeos.
+        </li>
+        <li>
+          <strong>Sus vídeos públicos</strong>: el título, la fecha, la duración, la portada, el
+          enlace y cuántas vistas, «me gusta», comentarios y compartidos tiene cada uno.
+        </li>
+      </ul>
+      <p>
+        No publica nada, no envía mensajes y no lee quién ve los vídeos, quién los comenta ni qué
+        escribe: solo los números. Tampoco usa estos datos para publicidad ni los cede a nadie.
+      </p>
+      <p>Para eso guarda:</p>
+      <ul>
+        <li>
+          <strong>El permiso que da TikTok</strong>, cifrado y solo en nuestro servidor. Nunca llega
+          al navegador.
+        </li>
+        <li>
+          <strong>Una foto diaria de las cifras</strong> de la cuenta y de sus vídeos recientes, para
+          ver la evolución día a día.
+        </li>
+      </ul>
+      <p>
+        <strong>Cómo se borra</strong>: al pulsar «Desconectar» en el CRM se retira el permiso en
+        TikTok y se borra el que guardábamos; también puede retirarse desde los ajustes de TikTok.
+        Las fotos diarias ya guardadas se conservan como historia de la cuenta del centro hasta que
+        se pida borrarlas escribiendo a
+        <a href="mailto:renaserlab@gmail.com">renaserlab&#64;gmail.com</a>.
+      </p>
 
       <h2>Qué derechos tienes</h2>
       <p>

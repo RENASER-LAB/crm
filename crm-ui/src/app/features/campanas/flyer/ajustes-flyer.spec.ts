@@ -34,7 +34,7 @@ class Anfitrion {
   readonly cambios: FlyerVista[] = [];
 }
 
-/** Días anunciados y ponente (specs/003, T036). */
+/** Días anunciados, ponente y los datos del dorado (specs/003, T036 y T061). */
 describe('AjustesFlyer', () => {
   let http: HttpTestingController;
   let f: ComponentFixture<Anfitrion>;
@@ -137,11 +137,152 @@ describe('AjustesFlyer', () => {
     await asentar();
   });
 
+  it('guardar dice qué se guardó y el foco no se pierde: si el botón queda desactivado, va al campo (T035)', async () => {
+    const campo = el().querySelector<HTMLInputElement>('input[type="text"]')!;
+    campo.value = 'Ana Torres';
+    campo.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    const guardar = boton('Guardar')!;
+    guardar.focus();
+    guardar.click();
+    // El navegador saca el foco del botón que se desactiva; jsdom no: se hace a mano.
+    guardar.blur();
+    f.detectChanges();
+    expect(campo.disabled).toBe(true);
+    const req = http.expectOne({ method: 'PUT', url: `${BASE}/ponente` });
+    req.flush({ ...VISTA, nombrePonente: 'Ana Torres' });
+    // El panel repinta con lo guardado: ya no hay cambios y «Guardar» se queda desactivado.
+    f.componentInstance.vista.set({ ...VISTA, nombrePonente: 'Ana Torres' });
+    await asentar();
+    await asentar();
+    expect(guardar.disabled).toBe(true);
+    expect(document.activeElement).toBe(campo);
+    expect(el().querySelector('[role="status"].ok')?.textContent?.trim()).toBe(
+      'Se guardó quien da la sesión.',
+    );
+
+    // Los días: lo dice igual; un error borra lo dicho y avisa.
+    el().querySelectorAll<HTMLInputElement>('input[name="modo-dias"]')[1].click();
+    f.detectChanges();
+    el().querySelector<HTMLInputElement>('.lista-dias input')!.click();
+    f.detectChanges();
+    boton('Guardar los días')!.click();
+    http
+      .expectOne({ method: 'PUT', url: `${BASE}/dias` })
+      .flush({}, { status: 500, statusText: 'Error' });
+    await asentar();
+    expect(el().querySelector('[role="status"].ok')).toBeNull();
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('guardar los días');
+    boton('Guardar los días')!.click();
+    http.expectOne({ method: 'PUT', url: `${BASE}/dias` }).flush(VISTA);
+    await asentar();
+    expect(el().querySelector('[role="status"].ok')?.textContent?.trim()).toBe(
+      'Se guardaron los días que anuncia el flyer.',
+    );
+  });
+
+  it('rol, cupos y modalidad: parten de lo guardado y se guardan juntos (FR-039, T061)', async () => {
+    f.componentInstance.vista.set({
+      ...VISTA,
+      rolPonente: 'Coach',
+      cupos: 30,
+      modalidad: 'PRESENCIAL',
+    });
+    f.detectChanges();
+    const rol = el().querySelector<HTMLInputElement>('input[name="rol"]')!;
+    const cupos = el().querySelector<HTMLInputElement>('input[name="cupos"]')!;
+    const modalidad = el().querySelector<HTMLSelectElement>('select[name="modalidad"]')!;
+    expect(rol.value).toBe('Coach');
+    expect(cupos.value).toBe('30');
+    expect(modalidad.value).toBe('PRESENCIAL');
+    expect(texto()).toContain('5 / 60');
+    expect(texto()).toContain('vacíos, no salen en el flyer');
+    expect(boton('Guardar los datos')?.disabled).toBe(true);
+
+    rol.value = '  Coach de alto rendimiento ';
+    rol.dispatchEvent(new Event('input'));
+    cupos.value = '25';
+    cupos.dispatchEvent(new Event('input'));
+    modalidad.value = 'VIRTUAL';
+    modalidad.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    boton('Guardar los datos')!.click();
+    const guardar = http.expectOne({ method: 'PUT', url: `${BASE}/detalles` });
+    expect(guardar.request.body).toEqual({
+      rolPonente: 'Coach de alto rendimiento',
+      cupos: 25,
+      modalidad: 'VIRTUAL',
+    });
+    const guardada = {
+      ...VISTA,
+      rolPonente: 'Coach de alto rendimiento',
+      cupos: 25,
+      modalidad: 'VIRTUAL',
+    } as FlyerVista;
+    guardar.flush(guardada);
+    await asentar();
+    expect(f.componentInstance.cambios.at(-1)).toEqual(guardada);
+  });
+
+  it('vaciarlos los quita; unos cupos que no son un entero desde 1 no se guardan', async () => {
+    f.componentInstance.vista.set({
+      ...VISTA,
+      rolPonente: 'Coach',
+      cupos: 30,
+      modalidad: 'PRESENCIAL',
+    });
+    f.detectChanges();
+    const cupos = el().querySelector<HTMLInputElement>('input[name="cupos"]')!;
+    cupos.value = '0';
+    cupos.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(boton('Guardar los datos')?.disabled).toBe(true);
+    expect(cupos.getAttribute('aria-invalid')).toBe('true');
+
+    const rol = el().querySelector<HTMLInputElement>('input[name="rol"]')!;
+    rol.value = '';
+    rol.dispatchEvent(new Event('input'));
+    cupos.value = '';
+    cupos.dispatchEvent(new Event('input'));
+    const modalidad = el().querySelector<HTMLSelectElement>('select[name="modalidad"]')!;
+    modalidad.value = '';
+    modalidad.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    boton('Guardar los datos')!.click();
+    const quitar = http.expectOne(`${BASE}/detalles`);
+    expect(quitar.request.body).toEqual({ rolPonente: null, cupos: null, modalidad: null });
+    quitar.flush(VISTA);
+    await asentar();
+  });
+
+  it('un rol con un dato de contacto lo rechaza el servidor, y se dice con su motivo', async () => {
+    const rol = el().querySelector<HTMLInputElement>('input[name="rol"]')!;
+    rol.value = 'Coach 987 654 321';
+    rol.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton('Guardar los datos')!.click();
+    http.expectOne(`${BASE}/detalles`).flush(
+      {
+        detail:
+          'El rol se pinta en la imagen: no puede llevar teléfonos, enlaces, correos, @usuarios ni QR',
+      },
+      { status: 422, statusText: 'No' },
+    );
+    await asentar();
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain(
+      'El rol se pinta en la imagen',
+    );
+  });
+
   it('con la campaña archivada no se cambia nada', () => {
     f.componentInstance.archivada.set(true);
     f.detectChanges();
     expect(el().querySelector<HTMLInputElement>('input[type="text"]')?.disabled).toBe(true);
     expect(el().querySelector<HTMLFieldSetElement>('fieldset')?.disabled).toBe(true);
     expect(boton('Guardar')).toBeUndefined();
+    expect(boton('Guardar los datos')).toBeUndefined();
+    expect(el().querySelector<HTMLInputElement>('input[name="rol"]')?.disabled).toBe(true);
+    expect(el().querySelector<HTMLInputElement>('input[name="cupos"]')?.disabled).toBe(true);
+    expect(el().querySelector<HTMLSelectElement>('select[name="modalidad"]')?.disabled).toBe(true);
   });
 });

@@ -47,6 +47,14 @@ public final class Acciones {
      * el motivo es el estado ({@code ENVIADO}, {@code RECHAZADO}…) y la entidad, la conversación.
      */
     public static final String MENSAJE_CONSOLA = "MENSAJE_CONSOLA";
+    /** Un aviso de compra de Hotmart aplicado: el motivo es el estado nuevo de la compra (specs/009). */
+    public static final String COMPRA_HOTMART = "COMPRA_HOTMART";
+    /** Pago aprobado de un evento que no se pudo identificar (sin src y con un producto sin evento). */
+    public static final String COMPRA_HOTMART_SIN_EVENTO = "COMPRA_HOTMART_SIN_EVENTO";
+    /** Pago aprobado que no se pudo asociar a nadie (sin teléfono y con un correo que no está inscrito). */
+    public static final String COMPRA_HOTMART_SIN_ASISTENTE = "COMPRA_HOTMART_SIN_ASISTENTE";
+    /** Un aviso de Hotmart que no es de compra, sin transacción o más viejo que el último aplicado. */
+    public static final String AVISO_HOTMART_IGNORADO = "AVISO_HOTMART_IGNORADO";
 
     // Campañas (specs/001-campanas-landing-html)
     public static final String CAMPANA_CREADA = "CAMPANA_CREADA";
@@ -81,6 +89,13 @@ public final class Acciones {
     public static final String FLYER_GENERADO = "FLYER_GENERADO";
     /** Versión nueva escrita o corregida a mano. */
     public static final String FLYER_CORREGIDO = "FLYER_CORREGIDO";
+    /** Versión nueva con el mismo texto que otra, en otro diseño (specs/005, FR-108). */
+    public static final String FLYER_DISENO = "FLYER_DISENO";
+    /**
+     * Un guardado de la maquetación de una versión en un formato que cambia algo, o su restablecimiento
+     * (specs/005, FR-126). La versión no cambia: es la misma fila de {@code flyer_maquetacion}.
+     */
+    public static final String FLYER_MAQUETACION = "FLYER_MAQUETACION";
     /** «Sirve» o «no sirve», con su motivo. */
     public static final String FLYER_VALORADO = "FLYER_VALORADO";
     public static final String FLYER_EN_USO = "FLYER_EN_USO";
@@ -88,13 +103,27 @@ public final class Acciones {
     public static final String FLYER_DIAS = "FLYER_DIAS";
     /** Se puso, cambió o quitó el nombre de quien da la sesión. */
     public static final String FLYER_PONENTE = "FLYER_PONENTE";
+    /** El rol de quien da la sesión, los cupos y la modalidad del diseño dorado (specs/003, T057). */
+    public static final String FLYER_DETALLES = "FLYER_DETALLES";
+    /** Un mensaje del chat con el agente y lo que hizo con él: cambio, respuesta o «no se puede» (T065). */
+    public static final String FLYER_CHAT = "FLYER_CHAT";
     public static final String FLYER_FOTO = "FLYER_FOTO";
     public static final String FLYER_FOTO_ENCUADRE = "FLYER_FOTO_ENCUADRE";
     /** Fondo sintético pedido a la IA de imágenes. */
     public static final String FLYER_FONDO = "FLYER_FONDO";
     public static final String FLYER_FONDO_QUITADO = "FLYER_FONDO_QUITADO";
+    /** Se eligió la imagen que usa el flyer: «Foto subida» o «Imagen con IA» (specs/005, FR-130). */
+    public static final String FLYER_IMAGEN = "FLYER_IMAGEN";
     public static final String FLYER_HALLAZGO_DESCARTADO = "FLYER_HALLAZGO_DESCARTADO";
     public static final String FLYER_DESCARGADO = "FLYER_DESCARGADO";
+
+    // TikTok en Redes sociales (specs/007, research R14). Entidad TIKTOK_CONEXION, con el id de la conexión.
+    /** Alguien conectó (o volvió a conectar) la cuenta de TikTok desde la consola: {@code consola:<staffUsuario>}. */
+    public static final String TIKTOK_CONECTADA = "TIKTOK_CONECTADA";
+    /** Alguien desconectó la cuenta de TikTok: los permisos se borraron (FR-006). */
+    public static final String TIKTOK_DESCONECTADA = "TIKTOK_DESCONECTADA";
+    /** TikTok rechazó la renovación o el permiso no se pudo descifrar: el actor es {@code sistema}. */
+    public static final String TIKTOK_RECONECTAR = "TIKTOK_RECONECTAR";
 
     private Acciones() {
     }

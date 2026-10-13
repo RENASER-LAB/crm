@@ -1,3 +1,5 @@
+import re
+import unicodedata
 from datetime import datetime, timedelta
 
 from pydantic import TypeAdapter, ValidationError
@@ -5,6 +7,26 @@ from pydantic import TypeAdapter, ValidationError
 from renaser_conversacion.dominio.contratos import Contenido
 
 ADAPTADOR_CONTENIDO = TypeAdapter(Contenido)
+
+
+# Pedidos de baja escritos con naturalidad. Se compara el mensaje entero (sin tildes, signos ni
+# emojis): «no me escribieron mi QR» o «quiero cancelar mi inscripción» no son una baja.
+FRASES_BAJA = frozenset(
+    """baja|stop|alto|unsubscribe|darme de baja|dame de baja|denme de baja|quiero darme de baja|
+    no me escriban|no me escriban mas|no me escribas|no me escribas mas|no me vuelvan a escribir|
+    dejen de escribirme|deja de escribirme|dejen de enviarme mensajes|no quiero recibir mensajes|
+    no quiero mas mensajes|no me envien mas mensajes|no me manden mas mensajes|no molestar|
+    no me molesten|borren mi numero|borrar mi numero|eliminen mi numero|eliminar mi numero""".replace(
+        "\n", ""
+    ).split("|")
+)
+
+
+def es_baja(texto: str) -> bool:
+    plano = unicodedata.normalize("NFKD", texto or "").encode("ascii", "ignore").decode().lower()
+    plano = " ".join(re.sub(r"[^a-z ]", " ", plano).split())
+    plano = re.sub(r"^(?:hola |buenas |por favor |porfa )+|(?: por favor| porfa| gracias)+$", "", plano)
+    return " ".join(plano.split()) in {" ".join(f.split()) for f in FRASES_BAJA}
 
 
 def rechazar(contexto: dict, ahora: datetime) -> str | None:

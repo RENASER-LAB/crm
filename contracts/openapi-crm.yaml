@@ -14,6 +14,27 @@ paths:
         '200': { description: Ya existía, content: { application/json: { schema: { $ref: '#/components/schemas/IntakeResponse' } } } }
         '400': { description: Validación }
         '422': { description: SIN_CONSENTIMIENTO | SUPRIMIDO | REGISTRO_CERRADO, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorCode' } } } }
+  /webhooks/hotmart:
+    post:
+      summary: Avisos de compra de Hotmart (webhook 2.0.0, specs/009-pagos-hotmart)
+      description: >-
+        Pago aprobado (PURCHASE_APPROVED/COMPLETE) → la compra se asocia al evento (purchase.origin.src = slug, o el
+        producto en hotmart_producto) y a quien se registró con ese teléfono o correo, y se le emite la entrada.
+        Reembolso, contracargo o cancelación de una compra aprobada → se cancela al asistente y se invalidan sus
+        entradas. Idempotente por el id del aviso y por la transacción.
+      parameters:
+        - { in: header, name: X-HOTMART-HOTTOK, required: true, schema: { type: string }, description: Token de verificación de la cuenta }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: "Cuerpo del webhook de Hotmart 2.0.0: id, creation_date, event, version, data{product, buyer, purchase}" }
+      responses:
+        '200': { description: "PROCESADO | REPETIDO | IGNORADO", content: { text/plain: { schema: { type: string } } } }
+        '400': { description: Sin cuerpo o JSON ilegible }
+        '401': { description: El token no coincide }
+        '413': { description: Más de 64 KB }
+        '503': { description: Apagado (HOTMART_HOTTOK vacío) }
   /api/eventos:
     get: { summary: Lista de eventos, responses: { '200': { description: OK } } }
   /api/eventos/{id}/metricas:
@@ -344,30 +365,33 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
         '404': { description: La campaña no existe }
 
-  /api/admin/campanas/{campanaId}/flyer/versiones:
+  /api/admin/campanas/{campanaId}/flyer/generaciones:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post:
-      summary: Generar una versión con IA (FR-001)
+      summary: Generar cuatro versiones con IA, cada una con su ángulo y su diseño (FR-001, FR-038)
       description: >
-        Idempotente por idPeticion: repetirla devuelve la misma versión con 200, sin llamar otra vez
-        a la IA ni registrar otro costo. Antes de llamar a la IA comprueba que la campaña tenga al
-        menos un día con fecha, hora de inicio y sede.
+        Reemplaza al POST .../flyer/versiones de un solo ángulo (ampliación del 07/10, R15). Las cuatro
+        llamadas al redactor van a la vez: ESPEJO en EDITORIAL, RECUPERA en DORADO, CASO en CLARO y
+        ESPEJO en RETRATO (R20). Idempotente por idPeticion: cada pieza guarda un idPeticion derivado
+        del de la petición, y repetirla devuelve las versiones que ya existen (200) y solo vuelve a
+        llamar por las piezas que faltaron. Antes de llamar a la IA comprueba que la campaña tenga al menos un día con fecha,
+        hora de inicio y sede. Cada llamada que llegó a la IA registra su uso (FR-031). Si no hay
+        ninguna versión en uso, entra la primera sin hallazgos en ese orden (FR-013).
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [idPeticion, angulo]
+              required: [idPeticion]
               properties:
                 idPeticion: { type: string, format: uuid }
-                angulo: { $ref: '#/components/schemas/Angulo' }
       responses:
-        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
-        '200': { description: Petición repetida; devuelve la versión ya creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
-        '409': { description: Campaña archivada }
+        '201': { description: Al menos una versión nueva, content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
+        '200': { description: 'Petición repetida, sin nada nuevo', content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
+        '409': { description: 'Campaña archivada, o ya se está generando para esta campaña: no se llama a la IA (R15)' }
         '422': { description: A la campaña le faltan datos, content: { application/json: { schema: { $ref: '#/components/schemas/FaltanDatos' } } } }
-        '503': { description: La IA no está disponible; la consola ofrece escribir a mano (FR-016), content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
+        '503': { description: 'Fallaron todas: la consola ofrece escribir a mano (FR-016)', content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
 
   /api/admin/campanas/{campanaId}/flyer/versiones/manual:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -393,12 +417,13 @@ paths:
                 angulo: { $ref: '#/components/schemas/Angulo' }
                 contenido: { $ref: '#/components/schemas/Contenido' }
                 fotoIdeal: { type: string, nullable: true, maxLength: 600 }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes de quien corrige; sin él, «consola» (specs/005, T004)' }
       responses:
         '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
         '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
         '404': { description: No existe la campaña o la versión base no es suya }
         '409': { description: Campaña archivada }
-        '422': { description: 'Un campo supera su límite (la propiedad fallas lista cada campo y por qué), falta algo, o la corrección no cambia nada respecto a su base' }
+        '422': { description: 'Un campo supera su límite (la propiedad fallas lista cada campo y por qué), falta algo, o la corrección no cambia nada respecto a su base, o el actor pasa de 60 caracteres' }
 
   /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
@@ -406,6 +431,74 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
         '404': { description: La versión no es de esta campaña }
+
+  /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/diseno:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
+    post:
+      summary: El mismo texto en otro diseño (specs/005, FR-108, FR-128)
+      description: >
+        Crea una versión nueva con el contenido, la dirección de foto, el ángulo y titularSobra de la
+        base, en el diseño pedido, con origen PERSONA y la base como versionBaseId. No llama a la IA.
+        Pasa la misma revisión que una corrección a mano y, si la base estaba en uso y la nueva sale
+        sin hallazgos, pasa a estar en uso. No lleva maquetación: usa la de su diseño (FR-118). Deja
+        FLYER_DISENO en la auditoría, firmada con actor (sin él, «consola»).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, diseno]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                diseno: { $ref: '#/components/schemas/Diseno' }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; sin él, «consola»' }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: Campaña archivada }
+        '422': { description: 'El diseño es el mismo que el de la base, falta algo o el actor pasa de 60 caracteres' }
+
+  /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/maquetaciones/{formato}:
+    parameters:
+      - { $ref: '#/components/parameters/CampanaId' }
+      - { $ref: '#/components/parameters/VersionId' }
+      - { name: formato, in: path, required: true, schema: { $ref: '#/components/schemas/Formato' } }
+    put:
+      summary: Guardar la maquetación de una versión en un formato (specs/005, FR-110 a FR-115, FR-124, FR-126)
+      description: >-
+        Guarda solo lo cambiado respecto del diseño (research R1), sobre la misma versión: no crea
+        versión ni llama a la IA. revision es la que la consola vio (0 si aún no hay fila); el primer
+        guardado deja la revisión 1 y cada guardado que cambia algo la sube en uno. Si no coincide con la
+        actual, responde 409 con la vigente en actual y no guarda; también si dos guardados chocan a la
+        vez. Si llega el mismo idPeticion, o la misma huella que ya hay, responde 200 sin subir la
+        revisión ni dejar otro rastro. Restablecer el formato es enviar bloques {} y fondo null. Cada
+        guardado que cambia algo deja FLYER_MAQUETACION en la auditoría, con los bloques cambiados
+        («v3 · HISTORIA · titular (sitio, escala), boton (color)» o «v3 · HISTORIA · restablecida»).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, revision, bloques]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                revision: { type: integer, minimum: 0 }
+                bloques: { $ref: '#/components/schemas/BloquesMaquetacion' }
+                fondo: { allOf: [{ $ref: '#/components/schemas/Color' }], nullable: true }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; vacío → «consola»' }
+      responses:
+        '200': { description: 'Guardada (o petición repetida, o sin cambios)', content: { application/json: { schema: { $ref: '#/components/schemas/Maquetacion' } } } }
+        '400': { description: 'El formato no es VERTICAL, CUADRADO ni HISTORIA' }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409':
+          description: Campaña archivada (FR-127, sin actual), o la revisión no es la vigente (con actual)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/MaquetacionCambiada' }
+        '422': { description: 'Bloque desconocido, campo fuera de rango, color mal escrito, JSON de más de 16 KB, sin revisión o actor de más de 60 caracteres (la propiedad fallas dice cuál)' }
 
   /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/valoracion:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
@@ -490,6 +583,66 @@ paths:
         '409': { description: Campaña archivada }
         '422': { description: Más de 60 caracteres o un dato de contacto }
 
+  /api/admin/campanas/{campanaId}/flyer/detalles:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Rol de quien da la sesión, cupos y modalidad, para el diseño dorado (FR-039)
+      description: >
+        Opcionales: null quita el dato y su fila no sale. Los escribe el equipo; la IA nunca. El rol
+        se pinta en la imagen, así que no puede llevar datos de contacto (FR-029). Entran en la huella
+        del aviso de datos cambiados (R16). Audita FLYER_DETALLES.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rolPonente: { type: string, nullable: true, maxLength: 60 }
+                cupos: { type: integer, nullable: true, minimum: 1 }
+                modalidad: { allOf: [{ $ref: '#/components/schemas/Modalidad' }], nullable: true }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: 'Rol de más de 60 caracteres o con un dato de contacto, o cupos menores que 1' }
+
+  /api/admin/campanas/{campanaId}/flyer/chat:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: La conversación del chat con el agente, la más antigua primero (FR-042)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/MensajeFlyer' } } } } }
+        '404': { description: No existe la campaña }
+    post:
+      summary: Pedir un cambio de texto al agente sobre una versión (FR-040, FR-041)
+      description: >
+        El agente responde con CAMBIO (crea una versión nueva, con el ángulo y el diseño de la base,
+        desdeChat=true y las mismas comprobaciones que cualquier texto), RESPUESTA (el mensaje no
+        pedía un cambio) o NO_PERMITIDO (lo pedido no cabe en el flyer: otra fecha, un contacto, una
+        cifra que no está en la información de la campaña). Si la base estaba en uso y la versión
+        nueva sale sin hallazgos, pasa a estar en uso (FR-040). Idempotente por idPeticion. Registra el
+        uso si llegó a la IA y audita FLYER_CHAT. Sin agente (503) no se guarda nada (R17).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, versionId, mensaje]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                versionId: { type: string, format: uuid, description: La versión que se ve }
+                mensaje: { type: string, minLength: 1, maxLength: 500 }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; sin él, «consola»' }
+      responses:
+        '201': { description: 'El mensaje y la respuesta, y la versión nueva si hubo cambio', content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaChat' } } } }
+        '200': { description: Petición repetida; devuelve lo mismo, content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaChat' } } } }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: Campaña archivada }
+        '422': { description: Mensaje vacío o de más de 500 caracteres }
+        '503': { description: 'El agente no está disponible: la consola ofrece corregir a mano (FR-016)', content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
+
   /api/admin/campanas/{campanaId}/flyer/foto:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     put:
@@ -543,7 +696,9 @@ paths:
       description: >-
         Una sola imagen vertical que se recorta para los tres formatos. Cada llamada que llega al
         servicio queda en el costo, también si falla. Mientras se genera un fondo para la campaña,
-        otra petición da 409.
+        otra petición da 409. Se puede pedir aunque haya foto: el fondo nuevo pasa a ser la imagen
+        del flyer y la foto se conserva (specs/005, FR-130); una petición repetida no cambia la
+        elección. Quitar el fondo elegido vuelve a la regla de antes (la foto si la hay).
       requestBody:
         required: true
         content:
@@ -558,7 +713,7 @@ paths:
         '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
         '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
         '404': { description: No existe la campaña }
-        '409': { description: Campaña archivada, o ya se está generando otro fondo para ella }
+        '409': { description: 'Campaña archivada, o ya se está generando otro fondo para ella' }
         '422': { description: Falta el idPeticion o la escena no tiene de 10 a 500 caracteres }
         '503': { description: El servicio de imágenes no está configurado o no respondió (FR-022), content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
     delete:
@@ -575,6 +730,31 @@ paths:
         '200': { description: OK, content: { image/png: {}, image/jpeg: {}, image/webp: {} } }
         '304': { description: El fondo no cambió desde ese ETag }
         '404': { description: No existe la campaña o no tiene fondo }
+
+  /api/admin/campanas/{campanaId}/flyer/imagen:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Elegir la imagen que usa el flyer, la foto subida o la imagen con IA (specs/005, FR-130)
+      description: >-
+        Las dos se conservan y se puede cambiar cuando se quiera. Subir una foto ya elige FOTO y
+        generar un fondo ya elige FONDO. Elegir la que ya está elegida no cambia nada ni deja otro
+        rastro. Audita FLYER_IMAGEN con «Foto subida» o «Imagen con IA».
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imagen]
+              properties:
+                imagen: { $ref: '#/components/schemas/ImagenFlyer' }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; sin él, «consola»' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '400': { description: Una imagen que no existe en el enum }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: 'Falta la imagen, o se elige FOTO sin foto o FONDO sin imagen con IA' }
 
   /api/admin/campanas/{campanaId}/flyer/descargas:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -641,6 +821,252 @@ paths:
                   hasta: { type: string, format: date }
                   indicadores: { type: array, items: { $ref: '#/components/schemas/Indicador' } }
         '400': { description: 'Periodo desconocido' }
+  # ---- Redes sociales (specs/006-redes-sociales) ----
+  # Lo que Meta no dio no viene en el JSON (default-property-inclusion: non_null): nunca un 0.
+  /api/admin/redes/estado:
+    get:
+      summary: Modo y estado de la clave de Meta (FR-014), con sus permisos (specs/008, FR-020)
+      description: >-
+        Desde la 008, dos campos aditivos: los permisos de la clave (de debug_token) y los de Facebook que
+        faltan, por su nombre. Nunca la clave.
+      parameters:
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Estado, content: { application/json: { schema: { $ref: '#/components/schemas/EstadoRedes' } } } }
+        '502': { description: Meta no respondió, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  /api/admin/redes/cuentas:
+    get:
+      summary: Cuentas de Instagram que la clave puede leer (FR-007)
+      description: Cacheadas 10 minutos. Si Meta falla y hay copia guardada, responde con ella.
+      parameters:
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Cuentas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cuentas, copia]
+                properties:
+                  cuentas: { type: array, items: { $ref: '#/components/schemas/CuentaInstagram' } }
+                  porDefecto: { type: string, nullable: true, description: 'igId de la cuenta por defecto' }
+                  generadoEn: { type: string, format: date-time }
+                  copia: { type: boolean }
+                  copiaMotivo: { type: string, nullable: true }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  /api/admin/redes/cuentas/{igId}/resumen:
+    parameters:
+      - { name: igId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-013)' }
+    get:
+      summary: Resumen y publicaciones de una cuenta en un periodo (FR-008 a FR-013)
+      responses:
+        '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenCuenta' } } } }
+        '400': { description: 'igId no numérico o dias fuera de 7, 14 o 30' }
+        '404': { description: La cuenta no está entre las que lee la clave }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # ---- Fichas de publicación (specs/008-fichas-publicacion) ----
+  # Una cifra que Meta no dio lleva su motivo, nunca un 0 (FR-005). Solo GET a Meta (FR-024).
+  /api/admin/redes/cuentas/{igId}/publicaciones/{mediaId}:
+    parameters:
+      - { name: igId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: mediaId, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,80}$' } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-007)' }
+    get:
+      summary: Ficha de una publicación de Instagram (FR-011 a FR-016)
+      description: Cacheada 10 minutos. Si Meta falla y hay copia guardada, responde con ella (copia=true).
+      responses:
+        '200': { description: Ficha, content: { application/json: { schema: { $ref: '#/components/schemas/FichaInstagram' } } } }
+        '400': { description: 'igId no numérico, o mediaId con otros caracteres o de más de 80' }
+        '404': { description: 'La cuenta no está entre las que lee la clave, o la publicación es de otra cuenta (sin codigo); o ya no existe o la clave ya no puede leerla (codigo PUBLICACION_NO_EXISTE, nunca con copia)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # Páginas de Facebook (specs/008, historia 2). El servidor lee /{paginaId}/posts y sus cifras con la clave de
+  # la página (sondeo V6), que nunca sale en una respuesta ni en la copia (FR-025).
+  /api/admin/redes/paginas:
+    get:
+      summary: Páginas de Facebook que la clave puede leer (FR-017, FR-020)
+      description: >-
+        Cacheadas 10 minutos, con copia (clave paginas en redes_copia_detalle). Si a la clave le faltan
+        permisos de Facebook, responde 200 con la lista vacía y faltanFacebook relleno, sin preguntar a Meta y
+        sin copia; las rutas de Instagram no se ven afectadas (SC-005).
+      parameters:
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta, y vuelve a mirar los permisos de la clave' }
+      responses:
+        '200': { description: Páginas, content: { application/json: { schema: { $ref: '#/components/schemas/Paginas' } } } }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  /api/admin/redes/paginas/{paginaId}/publicaciones:
+    parameters:
+      - { name: paginaId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-007)' }
+    get:
+      summary: Las últimas 25 publicaciones de una página (FR-018)
+      description: >-
+        Sin orden: la consola las ordena por fecha o por espectadores. Cacheadas 10 minutos, con copia
+        (publicaciones:fb:{paginaId}). Sin la tarea ANALYZE no se piden sus estadísticas: visualizaciones,
+        espectadores y clics no viajan; reacciones, comentarios y compartidos, sí. La compartida de otra página
+        tampoco lleva estadísticas (FR-023).
+      responses:
+        '200': { description: Publicaciones, content: { application/json: { schema: { $ref: '#/components/schemas/PublicacionesPagina' } } } }
+        '400': { description: paginaId no numérico }
+        '404': { description: 'La página no está entre las que lee la clave, o le faltan permisos de Facebook' }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # Ficha de una publicación de Facebook (specs/008, historia 3). Con la clave de la página (sondeo V6), que
+  # nunca sale en una respuesta, en la copia ni en un registro (FR-025).
+  /api/admin/redes/paginas/{paginaId}/publicaciones/{postId}:
+    parameters:
+      - { name: paginaId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: postId, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,80}$' }, description: 'Empieza por {paginaId}_, como escribe Meta los ids de las publicaciones de una página' }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-007)' }
+    get:
+      summary: Ficha de una publicación de Facebook (FR-021 a FR-023)
+      description: >-
+        Cacheada 10 minutos, con copia (ficha:fb:{postId} en redes_copia_detalle); una ficha con alguna cifra en
+        FALLO_META no pisa una copia completa. La compartida de otra página no pide estadísticas: sus cifras llevan
+        el motivo COMPARTIDA (FR-023). Sin la tarea ANALYZE, las de Meta Insights llevan PERMISO y el aviso
+        SIN_PERMISO_ESTADISTICAS; la vista previa y las del objeto (comentarios, compartidos, interacciones) sí
+        salen.
+      responses:
+        '200': { description: Ficha, content: { application/json: { schema: { $ref: '#/components/schemas/FichaFacebook' } } } }
+        '400': { description: 'paginaId no numérico, o postId con otros caracteres o de más de 80' }
+        '404': { description: 'La página no está entre las que lee la clave, o el postId no empieza por {paginaId}_ (sin codigo); o ya no existe o la clave ya no puede leerla (codigo PUBLICACION_NO_EXISTE, nunca con copia)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # Resumen de una página de Facebook (specs/008, historia 4). Con la clave de la página (sondeo V12), que nunca
+  # sale en una respuesta, en la copia ni en un registro (FR-025). Nunca pide métricas retiradas (FR-033, SC-010).
+  /api/admin/redes/paginas/{paginaId}/resumen:
+    parameters:
+      - { name: paginaId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-034)' }
+    get:
+      summary: Resumen de una página en un periodo (FR-019, FR-027 a FR-034)
+      description: >-
+        Lectura en vivo, cacheada 10 minutos, con copia por página y periodo (resumen:fb:{paginaId}:{dias} en
+        redes_copia_detalle). Cada indicador va con el periodo anterior de la misma duración; las cifras diarias se
+        suman, pero los espectadores (personas distintas) nunca: solo salen con dias=7, como el valor de la semana
+        de Meta, y con 14 y 30 llevan el motivo PERIODO (FR-029). Sin la tarea ANALYZE no se piden las
+        estadísticas: responde 200 con el aviso SIN_PERMISO_ESTADISTICAS, todo con el motivo PERMISO y la cabecera
+        con sus seguidores.
+      responses:
+        '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenPagina' } } } }
+        '400': { description: 'paginaId no numérico o dias fuera de 7, 14 o 30' }
+        '404': { description: 'La página no está entre las que lee la clave, o le faltan permisos de Facebook' }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # ---- TikTok en Redes sociales (specs/007-redes-tiktok) ----
+  # Las de /api/admin/redes/tiktok van detrás del basic_auth de Caddy y de renaser.gestion-eventos=true. La vuelta,
+  # /api/redes/tiktok/callback, es PÚBLICA a propósito y la protege el state de un solo uso (research R2). Ninguna
+  # respuesta lleva el secreto de la app, un permiso de la cuenta, el código de autorización ni el open_id (FR-003,
+  # SC-004). Lo que TikTok no dio no viene en el JSON: nunca 0 (FR-015).
+  /api/admin/redes/tiktok/estado:
+    get:
+      summary: Modo, si la app está lista y el estado de la conexión (FR-005, FR-013)
+      description: >-
+        No llama a TikTok: sale de la configuración y de redes_tiktok_conexion. Responde 200 también sin app
+        (app = FALTA) o con modo apagado.
+      responses:
+        '200': { description: Estado, content: { application/json: { schema: { $ref: '#/components/schemas/EstadoTiktok' } } } }
+  /api/admin/redes/tiktok/conexion:
+    post:
+      summary: Empezar a conectar (FR-002, FR-004). Crea el state y devuelve la URL de TikTok
+      description: >-
+        Crea un state de un solo uso (32 bytes en base64url, 10 minutos, como mucho 20 a la vez, en memoria) con
+        quién lo pidió, y devuelve la URL de autorización de TikTok (client_key, los cuatro scope, redirect_uri,
+        state y response_type=code). En modo fake, la propia dirección de vuelta con un código ficticio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staffUsuario]
+              properties:
+                staffUsuario: { type: string, minLength: 1, maxLength: 120, description: Quién conecta; va a la auditoría como consola:<staffUsuario> }
+      responses:
+        '200':
+          description: La URL a la que la consola manda al navegador
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [urlAutorizacion]
+                properties:
+                  urlAutorizacion: { type: string, description: 'https://www.tiktok.com/v2/auth/authorize/?… (en fake, /api/redes/tiktok/callback?…)' }
+        '400': { description: Falta staffUsuario, está vacío o pasa de 120 caracteres }
+        '502': { description: TikTok no respondió (TIKTOK_NO_DISPONIBLE), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '503': { description: Sin la app configurada o modo apagado (SIN_APP), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+    delete:
+      summary: Desconectar (FR-006). Retira el permiso en TikTok y borra los permisos guardados
+      description: >-
+        Idempotente: sin conexión, 204 igual. Aunque TikTok falle al retirar, los permisos se borran de la base, la
+        conexión queda DESCONECTADA y se audita TIKTOK_DESCONECTADA. Las fotos diarias se conservan.
+      parameters:
+        - { name: staffUsuario, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+      responses:
+        '204': { description: Desconectada }
+        '400': { description: Falta staffUsuario, está vacío o pasa de 120 caracteres }
+  /api/admin/redes/tiktok/resumen:
+    get:
+      summary: Resumen de la cuenta conectada en un periodo (FR-008, FR-010, FR-015)
+      description: >-
+        Cifras de ahora en vivo, cacheadas 10 minutos. El periodo va de hoy - dias a hoy, en días de Lima. Si TikTok
+        falla, hay que reconectar o ya no hay conexión, la última foto guardada (de la conexión vigente o, sin
+        ninguna, de la última que se conectó) con copia = true, su hora en generadoEn y el motivo. La serie solo
+        tiene los días con foto.
+      parameters:
+        - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenTiktok' } } } }
+        '400': { description: dias fuera de 7, 14 o 30 }
+        '409': { description: Sin conexión (SIN_CONEXION) o hay que reconectar (RECONECTAR), y no hay ninguna foto, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '502': { description: TikTok no respondió y no hay foto (TIKTOK_NO_DISPONIBLE, LIMITE_DE_LLAMADAS), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '503': { description: Sin la app configurada (SIN_APP), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+  /api/admin/redes/tiktok/videos:
+    get:
+      summary: Los vídeos recientes, por vistas (FR-009, FR-010)
+      description: >-
+        Los últimos videos-maximos (40) públicos, de más a menos vistas (los que no tienen vistas, al final).
+        Cacheados 10 minutos; si TikTok falla, los de la última foto, sin portada, con copia = true.
+      parameters:
+        - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Vídeos, content: { application/json: { schema: { $ref: '#/components/schemas/VideosTiktok' } } } }
+        '400': { description: dias fuera de 7, 14 o 30 }
+        '409': { description: SIN_CONEXION o RECONECTAR, sin ninguna foto, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '502': { description: TIKTOK_NO_DISPONIBLE o LIMITE_DE_LLAMADAS, sin foto, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '503': { description: SIN_APP, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+  /api/redes/tiktok/callback:
+    get:
+      summary: Dirección de vuelta de TikTok (PÚBLICA, fuera del basic_auth; FR-004)
+      description: >-
+        TikTok devuelve aquí al navegador tras la autorización (Login Kit Web). Valida el state (de un solo uso y 10
+        minutos), canjea el código en el servidor una sola vez (sin reintento), exige los cuatro permisos, guarda la
+        conexión cifrada, toma la foto del día si no la hay y audita TIKTOK_CONECTADA. Siempre responde 302 a la
+        consola, sin el código ni ningún permiso en la URL. Nunca registra el código. La ruta exacta es la de
+        renaser.redes.tiktok.redirect-uri; si cambia el dominio, cambia la variable, no el código.
+      parameters:
+        - { name: code, in: query, required: false, schema: { type: string }, description: El código de autorización. Nunca se registra }
+        - { name: state, in: query, required: false, schema: { type: string } }
+        - { name: scopes, in: query, required: false, schema: { type: string }, description: Los permisos concedidos, separados por comas }
+        - { name: error, in: query, required: false, schema: { type: string }, description: access_denied si la persona canceló }
+        - { name: error_description, in: query, required: false, schema: { type: string }, description: Se ignora; no se registra }
+      responses:
+        '302':
+          description: >-
+            Vuelta a la consola. Location = /redes?red=tiktok&tiktok={resultado}, con resultado conectada | cancelada |
+            faltan-permisos | enlace-caducado | no-disponible | fallo. Cabeceras Cache-Control: no-store y
+            Referrer-Policy: no-referrer.
+          headers:
+            Location: { schema: { type: string, example: '/redes?red=tiktok&tiktok=conectada' } }
 components:
   parameters:
     Periodo:
@@ -698,6 +1124,12 @@ components:
             utm_content: { type: string, nullable: true }
             campana: { type: string, nullable: true, description: código de variante o campaña }
             campana_version: { type: integer, nullable: true }
+        requierePago:
+          type: boolean
+          nullable: true
+          description: >-
+            Opcional (specs/009). En true el evento se paga aparte: el registro queda hecho, pero la respuesta
+            no trae tickets y no se manda la entrada; la emite el webhook de Hotmart cuando el pago se aprueba.
     IntakeResponse:
       type: object
       properties:
@@ -1005,6 +1437,62 @@ components:
     Angulo: { type: string, enum: [ESPEJO, RECUPERA, CASO] }
     Foco: { type: string, enum: [IZQUIERDA, CENTRO, DERECHA] }
     Formato: { type: string, enum: [VERTICAL, CUADRADO, HISTORIA] }
+    Diseno: { type: string, enum: [EDITORIAL, DORADO, CLARO, RETRATO], description: 'FR-038, R20. Las versiones anteriores a la ampliación del 07/10 son EDITORIAL' }
+    Modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL] }
+    ImagenFlyer: { type: string, enum: [FOTO, FONDO], description: 'La foto subida o la imagen con IA (specs/005, FR-130)' }
+    # ---- Maquetación del flyer (specs/005-editor-flyer, research R1 y R4) ----
+    Color: { type: string, pattern: '^#[0-9a-fA-F]{6}$', description: 'El servidor lo guarda en minúsculas' }
+    Letra: { type: string, enum: [GEIST, INSTRUMENT_SERIF, PLAYFAIR], description: 'Las que ya carga la consola (research R10); PLAYFAIR solo en negrita' }
+    AjusteBloque:
+      type: object
+      additionalProperties: false
+      description: Solo lo cambiado; lo que falta sale del diseño (research R1).
+      properties:
+        x: { type: number, minimum: -2160, maximum: 3840, description: 'Esquina superior izquierda, en px del lienzo del formato' }
+        y: { type: number, minimum: -2160, maximum: 3840 }
+        escala: { type: number, minimum: 0.2, maximum: 5, description: 'Igual en los dos ejes; también es el tamaño de letra. No en foto' }
+        ancho: { type: number, minimum: 40, maximum: 3840, description: Solo en foto }
+        alto: { type: number, minimum: 40, maximum: 3840, description: Solo en foto }
+        colores: { type: array, minItems: 1, maxItems: 4, items: { $ref: '#/components/schemas/Color' }, description: 'Uno por papel del bloque: en el titular, mitad A y mitad B; en el botón, relleno y texto; en la tarjeta, borde, texto y acento' }
+        letra: { $ref: '#/components/schemas/Letra' }
+    BloquesMaquetacion:
+      type: object
+      additionalProperties: false
+      description: 'Una clave por bloque cambiado; las claves son las mismas en los cuatro diseños. Como mucho 16 KB'
+      properties:
+        antetitulo: { $ref: '#/components/schemas/AjusteBloque' }
+        titular: { $ref: '#/components/schemas/AjusteBloque' }
+        bajada: { $ref: '#/components/schemas/AjusteBloque' }
+        pregunta: { $ref: '#/components/schemas/AjusteBloque' }
+        etiquetas: { $ref: '#/components/schemas/AjusteBloque' }
+        puntos: { $ref: '#/components/schemas/AjusteBloque' }
+        boton: { $ref: '#/components/schemas/AjusteBloque' }
+        pie: { $ref: '#/components/schemas/AjusteBloque' }
+        nota: { $ref: '#/components/schemas/AjusteBloque' }
+        datos: { $ref: '#/components/schemas/AjusteBloque' }
+        marca: { $ref: '#/components/schemas/AjusteBloque' }
+        ponente: { $ref: '#/components/schemas/AjusteBloque' }
+        programa: { $ref: '#/components/schemas/AjusteBloque' }
+        tarjeta: { $ref: '#/components/schemas/AjusteBloque' }
+        foto: { $ref: '#/components/schemas/AjusteBloque' }
+    Maquetacion:
+      type: object
+      description: 'La de una versión en un formato. Sin fila, la del diseño: revisión 0, bloques {} y sin actualizadoEn ni actualizadoPor'
+      required: [formato, bloques, revision]
+      properties:
+        formato: { $ref: '#/components/schemas/Formato' }
+        bloques: { $ref: '#/components/schemas/BloquesMaquetacion' }
+        fondo: { allOf: [{ $ref: '#/components/schemas/Color' }], nullable: true }
+        revision: { type: integer, minimum: 0 }
+        actualizadoEn: { type: string, format: date-time }
+        actualizadoPor: { type: string }
+    MaquetacionCambiada:
+      type: object
+      description: 'ProblemDetail del 409: otra persona guardó desde que se abrió (o la campaña está archivada, sin actual)'
+      properties:
+        title: { type: string }
+        detail: { type: string }
+        actual: { $ref: '#/components/schemas/Maquetacion' }
     Contenido:
       type: object
       description: Límites de FR-002. Nunca lleva fechas, horas ni sedes.
@@ -1046,7 +1534,9 @@ components:
         numero: { type: integer }
         angulo: { $ref: '#/components/schemas/Angulo' }
         origen: { type: string, enum: [IA, PERSONA] }
-        versionBaseId: { type: string, format: uuid, nullable: true }
+        diseno: { $ref: '#/components/schemas/Diseno' }
+        desdeChat: { type: boolean, description: 'La escribió el agente desde el chat (FR-012)' }
+        versionBaseId: { type: string, format: uuid, nullable: true, description: 'Solo en las correcciones a mano; la base de las del chat está en su mensaje' }
         contenido: { $ref: '#/components/schemas/Contenido' }
         fotoIdeal: { type: string, nullable: true }
         sinCaso: { type: boolean, description: «El caso» no encontró un caso verificable }
@@ -1057,6 +1547,8 @@ components:
         bloqueada: { type: boolean, description: Tiene hallazgos abiertos }
         costo: { type: number, nullable: true, description: Null si no se conoce. Nunca 0 inventado }
         creadoEn: { type: string, format: date-time }
+        maquetaciones: { type: array, items: { $ref: '#/components/schemas/Maquetacion' }, description: 'De 0 a 3, una por formato con fila (specs/005, T019)' }
+        maquetacionCambiada: { type: array, items: { $ref: '#/components/schemas/Formato' }, description: 'Formatos con la maquetación cambiada después de su última descarga (FR-123)' }
     VersionResumen:
       type: object
       properties:
@@ -1064,6 +1556,8 @@ components:
         numero: { type: integer }
         angulo: { $ref: '#/components/schemas/Angulo' }
         origen: { type: string, enum: [IA, PERSONA] }
+        diseno: { $ref: '#/components/schemas/Diseno' }
+        desdeChat: { type: boolean }
         titular: { type: string }
         titularAcento: { type: string }
         veredicto: { type: string, enum: [SIRVE, NO_SIRVE], nullable: true }
@@ -1072,6 +1566,9 @@ components:
         enUso: { type: boolean }
         costo: { type: number, nullable: true, description: 'Null si no se conoce o la escribió una persona. Nunca 0 inventado' }
         creadoEn: { type: string, format: date-time }
+        contenido: { $ref: '#/components/schemas/Contenido', description: 'El texto entero, para la miniatura de la tira (specs/005, FR-103). Sin hallazgos: esos van en VersionFlyer' }
+        maquetaciones: { type: array, items: { $ref: '#/components/schemas/Maquetacion' }, description: 'De 0 a 3, una por formato con fila, para pintar cada miniatura con la suya (specs/005, T019)' }
+        maquetacionCambiada: { type: array, items: { $ref: '#/components/schemas/Formato' }, description: 'Formatos con la maquetación cambiada después de su última descarga (FR-123)' }
     FlyerVista:
       type: object
       properties:
@@ -1080,6 +1577,10 @@ components:
         campanaPasada: { type: boolean, description: Todos los días anunciados ya pasaron }
         marca: { type: object, properties: { nombre: { type: string }, firma: { type: string, nullable: true } } }
         nombrePonente: { type: string, nullable: true }
+        programa: { type: string, description: 'El nombre del evento en el CRM, tal como está; lo pintan el dorado, el claro y el retrato (R14, R20). La IA nunca lo escribe' }
+        rolPonente: { type: string, nullable: true }
+        cupos: { type: integer, nullable: true }
+        modalidad: { allOf: [{ $ref: '#/components/schemas/Modalidad' }], nullable: true }
         datos: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/FilaDato' } }
         diasDeLaCampana: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, etiqueta: { type: string, example: 'sábado 26 de setiembre · Arequipa' }, terminado: { type: boolean, description: 'Ya pasó: «todos los días» no lo anuncia, pero se puede elegir a mano' } } } }
         diasAnunciados: { type: array, nullable: true, items: { type: string, format: uuid }, description: 'Null = todos los que no han terminado (o todos, si ya terminaron todos)' }
@@ -1089,6 +1590,7 @@ components:
         versiones: { type: array, items: { $ref: '#/components/schemas/VersionResumen' } }
         foto: { type: object, nullable: true, properties: { tipo: { type: string }, foco: { $ref: '#/components/schemas/Foco' }, bytes: { type: integer } } }
         fondo: { type: object, nullable: true, properties: { escena: { type: string } } }
+        imagen: { allOf: [{ $ref: '#/components/schemas/ImagenFlyer' }], nullable: true, description: 'La que usa el flyer de verdad (FR-130): la elegida, o sin elección la foto si la hay y si no el fondo. Null si no hay ninguna' }
         fondosDisponibles: { type: boolean, description: Si el servicio de imágenes está configurado }
         datosCambiados: { type: boolean, description: Los datos cambiaron desde la última descarga }
         costo:
@@ -1103,3 +1605,1044 @@ components:
     NoDisponible:
       type: object
       properties: { motivo: { type: string } }
+    RespuestaChat:
+      type: object
+      description: Lo que dejó un mensaje del chat (T065)
+      properties:
+        mensajes: { type: array, items: { $ref: '#/components/schemas/MensajeFlyer' } }
+        version: { allOf: [{ $ref: '#/components/schemas/VersionFlyer' }], nullable: true }
+        enUso: { type: boolean, description: La versión nueva quedó en uso }
+    MensajeFlyer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        autor: { type: string, enum: [PERSONA, AGENTE] }
+        texto: { type: string }
+        tipo: { type: string, enum: [CAMBIO, RESPUESTA, NO_PERMITIDO], nullable: true, description: Solo en los del agente }
+        versionBaseId: { type: string, format: uuid }
+        versionBaseNumero: { type: integer }
+        versionCreadaId: { type: string, format: uuid, nullable: true }
+        versionCreadaNumero: { type: integer, nullable: true }
+        actor: { type: string, nullable: true }
+        creadoEn: { type: string, format: date-time }
+    Generacion:
+      type: object
+      description: Lo que dejó una petición de generar (R15)
+      properties:
+        versiones: { type: array, items: { $ref: '#/components/schemas/VersionFlyer' }, description: 'Las que salieron, en el orden ESPEJO·EDITORIAL, RECUPERA·DORADO, CASO·CLARO, ESPEJO·RETRATO' }
+        fallidas:
+          type: array
+          items:
+            type: object
+            properties:
+              angulo: { $ref: '#/components/schemas/Angulo' }
+              diseno: { $ref: '#/components/schemas/Diseno' }
+              motivo: { type: string, example: tiempo_agotado }
+        titularRepetido: { type: boolean, description: 'Dos de las versiones salieron con el mismo titular, sin contar mayúsculas, tildes ni signos (FR-009)' }
+    # ---- Redes sociales (specs/006-redes-sociales) ----
+    EstadoRedes:
+      type: object
+      required:
+      - modo
+      - clave
+      properties:
+        modo:
+          type: string
+          enum:
+          - fake
+          - meta
+        clave:
+          type: string
+          enum:
+          - FALTA
+          - VALIDA
+          - TEMPORAL
+          - INVALIDA
+        venceEn:
+          type: string
+          format: date-time
+          nullable: true
+          description: Solo si es TEMPORAL
+        permisos:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: >-
+            specs/008. Los nombres de los permisos de la clave (data.scopes de debug_token), nunca la clave.
+            No viaja si no se saben: falta la clave, no vale o Meta no dio la lista
+        faltanFacebook:
+          type: array
+          items:
+            type: string
+          description: >-
+            specs/008 (FR-020). Los de Facebook que faltan, por su nombre, de pages_show_list,
+            pages_read_engagement, read_insights y pages_read_user_content. Vacía si no falta ninguno o si no
+            se saben los permisos
+    CuentaInstagram:
+      type: object
+      required:
+      - igId
+      - usuario
+      properties:
+        igId:
+          type: string
+        paginaId:
+          type: string
+        paginaNombre:
+          type: string
+        usuario:
+          type: string
+        seguidores:
+          type: integer
+          nullable: true
+    Totales:
+      type: object
+      description: 'Cada valor puede ser null: no disponible, nunca 0 inventado (FR-012)'
+      properties:
+        alcance:
+          type: integer
+          nullable: true
+        visualizaciones:
+          type: integer
+          nullable: true
+        cuentasQueInteractuaron:
+          type: integer
+          nullable: true
+        interacciones:
+          type: integer
+          nullable: true
+        visitasPerfil:
+          type: integer
+          nullable: true
+        toquesEnlaces:
+          type: integer
+          nullable: true
+        clicsSitio:
+          type: integer
+          nullable: true
+        meGusta:
+          type: integer
+          nullable: true
+        comentarios:
+          type: integer
+          nullable: true
+        guardados:
+          type: integer
+          nullable: true
+        compartidos:
+          type: integer
+          nullable: true
+        respuestas:
+          type: integer
+          nullable: true
+        reposts:
+          type: integer
+          nullable: true
+    PuntoSerie:
+      type: object
+      properties:
+        fecha:
+          type: string
+          format: date
+        valor:
+          type: integer
+    Publicacion:
+      type: object
+      properties:
+        id:
+          type: string
+        texto:
+          type: string
+          description: Primera línea, hasta 120 caracteres. Se muestra como texto (FR-015)
+        tipo:
+          type: string
+          enum:
+          - REEL
+          - CARRUSEL
+          - VIDEO
+          - POST
+        publicadaEn:
+          type: string
+          format: date-time
+        enlace:
+          type: string
+          format: uri
+        alcance:
+          type: integer
+          nullable: true
+        visualizaciones:
+          type: integer
+          nullable: true
+        guardados:
+          type: integer
+          nullable: true
+        compartidos:
+          type: integer
+          nullable: true
+        meGusta:
+          type: integer
+          nullable: true
+        comentarios:
+          type: integer
+          nullable: true
+        interacciones:
+          type: integer
+          nullable: true
+        segundosMedios:
+          type: number
+          nullable: true
+          description: Solo reels
+    ResumenCuenta:
+      type: object
+      required:
+      - generadoEn
+      - periodo
+      - cuenta
+      - totales
+      - publicaciones
+      - conversaciones
+      - copia
+      properties:
+        generadoEn:
+          type: string
+          format: date-time
+        copia:
+          type: boolean
+          description: true si es la última copia guardada porque Meta falló
+        copiaMotivo:
+          type: string
+          nullable: true
+          description: Mensaje de Meta, sin la clave
+        periodo:
+          type: object
+          properties:
+            dias:
+              type: integer
+              enum:
+              - 7
+              - 14
+              - 30
+            desde:
+              type: string
+              format: date-time
+            hasta:
+              type: string
+              format: date-time
+        cuenta:
+          type: object
+          properties:
+            igId:
+              type: string
+            paginaId:
+              type: string
+            paginaNombre:
+              type: string
+            usuario:
+              type: string
+            nombre:
+              type: string
+              nullable: true
+            seguidores:
+              type: integer
+              nullable: true
+            publicaciones:
+              type: integer
+              nullable: true
+            foto:
+              type: string
+              format: uri
+              nullable: true
+              description: URL firmada del CDN de Meta; caduca (research R7)
+        totales:
+          $ref: '#/components/schemas/Totales'
+        anterior:
+          allOf:
+          - $ref: '#/components/schemas/Totales'
+          nullable: true
+        crecimientoSeguidores:
+          type: object
+          nullable: true
+          description: Null con menos de 100 seguidores
+          properties:
+            nuevos:
+              type: integer
+            seFueron:
+              type: integer
+            neto:
+              type: integer
+            nuevosPorDia:
+              type: array
+              items:
+                $ref: '#/components/schemas/PuntoSerie'
+        serieAlcance:
+          type: array
+          items:
+            $ref: '#/components/schemas/PuntoSerie'
+        alcancePorFormato:
+          type: array
+          items:
+            type: object
+            properties:
+              tipo:
+                type: string
+                description: REEL, POST, CAROUSEL_CONTAINER, STORY, AD, IGTV…
+              valor:
+                type: integer
+        publicaciones:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/Publicacion'
+        conversaciones:
+          type: object
+          properties:
+            cantidad:
+              type: integer
+              nullable: true
+            motivo:
+              type: string
+              nullable: true
+    ProblemaRedes:
+      type: object
+      properties:
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+          description: Sin la clave de Meta
+        codigo:
+          type: string
+          enum:
+          - SIN_CLAVE
+          - CLAVE_INVALIDA
+          - META_NO_DISPONIBLE
+          - PUBLICACION_NO_EXISTE
+          description: PUBLICACION_NO_EXISTE (specs/008), con 404
+    # ---- Fichas de publicación (specs/008-fichas-publicacion) ----
+    Motivo:
+      type: string
+      enum:
+      - TIPO
+      - RED
+      - ANTIGUEDAD
+      - PERMISO
+      - MINIMO_PERSONAS
+      - FALLO_META
+      - COMPARTIDA
+      - PERIODO
+      - SIN_DATO
+      - SIN_CONFIRMAR
+      description: >-
+        Por qué una cifra no tiene valor (FR-005). SIN_DATO: Meta responde sin el dato y es su respuesta
+        normal (el «Fatal» 2207086 de facebook_views). SIN_CONFIRMAR: el nombre de la cifra en Meta todavía
+        no se vio en una respuesta real.
+    Cifra:
+      type: object
+      description: >-
+        Un valor o un motivo, nunca los dos ni ninguno; lo nulo no viaja. Tiempos en milisegundos. Los
+        porcentajes, como los da Meta (reels_skip_rate 83.3 es el 83,3 %).
+      properties:
+        valor:
+          type: number
+          nullable: true
+        conPromocion:
+          type: number
+          nullable: true
+          description: 'Solo Instagram (FR-015): el total con la promoción, si Meta lo da y es distinto de valor'
+        motivo:
+          allOf:
+          - $ref: '#/components/schemas/Motivo'
+          nullable: true
+        detalle:
+          type: string
+          nullable: true
+          description: El mensaje de Meta sin la clave, o qué falta; solo con motivo
+    Desglose:
+      type: object
+      description: Sus partes de mayor a menor, o el motivo. Sin partes ni motivo, Meta respondió que no hubo nada
+      properties:
+        partes:
+          type: array
+          items:
+            type: object
+            required:
+            - clave
+            - valor
+            properties:
+              clave:
+                type: string
+                description: 'En las acciones del perfil: bio_link_clicked, call, email, direction, text, other'
+              valor:
+                type: number
+        motivo:
+          allOf:
+          - $ref: '#/components/schemas/Motivo'
+          nullable: true
+        detalle:
+          type: string
+          nullable: true
+    Medio:
+      type: object
+      required:
+      - tipo
+      properties:
+        tipo:
+          type: string
+          enum:
+          - IMAGEN
+          - VIDEO
+        url:
+          type: string
+          nullable: true
+          description: Firmada por Meta; caduca. Nula si Meta no la da (derechos de autor)
+        miniatura:
+          type: string
+          nullable: true
+          description: Solo videos
+    AvisoFicha:
+      type: string
+      enum:
+      - ANTIGUA_SIN_ESTADISTICAS
+      - COMPARTIDA
+      - SIN_PERMISO_ESTADISTICAS
+      - ME_GUSTA_OCULTOS
+      - IMAGEN_NO_DISPONIBLE
+      - REEL_SIN_PERMISO_DE_GESTION
+      description: El de menos de 48 horas no viene del servidor; lo calcula la consola con publicadaEn
+    Procedencia:
+      type: object
+      required:
+      - copia
+      properties:
+        generadoEn:
+          type: string
+          format: date-time
+        copia:
+          type: boolean
+          description: true si es la última copia guardada porque Meta falló
+        copiaMotivo:
+          type: string
+          nullable: true
+          description: Mensaje de Meta, sin la clave
+    FichaInstagram:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        required:
+        - red
+        - id
+        - igId
+        - tipo
+        - medios
+        - resumen
+        - interacciones
+        - perfil
+        - avisos
+        properties:
+          red:
+            type: string
+            enum:
+            - INSTAGRAM
+          id:
+            type: string
+          igId:
+            type: string
+          usuario:
+            type: string
+          tipo:
+            type: string
+            enum:
+            - POST
+            - CARRUSEL
+            - VIDEO
+            - REEL
+          publicadaEn:
+            type: string
+            format: date-time
+          enlace:
+            type: string
+          texto:
+            type: string
+            description: Completo; se muestra como texto
+          medios:
+            type: array
+            description: Uno, o los del carrusel en orden
+            items:
+              $ref: '#/components/schemas/Medio'
+          resumen:
+            type: object
+            properties:
+              visualizaciones:
+                $ref: '#/components/schemas/Cifra'
+              alcance:
+                $ref: '#/components/schemas/Cifra'
+              interacciones:
+                $ref: '#/components/schemas/Cifra'
+              toquesEnlaceBio:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: En reels, motivo TIPO
+              seguidores:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Seguidores ganados (follows). En reels, motivo TIPO
+              vistasEnFacebook:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: facebook_views, en todos los tipos; SIN_DATO si no se publicó también en Facebook
+          interacciones:
+            type: object
+            properties:
+              meGusta:
+                $ref: '#/components/schemas/Cifra'
+              comentarios:
+                $ref: '#/components/schemas/Cifra'
+              compartidos:
+                $ref: '#/components/schemas/Cifra'
+              guardados:
+                $ref: '#/components/schemas/Cifra'
+              reposts:
+                $ref: '#/components/schemas/Cifra'
+          perfil:
+            type: object
+            description: En reels, motivo TIPO (Meta no lo da y no se le pide)
+            properties:
+              visitas:
+                $ref: '#/components/schemas/Cifra'
+              acciones:
+                $ref: '#/components/schemas/Desglose'
+          reproduccion:
+            type: object
+            nullable: true
+            description: Solo reels; en los demás no viaja
+            properties:
+              tiempoMedio:
+                $ref: '#/components/schemas/Cifra'
+              tiempoTotal:
+                $ref: '#/components/schemas/Cifra'
+              saltadoEn3s:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: reels_skip_rate, en porcentaje
+          avisos:
+            type: array
+            items:
+              $ref: '#/components/schemas/AvisoFicha'
+    TipoFacebook:
+      type: string
+      enum:
+      - FOTO
+      - VIDEO
+      - REEL
+      - ENLACE
+      - EVENTO
+      - TEXTO
+      - OTRO
+      description: >-
+        Del primer adjunto y de status_type (research R9): photo, album, cover_photo y profile_media son FOTO;
+        video_inline, video o status_type=added_video, VIDEO; event, EVENTO; share, ENLACE; sin adjunto, TEXTO;
+        cualquier otro, OTRO. En pantalla, EVENTO es «Evento» y OTRO «Otra». El lector real no da REEL hasta
+        ver uno en una respuesta (sondeo V7)
+    PaginaFacebook:
+      type: object
+      required:
+      - paginaId
+      - nombre
+      properties:
+        paginaId:
+          type: string
+        nombre:
+          type: string
+        foto:
+          type: string
+          nullable: true
+          description: Firmada por Meta; caduca
+        puedeVerEstadisticas:
+          type: boolean
+          nullable: true
+          description: Si la clave tiene la tarea ANALYZE en la página; no viaja si Meta no dio tasks
+    Paginas:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        required:
+        - paginas
+        - faltanFacebook
+        properties:
+          paginas:
+            type: array
+            items:
+              $ref: '#/components/schemas/PaginaFacebook'
+          faltanFacebook:
+            type: array
+            items:
+              type: string
+            description: Los permisos de Facebook que le faltan a la clave, por su nombre (FR-020); con alguno, paginas va vacía
+    PublicacionFacebook:
+      type: object
+      required:
+      - id
+      - tipo
+      - compartida
+      properties:
+        id:
+          type: string
+          description: '{paginaId}_{n}, como lo da Meta'
+        tipo:
+          $ref: '#/components/schemas/TipoFacebook'
+        publicadaEn:
+          type: string
+          format: date-time
+        enlace:
+          type: string
+        texto:
+          type: string
+          description: La primera línea, hasta 120 caracteres; se muestra como texto
+        compartida:
+          type: boolean
+          description: Compartida de otra página (parent_id); sin estadísticas (FR-023)
+        visualizaciones:
+          type: integer
+          nullable: true
+          description: post_media_view
+        espectadores:
+          type: integer
+          nullable: true
+          description: post_total_media_view_unique, la entrada lifetime
+        reacciones:
+          type: integer
+          nullable: true
+        comentarios:
+          type: integer
+          nullable: true
+        compartidos:
+          type: integer
+          nullable: true
+          description: shares.count; 0 si Meta no trae shares (sondeo V8)
+        clics:
+          type: integer
+          nullable: true
+          description: post_clicks
+    PublicacionesPagina:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        required:
+        - paginaId
+        - publicaciones
+        properties:
+          paginaId:
+            type: string
+          publicaciones:
+            type: array
+            description: Las 25 últimas, sin orden
+            items:
+              $ref: '#/components/schemas/PublicacionFacebook'
+    FichaFacebook:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        description: >-
+          La ficha de una publicación de una página (specs/008, historia 3; FR-021 a FR-023). Lo que Meta no dio
+          lleva su motivo, nunca un 0. Guardados y seguidores llevan siempre RED («No disponible en Facebook»).
+        required:
+        - red
+        - id
+        - paginaId
+        - tipo
+        - medios
+        - compartida
+        - resumen
+        - publico
+        - interacciones
+        - avisos
+        properties:
+          red:
+            type: string
+            enum:
+            - FACEBOOK
+          id:
+            type: string
+            description: '{paginaId}_{n}, como lo da Meta'
+          paginaId:
+            type: string
+          paginaNombre:
+            type: string
+          tipo:
+            $ref: '#/components/schemas/TipoFacebook'
+          publicadaEn:
+            type: string
+            format: date-time
+          enlace:
+            type: string
+            description: permalink_url
+          texto:
+            type: string
+            description: Completo; se muestra como texto
+          medios:
+            type: array
+            description: La foto, las del álbum en orden, la miniatura del video, o la imagen del enlace o del evento; ninguna en un texto
+            items:
+              $ref: '#/components/schemas/Medio'
+          compartida:
+            type: boolean
+            description: Compartida de otra página (parent_id); todas sus cifras llevan COMPARTIDA (FR-023)
+          resumen:
+            type: object
+            properties:
+              visualizaciones:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_media_view
+              espectadores:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_total_media_view_unique con period=lifetime, la entrada lifetime (sondeo V13)
+              interacciones:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Reacciones + comentarios + compartidos, del objeto; solo si se saben las tres (FR-021)
+              clicsEnlace:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Motivo SIN_CONFIRMAR hasta ver el tipo en una respuesta real (sondeo V3)
+              clicsTotal:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_clicks («Clics»)
+          publico:
+            type: object
+            properties:
+              seguidoresFrenteAOtros:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'post_media_view con breakdown=is_from_followers: "1" es seguidores y "0" otros'
+              organicoFrenteAAnuncios:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'post_media_view con breakdown=is_from_ads: "0" es organico y "1" anuncios. Con la orgánica y sin anuncios, anuncios es 0 (decisión del 13/10, como shares en V8); sin ninguna de las dos, el motivo'
+          interacciones:
+            type: object
+            properties:
+              reacciones:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'post_reactions_by_type_total, con las claves de Meta (like, love, wow, haha, sorry, anger). Sin partes ni motivo: ninguna reacción'
+              comentarios:
+                $ref: '#/components/schemas/Cifra'
+              compartidos:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: shares.count; 0 si Meta no trae shares (sondeo V8)
+              guardados:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Siempre motivo RED
+              seguidores:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Siempre motivo RED
+          reproduccion:
+            type: object
+            nullable: true
+            description: Solo videos y reels; en los demás no viaja. Tiempos en milisegundos
+            properties:
+              tiempoMedio:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_video_avg_time_watched
+              reproducciones3s:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_video_views
+              tiempoTotal:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_video_view_time
+              tiempoPorEdadYSexo:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'Tiempo visto (FR-022), con las claves de Meta (F.25-34, U.55-64). Vacío en Meta: motivo MINIMO_PERSONAS'
+              tiempoPorPais:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'Tiempo visto por país, con el código ISO («Peru (PE)» de Meta pasa a PE; sin código, la clave tal cual). Vacío en Meta: motivo MINIMO_PERSONAS'
+          avisos:
+            type: array
+            items:
+              $ref: '#/components/schemas/AvisoFicha'
+    ParIndicador:
+      type: object
+      description: Un indicador del Resumen de una página, con el periodo anterior de la misma duración (FR-027). Sin el anterior, la consola no enseña variación
+      required:
+      - actual
+      - anterior
+      properties:
+        actual:
+          $ref: '#/components/schemas/Cifra'
+        anterior:
+          $ref: '#/components/schemas/Cifra'
+    ResumenPagina:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        description: >-
+          El Resumen de una página de Facebook (specs/008, historia 4; FR-027 a FR-034). Lo que Meta no dio lleva su
+          motivo, nunca un 0. Un periodo sin ningún día de Meta lleva SIN_DATO.
+        required:
+        - pagina
+        - periodo
+        - indicadores
+        - serieVisualizaciones
+        - serieSeguidores
+        - reacciones
+        - publico
+        - seguidoresPorPais
+        - avisos
+        properties:
+          pagina:
+            type: object
+            required:
+            - paginaId
+            properties:
+              paginaId:
+                type: string
+              nombre:
+                type: string
+              foto:
+                type: string
+                nullable: true
+                description: Firmada por Meta; caduca
+              seguidores:
+                type: integer
+                nullable: true
+                description: Total de hoy (followers_count), sin variación
+          periodo:
+            type: object
+            required:
+            - dias
+            - desde
+            - hasta
+            properties:
+              dias:
+                type: integer
+                enum:
+                - 7
+                - 14
+                - 30
+              desde:
+                type: string
+                format: date-time
+              hasta:
+                type: string
+                format: date-time
+          indicadores:
+            type: object
+            description: 'Las cifras diarias, sumadas en cada periodo. espectadores solo tiene valor con dias=7; con 14 y 30 lleva el motivo PERIODO (FR-029)'
+            properties:
+              visualizaciones:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_media_view
+              espectadores:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_total_media_view_unique con period=week, el valor de la semana que acaba el último día de cada periodo; nunca una suma
+              interacciones:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_post_engagements
+              visitas:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_views_total
+              reproducciones3s:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_video_views
+              tiempoVideo:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_video_view_time, en milisegundos
+              clicsAcciones:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_total_actions
+              seguidoresGanados:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_daily_follows_unique
+              seguidoresPerdidos:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_daily_unfollows_unique
+              seguidoresNeto:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: Ganados menos perdidos, solo si están los dos; si no, el motivo del que falta
+          serieVisualizaciones:
+            type: array
+            description: Los días del periodo, con la fecha de end_time de Meta («días de Meta»)
+            items:
+              type: object
+              required:
+              - fecha
+              - valor
+              properties:
+                fecha:
+                  type: string
+                  format: date
+                valor:
+                  type: integer
+          serieSeguidores:
+            type: array
+            description: Los días del periodo; el que Meta no dio ese día no viaja (nunca 0)
+            items:
+              type: object
+              required:
+              - fecha
+              properties:
+                fecha:
+                  type: string
+                  format: date
+                ganados:
+                  type: integer
+                  nullable: true
+                perdidos:
+                  type: integer
+                  nullable: true
+          reacciones:
+            allOf:
+            - $ref: '#/components/schemas/Desglose'
+            description: 'page_actions_post_reactions_total del periodo, por tipo (like, love, wow, haha, sorry, anger). Sin partes ni motivo: ninguna reacción'
+          publico:
+            type: object
+            properties:
+              seguidoresFrenteAOtros:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'page_media_view con breakdown=is_from_followers, del periodo: "1" es seguidores y "0" otros'
+              organicoFrenteAAnuncios:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'page_media_view con breakdown=is_from_ads, del periodo: "0" es organico y "1" anuncios. Con la orgánica y sin anuncios, anuncios es 0 (13/10)'
+          seguidoresPorPais:
+            allOf:
+            - $ref: '#/components/schemas/Desglose'
+            description: 'page_follows_country, los 10 primeros, con el código ISO. Si Meta responde vacío, motivo SIN_DATO («Meta no da este dato para esta página»)'
+          avisos:
+            type: array
+            items:
+              type: string
+              enum:
+              - SIN_PERMISO_ESTADISTICAS
+    # ---- TikTok en Redes sociales (specs/007-redes-tiktok) ----
+    # Un campo ausente es que TikTok no lo dio o no aplica: la consola pinta «—», nunca 0 (FR-015).
+    EstadoTiktok:
+      type: object
+      required: [modo, app, conexion]
+      properties:
+        modo: { type: string, enum: [fake, tiktok, apagado] }
+        app:
+          type: string
+          enum: [LISTA, FALTA]
+          description: FALTA con modo apagado, o en modo tiktok si falta la clave de cliente, el secreto, una dirección de vuelta válida o la clave de cifrado
+        conexion: { type: string, enum: [SIN_CONECTAR, ACTIVA, RECONECTAR] }
+        motivo: { type: string, description: Por qué hay que reconectar, para la persona. Solo con RECONECTAR }
+        cuenta: { $ref: '#/components/schemas/CuentaTiktok' }
+        conectadaPor: { type: string, description: 'El staffUsuario de quien conectó (sin el prefijo consola:)' }
+        conectadaEn: { type: string, format: date-time }
+        permisos: { type: array, items: { type: string }, description: Los concedidos, por su nombre (nunca un permiso de acceso) }
+        faltanPermisos: { type: array, items: { type: string } }
+        renovacionVenceEn: { type: string, format: date-time, description: Solo si al permiso de renovación le quedan menos de 30 días }
+        ultimaFoto: { type: string, format: date, description: El día de la última foto de la cuenta }
+    CuentaTiktok:
+      type: object
+      required: [usuario]
+      properties:
+        usuario: { type: string, description: username, sin @ }
+        nombre: { type: string, description: display_name }
+        foto: { type: string, description: 'avatar_url; solo en vivo, porque caduca. Si no carga, iniciales' }
+        seguidores: { type: integer, format: int64, description: 'En el estado, los de la última foto' }
+    CifrasTiktok:
+      type: object
+      description: Un campo ausente es que TikTok no lo dio
+      properties:
+        seguidores: { type: integer, format: int64 }
+        seguidos: { type: integer, format: int64 }
+        meGusta: { type: integer, format: int64 }
+        videos: { type: integer, format: int64 }
+    PuntoSerieTiktok:
+      type: object
+      required: [fecha, valor]
+      properties:
+        fecha: { type: string, format: date }
+        valor: { type: integer, format: int64 }
+    PeriodoTiktok:
+      type: object
+      required: [dias, desde, hasta]
+      description: De hoy - dias a hoy, en días de Lima
+      properties:
+        dias: { type: integer, enum: [7, 14, 30] }
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+    ResumenTiktok:
+      type: object
+      required: [periodo, cuenta, ahora, serieSeguidores, noDisponibles, copia]
+      properties:
+        periodo: { $ref: '#/components/schemas/PeriodoTiktok' }
+        cuenta: { $ref: '#/components/schemas/CuentaTiktok' }
+        ahora: { $ref: '#/components/schemas/CifrasTiktok' }
+        cambio:
+          type: object
+          description: Ausente con menos de dos puntos en el periodo (una foto de un día anterior al de ahora)
+          required: [desdeFecha, cifras]
+          properties:
+            desdeFecha: { type: string, format: date, description: La primera foto del periodo }
+            cifras: { $ref: '#/components/schemas/CifrasTiktok' }
+        datosDesde: { type: string, format: date, description: La primera foto que existe, para decir desde cuándo hay evolución }
+        serieSeguidores: { type: array, items: { $ref: '#/components/schemas/PuntoSerieTiktok' }, description: Solo días con foto; los demás no vienen }
+        noDisponibles:
+          type: array
+          items: { type: string, enum: [ALCANCE, TIEMPO_DE_VISIONADO, FUENTES_DE_TRAFICO, AUDIENCIA] }
+          description: Lo que TikTok no da para esta cuenta (FR-015)
+        generadoEn: { type: string, format: date-time, description: Cuándo se leyó de TikTok o, en la copia, cuándo se tomó la foto }
+        copia: { type: boolean }
+        copiaMotivo: { type: string }
+    VideoTiktok:
+      type: object
+      required: [id, enPeriodo]
+      properties:
+        id: { type: string }
+        titulo: { type: string, description: Texto plano; la consola nunca lo pinta como HTML }
+        publicadoEn: { type: string, format: date-time }
+        duracionS: { type: integer }
+        enlace: { type: string, description: share_url }
+        portada: { type: string, description: Caduca a las 6 horas; ausente en la copia }
+        vistas: { type: integer, format: int64 }
+        meGusta: { type: integer, format: int64 }
+        comentarios: { type: integer, format: int64 }
+        compartidos: { type: integer, format: int64 }
+        vistasGanadas: { type: integer, format: int64, description: Las de ahora menos las de su primera foto del periodo (de un día anterior); ausente si no la hay }
+        enPeriodo: { type: boolean, description: Publicado dentro del periodo (día de Lima) }
+    VideosTiktok:
+      type: object
+      required: [periodo, videos, copia]
+      properties:
+        periodo: { $ref: '#/components/schemas/PeriodoTiktok' }
+        videos: { type: array, items: { $ref: '#/components/schemas/VideoTiktok' } }
+        generadoEn: { type: string, format: date-time }
+        copia: { type: boolean }
+        copiaMotivo: { type: string }
+    ProblemaTiktok:
+      type: object
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, description: Para la persona. Nunca un secreto, un permiso ni el texto de error de TikTok }
+        codigo:
+          type: string
+          enum: [SIN_APP, SIN_CONEXION, RECONECTAR, TIKTOK_NO_DISPONIBLE, LIMITE_DE_LLAMADAS]

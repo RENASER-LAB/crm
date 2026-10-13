@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import type { Angulo, FlyerVista, VersionResumen } from '../../../core/api/models';
+import type { Angulo, Diseno, FlyerVista, VersionResumen } from '../../../core/api/models';
 
 /** Los tres ángulos, con la guía de cada uno en palabras de marketing (FR-007). */
 export const ANGULOS: { id: Angulo; nombre: string; guia: string }[] = [
@@ -22,6 +22,96 @@ export const ANGULOS: { id: Angulo; nombre: string; guia: string }[] = [
 
 export function nombreDeAngulo(angulo: Angulo | undefined): string {
   return ANGULOS.find((a) => a.id === angulo)?.nombre ?? '';
+}
+
+/**
+ * Las piezas de cada generación (FR-038, R20), en el orden y con el reparto del servidor: una por
+ * ángulo y la cuarta, otra de «El espejo», en el retrato.
+ */
+export const PIEZAS: { angulo: Angulo; diseno: Diseno }[] = [
+  { angulo: 'ESPEJO', diseno: 'EDITORIAL' },
+  { angulo: 'RECUPERA', diseno: 'DORADO' },
+  { angulo: 'CASO', diseno: 'CLARO' },
+  { angulo: 'ESPEJO', diseno: 'RETRATO' },
+];
+
+/**
+ * El diseño de una versión escrita a mano desde cero: el de la primera pieza de su ángulo, como en el
+ * servidor (`Diseno.deAngulo`). «El espejo» va en el editorial.
+ */
+export function disenoDeAngulo(angulo: Angulo | undefined): Diseno {
+  return PIEZAS.find((p) => p.angulo === angulo)?.diseno ?? 'EDITORIAL';
+}
+
+const DISENOS: Record<Diseno, string> = {
+  EDITORIAL: 'editorial',
+  DORADO: 'dorado',
+  CLARO: 'claro',
+  RETRATO: 'retrato',
+};
+
+/** «dorado»; las versiones de antes de la ampliación son editoriales. */
+export function nombreDeDiseno(diseno: Diseno | undefined): string {
+  return DISENOS[diseno ?? 'EDITORIAL'];
+}
+
+/**
+ * Lo que dice la pantalla si no salieron todas (T056): cuáles faltaron y por qué, con el motivo de
+ * la primera. Cada una se nombra con su ángulo y su diseño, porque dos comparten «El espejo» (R20).
+ * Las que salieron ya están guardadas.
+ */
+export function avisoDeFallidas(
+  fallidas: { angulo?: Angulo; diseno?: Diseno; motivo?: string }[] | undefined,
+): Aviso | null {
+  if (!fallidas?.length) {
+    return null;
+  }
+  const nombres = fallidas.map(
+    (f) => `«${nombreDeAngulo(f.angulo)}${f.diseno ? ' · ' + nombreDeDiseno(f.diseno) : ''}»`,
+  );
+  const lista =
+    nombres.length === 1 ? nombres[0] : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`;
+  return {
+    tono: 'aviso',
+    sinIa: true,
+    texto: `No ${nombres.length === 1 ? 'salió' : 'salieron'} ${lista}: ${motivoLegible(fallidas[0].motivo)}. Las demás ya están guardadas; puedes reintentar ${nombres.length === 1 ? 'la que faltó o escribirla' : 'las que faltaron o escribirlas'} a mano.`,
+  };
+}
+
+const REPETIDO =
+  'Dos de las versiones salieron con el mismo titular. Puedes corregir una a mano o volver a generar.';
+
+/**
+ * Lo que dice la pantalla tras generar (T060, R18): cuáles faltaron, y si dos titulares salieron
+ * iguales (FR-009). Null si todo salió bien.
+ */
+export function avisoDeTanda(g: {
+  fallidas?: { angulo?: Angulo; diseno?: Diseno; motivo?: string }[];
+  titularRepetido?: boolean;
+}): Aviso | null {
+  const faltan = avisoDeFallidas(g.fallidas);
+  if (!g.titularRepetido) {
+    return faltan;
+  }
+  return faltan
+    ? { ...faltan, texto: `${faltan.texto} ${REPETIDO}` }
+    : { tono: 'aviso', texto: REPETIDO };
+}
+
+/**
+ * El aviso del chat cuando algo falla (T066). Con un 503 el agente no respondió: el pedido sigue
+ * escrito para reintentar, y se ofrece corregir a mano (FR-042).
+ */
+export function avisoDeChat(e: unknown): Aviso {
+  if (e instanceof HttpErrorResponse && e.status === 503) {
+    const motivo = (e.error as { motivo?: string } | null)?.motivo;
+    return {
+      tono: 'aviso',
+      sinIa: true,
+      texto: `El agente no respondió: ${motivoLegible(motivo)}. Tu pedido sigue escrito: vuelve a intentarlo o corrígelo a mano.`,
+    };
+  }
+  return avisoDeError(e, 'pedir el cambio');
 }
 
 const FALTAS: Record<string, string> = {

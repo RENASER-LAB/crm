@@ -1,18 +1,24 @@
+import { DOCUMENT } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
   Component,
+  ElementRef,
   InjectionToken,
+  Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import type { FlyerVista, Foco } from '../../../core/api/models';
 import { tamanoLegible } from '../../../core/campanas/campanas-api';
 import { blobADataUri } from './exportar-png';
 import { FlyerService } from './flyer.service';
+import { rescatarFoco } from './foco';
 
 /** 7 MB, como el servidor (FR-017). */
 export const FOTO_MAX_BYTES = 7_340_032;
@@ -101,7 +107,7 @@ export const MEDIR_IMAGEN = new InjectionToken<
         }
         <div class="datos">
           <p>
-            <strong>Foto subida</strong>
+            <strong>Foto subida</strong>{{ ' ' }}
             <span class="muted">{{ formato(f.tipo) }} · {{ peso(f.bytes) }}</span>
           </p>
           @if (medidas(); as m) {
@@ -115,7 +121,7 @@ export const MEDIR_IMAGEN = new InjectionToken<
                   type="button"
                   [attr.aria-pressed]="f.foco === e.id"
                   [class.elegido]="f.foco === e.id"
-                  [disabled]="ocupado()"
+                  [attr.aria-disabled]="ocupado() || null"
                   (click)="enfocar(e.id)"
                 >
                   {{ e.nombre }}
@@ -138,6 +144,7 @@ export const MEDIR_IMAGEN = new InjectionToken<
         (drop)="soltar($event)"
       >
         <input
+          #archivo
           type="file"
           accept="image/png,image/jpeg,image/webp"
           (change)="elegir($event)"
@@ -214,6 +221,11 @@ export const MEDIR_IMAGEN = new InjectionToken<
       background: var(--superficie-2);
       border-color: var(--tinta);
     }
+    /* El campo de archivo es invisible (tapa la zona): el foco del teclado se ve en la zona (T035). */
+    .zona:has(input:focus-visible) {
+      outline: 3px solid var(--tinta);
+      outline-offset: 2px;
+    }
     .zona input {
       position: absolute;
       inset: 0;
@@ -233,6 +245,9 @@ export class FotoFlyer {
 
   private readonly flyer = inject(FlyerService);
   private readonly medir = inject(MEDIR_IMAGEN);
+  private readonly documento = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  private readonly archivo = viewChild<ElementRef<HTMLInputElement>>('archivo');
 
   protected readonly encuadres = ENCUADRES;
   protected readonly ocupado = signal(false);
@@ -302,6 +317,10 @@ export class FotoFlyer {
       this.aviso.set(errorDeSubidaFoto(e));
     } finally {
       this.ocupado.set(false);
+      // Mientras sube, el campo de archivo se desactiva y pierde el foco: vuelve a él (T035).
+      afterNextRender(() => rescatarFoco(this.documento, this.archivo()?.nativeElement), {
+        injector: this.injector,
+      });
     }
   }
 

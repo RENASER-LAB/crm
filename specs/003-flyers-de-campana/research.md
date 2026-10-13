@@ -313,15 +313,16 @@ adoptó el 01/10: letra de 16 px, mínimo 14 px, contraste 7:1 y controles de 44
 
 ---
 
-## Ampliación del 07/10: tres diseños y chat con el agente
+## Ampliación del 07/10: cuatro diseños y chat con el agente
 
 Decisiones de las historias 6 y 7, con las entrevistas del 07/10 (ver la sesión de ese día en
 [spec.md](spec.md)). Se tomaron sobre el código de la rama en `8cc92d0`.
 
-## R14. Los tres diseños en la plantilla
+## R14. Los diseños en la plantilla
 
-**Decision**: `armarFlyer` recibe un `diseno` (`'editorial' | 'dorado' | 'claro'`, por defecto
-`'editorial'`), igual que hoy recibe el formato. Los tres usan la misma tabla de posiciones de
+**Decision**: `armarFlyer` recibe un `diseno` (`'editorial' | 'dorado' | 'claro' | 'retrato'`, por
+defecto `'editorial'`), igual que hoy recibe el formato. El retrato, el cuarto, llegó con el tercer
+ejemplo del dueño y se describe en R20. Todos usan la misma tabla de posiciones de
 cada formato, así que las medidas y las franjas libres de la historia (FR-024, SC-005) no cambian.
 
 - **Editorial**: la plantilla de hoy, sin tocar (R2). Es la de las versiones anteriores a la
@@ -332,7 +333,8 @@ cada formato, así que las medidas y las franjas libres de la historia (FR-024, 
   - una línea dorada corta bajo el titular, y la bajada debajo;
   - una **tarjeta** con borde dorado fino y una fila por dato, cada una con su icono dibujado en
     SVG, sin imágenes externas:
-    1. el antetítulo como título de la tarjeta, con el primer punto debajo;
+    1. el **nombre del programa** (el del evento en el CRM) como título de la tarjeta, con el
+       primer punto debajo;
     2. la fecha y la hora;
     3. la sede y la modalidad;
     4. los cupos.
@@ -342,9 +344,24 @@ cada formato, así que las medidas y las franjas libres de la historia (FR-024, 
   - el nombre de quien da la sesión, con su rol debajo de una línea dorada;
   - el botón relleno en dorado, con su flecha;
   - la nota de margen como frase al pie, entre dos líneas.
-- **Claro**: la composición editorial con una paleta clara: fondo marfil, tinta casi negra y un
-  acento verde oscuro, porque el verde de RENASER no da contraste sobre claro. El velo de la foto
-  pasa a ser claro.
+- **Claro**, el segundo ejemplo del dueño (07/10). Paleta de fondo crema, tinta marrón muy oscura y
+  acento terracota, y estos elementos:
+  - la marca arriba a la izquierda, con una línea corta debajo;
+  - el titular en **Playfair Display** negrita, en marrón, con la segunda mitad en terracota;
+  - una línea terracota corta y, debajo, la pregunta, o la bajada si no hay pregunta;
+  - el **bloque del programa**: el nombre del evento en serif negrita, con su segunda mitad, si la
+    tiene, en terracota; una línea corta; y la bajada, o el primer punto si la bajada ya salió
+    arriba;
+  - **dos líneas de datos** en versalitas terracota: la fecha y la hora, y la sede, la modalidad,
+    los cupos y el nombre de quien da la sesión. Lo que esté vacío no sale;
+  - el botón relleno en terracota, con letras crema y su flecha.
+
+  La foto va a sangre con un velo claro a la izquierda, para que el texto lea, como en el ejemplo.
+- **El nombre del programa** sale de `evento.nombre`, tal como está en el CRM, y `FlyerVista` lo
+  devuelve como `programa`. Se reparte en líneas: hasta tres en el claro y dos en la tarjeta del
+  dorado. Si aun así no cabe, la plantilla lo corta con «…» y la pantalla avisa de que el nombre
+  del evento es largo para ese diseño. Avisa, pero no impide descargar. Entra en la huella de
+  `DatosDelFlyer` (R16).
 
 La paleta de cada diseño vive en `paleta.ts` (`PALETAS`) y se elige con el diseño.
 
@@ -359,35 +376,37 @@ dependencia nueva aprobada por el dueño el 07/10. Se carga en `angular.json` co
 - Un diseño libre por campaña: queda fuera de la spec.
 - La serif actual en el dorado: el dueño eligió la negrita.
 
-## R15. Tres versiones a la vez
+## R15. Las versiones a la vez
 
 **Decision**: una ruta nueva, `POST .../flyer/generaciones` con `{ idPeticion }`, reemplaza a
 `POST .../flyer/versiones`, que pedía un solo ángulo. La 003 no está desplegada, así que el
-contrato se puede cambiar sin compatibilidad.
+contrato se puede cambiar sin compatibilidad. Desde el tercer ejemplo del dueño son **cuatro
+piezas**, cada una un par de ángulo y diseño (R20); lo de abajo vale para las cuatro.
 
-- `GeneracionFlyer` lanza las tres llamadas a `RedactorFlyer` **a la vez**, con hilos virtuales:
-  «El espejo», «Lo que recupera» y «El caso». Cada una es una `Peticion` de hoy. Así tarda como
-  una sola, y el agente no cambia.
-- **Idempotencia sin tocar la restricción `(campana_id, id_peticion)`**: cada ángulo guarda un
+- `GeneracionFlyer` lanza las cuatro llamadas a `RedactorFlyer` **a la vez**, con hilos virtuales:
+  «El espejo», «Lo que recupera», «El caso» y otra vez «El espejo», para el retrato. Cada una es
+  una `Peticion` de hoy. Así tarda como una sola, y el agente no cambia.
+- **Idempotencia sin tocar la restricción `(campana_id, id_peticion)`**: cada pieza guarda un
   `idPeticion` derivado del de la petición, con `UUID.nameUUIDFromBytes(idPeticion + ":" +
-  angulo)`. Repetir la petición devuelve las versiones que ya existen y solo vuelve a llamar por
-  los ángulos que faltaron.
+  angulo + ":" + diseno)`. Lleva el diseño porque dos piezas comparten «El espejo». Repetir la
+  petición devuelve las versiones que ya existen y solo vuelve a llamar por las piezas que faltaron.
 - **Respuesta**:
-  - 201 con `{ versiones: [...], fallidas: [{ angulo, motivo }] }`;
+  - 201 con `{ versiones: [...], fallidas: [{ angulo, diseno, motivo }] }`;
   - 200 si todo ya existía;
-  - 503 solo si fallaron las tres, con el motivo de la primera.
+  - 503 solo si fallaron todas, con el motivo de la primera.
 
   Cada llamada que llegó a la IA registra su uso, dé texto o no (FR-031).
-- **En curso**: mientras se generan las tres para una campaña, otra petición da 409 «ya se está
+- **En curso**: mientras se generan las de una campaña, otra petición da 409 «ya se está
   generando» y no llama a la IA, con un mapa en memoria como el de `FondoFlyer` (T043). La
   idempotencia por `idPeticion` cubre la repetición cuando la primera ya terminó; el mapa cubre el
   doble clic que llega mientras la primera sigue en curso, que si no se pagaría dos veces.
-- **En uso (FR-013)**: si no hay ninguna, entra la primera sin hallazgos en el orden espejo,
-  recupera y caso.
-- **Diseño** (FR-038): espejo va en editorial, recupera en dorado y caso en claro. Se guarda en la
+- **En uso (FR-013)**: si no hay ninguna, entra la primera sin hallazgos en el orden de las
+  piezas: espejo, recupera, caso y espejo del retrato.
+- **Diseño** (FR-038): espejo va en editorial, recupera en dorado, caso en claro y la segunda de
+  espejo en retrato (R20). Se guarda en la
   versión. Las versiones a mano (T040) también lo guardan, en `CorreccionFlyer`: una corrección
   conserva el de su base, y una escrita desde cero toma el de su ángulo.
-- **Titulares repetidos (FR-009)**: tras las tres, se comparan sus titulares normalizados (sin
+- **Titulares repetidos (FR-009)**: tras generarlas, se comparan sus titulares normalizados (sin
   mayúsculas, tildes ni signos). Si dos coinciden, la respuesta lo dice en `titularRepetido` y la
   consola lo avisa.
 
@@ -408,8 +427,8 @@ contrato se puede cambiar sin compatibilidad.
 - `FlyerVista` los devuelve, y la plantilla dorada los pinta.
 - Cambiarlos no revisa las versiones: no son fechas, horas ni sedes.
 - Como salen en la imagen, entran en la huella de `DatosDelFlyer` y disparan el aviso de datos
-  cambiados (R11). Entra también el nombre del ponente, que hoy no está en la huella aunque también
-  sale en la imagen.
+  cambiados (R11). Entran también el nombre del ponente, que hoy no está en la huella aunque también
+  sale en la imagen, y el nombre del programa (R14).
 
 ## R17. El chat con el agente
 
@@ -456,9 +475,10 @@ y las guardas del redactor, así que FR-040 no abre una puerta nueva a fechas o 
 
 **Decision**:
 
-- **«Generar»**: ya no tiene ángulos. Un botón, «Generar tres versiones», y debajo las tres
-  parejas: «El espejo · editorial», «Lo que recupera · dorado» y «El caso · claro».
-- **Al terminar**: una **fila de tres miniaturas**, compuestas con la plantilla en pequeño y sin
+- **«Generar»**: ya no tiene ángulos. Un botón, «Generar cuatro versiones», y debajo las cuatro
+  parejas: «El espejo · editorial», «Lo que recupera · dorado», «El caso · claro» y «El espejo ·
+  retrato».
+- **Al terminar**: una **fila de cuatro miniaturas**, compuestas con la plantilla en pequeño y sin
   red, con su ángulo, su diseño y su estado (en uso o con hallazgos). Al tocar una se abre grande,
   como «Abrir» en el historial. El aviso dice qué ángulo faltó, o si dos titulares salieron iguales.
   Si faltó alguno, ofrece «Reintentar el que faltó», que repite la petición con el mismo
@@ -487,3 +507,54 @@ y las guardas del redactor, así que FR-040 no abre una puerta nueva a fechas o 
 
 No cambia ninguna restricción de V20. Va en el mismo despliegue que V20, después del respaldo
 (T051).
+
+## R20. El cuarto diseño: retrato
+
+El dueño pasó un tercer ejemplo el 07/10, después de cerrar T058 (ver la sesión de ese día en
+[spec.md](spec.md)).
+
+**Decision**: es un cuarto diseño, `RETRATO` («retrato» en la pantalla), que se suma a los tres de
+R14. Cada generación crea **cuatro versiones**: la cuarta es otra de «El espejo», en el retrato.
+
+- **El dibujo**, como el ejemplo:
+  - la foto **en color** en una columna a la izquierda, a toda la altura, con el encuadre elegido
+    (izquierda, centro o derecha). En el ejemplo va en blanco y negro; el dueño la quiere en color;
+  - a la derecha, un panel casi negro con la marca arriba, centrada, y una línea corta verde
+    azulada debajo;
+  - el titular en Playfair Display negrita, en marfil, con la segunda mitad en oro;
+  - una línea corta verde azulada y la bajada;
+  - el **programa** en una tarjeta con borde fino verde azulado: el nombre del evento centrado, con
+    su segunda mitad, si la tiene, en oro; y debajo el primer punto;
+  - una línea de datos en versalitas, como la del claro: la fecha y la hora; la sede, la modalidad,
+    los cupos y el nombre de quien da la sesión. Lo vacío no sale, y la fecha, la hora y la sede
+    salen siempre (FR-029);
+  - el botón relleno en oro, con letras oscuras y su flecha.
+
+  Sin foto, el panel ocupa todo el ancho. Pinta los mismos datos de FR-039 que el claro: la
+  modalidad y los cupos. El programa se reparte como en el claro, hasta tres líneas, con «…» y el
+  aviso si no cabe (R14).
+- **El ángulo**: «El espejo», porque el ejemplo entra por el problema que la persona reconoce en sí
+  misma. El agente no cambia: es la misma `Peticion` que la del editorial, en otra llamada.
+- **El orden** de los números, del diseño y de la entrada en uso (FR-013) es editorial, dorado,
+  claro y retrato. `GeneracionFlyer.ORDEN` pasa a ser la lista de esas cuatro piezas.
+- **Lo que falló** se dice con su ángulo y su diseño: `Fallida` gana `diseno`, porque «El espejo»
+  solo ya no dice cuál.
+- **Titulares repetidos (FR-009)**: las dos de «El espejo» reciben la misma petición a la vez, así
+  que pueden parecerse. Si salen con el mismo titular, avisa `titularRepetido`, como entre
+  cualesquiera dos.
+- **Escrita a mano desde cero** (T041): toma el diseño de su ángulo, así que «El espejo» sigue en
+  el editorial. Una corrección conserva el de su base, también el retrato.
+- **Migración V22**: amplía el CHECK `ck_flyer_version_diseno` de V21 con `RETRATO`. Lo quita y lo
+  vuelve a crear con un valor más. Ninguna fila deja de cumplirlo, y no toca datos, columnas ni
+  otras restricciones. Va en el mismo despliegue que V20 y V21, después del respaldo (T051).
+
+**Rationale**: el dueño eligió sumar el diseño a reemplazar el editorial, y crear las cuatro al
+generar a elegir el diseño al ver cada versión (entrevista del 07/10). Es una llamada más a la IA
+por clic, sin tocar el agente ni su revisión.
+
+**Alternatives considered**:
+- Que reemplace al editorial: tres versiones y sin migración, pero el dueño quiso conservarlo.
+- Elegir el diseño al ver cada versión, como el formato: sin IA ni migración, pero el diseño deja
+  de ser de la versión.
+- Un cuarto ángulo: cambia agent-service y necesita la revisión de Kuchao.
+- Rehacer V21 con el valor nuevo: V21 ya está aplicada en las bases locales y subida a la rama.

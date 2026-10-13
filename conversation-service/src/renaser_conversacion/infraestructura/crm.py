@@ -331,6 +331,21 @@ class ClienteCRM:
             raise ErrorDominio("crm_protocolo_invalido", "Imagen QR fuera de contrato", 502) from None
         return entradas
 
+    async def feed_publicaciones(self, cuenta: UUID, cursor: str | None, limit: int = 50) -> dict:
+        """Catálogo vigente que publica el CRM (eventos, campañas y sus retiradas), por cursor."""
+        params: dict = {"account_id": str(cuenta), "limit": limit}
+        if cursor:
+            params["cursor"] = cursor
+        response = await self._request("GET", "/publicaciones", params=params)
+        data = response.json() if response.status_code == 200 else None
+        if (
+            not isinstance(data, dict)
+            or set(data) != {"items", "next_cursor"}
+            or not isinstance(data["items"], list)
+        ):
+            raise ErrorDominio("crm_protocolo_invalido", "Feed de publicaciones fuera de contrato", 502)
+        return data
+
     async def resolver_identidad(self, solicitud: ResolverIdentidad) -> IdentidadResuelta:
         self.exigir_sujeto(solicitud.subject_ref)
         data = solicitud.model_dump(mode="json", exclude_none=True)

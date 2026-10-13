@@ -73,6 +73,10 @@ management:
       show-details: always
 
 renaser:
+  bot:
+    # Grupo al que el bot invita a quien llega desde Facebook, Instagram o TikTok
+    # (https://chat.whatsapp.com/...). Vacío: el bot toma los datos y el equipo comparte el enlace.
+    grupo-whatsapp: ${RENASER_BOT_GRUPO_WHATSAPP:}
   # Gestión de eventos (/api/admin/eventos). Encenderla SOLO cuando el Caddyfile del servidor
   # tenga /api/admin* en el basic_auth: el despliegue automático no copia el Caddyfile.
   gestion-eventos: ${RENASER_GESTION_EVENTOS:false}
@@ -103,6 +107,10 @@ renaser:
     # Origen absoluto donde vive /entrada. En producción, la URL pública del servicio.
     # Vacío en local: el correo sale igual, con el QR pero sin el enlace.
     base-entrada: ${CORREO_BASE_ENTRADA:}
+  hotmart:
+    # Token de verificación del webhook de Hotmart (Herramientas → Webhook → Autenticación), que llega en
+    # la cabecera X-HOTMART-HOTTOK. Vacío = el webhook responde 503 y no procesa nada (specs/009-pagos-hotmart).
+    hottok: ${HOTMART_HOTTOK:}
   ticket:
     # Ed25519 en base64 (PKCS#8 la privada, X.509 la pública). Si faltan y el perfil es dev,
     # se genera un par y se persiste en .keys/dev-ed25519.json para que P3 tenga una clave
@@ -220,6 +228,35 @@ renaser:
         # entrada en caché y salida de imagen. OpenAI no distingue hora pico.
         gpt-image-1-mini:
           pico: { entrada: 2.00, entrada-cache: 0.20, salida: 8.00 }
+
+  # Redes sociales (specs/006): lee de Meta las cuentas de Instagram. Es OTRA app de Meta que la de
+  # WhatsApp (renaser.meta): otra clave y otros permisos. Sin clave arranca igual y la sección lo dice.
+  redes:
+    # fake | meta
+    modo: ${RENASER_REDES_MODO:fake}
+    meta:
+      token: ${RENASER_REDES_META_TOKEN:}
+      graph-version: ${RENASER_REDES_META_GRAPH_VERSION:v26.0}
+      # igId que se abre la primera vez. Vacío: renaser.consulting o la primera que lea la clave.
+      cuenta-por-defecto: ${RENASER_REDES_IG_POR_DEFECTO:}
+    # TikTok (specs/007): la cuenta del centro, conectada con Login Kit desde la consola. Sin la app
+    # completa arranca igual y TikTok sale «No disponible todavía» (FR-013). La clave de cliente, el
+    # secreto y la clave de cifrado SOLO por variable de entorno: nunca en este archivo.
+    tiktok:
+      # apagado | tiktok | fake. Apagado por defecto: producción nunca enseña la cuenta ficticia por
+      # descuido. fake solo lo ponen application-dev.yaml y el perfil de pruebas.
+      modo: ${RENASER_REDES_TIKTOK_MODO:apagado}
+      client-key: ${RENASER_REDES_TIKTOK_CLIENT_KEY:}
+      client-secret: ${RENASER_REDES_TIKTOK_CLIENT_SECRET:}
+      # La misma que en el portal de TikTok: https, sin ? ni #, < 512 caracteres. Se valida al arrancar.
+      redirect-uri: ${RENASER_REDES_TIKTOK_REDIRECT_URI:https://crm.23-21-173-90.sslip.io/api/redes/tiktok/callback}
+      # 32 bytes en base64, generada en la propia instancia (openssl rand -base64 32), sin imprimirla.
+      clave-cifrado: ${RENASER_REDES_TIKTOK_CLAVE_CIFRADO:}
+      # La foto diaria, en la hora de Lima: cada hora de 06:00 a 23:00, solo si falta la de hoy. "-" la apaga.
+      foto-cron: ${RENASER_REDES_TIKTOK_FOTO_CRON:0 0 6-23 * * *}
+      videos-maximos: 40
+      connect-timeout-ms: 3000
+      read-timeout-ms: 10000
 
   agente:
     # fake | http

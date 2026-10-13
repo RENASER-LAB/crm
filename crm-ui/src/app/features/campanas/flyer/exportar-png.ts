@@ -3,8 +3,8 @@
  * `serializarConFuentes` de UHGO (`RenaserUHGO/src/app/(app)/campanas/[campanaId]/flyer/panel.tsx`)
  * con dos cambios que pide la tarea:
  *
- * 1. Antes de nada espera a que el navegador tenga las letras (Instrument Serif normal y cursiva, y
- *    Geist Variable), con un tope de 5 s. Si no las tiene, **no descarga** y lo dice: un PNG con la
+ * 1. Antes de nada espera a que el navegador tenga las letras (Instrument Serif normal y cursiva,
+ *    Geist Variable y la Playfair Display negrita del dorado), con un tope de 5 s. Si no las tiene, **no descarga** y lo dice: un PNG con la
  *    letra del sistema cambia el ancho del titular y ya no es el de la vista previa.
  * 2. Incrusta **todas** las reglas `@font-face` de cada familia que pide el SVG (Fontsource reparte
  *    cada una en varios subconjuntos: latin, latin-ext…), leídas de `document.styleSheets` porque la
@@ -45,11 +45,12 @@ export interface Entorno {
   rasterizar(svg: string, ancho: number, alto: number): Promise<Blob>;
 }
 
-/** Las que carga la consola (T001) y pide la plantilla (T015). */
+/** Las que carga la consola (T001, T058) y piden los diseños de la plantilla (T015, T059). */
 export const FUENTES = [
   "400 16px 'Instrument Serif'",
   "italic 400 16px 'Instrument Serif'",
   "400 16px 'Geist Variable'",
+  "700 16px 'Playfair Display'",
 ];
 export const TOPE_FUENTES_MS = 5000;
 

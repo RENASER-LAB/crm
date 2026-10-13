@@ -22,7 +22,7 @@ from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 MODELO = "captacion-redes-v1"
 # Incluye las formas cortas y los errores de tipeo frecuentes («face», «instagran», «tictoc»).
 RED = re.compile(
-    r"\b(instagr[ae][mn]|intagram|insta|facebook|face|fb|tik\s?to[kc]|tic\s?to[kc])\b", re.IGNORECASE
+    r"\b(instagr[ae][mn]|intagram|insta|ig|facebook|face|fb|tik\s?to[kc]|tic\s?to[kc])\b", re.IGNORECASE
 )
 
 SALUDO = (
@@ -94,7 +94,7 @@ def _red(texto: str) -> str | None:
 
 def _nombre_red(red: str) -> str:
     red = red.lower()
-    if red.startswith(("insta", "intagram")):
+    if red.startswith(("insta", "intagram", "ig")):
         return "Instagram"
     if red.startswith(("face", "fb")):
         return "Facebook"
@@ -198,6 +198,22 @@ def _cierre(nombre: str, datos: list[DatoCaptado], enlace_grupo: str) -> Propues
         datos=datos,
         motivo="captacion_envia_grupo",
     )
+
+
+def dato_acreditable(campo: str, valor: str, texto: str) -> bool:
+    """Lo que captó este flujo se acredita contra el propio mensaje antes de ir al CRM: la red que
+    nombró la persona, o el nombre y la ciudad tal como los escribió (sin terceros ni referencias)."""
+    if campo == "interes":
+        red = _red(texto)
+        return red is not None and valor in (red, _nombre_red(red))
+    if campo in ("nombre", "ciudad"):
+        limpio = valor.strip()
+        return (
+            0 < len(limpio) <= 256
+            and limpio.lower() in texto.lower()
+            and not REFERENTE_AMBIGUO.search(limpio)
+        )
+    return False
 
 
 def atender(turno: dict, enlace_grupo: str) -> Propuesta | None:

@@ -12,6 +12,9 @@ public interface AsistenteRepository
 
     Optional<Asistente> findByTelefonoNormalizadoAndEventoId(String telefono, UUID eventoId);
 
+    /** Para asociar una compra de Hotmart cuando el teléfono del checkout no es el del registro. */
+    List<Asistente> findByEventoIdAndEmailIgnoreCase(UUID eventoId, String email);
+
     /** Una persona puede estar en varios eventos: la supresión y el gate miran todos. */
     List<Asistente> findByTelefonoNormalizado(String telefono);
 

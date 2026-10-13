@@ -1,5 +1,15 @@
-# 7. El flyer de una campaña (specs/003, T046): generar con el redactor falso, ver la versión en uso y
-# el historial, cambiar de formato y descargar el PNG.
+# 7. El flyer de una campaña (specs/003, T046 y T062), en la pantalla de una sola vista (specs/005,
+# T011): generar las cuatro versiones con el redactor falso desde la tira, ver sus miniaturas y la
+# versión abierta en el lienzo, ver el formato arriba y descargar el PNG de la editorial, la dorada y
+# la del retrato.
+#
+# Maestro web abre la ventana a 1024 × 625: por debajo de 1280 × 640 la pantalla se apila (FR-101,
+# decisión del dueño del 12/10) y la página se desplaza. De arriba abajo: la barra (nombre, formato y
+# «Descargar»), el flyer, la columna de la versión (`t-version`, «Poner en uso», avisos), la tira y
+# las herramientas (Diseños, Texto, Foto, Datos y Chat). Por eso cada paso lleva su
+# `scrollUntilVisible`: hacia arriba (UP) lo de la barra y la versión, hacia abajo (DOWN) la tira y
+# las herramientas. La tira se desplaza en horizontal con sus flechas: Maestro web solo desplaza la
+# página.
 #
 # La foto no se sube: Maestro web no puede elegir un fichero (ver README). El flujo comprueba que la
 # zona de subida está; la subida la cubren foto-flyer.spec.ts y la prueba en el navegador de T035/T036.
@@ -39,55 +49,151 @@ tags: [flyer]
     visible: "Campaña «Flyer E2E ${output.sufijo}» creada.*"
     timeout: 15000
 
-# Del listado al flyer: la campaña aún no tiene versiones.
+# Del listado al flyer: la campaña aún no tiene versiones. El lienzo, arriba, lo dice.
 - scrollUntilVisible:
     element: "Flyer"
     direction: DOWN
     centerElement: true
 - tapOn: "Flyer"
 - extendedWaitUntil:
-    visible: "Generar una versión"
+    visible: "Todavía no hay versiones."
     timeout: 15000
-- assertVisible: "Todavía no hay versiones."
+# «Escribir a mano» vive en la pestaña Texto, al final de la página.
+- scrollUntilVisible:
+    element:
+      text: "Texto"
+      childOf:
+        id: "Herramientas del flyer"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: "Texto"
+    childOf:
+      id: "Herramientas del flyer"
 - assertVisible: "\\s*Escribir a mano\\s*"
+- tapOn:
+    text: "Diseños"
+    childOf:
+      id: "Herramientas del flyer"
 
-# Generar con el redactor falso: la primera versión sin hallazgos entra en uso sola (FR-013).
-- tapOn: "\\s*Generar\\s*"
+# Generar desde la tira, encima de las herramientas: antes dice que son cuatro llamadas a la IA
+# (FR-106). Salen cuatro, la primera sin hallazgos entra en uso sola (FR-013, T056, T069) y la primera
+# nueva se abre en el lienzo. El foco se queda en «Generar», así que la tira sigue a la vista.
+- scrollUntilVisible:
+    element: "\\s*Generar 4 nuevas con IA\\s*"
+    direction: UP
+    centerElement: true
+- tapOn: "\\s*Generar 4 nuevas con IA\\s*"
+- assertVisible: "(?s).*El espejo · retrato.*"
+- tapOn: "\\s*Generar las cuatro\\s*"
 - extendedWaitUntil:
-    visible: "\\s*v1 · El espejo\\s*"
+    visible: "\\s*Generar 4 nuevas con IA\\s*"
     timeout: 60000
-- assertVisible: "En uso"
 - assertNotVisible: ".*No se pudo.*"
+- assertNotVisible: ".*mismo titular.*"
+# Las cuatro en la tira, cada una con su diseño y la v1 en uso (T060, FR-103). La v2 y la v1 quedan
+# tapadas a la derecha de la tira, pero Maestro lee el texto igual.
+- assertVisible: "\\s*v4 · El espejo\\s*"
+- assertVisible: "\\s*v3 · El caso\\s*"
+- assertVisible: "\\s*v2 · Lo que recupera\\s*"
+- assertVisible: "\\s*v1 · El espejo\\s*"
+- assertVisible: "dorado"
+- assertVisible: "retrato"
+- assertVisible: "En uso"
+# La v1 abierta: su cabecera va debajo del flyer, encima de la tira.
+- scrollUntilVisible:
+    element:
+      id: "t-version"
+      text: "\\s*v1 · El espejo · editorial\\s*"
+    direction: UP
 - takeScreenshot: 07-version-en-uso
 
-# Cambiar de formato no llama a nadie.
+# El formato es un desplegable nativo arriba (tipo Canva, 12/10): Maestro web no elige opciones de un
+# <select>, así que aquí solo se comprueba que está; el cambio de formato lo prueban los specs de Vitest.
 - scrollUntilVisible:
-    element: "\\s*Cuadrado\\s*"
-    direction: DOWN
-    centerElement: true
-- tapOn: "\\s*Cuadrado\\s*"
-- tapOn: "\\s*Historia\\s*"
-- tapOn: "\\s*Vertical\\s*"
+    element: "\\s*Formato\\s*"
+    direction: UP
+- assertVisible: "\\s*Formato\\s*"
 
 # Descargar: el PNG se compone con las letras dentro y solo se entrega con el 204 del registro.
-- scrollUntilVisible:
-    element: "\\s*Descargar PNG\\s*"
-    direction: DOWN
-    centerElement: true
-- tapOn: "\\s*Descargar PNG\\s*"
+- tapOn: "\\s*Descargar\\s*"
 - extendedWaitUntil:
     notVisible: ".*Descargando.*"
     timeout: 20000
-- assertVisible: "\\s*Descargar PNG\\s*"
+- assertVisible: "\\s*Descargar\\s*"
 - assertNotVisible: ".*No se pudo.*"
 - assertNotVisible: ".*tipografía del flyer no terminó de cargar.*"
 
-# El historial, la zona de la foto y el fondo apagado.
+# La dorada y la del retrato: se abren desde su miniatura de la tira y se descargan con la Playfair
+# dentro (T062). En 1024 px la tira enseña dos miniaturas y media: la flecha de la derecha la lleva
+# al final, con la v2 entera. Al abrirla, el foco va a su título (`t-version`).
 - scrollUntilVisible:
-    element: "Historial"
+    element:
+      id: "Ver las versiones de la derecha"
     direction: DOWN
     centerElement: true
-- assertVisible: "Es la que se ve arriba"
+- tapOn:
+    id: "Ver las versiones de la derecha"
+- waitForAnimationToEnd
+- tapOn: "\\s*v2 · Lo que recupera\\s*"
+- extendedWaitUntil:
+    visible:
+      id: "t-version"
+      text: "\\s*v2 · Lo que recupera · dorado\\s*"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "\\s*Descargar\\s*"
+    direction: UP
+- tapOn: "\\s*Descargar\\s*"
+- extendedWaitUntil:
+    notVisible: ".*Descargando.*"
+    timeout: 20000
+- assertNotVisible: ".*No se pudo.*"
+- assertNotVisible: ".*tipografía del flyer no terminó de cargar.*"
+- takeScreenshot: 07-dorada
+# La v4 quedó a la izquierda: la otra flecha vuelve al principio.
+- scrollUntilVisible:
+    element:
+      id: "Ver las versiones de la izquierda"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "Ver las versiones de la izquierda"
+- waitForAnimationToEnd
+- tapOn: "\\s*v4 · El espejo\\s*"
+- extendedWaitUntil:
+    visible:
+      id: "t-version"
+      text: "\\s*v4 · El espejo · retrato\\s*"
+    timeout: 15000
+# La v4 no está en uso: su cabecera lo dice y ofrece ponerla (FR-104).
+- assertVisible: "No está en uso"
+- scrollUntilVisible:
+    element: "\\s*Poner en uso\\s*"
+    direction: DOWN
+- scrollUntilVisible:
+    element: "\\s*Descargar\\s*"
+    direction: UP
+- tapOn: "\\s*Descargar\\s*"
+- extendedWaitUntil:
+    notVisible: ".*Descargando.*"
+    timeout: 20000
+- assertNotVisible: ".*No se pudo.*"
+- assertNotVisible: ".*tipografía del flyer no terminó de cargar.*"
+- takeScreenshot: 07-retrato
+
+# La pestaña Foto, al final de la página: la zona de la foto y el fondo apagado.
+- scrollUntilVisible:
+    element:
+      text: "Foto"
+      childOf:
+        id: "Herramientas del flyer"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: "Foto"
+    childOf:
+      id: "Herramientas del flyer"
 - scrollUntilVisible:
     element: "Sube la foto de quien da la sesión"
     direction: DOWN

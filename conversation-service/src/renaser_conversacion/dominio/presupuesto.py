@@ -10,10 +10,13 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, nuevo_id
+
+LIMA = ZoneInfo("America/Lima")
 
 logger = logging.getLogger("renaser.presupuesto")
 Recurso = Literal["modelo", "transcripcion"]
@@ -265,6 +268,39 @@ class Presupuestos:
                     (reserva["costo_reservado"], reserva["tokens_reservados"], reserva["presupuesto_id"]),
                 )
             return hecho is not None
+
+    def asegurar_mes(self, limite_costo: Decimal, recurso: Recurso = "modelo") -> int:
+        """Crea el presupuesto del mes en curso (hora de Lima) en cada ámbito que no lo tenga.
+
+        Sin esto el bot deja de llamar al modelo el día 1 sin avisar. No toca un mes ya configurado:
+        repetirlo no reinicia el gasto.
+        """
+        hoy = datetime.now(LIMA)
+        inicio = hoy.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        fin = (inicio + timedelta(days=32)).replace(day=1)
+        creados = 0
+        with self.almacen.conexion() as conn:
+            filas = conn.execute("SELECT DISTINCT ambito FROM cuenta_canal").fetchall()
+        ambitos = [fila["ambito"] for fila in filas]
+        for ambito in ambitos:
+            with self.almacen.conexion() as conn:
+                conn.execute(
+                    "SELECT pg_advisory_xact_lock(hashtextextended(%s,0))", ("presupuesto|" + ambito,)
+                )
+                existe = conn.execute(
+                    """SELECT 1 FROM presupuesto WHERE ambito=%s AND recurso=%s
+                    AND periodo_inicio<=%s AND periodo_fin>%s""",
+                    (ambito, recurso, inicio, inicio),
+                ).fetchone()
+                if existe:
+                    continue
+                conn.execute(
+                    """INSERT INTO presupuesto(id,ambito,recurso,periodo_inicio,periodo_fin,moneda,
+                    limite_costo,configurado_por) VALUES(%s,%s,%s,%s,%s,'USD',%s,'worker:mensual')""",
+                    (nuevo_id(), ambito, recurso, inicio, fin, limite_costo),
+                )
+                creados += 1
+        return creados
 
     def vencer_reservas(self, limite: int = 100) -> int:
         """Una reserva abandonada por un worker caído se imputa completa: pudo haberse cobrado."""

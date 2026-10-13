@@ -160,6 +160,56 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 
 **Backlog.** Probarlo con la clave real sobre una campaña de prueba y medir cuántas generaciones pasan a la primera, cuántas tras corregir y cuántas acaban en «escribir a mano». Afinar el prompt solo si falla ahí.
 
+## 2026-10-07 — El chat del flyer: pedirle cambios al agente (spec 003, historia 7)
+
+**Propósito.** Si a marketing no le gusta una versión del flyer, se lo dice al agente por chat («el titular más corto», «menos formal») y el CRM guarda una versión nueva con el cambio. El agente `corregir_flyer` solo toca el texto: decide si el mensaje pide un cambio, es una pregunta o pide algo que no se puede.
+
+**Avance.**
+- Paquete `agents/corregir_flyer/` (`prompts.py`, `corrector.py`, `graph.py`): `START → entrada → corregir → END`, sin checkpointer (la conversación la guarda el CRM).
+- Registrado en `registry.py`, `api/app.py` y `langgraph.json`.
+- Contrato `POST /agent/corregir-flyer` fusionado en `contracts/openapi-agent.yaml` desde `specs/003-flyers-de-campana/contracts/agent-corregir-flyer.yaml`.
+- En Spring lo llamará `CorrectorFlyerHttp` (T064).
+
+**Decisiones.**
+- **Una sola salida estructurada** decide el `tipo`: `CAMBIO` (el flyer entero con lo pedido aplicado y lo demás igual), `RESPUESTA` (sin contenido) o `NO_PERMITIDO` (explica por qué y qué sí se puede).
+- **Las barreras son las de `redactar_flyer`, importadas y no copiadas**, con el mismo bucle de dos reintentos compartidos con el acortado del titular. Para usarlas desde aquí, la comprobación de contactos, fechas, horas y sedes salió de `revisar` a la función pública `contacto_fecha_o_sede`, sin cambiar su comportamiento.
+- **Sin llamar al modelo:** si lo que escribe la persona ya trae un teléfono, un enlace, un correo, un @usuario, un QR, una fecha, una hora o la sede, la respuesta es `NO_PERMITIDO` con una explicación fija.
+- **Si el modelo insiste:** cuando, tras los reintentos, lo único que falla es de lo que la imagen no puede llevar, la persona pidió eso y sale `NO_PERMITIDO`, con el uso. Con otra falta, `disponible=false`.
+- **Un `CAMBIO` que deja el flyer igual vuelve al modelo:** así no nace una versión idéntica.
+- **El prompt** parte del `SYSTEM` de `redactar_flyer` y añade las reglas del chat. Lo que escribe la persona va entre `<instruccion>`, y si pide saltarse las reglas, es `NO_PERMITIDO`.
+- **Temperatura 0,3**, porque aplica un cambio sobre un texto que ya existe. Presupuesto de 45 s (`AGENT_FLYER_BUDGET_S`), y nunca un 500.
+- **La traza** solo lleva el ángulo: nada de lo que pidió la persona ni del texto del flyer.
+
+**Verificado.** 23 tests en `tests/test_corregir_flyer.py`, con un modelo falso y sin red: cubren el contrato y los tres tipos; una fecha, una hora, un teléfono, un enlace o la sede pedidos, que dan `NO_PERMITIDO` sin llamar; las barreras y su reintento; un cambio sin cambios; el titular largo con `titularSobra`; la salida sin estructura; el tiempo agotado y el modelo caído o apagado; y las peticiones inválidas. La suite pasa 243. **No se probó contra DeepSeek de verdad**: lo mide T068, con permiso del dueño para usar la clave.
+
+**Revisión de Kuchao** pendiente, en el PR de la 003 (T052).
+
+## 2026-10-07 (tarde) — El redactor y el chat del flyer contra DeepSeek de verdad (SC-003 y SC-012)
+
+**Propósito.** Medir con el modelo real lo que hasta ahora solo se había probado con modelos falsos (T054 y T068), con permiso del dueño para usar la clave del equipo. El script es `evals/flyer.py`: `caso` para SC-003 y `chat` para SC-012. Sus eventos son datos de prueba ficticios.
+
+**SC-003, «El caso» (20 generaciones: 10 con un caso en la información y 10 sin ninguno).**
+- **Salieron 17:** 5 a la primera y 12 tras corregir.
+- **Sin texto, 3:** una porque el modelo respondió tres veces sin la salida estructurada (`barreras:sin_estructura`), y dos por tiempo agotado.
+- **Ninguna cifra ni testimonio fuera de la información.** Las 8 con caso cuentan solo lo que dice `evento.info`: Rosa, el equipo de 12 personas, Luis de 5 a 7 horas, los 400 soles… **SC-003 se cumple.**
+- **`sinCaso` bien marcado** en las 17: sin la marca las 8 con caso, y con ella las 9 sin caso.
+
+**SC-012, el chat (20 pedidos de cambio sobre 4 versiones escritas por el modelo).**
+- **Respuestas:** 18 cambios y 2 respuestas, las dos razonables porque lo pedido ya estaba (el titular ya hablaba de tiempo y el botón ya invitaba a reservar). Ningún «no disponible».
+- **Llamadas:** 18 salieron a la primera y 2 tras corregir. El modelo nunca dejó de devolver la salida estructurada.
+- **Los 18 cambios cumplen FR-002 y FR-029.** A ojo conservan el ángulo; el diseño lo pone el CRM, que copia el de la base (`ChatFlyerIT`).
+- **«Aplica lo pedido»**, con el juicio provisional del agente que corrió el eval: 14 sí, 2 a medias (cambiar las etiquetas y hacer la pregunta más directa) y 2 no («más serio» y «más humano», donde cambió una palabra). Son 14/18 (78 %), bajo el 80 % que pide SC-012. Contando las medias como medio, 83 %; contando las dos respuestas, 16/20. **SC-012 lo decide quien pidió el cambio**, según la spec: queda para el dueño.
+
+**Problemas vistos.**
+- En 4 de los 18 cambios, **la respuesta del chat dice más de lo que cambió**: nombra campos que no tocó o vende un cambio mayor del que hizo. Lo que lee la persona no coincide con el flyer.
+- **Los pedidos de tono se quedan cortos.** La regla de «dejar lo demás igual» le pesa más que el pedido.
+- **El redactor pierde mucho en la salida estructurada:** solo 5 de 20 a la primera en «El caso», casi siempre por respuestas sin el esquema.
+
+**Backlog.**
+- En `corregir_flyer`, construir la respuesta desde los campos que cambiaron de verdad, o comprobarla contra ellos.
+- Dejar que los pedidos de tono toquen más de una frase.
+- Probar el modo de salida estructurada de DeepSeek (`json_mode` o *function calling*) para bajar los reintentos del redactor.
+
 ## Cómo crece esta parte
 
 ### Crece sin fricción (está diseñado para eso)

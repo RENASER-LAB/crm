@@ -86,7 +86,6 @@ describe('MenuMovil (specs/004, T014)', () => {
     expect(proximos.map((b) => b.textContent?.trim())).toEqual([
       'Llamadas',
       'Tickets',
-      'Redes sociales',
       'Gestión de equipo',
       'Base de conocimiento',
     ]);

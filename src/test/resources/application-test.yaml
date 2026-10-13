@@ -21,6 +21,9 @@ spring:
     clean-disabled: false
 
 renaser:
+  # El webhook de Hotmart encendido en las pruebas (specs/009-pagos-hotmart).
+  hotmart:
+    hottok: hottok-de-prueba
   gestion-eventos: true
   campanas:
     almacen: disco
@@ -46,6 +49,11 @@ renaser:
   inscripcion-chat:
     # Los tests llaman a RecordatorioInscripcion.ejecutar() cuando les toca.
     recordatorio-cron: "-"
+  redes:
+    # TikTok (specs/007): el falso, y la foto diaria apagada; los tests la toman cuando les toca.
+    tiktok:
+      modo: fake
+      foto-cron: "-"
 
 logging:
   level:

@@ -6,6 +6,7 @@ import com.renaser.crm.renaser_crm.campanas.aplicacion.DatoInvalidoException;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ContenidoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FondoNoDisponibleException;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FaltanDatosException;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.MaquetacionCambiada;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorNoDisponibleException;
 import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
 import com.renaser.crm.renaser_crm.campanas.montaje.GuionNoDisponibleException;
@@ -69,6 +70,18 @@ public class ManejadorCampanas {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
         problema.setProperty("fallas", e.fallas());
         return problema;
+    }
+
+    /**
+     * 409 de la maquetación (specs/005, R4): otra persona guardó desde que se abrió. Lleva la vigente
+     * en {@code actual}, para que la consola ofrezca «Cargar la suya» o «Quedarme con la mía».
+     */
+    @ExceptionHandler(MaquetacionCambiada.class)
+    public ResponseEntity<ProblemDetail> maquetacionCambiada(MaquetacionCambiada e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problema.setTitle("La maquetación cambió");
+        problema.setProperty("actual", e.actual());
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problema);
     }
 
     /** 503 del fondo: el servicio de imágenes está apagado o no respondió ({@code NoDisponible}, FR-022). */

@@ -21,6 +21,7 @@ import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
 import com.renaser.crm.renaser_crm.shared.dto.TipoMensaje;
 import com.renaser.crm.renaser_crm.shared.events.AsistentePidioReenvioQr;
 import com.renaser.crm.renaser_crm.shared.events.MensajeEntranteRecibido;
+import com.renaser.crm.renaser_crm.shared.ports.CaptacionRedesSink;
 import com.renaser.crm.renaser_crm.shared.ports.EventoInfoSource;
 import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat;
 import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink;
@@ -117,6 +118,9 @@ public class MenuDelBot {
     private final RutasDeCampana rutas;
     /** {@code renaser.campanas.bot}: sin él, ni se busca el origen ni existen las rutas de campaña. */
     private final boolean campanas;
+    /** Quien llega desde Facebook, Instagram o TikTok. Null (bot armado a mano): no existe. */
+    private final CaptacionRedes captacion;
+    private final CaptacionRedesSink captados;
 
     /** Sin recorrido (lo de antes de V13): no anota flujos ni rachas. */
     public MenuDelBot(ObjectProvider<RespuestasBotSource> respuestas,
@@ -153,6 +157,27 @@ public class MenuDelBot {
                 reloj, baseEntrada, interesados, recorrido, OrigenDelContacto.NINGUNO, RutasDeCampana.NINGUNA, false);
     }
 
+    /** Sin captación desde redes: el bot de antes de que existiera. */
+    public MenuDelBot(ObjectProvider<RespuestasBotSource> respuestas,
+                      MessagingContextSource contextos,
+                      ProximosEventosSource proximos,
+                      EventoInfoSource infoEventos,
+                      InscripcionPorChat inscripcion,
+                      MensajeriaSaliente mensajeria,
+                      HistorialSaliente historial,
+                      ApplicationEventPublisher eventos,
+                      AgenteProperties propiedades,
+                      Clock reloj,
+                      String baseEntrada,
+                      InteresadosSink interesados,
+                      RecorridoBot recorrido,
+                      OrigenDelContacto origenes,
+                      RutasDeCampana rutas,
+                      boolean campanas) {
+        this(respuestas, contextos, proximos, infoEventos, inscripcion, mensajeria, historial, eventos, propiedades,
+                reloj, baseEntrada, interesados, recorrido, origenes, rutas, campanas, null, CaptacionRedesSink.NINGUNO);
+    }
+
     @Autowired
     public MenuDelBot(ObjectProvider<RespuestasBotSource> respuestas,
                       MessagingContextSource contextos,
@@ -169,7 +194,9 @@ public class MenuDelBot {
                       RecorridoBot recorrido,
                       OrigenDelContacto origenes,
                       RutasDeCampana rutas,
-                      @Value("${renaser.campanas.bot:false}") boolean campanas) {
+                      @Value("${renaser.campanas.bot:false}") boolean campanas,
+                      CaptacionRedes captacion,
+                      CaptacionRedesSink captados) {
         this.respuestas = respuestas;
         this.contextos = contextos;
         this.proximos = proximos;
@@ -186,6 +213,8 @@ public class MenuDelBot {
         this.origenes = origenes == null ? OrigenDelContacto.NINGUNO : origenes;
         this.rutas = rutas == null ? RutasDeCampana.NINGUNA : rutas;
         this.campanas = campanas;
+        this.captacion = captacion;
+        this.captados = captados == null ? CaptacionRedesSink.NINGUNO : captados;
     }
 
     /** @return {@code true} si contestó; entonces nadie más debe responder a este mensaje. */
@@ -211,6 +240,9 @@ public class MenuDelBot {
             // Alguien que todavía no es asistente nos escribió: es un interesado, aún sin evento.
             interesados.registrar(persona.telefono(), null, InteresadosSink.ORIGEN_CONSULTA,
                     InteresadosSink.Temperatura.FRIO);
+        }
+        if (atenderCaptacion(persona, mensaje.texto())) {
+            return true;
         }
         if (TextoBot.esSaludo(mensaje.texto())) {
             if (campanas && saludarPorOrigen(persona)) {
@@ -268,6 +300,49 @@ public class MenuDelBot {
         }
         log.info("bot.opcion paso={} from={}", opcion.get().paso(), Telefono.enmascarar(persona.telefono()));
         ejecutar(persona, opcion.get());
+        return true;
+    }
+
+    // ------------------------------------------------------------------ captación desde redes
+
+    /**
+     * Quien llega desde una publicación de Facebook, Instagram o TikTok ({@link CaptacionRedes}):
+     * saludo, nombre, ciudad y el enlace al grupo. Solo quien todavía no es asistente empieza el
+     * recorrido; el paso sale del último mensaje que le mandamos.
+     *
+     * @return {@code true} si el mensaje era del recorrido y ya se contestó
+     */
+    private boolean atenderCaptacion(Persona persona, String texto) {
+        if (captacion == null) {
+            return false;
+        }
+        String anterior = leer(() -> historial.ultimo(persona.telefono())
+                .map(HistorialSaliente.SalienteReciente::texto).orElse(""), "");
+        Optional<CaptacionRedes.Respuesta> respuesta = captacion.atender(texto, anterior, persona.desconocida());
+        if (respuesta.isEmpty()) {
+            return false;
+        }
+        CaptacionRedes.Respuesta r = respuesta.get();
+        String telefono = persona.telefono();
+        if (r.alEquipo()) {
+            log.info("bot.captacion.handoff from={}", Telefono.enmascarar(telefono));
+            texto(persona, propiedades.textoFallback());
+            return true;
+        }
+        if (r.red() != null) {
+            captados.red(telefono, r.red());
+            interesados.registrar(telefono, null, InteresadosSink.ORIGEN_REDES, InteresadosSink.Temperatura.TIBIO);
+        }
+        if (r.nombre() != null) {
+            interesados.registrar(telefono, null, InteresadosSink.ORIGEN_REDES, InteresadosSink.Temperatura.TIBIO,
+                    r.nombre());
+        }
+        if (r.ciudad() != null) {
+            captados.ciudad(telefono, r.ciudad());
+        }
+        log.info("bot.captacion red={} nombre={} ciudad={} from={}", r.red(), r.nombre() != null,
+                r.ciudad() != null, Telefono.enmascarar(telefono));
+        texto(persona, r.texto());
         return true;
     }
 

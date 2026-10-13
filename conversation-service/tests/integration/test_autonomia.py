@@ -102,8 +102,8 @@ async def test_fallo_modelo_deriva_sin_inventar(almacen, cuenta, faq):
     almacen.ingresar([entrada()])
     assert await Turnos(almacen, Coordinador(almacen.settings, MotorCaido())).una_vez()
     with almacen.conexion() as conn:
-        assert conn.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "PENDIENTE_HUMANO"
-        assert (
-            "confirmar"
-            in conn.execute("SELECT texto FROM mensaje WHERE direccion='SALIENTE'").fetchone()["texto"]
-        )
+        # Sin inventar y sin callarse: dice que no tiene el dato y ofrece el menú (y «Una persona»).
+        assert conn.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "AUTOMATICA"
+        saliente = conn.execute("SELECT texto, contenido FROM mensaje WHERE direccion='SALIENTE'").fetchone()
+        assert "no lo tengo confirmado" in saliente["texto"]
+        assert [b["id"] for b in saliente["contenido"]["buttons"]][-1] == "menu:persona"

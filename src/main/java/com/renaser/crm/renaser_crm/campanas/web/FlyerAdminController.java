@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.campanas.web;
 
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.AjustesFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ChatFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ConsultaFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.CorreccionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescargasFlyer;
@@ -8,9 +9,12 @@ import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.DescarteHallazgoFly
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FondoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FotoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneracionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.MaquetacionesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.VersionesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MaquetacionFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -32,6 +36,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.multipart.MultipartFile;
+import tools.jackson.databind.JsonNode;
 
 /**
  * El flyer de una campaña ({@code contracts/flyers-api.yaml}, specs/003). Detrás de la clave del
@@ -43,8 +48,13 @@ import org.springframework.web.multipart.MultipartFile;
 @ConditionalOnProperty(name = "renaser.gestion-eventos", havingValue = "true")
 public class FlyerAdminController {
 
-    /** {@code idPeticion}: uno nuevo por clic; repetirlo devuelve la misma versión. */
-    public record Generar(UUID idPeticion, VersionFlyer.Angulo angulo) {
+    /** {@code idPeticion}: uno nuevo por clic; repetirlo devuelve las mismas versiones (R15). */
+    public record Generar(UUID idPeticion) {
+    }
+
+    /** Lo que dejó una petición de generar: las versiones, las que fallaron y el aviso de FR-009. */
+    public record GeneracionVista(List<ConsultaFlyer.VersionVista> versiones, List<GeneracionFlyer.Fallida> fallidas,
+                                  boolean titularRepetido) {
     }
 
     /** {@code actor}: el nombre de Ajustes; sin él, se firma «consola». */
@@ -62,6 +72,10 @@ public class FlyerAdminController {
     public record Ponente(String nombre) {
     }
 
+    /** Los datos del diseño dorado; {@code null} quita cada uno (FR-039). */
+    public record Detalles(String rolPonente, Integer cupos, Flyer.Modalidad modalidad) {
+    }
+
     /** {@code idPeticion}: uno por clic en «Descargar»; repetirlo no registra otra descarga. */
     public record Descarga(UUID idPeticion, UUID versionId, DescargasFlyer.Formato formato) {
     }
@@ -72,15 +86,43 @@ public class FlyerAdminController {
     public record PedirFondo(UUID idPeticion, String escena) {
     }
 
+    /** La imagen que usa el flyer (specs/005, FR-130). {@code actor}: el nombre de Ajustes; sin él, «consola». */
+    public record ElegirImagen(Flyer.Imagen imagen, String actor) {
+    }
+
     /**
      * Una versión a mano. {@code contenido} llega sin comprobar, como un borrador: los límites los
      * comprueba el servidor y responde 422 con cada campo que falla.
      */
     public record Manual(UUID idPeticion, UUID versionBaseId, VersionFlyer.Angulo angulo,
-                         RedactorFlyer.Borrador contenido, String fotoIdeal) {
+                         RedactorFlyer.Borrador contenido, String fotoIdeal, String actor) {
     }
 
     public record Valorar(VersionFlyer.Veredicto veredicto, String motivo) {
+    }
+
+    /** El mismo texto en otro diseño (specs/005, FR-108). {@code actor}: el nombre de Ajustes; sin él, «consola». */
+    public record OtroDiseno(UUID idPeticion, VersionFlyer.Diseno diseno, String actor) {
+    }
+
+    /**
+     * La maquetación de un formato (specs/005, R4): solo lo cambiado respecto del diseño.
+     * {@code revision}: la que vio la consola, 0 si aún no hay fila. {@code bloques} {@code {}} y
+     * {@code fondo} nulo la restablecen. {@code actor}: el nombre de Ajustes; sin él, «consola».
+     */
+    public record GuardarMaquetacion(UUID idPeticion, Integer revision, JsonNode bloques, String fondo, String actor) {
+    }
+
+    /**
+     * Un mensaje del chat sobre la versión que se ve (T065). {@code idPeticion}: uno por envío;
+     * repetirlo devuelve lo guardado. {@code actor}: el nombre de Ajustes; sin él, «consola».
+     */
+    public record Chat(UUID idPeticion, UUID versionId, String mensaje, String actor) {
+    }
+
+    /** El mensaje y la respuesta, la versión que creó el cambio (o {@code null}) y si quedó en uso. */
+    public record ChatVista(List<ConsultaFlyer.MensajeVista> mensajes, ConsultaFlyer.VersionVista version,
+                            boolean enUso) {
     }
 
     private final ConsultaFlyer consulta;
@@ -92,10 +134,13 @@ public class FlyerAdminController {
     private final VersionesFlyer versiones;
     private final CorreccionFlyer correccion;
     private final FondoFlyer fondos;
+    private final ChatFlyer chat;
+    private final MaquetacionesFlyer maquetaciones;
 
     public FlyerAdminController(ConsultaFlyer consulta, GeneracionFlyer generacion, DescarteHallazgoFlyer descarte,
                                 FotoFlyer fotos, AjustesFlyer ajustes, DescargasFlyer descargas,
-                                VersionesFlyer versiones, CorreccionFlyer correccion, FondoFlyer fondos) {
+                                VersionesFlyer versiones, CorreccionFlyer correccion, FondoFlyer fondos,
+                                ChatFlyer chat, MaquetacionesFlyer maquetaciones) {
         this.consulta = consulta;
         this.generacion = generacion;
         this.descarte = descarte;
@@ -105,6 +150,8 @@ public class FlyerAdminController {
         this.versiones = versiones;
         this.correccion = correccion;
         this.fondos = fondos;
+        this.chat = chat;
+        this.maquetaciones = maquetaciones;
     }
 
     /** Todo lo que la pantalla del flyer necesita para componer y avisar. 404 si la campaña no existe. */
@@ -114,14 +161,17 @@ public class FlyerAdminController {
     }
 
     /**
-     * Generar una versión con IA: 201 la nueva, 200 si la petición se repitió; 409 si la campaña está
-     * archivada, 422 con lo que falta y 503 con el motivo si la IA no escribió.
+     * Generar cuatro versiones con IA, cada una con su ángulo y su diseño (T056, T069, R15, R20): 201 si salió
+     * alguna nueva, 200 si la petición se repitió; 409 si la campaña está archivada o ya se está
+     * generando, 422 con lo que falta y 503 con el motivo si no salió ninguna.
      */
-    @PostMapping("/versiones")
-    public ResponseEntity<ConsultaFlyer.VersionVista> generar(@PathVariable UUID campanaId, @RequestBody Generar peticion) {
-        GeneracionFlyer.Generada g = generacion.generar(campanaId, peticion.angulo(), peticion.idPeticion());
-        return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
-                .body(consulta.version(campanaId, g.version().getId()));
+    @PostMapping("/generaciones")
+    public ResponseEntity<GeneracionVista> generar(@PathVariable UUID campanaId, @RequestBody Generar peticion) {
+        GeneracionFlyer.Generacion g = generacion.generar(campanaId, peticion.idPeticion());
+        GeneracionVista vista = new GeneracionVista(
+                g.versiones().stream().map(v -> consulta.version(campanaId, v.getId())).toList(),
+                g.fallidas(), g.titularRepetido());
+        return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK).body(vista);
     }
 
     /**
@@ -131,9 +181,58 @@ public class FlyerAdminController {
     @PostMapping("/versiones/manual")
     public ResponseEntity<ConsultaFlyer.VersionVista> manual(@PathVariable UUID campanaId, @RequestBody Manual peticion) {
         GeneracionFlyer.Generada g = correccion.crear(campanaId, peticion.idPeticion(), peticion.versionBaseId(),
-                peticion.angulo(), peticion.contenido(), peticion.fotoIdeal());
+                peticion.angulo(), peticion.contenido(), peticion.fotoIdeal(), peticion.actor());
         return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(consulta.version(campanaId, g.version().getId()));
+    }
+
+    /**
+     * El mismo texto en otro diseño (specs/005, FR-108, R7): 201 la nueva, 200 si la petición se repitió;
+     * 422 si el diseño es el de la base; 409 si la campaña está archivada; 404 si la versión no es suya.
+     */
+    @PostMapping("/versiones/{versionId}/diseno")
+    public ResponseEntity<ConsultaFlyer.VersionVista> otroDiseno(@PathVariable UUID campanaId, @PathVariable UUID versionId,
+                                                               @RequestBody OtroDiseno peticion) {
+        GeneracionFlyer.Generada g = correccion.otroDiseno(campanaId, versionId, peticion.idPeticion(), peticion.diseno(),
+                peticion.actor());
+        return ResponseEntity.status(g.nueva() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(consulta.version(campanaId, g.version().getId()));
+    }
+
+    /**
+     * Guardar la maquetación de una versión en un formato (specs/005, FR-110 a FR-115, FR-124, FR-126, R4),
+     * sobre la misma versión: 200 con la que queda, también si la petición se repitió o no cambió nada;
+     * 409 {@code application/problem+json} con {@code actual} si otra persona guardó desde que se abrió,
+     * y 409 sin ella si la campaña está archivada; 404 si la versión no es suya; 422 con {@code fallas}.
+     */
+    @PutMapping("/versiones/{versionId}/maquetaciones/{formato}")
+    public ConsultaFlyer.MaquetacionVista guardarMaquetacion(@PathVariable UUID campanaId, @PathVariable UUID versionId,
+                                                            @PathVariable MaquetacionFlyer.Formato formato,
+                                                            @RequestBody GuardarMaquetacion peticion) {
+        return maquetaciones.guardar(campanaId, versionId, formato, peticion.idPeticion(), peticion.revision(),
+                peticion.bloques(), peticion.fondo(), peticion.actor());
+    }
+
+    /** La conversación del chat con el agente, la más antigua primero (FR-042). 404 si la campaña no existe. */
+    @GetMapping("/chat")
+    public List<ConsultaFlyer.MensajeVista> conversacion(@PathVariable UUID campanaId) {
+        return consulta.mensajes(campanaId, chat.conversacion(campanaId));
+    }
+
+    /**
+     * Pedir un cambio de texto al agente sobre la versión que se ve (FR-040, FR-041): 201 con el
+     * mensaje, la respuesta y la versión nueva si hubo cambio; 200 si la petición se repitió; 404 si
+     * la versión no es de la campaña; 409 si está archivada; 422 con un mensaje vacío o largo; 503 si
+     * el agente no respondió, sin guardar nada.
+     */
+    @PostMapping("/chat")
+    public ResponseEntity<ChatVista> chatear(@PathVariable UUID campanaId, @RequestBody Chat peticion) {
+        ChatFlyer.Pareja p = chat.enviar(campanaId, peticion.idPeticion(), peticion.versionId(), peticion.mensaje(),
+                peticion.actor());
+        List<MensajeFlyer> pareja = p.agente() == null ? List.of(p.persona()) : List.of(p.persona(), p.agente());
+        ChatVista vista = new ChatVista(consulta.mensajes(campanaId, pareja),
+                p.version() == null ? null : consulta.version(campanaId, p.version().getId()), p.enUso());
+        return ResponseEntity.status(p.nueva() ? HttpStatus.CREATED : HttpStatus.OK).body(vista);
     }
 
     @GetMapping("/versiones/{versionId}")
@@ -239,6 +338,16 @@ public class FlyerAdminController {
     }
 
     /**
+     * Elegir la imagen que usa el flyer, la foto subida o la imagen con IA (specs/005, FR-130): 200 con el
+     * flyer; 422 si falta o la elegida no existe; 409 si la campaña está archivada.
+     */
+    @PutMapping("/imagen")
+    public ConsultaFlyer.FlyerVista elegirImagen(@PathVariable UUID campanaId, @RequestBody ElegirImagen peticion) {
+        ajustes.elegirImagen(campanaId, peticion.imagen(), peticion.actor());
+        return consulta.de(campanaId);
+    }
+
+    /**
      * Limitar los días que anuncia el flyer. Las versiones se vuelven a revisar contra los días
      * nuevos. 422 si la lista está vacía o algún día no es de la campaña; 409 si está archivada.
      */
@@ -252,6 +361,13 @@ public class FlyerAdminController {
     @PutMapping("/ponente")
     public ConsultaFlyer.FlyerVista cambiarPonente(@PathVariable UUID campanaId, @RequestBody Ponente peticion) {
         ajustes.cambiarPonente(campanaId, peticion.nombre());
+        return consulta.de(campanaId);
+    }
+
+    /** Rol, cupos y modalidad (T057): 200 con el flyer; 422 si el rol lleva contacto o los cupos son menos de 1. */
+    @PutMapping("/detalles")
+    public ConsultaFlyer.FlyerVista cambiarDetalles(@PathVariable UUID campanaId, @RequestBody Detalles peticion) {
+        ajustes.cambiarDetalles(campanaId, peticion.rolPonente(), peticion.cupos(), peticion.modalidad());
         return consulta.de(campanaId);
     }
 
