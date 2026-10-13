@@ -1,5 +1,5 @@
 -- Observaciones, publicaciones y proyecciones del servicio de conversación (US4: T031, T033, T036).
--- Solo aditiva y apagada por defecto, como V24: sin credenciales de integración nadie llega aquí.
+-- Solo aditiva y apagada por defecto, como V26: sin credenciales de integración nadie llega aquí.
 -- Corre también sobre H2 en los tests (sin sintaxis exclusiva de PostgreSQL). JSON como texto.
 
 -- Dato de contacto que el CRM resuelve por teléfono y campo. No sustituye la ficha (asistente,

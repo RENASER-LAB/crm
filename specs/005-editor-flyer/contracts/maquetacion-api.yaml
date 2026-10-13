@@ -1,0 +1,171 @@
+openapi: 3.0.3
+info:
+  title: RENASER CRM · Editor del flyer (specs/005-editor-flyer)
+  version: 0.5.0
+  description: >-
+    Lo que la 005 añade a la API del flyer de la 003. Todo es aditivo: dos rutas nuevas, un campo
+    opcional (actor) en /versiones/manual, y dos campos nuevos en VersionFlyer y VersionResumen. Se
+    fusiona en contracts/openapi-crm.yaml en la misma tarea que crea cada ruta (Constitución,
+    restricciones del stack). Los esquemas Formato, Diseno, VersionFlyer y VersionResumen son los de
+    openapi-crm.yaml.
+paths:
+  /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/maquetaciones/{formato}:
+    parameters:
+      - { name: campanaId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: formato, in: path, required: true, schema: { $ref: '#/components/schemas/Formato' } }
+    put:
+      summary: Guardar la maquetación de una versión en un formato (FR-110 a FR-115, FR-124, FR-126)
+      description: >-
+        Guarda solo lo cambiado respecto del diseño (research R1), sobre la misma versión: no crea
+        versión ni llama a la IA. revision es la que la consola vio (0 si aún no hay fila). Si no
+        coincide con la actual, responde 409 con la vigente y no guarda. Si llega el mismo idPeticion,
+        o la misma huella que ya hay, responde 200 sin subir la revisión ni dejar otro rastro.
+        Restablecer el formato es enviar bloques {} y fondo null. Cada guardado que cambia algo deja
+        FLYER_MAQUETACION en la auditoría, con los bloques cambiados.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, revision, bloques]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                revision: { type: integer, minimum: 0 }
+                bloques: { $ref: '#/components/schemas/BloquesMaquetacion' }
+                fondo: { $ref: '#/components/schemas/Color', nullable: true }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; vacío → «consola»' }
+      responses:
+        '200': { description: Guardada (o petición repetida, o sin cambios), content: { application/json: { schema: { $ref: '#/components/schemas/Maquetacion' } } } }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409':
+          description: Campaña archivada (FR-127), o la revisión no es la actual
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/MaquetacionCambiada' }
+        '422': { description: 'Bloque desconocido, campo fuera de rango, color mal escrito o JSON de más de 16 KB (la propiedad fallas dice cuál)' }
+
+  /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/diseno:
+    parameters:
+      - { name: campanaId, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: El mismo texto en otro diseño (FR-108, FR-128)
+      description: >-
+        Crea una versión nueva con el contenido, la dirección de foto y el ángulo de la base, en el
+        diseño pedido, con origen PERSONA y la base como versionBaseId. No llama a la IA. Pasa la
+        misma revisión que una corrección a mano y, si la base estaba en uso y la nueva sale sin
+        hallazgos, pasa a estar en uso. No lleva maquetación: usa la de su diseño (FR-118). Deja
+        FLYER_DISENO en la auditoría.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, diseno]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                diseno: { $ref: '#/components/schemas/Diseno' }
+                actor: { type: string, nullable: true, maxLength: 60 }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: Campaña archivada }
+        '422': { description: El diseño es el mismo que el de la base }
+
+  /api/admin/campanas/{campanaId}/flyer/imagen:
+    parameters:
+      - { name: campanaId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      summary: Elegir la imagen que usa el flyer, la foto subida o la imagen con IA (FR-130)
+      description: >-
+        Añadido el 12/10 (T043). Las dos se conservan y se puede cambiar cuando se quiera. Audita
+        FLYER_IMAGEN. El contrato completo está en contracts/openapi-crm.yaml.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imagen]
+              properties:
+                imagen: { type: string, enum: [FOTO, FONDO] }
+                actor: { type: string, nullable: true, maxLength: 60 }
+      responses:
+        '200': { description: La vista del flyer, con la imagen efectiva }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: Se elige FOTO sin foto o FONDO sin imagen con IA }
+
+  /api/admin/campanas/{campanaId}/flyer/versiones/manual:
+    post:
+      summary: '(Cambio aditivo) acepta actor, como el chat'
+      description: >-
+        Solo se añade la propiedad opcional actor al cuerpo de la 003 (máximo 60 caracteres; vacío →
+        «consola»), para que FLYER_CORREGIDO diga quién corrigió, también desde el lienzo (FR-120).
+
+components:
+  schemas:
+    Formato: { type: string, enum: [VERTICAL, CUADRADO, HISTORIA] }
+    Diseno: { type: string, enum: [EDITORIAL, DORADO, CLARO, RETRATO] }
+    Color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+    Letra: { type: string, enum: [GEIST, INSTRUMENT_SERIF, PLAYFAIR], description: 'Las que ya carga la consola (research R10); PLAYFAIR solo en negrita' }
+    AjusteBloque:
+      type: object
+      additionalProperties: false
+      description: Solo lo cambiado; lo que falta sale del diseño (research R1).
+      properties:
+        x: { type: number, minimum: -2160, maximum: 3840, description: 'Esquina superior izquierda, en px del lienzo del formato' }
+        y: { type: number, minimum: -2160, maximum: 3840 }
+        escala: { type: number, minimum: 0.2, maximum: 5, description: 'Igual en los dos ejes; también es el tamaño de letra. No en foto' }
+        ancho: { type: number, minimum: 40, maximum: 3840, description: Solo en foto }
+        alto: { type: number, minimum: 40, maximum: 3840, description: Solo en foto }
+        colores: { type: array, minItems: 1, maxItems: 4, items: { $ref: '#/components/schemas/Color' } }
+        letra: { $ref: '#/components/schemas/Letra' }
+    BloquesMaquetacion:
+      type: object
+      additionalProperties: false
+      description: Una clave por bloque cambiado; las claves son las mismas en los cuatro diseños.
+      properties:
+        antetitulo: { $ref: '#/components/schemas/AjusteBloque' }
+        titular: { $ref: '#/components/schemas/AjusteBloque' }
+        bajada: { $ref: '#/components/schemas/AjusteBloque' }
+        pregunta: { $ref: '#/components/schemas/AjusteBloque' }
+        etiquetas: { $ref: '#/components/schemas/AjusteBloque' }
+        puntos: { $ref: '#/components/schemas/AjusteBloque' }
+        boton: { $ref: '#/components/schemas/AjusteBloque' }
+        pie: { $ref: '#/components/schemas/AjusteBloque' }
+        nota: { $ref: '#/components/schemas/AjusteBloque' }
+        datos: { $ref: '#/components/schemas/AjusteBloque' }
+        marca: { $ref: '#/components/schemas/AjusteBloque' }
+        ponente: { $ref: '#/components/schemas/AjusteBloque' }
+        programa: { $ref: '#/components/schemas/AjusteBloque' }
+        tarjeta: { $ref: '#/components/schemas/AjusteBloque' }
+        foto: { $ref: '#/components/schemas/AjusteBloque' }
+    Maquetacion:
+      type: object
+      required: [formato, bloques, revision]
+      properties:
+        formato: { $ref: '#/components/schemas/Formato' }
+        bloques: { $ref: '#/components/schemas/BloquesMaquetacion' }
+        fondo: { $ref: '#/components/schemas/Color', nullable: true }
+        revision: { type: integer, minimum: 0 }
+        actualizadoEn: { type: string, format: date-time }
+        actualizadoPor: { type: string }
+    MaquetacionCambiada:
+      type: object
+      description: 'ProblemDetail del 409: otra persona guardó desde que se abrió (o la campaña está archivada, sin actual)'
+      properties:
+        title: { type: string }
+        detail: { type: string }
+        actual: { $ref: '#/components/schemas/Maquetacion' }
+    # Campos nuevos en los esquemas de la 003 (se añaden en openapi-crm.yaml):
+    VersionFlyerAmpliada:
+      description: 'Solo para documentar: estas dos propiedades se añaden a VersionFlyer y a VersionResumen'
+      type: object
+      properties:
+        maquetaciones: { type: array, items: { $ref: '#/components/schemas/Maquetacion' }, description: 'De 0 a 3, una por formato con fila' }
+        maquetacionCambiada: { type: array, items: { $ref: '#/components/schemas/Formato' }, description: 'Formatos con la maquetación cambiada después de su última descarga (FR-123)' }

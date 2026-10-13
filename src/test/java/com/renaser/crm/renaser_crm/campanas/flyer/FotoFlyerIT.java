@@ -188,4 +188,46 @@ class FotoFlyerIT extends PruebaDeIntegracion {
     void noExiste() {
         assertThatThrownBy(() -> fotos.subir(UUID.randomUUID(), PNG)).isInstanceOf(RecursoNoEncontradoException.class);
     }
+
+    // ---- specs/005, T043: la foto y la imagen con IA (FR-130)
+
+    /** Un fondo con IA ya generado, sin pasar por el generador. */
+    private void conFondo() {
+        java.time.Instant ahora = reloj.instant();
+        Flyer flyer = flyers.findById(campana).orElseGet(() -> new Flyer(campana, ahora));
+        flyer.ponerFondo("campanas/" + campana + "/flyer/fondo-x.png", "Un auditorio en penumbra", ahora);
+        flyers.save(flyer);
+    }
+
+    @Test
+    @DisplayName("subir una foto la elige aunque haya imagen con IA, que se conserva")
+    void subirEligeLaFoto() {
+        conFondo();
+        assertThat(flyers.findById(campana).orElseThrow().getImagen()).isEqualTo(Flyer.Imagen.FONDO);
+
+        Flyer flyer = fotos.subir(campana, PNG);
+
+        assertThat(flyer.getImagen()).isEqualTo(Flyer.Imagen.FOTO);
+        assertThat(flyers.findById(campana).orElseThrow()).satisfies(f -> {
+            assertThat(f.getImagen()).isEqualTo(Flyer.Imagen.FOTO);
+            assertThat(f.tieneFondo()).isTrue();
+        });
+    }
+
+    @Test
+    @DisplayName("la misma foto otra vez con la imagen con IA elegida: vuelve a elegir la foto, sin otra subida")
+    void mismaFotoVuelveALaFoto() {
+        fotos.subir(campana, PNG);
+        conFondo();
+
+        Flyer flyer = fotos.subir(campana, PNG);
+
+        assertThat(flyer.getImagen()).isEqualTo(Flyer.Imagen.FOTO);
+        assertThat(flyers.findById(campana).orElseThrow().getImagen()).isEqualTo(Flyer.Imagen.FOTO);
+        assertThat(auditorias("FLYER_FOTO")).isEqualTo(1);
+        assertThat(auditorias("FLYER_IMAGEN")).isEqualTo(1);
+        // Ya con la foto elegida, la misma foto no deja otro rastro.
+        fotos.subir(campana, PNG);
+        assertThat(auditorias("FLYER_IMAGEN")).isEqualTo(1);
+    }
 }

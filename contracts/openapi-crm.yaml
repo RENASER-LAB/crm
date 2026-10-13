@@ -396,12 +396,13 @@ paths:
                 angulo: { $ref: '#/components/schemas/Angulo' }
                 contenido: { $ref: '#/components/schemas/Contenido' }
                 fotoIdeal: { type: string, nullable: true, maxLength: 600 }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes de quien corrige; sin él, «consola» (specs/005, T004)' }
       responses:
         '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
         '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
         '404': { description: No existe la campaña o la versión base no es suya }
         '409': { description: Campaña archivada }
-        '422': { description: 'Un campo supera su límite (la propiedad fallas lista cada campo y por qué), falta algo, o la corrección no cambia nada respecto a su base' }
+        '422': { description: 'Un campo supera su límite (la propiedad fallas lista cada campo y por qué), falta algo, o la corrección no cambia nada respecto a su base, o el actor pasa de 60 caracteres' }
 
   /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
@@ -409,6 +410,74 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
         '404': { description: La versión no es de esta campaña }
+
+  /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/diseno:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
+    post:
+      summary: El mismo texto en otro diseño (specs/005, FR-108, FR-128)
+      description: >
+        Crea una versión nueva con el contenido, la dirección de foto, el ángulo y titularSobra de la
+        base, en el diseño pedido, con origen PERSONA y la base como versionBaseId. No llama a la IA.
+        Pasa la misma revisión que una corrección a mano y, si la base estaba en uso y la nueva sale
+        sin hallazgos, pasa a estar en uso. No lleva maquetación: usa la de su diseño (FR-118). Deja
+        FLYER_DISENO en la auditoría, firmada con actor (sin él, «consola»).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, diseno]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                diseno: { $ref: '#/components/schemas/Diseno' }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; sin él, «consola»' }
+      responses:
+        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: Campaña archivada }
+        '422': { description: 'El diseño es el mismo que el de la base, falta algo o el actor pasa de 60 caracteres' }
+
+  /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/maquetaciones/{formato}:
+    parameters:
+      - { $ref: '#/components/parameters/CampanaId' }
+      - { $ref: '#/components/parameters/VersionId' }
+      - { name: formato, in: path, required: true, schema: { $ref: '#/components/schemas/Formato' } }
+    put:
+      summary: Guardar la maquetación de una versión en un formato (specs/005, FR-110 a FR-115, FR-124, FR-126)
+      description: >-
+        Guarda solo lo cambiado respecto del diseño (research R1), sobre la misma versión: no crea
+        versión ni llama a la IA. revision es la que la consola vio (0 si aún no hay fila); el primer
+        guardado deja la revisión 1 y cada guardado que cambia algo la sube en uno. Si no coincide con la
+        actual, responde 409 con la vigente en actual y no guarda; también si dos guardados chocan a la
+        vez. Si llega el mismo idPeticion, o la misma huella que ya hay, responde 200 sin subir la
+        revisión ni dejar otro rastro. Restablecer el formato es enviar bloques {} y fondo null. Cada
+        guardado que cambia algo deja FLYER_MAQUETACION en la auditoría, con los bloques cambiados
+        («v3 · HISTORIA · titular (sitio, escala), boton (color)» o «v3 · HISTORIA · restablecida»).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, revision, bloques]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                revision: { type: integer, minimum: 0 }
+                bloques: { $ref: '#/components/schemas/BloquesMaquetacion' }
+                fondo: { allOf: [{ $ref: '#/components/schemas/Color' }], nullable: true }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; vacío → «consola»' }
+      responses:
+        '200': { description: 'Guardada (o petición repetida, o sin cambios)', content: { application/json: { schema: { $ref: '#/components/schemas/Maquetacion' } } } }
+        '400': { description: 'El formato no es VERTICAL, CUADRADO ni HISTORIA' }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409':
+          description: Campaña archivada (FR-127, sin actual), o la revisión no es la vigente (con actual)
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/MaquetacionCambiada' }
+        '422': { description: 'Bloque desconocido, campo fuera de rango, color mal escrito, JSON de más de 16 KB, sin revisión o actor de más de 60 caracteres (la propiedad fallas dice cuál)' }
 
   /api/admin/campanas/{campanaId}/flyer/versiones/{versionId}/valoracion:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }, { $ref: '#/components/parameters/VersionId' }]
@@ -606,7 +675,9 @@ paths:
       description: >-
         Una sola imagen vertical que se recorta para los tres formatos. Cada llamada que llega al
         servicio queda en el costo, también si falla. Mientras se genera un fondo para la campaña,
-        otra petición da 409.
+        otra petición da 409. Se puede pedir aunque haya foto: el fondo nuevo pasa a ser la imagen
+        del flyer y la foto se conserva (specs/005, FR-130); una petición repetida no cambia la
+        elección. Quitar el fondo elegido vuelve a la regla de antes (la foto si la hay).
       requestBody:
         required: true
         content:
@@ -638,6 +709,31 @@ paths:
         '200': { description: OK, content: { image/png: {}, image/jpeg: {}, image/webp: {} } }
         '304': { description: El fondo no cambió desde ese ETag }
         '404': { description: No existe la campaña o no tiene fondo }
+
+  /api/admin/campanas/{campanaId}/flyer/imagen:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Elegir la imagen que usa el flyer, la foto subida o la imagen con IA (specs/005, FR-130)
+      description: >-
+        Las dos se conservan y se puede cambiar cuando se quiera. Subir una foto ya elige FOTO y
+        generar un fondo ya elige FONDO. Elegir la que ya está elegida no cambia nada ni deja otro
+        rastro. Audita FLYER_IMAGEN con «Foto subida» o «Imagen con IA».
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [imagen]
+              properties:
+                imagen: { $ref: '#/components/schemas/ImagenFlyer' }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; sin él, «consola»' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '400': { description: Una imagen que no existe en el enum }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: 'Falta la imagen, o se elige FOTO sin foto o FONDO sin imagen con IA' }
 
   /api/admin/campanas/{campanaId}/flyer/descargas:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -1115,6 +1211,60 @@ components:
     Formato: { type: string, enum: [VERTICAL, CUADRADO, HISTORIA] }
     Diseno: { type: string, enum: [EDITORIAL, DORADO, CLARO, RETRATO], description: 'FR-038, R20. Las versiones anteriores a la ampliación del 07/10 son EDITORIAL' }
     Modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL] }
+    ImagenFlyer: { type: string, enum: [FOTO, FONDO], description: 'La foto subida o la imagen con IA (specs/005, FR-130)' }
+    # ---- Maquetación del flyer (specs/005-editor-flyer, research R1 y R4) ----
+    Color: { type: string, pattern: '^#[0-9a-fA-F]{6}$', description: 'El servidor lo guarda en minúsculas' }
+    Letra: { type: string, enum: [GEIST, INSTRUMENT_SERIF, PLAYFAIR], description: 'Las que ya carga la consola (research R10); PLAYFAIR solo en negrita' }
+    AjusteBloque:
+      type: object
+      additionalProperties: false
+      description: Solo lo cambiado; lo que falta sale del diseño (research R1).
+      properties:
+        x: { type: number, minimum: -2160, maximum: 3840, description: 'Esquina superior izquierda, en px del lienzo del formato' }
+        y: { type: number, minimum: -2160, maximum: 3840 }
+        escala: { type: number, minimum: 0.2, maximum: 5, description: 'Igual en los dos ejes; también es el tamaño de letra. No en foto' }
+        ancho: { type: number, minimum: 40, maximum: 3840, description: Solo en foto }
+        alto: { type: number, minimum: 40, maximum: 3840, description: Solo en foto }
+        colores: { type: array, minItems: 1, maxItems: 4, items: { $ref: '#/components/schemas/Color' }, description: 'Uno por papel del bloque: en el titular, mitad A y mitad B; en el botón, relleno y texto; en la tarjeta, borde, texto y acento' }
+        letra: { $ref: '#/components/schemas/Letra' }
+    BloquesMaquetacion:
+      type: object
+      additionalProperties: false
+      description: 'Una clave por bloque cambiado; las claves son las mismas en los cuatro diseños. Como mucho 16 KB'
+      properties:
+        antetitulo: { $ref: '#/components/schemas/AjusteBloque' }
+        titular: { $ref: '#/components/schemas/AjusteBloque' }
+        bajada: { $ref: '#/components/schemas/AjusteBloque' }
+        pregunta: { $ref: '#/components/schemas/AjusteBloque' }
+        etiquetas: { $ref: '#/components/schemas/AjusteBloque' }
+        puntos: { $ref: '#/components/schemas/AjusteBloque' }
+        boton: { $ref: '#/components/schemas/AjusteBloque' }
+        pie: { $ref: '#/components/schemas/AjusteBloque' }
+        nota: { $ref: '#/components/schemas/AjusteBloque' }
+        datos: { $ref: '#/components/schemas/AjusteBloque' }
+        marca: { $ref: '#/components/schemas/AjusteBloque' }
+        ponente: { $ref: '#/components/schemas/AjusteBloque' }
+        programa: { $ref: '#/components/schemas/AjusteBloque' }
+        tarjeta: { $ref: '#/components/schemas/AjusteBloque' }
+        foto: { $ref: '#/components/schemas/AjusteBloque' }
+    Maquetacion:
+      type: object
+      description: 'La de una versión en un formato. Sin fila, la del diseño: revisión 0, bloques {} y sin actualizadoEn ni actualizadoPor'
+      required: [formato, bloques, revision]
+      properties:
+        formato: { $ref: '#/components/schemas/Formato' }
+        bloques: { $ref: '#/components/schemas/BloquesMaquetacion' }
+        fondo: { allOf: [{ $ref: '#/components/schemas/Color' }], nullable: true }
+        revision: { type: integer, minimum: 0 }
+        actualizadoEn: { type: string, format: date-time }
+        actualizadoPor: { type: string }
+    MaquetacionCambiada:
+      type: object
+      description: 'ProblemDetail del 409: otra persona guardó desde que se abrió (o la campaña está archivada, sin actual)'
+      properties:
+        title: { type: string }
+        detail: { type: string }
+        actual: { $ref: '#/components/schemas/Maquetacion' }
     Contenido:
       type: object
       description: Límites de FR-002. Nunca lleva fechas, horas ni sedes.
@@ -1169,6 +1319,8 @@ components:
         bloqueada: { type: boolean, description: Tiene hallazgos abiertos }
         costo: { type: number, nullable: true, description: Null si no se conoce. Nunca 0 inventado }
         creadoEn: { type: string, format: date-time }
+        maquetaciones: { type: array, items: { $ref: '#/components/schemas/Maquetacion' }, description: 'De 0 a 3, una por formato con fila (specs/005, T019)' }
+        maquetacionCambiada: { type: array, items: { $ref: '#/components/schemas/Formato' }, description: 'Formatos con la maquetación cambiada después de su última descarga (FR-123)' }
     VersionResumen:
       type: object
       properties:
@@ -1186,6 +1338,9 @@ components:
         enUso: { type: boolean }
         costo: { type: number, nullable: true, description: 'Null si no se conoce o la escribió una persona. Nunca 0 inventado' }
         creadoEn: { type: string, format: date-time }
+        contenido: { $ref: '#/components/schemas/Contenido', description: 'El texto entero, para la miniatura de la tira (specs/005, FR-103). Sin hallazgos: esos van en VersionFlyer' }
+        maquetaciones: { type: array, items: { $ref: '#/components/schemas/Maquetacion' }, description: 'De 0 a 3, una por formato con fila, para pintar cada miniatura con la suya (specs/005, T019)' }
+        maquetacionCambiada: { type: array, items: { $ref: '#/components/schemas/Formato' }, description: 'Formatos con la maquetación cambiada después de su última descarga (FR-123)' }
     FlyerVista:
       type: object
       properties:
@@ -1207,6 +1362,7 @@ components:
         versiones: { type: array, items: { $ref: '#/components/schemas/VersionResumen' } }
         foto: { type: object, nullable: true, properties: { tipo: { type: string }, foco: { $ref: '#/components/schemas/Foco' }, bytes: { type: integer } } }
         fondo: { type: object, nullable: true, properties: { escena: { type: string } } }
+        imagen: { allOf: [{ $ref: '#/components/schemas/ImagenFlyer' }], nullable: true, description: 'La que usa el flyer de verdad (FR-130): la elegida, o sin elección la foto si la hay y si no el fondo. Null si no hay ninguna' }
         fondosDisponibles: { type: boolean, description: Si el servicio de imágenes está configurado }
         datosCambiados: { type: boolean, description: Los datos cambiaron desde la última descarga }
         costo:

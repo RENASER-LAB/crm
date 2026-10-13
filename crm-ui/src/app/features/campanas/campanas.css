@@ -17,6 +17,12 @@ code { font-family: var(--mono); font-size: 0.875rem; }
 button.enlace, a.enlace { border: none; background: none; padding: var(--e-1); color: var(--texto-sec); text-decoration: underline; font-weight: 400; }
 button.peligro-lleno { background: var(--peligro); border-color: var(--peligro); color: var(--c-0); }
 .peligro { color: var(--peligro); }
+/*
+ * Un botón que no se puede usar ahora pero conserva el foco (specs/005, T035): `aria-disabled` y no
+ * `disabled`, que saca el foco del botón y lo deja en la página. Se ve como uno desactivado y su clic
+ * no hace nada; con el teclado, el componente comprueba antes de actuar.
+ */
+button[aria-disabled='true'] { opacity: 0.45; cursor: default; pointer-events: none; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .copiar { display: flex; gap: var(--e-2); flex-wrap: wrap; }
 .copiar input { flex: 1 1 16rem; min-width: 0; color: var(--texto-sec); font-family: var(--mono); font-size: 0.875rem; }

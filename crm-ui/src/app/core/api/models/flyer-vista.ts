@@ -3,6 +3,7 @@
 
 import { FilaDato } from '../models/fila-dato';
 import { Foco } from '../models/foco';
+import { ImagenFlyer } from '../models/imagen-flyer';
 import { Modalidad } from '../models/modalidad';
 import { VersionFlyer } from '../models/version-flyer';
 import { VersionResumen } from '../models/version-resumen';
@@ -63,6 +64,11 @@ export interface FlyerVista {
 'foco'?: Foco;
 'bytes'?: number;
 }) | null;
+
+  /**
+   * La que usa el flyer de verdad (FR-130): la elegida, o sin elección la foto si la hay y si no el fondo. Null si no hay ninguna
+   */
+  imagen?: ImagenFlyer | null;
   marca?: {
 'nombre'?: string;
 'firma'?: string | null;

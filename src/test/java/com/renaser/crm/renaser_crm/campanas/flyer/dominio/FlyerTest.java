@@ -94,4 +94,53 @@ class FlyerTest {
         assertThatThrownBy(() -> flyer.cambiarDetalles(null, 0, null, DESPUES))
                 .isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    @DisplayName("la imagen (FR-130): sin elección, la foto si la hay y si no el fondo; ninguna, null")
+    void imagenSinEleccion() {
+        assertThat(flyer.getImagen()).isNull();
+        assertThat(flyer.imagenEfectiva()).isNull();
+        // Como un flyer de antes de V25: la columna llega nula.
+        org.springframework.test.util.ReflectionTestUtils.setField(flyer, "fondoClave", "flyers/c/fondo.png");
+        assertThat(flyer.imagenEfectiva()).isEqualTo(Flyer.Imagen.FONDO);
+        org.springframework.test.util.ReflectionTestUtils.setField(flyer, "fotoClave", "flyers/c/f.jpg");
+        assertThat(flyer.getImagen()).isNull();
+        assertThat(flyer.imagenEfectiva()).isEqualTo(Flyer.Imagen.FOTO);
+    }
+
+    @Test
+    @DisplayName("la imagen (FR-130): la nueva pasa a usarse; se elige entre las dos y las dos se conservan")
+    void imagenElegida() {
+        flyer.ponerFoto("flyers/c/f.jpg", "image/jpeg", 10, DESPUES);
+        assertThat(flyer.getImagen()).isEqualTo(Flyer.Imagen.FOTO);
+        flyer.ponerFondo("flyers/c/fondo.png", "Auditorio en penumbra", DESPUES);
+        assertThat(flyer.getImagen()).isEqualTo(Flyer.Imagen.FONDO);
+        assertThat(flyer.imagenEfectiva()).isEqualTo(Flyer.Imagen.FONDO);
+
+        flyer.elegirImagen(Flyer.Imagen.FOTO, DESPUES);
+        assertThat(flyer.imagenEfectiva()).isEqualTo(Flyer.Imagen.FOTO);
+        assertThat(flyer.tieneFondo()).isTrue();
+        flyer.elegirImagen(Flyer.Imagen.FONDO, DESPUES);
+        assertThat(flyer.imagenEfectiva()).isEqualTo(Flyer.Imagen.FONDO);
+        assertThat(flyer.tieneFoto()).isTrue();
+    }
+
+    @Test
+    @DisplayName("la imagen (FR-130): no se elige la que no existe; quitar el fondo elegido vuelve a la regla de antes")
+    void imagenQueNoExiste() {
+        assertThatThrownBy(() -> flyer.elegirImagen(Flyer.Imagen.FOTO, DESPUES)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> flyer.elegirImagen(Flyer.Imagen.FONDO, DESPUES)).isInstanceOf(IllegalStateException.class);
+
+        flyer.ponerFoto("flyers/c/f.jpg", "image/jpeg", 10, DESPUES);
+        flyer.ponerFondo("flyers/c/fondo.png", "Auditorio en penumbra", DESPUES);
+        flyer.quitarFondo(DESPUES);
+        assertThat(flyer.getImagen()).isNull();
+        assertThat(flyer.imagenEfectiva()).isEqualTo(Flyer.Imagen.FOTO);
+
+        // Quitar el fondo con la foto elegida no cambia la elección.
+        flyer.ponerFondo("flyers/c/fondo.png", "Auditorio en penumbra", DESPUES);
+        flyer.elegirImagen(Flyer.Imagen.FOTO, DESPUES);
+        flyer.quitarFondo(DESPUES);
+        assertThat(flyer.getImagen()).isEqualTo(Flyer.Imagen.FOTO);
+    }
 }

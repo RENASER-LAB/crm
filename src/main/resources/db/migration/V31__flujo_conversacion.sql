@@ -1,5 +1,5 @@
 -- Respuestas de WhatsApp Flows que informa el servicio de conversación (PAR-04): encuesta
--- feedback_evento y seleccion_dias. Solo aditiva y apagada por defecto, como V24/V25/V28: sin
+-- feedback_evento y seleccion_dias. Solo aditiva y apagada por defecto, como V26/V27/V30: sin
 -- credenciales de integración nadie llega aquí. Corre también sobre H2 en los tests.
 --
 -- Una fila por event_id con su resultado. El efecto (feedback, días) lo aplica el listener del bot

@@ -7,19 +7,23 @@ import { filter, map } from 'rxjs/operators';
 import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
-import { Angulo } from '../../models/angulo';
-import { VersionFlyer } from '../../models/version-flyer';
+import { FlyerVista } from '../../models/flyer-vista';
+import { ImagenFlyer } from '../../models/imagen-flyer';
 
-export interface ApiAdminCampanasCampanaIdFlyerVersionesPost$Params {
+export interface ApiAdminCampanasCampanaIdFlyerImagenPut$Params {
   campanaId: string;
       body: {
-'idPeticion': string;
-'angulo': Angulo;
+'imagen': ImagenFlyer;
+
+/**
+ * El nombre de Ajustes; sin él, «consola»
+ */
+'actor'?: string | null;
 }
 }
 
-export function apiAdminCampanasCampanaIdFlyerVersionesPost(http: HttpClient, rootUrl: string, params: ApiAdminCampanasCampanaIdFlyerVersionesPost$Params, context?: HttpContext): Observable<StrictHttpResponse<VersionFlyer>> {
-  const rb = new RequestBuilder(rootUrl, apiAdminCampanasCampanaIdFlyerVersionesPost.PATH, 'post');
+export function apiAdminCampanasCampanaIdFlyerImagenPut(http: HttpClient, rootUrl: string, params: ApiAdminCampanasCampanaIdFlyerImagenPut$Params, context?: HttpContext): Observable<StrictHttpResponse<FlyerVista>> {
+  const rb = new RequestBuilder(rootUrl, apiAdminCampanasCampanaIdFlyerImagenPut.PATH, 'put');
   if (params) {
     rb.path('campanaId', params.campanaId, {});
     rb.body(params.body, 'application/json');
@@ -30,9 +34,9 @@ export function apiAdminCampanasCampanaIdFlyerVersionesPost(http: HttpClient, ro
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<VersionFlyer>;
+      return r as StrictHttpResponse<FlyerVista>;
     })
   );
 }
 
-apiAdminCampanasCampanaIdFlyerVersionesPost.PATH = '/api/admin/campanas/{campanaId}/flyer/versiones';
+apiAdminCampanasCampanaIdFlyerImagenPut.PATH = '/api/admin/campanas/{campanaId}/flyer/imagen';

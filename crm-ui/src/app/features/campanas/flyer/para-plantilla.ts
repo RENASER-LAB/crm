@@ -1,7 +1,15 @@
-import type { Contenido, Diseno, FilaDato, FlyerVista } from '../../../core/api/models';
+import type {
+  Contenido,
+  Diseno,
+  FilaDato,
+  FlyerVista,
+  ImagenFlyer,
+} from '../../../core/api/models';
 import { focoDePlantilla } from './descarga';
+import type { FlyerConBloques, MaquetacionFormato } from './maquetacion';
 import {
   armarFlyer,
+  armarFlyerConBloques,
   type ContenidoFlyer,
   type DisenoFlyer,
   type FormatoFlyer,
@@ -56,8 +64,25 @@ export function disenoParaPlantilla(diseno: Diseno | null | undefined): DisenoFl
 }
 
 /**
- * Una versión compuesta en su diseño, con la foto de la campaña o, si no hay, su fondo (FR-021). La
- * usan la vista grande y las miniaturas (T060): no llama a nadie.
+ * La imagen que usa el flyer (specs/005, FR-130): la que dice el servidor en `imagen`, la foto subida
+ * o la imagen con IA. Si no viene (una API de antes de V25, o ninguna de las dos), la regla de antes
+ * (FR-021 de la 003): la foto si la hay, si no el fondo. Una elegida que la vista no trae no se usa.
+ */
+export function imagenDelFlyer(vista: FlyerVista): ImagenFlyer | null {
+  const elegida = vista.imagen;
+  if ((elegida === 'FOTO' && vista.foto) || (elegida === 'FONDO' && vista.fondo)) {
+    return elegida;
+  }
+  return vista.foto ? 'FOTO' : vista.fondo ? 'FONDO' : null;
+}
+
+/**
+ * Una versión compuesta en su diseño, con la imagen que usa el flyer: la foto o el fondo con IA
+ * ({@link imagenDelFlyer}, FR-130). La usan la vista grande, las miniaturas (T060) y la descarga: no
+ * llama a nadie.
+ *
+ * Con `maquetacion` (specs/005, T025), la compone con la de ese formato, como el lienzo y el PNG; sin
+ * ella, sigue siendo `armarFlyer`, el SVG de la 003.
  */
 export function componerVersion(
   vista: FlyerVista,
@@ -65,14 +90,49 @@ export function componerVersion(
   imagen: { foto: string | null; fondo: string | null },
   formato: FormatoFlyer,
   diseno: Diseno | null | undefined,
+  maquetacion?: MaquetacionFormato | null,
 ): string {
-  return armarFlyer(
+  if (maquetacion) {
+    return componerVersionConBloques(vista, contenido, imagen, formato, diseno, maquetacion).svg;
+  }
+  return armarFlyer(...argumentos(vista, contenido, imagen, formato, diseno));
+}
+
+/**
+ * Lo mismo que `componerVersion` con la maquetación del formato, y además los bloques pintados: sus
+ * cajas, si se cortó su texto y los que el diseño quitó (specs/005, research R2). Es lo que necesitan
+ * la capa de edición del lienzo y los avisos (T026, T028).
+ */
+export function componerVersionConBloques(
+  vista: FlyerVista,
+  contenido: Contenido,
+  imagen: { foto: string | null; fondo: string | null },
+  formato: FormatoFlyer,
+  diseno: Diseno | null | undefined,
+  maquetacion: MaquetacionFormato,
+): FlyerConBloques {
+  return armarFlyerConBloques(
+    ...argumentos(vista, contenido, imagen, formato, diseno),
+    maquetacion,
+  );
+}
+
+function argumentos(
+  vista: FlyerVista,
+  contenido: Contenido,
+  imagen: { foto: string | null; fondo: string | null },
+  formato: FormatoFlyer,
+  diseno: Diseno | null | undefined,
+) {
+  // La elegida entre la foto y el fondo con IA; sin elección, la foto manda (FR-130, FR-021).
+  const usada = imagenDelFlyer(vista);
+  return [
     contenidoParaPlantilla(contenido, vista.datos),
     marcaParaPlantilla(vista),
-    // La foto real siempre manda sobre el fondo sintético (FR-021).
-    vista.foto ? imagen.foto : vista.fondo ? imagen.fondo : null,
-    vista.foto ? focoDePlantilla(vista.foto.foco) : 'centro',
+    usada === 'FOTO' ? imagen.foto : usada === 'FONDO' ? imagen.fondo : null,
+    // El encuadre es de la foto: el fondo va siempre centrado.
+    usada === 'FOTO' && vista.foto ? focoDePlantilla(vista.foto.foco) : 'centro',
     formato,
     disenoParaPlantilla(diseno),
-  );
+  ] as const;
 }

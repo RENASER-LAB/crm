@@ -53,6 +53,7 @@ const CONVERSACION: MensajeFlyer[] = [
     campanaId="c1"
     [version]="version()"
     [archivada]="archivada()"
+    [antesDePedir]="antes()"
     (cambio)="cambios.push($event)"
     (abrir)="abiertas.push($event)"
     (corregirAMano)="aMano.set(aMano() + 1)"
@@ -61,6 +62,7 @@ const CONVERSACION: MensajeFlyer[] = [
 class Anfitrion {
   readonly version = signal<VersionFlyer>(V3);
   readonly archivada = signal(false);
+  readonly antes = signal<(() => Promise<unknown> | null) | null>(null);
   readonly cambios: { version: VersionFlyer; enUso: boolean }[] = [];
   readonly abiertas: string[] = [];
   readonly aMano = signal(0);
@@ -102,16 +104,65 @@ describe('ChatFlyer', () => {
 
   afterEach(() => http.verify());
 
-  it('dice sobre qué versión se pide y enseña la conversación con su hora, su base y «Abrir vN»', async () => {
+  it('pregunta qué cambiar de la versión abierta, con su ayuda, antes de la conversación', async () => {
     await crear();
-    expect(texto()).toContain('Sobre la v3 · Lo que recupera');
+    const pregunta = el().querySelector('.pedido .campo > span')!;
+    expect(pregunta.textContent?.trim()).toBe('¿Qué quieres cambiar de la v3?');
+    expect(texto()).toContain('Solo el texto. Cada cambio crea una versión nueva.');
+    expect(campo().getAttribute('aria-describedby')).toBe('chat-ayuda chat-contador');
+    expect(texto()).not.toContain('Sobre la v3');
+
+    // El formulario va primero en el DOM: para pedir un cambio no hay que bajar.
+    const formulario = el().querySelector('form.pedido')!;
+    const conversacion = el().querySelector('.conversacion')!;
+    expect(
+      formulario.compareDocumentPosition(conversacion) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    f.componentInstance.version.set({ ...V3, id: 'v4', numero: 4 });
+    f.detectChanges();
+    expect(pregunta.textContent?.trim()).toBe('¿Qué quieres cambiar de la v4?');
+  });
+
+  it('antes de pedir el cambio llama a «antes de pedir» (guardar la maquetación, FR-118) y espera', async () => {
+    const orden: string[] = [];
+    let soltar!: () => void;
+    await crear([]);
+    f.componentInstance.antes.set(
+      () =>
+        new Promise<void>((r) => {
+          orden.push('antes');
+          soltar = r;
+        }),
+    );
+    // Sin nada que guardar, «antes de pedir» devuelve null y el pedido sale al momento (lo prueba el panel).
+    f.detectChanges();
+    escribir('Haz el titular más corto');
+    boton('Pedir el cambio')!.click();
+    await asentar();
+    http.expectNone({ method: 'POST', url: `${BASE}/chat` });
+    soltar();
+    await asentar();
+    const req = http.expectOne({ method: 'POST', url: `${BASE}/chat` });
+    orden.push('pedir');
+    expect(orden).toEqual(['antes', 'pedir']);
+    req.flush({ mensajes: [], version: null, enUso: false });
+    await asentar();
+  });
+
+  it('enseña la conversación, la más nueva primero, con su hora, su base y «Abrir vN»', async () => {
+    await crear();
     const mensajes = [...el().querySelectorAll('.conversacion li')];
     expect(mensajes).toHaveLength(2);
-    expect(mensajes[0].textContent).toContain('Andy');
-    expect(mensajes[0].textContent).toContain('sobre la v1');
-    expect(mensajes[0].textContent).toContain('Haz el titular más corto');
-    expect(mensajes[1].textContent).toContain('Agente');
-    expect(mensajes[1].querySelector('.quien')?.textContent).toMatch(/\d/);
+    expect(el().querySelector('.conversacion')?.getAttribute('aria-label')).toBe(
+      'Conversación con el agente, la más nueva primero',
+    );
+    expect(mensajes[0].textContent).toContain('Agente');
+    expect(mensajes[0].textContent).toContain('Acorté el titular.');
+    expect(mensajes[0].querySelector('.quien')?.textContent).toMatch(/\d/);
+    expect(mensajes[1].textContent).toContain('Andy');
+    expect(mensajes[1].textContent).toContain('sobre la v1');
+    expect(mensajes[1].textContent).toContain('Haz el titular más corto');
     boton('Abrir v2')!.click();
     expect(f.componentInstance.abiertas).toEqual(['v2']);
   });
@@ -134,7 +185,8 @@ describe('ChatFlyer', () => {
     escribir('  Haz el titular más corto ');
     boton('Pedir el cambio')!.click();
     f.detectChanges();
-    expect(boton('El agente está trabajando…')?.disabled).toBe(true);
+    // aria-disabled mientras trabaja: el foco no se pierde (T035).
+    expect(boton('El agente está trabajando…')?.getAttribute('aria-disabled')).toBe('true');
     expect(campo().disabled).toBe(true);
 
     const req = http.expectOne({ method: 'POST', url: `${BASE}/chat` });
@@ -167,7 +219,10 @@ describe('ChatFlyer', () => {
   it('«no se puede» o una respuesta se suman a la conversación sin versión nueva', async () => {
     await crear([]);
     escribir('Pon la fecha');
+    boton('Pedir el cambio')!.focus();
     boton('Pedir el cambio')!.click();
+    f.detectChanges();
+    expect(document.activeElement).toBe(boton('El agente está trabajando…'));
     http.expectOne(`${BASE}/chat`).flush(
       {
         mensajes: [
@@ -189,6 +244,9 @@ describe('ChatFlyer', () => {
     expect(f.componentInstance.cambios).toEqual([]);
     expect(texto()).toContain('Las fechas salen de la campaña.');
     expect(el().querySelector('.conversacion button')).toBeNull();
+    // Con el campo vacío, «Pedir el cambio» se desactiva: el foco pasa al campo (T035).
+    expect(boton('Pedir el cambio')?.disabled).toBe(true);
+    expect(document.activeElement).toBe(campo());
   });
 
   it('con un 503 el pedido se queda escrito, avisa, ofrece corregir a mano y reintentar repite el idPeticion', async () => {

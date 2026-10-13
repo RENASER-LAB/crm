@@ -52,6 +52,8 @@ import tools.jackson.databind.ObjectMapper;
  *   auditoría {@code FLYER_CHAT}.</li>
  *   <li>Si la base estaba en uso y la versión nueva sale sin hallazgos, la reemplaza en uso (FR-040,
  *   como la corrección a mano).</li>
+ *   <li>La versión nueva lleva la maquetación de su base, copiada en esa misma transacción (specs/005,
+ *   FR-118, R4).</li>
  * </ol>
  */
 @Service
@@ -76,6 +78,7 @@ public class ChatFlyer {
     private final CorrectorFlyer corrector;
     private final RevisionFlyer revision;
     private final CostoIa costo;
+    private final MaquetacionesFlyer maquetaciones;
     private final AuditoriaService auditoria;
     private final CampanasProperties propiedades;
     private final ObjectMapper json;
@@ -85,7 +88,8 @@ public class ChatFlyer {
     public ChatFlyer(CampanaRepository campanas, FlyerRepository flyers, VersionFlyerRepository versiones,
                      HallazgoFlyerRepository hallazgos, MensajeFlyerRepository mensajes, EventosDeCampanas eventos,
                      EventoInfoRepository infoDeEventos, DatosDelFlyer datos, CorrectorFlyer corrector,
-                     RevisionFlyer revision, CostoIa costo, AuditoriaService auditoria, CampanasProperties propiedades,
+                     RevisionFlyer revision, CostoIa costo, MaquetacionesFlyer maquetaciones,
+                     AuditoriaService auditoria, CampanasProperties propiedades,
                      ObjectMapper json, Clock reloj, PlatformTransactionManager transacciones) {
         this.campanas = campanas;
         this.flyers = flyers;
@@ -98,6 +102,7 @@ public class ChatFlyer {
         this.corrector = corrector;
         this.revision = revision;
         this.costo = costo;
+        this.maquetaciones = maquetaciones;
         this.auditoria = auditoria;
         this.propiedades = propiedades;
         this.json = json;
@@ -186,6 +191,7 @@ public class ChatFlyer {
         mensajes.save(persona);
         VersionFlyer version = null;
         List<RevisionFlyer.Encontrado> encontrados = List.of();
+        int copiadas = 0;
         if (contenido != null) {
             int numero = versiones.siguienteNumero(campanaId);
             String foto = r.fotoIdeal() == null || r.fotoIdeal().isBlank() ? base.getFotoIdeal() : r.fotoIdeal().strip();
@@ -200,6 +206,7 @@ public class ChatFlyer {
                 hallazgos.save(new HallazgoFlyer(Uuid7.nuevo(reloj), version.getId(), e.tipo(),
                         Hallazgo.Severidad.BLOQUEANTE, Hallazgo.Origen.DETERMINISTA, e.campo(), e.fragmento(), e.esperado()));
             }
+            copiadas = maquetaciones.copiarDeBase(base.getId(), version.getId());
         }
         MensajeFlyer agente = mensajes.save(MensajeFlyer.delAgente(Uuid7.nuevo(reloj), persona,
                 MensajeFlyer.Tipo.valueOf(r.tipo().name()), r.respuesta(), version == null ? null : version.getId(), ahora));
@@ -215,7 +222,8 @@ public class ChatFlyer {
                 "sobre v" + base.getNumero() + " · " + r.tipo()
                         + (version == null ? "" : " · v" + version.getNumero())
                         + (encontrados.isEmpty() ? "" : " · " + encontrados.size() + " hallazgos")
-                        + (entraEnUso ? " · en uso" : ""));
+                        + (entraEnUso ? " · en uso" : "")
+                        + (copiadas > 0 ? " · maquetación copiada de v" + base.getNumero() : ""));
         return new Pareja(persona, agente, version, entraEnUso, true);
     }
 
