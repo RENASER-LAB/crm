@@ -47,6 +47,14 @@ public final class Acciones {
      * el motivo es el estado ({@code ENVIADO}, {@code RECHAZADO}…) y la entidad, la conversación.
      */
     public static final String MENSAJE_CONSOLA = "MENSAJE_CONSOLA";
+    /** Un aviso de compra de Hotmart aplicado: el motivo es el estado nuevo de la compra (specs/009). */
+    public static final String COMPRA_HOTMART = "COMPRA_HOTMART";
+    /** Pago aprobado de un evento que no se pudo identificar (sin src y con un producto sin evento). */
+    public static final String COMPRA_HOTMART_SIN_EVENTO = "COMPRA_HOTMART_SIN_EVENTO";
+    /** Pago aprobado que no se pudo asociar a nadie (sin teléfono y con un correo que no está inscrito). */
+    public static final String COMPRA_HOTMART_SIN_ASISTENTE = "COMPRA_HOTMART_SIN_ASISTENTE";
+    /** Un aviso de Hotmart que no es de compra, sin transacción o más viejo que el último aplicado. */
+    public static final String AVISO_HOTMART_IGNORADO = "AVISO_HOTMART_IGNORADO";
 
     // Campañas (specs/001-campanas-landing-html)
     public static final String CAMPANA_CREADA = "CAMPANA_CREADA";

@@ -62,6 +62,9 @@ services:
       # SMTP caído deja el health en DOWN con la aplicación sana.
       MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
 
+      # Webhook de Hotmart (specs/009-pagos-hotmart). Vacío = apagado (503).
+      HOTMART_HOTTOK: ${HOTMART_HOTTOK:-}
+
       # Obligatorio si la landing vive en Systeme.io. Sin esto el navegador
       # bloquea el POST y nadie queda inscrito, sin ningún error visible.
       CORS_ORIGENES: ${CORS_ORIGENES}

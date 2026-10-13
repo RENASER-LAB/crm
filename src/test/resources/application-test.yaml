@@ -21,6 +21,9 @@ spring:
     clean-disabled: false
 
 renaser:
+  # El webhook de Hotmart encendido en las pruebas (specs/009-pagos-hotmart).
+  hotmart:
+    hottok: hottok-de-prueba
   gestion-eventos: true
   campanas:
     almacen: disco
