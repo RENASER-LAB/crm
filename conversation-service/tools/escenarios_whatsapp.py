@@ -61,7 +61,8 @@ def mensaje(tel: str, texto: str) -> dict:
 def enviar(tel: str, texto: str):
     raw = json.dumps({"object": "whatsapp_business_account", "entry": [{"id": "W", "changes": [{
         "field": "messages", "value": {
-            "messaging_product": "whatsapp", "metadata": {"display_phone_number": "1", "phone_number_id": PNID},
+            "messaging_product": "whatsapp",
+            "metadata": {"display_phone_number": "1", "phone_number_id": PNID},
             "contacts": [{"profile": {"name": "Persona ficticia"}, "wa_id": tel}],
             "messages": [mensaje(tel, texto)]}}]}]}).encode()  # fmt: skip
     firma = "sha256=" + hmac.new(SECRETO.encode(), raw, hashlib.sha256).hexdigest()
@@ -189,7 +190,8 @@ def main():
            "CONVERSATION_MODEL_MODE": "real", "CONVERSATION_MODEL_API_KEY": clave,
            "CONVERSATION_MODEL_PRECIO_1K_TOKENS": "0.002", "CONVERSATION_CHANNEL_MODE": "fake",
            "CONVERSATION_META_APP_SECRET": SECRETO, "CONVERSATION_BURST_SECONDS": "0",
-           "CONVERSATION_CRM_BASE_URL": f"http://127.0.0.1:{P_CRM}", "CONVERSATION_CRM_PERMITIR_HTTP_LOCAL": "true",
+           "CONVERSATION_CRM_BASE_URL": f"http://127.0.0.1:{P_CRM}",
+           "CONVERSATION_CRM_PERMITIR_HTTP_LOCAL": "true",
            "CONVERSATION_CRM_TOKEN": token_crm, "CONVERSATION_CRM_CUENTAS": json.dumps([str(cuenta)]),
            "CONVERSATION_GRUPO_WHATSAPP_URL": "https://chat.whatsapp.com/PruebaLocal1234567890",
            "PYDANTIC_AI_NO_BANNER": "1"}  # fmt: skip
@@ -208,7 +210,8 @@ def main():
                     (evento, "esc" + uuid.uuid4().hex[:6]),
                 )
                 conn.execute(
-                    "INSERT INTO crm.dia_evento(id,evento_id,fecha,inicio,fin) VALUES(%s,%s,%s,'09:00','13:00')",
+                    """INSERT INTO crm.dia_evento(id,evento_id,fecha,inicio,fin)
+                    VALUES(%s,%s,%s,'09:00','13:00')""",
                     (nuevo_id(), evento, (datetime.now() + timedelta(days=3)).date()),
                 )
         os.environ.update(env)
@@ -247,8 +250,11 @@ def main():
             r = correr(store, escenario, 10_000 + i)
             resultados.append(r)
             marca = "✗" if r["fallas"] else "✓"
-            print(f"{marca} {r['id']} {r['categoria']:<15} {r['pasos'][0]['mensaje'][:50]!r} → "
-                  f"{(r['pasos'][-1]['respuesta'] or '(sin respuesta)').splitlines()[0][:70]!r}", flush=True)  # fmt: skip
+            ultima = (r["pasos"][-1]["respuesta"] or "(sin respuesta)").splitlines()[0][:70]
+            print(
+                f"{marca} {r['id']} {r['categoria']:<15} {r['pasos'][0]['mensaje'][:50]!r} → {ultima!r}",
+                flush=True,
+            )
     finally:
         for proceso in (api, worker, java):
             if proceso:

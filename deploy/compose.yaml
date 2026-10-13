@@ -225,6 +225,8 @@ services:
       CONVERSATION_MODEL_PRECIO_1K_TOKENS: ${CONVERSATION_MODEL_PRECIO_1K_TOKENS:-0.002}
       # El worker asegura cada mes este tope (USD, hora de Lima); sin presupuesto el bot deriva.
       CONVERSATION_PRESUPUESTO_MODELO_USD_MES: ${CONVERSATION_PRESUPUESTO_MODELO_USD_MES:-10}
+      # Lo que pasó a una persona y nadie tomó vuelve al bot si la persona escribe otra vez tras estos minutos.
+      CONVERSATION_DEVOLVER_AL_BOT_MIN: ${CONVERSATION_DEVOLVER_AL_BOT_MIN:-10}
       # Operaciones y captación por la API del CRM: https://DOMINIO (dentro de la red es el Caddy).
       # Vacío = el bot conversa y capta, pero no inscribe ni confirma.
       CONVERSATION_CRM_BASE_URL: ${CONVERSATION_CRM_BASE_URL:-}

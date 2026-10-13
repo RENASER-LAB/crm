@@ -48,14 +48,26 @@ envíos (agenda, QR). `retorno` hace lo inverso.
 
 ## Cómo se comporta
 
-- Contesta con DeepSeek (`deepseek-flash`) **solo con lo que el CRM publica**: el worker lee cada
-  minuto el feed de eventos vigentes (nombre, sede, días, horas). Lo que no sabe (precios, por
-  ejemplo) lo pasa a una persona, y esa conversación queda en la bandeja hasta que un operador la
-  atienda: el bot no vuelve a contestarle mientras tanto.
-- Tope de IA: `CONVERSATION_PRESUPUESTO_MODELO_USD_MES` (10 USD por defecto); el worker lo asegura
-  cada mes. Referencia: ~2 s y ~0,006 USD por respuesta.
-- Captación desde redes («vengo de Instagram/FB/TikTok» → nombre → ciudad → grupo): llega a la ficha
-  del CRM como con el bot de Spring (interesado REDES, etiquetas y nota «bot (redes)»).
+- **La IA entiende, el código actúa.** DeepSeek (`deepseek-flash`) lee cada mensaje, con el historial
+  reciente, y elige una acción: RESPONDER (con una publicación aprobada), SALUDO, EVENTOS, INSCRIBIR,
+  TERCERO, PERSONA, RECLAMO, CORTESIA, BAJA u OTRO. El texto de cada acción es fijo
+  (`dominio/menu.py`): la IA no redacta lo que se envía ni inventa precios o fechas. No hay una regla
+  por frase: cualquier forma de pedir algo cae en su acción.
+- **Guarda los datos solo.** De cualquier mensaje («soy Ana de Cusco», «Ana Torres», «desde Lima») toma
+  nombre, ciudad e interés si son de la propia persona; llegan a la ficha del CRM (interesado,
+  etiquetas, nota).
+- **No se cierra.** Lo que no sabe responde con el menú y la opción «🙋 Una persona». Solo pasa al
+  equipo si se pide, si es un reclamo o si llega una imagen o un documento; y si nadie del equipo la
+  toma, cuando la persona vuelve a escribir pasados `CONVERSATION_DEVOLVER_AL_BOT_MIN` (10) minutos la
+  retoma el bot.
+- **Lo determinista:** la baja (escrita tal cual), los botones del menú y 1-2-3, el saludo simple, la
+  captación desde redes paso a paso y la inscripción por botones del CRM.
+- **Conocimiento:** eventos vigentes del feed del CRM cada minuto; precios, formas de pago o «qué es
+  RENASER» se publican como preguntas frecuentes desde la bandeja (`knowledge:publish`).
+- Tope de IA: `CONVERSATION_PRESUPUESTO_MODELO_USD_MES` (10 USD por defecto), asegurado cada mes.
+  Referencia: ~2 s y ~0,005 USD por mensaje que pasa por la IA.
+- **Antes de cada cambio**, los 110 escenarios: `python tools/escenarios_whatsapp.py --jar … --llaves …
+  --clave-modelo-de … [--con-evento]` (CRM real, DeepSeek y canal falso).
 
 ## Operadores de la bandeja
 

@@ -47,6 +47,11 @@ class Turnos:
                 propuesta, consumo = await medir(contexto, ambito=turno["ambito"], referencia=referencia)
             else:
                 propuesta, consumo = await self.coordinador.responder(contexto), None
+            # El modelo entendió la intención; el texto de cada acción lo pone el código.
+            resuelta = menu.por_accion(propuesta, turno, con_inscripcion=self.herramientas is not None)
+            if resuelta is None and turno.get("intencion") == "inscribir" and self.herramientas:
+                resuelta = await self.herramientas.atender_turno(turno)
+            propuesta = resuelta or propuesta
         if propuesta.derivar and propuesta.respuesta == RESPALDO:
             # Sin un dato confirmado el bot no se calla ni pasa solo a una persona: ofrece el menú,
             # y «🙋 Una persona» si la persona lo quiere. El motivo original queda anotado.

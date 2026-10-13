@@ -37,6 +37,13 @@ class DatoCaptado(BaseModel):
     confianza: float = Field(default=1, ge=0, le=1)
 
 
+# Lo que quiere la persona, según el modelo. El texto de cada acción lo pone el código (dominio/menu):
+# el modelo entiende cualquier forma de decirlo, pero no redacta lo que se envía.
+Accion = Literal[
+    "RESPONDER", "SALUDO", "EVENTOS", "INSCRIBIR", "PERSONA", "RECLAMO", "TERCERO", "CORTESIA", "BAJA", "OTRO"
+]
+
+
 class Propuesta(BaseModel):
     model_config = ConfigDict(extra="forbid")
     respuesta: str = Field(min_length=1, max_length=4096)
@@ -44,6 +51,7 @@ class Propuesta(BaseModel):
     fuentes: list[str] = Field(default_factory=list, max_length=20)
     derivar: bool = False
     motivo: str = ""
+    accion: Accion = "RESPONDER"
 
 
 class Entrada(BaseModel):
