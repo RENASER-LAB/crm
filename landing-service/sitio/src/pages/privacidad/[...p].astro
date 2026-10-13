@@ -1,0 +1,12 @@
+---
+// /privacidad/: solo si la marca no tiene una URL propia para su política.
+import { cargar } from '../../lib/carga';
+import { crearContexto } from '../../lib/contexto';
+import Privacidad from '../../kit/Privacidad.astro';
+
+export function getStaticPaths() {
+  return cargar().marca.privacidad.url ? [] : [{ params: { p: undefined } }];
+}
+Astro.locals.rn = crearContexto('privacidad');
+---
+<Privacidad />

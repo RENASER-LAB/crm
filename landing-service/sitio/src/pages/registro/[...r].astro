@@ -1,0 +1,38 @@
+---
+// /registro/: solo existe si el evento usa cuestionario. Cabecera del evento o la del kit + el motor.
+import { cargar } from '../../lib/carga';
+import { crearContexto } from '../../lib/contexto';
+import Base from '../../kit/Base.astro';
+import Registro from '../../kit/registro/Registro.astro';
+
+export function getStaticPaths() {
+  return cargar().evento.registro.modo === 'cuestionario' ? [{ params: { r: undefined } }] : [];
+}
+
+const propias = import.meta.glob<{ default: any }>('@evento/registro/Cabecera.astro', { eager: true });
+const delKit = import.meta.glob<{ default: any }>('../../kit/registro/CabeceraBase.astro', { eager: true });
+const Cabecera = (Object.values(propias)[0] ?? Object.values(delKit)[0])?.default;
+const rn = (Astro.locals.rn = crearContexto('registro'));
+---
+<Base>
+  <main class="rn-pagina-registro">
+    {Cabecera ? <Cabecera /> : (
+      <header class="rn-pagina-registro__cabecera">
+        {rn.cuestionario.intro?.etiqueta && <p class="rn-pagina-registro__etiqueta">{rn.cuestionario.intro.etiqueta}</p>}
+        <h1>{rn.cuestionario.titulo}</h1>
+        {rn.cuestionario.intro?.texto && <p>{rn.cuestionario.intro.texto}</p>}
+      </header>
+    )}
+    <Registro />
+  </main>
+</Base>
+
+<style is:global>
+  @layer rn-kit {
+    .rn-pagina-registro { max-width: 640px; margin: 0 auto; padding: 40px 20px 56px; display: grid; gap: 24px; }
+    .rn-pagina-registro__cabecera { display: grid; gap: 10px; text-align: center; }
+    .rn-pagina-registro__cabecera h1 { margin: 0; font-size: clamp(2rem, 8vw, 3rem); line-height: 1.05; }
+    .rn-pagina-registro__cabecera p { margin: 0; color: var(--rn-texto-suave); }
+    .rn-pagina-registro__etiqueta { color: var(--rn-acento) !important; font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; }
+  }
+</style>

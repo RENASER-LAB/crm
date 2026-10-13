@@ -1,0 +1,54 @@
+---
+// Gracias de Alquimia. Con ?r=nc el kit muestra los bloques data-rn-gracias="nc" (quien no pasó el filtro).
+import { contexto } from '../../../lib/contexto';
+import Base from '../../../kit/Base.astro';
+import Dato from '../../../kit/Dato.astro';
+import BotonWhatsApp from '../../../kit/BotonWhatsApp.astro';
+import AgregarCalendario from '../../../kit/AgregarCalendario.astro';
+
+const { evento } = contexto(Astro);
+---
+<Base>
+  <div class="alq">
+    <header class="alq-barra"><a class="alq-marca" href="../">Renaser</a></header>
+    <main class="gracias">
+      <div class="foco" aria-hidden="true"></div>
+      <h1 class="gracias__titulo">
+        <span data-rn-gracias="ok">Felicidades. Ya casi estás <em>a bordo</em>.</span>
+        <span data-rn-gracias="nc">Gracias por tu sinceridad.</span>
+      </h1>
+
+      <div data-rn-gracias="ok" class="gracias__bloque">
+        <p>Recibimos tu solicitud. Solo falta un último paso: únete al grupo oficial. Ahí recibirás la ubicación, los recordatorios y la confirmación de acceso.</p>
+        <BotonWhatsApp tipo="grupo" class="rn-boton alq-boton gracias__grupo">Unirme al grupo oficial</BotonWhatsApp>
+        <dl class="alq-boleto">
+          <div><dt>Fecha</dt><dd><Dato campo="fecha" /></dd></div>
+          <div><dt>Registro</dt><dd><Dato campo="hora_registro" /> <span class="suave">· inicio <Dato campo="hora_inicio" /></span></dd></div>
+          <div><dt>Lugar</dt><dd><Dato campo="lugar" />, <Dato campo="ciudad" /></dd></div>
+        </dl>
+        <AgregarCalendario class="alq-enlace" />
+      </div>
+
+      <div data-rn-gracias="nc" class="gracias__bloque">
+        <p>Esta vez no es tu momento, y está bien. Guardamos tu solicitud: cuando se abra una nueva fecha de {evento.campana}, vas a poder volver a postular.</p>
+        <a class="alq-enlace" href="../">Volver a la página del evento</a>
+      </div>
+    </main>
+  </div>
+</Base>
+
+<style>
+  .gracias { position: relative; isolation: isolate; max-width: 560px; margin-inline: auto; padding: 32px 20px 72px; display: grid; gap: 28px; justify-items: center; text-align: center; }
+  .foco {
+    position: absolute; inset: -140px -30vw auto; height: 560px; z-index: -1; pointer-events: none; filter: blur(18px); opacity: .85;
+    background: radial-gradient(50% 40% at 50% 0%, rgba(120, 200, 255, .36), transparent 70%),
+      conic-gradient(from 180deg at 50% -6%, transparent 162deg, var(--alq-luz) 175deg, rgba(79, 179, 255, .42) 180deg, var(--alq-luz) 185deg, transparent 198deg);
+  }
+  .gracias__titulo { margin: 0; font-family: var(--rn-fuente-titulos); font-weight: 800; font-size: clamp(2rem, 8.6vw, 3.1rem); line-height: 1.04; letter-spacing: -.02em; }
+  .gracias__titulo em { font-style: normal; color: transparent; -webkit-text-stroke: 1.4px var(--rn-acento); filter: drop-shadow(0 0 12px rgba(79, 179, 255, .5)); }
+  .gracias__bloque { display: grid; gap: 22px; justify-items: center; width: 100%; }
+  .gracias__bloque p { margin: 0; max-width: 42ch; color: var(--rn-texto-suave); line-height: 1.65; font-size: 1.05rem; }
+  .gracias__bloque :global(.gracias__grupo) { width: 100%; max-width: 360px; }
+  .gracias__bloque .alq-boleto { text-align: left; }
+  .suave { color: var(--rn-texto-suave); font-weight: 500; }
+</style>

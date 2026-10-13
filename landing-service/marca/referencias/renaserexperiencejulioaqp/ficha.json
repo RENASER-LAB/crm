@@ -1,0 +1,189 @@
+{
+  "titulo": "",
+  "alto": 12375,
+  "titulos": [
+    "H1: Multiplica los resultados en tu vida y en tu negocio.",
+    "H2: Todo lo que hoy llamas problema... probablemente sea solamente el síntoma.",
+    "H2: La mayoría intenta resolver síntomas.",
+    "H2: Mira lo que ocurre cuando una experiencia deja de ser información y se convierte en decisión.",
+    "H2: Algunas personas multiplican todo lo que tocan.",
+    "H2: RENASER vende VERDAD.",
+    "H2: No vienes a escuchar frases bonitas. Vienes a ver lo que todavía no habías visto.",
+    "H2: Esto no es una conferencia.",
+    "H2: Personas que decidieron dejar de vivir en piloto automático.",
+    "H2: El Alquimista no viene a motivarte.",
+    "H2: Esta experiencia no es para todos.",
+    "H2: Esto es lo que dicen los que vivieron una experiencia RENASER.",
+    "H2: Elige tu entrada para RENASER EXPERIENCE.",
+    "H3: ENTRADA GENERAL",
+    "H3: ENTRADA VIP"
+  ],
+  "campos": [
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "nombre",
+      "placeholder": "",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "apellidos",
+      "placeholder": "",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "telefono",
+      "placeholder": "",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "ciudad",
+      "placeholder": "",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "email",
+      "name": "correo",
+      "placeholder": "",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "select",
+      "type": "select-one",
+      "name": "fuente",
+      "required": true,
+      "opciones": [
+        "Selecciona una opción",
+        "Instagram",
+        "Facebook",
+        "TikTok",
+        "WhatsApp",
+        "Recomendación",
+        "Otro"
+      ],
+      "label": ""
+    },
+    {
+      "tag": "select",
+      "type": "select-one",
+      "name": "ocupacion",
+      "required": true,
+      "opciones": [
+        "Selecciona una opción",
+        "Emprendedor/a",
+        "Empresario/a",
+        "Profesional independiente",
+        "Empleado/a",
+        "Inversionista",
+        "Otro"
+      ],
+      "label": ""
+    }
+  ],
+  "botones": [
+    {
+      "t": "RESERVAR TU LUGAR",
+      "href": "#rs-registro"
+    },
+    {
+      "t": "\u0013 RENASER EXPERIENCE HAZ CLIC PARA REPRODUCIR EL VIDEO OFICI",
+      "href": null
+    },
+    {
+      "t": "RESERVAR TU LUGAR",
+      "href": "#rs-registro"
+    },
+    {
+      "t": "01 \u0013 Volví a nacer. EXPERIENCIA RENASER",
+      "href": null
+    },
+    {
+      "t": "02 \u0013 Fui una hipócrita. EXPERIENCIA RENASER",
+      "href": null
+    },
+    {
+      "t": "03 \u0013 Aquí morí y renací. EXPERIENCIA RENASER",
+      "href": null
+    },
+    {
+      "t": "04 \u0013 Mi negocio ahora tiene propósito. EXPERIENCIA RENASER",
+      "href": null
+    },
+    {
+      "t": "05 \u0013 La riqueza habita en mí. EXPERIENCIA RENASER",
+      "href": null
+    },
+    {
+      "t": "COMPRAR GENERAL",
+      "href": null
+    },
+    {
+      "t": "COMPRAR VIP",
+      "href": null
+    }
+  ],
+  "videos": [],
+  "imagenes": 12,
+  "fuentes": [
+    [
+      "Inter",
+      190
+    ],
+    [
+      "\"Times New Roman\"",
+      27
+    ]
+  ],
+  "colores": [
+    [
+      "txt rgba(239, 250, 255, 0.72)",
+      55
+    ],
+    [
+      "txt rgb(158, 223, 255)",
+      23
+    ],
+    [
+      "txt rgb(143, 225, 255)",
+      14
+    ],
+    [
+      "txt rgb(251, 253, 255)",
+      11
+    ],
+    [
+      "txt rgb(2, 16, 31)",
+      10
+    ],
+    [
+      "txt rgb(255, 255, 255)",
+      8
+    ],
+    [
+      "bg rgb(6, 17, 31)",
+      6
+    ],
+    [
+      "txt rgba(239, 250, 255, 0.88)",
+      6
+    ]
+  ],
+  "texto": "EVENTO PRESENCIAL EN AREQUIPA RENASER EXPERIENCE Multiplica los resultados en tu vida y en tu negocio. AREQUIPA 25 Y 26 DE JULIO 9:00 AM - 6:00 PM Hay personas que consiguen resultados. Y hay personas que los multiplican. La diferencia nunca estuvo donde la mayoría la busca. Dos días que podrían cambiar la forma en que construirás el resto de tu vida. RESERVAR TU LUGAR SABIDURÍA RIQUEZA ALQUIMIA RENASER SABIDURÍA RIQUEZA ALQUIMIA RENASER SABIDURÍA RIQUEZA ALQUIMIA RENASER SABIDURÍA RIQUEZA ALQUIMIA RENASER Todo lo que hoy llamas problema... probablemente sea solamente el síntoma. Durante años has intentado cambiar los resultados de tu vida. Has cambiado estrategias. Has cambiado hábitos. Has cambiado personas. Has cambiado lugares. Has cambiado de negocio. Incluso has cambiado la forma de pensar. Y aun así... Hay algo que sigue apareciendo. Con otro nombre. Con otro rostro. Con otras circunstancias. Pero siempre vuelve. La pregunta nunca fue: ¿Cómo cambio mi vida? La verdadera pregunta es: ¿Qué está construyendo exactamente la vida que tengo hoy? LA PREGUNTA QUE CASI NADIE SE HACE La mayoría intenta resolver síntomas. Sin comprender aquello que realmente los produce. Y mientras el verdadero problema permanezca invisible... Seguirán apareciendo los mismos resultados. Con distintos escenarios. Con distintas personas. Con distintos negocios. Pero con la misma estructura. +20,000 PERSONAS IMPACTADAS +11 AÑOS DE EXPERIENCIA +1,000 EMPRESARIOS ACOMPAÑADOS MIRA LA EXPERIENCIA Mira lo que ocurre cuando una experiencia deja de ser información y se convierte en decisión. \u0013 RENASER EXPERIENCE HAZ CLIC PARA REPRODUCIR EL VIDEO OFICIAL LA CAUSA Algunas personas multiplican todo lo que tocan. No porque tengan más suerte. No porque sean más inteligentes. No porque trabajen más. No porque nacieran con más oportunidades. Sino porque aprendieron a ver aquello que la mayoría jamás cuestiona. Cuando cambias eso... Los resultados dejan de ser una casualidad. Empiezan a ser una consecuencia. RENASER vende VERDAD. Muchos venden motivación. Otros venden desarrollo personal. RENASER vende VERDAD. Verdades que incomodan. Verdades que destruyen mentiras. Verdades que cambian decisiones. Verdades que hacen imposible volver a vivir igual. Porque la transformación no comienza cuando aprendes algo nuevo. Comienza cuando descubres aquello que nunca habías visto. LAS VERDADES QUE DESCUBRIRÁS No vienes a escuchar frases bonitas. Vienes a ver lo que todavía no habías visto. RENASER VERDAD 1 No puedes cambiar una realidad que todavía no comprendes. VERDAD 2 Los resultados que hoy tienes fueron construidos mucho antes de que aparecieran. VERDAD 3 La mayoría intenta cambiar sus decisiones. Muy pocos descubren quién está tomando realmente esas decisiones. VERDAD 4 Hay empresarios que escalan empresas sin haber escalado la estructura desde la que las dirigen. VERDAD 5 Las oportunidades más grandes rara vez llegan disfrazadas de oportunidad. Llegan disfrazadas de una decisión incómoda. VERDAD 6 La mayoría cambia de estrategia cuando debería cambiar aquello desde donde interpreta la realidad. LA EXPERIENCIA Esto no es una conferencia. No es un evento para tomar notas y volver igual. No es un lugar para emocionarte un día y olvidar todo al siguiente. RENASER EXPERIENCE es una inmersión. Una experiencia diseñada para confrontarte con la estructura invisible desde la que estás creando tu vida, tus resultados, tus relaciones, tu negocio y tu futuro. Porque cuando ves la estructura... Ya no puedes seguir construyendo igual. PERSONAS QUE YA DECIDIERON Personas que decidieron dejar de vivir en piloto automático. CON DARREN SUPA El Alquimista no viene a motivarte. Viene a mostrarte lo que no has querido mirar. Viene a llevarte a un nivel de claridad que no se consigue acumulando más información. Porque hay verdades que no se entienden con la mente. Se reconocen. Y cuando las reconoces... Algo dentro de ti deja de negociar con la vida de siempre. Esta experiencia no es para todos. Es para quienes ya no quieren seguir explicando sus resultados. Es para quienes están listos para asumir la responsabilidad de lo que están construyendo. Es para quienes saben que su vida no necesita otro ajuste superficial. Necesita una nueva forma de ver. Porque cuando cambias desde dónde ves... Cambia todo lo que construyes. RESERVAR TU LUGAR TESTIMONIOS Esto es lo que dicen los que vivieron una experiencia RENASER. Historias reales. Decisiones reales. Personas que entraron buscando claridad y salieron mirando su vida de otra manera. 01 \u0013 Volví a nacer. EXPERIENCIA RENASER 02 \u0013 Fui una hipócrita. EXPERIENCIA RENASER 03 \u0013 Aquí morí y renací. EXPERIENCIA RENASER 04 \u0013 Mi negocio ahora tiene propósito. EXPERIENCIA RENASER 05 \u0013 La riqueza habita en mí. EXPERIENCIA RENASER RESERVA PRIVADA Elige tu entrada para RENASER EXPERIENCE. Selecciona tu acceso. Después completa tus datos y continúa al pago seguro por Niubiz. 2X1 INCLUIDO ENTRADA GENERAL Valor real: $1,000 USD S/408 Tarifa actual Precio actual del evento. Pago seguro por Niubiz. Acceso para ti y una persona. 2 días completos: 9:00 am - 6:00 pm. Material de trabajo incluido. Pago seguro por Niubiz. COMPRAR GENERAL MÁS ELEGIDO ENTRADA VIP Valor real: $1,700 USD S/612 Tarifa actual Precio actual del evento. Pago seguro por Niubiz. Acceso para ti y una persona. 2 días completos: 9:00 am - 6:00 pm. Material de trabajo incluido. Cena privada de networking con Darren Supa. Ubicación preferencial en primeras filas. COMPRAR VIP",
+  "pixel": [
+    "1556298582507183:ViewContent",
+    "1556298582507183:PageView"
+  ],
+  "bytes_declarados": 225098
+}

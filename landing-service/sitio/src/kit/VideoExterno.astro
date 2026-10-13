@@ -1,0 +1,42 @@
+---
+// Vimeo o YouTube como fachada: hasta que la persona toca, no se carga nada de afuera.
+import { urlInsercion } from '../lib/formato';
+import Imagen from './Imagen.astro';
+
+interface Props { url: string; poster?: string; titulo?: string; class?: string }
+const { url, poster, titulo = 'Video' } = Astro.props;
+const v = urlInsercion(url);
+if (!v) throw new Error(`<VideoExterno url="${url}">: solo se aceptan links de Vimeo o YouTube.`);
+---
+<div data-kit="video-externo" data-embed={v.embed} data-titulo={titulo} class:list={['rn-video', Astro.props.class]}>
+  <button type="button" class="rn-video__boton" aria-label={`Reproducir: ${titulo}`}>
+    {poster ? <Imagen src={poster} alt="" class="rn-video__poster" /> : <span class="rn-video__fondo" aria-hidden="true"></span>}
+    <span class="rn-video__play" aria-hidden="true"><svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><path d="M8 5v14l11-7z" /></svg></span>
+  </button>
+</div>
+
+<script>
+  document.addEventListener('click', (e) => {
+    const boton = (e.target as Element | null)?.closest?.('[data-kit="video-externo"] .rn-video__boton');
+    if (!boton) return;
+    const caja = boton.parentElement as HTMLElement;
+    const f = document.createElement('iframe');
+    f.src = caja.dataset.embed ?? '';
+    f.title = caja.dataset.titulo ?? 'Video';
+    f.allow = 'autoplay; fullscreen; picture-in-picture';
+    f.allowFullscreen = true;
+    caja.replaceChildren(f);
+  });
+</script>
+
+<style is:global>
+  @layer rn-kit {
+    .rn-video { position: relative; aspect-ratio: 16 / 9; border-radius: var(--rn-radio); overflow: hidden; background: var(--rn-superficie); border: 1px solid var(--rn-borde); }
+    .rn-video__boton { all: unset; cursor: pointer; position: absolute; inset: 0; display: grid; place-items: center; }
+    .rn-video__poster, .rn-video__fondo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .rn-video__fondo { background: radial-gradient(80% 80% at 50% 40%, color-mix(in srgb, var(--rn-acento) 35%, transparent), transparent 70%); }
+    .rn-video__play { position: relative; width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; background: var(--rn-acento); color: var(--rn-acento-texto); box-shadow: var(--rn-sombra-boton); }
+    .rn-video__boton:focus-visible .rn-video__play { outline: 2px solid var(--rn-texto); outline-offset: 4px; }
+    .rn-video iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  }
+</style>

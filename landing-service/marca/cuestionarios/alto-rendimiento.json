@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "titulo": "En RENASER creamos experiencias personalizadas.",
+  "intro": {
+    "etiqueta": "{ciudad} · {fecha} · Inicio {hora_inicio}",
+    "texto": "Por eso queremos conocer más de ti antes de que llegues. Este encuentro es de libre acceso. Sin embargo, preparamos cada lugar pensando en la persona que lo va a ocupar, y queremos que nuestra sala esté llena de personas que de verdad llegan. Si completas este formulario, cuenta con que te estaremos esperando."
+  },
+  "pasos": [
+    { "titulo": "Tus datos", "preguntas": [
+      { "id": "nombre", "tipo": "nombre", "etiqueta": "Nombre completo", "placeholder": "Nombre y apellido" },
+      { "id": "email", "tipo": "email", "etiqueta": "Correo", "placeholder": "tucorreo@ejemplo.com", "requerida": false },
+      { "id": "telefono", "tipo": "whatsapp", "etiqueta": "Tu número de WhatsApp (el mismo desde el que nos escribirás)", "placeholder": "9XX XXX XXX" },
+      { "id": "sesion", "tipo": "sesion", "etiqueta": "Sesión" },
+      { "id": "fuente", "tipo": "opcion_unica", "etiqueta": "¿Cómo te enteraste del evento?", "opciones": [
+        { "texto": "Por un anuncio" }, { "texto": "Me lo recomendó alguien" }, { "texto": "Por redes sociales" } ] }
+    ]},
+    { "titulo": "Tu trayectoria", "preguntas": [
+      { "id": "construido", "tipo": "opcion_multiple", "etiqueta": "¿Qué has construido hasta hoy que demuestra que ya sabes producir resultados?", "ayuda": "Puedes marcar más de una opción.", "opciones": [
+        { "texto": "Un negocio" }, { "texto": "Una carrera profesional" }, { "texto": "Un equipo" }, { "texto": "Patrimonio o inversiones" }, { "texto": "Una comunidad o proyecto" }, { "texto": "Otro" } ] }
+    ]},
+    { "titulo": "Tu enfoque", "preguntas": [
+      { "id": "multiplicar", "tipo": "opcion_unica", "etiqueta": "¿Cuál es el resultado que hoy quieres multiplicar?", "opciones": [
+        { "texto": "Ingresos" }, { "texto": "Rentabilidad" }, { "texto": "Crecimiento del negocio" }, { "texto": "Tiempo y libertad" }, { "texto": "Relaciones" }, { "texto": "Propósito" } ] }
+    ]},
+    { "titulo": "Tu camino", "preguntas": [
+      { "id": "soluciones", "tipo": "opcion_multiple", "etiqueta": "¿Qué soluciones has probado antes?", "ayuda": "Puedes marcar más de una opción.", "opciones": [
+        { "texto": "Terapia" }, { "texto": "Coaching" }, { "texto": "Mentoría empresarial" }, { "texto": "Cursos" }, { "texto": "Libros" }, { "texto": "Seminarios o eventos" }, { "texto": "Ninguna" } ] },
+      { "id": "resultado_soluciones", "tipo": "opcion_unica", "etiqueta": "¿Qué ocurrió después de buscar esas soluciones?", "opciones": [
+        { "texto": "Obtuve resultados duraderos" }, { "texto": "Mejoré, pero después volví a los mismos patrones" }, { "texto": "Aprendí mucho, pero no logré aplicarlo" }, { "texto": "Mi problema cambió, pero no desapareció" }, { "texto": "No obtuve resultados significativos" }, { "texto": "Todavía estoy buscando una solución" } ] }
+    ]},
+    { "titulo": "Tu intención", "preguntas": [
+      { "id": "limitacion", "tipo": "texto_largo", "etiqueta": "Si pudieras eliminar una sola limitación de tu vida o negocio durante los próximos 12 meses, ¿cuál sería?", "ayuda": "Cuéntalo con tus palabras. Con esto preparamos el encuentro pensando en ti.", "placeholder": "Escribe aquí..." }
+    ]},
+    { "titulo": "Tu decisión", "preguntas": [
+      { "id": "inversion", "tipo": "opcion_unica", "etiqueta": "¿Quieres ser un caso de éxito?", "ayuda": "RENASER acompaña con su programa de Sistemas de Alto Rendimiento a personas que quieren escalar su vida y su negocio desde su esencia, y que están dispuestas a invertir en ello.", "opciones": [
+        { "texto": "Sí, quiero estar al 1000%. Estoy listo(a) para invertir en mí.", "puntos": 2 },
+        { "texto": "Sí, pero depende de la inversión y de si se adapta a mis tiempos y necesidades.", "puntos": 1 },
+        { "texto": "No, por ahora no busco invertir.", "puntos": 0 } ] }
+    ]},
+    { "titulo": "Grabación", "preguntas": [
+      { "id": "imagen", "tipo": "opcion_unica", "etiqueta": "Grabación y uso de imagen", "ayuda": "El encuentro será grabado y fotografiado. Al asistir, aceptas que tu imagen, voz y participación puedan usarse en redes sociales y materiales de RENASER, sin compensación económica.", "opciones": [
+        { "texto": "Sí, autorizo el uso de mi imagen, voz y participación." },
+        { "texto": "No autorizo, por lo tanto no asistiré.", "descalifica": true } ] }
+    ]},
+    { "titulo": "Tu compromiso", "preguntas": [
+      { "id": "compromiso", "tipo": "opcion_unica", "etiqueta": "¿Te comprometes a asistir y llegar puntual?", "ayuda": "{ciudad} · {fecha} · Registro desde las {hora_registro} · Empezamos a las {hora_inicio}", "opciones": [
+        { "texto": "Sí, me comprometo. Ahí estaré." },
+        { "texto": "Aún no estoy seguro/a, prefiero dejar mi lugar a alguien más.", "descalifica": true } ] }
+    ]}
+  ],
+  "puntaje_minimo": null,
+  "consentimiento_datos": true
+}

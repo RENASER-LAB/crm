@@ -1,0 +1,27 @@
+---
+// Única forma de mostrar fecha, hora y lugar: salen de evento.json, nunca del texto de la IA.
+import { contexto } from '../lib/contexto';
+import { sesionPorDefecto } from '../lib/estado';
+import { fechaCorta, fechaLarga, hora12 } from '../lib/formato';
+
+type Campo = 'fecha' | 'hora_inicio' | 'hora_registro' | 'hora_fin' | 'ciudad' | 'lugar' | 'direccion' | 'cupos';
+interface Props { campo: Campo; formato?: 'largo' | 'corto'; sesion?: string; class?: string }
+const { campo, formato = 'largo', sesion: idSesion } = Astro.props;
+const { evento } = contexto(Astro);
+const sesion = idSesion ? evento.sesiones.find(s => s.id === idSesion) : sesionPorDefecto(evento);
+if (!sesion) throw new Error(`<Dato sesion="${idSesion}">: no existe esa sesión en evento.json`);
+
+let texto = '';
+switch (campo) {
+  case 'fecha': texto = formato === 'corto' ? fechaCorta(sesion.fecha) : fechaLarga(sesion.fecha); break;
+  case 'hora_inicio': texto = hora12(sesion.hora_inicio); break;
+  case 'hora_fin': texto = hora12(sesion.hora_fin); break;
+  case 'hora_registro': texto = sesion.hora_registro ? hora12(sesion.hora_registro) : ''; break;
+  case 'ciudad': texto = sesion.ciudad; break;
+  case 'lugar': texto = sesion.lugar; break;
+  case 'direccion': texto = sesion.direccion; break;
+  case 'cupos': texto = evento.acceso.cupos ? String(evento.acceso.cupos) : ''; break;
+  default: throw new Error(`<Dato campo="${campo}">: campo desconocido`);
+}
+---
+{texto && <span data-kit-dato={campo} data-sesion={sesion.id} class={Astro.props.class}>{texto}</span>}

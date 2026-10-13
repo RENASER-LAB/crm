@@ -1,0 +1,393 @@
+{
+  "titulo": "",
+  "alto": 2117,
+  "titulos": [
+    "H1: Sistema de Alto Rendimiento",
+    "H2: En RENASER creamos experiencias personalizadas."
+  ],
+  "campos": [
+    {
+      "tag": "select",
+      "type": "select-one",
+      "name": "sesion",
+      "required": false,
+      "opciones": [
+        "Sistema de Alto Rendimiento — Cusco · Viernes 02 · 6:00 PM"
+      ],
+      "label": "Sesión"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "nombre",
+      "placeholder": "Nombre y apellido",
+      "required": false,
+      "label": "Nombre completo"
+    },
+    {
+      "tag": "input",
+      "type": "email",
+      "name": "email",
+      "placeholder": "tucorreo@ejemplo.com",
+      "required": false,
+      "label": "Correo"
+    },
+    {
+      "tag": "input",
+      "type": "tel",
+      "name": "telefono",
+      "placeholder": "9XX XXX XXX",
+      "required": false,
+      "label": "Tu número de WhatsApp (el mismo desde el que nos escribirás)"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "fuente",
+      "placeholder": "",
+      "required": false,
+      "label": "Por un anuncio"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "fuente",
+      "placeholder": "",
+      "required": false,
+      "label": "Me lo recomendó alguien"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "fuente",
+      "placeholder": "",
+      "required": false,
+      "label": "Por redes sociales"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "construido",
+      "placeholder": "",
+      "required": false,
+      "label": "Un negocio"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "construido",
+      "placeholder": "",
+      "required": false,
+      "label": "Una carrera profesional"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "construido",
+      "placeholder": "",
+      "required": false,
+      "label": "Un equipo"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "construido",
+      "placeholder": "",
+      "required": false,
+      "label": "Patrimonio o inversiones"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "construido",
+      "placeholder": "",
+      "required": false,
+      "label": "Una comunidad o proyecto"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "construido",
+      "placeholder": "",
+      "required": false,
+      "label": "Otro"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "multiplicar",
+      "placeholder": "",
+      "required": false,
+      "label": "Ingresos"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "multiplicar",
+      "placeholder": "",
+      "required": false,
+      "label": "Rentabilidad"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "multiplicar",
+      "placeholder": "",
+      "required": false,
+      "label": "Crecimiento del negocio"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "multiplicar",
+      "placeholder": "",
+      "required": false,
+      "label": "Tiempo y libertad"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "multiplicar",
+      "placeholder": "",
+      "required": false,
+      "label": "Relaciones"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "multiplicar",
+      "placeholder": "",
+      "required": false,
+      "label": "Propósito"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Terapia"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Coaching"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Mentoría empresarial"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Cursos"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Libros"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Seminarios o eventos"
+    },
+    {
+      "tag": "input",
+      "type": "checkbox",
+      "name": "soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Ninguna"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "resultado_soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Obtuve resultados duraderos"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "resultado_soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Mejoré, pero después volví a los mismos patrones"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "resultado_soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Aprendí mucho, pero no logré aplicarlo"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "resultado_soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Mi problema cambió, pero no desapareció"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "resultado_soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "No obtuve resultados significativos"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "resultado_soluciones",
+      "placeholder": "",
+      "required": false,
+      "label": "Todavía estoy buscando una solución"
+    },
+    {
+      "tag": "textarea",
+      "type": "textarea",
+      "name": "limitacion",
+      "placeholder": "Escribe aquí...",
+      "required": false,
+      "label": "Si pudieras eliminar una sola limitación de tu vida o negocio durante los próximos 12 meses, ¿cuál sería?"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "inversion",
+      "placeholder": "",
+      "required": false,
+      "label": "Sí, quiero estar al 1000%. Estoy listo(a) para invertir en mí."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "inversion",
+      "placeholder": "",
+      "required": false,
+      "label": "Sí, pero depende de la inversión y de si se adapta a mis tiempos y necesidades."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "inversion",
+      "placeholder": "",
+      "required": false,
+      "label": "No, por ahora no busco invertir."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "imagen",
+      "placeholder": "",
+      "required": false,
+      "label": "Sí, autorizo el uso de mi imagen, voz y participación."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "imagen",
+      "placeholder": "",
+      "required": false,
+      "label": "No autorizo, por lo tanto no asistiré."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "compromiso",
+      "placeholder": "",
+      "required": false,
+      "label": "Sí, me comprometo. Ahí estaré."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "compromiso",
+      "placeholder": "",
+      "required": false,
+      "label": "Aún no estoy seguro/a, prefiero dejar mi lugar a alguien más."
+    }
+  ],
+  "botones": [
+    {
+      "t": "SIGUIENTE",
+      "href": null
+    }
+  ],
+  "videos": [],
+  "imagenes": 0,
+  "fuentes": [
+    [
+      "Inter",
+      35
+    ],
+    [
+      "\"Times New Roman\"",
+      13
+    ],
+    [
+      "\"Inter Tight\"",
+      7
+    ]
+  ],
+  "colores": [
+    [
+      "txt rgb(10, 10, 10)",
+      7
+    ],
+    [
+      "txt rgb(243, 247, 241)",
+      5
+    ],
+    [
+      "txt rgb(58, 58, 58)",
+      4
+    ],
+    [
+      "bg rgb(20, 20, 20)",
+      3
+    ],
+    [
+      "bg rgb(10, 10, 10)",
+      1
+    ],
+    [
+      "txt rgb(177, 188, 181)",
+      1
+    ],
+    [
+      "txt rgb(181, 247, 140)",
+      1
+    ],
+    [
+      "bg rgb(26, 26, 26)",
+      1
+    ]
+  ],
+  "texto": "RENASER TE DAMOS LA BIENVENIDA A CUSCO Sistema de Alto Rendimiento Para triplicar los resultados en tu vida y en tu negocio. Acceso libre Cusco Viernes 02 · 6:00 p. m. CUSCO · VIERNES 02 · REGISTRO 5:30 P. M. · INICIO 6:00 P. M. En RENASER creamos experiencias personalizadas. Por eso queremos conocer más de ti antes de que llegues. Este encuentro es de libre acceso. Sin embargo, preparamos cada lugar pensando en la persona que lo va a ocupar, y queremos que nuestra sala esté llena de personas que de verdad llegan. Si completas este formulario, cuenta con que te estaremos esperando. PASO 1 DE 8 TUS DATOS Nombre completo Correo Tu número de WhatsApp (el mismo desde el que nos escribirás) ¿Cómo te enteraste del evento? Por un anuncio Me lo recomendó alguien Por redes sociales SIGUIENTE",
+  "pixel": [
+    "778440021931735:PageView"
+  ],
+  "bytes_declarados": 277449
+}

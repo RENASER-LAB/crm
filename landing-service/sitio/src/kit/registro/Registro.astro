@@ -1,0 +1,257 @@
+---
+/**
+ * Registro del evento (contrato en contratos/KIT.md).
+ * - En una landing con modo "corto": el formulario de un paso, en línea.
+ * - En una landing con modo "cuestionario": un botón que lleva a {base}registro/.
+ * - En la página "registro": el cuestionario por pasos.
+ * Lo lee todo de Astro.locals.rn; la página no le pasa datos.
+ */
+import { cuestionarioCorto, finDeSesion, proximaSesion, type Cuestionario, type Evento, type Marca, type Pregunta } from '@rn/contratos';
+import { ID_PRIVACIDAD, ID_TRAMPA, type ConfigMotor } from './motor';
+import { createHash } from 'node:crypto';
+import { CONSENTIMIENTO, TEXTO_CONSENTIMIENTO, etiquetaSesion, rellenar } from './textos';
+import { modoRegistro } from './modo';
+
+interface Props { class?: string }
+interface Contexto { evento: Evento; marca: Marca; cuestionario?: Cuestionario; pagina: string; base: string }
+
+const rn = (Astro.locals as { rn?: Contexto }).rn;
+if (!rn) throw new Error('Registro.astro necesita Astro.locals.rn (ver contratos/KIT.md)');
+const { evento, marca, pagina } = rn;
+const base = rn.base.endsWith('/') ? rn.base : `${rn.base}/`;
+const { class: clase } = Astro.props;
+
+const modoEvento = evento.registro.modo;
+const modo = modoRegistro(evento, pagina);
+
+const variasSesiones = evento.sesiones.length > 1;
+const cuestionario: Cuestionario = modo === 'corto' ? cuestionarioCorto(variasSesiones) : (rn.cuestionario ?? cuestionarioCorto(variasSesiones));
+const filtro = modo === 'pasos' && modoEvento === 'cuestionario' ? evento.registro.filtro : false;
+const sesionRef = proximaSesion(evento) ?? evento.sesiones[0];
+const t = (s: string | undefined) => (s ? rellenar(s, evento, sesionRef) : '');
+const pasos = cuestionario.pasos;
+const multi = pasos.length > 1;
+const hrefPrivacidad = marca.privacidad.url ?? `${base}privacidad/`;
+const waConsultas = marca.whatsapp.consultas.replace(/\D/g, '');
+const hrefProxima = waConsultas
+  ? `https://wa.me/${waConsultas}?text=${encodeURIComponent(`Hola, quiero que me avisen de la próxima fecha de ${evento.campana}`)}`
+  : null;
+
+// El CRM (PUBLIC_CRM_URL lo pone exportar con --crm-url o RN_CRM_URL): el registro también va a su
+// /api/intake. Evento de pago (entradas con link de pago): primero el registro, después el pago en gracias.
+const crmUrl = String(import.meta.env.PUBLIC_CRM_URL ?? '').replace(/\/+$/, '');
+const pagoAparte = evento.acceso.tipo === 'pagado' && evento.planes.some(p => p.link_pago);
+// La versión del consentimiento cambia si cambia el texto de la casilla o la política a la que enlaza.
+const versionConsentimiento = `landing-${createHash('sha256').update(`${TEXTO_CONSENTIMIENTO}\n${marca.privacidad.url ?? marca.privacidad.texto}`).digest('hex').slice(0, 10)}`;
+
+// El navegador recibe los textos ya llenos con los datos del evento.
+const cuestionarioListo: Cuestionario = {
+  ...cuestionario,
+  titulo: t(cuestionario.titulo),
+  intro: cuestionario.intro && { etiqueta: t(cuestionario.intro.etiqueta), texto: t(cuestionario.intro.texto) },
+  pasos: pasos.map(p => ({ ...p, titulo: t(p.titulo), preguntas: p.preguntas.map(q => ({ ...q, etiqueta: t(q.etiqueta), ayuda: q.ayuda && t(q.ayuda) })) })),
+};
+const config: ConfigMotor = {
+  evento: evento.evento,
+  pagina,
+  campana: evento.campana,
+  cuestionario: cuestionarioListo,
+  filtro,
+  // exportar siempre define PUBLIC_REGISTRO_URL (la del evento o la de --registro-url); en `astro dev` se usa la del evento.
+  registroUrl: import.meta.env.PUBLIC_REGISTRO_URL ?? evento.seguimiento.registro_url ?? '',
+  base,
+  prefijo: evento.seguimiento.prefijo_eventos,
+  sesiones: evento.sesiones.map(s => ({ id: s.id, etiqueta: etiquetaSesion(s), fecha: s.fecha })),
+  finEvento: Math.max(...evento.sesiones.map(finDeSesion)),
+  privacidad: cuestionario.consentimiento_datos,
+  crm: crmUrl && evento.seguimiento.crm_evento && cuestionario.consentimiento_datos ? {
+    url: `${crmUrl}/api/intake`,
+    evento: evento.seguimiento.crm_evento,
+    requierePago: pagoAparte,
+    textoVersion: versionConsentimiento,
+    textoAceptado: TEXTO_CONSENTIMIENTO,
+  } : null,
+  pago: pagoAparte,
+};
+
+const uid = (q: string) => `rn-${pagina}-${q}`;
+const visible = (q: Pregunta) => q.tipo !== 'sesion' || variasSesiones;
+const textoBoton = (i: number) => (i < pasos.length - 1 ? 'Siguiente' : filtro ? 'Enviar mi solicitud' : multi ? 'Enviar' : 'Reservar mi lugar');
+const entrada = (q: Pregunta) => ({
+  nombre: { type: 'text', autocomplete: 'name', inputmode: undefined },
+  email: { type: 'email', autocomplete: 'email', inputmode: 'email' },
+  whatsapp: { type: 'tel', autocomplete: 'tel', inputmode: 'tel' },
+  texto_corto: { type: 'text', autocomplete: 'off', inputmode: undefined },
+  palabra_clave: { type: 'text', autocomplete: 'off', inputmode: undefined },
+} as Record<string, { type: string; autocomplete: string; inputmode?: string }>)[q.tipo];
+---
+<!-- En modo "enlace" no lleva id="registro": así el botón de la portada navega directo al cuestionario. -->
+<section class:list={['rn-reg', clase]} data-kit="registro" id={modo === 'enlace' ? undefined : 'registro'} data-modo={modo}>
+  <div class="rn-activo" data-rn-si="activo">
+    {modo === 'enlace' ? (
+      <div class="rn-enlace">
+        <a class="rn-btn" href={`${base}registro/`}>{filtro || evento.registro.filtro ? 'Solicitar mi acceso' : 'Reservar mi lugar'}</a>
+      </div>
+    ) : (
+      <form class="rn-form" data-rn-form novalidate>
+        <script type="application/json" data-rn-config set:html={JSON.stringify(config).replace(/</g, '\\u003c')} />
+        {multi && (
+          <div class="rn-prog" data-rn-progreso-interno>
+            <div class="rn-prog-top"><span data-rn-paso-texto>Paso 1 de {pasos.length}</span><span data-rn-paso-titulo>{pasos[0].titulo}</span></div>
+            <div class="rn-barra"><i data-rn-barra style={`width:${100 / pasos.length}%`}></i></div>
+          </div>
+        )}
+        <p class="rn-sr" aria-live="polite" data-rn-anuncio></p>
+
+        {pasos.map((p, i) => (
+          <fieldset class="rn-paso" data-rn-paso={i} hidden={i > 0}>
+            <legend class="rn-sr">{p.titulo}</legend>
+            {p.preguntas.filter(visible).map(q => {
+              const id = uid(q.id);
+              const desc = [q.ayuda ? `${id}-ayuda` : '', `${id}-error`].filter(Boolean).join(' ');
+              if (q.tipo === 'opcion_unica' || q.tipo === 'opcion_multiple' || q.tipo === 'sesion') {
+                const ops = q.tipo === 'sesion' ? evento.sesiones.map(s => ({ valor: s.id, texto: etiquetaSesion(s) })) : (q.opciones ?? []).map(o => ({ valor: o.texto, texto: o.texto }));
+                return (
+                  <fieldset class="rn-campo rn-grupo" aria-describedby={desc}>
+                    <legend class="rn-etiqueta">{t(q.etiqueta)}{!q.requerida && <span class="rn-opcional"> (opcional)</span>}</legend>
+                    {q.ayuda && <p class="rn-ayuda" id={`${id}-ayuda`}>{t(q.ayuda)}</p>}
+                    <div class="rn-opciones">
+                      {ops.map((o, k) => (
+                        <label class="rn-op" for={`${id}-${k}`}>
+                          <input id={`${id}-${k}`} type={q.tipo === 'opcion_multiple' ? 'checkbox' : 'radio'} name={q.id} value={o.valor} />
+                          <span>{o.texto}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <p class="rn-err" id={`${id}-error`} data-rn-error={q.id} aria-live="polite"></p>
+                  </fieldset>
+                );
+              }
+              if (q.tipo === 'consentimiento') {
+                return (
+                  <div class="rn-campo">
+                    <label class="rn-op rn-casilla" for={id}><input id={id} type="checkbox" name={q.id} value="si" aria-describedby={desc} /><span>{t(q.etiqueta)}</span></label>
+                    {q.ayuda && <p class="rn-ayuda" id={`${id}-ayuda`}>{t(q.ayuda)}</p>}
+                    <p class="rn-err" id={`${id}-error`} data-rn-error={q.id} aria-live="polite"></p>
+                  </div>
+                );
+              }
+              const e = entrada(q);
+              return (
+                <div class="rn-campo">
+                  <label class="rn-etiqueta" for={id}>{t(q.etiqueta)}{!q.requerida && <span class="rn-opcional"> (opcional)</span>}</label>
+                  {q.ayuda && <p class="rn-ayuda" id={`${id}-ayuda`}>{t(q.ayuda)}</p>}
+                  {q.tipo === 'texto_largo'
+                    ? <textarea class="rn-in rn-area" id={id} name={q.id} rows="4" placeholder={q.placeholder ?? 'Escribe aquí…'} aria-describedby={desc}></textarea>
+                    : q.tipo === 'whatsapp'
+                      ? <div class="rn-tel"><span class="rn-prefijo" aria-hidden="true">+51</span><input class="rn-in" id={id} name={q.id} type="tel" inputmode="tel" autocomplete="tel" placeholder={q.placeholder ?? '9XX XXX XXX'} aria-describedby={desc} /></div>
+                      : <input class="rn-in" id={id} name={q.id} type={e.type} autocomplete={e.autocomplete} inputmode={e.inputmode} placeholder={q.placeholder} autocapitalize={q.tipo === 'palabra_clave' ? 'characters' : undefined} aria-describedby={desc} />}
+                  <p class="rn-err" id={`${id}-error`} data-rn-error={q.id} aria-live="polite"></p>
+                </div>
+              );
+            })}
+            {i === pasos.length - 1 && cuestionario.consentimiento_datos && (
+              <div class="rn-campo">
+                <label class="rn-op rn-casilla" for={uid(ID_PRIVACIDAD)}>
+                  <input id={uid(ID_PRIVACIDAD)} type="checkbox" name={ID_PRIVACIDAD} value="si" aria-describedby={`${uid(ID_PRIVACIDAD)}-error`} />
+                  <span>{CONSENTIMIENTO.antes}<a href={hrefPrivacidad} target="_blank" rel="noopener">{CONSENTIMIENTO.enlace}</a>{CONSENTIMIENTO.despues}</span>
+                </label>
+                <p class="rn-err" id={`${uid(ID_PRIVACIDAD)}-error`} data-rn-error={ID_PRIVACIDAD} aria-live="polite"></p>
+              </div>
+            )}
+          </fieldset>
+        ))}
+
+        <div class="rn-trampa" aria-hidden="true">
+          <label for={uid(ID_TRAMPA)}>No llenes este campo</label>
+          <input id={uid(ID_TRAMPA)} name={ID_TRAMPA} type="text" tabindex="-1" autocomplete="off" />
+        </div>
+        <p class="rn-err rn-err-general" data-rn-error-general role="alert" hidden></p>
+        <div class="rn-acciones">
+          {multi && <button type="button" class="rn-btn rn-btn-sec" data-rn-atras hidden>Atrás</button>}
+          <button type="submit" class="rn-btn" data-rn-siguiente>{textoBoton(0)}</button>
+        </div>
+      </form>
+    )}
+  </div>
+  <div class="rn-pasado" data-rn-si="pasado">
+    <p class="rn-pasado-txt">Este encuentro ya se realizó.</p>
+    {hrefProxima && <a class="rn-btn" href={hrefProxima} target="_blank" rel="noopener">Avísame de la próxima fecha</a>}
+  </div>
+</section>
+
+<script>
+  import { montarTodos } from './montar';
+  montarTodos();
+</script>
+
+<style>
+  .rn-reg {
+    --_fondo: var(--rn-superficie, #121a2e);
+    --_borde: var(--rn-borde, #28355a);
+    --_texto: var(--rn-texto, #eef4ff);
+    --_suave: var(--rn-texto-suave, #9fb3d6);
+    --_acento: var(--rn-acento, #4fb3ff);
+    --_acento-texto: var(--rn-acento-texto, #03132b);
+    --_radio: var(--rn-radio, 14px);
+    color: var(--_texto);
+    font-family: var(--rn-fuente-texto, system-ui, sans-serif);
+    scroll-margin-top: 16px;
+  }
+  :global(html[data-rn-estado="pasado"]) .rn-reg [data-rn-si="activo"],
+  :global(html:not([data-rn-estado="pasado"])) .rn-reg [data-rn-si="pasado"] { display: none; }
+  .rn-form { display: grid; gap: 18px; width: 100%; max-width: 640px; margin-inline: auto; }
+  .rn-paso { border: 0; padding: 0; margin: 0; display: grid; gap: 18px; min-width: 0; }
+  .rn-paso[hidden] { display: none; }
+  .rn-campo { display: grid; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
+  .rn-etiqueta { font-weight: 600; font-size: 1rem; line-height: 1.35; padding: 0; }
+  .rn-opcional { font-weight: 400; color: var(--_suave); }
+  .rn-ayuda { margin: 0; color: var(--_suave); font-size: 0.92rem; line-height: 1.5; }
+  .rn-in {
+    width: 100%; min-height: 50px; padding: 12px 14px; font: inherit; font-size: 16px; color: var(--_texto);
+    background: var(--_fondo); border: 1px solid var(--_borde); border-radius: var(--_radio);
+  }
+  .rn-area { min-height: 120px; resize: vertical; }
+  .rn-in::placeholder { color: var(--_suave); opacity: 0.8; }
+  .rn-in:focus { outline: none; border-color: var(--_acento); box-shadow: 0 0 0 3px color-mix(in srgb, var(--_acento) 30%, transparent); }
+  .rn-in[aria-invalid="true"] { border-color: var(--rn-error, #ff7a7a); }
+  .rn-tel { display: flex; align-items: stretch; }
+  .rn-prefijo {
+    display: grid; place-items: center; padding: 0 12px; color: var(--_suave); font-size: 15px;
+    border: 1px solid var(--_borde); border-right: 0; border-radius: var(--_radio) 0 0 var(--_radio); background: var(--_fondo);
+  }
+  .rn-tel .rn-in { border-radius: 0 var(--_radio) var(--_radio) 0; }
+  .rn-opciones { display: grid; gap: 8px; }
+  .rn-op {
+    display: flex; gap: 12px; align-items: flex-start; padding: 13px 14px; min-height: 50px; cursor: pointer; line-height: 1.4;
+    background: var(--_fondo); border: 1px solid var(--_borde); border-radius: var(--_radio);
+  }
+  .rn-op:has(input:checked) { border-color: var(--_acento); background: color-mix(in srgb, var(--_acento) 12%, var(--_fondo)); }
+  .rn-op:has(input:focus-visible) { outline: 2px solid var(--_acento); outline-offset: 2px; }
+  .rn-op input { width: 20px; height: 20px; margin: 1px 0 0; flex: none; accent-color: var(--_acento); }
+  .rn-casilla { background: transparent; border: 0; padding: 4px 0; min-height: 0; font-size: 0.92rem; }
+  .rn-casilla a { color: var(--_acento); }
+  .rn-err { margin: 0; min-height: 0; color: var(--rn-error, #ff7a7a); font-size: 0.88rem; }
+  .rn-err:empty { display: none; }
+  .rn-err-general { padding: 12px 14px; border: 1px solid var(--rn-error, #ff7a7a); border-radius: var(--_radio); }
+  .rn-acciones { display: flex; gap: 10px; justify-content: space-between; }
+  .rn-btn {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 28px; margin-left: auto;
+    font: inherit; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; font-size: 0.86rem; text-decoration: none; cursor: pointer;
+    color: var(--_acento-texto); background: var(--_acento); border: 0; border-radius: var(--rn-radio-boton, 999px);
+    box-shadow: var(--rn-sombra-boton, 0 8px 26px -8px var(--_acento));
+  }
+  .rn-btn:disabled { opacity: 0.6; cursor: progress; }
+  .rn-btn:focus-visible { outline: 2px solid var(--_texto); outline-offset: 3px; }
+  .rn-btn-sec { margin-left: 0; color: var(--_texto); background: transparent; border: 1px solid var(--_borde); box-shadow: none; }
+  .rn-acciones .rn-btn-sec[hidden] { display: none; }
+  .rn-enlace, .rn-pasado { display: grid; justify-items: center; gap: 14px; text-align: center; }
+  .rn-pasado-txt { margin: 0; font-size: 1.05rem; color: var(--_suave); }
+  .rn-prog { display: grid; gap: 8px; }
+  .rn-prog[hidden] { display: none; }
+  .rn-prog-top { display: flex; justify-content: space-between; gap: 12px; font-size: 0.78rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--_suave); }
+  .rn-barra { height: 6px; border-radius: 99px; background: var(--_borde); overflow: hidden; }
+  .rn-barra i { display: block; height: 100%; background: var(--_acento); border-radius: 99px; transition: width 0.35s ease; }
+  .rn-sr, .rn-trampa { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  @media (prefers-reduced-motion: reduce) { .rn-barra i { transition: none; } }
+</style>

@@ -1,0 +1,377 @@
+---
+// Landing larga de Alquimia para Crear Riqueza (evento de ejemplo, hecho a mano).
+// Fechas, horas, lugar, precios y ponentes salen del kit; los textos son de la marca (escuelarenaser.com).
+import { cifrasAprobadas, testimoniosAprobados } from '@rn/contratos';
+import { contexto } from '../../../lib/contexto';
+import Base from '../../../kit/Base.astro';
+import Dato from '../../../kit/Dato.astro';
+import Precio from '../../../kit/Precio.astro';
+import BotonPlan from '../../../kit/BotonPlan.astro';
+import BotonRegistro from '../../../kit/BotonRegistro.astro';
+import Cifras from '../../../kit/Cifras.astro';
+import Testimonios from '../../../kit/Testimonios.astro';
+import Ponente from '../../../kit/Ponente.astro';
+import Imagen from '../../../kit/Imagen.astro';
+import VideoExterno from '../../../kit/VideoExterno.astro';
+import CuentaRegresiva from '../../../kit/CuentaRegresiva.astro';
+import AgregarCalendario from '../../../kit/AgregarCalendario.astro';
+import Registro from '../../../kit/registro/Registro.astro';
+
+const { evento, marca } = contexto(Astro);
+const hayCifras = cifrasAprobadas(marca).length > 0;
+const hayTestimonios = testimoniosAprobados(marca).length > 0;
+
+const paraTi = [
+  'Te sientes estancado y no sabes exactamente por qué.',
+  'Has logrado cosas importantes, pero sabes que podrías estar viviendo una vida mucho mejor.',
+  'Sientes estrés, frustración o agotamiento constante.',
+  'Has probado distintas soluciones, pero los mismos problemas siguen apareciendo.',
+  'Buscas respuestas más profundas que la simple motivación.',
+  'Estás dispuesto a cuestionar aquello que hasta hoy has dado por cierto.',
+];
+const noParaTi = [
+  'Buscas fórmulas mágicas.',
+  'Quieres que alguien resuelva tus problemas por ti.',
+  'No estás dispuesto a observarte con honestidad.',
+];
+const descubriras = [
+  'Por qué sigues repitiendo ciertos problemas o resultados en tu vida.',
+  'Cómo identificar patrones que podrían estar frenando tu crecimiento.',
+  'Por qué muchas personas buscan respuestas durante años sin encontrar cambios reales.',
+  'Cómo desarrollar una nueva perspectiva para crear una vida más plena y consciente.',
+  'Principios que pueden ayudarte a generar prosperidad en todas las áreas de tu vida.',
+];
+const galeria = [
+  { src: 'grupal-1.jpg', alt: 'Público de pie y aplaudiendo en una edición anterior (foto de relleno)', rotulo: 'Comunidad en vivo', clase: 'g-a' },
+  { src: 'grupal-4.jpg', alt: 'Asistentes durante una dinámica del evento (foto de relleno)', rotulo: 'Presencia', clase: 'g-b' },
+  { src: 'grupal-2.jpg', alt: 'Foto grupal al aire libre en Arequipa (foto de relleno)', rotulo: 'Arequipa · comunidad', clase: 'g-c' },
+  { src: 'grupal-3.jpg', alt: 'La sala llena antes de empezar (foto de relleno)', rotulo: 'Experiencia transformadora', clase: 'g-d' },
+];
+const ico = {
+  si: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.2 3 3 6-6.4"/></svg>',
+  no: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 9 6 6M15 9l-6 6"/></svg>',
+  mas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16"/></svg>',
+  bajar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg>',
+};
+---
+<Base>
+  <div class="alq">
+    <header class="alq-barra">
+      <a class="alq-marca" href="#top" aria-label="Renaser, volver arriba">Renaser</a>
+      <a class="alq-barra-link" href="#entradas">Entradas</a>
+    </header>
+
+    <main id="top">
+      <section data-seccion="portada" class="portada">
+        <div class="foco" aria-hidden="true"></div>
+        <div class="portada__texto">
+          <h1 class="titulo">
+            <span class="titulo__a">Alquimia</span>
+            <span class="titulo__b">para crear</span>
+            <span class="titulo__c">Riqueza</span>
+          </h1>
+          <p class="pregunta">¿Cómo transformar una bancarrota, una enfermedad o un divorcio en riqueza?</p>
+          <dl class="alq-boleto">
+            <div><dt>Fecha</dt><dd><Dato campo="fecha" /></dd></div>
+            <div><dt>Hora</dt><dd><Dato campo="hora_inicio" /> <span class="suave">· registro <Dato campo="hora_registro" /></span></dd></div>
+            <div><dt>Lugar</dt><dd><Dato campo="lugar" />, <Dato campo="ciudad" /></dd></div>
+          </dl>
+          <div class="acciones">
+            <BotonRegistro class="rn-boton alq-boton">Solicitar mi acceso</BotonRegistro>
+            <a class="alq-enlace" href="#experiencia">Ver la experiencia <Fragment set:html={ico.bajar} /></a>
+          </div>
+        </div>
+        <figure class="portada__retrato">
+          <Imagen src="darren-1.jpg" alt="Darren Supa, El Alquimista (foto de relleno)" loading="eager" fetchpriority="high"
+            sizes="(max-width: 900px) 92vw, 460px" class="portada__foto" />
+          <figcaption>Con Darren Supa · El Alquimista</figcaption>
+        </figure>
+      </section>
+
+      <section data-seccion="problema" class="alq-sec">
+        <div class="alq-dentro problema">
+          <h2 class="alq-h2">El problema no siempre está donde crees.</h2>
+          <div class="alq-texto">
+            <p>No está en el negocio. No está en el dinero. No está en la pareja, en la salud ni en las circunstancias.</p>
+            <p>Suele estar en <strong>patrones invisibles y trampas de la mente</strong> que influyen en tus decisiones, emociones, relaciones y resultados. Patrones que operan en silencio y dirigen tu destino.</p>
+            <p class="destacado">Y cuando hablo de riqueza, no hablo solamente de dinero, sino de lo que no puede ser comprado con él.</p>
+          </div>
+        </div>
+      </section>
+
+      <section data-seccion="para_quien" class="alq-sec para-quien">
+        <div class="alq-dentro">
+          <h2 class="alq-h2">Esta experiencia es para ti si…</h2>
+          <div class="para-quien__grid">
+            <ul class="alq-lista si">{paraTi.map(t => <li><Fragment set:html={ico.si} /><span>{t}</span></li>)}</ul>
+            <div class="no">
+              <h3>No es para ti si…</h3>
+              <ul class="alq-lista">{noParaTi.map(t => <li><Fragment set:html={ico.no} /><span>{t}</span></li>)}</ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section data-seccion="metodo" class="alq-sec metodo">
+        <div class="alq-dentro metodo__grid">
+          <div class="metodo__cabeza">
+            <h2 class="alq-h2">Lo que vas a descubrir.</h2>
+            <p class="alq-lead">Una metodología para transformar tu vida y convertirte en una persona próspera, abundante y plena, sin palabras bonitas.</p>
+          </div>
+          <ul class="alq-lista metodo__lista">{descubriras.map(t => <li><Fragment set:html={ico.mas} /><span>{t}</span></li>)}</ul>
+        </div>
+      </section>
+
+      <section data-seccion="ponentes" class="alq-sec ponentes">
+        <div class="alq-dentro">
+          <h2 class="alq-h2">Quién te guía.</h2>
+          <div class="ponentes__grid">
+            {evento.ponentes.map((id, i) => <Ponente id={id} class:list={['ponente', i === 0 && 'ponente--principal']} />)}
+          </div>
+        </div>
+      </section>
+
+      <section data-seccion="galeria" class="alq-sec galeria">
+        <div class="alq-dentro">
+          <h2 class="alq-h2">Una sala llena de personas listas para transformar su vida.</h2>
+          <div class="galeria__mosaico">
+            {galeria.map(g => (
+              <figure class:list={['galeria__item', g.clase]}>
+                <Imagen src={g.src} alt={g.alt} sizes="(max-width: 768px) 92vw, 560px" class="galeria__foto" />
+                <figcaption>{g.rotulo}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section data-seccion="video" id="experiencia" class="alq-sec video">
+        <div class="alq-dentro video__grid">
+          <div class="video__cabeza">
+            <h2 class="alq-h2">Mira lo que se vive dentro.</h2>
+            <p class="alq-lead">Este video resume la energía, la profundidad y la conexión que se viven dentro de {evento.campana}.</p>
+          </div>
+          <VideoExterno url="https://vimeo.com/1202964899" poster="video-poster.jpg" titulo={`Así se vive ${evento.campana}`} class="video__marco" />
+        </div>
+      </section>
+
+      {hayCifras && (
+        <section data-seccion="cifras" class="alq-sec"><div class="alq-dentro"><Cifras /></div></section>
+      )}
+      {hayTestimonios && (
+        <section data-seccion="testimonios" class="alq-sec">
+          <div class="alq-dentro"><h2 class="alq-h2">Lo que dicen quienes ya la vivieron.</h2><Testimonios /></div>
+        </section>
+      )}
+
+      <section data-seccion="planes" id="entradas" class="alq-sec entradas">
+        <div class="alq-dentro">
+          <div class="entradas__cabeza">
+            <h2 class="alq-h2">Elige tu entrada.</h2>
+            <p class="alq-lead">Pago seguro con Niubiz. Si tienes una duda antes de pagar, escríbenos.</p>
+          </div>
+          <div class="entradas__grid">
+            {evento.planes.map(p => (
+              <article class:list={['entrada', p.destacado && 'entrada--destacada']}>
+                <div class="entrada__cabeza">
+                  <h3>{p.nombre}</h3>
+                  {p.destacado && <span class="entrada__sello">Primeras filas</span>}
+                </div>
+                <p class="entrada__precio"><Precio plan={p.id} /></p>
+                <ul class="entrada__incluye">{p.incluye.map(t => <li><Fragment set:html={ico.si} /><span>{t}</span></li>)}</ul>
+                <BotonPlan plan={p.id} class:list={['rn-boton', 'alq-boton', !p.destacado && 'rn-boton--secundario']}>Comprar {p.nombre.replace('Entrada ', '')}</BotonPlan>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section data-seccion="ubicacion" class="alq-sec ubicacion">
+        <div class="alq-dentro ubicacion__grid">
+          <h2 class="alq-h2"><Dato campo="ciudad" /> · <Dato campo="lugar" /></h2>
+          <div class="ubicacion__datos">
+            <p class="ubicacion__fecha"><Dato campo="fecha" /></p>
+            <p class="alq-lead">Registro desde las <Dato campo="hora_registro" />, inicio a las <Dato campo="hora_inicio" /> y cierre a las <Dato campo="hora_fin" /></p>
+            <AgregarCalendario class="rn-boton alq-boton rn-boton--secundario" />
+          </div>
+        </div>
+      </section>
+
+      <section data-seccion="preguntas" class="alq-sec preguntas">
+        <div class="alq-dentro preguntas__grid">
+          <h2 class="alq-h2">Antes de venir.</h2>
+          <div class="preguntas__lista">
+            <details>
+              <summary>¿Cómo reservo mi lugar?</summary>
+              <p>Completa la solicitud de acceso. Al enviarla pasas al grupo oficial de WhatsApp, donde recibes la ubicación, los recordatorios y la confirmación de acceso.</p>
+            </details>
+            <details>
+              <summary>¿A qué hora debo llegar?</summary>
+              <p>Llega con tiempo: la puerta es el primer paso. El registro empieza a las <Dato campo="hora_registro" /> y la experiencia, a las <Dato campo="hora_inicio" /></p>
+            </details>
+            <details>
+              <summary>¿Qué cambia entre la entrada General y la VIP?</summary>
+              <p>Las dos dan acceso a la experiencia completa. La VIP suma ubicación preferencial en las primeras filas e ingreso preferente.</p>
+            </details>
+          </div>
+        </div>
+      </section>
+
+      <section data-seccion="registro" class="alq-sec cierre">
+        <div class="foco foco--cierre" aria-hidden="true"></div>
+        <div class="alq-dentro cierre__dentro">
+          <h2 class="alq-h2">Reserva tu lugar ahora.</h2>
+          <p class="alq-lead">La sala se prepara pensando en quien la va a ocupar. Completa tu solicitud y te esperamos el <Dato campo="fecha" /> en el <Dato campo="lugar" />.</p>
+          <Registro class="cierre__registro" />
+          <CuentaRegresiva class="cierre__cuenta" />
+        </div>
+      </section>
+    </main>
+  </div>
+</Base>
+
+<style>
+  /* ---------- Portada ---------- */
+  .portada {
+    position: relative; isolation: isolate; max-width: var(--rn-ancho); margin-inline: auto;
+    display: grid; gap: 40px; padding: 8px 20px 72px;
+  }
+  .foco {
+    position: absolute; inset: -90px -20vw auto; height: 760px; z-index: -1; pointer-events: none;
+    background:
+      radial-gradient(48% 34% at 50% 0%, rgba(120, 200, 255, .38), transparent 70%),
+      conic-gradient(from 180deg at 50% -6%, transparent 158deg, var(--alq-luz) 172deg, rgba(79, 179, 255, .5) 180deg, var(--alq-luz) 188deg, transparent 202deg);
+    filter: blur(18px); opacity: .9; transform-origin: 50% 0;
+    animation: encendido 1.8s var(--alq-salida) both;
+  }
+  @keyframes encendido { from { opacity: .35; transform: scaleY(.82); filter: blur(30px); } to { opacity: .9; transform: none; filter: blur(18px); } }
+  .portada__texto { display: grid; gap: 22px; justify-items: start; }
+  .titulo { margin: 8px 0 0; display: grid; font-family: var(--rn-fuente-titulos); text-transform: uppercase; line-height: .92; letter-spacing: -.02em; }
+  .titulo__a, .titulo__c { font-weight: 800; font-size: clamp(2.6rem, 12.4vw, 6rem); }
+  .titulo__b { font-weight: 500; font-size: clamp(1rem, 4.6vw, 2rem); letter-spacing: .34em; margin: .45em 0 .3em .12em; color: var(--alq-hielo); }
+  .titulo__c {
+    color: transparent; -webkit-text-stroke: 1.6px var(--rn-acento);
+    filter: drop-shadow(0 0 14px rgba(79, 179, 255, .55));
+    animation: contorno 1.8s var(--alq-salida) both;
+  }
+  @keyframes contorno { from { filter: drop-shadow(0 0 2px rgba(79, 179, 255, .2)); } to { filter: drop-shadow(0 0 14px rgba(79, 179, 255, .55)); } }
+  .pregunta { margin: 0; max-width: 32ch; font-size: clamp(1.08rem, 3.4vw, 1.35rem); line-height: 1.45; color: var(--rn-texto); font-weight: 500; }
+  .alq-boleto { width: 100%; max-width: 440px; }
+  .suave { color: var(--rn-texto-suave); font-weight: 500; }
+  .acciones { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
+  .portada__retrato { margin: 0; position: relative; justify-self: center; width: min(100%, 460px); }
+  .portada__retrato :global(.portada__foto) {
+    width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 28px; display: block;
+    box-shadow: 0 40px 80px -40px rgba(0, 0, 0, .9), 0 0 0 1px var(--rn-borde);
+  }
+  .portada__retrato figcaption {
+    position: absolute; left: 14px; right: 14px; bottom: 14px; padding: 12px 16px; border-radius: 16px;
+    background: rgba(3, 9, 22, .78); backdrop-filter: blur(10px); border: 1px solid var(--alq-linea);
+    font-size: .78rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; text-align: center;
+  }
+
+  /* ---------- Problema ---------- */
+  .problema { align-items: start; }
+  .destacado {
+    margin-top: 10px !important; color: var(--rn-texto); font-family: var(--rn-fuente-titulos); font-weight: 500;
+    font-size: clamp(1.2rem, 3.6vw, 1.6rem); line-height: 1.35; letter-spacing: -.01em; max-width: 30ch;
+  }
+
+  /* ---------- Para quién ---------- */
+  .para-quien__grid { display: grid; gap: 40px; }
+  .si { color: var(--rn-texto); }
+  .si :global(svg) { color: var(--rn-acento); }
+  .no { display: grid; gap: 14px; padding: 24px 22px; border-radius: var(--rn-radio); background: rgba(10, 22, 49, .55); border: 1px solid var(--alq-linea); }
+  .no h3 { margin: 0; font-size: 1.05rem; font-weight: 700; letter-spacing: -.01em; }
+  .no :global(li) { color: var(--rn-texto-suave); }
+  .no :global(svg) { color: var(--rn-texto-suave); opacity: .8; }
+
+  /* ---------- Método ---------- */
+  .metodo { background: linear-gradient(180deg, transparent, rgba(10, 22, 49, .6) 30%, rgba(10, 22, 49, .6) 70%, transparent); }
+  .metodo__cabeza { display: grid; gap: 18px; align-content: start; }
+  .metodo__lista :global(li) { font-size: clamp(1.05rem, 2.4vw, 1.3rem); line-height: 1.45; padding-block: 22px; }
+  .metodo__lista :global(svg) { color: var(--rn-acento); }
+
+  /* ---------- Ponentes ---------- */
+  .ponentes__grid { display: grid; gap: 48px; }
+  .ponentes__grid :global(.rn-ponente__nombre) { font-size: clamp(1.4rem, 4.2vw, 2rem); font-weight: 800; letter-spacing: -.01em; }
+  .ponentes__grid :global(.rn-ponente__foto) { border-radius: 24px; box-shadow: 0 30px 60px -36px rgba(0, 0, 0, .9); }
+
+  /* ---------- Galería ---------- */
+  .galeria__mosaico { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; grid-template-areas: "a a" "b c" "d d"; }
+  .g-a { grid-area: a; } .g-b { grid-area: b; } .g-c { grid-area: c; } .g-d { grid-area: d; }
+  .galeria__item { margin: 0; position: relative; overflow: hidden; border-radius: 20px; background: var(--rn-superficie); }
+  .galeria__item :global(.galeria__foto) { width: 100%; height: 100%; object-fit: cover; display: block; aspect-ratio: 4 / 3; transition: transform 1.2s var(--alq-salida); }
+  .g-b :global(.galeria__foto), .g-c :global(.galeria__foto) { aspect-ratio: 3 / 4; }
+  .galeria__item:hover :global(.galeria__foto) { transform: scale(1.04); }
+  .galeria__item figcaption {
+    position: absolute; left: 10px; bottom: 10px; padding: 7px 12px; border-radius: 999px; background: rgba(3, 9, 22, .78);
+    font-size: .66rem; font-weight: 600; letter-spacing: .16em; text-transform: uppercase;
+  }
+
+  /* ---------- Video ---------- */
+  .video__cabeza { display: grid; gap: 16px; }
+  .video__grid :global(.video__marco) { border-radius: 24px; overflow: hidden; box-shadow: 0 40px 80px -44px rgba(79, 179, 255, .45), 0 0 0 1px var(--rn-borde); }
+
+  /* ---------- Entradas ---------- */
+  .entradas__cabeza { display: grid; gap: 14px; }
+  .entradas__grid { display: grid; gap: 18px; }
+  .entrada {
+    position: relative; display: grid; gap: 18px; align-content: start; padding: 28px 24px; border-radius: 26px;
+    background: linear-gradient(180deg, rgba(10, 22, 49, .95), rgba(6, 14, 32, .95)); border: 1px solid var(--rn-borde);
+  }
+  .entrada--destacada { border-color: rgba(79, 179, 255, .7); box-shadow: 0 30px 70px -40px rgba(79, 179, 255, .7), inset 0 1px 0 rgba(196, 232, 255, .18); }
+  .entrada__cabeza { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .entrada h3 { margin: 0; font-family: var(--rn-fuente-titulos); font-size: 1.05rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+  .entrada__sello { font-size: .68rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--rn-acento-texto); background: var(--alq-hielo); padding: 6px 10px; border-radius: 999px; }
+  .entrada__precio { margin: 0; font-family: var(--rn-fuente-titulos); font-weight: 800; font-size: clamp(2.2rem, 8vw, 3rem); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .entrada__incluye { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; color: var(--rn-texto-suave); }
+  .entrada__incluye li { display: grid; grid-template-columns: 20px 1fr; gap: 10px; line-height: 1.5; }
+  .entrada__incluye :global(svg) { width: 18px; height: 18px; margin-top: 3px; color: var(--rn-acento); }
+  .entrada :global([data-kit="plan"]) { width: 100%; }
+
+  /* ---------- Ubicación ---------- */
+  .ubicacion__datos { display: grid; gap: 16px; justify-items: start; }
+  .ubicacion__fecha { margin: 0; font-family: var(--rn-fuente-titulos); font-size: clamp(1.3rem, 4vw, 1.9rem); font-weight: 500; color: var(--alq-hielo); }
+  .ubicacion__fecha::first-letter { text-transform: uppercase; }
+
+  /* ---------- Preguntas ---------- */
+  .preguntas__lista { display: grid; border-top: 1px solid var(--alq-linea); }
+  details { border-bottom: 1px solid var(--alq-linea); }
+  summary {
+    list-style: none; cursor: pointer; display: flex; justify-content: space-between; gap: 16px; align-items: center;
+    padding: 22px 0; font-weight: 600; font-size: 1.08rem; min-height: 48px;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary::after { content: ""; flex: none; width: 12px; height: 12px; border-right: 1.8px solid var(--rn-acento); border-bottom: 1.8px solid var(--rn-acento); transform: rotate(45deg) translateY(-3px); transition: transform .3s var(--alq-salida); }
+  details[open] summary::after { transform: rotate(225deg) translateY(-3px); }
+  details p { margin: 0 0 22px; color: var(--rn-texto-suave); line-height: 1.7; max-width: 62ch; }
+
+  /* ---------- Cierre ---------- */
+  .cierre { isolation: isolate; overflow: hidden; text-align: center; }
+  .foco--cierre { inset: 0 -30vw auto; height: 520px; opacity: .65; animation: none; }
+  .cierre__dentro { justify-items: center; gap: 26px; }
+  .cierre .alq-h2 { max-width: 14ch; }
+  .cierre .alq-lead { margin-inline: auto; }
+
+  /* ---------- Escritorio ---------- */
+  @media (min-width: 900px) {
+    .portada { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); align-items: center; padding: 24px 24px 120px; gap: 56px; }
+    .portada__retrato { justify-self: end; }
+    .titulo__a, .titulo__c { font-size: clamp(3.4rem, 5.6vw, 5.4rem); }
+    .titulo__b { font-size: clamp(1.1rem, 1.9vw, 1.7rem); }
+    .problema { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    .para-quien__grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); align-items: start; gap: 56px; }
+    .metodo__grid { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); align-items: start; }
+    .metodo__cabeza { position: sticky; top: 40px; }
+    .ponentes__grid { grid-template-columns: 1fr; }
+    .ponentes__grid :global(.ponente--principal) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+    .ponentes__grid :global(.ponente:not(.ponente--principal)) { grid-template-columns: minmax(0, .6fr) minmax(0, 1.4fr); }
+    .galeria__mosaico { grid-template-columns: 1.3fr 1fr 1fr; grid-template-areas: "a b c" "d b c"; gap: 14px; }
+    .g-a :global(.galeria__foto), .g-d :global(.galeria__foto) { aspect-ratio: 16 / 10; }
+    .video__grid { grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; }
+    .entradas__grid { grid-template-columns: 1fr 1fr; max-width: 920px; }
+    .ubicacion__grid, .preguntas__grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  }
+  @media (prefers-reduced-motion: reduce) { .foco, .titulo__c { animation: none; } }
+</style>

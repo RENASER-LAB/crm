@@ -1,0 +1,113 @@
+{
+  "titulo": "",
+  "alto": 6063,
+  "titulos": [
+    "H1: Sistema de Alto Rendimiento",
+    "H2: Nosotros queremos mostrarte por qué nada de eso garantiza que tu vida cambie.",
+    "H2: No necesitas otra herramienta.",
+    "H2: Eso es Alto Rendimiento.",
+    "H2: ¿Y si llevas años buscando afuera la solución a un sistema que nunca aprendiste a dirigir?",
+    "H2: Sistema de Alto Rendimiento"
+  ],
+  "campos": [
+    {
+      "tag": "select",
+      "type": "select-one",
+      "name": "sesion",
+      "required": false,
+      "opciones": [
+        "Sistema de Alto Rendimiento — Sábado 26 · 5:00 PM"
+      ],
+      "label": "Sesión"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "nombre",
+      "placeholder": "Nombre y apellido",
+      "required": false,
+      "label": "NOMBRE COMPLETO"
+    },
+    {
+      "tag": "input",
+      "type": "tel",
+      "name": "telefono",
+      "placeholder": "9XX XXX XXX",
+      "required": false,
+      "label": "WHATSAPP"
+    }
+  ],
+  "botones": [
+    {
+      "t": "RESERVA TU LUGAR GRATIS",
+      "href": "#registro"
+    },
+    {
+      "t": "RESERVA TU LUGAR GRATIS",
+      "href": "#registro"
+    },
+    {
+      "t": "RESERVA TU LUGAR GRATIS",
+      "href": null
+    },
+    {
+      "t": "RESERVA TU LUGAR GRATIS",
+      "href": "#registro"
+    }
+  ],
+  "videos": [],
+  "imagenes": 0,
+  "fuentes": [
+    [
+      "Inter",
+      49
+    ],
+    [
+      "\"Inter Tight\"",
+      26
+    ],
+    [
+      "\"Times New Roman\"",
+      13
+    ]
+  ],
+  "colores": [
+    [
+      "txt rgb(10, 10, 10)",
+      19
+    ],
+    [
+      "txt rgb(58, 58, 58)",
+      10
+    ],
+    [
+      "txt rgb(243, 247, 241)",
+      7
+    ],
+    [
+      "bg rgb(255, 255, 255)",
+      6
+    ],
+    [
+      "bg rgb(181, 247, 140)",
+      4
+    ],
+    [
+      "txt rgb(181, 247, 140)",
+      2
+    ],
+    [
+      "bg rgb(20, 20, 20)",
+      2
+    ],
+    [
+      "bg rgb(26, 26, 26)",
+      2
+    ]
+  ],
+  "texto": "RENASER ENCUENTRO PRESENCIAL AREQUIPA · SÁBADO 26 · 5:00 P. M. · CERCA AL PARQUE SELVA ALEGRE Sistema de Alto Rendimiento Para triplicar los resultados en tu vida y en tu negocio. Libre acceso por postulación Solo 30 cupos RESERVA TU LUGAR GRATIS Todos quieren enseñarte a vender más, usar IA, crear contenido, ser productivo o hacer crecer tu negocio. Nosotros queremos mostrarte por qué nada de eso garantiza que tu vida cambie. Puedes tener mejores herramientas… y seguir postergando. Más oportunidades… y no saber sostenerlas. Más dinero… y continuar viviendo desde miedo. Más conocimiento… y repetir exactamente las mismas decisiones. Porque el problema no siempre es que te falte algo afuera. Muchas veces nunca aprendiste a dirigir el sistema que produce tus resultados. No necesitas otra herramienta. No necesitas otra conferencia para decirte que puedes. No necesitas acumular más información. Y tampoco se trata de pasar tu vida intentando “sanarte”. Necesitas aprender a dirigirte. Tu mente. Tus emociones. Tu cuerpo. Tus relaciones. Tu capacidad de ejecutar. Tus sistemas. Porque todo eso participa en la vida que estás construyendo. Eso es Alto Rendimiento. 01 No hacer más. Ser capaz de producir más sin destruirte en el proceso. 02 No solamente comprender lo que te pasó. Saber qué hacer con ello. 03 No solamente tener metas. Convertirte en alguien capaz de sostenerlas. 04 No solamente cambiar un resultado. Transformar el sistema que continúa produciéndolo. ESTE SÁBADO VAMOS A CUESTIONAR ALGO ¿Y si llevas años buscando afuera la solución a un sistema que nunca aprendiste a dirigir? Dinero. Negocio. Relaciones. Propósito. Rendimiento. Tal vez no necesitas solucionar cinco problemas diferentes. Tal vez necesitas aprender a dirigir a la persona que está presente en los cinco. RESERVA TU LUGAR GRATIS AREQUIPA · SÁBADO 26 · 5:00 P. M. · CERCA AL PARQUE SELVA ALEGRE Sistema de Alto Rendimiento Para triplicar los resultados en tu vida y en tu negocio. No queremos enseñarte otra herramienta. Queremos mostrarte cómo convertirte en alguien capaz de utilizar mejor todas las que ya existen. Libre acceso por postulación Solo 30 cupos NOMBRE COMPLETO WHATSAPP RESERVA TU LUGAR GRATIS Al reservar aceptas que RENASER te contacte por WhatsApp para confirmar tu lugar. Puedes pedir la baja respondiendo BAJA. Dentro de Alto Rendimiento RENASER (referencia: cerca al Parque Selva Alegre). Te enviaremos la ubicación exacta cuando validemos tu registro. RESERVA TU LUGAR GRATIS",
+  "pixel": [
+    "778440021931735:PageView"
+  ],
+  "bytes_declarados": 277449
+}

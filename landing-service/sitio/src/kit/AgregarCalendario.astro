@@ -1,0 +1,18 @@
+---
+// Descarga un .ics de la sesión (o un botón por sesión si hay varias y no se elige una).
+import { contexto } from '../lib/contexto';
+import { generarIcs, icsDataUri } from '../lib/ics';
+
+interface Props { sesion?: string; class?: string }
+const { evento } = contexto(Astro);
+const sesiones = Astro.props.sesion ? evento.sesiones.filter(s => s.id === Astro.props.sesion) : evento.sesiones;
+if (!sesiones.length) throw new Error(`<AgregarCalendario sesion="${Astro.props.sesion}">: no existe esa sesión`);
+const varias = sesiones.length > 1;
+const tieneTexto = Astro.slots.has('default');
+---
+{sesiones.map(s => (
+  <a href={icsDataUri(generarIcs(evento, s))} download={`${evento.evento}-${s.id}.ics`} data-kit="calendario" data-rn-si="activo"
+     class:list={[Astro.props.class ?? 'rn-boton rn-boton--secundario']}>
+    {tieneTexto && !varias ? <slot /> : varias ? `Agregar ${s.ciudad} a mi calendario` : 'Agregar a mi calendario'}
+  </a>
+))}

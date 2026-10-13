@@ -1,0 +1,57 @@
+---
+// Página de gracias por defecto. Con ?r=nc muestra el mensaje para quien no pasó el filtro.
+// Los bloques con data-rn-gracias="ok|nc" se muestran solos según la URL (ver marca.css).
+import { contexto } from '../lib/contexto';
+import Base from './Base.astro';
+import BotonWhatsApp from './BotonWhatsApp.astro';
+import VideoExterno from './VideoExterno.astro';
+import AgregarCalendario from './AgregarCalendario.astro';
+import Pago from './Pago.astro';
+
+const { evento, marca } = contexto(Astro);
+const g = evento.gracias;
+const filtro = evento.registro.modo === 'cuestionario' && evento.registro.filtro;
+const redes = [['Instagram', marca.redes.instagram], ['TikTok', marca.redes.tiktok], ['YouTube', marca.redes.youtube], ['Facebook', marca.redes.facebook]]
+  .filter((r): r is [string, string] => Boolean(r[1]));
+---
+<Base>
+  <main class="rn-gracias">
+    <p class="rn-gracias__etiqueta">
+      <span data-rn-gracias="ok">{filtro ? 'Solicitud recibida' : 'Registro recibido'}</span>
+      <span data-rn-gracias="nc">Gracias por tu sinceridad</span>
+    </p>
+    <h1 class="rn-gracias__titulo">
+      <span data-rn-gracias="ok">{g.titulo ?? 'Felicidades. Ya casi estás a bordo.'}</span>
+      <span data-rn-gracias="nc">Esta vez no es tu momento, y está bien.</span>
+    </h1>
+    <Pago />
+    <div data-rn-gracias="ok" class="rn-gracias__bloque">
+      <p>{g.grupo_whatsapp
+        ? 'Solo falta un último paso: únete al grupo oficial. Ahí recibirás la ubicación, los recordatorios y la confirmación de acceso.'
+        : 'Te escribiremos por WhatsApp con la ubicación y los recordatorios.'}</p>
+      <BotonWhatsApp tipo="grupo">Unirme al grupo oficial</BotonWhatsApp>
+      {g.video_vimeo && <VideoExterno url={g.video_vimeo} titulo={`Conoce más de ${evento.campana}`} />}
+      <AgregarCalendario />
+    </div>
+    <div data-rn-gracias="nc" class="rn-gracias__bloque">
+      <p>Guardamos tu solicitud. Si algo cambia, escríbenos y te avisamos de la próxima fecha.</p>
+      <BotonWhatsApp mensaje={`Hola, quiero que me avisen de la próxima fecha de ${evento.campana}`}>Avísame de la próxima fecha</BotonWhatsApp>
+    </div>
+    {g.redes && redes.length > 0 && (
+      <nav class="rn-gracias__redes" aria-label="Redes de Renaser">{redes.map(([n, u]) => <a href={u} target="_blank" rel="noopener">{n}</a>)}</nav>
+    )}
+  </main>
+</Base>
+
+<style is:global>
+  @layer rn-kit {
+    .rn-gracias { min-height: 80vh; max-width: 560px; margin: 0 auto; padding: 56px 20px; display: grid; gap: 18px; align-content: center; text-align: center; justify-items: center; }
+    .rn-gracias__etiqueta { margin: 0; color: var(--rn-acento); font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; }
+    .rn-gracias__titulo { margin: 0; font-size: clamp(2rem, 7vw, 3rem); line-height: 1.05; }
+    .rn-gracias__bloque { display: grid; gap: 14px; justify-items: center; width: 100%; }
+    .rn-gracias__bloque p { margin: 0; color: var(--rn-texto-suave); }
+    .rn-gracias__bloque .rn-video { width: 100%; }
+    .rn-gracias__redes { display: flex; gap: 16px; }
+    .rn-gracias__redes a { color: var(--rn-texto-suave); }
+  }
+</style>

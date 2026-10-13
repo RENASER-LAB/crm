@@ -1,0 +1,277 @@
+{
+  "titulo": "%TITULO%",
+  "alto": 1228,
+  "titulos": [
+    "H1: Solicita tu acceso",
+    "H2: Acceso a experiencia de libre acceso en Arequipa"
+  ],
+  "campos": [
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.76636545",
+      "placeholder": "",
+      "required": true,
+      "label": "Sí, completamente"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.76636545",
+      "placeholder": "",
+      "required": false,
+      "label": "No, todavía siento que esto no es para mí"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "entry.865399991",
+      "placeholder": "¿Cuál es tu nombre completo?",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "tel",
+      "name": "entry.601808686",
+      "placeholder": "Ingresa tu número de WhatsApp",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": true,
+      "label": "Tengo una empresa o negocio establecido. Ejemplo: ya tengo ventas constantes, clientes, equipo, local, marca o una operación funcionando."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Tengo un emprendimiento en crecimiento o etapa inicial."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Trabajo actualmente como empleado/a o profesional."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Me dedico principalmente al hogar o a mi familia."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Estoy estudiando o preparándome para mi futuro."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Desempleado, actualmente estoy en una etapa de transición."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1974067241",
+      "placeholder": "",
+      "required": false,
+      "label": "Otro"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": true,
+      "label": "Ya he participado antes en un evento"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Más de 3 años"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Más de 1 año"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Más de 6 meses"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Entre 3 y 6 meses"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Entre 1 y 3 meses"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Hace menos de 1 mes"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1690400190",
+      "placeholder": "",
+      "required": false,
+      "label": "Recién lo estoy conociendo"
+    },
+    {
+      "tag": "textarea",
+      "type": "textarea",
+      "name": "entry.519515860",
+      "placeholder": "",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "textarea",
+      "type": "textarea",
+      "name": "entry.1304131599",
+      "placeholder": "",
+      "required": true,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1372192767",
+      "placeholder": "",
+      "required": true,
+      "label": "Sí, autorizo el uso de mi imagen, voz y participación."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1372192767",
+      "placeholder": "",
+      "required": false,
+      "label": "No autorizo, por lo tanto desisto de asistir."
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1907479604",
+      "placeholder": "",
+      "required": true,
+      "label": "Estoy 100% seguro y comprometido(a)"
+    },
+    {
+      "tag": "input",
+      "type": "radio",
+      "name": "entry.1907479604",
+      "placeholder": "",
+      "required": false,
+      "label": "No, estoy en duda"
+    },
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "entry.1584072550",
+      "placeholder": "Escribe CONTESTARÉ",
+      "required": true,
+      "label": ""
+    }
+  ],
+  "botones": [
+    {
+      "t": "Continuar",
+      "href": null
+    }
+  ],
+  "videos": [],
+  "imagenes": 0,
+  "fuentes": [
+    [
+      "Inter",
+      14
+    ],
+    [
+      "Palanquin",
+      10
+    ],
+    [
+      "\"Times New Roman\"",
+      1
+    ]
+  ],
+  "colores": [
+    [
+      "txt rgb(255, 255, 255)",
+      3
+    ],
+    [
+      "txt rgb(94, 183, 255)",
+      2
+    ],
+    [
+      "bg rgb(254, 251, 251)",
+      1
+    ],
+    [
+      "bg rgba(3, 12, 30, 0.94)",
+      1
+    ],
+    [
+      "txt rgb(207, 226, 255)",
+      1
+    ],
+    [
+      "bg rgba(255, 255, 255, 0.1)",
+      1
+    ],
+    [
+      "bg rgba(255, 255, 255, 0.055)",
+      1
+    ]
+  ],
+  "texto": "REGISTRO OFICIAL · AREQUIPA Solicita tu acceso Completa esta solicitud con honestidad, precisión y consciencia. Este formulario no es solo un registro, es un filtro. INICIO Acceso a experiencia de libre acceso en Arequipa No estás aplicando a un evento. Estás solicitando acceso a una experiencia profundamente transformadora junto a Darren Supa — El Alquimista. Fecha: 30 de junio Hora: 6:00 p.m. — registro 5:30 p.m. Este tipo de experiencias tiene un valor superior a $1000 USD, sin embargo, en esta ocasión, por la presencia de Darren en Arequipa, se abrirá este espacio a costo cero para un grupo cuidadosamente seleccionado. Este formulario no es solo un registro, es un filtro. No buscamos cantidad. Buscamos personas que estén listas para transformar su vida y su negocio. Continuar",
+  "pixel": [
+    "1556298582507183:PageView",
+    "1556298582507183:ViewContent",
+    "1556298582507183:Alquimia_Larga_Formulario_Iniciado"
+  ],
+  "bytes_declarados": 311735
+}

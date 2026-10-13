@@ -1,0 +1,66 @@
+---
+// Pixel de Meta (real o stub), window.rn y los eventos al cargar. Un solo script por página.
+import { pixelPorDefecto } from '@rn/contratos';
+import { contexto } from '../lib/contexto';
+import { LINK_PAGO_JS } from '../lib/link-pago';
+
+const { evento, marca, pagina } = contexto(Astro);
+const pixel = evento.seguimiento.pixel_id ?? pixelPorDefecto(marca);
+const pedido = import.meta.env.PUBLIC_PIXEL_MODO === 'real' ? 'real' : 'stub';
+if (pedido === 'real' && !pixel) console.warn(`[kit] PUBLIC_PIXEL_MODO=real pero el evento "${evento.evento}" no tiene Pixel: se usa el stub.`);
+const tipoPagina = pagina === 'registro' || pagina === 'gracias' || pagina === 'privacidad' ? pagina : 'landing';
+
+const C = {
+  modo: pedido === 'real' && pixel ? 'real' : 'stub',
+  pixel,
+  evento: evento.evento,
+  crm: evento.seguimiento.crm_evento,
+  pagina,
+  tipo: tipoPagina,
+  campana: evento.campana,
+  prefijo: evento.seguimiento.prefijo_eventos,
+};
+
+// Sin dependencias y sin módulos: corre de inmediato, antes que cualquier otro script del kit.
+const codigo = `(function(){
+var C=${JSON.stringify(C).replace(/</g, '\\u003c')};var w=window,d=document;
+var q;try{q=new URLSearchParams(location.search);}catch(e){q={get:function(){return null;}};}
+function ss(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){return null;}}
+var utm={};['source','medium','campaign','content','term'].forEach(function(k){var v=q.get('utm_'+k);if(v)utm[k]=v;});
+if(Object.keys(utm).length)ss('rn-utm',JSON.stringify(utm));else{try{utm=JSON.parse(ss('rn-utm')||'{}')||{};}catch(e){utm={};}}
+var fbclid=q.get('fbclid');if(fbclid)ss('rn-fbclid',fbclid);else fbclid=ss('rn-fbclid');
+function cookie(n){var m=d.cookie.match('(?:^|; )'+n+'=([^;]*)');return m?decodeURIComponent(m[1]):null;}
+if(fbclid&&!cookie('_fbc')){d.cookie='_fbc=fb.1.'+Date.now()+'.'+fbclid+'; path=/; max-age=7776000; SameSite=Lax';}
+if(C.modo==='real'){
+!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(w,d,'script','https://connect.facebook.net/en_US/fbevents.js');
+w.fbq('init',C.pixel);
+}else{
+w.__eventosPixel=w.__eventosPixel||[];
+w.fbq=function(tipo,nombre,datos,opciones){if(tipo==='track'||tipo==='trackCustom')w.__eventosPixel.push({tipo:tipo,nombre:nombre,datos:datos||null,opciones:opciones||null});};
+}
+var ESTANDAR=['PageView','ViewContent','Lead','CompleteRegistration','Contact','InitiateCheckout','Purchase','Schedule','SubmitApplication','Search'];
+w.rn={
+config:C,
+evento:function(nombre,datos,eventID){var est=ESTANDAR.indexOf(nombre)>=0;var n=est?nombre:(C.prefijo?C.prefijo+'_'+nombre:nombre);w.fbq(est?'track':'trackCustom',n,datos||{},eventID?{eventID:eventID}:undefined);return n;},
+personalizado:function(nombre,datos){if(!C.prefijo)return null;var n=C.prefijo+'_'+nombre;w.fbq('trackCustom',n,datos||{});return n;},
+utm:function(){return Object.assign({},utm);},
+fbclid:function(){return fbclid||null;},
+fbp:function(){return cookie('_fbp');},
+fbc:function(){return cookie('_fbc');},
+pasado:function(){return d.documentElement.dataset.rnEstado==='pasado';},
+linkPago:function(h){var c=null;try{c=JSON.parse(ss('rn-comprador')||'null');}catch(e){}return (${LINK_PAGO_JS})(h,{evento:C.crm||C.evento,pagina:C.pagina,utm:utm,fbclid:fbclid,comprador:c});}
+};
+w.rn.evento('PageView');
+if(C.tipo==='landing'){w.rn.evento('ViewContent',{content_name:C.campana,content_category:'evento'});w.rn.personalizado('Info_View');}
+else if(C.tipo==='registro'){w.rn.personalizado('Formulario_Iniciado');}
+d.addEventListener('click',function(ev){
+var el=ev.target&&ev.target.closest?ev.target.closest('[data-kit="whatsapp"],[data-rn-contacto],[data-kit="plan"],[data-kit="cta"]'):null;if(!el)return;
+var k=el.getAttribute('data-kit');
+if(k==='plan'){if(el.hasAttribute('data-rn-registro')){ss('rn-plan',el.getAttribute('data-plan')||'');w.rn.personalizado('Plan_Elegido',{plan:el.getAttribute('data-nombre')||''});var r=d.getElementById('registro');if(r&&el.getAttribute('href')==='#registro'){ev.preventDefault();r.scrollIntoView({behavior:'smooth',block:'start'});}}
+else{w.rn.evento('InitiateCheckout',{value:Number(el.getAttribute('data-valor'))||0,currency:el.getAttribute('data-moneda')||'PEN',content_name:el.getAttribute('data-nombre')||''});var h=el.getAttribute('href'),l=w.rn.linkPago(h);if(l!==h)el.setAttribute('href',l);}}
+else if(k==='cta'){if(el.getAttribute('data-rn-si')==='activo'){var f=d.getElementById('registro');if(f&&el.getAttribute('href')!=='#registro'){ev.preventDefault();f.scrollIntoView({behavior:'smooth',block:'start'});}}else{w.rn.evento('Contact');}}
+else{w.rn.evento('Contact');}
+},true);
+})();`;
+---
+<script is:inline data-kit="seguimiento" set:html={codigo}></script>

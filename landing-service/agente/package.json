@@ -1,0 +1,30 @@
+{
+  "name": "@rn/agente",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agente diseñador: del brief a las páginas de un evento, revisadas y exportadas.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "generar": "tsx src/cli/generar.ts",
+    "revisar": "tsx src/revisar/cli.ts",
+    "capturar": "tsx src/revisar/capturar.ts",
+    "test": "vitest run",
+    "tipos": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "^0.3.292",
+    "@rn/contratos": "file:../contratos",
+    "axe-core": "^4.14.0",
+    "playwright": "1.63",
+    "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.4",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

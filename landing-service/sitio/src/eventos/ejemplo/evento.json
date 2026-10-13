@@ -1,0 +1,22 @@
+{
+  "evento": "ejemplo",
+  "campana": "Alquimia para Crear Riqueza",
+  "seo": {
+    "titulo": "Alquimia para Crear Riqueza · Arequipa",
+    "descripcion": "Evento presencial de Renaser en el Teatro Fénix de Arequipa: transforma tu relación con la riqueza, tu vida y tu negocio.",
+    "imagen": "og.jpg"
+  },
+  "sesiones": [
+    { "id": "aqp", "ciudad": "Arequipa", "lugar": "Teatro Fénix", "direccion": "", "fecha": "2026-11-14", "hora_registro": "17:30", "hora_inicio": "18:00", "hora_fin": "21:00", "mapa_url": null }
+  ],
+  "acceso": { "tipo": "pagado", "cupos": null },
+  "ponentes": ["darren", "kelin"],
+  "planes": [
+    { "id": "general", "nombre": "Entrada General", "precio": 80, "moneda": "PEN", "incluye": ["Acceso a la experiencia completa", "Ingreso por la puerta general"], "link_pago": "https://pagolink.niubiz.com.pe/pagoseguro/EJEMPLO/1", "destacado": false },
+    { "id": "vip", "nombre": "Entrada VIP", "precio": 150, "moneda": "PEN", "incluye": ["Acceso a la experiencia completa", "Ubicación preferencial en las primeras filas", "Ingreso preferente"], "link_pago": "https://pagolink.niubiz.com.pe/pagoseguro/EJEMPLO/2", "destacado": true }
+  ],
+  "registro": { "modo": "cuestionario", "filtro": true },
+  "gracias": { "titulo": null, "grupo_whatsapp": "https://chat.whatsapp.com/EJEMPLOgrupoOficial", "video_vimeo": null, "redes": true },
+  "seguimiento": { "pixel_id": "1556298582507183", "prefijo_eventos": "Alquimia_Ejemplo", "registro_url": null },
+  "variantes": ["landing", "corta"]
+}

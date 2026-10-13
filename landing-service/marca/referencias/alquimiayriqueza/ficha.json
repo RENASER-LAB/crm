@@ -1,0 +1,111 @@
+{
+  "titulo": "",
+  "alto": 12220,
+  "titulos": [
+    "H1: ALQUIMIA PARA CREAR RIQUEZA",
+    "H2: El problema no siempre está donde crees.",
+    "H2: Una sala llena de personas listas para transformar su vida.",
+    "H2: Esta experiencia es para ti si...",
+    "H2: Durante esta experiencia",
+    "H2: Este evento no es para ti si...",
+    "H2: El creador de Renaser",
+    "H2: Personas que ya vivieron la experiencia",
+    "H3: “Yo vine desde lejos y valió la pena. Siento que renací.”",
+    "H3: “Se acabó el mundo oscuro. Ahora tengo claridad para trabajar en mí y en mi negocio.”",
+    "H3: “Fui una hipócrita. Este evento me cambió la vida.”",
+    "H3: “Ahora mi negocio tiene un propósito y yo también.”",
+    "H2: Arequipa · Teatro Fénix",
+    "H2: RESERVA TU LUGAR AHORA."
+  ],
+  "campos": [
+    {
+      "tag": "input",
+      "type": "text",
+      "name": "first_name",
+      "placeholder": "Nombre",
+      "required": false,
+      "label": ""
+    },
+    {
+      "tag": "input",
+      "type": "email",
+      "name": "email",
+      "placeholder": "Correo electrónico",
+      "required": false,
+      "label": ""
+    }
+  ],
+  "botones": [
+    {
+      "t": "QUIERO ASISTIR",
+      "href": "https://www.escuelarenaser.com/alquimiaforms"
+    },
+    {
+      "t": "VER EXPERIENCIA",
+      "href": "#experiencia"
+    },
+    {
+      "t": "QUIERO ASISTIR",
+      "href": "https://www.escuelarenaser.com/alquimiaforms"
+    }
+  ],
+  "videos": [
+    "https://player.vimeo.com/video/1202964899?title=0&byline=0&portrait=0",
+    "https://player.vimeo.com/video/1202965398",
+    "https://player.vimeo.com/video/1202965255",
+    "https://player.vimeo.com/video/1202964956",
+    "https://player.vimeo.com/video/1202964849"
+  ],
+  "imagenes": 6,
+  "fuentes": [
+    [
+      "Poppins",
+      142
+    ],
+    [
+      "-apple-system",
+      1
+    ]
+  ],
+  "colores": [
+    [
+      "txt rgb(117, 207, 255)",
+      15
+    ],
+    [
+      "txt rgb(213, 224, 238)",
+      14
+    ],
+    [
+      "txt rgb(246, 248, 255)",
+      11
+    ],
+    [
+      "txt rgb(58, 168, 255)",
+      9
+    ],
+    [
+      "bg rgb(0, 0, 0)",
+      5
+    ],
+    [
+      "txt rgb(149, 165, 186)",
+      4
+    ],
+    [
+      "txt rgb(220, 231, 247)",
+      4
+    ],
+    [
+      "txt rgb(191, 234, 255)",
+      4
+    ]
+  ],
+  "texto": "TOUR RENASER LATAM 2026 EVENTO PRESENCIAL EXCLUSIVO · AREQUIPA ¿Cómo transformar una bancarrota, una enfermedad o un divorcio en riqueza? ALQUIMIA PARA CREAR RIQUEZA No puedes cambiar lo que no comprendes. Transforma tu interior y el exterior cambiará. QUIERO ASISTIR VER EXPERIENCIA TRANSFORMA LOS RESULTADOS DE TU VIDA Y TU NEGOCIO +12 años DE EXPERIENCIA +30000 PERSONAS TRANSFORMADAS +1000 EMPRESARIOS Arequipa 6.00 PM · TEATRO FÉNIX Cómo transformar tu vida con una metodología única en el mundo, que te ayuda a convertirte en una persona rica, próspera, abundante y plena sin palabras bonitas. UNA EXPERIENCIA PROFUNDA El problema no siempre está donde crees. A lo largo de más de 12 años trabajando con personas, empresarios y líderes, hemos transformado la vida miles de personas a través de una metodología única donde el problema no está en el negocio, no está en el dinero, no está en la pareja, no está en la salud, no está en las circunstancias. El problema suele estar en patrones invisibles y trampas de tu mente que influyen en nuestras decisiones, emociones, relaciones y resultados. Patrones que operan en silencio y dirigen tu destino. Y en este evento podrás experimentar el inicio de un gran cambio en tu vida, porque descubrirás muchas verdades. …Y cuando hablo de riqueza, no hablo solamente de dinero, sino de elementos que no pueden ser comprados con él. COMUNIDAD EN VIVO AREQUIPA · COMUNIDAD EXPERIENCIA TRANSFORMADORA MIRA LA EXPERIENCIA Una sala llena de personas listas para transformar su vida. Este video resume la energía, profundidad y conexión que se vive dentro de Alquimia para Crear Riqueza. PARA QUIÉN ES Esta experiencia es para ti si... ✓ Te sientes estancado y no sabes exactamente por qué. ✓ Has logrado cosas importantes, pero sabes que podrías estar viviendo una vida mucho mejor. ✓ Sientes estrés, frustración o agotamiento constante. ✓ Has probado distintas soluciones, pero los mismos problemas siguen apareciendo. ✓ Buscas respuestas más profundas que la simple motivación. ✓ Estás dispuesto a cuestionar aquello que hasta hoy has dado por cierto. LO QUE DESCUBRIRÁS Durante esta experiencia ✓ Por qué sigues repitiendo ciertos problemas o resultados en tu vida. ✓ Cómo identificar patrones que podrían estar frenando tu crecimiento. ✓ Por qué muchas personas buscan respuestas durante años sin encontrar cambios reales. ✓ Cómo desarrollar una nueva perspectiva para crear una vida más plena y consciente. ✓ Principios que pueden ayudarte a generar prosperidad en todas las áreas de tu vida. HONESTIDAD TOTAL Este evento no es para ti si... — Buscas fórmulas mágicas. — Quieres que alguien resuelva tus problemas por ti. — No estás dispuesto a observarte con honestidad. ALQUIMISTA DE EJECUTIVOS SOBRE DARREN SUPA El creador de Renaser Alquimista de Ejecutivos y fundador de Renaser, centro de desarrollo humano y empresarial. Más de 12 años acompañando procesos de transformación personal, liderazgo y crecimiento empresarial. Más de 20,000 personas impactadas en diferentes países. Su misión es conectar a las personas con su creador interior, para construir una vida próspera, plena, abundante y con riquezas. TESTIMONIOS REALES Personas que ya vivieron la experiencia Escucha en video lo que otros asistentes han descubierto en su propio proceso de transformación. “Yo vine desde lejos y valió la pena. Siento que renací.” “Se acabó el mundo oscuro. Ahora tengo claridad para trabajar en mí y en mi negocio.” “Fui una hipócrita. Este evento me cambió la vida.” “Ahora mi negocio tiene un propósito y yo también.” INFORMACIÓN DEL EVENTO Arequipa · Teatro Fénix UBICACIÓN Teatro Fénix Arequipa FECHA Martes 30 de junio Una experiencia presencial de alto impacto. HORARIO Registro 5:30 p.m. Inicio puntual: 6:00 p.m. ACCESO Registro previo Exclusivo para mayores de 18 años. IMPORTANTE RESERVA TU LUGAR AHORA. La capacidad es limitada, los asientos serán ocupados por orden de llegada. Te recomendamos registrarte y asistir con anticipación para asegurar tu lugar. QUIERO ASISTIR DARREN SUPA · ALQUIMIA PARA CREAR RIQUEZA · RENASER",
+  "pixel": [
+    "1556298582507183:PageView",
+    "1556298582507183:ViewContent",
+    "1556298582507183:Alquimia_Larga_Info_View"
+  ],
+  "bytes_declarados": 3056727
+}

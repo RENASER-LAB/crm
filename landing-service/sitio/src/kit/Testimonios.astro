@@ -1,0 +1,33 @@
+---
+// Solo testimonios aprobados en marca.json. Uso libre: <Testimonios>{(t) => <blockquote>{t.texto}</blockquote>}</Testimonios>
+import { testimoniosAprobados } from '@rn/contratos';
+import { contexto } from '../lib/contexto';
+import VideoExterno from './VideoExterno.astro';
+
+interface Props { class?: string; claseItem?: string }
+const lista = testimoniosAprobados(contexto(Astro).marca);
+const propio = Astro.slots.has('default');
+const items = propio ? await Promise.all(lista.map(t => Astro.slots.render('default', [t]))) : [];
+---
+{lista.length > 0 && (propio ? (
+  <div data-kit="testimonios" class={Astro.props.class}>{items.map(h => <Fragment set:html={h} />)}</div>
+) : (
+  <div data-kit="testimonios" class:list={['rn-testimonios', Astro.props.class]}>
+    {lista.map(t => (
+      <figure class:list={['rn-testimonios__item', Astro.props.claseItem]}>
+        {t.video_vimeo && <VideoExterno url={t.video_vimeo} titulo={`Testimonio de ${t.nombre}`} />}
+        <blockquote>“{t.texto}”</blockquote>
+        <figcaption>{t.nombre}</figcaption>
+      </figure>
+    ))}
+  </div>
+))}
+
+<style is:global>
+  @layer rn-kit {
+    .rn-testimonios { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .rn-testimonios__item { margin: 0; padding: 18px; display: grid; gap: 10px; border: 1px solid var(--rn-borde); border-radius: var(--rn-radio); background: var(--rn-superficie); }
+    .rn-testimonios__item blockquote { margin: 0; font-size: 1.05rem; }
+    .rn-testimonios__item figcaption { color: var(--rn-texto-suave); font-size: .85rem; }
+  }
+</style>

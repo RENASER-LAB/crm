@@ -1,0 +1,34 @@
+---
+// Quién dirige el evento: nombre, cargo, bio y foto (de medios/<id>-N o de la marca).
+import { contexto } from '../lib/contexto';
+import { imagenesDelEvento } from '../lib/medios';
+import Imagen from './Imagen.astro';
+
+interface Props { id?: string; foto?: string; nivel?: 2 | 3; class?: string; claseFoto?: string }
+const { evento, marca } = contexto(Astro);
+const id = Astro.props.id ?? evento.ponentes[0];
+const p = marca.ponentes.find(x => x.id === id);
+if (!p) throw new Error(`<Ponente id="${id}">: no está en marca.json`);
+const foto = Astro.props.foto ?? imagenesDelEvento(`${id}-`)[0] ?? p.fotos[0];
+const H = `h${Astro.props.nivel ?? 3}` as 'h2' | 'h3';
+---
+<article data-kit="ponente" data-ponente={p.id} class:list={['rn-ponente', Astro.props.class]}>
+  {foto && <Imagen src={foto} alt={`${p.nombre}, ${p.cargo || 'ponente'}`} class={Astro.props.claseFoto ?? 'rn-ponente__foto'} sizes="(max-width: 768px) 100vw, 480px" />}
+  <div class="rn-ponente__texto">
+    <H class="rn-ponente__nombre">{p.nombre}</H>
+    {p.cargo && <p class="rn-ponente__cargo">{p.cargo}</p>}
+    {p.bio && <p class="rn-ponente__bio">{p.bio}</p>}
+    <slot />
+  </div>
+</article>
+
+<style is:global>
+  @layer rn-kit {
+    .rn-ponente { display: grid; gap: 18px; }
+    .rn-ponente__foto { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: var(--rn-radio); }
+    .rn-ponente__nombre { margin: 0; font-size: 1.6rem; line-height: 1.1; }
+    .rn-ponente__cargo { margin: 6px 0 0; color: var(--rn-acento); font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; }
+    .rn-ponente__bio { margin: 12px 0 0; color: var(--rn-texto-suave); }
+    @media (min-width: 768px) { .rn-ponente { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); align-items: center; gap: 40px; } }
+  }
+</style>

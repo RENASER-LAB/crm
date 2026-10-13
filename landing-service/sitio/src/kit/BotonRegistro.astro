@@ -1,0 +1,21 @@
+---
+// Botón principal. Va al formulario (#registro) o a la página del cuestionario. Después del evento
+// se convierte en "Avísame de la próxima fecha" (WhatsApp).
+import { contexto } from '../lib/contexto';
+import { urlWhatsApp } from '../lib/formato';
+import { modoRegistro } from './registro/modo';
+
+interface Props { class?: string; textoPasado?: string }
+const { evento, marca, base, pagina } = contexto(Astro);
+const href = modoRegistro(evento, pagina) === 'enlace' ? `${base}registro/` : '#registro';
+const avisame = urlWhatsApp(marca.whatsapp.consultas, `Hola, quiero que me avisen de la próxima fecha de ${evento.campana}`);
+const clase = Astro.props.class ?? 'rn-boton';
+---
+<a href={href} data-kit="cta" data-rn-si="activo" class={clase}><slot>Reservar mi lugar</slot></a>
+{avisame
+  ? <a href={avisame} target="_blank" rel="noopener" data-kit="cta" data-rn-si="pasado" class={clase}>{Astro.props.textoPasado ?? 'Avísame de la próxima fecha'}</a>
+  : <span data-kit="cta" data-rn-si="pasado" class="rn-pasado">Este encuentro ya se realizó.</span>}
+
+<style is:global>
+  @layer rn-kit { .rn-pasado { display: inline-block; padding: 10px 16px; border: 1px dashed var(--rn-borde); border-radius: var(--rn-radio); color: var(--rn-texto-suave); } }
+</style>

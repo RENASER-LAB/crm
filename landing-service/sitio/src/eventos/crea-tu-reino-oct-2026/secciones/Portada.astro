@@ -1,0 +1,135 @@
+---
+// Portada: Kelin teñida por el degradado naranja → rojo, a sangre, con el nombre del evento enorme a la
+// izquierda y dos rótulos chicos a la derecha, como la portada de la referencia. Los datos y el botón
+// quedan dentro de la primera pantalla también en el celular. La comparten la landing y la corta.
+import { contexto } from '../../../lib/contexto';
+import Dato from '../../../kit/Dato.astro';
+import BotonRegistro from '../../../kit/BotonRegistro.astro';
+import Imagen from '../../../kit/Imagen.astro';
+
+interface Props { corta?: boolean }
+const { corta = false } = Astro.props;
+const { evento, marca } = contexto(Astro);
+const ponente = marca.ponentes.find(p => p.id === evento.ponentes[0]);
+const palabras = evento.campana.split(' ');
+const ultima = palabras.pop();
+---
+<section data-seccion="portada" class:list={['portada', corta && 'portada--corta']}>
+  <div class="escena">
+    <div class="escena__foto">
+      <Imagen src="kelin-ia-estudio-1.png" alt={ponente ? `Retrato de ${ponente.nombre}` : 'Retrato de la ponente'} loading="eager" fetchpriority="high"
+        widths={[640, 960, 1440]} sizes="100vw" class="escena__img" />
+    </div>
+    <div class="escena__velo" aria-hidden="true"></div>
+
+    <div class="escena__contenido cr-dentro">
+      <h1 class="titulo">
+        <span class="titulo__linea">{palabras.join(' ')}</span>
+        <span class="titulo__linea">{ultima}</span>
+      </h1>
+
+      <ul class="rotulos" role="list">
+        <li>Experiencia<br />presencial</li>
+        <li><Dato campo="lugar" /><br /><Dato campo="ciudad" /></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="pie-portada cr-dentro">
+    <p class="bajada">
+      Tu negocio, tu dinero y tu vida responden a la misma persona. Construye desde ahí.
+    </p>
+    <dl class="datos">
+      <div><dt>Fecha</dt><dd><Dato campo="fecha" /></dd></div>
+      <div><dt>Hora</dt><dd><Dato campo="hora_inicio" /> a <Dato campo="hora_fin" /></dd></div>
+      <div><dt>Acceso</dt><dd>{evento.acceso.tipo === 'gratuito' ? 'Libre' : 'Con entrada'}{evento.acceso.cupos ? <> · <Dato campo="cupos" /> cupos</> : null}</dd></div>
+    </dl>
+    <div class="accion">
+      <BotonRegistro class="rn-boton cr-pildora cr-pildora--grande">Reservar mi lugar</BotonRegistro>
+      {ponente && !corta && <p class="conduce">Conduce {ponente.nombre}</p>}
+    </div>
+  </div>
+</section>
+
+<style>
+  .portada { position: relative; }
+
+  /* La escena: tarjeta a sangre en el celular, con esquinas inferiores redondeadas */
+  .escena {
+    position: relative; isolation: isolate; overflow: hidden;
+    min-height: min(76svh, 640px); display: grid; align-items: end;
+    border-radius: 0 0 28px 28px; background: var(--cr-fuego);
+  }
+  /* Retrato de estudio sobre fondo negro; el velo naranja → rojo se suma en modo "screen", así el
+     fondo oscuro se vuelve el campo de color de la referencia y la cara conserva su luz. */
+  .escena { background: #0b0604; }
+  .escena__foto { position: absolute; inset: 0; z-index: -2; }
+  .escena__foto :global(.escena__img) {
+    width: 100%; height: 100%; object-fit: cover; object-position: 72% 30%;
+    filter: saturate(1.08) contrast(1.06);
+    animation: acercar 1.8s var(--cr-salida) both;
+  }
+  .escena__velo {
+    position: absolute; inset: 0; z-index: -1; pointer-events: none; mix-blend-mode: screen;
+    background: linear-gradient(100deg, rgba(244, 112, 15, .96) 0%, rgba(238, 74, 16, .72) 38%, rgba(226, 24, 12, .38) 72%, rgba(226, 24, 12, .22) 100%);
+  }
+  .escena::after {
+    content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(180deg, rgba(7, 7, 7, .28) 0%, transparent 20%, transparent 58%, rgba(7, 7, 7, .55) 100%);
+  }
+  .escena__contenido { display: grid; gap: 22px; padding-block: 120px 28px; }
+
+  .titulo {
+    margin: 0; display: grid; font-family: var(--rn-fuente-titulos); font-weight: 400;
+    font-size: clamp(3.6rem, 17vw, 6rem); line-height: .94; letter-spacing: -.035em; color: #fff;
+  }
+  .titulo__linea { display: block; animation: subir 1.1s var(--cr-salida) both; }
+  .titulo__linea + .titulo__linea { animation-delay: .08s; }
+
+  .rotulos { list-style: none; margin: 0; padding: 0; display: flex; gap: 28px; font-size: .9rem; line-height: 1.3; color: rgba(255, 255, 255, .92); }
+
+  .pie-portada { display: grid; gap: 22px; padding-block: 26px 8px; }
+  .bajada { margin: 0; font-size: 1.12rem; line-height: 1.45; color: var(--rn-texto); max-width: 34ch; }
+  .datos { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--cr-linea); }
+  .datos div { padding: 12px 10px 0 0; display: grid; gap: 4px; }
+  .datos div + div { padding-left: 12px; border-left: 1px solid var(--cr-linea); }
+  .datos dt { font-size: .74rem; color: var(--cr-tenue); }
+  .datos dd { margin: 0; font-size: .92rem; line-height: 1.3; }
+  .accion { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+  .accion :global(.cr-pildora) { width: 100%; justify-content: center; }
+  .conduce { margin: 0; font-size: .92rem; color: var(--cr-tenue); }
+
+  @keyframes acercar { from { transform: scale(1.08); } to { transform: scale(1); } }
+  @keyframes subir { from { transform: translateY(.35em); clip-path: inset(0 0 100% 0); } to { transform: none; clip-path: inset(0 0 -10% 0); } }
+
+  @media (max-height: 760px) and (max-width: 899px) {
+    .escena { min-height: 60svh; }
+    .bajada { display: none; }
+  }
+
+  @media (min-width: 900px) {
+    .escena {
+      min-height: max(640px, 92svh); border-radius: 0 0 36px 36px;
+      width: min(100% - 48px, 1600px); margin-inline: auto;
+    }
+    .escena__foto :global(.escena__img) { object-position: 60% 28%; }
+    .escena__contenido {
+      grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-self: center;
+      padding-block: 140px 160px;
+    }
+    .titulo { font-size: clamp(5rem, 7.4vw, 7.5rem); max-width: 7ch; }
+    .rotulos { flex-direction: column; gap: 96px; text-align: right; font-size: .98rem; align-self: stretch; justify-content: center; }
+
+    .pie-portada {
+      grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) auto; align-items: end; gap: 40px;
+      padding-block: 36px 0;
+    }
+    .datos { border-top: 0; }
+    .datos div { padding-top: 0; }
+    .accion { flex-direction: column; align-items: flex-end; }
+    .accion :global(.cr-pildora) { width: auto; }
+  }
+
+  .portada--corta .escena { min-height: min(68svh, 600px); }
+  @media (min-width: 900px) { .portada--corta .escena { min-height: max(600px, 84svh); } }
+</style>

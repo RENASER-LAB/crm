@@ -1,0 +1,25 @@
+---
+// Versión corta de Crea tu reino: portada, para quién es y registro, con el mismo mundo de la larga.
+import Base from '../../../kit/Base.astro';
+import BotonRegistro from '../../../kit/BotonRegistro.astro';
+import Portada from '../secciones/Portada.astro';
+import ParaQuien from '../secciones/ParaQuien.astro';
+import Reserva from '../secciones/Reserva.astro';
+---
+<Base>
+  <div class="cr">
+    <header class="cr-barra">
+      <span class="cr-marca">Rena<span>ser</span></span>
+      <BotonRegistro class="rn-boton cr-pildora barra__boton">Reservar</BotonRegistro>
+    </header>
+    <main>
+      <Portada corta />
+      <ParaQuien corta />
+      <Reserva />
+    </main>
+  </div>
+</Base>
+
+<style>
+  .barra__boton { min-height: 40px; padding: 0 18px 0 16px; font-size: .9rem; }
+</style>

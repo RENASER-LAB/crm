@@ -1,0 +1,17 @@
+---
+// Otras versiones de la landing: src/eventos/<EVENTO>/<variante>/Landing.astro, en /<variante>/.
+import { cargar } from '../../lib/carga';
+import { crearContexto } from '../../lib/contexto';
+
+export function getStaticPaths() {
+  return cargar().evento.variantes.filter(v => v !== 'landing').map(variante => ({ params: { variante } }));
+}
+
+const paginas = import.meta.glob<{ default: any }>('@evento/*/Landing.astro', { eager: true });
+const { variante } = Astro.params as { variante: string };
+const clave = Object.keys(paginas).find(k => k.endsWith(`/${variante}/Landing.astro`));
+if (!clave) throw new Error(`\nLa variante "${variante}" está en evento.json, pero falta src/eventos/${__RN_EVENTO__}/${variante}/Landing.astro\n`);
+const Landing = paginas[clave].default;
+Astro.locals.rn = crearContexto(variante);
+---
+<Landing />

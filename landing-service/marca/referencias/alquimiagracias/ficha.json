@@ -1,0 +1,75 @@
+{
+  "titulo": "Página de agradecimiento luego del registro",
+  "alto": 906,
+  "titulos": [
+    "H1: Felicidades. Ya casi estás a bordo."
+  ],
+  "campos": [
+    {
+      "tag": "input",
+      "type": "email",
+      "name": "email",
+      "placeholder": "Ingresar tu dirección de correo...",
+      "required": false,
+      "label": ""
+    }
+  ],
+  "botones": [
+    {
+      "t": "Unirme al grupo oficial",
+      "href": "https://chat.whatsapp.com/C5VrLM4tXOILWN4galh9fb?s=cl&p=a&ilr=0"
+    }
+  ],
+  "videos": [
+    "https://player.vimeo.com/video/1202991268"
+  ],
+  "imagenes": 0,
+  "fuentes": [
+    [
+      "-apple-system",
+      13
+    ],
+    [
+      "Inter",
+      10
+    ],
+    [
+      "\"Times New Roman\"",
+      1
+    ]
+  ],
+  "colores": [
+    [
+      "bg rgba(255, 255, 255, 0.06)",
+      3
+    ],
+    [
+      "txt rgb(255, 255, 255)",
+      2
+    ],
+    [
+      "txt rgb(94, 183, 255)",
+      1
+    ],
+    [
+      "txt rgb(207, 226, 255)",
+      1
+    ],
+    [
+      "bg rgb(0, 0, 0)",
+      1
+    ],
+    [
+      "txt rgb(159, 182, 216)",
+      1
+    ]
+  ],
+  "texto": "SOLICITUD RECIBIDA Felicidades. Ya casi estás a bordo. Tu registro fue recibido correctamente. Solo falta un último paso para recibir las indicaciones oficiales del evento. Conoce a El Alquimista Unirme al grupo oficial Ahí recibirás la ubicación, recordatorios y confirmación de acceso.",
+  "pixel": [
+    "1556298582507183:PageView",
+    "1556298582507183:Lead",
+    "1556298582507183:CompleteRegistration",
+    "1556298582507183:Alquimia_Larga_Lead"
+  ],
+  "bytes_declarados": 997215
+}
