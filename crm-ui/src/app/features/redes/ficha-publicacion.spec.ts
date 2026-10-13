@@ -7,7 +7,12 @@ import {
 } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { FichaInstagram, Publicacion } from '../../core/redes/redes-api';
+import {
+  FichaFacebook,
+  FichaInstagram,
+  Publicacion,
+  PublicacionFacebook,
+} from '../../core/redes/redes-api';
 import { FichaPublicacion } from './ficha-publicacion';
 
 const IG = '10000000000000001';
@@ -50,7 +55,7 @@ function ficha(p: Publicacion, extra: Partial<FichaInstagram> = {}): FichaInstag
 @Component({
   imports: [FichaPublicacion],
   template: `<app-ficha-publicacion
-    [igId]="igId"
+    [cuentaId]="igId"
     [publicacion]="publicacion()"
     usuario="cuenta.prueba.uno"
     (cerrar)="cierres = cierres + 1"
@@ -219,5 +224,137 @@ describe('FichaPublicacion', () => {
     await asentar();
     expect(el().querySelector('[role="alert"]')?.textContent).toContain('Meta no respondió');
     expect(el().querySelector('app-ficha-instagram')).not.toBeNull();
+  });
+});
+
+const PAG = '20000000000000001';
+
+const FOTO_FB: PublicacionFacebook = {
+  id: `${PAG}_1`,
+  tipo: 'FOTO',
+  texto: 'Una foto de la página',
+  publicadaEn: '2026-10-01T12:30:00Z',
+  compartida: false,
+  espectadores: 900,
+};
+
+function fichaFb(p: PublicacionFacebook, extra: Partial<FichaFacebook> = {}): FichaFacebook {
+  return {
+    red: 'FACEBOOK',
+    id: p.id,
+    paginaId: PAG,
+    paginaNombre: 'Página de prueba uno',
+    tipo: p.tipo,
+    publicadaEn: p.publicadaEn,
+    enlace: `https://www.facebook.com/${p.id}`,
+    texto: p.texto,
+    compartida: p.compartida,
+    medios: [],
+    resumen: { espectadores: { valor: 900 } },
+    publico: {},
+    interacciones: { guardados: { motivo: 'RED' } },
+    reproduccion: null,
+    avisos: [],
+    generadoEn: '2026-10-13T15:00:00Z',
+    copia: false,
+    ...extra,
+  };
+}
+
+@Component({
+  imports: [FichaPublicacion],
+  template: `<app-ficha-publicacion
+    red="FACEBOOK"
+    [cuentaId]="paginaId"
+    [publicacion]="publicacion()"
+    paginaNombre="Página de prueba uno"
+    (cerrar)="cierres = cierres + 1"
+  />`,
+})
+class AnfitrionFacebook {
+  readonly paginaId = PAG;
+  readonly publicacion = signal<PublicacionFacebook>(FOTO_FB);
+  cierres = 0;
+}
+
+/** El mismo panel con la ficha de Facebook (specs/008, T040). */
+describe('FichaPublicacion con una página de Facebook', () => {
+  let http: HttpTestingController;
+  let f: ComponentFixture<AnfitrionFacebook>;
+  const el = () => f.nativeElement as HTMLElement;
+  const texto = () => (el().textContent ?? '').replace(/\s+/g, ' ');
+  const asentar = async () => {
+    for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+  };
+  const pedido = (id: string): TestRequest =>
+    http.expectOne((r) => r.url === `/api/admin/redes/paginas/${PAG}/publicaciones/${id}`);
+  const boton = (nombre: string) =>
+    [...el().querySelectorAll('button')].find((b) => b.textContent?.trim() === nombre)!;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('pide la ficha a la ruta de la página y pinta la de Facebook, con el título de la página', async () => {
+    f = TestBed.createComponent(AnfitrionFacebook);
+    f.detectChanges();
+    // Antes de la ficha, el título sale de la fila y del nombre de la página.
+    expect(el().querySelector('h2')?.textContent?.trim()).toBe('Foto de Página de prueba uno');
+    pedido(FOTO_FB.id).flush(fichaFb(FOTO_FB));
+    await asentar();
+    expect(el().querySelector('app-ficha-facebook')).not.toBeNull();
+    expect(el().querySelector('app-ficha-instagram')).toBeNull();
+    expect(document.activeElement).toBe(el().querySelector('h2'));
+    expect(texto()).toContain('Publicada el 1 de octubre de 2026');
+    expect(texto()).toContain('Veces que se guardó');
+    expect(texto()).toContain('No disponible en Facebook');
+    expect(el().querySelector('aside a')?.getAttribute('href')).toBe(
+      `https://www.facebook.com/${FOTO_FB.id}`,
+    );
+  });
+
+  it('«Otra» y «Evento» en el título, como en la lista (decisión del dueño del 12/10)', async () => {
+    f = TestBed.createComponent(AnfitrionFacebook);
+    const evento: PublicacionFacebook = { ...FOTO_FB, id: `${PAG}_2`, tipo: 'EVENTO' };
+    f.componentInstance.publicacion.set(evento);
+    f.detectChanges();
+    pedido(evento.id).flush(fichaFb(evento));
+    await asentar();
+    expect(el().querySelector('h2')?.textContent?.trim()).toBe('Evento de Página de prueba uno');
+  });
+
+  it('«Actualizar» pide la ficha de Facebook de nuevo a Meta, y Escape cierra', async () => {
+    f = TestBed.createComponent(AnfitrionFacebook);
+    f.detectChanges();
+    pedido(FOTO_FB.id).flush(fichaFb(FOTO_FB));
+    await asentar();
+    boton('Actualizar').click();
+    const req = pedido(FOTO_FB.id);
+    expect(req.request.params.get('actualizar')).toBe('true');
+    req.flush(fichaFb(FOTO_FB, { generadoEn: '2026-10-13T16:30:00Z' }));
+    await asentar();
+    expect(texto()).toContain('Datos de Meta del 13/10/2026, 11:30');
+    el()
+      .querySelector('h2')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(f.componentInstance.cierres).toBe(1);
+  });
+
+  it('la publicación borrada de una página: el aviso, sin cifras', async () => {
+    f = TestBed.createComponent(AnfitrionFacebook);
+    f.detectChanges();
+    pedido(FOTO_FB.id).flush(
+      { codigo: 'PUBLICACION_NO_EXISTE' },
+      { status: 404, statusText: 'No existe' },
+    );
+    await asentar();
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('ya no existe en la red');
+    expect(el().querySelector('app-ficha-facebook')).toBeNull();
   });
 });

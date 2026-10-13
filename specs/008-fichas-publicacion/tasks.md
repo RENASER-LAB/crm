@@ -201,13 +201,13 @@ las partes de la consola sí pueden avanzar antes.
   `postFor*`, `patchForObject`, `exchange` y `execute` de `RestTemplate` (el `exchange` de
   `RestClient` lee la respuesta del GET y se permite). 4 pruebas: las dos reglas sobre `redes`, y que
   fallan con una clase que hace POST y con otra que usa `java.net.http`, y dejan pasar un GET.
-- [X] T012 [P] **La tabla de copias** (research R4): `MIG/V28__redes_copia_detalle.sql` (**número
+- [X] T012 [P] **La tabla de copias** (research R4): `MIG/V26__redes_copia_detalle.sql` (**número
   provisional**, lo fija T053; comentario de cabecera como el de `V20`), `J/redes/dominio/CopiaDetalle.java`
   y `CopiaDetalleRepository.java`, y `redes_copia_detalle` en `PruebaDeIntegracion.TABLAS`.
   - **Pruebas**: `T/redes/MigracionRedesDetalleIT.java`: las cinco familias de clave pasan el CHECK,
     otra no, y `redes_copia` no cambió.
 
-  **Hecho el 12/10.** `V28__redes_copia_detalle.sql` (número provisional, cabecera como la de V20),
+  **Hecho el 12/10.** `V26__redes_copia_detalle.sql` (número provisional, cabecera como la de V20),
   `CopiaDetalle`, `CopiaDetalleRepository` y `redes_copia_detalle` en `PruebaDeIntegracion.TABLAS`.
   `MigracionRedesDetalleIT`: 12 pruebas sobre H2. **Ojo**: si se arranca el backend `dev` desde esta
   rama contra la base local, Flyway aplicará V28 allí (y luego habrá que renumerarla en T053).
@@ -414,48 +414,131 @@ producción.
 «faltan permisos de Facebook», ver el aviso con los nombres e Instagram funcionando (quickstart
 §3.2).
 
-- [ ] T027 [US2] **Los permisos** (research R5): `EstadoClave` gana `permisos` en
+- [X] T027 [US2] **Los permisos** (research R5): `EstadoClave` gana `permisos` en
   `J/redes/aplicacion/LectorInstagram.java`; `LectorInstagramMeta.estadoClave()` lee `data.scopes`;
   el falso los simula; `J/redes/aplicacion/PermisosFacebook.java` tiene la lista que dejó T008; `GET
   /estado` devuelve `permisos` y `faltanFacebook`. Fusionar `/estado` en `contracts/openapi-crm.yaml`.
   - **Pruebas**: `ClienteGraphMetaTest`/`LectorInstagramMetaTest` (los `scopes`, sin la clave),
     `T/redes/aplicacion/PermisosFacebookTest.java` y `RedesAdminIT` (`/estado`).
-- [ ] T028 [US2] **El puerto de Facebook y su falso**: `J/redes/aplicacion/LectorFacebook.java` con
+
+  **Hecho el 13/10.** `EstadoClave(clave, venceEn, permisos)`: los nombres de `data.scopes`, nulos si
+  la clave falta, no vale o Meta no da la lista. `PermisosFacebook.faltan(permisos)` devuelve, en su
+  orden, los de `pages_show_list`, `pages_read_engagement`, `read_insights` y `pages_read_user_content`
+  que faltan; con permisos nulos, ninguno (ya avisa el estado de la clave). `/estado` lleva `permisos`
+  y `faltanFacebook` (siempre una lista). El falso de Instagram da los 12 de la clave nueva y, con
+  `Fallo.FALTAN_PERMISOS_FACEBOOK`, los 7 de la de producción: faltan exactamente `read_insights` y
+  `pages_read_user_content`. La prueba de los `scopes` va en `LectorInstagramMetaTest`. 4 + 1 + 1
+  pruebas unitarias y 1 en `RedesAdminIT`.
+- [X] T028 [US2] **El puerto de Facebook y su falso**: `J/redes/aplicacion/LectorFacebook.java` con
   `paginas()` y `publicaciones(paginaId)` y sus tipos; `J/redes/infraestructura/LectorFacebookFalso.java`
   con dos páginas **ficticias** (una sin ANALYZE) y publicaciones de cada tipo, ids `{paginaId}_{n}`,
   y `simular()` para «faltan permisos» y «Meta caída»; los dos lectores de Facebook en
   `RedesConfig.java` por `renaser.redes.modo`.
   - **Pruebas**: `T/redes/infraestructura/LectorFacebookFalsoTest.java` y `RedesConfigTest.java`.
-- [ ] T029 [US2] **Las páginas y sus publicaciones reales** en
+
+  **Hecho el 13/10.** El puerto queda `publicaciones(paginaId, conEstadisticas)`: el servicio sabe si la
+  página tiene ANALYZE y así el lector real no pide estadísticas que Meta negaría. «Página de prueba
+  uno» (con ANALYZE) y «Página de prueba dos» (sin ANALYZE) usan los ids de las páginas del falso de
+  Instagram y una foto SVG en URL `data:`. La uno tiene 12 publicaciones: foto de menos de 48 horas,
+  álbum, dos videos (uno con menos de 100 espectadores), enlace, texto (con `<b>`), evento, una
+  compartida, reel, otra, portada y una sin cifras. La dos tiene 3, solo con las cifras del objeto.
+  `simular()` cubre `FALTAN_PERMISOS` (código 200), `CLAVE_INVALIDA` y `META_CAIDA`. En `RedesConfig`
+  hay falso o real según el modo, y los dos lectores reales comparten el `ClienteGraphMeta`. 5 pruebas
+  en `LectorFacebookFalsoTest` y 1 más en `RedesConfigTest`.
+- [X] T029 [US2] **Las páginas y sus publicaciones reales** en
   `J/redes/infraestructura/LectorFacebookMeta.java` (depende de T008 y T010), según research R9 y lo
   apuntado en T002 y T004: `me/accounts` **sin** `access_token`, `/{pagina}/posts` **con la clave de
   la página** (T008), 5 a la vez, compartidas, tipos por adjunto (research R9) y compartidos ausentes
   = 0.
   - **Pruebas**: `T/redes/infraestructura/LectorFacebookMetaTest.java`: solo GET, ninguna clave en la
     URL ni en la salida, ANALYZE, compartida, `shares` según T008. Ampliar `MetricasRetiradasTest`.
-- [ ] T030 [US2] **El servicio de páginas** en `J/redes/aplicacion/PaginasDeFacebook.java`: lista
+
+  **Hecho el 13/10.** Pide `me/accounts?fields=id,name,tasks,picture{url}&limit=100` con la clave del
+  usuario del sistema y **sin** `access_token`. La clave de cada página se pide con
+  `ClienteGraphMeta.clavePagina()` (`GET /{pagina}?fields=access_token`, research R3) y solo vive en la
+  variable local de la lectura. `/{pagina}/posts?limit=25` va con esa clave, y luego, de cada
+  publicación, `post_media_view,post_total_media_view_unique,post_clicks` con `period=lifetime`, 5 a
+  la vez, tomando la entrada `lifetime` y nunca la `day`. La compartida (`parent_id`) y las páginas
+  sin ANALYZE no piden estadísticas. Si las cifras de una publicación fallan, sale sin ellas; un 190
+  tumba la lista. Las reacciones y comentarios vienen de `summary.total_count`, y `shares` ausente
+  cuenta como 0. Tipos según R9: nunca REEL. 7 pruebas en `LectorFacebookMetaTest`, con la clave de la
+  página buscada en la URL, la excepción, la salida y el JSON. `MetricasRetiradasTest` recorre las
+  páginas y la lista.
+- [X] T030 [US2] **El servicio de páginas** en `J/redes/aplicacion/PaginasDeFacebook.java`: lista
   vacía con `faltanFacebook` si faltan permisos, la página tiene que estar entre las que lee la clave
   (404), y la caché con `paginas` y `publicaciones:fb:{paginaId}`.
   - **Pruebas**: `T/redes/aplicacion/PaginasDeFacebookTest.java`.
-- [ ] T031 [US2] **Las rutas** `GET /api/admin/redes/paginas` y
+
+  **Hecho el 13/10.** `paginas(actualizar)` mira primero `faltanFacebook` con el estado de la caché
+  (`actualizar` lo vuelve a pedir). Si falta algún permiso, devuelve la lista vacía, sin llamar a Meta y
+  sin copia. Si el estado no se pudo leer, intenta la lectura y usa la copia si hace falta.
+  `publicaciones(paginaId, actualizar)` responde 400 sin dígitos y 404 si la página no está en la
+  lista de la caché (o faltan permisos), y pide las estadísticas salvo si `puedeVerEstadisticas` es
+  `false`. `pagina(paginaId)` queda pública para T037 y T043. Los records `Paginas` y
+  `PublicacionesPagina` (con `comoCopia`) viven en el servicio y van a la caché con las claves
+  `paginas` y `publicaciones:fb:{paginaId}` (`redes_copia_detalle`). `CacheRedes` no cambia. 7 pruebas.
+- [X] T031 [US2] **Las rutas** `GET /api/admin/redes/paginas` y
   `GET /api/admin/redes/paginas/{paginaId}/publicaciones` en `RedesAdminController.java`. Fusionarlas
   en `contracts/openapi-crm.yaml`.
   - **Pruebas**: `RedesAdminIT`: 400, 404, copia, 502/503, y **con permisos de Facebook que faltan,
     `/paginas` vacía y las rutas de Instagram igual** (SC-005).
-- [ ] T032 [P] [US2] **La API de la consola**: en `UI/core/redes/redes-api.ts`, `permisos` y
+
+  **Hecho el 13/10.** `GET /paginas?actualizar=` y `GET /paginas/{paginaId}/publicaciones?actualizar=`
+  en `RedesAdminController`, a través de `PaginasDeFacebook`. Los fallos de Meta salen como 502 o 503
+  por `ManejadorRedes`, y el 400 y el 404 por el manejador global, sin `codigo`. En
+  `contracts/openapi-crm.yaml` se fusionaron las dos rutas y `TipoFacebook`, `PaginaFacebook`,
+  `Paginas`, `PublicacionFacebook` y `PublicacionesPagina`, más `permisos` y `faltanFacebook` en
+  `EstadoRedes` (T027). Hay 6 pruebas nuevas en `RedesAdminIT`, entre ellas SC-005: el falso de
+  Facebook falla si se le pregunta, y aun así `/paginas` responde 200 vacía y Instagram sigue igual.
+  **Pruebas al cerrar el backend de la fase 4** (solo los informes de esta ejecución): surefire 103
+  suites, 762 pruebas (+27); failsafe 65 suites, 413 (+7; 38 saltadas). Ninguna falla.
+- [X] T032 [P] [US2] **La API de la consola**: en `UI/core/redes/redes-api.ts`, `permisos` y
   `faltanFacebook` en `EstadoRedes`, `PaginaFacebook`, `Paginas`, `PublicacionFacebook`,
   `PublicacionesPagina`, `paginas()` y `publicacionesPagina()`.
   - **Pruebas**: `UI/core/redes/redes-api.spec.ts`.
-- [ ] T033 [US2] **El selector y el aviso** en `UI/features/redes/redes-page.ts`: un `<select>` con
+
+  **Hecho el 13/10.** Escritos a mano desde `contracts/redes-fichas-api.yaml` 0.8.1, con
+  `TipoFacebook` (`EVENTO` y `OTRO` incluidos); `permisos` y `faltanFacebook` opcionales en
+  `EstadoRedes` (un servidor de antes de la 008 no los manda). `publicacionesPagina()` codifica el id en
+  la ruta; las dos llamadas añaden `actualizar` solo si se pide. 3 pruebas más.
+- [X] T033 [US2] **El selector y el aviso** en `UI/features/redes/redes-page.ts`: un `<select>` con
   `<optgroup>` «Instagram» y «Facebook» (FR-017); recordar `ig:{id}` o `fb:{id}` en
   `crm.redes.cuenta` (un valor de solo dígitos se lee como `ig:`); pedir las páginas aparte, sin que
   su fallo toque Instagram; el aviso con los permisos que faltan por su nombre (FR-020). Hasta la
   historia 4, Resumen con una página enseña un estado vacío que lleva a Contenido.
   - **Pruebas**: `UI/features/redes/redes-page.spec.ts`.
-- [ ] T034 [US2] **Contenido de una página** en `UI/features/redes/contenido-pagina.ts`: las 25 por
+
+  **Hecho el 13/10.** `elegida` (`{ red, id }`) sustituye a `ig`, que pasa a `computed`;
+  `leerEleccion()` lee `ig:`/`fb:` y los dígitos de la 006. Se conserva el arreglo del 12/10:
+  `[selected]` en cada `<option>` de los dos `<optgroup>`, también cuando las páginas llegan después.
+  `/paginas` se pide a la vez que el estado y las cuentas, y Instagram no la espera salvo para abrir
+  una página guardada (si la clave ya no la lee, se abre la cuenta por defecto). Un fallo de
+  `/paginas` es un aviso ámbar («Las páginas de Facebook no se pudieron leer…»), una sola vez si es
+  el mismo fallo de la clave. El aviso de permisos junta `faltanFacebook` de `/estado` y de
+  `/paginas`, pone cada nombre en `<code>` («a, b y c») y dice qué hace el dueño (añadirlos a la app
+  «Renaser Command Center», generar una clave nueva del usuario del sistema y ponerla en el
+  servidor), sin la clave. Con una página: título con su nombre y su foto, «Página de Facebook» (y
+  «sin permiso de estadísticas» sin ANALYZE), la línea del periodo desde `generadoEn`, el aviso de
+  copia, y el periodo no pide nada a Meta (solo mueve la marca). Resumen: `app-estado-vacio` con
+  «Ver el contenido de la página», que abre Contenido y deja el foco en su pestaña (lo sustituye
+  T047). 13 pruebas nuevas y 6 ajustadas a los valores `ig:{id}`.
+- [X] T034 [US2] **Contenido de una página** en `UI/features/redes/contenido-pagina.ts`: las 25 por
   espectadores, «—» al final para las que no tienen cifras, la marca del periodo con `generadoEn` y
   los días elegidos, el tipo y el texto como texto (FR-018); conectado en `redes-page.ts`.
   - **Pruebas**: `UI/features/redes/contenido-pagina.spec.ts`.
+
+  **Hecho el 13/10.** `ContenidoPagina`: columnas Espectadores (con `aria-sort`), Vistas, Reacciones,
+  Comentarios, Compartidos y Clics; el tipo («Evento», «Otra»…), la fecha de Lima y «Compartida de
+  otra página» van bajo el texto, así a 1366 px el texto no se estrecha. Compartidos 0 es 0 (V8).
+  Sin ANALYZE: sin columnas de cifras, por fecha, y un aviso con el motivo y qué hace el dueño. El
+  periodo: los días elegidos antes de `generadoEn`. Las filas no abren nada hasta T040 (`puedeAbrir`
+  apagado: ni botón ni enlace a Facebook); con él, botón con `idFila()`, `aria-current` y `abrir`,
+  ya probado. **Arreglo del ancho a 1366 px** (visto por el dueño el 12/10): con la ficha abierta, las
+  dos tablas pasan a `compacta` (texto con su formato y fecha, y la cifra del orden: alcance o
+  espectadores); lo demás se oculta con CSS sin volver a pintar las filas, y el texto tiene un mínimo
+  de 16 rem (15 compacta). Medido con un servidor falso a 1366 × 768: texto de ~400 px y sin
+  desplazamiento lateral. Fase 4 en la consola: **96 archivos, 899 pruebas** (+1 y +29), todas en
+  verde; `ng build` sin avisos nuevos (los 3 de presupuesto de siempre).
 
 **Checkpoint**: las páginas se ven y se recuerdan; Instagram no cambió.
 
@@ -469,35 +552,92 @@ producción.
 **Independent Test**: con los falsos, abrir la foto, los dos videos y la compartida (quickstart
 §3.3). Con la clave real, comparar con la API y con Business Suite (SC-001, SC-007).
 
-- [ ] T035 [US3] **El puerto y el falso**: `ficha(paginaId, postId)` en `LectorFacebook.java`, y en
+- [X] T035 [US3] **El puerto y el falso**: `ficha(paginaId, postId)` en `LectorFacebook.java`, y en
   `LectorFacebookFalso.java` las fichas: foto, video con desglose, video con menos de 100 personas,
   enlace, compartida, reel sin permiso de gestión, la de la página sin ANALYZE y una borrada.
   - **Pruebas**: `LectorFacebookFalsoTest`.
-- [ ] T036 [US3] **La ficha real** en `LectorFacebookMeta.java` (depende de T008), según research R9 y
+
+  **Hecho el 13/10.** El puerto queda `ficha(paginaId, postId, conEstadisticas)`, como
+  `publicaciones()`: el servicio sabe si la página tiene ANALYZE (no rellena `paginaNombre`). El falso
+  da la ficha de **cada** publicación de sus dos páginas, con las cifras de su fila: foto (con
+  «anuncios»), álbum de tres imágenes, video con tiempo visto por edad y sexo (`F.25-34`…) y por país
+  (`PE`…), video de menos de 100 (`MINIMO_PERSONAS`), enlace, texto, evento, otra, compartida (todo
+  `COMPARTIDA`), reel (reproducción con `PERMISO` y `REEL_SIN_PERMISO_DE_GESTION`), `_12` con
+  `FALLO_META`, la página dos (`PERMISO` y `SIN_PERMISO_ESTADISTICAS`) y `BORRADA` (= la portada `_11`:
+  sale en la lista y da `PublicacionNoExiste`). Guardados y seguidores siempre `RED`; clics en el enlace
+  `SIN_CONFIRMAR`. 9 pruebas nuevas en `LectorFacebookFalsoTest`.
+- [X] T036 [US3] **La ficha real** en `LectorFacebookMeta.java` (depende de T008), según research R9 y
   lo apuntado en T004 y T005: grupos en paralelo con la clave de la página, base con
   `period=lifetime`, «clics en el enlace» con `SIN_CONFIRMAR` mientras V3 siga abierta, público,
   reacciones por tipo, interacciones con reacciones y comentarios (compartidos ausentes = 0),
   `COMPARTIDA`, `MINIMO_PERSONAS`, `PERMISO`, `RED` para guardados y seguidores, y el 100/33.
   - **Pruebas**: `LectorFacebookMetaTest`: foto, video, compartida, reel, sin ANALYZE, menos de 100,
     un grupo que falla, solo GET, ninguna clave. Ampliar `MetricasRetiradasTest`.
-- [ ] T037 [US3] **El servicio y la ruta**: `fichaFacebook` en `FichasDePublicacion.java` (el `postId`
+
+  **Hecho el 13/10.** Clave de la página (`clavePagina()`, solo en la variable local), el objeto con
+  `getPublicacion` (100/33 → `PublicacionNoExiste`) y 5 grupos a la vez: base (`period=lifetime`, la
+  entrada `lifetime`), público por `is_from_followers` y por `is_from_ads` (`"1"`/`"0"` →
+  `seguidores`/`otros` y `anuncios`/`organico`; la parte que no viene no se rellena), video y tiempo
+  visto (solo videos). El desglose se lee de `values[0].value` o de `total_value.breakdowns` (la forma
+  no quedó apuntada en V4). Reacciones `{}` = ninguna; tiempo visto vacío = `MINIMO_PERSONAS`; país
+  «Peru (PE)» → `PE`. Interacciones = reacciones + comentarios del objeto + compartidos (0 si no hay
+  `shares`), o `FALLO_META` diciendo cuál falta. La compartida y la página sin ANALYZE no piden grupos.
+  Un tipo de clic que el sondeo no vio se apunta en el registro (para cerrar V3). Nunca REEL ni
+  `video_insights`; un 190 tumba la ficha. 9 pruebas en `LectorFacebookMetaTest`;
+  `MetricasRetiradasTest` recorre la ficha de una foto, un video y la compartida.
+- [X] T037 [US3] **El servicio y la ruta**: `fichaFacebook` en `FichasDePublicacion.java` (el `postId`
   empieza por `{paginaId}_`, si no 404; caché `ficha:fb:{postId}`) y
   `GET /api/admin/redes/paginas/{paginaId}/publicaciones/{postId}` en `RedesAdminController.java`.
   Fusionarla en `contracts/openapi-crm.yaml`.
   - **Pruebas**: `FichasDePublicacionTest` y `RedesAdminIT`.
-- [ ] T038 [P] [US3] **La API de la consola**: `FichaFacebook` y `fichaFacebook()` en
+
+  **Hecho el 13/10.** `fichaFacebook(paginaId, postId, actualizar)`: 400 por formato, 404 si el `postId`
+  no empieza por `{paginaId}_` o la página no está en la lista de la caché (`PaginasDeFacebook.pagina`),
+  y la ficha por `cache.ficha("ficha:fb:" + postId, …)` con el `paginaNombre` de la lista; pide
+  estadísticas salvo si `puedeVerEstadisticas` es `false`. Ruta
+  `GET /paginas/{paginaId}/publicaciones/{postId}?actualizar=`; ruta y `FichaFacebook` fusionadas en
+  `contracts/openapi-crm.yaml`. 5 pruebas en `FichasDePublicacionTest` y 6 en `RedesAdminIT` (más el 404
+  de la ficha en SC-005). **Pruebas al cerrar el backend de la fase 5** (solo los informes de esta
+  ejecución): surefire 103 suites, 785 pruebas (+23); failsafe 65 suites, 419 (+6; 38 saltadas).
+  Ninguna falla.
+- [X] T038 [P] [US3] **La API de la consola**: `FichaFacebook` y `fichaFacebook()` en
   `UI/core/redes/redes-api.ts`.
   - **Pruebas**: `UI/core/redes/redes-api.spec.ts`.
-- [ ] T039 [US3] **La ficha de Facebook** en `UI/features/redes/ficha-facebook.ts`: resumen (con la
+
+  **Hecho el 13/10.** `FichaFacebook` como el contrato (resumen con `clicsEnlace` y `clicsTotal`,
+  `publico`, `interacciones` con `guardados` y `seguidores`, `reproduccion` nula fuera de los videos)
+  y `fichaFacebook(paginaId, postId, actualizar)` con GET a
+  `/paginas/{paginaId}/publicaciones/{postId}`, ids codificados. 3 pruebas nuevas.
+- [X] T039 [US3] **La ficha de Facebook** en `UI/features/redes/ficha-facebook.ts`: resumen (con la
   nota de que interacciones es una suma), público, reacciones por tipo, reproducción y «tiempo visto»
   por edad y sexo y por país solo en videos, «No disponible en Facebook», los avisos y la línea de
   FR-006.
   - **Pruebas**: `UI/features/redes/ficha-facebook.spec.ts`: foto, video, menos de 100, compartida y
     sin permiso. Ninguna cifra nula sale como 0 (SC-002).
-- [ ] T040 [US3] **Conectar la ficha de Facebook**: las filas de `contenido-pagina.ts` abren la ficha
+
+  **Hecho el 13/10.** Resumen: Visualizaciones, Espectadores, Interacciones («Suma de reacciones,
+  comentarios y compartidos»), Clics (`post_clicks`), Clics en el enlace («No disponible por ahora»
+  con `SIN_CONFIRMAR`) y Seguidores ganados (de `interacciones.seguidores`, «No disponible en
+  Facebook»). Público: de seguidores frente a otras personas, y orgánicas frente a anuncios, con su
+  porcentaje solo si están las dos partes (una que falta es «—») y una barra `aria-hidden` que
+  acompaña al texto. Interacciones: Reacciones (la suma de los tipos; `{}` es un 0 de Meta), Me
+  gusta… Me enoja por tipo, comentarios, compartidos y «Veces que se guardó». Videos: tiempo medio y
+  total en s o min, reproducciones de 3 s, la línea de FR-022 y el tiempo visto por edad y sexo en
+  una tabla de texto (edades por filas, Mujeres/Hombres/Sin especificar por columnas) y por país
+  (los 10 primeros, con el nombre en español). `filaDeCifra` de la de Instagram acepta el contexto
+  de la red. 16 pruebas nuevas.
+- [X] T040 [US3] **Conectar la ficha de Facebook**: las filas de `contenido-pagina.ts` abren la ficha
   como en Instagram; `ficha-publicacion.ts` elige la ficha por red; `redes-page.ts` guarda la red de
   la ficha abierta.
   - **Pruebas**: `contenido-pagina.spec.ts`, `ficha-publicacion.spec.ts` y `redes-page.spec.ts`.
+
+  **Hecho el 13/10.** `puedeAbrir` quitado: cada fila es un botón con `idFila()` y `aria-current`,
+  también sin ANALYZE (la ficha enseña la vista previa y el motivo). `FichaPublicacion` pasa de
+  `igId` a `red` + `cuentaId` (y `paginaNombre`): pide la ruta de su red y pinta la ficha que llega;
+  título «Foto de Página de prueba uno». `redes-page.ts` guarda `FichaAbierta { red, cuentaId,
+  publicacion }`; el mismo `<aside>` no modal, el foco al título, Escape o «Cerrar» lo devuelven a
+  la fila, y la lista en `compacta`. Cambiar de cuenta o de pestaña la cierra. Consola: **97
+  archivos, 926 pruebas** (+1 y +27), todas en verde; `ng build` sin avisos nuevos.
 
 **Checkpoint**: la ficha que pidió el dueño, con Facebook.
 
@@ -511,39 +651,125 @@ sumar personas distintas y sin pedir métricas retiradas (tercera ronda del due�
 **Independent Test**: con los falsos, «Página de prueba uno» con 7 y con 30 días, y «Página de
 prueba dos» sin ANALYZE (quickstart §3.4). Con la clave real, SC-009.
 
-- [ ] T041 [US4] **El puerto, los tipos y el falso**: las operaciones del resumen en
+- [X] T041 [US4] **El puerto, los tipos y el falso**: las operaciones del resumen en
   `LectorFacebook.java` (research R2), `J/redes/aplicacion/ResumenPagina.java` (data-model), y en
   `LectorFacebookFalso.java` series de 60 días para la página uno (con cifras distintas por periodo
   y un periodo anterior), la página dos sin ANALYZE y un país por debajo de 100.
   - **Pruebas**: `LectorFacebookFalsoTest`.
-- [ ] T042 [US4] **El resumen real** en `LectorFacebookMeta.java` (depende de T008), según research
+
+  **Hecho el 13/10.** Las cinco operaciones de R2 quedan en **una**, `datosPagina(paginaId, rango,
+  conEspectadores, conEstadisticas)`, para pedir la clave de la página una sola vez por resumen. Devuelve
+  `DatosPagina` en bruto (el lector no suma ni separa periodos): `seguidores` (`followers_count`), ocho
+  `Serie<Long>` diarias de `desdeAnterior` a `hasta` con cada `Dia` por su `end_time`, `espectadoresSemana`
+  (solo si se pide), las reacciones por día (`{}` = ninguna), el `Publico` del periodo y los
+  `seguidoresPorPais`. Una `Serie` lleva sus días **o** un motivo, como `Desglose`. Sin ANALYZE,
+  `DatosPagina.soloSeguidores(...)`. `ResumenPagina` como el contrato: `Pagina`, el `Periodo` de la 006,
+  `Indicadores` de `ParIndicador(actual, anterior)`, `PuntoDia`, `PuntoSeguidores`, reacciones, público,
+  países, avisos y `comoCopia`. El falso: la página uno con un valor por «días atrás» (así 7, 14 y 30 días
+  coinciden en los días que comparten), visualizaciones que suben y visitas que bajan, uno de cada cinco días
+  sin reacciones, espectadores de la semana menores que la suma de visualizaciones, 1 860 seguidores y 11
+  países (varios por debajo de 100); `Fallo.PAISES_VACIOS` da los países vacíos con `SIN_DATO` (V14). La
+  dos: solo 58 seguidores; con estadísticas, Meta la niega (#10). 4 pruebas en `LectorFacebookFalsoTest`.
+- [X] T042 [US4] **El resumen real** en `LectorFacebookMeta.java` (depende de T008), según research
   R12 y lo apuntado en T006 y T007: con la clave de la página, una llamada de 60 días por grupo con
   `period=day`, los espectadores de la semana, los desgloses de público, los países (`SIN_DATO` si
   vienen vacíos) y `followers_count`; un grupo que falla deja sus indicadores en `FALLO_META`.
   - **Pruebas**: `LectorFacebookMetaTest`: grupos, formas de respuesta, solo GET, ninguna clave.
     Ampliar `MetricasRetiradasTest` con las de página (SC-010).
-- [ ] T043 [US4] **El servicio** en `J/redes/aplicacion/ResumenesDePagina.java`: los periodos de la
+
+  **Hecho el 13/10.** `datosPagina`: `clavePagina()` una vez (solo en la variable local), `followers_count`
+  con esa clave (si falla, nulo) y 7 grupos de `/{pagina}/insights`, 5 a la vez: `DIARIAS`
+  (`page_media_view`, `page_post_engagements`, `page_views_total`, `page_total_actions`,
+  `page_actions_post_reactions_total`), `VIDEO` y `SEGUIDORES`, con `period=day` de `desdeAnterior` a `hasta`
+  (60 días con 30); `ESPECTADORES` (`page_total_media_view_unique`, `period=week`) solo si se pide; el
+  público (`is_from_followers`, `is_from_ads`) de `desde` a `hasta`, sumando los días si Meta da un objeto por
+  día o con `total_value.breakdowns`; y `page_follows_country` con `period=lifetime` sin rango (el último
+  valor; `[]`, sin valores o `{}` → `SIN_DATO`; «Peru (PE)» → `PE`). Un día sin número no cuenta. Un grupo
+  que falla, o que responde sin su métrica, deja sus series en `FALLO_META`; si fallan **todos**, sube el
+  fallo (para la copia) y un 190 tumba el resumen. **Anuncios ausentes = 0** (decisión del coordinador del
+  13/10, apuntada en research): con la parte orgánica y sin la de anuncios, «anuncios» es 0, también en la
+  ficha de Facebook (real y falso; dos pruebas ajustadas). 5 pruebas nuevas en `LectorFacebookMetaTest` y 1
+  en `MetricasRetiradasTest` (7 y 30 días y sin ANALYZE; solo GET; ni `page_fans*`, ni `page_impressions*`,
+  ni `page_posts_impressions*`, ni las demográficas).
+- [X] T043 [US4] **El servicio** en `J/redes/aplicacion/ResumenesDePagina.java`: los periodos de la
   006, separar actual y anterior, sumar los días, neto solo con ganados y perdidos, espectadores solo
   con 7 días (`PERIODO` en 14 y 30, FR-029), `SIN_PERMISO_ESTADISTICAS` sin llamar a las
   estadísticas, y la caché `resumen:fb:{paginaId}:{dias}`.
   - **Pruebas**: `T/redes/aplicacion/ResumenesDePaginaTest.java`: que ninguna cifra de personas
     distintas sale de una suma.
-- [ ] T044 [US4] **La ruta** `GET /api/admin/redes/paginas/{paginaId}/resumen?dias=&actualizar=` en
+
+  **Hecho el 13/10.** `resumen(paginaId, dias, actualizar)`: 400 por el id o el periodo (los de
+  `ResumenesDeCuenta.PERIODOS`), 404 con `PaginasDeFacebook.pagina()` (de la caché), y la caché
+  `resumen:fb:{paginaId}:{dias}` con `ResumenPagina::comoCopia` (va a `redes_copia_detalle`; `CacheRedes` no
+  cambia). Un día es del periodo si su fin cae en `(desde, hasta]` y del anterior si cae en
+  `(desdeAnterior, desde]`; las cifras que son sumas se suman, y un periodo sin ningún día de Meta lleva
+  `SIN_DATO` (no 0: la consola no da variación). Espectadores: solo con 7 días, el valor de la semana que acaba
+  el último día de cada periodo, tal cual; con 14 y 30, `PERIODO` y ni se piden. Neto solo con ganados y
+  perdidos (si no, el motivo del que falta). Series del periodo con la fecha de `end_time` (perdidos o ganados
+  que faltan van nulos), reacciones sumadas por tipo (todos `{}`: partes vacías sin motivo) y los 10 primeros
+  países. Sin ANALYZE: `conEstadisticas=false` al lector, `PERMISO` en todo, series vacías, el aviso
+  `SIN_PERMISO_ESTADISTICAS` y la cabecera con sus seguidores. 7 pruebas.
+- [X] T044 [US4] **La ruta** `GET /api/admin/redes/paginas/{paginaId}/resumen?dias=&actualizar=` en
   `RedesAdminController.java`. Fusionarla en `contracts/openapi-crm.yaml`.
   - **Pruebas**: `RedesAdminIT`: 400 (`dias`), 404, caché y `actualizar`, copia, 502/503, sin ANALYZE.
-- [ ] T045 [P] [US4] **La API de la consola**: `ResumenPagina` y `resumenPagina(paginaId, dias,
+
+  **Hecho el 13/10.** `GET /paginas/{paginaId}/resumen?dias=30&actualizar=false` en `RedesAdminController`, a
+  través de `ResumenesDePagina`; 502/503 por `ManejadorRedes` y 400/404 por el manejador global, sin
+  `codigo`. En `contracts/openapi-crm.yaml`: la ruta, `ParIndicador` y `ResumenPagina` (la forma de
+  `contracts/redes-fichas-api.yaml`, sin cambiar nombres), y la nota de anuncios = 0 en `FichaFacebook`. 6
+  pruebas en `RedesAdminIT`: 7 días (la forma, espectadores, series, 10 países), 30 por defecto y 14
+  (`PERIODO`), sin ANALYZE y países vacíos (`SIN_DATO`), 400/404, memoria, copia en
+  `resumen:fb:{paginaId}:7` (ninguna en `redes_copia`) y «actualizar» con Meta caída, 502/503 y ninguna
+  clave. **Pruebas al cerrar el backend de la fase 6** (solo los informes de esta ejecución): surefire 104
+  suites, 802 pruebas (+17); failsafe 65 suites, 425 (+6; 38 saltadas). Ninguna falla.
+- [X] T045 [P] [US4] **La API de la consola**: `ResumenPagina` y `resumenPagina(paginaId, dias,
   actualizar)` en `UI/core/redes/redes-api.ts`.
   - **Pruebas**: `UI/core/redes/redes-api.spec.ts`.
-- [ ] T046 [P] [US4] **Los cálculos de la pantalla** en `UI/features/redes/resumen-pagina-datos.ts`,
+
+  **Hecho el 13/10.** Escritos a mano desde `contracts/redes-fichas-api.yaml` 0.8.1: `ResumenPagina`,
+  `ParIndicador` (`actual` y `anterior`), `DiaSeguidores` (ganados y perdidos nulos si Meta no los
+  da) y `AvisoResumenPagina`. `resumenPagina(paginaId, dias, actualizar)` hace GET a
+  `/paginas/{paginaId}/resumen` con `dias`, el id codificado y `actualizar` solo si se pide. 3
+  pruebas nuevas (forma del JSON, `actualizar` y el 502 sin copia).
+- [X] T046 [P] [US4] **Los cálculos de la pantalla** en `UI/features/redes/resumen-pagina-datos.ts`,
   funciones puras como `resumen-redes-datos.ts`: las tarjetas con su variación (sin anterior, sin
   variación), la serie de visualizaciones, la de seguidores, el donut de reacciones, las barras de
   público y de países, y los textos de «No disponible».
   - **Pruebas**: `UI/features/redes/resumen-pagina-datos.spec.ts`.
-- [ ] T047 [US4] **La pestaña** en `UI/features/redes/resumen-pagina.ts`, con `shared/ui/indicador.ts`
+
+  **Hecho el 13/10.** Las sumas son del servidor; la consola formatea y compara. Diez tarjetas en el
+  orden de FR-028 (dos filas de cinco): variación relativa como en Instagram; sin `anterior.valor`,
+  ninguna, y el detalle dice «sin el periodo anterior para comparar». **Neto** con signo («+8»,
+  «−3») y su variación en seguidores, no en porcentaje («de −5 a −3» sube 2). **Perdidos** con
+  `mejorSiBaja`. **Espectadores** con `PERIODO`: «No disponible para este periodo» y por qué (Meta
+  solo da día, semana o 28 días y no se suman días). Una cifra sin valor dice su motivo con
+  `ambito: 'pagina'`, o «Meta no la dio» si no llegó; nunca 0. Serie de visualizaciones con su pico;
+  la de seguidores como columnas a los dos lados del cero (ganados arriba, perdidos abajo, misma
+  escala), con la tabla de texto y los días sin dato contados aparte. Reacciones por tipo para el
+  donut (`{}` todo el periodo: sin nota, «Sin reacciones»). Público en sus dos partes con el
+  porcentaje entero en la etiqueta; una parte que falta no es 0 (sin porcentajes, y se dice).
+  Países: los 10 primeros con su nombre en español; vacío, «Meta no da este dato para esta página.
+  Meta lo da a partir de 100 seguidores.» Las líneas de FR-033 y sin ANALYZE. 22 pruebas nuevas.
+- [X] T047 [US4] **La pestaña** en `UI/features/redes/resumen-pagina.ts`, con `shared/ui/indicador.ts`
   y `shared/graficos/linea.ts`, `donut.ts` y `barras-embudo.ts`, la línea de FR-033 y el aviso sin
   ANALYZE; `redes-page.ts` enseña este resumen o el de Instagram según la red, con el periodo,
   «Actualizar» y el aviso de copia (sustituye el estado vacío de T033).
   - **Pruebas**: `UI/features/redes/resumen-pagina.spec.ts` y `redes-page.spec.ts`.
+
+  **Hecho el 13/10.** `ResumenPaginaVista`: las diez tarjetas; «Visualizaciones por día» (línea) y
+  «Seguidores por día» (columnas propias en SVG, con leyenda en texto, `aria-label` y tabla oculta)
+  con los seguidores de hoy aparte; debajo, a dos columnas, «Reacciones por tipo» (donut),
+  «Seguidores por país» (barras) y «Público» (barras, a lo alto: a un tercio del ancho la barra se
+  quedaba en ~50 px a 1366). La línea de FR-033 una vez. Sin ANALYZE: el aviso con lo que hace el
+  dueño, los seguidores de hoy y «Ver las publicaciones de la página», sin ninguna cifra.
+  `Indicador` gana `mejorSiBaja` (colores cruzados; la flecha y «Sube»/«Baja» no cambian).
+  `redes-page.ts`: con una página, cada pestaña pide lo suyo la primera vez que se abre (Resumen el
+  resumen, Contenido las publicaciones); el periodo en Resumen pide el de la página y en Contenido
+  sigue sin pedir nada; «Actualizar» pide con `actualizar=true` lo de la pestaña abierta; la línea
+  del periodo, el aviso de copia y «· 2,360 seguidores» en el subtítulo salen del resumen (sin
+  ANALYZE, sin «comparado con»). Quitados el estado vacío y `textoResumenPagina`. Visto con un
+  servidor falso a 1366 × 768, claro y oscuro. Consola: **99 archivos, 969 pruebas** (+2 y +43),
+  todas en verde; `ng build` sin avisos nuevos (los 3 de presupuesto de siempre).
 
 **Checkpoint**: la sección completa para Instagram y para páginas.
 
@@ -551,19 +777,73 @@ prueba dos» sin ANALYZE (quickstart §3.4). Con la clave real, SC-009.
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T048 **Las claves no se filtran** (SC-006) en `T/redes/ClavesNoSeFiltranIT.java`: con un Meta
+- [X] T048 **Las claves no se filtran** (SC-006) en `T/redes/ClavesNoSeFiltranIT.java`: con un Meta
   simulado y claves inventadas, recorrer todas las rutas de `redes` (también con fallos) y buscar las
   dos claves en los cuerpos, en `redes_copia`, en `redes_copia_detalle` y en la salida capturada.
-- [ ] T049 [P] **El flujo e2e** `e2e/maestro/redes-ficha.yaml` con los lectores falsos: abrir una
+
+  **Hecho el 13/10.** Con `renaser.redes.modo=meta`: los dos lectores **reales** y un
+  `ClienteGraphMeta` `@Primary` atado a un `MockRestServiceServer` que hace de Graph API (las cuentas,
+  la página con `ANALYZE`, sus publicaciones, las fichas y los `insights`; lo de la página solo responde
+  con la clave de la página, como en el sondeo V6, y `me/accounts` manda además `access_token` sin
+  pedirlo). Las 8 rutas de `/api/admin/redes` (12 peticiones) con Meta bien, todas 200; después cuatro
+  fallos (cifras caídas con un 100, conexión cortada, 190 y un 500 de Meta), cada uno **repitiendo en
+  su mensaje la clave con la que se le llamó**, con las mismas rutas, cuatro claves de caché sin copia
+  previa (para que se guarde la parcial) y tres 400/404. Ninguna de `CLAVE-DE-PRUEBA-123` ni
+  `CLAVE-DE-PAGINA-456` en los cuerpos ni las cabeceras, en `redes_copia` ni `redes_copia_detalle`, ni
+  en la salida capturada; todo GET; la de la página nunca en una URL y la del servidor solo en
+  `debug_token`. Una segunda prueba llama a cada operación de los dos lectores con cada fallo y busca
+  las claves en la traza completa de la excepción (con causas) o en lo que devuelven. Comprobado que
+  falla (las dos pruebas) si `ClienteGraphMeta.borrar()` deja de borrar la clave de la página. 2
+  pruebas.
+- [X] T049 [P] **El flujo e2e** `e2e/maestro/redes-ficha.yaml` con los lectores falsos: abrir una
   ficha de Instagram, cambiar de fila, cerrar con Escape, elegir una página, abrir una ficha de
   Facebook y ver su Resumen. El número del archivo se fija al fusionar; anotarlo en
   `e2e/maestro/README.md`.
-- [ ] T050 [P] **La documentación del módulo**: el javadoc de `J/redes/package-info.java` (lee también
+
+  **Hecho el 13/10 (escrito, sin correr: lo corre el coordinador con la revisión visual de T052).**
+  Entra por `/redes`; en Contenido toca el reel `uno-1` («Reel de @cuenta.prueba.uno»), cambia a
+  `uno-2` («Carrusel de…», sin cerrarse) y cierra con «Cerrar»; elige «Página de prueba uno», abre el
+  video `900000000000001_3` («Video de Página de prueba uno») y lo cierra; y en Resumen comprueba las
+  tarjetas, «Página de Facebook · … seguidores», «Visualizaciones por día» y «Seguidores por país».
+  Ids y textos sacados de los componentes y de los falsos. **Escape no**: `pressKey` de Maestro web
+  solo admite Enter y Backspace (lo prueban `redes-page.spec.ts` y `ficha-publicacion.spec.ts`). **El
+  selector**: `maestro-web.js` no deja tocar una `<option>` dentro de un `<optgroup>` (solo las enseña
+  si su padre tiene el foco, y el padre es el `<optgroup>`), así que el flujo toca el `<select>`,
+  escribe el nombre de la página y pulsa Enter; **es el paso que la primera corrida tiene que
+  confirmar**. Sin número hasta fusionar; añadido a `config.yaml` (`flows` y `flowsOrder`) y al
+  README, con las limitaciones nuevas.
+  **Corrido el 13/10** (coordinador): pasa entero con los lectores falsos, a 1024 × 625. Ajustes en el
+  flujo: subir hasta el selector tras cerrar la ficha; las pestañas, por su texto dentro de «Secciones
+  de Redes sociales» y centradas antes de tocarlas (tras cerrar la ficha quedaban bajo la barra superior
+  fija); y en el Resumen, desplazarse hasta la cabecera y hasta «Interacciones». Elegir la página
+  escribiendo en el `<select>` funciona.
+- [X] T050 [P] **La documentación del módulo**: el javadoc de `J/redes/package-info.java` (lee también
   páginas de Facebook; solo GET por `ClienteGraphMeta`), y comprobar que
   [quickstart.md](quickstart.md) sigue valiendo tal cual.
-- [ ] T051 **Todas las pruebas**: respaldar la base local, `./mvnw clean verify`, `npx ng test
+
+  **Hecho el 13/10.** `package-info.java`: Instagram y páginas de Facebook, solo GET por
+  `ClienteGraphMeta` (vigilado por `SoloLecturaMetaTest`), las dos claves y dónde no llegan
+  (`ClavesNoSeFiltranIT`), los dos puertos y las dos tablas de copias. `redes` no tiene README (la 006
+  no lo creó) y no se añadió. **quickstart.md no valía tal cual** y se corrigió: el comando de Maestro
+  (el del README, consola en el 4300, con `redes-ficha.yaml`), la fila de `ClavesNoSeFiltranIT`, y que
+  los modos «faltan permisos» y «Meta caída» del falso solo se encienden desde las pruebas
+  (`simular()`), no en `dev`; a mano sí se ve la borrada (`uno-11`, la portada). Además, por la
+  decisión del dueño del 13/10, **un resumen de página con algún grupo en `FALLO_META` ya no pisa una
+  copia completa** (como la ficha): `ResumenPagina.tieneFalloMeta()` y `CacheRedes.aMedias()`, con la
+  prueba `resumenParcialNoPisaLaCopia` en `ResumenesDePaginaTest`; apuntado en `research.md` (R8) y
+  `data-model.md`.
+- [X] T051 **Todas las pruebas**: respaldar la base local, `./mvnw clean verify`, `npx ng test
   --watch=false` y Maestro; contar solo los informes de esta ejecución y compararlos con T009.
-- [ ] T052 **Revisión visual final en tema claro y oscuro** (SC-008 y SC-012): con los falsos, a
+
+  **Hecho el 13/10.** Sin respaldo: el verify usa `DATABASE_URL='jdbc:postgresql://localhost:1/nada'`, así
+  que las pruebas con `@PostgresDisponible` se saltan y no tocan la base de desarrollo. Solo los informes
+  de esta ejecución (más nuevos que un archivo marca): **surefire 104 suites, 803 pruebas** (+1 desde
+  T044: `resumenParcialNoPisaLaCopia`; +128 desde T009); **failsafe 66 suites, 427 pruebas, 38 saltadas**
+  (+2: `ClavesNoSeFiltranIT`; +38 desde T009). Ninguna falla ni error. Consola: **99 archivos, 969
+  pruebas**, todas en verde (como T047; los dos inestables conocidos pasaron esta vez); `ng build` sin
+  avisos nuevos (los 3 de presupuesto de siempre). **Maestro no se corrió aquí**: `redes-ficha.yaml`
+  (T049) y la suite los corre el coordinador con T052.
+- [X] T052 **Revisión visual final en tema claro y oscuro** (SC-008 y SC-012): con los falsos, a
   1366 × 768 y a 1920 × 1080, con el acento cambiado en Ajustes, con ratón y con teclado, revisar el
   panel, las dos fichas, la vista previa y el carrusel, el selector agrupado, Contenido de una página
   y el Resumen de una página: letra base de 16 px y nada por debajo de 14, contraste 7:1 del texto
@@ -571,16 +851,38 @@ prueba dos» sin ANALYZE (quickstart §3.4). Con la clave real, SC-009.
   cifra 0 que Meta no dio. Capturas de cada pantalla en los dos temas para el dueño; si se añadió un
   par de tokens, registrarlo en `UI/shared/ui/contraste.spec.ts`.
 
+  **Cambio pedido en la revisión (13/10, quinta ronda; FR-035).** Contenido de Instagram y de las
+  páginas abre por fecha, la más nueva arriba («Publicaciones más recientes»), con los botones
+  «Más recientes» / «Más alcance» o «Más espectadores» (`.chip` con `aria-pressed`, recordados por
+  red en `crm.redes.orden.instagram` y `crm.redes.orden.facebook`). Una página sin «Estadísticas» va
+  por fecha y sin botones. La lista compacta queda con el texto, su tipo y su fecha, y el alcance o
+  los espectadores. Hecho en `contenido-redes.ts` y `contenido-pagina.ts`, con sus pruebas y las de
+  `redes-page.spec.ts`; `e2e/maestro/redes-ficha.yaml` usa los títulos nuevos y prueba los dos
+  botones. **Falta**: revisarlo en la pasada visual de esta tarea (y volver a correr el flujo).
+
 **Checkpoint**: lista para revisión del dueño y para el PR (que hace Andy).
 
 ---
 
 ## Phase 8: Fusión y despliegue (Andy y el dueño)
 
-- [ ] T053 **Renumerar la migración** antes del PR: `MIG/V28__redes_copia_detalle.sql` pasa al primer
+
+  **Hecho el 13/10** (dueño y coordinador). El dueño lo revisó en su navegador con sus cuentas reales
+  (Instagram y las 5 páginas de Facebook): Contenido, ficha y Resumen.
+  - Pidió que Contenido saliera de la más nueva a la más antigua (FR-035, ya hecho).
+  - El coordinador comprobó con la clave real la ficha de Instagram (reel, carrusel y foto), las
+    páginas, el Contenido de Renaser Consulting, la ficha de un video y el Resumen de 7 días.
+  - Se corrigió el «Público»: Meta lo da como una entrada por parte (`{"value":1,"is_from_followers":"1"}`),
+    no como un objeto. Ahora se lee bien en la ficha y en el Resumen, con prueba nueva.
+- [X] T053 **Renumerar la migración** antes del PR: `MIG/V28__redes_copia_detalle.sql` pasa al primer
   número libre de `main` en ese momento (hoy V23 en `main`; V24–V25 de la 005, V27 de la 007,
   V20–V26 de `new-chatbot`). Actualizar el número en `data-model.md`, `research.md` y el comentario
   de la migración, y volver a correr `MigracionRedesDetalleIT`.
+
+  **Hecho el 13/10** (coordinador). Pasa a `V26__redes_copia_detalle.sql`, con la 005 (V24 y V25)
+  fusionada antes. Están al día el comentario de la migración, `MigracionRedesDetalleIT`, `CacheRedes`,
+  `CacheRedesTest` y los documentos de la spec.
+  - Aviso para quien fusione `new-chatbot`: su V20–V26 choca con la numeración de `main` (V20–V26).
 - [ ] T054 **Respaldo de la base de producción** con `deploy/respaldo.sh` antes de desplegar
   (constitución VI). No se despliega el día de un evento.
 - [ ] T055 **La clave nueva en producción** (el dueño): en `RENASER_REDES_META_TOKEN`, sin escribirla

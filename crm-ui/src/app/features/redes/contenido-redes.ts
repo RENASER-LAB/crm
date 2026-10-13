@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
 import { fechaLima } from '../../core/redes/formato';
 import { Publicacion, ResumenCuenta, TipoPublicacion } from '../../core/redes/redes-api';
 import { miles } from '../../shared/numeros';
@@ -16,6 +16,45 @@ export function porAlcance(publicaciones: readonly Publicacion[]): Publicacion[]
   return [...publicaciones].sort((a, b) => (b.alcance ?? -1) - (a.alcance ?? -1));
 }
 
+/**
+ * De la más nueva a la más antigua (Instagram y Facebook); las que no tienen fecha, al final. A
+ * igual fecha, en el orden en que llegaron.
+ */
+export function porFecha<T extends { publicadaEn?: string }>(publicaciones: readonly T[]): T[] {
+  const t = (p: T) => {
+    const v = p.publicadaEn ? Date.parse(p.publicadaEn) : NaN;
+    return Number.isNaN(v) ? -Infinity : v;
+  };
+  return [...publicaciones].sort((a, b) => (t(a) === t(b) ? 0 : t(b) > t(a) ? 1 : -1));
+}
+
+/**
+ * Cómo se ordena Contenido (dueño, 13/10): `fecha`, la más nueva arriba (por defecto), o `cifra`, de
+ * más a menos en la cifra principal de la red (alcance en Instagram, espectadores en Facebook).
+ */
+export type OrdenContenido = 'fecha' | 'cifra';
+
+/** Comodidades de cada navegador, una por red, como las de `redes-page.ts`. */
+export const CLAVE_ORDEN_INSTAGRAM = 'crm.redes.orden.instagram';
+export const CLAVE_ORDEN_FACEBOOK = 'crm.redes.orden.facebook';
+
+/** El orden recordado en este navegador; sin él (o sin almacenamiento), por fecha. */
+export function ordenGuardado(clave: string): OrdenContenido {
+  try {
+    return localStorage.getItem(clave) === 'cifra' ? 'cifra' : 'fecha';
+  } catch {
+    return 'fecha'; // modo privado o almacenamiento bloqueado
+  }
+}
+
+export function guardarOrden(clave: string, orden: OrdenContenido): void {
+  try {
+    localStorage.setItem(clave, orden);
+  } catch {
+    /* sin almacenamiento: el orden vale hasta salir de la pestaña, solo no se recuerda */
+  }
+}
+
 /** El `id` estable del botón de una fila: la página le devuelve el foco al cerrar la ficha. */
 export function idFila(publicacionId: string): string {
   return `ficha-fila-${publicacionId}`;
@@ -28,9 +67,13 @@ export function dentroDelPeriodo(p: Publicacion, desde: string): boolean {
 
 /**
  * La pestaña Contenido (specs/006, historia 2; FR-011 y FR-015): las últimas 25 publicaciones de la
- * cuenta, por alcance, con sus métricas y la marca de las que salieron dentro del periodo. El texto de
- * cada una viene de Instagram y se pinta como texto: Angular escapa la interpolación, así que un `<b>` se
- * ve tal cual y nunca se ejecuta.
+ * cuenta, con sus métricas y la marca de las que salieron dentro del periodo. El texto de cada una
+ * viene de Instagram y se pinta como texto: Angular escapa la interpolación, así que un `<b>` se ve
+ * tal cual y nunca se ejecuta.
+ *
+ * El orden (specs/008, FR-035; dueño, 13/10): de la más nueva a la más antigua, y con «Más alcance»,
+ * de más a menos cuentas alcanzadas (el de la 006). La elección se recuerda en este navegador
+ * (`CLAVE_ORDEN_INSTAGRAM`). Cambiar de orden mueve las filas, no las vuelve a crear.
  *
  * Tocar una fila abre su ficha (specs/008, FR-001; sustituye a la 006, historia 2, escenario 3): el
  * texto es un botón con `id` estable que emite `abrir`, y la elegida lleva `aria-current`. El enlace a
@@ -42,28 +85,72 @@ export function dentroDelPeriodo(p: Publicacion, desde: string): boolean {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <section class="card panel" aria-labelledby="t-contenido">
-      <h2 id="t-contenido">Contenido por alcance</h2>
+      <div class="cabeza">
+        <h2 id="t-contenido">
+          {{ porCifra() ? 'Publicaciones con más alcance' : 'Publicaciones más recientes' }}
+        </h2>
+        @if (filas().length) {
+          <div class="orden" role="group" aria-labelledby="t-orden-instagram">
+            <span id="t-orden-instagram" class="orden-etiqueta">Ordenar</span>
+            <button
+              type="button"
+              class="chip"
+              [class.activo]="!porCifra()"
+              [attr.aria-pressed]="!porCifra()"
+              (click)="ordenar('fecha')"
+            >
+              Más recientes
+            </button>
+            <button
+              type="button"
+              class="chip"
+              [class.activo]="porCifra()"
+              [attr.aria-pressed]="porCifra()"
+              (click)="ordenar('cifra')"
+            >
+              Más alcance
+            </button>
+          </div>
+        }
+      </div>
       <p class="sub">
-        Últimas {{ filas().length }} publicaciones, de más a menos cuentas alcanzadas.
+        Últimas {{ filas().length }} publicaciones,
+        {{
+          porCifra()
+            ? 'de más a menos cuentas alcanzadas; las que no tienen alcance van al final.'
+            : 'de la más nueva a la más antigua.'
+        }}
         <span class="punto" aria-hidden="true">●</span> publicada dentro del periodo.
       </p>
       @if (filas().length) {
         <div class="tabla">
-          <table>
+          <table [class.compacta]="compacta()">
             <caption class="sr-only">
-              Publicaciones de la cuenta, ordenadas por alcance
+              {{
+                porCifra()
+                  ? 'Publicaciones de la cuenta, ordenadas por alcance'
+                  : 'Publicaciones de la cuenta, de la más nueva a la más antigua'
+              }}
             </caption>
             <thead>
               <tr>
                 <th scope="col">Publicación</th>
-                <th scope="col">Formato</th>
-                <th scope="col">Fecha</th>
-                <th scope="col" class="n">Alcance</th>
-                <th scope="col" class="n">Vistas</th>
-                <th scope="col" class="n">Guardados</th>
-                <th scope="col" class="n">Compartidos</th>
-                <th scope="col" class="n">Interacciones</th>
-                <th scope="col" class="n">Vis. media</th>
+                <th scope="col" class="secundaria">Formato</th>
+                <th
+                  scope="col"
+                  class="secundaria"
+                  [attr.aria-sort]="porCifra() ? null : 'descending'"
+                >
+                  Fecha
+                </th>
+                <th scope="col" class="n" [attr.aria-sort]="porCifra() ? 'descending' : null">
+                  Alcance
+                </th>
+                <th scope="col" class="n secundaria">Vistas</th>
+                <th scope="col" class="n secundaria">Guardados</th>
+                <th scope="col" class="n secundaria">Compartidos</th>
+                <th scope="col" class="n secundaria">Interacciones</th>
+                <th scope="col" class="n secundaria">Vis. media</th>
               </tr>
             </thead>
             <tbody>
@@ -83,17 +170,24 @@ export function dentroDelPeriodo(p: Publicacion, desde: string): boolean {
                       <span class="punto" aria-hidden="true">{{ ' ' }}●</span>
                       <span class="sr-only">{{ ' ' }}(dentro del periodo)</span>
                     }
+                    @if (compacta()) {
+                      <!-- Con la ficha al lado, el formato y la fecha bajan aquí desde sus columnas. -->
+                      <span class="meta"
+                        >{{ ' ' }}<span class="formato">{{ tipo(p.tipo) }}</span
+                        >{{ ' ' }}<span class="fecha">{{ fecha(p.publicadaEn) }}</span></span
+                      >
+                    }
                   </td>
-                  <td>
+                  <td class="secundaria">
                     <span class="formato">{{ tipo(p.tipo) }}</span>
                   </td>
-                  <td class="fecha">{{ fecha(p.publicadaEn) }}</td>
+                  <td class="fecha secundaria">{{ fecha(p.publicadaEn) }}</td>
                   <td class="n num">{{ miles(p.alcance) }}</td>
-                  <td class="n num">{{ miles(p.visualizaciones) }}</td>
-                  <td class="n num">{{ miles(p.guardados) }}</td>
-                  <td class="n num">{{ miles(p.compartidos) }}</td>
-                  <td class="n num">{{ miles(p.interacciones) }}</td>
-                  <td class="n num">
+                  <td class="n num secundaria">{{ miles(p.visualizaciones) }}</td>
+                  <td class="n num secundaria">{{ miles(p.guardados) }}</td>
+                  <td class="n num secundaria">{{ miles(p.compartidos) }}</td>
+                  <td class="n num secundaria">{{ miles(p.interacciones) }}</td>
+                  <td class="n num secundaria">
                     {{ p.segundosMedios != null ? p.segundosMedios + ' s' : '—' }}
                   </td>
                 </tr>
@@ -117,6 +211,24 @@ export function dentroDelPeriodo(p: Publicacion, desde: string): boolean {
       margin: 0;
       font-size: var(--fs-md);
     }
+    /* El título a la izquierda y el orden a la derecha; con la ficha al lado, el orden baja. */
+    .cabeza {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--e-2) var(--e-4);
+    }
+    .orden {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--e-2);
+    }
+    .orden-etiqueta {
+      font-size: var(--fs-sm);
+      color: var(--texto-sec);
+    }
     .sub {
       margin: var(--e-1) 0 var(--e-3);
       font-size: var(--fs-sm);
@@ -129,8 +241,31 @@ export function dentroDelPeriodo(p: Publicacion, desde: string): boolean {
     .n {
       text-align: right;
     }
+    /* El texto nunca baja de 16 rem: a 1366 px con la ficha abierta se partía cada dos o tres
+       palabras. Con la ficha al lado (compacta) quedan el texto y el alcance; lo demás está en la
+       ficha. Se oculta con CSS, sin volver a pintar las filas (SC-004). */
     .texto {
+      min-width: 16rem;
       max-width: 26rem;
+    }
+    .tabla table.compacta {
+      min-width: 0;
+    }
+    .compacta .texto {
+      min-width: 15rem;
+      max-width: none;
+    }
+    .compacta .secundaria {
+      display: none;
+    }
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--e-1) var(--e-2);
+      margin-top: var(--e-1);
+      font-size: var(--fs-xs);
+      color: var(--texto-sec);
     }
     .fecha {
       white-space: nowrap;
@@ -202,12 +337,29 @@ export class ContenidoRedes {
   readonly resumen = input.required<ResumenCuenta>();
   /** El id de la publicación cuya ficha está abierta. */
   readonly elegida = input<string | null>(null);
+  /**
+   * Con la ficha abierta al lado (specs/008): solo el texto, con su formato y fecha, y el alcance.
+   * Por fecha, la fecha ya está bajo el texto: la única cifra sigue siendo el alcance.
+   */
+  readonly compacta = input(false);
   readonly abrir = output<Publicacion>();
 
-  protected readonly filas = computed(() => porAlcance(this.resumen().publicaciones));
+  /** Por fecha (por defecto) o por alcance; recordado en este navegador. */
+  protected readonly orden = signal<OrdenContenido>(ordenGuardado(CLAVE_ORDEN_INSTAGRAM));
+  protected readonly porCifra = computed(() => this.orden() === 'cifra');
+  protected readonly filas = computed(() =>
+    this.porCifra()
+      ? porAlcance(this.resumen().publicaciones)
+      : porFecha(this.resumen().publicaciones),
+  );
   protected readonly miles = miles;
   protected readonly fecha = fechaLima;
   protected readonly idFila = idFila;
+
+  protected ordenar(orden: OrdenContenido): void {
+    this.orden.set(orden);
+    guardarOrden(CLAVE_ORDEN_INSTAGRAM, orden);
+  }
 
   protected tipo(t: TipoPublicacion): string {
     return TIPOS[t] ?? t;

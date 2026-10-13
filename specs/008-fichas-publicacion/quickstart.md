@@ -65,8 +65,13 @@ DATABASE_URL='jdbc:postgresql://localhost:1/nada' ./mvnw -q verify
 cd crm-ui && npx ng test --watch=false
 ```
 ```bash
-cd e2e/maestro && maestro test --config config.yaml .
+cd e2e/maestro && ~/.maestro/bin/maestro test --headless --test-output-dir capturas .
 ```
+
+Maestro necesita la consola en el puerto 4300 y el backend `dev` (ver
+[e2e/maestro/README.md](../../e2e/maestro/README.md)). El flujo de esta spec es
+`e2e/maestro/redes-ficha.yaml` (T049): la ficha de Instagram, la de Facebook y el Resumen de una página
+con los lectores falsos.
 
 Al contar las pruebas de Maven, suma solo los informes de esta ejecución.
 
@@ -83,7 +88,7 @@ Lo que deben cubrir:
 | `Lector*FalsoTest` | Que los falsos dan lo que prometen y simulan los fallos |
 | `CacheRedesTest` | Lo de la 006, más las claves nuevas, la tabla de cada clave, la ficha parcial que no pisa la completa y la limpieza de caducadas |
 | `RedesAdminIT` | Las rutas nuevas con MockMvc: 400, 404, la caché y `actualizar`, la copia, el 502 y el 503, `faltanFacebook` sin romper Instagram, y que **ninguna respuesta lleva la clave** |
-| `ClavesNoSeFiltranIT` | Recorre todas las rutas con claves inventadas y las busca en las respuestas, en `redes_copia`, en `redes_copia_detalle` y en la salida (SC-006) |
+| `ClavesNoSeFiltranIT` | Con los lectores reales contra un Meta simulado que repite la clave en sus errores: recorre todas las rutas, con Meta bien y con cada fallo, y busca las dos claves en las respuestas, en `redes_copia`, en `redes_copia_detalle`, en la salida, en las excepciones de los lectores y en las URL pedidas a Meta (SC-006) |
 | `MigracionRedesDetalleIT` | La tabla nueva, su CHECK, y que `redes_copia` no cambió |
 | `EstructuraModulithTest` | El módulo `redes` respeta las fronteras |
 | `core/redes/*.spec.ts` | La API nueva, los textos de «No disponible» por motivo, los tiempos en s o min, el aviso de 48 h |
@@ -105,16 +110,20 @@ Hazlo en 1366 × 768 y en 1920 × 1080, en tema claro y oscuro, con el teclado y
    - En una de hace menos de 48 horas: el aviso.
    - «Actualizar» cambia la hora de lectura.
 2. **Páginas (historia 2).** El selector tiene dos grupos. Elige «Página de prueba uno»: Contenido
-   enseña sus publicaciones por espectadores. Recarga la página: sigue elegida. Con el falso en modo
-   «faltan permisos de Facebook», no hay páginas, el aviso dice cuáles faltan e Instagram funciona.
+   enseña sus publicaciones, la más nueva arriba; «Más espectadores» las ordena por espectadores y
+   «Más recientes» vuelve (FR-035). Recarga la página: sigue elegida, con el orden que quedó. El modo «faltan
+   permisos de Facebook» del falso solo se enciende desde las pruebas (`simular()`; lo recorre
+   `RedesAdminIT`): no hay páginas, el aviso dice cuáles faltan e Instagram funciona.
 3. **Ficha de Facebook (historia 3).** Una foto: «Veces que se guardó» y «Seguidores» dicen «No
    disponible en Facebook». Un video: la reproducción y el tiempo visto por edad y sexo y por país.
    El de menos de 100 personas: el aviso. La compartida: el aviso, sin ceros.
 4. **Resumen de una página (historia 4).** Con 7 días: los indicadores con variación, espectadores
    con valor, la serie, las reacciones y el público. Con 30 días: espectadores «No disponible para
    este periodo». «Página de prueba dos» (sin ANALYZE): el aviso de permiso y ninguna cifra.
-5. **Fallos.** Con el falso en «Meta caída»: la copia con su fecha y el motivo. Sin copia: un error
-   claro. Una ficha de una publicación borrada: «ya no existe en la red o la clave ya no puede leerla».
+5. **Fallos.** «Meta caída» del falso tampoco se enciende en `dev` (lo recorren `RedesAdminIT` y
+   `ClavesNoSeFiltranIT`): la copia con su fecha y el motivo; sin copia, un error claro. A mano sí se ve
+   la publicación borrada de los falsos (`uno-11` en Instagram, la portada en Facebook): «ya no existe
+   en la red o la clave ya no puede leerla».
 6. **La clave.** En la pestaña de red del navegador y en los registros del servidor no aparece
    ninguna clave.
 

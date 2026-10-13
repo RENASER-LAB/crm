@@ -81,6 +81,20 @@ Cuarta ronda con el dueño (12/10/2026), al cerrar el sondeo con la clave real (
   → A: **Sí**, en fotos, carruseles y reels. Si no se publicó en Facebook, Meta responde con el error
   «Fatal» 2207086 y la cifra sale «No disponible» (motivo `SIN_DATO`).
 
+### Session 2026-10-13
+
+Quinta ronda con el dueño (13/10/2026), en la revisión visual (T052):
+
+- Q: ¿En qué orden van las publicaciones de Contenido de las cuentas de Meta? → A: **Por fecha, la
+  más nueva arriba**, en Instagram y en Facebook. Sustituye el orden por alcance de la 006 (historia
+  2, escenario 1) y el orden por espectadores de FR-018. Los títulos lo dicen: «Publicaciones más
+  recientes».
+- Q: ¿Se puede seguir ordenando por la cifra principal? → A: **Sí**, con dos botones junto al
+  título: «Más recientes» (por defecto) y «Más alcance» en Instagram o «Más espectadores» en
+  Facebook. La elección se recuerda en ese navegador, aparte para cada red (FR-035).
+- Q: ¿Y con la ficha abierta al lado? → A: La lista compacta sigue con el texto, su tipo y su fecha
+  debajo, y una sola cifra: el alcance o los espectadores, con cualquier orden.
+
 ## Glosario
 
 - **Ficha**: el panel con las estadísticas y la vista previa de una sola publicación.
@@ -162,24 +176,28 @@ dueño en Meta»). Desde ese momento, el selector de la sección enseña, ademá
 Instagram, las páginas de Facebook que la clave puede leer, cada una con su nombre y su foto, y
 agrupadas por red.
 
-Con una página elegida, la pestaña Contenido enseña sus últimas 25 publicaciones, de más a menos
-espectadores. Cada una lleva su tipo, su fecha, sus visualizaciones, sus espectadores, sus
-reacciones, sus comentarios, sus compartidos y sus clics. Igual que en Instagram, una marca señala
+Con una página elegida, la pestaña Contenido enseña sus últimas 25 publicaciones, de la más nueva a
+la más antigua, o de más a menos espectadores si la persona lo elige (quinta ronda, 13/10). Cada
+una lleva su tipo, su fecha, sus visualizaciones, sus espectadores, sus reacciones, sus comentarios,
+sus compartidos y sus clics. Igual que en Instagram, una marca señala
 las publicadas dentro del periodo.
 
 **Why this priority**: sin las páginas no hay ficha de Facebook. Pero exige un paso del dueño en
 Meta, y por eso va después de Instagram.
 
 **Independent Test**: con la clave con los permisos nuevos, elegir la página Klein Merma, abrir
-Contenido y comprobar que salen sus últimas publicaciones, en el orden por espectadores y con las
-cifras que da Meta. Con una clave sin esos permisos, comprobar que la sección dice cuáles faltan.
+Contenido y comprobar que salen sus últimas publicaciones, la más nueva arriba, que «Más
+espectadores» las ordena por espectadores, y que llevan las cifras que da Meta. Con una clave sin
+esos permisos, comprobar que la sección dice cuáles faltan.
 
 **Acceptance Scenarios**:
 
 1. **Given** una clave con los permisos de Facebook, **When** la persona abre el selector, **Then**
    ve dos grupos, «Instagram» y «Facebook», con las cuentas y las páginas que la clave lee.
 2. **Given** una página elegida, **When** se abre Contenido, **Then** se ven hasta 25 publicaciones
-   de la página, de más a menos espectadores, y las que no tienen cifras van al final con «—».
+   de la página, de la más nueva a la más antigua, y lo que Meta no dio sale «—». Con «Más
+   espectadores», van de más a menos espectadores y las que no tienen cifras van al final.
+   ~~Antes: de más a menos espectadores~~ (sustituido el 13/10, quinta ronda).
 3. **Given** una clave sin alguno de los permisos de Facebook, **When** se abre la sección, **Then**
    un aviso dice qué permisos faltan, por su nombre, y que el dueño los añade en Meta. Instagram
    sigue funcionando igual.
@@ -367,9 +385,10 @@ que Business Suite enseña y la API no da sale «No disponible» con su motivo.
 - **FR-017**: El selector de la sección MUST enseñar las cuentas de Instagram y las páginas de
   Facebook que la clave puede leer, agrupadas por red. La red y la cuenta o página elegidas se
   recuerdan en ese navegador.
-- **FR-018**: Con una página elegida, Contenido MUST mostrar sus últimas 25 publicaciones, de más
-  a menos espectadores, con su tipo, su fecha, sus visualizaciones, sus espectadores, sus
-  reacciones, sus comentarios, sus compartidos, sus clics y la marca del periodo.
+- **FR-018**: Con una página elegida, Contenido MUST mostrar sus últimas 25 publicaciones, en el
+  orden de FR-035, con su tipo, su fecha, sus visualizaciones, sus espectadores, sus reacciones,
+  sus comentarios, sus compartidos, sus clics y la marca del periodo. ~~Antes: de más a menos
+  espectadores~~ (sustituido el 13/10, quinta ronda).
 - **FR-019**: Con una página elegida, Resumen MUST mostrar el resumen de la página (historia 4,
   FR-027 a FR-034). Las demás pestañas de la 006 no cambian. ~~Antes: Resumen decía que el resumen
   de páginas todavía no estaba y llevaba a Contenido~~ (sustituido el 12/10, tercera ronda).
@@ -427,6 +446,19 @@ que Business Suite enseña y la API no da sale «No disponible» con su motivo.
   «Actualizar» y la última copia buena si Meta falla, igual que el Resumen de Instagram (FR-013 de la
   006). Si la clave ve la página pero no tiene la tarea «Estadísticas», la pantalla lo dice y no
   enseña cifras.
+
+**El orden de Contenido** (quinta ronda, 13/10)
+
+- **FR-035**: Contenido MUST abrir con las publicaciones de la cuenta de Instagram o de la página de
+  Facebook **de la más nueva a la más antigua**, con el título «Publicaciones más recientes» y la
+  marca del periodo. Un control de dos botones con `aria-pressed` («Más recientes» y «Más alcance»
+  en Instagram, o «Más espectadores» en Facebook), con el aspecto de los del periodo, MUST permitir
+  ordenar de más a menos en esa cifra, con las que no la tienen al final; el título pasa a
+  «Publicaciones con más alcance» o «Publicaciones con más espectadores». La elección MUST
+  recordarse en ese navegador, aparte para cada red. Una página sin la tarea «Estadísticas» va
+  siempre por fecha y sin el control. Con la ficha abierta al lado, la lista compacta enseña el
+  texto con su tipo y su fecha debajo, y como única cifra el alcance o los espectadores. Sustituye
+  el orden por alcance de la 006 (historia 2, escenario 1).
 
 **Lo que no cambia**
 
@@ -606,7 +638,8 @@ un reel de Facebook enseña lo que den los demás permisos.
 - **Las imágenes de la vista previa** vienen de los dominios de Meta y sus direcciones caducan. El
   plan tiene que comprobar que la política de contenido de la consola las deja cargar, como ya se
   apuntó para la foto de perfil en la 006.
-- **El orden por espectadores** en Facebook es el equivalente del orden por alcance de Instagram.
+- **«Más espectadores»** en Facebook es el equivalente de «Más alcance» en Instagram. Por defecto,
+  las dos van por fecha, la más nueva arriba (quinta ronda, 13/10; FR-035).
 
 ## Anexo: lo que da Meta por publicación
 

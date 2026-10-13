@@ -235,7 +235,7 @@ Solo se guarda la última respuesta buena.
 
 - **Las cifras se leen de Meta en vivo**, con la caché de 10 minutos en memoria (FR-007). La tabla
   solo guarda **la última respuesta buena**, para enseñarla si Meta falla, como en la 006.
-- **El número**: `V28__redes_copia_detalle.sql`. **Es provisional y hay que renumerarlo al
+- **El número**: `V26__redes_copia_detalle.sql`. **Es provisional y hay que renumerarlo al
   fusionar**, al primer número libre de `main` en ese momento. Hoy `main` llega a V23, la 005 usa
   V24 y V25, `new-chatbot` tiene sus V20–V26 y la 007 planea V27. Hay una tarea explícita para
   renumerarla antes del PR.
@@ -391,7 +391,9 @@ falló» evita enseñar una copia de algo borrado.
   dígitos) a `redes_copia`; las demás, también `resumen:fb:…`, a `redes_copia_detalle`. Lo decide la
   clave, en un solo método con su prueba.
 - **Qué ficha se guarda como copia**: la que no tiene ninguna cifra con `FALLO_META`, o cualquiera
-  si todavía no hay copia de esa publicación. Así una ficha a medias no pisa una completa.
+  si todavía no hay copia de esa publicación. Así una ficha a medias no pisa una completa. **El
+  resumen de una página sigue la misma regla** (decisión del dueño del 13/10, fase 7): si algún grupo
+  quedó en `FALLO_META`, se enseña, pero no pisa la copia completa.
 - **Limpieza de la memoria**: al guardar una entrada se quitan las caducadas. Con fichas, el mapa
   pasa de unas decenas de claves a unos cientos.
 
@@ -458,7 +460,8 @@ o 210, V6), como en Instagram, **el objeto** y **grupos de métricas en paralelo
 - **La lista de Contenido**: **`/{paginaId}/posts`** (V6: `published_posts` responde igual; se usa
   `posts`) con `limit=25` y los campos del objeto, más `post_media_view,post_total_media_view_unique,
   post_clicks` de cada una con `period=lifetime`, con 5 a la vez. Los compartidos ausentes son 0. El
-  orden por espectadores lo hace la consola, como el de Instagram por alcance.
+  orden lo hace la consola, como el de Instagram: por fecha, la más nueva arriba, o por espectadores
+  si la persona lo elige (R10, quinta ronda del 13/10).
 - **Las retiradas no se piden**: `post_impressions_unique` y sus variantes,
   `post_video_views_unique` y sus variantes, ni `post_impressions` (V5: código 100).
 
@@ -479,6 +482,17 @@ o 210, V6), como en Instagram, **el objeto** y **grupos de métricas en paralelo
 - **La fila**: el texto de cada publicación pasa a ser un `<button>` que abre la ficha, con
   `aria-current="true"` en la elegida. Ya no es un enlace a Instagram: el enlace va dentro de la
   ficha (FR-001 y FR-004).
+- **El orden de la lista** (quinta ronda, 13/10; FR-035): por fecha, la más nueva arriba, en las
+  dos redes. Junto al título, dos botones con `aria-pressed` y el estilo `.chip` de los del periodo:
+  «Más recientes» y «Más alcance» (Instagram) o «Más espectadores» (Facebook). El título y el
+  `aria-sort` de la columna siguen al orden. La elección se recuerda en `crm.redes.orden.instagram`
+  y `crm.redes.orden.facebook` (`fecha` o `cifra`), leídas con `try/catch` como las demás
+  comodidades de la sección; sin almacenamiento, por fecha. Una página sin «Estadísticas» va siempre
+  por fecha y sin los botones. Las filas se mueven con `track`, no se vuelven a crear, y la lista
+  compacta (ficha al lado) deja el texto, su tipo y su fecha debajo, y una sola cifra: el alcance o
+  los espectadores.
+  - *Alternativa descartada*: cabeceras de columna que ordenan al tocarlas. Más difíciles de ver y
+    de tocar para el equipo; con la ficha al lado, la columna de la fecha ni se ve.
 - **Las partes de la ficha**:
   - `ficha-instagram.ts` y `ficha-facebook.ts`: las cifras por partes, en listas `<dl>`;
   - `vista-previa-publicacion.ts`: el texto completo como texto, la imagen o la miniatura con
@@ -652,6 +666,7 @@ Lo que cambió en el diseño con estos resultados, y las decisiones del dueño d
   `facebook_views` es `SIN_DATO`, no `FALLO_META`; `crossposted_views` no se pide;
   `reels_skip_rate` es un porcentaje (R6).
 - **Seguidores por país vacíos**: `SIN_DATO`, «Meta no da este dato para esta página» (R12).
+- **Anuncios ausentes = 0** (13/10, coordinador): en `is_from_ads` de `page_media_view` y `post_media_view`, con la parte orgánica (`"0"`) y sin la de anuncios (`"1"`), «anuncios» es 0, como `shares` en V8; sin ninguna de las dos se queda el motivo (R9, R12).
 - **Permisos de Facebook que se comprueban**: `pages_show_list`, `pages_read_engagement`,
   `read_insights` y `pages_read_user_content` (R5).
 - **Migración V28**: sí. **Espectadores de 30 días**: «No disponible» (R4, R12).

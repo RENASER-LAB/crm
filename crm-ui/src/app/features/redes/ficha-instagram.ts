@@ -24,18 +24,22 @@ const INSTAGRAM: ContextoMotivo = { red: 'INSTAGRAM', ambito: 'publicacion' };
 
 const esNumero = (v: number | null | undefined): v is number => v != null && Number.isFinite(v);
 
-/** Una cifra de la ficha como fila. Lo que Meta no dio nunca sale como 0 (FR-005). */
+/**
+ * Una cifra de la ficha como fila. Lo que Meta no dio nunca sale como 0 (FR-005). El contexto dice
+ * la red, para el texto de «No disponible» (la ficha de Facebook pasa el suyo).
+ */
 export function filaDeCifra(
   clave: string,
   etiqueta: string,
   cifra: Cifra | null | undefined,
   unidad: Unidad = 'numero',
+  contexto: ContextoMotivo = INSTAGRAM,
 ): FilaCifra {
   const disponible = esNumero(cifra?.valor);
   const fila: FilaCifra = {
     clave,
     etiqueta,
-    texto: textoDeCifra(cifra, unidad, INSTAGRAM),
+    texto: textoDeCifra(cifra, unidad, contexto),
     disponible,
   };
   if (disponible && esNumero(cifra?.conPromocion) && cifra.conPromocion !== cifra.valor)

@@ -12,17 +12,23 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { avisoMenosDe48Horas, fechaDePublicacion } from '../../core/redes/ficha';
+import { Red, avisoMenosDe48Horas, fechaDePublicacion } from '../../core/redes/ficha';
 import { fechaHoraLima } from '../../core/redes/formato';
 import {
   AvisoRedes,
+  FichaFacebook,
   FichaInstagram,
   Publicacion,
+  PublicacionFacebook,
   RedesApi,
+  TipoFacebook,
+  TipoPublicacion,
   avisoDeError,
 } from '../../core/redes/redes-api';
 import { Icono } from '../../shared/icono';
+import { TIPOS_FACEBOOK } from './contenido-pagina';
 import { TIPOS } from './contenido-redes';
+import { FichaFacebookVista } from './ficha-facebook';
 import { FichaInstagramVista } from './ficha-instagram';
 
 let siguiente = 0;
@@ -30,7 +36,8 @@ let siguiente = 0;
 /**
  * El panel de la ficha de una publicación (specs/008, research R10; FR-001 a FR-008): un `<aside>`
  * **no modal** a la derecha de Contenido. Pide la ficha al abrirse y cada vez que cambia la
- * publicación, y «Actualizar» la pide de nuevo a Meta.
+ * publicación, y «Actualizar» la pide de nuevo a Meta. La red elige la ficha: la de Instagram de una
+ * cuenta, o la de Facebook de una página (historia 3, T040).
  *
  * - Al abrirse, y al cambiar de publicación, el foco va al título, sin mover la página.
  * - Escape o «Cerrar» emiten `cerrar`; devolver el foco a la fila lo hace la página, que la conoce.
@@ -41,7 +48,7 @@ let siguiente = 0;
 @Component({
   selector: 'app-ficha-publicacion',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icono, FichaInstagramVista],
+  imports: [Icono, FichaInstagramVista, FichaFacebookVista],
   template: `
     <aside
       class="panel"
@@ -83,7 +90,9 @@ let siguiente = 0;
         <p class="aviso" data-tono="mal" role="alert">{{ e.texto }}</p>
       }
 
-      @if (ficha(); as f) {
+      @if (fichaFacebook(); as f) {
+        <app-ficha-facebook [ficha]="f" />
+      } @else if (fichaInstagram(); as f) {
         <app-ficha-instagram [ficha]="f" />
       } @else if (cargando()) {
         <div class="esperando" aria-hidden="true">
@@ -219,14 +228,27 @@ let siguiente = 0;
 export class FichaPublicacion {
   private readonly api = inject(RedesApi);
 
-  readonly igId = input.required<string>();
+  /** De qué red es la publicación: decide la ruta y la ficha que se pinta. */
+  readonly red = input<Red>('INSTAGRAM');
+  /** El `igId` de la cuenta de Instagram o el `paginaId` de la página de Facebook. */
+  readonly cuentaId = input.required<string>();
   /** La fila de la lista: da el formato y la fecha mientras llega la ficha. */
-  readonly publicacion = input.required<Publicacion>();
-  /** El usuario de la cuenta, por si la ficha todavía no llegó. */
+  readonly publicacion = input.required<Publicacion | PublicacionFacebook>();
+  /** El usuario de la cuenta de Instagram, por si la ficha todavía no llegó. */
   readonly usuario = input<string | undefined>();
+  /** El nombre de la página de Facebook, por si la ficha todavía no llegó. */
+  readonly paginaNombre = input<string | undefined>();
   readonly cerrar = output<void>();
 
-  readonly ficha = signal<FichaInstagram | null>(null);
+  readonly ficha = signal<FichaInstagram | FichaFacebook | null>(null);
+  protected readonly fichaInstagram = computed(() => {
+    const f = this.ficha();
+    return f?.red === 'INSTAGRAM' ? f : null;
+  });
+  protected readonly fichaFacebook = computed(() => {
+    const f = this.ficha();
+    return f?.red === 'FACEBOOK' ? f : null;
+  });
   readonly cargando = signal(false);
   readonly error = signal<AvisoRedes | null>(null);
 
@@ -235,11 +257,21 @@ export class FichaPublicacion {
   /** Solo cuenta la última petición: cambiar rápido de fila no pinta una ficha vieja. */
   private peticion = 0;
 
-  private readonly clave = computed(() => `${this.igId()}/${this.publicacion().id}`);
+  private readonly clave = computed(
+    () => `${this.red()}/${this.cuentaId()}/${this.publicacion().id}`,
+  );
 
+  /** «Post de @cuenta» en Instagram; «Foto de Klein Merma» en Facebook. */
   protected readonly titulo = computed(() => {
-    const f = this.ficha();
-    const tipo = TIPOS[f?.tipo ?? this.publicacion().tipo] ?? 'Publicación';
+    if (this.red() === 'FACEBOOK') {
+      const f = this.fichaFacebook();
+      const tipo =
+        TIPOS_FACEBOOK[f?.tipo ?? (this.publicacion().tipo as TipoFacebook)] ?? 'Publicación';
+      const pagina = f?.paginaNombre ?? this.paginaNombre();
+      return pagina ? `${tipo} de ${pagina}` : tipo;
+    }
+    const f = this.fichaInstagram();
+    const tipo = TIPOS[f?.tipo ?? (this.publicacion().tipo as TipoPublicacion)] ?? 'Publicación';
     const usuario = f?.usuario ?? this.usuario();
     return usuario ? `${tipo} de @${usuario}` : tipo;
   });
@@ -272,9 +304,10 @@ export class FichaPublicacion {
 
   constructor() {
     effect(() => {
-      const igId = this.igId();
+      const red = this.red();
+      const cuentaId = this.cuentaId();
       const id = this.publicacion().id;
-      untracked(() => void this.cargar(igId, id, false));
+      untracked(() => void this.cargar(red, cuentaId, id, false));
     });
     afterRenderEffect(() => {
       this.clave();
@@ -284,7 +317,7 @@ export class FichaPublicacion {
 
   actualizar(): void {
     if (this.cargando()) return;
-    void this.cargar(this.igId(), this.publicacion().id, true);
+    void this.cargar(this.red(), this.cuentaId(), this.publicacion().id, true);
   }
 
   protected escape(evento: Event): void {
@@ -292,13 +325,16 @@ export class FichaPublicacion {
     this.cerrar.emit();
   }
 
-  private async cargar(igId: string, id: string, actualizar: boolean): Promise<void> {
+  private async cargar(red: Red, cuentaId: string, id: string, actualizar: boolean): Promise<void> {
     const esta = ++this.peticion;
     if (!actualizar) this.ficha.set(null);
     this.cargando.set(true);
     this.error.set(null);
     try {
-      const ficha = await this.api.fichaInstagram(igId, id, actualizar);
+      const ficha =
+        red === 'FACEBOOK'
+          ? await this.api.fichaFacebook(cuentaId, id, actualizar)
+          : await this.api.fichaInstagram(cuentaId, id, actualizar);
       if (esta !== this.peticion) return;
       this.ficha.set(ficha);
     } catch (e) {

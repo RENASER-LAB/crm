@@ -10,7 +10,7 @@ Hay **una migración**, solo aditiva y aplicada después de un respaldo (researc
 - no cambia ninguna tabla ni restricción que ya exista (`redes_copia` sigue igual).
 
 **El dueño dijo que sí a la migración el 12/10.** **El número es provisional**: en la rama es
-`V28__redes_copia_detalle.sql`. Antes del PR se
+`V26__redes_copia_detalle.sql`. Antes del PR se
 renumera al primer número libre de `main` (hoy `main` llega a V23; la 005 usa V24 y V25,
 `new-chatbot` V20–V26 y la 007 planea V27). Hay que añadir `redes_copia_detalle` a
 `PruebaDeIntegracion.TABLAS`.
@@ -49,8 +49,9 @@ CHECK (clave = 'paginas' OR clave LIKE 'publicaciones:fb:%' OR clave LIKE 'ficha
 ```
 
 **Qué ficha se guarda** (research R8): la que no tiene ninguna cifra con el motivo `FALLO_META`, o
-cualquiera si todavía no hay copia de esa publicación. Las demás claves se guardan con cada respuesta
-buena, como en la 006.
+cualquiera si todavía no hay copia de esa publicación. **Lo mismo el resumen de una página**
+(`resumen:fb:…`, decisión del dueño del 13/10): con algún grupo en `FALLO_META` no pisa una copia
+completa. Las demás claves se guardan con cada respuesta buena, como en la 006.
 
 **Crecimiento**: una fila por publicación cuya ficha se abrió, más una por página y periodo. Cientos
 de filas al año; no se limpia en esta spec.
@@ -177,7 +178,8 @@ Con permisos de Facebook que faltan, `paginas` va vacía y `faltanFacebook` dice
 | `visualizaciones`, `espectadores`, `reacciones`, `comentarios`, `compartidos`, `clics` | número, nulo. `compartidos` es 0 si Meta no trae `shares`; `clics` es `post_clicks` |
 
 `PublicacionesPagina` = `{ paginaId, publicaciones: PublicacionFacebook[], generadoEn, copia,
-copiaMotivo }`. Las 25 últimas; el orden por espectadores lo hace la consola.
+copiaMotivo }`. Las 25 últimas; el orden lo hace la consola: por fecha, la más nueva arriba, o por
+espectadores si la persona lo elige (FR-035).
 
 ### ResumenPagina (historia 4)
 

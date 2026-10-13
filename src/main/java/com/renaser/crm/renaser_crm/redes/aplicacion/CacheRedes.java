@@ -49,8 +49,8 @@ import tools.jackson.databind.ObjectMapper;
  * <ul>
  *   <li>la copia de cada clave va a su tabla, y lo decide un solo método ({@link #tablaDe}): {@code cuentas}
  *       y {@code resumen:<igId>:<días>} a {@code redes_copia}; las demás a {@code redes_copia_detalle};</li>
- *   <li>una ficha con alguna cifra en {@code FALLO_META} no pisa la copia que ya hay: solo se guarda si no
- *       había ninguna;</li>
+ *   <li>una ficha o un resumen de página con alguna cifra en {@code FALLO_META} no pisa la copia que ya hay:
+ *       solo se guarda si no había ninguna;</li>
  *   <li>con muchas más claves, al empezar un cálculo nuevo se quitan de la memoria las entradas caducadas.</li>
  * </ul>
  */
@@ -139,7 +139,7 @@ public class CacheRedes {
     /**
      * Dónde va la copia de una clave: las de la 006 ({@code cuentas} y {@code resumen:<igId>:<días>}) a
      * {@code redes_copia}, cuyo CHECK no admite otras; todas las demás, también {@code resumen:fb:…}, a
-     * {@code redes_copia_detalle} (V28).
+     * {@code redes_copia_detalle} (V26).
      */
     static Tabla tablaDe(String clave) {
         return CUENTAS.equals(clave) || RESUMEN_DE_CUENTA.matcher(clave).matches() ? Tabla.REDES_COPIA
@@ -205,10 +205,10 @@ public class CacheRedes {
     private void guardarCopia(String clave, Object valor) {
         try {
             Tabla tabla = tablaDe(clave);
-            if (valor instanceof FichaPublicacion ficha && ficha.tieneFalloMeta()
+            if (aMedias(valor)
                     && (tabla == Tabla.REDES_COPIA ? copias.existsById(clave) : copiasDetalle.existsById(clave))) {
-                // Una ficha a medias no pisa la copia que ya hay (research R8).
-                log.info("redes: la ficha {} tiene cifras caídas; se queda la copia anterior", clave);
+                // Una ficha o un resumen de página a medias no pisa la copia que ya hay (research R8).
+                log.info("redes: {} tiene cifras caídas; se queda la copia anterior", clave);
                 return;
             }
             String datos = json.writeValueAsString(valor);
@@ -221,6 +221,18 @@ public class CacheRedes {
             // Sin copia la sección sigue funcionando: solo no tendrá respaldo si Meta falla después.
             log.warn("redes: no se pudo guardar la copia de {}: {}", clave, e.getClass().getSimpleName());
         }
+    }
+
+    /**
+     * Si lo leído quedó a medias: alguna cifra en {@code FALLO_META} porque un grupo de Meta falló. Vale para las
+     * fichas y para el resumen de una página (decisión del dueño del 13/10); el resumen de la 006 no cambia.
+     */
+    private static boolean aMedias(Object valor) {
+        return switch (valor) {
+            case FichaPublicacion ficha -> ficha.tieneFalloMeta();
+            case ResumenPagina resumen -> resumen.tieneFalloMeta();
+            case null, default -> false;
+        };
     }
 
     private <T> T leerCopia(String clave, Class<T> tipo) {

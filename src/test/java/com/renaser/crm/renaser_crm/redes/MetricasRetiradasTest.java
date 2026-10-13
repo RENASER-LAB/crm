@@ -21,8 +21,10 @@ import org.springframework.mock.http.client.MockClientHttpResponse;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import com.renaser.crm.renaser_crm.redes.aplicacion.LectorFacebook.Rango;
 import com.renaser.crm.renaser_crm.redes.aplicacion.MetricasRetiradas;
 import com.renaser.crm.renaser_crm.redes.infraestructura.ClienteGraphMeta;
+import com.renaser.crm.renaser_crm.redes.infraestructura.LectorFacebookMeta;
 import com.renaser.crm.renaser_crm.redes.infraestructura.LectorInstagramMeta;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -35,7 +37,9 @@ import tools.jackson.databind.json.JsonMapper;
  * <p><b>Excepción escrita</b>: el Resumen de Instagram de la 006 todavía pide {@code profile_views} y
  * {@code website_clicks} (research R13). No se arregla en esta spec; la prueba exige que sigan siendo las
  * únicas, y avisa cuando se quiten para borrar la excepción. Desde T018 recorre también la ficha de una
- * publicación (un reel y una imagen). Las historias 2 a 4 añaden aquí {@code LectorFacebookMeta}.
+ * publicación (un reel y una imagen). Las historias 2 a 4 añaden aquí {@code LectorFacebookMeta}: desde
+ * T029, las páginas y la lista de publicaciones de una página; desde T036, la ficha de una foto, un video y una
+ * compartida; y desde T042, el resumen de una página.
  */
 class MetricasRetiradasTest {
 
@@ -75,6 +79,17 @@ class MetricasRetiradasTest {
                     {"id":"M1","media_type":"VIDEO","media_product_type":"REELS","owner":{"id":"IG1"}}""";
             case "/M2" -> """
                     {"id":"M2","media_type":"IMAGE","media_product_type":"FEED","owner":{"id":"IG1"}}""";
+            // Los objetos de la ficha de Facebook (specs/008, T036): una foto, un video y la compartida.
+            case "/P1_1" -> """
+                    {"id":"P1_1","attachments":{"data":[{"type":"photo"}]}}""";
+            case "/P1_3" -> """
+                    {"id":"P1_3","status_type":"added_video","attachments":{"data":[{"type":"video_inline"}]}}""";
+            case "/P1_2" -> """
+                    {"id":"P1_2","parent_id":"P9_1","attachments":{"data":[{"type":"photo"}]}}""";
+            // Las publicaciones de la página P1 (specs/008, T029): una foto y una compartida.
+            case "/P1/posts" -> """
+                    {"data":[{"id":"P1_1","attachments":{"data":[{"type":"photo"}]}},
+                      {"id":"P1_2","parent_id":"P9_1","attachments":{"data":[{"type":"photo"}]}}]}""";
             case "/IG1/insights" -> """
                     {"data":[{"name":"follows_and_unfollows","total_value":{"breakdowns":[{"results":[]}]}}]}""";
             default -> "{\"data\":[]}";
@@ -129,6 +144,70 @@ class MetricasRetiradasTest {
         assertThat(retiradas)
                 .as("solo la excepción de la 006 (research R13); si ya no se piden, borra la excepción")
                 .isEqualTo(EXCEPCION_RESUMEN_006);
+    }
+
+    @Test
+    @DisplayName("LectorFacebookMeta no pide ninguna retirada: páginas, lista de publicaciones (T029) y la ficha de una foto, un video y la compartida (T036)")
+    void facebook() {
+        LectorFacebookMeta lector = new LectorFacebookMeta(new ClienteGraphMeta(metaSimulado(), BASE,
+                "CLAVE-DE-PRUEBA-123", JsonMapper.builder().build(), Duration.ZERO));
+
+        lector.paginas();
+        lector.publicaciones("P1", true);
+
+        Set<String> pedidas = metricasPedidas();
+        assertThat(pedidas).as("el recorrido llegó a las cifras de la lista")
+                .containsExactlyInAnyOrder("post_media_view", "post_total_media_view_unique", "post_clicks");
+
+        lector.ficha("P1", "P1_1", true);
+        lector.ficha("P1", "P1_3", true);
+        lector.ficha("P1", "P1_2", true);
+
+        pedidas = metricasPedidas();
+        assertThat(pedidas).as("y a todos los grupos de la ficha, en foto y en video")
+                .containsExactlyInAnyOrder("post_media_view", "post_total_media_view_unique", "post_clicks",
+                        "post_clicks_by_type", "post_reactions_by_type_total", "post_video_avg_time_watched",
+                        "post_video_views", "post_video_view_time", "post_video_view_time_by_age_bucket_and_gender",
+                        "post_video_view_time_by_country_id");
+        assertThat(metodos).as("y todo fue GET").containsOnly(HttpMethod.GET);
+        assertThat(pedidas).noneMatch(MetricasRetiradas::retirada);
+        assertThat(pedidas).as("las post_impressions* están retiradas: nunca se piden")
+                .noneMatch(m -> m.startsWith("post_impressions"));
+        assertThat(pedidos).as("la compartida no pide cifras, ni en la lista ni en la ficha")
+                .noneMatch(uri -> uri.getPath().endsWith("/P1_2/insights"));
+        assertThat(pedidos).as("ni video_insights, que pediría pages_manage_engagement")
+                .noneMatch(uri -> uri.getPath().contains("video_insights"));
+    }
+
+    @Test
+    @DisplayName("SC-010: el resumen de una página (T042) no pide ninguna retirada, con 7 días (con espectadores) y con 30")
+    void resumenDePagina() {
+        LectorFacebookMeta lector = new LectorFacebookMeta(new ClienteGraphMeta(metaSimulado(), BASE,
+                "CLAVE-DE-PRUEBA-123", JsonMapper.builder().build(), Duration.ZERO));
+        Instant hasta = Instant.parse("2026-10-13T15:00:00Z");
+        for (int dias : List.of(7, 30)) {
+            Instant desde = hasta.minus(Duration.ofDays(dias));
+            lector.datosPagina("P1", new Rango(desde.minus(Duration.ofDays(dias)), desde, hasta), dias == 7, true);
+        }
+        lector.datosPagina("P1", new Rango(hasta.minus(Duration.ofDays(28)), hasta.minus(Duration.ofDays(14)), hasta),
+                false, false);
+
+        Set<String> pedidas = metricasPedidas();
+        assertThat(pedidas).as("el recorrido llegó a todos los grupos del resumen")
+                .containsExactlyInAnyOrder("page_media_view", "page_post_engagements", "page_views_total",
+                        "page_total_actions", "page_actions_post_reactions_total", "page_video_views",
+                        "page_video_view_time", "page_daily_follows_unique", "page_daily_unfollows_unique",
+                        "page_total_media_view_unique", "page_follows_country");
+        assertThat(metodos).as("y todo fue GET").containsOnly(HttpMethod.GET);
+        assertThat(pedidas).noneMatch(MetricasRetiradas::retirada);
+        assertThat(pedidas).as("ni page_fans*, ni page_impressions*, ni page_posts_impressions*")
+                .noneMatch(m -> m.startsWith("page_fans") || m.startsWith("page_impressions")
+                        || m.startsWith("page_posts_impressions"));
+        assertThat(pedidas).as("ni las demográficas retiradas en 2024")
+                .doesNotContain("page_fans_gender_age", "page_follows_gender_age", "page_fans_city",
+                        "page_fans_country", "page_views_by_age_gender_logged_in_unique");
+        assertThat(pedidos).as("la semana solo con 7 días: una sola llamada con period=week")
+                .filteredOn(uri -> uri.getQuery() != null && uri.getQuery().contains("period=week")).hasSize(1);
     }
 
     @Test

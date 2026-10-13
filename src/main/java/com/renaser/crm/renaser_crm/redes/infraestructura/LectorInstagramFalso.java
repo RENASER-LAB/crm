@@ -74,8 +74,22 @@ public class LectorInstagramFalso implements LectorInstagram {
     public static final String FICHA_BORRADA = "uno-11";
     public static final String FICHA_ANTIGUA = "uno-12";
 
-    /** Lo que se puede simular de Meta. */
-    public enum Fallo { NINGUNO, CLAVE_INVALIDA, CLAVE_TEMPORAL, META_CAIDA, SIN_DM }
+    /**
+     * Lo que se puede simular de Meta. {@code FALTAN_PERMISOS_FACEBOOK} (specs/008, T027) deja la clave válida
+     * con los permisos de la clave de producción de hoy, sin {@code read_insights} ni
+     * {@code pages_read_user_content} (sondeo V1): Instagram sigue igual.
+     */
+    public enum Fallo { NINGUNO, CLAVE_INVALIDA, CLAVE_TEMPORAL, META_CAIDA, SIN_DM, FALTAN_PERMISOS_FACEBOOK }
+
+    /** Los permisos de la clave nueva del usuario del sistema (sondeo V1): los de Instagram y los de Facebook. */
+    public static final List<String> PERMISOS_CLAVE_NUEVA = List.of("read_insights", "pages_show_list", "ads_read",
+            "business_management", "instagram_basic", "instagram_manage_insights", "instagram_content_publish",
+            "instagram_manage_messages", "pages_read_engagement", "pages_read_user_content", "pages_manage_posts",
+            "public_profile");
+    /** Los de la clave de producción de hoy (sondeo V1): le faltan {@code read_insights} y {@code pages_read_user_content}. */
+    public static final List<String> PERMISOS_CLAVE_DE_PRODUCCION = List.of("pages_show_list", "business_management",
+            "instagram_basic", "instagram_manage_insights", "instagram_manage_messages", "pages_read_engagement",
+            "public_profile");
 
     private static final double ANTERIOR = 0.85;
     private static final int PUBLICACIONES_UNO = 12;
@@ -106,9 +120,11 @@ public class LectorInstagramFalso implements LectorInstagram {
     @Override
     public EstadoClave estadoClave() {
         return switch (fallo) {
-            case CLAVE_INVALIDA -> new EstadoClave(Clave.INVALIDA, null);
-            case CLAVE_TEMPORAL -> new EstadoClave(Clave.TEMPORAL, reloj.instant().plus(Duration.ofHours(36)));
-            default -> new EstadoClave(Clave.VALIDA, null);
+            case CLAVE_INVALIDA -> new EstadoClave(Clave.INVALIDA, null, null);
+            case CLAVE_TEMPORAL -> new EstadoClave(Clave.TEMPORAL, reloj.instant().plus(Duration.ofHours(36)),
+                    PERMISOS_CLAVE_NUEVA);
+            case FALTAN_PERMISOS_FACEBOOK -> new EstadoClave(Clave.VALIDA, null, PERMISOS_CLAVE_DE_PRODUCCION);
+            default -> new EstadoClave(Clave.VALIDA, null, PERMISOS_CLAVE_NUEVA);
         };
     }
 
@@ -339,8 +355,11 @@ public class LectorInstagramFalso implements LectorInstagram {
         };
     }
 
-    /** Un cuadrado gris con un rótulo, como SVG en una URL {@code data:}: no sale a ningún sitio. */
-    private static String imagenDePrueba(String rotulo) {
+    /**
+     * Un cuadrado gris con un rótulo, como SVG en una URL {@code data:}: no sale a ningún sitio. También la
+     * usa {@link LectorFacebookFalso} para las fotos de sus páginas.
+     */
+    static String imagenDePrueba(String rotulo) {
         String svg = "<svg xmlns='http://www.w3.org/2000/svg' width='1080' height='1080'>"
                 + "<rect width='1080' height='1080' fill='#c9d3dc'/>"
                 + "<text x='540' y='560' font-family='sans-serif' font-size='64' text-anchor='middle' fill='#1f2933'>"

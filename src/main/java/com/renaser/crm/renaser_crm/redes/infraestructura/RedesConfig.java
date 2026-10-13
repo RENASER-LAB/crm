@@ -17,6 +17,9 @@ import tools.jackson.databind.ObjectMapper;
  * {@code AgenteConfig}. A diferencia de WhatsApp, {@code meta} sin clave no impide arrancar: la sección
  * dice que falta (spec, casos borde).
  *
+ * <p>Desde la 008 (research R2), lo mismo con el lector de Facebook: los dos reales comparten el
+ * {@link ClienteGraphMeta}, y los dos falsos se arman juntos en {@code dev} y en las pruebas.
+ *
  * <p>En modo {@code meta}, el único cliente HTTP del módulo es {@link ClienteGraphMeta} (specs/008,
  * research R3): esta clase no toca {@code RestClient}, para que {@code SoloLecturaMetaTest} lo vigile.
  */
@@ -33,6 +36,13 @@ public class RedesConfig {
     LectorInstagramFalso lectorInstagramFalso(Clock reloj) {
         log.warn("redes.modo=fake - cuentas de Instagram de prueba, sin llamar a Meta");
         return new LectorInstagramFalso(reloj);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "renaser.redes.modo", havingValue = "fake", matchIfMissing = true)
+    LectorFacebookFalso lectorFacebookFalso(Clock reloj) {
+        log.warn("redes.modo=fake - páginas de Facebook de prueba, sin llamar a Meta");
+        return new LectorFacebookFalso(reloj);
     }
 
     @Bean
@@ -53,5 +63,11 @@ public class RedesConfig {
     @ConditionalOnProperty(name = "renaser.redes.modo", havingValue = "meta")
     LectorInstagramMeta lectorInstagramMeta(ClienteGraphMeta clienteGraphMeta, Clock reloj) {
         return new LectorInstagramMeta(clienteGraphMeta, reloj);
+    }
+
+    @Bean
+    @ConditionalOnProperty(name = "renaser.redes.modo", havingValue = "meta")
+    LectorFacebookMeta lectorFacebookMeta(ClienteGraphMeta clienteGraphMeta, Clock reloj) {
+        return new LectorFacebookMeta(clienteGraphMeta, reloj);
     }
 }

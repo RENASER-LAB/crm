@@ -67,11 +67,20 @@ public interface LectorInstagram {
 
     enum Clave { FALTA, VALIDA, TEMPORAL, INVALIDA }
 
-    /** @param venceEn solo si es {@link Clave#TEMPORAL} */
-    record EstadoClave(Clave clave, Instant venceEn) {
+    /**
+     * @param venceEn  solo si es {@link Clave#TEMPORAL}
+     * @param permisos los nombres de los permisos de la clave, de {@code data.scopes} de {@code debug_token}
+     *                 (specs/008, research R5). Nulo si no se sabe: falta la clave, no vale o Meta no los dio.
+     *                 Nunca la clave
+     */
+    record EstadoClave(Clave clave, Instant venceEn, List<String> permisos) {
+
+        public EstadoClave {
+            permisos = permisos == null ? null : List.copyOf(permisos);
+        }
 
         public static EstadoClave falta() {
-            return new EstadoClave(Clave.FALTA, null);
+            return new EstadoClave(Clave.FALTA, null, null);
         }
     }
 

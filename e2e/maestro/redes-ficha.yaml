@@ -1,0 +1,169 @@
+# Redes sociales: la ficha de una publicación y el Resumen de una página (specs/008, T049), con los
+# lectores FALSOS (perfil dev, RENASER_REDES_MODO=fake: @cuenta.prueba.uno y «Página de prueba uno»).
+#
+# En Contenido, ordenar por alcance y volver a «Más recientes» (el orden por defecto, dueño 13/10);
+# abrir la ficha de un reel de Instagram, cambiar de fila (la ficha cambia sin cerrarse) y cerrarla con
+# «Cerrar»; elegir la página de Facebook en el selector, ordenar por espectadores y volver, abrir la
+# ficha de su video y ver el Resumen de la página.
+#
+# El número del archivo se fija al fusionar (ver README). Límites de Maestro web que marcan el flujo:
+# - Escape no se puede pulsar (pressKey web solo admite Enter y Backspace): se cierra con «Cerrar».
+#   Escape lo prueban redes-page.spec.ts y ficha-publicacion.spec.ts.
+# - Las <option> dentro de un <optgroup> no se pueden tocar: maestro-web.js solo las enseña si su padre
+#   (el <optgroup>, no el <select>) tiene el foco. La página se elige escribiendo su nombre en el
+#   <select> enfocado (la búsqueda por teclado del navegador) y confirmando con Enter.
+# - A 1024 × 625 la ficha va fija a la derecha (por debajo de 1366 px) y Maestro no desplaza dentro de
+#   ella: solo se comprueba su cabecera. Lo de dentro lo prueban ficha-instagram.spec.ts y
+#   ficha-facebook.spec.ts.
+# - No lee dentro de un <svg>: del Resumen se comprueban las tarjetas y los títulos de las gráficas.
+url: http://localhost:4300
+name: Redes · Ficha y Resumen de una página
+tags: [redes]
+---
+- runFlow:
+    file: comun/entrar.yaml
+    env:
+      RUTA: /redes
+- extendedWaitUntil:
+    visible: "Redes sociales"
+    timeout: 15000
+
+# Si este navegador recordaba una página de Facebook, se vuelve a la cuenta de Instagram.
+- runFlow:
+    when:
+      visible: "Página de Facebook.*"
+    commands:
+      - tapOn:
+          id: "redes-cuenta"
+      - inputText: "@cuenta.prueba.uno"
+      - pressKey: Enter
+- extendedWaitUntil:
+    visible: "@cuenta\\.prueba\\.uno"
+    timeout: 15000
+
+# Contenido de Instagram: la fila del reel abre su ficha a la derecha (FR-001).
+# La pestaña por su texto dentro de su lista: «Contenido» también sale en otros sitios de la página.
+- tapOn:
+    text: "Contenido"
+    childOf:
+      id: "Secciones de Redes sociales"
+# El título dice el orden; este navegador puede recordar «Más alcance» de otra corrida.
+- extendedWaitUntil:
+    visible: "\\s*Publicaciones (más recientes|con más alcance)\\s*"
+    timeout: 15000
+
+# El orden (specs/008, FR-035): «Más alcance» y de vuelta a «Más recientes», que queda recordado.
+- tapOn: "\\s*Más alcance\\s*"
+- assertVisible: "\\s*Publicaciones con más alcance\\s*"
+- tapOn: "\\s*Más recientes\\s*"
+- assertVisible: "\\s*Publicaciones más recientes\\s*"
+- scrollUntilVisible:
+    element:
+      id: "ficha-fila-uno-1"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "ficha-fila-uno-1"
+- extendedWaitUntil:
+    visible: "Ficha de la publicación"
+    timeout: 15000
+- assertVisible: "\\s*Reel de @cuenta\\.prueba\\.uno\\s*"
+- extendedWaitUntil:
+    visible: "Datos de Meta del .*"
+    timeout: 15000
+- assertVisible: "\\s*Cerrar\\s*"
+- takeScreenshot: redes-ficha-instagram
+
+# Otra fila cambia la ficha sin cerrarla (SC-004).
+- tapOn:
+    id: "ficha-fila-uno-2"
+- extendedWaitUntil:
+    visible: "\\s*Carrusel de @cuenta\\.prueba\\.uno\\s*"
+    timeout: 15000
+- assertNotVisible: "\\s*Reel de @cuenta\\.prueba\\.uno\\s*"
+
+# «Cerrar» la quita (Escape no se puede pulsar en Maestro web).
+- tapOn: "\\s*Cerrar\\s*"
+- assertNotVisible: "Ficha de la publicación"
+- assertVisible: "\\s*Publicaciones más recientes\\s*"
+
+# El selector, con la página de Facebook (FR-017): Contenido pasa a ser el de la página. Tras cerrar la
+# ficha la página queda desplazada hacia abajo: primero se sube hasta el selector.
+- scrollUntilVisible:
+    element:
+      id: "redes-cuenta"
+    direction: UP
+- tapOn:
+    id: "redes-cuenta"
+- inputText: "Página de prueba uno"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "Página de Facebook.*"
+    timeout: 15000
+- assertVisible: "Página de prueba uno"
+- extendedWaitUntil:
+    visible: "\\s*Publicaciones (más recientes|con más espectadores)\\s*"
+    timeout: 15000
+
+# El orden de la página va aparte del de Instagram: «Más espectadores» y de vuelta.
+- tapOn: "\\s*Más espectadores\\s*"
+- assertVisible: "\\s*Publicaciones con más espectadores\\s*"
+- tapOn: "\\s*Más recientes\\s*"
+- assertVisible: "\\s*Publicaciones más recientes\\s*"
+
+# La fila del video abre su ficha de Facebook (historia 3).
+- scrollUntilVisible:
+    element:
+      id: "ficha-fila-900000000000001_3"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "ficha-fila-900000000000001_3"
+- extendedWaitUntil:
+    visible: "Ficha de la publicación"
+    timeout: 15000
+- assertVisible: "\\s*Video de Página de prueba uno\\s*"
+- extendedWaitUntil:
+    visible: "Datos de Meta del .*"
+    timeout: 15000
+- takeScreenshot: redes-ficha-facebook
+- tapOn: "\\s*Cerrar\\s*"
+- assertNotVisible: "Ficha de la publicación"
+
+# El Resumen de la página (historia 4): las tarjetas y los seguidores de hoy en el subtítulo.
+# La pestaña por su texto dentro de su lista: «Resumen» también sale en otros sitios de la página.
+# Antes se centra: tras cerrar la ficha, las pestañas quedan debajo de la barra superior fija y el
+# toque caía en ella.
+- scrollUntilVisible:
+    element:
+      text: "Resumen"
+      childOf:
+        id: "Secciones de Redes sociales"
+    direction: UP
+    centerElement: true
+- tapOn:
+    text: "Resumen"
+    childOf:
+      id: "Secciones de Redes sociales"
+- extendedWaitUntil:
+    visible: "Visualizaciones"
+    timeout: 15000
+- assertVisible: "Espectadores"
+- assertNotVisible: "\\s*Publicaciones más recientes\\s*"
+# A 1024 × 625 los indicadores ocupan varias filas: la cabecera queda arriba e «Interacciones» abajo.
+- scrollUntilVisible:
+    element: "Página de Facebook · .*seguidores"
+    direction: UP
+- scrollUntilVisible:
+    element: "Interacciones"
+    direction: DOWN
+- takeScreenshot: redes-resumen-pagina
+- scrollUntilVisible:
+    element: "Visualizaciones por día"
+    direction: DOWN
+    centerElement: true
+- scrollUntilVisible:
+    element: "Seguidores por país"
+    direction: DOWN
+    centerElement: true
+- takeScreenshot: redes-resumen-pagina-graficas

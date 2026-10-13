@@ -188,18 +188,34 @@ public class LectorInstagramMeta implements LectorInstagram {
         return cuentas;
     }
 
+    /**
+     * {@code debug_token}: si vale, si vence y, desde la 008 (research R5), sus permisos, de
+     * {@code data.scopes}. Solo los nombres: la clave no sale de {@link ClienteGraphMeta}.
+     */
     @Override
     public EstadoClave estadoClave() {
         if (!meta.tieneClave()) return EstadoClave.falta();
         try {
             JsonNode d = meta.depurarClave();
-            if (!d.path("is_valid").asBoolean(false)) return new EstadoClave(Clave.INVALIDA, null);
+            if (!d.path("is_valid").asBoolean(false)) return new EstadoClave(Clave.INVALIDA, null, null);
             long vence = d.path("expires_at").asLong(0);
-            return vence > 0 ? new EstadoClave(Clave.TEMPORAL, Instant.ofEpochSecond(vence))
-                    : new EstadoClave(Clave.VALIDA, null);
+            List<String> permisos = permisos(d.path("scopes"));
+            return vence > 0 ? new EstadoClave(Clave.TEMPORAL, Instant.ofEpochSecond(vence), permisos)
+                    : new EstadoClave(Clave.VALIDA, null, permisos);
         } catch (FalloMeta.ClaveInvalida e) {
-            return new EstadoClave(Clave.INVALIDA, null);
+            return new EstadoClave(Clave.INVALIDA, null, null);
         }
+    }
+
+    /** Los nombres de {@code scopes}, en el orden de Meta; nulo si Meta no dio la lista. */
+    private static List<String> permisos(JsonNode scopes) {
+        if (!scopes.isArray()) return null;
+        List<String> permisos = new ArrayList<>();
+        for (JsonNode s : scopes) {
+            String permiso = texto(s);
+            if (permiso != null && !permiso.isBlank()) permisos.add(permiso);
+        }
+        return permisos;
     }
 
     @Override

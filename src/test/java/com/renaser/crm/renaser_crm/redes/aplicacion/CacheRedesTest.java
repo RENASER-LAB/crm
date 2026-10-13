@@ -121,7 +121,7 @@ class CacheRedesTest {
         return repo;
     }
 
-    /** La tabla redes_copia_detalle (V28) en memoria. */
+    /** La tabla redes_copia_detalle (V26) en memoria. */
     private CopiaDetalleRepository repositorioDetalle() {
         CopiaDetalleRepository repo = mock(CopiaDetalleRepository.class);
         when(repo.save(any(CopiaDetalle.class))).thenAnswer(i -> {

@@ -153,7 +153,7 @@ src/main/java/com/renaser/crm/renaser_crm/redes/
     ├── RedesAdminController.java     # + 5 rutas; /estado ampliado
     └── ManejadorRedes.java           # + PUBLICACION_NO_EXISTE
 
-src/main/resources/db/migration/V28__redes_copia_detalle.sql   # número provisional (R4)
+src/main/resources/db/migration/V26__redes_copia_detalle.sql   # número provisional (R4)
 
 src/test/java/com/renaser/crm/renaser_crm/redes/
     ClienteGraphMetaTest, SoloLecturaMetaTest, MetricasRetiradasTest, LectorInstagramMetaFichaTest,

@@ -15,7 +15,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 
 /**
- * La migración de las fichas (specs/008, T012; {@code V28__redes_copia_detalle.sql}, número provisional)
+ * La migración de las fichas (specs/008, T012; {@code V26__redes_copia_detalle.sql})
  * sobre H2: la tabla nueva admite las cinco familias de clave y ninguna otra, y {@code redes_copia} de la
  * 006 sigue igual.
  */

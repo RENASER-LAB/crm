@@ -19,6 +19,13 @@ export interface EstadoRedes {
   clave: Clave;
   /** Solo si la clave es temporal. */
   venceEn?: string;
+  /**
+   * specs/008 (research R5): los nombres de los permisos de la clave, de `debug_token`. Nunca la
+   * clave. Nulo o ausente si no se pudo leer (sin clave, o un servidor de antes de la 008).
+   */
+  permisos?: string[] | null;
+  /** specs/008 (FR-020): los permisos de Facebook que faltan, por su nombre. Vacía si no falta ninguno. */
+  faltanFacebook?: string[];
 }
 
 export interface CuentaInstagram {
@@ -187,6 +194,191 @@ export interface FichaInstagram extends Procedencia {
   avisos: AvisoFicha[];
 }
 
+// ------------------------------------------------------------------ páginas de Facebook (specs/008)
+
+/**
+ * El tipo de una publicación de Facebook, del primer adjunto (research R9). `EVENTO` y `OTRO` salen en
+ * pantalla como «Evento» y «Otra» (decisión del dueño del 12/10). El lector real no da `REEL` hasta
+ * ver uno.
+ */
+export type TipoFacebook = 'FOTO' | 'VIDEO' | 'REEL' | 'ENLACE' | 'EVENTO' | 'TEXTO' | 'OTRO';
+
+/** Una página de Facebook que la clave puede leer (FR-017). */
+export interface PaginaFacebook {
+  paginaId: string;
+  nombre: string;
+  /** URL firmada del CDN de Meta: caduca. */
+  foto?: string | null;
+  /** La tarea «Estadísticas» (ANALYZE). `false`: la página se ve, pero sin cifras. Nulo si Meta no da `tasks`. */
+  puedeVerEstadisticas?: boolean | null;
+}
+
+/** Con permisos de Facebook que faltan, `paginas` va vacía y `faltanFacebook` dice cuáles (FR-020). */
+export interface Paginas extends Procedencia {
+  paginas: PaginaFacebook[];
+  faltanFacebook: string[];
+}
+
+/** Una fila de Contenido de una página (FR-018). Una cifra que falta es que Meta no la dio: «—». */
+export interface PublicacionFacebook {
+  id: string;
+  tipo: TipoFacebook;
+  publicadaEn?: string;
+  enlace?: string;
+  /** La primera línea, hasta 120 caracteres. Se pinta como texto, nunca como HTML. */
+  texto?: string;
+  /** Compartida de otra página: Meta no da sus cifras (FR-023). */
+  compartida: boolean;
+  visualizaciones?: number | null;
+  espectadores?: number | null;
+  reacciones?: number | null;
+  comentarios?: number | null;
+  /** 0 si Meta no trae `shares`: lo omite cuando nadie la compartió (sondeo V8, decisión del dueño). */
+  compartidos?: number | null;
+  /** `post_clicks`: los clics en total. */
+  clics?: number | null;
+}
+
+/** Las últimas 25 de una página, sin orden: la consola las ordena por fecha o por espectadores. */
+export interface PublicacionesPagina extends Procedencia {
+  paginaId: string;
+  publicaciones: PublicacionFacebook[];
+}
+
+/**
+ * La ficha de una publicación de Facebook (contracts/redes-fichas-api.yaml, `FichaFacebook`; FR-021 a
+ * FR-023). Cada cifra trae su valor o su motivo; una que falta del todo se pinta «—», nunca 0.
+ *
+ * - En una compartida de otra página (`compartida`), todas las cifras llevan el motivo `COMPARTIDA`.
+ * - En una página sin la tarea «Estadísticas», el motivo `PERMISO`; la vista previa se ve igual.
+ */
+export interface FichaFacebook extends Procedencia {
+  red: 'FACEBOOK';
+  /** `{paginaId}_{n}`. */
+  id: string;
+  paginaId: string;
+  paginaNombre?: string;
+  tipo: TipoFacebook;
+  publicadaEn?: string;
+  enlace?: string;
+  /** Completo. Se pinta como texto, nunca como HTML. */
+  texto?: string;
+  medios: Medio[];
+  compartida: boolean;
+  resumen: {
+    visualizaciones?: Cifra;
+    /** `post_total_media_view_unique` de toda la vida: personas distintas. */
+    espectadores?: Cifra;
+    /** Reacciones + comentarios + compartidos: Meta no da un total (FR-021). */
+    interacciones?: Cifra;
+    /** Motivo `SIN_CONFIRMAR` hasta ver el tipo en una respuesta real (sondeo V3). */
+    clicsEnlace?: Cifra;
+    /** `post_clicks`: los clics en total. */
+    clicsTotal?: Cifra;
+  };
+  /** De dónde vinieron las visualizaciones (`post_media_view` con sus desgloses). */
+  publico: {
+    /** Partes `seguidores` y `otros`. */
+    seguidoresFrenteAOtros?: Desglose;
+    /** Partes `organico` y `anuncios`. */
+    organicoFrenteAAnuncios?: Desglose;
+  };
+  interacciones: {
+    /** Por tipo: `like`, `love`, `wow`, `haha`, `sorry`, `anger`. */
+    reacciones?: Desglose;
+    comentarios?: Cifra;
+    /** `shares.count`; 0 si Meta no trae `shares` (sondeo V8, decisión del dueño). */
+    compartidos?: Cifra;
+    /** Siempre motivo `RED`: Meta no lo da en Facebook. */
+    guardados?: Cifra;
+    /** Siempre motivo `RED`: Meta no lo da en Facebook. */
+    seguidores?: Cifra;
+  };
+  /** Solo videos y reels; nula en los demás. Los tiempos, en milisegundos. */
+  reproduccion?: {
+    tiempoMedio?: Cifra;
+    reproducciones3s?: Cifra;
+    tiempoTotal?: Cifra;
+    /** Tiempo visto (no visualizaciones), con claves como `F.25-34` (FR-022). */
+    tiempoPorEdadYSexo?: Desglose;
+    /** Tiempo visto por país (código ISO, como `PE`), los primeros. */
+    tiempoPorPais?: Desglose;
+  } | null;
+  avisos: AvisoFicha[];
+}
+
+// ------------------------------------------------------------------ resumen de una página (specs/008)
+
+/**
+ * Un indicador del resumen de una página: la cifra del periodo y la del anterior de la misma duración
+ * (FR-027). Cada una trae su valor o su motivo; sin `anterior.valor` no hay variación.
+ */
+export interface ParIndicador {
+  actual: Cifra;
+  anterior: Cifra;
+}
+
+/** Los avisos del resumen de una página: sin la tarea «Estadísticas», no hay cifras (FR-034). */
+export type AvisoResumenPagina = 'SIN_PERMISO_ESTADISTICAS';
+
+/** Un día de la serie de seguidores. Un lado nulo es que Meta no lo dio ese día, no un 0. */
+export interface DiaSeguidores {
+  /** AAAA-MM-DD, el día como lo da Meta. */
+  fecha: string;
+  ganados?: number | null;
+  perdidos?: number | null;
+}
+
+/**
+ * El resumen de una página de Facebook en un periodo (contracts/redes-fichas-api.yaml,
+ * `ResumenPagina`; historia 4, FR-027 a FR-034).
+ *
+ * - `espectadores` solo trae valor con 7 días; con 14 y 30, el motivo `PERIODO` (FR-029): son personas
+ *   distintas y nunca se suman días.
+ * - `seguidoresNeto` solo trae valor si están ganados y perdidos.
+ * - `reacciones` sin partes y sin motivo: Meta respondió que no hubo reacciones (los días `{}`).
+ * - `seguidoresPorPais` vacío en Meta: motivo `SIN_DATO` («Meta no da este dato para esta página»).
+ * - Sin la tarea ANALYZE, el aviso `SIN_PERMISO_ESTADISTICAS` y ninguna cifra; la cabecera sí.
+ */
+export interface ResumenPagina extends Procedencia {
+  pagina: {
+    paginaId: string;
+    nombre?: string;
+    /** URL firmada del CDN de Meta: caduca. */
+    foto?: string | null;
+    /** El total de hoy (`followers_count`), sin variación. Nulo si Meta no lo da. */
+    seguidores?: number | null;
+  };
+  periodo: { dias: Periodo; desde: string; hasta: string };
+  indicadores: {
+    visualizaciones?: ParIndicador;
+    espectadores?: ParIndicador;
+    interacciones?: ParIndicador;
+    visitas?: ParIndicador;
+    reproducciones3s?: ParIndicador;
+    /** En milisegundos. */
+    tiempoVideo?: ParIndicador;
+    clicsAcciones?: ParIndicador;
+    seguidoresGanados?: ParIndicador;
+    seguidoresPerdidos?: ParIndicador;
+    seguidoresNeto?: ParIndicador;
+  };
+  /** Los días de Meta del periodo. */
+  serieVisualizaciones: PuntoSerie[];
+  serieSeguidores: DiaSeguidores[];
+  /** Por tipo: `like`, `love`, `wow`, `haha`, `sorry`, `anger`. */
+  reacciones: Desglose;
+  publico: {
+    /** Partes `seguidores` y `otros`. */
+    seguidoresFrenteAOtros?: Desglose;
+    /** Partes `organico` y `anuncios`. */
+    organicoFrenteAAnuncios?: Desglose;
+  };
+  /** Los 10 primeros, por código ISO (`PE`). */
+  seguidoresPorPais: Desglose;
+  avisos: AvisoResumenPagina[];
+}
+
 export interface ResumenCuenta extends Procedencia {
   periodo: { dias: Periodo; desde: string; hasta: string };
   cuenta: {
@@ -257,6 +449,54 @@ export class RedesApi {
         `${BASE}/cuentas/${encodeURIComponent(igId)}/publicaciones/${encodeURIComponent(mediaId)}`,
         { params: conActualizar(actualizar) },
       ),
+    );
+  }
+
+  /**
+   * Las páginas de Facebook que la clave lee (specs/008, historia 2). Si faltan permisos de Facebook,
+   * responde 200 con la lista vacía y `faltanFacebook` relleno: no es un error.
+   */
+  paginas(actualizar = false): Promise<Paginas> {
+    return firstValueFrom(
+      this.http.get<Paginas>(`${BASE}/paginas`, { params: conActualizar(actualizar) }),
+    );
+  }
+
+  /** Las últimas 25 publicaciones de una página (FR-018). 404 si la clave no lee esa página. */
+  publicacionesPagina(paginaId: string, actualizar = false): Promise<PublicacionesPagina> {
+    return firstValueFrom(
+      this.http.get<PublicacionesPagina>(
+        `${BASE}/paginas/${encodeURIComponent(paginaId)}/publicaciones`,
+        { params: conActualizar(actualizar) },
+      ),
+    );
+  }
+
+  /**
+   * La ficha de una publicación de Facebook (specs/008, historia 3). El `postId` empieza por
+   * `{paginaId}_`; si no, o si ya no existe, 404 (`PUBLICACION_NO_EXISTE` en el segundo caso). Con
+   * `actualizar`, el servidor la pide de nuevo a Meta (FR-007).
+   */
+  fichaFacebook(paginaId: string, postId: string, actualizar = false): Promise<FichaFacebook> {
+    return firstValueFrom(
+      this.http.get<FichaFacebook>(
+        `${BASE}/paginas/${encodeURIComponent(paginaId)}/publicaciones/${encodeURIComponent(postId)}`,
+        { params: conActualizar(actualizar) },
+      ),
+    );
+  }
+
+  /**
+   * El resumen de una página en un periodo (specs/008, historia 4). Cacheado 10 minutos en el
+   * servidor; con `actualizar`, lo pide de nuevo a Meta (FR-034). Sin la tarea «Estadísticas»,
+   * responde 200 con el aviso `SIN_PERMISO_ESTADISTICAS`. 404 si la clave no lee esa página.
+   */
+  resumenPagina(paginaId: string, dias: Periodo, actualizar = false): Promise<ResumenPagina> {
+    const params = conActualizar(actualizar, new HttpParams().set('dias', dias));
+    return firstValueFrom(
+      this.http.get<ResumenPagina>(`${BASE}/paginas/${encodeURIComponent(paginaId)}/resumen`, {
+        params,
+      }),
     );
   }
 }

@@ -56,7 +56,7 @@ paths:
     get:
       summary: Las últimas 25 publicaciones de una página (historia 2; FR-018)
       description: >-
-        Sin orden; la consola las ordena por espectadores. Sin la tarea ANALYZE, sin cifras. El servidor
+        Sin orden; la consola las ordena por fecha o por espectadores (FR-035). Sin la tarea ANALYZE, sin cifras. El servidor
         lee /{paginaId}/posts con la clave de la página (sondeo V6).
       responses:
         '200': { description: Publicaciones, content: { application/json: { schema: { $ref: '#/components/schemas/PublicacionesPagina' } } } }

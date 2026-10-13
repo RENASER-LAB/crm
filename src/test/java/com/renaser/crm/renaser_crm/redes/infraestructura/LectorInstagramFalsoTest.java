@@ -238,4 +238,21 @@ class LectorInstagramFalsoTest {
         lector.simular(Fallo.CLAVE_INVALIDA);
         assertThatThrownBy(() -> lector.ficha(IG_UNO, FICHA_POST)).isInstanceOf(FalloMeta.ClaveInvalida.class);
     }
+
+    @Test
+    @DisplayName("specs/008, T027: los permisos de la clave nueva; «faltan permisos de Facebook» deja la clave válida e Instagram igual")
+    void permisos() {
+        assertThat(lector.estadoClave().permisos()).isEqualTo(LectorInstagramFalso.PERMISOS_CLAVE_NUEVA)
+                .contains("read_insights", "pages_read_user_content");
+
+        lector.simular(Fallo.FALTAN_PERMISOS_FACEBOOK);
+        assertThat(lector.estadoClave().clave()).isEqualTo(Clave.VALIDA);
+        assertThat(lector.estadoClave().permisos()).isEqualTo(LectorInstagramFalso.PERMISOS_CLAVE_DE_PRODUCCION)
+                .doesNotContain("read_insights", "pages_read_user_content");
+        assertThat(lector.cuentas()).hasSize(2);
+        assertThat(lector.publicaciones(IG_UNO)).hasSize(12);
+
+        lector.simular(Fallo.CLAVE_INVALIDA);
+        assertThat(lector.estadoClave().permisos()).isNull();
+    }
 }
