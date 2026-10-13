@@ -66,6 +66,18 @@ export function normalizarPropuesta(crudo: any): { cuestionario: Cuestionario; a
 
 export interface ClienteClaude { beta: { messages: { create(params: any): Promise<any> } } }
 
+/** Errores de la API de Anthropic en palabras simples (sin saldo, clave, saturado). El resto pasa igual. */
+export function errorAnthropic(e: unknown): unknown {
+  if (e instanceof ErrorPanel) return e;
+  const status = (e as { status?: number })?.status;
+  const texto = `${(e as Error)?.message ?? ''} ${JSON.stringify((e as { error?: unknown })?.error ?? '')}`;
+  const despues = 'Mientras tanto, parte de una plantilla o de cero.';
+  if (/credit balance|billing/i.test(texto)) return new ErrorPanel(402, `Sin saldo en Anthropic: la cuenta se quedó sin créditos. Recarga en console.anthropic.com (Billing) para que la IA arme el cuestionario. ${despues}`);
+  if (status === 401 || status === 403) return new ErrorPanel(502, `La clave de Anthropic no funciona: revisa ANTHROPIC_API_KEY en el .env del servidor. ${despues}`);
+  if (status === 429 || status === 529 || /overloaded|rate.?limit/i.test(texto)) return new ErrorPanel(503, 'Anthropic está saturado en este momento. Espera unos minutos y vuelve a intentarlo.');
+  return e;
+}
+
 export interface PedidoPropuesta { campana: string; indicaciones?: string; filtro?: boolean; acceso?: string; ciudad?: string }
 
 export async function proponerCuestionario(cliente: ClienteClaude, pedido: PedidoPropuesta, plantillas: Cuestionario[]) {
@@ -83,7 +95,7 @@ ${pedido.indicaciones ? `Indicaciones del equipo: ${pedido.indicaciones}\n` : ''
 ${ejemplos ? `Cuestionarios actuales de la marca, como referencia de tono y estructura:\n\n${ejemplos}` : ''}
 
 Arma el cuestionario para este evento.` }],
-  });
+  }).catch(e => { throw errorAnthropic(e); });
   if (resp.stop_reason === 'refusal') throw new ErrorPanel(422, 'La IA no pudo armar este cuestionario. Prueba con otras indicaciones o parte de una plantilla.');
   if (resp.stop_reason === 'max_tokens') throw new ErrorPanel(502, 'La respuesta de la IA quedó cortada. Inténtalo otra vez.');
   const texto = (resp.content ?? []).filter((b: any) => b.type === 'text').map((b: any) => b.text).join('');

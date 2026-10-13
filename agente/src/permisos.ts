@@ -5,6 +5,7 @@
  *   (esos los escribe el código a partir del brief) y ajustes.json (lo escribe el editor visual del panel).
  * - Leer y buscar: dentro del repositorio, salvo secretos (.env) y node_modules.
  * - Bash: solo `npm run exportar|revisar|capturar -- <id>` y los scripts locales de la skill de diseño.
+ *   La revisión se puede correr como mucho MAX_REVISIONES veces por sesión (cada ronda cuesta turnos y capturas).
  * - Todo lo demás (web, subagentes, otras herramientas) se niega con un motivo.
  */
 import path from 'node:path';
@@ -27,7 +28,12 @@ export interface Registro {
   /** Veces que el agente corrió la revisión. */
   revisiones: number;
   denegaciones: string[];
+  /** Archivos que escribió o editó (para saber si un diseño cortado alcanzó a hacer algo). */
+  escrituras?: number;
 }
+
+/** Veces que el agente puede correr `npm run revisar` en una sesión. Al final, generar() la corre una vez más. */
+export const MAX_REVISIONES = 4;
 
 const permitir = (input: Record<string, unknown>): Decision => ({ behavior: 'allow', updatedInput: input });
 const negar = (message: string): Decision => ({ behavior: 'deny', message });
@@ -41,10 +47,14 @@ const rutaDe = (input: Record<string, unknown>) =>
   (input.file_path ?? input.notebook_path ?? input.path ?? '') as string;
 
 export function decidir(herramienta: string, input: Record<string, unknown>, ctx: ContextoPermisos, reg?: Registro): Decision {
-  const d = decidirSinRegistro(herramienta, input, ctx);
+  let d = decidirSinRegistro(herramienta, input, ctx);
+  const esRevision = herramienta === 'Bash' && /^npm run revisar\b/.test(String(input.command ?? '').trim());
+  if (reg && esRevision && d.behavior === 'allow' && reg.revisiones >= MAX_REVISIONES)
+    d = negar(`Ya corriste la revisión ${MAX_REVISIONES} veces, el máximo. Cierra con tu resumen: el sistema la corre una vez más al final.`);
   if (reg) {
     if (d.behavior === 'deny') reg.denegaciones.push(`${herramienta}: ${d.message}`);
-    else if (herramienta === 'Bash' && /^npm run revisar\b/.test(String(input.command ?? '').trim())) reg.revisiones++;
+    else if (esRevision) reg.revisiones++;
+    else if (ESCRIBEN.has(herramienta)) reg.escrituras = (reg.escrituras ?? 0) + 1;
   }
   return d;
 }

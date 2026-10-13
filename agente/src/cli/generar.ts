@@ -1,4 +1,4 @@
-/** npm run generar -- trabajo/<id>/brief.json [--cambios "texto"] [--pagina landing|corta|registro|gracias] [--simular] [--presupuesto 6] */
+/** npm run generar -- trabajo/<id>/brief.json [--cambios "texto"] [--pagina landing|corta|registro|gracias] [--retomar] [--simular] [--presupuesto 2.5] */
 import '../env.ts';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { generar } from '../index.ts';
 const args = process.argv.slice(2);
 const valor = (n: string) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
 const archivo = args.find((a, i) => !a.startsWith('--') && !['--cambios', '--pagina', '--presupuesto'].includes(args[i - 1]));
-if (!archivo) { console.error('Uso: npm run generar -- trabajo/<evento>/brief.json [--cambios "…"] [--pagina x] [--simular] [--presupuesto 6]'); process.exit(2); }
+if (!archivo) { console.error('Uso: npm run generar -- trabajo/<evento>/brief.json [--cambios "…"] [--pagina x] [--retomar] [--simular] [--presupuesto 2.5]'); process.exit(2); }
 const ruta = path.resolve(process.env.INIT_CWD ?? process.cwd(), archivo);
 if (!fs.existsSync(ruta)) { console.error(`No existe ${ruta}`); process.exit(2); }
 
@@ -16,7 +16,7 @@ const ac = new AbortController();
 process.on('SIGINT', () => { console.log('\nCancelando…'); ac.abort(); });
 let ultima = '';
 const inf = await generar(brief, {
-  cambios: valor('--cambios'), pagina: valor('--pagina'), simular: args.includes('--simular'),
+  cambios: valor('--cambios'), pagina: valor('--pagina'), simular: args.includes('--simular'), retomar: args.includes('--retomar'),
   presupuestoUsd: valor('--presupuesto') ? Number(valor('--presupuesto')) : undefined,
   baseMedios: path.dirname(ruta), signal: ac.signal,
   alEtapa: (e, m) => { const l = `[${e}] ${m}`; if (l !== ultima) console.log(l); ultima = l; },

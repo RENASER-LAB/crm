@@ -118,9 +118,10 @@ Opciones de `query()` de `@anthropic-ai/claude-agent-sdk`:
 | `canUseTool` | `Write`/`Edit` solo dentro de `src/eventos/<evento>/`, salvo `evento.json` y `cuestionario.json`. `Bash` solo para `npm run exportar -- <evento>`, `npm run revisar -- <evento>` y `npm run capturar -- <evento>`. Todo lo demás se niega con un motivo. |
 | `skills` | la skill de diseño en `.claude/skills/` (impeccable) |
 | `settingSources` | `["project"]` |
-| `systemPrompt` | preset `claude_code` + `append` con `agente/prompt-sistema.md` |
-| `maxTurns` | 80 |
-| `maxBudgetUsd` | `PRESUPUESTO_USD`, por defecto 6 |
+| `systemPrompt` | preset `claude_code` + `append` con `agente/prompt-sistema.md`, `contratos/KIT.md` (sin las secciones de coordinación, panel y editor), `marca/PRODUCT.md` y `marca/DESIGN.md`, ya leídos |
+| `env` | el del proceso más `IMPECCABLE_CONTEXT_DIR=marca/`, para que la skill encuentre `PRODUCT.md` y `DESIGN.md` |
+| `maxTurns` | `MAX_TURNOS`, por defecto 40 |
+| `maxBudgetUsd` | `PRESUPUESTO_USD`, por defecto 2,5 |
 
 **Orden del trabajo:**
 1. `tema.css`, la identidad del evento.
@@ -166,8 +167,35 @@ evento.
   campos grandes y el botón "Siguiente" siempre a la vista.
 - Las fotos de `ia` nunca van en la galería ni como "eventos pasados".
 - **Cuándo termina:** cuando `npm run revisar` pasa **y** el agente miró las capturas de cada
-  página en celular y escritorio y está conforme. Como mucho 2 rondas de mejora visual después
-  del primer pase.
+  página en celular y escritorio y está conforme. Como mucho 1 ronda de mejora visual después
+  del primer pase, mirando 3 capturas por ronda. `canUseTool` niega `npm run revisar` después de
+  la cuarta vez (`MAX_REVISIONES`).
+
+### Para gastar menos
+
+Cada turno vuelve a leer toda la conversación (imágenes incluidas), así que lo que más pesa es la
+cantidad de turnos y lo que se abre. Por eso:
+- **Contexto ya resumido:** el KIT, la marca y la lista de controles de la revisión van en el
+  prompt de sistema; el agente no abre `KIT.md` ni los componentes del kit.
+- **Hoja de contactos:** `trabajo/<evento>/hoja-fotos.jpg` junta todas las fotos (del evento y de
+  la marca) con el nombre que va en `<Imagen src>`. Se mira una vez en vez de abrir cada foto.
+- **Evento parecido** (`agente/src/parecido.ts`): entre los eventos con brief y con la última
+  revisión aprobada, el que comparte molde, secciones, modo de registro y variantes.
+  - Con el **mismo molde**, su diseño se copia a la carpeta nueva (sin `evento.json`, cuestionario,
+    fotos, `ajustes.json` ni páginas que el brief no trae) y el agente solo lo adapta.
+  - Si no, el prompt lo muestra como ejemplo de uso del kit, en lugar del evento `ejemplo`.
+- **Con molde**, las referencias de la marca no se pasan: `DESIGN.md` ya las resume.
+- **Tope sin perder lo pagado:** si la sesión se corta por el tope de turnos o de presupuesto, por
+  falta de saldo o porque Anthropic no responde, y el agente ya escribió algo, se corre la revisión
+  igual. Si pasa, se entrega con un aviso; si no, falla con el motivo.
+
+### Errores de Anthropic
+
+`disenar()` traduce el error de la API (`SDKAssistantMessage.error`, o el texto si no viene) a un
+mensaje simple y a `informe.causa`: `sin_saldo` (`billing_error`, "Credit balance is too low"),
+`clave`, `saturado` o `tope`. El panel lo muestra como título ("Sin saldo en Anthropic.").
+"Intentar de nuevo" en una creación que no terminó manda `retomar: true`: el brief no falla porque
+el evento ya exista, y el agente sigue con lo que quedó escrito en vez de empezar de cero.
 
 ## 4. Revisión automática (`npm run revisar -- <evento>`)
 

@@ -4,6 +4,8 @@ import path from 'node:path';
 import type { Preparado } from './brief.ts';
 import type { Medio } from './medios.ts';
 import type { FichaMolde, Referencia } from './referencias.ts';
+import type { Parecido } from './parecido.ts';
+import { MAX_REVISIONES } from './permisos.ts';
 import { fontFace, type FuenteMolde } from './fuentes.ts';
 import { leerJson, rutas } from './rutas.ts';
 
@@ -15,8 +17,14 @@ export interface DatosPrompt {
   fuentesMolde?: FuenteMolde[];
   /** tema.css del último evento diseñado, para no repetirlo (no se usa cuando hay molde). */
   temaAnterior: string | null;
-  /** Hay un evento de ejemplo en el sitio para mirar el uso del kit. */
+  /** Hay un evento de ejemplo en el sitio para mirar el uso del kit (solo si no hay un evento parecido). */
   hayEjemplo: boolean;
+  /** Hoja de contactos con todas las fotos (trabajo/<id>/hoja-fotos.jpg). */
+  hojaFotos?: string | null;
+  /** El evento anterior más parecido; `copiados` si se copió su diseño como punto de partida. */
+  parecido?: (Parecido & { copiados?: string[] }) | null;
+  /** Un intento anterior se cortó y dejó archivos en la carpeta del evento. */
+  retomando?: boolean;
   cambios?: string;
   pagina?: string;
   /** Pedido de cambios: carpeta con la versión anterior. */
@@ -52,6 +60,11 @@ export function promptUsuario(d: DatosPrompt): string {
       'Cambia solo lo pedido y conserva el resto del diseño. Mira primero las capturas actuales en',
       `${path.join(r.trabajo, 'capturas')} y la versión anterior en ${d.versionAnterior ?? '(no hay)'}.`, '');
   }
+  if (d.retomando && !d.cambios) {
+    L.push('## Intento anterior: sigue desde ahí', '',
+      `Un intento anterior se cortó (sin saldo, por un tope o porque se reinició el servidor). Lo que alcanzó a escribir sigue en ${r.evento}/.`,
+      'Lee esos archivos, termina lo que falte y revisa. No empieces de cero ni rehagas lo que ya está bien.', '');
+  }
   L.push('## Datos del evento (ya están en evento.json: muéstralos solo con el kit)', '',
     `- Campaña: ${b.campana}`,
     `- Sesiones: ${b.sesiones.map(s => `${s.ciudad}, ${s.lugar}, ${s.fecha} ${s.hora_inicio}–${s.hora_fin}`).join(' / ')}`,
@@ -74,22 +87,35 @@ export function promptUsuario(d: DatosPrompt): string {
   const fotosMarca = marca.ponentes.filter(p => b.ponentes.includes(p.id)).flatMap(p => p.fotos.map(f => `${f} (${p.nombre})`));
   if (fotosMarca.length) L.push(...fotosMarca.map(f => `- De la marca: ${f}`));
   if (b.medios.videos_vimeo.length) L.push(...b.medios.videos_vimeo.map(v => `- Video de Vimeo: ${v} (con VideoExterno)`));
+  if (d.hojaFotos) L.push(`- **Hoja de contactos** con todas las fotos y el nombre que va en \`<Imagen src>\`: ${d.hojaFotos}. Mírala una vez en vez de abrir cada foto; abre una suelta solo si necesitas ver un detalle.`);
   L.push('');
   const molde = d.referencias.find(x => x.modo === 'modelo' && x.fichaMolde) ?? null;
   if (molde) L.push(...seccionMolde(molde, d.fuentesMolde ?? [], b.evento, r.trabajo), '');
   L.push('## Referencias', '');
-  for (const ref of d.referencias.filter(x => x !== molde)) {
+  // Con molde, las de la marca sobran: el molde manda la forma y DESIGN.md ya resume la marca.
+  const deMarcaOmitidas = molde ? d.referencias.filter(x => x.deMarca).length : 0;
+  if (deMarcaOmitidas) L.push('- Las páginas de la marca ya están resumidas en DESIGN.md: con molde no hace falta mirarlas.');
+  for (const ref of d.referencias.filter(x => x !== molde && !(molde && x.deMarca))) {
     L.push(`- ${ref.deMarca ? 'De la marca' : ref.propia ? 'Propia (dominio de Renaser)' : 'De un tercero: solo estilo, nada de sus textos ni imágenes'}${ref.url ? `: ${ref.url}` : ''}${molde ? ' (solo inspiración: el molde manda)' : ''}`,
       `  - Capturas: ${ref.capturas.join(', ')}`, ...(ref.ficha ? [`  - Ficha: ${ref.ficha}`] : []));
   }
   if (!d.referencias.some(x => !x.deMarca)) L.push('- No hay links de referencia: haz un diseño propio sobre la base de la marca.');
+  if (!molde && d.referencias.some(x => x.deMarca)) L.push('- De las páginas de la marca, mira como mucho un mosaico de cada una: DESIGN.md ya las resume.');
   L.push('');
   if (d.temaAnterior && !molde) L.push(`Tema del último evento, para **no repetirlo**: ${d.temaAnterior}`, '');
-  if (d.hayEjemplo) L.push(`Ejemplo del uso del kit (no del diseño): ${path.join(r.eventos, 'ejemplo')}`, '');
+  const p = d.parecido;
+  if (p?.copiados?.length) {
+    L.push(`## Punto de partida: el diseño de "${p.evento}" (mismo molde)`, '',
+      `Ese evento se hizo con el mismo molde y pasó la revisión. Su diseño ya está copiado en ${r.evento}/ (${p.copiados.length} archivos: ${p.copiados.slice(0, 12).join(', ')}${p.copiados.length > 12 ? '…' : ''}).`,
+      '- **Adáptalo, no lo rehagas:** reescribe los textos para esta campaña, deja solo las secciones de este brief (agrega las que falten con la forma del molde) y cambia las fotos por las de este evento.',
+      '- Los datos ya salen del kit con el `evento.json` nuevo. Si compila con un error de una foto que no existe, cámbiala por una de la hoja de contactos.', '');
+  } else if (p) {
+    L.push(`Evento anterior parecido, para ver cómo se usa el kit${p.comunes.length ? ` en ${p.comunes.map(s => NOMBRES[s] ?? s).join(', ')}` : ''} (su diseño **no**: el tuyo va distinto): ${path.join(r.eventos, p.evento)}. Abre solo las secciones que necesites.`, '');
+  } else if (d.hayEjemplo) L.push(`Ejemplo del uso del kit (no del diseño): ${path.join(r.eventos, 'ejemplo')}`, '');
   L.push('## Cómo terminar', '',
     `1. \`npm run exportar -- ${b.evento}\` y corrige hasta que compile.`,
     `2. \`npm run revisar -- ${b.evento}\`: el resultado queda en ${path.join(r.trabajo, 'revision.json')} y las capturas en ${path.join(r.trabajo, 'capturas')}.`,
-    '3. Mira las capturas de cada página, corrige y vuelve a revisar. Como mucho 2 rondas de mejora visual después del primer pase sin errores.',
+    `3. Mira como mucho 3 capturas por ronda: ${molde ? 'comparacion-movil.jpg y comparacion-escritorio.jpg' : 'landing-movil-1.jpg y landing-escritorio-1.jpg'}, más las de una página con un control que falla. Corrige y vuelve a revisar. Como mucho 1 ronda de mejora visual después del primer pase sin errores (la revisión se puede correr ${MAX_REVISIONES} veces en total).`,
     '4. Cierra con un resumen de 3 a 6 líneas.');
   return L.join('\n');
 }

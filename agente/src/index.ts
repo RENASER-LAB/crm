@@ -12,6 +12,8 @@ import { descargarFuentesMolde, familiasDelMolde, type FuenteMolde } from './fue
 import { disenar, type ResultadoDiseno } from './disenar.ts';
 import { simularDiseno } from './simular.ts';
 import { buscarTemaAnterior, promptUsuario } from './prompt.ts';
+import { hojaDeFotos, type FotoHoja } from './hoja.ts';
+import { copiarDiseno, eventoParecido, type Parecido } from './parecido.ts';
 import { revisar } from './revisar/revisar.ts';
 import { exportar } from './exportar.ts';
 import { guardarVersion, versionActual } from './versiones.ts';
@@ -29,7 +31,12 @@ export interface OpcionesGenerarAgente extends OpcionesGenerar {
   disenador?: (prompt: string, id: string) => Promise<ResultadoDiseno>;
 }
 
-export const PRESUPUESTO_POR_DEFECTO = Number(process.env.PRESUPUESTO_USD) || 6;
+export const PRESUPUESTO_POR_DEFECTO = Number(process.env.PRESUPUESTO_USD) || 2.5;
+
+const MOTIVO_CORTE: Record<string, string> = {
+  sin_saldo: 'se acabó el saldo de Anthropic', tope: 'se llegó al tope de turnos o de presupuesto',
+  saturado: 'Anthropic dejó de responder', clave: 'Anthropic rechazó la clave',
+};
 
 const MENSAJES: Record<Etapa, string> = {
   validando: 'Revisando los datos del evento', medios: 'Preparando tus fotos', referencias: 'Mirando tus referencias',
@@ -46,13 +53,14 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
   const avisos: string[] = [];
   let diseno: ResultadoDiseno = { ok: false, mensaje: '', turnos: 0, revisiones: 0, tokens: tokensVacios(), costo_usd: 0, costo_sdk_usd: 0, skillCargada: false, denegaciones: [], resumen: '' };
   let version = versionActual(id);
+  let parecido: (Parecido & { copiados?: string[] }) | null = null;
   const informe = (estado: 'listo' | 'fallo', mensaje: string, extra: Partial<Informe> = {}): Informe => {
     const inf: Informe = {
       evento: id, version, estado, mensaje, controles: [], avisos, rondas: diseno.revisiones,
       tokens: diseno.tokens, costo_usd: diseno.costo_usd, capturas: [], salida: r.salida, zip: r.zip,
-      ...(estado === 'fallo' ? { etapa_fallo: etapa } : {}), ...extra,
+      ...(estado === 'fallo' ? { etapa_fallo: etapa } : {}), ...(diseno.causa ? { causa: diseno.causa } : {}), ...extra,
     };
-    if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) escribirJson(path.join(r.trabajo, 'informe.json'), { ...inf, diseno: { turnos: diseno.turnos, skill: diseno.skillCargada, denegaciones: diseno.denegaciones, resumen: diseno.resumen, costo_sdk_usd: diseno.costo_sdk_usd } });
+    if (/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) escribirJson(path.join(r.trabajo, 'informe.json'), { ...inf, diseno: { turnos: diseno.turnos, skill: diseno.skillCargada, denegaciones: diseno.denegaciones, resumen: diseno.resumen, costo_sdk_usd: diseno.costo_sdk_usd, escrituras: diseno.escrituras ?? 0, partio_de: parecido ? { evento: parecido.evento, mismo_molde: parecido.mismoMolde, copiados: parecido.copiados?.length ?? 0 } : null } });
     avance(estado, mensaje);
     return inf;
   };
@@ -60,7 +68,9 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
 
   try {
     avance('validando');
-    const prep = prepararBrief(entrada, { esCambio: !!o.cambios });
+    const prep = prepararBrief(entrada, { esCambio: !!o.cambios, retomar: o.retomar });
+    // Un intento anterior que se cortó dejó su avance: el agente sigue desde ahí.
+    const retomando = !o.cambios && !!o.retomar && fs.existsSync(path.join(r.evento, 'landing/Landing.astro'));
     let versionAnterior: string | undefined;
     if (o.cambios) { const v = guardarVersion(id); versionAnterior = v.carpeta; version = v.numero + 1; }
     avisos.push(...prep.avisos);
@@ -72,6 +82,12 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
     avance('medios');
     const medios: Medio[] = await prepararMedios(prep.brief, path.join(r.evento, 'medios'), o.baseMedios ?? r.raiz, avisos);
     escribirJson(path.join(r.trabajo, 'medios.json'), medios);
+    const fotosHoja: FotoHoja[] = [
+      ...medios.filter(m => m.tipo === 'imagen').map(m => ({ archivo: path.join(r.evento, 'medios', m.nombre), nombre: m.nombre, detalle: m.grupo === 'ponente' ? `${m.ponente} · evento` : m.grupo === 'ia' ? 'IA · nunca en galería' : 'público' })),
+      ...medios.filter(m => m.poster).map(m => ({ archivo: path.join(r.evento, 'medios', m.poster!), nombre: m.poster!, detalle: `póster de ${m.nombre}` })),
+      ...prep.marca.ponentes.filter(p => prep.brief.ponentes.includes(p.id)).flatMap(p => p.fotos.map(f => ({ archivo: path.join(r.raiz, f), nombre: f, detalle: `${p.nombre.split(' ')[0]} · marca` }))),
+    ];
+    const hojaFotos = await hojaDeFotos(fotosHoja, path.join(r.trabajo, 'hoja-fotos.jpg')).catch(() => null);
     if (cancelado()) return informe('fallo', 'Se canceló.');
 
     avance('referencias');
@@ -96,17 +112,29 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
     if (cancelado()) return informe('fallo', 'Se canceló.');
 
     avance('disenando');
+    // El evento anterior más parecido: con el mismo molde se copia su diseño y el agente solo lo adapta.
+    if (!o.cambios) {
+      parecido = eventoParecido(prep.brief, prep.secciones);
+      if (parecido?.mismoMolde && !retomando) {
+        parecido = { ...parecido, copiados: copiarDiseno(parecido.evento, prep.brief) };
+        o.alEtapa?.('disenando', `Partiendo del diseño de ${parecido.evento} (mismo molde)`);
+      }
+    }
     const prompt = promptUsuario({
       prep, medios, referencias, fuentesMolde, temaAnterior: buscarTemaAnterior(id),
       hayEjemplo: fs.existsSync(path.join(r.eventos, 'ejemplo/landing/Landing.astro')) && id !== 'ejemplo',
-      cambios: o.cambios, pagina: o.pagina, versionAnterior,
+      cambios: o.cambios, pagina: o.pagina, versionAnterior, hojaFotos, parecido, retomando,
     });
     fs.writeFileSync(path.join(r.trabajo, 'prompt.md'), prompt);
     diseno = o.disenador ? await o.disenador(prompt, id)
       : o.simular ? simularDiseno(prep)
       : await disenar({ id, prompt, presupuestoUsd: o.presupuestoUsd ?? PRESUPUESTO_POR_DEFECTO, signal: o.signal, alProgreso: t => o.alEtapa?.('disenando', t) });
     if (!diseno.skillCargada && !o.simular && !o.disenador) avisos.push('La skill de diseño no se cargó en la sesión.');
-    if (!diseno.ok) return informe('fallo', diseno.mensaje);
+    // Si el diseño se cortó (saldo, tope) después de escribir algo, se revisa lo que alcanzó a hacer:
+    // si pasa la revisión, se entrega con un aviso en vez de perder lo ya pagado.
+    const rescate = !diseno.ok && !!diseno.causa && (diseno.escrituras ?? 0) > 0 && fs.existsSync(path.join(r.evento, 'landing/Landing.astro'));
+    if (!diseno.ok && !rescate) return informe('fallo', diseno.mensaje);
+    if (rescate) o.alEtapa?.('disenando', 'El diseño se cortó: reviso lo que alcanzó a hacer');
 
     avance('revisando');
     const rev = await revisar(id, { registrar: t => o.alEtapa?.('revisando', t) });
@@ -114,8 +142,10 @@ export async function generar(entrada: Brief, opciones: OpcionesGenerarAgente = 
     const extra = { controles: rev.controles, capturas: rev.capturas };
     if (!rev.ok) {
       const malos = rev.controles.filter(c => c.bloquea && !c.ok).map(c => c.nombre.toLowerCase());
+      if (rescate) return informe('fallo', `${diseno.mensaje} Lo que alcanzó a hacer no pasó la revisión (${malos.join(', ')}).`, extra);
       return informe('fallo', `Las páginas no pasaron la revisión: ${malos.join(', ')}.`, extra);
     }
+    if (rescate) avisos.unshift(`El diseño se cortó antes de terminar (${MOTIVO_CORTE[diseno.causa!] ?? diseno.causa})${o.cambios ? ' y el cambio pudo quedar a medias' : ''}. Las páginas pasaron la revisión automática: míralas antes de publicarlas.`);
     rev.controles.filter(c => !c.bloquea && !c.ok).forEach(c => avisos.push(`${c.nombre}: ${c.detalle ?? 'revisar'}`));
 
     avance('exportando');

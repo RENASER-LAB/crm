@@ -59,21 +59,21 @@ que la revisión busca.
 
 | Componente | Props | Qué pinta |
 |---|---|---|
-| `Base.astro` | `titulo?` | `<html lang="es">`, head (SEO/OG desde `evento.seo`), `tema.css` del evento, `Seguimiento`, `<slot/>` y `Pie`. **Toda página lo usa**. |
+| `Base.astro` | `titulo?`, `descripcion?` | `<html lang="es">`, head (SEO/OG desde `evento.seo`), `tema.css` del evento, `Seguimiento`, `<slot/>` y `Pie`. **Toda página lo usa**. |
 | `Seguimiento.astro` | — | Pixel y `window.rn` (§Seguimiento). `<script data-kit="seguimiento">`. |
 | `Pie.astro` | — | Política de privacidad, WhatsApp de consultas, redes y "© Renaser" (`data-kit="pie"`). |
 | `Dato.astro` | `campo`, `formato?: 'largo'\|'corto'`, `sesion?` | `<span data-kit-dato="{campo}">`. Campos: `fecha`, `hora_inicio`, `hora_registro`, `hora_fin`, `ciudad`, `lugar`, `direccion`, `cupos`. Sin `sesion` usa la próxima. |
-| `Sesiones.astro` | — | La lista de todas las sesiones (para eventos con varias fechas). |
+| `Sesiones.astro` | `claseItem?` | La lista de todas las sesiones (para eventos con varias fechas). |
 | `Precio.astro` | `plan` | `<span data-kit-dato="precio">` con la moneda ("S/ 150"). |
 | `BotonPlan.astro` | `plan`, slot | Va a `link_pago` o a WhatsApp con el plan en el mensaje. Manda `InitiateCheckout` con `value` y `currency` (`data-kit="plan"`). |
-| `BotonRegistro.astro` | slot | Va a `#registro` (modo corto) o a `{base}registro/` (`data-kit="cta"`). Después del evento muestra "Avísame de la próxima fecha". |
+| `BotonRegistro.astro` | `textoPasado?`, slot | Va a `#registro` (modo corto) o a `{base}registro/` (`data-kit="cta"`). Después del evento muestra "Avísame de la próxima fecha". |
 | `BotonWhatsApp.astro` | `tipo?: 'consultas'\|'grupo'`, `flotante?`, `mensaje?`, slot | `wa.me` o el grupo. Manda `Contact` (`data-kit="whatsapp"`). Si no hay número o grupo, no pinta nada. |
-| `Cifras.astro` | hijo función `{(c) => …}` o clases | Solo las cifras aprobadas. Si no hay, no pinta nada. |
-| `Testimonios.astro` | ídem | Solo los aprobados. |
-| `Ponente.astro` | `id?` | Nombre, cargo, bio y foto (`data-kit="ponente"`). |
-| `Imagen.astro` | `src` (nombre en `medios/`), `alt`, `widths?`, `sizes?`, `loading?` | `<Image>` de `astro:assets`, optimizada. `alt` obligatorio. |
-| `VideoExterno.astro` | `url` (Vimeo/YouTube), `poster?` | Fachada: el iframe se carga recién al tocar. |
-| `VideoLigero.astro` | `src`, `poster` | `<video muted playsinline preload="none">` que se carga al entrar en pantalla. |
+| `Cifras.astro` | hijo función `{(c) => …}`, o `claseItem?` | Solo las cifras aprobadas. Si no hay, no pinta nada. |
+| `Testimonios.astro` | ídem (`claseItem?`) | Solo los aprobados. |
+| `Ponente.astro` | `id?`, `foto?`, `nivel?: 2\|3`, `claseFoto?`, slot | Nombre, cargo, bio y foto (`data-kit="ponente"`). Sin `id`, el primer ponente del evento. `foto=""` la oculta (para poner la foto aparte con `Imagen`). Clases: `rn-ponente`, `__foto`, `__texto`, `__nombre`, `__cargo`, `__bio`. |
+| `Imagen.astro` | `src`, `alt`, `widths?`, `sizes?`, `loading?`, `fetchpriority?` | `<Image>` de `astro:assets`, optimizada. `alt` obligatorio. |
+| `VideoExterno.astro` | `url` (Vimeo/YouTube), `poster?`, `titulo?` | Fachada: el iframe se carga recién al tocar. |
+| `VideoLigero.astro` | `src`, `poster`, `controles?`, `titulo?` | `<video muted playsinline preload="none">` que se carga al entrar en pantalla. |
 | `CuentaRegresiva.astro` | — | Hasta la próxima sesión; se oculta al pasar. |
 | `AgregarCalendario.astro` | `sesion?` | Descarga un `.ics`. |
 | `registro/Registro.astro` | — | El motor (`data-kit="registro"`). Tiene tres modos:<br>• **corto:** formulario de un paso en línea, con `id="registro"`. Va en landings con modo `corto`, y en variantes de eventos con cuestionario sin filtro.<br>• **enlace:** botón a `registro/`, sin `id`. Va en landings de eventos con cuestionario y filtro.<br>• **pasos:** el cuestionario completo, en `/registro/`. |
@@ -82,6 +82,45 @@ que la revisión busca.
 
 **Secciones:** cada sección de una landing lleva `data-seccion="<id>"`, con los ids de
 `SECCIONES` en `contratos/src/brief.ts`. Cada página tiene **un solo `<h1>`**.
+
+**`src` de `Imagen`:** el nombre del archivo en `medios/` del evento (`kelin-1.webp`) o la ruta de
+una foto de la marca tal como está en `marca.json` (`marca/fotos/kelin/27.png`).
+
+### Uso en una página del evento
+
+```astro
+---
+// src/eventos/<id>/landing/Landing.astro (desde secciones/ las rutas son las mismas)
+import { contexto } from '../../../lib/contexto';
+import Base from '../../../kit/Base.astro';
+import Dato from '../../../kit/Dato.astro';
+import BotonRegistro from '../../../kit/BotonRegistro.astro';
+import Imagen from '../../../kit/Imagen.astro';
+import Ponente from '../../../kit/Ponente.astro';
+import Precio from '../../../kit/Precio.astro';
+import BotonPlan from '../../../kit/BotonPlan.astro';
+import Registro from '../../../kit/registro/Registro.astro';
+import Portada from '../secciones/Portada.astro';
+const { evento } = contexto(Astro);   // lo mismo que Astro.locals.rn
+---
+<Base>
+  <main>
+    <Portada />
+    <section data-seccion="ponentes"><Ponente nivel={2} /></section>
+    <section data-seccion="planes">
+      {evento.planes.map(p => (<article><h3>{p.nombre}</h3><Precio plan={p.id} /><BotonPlan plan={p.id}>Quiero esta</BotonPlan></article>))}
+    </section>
+    <section data-seccion="registro">
+      <p>Nos vemos el <Dato campo="fecha" /> en <Dato campo="lugar" />, <Dato campo="ciudad" />.</p>
+      <Registro />
+    </section>
+  </main>
+</Base>
+```
+
+En `Portada`: `<h1>{evento.campana}</h1>`, `<Dato campo="fecha" />`, `<Dato campo="ciudad" />`,
+`<BotonRegistro>Reservar mi lugar</BotonRegistro>` e `<Imagen src="marca/fotos/kelin/1.png"
+alt="…" loading="eager" fetchpriority="high" />`.
 
 ## Tema (`src/eventos/<id>/tema.css`)
 

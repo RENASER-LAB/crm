@@ -41,7 +41,12 @@ export function resolverCuestionario(b: Brief): Cuestionario | null {
   return res.data;
 }
 
-export interface OpcionesPreparar { ahora?: number; esCambio?: boolean }
+export interface OpcionesPreparar {
+  ahora?: number;
+  esCambio?: boolean;
+  /** Reintento de una creación que no terminó: el evento puede existir a medias. */
+  retomar?: boolean;
+}
 
 /** Valida el brief contra los esquemas, la marca y el estado del sitio. Lanza ErrorBrief. */
 export function prepararBrief(entrada: unknown, op: OpcionesPreparar = {}): Preparado {
@@ -52,7 +57,7 @@ export function prepararBrief(entrada: unknown, op: OpcionesPreparar = {}): Prep
   const errores = [...erroresBrief(brief, op.ahora), ...validarContraMarca(eventoDesdeBriefSeguro(brief), marca)];
   const r = rutas(brief.evento);
   const existe = fs.existsSync(path.join(r.evento, 'landing/Landing.astro'));
-  if (existe && !op.esCambio) errores.push(`Ya existe un evento "${brief.evento}". Usa otro nombre o pide cambios.`);
+  if (existe && !op.esCambio && !op.retomar) errores.push(`Ya existe un evento "${brief.evento}". Usa otro nombre o pide cambios.`);
   if (!existe && op.esCambio) errores.push(`No existe el evento "${brief.evento}" para pedirle cambios.`);
   let cuestionario: Cuestionario | null = null;
   try { cuestionario = resolverCuestionario(brief); } catch (e) { errores.push(...(e instanceof ErrorBrief ? e.errores : [String(e)])); }

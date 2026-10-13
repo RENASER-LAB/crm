@@ -15,6 +15,22 @@ describe('proponer cuestionario', () => {
     await app.close();
   });
 
+  it('sin saldo en Anthropic lo dice claro', async () => {
+    const error = (status: number, mensaje: string) => Object.assign(new Error(`${status} ${mensaje}`), { status });
+    for (const [e, codigo, texto] of [
+      [error(400, '{"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}'), 402, /^Sin saldo en Anthropic/],
+      [error(401, 'invalid x-api-key'), 502, /clave de Anthropic/],
+      [error(529, 'Overloaded'), 503, /saturado/],
+    ] as const) {
+      const claude = { beta: { messages: { create: async () => { throw e; } } } };
+      const { app } = await appDePrueba(await repoTemporal(), { claude });
+      const res = await app.inject({ method: 'POST', url: '/api/cuestionarios/proponer', payload: { campana: 'Alquimia' } });
+      expect(res.statusCode).toBe(codigo);
+      expect(res.json().error).toMatch(texto);
+      await app.close();
+    }
+  });
+
   it('pide salida estructurada con fallbacks y limpia lo prohibido', async () => {
     const pedidos: any[] = [];
     const propuesta = { version: 3, titulo: 'Solicita tu acceso', intro: { etiqueta: 'Registro', texto: 'Filtro' }, puntaje_minimo: null, consentimiento_datos: false,

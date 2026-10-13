@@ -95,7 +95,8 @@ export async function crearApp(op: OpcionesApp = {}) {
     const b = await leerBrief(id), e = await leerEstado(r, id), s = proxima(b);
     return {
       evento: id, campana: b.campana, proxima_sesion: { fecha: s.fecha, hora_inicio: s.hora_inicio, ciudad: s.ciudad, lugar: s.lugar },
-      etapa: e?.etapa ?? 'interrumpido', mensaje: e?.mensaje ?? '', avance: avance(e), version: e?.version ?? 0, trabajo_id: e?.trabajo_id ?? null,
+      etapa: e?.etapa ?? 'interrumpido', mensaje: e?.mensaje ?? '', causa: e?.etapa === 'fallo' ? e.informe?.causa ?? null : null,
+      avance: avance(e), version: e?.version ?? 0, trabajo_id: e?.trabajo_id ?? null,
       tiene_cuestionario: b.registro.modo === 'cuestionario', actualizado_en: e?.actualizado_en ?? null,
     };
   };
@@ -134,7 +135,9 @@ export async function crearApp(op: OpcionesApp = {}) {
     const id = evento(req), b = await leerBrief(id), e = await leerEstado(r, id);
     if (cola.ocupado(id)) throw new ErrorPanel(409, 'Este evento ya se está creando.');
     const cambios = e?.cambios;
-    const trabajo_id = await cola.encolar(id, cambios ? 'cambios' : e?.version ? 'cambios' : 'crear', b, cambios ? { cambios: cambios.texto, pagina: cambios.pagina } : {});
+    const tipo = cambios || e?.version ? 'cambios' : 'crear';
+    // Una creación que no terminó (sin saldo, tope, servidor reiniciado) sigue con lo que quedó escrito.
+    const trabajo_id = await cola.encolar(id, tipo, b, cambios ? { cambios: cambios.texto, pagina: cambios.pagina } : tipo === 'crear' ? { retomar: true } : {});
     return reply.code(202).send({ evento: id, trabajo_id });
   });
 
@@ -201,7 +204,7 @@ export async function crearApp(op: OpcionesApp = {}) {
     if (!id) for (const ev of await listarEventos(r)) if ((await leerEstado(r, ev))?.trabajo_id === tid) { id = ev; break; }
     const e = id ? await leerEstado(r, id) : null;
     if (!e || e.trabajo_id !== tid) throw new ErrorPanel(404, 'Ese trabajo no existe.');
-    return { trabajo_id: tid, evento: e.evento, tipo: e.tipo, etapa: e.etapa, mensaje: e.mensaje, terminado: TERMINADAS.includes(e.etapa), avance: avance(e), historial: e.historial, informe: e.etapa === 'listo' || e.etapa === 'fallo' ? e.informe ?? null : null };
+    return { trabajo_id: tid, evento: e.evento, tipo: e.tipo, etapa: e.etapa, mensaje: e.mensaje, causa: e.etapa === 'fallo' ? e.informe?.causa ?? null : null, terminado: TERMINADAS.includes(e.etapa), avance: avance(e), historial: e.historial, informe: e.etapa === 'listo' || e.etapa === 'fallo' ? e.informe ?? null : null };
   });
 
   /* ---------- Cuestionarios ---------- */

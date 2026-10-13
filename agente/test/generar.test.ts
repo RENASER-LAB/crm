@@ -3,7 +3,16 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { generar } from '../src/index.ts';
+import { prepararBrief } from '../src/brief.ts';
+import { simularDiseno } from '../src/simular.ts';
+import { tokensVacios } from '../src/costo.ts';
+import type { ResultadoDiseno } from '../src/disenar.ts';
 import { briefBase, raizTemporal } from './ayuda.ts';
+
+const corte = (extra: Partial<ResultadoDiseno>): ResultadoDiseno => ({
+  ok: false, mensaje: 'Sin saldo en Anthropic: la cuenta se quedó sin créditos.', causa: 'sin_saldo', escrituras: 0, turnos: 12, revisiones: 0,
+  tokens: tokensVacios(), costo_usd: 0, costo_sdk_usd: 0, skillCargada: true, denegaciones: [], resumen: '', ...extra,
+});
 
 describe('generar de punta a punta (simulado, sin modelo)', () => {
   it('valida, prepara medios, simula el diseño, revisa y exporta', async () => {
@@ -28,12 +37,42 @@ describe('generar de punta a punta (simulado, sin modelo)', () => {
     expect(fs.existsSync(path.join(raiz, 'trabajo/prueba-dos/referencias/referencias.json'))).toBe(true);
     expect(inf.zip).toMatch(/prueba-dos\.zip$/);
     expect(inf.costo_usd).toBe(0);
+    expect(fs.existsSync(path.join(raiz, 'trabajo/prueba-dos/hoja-fotos.jpg'))).toBe(true);
+    expect(fs.readFileSync(path.join(raiz, 'trabajo/prueba-dos/prompt.md'), 'utf8')).toContain('Hoja de contactos');
 
     // Pedido de cambios: guarda la versión 1 y sube a la 2.
     const inf2 = await generar(briefBase() as never, { simular: true, cambios: 'Más grande el botón', baseMedios: raiz });
     expect(inf2.version).toBe(2);
     expect(fs.existsSync(path.join(raiz, 'trabajo/prueba-dos/versiones/1/evento/evento.json'))).toBe(true);
   }, 300_000);
+
+  it('si el diseño se corta después de escribir, revisa lo hecho y lo entrega con un aviso', async () => {
+    raizTemporal();
+    const inf = await generar(briefBase() as never, {
+      disenador: async () => ({ ...simularDiseno(prepararBrief(briefBase(), { retomar: true })), ...corte({ causa: 'tope', escrituras: 3, mensaje: 'El diseño se quedó sin turnos antes de terminar.' }) }),
+    });
+    expect(inf.estado, inf.mensaje).toBe('listo');
+    expect(inf.causa).toBe('tope');
+    expect(inf.avisos[0]).toMatch(/se cortó antes de terminar \(se llegó al tope/);
+  }, 300_000);
+
+  it('sin saldo y sin nada escrito falla claro, y el reintento sigue desde lo que quedó', async () => {
+    const raiz = raizTemporal();
+    const landing = path.join(raiz, 'sitio/src/eventos/prueba-dos/landing/Landing.astro');
+    const inf = await generar(briefBase() as never, {
+      disenador: async () => { fs.mkdirSync(path.dirname(landing), { recursive: true }); fs.writeFileSync(landing, '<p>a medias</p>'); return corte({}); },
+    });
+    expect(inf.estado).toBe('fallo');
+    expect(inf.causa).toBe('sin_saldo');
+    expect(inf.mensaje).toMatch(/^Sin saldo en Anthropic/);
+    // Sin retomar, el evento a medias cuenta como existente.
+    expect((await generar(briefBase() as never, { disenador: async () => corte({}) })).mensaje).toMatch(/Ya existe/);
+    let prompt = '';
+    const re = await generar(briefBase() as never, { retomar: true, disenador: async p => { prompt = p; return corte({}); } });
+    expect(re.etapa_fallo).toBe('disenando');
+    expect(prompt).toContain('Intento anterior: sigue desde ahí');
+    expect(fs.readFileSync(landing, 'utf8')).toBe('<p>a medias</p>');
+  });
 
   it('devuelve un informe de fallo legible si el brief está mal', async () => {
     raizTemporal();

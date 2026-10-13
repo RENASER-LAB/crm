@@ -138,6 +138,35 @@ describe('marca', () => {
   });
 });
 
+describe('reintentar', () => {
+  it('sin saldo lo muestra como causa y el reintento sigue lo que quedó (retomar)', async () => {
+    const raiz = await repoTemporal();
+    const llamadas: any[] = [];
+    const generar = async (brief: any, op: any = {}) => {
+      llamadas.push(op);
+      const fallo = llamadas.length === 1;
+      return {
+        evento: brief.evento, version: 1, estado: fallo ? 'fallo' : 'listo', mensaje: fallo ? 'Sin saldo en Anthropic: la cuenta se quedó sin créditos.' : 'Listo',
+        ...(fallo ? { causa: 'sin_saldo', etapa_fallo: 'disenando' } : {}), controles: [], avisos: [], rondas: 0,
+        tokens: { entrada: 0, salida: 0, cache_lectura: 0, cache_escritura: 0 }, costo_usd: 0, capturas: [], salida: '', zip: '',
+      } as any;
+    };
+    const { app, cola } = await crearApp({ raiz, generar, exportar: async () => ({ ok: true, salida: '' }), claves: { anthropic: false, openai: null } });
+    const { evento, trabajo_id } = (await crearEvento(app)).json();
+    await cola.vaciar();
+    const t = (await app.inject(`/api/trabajos/${trabajo_id}`)).json();
+    expect(t).toMatchObject({ etapa: 'fallo', causa: 'sin_saldo' });
+    expect((await app.inject('/api/eventos')).json().eventos[0]).toMatchObject({ evento, causa: 'sin_saldo' });
+    const r = await app.inject({ method: 'POST', url: `/api/eventos/${evento}/reintentar` });
+    expect(r.statusCode).toBe(202);
+    await cola.vaciar();
+    expect(llamadas[0].retomar).toBeUndefined();
+    expect(llamadas[1].retomar).toBe(true);
+    expect((await app.inject('/api/eventos')).json().eventos[0]).toMatchObject({ etapa: 'listo', causa: null });
+    await app.close();
+  });
+});
+
 describe('reinicio', () => {
   it('deja como interrumpido lo que estaba a medias', async () => {
     const raiz = await repoTemporal();

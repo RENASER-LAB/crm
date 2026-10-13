@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decidir, type Registro } from '../src/permisos.ts';
+import { decidir, MAX_REVISIONES, type Registro } from '../src/permisos.ts';
 
 const ctx = { raiz: '/repo', sitio: '/repo/sitio', id: 'alquimia-nov' };
 const ok = (h: string, i: Record<string, unknown>) => decidir(h, i, ctx).behavior;
@@ -64,5 +64,19 @@ describe('permisos del agente', () => {
     decidir('Write', { file_path: 'src/kit/x' }, ctx, reg);
     expect(reg.revisiones).toBe(2);
     expect(reg.denegaciones).toHaveLength(1);
+  });
+  it('corta la revisión después del máximo y cuenta lo que escribe', () => {
+    const reg: Registro = { revisiones: 0, denegaciones: [] };
+    const revisar = () => decidir('Bash', { command: 'npm run revisar -- alquimia-nov' }, ctx, reg).behavior;
+    for (let i = 0; i < MAX_REVISIONES; i++) expect(revisar()).toBe('allow');
+    expect(revisar()).toBe('deny');
+    expect(reg.revisiones).toBe(MAX_REVISIONES);
+    expect(reg.denegaciones.at(-1)).toMatch(/el máximo/);
+    // Exportar sigue permitido.
+    expect(decidir('Bash', { command: 'npm run exportar -- alquimia-nov' }, ctx, reg).behavior).toBe('allow');
+    decidir('Write', { file_path: 'src/eventos/alquimia-nov/tema.css' }, ctx, reg);
+    decidir('Edit', { file_path: 'src/eventos/alquimia-nov/tema.css' }, ctx, reg);
+    decidir('Write', { file_path: 'src/kit/x' }, ctx, reg);
+    expect(reg.escrituras).toBe(2);
   });
 });

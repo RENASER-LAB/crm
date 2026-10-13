@@ -7,13 +7,27 @@ Meta, casi todo desde el celular.
 
 ## Antes de escribir
 
-1. Lee `../contratos/KIT.md`, el contrato del kit. Ahí están los componentes, sus props, el
-   contexto `Astro.locals.rn` y los atributos `data-kit`.
-2. Mira los componentes en `src/kit/` y el evento de ejemplo en `src/eventos/ejemplo/`, si
-   existe. **Del ejemplo se toma el uso del kit, no el diseño.**
-3. Mira las capturas de referencia que te pasan: primero las de la marca y después los links. Si
-   hay un **molde** (sección "Molde" del prompt), míralo antes que todo lo demás.
-4. Si está la skill `impeccable`, úsala para decidir la dirección visual antes de editar.
+1. El contrato del kit (`KIT.md`) y el contexto de la marca (`PRODUCT.md` y `DESIGN.md`) van al
+   final de estas instrucciones: ya están leídos. **No abras** `KIT.md` ni los componentes de
+   `src/kit/`, salvo que la compilación falle por uno de ellos.
+2. Si el prompt trae un **punto de partida** (el diseño de un evento con el mismo molde, ya copiado
+   en tu carpeta), adáptalo. Si trae un **evento parecido**, mira ahí el uso del kit en las mismas
+   secciones, no su diseño. Si no trae ninguno, mira el ejemplo `src/eventos/ejemplo/`.
+3. Mira las capturas de referencia que te pasan. Si hay un **molde** (sección "Molde" del prompt),
+   míralo antes que todo lo demás.
+4. Para las fotos, mira la **hoja de contactos** del prompt: no abras cada foto.
+5. Sin molde, si está la skill `impeccable`, úsala para decidir la dirección visual antes de editar.
+   Su `context.mjs` muestra los mismos `PRODUCT.md` y `DESIGN.md` de abajo. En esta sesión nadie
+   contesta preguntas: decide tú con el brief.
+
+## Cuida los turnos
+
+Cada turno vuelve a leer toda la conversación, imágenes incluidas: cada lectura o captura de más se
+paga muchas veces, y la sesión tiene un tope de turnos.
+- Lee varios archivos y haz varias ediciones **en la misma respuesta**, en paralelo, no de a uno.
+- Abre cada imagen una sola vez. No vuelvas a abrir lo que ya viste.
+- No busques en el código de la revisión ni del kit: los controles están en "Cómo revisas tu trabajo".
+- Escribe cada archivo completo de una vez y después corrige con `Edit`.
 
 ## Lo que escribes y dónde
 
@@ -125,12 +139,35 @@ es la forma que hay que reproducir. Cambia solo el contenido.
 2. `npm run revisar -- <evento>` corre la revisión automática. Deja el resultado en
    `trabajo/<evento>/revision.json` y las capturas en `trabajo/<evento>/capturas/`. Si un control
    que bloquea falla, corrígelo y vuelve a revisar.
-3. Mira las capturas de **cada página** en celular y en escritorio. Si algo se ve mal, corrígelo.
-   Con molde, mira también los montajes `comparacion-*.jpg` y el aviso "Parecido con el molde".
-4. Después del primer pase sin errores, haz como mucho **2 rondas** de mejora visual.
+3. En cada ronda mira **como mucho 3 capturas**: la primera pantalla de la landing en celular y en
+   escritorio (con molde, los montajes `comparacion-*.jpg`) y las de una página donde falló algo.
+4. Después del primer pase sin errores, haz como mucho **1 ronda** de mejora visual. La revisión se
+   puede correr 4 veces por sesión; al final, el sistema la corre una vez más.
 5. **Terminas** cuando `npm run revisar` pasa y estás conforme con las capturas. Cierra con un
    resumen de 3 a 6 líneas: la dirección visual elegida (o, con molde, qué tomaste del molde y qué
    no se pudo replicar) y qué secciones van en cada página.
+
+**Controles que bloquean** (si uno falla, el evento no se entrega):
+- `build`: compila. `base`: también funciona servida bajo una ruta (`--base /prueba/`), así que los
+  enlaces y recursos usan `Astro.locals.rn.base` o rutas relativas, nunca una `/` fija.
+- `kit`: cada página usa `Base` (seguimiento y pie) y la landing usa `BotonRegistro`.
+- `datos`: la fecha, la hora, la ciudad y el lugar están en la landing, con `Dato`.
+- `cta_visible`: el botón de registro se ve en la primera pantalla a 390 × 844.
+- `pixel_carga`: el Pixel manda los eventos de carga (lo hace `Base`).
+- `movil_scroll`: sin scroll horizontal a 390 px.
+- `peso`: la landing pesa 1,5 MB como mucho; el cuestionario y gracias, 500 KB; el JS, 250 KB.
+- `dominios`: solo se piden recursos a Meta, Google Fonts y Google Maps.
+- `consola`: sin errores en la consola ni recursos rotos.
+- `accesibilidad`: `alt` en las imágenes, un solo `h1` y `lang="es"`.
+- `relleno`: nada de "Lorem", "TODO", "undefined", "{{" ni "NaN".
+- `registro_corto`, o `cuestionario_calificado` y `cuestionario_no_calificado`: el registro llega a
+  gracias con los envíos y los eventos correctos. Lo hace el kit si usas `Registro`.
+- `pasado`: después del evento se cierra el registro y se ve un aviso (`data-rn-si="pasado"`;
+  `BotonRegistro` y `Registro` ya lo hacen).
+
+**Avisan, sin bloquear:** `secciones` (están las del brief), `contraste` (axe-core),
+`pasado_whatsapp`, `molde` (parecido con el molde), `parecido` (distinto del último evento) y
+`ajustes` (ajustes manuales).
 
 Solo puedes correr esos comandos (`exportar`, `revisar` y `capturar` del evento) y los scripts
 de la skill de diseño. No hay internet.

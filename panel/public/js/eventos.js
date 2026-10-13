@@ -4,6 +4,10 @@ import { esc, api, toast, fechaCorta, fechaLarga, ICO } from './util.js';
 import { ICO_DATOS } from './datos-evento.js';
 
 const EN_CURSO = ['en_cola', 'validando', 'medios', 'referencias', 'disenando', 'revisando', 'exportando'];
+/** Por qué se cortó el diseño (informe.causa), para decirlo claro. */
+const TITULO_CAUSA = { sin_saldo: 'Sin saldo en Anthropic.', clave: 'Problema con la cuenta de Anthropic.', saturado: 'Anthropic no respondió.', tope: 'Se llegó al tope del diseño.' };
+/** El mensaje sin repetir el título ("Sin saldo en Anthropic: …" → "…"). */
+const sinTitulo = d => { const t = TITULO_CAUSA[d.causa]?.slice(0, -1); return t && d.mensaje.startsWith(t) ? d.mensaje.slice(t.length).replace(/^[:.]\s*/, '').replace(/^./, c => c.toUpperCase()) : d.mensaje; };
 export const enCurso = e => EN_CURSO.includes(e.etapa);
 
 /* ---------- Mis eventos ---------- */
@@ -11,7 +15,7 @@ function estado(e) {
   if (enCurso(e)) return `<span class="estado e-dis"><i></i>${e.etapa === 'en_cola' ? 'Esperando su turno' : `Diseñando… ${e.avance}%`}</span>`;
   if (e.etapa === 'listo') return `<span class="estado e-listo"><i></i>Listo · versión ${e.version}</span>`;
   if (e.etapa === 'interrumpido') return '<span class="estado e-mal"><i></i>Se interrumpió</span>';
-  return '<span class="estado e-mal"><i></i>Algo falló</span>';
+  return `<span class="estado e-mal"><i></i>${e.causa === 'sin_saldo' ? 'Sin saldo en Anthropic' : 'Algo falló'}</span>`;
 }
 function menu(e) {
   if (S.confirmar) return `<div class="menu" role="menu"><p class="small" style="padding:8px 12px">¿Borrar "${esc(e.campana)}"? Se borran sus páginas y sus fotos. No se puede deshacer.</p>
@@ -57,7 +61,7 @@ export function vProgreso() {
   const fallo = d.etapa === 'fallo' || d.etapa === 'interrumpido';
   return `<div class="wrap"><p class="eyebrow">${d.tipo === 'cambios' ? 'Aplicando cambios' : 'Creando páginas'}</p><h1>${esc(t.campana ?? d.evento)}</h1>
     <div class="card"><ul class="etapas">${lista}</ul>${!fallo && d.mensaje ? `<p class="small muted">${esc(d.mensaje)}</p>` : ''}</div>
-    ${fallo ? `<div class="errores" role="alert"><p><strong>${d.etapa === 'interrumpido' ? 'Se interrumpió.' : 'Algo falló.'}</strong> ${esc(d.mensaje)}</p></div>
+    ${fallo ? `<div class="errores" role="alert"><p><strong>${d.etapa === 'interrumpido' ? 'Se interrumpió.' : TITULO_CAUSA[d.causa] ?? 'Algo falló.'}</strong> ${esc(sinTitulo(d))}</p></div>
       <div class="row"><button class="btn btn-primary" data-a="reintentar" data-id="${esc(d.evento)}">Intentar de nuevo</button><button class="btn" data-a="inicio">Ir a Mis eventos</button></div>`
     : `<p class="muted small">Puedes cerrar esta pantalla: el evento sigue creándose y lo encuentras en Mis eventos.</p><button class="btn" data-a="inicio">Ir a Mis eventos</button>`}</div>`;
 }
