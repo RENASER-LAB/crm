@@ -1,6 +1,6 @@
 import asyncio
 
-from renaser_conversacion.dominio import captacion
+from renaser_conversacion.dominio import captacion, menu
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.infraestructura.medios import propuesta_por_medios
 from renaser_conversacion.workers.cola import Cola
@@ -24,6 +24,10 @@ class Turnos:
             # Quien llega desde una publicación en redes: saludo, nombre, ciudad y grupo.
             propuesta = captacion.atender(turno, self.cola.almacen.settings.grupo_whatsapp_url)
             modelo = captacion.MODELO if propuesta else modelo
+        if not propuesta:
+            # Un saludo o una respuesta al menú: opciones y seguimiento, no «te escribe el equipo».
+            propuesta = menu.atender(turno, con_inscripcion=self.herramientas is not None)
+            modelo = menu.MODELO if propuesta else modelo
         if not propuesta and self.herramientas:
             propuesta, modelo = await self.herramientas.atender_turno(turno), "determinista-comercial-v1"
         if not propuesta:

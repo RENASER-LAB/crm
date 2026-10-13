@@ -566,7 +566,12 @@ class HerramientasNegocio:
         mensaje = turno["entradas"][-1]
         boton = opcion_elegida(mensaje["contenido"])
         partes = boton.split(":")
-        ofrecer = partes[0] == "evento" or (not boton and self._quiere_inscribirse(turno))
+        # «Inscribirme» del menú (dominio/menu) llega como intención ya resuelta, con o sin botón.
+        ofrecer = (
+            partes[0] == "evento"
+            or turno.get("intencion") == "inscribir"
+            or (not boton and self._quiere_inscribirse(turno))
+        )
         if not ofrecer and partes[0] not in {"inscribir", "confirmar", "cancelar", "dias", "qr"}:
             return None
         if turno["cuenta_id"] not in self.crm.cuentas:
