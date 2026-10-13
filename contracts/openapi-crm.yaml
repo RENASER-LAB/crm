@@ -999,7 +999,7 @@ paths:
                 required: [urlAutorizacion]
                 properties:
                   urlAutorizacion: { type: string, description: 'https://www.tiktok.com/v2/auth/authorize/?… (en fake, /api/redes/tiktok/callback?…)' }
-        '400': { description: Falta staffUsuario, está vacío o pasa de 120 caracteres }
+        '400': { description: 'Falta staffUsuario, está vacío o pasa de 120 caracteres' }
         '502': { description: TikTok no respondió (TIKTOK_NO_DISPONIBLE), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
         '503': { description: Sin la app configurada o modo apagado (SIN_APP), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
     delete:
@@ -1011,7 +1011,7 @@ paths:
         - { name: staffUsuario, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
       responses:
         '204': { description: Desconectada }
-        '400': { description: Falta staffUsuario, está vacío o pasa de 120 caracteres }
+        '400': { description: 'Falta staffUsuario, está vacío o pasa de 120 caracteres' }
   /api/admin/redes/tiktok/resumen:
     get:
       summary: Resumen de la cuenta conectada en un periodo (FR-008, FR-010, FR-015)
@@ -1025,9 +1025,9 @@ paths:
         - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
       responses:
         '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenTiktok' } } } }
-        '400': { description: dias fuera de 7, 14 o 30 }
-        '409': { description: Sin conexión (SIN_CONEXION) o hay que reconectar (RECONECTAR), y no hay ninguna foto, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
-        '502': { description: TikTok no respondió y no hay foto (TIKTOK_NO_DISPONIBLE, LIMITE_DE_LLAMADAS), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '400': { description: 'dias fuera de 7, 14 o 30' }
+        '409': { description: 'Sin conexión (SIN_CONEXION) o hay que reconectar (RECONECTAR), y no hay ninguna foto', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '502': { description: 'TikTok no respondió y no hay foto (TIKTOK_NO_DISPONIBLE, LIMITE_DE_LLAMADAS)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
         '503': { description: Sin la app configurada (SIN_APP), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
   /api/admin/redes/tiktok/videos:
     get:
@@ -1040,9 +1040,9 @@ paths:
         - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
       responses:
         '200': { description: Vídeos, content: { application/json: { schema: { $ref: '#/components/schemas/VideosTiktok' } } } }
-        '400': { description: dias fuera de 7, 14 o 30 }
-        '409': { description: SIN_CONEXION o RECONECTAR, sin ninguna foto, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
-        '502': { description: TIKTOK_NO_DISPONIBLE o LIMITE_DE_LLAMADAS, sin foto, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '400': { description: 'dias fuera de 7, 14 o 30' }
+        '409': { description: 'SIN_CONEXION o RECONECTAR, sin ninguna foto', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '502': { description: 'TIKTOK_NO_DISPONIBLE o LIMITE_DE_LLAMADAS, sin foto', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
         '503': { description: SIN_APP, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
   /api/redes/tiktok/callback:
     get:
@@ -1056,7 +1056,7 @@ paths:
       parameters:
         - { name: code, in: query, required: false, schema: { type: string }, description: El código de autorización. Nunca se registra }
         - { name: state, in: query, required: false, schema: { type: string } }
-        - { name: scopes, in: query, required: false, schema: { type: string }, description: Los permisos concedidos, separados por comas }
+        - { name: scopes, in: query, required: false, schema: { type: string }, description: 'Los permisos concedidos, separados por comas' }
         - { name: error, in: query, required: false, schema: { type: string }, description: access_denied si la persona canceló }
         - { name: error_description, in: query, required: false, schema: { type: string }, description: Se ignora; no se registra }
       responses:
@@ -2551,11 +2551,11 @@ components:
           enum: [LISTA, FALTA]
           description: FALTA con modo apagado, o en modo tiktok si falta la clave de cliente, el secreto, una dirección de vuelta válida o la clave de cifrado
         conexion: { type: string, enum: [SIN_CONECTAR, ACTIVA, RECONECTAR] }
-        motivo: { type: string, description: Por qué hay que reconectar, para la persona. Solo con RECONECTAR }
+        motivo: { type: string, description: 'Por qué hay que reconectar, para la persona. Solo con RECONECTAR' }
         cuenta: { $ref: '#/components/schemas/CuentaTiktok' }
         conectadaPor: { type: string, description: 'El staffUsuario de quien conectó (sin el prefijo consola:)' }
         conectadaEn: { type: string, format: date-time }
-        permisos: { type: array, items: { type: string }, description: Los concedidos, por su nombre (nunca un permiso de acceso) }
+        permisos: { type: array, items: { type: string }, description: 'Los concedidos, por su nombre (nunca un permiso de acceso)' }
         faltanPermisos: { type: array, items: { type: string } }
         renovacionVenceEn: { type: string, format: date-time, description: Solo si al permiso de renovación le quedan menos de 30 días }
         ultimaFoto: { type: string, format: date, description: El día de la última foto de la cuenta }
@@ -2563,7 +2563,7 @@ components:
       type: object
       required: [usuario]
       properties:
-        usuario: { type: string, description: username, sin @ }
+        usuario: { type: string, description: 'username, sin @' }
         nombre: { type: string, description: display_name }
         foto: { type: string, description: 'avatar_url; solo en vivo, porque caduca. Si no carga, iniciales' }
         seguidores: { type: integer, format: int64, description: 'En el estado, los de la última foto' }
@@ -2603,13 +2603,13 @@ components:
           properties:
             desdeFecha: { type: string, format: date, description: La primera foto del periodo }
             cifras: { $ref: '#/components/schemas/CifrasTiktok' }
-        datosDesde: { type: string, format: date, description: La primera foto que existe, para decir desde cuándo hay evolución }
+        datosDesde: { type: string, format: date, description: 'La primera foto que existe, para decir desde cuándo hay evolución' }
         serieSeguidores: { type: array, items: { $ref: '#/components/schemas/PuntoSerieTiktok' }, description: Solo días con foto; los demás no vienen }
         noDisponibles:
           type: array
           items: { type: string, enum: [ALCANCE, TIEMPO_DE_VISIONADO, FUENTES_DE_TRAFICO, AUDIENCIA] }
           description: Lo que TikTok no da para esta cuenta (FR-015)
-        generadoEn: { type: string, format: date-time, description: Cuándo se leyó de TikTok o, en la copia, cuándo se tomó la foto }
+        generadoEn: { type: string, format: date-time, description: 'Cuándo se leyó de TikTok o, en la copia, cuándo se tomó la foto' }
         copia: { type: boolean }
         copiaMotivo: { type: string }
     VideoTiktok:
@@ -2642,7 +2642,7 @@ components:
       properties:
         title: { type: string }
         status: { type: integer }
-        detail: { type: string, description: Para la persona. Nunca un secreto, un permiso ni el texto de error de TikTok }
+        detail: { type: string, description: 'Para la persona. Nunca un secreto, un permiso ni el texto de error de TikTok' }
         codigo:
           type: string
           enum: [SIN_APP, SIN_CONEXION, RECONECTAR, TIKTOK_NO_DISPONIBLE, LIMITE_DE_LLAMADAS]

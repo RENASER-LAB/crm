@@ -186,11 +186,11 @@ def _nombre_captado(turno: dict) -> str:
 def _cierre(nombre: str, datos: list[DatoCaptado], enlace_grupo: str) -> Propuesta:
     nombre = f", {nombre}" if nombre else ""
     if not enlace_grupo:
-        # Sin enlace configurado no se inventa uno: el equipo lo manda a mano.
+        # Sin enlace configurado no se inventa uno: el equipo lo manda a mano. La conversación sigue
+        # con el bot (no pasa a una persona): si la persona escribe algo más, se le responde.
         return Propuesta(
             respuesta=SIN_GRUPO.format(nombre=nombre),
             datos=datos,
-            derivar=True,
             motivo="captacion_sin_enlace_grupo",
         )
     return Propuesta(
