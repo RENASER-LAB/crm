@@ -23,6 +23,11 @@ Las capturas (las de `takeScreenshot` y las de cada fallo) quedan en `capturas/<
 | 07-flyer | campaña con fecha y sede → flyer en la pantalla tipo Canva, apilada a 1024 × 625: sin versiones, «Escribir a mano» en la pestaña Texto; «Generar 4 nuevas con IA» avisa de las cuatro llamadas y «Generar las cuatro» las crea con el redactor falso (las cuatro en la tira, cada una con su diseño, y la v1 en uso); el desplegable «Formato» está arriba (no se cambia: Maestro web no elige opciones de un `<select>`); «Descargar» el vertical de la editorial, la dorada y la del retrato, abiertas desde la tira (con sus flechas, porque la v2 no cabe entera), sin aviso de error ni de tipografía; la v4 dice «No está en uso» con «Poner en uso»; la pestaña Foto con la zona de subida y el fondo con IA apagado (specs/003, T046 y T062; specs/005, T011) |
 | 08-flyer-chat | campaña con fecha y sede → flyer: «Generar 4 nuevas con IA», y en la pestaña Chat («¿Qué quieres cambiar de la v1?») pedir un cambio con el corrector falso (nace la v5, el lienzo la abre y reemplaza a la v1 en uso), pedir una fecha y ver el «no se puede» sin versión nueva, y volver a entrar con «‹», abrir otra vez la pestaña Chat y ver la conversación guardada con «Abrir v5» (specs/003, T067; pestaña Chat de specs/005, T011) |
 | 09-flyer-editor | campaña con fecha y sede → flyer: «Generar 4 nuevas con IA», elegir el titular tocando el flyer en un punto (la capa de edición es un `<svg>`), escribir «Desde la izquierda (px)» fuera del lienzo en la barra del bloque y ver el aviso, «Guardado» sin versión nueva, volver a entrar y ver el titular en su sitio con su aviso, y «Descargar» con el recordatorio «Sale tal como se ve» (specs/005, T030; en vertical, porque Maestro web no elige opciones de un `<select>`) |
+| 10-redes-ficha | Redes sociales con los lectores falsos: en Contenido, «Más alcance» y «Más recientes» cambian el orden (y «Más espectadores» en la página), la fila de un reel abre su ficha, otra fila la cambia y «Cerrar» la quita; el selector pasa a «Página de prueba uno», la fila de su video abre la ficha de Facebook y la pestaña Resumen enseña las tarjetas y las gráficas de la página (specs/008, T049) |
+
+`10-redes-ficha` (el número se le puso al fusionar la 008 con `main`, el 13/10) necesita el Spring con los lectores de Redes sociales
+falsos: el perfil `dev` ya los fija (`renaser.redes.modo: fake`, como `RENASER_REDES_MODO=fake`).
+Un solo flujo: `~/.maestro/bin/maestro test --headless --test-output-dir capturas 10-redes-ficha.yaml`.
 
 ## Datos
 
@@ -68,4 +73,13 @@ Todas las rutas piden la clave (`/login`). En el perfil dev el Spring no comprue
   `FotoFlyerIT` y `FondoFlyerIT`.
 - No elige opciones de un `<select>` nativo: el formato del flyer (07 y 09) se queda en vertical, y
   el cambio de formato lo prueban los specs de Vitest.
+- La ventana es de 1024 × 625: por debajo de 1366 px la ficha de Redes sociales va fija a la derecha,
+  y `scrollUntilVisible` solo desplaza la página, no un panel con su propio desplazamiento. De la
+  ficha solo se comprueba la cabecera.
+- No lee dentro de un `<svg>` (`maestro-web.js` lo descarta): de las gráficas se comprueban los títulos.
+- Las `<option>` dentro de un `<optgroup>` no se pueden tocar: `maestro-web.js` solo las enseña si su
+  padre tiene el foco, y su padre es el `<optgroup>`, no el `<select>`. En el selector agrupado de Redes
+  sociales `10-redes-ficha` toca el `<select>`, escribe el nombre de la opción (la búsqueda por teclado
+  del navegador) y pulsa Enter. Comprobado el 13/10: funciona.
+- Escape no se puede pulsar: los paneles que se cierran con Escape se cierran con su botón.
 - 06-navegacion-movil no se escribió: `maestro test --screen-size` existe pero no se llegó a probar (el backend se paró antes).

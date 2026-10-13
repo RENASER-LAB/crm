@@ -40,16 +40,48 @@ public abstract sealed class FalloMeta extends RuntimeException
         }
     }
 
-    /** Meta no respondió, limitó el uso tras los reintentos o devolvió otro error. */
+    /**
+     * Meta no respondió, limitó el uso tras los reintentos o devolvió otro error. Si fue un error de
+     * Meta, lleva su código y su subcódigo (specs/008, research R3), para que cada lector distinga los
+     * que tienen su propio motivo, como el «Fatal» 2207086 de las vistas en Facebook (R6).
+     */
     public static final class NoDisponible extends FalloMeta {
 
+        private final Integer codigoMeta;
+        private final Integer subcodigoMeta;
+
         public NoDisponible(String mensaje) {
+            this(mensaje, null, null);
+        }
+
+        /**
+         * @param codigoMeta    el {@code error.code} de Meta; nulo si no hubo respuesta de Meta
+         * @param subcodigoMeta el {@code error.error_subcode}; nulo si Meta no lo dio
+         */
+        public NoDisponible(String mensaje, Integer codigoMeta, Integer subcodigoMeta) {
             super(mensaje);
+            this.codigoMeta = codigoMeta;
+            this.subcodigoMeta = subcodigoMeta;
         }
 
         @Override
         public String codigo() {
             return "META_NO_DISPONIBLE";
+        }
+
+        /** El {@code error.code} de Meta, o nulo si el fallo fue de red o de formato. */
+        public Integer codigoMeta() {
+            return codigoMeta;
+        }
+
+        /** El {@code error.error_subcode} de Meta, o nulo. */
+        public Integer subcodigoMeta() {
+            return subcodigoMeta;
+        }
+
+        /** Si Meta respondió con este código y este subcódigo. */
+        public boolean es(int codigo, int subcodigo) {
+            return codigoMeta != null && codigoMeta == codigo && subcodigoMeta != null && subcodigoMeta == subcodigo;
         }
     }
 }

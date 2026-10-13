@@ -1,6 +1,8 @@
 # Suite e2e de la consola (Maestro web, beta). Ver README.md.
 flows:
   - "0*.yaml"
+  # specs/008 (T049): numerado al fusionar con main el 13/10.
+  - "10-redes-ficha.yaml"
 executionOrder:
   continueOnFailure: true
   flowsOrder:
@@ -13,3 +15,4 @@ executionOrder:
     - 07-flyer
     - 08-flyer-chat
     - 09-flyer-editor
+    - 10-redes-ficha

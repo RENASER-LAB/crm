@@ -44,6 +44,22 @@ public interface LectorInstagram {
     /** Conversaciones por mensaje directo con actividad desde {@code desde}. No lanza: si falla, lo dice. */
     Conversaciones conversaciones(String paginaId, Instant desde);
 
+    /**
+     * La ficha de una publicación (specs/008, historia 1; research R6 y R7): el objeto, para la vista
+     * previa, y sus cifras por grupos. Lo que Meta no da para ese tipo, o no dio, lleva su motivo, nunca un
+     * 0 (FR-005). Un grupo que falla deja sus cifras con {@code FALLO_META} y no tumba la ficha.
+     *
+     * <p>No rellena {@code usuario}: lo pone el servicio con la cuenta de la lista.
+     *
+     * @throws PublicacionNoExiste                                     si Meta dice que ya no existe o que la
+     *                                                                 clave ya no puede leerla (100/33)
+     * @throws com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException si la publicación es de otra
+     *                                                                 cuenta ({@code owner} distinto)
+     * @throws FalloMeta                                               si falla la lectura del objeto, o la
+     *                                                                 clave no sirve
+     */
+    FichaPublicacion.FichaInstagram ficha(String igId, String mediaId);
+
     // ------------------------------------------------------------------ tipos
 
     record CuentaInstagram(String igId, String paginaId, String paginaNombre, String usuario, Long seguidores) {
@@ -51,11 +67,20 @@ public interface LectorInstagram {
 
     enum Clave { FALTA, VALIDA, TEMPORAL, INVALIDA }
 
-    /** @param venceEn solo si es {@link Clave#TEMPORAL} */
-    record EstadoClave(Clave clave, Instant venceEn) {
+    /**
+     * @param venceEn  solo si es {@link Clave#TEMPORAL}
+     * @param permisos los nombres de los permisos de la clave, de {@code data.scopes} de {@code debug_token}
+     *                 (specs/008, research R5). Nulo si no se sabe: falta la clave, no vale o Meta no los dio.
+     *                 Nunca la clave
+     */
+    record EstadoClave(Clave clave, Instant venceEn, List<String> permisos) {
+
+        public EstadoClave {
+            permisos = permisos == null ? null : List.copyOf(permisos);
+        }
 
         public static EstadoClave falta() {
-            return new EstadoClave(Clave.FALTA, null);
+            return new EstadoClave(Clave.FALTA, null, null);
         }
     }
 

@@ -8,7 +8,7 @@
 #
 # `sombra` construye la imagen del bot con la bandeja y los archivos de deploy dentro (/paquete), la
 # sube a ECR (repositorio renaser-conversation, se crea si falta) y la instancia la baja por SSM: no
-# hace falta S3 ni copiar archivos a mano. Requisito: el CRM desplegado ya trae la integración (V31).
+# hace falta S3 ni copiar archivos a mano. Requisito: el CRM desplegado ya trae la integración (V32).
 set -euo pipefail
 ACCION="${1:?uso: $0 sombra|nuevo|retorno|estado}"
 PERFIL="${PERFIL:-prod}"

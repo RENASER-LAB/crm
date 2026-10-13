@@ -59,7 +59,7 @@ public class EnvioProgramadoEntity {
     @Column(name = "send_at", nullable = false)
     private Instant sendAt;
 
-    /** Hora planificada: diferir no la cambia; mover el día sí (V29). */
+    /** Hora planificada: diferir no la cambia; mover el día sí (V30). */
     @Column(name = "momento_logico")
     private Instant momentoLogico;
 

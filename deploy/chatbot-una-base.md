@@ -19,7 +19,7 @@ arranca lo de siempre, y el despliegue automático solo cambia la imagen del CRM
 
 ## Requisitos
 
-1. El CRM desplegado trae la integración (Flyway en **V31**): se fusiona la rama del chatbot a `main`
+1. El CRM desplegado trae la integración (Flyway en **V32**): se fusiona la rama del chatbot a `main`
    y el CI lo despliega. `chatbot.remoto.sh` lo comprueba y se detiene si no.
 2. **Puerto 8443** abierto en el grupo de seguridad de la instancia (solo para la bandeja).
 3. En el `.env` de la instancia ya existen `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN`,
@@ -83,7 +83,7 @@ La contraseña se pide por teclado (`docker compose exec` con terminal). `<cuent
 
 ## Prueba local (2026-10-13)
 
-Simulada una instancia con el compose y el Caddyfile de `main`, el CRM ya en V31 y canal falso:
+Simulada una instancia con el compose y el Caddyfile de `main`, el CRM ya en V32 y canal falso:
 `sombra` (salud 200 en CRM, bot y bandeja; el menú de Java reflejado como `RECHAZADO modo_sombra`),
 `nuevo` por **la misma URL del webhook** («qué eventos hay» respondido por DeepSeek con el evento del
 CRM; captación completa con Rosa Pérez como interesado REDES y etiquetas instagram y cusco; el CRM sin

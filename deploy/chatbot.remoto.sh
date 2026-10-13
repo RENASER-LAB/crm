@@ -57,7 +57,7 @@ respaldar() {
 
 sombra() {
   local v; v=$(version_crm)
-  if [ "$v" -lt 31 ]; then
+  if [ "$v" -lt 32 ]; then
     echo "!! La base del CRM está en V$v: el CRM desplegado aún no trae la integración con el bot."
     echo "   Fusiona el PR del chatbot a main, espera a que el despliegue termine y repite."
     exit 1
