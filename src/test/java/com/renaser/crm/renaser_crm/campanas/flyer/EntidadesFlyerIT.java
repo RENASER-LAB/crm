@@ -9,6 +9,8 @@ import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIa;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIaRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
@@ -27,8 +29,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 /**
- * Las entidades del flyer (specs/003, T008–T011) contra la V26 real, en H2: se guardan y se leen
- * con sus reglas, y el contenido de una versión no se puede sobrescribir.
+ * Las entidades del flyer (specs/003, T008–T011 y T055) contra V21 y V22 reales, en H2: se guardan
+ * y se leen con sus reglas, y el contenido de una versión no se puede sobrescribir.
  */
 class EntidadesFlyerIT extends PruebaDeIntegracion {
 
@@ -43,6 +45,9 @@ class EntidadesFlyerIT extends PruebaDeIntegracion {
 
     @Autowired
     private UsoIaRepository usos;
+
+    @Autowired
+    private MensajeFlyerRepository mensajes;
 
     private UUID campana;
     private Instant ahora;
@@ -163,5 +168,55 @@ class EntidadesFlyerIT extends PruebaDeIntegracion {
         assertThat(usos.costoConocido(campana)).isEqualByComparingTo("0.005200");
         assertThat(usos.countByCampanaIdAndCostoIsNull(campana)).isEqualTo(1);
         assertThat(usos.countByCampanaId(campana)).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("V22: la versión guarda su diseño y si salió del chat; el flyer, el rol, los cupos y la modalidad")
+    void disenoYDetalles() {
+        VersionFlyer dorada = versiones.save(VersionFlyer.deIa(Uuid7.nuevo(reloj), campana, versiones.siguienteNumero(campana),
+                VersionFlyer.Angulo.RECUPERA, VersionFlyer.Diseno.DORADO, "{}", null, false, null, UUID.randomUUID(), ahora));
+        VersionFlyer delChat = versiones.save(VersionFlyer.delChat(Uuid7.nuevo(reloj), campana,
+                versiones.siguienteNumero(campana), VersionFlyer.Angulo.RECUPERA, VersionFlyer.Diseno.DORADO, "{}",
+                null, null, UUID.randomUUID(), ahora));
+
+        VersionFlyer leida = versiones.findById(delChat.getId()).orElseThrow();
+        assertThat(leida.getDiseno()).isEqualTo(VersionFlyer.Diseno.DORADO);
+        assertThat(leida.isDesdeChat()).isTrue();
+        assertThat(leida.getVersionBaseId()).isNull();
+        assertThat(versiones.findById(dorada.getId()).orElseThrow().isDesdeChat()).isFalse();
+        // Las de siempre, sin diseño explícito, quedan editoriales.
+        assertThat(nuevaVersion("{}").getDiseno()).isEqualTo(VersionFlyer.Diseno.EDITORIAL);
+
+        Flyer flyer = new Flyer(campana, ahora);
+        flyer.cambiarDetalles("Arquitecta de empresarios y creadores", 30, Flyer.Modalidad.PRESENCIAL, ahora);
+        flyers.save(flyer);
+        Flyer leido = flyers.findById(campana).orElseThrow();
+        assertThat(leido.getRolPonente()).isEqualTo("Arquitecta de empresarios y creadores");
+        assertThat(leido.getCupos()).isEqualTo(30);
+        assertThat(leido.getModalidad()).isEqualTo(Flyer.Modalidad.PRESENCIAL);
+    }
+
+    @Test
+    @DisplayName("V22: la conversación pone cada respuesta tras su pregunta aunque tengan la misma hora; la petición encuentra el mensaje")
+    void conversacion() {
+        VersionFlyer base = nuevaVersion("{}");
+        VersionFlyer nueva = nuevaVersion("{\"titular\":\"corto\"}");
+        UUID peticion = UUID.randomUUID();
+        MensajeFlyer pregunta = mensajes.save(MensajeFlyer.dePersona(Uuid7.nuevo(reloj), campana,
+                "Haz el titular más corto", base.getId(), peticion, "consola", ahora));
+        MensajeFlyer respuesta = mensajes.save(MensajeFlyer.delAgente(Uuid7.nuevo(reloj), pregunta,
+                MensajeFlyer.Tipo.CAMBIO, "Listo: lo acorté.", nueva.getId(), ahora));
+        MensajeFlyer otra = mensajes.save(MensajeFlyer.dePersona(Uuid7.nuevo(reloj), campana,
+                "¿Qué te parece?", nueva.getId(), UUID.randomUUID(), "consola", ahora.plusSeconds(30)));
+
+        // La pregunta y su respuesta tienen la misma hora: el orden sale de en_respuesta_a.
+        assertThat(mensajes.conversacion(campana)).extracting(MensajeFlyer::getId)
+                .containsExactly(pregunta.getId(), respuesta.getId(), otra.getId());
+        assertThat(mensajes.findByCampanaIdAndIdPeticion(campana, peticion)).map(MensajeFlyer::getId)
+                .contains(pregunta.getId());
+        assertThat(mensajes.findByEnRespuestaA(pregunta.getId())).map(MensajeFlyer::getVersionCreadaId)
+                .contains(nueva.getId());
+        assertThat(mensajes.findByEnRespuestaA(otra.getId())).isEmpty();
+        assertThat(mensajes.findById(respuesta.getId()).orElseThrow().getTipo()).isEqualTo(MensajeFlyer.Tipo.CAMBIO);
     }
 }

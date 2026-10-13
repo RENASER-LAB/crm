@@ -11,6 +11,7 @@ import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIa;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIaRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.VersionFlyer;
@@ -43,8 +44,13 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 public class ConsultaFlyer {
 
+    /**
+     * @param programa el nombre del evento en el CRM, que pintan el dorado y el claro (R14)
+     * @param rolPonente, cupos, modalidad los datos del dorado (FR-039, T057)
+     */
     public record FlyerVista(UUID campanaId, boolean archivada, boolean campanaPasada, Marca marca,
-                             String nombrePonente, List<Fila> datos, List<DiaDeLaCampana> diasDeLaCampana,
+                             String nombrePonente, String programa, String rolPonente, Integer cupos,
+                             Flyer.Modalidad modalidad, List<Fila> datos, List<DiaDeLaCampana> diasDeLaCampana,
                              List<UUID> diasAnunciados, boolean diasNoCaben, List<Falta> faltan,
                              VersionVista versionEnUso, List<VersionResumen> versiones, Foto foto, Fondo fondo,
                              boolean fondosDisponibles, boolean datosCambiados, Costo costo) {
@@ -61,6 +67,7 @@ public class ConsultaFlyer {
     }
 
     public record VersionVista(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
+                               VersionFlyer.Diseno diseno, boolean desdeChat,
                                UUID versionBaseId, JsonNode contenido, String fotoIdeal, boolean sinCaso,
                                Integer titularSobra, VersionFlyer.Veredicto veredicto, String motivoValoracion,
                                List<HallazgoVista> hallazgos, boolean bloqueada, BigDecimal costo, Instant creadoEn) {
@@ -73,7 +80,7 @@ public class ConsultaFlyer {
 
     /** Una fila del historial (T039): sin el contenido entero, pero con lo que se valora y lo que costó. */
     public record VersionResumen(UUID id, int numero, VersionFlyer.Angulo angulo, VersionFlyer.Origen origen,
-                                 String titular, String titularAcento, VersionFlyer.Veredicto veredicto,
+                                 VersionFlyer.Diseno diseno, boolean desdeChat, String titular, String titularAcento, VersionFlyer.Veredicto veredicto,
                                  String motivoValoracion, boolean bloqueada, boolean enUso, BigDecimal costo,
                                  Instant creadoEn) {
     }
@@ -143,6 +150,10 @@ public class ConsultaFlyer {
                 d.campanaPasada(),
                 new Marca(marca.nombre(), marca.firma()),
                 flyer == null ? null : flyer.getNombrePonente(),
+                d.programa(),
+                flyer == null ? null : flyer.getRolPonente(),
+                flyer == null ? null : flyer.getCupos(),
+                flyer == null ? null : flyer.getModalidad(),
                 d.filas(),
                 d.diasCampana().stream().map(dia -> dia(dia, d.zona(), reloj.instant())).toList(),
                 anunciados,
@@ -156,9 +167,32 @@ public class ConsultaFlyer {
                 flyer != null && flyer.tieneFondo() ? new Fondo(flyer.getFondoEscena()) : null,
                 // Apagado o sin clave, la pantalla lo dice (FR-022, T043).
                 fondos.disponible(),
+                // Todo lo que pinta la imagen fuera del texto: datos, programa y detalles del flyer (R16).
                 flyer != null && flyer.getUltimaDescargaHuella() != null
-                        && !flyer.getUltimaDescargaHuella().equals(d.huella()),
+                        && !flyer.getUltimaDescargaHuella().equals(DatosDelFlyer.huellaDeLaImagen(d, flyer)),
                 new Costo(usos.costoConocido(campanaId), UsoIa.MONEDA, usos.countByCampanaIdAndCostoIsNull(campanaId)));
+    }
+
+    /**
+     * Un mensaje del chat (contrato {@code MensajeFlyer}, T065), con el número de la versión que se
+     * veía y, si hubo cambio, el de la que creó.
+     */
+    public record MensajeVista(UUID id, MensajeFlyer.Autor autor, String texto, MensajeFlyer.Tipo tipo,
+                               UUID versionBaseId, Integer versionBaseNumero, UUID versionCreadaId,
+                               Integer versionCreadaNumero, String actor, Instant creadoEn) {
+    }
+
+    /** Los mensajes, en el orden dado, con los números de sus versiones. */
+    @Transactional(readOnly = true)
+    public List<MensajeVista> mensajes(UUID campanaId, List<MensajeFlyer> lista) {
+        Map<UUID, Integer> numeros = versiones.findByCampanaIdOrderByNumeroDesc(campanaId).stream()
+                .collect(Collectors.toMap(VersionFlyer::getId, VersionFlyer::getNumero));
+        return lista.stream()
+                .map(m -> new MensajeVista(m.getId(), m.getAutor(), m.getTexto(), m.getTipo(), m.getVersionBaseId(),
+                        numeros.get(m.getVersionBaseId()), m.getVersionCreadaId(),
+                        m.getVersionCreadaId() == null ? null : numeros.get(m.getVersionCreadaId()), m.getActor(),
+                        m.getCreadoEn()))
+                .toList();
     }
 
     /** Una versión entera, con sus hallazgos (los bloqueantes primero) y lo que costó. */
@@ -174,7 +208,8 @@ public class ConsultaFlyer {
                 .sorted(Comparator.comparing(HallazgoFlyer::getSeveridad).reversed()
                         .thenComparing(HallazgoFlyer::getTipo))
                 .toList();
-        return new VersionVista(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(), v.getVersionBaseId(),
+        return new VersionVista(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(), v.getDiseno(),
+                v.isDesdeChat(), v.getVersionBaseId(),
                 contenido(v), v.getFotoIdeal(), v.isSinCaso(), v.getTitularSobra(), v.getVeredicto(),
                 v.getMotivoValoracion(), ordenados.stream().map(ConsultaFlyer::hallazgo).toList(),
                 ordenados.stream().anyMatch(HallazgoFlyer::bloquea), usos.costoDeVersion(v.getId()), v.getCreadoEn());
@@ -182,8 +217,8 @@ public class ConsultaFlyer {
 
     private VersionResumen resumen(VersionFlyer v, List<HallazgoFlyer> suyos, boolean enUso, BigDecimal costo) {
         JsonNode c = contenido(v);
-        return new VersionResumen(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(),
-                c.path("titular").asString(""), c.path("titularAcento").asString(""), v.getVeredicto(),
+        return new VersionResumen(v.getId(), v.getNumero(), v.getAngulo(), v.getOrigen(), v.getDiseno(),
+                v.isDesdeChat(), c.path("titular").asString(""), c.path("titularAcento").asString(""), v.getVeredicto(),
                 v.getMotivoValoracion(), suyos.stream().anyMatch(HallazgoFlyer::bloquea), enUso, costo,
                 v.getCreadoEn());
     }

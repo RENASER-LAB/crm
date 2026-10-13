@@ -51,15 +51,27 @@ describe('FlyerService', () => {
     await responder(flyer.version(C, V), 'GET', `${BASE}/versiones/${V}`, { id: V });
   });
 
-  it('generar lleva un idPeticion nuevo en cada clic, y el mismo si se reintenta', async () => {
-    const uno = await responder(flyer.generar(C, 'ESPEJO'), 'POST', `${BASE}/versiones`, {}, 201);
-    const dos = await responder(flyer.generar(C, 'ESPEJO'), 'POST', `${BASE}/versiones`, {}, 201);
-    expect(uno.req.body).toEqual({ idPeticion: expect.stringMatching(UUID), angulo: 'ESPEJO' });
+  it('generar pide las tres con un idPeticion nuevo en cada clic, y el mismo si se reintenta (T056)', async () => {
+    const uno = await responder(
+      flyer.generar(C),
+      'POST',
+      `${BASE}/generaciones`,
+      { versiones: [] },
+      201,
+    );
+    const dos = await responder(
+      flyer.generar(C),
+      'POST',
+      `${BASE}/generaciones`,
+      { versiones: [] },
+      201,
+    );
+    expect(uno.req.body).toEqual({ idPeticion: expect.stringMatching(UUID) });
     expect(dos.req.body.idPeticion).not.toBe(uno.req.body.idPeticion);
 
     const id = nuevaPeticion();
-    const reintento = await responder(flyer.generar(C, 'CASO', id), 'POST', `${BASE}/versiones`);
-    expect(reintento.req.body).toEqual({ idPeticion: id, angulo: 'CASO' });
+    const reintento = await responder(flyer.generar(C, id), 'POST', `${BASE}/generaciones`);
+    expect(reintento.req.body).toEqual({ idPeticion: id });
   });
 
   it('escribir a mano manda la base, el ángulo, el contenido y la dirección de foto', async () => {
@@ -122,6 +134,28 @@ describe('FlyerService', () => {
       `${BASE}/ponente`,
     );
     expect(ponente.req.body).toEqual({ nombre: 'Ana Torres' });
+
+    // T061: rol, cupos y modalidad, juntos.
+    const detalles = await responder(
+      flyer.detalles(C, { rolPonente: 'Coach', cupos: 30, modalidad: 'PRESENCIAL' }),
+      'PUT',
+      `${BASE}/detalles`,
+    );
+    expect(detalles.req.body).toEqual({ rolPonente: 'Coach', cupos: 30, modalidad: 'PRESENCIAL' });
+
+    // T066: la conversación y un pedido, con su idPeticion.
+    await responder(flyer.chat(C), 'GET', `${BASE}/chat`);
+    const pedido = await responder(
+      flyer.pedirCambio(C, 'v3', 'Más corto', 'Ana Torres', 'p-1'),
+      'POST',
+      `${BASE}/chat`,
+    );
+    expect(pedido.req.body).toEqual({
+      idPeticion: 'p-1',
+      versionId: 'v3',
+      mensaje: 'Más corto',
+      actor: 'Ana Torres',
+    });
   });
 
   it('subir la foto va en multipart con el campo «archivo»; el encuadre, en JSON', async () => {
@@ -176,9 +210,9 @@ describe('FlyerService', () => {
   });
 
   it('un error llega tal cual, para que cada pantalla diga lo suyo', async () => {
-    const promesa = flyer.generar(C, 'ESPEJO');
+    const promesa = flyer.generar(C);
     http
-      .expectOne(`${BASE}/versiones`)
+      .expectOne(`${BASE}/generaciones`)
       .flush({ motivo: 'tiempo_agotado' }, { status: 503, statusText: 'No disponible' });
     await expect(promesa).rejects.toMatchObject({
       status: 503,

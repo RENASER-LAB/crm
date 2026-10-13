@@ -88,6 +88,10 @@ public final class Acciones {
     public static final String FLYER_DIAS = "FLYER_DIAS";
     /** Se puso, cambió o quitó el nombre de quien da la sesión. */
     public static final String FLYER_PONENTE = "FLYER_PONENTE";
+    /** El rol de quien da la sesión, los cupos y la modalidad del diseño dorado (specs/003, T057). */
+    public static final String FLYER_DETALLES = "FLYER_DETALLES";
+    /** Un mensaje del chat con el agente y lo que hizo con él: cambio, respuesta o «no se puede» (T065). */
+    public static final String FLYER_CHAT = "FLYER_CHAT";
     public static final String FLYER_FOTO = "FLYER_FOTO";
     public static final String FLYER_FOTO_ENCUADRE = "FLYER_FOTO_ENCUADRE";
     /** Fondo sintético pedido a la IA de imágenes. */

@@ -1,5 +1,12 @@
-import type { Contenido, FilaDato, FlyerVista } from '../../../core/api/models';
-import type { ContenidoFlyer, MarcaFlyer } from './plantilla';
+import type { Contenido, Diseno, FilaDato, FlyerVista } from '../../../core/api/models';
+import { focoDePlantilla } from './descarga';
+import {
+  armarFlyer,
+  type ContenidoFlyer,
+  type DisenoFlyer,
+  type FormatoFlyer,
+  type MarcaFlyer,
+} from './plantilla';
 
 /**
  * Lo que manda el servidor, con los nombres de la plantilla de UHGO (specs/003, T017). La plantilla
@@ -27,7 +34,8 @@ export function contenidoParaPlantilla(
 
 /**
  * El bloque de marca: el nombre, la firma y quien da la sesión. Sin `lugar`: la sede sale una sola
- * vez, en su fila de datos, y no también bajo la marca (entrevista de T017, FR-029).
+ * vez, en su fila de datos, y no también bajo la marca (entrevista de T017, FR-029). Desde T059 lleva
+ * también el programa y los datos de FR-039, que pintan el dorado, el claro y el retrato.
  */
 export function marcaParaPlantilla(vista: FlyerVista): MarcaFlyer {
   return {
@@ -35,5 +43,36 @@ export function marcaParaPlantilla(vista: FlyerVista): MarcaFlyer {
     firma: vista.marca?.firma ?? null,
     lugar: null,
     ponente: vista.nombrePonente ?? null,
+    programa: vista.programa ?? null,
+    rol: vista.rolPonente ?? null,
+    cupos: vista.cupos ?? null,
+    modalidad: vista.modalidad ?? null,
   };
+}
+
+/** El diseño de la plantilla para el de una versión; las de antes de la ampliación, editorial. */
+export function disenoParaPlantilla(diseno: Diseno | null | undefined): DisenoFlyer {
+  return (diseno?.toLowerCase() as DisenoFlyer | undefined) ?? 'editorial';
+}
+
+/**
+ * Una versión compuesta en su diseño, con la foto de la campaña o, si no hay, su fondo (FR-021). La
+ * usan la vista grande y las miniaturas (T060): no llama a nadie.
+ */
+export function componerVersion(
+  vista: FlyerVista,
+  contenido: Contenido,
+  imagen: { foto: string | null; fondo: string | null },
+  formato: FormatoFlyer,
+  diseno: Diseno | null | undefined,
+): string {
+  return armarFlyer(
+    contenidoParaPlantilla(contenido, vista.datos),
+    marcaParaPlantilla(vista),
+    // La foto real siempre manda sobre el fondo sintético (FR-021).
+    vista.foto ? imagen.foto : vista.fondo ? imagen.fondo : null,
+    vista.foto ? focoDePlantilla(vista.foto.foco) : 'centro',
+    formato,
+    disenoParaPlantilla(diseno),
+  );
 }

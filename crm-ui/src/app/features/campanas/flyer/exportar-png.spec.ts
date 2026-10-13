@@ -38,6 +38,8 @@ const REGLAS: ReglaFuente[] = [
   regla('Instrument Serif', 'instrument-serif-latin-400-italic-GHI.woff2', 'italic'),
   regla('Geist Variable', 'geist-latin-wght-normal-JKL.woff2'),
   regla('Geist Variable', 'geist-latin-ext-wght-normal-MNO.woff2'),
+  regla('Playfair Display', 'playfair-display-latin-700-normal-PQR.woff2'),
+  regla('Playfair Display', 'playfair-display-latin-ext-700-normal-STU.woff2'),
   regla('Otra Letra', 'otra.woff2'),
 ];
 
@@ -86,7 +88,7 @@ describe('exportarPng', () => {
     expect(pedidas.dibujado).toMatchObject({ ancho, alto });
   });
 
-  it('espera las tres letras del flyer, con un tope de 5 s', async () => {
+  it('espera las letras de los tres diseños, con un tope de 5 s', async () => {
     const { e, pedidas } = entorno();
     await exportarPng(armarFlyer(CONTENIDO, { nombre: 'RENASER' }), e);
     expect(pedidas.fuentes).toEqual(FUENTES);
@@ -94,6 +96,7 @@ describe('exportarPng', () => {
       "400 16px 'Instrument Serif'",
       "italic 400 16px 'Instrument Serif'",
       "400 16px 'Geist Variable'",
+      "700 16px 'Playfair Display'",
     ]);
     expect(pedidas.tope).toBe(TOPE_FUENTES_MS);
     expect(TOPE_FUENTES_MS).toBe(5000);
@@ -141,12 +144,37 @@ describe('svgAutonomo', () => {
     expect(css.match(/@font-face/g)).toHaveLength(5);
     expect(css).toContain('font-style: italic');
     expect(css).not.toContain('Otra Letra');
+    // El editorial no usa la letra del dorado: no la lleva dentro.
+    expect(css).not.toContain('Playfair Display');
     expect(css).not.toContain('./media/');
     expect(css).toContain('url("data:font/woff2;base64,');
     // Las URL se resuelven contra la hoja de estilos, que lleva el hash de la build.
     expect(pedidas.leidas).toContain(
       'http://localhost:4200/media/geist-latin-wght-normal-JKL.woff2',
     );
+  });
+
+  it('un SVG con la Playfair Display del dorado la lleva dentro, con todos sus subconjuntos (T058)', async () => {
+    const { e, pedidas } = entorno();
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350">' +
+      '<text font-family="\'Playfair Display\', Georgia, serif" font-weight="700">Titular</text></svg>';
+    const texto = await svgAutonomo(svg, e);
+    const css =
+      new DOMParser().parseFromString(texto, 'image/svg+xml').documentElement.firstElementChild
+        ?.textContent ?? '';
+    expect(css.match(/@font-face/g)).toHaveLength(2);
+    expect(css).toContain('Playfair Display');
+    expect(css).not.toContain('Instrument Serif');
+    expect(pedidas.leidas).toEqual([
+      'http://localhost:4200/media/playfair-display-latin-700-normal-PQR.woff2',
+      'http://localhost:4200/media/playfair-display-latin-ext-700-normal-STU.woff2',
+    ]);
+
+    const sinPlayfair = entorno({
+      reglas: () => REGLAS.filter((r) => r.familia !== 'Playfair Display'),
+    });
+    await expect(svgAutonomo(svg, sinPlayfair.e)).rejects.toThrow(/Playfair Display/);
   });
 
   it('una imagen que no es data: se lee y se incrusta; una data: se deja como está', async () => {

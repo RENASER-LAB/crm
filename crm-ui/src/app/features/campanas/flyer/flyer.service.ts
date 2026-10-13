@@ -10,11 +10,14 @@ import { apiAdminCampanasCampanaIdFlyerFondoDelete } from '../../../core/api/fn/
 import { apiAdminCampanasCampanaIdFlyerFondoPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-fondo-post';
 import { apiAdminCampanasCampanaIdFlyerFotoFocoPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-foto-foco-put';
 import { apiAdminCampanasCampanaIdFlyerFotoPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-foto-put';
+import { apiAdminCampanasCampanaIdFlyerGeneracionesPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-generaciones-post';
 import { apiAdminCampanasCampanaIdFlyerGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-get';
 import { apiAdminCampanasCampanaIdFlyerHallazgosHallazgoIdDescartePost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-hallazgos-hallazgo-id-descarte-post';
 import { apiAdminCampanasCampanaIdFlyerPonentePut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-ponente-put';
+import { apiAdminCampanasCampanaIdFlyerDetallesPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-detalles-put';
+import { apiAdminCampanasCampanaIdFlyerChatGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-chat-get';
+import { apiAdminCampanasCampanaIdFlyerChatPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-chat-post';
 import { apiAdminCampanasCampanaIdFlyerVersionesManualPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
-import { apiAdminCampanasCampanaIdFlyerVersionesPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-post';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-get';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdValoracionPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-valoracion-put';
 import type {
@@ -23,6 +26,10 @@ import type {
   FlyerVista,
   Foco,
   Formato,
+  Generacion,
+  MensajeFlyer,
+  Modalidad,
+  RespuestaChat,
   VersionFlyer,
 } from '../../../core/api/models';
 
@@ -69,10 +76,11 @@ export class FlyerService {
     });
   }
 
-  generar(campanaId: string, angulo: Angulo, idPeticion = nuevaPeticion()): Promise<VersionFlyer> {
-    return this.api.invoke(apiAdminCampanasCampanaIdFlyerVersionesPost, {
+  /** Las cuatro versiones a la vez, cada una con su ángulo y su diseño (T056, T069). */
+  generar(campanaId: string, idPeticion = nuevaPeticion()): Promise<Generacion> {
+    return this.api.invoke(apiAdminCampanasCampanaIdFlyerGeneracionesPost, {
       campanaId,
-      body: { idPeticion, angulo },
+      body: { idPeticion },
     });
   }
 
@@ -141,6 +149,39 @@ export class FlyerService {
       campanaId,
       body: { nombre },
     });
+  }
+
+  /** La conversación del chat con el agente, la más antigua primero (FR-042, T066). */
+  chat(campanaId: string): Promise<MensajeFlyer[]> {
+    return this.api.invoke(apiAdminCampanasCampanaIdFlyerChatGet, { campanaId });
+  }
+
+  /**
+   * Pedir un cambio de texto al agente sobre la versión que se ve (FR-040, T066). Reintentar el mismo
+   * pedido reutiliza su `idPeticion`: el servidor devuelve lo guardado y no vuelve a llamar.
+   */
+  pedirCambio(
+    campanaId: string,
+    versionId: string,
+    mensaje: string,
+    actor: string | null,
+    idPeticion = nuevaPeticion(),
+  ): Promise<RespuestaChat> {
+    return this.api.invoke(apiAdminCampanasCampanaIdFlyerChatPost, {
+      campanaId,
+      body: { idPeticion, versionId, mensaje, actor },
+    });
+  }
+
+  /**
+   * El rol de quien da la sesión, los cupos y la modalidad (FR-039, T057). Los pintan el dorado, el
+   * claro y el retrato; `null` quita cada dato.
+   */
+  detalles(
+    campanaId: string,
+    datos: { rolPonente: string | null; cupos: number | null; modalidad: Modalidad | null },
+  ): Promise<FlyerVista> {
+    return this.api.invoke(apiAdminCampanasCampanaIdFlyerDetallesPut, { campanaId, body: datos });
   }
 
   subirFoto(campanaId: string, archivo: Blob): Promise<FlyerVista> {

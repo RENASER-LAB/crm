@@ -4,6 +4,10 @@
  * pasan al parámetro `paleta` (por defecto, los de RENASER) y las familias son las que carga la
  * consola, Instrument Serif y Geist Variable. Lo de abajo es el comentario original de UHGO.
  *
+ * Desde T059, `armarFlyer` elige el diseño (FR-038): el editorial es `armarEditorial`, esta maqueta,
+ * y los otros tres viven en `diseno-dorado.ts`, `diseno-claro.ts` y `diseno-retrato.ts`. Las piezas
+ * que comparten (repartir el texto, escapar, la tabla de formatos) pasaron a `svg-flyer.ts`.
+ *
  * Maqueta del flyer en SVG. El modelo escribe el CONTENIDO; esto lo compone.
  *
  * Por qué SVG y no un modelo de imágenes. Dos razones, y la segunda pesa más:
@@ -28,7 +32,27 @@
  * 1080x1350 es el formato de Instagram que más pantalla ocupa en el feed.
  */
 
+import { armarClaro, programaClaro } from './diseno-claro';
+import { armarDorado, programaDorado } from './diseno-dorado';
+import { armarRetrato, programaRetrato } from './diseno-retrato';
 import { PALETA_RENASER, type Paleta } from './paleta';
+import {
+  encuadre,
+  equilibrar,
+  escapar,
+  FORMATOS,
+  recortado,
+  repartir,
+  SANS,
+  SERIF,
+  type FocoFoto,
+  type FormatoFlyer,
+} from './svg-flyer';
+
+export { DIMENSIONES, type FocoFoto, type FormatoFlyer } from './svg-flyer';
+
+/** Los diseños de FR-038: el editorial de siempre y los de los tres ejemplos del dueño (R14, R20). */
+export type DisenoFlyer = 'editorial' | 'dorado' | 'claro' | 'retrato';
 
 export type ContenidoFlyer = {
   antetitulo: string;
@@ -57,73 +81,13 @@ export type MarcaFlyer = {
   lugar?: string | null;
   /** Nombre de quien da la sesión, si lo hay. */
   ponente?: string | null;
+  /** El nombre del programa, que es el del evento en el CRM (R14). Lo pintan dorado, claro y retrato. */
+  programa?: string | null;
+  /** Los datos de FR-039: los escribe el equipo, la IA nunca. Vacíos, no salen. */
+  rol?: string | null;
+  cupos?: number | null;
+  modalidad?: 'PRESENCIAL' | 'VIRTUAL' | null;
 };
-
-const escapar = (s: string) =>
-  String(s ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-
-/**
- * Parte un texto en líneas que quepan a lo ancho.
- *
- * SVG no ajusta texto solo: sin esto, un titular largo se sale del lienzo y
- * el flyer sale roto justo cuando el titular es bueno. El ancho de carácter
- * se estima con un factor sobre el cuerpo de letra; no es exacto, pero
- * equivocarse por poco corta una palabra antes y no rompe la pieza.
- */
-function repartir(texto: string, porLinea: number, maxLineas: number): string[] {
-  const palabras = String(texto ?? '')
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
-  const lineas: string[] = [];
-  let actual = '';
-  for (const p of palabras) {
-    if (!actual) actual = p;
-    else if ((actual + ' ' + p).length <= porLinea) actual += ' ' + p;
-    else {
-      lineas.push(actual);
-      actual = p;
-    }
-    if (lineas.length === maxLineas) break;
-  }
-  if (actual && lineas.length < maxLineas) lineas.push(actual);
-  /* Si sobró texto, la última línea lo dice con puntos suspensivos. Cortar a
-     media frase en silencio —"...en Lima que gastan"— no parece un texto
-     recortado: parece un flyer roto, y eso lo ve la gente antes que nadie. */
-  const cabeTodo = lineas.join(' ').length >= palabras.join(' ').length;
-  if (!cabeTodo && lineas.length > 0) {
-    const ultima = lineas[lineas.length - 1].replace(/[,;:.\s]+$/, '');
-    lineas[lineas.length - 1] = ultima + '…';
-  }
-  return lineas;
-}
-
-/**
- * Reparte y luego equilibra: con el mismo número de líneas, busca el ancho
- * más corto que aún las produce, para que no quede una palabra huérfana al
- * final ("TUS ANUNCIOS ATRAEN / CLICS," → "TUS ANUNCIOS / ATRAEN CLICS,").
- * Sólo para el titular: en un texto corrido la huérfana no se nota.
- */
-function equilibrar(texto: string, porLinea: number, maxLineas: number): string[] {
-  const base = repartir(texto, porLinea, maxLineas);
-  if (base.length < 2 || base[base.length - 1].endsWith('…')) return base;
-  let mejor = base;
-  for (let ancho = porLinea - 1; ancho >= Math.ceil(porLinea / 2); ancho--) {
-    const intento = repartir(texto, ancho, maxLineas);
-    if (intento.length !== base.length || intento[intento.length - 1].endsWith('…')) break;
-    mejor = intento;
-  }
-  return mejor;
-}
-
-/* La paleta llega como parámetro (`paleta.ts`); en UHGO eran constantes de su globals.css. */
-
-const SERIF = "'Instrument Serif', Georgia, 'Times New Roman', serif";
-const SANS = "'Geist Variable', Geist, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif";
 
 /** Texto en versalitas espaciadas, el recurso de los rieles. */
 function riel(
@@ -145,77 +109,88 @@ function riel(
   )}</text>`;
 }
 
-export type FocoFoto = 'izquierda' | 'centro' | 'derecha';
-export type FormatoFlyer = 'vertical' | 'cuadrado' | 'historia';
-
 /**
- * Un formato = el mismo sistema visual recompuesto, nunca estirado. Las
- * coordenadas del bloque de cierre van desde abajo; las del arranque, desde
- * arriba. La historia (9:16) respeta las franjas que Instagram tapa con su
- * interfaz (~250 px arriba y abajo); el cuadrado aprieta todo y limita la
- * talla del titular para que quepa con la bajada.
+ * El flyer en el diseño de su versión (FR-038). Cambiar de diseño o de formato no llama a nadie:
+ * compone en el navegador (SC-007).
+ *
+ * @param foto  Fondo a sangre (URL o data URI). Sin ella, el flyer se maqueta igual.
+ * @param foco  De qué lado de la foto está la persona: el recorte conserva ese lado.
  */
-const FORMATOS: Record<
-  FormatoFlyer,
-  {
-    alto: number;
-    yMarcaArriba: number;
-    yEtiquetas: number;
-    yAnte: number;
-    yDatos: number;
-    yMarca: number;
-    yBoton: number;
-    yNotas: number;
-    tallaMax: number;
+export function armarFlyer(
+  c: ContenidoFlyer,
+  marca: MarcaFlyer,
+  foto?: string | null,
+  foco: FocoFoto = 'centro',
+  formato: FormatoFlyer = 'vertical',
+  diseno: DisenoFlyer = 'editorial',
+): string {
+  switch (diseno) {
+    case 'dorado':
+      return conIdsPropios(armarDorado(c, marca, foto ?? null, foco, formato));
+    case 'claro':
+      return conIdsPropios(armarClaro(c, marca, foto ?? null, foco, formato));
+    case 'retrato':
+      return conIdsPropios(armarRetrato(c, marca, foto ?? null, foco, formato));
+    default:
+      return conIdsPropios(armarEditorial(c, marca, foto, foco, formato));
   }
-> = {
-  vertical: {
-    alto: 1350,
-    yMarcaArriba: 92,
-    yEtiquetas: 150,
-    yAnte: 250,
-    yDatos: -450,
-    yMarca: -340,
-    yBoton: -150,
-    yNotas: -214,
-    tallaMax: 118,
-  },
-  cuadrado: {
-    alto: 1080,
-    yMarcaArriba: 84,
-    yEtiquetas: 140,
-    yAnte: 200,
-    yDatos: -360,
-    yMarca: -262,
-    yBoton: -110,
-    yNotas: -176,
-    tallaMax: 88,
-  },
-  historia: {
-    alto: 1920,
-    yMarcaArriba: 270,
-    yEtiquetas: 330,
-    yAnte: 440,
-    yDatos: -640,
-    yMarca: -530,
-    yBoton: -340,
-    yNotas: -404,
-    tallaMax: 118,
-  },
-};
-export const DIMENSIONES: Record<FormatoFlyer, { ancho: number; alto: number }> = {
-  vertical: { ancho: 1080, alto: 1350 },
-  cuadrado: { ancho: 1080, alto: 1080 },
-  historia: { ancho: 1080, alto: 1920 },
-};
+}
 
 /**
+ * Si el nombre del programa no cabe en el diseño y sale cortado con «…» (R14): la pantalla lo avisa,
+ * pero deja descargar. El editorial no lo pinta.
+ */
+export function programaRecortado(
+  programa: string | null | undefined,
+  diseno: DisenoFlyer,
+  conFoto: boolean,
+): boolean {
+  switch (diseno) {
+    case 'dorado':
+      return recortado(programaDorado(programa));
+    case 'claro': {
+      const { primera, segunda } = programaClaro(programa, conFoto);
+      return recortado([...primera, ...segunda]);
+    }
+    case 'retrato': {
+      const { primera, segunda } = programaRetrato(programa, conFoto);
+      return recortado([...primera, ...segunda]);
+    }
+    default:
+      return false;
+  }
+}
+
+let piezas = 0;
+
+/**
+ * Cada SVG con sus propios `id`: con varias piezas en la misma página, como las miniaturas (T060),
+ * un `url(#velo)` repetido apunta al de la primera, y si esa está oculta el navegador no pinta el
+ * degradado en ninguna.
+ */
+function conIdsPropios(svg: string): string {
+  const sufijo = `-${(++piezas).toString(36)}`;
+  const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  return ids.reduce(
+    (s, id) =>
+      s
+        .split(` id="${id}"`)
+        .join(` id="${id}${sufijo}"`)
+        .split(`url(#${id})`)
+        .join(`url(#${id}${sufijo})`),
+    svg,
+  );
+}
+
+/**
+ * El editorial: la maqueta de UHGO.
+ *
  * @param foto  Fondo a sangre (URL o data URI). Sin ella, el flyer se maqueta igual.
  * @param foco  De qué lado de la foto está la persona: el recorte 1080x1350
  *              conserva ese lado. El texto vive a la izquierda sobre el velo,
  *              así que "derecha" es lo que pide una foto real bien compuesta.
  */
-export function armarFlyer(
+export function armarEditorial(
   c: ContenidoFlyer,
   marca: MarcaFlyer,
   foto?: string | null,
@@ -440,9 +415,7 @@ export function armarFlyer(
   /* La foto va a sangre con un velo: sin él, el texto es ilegible en cuanto la
      foto tiene una zona clara, y eso depende de la foto que suba cada quien. */
   const bloqueFoto = conFoto
-    ? `<image href="${foto}" x="0" y="0" width="${A}" height="${ALTO}" preserveAspectRatio="${
-        foco === 'izquierda' ? 'xMinYMid' : foco === 'derecha' ? 'xMaxYMid' : 'xMidYMid'
-      } slice" clip-path="url(#lienzo)"/>
+    ? `<image href="${foto}" x="0" y="0" width="${A}" height="${ALTO}" preserveAspectRatio="${encuadre(foco)} slice" clip-path="url(#lienzo)"/>
   <rect width="${A}" height="${ALTO}" fill="url(#veloLateral)"/>
   <rect width="${A}" height="${ALTO}" fill="url(#veloInferior)"/>`
     : '';

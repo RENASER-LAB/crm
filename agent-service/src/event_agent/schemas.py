@@ -541,3 +541,44 @@ class RedactarFlyerResult(BaseModel):
     def no_disponible(cls, motivo: str, uso: UsoFlyer | None = None) -> "RedactarFlyerResult":
         """Sin texto. Si se llamó al modelo, el uso va igual: esa llamada se pagó (FR-031)."""
         return cls(disponible=False, motivo=motivo, uso=uso)
+
+
+# --- Corregir flyer: el chat del flyer (specs/003, historia 7, R17, T063) ---------------------------
+
+LIMITE_INSTRUCCION = 500
+LIMITE_RESPUESTA_CHAT = 1000
+
+
+class TipoCorreccion(str, Enum):
+    CAMBIO = "CAMBIO"
+    RESPUESTA = "RESPUESTA"
+    NO_PERMITIDO = "NO_PERMITIDO"
+
+
+class CorregirFlyerRequest(BaseModel):
+    angulo: AnguloFlyer = Field(description="El de la base; el cambio no lo cambia")
+    contenido: ContenidoFlyer = Field(description="El de la versión que se ve, con los límites de FR-002")
+    fotoIdeal: str | None = None
+    instruccion: str = Field(min_length=1, max_length=LIMITE_INSTRUCCION, description="Lo que escribió la persona")
+    evento: EventoFlyer
+    dias: list[DiaFlyer] = Field(default_factory=list)
+    marca: MarcaFlyer
+    ponente: str | None = None
+    titularMaxPalabras: int = Field(ge=2, description="Techo del formato cuadrado, el más estrecho")
+
+
+class CorregirFlyerResult(BaseModel):
+    disponible: bool
+    motivo: str | None = Field(default=None, description="Por qué disponible=false")
+    tipo: TipoCorreccion | None = None
+    respuesta: str | None = Field(default=None, max_length=LIMITE_RESPUESTA_CHAT,
+                                  description="Lo que lee la persona en el chat, en castellano de Perú y tuteando")
+    contenido: ContenidoFlyer | None = Field(default=None, description="Solo con tipo CAMBIO")
+    fotoIdeal: str | None = None
+    titularSobra: int | None = None
+    uso: UsoFlyer | None = None
+
+    @classmethod
+    def no_disponible(cls, motivo: str, uso: UsoFlyer | None = None) -> "CorregirFlyerResult":
+        """Sin respuesta. Si se llamó al modelo, el uso va igual: esa llamada se pagó (FR-031)."""
+        return cls(disponible=False, motivo=motivo, uso=uso)

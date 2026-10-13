@@ -1,5 +1,6 @@
-# 7. El flyer de una campaña (specs/003, T046): generar con el redactor falso, ver la versión en uso y
-# el historial, cambiar de formato y descargar el PNG.
+# 7. El flyer de una campaña (specs/003, T046 y T062): generar las cuatro versiones con el redactor
+# falso, ver sus miniaturas, la versión en uso y el historial, cambiar de formato y descargar el PNG de
+# la editorial, la dorada y la del retrato.
 #
 # La foto no se sube: Maestro web no puede elegir un fichero (ver README). El flujo comprueba que la
 # zona de subida está; la subida la cubren foto-flyer.spec.ts y la prueba en el navegador de T035/T036.
@@ -46,18 +47,30 @@ tags: [flyer]
     centerElement: true
 - tapOn: "Flyer"
 - extendedWaitUntil:
-    visible: "Generar una versión"
+    visible: "Generar el flyer"
     timeout: 15000
 - assertVisible: "Todavía no hay versiones."
 - assertVisible: "\\s*Escribir a mano\\s*"
 
-# Generar con el redactor falso: la primera versión sin hallazgos entra en uso sola (FR-013).
-- tapOn: "\\s*Generar\\s*"
+# Generar con el redactor falso: salen cuatro, y la primera sin hallazgos entra en uso sola (FR-013, T056, T069).
+- assertVisible: "\\s*El espejo · retrato\\s*"
+- tapOn: "\\s*Generar cuatro versiones\\s*"
 - extendedWaitUntil:
-    visible: "\\s*v1 · El espejo\\s*"
+    visible: "Las de esta generación"
     timeout: 60000
-- assertVisible: "En uso"
 - assertNotVisible: ".*No se pudo.*"
+- assertNotVisible: ".*mismo titular.*"
+# Las cuatro en miniatura, cada una con su diseño y la v1 en uso (T060).
+- scrollUntilVisible:
+    element: "\\s*v4 · El espejo\\s*"
+    direction: DOWN
+    centerElement: true
+- assertVisible: "\\s*v1 · El espejo\\s*"
+- assertVisible: "\\s*v2 · Lo que recupera\\s*"
+- assertVisible: "\\s*v3 · El caso\\s*"
+- assertVisible: "dorado"
+- assertVisible: "retrato"
+- assertVisible: "En uso"
 - takeScreenshot: 07-version-en-uso
 
 # Cambiar de formato no llama a nadie.
@@ -81,6 +94,50 @@ tags: [flyer]
 - assertVisible: "\\s*Descargar PNG\\s*"
 - assertNotVisible: ".*No se pudo.*"
 - assertNotVisible: ".*tipografía del flyer no terminó de cargar.*"
+
+# La dorada y la del retrato: se abren desde su miniatura y se descargan con la Playfair dentro (T062).
+- scrollUntilVisible:
+    element: "\\s*v2 · Lo que recupera\\s*"
+    direction: UP
+    centerElement: true
+- tapOn: "\\s*v2 · Lo que recupera\\s*"
+- extendedWaitUntil:
+    visible:
+      id: "t-version"
+      text: "\\s*v2 · Lo que recupera\\s*"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "\\s*Descargar PNG\\s*"
+    direction: DOWN
+    centerElement: true
+- tapOn: "\\s*Descargar PNG\\s*"
+- extendedWaitUntil:
+    notVisible: ".*Descargando.*"
+    timeout: 20000
+- assertNotVisible: ".*No se pudo.*"
+- assertNotVisible: ".*tipografía del flyer no terminó de cargar.*"
+- takeScreenshot: 07-dorada
+- scrollUntilVisible:
+    element: "\\s*v4 · El espejo\\s*"
+    direction: UP
+    centerElement: true
+- tapOn: "\\s*v4 · El espejo\\s*"
+- extendedWaitUntil:
+    visible:
+      id: "t-version"
+      text: "\\s*v4 · El espejo\\s*"
+    timeout: 15000
+- scrollUntilVisible:
+    element: "\\s*Descargar PNG\\s*"
+    direction: DOWN
+    centerElement: true
+- tapOn: "\\s*Descargar PNG\\s*"
+- extendedWaitUntil:
+    notVisible: ".*Descargando.*"
+    timeout: 20000
+- assertNotVisible: ".*No se pudo.*"
+- assertNotVisible: ".*tipografía del flyer no terminó de cargar.*"
+- takeScreenshot: 07-retrato
 
 # El historial, la zona de la foto y el fondo apagado.
 - scrollUntilVisible:

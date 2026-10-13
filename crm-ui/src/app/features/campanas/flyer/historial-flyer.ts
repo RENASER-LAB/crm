@@ -3,13 +3,20 @@ import { Component, inject, input, output, signal } from '@angular/core';
 import type { FlyerVista, VersionFlyer, VersionResumen } from '../../../core/api/models';
 import { formatoFechaHora } from '../../../shared/fechas';
 import { FlyerService } from './flyer.service';
-import { avisoDeError, costoDeVersionLegible, nombreDeAngulo, type Aviso } from './textos-flyer';
+import {
+  avisoDeError,
+  costoDeVersionLegible,
+  nombreDeAngulo,
+  nombreDeDiseno,
+  type Aviso,
+} from './textos-flyer';
 
 const MOTIVO_MAX = 300;
 
 /**
  * El historial de versiones del flyer (specs/003, US3, FR-012 a FR-014, T039). Cada versión con su
- * número, ángulo, origen, fecha, costo, titular y valoración, si está en uso y si tiene hallazgos.
+ * número, ángulo, diseño, origen («chat» si salió de él, T060), fecha, costo, titular y valoración,
+ * si está en uso y si tiene hallazgos.
  * Desde cada fila se abre, se pone en uso y se valora.
  *
  * - «Sirve» guarda al momento. «No sirve» pide en la misma fila un motivo opcional (hasta 300), que
@@ -28,7 +35,7 @@ const MOTIVO_MAX = 300;
       @for (v of versiones(); track v.id) {
         <li [class.abierta]="v.id === abierta()" [attr.aria-current]="v.id === abierta() || null">
           <div class="cabecera">
-            <strong>v{{ v.numero }} · {{ angulo(v) }}</strong>
+            <strong>v{{ v.numero }} · {{ angulo(v) }} · {{ diseno(v) }}</strong>
             <span class="estados">
               @if (v.enUso) {
                 <span class="estado" data-tono="ok">En uso</span>
@@ -50,7 +57,8 @@ const MOTIVO_MAX = 300;
             }
           </p>
           <p class="nota">
-            {{ v.origen === 'PERSONA' ? 'A mano' : 'IA' }} · {{ fecha(v.creadoEn) }} ·
+            {{ v.origen === 'PERSONA' ? 'A mano' : v.desdeChat ? 'IA · chat' : 'IA' }} ·
+            {{ fecha(v.creadoEn) }} ·
             {{ costo(v) }}
           </p>
           @if (v.veredicto === 'NO_SIRVE') {
@@ -185,6 +193,31 @@ const MOTIVO_MAX = 300;
       flex-wrap: wrap;
       gap: var(--e-1);
     }
+    .estado {
+      padding: 0.1rem 0.5rem;
+      border-radius: var(--r-sm);
+      font-size: 0.875rem;
+      font-weight: 600;
+      white-space: nowrap;
+      background: var(--superficie-2);
+      color: var(--texto-sec);
+    }
+    .estado[data-tono='ok'] {
+      background: var(--ok-fondo);
+      color: var(--ok-texto);
+    }
+    .estado[data-tono='mal'] {
+      background: var(--mal-fondo);
+      color: var(--mal-texto);
+    }
+    .estado[data-tono='aviso'] {
+      background: var(--aviso-fondo);
+      color: var(--aviso-texto);
+    }
+    .estado[data-tono='info'] {
+      background: var(--info-fondo);
+      color: var(--info-texto);
+    }
     .titular {
       margin: 0;
       font-weight: 600;
@@ -231,6 +264,11 @@ export class HistorialFlyer {
   protected readonly valorando = signal<string | null>(null);
   protected readonly motivo = signal('');
   protected readonly aviso = signal<{ id: string; aviso: Aviso } | null>(null);
+
+  /** El diseño de la versión (T060); las de antes de la ampliación son editoriales. */
+  protected diseno(v: VersionResumen): string {
+    return nombreDeDiseno(v.diseno);
+  }
 
   protected angulo(v: VersionResumen): string {
     return nombreDeAngulo(v.angulo);

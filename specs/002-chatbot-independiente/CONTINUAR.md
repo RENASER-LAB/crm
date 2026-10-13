@@ -28,14 +28,14 @@ real, que tiene bloqueos externos y una regla de Ricardo (ver «Siguiente paso»
 1. **Entrada con QR de la agenda** (`entrada_evento`): plantilla con `header_image`. El PNG viaja
    en bytes con su sha256 y se guarda como medio privado (migración Python `014`). Nunca hay URL.
 2. **Listas interactivas** en el contrato. El bot nuevo usa una lista cuando hay más de 3 eventos.
-3. **Atribución de campaña `(c:…)`**: `POST /atribuciones` (Python `015`, Java `V24`).
-4. **Respuestas de Flows** (encuesta y elección de días): `POST /flujos` (Python `016`, Java `V25`).
+3. **Atribución de campaña `(c:…)`**: `POST /atribuciones` (Python `015`, Java `V28`, antes V24).
+4. **Respuestas de Flows** (encuesta y elección de días): `POST /flujos` (Python `016`, Java `V29`, antes V25).
 5. **Bug corregido**: los envíos del CRM seguidos a la misma persona se invalidaban entre sí
    (`revision_obsoleta`) y solo salía el último.
 6. **Expediente de piloto** con las decisiones de Ricardo: número actual de eventos, 10 USD/mes de
    IA, Ricardo responsable de todo, historial de 365 días y **piloto solo con el equipo**.
 
-Próximas migraciones libres: **Python 017**, **Java V26**.
+Próximas migraciones libres: **Python 017**, **Java V30**. Al traer main el 13/10 (redes V20 y flyers V21–V23 ya en producción), las del chatbot pasaron de V20–V25 a V24–V29 y se quitó la V26__flyers duplicada.
 
 ## Estado de las pruebas (corrida final del 05/10)
 

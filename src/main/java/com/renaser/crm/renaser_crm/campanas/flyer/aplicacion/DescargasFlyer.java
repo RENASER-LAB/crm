@@ -109,7 +109,7 @@ public class DescargasFlyer {
         transaccion.executeWithoutResult(estado -> {
             Instant ahora = reloj.instant();
             Flyer flyer = flyers.findById(campanaId).orElseThrow();
-            flyer.registrarDescarga(r.datos().huella(), ahora);
+            flyer.registrarDescarga(DatosDelFlyer.huellaDeLaImagen(r.datos(), flyer), ahora);
             flyers.save(flyer);
             auditoria.registrarConClave(GeneracionFlyer.ACTOR, Acciones.FLYER_DESCARGADO, "FLYER_VERSION", version.getId(),
                     idPeticion.toString(), null,

@@ -442,6 +442,11 @@ export class EditorContenido implements OnInit {
 
   /** El texto tal como va, en cada cambio: para la vista previa en vivo. */
   readonly cambio = output<Contenido>();
+  /**
+   * El ángulo elegido, al abrir y en cada cambio: escrita desde cero, la versión va en el diseño de
+   * su ángulo, y la vista previa lo sigue (T060).
+   */
+  readonly anguloElegido = output<Angulo>();
   readonly guardada = output<VersionFlyer>();
   readonly cancelado = output<void>();
 
@@ -479,6 +484,7 @@ export class EditorContenido implements OnInit {
     const base = this.base();
     this.borrador.set(base ? desdeVersion(base) : vacio(this.anguloInicial()));
     this.cambio.emit(contenidoDe(this.borrador()));
+    this.anguloElegido.emit(this.borrador().angulo);
   }
 
   /** Lo que se dice bajo un campo: primero lo que dijo el servidor, si no, lo que se ve al escribir. */
@@ -489,6 +495,9 @@ export class EditorContenido implements OnInit {
   protected cambiar(clave: Texto | 'angulo', valor: string): void {
     this.borrador.update((b) => ({ ...b, [clave]: valor }));
     this.olvidar(clave);
+    if (clave === 'angulo') {
+      this.anguloElegido.emit(valor as Angulo);
+    }
   }
 
   protected cambiarLista(lista: 'puntos' | 'etiquetas', i: number, valor: string): void {

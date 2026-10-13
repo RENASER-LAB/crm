@@ -1,5 +1,5 @@
 -- Atribuciones de campaña que informa el servicio de conversación (PAR-06): el enlace (c:…) con el
--- que escribió la persona. Solo aditiva y apagada por defecto, como V20/V21: sin credenciales de
+-- que escribió la persona. Solo aditiva y apagada por defecto, como V24/V25: sin credenciales de
 -- integración nadie llega aquí. Corre también sobre H2 en los tests. JSON como texto.
 --
 -- Una fila por event_id: deduplicación y resultado se guardan con el efecto (interesado con su

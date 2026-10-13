@@ -26,10 +26,11 @@ para el fondo opcional, apagado por defecto. Las decisiones están en [research.
 
 **Ampliación del 07/10** (historias 6 y 7, R14–R19):
 
-- **Generar** crea tres versiones a la vez, una por ángulo, cada una en su diseño. El agente no
-  cambia: son tres llamadas a la ruta de hoy.
-- **La plantilla** gana el diseño **dorado**, como el ejemplo del dueño, y el **claro**. El dorado
-  lleva Playfair Display negrita.
+- **Generar** crea cuatro versiones a la vez, cada una con su ángulo y su diseño: la cuarta es otra
+  de «El espejo» en el retrato (R20). El agente no cambia: son cuatro llamadas a la ruta de hoy.
+- **La plantilla** gana el diseño **dorado**, como el ejemplo del dueño, el **claro** y el
+  **retrato**, como los otros dos. Los tres llevan Playfair Display negrita. El retrato necesita la
+  migración V22, que amplía el CHECK del diseño.
 - **Rol, cupos y modalidad** se guardan en el flyer para el dorado.
 - **Un chat** pide cambios de texto a un grafo nuevo de `agent-service`, `corregir_flyer`, con las
   guardas del redactor. Cada cambio aplicado es una versión nueva.
@@ -63,7 +64,7 @@ para la exportación; pytest para los guards y los límites del redactor.
 **Project Type**: aplicación web: backend, consola SPA y servicio de agente.
 
 **Performance Goals**:
-- generar las tres versiones en menos de 45 s, el presupuesto del agente, porque van a la vez (R15);
+- generar las cuatro versiones en menos de 45 s, el presupuesto del agente, porque van a la vez (R15);
 - responder un mensaje del chat en menos de 45 s;
 - cambiar de formato o de versión en menos de 2 s, sin red, porque compone el navegador (SC-007);
 - exportar el PNG en menos de 3 s;
@@ -74,8 +75,8 @@ para la exportación; pytest para los guards y los límites del redactor.
 - la foto y el fondo son privados y nunca tienen URL pública;
 - la descarga es idéntica a la vista previa, o no se descarga;
 - no se despliega el día de un evento;
-- V20 y V21 solo se aplican después de un respaldo de la base;
-- cada clic en «Generar» cuesta tres llamadas a la IA, y cada cambio pedido por chat, una más.
+- V20, V21 y V22 solo se aplican después de un respaldo de la base;
+- cada clic en «Generar» cuesta cuatro llamadas a la IA, y cada cambio pedido por chat, una más.
 
 **Scale/Scope**: decenas de eventos al año, de 1 a 7 campañas por evento, entre 15 y 60 versiones
 por flyer desde la ampliación del 07/10 (tres por generación, más las del chat y las escritas a
@@ -102,7 +103,7 @@ no necesita paginación.
 
 **Resultado**: pasa. Quedan dos condiciones para implementar, y ninguna es una violación:
 
-1. **Hacer un respaldo de la base antes de desplegar V20 y V21.** El traspaso del 01/10 ya avisa
+1. **Hacer un respaldo de la base antes de desplegar V20, V21 y V22.** El traspaso del 01/10 ya avisa
    de que V18 y V19 se aplicaron sin respaldo.
 2. **Que Kuchao revise los grafos de `agent-service`**: `redactar_flyer` y `corregir_flyer`.
 
@@ -160,7 +161,7 @@ src/main/java/com/renaser/crm/renaser_crm/
 └── scheduling/application/ParametrosPlantilla.java  # pasa a usar FormatoParaPersonas
 
 src/main/resources/
-├── db/migration/V26__flyers.sql
+├── db/migration/V20__flyers.sql
 ├── db/migration/V21__flyers_disenos_y_chat.sql   # ampliación, solo aditiva
 └── application.yaml              # multipart: 8MB por archivo, 9MB por petición
 
@@ -182,7 +183,7 @@ crm-ui/
 │                                 # + @fontsource/playfair-display (700), ampliación
 └── src/app/features/campanas/flyer/
     ├── plantilla.ts              # armarFlyer de UHGO, con la paleta como parámetro;
-    │                             # ampliación: el diseño (editorial, dorado y claro)
+    │                             # ampliación: el diseño (editorial, dorado, claro y retrato)
     ├── paleta.ts                 # los colores de RENASER, y PALETAS por diseño
     ├── exportar-png.ts           # fuentes e imágenes incrustadas, canvas y PNG
     ├── flyer.service.ts          # cliente de /api/admin/campanas/{id}/flyer
@@ -190,7 +191,7 @@ crm-ui/
     ├── historial-flyer.ts        # versiones, valoración y versión en uso
     ├── editor-contenido.ts       # corrección a mano con los límites a la vista
     ├── foto-flyer.ts             # subida y encuadre (el fondo fue a fondo-flyer.ts, T044)
-    ├── miniaturas-flyer.ts       # ampliación: las tres nuevas para elegir
+    ├── miniaturas-flyer.ts       # ampliación: las cuatro nuevas para elegir
     ├── chat-flyer.ts             # ampliación: pedir cambios al agente
     └── *.spec.ts                 # Vitest
 

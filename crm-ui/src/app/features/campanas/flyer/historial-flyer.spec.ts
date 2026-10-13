@@ -13,6 +13,8 @@ const VERSIONES: VersionResumen[] = [
     numero: 3,
     angulo: 'RECUPERA',
     origen: 'IA',
+    diseno: 'DORADO',
+    desdeChat: true,
     titular: 'Vuelve a decidir',
     titularAcento: 'con la cabeza tranquila',
     veredicto: null,
@@ -102,7 +104,11 @@ describe('HistorialFlyer', () => {
 
   it('cada versión con su número, ángulo, origen, fecha, costo, titular y valoración', () => {
     const v3 = fila(3).textContent!.replace(/\s+/g, ' ');
-    expect(v3).toContain('v3 · Lo que recupera');
+    expect(v3).toContain('v3 · Lo que recupera · dorado');
+    // La que salió del chat lo dice (T060); las de antes de la ampliación son editoriales.
+    expect(v3).toContain('IA · chat ·');
+    expect(fila(1).textContent!.replace(/\s+/g, ' ')).toContain('v1 · El espejo · editorial');
+    expect(fila(2).textContent!.replace(/\s+/g, ' ')).toContain('A mano ·');
     expect(v3).toContain('Vuelve a decidir con la cabeza tranquila');
     expect(v3).toContain('IA ·');
     expect(v3).toContain('US$ 0.0042');

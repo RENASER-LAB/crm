@@ -344,30 +344,33 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
         '404': { description: La campaña no existe }
 
-  /api/admin/campanas/{campanaId}/flyer/versiones:
+  /api/admin/campanas/{campanaId}/flyer/generaciones:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post:
-      summary: Generar una versión con IA (FR-001)
+      summary: Generar cuatro versiones con IA, cada una con su ángulo y su diseño (FR-001, FR-038)
       description: >
-        Idempotente por idPeticion: repetirla devuelve la misma versión con 200, sin llamar otra vez
-        a la IA ni registrar otro costo. Antes de llamar a la IA comprueba que la campaña tenga al
-        menos un día con fecha, hora de inicio y sede.
+        Reemplaza al POST .../flyer/versiones de un solo ángulo (ampliación del 07/10, R15). Las cuatro
+        llamadas al redactor van a la vez: ESPEJO en EDITORIAL, RECUPERA en DORADO, CASO en CLARO y
+        ESPEJO en RETRATO (R20). Idempotente por idPeticion: cada pieza guarda un idPeticion derivado
+        del de la petición, y repetirla devuelve las versiones que ya existen (200) y solo vuelve a
+        llamar por las piezas que faltaron. Antes de llamar a la IA comprueba que la campaña tenga al menos un día con fecha,
+        hora de inicio y sede. Cada llamada que llegó a la IA registra su uso (FR-031). Si no hay
+        ninguna versión en uso, entra la primera sin hallazgos en ese orden (FR-013).
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [idPeticion, angulo]
+              required: [idPeticion]
               properties:
                 idPeticion: { type: string, format: uuid }
-                angulo: { $ref: '#/components/schemas/Angulo' }
       responses:
-        '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
-        '200': { description: Petición repetida; devuelve la versión ya creada, content: { application/json: { schema: { $ref: '#/components/schemas/VersionFlyer' } } } }
-        '409': { description: Campaña archivada }
+        '201': { description: Al menos una versión nueva, content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
+        '200': { description: 'Petición repetida, sin nada nuevo', content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
+        '409': { description: 'Campaña archivada, o ya se está generando para esta campaña: no se llama a la IA (R15)' }
         '422': { description: A la campaña le faltan datos, content: { application/json: { schema: { $ref: '#/components/schemas/FaltanDatos' } } } }
-        '503': { description: La IA no está disponible; la consola ofrece escribir a mano (FR-016), content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
+        '503': { description: 'Fallaron todas: la consola ofrece escribir a mano (FR-016)', content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
 
   /api/admin/campanas/{campanaId}/flyer/versiones/manual:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -490,6 +493,66 @@ paths:
         '409': { description: Campaña archivada }
         '422': { description: Más de 60 caracteres o un dato de contacto }
 
+  /api/admin/campanas/{campanaId}/flyer/detalles:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Rol de quien da la sesión, cupos y modalidad, para el diseño dorado (FR-039)
+      description: >
+        Opcionales: null quita el dato y su fila no sale. Los escribe el equipo; la IA nunca. El rol
+        se pinta en la imagen, así que no puede llevar datos de contacto (FR-029). Entran en la huella
+        del aviso de datos cambiados (R16). Audita FLYER_DETALLES.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                rolPonente: { type: string, nullable: true, maxLength: 60 }
+                cupos: { type: integer, nullable: true, minimum: 1 }
+                modalidad: { allOf: [{ $ref: '#/components/schemas/Modalidad' }], nullable: true }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
+        '404': { description: No existe la campaña }
+        '409': { description: Campaña archivada }
+        '422': { description: 'Rol de más de 60 caracteres o con un dato de contacto, o cupos menores que 1' }
+
+  /api/admin/campanas/{campanaId}/flyer/chat:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: La conversación del chat con el agente, la más antigua primero (FR-042)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/MensajeFlyer' } } } } }
+        '404': { description: No existe la campaña }
+    post:
+      summary: Pedir un cambio de texto al agente sobre una versión (FR-040, FR-041)
+      description: >
+        El agente responde con CAMBIO (crea una versión nueva, con el ángulo y el diseño de la base,
+        desdeChat=true y las mismas comprobaciones que cualquier texto), RESPUESTA (el mensaje no
+        pedía un cambio) o NO_PERMITIDO (lo pedido no cabe en el flyer: otra fecha, un contacto, una
+        cifra que no está en la información de la campaña). Si la base estaba en uso y la versión
+        nueva sale sin hallazgos, pasa a estar en uso (FR-040). Idempotente por idPeticion. Registra el
+        uso si llegó a la IA y audita FLYER_CHAT. Sin agente (503) no se guarda nada (R17).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idPeticion, versionId, mensaje]
+              properties:
+                idPeticion: { type: string, format: uuid }
+                versionId: { type: string, format: uuid, description: La versión que se ve }
+                mensaje: { type: string, minLength: 1, maxLength: 500 }
+                actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; sin él, «consola»' }
+      responses:
+        '201': { description: 'El mensaje y la respuesta, y la versión nueva si hubo cambio', content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaChat' } } } }
+        '200': { description: Petición repetida; devuelve lo mismo, content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaChat' } } } }
+        '404': { description: No existe la campaña o la versión no es suya }
+        '409': { description: Campaña archivada }
+        '422': { description: Mensaje vacío o de más de 500 caracteres }
+        '503': { description: 'El agente no está disponible: la consola ofrece corregir a mano (FR-016)', content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
+
   /api/admin/campanas/{campanaId}/flyer/foto:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     put:
@@ -558,7 +621,7 @@ paths:
         '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
         '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
         '404': { description: No existe la campaña }
-        '409': { description: Campaña archivada, o ya se está generando otro fondo para ella }
+        '409': { description: 'Campaña archivada, o ya se está generando otro fondo para ella' }
         '422': { description: Falta el idPeticion o la escena no tiene de 10 a 500 caracteres }
         '503': { description: El servicio de imágenes no está configurado o no respondió (FR-022), content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
     delete:
@@ -641,6 +704,51 @@ paths:
                   hasta: { type: string, format: date }
                   indicadores: { type: array, items: { $ref: '#/components/schemas/Indicador' } }
         '400': { description: 'Periodo desconocido' }
+  # ---- Redes sociales (specs/006-redes-sociales) ----
+  # Lo que Meta no dio no viene en el JSON (default-property-inclusion: non_null): nunca un 0.
+  /api/admin/redes/estado:
+    get:
+      summary: Modo y estado de la clave de Meta (FR-014)
+      parameters:
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Estado, content: { application/json: { schema: { $ref: '#/components/schemas/EstadoRedes' } } } }
+        '502': { description: Meta no respondió, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  /api/admin/redes/cuentas:
+    get:
+      summary: Cuentas de Instagram que la clave puede leer (FR-007)
+      description: Cacheadas 10 minutos. Si Meta falla y hay copia guardada, responde con ella.
+      parameters:
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200':
+          description: Cuentas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cuentas, copia]
+                properties:
+                  cuentas: { type: array, items: { $ref: '#/components/schemas/CuentaInstagram' } }
+                  porDefecto: { type: string, nullable: true, description: 'igId de la cuenta por defecto' }
+                  generadoEn: { type: string, format: date-time }
+                  copia: { type: boolean }
+                  copiaMotivo: { type: string, nullable: true }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  /api/admin/redes/cuentas/{igId}/resumen:
+    parameters:
+      - { name: igId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-013)' }
+    get:
+      summary: Resumen y publicaciones de una cuenta en un periodo (FR-008 a FR-013)
+      responses:
+        '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenCuenta' } } } }
+        '400': { description: 'igId no numérico o dias fuera de 7, 14 o 30' }
+        '404': { description: La cuenta no está entre las que lee la clave }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
 components:
   parameters:
     Periodo:
@@ -1005,6 +1113,8 @@ components:
     Angulo: { type: string, enum: [ESPEJO, RECUPERA, CASO] }
     Foco: { type: string, enum: [IZQUIERDA, CENTRO, DERECHA] }
     Formato: { type: string, enum: [VERTICAL, CUADRADO, HISTORIA] }
+    Diseno: { type: string, enum: [EDITORIAL, DORADO, CLARO, RETRATO], description: 'FR-038, R20. Las versiones anteriores a la ampliación del 07/10 son EDITORIAL' }
+    Modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL] }
     Contenido:
       type: object
       description: Límites de FR-002. Nunca lleva fechas, horas ni sedes.
@@ -1046,7 +1156,9 @@ components:
         numero: { type: integer }
         angulo: { $ref: '#/components/schemas/Angulo' }
         origen: { type: string, enum: [IA, PERSONA] }
-        versionBaseId: { type: string, format: uuid, nullable: true }
+        diseno: { $ref: '#/components/schemas/Diseno' }
+        desdeChat: { type: boolean, description: 'La escribió el agente desde el chat (FR-012)' }
+        versionBaseId: { type: string, format: uuid, nullable: true, description: 'Solo en las correcciones a mano; la base de las del chat está en su mensaje' }
         contenido: { $ref: '#/components/schemas/Contenido' }
         fotoIdeal: { type: string, nullable: true }
         sinCaso: { type: boolean, description: «El caso» no encontró un caso verificable }
@@ -1064,6 +1176,8 @@ components:
         numero: { type: integer }
         angulo: { $ref: '#/components/schemas/Angulo' }
         origen: { type: string, enum: [IA, PERSONA] }
+        diseno: { $ref: '#/components/schemas/Diseno' }
+        desdeChat: { type: boolean }
         titular: { type: string }
         titularAcento: { type: string }
         veredicto: { type: string, enum: [SIRVE, NO_SIRVE], nullable: true }
@@ -1080,6 +1194,10 @@ components:
         campanaPasada: { type: boolean, description: Todos los días anunciados ya pasaron }
         marca: { type: object, properties: { nombre: { type: string }, firma: { type: string, nullable: true } } }
         nombrePonente: { type: string, nullable: true }
+        programa: { type: string, description: 'El nombre del evento en el CRM, tal como está; lo pintan el dorado, el claro y el retrato (R14, R20). La IA nunca lo escribe' }
+        rolPonente: { type: string, nullable: true }
+        cupos: { type: integer, nullable: true }
+        modalidad: { allOf: [{ $ref: '#/components/schemas/Modalidad' }], nullable: true }
         datos: { type: array, maxItems: 3, items: { $ref: '#/components/schemas/FilaDato' } }
         diasDeLaCampana: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, etiqueta: { type: string, example: 'sábado 26 de setiembre · Arequipa' }, terminado: { type: boolean, description: 'Ya pasó: «todos los días» no lo anuncia, pero se puede elegir a mano' } } } }
         diasAnunciados: { type: array, nullable: true, items: { type: string, format: uuid }, description: 'Null = todos los que no han terminado (o todos, si ya terminaron todos)' }
@@ -1103,3 +1221,299 @@ components:
     NoDisponible:
       type: object
       properties: { motivo: { type: string } }
+    RespuestaChat:
+      type: object
+      description: Lo que dejó un mensaje del chat (T065)
+      properties:
+        mensajes: { type: array, items: { $ref: '#/components/schemas/MensajeFlyer' } }
+        version: { allOf: [{ $ref: '#/components/schemas/VersionFlyer' }], nullable: true }
+        enUso: { type: boolean, description: La versión nueva quedó en uso }
+    MensajeFlyer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        autor: { type: string, enum: [PERSONA, AGENTE] }
+        texto: { type: string }
+        tipo: { type: string, enum: [CAMBIO, RESPUESTA, NO_PERMITIDO], nullable: true, description: Solo en los del agente }
+        versionBaseId: { type: string, format: uuid }
+        versionBaseNumero: { type: integer }
+        versionCreadaId: { type: string, format: uuid, nullable: true }
+        versionCreadaNumero: { type: integer, nullable: true }
+        actor: { type: string, nullable: true }
+        creadoEn: { type: string, format: date-time }
+    Generacion:
+      type: object
+      description: Lo que dejó una petición de generar (R15)
+      properties:
+        versiones: { type: array, items: { $ref: '#/components/schemas/VersionFlyer' }, description: 'Las que salieron, en el orden ESPEJO·EDITORIAL, RECUPERA·DORADO, CASO·CLARO, ESPEJO·RETRATO' }
+        fallidas:
+          type: array
+          items:
+            type: object
+            properties:
+              angulo: { $ref: '#/components/schemas/Angulo' }
+              diseno: { $ref: '#/components/schemas/Diseno' }
+              motivo: { type: string, example: tiempo_agotado }
+        titularRepetido: { type: boolean, description: 'Dos de las versiones salieron con el mismo titular, sin contar mayúsculas, tildes ni signos (FR-009)' }
+    # ---- Redes sociales (specs/006-redes-sociales) ----
+    EstadoRedes:
+      type: object
+      required:
+      - modo
+      - clave
+      properties:
+        modo:
+          type: string
+          enum:
+          - fake
+          - meta
+        clave:
+          type: string
+          enum:
+          - FALTA
+          - VALIDA
+          - TEMPORAL
+          - INVALIDA
+        venceEn:
+          type: string
+          format: date-time
+          nullable: true
+          description: Solo si es TEMPORAL
+    CuentaInstagram:
+      type: object
+      required:
+      - igId
+      - usuario
+      properties:
+        igId:
+          type: string
+        paginaId:
+          type: string
+        paginaNombre:
+          type: string
+        usuario:
+          type: string
+        seguidores:
+          type: integer
+          nullable: true
+    Totales:
+      type: object
+      description: 'Cada valor puede ser null: no disponible, nunca 0 inventado (FR-012)'
+      properties:
+        alcance:
+          type: integer
+          nullable: true
+        visualizaciones:
+          type: integer
+          nullable: true
+        cuentasQueInteractuaron:
+          type: integer
+          nullable: true
+        interacciones:
+          type: integer
+          nullable: true
+        visitasPerfil:
+          type: integer
+          nullable: true
+        toquesEnlaces:
+          type: integer
+          nullable: true
+        clicsSitio:
+          type: integer
+          nullable: true
+        meGusta:
+          type: integer
+          nullable: true
+        comentarios:
+          type: integer
+          nullable: true
+        guardados:
+          type: integer
+          nullable: true
+        compartidos:
+          type: integer
+          nullable: true
+        respuestas:
+          type: integer
+          nullable: true
+        reposts:
+          type: integer
+          nullable: true
+    PuntoSerie:
+      type: object
+      properties:
+        fecha:
+          type: string
+          format: date
+        valor:
+          type: integer
+    Publicacion:
+      type: object
+      properties:
+        id:
+          type: string
+        texto:
+          type: string
+          description: Primera línea, hasta 120 caracteres. Se muestra como texto (FR-015)
+        tipo:
+          type: string
+          enum:
+          - REEL
+          - CARRUSEL
+          - VIDEO
+          - POST
+        publicadaEn:
+          type: string
+          format: date-time
+        enlace:
+          type: string
+          format: uri
+        alcance:
+          type: integer
+          nullable: true
+        visualizaciones:
+          type: integer
+          nullable: true
+        guardados:
+          type: integer
+          nullable: true
+        compartidos:
+          type: integer
+          nullable: true
+        meGusta:
+          type: integer
+          nullable: true
+        comentarios:
+          type: integer
+          nullable: true
+        interacciones:
+          type: integer
+          nullable: true
+        segundosMedios:
+          type: number
+          nullable: true
+          description: Solo reels
+    ResumenCuenta:
+      type: object
+      required:
+      - generadoEn
+      - periodo
+      - cuenta
+      - totales
+      - publicaciones
+      - conversaciones
+      - copia
+      properties:
+        generadoEn:
+          type: string
+          format: date-time
+        copia:
+          type: boolean
+          description: true si es la última copia guardada porque Meta falló
+        copiaMotivo:
+          type: string
+          nullable: true
+          description: Mensaje de Meta, sin la clave
+        periodo:
+          type: object
+          properties:
+            dias:
+              type: integer
+              enum:
+              - 7
+              - 14
+              - 30
+            desde:
+              type: string
+              format: date-time
+            hasta:
+              type: string
+              format: date-time
+        cuenta:
+          type: object
+          properties:
+            igId:
+              type: string
+            paginaId:
+              type: string
+            paginaNombre:
+              type: string
+            usuario:
+              type: string
+            nombre:
+              type: string
+              nullable: true
+            seguidores:
+              type: integer
+              nullable: true
+            publicaciones:
+              type: integer
+              nullable: true
+            foto:
+              type: string
+              format: uri
+              nullable: true
+              description: URL firmada del CDN de Meta; caduca (research R7)
+        totales:
+          $ref: '#/components/schemas/Totales'
+        anterior:
+          allOf:
+          - $ref: '#/components/schemas/Totales'
+          nullable: true
+        crecimientoSeguidores:
+          type: object
+          nullable: true
+          description: Null con menos de 100 seguidores
+          properties:
+            nuevos:
+              type: integer
+            seFueron:
+              type: integer
+            neto:
+              type: integer
+            nuevosPorDia:
+              type: array
+              items:
+                $ref: '#/components/schemas/PuntoSerie'
+        serieAlcance:
+          type: array
+          items:
+            $ref: '#/components/schemas/PuntoSerie'
+        alcancePorFormato:
+          type: array
+          items:
+            type: object
+            properties:
+              tipo:
+                type: string
+                description: REEL, POST, CAROUSEL_CONTAINER, STORY, AD, IGTV…
+              valor:
+                type: integer
+        publicaciones:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/Publicacion'
+        conversaciones:
+          type: object
+          properties:
+            cantidad:
+              type: integer
+              nullable: true
+            motivo:
+              type: string
+              nullable: true
+    ProblemaRedes:
+      type: object
+      properties:
+        title:
+          type: string
+        detail:
+          type: string
+          description: Sin la clave de Meta
+        codigo:
+          type: string
+          enum:
+          - SIN_CLAVE
+          - CLAVE_INVALIDA
+          - META_NO_DISPONIBLE

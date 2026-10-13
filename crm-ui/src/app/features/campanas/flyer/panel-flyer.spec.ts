@@ -10,7 +10,7 @@ import { EXPORTAR_PNG, GUARDAR_ARCHIVO } from './descarga';
 import { SinLetras } from './exportar-png';
 import { MEDIR_IMAGEN } from './foto-flyer';
 import { PanelFlyer } from './panel-flyer';
-import { contenidoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
+import { contenidoParaPlantilla, disenoParaPlantilla, marcaParaPlantilla } from './para-plantilla';
 
 const C = 'c1';
 const BASE = `/api/admin/campanas/${C}/flyer`;
@@ -112,7 +112,11 @@ describe('PanelFlyer', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    // El chat bajo la versión abierta carga su conversación al aparecer (T066): vacía, si la prueba no la atendió.
+    http.match(`${BASE}/chat`).forEach((r) => r.flush([]));
+    http.verify();
+  });
 
   async function pintar(respuesta: FlyerVista) {
     f = TestBed.createComponent(PanelFlyer);
@@ -141,6 +145,47 @@ describe('PanelFlyer', () => {
     expect(el().querySelector('a.volver')?.getAttribute('href')).toBe('/eventos/e1/campanas');
   });
 
+  it('compone cada versión en su diseño, con el programa y los datos del dorado (T059)', async () => {
+    const dorada: VersionFlyer = {
+      ...V1,
+      id: 'v3',
+      numero: 3,
+      angulo: 'RECUPERA',
+      diseno: 'DORADO',
+    };
+    await pintar(
+      vista({
+        versionEnUso: dorada,
+        programa: 'Sistema de alto rendimiento',
+        rolPonente: 'Arquitecta de empresarios',
+        cupos: 30,
+        modalidad: 'PRESENCIAL',
+      }),
+    );
+    const svg = el().querySelector('.lienzo svg')!;
+    const unido = Array.from(svg.querySelectorAll('text'))
+      .map((t) => t.textContent ?? '')
+      .join(' ');
+    expect(svg.outerHTML).toContain('Playfair Display');
+    expect(unido).toContain('SISTEMA DE ALTO');
+    expect(unido).toContain('30 CUPOS');
+    expect(unido).toContain('AUDITORIO UMACOLLO · PRESENCIAL');
+    expect(unido).toContain('ARQUITECTA DE EMPRESARIOS');
+    expect(texto()).not.toContain('El nombre del evento es largo');
+  });
+
+  it('si el nombre del evento no cabe en el diseño, avisa y deja descargar (R14)', async () => {
+    await pintar(
+      vista({
+        versionEnUso: { ...V1, diseno: 'CLARO' },
+        programa:
+          'Programa intensivo de alto rendimiento para empresarias, emprendedores y creadores de contenido',
+      }),
+    );
+    expect(texto()).toContain('El nombre del evento es largo para el diseño claro');
+    expect(boton('Descargar PNG')?.disabled).toBe(false);
+  });
+
   it('el costo dice lo conocido y cuántos usos no tienen costo, nunca «0»', async () => {
     await pintar(vista());
     expect(el().querySelector('.costo')?.textContent).toContain(
@@ -148,17 +193,28 @@ describe('PanelFlyer', () => {
     );
   });
 
-  it('generar manda el ángulo elegido con un idPeticion, enseña la nueva y ofrece ponerla en uso', async () => {
+  it('generar pide las cuatro con un idPeticion, enseña la primera nueva y ofrece ponerla en uso (T056, T069)', async () => {
     await pintar(vista());
-    el().querySelector<HTMLInputElement>('input[value="CASO"]')!.click();
-    f.detectChanges();
-    boton('Generar')!.click();
+    expect(texto()).toContain('Salen cuatro versiones a la vez');
+    expect(
+      Array.from(el().querySelectorAll('.angulos strong')).map((s) => s.textContent?.trim()),
+    ).toEqual([
+      'El espejo · editorial',
+      'Lo que recupera · dorado',
+      'El caso · claro',
+      'El espejo · retrato',
+    ]);
+    expect(el().querySelector('input[name="angulo"]')).toBeNull();
+    boton('Generar cuatro versiones')!.click();
     f.detectChanges();
     expect(boton('Generando')?.disabled).toBe(true);
 
-    const req = http.expectOne({ method: 'POST', url: `${BASE}/versiones` });
-    expect(req.request.body).toEqual({ idPeticion: expect.any(String), angulo: 'CASO' });
-    req.flush(V2, { status: 201, statusText: 'Created' });
+    const req = http.expectOne({ method: 'POST', url: `${BASE}/generaciones` });
+    expect(req.request.body).toEqual({ idPeticion: expect.any(String) });
+    req.flush(
+      { versiones: [V2], fallidas: [], titularRepetido: false },
+      { status: 201, statusText: 'Created' },
+    );
     await asentar();
     http.expectOne(BASE).flush(vista({ versiones: [{ id: 'v2' }, { id: 'v1' }] }));
     await asentar();
@@ -181,7 +237,7 @@ describe('PanelFlyer', () => {
     await pintar(vista());
     boton('Generar')!.click();
     http
-      .expectOne(`${BASE}/versiones`)
+      .expectOne(`${BASE}/generaciones`)
       .flush(
         { detail: 'La IA no está disponible ahora: tiempo_agotado', motivo: 'tiempo_agotado' },
         { status: 503, statusText: 'No disponible' },
@@ -200,6 +256,167 @@ describe('PanelFlyer', () => {
     f.detectChanges();
     expect(el().querySelector('#t-editor')?.textContent).toContain('Escribir a mano');
     expect(el().querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('si falta alguna de las cuatro, enseña la que quedó en uso y avisa de cuál faltó, con «Escribir a mano» (T056)', async () => {
+    await pintar(vista({ versionEnUso: null, versiones: [] }));
+    boton('Generar cuatro versiones')!.click();
+    http.expectOne(`${BASE}/generaciones`).flush(
+      {
+        versiones: [V1, V2],
+        fallidas: [{ angulo: 'RECUPERA', diseno: 'DORADO', motivo: 'tiempo_agotado' }],
+        titularRepetido: false,
+      },
+      { status: 201, statusText: 'Created' },
+    );
+    await asentar();
+    http
+      .expectOne(BASE)
+      .flush(vista({ versionEnUso: V2, versiones: [{ id: 'v2' }, { id: 'v1' }] }));
+    await asentar();
+    expect(el().querySelector('#t-version')?.textContent).toContain('v2 · El caso');
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain(
+      'No salió «Lo que recupera · dorado»: la IA tardó demasiado en responder.',
+    );
+    const acciones = Array.from(el().querySelectorAll('[role="alert"] + .acciones button')).map(
+      (b) => b.textContent?.trim(),
+    );
+    expect(acciones).toEqual(['Reintentar la que faltó', 'Escribir a mano']);
+    expect(el().querySelectorAll('app-miniaturas-flyer .miniatura')).toHaveLength(2);
+  });
+
+  it('«Reintentar la que faltó» repite la petición con el mismo idPeticion y abre la que salió (T060, R18)', async () => {
+    await pintar(vista({ versionEnUso: null, versiones: [] }));
+    boton('Generar cuatro versiones')!.click();
+    const primera = http.expectOne(`${BASE}/generaciones`);
+    const id = primera.request.body.idPeticion;
+    primera.flush(
+      {
+        versiones: [V1, V2],
+        fallidas: [{ angulo: 'RECUPERA', diseno: 'DORADO', motivo: 'tiempo_agotado' }],
+        titularRepetido: false,
+      },
+      { status: 201, statusText: 'Created' },
+    );
+    await asentar();
+    http
+      .expectOne(BASE)
+      .flush(vista({ versionEnUso: V1, versiones: [{ id: 'v2' }, { id: 'v1' }] }));
+    await asentar();
+
+    boton('Reintentar la que faltó')!.click();
+    const reintento = http.expectOne(`${BASE}/generaciones`);
+    expect(reintento.request.body).toEqual({ idPeticion: id });
+    const V3: VersionFlyer = { ...V1, id: 'v3', numero: 3, angulo: 'RECUPERA', diseno: 'DORADO' };
+    reintento.flush(
+      { versiones: [V1, V3, V2], fallidas: [], titularRepetido: false },
+      { status: 201, statusText: 'Created' },
+    );
+    await asentar();
+    http
+      .expectOne(BASE)
+      .flush(vista({ versionEnUso: V1, versiones: [{ id: 'v3' }, { id: 'v2' }, { id: 'v1' }] }));
+    await asentar();
+    expect(el().querySelector('#t-version')?.textContent).toContain('v3 · Lo que recupera');
+    expect(el().querySelector('[role="alert"]')).toBeNull();
+    expect(boton('Reintentar la que faltó')).toBeUndefined();
+    const minis = Array.from(el().querySelectorAll('app-miniaturas-flyer .miniatura'));
+    expect(minis.map((m) => m.querySelector('strong')?.textContent?.trim())).toEqual([
+      'v1 · El espejo',
+      'v3 · Lo que recupera',
+      'v2 · El caso',
+    ]);
+    expect(minis[0].textContent).toContain('En uso');
+    expect(minis[1].textContent).toContain('dorado');
+    expect(minis[1].getAttribute('aria-pressed')).toBe('true');
+    expect(minis[1].querySelector('svg')?.outerHTML).toContain('Playfair Display');
+
+    // Tocar una miniatura la abre grande, como «Abrir» en el historial.
+    (minis[2] as HTMLButtonElement).click();
+    http.expectOne(`${BASE}/versiones/v2`).flush(V2);
+    await asentar();
+    expect(el().querySelector('#t-version')?.textContent).toContain('v2 · El caso');
+  });
+
+  it('escribir desde cero compone en el diseño del ángulo elegido; corregir, en el de la base (T060)', async () => {
+    await pintar(vista());
+    boton('Escribir a mano')!.click();
+    f.detectChanges();
+    const previa = () => el().querySelector('.previa .lienzo svg')?.outerHTML ?? '';
+    expect(previa()).not.toContain('Playfair Display');
+    const select = el().querySelector<HTMLSelectElement>('#f-angulo')!;
+    select.value = 'RECUPERA';
+    select.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(previa()).toContain('dorado-oro');
+    select.value = 'CASO';
+    select.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(previa()).toContain('claro-velo');
+  });
+
+  it('el chat va bajo la versión abierta; un cambio abre la versión nueva, recarga y avisa si quedó en uso (T066)', async () => {
+    await pintar(vista());
+    http.expectOne(`${BASE}/chat`).flush([]);
+    await asentar();
+    expect(el().querySelector('#t-chat')?.textContent).toContain('Pedir cambios al agente');
+    expect(texto()).toContain('Sobre la v1 · El espejo');
+
+    const campo = el().querySelector<HTMLTextAreaElement>('textarea[name="mensaje"]')!;
+    campo.value = 'Haz el titular más corto';
+    campo.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton('Pedir el cambio')!.click();
+    const V5: VersionFlyer = { ...V1, id: 'v5', numero: 5, desdeChat: true };
+    http
+      .expectOne({ method: 'POST', url: `${BASE}/chat` })
+      .flush({ mensajes: [], version: V5, enUso: true }, { status: 201, statusText: 'Created' });
+    await asentar();
+    http
+      .expectOne(BASE)
+      .flush(vista({ versionEnUso: V5, versiones: [{ id: 'v5' }, { id: 'v1' }] }));
+    await asentar();
+
+    expect(el().querySelector('#t-version')?.textContent).toContain('v5 · El espejo');
+    expect(texto()).toContain('La v5 pasó a estar en uso en lugar de la v1.');
+  });
+
+  it('con el agente caído, «Corregir a mano» abre el editor sobre la versión abierta (T066)', async () => {
+    await pintar(vista());
+    http.expectOne(`${BASE}/chat`).flush([]);
+    await asentar();
+    const campo = el().querySelector<HTMLTextAreaElement>('textarea[name="mensaje"]')!;
+    campo.value = 'Más corto';
+    campo.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    boton('Pedir el cambio')!.click();
+    http
+      .expectOne(`${BASE}/chat`)
+      .flush({ motivo: 'tiempo_agotado' }, { status: 503, statusText: 'No disponible' });
+    await asentar();
+    boton('Corregir a mano')!.click();
+    f.detectChanges();
+    expect(el().querySelector('#t-editor')).not.toBeNull();
+    expect(el().querySelector<HTMLInputElement>('[name="titular"]')?.value).toBe(
+      'Resuelves lo de todos',
+    );
+  });
+
+  it('si dos titulares salieron iguales, lo avisa (FR-009)', async () => {
+    await pintar(vista());
+    boton('Generar cuatro versiones')!.click();
+    http
+      .expectOne(`${BASE}/generaciones`)
+      .flush(
+        { versiones: [V2], fallidas: [], titularRepetido: true },
+        { status: 201, statusText: 'Created' },
+      );
+    await asentar();
+    http.expectOne(BASE).flush(vista({ versiones: [{ id: 'v2' }, { id: 'v1' }] }));
+    await asentar();
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain(
+      'Dos de las versiones salieron con el mismo titular',
+    );
   });
 
   it('si a la campaña le falta un dato, lo dice y no deja generar', async () => {
@@ -644,8 +861,10 @@ describe('PanelFlyer', () => {
   it('con foto, la vista previa la lleva con su encuadre', async () => {
     await pintar(vista({ foto: { tipo: 'image/jpeg', foco: 'DERECHA', bytes: 1000 } }));
     http.expectOne(`${BASE}/foto`).flush(new Blob(['jpeg'], { type: 'image/jpeg' }));
-    await asentar();
-    await asentar();
+    // El blob pasa a `data:` con un FileReader, que necesita unas vueltas, como el del fondo.
+    for (let i = 0; i < 4; i++) {
+      await asentar();
+    }
     const imagen = el().querySelector('.lienzo svg image');
     expect(imagen?.getAttribute('href')).toMatch(/^data:image\/jpeg;base64,/);
     expect(imagen?.getAttribute('preserveAspectRatio')).toBe('xMaxYMid slice');
@@ -695,18 +914,37 @@ describe('para la plantilla', () => {
     expect(contenidoParaPlantilla(CONTENIDO, undefined).datos).toEqual([]);
   });
 
-  it('la marca lleva el nombre, la firma y el ponente, nunca la sede', () => {
-    expect(marcaParaPlantilla(vista())).toEqual({
+  it('la marca lleva el nombre, la firma, el ponente, el programa y los datos de FR-039, nunca la sede', () => {
+    expect(
+      marcaParaPlantilla(
+        vista({ programa: 'Sistema', rolPonente: 'Coach', cupos: 30, modalidad: 'VIRTUAL' }),
+      ),
+    ).toEqual({
       nombre: 'RENASER',
       firma: null,
       lugar: null,
       ponente: 'Ana Torres',
+      programa: 'Sistema',
+      rol: 'Coach',
+      cupos: 30,
+      modalidad: 'VIRTUAL',
     });
     expect(marcaParaPlantilla({} as FlyerVista)).toEqual({
       nombre: 'RENASER',
       firma: null,
       lugar: null,
       ponente: null,
+      programa: null,
+      rol: null,
+      cupos: null,
+      modalidad: null,
     });
+  });
+
+  it('el diseño de cada versión; las de antes de la ampliación, editorial (T059)', () => {
+    expect(disenoParaPlantilla('RETRATO')).toBe('retrato');
+    expect(disenoParaPlantilla('DORADO')).toBe('dorado');
+    expect(disenoParaPlantilla(undefined)).toBe('editorial');
+    expect(disenoParaPlantilla(null)).toBe('editorial');
   });
 });

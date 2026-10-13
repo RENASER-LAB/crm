@@ -1,14 +1,18 @@
 <!--
 Sync Impact Report
-- Version: 1.0.0 → 2.0.0 (enmienda mayor para el chatbot independiente autorizado el 2026-10-02).
-- Principios modificados: I precisa consentimiento por finalidad y evidencia disponible;
-  V distingue autoridades de negocio y conversación; VII permite atención automática acotada.
-- Secciones añadidas: VIII Independencia comprobada y migración con paridad.
-- Secciones retiradas: ninguna.
-- Stack corregido contra pom.xml; LangGraph se conserva en rutas heredadas y se excluye del nuevo bot.
-- Las especificaciones anteriores conservan su contexto histórico. La nueva separación aplica
+- Version: 2.0.0 → 2.0.1 (PATCH al fusionar main en new-chatbot el 2026-10-13: trae la 1.0.1 de
+  main, que puso Java 25 y el reparto por frentes del 01/10/2026; ningún principio cambia).
+- 2.0.0 (2026-10-02), enmienda mayor para el chatbot independiente: I precisa consentimiento por
+  finalidad y evidencia disponible; V distingue autoridades de negocio y conversación; VII permite
+  atención automática acotada; se añade VIII Independencia comprobada y migración con paridad.
+  LangGraph se conserva en rutas heredadas y se excluye del nuevo bot. La nueva separación aplica
   únicamente a los números migrados mediante el procedimiento de corte.
-- TODO: ninguno. Retirar este informe de sincronización antes del commit de la enmienda.
+- 1.0.1 (2026-10-07, en main): «Java 21» → «Java 25» y el reparto P1–P4 → el reparto por frentes
+  (specs/003-flyers-de-campana/research.md, R13). La regla de un único dueño por paquete no cambia.
+- Documentos que siguen con el dato viejo: README.md (columna «Dueño» con P1–P4),
+  docs/20-plan-mejora-crm-y-landings.md y docs/07-speckit.md (registro histórico del 14/09).
+- TODO(REPARTO_PAQUETES): no está escrito a qué frente pasa cada paquete fuera de `agent-service/`,
+  `whatsapp/` y `conversation-service/` (p. ej. `scheduling/`, `agentclient/`, `crm-ui/`, la landing).
 -->
 # RENASER CRM Constitution
 
@@ -103,10 +107,12 @@ recuperación, toma humana y retorno con un único emisor por número.
 
 ## Flujo de trabajo
 
-- Cada paquete tiene un único dueño: P1 canal y agenda, P2 dominio, P3 consola y landing,
-  P4 agente.
+- Cada paquete tiene un único dueño. Desde el 01/10/2026 el equipo se reparte por frentes: CRM y
+  flyers, Andy; chatbots, Kuchao; ManyChat, Edson; landing y videos, N4ND0. `agent-service/` es
+  del frente de chatbots, así que lo que lo toque pasa por la revisión de Kuchao; `whatsapp/` es
+  de Edson. TODO(REPARTO_PAQUETES): falta escribir a qué frente pasan los demás paquetes.
 - Orden de Spec Kit: constitution → specify → plan → tasks → analyze → implement → converge;
-  implementar incrementos verificables y registrar las tareas realmente terminadas.
+  una tarea a la vez y revisada, registrando solo las tareas realmente terminadas.
 - No se publica si falla alguno de estos: `./mvnw verify`, `ng test` o `uv run pytest`.
 - Cada commit sigue Conventional Commits y va sin líneas de atribución.
 - Al cerrar cada sesión de agent-service se actualiza `docs/bitacora.md`.
@@ -119,4 +125,4 @@ principio, MINOR si agrega uno o lo amplía, PATCH si solo aclara la redacción.
 de un plan (`/speckit-plan`) se ejecuta el Constitution Check contra estos principios. Cualquier
 violación se justifica en la tabla de complejidad del plan o no entra.
 
-**Version**: 2.0.0 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-10-02
+**Version**: 2.0.1 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-10-13

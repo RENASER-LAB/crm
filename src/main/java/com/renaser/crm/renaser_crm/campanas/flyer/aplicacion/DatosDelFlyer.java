@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.campanas.flyer.aplicacion;
 
 import com.renaser.crm.renaser_crm.campanas.aplicacion.EventosDeCampanas;
 import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
 import com.renaser.crm.renaser_crm.campanas.revision.HuellaEvento;
 import com.renaser.crm.renaser_crm.shared.FormatoParaPersonas;
@@ -62,8 +63,13 @@ public class DatosDelFlyer {
      * @param faltan        vacío si se puede generar: algún día anunciado tiene fecha, hora de inicio y sede
      * @param campanaPasada todos los días anunciados ya terminaron
      */
+    /**
+     * @param huella   la de las filas y los días; para el aviso de datos cambiados, {@link #huellaDeLaImagen}
+     * @param programa el nombre del evento, que pintan los diseños dorado y claro (R14)
+     */
     public record Datos(List<Fila> filas, List<DatosEvento.Dia> dias, List<DatosEvento.Dia> diasCampana,
-                        boolean diasNoCaben, List<Falta> faltan, boolean campanaPasada, String huella, ZoneId zona) {
+                        boolean diasNoCaben, List<Falta> faltan, boolean campanaPasada, String huella, ZoneId zona,
+                        String programa) {
     }
 
     // ---- la fila del flyer de UHGO: Geist semibold ≈ 0,56 em por carácter, la letra baja hasta 22 px
@@ -97,7 +103,7 @@ public class DatosDelFlyer {
         var campana = campanas.findById(campanaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la campaña " + campanaId));
         DatosEvento evento = eventos.datos(campana);
-        return armar(diasDeLaCampana(evento), diasAnunciados, evento.zona(), reloj.instant());
+        return armar(diasDeLaCampana(evento), diasAnunciados, evento.zona(), reloj.instant(), evento.nombre());
     }
 
     /** Los días de la campaña; una campaña sin días propios es de todo el evento. */
@@ -109,8 +115,14 @@ public class DatosDelFlyer {
                 .toList();
     }
 
-    /** El cálculo, sin base de datos. */
+    /** El cálculo, sin base de datos ni nombre del programa. */
     static Datos armar(List<DatosEvento.Dia> diasCampana, List<UUID> anunciados, ZoneId zona, Instant ahora) {
+        return armar(diasCampana, anunciados, zona, ahora, null);
+    }
+
+    /** El cálculo, sin base de datos. */
+    static Datos armar(List<DatosEvento.Dia> diasCampana, List<UUID> anunciados, ZoneId zona, Instant ahora,
+                       String programa) {
         List<DatosEvento.Dia> dias = anunciados(diasCampana, anunciados, zona, ahora);
         List<Falta> faltan = faltan(dias);
 
@@ -140,7 +152,7 @@ public class DatosDelFlyer {
         boolean diasNoCaben = horas.size() > 1 || sedesDistintas || !cabe(filas);
         boolean pasada = !dias.isEmpty() && dias.stream().allMatch(d -> termino(d, zona, ahora));
         return new Datos(List.copyOf(filas), dias, diasCampana.stream().sorted(POR_FECHA).toList(), diasNoCaben, faltan,
-                pasada, huella(filas, dias), zona);
+                pasada, huella(filas, dias), zona, programa == null || programa.isBlank() ? null : programa.strip());
     }
 
     /**
@@ -207,6 +219,23 @@ public class DatosDelFlyer {
             return partes.isEmpty() ? "" : partes.getFirst();
         }
         return String.join(", ", partes.subList(0, partes.size() - 1)) + " y " + partes.getLast();
+    }
+
+    /**
+     * La huella de todo lo que pinta la imagen fuera del texto de la versión: las filas y los días,
+     * el nombre del programa, y el ponente, su rol, los cupos y la modalidad del flyer (R16). Es la
+     * que se guarda al descargar y la que se compara para el aviso de datos cambiados (FR-028).
+     */
+    public static String huellaDeLaImagen(Datos d, Flyer flyer) {
+        StringBuilder sb = new StringBuilder(d.huella()).append('\n');
+        sb.append("programa=").append(Objects.toString(d.programa(), "")).append('\n');
+        if (flyer != null) {
+            sb.append("ponente=").append(Objects.toString(flyer.getNombrePonente(), "")).append('\n');
+            sb.append("rol=").append(Objects.toString(flyer.getRolPonente(), "")).append('\n');
+            sb.append("cupos=").append(Objects.toString(flyer.getCupos(), "")).append('\n');
+            sb.append("modalidad=").append(Objects.toString(flyer.getModalidad(), "")).append('\n');
+        }
+        return HuellaEvento.sha256(sb.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private static String huella(List<Fila> filas, List<DatosEvento.Dia> dias) {

@@ -85,8 +85,8 @@ export type { ApiAdminCampanasCampanaIdEmbudoGet$Params as ApiAdminCampanasCampa
 export { apiAdminCampanasCampanaIdEmbudoGet as apiAdminCampanasCampanaIdEmbudoGet } from './fn/operations/api-admin-campanas-campana-id-embudo-get';
 export type { ApiAdminCampanasCampanaIdFlyerGet$Params as ApiAdminCampanasCampanaIdFlyerGet$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-get';
 export { apiAdminCampanasCampanaIdFlyerGet as apiAdminCampanasCampanaIdFlyerGet } from './fn/operations/api-admin-campanas-campana-id-flyer-get';
-export type { ApiAdminCampanasCampanaIdFlyerVersionesPost$Params as ApiAdminCampanasCampanaIdFlyerVersionesPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-post';
-export { apiAdminCampanasCampanaIdFlyerVersionesPost as apiAdminCampanasCampanaIdFlyerVersionesPost } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-post';
+export type { ApiAdminCampanasCampanaIdFlyerGeneracionesPost$Params as ApiAdminCampanasCampanaIdFlyerGeneracionesPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-generaciones-post';
+export { apiAdminCampanasCampanaIdFlyerGeneracionesPost as apiAdminCampanasCampanaIdFlyerGeneracionesPost } from './fn/operations/api-admin-campanas-campana-id-flyer-generaciones-post';
 export type { ApiAdminCampanasCampanaIdFlyerVersionesManualPost$Params as ApiAdminCampanasCampanaIdFlyerVersionesManualPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
 export { apiAdminCampanasCampanaIdFlyerVersionesManualPost as apiAdminCampanasCampanaIdFlyerVersionesManualPost } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
 export type { ApiAdminCampanasCampanaIdFlyerVersionesVersionIdGet$Params as ApiAdminCampanasCampanaIdFlyerVersionesVersionIdGet$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-get';
@@ -101,6 +101,12 @@ export type { ApiAdminCampanasCampanaIdFlyerDiasPut$Params as ApiAdminCampanasCa
 export { apiAdminCampanasCampanaIdFlyerDiasPut as apiAdminCampanasCampanaIdFlyerDiasPut } from './fn/operations/api-admin-campanas-campana-id-flyer-dias-put';
 export type { ApiAdminCampanasCampanaIdFlyerPonentePut$Params as ApiAdminCampanasCampanaIdFlyerPonentePut$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-ponente-put';
 export { apiAdminCampanasCampanaIdFlyerPonentePut as apiAdminCampanasCampanaIdFlyerPonentePut } from './fn/operations/api-admin-campanas-campana-id-flyer-ponente-put';
+export type { ApiAdminCampanasCampanaIdFlyerDetallesPut$Params as ApiAdminCampanasCampanaIdFlyerDetallesPut$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-detalles-put';
+export { apiAdminCampanasCampanaIdFlyerDetallesPut as apiAdminCampanasCampanaIdFlyerDetallesPut } from './fn/operations/api-admin-campanas-campana-id-flyer-detalles-put';
+export type { ApiAdminCampanasCampanaIdFlyerChatGet$Params as ApiAdminCampanasCampanaIdFlyerChatGet$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-chat-get';
+export { apiAdminCampanasCampanaIdFlyerChatGet as apiAdminCampanasCampanaIdFlyerChatGet } from './fn/operations/api-admin-campanas-campana-id-flyer-chat-get';
+export type { ApiAdminCampanasCampanaIdFlyerChatPost$Params as ApiAdminCampanasCampanaIdFlyerChatPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-chat-post';
+export { apiAdminCampanasCampanaIdFlyerChatPost as apiAdminCampanasCampanaIdFlyerChatPost } from './fn/operations/api-admin-campanas-campana-id-flyer-chat-post';
 export type { ApiAdminCampanasCampanaIdFlyerFotoGet$Png$Params as ApiAdminCampanasCampanaIdFlyerFotoGet$Png$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-foto-get-png';
 export { apiAdminCampanasCampanaIdFlyerFotoGet$Png as apiAdminCampanasCampanaIdFlyerFotoGet$Png } from './fn/operations/api-admin-campanas-campana-id-flyer-foto-get-png';
 export type { ApiAdminCampanasCampanaIdFlyerFotoGet$Jpeg$Params as ApiAdminCampanasCampanaIdFlyerFotoGet$Jpeg$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-foto-get-jpeg';

@@ -21,6 +21,7 @@ describe('interesados · utilidades', () => {
     expect(etiquetaTemperatura('FRIO')).toBe('Frío');
     expect(etiquetaTemperatura('CALIENTE')).toBe('Caliente');
     expect(etiquetaOrigen('INSCRIPCION_A_MEDIAS')).toBe('Empezó a inscribirse');
+    expect(etiquetaOrigen('REDES')).toBe('Llegó desde redes');
     expect(etiquetaOrigen('MENU')).toBe('Tocó el evento en el menú');
     expect(etiquetaOrigen('OTRO')).toBe('OTRO');
   });
