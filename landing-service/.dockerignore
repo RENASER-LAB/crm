@@ -1,0 +1,9 @@
+**/node_modules
+**/.astro
+sitio/dist
+salida
+trabajo
+marca/fotos
+**/*.log
+.env
+.env.*

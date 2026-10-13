@@ -231,6 +231,12 @@ describe('CRM', () => {
     expect(libre.env.sesion!.getItem('rn-comprador')).toBeNull();
   });
 
+  it('de una campaña del CRM: manda su código y la fecha de la sesión aunque sea una sola', async () => {
+    const t = conUrl();
+    await completar(crearMotor(config({ crm: { ...CRM, campana: 'cs2rxphq' }, sesiones: [{ id: 'aqp', etiqueta: 'Arequipa', fecha: '2026-11-14' }] }), t.env));
+    expect(t.alCrm()[0]).toMatchObject({ dias: ['2026-11-14'], origen: { campana: 'cs2rxphq', utm_source: 'facebook' } });
+  });
+
   it('con varias sesiones manda el día elegido', async () => {
     const t = conUrl();
     const sesiones = [{ id: 'aqp', etiqueta: 'Arequipa', fecha: '2026-11-14' }, { id: 'cus', etiqueta: 'Cusco', fecha: '2026-11-21' }];

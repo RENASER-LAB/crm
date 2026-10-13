@@ -7,6 +7,7 @@ import * as editor from './editor.js';
 import * as marca from './marca.js';
 import * as diseno from './editor-visual/index.js';
 import * as datos from './datos-evento.js';
+import * as crm from './crm.js';
 
 const VISTAS = { inicio: eventos.vInicio, asistente: asistente.vAsistente, progreso: eventos.vProgreso, resultado: eventos.vResultado, editor: editor.vEditor, marca: marca.vMarca, diseno: diseno.vDiseno, datos: datos.vDatos };
 
@@ -29,7 +30,7 @@ async function cargarEventos() { try { S.eventos = (await api('/api/eventos')).e
 async function recargarDetalle() { if (!S.detalle?.evento && !S.actual) return; try { S.detalle = await api(`/api/eventos/${S.actual}`); } catch (e) { toast(e.message); } }
 async function abrirResultado(id, op = {}) {
   S.actual = id; S.detalle = null; S.tab = 'landing'; S.version = null; S.cambios = !!op.cambios; S.cambioPag = 'todas';
-  ir('resultado'); await recargarDetalle(); render();
+  ir('resultado'); await recargarDetalle(); render(); void crm.cargar(id, ctx);
 }
 function seguirTrabajo(trabajo_id, evento) {
   S.trabajo = { id: trabajo_id, evento, campana: S.eventos.find(e => e.evento === evento)?.campana ?? null, datos: null };
@@ -83,7 +84,7 @@ const locales = {
     catch (e) { toast(e.message); }
   },
 };
-const ACCIONES = { ...asistente.acciones, ...eventos.acciones, ...editor.acciones, ...marca.acciones, ...datos.acciones, ...locales };
+const ACCIONES = { ...asistente.acciones, ...eventos.acciones, ...editor.acciones, ...marca.acciones, ...datos.acciones, ...crm.acciones, ...locales };
 
 document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-a]');
@@ -102,6 +103,7 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', async ev => {
   const t = ev.target, d = t.dataset;
+  if (d.crm) return crm.cambiar(t, ctx);
   if (d.sec) { S.b.secciones[d.sec] = t.checked; persistir(); return render(); }
   if (d.file) { asistente.agregarArchivos(d.file, t.files); return render(); }
   if (d.marcaFotos) return marca.subirFotos(d.marcaFotos, t.files, ctx);
@@ -149,6 +151,7 @@ window.addEventListener('hashchange', () => {
   try {
     const [estado, m, p] = await Promise.all([api('/api/estado'), api('/api/marca'), api('/api/cuestionarios/plantillas'), cargarEventos()]);
     S.config = estado; S.marca = m.marca; S.plantillas = p.plantillas;
+    void crm.iniciar(ctx);
     $('#modo').hidden = !estado.simulado;
     completarConMarca(); persistir();
     const editar = /^#\/editar\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(location.hash);

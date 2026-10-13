@@ -14,6 +14,21 @@ paths:
         '200': { description: Ya existía, content: { application/json: { schema: { $ref: '#/components/schemas/IntakeResponse' } } } }
         '400': { description: Validación }
         '422': { description: SIN_CONSENTIMIENTO | SUPRIMIDO | REGISTRO_CERRADO, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorCode' } } } }
+  /l/{codigo}/:
+    parameters: [{ name: codigo, in: path, required: true, schema: { type: string, pattern: '^[0-9a-hjkmnp-tv-z]{8}$' } }]
+    get:
+      summary: Landing publicada de una variante (specs/010), pública
+      description: 302 a /l/{codigo}/v<n>/ de la versión aprobada, con la misma query (UTM, fbclid). Es el link del anuncio.
+      responses: { '302': { description: A la versión aprobada }, '404': { description: Sin versión aprobada, archivada o no existe } }
+  /l/{codigo}/v{numero}/{ruta}:
+    parameters:
+      - { name: codigo, in: path, required: true, schema: { type: string } }
+      - { name: numero, in: path, required: true, schema: { type: integer } }
+      - { name: ruta, in: path, required: true, schema: { type: string }, description: 'Vacía o con / final = index.html de esa carpeta' }
+    get:
+      summary: Archivos de una versión de sitio (pública; con ?rn_vista=1 la landing no registra ni mide)
+      description: Las versiones no aprobadas también se sirven (vista previa) con X-Robots-Tag noindex. Inmutables.
+      responses: { '200': { description: El archivo con su Content-Type }, '301': { description: A la misma ruta con / final }, '404': { description: No existe } }
   /webhooks/hotmart:
     post:
       summary: Avisos de compra de Hotmart (webhook 2.0.0, specs/009-pagos-hotmart)
@@ -239,6 +254,20 @@ paths:
         '413': { description: Más de 5 MB }
         '415': { description: No es HTML }
         '502': { description: El almacén no respondió; nada cambió }
+  /api/admin/variantes/{varianteId}/sitios:
+    parameters: [{ $ref: '#/components/parameters/VarianteId' }]
+    post:
+      summary: Subir un sitio del generador de landings (specs/010) como versión nueva. Lanza la revisión
+      description: >-
+        El zip de la exportación del generador (landing, versión corta, cuestionario, gracias, CSS e imágenes), compilado con
+        la base /l/<código>/v<numero>/. numero es el que le toca a la variante (vigente + 1); si otra subida se adelantó, 409
+        y el generador vuelve a compilar. Rutas seguras, tipos de una web estática, hasta 30 MB y 500 archivos.
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [archivo, numero], properties: { archivo: { type: string, format: binary }, numero: { type: integer } } } } } }
+      responses:
+        '201': { description: 'Versión nueva (versiones[].sitio = true)' }
+        '409': { description: Al sitio le toca otro número de versión }
+        '413': { description: Demasiado grande }
+        '415': { description: No es un zip de un sitio (sin index.html, rutas o tipos no permitidos) }
   /api/admin/variantes/{varianteId}/versiones/{numero}/vista-previa:
     parameters: [{ $ref: '#/components/parameters/VarianteId' }, { name: numero, in: path, required: true, schema: { type: integer } }]
     get:

@@ -2,6 +2,7 @@
 import { S, ETAPAS } from './estado.js';
 import { esc, api, toast, fechaCorta, fechaLarga, ICO } from './util.js';
 import { ICO_DATOS } from './datos-evento.js';
+import { bloque as bloqueCrm } from './crm.js';
 
 const EN_CURSO = ['en_cola', 'validando', 'medios', 'referencias', 'disenando', 'revisando', 'exportando'];
 /** Por qué se cortó el diseño (informe.causa), para decirlo claro. */
@@ -92,6 +93,7 @@ export function vResultado() {
       <a class="btn btn-primary btn-big" href="/api/eventos/${esc(d.evento)}/descargar" download>${ICO.bajar}Descargar HTML (.zip)</a>
       ${d.version && !trabajando ? `<button class="btn" data-a="diseno-ev" data-id="${esc(d.evento)}">${ICO.pincel}Editar diseño a mano</button><p class="small muted" style="margin-top:-6px">Textos, tamaños, colores y fotos, sin gastar IA.</p>
         <button class="btn" data-a="datos-ev" data-id="${esc(d.evento)}">${ICO_DATOS}Datos del evento</button><p class="small muted" style="margin-top:-6px">Fechas, lugar, cupos y precios, sin gastar IA.</p>` : ''}
+      ${d.version ? bloqueCrm(d, trabajando) : ''}
       <div class="row"><button class="btn" style="flex:1" data-a="cambios" ${trabajando ? 'disabled' : ''}>Pedir cambios</button><a class="btn" style="flex:1" href="${esc(src)}" target="_blank" rel="noopener">${ICO.abrir}Pantalla completa</a></div>
       ${trabajando ? `<div class="card"><p><strong>Aplicando tus cambios…</strong></p><p class="small muted">${esc(d.mensaje)}</p><div class="barra"><b style="width:${d.avance}%"></b></div></div>` : ''}
       ${S.cambios && !trabajando ? `<div class="card"><h3>¿Qué quieres cambiar?</h3>

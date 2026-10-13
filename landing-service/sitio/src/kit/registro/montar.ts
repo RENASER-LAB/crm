@@ -79,6 +79,8 @@ export function montar(form: HTMLFormElement, envParcial: Partial<Entorno> = {})
   const nodo = form.querySelector<HTMLScriptElement>('script[data-rn-config]');
   if (!nodo) throw new Error('Registro: falta la configuración');
   const cfg = JSON.parse(nodo.textContent || '{}') as ConfigMotor;
+  // Vista previa (Seguimiento lo decide): se recorre todo, pero no se envía nada ni al registro ni al CRM.
+  if ((window as unknown as { rn?: { vista?: () => boolean } }).rn?.vista?.()) { cfg.registroUrl = ''; cfg.crm = null; }
   const motor = crearMotor(cfg, { ...entornoNavegador(cfg), ...envParcial });
   const tipos = new Map(cfg.cuestionario.pasos.flatMap(p => p.preguntas).map(q => [q.id, q.tipo]));
   const pasosDom = [...form.querySelectorAll<HTMLFieldSetElement>('[data-rn-paso]')];

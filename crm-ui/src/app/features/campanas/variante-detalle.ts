@@ -58,6 +58,10 @@ import { GuiaVariante } from './guia-variante';
       <section class="card seccion" id="paso-subir" aria-labelledby="t-subir">
         <p class="paso-num">Paso 1</p>
         <h2 id="t-subir">{{ v.versionVigente ? 'Subir una versión nueva (si diseño te mandó cambios)' : 'Sube el HTML de la landing' }}</h2>
+        <p class="generador">
+          <a class="boton-enlace" [href]="urlGenerador(v.id)" target="_blank" rel="noopener">Crear con el generador de landings (IA)</a>
+          <span class="muted">Diseña la landing con las fechas de esta campaña y la sube aquí sola. O sube un .html hecho afuera:</span>
+        </p>
         <label class="zona" [class.encima]="encima()" (dragover)="$event.preventDefault(); encima.set(true)"
                (dragleave)="encima.set(false)" (drop)="soltar($event)">
           <input type="file" accept=".html,.htm,text/html" (change)="elegir($event)" [disabled]="subiendo()" />
@@ -249,6 +253,11 @@ export class VarianteDetallePage {
 
   protected valor(e: Event): string {
     return (e.target as HTMLInputElement).value;
+  }
+
+  /** El generador de landings (specs/010) vive en el puerto 8444 del mismo dominio, con la misma clave. */
+  protected urlGenerador(varianteId: string): string {
+    return `${location.protocol}//${location.hostname}:8444/?crm_variante=${encodeURIComponent(varianteId)}`;
   }
 
   // ------------------------------------------------------------------ subir

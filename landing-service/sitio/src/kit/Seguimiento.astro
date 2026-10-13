@@ -26,6 +26,8 @@ const codigo = `(function(){
 var C=${JSON.stringify(C).replace(/</g, '\\u003c')};var w=window,d=document;
 var q;try{q=new URLSearchParams(location.search);}catch(e){q={get:function(){return null;}};}
 function ss(k,v){try{if(v===undefined)return sessionStorage.getItem(k);sessionStorage.setItem(k,v);}catch(e){return null;}}
+// Vista previa (la consola del CRM la abre con ?rn_vista=1, o en un marco aislado): sin Pixel real y sin registrar.
+var vista=q.get('rn_vista')==='1'||ss('rn-vista')==='1'||w.origin==='null';if(vista){ss('rn-vista','1');C.modo='stub';}
 var utm={};['source','medium','campaign','content','term'].forEach(function(k){var v=q.get('utm_'+k);if(v)utm[k]=v;});
 if(Object.keys(utm).length)ss('rn-utm',JSON.stringify(utm));else{try{utm=JSON.parse(ss('rn-utm')||'{}')||{};}catch(e){utm={};}}
 var fbclid=q.get('fbclid');if(fbclid)ss('rn-fbclid',fbclid);else fbclid=ss('rn-fbclid');
@@ -48,6 +50,7 @@ fbclid:function(){return fbclid||null;},
 fbp:function(){return cookie('_fbp');},
 fbc:function(){return cookie('_fbc');},
 pasado:function(){return d.documentElement.dataset.rnEstado==='pasado';},
+vista:function(){return vista;},
 linkPago:function(h){var c=null;try{c=JSON.parse(ss('rn-comprador')||'null');}catch(e){}return (${LINK_PAGO_JS})(h,{evento:C.crm||C.evento,pagina:C.pagina,utm:utm,fbclid:fbclid,comprador:c});}
 };
 w.rn.evento('PageView');

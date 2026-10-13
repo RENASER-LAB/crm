@@ -1,4 +1,5 @@
 /* Nuevo evento: asistente de 4 pasos, fotos con IA y envío. */
+import { bloqueAsistente } from './crm.js';
 import { S, ARCH, SECCIONES, sesionVacia, cuestionarioDeCero, persistir, pixelPorDefecto, reiniciarBorrador } from './estado.js';
 import { $, esc, api, toast, clon, fechaLarga, sumarHoras, sugerirPrefijo, ICO } from './util.js';
 
@@ -50,9 +51,10 @@ function paso1() {
     ${campo('r' + i, 'Hora de registro', s.hora_registro, { type: 'time', b: `s.${i}.hora_registro`, op: 1, hint: 'Cuándo se abren las puertas.' })}
     ${campo('l' + i, 'Lugar', s.lugar, { b: `s.${i}.lugar`, ph: 'Teatro Fénix' })}
     ${campo('d' + i, 'Dirección', s.direccion, { b: `s.${i}.direccion`, op: 1 })}</div>`).join('');
-  const acc = [['gratuito', 'Gratis', 'No pagan entrada. En el paso 2 eliges si se registran directo o pasan un filtro.', ICO.gratis], ['pagado', 'De pago', 'Compran su entrada (General, VIP…) con el link de Niubiz.', ICO.pago]];
+  const acc = [['gratuito', 'Gratis', 'No pagan entrada. En el paso 2 eliges si se registran directo o pasan un filtro.', ICO.gratis], ['pagado', 'De pago', 'Compran su entrada (General, VIP…) con el link de Hotmart o Niubiz, después de registrarse.', ICO.pago]];
   const ponentes = S.marca?.ponentes ?? [];
   return `<h1>¿De qué evento se trata?</h1>
+    ${bloqueAsistente()}
     ${campo('nombre', 'Nombre del evento', b.campana, { b: 'campana', ph: 'Alquimia para Crear Riqueza' })}
     ${ses}
     <button class="btn" data-a="agregar-sesion">${ICO.mas}Agregar otra fecha o ciudad</button>
@@ -228,6 +230,7 @@ function datosParaEnviar() {
     planes: b.secciones.planes ? planesValidos().map(p => ({ nombre: p.nombre.trim(), precio: Number(p.precio), incluye: String(p.incluye).split('\n').map(x => x.trim()).filter(Boolean), link_pago: p.link_pago.trim() || null })) : [],
     grupo_whatsapp: b.grupo.trim() || null, pixel_id: b.pixel || null, prefijo_eventos: b.prefijo.trim() || sugerirPrefijo(b.campana), registro_url: b.registro_url.trim() || null,
     videos_vimeo: b.vimeo, ia: b.ia.map(f => ({ id: f.id, ponente: f.ponente })), ...(b.previos ? { previos: b.previos } : {}),
+    ...(b.crm_variante_id ? { crm_variante_id: b.crm_variante_id } : {}),
   };
 }
 

@@ -35,7 +35,9 @@ public class SpaFallbackConfig implements WebMvcConfigurer {
      * error real quedaría enterrado. Un endpoint que no existe tiene que decir que no existe.
      */
     private static final List<String> NO_SON_DEL_FRONT =
-            List.of("api/", "webhooks/", "actuator/", "dev/", "docs", "openapi.yaml");
+            List.of("api/", "webhooks/", "actuator/", "dev/", "docs", "openapi.yaml",
+                    // Landings publicadas (specs/010): nunca caen en la consola.
+                    "l/");
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registro) {

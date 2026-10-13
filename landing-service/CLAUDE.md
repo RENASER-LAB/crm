@@ -1,5 +1,9 @@
 # Generador de landings de eventos Renaser
 
+> Vive en `landing-service/` del repo del CRM (specs/010-generador-landings). Se conecta al CRM por su API de
+> administración (`CRM_API`): crea landings desde una campaña, las publica como versión de su variante y el CRM las
+> sirve en `/l/<código>/`. En producción corre en `https://<dominio>:8444` (`deploy/landings.md`).
+
 Genera las páginas de cada evento presencial de Renaser (landing, versión corta, cuestionario y
 gracias) como HTML estático. **Proyecto aparte de Uhgo** (`piloto-marketing`): no se mezclan.
 Todo en español: código, comentarios y textos.

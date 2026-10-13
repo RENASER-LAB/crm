@@ -51,6 +51,16 @@ export const Seguimiento = z.object({
    * webhook del CRM sepa de qué evento es la compra. null = el CRM no se entera.
    */
   crm_evento: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'El evento del CRM va en minúsculas y con guiones').nullable().default(null),
+  /**
+   * La variante de campaña del CRM a la que pertenece esta landing (specs/010 del CRM). Con esto el registro
+   * lleva `origen.campana` (atribución) y los botones de WhatsApp van al número del bot con su saludo y el
+   * código `(c:<código>)`, que el bot reconoce. null = landing suelta, sin campaña.
+   */
+  crm_campana: z.object({
+    codigo: z.string().regex(/^[0-9a-hjkmnp-tv-z]{8}$/, 'El código de la variante del CRM tiene 8 letras y números'),
+    whatsapp: z.string().regex(/^\d{8,15}$/).nullable().default(null),
+    saludo: z.string().trim().max(300).nullable().default(null),
+  }).nullable().default(null),
 });
 
 export const Evento = z.object({

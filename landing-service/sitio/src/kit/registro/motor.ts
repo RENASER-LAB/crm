@@ -16,6 +16,8 @@ export interface ConfigCrm {
   requierePago: boolean;
   textoVersion: string;
   textoAceptado: string;
+  /** Código de la variante de campaña del CRM (atribución); null si la landing no es de una campaña. */
+  campana?: string | null;
 }
 
 /** Lo que Registro.astro deja en <script type="application/json" data-rn-config>. */
@@ -80,7 +82,7 @@ export interface EnvioCrm {
   email?: string;
   dias: string[];
   consentimiento: { aceptado: true; textoVersion: string; textoAceptado: string; canalOrigen: 'LANDING' };
-  origen: { utm_source: string | null; utm_campaign: string | null; utm_content: string | null };
+  origen: { utm_source: string | null; utm_campaign: string | null; utm_content: string | null; campana?: string };
   requierePago?: true;
 }
 const MAX_PENDIENTES = 50;
@@ -202,14 +204,15 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
     const { nombre, telefono, email } = contacto();
     // Sin nombre, WhatsApp o consentimiento el CRM lo rechaza: no se manda.
     if (!nombre || !telefono || (cfg.privacidad && estado.respuestas[ID_PRIVACIDAD] !== true)) return null;
-    const sesion = cfg.sesiones.length > 1 ? cfg.sesiones.find(x => x.id === valorSesion()) : undefined;
+    // Siempre el día de la sesión: una campaña de un día no tiene que inscribir en todo el evento.
+    const sesion = cfg.sesiones.find(x => x.id === valorSesion());
     const utm = env.rastreo.utm();
     return {
       eventoSlug: c.evento, nombre, telefono, ...(email ? { email } : {}),
-      // Con una sola sesión, vacío: el CRM inscribe en todos los días abiertos del evento.
+      // Sin fecha conocida, vacío: el CRM inscribe en todos los días abiertos del evento.
       dias: sesion?.fecha ? [sesion.fecha] : [],
       consentimiento: { aceptado: true, textoVersion: c.textoVersion, textoAceptado: c.textoAceptado, canalOrigen: 'LANDING' },
-      origen: { utm_source: utm.source ?? null, utm_campaign: utm.campaign ?? null, utm_content: utm.content ?? null },
+      origen: { utm_source: utm.source ?? null, utm_campaign: utm.campaign ?? null, utm_content: utm.content ?? null, ...(c.campana ? { campana: c.campana } : {}) },
       ...(c.requierePago ? { requierePago: true as const } : {}),
     };
   }

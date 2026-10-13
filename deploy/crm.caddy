@@ -30,3 +30,18 @@
 
 	reverse_proxy app:8080
 }
+
+# El generador de landings (specs/010), en el puerto 8444 del mismo dominio. Todo con la clave del panel: crea
+# landings con IA (gasta) y ve los datos de los eventos. Sus rutas son de la raíz, por eso va en su puerto y no
+# bajo una ruta del CRM.
+(landings) {
+	encode zstd gzip
+	basic_auth {
+		puerta {$PANEL_HASH}
+	}
+	# Fotos y videos de los ponentes y del público.
+	request_body {
+		max_size 120MB
+	}
+	reverse_proxy landings:8790
+}

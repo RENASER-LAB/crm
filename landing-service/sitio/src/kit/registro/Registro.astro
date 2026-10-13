@@ -11,6 +11,7 @@ import { ID_PRIVACIDAD, ID_TRAMPA, type ConfigMotor } from './motor';
 import { createHash } from 'node:crypto';
 import { CONSENTIMIENTO, TEXTO_CONSENTIMIENTO, etiquetaSesion, rellenar } from './textos';
 import { modoRegistro } from './modo';
+import { urlConsultas } from '../../lib/formato';
 
 interface Props { class?: string }
 interface Contexto { evento: Evento; marca: Marca; cuestionario?: Cuestionario; pagina: string; base: string }
@@ -32,10 +33,7 @@ const t = (s: string | undefined) => (s ? rellenar(s, evento, sesionRef) : '');
 const pasos = cuestionario.pasos;
 const multi = pasos.length > 1;
 const hrefPrivacidad = marca.privacidad.url ?? `${base}privacidad/`;
-const waConsultas = marca.whatsapp.consultas.replace(/\D/g, '');
-const hrefProxima = waConsultas
-  ? `https://wa.me/${waConsultas}?text=${encodeURIComponent(`Hola, quiero que me avisen de la próxima fecha de ${evento.campana}`)}`
-  : null;
+const hrefProxima = urlConsultas(evento, marca, `Hola, quiero que me avisen de la próxima fecha de ${evento.campana}`) || null;
 
 // El CRM (PUBLIC_CRM_URL lo pone exportar con --crm-url o RN_CRM_URL): el registro también va a su
 // /api/intake. Evento de pago (entradas con link de pago): primero el registro, después el pago en gracias.
@@ -70,6 +68,7 @@ const config: ConfigMotor = {
     requierePago: pagoAparte,
     textoVersion: versionConsentimiento,
     textoAceptado: TEXTO_CONSENTIMIENTO,
+    campana: evento.seguimiento.crm_campana?.codigo ?? null,
   } : null,
   pago: pagoAparte,
 };

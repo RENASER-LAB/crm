@@ -95,7 +95,7 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
         }
         <span class="acciones">
           <button type="button" class="primary" (click)="aprobar()" [disabled]="motivos().length > 0 || aprobando()">
-            {{ aprobando() ? 'Aprobando…' : 'Aprobar v' + v.versionVigente + ' y descargar' }}</button>
+            {{ aprobando() ? 'Aprobando…' : 'Aprobar v' + v.versionVigente + (esSitio() ? ' y publicar' : ' y descargar') }}</button>
         </span>
       </div>
     }
@@ -108,10 +108,19 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
             La descarga sigue siendo la v{{ v.versionAprobada }} hasta que apruebes la v{{ v.versionVigente }}.
           }
         </p>
+        @if (aprobadaEsSitio()) {
+          <!-- Un sitio del generador (specs/010): el CRM lo sirve en su dominio; este es el link de los anuncios. -->
+          <div class="vinculo">
+            <h3>Publicada</h3>
+            <p><a [href]="urlPublica()" target="_blank" rel="noopener"><code>{{ urlPublica() }}</code></a></p>
+            <p class="muted">Pon este link en el anuncio. Al aprobar otra versión, el mismo link pasa a mostrarla.</p>
+          </div>
+        } @else {
         <span class="acciones">
           <button type="button" class="primary" (click)="descargar()" [disabled]="descargando()">
             {{ descargando() ? 'Preparando…' : 'Descargar HTML final (v' + v.versionAprobada + ')' }}</button>
         </span>
+        }
         @if (endpoint(); as ep) {
           <!-- Lo que el HTML final trae dentro, a la vista: a qué evento y a qué día registra cada
                opción. Antes solo se veía la URL genérica y parecía que faltaba el endpoint del evento. -->
@@ -204,6 +213,17 @@ export class Aprobar {
     return [...new Set([...locales, ...this.motivosServidor()])];
   });
   protected readonly endpoint = computed(() => this.aprobacion()?.endpointRegistro ?? this.variante().endpointRegistro ?? null);
+  /** La vigente es un sitio del generador: se aprueba y se publica, no se descarga. */
+  protected readonly esSitio = computed(() => {
+    const v = this.variante();
+    return !!v.versiones.find(x => x.numero === v.versionVigente)?.sitio;
+  });
+  protected readonly aprobadaEsSitio = computed(() => {
+    const v = this.variante();
+    return !!v.versiones.find(x => x.numero === v.versionAprobada)?.sitio;
+  });
+  protected readonly urlPublica = computed(() =>
+    `${location.origin}${this.aprobacion()?.urlPublica ?? `/l/${this.variante().codigo}/`}`);
   protected readonly cors = computed(() => this.aprobacion()?.corsRecordatorio || RECORDATORIO_CORS);
 
   constructor() {
@@ -272,6 +292,11 @@ export class Aprobar {
     try {
       const r = await this.api.aprobar(v.id, this.confirmoManual());
       this.aprobacion.set(r);
+      if (r.urlPublica) {
+        this.aviso.set({ texto: `Aprobada la v${r.version}. Ya está publicada en ${location.origin}${r.urlPublica}`, malo: false });
+        this.cambio.emit();
+        return;
+      }
       this.aviso.set({ texto: `Aprobada la v${r.version}. Descargando el HTML final…`, malo: false });
       this.cambio.emit();
       await this.descargar();

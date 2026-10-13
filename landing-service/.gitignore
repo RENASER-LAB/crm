@@ -8,3 +8,5 @@ trabajo/
 !.env.example
 *.log
 .DS_Store
+# Fotos de los ponentes: se suben desde el panel (volumen en producción), no van al repo.
+marca/fotos/

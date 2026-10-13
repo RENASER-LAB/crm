@@ -171,3 +171,68 @@ jobs:
               --query 'StandardErrorContent' --output text
             exit 1
           fi
+
+      # ------------------------------------------------------------------ el generador de landings (specs/010)
+      # Igual que el agente: va DESPUÉS del CRM y no puede tumbarlo. Primero sus pruebas (sin modelos pagos:
+      # se simulan); si pasan, la imagen. En la instancia solo se reinicia si su compose ya tiene el servicio.
+      - name: Probar el generador de landings
+        id: landings_pruebas
+        continue-on-error: true
+        run: |
+          cd landing-service
+          for p in contratos sitio agente panel; do (cd $p && npm ci --no-audit --no-fund --loglevel=error) || exit 1; done
+          (cd agente && npx playwright install --with-deps chromium)
+          (cd contratos && npm test) && (cd sitio && npm test) && (cd panel && npm test) && (cd agente && npm test)
+
+      - name: Construir y subir el generador de landings
+        id: landings
+        if: steps.landings_pruebas.outcome == 'success'
+        continue-on-error: true
+        env:
+          REGISTRO: ${{ steps.ecr.outputs.registry }}
+          REPO: ${{ vars.ECR_REPO_LANDINGS || 'renaser-landings' }}
+        run: |
+          URI="$REGISTRO/$REPO:${GITHUB_SHA::12}"
+          docker build --platform linux/amd64 -f landing-service/Dockerfile -t "$URI" landing-service
+          docker push "$URI"
+          echo "uri=$URI" >> "$GITHUB_OUTPUT"
+
+      - name: Actualizar el generador de landings en la instancia
+        if: steps.landings.outcome == 'success'
+        continue-on-error: true
+        env:
+          URI: ${{ steps.landings.outputs.uri }}
+          INSTANCIA: ${{ secrets.INSTANCE_ID }}
+          REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+        run: |
+          # Se etiqueta como renaser-landings:local, la imagen del servicio `landings`. Con el perfil apagado
+          # (COMPOSE_PROFILES sin `landings`) se baja la imagen y no se arranca nada: encenderlo es a mano
+          # (deploy/landings.md), después de pasar a la t3.medium.
+          SCRIPT=$(cat <<EOS
+          cd /home/ec2-user/renaser && sudo -u ec2-user bash -c '
+            set -e
+            aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin ${URI%%/*}
+            docker pull $URI
+            docker tag $URI renaser-landings:local
+            if docker compose config --services | grep -qx landings; then
+              docker compose up -d landings
+              echo "GENERADOR ACTUALIZADO · $URI"
+            else
+              echo "SIN SERVICIO landings (perfil apagado o compose viejo): imagen bajada, nada reiniciado"
+            fi'
+          EOS
+          )
+          jq -n --arg c "$SCRIPT" '{commands: [$c]}' > parametros.json
+          ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCIA" \
+            --document-name AWS-RunShellScript \
+            --comment "landings ${GITHUB_SHA::12}" \
+            --parameters file://parametros.json \
+            --query 'Command.CommandId' --output text)
+          aws ssm wait command-executed --command-id "$ID" --instance-id "$INSTANCIA" || true
+          aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCIA" \
+            --query 'StandardOutputContent' --output text
+          ESTADO=$(aws ssm get-command-invocation --command-id "$ID" --instance-id "$INSTANCIA" \
+            --query 'Status' --output text)
+          echo "estado generador: $ESTADO"
+          [ "$ESTADO" = "Success" ] || exit 1

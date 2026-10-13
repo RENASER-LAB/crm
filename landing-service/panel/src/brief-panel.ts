@@ -8,6 +8,8 @@ import { dentroDe, escribirJSON, existe, leerJSON, nombreSeguro, type Rutas } fr
 /** Lo que manda el asistente. Las fotos llegan aparte, como archivos. */
 export const DatosPanel = z.object({
   borrador_id: z.string().regex(/^[A-Za-z0-9-]{8,64}$/).optional(),
+  /** La variante de campaña del CRM de la que sale esta landing (specs/010 del CRM). */
+  crm_variante_id: z.string().regex(/^[0-9a-f-]{36}$/i).optional(),
   campana: z.string().trim().min(1, 'Escribe el nombre del evento'),
   sesiones: z.array(z.object({
     ciudad: z.string().trim(), lugar: z.string().trim(), direccion: z.string().trim().default(''),

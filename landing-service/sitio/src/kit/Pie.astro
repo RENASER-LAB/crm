@@ -1,12 +1,12 @@
 ---
 // Pie obligatorio de toda página: privacidad, WhatsApp de consultas, redes y "© Renaser".
 import { contexto } from '../lib/contexto';
-import { urlWhatsApp } from '../lib/formato';
+import { urlConsultas } from '../lib/formato';
 
 interface Props { class?: string }
 const { evento, marca, base } = contexto(Astro);
 const privacidad = marca.privacidad.url ?? `${base}privacidad/`;
-const wa = urlWhatsApp(marca.whatsapp.consultas, `${marca.whatsapp.mensaje || 'Hola, quiero información'} (${evento.campana})`);
+const wa = urlConsultas(evento, marca);
 const redes = [
   ['Instagram', marca.redes.instagram],
   ['TikTok', marca.redes.tiktok],

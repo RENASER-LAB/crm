@@ -51,6 +51,21 @@ export function urlWhatsApp(numero: string, mensaje = ''): string {
   return mensaje ? `https://wa.me/${d}?text=${encodeURIComponent(mensaje)}` : `https://wa.me/${d}`;
 }
 
+/**
+ * El WhatsApp de consultas de un evento. Si la landing es de una campaña del CRM, va al número del bot con el
+ * saludo de la campaña y su código `(c:<código>)` (el bot lo usa para saber de dónde viene); si no, al de la marca.
+ */
+export function urlConsultas(
+  evento: { campana: string; seguimiento: { crm_campana?: { codigo: string; whatsapp: string | null; saludo: string | null } | null } },
+  marca: { whatsapp: { consultas: string; mensaje: string } },
+  mensaje?: string,
+): string {
+  const c = evento.seguimiento.crm_campana ?? null;
+  const numero = c?.whatsapp || marca.whatsapp.consultas;
+  const texto = mensaje ?? (c?.saludo || `${marca.whatsapp.mensaje || 'Hola, quiero información'} (${evento.campana})`);
+  return urlWhatsApp(numero, c ? `${texto} (c:${c.codigo})` : texto);
+}
+
 /** ¿Es un link de grupo de WhatsApp? */
 export const esGrupoWhatsApp = (url: string) => /^https:\/\/chat\.whatsapp\.com\/[A-Za-z0-9]+/.test(url || '');
 

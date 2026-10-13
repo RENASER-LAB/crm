@@ -103,6 +103,10 @@ export interface VersionHtml {
   sha256: string;
   subidoPor: string;
   subidoEn: string;
+  /** Un sitio del generador de landings (specs/010) y no un HTML suelto. */
+  sitio?: boolean;
+  /** Solo si es sitio: dónde se ve esa versión sin registrar a nadie. */
+  url?: string | null;
 }
 
 export interface Hallazgo {
@@ -173,8 +177,11 @@ export interface Aprobacion {
   varianteId: string;
   version: number;
   endpointRegistro: string;
-  descarga: string;
-  corsRecordatorio: string;
+  /** null si es un sitio del generador: no se descarga, se publica. */
+  descarga: string | null;
+  corsRecordatorio: string | null;
+  /** Solo si es un sitio del generador (specs/010): /l/<código>/, el link para los anuncios. */
+  urlPublica?: string | null;
 }
 
 export interface Embudo {

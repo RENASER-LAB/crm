@@ -68,6 +68,26 @@ describe('Aprobar', () => {
     expect(el.textContent).toContain('riqueza-hero-negro-v1.html');
   });
 
+  it('un sitio del generador se aprueba y se publica: no descarga nada y muestra su link', async () => {
+    const sitio = { numero: 1, bytes: 40_000, sha256: 'b'.repeat(64), subidoPor: 'generador', subidoEn: '2026-10-13T15:00:00Z', sitio: true, url: '/l/7k2m9qxa/v1/?rn_vista=1' };
+    const { f, el } = pintar(varianteDePrueba({ versiones: [sitio], opciones: [], mapeo: [] }));
+    expect(botonAprobar(el)?.textContent).toContain('y publicar');
+    botonAprobar(el)!.click();
+    http.expectOne('/api/admin/variantes/v1/aprobar').flush({ varianteId: 'v1', version: 1, endpointRegistro: 'https://crm.renaser.pe/api/intake',
+      descarga: null, corsRecordatorio: null, urlPublica: '/l/7k2m9qxa/' });
+    await f.whenStable();
+    f.detectChanges();
+    expect(el.textContent).toContain('Ya está publicada');
+    // Ninguna descarga: http.verify() del afterEach falla si se pidió el html-final.
+  });
+
+  it('con un sitio aprobado se ve el link publicado en vez de la descarga', () => {
+    const sitio = { numero: 1, bytes: 40_000, sha256: 'b'.repeat(64), subidoPor: 'generador', subidoEn: '2026-10-13T15:00:00Z', sitio: true, url: null };
+    const { el } = pintar(varianteDePrueba({ versiones: [sitio], versionAprobada: 1, opciones: [], mapeo: [] }));
+    expect(el.textContent).toContain('/l/7k2m9qxa/');
+    expect(el.textContent).not.toContain('Descargar HTML final');
+  });
+
   it('los motivos de un 409 se ven en lenguaje llano', async () => {
     const { f, el } = pintar(varianteDePrueba());
     botonAprobar(el)!.click();

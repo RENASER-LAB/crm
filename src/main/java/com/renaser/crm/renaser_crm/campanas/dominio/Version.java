@@ -39,11 +39,23 @@ public class Version extends EntidadBase {
     @Column(name = "subido_en", nullable = false)
     private Instant subidoEn;
 
+    /**
+     * {@code null}: un HTML suelto. Si no, un sitio de varias páginas hecho con el generador (V35, specs/010):
+     * JSON con {@code prefijo}, {@code paginas}, {@code archivos} y {@code bytesZip}. Ver {@code Sitios}.
+     */
+    @Column
+    private String sitio;
+
     protected Version() {
     }
 
     public Version(UUID id, UUID varianteId, int numero, String claveObjeto, String sha256, int bytes,
                    String opciones, String subidoPor, Instant subidoEn) {
+        this(id, varianteId, numero, claveObjeto, sha256, bytes, opciones, subidoPor, subidoEn, null);
+    }
+
+    public Version(UUID id, UUID varianteId, int numero, String claveObjeto, String sha256, int bytes,
+                   String opciones, String subidoPor, Instant subidoEn, String sitio) {
         super(id);
         this.varianteId = varianteId;
         this.numero = numero;
@@ -53,6 +65,7 @@ public class Version extends EntidadBase {
         this.opciones = opciones;
         this.subidoPor = subidoPor;
         this.subidoEn = subidoEn;
+        this.sitio = sitio;
     }
 
     public UUID getVarianteId() { return varianteId; }
@@ -63,4 +76,7 @@ public class Version extends EntidadBase {
     public String getOpciones() { return opciones; }
     public String getSubidoPor() { return subidoPor; }
     public Instant getSubidoEn() { return subidoEn; }
+    public String getSitio() { return sitio; }
+    /** Un sitio de varias páginas (generador de landings) y no un HTML suelto. */
+    public boolean esSitio() { return sitio != null; }
 }

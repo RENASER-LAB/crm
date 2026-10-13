@@ -5,14 +5,14 @@
 // - En gracias, o si no es de pago, va al link: manda InitiateCheckout, y Seguimiento le suma al link de
 //   Hotmart el evento, la campaña, el fbclid y los datos del registro (lib/link-pago.ts).
 import { contexto } from '../lib/contexto';
-import { urlWhatsApp } from '../lib/formato';
+import { urlConsultas } from '../lib/formato';
 import { modoRegistro } from './registro/modo';
 
 interface Props { plan: string; class?: string }
 const { evento, marca, base, pagina } = contexto(Astro);
 const plan = evento.planes.find(p => p.id === Astro.props.plan);
 if (!plan) throw new Error(`<BotonPlan plan="${Astro.props.plan}">: no existe esa entrada en evento.json`);
-const wa = urlWhatsApp(marca.whatsapp.consultas, `Hola, quiero la ${plan.nombre} de ${evento.campana}`);
+const wa = urlConsultas(evento, marca, `Hola, quiero la ${plan.nombre} de ${evento.campana}`);
 const registroPrimero = !!plan.link_pago && evento.acceso.tipo === 'pagado' && pagina !== 'gracias';
 const href = registroPrimero ? (modoRegistro(evento, pagina) === 'enlace' ? `${base}registro/` : '#registro') : plan.link_pago ?? wa;
 if (!href) console.warn(`[kit] La entrada "${plan.id}" no tiene link de pago ni hay WhatsApp de consultas: el botón no se muestra.`);

@@ -18,9 +18,14 @@ import { ErrorPanel } from './errores.ts';
 import { comprimir } from './zip.ts';
 import { rutasEditor } from './editor/rutas.ts';
 import { rutasDatos } from './datos-evento.ts';
+import { clienteCrm, resolverVinculo, rutasCrm, ErrorCrm, type ClienteCrm } from './crm.ts';
 
 export interface OpcionesApp {
   raiz?: string;
+  /** El CRM (specs/010 del CRM). Por defecto, CRM_API del entorno; null = sin CRM. Para pruebas, uno falso. */
+  crm?: ClienteCrm | null;
+  /** RN_CRM_URL: la dirección pública del CRM, donde se publican las landings. */
+  crmPublico?: string;
   generar?: Generar;
   exportar?: Exportar;
   claude?: ClienteClaude | null;
@@ -48,6 +53,10 @@ export async function crearApp(op: OpcionesApp = {}) {
   if (!op.generar) await obtenerGenerar();
   const exportar = op.exportar ?? exportadorReal(r.sitio);
   const cola = new Cola(r, obtenerGenerar, exportar, log);
+  const crm = op.crm !== undefined ? op.crm
+    : process.env.CRM_API ? clienteCrm(process.env.CRM_API, { usuario: process.env.CRM_USUARIO, clave: process.env.CRM_CLAVE }) : null;
+  const crmPublico = (op.crmPublico ?? process.env.RN_CRM_URL ?? '').replace(/\/+$/, '');
+  const whatsappBot = process.env.RENASER_CAMPANAS_WHATSAPP_NUMERO || '51928439930';
   const claveAnthropic = op.claves?.anthropic ?? !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
   const claveOpenAI = op.claves?.openai !== undefined ? op.claves.openai : process.env.OPENAI_API_KEY ?? null;
   const claude = (): ClienteClaude => {
@@ -122,10 +131,18 @@ export async function crearApp(op: OpcionesApp = {}) {
     const d = DatosPanel.safeParse(crudo);
     if (!d.success) throw new ErrorPanel(400, 'Revisa los datos del evento.', mensajesZod(d.error));
     const id = await idLibre(r, d.data.campana, d.data.sesiones[0]?.fecha);
-    const { brief, errores } = await armarBrief(r, d.data, id, archivos);
-    if (!brief) { await fs.rm(path.join(r.trabajo, id), { recursive: true, force: true }); throw new ErrorPanel(400, 'Revisa los datos del evento.', errores); }
+    // Desde una campaña del CRM: el vínculo va antes de encolar, así el diseño ya sale con su código y su WhatsApp.
+    let crmVinculo: Awaited<ReturnType<typeof resolverVinculo>> | null = null;
+    if (d.data.crm_variante_id) {
+      if (!crm) throw new ErrorPanel(503, 'El panel no está conectado al CRM (falta CRM_API).');
+      try { crmVinculo = await resolverVinculo(crm, d.data.crm_variante_id, whatsappBot); }
+      catch (e) { throw new ErrorPanel(502, `CRM: ${e instanceof ErrorCrm ? e.message : (e as Error).message}`); }
+    }
+    const armado = await armarBrief(r, d.data, id, archivos);
+    const brief = armado.brief && crmVinculo ? Brief.parse({ ...armado.brief, seguimiento: { ...armado.brief.seguimiento, ...crmVinculo.seguimiento } }) : armado.brief;
+    if (!brief) { await fs.rm(path.join(r.trabajo, id), { recursive: true, force: true }); throw new ErrorPanel(400, 'Revisa los datos del evento.', armado.errores); }
     await escribirJSON(path.join(r.trabajo, id, 'brief.json'), brief);
-    await escribirJSON(path.join(r.trabajo, id, 'panel.json'), { registro_url: d.data.registro_url || null, borrador_id: d.data.borrador_id ?? null, creado_en: new Date().toISOString() });
+    await escribirJSON(path.join(r.trabajo, id, 'panel.json'), { registro_url: d.data.registro_url || null, borrador_id: d.data.borrador_id ?? null, creado_en: new Date().toISOString(), ...(crmVinculo ? { crm: crmVinculo.vinculo } : {}) });
     if (d.data.borrador_id) await fs.rm(path.join(r.trabajo, '_borradores', d.data.borrador_id), { recursive: true, force: true });
     const trabajo_id = await cola.encolar(id, 'crear', brief);
     return reply.code(201).send({ evento: id, trabajo_id });
@@ -293,6 +310,7 @@ export async function crearApp(op: OpcionesApp = {}) {
   /* ---------- Editor visual (fase 4) ---------- */
   rutasEditor(app, { r, cola, exportar });
   rutasDatos(app, { r, cola, exportar });
+  rutasCrm(app, { r, cola, exportar, crm, publico: crmPublico, whatsapp: whatsappBot });
 
   /* ---------- Páginas generadas ----------
    * Se exportan con base "/", así que sus recursos piden "/_astro/…". La primera visita a

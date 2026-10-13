@@ -180,6 +180,17 @@ literales: todo sale de estas variables.
   (que no emite la entrada todavía) y deja nombre, correo y WhatsApp en `rn-comprador` (sessionStorage);
   gracias muestra `<Pago />`. El webhook de Hotmart del CRM emite la entrada cuando el pago se aprueba.
 
+## Publicar en el CRM (specs/010 del CRM)
+
+- `seguimiento.crm_campana` (`codigo`, `whatsapp`, `saludo`): la variante de campaña del CRM. El registro manda
+  `origen.campana` = código y siempre la fecha de la sesión; los `wa.me` (`urlConsultas` en `lib/formato.ts`) van al
+  número del bot con el saludo y `(c:<código>)`.
+- **Publicar** (panel → «Publicar esta versión en el CRM»): `exportar --base /l/<código>/v<n>/ --crm-url <CRM público>
+  --dist sitio/dist/<id>--crm --salida <tmp>` y el zip a `POST /api/admin/variantes/{id}/sitios` con `numero=n`. Se
+  aprueba en la consola; aprobada, `/l/<código>/` lleva a esa versión.
+- **Vista previa** (`?rn_vista=1` o un marco aislado, `window.origin === 'null'`): Pixel falso y sin envíos
+  (`window.rn.vista()`).
+
 ## Envío de registros
 
 El cuerpo es `EnvioRegistro` (`contratos/src/registro.ts`) y va por `POST` a

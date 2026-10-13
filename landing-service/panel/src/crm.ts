@@ -1,0 +1,278 @@
+/**
+ * El panel y el CRM (specs/010-generador-landings del CRM).
+ *
+ * - Lee los eventos y las campañas del CRM, para crear una landing con sus fechas y su lugar.
+ * - Conecta una landing con una variante de campaña: el evento del CRM (slug), el código de la variante (la
+ *   atribución del registro y el `(c:código)` de WhatsApp) y el número del bot.
+ * - Publica: compila la landing para /l/<código>/v<n>/ y sube el zip como versión nueva de la variante. Después
+ *   se revisa y se aprueba en la consola del CRM, como cualquier landing; aprobada, el CRM la sirve en /l/<código>/.
+ *
+ * El CRM se llama por su API de administración (CRM_API). Dentro del servidor es http://app:8080, sin clave; desde
+ * otra máquina, la URL pública con CRM_USUARIO y CRM_CLAVE (la clave del panel del CRM).
+ */
+import os from 'node:os';
+import path from 'node:path';
+import { promises as fs } from 'node:fs';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { Brief, eventoDesdeBrief, type Sesion } from '@rn/contratos';
+import { ErrorPanel } from './errores.ts';
+import { escribirJSON, esSlug, existe, leerJSON, type Rutas } from './rutas.ts';
+import type { Cola } from './cola.ts';
+import type { Exportar } from './exportar.ts';
+import { mensajesZod } from './brief-panel.ts';
+
+/* ---------- cliente ---------- */
+
+export interface ClienteCrm {
+  base: string;
+  get<T = any>(ruta: string): Promise<T>;
+  post<T = any>(ruta: string, json?: unknown): Promise<T>;
+  /** POST /api/admin/variantes/{id}/sitios (multipart: archivo + numero). */
+  subirSitio<T = any>(varianteId: string, numero: number, zip: Buffer): Promise<T>;
+}
+
+export class ErrorCrm extends Error {
+  constructor(public status: number, mensaje: string) { super(mensaje); }
+}
+
+export function clienteCrm(base: string, op: { usuario?: string; clave?: string; fetchImpl?: typeof fetch } = {}): ClienteCrm {
+  const f = op.fetchImpl ?? fetch;
+  const raiz = base.replace(/\/+$/, '');
+  const auth: Record<string, string> = op.usuario && op.clave ? { authorization: `Basic ${Buffer.from(`${op.usuario}:${op.clave}`).toString('base64')}` } : {};
+  const pedir = async (ruta: string, init: RequestInit) => {
+    let r: Response;
+    try { r = await f(`${raiz}${ruta}`, { ...init, headers: { ...auth, ...(init.headers as Record<string, string> ?? {}) } }); }
+    catch { throw new ErrorCrm(0, `No se pudo conectar con el CRM (${raiz}).`); }
+    const texto = await r.text();
+    let cuerpo: any = null;
+    try { cuerpo = texto ? JSON.parse(texto) : null; } catch { cuerpo = { message: texto.slice(0, 300) }; }
+    if (!r.ok) throw new ErrorCrm(r.status, cuerpo?.message || cuerpo?.error || cuerpo?.detail || `El CRM respondió ${r.status}.`);
+    return cuerpo;
+  };
+  return {
+    base: raiz,
+    get: ruta => pedir(ruta, { method: 'GET' }),
+    post: (ruta, json) => pedir(ruta, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(json ?? {}) }),
+    subirSitio: (varianteId, numero, zip) => {
+      const form = new FormData();
+      form.append('numero', String(numero));
+      form.append('archivo', new Blob([new Uint8Array(zip)], { type: 'application/zip' }), 'sitio.zip');
+      return pedir(`/api/admin/variantes/${encodeURIComponent(varianteId)}/sitios`, { method: 'POST', body: form });
+    },
+  };
+}
+
+/* ---------- del CRM a la landing ---------- */
+
+export interface EventoCrm { id: string; slug: string; nombre: string; sede?: string | null; lugar?: { sede?: string | null; direccion?: string | null; mapsUrl?: string | null } | null; dias: DiaCrm[] }
+export interface DiaCrm { id: string; fecha: string; inicio: string; fin?: string | null; sede?: string | null; direccion?: string | null; mapsUrl?: string | null }
+export interface CampanaCrm { id: string; eventoId: string; nombre: string; codigo: string; saludoWa?: string | null; dias?: DiaCrm[]; variantes?: VarianteCrm[] }
+export interface VarianteCrm { id: string; nombre: string; codigo: string; etiqueta?: string; saludoWa?: string | null; versionVigente?: number | null; versionAprobada?: number | null; hallazgosAbiertos?: number; campanaId: string }
+
+const hora = (h?: string | null) => (h ?? '').slice(0, 5);
+const sumar3 = (h: string) => { const [a, b] = h.split(':').map(Number); const t = Math.min(23 * 60 + 59, a * 60 + b + 180); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
+
+/** Las sesiones de la landing salen de los días de la campaña (o del evento, si la campaña no tiene propios). */
+export function sesionesDesdeCrm(evento: EventoCrm, campana?: CampanaCrm | null): Omit<Sesion, 'id'>[] {
+  const dias = campana?.dias?.length ? campana.dias : evento.dias;
+  const ciudad = evento.lugar?.sede || evento.sede || '';
+  return [...dias].sort((a, b) => a.fecha.localeCompare(b.fecha)).map(d => ({
+    ciudad,
+    lugar: d.sede || evento.lugar?.sede || evento.sede || '',
+    direccion: d.direccion || evento.lugar?.direccion || '',
+    mapa_url: d.mapsUrl || evento.lugar?.mapsUrl || null,
+    fecha: d.fecha,
+    hora_inicio: hora(d.inicio),
+    hora_fin: d.fin ? hora(d.fin) : sumar3(hora(d.inicio)),
+    hora_registro: null,
+  }) as Omit<Sesion, 'id'>);
+}
+
+/** Lo que la landing guarda del CRM en su brief (seguimiento). */
+export function seguimientoCrm(evento: EventoCrm, campana: CampanaCrm, variante: VarianteCrm, numeroWhatsapp: string) {
+  return {
+    crm_evento: evento.slug,
+    crm_campana: { codigo: variante.codigo, whatsapp: numeroWhatsapp.replace(/\D/g, '') || null, saludo: variante.saludoWa || campana.saludoWa || null },
+  };
+}
+
+/** Las fechas de la landing que no están entre los días del evento del CRM (la revisión del CRM las bloquearía). */
+export function fechasQueNoEstan(b: Brief, evento: EventoCrm): string[] {
+  const dias = new Set(evento.dias.map(d => d.fecha));
+  return b.sesiones.filter(s => !dias.has(s.fecha)).map(s => s.fecha);
+}
+
+/** De una variante del CRM: lo que va al seguimiento del brief y el vínculo que se guarda en panel.json. */
+export async function resolverVinculo(crm: ClienteCrm, varianteId: string, whatsapp: string) {
+  const v = await crm.get<VarianteCrm>(`/api/admin/variantes/${encodeURIComponent(varianteId)}`);
+  const k = await crm.get<CampanaCrm>(`/api/admin/campanas/${encodeURIComponent(v.campanaId)}`);
+  const ev = await crm.get<EventoCrm>(`/api/admin/eventos/${encodeURIComponent(k.eventoId)}`);
+  const vinculo: VinculoCrm = { eventoId: ev.id, eventoSlug: ev.slug, campanaId: k.id, varianteId: v.id, codigo: v.codigo, campana: k.nombre, variante: v.nombre };
+  return { seguimiento: seguimientoCrm(ev, k, v, whatsapp), vinculo, evento: ev };
+}
+
+/* ---------- rutas ---------- */
+
+interface ContextoCrm { r: Rutas; cola: Cola; exportar: Exportar; crm: ClienteCrm | null; publico: string; whatsapp: string }
+export interface VinculoCrm { eventoId: string; eventoSlug: string; campanaId: string; varianteId: string; codigo: string; campana: string; variante: string }
+
+export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
+  const { r, cola, exportar } = c;
+  const crm = () => { if (!c.crm) throw new ErrorPanel(503, 'El panel no está conectado al CRM (falta CRM_API).'); return c.crm; };
+  const traducir = (e: unknown): never => {
+    if (e instanceof ErrorCrm) throw new ErrorPanel(e.status === 409 ? 409 : e.status === 404 ? 404 : 502, `CRM: ${e.message}`);
+    throw e;
+  };
+  const deCrm = async <T>(fn: () => Promise<T>) => { try { return await fn(); } catch (e) { return traducir(e); } };
+  const evento = (req: FastifyRequest) => { const id = (req.params as { evento?: string }).evento; if (!esSlug(id)) throw new ErrorPanel(404, 'Ese evento no existe.'); return id; };
+  const archivos = (id: string) => ({ brief: path.join(r.trabajo, id, 'brief.json'), evento: path.join(r.eventos, id, 'evento.json'), panel: path.join(r.trabajo, id, 'panel.json') });
+  const leerBrief = async (id: string) => {
+    const b = Brief.safeParse(await leerJSON(archivos(id).brief));
+    if (!b.success) throw new ErrorPanel(404, 'Ese evento no existe o no se creó desde el panel.', mensajesZod(b.error));
+    return b.data;
+  };
+  const panel = async (id: string) => (await leerJSON<{ registro_url?: string | null; crm?: VinculoCrm | null }>(archivos(id).panel)) ?? {};
+  const variante = (vid: string) => deCrm(() => crm().get<VarianteCrm>(`/api/admin/variantes/${encodeURIComponent(vid)}`));
+
+  /** El brief con lo del CRM (o sin él), su evento.json y la salida normal vuelta a exportar. Se deshace si no compila. */
+  const guardarSeguimiento = async (id: string, b: Brief, seguimiento: Partial<Brief['seguimiento']>) => {
+    const nb = Brief.safeParse({ ...b, seguimiento: { ...b.seguimiento, ...seguimiento } });
+    if (!nb.success) throw new ErrorPanel(422, 'No se pudo guardar lo del CRM.', mensajesZod(nb.error));
+    const a = archivos(id);
+    const hayPaginas = await existe(a.evento);
+    const res = await cola.conBloqueo(id, async () => {
+      const antes = { brief: await fs.readFile(a.brief, 'utf8'), evento: hayPaginas ? await fs.readFile(a.evento, 'utf8') : null };
+      await escribirJSON(a.brief, nb.data);
+      if (!hayPaginas) return { ok: true };
+      await escribirJSON(a.evento, eventoDesdeBrief(nb.data));
+      const exp = await exportar(id, { registroUrl: (await panel(id)).registro_url ?? null, pixel: 'real' });
+      if (exp.ok) return { ok: true };
+      await fs.writeFile(a.brief, antes.brief);
+      await fs.writeFile(a.evento, antes.evento!);
+      return { ok: false, salida: exp.salida };
+    });
+    if (!res) throw new ErrorPanel(409, 'Este evento se está creando o guardando. Espera a que termine.');
+    if (!res.ok) throw new ErrorPanel(422, 'La página no compiló con lo del CRM, así que se dejó como estaba.', [String((res as { salida?: string }).salida ?? '').slice(-1200)]);
+    return nb.data;
+  };
+
+  app.get('/api/crm', async () => ({ conectado: !!c.crm, publico: c.publico || null }));
+
+  app.get('/api/crm/eventos', async () => {
+    const hoy = new Date().toISOString().slice(0, 10);
+    const lista = await deCrm(() => crm().get<any[]>('/api/admin/eventos'));
+    return { eventos: (Array.isArray(lista) ? lista : []).map(e => ({ id: e.id, slug: e.slug, nombre: e.nombre, primerDia: e.primerDia ?? null, ultimoDia: e.ultimoDia ?? null, pasado: !!e.ultimoDia && e.ultimoDia < hoy })) };
+  });
+
+  app.get('/api/crm/eventos/:id', async req => {
+    const eid = encodeURIComponent((req.params as { id: string }).id);
+    const ev = await deCrm(() => crm().get<EventoCrm>(`/api/admin/eventos/${eid}`));
+    const resumen = await deCrm(() => crm().get<any[]>(`/api/admin/eventos/${eid}/campanas`));
+    const campanas = await Promise.all((Array.isArray(resumen) ? resumen : []).filter(x => x.estado !== 'ARCHIVADA')
+      .map(x => deCrm(() => crm().get<CampanaCrm>(`/api/admin/campanas/${encodeURIComponent(x.id)}`))));
+    return {
+      evento: { id: ev.id, slug: ev.slug, nombre: ev.nombre, dias: ev.dias },
+      campanas: campanas.map(k => ({ id: k.id, nombre: k.nombre, codigo: k.codigo, variantes: (k.variantes ?? []).filter((v: any) => v.estado !== 'ARCHIVADA').map((v: any) => ({ id: v.id, nombre: v.nombre, codigo: v.codigo, etiqueta: v.etiqueta })), sesiones: sesionesDesdeCrm(ev, k) })),
+      sesiones: sesionesDesdeCrm(ev, null),
+    };
+  });
+
+  /** Una variante con su campaña, su evento y las sesiones que le tocan (el link «Crear con el generador» de la consola). */
+  app.get('/api/crm/variantes/:id', async req => {
+    const vid = (req.params as { id: string }).id;
+    if (!/^[0-9a-f-]{36}$/i.test(vid)) throw new ErrorPanel(400, 'Esa variante no existe.');
+    const v = await variante(vid);
+    const k = await deCrm(() => crm().get<CampanaCrm>(`/api/admin/campanas/${encodeURIComponent(v.campanaId)}`));
+    const ev = await deCrm(() => crm().get<EventoCrm>(`/api/admin/eventos/${encodeURIComponent(k.eventoId)}`));
+    return {
+      evento: { id: ev.id, slug: ev.slug, nombre: ev.nombre },
+      campana: { id: k.id, nombre: k.nombre },
+      variante: { id: v.id, nombre: v.nombre, codigo: v.codigo },
+      sesiones: sesionesDesdeCrm(ev, k),
+    };
+  });
+
+  app.post('/api/crm/campanas/:id/variantes', async req => {
+    const nombre = String((req.body as { nombre?: string } | null)?.nombre ?? '').trim() || 'Generador';
+    const v = await deCrm(() => crm().post<VarianteCrm>(`/api/admin/campanas/${encodeURIComponent((req.params as { id: string }).id)}/variantes`, { nombre }));
+    return { variante: { id: v.id, nombre: v.nombre, codigo: v.codigo } };
+  });
+
+  /** El vínculo de la landing con el CRM y cómo va su variante (revisión, aprobación, dirección pública). */
+  app.get('/api/eventos/:evento/crm', async req => {
+    const id = evento(req);
+    const v = (await panel(id)).crm ?? null;
+    if (!v) return { conectado: !!c.crm, vinculo: null };
+    let estado: VarianteCrm | null = null, error: string | null = null;
+    try { estado = c.crm ? await c.crm.get<VarianteCrm>(`/api/admin/variantes/${encodeURIComponent(v.varianteId)}`) : null; } catch (e) { error = (e as Error).message; }
+    return {
+      conectado: !!c.crm, vinculo: v, error,
+      variante: estado && { etiqueta: estado.etiqueta, versionVigente: estado.versionVigente ?? null, versionAprobada: estado.versionAprobada ?? null, hallazgos: estado.hallazgosAbiertos ?? 0 },
+      urls: {
+        consola: c.publico ? `${c.publico}/variantes/${v.varianteId}` : null,
+        publica: estado?.versionAprobada && c.publico ? `${c.publico}/l/${v.codigo}/` : null,
+        vista: estado?.versionVigente && c.publico ? `${c.publico}/l/${v.codigo}/v${estado.versionVigente}/?rn_vista=1` : null,
+      },
+    };
+  });
+
+  app.put('/api/eventos/:evento/crm', async req => {
+    const id = evento(req);
+    const vid = String((req.body as { varianteId?: string } | null)?.varianteId ?? '');
+    if (!/^[0-9a-f-]{36}$/i.test(vid)) throw new ErrorPanel(400, 'Elige una variante de campaña.');
+    const b = await leerBrief(id);
+    const { seguimiento, vinculo, evento: ev } = await deCrm(() => resolverVinculo(crm(), vid, c.whatsapp));
+    const nb = await guardarSeguimiento(id, b, seguimiento);
+    await escribirJSON(archivos(id).panel, { ...(await panel(id)), crm: vinculo });
+    const faltan = fechasQueNoEstan(nb, ev);
+    return {
+      ok: true, vinculo,
+      avisos: faltan.length ? [`Estas fechas de la landing no están en el evento del CRM: ${faltan.join(', ')}. La revisión del CRM no la dejará aprobar hasta que coincidan.`] : [],
+    };
+  });
+
+  app.delete('/api/eventos/:evento/crm', async () => { throw new ErrorPanel(405, 'Para soltar la campaña, conecta otra o pídelo en el CRM.'); });
+
+  /** Compila la landing para /l/<código>/v<n>/ y la sube como versión nueva de su variante. */
+  app.post('/api/eventos/:evento/crm/publicar', async req => {
+    const id = evento(req);
+    const p = await panel(id);
+    const v = p.crm;
+    if (!v) throw new ErrorPanel(409, 'Primero conecta esta landing con una campaña del CRM.');
+    if (!c.publico) throw new ErrorPanel(503, 'Falta RN_CRM_URL: la dirección pública del CRM, donde se publica la landing.');
+    if (!(await existe(archivos(id).evento))) throw new ErrorPanel(409, 'Este evento todavía no tiene páginas. Créalas primero.');
+    const res = await cola.conBloqueo(id, async () => {
+      for (let intento = 0; intento < 2; intento++) {
+        const actual = await variante(v.varianteId);
+        const numero = (actual.versionVigente ?? 0) + 1;
+        // La compilación va en el mismo disco que el sitio (Astro mueve archivos con rename): dist/<id>--crm, que
+        // no choca con ningún evento (un id no lleva "--") ni con dist/<id>, que usa el editor visual.
+        const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rn-crm-'));
+        const dist = path.join(r.sitio, 'dist', `${id}--crm`);
+        try {
+          const exp = await exportar(id, { pixel: 'real', base: `/l/${v.codigo}/v${numero}/`, crmUrl: c.publico, registroUrl: p.registro_url ?? null, dist, salida: tmp });
+          if (!exp.ok) throw new ErrorPanel(422, 'La landing no compiló para el CRM.', [exp.salida.slice(-1500)]);
+          const zip = await fs.readFile(path.join(tmp, `${id}.zip`));
+          try {
+            const subida = await crm().subirSitio<VarianteCrm>(v.varianteId, numero, zip);
+            return { numero, variante: { etiqueta: subida.etiqueta, hallazgos: subida.hallazgosAbiertos ?? 0 } };
+          } catch (e) {
+            // Otra versión se subió entre medio: se vuelve a compilar con el número nuevo.
+            if (e instanceof ErrorCrm && e.status === 409 && intento === 0) continue;
+            traducir(e);
+          }
+        } finally {
+          await fs.rm(tmp, { recursive: true, force: true });
+          await fs.rm(dist, { recursive: true, force: true });
+        }
+      }
+      throw new ErrorPanel(409, 'Otra versión se subió a la vez. Vuelve a intentarlo.');
+    });
+    if (!res) throw new ErrorPanel(409, 'Este evento se está creando o guardando. Espera a que termine.');
+    return {
+      ok: true, ...res,
+      mensaje: `Subida como v${res.numero}. Revísala y apruébala en el CRM; aprobada, queda publicada en /l/${v.codigo}/.`,
+      urls: { consola: `${c.publico}/variantes/${v.varianteId}`, vista: `${c.publico}/l/${v.codigo}/v${res.numero}/?rn_vista=1`, publica: `${c.publico}/l/${v.codigo}/` },
+    };
+  });
+}

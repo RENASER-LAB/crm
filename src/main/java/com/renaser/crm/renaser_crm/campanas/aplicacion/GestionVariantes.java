@@ -195,6 +195,50 @@ public class GestionVariantes {
     }
 
     /**
+     * Sube un sitio de varias páginas hecho con el generador (specs/010) como versión nueva de la variante.
+     *
+     * <p>El generador lo compila con la base {@code /l/<código>/v<n>/}, así que tiene que saber de antemano
+     * qué número le toca: lo manda en {@code numero} y, si otra subida se coló, se rechaza (409) para que
+     * vuelva a compilar con el número nuevo. Los archivos se guardan antes que la base, como el HTML suelto;
+     * la revisión es la de siempre, sobre el texto de todas las páginas.
+     */
+    public Subida subirSitio(UUID varianteId, int numero, byte[] zip) {
+        Sitios.Desempacado sitio = Sitios.desempacar(zip);
+        String sha = HuellaEvento.sha256(zip);
+        Variante variante = variante(varianteId);
+        variante.exigirActiva();
+        Campana campana = campanaActiva(variante.getCampanaId());
+        int prevista = variante.getVersionVigente() == null ? 1 : variante.getVersionVigente() + 1;
+        if (numero != prevista) {
+            throw new OperacionNoPermitidaException("Al sitio le toca la v" + prevista + ", no la v" + numero
+                    + ": vuelve a compilarlo con /l/" + variante.getCodigo() + "/v" + prevista + "/");
+        }
+        String prefijo = prefijoSitio(campana.getId(), varianteId, prevista, sha);
+        sitio.archivos().forEach((ruta, contenido) ->
+                almacen.guardar(prefijo + ruta, contenido, Sitios.tipo(ruta).orElseThrow()));
+        Sitios.Manifiesto manifiesto = new Sitios.Manifiesto(prefijo, sitio.paginas(), sitio.archivos().size(), zip.length);
+        byte[] principal = sitio.archivos().get("index.html");
+
+        return tx.execute(estado -> {
+            Variante bloqueada = variantes.bloquear(varianteId).orElseThrow();
+            bloqueada.exigirActiva();
+            int ahoraToca = bloqueada.getVersionVigente() == null ? 1 : bloqueada.getVersionVigente() + 1;
+            if (ahoraToca != numero) {
+                throw new OperacionNoPermitidaException("Otra subida se adelantó: al sitio le toca la v" + ahoraToca);
+            }
+            Instant ahora = reloj.instant();
+            Version version = versiones.save(new Version(Uuid7.nuevo(reloj), bloqueada.getId(), numero,
+                    prefijo + "index.html", sha, principal.length, "[]", ACTOR, ahora, manifiesto.escribir()));
+            bloqueada.nuevaVigente(numero, ahora);
+            auditoria.registrar(ACTOR, Acciones.VARIANTE_VERSION_SUBIDA, "VARIANTE", bloqueada.getId(), "SITIO",
+                    "{\"version\":" + numero + ",\"sha256\":\"" + sha + "\",\"bytes\":" + zip.length
+                            + ",\"archivos\":" + manifiesto.archivos() + "}");
+            abrirRevision(bloqueada, campana, version);
+            return new Subida(varianteId, numero, false);
+        });
+    }
+
+    /**
      * Relanza la revisión de la vigente (202): una revisión nueva {@code EN_CURSO} con la huella de
      * ahora. Sirve para la desactualizada y para una que se quedó colgada por un reinicio.
      */
@@ -221,11 +265,23 @@ public class GestionVariantes {
         Campana campana = campanas.findById(variante.getCampanaId()).orElseThrow();
         Version version = versiones.findByVarianteIdAndNumero(varianteId, numero)
                 .orElseThrow(() -> new RecursoNoEncontradoException("La variante no tiene la v" + numero));
+        if (version.esSitio()) {
+            // El sitio ya trae su registro; se muestra desde su dirección, en modo vista previa (no registra).
+            return vistaPreviaDeSitio(variante.getCodigo(), numero);
+        }
         DatosEvento evento = eventos.datos(campana);
         String html = new String(almacen.leer(version.getClaveObjeto()), StandardCharsets.UTF_8);
         return montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.VISTA_PREVIA,
                 Sesiones.de(json.textos(version.getOpciones()), json.mapeo(variante.getMapeo()), evento, false),
                 variante.getCodigo(), numero, registro.config()));
+    }
+
+    /** Un marco con la versión servida en {@code /l/<código>/v<n>/?rn_vista=1}: el kit no registra ni mide. */
+    static String vistaPreviaDeSitio(String codigo, int numero) {
+        return "<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" "
+                + "content=\"width=device-width,initial-scale=1\"><style>html,body{margin:0;height:100%}"
+                + "iframe{border:0;width:100%;height:100%;display:block}</style></head><body><iframe src=\"/l/"
+                + codigo + "/v" + numero + "/?rn_vista=1\" title=\"Vista previa\"></iframe></body></html>";
     }
 
     // ------------------------------------------------------------------ internos
@@ -315,6 +371,11 @@ public class GestionVariantes {
     }
 
     /** Inmutable y legible: {@code campanas/{campaña}/{variante}/v{n}-{sha[0..12]}.html}. */
+    /** Donde viven los archivos de un sitio: {@code campanas/<c>/<v>/v<n>-<sha12>/}. */
+    static String prefijoSitio(UUID campanaId, UUID varianteId, int numero, String sha) {
+        return "campanas/" + campanaId + "/" + varianteId + "/v" + numero + "-" + sha.substring(0, 12) + "/";
+    }
+
     static String clave(UUID campanaId, UUID varianteId, int numero, String sha) {
         return "campanas/" + campanaId + "/" + varianteId + "/v" + numero + "-" + sha.substring(0, 12) + ".html";
     }

@@ -26,7 +26,8 @@ if (registroUrl && !/^https?:\/\//.test(registroUrl)) salir('--registro-url tien
 const crmUrl = (typeof opciones['crm-url'] === 'string' ? opciones['crm-url'] : process.env.RN_CRM_URL ?? '').replace(/\/+$/, '');
 if (crmUrl && !/^https?:\/\//.test(crmUrl)) salir('--crm-url tiene que empezar con http:// o https://');
 
-const dist = path.join(sitio, 'dist', id);
+// --dist: otra carpeta de compilación (la del CRM no pisa la de dist/<id>, que usa el editor visual).
+const dist = typeof opciones.dist === 'string' ? path.resolve(opciones.dist) : path.join(sitio, 'dist', id);
 const raizSalida = path.resolve(typeof opciones.salida === 'string' ? opciones.salida : path.join(sitio, '..', 'salida'));
 const destino = path.join(raizSalida, id);
 
