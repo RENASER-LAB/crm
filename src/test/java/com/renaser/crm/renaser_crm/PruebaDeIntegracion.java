@@ -40,6 +40,8 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            // Pagos con Hotmart (V34): la compra apunta a asistente y evento; el producto, a evento.
+            "compra_hotmart", "hotmart_producto", "hotmart_aviso",
             "conversacion_operacion", "conversacion_vinculo", "conversacion_contacto", "conversacion_cerrojo",
             // V28: observaciones, datos de contacto, feed de publicaciones y proyecciones del bot.
             "conversacion_observacion", "conversacion_dato_contacto", "conversacion_publicacion",

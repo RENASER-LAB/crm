@@ -14,6 +14,27 @@ paths:
         '200': { description: Ya existía, content: { application/json: { schema: { $ref: '#/components/schemas/IntakeResponse' } } } }
         '400': { description: Validación }
         '422': { description: SIN_CONSENTIMIENTO | SUPRIMIDO | REGISTRO_CERRADO, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorCode' } } } }
+  /webhooks/hotmart:
+    post:
+      summary: Avisos de compra de Hotmart (webhook 2.0.0, specs/009-pagos-hotmart)
+      description: >-
+        Pago aprobado (PURCHASE_APPROVED/COMPLETE) → la compra se asocia al evento (purchase.origin.src = slug, o el
+        producto en hotmart_producto) y a quien se registró con ese teléfono o correo, y se le emite la entrada.
+        Reembolso, contracargo o cancelación de una compra aprobada → se cancela al asistente y se invalidan sus
+        entradas. Idempotente por el id del aviso y por la transacción.
+      parameters:
+        - { in: header, name: X-HOTMART-HOTTOK, required: true, schema: { type: string }, description: Token de verificación de la cuenta }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: "Cuerpo del webhook de Hotmart 2.0.0: id, creation_date, event, version, data{product, buyer, purchase}" }
+      responses:
+        '200': { description: "PROCESADO | REPETIDO | IGNORADO", content: { text/plain: { schema: { type: string } } } }
+        '400': { description: Sin cuerpo o JSON ilegible }
+        '401': { description: El token no coincide }
+        '413': { description: Más de 64 KB }
+        '503': { description: Apagado (HOTMART_HOTTOK vacío) }
   /api/eventos:
     get: { summary: Lista de eventos, responses: { '200': { description: OK } } }
   /api/eventos/{id}/metricas:
@@ -1103,6 +1124,12 @@ components:
             utm_content: { type: string, nullable: true }
             campana: { type: string, nullable: true, description: código de variante o campaña }
             campana_version: { type: integer, nullable: true }
+        requierePago:
+          type: boolean
+          nullable: true
+          description: >-
+            Opcional (specs/009). En true el evento se paga aparte: el registro queda hecho, pero la respuesta
+            no trae tickets y no se manda la entrada; la emite el webhook de Hotmart cuando el pago se aprueba.
     IntakeResponse:
       type: object
       properties:

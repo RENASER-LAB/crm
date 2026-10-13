@@ -107,6 +107,10 @@ renaser:
     # Origen absoluto donde vive /entrada. En producción, la URL pública del servicio.
     # Vacío en local: el correo sale igual, con el QR pero sin el enlace.
     base-entrada: ${CORREO_BASE_ENTRADA:}
+  hotmart:
+    # Token de verificación del webhook de Hotmart (Herramientas → Webhook → Autenticación), que llega en
+    # la cabecera X-HOTMART-HOTTOK. Vacío = el webhook responde 503 y no procesa nada (specs/009-pagos-hotmart).
+    hottok: ${HOTMART_HOTTOK:}
   ticket:
     # Ed25519 en base64 (PKCS#8 la privada, X.509 la pública). Si faltan y el perfil es dev,
     # se genera un par y se persiste en .keys/dev-ed25519.json para que P3 tenga una clave

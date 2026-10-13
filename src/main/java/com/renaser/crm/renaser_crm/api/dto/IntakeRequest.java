@@ -17,7 +17,18 @@ public record IntakeRequest(
         @Email String email,
         List<LocalDate> dias,
         @NotNull @Valid Consentimiento consentimiento,
-        Origen origen) {
+        Origen origen,
+        Boolean requierePago) {
+
+    /**
+     * La forma de antes del pago con Hotmart. {@code requierePago} es opcional (constitución VI): en
+     * {@code true}, el evento se paga aparte y la entrada sale cuando Hotmart avisa el pago aprobado
+     * (specs/009-pagos-hotmart), no al registrarse.
+     */
+    public IntakeRequest(String eventoSlug, String nombre, String telefono, String email, List<LocalDate> dias,
+                         Consentimiento consentimiento, Origen origen) {
+        this(eventoSlug, nombre, telefono, email, dias, consentimiento, origen, null);
+    }
 
     public record Consentimiento(
             @NotNull Boolean aceptado,
