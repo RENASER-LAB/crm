@@ -54,11 +54,11 @@ Lo que deben cubrir:
 | `avisos-maquetacion.spec.ts` | Los seis avisos de research R6, cada uno con su caso límite |
 | `lienzo-flyer.spec.ts` | Arrastrar con eventos de puntero, el imán, el teclado, deshacer y rehacer, y el guardado a los 1,5 s |
 | `barra-flyer.spec.ts`, `tira-versiones.spec.ts` y `imagen-flyer.spec.ts` | El desplegable del formato y «Descargar» con su menú; la tira sin «sirve» ni «no sirve»; «El flyer usa:» |
-| Flujos e2e 07 y 08 | Actualizados a la pantalla nueva. Uno nuevo, `09-flyer-editor.yaml`, mueve un bloque y descarga. Los tres se quedan en vertical: Maestro web no elige opciones de un `<select>` |
+| Flujos e2e 07 y 08 | Actualizados a la pantalla nueva. Uno nuevo, `09-flyer-editor.yaml`, mueve un bloque y descarga. Los tres se quedan en vertical: Maestro web no elige opciones de un `<select>`. Maestro abre a 1024 × 625, así que recorren la pantalla apilada, con la capa de edición |
 
 ## Recorrido a mano
 
-Hazlo en 1366 × 768, en el tema claro y en el oscuro.
+Hazlo en 1366 × 768, en el tema claro y en el oscuro. El paso 10 se hace en 1024 × 625.
 
 1. **Una sola pantalla (historia 1).**
    - Abre el flyer de la campaña. Se ve, sin desplazar la página: arriba, el nombre de la campaña,
@@ -105,3 +105,11 @@ Hazlo en 1366 × 768, en el tema claro y en el oscuro.
 9. **La auditoría.** Están `FLYER_MAQUETACION` (uno por guardado, ninguno repetido),
    `FLYER_DISENO` y `FLYER_IMAGEN` («Foto subida» o «Imagen con IA»), con quién y cuándo; y el
    `FLYER_CORREGIDO` de la corrección termina en «maquetación copiada de vN» si su base tenía.
+10. **La pantalla apilada (FR-101, decisión del dueño del 12/10).** En 1024 × 625 (o en cualquier
+    ventana de menos de 1280 × 640 px):
+    - la página se desplaza; arriba la barra y debajo el flyer, grande, con la columna de la versión
+      debajo de él, luego la tira y al final las herramientas;
+    - la capa de edición está: elige el titular y arrástralo, y tira de una esquina. El flyer no se
+      mueve al elegirlo (la barra del bloque aparece debajo), el bloque no salta al empezar a
+      arrastrar y las asas miden lo mismo que en 1366 × 768;
+    - por debajo de 1024 px de ancho no hay capa: se ve, se cambia de versión y se descarga.

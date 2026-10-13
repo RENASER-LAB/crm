@@ -715,6 +715,29 @@ describe('LienzoFlyer: la capa de edición (T028)', () => {
     expect(a().editor.puedeDeshacer()).toBe(false);
   });
 
+  it('si elegir el bloque mueve el lienzo antes del primer movimiento, el bloque no salta (T037)', () => {
+    montar();
+    // El toque: el titular en (200, 250) del lienzo, (110, 145) de la pantalla.
+    puntero('pointerdown', rect('titular'), 200, 250);
+    // Al elegirlo, algo crece encima y el lienzo baja 100 px en la pantalla.
+    Object.assign(capa()!, {
+      getScreenCTM: () => ({
+        a: 0.5,
+        b: 0,
+        c: 0,
+        d: 0.5,
+        e: 10,
+        f: 120,
+        inverse: () => ({ a: 2, b: 0, c: 0, d: 2, e: -20, f: -240 }),
+      }),
+    });
+    // El puntero se mueve 50 y 15 px de la pantalla: el bloque, 100 y 30 del lienzo.
+    puntero('pointermove', capa()!, 0, 0, { clientX: 160, clientY: 160 });
+    puntero('pointerup', capa()!, 0, 0, { clientX: 160, clientY: 160 });
+    pintar();
+    expect(bloques()).toEqual({ titular: { x: 200, y: 230 } });
+  });
+
   it('un toque sin mover no cambia nada, y cancelar el arrastre deja el bloque donde estaba', () => {
     montar();
     elegir('bajada');

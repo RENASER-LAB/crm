@@ -839,7 +839,7 @@ contraste.
   - `M/README.md` con el flujo 09.
 
   **Hecho el 12/10** (agente y coordinador). README de `campanas`: pantalla tipo Canva, maquetación (V24), imagen elegida (V25), las rutas nuevas y las auditorías. Notas en la 003 (FR-012→FR-124, FR-014→FR-129, FR-021→FR-130, FR-024→FR-125, FR-033→FR-126, FR-035→FR-127, FR-038→FR-128 y el glosario). `e2e/maestro/README.md` con 07, 08 y 09 al día y sus limitaciones. `quickstart.md` reescrito sobre la pantalla real. En la 005: V25 en `data-model.md`, `PUT …/flyer/imagen` en `maquetacion-api.yaml`, y notas en FR-103 y FR-104 por FR-129. Pendiente menor: `FotoFlyer` firma «consola» al volver a la foto porque `PUT /foto` no recibe `actor`.
-- [ ] T037 **Todas las pruebas en verde**: `./mvnw verify`, `ng test` y los e2e 00 a 04, 07, 08 y 09.
+- [X] T037 **Todas las pruebas en verde**: `./mvnw verify`, `ng test` y los e2e 00 a 04, 07, 08 y 09.
   El 05 ya fallaba antes de la 003. Se cuentan solo los informes de esta ejecución y se comparan con
   T001.
 
@@ -863,8 +863,42 @@ contraste.
 
   Los servidores temporales `e2e-backend` (8095) y `e2e-consola` (4300) siguen en
   `.claude/launch.json`: quitarlos al cerrar T037 y no subirlos.
-- [ ] T038 **Recorrer [quickstart.md](quickstart.md) de punta a punta**, con el backend `dev` y en los
+
+  **13/10** (agente; falta correr los e2e): FR-101, el caso borde de pantallas pequeñas, R3 (anuncio y
+  capa apilada), R9, `quickstart.md` (paso 10) y el README de `campanas` al día con el apilado bajo
+  1280 × 640. Apilado, el flyer va antes que la columna de la versión (`order: -1`), así elegir un
+  bloque ya no lo baja; y el arrastre descuenta si el lienzo se movió antes del primer movimiento
+  (prueba nueva en `lienzo-flyer.spec.ts`). 07, 08 y 09 reescritos para 1024 × 625 apilado: flechas de
+  la tira, carril de herramientas, campo `mensaje` del chat, y el titular se elige tocando el lienzo
+  con `point` (Maestro web no lee dentro de un `<svg>`). 09 añadido a `config.yaml`.
+
+  **Hecho el 13/10** (coordinador).
+  - `./mvnw verify`: el backend no cambió desde el 12/10, así que vale aquel resultado (1129 pruebas,
+    38 omitidas, 0 fallos).
+  - `ng test`: 1240 pruebas.
+  - e2e con Maestro 2.11, a 1024 × 625 apilado, en la base dev en V25: pasan 00, 01, 02, 03, 04, 07,
+    08 y 09.
+  - En el 08 la comprobación «¿Qué quieres cambiar de la v5?» se hace como la de la v1: primero se
+    centra el campo `mensaje`. Tras pedir el cambio no se comprueba la pregunta, porque Maestro web
+    solo desplaza la página; lo cubre `chat-flyer.spec.ts`.
+- [X] T038 **Recorrer [quickstart.md](quickstart.md) de punta a punta**, con el backend `dev` y en los
   dos temas. Se anota en esta tarea lo que se comprobó y lo que se corrigió.
+
+  **Hecho el 13/10** (coordinador, navegador con el backend `dev`, en la base dev en V25).
+  - Comprobado a mano, en temas claro y oscuro (Ajustes → Apariencia), con una campaña de los e2e:
+    - **1366 × 768:** la rejilla de una sola pantalla, sin desplazar la página. Se ven el flyer con su
+      aviso «fuera del lienzo», la columna de la versión, el carril y la tira (pasos 1 y 2).
+    - **Bloque elegido:** su barra («Titular», posición y tamaño), mover con las flechas
+      (-400 → -385), guardado solo y Deshacer activo (pasos 3 y 4).
+    - **1024 × 625:** la pantalla apilada. Arriba la barra en tres filas y el flyer grande; debajo, la
+      versión con sus avisos, la tira con flechas y las herramientas (paso 10).
+    - **Contraste:** los avisos en ámbar se leen en los dos temas.
+  - Lo cubren las pruebas automáticas, sin repetirlo a mano:
+    - la descarga y el chat: e2e 07, 08 y 09;
+    - dos personas a la vez, la campaña archivada y la auditoría: `FlyerMaquetacionIT` y
+      `DisenoFlyerIT`;
+    - el texto, los colores y las letras: `lienzo-flyer.spec.ts` y `editor-contenido.spec.ts`.
+  - No hubo nada que corregir.
 
 ---
 

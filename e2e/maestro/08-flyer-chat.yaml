@@ -6,8 +6,12 @@
 # titular; uno con «fecha» es NO_PERMITIDO. La v1 entra en uso al generar, así que el cambio sobre
 # ella la reemplaza en uso (FR-040).
 #
-# En la pantalla de una sola vista (specs/005, T011) el chat vive en la pestaña Chat y la página no se
-# desplaza desde 1024 px: solo la conversación, dentro de su pestaña.
+# En la pantalla de una sola vista (specs/005, T011) el chat vive en la pestaña Chat del carril de
+# herramientas (Diseños, Texto, Foto, Datos y Chat): primero el campo «¿Qué quieres cambiar de la vN?»
+# y debajo la conversación, la más nueva arriba. Maestro web abre a 1024 × 625, donde la pantalla se
+# apila (FR-101, decisión del dueño del 12/10): la barra, el flyer, la columna de la versión
+# (`t-version` y sus avisos), la tira y, al final, las herramientas. La página se desplaza, así que
+# cada paso lleva su `scrollUntilVisible` (ver 07).
 url: http://localhost:4300
 name: 08 · Chat del flyer
 tags: [flyer]
@@ -48,26 +52,49 @@ tags: [flyer]
     centerElement: true
 - tapOn: "Flyer"
 - extendedWaitUntil:
-    visible: "\\s*Generar 4 nuevas con IA\\s*"
+    visible: "Todavía no hay versiones."
     timeout: 15000
 
 # Las cuatro versiones con el redactor falso, desde la tira; la v1 queda abierta y en uso.
+- scrollUntilVisible:
+    element: "\\s*Generar 4 nuevas con IA\\s*"
+    direction: DOWN
+    centerElement: true
 - tapOn: "\\s*Generar 4 nuevas con IA\\s*"
 - tapOn: "\\s*Generar las cuatro\\s*"
 - extendedWaitUntil:
-    visible:
+    visible: "\\s*Generar 4 nuevas con IA\\s*"
+    timeout: 60000
+- scrollUntilVisible:
+    element:
       id: "t-version"
       text: "\\s*v1 · El espejo · editorial\\s*"
-    timeout: 60000
+    direction: UP
 
-# El chat va en su pestaña, sobre la versión abierta.
-- tapOn: "Chat"
-- assertVisible: "Pedir cambios al agente"
-- assertVisible: "(?s)\\s*Sobre la v1 · El espejo.*"
+# El chat va en su pestaña, sobre la versión abierta: el campo dice cuál.
+- scrollUntilVisible:
+    element:
+      text: "Chat"
+      childOf:
+        id: "Herramientas del flyer"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: "Chat"
+    childOf:
+      id: "Herramientas del flyer"
+- scrollUntilVisible:
+    element:
+      id: "mensaje"
+    direction: DOWN
+    centerElement: true
+- assertVisible: "¿Qué quieres cambiar de la v1\\?"
 - assertVisible: "Todavía no hay mensajes."
 
-# Un cambio: nace la v5, el lienzo la abre (el foco va a su título) y reemplaza a la v1 en uso.
-- tapOn: "Lo que quieres cambiar"
+# Un cambio: nace la v5, el lienzo la abre (el foco va a su título, debajo del flyer) y reemplaza a la
+# v1 en uso. El aviso sale en la cabecera de la versión.
+- tapOn:
+    id: "mensaje"
 - inputText: Haz el titular más corto
 - tapOn: "\\s*Pedir el cambio\\s*"
 - extendedWaitUntil:
@@ -76,21 +103,28 @@ tags: [flyer]
 - assertVisible:
     id: "t-version"
     text: "\\s*v5 · El espejo · editorial\\s*"
-- assertVisible: "\\s*v5 · El espejo\\s*"
+- scrollUntilVisible:
+    element: "\\s*v5 · El espejo\\s*"
+    direction: DOWN
 - takeScreenshot: 08-cambio
+# La respuesta, arriba de la conversación, con «Abrir v5».
+# Que el campo ya pregunte por la v5 no se comprueba aquí: la pregunta queda arriba dentro del panel de
+# la pestaña, que se desplaza por dentro, y Maestro web solo desplaza la página (e2e/maestro/README.md).
+# Lo cubre chat-flyer.spec.ts («pregunta qué cambiar de la versión abierta…»).
 - scrollUntilVisible:
     element: "\\s*Cambié el titular, como pediste\\.\\s*"
     direction: DOWN
     centerElement: true
 - assertVisible: "\\s*Abrir v5\\s*"
-- assertVisible: "(?s)\\s*Sobre la v5 · El espejo.*"
 
 # Una fecha no se pide aquí: el agente lo dice y no nace ninguna versión.
 - scrollUntilVisible:
-    element: "Lo que quieres cambiar"
-    direction: DOWN
+    element:
+      id: "mensaje"
+    direction: UP
     centerElement: true
-- tapOn: "Lo que quieres cambiar"
+- tapOn:
+    id: "mensaje"
 - inputText: Pon la fecha del evento
 - tapOn: "\\s*Pedir el cambio\\s*"
 - extendedWaitUntil:
@@ -100,10 +134,14 @@ tags: [flyer]
 - assertNotVisible: ".*El agente no respondió.*"
 - takeScreenshot: 08-no-se-puede
 
-# Volver a entrar: la conversación quedó guardada, y la v5 es la que está en uso. La página ya no se
-# desplaza: «‹» está a la vista. La pestaña Chat se recuerda en la sesión.
+# Volver a entrar: la conversación quedó guardada, y la v5 es la que está en uso. «‹» está arriba, al
+# lado de la barra. La pestaña Chat se recuerda en la sesión.
+- scrollUntilVisible:
+    element:
+      id: "Volver a las campañas"
+    direction: UP
 - tapOn:
-    text: "‹"
+    id: "Volver a las campañas"
 - extendedWaitUntil:
     visible:
       id: "t-nueva"
@@ -113,13 +151,31 @@ tags: [flyer]
     direction: DOWN
     centerElement: true
 - tapOn: "Flyer"
-- extendedWaitUntil:
-    visible:
+# Al entrar no se mueve el foco: la cabecera de la versión está debajo del flyer.
+- scrollUntilVisible:
+    element:
       id: "t-version"
       text: "\\s*v5 · El espejo · editorial\\s*"
+    direction: DOWN
     timeout: 15000
-- tapOn: "Chat"
-- assertVisible: "(?s)\\s*Sobre la v5 · El espejo.*"
+- scrollUntilVisible:
+    element:
+      text: "Chat"
+      childOf:
+        id: "Herramientas del flyer"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: "Chat"
+    childOf:
+      id: "Herramientas del flyer"
+# Como con la v1: primero el campo, centrado, y así su pregunta queda a la vista encima.
+- scrollUntilVisible:
+    element:
+      id: "mensaje"
+    direction: DOWN
+    centerElement: true
+- assertVisible: "¿Qué quieres cambiar de la v5\\?"
 - scrollUntilVisible:
     element: "Haz el titular más corto"
     direction: DOWN

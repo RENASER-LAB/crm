@@ -103,6 +103,13 @@ interface Gesto {
   pointerId: number;
   /** Dónde estaba el puntero al empezar, en píxeles del lienzo. */
   origen: Punto;
+  /** Y en píxeles de la pantalla. */
+  cliente: { clientX: number; clientY: number };
+  /**
+   * Cuánto se movió el lienzo bajo el puntero entre el toque y el primer movimiento, en píxeles del
+   * lienzo; null hasta ese primer movimiento.
+   */
+  desfase: Punto | null;
   /** La caja final del bloque al empezar. */
   inicio: Caja;
   /** Su caja en el diseño. */
@@ -120,6 +127,7 @@ const dos = (n: number) => Math.round(n * 100) / 100;
 const iguales = (a: Caja, b: Caja) =>
   a.x === b.x && a.y === b.y && a.ancho === b.ancho && a.alto === b.alto;
 const sinGuias = (): Guias => ({ x: [], y: [] });
+const restar = (a: Punto, b: Punto): Punto => ({ x: a.x - b.x, y: a.y - b.y });
 
 /** «Titular», «Datos del evento», «Quien da la sesión»: el nombre del bloque, sin artículo. */
 export function nombreDeBloque(id: IdBloque): string {
@@ -447,9 +455,10 @@ export function redimensionar(
  *   nada (FR-117).
  * - **La barra del bloque** ocupa, mientras hay un bloque elegido, el sitio de la cabecera de la
  *   versión en la columna de la derecha: así no le quita alto al flyer en 1366 × 768 (una barra
- *   encima del lienzo sí se lo quitaba). Tiene la posición, la escala (o el ancho y el alto de la
- *   foto), los avisos del bloque, «Traer al centro», «Restablecer bloque» y «Restablecer formato»; no
- *   ofrece borrar.
+ *   encima del lienzo sí se lo quitaba). Por debajo de 1280 × 640 px, con la pantalla apilada, esa
+ *   columna va debajo del flyer. Tiene la posición, la escala (o el ancho y el alto de la foto), los
+ *   avisos del bloque, «Traer al centro», «Restablecer bloque» y «Restablecer formato»; no ofrece
+ *   borrar.
  *
  * **Colores, letras y fondo** (specs/005, T033; FR-115; research R10 y R6):
  *
@@ -1147,9 +1156,12 @@ export function redimensionar(
       min-height: 0;
     }
     /*
-     * Desde 1280 × 640 px (la consulta de panel-flyer.ts) el flyer se queda con todo el alto (FR-101): la cabecera de la versión, sus acciones
-     * y los avisos van en una columna a su derecha, que se desplaza sola. En el DOM van antes, para que el
-     * lector de pantalla lea la versión y sus hallazgos antes que la imagen.
+     * Desde 1280 × 640 px (la consulta de panel-flyer.ts) el flyer se queda con todo el alto (FR-101):
+     * la cabecera de la versión, sus acciones y los avisos van en una columna a su derecha, que se
+     * desplaza sola. En el DOM van antes, para que el lector de pantalla lea la versión y sus hallazgos
+     * antes que la imagen.
+     *
+     * Por debajo, apilado, el flyer va primero y la columna debajo (order: -1 en .marco).
      */
     @media (min-width: 80rem) and (min-height: 40rem) {
       :host {
@@ -1349,7 +1361,8 @@ export function redimensionar(
     /*
      * El lienzo ocupa lo que queda y el SVG se ajusta al lado que limite, con su proporción: ancho =
      * min(ancho disponible, alto disponible × proporción). Sin alto definido (la página se desplaza,
-     * por debajo de 1280 × 640 px), el marco toma un alto mínimo que deja ver el flyer entero. Desde
+     * por debajo de 1280 × 640 px), el marco toma un alto mínimo que deja ver el flyer entero: 70 % del
+     * alto de la ventana, hasta 32rem (en 1024 × 625, unos 437 px con el flyer de 324 × 405). Desde
      * ahí la rejilla del panel le da un alto acotado (FR-102): el mínimo baja para que quepa en
      * 1366 × 768.
      */
@@ -1363,6 +1376,12 @@ export function redimensionar(
         transparent 1px
       );
       background-size: 1.25rem 1.25rem;
+      /*
+       * Apilado, antes que la columna de la versión (decisión del dueño, 12/10: el flyer arriba y
+       * grande). Así elegir un bloque no mueve el lienzo: la barra del bloque, más alta que la
+       * cabecera de la versión, crece debajo y no encima del flyer mientras se arrastra (T037).
+       */
+      order: -1;
       flex: 1 1 0;
       min-height: min(32rem, 70dvh);
       container-type: size;
@@ -2083,7 +2102,7 @@ export class LienzoFlyer {
   }
 
   /** Del puntero al lienzo, con la matriz inversa de la capa (research R3). */
-  private punto(e: PointerEvent): Punto {
+  private punto(e: { clientX: number; clientY: number }): Punto {
     const ctm = this.capa()?.nativeElement.getScreenCTM?.();
     if (!ctm) {
       return { x: e.clientX, y: e.clientY };
@@ -2123,6 +2142,8 @@ export class LienzoFlyer {
       modo,
       pointerId: e.pointerId,
       origen: this.punto(e),
+      cliente: { clientX: e.clientX, clientY: e.clientY },
+      desfase: null,
       inicio: this.cajaActual(b),
       inicial: b.inicial,
       ajuste: { ...this.ajusteDe(b.id) },
@@ -2141,7 +2162,13 @@ export class LienzoFlyer {
     if (!g || e.pointerId !== g.pointerId) {
       return;
     }
-    const p = this.punto(e);
+    // Elegir el bloque vuelve a pintar la pantalla. Si eso movió el lienzo antes del primer
+    // movimiento (algo que crece encima de él), el punto de partida se mide otra vez y la diferencia
+    // se descuenta: el bloque no salta (T037). Después, el bloque sigue al puntero aunque la página
+    // se desplace.
+    g.desfase ??= restar(this.punto(g.cliente), g.origen);
+    const crudo = this.punto(e);
+    const p = { x: crudo.x - g.desfase.x, y: crudo.y - g.desfase.y };
     if (g.modo === 'mover') {
       const otras = this.bloquesCapa()
         .filter((b) => b.id !== g.id)

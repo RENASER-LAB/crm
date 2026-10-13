@@ -20,9 +20,9 @@ Las capturas (las de `takeScreenshot` y las de cada fallo) quedan en `capturas/<
 | 03-flujo-de-mensajes | tres fases, «El evento» = «Fecha y hora de cada campaña» (sin «a las»), vista previa del recordatorio, «+ Recordatorio» y guardar |
 | 04-plantillas | preset Recordatorio → «Enviada a Meta…» → Aprobada; con RECHAZAR → Rechazada con motivo; `{{1}}` al inicio → error del cliente |
 | 05-plantilla-en-paso | elegir una plantilla aprobada en el paso Recordatorio, guardar y verla elegida al volver |
-| 07-flyer | campaña con fecha y sede → flyer en la pantalla tipo Canva: sin versiones, «Escribir a mano» en la pestaña Texto; «Generar 4 nuevas con IA» avisa de las cuatro llamadas y «Generar las cuatro» las crea con el redactor falso (las cuatro en la tira, cada una con su diseño, y la v1 en uso); el desplegable «Formato» está arriba (no se cambia: Maestro web no elige opciones de un `<select>`); «Descargar» el vertical de la editorial, la dorada y la del retrato, abiertas desde la tira, sin aviso de error ni de tipografía; la v4 dice «No está en uso» con «Poner en uso»; la pestaña Foto con la zona de subida y el fondo con IA apagado (specs/003, T046 y T062; specs/005, T011) |
-| 08-flyer-chat | campaña con fecha y sede → flyer: «Generar 4 nuevas con IA», y en la pestaña Chat pedir un cambio con el corrector falso (nace la v5, el lienzo la abre y reemplaza a la v1 en uso), pedir una fecha y ver el «no se puede» sin versión nueva, y volver a entrar con «‹», abrir otra vez la pestaña Chat y ver la conversación guardada con «Abrir v5» (specs/003, T067; pestaña Chat de specs/005, T011) |
-| 09-flyer-editor | campaña con fecha y sede → flyer: «Generar 4 nuevas con IA», elegir el titular en la capa de edición, escribir «Desde arriba (px)» fuera del lienzo en la barra del bloque y ver el aviso, «Guardado» sin versión nueva, volver a entrar y ver el titular en su sitio con su aviso, y «Descargar» con el recordatorio «Sale tal como se ve» (specs/005, T030; en vertical, porque Maestro web no elige opciones de un `<select>`) |
+| 07-flyer | campaña con fecha y sede → flyer en la pantalla tipo Canva, apilada a 1024 × 625: sin versiones, «Escribir a mano» en la pestaña Texto; «Generar 4 nuevas con IA» avisa de las cuatro llamadas y «Generar las cuatro» las crea con el redactor falso (las cuatro en la tira, cada una con su diseño, y la v1 en uso); el desplegable «Formato» está arriba (no se cambia: Maestro web no elige opciones de un `<select>`); «Descargar» el vertical de la editorial, la dorada y la del retrato, abiertas desde la tira (con sus flechas, porque la v2 no cabe entera), sin aviso de error ni de tipografía; la v4 dice «No está en uso» con «Poner en uso»; la pestaña Foto con la zona de subida y el fondo con IA apagado (specs/003, T046 y T062; specs/005, T011) |
+| 08-flyer-chat | campaña con fecha y sede → flyer: «Generar 4 nuevas con IA», y en la pestaña Chat («¿Qué quieres cambiar de la v1?») pedir un cambio con el corrector falso (nace la v5, el lienzo la abre y reemplaza a la v1 en uso), pedir una fecha y ver el «no se puede» sin versión nueva, y volver a entrar con «‹», abrir otra vez la pestaña Chat y ver la conversación guardada con «Abrir v5» (specs/003, T067; pestaña Chat de specs/005, T011) |
+| 09-flyer-editor | campaña con fecha y sede → flyer: «Generar 4 nuevas con IA», elegir el titular tocando el flyer en un punto (la capa de edición es un `<svg>`), escribir «Desde la izquierda (px)» fuera del lienzo en la barra del bloque y ver el aviso, «Guardado» sin versión nueva, volver a entrar y ver el titular en su sitio con su aviso, y «Descargar» con el recordatorio «Sale tal como se ve» (specs/005, T030; en vertical, porque Maestro web no elige opciones de un `<select>`) |
 
 ## Datos
 
@@ -47,6 +47,17 @@ Todas las rutas piden la clave (`/login`). En el perfil dev el Spring no comprue
 - `<input type="date">`: se teclea **mmddaaaa** aunque Chrome lo pinte dd/mm/aaaa.
 - Solo ve lo que está dentro del viewport: hace falta `scrollUntilVisible` (con `centerElement`
   para que la barra fija no tape el elemento al tocarlo).
+- Abre la ventana a **1024 × 625**. El flyer (07, 08 y 09) se ve ahí apilado (specs/005 FR-101, por
+  debajo de 1280 × 640): barra, flyer, columna de la versión (`t-version`), tira y herramientas, de
+  arriba abajo. Cada paso se desplaza hacia arriba o hacia abajo hasta lo que toca. `scrollUntilVisible`
+  y `swipe` solo desplazan la página, no un contenedor: la tira de versiones se mueve con sus flechas
+  («Ver las versiones de la derecha» / «… de la izquierda»).
+- No lee nada dentro de un `<svg>` (`maestro-web.js` salta `svg`, `g` y `path`, y `css:` solo
+  encuentra lo que está en ese árbol): los bloques de la capa de edición del flyer no se tocan por su
+  nombre. El 09 toca el flyer (`id: "Flyer: .*"`, el `aria-label` del lienzo) con `point` relativo
+  al elemento.
+- El texto de un `<textarea>` o `<input>` vacío es su `placeholder`; su id, el `name` si no tiene
+  `id` ni `aria-label` (el campo del chat es `id: "mensaje"`).
 - El texto de un nodo es su texto propio, con espacios: `"Al registrarse "`, `" Guardar "`. Las
   aserciones usan regex con `\\s*`.
 - `inputText` escribe donde cayó el clic y `eraseText` solo borra hacia atrás; `pressKey` web solo

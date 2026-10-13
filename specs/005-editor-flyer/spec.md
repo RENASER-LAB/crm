@@ -268,8 +268,10 @@ un texto gris claro sobre fondo crema muestra el aviso de contraste.
   pisa la otra. Nada se mezcla en silencio.
 - **Sin conexión al guardar**: la pantalla dice «Sin guardar», conserva el cambio y lo reintenta;
   al salir con cambios sin guardar, pregunta.
-- **Pantallas pequeñas**: por debajo de 1024 px de ancho, el flyer se ve, se cambia de versión y
-  formato y se descarga, pero no se mueven bloques (la edición en el móvil queda fuera).
+- **Pantallas pequeñas**: por debajo de 1280 × 640 px la pantalla se apila con el flyer arriba
+  (FR-101), y se sigue editando desde 1024 px de ancho. Por debajo de 1024 px, el flyer se ve, se
+  cambia de versión y formato y se descarga, pero no se mueven bloques (la edición en el móvil queda
+  fuera).
 - **Campaña archivada**: la maquetación se ve y se descarga, pero no se cambia.
 - **Hallazgos**: la maquetación no los abre ni los cierra. Solo el texto y los datos los producen
   (FR-010 de la 003).
@@ -286,6 +288,11 @@ un texto gris claro sobre fondo crema muestra el aviso de contraste.
   campaña, el selector de formato (vertical, cuadrado, historia) y «Descargar»; a la izquierda, las
   pestañas Diseños, Texto, Foto, Datos y Chat; y abajo, la tira de versiones con «Generar». Reemplaza
   la página larga de la 003.
+  *(Decisión del dueño del 12/10: esta rejilla va desde 1280 × 640 px. Por debajo, la pantalla se
+  apila y la página se desplaza: la barra, el flyer arriba y grande con la columna de la versión
+  debajo, la tira y las pestañas. Motivo: en 1024 × 625, con el menú lateral de la consola, las tres
+  columnas dejaban el lienzo en unos 80 px. La capa de edición sigue desde 1024 px de ancho, también
+  sobre el flyer apilado.)*
 - **FR-102**: En una pantalla de 1366 × 768 o mayor, todo lo de FR-101 MUST verse sin desplazar la
   página. Solo se desplaza dentro de una pestaña o de la tira.
 - **FR-103**: La tira de versiones MUST mostrar todas las versiones de la campaña, de la más nueva a

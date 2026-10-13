@@ -148,14 +148,16 @@ mismo `viewBox`, puesto encima del flyer. **No hace falta ninguna dependencia nu
   - Las flechas mueven 5 px y Mayús+flechas, 40 px.
   - Alt+↑ y Alt+↓ agrandan o achican un 5 %.
   - Supr no hace nada, porque no se borran bloques (FR-117).
-  - Cada paso se anuncia con `LiveAnnouncer`: «Titular: x 120, y 340, 110 %».
+  - Cada paso se anuncia con `LiveAnnouncer`: «Titular: 120 desde la izquierda, 340 desde arriba,
+    tamaño 110 %» (redacción de T035; antes decía «x 120, y 340»).
   - La barra del bloque tiene campos numéricos para la posición, la escala y el tamaño de la foto.
 - **Deshacer y rehacer (FR-114)**: una pila de fotos de la maquetación por versión y formato, en
   memoria y de hasta 50 pasos. Un paso es un arrastre completo, un cambio de color o un
   restablecimiento. Se usa con Ctrl+Z y Ctrl+Mayús+Z o Ctrl+Y, y con los botones de la barra. La
   pila no se guarda: al recargar empieza vacía.
 - **El tamaño mínimo para editar** es 1024 px de ancho (R8). Por debajo, la capa de edición no se
-  monta.
+  monta. Entre 1024 y 1280 px la pantalla está apilada (R9) y la capa va sobre el flyer apilado: mide
+  lo que mide el flyer y las asas siguen midiendo 44 px de pantalla.
 
 **Rationale**:
 - `@angular/cdk/drag-drop` mueve elementos HTML con `transform` CSS. No sabe del `viewBox`
@@ -366,15 +368,25 @@ dentro de las pestañas:
 - **Las herramientas usan los tokens de la consola**: letra base de 16 px y mínima de 14, controles
   de 44 px con el dedo y de 40 px con el ratón (`--e-*`, `--r-*`), tema oscuro y acento de Ajustes.
 - **El contenido del flyer no los sigue**: es una imagen de 1080 px que se ve reducida.
-- **La pantalla ocupa el alto disponible** (`100dvh` menos la cabecera del panel). El lienzo ajusta
-  su alto y su ancho para que todo quepa sin desplazar en 1366 × 768 (FR-102 y SC-102). Solo se
-  desplazan por dentro una pestaña y la tira.
-- **Por debajo de 1024 px** (`matchMedia('(min-width: 64rem)')`, en una señal), la capa de edición
-  no se monta: el flyer se ve, se cambia de versión y de formato y se descarga (caso borde de la
-  spec).
+- **Desde 1280 × 640 px** (`@media (min-width: 80rem) and (min-height: 40rem)`, en
+  `panel-flyer.ts` y `lienzo-flyer.ts`), **la pantalla ocupa el alto disponible** (`100dvh` menos
+  la cabecera del panel) con la rejilla de FR-101. El lienzo ajusta su alto y su ancho para que todo
+  quepa sin desplazar en 1366 × 768 (FR-102 y SC-102). Solo se desplazan por dentro una pestaña, la
+  columna de la versión y la tira.
+- **Por debajo de 1280 × 640 px la pantalla se apila** y la página se desplaza: la barra, el flyer
+  arriba y grande (su marco toma el 70 % del alto de la ventana, hasta 32rem), la columna de la
+  versión debajo del flyer, la tira y las pestañas. **Decisión del dueño del 12/10**: la rejilla
+  empezaba en 1024 px, y en 1024 × 625 (el tamaño con que abre Maestro web), con el menú lateral de
+  la consola, las tres columnas dejaban el lienzo en unos 80 px. Con la columna debajo del flyer,
+  elegir un bloque no mueve el lienzo mientras se arrastra (T037).
+- **La capa de edición sigue desde 1024 px** (`matchMedia('(min-width: 64rem)')`, en una señal),
+  también sobre el flyer apilado. Por debajo de 1024 px no se monta: el flyer se ve, se cambia de
+  versión y de formato y se descarga (caso borde de la spec).
 
-**Alternatives considered**: **un modo móvil con edición.** Se descarta: queda fuera del alcance de
-la spec.
+**Alternatives considered**:
+- **Un modo móvil con edición.** Se descarta: queda fuera del alcance de la spec.
+- **La rejilla desde 1024 px** (lo primero que se hizo). Se descarta el 12/10: con el menú lateral,
+  el lienzo quedaba en unos 80 px entre 1024 y 1280 px.
 
 ## R10. Las letras que se pueden elegir
 

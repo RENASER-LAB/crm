@@ -157,9 +157,13 @@ Campaña → Flyer (uno) → Versión (v1, v2…; IA, a mano, del chat o en otro
 ### Pantalla
 
 `/campanas/:id/flyer` es una sola vista tipo Canva (specs/005, FR-101 y FR-102; revisión del dueño
-del 12/10) que reemplaza la página larga de la 003. Desde 1024 px de ancho la página no se desplaza:
-solo por dentro una herramienta, la columna derecha y la tira. El estado lo lleva `panel-flyer.ts`
-(`crm-ui/src/app/features/campanas/flyer/`) y las piezas solo pintan y avisan:
+del 12/10) que reemplaza la página larga de la 003. Desde 1280 × 640 px la página no se desplaza:
+solo por dentro una herramienta, la columna derecha y la tira. Por debajo se apila y la página se
+desplaza (decisión del dueño del 12/10): la barra, el flyer arriba y grande con la columna de la
+versión debajo, la tira y las herramientas; en 1024 × 625, con el menú lateral, las tres columnas
+dejaban el lienzo en unos 80 px. La capa de edición sigue desde 1024 px de ancho, también apilada. El
+estado lo lleva `panel-flyer.ts` (`crm-ui/src/app/features/campanas/flyer/`) y las piezas solo pintan
+y avisan:
 
 - **Arriba** (`barra-flyer.ts`): el nombre de la campaña con su costo de IA, el estado del guardado
   («Guardado», «Guardando…», «Sin guardar» con «Reintentar») con Deshacer y Rehacer, el formato en
