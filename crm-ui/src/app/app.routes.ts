@@ -1,5 +1,14 @@
-import { Routes } from '@angular/router';
+import type { CanDeactivateFn, Routes } from '@angular/router';
 import { conSesion } from './core/auth/sesion.guard';
+import type { ConEditorMaquetacion } from './features/campanas/flyer/editor-maquetacion';
+
+/**
+ * Al salir del flyer (specs/005, FR-113): primero guarda la maquetación pendiente y solo pregunta si
+ * ese guardado falla. Solo importa el tipo: el editor llega con la pantalla, en su trozo perezoso.
+ */
+export const guardarMaquetacionAlSalir: CanDeactivateFn<Partial<ConEditorMaquetacion>> = (
+  pantalla,
+) => pantalla?.editorMaquetacion?.salir() ?? true;
 
 export const routes: Routes = [
   // Al entrar se llega a Inicio. /asistentes y el resto siguen igual: hay enlaces guardados.
@@ -18,7 +27,8 @@ export const routes: Routes = [
   {
     path: 'asistentes/:id',
     canActivate: [conSesion],
-    loadComponent: () => import('./features/attendees/attendee-detail').then((m) => m.AttendeeDetail),
+    loadComponent: () =>
+      import('./features/attendees/attendee-detail').then((m) => m.AttendeeDetail),
   },
   {
     // Gestión de eventos: crear, editar y seguir cada evento. Detrás del basic_auth de
@@ -46,18 +56,21 @@ export const routes: Routes = [
     // Pestaña «Campañas» del evento: campañas, sus variantes (una landing cada una) y resultados.
     path: 'eventos/:id/campanas',
     canActivate: [conSesion],
-    loadComponent: () => import('./features/campanas/campanas-evento').then((m) => m.CampanasEvento),
+    loadComponent: () =>
+      import('./features/campanas/campanas-evento').then((m) => m.CampanasEvento),
   },
   {
     // Una variante: subir el HTML, vista previa, revisión, aprobar y descargar el HTML final.
     path: 'variantes/:id',
     canActivate: [conSesion],
-    loadComponent: () => import('./features/campanas/variante-detalle').then((m) => m.VarianteDetallePage),
+    loadComponent: () =>
+      import('./features/campanas/variante-detalle').then((m) => m.VarianteDetallePage),
   },
   {
     // El flyer de una campaña (specs/003): la versión en uso, y más adelante generar, foto y descarga.
     path: 'campanas/:id/flyer',
     canActivate: [conSesion],
+    canDeactivate: [guardarMaquetacionAlSalir],
     loadComponent: () => import('./features/campanas/flyer/panel-flyer').then((m) => m.PanelFlyer),
   },
   {
@@ -107,7 +120,8 @@ export const routes: Routes = [
     // La ficha 360. :id es el id del contacto, o el de un asistente, interesado o conversacion.
     path: 'contactos/:id',
     canActivate: [conSesion],
-    loadComponent: () => import('./features/contactos/contacto-ficha').then((m) => m.ContactoFichaPage),
+    loadComponent: () =>
+      import('./features/contactos/contacto-ficha').then((m) => m.ContactoFichaPage),
   },
   {
     // El pipeline de un evento, derivado de lo que hace cada persona (/api/admin/oportunidades).
@@ -128,7 +142,8 @@ export const routes: Routes = [
     // cada evento. Su API es /api/admin/plantillas.
     path: 'plantillas',
     canActivate: [conSesion],
-    loadComponent: () => import('./features/plantillas/plantillas-page').then((m) => m.PlantillasPage),
+    loadComponent: () =>
+      import('./features/plantillas/plantillas-page').then((m) => m.PlantillasPage),
   },
   {
     path: 'ajustes',

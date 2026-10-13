@@ -137,6 +137,50 @@ describe('AjustesFlyer', () => {
     await asentar();
   });
 
+  it('guardar dice qué se guardó y el foco no se pierde: si el botón queda desactivado, va al campo (T035)', async () => {
+    const campo = el().querySelector<HTMLInputElement>('input[type="text"]')!;
+    campo.value = 'Ana Torres';
+    campo.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    const guardar = boton('Guardar')!;
+    guardar.focus();
+    guardar.click();
+    // El navegador saca el foco del botón que se desactiva; jsdom no: se hace a mano.
+    guardar.blur();
+    f.detectChanges();
+    expect(campo.disabled).toBe(true);
+    const req = http.expectOne({ method: 'PUT', url: `${BASE}/ponente` });
+    req.flush({ ...VISTA, nombrePonente: 'Ana Torres' });
+    // El panel repinta con lo guardado: ya no hay cambios y «Guardar» se queda desactivado.
+    f.componentInstance.vista.set({ ...VISTA, nombrePonente: 'Ana Torres' });
+    await asentar();
+    await asentar();
+    expect(guardar.disabled).toBe(true);
+    expect(document.activeElement).toBe(campo);
+    expect(el().querySelector('[role="status"].ok')?.textContent?.trim()).toBe(
+      'Se guardó quien da la sesión.',
+    );
+
+    // Los días: lo dice igual; un error borra lo dicho y avisa.
+    el().querySelectorAll<HTMLInputElement>('input[name="modo-dias"]')[1].click();
+    f.detectChanges();
+    el().querySelector<HTMLInputElement>('.lista-dias input')!.click();
+    f.detectChanges();
+    boton('Guardar los días')!.click();
+    http
+      .expectOne({ method: 'PUT', url: `${BASE}/dias` })
+      .flush({}, { status: 500, statusText: 'Error' });
+    await asentar();
+    expect(el().querySelector('[role="status"].ok')).toBeNull();
+    expect(el().querySelector('[role="alert"]')?.textContent).toContain('guardar los días');
+    boton('Guardar los días')!.click();
+    http.expectOne({ method: 'PUT', url: `${BASE}/dias` }).flush(VISTA);
+    await asentar();
+    expect(el().querySelector('[role="status"].ok')?.textContent?.trim()).toBe(
+      'Se guardaron los días que anuncia el flyer.',
+    );
+  });
+
   it('rol, cupos y modalidad: parten de lo guardado y se guardan juntos (FR-039, T061)', async () => {
     f.componentInstance.vista.set({
       ...VISTA,

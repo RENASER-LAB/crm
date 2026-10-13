@@ -93,14 +93,49 @@ describe('FlyerService', () => {
       contenido: CONTENIDO,
       versionBaseId: V,
       fotoIdeal: 'Retrato',
+      actor: null,
     });
     const desdeCero = await responder(
-      flyer.escribir(C, { angulo: 'ESPEJO', contenido: CONTENIDO }),
+      flyer.escribir(C, { angulo: 'ESPEJO', contenido: CONTENIDO, actor: 'Ana Torres' }),
       'POST',
       `${BASE}/versiones/manual`,
     );
     expect(desdeCero.req.body.versionBaseId).toBeNull();
     expect(desdeCero.req.body.fotoIdeal).toBeNull();
+    // specs/005, T004: quien corrige firma la auditoría.
+    expect(desdeCero.req.body.actor).toBe('Ana Torres');
+  });
+
+  it('otro diseño manda el diseño, el actor y su idPeticion, nuevo en cada clic y el mismo si se reintenta (specs/005, T009)', async () => {
+    const uno = await responder(
+      flyer.otroDiseno(C, V, 'CLARO', 'Ana Torres'),
+      'POST',
+      `${BASE}/versiones/${V}/diseno`,
+      { id: 'v7', diseno: 'CLARO' },
+      201,
+    );
+    expect(uno.req.body).toEqual({
+      idPeticion: expect.stringMatching(UUID),
+      diseno: 'CLARO',
+      actor: 'Ana Torres',
+    });
+    expect(uno.valor).toEqual({ id: 'v7', diseno: 'CLARO' });
+
+    const dos = await responder(
+      flyer.otroDiseno(C, V, 'CLARO', null),
+      'POST',
+      `${BASE}/versiones/${V}/diseno`,
+    );
+    expect(dos.req.body.idPeticion).not.toBe(uno.req.body.idPeticion);
+    expect(dos.req.body.actor).toBeNull();
+
+    const id = nuevaPeticion();
+    const reintento = await responder(
+      flyer.otroDiseno(C, V, 'RETRATO', null, id),
+      'POST',
+      `${BASE}/versiones/${V}/diseno`,
+    );
+    expect(reintento.req.body).toEqual({ idPeticion: id, diseno: 'RETRATO', actor: null });
   });
 
   it('valorar, poner en uso y descartar un hallazgo', async () => {
@@ -197,6 +232,20 @@ describe('FlyerService', () => {
     await responder(flyer.quitarFondo(C), 'DELETE', `${BASE}/fondo`, null, 204);
   });
 
+  it('elegir la imagen del flyer es un PUT con la elegida y quien la elige (FR-130)', async () => {
+    const { req, valor } = await responder(
+      flyer.elegirImagen(C, 'FONDO', 'Ana Torres'),
+      'PUT',
+      `${BASE}/imagen`,
+      { campanaId: C, imagen: 'FONDO' },
+    );
+    expect(req.body).toEqual({ imagen: 'FONDO', actor: 'Ana Torres' });
+    expect(valor.imagen).toBe('FONDO');
+
+    const sinNombre = await responder(flyer.elegirImagen(C, 'FOTO', null), 'PUT', `${BASE}/imagen`);
+    expect(sinNombre.req.body).toEqual({ imagen: 'FOTO', actor: null });
+  });
+
   it('registrar una descarga lleva su idPeticion, la versión y el formato', async () => {
     const id = nuevaPeticion();
     const { req } = await responder(
@@ -207,6 +256,63 @@ describe('FlyerService', () => {
       204,
     );
     expect(req.body).toEqual({ idPeticion: id, versionId: V, formato: 'HISTORIA' });
+  });
+
+  it('guardar la maquetación hace PUT por versión y formato con la revisión vista, el actor y su idPeticion (specs/005, T027)', async () => {
+    const URL = `${BASE}/versiones/${V}/maquetaciones/HISTORIA`;
+    const bloques = { titular: { x: 120, y: 100, escala: 1.1 } };
+    const uno = await responder(
+      flyer.guardarMaquetacion(C, V, 'HISTORIA', { revision: 0, bloques, fondo: null }, 'Ana'),
+      'PUT',
+      URL,
+      { formato: 'HISTORIA', bloques, fondo: null, revision: 1 },
+    );
+    expect(uno.req.body).toEqual({
+      idPeticion: expect.stringMatching(UUID),
+      revision: 0,
+      bloques,
+      fondo: null,
+      actor: 'Ana',
+    });
+    expect(uno.valor.revision).toBe(1);
+
+    const id = nuevaPeticion();
+    const reintento = await responder(
+      flyer.guardarMaquetacion(
+        C,
+        V,
+        'HISTORIA',
+        { revision: 1, bloques: {}, fondo: '#112233' },
+        null,
+        id,
+      ),
+      'PUT',
+      URL,
+      { formato: 'HISTORIA', bloques: {}, fondo: '#112233', revision: 2 },
+    );
+    expect(reintento.req.body).toEqual({
+      idPeticion: id,
+      revision: 1,
+      bloques: {},
+      fondo: '#112233',
+      actor: null,
+    });
+
+    const choque = flyer.guardarMaquetacion(
+      C,
+      V,
+      'CUADRADO',
+      { revision: 1, bloques, fondo: null },
+      null,
+    );
+    http.expectOne({ method: 'PUT', url: `${BASE}/versiones/${V}/maquetaciones/CUADRADO` }).flush(
+      {
+        title: 'La maquetación cambió',
+        actual: { formato: 'CUADRADO', bloques: {}, revision: 3 },
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await expect(choque).rejects.toMatchObject({ status: 409, error: { actual: { revision: 3 } } });
   });
 
   it('un error llega tal cual, para que cada pantalla diga lo suyo', async () => {

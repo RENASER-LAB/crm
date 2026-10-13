@@ -173,7 +173,7 @@ crm-ui/src/app/
     ├── resumen-pagina.ts, resumen-pagina-datos.ts                           # nuevos (R12)
     └── *.spec.ts
 
-e2e/maestro/redes-ficha.yaml          # nuevo, con los lectores falsos; número al fusionar
+e2e/maestro/10-redes-ficha.yaml       # nuevo, con los lectores falsos; numerado al fusionar
 contracts/openapi-crm.yaml            # se amplía en la misma tarea que cada ruta
 ```
 

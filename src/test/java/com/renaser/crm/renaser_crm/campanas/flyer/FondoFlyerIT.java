@@ -12,11 +12,14 @@ import static org.mockito.Mockito.when;
 
 import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.AjustesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ConsultaFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FondoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FondoNoDisponibleException;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FotoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneradorFondos;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.GeneradorFondos.Resultado;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIa;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIaRepository;
@@ -34,7 +37,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
-/** Pedir, quitar y leer el fondo con IA (specs/003, T043), con el generador simulado. */
+/**
+ * Pedir, quitar y leer el fondo con IA (specs/003, T043), con el generador simulado. Y desde specs/005
+ * (T043, FR-130), cómo elige la imagen del flyer.
+ */
 class FondoFlyerIT extends PruebaDeIntegracion {
 
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1A, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R'};
@@ -203,5 +209,61 @@ class FondoFlyerIT extends PruebaDeIntegracion {
         assertThatThrownBy(() -> fondos.pedir(campana, UUID.randomUUID(), ESCENA)).isInstanceOf(OperacionNoPermitidaException.class);
         assertThatThrownBy(() -> fondos.quitar(campana)).isInstanceOf(OperacionNoPermitidaException.class);
         assertThat(fondos.leer(campana).contenido()).isEqualTo(PNG);
+    }
+
+    // ---- specs/005, T043: la foto y la imagen con IA (FR-130)
+
+    private static final byte[] JPEG = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0x10, 0x20};
+
+    @Autowired
+    private FotoFlyer fotos;
+
+    @Autowired
+    private AjustesFlyer ajustes;
+
+    @Test
+    @DisplayName("con foto también se genera, y el fondo nuevo pasa a usarse; la foto se conserva")
+    void conFoto() {
+        fotos.subir(campana, JPEG);
+        assertThat(consulta.de(campana).imagen()).isEqualTo(Flyer.Imagen.FOTO);
+
+        FondoFlyer.Pedido p = fondos.pedir(campana, UUID.randomUUID(), ESCENA);
+
+        assertThat(p.nuevo()).isTrue();
+        assertThat(p.flyer().tieneFoto()).isTrue();
+        ConsultaFlyer.FlyerVista vista = consulta.de(campana);
+        assertThat(vista.imagen()).isEqualTo(Flyer.Imagen.FONDO);
+        assertThat(vista.foto()).isNotNull();
+        assertThat(vista.fondo()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("repetir la petición no cambia la elección; uno nuevo vuelve a elegir el fondo")
+    void repetidaNoElige() {
+        fotos.subir(campana, JPEG);
+        UUID peticion = UUID.randomUUID();
+        fondos.pedir(campana, peticion, ESCENA);
+        ajustes.elegirImagen(campana, Flyer.Imagen.FOTO, "Andy");
+
+        fondos.pedir(campana, peticion, ESCENA);
+        assertThat(consulta.de(campana).imagen()).isEqualTo(Flyer.Imagen.FOTO);
+
+        fondos.pedir(campana, UUID.randomUUID(), ESCENA);
+        assertThat(consulta.de(campana).imagen()).isEqualTo(Flyer.Imagen.FONDO);
+    }
+
+    @Test
+    @DisplayName("quitar el fondo elegido: la elección vuelve a nula y el flyer usa la foto; sin foto, ninguna")
+    void quitarElElegido() {
+        fondos.pedir(campana, UUID.randomUUID(), ESCENA);
+        fondos.quitar(campana);
+        assertThat(flyers.findById(campana).orElseThrow().getImagen()).isNull();
+        assertThat(consulta.de(campana).imagen()).isNull();
+
+        fotos.subir(campana, JPEG);
+        fondos.pedir(campana, UUID.randomUUID(), ESCENA);
+        fondos.quitar(campana);
+        assertThat(flyers.findById(campana).orElseThrow().getImagen()).isNull();
+        assertThat(consulta.de(campana).imagen()).isEqualTo(Flyer.Imagen.FOTO);
     }
 }

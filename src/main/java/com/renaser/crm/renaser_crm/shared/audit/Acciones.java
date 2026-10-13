@@ -81,6 +81,13 @@ public final class Acciones {
     public static final String FLYER_GENERADO = "FLYER_GENERADO";
     /** Versión nueva escrita o corregida a mano. */
     public static final String FLYER_CORREGIDO = "FLYER_CORREGIDO";
+    /** Versión nueva con el mismo texto que otra, en otro diseño (specs/005, FR-108). */
+    public static final String FLYER_DISENO = "FLYER_DISENO";
+    /**
+     * Un guardado de la maquetación de una versión en un formato que cambia algo, o su restablecimiento
+     * (specs/005, FR-126). La versión no cambia: es la misma fila de {@code flyer_maquetacion}.
+     */
+    public static final String FLYER_MAQUETACION = "FLYER_MAQUETACION";
     /** «Sirve» o «no sirve», con su motivo. */
     public static final String FLYER_VALORADO = "FLYER_VALORADO";
     public static final String FLYER_EN_USO = "FLYER_EN_USO";
@@ -97,6 +104,8 @@ public final class Acciones {
     /** Fondo sintético pedido a la IA de imágenes. */
     public static final String FLYER_FONDO = "FLYER_FONDO";
     public static final String FLYER_FONDO_QUITADO = "FLYER_FONDO_QUITADO";
+    /** Se eligió la imagen que usa el flyer: «Foto subida» o «Imagen con IA» (specs/005, FR-130). */
+    public static final String FLYER_IMAGEN = "FLYER_IMAGEN";
     public static final String FLYER_HALLAZGO_DESCARTADO = "FLYER_HALLAZGO_DESCARTADO";
     public static final String FLYER_DESCARGADO = "FLYER_DESCARGADO";
 

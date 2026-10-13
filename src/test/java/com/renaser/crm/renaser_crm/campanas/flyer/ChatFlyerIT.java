@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
@@ -15,11 +16,13 @@ import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ChatFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ContenidoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.CorrectorFlyer;
+import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.MaquetacionesFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.RedactorNoDisponibleException;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.FlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.HallazgoFlyerRepository;
+import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MaquetacionFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.MensajeFlyerRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.UsoIaRepository;
@@ -41,9 +44,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.ObjectMapper;
 
-/** El chat del flyer con el agente (specs/003, historia 7, T065), con el corrector simulado. */
+/**
+ * El chat del flyer con el agente (specs/003, historia 7, T065), con el corrector simulado. La copia
+ * de la maquetación de la base, specs/005, T017.
+ */
 class ChatFlyerIT extends PruebaDeIntegracion {
 
     @MockitoBean
@@ -69,6 +76,10 @@ class ChatFlyerIT extends PruebaDeIntegracion {
 
     @Autowired
     private ObjectMapper json;
+
+    /** Real; solo la prueba de la copia que falla lo cambia. */
+    @MockitoSpyBean
+    private MaquetacionesFlyer maquetaciones;
 
     private static final ContenidoFlyer BASE = new ContenidoFlyer("SESIÓN PRIVADA", "Resuelves lo de todos",
             "y lo tuyo espera", "Una tarde para mirar tus prioridades con calma.", null, null,
@@ -267,5 +278,53 @@ class ChatFlyerIT extends PruebaDeIntegracion {
                 () -> chat.enviar(campana, UUID.randomUUID(), v1.getId(), "Más corto", null))).isNotNull();
         verify(corrector, never()).corregir(any());
         assertThat(mensajes.conversacion(campana)).isEmpty();
+    }
+
+    // ---- specs/005, FR-118: la versión del chat lleva la maquetación de su base
+
+    private void maquetar(MaquetacionFlyer.Formato formato, String bloques) {
+        maquetaciones.guardar(campana, v1.getId(), formato, UUID.randomUUID(), 0, json.readTree(bloques), "#14110d", "Andy");
+    }
+
+    private List<String> filasDe(UUID version) {
+        return jdbc.sql("""
+                select formato || ' ' || revision || ' ' || bloques || ' ' || coalesce(fondo, '-') || ' '
+                    || coalesce(cast(descargada_revision as varchar), '-')
+                from crm.flyer_maquetacion where version_id = ? order by formato""")
+                .param(version).query(String.class).list();
+    }
+
+    @Test
+    @DisplayName("FR-118: un cambio del chat trae la maquetación de su base, con la revisión 1 y sin la descarga; la auditoría lo dice")
+    void copiaLaMaquetacion() {
+        maquetar(MaquetacionFlyer.Formato.HISTORIA, "{\"titular\":{\"x\":96,\"escala\":1.1}}");
+        maquetar(MaquetacionFlyer.Formato.CUADRADO, "{\"tarjeta\":{\"y\":700}}");
+        jdbc.sql("update crm.flyer_maquetacion set descargada_en = actualizado_en, descargada_revision = revision where version_id = ?")
+                .param(v1.getId()).update();
+        responde(cambio("Resuelves todo", BASE.bajada()));
+
+        ChatFlyer.Pareja p = chat.enviar(campana, UUID.randomUUID(), v1.getId(), "Más corto", "Andy");
+
+        assertThat(filasDe(p.version().getId())).containsExactly(
+                "CUADRADO 1 {\"tarjeta\":{\"y\":700}} #14110d -",
+                "HISTORIA 1 {\"titular\":{\"escala\":1.1,\"x\":96}} #14110d -");
+        assertThat(jdbc.sql("select detalle from crm.auditoria where accion = 'FLYER_CHAT' and entidad_id = ?")
+                .param(campana).query(String.class).single())
+                .isEqualTo("sobre v1 · CAMBIO · v2 · maquetación copiada de v1");
+    }
+
+    @Test
+    @DisplayName("FR-118: si falla la copia de la maquetación, no nace la versión ni se guarda la conversación")
+    void copiaFallida() {
+        maquetar(MaquetacionFlyer.Formato.HISTORIA, "{\"titular\":{\"x\":96}}");
+        responde(cambio("Resuelves todo", BASE.bajada()));
+        doThrow(new IllegalStateException("la copia se cayó")).when(maquetaciones).copiarDeBase(any(), any());
+
+        assertThat(catchThrowableOfType(IllegalStateException.class,
+                () -> chat.enviar(campana, UUID.randomUUID(), v1.getId(), "Más corto", null))).hasMessage("la copia se cayó");
+
+        assertThat(versiones.findByCampanaIdOrderByNumeroDesc(campana)).hasSize(1);
+        assertThat(mensajes.conversacion(campana)).isEmpty();
+        assertThat(auditadas()).isZero();
     }
 }

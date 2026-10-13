@@ -112,6 +112,8 @@ datos con iconos, nombre y rol de quien da la sesión y botón relleno.
   reconocibles. Es opcional.
 - **Versión**: cada contenido generado o corregido, con su ángulo y su diseño. Es inmutable. Una
   sola versión por campaña está **en uso**.
+  *Desde la 005*: salvo su maquetación por formato
+  ([FR-124](../005-editor-flyer/spec.md#functional-requirements)).
 - **Formato**: la forma del lienzo: **vertical** (1080 × 1350, feed), **cuadrado**
   (1080 × 1080) e **historia** (1080 × 1920).
 - **Hallazgo**: una diferencia que el sistema detecta entre el contenido y los datos de la campaña,
@@ -446,6 +448,8 @@ que la conversación y el costo quedan registrados.
   dirección de foto, su origen (IA o persona; si es de la IA, si salió de una generación o del
   chat), su fecha y su costo. Son versiones nuevas cada una de las cuatro de una generación, cada
   corrección a mano y cada cambio aplicado desde el chat.
+  *Cambiado por la 005*: la maquetación de cada formato es lo único que se cambia sobre la misma
+  versión ([FR-124](../005-editor-flyer/spec.md#functional-requirements)).
 - **FR-013**: Cada campaña MUST tener como máximo una versión en uso, y la persona MUST poder
   cambiarla a cualquier otra versión. Mientras no haya ninguna en uso, la primera versión de la
   campaña entra en uso sola en cuanto no tiene hallazgos abiertos: al generarse sin ellos o al
@@ -454,6 +458,9 @@ que la conversación y el costo quedan registrados.
 - **FR-014**: La persona MUST poder valorar cada versión como «sirve» o «no sirve», con un motivo
   opcional, y cambiar de opinión. Una versión «no sirve» MUST NOT ponerse en uso, y marcar «no
   sirve» la que está en uso la saca de uso (entrevista de T037, 06/10).
+  *Cambiado por la 005*: la pantalla ya no muestra ni pide la valoración; las guardadas se
+  conservan, y una versión «no sirve» ofrece «Recuperarla»
+  ([FR-129](../005-editor-flyer/spec.md#functional-requirements)).
 - **FR-015**: La persona MUST poder corregir a mano cualquier campo del contenido. Lo corregido se
   guarda como versión nueva, marcada como corregida por una persona. Si corrige la versión en uso y
   la corrección sale sin hallazgos, la corrección pasa a estar en uso (entrevista de T040, 06/10).
@@ -472,6 +479,8 @@ que la conversación y el costo quedan registrados.
   rellenada con la dirección de foto. El fondo se pide siempre sin texto, sin logos y sin rostros
   reconocibles, y se puede quitar.
 - **FR-021**: Si hay foto, la foto MUST tener prioridad sobre el fondo sintético.
+  *Cambiado por la 005*: la persona elige «Foto subida» o «Imagen con IA»; las dos se conservan, y
+  esta regla vale solo sin elección guardada ([FR-130](../005-editor-flyer/spec.md#functional-requirements)).
 - **FR-022**: Si el servicio de imágenes no está configurado, la opción de fondo MUST decirlo, y el
   resto del flyer MUST funcionar igual.
 - **FR-023**: Las fotos y los fondos MUST ser privados: solo los ve el equipo del panel y nunca son
@@ -482,6 +491,8 @@ que la conversación y el costo quedan registrados.
 - **FR-024**: El flyer MUST componerse en tres formatos: vertical de 1080 × 1350, cuadrado de
   1080 × 1080 e historia de 1080 × 1920. En historia, ningún texto, dato ni botón cae en los
   250 px de arriba ni en los 250 px de abajo, que tapa la interfaz de Instagram.
+  *Desde la 005*: vale para la maquetación del diseño; si una persona mueve un bloque a esas
+  franjas, se avisa pero no se impide ([FR-125](../005-editor-flyer/spec.md#functional-requirements)).
 - **FR-025**: La persona MUST poder descargar cada formato en PNG desde la misma versión, sin una
   llamada nueva a la IA, idéntico a su vista previa y con la misma tipografía.
 - **FR-026**: Las fechas y horas MUST mostrarse en castellano y con el mismo formato que el resto
@@ -530,6 +541,9 @@ que la conversación y el costo quedan registrados.
   de su ángulo: «El espejo», el editorial. Una corrección, a mano o desde el chat, conserva el
   diseño de su base. Las versiones anteriores a esta ampliación son editoriales. Los cuatro diseños
   MUST cumplir FR-024 a FR-029 y SC-004 y SC-005.
+  *Ampliado por la 005*: además se puede pedir el mismo texto en otro diseño, que es una versión
+  nueva; el diseño de cada versión sigue sin cambiar
+  ([FR-128](../005-editor-flyer/spec.md#functional-requirements)).
 - **FR-039**: La persona MUST poder escribir en el flyer de la campaña tres datos opcionales: el rol
   de quien da la sesión (hasta 60 caracteres), los cupos (un número entero mayor que cero) y la
   modalidad (presencial o virtual). Si están vacíos, su fila no sale. La IA MUST NOT escribirlos ni
@@ -565,10 +579,15 @@ que la conversación y el costo quedan registrados.
   poner en uso, subir foto, pedir o quitar fondo, escribir los datos de FR-039, descartar un
   hallazgo— MUST dejar rastro en la auditoría. Repetir la misma
   petición MUST NOT duplicar el resultado.
+  *Ampliado por la 005*: también cada guardado de la maquetación, con la versión, el formato y los
+  bloques cambiados, sin duplicar un guardado repetido
+  ([FR-126](../005-editor-flyer/spec.md#functional-requirements)).
 - **FR-034**: Al flyer MUST acceder el mismo equipo que hoy gestiona campañas con la clave del
   panel. No hay roles nuevos.
 - **FR-035**: En una campaña archivada, el flyer MUST poder verse y descargarse, pero no generarse
   ni cambiarse.
+  *Desde la 005*: también la maquetación se ve y se descarga, pero no se cambia
+  ([FR-127](../005-editor-flyer/spec.md#functional-requirements)).
 
 ### Key Entities
 

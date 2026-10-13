@@ -19,6 +19,11 @@ export interface ApiAdminCampanasCampanaIdFlyerVersionesManualPost$Params {
 'angulo': Angulo;
 'contenido': Contenido;
 'fotoIdeal'?: string | null;
+
+/**
+ * El nombre de Ajustes de quien corrige; sin él, «consola» (specs/005, T004)
+ */
+'actor'?: string | null;
 }
 }
 

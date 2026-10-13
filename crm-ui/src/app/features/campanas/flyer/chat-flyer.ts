@@ -1,9 +1,23 @@
-import { Component, computed, inject, input, OnInit, output, signal } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type { MensajeFlyer, VersionFlyer } from '../../../core/api/models';
 import { SettingsStore } from '../../../core/settings/settings-store';
 import { formatoFechaHora } from '../../../shared/fechas';
 import { FlyerService, nuevaPeticion } from './flyer.service';
-import { avisoDeChat, nombreDeAngulo, type Aviso } from './textos-flyer';
+import { rescatarFoco } from './foco';
+import { avisoDeChat, type Aviso } from './textos-flyer';
 
 const MENSAJE_MAX = 500;
 
@@ -28,33 +42,11 @@ const caracteres = (texto: string) => [...texto.trim()].length;
   template: `
     <section class="card seccion chat" aria-labelledby="t-chat">
       <h2 id="t-chat">Pedir cambios al agente</h2>
-      <p class="nota">
-        Sobre la v{{ version().numero }} · {{ angulo() }}. Cambia solo el texto: cada cambio es una
-        versión nueva, con las mismas comprobaciones. Las fechas, la sede, la foto y el diseño no se
-        piden aquí.
-      </p>
 
-      @if (mensajes().length) {
-        <ol class="conversacion" aria-label="Conversación con el agente">
-          @for (m of mensajes(); track m.id) {
-            <li [class.agente]="m.autor === 'AGENTE'">
-              <p class="quien">
-                <strong>{{ m.autor === 'AGENTE' ? 'Agente' : m.actor || 'Tú' }}</strong>
-                <span class="muted">{{ detalle(m) }}</span>
-              </p>
-              <p class="texto">{{ m.texto }}</p>
-              @if (m.versionCreadaId) {
-                <button type="button" (click)="abrir.emit(m.versionCreadaId)">
-                  Abrir v{{ m.versionCreadaNumero }}
-                </button>
-              }
-            </li>
-          }
-        </ol>
-      } @else if (cargada()) {
-        <p class="muted">Todavía no hay mensajes.</p>
-      }
-
+      <!--
+        Primero lo que se escribe y después la conversación, la más nueva arriba (decisión del dueño,
+        12/10: «simple y fácil»): para pedir un cambio no hay que bajar ni buscar.
+      -->
       @if (archivada()) {
         <p class="nota">
           Campaña archivada: la conversación se puede leer, pero no se piden cambios.
@@ -62,8 +54,9 @@ const caracteres = (texto: string) => [...texto.trim()].length;
       } @else {
         <form class="pedido" (submit)="$event.preventDefault(); enviar()">
           <label class="campo">
-            <span>Lo que quieres cambiar</span>
+            <span>¿Qué quieres cambiar de la v{{ version().numero }}?</span>
             <textarea
+              #mensaje
               name="mensaje"
               rows="3"
               [maxLength]="max"
@@ -71,14 +64,25 @@ const caracteres = (texto: string) => [...texto.trim()].length;
               (input)="escribir($any($event.target).value)"
               [disabled]="enviando()"
               placeholder="Ej.: haz el titular más corto"
-              aria-describedby="chat-contador"
+              aria-describedby="chat-ayuda chat-contador"
             ></textarea>
-            <small class="contador" id="chat-contador" [class.mal]="largo()">
-              {{ cuantos() }} / {{ max }}
-            </small>
+            <span class="pie-campo">
+              <small class="nota" id="chat-ayuda"
+                >Solo el texto. Cada cambio crea una versión nueva.</small
+              >
+              <small class="contador" id="chat-contador" [class.mal]="largo()">
+                {{ cuantos() }} / {{ max }}
+              </small>
+            </span>
           </label>
           <span class="acciones">
-            <button type="submit" class="primary" [disabled]="!puedeEnviar()">
+            <!-- Mientras trabaja, aria-disabled: el foco se queda en el botón (T035). -->
+            <button
+              type="submit"
+              class="primary"
+              [disabled]="!enviando() && !puedeEnviar()"
+              [attr.aria-disabled]="enviando() || null"
+            >
               {{ enviando() ? 'El agente está trabajando…' : 'Pedir el cambio' }}
             </button>
           </span>
@@ -99,6 +103,27 @@ const caracteres = (texto: string) => [...texto.trim()].length;
           }
         }
       }
+
+      @if (mensajes().length) {
+        <ol class="conversacion" aria-label="Conversación con el agente, la más nueva primero">
+          @for (m of recientes(); track m.id) {
+            <li [class.agente]="m.autor === 'AGENTE'">
+              <p class="quien">
+                <strong>{{ m.autor === 'AGENTE' ? 'Agente' : m.actor || 'Tú' }}</strong>
+                <span class="muted">{{ detalle(m) }}</span>
+              </p>
+              <p class="texto">{{ m.texto }}</p>
+              @if (m.versionCreadaId) {
+                <button type="button" (click)="abrir.emit(m.versionCreadaId)">
+                  Abrir v{{ m.versionCreadaNumero }}
+                </button>
+              }
+            </li>
+          }
+        </ol>
+      } @else if (cargada()) {
+        <p class="muted">Todavía no hay mensajes.</p>
+      }
     </section>
   `,
   styleUrl: '../campanas.css',
@@ -110,8 +135,6 @@ const caracteres = (texto: string) => [...texto.trim()].length;
       display: flex;
       flex-direction: column;
       gap: var(--e-2);
-      max-height: 28rem;
-      overflow-y: auto;
     }
     .conversacion li {
       padding: var(--e-2) var(--e-3);
@@ -147,8 +170,13 @@ const caracteres = (texto: string) => [...texto.trim()].length;
       min-height: 5.5rem;
       resize: vertical;
     }
+    .pie-campo {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--e-2);
+    }
     .contador {
-      align-self: flex-end;
+      flex: none;
       color: var(--texto-sec);
     }
     .contador.mal {
@@ -168,12 +196,23 @@ export class ChatFlyer implements OnInit {
   readonly abrir = output<string>();
   /** Con el agente caído: abrir el editor sobre la versión abierta. */
   readonly corregirAMano = output<void>();
+  /**
+   * Lo que el panel hace antes de pedir el cambio: guardar la maquetación pendiente. El servidor copia
+   * la de la base a la versión nueva (FR-118), y así la copia lleva el último cambio y no el de hace
+   * 1,5 s. Sin ella, el chat pide directamente.
+   */
+  readonly antesDePedir = input<(() => Promise<unknown> | null) | null>(null);
 
   private readonly flyer = inject(FlyerService);
   private readonly ajustes = inject(SettingsStore);
+  private readonly documento = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  private readonly campo = viewChild<ElementRef<HTMLTextAreaElement>>('mensaje');
 
   protected readonly max = MENSAJE_MAX;
   protected readonly mensajes = signal<MensajeFlyer[]>([]);
+  /** La conversación al revés: lo último que pasó, arriba, junto a lo que se escribe. */
+  protected readonly recientes = computed(() => [...this.mensajes()].reverse());
   protected readonly cargada = signal(false);
   protected readonly texto = signal('');
   protected readonly enviando = signal(false);
@@ -181,7 +220,6 @@ export class ChatFlyer implements OnInit {
   /** Se reutiliza al reintentar el mismo texto; escribir pide uno nuevo. */
   private peticion: string | null = null;
 
-  protected readonly angulo = computed(() => nombreDeAngulo(this.version().angulo));
   protected readonly cuantos = computed(() => caracteres(this.texto()));
   protected readonly largo = computed(() => this.cuantos() > MENSAJE_MAX);
   protected readonly puedeEnviar = computed(
@@ -217,6 +255,11 @@ export class ChatFlyer implements OnInit {
     this.enviando.set(true);
     this.aviso.set(null);
     try {
+      // Solo se espera si hay algo que guardar: si no, el pedido sale al momento, como antes.
+      const guardando = this.antesDePedir()?.();
+      if (guardando) {
+        await guardando;
+      }
       const r = await this.flyer.pedirCambio(
         this.campanaId(),
         version.id,
@@ -235,6 +278,11 @@ export class ChatFlyer implements OnInit {
       this.aviso.set(avisoDeChat(e));
     } finally {
       this.enviando.set(false);
+      // Con el campo vacío, «Pedir el cambio» se desactiva y pierde el foco: va al campo, para
+      // escribir el siguiente. Si nació una versión, el panel ya lo llevó a su título (T035).
+      afterNextRender(() => rescatarFoco(this.documento, this.campo()?.nativeElement), {
+        injector: this.injector,
+      });
     }
   }
 }

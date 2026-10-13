@@ -12,21 +12,28 @@ import { apiAdminCampanasCampanaIdFlyerFotoFocoPut } from '../../../core/api/fn/
 import { apiAdminCampanasCampanaIdFlyerFotoPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-foto-put';
 import { apiAdminCampanasCampanaIdFlyerGeneracionesPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-generaciones-post';
 import { apiAdminCampanasCampanaIdFlyerGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-get';
+import { apiAdminCampanasCampanaIdFlyerImagenPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-imagen-put';
 import { apiAdminCampanasCampanaIdFlyerHallazgosHallazgoIdDescartePost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-hallazgos-hallazgo-id-descarte-post';
 import { apiAdminCampanasCampanaIdFlyerPonentePut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-ponente-put';
 import { apiAdminCampanasCampanaIdFlyerDetallesPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-detalles-put';
 import { apiAdminCampanasCampanaIdFlyerChatGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-chat-get';
 import { apiAdminCampanasCampanaIdFlyerChatPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-chat-post';
 import { apiAdminCampanasCampanaIdFlyerVersionesManualPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-manual-post';
+import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdDisenoPost } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-diseno-post';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdGet } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-get';
+import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdMaquetacionesFormatoPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-maquetaciones-formato-put';
 import { apiAdminCampanasCampanaIdFlyerVersionesVersionIdValoracionPut } from '../../../core/api/fn/operations/api-admin-campanas-campana-id-flyer-versiones-version-id-valoracion-put';
 import type {
   Angulo,
+  BloquesMaquetacion,
   Contenido,
+  Diseno,
   FlyerVista,
   Foco,
   Formato,
   Generacion,
+  ImagenFlyer,
+  Maquetacion,
   MensajeFlyer,
   Modalidad,
   RespuestaChat,
@@ -44,6 +51,8 @@ export interface VersionAMano {
   contenido: Contenido;
   versionBaseId?: string | null;
   fotoIdeal?: string | null;
+  /** Quién la escribe: el nombre de Ajustes; sin él, el servidor firma «consola» (specs/005, T004). */
+  actor?: string | null;
 }
 
 /**
@@ -97,8 +106,65 @@ export class FlyerService {
         contenido: version.contenido,
         versionBaseId: version.versionBaseId ?? null,
         fotoIdeal: version.fotoIdeal ?? null,
+        actor: version.actor ?? null,
       },
     });
+  }
+
+  /**
+   * El mismo texto de una versión en otro diseño, sin IA (specs/005, FR-108, R7). Crea una versión
+   * nueva hecha por una persona; la de partida no cambia. Responde 201 con la nueva, 200 si se repite
+   * el `idPeticion`, 422 si el diseño es el mismo de la base y 409 si la campaña está archivada.
+   *
+   * @param actor el nombre de Ajustes; sin él, el servidor firma «consola»
+   */
+  otroDiseno(
+    campanaId: string,
+    versionId: string,
+    diseno: Diseno,
+    actor: string | null,
+    idPeticion = nuevaPeticion(),
+  ): Promise<VersionFlyer> {
+    return this.api.invoke(apiAdminCampanasCampanaIdFlyerVersionesVersionIdDisenoPost, {
+      campanaId,
+      versionId,
+      body: { idPeticion, diseno, actor },
+    });
+  }
+
+  /**
+   * Guarda la maquetación de una versión en un formato (specs/005, R4, FR-113, FR-126): solo lo
+   * cambiado respecto del diseño, sobre la misma versión y sin IA. `revision` es la que la consola
+   * vio (0 si el formato aún no tiene fila). Responde 200 con la vigente; con la misma huella no sube
+   * la revisión, y con un `idPeticion` repetido devuelve lo guardado sin volver a guardar. Un 409 con
+   * `actual` es que otra persona guardó antes (`MaquetacionCambiada`); sin `actual`, que la campaña
+   * está archivada. Un 422 trae `fallas`.
+   *
+   * @param actor el nombre de Ajustes; sin él, el servidor firma «consola»
+   */
+  guardarMaquetacion(
+    campanaId: string,
+    versionId: string,
+    formato: Formato,
+    maquetacion: { revision: number; bloques: BloquesMaquetacion; fondo: string | null },
+    actor: string | null,
+    idPeticion = nuevaPeticion(),
+  ): Promise<Maquetacion> {
+    return this.api.invoke(
+      apiAdminCampanasCampanaIdFlyerVersionesVersionIdMaquetacionesFormatoPut,
+      {
+        campanaId,
+        versionId,
+        formato,
+        body: {
+          idPeticion,
+          revision: maquetacion.revision,
+          bloques: maquetacion.bloques,
+          fondo: maquetacion.fondo,
+          actor,
+        },
+      },
+    );
   }
 
   valorar(
@@ -212,6 +278,18 @@ export class FlyerService {
 
   fondo(campanaId: string): Promise<Blob> {
     return this.imagen(campanaId, 'fondo');
+  }
+
+  /**
+   * Elegir la imagen que usa el flyer, la foto subida o la imagen con IA (specs/005, FR-130, T043).
+   *
+   * @param actor el nombre de Ajustes; sin él, el servidor firma «consola»
+   */
+  elegirImagen(campanaId: string, imagen: ImagenFlyer, actor: string | null): Promise<FlyerVista> {
+    return this.api.invoke(apiAdminCampanasCampanaIdFlyerImagenPut, {
+      campanaId,
+      body: { imagen, actor },
+    });
   }
 
   /** Antes de componer el PNG: solo se descarga si responde 204 (T033, T036). */

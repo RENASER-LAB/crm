@@ -33,10 +33,10 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
-            // Flyers (V21 y V22): apuntan a campana. El flyer apunta a su versión en uso, la versión
+            // Flyers (V21, V22 y V24): apuntan a campana. El flyer apunta a su versión en uso, la versión
             // corregida a la que corrige y los mensajes del chat a sus versiones: se sueltan esas
-            // referencias antes de borrar (ver limpiarBase).
-            "uso_ia", "flyer_hallazgo", "flyer_mensaje", "flyer", "flyer_version",
+            // referencias antes de borrar (ver limpiarBase). La maquetación apunta a su versión.
+            "uso_ia", "flyer_hallazgo", "flyer_mensaje", "flyer", "flyer_maquetacion", "flyer_version",
             // Redes sociales (specs/006 y 008): idea_contenido apunta a campana y a evento.
             "idea_contenido", "redes_copia", "redes_copia_detalle",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.

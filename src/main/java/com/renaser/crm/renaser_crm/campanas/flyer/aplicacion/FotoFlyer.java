@@ -40,6 +40,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   anterior sigue.</li>
  *   <li>Reemplazarla no borra la anterior, como pasa con las landings (entrevista de T030).</li>
  *   <li>Una foto nueva vuelve al encuadre centrado: el anterior era para otra foto.</li>
+ *   <li>Subirla la elige como imagen del flyer, aunque haya un fondo con IA, que se conserva (specs/005,
+ *   FR-130). Subir la misma foto otra vez con el fondo elegido solo vuelve a elegir la foto.</li>
  * </ul>
  *
  * <p>Si la foto es pequeña para el formato historia lo avisa la consola, que ve sus medidas al
@@ -97,7 +99,7 @@ public class FotoFlyer {
 
         Optional<Flyer> actual = flyers.findById(campanaId);
         if (actual.isPresent() && clave.equals(actual.get().getFotoClave())) {
-            return actual.get();
+            return actual.get().getImagen() == Flyer.Imagen.FONDO ? volverALaFoto(campanaId) : actual.get();
         }
         almacen.guardar(clave, contenido, tipo);
         return transaccion.execute(estado -> {
@@ -109,6 +111,18 @@ public class FotoFlyer {
             flyers.save(flyer);
             auditoria.registrar(GeneracionFlyer.ACTOR, Acciones.FLYER_FOTO, "FLYER", campanaId, null,
                     (reemplaza ? "reemplazada · " : "") + tipo + " · " + mb(contenido.length));
+            return flyer;
+        });
+    }
+
+    /** La misma foto otra vez con la imagen con IA elegida: no se guarda de nuevo, solo se vuelve a elegir (FR-130). */
+    private Flyer volverALaFoto(UUID campanaId) {
+        return transaccion.execute(estado -> {
+            Flyer flyer = flyers.findById(campanaId).orElseThrow();
+            flyer.elegirImagen(Flyer.Imagen.FOTO, reloj.instant());
+            flyers.save(flyer);
+            auditoria.registrar(GeneracionFlyer.ACTOR, Acciones.FLYER_IMAGEN, "FLYER", campanaId, null,
+                    AjustesFlyer.nombre(Flyer.Imagen.FOTO));
             return flyer;
         });
     }
