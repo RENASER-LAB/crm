@@ -25,6 +25,13 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.renaser.crm.renaser_crm.redes.aplicacion.FichaPublicacion.Cifra;
+import com.renaser.crm.renaser_crm.redes.aplicacion.FichaPublicacion.FichaFacebook;
+import com.renaser.crm.renaser_crm.redes.aplicacion.FichaPublicacion.FichaInstagram;
+import com.renaser.crm.renaser_crm.redes.aplicacion.FichaPublicacion.Motivo;
+import com.renaser.crm.renaser_crm.redes.aplicacion.FichaPublicacion.ResumenInstagram;
+import com.renaser.crm.renaser_crm.redes.dominio.CopiaDetalle;
+import com.renaser.crm.renaser_crm.redes.dominio.CopiaDetalleRepository;
 import com.renaser.crm.renaser_crm.redes.dominio.CopiaRedes;
 import com.renaser.crm.renaser_crm.redes.dominio.CopiaRedesRepository;
 import com.renaser.crm.renaser_crm.redes.infraestructura.LectorInstagramFalso;
@@ -33,7 +40,11 @@ import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 
 import tools.jackson.databind.json.JsonMapper;
 
-/** La caché de 10 minutos y la copia guardada (specs/006, T010), con un reloj que se mueve a mano. */
+/**
+ * La caché de 10 minutos y la copia guardada (specs/006, T010), con un reloj que se mueve a mano. Desde la
+ * 008 (T014), también la tabla de cada clave, las fichas, la ficha parcial que no pisa la completa y la
+ * limpieza de las entradas caducadas.
+ */
 class CacheRedesTest {
 
     /** Un reloj que solo avanza cuando la prueba lo pide. */
@@ -93,8 +104,9 @@ class CacheRedesTest {
     private final RelojAMano reloj = new RelojAMano();
     private final LectorContado lector = new LectorContado(reloj);
     private final Map<String, CopiaRedes> tabla = new ConcurrentHashMap<>();
+    private final Map<String, CopiaDetalle> tablaDetalle = new ConcurrentHashMap<>();
     private final CacheRedes cache = new CacheRedes(new ResumenesDeCuenta(lector, reloj), lector, repositorio(),
-            JsonMapper.builder().build(), reloj);
+            repositorioDetalle(), JsonMapper.builder().build(), reloj);
 
     /** La tabla redes_copia en memoria. */
     private CopiaRedesRepository repositorio() {
@@ -105,6 +117,21 @@ class CacheRedesTest {
             return c;
         });
         when(repo.findById(anyString())).thenAnswer(i -> Optional.ofNullable(tabla.get((String) i.getArgument(0))));
+        when(repo.existsById(anyString())).thenAnswer(i -> tabla.containsKey((String) i.getArgument(0)));
+        return repo;
+    }
+
+    /** La tabla redes_copia_detalle (V26) en memoria. */
+    private CopiaDetalleRepository repositorioDetalle() {
+        CopiaDetalleRepository repo = mock(CopiaDetalleRepository.class);
+        when(repo.save(any(CopiaDetalle.class))).thenAnswer(i -> {
+            CopiaDetalle c = i.getArgument(0);
+            tablaDetalle.put(c.getClave(), c);
+            return c;
+        });
+        when(repo.findById(anyString()))
+                .thenAnswer(i -> Optional.ofNullable(tablaDetalle.get((String) i.getArgument(0))));
+        when(repo.existsById(anyString())).thenAnswer(i -> tablaDetalle.containsKey((String) i.getArgument(0)));
         return repo;
     }
 
@@ -212,5 +239,109 @@ class CacheRedesTest {
             assertThat(segunda.get(5, TimeUnit.SECONDS).cuentas()).hasSize(2);
         }
         assertThat(lector.cuentas).hasValue(1);
+    }
+
+    // ------------------------------------------------------------------ 008 (T014)
+
+    @Test
+    @DisplayName("la tabla de cada clave: las de la 006 a redes_copia, las de la 008 a redes_copia_detalle")
+    void tablaDeCadaClave() {
+        assertThat(CacheRedes.tablaDe("cuentas")).isEqualTo(CacheRedes.Tabla.REDES_COPIA);
+        assertThat(CacheRedes.tablaDe("resumen:17841400000000001:30")).isEqualTo(CacheRedes.Tabla.REDES_COPIA);
+        for (String clave : List.of("paginas", "publicaciones:fb:111", "ficha:ig:M1", "ficha:fb:111_222",
+                "resumen:fb:111:7", "resumen:uno-1:30")) {
+            assertThat(CacheRedes.tablaDe(clave)).as(clave).isEqualTo(CacheRedes.Tabla.REDES_COPIA_DETALLE);
+        }
+    }
+
+    @Test
+    @DisplayName("una ficha se guarda 10 minutos y su copia va a redes_copia_detalle, no a redes_copia")
+    void ficha() {
+        AtomicInteger lecturas = new AtomicInteger();
+        cache.ficha("ficha:ig:M1", false, FichaInstagram.class, () -> {
+            lecturas.incrementAndGet();
+            return FichaPublicacionTest.reel();
+        });
+        cache.ficha("ficha:ig:M1", false, FichaInstagram.class, FichaPublicacionTest::reel);
+        assertThat(lecturas).hasValue(1);
+
+        assertThat(tablaDetalle).containsKey("ficha:ig:M1");
+        assertThat(tabla).doesNotContainKey("ficha:ig:M1");
+        assertThat(tablaDetalle.get("ficha:ig:M1").getDatos()).contains("renaser.prueba");
+
+        cache.ficha("ficha:ig:M1", true, FichaInstagram.class, () -> {
+            lecturas.incrementAndGet();
+            return FichaPublicacionTest.reel();
+        });
+        assertThat(lecturas).as("«Actualizar» pregunta de nuevo").hasValue(2);
+    }
+
+    @Test
+    @DisplayName("si Meta falla, la última ficha buena, marcada como copia y con el motivo")
+    void fichaCopia() {
+        FichaFacebook buena = cache.ficha("ficha:fb:111_222", false, FichaFacebook.class, FichaPublicacionTest::video);
+        reloj.avanzar(Duration.ofMinutes(30));
+
+        FichaFacebook copia = cache.ficha("ficha:fb:111_222", false, FichaFacebook.class, () -> {
+            throw new FalloMeta.NoDisponible("Meta no respondió");
+        });
+
+        assertThat(copia.copia()).isTrue();
+        assertThat(copia.copiaMotivo()).isEqualTo("Meta no respondió");
+        assertThat(copia.generadoEn()).isEqualTo(buena.generadoEn());
+        assertThat(copia.resumen()).isEqualTo(buena.resumen());
+    }
+
+    @Test
+    @DisplayName("una ficha con cifras caídas no pisa la copia completa, pero sí se guarda si no había ninguna")
+    void fichaParcial() {
+        cache.ficha("ficha:ig:M1", false, FichaInstagram.class, FichaPublicacionTest::reel);
+        String completa = tablaDetalle.get("ficha:ig:M1").getDatos();
+
+        FichaInstagram parcial = cache.ficha("ficha:ig:M1", true, FichaInstagram.class, () -> parcial());
+        assertThat(parcial.tieneFalloMeta()).as("la consola ve lo que Meta dio").isTrue();
+        assertThat(tablaDetalle.get("ficha:ig:M1").getDatos()).as("la copia sigue siendo la completa").isEqualTo(completa);
+
+        cache.ficha("ficha:ig:M2", false, FichaInstagram.class, () -> parcial());
+        assertThat(tablaDetalle).as("sin copia, la parcial es mejor que nada").containsKey("ficha:ig:M2");
+    }
+
+    private static FichaInstagram parcial() {
+        FichaInstagram r = FichaPublicacionTest.reel();
+        return new FichaInstagram(r.generadoEn(), false, null, r.red(), r.id(), r.igId(), r.usuario(), r.tipo(),
+                r.publicadaEn(), r.enlace(), r.texto(), r.medios(),
+                new ResumenInstagram(Cifra.noDisponible(Motivo.FALLO_META, "Meta no respondió"),
+                        Cifra.noDisponible(Motivo.FALLO_META, "Meta no respondió"), Cifra.de(1),
+                        Cifra.noDisponible(Motivo.TIPO), Cifra.noDisponible(Motivo.TIPO), Cifra.de(140)),
+                r.interacciones(), r.perfil(), r.reproduccion(), r.avisos());
+    }
+
+    @Test
+    @DisplayName("una publicación que ya no existe no tiene copia que valga, y la clave de una ficha se comprueba")
+    void fichaNoExiste() {
+        cache.ficha("ficha:ig:M1", false, FichaInstagram.class, FichaPublicacionTest::reel);
+
+        assertThatThrownBy(() -> cache.ficha("ficha:ig:M1", true, FichaInstagram.class, () -> {
+            throw new PublicacionNoExiste();
+        })).isInstanceOf(PublicacionNoExiste.class);
+        assertThatThrownBy(() -> cache.ficha("resumen:1:30", false, FichaInstagram.class, FichaPublicacionTest::reel))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("al empezar un cálculo nuevo se quitan de la memoria las entradas caducadas")
+    void limpieza() {
+        cache.ficha("ficha:ig:M1", false, FichaInstagram.class, FichaPublicacionTest::reel);
+        cache.ficha("ficha:ig:M2", false, FichaInstagram.class, FichaPublicacionTest::reel);
+        cache.cuentas(false);
+        assertThat(cache.enMemoria()).isEqualTo(3);
+
+        reloj.avanzar(Duration.ofMinutes(5));
+        cache.ficha("ficha:ig:M3", false, FichaInstagram.class, FichaPublicacionTest::reel);
+        assertThat(cache.enMemoria()).as("todavía valen").isEqualTo(4);
+
+        reloj.avanzar(Duration.ofMinutes(6));
+        cache.ficha("ficha:ig:M4", false, FichaInstagram.class, FichaPublicacionTest::reel);
+        assertThat(cache.enMemoria()).as("quedan M3 (de hace 6 min) y M4").isEqualTo(2);
     }
 }

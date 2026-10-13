@@ -225,6 +225,40 @@ class LectorInstagramMetaTest {
     }
 
     @Test
+    @DisplayName("specs/008, T027: el estado lee los permisos de data.scopes, solo sus nombres; inválida o sin scopes, nulos")
+    void estadoConPermisos(CapturedOutput salida) {
+        LectorInstagramMeta lector = lector();
+        meta.expect(requestTo(startsWith(BASE + "/debug_token"))).andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"data":{"is_valid":true,"expires_at":0,"type":"SYSTEM_USER",
+                          "scopes":["pages_show_list","instagram_basic","pages_read_engagement","public_profile"],
+                          "granular_scopes":[{"scope":"pages_show_list"}]}}
+                        """, MediaType.APPLICATION_JSON));
+        meta.expect(requestTo(startsWith(BASE + "/debug_token")))
+                .andRespond(withSuccess("{\"data\":{\"is_valid\":true,\"expires_at\":1791900000,\"scopes\":[]}}",
+                        MediaType.APPLICATION_JSON));
+        meta.expect(requestTo(startsWith(BASE + "/debug_token")))
+                .andRespond(withSuccess("{\"data\":{\"is_valid\":false,\"scopes\":[\"pages_show_list\"]}}",
+                        MediaType.APPLICATION_JSON));
+        meta.expect(requestTo(startsWith(BASE + "/debug_token")))
+                .andRespond(withSuccess("{\"data\":{\"is_valid\":true,\"expires_at\":0}}", MediaType.APPLICATION_JSON));
+
+        var valida = lector.estadoClave();
+        assertThat(valida.clave()).isEqualTo(Clave.VALIDA);
+        assertThat(valida.permisos())
+                .containsExactly("pages_show_list", "instagram_basic", "pages_read_engagement", "public_profile");
+        assertThat(valida.toString()).doesNotContain(CLAVE);
+
+        var temporal = lector.estadoClave();
+        assertThat(temporal.clave()).isEqualTo(Clave.TEMPORAL);
+        assertThat(temporal.permisos()).isEmpty();
+        assertThat(lector.estadoClave().permisos()).as("una clave inválida no tiene permisos que valgan").isNull();
+        assertThat(lector.estadoClave().permisos()).as("sin scopes no se sabe: nulo, no vacío").isNull();
+        assertThat(salida.getAll()).doesNotContain(CLAVE);
+        meta.verify();
+    }
+
+    @Test
     @DisplayName("publicaciones: tipo, primera línea, fecha de Meta, segundos del reel y, sin estadísticas, los me gusta del objeto")
     void publicaciones() {
         LectorInstagramMeta lector = lector(CLAVE, true);
