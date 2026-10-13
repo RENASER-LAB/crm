@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.redes.infraestructura;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Clock;
 
@@ -14,13 +15,18 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Configuration;
 
 import com.renaser.crm.renaser_crm.redes.RedesProperties;
+import com.renaser.crm.renaser_crm.redes.aplicacion.FalloMeta;
+import com.renaser.crm.renaser_crm.redes.aplicacion.LectorFacebook;
 import com.renaser.crm.renaser_crm.redes.aplicacion.LectorInstagram;
 import com.renaser.crm.renaser_crm.redes.aplicacion.LectorInstagram.Clave;
 
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Qué lector se arma según {@code renaser.redes.modo} (specs/006, T008). */
+/**
+ * Qué lector se arma según {@code renaser.redes.modo} (specs/006, T008). Desde la 008 (T028), también el de
+ * Facebook: los dos falsos o los dos reales, nunca mezclados.
+ */
 @ExtendWith(OutputCaptureExtension.class)
 class RedesConfigTest {
 
@@ -39,7 +45,20 @@ class RedesConfigTest {
     @Test
     @DisplayName("sin modo, el falso: nunca se llama a Meta por descuido")
     void porDefectoFalso() {
-        contexto.run(c -> assertThat(c).getBean(LectorInstagram.class).isInstanceOf(LectorInstagramFalso.class));
+        contexto.run(c -> {
+            assertThat(c).getBean(LectorInstagram.class).isInstanceOf(LectorInstagramFalso.class);
+            assertThat(c).getBean(LectorFacebook.class).isInstanceOf(LectorFacebookFalso.class);
+            assertThat(c).doesNotHaveBean(ClienteGraphMeta.class);
+        });
+    }
+
+    @Test
+    @DisplayName("specs/008: modo fake explícito, como en dev, arma los dos falsos")
+    void fakeExplicito() {
+        contexto.withPropertyValues("renaser.redes.modo=fake").run(c -> {
+            assertThat(c).getBean(LectorInstagram.class).isInstanceOf(LectorInstagramFalso.class);
+            assertThat(c).getBean(LectorFacebook.class).isInstanceOf(LectorFacebookFalso.class);
+        });
     }
 
     @Test
@@ -50,6 +69,8 @@ class RedesConfigTest {
             LectorInstagram lector = c.getBean(LectorInstagram.class);
             assertThat(lector).isInstanceOf(LectorInstagramMeta.class);
             assertThat(lector.estadoClave().clave()).isEqualTo(Clave.FALTA);
+            assertThat(c).getBean(LectorFacebook.class).isInstanceOf(LectorFacebookMeta.class);
+            assertThatThrownBy(() -> c.getBean(LectorFacebook.class).paginas()).isInstanceOf(FalloMeta.SinClave.class);
         });
     }
 
@@ -57,7 +78,11 @@ class RedesConfigTest {
     @DisplayName("modo meta con clave: el registro de arranque no la muestra")
     void metaConClave(CapturedOutput salida) {
         contexto.withPropertyValues("renaser.redes.modo=meta", "renaser.redes.meta.token=" + CLAVE)
-                .run(c -> assertThat(c).getBean(LectorInstagram.class).isInstanceOf(LectorInstagramMeta.class));
+                .run(c -> {
+                    assertThat(c).getBean(LectorInstagram.class).isInstanceOf(LectorInstagramMeta.class);
+                    assertThat(c).getBean(LectorFacebook.class).isInstanceOf(LectorFacebookMeta.class);
+                    assertThat(c).hasSingleBean(ClienteGraphMeta.class);
+                });
         assertThat(salida.getAll()).contains("redes.modo=meta").doesNotContain(CLAVE);
     }
 }

@@ -15,6 +15,7 @@ import { Indicador, TonoIndicador, VariacionIndicador } from './indicador';
       [tono]="tono()"
       [cargando]="cargando()"
       [noDisponible]="noDisponible()"
+      [mejorSiBaja]="mejorSiBaja()"
     />
   `,
 })
@@ -25,6 +26,7 @@ class Anfitrion {
   readonly tono = signal<TonoIndicador>(2);
   readonly cargando = signal(false);
   readonly noDisponible = signal(false);
+  readonly mejorSiBaja = signal(false);
 }
 
 function montar() {
@@ -81,6 +83,18 @@ describe('Indicador', () => {
     expect(el.querySelector('.variacion')).toBeNull();
     expect(texto()).not.toContain('12,480');
     expect(texto()).toContain('Meta no respondió para esta bandeja');
+  });
+
+  it('una cifra que es mejor que baje (specs/008): se marca para cruzar los colores, y la flecha sigue', () => {
+    const { f, el, texto } = montar();
+    expect(el.querySelector('.variacion')?.hasAttribute('data-mejor-si-baja')).toBe(false);
+    f.componentInstance.mejorSiBaja.set(true);
+    f.detectChanges();
+    const variacion = el.querySelector('.variacion')!;
+    expect(variacion.hasAttribute('data-mejor-si-baja')).toBe(true);
+    expect(variacion.getAttribute('data-direccion')).toBe('sube');
+    expect(variacion.querySelector('.flecha')).not.toBeNull();
+    expect(texto()).toContain('Sube 12%');
   });
 
   it('cargando: esqueleto en lugar del valor y aria-busy', () => {

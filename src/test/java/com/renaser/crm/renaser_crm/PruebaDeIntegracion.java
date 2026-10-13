@@ -37,8 +37,8 @@ public abstract class PruebaDeIntegracion {
             // corregida a la que corrige y los mensajes del chat a sus versiones: se sueltan esas
             // referencias antes de borrar (ver limpiarBase).
             "uso_ia", "flyer_hallazgo", "flyer_mensaje", "flyer", "flyer_version",
-            // Redes sociales (specs/006): idea_contenido apunta a campana y a evento.
-            "idea_contenido", "redes_copia",
+            // Redes sociales (specs/006 y 008): idea_contenido apunta a campana y a evento.
+            "idea_contenido", "redes_copia", "redes_copia_detalle",
             // TikTok (specs/007, V27 provisional): la foto de un vídeo apunta a su vídeo.
             "redes_tiktok_foto_video", "redes_tiktok_video", "redes_tiktok_foto_cuenta", "redes_tiktok_conexion",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.

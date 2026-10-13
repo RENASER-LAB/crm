@@ -22,6 +22,12 @@ Las capturas (las de `takeScreenshot` y las de cada fallo) quedan en `capturas/<
 | 05-plantilla-en-paso | elegir una plantilla aprobada en el paso Recordatorio, guardar y verla elegida al volver |
 | 07-flyer | campaña con fecha y sede → flyer: generar las cuatro versiones con el redactor falso (sus miniaturas con el diseño de cada una, y la v1 en uso), cambiar de formato, descargar el PNG de la editorial, la dorada y la del retrato sin aviso de error, el historial, la zona de la foto y el fondo apagado (specs/003, T046 y T062) |
 | 08-flyer-chat | campaña con fecha y sede → flyer: generar, pedir un cambio por chat con el corrector falso (nace la v5, se abre y reemplaza a la v1 en uso), pedir una fecha y ver el «no se puede» sin versión nueva, y volver a entrar y ver la conversación guardada con «Abrir v5» (specs/003, T067) |
+| redes-ficha | Redes sociales con los lectores falsos: en Contenido, «Más alcance» y «Más recientes» cambian el orden (y «Más espectadores» en la página), la fila de un reel abre su ficha, otra fila la cambia y «Cerrar» la quita; el selector pasa a «Página de prueba uno», la fila de su video abre la ficha de Facebook y la pestaña Resumen enseña las tarjetas y las gráficas de la página (specs/008, T049) |
+
+`redes-ficha` no lleva número todavía: se le pone al fusionar la 008 con `main` (el siguiente libre
+entonces) y se cambia aquí y en `config.yaml`. Necesita el Spring con los lectores de Redes sociales
+falsos: el perfil `dev` ya los fija (`renaser.redes.modo: fake`, como `RENASER_REDES_MODO=fake`).
+Un solo flujo: `~/.maestro/bin/maestro test --headless --test-output-dir capturas redes-ficha.yaml`.
 
 ## Datos
 
@@ -52,4 +58,13 @@ Todas las rutas piden la clave (`/login`). En el perfil dev el Spring no comprue
   admite Enter y Backspace. Para reemplazar un valor se toca el rótulo (cursor al final) y se borra.
 - No puede elegir ficheros: la subida del HTML de la landing no se prueba, solo que el campo existe.
   Tampoco la foto del flyer (07): se comprueba la zona de subida.
+- La ventana es de 1024 × 625: por debajo de 1366 px la ficha de Redes sociales va fija a la derecha,
+  y `scrollUntilVisible` solo desplaza la página, no un panel con su propio desplazamiento. De la
+  ficha solo se comprueba la cabecera.
+- No lee dentro de un `<svg>` (`maestro-web.js` lo descarta): de las gráficas se comprueban los títulos.
+- Las `<option>` dentro de un `<optgroup>` no se pueden tocar: `maestro-web.js` solo las enseña si su
+  padre tiene el foco, y su padre es el `<optgroup>`, no el `<select>`. En el selector agrupado de Redes
+  sociales `redes-ficha` toca el `<select>`, escribe el nombre de la opción (la búsqueda por teclado
+  del navegador) y pulsa Enter. **Sin comprobar todavía** (13/10): lo dirá la primera corrida.
+- Escape no se puede pulsar: los paneles que se cierran con Escape se cierran con su botón.
 - 06-navegacion-movil no se escribió: `maestro test --screen-size` existe pero no se llegó a probar (el backend se paró antes).

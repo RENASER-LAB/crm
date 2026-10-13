@@ -679,7 +679,10 @@ paths:
   # Lo que Meta no dio no viene en el JSON (default-property-inclusion: non_null): nunca un 0.
   /api/admin/redes/estado:
     get:
-      summary: Modo y estado de la clave de Meta (FR-014)
+      summary: Modo y estado de la clave de Meta (FR-014), con sus permisos (specs/008, FR-020)
+      description: >-
+        Desde la 008, dos campos aditivos: los permisos de la clave (de debug_token) y los de Facebook que
+        faltan, por su nombre. Nunca la clave.
       parameters:
         - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
       responses:
@@ -718,6 +721,97 @@ paths:
         '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenCuenta' } } } }
         '400': { description: igId no numérico o dias fuera de 7, 14 o 30 }
         '404': { description: La cuenta no está entre las que lee la clave }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # ---- Fichas de publicación (specs/008-fichas-publicacion) ----
+  # Una cifra que Meta no dio lleva su motivo, nunca un 0 (FR-005). Solo GET a Meta (FR-024).
+  /api/admin/redes/cuentas/{igId}/publicaciones/{mediaId}:
+    parameters:
+      - { name: igId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: mediaId, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,80}$' } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-007)' }
+    get:
+      summary: Ficha de una publicación de Instagram (FR-011 a FR-016)
+      description: Cacheada 10 minutos. Si Meta falla y hay copia guardada, responde con ella (copia=true).
+      responses:
+        '200': { description: Ficha, content: { application/json: { schema: { $ref: '#/components/schemas/FichaInstagram' } } } }
+        '400': { description: igId no numérico, o mediaId con otros caracteres o de más de 80 }
+        '404': { description: 'La cuenta no está entre las que lee la clave, o la publicación es de otra cuenta (sin codigo); o ya no existe o la clave ya no puede leerla (codigo PUBLICACION_NO_EXISTE, nunca con copia)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # Páginas de Facebook (specs/008, historia 2). El servidor lee /{paginaId}/posts y sus cifras con la clave de
+  # la página (sondeo V6), que nunca sale en una respuesta ni en la copia (FR-025).
+  /api/admin/redes/paginas:
+    get:
+      summary: Páginas de Facebook que la clave puede leer (FR-017, FR-020)
+      description: >-
+        Cacheadas 10 minutos, con copia (clave paginas en redes_copia_detalle). Si a la clave le faltan
+        permisos de Facebook, responde 200 con la lista vacía y faltanFacebook relleno, sin preguntar a Meta y
+        sin copia; las rutas de Instagram no se ven afectadas (SC-005).
+      parameters:
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta, y vuelve a mirar los permisos de la clave' }
+      responses:
+        '200': { description: Páginas, content: { application/json: { schema: { $ref: '#/components/schemas/Paginas' } } } }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  /api/admin/redes/paginas/{paginaId}/publicaciones:
+    parameters:
+      - { name: paginaId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-007)' }
+    get:
+      summary: Las últimas 25 publicaciones de una página (FR-018)
+      description: >-
+        Sin orden: la consola las ordena por fecha o por espectadores. Cacheadas 10 minutos, con copia
+        (publicaciones:fb:{paginaId}). Sin la tarea ANALYZE no se piden sus estadísticas: visualizaciones,
+        espectadores y clics no viajan; reacciones, comentarios y compartidos, sí. La compartida de otra página
+        tampoco lleva estadísticas (FR-023).
+      responses:
+        '200': { description: Publicaciones, content: { application/json: { schema: { $ref: '#/components/schemas/PublicacionesPagina' } } } }
+        '400': { description: paginaId no numérico }
+        '404': { description: 'La página no está entre las que lee la clave, o le faltan permisos de Facebook' }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # Ficha de una publicación de Facebook (specs/008, historia 3). Con la clave de la página (sondeo V6), que
+  # nunca sale en una respuesta, en la copia ni en un registro (FR-025).
+  /api/admin/redes/paginas/{paginaId}/publicaciones/{postId}:
+    parameters:
+      - { name: paginaId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: postId, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,80}$' }, description: 'Empieza por {paginaId}_, como escribe Meta los ids de las publicaciones de una página' }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-007)' }
+    get:
+      summary: Ficha de una publicación de Facebook (FR-021 a FR-023)
+      description: >-
+        Cacheada 10 minutos, con copia (ficha:fb:{postId} en redes_copia_detalle); una ficha con alguna cifra en
+        FALLO_META no pisa una copia completa. La compartida de otra página no pide estadísticas: sus cifras llevan
+        el motivo COMPARTIDA (FR-023). Sin la tarea ANALYZE, las de Meta Insights llevan PERMISO y el aviso
+        SIN_PERMISO_ESTADISTICAS; la vista previa y las del objeto (comentarios, compartidos, interacciones) sí
+        salen.
+      responses:
+        '200': { description: Ficha, content: { application/json: { schema: { $ref: '#/components/schemas/FichaFacebook' } } } }
+        '400': { description: paginaId no numérico, o postId con otros caracteres o de más de 80 }
+        '404': { description: 'La página no está entre las que lee la clave, o el postId no empieza por {paginaId}_ (sin codigo); o ya no existe o la clave ya no puede leerla (codigo PUBLICACION_NO_EXISTE, nunca con copia)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # Resumen de una página de Facebook (specs/008, historia 4). Con la clave de la página (sondeo V12), que nunca
+  # sale en una respuesta, en la copia ni en un registro (FR-025). Nunca pide métricas retiradas (FR-033, SC-010).
+  /api/admin/redes/paginas/{paginaId}/resumen:
+    parameters:
+      - { name: paginaId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta sin esperar a que caduque la caché (FR-034)' }
+    get:
+      summary: Resumen de una página en un periodo (FR-019, FR-027 a FR-034)
+      description: >-
+        Lectura en vivo, cacheada 10 minutos, con copia por página y periodo (resumen:fb:{paginaId}:{dias} en
+        redes_copia_detalle). Cada indicador va con el periodo anterior de la misma duración; las cifras diarias se
+        suman, pero los espectadores (personas distintas) nunca: solo salen con dias=7, como el valor de la semana
+        de Meta, y con 14 y 30 llevan el motivo PERIODO (FR-029). Sin la tarea ANALYZE no se piden las
+        estadísticas: responde 200 con el aviso SIN_PERMISO_ESTADISTICAS, todo con el motivo PERMISO y la cabecera
+        con sus seguidores.
+      responses:
+        '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenPagina' } } } }
+        '400': { description: paginaId no numérico o dias fuera de 7, 14 o 30 }
+        '404': { description: 'La página no está entre las que lee la clave, o le faltan permisos de Facebook' }
         '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
         '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
 components:
@@ -1250,6 +1344,22 @@ components:
           format: date-time
           nullable: true
           description: Solo si es TEMPORAL
+        permisos:
+          type: array
+          nullable: true
+          items:
+            type: string
+          description: >-
+            specs/008. Los nombres de los permisos de la clave (data.scopes de debug_token), nunca la clave.
+            No viaja si no se saben: falta la clave, no vale o Meta no dio la lista
+        faltanFacebook:
+          type: array
+          items:
+            type: string
+          description: >-
+            specs/008 (FR-020). Los de Facebook que faltan, por su nombre, de pages_show_list,
+            pages_read_engagement, read_insights y pages_read_user_content. Vacía si no falta ninguno o si no
+            se saben los permisos
     CuentaInstagram:
       type: object
       required:
@@ -1479,6 +1589,8 @@ components:
       properties:
         title:
           type: string
+        status:
+          type: integer
         detail:
           type: string
           description: Sin la clave de Meta
@@ -1488,3 +1600,623 @@ components:
           - SIN_CLAVE
           - CLAVE_INVALIDA
           - META_NO_DISPONIBLE
+          - PUBLICACION_NO_EXISTE
+          description: PUBLICACION_NO_EXISTE (specs/008), con 404
+    # ---- Fichas de publicación (specs/008-fichas-publicacion) ----
+    Motivo:
+      type: string
+      enum:
+      - TIPO
+      - RED
+      - ANTIGUEDAD
+      - PERMISO
+      - MINIMO_PERSONAS
+      - FALLO_META
+      - COMPARTIDA
+      - PERIODO
+      - SIN_DATO
+      - SIN_CONFIRMAR
+      description: >-
+        Por qué una cifra no tiene valor (FR-005). SIN_DATO: Meta responde sin el dato y es su respuesta
+        normal (el «Fatal» 2207086 de facebook_views). SIN_CONFIRMAR: el nombre de la cifra en Meta todavía
+        no se vio en una respuesta real.
+    Cifra:
+      type: object
+      description: >-
+        Un valor o un motivo, nunca los dos ni ninguno; lo nulo no viaja. Tiempos en milisegundos. Los
+        porcentajes, como los da Meta (reels_skip_rate 83.3 es el 83,3 %).
+      properties:
+        valor:
+          type: number
+          nullable: true
+        conPromocion:
+          type: number
+          nullable: true
+          description: 'Solo Instagram (FR-015): el total con la promoción, si Meta lo da y es distinto de valor'
+        motivo:
+          allOf:
+          - $ref: '#/components/schemas/Motivo'
+          nullable: true
+        detalle:
+          type: string
+          nullable: true
+          description: El mensaje de Meta sin la clave, o qué falta; solo con motivo
+    Desglose:
+      type: object
+      description: Sus partes de mayor a menor, o el motivo. Sin partes ni motivo, Meta respondió que no hubo nada
+      properties:
+        partes:
+          type: array
+          items:
+            type: object
+            required:
+            - clave
+            - valor
+            properties:
+              clave:
+                type: string
+                description: 'En las acciones del perfil: bio_link_clicked, call, email, direction, text, other'
+              valor:
+                type: number
+        motivo:
+          allOf:
+          - $ref: '#/components/schemas/Motivo'
+          nullable: true
+        detalle:
+          type: string
+          nullable: true
+    Medio:
+      type: object
+      required:
+      - tipo
+      properties:
+        tipo:
+          type: string
+          enum:
+          - IMAGEN
+          - VIDEO
+        url:
+          type: string
+          nullable: true
+          description: Firmada por Meta; caduca. Nula si Meta no la da (derechos de autor)
+        miniatura:
+          type: string
+          nullable: true
+          description: Solo videos
+    AvisoFicha:
+      type: string
+      enum:
+      - ANTIGUA_SIN_ESTADISTICAS
+      - COMPARTIDA
+      - SIN_PERMISO_ESTADISTICAS
+      - ME_GUSTA_OCULTOS
+      - IMAGEN_NO_DISPONIBLE
+      - REEL_SIN_PERMISO_DE_GESTION
+      description: El de menos de 48 horas no viene del servidor; lo calcula la consola con publicadaEn
+    Procedencia:
+      type: object
+      required:
+      - copia
+      properties:
+        generadoEn:
+          type: string
+          format: date-time
+        copia:
+          type: boolean
+          description: true si es la última copia guardada porque Meta falló
+        copiaMotivo:
+          type: string
+          nullable: true
+          description: Mensaje de Meta, sin la clave
+    FichaInstagram:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        required:
+        - red
+        - id
+        - igId
+        - tipo
+        - medios
+        - resumen
+        - interacciones
+        - perfil
+        - avisos
+        properties:
+          red:
+            type: string
+            enum:
+            - INSTAGRAM
+          id:
+            type: string
+          igId:
+            type: string
+          usuario:
+            type: string
+          tipo:
+            type: string
+            enum:
+            - POST
+            - CARRUSEL
+            - VIDEO
+            - REEL
+          publicadaEn:
+            type: string
+            format: date-time
+          enlace:
+            type: string
+          texto:
+            type: string
+            description: Completo; se muestra como texto
+          medios:
+            type: array
+            description: Uno, o los del carrusel en orden
+            items:
+              $ref: '#/components/schemas/Medio'
+          resumen:
+            type: object
+            properties:
+              visualizaciones:
+                $ref: '#/components/schemas/Cifra'
+              alcance:
+                $ref: '#/components/schemas/Cifra'
+              interacciones:
+                $ref: '#/components/schemas/Cifra'
+              toquesEnlaceBio:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: En reels, motivo TIPO
+              seguidores:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Seguidores ganados (follows). En reels, motivo TIPO
+              vistasEnFacebook:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: facebook_views, en todos los tipos; SIN_DATO si no se publicó también en Facebook
+          interacciones:
+            type: object
+            properties:
+              meGusta:
+                $ref: '#/components/schemas/Cifra'
+              comentarios:
+                $ref: '#/components/schemas/Cifra'
+              compartidos:
+                $ref: '#/components/schemas/Cifra'
+              guardados:
+                $ref: '#/components/schemas/Cifra'
+              reposts:
+                $ref: '#/components/schemas/Cifra'
+          perfil:
+            type: object
+            description: En reels, motivo TIPO (Meta no lo da y no se le pide)
+            properties:
+              visitas:
+                $ref: '#/components/schemas/Cifra'
+              acciones:
+                $ref: '#/components/schemas/Desglose'
+          reproduccion:
+            type: object
+            nullable: true
+            description: Solo reels; en los demás no viaja
+            properties:
+              tiempoMedio:
+                $ref: '#/components/schemas/Cifra'
+              tiempoTotal:
+                $ref: '#/components/schemas/Cifra'
+              saltadoEn3s:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: reels_skip_rate, en porcentaje
+          avisos:
+            type: array
+            items:
+              $ref: '#/components/schemas/AvisoFicha'
+    TipoFacebook:
+      type: string
+      enum:
+      - FOTO
+      - VIDEO
+      - REEL
+      - ENLACE
+      - EVENTO
+      - TEXTO
+      - OTRO
+      description: >-
+        Del primer adjunto y de status_type (research R9): photo, album, cover_photo y profile_media son FOTO;
+        video_inline, video o status_type=added_video, VIDEO; event, EVENTO; share, ENLACE; sin adjunto, TEXTO;
+        cualquier otro, OTRO. En pantalla, EVENTO es «Evento» y OTRO «Otra». El lector real no da REEL hasta
+        ver uno en una respuesta (sondeo V7)
+    PaginaFacebook:
+      type: object
+      required:
+      - paginaId
+      - nombre
+      properties:
+        paginaId:
+          type: string
+        nombre:
+          type: string
+        foto:
+          type: string
+          nullable: true
+          description: Firmada por Meta; caduca
+        puedeVerEstadisticas:
+          type: boolean
+          nullable: true
+          description: Si la clave tiene la tarea ANALYZE en la página; no viaja si Meta no dio tasks
+    Paginas:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        required:
+        - paginas
+        - faltanFacebook
+        properties:
+          paginas:
+            type: array
+            items:
+              $ref: '#/components/schemas/PaginaFacebook'
+          faltanFacebook:
+            type: array
+            items:
+              type: string
+            description: Los permisos de Facebook que le faltan a la clave, por su nombre (FR-020); con alguno, paginas va vacía
+    PublicacionFacebook:
+      type: object
+      required:
+      - id
+      - tipo
+      - compartida
+      properties:
+        id:
+          type: string
+          description: '{paginaId}_{n}, como lo da Meta'
+        tipo:
+          $ref: '#/components/schemas/TipoFacebook'
+        publicadaEn:
+          type: string
+          format: date-time
+        enlace:
+          type: string
+        texto:
+          type: string
+          description: La primera línea, hasta 120 caracteres; se muestra como texto
+        compartida:
+          type: boolean
+          description: Compartida de otra página (parent_id); sin estadísticas (FR-023)
+        visualizaciones:
+          type: integer
+          nullable: true
+          description: post_media_view
+        espectadores:
+          type: integer
+          nullable: true
+          description: post_total_media_view_unique, la entrada lifetime
+        reacciones:
+          type: integer
+          nullable: true
+        comentarios:
+          type: integer
+          nullable: true
+        compartidos:
+          type: integer
+          nullable: true
+          description: shares.count; 0 si Meta no trae shares (sondeo V8)
+        clics:
+          type: integer
+          nullable: true
+          description: post_clicks
+    PublicacionesPagina:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        required:
+        - paginaId
+        - publicaciones
+        properties:
+          paginaId:
+            type: string
+          publicaciones:
+            type: array
+            description: Las 25 últimas, sin orden
+            items:
+              $ref: '#/components/schemas/PublicacionFacebook'
+    FichaFacebook:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        description: >-
+          La ficha de una publicación de una página (specs/008, historia 3; FR-021 a FR-023). Lo que Meta no dio
+          lleva su motivo, nunca un 0. Guardados y seguidores llevan siempre RED («No disponible en Facebook»).
+        required:
+        - red
+        - id
+        - paginaId
+        - tipo
+        - medios
+        - compartida
+        - resumen
+        - publico
+        - interacciones
+        - avisos
+        properties:
+          red:
+            type: string
+            enum:
+            - FACEBOOK
+          id:
+            type: string
+            description: '{paginaId}_{n}, como lo da Meta'
+          paginaId:
+            type: string
+          paginaNombre:
+            type: string
+          tipo:
+            $ref: '#/components/schemas/TipoFacebook'
+          publicadaEn:
+            type: string
+            format: date-time
+          enlace:
+            type: string
+            description: permalink_url
+          texto:
+            type: string
+            description: Completo; se muestra como texto
+          medios:
+            type: array
+            description: La foto, las del álbum en orden, la miniatura del video, o la imagen del enlace o del evento; ninguna en un texto
+            items:
+              $ref: '#/components/schemas/Medio'
+          compartida:
+            type: boolean
+            description: Compartida de otra página (parent_id); todas sus cifras llevan COMPARTIDA (FR-023)
+          resumen:
+            type: object
+            properties:
+              visualizaciones:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_media_view
+              espectadores:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_total_media_view_unique con period=lifetime, la entrada lifetime (sondeo V13)
+              interacciones:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Reacciones + comentarios + compartidos, del objeto; solo si se saben las tres (FR-021)
+              clicsEnlace:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Motivo SIN_CONFIRMAR hasta ver el tipo en una respuesta real (sondeo V3)
+              clicsTotal:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_clicks («Clics»)
+          publico:
+            type: object
+            properties:
+              seguidoresFrenteAOtros:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'post_media_view con breakdown=is_from_followers: "1" es seguidores y "0" otros'
+              organicoFrenteAAnuncios:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'post_media_view con breakdown=is_from_ads: "0" es organico y "1" anuncios. Con la orgánica y sin anuncios, anuncios es 0 (decisión del 13/10, como shares en V8); sin ninguna de las dos, el motivo'
+          interacciones:
+            type: object
+            properties:
+              reacciones:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'post_reactions_by_type_total, con las claves de Meta (like, love, wow, haha, sorry, anger). Sin partes ni motivo: ninguna reacción'
+              comentarios:
+                $ref: '#/components/schemas/Cifra'
+              compartidos:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: shares.count; 0 si Meta no trae shares (sondeo V8)
+              guardados:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Siempre motivo RED
+              seguidores:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: Siempre motivo RED
+          reproduccion:
+            type: object
+            nullable: true
+            description: Solo videos y reels; en los demás no viaja. Tiempos en milisegundos
+            properties:
+              tiempoMedio:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_video_avg_time_watched
+              reproducciones3s:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_video_views
+              tiempoTotal:
+                allOf:
+                - $ref: '#/components/schemas/Cifra'
+                description: post_video_view_time
+              tiempoPorEdadYSexo:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'Tiempo visto (FR-022), con las claves de Meta (F.25-34, U.55-64). Vacío en Meta: motivo MINIMO_PERSONAS'
+              tiempoPorPais:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'Tiempo visto por país, con el código ISO («Peru (PE)» de Meta pasa a PE; sin código, la clave tal cual). Vacío en Meta: motivo MINIMO_PERSONAS'
+          avisos:
+            type: array
+            items:
+              $ref: '#/components/schemas/AvisoFicha'
+    ParIndicador:
+      type: object
+      description: Un indicador del Resumen de una página, con el periodo anterior de la misma duración (FR-027). Sin el anterior, la consola no enseña variación
+      required:
+      - actual
+      - anterior
+      properties:
+        actual:
+          $ref: '#/components/schemas/Cifra'
+        anterior:
+          $ref: '#/components/schemas/Cifra'
+    ResumenPagina:
+      allOf:
+      - $ref: '#/components/schemas/Procedencia'
+      - type: object
+        description: >-
+          El Resumen de una página de Facebook (specs/008, historia 4; FR-027 a FR-034). Lo que Meta no dio lleva su
+          motivo, nunca un 0. Un periodo sin ningún día de Meta lleva SIN_DATO.
+        required:
+        - pagina
+        - periodo
+        - indicadores
+        - serieVisualizaciones
+        - serieSeguidores
+        - reacciones
+        - publico
+        - seguidoresPorPais
+        - avisos
+        properties:
+          pagina:
+            type: object
+            required:
+            - paginaId
+            properties:
+              paginaId:
+                type: string
+              nombre:
+                type: string
+              foto:
+                type: string
+                nullable: true
+                description: Firmada por Meta; caduca
+              seguidores:
+                type: integer
+                nullable: true
+                description: Total de hoy (followers_count), sin variación
+          periodo:
+            type: object
+            required:
+            - dias
+            - desde
+            - hasta
+            properties:
+              dias:
+                type: integer
+                enum:
+                - 7
+                - 14
+                - 30
+              desde:
+                type: string
+                format: date-time
+              hasta:
+                type: string
+                format: date-time
+          indicadores:
+            type: object
+            description: 'Las cifras diarias, sumadas en cada periodo. espectadores solo tiene valor con dias=7; con 14 y 30 lleva el motivo PERIODO (FR-029)'
+            properties:
+              visualizaciones:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_media_view
+              espectadores:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_total_media_view_unique con period=week, el valor de la semana que acaba el último día de cada periodo; nunca una suma
+              interacciones:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_post_engagements
+              visitas:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_views_total
+              reproducciones3s:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_video_views
+              tiempoVideo:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_video_view_time, en milisegundos
+              clicsAcciones:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_total_actions
+              seguidoresGanados:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_daily_follows_unique
+              seguidoresPerdidos:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: page_daily_unfollows_unique
+              seguidoresNeto:
+                allOf:
+                - $ref: '#/components/schemas/ParIndicador'
+                description: Ganados menos perdidos, solo si están los dos; si no, el motivo del que falta
+          serieVisualizaciones:
+            type: array
+            description: Los días del periodo, con la fecha de end_time de Meta («días de Meta»)
+            items:
+              type: object
+              required:
+              - fecha
+              - valor
+              properties:
+                fecha:
+                  type: string
+                  format: date
+                valor:
+                  type: integer
+          serieSeguidores:
+            type: array
+            description: Los días del periodo; el que Meta no dio ese día no viaja (nunca 0)
+            items:
+              type: object
+              required:
+              - fecha
+              properties:
+                fecha:
+                  type: string
+                  format: date
+                ganados:
+                  type: integer
+                  nullable: true
+                perdidos:
+                  type: integer
+                  nullable: true
+          reacciones:
+            allOf:
+            - $ref: '#/components/schemas/Desglose'
+            description: 'page_actions_post_reactions_total del periodo, por tipo (like, love, wow, haha, sorry, anger). Sin partes ni motivo: ninguna reacción'
+          publico:
+            type: object
+            properties:
+              seguidoresFrenteAOtros:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'page_media_view con breakdown=is_from_followers, del periodo: "1" es seguidores y "0" otros'
+              organicoFrenteAAnuncios:
+                allOf:
+                - $ref: '#/components/schemas/Desglose'
+                description: 'page_media_view con breakdown=is_from_ads, del periodo: "0" es organico y "1" anuncios. Con la orgánica y sin anuncios, anuncios es 0 (13/10)'
+          seguidoresPorPais:
+            allOf:
+            - $ref: '#/components/schemas/Desglose'
+            description: 'page_follows_country, los 10 primeros, con el código ISO. Si Meta responde vacío, motivo SIN_DATO («Meta no da este dato para esta página»)'
+          avisos:
+            type: array
+            items:
+              type: string
+              enum:
+              - SIN_PERMISO_ESTADISTICAS

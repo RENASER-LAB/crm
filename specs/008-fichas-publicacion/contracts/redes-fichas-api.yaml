@@ -1,0 +1,380 @@
+openapi: 3.0.3
+info:
+  title: RENASER CRM · Fichas de publicación y páginas de Facebook (specs/008-fichas-publicacion)
+  version: 0.8.1
+  description: >-
+    Rutas nuevas y la ampliación de /estado de la sección «Redes sociales». Todas bajo /api/admin,
+    detrás del basic_auth de Caddy y de renaser.gestion-eventos=true, como las de la 006. Se fusionan
+    en contracts/openapi-crm.yaml en la misma tarea que crea o cambia cada ruta. Todas son GET: el CRM
+    solo lee de Meta (FR-024). Ninguna respuesta lleva la clave de Meta ni la de una página (FR-025).
+    Una cifra que Meta no dio nunca es 0: lleva su motivo (FR-005). 0.8.1 (12/10, T008): ajustado a
+    las llamadas reales del sondeo (research «Resultados de las llamadas reales» y «Cierre del sondeo»).
+paths:
+  /api/admin/redes/estado:
+    get:
+      summary: Modo, estado de la clave y sus permisos (cambia; FR-020)
+      description: >-
+        Lo de la 006 más dos campos opcionales: los permisos de la clave (de debug_token) y los de
+        Facebook que faltan. Nunca la clave.
+      parameters:
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Estado, content: { application/json: { schema: { $ref: '#/components/schemas/EstadoRedes' } } } }
+
+  /api/admin/redes/cuentas/{igId}/publicaciones/{mediaId}:
+    parameters:
+      - { name: igId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: mediaId, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,80}$' } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false }, description: 'Pide de nuevo a Meta (FR-007)' }
+    get:
+      summary: Ficha de una publicación de Instagram (historia 1; FR-011 a FR-016)
+      description: Cacheada 10 minutos. Si Meta falla y hay copia, responde con ella (copia=true).
+      responses:
+        '200': { description: Ficha, content: { application/json: { schema: { $ref: '#/components/schemas/FichaInstagram' } } } }
+        '400': { description: igId o mediaId con formato inválido }
+        '404': { description: 'La cuenta no está entre las que lee la clave, la publicación es de otra cuenta, o ya no existe (codigo PUBLICACION_NO_EXISTE)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '502': { $ref: '#/components/responses/MetaNoDisponible' }
+        '503': { $ref: '#/components/responses/ClaveNoSirve' }
+
+  /api/admin/redes/paginas:
+    get:
+      summary: Páginas de Facebook que la clave puede leer (historia 2; FR-017, FR-020)
+      description: >-
+        Cacheadas 10 minutos, con copia. Si faltan permisos de Facebook, responde 200 con la lista
+        vacía y faltanFacebook relleno; Instagram no se ve afectado.
+      parameters:
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Páginas, content: { application/json: { schema: { $ref: '#/components/schemas/Paginas' } } } }
+        '502': { $ref: '#/components/responses/MetaNoDisponible' }
+        '503': { $ref: '#/components/responses/ClaveNoSirve' }
+
+  /api/admin/redes/paginas/{paginaId}/publicaciones:
+    parameters:
+      - { name: paginaId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+    get:
+      summary: Las últimas 25 publicaciones de una página (historia 2; FR-018)
+      description: >-
+        Sin orden; la consola las ordena por fecha o por espectadores (FR-035). Sin la tarea ANALYZE, sin cifras. El servidor
+        lee /{paginaId}/posts con la clave de la página (sondeo V6).
+      responses:
+        '200': { description: Publicaciones, content: { application/json: { schema: { $ref: '#/components/schemas/PublicacionesPagina' } } } }
+        '400': { description: paginaId no numérico }
+        '404': { description: La página no está entre las que lee la clave }
+        '502': { $ref: '#/components/responses/MetaNoDisponible' }
+        '503': { $ref: '#/components/responses/ClaveNoSirve' }
+
+  /api/admin/redes/paginas/{paginaId}/publicaciones/{postId}:
+    parameters:
+      - { name: paginaId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: postId, in: path, required: true, schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,80}$' }, description: 'Empieza por {paginaId}_' }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+    get:
+      summary: Ficha de una publicación de Facebook (historia 3; FR-021 a FR-023)
+      responses:
+        '200': { description: Ficha, content: { application/json: { schema: { $ref: '#/components/schemas/FichaFacebook' } } } }
+        '400': { description: paginaId o postId con formato inválido }
+        '404': { description: 'Página ajena, publicación de otra página, o ya no existe (codigo PUBLICACION_NO_EXISTE)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '502': { $ref: '#/components/responses/MetaNoDisponible' }
+        '503': { $ref: '#/components/responses/ClaveNoSirve' }
+
+  /api/admin/redes/paginas/{paginaId}/resumen:
+    parameters:
+      - { name: paginaId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
+      - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+      - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+    get:
+      summary: Resumen de una página en un periodo (historia 4; FR-019, FR-027 a FR-034)
+      description: >-
+        Lectura en vivo, cacheada 10 minutos, con copia por página y periodo. Sin la tarea ANALYZE,
+        responde 200 con el aviso SIN_PERMISO_ESTADISTICAS y sin cifras.
+      responses:
+        '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenPagina' } } } }
+        '400': { description: paginaId no numérico o dias fuera de 7, 14 o 30 }
+        '404': { description: La página no está entre las que lee la clave }
+        '502': { $ref: '#/components/responses/MetaNoDisponible' }
+        '503': { $ref: '#/components/responses/ClaveNoSirve' }
+
+components:
+  responses:
+    MetaNoDisponible:
+      description: Meta no respondió y no hay copia
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } }
+    ClaveNoSirve:
+      description: Falta la clave o no es válida, y no hay copia
+      content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } }
+
+  schemas:
+    ProblemaRedes:
+      description: El de la 006, con un código más.
+      type: object
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, description: Sin la clave }
+        codigo: { type: string, enum: [SIN_CLAVE, CLAVE_INVALIDA, META_NO_DISPONIBLE, PUBLICACION_NO_EXISTE] }
+
+    EstadoRedes:
+      type: object
+      required: [modo, clave]
+      properties:
+        modo: { type: string, enum: [fake, meta] }
+        clave: { type: string, enum: [FALTA, VALIDA, TEMPORAL, INVALIDA] }
+        venceEn: { type: string, format: date-time, nullable: true }
+        permisos: { type: array, items: { type: string }, nullable: true, description: 'Nuevo. Los nombres de los permisos de la clave, nunca la clave' }
+        faltanFacebook: { type: array, items: { type: string }, description: 'Nuevo. Los permisos de Facebook que faltan (FR-020)' }
+
+    Motivo:
+      type: string
+      enum: [TIPO, RED, ANTIGUEDAD, PERMISO, MINIMO_PERSONAS, FALLO_META, COMPARTIDA, PERIODO, SIN_DATO, SIN_CONFIRMAR]
+      description: >-
+        SIN_DATO: Meta responde sin el dato y es su respuesta normal (el «Fatal» 2207086 de facebook_views
+        en Instagram, o los seguidores por país vacíos). SIN_CONFIRMAR: el nombre de la cifra en Meta
+        todavía no se vio en una respuesta real (clics en el enlace de Facebook, sondeo V3).
+
+    Cifra:
+      description: >-
+        Un valor o un motivo, nunca los dos ni ninguno. Tiempos en milisegundos. Los porcentajes, como
+        los da Meta (reels_skip_rate 83.3 es el 83,3 %).
+      type: object
+      properties:
+        valor: { type: number, nullable: true }
+        conPromocion: { type: number, nullable: true, description: 'Solo Instagram (FR-015): el total con la promoción si es distinto' }
+        motivo: { allOf: [{ $ref: '#/components/schemas/Motivo' }], nullable: true }
+        detalle: { type: string, nullable: true, description: 'Mensaje de Meta sin la clave, o qué falta' }
+
+    Desglose:
+      type: object
+      properties:
+        partes:
+          type: array
+          items: { type: object, required: [clave, valor], properties: { clave: { type: string }, valor: { type: number } } }
+        motivo: { allOf: [{ $ref: '#/components/schemas/Motivo' }], nullable: true }
+        detalle: { type: string, nullable: true }
+
+    Medio:
+      type: object
+      required: [tipo]
+      properties:
+        tipo: { type: string, enum: [IMAGEN, VIDEO] }
+        url: { type: string, nullable: true, description: Firmada por Meta; caduca }
+        miniatura: { type: string, nullable: true }
+
+    AvisoFicha:
+      type: string
+      enum: [ANTIGUA_SIN_ESTADISTICAS, COMPARTIDA, SIN_PERMISO_ESTADISTICAS, ME_GUSTA_OCULTOS, IMAGEN_NO_DISPONIBLE, REEL_SIN_PERMISO_DE_GESTION]
+
+    Procedencia:
+      type: object
+      required: [copia]
+      properties:
+        generadoEn: { type: string, format: date-time }
+        copia: { type: boolean }
+        copiaMotivo: { type: string, nullable: true }
+
+    FichaInstagram:
+      allOf:
+        - $ref: '#/components/schemas/Procedencia'
+        - type: object
+          required: [red, id, igId, tipo, medios, resumen, interacciones, perfil, avisos]
+          properties:
+            red: { type: string, enum: [INSTAGRAM] }
+            id: { type: string }
+            igId: { type: string }
+            usuario: { type: string }
+            tipo: { type: string, enum: [POST, CARRUSEL, VIDEO, REEL] }
+            publicadaEn: { type: string, format: date-time }
+            enlace: { type: string }
+            texto: { type: string, description: Completo; se pinta como texto }
+            medios: { type: array, items: { $ref: '#/components/schemas/Medio' } }
+            resumen:
+              type: object
+              properties:
+                visualizaciones: { $ref: '#/components/schemas/Cifra' }
+                alcance: { $ref: '#/components/schemas/Cifra' }
+                interacciones: { $ref: '#/components/schemas/Cifra' }
+                toquesEnlaceBio: { $ref: '#/components/schemas/Cifra' }
+                seguidores: { $ref: '#/components/schemas/Cifra' }
+                vistasEnFacebook: { allOf: [{ $ref: '#/components/schemas/Cifra' }], description: 'facebook_views; SIN_DATO si no se publicó también en Facebook. En fotos, carruseles y reels (dueño, 12/10)' }
+            interacciones:
+              type: object
+              properties:
+                meGusta: { $ref: '#/components/schemas/Cifra' }
+                comentarios: { $ref: '#/components/schemas/Cifra' }
+                compartidos: { $ref: '#/components/schemas/Cifra' }
+                guardados: { $ref: '#/components/schemas/Cifra' }
+                reposts: { $ref: '#/components/schemas/Cifra' }
+            perfil:
+              type: object
+              description: En reels, motivo TIPO (Meta no lo da)
+              properties:
+                visitas: { $ref: '#/components/schemas/Cifra' }
+                acciones: { $ref: '#/components/schemas/Desglose' }
+            reproduccion:
+              type: object
+              nullable: true
+              description: Solo reels
+              properties:
+                tiempoMedio: { $ref: '#/components/schemas/Cifra' }
+                tiempoTotal: { $ref: '#/components/schemas/Cifra' }
+                saltadoEn3s: { allOf: [{ $ref: '#/components/schemas/Cifra' }], description: 'reels_skip_rate, en porcentaje' }
+            avisos: { type: array, items: { $ref: '#/components/schemas/AvisoFicha' } }
+
+    FichaFacebook:
+      allOf:
+        - $ref: '#/components/schemas/Procedencia'
+        - type: object
+          required: [red, id, paginaId, tipo, medios, compartida, resumen, publico, interacciones, avisos]
+          properties:
+            red: { type: string, enum: [FACEBOOK] }
+            id: { type: string }
+            paginaId: { type: string }
+            paginaNombre: { type: string }
+            tipo: { $ref: '#/components/schemas/TipoFacebook' }
+            publicadaEn: { type: string, format: date-time }
+            enlace: { type: string }
+            texto: { type: string }
+            medios: { type: array, items: { $ref: '#/components/schemas/Medio' } }
+            compartida: { type: boolean }
+            resumen:
+              type: object
+              properties:
+                visualizaciones: { $ref: '#/components/schemas/Cifra' }
+                espectadores: { $ref: '#/components/schemas/Cifra' }
+                interacciones: { $ref: '#/components/schemas/Cifra' }
+                clicsEnlace: { allOf: [{ $ref: '#/components/schemas/Cifra' }], description: 'Motivo SIN_CONFIRMAR hasta ver el tipo en una respuesta real (V3)' }
+                clicsTotal: { allOf: [{ $ref: '#/components/schemas/Cifra' }], description: 'post_clicks' }
+            publico:
+              type: object
+              properties:
+                seguidoresFrenteAOtros: { $ref: '#/components/schemas/Desglose' }
+                organicoFrenteAAnuncios: { $ref: '#/components/schemas/Desglose' }
+            interacciones:
+              type: object
+              properties:
+                reacciones: { $ref: '#/components/schemas/Desglose' }
+                comentarios: { $ref: '#/components/schemas/Cifra' }
+                compartidos: { allOf: [{ $ref: '#/components/schemas/Cifra' }], description: 'shares.count; 0 si Meta no trae shares (V8)' }
+                guardados: { $ref: '#/components/schemas/Cifra' }
+                seguidores: { $ref: '#/components/schemas/Cifra' }
+            reproduccion:
+              type: object
+              nullable: true
+              description: Solo videos y reels
+              properties:
+                tiempoMedio: { $ref: '#/components/schemas/Cifra' }
+                reproducciones3s: { $ref: '#/components/schemas/Cifra' }
+                tiempoTotal: { $ref: '#/components/schemas/Cifra' }
+                tiempoPorEdadYSexo: { $ref: '#/components/schemas/Desglose' }
+                tiempoPorPais: { $ref: '#/components/schemas/Desglose' }
+            avisos: { type: array, items: { $ref: '#/components/schemas/AvisoFicha' } }
+
+    TipoFacebook:
+      type: string
+      description: >-
+        Del primer adjunto: photo, cover_photo, profile_media y album son FOTO; video_inline, video o
+        status_type=added_video, VIDEO; event, EVENTO; share, ENLACE; sin adjunto, TEXTO; otro, OTRO. El
+        lector real no da REEL hasta ver uno (sondeo V7).
+      enum: [FOTO, VIDEO, REEL, ENLACE, EVENTO, TEXTO, OTRO]
+
+    PaginaFacebook:
+      type: object
+      required: [paginaId, nombre]
+      properties:
+        paginaId: { type: string }
+        nombre: { type: string }
+        foto: { type: string, nullable: true }
+        puedeVerEstadisticas: { type: boolean, nullable: true, description: 'Tarea ANALYZE; nulo si Meta no da tasks' }
+
+    Paginas:
+      allOf:
+        - $ref: '#/components/schemas/Procedencia'
+        - type: object
+          required: [paginas, faltanFacebook]
+          properties:
+            paginas: { type: array, items: { $ref: '#/components/schemas/PaginaFacebook' } }
+            faltanFacebook: { type: array, items: { type: string } }
+
+    PublicacionFacebook:
+      type: object
+      required: [id, tipo, compartida]
+      properties:
+        id: { type: string }
+        tipo: { $ref: '#/components/schemas/TipoFacebook' }
+        publicadaEn: { type: string, format: date-time }
+        enlace: { type: string }
+        texto: { type: string, description: 'Primera línea, hasta 120 caracteres' }
+        compartida: { type: boolean }
+        visualizaciones: { type: integer, nullable: true }
+        espectadores: { type: integer, nullable: true }
+        reacciones: { type: integer, nullable: true }
+        comentarios: { type: integer, nullable: true }
+        compartidos: { type: integer, nullable: true, description: '0 si Meta no trae shares (V8)' }
+        clics: { type: integer, nullable: true, description: 'post_clicks' }
+
+    PublicacionesPagina:
+      allOf:
+        - $ref: '#/components/schemas/Procedencia'
+        - type: object
+          required: [paginaId, publicaciones]
+          properties:
+            paginaId: { type: string }
+            publicaciones: { type: array, items: { $ref: '#/components/schemas/PublicacionFacebook' } }
+
+    ParIndicador:
+      type: object
+      required: [actual, anterior]
+      properties:
+        actual: { $ref: '#/components/schemas/Cifra' }
+        anterior: { $ref: '#/components/schemas/Cifra' }
+
+    ResumenPagina:
+      allOf:
+        - $ref: '#/components/schemas/Procedencia'
+        - type: object
+          required: [pagina, periodo, indicadores, serieVisualizaciones, serieSeguidores, reacciones, publico, seguidoresPorPais, avisos]
+          properties:
+            pagina:
+              type: object
+              required: [paginaId]
+              properties:
+                paginaId: { type: string }
+                nombre: { type: string }
+                foto: { type: string, nullable: true }
+                seguidores: { type: integer, nullable: true, description: Total de hoy (followers_count) }
+            periodo:
+              type: object
+              required: [dias, desde, hasta]
+              properties:
+                dias: { type: integer, enum: [7, 14, 30] }
+                desde: { type: string, format: date-time }
+                hasta: { type: string, format: date-time }
+            indicadores:
+              type: object
+              description: 'espectadores solo tiene valor con dias=7; con 14 y 30 lleva el motivo PERIODO (FR-029)'
+              properties:
+                visualizaciones: { $ref: '#/components/schemas/ParIndicador' }
+                espectadores: { $ref: '#/components/schemas/ParIndicador' }
+                interacciones: { $ref: '#/components/schemas/ParIndicador' }
+                visitas: { $ref: '#/components/schemas/ParIndicador' }
+                reproducciones3s: { $ref: '#/components/schemas/ParIndicador' }
+                tiempoVideo: { $ref: '#/components/schemas/ParIndicador' }
+                clicsAcciones: { $ref: '#/components/schemas/ParIndicador' }
+                seguidoresGanados: { $ref: '#/components/schemas/ParIndicador' }
+                seguidoresPerdidos: { $ref: '#/components/schemas/ParIndicador' }
+                seguidoresNeto: { $ref: '#/components/schemas/ParIndicador' }
+            serieVisualizaciones:
+              type: array
+              items: { type: object, required: [fecha, valor], properties: { fecha: { type: string, format: date }, valor: { type: integer } } }
+            serieSeguidores:
+              type: array
+              items: { type: object, required: [fecha], properties: { fecha: { type: string, format: date }, ganados: { type: integer, nullable: true }, perdidos: { type: integer, nullable: true } } }
+            reacciones: { $ref: '#/components/schemas/Desglose' }
+            publico:
+              type: object
+              properties:
+                seguidoresFrenteAOtros: { $ref: '#/components/schemas/Desglose' }
+                organicoFrenteAAnuncios: { $ref: '#/components/schemas/Desglose' }
+            seguidoresPorPais: { allOf: [{ $ref: '#/components/schemas/Desglose' }], description: 'Los 10 primeros; si Meta responde vacío, motivo SIN_DATO' }
+            avisos: { type: array, items: { type: string, enum: [SIN_PERMISO_ESTADISTICAS] } }

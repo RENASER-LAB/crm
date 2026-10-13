@@ -42,7 +42,11 @@ export type TonoIndicador = 1 | 2 | 3 | 4 | 5 | 6;
         }
         @if (!cargando() && !noDisponible()) {
           @if (variacion(); as v) {
-            <span class="variacion" [attr.data-direccion]="v.direccion">
+            <span
+              class="variacion"
+              [attr.data-direccion]="v.direccion"
+              [attr.data-mejor-si-baja]="mejorSiBaja() || null"
+            >
               @if (v.direccion !== 'igual') {
                 <app-icono nombre="flecha" class="flecha" />
                 <span class="sr-only">{{ v.direccion === 'sube' ? 'Sube' : 'Baja' }}</span>
@@ -155,6 +159,14 @@ export type TonoIndicador = 1 | 2 | 3 | 4 | 5 | 6;
     .variacion[data-direccion='igual'] {
       color: var(--texto-sec);
     }
+    /* Una cifra que es mejor que baje (seguidores perdidos): los colores se cruzan; la flecha y el
+       texto «Sube»/«Baja» siguen diciendo hacia dónde fue. */
+    .variacion[data-mejor-si-baja][data-direccion='sube'] {
+      color: var(--mal-texto);
+    }
+    .variacion[data-mejor-si-baja][data-direccion='baja'] {
+      color: var(--ok-texto);
+    }
     .flecha {
       width: 1rem;
       height: 1rem;
@@ -190,4 +202,6 @@ export class Indicador {
   readonly tono = input<TonoIndicador>(1);
   readonly cargando = input(false);
   readonly noDisponible = input(false);
+  /** Si es mejor que la cifra baje (seguidores perdidos): subir va en rojo y bajar en verde. */
+  readonly mejorSiBaja = input(false);
 }

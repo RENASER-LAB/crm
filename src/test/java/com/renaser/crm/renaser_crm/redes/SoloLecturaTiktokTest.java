@@ -14,9 +14,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
+import com.renaser.crm.renaser_crm.redes.infraestructura.ClienteGraphMeta;
 import com.renaser.crm.renaser_crm.redes.infraestructura.ClienteTiktok;
-import com.renaser.crm.renaser_crm.redes.infraestructura.LectorInstagramMeta;
-import com.renaser.crm.renaser_crm.redes.infraestructura.RedesConfig;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.domain.JavaMethodCall;
@@ -30,10 +29,9 @@ import com.tngtech.archunit.lang.ArchRule;
  * <ul>
  *   <li>en {@code redes}, nadie más toca un cliente HTTP ({@code RestClient}, {@code RestTemplate},
  *       {@code WebClient}, {@code java.net.http}, {@code HttpURLConnection} o las fábricas de
- *       {@code org.springframework.http.client}). Hasta fusionar con la 008 se permiten además
- *       {@link LectorInstagramMeta} y {@link RedesConfig}, que en la 006 arma su {@code RestClient}; la
- *       008 los sustituye por {@code ClienteGraphMeta} y su {@code SoloLecturaMetaTest}, que al fusionar
- *       se amplía para permitir {@link ClienteTiktok} (T055);</li>
+ *       {@code org.springframework.http.client}). Se permite además {@link ClienteGraphMeta}, el cliente de
+ *       Meta de la 008, que vigila su propia regla ({@code SoloLecturaMetaTest}); esa regla deja pasar a
+ *       {@link ClienteTiktok} (T055, al fusionar la 008 el 13/10);</li>
  *   <li>{@link ClienteTiktok} no llama a {@code put}, {@code patch}, {@code delete} ni {@code method}: solo
  *       GET y POST, los de sus cinco destinos. Que esos POST sean solo los de la lista cerrada lo
  *       comprueba {@code ClienteTiktokTest} con un TikTok simulado.</li>
@@ -87,11 +85,11 @@ class SoloLecturaTiktokTest {
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages("com.renaser.crm.renaser_crm.redes");
 
-    private static final String[] PERMITIDAS = {ClienteTiktok.class.getName(), LectorInstagramMeta.class.getName(),
-            RedesConfig.class.getName()};
+    /** ClienteGraphMeta es el de Meta (specs/008) y lo vigila su propia regla, SoloLecturaMetaTest (T055). */
+    private static final String[] PERMITIDAS = {ClienteTiktok.class.getName(), ClienteGraphMeta.class.getName()};
 
     @Test
-    @DisplayName("en redes, solo ClienteTiktok (y lo de Instagram de la 006, hasta la 008) toca un cliente HTTP")
+    @DisplayName("en redes, solo ClienteTiktok (y ClienteGraphMeta, el de Meta) toca un cliente HTTP")
     void unSoloCliente() {
         soloEstosClientesHttp(PERMITIDAS).check(REDES);
     }
