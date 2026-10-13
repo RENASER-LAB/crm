@@ -71,9 +71,10 @@ def test_ciudad_rara_se_repregunta_y_luego_suelta_al_flujo_normal():
     assert suelto is None
 
 
-def test_sin_enlace_configurado_pasa_al_equipo():
+def test_sin_enlace_configurado_avisa_que_el_equipo_lo_pasa_y_sigue_con_el_bot():
     *_, final = _conversar("vengo de instagram", "Ana Ruiz", "Cusco", enlace="")
-    assert final.derivar and "chat.whatsapp.com" not in final.respuesta
+    # Sin enlace no se inventa uno, pero la conversación no queda esperando a una persona.
+    assert not final.derivar and "chat.whatsapp.com" not in final.respuesta
     assert [(d.campo, d.valor) for d in final.datos] == [("ciudad", "Cusco")]
 
 

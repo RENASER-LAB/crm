@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 
 from renaser_conversacion.agentes.validadores import PATRONES, RESPALDO, validar
 from renaser_conversacion.dominio.modelos import DatoCaptado, ErrorDominio, Propuesta
@@ -10,6 +11,8 @@ from renaser_conversacion.dominio.presupuesto import (
     vigencia_reserva,
 )
 from renaser_conversacion.settings import Settings
+
+logger = logging.getLogger("renaser.coordinador")
 
 
 class MotorFake:
@@ -85,7 +88,9 @@ class MotorPydantic:
         self.agent = Agent(
             modelo,
             output_type=Propuesta,
-            retries=0,
+            # Una respuesta fuera del formato se le devuelve al modelo una vez con el error, en vez de
+            # descartarla: en producción una sola salida mal formada dejaba a la persona con el respaldo.
+            retries=1,
             instructions=INSTRUCCIONES,
         )
 
@@ -189,6 +194,9 @@ class Coordinador:
                     propuesta = await self.motor.proponer(contexto)
             medido["exito"] = True
             return validar(propuesta, contexto)
-        except Exception:
-            # No se persiste texto del proveedor ni errores que puedan contener credenciales.
+        except Exception as error:
+            # No se persiste texto del proveedor ni errores que puedan contener credenciales: solo el tipo,
+            # para saber si fue tiempo, red o formato.
+            causa = type(error.__cause__).__name__ if error.__cause__ else "-"
+            logger.warning("modelo.fallo tipo=%s causa=%s", type(error).__name__, causa)
             return Propuesta(respuesta=RESPALDO, derivar=True, motivo="fallo_modelo_o_validacion")
