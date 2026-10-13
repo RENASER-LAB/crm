@@ -1,5 +1,29 @@
 # Arrancar con Spec Kit
 
+## Flujo vigente para el chatbot independiente — 2026-10-02
+
+Spec Kit ya está instalado desde `github/spec-kit` (CLI `1.0.14.dev0`, commit
+`d2ddd910266ad14afe79c5414c88ee316aca6e9a`). Codex es la integración predeterminada;
+Claude se conserva. No se necesita reinstalar el CLI ni reinicializar el repositorio.
+
+- [Especificación del chatbot](../specs/002-chatbot-independiente/spec.md).
+- [Plan técnico](../specs/002-chatbot-independiente/plan.md).
+- [Tareas de implementación](../specs/002-chatbot-independiente/tasks.md).
+- [Validación y continuación](../specs/002-chatbot-independiente/quickstart.md).
+- [Constitución vigente 2.0.0](../.specify/memory/constitution.md).
+
+Verificar con `specify integration status --json`. Las habilidades Codex se instalan en
+`.agents/skills/speckit-*/SKILL.md` y se invocan como `$speckit-specify`, `$speckit-plan`,
+`$speckit-tasks`, `$speckit-analyze`, `$speckit-implement` y `$speckit-converge`.
+Son instrucciones del agente, no comandos de terminal. El selector `.specify/feature.json`
+apunta a `002-chatbot-independiente`; la especificación 001 conserva sus documentos.
+
+El contenido siguiente documenta el arranque original del proyecto. Sus fechas, Java 21,
+instalación para Claude y restricciones del bot original son históricos; para el nuevo chatbot
+mandan la constitución vigente y los artefactos 002, incluidos criterios de paridad y autonomía.
+
+## Guía histórica del arranque inicial
+
 ## Instalación
 
 ```bash

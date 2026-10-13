@@ -1,0 +1,43 @@
+# CRM + chatbot nuevo (specs/002) en UN solo Caddy y UN solo dominio. Se activa con
+# CADDYFILE=Caddyfile.chatbot en el .env; sin esa línea Caddy lee el Caddyfile de siempre.
+#
+# No hace falta DNS nuevo ni tocar la app de Meta:
+#   https://DOMINIO/v1/* y /health/*  → el bot (lo que el CRM le delega y su salud). El CRM no usa
+#                                       esas rutas: todo lo suyo vive en /api, /webhooks, /actuator…
+#   https://DOMINIO/webhooks/whatsapp → Java, salvo en la fase NUEVO: WEBHOOK_AL_BOT=/webhooks/whatsapp*
+#                                       en el .env y `docker compose up -d caddy`. Vaciarla es el RETORNO.
+#   https://DOMINIO:8443              → la bandeja (mismo certificado; abrir 8443 en el grupo de seguridad).
+import crm.caddy
+
+{$DOMINIO} {
+	@bot path /v1/* /health/* {$WEBHOOK_AL_BOT:}
+	handle @bot {
+		reverse_proxy conversation-api:8010
+	}
+	import crm
+}
+
+{$DOMINIO}:8443 {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+	}
+
+	# La API de la bandeja; la autenticación es propia (sesión por operador + CSRF).
+	@servicio path /v1/* /health/*
+	handle @servicio {
+		reverse_proxy conversation-api:8010
+	}
+
+	# La bandeja Angular compilada; cualquier otra ruta cae en index.html.
+	handle {
+		root * /srv/bandeja
+		try_files {path} /index.html
+		file_server
+	}
+}

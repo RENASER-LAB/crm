@@ -16,6 +16,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
@@ -31,8 +33,21 @@ import org.springframework.test.web.servlet.MockMvc;
 @AutoConfigureMockMvc
 public abstract class PruebaDeIntegracion {
 
+    @DynamicPropertySource
+    static void baseAislada(DynamicPropertyRegistry registro) {
+        com.renaser.crm.renaser_crm.integracion.BaseAislada.configurar(registro);
+    }
+
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            "conversacion_operacion", "conversacion_vinculo", "conversacion_contacto", "conversacion_cerrojo",
+            // V28: observaciones, datos de contacto, feed de publicaciones y proyecciones del bot.
+            "conversacion_observacion", "conversacion_dato_contacto", "conversacion_publicacion",
+            // V31: atribuciones de campaña informadas por el servicio de conversación.
+            "conversacion_atribucion",
+            // V32: respuestas de WhatsApp Flows informadas por el servicio de conversación.
+            "conversacion_flujo",
+            "conversacion_proyeccion_evento", "conversacion_proyeccion",
             // Flyers (V21, V22 y V24): apuntan a campana. El flyer apunta a su versión en uso, la versión
             // corregida a la que corrige y los mensajes del chat a sus versiones: se sueltan esas
             // referencias antes de borrar (ver limpiarBase). La maquetación apunta a su versión.

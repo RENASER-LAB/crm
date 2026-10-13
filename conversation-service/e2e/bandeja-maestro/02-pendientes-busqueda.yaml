@@ -1,0 +1,42 @@
+url: ${BASE_URL}
+name: Bandeja Angular filtra pendientes por teléfono
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    css: '#login'
+- inputText: rosa-e2e
+- tapOn:
+    css: '#password'
+- inputText: solo-e2e-rosa-12345
+- tapOn:
+    css: '#ingresar'
+- extendedWaitUntil:
+    visible: Conversaciones
+    timeout: 10000
+- tapOn:
+    css: '#search'
+- inputText: '51999999005'
+- tapOn: Buscar
+- extendedWaitUntil:
+    visible: '+51999999005'
+    timeout: 10000
+- assertNotVisible: '+51999999001'
+- assertNotVisible: '+51999999002'
+- tapOn:
+    css: '.checkbox-label input'
+- extendedWaitUntil:
+    visible: 1 pendientes en esta lista
+    timeout: 10000
+- tapOn:
+    css: 'button[data-phone="51999999005"]'
+- extendedWaitUntil:
+    visible: Necesito ayuda con una duda no publicada
+    timeout: 10000
+- assertVisible: Pendiente de atención
+- assertVisible: '.*Toma la atención para responder.*'
+- takeScreenshot: bandeja-pendientes-filtrados
+- tapOn: Cerrar sesión
+- extendedWaitUntil:
+    visible: Ingresar a atención
+    timeout: 10000

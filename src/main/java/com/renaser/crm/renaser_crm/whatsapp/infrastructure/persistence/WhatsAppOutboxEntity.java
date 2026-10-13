@@ -145,6 +145,13 @@ public class WhatsAppOutboxEntity {
         this.actualizadoEn = Instant.now();
     }
 
+    /** Entregado al servicio de conversación y aún sin resultado del proveedor (fase NUEVO). */
+    public void marcarDelegado(String motivo) {
+        this.estado = EstadoOutbox.DIFERIDO;
+        this.motivo = recortar(motivo);
+        this.actualizadoEn = Instant.now();
+    }
+
     /** Estado de entrega llegado por webhook. */
     public void actualizarEntrega(EstadoOutbox nuevo) {
         this.estado = nuevo;

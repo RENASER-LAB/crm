@@ -50,5 +50,8 @@ vault/eventos/demo-minutos.md
 # Imagen de muestra para la cabecera de qr_acceso. Es el QR de alguien: no se versiona.
 muestra-qr.png
 
-# Caché de Angular cuando la consola se arranca desde la raíz del repo
-/.angular/
+# Caché de Angular CLI: en la raíz del repo, en crm-ui y en conversation-ui
+.angular/
+
+# Bandeja compilada que monta el Caddy del perfil chatbot (deploy/compose.yaml)
+deploy/bandeja/

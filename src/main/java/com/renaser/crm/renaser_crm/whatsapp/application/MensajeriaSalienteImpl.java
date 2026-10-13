@@ -15,9 +15,11 @@ import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.PolicyGate;
 import com.renaser.crm.renaser_crm.shared.ports.SolicitudEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
+import com.renaser.crm.renaser_crm.whatsapp.ClaveDeEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
 import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
+import com.renaser.crm.renaser_crm.whatsapp.RutaDeSalida;
 import com.renaser.crm.renaser_crm.whatsapp.domain.EstadoOutbox;
 import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
 import com.renaser.crm.renaser_crm.whatsapp.domain.TipoMensajeCanal;
@@ -46,6 +48,8 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
     private final OutboxRegistro outbox;
     private final CanalMetricas metricas;
     private final ObjectMapper objectMapper;
+    /** Dueño del número por fase de migración (T045). Sin implementación: LEGADO. */
+    private final java.util.function.Supplier<RutaDeSalida> rutas;
 
     public MensajeriaSalienteImpl(PolicyGate policyGate,
                                   org.springframework.beans.factory.ObjectProvider<WhatsAppGateway> gateway,
@@ -53,16 +57,41 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
                                   OutboxRegistro outbox,
                                   CanalMetricas metricas,
                                   ObjectMapper objectMapper) {
+        this(policyGate, gateway, conversaciones, outbox, metricas, objectMapper, () -> null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public MensajeriaSalienteImpl(PolicyGate policyGate,
+                                  org.springframework.beans.factory.ObjectProvider<WhatsAppGateway> gateway,
+                                  ConversacionService conversaciones,
+                                  OutboxRegistro outbox,
+                                  CanalMetricas metricas,
+                                  ObjectMapper objectMapper,
+                                  org.springframework.beans.factory.ObjectProvider<RutaDeSalida> rutas) {
+        this(policyGate, gateway, conversaciones, outbox, metricas, objectMapper,
+                (java.util.function.Supplier<RutaDeSalida>) rutas::getIfAvailable);
+    }
+
+    private MensajeriaSalienteImpl(PolicyGate policyGate,
+                                   org.springframework.beans.factory.ObjectProvider<WhatsAppGateway> gateway,
+                                   ConversacionService conversaciones,
+                                   OutboxRegistro outbox,
+                                   CanalMetricas metricas,
+                                   ObjectMapper objectMapper,
+                                   java.util.function.Supplier<RutaDeSalida> rutas) {
         this.policyGate = policyGate;
         this.gateway = gateway;
         this.conversaciones = conversaciones;
         this.outbox = outbox;
         this.metricas = metricas;
         this.objectMapper = objectMapper;
+        this.rutas = rutas;
     }
 
     @Override
-    public ResultadoEnvio enviar(PeticionEnvio peticion) {
+    public ResultadoEnvio enviar(PeticionEnvio original) {
+        // Clave lógica estable antes de decidir nada: la misma en cualquier fase.
+        PeticionEnvio peticion = ClaveDeEnvio.asignar(original);
         ConversacionEntity conversacion = conversaciones.obtenerOCrear(peticion.telefono());
         if (peticion.asistenteId() != null) {
             conversaciones.vincularAsistente(conversacion.getId(), peticion.asistenteId());
@@ -71,6 +100,16 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
         Decision decision = policyGate.evaluar(aSolicitud(peticion));
         if (decision.resultado() != Decision.Resultado.AUTORIZADO) {
             return noAutorizado(peticion, conversacion.getId(), decision);
+        }
+
+        RutaDeSalida ruta = rutas.get();
+        RutaDeSalida.Fase fase = ruta == null ? RutaDeSalida.Fase.LEGADO : ruta.fase();
+        if (fase == RutaDeSalida.Fase.NUEVO) {
+            // El número ya es del servicio nuevo: Java no llama a Meta, ni siquiera para el pin.
+            return delegar(peticion, conversacion.getId(), ruta);
+        }
+        if (fase == RutaDeSalida.Fase.PREPARADO && !ruta.listo()) {
+            log.warn("whatsapp.outbound.preparado servicio_conversacion=no_listo - sigue saliendo por Meta");
         }
 
         UUID outboxId = outbox.registrarIntento(peticion, conversacion.getId());
@@ -87,6 +126,9 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
                     Telefono.enmascarar(peticion.telefono()), peticion.plantilla(), providerMessageId);
 
             enviarUbicacionAdjunta(peticion, conversacion.getId());
+            if (fase == RutaDeSalida.Fase.SOMBRA) {
+                ruta.reflejar(peticion);
+            }
             return new ResultadoEnvio(ResultadoEnvio.Estado.ENVIADO, providerMessageId, null, outboxId);
 
         } catch (MetaApiException e) {
@@ -102,6 +144,40 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
                     e.esTransitorio(), e.getMessage());
             return new ResultadoEnvio(ResultadoEnvio.Estado.FALLIDO, null, e.getMessage(), outboxId);
         }
+    }
+
+    /**
+     * Fase NUEVO: la solicitud estable va al servicio de conversación, que es quien manda. El
+     * outbox conserva el intento; solo un ACEPTADO con id del proveedor pasa al historial. Un
+     * pendiente o un fallo temporal vuelve como DIFERIDO: repetirlo es seguro porque la clave es
+     * la misma y el servicio devuelve el envío ya registrado en vez de crear otro.
+     */
+    private ResultadoEnvio delegar(PeticionEnvio peticion, UUID conversacionId, RutaDeSalida ruta) {
+        UUID outboxId = outbox.registrarIntento(peticion, conversacionId);
+        RutaDeSalida.Delegado delegado = ruta.delegar(peticion);
+        log.info("whatsapp.outbound.delegado to={} plantilla={} origen={} estado={} motivo={}",
+                Telefono.enmascarar(peticion.telefono()), peticion.plantilla(), peticion.origen(),
+                delegado.estado(), delegado.motivo());
+        switch (delegado.estado()) {
+            case ENVIADO -> {
+                if (outbox.yaAceptado(delegado.providerId())) {
+                    // El servicio devolvió el envío ya registrado para esta clave: no salió otra vez.
+                    outbox.marcarFallido(outboxId, "repeticion_idempotente:" + delegado.providerId());
+                    return new ResultadoEnvio(delegado.estado(), delegado.providerId(), "repeticion_idempotente", outboxId);
+                }
+                outbox.marcarAceptado(outboxId, delegado.providerId());
+                conversaciones.registrarSaliente(conversacionId, tipoMensaje(peticion), delegado.providerId(),
+                        textoHistorial(peticion), peticion.plantilla(), paramsJson(peticion));
+                metricas.enviado(peticion.origen());
+            }
+            // Sigue pendiente en el servicio nuevo: el intento queda DIFERIDO con el motivo (envio_id).
+            case DIFERIDO -> outbox.marcarDelegado(outboxId, delegado.motivo());
+            default -> {
+                outbox.marcarFallido(outboxId, delegado.motivo());
+                metricas.fallido(peticion.origen());
+            }
+        }
+        return new ResultadoEnvio(delegado.estado(), delegado.providerId(), delegado.motivo(), outboxId);
     }
 
     /**

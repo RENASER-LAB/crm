@@ -79,8 +79,8 @@ public class InscripcionPorWhatsApp implements InscripcionPorChat {
     private static final Logger log = LoggerFactory.getLogger(InscripcionPorWhatsApp.class);
 
     /** El mismo texto que acepta quien se inscribe en la landing ({@code pase-page.ts}). */
-    static final String CONSENTIMIENTO_VERSION = "2026-09-v1";
-    static final String CONSENTIMIENTO_TEXTO =
+    public static final String CONSENTIMIENTO_VERSION = "2026-09-v1";
+    public static final String CONSENTIMIENTO_TEXTO =
             "Autorizo a RENASER a enviarme por WhatsApp y correo mi entrada, los recordatorios y la "
                     + "información de esta sesión. Puedo pedir la baja en cualquier momento respondiendo BAJA.";
 

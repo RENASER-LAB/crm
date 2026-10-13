@@ -1,0 +1,324 @@
+"""Bandeja propia; los mensajes manuales se aceptan en el outbox antes de despacharse."""
+
+import base64
+import hmac
+import json
+from datetime import timedelta
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+
+from renaser_conversacion.dominio.atencion import auditar, cargar_conversacion, sujeto
+from renaser_conversacion.dominio.contratos import MensajeListado, ResultadoEnvio, ResumenConversacion
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.politica import rechazar
+from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+
+
+class Bandeja:
+    def __init__(self, almacen):
+        self.almacen = almacen
+        self._clave_cursor = hmac.digest(
+            almacen.settings.meta_app_secret.get_secret_value().encode(), b"bandeja-cursor-v1", "sha256"
+        )
+
+    def _cursor(self, contexto, posicion):
+        payload = json.dumps({"context": contexto, "position": posicion}, separators=(",", ":")).encode()
+        return base64.urlsafe_b64encode(payload + hmac.digest(self._clave_cursor, payload, "sha256")).decode()
+
+    def _posicion(self, cursor, contexto):
+        if cursor is None:
+            return None
+        try:
+            raw = base64.b64decode(cursor, altchars=b"-_", validate=True)
+            payload, firma = raw[:-32], raw[-32:]
+            if not hmac.compare_digest(hmac.digest(self._clave_cursor, payload, "sha256"), firma):
+                raise ValueError
+            datos = json.loads(payload)
+            if datos["context"] != contexto:
+                raise ValueError
+            return datos["position"]
+        except (ValueError, KeyError, TypeError, json.JSONDecodeError):
+            raise ErrorDominio("cursor_invalido", "Cursor inválido o de otra consulta", 422) from None
+
+    @staticmethod
+    def _cuenta(conn, actor, cuenta_id, scope="chat:read"):
+        cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (cuenta_id,)).fetchone()
+        if not cuenta:
+            raise ErrorDominio("cuenta_no_disponible", "Cuenta no disponible", 404)
+        Autenticacion.vigente(conn, actor, scope, cuenta_id, cuenta["ambito"])
+        return cuenta
+
+    def cuentas(self, actor):
+        with self.almacen.conexion() as conn:
+            # Se vuelve a consultar el rol vigente, también en lecturas.
+            vigentes = []
+            for cuenta_id in actor["cuentas"]:
+                c = self._cuenta(conn, actor, cuenta_id)
+                vigentes.append(
+                    {
+                        "account_id": c["id"],
+                        "ambito": c["ambito"],
+                        "proveedor": c["proveedor"],
+                        "cuenta_externa": c["cuenta_externa"],
+                        "phase": c["fase"],
+                        "paused": c["bot_pausado"],
+                        "revision": c["revision"],
+                    }
+                )
+            return {"items": vigentes, "next_cursor": None}
+
+    def conversaciones(self, actor, account_id, limit=50, cursor=None, state=None, search=None, pending=None):
+        contexto = digest(
+            {
+                "actor": str(actor["id"]),
+                "account": str(account_id),
+                "state": state,
+                "search": search,
+                "pending": pending,
+                "type": "conversations",
+            }
+        )
+        posicion = self._posicion(cursor, contexto)
+        try:
+            anterior = UUID(posicion) if posicion is not None else None
+        except (ValueError, TypeError):
+            raise ErrorDominio("cursor_invalido", "Cursor inválido", 422) from None
+        with self.almacen.conexion() as conn:
+            self._cuenta(conn, actor, account_id)
+            rows = conn.execute(
+                """SELECT c.*,i.interlocutor,
+                (SELECT max(m.occurred_at) FROM mensaje m WHERE m.conversacion_id=c.id) AS last_activity
+                FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                WHERE c.cuenta_id=%s AND (%s::uuid IS NULL OR c.id<%s)
+                AND (%s::text IS NULL OR c.atencion=%s)
+                AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0)
+                AND (%s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%s)
+                ORDER BY c.id DESC LIMIT %s""",
+                (account_id, anterior, anterior, state, state, search, search, pending, pending, limit + 1),
+            ).fetchall()
+            items = [
+                ResumenConversacion(
+                    conversation_id=c["id"],
+                    account_id=c["cuenta_id"],
+                    state=c["atencion"],
+                    revision=c["revision"],
+                    pending=c["atencion"] == "PENDIENTE_HUMANO",
+                    window_until=c["ultima_entrada"] + timedelta(hours=24) if c["ultima_entrada"] else None,
+                    interlocutor=c["interlocutor"],
+                    operador_id=c["operador_id"],
+                    last_activity=c["last_activity"],
+                )
+                for c in rows[:limit]
+            ]
+            return {
+                "items": items,
+                "next_cursor": self._cursor(contexto, str(rows[limit - 1]["id"]))
+                if len(rows) > limit
+                else None,
+            }
+
+    def mensajes(self, actor, conversation_id, limit=100, cursor=None):
+        contexto = digest(
+            {"actor": str(actor["id"]), "conversation": str(conversation_id), "type": "messages"}
+        )
+        posicion = self._posicion(cursor, contexto)
+        if posicion is not None and (
+            not isinstance(posicion, int) or isinstance(posicion, bool) or posicion < 1
+        ):
+            raise ErrorDominio("cursor_invalido", "Cursor inválido", 422)
+        with self.almacen.conexion() as conn:
+            cargar_conversacion(conn, actor, conversation_id, "chat:read")
+            rows = conn.execute(
+                """SELECT m.*,e.origen,e.estado,e.delivery FROM mensaje m
+                LEFT JOIN envio e ON e.mensaje_id=m.id
+                WHERE m.conversacion_id=%s AND (%s::bigint IS NULL OR m.secuencia<%s)
+                ORDER BY m.secuencia DESC LIMIT %s""",
+                (conversation_id, posicion, posicion, limit + 1),
+            ).fetchall()
+            items = [
+                MensajeListado(
+                    message_id=m["id"],
+                    sequence=m["secuencia"],
+                    direction=m["direccion"],
+                    content=m["contenido"],
+                    occurred_at=m["occurred_at"],
+                    source=m["origen"] or "WHATSAPP",
+                    execution=m["estado"],
+                    delivery=m["delivery"],
+                )
+                for m in reversed(rows[:limit])
+            ]
+            return {
+                "items": items,
+                "next_cursor": self._cursor(contexto, rows[limit - 1]["secuencia"])
+                if len(rows) > limit
+                else None,
+            }
+
+    @staticmethod
+    def _resultado(row):
+        return ResultadoEnvio(
+            envio_id=row["id"],
+            execution=row["estado"],
+            delivery=row["delivery"],
+            provider_id=row["provider_id"],
+            reason=row["motivo"],
+            revision=row["revision"],
+        )
+
+    def enviar(self, actor, conversation_id, body, clave):
+        if not clave or len(clave) > 256:
+            raise ErrorDominio("clave_invalida", "Clave de idempotencia requerida", 422)
+        if body.origin != "MANUAL" or body.conversation_id != conversation_id:
+            raise ErrorDominio("envio_invalido", "El envío manual debe corresponder a esta conversación", 422)
+        if body.content.type == "template" and body.content.header_image is not None:
+            # La cabecera con imagen es la entrada QR que emite el CRM; un operador no adjunta bytes.
+            raise ErrorDominio("cabecera_solo_crm", "La cabecera con imagen solo la envía el CRM", 422)
+        huella = digest(body.model_dump(mode="json"))
+        with self.almacen.conexion() as conn:
+            c = cargar_conversacion(conn, actor, conversation_id, "chat:send", bloquear=True)
+            if c["cuenta_id"] != body.account_id:
+                raise ErrorDominio("fuera_de_ambito", "Cuenta no autorizada", 403)
+            responsable = c["operador_id"]
+            if not responsable or (not actor.get("_servicio") and responsable != actor["id"]):
+                raise ErrorDominio("operador_no_responsable", "Primero tome la conversación", 403)
+            if actor.get("_servicio"):
+                Autenticacion.vigente(conn, {"id": responsable}, "chat:send", c["cuenta_id"], c["ambito"])
+            previo = conn.execute(
+                "SELECT * FROM envio WHERE ambito=%s AND idempotency_key=%s", (c["ambito"], clave)
+            ).fetchone()
+            if previo:
+                if previo["payload_hash"] != huella or previo["operador_envio"] != responsable:
+                    raise ErrorDominio("idempotencia_conflicto", "Clave ya usada por otra petición")
+                return self._resultado(previo)
+            acreditado = sujeto(conn, c)
+            if acreditado is None or acreditado != body.subject_ref:
+                raise ErrorDominio("sujeto_no_acreditado", "El sujeto no corresponde al último mensaje", 422)
+            aut = conn.execute(
+                "SELECT * FROM autorizacion_envio WHERE id=%s FOR SHARE", (body.authorization_ref.id,)
+            ).fetchone()
+            if (
+                not aut
+                or aut["evidencia"].get("message_id") != str(acreditado.message_id)
+                or (aut["evidencia"].get("proposito") != "atencion_humana_solicitada")
+            ):
+                raise ErrorDominio("sin_autorizacion", "Autorización de atención humana requerida", 403)
+            if body.valid_until > aut["valid_until"]:
+                raise ErrorDominio("vigencia_invalida", "El envío excede la vigencia autorizada", 422)
+            cuenta = conn.execute("SELECT * FROM cuenta_canal WHERE id=%s", (c["cuenta_id"],)).fetchone()
+            suprimido = bool(
+                conn.execute(
+                    "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s",
+                    (c["ambito"], c["interlocutor"]),
+                ).fetchone()
+            )
+            enviados = conn.execute(
+                """SELECT count(*) AS n FROM envio WHERE conversacion_id=%s
+                AND estado IN ('PENDIENTE','DESPACHANDO','ACEPTADO','INCIERTO')
+                AND created_at>now()-interval '1 hour'""",
+                (c["id"],),
+            ).fetchone()["n"]
+            contenido = body.content.model_dump(mode="json")
+            plantilla = None
+            if body.content.type == "template":
+                plantilla = conn.execute(
+                    """SELECT * FROM plantilla_autorizada WHERE ambito=%s AND cuenta_id=%s
+                    AND nombre=%s AND idioma=%s FOR SHARE""",
+                    (c["ambito"], c["cuenta_id"], body.content.name, body.content.language),
+                ).fetchone()
+            razon = rechazar(
+                c
+                | {
+                    "fase": cuenta["fase"],
+                    "bot_pausado": cuenta["bot_pausado"],
+                    "suprimido": suprimido,
+                    "origen": "MANUAL",
+                    "expected_revision": body.expected_revision,
+                    "operador_envio": responsable,
+                    "valid_until": body.valid_until,
+                    "envios_hora": enviados,
+                    "limite": self.almacen.settings.response_limit,
+                    "derivacion": False,
+                    "contenido": contenido,
+                    "autorizacion_ref": body.authorization_ref.model_dump(mode="json"),
+                    "autorizacion_local": aut,
+                    "plantilla_local": plantilla,
+                },
+                ahora(),
+            )
+            if razon:
+                raise ErrorDominio(razon, "Envío rechazado por la política: " + razon)
+            if body.content.type == "image":
+                medio = conn.execute(
+                    """SELECT 1 FROM medio md JOIN mensaje m ON m.id=md.mensaje_id
+                    WHERE md.id=%s AND m.conversacion_id=%s AND md.expires_at>now()""",
+                    (body.content.private_media_id, c["id"]),
+                ).fetchone()
+                if not medio:
+                    raise ErrorDominio("medio_no_disponible", "Medio privado no disponible", 422)
+            message_id, envio_id = nuevo_id(), nuevo_id()
+            texto = contenido.get("body", contenido.get("caption", ""))
+            conn.execute(
+                """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,tipo,texto,
+                contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'SALIENTE',%s,%s,%s,%s,%s)""",
+                (
+                    message_id,
+                    c["ambito"],
+                    c["cuenta_id"],
+                    c["id"],
+                    c["secuencia"] + 1,
+                    body.content.type,
+                    texto,
+                    Jsonb(contenido),
+                    digest(contenido),
+                    ahora(),
+                ),
+            )
+            # La revisión nueva es la que el despachador debe verificar antes de llamar al proveedor.
+            conn.execute(
+                "UPDATE conversacion SET secuencia=secuencia+1,revision=revision+1 WHERE id=%s", (c["id"],)
+            )
+            # Un segundo texto del mismo responsable no invalida los textos ya en cola.
+            # Solo avanzan los borradores aún ligados al contexto vigente; una nueva entrada,
+            # devolución o cierre conserva la invalidación por revisión.
+            conn.execute(
+                """UPDATE envio SET expected_revision=%s,revision=revision+1
+                WHERE conversacion_id=%s AND estado='PENDIENTE' AND origen='MANUAL'
+                AND operador_envio=%s AND expected_revision=%s""",
+                (c["revision"] + 1, c["id"], responsable, c["revision"]),
+            )
+            row = conn.execute(
+                """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
+                payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,operador_envio)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,'MANUAL',%s,%s,%s,%s,%s) RETURNING *""",
+                (
+                    envio_id,
+                    c["ambito"],
+                    c["cuenta_id"],
+                    c["id"],
+                    message_id,
+                    clave,
+                    huella,
+                    Jsonb(contenido),
+                    Jsonb(body.authorization_ref.model_dump(mode="json")),
+                    c["revision"] + 1,
+                    body.valid_until,
+                    responsable,
+                ),
+            ).fetchone()
+            auditar(
+                conn,
+                c,
+                actor["id"],
+                "mensaje:manual",
+                {
+                    "envio_id": str(envio_id),
+                    "message_id": str(message_id),
+                    "request_id": str(body.request_id),
+                    "correlation_id": str(body.correlation_id),
+                    "operador_id": str(responsable),
+                    "revision": c["revision"] + 1,
+                },
+            )
+            return self._resultado(row)

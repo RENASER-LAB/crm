@@ -1,0 +1,90 @@
+# Chatbot nuevo en la misma instancia, la misma base y el mismo dominio del CRM
+
+El servicio de conversaciones (specs/002) corre junto al CRM en el EC2: **una sola base** (`renaser`),
+**un solo Caddy** y **el mismo dominio**. No hace falta DNS nuevo ni tocar la app de Meta.
+`conversation-prod.compose.yaml` (base y Caddy propios) queda para una instancia aparte.
+
+| Pieza | Dónde | Dueño |
+| --- | --- | --- |
+| Tablas del CRM | base `renaser`, esquema `crm` | usuario del CRM (`DB_USER`), Flyway |
+| Tablas del bot | base `renaser`, esquema `conversacion` | rol `conversation`, migraciones del bot |
+| CRM ↔ bot | solo HTTPS: `https://DOMINIO/api/integraciones/conversacion/v1` y `https://DOMINIO/v1/*` | nunca SQL |
+| Webhook de Meta | la URL de siempre, `https://DOMINIO/webhooks/whatsapp` | Java, o el bot en NUEVO |
+| Bandeja | `https://DOMINIO:8443` (mismo certificado) | operadores |
+
+El rol `conversation` (`conversation-db-init.sql`) no puede leer `crm`, no puede crear esquemas y
+tiene tope de 25 conexiones. Dentro de la red de compose el dominio apunta al propio Caddy: CRM y bot
+se llaman con TLS sin salir de la máquina. Todo va en el perfil `chatbot`; sin él, la instancia
+arranca lo de siempre, y el despliegue automático solo cambia la imagen del CRM.
+
+## Requisitos
+
+1. El CRM desplegado trae la integración (Flyway en **V32**): se fusiona la rama del chatbot a `main`
+   y el CI lo despliega. `chatbot.remoto.sh` lo comprueba y se detiene si no.
+2. **Puerto 8443** abierto en el grupo de seguridad de la instancia (solo para la bandeja).
+3. En el `.env` de la instancia ya existen `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN`,
+   `META_APP_SECRET`, `WEBHOOK_VERIFY_TOKEN` y `DEEPSEEK_API_KEY`: el bot usa los mismos.
+
+## Encender (desde tu máquina)
+
+```bash
+PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh sombra    # el bot decide y NO envía
+PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh nuevo     # el bot nuevo contesta a todos
+PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh retorno   # vuelve a contestar el de Java
+PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh estado
+```
+
+`sombra` construye la imagen del bot con la bandeja y los archivos de deploy dentro, la sube a ECR
+(`renaser-conversation`) y, por SSM, en la instancia: respalda `compose.yaml`, `Caddyfile` y `.env`
+(`*.antes-chatbot-<hora>`), deja los archivos nuevos, completa el `.env` (clave del rol, credenciales
+CRM ↔ bot, DeepSeek si `DEEPSEEK_API_KEY` es válida), crea rol y esquema, migra, arranca API y
+worker, da de alta el número en SOMBRA, valida el Caddyfile y reinicia CRM y Caddy (~1 minuto).
+Es idempotente: **repetirlo tras crear un evento** actualiza la lista de eventos que el bot puede
+operar.
+
+`nuevo` pone la cuenta del bot en NUEVO, manda el webhook al bot (`WEBHOOK_AL_BOT` en el `.env`,
+Caddy lo enruta) y reinicia el CRM en NUEVO: desde ahí el CRM no llama a Meta y le entrega al bot sus
+envíos (agenda, QR). `retorno` hace lo inverso.
+
+## Cómo se comporta
+
+- Contesta con DeepSeek (`deepseek-flash`) **solo con lo que el CRM publica**: el worker lee cada
+  minuto el feed de eventos vigentes (nombre, sede, días, horas). Lo que no sabe (precios, por
+  ejemplo) lo pasa a una persona, y esa conversación queda en la bandeja hasta que un operador la
+  atienda: el bot no vuelve a contestarle mientras tanto.
+- Tope de IA: `CONVERSATION_PRESUPUESTO_MODELO_USD_MES` (10 USD por defecto); el worker lo asegura
+  cada mes. Referencia: ~2 s y ~0,006 USD por respuesta.
+- Captación desde redes («vengo de Instagram/FB/TikTok» → nombre → ciudad → grupo): llega a la ficha
+  del CRM como con el bot de Spring (interesado REDES, etiquetas y nota «bot (redes)»).
+
+## Operadores de la bandeja
+
+```bash
+docker compose exec conversation-api /app/.venv/bin/python tools/operadores.py alta <login> \
+  --ambito renaser --cuenta <cuenta> --scope chat:read --scope chat:send --scope knowledge:publish
+```
+
+La contraseña se pide por teclado (`docker compose exec` con terminal). `<cuenta>` es el UUID de
+`CONVERSATION_CRM_CUENTAS` en el `.env`.
+
+## Volver atrás
+
+- **El bot de Java vuelve a contestar:** `encender-chatbot.sh retorno`.
+- **Apagar el bot:** quitar `chatbot` de `COMPOSE_PROFILES`, `CADDYFILE` y
+  `RENASER_CONVERSACION_ENVIOS_HABILITADO` del `.env`, `docker compose stop conversation-api
+  conversation-worker` y `docker compose up -d app caddy`. O restaurar los `*.antes-chatbot-<hora>`.
+- **Borrarlo del todo** (borra el historial del bot): `DROP SCHEMA conversacion CASCADE; DROP ROLE
+  conversation;` con el usuario dueño.
+
+## Respaldos
+
+`respaldo.sh` vuelca toda la base `renaser`: CRM y bot juntos. Para restaurar uno sin tocar el otro,
+`pg_dump -Fc` y `pg_restore -n crm` o `-n conversacion`.
+
+## Prueba local (2026-10-13)
+
+Simulada una instancia con el compose y el Caddyfile de `main`, el CRM ya en V32 y canal falso:
+`sombra` (salud 200 en CRM, bot y bandeja; el menú de Java reflejado como `RECHAZADO modo_sombra`),
+`nuevo` por **la misma URL del webhook** («qué eventos hay» respondido por DeepSeek con el evento del
+CRM; captación completa con Rosa Pérez como interesado REDES y etiquetas instagram y cusco; el CRM sin
+envíos propios) y `retorno` (Java vuelve a contestar).

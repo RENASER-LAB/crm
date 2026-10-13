@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prueba local del chatbot RENASER</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px system-ui,sans-serif; color: #202525; background: #f6f6f2; }
+  main { max-width: 1120px; margin: auto; padding: 24px; }
+  h1 { margin: 0 0 8px; font-size: 27px; }
+  p { margin: 8px 0; }
+  .aviso { border-left: 4px solid #657663; padding: 10px 16px; background: #eaf0e8; }
+  .paneles { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 20px; }
+  section { padding: 18px; border: 1px solid #d8ddda; background: white; }
+  label { display: block; margin-bottom: 8px; }
+  input { font: inherit; padding: 12px; width: 100%; border: 1px solid #8b9992; border-radius: 4px; }
+  button { font: inherit; padding: 10px 14px; margin: 8px 6px 0 0; border: 1px solid #899b90;
+           border-radius: 4px; background: #eef3ef; color: #20382b; cursor: pointer; }
+  button:disabled { opacity: .6; cursor: wait; }
+  #estado { font-weight: 700; }
+  #historial { max-height: 230px; overflow: auto; padding-left: 20px; }
+  #historial li { margin: 6px 0; }
+  [hidden] { display: none !important; }
+  @media(max-width: 700px) { .paneles { grid-template-columns: 1fr; } main { padding: 16px; } }
+</style>
+<main>
+  <h1>Chatbot RENASER · ensayo E2E local</h1>
+  <p class="aviso">Simulador de pruebas. API, worker y PostgreSQL reales; modelo y WhatsApp falsos.
+    Esta pantalla no es la futura bandeja humana.</p>
+  <p id="estado" role="status">Cargando</p>
+  <div class="paneles">
+    <section id="chat">
+      <h2>Mensaje ficticio</h2>
+      <form id="formulario-mensaje">
+        <label for="mensaje">Mensaje</label>
+        <input id="mensaje" name="mensaje" maxlength="4096" autocomplete="off" required>
+        <button type="submit">Enviar mensaje</button>
+      </form>
+      <div>
+        <button data-accion="horario">Preguntar horario</button>
+        <button data-accion="reiniciar">Reiniciar API y worker</button>
+        <button data-accion="repetir">Repetir último webhook</button>
+        <button data-accion="alterar">Alterar contenido con mismo ID</button>
+        <button data-accion="firma">Probar firma inválida</button>
+        <button data-accion="cuenta">Probar cuenta ajena</button>
+        <button data-accion="baja">Enviar BAJA</button>
+      </div>
+      <h2>Historial guardado</h2>
+      <p id="ultima-respuesta"></p>
+      <ol id="historial"></ol>
+    </section>
+    <section id="sesion" hidden>
+      <h2>Operadora ficticia</h2>
+      <p>Usuario: rosa-e2e</p>
+      <form id="formulario-sesion">
+        <label for="clave">Contraseña de prueba</label>
+        <input id="clave" name="clave" type="password" autocomplete="off" required>
+        <button type="submit">Iniciar sesión</button>
+      </form>
+      <button id="sin-csrf">Salir sin CSRF</button>
+      <button id="salir">Cerrar sesión</button>
+      <p>Se verifica la sesión del servicio, no el login de la consola CRM heredada.</p>
+    </section>
+    <section>
+      <h2>Estado leído de PostgreSQL</h2>
+      <p id="http">Último HTTP: ninguno</p>
+      <p id="duplicados">Duplicados: 0</p>
+      <p id="entradas">Entradas: 0</p>
+      <p id="respuestas">Respuestas aceptadas: 0</p>
+      <p id="mensajes">Mensajes guardados: 0</p>
+      <p id="nombre">Nombre captado: pendiente</p>
+      <p id="integracion">Capturas CRM pendientes: 0</p>
+      <p id="atencion">Atención: sin conversación</p>
+      <p id="baja">BAJA: inactiva</p>
+      <p id="reinicios">Reinicios reales: 0</p>
+      <p id="sesiones">Sesiones activas: 0</p>
+      <p>CRM: sin conexión</p>
+    </section>
+  </div>
+</main>
+<script>
+const caso = new URLSearchParams(location.search).get('caso') || 'autonomia';
+const elemento = id => document.getElementById(id);
+let csrf = '';
+elemento('chat').hidden = caso === 'sesion';
+elemento('sesion').hidden = caso !== 'sesion';
+function mostrar(state) {
+  elemento('ultima-respuesta').textContent = state.mensajes.filter(m => m.direccion === 'SALIENTE').at(-1)?.texto || '';
+  for (const [id, texto] of Object.entries({
+    entradas: `Entradas: ${state.entradas}`, respuestas: `Respuestas aceptadas: ${state.respuestas}`,
+    mensajes: `Mensajes guardados: ${state.mensajes.length}`, nombre: `Nombre captado: ${state.nombre || 'pendiente'}`,
+    integracion: `Capturas CRM pendientes: ${state.capturas_pendientes}`, atencion: `Atención: ${state.atencion}`,
+    baja: `BAJA: ${state.baja ? 'activa' : 'inactiva'}`, reinicios: `Reinicios reales: ${state.reinicios}`,
+    sesiones: `Sesiones activas: ${state.sesiones_activas}`
+  })) elemento(id).textContent = texto;
+  elemento('historial').replaceChildren(...state.mensajes.map(m => {
+    const item = document.createElement('li');
+    item.textContent = `${m.direccion}: ${m.texto}`;
+    return item;
+  }));
+}
+async function actualizar() {
+  const response = await fetch(`/estado?caso=${encodeURIComponent(caso)}`);
+  if (!response.ok) throw new Error('No se puede leer el estado local');
+  mostrar(await response.json());
+}
+async function ejecutar(accion, texto = '') {
+  elemento('estado').textContent = 'Procesando';
+  document.querySelectorAll('button').forEach(b => b.disabled = true);
+  try {
+    const response = await fetch('/accion', { method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({caso, accion, texto}) });
+    if (!response.ok) throw new Error('Falló el ensayo local');
+    const data = await response.json();
+    elemento('http').textContent = `Último HTTP: ${data.http || 'sin petición'}`;
+    elemento('duplicados').textContent = `Duplicados: ${data.duplicados || 0}`;
+    mostrar(data.estado);
+    elemento('estado').textContent = 'Listo';
+  } catch (error) { elemento('estado').textContent = error.message; }
+  finally { document.querySelectorAll('button').forEach(b => b.disabled = false); }
+}
+document.querySelectorAll('[data-accion]').forEach(b => b.onclick = () => ejecutar(b.dataset.accion));
+elemento('formulario-mensaje').onsubmit = event => {
+  event.preventDefault(); ejecutar('enviar', elemento('mensaje').value);
+};
+async function sesion(method, conCsrf = false) {
+  elemento('estado').textContent = 'Procesando';
+  try {
+    const headers = {'Content-Type':'application/json'};
+    if (conCsrf) headers['X-CSRF-Token'] = csrf;
+    const response = await fetch('/v1/sesion', { method, headers,
+      ...(method === 'POST' ? {body: JSON.stringify({login:'rosa-e2e', password:elemento('clave').value})} : {}) });
+    elemento('http').textContent = `Último HTTP: ${response.status}`;
+    if (method === 'POST' && response.ok) csrf = (await response.json()).csrf_token;
+    await actualizar();
+    elemento('estado').textContent = 'Listo';
+  } catch (error) { elemento('estado').textContent = error.message; }
+}
+elemento('formulario-sesion').onsubmit = event => { event.preventDefault(); sesion('POST'); };
+elemento('sin-csrf').onclick = () => sesion('DELETE');
+elemento('salir').onclick = () => sesion('DELETE', true);
+actualizar().then(() => elemento('estado').textContent = 'Listo')
+  .catch(error => elemento('estado').textContent = error.message);
+</script>
+</html>

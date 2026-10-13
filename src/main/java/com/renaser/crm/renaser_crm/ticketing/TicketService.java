@@ -7,6 +7,7 @@ import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;
 import com.renaser.crm.renaser_crm.consent.SupresionGlobalRepository;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
+import com.renaser.crm.renaser_crm.shared.Uuid7;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
@@ -128,7 +129,7 @@ public class TicketService {
         DiaEvento dia = dias.findById(diaEventoId).orElseThrow(
                 () -> new RecursoNoEncontradoException("No existe el día " + diaEventoId));
         Instant exp = dia.finEn(zonaDe(dia));
-        UUID ticketId = UUID.randomUUID();
+        UUID ticketId = Uuid7.nuevo(reloj);
         String token = firmante.sign(ticketId, asistenteId, diaEventoId, exp);
         TicketCheckin ticket = tickets.save(new TicketCheckin(ticketId, asistenteId, diaEventoId,
                 token, reloj.instant(), exp));

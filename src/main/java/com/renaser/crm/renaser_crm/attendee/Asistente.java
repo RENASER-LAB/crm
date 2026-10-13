@@ -1,12 +1,14 @@
 package com.renaser.crm.renaser_crm.attendee;
 
 import com.renaser.crm.renaser_crm.shared.EntidadBase;
+import com.renaser.crm.renaser_crm.shared.Uuid7;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -19,6 +21,10 @@ import java.util.UUID;
 @Entity
 @Table(name = "asistente")
 public class Asistente extends EntidadBase {
+
+    @Version
+    @Column(name = "version_conversacion", nullable = false)
+    private long versionConversacion = 1;
 
     @Column(name = "evento_id", nullable = false)
     private UUID eventoId;
@@ -62,7 +68,7 @@ public class Asistente extends EntidadBase {
     /** Alta: nace siempre en {@link Estado#REGISTRADO}. */
     public static Asistente registrar(UUID eventoId, String nombre, String telefonoNormalizado,
                                       String email, Instant ahora) {
-        return new Asistente(UUID.randomUUID(), eventoId, nombre, telefonoNormalizado, email, ahora);
+        return new Asistente(Uuid7.nuevo(), eventoId, nombre, telefonoNormalizado, email, ahora);
     }
 
     /** Solo {@link AsistenteService}: valida la transición y audita antes de llamar. */
@@ -84,6 +90,14 @@ public class Asistente extends EntidadBase {
     void marcarContacto(Instant cuando) {
         this.ultimoContacto = cuando;
         this.actualizadoEn = cuando;
+    }
+
+    void registrarCambioInscripcion(Instant cuando) {
+        this.actualizadoEn = cuando;
+    }
+
+    public long getVersionConversacion() {
+        return versionConversacion;
     }
 
     public UUID getEventoId() {

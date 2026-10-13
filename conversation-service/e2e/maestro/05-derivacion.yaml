@@ -1,0 +1,14 @@
+url: ${BASE_URL}/?caso=derivacion
+name: Información sin fuente queda pendiente de atención
+---
+- launchApp
+- tapOn:
+    css: '#mensaje'
+- inputText: Cuál es el precio secreto de mañana
+- tapOn: Enviar mensaje
+- extendedWaitUntil:
+    visible: 'Atención: PENDIENTE_HUMANO'
+    timeout: 10000
+- assertVisible: 'No puedo confirmar esa información ahora.*'
+- assertVisible: 'Respuestas aceptadas: 1'
+- takeScreenshot: derivacion-sin-inventar

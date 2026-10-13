@@ -47,7 +47,7 @@ public class EnviosLookup {
                     .param(asistenteId)
                     .query((rs, fila) -> new AsistenteDetalle.Envio(
                             rs.getString("plantilla"),
-                            rs.getObject("send_at", Instant.class),
+                            com.renaser.crm.renaser_crm.shared.JdbcFechas.instante(rs, "send_at"),
                             rs.getString("estado")))
                     .list();
         } catch (RuntimeException e) {

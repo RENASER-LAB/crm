@@ -1,0 +1,39 @@
+url: ${BASE_URL}/?caso=autonomia
+name: Memoria y veinte turnos con reinicio real
+---
+- launchApp
+- tapOn:
+    css: '#mensaje'
+- inputText: Me llamo Rosa
+- tapOn: Enviar mensaje
+- extendedWaitUntil:
+    visible: 'Nombre captado: Rosa'
+    timeout: 10000
+- repeat:
+    times: 9
+    commands:
+      - tapOn: Preguntar horario
+      - extendedWaitUntil:
+          visible: Listo
+          timeout: 10000
+- assertVisible: 'Entradas: 10'
+- assertVisible: 'Respuestas aceptadas: 10'
+- tapOn: Reiniciar API y worker
+- extendedWaitUntil:
+    visible: 'Reinicios reales: 1'
+    timeout: 20000
+- assertVisible: 'Nombre captado: Rosa'
+- repeat:
+    times: 10
+    commands:
+      - tapOn: Preguntar horario
+      - extendedWaitUntil:
+          visible: Listo
+          timeout: 10000
+- assertVisible: 'Entradas: 20'
+- assertVisible: 'Respuestas aceptadas: 20'
+- assertVisible: 'Mensajes guardados: 40'
+- assertVisible: 'Horario ficticio de prueba: 09:00 a 17:00.'
+- assertVisible: 'Capturas CRM pendientes: 1'
+- assertVisible: 'CRM: sin conexión'
+- takeScreenshot: autonomia-reinicio

@@ -1,0 +1,104 @@
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+import psycopg
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from psycopg_pool import PoolClosed, PoolTimeout
+
+from renaser_conversacion.api import (
+    conversaciones,
+    integracion,
+    metricas,
+    publicaciones,
+    salud,
+    seguimientos,
+    sesion,
+    webhook,
+)
+from renaser_conversacion.api.esquemas import ErrorEstandar
+from renaser_conversacion.dominio.modelos import ErrorDominio
+from renaser_conversacion.infraestructura.postgres import Almacen
+from renaser_conversacion.settings import Settings
+
+
+def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) -> FastAPI:
+    settings = settings or Settings()
+    owned = almacen is None
+    store = almacen or Almacen(settings)
+
+    @asynccontextmanager
+    async def lifespan(app):
+        if owned:
+            store.abrir()
+        yield
+        if owned:
+            store.cerrar()
+
+    app = FastAPI(
+        title="Conversación RENASER",
+        version="0.1.0",
+        lifespan=lifespan,
+        responses={str(code): {"model": ErrorEstandar} for code in (401, 403, 409, 413, 422, 429, 503)},
+    )
+    app.state.settings, app.state.almacen = settings, store
+
+    @app.middleware("http")
+    async def correlacion(request: Request, call_next):
+        request.state.correlation_id = str(uuid4())
+        response = await call_next(request)
+        response.headers["X-Correlation-ID"] = request.state.correlation_id
+        response.headers["Cache-Control"] = "no-store"
+        return response
+
+    @app.exception_handler(ErrorDominio)
+    async def dominio(request, error):
+        return JSONResponse(
+            status_code=error.status,
+            content={
+                "code": error.code,
+                "message": error.message,
+                "retryable": error.retryable,
+                "correlation_id": request.state.correlation_id,
+            },
+        )
+
+    async def sin_almacen(request, error):
+        return JSONResponse(
+            status_code=503,
+            content={
+                "code": "persistencia_no_disponible",
+                "message": "Almacenamiento durable no disponible",
+                "retryable": True,
+                "correlation_id": request.state.correlation_id,
+            },
+        )
+
+    for tipo in (psycopg.Error, PoolTimeout, PoolClosed):
+        app.add_exception_handler(tipo, sin_almacen)
+
+    @app.exception_handler(RequestValidationError)
+    async def validacion(request, error):
+        return JSONResponse(
+            status_code=422,
+            content={
+                "code": "peticion_invalida",
+                "message": "Revise los campos de la petición",
+                "retryable": False,
+                "correlation_id": request.state.correlation_id,
+            },
+        )
+
+    app.include_router(salud.router)
+    app.include_router(webhook.router)
+    app.include_router(sesion.router)
+    app.include_router(conversaciones.router)
+    app.include_router(integracion.router)
+    app.include_router(publicaciones.router)
+    app.include_router(seguimientos.router)
+    app.include_router(metricas.router)
+    return app
+
+
+app = crear_app()

@@ -19,6 +19,11 @@ import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
  * @param interactivo sólo con {@link Tipo#INTERACTIVO}: los botones o la lista. {@code texto}
  *                  lleva entonces el cuerpo del mensaje, para que lo que lee {@code texto} (el
  *                  gate, los logs) siga viendo lo que la persona va a leer.
+ * @param clave     clave lógica estable del envío (misma decisión, misma clave tras reintentos o
+ *                  reinicios): {@code agenda:<fila>}, {@code inscripcion-recordatorio:<id>},
+ *                  {@code respuesta:<wamid entrante>:<n>}. null = sin clave; ver {@link ClaveDeEnvio}.
+ * @param momento   instante lógico estable del envío (la hora programada, la del pendiente, la del
+ *                  turno): de él salen las fechas de la solicitud, para que un reintento sea idéntico.
  */
 public record PeticionEnvio(
         UUID asistenteId,
@@ -30,7 +35,15 @@ public record PeticionEnvio(
         Ubicacion ubicacion,
         String texto,
         MensajeInteractivo interactivo,
-        OrigenEnvio origen) {
+        OrigenEnvio origen,
+        String clave,
+        java.time.Instant momento) {
+
+    /** La misma petición con su clave lógica estable y el instante del que derivan sus fechas. */
+    public PeticionEnvio conClave(String nueva, java.time.Instant instante) {
+        return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
+                origen, nueva, instante);
+    }
 
     public enum Tipo {
         PLANTILLA,
@@ -49,31 +62,31 @@ public record PeticionEnvio(
     public static PeticionEnvio plantilla(UUID asistenteId, String telefono, String plantilla,
                                           List<String> params, OrigenEnvio origen) {
         return new PeticionEnvio(asistenteId, telefono, Tipo.PLANTILLA, plantilla, params,
-                null, null, null, null, origen);
+                null, null, null, null, origen, null, null);
     }
 
     public static PeticionEnvio plantillaConUbicacion(UUID asistenteId, String telefono, String plantilla,
                                                       List<String> params, Ubicacion ubicacion,
                                                       OrigenEnvio origen) {
         return new PeticionEnvio(asistenteId, telefono, Tipo.PLANTILLA, plantilla, params,
-                null, ubicacion, null, null, origen);
+                null, ubicacion, null, null, origen, null, null);
     }
 
     public static PeticionEnvio plantillaConImagen(UUID asistenteId, String telefono, String plantilla,
                                                    List<String> params, MediaAdjunto imagen,
                                                    OrigenEnvio origen) {
         return new PeticionEnvio(asistenteId, telefono, Tipo.PLANTILLA_CON_IMAGEN, plantilla, params,
-                imagen, null, null, null, origen);
+                imagen, null, null, null, origen, null, null);
     }
 
     /** Texto seguido del pin de ubicación, que WhatsApp dibuja como un mapa. */
     public static PeticionEnvio textoConUbicacion(UUID asistenteId, String telefono, String texto,
                                                   Ubicacion ubicacion, OrigenEnvio origen) {
-        return new PeticionEnvio(asistenteId, telefono, Tipo.TEXTO, null, null, null, ubicacion, texto, null, origen);
+        return new PeticionEnvio(asistenteId, telefono, Tipo.TEXTO, null, null, null, ubicacion, texto, null, origen, null, null);
     }
 
     public static PeticionEnvio texto(UUID asistenteId, String telefono, String texto, OrigenEnvio origen) {
-        return new PeticionEnvio(asistenteId, telefono, Tipo.TEXTO, null, null, null, null, texto, null, origen);
+        return new PeticionEnvio(asistenteId, telefono, Tipo.TEXTO, null, null, null, null, texto, null, origen, null, null);
     }
 
     /**
@@ -93,6 +106,6 @@ public record PeticionEnvio(
             throw new IllegalArgumentException("un mensaje interactivo lleva botones o filas, exactamente uno de los dos");
         }
         return new PeticionEnvio(asistenteId, telefono, Tipo.INTERACTIVO, null, null, null, null,
-                mensaje.texto(), mensaje, origen);
+                mensaje.texto(), mensaje, origen, null, null);
     }
 }

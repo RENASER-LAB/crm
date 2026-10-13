@@ -1,0 +1,56 @@
+<section class="panel" aria-labelledby="metricas-titulo">
+  <header class="panel-heading">
+    <div><div class="eyebrow">SOLO LECTURA</div><h1 id="metricas-titulo">Métricas</h1>
+      <p class="lead">Resultados del asistente por cuenta. Una conversión cuenta solo cuando el CRM la confirmó.</p></div>
+    <div class="task-actions">
+      @if (accounts().length > 1) {
+        <label class="visually-hidden" for="metricas-cuenta">Cuenta de WhatsApp</label>
+        <select id="metricas-cuenta" [ngModel]="accountId()" (ngModelChange)="accountChange.emit($event)">
+          @for (account of accounts(); track account.account_id) { <option [value]="account.account_id">{{ account.cuenta_externa }} · {{ account.ambito }}</option> }
+        </select>
+      }
+      <label class="visually-hidden" for="metricas-periodo">Periodo</label>
+      <select id="metricas-periodo" [ngModel]="days()" (ngModelChange)="days.set(+$event)">
+        <option [ngValue]="7">Últimos 7 días</option>
+        <option [ngValue]="30">Últimos 30 días</option>
+        <option [ngValue]="90">Últimos 90 días</option>
+      </select>
+      <button type="button" (click)="load()" [disabled]="loading()">Actualizar</button>
+    </div>
+  </header>
+
+  @if (error()) { <p class="alert error-alert" role="alert">{{ error() }}</p> }
+
+  @if (metrics(); as m) {
+    <p class="hint">Datos al {{ m.as_of | date:'dd/MM/yyyy HH:mm' }}.</p>
+    <div class="metrics">
+      <div class="card"><div class="eyebrow">CONVERSACIONES</div><p class="figure">{{ count(m.conversations) }}</p></div>
+      <div class="card"><div class="eyebrow">DATOS CAPTADOS</div><p class="figure">{{ count(m.captured) }}</p></div>
+      <div class="card"><div class="eyebrow">CONVERSIONES CONFIRMADAS</div><p class="figure">{{ count(m.confirmed_conversions) }}</p></div>
+      <div class="card"><div class="eyebrow">PENDIENTES AHORA</div><p class="figure">{{ count(m.pending) }}</p>
+        @if (m.pending_detail; as p) { <p class="hint">Atención humana {{ p.human }} · CRM {{ p.business_operations }} · sincronización {{ p.capture_sync }} · audio {{ p.media }}</p> }
+      </div>
+      <div class="card"><div class="eyebrow">COSTO TOTAL</div><p class="figure">{{ totalCost(m) }}</p><p class="hint">{{ costNote(m) }}</p></div>
+      <div class="card"><div class="eyebrow">TIEMPO DE RESPUESTA</div><p class="figure">{{ latency(m.latency?.p50_ms) }}</p>
+        <p class="hint">Mediana. El 95 % responde en {{ latency(m.latency?.p95_ms) }} · {{ count(m.latency?.samples) }} muestras</p></div>
+      <div class="card"><div class="eyebrow">DERIVADAS A PERSONA</div><p class="figure">{{ count(m.derived_to_human) }}</p></div>
+      <div class="card"><div class="eyebrow">ENVÍOS FALLIDOS / INCIERTOS</div><p class="figure">{{ count(m.failed_sends) }} / {{ count(m.uncertain_sends) }}</p></div>
+    </div>
+    @if (entries(m.confirmed_operations).length) {
+      <div class="card"><h2>Operaciones confirmadas por el CRM</h2>
+        <ul class="plain-list">@for (item of entries(m.confirmed_operations); track item[0]) { <li>{{ operationLabels[item[0]] ?? item[0] }}: {{ item[1] }}</li> }</ul></div>
+    }
+    @if (entries(m.executions_by_model).length) {
+      <div class="card"><h2>Ejecuciones por modelo</h2>
+        <ul class="plain-list">@for (item of entries(m.executions_by_model); track item[0]) { <li>{{ item[0] }}: {{ item[1] }}</li> }</ul></div>
+    }
+    @if (m.budgets?.length) {
+      <div class="card"><h2>Presupuestos</h2>
+        <ul class="plain-list">@for (budget of m.budgets; track budget.resource + budget.currency) {
+          <li>{{ budget.resource }}: {{ money(budget.used) }} de {{ money(budget.limit) }} {{ budget.currency }} ({{ budget.percent }} %)@if (budget.stopped) { · <strong class="late">detenido</strong> }</li>
+        }</ul></div>
+    }
+  } @else {
+    <p class="empty">{{ loading() ? 'Cargando métricas…' : 'Sin métricas para mostrar.' }}</p>
+  }
+</section>

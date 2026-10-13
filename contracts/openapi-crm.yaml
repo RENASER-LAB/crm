@@ -92,7 +92,7 @@ paths:
       responses:
         '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } }
         '400': { description: Nombre vacío o slug inválido }
-        '409': { description: Slug repetido, o publicado sin ningún día (ProblemDetail con detail en español) }
+        '409': { description: 'Slug repetido, o publicado sin ningún día (ProblemDetail con detail en español)' }
   /api/admin/eventos/{eventoId}:
     parameters: [{ $ref: '#/components/parameters/EventoId' }]
     get: { responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EventoDetalle' } } } } } }
@@ -157,8 +157,8 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaGuardar' } } } }
       responses:
         '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } }
-        '400': { description: Un día sin fecha u horario, o con fin antes del inicio }
-        '409': { description: Nombre repetido en el evento, o el evento ya tiene otro día en esa fecha (otro horario o sede) }
+        '400': { description: 'Un día sin fecha u horario, o con fin antes del inicio' }
+        '409': { description: 'Nombre repetido en el evento, o el evento ya tiene otro día en esa fecha (otro horario o sede)' }
         '422': { description: diaEventoId no es de este evento }
   /api/admin/campanas/{campanaId}:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -168,7 +168,7 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaGuardar' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } }
-        '409': { description: Quitar un día con inscritos, cambiar la fecha de un día con inscritos o campaña archivada (ProblemDetail, detail en español) }
+        '409': { description: 'Quitar un día con inscritos, cambiar la fecha de un día con inscritos o campaña archivada (ProblemDetail, detail en español)' }
         '422': { description: Un id de día que no es de este evento }
   /api/admin/campanas/{campanaId}/archivar:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -306,6 +306,35 @@ paths:
                   total: { $ref: '#/components/schemas/Embudo' }
                   porVariante: { type: array, items: { allOf: [{ $ref: '#/components/schemas/Embudo' }, { type: object, properties: { varianteId: { type: string, format: uuid }, nombre: { type: string } } }] } }
                   bot: { type: object, properties: { entradas: { type: integer }, inscritosPorChat: { type: integer } } }
+  # Integración del chatbot independiente v1 (contrato previsto).
+  /api/integraciones/conversacion/v1/observaciones:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1observaciones'
+  /api/integraciones/conversacion/v1/observaciones/{event_id}:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1observaciones~1{event_id}'
+  /api/integraciones/conversacion/v1/atribuciones:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1atribuciones'
+  /api/integraciones/conversacion/v1/atribuciones/{event_id}:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1atribuciones~1{event_id}'
+  /api/integraciones/conversacion/v1/flujos:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1flujos'
+  /api/integraciones/conversacion/v1/flujos/{event_id}:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1flujos~1{event_id}'
+  /api/integraciones/conversacion/v1/identidades/resolver:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1identidades~1resolver'
+  /api/integraciones/conversacion/v1/registros:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1registros'
+  /api/integraciones/conversacion/v1/asistencias:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1asistencias'
+  /api/integraciones/conversacion/v1/operaciones:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1operaciones'
+  /api/integraciones/conversacion/v1/operaciones/{operation_id}:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1operaciones~1{operation_id}'
+  /api/integraciones/conversacion/v1/publicaciones:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1publicaciones'
+  /api/integraciones/conversacion/v1/proyecciones:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1proyecciones'
+  # Fin integración del chatbot independiente v1.
+
   # ---- Flyers de campaña (specs/003-flyers-de-campana) ----
   /api/admin/campanas/{campanaId}/flyer:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
@@ -338,7 +367,7 @@ paths:
                 idPeticion: { type: string, format: uuid }
       responses:
         '201': { description: Al menos una versión nueva, content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
-        '200': { description: Petición repetida, sin nada nuevo, content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
+        '200': { description: 'Petición repetida, sin nada nuevo', content: { application/json: { schema: { $ref: '#/components/schemas/Generacion' } } } }
         '409': { description: 'Campaña archivada, o ya se está generando para esta campaña: no se llama a la IA (R15)' }
         '422': { description: A la campaña le faltan datos, content: { application/json: { schema: { $ref: '#/components/schemas/FaltanDatos' } } } }
         '503': { description: 'Fallaron todas: la consola ofrece escribir a mano (FR-016)', content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
@@ -441,7 +470,7 @@ paths:
                 actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; vacío → «consola»' }
       responses:
         '200': { description: 'Guardada (o petición repetida, o sin cambios)', content: { application/json: { schema: { $ref: '#/components/schemas/Maquetacion' } } } }
-        '400': { description: El formato no es VERTICAL, CUADRADO ni HISTORIA }
+        '400': { description: 'El formato no es VERTICAL, CUADRADO ni HISTORIA' }
         '404': { description: No existe la campaña o la versión no es suya }
         '409':
           description: Campaña archivada (FR-127, sin actual), o la revisión no es la vigente (con actual)
@@ -586,7 +615,7 @@ paths:
                 mensaje: { type: string, minLength: 1, maxLength: 500 }
                 actor: { type: string, nullable: true, maxLength: 60, description: 'El nombre de Ajustes; sin él, «consola»' }
       responses:
-        '201': { description: El mensaje y la respuesta, y la versión nueva si hubo cambio, content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaChat' } } } }
+        '201': { description: 'El mensaje y la respuesta, y la versión nueva si hubo cambio', content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaChat' } } } }
         '200': { description: Petición repetida; devuelve lo mismo, content: { application/json: { schema: { $ref: '#/components/schemas/RespuestaChat' } } } }
         '404': { description: No existe la campaña o la versión no es suya }
         '409': { description: Campaña archivada }
@@ -663,7 +692,7 @@ paths:
         '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
         '200': { description: Petición repetida, content: { application/json: { schema: { $ref: '#/components/schemas/FlyerVista' } } } }
         '404': { description: No existe la campaña }
-        '409': { description: Campaña archivada, o ya se está generando otro fondo para ella }
+        '409': { description: 'Campaña archivada, o ya se está generando otro fondo para ella' }
         '422': { description: Falta el idPeticion o la escena no tiene de 10 a 500 caracteres }
         '503': { description: El servicio de imágenes no está configurado o no respondió (FR-022), content: { application/json: { schema: { $ref: '#/components/schemas/NoDisponible' } } } }
     delete:
@@ -805,7 +834,7 @@ paths:
                   copia: { type: boolean }
                   copiaMotivo: { type: string, nullable: true }
         '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
-        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
   /api/admin/redes/cuentas/{igId}/resumen:
     parameters:
       - { name: igId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
@@ -815,10 +844,10 @@ paths:
       summary: Resumen y publicaciones de una cuenta en un periodo (FR-008 a FR-013)
       responses:
         '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenCuenta' } } } }
-        '400': { description: igId no numérico o dias fuera de 7, 14 o 30 }
+        '400': { description: 'igId no numérico o dias fuera de 7, 14 o 30' }
         '404': { description: La cuenta no está entre las que lee la clave }
         '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
-        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
   # ---- Fichas de publicación (specs/008-fichas-publicacion) ----
   # Una cifra que Meta no dio lleva su motivo, nunca un 0 (FR-005). Solo GET a Meta (FR-024).
   /api/admin/redes/cuentas/{igId}/publicaciones/{mediaId}:
@@ -831,10 +860,10 @@ paths:
       description: Cacheada 10 minutos. Si Meta falla y hay copia guardada, responde con ella (copia=true).
       responses:
         '200': { description: Ficha, content: { application/json: { schema: { $ref: '#/components/schemas/FichaInstagram' } } } }
-        '400': { description: igId no numérico, o mediaId con otros caracteres o de más de 80 }
+        '400': { description: 'igId no numérico, o mediaId con otros caracteres o de más de 80' }
         '404': { description: 'La cuenta no está entre las que lee la clave, o la publicación es de otra cuenta (sin codigo); o ya no existe o la clave ya no puede leerla (codigo PUBLICACION_NO_EXISTE, nunca con copia)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
         '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
-        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
   # Páginas de Facebook (specs/008, historia 2). El servidor lee /{paginaId}/posts y sus cifras con la clave de
   # la página (sondeo V6), que nunca sale en una respuesta ni en la copia (FR-025).
   /api/admin/redes/paginas:
@@ -849,7 +878,7 @@ paths:
       responses:
         '200': { description: Páginas, content: { application/json: { schema: { $ref: '#/components/schemas/Paginas' } } } }
         '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
-        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
   /api/admin/redes/paginas/{paginaId}/publicaciones:
     parameters:
       - { name: paginaId, in: path, required: true, schema: { type: string, pattern: '^[0-9]+$' } }
@@ -866,7 +895,7 @@ paths:
         '400': { description: paginaId no numérico }
         '404': { description: 'La página no está entre las que lee la clave, o le faltan permisos de Facebook' }
         '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
-        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
   # Ficha de una publicación de Facebook (specs/008, historia 3). Con la clave de la página (sondeo V6), que
   # nunca sale en una respuesta, en la copia ni en un registro (FR-025).
   /api/admin/redes/paginas/{paginaId}/publicaciones/{postId}:
@@ -884,10 +913,10 @@ paths:
         salen.
       responses:
         '200': { description: Ficha, content: { application/json: { schema: { $ref: '#/components/schemas/FichaFacebook' } } } }
-        '400': { description: paginaId no numérico, o postId con otros caracteres o de más de 80 }
+        '400': { description: 'paginaId no numérico, o postId con otros caracteres o de más de 80' }
         '404': { description: 'La página no está entre las que lee la clave, o el postId no empieza por {paginaId}_ (sin codigo); o ya no existe o la clave ya no puede leerla (codigo PUBLICACION_NO_EXISTE, nunca con copia)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
         '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
-        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
   # Resumen de una página de Facebook (specs/008, historia 4). Con la clave de la página (sondeo V12), que nunca
   # sale en una respuesta, en la copia ni en un registro (FR-025). Nunca pide métricas retiradas (FR-033, SC-010).
   /api/admin/redes/paginas/{paginaId}/resumen:
@@ -906,10 +935,10 @@ paths:
         con sus seguidores.
       responses:
         '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenPagina' } } } }
-        '400': { description: paginaId no numérico o dias fuera de 7, 14 o 30 }
+        '400': { description: 'paginaId no numérico o dias fuera de 7, 14 o 30' }
         '404': { description: 'La página no está entre las que lee la clave, o le faltan permisos de Facebook' }
         '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
-        '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+        '503': { description: 'Falta la clave o no es válida, y no hay copia', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
 components:
   parameters:
     Periodo:
@@ -1087,7 +1116,7 @@ components:
         sede: { type: string, nullable: true, description: 'Lugar propio del día (V18). Sin sede ni dirección, el del evento' }
         direccion: { type: string, nullable: true }
         mapsUrl: { type: string, nullable: true }
-        lat: { type: number, nullable: true, description: si hay mapsUrl, salen de él }
+        lat: { type: number, nullable: true, description: 'si hay mapsUrl, salen de él' }
         lng: { type: number, nullable: true }
     EventoGuardar:
       type: object
@@ -1137,7 +1166,7 @@ components:
           maxLength: 1024
           description: 'Variables {{1}}..{{n}} en orden; ni al principio ni al final (un punto detrás no cuenta); nunca pegadas'
           example: 'Hola {{1}}, {{2}} empieza en {{3}}, en {{4}}. Te esperamos.'
-        ejemplos: { type: array, items: { type: string }, description: Uno por variable, en orden }
+        ejemplos: { type: array, items: { type: string }, description: 'Uno por variable, en orden' }
         botones: { type: array, nullable: true, maxItems: 3, items: { type: string, maxLength: 25 }, description: Respuestas rápidas }
     PlantillaWhatsApp:
       type: object
@@ -1193,7 +1222,7 @@ components:
         estado: { type: string, enum: [ACTIVA, ARCHIVADA] }
         rutaActiva: { type: boolean }
         rutaRespuestas: { type: integer }
-        inscripcionWhatsappDelEvento: { type: boolean, description: si es false, «Inscribirme» del bot manda el enlace en vez del mini formulario }
+        inscripcionWhatsappDelEvento: { type: boolean, description: 'si es false, «Inscribirme» del bot manda el enlace en vez del mini formulario' }
         saludoWa: { type: string, nullable: true }
         variantes: { type: array, items: { $ref: '#/components/schemas/VarianteResumen' } }
         dias: { type: array, description: 'Las fechas de la campaña (V18), por fecha y hora; diaEventoId es la primera', items: { $ref: '#/components/schemas/DiaCampana' } }

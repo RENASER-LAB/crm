@@ -6,6 +6,17 @@ public final class Telefonos {
     private Telefonos() {
     }
 
+    /** Huella estable y no reversible a simple vista (16 hex de SHA-256) para claves y logs. */
+    public static String huella(String e164) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(("renaser-telefono:" + e164).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(h, 0, 8);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     /**
      * {@code +51999888777} → {@code +51 9** *** 777} (formato del OpenAPI). Si el número no tiene
      * la forma esperada, degrada a primer dígito + asteriscos + últimos tres.

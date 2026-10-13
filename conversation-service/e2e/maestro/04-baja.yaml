@@ -1,0 +1,20 @@
+url: ${BASE_URL}/?caso=baja
+name: BAJA conserva entradas y bloquea nuevas respuestas
+---
+- launchApp
+- tapOn: Preguntar horario
+- extendedWaitUntil:
+    visible: 'Respuestas aceptadas: 1'
+    timeout: 10000
+- tapOn: Enviar BAJA
+- extendedWaitUntil:
+    visible: 'BAJA: activa'
+    timeout: 10000
+- tapOn: Preguntar horario
+- extendedWaitUntil:
+    visible: 'Entradas: 3'
+    timeout: 10000
+- assertVisible: 'Respuestas aceptadas: 1'
+- assertVisible: 'Mensajes guardados: 4'
+- assertVisible: 'BAJA: activa'
+- takeScreenshot: baja-sin-respuesta
