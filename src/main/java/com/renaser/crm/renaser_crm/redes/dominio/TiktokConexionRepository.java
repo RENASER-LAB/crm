@@ -10,4 +10,10 @@ public interface TiktokConexionRepository extends JpaRepository<TiktokConexion, 
 
     /** La conexión vigente: {@code ACTIVA} o {@code RECONECTAR}. */
     Optional<TiktokConexion> findByVigenteTrue();
+
+    /**
+     * La última que se conectó, aunque ya esté desconectada: de su cuenta sale la copia cuando no hay ninguna
+     * vigente, porque las fotos se conservan al desconectar (specs/007, research R7).
+     */
+    Optional<TiktokConexion> findFirstByOrderByConectadaEnDesc();
 }

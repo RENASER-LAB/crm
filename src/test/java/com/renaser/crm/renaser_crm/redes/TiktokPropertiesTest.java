@@ -178,6 +178,20 @@ class TiktokPropertiesTest {
     void rutaDeVuelta() {
         assertThat(con("redirect-uri", "https://otro.prueba/api/redes/tiktok/callback").rutaDeVuelta())
                 .isEqualTo("/api/redes/tiktok/callback");
+        assertThat(con("redirect-uri", "https://otro.prueba/otra/vuelta").rutaDeVuelta()).isEqualTo("/otra/vuelta");
+    }
+
+    @Test
+    @DisplayName("T028: la ruta para el @GetMapping de la vuelta, nunca la raíz; y una dirección sin ruta no vale")
+    void rutaParaLaVuelta() {
+        assertThat(TiktokProperties.rutaDe(null)).isEqualTo("/api/redes/tiktok/callback");
+        assertThat(TiktokProperties.rutaDe("  ")).isEqualTo("/api/redes/tiktok/callback");
+        assertThat(TiktokProperties.rutaDe("https://otro.prueba/otra/vuelta")).isEqualTo("/otra/vuelta");
+        assertThat(TiktokProperties.rutaDe("https://otro.prueba/")).isEqualTo("/api/redes/tiktok/callback");
+        assertThat(TiktokProperties.rutaDe("https://otro.prueba")).isEqualTo("/api/redes/tiktok/callback");
+
+        assertThat(con("redirect-uri", "https://otro.prueba/").queFalta())
+                .containsExactly("RENASER_REDES_TIKTOK_REDIRECT_URI no tiene ruta (p. ej. /api/redes/tiktok/callback)");
     }
 
     @Test

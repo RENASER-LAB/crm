@@ -814,6 +814,113 @@ paths:
         '404': { description: 'La página no está entre las que lee la clave, o le faltan permisos de Facebook' }
         '502': { description: Meta no respondió y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
         '503': { description: Falta la clave o no es válida, y no hay copia, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaRedes' } } } }
+  # ---- TikTok en Redes sociales (specs/007-redes-tiktok) ----
+  # Las de /api/admin/redes/tiktok van detrás del basic_auth de Caddy y de renaser.gestion-eventos=true. La vuelta,
+  # /api/redes/tiktok/callback, es PÚBLICA a propósito y la protege el state de un solo uso (research R2). Ninguna
+  # respuesta lleva el secreto de la app, un permiso de la cuenta, el código de autorización ni el open_id (FR-003,
+  # SC-004). Lo que TikTok no dio no viene en el JSON: nunca 0 (FR-015).
+  /api/admin/redes/tiktok/estado:
+    get:
+      summary: Modo, si la app está lista y el estado de la conexión (FR-005, FR-013)
+      description: >-
+        No llama a TikTok: sale de la configuración y de redes_tiktok_conexion. Responde 200 también sin app
+        (app = FALTA) o con modo apagado.
+      responses:
+        '200': { description: Estado, content: { application/json: { schema: { $ref: '#/components/schemas/EstadoTiktok' } } } }
+  /api/admin/redes/tiktok/conexion:
+    post:
+      summary: Empezar a conectar (FR-002, FR-004). Crea el state y devuelve la URL de TikTok
+      description: >-
+        Crea un state de un solo uso (32 bytes en base64url, 10 minutos, como mucho 20 a la vez, en memoria) con
+        quién lo pidió, y devuelve la URL de autorización de TikTok (client_key, los cuatro scope, redirect_uri,
+        state y response_type=code). En modo fake, la propia dirección de vuelta con un código ficticio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [staffUsuario]
+              properties:
+                staffUsuario: { type: string, minLength: 1, maxLength: 120, description: Quién conecta; va a la auditoría como consola:<staffUsuario> }
+      responses:
+        '200':
+          description: La URL a la que la consola manda al navegador
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [urlAutorizacion]
+                properties:
+                  urlAutorizacion: { type: string, description: 'https://www.tiktok.com/v2/auth/authorize/?… (en fake, /api/redes/tiktok/callback?…)' }
+        '400': { description: Falta staffUsuario, está vacío o pasa de 120 caracteres }
+        '502': { description: TikTok no respondió (TIKTOK_NO_DISPONIBLE), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '503': { description: Sin la app configurada o modo apagado (SIN_APP), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+    delete:
+      summary: Desconectar (FR-006). Retira el permiso en TikTok y borra los permisos guardados
+      description: >-
+        Idempotente: sin conexión, 204 igual. Aunque TikTok falle al retirar, los permisos se borran de la base, la
+        conexión queda DESCONECTADA y se audita TIKTOK_DESCONECTADA. Las fotos diarias se conservan.
+      parameters:
+        - { name: staffUsuario, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 120 } }
+      responses:
+        '204': { description: Desconectada }
+        '400': { description: Falta staffUsuario, está vacío o pasa de 120 caracteres }
+  /api/admin/redes/tiktok/resumen:
+    get:
+      summary: Resumen de la cuenta conectada en un periodo (FR-008, FR-010, FR-015)
+      description: >-
+        Cifras de ahora en vivo, cacheadas 10 minutos. El periodo va de hoy - dias a hoy, en días de Lima. Si TikTok
+        falla, hay que reconectar o ya no hay conexión, la última foto guardada (de la conexión vigente o, sin
+        ninguna, de la última que se conectó) con copia = true, su hora en generadoEn y el motivo. La serie solo
+        tiene los días con foto.
+      parameters:
+        - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Resumen, content: { application/json: { schema: { $ref: '#/components/schemas/ResumenTiktok' } } } }
+        '400': { description: dias fuera de 7, 14 o 30 }
+        '409': { description: Sin conexión (SIN_CONEXION) o hay que reconectar (RECONECTAR), y no hay ninguna foto, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '502': { description: TikTok no respondió y no hay foto (TIKTOK_NO_DISPONIBLE, LIMITE_DE_LLAMADAS), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '503': { description: Sin la app configurada (SIN_APP), content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+  /api/admin/redes/tiktok/videos:
+    get:
+      summary: Los vídeos recientes, por vistas (FR-009, FR-010)
+      description: >-
+        Los últimos videos-maximos (40) públicos, de más a menos vistas (los que no tienen vistas, al final).
+        Cacheados 10 minutos; si TikTok falla, los de la última foto, sin portada, con copia = true.
+      parameters:
+        - { name: dias, in: query, required: false, schema: { type: integer, enum: [7, 14, 30], default: 30 } }
+        - { name: actualizar, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        '200': { description: Vídeos, content: { application/json: { schema: { $ref: '#/components/schemas/VideosTiktok' } } } }
+        '400': { description: dias fuera de 7, 14 o 30 }
+        '409': { description: SIN_CONEXION o RECONECTAR, sin ninguna foto, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '502': { description: TIKTOK_NO_DISPONIBLE o LIMITE_DE_LLAMADAS, sin foto, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+        '503': { description: SIN_APP, content: { application/problem+json: { schema: { $ref: '#/components/schemas/ProblemaTiktok' } } } }
+  /api/redes/tiktok/callback:
+    get:
+      summary: Dirección de vuelta de TikTok (PÚBLICA, fuera del basic_auth; FR-004)
+      description: >-
+        TikTok devuelve aquí al navegador tras la autorización (Login Kit Web). Valida el state (de un solo uso y 10
+        minutos), canjea el código en el servidor una sola vez (sin reintento), exige los cuatro permisos, guarda la
+        conexión cifrada, toma la foto del día si no la hay y audita TIKTOK_CONECTADA. Siempre responde 302 a la
+        consola, sin el código ni ningún permiso en la URL. Nunca registra el código. La ruta exacta es la de
+        renaser.redes.tiktok.redirect-uri; si cambia el dominio, cambia la variable, no el código.
+      parameters:
+        - { name: code, in: query, required: false, schema: { type: string }, description: El código de autorización. Nunca se registra }
+        - { name: state, in: query, required: false, schema: { type: string } }
+        - { name: scopes, in: query, required: false, schema: { type: string }, description: Los permisos concedidos, separados por comas }
+        - { name: error, in: query, required: false, schema: { type: string }, description: access_denied si la persona canceló }
+        - { name: error_description, in: query, required: false, schema: { type: string }, description: Se ignora; no se registra }
+      responses:
+        '302':
+          description: >-
+            Vuelta a la consola. Location = /redes?red=tiktok&tiktok={resultado}, con resultado conectada | cancelada |
+            faltan-permisos | enlace-caducado | no-disponible | fallo. Cabeceras Cache-Control: no-store y
+            Referrer-Policy: no-referrer.
+          headers:
+            Location: { schema: { type: string, example: '/redes?red=tiktok&tiktok=conectada' } }
 components:
   parameters:
     Periodo:
@@ -2220,3 +2327,110 @@ components:
               type: string
               enum:
               - SIN_PERMISO_ESTADISTICAS
+    # ---- TikTok en Redes sociales (specs/007-redes-tiktok) ----
+    # Un campo ausente es que TikTok no lo dio o no aplica: la consola pinta «—», nunca 0 (FR-015).
+    EstadoTiktok:
+      type: object
+      required: [modo, app, conexion]
+      properties:
+        modo: { type: string, enum: [fake, tiktok, apagado] }
+        app:
+          type: string
+          enum: [LISTA, FALTA]
+          description: FALTA con modo apagado, o en modo tiktok si falta la clave de cliente, el secreto, una dirección de vuelta válida o la clave de cifrado
+        conexion: { type: string, enum: [SIN_CONECTAR, ACTIVA, RECONECTAR] }
+        motivo: { type: string, description: Por qué hay que reconectar, para la persona. Solo con RECONECTAR }
+        cuenta: { $ref: '#/components/schemas/CuentaTiktok' }
+        conectadaPor: { type: string, description: 'El staffUsuario de quien conectó (sin el prefijo consola:)' }
+        conectadaEn: { type: string, format: date-time }
+        permisos: { type: array, items: { type: string }, description: Los concedidos, por su nombre (nunca un permiso de acceso) }
+        faltanPermisos: { type: array, items: { type: string } }
+        renovacionVenceEn: { type: string, format: date-time, description: Solo si al permiso de renovación le quedan menos de 30 días }
+        ultimaFoto: { type: string, format: date, description: El día de la última foto de la cuenta }
+    CuentaTiktok:
+      type: object
+      required: [usuario]
+      properties:
+        usuario: { type: string, description: username, sin @ }
+        nombre: { type: string, description: display_name }
+        foto: { type: string, description: 'avatar_url; solo en vivo, porque caduca. Si no carga, iniciales' }
+        seguidores: { type: integer, format: int64, description: 'En el estado, los de la última foto' }
+    CifrasTiktok:
+      type: object
+      description: Un campo ausente es que TikTok no lo dio
+      properties:
+        seguidores: { type: integer, format: int64 }
+        seguidos: { type: integer, format: int64 }
+        meGusta: { type: integer, format: int64 }
+        videos: { type: integer, format: int64 }
+    PuntoSerieTiktok:
+      type: object
+      required: [fecha, valor]
+      properties:
+        fecha: { type: string, format: date }
+        valor: { type: integer, format: int64 }
+    PeriodoTiktok:
+      type: object
+      required: [dias, desde, hasta]
+      description: De hoy - dias a hoy, en días de Lima
+      properties:
+        dias: { type: integer, enum: [7, 14, 30] }
+        desde: { type: string, format: date }
+        hasta: { type: string, format: date }
+    ResumenTiktok:
+      type: object
+      required: [periodo, cuenta, ahora, serieSeguidores, noDisponibles, copia]
+      properties:
+        periodo: { $ref: '#/components/schemas/PeriodoTiktok' }
+        cuenta: { $ref: '#/components/schemas/CuentaTiktok' }
+        ahora: { $ref: '#/components/schemas/CifrasTiktok' }
+        cambio:
+          type: object
+          description: Ausente con menos de dos puntos en el periodo (una foto de un día anterior al de ahora)
+          required: [desdeFecha, cifras]
+          properties:
+            desdeFecha: { type: string, format: date, description: La primera foto del periodo }
+            cifras: { $ref: '#/components/schemas/CifrasTiktok' }
+        datosDesde: { type: string, format: date, description: La primera foto que existe, para decir desde cuándo hay evolución }
+        serieSeguidores: { type: array, items: { $ref: '#/components/schemas/PuntoSerieTiktok' }, description: Solo días con foto; los demás no vienen }
+        noDisponibles:
+          type: array
+          items: { type: string, enum: [ALCANCE, TIEMPO_DE_VISIONADO, FUENTES_DE_TRAFICO, AUDIENCIA] }
+          description: Lo que TikTok no da para esta cuenta (FR-015)
+        generadoEn: { type: string, format: date-time, description: Cuándo se leyó de TikTok o, en la copia, cuándo se tomó la foto }
+        copia: { type: boolean }
+        copiaMotivo: { type: string }
+    VideoTiktok:
+      type: object
+      required: [id, enPeriodo]
+      properties:
+        id: { type: string }
+        titulo: { type: string, description: Texto plano; la consola nunca lo pinta como HTML }
+        publicadoEn: { type: string, format: date-time }
+        duracionS: { type: integer }
+        enlace: { type: string, description: share_url }
+        portada: { type: string, description: Caduca a las 6 horas; ausente en la copia }
+        vistas: { type: integer, format: int64 }
+        meGusta: { type: integer, format: int64 }
+        comentarios: { type: integer, format: int64 }
+        compartidos: { type: integer, format: int64 }
+        vistasGanadas: { type: integer, format: int64, description: Las de ahora menos las de su primera foto del periodo (de un día anterior); ausente si no la hay }
+        enPeriodo: { type: boolean, description: Publicado dentro del periodo (día de Lima) }
+    VideosTiktok:
+      type: object
+      required: [periodo, videos, copia]
+      properties:
+        periodo: { $ref: '#/components/schemas/PeriodoTiktok' }
+        videos: { type: array, items: { $ref: '#/components/schemas/VideoTiktok' } }
+        generadoEn: { type: string, format: date-time }
+        copia: { type: boolean }
+        copiaMotivo: { type: string }
+    ProblemaTiktok:
+      type: object
+      properties:
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string, description: Para la persona. Nunca un secreto, un permiso ni el texto de error de TikTok }
+        codigo:
+          type: string
+          enum: [SIN_APP, SIN_CONEXION, RECONECTAR, TIKTOK_NO_DISPONIBLE, LIMITE_DE_LLAMADAS]

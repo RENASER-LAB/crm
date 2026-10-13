@@ -202,11 +202,12 @@ la fase 2 sí pueden avanzar antes.
   `LIMITE_DE_LLAMADAS` (502), sin secretos en `detail`. Se prueba en `T/redes/TiktokConexionIT.java`
   y `T/redes/TiktokResumenIT.java`, como `FalloMeta` en `T/redes/RedesAdminIT.java`.
   **Hecho el 13/10**: el manejador, probado solo en `T/redes/web/ManejadorRedesTiktokTest.java`; las pruebas de punta a punta llegan con T027 y T039.
-- [ ] T022 [P] `UI/core/redes/tiktok-api.ts` con los tipos del contrato (`EstadoTiktok`,
+- [X] T022 [P] `UI/core/redes/tiktok-api.ts` con los tipos del contrato (`EstadoTiktok`,
   `CuentaTiktok`, `Cifras`, `ResumenTiktok`, `VideoTiktok`, `VideosTiktok`) y los métodos `estado`,
   `iniciarConexion(staffUsuario)`, `desconectar(staffUsuario)`, `resumen(dias, actualizar)` y
   `videos(dias, actualizar)`, más `avisoDeErrorTiktok` con los textos de cada `codigo`. Prueba
   `UI/core/redes/tiktok-api.spec.ts` (`HttpTestingController`).
+  **Hecho el 13/10**: `TiktokApi` con `firstValueFrom`; `avisoDeErrorTiktok` distingue `SIN_RED` (no se llegó al CRM) del `SIN_CONEXION` de TikTok; el token `IR_A_URL` lleva a TikTok (las pruebas lo cambian), y `fechaDeDia` en `UI/core/redes/formato.ts` escribe los días sin hora sin moverlos a la víspera.
 
 **Checkpoint**: la base está lista; las historias pueden empezar.
 
@@ -221,34 +222,39 @@ sociales».
 «Conectada como @renaser_demo», desconectar y volver a conectar; un `state` inventado da «El enlace de
 conexión no es válido o caducó». En producción, lo mismo con la app en Sandbox.
 
-- [ ] T023 [US1] `EstadosDeVuelta` en `J/redes/aplicacion/EstadosDeVuelta.java` (research R2): crea
+- [X] T023 [US1] `EstadosDeVuelta` en `J/redes/aplicacion/EstadosDeVuelta.java` (research R2): crea
   un `state` de 32 bytes en base64url con `staffUsuario` y su hora; consumirlo lo borra; «10 minutos»
   de vida; «como mucho 20» a la vez, borrando los caducados. Prueba
   `T/redes/EstadosDeVueltaTest.java` con un reloj fijo.
-- [ ] T024 [US1] `ConexionesTiktok.conectar(...)` en `J/redes/aplicacion/ConexionesTiktok.java`
+  **Hecho el 13/10**: un `@Component` en memoria; al crear borra los caducados y, si aun así hay 20, el más viejo; consumir lo borra siempre, valga o no. Prueba en `T/redes/aplicacion/EstadosDeVueltaTest.java`.
+- [X] T024 [US1] `ConexionesTiktok.conectar(...)` en `J/redes/aplicacion/ConexionesTiktok.java`
   (data-model §1, transiciones; research R3, R14): consume el `state`, canjea, exige los cuatro
   permisos, cifra y guarda; misma cuenta → misma fila `ACTIVA`; otra cuenta → la anterior
   `DESCONECTADA` y una nueva; audita `TIKTOK_CONECTADA` con `consola:<staffUsuario>`; devuelve el
   resultado (`conectada`, `cancelada`, `faltan-permisos`, `enlace-caducado`, `no-disponible`,
   `fallo`). Prueba `T/redes/ConexionesTiktokIT.java` (H2, con el falso y con un `AutorizacionTiktok`
   simulado).
-- [ ] T025 [US1] `ConexionesTiktok.permisoVigente()` en `J/redes/aplicacion/ConexionesTiktok.java`
+  **Hecho el 13/10**, con `ConexionesTiktok.iniciar(staffUsuario)` (crea el `state` y da la URL). El canje va una sola vez, sin reintento; `error=access_denied` es `cancelada` y otro `error`, `fallo`; los cuatro permisos se exigen en `scopes` y en el canje; el nombre de la cuenta se lee al conectar (si falla, lo pone la foto). Con otra cuenta también se audita `TIKTOK_DESCONECTADA` de la anterior. Nunca se registran el código, el `state` ni el `open_id`. Prueba `T/redes/ConexionesTiktokIT.java`, con `T/redes/TiktokDePrueba.java` (el falso más contadores y fallos a mano).
+- [X] T025 [US1] `ConexionesTiktok.permisoVigente()` en `J/redes/aplicacion/ConexionesTiktok.java`
   (research R3): renueva si caduca en menos de 10 minutos o tras un `access_token_invalid`; guarda
   siempre el permiso de renovación nuevo; una sola renovación a la vez (candado); renovación rechazada,
   caducada o indescifrable → `RECONECTAR` con su motivo y `TIKTOK_RECONECTAR` con el actor `sistema`;
   un fallo de red o 5xx no cambia el estado. Ampliar `T/redes/ConexionesTiktokIT.java` (rotación, dos
   hilos, cada caso de `RECONECTAR`).
-- [ ] T026 [US1] `ConexionesTiktok.desconectar(staffUsuario)` en
+  **Hecho el 13/10**: además `activa()`, `conPermiso(lectura)` (renueva una vez con `access_token_invalid` o un rechazo sin código), `leerPerfil()` y `leerVideos()` (40 en páginas de 20). Otro fallo de permiso en una lectura (p. ej. `scope_not_authorized`) también pasa a `RECONECTAR`. Si TikTok no devuelve permiso de renovación, se queda el anterior. `TIKTOK_RECONECTAR` solo se audita al salir de `ACTIVA`.
+- [X] T026 [US1] `ConexionesTiktok.desconectar(staffUsuario)` en
   `J/redes/aplicacion/ConexionesTiktok.java`: retira en TikTok; aunque falle, permisos a nulo,
   `DESCONECTADA`, `TIKTOK_DESCONECTADA`; idempotente; las fotos se conservan. Ampliar
   `T/redes/ConexionesTiktokIT.java`.
-- [ ] T027 [US1] `TiktokAdminController` en `J/redes/web/TiktokAdminController.java`
+  **Hecho el 13/10**: un permiso indescifrable tampoco impide desconectar.
+- [X] T027 [US1] `TiktokAdminController` en `J/redes/web/TiktokAdminController.java`
   (`@ConditionalOnProperty(renaser.gestion-eventos=true)`, como `RedesAdminController`):
   `GET /api/admin/redes/tiktok/estado` (con `renovacionVenceEn` solo si quedan «menos de 30 días»),
   `POST /api/admin/redes/tiktok/conexion` (`staffUsuario` «minLength 1, maxLength 120») y
   `DELETE /api/admin/redes/tiktok/conexion`. Fusionar las tres en `contracts/openapi-crm.yaml`.
   Prueba `T/redes/TiktokConexionIT.java` (MockMvc).
-- [ ] T028 [US1] `TiktokVueltaController` en `J/redes/web/TiktokVueltaController.java`:
+  **Hecho el 13/10**: `app: FALTA` también con modo `apagado`; `conectadaPor` sin el prefijo `consola:`; la cuenta del estado lleva los seguidores de la última foto. Fusionadas en `contracts/openapi-crm.yaml` con los esquemas `*Tiktok` (`CifrasTiktok`, `PuntoSerieTiktok` y `PeriodoTiktok` llevan el sufijo porque `PuntoSerie` ya existe). Nuevo `AutorizacionTiktok.disponible()` (falso en `TiktokSinApp`). Pruebas `T/redes/TiktokConexionIT.java` y `T/redes/TiktokSinAppIT.java` (modo `apagado`: 503 `SIN_APP`).
+- [X] T028 [US1] `TiktokVueltaController` en `J/redes/web/TiktokVueltaController.java`:
   `GET /api/redes/tiktok/callback` (**pública**, fuera de `/api/admin`; la ruta sale de
   `redirect-uri`; mismo `@ConditionalOnProperty(renaser.gestion-eventos=true)`), que llama a `ConexionesTiktok.conectar`, toma la foto del día si no la hay (se
   conecta en T036) y responde **302** a `/redes?red=tiktok&tiktok=<resultado>` con
@@ -256,31 +262,38 @@ conexión no es válido o caducó». En producción, lo mismo con la app en Sand
   `contracts/openapi-crm.yaml`. Prueba `T/redes/TiktokVueltaIT.java`: `state` válido, inventado, usado
   y caducado; `error=access_denied`; faltan permisos; el `Location` sin código; nada en los
   registros.
-- [ ] T029 [P] [US1] `crm-ui/ngsw-config.json`: `navigationUrls` con las de Angular por defecto más
+  **Hecho el 13/10**: la ruta sale de `redirect-uri` con `TiktokProperties.rutaDe(...)` en el `@GetMapping`; nunca la raíz (una dirección sin ruta cuenta como «falta» y se atiende la de por defecto). Cualquier excepción inesperada es `fallo`: siempre 302. Prueba `T/redes/TiktokVueltaIT.java`, que además comprueba que el `basic_auth` de `deploy/Caddyfile` no cubre la vuelta.
+- [X] T029 [P] [US1] `crm-ui/ngsw-config.json`: `navigationUrls` con las de Angular por defecto más
   `"!/api/**"` y `"!/webhooks/**"` (research R2). Comprobar con `npx ng build` que el `ngsw.json`
   generado las tiene.
-- [ ] T030 [US1] El grupo «TikTok» en `UI/features/redes/redes-page.ts` (research R10): pide
+  **Hecho el 13/10**: las cuatro de Angular por defecto más `!/api/**` y `!/webhooks/**`; el `ngsw.json` de `npx ng build` las trae. Prueba `UI/ngsw-config.spec.ts`.
+- [X] T030 [US1] El grupo «TikTok» en `UI/features/redes/redes-page.ts` (research R10): pide
   `estado()`; con `modo` distinto de `apagado`, añade `<optgroup label="TikTok">` con una opción de
   valor `tt` («@usuario · seguidores» o «TikTok · sin conectar» / «No disponible todavía»);
   `leerEleccion` acepta `tt`; recordarlo en `crm.redes.cuenta`. Si TikTok falla, Instagram sigue
   igual. Prueba en `UI/features/redes/redes-page.spec.ts`.
-- [ ] T031 [US1] `UI/features/redes/conexion-tiktok.ts`: «Conectar TikTok» (pide
+  **Hecho el 13/10**: la opción dice «@usuario · N seg.», «TikTok · sin conectar», «TikTok · no disponible todavía» o «@usuario · hay que reconectar»; se mantiene el `[selected]` de cada opción. Si el estado de TikTok falla, no hay grupo y se abre Instagram; si falla Meta, TikTok guardado se abre igual.
+- [X] T031 [US1] `UI/features/redes/conexion-tiktok.ts`: «Conectar TikTok» (pide
   `iniciarConexion` con el `staffUsuario` de Ajustes y navega a la URL), «Reconectar TikTok» con el
   motivo, «No disponible todavía» sin app, qué pide el CRM (los cuatro permisos en palabras) y la
   última foto si la hay; botones de 44 px y foco visible. Prueba
   `UI/features/redes/conexion-tiktok.spec.ts`.
-- [ ] T032 [US1] La vuelta y «Desconectar» en `UI/features/redes/redes-page.ts`: con
+  **Hecho el 13/10**: sin nombre en Ajustes no hay botón (lo dice, con enlace a Ajustes); en modo fake avisa de que es la cuenta ficticia; los permisos que faltaron, en palabras.
+- [X] T032 [US1] La vuelta y «Desconectar» en `UI/features/redes/redes-page.ts`: con
   `?red=tiktok&tiktok=<resultado>` elige TikTok, enseña el aviso de cada resultado y limpia la URL
   (`replaceUrl`); «Desconectar» en la cabecera con confirmación. Ampliar
   `UI/features/redes/redes-page.spec.ts`.
-- [ ] T033 [P] [US1] Las páginas legales (research R13): apartado TikTok en
+  **Hecho el 13/10**: un aviso por resultado (verde con `conectada`, rojo con `enlace-caducado` y `fallo`) y la vuelta abre Resumen. «Desconectar» confirma en la misma pantalla, como pausar el bot: el foco va a «Cancelar», Escape cancela, y pide el nombre de Ajustes.
+- [X] T033 [P] [US1] Las páginas legales (research R13): apartado TikTok en
   `UI/features/legal/privacidad-page.ts`, `UI/features/legal/terminos-page.ts` y
   `UI/features/legal/eliminacion-datos-page.ts`, ampliando `UI/features/legal/legal.spec.ts` (el
   texto existe y las páginas siguen siendo públicas).
-- [ ] T034 [P] [US1] `deploy/compose.yaml` y `deploy/env.ejemplo`: las variables
+  **Hecho el 13/10**: apartado TikTok en las tres y la fecha de arriba al 13/10; TikTok también en «Quién más los ve». Dicen que las fotos se conservan al desconectar hasta que se pida borrarlas (plan, pregunta 3, pendiente del dueño).
+- [X] T034 [P] [US1] `deploy/compose.yaml` y `deploy/env.ejemplo`: las variables
   `RENASER_REDES_TIKTOK_MODO` (por defecto `apagado`: producción nunca enseña la cuenta ficticia por descuido), `…_CLIENT_KEY`, `…_CLIENT_SECRET`,
   `…_REDIRECT_URI`, `…_CLAVE_CIFRADO` y `…_FOTO_CRON`, **vacías**, con un comentario de cómo generar la
   clave de cifrado en la instancia sin imprimirla.
+  **Hecho el 13/10**: en `compose.yaml`, `MODO` con `apagado` por defecto y las demás vacías; en `env.ejemplo`, cómo generar la clave en la instancia con `openssl rand` directo al `.env`. `deploy/actualizar-desde-ecr.sh` no se tocó.
 
 **Checkpoint**: la historia 1 funciona sola con el falso.
 
@@ -293,37 +306,45 @@ conexión no es válido o caducó». En producción, lo mismo con la app en Sand
 **Independent Test**: con fotos de varios días insertadas, elegir 7, 14 y 30 días y comprobar las
 cifras y la gráfica contra las fotos; con una sola, «La evolución se verá a partir de mañana».
 
-- [ ] T035 [US2] `FotoDiariaTiktok.tomar()` en `J/redes/aplicacion/FotoDiariaTiktok.java` (research
+- [X] T035 [US2] `FotoDiariaTiktok.tomar()` en `J/redes/aplicacion/FotoDiariaTiktok.java` (research
   R6): con la conexión `ACTIVA`, lee el perfil y los «40» vídeos, sustituye la foto de hoy (día de
   Lima) de la cuenta y de cada vídeo y actualiza `redes_tiktok_video`, en una transacción; un campo
   nulo se guarda nulo. Prueba `T/redes/FotoDiariaTiktokIT.java`.
-- [ ] T036 [US2] El `@Scheduled(cron = "${renaser.redes.tiktok.foto-cron}", zone = "America/Lima")`
+  **Hecho el 13/10**: también pone al día el nombre de la cuenta en la conexión.
+- [X] T036 [US2] El `@Scheduled(cron = "${renaser.redes.tiktok.foto-cron}", zone = "America/Lima")`
   en `J/redes/aplicacion/FotoDiariaTiktok.java`: no hace nada si ya hay foto de hoy o no hay
   conexión `ACTIVA`; renueva antes si hace falta; y la foto al conectar desde
   `J/redes/web/TiktokVueltaController.java`. Ampliar `T/redes/FotoDiariaTiktokIT.java` (reintento tras
   un fallo, sin conexión, al conectar).
-- [ ] T037 [US2] `CacheTiktok` en `J/redes/aplicacion/CacheTiktok.java` (research R7): 10 minutos por
+  **Hecho el 13/10**: cada hora de 06:00 a 23:00 de Lima, solo si falta la de hoy (decisión del dueño). El `cron` pasa por `FotoDiariaTiktok.cron(...)` en una expresión SpEL, porque compose manda la variable vacía y Spring no arranca con un `cron` vacío. `tomarSiFalta()` nunca lanza.
+- [X] T037 [US2] `CacheTiktok` en `J/redes/aplicacion/CacheTiktok.java` (research R7): 10 minutos por
   clave, un solo cálculo a la vez, `actualizar` olvida, un fallo no se guarda, y con `FalloTiktok` la
   copia sale de la última foto con `copia: true`, su hora y su motivo. Prueba
   `T/redes/CacheTiktokTest.java`.
-- [ ] T038 [US2] `ResumenesTiktok.resumen(dias)` en `J/redes/aplicacion/ResumenesTiktok.java`
+  **Hecho el 13/10**: las claves llevan el id de la conexión y antes se comprueba que sigue `ACTIVA`; la copia sale de la última foto de la conexión vigente o, sin ninguna, de la última que se conectó (las fotos se conservan al desconectar); `SinApp` nunca tiene copia. Prueba en `T/redes/aplicacion/CacheTiktokTest.java`.
+- [X] T038 [US2] `ResumenesTiktok.resumen(dias)` en `J/redes/aplicacion/ResumenesTiktok.java`
   (research R8): cifras de ahora; cambio contra la primera foto del periodo con su fecha, ausente con
   menos de dos puntos; `datosDesde`; serie solo con los días con foto; `noDisponibles` con
   `ALCANCE`, `TIEMPO_DE_VISIONADO`, `FUENTES_DE_TRAFICO` y `AUDIENCIA`; `dias` en «7, 14 o 30». Prueba
   `T/redes/ResumenesTiktokTest.java`.
-- [ ] T039 [US2] `GET /api/admin/redes/tiktok/resumen` en `J/redes/web/TiktokAdminController.java`,
+  **Hecho el 13/10**: el periodo va de hoy − `dias` a hoy (días de Lima); el cambio exige una foto de un día anterior al de «ahora» (en la copia, el de la foto). Los tipos de respuesta, en `J/redes/aplicacion/RespuestasTiktok.java`. Prueba en `T/redes/aplicacion/ResumenesTiktokTest.java`.
+- [X] T039 [US2] `GET /api/admin/redes/tiktok/resumen` en `J/redes/web/TiktokAdminController.java`,
   con `dias` y `actualizar`. Fusionar en `contracts/openapi-crm.yaml`. Prueba
   `T/redes/TiktokResumenIT.java`: en vivo, con copia, sin conexión y sin fotos (409), sin app (503).
-- [ ] T040 [P] [US2] `UI/shared/graficos/linea.ts`: puntos colocados por fecha (un día sin punto deja
+  **Hecho el 13/10**: sin app (503), en `T/redes/TiktokSinAppIT.java`.
+- [X] T040 [P] [US2] `UI/shared/graficos/linea.ts`: puntos colocados por fecha (un día sin punto deja
   hueco y corta la línea) y un eje que no empieza en cero cuando los valores están lejos de él, sin
   cambiar cómo se ve hoy la serie de Instagram. Ampliar `UI/shared/graficos/linea.spec.ts`.
-- [ ] T041 [US2] `UI/features/redes/resumen-tiktok.ts` y `resumen-tiktok-datos.ts`: las cuatro
+  **Hecho el 13/10**: dos entradas, `porFecha` y `ejeAjustado`, apagadas por defecto, así que Instagram y Facebook se ven igual. Un día sin vecinos se dibuja como punto; el texto alternativo dice cuántos días tienen dato y dónde empieza el eje.
+- [X] T041 [US2] `UI/features/redes/resumen-tiktok.ts` y `resumen-tiktok-datos.ts`: las cuatro
   cifras con su cambio y la fecha desde la que se mide, la gráfica de seguidores, «La evolución se
   verá a partir de mañana» (o desde qué día), y cuatro tarjetas «No disponible» con la razón; un
   campo ausente se pinta «—». Prueba `UI/features/redes/resumen-tiktok.spec.ts`.
-- [ ] T042 [US2] Resumen con TikTok elegido en `UI/features/redes/redes-page.ts`: pide `resumen` con
+  **Hecho el 13/10**: el cambio va en unidades («85 desde el 07/10»), no en porcentaje (20 sobre 67 500 sería un «0 %»); con menos de dos fotos en el periodo, la nota en lugar de la gráfica.
+- [X] T042 [US2] Resumen con TikTok elegido en `UI/features/redes/redes-page.ts`: pide `resumen` con
   el periodo, «Actualizar» con `actualizar=true`, el aviso de copia con su hora y el aviso de que la
   conexión vence (`renovacionVenceEn`). Ampliar `UI/features/redes/redes-page.spec.ts`.
+  **Hecho el 13/10**: el aviso de que vence lleva «Reconectar ahora»; con `RECONECTAR` se ven a la vez «Reconectar TikTok» y la última foto. Si una lectura responde `SIN_CONEXION`, `RECONECTAR` o `SIN_APP`, se relee el estado en vez de pintar un error.
 
 **Checkpoint**: las historias 1 y 2 funcionan solas.
 
@@ -336,19 +357,23 @@ cifras y la gráfica contra las fotos; con una sola, «La evolución se verá a 
 **Independent Test**: con el falso y fotos de vídeos insertadas, comprobar el orden, los contadores,
 las vistas ganadas y la marca de «publicado en el periodo»; el título `<b>&</b>` se ve como texto.
 
-- [ ] T043 [US3] `ResumenesTiktok.videos(dias)` en `J/redes/aplicacion/ResumenesTiktok.java`
+- [X] T043 [US3] `ResumenesTiktok.videos(dias)` en `J/redes/aplicacion/ResumenesTiktok.java`
   (research R8, R9): los de la lectura (o de la última foto, sin portada), de más a menos vistas;
   `vistasGanadas` contra la primera foto del vídeo en el periodo, ausente si no la hay; `enPeriodo`
   por `publicadoEn`. Ampliar `T/redes/ResumenesTiktokTest.java`.
-- [ ] T044 [US3] `GET /api/admin/redes/tiktok/videos` en `J/redes/web/TiktokAdminController.java`.
+  **Hecho el 13/10**: los que no tienen vistas van al final; las vistas ganadas exigen una foto del vídeo de un día anterior al de «ahora».
+- [X] T044 [US3] `GET /api/admin/redes/tiktok/videos` en `J/redes/web/TiktokAdminController.java`.
   Fusionar en `contracts/openapi-crm.yaml`. Prueba `T/redes/TiktokVideosIT.java`.
-- [ ] T045 [US3] `UI/features/redes/contenido-tiktok.ts`: tabla (y tarjetas en móvil) con portada
+  **Hecho el 13/10**.
+- [X] T045 [US3] `UI/features/redes/contenido-tiktok.ts`: tabla (y tarjetas en móvil) con portada
   (`referrerpolicy="no-referrer"` y marcador si falla), título como texto, fecha de Lima, duración,
   los cuatro contadores, las vistas ganadas, la marca del periodo y el enlace a TikTok
   (`rel="noopener noreferrer"`). Prueba `UI/features/redes/contenido-tiktok.spec.ts` (incluido el
   título con `<b>&</b>`).
-- [ ] T046 [US3] Contenido con TikTok elegido en `UI/features/redes/redes-page.ts`, con el periodo,
+  **Hecho el 13/10**: del más nuevo al más antiguo, con «Más recientes» / «Más vistas» como Instagram y Facebook (decisión del 13/10), recordado en `crm.redes.orden.tiktok`; tabla desde 46 rem y una tarjeta por vídeo por debajo.
+- [X] T046 [US3] Contenido con TikTok elegido en `UI/features/redes/redes-page.ts`, con el periodo,
   «Actualizar» y el aviso de copia. Ampliar `UI/features/redes/redes-page.spec.ts`.
+  **Hecho el 13/10**: el periodo vuelve a pedir los vídeos, y cada pestaña pide lo suyo al abrirse si lo que hay es de otro periodo.
 
 **Checkpoint**: las tres historias funcionan solas.
 
@@ -381,10 +406,18 @@ las vistas ganadas y la marca de «publicado en el periodo»; el título `<b>&</
 
 - [ ] T054 **Renumerar la migración** justo antes del PR: comprobar el último número en `main` y en la
   005, la 008 y `new-chatbot`, y renombrar `MIG/V27__redes_tiktok.sql` si hace falta (y su cabecera).
-- [ ] T055 **Fusionar con la 008** si entra antes: ampliar su `T/redes/SoloLecturaMetaTest.java` para
+- [X] T055 **Fusionar con la 008** si entra antes: ampliar su `T/redes/SoloLecturaMetaTest.java` para
   permitir `ClienteTiktok` con su lista cerrada (research R1), y juntar en
   `UI/features/redes/redes-page.ts` los grupos «Instagram», «Facebook» y «TikTok» (`ig:`, `fb:` y
   `tt`). Volver a pasar T050.
+
+  **Hecho el 13/10** (coordinador). La 008 entró en esta rama con el merge `8a4f011`.
+  - Conflictos resueltos en `ManejadorRedes` (los dos manejadores) y en `PruebaDeIntegracion` (las
+    tablas de las dos ramas).
+  - Las dos reglas de ArchUnit dejan pasar al cliente de la otra red: `SoloLecturaMetaTest` permite
+    `ClienteTiktok` y `SoloLecturaTiktokTest` permite `ClienteGraphMeta`, en lugar de `LectorInstagramMeta`
+    y `RedesConfig`.
+  - `verify`: 869 pruebas unitarias y 440 de integración (38 saltadas), 0 fallos. `ng test`: 981.
 - [ ] T056 **Respaldo de la base de producción** (`deploy/respaldo.sh`) antes de desplegar. No
   desplegar el día de un evento.
 - [ ] T057 **El dueño pone las variables en la instancia**: `RENASER_REDES_TIKTOK_MODO=tiktok`, la

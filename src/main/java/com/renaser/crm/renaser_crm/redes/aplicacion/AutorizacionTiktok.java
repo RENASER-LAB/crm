@@ -18,6 +18,14 @@ public interface AutorizacionTiktok {
     List<String> PERMISOS = List.of("user.info.basic", "user.info.profile", "user.info.stats", "video.list");
 
     /**
+     * Si se puede hablar con TikTok (real o falso). Sin la app, o con {@code modo=apagado}, {@code false}: el
+     * estado dice {@code app: FALTA} y nada intenta conectar (FR-013). No llama a TikTok.
+     */
+    default boolean disponible() {
+        return true;
+    }
+
+    /**
      * La URL a la que la consola manda al navegador para autorizar: la de TikTok con {@code client_key},
      * los {@link #PERMISOS}, {@code redirect_uri}, {@code state} y {@code response_type=code} [F1]. En el
      * falso, la propia dirección de vuelta con un código ficticio.

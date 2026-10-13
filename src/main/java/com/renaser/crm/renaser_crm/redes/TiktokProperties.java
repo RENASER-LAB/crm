@@ -126,12 +126,23 @@ public record TiktokProperties(
 
     /** La ruta de la dirección de vuelta ({@code /api/redes/tiktok/callback}), la que atiende el CRM. */
     public String rutaDeVuelta() {
+        String porDefecto = URI.create(VUELTA_POR_DEFECTO).getPath();
         try {
             String ruta = URI.create(redirectUri).getPath();
-            return ruta == null || ruta.isEmpty() ? "/" : ruta;
+            // Nunca la raíz: la vuelta se quedaría con «/» y la consola dejaría de abrir (T028).
+            return ruta == null || ruta.isEmpty() || "/".equals(ruta) ? porDefecto : ruta;
         } catch (IllegalArgumentException e) {
-            return URI.create(VUELTA_POR_DEFECTO).getPath();
+            return porDefecto;
         }
+    }
+
+    /**
+     * La ruta de una dirección de vuelta tal como llega de la configuración (vacía vale la de por defecto). La
+     * usa {@code TiktokVueltaController} en su {@code @GetMapping}, que se resuelve antes de poder inyectar este
+     * bean (T028).
+     */
+    public static String rutaDe(String redirectUri) {
+        return new TiktokProperties(null, null, null, redirectUri, null, null, null, null, null).rutaDeVuelta();
     }
 
     /**
@@ -150,6 +161,8 @@ public record TiktokProperties(
         }
         if (!destino.isAbsolute() || !"https".equalsIgnoreCase(destino.getScheme())) return "tiene que empezar por https://";
         if (destino.getHost() == null || destino.getHost().isEmpty()) return "no tiene dominio";
+        String ruta = destino.getPath();
+        if (ruta == null || ruta.isEmpty() || "/".equals(ruta)) return "no tiene ruta (p. ej. /api/redes/tiktok/callback)";
         return null;
     }
 

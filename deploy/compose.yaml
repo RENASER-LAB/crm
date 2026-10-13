@@ -104,6 +104,17 @@ services:
       RENASER_REDES_META_GRAPH_VERSION: ${RENASER_REDES_META_GRAPH_VERSION:-v26.0}
       RENASER_REDES_IG_POR_DEFECTO: ${RENASER_REDES_IG_POR_DEFECTO:-}
 
+      # TikTok en Redes sociales (specs/007). `apagado` por defecto: TikTok no sale y produccion
+      # nunca ensena la cuenta ficticia por descuido. Con `tiktok` y alguna vacia arranca igual y
+      # TikTok sale «No disponible todavia». Vacias no estorban: la vuelta toma la de por defecto
+      # (https://crm.23-21-173-90.sslip.io/api/redes/tiktok/callback) y la foto, cada hora de 06 a 23.
+      RENASER_REDES_TIKTOK_MODO: ${RENASER_REDES_TIKTOK_MODO:-apagado}
+      RENASER_REDES_TIKTOK_CLIENT_KEY: ${RENASER_REDES_TIKTOK_CLIENT_KEY:-}
+      RENASER_REDES_TIKTOK_CLIENT_SECRET: ${RENASER_REDES_TIKTOK_CLIENT_SECRET:-}
+      RENASER_REDES_TIKTOK_REDIRECT_URI: ${RENASER_REDES_TIKTOK_REDIRECT_URI:-}
+      RENASER_REDES_TIKTOK_CLAVE_CIFRADO: ${RENASER_REDES_TIKTOK_CLAVE_CIFRADO:-}
+      RENASER_REDES_TIKTOK_FOTO_CRON: ${RENASER_REDES_TIKTOK_FOTO_CRON:-}
+
       # Meta / WhatsApp (P1). Vacias no estorban: solo se leen con proveedor=meta.
       META_APP_ID: ${META_APP_ID:-}
       META_APP_SECRET: ${META_APP_SECRET:-}

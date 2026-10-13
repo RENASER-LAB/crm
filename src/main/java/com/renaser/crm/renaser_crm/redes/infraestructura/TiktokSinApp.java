@@ -12,6 +12,12 @@ import com.renaser.crm.renaser_crm.redes.aplicacion.TiposTiktok.TokensTiktok;
  */
 public class TiktokSinApp implements ImplementacionTiktok {
 
+    /** El estado dice {@code app: FALTA} sin intentar nada (FR-013). */
+    @Override
+    public boolean disponible() {
+        return false;
+    }
+
     @Override
     public String urlAutorizacion(String state) {
         throw new FalloTiktok.SinApp();
