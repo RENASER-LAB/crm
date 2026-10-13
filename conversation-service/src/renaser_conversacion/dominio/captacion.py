@@ -22,7 +22,7 @@ from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 MODELO = "captacion-redes-v1"
 # Incluye las formas cortas y los errores de tipeo frecuentes («face», «instagran», «tictoc»).
 RED = re.compile(
-    r"\b(instagr[ae][mn]|intagram|insta|facebook|face|fb|tik\s?to[kc]|tic\s?to[kc])\b", re.IGNORECASE
+    r"\b(instagr[ae][mn]|intagram|insta|ig|facebook|face|fb|tik\s?to[kc]|tic\s?to[kc])\b", re.IGNORECASE
 )
 
 SALUDO = (
@@ -94,7 +94,7 @@ def _red(texto: str) -> str | None:
 
 def _nombre_red(red: str) -> str:
     red = red.lower()
-    if red.startswith(("insta", "intagram")):
+    if red.startswith(("insta", "intagram", "ig")):
         return "Instagram"
     if red.startswith(("face", "fb")):
         return "Facebook"

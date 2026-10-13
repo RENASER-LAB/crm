@@ -1,8 +1,9 @@
 import asyncio
 
+from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import captacion, menu
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
-from renaser_conversacion.infraestructura.medios import propuesta_por_medios
+from renaser_conversacion.infraestructura.medios import DETALLES, propuesta_por_medios
 from renaser_conversacion.workers.cola import Cola
 
 
@@ -20,6 +21,12 @@ class Turnos:
         contexto = {k: turno[k] for k in ("historial", "entradas", "publicaciones", "interlocutor")}
         # Adjuntos no procesables y audio incierto se resuelven antes de herramientas y modelo.
         propuesta, modelo, consumo = propuesta_por_medios(turno["entradas"]), "medios-v1", SIN_PROVEEDOR
+        medio = next((e["medio"] for e in reversed(turno["entradas"]) if e.get("medio")), None)
+        if propuesta and propuesta.derivar and medio and medio["tipo"] in ("audio", "sticker"):
+            # Una nota de voz o un sticker no son motivo para pasar a una persona; imágenes y
+            # documentos sí (suelen ser comprobantes de pago que alguien del equipo revisa).
+            detalle = DETALLES.get(medio.get("motivo") or "", "")
+            propuesta = menu.medio_sin_texto(medio["tipo"], propuesta.motivo, detalle)
         if not propuesta:
             # Quien llega desde una publicación en redes: saludo, nombre, ciudad y grupo.
             propuesta = captacion.atender(turno, self.cola.almacen.settings.grupo_whatsapp_url)
@@ -40,5 +47,9 @@ class Turnos:
                 propuesta, consumo = await medir(contexto, ambito=turno["ambito"], referencia=referencia)
             else:
                 propuesta, consumo = await self.coordinador.responder(contexto), None
+        if propuesta.derivar and propuesta.respuesta == RESPALDO:
+            # Sin un dato confirmado el bot no se calla ni pasa solo a una persona: ofrece el menú,
+            # y «🙋 Una persona» si la persona lo quiere. El motivo original queda anotado.
+            propuesta = menu.no_lo_se(propuesta.motivo)
         await asyncio.to_thread(self.cola.completar, turno, propuesta, modelo, consumo)
         return True

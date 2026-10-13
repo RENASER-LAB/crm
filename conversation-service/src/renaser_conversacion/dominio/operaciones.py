@@ -31,7 +31,11 @@ MAX_INTENTOS_QR = 5
 VIGENCIA_QR = timedelta(hours=24)
 # Solo intención explícita en primera persona; «inscribir a mi hermana» no activa la oferta.
 INTENCION_INSCRIPCION = re.compile(
-    r"\b(?:inscribirme|registrarme|apuntarme|quiero\s+inscribirme|quiero\s+participar)\b", re.IGNORECASE
+    r"\b(?:inscribirme|registrarme|apuntarme|quiero\s+inscribirme|quiero\s+participar|"
+    r"me\s+quiero\s+(?:inscribir|registrar|apuntar)|c[oó]mo\s+me\s+(?:inscribo|registro|apunto)|"
+    r"inscr[ií]beme|reg[ií]strame|ap[uú]ntame|quiero\s+(?:ir|asistir)\s+al\s+evento|"
+    r"(?:reservar|separar)\s+(?:un\s+|mi\s+)?cupo)\b",
+    re.IGNORECASE,
 )
 NOMBRE_LITERAL = re.compile(r"^[^\W\d_]+(?:[ '-][^\W\d_]+){0,4}$")
 PEDIR_NOMBRE = "Con gusto te ayudo a inscribirte. ¿Cómo te llamas? Escríbelo así: Me llamo Nombre Apellido."

@@ -8,6 +8,7 @@ from psycopg_pool import ConnectionPool
 from renaser_conversacion.dominio.campanas import registrar_atribucion
 from renaser_conversacion.dominio.flujos import es_formulario, registrar_flujo
 from renaser_conversacion.dominio.modelos import Entrada, ErrorDominio, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.politica import es_baja
 from renaser_conversacion.settings import Settings
 
 
@@ -215,7 +216,7 @@ class Almacen:
                     ultima_entrada=greatest(ultima_entrada,%s),revision=revision+1 WHERE id=%s""",
                     (secuencia, secuencia, procesada, min(entrada.timestamp, ahora()), convo["id"]),
                 )
-                if entrada.texto.strip().upper() == "BAJA":
+                if es_baja(entrada.texto):
                     conn.execute(
                         """INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia)
                         VALUES(%s,%s,%s,'BAJA','canal') ON CONFLICT(ambito,interlocutor) DO NOTHING""",

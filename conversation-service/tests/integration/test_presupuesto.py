@@ -156,10 +156,10 @@ async def test_modelo_con_costo_sin_presupuesto_no_se_llama(almacen, cuenta, faq
     assert await Turnos(almacen, Coordinador(almacen.settings, motor)).una_vez()
     assert motor.llamadas == 0
     with almacen.conexion() as conn:
-        assert conn.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "PENDIENTE_HUMANO"
+        assert conn.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "AUTOMATICA"
         assert (
             conn.execute("SELECT motivo FROM ejecucion_ia").fetchone()["motivo"]
-            == "proveedor_sin_presupuesto"
+            == "menu_no_lo_se: proveedor_sin_presupuesto"
         )
 
 
@@ -192,7 +192,7 @@ async def test_modelo_con_presupuesto_registra_tokens_y_costo_y_se_detiene_al_ag
     assert motor.llamadas == 2
     with almacen.conexion() as conn:
         ultima = conn.execute("SELECT motivo FROM ejecucion_ia ORDER BY created_at DESC LIMIT 1").fetchone()
-    assert ultima["motivo"] == "presupuesto_agotado"
+    assert ultima["motivo"] == "menu_no_lo_se: presupuesto_agotado"
     # El saldo (0,34) no cubre la reserva máxima (0,5): se detiene aunque lo consumido sea 62 %.
     assert alertas(almacen) == [100] and fila(almacen)["detenido"]
 

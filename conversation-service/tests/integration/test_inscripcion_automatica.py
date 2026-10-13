@@ -326,8 +326,14 @@ async def test_tercero_o_pregunta_no_activan_la_oferta(almacen, cuenta, mensaje)
     turnos = Turnos(almacen, modelo, HerramientasNegocio(almacen, CRMFicticio(cuenta["id"])))
     almacen.ingresar([texto("t1", mensaje)])
     await turnos.una_vez()
-    assert modelo.llamadas == 1
-    assert all(m["tipo"] == "text" for m in salientes(almacen))
+    # Ninguno abre la inscripción. A un tercero se le explica que escriba desde su número (menú);
+    # la pregunta la responde el modelo con lo publicado.
+    ids = [b["id"] for m in salientes(almacen) for b in (m["contenido"] or {}).get("buttons") or []]
+    assert not any(i.startswith(("inscribir:", "evento:")) for i in ids)
+    if "horario" in mensaje:
+        assert modelo.llamadas == 1
+    else:
+        assert "desde su propio WhatsApp" in salientes(almacen)[-1]["texto"]
 
 
 @pytest.mark.asyncio
@@ -337,9 +343,11 @@ async def test_sin_consentimiento_publicado_no_hay_oferta_y_se_deriva(almacen, c
     almacen.ingresar([texto("c1", "Quiero inscribirme")])
     await turnos.una_vez()
     with almacen.conexion() as con:
-        assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "PENDIENTE_HUMANO"
-        assert con.execute("SELECT motivo FROM ejecucion_ia").fetchone()["motivo"] == "sin_evento_inscribible"
-    assert salientes(almacen)[-1]["tipo"] == "text"
+        # Sin consentimiento publicado no hay inscripción por WhatsApp: se toman los datos para avisarle,
+        # sin pasar a una persona ni dejarla sin respuesta.
+        assert con.execute("SELECT atencion FROM conversacion").fetchone()["atencion"] == "AUTOMATICA"
+        assert con.execute("SELECT motivo FROM ejecucion_ia").fetchone()["motivo"] == "menu_sin_inscripcion"
+    assert salientes(almacen)[-1]["texto"].endswith("¿me compartes tu nombre completo?")
 
 
 async def inscripcion_encolada(almacen, cuenta, crm):

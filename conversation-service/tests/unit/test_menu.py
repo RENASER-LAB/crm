@@ -105,3 +105,78 @@ def test_fuera_del_menu_un_numero_o_una_pregunta_siguen_su_camino():
 def test_tras_la_captacion_un_hola_vuelve_a_dar_la_bienvenida():
     propuestas, _ = _conversar("vengo de Instagram", "Ana Torres", "Arequipa", "hola")
     assert propuestas[-1].motivo == "menu_bienvenida"
+
+
+def test_quien_eres_se_presenta_con_el_menu():
+    for texto in ("quien sos", "¿Quién eres?", "eres un bot?"):
+        (propuesta,), _ = _conversar(texto)
+        assert propuesta.motivo == "menu_bienvenida", texto
+
+
+def test_lo_que_no_sabe_no_pasa_solo_a_una_persona():
+    propuesta = menu.no_lo_se("sin_fuente_verificable")
+    assert not propuesta.derivar and menu.MARCA in propuesta.respuesta
+    assert propuesta.motivo == "menu_no_lo_se: sin_fuente_verificable"
+    assert [b.id for b in propuesta.contenido.buttons][-1] == "menu:persona"
+
+
+def test_pedir_una_persona_en_cualquier_momento_pasa_al_equipo():
+    for texto in ("Quiero hablar con una persona", "me comunica con un asesor", "¿Me pueden llamar?",
+                  "operador", "pásame con un asesor", "comunícame con alguien del equipo"):  # fmt: skip
+        (propuesta,), _ = _conversar(texto)
+        assert propuesta.derivar and propuesta.motivo == "menu_pide_persona", texto
+    for texto in ("¿cuánto cuesta por persona?", "quiero pasar el evento con mi equipo", "somos 3 personas"):
+        (propuesta,), _ = _conversar(texto)
+        assert propuesta is None or not propuesta.derivar, texto
+
+
+def test_un_reclamo_pide_disculpas_y_pasa_al_equipo():
+    for texto in (
+        "No me llegó mi QR",
+        "Me cobraron doble",
+        "Esto es una estafa",
+        "Me equivoqué de nombre al inscribirme",
+    ):
+        (propuesta,), _ = _conversar(texto)
+        assert propuesta.derivar and propuesta.motivo == "menu_queja", texto
+
+
+def test_inscribir_a_otra_persona_explica_que_escriba_desde_su_numero():
+    for texto in ("Mi hermana quiere ir, ¿la puedes inscribir?", "inscribe a mi amigo Juan"):
+        (propuesta,), _ = _conversar(texto)
+        assert propuesta.motivo == "menu_inscribir_a_otro" and not propuesta.derivar, texto
+
+
+def test_la_intencion_de_inscribirse_dicha_de_otras_formas():
+    for texto in (
+        "me quiero registrar",
+        "¿Cómo me inscribo?",
+        "inscríbeme por favor",
+        "apúntame",
+        "quiero reservar un cupo",
+    ):
+        (propuesta,), _ = _conversar(texto)
+        assert propuesta.motivo == "menu_sin_inscripcion", texto
+        (_,), turnos = _conversar(texto, publicaciones=[EVENTO])
+        assert turnos[-1].get("intencion") is None  # con eventos abiertos lo toma operaciones por su regla
+
+
+def test_preguntas_de_eventos_sin_eventos_siguen_con_la_captacion():
+    for texto in ("¿Qué eventos tienen?", "¿Cuándo es el próximo evento?", "¿Dónde es?"):
+        (propuesta,), _ = _conversar(texto)
+        assert propuesta.respuesta.endswith(captacion.PIDE_NOMBRE), texto
+        (con_evento,), _ = _conversar(texto, publicaciones=[EVENTO])
+        assert con_evento is None, texto  # con eventos responde el modelo con lo publicado
+
+
+def test_emojis_cortesias_y_risas_no_quedan_sin_respuesta():
+    for texto in ("👋", "?", "ok", "gracias", "jajaja", "👍"):
+        (propuesta,), _ = _conversar(texto)
+        assert propuesta.motivo == "menu_bienvenida", texto
+    (_, cortesia), _ = _conversar("Hola", "gracias")
+    assert cortesia.motivo == "menu_cortesia" and menu.MARCA in cortesia.respuesta
+
+
+def test_ig_es_instagram():
+    (propuesta,), _ = _conversar("Vengo de IG")
+    assert "desde Instagram" in propuesta.respuesta
