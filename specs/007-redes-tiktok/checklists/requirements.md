@@ -1,7 +1,7 @@
 # Specification Quality Checklist: TikTok en Redes sociales
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
-**Created**: 2026-10-12
+**Created**: 2026-10-12 · **Updated**: 2026-10-13 (sesión del 13/10: app en Sandbox, dirección de vuelta, OAuth)
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
@@ -11,8 +11,9 @@
 - [x] Written for non-technical stakeholders
 - [x] All mandatory sections completed
 
-Nota: se nombran la Display API, Login Kit y los permisos de TikTok porque son el contrato externo
-que TikTok revisa y lo que decidió el dueño, no una elección de implementación.
+Nota: se nombran Login Kit, los cuatro permisos, la dirección de vuelta y el `state` porque son el
+contrato externo con TikTok y lo que decidió el dueño, no una elección de implementación. El resto
+(cifrado, caché, cron, tablas) está en el plan, no en la spec.
 
 ## Requirement Completeness
 
@@ -34,5 +35,12 @@ que TikTok revisa y lo que decidió el dueño, no una elección de implementaci�
 
 ## Notes
 
-- Depende de fuera del CRM: la app aprobada por TikTok (SC-006) y el subdominio de RENASER (FR-004).
-  El plan debe ordenar las tareas para avanzar con el modo de prueba mientras tanto.
+- **13/10**: la dirección de vuelta quedó cerrada
+  (`https://crm.23-21-173-90.sslip.io/api/redes/tiktok/callback`, configurable) y deja de hacer falta un
+  subdominio de RENASER. FR-004 y FR-012 se reescribieron; FR-015 a FR-017 son nuevos; SC-006 pasa de
+  «TikTok aprueba la app» a «con el Sandbox se ven los datos reales», y SC-007 (renovación sola) es
+  nuevo.
+- **Sigue dependiendo de fuera del CRM**: que el Sandbox devuelva los datos reales de la cuenta de
+  prueba (SC-006). La documentación de TikTok no lo dice; lo confirma el sondeo, que es la fase 1 de
+  [tasks.md](../tasks.md) (research R0, V5). Si no, decide el dueño (research R11).
+- La revisión de TikTok para salir del Sandbox es un **riesgo**, no un requisito (research R11).
