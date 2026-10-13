@@ -235,6 +235,24 @@ renaser:
       graph-version: ${RENASER_REDES_META_GRAPH_VERSION:v26.0}
       # igId que se abre la primera vez. Vacío: renaser.consulting o la primera que lea la clave.
       cuenta-por-defecto: ${RENASER_REDES_IG_POR_DEFECTO:}
+    # TikTok (specs/007): la cuenta del centro, conectada con Login Kit desde la consola. Sin la app
+    # completa arranca igual y TikTok sale «No disponible todavía» (FR-013). La clave de cliente, el
+    # secreto y la clave de cifrado SOLO por variable de entorno: nunca en este archivo.
+    tiktok:
+      # apagado | tiktok | fake. Apagado por defecto: producción nunca enseña la cuenta ficticia por
+      # descuido. fake solo lo ponen application-dev.yaml y el perfil de pruebas.
+      modo: ${RENASER_REDES_TIKTOK_MODO:apagado}
+      client-key: ${RENASER_REDES_TIKTOK_CLIENT_KEY:}
+      client-secret: ${RENASER_REDES_TIKTOK_CLIENT_SECRET:}
+      # La misma que en el portal de TikTok: https, sin ? ni #, < 512 caracteres. Se valida al arrancar.
+      redirect-uri: ${RENASER_REDES_TIKTOK_REDIRECT_URI:https://crm.23-21-173-90.sslip.io/api/redes/tiktok/callback}
+      # 32 bytes en base64, generada en la propia instancia (openssl rand -base64 32), sin imprimirla.
+      clave-cifrado: ${RENASER_REDES_TIKTOK_CLAVE_CIFRADO:}
+      # La foto diaria, en la hora de Lima: cada hora de 06:00 a 23:00, solo si falta la de hoy. "-" la apaga.
+      foto-cron: ${RENASER_REDES_TIKTOK_FOTO_CRON:0 0 6-23 * * *}
+      videos-maximos: 40
+      connect-timeout-ms: 3000
+      read-timeout-ms: 10000
 
   agente:
     # fake | http

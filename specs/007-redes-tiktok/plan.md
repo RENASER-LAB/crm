@@ -133,7 +133,10 @@ Rige la constitución 1.0.1.
 3. **Renumerar V27 justo antes del PR**, contra `main`, la 005, la 008 y `new-chatbot`.
 4. **Al fusionar con la 008**, ampliar su `SoloLecturaMetaTest` para permitir `ClienteTiktok`, y juntar
    los tres grupos del selector en `redes-page.ts` (R1, R10).
-5. **El dueño pone en el `.env` de la instancia** las variables `RENASER_REDES_TIKTOK_*`. Son secretos:
+5. **El modo por defecto es `apagado`** (decisión del 13/10): `fake` solo lo ponen `application-dev.yaml`
+   y el perfil de pruebas, así que producción nunca enseña la cuenta ficticia `@renaser_demo` por
+   descuido. TikTok aparece en producción cuando el dueño pone `RENASER_REDES_TIKTOK_MODO=tiktok`.
+6. **El dueño pone en el `.env` de la instancia** las variables `RENASER_REDES_TIKTOK_*`. Son secretos:
    nunca van al repositorio ni al chat. La clave de cifrado se genera en la propia instancia.
 
 ## Project Structure
@@ -190,7 +193,7 @@ src/main/java/com/renaser/crm/renaser_crm/
 
 src/main/resources/
 ├── db/migration/V27__redes_tiktok.sql           # provisional (R12)
-├── application.yaml                             # + renaser.redes.tiktok.*
+├── application.yaml                             # + renaser.redes.tiktok.* (modo apagado por defecto)
 └── application-dev.yaml                         # + renaser.redes.tiktok.modo: fake
 src/test/resources/application-test.yaml         # + modo fake y foto-cron "-"
 

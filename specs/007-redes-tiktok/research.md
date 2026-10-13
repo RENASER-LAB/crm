@@ -242,9 +242,9 @@ Los dos los implementan `TiktokApi` (con `ClienteTiktok`) y `TiktokFalso`. `Tikt
 
 | Modo | Dónde | Qué hace |
 |---|---|---|
-| `fake` (por defecto) | `dev` y pruebas | Cuenta ficticia `@renaser_demo`; «Conectar» vuelve en el acto a la dirección de vuelta con un código ficticio, sin salir del CRM |
+| `fake` | `dev` y pruebas (lo ponen `application-dev.yaml` y el perfil de pruebas) | Cuenta ficticia `@renaser_demo`; «Conectar» vuelve en el acto a la dirección de vuelta con un código ficticio, sin salir del CRM |
 | `tiktok` | producción | La API real. Si falta `client-key`, `client-secret`, `redirect-uri` o `clave-cifrado`, TikTok queda «No disponible todavía» y el resto arranca igual (FR-013) |
-| `apagado` | opcional | TikTok no aparece en el selector |
+| `apagado` (por defecto) | producción mientras no se configure, y opcional | TikTok no aparece en el selector. Es el valor por defecto desde el 13/10: producción nunca enseña la cuenta ficticia por descuido |
 
 Los fallos de TikTok se traducen a `FalloTiktok` (`SinApp`, `SinConexion`, `Reconectar`,
 `NoDisponible`, `LimiteDeLlamadas`) y `ManejadorRedes` los responde como `application/problem+json`

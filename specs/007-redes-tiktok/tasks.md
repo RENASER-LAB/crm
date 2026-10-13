@@ -130,8 +130,8 @@ la fase 2 sí pueden avanzar antes.
 
 **Purpose**: lo común a las tres historias. **⚠️ Ninguna historia empieza sin esta fase.**
 
-- [ ] T010 `TiktokProperties` en `J/redes/TiktokProperties.java` (`@ConfigurationProperties`
-  `renaser.redes.tiktok`, data-model §7): `modo` (`fake` por defecto, `tiktok`, `apagado`),
+- [X] T010 `TiktokProperties` en `J/redes/TiktokProperties.java` (`@ConfigurationProperties`
+  `renaser.redes.tiktok`, data-model §7): `modo` (`apagado` por defecto desde el 13/10, `tiktok`, `fake`),
   `client-key`, `client-secret`, `redirect-uri` (por defecto
   `https://crm.23-21-173-90.sslip.io/api/redes/tiktok/callback`), `clave-cifrado`, `foto-cron`
   (`0 0 6-23 * * *`), `videos-maximos` (40) y los dos tiempos de espera; `appLista()` exige los
@@ -141,34 +141,41 @@ la fase 2 sí pueden avanzar antes.
   `src/main/resources/application-dev.yaml` (`modo: fake`) y
   `src/test/resources/application-test.yaml` (`modo: fake`, `foto-cron: "-"`). Prueba
   `T/redes/TiktokPropertiesTest.java`.
-- [ ] T011 Migración `MIG/V27__redes_tiktok.sql` (**número provisional**, cabecera que lo diga) con
+  **Hecho el 13/10**: el modo por defecto es `apagado` (decisión del coordinador del 13/10; `fake` solo en dev y pruebas); un modo mal escrito cuenta como `apagado`; los vacíos de compose valen como ausentes; `appLista()` también exige que la clave de cifrado sean 32 bytes; `queFalta()` y `rutaDeVuelta()` para T019 y T028.
+- [X] T011 Migración `MIG/V27__redes_tiktok.sql` (**número provisional**, cabecera que lo diga) con
   las cuatro tablas de data-model §1–§4: `ck_redes_tiktok_conexion_estado` («`ACTIVA`, `RECONECTAR` o
   `DESCONECTADA`»), `ck_redes_tiktok_conexion_permisos_borrados` y la regla «como mucho una no
   desconectada» con la forma que funcione en H2 y en PostgreSQL (data-model §1). Prueba
   `T/redes/MigracionTiktokIT.java` (H2): las tablas, los dos CHECK y que una segunda conexión vigente
   falla.
-- [ ] T012 [P] Entidades y repositorios en `J/redes/dominio/`: `TiktokConexion` (sin los permisos
+  **Hecho el 13/10**: «una sola no desconectada» con `vigente` + `UNIQUE (vigente)` y un CHECK que la ata al estado (con `vigente IS NOT NULL` explícito, porque un CHECK que da NULL pasa). Las cuatro tablas, añadidas a `PruebaDeIntegracion.TABLAS`. Sin prueba `@PostgresDisponible` (vaciaría la base local).
+- [X] T012 [P] Entidades y repositorios en `J/redes/dominio/`: `TiktokConexion` (sin los permisos
   cifrados en `toString()`), `TiktokVideo`, `TiktokFotoCuenta` y `TiktokFotoVideo` con sus
   repositorios (la conexión vigente, la foto de un día, la primera foto desde una fecha, la serie de
   un periodo). Ampliar `T/redes/MigracionTiktokIT.java` con un guardado y una lectura de cada una.
-- [ ] T013 [P] `CifradoDeTokens` en `J/redes/aplicacion/CifradoDeTokens.java` (research R4):
+  **Hecho el 13/10**: claves compuestas con `@IdClass`; las transiciones de data-model §1 en `TiktokConexion`; `toString()` sin permisos ni `open_id`. `MigracionTiktokIT` comprueba además que en la fila los permisos solo están cifrados.
+- [X] T013 [P] `CifradoDeTokens` en `J/redes/aplicacion/CifradoDeTokens.java` (research R4):
   AES-256-GCM, IV de 12 bytes aleatorio, etiqueta de 128 bits, AAD = `open_id`, formato
   `v1:<base64>`; clave de 32 bytes en base64 o error de configuración. Prueba
   `T/redes/CifradoDeTokensTest.java`: ida y vuelta, IV distinto, otra AAD u otra clave fallan con una
   excepción propia sin el valor.
-- [ ] T014 [P] Puertos y tipos en `J/redes/aplicacion/`: `AutorizacionTiktok` (URL, canjear,
+  **Hecho el 13/10**: prueba en `T/redes/aplicacion/`; `CifradoDeTokens.temporal()` para el modo fake sin clave.
+- [X] T014 [P] Puertos y tipos en `J/redes/aplicacion/`: `AutorizacionTiktok` (URL, canjear,
   renovar, retirar), `LectorTiktok` (perfil, página de vídeos), `TiposTiktok` (`PerfilTiktok`,
   `VideoTiktok`, `PaginaVideos`, `TokensTiktok` con `toString()` enmascarado; data-model §6) y
   `FalloTiktok` (`SinApp`, `SinConexion`, `Reconectar`, `NoDisponible`, `LimiteDeLlamadas`).
-- [ ] T015 `EndpointTiktok` y `ClienteTiktok` en `J/redes/infraestructura/` (research R1): los cinco
+  **Hecho el 13/10**: `FalloTiktok` lleva aparte `codigoTiktok` y `logId` (registrables, nunca en la respuesta); `access_token_invalid` es `Reconectar` y quien llama renueva una vez. `EstadoVuelta` queda para T023. Prueba `T/redes/aplicacion/TiposTiktokTest.java`.
+- [X] T015 `EndpointTiktok` y `ClienteTiktok` en `J/redes/infraestructura/` (research R1): los cinco
   destinos y solo ellos; formularios `application/x-www-form-urlencoded` para `/v2/oauth/*`, el
   permiso en `Authorization: Bearer` (nunca en la URL), lectura del sobre `error.code` /
   `error.log_id`, un reintento a los 2 s con 429 o 5xx, y registros con solo `code` y `log_id`.
   Prueba `T/redes/ClienteTiktokTest.java` con `MockRestServiceServer` y `OutputCaptureExtension`:
   método y URL de cada destino, el secreto solo en el cuerpo, el permiso solo en la cabecera, los
   errores de TikTok, el reintento y ningún secreto en los registros.
-- [ ] T016 [P] `T/redes/SoloLecturaTiktokTest.java` (ArchUnit): en `..redes..`, solo `ClienteTiktok`
+  **Hecho el 13/10**: errores de `/v2/oauth/*` planos y de las lecturas en sobre (`code = ok` es éxito), según la documentación hasta el sondeo (V8); 401 o `access_token_invalid`, `scope_not_authorized`, `scope_permission_missed`, `invalid_grant` → `Reconectar`; códigos y `log_id` con forma rara salen como `(otro)`. El canje del código **no se reintenta** (el código es de un solo uso; decisión del 13/10); la renovación y las lecturas, una vez con 429 o 5xx. Prueba en `T/redes/infraestructura/`.
+- [X] T016 [P] `T/redes/SoloLecturaTiktokTest.java` (ArchUnit): en `..redes..`, solo `ClienteTiktok`
   (y `LectorInstagramMeta` de la 006, hasta fusionar con la 008) tocan un cliente HTTP.
+  **Hecho el 13/10**: permite también `RedesConfig` (arma el `RestClient` de Instagram en la 006); además, `ClienteTiktok` solo hace GET y POST.
 - [ ] T017 `TiktokApi` en `J/redes/infraestructura/TiktokApi.java` (**después de T009**): los dos
   puertos sobre `ClienteTiktok`, con la URL de autorización (`client_key`, los cuatro `scope`,
   `redirect_uri`, `state`, `response_type=code`), canje y renovación (caducidades de `expires_in` y
@@ -176,21 +183,25 @@ la fase 2 sí pueden avanzar antes.
   visto en el sondeo; `title` o, si falta, `video_description`; un campo ausente queda nulo, nunca 0.
   Prueba `T/redes/TiktokApiTest.java` con respuestas copiadas de la forma apuntada en research
   (cifras cambiadas).
-- [ ] T018 [P] `TiktokFalso` en `J/redes/infraestructura/TiktokFalso.java`: la cuenta ficticia
+- [X] T018 [P] `TiktokFalso` en `J/redes/infraestructura/TiktokFalso.java`: la cuenta ficticia
   `@renaser_demo`, unos 45 vídeos ficticios (uno con el título `<b>&</b>`), un `state` que vuelve en
   el acto a la dirección de vuelta con `CODIGO-DE-PRUEBA`, y canje, renovación y retirada en memoria.
   Prueba `T/redes/TiktokFalsoTest.java`.
+  **Hecho el 13/10**: la URL de autorización es la ruta de vuelta sin dominio (sirve tras `ng serve`); un vídeo cada dos días con ids y títulos fijos por fecha, enlaces a `tiktok.example`, imágenes `data:` SVG; `simular(Fallo)` para las pruebas. Prueba en `T/redes/infraestructura/`.
 - [ ] T019 `TiktokConfig` en `J/redes/infraestructura/TiktokConfig.java` (research R5): `fake` →
   `TiktokFalso`; `tiktok` con la app lista → `TiktokApi` con su `RestClient` y tiempos de espera;
   `tiktok` sin la app o `apagado` → una implementación que lanza `FalloTiktok.SinApp`; el registro
   dice el modo y qué falta, nunca un valor. Prueba `T/redes/TiktokConfigTest.java`
   (`ApplicationContextRunner`).
-- [ ] T020 [P] Acciones nuevas en `J/shared/audit/Acciones.java`: `TIKTOK_CONECTADA`,
+  **A medias el 13/10**: hecho `fake` → `TiktokFalso`, `apagado` y `tiktok` sin la app → `TiktokSinApp`, el registro sin valores, el bean de `CifradoDeTokens` y `ClienteTiktok.paraTiktok` con sus tiempos de espera. Falta `tiktok` con la app → `TiktokApi`, que llega con T017: hasta entonces también `TiktokSinApp` y el registro lo dice.
+- [X] T020 [P] Acciones nuevas en `J/shared/audit/Acciones.java`: `TIKTOK_CONECTADA`,
   `TIKTOK_DESCONECTADA` y `TIKTOK_RECONECTAR`.
-- [ ] T021 `FalloTiktok` en `J/redes/web/ManejadorRedes.java`: `application/problem+json` con
+  **Hecho el 13/10**.
+- [X] T021 `FalloTiktok` en `J/redes/web/ManejadorRedes.java`: `application/problem+json` con
   `codigo` `SIN_APP` (503), `SIN_CONEXION` y `RECONECTAR` (409), `TIKTOK_NO_DISPONIBLE` y
   `LIMITE_DE_LLAMADAS` (502), sin secretos en `detail`. Se prueba en `T/redes/TiktokConexionIT.java`
   y `T/redes/TiktokResumenIT.java`, como `FalloMeta` en `T/redes/RedesAdminIT.java`.
+  **Hecho el 13/10**: el manejador, probado solo en `T/redes/web/ManejadorRedesTiktokTest.java`; las pruebas de punta a punta llegan con T027 y T039.
 - [ ] T022 [P] `UI/core/redes/tiktok-api.ts` con los tipos del contrato (`EstadoTiktok`,
   `CuentaTiktok`, `Cifras`, `ResumenTiktok`, `VideoTiktok`, `VideosTiktok`) y los métodos `estado`,
   `iniciarConexion(staffUsuario)`, `desconectar(staffUsuario)`, `resumen(dias, actualizar)` y
@@ -267,7 +278,7 @@ conexión no es válido o caducó». En producción, lo mismo con la app en Sand
   `UI/features/legal/eliminacion-datos-page.ts`, ampliando `UI/features/legal/legal.spec.ts` (el
   texto existe y las páginas siguen siendo públicas).
 - [ ] T034 [P] [US1] `deploy/compose.yaml` y `deploy/env.ejemplo`: las variables
-  `RENASER_REDES_TIKTOK_MODO` (por defecto `fake`), `…_CLIENT_KEY`, `…_CLIENT_SECRET`,
+  `RENASER_REDES_TIKTOK_MODO` (por defecto `apagado`: producción nunca enseña la cuenta ficticia por descuido), `…_CLIENT_KEY`, `…_CLIENT_SECRET`,
   `…_REDIRECT_URI`, `…_CLAVE_CIFRADO` y `…_FOTO_CRON`, **vacías**, con un comentario de cómo generar la
   clave de cifrado en la instancia sin imprimirla.
 

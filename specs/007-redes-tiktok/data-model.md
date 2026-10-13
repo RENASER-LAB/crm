@@ -138,7 +138,7 @@ cambiar de cuenta (spec, casos borde).
 
 | Propiedad | Variable | Por defecto | Notas |
 |---|---|---|---|
-| `modo` | `RENASER_REDES_TIKTOK_MODO` | `fake` | `fake`, `tiktok` o `apagado` (R5) |
+| `modo` | `RENASER_REDES_TIKTOK_MODO` | `apagado` | `fake`, `tiktok` o `apagado` (R5). `fake` solo en `application-dev.yaml` y en el perfil de pruebas: producción nunca enseña la cuenta ficticia por descuido (decisión del 13/10) |
 | `client-key` | `RENASER_REDES_TIKTOK_CLIENT_KEY` | vacía | Va en la URL de autorización (OAuth lo exige); no se registra |
 | `client-secret` | `RENASER_REDES_TIKTOK_CLIENT_SECRET` | vacía | Secreto. Nunca en un registro ni en una respuesta |
 | `redirect-uri` | `RENASER_REDES_TIKTOK_REDIRECT_URI` | `https://crm.23-21-173-90.sslip.io/api/redes/tiktok/callback` | `https`, sin `?` ni `#`, < 512 caracteres; se valida al arrancar |
