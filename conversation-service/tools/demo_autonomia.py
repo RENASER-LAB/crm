@@ -48,8 +48,11 @@ def main():
     parser.add_argument("--duracion-minutos", type=int, default=0, choices=[0, 30])
     args = parser.parse_args()
     url = os.environ["TEST_DATABASE_URL"]
-    if not psycopg.conninfo.conninfo_to_dict(url).get("dbname", "").startswith("renaser_conversation"):
-        raise ValueError("Se requiere una base renaser_conversation* exclusiva de desarrollo")
+    nombre = psycopg.conninfo.conninfo_to_dict(url).get("dbname", "")
+    # El harness restaura un clon desechable (h_<id>) y declara su nombre exacto aparte.
+    desechable = os.environ.get("TEST_DATABASE_DESECHABLE", "")
+    if not (nombre.startswith("renaser_conversation") or (desechable and nombre == desechable)):
+        raise ValueError("Se requiere una base renaser_conversation* o la desechable declarada")
     settings = Settings(
         environment="test",
         database_url=SecretStr(url),

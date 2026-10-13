@@ -52,3 +52,12 @@ muestra-qr.png
 
 # caché de Angular CLI
 .angular/
+
+# Claude harness: datos locales
+.harness/
+.worktrees/
+harness/**/__pycache__/
+.claude/settings.local.json
+
+# grafo local de Graphify
+graphify-out/

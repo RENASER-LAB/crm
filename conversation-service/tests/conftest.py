@@ -41,8 +41,11 @@ def almacen():
     url = os.environ.get("TEST_DATABASE_URL")
     if not url:
         pytest.skip("Requiere TEST_DATABASE_URL de la base aislada")
-    if not psycopg.conninfo.conninfo_to_dict(url).get("dbname", "").startswith("renaser_conversation"):
-        pytest.fail("Las pruebas solo pueden usar una base renaser_conversation*")
+    nombre = psycopg.conninfo.conninfo_to_dict(url).get("dbname", "")
+    # El harness restaura un clon desechable (h_<id>) y declara su nombre exacto aparte.
+    desechable = os.environ.get("TEST_DATABASE_DESECHABLE", "")
+    if not (nombre.startswith("renaser_conversation") or (desechable and nombre == desechable)):
+        pytest.fail("Las pruebas solo pueden usar una base renaser_conversation* o la desechable declarada")
     settings = Settings(
         environment="test",
         database_url=SecretStr(url),
