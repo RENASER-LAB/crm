@@ -6,7 +6,10 @@
 #            Idempotente: repetirlo actualiza la imagen y la lista de eventos de la credencial.
 #   nuevo    el bot nuevo contesta: el webhook de Meta pasa al bot (misma URL, lo cambia Caddy).
 #   retorno  vuelve a contestar el bot de Java; el nuevo queda en SOMBRA.
-#   estado   fases, salud y últimas líneas de los logs.
+#   actualizar  solo la imagen del bot y la bandeja (el CRM no se reinicia).
+#   liberar  LIBERAR=<últimos dígitos>: devuelve al bot las conversaciones de ese número que
+#            quedaron «pendientes de una persona» (lo mismo que «Devolver» en la bandeja).
+#   estado   fases, salud, últimos envíos y mensajes, y avisos de los logs.
 #
 # Respaldos con sello de hora antes de tocar nada (compose.yaml, Caddyfile, .env). Detalle y vuelta
 # atrás a mano: deploy/chatbot-una-base.md.
@@ -50,6 +53,17 @@ salud() {
 }
 version_crm() { sql "select coalesce(max(version::int),0) from crm.flyway_schema_history where success"; }
 
+copiar_bandeja() {
+  # Dentro de la MISMA carpeta: Caddy la monta, y una carpeta reemplazada (rm + cp) le deja la
+  # vieja, ya borrada, y la bandeja da 404 hasta reiniciarlo.
+  mkdir -p bandeja && find bandeja -mindepth 1 -delete && cp -r "$1/." bandeja/
+  if docker compose ps --status running --services 2>/dev/null | grep -qx caddy \
+     && ! docker compose exec -T caddy test -f /srv/bandeja/index.html; then
+    echo "   Caddy veía la carpeta anterior de la bandeja: se reinicia (unos segundos)"
+    docker compose restart caddy >/dev/null
+  fi
+}
+
 respaldar() {
   for f in compose.yaml Caddyfile .env; do [ -f "$f" ] && cp -p "$f" "$f.antes-chatbot-$SELLO"; done
   echo "-- respaldos: compose.yaml/Caddyfile/.env.antes-chatbot-$SELLO"
@@ -76,7 +90,7 @@ sombra() {
   diff -u compose.yaml "paquete-$SELLO/compose.yaml" > "compose.yaml.diff-$SELLO" || true
   echo "   compose.yaml: $(grep -cE '^[-+][^-+]' "compose.yaml.diff-$SELLO" || true) líneas cambian (detalle en compose.yaml.diff-$SELLO)"
   cp "paquete-$SELLO"/{compose.yaml,Caddyfile,crm.caddy,Caddyfile.chatbot,conversation-db-init.sql} .
-  rm -rf bandeja && cp -r "paquete-$SELLO/bandeja" bandeja && rm -rf "paquete-$SELLO"
+  copiar_bandeja "paquete-$SELLO/bandeja" && rm -rf "paquete-$SELLO"
 
   echo "-- .env"
   local perfiles; perfiles=$(env_get COMPOSE_PROFILES)
@@ -186,10 +200,62 @@ fase() {
   salud
 }
 
+actualizar() {
+  [ -n "${IMAGEN_REMOTA:-}" ] || { echo "!! falta IMAGEN_REMOTA"; exit 1; }
+  echo "-- imagen $IMAGEN_REMOTA"
+  aws ecr get-login-password --region "${REGION:-us-east-1}" | docker login --username AWS --password-stdin "${IMAGEN_REMOTA%%/*}" >/dev/null
+  docker pull -q "$IMAGEN_REMOTA"
+  docker tag "$IMAGEN_REMOTA" renaser-conversation:local
+  local id; id=$(docker create renaser-conversation:local)
+  rm -rf "paquete-$SELLO"; docker cp "$id:/paquete" "paquete-$SELLO" >/dev/null; docker rm -f "$id" >/dev/null
+  copiar_bandeja "paquete-$SELLO/bandeja" && rm -rf "paquete-$SELLO"
+  echo "-- bot con la imagen nueva (migraciones del bot si las hay; el CRM sigue igual)"
+  docker compose up -d conversation-api conversation-worker
+  esperar_sano conversation-api
+  salud
+}
+
+liberar() {
+  local fin=${LIBERAR:-}
+  [[ "$fin" =~ ^[0-9]{4,15}$ ]] || { echo "!! LIBERAR=<últimos 4+ dígitos del número>"; exit 1; }
+  echo "-- devueltas al bot:"
+  sql "with c as (
+         select c.id from conversacion.conversacion c join conversacion.identidad_canal i on i.id=c.identidad_id
+         where c.atencion='PENDIENTE_HUMANO' and i.interlocutor like '%$fin'),
+       e as (update conversacion.envio set estado='RECHAZADO', motivo='atencion_humana', revision=revision+1
+             where conversacion_id in (select id from c) and estado='PENDIENTE')
+       update conversacion.conversacion set atencion='AUTOMATICA', operador_id=null, revision=revision+1,
+              worker_token=null, lease_until=null, procesada_hasta=ultima_entrada_secuencia
+       where id in (select id from c) returning id" | sed 's/^/   /'
+}
+
 case "$ACCION" in
   sombra) sombra ;;
+  actualizar) actualizar ;;
+  liberar) liberar ;;
   nuevo) fase NUEVO '/webhooks/whatsapp*' ;;
   retorno) fase SOMBRA '' ;;
-  estado) salud; docker compose ps; docker compose logs --tail 15 conversation-worker app 2>/dev/null | tail -30 ;;
+  estado)
+    salud
+    docker compose ps --format '{{.Service}} {{.Status}}'
+    # Solo lectura: lo justo para saber si un mensaje entró, qué decidió el bot y si salió a Meta.
+    echo "-- conocimiento: $(sql "select count(*) from conversacion.publicacion where not retirada") publicaciones del CRM"
+    echo "-- últimos envíos del bot (origen | estado | motivo | proveedor | hace)"
+    sql "select origen, estado, coalesce(motivo,'-'), coalesce(left(provider_id,14),'-'),
+         date_trunc('second', now()-created_at) from conversacion.envio order by created_at desc limit 8" | sed 's/^/   /'
+    echo "-- últimos mensajes (número | dirección | texto)"
+    sql "select '…' || right(i.interlocutor,4), m.direccion,
+         left(replace(coalesce(m.texto, m.contenido->>'body', m.tipo),E'\n',' '),90)
+         from conversacion.mensaje m join conversacion.conversacion c on c.id=m.conversacion_id
+         join conversacion.identidad_canal i on i.id=c.identidad_id order by m.created_at desc limit 10" | sed 's/^/   /'
+    echo "-- conversaciones por atención: $(sql "select string_agg(atencion || '=' || n, ' ') from (select atencion, count(*) n from conversacion.conversacion group by 1) t")"
+    echo "-- turnos de IA (modelo | motivo)"
+    sql "select modelo, left(coalesce(motivo,'-'),90) from conversacion.ejecucion_ia order by created_at desc limit 5" | sed 's/^/   /'
+    echo "-- log del worker: Meta, DeepSeek y avisos (última hora)"
+    docker compose logs --since 60m conversation-worker 2>/dev/null \
+      | grep -E 'graph\.facebook|deepseek|WARNING|ERROR|Traceback|Error' | tail -20 | cut -c1-220
+    echo "-- log del CRM: avisos (última hora)"
+    docker compose logs --since 60m app 2>/dev/null | grep -E ' WARN | ERROR ' | tail -10 | cut -c1-220
+    ;;
   *) echo "ACCION desconocida: $ACCION"; exit 2 ;;
 esac

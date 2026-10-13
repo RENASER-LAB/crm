@@ -85,6 +85,8 @@ async def main():
                 if reloj - mantenimiento > 60:
                     mantenimiento = reloj
                     await asyncio.to_thread(presupuestos.vencer_reservas)
+                    if minutos := settings.devolver_al_bot_min:
+                        await asyncio.to_thread(turnos.cola.devolver_sin_atender, minutos)
                     if tope := settings.presupuesto_modelo_usd_mes:
                         await asyncio.to_thread(presupuestos.asegurar_mes, tope)
                     await asyncio.to_thread(medios.purgar_vencidos)

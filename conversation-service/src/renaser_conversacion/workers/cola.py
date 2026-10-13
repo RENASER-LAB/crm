@@ -74,6 +74,22 @@ class Cola:
             turno["publicaciones"] = publicaciones(conn, turno["ambito"])
             return turno
 
+    def devolver_sin_atender(self, minutos: int) -> int:
+        """Pendientes de una persona que nadie del equipo tomó y en las que la persona volvió a escribir
+        hace rato: vuelven al bot, que contesta lo que escribió mientras esperaba."""
+        with self.almacen.conexion() as conn:
+            filas = conn.execute(
+                """UPDATE conversacion c SET atencion='AUTOMATICA', revision=c.revision+1
+                WHERE c.atencion='PENDIENTE_HUMANO' AND c.operador_id IS NULL
+                AND c.ultima_entrada_secuencia > c.procesada_hasta
+                AND NOT EXISTS (SELECT 1 FROM envio e WHERE e.conversacion_id=c.id AND e.estado='PENDIENTE')
+                AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
+                     AND m.direccion='SALIENTE') < now() - make_interval(mins => %s)
+                RETURNING c.id""",
+                (minutos,),
+            ).fetchall()
+        return len(filas)
+
     def completar(self, turno: dict, propuesta: Propuesta, modelo: str, consumo=None) -> bool:
         with self.almacen.conexion() as conn:
             # Orden compartido con ingreso/despacho: sujeto -> cuenta -> conversación -> envío.

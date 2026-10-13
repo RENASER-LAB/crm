@@ -261,7 +261,8 @@ async def test_audio_mayor_a_60_segundos_se_rechaza_y_deriva(almacen, cuenta, pr
     assert not stt.llamadas and not list(privado.raiz.iterdir())
     assert await Turnos(almacen, Coordinador(almacen.settings)).una_vez()
     assert "60 segundos" in salientes(almacen)[0]
-    assert atencion(almacen) == "PENDIENTE_HUMANO"
+    # Una nota de voz no se pasa a una persona: se explica por qué y se pide escribirla (con el menú).
+    assert atencion(almacen) == "AUTOMATICA"
 
 
 @pytest.mark.asyncio
@@ -388,8 +389,13 @@ async def test_otros_adjuntos_se_reconocen_y_derivan_sin_descargarse(almacen, cu
     assert await procesador(almacen, privado, canal=canal).una_vez() is False
     assert not canal.llamadas
     assert await Turnos(almacen, Coordinador(almacen.settings)).una_vez()
-    assert salientes(almacen) == [ADJUNTO_DERIVADO]
-    assert atencion(almacen) == "PENDIENTE_HUMANO"
+    if tipo == "sticker":
+        # Un sticker no es un trámite: se agradece y se ofrece el menú, sin pasar a una persona.
+        assert salientes(almacen)[0].startswith("¡Gracias! 😊") and atencion(almacen) == "AUTOMATICA"
+    else:
+        # Imágenes, documentos y videos (comprobantes, por ejemplo) los revisa alguien del equipo.
+        assert salientes(almacen) == [ADJUNTO_DERIVADO]
+        assert atencion(almacen) == "PENDIENTE_HUMANO"
 
 
 @pytest.mark.asyncio

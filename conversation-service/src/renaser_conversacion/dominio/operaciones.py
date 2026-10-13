@@ -9,6 +9,7 @@ from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
 from renaser_conversacion.agentes.validadores import PATRONES, REFERENTE_AMBIGUO
+from renaser_conversacion.dominio import captacion
 from renaser_conversacion.dominio.contratos import (
     ContenidoInteractivo,
     ResolverIdentidad,
@@ -29,14 +30,15 @@ from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 TIPOS_QR = ("REENVIAR_QR", "CONFIRMAR_PARTICIPACION")
 MAX_INTENTOS_QR = 5
 VIGENCIA_QR = timedelta(hours=24)
-# Solo intención explícita en primera persona; «inscribir a mi hermana» no activa la oferta.
-INTENCION_INSCRIPCION = re.compile(
-    r"\b(?:inscribirme|registrarme|apuntarme|quiero\s+inscribirme|quiero\s+participar)\b", re.IGNORECASE
-)
 NOMBRE_LITERAL = re.compile(r"^[^\W\d_]+(?:[ '-][^\W\d_]+){0,4}$")
 PEDIR_NOMBRE = "Con gusto te ayudo a inscribirte. ¿Cómo te llamas? Escríbelo así: Me llamo Nombre Apellido."
 SIN_EVENTOS = (
     "En este momento no tengo una inscripción abierta por este medio. El equipo revisará tu consulta."
+)
+# Sin inscripción abierta por WhatsApp: se toman los datos (captación) para avisarle primero.
+SIN_INSCRIPCION = (
+    "Por ahora no tenemos inscripción abierta por aquí. Déjame tus datos y te avisamos primero.\n\n"
+    "Para registrarte, " + captacion.PIDE_NOMBRE
 )
 NO_DISPONIBLE = "Ese evento ya no admite inscripción por este medio. El equipo revisará tu consulta."
 LEYENDA_QR = "Tu entrada personal. Muéstrala en la puerta y no la compartas."
@@ -443,9 +445,9 @@ class HerramientasNegocio:
         return bool(salientes) and salientes[-1]["texto"] == PEDIR_NOMBRE
 
     def _quiere_inscribirse(self, turno) -> bool:
+        # «Quiero inscribirme» (dicho como sea) lo entiende el modelo: llega como turno["intencion"].
+        # Aquí solo lo determinista: el enlace del evento y el paso en que se pidió el nombre.
         textos = [e["texto"] for e in turno["entradas"] if e["tipo"] == "text"]
-        if any(INTENCION_INSCRIPCION.search(t) and not REFERENTE_AMBIGUO.search(t) for t in textos):
-            return True
         texto = " ".join(textos).lower()
         for publicacion in turno["publicaciones"]:
             datos = _inscribible(publicacion["contenido"])
@@ -482,7 +484,7 @@ class HerramientasNegocio:
             ]
             eventos = por_slug if len(por_slug) == 1 else eventos
         if not eventos:
-            return Propuesta(respuesta=SIN_EVENTOS, derivar=True, motivo="sin_evento_inscribible")
+            return Propuesta(respuesta=SIN_INSCRIPCION, motivo="menu_sin_inscripcion")
         captados = []
         with self.almacen.conexion() as conn:
             observado = conn.execute(
@@ -566,7 +568,12 @@ class HerramientasNegocio:
         mensaje = turno["entradas"][-1]
         boton = opcion_elegida(mensaje["contenido"])
         partes = boton.split(":")
-        ofrecer = partes[0] == "evento" or (not boton and self._quiere_inscribirse(turno))
+        # «Inscribirme» del menú (dominio/menu) llega como intención ya resuelta, con o sin botón.
+        ofrecer = (
+            partes[0] == "evento"
+            or turno.get("intencion") == "inscribir"
+            or (not boton and self._quiere_inscribirse(turno))
+        )
         if not ofrecer and partes[0] not in {"inscribir", "confirmar", "cancelar", "dias", "qr"}:
             return None
         if turno["cuenta_id"] not in self.crm.cuentas:

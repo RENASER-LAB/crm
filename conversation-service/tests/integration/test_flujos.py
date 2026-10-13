@@ -153,7 +153,7 @@ async def test_fila_alterada_no_se_acredita(almacen, cuenta):
     assert crm.posts == []
 
 
-async def test_un_formulario_no_abre_turno_ni_llega_crudo_al_modelo(almacen, cuenta):
+async def test_un_formulario_no_abre_turno_ni_llega_crudo_al_modelo(almacen, cuenta, faq):
     vistos = []
 
     class Espia(Coordinador):
