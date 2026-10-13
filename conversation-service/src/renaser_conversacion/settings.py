@@ -39,7 +39,8 @@ class Settings(BaseSettings):
     burst_seconds: float = Field(default=0.3, ge=0, le=3)
     response_limit: int = Field(default=30, ge=1, le=100)
     model_request_limit: int = Field(default=2, ge=1, le=5)
-    model_token_limit: int = Field(default=4000, ge=256, le=10000)
+    # Tope por turno (suma el reintento de formato). Se reserva al llamar; se cobra lo usado (~2.000).
+    model_token_limit: int = Field(default=10000, ge=256, le=10000)
     crm_base_url: str = ""
     crm_token: SecretStr = SecretStr("")
     crm_cuentas: frozenset[UUID] = frozenset()
