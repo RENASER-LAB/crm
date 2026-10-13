@@ -9,6 +9,7 @@
 #   actualizar  solo la imagen del bot y la bandeja (el CRM no se reinicia).
 #   liberar  LIBERAR=<últimos dígitos>: devuelve al bot las conversaciones de ese número que
 #            quedaron «pendientes de una persona» (lo mismo que «Devolver» en la bandeja).
+#   grupo    GRUPO=https://chat.whatsapp.com/…: el enlace al que invita la captación (bot nuevo y viejo).
 #   estado   fases, salud, últimos envíos y mensajes, y avisos de los logs.
 #
 # Respaldos con sello de hora antes de tocar nada (compose.yaml, Caddyfile, .env). Detalle y vuelta
@@ -225,14 +226,28 @@ liberar() {
        e as (update conversacion.envio set estado='RECHAZADO', motivo='atencion_humana', revision=revision+1
              where conversacion_id in (select id from c) and estado='PENDIENTE')
        update conversacion.conversacion set atencion='AUTOMATICA', operador_id=null, revision=revision+1,
-              worker_token=null, lease_until=null, procesada_hasta=ultima_entrada_secuencia
+              worker_token=null, lease_until=null
        where id in (select id from c) returning id" | sed 's/^/   /'
+  echo "   (el bot contesta lo que la persona escribió mientras esperaba)"
+}
+
+grupo() {
+  local enlace=${GRUPO:-}
+  # El bot no arranca con un enlace mal formado: se valida antes de escribirlo.
+  [[ "$enlace" =~ ^https://chat\.whatsapp\.com/[A-Za-z0-9]{10,40}$ ]] \
+    || { echo "!! GRUPO=https://chat.whatsapp.com/<código> (el enlace de invitación del grupo)"; exit 1; }
+  respaldar
+  env_set RENASER_BOT_GRUPO_WHATSAPP "$enlace"
+  docker compose up -d conversation-api conversation-worker
+  esperar_sano conversation-api
+  echo "-- grupo de WhatsApp configurado; la captación ya manda el enlace"
 }
 
 case "$ACCION" in
   sombra) sombra ;;
   actualizar) actualizar ;;
   liberar) liberar ;;
+  grupo) grupo ;;
   nuevo) fase NUEVO '/webhooks/whatsapp*' ;;
   retorno) fase SOMBRA '' ;;
   estado)
@@ -249,6 +264,18 @@ case "$ACCION" in
          from conversacion.mensaje m join conversacion.conversacion c on c.id=m.conversacion_id
          join conversacion.identidad_canal i on i.id=c.identidad_id order by m.created_at desc limit 10" | sed 's/^/   /'
     echo "-- conversaciones por atención: $(sql "select string_agg(atencion || '=' || n, ' ') from (select atencion, count(*) n from conversacion.conversacion group by 1) t")"
+    echo "-- grupo de WhatsApp: $( [ -n "$(env_get RENASER_BOT_GRUPO_WHATSAPP)" ] && echo configurado || echo 'VACÍO (el bot dice que el equipo pasa el enlace y deriva)')"
+    echo "-- datos que el bot mandó al CRM (campo | estado | hace)"
+    sql "select payload->>'campo', estado, date_trunc('second', now()-created_at) from conversacion.trabajo_integracion
+         where tipo='observacion.captada' order by created_at desc limit 6" | sed 's/^/   /'
+    echo "-- en el CRM, lo último que llegó del bot (número | campo | valor | ¿es asistente?)"
+    sql "select '…' || right(d.telefono_normalizado,4), d.campo, left(d.valor,30),
+         case when exists (select 1 from crm.asistente a where a.telefono_normalizado=d.telefono_normalizado)
+              then 'sí (no se crea interesado)' else 'no' end
+         from crm.conversacion_dato_contacto d order by d.vigente_desde desc limit 4" | sed 's/^/   /'
+    echo "-- interesados recientes en el CRM (número | nombre | origen)"
+    sql "select '…' || right(telefono_normalizado,4), coalesce(nombre,'-'), origen from crm.interesado
+         order by ultimo_contacto desc nulls last limit 4" | sed 's/^/   /'
     echo "-- turnos de IA (modelo | motivo)"
     sql "select modelo, left(coalesce(motivo,'-'),90) from conversacion.ejecucion_ia order by created_at desc limit 5" | sed 's/^/   /'
     echo "-- log del worker: Meta, DeepSeek y avisos (última hora)"

@@ -64,7 +64,7 @@ DATOS = "¡Gracias{nombre}! Ya anoté tus datos 🙌. ¿En qué te ayudo?\n\n" +
 # Lo que el modelo no puede confirmar (o no entendió): el bot no se calla ni pasa solo a una persona;
 # ofrece el menú y que la persona elija hablar con alguien.
 NO_LO_SE = (
-    "Mmm, eso no lo tengo confirmado todavía 🙏. ¿Te ayudo con algo de esto? Si prefieres, toca "
+    "Te leo 🙏. Eso no lo puedo resolver por aquí, pero puedo ayudarte con esto. Si prefieres, toca "
     "«🙋 Una persona» y alguien del equipo te escribe.\n\n" + MARCA
 )
 

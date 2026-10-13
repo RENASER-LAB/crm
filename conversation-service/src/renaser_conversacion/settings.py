@@ -33,7 +33,8 @@ class Settings(BaseSettings):
     session_secure: bool = False
     session_hours: int = Field(default=8, ge=1, le=24)
     db_timeout_s: float = Field(default=1, gt=0, le=10)
-    model_timeout_s: float = Field(default=5, gt=0, le=30)
+    # Con un reintento de formato el modelo puede necesitar dos llamadas: 8 s de margen.
+    model_timeout_s: float = Field(default=8, gt=0, le=30)
     lease_seconds: int = Field(default=30, ge=10, le=120)
     burst_seconds: float = Field(default=0.3, ge=0, le=3)
     response_limit: int = Field(default=30, ge=1, le=100)

@@ -6,13 +6,14 @@
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh retorno   # vuelve a contestar el de Java
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh actualizar     # solo la imagen del bot
 #   PERFIL=prod INSTANCIA=i-... LIBERAR=4458 ./deploy/encender-chatbot.sh liberar  # devolver chats al bot
+#   PERFIL=prod INSTANCIA=i-... GRUPO=https://chat.whatsapp.com/… ./deploy/encender-chatbot.sh grupo
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh estado
 #
 # `sombra` construye la imagen del bot con la bandeja y los archivos de deploy dentro (/paquete), la
 # sube a ECR (repositorio renaser-conversation, se crea si falta) y la instancia la baja por SSM: no
 # hace falta S3 ni copiar archivos a mano. Requisito: el CRM desplegado ya trae la integración (V32).
 set -euo pipefail
-ACCION="${1:?uso: $0 sombra|nuevo|retorno|actualizar|liberar|estado}"
+ACCION="${1:?uso: $0 sombra|nuevo|retorno|actualizar|liberar|grupo|estado}"
 PERFIL="${PERFIL:-prod}"
 REGION="${REGION:-us-east-1}"
 INSTANCIA="${INSTANCIA:?pon la instancia: INSTANCIA=i-... (aws ec2 describe-instances --profile $PERFIL)}"
@@ -46,7 +47,7 @@ if [ "$ACCION" = sombra ] || [ "$ACCION" = actualizar ]; then
 fi
 
 # El script remoto con la acción delante. Va comprimido y en base64 dentro del comando de SSM.
-REMOTO=$( { printf 'ACCION=%q\nIMAGEN_REMOTA=%q\nREGION=%q\nLIBERAR=%q\n' "$ACCION" "$IMAGEN_REMOTA" "$REGION" "${LIBERAR:-}"
+REMOTO=$( { printf 'ACCION=%q\nIMAGEN_REMOTA=%q\nREGION=%q\nLIBERAR=%q\nGRUPO=%q\n' "$ACCION" "$IMAGEN_REMOTA" "$REGION" "${LIBERAR:-}" "${GRUPO:-}"
             cat "$RAIZ/deploy/chatbot.remoto.sh"; } | gzip -9 | base64 -w0)
 PARAMS=$(mktemp)
 python3 - "$REMOTO" > "$PARAMS" <<'PY'

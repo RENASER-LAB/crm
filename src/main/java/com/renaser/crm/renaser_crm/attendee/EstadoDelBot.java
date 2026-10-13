@@ -1,5 +1,7 @@
 package com.renaser.crm.renaser_crm.attendee;
 
+import com.renaser.crm.renaser_crm.whatsapp.RutaDeSalida;
+import org.springframework.beans.factory.ObjectProvider;
 import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.ports.PausaDelBot;
@@ -18,6 +20,10 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Se lee en cada mensaje que entra. Es una fila por clave primaria: no merece caché, y así una
  * pausa vale desde el mensaje siguiente, también con más de una instancia.
+ *
+ * <p>Mientras el número lo atiende el bot nuevo (fase NUEVO de {@link RutaDeSalida}), el bot de Spring
+ * también está en pausa: ni menú, ni respuestas del agente, ni el «¿seguimos?» de la inscripción a
+ * medias. No toca {@code bot_estado}: con RETORNO o LEGADO vuelve a hablar solo.
  */
 @Service
 public class EstadoDelBot implements PausaDelBot {
@@ -27,11 +33,14 @@ public class EstadoDelBot implements PausaDelBot {
     private final JdbcClient jdbc;
     private final AuditoriaService auditoria;
     private final Clock reloj;
+    /** Sin la integración con el bot nuevo no hay implementación: todo número es LEGADO. */
+    private final ObjectProvider<RutaDeSalida> ruta;
 
-    public EstadoDelBot(JdbcClient jdbc, AuditoriaService auditoria, Clock reloj) {
+    public EstadoDelBot(JdbcClient jdbc, AuditoriaService auditoria, Clock reloj, ObjectProvider<RutaDeSalida> ruta) {
         this.jdbc = jdbc;
         this.auditoria = auditoria;
         this.reloj = reloj;
+        this.ruta = ruta;
     }
 
     /** @param cambiadoPor {@code null} si nunca se tocó */
@@ -48,7 +57,13 @@ public class EstadoDelBot implements PausaDelBot {
 
     @Override
     public boolean enPausa() {
-        return !estado().activo();
+        return !estado().activo() || atiendeElBotNuevo();
+    }
+
+    /** El número está en fase NUEVO: contesta el servicio de conversación, no este bot. */
+    public boolean atiendeElBotNuevo() {
+        RutaDeSalida actual = ruta.getIfAvailable();
+        return actual != null && actual.fase() == RutaDeSalida.Fase.NUEVO;
     }
 
     /** @param staffUsuario quien lo cambia desde la consola; va a la auditoría */
