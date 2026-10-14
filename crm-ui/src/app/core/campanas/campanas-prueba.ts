@@ -43,8 +43,6 @@ export function campanaDePrueba(cambios: Partial<Campana> = {}): Campana {
     nombre: 'Riqueza · Mié 16',
     codigo: 'q8w7e6r5',
     estado: 'ACTIVA',
-    rutaActiva: false,
-    rutaRespuestas: 0,
     inscripcionWhatsappDelEvento: true,
     saludoWa: null,
     variantes: [

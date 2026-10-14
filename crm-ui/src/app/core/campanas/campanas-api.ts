@@ -78,8 +78,6 @@ export interface Campana {
   nombre: string;
   codigo: string;
   estado: EstadoCampana;
-  rutaActiva: boolean;
-  rutaRespuestas: number;
   /**
    * Si es `false`, el bot no inscribe en este evento por el chat: «Inscribirme» contesta que por ahí no
    * hay inscripción abierta y pide el nombre (`SIN_INSCRIPCION` de `conversation-service`).
@@ -239,15 +237,6 @@ export class CampanasApi {
 
   archivar(id: string): Promise<void> {
     return firstValueFrom(this.http.post<void>(`/api/admin/campanas/${id}/archivar`, null));
-  }
-
-  /** 409 si la ruta no tiene ninguna respuesta de entrada activa. */
-  cambiarRuta(id: string, activa: boolean): Promise<void> {
-    return firstValueFrom(this.http.put<void>(`/api/admin/campanas/${id}/ruta`, { activa }));
-  }
-
-  copiarRutaDelEvento(id: string): Promise<void> {
-    return firstValueFrom(this.http.post<void>(`/api/admin/campanas/${id}/ruta/copiar-del-evento`, null));
   }
 
   embudo(id: string): Promise<EmbudoCampana> {
