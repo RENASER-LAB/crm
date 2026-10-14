@@ -1,6 +1,9 @@
-import { HttpClient, HttpErrorResponse, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import type { Alta, AltaCreada, Borrador, Pieza, Preparacion } from '../api/models';
+
+export type { Alta, AltaCreada, Borrador, Pieza, Preparacion };
 
 /**
  * Campañas de un evento, sus variantes (una landing cada una) y las versiones del HTML:
@@ -68,9 +71,33 @@ export interface DiaCampanaGuardar {
   mapsUrl?: string | null;
 }
 
-export interface Campana {
+export type Modalidad = 'PRESENCIAL' | 'VIRTUAL' | 'MIXTA';
+export type Acceso = 'GRATIS' | 'PAGO';
+
+/**
+ * Cuándo, dónde y cuánto de una campaña (V36, specs/011): se escribe una vez en la campaña y de ahí lo leen sus
+ * landings, su flyer y el bot. Opcional porque un backend de antes no lo manda.
+ */
+export interface CondicionesCampana {
+  ciudad?: string | null;
+  cupos?: number | null;
+  modalidad?: Modalidad;
+  acceso?: Acceso;
+  precio?: number | null;
+  moneda?: string | null;
+  enlacePago?: string | null;
+  comoLlegar?: string | null;
+  /** Solo si cambia para esta campaña; `null` = el del evento. */
+  quienDirige?: string | null;
+  /** `"HH:mm"`; `null` = 30 min antes del inicio. */
+  horaRegistro?: string | null;
+}
+
+export interface Campana extends CondicionesCampana {
   id: string;
   eventoId: string;
+  /** Concurrencia optimista: se manda como `expectedVersion` al guardar. */
+  version?: number;
   /** De antes de que las campañas tuvieran fechas propias: un día del evento. */
   diaEventoId: string | null;
   /** Sus fechas, cada una con su horario y su sede. Opcional: un backend viejo no lo manda. */
@@ -96,6 +123,11 @@ export interface CampanaGuardar {
   diaEventoId?: string | null;
   saludoWa?: string | null;
   dias?: DiaCampanaGuardar[];
+}
+
+/** `PUT /api/admin/campanas/{id}` desde la spec 011: lo de siempre, los datos nuevos y la versión leída. */
+export interface CampanaEditar extends CampanaGuardar, CondicionesCampana {
+  expectedVersion: number;
 }
 
 export interface VersionHtml {
@@ -164,6 +196,8 @@ export interface DiaEventoCampana {
 
 export interface VarianteDetalle extends VarianteResumen {
   campanaId: string;
+  /** Su enlace propio (`/l/<código>/`), el que va en el anuncio. */
+  enlace?: string;
   sinCambios?: boolean;
   endpointRegistro?: string;
   versiones: VersionHtml[];
@@ -213,6 +247,67 @@ export class AprobacionBloqueada extends Error {
 
 export const TAMANO_MAXIMO = 5 * 1024 * 1024;
 
+/** Lo que no vale de un formulario, campo por campo (422 `campos`): `campana.ciudad` → «Escribe la ciudad…». */
+export class CamposInvalidos extends Error {
+  constructor(
+    readonly campos: Record<string, string>,
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+/** Un 409 con su código (`version_obsoleta`, `dia_ocupado`, `faltan_piezas`…) y un mensaje que se enseña tal cual. */
+export class Conflicto extends Error {
+  constructor(
+    readonly codigo: string,
+    mensaje: string,
+    readonly pendientes: string[] = [],
+  ) {
+    super(mensaje);
+  }
+}
+
+/** Una clave para `Idempotency-Key`: la misma en los reintentos de una misma acción. */
+export function nuevaClave(): string {
+  return crypto.randomUUID();
+}
+
+function conClave(clave: string): { headers: HttpHeaders } {
+  return { headers: new HttpHeaders({ 'Idempotency-Key': clave }) };
+}
+
+/** Traduce el 422 con `campos` y el 409 con `codigo` a errores que la pantalla entiende; lo demás, tal cual. */
+export function traducirError(e: unknown): unknown {
+  if (!(e instanceof HttpErrorResponse)) return e;
+  let cuerpo: unknown = e.error;
+  if (typeof cuerpo === 'string') {
+    try {
+      cuerpo = JSON.parse(cuerpo);
+    } catch {
+      cuerpo = null;
+    }
+  }
+  const c = (cuerpo ?? {}) as { detail?: unknown; campos?: unknown; codigo?: unknown; pendientes?: unknown };
+  const detalle = typeof c.detail === 'string' ? c.detail : '';
+  if (e.status === 422 && c.campos && typeof c.campos === 'object') {
+    return new CamposInvalidos(c.campos as Record<string, string>, detalle || 'Revisa los campos marcados.');
+  }
+  if (e.status === 409 && typeof c.codigo === 'string') {
+    const pendientes = Array.isArray(c.pendientes) ? c.pendientes.filter((x): x is string => typeof x === 'string') : [];
+    return new Conflicto(c.codigo, detalle || 'Ese cambio choca con otro.', pendientes);
+  }
+  return e;
+}
+
+async function traducido<T>(p: Promise<T>): Promise<T> {
+  try {
+    return await p;
+  } catch (e) {
+    throw traducirError(e);
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class CampanasApi {
   private readonly http = inject(HttpClient);
@@ -231,8 +326,38 @@ export class CampanasApi {
     return firstValueFrom(this.http.get<Campana>(`/api/admin/campanas/${id}`));
   }
 
-  editar(id: string, c: CampanaGuardar): Promise<Campana> {
-    return firstValueFrom(this.http.put<Campana>(`/api/admin/campanas/${id}`, c));
+  /** Con `expectedVersion`: 409 `version_obsoleta` (`Conflicto`) si otra persona guardó antes. */
+  editar(id: string, c: CampanaEditar): Promise<Campana> {
+    return traducido(firstValueFrom(this.http.put<Campana>(`/api/admin/campanas/${id}`, c)));
+  }
+
+  // ------------------------------------------------------------------ alta y lista para publicar (specs/011)
+
+  /**
+   * Evento (o uno que ya existe) + campaña + primera landing en un paso. La misma `clave` en un reintento
+   * devuelve lo ya creado; 422 → `CamposInvalidos`, 409 → `Conflicto`.
+   */
+  alta(cuerpo: Alta, clave: string): Promise<AltaCreada> {
+    return traducido(firstValueFrom(this.http.post<AltaCreada>('/api/admin/altas', cuerpo, conClave(clave))));
+  }
+
+  preparacion(campanaId: string): Promise<Preparacion> {
+    return firstValueFrom(this.http.get<Preparacion>(`/api/admin/campanas/${campanaId}/preparacion`));
+  }
+
+  /** «Aprobar y publicar» (`true`) o «No publicar todavía» (`false`). 409 `faltan_piezas` → `Conflicto`. */
+  publicar(campanaId: string, publicarAhora: boolean, clave: string): Promise<Preparacion> {
+    return traducido(
+      firstValueFrom(
+        this.http.post<Preparacion>(`/api/admin/campanas/${campanaId}/publicar`, { publicarAhora }, conClave(clave)),
+      ),
+    );
+  }
+
+  reintentarBorrador(campanaId: string, borradorId: string): Promise<Borrador> {
+    return traducido(
+      firstValueFrom(this.http.post<Borrador>(`/api/admin/campanas/${campanaId}/borradores/${borradorId}/reintentar`, null)),
+    );
   }
 
   archivar(id: string): Promise<void> {
@@ -245,8 +370,24 @@ export class CampanasApi {
 
   // ------------------------------------------------------------------ variantes
 
-  crearVariante(campanaId: string, v: { nombre: string; saludoWa?: string | null }): Promise<VarianteDetalle> {
-    return firstValueFrom(this.http.post<VarianteDetalle>(`/api/admin/campanas/${campanaId}/variantes`, v));
+  /**
+   * «Otra landing para otro anuncio»: el nombre es opcional («Landing N») y, si no se dice lo contrario, la IA
+   * prepara su borrador. La misma `clave` en un reintento devuelve la misma landing.
+   */
+  crearVariante(
+    campanaId: string,
+    v: { nombre?: string | null; saludoWa?: string | null; prepararConIA?: boolean },
+    clave: string = nuevaClave(),
+  ): Promise<VarianteDetalle> {
+    return traducido(
+      firstValueFrom(
+        this.http.post<VarianteDetalle>(
+          `/api/admin/campanas/${campanaId}/variantes`,
+          { prepararConIA: false, ...v },
+          conClave(clave),
+        ),
+      ),
+    );
   }
 
   variante(id: string): Promise<VarianteDetalle> {
@@ -358,16 +499,16 @@ function motivosDe409(e: unknown): MotivoBloqueo[] | null {
 
 /** Cada motivo del 409 dicho como lo entiende alguien de marketing, con lo que tiene que hacer. */
 export const MOTIVOS_LLANOS: Record<MotivoBloqueo, string> = {
-  SIN_VERSION: 'Todavía no hay ningún HTML subido en esta variante.',
+  SIN_VERSION: 'Todavía no se subió ninguna página a esta landing.',
   REVISION_EN_CURSO: 'La revisión sigue en marcha. Espera unos segundos a que termine.',
   REVISION_DESACTUALIZADA:
     'Las fechas, horas o la sede del evento cambiaron después de revisar. Pulsa «Relanzar revisión».',
   HALLAZGOS_ABIERTOS:
-    'Quedan incongruencias que bloquean. Sube el HTML corregido o descarta cada una explicando por qué.',
-  MAPEO_INCOMPLETO: 'Falta confirmar a qué día del evento va cada opción del selector de sesión.',
+    'Quedan incongruencias que bloquean. Sube la página corregida o descarta cada una explicando por qué.',
+  MAPEO_INCOMPLETO: 'Falta confirmar a qué fecha va cada opción del formulario.',
   FALTA_CONFIRMACION_MANUAL:
     'La revisión con IA no estuvo disponible: marca «Revisé las fechas a mano» después de comprobarlas.',
-  ARCHIVADA: 'La variante está archivada: no se puede aprobar.',
+  ARCHIVADA: 'La landing está archivada: no se puede aprobar.',
 };
 
 export function motivoLlano(m: string): string {
@@ -417,7 +558,7 @@ export function tonoDeEtiqueta(etiqueta: string | null | undefined): Tono {
   if (t.startsWith('aprobada')) return t.includes('sin aprobar') ? 'aviso' : 'ok';
   if (t.startsWith('lista')) return 'info';
   if (t.startsWith('con hallazgos')) return 'mal';
-  if (t.startsWith('revision desactualizada') || t.startsWith('mapeo pendiente')) return 'aviso';
+  if (t.startsWith('revision desactualizada') || t.startsWith('mapeo pendiente') || t.startsWith('faltan las fechas')) return 'aviso';
   if (t.startsWith('en revision')) return 'info';
   return 'neutro';
 }
@@ -432,12 +573,12 @@ export function estadoDerivado(v: VarianteDetalle): string {
   if (v.versionAprobada !== null && v.versionVigente !== null && v.versionVigente > v.versionAprobada) {
     return `Aprobada v${v.versionAprobada} · v${v.versionVigente} sin aprobar`;
   }
-  if (v.versionVigente === null) return 'Sin HTML';
+  if (v.versionVigente === null) return 'Sin página';
   const r = v.revision;
   if (r?.estado === 'EN_CURSO') return 'En revisión';
   if (r?.estado === 'DESACTUALIZADA') return 'Revisión desactualizada';
   if (bloqueantesAbiertos(r).length) return 'Con hallazgos';
-  if (v.opciones.length && !mapeoCompleto(v)) return 'Mapeo pendiente';
+  if (v.opciones.length && !mapeoCompleto(v)) return 'Faltan las fechas del formulario';
   return 'Lista para aprobar';
 }
 
@@ -488,7 +629,7 @@ export function errorDeMotivo(motivo: string): string | null {
 
 /** Antes de subir: lo que el servidor rechazaría con 413 o 415, dicho antes y en claro. */
 export function errorDeArchivo(archivo: Pick<File, 'name' | 'size'>): string | null {
-  if (!/\.html?$/i.test(archivo.name)) return `«${archivo.name}» no es un HTML. Sube el archivo .html que entregó diseño.`;
+  if (!/\.html?$/i.test(archivo.name)) return `«${archivo.name}» no es una página web. Sube el archivo de la landing que entregó diseño.`;
   if (archivo.size === 0) return `«${archivo.name}» está vacío.`;
   if (archivo.size > TAMANO_MAXIMO) {
     return `«${archivo.name}» pesa ${(archivo.size / 1024 / 1024).toFixed(1)} MB; el máximo es 5 MB.`;
@@ -500,7 +641,7 @@ export function errorDeArchivo(archivo: Pick<File, 'name' | 'size'>): string | n
 export function errorDeSubida(e: unknown): string | null {
   if (!(e instanceof HttpErrorResponse)) return null;
   if (e.status === 413) return 'El archivo pasa de 5 MB. Pide a diseño una versión más ligera (imágenes más pequeñas).';
-  if (e.status === 415) return 'Ese archivo no parece un HTML: tiene que llevar <html> o <body>.';
+  if (e.status === 415) return 'Ese archivo no parece una página web: pide a diseño el archivo de la landing.';
   if (e.status === 502) return 'El almacén de archivos no respondió. No cambió nada: inténtalo en un minuto.';
   return null;
 }
@@ -546,7 +687,7 @@ export interface Guia {
 }
 
 const PASOS: Omit<PasoGuia, 'estado'>[] = [
-  { n: 1, titulo: 'Subir el HTML', seccion: 'subir' },
+  { n: 1, titulo: 'Subir la página', seccion: 'subir' },
   { n: 2, titulo: 'Revisar fechas', seccion: 'revision' },
   { n: 3, titulo: 'Aprobar', seccion: 'aprobar' },
   { n: 4, titulo: 'Descargar y compartir', seccion: 'compartir' },
@@ -567,19 +708,19 @@ export function guiaDe(v: VarianteDetalle, diaCampana: string | null): Guia {
 
   if (v.versionVigente === null) {
     actual = 1;
-    siguiente = { texto: 'Sube el HTML que te pasó diseño: arrástralo al recuadro o tócalo para elegirlo.',
+    siguiente = { texto: 'Sube la página que te pasó diseño: arrástrala al recuadro o tócalo para elegirla.',
       boton: 'Ir a subir', seccion: 'subir', tono: 'info' };
   } else if (!r || r.estado === 'EN_CURSO') {
     actual = 2;
-    siguiente = { texto: 'Estamos revisando las fechas, horas y sede del HTML contra el evento. Tarda unos segundos.',
+    siguiente = { texto: 'Estamos revisando las fechas, horas y sede de la página contra la campaña. Tarda unos segundos.',
       boton: 'Ver la revisión', seccion: 'revision', tono: 'info' };
   } else if (r.estado === 'DESACTUALIZADA') {
     actual = 2;
-    siguiente = { texto: 'Alguien cambió las fechas u horas del evento: vuelve a revisar el HTML antes de aprobar.',
+    siguiente = { texto: 'Alguien cambió las fechas u horas de la campaña: vuelve a revisar la página antes de aprobar.',
       boton: 'Relanzar la revisión', seccion: 'revision', tono: 'aviso' };
   } else if (bloqueos > 0) {
     actual = 2;
-    siguiente = { texto: `El HTML tiene ${bloqueos === 1 ? '1 error' : bloqueos + ' errores'} de fecha, hora o sede. `
+    siguiente = { texto: `La página tiene ${bloqueos === 1 ? '1 error' : bloqueos + ' errores'} de fecha, hora o sede. `
         + 'Pide a diseño que lo corrija y súbelo otra vez, o descártalo explicando por qué está bien.',
       boton: 'Ver los errores', seccion: 'revision', tono: 'mal' };
   } else if (v.versionAprobada !== v.versionVigente) {
@@ -596,7 +737,7 @@ export function guiaDe(v: VarianteDetalle, diaCampana: string | null): Guia {
     siguiente = esSitio(v)
       ? { texto: `¡Publicada! Pon el link /l/${v.codigo}/ en el anuncio y comparte el enlace de WhatsApp de esta landing.`,
           boton: 'Ver y compartir', seccion: 'compartir', tono: 'ok' }
-      : { texto: '¡Lista! Descarga el HTML final para publicarlo y comparte el enlace de WhatsApp de esta landing.',
+      : { texto: '¡Lista! Descarga la página final para publicarla y comparte el enlace de WhatsApp de esta landing.',
           boton: 'Descargar y compartir', seccion: 'compartir', tono: 'ok' };
   }
 

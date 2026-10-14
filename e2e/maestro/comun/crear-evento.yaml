@@ -1,5 +1,7 @@
-# Crea un evento con solo su nombre (${NOMBRE}) y deja la página del evento abierta.
-# Requiere sesión iniciada (comun/entrar.yaml).
+# Da de alta un evento (${NOMBRE}) con su primera campaña en una sola pantalla (specs/011): nombre, quién lo
+# dirige, la fecha ${output.fecha1}, ciudad y lugar; sin «Preparar con IA» (así el flyer y la landing
+# quedan vacíos, como los esperan los flujos del flyer). Deja abierta la pestaña Campañas del evento.
+# Requiere sesión iniciada (comun/entrar.yaml) y comun/datos.js.
 url: http://localhost:4300
 ---
 - openLink: http://localhost:4300/eventos
@@ -8,17 +10,29 @@ url: http://localhost:4300
     timeout: 15000
 - tapOn: "Nuevo evento"
 - extendedWaitUntil:
-    visible: "Lo esencial"
+    visible: "La primera fecha"
     timeout: 10000
-- tapOn:
-    id: "Nombre del evento"
+- tapOn: "Nombre del evento"
 - inputText: ${NOMBRE}
-# El botón (con espacios alrededor), no el «Crear evento» en negrita de la nota de pestañas.
-- tapOn:
-    text: "\\s+Crear evento\\s+"
-# Tras crear, la URL pasa a /eventos/:id y aparecen las pestañas del evento.
+- tapOn: "Quién lo dirige"
+- inputText: Ana E2E
+- tapOn: "Fecha\\s*"
+- inputText: ${output.fecha1}
+- scrollUntilVisible:
+    element: "Ciudad"
+    direction: DOWN
+- tapOn: "Ciudad"
+- inputText: Arequipa
+- tapOn: "Lugar"
+- inputText: Hotel E2E ${output.sufijo}
+- scrollUntilVisible:
+    element: "Preparar con IA la landing y el flyer"
+    direction: DOWN
+- tapOn: "Preparar con IA la landing y el flyer"
+- tapOn: "\\s*Crear\\s*"
+# Tras crear, la pestaña Campañas del evento con la lista para publicar de la campaña nueva.
 - extendedWaitUntil:
-    visible: "Ir a Campañas ›"
+    visible: "Lista para publicar"
     timeout: 15000
 - assertVisible:
     id: "Secciones del evento"

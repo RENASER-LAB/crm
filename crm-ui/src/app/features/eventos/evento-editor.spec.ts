@@ -10,6 +10,7 @@ import {
   EventoEditor,
   plantillasSiCambiaron,
   infoDesdeTextos,
+  textoCierre,
   textosDesdeInfo,
   validarBorrador,
 } from './evento-editor';
@@ -150,6 +151,46 @@ describe('EventoEditor · un evento que ya existe', () => {
     expect(el.querySelector('input[type=date]')).toBeNull();
   });
 
+  it('lo de siempre se ve en llano con «Cambiar», sin opciones avanzadas ni términos técnicos', async () => {
+    const f = TestBed.createComponent(EventoEditor);
+    f.detectChanges();
+    http.expectOne('/api/admin/eventos/e1').flush({ ...DETALLE, quienDirige: 'Ana Torres', quienDirigeRol: null });
+    await new Promise((listo) => setTimeout(listo, 0));
+    f.detectChanges();
+    const el = f.nativeElement as HTMLElement;
+    const texto = el.textContent ?? '';
+    expect(el.querySelector('details')).toBeNull();
+    expect(texto).toContain('8 mensajes por persona');
+    expect(texto).toContain('hasta 3 h después de empezar');
+    expect(texto).toContain('los de siempre');
+    expect(texto).not.toMatch(/identificador|slug|latitud/i);
+    expect(el.querySelector<HTMLInputElement>('input[placeholder="Ej.: Ana Torres"]')!.value).toBe('Ana Torres');
+    // El flujo de mensajes se abre con «Cambiar».
+    expect(el.querySelector('app-flujo-mensajes')).toBeNull();
+    [...el.querySelectorAll<HTMLButtonElement>('button.cambiar')].at(-1)!.click();
+    f.detectChanges();
+    expect(el.querySelector('app-flujo-mensajes')).not.toBeNull();
+  });
+
+  it('guardar manda quién dirige y su rol', async () => {
+    const editor = await editorCargado();
+    editor.escribirDireccion('Calle Mercaderes 200');
+    const guardado = editor.pulsarGuardar();
+    const req = http.expectOne({ method: 'PUT', url: '/api/admin/eventos/e1' });
+    expect(req.request.body.quienDirige).toBe('');
+    expect(req.request.body.quienDirigeRol).toBe('');
+    req.flush(DETALLE);
+    await guardado;
+    http.verify();
+  });
+});
+
+describe('EventoEditor · cierre del registro en llano', () => {
+  it('dice antes, al empezar o después', () => {
+    expect(textoCierre(30)).toBe('30 min antes de empezar');
+    expect(textoCierre(0)).toBe('al empezar');
+    expect(textoCierre(-180)).toBe('hasta 3 h después de empezar');
+  });
 });
 
 describe('EventoEditor · reglas del borrador', () => {

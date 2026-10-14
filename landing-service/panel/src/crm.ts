@@ -11,22 +11,24 @@
  * otra máquina, la URL pública con CRM_USUARIO y CRM_CLAVE (la clave del panel del CRM).
  */
 import os from 'node:os';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { Brief, eventoDesdeBrief, type Sesion } from '@rn/contratos';
+import { z } from 'zod';
+import { Brief, Marca, SECCIONES, eventoDesdeBrief, sugerirSlug, type Sesion } from '@rn/contratos';
 import { ErrorPanel } from './errores.ts';
 import { escribirJSON, esSlug, existe, leerJSON, type Rutas } from './rutas.ts';
 import type { Cola } from './cola.ts';
 import type { Exportar } from './exportar.ts';
-import { mensajesZod } from './brief-panel.ts';
+import { armarBrief, idLibre, mensajesZod, type DatosPanel } from './brief-panel.ts';
 
 /* ---------- cliente ---------- */
 
 export interface ClienteCrm {
   base: string;
   get<T = any>(ruta: string): Promise<T>;
-  post<T = any>(ruta: string, json?: unknown): Promise<T>;
+  post<T = any>(ruta: string, json?: unknown, cabeceras?: Record<string, string>): Promise<T>;
   /** POST /api/admin/variantes/{id}/sitios (multipart: archivo + numero). */
   subirSitio<T = any>(varianteId: string, numero: number, zip: Buffer): Promise<T>;
 }
@@ -52,7 +54,7 @@ export function clienteCrm(base: string, op: { usuario?: string; clave?: string;
   return {
     base: raiz,
     get: ruta => pedir(ruta, { method: 'GET' }),
-    post: (ruta, json) => pedir(ruta, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(json ?? {}) }),
+    post: (ruta, json, cabeceras = {}) => pedir(ruta, { method: 'POST', headers: { 'content-type': 'application/json', ...cabeceras }, body: JSON.stringify(json ?? {}) }),
     subirSitio: (varianteId, numero, zip) => {
       const form = new FormData();
       form.append('numero', String(numero));
@@ -111,6 +113,74 @@ export async function resolverVinculo(crm: ClienteCrm, varianteId: string, whats
   return { seguimiento: seguimientoCrm(ev, k, v, whatsapp), vinculo, evento: ev };
 }
 
+/* ---------- una landing pedida por el CRM (specs/011 del CRM, T046) ---------- */
+
+/**
+ * Lo que manda el CRM al crear una campaña con «Preparar con IA»: todo sale de la campaña y su evento. Las
+ * fechas, el lugar y los precios son datos fijos: la IA no los escribe ni los cambia (FR-021).
+ */
+export const PedidoCrm = z.object({
+  crm_variante_id: z.string().regex(/^[0-9a-f-]{36}$/i, 'Falta la landing del CRM'),
+  campana: z.string().trim().min(1, 'Falta el nombre del evento'),
+  programa: z.string().nullable().default(null),
+  quien_dirige: z.string().trim().nullable().default(null),
+  quien_dirige_rol: z.string().trim().nullable().default(null),
+  sesiones: z.array(z.object({
+    ciudad: z.string().trim().default(''), lugar: z.string().trim().default(''), direccion: z.string().trim().default(''),
+    mapa_url: z.string().nullable().default(null), fecha: z.string(), hora_inicio: z.string(), hora_fin: z.string(),
+    hora_registro: z.string().nullable().default(null),
+  })).min(1, 'La campaña no tiene fechas'),
+  acceso: z.enum(['gratuito', 'pagado']).default('gratuito'),
+  cupos: z.number().int().positive().nullable().default(null),
+  modalidad: z.string().nullable().default(null),
+  planes: z.array(z.object({
+    nombre: z.string().trim().min(1), precio: z.number().nonnegative(), moneda: z.string().default('PEN'),
+    link_pago: z.string().nullable().default(null),
+  })).default([]),
+});
+export type PedidoCrm = z.infer<typeof PedidoCrm>;
+
+const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/**
+ * El ponente de la landing para quien dirige en el CRM: el de la marca con ese nombre (sin mirar tildes ni
+ * mayúsculas) o, si no está, uno nuevo sin foto, que se agrega a la marca. Quien dirige es texto libre en el
+ * CRM: la landing sale igual, sin la sección de ponentes si nadie tiene foto. Sin quién dirige, el primero.
+ */
+export async function ponenteDesdeCrm(r: Rutas, nombre: string | null, rol: string | null): Promise<string> {
+  const marca = Marca.parse(await leerJSON(r.marca));
+  if (!nombre?.trim()) return marca.ponentes[0].id;
+  const buscado = sinTildes(nombre);
+  const igual = marca.ponentes.find(p => sinTildes(p.nombre) === buscado)
+    ?? marca.ponentes.find(p => sinTildes(p.nombre).includes(buscado) || buscado.includes(sinTildes(p.nombre)));
+  if (igual) return igual.id;
+  const usados = new Set(marca.ponentes.map(p => p.id));
+  const base = sugerirSlug(nombre) || 'ponente';
+  let id = base;
+  for (let n = 2; usados.has(id); n++) id = `${base}-${n}`;
+  const crudo = (await leerJSON<{ ponentes: unknown[] }>(r.marca))!;
+  crudo.ponentes.push({ id, nombre: nombre.trim(), cargo: rol?.trim() ?? '', bio: '', fotos: [], ia_autorizada: false });
+  await escribirJSON(r.marca, Marca.parse(crudo));
+  return id;
+}
+
+/** Del pedido del CRM a los datos del asistente del panel: formulario corto y sin cuestionario. */
+export function datosDesdeCrm(p: PedidoCrm, ponente: string): DatosPanel {
+  const dirige = p.quien_dirige ? `Lo dirige ${p.quien_dirige}${p.quien_dirige_rol ? ` (${p.quien_dirige_rol})` : ''}.` : '';
+  const modalidad = p.modalidad === 'VIRTUAL' ? 'Es virtual.' : p.modalidad === 'MIXTA' ? 'Es presencial y virtual.' : '';
+  return {
+    crm_variante_id: p.crm_variante_id,
+    campana: p.campana,
+    sesiones: p.sesiones.map(s => ({ ciudad: s.ciudad, lugar: s.lugar, direccion: s.direccion, fecha: s.fecha, hora_inicio: s.hora_inicio, hora_fin: s.hora_fin, hora_registro: s.hora_registro })),
+    acceso: p.acceso, cupos: p.cupos, ponentes: [ponente], modo: 'corto', filtro: false, corta: false, cuestionario: null,
+    referencias: [], indicaciones: [p.programa?.trim() ?? '', dirige, modalidad].filter(Boolean).join('\n'),
+    secciones: [...SECCIONES],
+    planes: p.planes.map(x => ({ nombre: x.nombre, precio: x.precio, incluye: [], link_pago: x.link_pago, destacado: false })),
+    grupo_whatsapp: null, pixel_id: null, prefijo_eventos: null, registro_url: null, videos_vimeo: [], ia: [],
+    previos: { ponentes: {}, grupales: [], videos: [], ia: [] },
+  };
+}
+
 /* ---------- rutas ---------- */
 
 interface ContextoCrm { r: Rutas; cola: Cola; exportar: Exportar; crm: ClienteCrm | null; publico: string; whatsapp: string }
@@ -158,6 +228,33 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
 
   app.get('/api/crm', async () => ({ conectado: !!c.crm, publico: c.publico || null }));
 
+  /**
+   * El CRM pide una landing para una de sus campañas (specs/011 del CRM): se arma con sus datos fijos, se
+   * conecta con su landing del CRM y entra en la cola. El CRM sigue el trabajo y, al terminar, la publica en
+   * su landing; ahí pasa por la revisión y la aprobación de siempre.
+   */
+  app.post('/api/crm/landings', async (req, reply) => {
+    const p = PedidoCrm.safeParse(req.body ?? {});
+    if (!p.success) throw new ErrorPanel(400, 'Revisa los datos de la campaña.', mensajesZod(p.error));
+    const pedido = p.data;
+    const vinc = await deCrm(() => resolverVinculo(crm(), pedido.crm_variante_id, c.whatsapp));
+    const ponente = await ponenteDesdeCrm(r, pedido.quien_dirige, pedido.quien_dirige_rol);
+    const datos = datosDesdeCrm(pedido, ponente);
+    const id = await idLibre(r, datos.campana, datos.sesiones[0]?.fecha);
+    const armado = await armarBrief(r, datos, id, []);
+    if (!armado.brief) {
+      await fs.rm(path.join(r.trabajo, id), { recursive: true, force: true });
+      throw new ErrorPanel(400, 'Revisa los datos de la campaña.', armado.errores);
+    }
+    // El mapa de cada día también viene de la campaña.
+    const sesiones = armado.brief.sesiones.map((s, i) => ({ ...s, mapa_url: pedido.sesiones[i]?.mapa_url || s.mapa_url }));
+    const brief = Brief.parse({ ...armado.brief, sesiones, seguimiento: { ...armado.brief.seguimiento, ...vinc.seguimiento } });
+    await escribirJSON(path.join(r.trabajo, id, 'brief.json'), brief);
+    await escribirJSON(path.join(r.trabajo, id, 'panel.json'), { registro_url: null, borrador_id: null, creado_en: new Date().toISOString(), origen: 'crm', crm: vinc.vinculo });
+    const trabajo_id = await cola.encolar(id, 'crear', brief);
+    return reply.code(201).send({ evento: id, trabajo_id });
+  });
+
   app.get('/api/crm/eventos', async () => {
     const hoy = new Date().toISOString().slice(0, 10);
     const lista = await deCrm(() => crm().get<any[]>('/api/admin/eventos'));
@@ -194,7 +291,10 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
 
   app.post('/api/crm/campanas/:id/variantes', async req => {
     const nombre = String((req.body as { nombre?: string } | null)?.nombre ?? '').trim() || 'Generador';
-    const v = await deCrm(() => crm().post<VarianteCrm>(`/api/admin/campanas/${encodeURIComponent((req.params as { id: string }).id)}/variantes`, { nombre }));
+    // Desde la spec 011 del CRM, crear una landing pide su Idempotency-Key; aquí no se le pide borrador a la IA
+    // del CRM: la landing la hace este mismo panel.
+    const v = await deCrm(() => crm().post<VarianteCrm>(`/api/admin/campanas/${encodeURIComponent((req.params as { id: string }).id)}/variantes`,
+      { nombre, prepararConIA: false }, { 'Idempotency-Key': randomUUID() }));
     return { variante: { id: v.id, nombre: v.nombre, codigo: v.codigo } };
   });
 

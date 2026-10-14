@@ -32,6 +32,20 @@ class CoordenadasDeMapsTest {
     }
 
     @Test
+    void reconoceUnEnlaceDeMapsSinConsultarANadie() {
+        assertThat(CoordenadasDeMaps.esEnlaceDeMaps(LARGO)).isTrue();
+        assertThat(CoordenadasDeMaps.esEnlaceDeMaps("https://maps.app.goo.gl/bQcc319jPYgqAzki9")).isTrue();
+        assertThat(CoordenadasDeMaps.esEnlaceDeMaps("https://maps.google.com/?q=-16.3871,-71.5324")).isTrue();
+        assertThat(CoordenadasDeMaps.esEnlaceDeMaps("https://www.google.com.pe/maps/place/X")).isTrue();
+        // Lo que se ve roto: sin https, de otro sitio, una búsqueda de Google que no es Maps, a medio pegar.
+        assertThat(CoordenadasDeMaps.esEnlaceDeMaps("maps.app.goo.gl/abc")).isFalse();
+        assertThat(CoordenadasDeMaps.esEnlaceDeMaps("https://ejemplo.com/maps")).isFalse();
+        assertThat(CoordenadasDeMaps.esEnlaceDeMaps("https://www.google.com/search?q=hotel")).isFalse();
+        assertThat(CoordenadasDeMaps.esEnlaceDeMaps("https://maps.app.goo.gl/")).isFalse();
+        assertThat(CoordenadasDeMaps.esEnlaceDeMaps("https://maps app")).isFalse();
+    }
+
+    @Test
     void soloSeConsultaAGoogleNuncaAUnHostCualquiera() {
         CoordenadasDeMaps coordenadas = new CoordenadasDeMaps(null); // si intentara salir a la red, fallaría
         assertThat(coordenadas.de("https://ejemplo.com/redirige-a-lo-que-sea")).isEmpty();

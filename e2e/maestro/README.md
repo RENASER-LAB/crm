@@ -15,9 +15,9 @@ Las capturas (las de `takeScreenshot` y las de cada fallo) quedan en `capturas/<
 | Flujo | Qué prueba |
 |---|---|
 | 00-humo | entra con la clave y ve /eventos |
-| 01-crear-evento-solo-nombre | evento con solo nombre; «Lo esencial» explica que fechas/sede van en cada campaña, sin campos de día ni sede |
-| 02-campana-con-fechas-y-sede | campaña con 2 fechas, horario, sede, dirección y Maps; campo «Landing (HTML)» visible; error «fin antes del inicio»; editar la hora |
-| 03-flujo-de-mensajes | tres fases, «El evento» = «Fecha y hora de cada campaña» (sin «a las»), vista previa del recordatorio, «+ Recordatorio» y guardar |
+| 01-crear-evento-solo-nombre | alta en una pantalla (specs/011): evento con su primera campaña y su «Landing 1» en un paso; la ficha del evento sin «Opciones avanzadas», con «Lo de siempre» en llano |
+| 02-campana-con-fechas-y-sede | «+ Nueva campaña» abre el alta con el evento elegido (sin pedir su nombre); «falta la fecha» y «fin antes del inicio» junto al campo; lugar, dirección y Maps; editar la hora |
+| 03-flujo-de-mensajes | «Mensajes automáticos: los de siempre · Cambiar» abre el flujo: tres fases, «El evento» = «Fecha y hora de cada campaña» (sin «a las»), vista previa del recordatorio, «+ Recordatorio» y guardar |
 | 04-plantillas | preset Recordatorio → «Enviada a Meta…» → Aprobada; con RECHAZAR → Rechazada con motivo; `{{1}}` al inicio → error del cliente |
 | 05-plantilla-en-paso | elegir una plantilla aprobada en el paso Recordatorio, guardar y verla elegida al volver |
 | 07-flyer | campaña con fecha y sede → flyer en la pantalla tipo Canva, apilada a 1024 × 625: sin versiones, «Escribir a mano» en la pestaña Texto; «Generar 4 nuevas con IA» avisa de las cuatro llamadas y «Generar las cuatro» las crea con el redactor falso (las cuatro en la tira, cada una con su diseño, y la v1 en uso); el desplegable «Formato» está arriba (no se cambia: Maestro web no elige opciones de un `<select>`); «Descargar» el vertical de la editorial, la dorada y la del retrato, abiertas desde la tira (con sus flechas, porque la v2 no cabe entera), sin aviso de error ni de tipografía; la v4 dice «No está en uso» con «Poner en uso»; la pestaña Foto con la zona de subida y el fondo con IA apagado (specs/003, T046 y T062; specs/005, T011) |
@@ -31,7 +31,8 @@ Un solo flujo: `~/.maestro/bin/maestro test --headless --test-output-dir captura
 
 ## Datos
 
-Cada corrida usa un sufijo de `Date.now()` (`comun/datos.js`): eventos «E2E … <sufijo>» y plantillas
+Cada corrida usa un sufijo de `Date.now()` (`comun/datos.js`): eventos «E2E … <sufijo>» (cada uno nace con su
+primera campaña en el alta, `comun/crear-evento.yaml`, sin «Preparar con IA») y plantillas
 `recordatorio_del_evento_{e2e,rechazo,paso}_<sufijo>`. No se borra nada. Las fechas de campaña son a
 +60/+61 días. Maestro no comparte variables entre flujos: 02, 03 y 05 crean su propio evento y 05 su
 propia plantilla.

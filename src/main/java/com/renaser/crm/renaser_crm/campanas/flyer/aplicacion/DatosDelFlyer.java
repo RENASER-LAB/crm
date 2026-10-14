@@ -1,6 +1,9 @@
 package com.renaser.crm.renaser_crm.campanas.flyer.aplicacion;
 
+import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.EventosDeCampanas;
+import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
+import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
 import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
 import com.renaser.crm.renaser_crm.campanas.flyer.dominio.Flyer;
 import com.renaser.crm.renaser_crm.campanas.revision.DatosEvento;
@@ -69,7 +72,43 @@ public class DatosDelFlyer {
      */
     public record Datos(List<Fila> filas, List<DatosEvento.Dia> dias, List<DatosEvento.Dia> diasCampana,
                         boolean diasNoCaben, List<Falta> faltan, boolean campanaPasada, String huella, ZoneId zona,
-                        String programa) {
+                        String programa, DeLaCampana deLaCampana) {
+
+        public Datos(List<Fila> filas, List<DatosEvento.Dia> dias, List<DatosEvento.Dia> diasCampana,
+                     boolean diasNoCaben, List<Falta> faltan, boolean campanaPasada, String huella, ZoneId zona,
+                     String programa) {
+            this(filas, dias, diasCampana, diasNoCaben, faltan, campanaPasada, huella, zona, programa,
+                    DeLaCampana.NADA);
+        }
+
+        Datos con(DeLaCampana c) {
+            return new Datos(filas, dias, diasCampana, diasNoCaben, faltan, campanaPasada, huella, zona, programa, c);
+        }
+    }
+
+    /**
+     * Lo que el flyer ya no pide porque se escribió una vez en el evento y la campaña (specs/011, FR-011): quién
+     * dirige (el de la campaña si cambia, si no el del evento), su rol, los cupos y la modalidad. El flyer solo
+     * guarda los suyos si alguien los cambió ahí; si no, valen estos ({@link #ponente}, {@link #rol}…).
+     */
+    public record DeLaCampana(String ponente, String rol, Integer cupos, Flyer.Modalidad modalidad) {
+        static final DeLaCampana NADA = new DeLaCampana(null, null, null, null);
+    }
+
+    public static String ponente(Datos d, Flyer f) {
+        return f != null && f.getNombrePonente() != null ? f.getNombrePonente() : d.deLaCampana().ponente();
+    }
+
+    public static String rol(Datos d, Flyer f) {
+        return f != null && f.getRolPonente() != null ? f.getRolPonente() : d.deLaCampana().rol();
+    }
+
+    public static Integer cupos(Datos d, Flyer f) {
+        return f != null && f.getCupos() != null ? f.getCupos() : d.deLaCampana().cupos();
+    }
+
+    public static Flyer.Modalidad modalidad(Datos d, Flyer f) {
+        return f != null && f.getModalidad() != null ? f.getModalidad() : d.deLaCampana().modalidad();
     }
 
     // ---- la fila del flyer de UHGO: Geist semibold ≈ 0,56 em por carácter, la letra baja hasta 22 px
@@ -103,7 +142,21 @@ public class DatosDelFlyer {
         var campana = campanas.findById(campanaId)
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la campaña " + campanaId));
         DatosEvento evento = eventos.datos(campana);
-        return armar(diasDeLaCampana(evento), diasAnunciados, evento.zona(), reloj.instant(), evento.nombre());
+        return armar(diasDeLaCampana(evento), diasAnunciados, evento.zona(), reloj.instant(), evento.nombre())
+                .con(deLaCampana(campana, eventos.evento(campana.getEventoId())));
+    }
+
+    /**
+     * Quién dirige, rol, cupos y modalidad desde el evento y la campaña. La modalidad solo cuenta en una campaña
+     * con los datos de la spec 011 (con ciudad): una de antes no tenía modalidad y su flyer no debe cambiar.
+     */
+    static DeLaCampana deLaCampana(Campana c, Evento e) {
+        String ponente = c.getQuienDirige() != null ? c.getQuienDirige() : e.getQuienDirige();
+        String rol = ponente == null ? null : e.getQuienDirigeRol() != null ? e.getQuienDirigeRol() : Evento.ROL_POR_DEFECTO;
+        Flyer.Modalidad modalidad = c.getCiudad() == null ? null
+                : c.getModalidad() == CondicionesCampana.Modalidad.VIRTUAL ? Flyer.Modalidad.VIRTUAL
+                : Flyer.Modalidad.PRESENCIAL;
+        return new DeLaCampana(ponente, rol, c.getCupos(), modalidad);
     }
 
     /** Los días de la campaña; una campaña sin días propios es de todo el evento. */
@@ -229,11 +282,11 @@ public class DatosDelFlyer {
     public static String huellaDeLaImagen(Datos d, Flyer flyer) {
         StringBuilder sb = new StringBuilder(d.huella()).append('\n');
         sb.append("programa=").append(Objects.toString(d.programa(), "")).append('\n');
-        if (flyer != null) {
-            sb.append("ponente=").append(Objects.toString(flyer.getNombrePonente(), "")).append('\n');
-            sb.append("rol=").append(Objects.toString(flyer.getRolPonente(), "")).append('\n');
-            sb.append("cupos=").append(Objects.toString(flyer.getCupos(), "")).append('\n');
-            sb.append("modalidad=").append(Objects.toString(flyer.getModalidad(), "")).append('\n');
+        if (flyer != null || d.deLaCampana() != DeLaCampana.NADA) {
+            sb.append("ponente=").append(Objects.toString(ponente(d, flyer), "")).append('\n');
+            sb.append("rol=").append(Objects.toString(rol(d, flyer), "")).append('\n');
+            sb.append("cupos=").append(Objects.toString(cupos(d, flyer), "")).append('\n');
+            sb.append("modalidad=").append(Objects.toString(modalidad(d, flyer), "")).append('\n');
         }
         return HuellaEvento.sha256(sb.toString().getBytes(StandardCharsets.UTF_8));
     }

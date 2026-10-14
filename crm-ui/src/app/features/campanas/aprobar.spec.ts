@@ -30,6 +30,14 @@ describe('Aprobar', () => {
   const botonAprobar = (el: HTMLElement) =>
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Aprobar'));
 
+  it('solo ofrece las fechas de su campaña (FR-012) y lo dice', () => {
+    const { el } = pintar(varianteDePrueba({ diasEvento: [{ id: 'd16', fecha: '2026-09-16', inicio: '19:00' }] }));
+    const opciones = [...el.querySelectorAll('select option')].map((o) => o.getAttribute('value')).filter(Boolean);
+    expect(new Set(opciones)).toEqual(new Set(['d16']));
+    expect(el.textContent).toContain('Solo se ofrecen las fechas de esta campaña');
+    expect(el.textContent).not.toContain('Otro día');
+  });
+
   it('con un bloqueante abierto el botón queda deshabilitado y dice por qué, en llano', () => {
     const { el } = pintar(
       varianteDePrueba({
@@ -85,7 +93,7 @@ describe('Aprobar', () => {
     const sitio = { numero: 1, bytes: 40_000, sha256: 'b'.repeat(64), subidoPor: 'generador', subidoEn: '2026-10-13T15:00:00Z', sitio: true, url: null };
     const { el } = pintar(varianteDePrueba({ versiones: [sitio], versionAprobada: 1, opciones: [], mapeo: [] }));
     expect(el.textContent).toContain('/l/7k2m9qxa/');
-    expect(el.textContent).not.toContain('Descargar HTML final');
+    expect(el.textContent).not.toContain('Descargar la página final');
   });
 
   it('los motivos de un 409 se ven en lenguaje llano', async () => {
@@ -100,7 +108,7 @@ describe('Aprobar', () => {
 
   it('aprobada: ofrece descargar, el endpoint con botón copiar y el recordatorio de CORS', () => {
     const { el } = pintar(varianteDePrueba({ versionVigente: 3, versionAprobada: 2 }));
-    expect(el.textContent).toContain('Descargar HTML final (v2)');
+    expect(el.textContent).toContain('Descargar la página final (v2)');
     expect(el.textContent).toContain('La descarga sigue siendo la v2 hasta que apruebes la v3');
     expect(el.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('POST https://crm.renaser.pe/api/intake');
     // Registro vinculado: cada opción del formulario dice a qué día del evento registra.

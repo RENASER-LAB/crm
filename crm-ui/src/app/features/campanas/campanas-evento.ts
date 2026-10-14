@@ -1,27 +1,26 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { Component, ElementRef, computed, effect, inject, signal } from '@angular/core';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
   Campana,
   CampanaGuardar,
   CampanasApi,
+  Conflicto,
+  CamposInvalidos,
   DiaCampana,
-  errorDeArchivo,
-  errorDeSubida,
-  nombreDesdeArchivo,
-  tonoDeEtiqueta,
 } from '../../core/campanas/campanas-api';
 import { EventoDetalle, GestionEventos, errorLegible } from '../../core/eventos/gestion-eventos';
 import { formatoDia } from '../../shared/fechas';
-import { CampanaForm, FormularioCampana, cuerpoDe, diasSinCambios, formularioDe, sedesDistintas } from './campana-form';
+import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambios, formularioDe, sedesDistintas } from './campana-form';
 import { EmbudoCampanaVista } from './embudo-campana';
-import { EnlaceWhatsApp } from './enlace-whatsapp';
+import { ListaPublicar } from './lista-publicar';
 
 /**
- * Los errores del servidor al crear o editar una campaña, en claro. Si el servidor explica el
- * conflicto (p. ej. «esa fecha tiene inscritos»), manda su texto.
+ * Los errores del servidor al guardar una campaña, en claro. Si el servidor explica el conflicto (p. ej. «esa
+ * fecha tiene inscritos» u «otra persona cambió esta campaña»), manda su texto.
  */
 export function errorDeCampana(e: unknown, respaldo: string): string {
+  if (e instanceof Conflicto || e instanceof CamposInvalidos) return e.message;
   if (e instanceof HttpErrorResponse) {
     const detalle = (e.error as { detail?: unknown } | null)?.detail;
     if (typeof detalle === 'string' && detalle.trim()) return detalle;
@@ -43,24 +42,31 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
   return [d.sede?.trim(), d.direccion?.trim()].filter(Boolean).join(' · ');
 }
 
+/** «Gratis · sin límite de cupos · Presencial»: cuánto y cómo, en una línea. */
+export function condicionesDeCampana(c: Campana): string {
+  const entrada = c.acceso === 'PAGO' ? `De pago${c.precio != null ? ` · S/ ${c.precio}` : ''}` : 'Gratis';
+  const cupos = c.cupos != null ? `${c.cupos} cupos` : 'sin límite de cupos';
+  return [entrada, cupos, MODALIDADES[c.modalidad ?? 'PRESENCIAL']].join(' · ');
+}
+
 /**
- * `/eventos/:id/campanas`: la pestaña «Campañas» del evento.
+ * `/eventos/:id/campanas`: la pestaña «Campañas» del evento (specs/011, historias 2 a 5).
  *
- * Un evento tiene N campañas y cada campaña, sus fechas (con horario y sede) y sus variantes: una
- * landing por anuncio. Desde aquí se crean con sus fechas, se archivan, se copia el enlace de
- * WhatsApp con su código y se ven los resultados. Cada variante abre su detalle (subir HTML, vista
- * previa, revisión y aprobación).
+ * Cada campaña muestra cuándo, dónde y cuánto, y su «Lista para publicar»: cada landing, el flyer, el enlace de
+ * WhatsApp con su QR, el evento publicado y si el bot ya lo reconoce, con lo que falta y el botón que lo
+ * resuelve. «Nueva campaña» y «Copiar» abren el alta en una pantalla con este evento ya elegido.
  */
 @Component({
   selector: 'app-campanas-evento',
-  imports: [RouterLink, EnlaceWhatsApp, EmbudoCampanaVista, CampanaForm],
+  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar],
   template: `
     <header class="page-head">
       <a class="volver" [routerLink]="['/eventos', eventoId]" aria-label="Volver al evento">‹</a>
       <div class="titulo">
         <h1>Campañas</h1>
-        @if (evento(); as ev) { <p class="muted">{{ ev.nombre }}</p> }
+        @if (evento(); as ev) { <p class="muted nombre-evento" [title]="ev.nombre">{{ ev.nombre }}</p> }
       </div>
+      <a class="boton primary nueva" [routerLink]="['/eventos/nuevo']" [queryParams]="{ evento: eventoId }">+ Nueva campaña</a>
     </header>
     <nav class="pestanas" aria-label="Secciones del evento">
       <a [routerLink]="['/eventos', eventoId]">Evento</a>
@@ -73,40 +79,27 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
     } @else if (errorCarga()) {
       <p class="card vacio error">{{ errorCarga() }}</p>
     } @else {
-      @if (evento(); as ev) {
-        @if (!ev.inscripcionWhatsapp) {
-          <p class="caja aviso">Este evento no tiene la <strong>inscripción por WhatsApp</strong>: nadie puede
-            inscribirse en él por el chat. Si alguien pulsa «Inscribirme» en el bot y no hay otro evento abierto, el bot
-            le responde que por ahí no hay inscripción abierta y le pide su nombre para avisarle.
-            <a [routerLink]="['/eventos', ev.id]">Actívala en el evento</a>.</p>
-        }
-      }
-
-      <section class="card seccion" aria-labelledby="t-nueva">
-        <h2 id="t-nueva">Nueva campaña</h2>
-        <p class="ayuda">Cada campaña tiene sus fechas, su horario y su sede: los recordatorios de WhatsApp los
-          mencionan. Dentro, una variante por landing.</p>
-        <app-campana-form #nueva textoGuardar="Crear campaña" [conHtml]="true" etiqueta="Nueva campaña" [ocupado]="ocupado()"
-                          (guardar)="crear($event)" />
-      </section>
-
-      <p class="mensaje" aria-live="polite">@if (aviso(); as a) { <span [class.error]="a.malo">{{ a.texto }}</span> }</p>
+      <p class="mensaje" aria-live="polite">@if (aviso(); as a) { <span [class.error]="a.malo">{{ a.texto }}</span>
+        @if (a.recargar) { <button type="button" class="enlace" (click)="recargar()">Recargar</button> } }</p>
 
       @for (c of activas(); track c.id) {
-        <section class="card seccion campana" [attr.aria-label]="c.nombre">
+        <section class="card seccion campana" [attr.aria-label]="c.nombre" [attr.data-campana]="c.id"
+                 [class.recien]="recien() === c.id">
           @if (edicion()?.id === c.id) {
             <h2 class="sr-only">Editar «{{ c.nombre }}»</h2>
             <app-campana-form [inicial]="edicion()!.formulario" [etiqueta]="'Editar ' + c.nombre" [ocupado]="ocupado()"
-                              [conCancelar]="true" [avisoSedes]="edicion()!.sedesDistintas"
+                              [conCancelar]="true" [avisoSedes]="edicion()!.sedesDistintas" [conQuienDirige]="true"
+                              [quienDelEvento]="evento()?.quienDirige ?? null"
                               (guardar)="guardarEdicion(c, $event)" (cancelar)="edicion.set(null)" />
           } @else {
             <div class="cabecera">
-              <h2>{{ c.nombre }}</h2>
+              <h2 class="nombre-campana" [title]="c.nombre">{{ c.nombre }}</h2>
               <span class="acciones">
-                <a class="enlace flyer" [routerLink]="['/campanas', c.id, 'flyer']">Flyer</a>
+                <a class="enlace flyer" [routerLink]="['/campanas', c.id, 'flyer']" aria-label="Abrir el flyer de la campaña">Flyer</a>
                 <button type="button" class="enlace" (click)="empezarEdicion(c)">Editar</button>
+                <a class="enlace" [routerLink]="['/eventos/nuevo']" [queryParams]="{ evento: eventoId, copiar: c.id }">Copiar</a>
                 @if (confirmandoArchivar() === c.id) {
-                  <span class="acciones" role="group" aria-label="Confirmar">¿Archivar «{{ c.nombre }}» y sus variantes?
+                  <span class="acciones" role="group" aria-label="Confirmar">¿Archivar «{{ c.nombre }}» y sus landings?
                     <button type="button" class="peligro-lleno" (click)="archivar(c)">Sí, archivar</button>
                     <button type="button" class="enlace" (click)="confirmandoArchivar.set(null)">No</button>
                   </span>
@@ -115,7 +108,7 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
                 }
               </span>
             </div>
-            <!-- Cuándo y dónde: lo que dicen los recordatorios de WhatsApp de esta campaña. -->
+            <!-- Cuándo, dónde y cuánto: lo que dicen la landing, el flyer y los recordatorios de WhatsApp. -->
             @if (c.dias?.length) {
               <div class="agenda">
                 <ul class="fechas-campana" aria-label="Fechas de la campaña">
@@ -128,75 +121,39 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
                 </ul>
                 <p class="lugar">
                   <span aria-hidden="true">📍</span>
-                  @if (lugar(c); as l) { <span>{{ l }}</span> } @else { <span class="muted">Lugar por defecto del evento</span> }
+                  @if (lugar(c); as l) { <span>{{ c.ciudad ? c.ciudad + ' · ' : '' }}{{ l }}</span> } @else { <span class="muted">Sin lugar todavía</span> }
                   @if (mapa(c); as m) { <a [href]="m" target="_blank" rel="noopener">Ver en Google Maps ↗</a> }
                 </p>
+                <p class="muted condiciones">{{ condiciones(c) }}</p>
               </div>
             } @else {
               <p class="agenda sin-fechas muted">
                 {{ c.diaEventoId ? diaDeId(c.diaEventoId) + ' (día del evento)' : 'Sin fechas todavía.' }}
-                <button type="button" class="enlace" (click)="empezarEdicion(c)">Ponerle fechas y sede</button>
+                <button type="button" class="enlace" (click)="empezarEdicion(c)">Ponerle fechas y lugar</button>
               </p>
             }
           }
 
-          <!-- El camino corto: elegir el HTML y ver la vista previa. La variante se crea sola con el
-               nombre del archivo; «Añadir variante» queda para quien quiera nombrarla antes. -->
-          <label class="subir-rapido" [class.ocupado]="subiendoEn() === c.id">
-            <input type="file" accept=".html,.htm,text/html" (change)="subirRapido(c, $event)"
-                   [disabled]="ocupado() || subiendoEn() !== null" />
-            <span class="icono" aria-hidden="true">⬆</span>
-            <span>
-              <strong>{{ subiendoEn() === c.id ? 'Subiendo y revisando…' : 'Subir HTML y ver la vista previa' }}</strong>
-              <small class="muted">Elige el .html de la landing: se guarda en esta campaña y te lleva a verla en computadora y celular.</small>
-            </span>
-          </label>
-
-          <ul class="variantes" aria-label="Landings de esta campaña">
-            @for (v of variantesActivas(c); track v.id) {
-              <li>
-                <a class="variante" [routerLink]="['/variantes', v.id]">
-                  <strong>{{ v.nombre }}</strong>
-                  <span class="estado" [attr.data-tono]="tono(v.etiqueta)">{{ v.etiqueta }}</span>
-                  <small class="muted">
-                    {{ v.versionVigente ? 'v' + v.versionVigente : 'sin HTML' }}
-                    @if (v.hallazgosAbiertos) { · {{ v.hallazgosAbiertos }} por revisar }
-                  </small>
-                  <span class="ir">Ver vista previa ›</span>
-                </a>
-              </li>
-            } @empty {
-              <li class="muted ayuda">Todavía no hay landings. Sube el HTML con el botón de arriba.</li>
-            }
-          </ul>
-          <form class="fila" (submit)="$event.preventDefault(); crearVariante(c)">
-            <label class="campo">
-              <span class="sr-only">Nombre de la nueva variante</span>
-              <input [value]="nuevaVariante()[c.id] ?? ''" (input)="escribirVariante(c.id, valor($event))" maxlength="80"
-                     placeholder="O crea una landing vacía con nombre, ej.: Verde" />
-            </label>
-            <button type="submit" [disabled]="!(nuevaVariante()[c.id] ?? '').trim() || ocupado()">+ Añadir variante</button>
-          </form>
+          <app-lista-publicar [campana]="c" (cambio)="refrescar(c.id)" (guardarSaludo)="guardarSaludo(c, $event)" />
 
           <details (toggle)="alternar(c.id, $event)">
-            <summary>Enlace de WhatsApp y resultados</summary>
+            <summary>Resultados por landing</summary>
             @if (abiertas().has(c.id)) {
-              <div class="extra">
-                <app-enlace-whatsapp [codigo]="c.codigo" [nombre]="c.nombre" [saludoGuardado]="c.saludoWa"
-                                     titulo="Enlace de WhatsApp de la campaña" (guardar)="guardarSaludo(c, $event)" />
-                <app-embudo-campana [campanaId]="c.id" />
-              </div>
+              <div class="extra"><app-embudo-campana [campanaId]="c.id" /></div>
             }
           </details>
         </section>
       } @empty {
-        <p class="card vacio">Este evento todavía no tiene campañas.</p>
+        <div class="card vacio">
+          <p>Este evento todavía no tiene campañas.</p>
+          <a class="boton primary" [routerLink]="['/eventos/nuevo']" [queryParams]="{ evento: eventoId }">Crear la primera</a>
+        </div>
       }
 
       @if (archivadas().length) {
         <details class="archivadas">
           <summary>Archivadas ({{ archivadas().length }})</summary>
-          <ul>@for (c of archivadas(); track c.id) { <li>{{ c.nombre }} · {{ c.variantes.length }} variantes</li> }</ul>
+          <ul>@for (c of archivadas(); track c.id) { <li>{{ c.nombre }} · {{ c.variantes.length }} landings</li> }</ul>
         </details>
       }
     }
@@ -204,79 +161,81 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
   styleUrl: './campanas.css',
   styles: `
     :host { max-width: 56rem; }
-    .volver { color: var(--texto-sec); text-decoration: none; font-size: 1.5rem; line-height: 1; }
+    .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-3); }
+    .volver { display: inline-grid; place-items: center; width: 2.75rem; height: 2.75rem; color: var(--texto-sec);
+              text-decoration: none; font-size: 1.5rem; line-height: 1; }
+    .titulo { min-width: 0; flex: 1 1 12rem; }
     .titulo p { margin: 0; }
+    .nombre-evento, .nombre-campana { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+    .nueva, .vacio .boton { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0.5rem 1.1rem;
+                            border-radius: var(--r-sm); text-decoration: none; font-weight: 600;
+                            background: var(--tinta); color: var(--sobre-tinta); }
+    .vacio { display: flex; flex-direction: column; align-items: flex-start; gap: var(--e-3); }
     .pestanas { display: flex; gap: var(--e-1); margin-bottom: var(--e-4); border-bottom: 1px solid var(--borde); overflow-x: auto; }
     .pestanas a { display: inline-flex; align-items: center; min-height: 2.75rem; padding: var(--e-2) var(--e-3); color: var(--texto-sec); text-decoration: none; border-bottom: 2px solid transparent; white-space: nowrap; }
     .pestanas a.activa { color: var(--texto); border-bottom-color: var(--tinta); font-weight: 600; }
-    .caja.aviso { margin-bottom: var(--e-4); }
-    .campana .cabecera { justify-content: flex-start; }
-    .campana .cabecera .acciones { margin-left: auto; }
-    .agenda { display: flex; flex-direction: column; gap: var(--e-1); font-size: 0.875rem; }
+    .campana .cabecera { justify-content: flex-start; flex-wrap: nowrap; }
+    .campana .cabecera h2 { min-width: 0; }
+    .campana .cabecera .acciones { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
+    /* La campaña recién creada se marca dos segundos al llegar: sin animar (R13: solo transform y opacidad). */
+    .campana.recien { outline: 2px solid var(--acento); outline-offset: 2px; }
+    .agenda { display: flex; flex-direction: column; gap: var(--e-1); font-size: var(--fs-sm); }
     .fechas-campana { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-2); }
     .fechas-campana li {
       display: inline-flex; align-items: baseline; gap: var(--e-2);
       padding: 0.15rem 0.6rem; border-radius: var(--r-sm); background: var(--superficie-2); border: 1px solid var(--borde);
     }
     .num { font-variant-numeric: tabular-nums; }
-    .inscritos { font-size: 0.875rem; }
     .lugar { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-2); color: var(--texto-sec); }
-    .lugar a { font-size: 0.875rem; }
+    .condiciones { margin: 0; }
     .sin-fechas { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-2); }
-    .subir-rapido {
-      position: relative; display: flex; align-items: center; gap: var(--e-3); margin: var(--e-3) 0;
-      padding: var(--e-4); border: 2px dashed var(--c-300); border-radius: var(--r-md); cursor: pointer;
-      background: var(--superficie-2);
-    }
-    .subir-rapido:hover, .subir-rapido:focus-within { border-color: var(--tinta); background: var(--superficie); }
-    .subir-rapido input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-    .subir-rapido.ocupado { opacity: 0.7; cursor: progress; }
-    .subir-rapido .icono {
-      display: inline-grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem;
-      border-radius: 50%; background: var(--tinta); color: var(--sobre-tinta); font-size: 1.1rem;
-    }
-    .subir-rapido strong { display: block; font-size: 1rem; }
-    .subir-rapido small { display: block; margin-top: 0.15rem; line-height: 1.35; }
-    .variantes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-    .variante { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-1) var(--e-3); padding: var(--e-3) var(--e-2); border-bottom: 1px solid var(--borde); color: inherit; text-decoration: none; }
-    .variante:hover { background: var(--superficie-2); }
-    .variante .ir { margin-left: auto; font-size: 0.875rem; font-weight: 600; color: var(--texto); white-space: nowrap; }
-    details summary { cursor: pointer; font-size: 0.875rem; font-weight: 600; }
+    details summary { cursor: pointer; font-size: var(--fs-sm); font-weight: 600; min-height: 2.5rem; display: flex; align-items: center; }
     .extra { display: flex; flex-direction: column; gap: var(--e-5); margin-top: var(--e-3); }
-    .archivadas { color: var(--texto-sec); font-size: 0.875rem; }
+    .archivadas { color: var(--texto-sec); font-size: var(--fs-sm); }
+    @media (max-width: 40rem) {
+      .campana .cabecera { flex-wrap: wrap; }
+    }
   `,
 })
 export class CampanasEvento {
   private readonly api = inject(CampanasApi);
   private readonly gestion = inject(GestionEventos);
+  private readonly ruta = inject(ActivatedRoute);
+  private readonly host = inject(ElementRef<HTMLElement>);
 
-  protected readonly eventoId = inject(ActivatedRoute).snapshot.paramMap.get('id') ?? '';
+  protected readonly eventoId = this.ruta.snapshot.paramMap.get('id') ?? '';
+  /** La campaña recién creada en el alta (`?campana=<id>`): se lleva a la vista y se marca un momento. */
+  protected readonly recien = signal<string | null>(this.ruta.snapshot.queryParamMap?.get('campana') ?? null);
 
   protected readonly evento = signal<EventoDetalle | null>(null);
   protected readonly campanas = signal<Campana[]>([]);
   protected readonly cargando = signal(true);
   protected readonly errorCarga = signal<string | null>(null);
   protected readonly ocupado = signal(false);
-  protected readonly aviso = signal<{ texto: string; malo: boolean } | null>(null);
+  protected readonly aviso = signal<{ texto: string; malo: boolean; recargar?: boolean } | null>(null);
 
-  protected readonly nuevaVariante = signal<Record<string, string>>({});
   protected readonly edicion = signal<{ id: string; formulario: FormularioCampana; sedesDistintas: boolean } | null>(null);
-  private readonly formNueva = viewChild<CampanaForm>('nueva');
   protected readonly confirmandoArchivar = signal<string | null>(null);
-  /** Campañas con «Enlace de WhatsApp y resultados» abierto: el embudo se pide solo al abrirlo. */
+  /** Campañas con «Resultados por landing» abierto: el embudo se pide solo al abrirlo. */
   protected readonly abiertas = signal<Set<string>>(new Set());
 
   protected readonly dias = computed(() => [...(this.evento()?.dias ?? [])].sort((a, b) => a.fecha.localeCompare(b.fecha)));
   protected readonly activas = computed(() => this.campanas().filter((c) => c.estado === 'ACTIVA'));
   protected readonly archivadas = computed(() => this.campanas().filter((c) => c.estado === 'ARCHIVADA'));
-  protected readonly tono = tonoDeEtiqueta;
+  protected readonly condiciones = condicionesDeCampana;
 
   constructor() {
     void this.cargar();
-  }
-
-  protected valor(e: Event): string {
-    return (e.target as HTMLInputElement).value;
+    effect(() => {
+      const id = this.recien();
+      if (!id || this.cargando()) return;
+      queueMicrotask(() => {
+        const el = (this.host.nativeElement as HTMLElement).querySelector?.(`[data-campana="${id}"]`);
+        const quieto = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        el?.scrollIntoView?.({ behavior: quieto ? 'auto' : 'smooth', block: 'start' });
+        setTimeout(() => this.recien.set(null), 2000);
+      });
+    });
   }
 
   protected diasDe(c: Campana): DiaCampana[] {
@@ -300,14 +259,6 @@ export class CampanasEvento {
     return d ? formatoDia(d.fecha) : 'Día que ya no está en el evento';
   }
 
-  protected variantesActivas(c: Campana) {
-    return c.variantes.filter((v) => v.estado === 'ACTIVA');
-  }
-
-  protected escribirVariante(campanaId: string, nombre: string): void {
-    this.nuevaVariante.update((m) => ({ ...m, [campanaId]: nombre }));
-  }
-
   protected alternar(id: string, e: Event): void {
     const abierto = (e.target as HTMLDetailsElement).open;
     this.abiertas.update((s) => {
@@ -318,40 +269,24 @@ export class CampanasEvento {
     });
   }
 
-  protected async crear(f: FormularioCampana): Promise<void> {
-    await this.hacer(async () => {
-      const archivo = this.formNueva()?.archivo() ?? null;
-      const c = await this.api.crear(this.eventoId, cuerpoDe(f, { saludoWa: null }));
-      const creada = { ...c, variantes: c.variantes ?? [] };
-      this.campanas.update((l) => [...l, creada]);
-      this.formNueva()?.reiniciar();
-      await this.refrescarEvento();
-      if (archivo) {
-        // Nace con su landing: se sube y se va a la vista previa, como con «Subir HTML».
-        void this.subirHtml(creada, archivo);
-        return `Campaña «${c.nombre}» creada. Subiendo su HTML…`;
-      }
-      return `Campaña «${c.nombre}» creada. Sube su HTML abajo.`;
-    }, 'No se pudo crear la campaña.');
-  }
-
   protected empezarEdicion(c: Campana): void {
     this.edicion.set({ id: c.id, formulario: formularioDe(c, this.evento()?.dias ?? []), sedesDistintas: sedesDistintas(c) });
   }
 
   protected async guardarEdicion(c: Campana, f: FormularioCampana): Promise<void> {
-    const ok = await this.guardarCampana(c, cuerpoDe(f, { saludoWa: c.saludoWa, diaEventoId: c.diaEventoId }), 'Campaña guardada.');
+    const cuerpo = cuerpoEditar(f, c.version ?? 0, { saludoWa: c.saludoWa, diaEventoId: c.diaEventoId });
+    const ok = await this.guardarCampana(c, cuerpo, 'Campaña guardada.');
     if (ok) {
       this.edicion.set(null);
       await this.refrescarEvento();
     }
   }
 
-  /** Solo cambia el saludo: las fechas van tal cual (o no van, si la campaña no tiene). */
+  /** Solo cambia el saludo: las fechas y lo demás van tal cual (o no van, si la campaña no tiene). */
   protected async guardarSaludo(c: Campana, saludoWa: string | null): Promise<void> {
     const cuerpo: CampanaGuardar = { nombre: c.nombre, diaEventoId: c.diaEventoId, saludoWa };
     if (c.dias?.length) cuerpo.dias = diasSinCambios(c.dias);
-    await this.guardarCampana(c, cuerpo, 'Saludo guardado.');
+    await this.guardarCampana(c, { ...cuerpo, expectedVersion: c.version ?? 0 }, 'Saludo guardado.');
   }
 
   protected async archivar(c: Campana): Promise<void> {
@@ -365,55 +300,24 @@ export class CampanasEvento {
     }, 'No se pudo archivar.');
   }
 
-  /** La campaña donde se está subiendo un HTML con el atajo, para pintar «Subiendo…» solo ahí. */
-  protected readonly subiendoEn = signal<string | null>(null);
-  private readonly router = inject(Router);
-
-  /** Elegir el .html → variante con el nombre del archivo → subir → ir a su vista previa. */
-  protected async subirRapido(c: Campana, evento: Event): Promise<void> {
-    const entrada = evento.target as HTMLInputElement;
-    const archivo = entrada.files?.[0];
-    entrada.value = '';
-    if (!archivo) return;
-    await this.subirHtml(c, archivo);
-  }
-
-  /** Variante con el nombre del archivo → subir → ir a su vista previa. */
-  private async subirHtml(c: Campana, archivo: File): Promise<void> {
-    const problema = errorDeArchivo(archivo);
-    if (problema) {
-      this.aviso.set({ texto: problema, malo: true });
-      return;
-    }
-    this.subiendoEn.set(c.id);
+  /** Una landing nueva o la campaña publicada: se vuelve a leer esa campaña sin recargar la página. */
+  protected async refrescar(id: string): Promise<void> {
     try {
-      const usados = new Set(c.variantes.map((v) => v.nombre.toLowerCase()));
-      const base = nombreDesdeArchivo(archivo.name);
-      let nombre = base;
-      for (let i = 2; usados.has(nombre.toLowerCase()); i++) nombre = `${base.slice(0, 74)} (${i})`;
-      const v = await this.api.crearVariante(c.id, { nombre });
-      this.campanas.update((l) => l.map((x) => (x.id === c.id ? { ...x, variantes: [...x.variantes, v] } : x)));
-      await this.api.subirVersion(v.id, archivo);
-      await this.router.navigate(['/variantes', v.id]);
-    } catch (e) {
-      this.aviso.set({ texto: errorDeSubida(e) ?? errorDeCampana(e, 'No se pudo subir el HTML.'), malo: true });
-    } finally {
-      this.subiendoEn.set(null);
+      const c = await this.api.campana(id);
+      this.campanas.update((l) => l.map((x) => (x.id === id ? c : x)));
+      await this.refrescarEvento();
+    } catch {
+      /* la lista ya avisó; no es grave */
     }
   }
 
-  protected async crearVariante(c: Campana): Promise<void> {
-    const nombre = (this.nuevaVariante()[c.id] ?? '').trim();
-    if (!nombre) return;
-    await this.hacer(async () => {
-      const v = await this.api.crearVariante(c.id, { nombre });
-      this.campanas.update((l) => l.map((x) => (x.id === c.id ? { ...x, variantes: [...x.variantes, v] } : x)));
-      this.escribirVariante(c.id, '');
-      return `Variante «${v.nombre}» creada. Ábrela para subir su HTML.`;
-    }, 'No se pudo crear la variante.');
+  protected async recargar(): Promise<void> {
+    this.aviso.set(null);
+    this.edicion.set(null);
+    await this.cargar();
   }
 
-  private async guardarCampana(c: Campana, cuerpo: CampanaGuardar, ok: string): Promise<boolean> {
+  private async guardarCampana(c: Campana, cuerpo: Parameters<CampanasApi['editar']>[1], ok: string): Promise<boolean> {
     return this.hacer(async () => {
       const guardada = await this.api.editar(c.id, cuerpo);
       this.campanas.update((l) => l.map((x) => (x.id === c.id ? { ...x, ...guardada, variantes: guardada.variantes ?? x.variantes } : x)));
@@ -428,7 +332,8 @@ export class CampanasEvento {
       this.aviso.set({ texto: await op(), malo: false });
       return true;
     } catch (e) {
-      this.aviso.set({ texto: errorDeCampana(e, respaldo), malo: true });
+      const otraPersona = e instanceof Conflicto && e.codigo === 'version_obsoleta';
+      this.aviso.set({ texto: errorDeCampana(e, respaldo), malo: true, recargar: otraPersona });
       return false;
     } finally {
       this.ocupado.set(false);
@@ -445,10 +350,12 @@ export class CampanasEvento {
   }
 
   private async cargar(): Promise<void> {
+    this.cargando.set(true);
     try {
       const [evento, campanas] = await Promise.all([this.gestion.detalle(this.eventoId), this.api.listar(this.eventoId)]);
       this.evento.set(evento);
       this.campanas.set(campanas);
+      this.errorCarga.set(null);
     } catch (e) {
       this.errorCarga.set(errorLegible(e, 'No se pudieron cargar las campañas.'));
     } finally {

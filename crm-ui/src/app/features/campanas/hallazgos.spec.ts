@@ -171,14 +171,14 @@ describe('Hallazgos', () => {
       req.flush({ resultado: { version: 2, sinCambios: false, aplicados: ['f1'], noEncontrados: ['f2'] } });
       await listo(f);
 
-      expect(el.textContent).toContain('No se encontró tal cual en el HTML');
+      expect(el.textContent).toContain('No se encontró tal cual en la página');
       expect(el.textContent).toContain('«Sáb. 19»');
     });
 
     it('el formulario sin conectar no tiene «Arreglar» ni «Descartar»', () => {
       const { el } = pintar(FECHAS);
       const formulario = el.querySelectorAll('.hallazgo')[2];
-      expect(formulario.textContent).toContain('Se corrige en el HTML de diseño');
+      expect(formulario.textContent).toContain('Se corrige en el diseño');
       expect([...formulario.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([]);
     });
   });
