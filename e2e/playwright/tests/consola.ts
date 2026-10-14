@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // La consola del CRM (spec 011): «Conversaciones» → pestaña «Bandeja», que atiende al bot por el proxy
-// /api/bandeja del CRM. Reemplaza a la bandeja aparte (conversation-ui, puerto 8443), retirada.
+// /api/bandeja del CRM. Reemplaza a la bandeja aparte, retirada en esa spec.
 
 /** Clave del panel. En local el CRM no la comprueba (la pide Caddy en el servidor); cualquiera sirve. */
 const CLAVE_PANEL = process.env.E2E_CLAVE_PANEL ?? 'clave-local';

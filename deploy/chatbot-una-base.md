@@ -10,8 +10,11 @@ El servicio de conversaciones (specs/002) corre junto al CRM en el EC2: **una so
 | Tablas del bot | base `renaser`, esquema `conversacion` | rol `conversation`, migraciones del bot |
 | CRM ↔ bot | solo HTTPS: `https://DOMINIO/api/integraciones/conversacion/v1` y `https://DOMINIO/v1/*` | nunca SQL |
 | Webhook de Meta | la URL de siempre, `https://DOMINIO/webhooks/whatsapp` | Java, o el bot en NUEVO |
-| Bandeja | `https://DOMINIO:8443` (mismo certificado) | operadores |
-| Consola del equipo (spec 011) | «Conversaciones» del CRM → `https://DOMINIO/api/bandeja/*` (clave del panel) → `/v1/*` del bot | el equipo |
+| Atención humana: Consola del equipo (spec 011) | «Conversaciones» del CRM → `https://DOMINIO/api/bandeja/*` (clave del panel) → `/v1/*` del bot | el equipo |
+
+Desde la spec 011 se atiende **solo** desde la consola del CRM: la bandeja aparte y su puerto propio se retiraron
+(decisión del dueño del 14/10/2026). El bot sigue atendiendo aunque el CRM esté caído; la atención humana se
+reanuda cuando el CRM vuelve (lo pendiente sigue en «Esperan a una persona»).
 
 El rol `conversation` (`conversation-db-init.sql`) no puede leer `crm`, no puede crear esquemas y
 tiene tope de 25 conexiones. Dentro de la red de compose el dominio apunta al propio Caddy: CRM y bot
@@ -22,8 +25,7 @@ arranca lo de siempre, y el despliegue automático solo cambia la imagen del CRM
 
 1. El CRM desplegado trae la integración (Flyway en **V32**): se fusiona la rama del chatbot a `main`
    y el CI lo despliega. `chatbot.remoto.sh` lo comprueba y se detiene si no.
-2. **Puerto 8443** abierto en el grupo de seguridad de la instancia (solo para la bandeja).
-3. En el `.env` de la instancia ya existen `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN`,
+2. En el `.env` de la instancia ya existen `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_TOKEN`,
    `META_APP_SECRET`, `WEBHOOK_VERIFY_TOKEN` y `DEEPSEEK_API_KEY`: el bot usa los mismos.
 
 ## Encender (desde tu máquina)
@@ -36,7 +38,7 @@ PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh consola   # la consola 
 PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh estado
 ```
 
-`sombra` construye la imagen del bot con la bandeja y los archivos de deploy dentro, la sube a ECR
+`sombra` construye la imagen del bot con los archivos de deploy dentro, la sube a ECR
 (`renaser-conversation`) y, por SSM, en la instancia: respalda `compose.yaml`, `Caddyfile` y `.env`
 (`*.antes-chatbot-<hora>`), deja los archivos nuevos, completa el `.env` (clave del rol, credenciales
 CRM ↔ bot, DeepSeek si `DEEPSEEK_API_KEY` es válida), crea rol y esquema, migra, arranca API y
@@ -71,7 +73,8 @@ CONFIRMO/NO_PODRE, los Flows y la baja, y nadie recibe respuesta automática; el
 - **Lo determinista:** la baja (escrita tal cual), los botones del menú y 1-2-3, el saludo simple, la
   captación desde redes paso a paso y la inscripción por botones del CRM.
 - **Conocimiento:** eventos vigentes del feed del CRM cada minuto; precios, formas de pago o «qué es
-  RENASER» se publican como preguntas frecuentes desde la bandeja (`knowledge:publish`).
+  RENASER» se escriben en Ajustes → «Lo que el bot sabe en general» y el CRM las publica por el mismo
+  feed (`faq:<id>`).
 - **Postulantes de EX (spec 007):** apagado (`CONVERSATION_EX_MODE=disabled`); sus variables
   `CONVERSATION_EX_*` en el `.env`, como en `deploy/env.ejemplo`.
 - Tope de IA: `CONVERSATION_PRESUPUESTO_MODELO_USD_MES` (10 USD por defecto), asegurado cada mes.
@@ -134,9 +137,9 @@ Para tener en cuenta:
   where token_hash = '<sha256 del token del .env>'` y `encender-chatbot.sh consola`: crea otra y
   reinicia el CRM. La lista de conversaciones empieza de nuevo (los cursores van ligados a la
   credencial); no se pierde nada.
-- **Conversaciones tomadas desde la bandeja aparte (8443).** Mientras convivan, la consola las ve como
-  «La tiene otra persona» (`responsable_ajeno`) hasta que ese operador las devuelva al bot o las
-  resuelva desde la 8443.
+- **Conversaciones que tomó un operador de la bandeja aparte.** La consola las ve como «La tiene otra
+  persona» (`responsable_ajeno`) y no puede contestarlas. En el corte se sueltan: paso 4 de
+  [chatbot-corte-retorno.md](chatbot-corte-retorno.md#5-retiro-de-la-bandeja-aparte-spec-011).
 - **Apagar solo la consola.** `RENASER_CONVERSACION_BANDEJA_HABILITADA=false` en el `.env` y
   `docker compose up -d app`. El bot sigue atendiendo igual.
 
@@ -163,18 +166,12 @@ Ensayado en local el 14/10 (pila de la paridad): la vieja «de 9 a 5» dejó de 
 bot respondió la versión nueva. La bandeja no guardaba la pregunta: se toma de la primera palabra (se puede
 cambiar en Ajustes).
 
-## Operadores de la bandeja
+## Operadores del bot
 
-```bash
-docker compose exec conversation-api /app/.venv/bin/python tools/operadores.py alta <login> \
-  --ambito renaser --cuenta <cuenta> --scope chat:read --scope chat:assign --scope chat:send \
-  --scope knowledge:publish --scope metrics:read --scope followup:read --scope followup:write
-```
-
-La contraseña se pide por teclado (`docker compose exec` con terminal) y se guarda solo como hash:
-no hay usuario ni contraseña por defecto, y nadie puede recuperarla después. `<cuenta>` es el UUID de
-`CONVERSATION_CRM_CUENTAS` en el `.env`. Sin `chat:assign` el operador no puede tomar una
-conversación, y sin tomarla la bandeja no le deja responder.
+Con la bandeja aparte retirada, el único operador que hace falta es `consola` (lo crea `sombra` o
+`consola`, arriba). Los operadores personales que se dieron de alta para la bandeja ya no tienen dónde
+entrar: se revocan con `tools/operadores.py revocar <operador_id>` después de devolver al bot lo que
+tuvieran tomado (`select id, login from conversacion.operador where activo and login <> 'consola'`).
 
 ## Volver atrás
 
@@ -194,7 +191,7 @@ conversación, y sin tomarla la bandeja no le deja responder.
 ## Prueba local (2026-10-13)
 
 Simulada una instancia con el compose y el Caddyfile de `main`, el CRM ya en V32 y canal falso:
-`sombra` (salud 200 en CRM, bot y bandeja; el menú de Java reflejado como `RECHAZADO modo_sombra`),
+`sombra` (salud 200 en CRM, bot y la bandeja de entonces; el menú de Java reflejado como `RECHAZADO modo_sombra`),
 `nuevo` por **la misma URL del webhook** («qué eventos hay» respondido por DeepSeek con el evento del
 CRM; captación completa con Rosa Pérez como interesado REDES y etiquetas instagram y cusco; el CRM sin
 envíos propios) y `retorno` (en esa fecha Java volvía a contestar; desde el 14 oct el CRM ya no

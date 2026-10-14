@@ -104,8 +104,9 @@ Orden estricto, para que no haya dos emisores ni una ventana sin ninguno:
      motivo `delegado_<estado>:<envio_id>`), y la agenda reintenta **la misma** solicitud;
    - un 409 (misma clave y otro contenido) no se reenvía: queda `FALLIDO idempotencia_conflicto`.
 4. La baja (`supresion_global`) sigue decidiéndose en Java antes de delegar, y además en Python.
-5. Los envíos manuales desde la consola del CRM (`MANUAL`) los rechaza Python por diseño
-   (`operador_no_responsable`): en NUEVO se responde desde la bandeja (`conversation-ui`).
+5. En NUEVO se responde desde «Conversaciones» del CRM, pestaña «Bandeja» (spec 011): el CRM
+   habla con el bot por `/api/bandeja` en nombre del operador `consola`. Los envíos `MANUAL` que no
+   vengan de una toma de ese operador los sigue rechazando Python (`operador_no_responsable`).
 
 ## 4. NUEVO → RETORNO (vuelta atrás) sin pérdida ni duplicado
 
@@ -119,7 +120,7 @@ sigue en NUEVO en los dos lados, para que el worker del servicio pueda terminar 
      AND estado IN ('PENDIENTE','DESPACHANDO','INCIERTO') GROUP BY 1;
    ```
    - `PENDIENTE` / `DESPACHANDO`: esperar a que el worker los resuelva.
-   - `INCIERTO`: **no** reenviar. Conciliar con los acuses de Meta (`acuse`) o en la bandeja, y
+   - `INCIERTO`: **no** reenviar. Conciliar con los acuses de Meta (`acuse`) o en la consola, y
      marcar el resultado. Mientras haya un INCIERTO en una conversación, el despachador no saca
      otro envío a esa persona.
 3. **Cerrar la agenda delegada en Java** antes de que Java vuelva a llamar a Meta. Ninguna fila
@@ -136,8 +137,38 @@ sigue en NUEVO en los dos lados, para que el worker del servicio pueda terminar 
 5. Java: `fase: RETORNO` (o LEGADO) y reiniciar. Java vuelve a llamar a Meta para la agenda, las
    plantillas y la consola. **No hay respuesta automática**: el bot de Spring se quitó
    (`docs/limpieza-bot-antiguo.md`); cada mensaje queda en `/conversaciones` para una persona.
-6. Lo que una persona escribió al servicio entre los pasos 4 y 5 queda en su historial y en la
-   bandeja. Si hace falta, se contesta desde la consola del CRM una vez en RETORNO.
+6. Lo que una persona escribió al servicio entre los pasos 4 y 5 queda en su historial del bot. Si
+   hace falta, se contesta desde la consola del CRM una vez en RETORNO.
+
+## 5. Retiro de la bandeja aparte (spec 011)
+
+Desde la spec 011 se atiende solo desde la consola del CRM. Al desplegarla, una sola vez y en este orden:
+
+1. `encender-chatbot.sh consola` (o `sombra`): operador `consola`, credencial y `/api/bandeja` detrás de
+   la clave del panel. Comprobar en «Conversaciones» que la Bandeja lista lo mismo que veía el equipo.
+2. **FAQ heredadas**: contar y, si hay, pasarlas al CRM con `tools/importar_faq_bandeja.py`
+   ([chatbot-una-base.md](chatbot-una-base.md#faq-heredadas-de-la-bandeja-aparte-una-vez)).
+3. Pedir al equipo que deje de usar la bandeja aparte y que **devuelva al bot o resuelva** lo que tenga
+   tomado. Lo que quede tomado por un operador personal la consola lo ve como «La tiene otra persona»
+   (`responsable_ajeno`) y no puede contestarlo.
+4. Lo que siga tomado por un operador personal se suelta por la base: queda esperando a una persona, que
+   es como la ve la consola (y desde ahí, «Tomar» o «Devolver al bot»):
+   ```sql
+   UPDATE conversacion.conversacion c SET atencion = 'PENDIENTE_HUMANO', operador_id = NULL,
+          revision = c.revision + 1
+     FROM conversacion.operador o
+    WHERE o.id = c.operador_id AND c.atencion = 'TOMADA' AND o.login <> 'consola'
+   RETURNING c.id;
+   ```
+   Para devolverlas directamente al bot, después: `encender-chatbot.sh liberar` con
+   `LIBERAR=<últimos dígitos>` de cada número.
+5. Desplegar la versión sin la bandeja aparte: `sombra` copia el `Caddyfile.chatbot` sin su bloque y el
+   `compose.yaml` sin su puerto. Cerrar ese puerto en el grupo de seguridad (queda solo el 8444 de las
+   landings). `BANDEJA_DIST` y la carpeta `bandeja/` de la instancia ya no se usan y se pueden borrar.
+6. Revocar los operadores personales (`tools/operadores.py revocar`, ver «Operadores del bot»).
+
+Vuelta atrás: restaurar `Caddyfile.chatbot`/`compose.yaml` de `*.antes-chatbot-<hora>` vuelve a servir
+la bandeja anterior mientras no se haya borrado la carpeta `bandeja/`; la consola sigue funcionando a la vez.
 
 ## Señales de alarma (detener el corte)
 
