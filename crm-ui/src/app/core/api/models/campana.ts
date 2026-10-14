@@ -4,24 +4,47 @@
 import { DiaCampana } from '../models/dia-campana';
 import { VarianteResumen } from '../models/variante-resumen';
 export interface Campana {
+  acceso?: 'GRATIS' | 'PAGO';
+  ciudad?: string | null;
   codigo?: string;
+  comoLlegar?: string | null;
+
+  /**
+   * null = sin límite
+   */
+  cupos?: number | null;
   diaEventoId?: string | null;
 
   /**
    * Las fechas de la campaña (V18), por fecha y hora; diaEventoId es la primera
    */
   dias?: Array<DiaCampana>;
+  enlacePago?: string | null;
   estado?: 'ACTIVA' | 'ARCHIVADA';
   eventoId?: string;
+  horaRegistro?: string | null;
   id?: string;
 
   /**
    * si es false, «Inscribirme» del bot manda el enlace en vez del mini formulario
    */
   inscripcionWhatsappDelEvento?: boolean;
+  modalidad?: 'PRESENCIAL' | 'VIRTUAL' | 'MIXTA';
+  moneda?: string | null;
   nombre?: string;
+  precio?: number | null;
+
+  /**
+   * Solo si cambia para esta campaña; null = el del evento
+   */
+  quienDirige?: string | null;
   rutaActiva?: boolean;
   rutaRespuestas?: number;
   saludoWa?: string | null;
   variantes?: Array<VarianteResumen>;
+
+  /**
+   * Concurrencia optimista: se manda como expectedVersion al guardar (V36)
+   */
+  version?: number;
 }
