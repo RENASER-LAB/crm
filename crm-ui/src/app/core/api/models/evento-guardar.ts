@@ -46,6 +46,16 @@ export interface EventoGuardar {
   publicado?: boolean | null;
 
   /**
+   * V36 (specs/011). Ausente: como estaba
+   */
+  quienDirige?: string | null;
+
+  /**
+   * V36. Ausente: como estaba; null = «Facilitador»
+   */
+  quienDirigeRol?: string | null;
+
+  /**
    * Solo al crear. Ausente: sale del nombre, único (-2, -3…)
    */
   slug?: string | null;

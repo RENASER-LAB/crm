@@ -46,5 +46,15 @@ export interface EventoDetalle {
 'encuesta'?: string;
 };
   publicado?: boolean;
+
+  /**
+   * V36 (specs/011). Null en los eventos antiguos: se pide al crear una campaña nueva
+   */
+  quienDirige?: string | null;
+
+  /**
+   * V36. Null = se muestra «Facilitador»
+   */
+  quienDirigeRol?: string | null;
   slug?: string;
 }
