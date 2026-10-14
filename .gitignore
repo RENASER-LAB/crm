@@ -53,5 +53,16 @@ muestra-qr.png
 # Caché de Angular CLI: en la raíz del repo, en crm-ui y en conversation-ui
 .angular/
 
+# Claude harness: datos locales
+.harness/
+.worktrees/
+harness/**/__pycache__/
+.claude/settings.local.json
+
+# grafo local de Graphify
+graphify-out/
+
 # Bandeja compilada que monta el Caddy del perfil chatbot (deploy/compose.yaml)
 deploy/bandeja/
+
+.harness-parent.json

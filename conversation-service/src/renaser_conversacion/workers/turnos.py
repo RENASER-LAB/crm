@@ -8,10 +8,12 @@ from renaser_conversacion.workers.cola import Cola
 
 
 class Turnos:
-    def __init__(self, almacen, coordinador, herramientas=None):
+    def __init__(self, almacen, coordinador, herramientas=None, postulantes=None):
         self.cola = Cola(almacen)
         self.coordinador = coordinador
         self.herramientas = herramientas
+        # Paso de postulantes de EX (spec 007); None con CONVERSATION_EX_MODE=disabled.
+        self.postulantes = postulantes
 
     async def una_vez(self) -> bool:
         turno = await asyncio.to_thread(self.cola.tomar)
@@ -27,6 +29,13 @@ class Turnos:
             # documentos sí (suelen ser comprobantes de pago que alguien del equipo revisa).
             detalle = DETALLES.get(medio.get("motivo") or "", "")
             propuesta = menu.medio_sin_texto(medio["tipo"], propuesta.motivo, detalle)
+        efectos = None
+        if not propuesta and self.postulantes:
+            # Postulantes de EX: antes de redes, menú, inscripción e IA (el título de una vacante
+            # podría contener el slug de un evento). Texto fijo, sin IA ni CRM.
+            resultado = await self.postulantes.atender(turno)
+            if resultado:
+                (propuesta, efectos), modelo = resultado, self.postulantes.MODELO
         if not propuesta:
             # Quien llega desde una publicación en redes: saludo, nombre, ciudad y grupo.
             propuesta = captacion.atender(turno, self.cola.almacen.settings.grupo_whatsapp_url)
@@ -56,5 +65,5 @@ class Turnos:
             # Sin un dato confirmado el bot no se calla ni pasa solo a una persona: ofrece el menú,
             # y «🙋 Una persona» si la persona lo quiere. El motivo original queda anotado.
             propuesta = menu.no_lo_se(propuesta.motivo)
-        await asyncio.to_thread(self.cola.completar, turno, propuesta, modelo, consumo)
+        await asyncio.to_thread(self.cola.completar, turno, propuesta, modelo, consumo, efectos)
         return True

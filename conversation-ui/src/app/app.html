@@ -89,6 +89,7 @@
             <option value="CERRADA">Cerrada</option>
           </select>
           <label class="checkbox-label"><input type="checkbox" [(ngModel)]="pending" (ngModelChange)="loadConversations()" />Pendientes</label>
+          <label class="checkbox-label"><input id="postulantes" type="checkbox" [(ngModel)]="postulantes" (ngModelChange)="loadConversations()" />Postulantes</label>
         </div>
         @if (avisos().texto) {
           <p id="avisos" class="avisos" [class.urgente]="avisos().demoradas > 0" role="status">{{ avisos().texto }}</p>

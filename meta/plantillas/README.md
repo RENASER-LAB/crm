@@ -114,6 +114,22 @@ flujos personalizables (rama `flujo-personalizado-wip`: «si todavía no confirm
 `recordatorio_confirmacion`»), o un botón de aviso desde la consola para `cambio_evento`. Pedirlas
 ya es para que, cuando eso entre, estén aprobadas.
 
+## Dos para los postulantes de EX (spec 007)
+
+Los avisos «te toca» que EX le pasa al bot salen como plantilla cuando la ventana de 24 h está
+cerrada o le queda menos de una hora. `{{1}}` es el nombre de pila y `{{2}}` el título de la vacante.
+No usan «código», «acceso», «verificación» ni «PIN», para que el clasificador no las tome por
+autenticación.
+
+| Plantilla | Para qué | Variables |
+|---|---|---|
+| `prueba_disponible_postulante` | Aviso `PRUEBA_DISPONIBLE`: la prueba del puesto ya está disponible. | nombre, vacante |
+| `avance_postulacion` | Aviso `POSTULACION_AVANZA`: la postulación avanzó y le toca el siguiente paso. | nombre, vacante |
+
+Se crean igual que las de solo texto (`for p in prueba_disponible_postulante avance_postulacion`).
+Aprobadas, se cargan en el servicio de conversaciones con finalidad `POSTULACION` y variables `1..2`
+(punto 3 de «Antes de empezar» en `deploy/chatbot-corte-retorno.md`).
+
 ## `entrada_evento` lleva imagen y necesita un paso más
 
 La cabecera es de tipo IMAGE y Meta exige una imagen de muestra **subida antes**, referenciada por

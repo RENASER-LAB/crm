@@ -19,11 +19,13 @@ export class Api {
   accounts(): Promise<Page<Account>> {
     return firstValueFrom(this.http.get<Page<Account>>('/v1/cuentas', { withCredentials: true }));
   }
-  conversations(accountId: string, filters: { search: string; state: string; pending: boolean }, cursor?: string): Promise<Page<Conversation>> {
+  /** Sin `postulantes`, la API oculta a los postulantes de EX salvo que esperen a una persona. */
+  conversations(accountId: string, filters: { search: string; state: string; pending: boolean; postulantes?: boolean }, cursor?: string): Promise<Page<Conversation>> {
     let params = new HttpParams().set('account_id', accountId).set('limit', '30');
     if (filters.search.trim()) params = params.set('search', filters.search.trim());
     if (filters.state) params = params.set('state', filters.state);
     if (filters.pending) params = params.set('pending', 'true');
+    if (filters.postulantes) params = params.set('postulantes', 'solo');
     if (cursor) params = params.set('cursor', cursor);
     return firstValueFrom(this.http.get<Page<Conversation>>('/v1/conversaciones', { withCredentials: true, params }));
   }

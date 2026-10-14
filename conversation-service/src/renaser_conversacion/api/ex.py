@@ -1,0 +1,126 @@
+"""Rutas que llama EX (spec 007, `contracts/integracion-ex-v1.md`).
+
+No usan `principal()`: leen el cuerpo crudo, comprueban la firma HMAC (`X-Renaser-Marca` y
+`X-Renaser-Firma`, secreto de entrada) y solo después lo validan. Una petición sin firma válida nunca
+llega a la validación. Se registran siempre, para que estén en el contrato; con
+`CONVERSATION_EX_MODE=disabled` responden `404`.
+"""
+
+from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel, ValidationError
+from starlette.concurrency import run_in_threadpool
+
+from renaser_conversacion.api.esquemas import ErrorEstandar
+from renaser_conversacion.dominio.contrato_ex import AvisoAceptado, AvisoEX, EsperaEX, RevocacionEX
+from renaser_conversacion.dominio.modelos import ErrorDominio
+from renaser_conversacion.dominio.postulantes import PostulantesEX
+from renaser_conversacion.infraestructura.ex import firma_valida
+
+router = APIRouter(prefix="/v1/ex", tags=["ex"])
+MAX_CUERPO = 64 * 1024
+ERRORES = {
+    400: {"model": ErrorEstandar, "description": "Cuerpo fuera del contrato (`validacion`)"},
+    401: {"model": ErrorEstandar, "description": "Firma ausente, de otra ruta o cuerpo, o marca vieja"},
+    404: {"model": ErrorEstandar, "description": "Integración con EX apagada"},
+    503: {"model": ErrorEstandar, "description": "Sin base o sin un único número en NUEVO (reintentable)"},
+}
+CABECERAS = [
+    {
+        "name": "X-Renaser-Marca",
+        "in": "header",
+        "required": True,
+        "description": "Hora de la firma en segundos Unix; se rechaza a más de 5 minutos.",
+        "schema": {"type": "string", "pattern": "^[0-9]{1,12}$"},
+    },
+    {
+        "name": "X-Renaser-Firma",
+        "in": "header",
+        "required": True,
+        "description": "HMAC-SHA256 hexadecimal de marca + '.' + ruta + '.' + cuerpo exacto.",
+        "schema": {"type": "string", "pattern": "^[0-9a-fA-F]{64}$"},
+    },
+]
+
+
+def _sin_defs(modelo: type[BaseModel]) -> dict:
+    """El esquema del cuerpo, con sus submodelos en línea: así sus referencias resuelven en el contrato."""
+    esquema = modelo.model_json_schema()
+    defs = esquema.pop("$defs", {})
+
+    def resolver(nodo):
+        if isinstance(nodo, dict):
+            ref = nodo.get("$ref", "")
+            if ref.startswith("#/$defs/"):
+                return resolver(dict(defs[ref.removeprefix("#/$defs/")]))
+            return {k: resolver(v) for k, v in nodo.items()}
+        if isinstance(nodo, list):
+            return [resolver(v) for v in nodo]
+        return nodo
+
+    return resolver(esquema)
+
+
+def _openapi(modelo: type[BaseModel]) -> dict:
+    return {
+        "parameters": CABECERAS,
+        "requestBody": {"required": True, "content": {"application/json": {"schema": _sin_defs(modelo)}}},
+    }
+
+
+async def _firmado(request: Request, ruta: str) -> bytes:
+    settings = request.app.state.settings
+    if settings.ex_mode == "disabled":
+        raise ErrorDominio("ruta_no_disponible", "La integración con EX está apagada", 404)
+    partes, largo = [], 0
+    async for parte in request.stream():
+        largo += len(parte)
+        if largo > MAX_CUERPO:
+            raise ErrorDominio("cuerpo_excesivo", "El cuerpo supera 64 KiB", 413)
+        partes.append(parte)
+    cuerpo = b"".join(partes)
+    if not firma_valida(
+        settings.ex_secreto_entrada.get_secret_value().encode(),
+        request.headers.get("X-Renaser-Marca", ""),
+        request.headers.get("X-Renaser-Firma", ""),
+        ruta,
+        cuerpo,
+    ):
+        raise ErrorDominio("firma_invalida", "Firma de EX inválida", 401)
+    return cuerpo
+
+
+def _validar(modelo: type[BaseModel], cuerpo: bytes):
+    try:
+        return modelo.model_validate_json(cuerpo)
+    except ValidationError:
+        raise ErrorDominio("validacion", "El cuerpo no cumple el contrato con EX", 400) from None
+
+
+@router.post("/esperas", status_code=204, responses=ERRORES, openapi_extra=_openapi(EsperaEX))
+async def esperas(request: Request):
+    """Ese número va a escribir para esa postulación. Repetida, renueva caducidad y consentimiento."""
+    body = _validar(EsperaEX, await _firmado(request, "/v1/ex/esperas"))
+    await run_in_threadpool(PostulantesEX(request.app.state.almacen).esperar, body)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/avisos",
+    status_code=202,
+    response_model=AvisoAceptado,
+    responses=ERRORES | {409: {"model": ErrorEstandar, "description": "`aviso_distinto`"}},
+    openapi_extra=_openapi(AvisoEX),
+)
+async def avisos(request: Request):
+    """Un «te toca». Repetido igual, `202`; con otro contenido, `409 aviso_distinto`."""
+    body = _validar(AvisoEX, await _firmado(request, "/v1/ex/avisos"))
+    aviso_id = await run_in_threadpool(PostulantesEX(request.app.state.almacen).avisar, body)
+    return AvisoAceptado(avisoId=aviso_id)
+
+
+@router.post("/revocaciones", status_code=204, responses=ERRORES, openapi_extra=_openapi(RevocacionEX))
+async def revocaciones(request: Request):
+    """Cierra el vínculo de esa postulación. `204` aunque no hubiera nada que cerrar."""
+    body = _validar(RevocacionEX, await _firmado(request, "/v1/ex/revocaciones"))
+    await run_in_threadpool(PostulantesEX(request.app.state.almacen).revocar, body)
+    return Response(status_code=204)

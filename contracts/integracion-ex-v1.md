@@ -1,0 +1,172 @@
+# Integración EX ↔ bot de WhatsApp, v1
+
+Contrato entre EX (la plataforma de selección) y el servicio de conversaciones de RENASER para las
+novedades de postulantes por WhatsApp. Es el mismo de `specs/novedades-por-whatsapp.md` en el
+repositorio de EX y de `specs/007-novedades-de-postulantes/spec.md` aquí: si uno cambia, cambian los
+dos. Las rutas del bot también están en `openapi-conversation.yaml` (`/v1/ex/*`).
+
+En el bot todo va detrás de `CONVERSATION_EX_MODE` (`disabled` por defecto, `fake` o `real`).
+Apagado, las rutas `/v1/ex/*` responden `404` y el bot no llama a EX.
+
+## Reglas comunes
+
+- **`telefono`**: siempre E.164 con `+` (`+51987654321`, patrón `^\+[1-9][0-9]{7,14}$`). Para
+  compararlo con el `wa_id` de Meta (sin `+`) el bot le quita el `+`.
+- **`postulacionRef`**: referencia opaca de EX, de 1 a 64 caracteres. El bot no le da sentido.
+- **Límites**:
+
+  | Campo | Máximo |
+  |---|---|
+  | `nombre` | 60 caracteres, una línea |
+  | `vacante` | 60 caracteres, una línea |
+  | `titulo` | 80 caracteres, una línea |
+  | `novedades[].texto` | 300 caracteres |
+  | `texto` de un aviso o de un error | 1000 caracteres |
+  | `novedades` por respuesta | 8 |
+
+  El `texto` de `/vinculos` puede venir vacío (el primer mensaje fue un adjunto o un Flow).
+- **Fechas**: ISO 8601 con zona (`2026-10-13T10:00:00-05:00` o `…Z`).
+
+### Firma
+
+Igual en las dos direcciones y en todas las llamadas:
+
+Las dos cabeceras son obligatorias.
+
+- `X-Renaser-Marca`: la hora en segundos Unix, de 1 a 12 dígitos.
+- `X-Renaser-Firma`: HMAC-SHA256, en hexadecimal (64 caracteres, en mayúsculas o minúsculas), de
+  `marca + "." + ruta + "." + cuerpo`.
+  - `ruta` es el path completo, sin host ni query: `/v1/ex/avisos` en un sentido y
+    `/api/v1/integraciones/whatsapp/vinculos` en el otro.
+  - `cuerpo` son los bytes exactos que viajan.
+- Se compara en tiempo constante y se rechaza una marca a más de 5 minutos de la hora del servidor,
+  en el pasado o en el futuro.
+- Un secreto por dirección: `CONVERSATION_EX_SECRETO_ENTRADA` firma lo que EX manda al bot y
+  `CONVERSATION_EX_SECRETO_SALIDA` lo que el bot manda a EX. En `real`, cada uno tiene al menos 32
+  caracteres, no es un valor de desarrollo (`solo-desarrollo-…`) y son distintos entre sí. Con
+  `disabled` no se validan.
+
+```python
+import hashlib, hmac, time
+
+def firmar(secreto: bytes, ruta: str, cuerpo: bytes) -> dict:
+    marca = str(int(time.time()))
+    firma = hmac.new(secreto, marca.encode() + b"." + ruta.encode() + b"." + cuerpo, hashlib.sha256)
+    return {"X-Renaser-Marca": marca, "X-Renaser-Firma": firma.hexdigest()}
+```
+
+### Errores y reintentos
+
+- El bot responde sus errores con su formato de siempre:
+  `{code, message, correlation_id, retryable, details}` (`details` es opcional y estas rutas no lo
+  envían). Comprueba en este orden y responde el primer error que encuentra:
+  1. Integración apagada: `404 ruta_no_disponible`.
+  2. Cuerpo de más de 64 KiB (65 536 bytes), firmado o no: `413 cuerpo_excesivo`, definitivo. El
+     tamaño se comprueba al leer el cuerpo, antes que la firma.
+  3. Sin firma válida (falta una cabecera, tiene otro formato, la marca está fuera de los 5
+     minutos o no corresponde a esa ruta y ese cuerpo): `401 firma_invalida`. La firma se comprueba
+     antes que el contenido: una petición sin firma válida nunca llega a la validación.
+  4. Cuerpo que no cumple el contrato (campos de más, límites, tipos): `400 validacion`.
+  5. Sin base disponible, o sin exactamente un número de WhatsApp en fase NUEVO: `503`
+     reintentable (`persistencia_no_disponible`, `ex_cuenta_no_disponible`). En `/v1/ex/avisos`,
+     un `avisoId` repetido con otro contenido: `409 aviso_distinto`.
+- Los errores de EX llevan `{codigo, texto}`.
+- **Reintentos**, en los dos lados: un `5xx`, un `429`, un `401` (puede ser un cambio de secreto a
+  medias), un tiempo agotado o un error de red son reintentables. Cualquier otro `4xx` es definitivo
+  y se registra.
+
+## EX llama al bot (`/v1/ex/…`)
+
+| Ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `POST /v1/ex/esperas` | `{telefono, postulacionRef, caducaEn, consentimiento: {tipo, version, texto, aceptadoEn}}` | `204`. Repetida, renueva la caducidad y el consentimiento. |
+| `POST /v1/ex/avisos` | `{avisoId, telefono, postulacionRef, tipo, nombre, vacante, texto}` | `202 {avisoId}`. Repetida igual: `202 {avisoId}`. Repetida distinta: `409 aviso_distinto`. |
+| `POST /v1/ex/revocaciones` | `{telefono, postulacionRef, motivo}` | `204`, aunque no hubiera nada que cerrar. |
+
+El bot atribuye las tres llamadas al único número de WhatsApp en fase NUEVO. Si no hay
+exactamente uno (ninguno, o más de uno), responde `503 ex_cuenta_no_disponible`, reintentable, y
+no guarda nada.
+
+- **Esperas.** Ese número va a escribir para esa postulación antes de `caducaEn` (EX la pone 24 h
+  después). Un número puede estar anunciado para varias postulaciones. `consentimiento.tipo` es
+  `WHATSAPP`; `version`, la del texto aceptado (por ejemplo `1.0`, hasta 32 caracteres); `texto`, el
+  texto exacto que vio (hasta 4000). Las esperas caducadas no cuentan y el bot las borra.
+- **Avisos.** `avisoId` es un UUIDv7 y la clave de idempotencia. `tipo`: `PRUEBA_DISPONIBLE` o
+  `POSTULACION_AVANZA` (otro es `400 validacion`). `nombre`: el nombre de pila. `vacante`: el
+  título. `texto`: el mensaje completo para la ventana abierta.
+  - El aviso queda **omitido** (no sale nada) si el número está dado de baja, si no hay un vínculo
+    activo para ese número y esa postulación, o si ya hubo 5 avisos encolados de esa postulación ese
+    día (hora de Lima). Se responde igual `202`.
+  - Si sale: como texto con la ventana de 24 h abierta y al menos 1 h de margen; si no, como la
+    plantilla de su tipo (`prueba_disponible_postulante` o `avance_postulacion`, con `1` = nombre y
+    `2` = vacante). Lo despacha la cola de envíos del bot; EX no recibe aviso de entrega.
+- **Revocaciones.** `motivo`: `DEJAR_DE_RECIBIR`, `CAMBIO_CELULAR`, `PROCESO_TERMINADO` o
+  `BORRADO_DATOS`. Cierra el vínculo de esa postulación, revoca su autorización y borra la espera.
+  Con `BORRADO_DATOS`, el vínculo cerrado y los avisos de esa postulación pierden el teléfono.
+  Durante 30 días tras un `PROCESO_TERMINADO`, si la persona escribe, el bot contesta «No tienes
+  procesos activos…» sin llamar a EX.
+
+## El bot llama a EX (`/api/v1/integraciones/whatsapp/…`)
+
+`CONVERSATION_EX_BASE_URL` lleva solo el origen HTTPS de EX, sin credenciales, ruta ni parámetros;
+el bot añade el prefijo. `real` lo exige; en producción, si se rellena, tiene que ser HTTPS aunque
+el modo sea `disabled`. Tiempo máximo por llamada: `CONVERSATION_EX_TIMEOUT_S` (3 s por defecto, 10
+como máximo).
+
+| Ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `POST /vinculos` | `{telefono, wamid, texto, recibidoEn}` | `200 {postulaciones: [{postulacionRef}], nombre, novedades: [{vacante, titulo, texto}]}`. Si no, `404 {codigo: "SIN_ANUNCIO", texto}`, `409 {codigo: "PROCESO_TERMINADO", texto}` o `409 {codigo: "BETA_APAGADA", texto}`. |
+| `POST /novedades` | `{telefono}` | `200 {novedades: [{vacante, titulo, texto}]}`, con la lista vacía si no hay procesos activos vinculados. |
+| `POST /bajas` | `{telefono}` | `204` (cualquier `2xx`), también si no había nada que desvincular. |
+
+- **Cuándo llama.** Solo por números anunciados o ya vinculados, nunca por los demás. Con una
+  espera vigente llama a `/vinculos` con el `wamid`, el texto y la hora del primer mensaje del turno.
+  Si no, con un vínculo activo, a `/novedades`.
+- **`/vinculos` es idempotente.** `postulaciones` son todas las postulaciones activas vinculadas a
+  ese número después de la llamada, también las que ya lo estaban; el bot crea los vínculos que le
+  falten. `novedades` son las de todos esos procesos. Repetida, devuelve lo mismo.
+- El `texto` de los errores de `/vinculos` es lo que el bot contesta, tal cual. Un `404` o `409` con
+  otro `codigo` no es una respuesta del contrato: el bot la trata como error y conserva la espera.
+- `novedades[].texto` ya trae las palabras del portal; `titulo` solo se usa en el registro.
+- `/novedades` es `POST` para que el teléfono no vaya en la URL ni en los registros de acceso.
+- **`/bajas`.** Cuando un número con vínculo (o con una espera) pide la baja («BAJA» o una frase
+  que el bot reconoce como baja, como «no me escriban más»), el bot lo suprime como siempre y
+  encola un trabajo `baja_ex` que llama a `/bajas` hasta que EX responde `2xx`, con espera
+  creciente. Un `4xx` definitivo o un `ex_protocolo_invalido` deja el trabajo para
+  revisión: `CONFLICTO` si es `409` e `INTERVENCION` en los demás casos.
+- **EX caído.** El bot contesta «Ahora no podemos consultar tu proceso…» y conserva la espera. Tras
+  `CONVERSATION_CIRCUITO_FALLOS` errores reintentables seguidos deja de llamar durante
+  `CONVERSATION_CIRCUITO_ABIERTO_S`.
+- Las respuestas de EX se leen tolerando campos nuevos, pero con los límites de arriba: una
+  respuesta que los incumple es `ex_protocolo_invalido`, igual que una de más de 64 KiB, una
+  redirección (`3xx`, el bot no las sigue) o un `2xx` distinto de `200` en `/vinculos` o
+  `/novedades`. No se reintenta.
+
+## Qué contesta el bot
+
+Textos fijos, sin IA, sin atención humana y sin nada hacia el CRM de Java.
+
+- Bienvenida, al vincular: `¡Hola, {nombre}! Ya estamos conectados.`, una línea
+  `Tu postulación a {vacante}: {texto}` por novedad, en el orden de EX, y el cierre «Escríbenos
+  cuando quieras…».
+- Novedades: una línea por novedad y «Para otras dudas sobre tu proceso, responde al último correo
+  que te enviamos.».
+- Sin procesos activos: «No tienes procesos activos con avisos por WhatsApp. Puedes ver todo en el
+  portal, en «Mis procesos».».
+- EX no responde: «Ahora no podemos consultar tu proceso. Inténtalo en unos minutos o revisa el
+  portal.».
+
+## EX simulado
+
+Con `CONVERSATION_EX_MODE=fake` (desarrollo, pruebas y QA; producción lo rechaza) el cliente
+responde desde el propio servicio, sin red:
+
+- `/vinculos`: con una espera vigente, `200` con `nombre` «Postulante de prueba» y, por cada espera
+  vigente (y cada vínculo ya activo), su `postulacionRef` y la novedad
+  `{vacante: "Vacante de prueba", titulo: "Estamos calificando tus respuestas", texto: "Estamos
+  calificando tus respuestas. Suele tardar poco."}`; sin espera, `404 SIN_ANUNCIO`.
+- `/novedades`: una novedad como la anterior por cada vínculo activo.
+- `/bajas`: `204`, y queda en el registro del worker.
+
+Las rutas `/v1/ex/*` funcionan igual que en `real`, firmadas con el secreto de desarrollo
+`solo-desarrollo-ex-entrada`, para que una prueba o el QA hagan de EX.

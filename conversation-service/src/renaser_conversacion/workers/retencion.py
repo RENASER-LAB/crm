@@ -3,9 +3,9 @@
 `eliminar_sujeto` borra, en una sola transacción y bajo el lock del sujeto, todo lo que el servicio
 guarda de una persona en un ámbito: conversaciones, mensajes, adjuntos (fila y archivo privado),
 observaciones, capturas pendientes, solicitudes comerciales, envíos y acuses, tareas, comandos,
-ejecuciones de IA y autorizaciones de envío. Deja un tombstone mínimo (hash del sujeto, fecha y
-sistemas pendientes de propagar) para que un evento anterior —un reintento del webhook, una
-importación de historial— no vuelva a crear lo eliminado.
+ejecuciones de IA, autorizaciones de envío y lo de EX (anuncios, vínculos y avisos). Deja un
+tombstone mínimo (hash del sujeto, fecha y sistemas pendientes de propagar) para que un evento
+anterior —un reintento del webhook, una importación de historial— no vuelva a crear lo eliminado.
 
 Se conserva a propósito:
 - la BAJA (`supresion`): sin ella se le podría volver a escribir a quien pidió no recibir mensajes;
@@ -69,6 +69,14 @@ def _borrar_conversaciones(conn, ids: list) -> tuple[dict, list[str]]:
             "DELETE FROM trabajo_integracion WHERE payload->'subject_ref'->>'conversation_id'=ANY(%(txt)s)",
         ),
         ("solicitud_negocio", "DELETE FROM solicitud_negocio WHERE conversacion_id=ANY(%(ids)s)"),
+        # Postulantes de EX (spec 007): el aviso referencia su envío y el vínculo, la conversación y
+        # su autorización. Los trabajos baja_ex conservan el número, como la supresión.
+        (
+            "aviso_ex",
+            "DELETE FROM aviso_ex WHERE conversacion_id=ANY(%(ids)s) "
+            "OR envio_id IN (SELECT id FROM envio WHERE conversacion_id=ANY(%(ids)s))",
+        ),
+        ("vinculo_postulante", "DELETE FROM vinculo_postulante WHERE conversacion_id=ANY(%(ids)s)"),
         ("acuse", "DELETE FROM acuse WHERE cuenta_id::text||':'||provider_id=ANY(%(prov)s)"),
         ("envio", "DELETE FROM envio WHERE conversacion_id=ANY(%(ids)s)"),
         (
@@ -120,6 +128,17 @@ class Retencion:
                     "envio_en_vuelo", "Hay un envío en curso; reintentar en unos segundos", 409, True
                 )
             conteos, claves = _borrar_conversaciones(conn, conversaciones)
+            # Lo de EX que no cuelga de una conversación: anuncios y avisos omitidos de ese número.
+            telefono = "+" + interlocutor
+            conteos["espera_postulante"] = conn.execute(
+                "DELETE FROM espera_postulante WHERE ambito=%s AND telefono=%s", (ambito, telefono)
+            ).rowcount
+            conteos["aviso_ex"] = (
+                conteos.get("aviso_ex", 0)
+                + conn.execute(
+                    "DELETE FROM aviso_ex WHERE ambito=%s AND telefono=%s", (ambito, telefono)
+                ).rowcount
+            )
             conteos["autorizacion_envio"] = conn.execute(
                 "DELETE FROM autorizacion_envio WHERE ambito=%s AND interlocutor=%s", (ambito, interlocutor)
             ).rowcount

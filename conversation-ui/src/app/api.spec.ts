@@ -38,6 +38,18 @@ describe('Api de la bandeja', () => {
     request.flush({ items: [], next_cursor: null });
     await result;
   });
+  it('pide solo postulantes con el filtro y, sin él, deja la exclusión por defecto de la API', async () => {
+    const solo = api.conversations('cuenta-rosa', { search: '', state: '', pending: false, postulantes: true });
+    const filtrada = http.expectOne((req) => req.url === '/v1/conversaciones');
+    expect(filtrada.request.params.get('postulantes')).toBe('solo');
+    filtrada.flush({ items: [], next_cursor: null });
+    await solo;
+    const defecto = api.conversations('cuenta-rosa', { search: '', state: '', pending: false, postulantes: false });
+    const normal = http.expectOne((req) => req.url === '/v1/conversaciones');
+    expect(normal.request.params.has('postulantes')).toBe(false);
+    normal.flush({ items: [], next_cursor: null });
+    await defecto;
+  });
   it('envía la revisión y la clave originales de una toma', async () => {
     const conversation = { conversation_id: 'conversacion-rosa', revision: 19 } as Conversation;
     const result = api.attention(conversation, 'TOMAR', 'csrf-rosa', 'clave-igual');

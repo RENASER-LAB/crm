@@ -36,7 +36,9 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
         return "cuenta_pausada"
     if contexto["suprimido"]:
         return "baja"
-    if contexto["revision"] != contexto["expected_revision"]:
+    # Un aviso de EX no depende del contexto de la conversación: que el postulante escriba antes de
+    # que salga no lo anula.
+    if contexto["origen"] != "POSTULACION" and contexto["revision"] != contexto["expected_revision"]:
         return "revision_obsoleta"
     if contexto["valid_until"] <= ahora:
         return "solicitud_caducada"
@@ -60,6 +62,8 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
         "AGENDA": "TRAMITE",
         "INSCRIPCION": "TRAMITE",
         "CAMPANA": "CAMPANA",
+        # Avisos «te toca» de EX (spec 007). No es un origen de POST /v1/envios.
+        "POSTULACION": "POSTULACION",
     }
     if contexto["origen"] not in finalidades:
         return "proposito_no_habilitado"

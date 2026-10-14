@@ -167,3 +167,63 @@ def test_campana_autorizada_exige_plantilla_incluso_dentro_de_ventana():
     assert rechazar(context, ahora()) is None
     context["contenido"] = {"type": "text", "body": "Invitación"}
     assert rechazar(context, ahora()) == "campana_requiere_plantilla"
+
+
+def contexto_postulacion():
+    """Aviso de EX (spec 007): plantilla con nombre y vacante y autorización POSTULACION."""
+    context = contexto_finalidad("POSTULACION", "POSTULACION")
+    context["contenido"]["variables"] = {"1": "Ana", "2": "Asistente Contable"}
+    context["plantilla_local"]["variables"] = ["1", "2"]
+    context["autorizacion_local"]["evidencia"] = {"texto": "Acepto", "version": "1.0", "origen": "EX"}
+    return context
+
+
+def test_postulacion_no_la_anulan_ni_la_revision_ni_la_pausa():
+    context = contexto_postulacion() | {"expected_revision": 1, "revision": 9, "bot_pausado": True}
+    assert rechazar(context, ahora()) is None
+    # La regla de la revisión sigue valiendo para los demás orígenes.
+    assert rechazar(contexto_finalidad() | {"expected_revision": 1, "revision": 9}, ahora()) == (
+        "revision_obsoleta"
+    )
+
+
+@pytest.mark.parametrize(
+    ("cambio", "motivo"),
+    [
+        ({"fase": "LEGADO"}, "otro_dueno"),
+        ({"suprimido": True}, "baja"),
+        ({"atencion": "TOMADA"}, "atencion_humana"),
+        ({"atencion": "PENDIENTE_HUMANO"}, "atencion_humana"),
+        ({"envios_hora": 30}, "tope"),
+        ({"autorizacion_local": None}, "sin_autorizacion"),
+        ({"plantilla_local": None}, "plantilla_no_aprobada"),
+        ({"contenido": {"type": "text", "body": "Ya puedes rendir tu prueba"}}, "ventana_cerrada"),
+    ],
+)
+def test_postulacion_respeta_las_demas_reglas(cambio, motivo):
+    context = contexto_postulacion()
+    assert rechazar(context, ahora()) is None
+    assert rechazar(context | cambio, ahora()) == motivo
+
+
+def test_postulacion_exige_autorizacion_y_plantilla_de_su_finalidad():
+    context = contexto_postulacion()
+    context["autorizacion_local"]["finalidad"] = "TRAMITE"
+    assert rechazar(context, ahora()) == "finalidad_no_autorizada"
+    context = contexto_postulacion()
+    context["plantilla_local"]["finalidad"] = "TRAMITE"
+    assert rechazar(context, ahora()) == "finalidad_plantilla_invalida"
+    context = contexto_postulacion()
+    context["contenido"]["variables"] = {"1": "Ana"}
+    assert rechazar(context, ahora()) == "variables_plantilla_invalidas"
+    context = contexto_postulacion()
+    context["autorizacion_local"]["evidencia"] = {"texto": "Acepto", "origen": "EX"}
+    assert rechazar(context, ahora()) == "sin_evidencia"
+
+
+def test_postulacion_con_texto_libre_dentro_de_la_ventana():
+    context = contexto_postulacion() | {
+        "ultima_entrada": ahora(),
+        "contenido": {"type": "text", "body": "Ana, ya puedes rendir tu prueba del puesto."},
+    }
+    assert rechazar(context, ahora()) is None
