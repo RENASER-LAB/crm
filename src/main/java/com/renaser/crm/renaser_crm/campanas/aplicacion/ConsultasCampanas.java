@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class ConsultasCampanas {
 
     /**
-     * Desde V36 (specs/011) también cuándo, dónde y cuánto, y su {@code version} para guardar sin pisar a otra
+     * Desde V37 (specs/011) también cuándo, dónde y cuánto, y su {@code version} para guardar sin pisar a otra
      * persona. {@code quienDirige} es el propio de la campaña ({@code null} = el del evento).
      */
     public record CampanaVista(UUID id, UUID eventoId, UUID diaEventoId, String nombre, String codigo, String estado,

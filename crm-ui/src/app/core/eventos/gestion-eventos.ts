@@ -114,7 +114,7 @@ export interface EventoDetalle {
   enlaceRegistro: string;
   /** Atiende su enlace de WhatsApp (la persona se inscribe en el chat). Apagado por defecto. */
   inscripcionWhatsapp: boolean;
-  /** Quién dirige (V36). `null` en los eventos antiguos: se pide al crear una campaña nueva. */
+  /** Quién dirige (V37). `null` en los eventos antiguos: se pide al crear una campaña nueva. */
   quienDirige?: string | null;
   /** Su rol. `null` = se muestra «Facilitador». */
   quienDirigeRol?: string | null;

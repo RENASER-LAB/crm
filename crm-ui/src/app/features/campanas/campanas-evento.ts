@@ -137,7 +137,7 @@ export function condicionesDeCampana(c: Campana): string {
           <app-lista-publicar [campana]="c" (cambio)="refrescar(c.id)" (guardarSaludo)="guardarSaludo(c, $event)" />
 
           <details (toggle)="alternar(c.id, $event)">
-            <summary>Resultados por landing</summary>
+            <summary>Recorrido en la landing y resultados</summary>
             @if (abiertas().has(c.id)) {
               <div class="extra"><app-embudo-campana [campanaId]="c.id" /></div>
             }
@@ -216,7 +216,7 @@ export class CampanasEvento {
 
   protected readonly edicion = signal<{ id: string; formulario: FormularioCampana; sedesDistintas: boolean } | null>(null);
   protected readonly confirmandoArchivar = signal<string | null>(null);
-  /** Campañas con «Resultados por landing» abierto: el embudo se pide solo al abrirlo. */
+  /** Campañas con «Recorrido en la landing y resultados» abierto: el recorrido y el embudo se piden solo al abrirlo. */
   protected readonly abiertas = signal<Set<string>>(new Set());
 
   protected readonly dias = computed(() => [...(this.evento()?.dias ?? [])].sort((a, b) => a.fecha.localeCompare(b.fecha)));

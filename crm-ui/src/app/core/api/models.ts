@@ -36,6 +36,8 @@ export type { Estado } from './models/estado';
 export type { EstadoBandeja } from './models/estado-bandeja';
 export type { EstadoRedes } from './models/estado-redes';
 export type { EstadoTiktok } from './models/estado-tiktok';
+export type { EtapaContada } from './models/etapa-contada';
+export type { EtapaRecibida } from './models/etapa-recibida';
 export type { EventoAlta } from './models/evento-alta';
 export type { EventoDetalle } from './models/evento-detalle';
 export type { EventoGuardar } from './models/evento-guardar';

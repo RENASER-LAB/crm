@@ -14,14 +14,22 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.renaser.crm.renaser_crm.campanas.aplicacion.RecorridoLanding;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.Sitios;
 import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
 import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.Version;
 import com.renaser.crm.renaser_crm.campanas.dominio.VersionRepository;
 import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Las landings hechas con el generador, servidas por el CRM en su propio dominio (specs/010-generador-landings).
@@ -31,6 +39,8 @@ import com.renaser.crm.renaser_crm.campanas.infraestructura.AlmacenLandings;
  *       enlace que va en el anuncio y no cambia al aprobar otra versión.</li>
  *   <li>{@code /l/<código>/v<n>/…} → los archivos de esa versión. Las no aprobadas también se sirven (vista
  *       previa del equipo, con {@code ?rn_vista=1} no registra) pero con {@code noindex}.</li>
+ *   <li>{@code POST /l/<código>/etapas} → una etapa del recorrido ({@link RecorridoLanding}). La landing la manda
+ *       con {@code navigator.sendBeacon}, que va como {@code text/plain}: por eso el cuerpo se lee como texto.</li>
  * </ul>
  *
  * <p>Público y sin depender de {@code renaser.gestion-eventos}: una landing publicada no se puede caer porque se
@@ -46,17 +56,44 @@ public class LandingPublicaController {
             + "<body style=\"font-family:system-ui;padding:40px;text-align:center\"><h1>Esta página no existe</h1>"
             + "<p>Puede que el evento ya no esté disponible.</p></body></html>";
 
+    /** Una landing vieja o nueva puede mandar campos que este CRM no conoce: se ignoran. */
+    private static final ObjectMapper JSON = JsonMapper.builder()
+            .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
+    private static final int MAX_ETAPA = 4 * 1024;
+
     private final VarianteRepository variantes;
     private final VersionRepository versiones;
     private final AlmacenLandings almacen;
+    private final RecorridoLanding recorrido;
     /** Los archivos más pedidos, en memoria: el almacén (S3) es lento para cada imagen. Son inmutables. */
     private final Map<String, byte[]> cache = new LinkedHashMap<>(256, 0.75f, true);
     private long enCache;
 
-    public LandingPublicaController(VarianteRepository variantes, VersionRepository versiones, AlmacenLandings almacen) {
+    public LandingPublicaController(VarianteRepository variantes, VersionRepository versiones, AlmacenLandings almacen,
+                                    RecorridoLanding recorrido) {
         this.variantes = variantes;
         this.versiones = versiones;
         this.almacen = almacen;
+        this.recorrido = recorrido;
+    }
+
+    /** 204 guardada o repetida, 400 si viene mal, 404 si la landing o su versión no existen. */
+    @PostMapping(value = "/l/{codigo}/etapas", consumes = {MediaType.TEXT_PLAIN_VALUE, MediaType.APPLICATION_JSON_VALUE})
+    public ResponseEntity<Void> etapa(@PathVariable String codigo, @RequestBody String cuerpo) {
+        if (codigo == null || !CODIGO.matcher(codigo).matches()) {
+            return ResponseEntity.notFound().build();
+        }
+        if (cuerpo == null || cuerpo.length() > MAX_ETAPA) {
+            return ResponseEntity.badRequest().build();
+        }
+        try {
+            recorrido.registrar(codigo, JSON.readValue(cuerpo, RecorridoLanding.EtapaRecibida.class));
+        } catch (JacksonException e) {
+            return ResponseEntity.badRequest().build();
+        } catch (RecorridoLanding.EtapaRechazadaException e) {
+            return e.noExiste() ? ResponseEntity.notFound().build() : ResponseEntity.badRequest().build();
+        }
+        return ResponseEntity.noContent().header(HttpHeaders.CACHE_CONTROL, "no-store").build();
     }
 
     @GetMapping({"/l/{codigo}", "/l/{codigo}/"})

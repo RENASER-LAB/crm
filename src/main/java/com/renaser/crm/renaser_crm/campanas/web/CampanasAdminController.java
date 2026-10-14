@@ -10,6 +10,7 @@ import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.Preparacion;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.PublicarCampana;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.RecorridoLanding;
 import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -86,17 +87,19 @@ public class CampanasAdminController {
     private final GestionVariantes variantes;
     private final ConsultasCampanas consultas;
     private final EmbudoCampanas embudo;
+    private final RecorridoLanding recorrido;
     private final Preparacion preparacion;
     private final PublicarCampana publicar;
     private final BorradoresIA borradores;
 
     public CampanasAdminController(GestionCampanas gestion, GestionVariantes variantes, ConsultasCampanas consultas,
-                                   EmbudoCampanas embudo, Preparacion preparacion, PublicarCampana publicar,
-                                   BorradoresIA borradores) {
+                                   EmbudoCampanas embudo, RecorridoLanding recorrido, Preparacion preparacion,
+                                   PublicarCampana publicar, BorradoresIA borradores) {
         this.gestion = gestion;
         this.variantes = variantes;
         this.consultas = consultas;
         this.embudo = embudo;
+        this.recorrido = recorrido;
         this.preparacion = preparacion;
         this.publicar = publicar;
         this.borradores = borradores;
@@ -177,6 +180,12 @@ public class CampanasAdminController {
     @GetMapping("/campanas/{campanaId}/embudo")
     public EmbudoCampanas.EmbudoCampana embudo(@PathVariable UUID campanaId) {
         return embudo.de(campanaId);
+    }
+
+    /** Hasta dónde llega la gente en las landings del generador de la campaña (antes de registrarse). */
+    @GetMapping("/campanas/{campanaId}/recorrido")
+    public RecorridoLanding.RecorridoCampana recorrido(@PathVariable UUID campanaId) {
+        return recorrido.de(campanaId);
     }
 
     private static List<DiasDeCampana.DiaPedido> dias(CampanaGuardar peticion) {

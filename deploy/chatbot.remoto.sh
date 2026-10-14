@@ -169,13 +169,13 @@ PY
 }
 
 credencial_crm() {
-  # Lo que el bot puede pedirle al CRM. Con el CRM en V36 o más (specs/011) vale para todos los eventos:
+  # Lo que el bot puede pedirle al CRM. Con el CRM en V37 o más (specs/011) vale para todos los eventos:
   # `"eventos":"*"` se resuelve contra crm.evento en cada petición, y un evento recién publicado ya no
   # pide repetir `sombra`. Con un CRM anterior la lista es explícita (con "*" ese CRM no arranca) y se
   # recalcula en cada `sombra`.
   local cuenta=$1 hash eventos
   hash=$(huella "$(env_get CONVERSATION_CRM_TOKEN)")
-  if [ "$(version_crm)" -ge 36 ]; then
+  if [ "$(version_crm)" -ge 37 ]; then
     eventos='"*"'
   else
     eventos="[$(sql "select coalesce(string_agg('\"' || id || '\"', ','), '\"$cuenta\"') from crm.evento")]"
@@ -272,7 +272,7 @@ PY
   env_set RENASER_CONVERSACION_BANDEJA_HABILITADA true
   echo "   consola: operador $operador, credencial hasta el $(sql "select to_char(expires_at,'YYYY-MM-DD')
        from conversacion.credencial_servicio where token_hash='$(huella "$token")'")"
-  [ "$(version_crm)" -ge 36 ] \
+  [ "$(version_crm)" -ge 37 ] \
     || echo "   (el CRM desplegado aún no trae la consola de la spec 011: queda lista para cuando llegue)"
 }
 

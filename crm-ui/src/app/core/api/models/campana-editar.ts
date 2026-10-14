@@ -4,7 +4,7 @@
 import { CampanaGuardar } from '../models/campana-guardar';
 
 /**
- * Cuerpo de PUT /api/admin/campanas/{campanaId} desde la spec 011: lo de siempre (CampanaGuardar) más los datos nuevos de la campaña (V36) y expectedVersion. Un dato nuevo ausente no se toca.
+ * Cuerpo de PUT /api/admin/campanas/{campanaId} desde la spec 011: lo de siempre (CampanaGuardar) más los datos nuevos de la campaña (V37) y expectedVersion. Un dato nuevo ausente no se toca.
  */
 export type CampanaEditar = CampanaGuardar & {
 

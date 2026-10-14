@@ -48,7 +48,7 @@ export interface Borrador {
   comoLlegar: string;
   /** Lo que el bot contesta a «¿a qué hora?». */
   horario: string;
-  /** Quién dirige y su rol (V36). Vacío en un evento antiguo; el rol vacío = «Facilitador». */
+  /** Quién dirige y su rol (V37). Vacío en un evento antiguo; el rol vacío = «Facilitador». */
   quienDirige?: string;
   quienDirigeRol?: string;
 }

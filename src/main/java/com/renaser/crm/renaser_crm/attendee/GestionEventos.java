@@ -189,7 +189,7 @@ public class GestionEventos {
     }
 
     /**
-     * Quién dirige el evento y su rol (V36, specs/011): se escriben una vez y los heredan sus campañas.
+     * Quién dirige el evento y su rol (V37, specs/011): se escriben una vez y los heredan sus campañas.
      *
      * @param nombre en blanco lo deja sin dato
      * @param rol    en blanco vuelve al de siempre («Facilitador»)

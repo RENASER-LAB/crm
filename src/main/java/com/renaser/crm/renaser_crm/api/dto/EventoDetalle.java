@@ -12,7 +12,7 @@ public record EventoDetalle(UUID id, String slug, String nombre, String descripc
                             Plantillas plantillas, String enlaceRegistro, boolean inscripcionWhatsapp,
                             String quienDirige, String quienDirigeRol) {
 
-    /** Sin quién dirige: la forma de antes de V36 (specs/011). */
+    /** Sin quién dirige: la forma de antes de V37 (specs/011). */
     public EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado, Lugar lugar,
                          List<Dia> dias, Mensajeria mensajeria, List<Info> info, Plantillas plantillas,
                          String enlaceRegistro, boolean inscripcionWhatsapp) {

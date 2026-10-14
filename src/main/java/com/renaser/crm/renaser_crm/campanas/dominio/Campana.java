@@ -20,7 +20,7 @@ import java.util.UUID;
  * <p>Tiene código propio para su enlace de WhatsApp general, en el mismo espacio que los de las
  * variantes: {@code (c:<codigo>)} identifica una sola cosa.
  *
- * <p>Desde V36 (specs/011) dice también cuándo, dónde y cuánto: ciudad, cupos, modalidad, acceso y precio,
+ * <p>Desde V37 (specs/011) dice también cuándo, dónde y cuánto: ciudad, cupos, modalidad, acceso y precio,
  * cómo llegar, quién dirige si cambia y la hora de registro ({@link CondicionesCampana}). Su {@code version}
  * sube con cada cambio: quien guarda con una vieja recibe un 409 en vez de pisar el cambio de otra persona.
  */

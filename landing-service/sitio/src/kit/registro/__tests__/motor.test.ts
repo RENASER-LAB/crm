@@ -96,6 +96,16 @@ describe('calificación y Pixel', () => {
     expect(t.navegaciones).toEqual(['/gracias/']);
   });
 
+  it('avisa las etapas del embudo: cada paso terminado, el registro y si calificó', async () => {
+    const t = entorno();
+    const m = crearMotor(config(), t.env);
+    await completar(m);
+    expect(t.etapas).toEqual([...Array.from({ length: m.total - 1 }, (_, i) => `paso:${i + 1}`), 'registro', 'califico']);
+    const nc = entorno();
+    await completar(crearMotor(config(), nc.env), { compromiso: 'No, estoy en duda' });
+    expect(nc.etapas.slice(-2)).toEqual([`paso:${m.total - 1}`, 'registro']);
+  });
+
   it('con filtro, una respuesta que descalifica no manda Lead y va al mensaje amable', async () => {
     const t = entorno();
     const r = await completar(crearMotor(config(), t.env), { compromiso: 'No, estoy en duda' });

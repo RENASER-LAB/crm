@@ -37,14 +37,25 @@
 # El generador de landings (specs/010), en el puerto 8444 del mismo dominio. Todo con la clave del panel: crea
 # landings con IA (gasta) y ve los datos de los eventos. Sus rutas son de la raíz, por eso va en su puerto y no
 # bajo una ruta del CRM.
+#
+# Dentro de la consola («Landings», crm-ui/src/app/features/landings) el panel va en un iframe, que no puede mandar la
+# cabecera: la consola deja la clave en la cookie rn_generador al entrar (core/generador) y aquí pasa a
+# Authorization, para que basic_auth la revise como siempre. Abierto aparte, sin la cookie, pide la clave como antes.
 (landings) {
 	encode zstd gzip
-	basic_auth {
-		puerta {$PANEL_HASH}
-	}
 	# Fotos y videos de los ponentes y del público.
 	request_body {
 		max_size 120MB
 	}
-	reverse_proxy landings:8790
+	@claveEnCookie {
+		not header Authorization *
+		header Cookie *rn_generador=*
+	}
+	route {
+		request_header @claveEnCookie Authorization "Basic {http.request.cookie.rn_generador}"
+		basic_auth {
+			puerta {$PANEL_HASH}
+		}
+		reverse_proxy landings:8790
+	}
 }

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { Fecha, Hora, Slug, Url, RUTAS_RESERVADAS, ZONA } from './comunes.ts';
 import type { Marca } from './marca.ts';
+import { Embudo, MAX_NOMBRE_EVENTO, resolverEmbudo } from './embudo.ts';
 
 export const Sesion = z.object({
   id: Slug,
@@ -61,6 +62,8 @@ export const Seguimiento = z.object({
     whatsapp: z.string().regex(/^\d{8,15}$/).nullable().default(null),
     saludo: z.string().trim().max(300).nullable().default(null),
   }).nullable().default(null),
+  /** Las etapas del embudo de este evento. null = las de la marca (marca.embudo). */
+  embudo: Embudo.nullable().default(null),
 });
 
 export const Evento = z.object({
@@ -94,7 +97,21 @@ export function validarContraMarca(e: Evento, m: Marca): string[] {
   const errores: string[] = [];
   for (const id of e.ponentes) if (!m.ponentes.some(p => p.id === id)) errores.push(`El ponente "${id}" no está en marca.json`);
   if (e.seguimiento.pixel_id && m.pixels.length && !m.pixels.some(p => p.id === e.seguimiento.pixel_id)) errores.push(`El Pixel ${e.seguimiento.pixel_id} no está en marca.json`);
+  for (const x of embudoDelEvento(e, m)) if (x.evento.length > MAX_NOMBRE_EVENTO) errores.push(`La etapa «${x.nombre}» va al Pixel como ${x.evento}, que pasa de ${MAX_NOMBRE_EVENTO} caracteres: acorta su nombre o el prefijo`);
   return errores;
+}
+
+/** Es de pago y tiene al menos una entrada con link de pago (donde se puede «tocar pagar»). */
+export const tienePago = (e: Evento) => e.acceso.tipo === 'pagado' && e.planes.some(p => p.link_pago);
+
+/**
+ * Las etapas del embudo del evento, con el nombre de cada una en el Pixel. De las de la marca no van las que
+ * este evento no puede tener: los precios sin entradas y el pago sin link de pago. Las propias van todas.
+ */
+export function embudoDelEvento(e: Evento, m: Marca) {
+  const conPago = tienePago(e);
+  const deMarca = m.embudo.filter(x => (x.disparador !== 'clic:pago' || conPago) && (x.disparador !== 'seccion:planes' || e.planes.length > 0));
+  return resolverEmbudo(e.seguimiento.embudo, deMarca, e.seguimiento.prefijo_eventos);
 }
 
 /** Instante (ms) en que termina una sesión, en hora de Lima (UTC-5, sin horario de verano). */

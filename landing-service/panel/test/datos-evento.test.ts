@@ -147,6 +147,85 @@ describe('datos del evento', () => {
     await app.close();
   });
 
+  it('las etapas: las de la marca o propias, con lo que tiene la landing armada', async () => {
+    const { raiz, app, leer, datos, guardar } = await preparar();
+    // La landing armada: tres secciones y sin botón de WhatsApp.
+    await fs.mkdir(path.join(raiz, 'salida', ID, 'gracias'), { recursive: true });
+    await fs.writeFile(path.join(raiz, 'salida', ID, 'index.html'), '<section data-seccion="portada"></section><section data-seccion="para_quien"></section><section data-seccion="registro"><form data-kit="registro"></form></section>');
+    await fs.writeFile(path.join(raiz, 'salida', ID, 'gracias', 'index.html'), '<main></main>');
+    const d = await datos();
+    expect(d.datos.embudo).toBeNull();
+    expect(d.etapas).toMatchObject({ armada: true, max: 7, max_evento: 50, en_crm: false });
+    expect(d.etapas.marca[0]).toEqual({ nombre: 'Entró', disparador: 'entro' });
+    const falta = (v: string) => d.etapas.disparadores.find((x: { valor: string }) => x.valor === v)?.falta;
+    expect(falta('seccion:para_quien')).toBeNull();
+    expect(falta('seccion:ponentes')).toBe('la landing no tiene los ponentes'); // la marca la usa, la landing no la tiene
+    expect(falta('clic:whatsapp')).toMatch(/WhatsApp/);
+    expect(falta('clic:pago')).toMatch(/link de pago/);
+    expect(d.etapas.disparadores.filter((x: { valor: string }) => x.valor.startsWith('seccion:')).map((x: { valor: string }) => x.valor))
+      .toEqual(['seccion:portada', 'seccion:para_quien', 'seccion:registro', 'seccion:ponentes', 'seccion:planes']);
+
+    const propias = [{ nombre: 'Entró', disparador: 'entro' }, { nombre: 'Vio para quién es', disparador: 'seccion:para_quien' }, { nombre: 'Se registró', disparador: 'registro' }];
+    const res = await guardar({ ...d.datos, embudo: propias });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await leer('brief')).seguimiento.embudo).toEqual(propias);
+    expect((await leer('evento')).seguimiento.embudo).toEqual(propias);
+    expect((await datos()).datos.embudo).toEqual(propias);
+    // Sin el campo, quedan como estaban; con null, vuelven las de la marca.
+    const { embudo: _, ...sinEtapas } = (await datos()).datos;
+    expect((await guardar({ ...sinEtapas, acceso: { tipo: 'gratuito', cupos: 31 } })).statusCode).toBe(200);
+    expect((await leer('brief')).seguimiento.embudo).toEqual(propias);
+    expect((await guardar({ ...sinEtapas, embudo: null })).statusCode).toBe(200);
+    expect((await leer('evento')).seguimiento.embudo).toBeNull();
+    await app.close();
+  });
+
+  it('sin la landing armada no sabe qué secciones tiene y no avisa por eso', async () => {
+    const { app, datos } = await preparar();
+    const d = await datos();
+    expect(d.etapas.armada).toBe(false);
+    expect(d.etapas.disparadores.find((x: { valor: string }) => x.valor === 'seccion:ponentes').falta).toBeNull();
+    expect(d.etapas.disparadores.some((x: { valor: string }) => x.valor === 'seccion:testimonios')).toBe(true);
+    await app.close();
+  });
+
+  it('etapas que no valen no se guardan; si la landing está en el CRM, avisa que hay que volver a publicarla', async () => {
+    const { raiz, app, exportaciones, datos, guardar } = await preparar();
+    const { datos: d } = await datos();
+    const repetidas = await guardar({ ...d, embudo: [{ nombre: 'Vio precios', disparador: 'entro' }, { nombre: 'Vió precios', disparador: 'registro' }] });
+    expect(repetidas.statusCode).toBe(422);
+    expect(repetidas.json().detalles.join(' ')).toMatch(/Etapa: Hay etapas con el mismo nombre/);
+    // Etapa_Crea_Reino_Empezo_A_Llenar_El_Formulario_Completo: 55 caracteres.
+    const larga = await guardar({ ...d, embudo: [{ nombre: 'Empezó a llenar el formulario completo', disparador: 'formulario' }] });
+    expect(larga.statusCode).toBe(422);
+    expect(larga.json().detalles.join(' ')).toMatch(/pasa de 50 caracteres/);
+    expect(exportaciones).toHaveLength(0);
+
+    await fs.writeFile(path.join(raiz, 'trabajo', ID, 'panel.json'), JSON.stringify({ registro_url: 'https://ejemplo.com/registros', crm: { varianteId: 'v1', codigo: 'abcd2345' } }));
+    expect((await datos()).etapas.en_crm).toBe(true);
+    const una = [{ nombre: 'Entró', disparador: 'entro' }];
+    expect((await guardar({ ...d, embudo: una })).json().avisos).toEqual([expect.stringContaining('vuelvas a publicar')]);
+    // Otro cambio con las mismas etapas no avisa. (Las fechas, el acceso y los precios de una landing del CRM los
+    // fija la campaña desde la spec 011, así que aquí se cambia el título de la página de gracias.)
+    expect((await guardar({ ...d, embudo: una, gracias: { ...d.gracias, titulo: 'Gracias por venir' } })).json().avisos).toEqual([]);
+    await app.close();
+  });
+
+  it('la marca no deja etapas que en un evento armado pasarían de 50 caracteres en el Pixel', async () => {
+    const { app } = await preparar(); // Crea_Reino, con las etapas de la marca
+    const r = (await app.inject('/api/marca')).json();
+    expect(r.etapas).toMatchObject({ max: 7, por_defecto: [{ nombre: 'Entró', disparador: 'entro' }, expect.anything(), expect.anything(), expect.anything(), expect.anything(), expect.anything()] });
+    expect(r.etapas.disparadores.map((x: { valor: string }) => x.valor)).toContain('seccion:testimonios');
+    const largas = { ...r.marca, embudo: [{ nombre: 'Empezó a llenar el formulario completo', disparador: 'formulario' }] };
+    const res = await app.inject({ method: 'PUT', url: '/api/marca', payload: { marca: largas } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().detalles).toEqual([expect.stringContaining(`En ${ID}, «Empezó a llenar el formulario completo» va al Pixel como`)]);
+    const bien = await app.inject({ method: 'PUT', url: '/api/marca', payload: { marca: { ...largas, embudo: [{ nombre: 'Empezó', disparador: 'formulario' }] } } });
+    expect(bien.statusCode, bien.body).toBe(200);
+    expect(bien.json().marca.embudo).toEqual([{ nombre: 'Empezó', disparador: 'formulario' }]);
+    await app.close();
+  });
+
   it('no deja guardar mientras el evento está ocupado', async () => {
     const { app, cola, exportaciones, datos, guardar } = await preparar();
     const { datos: d } = await datos();

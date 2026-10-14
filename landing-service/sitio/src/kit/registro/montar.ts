@@ -8,6 +8,7 @@ type Fbq = (...args: unknown[]) => void;
 interface RnGlobal {
   evento?: (nombre: string, datos?: Record<string, unknown>, eventID?: string) => void;
   personalizado?: (nombre: string, datos?: Record<string, unknown>) => void;
+  etapa?: (disparador: string) => void;
   utm?: () => Record<string, string>;
   fbp?: () => string | null;
   fbc?: () => string | null;
@@ -67,6 +68,7 @@ export function entornoNavegador(cfg: ConfigMotor): Entorno {
         if (w.rn?.personalizado) w.rn.personalizado(nombre, datos);
         else w.fbq?.('trackCustom', `${cfg.prefijo}_${nombre}`, datos);
       },
+      etapa(disparador) { win().rn?.etapa?.(disparador); },
     },
     navegar: u => location.assign(u),
   };

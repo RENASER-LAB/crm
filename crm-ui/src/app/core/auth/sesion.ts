@@ -2,6 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { cookieGenerador } from '../generador/generador';
 
 /** El usuario del `basic_auth` de Caddy (deploy/Caddyfile). Solo se pide la clave. */
 export const USUARIO_PANEL = 'puerta';
@@ -56,6 +57,11 @@ export class Sesion {
 
   readonly activa = computed(() => this.cabeceraActual() !== null);
 
+  constructor() {
+    // Una sesión que viene de antes (otra pestaña, «Recordar») también abre el generador de landings.
+    if (this.cabeceraActual()) cookieGenerador(this.cabeceraActual());
+  }
+
   cabecera(): string | null {
     return this.cabeceraActual();
   }
@@ -77,6 +83,7 @@ export class Sesion {
     escribir(() => sessionStorage, cabecera);
     escribir(() => localStorage, recordar ? cabecera : null);
     this.cabeceraActual.set(cabecera);
+    cookieGenerador(cabecera);
     return true;
   }
 
@@ -96,5 +103,6 @@ export class Sesion {
     escribir(() => sessionStorage, null);
     escribir(() => localStorage, null);
     this.cabeceraActual.set(null);
+    cookieGenerador(null);
   }
 }

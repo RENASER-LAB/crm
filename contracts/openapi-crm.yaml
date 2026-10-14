@@ -29,6 +29,20 @@ paths:
       summary: Archivos de una versión de sitio (pública; con ?rn_vista=1 la landing no registra ni mide)
       description: Las versiones no aprobadas también se sirven (vista previa) con X-Robots-Tag noindex. Inmutables.
       responses: { '200': { description: El archivo con su Content-Type }, '301': { description: A la misma ruta con / final }, '404': { description: No existe } }
+  /l/{codigo}/etapas:
+    parameters: [{ name: codigo, in: path, required: true, schema: { type: string, pattern: '^[0-9a-hjkmnp-tv-z]{8}$' } }]
+    post:
+      summary: Una etapa del recorrido en la landing (pública, la manda el kit con sendBeacon)
+      description: >-
+        Hasta dónde llegó una visita (entró, vio los precios, empezó el formulario…). Sin datos de la persona: la
+        visita es un id al azar de la pestaña. Una vez por visita y etapa (repetida = 204 sin cambios) y hasta 7 etapas
+        por visita. Acepta text/plain (sendBeacon) o application/json; ignora campos desconocidos.
+      requestBody:
+        required: true
+        content:
+          text/plain: { schema: { $ref: '#/components/schemas/EtapaRecibida' } }
+          application/json: { schema: { $ref: '#/components/schemas/EtapaRecibida' } }
+      responses: { '204': { description: Guardada o repetida }, '400': { description: No válida }, '404': { description: La landing o su versión no existen } }
   /webhooks/hotmart:
     post:
       summary: Avisos de compra de Hotmart (webhook 2.0.0, specs/009-pagos-hotmart)
@@ -203,7 +217,7 @@ paths:
       summary: Editar nombre, días (o solo diaEventoId), saludo de WhatsApp y, desde la spec 011, los datos de la campaña
       description: >-
         CAMBIO (specs/011-consola-unica-facil). Además de lo de siempre (CampanaGuardar), guarda los datos nuevos de
-        la campaña (V36: ciudad, cupos, modalidad, acceso, precio, moneda, enlacePago, comoLlegar, quienDirige,
+        la campaña (V37: ciudad, cupos, modalidad, acceso, precio, moneda, enlacePago, comoLlegar, quienDirige,
         horaRegistro) con control de concurrencia: expectedVersion debe ser la version que se leyó; si otra persona
         guardó antes, 409 version_obsoleta y no se cambia nada. La respuesta trae la version nueva.
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaEditar' } } } }
@@ -422,6 +436,38 @@ paths:
       responses:
         '202': { description: Borrador EN_COLA, content: { application/json: { schema: { $ref: '#/components/schemas/Borrador' } } } }
         '409': { description: 'en_curso · sin_reintentos (ProblemDetail, detail en español)' }
+  /api/admin/campanas/{campanaId}/recorrido:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: Recorrido en las landings del generador (antes de registrarse), por campaña, variante y versión
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  visitas: { type: integer }
+                  etapas: { type: array, items: { $ref: '#/components/schemas/EtapaContada' } }
+                  porVariante:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        varianteId: { type: string, format: uuid }
+                        nombre: { type: string }
+                        versionAprobada: { type: integer, nullable: true }
+                        visitas: { type: integer }
+                        etapas: { type: array, items: { $ref: '#/components/schemas/EtapaContada' } }
+                        porVersion:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              version: { type: integer }
+                              visitas: { type: integer }
+                              etapas: { type: array, items: { $ref: '#/components/schemas/EtapaContada' } }
   # Integración del chatbot independiente v1 (contrato previsto).
   /api/integraciones/conversacion/v1/observaciones:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1observaciones'
@@ -1352,6 +1398,25 @@ components:
       description: UUIDv7 generado en el navegador; un reintento reusa la misma clave y el mismo cuerpo (specs/011)
       schema: { type: string, format: uuid }
   schemas:
+    EtapaRecibida:
+      type: object
+      required: [v, visita, evento, nombre, orden, disparador]
+      properties:
+        v: { type: integer, minimum: 1, description: Versión del sitio que la mandó }
+        visita: { type: string, format: uuid, description: 'Id al azar de la pestaña (sessionStorage), sin datos de la persona' }
+        evento: { type: string, pattern: '^Etapa_[A-Za-z0-9_]{1,44}$', description: Nombre del evento en el Pixel }
+        nombre: { type: string, maxLength: 40 }
+        orden: { type: integer, minimum: 1, maximum: 7 }
+        disparador: { type: string, description: 'entro | seccion:<id> | bajo:<n> | clic:<registro|whatsapp|pago> | formulario | paso:<n> | registro | califico' }
+        utm: { type: object, properties: { source: { type: string }, medium: { type: string }, campaign: { type: string }, content: { type: string } } }
+    EtapaContada:
+      type: object
+      properties:
+        evento: { type: string }
+        nombre: { type: string }
+        orden: { type: integer }
+        disparador: { type: string }
+        personas: { type: integer, description: Visitas distintas que llegaron a esta etapa }
     Estado: { type: string, enum: [REGISTRADO, CONFIRMADO, ASISTIO, RESPONDIO, CANCELADO, NO_SHOW, BAJA] }
     Indicador:
       type: object
@@ -1546,8 +1611,8 @@ components:
         info: { type: array, items: { type: object, properties: { tipo: { type: string, enum: [UBICACION, HORARIO] }, texto: { type: string } } } }
         dias: { type: array, nullable: true, description: Solo al crear, items: { $ref: '#/components/schemas/DiaGuardar' } }
         inscripcionWhatsapp: { type: boolean, nullable: true }
-        quienDirige: { type: string, nullable: true, minLength: 2, maxLength: 120, description: 'V36 (specs/011). Ausente: como estaba' }
-        quienDirigeRol: { type: string, nullable: true, maxLength: 80, description: 'V36. Ausente: como estaba; null = «Facilitador»' }
+        quienDirige: { type: string, nullable: true, minLength: 2, maxLength: 120, description: 'V37 (specs/011). Ausente: como estaba' }
+        quienDirigeRol: { type: string, nullable: true, maxLength: 80, description: 'V37. Ausente: como estaba; null = «Facilitador»' }
         plantillas:
           type: object
           nullable: true
@@ -1619,8 +1684,8 @@ components:
         plantillas: { type: object, properties: { confirmacion: { type: string }, recordatorio: { type: string }, ubicacion: { type: string }, qr: { type: string }, encuesta: { type: string } } }
         enlaceRegistro: { type: string }
         inscripcionWhatsapp: { type: boolean }
-        quienDirige: { type: string, nullable: true, description: 'V36 (specs/011). Null en los eventos antiguos: se pide al crear una campaña nueva' }
-        quienDirigeRol: { type: string, nullable: true, description: 'V36. Null = se muestra «Facilitador»' }
+        quienDirige: { type: string, nullable: true, description: 'V37 (specs/011). Null en los eventos antiguos: se pide al crear una campaña nueva' }
+        quienDirigeRol: { type: string, nullable: true, description: 'V37. Null = se muestra «Facilitador»' }
     Campana:
       type: object
       properties:
@@ -1636,8 +1701,8 @@ components:
         saludoWa: { type: string, nullable: true }
         variantes: { type: array, items: { $ref: '#/components/schemas/VarianteResumen' } }
         dias: { type: array, description: 'Las fechas de la campaña (V18), por fecha y hora; diaEventoId es la primera', items: { $ref: '#/components/schemas/DiaCampana' } }
-        # Desde V36 (specs/011-consola-unica-facil).
-        version: { type: integer, format: int64, description: 'Concurrencia optimista: se manda como expectedVersion al guardar (V36)' }
+        # Desde V37 (specs/011-consola-unica-facil).
+        version: { type: integer, format: int64, description: 'Concurrencia optimista: se manda como expectedVersion al guardar (V37)' }
         ciudad: { type: string, nullable: true }
         cupos: { type: integer, nullable: true, description: 'null = sin límite' }
         modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL, MIXTA] }
@@ -2939,7 +3004,7 @@ components:
     CampanaEditar:
       description: >-
         Cuerpo de PUT /api/admin/campanas/{campanaId} desde la spec 011: lo de siempre (CampanaGuardar) más los datos
-        nuevos de la campaña (V36) y expectedVersion. Un dato nuevo ausente no se toca.
+        nuevos de la campaña (V37) y expectedVersion. Un dato nuevo ausente no se toca.
       allOf:
         - $ref: '#/components/schemas/CampanaGuardar'
         - type: object

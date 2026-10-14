@@ -82,7 +82,7 @@ public class EventosAdminController {
         return consultas.detalle(id);
     }
 
-    /** Quién dirige y su rol (V36): solo si vienen; ausentes, como estaban. */
+    /** Quién dirige y su rol (V37): solo si vienen; ausentes, como estaban. */
     private void quienDirige(UUID id, EventoGuardar peticion) {
         if (peticion.quienDirige() != null || peticion.quienDirigeRol() != null) {
             EventoDetalle actual = consultas.detalle(id);

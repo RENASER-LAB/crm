@@ -80,6 +80,10 @@ bajar  → GET  /variantes/{id}/html-final    (la versión aprobada, montada con
 - **Atribución.** `GET /campanas/{id}/embudo` cuenta registros → pidió la entrada → confirmados →
   asistieron, por campaña y por variante, más las entradas por el bot. Una persona atribuida a
   dos variantes cuenta en las dos y una sola vez en el total.
+- **Recorrido en la landing.** Antes de registrarse: las landings del generador servidas en `/l/` mandan cada
+  etapa del embudo del kit (entró, vio los precios, empezó el formulario…) a `POST /l/{código}/etapas`, con un id
+  de visita al azar y las UTM, sin datos de la persona (`RecorridoLanding`, tabla `campana_etapa`, V36).
+  `GET /campanas/{id}/recorrido` las cuenta por campaña, variante y versión.
 
 ## Añadir un detector
 

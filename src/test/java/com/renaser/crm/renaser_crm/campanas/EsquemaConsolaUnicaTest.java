@@ -16,7 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 
 /**
- * V36 (specs/011, data-model.md) aplicada por Flyway sobre la base de las pruebas: valores por defecto y
+ * V37 (specs/011, data-model.md) aplicada por Flyway sobre la base de las pruebas: valores por defecto y
  * reglas que garantiza la propia base aunque falle el código.
  */
 class EsquemaConsolaUnicaTest extends PruebaDeIntegracion {

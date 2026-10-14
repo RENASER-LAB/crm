@@ -2,7 +2,7 @@
 
 **Spec**: [spec.md](spec.md) · **Research**: [research.md](research.md)
 
-Una sola migración del CRM, **`V36__consola_unica.sql`**, solo aditiva (columnas nuevas con valor por defecto o
+Una sola migración del CRM, **`V37__consola_unica.sql`**, solo aditiva (columnas nuevas con valor por defecto o
 nulas, tablas nuevas). El servicio de conversación **no cambia su esquema** (R2–R4). El CRM **no guarda copia** de
 conversaciones, mensajes, tomas ni seguimientos (principio V): se leen del bot por el proxy.
 
