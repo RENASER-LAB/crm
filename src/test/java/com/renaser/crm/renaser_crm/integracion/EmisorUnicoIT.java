@@ -46,12 +46,13 @@ class EmisorUnicoIT extends PruebaDeIntegracion {
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
             .importPackages(RAIZ);
 
-    /** Quién pide envíos al puerto único: el inventario de emisores del CRM. */
+    /**
+     * Quién pide envíos al puerto único: el inventario de emisores del CRM. El bot de Spring
+     * ({@code PuenteAgente}, {@code MenuDelBot}, {@code RecordatorioInscripcion}) se quitó: las
+     * respuestas automáticas las manda el bot de {@code conversation-service}.
+     */
     static final Set<String> EMISORES = Set.of(
-            RAIZ + ".agentclient.application.PuenteAgente",     // respuestas del agente IA y fallback
-            RAIZ + ".agentclient.application.MenuDelBot",       // menú, botones y recorridos del bot
             RAIZ + ".api.RespuestaConsola",                     // respuesta manual desde /conversaciones
-            RAIZ + ".intake.RecordatorioInscripcion",           // recordatorio de inscripción a medias
             RAIZ + ".scheduling.application.EnvioEjecutor");    // agenda: confirmación, recordatorios, QR, encuesta
 
     @Autowired ApplicationContext contexto;

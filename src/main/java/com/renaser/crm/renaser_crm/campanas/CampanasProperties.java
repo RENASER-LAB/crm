@@ -222,8 +222,8 @@ public record CampanasProperties(
                 ? "Hola, ya me registré, quiero mi entrada" : whatsapp.saludo().strip();
         whatsapp = new Whatsapp(numero, saludo);
         flyers = flyers == null ? new Flyers(null, null, null, null, null) : flyers;
-        // El mismo texto que acepta quien se inscribe en la landing y en el chat
-        // (InscripcionPorWhatsApp.CONSENTIMIENTO_*).
+        // El mismo texto que acepta quien se inscribe en la landing y el que el feed publica al bot
+        // de conversación (intake.ConsentimientoWhatsApp).
         consentimiento = consentimiento == null
                 ? new Consentimiento("2026-09-v1",
                         "Autorizo a RENASER a enviarme por WhatsApp y correo mi entrada, los recordatorios y "

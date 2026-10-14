@@ -11,7 +11,6 @@ la hora 0», más los tres puertos que P1 detectó que faltaban.
 | `VaultEventConfigSource` | `EventConfigSource` (P2) | Lee `vault/eventos/<slug>.md` según `contracts/vault-schema.md` |
 | `RegistroMessagingContext` | `MessagingContextSource` (propuesto) | Registro en memoria; el harness y los tests lo alimentan |
 | `TicketAssetStub` | `TicketAssetSource` (propuesto) | PNG mínimo **sin QR dentro**: P1 no firma tickets y no debe aparentarlo |
-| `LogAgentActionSink` | `AgentActionSink` (propuesto) | Registra la propuesta y **no la ejecuta** |
 
 ## Dos salvaguardas para que no lleguen a producción
 

@@ -39,8 +39,8 @@ La ruta del bot por campaña se comparte con P1: `campanas` resuelve de dónde v
 
 | Puerto | Lo consume | Qué hace |
 |---|---|---|
-| `AtribucionSink` | `intake` (landing: `origen.campana`) y la inscripción por chat | Vincula un registro con campaña, variante, versión y UTM. Un código desconocido no hace nada y nunca lanza: un registro no se pierde por la atribución |
-| `OrigenDelContacto` | `agentclient` (`EntradaPorCampana`, `MenuDelBot`) | De dónde viene quien escribe: `(c:código)` del mensaje → atribución → registro en un evento próximo → interesado → recorrido de 24 h. Corta en la primera que encuentra |
+| `AtribucionSink` | `intake` (landing: `origen.campana`, e inscripción por el bot de conversación) | Vincula un registro con campaña, variante, versión y UTM. Un código desconocido no hace nada y nunca lanza: un registro no se pierde por la atribución |
+| `OrigenDelContacto` | `conversationclient` (`AtribucionesConversacion`) | De dónde viene quien escribe: `(c:código)` del mensaje → atribución → registro en un evento próximo → interesado → recorrido de 24 h. Corta en la primera que encuentra |
 
 Sin el módulo, `PuertosCampanasConfig` registra `AtribucionSink.NINGUNA` y
 `OrigenDelContacto.NINGUNO`: quien consume no se entera.

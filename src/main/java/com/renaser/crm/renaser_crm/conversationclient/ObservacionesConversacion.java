@@ -32,7 +32,7 @@ import tools.jackson.databind.node.ObjectNode;
  *   <li>Una observación más antigua que el valor vigente no lo cambia (RECHAZADO).</li>
  *   <li>Un dato ambiguo, de un tercero o sin respaldo en la evidencia no se aplica.</li>
  * </ul>
- * Lo aplicado llega a la ficha como con la captación del bot de Spring ({@code CaptacionRedes}):
+ * Lo aplicado llega a la ficha por {@code CaptacionRedesSink} ({@code contactos.CaptacionEnContactos}):
  * la red (Facebook, Instagram o TikTok) deja un interesado REDES con su etiqueta, el nombre va a ese
  * interesado y la ciudad queda como etiqueta. Al asistente no se le toca la ficha.
  */

@@ -19,8 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>Sustituye al {@code RegistroMessagingContext} en memoria de {@code devsupport}, que se apaga
  * solo por su {@code @ConditionalOnMissingBean}. <b>Sin esta clase la aplicación no arranca fuera
- * de {@code dev}/{@code demo}/{@code test}</b>: {@code PuenteAgente} exige el bean, y el
- * stand-in sólo se carga bajo esos perfiles.
+ * de {@code dev}/{@code demo}/{@code test}</b>: la agenda y el despacho de entrantes exigen el
+ * bean, y el stand-in sólo se carga bajo esos perfiles.
  *
  * <p><b>Consecuencia que conviene saber:</b> con esto la agenda deja de registrar
  * {@code schedule.sin_contexto} y empieza a programar envíos de verdad en {@code envio_programado}.

@@ -97,9 +97,9 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         assertThat(hechos.path("evento_id").asString()).isEqualTo(EVENTO.toString());
         assertThat(hechos.path("inscripcion_whatsapp").isBoolean()).isTrue();
         assertThat(hechos.path("consentimiento").path("texto").asString())
-                .isEqualTo(com.renaser.crm.renaser_crm.intake.InscripcionPorWhatsApp.CONSENTIMIENTO_TEXTO);
+                .isEqualTo(com.renaser.crm.renaser_crm.intake.ConsentimientoWhatsApp.TEXTO);
         assertThat(hechos.path("consentimiento").path("version").asString())
-                .isEqualTo(com.renaser.crm.renaser_crm.intake.InscripcionPorWhatsApp.CONSENTIMIENTO_VERSION);
+                .isEqualTo(com.renaser.crm.renaser_crm.intake.ConsentimientoWhatsApp.VERSION);
         assertThat(hechos.path("dias").get(0).path("fecha").asString()).isEqualTo(dia.getFecha().toString());
         assertThat(Instant.parse(hechos.path("dias").get(0).path("inicio_utc").asString())).isEqualTo(dia.inicioEn(zona));
         assertThat(c.path("external_entity").asString()).isEqualTo("campana:" + campana);

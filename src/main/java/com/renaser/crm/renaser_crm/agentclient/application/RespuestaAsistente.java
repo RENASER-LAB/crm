@@ -7,9 +7,8 @@ import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo;
 import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo.BotonSugerido;
 
 /**
- * ¿Cumple el contrato lo que devolvió el asistente del equipo? Mismo papel que
- * {@link RespuestaAgente} para {@code /agent/invoke}: el agente ya recorta a los límites, pero
- * Spring no se fía: lo que no cumple se trata como «la IA no está disponible».
+ * ¿Cumple el contrato lo que devolvió el asistente del equipo? El agente ya recorta a los límites,
+ * pero Spring no se fía: lo que no cumple se trata como «la IA no está disponible».
  *
  * <p>Largos contados como los cuenta una persona (y {@code ReglasDelBot}): un emoji es uno.
  */

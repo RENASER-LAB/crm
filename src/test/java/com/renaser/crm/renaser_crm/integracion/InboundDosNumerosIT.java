@@ -98,7 +98,7 @@ class InboundDosNumerosIT extends PruebaDeIntegracion {
 
         procesador.procesarPendientes();
 
-        // PUNTO DE CORTE Nº4/Nº5: sin asistente_id, PuenteAgente omite el mensaje y el bot calla.
+        // PUNTO DE CORTE Nº4/Nº5: sin asistente_id el mensaje no se vincula a la persona.
         assertThat(asistenteDeLaConversacion(A_E164))
                 .as("A: la conversacion quedo vinculada a su asistente")
                 .contains(idA);

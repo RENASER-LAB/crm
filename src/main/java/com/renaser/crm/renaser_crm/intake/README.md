@@ -11,9 +11,9 @@
   pedidos). Cada rechazo queda auditado.
 - Publica `AsistenteRegistrado`.
 - `SembradorDev` (perfil `dev`): evento demo desde el vault + 3 asistentes, idempotente.
-- `InscripcionPorWhatsApp`: la inscripción conversando (V10). Anota a la persona como interesada
-  (`InteresadosSink`): TIBIO al empezar, CALIENTE al dar su nombre.
-- `RecordatorioInscripcion`: un «¿seguimos?» a quien se quedó a medias, una sola vez
-  (`inscripcion_chat.recordado_en`, V12), tras `renaser.inscripcion-chat.recordatorio-tras` (2 h)
-  sin escribir y solo si a su ventana de 24 h le queda `recordatorio-margen` (1 h). Sale por
-  `whatsapp.MensajeriaSaliente` con origen `INSCRIPCION`: el gate aplica baja, tope y ventana.
+- `ConsentimientoWhatsApp`: el texto y la versión del consentimiento que el feed publica al bot de
+  conversación (`conversationclient.PublicacionesConversacion`).
+- La inscripción por WhatsApp la conversa el bot de `conversation-service` y llega por
+  `conversationclient.OperacionesConversacion` a `IntakeService`. La inscripción por chat del bot
+  de Spring (`InscripcionPorWhatsApp`, `RecordatorioInscripcion`, tabla `inscripcion_chat`) se quitó:
+  ver `docs/limpieza-bot-antiguo.md`. La tabla queda con su historia; `KpisLector` la sigue leyendo.

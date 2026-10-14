@@ -1,50 +1,24 @@
 # agentclient/ — P1
 
-El puente entre un mensaje entrante y LangGraph. **El modelo propone; Spring decide.**
+El cliente del Agent Service (`agent-service/`, LangGraph) para las ayudas de IA que el CRM pide hoy:
 
-```
-MensajeEntranteRecibido
-  -> inscripción por chat (P2, determinista)
-  -> MenuDelBot: menú, botones bot:…, respuestas configuradas (determinista)
-  -> contexto precargado (MessagingContextSource)   <- el agente NO consulta la base
-  -> POST /agent/invoke, presupuesto TOTAL 5 s
-  -> si falla o handoff -> fallback fijo
-  -> PolicyGate -> WhatsAppGateway
-```
+| Quién llama | Ruta del agente | Para qué |
+|---|---|---|
+| `api.AsistenteIaService` («Resumen con IA» en `/conversaciones`) | `POST /agent/conversacion/resumen` | Resumen, intención, siguiente paso y borrador para el equipo. No envía nada |
+| `scheduling.MensajesLibres` (agenda) | `POST /agent/redactar-mensaje` | Recordatorio o encuesta como texto libre con la ventana de 24 h abierta; sin respuesta, sale el texto de respaldo |
 
-## Tres cosas que este módulo NO hace
+Los flyers y la revisión de landings tienen sus propios clientes en `campanas/`.
 
-1. **No ejecuta las `acciones[]`** que propone el modelo: las entrega a `AgentActionSink` para
-   que P2 valide contra el estado actual, ejecute y audite.
-2. **No manda WhatsApp por su cuenta**: pasa por `MensajeriaSaliente`, y por tanto por el gate.
-   El fallback también.
-3. **No pasa botones ni Flows por el modelo**: `CONFIRMO`/`NO_PODRE` y los Flows ya tienen su
-   camino determinista; los botones del menú (`bot:…`) los atiende `MenuDelBot`. Pasarlos también
-   por el modelo produciría una segunda respuesta redundante.
+**Este módulo ya no contesta WhatsApp.** El bot de Spring (menú, captación de redes, inscripción por
+chat, `POST /agent/invoke`, rescate con IA) se quitó: las conversaciones las atiende el bot de
+`conversation-service/` y el CRM se integra con él por `conversationclient/`. Ver
+`docs/limpieza-bot-antiguo.md`.
 
-## El menú del bot (`MenuDelBot`)
+## El agente apagado no tumba nada
 
-Antes que el agente, y siempre como **respuesta** (origen `MENU`, ventana de 24 h, nunca plantilla):
+`HttpAgentClient` traduce timeout, conexión rechazada, 4xx/5xx, JSON inválido y respuestas que no
+cumplen el contrato (`RespuestaAsistente`) a `Optional.empty()`. Nunca lanza: la consola responde
+«la IA no está disponible» y la agenda usa su texto de respaldo.
 
-| Llega | Responde |
-|---|---|
-| botón `bot:<ACCION>[:<uuid>]` | esa acción (id ilegible → el menú) |
-| «hola», «buenas», «menú», «ayuda»… | el menú (≤3 opciones = botones, más = lista) |
-| texto con un disparador configurado | esa respuesta; primero las del evento de la persona, luego las generales |
-| número desconocido, nada de lo anterior | el menú, salvo que ya se lo mandamos hace < 10 min |
-| lo demás | nada: sigue el agente |
-
-La configuración la da `RespuestasBotSource` (P2). Si no hay bean, el menú por defecto
-(📅 Próximos eventos · 📍 Ubicación · 🙋 Hablar con alguien) y ninguna respuesta configurada.
-«🙋 Hablar con alguien» manda exactamente el texto de respaldo, que la consola marca como
-«Pasado al equipo».
-
-## El agente apagado no tumba el canal
-
-`HttpAgentClient` traduce timeout, conexión rechazada, 5xx, JSON inválido y respuestas que no
-cumplen el contrato a `Optional.empty()` — que significa «usa el fallback». Nunca lanza.
-
-El presupuesto de 5 s es **total**: 1 s de conexión + 4 s de lectura, para que la suma no pueda
-pasarse.
-
-`renaser.agente.modo=fake` devuelve `FUERA_DE_ALCANCE` + handoff, como fija `docs/P4-*`.
+`renaser.agente.modo=fake` (`FakeAgentClient`) devuelve textos fijos que dicen que son de prueba, y
+vacío para los recordatorios libres.

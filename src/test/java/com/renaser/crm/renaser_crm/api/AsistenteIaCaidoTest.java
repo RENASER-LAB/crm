@@ -11,10 +11,8 @@ import com.renaser.crm.renaser_crm.api.dto.ConversacionDetalle;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
 import com.renaser.crm.renaser_crm.attendee.EventoRepository;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
-import com.renaser.crm.renaser_crm.shared.ports.AgentRequest;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,7 +38,7 @@ class AsistenteIaCaidoTest {
                 "+51******001", "Rosa", null, null, null, true, null,
                 List.of(new ConversacionDetalle.Mensaje(UUID.randomUUID(), "ENTRANTE", "TEXTO", "hola", null, null,
                         null, null, null, null, null, null, null, Instant.parse("2026-09-20T15:00:00Z")))));
-        AgentClient caido = (AgentRequest r) -> Optional.empty();
+        AgentClient caido = new AgentClient() { };
         AsistenteIaService ia = new AsistenteIaService(conversaciones, mock(EventoRepository.class),
                 mock(DiaEventoRepository.class), caido);
         mvc = MockMvcBuilders.standaloneSetup(new ResumenIaController(ia), new BotRedaccionController(ia))

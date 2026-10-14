@@ -173,8 +173,8 @@ public class PublicacionesConversacion {
         // El mismo consentimiento versionado que presenta la inscripción por WhatsApp: el bot nuevo lo
         // muestra literal y el CRM lo vuelve a exigir al inscribir.
         hechos.putObject("consentimiento")
-                .put("texto", com.renaser.crm.renaser_crm.intake.InscripcionPorWhatsApp.CONSENTIMIENTO_TEXTO)
-                .put("version", com.renaser.crm.renaser_crm.intake.InscripcionPorWhatsApp.CONSENTIMIENTO_VERSION);
+                .put("texto", com.renaser.crm.renaser_crm.intake.ConsentimientoWhatsApp.TEXTO)
+                .put("version", com.renaser.crm.renaser_crm.intake.ConsentimientoWhatsApp.VERSION);
         lugar(hechos.putObject("lugar"), lugar);
         ArrayNode lista = hechos.putArray("dias");
         for (DiaEvento d : proximos) {

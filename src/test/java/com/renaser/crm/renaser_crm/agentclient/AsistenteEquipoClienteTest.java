@@ -23,14 +23,11 @@ import com.renaser.crm.renaser_crm.agentclient.application.RespuestaAsistente;
 import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
 import com.renaser.crm.renaser_crm.agentclient.fake.FakeAgentClient;
 import com.renaser.crm.renaser_crm.agentclient.infrastructure.http.HttpAgentClient;
-import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
-import com.renaser.crm.renaser_crm.shared.ports.AgentRequest;
 import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo;
 import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo.BotonSugerido;
 import com.renaser.crm.renaser_crm.shared.ports.AsistenteEquipo.MensajeHilo;
 
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 /**
  * Las ayudas de la consola (resumir, redactar) siguen la regla del cliente: <b>nunca lanza</b>, y
@@ -39,7 +36,7 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 class AsistenteEquipoClienteTest {
 
     private static final AgenteProperties PROPIEDADES = new AgenteProperties(
-            "http", "http://localhost:8000/", 5000, "Recibimos tu consulta.");
+            "http", "http://localhost:8000/", 5000);
 
     private static final AsistenteEquipo.PeticionResumen RESUMEN = new AsistenteEquipo.PeticionResumen(
             List.of(new MensajeHilo("ENTRANTE", "¿cuánto cuesta?", "2026-09-20T15:00:00Z")),
@@ -57,7 +54,7 @@ class AsistenteEquipoClienteTest {
         RestClient.Builder builder = RestClient.builder();
         servidor = MockRestServiceServer.bindTo(builder).build();
         RestClient rest = builder.build();
-        cliente = new HttpAgentClient(rest, rest, PROPIEDADES, new CanalMetricas(new SimpleMeterRegistry()));
+        cliente = new HttpAgentClient(rest, rest, PROPIEDADES);
     }
 
     @Test
@@ -156,7 +153,7 @@ class AsistenteEquipoClienteTest {
     @Test
     @DisplayName("una implementacion que no conoce las ayudas de consola devuelve vacio")
     void implementacionAnteriorDevuelveVacio() {
-        AgentClient viejo = (AgentRequest request) -> java.util.Optional.empty();
+        AgentClient viejo = new AgentClient() { };
         assertThat(viejo.resumirConversacion(RESUMEN)).isEmpty();
         assertThat(viejo.redactarRespuestaBot(REDACCION)).isEmpty();
     }

@@ -22,14 +22,14 @@ import tools.jackson.databind.node.ObjectNode;
  * Atribución de campaña en el recorrido nuevo (PAR-06): la persona escribió al bot independiente
  * con el enlace {@code (c:…)} de una campaña o variante.
  *
- * <p>Hace lo mismo que {@code EntradaPorCampana} del bot heredado, sin contestar (contesta el
- * servicio de conversación): anota a la persona como interesada <i>tibia</i> con su campaña y
+ * <p>Hace lo que hacía la entrada por campaña del bot de Spring (ya quitado), sin contestar (contesta
+ * el servicio de conversación): anota a la persona como interesada <i>tibia</i> con su campaña y
  * variante, y el paso {@code CAMPANA_ENTRADA} del recorrido. La inscripción posterior por el
  * servicio recupera esa campaña ({@link #codigoPara}) y el intake la atribuye con canal WhatsApp,
  * como la inscripción por chat de siempre.
  *
  * <p>El código se resuelve con {@link OrigenDelContacto}, así que respeta su interruptor
- * ({@code renaser.campanas.bot}): apagado, ningún código se reconoce, igual que en el bot heredado.
+ * ({@code renaser.campanas.bot}): apagado, ningún código se reconoce.
  * Un código desconocido no es un error: queda RECHAZADO y el servicio no reintenta.
  *
  * <p>Deduplicación por {@code event_id} y resultado en la misma transacción, como las observaciones.
@@ -133,8 +133,7 @@ public class AtribucionesConversacion {
 
     /**
      * Código de la campaña (o variante) por la que llegó esta persona a este evento, para que el
-     * intake atribuya la inscripción. Mismo criterio que {@code InscripcionPorWhatsApp}: solo cuenta
-     * un origen con campaña del mismo evento. Vacío si no hay o no se pudo leer: un registro no se
+     * intake atribuya la inscripción. Solo cuenta un origen con campaña del mismo evento. Vacío si no hay o no se pudo leer: un registro no se
      * pierde por un problema de atribución.
      */
     public Optional<String> codigoPara(String telefono, UUID eventoId) {
