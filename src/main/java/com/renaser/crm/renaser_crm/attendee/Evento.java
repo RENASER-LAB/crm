@@ -98,6 +98,22 @@ public class Evento extends EntidadBase {
     @Column(name = "plantilla_encuesta")
     private String plantillaEncuesta;
 
+    /**
+     * Quién dirige el evento y su rol (V36, specs/011): se escriben una vez aquí y los heredan sus campañas,
+     * su flyer y sus landings. Un evento de antes no los tiene: se muestra igual.
+     */
+    @Column(name = "quien_dirige")
+    private String quienDirige;
+
+    @Column(name = "quien_dirige_rol")
+    private String quienDirigeRol;
+
+    public static final int QUIEN_DIRIGE_MIN = 2;
+    public static final int QUIEN_DIRIGE_MAX = 120;
+    public static final int ROL_MAX = 80;
+    /** El rol que se muestra cuando no se dijo otro. */
+    public static final String ROL_POR_DEFECTO = "Facilitador";
+
     protected Evento() {
     }
 
@@ -153,6 +169,37 @@ public class Evento extends EntidadBase {
         this.topeMensajesDia = topeMensajesDia;
         this.cierreRegistroMin = cierreRegistroMin;
         this.configEnCrm = true;
+    }
+
+    /**
+     * @param nombre {@code null} o en blanco lo deja sin dato; si viene, de 2 a 120 caracteres
+     * @param rol    {@code null} o en blanco = «Facilitador»; hasta 80 caracteres
+     */
+    public void definirQuienDirige(String nombre, String rol) {
+        String n = limpio(nombre);
+        String r = limpio(rol);
+        if (n != null && (n.length() < QUIEN_DIRIGE_MIN || n.length() > QUIEN_DIRIGE_MAX)) {
+            throw new IllegalArgumentException("Quién dirige va de " + QUIEN_DIRIGE_MIN + " a " + QUIEN_DIRIGE_MAX
+                    + " caracteres");
+        }
+        if (r != null && r.length() > ROL_MAX) {
+            throw new IllegalArgumentException("El rol de quien dirige va hasta " + ROL_MAX + " caracteres");
+        }
+        this.quienDirige = n;
+        this.quienDirigeRol = r;
+    }
+
+    public String getQuienDirige() {
+        return quienDirige;
+    }
+
+    /** El guardado, o {@code null}: quien lo muestra pone {@link #ROL_POR_DEFECTO}. */
+    public String getQuienDirigeRol() {
+        return quienDirigeRol;
+    }
+
+    private static String limpio(String texto) {
+        return texto == null || texto.isBlank() ? null : texto.strip().replaceAll("\\s+", " ");
     }
 
     public String getSlug() {
