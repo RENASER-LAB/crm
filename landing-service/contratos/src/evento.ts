@@ -101,12 +101,15 @@ export function validarContraMarca(e: Evento, m: Marca): string[] {
   return errores;
 }
 
+/** Es de pago y tiene al menos una entrada con link de pago (donde se puede «tocar pagar»). */
+export const tienePago = (e: Evento) => e.acceso.tipo === 'pagado' && e.planes.some(p => p.link_pago);
+
 /**
  * Las etapas del embudo del evento, con el nombre de cada una en el Pixel. De las de la marca no van las que
  * este evento no puede tener: los precios sin entradas y el pago sin link de pago. Las propias van todas.
  */
 export function embudoDelEvento(e: Evento, m: Marca) {
-  const conPago = e.acceso.tipo === 'pagado' && e.planes.some(p => p.link_pago);
+  const conPago = tienePago(e);
   const deMarca = m.embudo.filter(x => (x.disparador !== 'clic:pago' || conPago) && (x.disparador !== 'seccion:planes' || e.planes.length > 0));
   return resolverEmbudo(e.seguimiento.embudo, deMarca, e.seguimiento.prefijo_eventos);
 }

@@ -67,7 +67,7 @@ function borradorDesde(d) {
 
 const locales = {
   'inicio': () => ir('inicio'),
-  'marca': () => { S.marcaEd = clon(S.marca); S.marcaErr = null; ir('marca'); },
+  'marca': () => { S.marcaEd = clon(S.marca); S.marcaErr = null; S.marcaEtErr = null; ir('marca'); },
   'nuevo': () => { if (S.b.campana) toast('Seguimos con tu borrador.'); completarConMarca(); ir('asistente', { paso: Math.min(Math.max(S.paso || 1, 1), 5) }); },
   'descartar-borrador': () => { reiniciarBorrador(); toast('Borrador descartado.'); render(); },
   'duplicar': async el => {
@@ -97,7 +97,7 @@ document.addEventListener('click', ev => {
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (S.vista === 'editor' && editor.escribir(t)) return;
-  if (S.vista === 'marca' && marca.escribir(t)) return;
+  if (S.vista === 'marca') { const r = marca.escribir(t); if (r === 'render') return render(); if (r) return; }
   if (S.vista === 'datos' && datos.escribir(t)) return;
   if (S.vista === 'asistente') { const r = asistente.escribir(t); if (r === 'render') render(); }
 });
@@ -112,7 +112,7 @@ document.addEventListener('change', async ev => {
     return render();
   }
   if (S.vista === 'editor') editor.escribir(t);
-  if (S.vista === 'marca') marca.escribir(t);
+  if (S.vista === 'marca' && !d.et) marca.escribir(t);
 });
 ['dragover', 'dragleave', 'drop'].forEach(tipo => document.addEventListener(tipo, ev => {
   const z = ev.target.closest?.('[data-drop]'); if (!z) return;
@@ -150,7 +150,7 @@ window.addEventListener('hashchange', () => {
 (async () => {
   try {
     const [estado, m, p] = await Promise.all([api('/api/estado'), api('/api/marca'), api('/api/cuestionarios/plantillas'), cargarEventos()]);
-    S.config = estado; S.marca = m.marca; S.plantillas = p.plantillas;
+    S.config = estado; S.marca = m.marca; S.etapasMarca = m.etapas; S.plantillas = p.plantillas;
     void crm.iniciar(ctx);
     $('#modo').hidden = !estado.simulado;
     completarConMarca(); persistir();

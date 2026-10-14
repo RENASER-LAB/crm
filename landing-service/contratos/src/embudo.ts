@@ -63,3 +63,72 @@ export interface EtapaResuelta extends EtapaEmbudo { orden: number; evento: stri
 export function resolverEmbudo(propio: Embudo | null, deMarca: Embudo, prefijo: string | null): EtapaResuelta[] {
   return (propio ?? deMarca).map((e, i) => ({ ...e, orden: i + 1, evento: eventoDeEtapa(prefijo, e.nombre) }));
 }
+
+/** Las secciones del kit (brief.SECCIONES) como se dicen: «Ve los ponentes». Sin el WhatsApp flotante, que siempre se ve. */
+export const NOMBRE_SECCION: Record<string, string> = {
+  portada: 'la portada', problema: 'el problema', para_quien: 'para quién es', metodo: 'el método', ponentes: 'los ponentes',
+  galeria: 'la galería', video: 'el video', cifras: 'las cifras', testimonios: 'los testimonios', planes: 'las entradas y precios',
+  ubicacion: 'la ubicación', preguntas: 'las preguntas frecuentes', registro: 'el formulario', cuenta_regresiva: 'la cuenta regresiva',
+};
+const nombreSeccion = (id: string) => NOMBRE_SECCION[id] ?? `la sección «${id}»`;
+
+/** Lo que dispara la etapa, para la gente: «Ve los ponentes», «Baja el 50 % de la página». */
+export function etiquetaDisparador(d: string): string {
+  const fijos: Record<string, string> = {
+    entro: 'Entra a la página', formulario: 'Empieza a llenar el formulario', registro: 'Termina el registro',
+    califico: 'Califica en el cuestionario', 'clic:registro': 'Toca un botón de registrarse', 'clic:whatsapp': 'Toca WhatsApp',
+    'clic:pago': 'Toca pagar una entrada',
+  };
+  if (fijos[d]) return fijos[d];
+  const m = /^(seccion|bajo|paso):(.+)$/.exec(d);
+  if (m?.[1] === 'seccion') return `Ve ${nombreSeccion(m[2]!)}`;
+  if (m?.[1] === 'bajo') return m[2] === '100' ? 'Llega al final de la página' : `Baja el ${m[2]} % de la página`;
+  if (m?.[1] === 'paso') return `Termina el paso ${m[2]} del cuestionario`;
+  return d;
+}
+
+/** Lo que tiene una landing para que sus etapas se disparen. */
+export interface LandingParaEtapas {
+  /** Los data-seccion de sus páginas. null = no se sabe (todavía no se armó): no se avisa por secciones. */
+  secciones: string[] | null;
+  /** Pasos del cuestionario; 0 = registro corto. */
+  pasos: number;
+  /** El cuestionario deja fuera a quien no califica. */
+  filtro: boolean;
+  /** Tiene entradas con link de pago. */
+  conPago: boolean;
+  /** Tiene un botón de WhatsApp. null = no se sabe. */
+  whatsapp: boolean | null;
+}
+
+/** Por qué esta etapa no se va a disparar en esta landing, o null si se puede disparar. */
+export function faltaParaDisparar(d: string, l: LandingParaEtapas): string | null {
+  if (d.startsWith('seccion:')) return l.secciones && !l.secciones.includes(d.slice(8)) ? `la landing no tiene ${nombreSeccion(d.slice(8))}` : null;
+  if (d === 'clic:pago' && !l.conPago) return 'el evento no tiene entradas con link de pago';
+  if (d === 'clic:whatsapp' && l.whatsapp === false) return 'la landing no tiene botón de WhatsApp';
+  if (d.startsWith('paso:')) {
+    if (!l.pasos) return 'el registro es corto: no tiene pasos';
+    if (Number(d.slice(5)) >= l.pasos) return `el cuestionario no tiene paso ${d.slice(5)} antes del último`;
+  }
+  return null;
+}
+
+export interface OpcionDisparador { valor: string; etiqueta: string; grupo: string }
+
+/**
+ * Lo que se puede elegir como disparador, en el orden del recorrido. Con la landing, sus secciones y los pasos de
+ * su cuestionario; sin ella (la plantilla de la marca), todo lo del kit. Los botones van siempre: si la landing no
+ * tiene alguno, lo dice faltaParaDisparar.
+ */
+export function disparadoresPosibles(l: LandingParaEtapas | null): OpcionDisparador[] {
+  const secciones = (l?.secciones ?? Object.keys(NOMBRE_SECCION)).filter((s, i, a) => s !== 'whatsapp_flotante' && a.indexOf(s) === i);
+  const pasos = l ? Math.max(0, l.pasos - 1) : 4;
+  const lista: [string, string[]][] = [
+    ['Entrar', ['entro']],
+    ['Secciones que ve', secciones.map(s => `seccion:${s}`)],
+    ['Cuánto baja', ['bajo:25', 'bajo:50', 'bajo:75', 'bajo:100']],
+    ['Botones que toca', ['clic:registro', 'clic:whatsapp', 'clic:pago']],
+    ['Registro', ['formulario', ...Array.from({ length: pasos }, (_, i) => `paso:${i + 1}`), 'registro', ...(!l || l.filtro ? ['califico'] : [])]],
+  ];
+  return lista.flatMap(([grupo, ds]) => ds.map(valor => ({ valor, etiqueta: etiquetaDisparador(valor), grupo })));
+}

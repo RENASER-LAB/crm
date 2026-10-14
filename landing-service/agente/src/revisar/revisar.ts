@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
-import { Ajustes, Cuestionario, EnvioRegistro, Evento, Marca, cuestionarioCorto, embudoDelEvento, finDeSesion, type Control, type EtapaResuelta, type Pregunta } from '@rn/contratos';
+import { Ajustes, Cuestionario, EnvioRegistro, Evento, Marca, cuestionarioCorto, embudoDelEvento, faltaParaDisparar, finDeSesion, tienePago, type Control, type EtapaResuelta, type Pregunta } from '@rn/contratos';
 import { SCRIPT_NAME, escribirJson, leerJson, rutaChrome, rutas } from '../rutas.ts';
 import { exportar } from '../exportar.ts';
 import { bajarYVolver, mosaicos } from '../referencias.ts';
@@ -298,15 +298,8 @@ async function revisarPagina(browser: Browser, s: Servidor, p: Pagina, evento: E
 /** Etapas del embudo que esta landing no puede disparar (se quitó la sección, no hay pago…). Avisa, no bloquea. */
 function revisarEmbudo(etapas: EtapaResuelta[], evento: Evento, cuest: Cuestionario | null, secciones: Set<string>, cs: Controles) {
   if (!etapas.length) return;
-  const pasos = cuest?.pasos.length ?? 1;
-  const conPago = evento.acceso.tipo === 'pagado' && evento.planes.some(p => p.link_pago);
-  const sinDonde = etapas.flatMap(x => {
-    const d = x.disparador;
-    if (d.startsWith('seccion:') && !secciones.has(d.slice(8))) return [`«${x.nombre}» espera la sección ${d.slice(8)}, que esta landing no tiene`];
-    if (d === 'clic:pago' && !conPago) return [`«${x.nombre}»: el evento no tiene entradas con link de pago`];
-    if (d.startsWith('paso:') && Number(d.slice(5)) >= pasos) return [`«${x.nombre}»: el cuestionario no tiene paso ${d.slice(5)} antes del último`];
-    return [];
-  });
+  const landing = { secciones: [...secciones], pasos: cuest?.pasos.length ?? 0, filtro: evento.registro.modo === 'cuestionario' && evento.registro.filtro, conPago: tienePago(evento), whatsapp: null };
+  const sinDonde = etapas.flatMap(x => { const falta = faltaParaDisparar(x.disparador, landing); return falta ? [`«${x.nombre}»: ${falta}`] : []; });
   cs.agregar('embudo', 'Las etapas del embudo tienen dónde dispararse', false, !sinDonde.length,
     sinDonde.length ? sinDonde.join('; ') : `${etapas.length} etapas: ${etapas.map(x => x.evento).join(', ')}`);
 }

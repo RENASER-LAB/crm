@@ -2,7 +2,8 @@
  * Datos del evento editables sin la IA: nombre, SEO, fechas y horas, lugar, acceso y cupos, entradas,
  * página de gracias y Pixel. La fuente de verdad es trabajo/<id>/brief.json (el agente vuelve a armar
  * evento.json desde el brief en cada corrida), así que se cambia el brief, se escribe evento.json con
- * eventoDesdeBrief y se vuelve a exportar. No cambian el slug, las variantes, el modo de registro, los
+ * eventoDesdeBrief y se vuelve a exportar. También las etapas del recorrido (seguimiento.embudo): las de la marca
+ * o propias del evento. No cambian el slug, las variantes, el modo de registro, los
  * ponentes ni las secciones: eso es diseño. El nombre de los eventos del Pixel (prefijo_eventos)
  * tampoco: cambiarlo corta las métricas que ya se juntaron con el nombre anterior.
  */
@@ -10,12 +11,13 @@ import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { Brief, Marca, erroresBrief, eventoDesdeBrief, finDeSesion, sugerirSlug, validarContraMarca, type Evento } from '@rn/contratos';
+import { Brief, Embudo, Evento, MAX_ETAPAS, MAX_NOMBRE_EVENTO, Marca, embudoDelEvento, erroresBrief, eventoDesdeBrief, finDeSesion, sugerirSlug, validarContraMarca } from '@rn/contratos';
 import { escribirJSON, esSlug, existe, leerJSON, type Rutas } from './rutas.ts';
 import { ErrorPanel } from './errores.ts';
 import { mensajesZod } from './brief-panel.ts';
 import type { Cola } from './cola.ts';
 import type { Exportar } from './exportar.ts';
+import { disparadores, landingDe } from './etapas.ts';
 
 const texto = z.string().trim();
 /** "" y null valen lo mismo: no hay dato. */
@@ -42,6 +44,8 @@ export const DatosEvento = z.object({
   pixel_id: opcional,
   /** Slug del evento en el CRM (seguimiento.crm_evento): el registro va a su /api/intake. */
   crm_evento: opcional,
+  /** Las etapas del recorrido. null = las de la marca. Sin el campo, quedan como estaban. */
+  embudo: Embudo.nullable().optional(),
 }).strict();
 export type DatosEvento = z.infer<typeof DatosEvento>;
 
@@ -56,6 +60,7 @@ export function datosDe(b: Brief): DatosEvento {
     gracias: { titulo: b.gracias.titulo, grupo_whatsapp: b.gracias.grupo_whatsapp, video_vimeo: b.gracias.video_vimeo, redes: b.gracias.redes },
     pixel_id: b.seguimiento.pixel_id,
     crm_evento: b.seguimiento.crm_evento,
+    embudo: b.seguimiento.embudo,
   };
 }
 
@@ -87,7 +92,7 @@ export function briefConDatos(b: Brief, d: DatosEvento, marca: Marca, ahora = Da
     acceso: d.acceso,
     planes: conIds(d.planes.filter(p => p.nombre), b.planes.map(p => p.id), p => p.nombre).map(p => ({ ...p, incluye: p.incluye.map(x => x.trim()).filter(Boolean) })),
     gracias: { ...b.gracias, ...d.gracias },
-    seguimiento: { ...b.seguimiento, pixel_id: d.pixel_id, crm_evento: d.crm_evento ?? null },
+    seguimiento: { ...b.seguimiento, pixel_id: d.pixel_id, crm_evento: d.crm_evento ?? null, ...(d.embudo !== undefined ? { embudo: d.embudo } : {}) },
   };
   const nb = Brief.safeParse(crudo);
   if (!nb.success) return { errores: mensajesZod(nb.error), avisos: [] };
@@ -123,8 +128,32 @@ export function rutasDatos(app: FastifyInstance, { r, cola, exportar }: Contexto
     if (!b.success) throw new ErrorPanel(422, 'Los datos guardados de este evento no se pueden leer.', mensajesZod(b.error));
     return b.data;
   };
-  const registroUrl = async (id: string) => (await leerJSON<{ registro_url?: string | null }>(path.join(r.trabajo, id, 'panel.json')))?.registro_url ?? null;
+  const panel = async (id: string) => await leerJSON<{ registro_url?: string | null; crm?: unknown }>(path.join(r.trabajo, id, 'panel.json'));
+  const registroUrl = async (id: string) => (await panel(id))?.registro_url ?? null;
+  /** El evento.json armado (o, si todavía no hay, el que sale del brief). */
+  const eventoDe = async (id: string, b: Brief) => {
+    const e = Evento.safeParse(await leerJSON(archivos(id).evento));
+    if (e.success) return e.data;
+    try { return eventoDesdeBrief(b); } catch { return null; }
+  };
   const reexportar = async (id: string) => exportar(id, { registroUrl: await registroUrl(id), pixel: 'real' });
+
+  /**
+   * Para el editor de etapas: las de la marca, los disparadores de esta landing (con lo que le falta a cada uno
+   * para dispararse) y los topes. Las de la marca que no van en este evento las filtra el formulario, con lo
+   * que se está editando (embudoDelEvento).
+   */
+  const etapasDe = async (id: string, b: Brief, marca: Marca) => {
+    const e = await eventoDe(id, b);
+    const landing = e ? await landingDe(r, id, e) : null;
+    return {
+      marca: marca.embudo,
+      disparadores: disparadores(landing, [...marca.embudo, ...(b.seguimiento.embudo ?? [])]),
+      armada: !!landing?.secciones,
+      max: MAX_ETAPAS, max_evento: MAX_NOMBRE_EVENTO,
+      en_crm: !!(await panel(id))?.crm,
+    };
+  };
 
   app.get('/api/eventos/:evento/datos', async req => {
     const id = evento(req), b = await leerBrief(id);
@@ -137,6 +166,7 @@ export function rutasDatos(app: FastifyInstance, { r, cola, exportar }: Contexto
       automatico: { seo: { titulo: auto.titulo, descripcion: auto.descripcion } },
       pixels: marca.pixels, prefijo_eventos: b.seguimiento.prefijo_eventos,
       tiene_planes: b.secciones.includes('planes'),
+      etapas: await etapasDe(id, b, marca),
     };
   });
 
@@ -151,6 +181,10 @@ export function rutasDatos(app: FastifyInstance, { r, cola, exportar }: Contexto
 
     const a = archivos(id);
     if (!(await existe(a.evento))) throw new ErrorPanel(409, 'Este evento todavía no tiene páginas. Créalas primero.');
+    const etapasAntes = await eventoDe(id, b).then(e => (e ? JSON.stringify(embudoDelEvento(e, marca)) : null));
+    if (etapasAntes !== JSON.stringify(embudoDelEvento(nuevo.evento, marca)) && (await panel(id))?.crm) {
+      nuevo.avisos.push('Las etapas cambiaron: la landing de la campaña del CRM las mide cuando la vuelvas a publicar y la apruebes.');
+    }
     const res = await cola.conBloqueo(id, async () => {
       const antes = { brief: await fs.readFile(a.brief, 'utf8'), evento: await fs.readFile(a.evento, 'utf8') };
       await escribirJSON(a.brief, nuevo.brief);
