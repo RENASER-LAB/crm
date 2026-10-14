@@ -5,6 +5,7 @@ import com.renaser.crm.renaser_crm.campanas.aplicacion.DiasDeCampana;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.EmbudoCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.RecorridoLanding;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -52,13 +53,15 @@ public class CampanasAdminController {
     private final GestionVariantes variantes;
     private final ConsultasCampanas consultas;
     private final EmbudoCampanas embudo;
+    private final RecorridoLanding recorrido;
 
     public CampanasAdminController(GestionCampanas gestion, GestionVariantes variantes, ConsultasCampanas consultas,
-                                   EmbudoCampanas embudo) {
+                                   EmbudoCampanas embudo, RecorridoLanding recorrido) {
         this.gestion = gestion;
         this.variantes = variantes;
         this.consultas = consultas;
         this.embudo = embudo;
+        this.recorrido = recorrido;
     }
 
     @GetMapping("/eventos/{eventoId}/campanas")
@@ -100,6 +103,12 @@ public class CampanasAdminController {
     @GetMapping("/campanas/{campanaId}/embudo")
     public EmbudoCampanas.EmbudoCampana embudo(@PathVariable UUID campanaId) {
         return embudo.de(campanaId);
+    }
+
+    /** Hasta dónde llega la gente en las landings del generador de la campaña (antes de registrarse). */
+    @GetMapping("/campanas/{campanaId}/recorrido")
+    public RecorridoLanding.RecorridoCampana recorrido(@PathVariable UUID campanaId) {
+        return recorrido.de(campanaId);
     }
 
     private static List<DiasDeCampana.DiaPedido> dias(CampanaGuardar peticion) {

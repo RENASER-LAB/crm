@@ -9,6 +9,10 @@ const { evento, marca, pagina } = contexto(Astro);
 const pixel = evento.seguimiento.pixel_id ?? pixelPorDefecto(marca);
 const pedido = import.meta.env.PUBLIC_PIXEL_MODO === 'real' ? 'real' : 'stub';
 if (pedido === 'real' && !pixel) console.warn(`[kit] PUBLIC_PIXEL_MODO=real pero el evento "${evento.evento}" no tiene Pixel: se usa el stub.`);
+// Publicada en el CRM (/l/<código>/v<n>/, specs/010): las etapas también van a su recorrido.
+const enCrm = /^\/l\/([0-9a-hjkmnp-tv-z]{8})\/v(\d{1,6})\/?$/.exec(import.meta.env.BASE_URL ?? '');
+const crmEtapas = enCrm && evento.seguimiento.crm_campana?.codigo === enCrm[1]
+  ? { url: `/l/${enCrm[1]}/etapas`, codigo: enCrm[1], v: Number(enCrm[2]) } : null;
 const tipoPagina = pagina === 'registro' || pagina === 'gracias' || pagina === 'privacidad' ? pagina : 'landing';
 
 const C = {
@@ -22,6 +26,7 @@ const C = {
   prefijo: evento.seguimiento.prefijo_eventos,
   // Etapas del embudo (lib/embudo.ts): e = evento del Pixel, n = nombre, o = orden, d = disparador.
   etapas: embudoDelEvento(evento, marca).map(x => ({ e: x.evento, n: x.nombre, o: x.orden, d: x.disparador })),
+  crmEtapas,
 };
 
 // Sin dependencias y sin módulos: corre de inmediato, antes que cualquier otro script del kit.
@@ -59,7 +64,7 @@ linkPago:function(h){var c=null;try{c=JSON.parse(ss('rn-comprador')||'null');}ca
 w.rn.evento('PageView');
 if(C.tipo==='landing'){w.rn.evento('ViewContent',{content_name:C.campana,content_category:'evento'});w.rn.personalizado('Info_View');}
 else if(C.tipo==='registro'){w.rn.personalizado('Formulario_Iniciado');}
-w.rn.etapa=(${EMBUDO_JS})(w,d,C.etapas,C.tipo,ss);
+w.rn.etapa=(${EMBUDO_JS})(w,d,C.etapas,C.tipo,ss,vista?null:C.crmEtapas,utm);
 d.addEventListener('click',function(ev){
 var el=ev.target&&ev.target.closest?ev.target.closest('[data-kit="whatsapp"],[data-rn-contacto],[data-kit="plan"],[data-kit="cta"]'):null;if(!el)return;
 var k=el.getAttribute('data-kit');
