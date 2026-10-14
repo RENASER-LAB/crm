@@ -7,3 +7,8 @@ import crm.caddy
 {$DOMINIO} {
 	import crm
 }
+
+# El generador de landings (specs/010). Abrir el 8444 en el grupo de seguridad.
+{$DOMINIO}:8444 {
+	import landings
+}

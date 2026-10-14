@@ -1,0 +1,61 @@
+---
+// Landing de prueba: usa todos los componentes del kit para comprobar el build.
+import Base from '../../../kit/Base.astro';
+import Dato from '../../../kit/Dato.astro';
+import Sesiones from '../../../kit/Sesiones.astro';
+import Precio from '../../../kit/Precio.astro';
+import BotonPlan from '../../../kit/BotonPlan.astro';
+import BotonRegistro from '../../../kit/BotonRegistro.astro';
+import BotonWhatsApp from '../../../kit/BotonWhatsApp.astro';
+import Cifras from '../../../kit/Cifras.astro';
+import Testimonios from '../../../kit/Testimonios.astro';
+import Ponente from '../../../kit/Ponente.astro';
+import Imagen from '../../../kit/Imagen.astro';
+import VideoExterno from '../../../kit/VideoExterno.astro';
+import VideoLigero from '../../../kit/VideoLigero.astro';
+import CuentaRegresiva from '../../../kit/CuentaRegresiva.astro';
+import AgregarCalendario from '../../../kit/AgregarCalendario.astro';
+---
+<Base>
+  <main class="mx-auto grid max-w-3xl gap-14 px-5 py-12">
+    <section data-seccion="portada" class="grid gap-4 text-center">
+      <p class="text-xs uppercase tracking-[.3em] text-[var(--rn-acento)]">Evento presencial · <Dato campo="ciudad" /></p>
+      <h1 class="text-4xl font-extrabold uppercase">Evento de Prueba del Kit</h1>
+      <p class="text-[var(--rn-texto-suave)]"><Dato campo="fecha" /> · <Dato campo="hora_inicio" /> · <Dato campo="lugar" /></p>
+      <p class="text-sm">Registro desde las <Dato campo="hora_registro" /> · solo <Dato campo="cupos" /> cupos · <Dato campo="fecha" formato="corto" sesion="cusco" /></p>
+      <div><BotonRegistro>Quiero asistir</BotonRegistro></div>
+      <CuentaRegresiva />
+    </section>
+    <section data-seccion="ponentes"><Ponente nivel={2} /></section>
+    <section data-seccion="galeria" class="grid grid-cols-3 gap-2">
+      <Imagen src="grupal-1.jpg" alt="Público en un evento anterior" />
+      <Imagen src="grupal-2.jpg" alt="Público aplaudiendo" />
+      <Imagen src="grupal-3.jpg" alt="Foto grupal al final del evento" />
+    </section>
+    <section data-seccion="video" class="grid gap-4">
+      <VideoExterno url="https://vimeo.com/1202964899" poster="poster.jpg" titulo="Así se vive el evento" />
+      <VideoLigero src="clip.mp4" poster="poster.jpg" titulo="Clip del evento" />
+    </section>
+    <section data-seccion="cifras"><Cifras /></section>
+    <section data-seccion="testimonios"><Testimonios /></section>
+    <section data-seccion="planes" class="grid gap-4 sm:grid-cols-2">
+      <article class="grid gap-2 rounded-2xl border border-[var(--rn-borde)] p-5">
+        <h2 class="text-xl font-bold">Entrada General</h2><p class="text-2xl"><Precio plan="general" /></p><BotonPlan plan="general" />
+      </article>
+      <article class="grid gap-2 rounded-2xl border border-[var(--rn-acento)] p-5">
+        <h2 class="text-xl font-bold">Entrada VIP</h2><p class="text-2xl"><Precio plan="vip" /></p><BotonPlan plan="vip">Quiero la VIP</BotonPlan>
+      </article>
+    </section>
+    <section data-seccion="ubicacion" class="grid gap-3">
+      <h2 class="text-2xl font-bold">Dónde y cuándo</h2>
+      <Sesiones />
+      <p><Dato campo="direccion" sesion="aqp" /></p>
+      <AgregarCalendario />
+    </section>
+    <section data-seccion="registro" class="grid justify-items-center gap-3">
+      <h2 class="text-2xl font-bold">Reserva tu lugar</h2>
+      <BotonRegistro>Solicitar mi acceso</BotonRegistro>
+    </section>
+  </main>
+  <BotonWhatsApp flotante />
+</Base>

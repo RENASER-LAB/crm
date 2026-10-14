@@ -1,0 +1,77 @@
+---
+// Versión corta de Alquimia: portada, para quién es, galería y registro. Para anuncios que van directo a la acción.
+import Base from '../../../kit/Base.astro';
+import Dato from '../../../kit/Dato.astro';
+import BotonRegistro from '../../../kit/BotonRegistro.astro';
+import Imagen from '../../../kit/Imagen.astro';
+import Registro from '../../../kit/registro/Registro.astro';
+
+const paraTi = [
+  'Te sientes estancado y no sabes exactamente por qué.',
+  'Has probado distintas soluciones, pero los mismos problemas siguen apareciendo.',
+  'Buscas respuestas más profundas que la simple motivación.',
+];
+const si = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m7.5 12.2 3 3 6-6.4"/></svg>';
+---
+<Base>
+  <div class="alq">
+    <header class="alq-barra"><span class="alq-marca">Renaser</span></header>
+    <main>
+      <section data-seccion="portada" class="portada">
+        <div class="foco" aria-hidden="true"></div>
+        <h1 class="titulo"><span>Alquimia para crear</span> <span class="titulo__c">Riqueza</span></h1>
+        <p class="pregunta">No puedes cambiar lo que no comprendes. Transforma tu interior y el exterior cambiará.</p>
+        <dl class="alq-boleto">
+          <div><dt>Fecha</dt><dd><Dato campo="fecha" /></dd></div>
+          <div><dt>Hora</dt><dd><Dato campo="hora_inicio" /></dd></div>
+          <div><dt>Lugar</dt><dd><Dato campo="lugar" />, <Dato campo="ciudad" /></dd></div>
+        </dl>
+        <BotonRegistro class="rn-boton alq-boton">Reservar mi lugar</BotonRegistro>
+      </section>
+
+      <section data-seccion="para_quien" class="alq-sec corta-sec">
+        <div class="alq-dentro">
+          <h2 class="alq-h2">Es para ti si…</h2>
+          <ul class="alq-lista si">{paraTi.map(t => <li><Fragment set:html={si} /><span>{t}</span></li>)}</ul>
+        </div>
+      </section>
+
+      <section data-seccion="galeria" class="alq-sec corta-sec">
+        <div class="alq-dentro galeria">
+          <figure><Imagen src="grupal-1.jpg" alt="Público de pie y aplaudiendo en una edición anterior (foto de relleno)" sizes="(max-width: 768px) 92vw, 560px" class="foto" /><figcaption>Comunidad en vivo</figcaption></figure>
+          <figure><Imagen src="grupal-3.jpg" alt="La sala llena antes de empezar (foto de relleno)" sizes="(max-width: 768px) 92vw, 560px" class="foto" /><figcaption>Experiencia transformadora</figcaption></figure>
+        </div>
+      </section>
+
+      <section data-seccion="registro" class="alq-sec corta-sec cierre">
+        <div class="alq-dentro cierre__dentro">
+          <h2 class="alq-h2">Reserva tu lugar.</h2>
+          <p class="alq-lead">Te esperamos el <Dato campo="fecha" /> en el <Dato campo="lugar" />.</p>
+          <Registro />
+        </div>
+      </section>
+    </main>
+  </div>
+</Base>
+
+<style>
+  .portada { position: relative; isolation: isolate; max-width: 640px; margin-inline: auto; display: grid; gap: 22px; padding: 12px 20px 56px; justify-items: start; }
+  .foco {
+    position: absolute; inset: -90px -30vw auto; height: 620px; z-index: -1; pointer-events: none; filter: blur(18px); opacity: .85;
+    background: radial-gradient(50% 36% at 50% 0%, rgba(120, 200, 255, .36), transparent 70%),
+      conic-gradient(from 180deg at 50% -6%, transparent 160deg, var(--alq-luz) 174deg, rgba(79, 179, 255, .45) 180deg, var(--alq-luz) 186deg, transparent 200deg);
+  }
+  .titulo { margin: 0; font-family: var(--rn-fuente-titulos); font-weight: 800; text-transform: uppercase; letter-spacing: -.02em; line-height: .98; font-size: clamp(2rem, 9vw, 3.6rem); }
+  .titulo__c { color: transparent; -webkit-text-stroke: 1.5px var(--rn-acento); filter: drop-shadow(0 0 12px rgba(79, 179, 255, .5)); }
+  .pregunta { margin: 0; max-width: 34ch; color: var(--rn-texto-suave); font-size: 1.1rem; line-height: 1.55; }
+  .corta-sec { padding-block: clamp(56px, 10vw, 96px); }
+  .corta-sec .alq-dentro { max-width: 640px; }
+  .si :global(svg) { color: var(--rn-acento); }
+  .galeria { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .galeria figure { margin: 0; position: relative; border-radius: 18px; overflow: hidden; }
+  .galeria :global(.foto) { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; }
+  .galeria figcaption { position: absolute; left: 8px; bottom: 8px; padding: 6px 10px; border-radius: 999px; background: rgba(3, 9, 22, .78); font-size: .6rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; }
+  .cierre { text-align: center; }
+  .cierre__dentro { justify-items: center; }
+  .cierre .alq-lead { margin-inline: auto; }
+</style>

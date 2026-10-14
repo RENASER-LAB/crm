@@ -1,0 +1,56 @@
+---
+// Cabecera del cuestionario de Alquimia: la misma luz y el mismo boleto que la landing.
+// La barra de progreso usa los atributos del motor (data-rn-paso-*, data-rn-barra).
+import { proximaSesion } from '@rn/contratos';
+import { contexto } from '../../../lib/contexto';
+import { rellenar } from '../../../kit/registro/textos';
+import Dato from '../../../kit/Dato.astro';
+
+const { evento, cuestionario } = contexto(Astro);
+const sesion = proximaSesion(evento) ?? evento.sesiones[0];
+const t = (s?: string) => (s ? rellenar(s, evento, sesion) : '');
+const parrafos = t(cuestionario.intro?.texto).split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+const total = cuestionario.pasos.length;
+---
+<div class="alq">
+  <header class="alq-barra"><a class="alq-marca" href="../">Renaser</a><a class="alq-barra-link" href="../">Volver a la página</a></header>
+</div>
+<header class="cab" data-kit="cabecera-registro">
+  <div class="foco" aria-hidden="true"></div>
+  <h1 class="cab__titulo">{t(cuestionario.titulo)}</h1>
+  <p class="cab__evento"><span>{evento.campana}</span> · <Dato campo="fecha" formato="corto" /> · <Dato campo="ciudad" /></p>
+  {parrafos.length > 0 && (
+    <details class="cab__intro" open>
+      <summary>Antes de empezar</summary>
+      <div class="cab__texto">{parrafos.map(p => <p>{p}</p>)}</div>
+    </details>
+  )}
+  {total > 1 && (
+    <div class="cab__prog" data-rn-progreso data-rn-si="activo">
+      <div class="cab__prog-top"><span data-rn-paso-texto>Paso 1 de {total}</span><span data-rn-paso-titulo>{cuestionario.pasos[0].titulo}</span></div>
+      <div class="cab__barra"><i data-rn-barra style={`width:${100 / total}%`}></i></div>
+    </div>
+  )}
+</header>
+
+<style>
+  .cab { position: relative; isolation: isolate; width: 100%; max-width: 640px; margin-inline: auto; display: grid; gap: 16px; }
+  .foco {
+    position: absolute; inset: -160px -30vw auto; height: 520px; z-index: -1; pointer-events: none; filter: blur(20px); opacity: .7;
+    background: radial-gradient(50% 40% at 50% 0%, rgba(120, 200, 255, .32), transparent 70%);
+  }
+  .cab__titulo { margin: 0; font-family: var(--rn-fuente-titulos); font-weight: 800; font-size: clamp(2rem, 8.4vw, 3.2rem); line-height: 1.02; letter-spacing: -.02em; }
+  .cab__evento { margin: 0; color: var(--alq-hielo); font-weight: 600; font-size: .95rem; }
+  .cab__intro { border: 1px solid var(--alq-linea); border-radius: 18px; background: rgba(10, 22, 49, .6); padding: 0 18px; }
+  .cab__intro summary { cursor: pointer; list-style: none; padding: 14px 0; font-weight: 600; min-height: 48px; display: flex; align-items: center; justify-content: space-between; }
+  .cab__intro summary::-webkit-details-marker { display: none; }
+  .cab__intro summary::after { content: ""; width: 10px; height: 10px; border-right: 1.8px solid var(--rn-acento); border-bottom: 1.8px solid var(--rn-acento); transform: rotate(45deg) translateY(-3px); transition: transform .3s var(--alq-salida); }
+  .cab__intro[open] summary::after { transform: rotate(225deg) translateY(-3px); }
+  .cab__texto { display: grid; gap: 12px; padding-bottom: 18px; color: var(--rn-texto-suave); line-height: 1.65; }
+  .cab__texto p { margin: 0; }
+  .cab__prog { display: grid; gap: 8px; margin-top: 8px; }
+  .cab__prog-top { display: flex; justify-content: space-between; gap: 12px; font-size: .74rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--rn-texto-suave); }
+  .cab__barra { height: 6px; border-radius: 99px; background: var(--rn-borde); overflow: hidden; }
+  .cab__barra i { display: block; height: 100%; border-radius: 99px; background: var(--rn-acento); box-shadow: 0 0 12px var(--alq-luz); transition: width .45s var(--alq-salida); }
+  @media (prefers-reduced-motion: reduce) { .cab__barra i { transition: none; } }
+</style>

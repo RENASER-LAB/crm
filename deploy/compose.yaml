@@ -187,6 +187,35 @@ services:
     # Sin `ports`: solo lo alcanza `app` por la red interna, igual que la base.
     # El healthcheck viene en la imagen (GET /health).
 
+  # ---- Generador de landings (specs/010) ----
+  # Perfil `landings`: un `docker compose up -d` normal NO lo arranca. Se enciende con COMPOSE_PROFILES=landings
+  # (o chatbot,landings) en el .env. Necesita la t3.medium: compila las páginas y abre un Chromium para revisarlas.
+  # El panel se abre en https://DOMINIO:8444 con la clave del panel del CRM (Caddy). Paso a paso: deploy/landings.md.
+  landings:
+    profiles: ["landings"]
+    image: ${IMAGEN_LANDINGS:-renaser-landings:local}
+    restart: unless-stopped
+    # Que un build o el Chromium de la revisión no se coman la memoria del CRM.
+    mem_limit: ${LANDINGS_MEMORIA:-1600m}
+    environment:
+      # El agente diseñador (Opus) y las fotos con IA. Sin clave, el panel funciona pero no diseña.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      ESFUERZO: ${LANDINGS_ESFUERZO:-medium}
+      PRESUPUESTO_USD: ${LANDINGS_PRESUPUESTO_USD:-2.5}
+      MAX_TURNOS: ${LANDINGS_MAX_TURNOS:-40}
+      # El CRM: su API por la red interna (sin clave) y su dirección pública, donde se publican las landings
+      # (/l/<código>/) y adonde mandan el registro (mismo dominio: sin CORS).
+      CRM_API: http://app:8080
+      RN_CRM_URL: https://${DOMINIO}
+      RENASER_CAMPANAS_WHATSAPP_NUMERO: ${RENASER_CAMPANAS_WHATSAPP_NUMERO:-51928439930}
+    volumes:
+      - landings-eventos:/app/sitio/src/eventos
+      - landings-trabajo:/app/trabajo
+      - landings-salida:/app/salida
+      - landings-marca:/app/marca
+    # Sin `ports`: lo alcanza Caddy por la red interna (puerto 8444, con clave).
+
   # ---- Chatbot nuevo (specs/002) en la MISMA base `renaser`, esquema `conversacion` ----
   # Perfil `chatbot`: un `docker compose up -d` normal NO arranca nada de esto. Se enciende con
   # COMPOSE_PROFILES=chatbot en el .env. Paso a paso y vuelta atrás: deploy/chatbot-una-base.md.
@@ -291,7 +320,8 @@ services:
     restart: unless-stopped
     depends_on: [app]
     # 8443: la bandeja del bot nuevo (solo con Caddyfile.chatbot; sin él nadie escucha ahí).
-    ports: ["80:80", "443:443", "8443:8443"]
+    # 8444: el generador de landings (specs/010; con el perfil `landings`, si no responde 502).
+    ports: ["80:80", "443:443", "8443:8443", "8444:8444"]
     environment:
       DOMINIO: ${DOMINIO}
       # Solo con Caddyfile.chatbot: `/webhooks/whatsapp*` manda el webhook de Meta al bot nuevo (NUEVO).
@@ -321,3 +351,8 @@ volumes:
   pgdata:
   caddydata:
   caddyconfig:
+  # Generador de landings (specs/010): los eventos diseñados, su trabajo, la salida y la marca (fotos, marca.json).
+  landings-eventos:
+  landings-trabajo:
+  landings-salida:
+  landings-marca:

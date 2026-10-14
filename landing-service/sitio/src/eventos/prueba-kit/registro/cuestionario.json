@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "titulo": "Solicita tu acceso",
+  "intro": { "etiqueta": "Registro oficial · Arequipa", "texto": "Este formulario no es solo un registro, es un filtro." },
+  "pasos": [
+    { "titulo": "Tus datos", "preguntas": [
+      { "id": "nombre", "tipo": "nombre", "etiqueta": "Nombre completo" },
+      { "id": "telefono", "tipo": "whatsapp", "etiqueta": "Tu número de WhatsApp" },
+      { "id": "sesion", "tipo": "sesion", "etiqueta": "¿A qué fecha vienes?" }
+    ] },
+    { "titulo": "Compromiso", "preguntas": [
+      { "id": "imagen", "tipo": "opcion_unica", "etiqueta": "¿Autorizas el uso de tu imagen?",
+        "opciones": [ { "texto": "Sí, autorizo" }, { "texto": "No autorizo, por lo tanto no asistiré", "descalifica": true } ] },
+      { "id": "confirmacion", "tipo": "palabra_clave", "etiqueta": "Escribe CONTESTARÉ", "palabra": "CONTESTARÉ" }
+    ] }
+  ]
+}

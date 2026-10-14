@@ -1,0 +1,10 @@
+---
+import { contexto } from '../lib/contexto';
+import { precioTexto } from '../lib/formato';
+
+interface Props { plan: string; class?: string }
+const { evento } = contexto(Astro);
+const plan = evento.planes.find(p => p.id === Astro.props.plan);
+if (!plan) throw new Error(`<Precio plan="${Astro.props.plan}">: no existe esa entrada en evento.json`);
+---
+<span data-kit-dato="precio" data-plan={plan.id} class={Astro.props.class}>{precioTexto(plan.precio, plan.moneda)}</span>

@@ -109,6 +109,18 @@ public class VariantesAdminController {
         return ResponseEntity.status(subida.sinCambios() ? HttpStatus.OK : HttpStatus.CREATED).body(detalle);
     }
 
+    /**
+     * Sube un sitio del generador de landings (specs/010): el zip de la exportación, compilado con la base
+     * {@code /l/<código>/v<numero>/}. 201 con la versión nueva; 409 si a la variante le toca otro número.
+     */
+    @PostMapping(path = "/variantes/{varianteId}/sitios", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ConsultasCampanas.VarianteDetalle> subirSitio(@PathVariable UUID varianteId,
+                                                                       @RequestParam("numero") int numero,
+                                                                       @RequestParam("archivo") MultipartFile archivo) {
+        variantes.subirSitio(varianteId, numero, bytes(archivo));
+        return ResponseEntity.status(HttpStatus.CREATED).body(consultas.variante(varianteId));
+    }
+
     @GetMapping("/variantes/{varianteId}/versiones/{numero}/vista-previa")
     public ResponseEntity<String> vistaPrevia(@PathVariable UUID varianteId, @PathVariable int numero) {
         String html = variantes.vistaPrevia(varianteId, numero);

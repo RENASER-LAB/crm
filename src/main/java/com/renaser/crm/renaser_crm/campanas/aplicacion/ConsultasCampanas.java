@@ -58,7 +58,13 @@ public class ConsultasCampanas {
         }
     }
 
-    public record VersionVista(int numero, int bytes, String sha256, String subidoPor, Instant subidoEn) {
+    /** @param sitio la versión es un sitio del generador (specs/010); {@code url} es donde se ve, sin registrar */
+    public record VersionVista(int numero, int bytes, String sha256, String subidoPor, Instant subidoEn,
+                               boolean sitio, String url) {
+
+        public VersionVista(int numero, int bytes, String sha256, String subidoPor, Instant subidoEn) {
+            this(numero, bytes, sha256, subidoPor, subidoEn, false, null);
+        }
     }
 
     public record RevisionVista(String estado, int version, String motor, String error, List<HallazgoVista> hallazgos) {
@@ -123,7 +129,8 @@ public class ConsultasCampanas {
                 registro.endpointRegistro(),
                 s.versiones().stream()
                         .map(x -> new VersionVista(x.getNumero(), x.getBytes(), x.getSha256(), x.getSubidoPor(),
-                                x.getSubidoEn()))
+                                x.getSubidoEn(), x.esSitio(),
+                                x.esSitio() ? "/l/" + v.getCodigo() + "/v" + x.getNumero() + "/?rn_vista=1" : null))
                         .toList(),
                 s.revision() == null ? null : new RevisionVista(s.estadoRevision(), s.vigente().orElseThrow().getNumero(),
                         s.revision().getMotor(), s.revision().getError(),

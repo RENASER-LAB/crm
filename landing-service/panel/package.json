@@ -1,0 +1,32 @@
+{
+  "name": "@rn/panel",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Panel para generar las páginas de los eventos: servidor Fastify y frontend.",
+  "scripts": {
+    "start": "tsx servidor.ts",
+    "simulado": "RN_GENERADOR=simulado tsx servidor.ts",
+    "test": "vitest run",
+    "tipos": "tsc --noEmit",
+    "e2e": "node test/e2e/recorrido.mjs",
+    "sin-modelo": "RN_GENERADOR=agente-simulado tsx servidor.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.131.0",
+    "@fastify/multipart": "^10.1.2",
+    "@fastify/static": "^10.1.5",
+    "@rn/contratos": "file:../contratos",
+    "archiver": "^8.0.0",
+    "fastify": "^5.12.5",
+    "tsx": "^4.23.15",
+    "zod": "3.25.76"
+  },
+  "devDependencies": {
+    "@types/archiver": "^8.0.0",
+    "@types/node": "^22.0.0",
+    "playwright": "1.63.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}

@@ -1,0 +1,24 @@
+<!doctype html><html lang="es" data-fin="__FIN__" data-prefijo="__PREFIJO__"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="rn-registro-url" content="__REGISTRO_URL__"><title>Solicita tu acceso</title><link rel="stylesheet" href="../_astro/estilo.css"></head>
+<body data-pagina="registro"><main>
+<h1>Solicita tu acceso</h1>
+<section data-kit="registro" id="registro">
+<div data-paso>
+<label>Nombre completo <input type="text" name="nombre" required></label>
+<label>Tu WhatsApp <input type="tel" name="telefono" required></label>
+<fieldset><legend>¿Cómo te enteraste?</legend>
+<label><input type="radio" name="fuente" value="Por un anuncio" required> Por un anuncio</label>
+<label><input type="radio" name="fuente" value="Por redes sociales"> Por redes sociales</label></fieldset>
+<input type="text" name="web" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px" aria-hidden="true">
+</div>
+<div data-paso hidden>
+<fieldset><legend>¿Autorizas el uso de tu imagen?</legend>
+<label><input type="radio" name="imagen" value="Sí, autorizo" required> Sí, autorizo</label>
+<label><input type="radio" name="imagen" value="No autorizo, por lo tanto no asistiré" data-descalifica> No autorizo, por lo tanto no asistiré</label></fieldset>
+<label>Escribe CONTESTARÉ <input type="text" name="confirmacion" data-palabra="CONTESTARE" required></label>
+<label><input type="checkbox" name="privacidad" required> Acepto la política de privacidad</label>
+</div>
+<button type="button" data-boton>Siguiente</button>
+</section>
+</main>
+<footer data-kit="pie"><a href="../privacidad/">Política de privacidad</a> · © Renaser</footer>
+<script data-kit="seguimiento" src="../_astro/rn.js"></script></body></html>

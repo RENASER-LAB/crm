@@ -1,0 +1,1 @@
+{ "name": "sitio-de-prueba", "private": true, "type": "module", "scripts": { "exportar": "node exportar.mjs" } }

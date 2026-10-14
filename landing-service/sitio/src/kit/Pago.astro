@@ -1,0 +1,59 @@
+---
+// El pago de un evento de pago, después del registro (va en gracias; GraciasBase ya lo trae).
+// Muestra cada entrada con link de pago; la que eligió en la landing va primero. El botón es BotonPlan:
+// en gracias va al checkout, con los datos del registro ya escritos (lib/link-pago.ts).
+// Fuera de un evento de pago, o sin entradas con link, no pinta nada.
+import { contexto } from '../lib/contexto';
+import BotonPlan from './BotonPlan.astro';
+import Precio from './Precio.astro';
+
+interface Props { class?: string; titulo?: string }
+const { evento } = contexto(Astro);
+const planes = evento.acceso.tipo === 'pagado' ? evento.planes.filter(p => p.link_pago) : [];
+const conCrm = Boolean(evento.seguimiento.crm_evento && import.meta.env.PUBLIC_CRM_URL);
+---
+{planes.length > 0 && (
+  <section class:list={['rn-pago', Astro.props.class]} data-kit="pago" data-rn-gracias="ok" data-rn-si="activo">
+    <p class="rn-pago__etiqueta">Último paso</p>
+    <h2 class="rn-pago__titulo">{Astro.props.titulo ?? 'Paga tu entrada y asegura tu lugar'}</h2>
+    <p class="rn-pago__texto">{conCrm
+      ? 'Tu registro ya está. Cuando se confirme el pago, te llega tu entrada con QR.'
+      : 'Tu registro ya está. Paga tu entrada para asegurar tu lugar.'}</p>
+    <div class="rn-pago__planes">
+      {planes.map(p => (
+        <article class:list={['rn-pago__plan', p.destacado && 'rn-pago__plan--destacado']} data-plan={p.id}>
+          <h3 class="rn-pago__nombre">{p.nombre}</h3>
+          <Precio plan={p.id} class="rn-pago__precio" />
+          {p.incluye.length > 0 && <ul class="rn-pago__incluye">{p.incluye.map(i => <li>{i}</li>)}</ul>}
+          <BotonPlan plan={p.id}>Pagar {p.nombre}</BotonPlan>
+        </article>
+      ))}
+    </div>
+  </section>
+)}
+
+<script is:inline data-kit="pago-elegido">
+  (function () {
+    var id; try { id = sessionStorage.getItem('rn-plan'); } catch (e) { return; }
+    if (!id) return;
+    var plan = document.querySelector('.rn-pago__plan[data-plan="' + id.replace(/"/g, '') + '"]');
+    if (!plan) return;
+    plan.classList.add('rn-pago__plan--elegido');
+    plan.parentNode.insertBefore(plan, plan.parentNode.firstChild);
+  })();
+</script>
+
+<style is:global>
+  @layer rn-kit {
+    .rn-pago { display: grid; gap: 12px; justify-items: center; width: 100%; text-align: center; }
+    .rn-pago__etiqueta { margin: 0; color: var(--rn-acento); font-size: .75rem; letter-spacing: .2em; text-transform: uppercase; }
+    .rn-pago__titulo { margin: 0; font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.1; }
+    .rn-pago__texto { margin: 0; color: var(--rn-texto-suave); }
+    .rn-pago__planes { display: grid; gap: 12px; width: 100%; }
+    .rn-pago__plan { display: grid; gap: 8px; justify-items: center; padding: 18px; border: 1px solid var(--rn-borde); border-radius: var(--rn-radio); background: var(--rn-superficie); }
+    .rn-pago__plan--elegido, .rn-pago__plan--destacado { border-color: var(--rn-acento); }
+    .rn-pago__nombre { margin: 0; font-size: 1.1rem; }
+    .rn-pago__precio { font-size: 1.6rem; font-weight: 800; }
+    .rn-pago__incluye { margin: 0; padding: 0; list-style: none; color: var(--rn-texto-suave); font-size: .9rem; }
+  }
+</style>

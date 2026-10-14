@@ -1,0 +1,26 @@
+---
+// Solo cifras aprobadas en marca.json. Uso libre: <Cifras>{(c) => <div>{c.valor} {c.etiqueta}</div>}</Cifras>
+import { cifrasAprobadas } from '@rn/contratos';
+import { contexto } from '../lib/contexto';
+
+interface Props { class?: string; claseItem?: string }
+const cifras = cifrasAprobadas(contexto(Astro).marca);
+const propio = Astro.slots.has('default');
+const items = propio ? await Promise.all(cifras.map(c => Astro.slots.render('default', [c]))) : [];
+---
+{cifras.length > 0 && (propio ? (
+  <div data-kit="cifras" class={Astro.props.class}>{items.map(h => <Fragment set:html={h} />)}</div>
+) : (
+  <ul data-kit="cifras" class:list={['rn-cifras', Astro.props.class]}>
+    {cifras.map(c => <li class:list={['rn-cifras__item', Astro.props.claseItem]}><strong>{c.valor}</strong><span>{c.etiqueta}</span></li>)}
+  </ul>
+))}
+
+<style is:global>
+  @layer rn-kit {
+    .rn-cifras { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+    .rn-cifras__item { display: grid; gap: 4px; padding: 18px; text-align: center; border: 1px solid var(--rn-borde); border-radius: var(--rn-radio); background: var(--rn-superficie); }
+    .rn-cifras__item strong { font-family: var(--rn-fuente-titulos); font-size: 2rem; line-height: 1; }
+    .rn-cifras__item span { color: var(--rn-texto-suave); font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; }
+  }
+</style>

@@ -43,8 +43,13 @@ public class Aprobacion {
     static final String CORS = "Antes de enlazar este HTML en Meta, añade el dominio donde lo publiques a "
             + "CORS_ORIGENES del CRM: sin eso, el navegador bloquea el registro";
 
+    /** @param urlPublica solo si es un sitio del generador (specs/010): donde lo sirve el CRM, para el anuncio */
     public record Resultado(UUID varianteId, int version, String endpointRegistro, String descarga,
-                            String corsRecordatorio) {
+                            String corsRecordatorio, String urlPublica) {
+
+        public Resultado(UUID varianteId, int version, String endpointRegistro, String descarga, String corsRecordatorio) {
+            this(varianteId, version, endpointRegistro, descarga, corsRecordatorio, null);
+        }
     }
 
     public record HtmlFinal(String nombreArchivo, byte[] contenido) {
@@ -156,6 +161,11 @@ public class Aprobacion {
         auditoria.registrar(ACTOR, sinIa ? Acciones.VARIANTE_APROBADA_SIN_IA : Acciones.VARIANTE_APROBADA,
                 "VARIANTE", varianteId, sinIa ? "CONFIRMO_REVISION_MANUAL" : null,
                 "{\"version\":" + numero + ",\"revision\":\"" + s.revision().getId() + "\"}");
+        if (s.vigente().orElseThrow().esSitio()) {
+            // El sitio lo sirve el CRM en su dominio: no hay HTML que descargar ni CORS que abrir.
+            return new Resultado(varianteId, numero, registro.endpointRegistro(), null, null,
+                    "/l/" + variante.getCodigo() + "/");
+        }
         return new Resultado(varianteId, numero, registro.endpointRegistro(),
                 "/api/admin/variantes/" + varianteId + "/html-final", CORS);
     }
@@ -185,6 +195,10 @@ public class Aprobacion {
                     json.mapeo(variante.getMapeoAprobado() != null ? variante.getMapeoAprobado()
                             : variante.getMapeo()));
         });
+        if (p.version().esSitio()) {
+            throw new OperacionNoPermitidaException("Esta variante es un sitio del generador: no se descarga, se publica en /l/"
+                    + p.variante().getCodigo() + "/");
+        }
         String html = new String(almacen.leer(p.version().getClaveObjeto()), StandardCharsets.UTF_8);
         String montado = montador.montar(new MontadorLanding.Entrada(html, MontadorLanding.Modo.FINAL,
                 Sesiones.de(json.textos(p.version().getOpciones()), p.mapeo(), p.evento(), true),

@@ -82,6 +82,10 @@ public class Situaciones {
          * campaña tiene que tener día: si no, nadie sabría a qué día inscribir.
          */
         public boolean mapeoCompleto() {
+            // Un sitio del generador manda el día elegido por su cuenta: no hay opciones que mapear.
+            if (vigente.isPresent() && vigente.get().esSitio()) {
+                return true;
+            }
             if (opciones.isEmpty()) {
                 return evento.diaDeLaCampana().isPresent();
             }

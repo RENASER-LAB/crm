@@ -1,0 +1,60 @@
+---
+// Layout de toda página del evento. Ver contratos/KIT.md.
+import '../styles/global.css';
+import './marca.css';
+import { getImage } from 'astro:assets';
+import { ajustesCss } from '@rn/contratos';
+import { contexto } from '../lib/contexto';
+import { cargarAjustes } from '../lib/carga';
+import { finDelEvento, scriptEstado } from '../lib/estado';
+import Seguimiento from './Seguimiento.astro';
+import Pie from './Pie.astro';
+
+// El tema del evento va después de marca.css para poder redefinir las variables.
+import.meta.glob('@evento/tema.css', { eager: true });
+
+interface Props { titulo?: string; descripcion?: string }
+const rn = contexto(Astro);
+const { evento, pagina } = rn;
+const nombres: Record<string, string> = { registro: 'Regístrate', gracias: 'Gracias', privacidad: 'Política de privacidad' };
+const titulo = Astro.props.titulo ?? (nombres[pagina] ? `${nombres[pagina]} · ${evento.campana}` : evento.seo.titulo);
+const descripcion = Astro.props.descripcion ?? evento.seo.descripcion;
+
+// Ajustes del editor visual: van al final del head, encima del tema y de las secciones.
+const cssAjustes = ajustesCss(cargarAjustes(), pagina);
+
+let ogImagen: string | null = null;
+if (evento.seo.imagen) {
+  const m = rn.medio(evento.seo.imagen);
+  if (typeof m !== 'string') {
+    const img = await getImage({ src: m, width: 1200, height: 630, format: 'jpg', quality: 82 });
+    ogImagen = Astro.site ? new URL(img.src, Astro.site).href : img.src;
+  }
+}
+---
+<!doctype html>
+<html lang="es" data-rn-estado="activo" data-rn-pagina={pagina}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <!-- El orden de las capas va antes que cualquier otro CSS: si un @layer rn-kit apareciera primero, quedaría por debajo del reset de Tailwind. -->
+    <style is:inline>@layer theme, base, rn-kit, components, utilities;</style>
+    <script is:inline set:html={scriptEstado(finDelEvento(evento))}></script>
+    <title>{titulo}</title>
+    <meta name="description" content={descripcion} />
+    <link rel="icon" href="data:," />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_PE" />
+    <meta property="og:title" content={titulo} />
+    <meta property="og:description" content={descripcion} />
+    {ogImagen && <meta property="og:image" content={ogImagen} />}
+    {ogImagen && <meta name="twitter:card" content="summary_large_image" />}
+    <Seguimiento />
+    <slot name="head" />
+    {cssAjustes && <style is:inline id="rn-ajustes" set:html={cssAjustes}></style>}
+  </head>
+  <body>
+    <slot />
+    <Pie />
+  </body>
+</html>

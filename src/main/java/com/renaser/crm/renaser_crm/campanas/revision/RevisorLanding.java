@@ -147,7 +147,12 @@ public class RevisorLanding {
         }
         String html;
         try {
-            html = new String(almacen.leer(ctx.version().getClaveObjeto()), StandardCharsets.UTF_8);
+            // Un sitio del generador (specs/010) se revisa entero: las fechas pueden estar en cualquier
+            // página y, con cuestionario, el formulario vive en registro/.
+            html = ctx.version().esSitio()
+                    ? com.renaser.crm.renaser_crm.campanas.aplicacion.Sitios.htmlParaRevisar(almacen,
+                            com.renaser.crm.renaser_crm.campanas.aplicacion.Sitios.Manifiesto.leer(ctx.version().getSitio()))
+                    : new String(almacen.leer(ctx.version().getClaveObjeto()), StandardCharsets.UTF_8);
         } catch (AlmacenLandings.AlmacenNoDisponibleException e) {
             log.warn("Revisión {}: el almacén no devolvió {}; queda EN_CURSO", revisionId,
                     ctx.version().getClaveObjeto());
@@ -155,7 +160,7 @@ public class RevisorLanding {
         }
         LandingLeida landing = lector.leer(html);
 
-        List<HallazgoPropuesto> deterministas = deterministas(landing, ctx.evento());
+        List<HallazgoPropuesto> deterministas = deterministas(landing, ctx.evento(), ctx.version().esSitio());
         RevisorIa.Resultado deIa = ia.revisar(landing, ctx.evento(),
                 deterministas.stream().map(HallazgoPropuesto::fragmento).toList());
         List<HallazgoPropuesto> todos = new ArrayList<>(deterministas);
@@ -181,10 +186,13 @@ public class RevisorLanding {
         return new Contexto(version, eventos.datos(campana));
     }
 
-    private List<HallazgoPropuesto> deterministas(LandingLeida landing, DatosEvento evento) {
+    private List<HallazgoPropuesto> deterministas(LandingLeida landing, DatosEvento evento, boolean sitio) {
         Map<String, HallazgoPropuesto> unicos = new LinkedHashMap<>();
         for (DetectorIncongruencias d : detectores) {
-            for (HallazgoPropuesto h : d.detectar(landing, evento)) {
+            // Un sitio del generador (specs/010) manda la fecha de su sesión por su cuenta: con una sola sesión
+            // no hay selector y no hace falta. Nombre y WhatsApp se exigen igual.
+            List<HallazgoPropuesto> propuestos = sitio && d instanceof DetectorFormulario f ? f.detectarEnSitio(landing) : d.detectar(landing, evento);
+            for (HallazgoPropuesto h : propuestos) {
                 unicos.putIfAbsent(h.tipo() + "|" + h.fragmento(), h);
             }
         }

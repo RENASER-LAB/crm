@@ -1,0 +1,20 @@
+---
+// Gracias propia de prueba: mismo comportamiento que la del kit (ok / ?r=nc).
+import Base from '../../../kit/Base.astro';
+import BotonWhatsApp from '../../../kit/BotonWhatsApp.astro';
+import AgregarCalendario from '../../../kit/AgregarCalendario.astro';
+---
+<Base>
+  <main class="mx-auto grid min-h-[70vh] max-w-lg content-center justify-items-center gap-5 px-5 py-14 text-center">
+    <h1 class="text-4xl font-extrabold">
+      <span data-rn-gracias="ok">¡Listo, ya estás dentro!</span>
+      <span data-rn-gracias="nc">Gracias por tu sinceridad.</span>
+    </h1>
+    <div data-rn-gracias="ok" class="grid justify-items-center gap-3">
+      <p>Únete al grupo para recibir la ubicación.</p>
+      <BotonWhatsApp tipo="grupo" />
+      <AgregarCalendario sesion="aqp">Guardar en mi calendario</AgregarCalendario>
+    </div>
+    <p data-rn-gracias="nc">Te avisaremos de la próxima fecha.</p>
+  </main>
+</Base>

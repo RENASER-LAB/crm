@@ -23,7 +23,18 @@ public class DetectorFormulario implements DetectorIncongruencias {
 
     @Override
     public List<HallazgoPropuesto> detectar(LandingLeida landing, DatosEvento evento) {
-        List<String> faltan = landing.formulario().faltantes(evento.diaDeLaCampana().isPresent());
+        return hallazgos(landing.formulario().faltantes(evento.diaDeLaCampana().isPresent()));
+    }
+
+    /**
+     * Un sitio del generador de landings (specs/010): su registro manda la fecha de la sesión elegida (o de la
+     * única que tiene), así que el selector de sesión solo falta si el formulario no se reconoce.
+     */
+    public List<HallazgoPropuesto> detectarEnSitio(LandingLeida landing) {
+        return hallazgos(landing.formulario().faltantes(true));
+    }
+
+    private List<HallazgoPropuesto> hallazgos(List<String> faltan) {
         if (faltan.isEmpty()) {
             return List.of();
         }

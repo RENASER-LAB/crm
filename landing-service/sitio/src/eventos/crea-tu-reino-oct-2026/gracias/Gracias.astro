@@ -1,0 +1,63 @@
+---
+// Gracias de Crea tu reino: el mismo arco de la portada, ahora abierto. Con ?r=nc el kit muestra los
+// bloques data-rn-gracias="nc".
+import { contexto } from '../../../lib/contexto';
+import Base from '../../../kit/Base.astro';
+import Dato from '../../../kit/Dato.astro';
+import BotonWhatsApp from '../../../kit/BotonWhatsApp.astro';
+import AgregarCalendario from '../../../kit/AgregarCalendario.astro';
+
+const { evento, base } = contexto(Astro);
+const calendario = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>';
+---
+<Base>
+  <div class="cr">
+    <header class="cr-barra"><a class="cr-marca" href={base}>Rena<span>ser</span></a></header>
+    <main class="gracias">
+      <div class="gracias__fondo" aria-hidden="true"></div>
+      <div class="cr-dentro gracias__dentro">
+        <h1 class="gracias__titulo">
+          <span data-rn-gracias="ok">Tu lugar en el reino está registrado.</span>
+          <span data-rn-gracias="nc">Esta vez no es tu momento, y está bien.</span>
+        </h1>
+
+        <div data-rn-gracias="ok" class="gracias__bloque">
+          <p>Te escribiremos por WhatsApp con la ubicación y los recordatorios. Ahora solo falta que vengas.</p>
+          <BotonWhatsApp tipo="grupo" class="rn-boton cr-pildora cr-pildora--grande">Unirme al grupo oficial</BotonWhatsApp>
+          <dl class="datos">
+            <div><dt>Fecha</dt><dd><Dato campo="fecha" /></dd></div>
+            <div><dt>Hora</dt><dd><Dato campo="hora_inicio" /></dd></div>
+            <div><dt>Lugar</dt><dd><Dato campo="lugar" />, <Dato campo="ciudad" /></dd></div>
+          </dl>
+          <AgregarCalendario class="rn-boton cr-pildora cr-pildora--oscura calendario"><Fragment set:html={calendario} /> Agregar a mi calendario</AgregarCalendario>
+        </div>
+
+        <div data-rn-gracias="nc" class="gracias__bloque">
+          <p>Guardamos tus datos. Cuando se abra una nueva fecha de {evento.campana}, vas a poder volver a registrarte.</p>
+          <a class="volver" href={base}>Volver a la página del evento</a>
+        </div>
+      </div>
+    </main>
+  </div>
+</Base>
+
+<style>
+  .gracias { position: relative; isolation: isolate; min-height: 100svh; display: grid; align-items: center; padding-block: 120px 72px; overflow: hidden; }
+  .gracias__fondo {
+    position: absolute; inset: auto -20% -30% -20%; height: 75%; z-index: -1; pointer-events: none;
+    background: radial-gradient(55% 60% at 50% 100%, rgba(244, 112, 15, .9), rgba(226, 24, 12, .5) 45%, transparent 75%);
+    filter: blur(24px);
+  }
+  .gracias__dentro { display: grid; gap: 32px; justify-items: center; text-align: center; }
+  .gracias__titulo { margin: 0; font-weight: 400; font-size: clamp(2.6rem, 9vw, 5.4rem); line-height: 1; letter-spacing: -.03em; max-width: 14ch; text-wrap: balance; }
+  .gracias__bloque { display: grid; gap: 24px; justify-items: center; width: min(100%, 560px); }
+  .gracias__bloque p { margin: 0; max-width: 42ch; color: var(--rn-texto-suave); line-height: 1.6; font-size: 1.08rem; }
+  .datos { margin: 0; width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--cr-linea); text-align: left; }
+  .datos div { padding: 14px 10px 0 0; display: grid; gap: 4px; }
+  .datos div + div { padding-left: 12px; border-left: 1px solid var(--cr-linea); }
+  .datos dt { font-size: .74rem; color: var(--cr-tenue); }
+  .datos dd { margin: 0; font-size: .95rem; }
+  .gracias__bloque :global(.calendario svg) { width: 18px; height: 18px; }
+  .gracias__bloque :global(.calendario)::before { display: none; }
+  .volver { color: var(--rn-texto); min-height: 48px; display: inline-flex; align-items: center; text-underline-offset: 4px; text-decoration-color: var(--cr-naranja); }
+</style>
