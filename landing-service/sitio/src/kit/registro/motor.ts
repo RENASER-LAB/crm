@@ -49,6 +49,8 @@ export interface Pixel {
   estandar(nombre: string, datos: Record<string, unknown>, eventID?: string): void;
   /** Recibe el nombre sin prefijo ("Lead"); el prefijo lo agrega quien lo implementa. */
   personalizado(nombre: string, datos: Record<string, unknown>): void;
+  /** Etapa del embudo (contratos/src/embudo.ts): "paso:<n>", "registro" o "califico". */
+  etapa?(disparador: string): void;
 }
 export interface Entorno {
   fetch: (url: string, init: RequestInit) => Promise<{ ok: boolean; status: number }>;
@@ -297,6 +299,8 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
   function emitirPixel(calificado: boolean, ids: EnvioRegistro['event_ids']) {
     const datos = { content_name: cfg.campana, content_category: 'evento' };
     try {
+      env.pixel.etapa?.('registro');
+      if (calificado) env.pixel.etapa?.('califico');
       if (calificado) {
         env.pixel.estandar('Lead', datos, ids.lead);
         env.pixel.estandar('CompleteRegistration', datos, ids.complete_registration);
@@ -336,6 +340,7 @@ export function crearMotor(cfg: ConfigMotor, env: Entorno) {
         }
         estado.paso++;
         guardar();
+        try { env.pixel.etapa?.(`paso:${estado.paso}`); } catch { /* el Pixel no frena el registro */ }
         return { tipo: 'paso', paso: estado.paso };
       }
 

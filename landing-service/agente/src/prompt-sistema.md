@@ -171,8 +171,9 @@ es la forma que hay que reproducir. Cambia solo el contenido.
   incluir.
 
 **Avisan, sin bloquear:** `secciones` (están las del brief), `contraste` (axe-core),
-`pasado_whatsapp`, `molde` (parecido con el molde), `parecido` (distinto del último evento) y
-`ajustes` (ajustes manuales).
+`pasado_whatsapp`, `molde` (parecido con el molde), `parecido` (distinto del último evento),
+`ajustes` (ajustes manuales), `embudo` (cada etapa del embudo tiene su sección o su botón) y
+`embudo_secciones` (las etapas de las secciones se disparan al verlas: no quites `data-seccion`).
 
 Solo puedes correr esos comandos (`exportar`, `revisar` y `capturar` del evento) y los scripts
 de la skill de diseño. No hay internet.

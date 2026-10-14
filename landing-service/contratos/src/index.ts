@@ -1,4 +1,5 @@
 export * from './comunes.ts';
+export * from './embudo.ts';
 export * from './marca.ts';
 export * from './cuestionario.ts';
 export * from './evento.ts';

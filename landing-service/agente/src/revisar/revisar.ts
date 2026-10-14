@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
-import { Ajustes, Cuestionario, EnvioRegistro, Evento, Marca, cuestionarioCorto, finDeSesion, type Control, type Pregunta } from '@rn/contratos';
+import { Ajustes, Cuestionario, EnvioRegistro, Evento, Marca, cuestionarioCorto, embudoDelEvento, finDeSesion, type Control, type EtapaResuelta, type Pregunta } from '@rn/contratos';
 import { SCRIPT_NAME, escribirJson, leerJson, rutaChrome, rutas } from '../rutas.ts';
 import { exportar } from '../exportar.ts';
 import { bajarYVolver, mosaicos } from '../referencias.ts';
@@ -193,7 +193,7 @@ export const detalleAjustes = (malos: AjusteSinAplicar[], total: number) =>
 
 const axeFuente = () => fs.readFileSync(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
 
-async function revisarPagina(browser: Browser, s: Servidor, p: Pagina, evento: Evento, marca: Marca | null, secciones: string[] | null, cs: Controles, avisos: string[]) {
+async function revisarPagina(browser: Browser, s: Servidor, p: Pagina, evento: Evento, etapas: EtapaResuelta[], secciones: string[] | null, cs: Controles, avisos: string[], marca: Marca | null, seccionesVistas: Set<string>) {
   const ctx = await browser.newContext(MOVIL);
   await ctx.addInitScript({ content: SCRIPT_NAME });
   const pixel = await espiarPixel(ctx);
@@ -249,8 +249,10 @@ async function revisarPagina(browser: Browser, s: Servidor, p: Pagina, evento: E
       cs.agregar('cta_visible', 'El botón de registro se ve en la primera pantalla del celular', true, d.ctaVisible, d.ctaVisible ? undefined : `${P}: hay que bajar para verlo`);
     }
     const pref = evento.seguimiento.prefijo_eventos;
+    const entro = etapas.find(x => x.disparador === 'entro');
     const esperados = esLanding ? ['PageView', 'ViewContent', ...(pref ? [`${pref}_Info_View`] : [])]
       : p.pagina === 'registro' ? ['PageView', ...(pref ? [`${pref}_Formulario_Iniciado`] : [])] : ['PageView'];
+    if (entro && p.pagina !== 'gracias') esperados.push(entro.evento);
     const faltanEv = esperados.filter(n => !tiene(pixel, n));
     cs.agregar('pixel_carga', 'El Pixel manda los eventos de carga', true, !faltanEv.length, faltanEv.length ? `${P}: faltan ${faltanEv.join(', ')}` : undefined);
     cs.agregar('movil_scroll', 'Sin scroll horizontal a 390 px', true, d.ancho <= 390, d.ancho > 390 ? `${P}: mide ${d.ancho} px` : undefined);
@@ -270,6 +272,17 @@ async function revisarPagina(browser: Browser, s: Servidor, p: Pagina, evento: E
       const faltanSec = secciones.filter(x => !d.secciones.includes(x));
       cs.agregar('secciones', 'Están las secciones del brief', false, !faltanSec.length, faltanSec.length ? `${P}: faltan ${faltanSec.join(', ')}` : undefined);
     }
+    if (esLanding) {
+      // Las etapas de las secciones, en un Chromium de verdad: se lleva cada sección al medio y se espera.
+      d.secciones.forEach(x => seccionesVistas.add(x));
+      const deSeccion = etapas.filter(x => x.disparador.startsWith('seccion:') && d.secciones.includes(x.disparador.slice(8)));
+      for (const x of deSeccion) {
+        await page.locator(`[data-seccion="${x.disparador.slice(8)}"]`).first().evaluate(e => e.scrollIntoView({ block: 'center', behavior: 'instant' })).catch(() => undefined);
+        await page.waitForTimeout(1300);
+      }
+      const noSalieron = deSeccion.filter(x => !tiene(pixel, x.evento)).map(x => `«${x.nombre}»`);
+      if (deSeccion.length) cs.agregar('embudo_secciones', 'Las etapas del embudo se disparan al ver su sección', false, !noSalieron.length, noSalieron.length ? `${P}: no se dispararon ${noSalieron.join(', ')}` : undefined);
+    }
     try {
       await page.addScriptTag({ content: axeFuente() });
       const n = await page.evaluate(async () => {
@@ -282,7 +295,23 @@ async function revisarPagina(browser: Browser, s: Servidor, p: Pagina, evento: E
   } finally { await ctx.close(); }
 }
 
-async function flujoCuestionario(browser: Browser, s: Servidor, c: Cuestionario, evento: Evento, descalificar: boolean, cs: Controles) {
+/** Etapas del embudo que esta landing no puede disparar (se quitó la sección, no hay pago…). Avisa, no bloquea. */
+function revisarEmbudo(etapas: EtapaResuelta[], evento: Evento, cuest: Cuestionario | null, secciones: Set<string>, cs: Controles) {
+  if (!etapas.length) return;
+  const pasos = cuest?.pasos.length ?? 1;
+  const conPago = evento.acceso.tipo === 'pagado' && evento.planes.some(p => p.link_pago);
+  const sinDonde = etapas.flatMap(x => {
+    const d = x.disparador;
+    if (d.startsWith('seccion:') && !secciones.has(d.slice(8))) return [`«${x.nombre}» espera la sección ${d.slice(8)}, que esta landing no tiene`];
+    if (d === 'clic:pago' && !conPago) return [`«${x.nombre}»: el evento no tiene entradas con link de pago`];
+    if (d.startsWith('paso:') && Number(d.slice(5)) >= pasos) return [`«${x.nombre}»: el cuestionario no tiene paso ${d.slice(5)} antes del último`];
+    return [];
+  });
+  cs.agregar('embudo', 'Las etapas del embudo tienen dónde dispararse', false, !sinDonde.length,
+    sinDonde.length ? sinDonde.join('; ') : `${etapas.length} etapas: ${etapas.map(x => x.evento).join(', ')}`);
+}
+
+async function flujoCuestionario(browser: Browser, s: Servidor, c: Cuestionario, evento: Evento, descalificar: boolean, cs: Controles, etapas: EtapaResuelta[] = []) {
   const ctx = await browser.newContext(MOVIL);
   await ctx.addInitScript({ content: SCRIPT_NAME });
   const pixel = await espiarPixel(ctx);
@@ -306,6 +335,10 @@ async function flujoCuestionario(browser: Browser, s: Servidor, c: Cuestionario,
     if (invalidos) problemas.push(`${invalidos} envíos no cumplen el contrato`);
     if (!parcial) problemas.push('no se envió el paso 1 (completo: false)');
     if (!final) problemas.push('no se envió el registro completo');
+    for (const x of etapas.filter(e => e.disparador === 'registro' || e.disparador === 'califico')) {
+      const debe = x.disparador === 'registro' || !descalificar;
+      if (debe !== tiene(pixel, x.evento)) problemas.push(debe ? `no mandó la etapa ${x.evento}` : `mandó la etapa ${x.evento} a pesar de no calificar`);
+    }
     if (descalificar) {
       if (leads.length) problemas.push('mandó Lead a pesar de no calificar');
       if (final && final.calificado !== false) problemas.push('el envío final no dice calificado: false');
@@ -508,14 +541,18 @@ export async function revisar(id: string, o: OpcionesRevisar = {}): Promise<Resu
       }
     }
     if (o.soloCapturas) return finalizar();
+    const laMarca = marca?.success ? marca.data : null;
+    const etapas = laMarca ? embudoDelEvento(evento, laMarca) : [];
+    const seccionesVistas = new Set<string>();
     for (const p of paginas) {
       log(`Revisando ${p.pagina}…`);
-      await revisarPagina(browser, s, p, evento, marca?.success ? marca.data : null, secciones?.[p.pagina] ?? null, cs, avisos);
+      await revisarPagina(browser, s, p, evento, etapas, secciones?.[p.pagina] ?? null, cs, avisos, laMarca, seccionesVistas);
     }
+    revisarEmbudo(etapas, evento, cuest, seccionesVistas, cs);
     if (cuest) {
       log('Llenando el cuestionario…');
-      await flujoCuestionario(browser, s, cuest, evento, false, cs);
-      if (evento.registro.filtro && cuest.pasos.some(p => p.preguntas.some(q => q.opciones?.some(x => x.descalifica)))) await flujoCuestionario(browser, s, cuest, evento, true, cs);
+      await flujoCuestionario(browser, s, cuest, evento, false, cs, etapas);
+      if (evento.registro.filtro && cuest.pasos.some(p => p.preguntas.some(q => q.opciones?.some(x => x.descalifica)))) await flujoCuestionario(browser, s, cuest, evento, true, cs, etapas);
     }
     const ctxTmp = await browser.newContext(MOVIL);
   await ctxTmp.addInitScript({ content: SCRIPT_NAME });
