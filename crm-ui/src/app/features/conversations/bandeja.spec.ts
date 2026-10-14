@@ -1,0 +1,253 @@
+import { HttpRequest, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { convertToParamMap, provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
+import type { ConversacionBandejaApi, MensajeBandeja } from '../../core/conversaciones/bandeja-api';
+import { BandejaConversaciones } from './bandeja';
+import { ConversacionAbierta } from './conversacion-abierta';
+
+export const ID = (n: number) => `0192a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
+const minutosAtras = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
+const enHoras = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString();
+
+export function conversacion(extra: Partial<ConversacionBandejaApi> = {}): ConversacionBandejaApi {
+  return {
+    conversation_id: ID(1), interlocutor: '51999888777', state: 'PENDIENTE_HUMANO', revision: 3, pending: true,
+    window_until: enHoras(20), last_activity: minutosAtras(20.5), operador_id: null, responsable: null,
+    contacto: { id: 'k1', nombre: 'Rosa Quispe' }, ...extra,
+  };
+}
+
+export function mensaje(sequence: number, extra: Partial<MensajeBandeja> = {}): MensajeBandeja {
+  return {
+    message_id: ID(100 + sequence), sequence, direction: 'ENTRANTE', content: { type: 'text', text: { body: `mensaje ${sequence}` } },
+    occurred_at: minutosAtras(30 - sequence), source: 'WHATSAPP', execution: null, delivery: null, ...extra,
+  };
+}
+
+describe('Bandeja de Conversaciones (spec 011)', () => {
+  let f: ComponentFixture<BandejaConversaciones>;
+  let http: HttpTestingController;
+  const consultar = vi.fn();
+
+  const el = () => f.nativeElement as HTMLElement;
+  const paso = async () => {
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r, 0));
+    f.detectChanges();
+  };
+  /** Espera a que salga un pedido que cumpla `pred` y lo devuelve (exactamente uno). */
+  async function pedido(pred: (r: HttpRequest<unknown>) => boolean): Promise<TestRequest> {
+    for (let i = 0; i < 30; i++) {
+      const r = http.match(pred);
+      if (r.length === 1) return r[0];
+      if (r.length > 1) throw new Error(`${r.length} pedidos iguales`);
+      await new Promise((res) => setTimeout(res, 0));
+    }
+    throw new Error('No salió el pedido esperado');
+  }
+  const lista = (r: HttpRequest<unknown>) => r.url === '/api/bandeja/conversaciones';
+  const hilo = (id = ID(1)) => (r: HttpRequest<unknown>) => r.url === `/api/bandeja/conversaciones/${id}/mensajes` && r.method === 'GET';
+
+  async function montar(query: Record<string, string> = {}): Promise<void> {
+    f = TestBed.createComponent(BandejaConversaciones);
+    f.componentRef.setInput('consulta', convertToParamMap(query));
+    f.detectChanges();
+    await paso();
+  }
+
+  async function abrirPrimera(mensajes: MensajeBandeja[] = [mensaje(5), mensaje(6)], cursor: string | null = null): Promise<void> {
+    el().querySelector<HTMLButtonElement>('.cv-fila')!.click();
+    f.detectChanges();
+    (await pedido(hilo())).flush({ items: mensajes, next_cursor: cursor });
+    await paso();
+  }
+
+  beforeEach(() => {
+    consultar.mockClear();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: AtencionPendiente, useValue: { total: signal(2), items: signal([]), sinConexion: signal(false), consultar } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    f?.destroy();
+    http.verify();
+  });
+
+  it('abre en «Esperan a una persona» y pinta cada fila con nombre, estado, quién la tiene y la demora', async () => {
+    await montar();
+    const req = await pedido(lista);
+    expect(req.request.params.get('pending')).toBe('true');
+    expect(req.request.params.get('limit')).toBe('30');
+    req.flush({
+      items: [
+        conversacion(),
+        conversacion({ conversation_id: ID(2), interlocutor: '51999888776', state: 'TOMADA', pending: false, responsable: 'OTRA_PERSONA', contacto: null, last_activity: minutosAtras(2) }),
+      ],
+      next_cursor: null,
+    });
+    await paso();
+
+    const filas = [...el().querySelectorAll('.cv-fila')];
+    expect(filas.map((x) => x.querySelector('.cv-fila-titulo')?.textContent?.trim())).toEqual(['Rosa Quispe', '+51 999 888 776']);
+    expect(filas[0].textContent).toContain('Espera a una persona');
+    expect(filas[0].querySelector('.demorada')?.textContent).toContain('Espera hace 20 min');
+    expect(filas[1].textContent).toContain('Tomada');
+    expect(filas[1].textContent).toContain('Otra persona');
+    const activo = el().querySelector('.cv-chips .chip.activo');
+    expect(activo?.textContent).toContain('Esperan a una persona');
+    expect(activo?.textContent).toContain('2');
+  });
+
+  it('cada chip pide lo suyo y «Postulantes» viaja también en «Cargar más»', async () => {
+    await montar();
+    (await pedido(lista)).flush({ items: [], next_cursor: null });
+    await paso();
+    expect(el().querySelector('.cv-nota')?.textContent).toContain('Nadie espera a una persona');
+
+    const chip = (texto: string) => [...el().querySelectorAll<HTMLButtonElement>('.cv-chips .chip')].find((c) => c.textContent?.includes(texto))!;
+    chip('Tomadas').click();
+    f.detectChanges();
+    await paso();
+    const tomadas = await pedido(lista);
+    expect(tomadas.request.params.get('state')).toBe('TOMADA');
+    expect(tomadas.request.params.has('pending')).toBe(false);
+    tomadas.flush({ items: [], next_cursor: null });
+
+    chip('Postulantes').click();
+    f.detectChanges();
+    await paso();
+    const postulantes = await pedido(lista);
+    expect(postulantes.request.params.get('postulantes')).toBe('solo');
+    postulantes.flush({ items: [conversacion({ state: 'AUTOMATICA', pending: false })], next_cursor: 'cursor-2' });
+    await paso();
+
+    el().querySelector<HTMLButtonElement>('.cargar-mas')!.click();
+    f.detectChanges();
+    const mas = await pedido(lista);
+    expect(mas.request.params.get('postulantes')).toBe('solo');
+    expect(mas.request.params.get('cursor')).toBe('cursor-2');
+    mas.flush({ items: [conversacion({ conversation_id: ID(3), state: 'AUTOMATICA', pending: false })], next_cursor: null });
+    await paso();
+    expect(el().querySelectorAll('.cv-fila')).toHaveLength(2);
+    expect(el().querySelector('.cargar-mas')).toBeNull();
+  });
+
+  it('buscar un teléfono busca en todas, con solo sus dígitos, y lo dice', async () => {
+    await montar();
+    (await pedido(lista)).flush({ items: [], next_cursor: null });
+    const campo = el().querySelector<HTMLInputElement>('input.cv-buscar')!;
+    campo.value = '+51 999';
+    campo.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    await paso();
+    const req = await pedido(lista);
+    expect(req.request.params.get('search')).toBe('51999');
+    expect(req.request.params.has('pending')).toBe(false);
+    req.flush({ items: [], next_cursor: null });
+    await paso();
+    expect(el().querySelector('.buscando')?.textContent).toContain('«51999» en todas');
+    expect(el().querySelector('.cv-nota')?.textContent).toContain('Ninguna conversación con ese teléfono');
+  });
+
+  it('al abrir una conversación enseña quién escribió, el estado de cada envío y los enlaces a la ficha', async () => {
+    await montar();
+    (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
+    await paso();
+    await abrirPrimera([
+      mensaje(5, { content: { type: 'text', text: { body: 'Quiero hablar con alguien' } } }),
+      mensaje(6, { direction: 'SALIENTE', source: 'RESPUESTA', content: { type: 'text', body: 'Te paso con el equipo' }, execution: 'ACEPTADO', delivery: 'read' }),
+      mensaje(7, { direction: 'SALIENTE', source: 'MANUAL', content: { type: 'text', body: 'Hola Rosa' }, execution: 'INCIERTO' }),
+    ], 'antes');
+
+    const burbujas = [...el().querySelectorAll('.cv-mensajes .cv-burbuja')];
+    expect(burbujas.map((b) => b.querySelector('.autor')?.textContent)).toEqual(['La persona', 'El bot', 'Consola del equipo']);
+    expect(burbujas[0].querySelector('.entrega')).toBeNull();
+    expect(burbujas[1].querySelector('.entrega')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('✓✓ Leído');
+    expect(burbujas[2].querySelector('.entrega')?.textContent).toContain('Sin confirmar');
+    expect(el().querySelector('.cv-fila.activa')).not.toBeNull();
+
+    const enlaces = [...el().querySelectorAll<HTMLAnchorElement>('.cv-meta a')];
+    expect(enlaces.map((a) => a.textContent?.trim())).toEqual(['Ver ficha', 'Programar seguimiento']);
+    expect(enlaces[0].getAttribute('href')).toBe('/contactos/k1');
+    expect(enlaces[1].getAttribute('href')).toBe(`/contactos/k1?seguimiento=nuevo&conversacion=${ID(1)}`);
+    expect(el().querySelector('.avisos-hilo')?.textContent).toContain('Lleva 20 min esperando');
+
+    // «Ver mensajes anteriores» pide la página de antes y la pone arriba.
+    el().querySelector<HTMLButtonElement>('.anteriores button')!.click();
+    f.detectChanges();
+    const anteriores = await pedido(hilo());
+    expect(anteriores.request.params.get('cursor')).toBe('antes');
+    anteriores.flush({ items: [mensaje(3), mensaje(4)], next_cursor: null });
+    await paso();
+    expect([...el().querySelectorAll('.cv-mensajes .cv-texto')].map((p) => p.textContent)).toEqual([
+      'mensaje 3', 'mensaje 4', 'Quiero hablar con alguien', 'Te paso con el equipo', 'Hola Rosa',
+    ]);
+    expect(el().querySelector('.anteriores')).toBeNull();
+  });
+
+  it('avisa si la tiene otra persona y si la ventana de 24 h está cerrada', async () => {
+    await montar();
+    (await pedido(lista)).flush({
+      items: [conversacion({ state: 'TOMADA', pending: false, responsable: 'OTRA_PERSONA', window_until: minutosAtras(60), contacto: null })],
+      next_cursor: null,
+    });
+    await paso();
+    await abrirPrimera();
+    const avisos = el().querySelector('.avisos-hilo')!.textContent!;
+    expect(avisos).toContain('La tiene otra persona');
+    expect(avisos).toContain('plantilla aprobada');
+    expect(el().querySelector('.cv-meta')?.textContent).toContain('No está en Contactos');
+  });
+
+  it('con ?id= abre esa conversación aunque no esté en la lista: la busca en el bot', async () => {
+    await montar({ id: ID(9) });
+    (await pedido((r) => lista(r) && r.params.get('limit') === '30')).flush({ items: [], next_cursor: null });
+    (await pedido((r) => lista(r) && r.params.get('limit') === '100' && r.params.get('pending') === 'true')).flush({ items: [] });
+    (await pedido((r) => lista(r) && r.params.get('state') === 'TOMADA')).flush({
+      items: [conversacion({ conversation_id: ID(9), state: 'TOMADA', pending: false, responsable: 'CONSOLA' })],
+    });
+    (await pedido(hilo(ID(9)))).flush({ items: [mensaje(1)], next_cursor: null });
+    await paso();
+    expect(el().querySelector('.cv-hilo-titulo')?.textContent).toContain('Rosa Quispe');
+  });
+
+  it('si el bot no responde lo dice en llano, sin cerrar nada', async () => {
+    await montar();
+    (await pedido(lista)).flush({ code: 'bandeja_no_disponible', message: 'timeout 3000ms' }, { status: 503, statusText: 'No disponible' });
+    await paso();
+    const aviso = el().querySelector('.cv-nota.mala')!.textContent!;
+    expect(aviso).toContain('El bot no responde');
+    expect(aviso).not.toContain('timeout');
+  });
+
+  it('los mensajes nuevos no mueven el hilo mientras se escribe: aparece «1 mensaje nuevo · Ver»', async () => {
+    await montar();
+    (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
+    await paso();
+    await abrirPrimera();
+    f.debugElement.injector.get(ConversacionAbierta).borrador.set('Hola, ya te');
+
+    const sondeo = (f.componentInstance as unknown as { sondear(): Promise<void> }).sondear();
+    (await pedido(lista)).flush({ items: [conversacion({ revision: 4 })], next_cursor: null });
+    (await pedido(hilo())).flush({ items: [mensaje(5), mensaje(6), mensaje(7)], next_cursor: null });
+    await sondeo;
+    await paso();
+
+    const nuevos = el().querySelector<HTMLButtonElement>('button.nuevos')!;
+    expect(nuevos.textContent).toContain('1 mensaje nuevo · Ver');
+    nuevos.click();
+    f.detectChanges();
+    expect(el().querySelector('button.nuevos')).toBeNull();
+  });
+});

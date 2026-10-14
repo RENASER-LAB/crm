@@ -785,3 +785,153 @@ button.con-icono svg { width: 1rem; height: 1rem; flex: none; }
     font-weight: 600;
   }
 }
+
+/* ====  Conversaciones: lista e hilo (specs/011)  ====
+   La misma pantalla tiene dos pestañas, «Bandeja» (el bot nuevo) e «Historial» (el chat viejo),
+   y las dos se ven igual: lista a la izquierda, hilo a la derecha. El esqueleto vive aquí una sola
+   vez y lo usan las dos (features/conversations/bandeja.ts e historial.ts). En el móvil se ve la
+   lista o el hilo, con un botón para volver. */
+.cv-monitor {
+  display: grid;
+  grid-template-columns: minmax(17rem, 22rem) minmax(0, 1fr);
+  gap: var(--e-4);
+  align-items: start;
+}
+.cv-panel {
+  min-width: 0;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: var(--r-lg);
+  overflow: hidden;
+}
+.cv-cabecera {
+  display: grid;
+  gap: var(--e-2);
+  padding: var(--e-3) var(--e-4);
+  border-bottom: 1px solid var(--borde);
+}
+.cv-buscar { width: 100%; min-height: 2.75rem; }
+.cv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--e-2);
+  .chip { flex: none; }
+}
+.cv-nota {
+  margin: 0;
+  padding: var(--e-3) var(--e-4);
+  font-size: var(--fs-sm);
+  color: var(--texto-sec);
+  &.mala { color: var(--peligro); font-weight: 600; }
+}
+/* La lista no salta: las filas nuevas entran arriba y el navegador ancla lo que se está mirando. */
+.cv-filas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 70dvh;
+  overflow-y: auto;
+  overflow-anchor: auto;
+}
+.cv-fila {
+  display: grid;
+  gap: 0.2rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.7rem var(--e-4);
+  border: 0;
+  border-bottom: 1px solid var(--borde);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  text-align: left;
+  cursor: pointer;
+  &.activa, &.activa:hover:not(:disabled) { background: var(--acento-suave); }
+}
+.cv-fila-linea {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--e-2);
+  min-width: 0;
+}
+.cv-fila-titulo {
+  min-width: 0;
+  font-weight: 650;
+  font-size: var(--fs-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cv-fila-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: var(--fs-xs);
+  color: var(--texto-sec);
+}
+.cv-hilo { display: flex; flex-direction: column; min-height: 60dvh; }
+.cv-hilo-cabecera {
+  display: grid;
+  gap: var(--e-2);
+  padding: var(--e-3) var(--e-4);
+  border-bottom: 1px solid var(--borde);
+}
+.cv-hilo-titulo { margin: 0; font-size: var(--fs-md); overflow-wrap: anywhere; }
+.cv-meta {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--texto-sec);
+  a { color: var(--acento-texto); font-weight: 600; }
+}
+.cv-mensajes {
+  list-style: none;
+  margin: 0;
+  padding: var(--e-3) var(--e-4);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  overflow-y: auto;
+  max-height: 62dvh;
+  > li { display: flex; }
+  > li.saliente { justify-content: flex-end; }
+}
+.cv-burbuja {
+  max-width: min(76%, 32.5rem);
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.5rem 0.7rem;
+  border-radius: 12px;
+  background: var(--entrante, #f1f5f9);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+li.saliente > .cv-burbuja { background: var(--saliente, #dcf8c6); }
+.cv-texto { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cv-hora { font-size: var(--fs-xs); color: var(--texto-sec); white-space: nowrap; }
+.cv-vacio-hilo {
+  margin: auto;
+  padding: var(--e-5);
+  color: var(--texto-sec);
+  font-size: var(--fs-sm);
+  text-align: center;
+}
+.cv-volver { display: none; }
+@media (max-width: 760px) {
+  .cv-monitor { grid-template-columns: 1fr; }
+  .cv-monitor.con-abierta > .cv-lista { display: none; }
+  .cv-monitor:not(.con-abierta) > .cv-hilo { display: none; }
+  .cv-volver {
+    display: inline-flex;
+    justify-self: start;
+    min-height: 2.75rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--acento-texto);
+  }
+  .cv-mensajes { max-height: none; }
+}

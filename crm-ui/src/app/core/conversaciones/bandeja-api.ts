@@ -290,6 +290,32 @@ export class BandejaApi {
     return pagina.items.find((c) => c.conversation_id === id) ?? null;
   }
 
+  /**
+   * Encuentra una conversación por su id cuando solo se tiene eso (un enlace `?id=` de la campana o
+   * de Inicio). Con el teléfono, lo busca; sin él, mira primero entre las que esperan y las tomadas,
+   * que es de donde vienen esos enlaces, y después en la primera página de todas y de postulantes.
+   */
+  async localizar(id: string, telefono?: string | null): Promise<ConversacionBandeja | null> {
+    const digitos = telefono?.replace(/\D/g, '') ?? '';
+    if (digitos) {
+      return (await this.buscar(id, digitos, 'excluir')) ?? (await this.buscar(id, digitos, 'solo'));
+    }
+    const consultas: ConsultaBandeja[] = [{ pending: true }, { state: 'TOMADA' }, {}, { postulantes: 'solo' }];
+    for (const consulta of consultas) {
+      const pagina = await this.llamar(() =>
+        this.api.invoke(apiBandejaConversacionesGet, {
+          ...(consulta.pending ? { pending: true } : {}),
+          ...(consulta.state ? { state: consulta.state } : {}),
+          ...(consulta.postulantes === 'solo' ? { postulantes: 'solo' as const } : {}),
+          limit: 100,
+        }),
+      );
+      const encontrada = pagina.items.find((c) => c.conversation_id === id);
+      if (encontrada) return encontrada;
+    }
+    return null;
+  }
+
   /** Una página del hilo (los más recientes; con `cursor`, los anteriores). `null` si llegó tarde. */
   async mensajes(id: string, cursor?: string | null): Promise<PaginaMensajes | null> {
     return this.ultima('hilo', async () => {
