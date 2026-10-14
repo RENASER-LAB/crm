@@ -30,7 +30,7 @@ def test_openapi_completo_resuelve_referencias_y_conserva_contrato_crm_anterior(
         document = yaml.safe_load(path.read_text())
         validate(document, base_uri=path.as_uri())
     original = subprocess.check_output(["git", "show", "HEAD:contracts/openapi-crm.yaml"], cwd=root).decode()
-    # Siete descripciones antiguas con comas se interpretaban como propiedades YAML nulas.
+    # Descripciones antiguas con comas que se interpretaban como propiedades YAML nulas.
     correcciones = [
         "Slug repetido, o publicado sin ningún día (ProblemDetail con detail en español)",
         "Un día sin fecha u horario, o con fin antes del inicio",
@@ -40,6 +40,21 @@ def test_openapi_completo_resuelve_referencias_y_conserva_contrato_crm_anterior(
         "si hay mapsUrl, salen de él",
         "Uno por variable, en orden",
         "si es false, «Inscribirme» del bot manda el enlace en vez del mini formulario",
+        "Campaña archivada, o ya se está generando otro fondo para ella",
+        # Las de TikTok que trajo main, con el mismo defecto.
+        "Falta staffUsuario, está vacío o pasa de 120 caracteres",
+        "dias fuera de 7, 14 o 30",
+        "Sin conexión (SIN_CONEXION) o hay que reconectar (RECONECTAR), y no hay ninguna foto",
+        "TikTok no respondió y no hay foto (TIKTOK_NO_DISPONIBLE, LIMITE_DE_LLAMADAS)",
+        "SIN_CONEXION o RECONECTAR, sin ninguna foto",
+        "TIKTOK_NO_DISPONIBLE o LIMITE_DE_LLAMADAS, sin foto",
+        "Los permisos concedidos, separados por comas",
+        "Por qué hay que reconectar, para la persona. Solo con RECONECTAR",
+        "Los concedidos, por su nombre (nunca un permiso de acceso)",
+        "username, sin @",
+        "La primera foto que existe, para decir desde cuándo hay evolución",
+        "Cuándo se leyó de TikTok o, en la copia, cuándo se tomó la foto",
+        "Para la persona. Nunca un secreto, un permiso ni el texto de error de TikTok",
     ]
     for texto in correcciones:
         original = original.replace("description: " + texto, "description: '" + texto + "'")

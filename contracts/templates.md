@@ -9,6 +9,8 @@ Registra P1. Usan P1 `scheduling/` y P2 `api/`. **Si cambia un nombre aquí, cam
 | `ubicacion_evento` | `{{1}}` nombre · `{{2}}` evento | Utility | seguido de `sendLocation` |
 | `qr_acceso` | `{{1}}` nombre · `{{2}}` evento | Utility | header IMAGE (PNG del QR) |
 | `encuesta_post_evento` | `{{1}}` nombre · `{{2}}` evento | Utility | botón abre Flow `feedback_evento` |
+| `prueba_disponible_postulante` | `{{1}}` nombre de pila · `{{2}}` vacante | Utility | aviso `PRUEBA_DISPONIBLE` de EX fuera de la ventana; finalidad `POSTULACION` (spec 007) |
+| `avance_postulacion` | `{{1}}` nombre de pila · `{{2}}` vacante | Utility | aviso `POSTULACION_AVANZA` de EX fuera de la ventana; finalidad `POSTULACION` (spec 007) |
 
 Todas incluyen: `Responde BAJA para dejar de recibir estos mensajes.`
 

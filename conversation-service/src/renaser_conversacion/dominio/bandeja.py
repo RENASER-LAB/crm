@@ -68,7 +68,21 @@ class Bandeja:
                 )
             return {"items": vigentes, "next_cursor": None}
 
-    def conversaciones(self, actor, account_id, limit=50, cursor=None, state=None, search=None, pending=None):
+    def conversaciones(
+        self,
+        actor,
+        account_id,
+        limit=50,
+        cursor=None,
+        state=None,
+        search=None,
+        pending=None,
+        postulantes="excluir",
+    ):
+        """`postulantes`: `excluir` (por defecto) oculta las conversaciones de postulantes de EX salvo
+        que esperen a una persona; `solo` muestra únicamente esas (spec 007)."""
+        if postulantes not in ("excluir", "solo"):
+            raise ErrorDominio("filtro_invalido", "postulantes admite excluir o solo", 422)
         contexto = digest(
             {
                 "actor": str(actor["id"]),
@@ -76,6 +90,7 @@ class Bandeja:
                 "state": state,
                 "search": search,
                 "pending": pending,
+                "postulantes": postulantes,
                 "type": "conversations",
             }
         )
@@ -94,8 +109,22 @@ class Bandeja:
                 AND (%s::text IS NULL OR c.atencion=%s)
                 AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0)
                 AND (%s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%s)
+                AND CASE WHEN %s::text='solo' THEN c.postulante
+                    ELSE NOT c.postulante OR c.atencion IN ('PENDIENTE_HUMANO','TOMADA') END
                 ORDER BY c.id DESC LIMIT %s""",
-                (account_id, anterior, anterior, state, state, search, search, pending, pending, limit + 1),
+                (
+                    account_id,
+                    anterior,
+                    anterior,
+                    state,
+                    state,
+                    search,
+                    search,
+                    pending,
+                    pending,
+                    postulantes,
+                    limit + 1,
+                ),
             ).fetchall()
             items = [
                 ResumenConversacion(

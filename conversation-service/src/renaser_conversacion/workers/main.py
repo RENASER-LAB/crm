@@ -5,8 +5,10 @@ import httpx
 
 from renaser_conversacion.agentes.coordinador import Coordinador, motor_configurado
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
+from renaser_conversacion.dominio.postulantes import PostulantesEX
 from renaser_conversacion.dominio.presupuesto import Presupuestos
 from renaser_conversacion.infraestructura.crm import ClienteCRM
+from renaser_conversacion.infraestructura.ex import cliente_ex
 from renaser_conversacion.infraestructura.medios import (
     CanalMediosFake,
     CanalMediosMeta,
@@ -20,6 +22,7 @@ from renaser_conversacion.settings import Settings
 from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos
 from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
+from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes
 from renaser_conversacion.workers.retencion import Retencion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
 from renaser_conversacion.workers.turnos import Turnos
@@ -40,9 +43,18 @@ async def main():
     conocimiento = ConocimientoCRM(almacen, crm, settings.crm_cuentas) if crm else None
     # Hechos del canal que aplica el CRM: enlace (c:…) de campaña y respuestas de Flows.
     entregas = [Atribuciones(almacen, crm), Flujos(almacen, crm)] if crm else []
+    # Postulantes de EX (spec 007): con el modo apagado no se arranca nada nuevo.
+    ex = cliente_ex(settings, almacen)
+    if ex:
+        entregas.append(BajasEX(almacen, ex))
     presupuestos = Presupuestos(almacen)
     coordinador = Coordinador(settings, motor_configurado(settings), presupuestos=presupuestos)
-    turnos = Turnos(almacen, coordinador, herramientas)
+    turnos = Turnos(
+        almacen,
+        coordinador,
+        herramientas,
+        PasoPostulantes(almacen, ex) if ex else None,
+    )
     # Sin STT configurado, cada audio se deriva a una persona («transcripcion_no_disponible»).
     privado = almacen_privado_configurado(settings)
     medios_http = None
@@ -92,6 +104,8 @@ async def main():
                     await asyncio.to_thread(medios.purgar_vencidos)
                     await asyncio.to_thread(retencion.purgar_qr_vencidos)
                     await asyncio.to_thread(retencion.purgar_retencion)
+                    if ex:
+                        await asyncio.to_thread(PostulantesEX(almacen).purgar_esperas)
                 if not ocupado:
                     await asyncio.sleep(0.2)
             except asyncio.CancelledError:
@@ -102,6 +116,8 @@ async def main():
     finally:
         if crm:
             await crm.http.aclose()
+        if ex:
+            await ex.aclose()
         if medios_http:
             await medios_http.aclose()
         almacen.cerrar()

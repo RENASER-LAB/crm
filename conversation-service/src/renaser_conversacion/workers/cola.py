@@ -12,6 +12,7 @@ from renaser_conversacion.dominio.contratos import CapturaCRM, SobreIntegracion,
 from renaser_conversacion.dominio.flujos import CONTENIDO_NEUTRO, es_formulario
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
+from renaser_conversacion.dominio.postulantes import EfectosVinculo, aplicar_vinculo
 from renaser_conversacion.infraestructura.medios import enriquecer_mensajes
 from renaser_conversacion.infraestructura.postgres import Almacen, bloquear_sujeto
 
@@ -90,7 +91,16 @@ class Cola:
             ).fetchall()
         return len(filas)
 
-    def completar(self, turno: dict, propuesta: Propuesta, modelo: str, consumo=None) -> bool:
+    def completar(
+        self,
+        turno: dict,
+        propuesta: Propuesta,
+        modelo: str,
+        consumo=None,
+        efectos: EfectosVinculo | None = None,
+    ) -> bool:
+        """Confirma el turno en una transacción. `efectos` son los del vínculo con EX (spec 007): se
+        aplican aquí, junto a la respuesta, o no se aplican si el turno se descarta."""
         with self.almacen.conexion() as conn:
             # Orden compartido con ingreso/despacho: sujeto -> cuenta -> conversación -> envío.
             bloquear_sujeto(conn, turno["ambito"], turno["interlocutor"])
@@ -115,6 +125,7 @@ class Cola:
                         (turno["id"],),
                     )
                 return False
+            postulante = aplicar_vinculo(conn, turno, efectos) if efectos else False
             for dato in propuesta.datos:
                 mensaje = next(m for m in turno["entradas"] if m["texto"] == dato.evidencia)
                 oid = nuevo_id()
@@ -256,12 +267,13 @@ class Cola:
             )
             conn.execute(
                 """UPDATE conversacion SET secuencia=%s,revision=%s,procesada_hasta=%s,
-                worker_token=NULL,lease_until=NULL,atencion=%s WHERE id=%s""",
+                worker_token=NULL,lease_until=NULL,atencion=%s,postulante=postulante OR %s WHERE id=%s""",
                 (
                     secuencia,
                     revision,
                     turno["ultima_entrada_secuencia"],
                     "PENDIENTE_HUMANO" if propuesta.derivar else "AUTOMATICA",
+                    postulante,
                     turno["id"],
                 ),
             )

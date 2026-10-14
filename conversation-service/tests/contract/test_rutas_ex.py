@@ -1,0 +1,95 @@
+"""Rutas que llama EX (spec 007, AC-01, AC-03 y AC-25): apagadas responden 404, la firma se comprueba
+antes que el cuerpo y un cuerpo que no vale es `400 validacion`. Sin base: nada de esto la toca."""
+
+import time
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+from postulantes_util import aviso, cabeceras, cuerpo_json, espera, llamar, revocacion
+
+from renaser_conversacion.api.app import crear_app
+from renaser_conversacion.settings import Settings
+
+RUTAS = {"/v1/ex/esperas": espera(), "/v1/ex/avisos": aviso(), "/v1/ex/revocaciones": revocacion()}
+
+
+def app(modo: str) -> TestClient:
+    return TestClient(crear_app(Settings(_env_file=None, environment="test", database_url="", ex_mode=modo)))
+
+
+@pytest.mark.parametrize("ruta", RUTAS)
+def test_apagado_responde_404_aunque_la_firma_valga(ruta):
+    with app("disabled") as client:
+        r = llamar(client, ruta, RUTAS[ruta])
+    assert r.status_code == 404 and r.json()["code"] == "ruta_no_disponible"
+
+
+@pytest.mark.parametrize("ruta", RUTAS)
+def test_sin_firma_valida_responde_401_antes_de_validar(ruta):
+    cuerpo = cuerpo_json(RUTAS[ruta])
+    otra = next(r for r in RUTAS if r != ruta)
+    with app("fake") as client:
+        intentos = [
+            client.post(ruta, content=cuerpo),
+            client.post(ruta, content=b"{no es json", headers={"Content-Type": "application/json"}),
+            # Firma de otra ruta, de otro cuerpo, con otro secreto o con una marca vieja o futura.
+            client.post(ruta, content=cuerpo, headers=cabeceras(otra, cuerpo)),
+            client.post(ruta, content=cuerpo, headers=cabeceras(ruta, cuerpo + b" ")),
+            client.post(ruta, content=b"{}", headers=cabeceras(ruta, cuerpo)),
+            client.post(
+                ruta, content=cuerpo, headers=cabeceras(ruta, cuerpo, secreto="solo-desarrollo-ex-salida")
+            ),
+            client.post(ruta, content=cuerpo, headers=cabeceras(ruta, cuerpo, marca=int(time.time()) - 301)),
+            client.post(ruta, content=cuerpo, headers=cabeceras(ruta, cuerpo, marca=int(time.time()) + 301)),
+            client.post(ruta, content=b"{}", headers={"X-Renaser-Marca": "x", "X-Renaser-Firma": "y"}),
+        ]
+    for r in intentos:
+        assert r.status_code == 401, r.text
+        assert r.json()["code"] == "firma_invalida" and not r.json()["retryable"]
+
+
+@pytest.mark.parametrize(
+    ("ruta", "cuerpo"),
+    [
+        ("/v1/ex/esperas", b"{no es json"),
+        ("/v1/ex/esperas", espera() | {"telefono": "51987654321"}),
+        ("/v1/ex/esperas", espera() | {"caducaEn": "2026-10-14T10:00:00"}),
+        ("/v1/ex/esperas", espera() | {"postulacionRef": "x" * 65}),
+        ("/v1/ex/esperas", espera() | {"extra": True}),
+        ("/v1/ex/avisos", aviso(tipo="RECORDATORIO")),
+        ("/v1/ex/avisos", aviso() | {"avisoId": "3f1c7a4e-8a0b-4d6e-9b1a-2c3d4e5f6a7b"}),
+        ("/v1/ex/avisos", aviso() | {"nombre": "Ana\nMaría"}),
+        ("/v1/ex/avisos", aviso() | {"vacante": "x" * 61}),
+        ("/v1/ex/avisos", aviso(texto="x" * 1001)),
+        ("/v1/ex/revocaciones", revocacion(motivo="OTRO")),
+    ],
+)
+def test_cuerpo_firmado_que_no_vale_es_400_validacion(ruta, cuerpo):
+    with app("fake") as client:
+        r = llamar(client, ruta, cuerpo)
+    assert r.status_code == 400 and r.json()["code"] == "validacion"
+
+
+def test_cuerpo_excesivo_se_corta_antes_de_leerlo_entero():
+    with app("fake") as client:
+        r = llamar(client, "/v1/ex/esperas", b"{" + b" " * (64 * 1024) + b"}")
+    assert r.status_code == 413
+
+
+def test_contrato_publica_las_rutas_aunque_esten_apagadas():
+    from pathlib import Path
+
+    schema = crear_app(Settings(_env_file=None, environment="test", ex_mode="disabled")).openapi()
+    raiz = Path(__file__).resolve().parents[3] / "contracts"
+    publicado = yaml.safe_load((raiz / "openapi-conversation.yaml").read_text())
+    diseno = yaml.safe_load((raiz / "openapi-chatbot-integration.yaml").read_text())
+    for ruta, codigo in (("/v1/ex/esperas", "204"), ("/v1/ex/avisos", "202"), ("/v1/ex/revocaciones", "204")):
+        operacion = publicado["paths"][ruta]["post"]
+        assert schema["paths"][ruta]["post"]["responses"] == operacion["responses"]
+        assert {"400", "401", "404", codigo} <= set(operacion["responses"])
+        assert (
+            operacion["requestBody"]["content"]["application/json"]["schema"]["additionalProperties"] is False
+        )
+        assert {p["name"] for p in operacion["parameters"]} == {"X-Renaser-Marca", "X-Renaser-Firma"}
+        assert ruta not in diseno["paths"]

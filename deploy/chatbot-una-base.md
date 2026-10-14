@@ -64,6 +64,8 @@ envíos (agenda, QR). `retorno` hace lo inverso.
   captación desde redes paso a paso y la inscripción por botones del CRM.
 - **Conocimiento:** eventos vigentes del feed del CRM cada minuto; precios, formas de pago o «qué es
   RENASER» se publican como preguntas frecuentes desde la bandeja (`knowledge:publish`).
+- **Postulantes de EX (spec 007):** apagado (`CONVERSATION_EX_MODE=disabled`); sus variables
+  `CONVERSATION_EX_*` en el `.env`, como en `deploy/env.ejemplo`.
 - Tope de IA: `CONVERSATION_PRESUPUESTO_MODELO_USD_MES` (10 USD por defecto), asegurado cada mes.
   Referencia: ~2 s y ~0,005 USD por mensaje que pasa por la IA.
 - **Antes de cada cambio**, los 110 escenarios: `python tools/escenarios_whatsapp.py --jar … --llaves …

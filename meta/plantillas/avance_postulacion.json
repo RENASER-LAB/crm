@@ -1,0 +1,20 @@
+{
+  "name": "avance_postulacion",
+  "language": "es",
+  "category": "UTILITY",
+  "components": [
+    {
+      "type": "BODY",
+      "text": "Hola, {{1}}. Tu postulación a {{2}} avanzó y te toca el siguiente paso. Entra en el portal y abre «Mis procesos».",
+      "example": {
+        "body_text": [
+          ["Ana", "Asistente Contable"]
+        ]
+      }
+    },
+    {
+      "type": "FOOTER",
+      "text": "Responde BAJA para dejar de recibir estos mensajes."
+    }
+  ]
+}

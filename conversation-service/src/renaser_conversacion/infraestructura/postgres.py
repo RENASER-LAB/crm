@@ -64,7 +64,7 @@ class Almacen:
             return bool(
                 conn.execute(
                     "SELECT EXISTS(SELECT 1 FROM schema_migrations "
-                    "WHERE version='017_productor_observacion.sql') AS listo"
+                    "WHERE version='018_postulantes_ex.sql') AS listo"
                 ).fetchone()["listo"]
             )
 
@@ -217,11 +217,12 @@ class Almacen:
                     (secuencia, secuencia, procesada, min(entrada.timestamp, ahora()), convo["id"]),
                 )
                 if es_baja(entrada.texto):
-                    conn.execute(
+                    nueva = conn.execute(
                         """INSERT INTO supresion(id,ambito,interlocutor,motivo,procedencia)
-                        VALUES(%s,%s,%s,'BAJA','canal') ON CONFLICT(ambito,interlocutor) DO NOTHING""",
+                        VALUES(%s,%s,%s,'BAJA','canal') ON CONFLICT(ambito,interlocutor) DO NOTHING
+                        RETURNING id""",
                         (nuevo_id(), cuenta["ambito"], entrada.remitente),
-                    )
+                    ).fetchone()
                     conn.execute(
                         """UPDATE envio e SET estado='RECHAZADO',motivo='baja',revision=e.revision+1
                         FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
@@ -236,6 +237,11 @@ class Almacen:
                         AND t.estado IN ('PENDIENTE','ASIGNADA')""",
                         (cuenta["ambito"], entrada.remitente),
                     )
+                    if nueva:
+                        # Postulantes de EX: solo la primera vez que el número se suprime (spec 007).
+                        from renaser_conversacion.dominio.postulantes import al_suprimir
+
+                        al_suprimir(conn, self, cuenta["ambito"], entrada.remitente)
                 resultado["aceptados"] += 1
             for acuse in acuses or []:
                 cuenta = cuentas[acuse["cuenta_externa"]]

@@ -495,6 +495,20 @@ paths:
           - type: boolean
           - type: 'null'
           title: Pending
+      - name: postulantes
+        in: query
+        required: false
+        schema:
+          enum:
+          - excluir
+          - solo
+          type: string
+          description: 'Postulantes de EX: `excluir` los oculta salvo que esperen
+            a una persona; `solo` muestra únicamente sus conversaciones.'
+          default: excluir
+          title: Postulantes
+        description: 'Postulantes de EX: `excluir` los oculta salvo que esperen a
+          una persona; `solo` muestra únicamente sus conversaciones.'
       responses:
         '200':
           description: Successful Response
@@ -1198,6 +1212,405 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/ex/esperas:
+    post:
+      tags:
+      - ex
+      summary: Esperas
+      description: Ese número va a escribir para esa postulación. Repetida, renueva
+        caducidad y consentimiento.
+      operationId: esperas_v1_ex_esperas_post
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Firma ausente, de otra ruta o cuerpo, o marca vieja
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Sin base o sin un único número en NUEVO (reintentable)
+        '400':
+          description: Cuerpo fuera del contrato (`validacion`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Integración con EX apagada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: X-Renaser-Marca
+        in: header
+        required: true
+        description: Hora de la firma en segundos Unix; se rechaza a más de 5 minutos.
+        schema:
+          type: string
+          pattern: ^[0-9]{1,12}$
+      - name: X-Renaser-Firma
+        in: header
+        required: true
+        description: HMAC-SHA256 hexadecimal de marca + '.' + ruta + '.' + cuerpo
+          exacto.
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              description: '`POST /v1/ex/esperas`: ese número va a escribir para esa
+                postulación antes de `caducaEn`.'
+              properties:
+                telefono:
+                  examples:
+                  - '+51987654321'
+                  pattern: ^\+[1-9][0-9]{7,14}$
+                  title: Telefono
+                  type: string
+                postulacionRef:
+                  maxLength: 64
+                  minLength: 1
+                  title: Postulacionref
+                  type: string
+                caducaEn:
+                  format: date-time
+                  title: Caducaen
+                  type: string
+                consentimiento:
+                  additionalProperties: false
+                  properties:
+                    tipo:
+                      const: WHATSAPP
+                      title: Tipo
+                      type: string
+                    version:
+                      maxLength: 32
+                      minLength: 1
+                      title: Version
+                      type: string
+                    texto:
+                      maxLength: 4000
+                      minLength: 1
+                      title: Texto
+                      type: string
+                    aceptadoEn:
+                      format: date-time
+                      title: Aceptadoen
+                      type: string
+                  required:
+                  - tipo
+                  - version
+                  - texto
+                  - aceptadoEn
+                  title: ConsentimientoEX
+                  type: object
+              required:
+              - telefono
+              - postulacionRef
+              - caducaEn
+              - consentimiento
+              title: EsperaEX
+              type: object
+      x-implementation-status: implemented
+  /v1/ex/avisos:
+    post:
+      tags:
+      - ex
+      summary: Avisos
+      description: Un «te toca». Repetido igual, `202`; con otro contenido, `409 aviso_distinto`.
+      operationId: avisos_v1_ex_avisos_post
+      responses:
+        '202':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AvisoAceptado'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Firma ausente, de otra ruta o cuerpo, o marca vieja
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: '`aviso_distinto`'
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Sin base o sin un único número en NUEVO (reintentable)
+        '400':
+          description: Cuerpo fuera del contrato (`validacion`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Integración con EX apagada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: X-Renaser-Marca
+        in: header
+        required: true
+        description: Hora de la firma en segundos Unix; se rechaza a más de 5 minutos.
+        schema:
+          type: string
+          pattern: ^[0-9]{1,12}$
+      - name: X-Renaser-Firma
+        in: header
+        required: true
+        description: HMAC-SHA256 hexadecimal de marca + '.' + ruta + '.' + cuerpo
+          exacto.
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              description: '`POST /v1/ex/avisos`: un «te toca». `avisoId` (UUIDv7)
+                es la clave de idempotencia.'
+              properties:
+                avisoId:
+                  format: uuid
+                  pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+                  title: Avisoid
+                  type: string
+                telefono:
+                  examples:
+                  - '+51987654321'
+                  pattern: ^\+[1-9][0-9]{7,14}$
+                  title: Telefono
+                  type: string
+                postulacionRef:
+                  maxLength: 64
+                  minLength: 1
+                  title: Postulacionref
+                  type: string
+                tipo:
+                  enum:
+                  - PRUEBA_DISPONIBLE
+                  - POSTULACION_AVANZA
+                  title: Tipo
+                  type: string
+                nombre:
+                  maxLength: 60
+                  minLength: 1
+                  pattern: ^[^\r\n\t]*\S[^\r\n\t]*$
+                  title: Nombre
+                  type: string
+                vacante:
+                  maxLength: 60
+                  minLength: 1
+                  pattern: ^[^\r\n\t]*\S[^\r\n\t]*$
+                  title: Vacante
+                  type: string
+                texto:
+                  maxLength: 1000
+                  minLength: 1
+                  title: Texto
+                  type: string
+              required:
+              - avisoId
+              - telefono
+              - postulacionRef
+              - tipo
+              - nombre
+              - vacante
+              - texto
+              title: AvisoEX
+              type: object
+      x-implementation-status: implemented
+  /v1/ex/revocaciones:
+    post:
+      tags:
+      - ex
+      summary: Revocaciones
+      description: Cierra el vínculo de esa postulación. `204` aunque no hubiera nada
+        que cerrar.
+      operationId: revocaciones_v1_ex_revocaciones_post
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Firma ausente, de otra ruta o cuerpo, o marca vieja
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Sin base o sin un único número en NUEVO (reintentable)
+        '400':
+          description: Cuerpo fuera del contrato (`validacion`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Integración con EX apagada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: X-Renaser-Marca
+        in: header
+        required: true
+        description: Hora de la firma en segundos Unix; se rechaza a más de 5 minutos.
+        schema:
+          type: string
+          pattern: ^[0-9]{1,12}$
+      - name: X-Renaser-Firma
+        in: header
+        required: true
+        description: HMAC-SHA256 hexadecimal de marca + '.' + ruta + '.' + cuerpo
+          exacto.
+        schema:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              description: '`POST /v1/ex/revocaciones`: cierra el vínculo de esa postulación.'
+              properties:
+                telefono:
+                  examples:
+                  - '+51987654321'
+                  pattern: ^\+[1-9][0-9]{7,14}$
+                  title: Telefono
+                  type: string
+                postulacionRef:
+                  maxLength: 64
+                  minLength: 1
+                  title: Postulacionref
+                  type: string
+                motivo:
+                  enum:
+                  - DEJAR_DE_RECIBIR
+                  - CAMBIO_CELULAR
+                  - PROCESO_TERMINADO
+                  - BORRADO_DATOS
+                  title: Motivo
+                  type: string
+              required:
+              - telefono
+              - postulacionRef
+              - motivo
+              title: RevocacionEX
+              type: object
+      x-implementation-status: implemented
   /v1/envios/{id}:
     $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1envios~1{id}
   /v1/politicas:
@@ -1223,6 +1636,18 @@ components:
       - id
       - revision
       title: AutorizacionRef
+    AvisoAceptado:
+      properties:
+        avisoId:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Avisoid
+      additionalProperties: false
+      type: object
+      required:
+      - avisoId
+      title: AvisoAceptado
     Boton:
       properties:
         id:

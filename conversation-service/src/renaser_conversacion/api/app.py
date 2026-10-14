@@ -9,6 +9,7 @@ from psycopg_pool import PoolClosed, PoolTimeout
 
 from renaser_conversacion.api import (
     conversaciones,
+    ex,
     integracion,
     metricas,
     publicaciones,
@@ -98,6 +99,7 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(publicaciones.router)
     app.include_router(seguimientos.router)
     app.include_router(metricas.router)
+    app.include_router(ex.router)
     return app
 
 

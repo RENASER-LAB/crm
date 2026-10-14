@@ -64,3 +64,5 @@ graphify-out/
 
 # Bandeja compilada que monta el Caddy del perfil chatbot (deploy/compose.yaml)
 deploy/bandeja/
+
+.harness-parent.json

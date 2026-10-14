@@ -249,6 +249,12 @@ services:
       CONVERSATION_RETENCION_HISTORIAL_DIAS: ${CONVERSATION_RETENCION_HISTORIAL_DIAS:-365}
       # El mismo grupo al que invita el bot de Spring a quien llega desde redes.
       CONVERSATION_GRUPO_WHATSAPP_URL: ${RENASER_BOT_GRUPO_WHATSAPP:-}
+      # Postulantes de EX (spec 007). Apagado por defecto; en producción solo disabled o real.
+      CONVERSATION_EX_MODE: ${CONVERSATION_EX_MODE:-disabled}
+      CONVERSATION_EX_BASE_URL: ${CONVERSATION_EX_BASE_URL:-}
+      CONVERSATION_EX_SECRETO_ENTRADA: ${CONVERSATION_EX_SECRETO_ENTRADA:-}
+      CONVERSATION_EX_SECRETO_SALIDA: ${CONVERSATION_EX_SECRETO_SALIDA:-}
+      CONVERSATION_EX_TIMEOUT_S: ${CONVERSATION_EX_TIMEOUT_S:-3}
     restart: "no"
 
   conversation-api:

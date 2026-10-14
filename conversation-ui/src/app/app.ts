@@ -71,6 +71,8 @@ export class App implements OnInit, OnDestroy {
   search = '';
   state = '';
   pending = false;
+  /** Filtro «Postulantes»: solo las conversaciones de postulantes de EX. */
+  postulantes = false;
   private listRequest = 0;
   private historyRequest = 0;
   private poll: ReturnType<typeof setInterval> | undefined;
@@ -168,7 +170,7 @@ export class App implements OnInit, OnDestroy {
     const accountId = this.accountId();
     if (!quiet) this.listLoading.set(true);
     try {
-      const response = await this.api.conversations(accountId, { search: this.search, state: this.state, pending: this.pending }, append ? this.nextCursor()! : undefined);
+      const response = await this.api.conversations(accountId, { search: this.search, state: this.state, pending: this.pending, postulantes: this.postulantes }, append ? this.nextCursor()! : undefined);
       if (request !== this.listRequest || accountId !== this.accountId()) return;
       this.conversations.set(append ? this.mergeConversations(this.conversations(), response.items) : response.items);
       this.nextCursor.set(response.next_cursor);

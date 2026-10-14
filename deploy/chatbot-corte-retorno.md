@@ -43,6 +43,11 @@ si la cuenta ya cambió de fase.
    idioma, finalidad (TRAMITE para la agenda) y las mismas variables que usa la agenda: por
    ejemplo `recordatorio_evento` = 1..4 y `confirmacion_registro` = 1..3. Sin ellas, en NUEVO la
    agenda queda `RECHAZADO plantilla_no_aprobada`.
+   Con los postulantes de EX encendidos (`CONVERSATION_EX_MODE=real`, spec 007), también:
+   - `prueba_disponible_postulante`, idioma `es`, finalidad `POSTULACION`, variables 1..2;
+   - `avance_postulacion`, idioma `es`, finalidad `POSTULACION`, variables 1..2.
+
+   Sin ellas, los avisos de EX fuera de la ventana de 24 h quedan `RECHAZADO plantilla_no_aprobada`.
 4. Respaldo de las dos bases (`respaldo.sh`, `respaldo-conversacion.sh`).
 
 ## 1. LEGADO → SOMBRA
@@ -146,4 +151,8 @@ sigue en NUEVO en los dos lados, para que el worker del servicio pueda terminar 
 - Java no cancela en el servicio un envío que ya delegó: cancelar una inscripción solo impide
   los envíos futuros. Lo ya admitido caduca por `valid_until`.
 - El CRM envía por un solo `phone_number_id`.
+- Los postulantes de EX (`CONVERSATION_EX_MODE=real`) se atribuyen al único número en NUEVO. Si no
+  queda ninguno (tras un RETORNO) o hay más de uno, EX recibe `503 ex_cuenta_no_disponible`,
+  reintentable, en `/v1/ex/*` y no se guarda nada
+  ([contrato EX](../contracts/integracion-ex-v1.md)).
 - Ensayo solo local, con canales falsos. No hay medición de un corte con tráfico real.

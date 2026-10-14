@@ -2,7 +2,8 @@
 
 Reglas: una conversión confirmada proviene solo de un resultado APLICADA del CRM con registro_id;
 un pendiente nunca cuenta como conversión. Un costo desconocido no se suma como cero: se informa
-como `unknown_cost_executions` y `total_cost` queda nulo.
+como `unknown_cost_executions` y `total_cost` queda nulo. Los mensajes, envíos y ejecuciones de las
+conversaciones de postulantes de EX (`conversacion.postulante`, spec 007) no cuentan.
 """
 
 from datetime import timedelta
@@ -41,8 +42,10 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
         Autenticacion.vigente(conn, actor, "metrics:read", account_id, cuenta["ambito"])
         conversaciones = _uno(
             conn,
-            """SELECT count(DISTINCT conversacion_id) AS n FROM mensaje WHERE cuenta_id=%(cuenta)s
-            AND direccion='ENTRANTE' AND created_at>=%(desde)s AND created_at<%(hasta)s""",
+            """SELECT count(DISTINCT m.conversacion_id) AS n FROM mensaje m
+            JOIN conversacion c ON c.id=m.conversacion_id WHERE m.cuenta_id=%(cuenta)s
+            AND NOT c.postulante AND m.direccion='ENTRANTE'
+            AND m.created_at>=%(desde)s AND m.created_at<%(hasta)s""",
             p,
         )["n"]
         capturas = _uno(
@@ -67,7 +70,7 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
             conn,
             """SELECT
               (SELECT count(*) FROM conversacion WHERE cuenta_id=%(cuenta)s
-                AND atencion='PENDIENTE_HUMANO') AS human,
+                AND atencion='PENDIENTE_HUMANO' AND NOT postulante) AS human,
               (SELECT count(*) FROM solicitud_negocio s JOIN conversacion c ON c.id=s.conversacion_id
                 WHERE c.cuenta_id=%(cuenta)s AND s.estado='PENDIENTE') AS business_operations,
               (SELECT count(*) FROM trabajo_integracion t JOIN observacion o ON o.id=t.entidad_id
@@ -80,10 +83,11 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
         )
         envios = _uno(
             conn,
-            """SELECT count(*) FILTER (WHERE derivacion) AS derivadas,
-              count(*) FILTER (WHERE estado='RECHAZADO' OR delivery='failed') AS fallidos,
-              count(*) FILTER (WHERE estado='INCIERTO') AS inciertos
-            FROM envio WHERE cuenta_id=%(cuenta)s AND created_at>=%(desde)s AND created_at<%(hasta)s""",
+            """SELECT count(*) FILTER (WHERE e.derivacion) AS derivadas,
+              count(*) FILTER (WHERE e.estado='RECHAZADO' OR e.delivery='failed') AS fallidos,
+              count(*) FILTER (WHERE e.estado='INCIERTO') AS inciertos
+            FROM envio e JOIN conversacion c ON c.id=e.conversacion_id WHERE e.cuenta_id=%(cuenta)s
+            AND NOT c.postulante AND e.created_at>=%(desde)s AND e.created_at<%(hasta)s""",
             p,
         )
         latencia = _uno(
@@ -92,6 +96,7 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
               percentile_cont(0.95) WITHIN GROUP (ORDER BY ms) AS p95 FROM (
               SELECT extract(epoch FROM e.created_at-ent.created_at)*1000 AS ms
               FROM envio e JOIN mensaje s ON s.id=e.mensaje_id
+              JOIN conversacion cv ON cv.id=e.conversacion_id AND NOT cv.postulante
               CROSS JOIN LATERAL (SELECT m.created_at FROM mensaje m
                 WHERE m.conversacion_id=e.conversacion_id AND m.direccion='ENTRANTE'
                 AND m.secuencia<s.secuencia ORDER BY m.secuencia DESC LIMIT 1) ent
@@ -103,7 +108,8 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
             """SELECT modelo,count(*) AS n,coalesce(sum(costo),0) AS conocido,
               count(*) FILTER (WHERE costo IS NULL) AS desconocidas
             FROM ejecucion_ia ei JOIN conversacion c ON c.id=ei.conversacion_id
-            WHERE c.cuenta_id=%(cuenta)s AND ei.created_at>=%(desde)s AND ei.created_at<%(hasta)s
+            WHERE c.cuenta_id=%(cuenta)s AND NOT c.postulante
+            AND ei.created_at>=%(desde)s AND ei.created_at<%(hasta)s
             GROUP BY modelo""",
             p,
         ).fetchall()

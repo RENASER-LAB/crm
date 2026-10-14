@@ -153,12 +153,14 @@ def test_retencion_apagada_por_defecto_y_purga_solo_lo_inactivo(almacen, cuenta)
             ON i.id=c.identidad_id WHERE i.interlocutor=%s)""",
             (ROSA,),
         )
-        conn.execute("SET LOCAL session_replication_role = replica")  # created_at es inmutable por trigger
+        # created_at es inmutable por trigger; se apaga solo en esta transacción (dueño del esquema).
+        conn.execute("ALTER TABLE conversacion DISABLE TRIGGER revision_creciente")
         conn.execute(
             """UPDATE conversacion SET created_at=now()-interval '120 days' WHERE identidad_id IN
             (SELECT id FROM identidad_canal WHERE interlocutor=%s)""",
             (ROSA,),
         )
+        conn.execute("ALTER TABLE conversacion ENABLE TRIGGER revision_creciente")
     almacen.settings.retencion_historial_dias = 90
     try:
         assert Retencion(almacen).purgar_retencion() == 1

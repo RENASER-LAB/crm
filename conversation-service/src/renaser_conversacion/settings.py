@@ -65,11 +65,20 @@ class Settings(BaseSettings):
     grupo_whatsapp_url: str = Field(
         default="", pattern=r"^(https://chat\.whatsapp\.com/[A-Za-z0-9]{10,40})?$"
     )
+    # Postulantes de EX (spec 007). Apagado: el paso no actúa, /v1/ex/* responde 404 y el worker no
+    # arranca nada nuevo. fake: EX simulado dentro del servicio. real: EX en ex_base_url (solo el origen).
+    ex_mode: Literal["disabled", "fake", "real"] = "disabled"
+    ex_base_url: str = ""
+    # Un secreto por dirección: entrada firma lo que EX manda al bot; salida, lo que el bot manda a EX.
+    ex_secreto_entrada: SecretStr = SecretStr("solo-desarrollo-ex-entrada")
+    ex_secreto_salida: SecretStr = SecretStr("solo-desarrollo-ex-salida")
+    ex_timeout_s: float = Field(default=3, gt=0, le=10)
 
     @model_validator(mode="after")
     def validar_produccion(self):
         if self.lease_seconds <= self.model_timeout_s + 2:
             raise ValueError("El lease debe superar el timeout del modelo con margen de confirmación")
+        self._validar_ex()
         if self.stt_mode != "disabled":
             if self.lease_seconds <= self.stt_timeout_s + 2:
                 raise ValueError("El lease debe superar el timeout de transcripción con margen")
@@ -134,3 +143,25 @@ class Settings(BaseSettings):
                 # El motor falso contesta «Propuesta de prueba»: nunca a personas reales.
                 raise ValueError("Producción no admite el modelo falso; use real o disabled")
         return self
+
+    def _validar_ex(self):
+        if self.lease_seconds <= self.ex_timeout_s + 2:
+            raise ValueError("El lease debe superar el timeout de EX con margen")
+        if self.ex_base_url:
+            url = httpx.URL(self.ex_base_url)
+            if url.username or url.password or url.query or url.fragment or url.path not in ("", "/"):
+                raise ValueError("El origen de EX no puede contener credenciales, rutas ni parámetros")
+        if self.environment == "production" and self.ex_mode == "fake":
+            raise ValueError("Producción no admite el EX simulado")
+        if self.environment == "production" and self.ex_base_url:
+            if httpx.URL(self.ex_base_url).scheme != "https":
+                raise ValueError("En producción el origen de EX debe ser HTTPS")
+        if self.ex_mode == "real":
+            if not self.ex_base_url or httpx.URL(self.ex_base_url).scheme != "https":
+                raise ValueError("EX real exige un origen HTTPS")
+            entrada = self.ex_secreto_entrada.get_secret_value()
+            salida = self.ex_secreto_salida.get_secret_value()
+            if any(len(s) < 32 or s.startswith("solo-desarrollo") for s in (entrada, salida)):
+                raise ValueError("EX real exige secretos propios de al menos 32 caracteres")
+            if entrada == salida:
+                raise ValueError("EX exige un secreto distinto por dirección")

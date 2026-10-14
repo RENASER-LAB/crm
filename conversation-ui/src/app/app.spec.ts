@@ -77,6 +77,15 @@ describe('Estado de la bandeja', () => {
     expect(api.attention.mock.calls[1]![0]).toEqual(first[0]);
     expect(api.attention.mock.calls[1]![3]).toBe(first[3]);
   });
+  it('el filtro «Postulantes» viaja con la lista y con su paginación', async () => {
+    app.postulantes = true;
+    api.conversations.mockResolvedValueOnce({ items: [conversation], next_cursor: 'cursor-postulantes' });
+    await app.loadConversations();
+    expect(api.conversations.mock.calls[0]![1]).toEqual({ search: '', state: '', pending: false, postulantes: true });
+    await app.loadConversations(true);
+    expect(api.conversations.mock.calls[1]![1]).toMatchObject({ postulantes: true });
+    expect(api.conversations.mock.calls[1]![2]).toBe('cursor-postulantes');
+  });
   it('ignora una página tardía de otra cuenta', async () => {
     let resolve!: (value: unknown) => void;
     api.conversations.mockReturnValueOnce(new Promise((done) => { resolve = done; }));

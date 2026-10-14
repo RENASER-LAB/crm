@@ -64,6 +64,13 @@ async def conversaciones(
     state: Estado | None = None,
     search: Annotated[str | None, Query(max_length=100)] = None,
     pending: bool | None = None,
+    postulantes: Annotated[
+        Literal["excluir", "solo"],
+        Query(
+            description="Postulantes de EX: `excluir` los oculta salvo que esperen a una persona; "
+            "`solo` muestra únicamente sus conversaciones."
+        ),
+    ] = "excluir",
 ):
     actor = await principal(request)
     return await run_in_threadpool(
@@ -75,6 +82,7 @@ async def conversaciones(
         state,
         search,
         pending,
+        postulantes,
     )
 
 
