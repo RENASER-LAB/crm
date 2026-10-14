@@ -11,6 +11,7 @@ El servicio de conversaciones (specs/002) corre junto al CRM en el EC2: **una so
 | CRM ↔ bot | solo HTTPS: `https://DOMINIO/api/integraciones/conversacion/v1` y `https://DOMINIO/v1/*` | nunca SQL |
 | Webhook de Meta | la URL de siempre, `https://DOMINIO/webhooks/whatsapp` | Java, o el bot en NUEVO |
 | Bandeja | `https://DOMINIO:8443` (mismo certificado) | operadores |
+| Consola del equipo (spec 011) | «Conversaciones» del CRM → `https://DOMINIO/api/bandeja/*` (clave del panel) → `/v1/*` del bot | el equipo |
 
 El rol `conversation` (`conversation-db-init.sql`) no puede leer `crm`, no puede crear esquemas y
 tiene tope de 25 conexiones. Dentro de la red de compose el dominio apunta al propio Caddy: CRM y bot
@@ -31,6 +32,7 @@ arranca lo de siempre, y el despliegue automático solo cambia la imagen del CRM
 PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh sombra    # el bot decide y NO envía
 PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh nuevo     # el bot nuevo contesta a todos
 PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh retorno   # webhook al CRM: guarda y NO contesta solo
+PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh consola   # la consola del CRM atiende al bot (spec 011)
 PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh estado
 ```
 
@@ -40,7 +42,10 @@ PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh estado
 CRM ↔ bot, DeepSeek si `DEEPSEEK_API_KEY` es válida), crea rol y esquema, migra, arranca API y
 worker, da de alta el número en SOMBRA, valida el Caddyfile y reinicia CRM y Caddy (~1 minuto).
 Es idempotente: **repetirlo tras crear un evento** actualiza la lista de eventos que el bot puede
-operar.
+operar. Con el CRM en **V36 o más** (spec 011) ya no hace falta: la credencial del bot hacia el CRM
+lleva `"eventos":"*"` y el CRM la resuelve contra sus eventos en cada petición (con un CRM anterior la
+lista sigue siendo explícita, porque ese CRM no arranca con `"*"`). `sombra` también deja lista la
+[Consola del equipo](#consola-del-equipo).
 
 `nuevo` pone la cuenta del bot en NUEVO, manda el webhook al bot (`WEBHOOK_AL_BOT` en el `.env`,
 Caddy lo enruta) y reinicia el CRM en NUEVO: desde ahí el CRM no llama a Meta y le entrega al bot sus
@@ -73,6 +78,67 @@ CONFIRMO/NO_PODRE, los Flows y la baja, y nadie recibe respuesta automática; el
   Referencia: ~2 s y ~0,005 USD por mensaje que pasa por la IA.
 - **Antes de cada cambio**, los 110 escenarios: `python tools/escenarios_whatsapp.py --jar … --llaves …
   --clave-modelo-de … [--con-evento]` (CRM real, DeepSeek y canal falso).
+
+## Consola del equipo
+
+Desde la spec 011 el equipo atiende al bot nuevo en la pantalla «Conversaciones» del CRM, sin otro
+usuario ni otra contraseña. La consola llama a `/api/bandeja/*` del CRM y el CRM llama a `/v1/*` del
+bot con una **credencial de servicio**, en nombre de un operador fijo: **`consola`** (en pantalla,
+«Consola del equipo»). El bot no cambia su autenticación y sigue siendo el dueño de mensajes, tomas y
+seguimientos; el CRM no guarda copia de nada.
+
+| Pieza | Para qué | Permisos |
+| --- | --- | --- |
+| Operador `consola` en el bot | a su nombre quedan tomas, respuestas y seguimientos | `chat:read chat:assign chat:send followup:read followup:write` |
+| Credencial de servicio (Bearer) | la que usa el CRM; 365 días | las mismas + `metrics:read`; **sin** `channel:send` ni `knowledge:publish` |
+| `/api/bandeja*` en `@interno` de `crm.caddy` | la clave del panel delante del proxy: sin ella cualquiera leería y contestaría como la consola | — |
+| `RENASER_CONVERSACION_BANDEJA_*` en el `.env` | `HABILITADA`, `TOKEN`, `OPERADOR_ID`, `CUENTA_ID` y `TIMEOUT_MS` (3000); la dirección del bot es la de los envíos, `https://DOMINIO` | — |
+
+Lo deja listo `sombra` y, sin tocar el bot, `consola`
+(`PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh consola`), que hace esto en la instancia:
+
+1. Exige `/api/bandeja*` en la línea `@interno` del `crm.caddy` de la instancia (si falta, pide
+   `sombra`, que trae el nuevo), recarga Caddy y comprueba que `https://DOMINIO/api/bandeja/estado`
+   **sin clave responde 401**. Si no, se detiene sin encender nada.
+2. Da de alta el operador `consola` si no existe (`tools/operadores.py alta`) con una contraseña
+   aleatoria que no se guarda en ninguna parte: nadie puede entrar como «consola», solo el CRM actúa en
+   su nombre. Si ya existe, le pone al día cuenta y permisos (`operadores.py roles`); si está revocado,
+   se detiene.
+3. Crea la credencial de servicio si el `.env` no tiene una vigente en el bot y la alarga a 365 días
+   (nace con 30). Cada `sombra` o `consola` la vuelve a alargar cuando le quedan menos de 300.
+4. Escribe `RENASER_CONVERSACION_BANDEJA_*` en el `.env` y reinicia solo el CRM (~1 minuto).
+
+`estado`, y el final de cada acción, muestran `consola /api/bandeja sin clave → 401`. Si `sombra` no
+ve ese 401 tras reiniciar Caddy, deja `RENASER_CONVERSACION_BANDEJA_HABILITADA=false`.
+
+A mano, lo mismo (`<cuenta>` es el UUID de `CONVERSATION_CRM_CUENTAS`; sin terminal, `getpass` lee la
+contraseña de la entrada estándar):
+
+```bash
+openssl rand -hex 32 | docker compose exec -T conversation-api /app/.venv/bin/python tools/operadores.py \
+  alta consola --ambito renaser --cuenta <cuenta> --scope chat:read --scope chat:assign \
+  --scope chat:send --scope followup:read --scope followup:write
+# La credencial: el bloque PY de `consola_equipo` en chatbot.remoto.sh (imprime el token una sola vez;
+# en la base solo queda su sha256). Luego, 365 días:
+docker compose exec -T db psql -U "$DB_USER" -d renaser -c "update conversacion.credencial_servicio
+  set expires_at = now() + interval '365 days', revision = revision + 1 where token_hash = '<sha256 del token>'"
+```
+
+Para tener en cuenta:
+
+- **Qué queda registrado.** En la auditoría del bot, cada toma, devolución o cierre (`atencion:*`) y
+  cada respuesta (`mensaje:manual`) llevan `datos.operador_id` = el operador `consola`, con fecha y hora:
+  `select accion, datos->>'operador_id', created_at from conversacion.auditoria order by created_at desc limit 5`.
+  No hay identidad por persona: quien tenga la clave del panel actúa como «Consola del equipo».
+- **Rotar la credencial.** `update conversacion.credencial_servicio set revocada = true, revision = revision + 1
+  where token_hash = '<sha256 del token del .env>'` y `encender-chatbot.sh consola`: crea otra y
+  reinicia el CRM. La lista de conversaciones empieza de nuevo (los cursores van ligados a la
+  credencial); no se pierde nada.
+- **Conversaciones tomadas desde la bandeja aparte (8443).** Mientras convivan, la consola las ve como
+  «La tiene otra persona» (`responsable_ajeno`) hasta que ese operador las devuelva al bot o las
+  resuelva desde la 8443.
+- **Apagar solo la consola.** `RENASER_CONVERSACION_BANDEJA_HABILITADA=false` en el `.env` y
+  `docker compose up -d app`. El bot sigue atendiendo igual.
 
 ## Operadores de la bandeja
 
