@@ -33,10 +33,20 @@ async def listar(
     account_id: IdNuevo,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     cursor: Annotated[str | None, Query(max_length=2048)] = None,
+    conversation_id: Annotated[
+        IdNuevo | None, Query(description="Solo los seguimientos de esta conversación.")
+    ] = None,
+    abiertos: Annotated[bool, Query(description="Solo los abiertos: PENDIENTE o ASIGNADA.")] = False,
 ):
     actor = await principal(request)
     return await run_in_threadpool(
-        Seguimientos(request.app.state.almacen).listar, actor, account_id, limit, cursor
+        Seguimientos(request.app.state.almacen).listar,
+        actor,
+        account_id,
+        limit,
+        cursor,
+        conversation_id,
+        abiertos,
     )
 
 

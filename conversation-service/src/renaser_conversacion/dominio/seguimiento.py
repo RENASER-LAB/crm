@@ -218,8 +218,21 @@ class Seguimientos:
             )
             return result
 
-    def listar(self, principal: dict, account_id: UUID, limit: int = 50, cursor: str | None = None) -> dict:
-        contexto = digest({"actor": str(principal["id"]), "account": str(account_id), "type": "followups"})
+    def listar(
+        self,
+        principal: dict,
+        account_id: UUID,
+        limit: int = 50,
+        cursor: str | None = None,
+        conversation_id: UUID | None = None,
+        abiertos: bool = False,
+    ) -> dict:
+        """`conversation_id` y `abiertos` (spec 011, R4) filtran; el cursor queda ligado a esos filtros."""
+        filtros = {"conversation": str(conversation_id) if conversation_id else None, "abiertos": abiertos}
+        contexto = digest(
+            {"actor": str(principal["id"]), "account": str(account_id), "type": "followups"}
+            | ({"filtros": filtros} if conversation_id or abiertos else {})
+        )
         posicion = self.paginas._posicion(cursor, contexto)
         anterior = None
         if posicion is not None:
@@ -236,11 +249,16 @@ class Seguimientos:
             rows = conn.execute(
                 """SELECT t.* FROM tarea_seguimiento t JOIN conversacion c ON c.id=t.conversacion_id
                 WHERE c.cuenta_id=%s AND t.ambito=%s
+                AND (%s::uuid IS NULL OR t.conversacion_id=%s::uuid)
+                AND (NOT %s OR t.estado IN ('PENDIENTE','ASIGNADA'))
                 AND (%s::timestamptz IS NULL OR (t.vencimiento,t.id)>(%s::timestamptz,%s::uuid))
                 ORDER BY t.vencimiento,t.id LIMIT %s""",
                 (
                     account_id,
                     cuenta["ambito"],
+                    conversation_id,
+                    conversation_id,
+                    abiertos,
                     anterior and anterior[0],
                     anterior and anterior[0],
                     anterior and anterior[1],

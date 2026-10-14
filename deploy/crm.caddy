@@ -17,13 +17,16 @@
 	# matcher de Caddy es prefijo desde la raiz, no subcadena, y esa ruta empieza
 	# por `/api`. Sin esta linea, las metricas por evento quedaban abiertas.
 	# `/api/admin*` es la gestion de eventos: crea y edita lo que ve el publico.
+	# `/api/bandeja*` es la Consola del equipo (specs/011): el CRM habla con el bot
+	# con una credencial de servicio, asi que sin esta clave cualquiera leeria las
+	# conversaciones y contestaria en nombre de la consola.
 	#
 	# Solo /api: las PANTALLAS (/eventos, /asistentes...) no llevan datos y quedan
 	# fuera a proposito. La consola es una PWA: el service worker las abre desde
 	# cache sin pasar por aqui, la ventana nativa de clave no salia y todo daba
 	# 401. La clave la pide ahora la pantalla /login y viaja en cada llamada a
 	# /api; lo que protege los datos sigue siendo esta linea.
-	@interno path /api/asistentes* /api/eventos/*/metricas /api/conversaciones* /api/admin*
+	@interno path /api/asistentes* /api/eventos/*/metricas /api/conversaciones* /api/admin* /api/bandeja*
 	basic_auth @interno {
 		puerta {$PANEL_HASH}
 	}

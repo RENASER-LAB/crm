@@ -12,12 +12,15 @@
 #   liberar  LIBERAR=<últimos dígitos>: devuelve al bot las conversaciones de ese número que
 #            quedaron «pendientes de una persona» (lo mismo que «Devolver» en la bandeja).
 #   grupo    GRUPO=https://chat.whatsapp.com/…: el enlace al que invita la captación del bot.
+#   consola  la Consola del equipo (specs/011) sin repetir `sombra`: operador «consola», credencial de
+#            servicio del CRM hacia el bot y RENASER_CONVERSACION_BANDEJA_*; reinicia solo el CRM.
+#            `sombra` hace lo mismo. Idempotente.
 #   estado   fases, salud, últimos envíos y mensajes, y avisos de los logs.
 #
 # Respaldos con sello de hora antes de tocar nada (compose.yaml, Caddyfile, .env). Detalle y vuelta
 # atrás a mano: deploy/chatbot-una-base.md.
 set -euo pipefail
-: "${ACCION:?ACCION=sombra|nuevo|retorno|estado}"
+: "${ACCION:?ACCION=sombra|nuevo|retorno|actualizar|liberar|grupo|consola|estado}"
 DIR="${DIR:-/home/ec2-user/renaser}"
 cd "$DIR"
 SELLO=$(date +%Y%m%d-%H%M%S)
@@ -31,6 +34,7 @@ env_set() {
   chmod 600 .env.nuevo && mv .env.nuevo .env
 }
 env_falta() { [ -z "$(env_get "$1")" ]; }
+huella() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }   # = token_hash del bot y token_sha256 del CRM
 DB_USER=$(env_get DB_USER)
 DOMINIO=$(env_get DOMINIO)
 sql() { docker compose exec -T db psql -X -q -U "$DB_USER" -d renaser -Atc "$1"; }
@@ -49,6 +53,7 @@ salud() {
   printf '  CRM  /api/eventos   → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/api/eventos")"
   printf '  bot  /health/ready  → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/health/ready")"
   printf '  bandeja :8443       → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$b:127.0.0.1" "https://$DOMINIO:$b/")"
+  printf '  consola /api/bandeja sin clave → %s (401 = protegida)\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/api/bandeja/estado")"
   printf '  webhook de Meta     → %s\n' "$( [ -n "$(env_get WEBHOOK_AL_BOT)" ] && echo 'bot NUEVO' || echo 'CRM (sin respuesta automática)')"
   echo "-- fases"
   echo "  CRM: $(docker compose logs app 2>/dev/null | grep -oE 'conversacion.envios fase=[A-Z]+' | tail -1)"
@@ -157,24 +162,147 @@ PY
   [ "$fase" = NUEVO ] || fase=SOMBRA
   env_set RENASER_CONVERSACION_ENVIOS_NUMEROS "[{\"phone_number_id\":\"$pnid\",\"account_id\":\"$cuenta\",\"fase\":\"$fase\"}]"
 
+  echo "-- consola del equipo: operador «consola» y credencial de servicio en el bot"
+  consola_equipo "$cuenta"
+
   echo "-- Caddy: validar antes de reiniciar"
   if ! docker compose run --rm --no-deps -T --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
     echo "!! Caddyfile.chatbot no valida: vuelvo a los respaldos"; deshacer; exit 1
   fi
   echo "-- CRM y Caddy con la configuración nueva (el CRM reinicia: ~1 minuto)"
   docker compose up -d app caddy
+  recargar_caddy
+  if ! bandeja_protegida; then
+    echo "!! la consola queda apagada hasta que Caddy pida la clave en /api/bandeja"
+    env_set RENASER_CONVERSACION_BANDEJA_HABILITADA false
+    docker compose up -d app
+  fi
   esperar_sano app
   salud
 }
 
 credencial_crm() {
-  # Lo que el bot puede pedirle al CRM. `eventos` es explícito: se recalcula en cada `sombra`.
-  local cuenta=$1 token hash eventos
-  token=$(env_get CONVERSATION_CRM_TOKEN)
-  hash=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)
-  eventos=$(sql "select coalesce(string_agg('\"' || id || '\"', ','), '\"$cuenta\"') from crm.evento")
+  # Lo que el bot puede pedirle al CRM. Con el CRM en V36 o más (specs/011) vale para todos los eventos:
+  # `"eventos":"*"` se resuelve contra crm.evento en cada petición, y un evento recién publicado ya no
+  # pide repetir `sombra`. Con un CRM anterior la lista es explícita (con "*" ese CRM no arranca) y se
+  # recalcula en cada `sombra`.
+  local cuenta=$1 hash eventos
+  hash=$(huella "$(env_get CONVERSATION_CRM_TOKEN)")
+  if [ "$(version_crm)" -ge 36 ]; then
+    eventos='"*"'
+  else
+    eventos="[$(sql "select coalesce(string_agg('\"' || id || '\"', ','), '\"$cuenta\"') from crm.evento")]"
+  fi
   env_set RENASER_CONVERSACION_INTEGRACION_HABILITADA true
-  env_set RENASER_CONVERSACION_INTEGRACION_CREDENCIALES "[{\"token_sha256\":\"$hash\",\"ambito\":\"renaser\",\"cuentas\":[\"$cuenta\"],\"eventos\":[$eventos],\"scopes\":[\"crm:knowledge:read\",\"crm:capture\",\"crm:capture:read\",\"crm:identity\",\"crm:operations\",\"crm:operations:read\",\"crm:records:read\",\"crm:attendance:read\",\"crm:tickets:read\",\"crm:projection\"]}]"
+  env_set RENASER_CONVERSACION_INTEGRACION_CREDENCIALES "[{\"token_sha256\":\"$hash\",\"ambito\":\"renaser\",\"cuentas\":[\"$cuenta\"],\"eventos\":$eventos,\"scopes\":[\"crm:knowledge:read\",\"crm:capture\",\"crm:capture:read\",\"crm:identity\",\"crm:operations\",\"crm:operations:read\",\"crm:records:read\",\"crm:attendance:read\",\"crm:tickets:read\",\"crm:projection\"]}]"
+}
+
+# ---- Consola del equipo (specs/011) ----
+# «Conversaciones» del CRM atiende al bot por /api/bandeja: el CRM llama a /v1 con una credencial de
+# servicio y actúa en nombre del operador fijo «consola», que es lo que el bot deja en su auditoría.
+# No hay segundo inicio de sesión: lo que protege es la clave del panel en crm.caddy (`@interno`).
+SCOPES_OPERADOR_CONSOLA="chat:read chat:assign chat:send followup:read followup:write"
+# La credencial suma metrics:read (KPIs). Sin channel:send ni knowledge:publish: la consola no envía
+# fuera de una conversación ni publica conocimiento (eso va por el feed del CRM).
+SCOPES_CREDENCIAL_CONSOLA="$SCOPES_OPERADOR_CONSOLA metrics:read"
+
+exigir_bandeja_en_caddy() {
+  # Sin la clave delante, /api/bandeja quedaría abierta a cualquiera: no se enciende con un crm.caddy viejo.
+  grep -qE '^[[:space:]]*@interno path .*/api/bandeja\*' crm.caddy \
+    || { echo "!! crm.caddy no pone la clave del panel en /api/bandeja*: primero \`sombra\` (trae el crm.caddy nuevo)"; exit 1; }
+}
+
+recargar_caddy() {
+  # `up -d` no recrea Caddy si solo cambió el contenido de crm.caddy, y Caddy no relee solo sus archivos.
+  docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 \
+    || docker compose restart caddy >/dev/null
+}
+
+bandeja_protegida() {
+  # 401 = Caddy pide la clave antes de llegar al CRM. Otro código = la ruta está abierta (o Caddy no
+  # contesta tras 30 s): la consola no se enciende.
+  local h=${PUERTO_HTTPS:-443} c=${CURL_CA:+--cacert $CURL_CA} codigo=000
+  for _ in $(seq 1 15); do
+    codigo=$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/api/bandeja/estado" || true)
+    [ "$codigo" = 401 ] && return 0
+    [ "$codigo" = 000 ] || break
+    sleep 2
+  done
+  echo "!! /api/bandeja/estado sin clave respondió $codigo (se esperaba 401)"; return 1
+}
+
+consola_equipo() {
+  local cuenta=$1 operador token s error scopes=()
+  exigir_bandeja_en_caddy
+  for s in $SCOPES_OPERADOR_CONSOLA; do scopes+=(--scope "$s"); done
+  operador=$(sql "select id from conversacion.operador where login='consola'")
+  if [ -z "$operador" ]; then
+    # Contraseña aleatoria que no se guarda en ninguna parte: nadie entra como «consola», solo el CRM
+    # actúa en su nombre. Sin terminal (exec -T), el getpass de operadores.py la lee de la entrada (y
+    # avisa por stderr de que no puede ocultarla: ese aviso solo se muestra si algo falla).
+    error=$(printf '%s\n' "$(openssl rand -hex 32)" | docker compose exec -T conversation-api \
+      /app/.venv/bin/python tools/operadores.py alta consola --ambito renaser --cuenta "$cuenta" "${scopes[@]}" 2>&1 >/dev/null) \
+      || { echo "$error" | tail -5; echo "!! no se pudo crear el operador «consola»"; exit 1; }
+    operador=$(sql "select id from conversacion.operador where login='consola'")
+    [ -n "$operador" ] || { echo "!! no se pudo crear el operador «consola»"; exit 1; }
+    echo "   operador «consola» creado: $operador"
+  elif [ "$(sql "select activo from conversacion.operador where id='$operador'")" != t ]; then
+    echo "!! el operador «consola» ($operador) está revocado: la consola no puede actuar en su nombre"; exit 1
+  elif [ "$(sql "select ambito='renaser' and '$cuenta'=any(cuentas)
+                 and string_to_array('$SCOPES_OPERADOR_CONSOLA',' ') <@ scopes
+                 from conversacion.operador where id='$operador'")" != t ]; then
+    docker compose exec -T conversation-api /app/.venv/bin/python tools/operadores.py roles "$operador" \
+      --cuenta "$cuenta" "${scopes[@]}" >/dev/null
+    echo "   operador «consola» con permisos al día: $operador"
+  fi
+
+  token=$(env_get RENASER_CONVERSACION_BANDEJA_TOKEN)
+  if [ -n "$token" ] && [ -z "$(sql "select 1 from conversacion.credencial_servicio
+                                     where token_hash='$(huella "$token")' and not revocada")" ]; then
+    echo "   la credencial de la consola del .env ya no existe en el bot: se crea otra (la lista empieza de nuevo)"
+    token=""
+  fi
+  if [ -z "$token" ]; then
+    token=$(docker compose exec -T -e CUENTA="$cuenta" -e SCOPES="$SCOPES_CREDENCIAL_CONSOLA" conversation-api /app/.venv/bin/python - <<'PY'
+import os
+from uuid import UUID
+from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+from renaser_conversacion.infraestructura.postgres import Almacen
+from renaser_conversacion.settings import Settings
+store = Almacen(Settings()); store.abrir()
+print(Autenticacion(store).alta_servicio("renaser", os.environ["SCOPES"].split(), [UUID(os.environ["CUENTA"])]))
+PY
+)
+    [ -n "$token" ] || { echo "!! no se pudo crear la credencial de la consola"; exit 1; }
+    env_set RENASER_CONVERSACION_BANDEJA_TOKEN "$token"
+  fi
+  # Nace con 30 días y la consola la usa a diario: 365, renovados en cada `sombra` o `consola`.
+  sql "update conversacion.credencial_servicio set expires_at = now() + interval '365 days', revision = revision + 1
+       where token_hash='$(huella "$token")' and not revocada and expires_at < now() + interval '300 days'"
+  env_set RENASER_CONVERSACION_BANDEJA_OPERADOR_ID "$operador"
+  env_set RENASER_CONVERSACION_BANDEJA_CUENTA_ID "$cuenta"
+  env_falta RENASER_CONVERSACION_BANDEJA_TIMEOUT_MS && env_set RENASER_CONVERSACION_BANDEJA_TIMEOUT_MS 3000
+  env_set RENASER_CONVERSACION_BANDEJA_HABILITADA true
+  echo "   consola: operador $operador, credencial hasta el $(sql "select to_char(expires_at,'YYYY-MM-DD')
+       from conversacion.credencial_servicio where token_hash='$(huella "$token")'")"
+  [ "$(version_crm)" -ge 36 ] \
+    || echo "   (el CRM desplegado aún no trae la consola de la spec 011: queda lista para cuando llegue)"
+}
+
+consola() {
+  local cuenta; cuenta=$(env_get CONVERSATION_CRM_CUENTAS | grep -oE '[0-9a-f-]{36}' | head -1 || true)
+  [ -n "$cuenta" ] || { echo "!! primero: sombra"; exit 1; }
+  exigir_bandeja_en_caddy
+  respaldar
+  echo "-- Caddy: la clave del panel delante de /api/bandeja"
+  recargar_caddy
+  bandeja_protegida || exit 1
+  echo "-- consola del equipo: operador «consola» y credencial de servicio en el bot"
+  consola_equipo "$cuenta"
+  echo "-- CRM con la consola encendida (reinicia: ~1 minuto; el bot sigue igual)"
+  docker compose up -d app
+  esperar_sano app
+  salud
 }
 
 deshacer() {
@@ -250,6 +378,7 @@ case "$ACCION" in
   actualizar) actualizar ;;
   liberar) liberar ;;
   grupo) grupo ;;
+  consola) consola ;;
   nuevo) fase NUEVO '/webhooks/whatsapp*' ;;
   retorno) fase SOMBRA '' ;;
   estado)
