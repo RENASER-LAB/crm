@@ -72,15 +72,21 @@ ruta `/bot` y su entrada «Bot» en la navegación, el enlace «Ruta del bot» e
 la parte «redactar respuesta del bot» de `core/ia/asistente-ia.ts`.
 
 **agent-service**: el grafo `chatbot` (`/agent/invoke`) y el de rescate `con_contexto`
-(`/agent/responder-con-contexto`), que solo llamaba el bot de Spring. Ver §3 para `redaccion` y
-`flujos`.
+(`/agent/responder-con-contexto`), que solo llamaba el bot de Spring, con su memoria por hilo
+(`checkpointer.py`, esquema `langgraph`), sus esquemas y su parte de `contracts/openapi-agent.yaml`, los
+evals de intenciones y `scripts/demo.sh`. `redaccion` y `flujos` se quedan (ver §5).
+
+**Otros**: el puerto `HistorialSaliente` de `whatsapp/` (solo lo leía la captación), las métricas
+`agente.invocacion*`, el stand-in `LogAgentActionSink`, las propiedades `renaser.bot.*` y
+`renaser.inscripcion-chat.*`, las rutas `/api/admin/campanas/{id}/ruta*` de `contracts/openapi-crm.yaml`
+y sus dos operaciones generadas en `crm-ui/src/app/core/api`.
 
 ## 2. Qué se queda y por qué
 
 | Pieza | Por qué se queda |
 |---|---|
 | `whatsapp/` entero salvo `HistorialSaliente*`: webhook, inbox, `InboundDespachador`, `MensajeriaSaliente`, `RutaDeSalida`, plantillas | Es el canal: envíos salientes (plantillas, campañas, entradas/QR, agenda, no-show) y su ruta por fase (LEGADO/SOMBRA/NUEVO/RETORNO) hacia el bot de Python |
-| `InboundDespachador` sin cambios | Sigue guardando todo entrante (conversación, ventana de 24 h) y publicando `CONFIRMO`/`NO_PODRE`, Flows y la baja por palabra clave: no son el bot conversacional sino la respuesta a plantillas y la ley |
+| `InboundDespachador` (solo cambia cómo vincula la conversación, §6) | Sigue guardando todo entrante (conversación, ventana de 24 h) y publicando `CONFIRMO`/`NO_PODRE`, Flows y la baja por palabra clave: no son el bot conversacional sino la respuesta a plantillas y la ley |
 | `MensajeEntranteRecibido` (evento) | Contrato de `contracts/events.md`; queda sin oyente |
 | `ClaveDeEnvio` | La usa `MensajeriaSalienteImpl` en cada envío; sin turnos abiertos es la identidad. Ver riesgos |
 | `conversationclient/` entero | Integración con `conversation-service` (bandeja, entradas, flujos, atribuciones, observaciones, publicaciones) |
@@ -131,6 +137,63 @@ CRM». Para volver a tener respuestas automáticas hay que corregir el bot de Py
 Si de verdad hiciera falta el bot de Spring, está en la historia de git (commit anterior a esta rama,
 `dea3774`).
 
-## 5. Riesgos y decisiones abiertas
+## 5. Lo que se dejó a propósito
 
-Ver el informe de la rama (resultado de las pruebas y lo que debe decidir Ricardo).
+| Pieza | Por qué |
+|---|---|
+| `agent-service`: grafos `redaccion` y `flujos` (`/agent/bot/redactar`, `/agent/bot/flujos`) | Ya nadie los llama (eran de `/bot`), pero comparten paquete con `resumen`, que sí se usa, y la tarea los citaba como posibles ayudas de consola. **Decide Ricardo** si se quitan |
+| `whatsapp/ClaveDeEnvio` (turnos de respuesta) | `MensajeriaSalienteImpl` la llama en cada envío y `SolicitudesEnvioIT`/`EmisorUnicoIT` prueban la traducción de claves; sin turnos abiertos es la identidad |
+| `OrigenEnvio` `MENU`, `AGENTE`, `FALLBACK`, `INSCRIPCION` y sus reglas en el `PolicyGate` | Están en filas ya guardadas del outbox y en `PolicyGateIT`; tocar el gate no era necesario |
+| Eventos `AsistenteEligioDias` y `AsistentePidioReenvioQr` con sus oyentes | Contrato de `contracts/events.md`; quedan sin publicador |
+| `InteresadosSink.descartar` | Puerto vivo (lo prueba `InteresadosIT`); su único llamador era la inscripción por chat |
+| `Evento.respuestaIa` / `permitirRespuestaIa` | Mapea `evento.respuesta_ia`, que sigue existiendo; ya nadie la cambia |
+| `campana.rutaActiva` y `rutaRespuestas` en el detalle de la campaña (API y contrato) | Lectura de columnas que siguen; quitarlo cambiaba el contrato de una ruta viva |
+| `renaser.agente.texto-fallback` | `/conversaciones` marca con él «Pasado al equipo» los mensajes que ya salieron |
+| `vault/faq/` | Datos de marketing; lo leía el grafo `chatbot` |
+| `conversation-service/tools/ensayo_corte.py` | Ensayo de la spec 002: espera respuestas del bot de Java en LEGADO/SOMBRA/RETORNO y **ya no pasa tal cual** |
+
+## 6. Una corrección que hizo falta
+
+Al quitar el bot, `InboundDosNumerosIT` e `HistorialConversacionIT` (vivas) se pusieron en rojo: la
+conversación de un entrante no quedaba vinculada a su asistente. `InboundDespachador` lo vinculaba con
+`ConversacionService.vincularAsistente`, que es `REQUIRES_NEW`: una transacción aparte que no ve la
+conversación recién creada en la transacción del inbox (y, si ya existía, el UPDATE de la conversación al
+confirmar pisaba el vínculo con `null`). Nunca funcionó; no se notaba porque la respuesta del bot salía
+por `MensajeriaSalienteImpl`, que sí vinculaba. Ahora el entrante vincula con
+`vincularAsistenteAlRecibir`, en la misma transacción. Sin esto, en LEGADO/RETORNO `/conversaciones`
+mostraría conversaciones sin la persona.
+
+## 7. Riesgos y lo que debe decidir Ricardo
+
+- **`retorno` ya no es un plan B con bot** (§4). Si el bot de Python falla, la gente queda sin respuesta
+  automática hasta que alguien conteste desde la consola.
+- **Desplegar juntos CRM y agent-service.** Un CRM viejo con un agente nuevo recibiría 404 en
+  `/agent/invoke` (el cliente lo trata como «sin agente» y manda el respaldo: no se cae). En fase NUEVO
+  el CRM viejo tampoco lo llama.
+- **Quitar o no `redaccion` y `flujos`** del agente (§5).
+- **`ensayo_corte.py`**: actualizarlo a «el CRM guarda y no contesta» o retirarlo.
+- Las tablas huérfanas (§3) se pueden borrar más adelante con una migración propia, si se decide que
+  la historia ya no hace falta (los KPIs leen `bot_respuesta` e `inscripcion_chat`).
+
+## 8. Verificación (14 oct 2026)
+
+Mismas suites antes (en `dea3774`) y después, con las bases de ensayo de
+`deploy/conversation-compose.yaml` (PostgreSQL de los IT en 15435 con `TEST_CRM_JDBC_URL`; el de
+`conversation-service` en 15434). Nunca 5433 ni 5434.
+
+| Suite | Antes | Después | Diferencia |
+|---|---|---|---|
+| Java unitarias (`./mvnw verify`, surefire) | 918, 0 fallos | 805, 0 fallos | −113: clases del bot borradas (MenuDelBot 30, PuenteAgente 16, CaptacionRedes 10, HttpAgentClient 10, ContratoTextoBot 8, ReglasDelBot 8, RescateDelBot 7, OpcionBot 6, MenuDelBotCampanas 6, RecordatorioInscripcion 3, AccionesAgente 2, RespuestaAgente 2, EstadoDelBotFase 2) y −2/−1 de redactar en AsistenteEquipoCliente y AsistenteIaCaido |
+| Java integración (failsafe) | 613, 0 fallos, 0 omitidas | 556, 0 fallos, 0 omitidas | −59 en ITs del bot (InscripcionPorWhatsApp 11, FlujosDelBot 9, RecordatorioInscripcion 7, RutaDeCampana 6, MenuDelBot 4, BotAdmin 4, RespuestasDeCampana 4, PausaDelBot 3, RutaDeCampanaApagada 3, CaptacionRedes 2+1, RespuestaBotDosNumeros 1, PausaDelBotWebhook 1), −2 de redactar en AsistenteIaIT, −1 en HistorialConversacionIT; +2 de EntranteSinBotIT |
+| crm-ui (`npm test`) | 115 archivos, 1470 | 109 archivos, 1430 | −40: los 6 specs de `features/bot` y `core/bot` (37) y 3 de redactar en `asistente-ia.spec` |
+| crm-ui (`npm run build`) | OK, 4 avisos de presupuesto | OK, los mismos 4 avisos | — |
+| agent-service (`uv run pytest`) | 243 | 159 | −84: chatbot_graph 21, seguimiento 19, responses 12, guards 6, classifier_llm 2, con_contexto 18 y esquemas del chatbot 6 |
+| conversation-service (`uv run pytest`, con 15434) | 530 pasan, 1 falla | 530 pasan, 1 falla | La misma falla, preexistente: `openapi-crm.yaml` no valida en `/l/{codigo}/` 404 y `/sitios` 415 (de la 010); el contrato tiene los mismos 2 errores antes y después |
+| Escenarios WhatsApp (`tools/escenarios_whatsapp.py`, DeepSeek real) | — | 112/112 sin evento · 112/112 con evento | — |
+| Arranque real (perfil `dev`, puerto 18180, base 15435) | — | `/actuator/health` 200 UP; Flyway valida 35 migraciones y no aplica ninguna | Con el indicador de correo encendido da 503 solo porque en local no hay contraseña SMTP (`mail` DOWN; BD, liveness y readiness UP) |
+
+Ninguna prueba que sobrevive pasó de verde a rojo. Las que cambiaron lo hicieron porque usaban el bot
+(InteresadosIT anota por el puerto y convierte por el intake; EmisorUnicoIT, el inventario de emisores;
+GestionEventosApagadaIT ya no pide `/api/admin/bot/menu`), y las dos que se pusieron en rojo por el
+vínculo de §6 volvieron a verde con la corrección.
+
