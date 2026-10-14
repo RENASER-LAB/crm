@@ -3,7 +3,7 @@
 #
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh sombra    # imagen + archivos + SOMBRA (no envía)
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh nuevo     # el bot nuevo contesta a todos
-#   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh retorno   # vuelve a contestar el de Java
+#   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh retorno   # webhook al CRM: guarda y NO contesta solo
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh actualizar     # solo la imagen del bot
 #   PERFIL=prod INSTANCIA=i-... LIBERAR=4458 ./deploy/encender-chatbot.sh liberar  # devolver chats al bot
 #   PERFIL=prod INSTANCIA=i-... GRUPO=https://chat.whatsapp.com/… ./deploy/encender-chatbot.sh grupo

@@ -5,11 +5,13 @@
 #   sombra   imagen + archivos + rol y esquema en la base + credenciales; el bot decide y NO envía.
 #            Idempotente: repetirlo actualiza la imagen y la lista de eventos de la credencial.
 #   nuevo    el bot nuevo contesta: el webhook de Meta pasa al bot (misma URL, lo cambia Caddy).
-#   retorno  vuelve a contestar el bot de Java; el nuevo queda en SOMBRA.
+#   retorno  el webhook vuelve al CRM y el bot nuevo queda en SOMBRA. El CRM ya no tiene bot propio
+#            (docs/limpieza-bot-antiguo.md): guarda los mensajes y una persona contesta desde la
+#            consola; siguen CONFIRMO/NO_PODRE, los Flows, la baja y la agenda.
 #   actualizar  solo la imagen del bot y la bandeja (el CRM no se reinicia).
 #   liberar  LIBERAR=<últimos dígitos>: devuelve al bot las conversaciones de ese número que
 #            quedaron «pendientes de una persona» (lo mismo que «Devolver» en la bandeja).
-#   grupo    GRUPO=https://chat.whatsapp.com/…: el enlace al que invita la captación (bot nuevo y viejo).
+#   grupo    GRUPO=https://chat.whatsapp.com/…: el enlace al que invita la captación del bot.
 #   estado   fases, salud, últimos envíos y mensajes, y avisos de los logs.
 #
 # Respaldos con sello de hora antes de tocar nada (compose.yaml, Caddyfile, .env). Detalle y vuelta
@@ -47,7 +49,7 @@ salud() {
   printf '  CRM  /api/eventos   → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/api/eventos")"
   printf '  bot  /health/ready  → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/health/ready")"
   printf '  bandeja :8443       → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$b:127.0.0.1" "https://$DOMINIO:$b/")"
-  printf '  webhook de Meta     → %s\n' "$( [ -n "$(env_get WEBHOOK_AL_BOT)" ] && echo 'bot NUEVO' || echo 'bot de Java')"
+  printf '  webhook de Meta     → %s\n' "$( [ -n "$(env_get WEBHOOK_AL_BOT)" ] && echo 'bot NUEVO' || echo 'CRM (sin respuesta automática)')"
   echo "-- fases"
   echo "  CRM: $(docker compose logs app 2>/dev/null | grep -oE 'conversacion.envios fase=[A-Z]+' | tail -1)"
   echo "  bot: $(sql "select string_agg(cuenta_externa || '=' || fase, ' ') from conversacion.cuenta_canal" 2>/dev/null)"
@@ -190,7 +192,7 @@ fase() {
     sql "update conversacion.cuenta_canal set fase='NUEVO', revision=revision+1 where id='$cuenta'"
     env_set WEBHOOK_AL_BOT "$webhook"; docker compose up -d caddy
   else
-    # Retorno: el webhook vuelve a Java primero; el bot deja de emitir.
+    # Retorno: el webhook vuelve al CRM primero (guarda y no contesta solo); el bot deja de emitir.
     env_set WEBHOOK_AL_BOT "$webhook"; docker compose up -d caddy
     sql "update conversacion.cuenta_canal set fase='SOMBRA', revision=revision+1 where id='$cuenta'"
   fi

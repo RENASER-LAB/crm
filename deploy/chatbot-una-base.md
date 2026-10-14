@@ -30,7 +30,7 @@ arranca lo de siempre, y el despliegue automático solo cambia la imagen del CRM
 ```bash
 PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh sombra    # el bot decide y NO envía
 PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh nuevo     # el bot nuevo contesta a todos
-PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh retorno   # vuelve a contestar el de Java
+PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh retorno   # webhook al CRM: guarda y NO contesta solo
 PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh estado
 ```
 
@@ -44,7 +44,10 @@ operar.
 
 `nuevo` pone la cuenta del bot en NUEVO, manda el webhook al bot (`WEBHOOK_AL_BOT` en el `.env`,
 Caddy lo enruta) y reinicia el CRM en NUEVO: desde ahí el CRM no llama a Meta y le entrega al bot sus
-envíos (agenda, QR). `retorno` hace lo inverso.
+envíos (agenda, QR). `retorno` hace lo inverso, pero **el CRM ya no tiene bot propio** (se quitó el
+14 oct, `docs/limpieza-bot-antiguo.md`): en `retorno` el CRM guarda cada mensaje, sigue procesando
+CONFIRMO/NO_PODRE, los Flows y la baja, y nadie recibe respuesta automática; el equipo contesta desde
+`/conversaciones`.
 
 ## Cómo se comporta
 
@@ -83,7 +86,8 @@ La contraseña se pide por teclado (`docker compose exec` con terminal). `<cuent
 
 ## Volver atrás
 
-- **El bot de Java vuelve a contestar:** `encender-chatbot.sh retorno`.
+- **Que el bot nuevo deje de contestar:** `encender-chatbot.sh retorno`. Ojo: ya no hay bot de Java que
+  tome el relevo; los mensajes quedan en `/conversaciones` para que los conteste una persona.
 - **Apagar el bot:** quitar `chatbot` de `COMPOSE_PROFILES`, `CADDYFILE` y
   `RENASER_CONVERSACION_ENVIOS_HABILITADO` del `.env`, `docker compose stop conversation-api
   conversation-worker` y `docker compose up -d app caddy`. O restaurar los `*.antes-chatbot-<hora>`.
@@ -101,4 +105,5 @@ Simulada una instancia con el compose y el Caddyfile de `main`, el CRM ya en V32
 `sombra` (salud 200 en CRM, bot y bandeja; el menú de Java reflejado como `RECHAZADO modo_sombra`),
 `nuevo` por **la misma URL del webhook** («qué eventos hay» respondido por DeepSeek con el evento del
 CRM; captación completa con Rosa Pérez como interesado REDES y etiquetas instagram y cusco; el CRM sin
-envíos propios) y `retorno` (Java vuelve a contestar).
+envíos propios) y `retorno` (en esa fecha Java volvía a contestar; desde el 14 oct el CRM ya no
+contesta solo).

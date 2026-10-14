@@ -94,11 +94,10 @@ services:
       RENASER_CAMPANAS_S3_REGION: ${RENASER_CAMPANAS_S3_REGION:-us-east-1}
       # Origen que se escribe en el HTML final. Vacio en el .env = el dominio del CRM.
       RENASER_CAMPANAS_API_BASE: ${RENASER_CAMPANAS_API_BASE:-https://${DOMINIO}}
-      # Ruta del bot por campana. Apagada: el bot contesta como siempre.
+      # Enlaces (c:...) de campana: con esto la atribucion del bot de conversacion reconoce el codigo.
       RENASER_CAMPANAS_BOT: ${RENASER_CAMPANAS_BOT:-false}
-      # Grupo al que el bot invita a quien llega desde Facebook, Instagram o TikTok
-      # (https://chat.whatsapp.com/...). Vacio: el bot toma los datos y el equipo pasa el enlace.
-      RENASER_BOT_GRUPO_WHATSAPP: ${RENASER_BOT_GRUPO_WHATSAPP:-}
+      # (RENASER_BOT_GRUPO_WHATSAPP ya no lo lee el CRM: era del bot de Spring, que se quito. El bot
+      # de conversacion lo recibe como CONVERSATION_GRUPO_WHATSAPP_URL, mas abajo.)
 
       # Redes sociales (specs/006). OTRA app de Meta que la de WhatsApp: no reutilizar las META_*.
       # `fake` hasta poner la clave; con `meta` y la clave vacia arranca igual y la seccion lo dice.
@@ -160,8 +159,10 @@ services:
     image: ${IMAGEN_AGENTE:-renaser-agent:local}
     restart: unless-stopped
     # `app` NO depende de este servicio, a proposito: si el agente cae, Spring
-    # contesta con el texto fijo y la puerta del evento sigue abierta. Con un
-    # depends_on, un agente roto tumbaria el despliegue entero y su vuelta atras.
+    # sigue sin la IA (flyers y resumen «no disponible», la agenda con su texto
+    # de respaldo). Con un depends_on, un agente roto tumbaria el despliegue
+    # entero y su vuelta atras. WhatsApp no pasa por aqui: lo atiende el bot de
+    # conversacion.
     environment:
       # Cambiar de proveedor es cambiar esta linea.
       #   deepseek:deepseek-flash | deepseek:deepseek-v4-pro | anthropic:claude-opus-5
@@ -169,15 +170,10 @@ services:
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
-      # Memoria por hilo. Vacio = en RAM: funciona igual y solo pierde el
-      # historial al reiniciar. Para Postgres hay que crear antes el esquema
-      # `langgraph` y su usuario.
-      AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:-}
-
-      # Presupuesto en capas: modelo < grafo < los 5 s que espera Spring.
+      # Timeout del modelo cuando una ruta no fija el suyo. (AGENT_DATABASE_URL,
+      # AGENT_BUDGET_S y AGENT_MIN_CONFIDENCE eran del grafo chatbot del bot de
+      # Spring, que se quito: el agente ya no guarda memoria por hilo.)
       AGENT_LLM_TIMEOUT_S: "3.5"
-      AGENT_BUDGET_S: "4.5"
-      AGENT_MIN_CONFIDENCE: "0.6"
 
       # El prompt lleva el mensaje y el nombre de la persona (Ley 29733):
       # apagado en produccion salvo para diagnosticar.
