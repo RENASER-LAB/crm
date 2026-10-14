@@ -283,8 +283,6 @@ export class SeguimientosPersona {
 
   /** El id del contacto en el CRM: el proxy lo resuelve a su conversación con el bot. */
   readonly contactoId = input.required<string>();
-  /** Para encontrar la conversación si no viene en la URL. */
-  readonly telefono = input<string | null>(null);
   /** `?conversacion=` desde «Programar seguimiento» en Conversaciones. */
   readonly conversacionId = input<string | null>(null);
   /** `?seguimiento=nuevo`: llega con el formulario abierto. */
@@ -342,10 +340,12 @@ export class SeguimientosPersona {
         void this.cargar(false, contacto);
       });
     });
+    // La de la URL manda; sin ella, la que trae la lista del contacto (el proxy la busca por su teléfono).
     effect(() => {
       const desdeUrl = this.conversacionId();
-      const telefono = this.telefono();
-      untracked(() => void this.resolverConversacion(desdeUrl, telefono));
+      untracked(() => {
+        if (desdeUrl) this.conversacion.set({ estado: 'lista', id: desdeUrl });
+      });
     });
     effect(() => {
       if (this.abrirAlInicio()) untracked(() => this.abrirAlta());
@@ -369,8 +369,12 @@ export class SeguimientosPersona {
       if (peticion !== this.peticion || contacto !== this.contactoId()) return;
       this.items.set(mas ? juntar(this.items(), pagina.items) : pagina.items);
       this.nextCursor.set(pagina.next_cursor);
+      if (!this.conversacionId() && pagina.conversation_id !== undefined) {
+        this.conversacion.set(pagina.conversation_id ? { estado: 'lista', id: pagina.conversation_id } : { estado: 'ninguna' });
+      }
     } catch (e) {
       if (peticion !== this.peticion) return;
+      if (!this.conversacionId()) this.conversacion.set({ estado: 'error', mensaje: errorSeguimiento(e) });
       // Sin conversación con el bot no hay seguimientos: no es un error que mostrar.
       if (e instanceof HttpErrorResponse && e.status === 404) {
         this.items.set([]);
@@ -386,25 +390,6 @@ export class SeguimientosPersona {
   protected alternarCerrados(): void {
     this.soloAbiertos.update((v) => !v);
     void this.cargar();
-  }
-
-  private async resolverConversacion(desdeUrl: string | null, telefono: string | null): Promise<void> {
-    if (desdeUrl) {
-      this.conversacion.set({ estado: 'lista', id: desdeUrl });
-      return;
-    }
-    if (!telefono) {
-      this.conversacion.set({ estado: 'ninguna' });
-      return;
-    }
-    this.conversacion.set({ estado: 'buscando' });
-    try {
-      const c = await this.api.conversacionDe(telefono);
-      if (telefono !== this.telefono() || this.conversacionId()) return;
-      this.conversacion.set(c ? { estado: 'lista', id: c.conversation_id } : { estado: 'ninguna' });
-    } catch (e) {
-      this.conversacion.set({ estado: 'error', mensaje: errorSeguimiento(e) });
-    }
   }
 
   // ------------------------------------------------------------------ alta

@@ -170,7 +170,7 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
 
         <aside class="lateral">
           <!-- Lo que el equipo quedó en hacer con esta persona (spec 011, R4). Arriba: es lo que se viene a hacer. -->
-          <app-seguimientos-persona [contactoId]="f.id" [telefono]="f.telefono" [conversacionId]="conversacion() ?? null"
+          <app-seguimientos-persona [contactoId]="f.id" [conversacionId]="conversacion() ?? null"
                                     [abrirAlInicio]="seguimiento() === 'nuevo'" />
 
           @if (f.atribuciones?.length) {

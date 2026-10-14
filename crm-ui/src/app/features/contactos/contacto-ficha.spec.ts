@@ -46,12 +46,11 @@ const FICHA = {
 describe('ContactoFichaPage', () => {
   let http: HttpTestingController;
   /** El seguimiento habla con el bot por el proxy: aquí se simula para ver solo la ficha. */
-  const seguimientos = { listar: vi.fn(), crear: vi.fn(), cambiar: vi.fn(), conversacionDe: vi.fn() };
+  const seguimientos = { listar: vi.fn(), crear: vi.fn(), cambiar: vi.fn() };
 
   beforeEach(() => {
     vi.resetAllMocks();
-    seguimientos.listar.mockResolvedValue({ items: [], next_cursor: null });
-    seguimientos.conversacionDe.mockResolvedValue({ conversation_id: 'bot-c1', interlocutor: '51911000001', state: 'AUTOMATICA', revision: 1 });
+    seguimientos.listar.mockResolvedValue({ items: [], next_cursor: null, conversation_id: 'bot-c1' });
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
         { provide: SeguimientosApi, useValue: seguimientos }],
@@ -139,17 +138,17 @@ describe('ContactoFichaPage', () => {
     localStorage.removeItem('crm.staffUsuario');
   });
 
-  it('muestra el seguimiento de la persona, buscado por su contacto y su teléfono', async () => {
+  it('muestra el seguimiento de la persona, buscado por su contacto', async () => {
     seguimientos.listar.mockResolvedValue({
       items: [{ id: 't1', source_operation_id: 's', conversation_id: 'bot-c1', responsable: null,
         vencimiento: '2020-01-01T10:00:00Z', evidencia: 'Llamarla por la beca', estado: 'PENDIENTE', revision: 1 }],
       next_cursor: null,
+      conversation_id: 'bot-c1',
     });
     const { f, el } = await pintar();
     await f.whenStable();
     f.detectChanges();
     expect(seguimientos.listar).toHaveBeenCalledWith(expect.objectContaining({ contacto: 'k1', abiertos: true }));
-    expect(seguimientos.conversacionDe).toHaveBeenCalledWith('+51911000001');
     const lateral = el.querySelector('aside.lateral')!;
     expect(lateral.firstElementChild?.tagName.toLowerCase()).toBe('app-seguimientos-persona');
     expect(lateral.textContent).toContain('Llamarla por la beca');
@@ -161,7 +160,6 @@ describe('ContactoFichaPage', () => {
     const { f, el } = await pintar({ seguimiento: 'nuevo', conversacion: 'bot-c9' });
     await f.whenStable();
     f.detectChanges();
-    expect(seguimientos.conversacionDe).not.toHaveBeenCalled();
     const alta = el.querySelector('form[aria-label="Programar seguimiento"]');
     expect(alta).not.toBeNull();
     const area = alta!.querySelector('textarea')!;

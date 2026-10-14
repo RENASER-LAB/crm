@@ -1,11 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Api } from '../api/api';
-import { apiBandejaConversacionesGet } from '../api/fn/operations/api-bandeja-conversaciones-get';
 import { apiBandejaSeguimientosGet } from '../api/fn/operations/api-bandeja-seguimientos-get';
 import { apiBandejaSeguimientosIdPatch } from '../api/fn/operations/api-bandeja-seguimientos-id-patch';
 import { apiBandejaSeguimientosPost } from '../api/fn/operations/api-bandeja-seguimientos-post';
-import type { ConversacionBandeja } from '../api/models/conversacion-bandeja';
 
 /**
  * Seguimientos de una persona (spec 011, T021): lo que el equipo quedó en hacer con ella y para
@@ -15,9 +13,10 @@ import type { ConversacionBandeja } from '../api/models/conversacion-bandeja';
  * Las reglas se portaron de la bandeja aparte (`conversation-ui/src/app/seguimiento/reglas.ts`):
  * reflejan las del bot para no ofrecer botones que terminarían en 422; el bot sigue decidiendo.
  *
- * El responsable viaja así entre la consola y el proxy: `'CONSOLA'` es el operador fijo «Consola
- * del equipo» (el proxy lo cambia por su id al ir y al volver), `null` es «sin responsable», y
- * cualquier otro valor es otra persona y se reenvía tal como llegó.
+ * El responsable, como lo trata el proxy: en la respuesta, `responsable` es el id del bot y
+ * `responsable_tipo` dice si es la consola (`CONSOLA`) u otra persona (`OTRA_PERSONA`). Al escribir,
+ * `'CONSOLA'` asigna a la consola, `null` deja sin responsable, y al cerrar se repite el que ya tenía.
+ * Asignar a otra persona no se puede desde la consola (422 `responsable_no_permitido`).
  */
 
 export type EstadoSeguimiento = 'PENDIENTE' | 'ASIGNADA' | 'RESUELTA' | 'CANCELADA';
@@ -32,6 +31,8 @@ export interface Seguimiento {
   evidencia: string;
   estado: EstadoSeguimiento;
   revision: number;
+  /** Lo agrega el proxy: quién lo tiene, sin exponer ids. */
+  responsable_tipo?: 'CONSOLA' | 'OTRA_PERSONA' | null;
   /**
    * La persona en el CRM, si el proxy la encontró por el teléfono de la conversación (como en
    * `ConversacionBandeja`). Sin ella, Inicio no puede enlazar a la ficha.
@@ -42,6 +43,11 @@ export interface Seguimiento {
 export interface PaginaSeguimientos {
   items: Seguimiento[];
   next_cursor: string | null;
+  /**
+   * Con `?contacto=`: la conversación del bot de esa persona (el proxy la busca por su teléfono), o
+   * `null` si todavía no le escribió. Con ella se programa un seguimiento desde la ficha.
+   */
+  conversation_id?: string | null;
 }
 
 /** `SeguimientoNuevo` del bot sin cuenta: el responsable solo puede ser la consola o nadie. */
@@ -89,25 +95,12 @@ export class SeguimientosApi {
   cambiar(id: string, cuerpo: CambioSeguimiento, clave: string): Promise<Seguimiento> {
     return this.api.invoke(apiBandejaSeguimientosIdPatch, { id, 'Idempotency-Key': clave, body: cuerpo }) as Promise<Seguimiento>;
   }
-
-  /**
-   * La conversación con el bot de un teléfono, para programar un seguimiento desde la ficha. El bot
-   * guarda el número sin «+»; si no hay ninguna, la persona todavía no le escribió.
-   */
-  async conversacionDe(telefono: string): Promise<ConversacionBandeja | null> {
-    const digitos = soloDigitos(telefono);
-    if (!digitos) return null;
-    const pagina = await this.api.invoke(apiBandejaConversacionesGet, { search: digitos, limit: 5 });
-    return (pagina.items ?? []).find((c) => soloDigitos(c.interlocutor) === digitos) ?? null;
-  }
 }
 
 function normalizarPagina(r: Partial<PaginaSeguimientos> | null | undefined): PaginaSeguimientos {
-  return { items: Array.isArray(r?.items) ? r.items : [], next_cursor: r?.next_cursor ?? null };
-}
-
-export function soloDigitos(telefono: string | null | undefined): string {
-  return (telefono ?? '').replace(/\D/g, '');
+  const pagina: PaginaSeguimientos = { items: Array.isArray(r?.items) ? r.items : [], next_cursor: r?.next_cursor ?? null };
+  if (r && 'conversation_id' in r) pagina.conversation_id = r.conversation_id ?? null;
+  return pagina;
 }
 
 // ------------------------------------------------------------------ reglas (portadas de reglas.ts)
@@ -140,17 +133,26 @@ export function estaAbierto(s: Seguimiento): boolean {
 }
 
 export function esDeLaConsola(s: Seguimiento): boolean {
-  return s.responsable === CONSOLA;
+  return s.responsable_tipo === 'CONSOLA' || s.responsable === CONSOLA;
 }
 
-/** Acciones que el bot aceptaría. Marcar como hecho solo si lo tiene la consola (el bot lo exige). */
+/** Lo tiene alguien que no es la consola (un operador de la bandeja aparte). */
+export function esDeOtraPersona(s: Seguimiento): boolean {
+  return !!s.responsable && !esDeLaConsola(s);
+}
+
+/**
+ * Acciones que el bot y el proxy aceptarían. Marcar como hecho solo si lo tiene la consola (el bot lo
+ * exige); a lo que tiene otra persona no se le cambia la fecha (el proxy solo asigna a la consola).
+ */
 export function accionesDisponibles(s: Seguimiento): AccionSeguimiento[] {
   if (!estaAbierto(s)) return [];
   const acciones: AccionSeguimiento[] = [];
   if (!esDeLaConsola(s)) acciones.push('TOMAR');
   if (s.estado === 'ASIGNADA' && esDeLaConsola(s)) acciones.push('HECHO');
   if (s.estado === 'ASIGNADA') acciones.push('SOLTAR');
-  acciones.push('CAMBIAR_FECHA', 'CANCELAR');
+  if (!esDeOtraPersona(s)) acciones.push('CAMBIAR_FECHA');
+  acciones.push('CANCELAR');
   return acciones;
 }
 
@@ -269,6 +271,8 @@ export function errorSeguimiento(e: unknown): string {
       return 'Primero alguien tiene que tomar el seguimiento.';
     case 'seguimiento_no_disponible':
       return 'Ese seguimiento ya no existe.';
+    case 'responsable_no_permitido':
+      return 'Desde la consola, un seguimiento queda sin responsable o a cargo de la consola.';
     case 'bandeja_credencial':
       return 'El bot no aceptó la clave del CRM. Avísale a quien administra el sistema.';
     case 'bandeja_no_disponible':

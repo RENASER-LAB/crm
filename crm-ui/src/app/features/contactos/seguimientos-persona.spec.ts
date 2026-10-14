@@ -11,10 +11,10 @@ import { SeguimientosPersona } from './seguimientos-persona';
 describe('SeguimientosPersona', () => {
   const futuro = '2099-10-03T12:00:00+00:00';
   const tarea: Seguimiento = {
-    id: 't1', source_operation_id: 's', conversation_id: 'c1', responsable: CONSOLA,
+    id: 't1', source_operation_id: 's', conversation_id: 'c1', responsable: 'id-consola', responsable_tipo: 'CONSOLA',
     vencimiento: futuro, evidencia: 'Llamar a Rosa', estado: 'ASIGNADA', revision: 2,
   };
-  const api = { listar: vi.fn(), crear: vi.fn(), cambiar: vi.fn(), conversacionDe: vi.fn() };
+  const api = { listar: vi.fn(), crear: vi.fn(), cambiar: vi.fn() };
   let fixture: ComponentFixture<SeguimientosPersona>;
   let cmp: SeguimientosPersona;
   let el: HTMLElement;
@@ -23,7 +23,6 @@ describe('SeguimientosPersona', () => {
     TestBed.configureTestingModule({ providers: [{ provide: SeguimientosApi, useValue: api }] });
     fixture = TestBed.createComponent(SeguimientosPersona);
     fixture.componentRef.setInput('contactoId', 'k1');
-    fixture.componentRef.setInput('telefono', '+51911000001');
     for (const [k, v] of Object.entries(entradas)) fixture.componentRef.setInput(k, v);
     cmp = fixture.componentInstance;
     el = fixture.nativeElement as HTMLElement;
@@ -38,14 +37,13 @@ describe('SeguimientosPersona', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
-    api.listar.mockResolvedValue({ items: [tarea], next_cursor: null });
-    api.conversacionDe.mockResolvedValue({ conversation_id: 'c1', interlocutor: '51911000001', state: 'AUTOMATICA', revision: 1 });
+    api.listar.mockResolvedValue({ items: [tarea], next_cursor: null, conversation_id: 'c1' });
   });
 
   it('lista lo pendiente del contacto y marca vencidos solo los abiertos', async () => {
     api.listar.mockResolvedValue({
       items: [
-        { ...tarea, id: 'v', vencimiento: '2020-01-01T10:00:00Z', estado: 'PENDIENTE', responsable: null, evidencia: 'Atrasado' },
+        { ...tarea, id: 'v', vencimiento: '2020-01-01T10:00:00Z', estado: 'PENDIENTE', responsable: null, responsable_tipo: null, evidencia: 'Atrasado' },
         { ...tarea, id: 'r', vencimiento: '2020-01-01T10:00:00Z', estado: 'RESUELTA', evidencia: 'Ya hecho' },
         tarea,
       ],
@@ -64,11 +62,11 @@ describe('SeguimientosPersona', () => {
   it('ante 409 recarga y no reintenta', async () => {
     await montar();
     api.cambiar.mockRejectedValueOnce(new HttpErrorResponse({ status: 409, error: { code: 'revision_obsoleta' } }));
-    api.listar.mockResolvedValueOnce({ items: [{ ...tarea, revision: 3, responsable: 'otro' }], next_cursor: null });
+    api.listar.mockResolvedValueOnce({ items: [{ ...tarea, revision: 3, responsable: 'otro', responsable_tipo: 'OTRA_PERSONA' }], next_cursor: null });
     await cmp.actuar(tarea, 'HECHO', true);
     fixture.detectChanges();
     expect(api.cambiar).toHaveBeenCalledTimes(1);
-    expect(api.cambiar.mock.calls[0]![1]).toMatchObject({ expected_revision: 2, estado: 'RESUELTA', responsable: CONSOLA });
+    expect(api.cambiar.mock.calls[0]![1]).toMatchObject({ expected_revision: 2, estado: 'RESUELTA', responsable: 'id-consola' });
     expect(texto()).toContain('Otra persona cambió');
     expect(texto()).toContain('Lo atiende otra persona');
     expect(boton('Verificar')).toBeUndefined();
@@ -84,7 +82,7 @@ describe('SeguimientosPersona', () => {
     // Otra acción mientras tanto no sale.
     await cmp.actuar(tarea, 'CANCELAR', true);
     expect(api.cambiar).toHaveBeenCalledTimes(1);
-    api.cambiar.mockResolvedValueOnce({ ...tarea, estado: 'PENDIENTE', responsable: null, revision: 3 });
+    api.cambiar.mockResolvedValueOnce({ ...tarea, estado: 'PENDIENTE', responsable: null, responsable_tipo: null, revision: 3 });
     boton('Verificar')!.click();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -110,9 +108,8 @@ describe('SeguimientosPersona', () => {
   });
 
   it('crea desde la conversación de la URL y repite la misma operación si se perdió la respuesta', async () => {
-    api.listar.mockResolvedValue({ items: [], next_cursor: null });
+    api.listar.mockResolvedValue({ items: [], next_cursor: null, conversation_id: 'c1' });
     await montar({ conversacionId: 'c9', abrirAlInicio: true });
-    expect(api.conversacionDe).not.toHaveBeenCalled();
     const area = el.querySelector('textarea')!;
     area.value = 'Confirmar sede';
     area.dispatchEvent(new Event('input'));
@@ -133,7 +130,7 @@ describe('SeguimientosPersona', () => {
   });
 
   it('sin «Lo atiende la consola» se crea sin responsable', async () => {
-    api.listar.mockResolvedValue({ items: [], next_cursor: null });
+    api.listar.mockResolvedValue({ items: [], next_cursor: null, conversation_id: 'c1' });
     await montar({ abrirAlInicio: true });
     const area = el.querySelector('textarea')!;
     area.value = 'Escribirle el lunes';
@@ -148,8 +145,7 @@ describe('SeguimientosPersona', () => {
   });
 
   it('si la persona no le escribió al bot, explica que no se puede programar todavía', async () => {
-    api.conversacionDe.mockResolvedValue(null);
-    api.listar.mockRejectedValue(new HttpErrorResponse({ status: 404 }));
+    api.listar.mockResolvedValue({ items: [], next_cursor: null, conversation_id: null });
     await montar();
     expect(boton('Programar seguimiento')).toBeUndefined();
     expect(texto()).toContain('todavía no le escribió al bot');
