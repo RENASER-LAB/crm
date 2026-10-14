@@ -31,6 +31,7 @@ import {
 import { formatoFechaHora, formatoHora } from '../../shared/fechas';
 import { haceCuanto } from '../../shared/numeros';
 import { Etiqueta } from '../../shared/ui/etiqueta';
+import { AtencionConversacion } from './atencion';
 import { demorada, minutosEsperando } from './avisos';
 import { ConversacionAbierta } from './conversacion-abierta';
 import {
@@ -66,7 +67,7 @@ type Lector = { get(nombre: string): string | null };
  */
 @Component({
   selector: 'app-bandeja-conversaciones',
-  imports: [RouterLink, Etiqueta],
+  imports: [RouterLink, Etiqueta, AtencionConversacion],
   providers: [ConversacionAbierta],
   template: `
     <section class="cv-monitor" [class.con-abierta]="!!abierta.conversacion()">
@@ -146,6 +147,7 @@ type Lector = { get(nombre: string): string | null };
                 · <span>No está en Contactos</span>
               }
             </p>
+            <app-atencion />
             <ul class="avisos-hilo" aria-live="polite">
               @for (a of avisosHilo(); track a.texto) {
                 <li [attr.data-tono]="a.tono">{{ a.texto }}</li>
