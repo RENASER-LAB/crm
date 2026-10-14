@@ -140,6 +140,29 @@ Para tener en cuenta:
 - **Apagar solo la consola.** `RENASER_CONVERSACION_BANDEJA_HABILITADA=false` en el `.env` y
   `docker compose up -d app`. El bot sigue atendiendo igual.
 
+### FAQ heredadas de la bandeja aparte (una vez)
+
+Lo que el bot sabe en general se edita en Ajustes → «Lo que el bot sabe en general» y lo publica el CRM por su
+feed (`faq:<id>`). Si antes se publicaron FAQ desde la bandeja aparte (fuente `consola`), seguirían vigentes en el
+bot sin que nadie pudiera cambiarlas. Antes de retirar la bandeja, se cuentan y, si hay alguna, se pasan al CRM:
+
+```bash
+# Contar (no cambia nada):
+docker compose exec -T -e CRM_DB_URL="postgresql://$DB_USER:$DB_PASSWORD@db:5432/renaser" conversation-api \
+  /app/.venv/bin/python tools/importar_faq_bandeja.py
+# Si salió 1 o más: importar al CRM y retirarlas en el bot.
+docker compose exec -T -e CRM_DB_URL="postgresql://$DB_USER:$DB_PASSWORD@db:5432/renaser" conversation-api \
+  /app/.venv/bin/python tools/importar_faq_bandeja.py --aplicar
+```
+
+Con `--aplicar`, cada FAQ queda en `crm.conocimiento_faq` con `importada_de` = `consola/<entidad>` (y su
+`FAQ_PUBLICADA` en la auditoría), y en el bot se retira con un tombstone de su misma fuente y entidad (revisión
+siguiente, aprobada por `importada-al-crm`), con una credencial `knowledge:publish` que el propio paso revoca. En
+≤ 60 s el bot contesta con la versión del CRM y la FAQ dice «El bot ya la conoce». Repetirlo no duplica nada.
+Ensayado en local el 14/10 (pila de la paridad): la vieja «de 9 a 5» dejó de salir y, tras cambiarla en el CRM, el
+bot respondió la versión nueva. La bandeja no guardaba la pregunta: se toma de la primera palabra (se puede
+cambiar en Ajustes).
+
 ## Operadores de la bandeja
 
 ```bash

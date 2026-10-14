@@ -83,7 +83,7 @@ Fallos que ya estaban antes de la spec 011 (no los causa ningún frente):
 
 ## Con los cinco frentes juntos (rama `011/cierre`, Fase A, 14/10/2026)
 
-Desde `integracion/local` (`0dd58bd`, F1–F5 fusionados) y los ajustes entre frentes (`71fe638`, `97c4b5c`):
+Desde `integracion/local` (`0dd58bd`, F1–F5 fusionados) y los ajustes entre frentes (`71fe638`, `0130785`):
 Inicio abre la Bandeja como la campana, un solo `nuevoId` (`shared/id.ts`), la prueba del lateral sin «Base de
 conocimiento», y `BandejaControllerIT` estable.
 
