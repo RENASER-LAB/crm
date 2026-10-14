@@ -52,6 +52,9 @@ describe('VarianteDetallePage', () => {
     expect(el.querySelector('app-aprobar')).not.toBeNull();
     expect(el.querySelector('.sufijo')?.textContent).toBe('+ código del anuncio');
     expect(texto).toContain('879 kB');
+    // Fechas, lugar y entrada son datos fijos de la campaña: se ven, pero se cambian en la campaña (FR-021).
+    expect(el.querySelector('.datos-fijos')?.textContent).toContain('Hotel Libertador · Calle Bolívar 105 · Gratis');
+    expect(el.querySelector('.datos-fijos a')?.textContent).toContain('Se cambian en la campaña');
   });
 
   it('rechaza antes de subir un archivo que no es HTML', async () => {

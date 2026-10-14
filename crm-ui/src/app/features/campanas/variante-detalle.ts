@@ -20,6 +20,15 @@ import { EnlaceWhatsApp } from './enlace-whatsapp';
 import { Hallazgos } from './hallazgos';
 import { VistaPrevia } from './vista-previa';
 import { GuiaVariante } from './guia-variante';
+import { fechaDeCampana, lugarDeCampana } from './campanas-evento';
+
+/** Fechas, lugar y entrada de la campaña, en una línea: los datos fijos de todas sus landings. */
+export function datosFijosDeCampana(c: Campana): string {
+  const fechas = [...(c.dias ?? [])].sort((a, b) => a.fecha.localeCompare(b.fecha)).map(fechaDeCampana);
+  const lugar = lugarDeCampana(c.dias ?? []);
+  const entrada = c.acceso === 'PAGO' ? `De pago${c.precio != null ? ` · S/ ${c.precio}` : ''}` : 'Gratis';
+  return [fechas.join(', ') || 'sin fechas todavía', lugar ?? 'sin lugar todavía', entrada].join(' · ');
+}
 
 /**
  * `/variantes/:id`: una landing de una campaña, de principio a fin.
@@ -75,6 +84,14 @@ import { GuiaVariante } from './guia-variante';
         <section class="card seccion" aria-labelledby="t-previa">
           <p class="paso-num">Así se verá</p>
           <h2 id="t-previa">Vista previa en computadora y celular</h2>
+          @if (campana(); as c) {
+            <!-- Las fechas, el lugar y el precio son datos de la campaña (specs/011, FR-021): la IA no los
+                 escribe y aquí no se cambian. -->
+            <p class="caja datos-fijos">
+              <strong>Datos de la campaña:</strong> {{ datosFijos(c) }}.
+              <a [routerLink]="['/eventos', c.eventoId, 'campanas']">Se cambian en la campaña</a>
+            </p>
+          }
           <app-vista-previa [varianteId]="v.id" [version]="n" />
         </section>
 
@@ -226,6 +243,11 @@ export class VarianteDetallePage {
   protected readonly confirmandoArchivar = signal(false);
   protected readonly avisoMas = signal<{ texto: string; malo: boolean } | null>(null);
   protected readonly eventos = signal<EventoAdminResumen[]>([]);
+  /** «jue, 2 oct · 18:00–21:00 · Hotel Libertador · Gratis»: lo que la landing toma de su campaña. */
+  protected datosFijos(c: Campana): string {
+    return datosFijosDeCampana(c);
+  }
+
   protected readonly eventoDeCampana = computed(() => {
     const id = this.campana()?.eventoId;
     return this.eventos().find((e) => e.id === id) ?? null;
