@@ -177,8 +177,8 @@ export function condicionesDeCampana(c: Campana): string {
     .campana .cabecera { justify-content: flex-start; flex-wrap: nowrap; }
     .campana .cabecera h2 { min-width: 0; }
     .campana .cabecera .acciones { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
-    /* La campaña recién creada se marca un momento al llegar (rara vez: puede tener un detalle). */
-    .campana.recien { box-shadow: 0 0 0 2px var(--acento); transition: box-shadow 600ms cubic-bezier(0.23, 1, 0.32, 1); }
+    /* La campaña recién creada se marca dos segundos al llegar: sin animar (R13: solo transform y opacidad). */
+    .campana.recien { outline: 2px solid var(--acento); outline-offset: 2px; }
     .agenda { display: flex; flex-direction: column; gap: var(--e-1); font-size: var(--fs-sm); }
     .fechas-campana { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-2); }
     .fechas-campana li {
