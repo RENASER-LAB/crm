@@ -34,13 +34,13 @@ import { Etiqueta } from '../../shared/ui/etiqueta';
 import { AtencionConversacion } from './atencion';
 import { demorada, minutosEsperando } from './avisos';
 import { ConversacionAbierta } from './conversacion-abierta';
+import { Responder } from './responder';
 import {
   autorMensaje,
   cuerpoMensaje,
   estadoConversacion,
   estadoEntrega,
   etiquetaResponsable,
-  motivoSinRespuesta,
   opcionesMensaje,
   telefonoLegible,
   textoDeFallo,
@@ -67,7 +67,7 @@ type Lector = { get(nombre: string): string | null };
  */
 @Component({
   selector: 'app-bandeja-conversaciones',
-  imports: [RouterLink, Etiqueta, AtencionConversacion],
+  imports: [RouterLink, Etiqueta, AtencionConversacion, Responder],
   providers: [ConversacionAbierta],
   template: `
     <section class="cv-monitor" [class.con-abierta]="!!abierta.conversacion()">
@@ -192,9 +192,7 @@ type Lector = { get(nombre: string): string | null };
               {{ nuevos() === 1 ? '1 mensaje nuevo' : nuevos() + ' mensajes nuevos' }} · Ver
             </button>
           }
-          @if (sinRespuesta(); as motivo) {
-            <p class="cv-nota pie">{{ motivo }}</p>
-          }
+          <app-responder />
         } @else {
           <p class="cv-vacio-hilo">Elige una conversación para ver sus mensajes.</p>
         }
@@ -245,7 +243,6 @@ type Lector = { get(nombre: string): string | null };
       color: var(--sobre-acento);
       box-shadow: var(--sombra-2);
     }
-    .pie { border-top: 1px solid var(--borde); }
   `,
 })
 export class BandejaConversaciones implements OnInit {
@@ -273,10 +270,6 @@ export class BandejaConversaciones implements OnInit {
   protected readonly abiertaId = computed(() => this.abierta.conversacion()?.conversation_id ?? null);
   protected readonly vacio = computed(() => textoVacioBandeja(this.filtro()));
   protected readonly digitosBuscados = computed(() => soloDigitos(this.filtro().q) || null);
-  protected readonly sinRespuesta = computed(() => {
-    const c = this.abierta.conversacion();
-    return c ? motivoSinRespuesta(c, this.abierta.atencion(), this.ahora()) : null;
-  });
 
   /** Lo que hay que saber de la abierta, encima del hilo: ventana, espera y quién la tiene. */
   protected readonly avisosHilo = computed(() => {
