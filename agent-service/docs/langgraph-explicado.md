@@ -1,5 +1,10 @@
 # LangGraph explicado con el chatbot de renaser
 
+> **14 oct 2026: el grafo `chatbot` ya no existe.** Era el del bot de Spring, que se quitó: WhatsApp lo
+> atiende `conversation-service/`. Este documento se deja como explicación de LangGraph (los grafos
+> que quedan tienen la misma forma); los archivos que cita de `agents/chatbot/`, `checkpointer.py` y
+> `evals/run.py` están en la historia de git (antes de la rama `limpieza/bot-antiguo`).
+
 > Para quien va a mantener `agent-service/` y quiere entender **por qué** está armado así, no solo qué hace. Cada sección tiene la versión técnica y una historia. Si algo del código no cuadra con este documento, el código manda y este documento está desactualizado: avísalo.
 
 ---

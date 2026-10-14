@@ -1,27 +1,18 @@
 openapi: 3.0.3
-info: { title: Agent Service, version: "1.0" }
+info:
+  title: Agent Service
+  version: "1.0"
+  description: >-
+    /agent/invoke (grafo chatbot) y /agent/responder-con-contexto eran del bot de Spring y se quitaron
+    con él (docs/limpieza-bot-antiguo.md). Las conversaciones de WhatsApp las atiende conversation-service.
 paths:
   /health:
     get: { responses: { '200': { description: OK } } }
-  /agent/invoke:
-    post:
-      summary: Spring precarga el contexto. El agente NO consulta la base. Timeout del cliente 5 s.
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AgentRequest' } } } }
-      responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AgentResult' } } } }
   /agent/feedback/resumen:
     post:
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FeedbackRequest' } } } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/FeedbackResult' } } } }
-  /agent/responder-con-contexto:
-    post:
-      summary: >-
-        Respaldo del bot antes de pasar al equipo. Responde SOLO con los datos del evento y las respuestas
-        configuradas que manda Spring; si la respuesta no está ahí, handoff. Timeout del cliente 5 s. Nunca un 500.
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ResponderConContextoRequest' } } } }
-      responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ResponderConContextoResult' } } } }
   /agent/redactar-mensaje:
     post:
       summary: >-
@@ -261,44 +252,6 @@ paths:
                       tokensSalida: { type: integer, nullable: true }
 components:
   schemas:
-    Intencion:
-      type: string
-      description: Lista cerrada. No existe "otros".
-      enum: [CONFIRMAR_ASISTENCIA, CANCELAR_ASISTENCIA, ELEGIR_DIAS, CONSULTAR_UBICACION, CONSULTAR_HORARIO, REENVIAR_QR, DAR_FEEDBACK, SOLICITAR_BAJA, SALUDO, FUERA_DE_ALCANCE]
-    AgentRequest:
-      type: object
-      required: [thread_id, mensaje, contexto]
-      properties:
-        thread_id: { type: string, example: "evento-<id>-asistente-<id>" }
-        mensaje: { type: string }
-        contexto:
-          type: object
-          required: [asistente, evento, dias, inscripcion]
-          properties:
-            asistente: { type: object, properties: { id: { type: string }, nombre: { type: string } } }
-            evento: { type: object, properties: { id: { type: string }, slug: { type: string }, nombre: { type: string }, sede: { type: string }, direccion: { type: string, nullable: true }, maps_url: { type: string, nullable: true }, descripcion: { type: string, nullable: true } } }
-            dias: { type: array, description: "sede, direccion y maps_url son el lugar de ese día (el suyo o el del evento); opcionales.", items: { type: object, properties: { id: { type: string }, fecha: { type: string, format: date }, inicio: { type: string }, fin: { type: string }, sede: { type: string, nullable: true }, direccion: { type: string, nullable: true }, maps_url: { type: string, nullable: true } } } }
-            inscripcion: { type: object, properties: { estado: { type: string }, dias: { type: array, items: { type: string } } } }
-            info:
-              type: array
-              description: Lo que el equipo cargó en el CRM para que el bot lo cuente. Opcional; si falta, el agente usa vault/faq/<slug>/.
-              items: { type: object, required: [tipo, texto], properties: { tipo: { type: string, enum: [UBICACION, HORARIO] }, texto: { type: string } } }
-    Accion:
-      type: object
-      required: [tipo]
-      properties:
-        tipo: { type: string, enum: [CONFIRMAR_ASISTENCIA, CANCELAR_ASISTENCIA, REENVIAR_QR, SOLICITAR_BAJA, ELEGIR_DIAS] }
-        diaEventoId: { type: string }
-        dias: { type: array, items: { type: string } }
-    AgentResult:
-      type: object
-      required: [intencion, respuesta, acciones, handoff, confianza]
-      properties:
-        intencion: { $ref: '#/components/schemas/Intencion' }
-        respuesta: { type: string, description: "Vacía si handoff" }
-        acciones: { type: array, items: { $ref: '#/components/schemas/Accion' } }
-        handoff: { type: boolean }
-        confianza: { type: number, minimum: 0, maximum: 1 }
     FeedbackRequest:
       type: object
       required: [evento_slug, respuestas]
@@ -421,24 +374,6 @@ components:
               clave: { type: string }
               disparadores: { type: array, maxItems: 8, items: { type: string, maxLength: 60 } }
               pasos: { type: array, minItems: 1, maxItems: 3, items: { type: string, maxLength: 600 } }
-    ResponderConContextoRequest:
-      type: object
-      required: [mensaje, contexto]
-      properties:
-        mensaje: { type: string }
-        contexto: { $ref: '#/components/schemas/AgentRequest/properties/contexto' }
-        respuestas:
-          type: array
-          maxItems: 30
-          description: Las respuestas activas que el equipo configuró para el evento (sin marcadores [COMPLETAR …]).
-          items: { type: object, required: [titulo, texto], properties: { titulo: { type: string, maxLength: 80 }, texto: { type: string, maxLength: 1024 } } }
-    ResponderConContextoResult:
-      type: object
-      required: [respuesta, handoff, confianza]
-      properties:
-        respuesta: { type: string, maxLength: 600, description: "Vacía si handoff" }
-        handoff: { type: boolean }
-        confianza: { type: number, minimum: 0, maximum: 1 }
     RedactarMensajeRequest:
       type: object
       required: [tipo, evento]

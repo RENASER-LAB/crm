@@ -68,7 +68,7 @@ class RedactorFalso:
 
 
 def _app(redactor, budget: float = 3.5):
-    settings = Settings(AGENT_DATABASE_URL=None, AGENT_MENSAJE_BUDGET_S=budget, AGENT_VAULT_PATH="../vault")
+    settings = Settings(AGENT_MENSAJE_BUDGET_S=budget, AGENT_VAULT_PATH="../vault")
     return create_app(settings, redactar_mensaje=build_redactar_mensaje_graph(RedactarMensajeDeps(redactor)))
 
 

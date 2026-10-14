@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from event_agent.agents.chatbot.classifier import ClasificadorApagado, ClasificadorLLM
-from event_agent.agents.registry import armar_clasificador, modelo_disponible
+from event_agent.agents.asistente_equipo.redactor import RedactorApagado, RedactorLLM
+from event_agent.agents.registry import armar_redactor, modelo_disponible
 from event_agent.llm import clave_de_proveedor, crear_modelo, variable_de_clave
 from event_agent.settings import Settings
 
@@ -50,9 +50,11 @@ def test_crear_modelo_pasa_la_clave_sin_pisar_el_entorno():
     assert modelo.api_key.get_secret_value() == "sk-falsa"
 
 
-def test_el_clasificador_se_enciende_y_se_apaga_con_la_clave():
-    assert isinstance(armar_clasificador(Settings(DEEPSEEK_API_KEY="sk-falsa")), ClasificadorLLM)
-    assert isinstance(armar_clasificador(Settings(DEEPSEEK_API_KEY=None)), ClasificadorApagado)
+def test_el_modelo_se_enciende_y_se_apaga_con_la_clave():
+    # Antes con el clasificador del grafo chatbot (bot de Spring, ya quitado); el redactor de la
+    # consola se arma con la misma regla.
+    assert isinstance(armar_redactor(Settings(DEEPSEEK_API_KEY="sk-falsa")), RedactorLLM)
+    assert isinstance(armar_redactor(Settings(DEEPSEEK_API_KEY=None)), RedactorApagado)
 
 
 @pytest.mark.parametrize(
@@ -66,4 +68,4 @@ def test_el_clasificador_se_enciende_y_se_apaga_con_la_clave():
 def test_una_clave_que_no_sirve_apaga_el_modelo_y_dice_por_que(clave, motivo):
     settings = Settings(DEEPSEEK_API_KEY=clave)
     assert modelo_disponible(settings) == motivo
-    assert isinstance(armar_clasificador(settings), ClasificadorApagado)
+    assert isinstance(armar_redactor(settings), RedactorApagado)

@@ -210,6 +210,33 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 - Dejar que los pedidos de tono toquen más de una frase.
 - Probar el modo de salida estructurada de DeepSeek (`json_mode` o *function calling*) para bajar los reintentos del redactor.
 
+## 2026-10-14 — Fuera el grafo chatbot: el bot de Spring ya no existe
+
+**Propósito.** Desde el 13 oct WhatsApp lo contesta solo `conversation-service`. El bot de Spring, que
+era quien llamaba a `/agent/invoke` y a `/agent/responder-con-contexto`, se quitó del CRM
+(`docs/limpieza-bot-antiguo.md`, rama `limpieza/bot-antiguo`). Sin quien los llame, sobraban aquí.
+
+**Avance.**
+- Fuera los paquetes `agents/chatbot/` y `agents/respuesta_con_contexto/`, sus rutas, sus esquemas
+  (`AgentRequest`, `AgentResult`, `Contexto`, `Intencion`, `TipoAccion`, `ResponderConContexto*`) y su
+  parte del contrato `openapi-agent.yaml`; también `checkpointer.py` (la memoria por hilo en el
+  esquema `langgraph` era solo del chatbot), `evals/run.py` con `intenciones.jsonl` y `scripts/demo.sh`.
+- `knowledge.py` queda con `AlmacenResumenes`/`VaultMarkdown.escribir_resumen`, lo que usa feedback.
+- El detector de inyección (`_RE_INYECCION`) pasó a `asistente_equipo/guards.py`, su único usuario.
+- Settings: fuera `AGENT_BUDGET_S`, `AGENT_MIN_CONFIDENCE`, `AGENT_HISTORY_TURNS` y
+  `AGENT_DATABASE_URL` (si siguen en el entorno se ignoran). `AGENT_LLM_TIMEOUT_S` se queda como
+  timeout por defecto de `crear_modelo`.
+
+**Decisiones.**
+- `redaccion` y `flujos` (`/agent/bot/redactar`, `/agent/bot/flujos`) se quedan aunque ya nadie los
+  llama (eran de la pantalla `/bot`): comparten paquete con `resumen`, que sí se usa. Quitarlos lo
+  decide Ricardo.
+- Del backlog de abajo quedan sin objeto los puntos del chatbot: `scripts/demo.sh`, las plantillas de
+  `responses.py` al vault, el estado `pendiente` y la retención del esquema `langgraph`.
+
+**Verificado.** `uv run pytest -q`: 159 pasan (antes 243; la diferencia son las pruebas del chatbot y
+del rescate). `test_api.py` comprueba que `/agent/invoke` y `/agent/responder-con-contexto` dan 404.
+
 ## Cómo crece esta parte
 
 ### Crece sin fricción (está diseñado para eso)

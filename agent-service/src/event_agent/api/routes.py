@@ -1,4 +1,8 @@
-"""Rutas HTTP. Capa delgada: validar → invocar grafo → responder. Nunca un 500 hacia Spring."""
+"""Rutas HTTP. Capa delgada: validar → invocar grafo → responder. Nunca un 500 hacia Spring.
+
+`/agent/invoke` y `/agent/responder-con-contexto` eran del bot de Spring (grafos `chatbot` y
+`con_contexto`) y se quitaron con él: docs/limpieza-bot-antiguo.md.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -10,8 +14,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from event_agent.schemas import (
-    AgentRequest,
-    AgentResult,
     CorregirFlyerRequest,
     CorregirFlyerResult,
     FeedbackRequest,
@@ -25,8 +27,6 @@ from event_agent.schemas import (
     RedactarRespuestaRequest,
     RedactarRespuestaResult,
     ResumenConversacionRequest,
-    ResponderConContextoRequest,
-    ResponderConContextoResult,
     RevisarLandingRequest,
     RevisarLandingResult,
     ResumenConversacionResult,
@@ -39,60 +39,6 @@ router = APIRouter()
 @router.get("/health")
 async def health(request: Request) -> dict:
     return {"status": "ok", **request.app.state.info}
-
-
-@router.post("/agent/invoke", response_model=AgentResult)
-async def invoke(req: AgentRequest, request: Request) -> AgentResult:
-    """Spring corta a los 5 s. Aquí el presupuesto es menor y, pase lo que pase, se responde."""
-    settings, grafo = request.app.state.settings, request.app.state.chatbot
-    config = {
-        "configurable": {"thread_id": req.thread_id},
-        # Metadatos para LangSmith: se ven en cada traza. Sin datos personales.
-        "run_name": "chatbot",
-        "tags": ["chatbot", req.contexto.evento.slug or "sin-slug"],
-        "metadata": {"evento": req.contexto.evento.slug, "asistente_id": req.contexto.asistente.id},
-    }
-    inicio = time.perf_counter()
-    try:
-        salida = await asyncio.wait_for(
-            grafo.ainvoke({"mensaje": req.mensaje, "contexto": req.contexto.model_dump(mode="json")}, config=config),
-            timeout=settings.agent_budget_s,
-        )
-        resultado = AgentResult.model_validate(salida["resultado"])
-    except TimeoutError:
-        log.warning("presupuesto de %.1fs agotado en %s", settings.agent_budget_s, req.thread_id)
-        resultado = AgentResult.fuera_de_alcance(0.0)
-    except Exception:
-        log.exception("el grafo falló en %s", req.thread_id)
-        resultado = AgentResult.fuera_de_alcance(0.0)
-    log.info("%s → %s handoff=%s en %.0f ms", req.thread_id, resultado.intencion, resultado.handoff, (time.perf_counter() - inicio) * 1000)
-    return resultado
-
-
-@router.post("/agent/responder-con-contexto", response_model=ResponderConContextoResult)
-async def responder_con_contexto(req: ResponderConContextoRequest, request: Request) -> ResponderConContextoResult:
-    """El último intento antes de pasar al equipo: solo con los datos del evento que manda Spring.
-    Mismas reglas que /agent/invoke: presupuesto < 5 s y, pase lo que pase, 200 (handoff si falla)."""
-    settings, grafo = request.app.state.settings, request.app.state.con_contexto
-    inicio = time.perf_counter()
-    motivo = None
-    try:
-        salida = await asyncio.wait_for(
-            grafo.ainvoke({"peticion": req.model_dump(mode="json")},
-                          config={"run_name": "con_contexto", "tags": ["con_contexto", req.contexto.evento.slug or "sin-slug"]}),
-            timeout=settings.agent_budget_s,
-        )
-        resultado = ResponderConContextoResult.model_validate(salida["resultado"])
-        motivo = salida.get("motivo")
-    except TimeoutError:
-        log.warning("con_contexto: presupuesto de %.1fs agotado", settings.agent_budget_s)
-        resultado, motivo = ResponderConContextoResult.no_se(), "timeout"
-    except Exception:
-        log.exception("con_contexto: el grafo falló")
-        resultado, motivo = ResponderConContextoResult.no_se(), "error"
-    log.info("con_contexto → handoff=%s motivo=%s en %.0f ms", resultado.handoff, motivo,
-             (time.perf_counter() - inicio) * 1000)
-    return resultado
 
 
 @router.post("/agent/redactar-mensaje", response_model=RedactarMensajeResult)
@@ -201,8 +147,8 @@ async def revisar_landing(req: RevisarLandingRequest, request: Request) -> Revis
 
 
 # ---- Consola: ayudas de solo lectura para el equipo --------------------------
-# A diferencia de /agent/invoke, aquí SÍ hay códigos de error: quien llama es una persona en la
-# consola (vía Spring), no el canal de WhatsApp, y no hay «respuesta segura» que inventar.
+# Aquí SÍ hay códigos de error: quien llama es una persona en la consola (vía Spring), y no hay
+# «respuesta segura» que inventar.
 #   422 → la entrada no vale (vacía, muy corta, intento de inyección)
 #   503 → sin modelo, timeout, o el modelo no devolvió algo usable
 # Nunca un 500: Spring traduce todo lo que no sea 200 a un mensaje amable.

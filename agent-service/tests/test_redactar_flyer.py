@@ -77,7 +77,7 @@ class RedactorFalso:
 
 
 def _app(redactor, budget: float = 45.0):
-    settings = Settings(AGENT_DATABASE_URL=None, AGENT_FLYER_BUDGET_S=budget, AGENT_VAULT_PATH="../vault")
+    settings = Settings(AGENT_FLYER_BUDGET_S=budget, AGENT_VAULT_PATH="../vault")
     grafo = build_redactar_flyer_graph(RedactarFlyerDeps(redactor, "deepseek-flash"))
     return create_app(settings, redactar_flyer=grafo)
 

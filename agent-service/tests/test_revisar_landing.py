@@ -80,7 +80,7 @@ class GrafoQueRevienta:
 
 
 def _app(revisor=None, *, budget: float = 45.0, grafo=None):
-    settings = Settings(AGENT_DATABASE_URL=None, AGENT_VAULT_PATH="../vault", AGENT_REVISION_BUDGET_S=budget)
+    settings = Settings(AGENT_VAULT_PATH="../vault", AGENT_REVISION_BUDGET_S=budget)
     grafo = grafo or build_revisar_landing_graph(RevisarLandingDeps(revisor or RevisorFalso()))
     return create_app(settings, revisar_landing=grafo)
 
@@ -202,8 +202,9 @@ async def test_peticion_invalida_es_422():
 
 
 def test_presupuesto_propio_independiente_del_bot():
-    s = Settings(AGENT_DATABASE_URL=None)
-    assert s.revision_budget_s == 45.0 and s.agent_budget_s < 5
+    # El presupuesto de 4,5 s del bot (AGENT_BUDGET_S) se fue con el grafo chatbot.
+    s = Settings()
+    assert s.revision_budget_s == 45.0 and not hasattr(s, "agent_budget_s")
 
 
 # ---------------------------------------------------------------- contrato --

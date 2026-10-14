@@ -25,14 +25,10 @@ class Settings(BaseSettings):
     # Formato "proveedor:modelo". Cambiar de proveedor es cambiar esta variable:
     #   deepseek:deepseek-flash · anthropic:claude-opus-5
     agent_llm_model: str = Field(default="deepseek:deepseek-flash", alias="AGENT_LLM_MODEL")
-    # Spring corta a los 5 s. El modelo tiene menos: hay que dejar margen a la red y al grafo.
+    # Timeout del modelo cuando quien lo crea no pide otro (llm.crear_modelo).
     agent_llm_timeout_s: float = Field(default=3.5, alias="AGENT_LLM_TIMEOUT_S")
-    # Presupuesto total del grafo por petición (siempre < 5 s del cliente).
-    agent_budget_s: float = Field(default=4.5, alias="AGENT_BUDGET_S")
-    # Bajo esta confianza el clasificador no se cree: FUERA_DE_ALCANCE → handoff.
-    agent_min_confidence: float = Field(default=0.6, ge=0, le=1, alias="AGENT_MIN_CONFIDENCE")
-    # Cuántos turnos previos del hilo ve el clasificador ("sí" después de "¿confirmas?").
-    agent_history_turns: int = Field(default=6, ge=0, alias="AGENT_HISTORY_TURNS")
+    # AGENT_BUDGET_S, AGENT_MIN_CONFIDENCE, AGENT_HISTORY_TURNS y AGENT_DATABASE_URL eran del grafo
+    # `chatbot` (bot de Spring, ya quitado): si siguen en el entorno se ignoran (extra="ignore").
 
     # --- Asistente del equipo (consola: resumir, redactar) --------------------
     # Sin el presupuesto de 5 s de WhatsApp: una persona espera mirando un «Resumiendo…».
@@ -41,8 +37,7 @@ class Settings(BaseSettings):
     agent_consola_budget_s: float = Field(default=25.0, gt=0, alias="AGENT_CONSOLA_BUDGET_S")
 
     # --- Revisión de landings (campañas) ----------------------------------------
-    # Corre en segundo plano tras guardar una versión: nadie espera en un chat, por eso 45 s y no
-    # los 4.5 s del bot. Independiente de agent_budget_s.
+    # Corre en segundo plano tras guardar una versión: nadie espera en un chat, por eso 45 s.
     revision_budget_s: float = Field(default=45.0, gt=0, alias="AGENT_REVISION_BUDGET_S")
 
     # --- Redactar mensaje (agenda: recordatorio o encuesta como texto libre) ------
@@ -65,10 +60,6 @@ class Settings(BaseSettings):
 
     # --- Vault (Markdown curado por marketing) ------------------------------
     agent_vault_path: Path = Field(default=Path("../vault"), alias="AGENT_VAULT_PATH")
-
-    # --- Memoria del grafo (esquema `langgraph`, usuario `agent_app`) --------
-    # Vacío ⇒ memoria en RAM (se pierde al reiniciar, pero el servicio funciona).
-    agent_database_url: str | None = Field(default=None, alias="AGENT_DATABASE_URL")
 
     # --- Servidor -------------------------------------------------------------
     # Red privada (docs/09): solo escucha en localhost salvo que se indique lo contrario.

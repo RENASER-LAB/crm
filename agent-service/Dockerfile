@@ -8,7 +8,7 @@
 #   docker build -f agent-service/Dockerfile -t renaser-agent:local .
 #
 # No expone puertos al exterior: en compose solo lo alcanza `app` por la red
-# interna. El agente no toca el esquema `crm`; su memoria vive en `langgraph`.
+# interna. El agente no toca el esquema `crm` ni guarda memoria entre llamadas.
 
 # ----------------------------------------------------------------- dependencias
 FROM python:3.12-slim AS build
