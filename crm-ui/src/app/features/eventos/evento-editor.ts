@@ -322,7 +322,8 @@ function nulo(texto: string | null): string | null {
           <li class="fila-valor">
             <span class="que">Mensajes automáticos</span>
             <span class="valor">{{ mensajesDeSiempre() ? 'los de siempre' : 'cambiados para este evento' }}</span>
-            <button type="button" class="cambiar" (click)="verFlujo.set(!verFlujo())" [attr.aria-expanded]="verFlujo()">
+            <button type="button" class="cambiar" (click)="verFlujo.set(!verFlujo())" [attr.aria-expanded]="verFlujo()"
+                    aria-label="Cambiar los mensajes automáticos">
               {{ verFlujo() ? 'Ocultar' : 'Cambiar' }}</button>
           </li>
         </ul>

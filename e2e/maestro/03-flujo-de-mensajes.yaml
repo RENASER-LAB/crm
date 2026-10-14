@@ -10,6 +10,15 @@ tags: [eventos, flujo]
     file: comun/crear-evento.yaml
     env:
       NOMBRE: E2E flujo ${output.sufijo}
+- runFlow: comun/ir-al-evento.yaml
+# Los mensajes automáticos se ven en llano («los de siempre») y se abren con «Cambiar» (specs/011).
+- assertVisible: "los de siempre"
+- scrollUntilVisible:
+    element:
+      id: "Cambiar los mensajes automáticos"
+    direction: DOWN
+- tapOn:
+    id: "Cambiar los mensajes automáticos"
 - scrollUntilVisible:
     element:
       id: "Encuesta, .*"

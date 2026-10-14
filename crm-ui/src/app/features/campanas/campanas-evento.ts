@@ -95,7 +95,7 @@ export function condicionesDeCampana(c: Campana): string {
             <div class="cabecera">
               <h2 class="nombre-campana" [title]="c.nombre">{{ c.nombre }}</h2>
               <span class="acciones">
-                <a class="enlace flyer" [routerLink]="['/campanas', c.id, 'flyer']">Flyer</a>
+                <a class="enlace flyer" [routerLink]="['/campanas', c.id, 'flyer']" aria-label="Abrir el flyer de la campaña">Flyer</a>
                 <button type="button" class="enlace" (click)="empezarEdicion(c)">Editar</button>
                 <a class="enlace" [routerLink]="['/eventos/nuevo']" [queryParams]="{ evento: eventoId, copiar: c.id }">Copiar</a>
                 @if (confirmandoArchivar() === c.id) {
