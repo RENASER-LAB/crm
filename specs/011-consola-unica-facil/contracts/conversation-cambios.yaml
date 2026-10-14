@@ -1,0 +1,55 @@
+# PROPUESTO (diseño, spec 011). Cambios en el servicio de conversación. Al implementar se reflejan en
+# contracts/openapi-conversation.yaml regenerándolo con conversation-service/tools/exportar_openapi.py.
+# Sin cambios de autenticación ni migraciones (research R2–R4).
+openapi: 3.1.0
+info:
+  title: Servicio de conversación — cambios de la spec 011 (propuesta)
+  version: 0.1.0-propuesta
+paths:
+  /v1/plantillas:
+    get:
+      summary: NUEVO. Plantillas aprobadas de finalidad SERVICIO, vigentes, de la cuenta
+      description: Scope chat:read. Sale de plantilla_autorizada (estado APROBADA, valid_until > now, finalidad SERVICIO).
+      parameters:
+        - { name: account_id, in: query, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, language, variables]
+                      properties:
+                        name: { type: string }
+                        language: { type: string }
+                        variables: { type: array, items: { type: string } }
+        '403': { description: 'fuera_de_ambito' }
+  /v1/conversaciones/{id}/atencion:
+    post:
+      summary: CAMBIO DE SEMÁNTICA (sin cambio de esquema) al TOMAR con la ventana cerrada
+      description: >-
+        Hoy TOMAR solo crea la autorización SERVICIO si la ventana de 24 h está abierta. Con la spec 011, si la
+        ventana está cerrada y la persona pidió atención humana (estado previo PENDIENTE_HUMANO o TOMADA por el
+        mismo responsable), TOMAR también devuelve subject_ref y authorization_ref: autorización SERVICIO con
+        evidencia {proposito: atencion_humana_solicitada, message_id del último entrante, solo_plantilla: true},
+        vigente 24 h desde la toma. La política existente (dominio/politica.py) solo deja pasar plantillas APROBADA
+        de finalidad SERVICIO con la ventana cerrada; el texto libre sigue dando 422 ventana_cerrada.
+      responses:
+        '200': { description: 'EstadoAtencion; window_until puede estar en el pasado y aun así traer authorization_ref' }
+  /v1/seguimientos:
+    get:
+      summary: CAMBIO. Filtros opcionales por conversación y solo abiertos
+      parameters:
+        - { name: account_id, in: query, required: true, schema: { type: string, format: uuid } }
+        - { name: conversation_id, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: abiertos, in: query, required: false, schema: { type: boolean, default: false } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 2048 } }
+      responses:
+        '200': { description: 'PaginaSeguimientos (sin cambios de esquema)' }

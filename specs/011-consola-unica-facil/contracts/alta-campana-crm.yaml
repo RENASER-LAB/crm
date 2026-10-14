@@ -1,0 +1,181 @@
+# PROPUESTO (diseño, spec 011). No está implementado. Al implementar se copia a contracts/openapi-crm.yaml.
+# Alta en una pantalla, lista para publicar, publicar, borradores con IA y otra landing (historias 2 a 5).
+# Toda operación es idempotente y deja auditoría de solo inserción.
+openapi: 3.1.0
+info:
+  title: RENASER CRM — alta de evento y campaña (propuesta 011)
+  version: 0.1.0-propuesta
+paths:
+  /api/admin/altas:
+    post:
+      summary: Crea evento (o usa uno existente) + campaña + primera landing en una transacción
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Alta' }
+      responses:
+        '201':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AltaCreada' }
+        '200': { description: 'Reintento con la misma clave y el mismo cuerpo: devuelve lo ya creado' }
+        '409': { description: 'clave_reutilizada (otro cuerpo) · dia_ocupado (ese día ya tiene una campaña del evento) · nombre_repetido' }
+        '422': { description: 'Errores por campo, en llano: {campos: {campo: mensaje}}; no se crea nada' }
+  /api/admin/campanas/{id}:
+    put:
+      summary: CAMBIO. Guardar campaña con control de concurrencia y los campos nuevos
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/DatosCampana' }
+                - type: object
+                  required: [expectedVersion]
+                  properties:
+                    expectedVersion: { type: integer, minimum: 0 }
+      responses:
+        '200': { description: 'Campaña con su nueva version' }
+        '409': { description: 'version_obsoleta: otra persona cambió esta campaña' }
+  /api/admin/campanas/{id}/preparacion:
+    get:
+      summary: «Lista para publicar» de la campaña
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Preparacion' }
+  /api/admin/campanas/{id}/publicar:
+    post:
+      summary: Aprobar y publicar (o dejar lista sin publicar)
+      description: >-
+        Exige que todas las piezas estén LISTO. Con publicarAhora=true publica el evento y enciende la inscripción
+        por WhatsApp si la campaña es gratis (apagada si es de pago). Con false deja todo listo y nada visible.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [publicarAhora]
+              properties:
+                publicarAhora: { type: boolean }
+      responses:
+        '200': { description: 'Preparacion actualizada' }
+        '409': { description: 'faltan_piezas: {pendientes: [...]}' }
+  /api/admin/campanas/{id}/variantes:
+    post:
+      summary: CAMBIO del existente. «Otra landing para otro anuncio» (un clic); el nombre pasa a ser opcional
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nombre: { type: string, maxLength: 80, description: 'Ahora opcional (nombre del anuncio); por defecto «Landing N»' }
+                prepararConIA: { type: boolean, default: true }
+      responses:
+        '201': { description: '{varianteId, codigo, enlace}' }
+  /api/admin/campanas/{id}/borradores/{borradorId}/reintentar:
+    post:
+      summary: Reintentar un borrador de IA fallido (máx. 3)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: borradorId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '202': { description: 'Borrador EN_COLA' }
+        '409': { description: 'en_curso · sin_reintentos' }
+components:
+  schemas:
+    Alta:
+      type: object
+      required: [campana]
+      properties:
+        eventoId: { type: [string, 'null'], format: uuid, description: 'Si viene, se usa el evento existente y no se piden nombre, programa ni quién dirige' }
+        evento:
+          type: object
+          properties:
+            nombre: { type: string, minLength: 3, maxLength: 120 }
+            programa: { type: string, maxLength: 4000 }
+            quienDirige: { type: string, minLength: 2, maxLength: 120 }
+            quienDirigeRol: { type: string, maxLength: 80 }
+            slug: { type: string, description: 'Opcional; por defecto sale del nombre' }
+        campana: { $ref: '#/components/schemas/DatosCampana' }
+        copiarDe: { type: [string, 'null'], format: uuid, description: 'Campaña de la que se copia todo menos los días' }
+        prepararConIA: { type: boolean, default: true }
+    DatosCampana:
+      type: object
+      required: [dias, ciudad, sede]
+      properties:
+        nombre: { type: string, description: 'Opcional; por defecto «<ciudad> · <mes>»' }
+        dias:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [fecha, inicio, fin]
+            properties:
+              fecha: { type: string, format: date, description: 'Futura' }
+              inicio: { type: string, format: time }
+              fin: { type: string, format: time }
+        ciudad: { type: string, maxLength: 80 }
+        sede: { type: string, maxLength: 160 }
+        direccion: { type: string, maxLength: 240 }
+        mapsUrl: { type: [string, 'null'], description: 'Enlace de Google Maps; de aquí salen latitud y longitud' }
+        comoLlegar: { type: [string, 'null'], maxLength: 1000 }
+        cupos: { type: [integer, 'null'], minimum: 1 }
+        modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL, MIXTA], default: PRESENCIAL }
+        acceso: { type: string, enum: [GRATIS, PAGO], default: GRATIS }
+        precio: { type: [number, 'null'], exclusiveMinimum: 0 }
+        moneda: { type: [string, 'null'] }
+        enlacePago: { type: [string, 'null'] }
+        quienDirige: { type: [string, 'null'], description: 'Solo si cambia para esta campaña' }
+        horaRegistro: { type: [string, 'null'], format: time }
+        saludoWhatsapp: { type: [string, 'null'] }
+    AltaCreada:
+      type: object
+      required: [eventoId, campanaId, varianteId]
+      properties:
+        eventoId: { type: string, format: uuid }
+        campanaId: { type: string, format: uuid }
+        varianteId: { type: string, format: uuid }
+        borradores: { type: array, items: { $ref: '#/components/schemas/Borrador' } }
+    Borrador:
+      type: object
+      required: [id, tipo, estado]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [LANDING, FLYER] }
+        estado: { type: string, enum: [EN_COLA, PREPARANDO, LISTO, FALLIDO] }
+        etapa: { type: [string, 'null'], description: 'En llano: «Diseñando las páginas»' }
+        motivo: { type: [string, 'null'] }
+    Pieza:
+      type: object
+      required: [clave, titulo, estado]
+      properties:
+        clave: { type: string, description: 'landing:<id> · flyer · enlace · evento · bot' }
+        titulo: { type: string }
+        estado: { type: string, enum: [LISTO, PENDIENTE, EN_CURSO, FALLIDO] }
+        motivo: { type: [string, 'null'], description: 'Por qué está pendiente, en llano' }
+        accion: { type: [string, 'null'], enum: [ARREGLAR, DESCARTAR, REINTENTAR, SUBIR, APROBAR, GENERAR_ENLACE, ESPERAR, null] }
+        borrador: { $ref: '#/components/schemas/Borrador' }
+    Preparacion:
+      type: object
+      required: [campanaId, lista, piezas]
+      properties:
+        campanaId: { type: string, format: uuid }
+        lista: { type: boolean }
+        publicada: { type: boolean }
+        piezas: { type: array, items: { $ref: '#/components/schemas/Pieza' } }

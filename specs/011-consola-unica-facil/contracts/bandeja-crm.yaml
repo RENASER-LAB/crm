@@ -1,0 +1,201 @@
+# PROPUESTO (diseño, spec 011). No está implementado. Al implementar se copia a contracts/openapi-crm.yaml.
+# Proxy del CRM hacia el servicio de conversación (R2). Lista cerrada de rutas. Protegido como el resto de la
+# consola (Caddy @interno + clave del panel). El navegador nunca manda account_id, operador_id ni responsable:
+# los pone el CRM. El CRM no guarda copia de nada (principio V).
+openapi: 3.1.0
+info:
+  title: RENASER CRM — bandeja de la consola (propuesta 011)
+  version: 0.1.0-propuesta
+paths:
+  /api/bandeja/estado:
+    get:
+      summary: Estado del canal del bot para el lateral (cuenta, bot pausado, disponible)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EstadoBandeja' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/bandeja/pendientes:
+    get:
+      summary: Contador del menú, la campana, el título e Inicio (sondeo cada 5 s)
+      description: Proxy de GET /v1/conversaciones?pending=true&limit=100. total es como máximo 100 y hayMas indica «100+».
+      parameters:
+        - { name: muestra, in: query, schema: { type: integer, minimum: 0, maximum: 10, default: 5 } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, hayMas, items]
+                properties:
+                  total: { type: integer }
+                  hayMas: { type: boolean }
+                  items: { type: array, items: { $ref: '#/components/schemas/ConversacionBandeja' } }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/bandeja/conversaciones:
+    get:
+      summary: Lista de la pestaña «Bandeja»
+      parameters:
+        - { name: state, in: query, schema: { type: string, enum: [AUTOMATICA, PENDIENTE_HUMANO, TOMADA, CERRADA] } }
+        - { name: pending, in: query, schema: { type: boolean } }
+        - { name: postulantes, in: query, schema: { type: string, enum: [excluir, solo], default: excluir } }
+        - { name: search, in: query, schema: { type: string, maxLength: 100 } }
+        - { name: cursor, in: query, schema: { type: string, maxLength: 2048 } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/ConversacionBandeja' } }
+                  next_cursor: { type: [string, 'null'] }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/bandeja/conversaciones/{id}/mensajes:
+    get:
+      summary: Historial paginado (más recientes primero; «Ver mensajes anteriores» con cursor)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: cursor, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200': { description: 'Página de MensajeListado del bot, tal cual' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+    post:
+      summary: Responder (texto dentro de la ventana o plantilla aprobada fuera de ella)
+      description: >-
+        Cuerpo SolicitudEnvio del bot sin account_id (lo pone el CRM). origin=MANUAL. 202 con el envío creado.
+        La respuesta queda registrada en el bot como «Consola del equipo» con fecha y hora.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '202': { description: 'Envío aceptado por el bot (estado PENDIENTE)' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Rechazo' }
+        '429': { $ref: '#/components/responses/Rechazo' }
+        '502': { $ref: '#/components/responses/Credencial' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/bandeja/conversaciones/{id}/atencion:
+    post:
+      summary: Tomar, devolver al bot o resolver
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_revision, action]
+              properties:
+                expected_revision: { type: integer, minimum: 1 }
+                action: { type: string, enum: [TOMAR, DEVOLVER, CERRAR] }
+      responses:
+        '200': { description: 'EstadoAtencion del bot (con subject_ref y authorization_ref al tomar)' }
+        '202': { description: 'Queda PENDIENTE_HUMANO' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Rechazo' }
+        '502': { $ref: '#/components/responses/Credencial' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/bandeja/plantillas:
+    get:
+      summary: Plantillas aprobadas de servicio para responder fuera de la ventana (proxy de GET /v1/plantillas)
+      responses:
+        '200': { description: 'Lista de PlantillaDisponible del bot' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+  /api/bandeja/seguimientos:
+    get:
+      summary: Seguimientos (de una conversación, de un contacto o los abiertos de todo el equipo)
+      parameters:
+        - { name: conversacion, in: query, schema: { type: string, format: uuid } }
+        - { name: contacto, in: query, description: 'El CRM resuelve contacto → teléfono → conversación', schema: { type: string, format: uuid } }
+        - { name: abiertos, in: query, schema: { type: boolean, default: true } }
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200': { description: 'Página de Seguimiento del bot' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+    post:
+      summary: Programar un seguimiento (responsable null o la consola; lo fija el CRM)
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '202': { description: 'Seguimiento creado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Rechazo' }
+  /api/bandeja/seguimientos/{id}:
+    patch:
+      summary: Asignar a la consola, liberar, resolver, cancelar o reprogramar
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      responses:
+        '200': { description: 'Seguimiento actualizado' }
+        '409': { $ref: '#/components/responses/Conflicto' }
+        '422': { $ref: '#/components/responses/Rechazo' }
+  /api/bandeja/metricas:
+    get:
+      summary: Métricas del bot para KPIs → «El bot» (proxy de GET /v1/metricas)
+      parameters:
+        - { name: desde, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: hasta, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: 'Metricas del bot, tal cual' }
+        '503': { $ref: '#/components/responses/NoDisponible' }
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUIDv7 generado en el navegador; un reintento reusa la misma clave y el mismo cuerpo
+      schema: { type: string, format: uuid }
+  schemas:
+    EstadoBandeja:
+      type: object
+      required: [disponible]
+      properties:
+        disponible: { type: boolean }
+        botPausado: { type: boolean }
+        fase: { type: string }
+    ConversacionBandeja:
+      description: ResumenConversacion del bot + contacto del CRM (si el teléfono coincide)
+      type: object
+      required: [conversation_id, interlocutor, state, revision]
+      properties:
+        conversation_id: { type: string, format: uuid }
+        interlocutor: { type: string, description: 'E.164' }
+        state: { type: string, enum: [AUTOMATICA, PENDIENTE_HUMANO, TOMADA, CERRADA] }
+        revision: { type: integer }
+        operador_id: { type: [string, 'null'] }
+        responsable: { type: [string, 'null'], enum: [CONSOLA, OTRA_PERSONA, null] }
+        window_until: { type: [string, 'null'], format: date-time }
+        contacto:
+          type: [object, 'null']
+          properties:
+            id: { type: string, format: uuid }
+            nombre: { type: string }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string, description: 'En llano, para mostrar' }
+  responses:
+    NoDisponible:
+      description: 'bandeja_no_disponible: el bot no responde o tardó más del límite. Nunca 401.'
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Credencial:
+      description: 'bandeja_credencial: el bot rechazó la credencial del CRM (vencida o sin scope). Nunca 401, para no cerrar la sesión del panel.'
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflicto:
+      description: 'revision_obsoleta, responsable_ajeno, idempotencia_conflicto (códigos del bot)'
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Rechazo:
+      description: 'Rechazo de política del bot (ventana_cerrada, plantilla_no_aprobada, sin_autorizacion…)'
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

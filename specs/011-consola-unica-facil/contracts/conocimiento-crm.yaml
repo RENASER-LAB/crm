@@ -1,0 +1,72 @@
+# PROPUESTO (diseño, spec 011). No está implementado. Al implementar se copia a contracts/openapi-crm.yaml.
+# «Lo que el bot sabe en general» (FAQ) en Ajustes. El CRM lo publica por su feed de siempre
+# (/api/integraciones/conversacion/v1/publicaciones) como type FAQ, entity_id faq:<id> (research R5).
+openapi: 3.1.0
+info:
+  title: RENASER CRM — lo que el bot sabe en general (propuesta 011)
+  version: 0.1.0-propuesta
+paths:
+  /api/admin/conocimiento/faq:
+    get:
+      summary: Lista de preguntas frecuentes vigentes y retiradas
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Faq' } }
+    post:
+      summary: Crear y aprobar una pregunta frecuente (se publica al bot en ≤ 60 s)
+      parameters:
+        - { name: Idempotency-Key, in: header, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FaqNueva' }
+      responses:
+        '201': { description: 'Faq creada (revision 1)' }
+        '422': { description: 'Errores por campo, en llano' }
+  /api/admin/conocimiento/faq/{id}:
+    put:
+      summary: Cambiar una pregunta frecuente (sube la revisión)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/FaqNueva' }
+                - type: object
+                  required: [expectedRevision]
+                  properties:
+                    expectedRevision: { type: integer, minimum: 1 }
+      responses:
+        '200': { description: 'Faq con su nueva revisión' }
+        '409': { description: 'revision_obsoleta' }
+    delete:
+      summary: Retirar (el bot deja de usarla; queda en la lista como retirada)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '204': { description: 'Retirada' }
+components:
+  schemas:
+    FaqNueva:
+      type: object
+      required: [pregunta, respuesta]
+      properties:
+        pregunta: { type: string, minLength: 5, maxLength: 300 }
+        respuesta: { type: string, minLength: 5, maxLength: 2000 }
+    Faq:
+      allOf:
+        - { $ref: '#/components/schemas/FaqNueva' }
+        - type: object
+          required: [id, revision, retirada]
+          properties:
+            id: { type: string, format: uuid }
+            revision: { type: integer }
+            retirada: { type: boolean }
+            aprobadaPor: { type: string }
+            aprobadaEn: { type: string, format: date-time }
+            elBotLaConoce: { type: boolean, description: 'El bot ya consultó el feed con esta revisión' }
