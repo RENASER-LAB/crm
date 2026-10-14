@@ -15,8 +15,7 @@ import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 /**
  * Pruebas con {@code renaser.campanas.bot=true}, todas con la misma configuración para que compartan
  * un solo contexto de Spring. Sin {@code P2StubAutoConfiguration} (la persona se lee del dominio
- * real, como en {@code MenuDelBotIT}) y con el intake espiado: la atribución de verdad la hace el
- * carril BE, aquí se comprueba lo que el bot le pasa ({@link SolicitudIntake#campana()}, días, canal).
+ * real) y con el intake espiado ({@link SolicitudIntake#campana()}, días, canal).
  */
 @TestPropertySource(properties = {
         "spring.autoconfigure.exclude=com.renaser.crm.renaser_crm.devsupport.P2StubAutoConfiguration",

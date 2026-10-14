@@ -209,19 +209,6 @@ paths:
   /api/admin/campanas/{campanaId}/archivar:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post: { responses: { '200': { description: Archivada (sus variantes también) } } }
-  /api/admin/campanas/{campanaId}/ruta:
-    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
-    put:
-      summary: Encender o apagar la ruta del bot propia de la campaña
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [activa], properties: { activa: { type: boolean } } } } } }
-      responses:
-        '200': { description: OK }
-        '409': { description: 'No hay ninguna respuesta de entrada (inicio) activa en la ruta' }
-  /api/admin/campanas/{campanaId}/ruta/copiar-del-evento:
-    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
-    post:
-      summary: Copia las respuestas del evento a la campaña como borradores
-      responses: { '201': { description: Copiadas (n) } }
   /api/admin/campanas/{campanaId}/variantes:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post:

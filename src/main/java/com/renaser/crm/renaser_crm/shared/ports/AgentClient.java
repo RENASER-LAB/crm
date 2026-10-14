@@ -33,29 +33,6 @@ public interface AgentClient {
     }
 
     /**
-     * Un borrador de respuesta del bot (título, disparadores, texto, botones) a partir de una
-     * descripción. <b>No guarda nada</b>: la persona lo revisa y lo guarda con el botón de siempre.
-     *
-     * @return vacío si el agente está caído, tarda demasiado o responde fuera del contrato. Nunca
-     *         lanza.
-     */
-    default Optional<AsistenteEquipo.RespuestaRedactada> redactarRespuestaBot(
-            AsistenteEquipo.PeticionRedaccion peticion) {
-        return Optional.empty();
-    }
-
-    /**
-     * Los textos de los flujos sugeridos de un evento (la estructura la arma Spring). <b>No guarda
-     * nada.</b> Vacío: quien llama usa sus plantillas.
-     *
-     * @return vacío si el agente está caído, tarda demasiado o responde fuera del contrato. Nunca
-     *         lanza.
-     */
-    default Optional<AsistenteEquipo.FlujosRedactados> redactarFlujos(AsistenteEquipo.PeticionFlujos peticion) {
-        return Optional.empty();
-    }
-
-    /**
      * Un recordatorio o una encuesta de la agenda escritos como texto libre (la ventana de 24 h está
      * abierta). Presupuesto corto (~4 s): la agenda no espera, y sin respuesta hay texto de respaldo.
      *

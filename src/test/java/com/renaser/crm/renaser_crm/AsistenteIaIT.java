@@ -5,18 +5,17 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.renaser.crm.renaser_crm.attendee.Evento;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.UUID;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
 
 /**
- * Las ayudas de IA de la consola con el agente en modo {@code fake} (el del perfil de test): los
- * endpoints responden, no envían nada y no guardan nada.
+ * El resumen con IA de la consola con el agente en modo {@code fake} (el del perfil de test): el
+ * endpoint responde, no envía nada y no guarda nada. («Redactar con IA» de {@code /bot} se quitó con el
+ * bot de Spring.)
  */
 class AsistenteIaIT extends PruebaDeIntegracion {
 
@@ -54,43 +53,6 @@ class AsistenteIaIT extends PruebaDeIntegracion {
         mvc.perform(post("/api/conversaciones/{id}/resumen-ia", soloNuestros))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.detail").value(Matchers.containsString("no tiene mensajes de la persona")));
-    }
-
-    @Test
-    @DisplayName("redactar: devuelve un borrador que cabe en las reglas del bot y no guarda nada")
-    void redactarRespuesta() throws Exception {
-        Evento evento = crearEvento("ia-demo", 60, 8);
-        crearDiaFuturo(evento);
-        long respuestasAntes = contar("bot_respuesta");
-
-        mvc.perform(post("/api/admin/bot/redactar").contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"descripcion":"el precio de la entrada y que se paga el dia del evento","eventoId":"%s"}"""
-                                .formatted(evento.getId())))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.titulo").value(Matchers.startsWith("El precio")))
-                .andExpect(jsonPath("$.disparadores.length()").value(3))
-                .andExpect(jsonPath("$.texto").value(Matchers.containsString("[COMPLETAR")))
-                .andExpect(jsonPath("$.texto").value(Matchers.containsString("Evento ia-demo")))
-                .andExpect(jsonPath("$.botones[0].accion").value("UBICACION"));
-
-        assertThat(contar("bot_respuesta")).isEqualTo(respuestasAntes);
-    }
-
-    @Test
-    @DisplayName("redactar: descripcion vacia es 400; evento inexistente, 404")
-    void redactarCasosBorde() throws Exception {
-        mvc.perform(post("/api/admin/bot/redactar").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"descripcion\":\"  \"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value(Matchers.containsString("Describe en una línea")));
-        mvc.perform(post("/api/admin/bot/redactar").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"descripcion\":\"%s\"}".formatted("a".repeat(501))))
-                .andExpect(status().isBadRequest());
-        mvc.perform(post("/api/admin/bot/redactar").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"descripcion\":\"horario del evento\",\"eventoId\":\"%s\"}"
-                                .formatted(UUID.randomUUID())))
-                .andExpect(status().isNotFound());
     }
 
     // ------------------------------------------------------------------ datos

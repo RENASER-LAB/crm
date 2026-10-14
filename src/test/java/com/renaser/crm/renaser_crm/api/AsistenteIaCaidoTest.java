@@ -8,8 +8,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.renaser.crm.renaser_crm.api.dto.ConversacionDetalle;
-import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
-import com.renaser.crm.renaser_crm.attendee.EventoRepository;
 import com.renaser.crm.renaser_crm.shared.ports.AgentClient;
 import java.time.Instant;
 import java.util.List;
@@ -17,7 +15,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -39,9 +36,8 @@ class AsistenteIaCaidoTest {
                 List.of(new ConversacionDetalle.Mensaje(UUID.randomUUID(), "ENTRANTE", "TEXTO", "hola", null, null,
                         null, null, null, null, null, null, null, Instant.parse("2026-09-20T15:00:00Z")))));
         AgentClient caido = new AgentClient() { };
-        AsistenteIaService ia = new AsistenteIaService(conversaciones, mock(EventoRepository.class),
-                mock(DiaEventoRepository.class), caido);
-        mvc = MockMvcBuilders.standaloneSetup(new ResumenIaController(ia), new BotRedaccionController(ia))
+        AsistenteIaService ia = new AsistenteIaService(conversaciones, caido);
+        mvc = MockMvcBuilders.standaloneSetup(new ResumenIaController(ia))
                 .setControllerAdvice(new ManejadorDeErrores())
                 .build();
     }
@@ -50,15 +46,6 @@ class AsistenteIaCaidoTest {
     @DisplayName("resumir con el agente caido: 503 con mensaje para la persona")
     void resumir503() throws Exception {
         mvc.perform(post("/api/conversaciones/{id}/resumen-ia", CONVERSACION))
-                .andExpect(status().isServiceUnavailable())
-                .andExpect(jsonPath("$.detail").value(AsistenteIaService.NO_DISPONIBLE));
-    }
-
-    @Test
-    @DisplayName("redactar con el agente caido: 503 con mensaje para la persona")
-    void redactar503() throws Exception {
-        mvc.perform(post("/api/admin/bot/redactar").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"descripcion\":\"el precio del evento\"}"))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.detail").value(AsistenteIaService.NO_DISPONIBLE));
     }

@@ -22,8 +22,8 @@ import com.renaser.crm.renaser_crm.shared.ports.MensajeLibre;
  * <p><b>Nunca lanza.</b> Timeout, conexión rechazada, 4xx/5xx, JSON inválido o una respuesta que no
  * cumple el contrato se traducen todos a {@code Optional.empty()}: quien llama sigue sin la IA.
  *
- * <p>Las ayudas de la consola ({@code /agent/conversacion/resumen}, {@code /agent/bot/redactar})
- * van por {@code consola}, con margen de lectura amplio: ahí espera una persona mirando un
+ * <p>El resumen de la consola ({@code /agent/conversacion/resumen}) va por {@code consola}, con
+ * margen de lectura amplio: ahí espera una persona mirando un
  * «Resumiendo…». Los recordatorios de la agenda como texto libre ({@code /agent/redactar-mensaje})
  * van por {@code libres}, con un presupuesto corto: la agenda no espera.
  */
@@ -45,18 +45,6 @@ public class HttpAgentClient implements AgentClient {
     @Override
     public Optional<AsistenteEquipo.ResumenConversacion> resumirConversacion(AsistenteEquipo.PeticionResumen peticion) {
         return consola("agent/conversacion/resumen", peticion, AsistenteEquipo.ResumenConversacion.class,
-                RespuestaAsistente::cumpleContrato);
-    }
-
-    @Override
-    public Optional<AsistenteEquipo.RespuestaRedactada> redactarRespuestaBot(AsistenteEquipo.PeticionRedaccion peticion) {
-        return consola("agent/bot/redactar", peticion, AsistenteEquipo.RespuestaRedactada.class,
-                RespuestaAsistente::cumpleContrato);
-    }
-
-    @Override
-    public Optional<AsistenteEquipo.FlujosRedactados> redactarFlujos(AsistenteEquipo.PeticionFlujos peticion) {
-        return consola("agent/bot/flujos", peticion, AsistenteEquipo.FlujosRedactados.class,
                 RespuestaAsistente::cumpleContrato);
     }
 

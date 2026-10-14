@@ -164,7 +164,10 @@ public class ConsultasCampanas {
                 .toList();
     }
 
-    /** Las respuestas del bot de su ruta (V17: {@code bot_respuesta.campana_id}). Las gestiona el módulo del bot. */
+    /**
+     * Las respuestas del bot de su ruta (V17: {@code bot_respuesta.campana_id}). Ya nadie las escribe:
+     * eran del bot de Spring, que se quitó; se cuentan las que quedaron.
+     */
     private int rutaRespuestas(UUID campanaId) {
         return jdbc.sql("select count(*) from crm.bot_respuesta where campana_id = :c")
                 .param("c", campanaId).query(Integer.class).single();
