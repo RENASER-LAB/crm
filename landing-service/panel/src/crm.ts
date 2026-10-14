@@ -11,6 +11,7 @@
  * otra máquina, la URL pública con CRM_USUARIO y CRM_CLAVE (la clave del panel del CRM).
  */
 import os from 'node:os';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { promises as fs } from 'node:fs';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -27,7 +28,7 @@ import { armarBrief, idLibre, mensajesZod, type DatosPanel } from './brief-panel
 export interface ClienteCrm {
   base: string;
   get<T = any>(ruta: string): Promise<T>;
-  post<T = any>(ruta: string, json?: unknown): Promise<T>;
+  post<T = any>(ruta: string, json?: unknown, cabeceras?: Record<string, string>): Promise<T>;
   /** POST /api/admin/variantes/{id}/sitios (multipart: archivo + numero). */
   subirSitio<T = any>(varianteId: string, numero: number, zip: Buffer): Promise<T>;
 }
@@ -53,7 +54,7 @@ export function clienteCrm(base: string, op: { usuario?: string; clave?: string;
   return {
     base: raiz,
     get: ruta => pedir(ruta, { method: 'GET' }),
-    post: (ruta, json) => pedir(ruta, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(json ?? {}) }),
+    post: (ruta, json, cabeceras = {}) => pedir(ruta, { method: 'POST', headers: { 'content-type': 'application/json', ...cabeceras }, body: JSON.stringify(json ?? {}) }),
     subirSitio: (varianteId, numero, zip) => {
       const form = new FormData();
       form.append('numero', String(numero));
@@ -290,7 +291,10 @@ export function rutasCrm(app: FastifyInstance, c: ContextoCrm) {
 
   app.post('/api/crm/campanas/:id/variantes', async req => {
     const nombre = String((req.body as { nombre?: string } | null)?.nombre ?? '').trim() || 'Generador';
-    const v = await deCrm(() => crm().post<VarianteCrm>(`/api/admin/campanas/${encodeURIComponent((req.params as { id: string }).id)}/variantes`, { nombre }));
+    // Desde la spec 011 del CRM, crear una landing pide su Idempotency-Key; aquí no se le pide borrador a la IA
+    // del CRM: la landing la hace este mismo panel.
+    const v = await deCrm(() => crm().post<VarianteCrm>(`/api/admin/campanas/${encodeURIComponent((req.params as { id: string }).id)}/variantes`,
+      { nombre, prepararConIA: false }, { 'Idempotency-Key': randomUUID() }));
     return { variante: { id: v.id, nombre: v.nombre, codigo: v.codigo } };
   });
 

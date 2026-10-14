@@ -111,6 +111,20 @@ describe('CRM', () => {
     await app.close();
   });
 
+  it('crear una landing en el CRM va con su Idempotency-Key y sin borrador de la IA del CRM', async () => {
+    const llamadas: { ruta: string; json: unknown; cabeceras?: Record<string, string> }[] = [];
+    const cliente = { ...crmFalso().cliente, async post(ruta: string, json: unknown, cabeceras?: Record<string, string>) {
+      llamadas.push({ ruta, json, cabeceras });
+      return { id: 'nueva', nombre: 'Generador', codigo: 'z9y8x7w6' };
+    } } as unknown as ClienteCrm;
+    const { app } = await appDePrueba(await repoTemporal(), { crm: cliente });
+    const res = await app.inject({ method: 'POST', url: '/api/crm/campanas/ca-1/variantes', payload: { nombre: 'Del panel' } });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(llamadas[0]).toMatchObject({ ruta: '/api/admin/campanas/ca-1/variantes', json: { nombre: 'Del panel', prepararConIA: false } });
+    expect(llamadas[0].cabeceras?.['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
+    await app.close();
+  });
+
   describe('una landing pedida por el CRM (specs/011 del CRM)', () => {
     const futuro = (dias: number) => new Date(Date.now() + dias * 864e5).toISOString().slice(0, 10);
     const pedido = (extra: Record<string, unknown> = {}) => ({
