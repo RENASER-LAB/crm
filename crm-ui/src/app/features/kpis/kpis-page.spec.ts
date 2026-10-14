@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { Kpis, rangoUltimos } from '../../core/kpis/kpis';
+import { Kpis, MetricasBot, periodoDelBot, rangoUltimos } from '../../core/kpis/kpis';
 import { SettingsStore } from '../../core/settings/settings-store';
 import { KpisPage, diasDeLaUrl } from './kpis-page';
 
@@ -45,15 +45,38 @@ const KPIS: Kpis = {
   ],
 };
 
+/** `/v1/metricas` del bot nuevo, como lo pasa el proxy del CRM (spec 011, R6). */
+const METRICAS: MetricasBot = {
+  as_of: '2026-09-03T17:00:00Z',
+  conversations: 64,
+  captured: 21,
+  confirmed_conversions: 7,
+  confirmed_operations: { INSCRIBIR: 7, CONSULTAR: 12 },
+  pending: 3,
+  pending_detail: { human: 2, business_operations: 1, capture_sync: 0, media: 0 },
+  derived_to_human: 9,
+  failed_sends: 1,
+  uncertain_sends: 2,
+  latency: { samples: 40, p50_ms: 2500, p95_ms: null },
+  known_cost: 0.4,
+  unknown_cost_executions: 2,
+  total_cost: null,
+  executions_by_model: { 'deepseek-chat': 52 },
+  budgets: [{ resource: 'modelo', currency: 'USD', limit: 20, used: 4.5, percent: 22.5, stopped: false }],
+};
+
 describe('KpisPage', () => {
   let http: HttpTestingController;
   let f: ComponentFixture<KpisPage>;
+  /** Lo que contesta el bot en la próxima vuelta de `listo()`: sus cifras o un error del proxy. */
+  let respuestaBot: { cuerpo: object; estado?: number } = { cuerpo: METRICAS };
 
   beforeEach(() => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     http = TestBed.inject(HttpTestingController);
     // El evento elegido tiene que estar en la lista: si no, la barra lo olvida y se vuelve a pedir.
     eventos = [{ id: 'ev1', nombre: 'Dirige tu vida' }];
+    respuestaBot = { cuerpo: METRICAS };
     TestBed.inject(SettingsStore).eventoId.set('ev1');
   });
 
@@ -66,6 +89,8 @@ describe('KpisPage', () => {
     for (let i = 0; i < 5; i++) {
       await new Promise((r) => setTimeout(r, 0));
       http.match('/api/eventos').forEach((r) => r.flush(eventos));
+      http.match((r) => r.url === '/api/bandeja/metricas').forEach((r) =>
+        r.flush(respuestaBot.cuerpo, respuestaBot.estado ? { status: respuestaBot.estado, statusText: 'x' } : undefined));
       f.detectChanges();
     }
   };
@@ -92,12 +117,20 @@ describe('KpisPage', () => {
     expect(t).toContain('50 % de los que confirmaron');
     expect(t).toContain('6 Página web');
     expect(t).toContain('2 Chat de WhatsApp');
-    // bot
-    expect(t).toContain('90 %'); // 5 fallbacks de 50 textos
-    expect(t).toContain('1 min 30 s');
-    expect(t).toContain('Próximos eventos');
-    expect(t).toContain('Precios y pagos');
-    expect(t).toContain('Mensajes programados');
+    // bot: las cifras del bot nuevo, no las del chat heredado (congelado desde el 13/10)
+    expect(t).not.toContain('Próximos eventos');
+    expect(t).not.toContain('Precios y pagos');
+    expect(t).toContain('64Conversaciones');
+    expect(t).toContain('7Inscripciones confirmadassolo las que el CRM confirmó');
+    expect(t).toContain('2 a una persona · 1 al CRM');
+    expect(t).toMatch(/2[.,]5 sTiempo de respuestalo normal; 95 de cada 100 en sin dato/);
+    // Hubo respuestas sin costo: el total es «sin dato», nunca 0.
+    expect(t).toContain('sin datoCosto de la IA2 respuestas sin costo registrado');
+    expect(t).toContain('1Mensajes que no salierony 2 sin confirmar');
+    expect(t).toContain('Inscripciones7');
+    expect(t).toContain('Consultas12');
+    expect(t).toContain('deepseek-chat52');
+    expect(t).toContain('IA que escribe las respuestas');
     // canal
     expect(t).toContain('Frenado por nuestras reglas');
     expect(t).toContain('Pasaron más de 24 h desde que escribió');
@@ -107,6 +140,41 @@ describe('KpisPage', () => {
     expect(el.querySelectorAll('svg rect').length).toBe(3);
     expect(el.querySelector('svg')?.getAttribute('aria-label')).toBe('8 inscritos y 40 conversaciones nuevas en 3 días');
     http.verify();
+  });
+
+  it('pide al bot el mismo rango de días, en hora de Lima', async () => {
+    f = TestBed.createComponent(KpisPage);
+    f.detectChanges();
+    http.expectOne((r) => r.url === '/api/admin/kpis').flush(KPIS);
+    await new Promise((r) => setTimeout(r, 0));
+    const { desde, hasta } = rangoUltimos(30);
+    const req = http.expectOne((r) => r.url === '/api/bandeja/metricas');
+    expect(req.request.params.get('desde')).toBe(periodoDelBot(desde, hasta).desde);
+    expect(req.request.params.get('hasta')).toBe(periodoDelBot(desde, hasta).hasta);
+    req.flush(METRICAS);
+    await listo();
+  });
+
+  it('si el bot no responde, lo dice en su sección y el resto se ve igual', async () => {
+    respuestaBot = { cuerpo: { code: 'bandeja_no_disponible', message: 'x' }, estado: 503 };
+    f = TestBed.createComponent(KpisPage);
+    f.detectChanges();
+    http.expectOne((r) => r.url === '/api/admin/kpis').flush(KPIS);
+    await listo();
+    const t = texto();
+    expect(t).toContain('Sin conexión con el bot: sus cifras no están disponibles ahora.');
+    expect(t).toContain('Reintentar');
+    expect(t).toContain('25 % de las conversaciones nuevas');
+    expect(t).toContain('Frenado por nuestras reglas');
+  });
+
+  it('si el bot no acepta la clave del CRM, pide avisar a quien administra', async () => {
+    respuestaBot = { cuerpo: { code: 'bandeja_credencial', message: 'x' }, estado: 502 };
+    f = TestBed.createComponent(KpisPage);
+    f.detectChanges();
+    http.expectOne((r) => r.url === '/api/admin/kpis').flush(KPIS);
+    await listo();
+    expect(texto()).toContain('El bot no aceptó la clave del CRM.');
   });
 
   it('cambiar a 7 días vuelve a pedir con el rango nuevo', async () => {

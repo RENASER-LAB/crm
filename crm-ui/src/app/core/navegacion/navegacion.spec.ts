@@ -39,7 +39,6 @@ describe('navegación agrupada', () => {
       'Llamadas',
       'Tickets',
       'Gestión de equipo',
-      'Base de conocimiento',
     ]);
     for (const i of PROXIMAMENTE) expect(i).not.toHaveProperty('ruta');
     expect(TODOS.map((i) => i.etiqueta)).not.toContain('Llamadas');

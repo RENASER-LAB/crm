@@ -1,9 +1,19 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import {
   Kpis,
-  atendidoPorElBot,
-  duracion,
+  KpisApi,
+  MetricasBot,
+  SIN_DATO,
+  costoTotalBot,
+  deMayorAMenor,
+  etiquetaOperacion,
   etiquetaEstado,
+  latenciaBot,
+  notaCostoBot,
+  periodoDelBot,
   etiquetaMotivo,
   grafico,
   hoyEnLima,
@@ -23,23 +33,59 @@ describe('porcentajes', () => {
     expect(textoPorcentaje(null)).toBe('—');
     expect(textoPorcentaje(40)).toBe('40 %');
   });
-
-  it('resuelto por el bot es lo que no terminó pasando al equipo', () => {
-    expect(atendidoPorElBot(2, 6)).toBe(67);
-    expect(atendidoPorElBot(0, 6)).toBe(100);
-    expect(atendidoPorElBot(9, 6)).toBe(0); // más fallbacks que textos: no baja de cero
-    expect(atendidoPorElBot(0, 0)).toBeNull();
-  });
 });
 
-describe('duracion', () => {
-  it('se lee como lo diría una persona', () => {
-    expect(duracion(null)).toBe('—');
-    expect(duracion(42)).toBe('42 s');
-    expect(duracion(90)).toBe('1 min 30 s');
-    expect(duracion(120)).toBe('2 min');
-    expect(duracion(3700)).toBe('1 h 1 min');
-    expect(duracion(7200)).toBe('2 h');
+/** Casos portados de `conversation-ui/src/app/metricas/metricas.spec.ts` (spec 011, research R1 y R6). */
+describe('métricas del bot', () => {
+  const base: MetricasBot = {
+    as_of: '2026-10-02T12:00:00Z', captured: 4, confirmed_conversions: 1, pending: 2,
+    known_cost: 0.25, unknown_cost_executions: 0, total_cost: 0.25,
+  };
+
+  it('nunca muestra un costo desconocido como cero', () => {
+    expect(costoTotalBot({ ...base, total_cost: null, unknown_cost_executions: 3, known_cost: 0 })).toBe(SIN_DATO);
+    expect(costoTotalBot({ ...base, total_cost: undefined })).toBe(SIN_DATO);
+    // Aunque el total llegue, si hubo respuestas sin costo no se da por bueno.
+    expect(costoTotalBot({ ...base, total_cost: 0.25, unknown_cost_executions: 1 })).toBe(SIN_DATO);
+    expect(costoTotalBot({ ...base, total_cost: 0, unknown_cost_executions: 0 })).toMatch(/^0[.,]00$/);
+    expect(costoTotalBot({ ...base, budgets: [{ resource: 'modelo', currency: 'USD', limit: 10, used: 1, percent: 10, stopped: false }] }))
+      .toMatch(/^0[.,]25 USD$/);
+    expect(notaCostoBot({ ...base, unknown_cost_executions: 2, total_cost: null })).toContain('no es el total');
+    expect(notaCostoBot(base)).toContain('Todas');
+  });
+
+  it('muestra la latencia sin muestras como «sin dato»', () => {
+    expect(latenciaBot(null)).toBe(SIN_DATO);
+    expect(latenciaBot(undefined)).toBe(SIN_DATO);
+    expect(latenciaBot(850)).toBe('850 ms');
+    expect(latenciaBot(2500)).toMatch(/^2[.,]5 s$/);
+  });
+
+  it('pide el periodo de días de Lima completos, en instantes', () => {
+    expect(periodoDelBot('2026-10-01', '2026-10-30')).toEqual({
+      desde: '2026-10-01T05:00:00.000Z',
+      hasta: '2026-10-31T05:00:00.000Z',
+    });
+  });
+
+  it('etiqueta las operaciones del CRM y ordena de mayor a menor', () => {
+    expect(etiquetaOperacion('INSCRIBIR')).toBe('Inscripciones');
+    expect(etiquetaOperacion('ALGO_NUEVO')).toBe('Algo nuevo');
+    expect(deMayorAMenor({ CONSULTAR: 2, INSCRIBIR: 5 })).toEqual([['INSCRIBIR', 5], ['CONSULTAR', 2]]);
+    expect(deMayorAMenor(undefined)).toEqual([]);
+  });
+
+  it('consulta por el proxy del CRM, sin cuenta: la pone el CRM', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const http = TestBed.inject(HttpTestingController);
+    const resultado = TestBed.inject(KpisApi).metricasBot('2026-10-01', '2026-10-02');
+    const req = http.expectOne((r) => r.url === '/api/bandeja/metricas');
+    expect(req.request.params.get('desde')).toBe('2026-10-01T05:00:00.000Z');
+    expect(req.request.params.get('hasta')).toBe('2026-10-03T05:00:00.000Z');
+    expect(req.request.params.has('account_id')).toBe(false);
+    req.flush(base);
+    expect((await resultado).captured).toBe(4);
+    http.verify();
   });
 });
 

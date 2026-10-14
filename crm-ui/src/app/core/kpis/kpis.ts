@@ -1,9 +1,12 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { Api } from '../api/api';
+import { apiBandejaMetricasGet } from '../api/fn/operations/api-bandeja-metricas-get';
 
 /**
- * KPIs de ventas y del bot: `GET /api/admin/kpis`.
+ * KPIs de ventas: `GET /api/admin/kpis`. Y, desde la spec 011, las métricas del bot nuevo
+ * (`GET /api/bandeja/metricas`, proxy de `/v1/metricas`) para la sección «El bot».
  *
  * El servidor manda solo cantidades; los porcentajes, etiquetas y la forma del gráfico se sacan
  * aquí con funciones puras, que es lo que se prueba sin navegador.
@@ -30,7 +33,11 @@ export interface Kpis {
     confirmados: number;
     asistieron: number;
   };
-  bot: {
+  /**
+   * Del chat del bot antiguo, congelado desde el 13/10: ya no se muestra. «El bot» lee las métricas
+   * del bot nuevo (`metricasBot`, spec 011, R6). Opcional para no depender de que el servidor lo mande.
+   */
+  bot?: {
     mensajesEntrantes: number;
     entrantesTexto: number;
     entrantesBoton: number;
@@ -67,14 +74,53 @@ export interface FiltroKpis {
   hasta: string;
 }
 
+/**
+ * `Metricas` del bot nuevo, tal cual las pasa el proxy. Son de toda la cuenta de WhatsApp, no de un
+ * evento. Un costo desconocido llega como `total_cost: null` con `unknown_cost_executions > 0`.
+ */
+export interface MetricasBot {
+  as_of: string;
+  period_from?: string | null;
+  period_to?: string | null;
+  conversations?: number;
+  captured: number;
+  confirmed_conversions: number;
+  confirmed_operations?: Record<string, number>;
+  pending: number;
+  pending_detail?: { human: number; business_operations: number; capture_sync: number; media: number } | null;
+  derived_to_human?: number;
+  failed_sends?: number;
+  uncertain_sends?: number;
+  latency?: { samples: number; p50_ms: number | null; p95_ms: number | null } | null;
+  known_cost: number;
+  unknown_cost_executions: number;
+  total_cost?: number | null;
+  executions_by_model?: Record<string, number>;
+  budgets?: {
+    resource: string;
+    currency: string;
+    limit: number;
+    used: number;
+    percent: number;
+    stopped: boolean;
+    alerts?: number[];
+  }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class KpisApi {
   private readonly http = inject(HttpClient);
+  private readonly api = inject(Api);
 
   leer(f: FiltroKpis): Promise<Kpis> {
     const params: Record<string, string> = { desde: f.desde, hasta: f.hasta };
     if (f.eventoId) params['eventoId'] = f.eventoId;
     return firstValueFrom(this.http.get<Kpis>('/api/admin/kpis', { params }));
+  }
+
+  /** Métricas del bot para los días `desde`–`hasta` de Lima, ambos incluidos. */
+  metricasBot(desde: string, hasta: string): Promise<MetricasBot> {
+    return this.api.invoke(apiBandejaMetricasGet, periodoDelBot(desde, hasta)) as Promise<MetricasBot>;
   }
 }
 
@@ -100,6 +146,15 @@ export function rangoUltimos(dias: number, hoy: string = hoyEnLima()): { desde: 
   return { desde: restarDias(hoy, dias - 1), hasta: hoy };
 }
 
+/**
+ * Días de Lima (ambos incluidos) → el periodo `[desde, hasta)` en instantes que pide el bot: de la
+ * medianoche del primero a la del día siguiente al último. Perú no cambia de hora: siempre UTC-5.
+ */
+export function periodoDelBot(desde: string, hasta: string): { desde: string; hasta: string } {
+  const instante = (fecha: string) => new Date(`${fecha}T00:00:00-05:00`).toISOString();
+  return { desde: instante(desde), hasta: instante(restarDias(hasta, -1)) };
+}
+
 // ------------------------------------------------------------------ números
 
 /** Porcentaje entero, o `null` si no hay base (dividir entre cero no es «0 %»). */
@@ -112,27 +167,52 @@ export function textoPorcentaje(p: number | null): string {
   return p === null ? '—' : `${p} %`;
 }
 
-/** 42 → '42 s'; 90 → '1 min 30 s'; 3700 → '1 h 1 min'. */
-export function duracion(segundos: number | null): string {
-  if (segundos === null || segundos === undefined) return '—';
-  if (segundos < 60) return `${segundos} s`;
-  if (segundos < 3600) {
-    const m = Math.floor(segundos / 60);
-    const s = segundos % 60;
-    return s ? `${m} min ${s} s` : `${m} min`;
-  }
-  const h = Math.floor(segundos / 3600);
-  const m = Math.floor((segundos % 3600) / 60);
-  return m ? `${h} h ${m} min` : `${h} h`;
+// ------------------------------------------------------------------ métricas del bot (portadas de la bandeja aparte)
+
+/** Lo que se muestra cuando el bot no tiene la cifra: nunca un 0 que parezca un resultado. */
+export const SIN_DATO = 'sin dato';
+
+export function conteoBot(valor: number | null | undefined): string {
+  return valor === null || valor === undefined ? SIN_DATO : valor.toLocaleString('es-PE');
 }
 
-/**
- * Qué parte de lo que la gente escribió resolvió el bot solo: lo que no terminó en «le paso tu
- * mensaje al equipo». Es aproximado: un fallback por cada texto que no entendió.
- */
-export function atendidoPorElBot(fallbacks: number, entrantesTexto: number): number | null {
-  const p = porcentaje(fallbacks, entrantesTexto);
-  return p === null ? null : Math.max(0, 100 - p);
+export function dinero(valor: number): string {
+  return valor.toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+}
+
+/** La moneda de los presupuestos del bot (hoy USD); sin presupuestos no se inventa una. */
+export function monedaBot(m: MetricasBot): string | null {
+  return m.budgets?.[0]?.currency ?? null;
+}
+
+/** Costo total: si hubo ejecuciones sin costo registrado, el total no se conoce. Nunca 0. */
+export function costoTotalBot(m: MetricasBot): string {
+  if (m.unknown_cost_executions > 0 || m.total_cost === null || m.total_cost === undefined) return SIN_DATO;
+  const moneda = monedaBot(m);
+  return moneda ? `${dinero(m.total_cost)} ${moneda}` : dinero(m.total_cost);
+}
+
+export function notaCostoBot(m: MetricasBot): string {
+  if (m.unknown_cost_executions <= 0) return 'Todas las respuestas tienen su costo registrado.';
+  const n = m.unknown_cost_executions;
+  return `${n} ${n === 1 ? 'respuesta' : 'respuestas'} sin costo registrado. Lo conocido hasta ahora es ${dinero(m.known_cost)}, pero no es el total.`;
+}
+
+/** 850 → «850 ms»; 2500 → «2,5 s»; sin muestras → «sin dato». */
+export function latenciaBot(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined) return SIN_DATO;
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toLocaleString('es-PE', { maximumFractionDigits: 1 })} s`;
+}
+
+const OPERACIONES: Record<string, string> = { INSCRIBIR: 'Inscripciones', CONSULTAR: 'Consultas', CANCELAR: 'Cancelaciones' };
+const RECURSOS: Record<string, string> = { modelo: 'IA que escribe las respuestas', transcripcion: 'IA que escucha los audios' };
+
+export const etiquetaOperacion = (o: string) => OPERACIONES[o] ?? legible(o);
+export const etiquetaRecurso = (r: string) => RECURSOS[r] ?? legible(r);
+
+/** Un registro `clave → cantidad` como lista ordenada de mayor a menor. */
+export function deMayorAMenor(registro: Record<string, number> | null | undefined): [string, number][] {
+  return Object.entries(registro ?? {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
 
 // ------------------------------------------------------------------ embudo
@@ -227,17 +307,6 @@ const CANALES: Record<string, string> = {
   SIN_DATO: 'Sin dato',
 };
 
-const ORIGENES: Record<string, string> = {
-  AGENTE: 'Respuesta del bot',
-  MENU: 'Menú del bot',
-  FALLBACK: 'El bot lo pasó al equipo',
-  INSCRIPCION: 'Inscripción por el chat',
-  A_PEDIDO: 'Lo pidió la persona (su entrada)',
-  AGENDA: 'Mensajes programados',
-  CONSOLA: 'Enviado por el equipo',
-  SIN_ORIGEN: 'Sin origen',
-};
-
 const ESTADOS: Record<string, string> = {
   READ: 'Leído',
   DELIVERED: 'Entregado',
@@ -270,7 +339,6 @@ function legible(clave: string): string {
 }
 
 export const etiquetaCanal = (c: string) => CANALES[c] ?? legible(c);
-export const etiquetaOrigen = (o: string) => ORIGENES[o] ?? legible(o);
 export const etiquetaEstado = (e: string) => ESTADOS[e] ?? legible(e);
 export const etiquetaMotivo = (m: string) => MOTIVOS[m] ?? m;
 
@@ -280,6 +348,3 @@ export function tonoEstado(e: string): 'ok' | 'mal' | 'neutro' {
   if (e === 'FAILED' || e === 'RECHAZADO' || e === 'SUPRIMIDO') return 'mal';
   return 'neutro';
 }
-
-/** Los orígenes que no son el bot, para separarlos en la lista. */
-export const NO_SON_DEL_BOT = new Set(['AGENDA', 'CONSOLA']);

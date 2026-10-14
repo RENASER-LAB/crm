@@ -78,12 +78,15 @@ export const SECCIONES: readonly SeccionNav[] = [
   },
 ];
 
-/** Va después de los grupos y antes de Ajustes. No tiene rutas: nada aquí abre una pantalla. */
+/**
+ * Va después de los grupos y antes de Ajustes. No tiene rutas: nada aquí abre una pantalla.
+ * «Base de conocimiento» salió de aquí con la spec 011: lo que el bot sabe en general se edita en
+ * Ajustes, y lo de cada evento, en el evento.
+ */
 export const PROXIMAMENTE: readonly ItemProximo[] = [
   { etiqueta: 'Llamadas', icono: 'llamadas' },
   { etiqueta: 'Tickets', icono: 'tickets' },
   { etiqueta: 'Gestión de equipo', icono: 'equipo' },
-  { etiqueta: 'Base de conocimiento', icono: 'conocimiento' },
 ];
 
 /** Va aparte, pegado al pie de la barra lateral. */
