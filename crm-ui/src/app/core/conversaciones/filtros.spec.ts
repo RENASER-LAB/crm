@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FILTRO_BANDEJA_VACIO,
   FILTRO_VACIO,
+  VISTAS_BANDEJA,
+  consultaBandeja,
+  filtroBandejaDesdeQuery,
+  pestanaDesdeQuery,
+  queryDesdeFiltroBandeja,
+  soloDigitos,
+  textoVacioBandeja,
   conteo,
   etiquetaUltimo,
   filtroDesdeQuery,
@@ -57,5 +65,62 @@ describe('filtros de Conversaciones', () => {
     expect(textoVacio(FILTRO_VACIO)).toBe('No hay conversaciones todavía.');
     expect(etiquetaUltimo('EQUIPO')).toBe('Respondió el equipo');
     expect(etiquetaUltimo(null)).toBeNull();
+  });
+});
+
+describe('filtros de Conversaciones · pestañas', () => {
+  it('?pestana= manda; sin ella, los filtros del chat viejo abren «Historial» y lo demás «Bandeja»', () => {
+    expect(pestanaDesdeQuery(query('pestana=historial'))).toBe('historial');
+    expect(pestanaDesdeQuery(query('pestana=bandeja&evento=e1'))).toBe('bandeja');
+    expect(pestanaDesdeQuery(query(''))).toBe('bandeja');
+    expect(pestanaDesdeQuery(query('id=c1'))).toBe('bandeja');
+    expect(pestanaDesdeQuery(query('vista=tomadas'))).toBe('bandeja');
+    expect(pestanaDesdeQuery(query('vista=pendientes'))).toBe('bandeja');
+    expect(pestanaDesdeQuery(query('evento=e1'))).toBe('historial');
+    expect(pestanaDesdeQuery(query('vista=sin-leer'))).toBe('historial');
+    expect(pestanaDesdeQuery(query('etiqueta=vip'))).toBe('historial');
+  });
+});
+
+describe('filtros de Conversaciones · Bandeja del bot nuevo', () => {
+  it('los chips están en llano y la primera es «Esperan a una persona»', () => {
+    expect(VISTAS_BANDEJA.map((v) => v.etiqueta)).toEqual([
+      'Esperan a una persona', 'Tomadas', 'Las atiende el bot', 'Resueltas', 'Postulantes', 'Todas',
+    ]);
+    expect(FILTRO_BANDEJA_VACIO.vista).toBe('esperan');
+  });
+
+  it('cada chip pide al bot lo suyo; «Postulantes» pide solo esas', () => {
+    const consulta = (vista: string) => consultaBandeja({ ...FILTRO_BANDEJA_VACIO, vista: vista as never });
+    expect(consulta('esperan')).toEqual({ pending: true });
+    expect(consulta('tomadas')).toEqual({ state: 'TOMADA' });
+    expect(consulta('bot')).toEqual({ state: 'AUTOMATICA' });
+    expect(consulta('resueltas')).toEqual({ state: 'CERRADA' });
+    expect(consulta('postulantes')).toEqual({ postulantes: 'solo' });
+    expect(consulta('todas')).toEqual({});
+  });
+
+  it('buscar un teléfono busca en todas, con solo sus dígitos; en «Postulantes», entre postulantes', () => {
+    expect(soloDigitos('+51 999-888 777')).toBe('51999888777');
+    expect(consultaBandeja({ vista: 'esperan', q: '+51 999 888' })).toEqual({ search: '51999888' });
+    expect(consultaBandeja({ vista: 'postulantes', q: '999' })).toEqual({ postulantes: 'solo', search: '999' });
+    // Sin dígitos (un nombre), el bot no sabe buscar: se queda el chip.
+    expect(consultaBandeja({ vista: 'tomadas', q: 'Rosa' })).toEqual({ state: 'TOMADA' });
+  });
+
+  it('vive en la URL: ida y vuelta, y los enlaces viejos a «Por atender» abren «Esperan a una persona»', () => {
+    expect(queryDesdeFiltroBandeja(FILTRO_BANDEJA_VACIO)).toEqual({});
+    const f = { vista: 'postulantes' as const, q: ' 999 ' };
+    expect(queryDesdeFiltroBandeja(f)).toEqual({ vista: 'postulantes', q: '999' });
+    expect(filtroBandejaDesdeQuery(new URLSearchParams(queryDesdeFiltroBandeja(f)))).toEqual({ vista: 'postulantes', q: '999' });
+    expect(filtroBandejaDesdeQuery(query('vista=pendientes')).vista).toBe('esperan');
+    expect(filtroBandejaDesdeQuery(query('pendientes=true')).vista).toBe('esperan');
+    expect(filtroBandejaDesdeQuery(query('vista=inventada')).vista).toBe('esperan');
+  });
+
+  it('dice algo útil con la lista vacía', () => {
+    expect(textoVacioBandeja(FILTRO_BANDEJA_VACIO)).toBe('Nadie espera a una persona ahora mismo.');
+    expect(textoVacioBandeja({ vista: 'esperan', q: 'Rosa' })).toContain('solo los números');
+    expect(textoVacioBandeja({ vista: 'esperan', q: '999' })).toBe('Ninguna conversación con ese teléfono.');
   });
 });

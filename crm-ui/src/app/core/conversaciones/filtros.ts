@@ -1,12 +1,115 @@
+import type { ConsultaBandeja } from './bandeja-api';
+
+type Lector = { get(nombre: string): string | null };
+
 /**
  * Los filtros de `/conversaciones`, puros: de la URL al filtro, del filtro a la URL y a la API.
  *
- * Viven en la URL para que un enlace como `/conversaciones?vista=pendientes&evento=<id>` abra la
- * bandeja ya filtrada: se puede guardar en favoritos o pasar por WhatsApp a quien está de turno.
+ * La pantalla tiene dos pestañas (spec 011): **«Bandeja»**, la del bot nuevo, y **«Historial»**, el
+ * chat del bot antiguo, de solo lectura. Cada una tiene sus filtros; los dos viven en la URL para que
+ * un enlace como `/conversaciones?vista=tomadas` o `/conversaciones?pestana=historial&evento=<id>`
+ * abra la pantalla ya filtrada: se puede guardar en favoritos o pasar a quien está de turno.
  *
- * Las «vistas» son los chips de arriba (el estado de atención y los sin leer); lo demás (evento,
- * quién escribió último, ventana, temperatura, etiqueta) va aparte y se combina con cualquier vista.
+ * En «Historial» las «vistas» son los chips de arriba (el estado de atención y los sin leer); lo
+ * demás (evento, quién escribió último, ventana, temperatura, etiqueta) va aparte y se combina con
+ * cualquier vista.
  */
+
+// ================================================================== pestañas
+
+export type IdPestana = 'bandeja' | 'historial';
+
+/** Parámetros que solo entiende «Historial»: si un enlace viejo los trae, se abre esa pestaña. */
+const SOLO_HISTORIAL = ['evento', 'ultimo', 'ventana', 'temperatura', 'etiqueta'] as const;
+const VISTAS_SOLO_HISTORIAL = ['responder', 'equipo', 'sin-leer'];
+
+/**
+ * Qué pestaña abre la URL. `?pestana=` manda; sin ella, un enlace con filtros del chat viejo abre
+ * «Historial» y todo lo demás abre «Bandeja», que es donde se trabaja.
+ */
+export function pestanaDesdeQuery(params: Lector): IdPestana {
+  const pedida = params.get('pestana');
+  if (pedida === 'historial' || pedida === 'bandeja') return pedida;
+  if (SOLO_HISTORIAL.some((k) => params.get(k)?.trim())) return 'historial';
+  if (VISTAS_SOLO_HISTORIAL.includes(params.get('vista') ?? '')) return 'historial';
+  return 'bandeja';
+}
+
+// ================================================================== Bandeja (bot nuevo)
+
+export type IdVistaBandeja = 'esperan' | 'tomadas' | 'bot' | 'resueltas' | 'postulantes' | 'todas';
+
+export interface VistaBandeja {
+  id: IdVistaBandeja;
+  etiqueta: string;
+  /** Qué se pide al bot (por el CRM). */
+  consulta: ConsultaBandeja;
+  /** Qué se dice si no hay ninguna. */
+  vacio: string;
+}
+
+/** Los chips de la Bandeja, en llano. La primera es la de siempre: las que esperan a alguien. */
+export const VISTAS_BANDEJA: readonly VistaBandeja[] = [
+  { id: 'esperan', etiqueta: 'Esperan a una persona', consulta: { pending: true }, vacio: 'Nadie espera a una persona ahora mismo.' },
+  { id: 'tomadas', etiqueta: 'Tomadas', consulta: { state: 'TOMADA' }, vacio: 'Nadie del equipo tiene una conversación tomada.' },
+  { id: 'bot', etiqueta: 'Las atiende el bot', consulta: { state: 'AUTOMATICA' }, vacio: 'El bot no está atendiendo ninguna conversación.' },
+  { id: 'resueltas', etiqueta: 'Resueltas', consulta: { state: 'CERRADA' }, vacio: 'Todavía no hay conversaciones resueltas.' },
+  { id: 'postulantes', etiqueta: 'Postulantes', consulta: { postulantes: 'solo' }, vacio: 'No hay conversaciones de postulantes.' },
+  { id: 'todas', etiqueta: 'Todas', consulta: {}, vacio: 'Todavía no hay conversaciones con el bot nuevo.' },
+];
+
+export const VISTA_BANDEJA_INICIAL: IdVistaBandeja = 'esperan';
+
+export interface FiltroBandeja {
+  vista: IdVistaBandeja;
+  /** Lo escrito en el buscador. El bot solo busca por teléfono. */
+  q: string;
+}
+
+export const FILTRO_BANDEJA_VACIO: FiltroBandeja = { vista: VISTA_BANDEJA_INICIAL, q: '' };
+
+/** Solo los dígitos de lo escrito: «+51 999-888» → «51999888», que es como guarda el bot el teléfono. */
+export function soloDigitos(q: string): string {
+  return q.replace(/\D/g, '');
+}
+
+/**
+ * La URL → el filtro de la Bandeja. Lo que no se entiende se ignora. `?vista=pendientes` y
+ * `?pendientes=true`, los enlaces de antes a «Por atender», abren «Esperan a una persona».
+ */
+export function filtroBandejaDesdeQuery(params: Lector): FiltroBandeja {
+  const pedida = params.get('vista');
+  const vista = VISTAS_BANDEJA.some((v) => v.id === pedida) ? (pedida as IdVistaBandeja) : VISTA_BANDEJA_INICIAL;
+  return { vista, q: params.get('q') ?? '' };
+}
+
+/** El filtro de la Bandeja → la URL de la consola, solo lo que no es por defecto. */
+export function queryDesdeFiltroBandeja(f: FiltroBandeja): Record<string, string> {
+  const q: Record<string, string> = {};
+  if (f.vista !== VISTA_BANDEJA_INICIAL) q['vista'] = f.vista;
+  if (f.q.trim()) q['q'] = f.q.trim();
+  return q;
+}
+
+/**
+ * El filtro → lo que se pide al bot. Al buscar un teléfono se busca en TODAS (salvo en
+ * «Postulantes», que sigue entre postulantes): quien busca a alguien no sabe en qué estado está.
+ * Lo mismo vale para «Cargar más»: la página siguiente se pide con esta misma consulta.
+ */
+export function consultaBandeja(f: FiltroBandeja): ConsultaBandeja {
+  const digitos = soloDigitos(f.q);
+  if (digitos) return f.vista === 'postulantes' ? { postulantes: 'solo', search: digitos } : { search: digitos };
+  return (VISTAS_BANDEJA.find((v) => v.id === f.vista) ?? VISTAS_BANDEJA[0]).consulta;
+}
+
+/** Qué decir con la lista vacía de la Bandeja. */
+export function textoVacioBandeja(f: FiltroBandeja): string {
+  if (f.q.trim() && !soloDigitos(f.q)) return 'En la bandeja se busca por teléfono: escribe solo los números.';
+  if (soloDigitos(f.q)) return 'Ninguna conversación con ese teléfono.';
+  return (VISTAS_BANDEJA.find((v) => v.id === f.vista) ?? VISTAS_BANDEJA[0]).vacio;
+}
+
+// ================================================================== Historial (chat del bot antiguo)
 
 export type Temperatura = 'FRIO' | 'TIBIO' | 'CALIENTE';
 export type Ultimo = 'PERSONA' | 'BOT' | 'EQUIPO';
@@ -67,7 +170,6 @@ export const FILTRO_VACIO: FiltroConversaciones = {
   etiqueta: null,
 };
 
-type Lector = { get(nombre: string): string | null };
 
 function de<T extends string>(valor: string | null, validos: readonly T[]): T | null {
   const v = valor?.trim().toUpperCase() ?? '';
