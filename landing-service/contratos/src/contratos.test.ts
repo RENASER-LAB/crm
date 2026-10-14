@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Brief, referenciaModelo, Cuestionario, Evento, calificar, cuestionarioCorto, erroresBrief, eventoDesdeBrief, eventoPasado, normalizar, seccionesPosibles, sugerirSlug, telefonoE164, validarRespuesta, Marca, Embudo, Disparador, claveEtapa, embudoDelEvento, validarContraMarca } from './index.ts';
+import { Brief, referenciaModelo, Cuestionario, Evento, calificar, cuestionarioCorto, erroresBrief, eventoDesdeBrief, eventoPasado, normalizar, seccionesPosibles, sugerirSlug, telefonoE164, validarRespuesta, Marca, Embudo, Disparador, claveEtapa, embudoDelEvento, validarContraMarca, disparadoresPosibles, etiquetaDisparador, faltaParaDisparar, type LandingParaEtapas } from './index.ts';
 
 const marca = Marca.parse({ ponentes: [{ id: 'kelin', nombre: 'Kelin Merma' }], privacidad: { texto: 'x' } });
 const sesion = { id: 'aqp', ciudad: 'Arequipa', lugar: 'Teatro Fénix', fecha: '2099-11-14', hora_inicio: '18:00', hora_fin: '21:00' };
@@ -165,5 +165,33 @@ describe('etapas del embudo', () => {
     const e = evento({ prefijo_eventos: 'Sistema_De_Alto_Rendimiento_Arequipa', embudo: [{ nombre: 'Empezó el formulario largo', disparador: 'formulario' }] });
     expect(validarContraMarca(e, marca).join()).toMatch(/pasa de 50 caracteres/);
     expect(claveEtapa('  Tocó   pagar! ')).toBe('Toco_Pagar');
+  });
+  it('dice cada disparador en palabras y por qué no se contaría en una landing', () => {
+    expect(['entro', 'seccion:planes', 'seccion:mi-bloque', 'bajo:50', 'bajo:100', 'paso:2', 'clic:pago'].map(etiquetaDisparador)).toEqual([
+      'Entra a la página', 'Ve las entradas y precios', 'Ve la sección «mi-bloque»', 'Baja el 50 % de la página', 'Llega al final de la página',
+      'Termina el paso 2 del cuestionario', 'Toca pagar una entrada']);
+    const l: LandingParaEtapas = { secciones: ['portada', 'ponentes', 'registro'], pasos: 3, filtro: true, conPago: false, whatsapp: false };
+    expect(faltaParaDisparar('seccion:ponentes', l)).toBeNull();
+    expect(faltaParaDisparar('seccion:planes', l)).toBe('la landing no tiene las entradas y precios');
+    expect(faltaParaDisparar('clic:pago', l)).toMatch(/link de pago/);
+    expect(faltaParaDisparar('clic:whatsapp', l)).toMatch(/WhatsApp/);
+    expect(faltaParaDisparar('paso:2', l)).toBeNull();
+    expect(faltaParaDisparar('paso:3', l)).toMatch(/no tiene paso 3 antes del último/);
+    expect(faltaParaDisparar('paso:1', { ...l, pasos: 0 })).toMatch(/corto/);
+    // Sin saber qué tiene (todavía no se armó), no se avisa por secciones ni por WhatsApp.
+    expect(faltaParaDisparar('seccion:planes', { ...l, secciones: null, whatsapp: null })).toBeNull();
+    expect(faltaParaDisparar('clic:whatsapp', { ...l, secciones: null, whatsapp: null })).toBeNull();
+  });
+  it('lo que se puede elegir: con la landing, sus secciones y sus pasos; sin ella, todo el kit', () => {
+    const valores = (l: LandingParaEtapas | null) => disparadoresPosibles(l).map(d => d.valor);
+    const corto = valores({ secciones: ['portada', 'registro', 'whatsapp_flotante'], pasos: 0, filtro: false, conPago: false, whatsapp: true });
+    expect(corto.filter(d => d.startsWith('seccion:'))).toEqual(['seccion:portada', 'seccion:registro']);
+    expect(corto.some(d => d.startsWith('paso:') || d === 'califico')).toBe(false);
+    expect(corto).toContain('clic:pago');
+    expect(valores({ secciones: [], pasos: 3, filtro: true, conPago: true, whatsapp: true }).filter(d => /^paso:|califico/.test(d))).toEqual(['paso:1', 'paso:2', 'califico']);
+    const kit = valores(null);
+    expect(kit[0]).toBe('entro');
+    expect(kit).toContain('seccion:testimonios');
+    for (const d of kit) expect(Disparador.safeParse(d).success).toBe(true);
   });
 });

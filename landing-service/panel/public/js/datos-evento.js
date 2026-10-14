@@ -1,7 +1,9 @@
-/* Datos del evento (#/datos/<evento>): fechas, horas, lugar, cupos, entradas, gracias y Pixel, sin la IA.
+/* Datos del evento (#/datos/<evento>): fechas, horas, lugar, cupos, entradas, gracias, Pixel y etapas del
+   recorrido, sin la IA.
    Al guardar, el servidor cambia el brief y evento.json y vuelve a armar el HTML. */
 import { S } from './estado.js';
-import { esc, api, toast, sumarHoras, ICO } from './util.js';
+import { esc, api, toast, sumarHoras, clon, ICO } from './util.js';
+import * as etapas from './etapas.js';
 
 export const ICO_DATOS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M7 14h3M7 17h6"/></svg>';
 
@@ -22,6 +24,8 @@ function formulario(d) {
     gracias: { titulo: d.gracias.titulo ?? '', grupo_whatsapp: d.gracias.grupo_whatsapp ?? '', video_vimeo: d.gracias.video_vimeo ?? '', redes: d.gracias.redes },
     pixel_id: d.pixel_id ?? '',
     crm_evento: d.crm_evento ?? '',
+    /** null = las de la marca. Al pasar a propias se copian las de la marca que van en este evento. */
+    propias: d.embudo !== null && d.embudo !== undefined, etapas: clon(d.embudo ?? []),
   };
 }
 
@@ -36,8 +40,19 @@ function cuerpo() {
     gracias: { titulo: t(f.gracias.titulo) || null, grupo_whatsapp: t(f.gracias.grupo_whatsapp) || null, video_vimeo: t(f.gracias.video_vimeo) || null, redes: !!f.gracias.redes },
     pixel_id: f.pixel_id || null,
     crm_evento: t(f.crm_evento).toLowerCase() || null,
+    embudo: f.propias ? f.etapas.map(x => ({ nombre: t(x.nombre), disparador: x.disparador })) : null,
   };
 }
+
+/* ---------- etapas del recorrido ---------- */
+const conPago = () => D.f.tipo === 'pagado' && D.f.planes.some(p => String(p.nombre).trim() && String(p.link_pago).trim());
+const conPlanes = () => D.f.planes.some(p => String(p.nombre).trim());
+/** Por qué una etapa no se contaría en esta landing (el pago, con lo que se está editando). */
+const falta = d => d === 'clic:pago' ? (conPago() ? null : 'el evento no tiene entradas con link de pago')
+  : D.info.etapas?.disparadores.find(x => x.valor === d)?.falta ?? null;
+/** Las de la marca que van en este evento (como embudoDelEvento): sin precios sin entradas, sin pago sin link. */
+const deLaMarca = () => (D.info.etapas?.marca ?? []).filter(x => (x.disparador !== 'clic:pago' || conPago()) && (x.disparador !== 'seccion:planes' || conPlanes()));
+const opcionesEtapas = () => ({ a: 'datos-et', disparadores: D.info.etapas?.disparadores ?? [], prefijo: D.info.prefijo_eventos, falta, max: D.info.etapas?.max ?? 7 });
 
 /** Lo que se puede revisar antes de mandar. Devuelve { clave: mensaje }. */
 function validar() {
@@ -63,6 +78,7 @@ function validar() {
   if (f.tipo === 'pagado' && !f.planes.some(p => String(p.nombre).trim() && String(p.precio).trim())) e.planes = 'Un evento de pago necesita al menos una entrada con nombre y precio.';
   for (const k of ['grupo_whatsapp', 'video_vimeo']) if (t(f.gracias[k]) && !/^https?:\/\//.test(t(f.gracias[k]))) e[`g.${k}`] = 'Tiene que empezar con https://';
   if (t(f.crm_evento) && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(t(f.crm_evento).toLowerCase())) e.crm_evento = 'Solo letras sin tildes, números y guiones, como en el CRM.';
+  if (f.propias) Object.assign(e, etapas.validar(f.etapas, { max: D.info.etapas?.max, prefijo: D.info.prefijo_eventos, maxEvento: D.info.etapas?.max_evento }));
   return e;
 }
 
@@ -121,6 +137,22 @@ function vPlanes() {
     ${f.planes.length && D.info.tiene_planes === false && !D.avisos.some(x => /sección de entradas/.test(x)) ? '<p class="hint">Este diseño no tiene una sección de precios: los precios se ven solo donde el diseño ya los muestra. Para agregarla, pídeselo a la IA.</p>' : ''}</div>`;
 }
 
+function vEtapas() {
+  const f = D.f, info = D.info.etapas;
+  if (!info) return '';
+  const heredadas = deLaMarca(), sinIr = info.marca.filter(x => !heredadas.includes(x));
+  const errores = Object.fromEntries(Object.entries(D.campos).filter(([k]) => k.startsWith('et.') || k === 'etapas'));
+  const op = [['marca', 'Las de la marca', 'Las mismas de todos los eventos. Se cambian en Marca.'], ['propias', 'Propias de este evento', 'Para una landing distinta: otras secciones, otro orden.']];
+  return `<div class="card" id="etapas"><h3>Etapas del recorrido</h3>
+    <p class="small muted">Hasta dónde llega la gente en la landing. Cada etapa va al Pixel de Meta como un evento propio y, si la landing está en una campaña del CRM, se ve en su recorrido.</p>
+    <div class="opciones">${op.map(([v, t, d]) => `<button class="opcion" data-a="datos-etapas" data-v="${v}" aria-pressed="${f.propias === (v === 'propias')}"><strong>${t}</strong><span class="muted small">${d}</span></button>`).join('')}</div>
+    ${f.propias ? etapas.vLista(f.etapas, { ...opcionesEtapas(), errores })
+      : `${heredadas.length ? etapas.vLectura(heredadas, opcionesEtapas()) : '<p class="small muted">La marca no tiene etapas.</p>'}
+        ${sinIr.length ? `<p class="small muted">No van en este evento: ${sinIr.map(x => `«${esc(x.nombre)}»`).join(', ')}${conPlanes() ? ' (no tiene entradas con link de pago)' : ' (no tiene entradas)'}.</p>` : ''}`}
+    ${!info.armada ? '<p class="hint">La página todavía no está armada: no se puede saber qué secciones tiene.</p>' : ''}
+    <p class="hint">Si cambias el nombre de una etapa, en Meta y en el recorrido empieza a contarse como una etapa nueva.${info.en_crm ? ' La landing de la campaña del CRM toma los cambios cuando la vuelves a publicar y la apruebas.' : ''}</p></div>`;
+}
+
 export function vDatos() {
   if (!D || D.cargando) return '<div class="cargando">Cargando…</div>';
   if (D.error) return `<div class="wrap"><div class="errores" role="alert"><p><strong>No se pudieron abrir los datos.</strong> ${esc(D.error)}</p></div><button class="btn" data-a="datos-volver">Volver</button></div>`;
@@ -157,6 +189,8 @@ export function vDatos() {
       ${campo('g.video_vimeo', 'Video de Vimeo para la página de gracias', f.gracias.video_vimeo, { op: 1, ph: 'https://vimeo.com/…' })}
       ${casilla('g.redes', 'Mostrar las redes de Renaser', f.gracias.redes)}</div>
 
+    ${vEtapas()}
+
     <details class="av"><summary>Google y redes (SEO)</summary><div style="display:grid;gap:12px">
       ${campo('seo.titulo', 'Título', f.seo.titulo, { ph: auto.titulo || '', hint: 'Vacío = se arma solo con el nombre del evento.' })}
       ${campo('seo.descripcion', 'Descripción', f.seo.descripcion, { area: 1, ph: auto.descripcion || '', hint: 'Vacío = el nombre del evento y las ciudades.' })}</div></details>
@@ -174,6 +208,12 @@ export function vDatos() {
 /* ---------- escribir y acciones ---------- */
 /** Lo que se escribe en los campos (sin volver a pintar, para no perder el foco). */
 export function escribir(t) {
+  if (t.dataset.et && D?.f?.propias) {
+    const r = etapas.escribir(D.f.etapas, t, D.info.prefijo_eventos);
+    delete D.campos[`et.${t.dataset.et}`]; D.ok = null;
+    if (r === 'render') ctx.render();
+    return !!r;
+  }
   const clave = t.dataset.d; if (!clave || !D?.f) return false;
   const f = D.f, valor = t.type === 'checkbox' ? t.checked : t.value;
   const [a, b, c] = clave.split('.');
@@ -216,6 +256,15 @@ export const acciones = {
   'datos-acceso': (el, c) => { D.f.tipo = el.dataset.v; if (D.f.tipo === 'pagado' && !D.f.planes.length) D.f.planes.push(vacioPlan()); delete D.campos.planes; c.render(); },
   'datos-agregar-plan': (el, c) => { D.f.planes.push(vacioPlan()); delete D.campos.planes; c.render(); },
   'datos-quitar-plan': (el, c) => { D.f.planes.splice(Number(el.dataset.i), 1); D.campos = {}; c.render(); },
+  'datos-etapas': (el, c) => {
+    D.f.propias = el.dataset.v === 'propias';
+    if (D.f.propias && !D.f.etapas.length) D.f.etapas = clon(deLaMarca());
+    c.render();
+  },
+  'datos-et-agregar': (el, c) => { D.f.etapas.push(etapas.nueva(D.f.etapas, D.info.etapas.disparadores)); delete D.campos.etapas; c.render(); document.getElementById(`et-${D.f.etapas.length - 1}-nombre`)?.focus(); },
+  'datos-et-quitar': (el, c) => { D.f.etapas.splice(Number(el.dataset.i), 1); D.campos = {}; c.render(); },
+  'datos-et-subir': (el, c) => { etapas.mover(D.f.etapas, Number(el.dataset.i), -1); D.campos = {}; c.render(); },
+  'datos-et-bajar': (el, c) => { etapas.mover(D.f.etapas, Number(el.dataset.i), 1); D.campos = {}; c.render(); },
   'datos-guardar': () => guardar(),
   'datos-volver': (el, c) => c.abrirResultado(D.id),
 };

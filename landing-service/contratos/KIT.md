@@ -174,6 +174,9 @@ literales: todo sale de estas variables.
   Publicada en el CRM (base `/l/<código>/v<n>/` y `crm_campana`), cada etapa también va con `sendBeacon` a
   `POST /l/<código>/etapas` (id de visita al azar de la pestaña, la etapa y las UTM; nada de la persona): es el
   «Recorrido en la landing» de la consola. En vista previa no va.
+  Se editan en el panel: Marca → «Etapas del recorrido» (las de todos los eventos) y Datos del evento → «Etapas del
+  recorrido» (las de la marca o propias). El panel lee las secciones de la landing armada (`salida/<evento>/`) y
+  avisa de las etapas que no se contarían (`faltaParaDisparar`, lo mismo que el control `embudo` de la revisión).
 - **Antes del primer paint**, `Base` pone `data-rn-estado="activo"|"pasado"` en `<html>`. Los
   elementos con `data-rn-si="activo"` o `data-rn-si="pasado"` se muestran según ese estado.
 
