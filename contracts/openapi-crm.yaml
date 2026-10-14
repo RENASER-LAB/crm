@@ -1168,6 +1168,9 @@ paths:
   # operador_id ni responsable: los pone el CRM. El CRM no guarda copia de nada (principio V). Los cuerpos marcados
   # «del bot» son los de contracts/openapi-conversation.yaml, tal cual. Si el bot rechaza la credencial del CRM,
   # 502 bandeja_credencial; si no responde o tarda, 503 bandeja_no_disponible; nunca 401 (no cierra la sesión).
+  # Los errores de dominio pasan con el code del bot; sus 403 de la conversación salen como 409
+  # (operador_no_responsable, responsable_ajeno) o 422 (sin_autorizacion). Una ruta fuera de la lista: 404
+  # ruta_no_disponible, sin llamar al bot.
   /api/bandeja/estado:
     get:
       summary: Estado del canal del bot para el lateral (cuenta, bot pausado, disponible)
@@ -1262,15 +1265,20 @@ paths:
         - { name: abiertos, in: query, required: false, schema: { type: boolean, default: true } }
         - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 2048 } }
       responses:
-        '200': { description: 'PaginaSeguimientos del bot, tal cual', content: { application/json: { schema: { type: object } } } }
+        '200':
+          description: >-
+            PaginaSeguimientos del bot; cada ítem trae además responsable_tipo (CONSOLA, OTRA_PERSONA o null). Con
+            contacto, la página trae conversation_id: la conversación de ese teléfono (null si el bot no la tiene; entonces
+            items viene vacío). La búsqueda descarta coincidencias parciales del número.
+          content: { application/json: { schema: { type: object } } }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
         '503': { $ref: '#/components/responses/BandejaNoDisponible' }
     post:
       summary: Programar un seguimiento (responsable null o la consola; lo fija el CRM)
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, description: 'SeguimientoNuevo del bot sin account_id ni responsable' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: 'SeguimientoNuevo del bot (source_operation_id, conversation_id, vencimiento, evidencia). responsable: ausente o null = sin responsable; "CONSOLA" = a cargo de la consola; otro valor → 422 responsable_no_permitido. El CRM ignora cualquier otro campo.' } } } }
       responses:
-        '202': { description: 'Seguimiento del bot, creado', content: { application/json: { schema: { type: object } } } }
+        '202': { description: 'Seguimiento del bot, creado, con responsable_tipo', content: { application/json: { schema: { type: object } } } }
         '409': { $ref: '#/components/responses/BandejaConflicto' }
         '422': { $ref: '#/components/responses/BandejaRechazo' }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
@@ -1280,9 +1288,9 @@ paths:
     patch:
       summary: Asignar a la consola, liberar, resolver, cancelar o reprogramar
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, description: 'SeguimientoCambio del bot (responsable solo null o la consola; lo fija el CRM)' } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: 'SeguimientoCambio del bot (expected_revision, estado, vencimiento). ASIGNADA = a la consola (el CRM pone su responsable); PENDIENTE = sin responsable; RESUELTA y CANCELADA repiten el responsable que ya tenía (o "CONSOLA"), porque el bot exige que no cambie.' } } } }
       responses:
-        '200': { description: 'Seguimiento del bot, actualizado', content: { application/json: { schema: { type: object } } } }
+        '200': { description: 'Seguimiento del bot, actualizado, con responsable_tipo', content: { application/json: { schema: { type: object } } } }
         '409': { $ref: '#/components/responses/BandejaConflicto' }
         '422': { $ref: '#/components/responses/BandejaRechazo' }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
@@ -3125,8 +3133,8 @@ components:
       description: 'bandeja_credencial: el bot rechazó la credencial del CRM (vencida o sin scope). Nunca 401, para no cerrar la sesión del panel.'
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBandeja' } } }
     BandejaConflicto:
-      description: 'revision_obsoleta, responsable_ajeno, idempotencia_conflicto (códigos del bot)'
+      description: 'revision_obsoleta, responsable_ajeno, operador_no_responsable, idempotencia_conflicto y rechazos de la política del bot (ventana_cerrada, plantilla_no_aprobada, finalidad_plantilla_invalida…)'
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBandeja' } } }
     BandejaRechazo:
-      description: 'Rechazo de política del bot (ventana_cerrada, plantilla_no_aprobada, sin_autorizacion…)'
+      description: 'Petición que el bot no acepta (sin_autorizacion, vigencia_invalida, clave_invalida, peticion_invalida, responsable_no_permitido…) o tope (429)'
       content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBandeja' } } }
