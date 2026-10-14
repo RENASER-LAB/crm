@@ -1,0 +1,319 @@
+import type { TonoEtiqueta } from '../../shared/ui/etiqueta';
+import type {
+  ConversacionBandejaApi,
+  EstadoAtencion,
+  EstadoConversacion,
+  FalloBandeja,
+  MensajeBandeja,
+} from '../../core/conversaciones/bandeja-api';
+
+/**
+ * Cómo se ve y se dice lo que manda el bot en la pestaña «Bandeja» de Conversaciones.
+ *
+ * Portado de la bandeja aparte (`conversation-ui/src/app/presentation.ts`) y pasado a palabras de
+ * la consola, para alguien que no sabe qué es un «estado de ejecución». Funciones puras: la vista
+ * solo las pinta. El texto de los mensajes se devuelve tal cual y Angular lo pinta como texto:
+ * nunca se interpreta como HTML.
+ */
+
+/** El máximo de WhatsApp para un mensaje de texto; el bot aplica el mismo. */
+export const MAX_TEXTO_BANDEJA = 4096;
+
+// ------------------------------------------------------------------ estado de la conversación
+
+export interface EstadoLegible {
+  texto: string;
+  tono: TonoEtiqueta;
+}
+
+const ESTADOS: Record<EstadoConversacion, EstadoLegible> = {
+  AUTOMATICA: { texto: 'La atiende el bot', tono: 'neutro' },
+  PENDIENTE_HUMANO: { texto: 'Espera a una persona', tono: 'aviso' },
+  TOMADA: { texto: 'Tomada', tono: 'info' },
+  CERRADA: { texto: 'Resuelta', tono: 'ok' },
+};
+
+export function estadoConversacion(state: EstadoConversacion): EstadoLegible {
+  return ESTADOS[state] ?? { texto: state, tono: 'neutro' };
+}
+
+/** Quién la tiene. Hoy la consola no distingue personas: todo el equipo es «Consola del equipo». */
+export function etiquetaResponsable(responsable: ConversacionBandejaApi['responsable']): string | null {
+  switch (responsable) {
+    case 'CONSOLA':
+      return 'Consola del equipo';
+    case 'OTRA_PERSONA':
+      return 'Otra persona';
+    default:
+      return null;
+  }
+}
+
+/** El teléfono como se lee: el bot lo da en dígitos (`51999888777` → `+51 999 888 777`). */
+export function telefonoLegible(interlocutor: string): string {
+  const d = interlocutor.replace(/\D/g, '');
+  if (d.length === 11 && d.startsWith('51')) return `+51 ${d.slice(2, 5)} ${d.slice(5, 8)} ${d.slice(8)}`;
+  return d ? `+${d}` : interlocutor;
+}
+
+// ------------------------------------------------------------------ mensajes
+
+type Datos = Record<string, unknown>;
+const objeto = (v: unknown): Datos | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Datos) : null);
+const texto = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
+
+/** `recordatorio_evento` → `Recordatorio evento`. */
+function nombreLegible(nombre: unknown): string {
+  const t = typeof nombre === 'string' ? nombre.replace(/[_-]+/g, ' ').trim() : '';
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : 'sin nombre';
+}
+
+/**
+ * Lo que dice un mensaje. Lo que manda la persona llega como lo da WhatsApp (`text.body`,
+ * `interactive.button_reply`…); lo que manda el bot o la consola, con el formato de envío del bot
+ * (`body`, `template`…). Lo que no es texto se describe en una frase.
+ */
+export function cuerpoMensaje(m: Pick<MensajeBandeja, 'content'>): string {
+  const c = objeto(m.content) ?? {};
+  const tipo = c['type'];
+
+  const directo = texto(c['body']) ?? texto(objeto(c['text'])?.['body']) ?? texto(c['text']) ?? texto(c['texto']);
+  if (directo) return directo;
+
+  const interactivo = objeto(c['interactive']);
+  if (interactivo) {
+    const eleccion = objeto(interactivo['button_reply']) ?? objeto(interactivo['list_reply']);
+    const titulo = texto(eleccion?.['title']);
+    if (titulo) return `Eligió: ${titulo}`;
+    if (interactivo['type'] === 'nfm_reply') return 'Llenó un formulario';
+    return 'Respondió con un botón';
+  }
+  const boton = objeto(c['button']);
+  if (texto(boton?.['text'])) return `Eligió: ${boton!['text']}`;
+
+  if (tipo === 'template') return `Plantilla: ${nombreLegible(c['name'])}`;
+
+  const ubicacion = objeto(c['location']) ?? (tipo === 'location' ? c : null);
+  if (ubicacion) {
+    const partes = [texto(ubicacion['name']), texto(ubicacion['address'])].filter(Boolean);
+    return partes.length ? `Ubicación: ${partes.join(' · ')}` : 'Ubicación';
+  }
+
+  const leyenda = texto(c['caption']) ?? texto(objeto(c['image'])?.['caption']);
+  if (tipo === 'image' || objeto(c['image'])) return leyenda ? `Imagen: ${leyenda}` : 'Imagen';
+  if (tipo === 'audio' || objeto(c['audio'])) return 'Audio';
+  if (tipo === 'video' || objeto(c['video'])) return leyenda ? `Video: ${leyenda}` : 'Video';
+  if (tipo === 'document' || objeto(c['document'])) return 'Documento';
+  if (tipo === 'sticker' || objeto(c['sticker'])) return 'Sticker';
+  const reaccion = objeto(c['reaction']);
+  if (reaccion) return texto(reaccion['emoji']) ? `Reaccionó con ${reaccion['emoji']}` : 'Quitó su reacción';
+  if (tipo === 'interactive') return 'Mensaje con botones';
+  return 'Mensaje sin texto';
+}
+
+/** Los botones u opciones que llevaba un mensaje del bot, para verlos debajo del texto. */
+export function opcionesMensaje(m: Pick<MensajeBandeja, 'content'>): string[] {
+  const c = objeto(m.content) ?? {};
+  const lista = [...(Array.isArray(c['buttons']) ? c['buttons'] : []), ...(Array.isArray(c['rows']) ? c['rows'] : [])];
+  return lista.map((b) => texto(objeto(b)?.['title'])).filter((t): t is string => t !== null);
+}
+
+/** Quién escribió: la persona, el bot o el equipo. */
+export function autorMensaje(m: Pick<MensajeBandeja, 'direction' | 'source'>): string {
+  if (m.direction === 'ENTRANTE') return 'La persona';
+  switch (m.source) {
+    case 'MANUAL':
+      return 'Consola del equipo';
+    case 'CAMPANA':
+      return 'Campaña';
+    case 'POSTULACION':
+      return 'Aviso de postulación';
+    default:
+      return 'El bot';
+  }
+}
+
+// ------------------------------------------------------------------ estado de entrega
+
+export type ClaveEntrega = 'enviando' | 'aceptado' | 'entregado' | 'leido' | 'no-salio' | 'sin-confirmar';
+
+export interface EstadoEntrega {
+  clave: ClaveEntrega;
+  texto: string;
+  /** Va SIEMPRE junto al texto: nunca solo el color ni solo las palomitas. */
+  simbolo: string;
+  tono: TonoEtiqueta;
+  /** Para `title`: qué quiere decir, en una frase. */
+  ayuda: string;
+  /** El envío no llegó o no se sabe: se marca distinto en el hilo. */
+  problema: boolean;
+}
+
+const ENTREGA: Record<ClaveEntrega, EstadoEntrega> = {
+  enviando: {
+    clave: 'enviando', texto: 'Enviando', simbolo: '…', tono: 'neutro', problema: false,
+    ayuda: 'El bot lo está mandando a WhatsApp.',
+  },
+  aceptado: {
+    clave: 'aceptado', texto: 'Aceptado', simbolo: '✓', tono: 'neutro', problema: false,
+    ayuda: 'WhatsApp lo recibió. Todavía no confirma que llegó a su teléfono.',
+  },
+  entregado: {
+    clave: 'entregado', texto: 'Entregado', simbolo: '✓✓', tono: 'ok', problema: false,
+    ayuda: 'Llegó a su teléfono.',
+  },
+  leido: {
+    clave: 'leido', texto: 'Leído', simbolo: '✓✓', tono: 'info', problema: false,
+    ayuda: 'Lo abrió y lo leyó.',
+  },
+  'no-salio': {
+    clave: 'no-salio', texto: 'No salió', simbolo: '!', tono: 'mal', problema: true,
+    ayuda: 'WhatsApp no lo entregó. Puedes volver a escribirle.',
+  },
+  'sin-confirmar': {
+    clave: 'sin-confirmar', texto: 'Sin confirmar', simbolo: '?', tono: 'aviso', problema: true,
+    ayuda: 'No sabemos si salió. No se reenvía solo: revisa antes de volver a escribir.',
+  },
+};
+
+/**
+ * El estado de un mensaje que salió. «Aceptado» no es «Entregado»: lo primero solo dice que
+ * WhatsApp lo recibió para mandarlo. Manda lo que dijo WhatsApp (`delivery`) sobre lo que hizo el
+ * bot (`execution`), porque es más reciente. Los mensajes de la persona no tienen estado.
+ */
+export function estadoEntrega(m: Pick<MensajeBandeja, 'direction' | 'execution' | 'delivery'>): EstadoEntrega | null {
+  if (m.direction !== 'SALIENTE') return null;
+  switch (m.delivery) {
+    case 'read':
+      return ENTREGA.leido;
+    case 'delivered':
+      return ENTREGA.entregado;
+    case 'failed':
+      return ENTREGA['no-salio'];
+    case 'sent':
+      return ENTREGA.aceptado;
+  }
+  switch (m.execution) {
+    case 'PENDIENTE':
+    case 'DESPACHANDO':
+      return ENTREGA.enviando;
+    case 'ACEPTADO':
+      return ENTREGA.aceptado;
+    case 'RECHAZADO':
+      return ENTREGA['no-salio'];
+    case 'INCIERTO':
+      return ENTREGA['sin-confirmar'];
+    default:
+      return null;
+  }
+}
+
+/** El estado de la burbuja optimista, mientras la respuesta todavía no está en el hilo. */
+export const ENTREGA_ENVIANDO = ENTREGA.enviando;
+
+// ------------------------------------------------------------------ responder
+
+/** ¿La ventana de 24 h sigue abierta? Sin fecha (nunca escribió) cuenta como cerrada. */
+export function ventanaAbierta(ventanaHasta: string | null | undefined, ahora: number): boolean {
+  if (!ventanaHasta) return false;
+  const hasta = Date.parse(ventanaHasta);
+  return Number.isFinite(hasta) && hasta > ahora;
+}
+
+/** La toma vale para responder: es nuestra, está tomada, trae la prueba y no cambió nada desde entonces. */
+export function tomaVigente(
+  conversacion: Pick<ConversacionBandejaApi, 'state' | 'revision' | 'responsable'>,
+  atencion: EstadoAtencion | null,
+): boolean {
+  return (
+    !!atencion &&
+    conversacion.state === 'TOMADA' &&
+    conversacion.responsable !== 'OTRA_PERSONA' &&
+    atencion.state === 'TOMADA' &&
+    atencion.revision === conversacion.revision &&
+    !!atencion.subject_ref &&
+    !!atencion.authorization_ref
+  );
+}
+
+/** Caracteres como los cuenta WhatsApp (un emoji es uno), sin los espacios de los bordes. */
+export function largoTexto(borrador: string): number {
+  return Array.from(borrador.trim()).length;
+}
+
+/** Se puede mandar texto libre: toma vigente, ventana abierta y un texto de 1 a 4096 caracteres. */
+export function puedeEnviar(
+  conversacion: Pick<ConversacionBandejaApi, 'state' | 'revision' | 'responsable' | 'window_until'>,
+  atencion: EstadoAtencion | null,
+  borrador: string,
+  ahora: number,
+): boolean {
+  const largo = largoTexto(borrador);
+  return (
+    tomaVigente(conversacion, atencion) &&
+    ventanaAbierta(atencion?.window_until ?? conversacion.window_until, ahora) &&
+    largo > 0 &&
+    largo <= MAX_TEXTO_BANDEJA
+  );
+}
+
+/**
+ * Por qué no se puede escribir ahora, dicho para quien atiende; `null` si se puede. Es la frase
+ * que va encima del cuadro de respuesta.
+ */
+export function motivoSinRespuesta(
+  conversacion: Pick<ConversacionBandejaApi, 'state' | 'revision' | 'responsable' | 'window_until'>,
+  atencion: EstadoAtencion | null,
+  ahora: number,
+): string | null {
+  if (conversacion.responsable === 'OTRA_PERSONA') {
+    return 'La tiene otra persona del equipo. Para no escribirle dos veces, aquí no se puede responder.';
+  }
+  switch (conversacion.state) {
+    case 'AUTOMATICA':
+      return 'La está atendiendo el bot. Pulsa «Tomar» si quieres responder tú.';
+    case 'PENDIENTE_HUMANO':
+      return 'Espera a una persona. Pulsa «Tomar» para responderle.';
+    case 'CERRADA':
+      return 'Está resuelta. Si vuelve a escribir, aparecerá otra vez en la bandeja.';
+  }
+  if (!tomaVigente(conversacion, atencion)) return 'Preparando la conversación para responder…';
+  if (!ventanaAbierta(atencion?.window_until ?? conversacion.window_until, ahora)) {
+    return 'Pasaron más de 24 horas desde su último mensaje: WhatsApp solo deja escribirle con una plantilla aprobada.';
+  }
+  return null;
+}
+
+// ------------------------------------------------------------------ errores
+
+const POR_CODIGO: Record<string, string> = {
+  revision_obsoleta:
+    'La conversación cambió mientras tanto (llegó un mensaje o alguien hizo algo). Ya la actualizamos: revisa y vuelve a intentarlo.',
+  responsable_ajeno: 'La tiene otra persona del equipo. No se envió nada.',
+  operador_no_responsable: 'Primero toma la conversación para poder responder.',
+  responsable_requerido: 'Primero toma la conversación.',
+  despacho_pendiente: 'Hay un mensaje saliendo ahora mismo. Espera unos segundos y vuelve a intentarlo.',
+  idempotencia_conflicto: 'Esa acción ya se había hecho con otros datos. Actualiza la conversación y vuelve a intentarlo.',
+  ventana_cerrada:
+    'Pasaron más de 24 horas desde su último mensaje: WhatsApp solo deja escribirle con una plantilla aprobada.',
+  plantilla_no_aprobada: 'Esa plantilla ya no está aprobada por WhatsApp. Elige otra.',
+  finalidad_plantilla_invalida: 'Esa plantilla es de campañas, no sirve para responder. Elige una de atención.',
+  variables_plantilla_invalidas: 'Faltan datos de la plantilla. Llena todos los campos.',
+  sin_autorizacion: 'El permiso para responder venció. Ya actualizamos la conversación: vuelve a pulsar «Enviar».',
+  autorizacion_caducada: 'El permiso para responder venció. Ya actualizamos la conversación: vuelve a pulsar «Enviar».',
+  autorizacion_obsoleta: 'El permiso para responder cambió. Ya actualizamos la conversación: vuelve a pulsar «Enviar».',
+  sujeto_no_acreditado: 'La persona escribió algo nuevo. Léelo y vuelve a pulsar «Enviar».',
+  solicitud_caducada: 'El envío tardó demasiado y venció. Vuelve a intentarlo.',
+  vigencia_invalida: 'El envío tardó demasiado y venció. Vuelve a intentarlo.',
+  baja: 'Esta persona pidió no recibir más mensajes. No se le puede escribir.',
+  tope: 'Ya se le enviaron muchos mensajes en la última hora. Espera un rato antes de escribirle otra vez.',
+  cuenta_pausada: 'El bot está pausado para este número.',
+  otro_dueno: 'Este número no lo atiende el bot nuevo ahora mismo.',
+  conversacion_no_disponible: 'Esa conversación ya no existe.',
+  contenido_invalido: 'El mensaje no tiene un formato que WhatsApp acepte.',
+};
+
+/** El fallo en palabras de la consola: por el código del bot si se conoce, si no por cómo falló. */
+export function textoDeFallo(fallo: Pick<FalloBandeja, 'codigo' | 'message'>): string {
+  return (fallo.codigo && POR_CODIGO[fallo.codigo]) || fallo.message;
+}

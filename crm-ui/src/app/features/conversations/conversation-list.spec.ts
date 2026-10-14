@@ -1,164 +1,186 @@
-import { TestBed } from '@angular/core/testing';
+import { HttpRequest, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConversationList, etiquetaAtencion, urlLista } from './conversation-list';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
+import type { ConversacionBandejaApi } from '../../core/conversaciones/bandeja-api';
+import { ConversationList } from './conversation-list';
 
-/**
- * Lo que la vista decide por su cuenta sobre un mensaje.
- *
- * La traducción de estados ya NO vive aquí: se hace en el backend, en un único sitio. Antes
- * había un mapa local que hablaba de `ENCOLADO`, `ENTREGADO` y `LEIDO`, palabras que el backend
- * nunca escribió —los estados reales son los del webhook de Meta— así que ninguna coincidía y
- * todas caían al `toLowerCase()` de respaldo. Estas pruebas cubren lo que queda: distinguir un
- * envío que no salió y leer los parámetros guardados.
- */
-describe('ConversationList · lo que decide la vista', () => {
-  class Vista extends ConversationList {
-    public esFallido(m: unknown): boolean {
-      return this.fallido(m as never);
-    }
+const ID = (n: number) => `0192a000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
-    public verParametros(params: string): string {
-      return this.parametros(params);
+/** Lo que devuelve el chat viejo para el detalle de una conversación. */
+const DETALLE_VIEJO = {
+  id: 'c1', telefono: '+51******333', telefonoEnmascarado: '+51******333', nombre: 'Rosa del chat viejo',
+  evento: null, estadoAsistente: null, ventanaAbierta: false, ventanaExpiraEn: null, mensajes: [],
+};
+
+describe('Conversaciones · una sola pantalla con «Bandeja» e «Historial» (spec 011)', () => {
+  let f: ComponentFixture<ConversationList>;
+  let http: HttpTestingController;
+  let pedidasViejas: string[];
+  const total = signal(0);
+  const items = signal<ConversacionBandejaApi[]>([]);
+  const sinConexion = signal(false);
+
+  const el = () => f.nativeElement as HTMLElement;
+  const paso = async () => {
+    TestBed.tick();
+    await new Promise((r) => setTimeout(r, 0));
+    f.detectChanges();
+  };
+  async function pedido(pred: (r: HttpRequest<unknown>) => boolean): Promise<TestRequest> {
+    for (let i = 0; i < 30; i++) {
+      const r = http.match(pred);
+      if (r.length === 1) return r[0];
+      if (r.length > 1) throw new Error(`${r.length} pedidos iguales`);
+      await new Promise((res) => setTimeout(res, 0));
     }
+    throw new Error('No salió el pedido esperado');
+  }
+  const listaBandeja = (r: HttpRequest<unknown>) => r.url === '/api/bandeja/conversaciones';
+  const pestanas = () => [...el().querySelectorAll<HTMLElement>('[role="tab"]')];
+
+  function configurar(query: Record<string, string>, legado: 'conoce' | 'no-conoce' = 'no-conoce'): void {
+    pedidasViejas = [];
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      pedidasViejas.push(url);
+      if (url === '/api/conversaciones/c1') {
+        return Promise.resolve(new Response(JSON.stringify(DETALLE_VIEJO), { status: legado === 'conoce' ? 200 : 404 }));
+      }
+      if (url.startsWith('/api/conversaciones/')) return Promise.resolve(new Response('{}', { status: 404 }));
+      const cuerpo = url.startsWith('/api/admin/') ? [] : { items: [], total: 0, conteos: {} };
+      return Promise.resolve(new Response(JSON.stringify(cuerpo), { status: 200 }));
+    }));
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap(query) } } },
+        { provide: AtencionPendiente, useValue: { total, items, sinConexion, consultar: vi.fn() } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
   }
 
-  const vista = () => Object.create(Vista.prototype) as Vista;
-
-  const mensaje = (direccion: string, estado: string | null) => ({ direccion, estado });
-
-  describe('un envío que no salió se marca como tal', () => {
-    it.each(['FAILED', 'RECHAZADO', 'SUPRIMIDO'])('%s es fallido', (estado) => {
-      expect(vista().esFallido(mensaje('SALIENTE', estado))).toBe(true);
-    });
-
-    it.each(['ACEPTADO', 'SENT', 'DELIVERED', 'READ', 'DIFERIDO', null])(
-      '%s no lo es',
-      (estado) => {
-        expect(vista().esFallido(mensaje('SALIENTE', estado))).toBe(false);
-      },
-    );
-
-    it('un entrante nunca es un envío fallido, diga lo que diga su estado', () => {
-      expect(vista().esFallido(mensaje('ENTRANTE', 'FAILED'))).toBe(false);
-    });
-  });
-
-  describe('parámetros de la plantilla', () => {
-    it('une los valores con los que se mandó', () => {
-      expect(vista().verParametros('["Ana Quispe","Dirige tu Vida"]')).toBe(
-        'Ana Quispe · Dirige tu Vida',
-      );
-    });
-
-    it('si no es JSON se enseña crudo, sin romper la conversación', () => {
-      expect(vista().verParametros('no es json')).toBe('no es json');
-    });
-
-    it('un JSON que no es una lista tampoco se inventa un formato', () => {
-      expect(vista().verParametros('{"a":1}')).toBe('{"a":1}');
-    });
-  });
-});
-
-describe('Conversaciones · las que necesitan a una persona', () => {
-  it('el filtro va a la API junto a la búsqueda', () => {
-    expect(urlLista('', false)).toBe('/api/conversaciones');
-    expect(urlLista('', true)).toBe('/api/conversaciones?pendientes=true');
-    expect(urlLista(' ana ', true)).toBe('/api/conversaciones?q=ana&pendientes=true');
-  });
-
-  it('cada caso tiene su etiqueta, y sin caso no hay etiqueta', () => {
-    expect(etiquetaAtencion('RESPONDER')).toBe('Responder');
-    expect(etiquetaAtencion('PASADO_AL_EQUIPO')).toBe('Pasado al equipo');
-    expect(etiquetaAtencion(null)).toBeNull();
-    expect(etiquetaAtencion(undefined)).toBeNull(); // un backend viejo no manda el campo
-  });
-});
-
-describe('Conversaciones · filtrar directamente por chat', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('la URL trae la vista y el evento, van a la API y los chips enseñan cuántas hay', async () => {
-    const pedidas: string[] = [];
-    vi.stubGlobal('fetch', vi.fn((url: string) => {
-      pedidas.push(url);
-      const cuerpo = url === '/api/admin/eventos'
-        ? [{ id: 'e1', nombre: 'Dirige tu Vida' }]
-        : url === '/api/admin/contactos/etiquetas'
-          ? [{ etiqueta: 'vip', personas: 2 }]
-          : {
-              items: [{
-                id: 'c1', telefono: '+51******333', nombre: 'Rosa', asistenteId: null, evento: null,
-                ultimoMensaje: 'hola', ultimoMensajeDireccion: 'ENTRANTE', ultimaActividad: '2026-09-24T15:00:00Z',
-                sinLeer: 1, ventanaAbierta: true, atencion: 'RESPONDER', ultimoRespondio: 'PERSONA',
-                temperatura: 'CALIENTE', etiquetas: ['vip'], contactoId: 'k1',
-              }],
-              total: 1,
-              conteos: { todas: 7, 'atencion.CUALQUIERA': 3, 'atencion.RESPONDER': 2, 'atencion.PASADO_AL_EQUIPO': 1, sinLeer: 2 },
-            };
-      return Promise.resolve(new Response(JSON.stringify(cuerpo), { status: 200 }));
-    }));
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter([]),
-        {
-          provide: ActivatedRoute,
-          useValue: { snapshot: { queryParamMap: convertToParamMap({ vista: 'pendientes', evento: 'e1' }) } },
-        },
-      ],
-    });
-
-    const f = TestBed.createComponent(ConversationList);
-    await f.whenStable();
-    await new Promise((r) => setTimeout(r, 0));
+  async function montar(): Promise<void> {
+    f = TestBed.createComponent(ConversationList);
     f.detectChanges();
-    const el = f.nativeElement as HTMLElement;
+    await paso();
+  }
 
-    expect(pedidas).toContain('/api/conversaciones?atencion=CUALQUIERA&eventoId=e1');
-    const vistas = [...el.querySelectorAll('.vistas .chip')].map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
-    expect(vistas).toEqual(['Todas 7', 'Por atender 3', 'Responder 2', 'Pasado al equipo 1', 'Sin leer 2']);
-    expect(el.querySelector('.vistas .chip.activo')?.textContent).toContain('Por atender');
-    // El evento puesto se ve como chip que se puede quitar, con su nombre.
-    expect(el.querySelector('.chip.puesto')?.textContent).toContain('Dirige tu Vida');
-    expect(el.textContent).toContain('#vip'.slice(1));
-
-    // Tocar «Sin leer» cambia la vista y vuelve a pedir la lista con el evento puesto.
-    [...el.querySelectorAll<HTMLButtonElement>('.vistas .chip')].find((c) => c.textContent?.includes('Sin leer'))?.click();
-    f.detectChanges();
-    await f.whenStable();
-    expect(pedidas).toContain('/api/conversaciones?sinLeer=true&eventoId=e1');
-    f.destroy();
+  beforeEach(() => {
+    total.set(0);
+    items.set([]);
+    sinConexion.set(false);
   });
-});
 
-describe('Conversaciones · abrir una desde otra pantalla', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    f?.destroy();
+    http.verify();
+    vi.unstubAllGlobals();
+  });
 
-  it('?id= abre ese hilo al entrar (así llega desde Interesados)', async () => {
-    const pedidas: string[] = [];
-    vi.stubGlobal('fetch', vi.fn((url: string) => {
-      pedidas.push(url);
-      const cuerpo = url === '/api/conversaciones/c1'
-        ? { id: 'c1', telefono: '+51******333', telefonoEnmascarado: '+51******333', nombre: 'Rosa',
-            evento: null, estadoAsistente: null, ventanaAbierta: true, ventanaExpiraEn: null, mensajes: [] }
-        : { items: [], total: 0 };
-      return Promise.resolve(new Response(JSON.stringify(cuerpo), { status: 200 }));
-    }));
-    TestBed.configureTestingModule({
-      providers: [
-        provideRouter([]),
-        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({ id: 'c1' }) } } },
-      ],
-    });
+  it('abre en «Bandeja», con el contador de las que esperan, y no enlaza a la bandeja aparte', async () => {
+    total.set(3);
+    configurar({});
+    await montar();
+    (await pedido(listaBandeja)).flush({ items: [], next_cursor: null });
+    await paso();
 
-    const f = TestBed.createComponent(ConversationList);
+    expect(el().querySelector('h1')?.textContent).toBe('Conversaciones');
+    expect(pestanas().map((p) => p.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Bandeja 3', 'Historial']);
+    expect(pestanas()[0].getAttribute('aria-selected')).toBe('true');
+    expect(el().querySelector('app-bandeja-conversaciones')).not.toBeNull();
+    expect(el().querySelector('app-historial-conversaciones')).toBeNull();
+    expect(el().textContent).not.toContain('Abrir bandeja de atención');
+    expect(el().querySelector('a[target="_blank"]')).toBeNull();
+    // Sin segundo inicio de sesión: ni usuario ni contraseña en ningún sitio.
+    expect(el().querySelector('input[type="password"]')).toBeNull();
+  });
+
+  it('la franja avisa cuántas esperan, las demoradas y si no hay conexión con el bot', async () => {
+    total.set(2);
+    items.set([
+      { conversation_id: ID(1), interlocutor: '51999', state: 'PENDIENTE_HUMANO', revision: 1, pending: true, last_activity: new Date(Date.now() - 40 * 60_000).toISOString() },
+    ]);
+    sinConexion.set(true);
+    configurar({});
+    await montar();
+    (await pedido(listaBandeja)).flush({ items: [], next_cursor: null });
+    await paso();
+
+    const franja = el().querySelector('.franja')!;
+    expect(franja.textContent).toContain('2 conversaciones esperan a una persona · 1 con más de 15 min');
+    expect(franja.textContent).toContain('Sin conexión con el bot');
+    expect(franja.classList).toContain('urgente');
+  });
+
+  it('los filtros del chat viejo abren «Historial», de solo lectura y con sus filtros de siempre', async () => {
+    configurar({ vista: 'pendientes', evento: 'e1' });
+    await montar();
     await f.whenStable();
-    await new Promise((r) => setTimeout(r, 0));
-    f.detectChanges();
+    await paso();
 
-    expect(pedidas).toContain('/api/conversaciones/c1');
-    expect((f.nativeElement as HTMLElement).textContent).toContain('Rosa');
-    f.destroy();
+    expect(pestanas()[1].getAttribute('aria-selected')).toBe('true');
+    expect(el().querySelector('app-historial-conversaciones')).not.toBeNull();
+    expect(pedidasViejas).toContain('/api/conversaciones?atencion=CUALQUIERA&eventoId=e1');
+    expect(el().querySelector('.solo-lectura')).not.toBeNull();
+    http.expectNone(listaBandeja);
+  });
+
+  it('un ?id= que conoce el chat viejo (Interesados, la ficha) se abre en «Historial»', async () => {
+    configurar({ id: 'c1' }, 'conoce');
+    f = TestBed.createComponent(ConversationList);
+    f.detectChanges();
+    expect(el().textContent).toContain('Abriendo la conversación…');
+    await paso();
+    await f.whenStable();
+    await paso();
+    await f.whenStable();
+    await paso();
+
+    expect(pestanas()[1].getAttribute('aria-selected')).toBe('true');
+    expect(el().textContent).toContain('Rosa del chat viejo');
+    http.expectNone(listaBandeja);
+  });
+
+  it('un ?id= que el chat viejo no conoce se busca en la «Bandeja»', async () => {
+    configurar({ id: ID(9) });
+    await montar();
+    await paso();
+    (await pedido((r) => listaBandeja(r) && r.params.get('limit') === '30')).flush({ items: [], next_cursor: null });
+    (await pedido((r) => listaBandeja(r) && r.params.get('pending') === 'true' && r.params.get('limit') === '100')).flush({
+      items: [{ conversation_id: ID(9), interlocutor: '51999888777', state: 'PENDIENTE_HUMANO', revision: 2, pending: true }],
+    });
+    (await pedido((r) => r.url === `/api/bandeja/conversaciones/${ID(9)}/mensajes`)).flush({ items: [], next_cursor: null });
+    await paso();
+
+    expect(pedidasViejas).toContain(`/api/conversaciones/${ID(9)}`);
+    expect(pestanas()[0].getAttribute('aria-selected')).toBe('true');
+    expect(el().querySelector('.cv-hilo-titulo')?.textContent).toContain('+51 999 888 777');
+  });
+
+  it('cambiar de pestaña no vuelve a aplicar la URL de entrada', async () => {
+    configurar({ vista: 'tomadas' });
+    await montar();
+    const primera = await pedido(listaBandeja);
+    expect(primera.request.params.get('state')).toBe('TOMADA');
+    primera.flush({ items: [], next_cursor: null });
+    await paso();
+
+    pestanas()[1].click();
+    await paso();
+    expect(el().querySelector('app-historial-conversaciones')).not.toBeNull();
+    expect(el().querySelector('app-bandeja-conversaciones')).toBeNull();
+
+    pestanas()[0].click();
+    await paso();
+    const otraVez = await pedido(listaBandeja);
+    expect(otraVez.request.params.get('pending')).toBe('true');
+    expect(otraVez.request.params.has('state')).toBe(false);
+    otraVez.flush({ items: [], next_cursor: null });
   });
 });

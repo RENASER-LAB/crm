@@ -1,12 +1,14 @@
-import { Component, computed, effect, inject, resource, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, resource, signal } from '@angular/core';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { SwUpdate, type VersionReadyEvent } from '@angular/service-worker';
 import { ActivatedRouteSnapshot, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
-import { filter, firstValueFrom, map } from 'rxjs';
+import { filter, map } from 'rxjs';
 import { Sesion } from './core/auth/sesion';
 import { AtencionPendiente } from './core/conversaciones/atencion-pendiente';
+import { BandejaApi } from './core/conversaciones/bandeja-api';
+import { calcularAvisos, demorada, duracionEspera, minutosEsperando } from './features/conversations/avisos';
+import { telefonoLegible } from './features/conversations/presentacion';
 import { EventosStore } from './core/eventos/eventos-store';
 import { SettingsStore } from './core/settings/settings-store';
 import { AparienciaStore } from './core/apariencia/apariencia';
@@ -20,17 +22,18 @@ import { Avatar } from './shared/ui/avatar';
 import { Contador } from './shared/ui/contador';
 import { Proximamente } from './shared/ui/proximamente';
 
-/** Lo que la campana enseña de cada conversación que espera a una persona. */
+/** Lo que la campana enseña de cada conversación que espera a una persona (bot nuevo, spec 011). */
 export interface Aviso {
   id: string;
-  nombre: string | null;
+  nombre: string;
+  /** Para abrirla directo en «Bandeja»: el bot la busca por su teléfono. */
   telefono: string;
-  atencion: 'RESPONDER' | 'PASADO_AL_EQUIPO' | null;
-  ultimaActividad: string | null;
+  detalle: string;
+  demorada: boolean;
 }
 
-/** Las que lista la campana: las mismas que cuenta el globo, las diez más recientes. */
-export const URL_AVISOS = '/api/conversaciones?pendientes=true&size=10';
+/** Cada cuánto se vuelve a mirar si el bot está pausado. El CRM lo guarda 30 s. */
+export const SONDEO_ESTADO_BOT_MS = 60_000;
 
 export const TEXTO_BUSCADOR = 'Buscar por nombre, teléfono, correo…';
 
@@ -76,6 +79,8 @@ export class App {
 
   constructor() {
     this.atencion.iniciar();
+    const reloj = setInterval(() => this.estadoBot.reload(), SONDEO_ESTADO_BOT_MS);
+    inject(DestroyRef).onDestroy(() => clearInterval(reloj));
 
     const actualizaciones = inject(SwUpdate, { optional: true });
     if (actualizaciones?.isEnabled) {
@@ -140,19 +145,33 @@ export class App {
   });
 
   /**
+   * El bot nuevo (spec 011): si está pausado, WhatsApp lo dice en «Canales conectados». Mismas
+   * condiciones que los canales; si el bot no contesta, no se inventa nada.
+   */
+  private readonly bandeja = inject(BandejaApi);
+  private readonly estadoBot = resource({
+    params: () => (this.sesion.activa() && !this.fullscreen() ? true : undefined),
+    loader: () => this.bandeja.estado(),
+  });
+
+  /**
    * Los cinco, en su orden. Los que no son WhatsApp son «Próximamente» siempre (FR-004), llegue
-   * o no la respuesta. WhatsApp sin respuesta queda «Sin comprobar»: no se da por conectado.
+   * o no la respuesta. WhatsApp sin respuesta queda «Sin comprobar»: no se da por conectado. Con el
+   * bot pausado, WhatsApp dice «Bot pausado»: los mensajes llegan, pero nadie automático contesta.
    */
   protected readonly canales = computed(() => {
     const r = this.estadoCanales;
     const estados = new Map<Canal, EstadoCanal>(r.hasValue() ? r.value().canales.map((c) => [c.canal, c.estado]) : []);
+    const botPausado = this.estadoBot.hasValue() && this.estadoBot.value().botPausado === true;
     return ORDEN_CANALES.map((canal) => {
       const estado = estados.get(canal) ?? (canal === 'WHATSAPP' ? null : 'PROXIMAMENTE');
+      const pausado = canal === 'WHATSAPP' && botPausado;
       return {
         canal,
         estado,
         ...CANALES[canal],
-        texto: estado ? etiquetaEstadoCanal(estado) : 'Sin comprobar',
+        bot: pausado ? 'pausado' : null,
+        texto: pausado ? 'Bot pausado' : estado ? etiquetaEstadoCanal(estado) : 'Sin comprobar',
       };
     });
   });
@@ -163,7 +182,6 @@ export class App {
 
 
   // ---- Barra superior (T013)
-  private readonly http = inject(HttpClient);
   protected readonly textoBuscador = TEXTO_BUSCADOR;
 
   /** Quien opera, como lo puso en Ajustes. Vacío si todavía no lo puso: no se inventa un nombre. */
@@ -191,28 +209,51 @@ export class App {
     campo.select();
   }
 
-  /** Lo que lista la campana. Se pide al abrirla: el número ya lo trae el sondeo de siempre. */
-  protected readonly avisos = signal<{ estado: 'cargando' | 'listo' | 'error'; items: Aviso[] }>({
-    estado: 'cargando',
-    items: [],
+  /** El reloj de la campana (demoras y horario): se pone en hora al abrirla. */
+  protected readonly ahora = signal(Date.now());
+
+  /**
+   * Lo que lista la campana: las que esperan a una persona según el bot nuevo, las más recientes.
+   * Las trae el mismo sondeo del contador (`/api/bandeja/pendientes`, cada 5 s): al abrirla se ven
+   * al instante, sin otra espera.
+   */
+  protected readonly avisos = computed<Aviso[]>(() => {
+    const ahora = this.ahora();
+    return this.atencion.items().map((c) => {
+      const minutos = minutosEsperando(c, ahora);
+      const tarde = demorada(c, ahora);
+      return {
+        id: c.conversation_id,
+        nombre: c.contacto?.nombre?.trim() || telefonoLegible(c.interlocutor),
+        telefono: c.interlocutor,
+        demorada: tarde,
+        detalle: tarde ? `Espera hace ${duracionEspera(minutos)}` : `Pidió una persona · ${haceCuanto(c.last_activity, new Date(ahora))}`,
+      };
+    });
   });
 
-  protected async cargarAvisos(): Promise<void> {
-    this.avisos.update((a) => ({ ...a, estado: 'cargando' }));
-    try {
-      const r = await firstValueFrom(this.http.get<{ items?: Aviso[] }>(URL_AVISOS));
-      this.avisos.set({ estado: 'listo', items: r?.items ?? [] });
-    } catch {
-      this.avisos.set({ estado: 'error', items: [] });
-    }
-  }
+  /** Debajo del título de la campana: demoradas, fuera de horario y si el bot no contesta. */
+  protected readonly franjaCampana = computed(() => {
+    const avisos = calcularAvisos(this.atencion.items(), this.ahora(), { total: this.atencion.total() });
+    const partes: string[] = [];
+    if (avisos.demoradas) partes.push(`${avisos.demoradas} con más de 15 min esperando`);
+    if (!avisos.enHorario) partes.push('Fuera del horario de atención (08:00–20:00, hora de Lima)');
+    if (this.atencion.sinConexion()) partes.push('Sin conexión con el bot: puede no estar al día');
+    return partes.join(' · ');
+  });
 
-  protected motivo(a: Aviso): string {
-    return a.atencion === 'PASADO_AL_EQUIPO' ? 'Pidió una persona' : 'Espera respuesta';
-  }
+  /** Cuántas esperan además de las que se listan, en una frase; nada si se ven todas. */
+  protected readonly textoMasAvisos = computed(() => {
+    const total = this.atencion.total();
+    const mas = total - this.avisos().length;
+    if (mas <= 0) return null;
+    return total > 99 ? 'Y muchas más en Conversaciones.' : `Y ${mas} más en Conversaciones.`;
+  });
 
-  protected hace(a: Aviso): string {
-    return haceCuanto(a.ultimaActividad);
+  /** Al abrir la campana se pregunta otra vez, sin esperar al siguiente turno. */
+  protected abrirCampana(): void {
+    this.ahora.set(Date.now());
+    void this.atencion.consultar();
   }
 
   protected elegirEvento(id: string): void {
