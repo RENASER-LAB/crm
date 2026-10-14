@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from conftest import entrada
@@ -384,3 +384,126 @@ def test_revalidar_operador_antes_de_despachar(almacen, cuenta, cliente, operado
             "SELECT estado,motivo FROM envio WHERE id=%s", (r.json()["envio_id"],)
         ).fetchone()
         assert envio == {"estado": "RECHAZADO", "motivo": "operador_no_autorizado"}
+
+
+# --- Spec 011 (R3): TOMAR con la ventana de 24 h cerrada -----------------------------------------
+
+
+def fuera_de_ventana(almacen, c, atencion="PENDIENTE_HUMANO"):
+    """La persona escribió hace más de 24 h; `atencion` es el estado en que quedó la conversación."""
+    with almacen.conexion() as conn:
+        return conn.execute(
+            """UPDATE conversacion SET ultima_entrada=%s,atencion=%s,revision=revision+1
+            WHERE id=%s RETURNING *""",
+            (ahora() - timedelta(hours=30), atencion, c["id"]),
+        ).fetchone()
+
+
+def plantilla_servicio(almacen, cuenta, nombre="retomar_atencion", finalidad="SERVICIO"):
+    with almacen.conexion() as conn:
+        conn.execute(
+            """INSERT INTO plantilla_autorizada(id,ambito,cuenta_id,nombre,idioma,estado,finalidad,
+            variables,fuente,valid_until) VALUES(%s,%s,%s,%s,'es','APROBADA',%s,%s,'fixture',%s)""",
+            (
+                nuevo_id(),
+                cuenta["ambito"],
+                cuenta["id"],
+                nombre,
+                finalidad,
+                ["1"],
+                ahora() + timedelta(days=30),
+            ),
+        )
+    return {"type": "template", "name": nombre, "language": "es", "variables": {"1": "Rosa"}}
+
+
+def autorizacion(almacen, t):
+    with almacen.conexion() as conn:
+        return conn.execute(
+            "SELECT * FROM autorizacion_envio WHERE id=%s", (t["authorization_ref"]["id"],)
+        ).fetchone()
+
+
+def releer(almacen, c):
+    with almacen.conexion() as conn:
+        return conn.execute("SELECT * FROM conversacion WHERE id=%s", (c["id"],)).fetchone()
+
+
+def test_tomar_fuera_de_ventana_si_pidio_persona_autoriza_solo_plantilla(almacen, cuenta, cliente):
+    c = fuera_de_ventana(almacen, cargar(almacen))
+    t = tomar(cliente, c)
+    assert t["state"] == "TOMADA" and datetime.fromisoformat(t["window_until"]) < ahora()
+    assert t["subject_ref"] and t["authorization_ref"]
+    aut = autorizacion(almacen, t)
+    assert aut["finalidad"] == "SERVICIO"
+    assert aut["evidencia"] == {
+        "message_id": t["subject_ref"]["message_id"],
+        "origen": "WHATSAPP",
+        "proposito": "atencion_humana_solicitada",
+        "solo_plantilla": True,
+    }
+    assert timedelta(hours=23) < aut["valid_until"] - ahora() <= timedelta(hours=24)
+    url = f"/v1/conversaciones/{c['id']}/mensajes"
+    # La política responde los rechazos con 409 y su código (como `baja` o `revision_obsoleta`).
+    texto = cliente.post(url, json=solicitud(c, t), headers={"Idempotency-Key": str(nuevo_id())})
+    assert texto.status_code == 409 and texto.json()["code"] == "ventana_cerrada"
+    campana = solicitud(c, t) | {"content": plantilla_servicio(almacen, cuenta, "promo", "CAMPANA")}
+    r = cliente.post(url, json=campana, headers={"Idempotency-Key": str(nuevo_id())})
+    assert r.status_code == 409 and r.json()["code"] == "finalidad_plantilla_invalida"
+    servicio = solicitud(c, t) | {"content": plantilla_servicio(almacen, cuenta)}
+    r = cliente.post(url, json=servicio, headers={"Idempotency-Key": str(nuevo_id())})
+    assert r.status_code == 202 and r.json()["execution"] == "PENDIENTE", r.text
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM envio").fetchone()["n"] == 1
+
+
+def test_tomar_fuera_de_ventana_sin_peticion_de_la_persona_no_autoriza(almacen, cuenta, cliente):
+    c = fuera_de_ventana(almacen, cargar(almacen), "AUTOMATICA")
+    t = tomar(cliente, c)
+    assert t["state"] == "TOMADA" and t["subject_ref"] is None and t["authorization_ref"] is None
+    with almacen.conexion() as conn:
+        assert conn.execute("SELECT count(*) AS n FROM autorizacion_envio").fetchone()["n"] == 0
+
+
+def test_refrescar_la_toma_fuera_de_ventana_no_alarga_la_autorizacion(almacen, cuenta, cliente):
+    c = fuera_de_ventana(almacen, cargar(almacen))
+    primera = autorizacion(almacen, tomar(cliente, c))
+    # Recargar la consola: la misma persona vuelve a tomar y recibe otra referencia, con la misma vigencia.
+    c = releer(almacen, c)
+    t = tomar(cliente, c)
+    segunda = autorizacion(almacen, t)
+    assert segunda["id"] != primera["id"]
+    assert abs(segunda["valid_until"] - primera["valid_until"]) < timedelta(seconds=5)
+    r = cliente.post(
+        f"/v1/conversaciones/{c['id']}/mensajes",
+        json=solicitud(c, t) | {"content": plantilla_servicio(almacen, cuenta)},
+        headers={"Idempotency-Key": str(nuevo_id())},
+    )
+    assert r.status_code == 202, r.text
+
+
+def test_toma_propia_dentro_de_ventana_no_autoriza_al_cerrarse(almacen, cuenta, cliente):
+    c = cargar(almacen)
+    assert tomar(cliente, c)["authorization_ref"]
+    with almacen.conexion() as conn:
+        c = conn.execute(
+            "UPDATE conversacion SET ultima_entrada=%s,revision=revision+1 WHERE id=%s RETURNING *",
+            (ahora() - timedelta(hours=30), c["id"]),
+        ).fetchone()
+    t = tomar(cliente, c)
+    assert t["state"] == "TOMADA" and t["authorization_ref"] is None
+
+
+def test_servicio_toma_fuera_de_ventana_en_nombre_de_la_consola(almacen, cuenta, operador):
+    token = Autenticacion(almacen).alta_servicio(
+        cuenta["ambito"], ["chat:read", "chat:assign"], [cuenta["id"]]
+    )
+    c = fuera_de_ventana(almacen, cargar(almacen))
+    with TestClient(crear_app(almacen.settings, almacen)) as api:
+        r = api.post(
+            f"/v1/conversaciones/{c['id']}/atencion",
+            json={"action": "TOMAR", "expected_revision": c["revision"], "operador_id": str(operador["id"])},
+            headers={"Authorization": "Bearer " + token, "Idempotency-Key": str(nuevo_id())},
+        )
+    assert r.status_code == 200 and r.json()["operador_id"] == str(operador["id"])
+    assert r.json()["authorization_ref"] and autorizacion(almacen, r.json())["evidencia"]["solo_plantilla"]
