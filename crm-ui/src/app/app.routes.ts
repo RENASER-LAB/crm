@@ -1,6 +1,7 @@
 import type { CanDeactivateFn, Routes } from '@angular/router';
 import { conSesion } from './core/auth/sesion.guard';
 import type { ConEditorMaquetacion } from './features/campanas/flyer/editor-maquetacion';
+import type { ConCambiosSinGuardar } from './features/landings/landings-page';
 
 /**
  * Al salir del flyer (specs/005, FR-113): primero guarda la maquetación pendiente y solo pregunta si
@@ -9,6 +10,10 @@ import type { ConEditorMaquetacion } from './features/campanas/flyer/editor-maqu
 export const guardarMaquetacionAlSalir: CanDeactivateFn<Partial<ConEditorMaquetacion>> = (
   pantalla,
 ) => pantalla?.editorMaquetacion?.salir() ?? true;
+
+/** Al salir de «Landings»: si el generador tiene algo sin guardar, se pregunta. */
+export const generadorAlSalir: CanDeactivateFn<Partial<ConCambiosSinGuardar>> = (pantalla) =>
+  pantalla?.puedeSalir?.() ?? true;
 
 export const routes: Routes = [
   // Al entrar se llega a Inicio. /asistentes y el resto siguen igual: hay enlaces guardados.
@@ -72,6 +77,15 @@ export const routes: Routes = [
     canActivate: [conSesion],
     canDeactivate: [guardarMaquetacionAlSalir],
     loadComponent: () => import('./features/campanas/flyer/panel-flyer').then((m) => m.PanelFlyer),
+  },
+  {
+    // El generador de landings (specs/010) dentro de la consola: el panel de landing-service en un iframe,
+    // de borde a borde del área de contenido (plano).
+    path: 'landings',
+    canActivate: [conSesion],
+    canDeactivate: [generadorAlSalir],
+    data: { plano: true },
+    loadComponent: () => import('./features/landings/landings-page').then((m) => m.LandingsPage),
   },
   {
     path: 'metricas',

@@ -48,6 +48,7 @@ export const SECCIONES: readonly SeccionNav[] = [
     titulo: 'Campaña',
     items: [
       { ruta: '/eventos', etiqueta: 'Eventos', icono: 'eventos' },
+      { ruta: '/landings', etiqueta: 'Landings', icono: 'landings' },
       { ruta: '/bot', etiqueta: 'Bot', icono: 'bot' },
       { ruta: '/plantillas', etiqueta: 'Plantillas', icono: 'plantillas' },
     ],

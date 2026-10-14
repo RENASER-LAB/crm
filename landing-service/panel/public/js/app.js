@@ -1,4 +1,5 @@
 /* Panel de eventos Renaser: arranque, pantallas, clics y consultas periódicas. */
+import * as consola from './consola.js';
 import { S, ARCH, SECCIONES, persistir, reiniciarBorrador, completarConMarca, nuevoBorrador, normalizarReferencias } from './estado.js';
 import { $, api, toast, clon } from './util.js';
 import * as asistente from './asistente.js';
@@ -150,6 +151,8 @@ window.addEventListener('hashchange', () => {
 (async () => {
   try {
     const [estado, m, p] = await Promise.all([api('/api/estado'), api('/api/marca'), api('/api/cuestionarios/plantillas'), cargarEventos()]);
+    consola.conectar({ hayCambios: () => (S.vista === 'datos' && datos.hayCambios()) || (S.vista === 'diseno' && diseno.hayCambios()) });
+    if (consola.enConsola) $('.topbar .marca').lastChild.textContent = 'Mis landings';
     S.config = estado; S.marca = m.marca; S.etapasMarca = m.etapas; S.plantillas = p.plantillas;
     void crm.iniciar(ctx);
     $('#modo').hidden = !estado.simulado;

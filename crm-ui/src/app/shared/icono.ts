@@ -122,6 +122,11 @@ const TRAZOS = {
 
   // ---- Editor del flyer (specs/005) ----
   /** Diseños: cuatro maquetas. */
+  /** Landings: una ventana del navegador con una página. */
+  landings: [
+    'M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5z',
+    'M3 8.5h18M6 6.5h.5M8.5 6.5h.5M7 12.5h10M7 15.5h6',
+  ],
   disenos: ['M4.5 4.5h6v6h-6zM13.5 4.5h6v6h-6zM4.5 13.5h6v6h-6zM13.5 13.5h6v6h-6z'],
   /** Texto: una T. */
   texto: ['M5.5 6.5V5h13v1.5', 'M12 5v14', 'M9.5 19h5'],

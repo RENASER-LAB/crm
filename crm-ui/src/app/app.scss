@@ -352,6 +352,7 @@ main {
   margin: 0 auto;
 
   &.fullscreen { padding: 0; max-width: none; }
+  &.plano, &.plano:not(.fullscreen) { padding: 0; max-width: none; }
 
   @media (min-width: 900px) { padding: var(--e-6) var(--e-6) var(--e-6); }
   /* Deja sitio a la barra de pestañas. */

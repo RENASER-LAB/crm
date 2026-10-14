@@ -50,6 +50,15 @@ describe('Sesion del panel', () => {
     expect(localStorage.length).toBe(0); // sin «recordar», nada queda en el equipo
   });
 
+  it('al entrar deja la clave para el generador de landings (cookie) y al salir la borra', async () => {
+    const entrada = sesion.entrar('buena', false);
+    backend.expectOne((r) => r.url === '/api/asistentes').flush({ items: [] });
+    await entrada;
+    expect(document.cookie).toContain(`rn_generador=${btoa('puerta:buena')}`);
+    sesion.salir();
+    expect(document.cookie).not.toContain('rn_generador');
+  });
+
   it('una clave mala no abre la sesion', async () => {
     const entrada = sesion.entrar('mala', true);
     backend.expectOne((r) => r.url === '/api/asistentes').flush(null, { status: 401, statusText: 'No' });
