@@ -127,6 +127,16 @@
   --t-rapido: 140ms;
   --t-normal: 220ms;
 
+  /* Reglas de interacción de la spec 011 (research R13, criterios de Emil Kowalski).
+     --ease-out para lo que entra, sale o responde al dedo: arranca de golpe y frena suave,
+     así se siente inmediato. --ease-in-out solo para lo que ya está en pantalla y cambia de
+     sitio. Nunca ease-in: retrasa justo el instante que se está mirando. Todo dura poco:
+     lo frecuente (pulsar, cambiar de pestaña) 120 ms; lo ocasional (un aviso) 200 ms. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dur-rapida: 120ms;
+  --dur-media: 200ms;
+
   /* ---- Tipografía ----
      Escala corta: una consola de operación no necesita más de siete tamaños. */
   --fuente: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -330,12 +340,20 @@ body {
   overflow-x: hidden;
 }
 
+/* «Reducir movimiento» es menos movimiento, no cero (R13, regla 8). Se quita lo que se desplaza
+   o cambia de tamaño —animaciones, deslizamientos, el hundido al pulsar— y se CONSERVAN los
+   cambios de opacidad y de color, que ayudan a ver qué cambió sin mover nada. Antes esta regla
+   anulaba todas las transiciones y el botón pulsado ya no daba ninguna señal. */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {
+    scroll-behavior: auto !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-property: opacity, color, background-color, border-color, outline-color, box-shadow !important;
+  }
+  :where(button, a, [role='button'], [role='tab'], .chip, .boton-enlace, .fila-clicable):active {
+    transform: none !important;
   }
 }
 
@@ -460,8 +478,11 @@ table {
   }
 
   tbody tr:last-child td { border-bottom: 0; }
-  tbody tr { transition: background-color var(--t-rapido) var(--curva); }
-  tbody tr:hover td { background: var(--superficie-2); }
+  tbody tr { transition: background-color var(--dur-rapida) var(--ease-out); }
+  /* El realce al pasar el puntero solo con ratón: en pantalla táctil se quedaría pegado. */
+  @media (hover: hover) and (pointer: fine) {
+    tbody tr:hover td { background: var(--superficie-2); }
+  }
 
   a {
     color: var(--texto);
@@ -482,9 +503,9 @@ input, select, button {
   border-radius: var(--r-sm);
   background: var(--superficie);
   transition:
-    background-color var(--t-normal) var(--curva),
-    border-color var(--t-normal) var(--curva),
-    transform var(--t-rapido) var(--curva);
+    background-color var(--dur-media) var(--ease-out),
+    border-color var(--dur-media) var(--ease-out),
+    transform var(--dur-rapida) var(--ease-out);
 }
 
 input::placeholder, textarea::placeholder { color: var(--texto-ter); opacity: 1; }
@@ -522,17 +543,39 @@ input:focus, select:focus { border-color: var(--tinta); }
 button {
   cursor: pointer;
   font-weight: 550;
-  &:hover:not(:disabled) { background: var(--c-100); }
-  /* Hundir el botón al pulsar: sin esto el click no se siente. */
-  &:active:not(:disabled) { transform: scale(0.98); }
   &:disabled { opacity: 0.45; cursor: default; }
+}
+
+/* Hundir al pulsar (R13, regla 2): botones, chips, enlaces con forma de botón, pestañas y
+   cualquier fila que se pulsa (.fila-clicable). Sin esto el clic no se siente. 0.97 y 120 ms con
+   --ease-out: se nota al instante y no estorba aunque se pulse cien veces al día. */
+:where(button, .boton-enlace, .chip, .chip-boton, [role='tab'], .fila-clicable) {
+  transition:
+    background-color var(--dur-media) var(--ease-out),
+    border-color var(--dur-media) var(--ease-out),
+    color var(--dur-media) var(--ease-out),
+    transform var(--dur-rapida) var(--ease-out);
+}
+:where(button:not(:disabled), .boton-enlace, .chip:not(:disabled), .chip-boton:not(:disabled), [role='tab'], .fila-clicable):active {
+  transform: scale(0.97);
 }
 
 button.primary, .boton-enlace.primary {
   background: var(--tinta);
   border-color: var(--tinta);
   color: var(--sobre-tinta);
-  &:hover:not(:disabled) { background: var(--tinta-suave); border-color: var(--tinta-suave); }
+}
+
+/* Realce al pasar el puntero, solo con ratón (R13, regla 9): en una pantalla táctil el «hover»
+   se queda puesto después de tocar y parece que el botón sigue elegido. */
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled) { background: var(--c-100); }
+  button.primary:hover:not(:disabled), .boton-enlace.primary:hover {
+    background: var(--tinta-suave);
+    border-color: var(--tinta-suave);
+  }
+  .boton-enlace:hover:not(.primary) { background: var(--c-100); }
+  .chip.activo:hover:not(:disabled) { background: var(--tinta-suave); border-color: var(--tinta-suave); }
 }
 
 /* Un enlace con forma de botón (acciones que navegan). Mismo aspecto que
@@ -551,12 +594,6 @@ button.primary, .boton-enlace.primary {
   font-size: var(--fs-sm);
   text-decoration: none;
   white-space: nowrap;
-  transition:
-    background-color var(--t-normal) var(--curva),
-    transform var(--t-rapido) var(--curva);
-  &:hover { background: var(--c-100); }
-  &:active { transform: scale(0.98); }
-  &.primary:hover { background: var(--tinta-suave); border-color: var(--tinta-suave); }
   svg { width: 1rem; height: 1rem; flex: none; }
 }
 /* Chip de filtro: se toca para filtrar y lleva su conteo. Activo = tinta. */
@@ -577,7 +614,6 @@ button.primary, .boton-enlace.primary {
   .num { font-weight: 650; color: var(--texto-sec); }
   &.activo { background: var(--tinta); border-color: var(--tinta); color: var(--sobre-tinta); }
   &.activo .num { color: inherit; }
-  &.activo:hover:not(:disabled) { background: var(--tinta-suave); border-color: var(--tinta-suave); }
 }
 
 /* Píldora de dato (temperatura, etapa, etiqueta): no se toca, solo informa. */
@@ -708,7 +744,11 @@ button.con-icono svg { width: 1rem; height: 1rem; flex: none; }
     text-decoration: none;
     cursor: pointer;
 
-    &:hover, &:focus-visible { background: var(--superficie-2); }
+    &:focus-visible { background: var(--superficie-2); }
+    @media (hover: hover) and (pointer: fine) {
+      &:hover { background: var(--superficie-2); }
+    }
+    /* En un menú desplegable se elige y se cierra: el hundido no se llegaría a ver. */
     &:active { transform: none; }
     app-icono { width: 1.15rem; height: 1.15rem; color: var(--texto-sec); }
   }

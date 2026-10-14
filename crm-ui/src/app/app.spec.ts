@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component, signal } from '@angular/core';
@@ -53,7 +56,13 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     backend = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => backend.verify());
+  afterEach(() => {
+    backend.verify();
+    // Una prueba pone el nombre de quien opera y SettingsStore lo guarda en localStorage. Sin esta
+    // limpieza el nombre se quedaba para el siguiente archivo del mismo hilo, y una pantalla que lo
+    // lee (Oportunidades manda `autor`) fallaba según el orden en que corrían las pruebas.
+    localStorage.clear();
+  });
 
   const raiz = () => f.nativeElement as HTMLElement;
   const lateral = () => raiz().querySelector('.lateral') as HTMLElement | null;
@@ -320,5 +329,61 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     await montar();
     expect(barra().querySelector('.campana')).toBeNull();
     expect(barra().querySelector('.usuario')).toBeNull();
+  });
+});
+
+/**
+ * Reglas de interacción de la spec 011 (research R13, criterios de Emil Kowalski) en los estilos
+ * globales: se leen de styles.scss, como hace la prueba de contraste, para que nadie las pierda
+ * sin darse cuenta al tocar un botón.
+ */
+describe('Interacción de la consola (specs/011, R13)', () => {
+  function leerEstilos(): string {
+    const candidatos = [resolve(process.cwd(), 'src/styles.scss'), resolve(process.cwd(), 'crm-ui/src/styles.scss')];
+    const ruta = candidatos.find((c) => existsSync(c));
+    if (!ruta) throw new Error(`No encuentro styles.scss desde ${process.cwd()}`);
+    return readFileSync(ruta, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  }
+  const css = leerEstilos();
+
+  /** El cuerpo de la primera regla `@media <condicion> { … }`, con sus llaves anidadas. */
+  function media(condicion: string): string {
+    const inicio = css.indexOf(`@media ${condicion}`);
+    if (inicio < 0) throw new Error(`Falta @media ${condicion}`);
+    let profundidad = 0;
+    for (let i = css.indexOf('{', inicio); i < css.length; i++) {
+      if (css[i] === '{') profundidad++;
+      if (css[i] === '}' && --profundidad === 0) return css.slice(inicio, i + 1);
+    }
+    throw new Error('Llaves sin cerrar');
+  }
+
+  it('define las curvas y duraciones de la consola, sin ease-in', () => {
+    expect(css).toContain('--ease-out: cubic-bezier(0.23, 1, 0.32, 1);');
+    expect(css).toContain('--ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);');
+    expect(css).toContain('--dur-rapida: 120ms;');
+    expect(css).toContain('--dur-media: 200ms;');
+    expect(css).not.toMatch(/\bease-in[^-]/);
+    expect(css).not.toContain('transition: all');
+  });
+
+  it('los botones y las filas que se pulsan se hunden a 0.97, y nada aparece desde scale(0)', () => {
+    expect(css).toMatch(/\.fila-clicable\):active\s*\{\s*transform: scale\(0\.97\);/);
+    expect(css).not.toContain('scale(0.98)');
+    expect(css).not.toMatch(/scale\(0\)/);
+  });
+
+  it('el realce al pasar el puntero solo existe con ratón', () => {
+    const fuera = css.replace(/@media \(hover: hover\) and \(pointer: fine\)\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '');
+    expect(fuera).not.toMatch(/button[^{,]*:hover/);
+    expect(fuera).not.toMatch(/tbody tr:hover/);
+    expect(css).toMatch(/@media \(hover: hover\) and \(pointer: fine\) \{\s*button:hover:not\(:disabled\)/);
+  });
+
+  it('con «reducir movimiento» se quita el movimiento pero se conservan opacidad y color', () => {
+    const reducir = media('(prefers-reduced-motion: reduce)');
+    expect(reducir).toMatch(/transition-property: opacity, color, background-color/);
+    expect(reducir).not.toContain('transition-duration: 0.01ms');
+    expect(reducir).toMatch(/:active\s*\{\s*transform: none !important;/);
   });
 });
