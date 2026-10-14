@@ -7,7 +7,8 @@ import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { App, URL_AVISOS } from './app';
+import { App } from './app';
+import type { ConversacionBandejaApi } from './core/conversaciones/bandeja-api';
 import { CLAVE_APARIENCIA } from './core/apariencia/apariencia';
 import { Sesion } from './core/auth/sesion';
 import { AtencionPendiente } from './core/conversaciones/atencion-pendiente';
@@ -33,12 +34,20 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
   let backend: HttpTestingController;
   const activa = signal(true);
   const pendientes = signal(0);
+  const items = signal<ConversacionBandejaApi[]>([]);
+  const sinConexion = signal(false);
+  const listoBot = signal(true);
+  const consultar = vi.fn();
   const salir = vi.fn();
 
   beforeEach(() => {
     localStorage.clear();
     activa.set(true);
     pendientes.set(0);
+    items.set([]);
+    sinConexion.set(false);
+    listoBot.set(true);
+    consultar.mockClear();
     salir.mockClear();
     TestBed.configureTestingModule({
       providers: [
@@ -49,7 +58,10 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: Sesion, useValue: { activa, salir } },
-        { provide: AtencionPendiente, useValue: { total: pendientes, iniciar: () => undefined } },
+        {
+          provide: AtencionPendiente,
+          useValue: { total: pendientes, items, sinConexion, listo: listoBot, consultar, iniciar: () => undefined },
+        },
         { provide: EventosStore, useValue: { eventos: { hasValue: () => false, value: () => [] } } },
       ],
     });
@@ -86,10 +98,12 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     await paso();
   }
 
-  async function responderCanales(cuerpo: PanelCanales | null = CANALES_FAKE): Promise<void> {
+  /** El lateral pregunta por los canales y por el estado del bot nuevo (spec 011). */
+  async function responderCanales(cuerpo: PanelCanales | null = CANALES_FAKE, bot: object = { disponible: true, botPausado: false }): Promise<void> {
     const pedido = backend.expectOne('/api/admin/panel/canales');
     if (cuerpo) pedido.flush(cuerpo);
     else pedido.flush('caído', { status: 503, statusText: 'Service Unavailable' });
+    backend.expectOne('/api/bandeja/estado').flush(bot);
     await listo();
   }
 
@@ -169,12 +183,14 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     activa.set(false);
     await montar();
     backend.expectNone('/api/admin/panel/canales');
+    backend.expectNone('/api/bandeja/estado');
 
     await TestBed.inject(Router).navigateByUrl('/escaner');
     activa.set(true);
     await paso();
     expect(lateral()).toBeNull();
     backend.expectNone('/api/admin/panel/canales');
+    backend.expectNone('/api/bandeja/estado');
   });
 
   it('se pliega a iconos y lo recuerda en el navegador', async () => {
@@ -254,8 +270,27 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     expect(sola.defaultPrevented).toBe(false);
   });
 
-  it('la campana cuenta las que esperan y, al abrirla, lista cada una con su enlace', async () => {
+  it('«Canales conectados» dice «Bot pausado» si el bot nuevo está pausado', async () => {
+    await montar();
+    await responderCanales(CANALES_FAKE, { disponible: true, botPausado: true });
+    const whatsapp = lateral()!.querySelector('.canal') as HTMLElement;
+    expect(whatsapp.querySelector('.estado-texto')?.textContent).toBe('Bot pausado');
+    expect(whatsapp.dataset['bot']).toBe('pausado');
+    const facebook = lateral()!.querySelectorAll('.canal')[1] as HTMLElement;
+    expect(facebook.dataset['bot']).toBeUndefined();
+  });
+
+  const conversacion = (id: string, extra: Partial<ConversacionBandejaApi> = {}): ConversacionBandejaApi => ({
+    conversation_id: id, interlocutor: '51999888777', state: 'PENDIENTE_HUMANO', revision: 1, pending: true,
+    last_activity: new Date(Date.now() - 2 * 60_000).toISOString(), contacto: null, ...extra,
+  });
+
+  it('la campana cuenta las que esperan y, al abrirla, lista las del bot nuevo con su enlace a «Bandeja»', async () => {
     pendientes.set(2);
+    items.set([
+      conversacion('c1', { contacto: { id: 'k1', nombre: 'Ana Torres' }, last_activity: new Date(Date.now() - 40 * 60_000).toISOString() }),
+      conversacion('c2', { interlocutor: '51999000222' }),
+    ]);
     await montar();
     await responderCanales();
     const campana = barra().querySelector('.campana') as HTMLButtonElement;
@@ -263,24 +298,38 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     expect(campana.querySelector('.cont')?.textContent?.trim()).toBe('2');
 
     campana.click();
-    await paso();
-    backend.expectOne(URL_AVISOS).flush({
-      items: [
-        { id: 'c1', nombre: 'Ana Torres', telefono: '+51 9** *** 111', atencion: 'PASADO_AL_EQUIPO', ultimaActividad: null },
-        { id: 'c2', nombre: null, telefono: '+51 9** *** 222', atencion: 'RESPONDER', ultimaActividad: null },
-      ],
-    });
     await listo();
-
+    // Al abrirla pregunta otra vez, pero la lista ya está: no hay «Cargando…».
+    expect(consultar).toHaveBeenCalled();
     const avisos = [...desplegable()!.querySelectorAll('a.aviso')] as HTMLAnchorElement[];
-    expect(avisos.map((a) => a.querySelector('.aviso-nombre')?.textContent)).toEqual(['Ana Torres', '+51 9** *** 222']);
-    expect(avisos[0].querySelector('.aviso-detalle')?.textContent).toContain('Pidió una persona');
-    expect(avisos[1].querySelector('.aviso-detalle')?.textContent).toContain('Espera respuesta');
-    expect(avisos[0].getAttribute('href')).toBe('/conversaciones?id=c1');
-    expect(desplegable()!.querySelector('a.ver-todo')?.getAttribute('href')).toBe('/conversaciones?vista=pendientes');
+    expect(avisos.map((a) => a.querySelector('.aviso-nombre')?.textContent)).toEqual(['Ana Torres', '+51 999 000 222']);
+    expect(avisos[0].querySelector('.aviso-detalle')?.textContent).toContain('Espera hace 40 min');
+    expect(avisos[0].querySelector('.aviso-detalle')?.classList).toContain('demorada');
+    expect(avisos[1].querySelector('.aviso-detalle')?.textContent).toContain('Pidió una persona · hace 2 min');
+    expect(avisos[0].getAttribute('href')).toBe('/conversaciones?pestana=bandeja&id=c1&tel=51999888777');
+    expect(desplegable()!.querySelector('.franja-campana')?.textContent).toContain('1 con más de 15 min esperando');
+    expect(desplegable()!.querySelector('a.ver-todo')?.getAttribute('href')).toBe('/conversaciones');
   });
 
-  it('la campana sin nadie esperando lo dice, y si falla lo avisa sin inventar la lista', async () => {
+  it('la campana avisa fuera del horario de atención (hora de Lima) y cuántas más hay', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-11T15:00:00Z')); // domingo, 10:00 en Lima
+    try {
+      pendientes.set(12);
+      items.set([conversacion('c1')]);
+      await montar();
+      await responderCanales();
+      (barra().querySelector('.campana') as HTMLButtonElement).click();
+      await listo();
+      expect(desplegable()!.querySelector('.franja-campana')?.textContent)
+        .toContain('Fuera del horario de atención (08:00–20:00, hora de Lima)');
+      expect(desplegable()!.textContent).toContain('Y 11 más en Conversaciones.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('la campana sin nadie esperando lo dice, y si el bot no contesta lo avisa sin inventar la lista', async () => {
     await montar();
     await responderCanales();
     const campana = barra().querySelector('.campana') as HTMLButtonElement;
@@ -288,18 +337,16 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
     expect(campana.querySelector('.cont')).toBeNull();
 
     campana.click();
-    await paso();
-    backend.expectOne(URL_AVISOS).flush({ items: [] });
     await listo();
     expect(desplegable()!.textContent).toContain('Nadie espera a una persona ahora mismo.');
 
     campana.click();
     await listo();
+    listoBot.set(false);
+    sinConexion.set(true);
     campana.click();
-    await paso();
-    backend.expectOne(URL_AVISOS).flush('caído', { status: 503, statusText: 'Service Unavailable' });
     await listo();
-    expect(desplegable()!.textContent).toContain('No se pudo cargar la lista.');
+    expect(desplegable()!.textContent).toContain('No pudimos preguntar al bot.');
     expect(desplegable()!.querySelectorAll('a.aviso')).toHaveLength(0);
   });
 
