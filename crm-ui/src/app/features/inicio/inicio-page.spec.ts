@@ -16,7 +16,7 @@ import {
   tarjetasIndicadores,
 } from './inicio-datos';
 import { SettingsStore } from '../../core/settings/settings-store';
-import { InicioPage, URL_PENDIENTES_INICIO } from './inicio-page';
+import { InicioPage, porQueEspera, quienEs } from './inicio-page';
 
 const evento = (extra: Partial<EventoAdminResumen>): EventoAdminResumen => ({
   id: 'e1', slug: 'dirige', nombre: 'Dirige tu Vida', sede: 'Arequipa', publicado: true,
@@ -131,6 +131,16 @@ describe('inicio: cuentas', () => {
   });
 });
 
+describe('inicio: conversaciones del bot', () => {
+  it('nombra a quien espera por su ficha o por su teléfono, y dice por qué espera', () => {
+    expect(quienEs({ contacto: { id: 'k1', nombre: 'Rosa Díaz' }, interlocutor: '51911000001' })).toBe('Rosa Díaz');
+    expect(quienEs({ contacto: null, interlocutor: '51911000001' })).toBe('+51911000001');
+    expect(porQueEspera({ state: 'PENDIENTE_HUMANO', responsable: null })).toBe('Pidió una persona');
+    expect(porQueEspera({ state: 'TOMADA', responsable: 'CONSOLA' })).toBe('La tiene la consola');
+    expect(porQueEspera({ state: 'TOMADA', responsable: 'OTRA_PERSONA' })).toBe('La tiene otra persona');
+  });
+});
+
 describe('InicioPage', () => {
   let http: HttpTestingController;
 
@@ -151,6 +161,7 @@ describe('InicioPage', () => {
     indicadores?: 'ok' | 404;
     interesados?: 'ok' | 401;
     eventos?: 'ok' | 'vacio' | 500;
+    seguimientos?: 'vencidos' | 'ninguno' | 503;
   }) {
     const f = TestBed.createComponent(InicioPage);
     f.detectChanges();
@@ -160,13 +171,35 @@ describe('InicioPage', () => {
     if (responder.eventos === 500) listado.flush('x', { status: 500, statusText: 'Error' });
     else listado.flush(responder.eventos === 'vacio' ? [] : [evento({})]);
 
-    http.expectOne(URL_PENDIENTES_INICIO).flush({
+    const pendientes = http.expectOne((r) => r.url === '/api/bandeja/pendientes');
+    expect(pendientes.request.params.get('muestra')).toBe('5');
+    pendientes.flush({
       items: [
-        { id: 'c1', telefono: '+51******101', nombre: 'Rosa Díaz', evento: 'Dirige tu Vida', ultimoMensaje: '¿Hay estacionamiento?',
-          ultimaActividad: '2026-09-24T15:00:00Z', atencion: 'PASADO_AL_EQUIPO' },
+        { conversation_id: 'c1', interlocutor: '51911000101', state: 'PENDIENTE_HUMANO', revision: 4,
+          last_activity: '2026-09-24T15:00:00Z', contacto: { id: 'k1', nombre: 'Rosa Díaz' } },
+        { conversation_id: 'c2', interlocutor: '51911000102', state: 'TOMADA', revision: 2, responsable: 'CONSOLA', contacto: null },
       ],
       total: 3,
+      hayMas: false,
     });
+
+    const seguimientos = http.expectOne((r) => r.url === '/api/bandeja/seguimientos');
+    expect(seguimientos.request.params.get('abiertos')).toBe('true');
+    if (responder.seguimientos === 503) {
+      seguimientos.flush({ code: 'bandeja_no_disponible', message: 'x' }, { status: 503, statusText: 'Unavailable' });
+    } else {
+      seguimientos.flush({
+        items: responder.seguimientos === 'ninguno' ? [] : [
+          { id: 's1', source_operation_id: 'o1', conversation_id: 'c1', responsable: null, vencimiento: '2020-01-01T10:00:00Z',
+            evidencia: 'Llamarla por la beca', estado: 'PENDIENTE', revision: 1, contacto: { id: 'k1', nombre: 'Rosa Díaz' } },
+          { id: 's2', source_operation_id: 'o2', conversation_id: 'c7', responsable: 'CONSOLA', vencimiento: '2020-02-01T10:00:00Z',
+            evidencia: 'Mandarle la ubicación', estado: 'ASIGNADA', revision: 2 },
+          { id: 's3', source_operation_id: 'o3', conversation_id: 'c8', responsable: null, vencimiento: '2099-01-01T10:00:00Z',
+            evidencia: 'Todavía no vence', estado: 'PENDIENTE', revision: 1 },
+        ],
+        next_cursor: null,
+      });
+    }
 
     const interesados = http.expectOne(
       (r) => r.url === '/api/admin/interesados' && r.params.get('temperatura') === 'CALIENTE' && r.params.get('soloSinConvertir') === 'true',
@@ -221,6 +254,22 @@ describe('InicioPage', () => {
     expect(texto).toContain('Rosa Díaz');
     expect(texto).toContain('Pidió una persona');
     expect(el.querySelector('a[href="/conversaciones?id=c1"]')).not.toBeNull();
+    expect(el.querySelector('a.ficha[href="/contactos/k1"]')).not.toBeNull();
+    // Sin ficha en el CRM: se lee el teléfono y no hay enlace a una ficha que no existe.
+    expect(texto).toContain('+51911000102');
+    expect(texto).toContain('La tiene la consola');
+    expect(el.querySelectorAll('a.ficha')).toHaveLength(1 + 1); // Rosa + el interesado caliente
+
+    // Seguimientos vencidos: solo los abiertos con la fecha pasada, enlazados a la ficha si la hay.
+    const vencidos = el.querySelector('section.vencidos')!;
+    expect(vencidos.querySelector('h3')?.textContent).toBe('Seguimientos vencidos');
+    expect(vencidos.querySelector('.total')?.textContent).toBe('2');
+    expect(vencidos.textContent).toContain('Llamarla por la beca');
+    expect(vencidos.textContent).toContain('Mandarle la ubicación');
+    expect(vencidos.textContent).not.toContain('Todavía no vence');
+    expect(vencidos.querySelector('a[href="/contactos/k1"]')).not.toBeNull();
+    expect(vencidos.querySelector('a[href="/conversaciones?id=c7"]')?.textContent).toContain('Persona sin ficha');
+
     expect(texto).toContain('Julio Quispe');
     expect(texto).toContain('Empezó a inscribirse');
     expect(el.querySelector('a[href="/conversaciones?id=c9"]')).not.toBeNull();
@@ -250,6 +299,20 @@ describe('InicioPage', () => {
     expect(asistencia.getAttribute('href')).toBe('/metricas');
     asistencia.click();
     expect(TestBed.inject(SettingsStore).eventoId()).toBe('e0');
+  });
+
+  it('sin seguimientos vencidos, o sin conexión con el bot, no aparece la franja', async () => {
+    let el = await pintar({ seguimientos: 'ninguno' });
+    expect(el.querySelector('section.vencidos')).toBeNull();
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([{ path: '**', children: [] }])],
+    });
+    http = TestBed.inject(HttpTestingController);
+    el = await pintar({ seguimientos: 503 });
+    expect(el.querySelector('section.vencidos')).toBeNull();
+    expect(el.textContent).toContain('Rosa Díaz');
   });
 
   it('si los indicadores y los interesados fallan, el resto de la pantalla se ve igual', async () => {

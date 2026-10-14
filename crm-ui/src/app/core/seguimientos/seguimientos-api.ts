@@ -32,6 +32,11 @@ export interface Seguimiento {
   evidencia: string;
   estado: EstadoSeguimiento;
   revision: number;
+  /**
+   * La persona en el CRM, si el proxy la encontró por el teléfono de la conversación (como en
+   * `ConversacionBandeja`). Sin ella, Inicio no puede enlazar a la ficha.
+   */
+  contacto?: { id?: string; nombre?: string } | null;
 }
 
 export interface PaginaSeguimientos {
@@ -172,6 +177,13 @@ export function construirCambio(s: Seguimiento, accion: AccionSeguimiento, venci
 /** Vencido = abierto y con la fecha ya pasada. Lo resuelto o cancelado nunca está vencido. */
 export function estaVencido(s: Seguimiento, ahora: number): boolean {
   return estaAbierto(s) && Date.parse(s.vencimiento) <= ahora;
+}
+
+/** Los vencidos, del más atrasado al más reciente. */
+export function vencidos(items: readonly Seguimiento[], ahora: number): Seguimiento[] {
+  return items
+    .filter((s) => estaVencido(s, ahora))
+    .sort((a, b) => Date.parse(a.vencimiento) - Date.parse(b.vencimiento) || a.id.localeCompare(b.id));
 }
 
 /** `datetime-local` (hora del navegador) → instante UTC; `null` si está vacío o no es futuro. */

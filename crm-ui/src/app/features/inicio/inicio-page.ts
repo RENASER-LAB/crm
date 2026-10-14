@@ -1,7 +1,8 @@
-import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, computed, inject, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { Api } from '../../core/api/api';
+import { apiBandejaPendientesGet } from '../../core/api/fn/operations/api-bandeja-pendientes-get';
+import type { ConversacionBandeja } from '../../core/api/models/conversacion-bandeja';
 import {
   EventoAdminResumen,
   EventoDetalle,
@@ -10,8 +11,10 @@ import {
 import { InteresadosApi, etiquetaOrigen } from '../../core/interesados/interesados';
 import { hoyEnLima } from '../../core/kpis/kpis';
 import { PanelApi, type Periodo } from '../../core/panel/panel.service';
+import { SeguimientosApi, vencidos } from '../../core/seguimientos/seguimientos-api';
 import { SettingsStore } from '../../core/settings/settings-store';
 import { formatoDia, formatoFechaHora } from '../../shared/fechas';
+import { haceCuanto } from '../../shared/numeros';
 import { Icono } from '../../shared/icono';
 import {
   cuentaRegresiva,
@@ -26,24 +29,28 @@ import {
   type TarjetaIndicador,
 } from './inicio-datos';
 
-/** Lo mínimo que se usa de `GET /api/conversaciones`. */
-interface ConversacionPendiente {
-  id: string;
-  telefono: string;
-  nombre: string | null;
-  evento: string | null;
-  ultimoMensaje: string | null;
-  ultimaActividad: string | null;
-  atencion: 'RESPONDER' | 'PASADO_AL_EQUIPO' | null;
-}
-
 interface Proximo {
   resumen: EventoAdminResumen;
   /** `null` si el detalle no cargó: se enseña lo que dice la lista. */
   detalle: EventoDetalle | null;
 }
 
-export const URL_PENDIENTES_INICIO = '/api/conversaciones?pendientes=true&size=5';
+/** Cuántas conversaciones que esperan a una persona se ven en Inicio. */
+export const MUESTRA_PENDIENTES = 5;
+/** Cuántos seguimientos vencidos se ven en Inicio; el resto, en la ficha de cada persona. */
+export const MUESTRA_VENCIDOS = 6;
+
+/** Quién es, en una fila: el nombre que tiene en el CRM o su teléfono. */
+export function quienEs(c: Pick<ConversacionBandeja, 'contacto' | 'interlocutor'>): string {
+  return c.contacto?.nombre?.trim() || `+${c.interlocutor}`;
+}
+
+/** Por qué espera, en llano. */
+export function porQueEspera(c: Pick<ConversacionBandeja, 'state' | 'responsable'>): string {
+  if (c.state === 'PENDIENTE_HUMANO') return 'Pidió una persona';
+  if (c.state === 'TOMADA') return c.responsable === 'OTRA_PERSONA' ? 'La tiene otra persona' : 'La tiene la consola';
+  return 'Espera respuesta';
+}
 
 /**
  * `/inicio`: lo primero que se ve al entrar (specs/004). Un saludo, las 4 cifras de la semana con
@@ -116,27 +123,55 @@ export const URL_PENDIENTES_INICIO = '/api/conversaciones?pendientes=true&size=5
 
     <section class="atencion" aria-labelledby="t-atencion">
       <h2 id="t-atencion">Lo que necesita tu atención</h2>
+      <!-- Seguimientos vencidos de todo el equipo (spec 011, R4). Solo aparece si hay alguno: es un aviso. -->
+      @if (listaVencidos(); as v) {
+        @if (v.total > 0) {
+          <section class="card vencidos" aria-labelledby="t-vencidos">
+            <header class="cabeza">
+              <h3 id="t-vencidos">Seguimientos vencidos</h3>
+              <span class="total num">{{ v.total }}</span>
+            </header>
+            <ul>
+              @for (s of v.items; track s.id) {
+                <li>
+                  <a class="fila" [routerLink]="s.contacto?.id ? ['/contactos', s.contacto!.id] : '/conversaciones'"
+                     [queryParams]="s.contacto?.id ? null : { id: s.conversation_id }" [attr.title]="s.evidencia">
+                    <span class="quien">{{ s.contacto?.nombre || 'Persona sin ficha' }}</span>
+                    <span class="motivo tarde">Venció {{ hace(s.vencimiento) }}</span>
+                    <span class="detalle">{{ s.evidencia }}</span>
+                  </a>
+                </li>
+              }
+            </ul>
+            @if (v.total > v.items.length) {
+              <p class="pie muted">Y {{ v.total - v.items.length }} más. Cada uno se atiende desde la ficha de su persona.</p>
+            }
+          </section>
+        }
+      }
       <div class="tres">
         <div class="card lista">
           <header class="cabeza">
             <h3>Conversaciones esperando</h3>
-            @if (listaPendientes(); as p) { <span class="total num">{{ p.total }}</span> }
+            @if (listaPendientes(); as p) { <span class="total num">{{ p.total }}{{ p.hayMas ? '+' : '' }}</span> }
           </header>
           @if (pendientes.isLoading() && !pendientes.hasValue()) {
-            <div class="cargando"><span class="esqueleto"></span><span class="esqueleto"></span></div>
+            <div class="cargando" aria-label="Cargando conversaciones"><span class="esqueleto"></span><span class="esqueleto"></span></div>
           } @else if (pendientes.error()) {
-            <p class="vacio">No pudimos ver las conversaciones ahora.</p>
+            <p class="vacio">Sin conexión con el bot: no pudimos ver las conversaciones ahora.</p>
           } @else {
             <ul>
-              @for (c of listaPendientes()?.items ?? []; track c.id) {
+              @for (c of listaPendientes()?.items ?? []; track c.conversation_id) {
                 <li>
-                  <a class="fila" [routerLink]="'/conversaciones'" [queryParams]="{ id: c.id }">
-                    <span class="quien">{{ c.nombre || c.telefono }}</span>
-                    <span class="motivo">{{ c.atencion === 'PASADO_AL_EQUIPO' ? 'Pidió una persona' : 'Espera respuesta' }}</span>
-                    <span class="detalle">{{ c.ultimoMensaje || 'Sin texto' }}</span>
-                    <span class="cuando num">{{ hora(c.ultimaActividad) }}</span>
+                  <a class="fila" [routerLink]="'/conversaciones'" [queryParams]="{ id: c.conversation_id }" [attr.title]="quien(c)">
+                    <span class="quien">{{ quien(c) }}</span>
+                    <span class="motivo">{{ porQue(c) }}</span>
+                    <span class="detalle">{{ c.contacto?.nombre ? '+' + c.interlocutor : 'Sin ficha en el CRM' }}</span>
+                    <span class="cuando num">{{ hora(c.last_activity ?? null) }}</span>
                   </a>
-                  <a class="ficha" [routerLink]="['/contactos', c.id]" [attr.aria-label]="'Ficha de ' + (c.nombre || c.telefono)">Ficha</a>
+                  @if (c.contacto?.id; as contactoId) {
+                    <a class="ficha" [routerLink]="['/contactos', contactoId]" [attr.aria-label]="'Ficha de ' + quien(c)">Ficha</a>
+                  }
                 </li>
               } @empty {
                 <li class="vacio">Nadie está esperando respuesta.</li>
@@ -345,7 +380,7 @@ export const URL_PENDIENTES_INICIO = '/api/conversaciones?pendientes=true&size=5
       display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem var(--e-3);
       padding: var(--e-3) var(--e-4); color: inherit; text-decoration: none;
     }
-    .lista li a.fila:hover { background: var(--superficie-2); }
+    .lista li a.fila:hover, .vencidos a.fila:hover { background: var(--superficie-2); }
     .lista li a.ficha {
       display: flex; align-items: center; padding: 0 var(--e-3);
       font-size: var(--fs-xs); font-weight: 600; color: var(--texto-sec); text-decoration: none;
@@ -357,6 +392,20 @@ export const URL_PENDIENTES_INICIO = '/api/conversaciones?pendientes=true&size=5
     .detalle { font-size: var(--fs-sm); color: var(--texto-sec); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cuando { font-size: var(--fs-xs); color: var(--texto-ter); text-align: right; }
     .lista .vacio, .lista .cargando { padding: var(--e-5) var(--e-4); }
+
+    /* ---- seguimientos vencidos: una franja a todo lo ancho, en columnas si hay sitio */
+    .vencidos { margin-bottom: var(--e-4); display: flex; flex-direction: column; }
+    .vencidos .cabeza { padding: var(--e-3) var(--e-4); border-bottom: 1px solid var(--borde); }
+    .vencidos h3 { margin: 0; font-size: var(--fs-base); font-weight: 600; }
+    .vencidos ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr)); }
+    .vencidos li { display: flex; border-bottom: 1px solid var(--borde); }
+    .vencidos a.fila {
+      flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.1rem var(--e-3);
+      padding: var(--e-3) var(--e-4); color: inherit; text-decoration: none;
+    }
+    .vencidos .detalle { grid-column: 1 / -1; }
+    .motivo.tarde { color: var(--mal-texto); }
+    .vencidos .pie { margin: 0; padding: var(--e-3) var(--e-4); }
     .lista .pie { padding: var(--e-3) var(--e-4); border-top: 1px solid var(--borde); }
 
     .sr-only {
@@ -366,7 +415,8 @@ export const URL_PENDIENTES_INICIO = '/api/conversaciones?pendientes=true&size=5
   `,
 })
 export class InicioPage {
-  private readonly http = inject(HttpClient);
+  private readonly api = inject(Api);
+  private readonly seguimientos = inject(SeguimientosApi);
   private readonly gestion = inject(GestionEventos);
   private readonly interesados = inject(InteresadosApi);
   private readonly panel = inject(PanelApi);
@@ -391,11 +441,26 @@ export class InicioPage {
     },
   });
 
+  /**
+   * Quién espera a una persona, del bot nuevo por el proxy del CRM (spec 011): ya no del chat del
+   * bot antiguo, que dejó de recibir mensajes el 13/10.
+   */
   protected readonly pendientes = resource({
     loader: () =>
-      firstValueFrom(
-        this.http.get<{ items?: ConversacionPendiente[]; total?: number }>(URL_PENDIENTES_INICIO),
-      ).then((r) => ({ items: r?.items ?? [], total: Number(r?.total ?? r?.items?.length ?? 0) })),
+      this.api.invoke(apiBandejaPendientesGet, { muestra: MUESTRA_PENDIENTES }).then((r) => ({
+        items: (r?.items ?? []).slice(0, MUESTRA_PENDIENTES),
+        total: Number(r?.total ?? r?.items?.length ?? 0),
+        hayMas: !!r?.hayMas,
+      })),
+  });
+
+  /** Los seguimientos abiertos de todo el equipo que ya vencieron. */
+  protected readonly vencidosEquipo = resource({
+    loader: async () => {
+      const pagina = await this.seguimientos.listar({ abiertos: true });
+      const todos = vencidos(pagina.items, Date.now());
+      return { items: todos.slice(0, MUESTRA_VENCIDOS), total: todos.length };
+    },
   });
 
   protected readonly calientes = resource({
@@ -417,6 +482,7 @@ export class InicioPage {
   protected readonly prox = computed(() => (this.proximo.hasValue() ? this.proximo.value() : null));
   protected readonly listaPendientes = computed(() => (this.pendientes.hasValue() ? this.pendientes.value() : null));
   protected readonly listaCalientes = computed(() => (this.calientes.hasValue() ? this.calientes.value() : null));
+  protected readonly listaVencidos = computed(() => (this.vencidosEquipo.hasValue() ? this.vencidosEquipo.value() : null));
 
   // ---- hero
 
@@ -489,5 +555,17 @@ export class InicioPage {
 
   protected origen(o: string): string {
     return etiquetaOrigen(o);
+  }
+
+  protected quien(c: ConversacionBandeja): string {
+    return quienEs(c);
+  }
+
+  protected porQue(c: ConversacionBandeja): string {
+    return porQueEspera(c);
+  }
+
+  protected hace(iso: string): string {
+    return haceCuanto(iso, this.ahora());
   }
 }
