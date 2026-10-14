@@ -171,6 +171,9 @@ literales: todo sale de estas variables.
   Disparadores: `entro`, `seccion:<id>` (la sección estuvo un segundo en el medio de la pantalla), `bajo:25|50|75|100`,
   `clic:registro|whatsapp|pago`, `formulario` (lo primero que escribe), `paso:<n>`, `registro` y `califico`.
   Salen del kit y de `data-seccion`: por eso cada sección lleva su `data-seccion` aunque el diseño cambie.
+  Publicada en el CRM (base `/l/<código>/v<n>/` y `crm_campana`), cada etapa también va con `sendBeacon` a
+  `POST /l/<código>/etapas` (id de visita al azar de la pestaña, la etapa y las UTM; nada de la persona): es el
+  «Recorrido en la landing» de la consola. En vista previa no va.
 - **Antes del primer paint**, `Base` pone `data-rn-estado="activo"|"pasado"` en `<html>`. Los
   elementos con `data-rn-si="activo"` o `data-rn-si="pasado"` se muestran según ese estado.
 

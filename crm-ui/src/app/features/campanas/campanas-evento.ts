@@ -181,7 +181,7 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
           </form>
 
           <details (toggle)="alternar(c.id, $event)">
-            <summary>Enlace de WhatsApp y resultados</summary>
+            <summary>Enlace de WhatsApp, recorrido en la landing y resultados</summary>
             @if (abiertas().has(c.id)) {
               <div class="extra">
                 <app-enlace-whatsapp [codigo]="c.codigo" [nombre]="c.nombre" [saludoGuardado]="c.saludoWa"
@@ -266,7 +266,7 @@ export class CampanasEvento {
   protected readonly edicion = signal<{ id: string; formulario: FormularioCampana; sedesDistintas: boolean } | null>(null);
   private readonly formNueva = viewChild<CampanaForm>('nueva');
   protected readonly confirmandoArchivar = signal<string | null>(null);
-  /** Campañas con «Enlace de WhatsApp y resultados» abierto: el embudo se pide solo al abrirlo. */
+  /** Campañas con «Enlace de WhatsApp, recorrido…» abierto: el recorrido y el embudo se piden solo al abrirlo. */
   protected readonly abiertas = signal<Set<string>>(new Set());
 
   protected readonly dias = computed(() => [...(this.evento()?.dias ?? [])].sort((a, b) => a.fecha.localeCompare(b.fecha)));

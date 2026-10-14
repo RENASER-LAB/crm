@@ -2,9 +2,13 @@
  * Etapas del embudo en el navegador (contratos/src/embudo.ts). Va como texto (ES5, sin dependencias)
  * porque se pega dentro del script de seguimiento. Se prueba en test/embudo.test.ts.
  *
- * Recibe (window, document, etapas, tipo de página, sessionStorage) y devuelve `etapa(disparador)`, que
- * queda en `window.rn.etapa` para el registro (paso:<n>, registro, califico). Cada etapa va una sola vez
+ * Recibe (window, document, etapas, tipo de página, sessionStorage, crm, utm) y devuelve `etapa(disparador)`,
+ * que queda en `window.rn.etapa` para el registro (paso:<n>, registro, califico). Cada etapa va una sola vez
  * por sesión del navegador como `fbq('trackCustom', 'Etapa_<prefijo>_<Nombre>', {etapa, orden, de})`.
+ *
+ * Con `crm` ({url, codigo, v}: la landing está publicada en el CRM, en /l/<código>/v<n>/), la etapa también va al
+ * CRM con `sendBeacon` (sale aunque la página cambie), para el recorrido de la consola: un id de visita al azar
+ * (sessionStorage), la etapa y las UTM. Nada de la persona. En vista previa `crm` llega null.
  *
  * - `entro`: al cargar la landing, una variante o el cuestionario.
  * - `seccion:<id>`: la sección `[data-seccion="<id>"]` estuvo un segundo en la franja del medio de la
@@ -14,9 +18,14 @@
  * - `formulario`: lo primero que escribe o elige dentro de `[data-kit="registro"]`.
  * - Los `clic:*` los avisa el manejador de clics del seguimiento.
  */
-export const EMBUDO_JS = `function(w,d,E,tipo,ss){
-var hechas;try{hechas=JSON.parse(ss('rn-etapas')||'[]')||[];}catch(e){hechas=[];}
-function etapa(x){for(var i=0;i<E.length;i++){var s=E[i];if(s.d!==x||hechas.indexOf(s.e)>=0)continue;hechas.push(s.e);ss('rn-etapas',JSON.stringify(hechas));w.fbq('trackCustom',s.e,{etapa:s.n,orden:s.o,de:E.length});}}
+export const EMBUDO_JS = `function(w,d,E,tipo,ss,crm,utm){
+var clave='rn-etapas'+(crm?':'+crm.codigo:''),hechas,visita=null;try{hechas=JSON.parse(ss(clave)||'[]')||[];}catch(e){hechas=[];}
+function azar(){var c=w.crypto;if(c&&c.randomUUID)return c.randomUUID();var h='';for(var i=0;i<32;i++)h+=Math.floor(Math.random()*16).toString(16);return h.slice(0,8)+'-'+h.slice(8,12)+'-4'+h.slice(13,16)+'-'+'89ab'.charAt(Math.floor(Math.random()*4))+h.slice(17,20)+'-'+h.slice(20);}
+function alCrm(s){if(!crm)return;if(!visita){visita=ss('rn-visita')||azar();ss('rn-visita',visita);}
+var cuerpo=JSON.stringify({v:crm.v,visita:visita,evento:s.e,nombre:s.n,orden:s.o,disparador:s.d,utm:utm||{}});
+try{if(w.navigator&&w.navigator.sendBeacon&&w.navigator.sendBeacon(crm.url,cuerpo))return;}catch(e){}
+try{if(w.fetch)w.fetch(crm.url,{method:'POST',body:cuerpo,keepalive:true,headers:{'Content-Type':'text/plain'}}).catch(function(){});}catch(e){}}
+function etapa(x){for(var i=0;i<E.length;i++){var s=E[i];if(s.d!==x||hechas.indexOf(s.e)>=0)continue;hechas.push(s.e);ss(clave,JSON.stringify(hechas));w.fbq('trackCustom',s.e,{etapa:s.n,orden:s.o,de:E.length});alCrm(s);}}
 function hay(p){for(var i=0;i<E.length;i++)if(E[i].d.indexOf(p)===0)return true;return false;}
 function listo(f){if(d.readyState==='loading')d.addEventListener('DOMContentLoaded',f);else f();}
 var landing=tipo==='landing';

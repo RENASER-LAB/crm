@@ -3,15 +3,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMBUDO_POR_DEFECTO, resolverEmbudo, type Embudo } from '@rn/contratos';
 import { EMBUDO_JS } from '../src/lib/embudo';
 
-const arrancar = new Function(`return (${EMBUDO_JS})`)() as (w: unknown, d: Document, E: unknown[], tipo: string, ss: unknown) => (x: string) => void;
+type Crm = { url: string; codigo: string; v: number } | null;
+const arrancar = new Function(`return (${EMBUDO_JS})`)() as (w: unknown, d: Document, E: unknown[], tipo: string, ss: unknown, crm?: Crm, utm?: object) => (x: string) => void;
 const etapas = (embudo: Embudo = EMBUDO_POR_DEFECTO) => resolverEmbudo(null, embudo, 'Sistema_Alto').map(x => ({ e: x.evento, n: x.nombre, o: x.orden, d: x.disparador }));
 
 /** Una ventana falsa (Pixel, scroll e IntersectionObserver) sobre el documento de happy-dom. */
-function montar(E = etapas(), tipo = 'landing', almacen = new Map<string, string>()) {
+function montar(E = etapas(), tipo = 'landing', almacen = new Map<string, string>(), crm: Crm = null) {
   const pixel: { nombre: string; datos: Record<string, unknown> }[] = [];
   const alScroll: (() => void)[] = [];
   let avisar: (en: unknown[]) => void = () => {};
+  const beacons: { url: string; cuerpo: Record<string, unknown> }[] = [];
   const w = {
+    navigator: { sendBeacon: (url: string, cuerpo: string) => { beacons.push({ url, cuerpo: JSON.parse(cuerpo) }); return true; } },
     fbq: (_t: string, nombre: string, datos: Record<string, unknown>) => void pixel.push({ nombre, datos }),
     innerHeight: 800, scrollY: 0,
     addEventListener: (t: string, f: () => void) => { if (t === 'scroll') alScroll.push(f); },
@@ -19,9 +22,9 @@ function montar(E = etapas(), tipo = 'landing', almacen = new Map<string, string
     IntersectionObserver: class { constructor(f: (en: unknown[]) => void) { avisar = f; } observe() {} unobserve() {} },
   };
   const ss = (k: string, v?: string) => (v === undefined ? almacen.get(k) ?? null : void almacen.set(k, v));
-  const etapa = arrancar(w, document, E, tipo, ss);
+  const etapa = arrancar(w, document, E, tipo, ss, crm, { source: 'facebook', content: 'anuncio-3' });
   return {
-    etapa, almacen,
+    etapa, almacen, beacons,
     nombres: () => pixel.map(p => p.nombre),
     pixel,
     ver: (el: Element, dentro = true) => avisar([{ target: el, isIntersecting: dentro }]),
@@ -95,6 +98,31 @@ describe('etapas del embudo en el navegador', () => {
     document.getElementById('nombre')!.dispatchEvent(new Event('input', { bubbles: true }));
     document.getElementById('nombre')!.dispatchEvent(new Event('input', { bubbles: true }));
     expect(t.nombres().filter(n => n.endsWith('Empezo_Formulario'))).toHaveLength(1);
+  });
+
+  it('publicada en el CRM, cada etapa también va a su recorrido con la misma visita y las UTM, sin datos de la persona', () => {
+    const crm = { url: '/l/v1c3w1dc/etapas', codigo: 'v1c3w1dc', v: 2 };
+    const t = montar(etapas(), 'landing', new Map(), crm);
+    t.etapa('registro');
+    t.etapa('registro');
+    expect(t.beacons.map(b => b.url)).toEqual([crm.url, crm.url]);
+    const [entro, registro] = t.beacons.map(b => b.cuerpo);
+    expect(entro).toEqual({ v: 2, visita: expect.stringMatching(/^[0-9a-f-]{36}$/), evento: 'Etapa_Sistema_Alto_Entro', nombre: 'Entró', orden: 1,
+      disparador: 'entro', utm: { source: 'facebook', content: 'anuncio-3' } });
+    expect(registro!.visita).toBe(entro!.visita);
+    expect(registro!.evento).toBe('Etapa_Sistema_Alto_Se_Registro');
+    // Otra página de la misma visita (el cuestionario) sigue con el mismo id.
+    const otra = montar(etapas(), 'registro', t.almacen, crm);
+    otra.etapa('paso:1');
+    expect(otra.beacons).toEqual([]); // «Entró» ya se contó en esta visita
+    expect(t.almacen.get('rn-visita')).toBe(entro!.visita);
+  });
+
+  it('sin CRM (vista previa o landing suelta) no manda nada afuera', () => {
+    const t = montar();
+    t.etapa('registro');
+    expect(t.beacons).toEqual([]);
+    expect(t.nombres()).toContain('Etapa_Sistema_Alto_Se_Registro');
   });
 
   it('las demás las avisa quien las ve (clics y registro), y las que no están en el embudo no mandan nada', () => {

@@ -59,7 +59,7 @@ public abstract class PruebaDeIntegracion {
             // TikTok (specs/007, V33): la foto de un vídeo apunta a su vídeo.
             "redes_tiktok_foto_video", "redes_tiktok_video", "redes_tiktok_foto_cuenta", "redes_tiktok_conexion",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
-            "campana_atribucion", "campana_hallazgo", "campana_revision", "campana_version",
+            "campana_atribucion", "campana_etapa", "campana_hallazgo", "campana_revision", "campana_version",
             "bot_respuesta", "campana_variante", "campana_dia", "campana",
             "interesado", "bot_recorrido", "bot_sin_coincidencia", "escaneo", "ticket_checkin", "feedback", "inscripcion_dia", "consentimiento",
             "envio_programado", "asistente", "dia_evento", "evento_info", "inscripcion_chat",

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -18,6 +19,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -112,6 +114,69 @@ class SitiosIT extends PruebaDeCampanas {
         subirSitio(variante, 1, zip(Map.of("index.html", LANDING, "../fuera.html", "x"))).andExpect(status().isUnsupportedMediaType());
         subirSitio(variante, 1, "no es un zip".getBytes(StandardCharsets.UTF_8)).andExpect(status().isUnsupportedMediaType());
         assertThat(leer("/api/admin/variantes/" + variante).get("versiones").size()).isZero();
+    }
+
+    @Test
+    void elRecorridoEnLaLandingSeCuentaPorVisitaVarianteYVersion() throws Exception {
+        crearSemana("semana-recorrido");
+        UUID campana = crearCampana(semana.getId(), "Riqueza", dia(16).getId());
+        UUID a = crearVariante(campana, "Generador A");
+        UUID b = crearVariante(campana, "Generador B");
+        String codA = leer("/api/admin/variantes/" + a).get("codigo").asString();
+        String codB = leer("/api/admin/variantes/" + b).get("codigo").asString();
+        byte[] sitio = zip(Map.of("index.html", LANDING, "registro/index.html", REGISTRO));
+        subirSitio(a, 1, sitio).andExpect(status().isCreated());
+        subirSitio(a, 2, sitio).andExpect(status().isCreated());
+        subirSitio(b, 1, sitio).andExpect(status().isCreated());
+        String v1 = UUID.randomUUID().toString(), v2 = UUID.randomUUID().toString(), v3 = UUID.randomUUID().toString();
+
+        etapa(codA, 1, v1, "Entro", 1, "entro").andExpect(status().isNoContent());
+        etapa(codA, 1, v1, "Vio_Precios", 2, "seccion:planes").andExpect(status().isNoContent());
+        etapa(codA, 1, v1, "Entro", 1, "entro").andExpect(status().isNoContent()); // repetida: no cuenta otra vez
+        etapa(codA, 1, v2, "Entro", 1, "entro").andExpect(status().isNoContent());
+        etapa(codA, 2, v3, "Entro", 1, "entro").andExpect(status().isNoContent());
+        etapa(codA, 2, v3, "Vio_Precios", 2, "seccion:planes").andExpect(status().isNoContent());
+        etapa(codA, 2, v3, "Se_Registro", 3, "registro").andExpect(status().isNoContent());
+        etapa(codB, 1, v1, "Entro", 1, "entro").andExpect(status().isNoContent());
+
+        // Lo que no es de una landing del CRM o viene mal no se guarda.
+        etapa(codA, 9, v1, "Entro", 1, "entro").andExpect(status().isNotFound());
+        etapa("zzzzzzzz", 1, v1, "Entro", 1, "entro").andExpect(status().isNotFound());
+        etapa(codA, 1, "no-es-uuid", "Entro", 1, "entro").andExpect(status().isBadRequest());
+        etapa(codA, 1, v1, "Entro", 1, "salio").andExpect(status().isBadRequest());
+        etapa(codA, 1, v1, "Entro", 8, "entro").andExpect(status().isBadRequest());
+        mvc.perform(post("/l/" + codA + "/etapas").contentType(MediaType.TEXT_PLAIN).content("no es json"))
+                .andExpect(status().isBadRequest());
+        // Una visita no manda más de 7 etapas.
+        String v4 = UUID.randomUUID().toString();
+        for (int i = 1; i <= 9; i++) {
+            etapa(codB, 1, v4, "Paso_" + i, Math.min(i, 7), "paso:" + i).andExpect(status().isNoContent());
+        }
+        assertThat(jdbc.sql("select count(*) from crm.campana_etapa where visita = :v").param("v", UUID.fromString(v4))
+                .query(Long.class).single()).isEqualTo(7);
+
+        JsonNode r = leer("/api/admin/campanas/" + campana + "/recorrido");
+        assertThat(r.get("visitas").asLong()).isEqualTo(4);
+        assertThat(r.get("etapas").get(0).get("evento").asString()).isEqualTo("Etapa_Prueba_Entro");
+        assertThat(r.get("etapas").get(0).get("personas").asLong()).isEqualTo(3);
+        JsonNode varA = r.get("porVariante").get(0);
+        assertThat(varA.get("nombre").asString()).isEqualTo("Generador A");
+        assertThat(varA.get("visitas").asLong()).isEqualTo(3);
+        assertThat(varA.get("etapas").toString()).contains("\"nombre\":\"Vio precios\"", "\"personas\":2");
+        assertThat(varA.get("porVersion").size()).isEqualTo(2);
+        assertThat(varA.get("porVersion").get(0).get("visitas").asLong()).isEqualTo(2);
+        assertThat(varA.get("porVersion").get(1).get("etapas").size()).isEqualTo(3);
+        assertThat(r.get("porVariante").get(1).get("visitas").asLong()).isEqualTo(2);
+    }
+
+    private ResultActions etapa(String codigo, int version, String visita, String clave, int orden, String disparador)
+            throws Exception {
+        String nombre = clave.replace('_', ' ').replace("Vio Precios", "Vio precios");
+        String cuerpo = "{\"v\":" + version + ",\"visita\":\"" + visita + "\",\"evento\":\"Etapa_Prueba_" + clave
+                + "\",\"nombre\":\"" + nombre + "\",\"orden\":" + orden + ",\"disparador\":\"" + disparador
+                + "\",\"utm\":{\"source\":\"facebook\",\"content\":\"anuncio-3\"}}";
+        // Como lo manda navigator.sendBeacon: texto plano.
+        return mvc.perform(post("/l/" + codigo + "/etapas").contentType("text/plain;charset=UTF-8").content(cuerpo));
     }
 
     private ResultActions subirSitio(UUID variante, int numero, byte[] zip) throws Exception {

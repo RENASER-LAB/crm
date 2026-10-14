@@ -29,6 +29,20 @@ paths:
       summary: Archivos de una versión de sitio (pública; con ?rn_vista=1 la landing no registra ni mide)
       description: Las versiones no aprobadas también se sirven (vista previa) con X-Robots-Tag noindex. Inmutables.
       responses: { '200': { description: El archivo con su Content-Type }, '301': { description: A la misma ruta con / final }, '404': { description: No existe } }
+  /l/{codigo}/etapas:
+    parameters: [{ name: codigo, in: path, required: true, schema: { type: string, pattern: '^[0-9a-hjkmnp-tv-z]{8}$' } }]
+    post:
+      summary: Una etapa del recorrido en la landing (pública, la manda el kit con sendBeacon)
+      description: >-
+        Hasta dónde llegó una visita (entró, vio los precios, empezó el formulario…). Sin datos de la persona: la
+        visita es un id al azar de la pestaña. Una vez por visita y etapa (repetida = 204 sin cambios) y hasta 7 etapas
+        por visita. Acepta text/plain (sendBeacon) o application/json; ignora campos desconocidos.
+      requestBody:
+        required: true
+        content:
+          text/plain: { schema: { $ref: '#/components/schemas/EtapaRecibida' } }
+          application/json: { schema: { $ref: '#/components/schemas/EtapaRecibida' } }
+      responses: { '204': { description: Guardada o repetida }, '400': { description: No válida }, '404': { description: La landing o su versión no existen } }
   /webhooks/hotmart:
     post:
       summary: Avisos de compra de Hotmart (webhook 2.0.0, specs/009-pagos-hotmart)
@@ -356,6 +370,38 @@ paths:
                   total: { $ref: '#/components/schemas/Embudo' }
                   porVariante: { type: array, items: { allOf: [{ $ref: '#/components/schemas/Embudo' }, { type: object, properties: { varianteId: { type: string, format: uuid }, nombre: { type: string } } }] } }
                   bot: { type: object, properties: { entradas: { type: integer }, inscritosPorChat: { type: integer } } }
+  /api/admin/campanas/{campanaId}/recorrido:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: Recorrido en las landings del generador (antes de registrarse), por campaña, variante y versión
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  visitas: { type: integer }
+                  etapas: { type: array, items: { $ref: '#/components/schemas/EtapaContada' } }
+                  porVariante:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        varianteId: { type: string, format: uuid }
+                        nombre: { type: string }
+                        versionAprobada: { type: integer, nullable: true }
+                        visitas: { type: integer }
+                        etapas: { type: array, items: { $ref: '#/components/schemas/EtapaContada' } }
+                        porVersion:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              version: { type: integer }
+                              visitas: { type: integer }
+                              etapas: { type: array, items: { $ref: '#/components/schemas/EtapaContada' } }
   # Integración del chatbot independiente v1 (contrato previsto).
   /api/integraciones/conversacion/v1/observaciones:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1observaciones'
@@ -1109,6 +1155,25 @@ components:
     VarianteId: { name: varianteId, in: path, required: true, schema: { type: string, format: uuid } }
     VersionId: { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
+    EtapaRecibida:
+      type: object
+      required: [v, visita, evento, nombre, orden, disparador]
+      properties:
+        v: { type: integer, minimum: 1, description: Versión del sitio que la mandó }
+        visita: { type: string, format: uuid, description: 'Id al azar de la pestaña (sessionStorage), sin datos de la persona' }
+        evento: { type: string, pattern: '^Etapa_[A-Za-z0-9_]{1,44}$', description: Nombre del evento en el Pixel }
+        nombre: { type: string, maxLength: 40 }
+        orden: { type: integer, minimum: 1, maximum: 7 }
+        disparador: { type: string, description: 'entro | seccion:<id> | bajo:<n> | clic:<registro|whatsapp|pago> | formulario | paso:<n> | registro | califico' }
+        utm: { type: object, properties: { source: { type: string }, medium: { type: string }, campaign: { type: string }, content: { type: string } } }
+    EtapaContada:
+      type: object
+      properties:
+        evento: { type: string }
+        nombre: { type: string }
+        orden: { type: integer }
+        disparador: { type: string }
+        personas: { type: integer, description: Visitas distintas que llegaron a esta etapa }
     Estado: { type: string, enum: [REGISTRADO, CONFIRMADO, ASISTIO, RESPONDIO, CANCELADO, NO_SHOW, BAJA] }
     Indicador:
       type: object

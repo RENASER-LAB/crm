@@ -197,6 +197,29 @@ export interface EmbudoCampana {
   bot?: { entradas: number; inscritosPorChat: number };
 }
 
+/** Una etapa del recorrido en la landing y cuántas visitas llegaron (specs/010, etapas del embudo del kit). */
+export interface EtapaContada {
+  evento: string;
+  nombre: string;
+  orden: number;
+  disparador: string;
+  personas: number;
+}
+
+export interface TramoRecorrido {
+  visitas: number;
+  etapas: EtapaContada[];
+}
+
+export interface RecorridoCampana extends TramoRecorrido {
+  porVariante: (TramoRecorrido & {
+    varianteId: string;
+    nombre: string;
+    versionAprobada: number | null;
+    porVersion: (TramoRecorrido & { version: number })[];
+  })[];
+}
+
 /** Resultado de subir un HTML: versión nueva o «ese ya es el vigente». */
 export interface Subida {
   sinCambios: boolean;
@@ -249,6 +272,11 @@ export class CampanasApi {
 
   embudo(id: string): Promise<EmbudoCampana> {
     return firstValueFrom(this.http.get<EmbudoCampana>(`/api/admin/campanas/${id}/embudo`));
+  }
+
+  /** Hasta dónde llega la gente en las landings del generador de la campaña, antes de registrarse. */
+  recorrido(id: string): Promise<RecorridoCampana> {
+    return firstValueFrom(this.http.get<RecorridoCampana>(`/api/admin/campanas/${id}/recorrido`));
   }
 
   // ------------------------------------------------------------------ variantes
