@@ -9,6 +9,8 @@ import {
   MENSAJERIA_POR_DEFECTO,
   Mensajeria,
   Plantillas,
+  ROL_POR_DEFECTO,
+  duracionLegible,
   errorLegible,
   slugDesde,
   slugValido,
@@ -19,12 +21,13 @@ import { PlantillaWa, PlantillasApi } from '../../core/plantillas/plantillas-api
 import { DatosVista, FlujoMensajes, PLANTILLAS_POR_DEFECTO, datosDeVista } from './flujo-mensajes';
 
 /**
- * `/eventos/nuevo` y `/eventos/:id`: una sola página, de lo esencial a lo avanzado.
+ * `/eventos/:id`: la ficha de un evento, en una sola página (el alta es `/eventos/nuevo`, `alta-evento.ts`).
  *
- * Un evento es, ante todo, un nombre. Las fechas, el horario y la sede los pone cada campaña
- * (pestaña «Campañas»): aquí solo se ven. Lo que casi todos necesitan está a la vista (el flujo
- * de mensajes, lo que el bot sabe, el enlace para compartir); lo que casi nadie toca —el lugar
- * por defecto, el identificador, los topes— vive en «Opciones avanzadas».
+ * Un evento es lo que no cambia entre fechas: su nombre, de qué trata, quién lo dirige y sus mensajes
+ * automáticos. Las fechas, el horario y el lugar los pone cada campaña (pestaña «Campañas»): aquí solo se ven.
+ * Lo que tiene un valor de siempre (tope diario, cierre del registro, mensajes automáticos) se ve en llano en
+ * una fila «valor · Cambiar» (specs/011, FR-013), sin «opciones avanzadas». El lugar por defecto de los
+ * eventos antiguos se conserva tal cual, sin mostrarse: lo pone cada campaña.
  *
  * Todo se edita en borrador y se guarda con «Guardar». El `PUT` no lleva días: los que ya tenga
  * el evento quedan tal cual.
@@ -45,6 +48,15 @@ export interface Borrador {
   comoLlegar: string;
   /** Lo que el bot contesta a «¿a qué hora?». */
   horario: string;
+  /** Quién dirige y su rol (V36). Vacío en un evento antiguo; el rol vacío = «Facilitador». */
+  quienDirige?: string;
+  quienDirigeRol?: string;
+}
+
+/** «hasta 3 h después de empezar», «30 min antes de empezar», «al empezar». */
+export function textoCierre(minutos: number): string {
+  if (minutos === 0) return 'al empezar';
+  return minutos > 0 ? `${duracionLegible(minutos)} antes de empezar` : `hasta ${duracionLegible(minutos)} después de empezar`;
 }
 
 /** Lo que impide guardar, en el orden en que aparece en pantalla. */
@@ -53,7 +65,7 @@ export function validarBorrador(b: Borrador, esNuevo: boolean): string[] {
   if (!b.nombre.trim()) errores.push('El evento necesita un nombre.');
   if (esNuevo) {
     if (!slugValido(b.slug)) {
-      errores.push('El identificador (en Opciones avanzadas) solo admite minúsculas, números y guiones.');
+      errores.push('La dirección del registro solo admite minúsculas, números y guiones.');
     }
   }
   if (b.lugar.mapsUrl && !/^https?:\/\//.test(b.lugar.mapsUrl)) {
@@ -92,6 +104,8 @@ function borradorVacio(): Borrador {
     plantillas: { ...PLANTILLAS_POR_DEFECTO },
     comoLlegar: '',
     horario: '',
+    quienDirige: '',
+    quienDirigeRol: '',
   };
 }
 
@@ -113,6 +127,8 @@ function borradorDe(d: EventoDetalle): Borrador {
     mensajeria: { ...mensajeria, recordatoriosMin: [...mensajeria.recordatoriosMin] },
     plantillas: { ...PLANTILLAS_POR_DEFECTO, ...d.plantillas },
     ...textosDesdeInfo(d.info),
+    quienDirige: d.quienDirige ?? '',
+    quienDirigeRol: d.quienDirigeRol ?? '',
   };
 }
 
@@ -179,12 +195,25 @@ function nulo(texto: string | null): string | null {
       <!-- ============================== Lo esencial -->
       <section class="card seccion" aria-labelledby="t-esencial">
         <h2 id="t-esencial">Lo esencial</h2>
+        <div class="fila">
+          <label class="campo">
+            <span class="etiqueta">Quién lo dirige</span>
+            <input [value]="borrador().quienDirige ?? ''" (input)="cambiarQuien('quienDirige', valor($event))" maxlength="120"
+                   placeholder="Ej.: Ana Torres" />
+            <small class="muted">Sale en la landing y en el flyer de todas sus campañas.</small>
+          </label>
+          <label class="campo">
+            <span class="etiqueta">Su rol</span>
+            <input [value]="borrador().quienDirigeRol ?? ''" (input)="cambiarQuien('quienDirigeRol', valor($event))" maxlength="80"
+                   [placeholder]="rolPorDefecto" />
+            <small class="muted">Vacío = {{ rolPorDefecto }}.</small>
+          </label>
+        </div>
         <label class="campo">
-          <span class="etiqueta">Descripción <span class="muted opcional">(opcional)</span></span>
+          <span class="etiqueta">De qué trata <span class="muted opcional">(opcional)</span></span>
           <textarea rows="2" [value]="borrador().descripcion" (input)="cambiar('descripcion', valor($event))"
                     placeholder="Ej.: Taller de liderazgo para emprendedores"></textarea>
-          <small class="muted">La lee el bot de WhatsApp para entender de qué trata el evento. No se la manda tal cual
-            a nadie.</small>
+          <small class="muted">En pocas líneas. La leen el bot y la IA para entender el evento; no se manda tal cual a nadie.</small>
         </label>
 
         <!-- Las fechas, el horario y la sede viven en cada campaña: aquí solo se ven. -->
@@ -212,20 +241,6 @@ function nulo(texto: string | null): string | null {
             }
           </div>
         </div>
-      </section>
-
-      <!-- ============================== Flujo -->
-      <section class="card seccion" aria-labelledby="t-flujo">
-        <h2 id="t-flujo">Flujo de mensajes</h2>
-        <p class="muted ayuda">Lo que recibe cada persona por WhatsApp, en orden. Toca un paso para verlo, cambiar cuándo sale
-          o elegir su plantilla.</p>
-        <app-flujo-mensajes [mensajeria]="borrador().mensajeria" [datos]="vista()"
-                            [plantillas]="borrador().plantillas" [catalogo]="catalogo()"
-                            (mensajeriaChange)="cambiarMensajeria($event)"
-                            (plantillasChange)="cambiarPlantillas($event)" />
-        @if (detalle()) {
-          <p class="muted nota">Los cambios valen para quien se inscriba después; lo ya programado no se mueve.</p>
-        }
       </section>
 
       <!-- ============================== Bot -->
@@ -270,73 +285,65 @@ function nulo(texto: string | null): string | null {
             <p class="muted nota">Apagada: el bot no atiende el enlace de este evento. Actívala y guarda
               para ver el enlace de WhatsApp.</p>
           }
-          <p class="muted nota">Para la landing, el identificador es <code>{{ d.slug }}</code>
-            <button type="button" class="enlace" (click)="copiar(d.slug)">copiar</button></p>
         </section>
       }
 
-      <!-- ============================== Avanzado -->
-      <details class="card seccion avanzado">
-        <summary>Opciones avanzadas</summary>
-        <div class="avanzado-cuerpo">
-          @if (esNuevo()) {
-            <label class="campo">
-              <span class="etiqueta">Identificador (slug)</span>
-              <input [value]="borrador().slug" (input)="editarSlug(valor($event))" spellcheck="false" />
-              <small class="muted">Va en el enlace de registro. No se puede cambiar después.</small>
-            </label>
-          }
-          <div class="fila">
-            <label class="campo">
-              <span class="etiqueta">Máximo de mensajes por día</span>
-              <input type="number" min="1" [value]="borrador().mensajeria.topeMensajesDia"
-                     (input)="cambiarNumero('topeMensajesDia', valor($event))" />
-            </label>
-            <label class="campo">
-              <span class="etiqueta">Cierre del registro (min antes del inicio)</span>
-              <input type="number" [value]="borrador().mensajeria.cierreRegistroMin"
-                     (input)="cambiarNumero('cierreRegistroMin', valor($event))" />
-              <small class="muted">Negativo = sigue abierto después de empezar.</small>
-            </label>
-          </div>
-          <fieldset class="lugar-defecto">
-            <legend>Lugar por defecto <span class="muted opcional">(si una campaña no tiene sede)</span></legend>
-            <div class="fila">
-              <label class="campo">
-                <span class="etiqueta">Ciudad o sede</span>
-                <input [value]="borrador().lugar.sede ?? ''" (input)="cambiarLugar('sede', valor($event))" placeholder="Ej.: Arequipa" />
+      <!-- ============================== Lo de siempre (FR-013: valor · Cambiar, sin opciones avanzadas) -->
+      <section class="card seccion" aria-labelledby="t-siempre">
+        <h2 id="t-siempre">Lo de siempre</h2>
+        <p class="muted ayuda">Valores que casi nunca cambian. Toca «Cambiar» solo si este evento es distinto.</p>
+        <ul class="filas">
+          <li class="fila-valor">
+            <span class="que">Tope diario</span>
+            <span class="valor">{{ borrador().mensajeria.topeMensajesDia }} mensajes por persona</span>
+            <button type="button" class="cambiar" (click)="alternar('tope')" [attr.aria-expanded]="abierto('tope')">Cambiar</button>
+            @if (abierto('tope')) {
+              <label class="campo editor">
+                <span class="sr-only">Máximo de mensajes por día</span>
+                <input type="number" min="1" max="20" [value]="borrador().mensajeria.topeMensajesDia"
+                       (input)="cambiarNumero('topeMensajesDia', valor($event))" />
+                <small class="muted">Cuántos mensajes automáticos puede recibir una persona en un día, como máximo.</small>
               </label>
-              <label class="campo ancho">
-                <span class="etiqueta">Dirección</span>
-                <input [value]="borrador().lugar.direccion ?? ''" (input)="cambiarLugar('direccion', valor($event))"
-                       placeholder="Ej.: Av. Principal 123, 2.º piso" />
+            }
+          </li>
+          <li class="fila-valor">
+            <span class="que">Cierre del registro</span>
+            <span class="valor">{{ cierre() }}</span>
+            <button type="button" class="cambiar" (click)="alternar('cierre')" [attr.aria-expanded]="abierto('cierre')">Cambiar</button>
+            @if (abierto('cierre')) {
+              <label class="campo editor">
+                <span class="sr-only">Cierre del registro, en minutos antes del inicio</span>
+                <input type="number" [value]="borrador().mensajeria.cierreRegistroMin"
+                       (input)="cambiarNumero('cierreRegistroMin', valor($event))" />
+                <small class="muted">Minutos antes de empezar en que se deja de inscribir. Negativo = sigue abierto después de empezar.</small>
               </label>
-            </div>
-            <label class="campo">
-              <span class="etiqueta">Enlace de Google Maps</span>
-              <input type="url" [value]="borrador().lugar.mapsUrl ?? ''" (input)="cambiarLugar('mapsUrl', valor($event))"
-                     placeholder="Opcional · pega aquí el enlace de Google Maps" />
-            </label>
-            <div class="fila">
-              <label class="campo">
-                <span class="etiqueta">Latitud</span>
-                <input type="number" step="any" [value]="borrador().lugar.lat ?? ''" (input)="cambiarCoordenada('lat', valor($event))" />
-              </label>
-              <label class="campo">
-                <span class="etiqueta">Longitud</span>
-                <input type="number" step="any" [value]="borrador().lugar.lng ?? ''" (input)="cambiarCoordenada('lng', valor($event))" />
-              </label>
-            </div>
-          </fieldset>
-          @if (detalle(); as d) {
-            <p class="muted nota">
-              Plantillas de Meta: {{ borrador().plantillas.confirmacion }}, {{ borrador().plantillas.recordatorio }},
-              {{ borrador().plantillas.ubicacion }}, {{ borrador().plantillas.qr }}, {{ borrador().plantillas.encuesta }}.<br />
-              Configuración: {{ origenLegible(d.mensajeria.origen) }}.
-            </p>
-          }
-        </div>
-      </details>
+            }
+          </li>
+          <li class="fila-valor">
+            <span class="que">Mensajes automáticos</span>
+            <span class="valor">{{ mensajesDeSiempre() ? 'los de siempre' : 'cambiados para este evento' }}</span>
+            <button type="button" class="cambiar" (click)="verFlujo.set(!verFlujo())" [attr.aria-expanded]="verFlujo()">
+              {{ verFlujo() ? 'Ocultar' : 'Cambiar' }}</button>
+          </li>
+        </ul>
+      </section>
+
+      <!-- ============================== Flujo (se abre con «Mensajes automáticos · Cambiar») -->
+      @if (verFlujo()) {
+      <section class="card seccion" aria-labelledby="t-flujo">
+        <h2 id="t-flujo">Flujo de mensajes</h2>
+        <p class="muted ayuda">Lo que recibe cada persona por WhatsApp, en orden. Toca un paso para verlo, cambiar cuándo sale
+          o elegir su plantilla.</p>
+        <app-flujo-mensajes [mensajeria]="borrador().mensajeria" [datos]="vista()"
+                            [plantillas]="borrador().plantillas" [catalogo]="catalogo()"
+                            (mensajeriaChange)="cambiarMensajeria($event)"
+                            (plantillasChange)="cambiarPlantillas($event)" />
+        @if (detalle()) {
+          <p class="muted nota">Los cambios valen para quien se inscriba después; lo ya programado no se mueve.</p>
+        }
+      </section>
+      }
+
     }
   `,
   styles: `
@@ -398,8 +405,17 @@ function nulo(texto: string | null): string | null {
     .copiar input { flex: 1 1 18rem; color: var(--texto-sec); }
     code { font-family: var(--mono); font-size: 0.875rem; }
 
-    .avanzado summary { cursor: pointer; font-weight: 600; }
-    .avanzado-cuerpo { display: flex; flex-direction: column; gap: var(--e-4); margin-top: var(--e-4); }
+    .filas { list-style: none; margin: 0; padding: 0; border: 1px solid var(--borde); border-radius: var(--r-md); }
+    .fila-valor { display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto; align-items: center;
+                  gap: var(--e-1) var(--e-3); min-height: 3rem; padding: var(--e-2) var(--e-3); }
+    .fila-valor + .fila-valor { border-top: 1px solid var(--borde); }
+    .fila-valor .que { color: var(--texto-sec); font-size: var(--fs-sm); }
+    .fila-valor .valor { font-weight: 550; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fila-valor .editor { grid-column: 1 / -1; }
+    .cambiar { min-height: 2.5rem; padding: 0.35rem 0.9rem; background: transparent; color: var(--acento-texto);
+               border-color: transparent; font-weight: 600; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+    @media (hover: hover) and (pointer: fine) { .cambiar:hover { background: var(--acento-suave); } }
 
     @media (max-width: 40rem) {
       .seccion { padding: var(--e-4); }
@@ -426,6 +442,20 @@ export class EventoEditor {
   protected readonly aviso = signal<{ texto: string; malo: boolean } | null>(null);
   /** Las plantillas de WhatsApp para elegir en el flujo. `null` mientras llegan. */
   protected readonly catalogo = signal<PlantillaWa[] | null>(null);
+  protected readonly rolPorDefecto = ROL_POR_DEFECTO;
+  /** El flujo de mensajes se abre con «Mensajes automáticos · Cambiar». */
+  protected readonly verFlujo = signal(false);
+  protected readonly abiertos = signal<ReadonlySet<string>>(new Set());
+  protected readonly cierre = computed(() => textoCierre(this.borrador().mensajeria.cierreRegistroMin));
+  /** La secuencia y las plantillas son las de siempre (nadie las cambió para este evento). */
+  protected readonly mensajesDeSiempre = computed(() => {
+    const b = this.borrador();
+    const m = b.mensajeria;
+    const d = MENSAJERIA_POR_DEFECTO;
+    return m.qrMin === d.qrMin && m.encuestaPostMin === d.encuestaPostMin
+      && m.recordatoriosMin.join() === d.recordatoriosMin.join()
+      && (Object.keys(PLANTILLAS_POR_DEFECTO) as (keyof Plantillas)[]).every((k) => b.plantillas[k] === PLANTILLAS_POR_DEFECTO[k]);
+  });
 
   /** Mientras no se toque a mano, el slug sigue al nombre. */
   private slugTocado = false;
@@ -499,6 +529,23 @@ export class EventoEditor {
     this.borrador.update((b) => ({ ...b, plantillas: p }));
   }
 
+  protected abierto(fila: string): boolean {
+    return this.abiertos().has(fila);
+  }
+
+  protected alternar(fila: string): void {
+    this.abiertos.update((s) => {
+      const n = new Set(s);
+      if (n.has(fila)) n.delete(fila);
+      else n.add(fila);
+      return n;
+    });
+  }
+
+  protected cambiarQuien(campo: 'quienDirige' | 'quienDirigeRol', valor: string): void {
+    this.borrador.update((b) => ({ ...b, [campo]: valor }));
+  }
+
   protected cambiarNumero(campo: 'topeMensajesDia' | 'cierreRegistroMin', valor: string): void {
     const n = Math.round(Number(valor));
     this.borrador.update((b) => ({ ...b, mensajeria: { ...b.mensajeria, [campo]: Number.isFinite(n) ? n : 0 } }));
@@ -559,6 +606,9 @@ export class EventoEditor {
       },
       mensajeria: b.mensajeria,
       info: infoDesdeTextos(b.comoLlegar, b.horario),
+      // Siempre van (vacío = sin dato o el rol de siempre); el backend solo audita si cambian.
+      quienDirige: (b.quienDirige ?? '').trim(),
+      quienDirigeRol: (b.quienDirigeRol ?? '').trim(),
     };
     const plantillas = plantillasSiCambiaron(b.plantillas, this.guardado().plantillas);
     if (plantillas) cuerpo.plantillas = plantillas;
