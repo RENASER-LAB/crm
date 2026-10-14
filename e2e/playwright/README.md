@@ -1,27 +1,34 @@
-# E2E de la bandeja con Playwright
+# E2E de la consola con Playwright
 
-Pruebas repetibles de `conversation-ui` contra el preview de un trabajo del harness (API, worker y
-bandeja propios, clon de `renaser_conversation`). Corren headless en el Google Chrome instalado.
-Los flujos Maestro de `conversation-service/e2e/` siguen siendo el ensayo con simulador.
+Pruebas repetibles de la consola del CRM —«Conversaciones», pestaña «Bandeja», que atiende al bot por
+`/api/bandeja` (spec 011)— con el bot de un trabajo del harness (API y worker propios, clon de
+`renaser_conversation`). La bandeja aparte se retiró en la spec 011 y sus casos de postulantes se
+portaron aquí. Corren headless en el Google Chrome instalado, o en el Chromium de Playwright con
+`E2E_NAVEGADOR=chromium`. Los flujos Maestro de `conversation-service/e2e/` siguen siendo el ensayo con
+simulador.
 
 ```bash
 cd e2e/playwright
 npm ci
-E2E_BASE_URL=http://localhost:<puerto-web> E2E_API_URL=http://127.0.0.1:<puerto-api> \
+E2E_BASE_URL=http://127.0.0.1:<puerto-consola> E2E_API_URL=http://127.0.0.1:<puerto-api> \
   E2E_USUARIO=<operador> E2E_CLAVE=<clave> npm test
 ```
 
 | Variable | Qué es |
 |---|---|
-| `E2E_BASE_URL` | URL de la bandeja del trabajo (`${URL_WEB}`). Obligatoria: no hay valor por defecto. |
-| `E2E_API_URL` | API del trabajo (`http://127.0.0.1:${PORT_API}`). La usan `postulantes.spec.ts` y `postulantes-recorrido.spec.ts` para hacer de EX y de Meta. |
-| `E2E_USUARIO`, `E2E_CLAVE` | Operador ficticio del snapshot sintético: `operador-e2e` / `solo-desarrollo-e2e`, ámbito `renaser-demo`, todos los scopes. Fixture pública que solo existe en ese snapshot; nunca credenciales reales. |
+| `E2E_BASE_URL` | La consola (`ng serve` con el proxy a un CRM con `RENASER_CONVERSACION_BANDEJA_HABILITADA=true` contra ese bot). Obligatoria: no hay valor por defecto. |
+| `E2E_API_URL` | API del bot (`http://127.0.0.1:${PORT_API}`). Las pruebas hacen de EX y de Meta contra ella. |
+| `E2E_USUARIO`, `E2E_CLAVE` | Operador del bot para leer por la API. El del snapshot sintético: `operador-e2e` / `solo-desarrollo-e2e`, todos los scopes. Fixture pública; nunca credenciales reales. |
+| `E2E_CLAVE_PANEL` | Clave del panel para entrar a la consola. En local el CRM no la comprueba (por defecto, `clave-local`). |
+| `E2E_CUENTA_EXTERNA`, `E2E_SECRETO_META` | Cuenta del canal y firma de Meta del bot, si no son las del snapshot (`111`, `solo-desarrollo-firma`). |
+
+Ensayado el 14/10/2026 contra la pila local de la paridad de la spec 011: 7/7.
 
 `postulantes.spec.ts` (spec 007) necesita la API y el worker con `CONVERSATION_EX_MODE=fake`: crea
 su propia conversación de postulante con una espera firmada (`/v1/ex/esperas`, secreto
-`solo-desarrollo-ex-entrada`) y un mensaje entrante firmado (`/webhooks/whatsapp`, secreto
-`solo-desarrollo-firma`), con un número distinto en cada corrida, y comprueba que la bandeja no la
-muestra por defecto pero sí con «Postulantes», y que las métricas no la cuentan.
+`solo-desarrollo-ex-entrada`) y un mensaje entrante firmado (`/webhooks/whatsapp`), con un número
+distinto en cada corrida, y comprueba que la consola no la muestra en «Todas» pero sí en «Postulantes»
+al buscar ese teléfono, y que las métricas no la cuentan.
 
 `postulantes-recorrido.spec.ts` (spec 007) pide lo mismo (EX simulado, canal falso de Meta y la
 cuenta `renaser-demo` como único número en NUEVO) y recorre el resto: anuncio, bienvenida,

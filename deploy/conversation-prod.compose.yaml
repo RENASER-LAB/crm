@@ -76,10 +76,9 @@ services:
       - "80:80"
       - "443:443"
     environment:
-      DOMINIO_BANDEJA: ${DOMINIO_BANDEJA}
+      DOMINIO_BOT: ${DOMINIO_BOT}
     volumes:
       - ./conversation.Caddyfile:/etc/caddy/Caddyfile:ro
-      - ${BANDEJA_DIST:-../conversation-ui/dist/conversation-ui/browser}:/srv/bandeja:ro
       - conversation_caddy_data:/data
     depends_on:
       - conversation-api

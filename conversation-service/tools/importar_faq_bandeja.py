@@ -1,6 +1,6 @@
 """FAQ heredadas de la bandeja aparte → «Lo que el bot sabe en general» del CRM (spec 011, T028).
 
-Se corre UNA vez, antes de retirar la bandeja aparte (8443). Sin `--aplicar` solo cuenta: las FAQ vigentes que
+Se corre UNA vez, antes de retirar la bandeja aparte. Sin `--aplicar` solo cuenta: las FAQ vigentes que
 se publicaron desde la bandeja (fuente `consola`) en la base del bot. Con `--aplicar`, por cada una:
 
 1. la crea en `crm.conocimiento_faq` con `importada_de` = `<fuente>/<entidad>` (y su fila de auditoría

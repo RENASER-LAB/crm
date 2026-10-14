@@ -31,14 +31,11 @@ if [ "$ACCION" = sombra ] || [ "$ACCION" = actualizar ]; then
     || "${AWS[@]}" ecr create-repository --repository-name "$REPO" >/dev/null
   "${AWS[@]}" ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRO" >/dev/null
 
-  echo "== bandeja (conversation-ui)"
-  (cd "$RAIZ/conversation-ui" && npm ci --no-audit --no-fund --loglevel=error && npx ng build >/dev/null)
   echo "== imagen del bot"
   docker build --platform linux/amd64 -q -t "$REPO:base-$TAG" "$RAIZ/conversation-service" >/dev/null
   CTX=$(mktemp -d)
   trap 'rm -rf "$CTX"' EXIT
-  mkdir -p "$CTX/paquete/bandeja"
-  cp -r "$RAIZ/conversation-ui/dist/conversation-ui/browser/." "$CTX/paquete/bandeja/"
+  mkdir -p "$CTX/paquete"
   cp "$RAIZ"/deploy/{compose.yaml,Caddyfile,crm.caddy,Caddyfile.chatbot,conversation-db-init.sql} "$CTX/paquete/"
   printf 'ARG BASE\nFROM ${BASE}\nCOPY paquete /paquete\n' > "$CTX/Dockerfile"
   IMAGEN_REMOTA="$REGISTRO/$REPO:$TAG"

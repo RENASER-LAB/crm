@@ -5,7 +5,7 @@ import type { ConversacionBandejaApi } from '../../core/conversaciones/bandeja-a
  * fuera del horario de atención. Solo se muestran en la consola (cabecera de Conversaciones y
  * campana); nunca mandan nada a nadie.
  *
- * Portado de la bandeja aparte (`conversation-ui/src/app/conversaciones/avisos.ts`). La hora es
+ * Portado de la bandeja aparte, ya retirada (`conversaciones/avisos.ts`). La hora es
  * siempre la de Lima, esté donde esté el equipo que abre la consola.
  */
 

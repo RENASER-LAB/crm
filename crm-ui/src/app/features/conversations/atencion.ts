@@ -20,7 +20,7 @@ const HECHO: Record<AccionAtencion, string> = {
 
 /**
  * «Tomar», «Devolver al bot» y «Resolver» en la cabecera de la conversación abierta (spec 011,
- * research R1 filas 15–18). Portado de la bandeja aparte (`conversation-ui/src/app/app.ts`,
+ * research R1 filas 15–18). Portado de la bandeja aparte, ya retirada (`app.ts`,
  * `command`), sin su inicio de sesión: el CRM actúa como «Consola del equipo».
  *
  * - Cada pulsación arma UN intento con la revisión que se veía y su `Idempotency-Key`.

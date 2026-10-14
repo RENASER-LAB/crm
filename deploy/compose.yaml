@@ -307,7 +307,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-    # Sin `ports`: el webhook y la bandeja entran por Caddy.
+    # Sin `ports`: el webhook y la API entran por Caddy.
 
   conversation-worker:
     profiles: ["chatbot"]
@@ -324,9 +324,8 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on: [app]
-    # 8443: la bandeja del bot nuevo (solo con Caddyfile.chatbot; sin él nadie escucha ahí).
     # 8444: el generador de landings (specs/010; con el perfil `landings`, si no responde 502).
-    ports: ["80:80", "443:443", "8443:8443", "8444:8444"]
+    ports: ["80:80", "443:443", "8444:8444"]
     environment:
       DOMINIO: ${DOMINIO}
       # Solo con Caddyfile.chatbot: `/webhooks/whatsapp*` manda el webhook de Meta al bot nuevo (NUEVO).
@@ -335,12 +334,10 @@ services:
       # La clave en claro no se guarda en ninguna parte.
       PANEL_HASH: ${PANEL_HASH}
     volumes:
-      # CADDYFILE=Caddyfile.chatbot suma el bot y la bandeja; sin la línea, el Caddyfile de siempre.
+      # CADDYFILE=Caddyfile.chatbot suma el bot; sin la línea, el Caddyfile de siempre.
       # Los dos importan las reglas del CRM de crm.caddy.
       - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - ./crm.caddy:/etc/caddy/crm.caddy:ro
-      # La bandeja compilada (conversation-ui/dist/conversation-ui/browser).
-      - ${BANDEJA_DIST:-./bandeja}:/srv/bandeja:ro
       # Los certificados se guardan: sin esto, cada reinicio vuelve a pedirlos y
       # Let's Encrypt limita a cinco por dominio y semana.
       - caddydata:/data

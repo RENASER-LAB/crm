@@ -1,8 +1,10 @@
 import { createHmac, randomInt } from 'node:crypto';
 import { expect, request, test } from '@playwright/test';
+import { CUENTA_EXTERNA, SECRETO_META, SIN_RESULTADOS, buscarEnLaBandeja, entrarEnLaConsola } from './consola';
 
 // Postulantes de EX (spec 007) contra el trabajo del harness: API y worker con
-// CONVERSATION_EX_MODE=fake y canal falso de Meta, cuenta renaser-demo (externa 111, en NUEVO).
+// CONVERSATION_EX_MODE=fake y canal falso de Meta, cuenta renaser-demo (externa 111, en NUEVO), y la
+// consola del CRM con la bandeja encendida (spec 011) en E2E_BASE_URL.
 // La prueba hace de EX (espera firmada) y de Meta (mensaje entrante firmado) con los secretos de
 // desarrollo, que son fixtures públicas del entorno local. Un número distinto en cada corrida.
 function variable(nombre: string): string {
@@ -14,8 +16,6 @@ function variable(nombre: string): string {
 }
 
 const SECRETO_EX = 'solo-desarrollo-ex-entrada';
-const SECRETO_META = 'solo-desarrollo-firma';
-const CUENTA_EXTERNA = '111';
 
 function firmaEx(ruta: string, cuerpo: string): Record<string, string> {
   const marca = String(Math.floor(Date.now() / 1000));
@@ -101,22 +101,16 @@ test('un postulante vinculado no sale en la bandeja por defecto ni cuenta en las
     expect(despues.conversations).toBeLessThanOrEqual(antes.conversations);
     expect(despues.executions_by_model['postulantes-v1']).toBeUndefined();
 
-    // En la bandeja: no aparece por defecto y sí con «Postulantes».
-    await page.goto('/');
-    await page.getByLabel('Usuario').fill(usuario);
-    await page.getByLabel('Contraseña').fill(clave);
-    await page.getByRole('button', { name: /^Ingresar/ }).click();
-    await expect(page.getByRole('heading', { name: 'Conversaciones' })).toBeVisible();
-    await page.locator('#account').selectOption(accountId);
-    await page.getByLabel('Buscar por teléfono').fill(numero);
-    await page.getByRole('button', { name: 'Buscar conversaciones' }).click();
-    const fila = page.locator(`.conversation-row[data-phone="${numero}"]`);
-    await expect(page.getByText('No hay conversaciones con estos filtros.')).toBeVisible();
-    await expect(fila).toHaveCount(0);
-    await page.getByLabel('Postulantes').check();
-    await expect(fila).toBeVisible();
-    await page.getByLabel('Postulantes').uncheck();
-    await expect(fila).toHaveCount(0);
+    // En la consola: no aparece por defecto y sí con «Postulantes».
+    await entrarEnLaConsola(page);
+    let filas = await buscarEnLaBandeja(page, numero);
+    await expect(page.getByText(SIN_RESULTADOS)).toBeVisible();
+    await expect(filas).toHaveCount(0);
+    filas = await buscarEnLaBandeja(page, numero, true);
+    await expect(filas).toHaveCount(1);
+    await page.locator('.cv-chips .chip', { hasText: 'Todas' }).click();
+    await expect(page.getByText(SIN_RESULTADOS)).toBeVisible();
+    await expect(filas).toHaveCount(0);
   } finally {
     await api.dispose();
   }

@@ -6,9 +6,8 @@ CRM de seguimiento de asistentes a eventos por WhatsApp. Monorepo:
 |---|---|---|
 | `src/` (raíz) | Backend Spring Boot 4.1 · Java 25 · Maven · Modulith | P1 + P2 por paquete (ver README de cada módulo) |
 | `conversation-service/` | **El chatbot de WhatsApp** (Python): conversa, capta, inscribe y entrega entradas; se integra con el CRM por `conversationclient` (specs/002) | — |
-| `conversation-ui/` | Bandeja del equipo para las conversaciones del chatbot | — |
 | `agent-service/` | Ayudas de IA del CRM (flyers, landings, recordatorios, resumen de conversaciones) · FastAPI · LangGraph. No es el chatbot | P4 |
-| `crm-ui/` | Consola y escáner · Angular | P3 |
+| `crm-ui/` | Consola (también atiende las conversaciones del chatbot, specs/011) y escáner · Angular | P3 |
 | `contracts/` | **Fuente de verdad de la unión**: OpenAPI, eventos, plantillas, token, vault | P2 (cambios con aprobación del consumidor) |
 | `vault/` | Configuración y conocimiento en Markdown | estructura P2 · contenido marketing |
 | `docs/` | Plan, investigación y tareas por persona | — |

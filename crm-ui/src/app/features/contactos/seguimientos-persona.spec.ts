@@ -5,7 +5,7 @@ import { CONSOLA, Seguimiento, SeguimientosApi } from '../../core/seguimientos/s
 import { SeguimientosPersona } from './seguimientos-persona';
 
 /**
- * Casos portados de `conversation-ui/src/app/seguimiento/seguimiento.spec.ts` (spec 011, R1):
+ * Casos portados de la bandeja aparte, ya retirada (`seguimiento/seguimiento.spec.ts`) (spec 011, R1):
  * 409 recarga sin reintentar, «Verificar» con la misma clave y cuerpo, alta repetida sin duplicar.
  */
 describe('SeguimientosPersona', () => {

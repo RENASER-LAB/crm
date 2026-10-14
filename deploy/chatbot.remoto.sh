@@ -8,9 +8,9 @@
 #   retorno  el webhook vuelve al CRM y el bot nuevo queda en SOMBRA. El CRM ya no tiene bot propio
 #            (docs/limpieza-bot-antiguo.md): guarda los mensajes y una persona contesta desde la
 #            consola; siguen CONFIRMO/NO_PODRE, los Flows, la baja y la agenda.
-#   actualizar  solo la imagen del bot y la bandeja (el CRM no se reinicia).
+#   actualizar  solo la imagen del bot (el CRM no se reinicia).
 #   liberar  LIBERAR=<últimos dígitos>: devuelve al bot las conversaciones de ese número que
-#            quedaron «pendientes de una persona» (lo mismo que «Devolver» en la bandeja).
+#            quedaron «pendientes de una persona» (lo mismo que «Devolver al bot» en la consola).
 #   grupo    GRUPO=https://chat.whatsapp.com/…: el enlace al que invita la captación del bot.
 #   consola  la Consola del equipo (specs/011) sin repetir `sombra`: operador «consola», credencial de
 #            servicio del CRM hacia el bot y RENASER_CONVERSACION_BANDEJA_*; reinicia solo el CRM.
@@ -47,12 +47,11 @@ esperar_sano() {
   echo "!! $servicio no quedó sano en 5 minutos"; docker compose logs --tail 40 "$servicio"; return 1
 }
 salud() {
-  # Puertos del Caddy en esta máquina (443/8443; otros solo en la prueba local).
-  local h=${PUERTO_HTTPS:-443} b=${PUERTO_BANDEJA:-8443} c=${CURL_CA:+--cacert $CURL_CA}
+  # Puerto del Caddy en esta máquina (443; otro solo en la prueba local).
+  local h=${PUERTO_HTTPS:-443} c=${CURL_CA:+--cacert $CURL_CA}
   echo "-- salud (por el Caddy de esta máquina)"
   printf '  CRM  /api/eventos   → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/api/eventos")"
   printf '  bot  /health/ready  → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/health/ready")"
-  printf '  bandeja :8443       → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$b:127.0.0.1" "https://$DOMINIO:$b/")"
   printf '  consola /api/bandeja sin clave → %s (401 = protegida)\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/api/bandeja/estado")"
   printf '  webhook de Meta     → %s\n' "$( [ -n "$(env_get WEBHOOK_AL_BOT)" ] && echo 'bot NUEVO' || echo 'CRM (sin respuesta automática)')"
   echo "-- fases"
@@ -60,17 +59,6 @@ salud() {
   echo "  bot: $(sql "select string_agg(cuenta_externa || '=' || fase, ' ') from conversacion.cuenta_canal" 2>/dev/null)"
 }
 version_crm() { sql "select coalesce(max(version::int),0) from crm.flyway_schema_history where success"; }
-
-copiar_bandeja() {
-  # Dentro de la MISMA carpeta: Caddy la monta, y una carpeta reemplazada (rm + cp) le deja la
-  # vieja, ya borrada, y la bandeja da 404 hasta reiniciarlo.
-  mkdir -p bandeja && find bandeja -mindepth 1 -delete && cp -r "$1/." bandeja/
-  if docker compose ps --status running --services 2>/dev/null | grep -qx caddy \
-     && ! docker compose exec -T caddy test -f /srv/bandeja/index.html; then
-    echo "   Caddy veía la carpeta anterior de la bandeja: se reinicia (unos segundos)"
-    docker compose restart caddy >/dev/null
-  fi
-}
 
 respaldar() {
   for f in compose.yaml Caddyfile .env; do [ -f "$f" ] && cp -p "$f" "$f.antes-chatbot-$SELLO"; done
@@ -92,19 +80,18 @@ sombra() {
     docker pull -q "$IMAGEN_REMOTA"
     docker tag "$IMAGEN_REMOTA" renaser-conversation:local
   fi
-  echo "-- archivos (compose.yaml, Caddyfile, crm.caddy, Caddyfile.chatbot, conversation-db-init.sql, bandeja)"
+  echo "-- archivos (compose.yaml, Caddyfile, crm.caddy, Caddyfile.chatbot, conversation-db-init.sql)"
   local id; id=$(docker create renaser-conversation:local)
   rm -rf "paquete-$SELLO"; docker cp "$id:/paquete" "paquete-$SELLO" >/dev/null; docker rm -f "$id" >/dev/null
   diff -u compose.yaml "paquete-$SELLO/compose.yaml" > "compose.yaml.diff-$SELLO" || true
   echo "   compose.yaml: $(grep -cE '^[-+][^-+]' "compose.yaml.diff-$SELLO" || true) líneas cambian (detalle en compose.yaml.diff-$SELLO)"
   cp "paquete-$SELLO"/{compose.yaml,Caddyfile,crm.caddy,Caddyfile.chatbot,conversation-db-init.sql} .
-  copiar_bandeja "paquete-$SELLO/bandeja" && rm -rf "paquete-$SELLO"
+  rm -rf "paquete-$SELLO"
 
   echo "-- .env"
   local perfiles; perfiles=$(env_get COMPOSE_PROFILES)
   case ",$perfiles," in *,chatbot,*) ;; *) env_set COMPOSE_PROFILES "${perfiles:+$perfiles,}chatbot" ;; esac
   env_set CADDYFILE Caddyfile.chatbot
-  env_set BANDEJA_DIST ./bandeja
   env_set IMAGEN_CONVERSACION renaser-conversation:local
   env_falta CONVERSATION_DB_PASSWORD && env_set CONVERSATION_DB_PASSWORD "$(openssl rand -hex 24)"
   if env_falta CONVERSATION_MODEL_API_KEY; then
@@ -337,9 +324,6 @@ actualizar() {
   aws ecr get-login-password --region "${REGION:-us-east-1}" | docker login --username AWS --password-stdin "${IMAGEN_REMOTA%%/*}" >/dev/null
   docker pull -q "$IMAGEN_REMOTA"
   docker tag "$IMAGEN_REMOTA" renaser-conversation:local
-  local id; id=$(docker create renaser-conversation:local)
-  rm -rf "paquete-$SELLO"; docker cp "$id:/paquete" "paquete-$SELLO" >/dev/null; docker rm -f "$id" >/dev/null
-  copiar_bandeja "paquete-$SELLO/bandeja" && rm -rf "paquete-$SELLO"
   echo "-- bot con la imagen nueva (migraciones del bot si las hay; el CRM sigue igual)"
   docker compose up -d conversation-api conversation-worker
   esperar_sano conversation-api

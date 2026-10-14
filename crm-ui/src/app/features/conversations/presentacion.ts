@@ -10,7 +10,7 @@ import type {
 /**
  * Cómo se ve y se dice lo que manda el bot en la pestaña «Bandeja» de Conversaciones.
  *
- * Portado de la bandeja aparte (`conversation-ui/src/app/presentation.ts`) y pasado a palabras de
+ * Portado de la bandeja aparte, ya retirada (`presentation.ts`) y pasado a palabras de
  * la consola, para alguien que no sabe qué es un «estado de ejecución». Funciones puras: la vista
  * solo las pinta. El texto de los mensajes se devuelve tal cual y Angular lo pinta como texto:
  * nunca se interpreta como HTML.

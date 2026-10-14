@@ -10,7 +10,7 @@ import { apiBandejaSeguimientosPost } from '../api/fn/operations/api-bandeja-seg
  * cuándo. La autoridad es el bot (`/v1/seguimientos`); la consola habla con él por el proxy del CRM
  * (`/api/bandeja/seguimientos`), que pone la cuenta y el responsable. Aquí no se guarda copia.
  *
- * Las reglas se portaron de la bandeja aparte (`conversation-ui/src/app/seguimiento/reglas.ts`):
+ * Las reglas se portaron de la bandeja aparte, ya retirada (`seguimiento/reglas.ts`):
  * reflejan las del bot para no ofrecer botones que terminarían en 422; el bot sigue decidiendo.
  *
  * El responsable, como lo trata el proxy: en la respuesta, `responsable` es el id del bot y

@@ -17,7 +17,7 @@ import {
   responsableLegible,
 } from './seguimientos-api';
 
-/** Casos portados de `conversation-ui/src/app/seguimiento/reglas.spec.ts` (spec 011, research R1). */
+/** Casos portados de la bandeja aparte, ya retirada (`seguimiento/reglas.spec.ts`) (spec 011, research R1). */
 describe('Reglas de seguimiento', () => {
   const ahora = Date.parse('2026-10-02T12:00:00Z');
   const s: Seguimiento = {

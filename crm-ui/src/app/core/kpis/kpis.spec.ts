@@ -35,7 +35,7 @@ describe('porcentajes', () => {
   });
 });
 
-/** Casos portados de `conversation-ui/src/app/metricas/metricas.spec.ts` (spec 011, research R1 y R6). */
+/** Casos portados de la bandeja aparte, ya retirada (`metricas/metricas.spec.ts`) (spec 011, research R1 y R6). */
 describe('métricas del bot', () => {
   const base: MetricasBot = {
     as_of: '2026-10-02T12:00:00Z', captured: 4, confirmed_conversions: 1, pending: 2,

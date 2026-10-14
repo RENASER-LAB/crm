@@ -6,7 +6,8 @@
 #                                       esas rutas: todo lo suyo vive en /api, /webhooks, /actuator…
 #   https://DOMINIO/webhooks/whatsapp → Java, salvo en la fase NUEVO: WEBHOOK_AL_BOT=/webhooks/whatsapp*
 #                                       en el .env y `docker compose up -d caddy`. Vaciarla es el RETORNO.
-#   https://DOMINIO:8443              → la bandeja (mismo certificado; abrir 8443 en el grupo de seguridad).
+# El equipo atiende desde «Conversaciones» del CRM (/api/bandeja, con la clave del panel, ver crm.caddy): la
+# bandeja aparte y su puerto propio se retiraron en la spec 011.
 import crm.caddy
 
 {$DOMINIO} {
@@ -15,31 +16,6 @@ import crm.caddy
 		reverse_proxy conversation-api:8010
 	}
 	import crm
-}
-
-{$DOMINIO}:8443 {
-	encode zstd gzip
-
-	header {
-		Strict-Transport-Security "max-age=31536000"
-		X-Content-Type-Options nosniff
-		Referrer-Policy no-referrer
-		X-Frame-Options DENY
-		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
-	}
-
-	# La API de la bandeja; la autenticación es propia (sesión por operador + CSRF).
-	@servicio path /v1/* /health/*
-	handle @servicio {
-		reverse_proxy conversation-api:8010
-	}
-
-	# La bandeja Angular compilada; cualquier otra ruta cae en index.html.
-	handle {
-		root * /srv/bandeja
-		try_files {path} /index.html
-		file_server
-	}
 }
 
 # El generador de landings (specs/010). Abrir el 8444 en el grupo de seguridad.

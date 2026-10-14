@@ -21,7 +21,7 @@ import { nuevoId } from '../../shared/id';
  * credencial de servicio en nombre de «Consola del equipo». Por eso aquí no hay segundo inicio de
  * sesión, ni CSRF, ni `account_id`: el CRM pone la cuenta y el responsable.
  *
- * Tres reglas portadas de la bandeja aparte (`conversation-ui/src/app/api.ts` y `app.ts`):
+ * Tres reglas portadas de la bandeja aparte, ya retirada (`api.ts` y `app.ts`):
  * - Toda escritura lleva `Idempotency-Key` (UUIDv7). Se arma una vez con `prepararAtencion` o
  *   `prepararEnvio` y, si la respuesta se pierde, el reintento manda **la misma clave y el mismo
  *   cuerpo**: el bot devuelve lo que ya hizo en vez de tomar o enviar dos veces.

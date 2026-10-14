@@ -6,7 +6,7 @@
  * clave y el servidor devuelve lo que ya hizo en vez de hacerlo dos veces.
  *
  * Los primeros 48 bits son los milisegundos UTC, así que ordenan por fecha; el resto es aleatorio
- * seguro (`crypto.getRandomValues`). Portado de la bandeja aparte (`conversation-ui/src/app/id.ts`),
+ * seguro (`crypto.getRandomValues`). Portado de la bandeja aparte, ya retirada (`id.ts`),
  * que el bot ya acepta tal cual.
  */
 export function nuevoId(ahora: number = Date.now()): string {

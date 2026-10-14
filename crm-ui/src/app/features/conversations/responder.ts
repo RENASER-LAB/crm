@@ -41,7 +41,7 @@ interface Pendiente {
  * El cuadro para responder al pie de la conversación abierta en «Bandeja» (spec 011).
  *
  * Es el mismo de siempre —respuestas rápidas, Enter envía, contador, «Enviando…»— con lo que
- * exige el bot nuevo (portado de `conversation-ui/src/app/app.ts`, `send`):
+ * exige el bot nuevo (portado de `app.ts`, `send`, de la bandeja aparte ya retirada):
  * - La respuesta va como `SolicitudEnvio`: la prueba de la toma (sujeto y autorización), su
  *   vigencia, la revisión esperada y `request_id`, que es también la `Idempotency-Key`.
  * - No se manda con una revisión vieja. Después de cada mensaje (de la persona o nuestro) la
