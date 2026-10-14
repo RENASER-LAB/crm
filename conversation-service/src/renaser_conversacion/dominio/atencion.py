@@ -49,6 +49,31 @@ def sujeto(conn, c):
     )
 
 
+def _vigencia_fuera_de_ventana(conn, c, operador_id):
+    """Hasta cuándo vale la autorización de plantilla de una toma con la ventana de 24 h cerrada.
+
+    Solo nace de la petición de la propia persona (principio I): la conversación esperaba a una persona
+    (PENDIENTE_HUMANO) o ya la tenía este mismo responsable y llegó a TOMADA desde PENDIENTE_HUMANO. Vale 24 h
+    desde esa toma; refrescar la toma no la alarga. Una toma por iniciativa propia (desde AUTOMATICA) no
+    autoriza escribir fuera de la ventana.
+    """
+    if c["atencion"] == "PENDIENTE_HUMANO":
+        return ahora() + timedelta(hours=24)
+    if c["atencion"] != "TOMADA" or c["operador_id"] != operador_id:
+        return None
+    toma = conn.execute(
+        """SELECT created_at,datos->>'anterior' AS anterior FROM auditoria
+        WHERE ambito=%s AND entidad=%s AND accion='atencion:tomar'
+        AND datos->>'estado'='TOMADA' AND datos->>'anterior'<>'TOMADA'
+        ORDER BY created_at DESC LIMIT 1""",
+        (c["ambito"], str(c["id"])),
+    ).fetchone()
+    if not toma or toma["anterior"] != "PENDIENTE_HUMANO":
+        return None
+    vigencia = toma["created_at"] + timedelta(hours=24)
+    return vigencia if vigencia > ahora() else None
+
+
 def auditar(conn, c, actor, accion, datos):
     conn.execute(
         "INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos) VALUES(%s,%s,%s,%s,%s,%s)",
@@ -136,26 +161,27 @@ class Atencion:
                 operador_id=responsable,
                 window_until=ventana,
             )
+            vigencia, solo_plantilla = None, False
             if estado == "TOMADA" and ventana and ventana > ahora():
-                acreditado = sujeto(conn, c)
+                vigencia = ventana
+            elif estado == "TOMADA":
+                # Ventana cerrada (spec 011, R3): solo si la persona pidió hablar con alguien, y solo
+                # para plantillas aprobadas de servicio (la política rechaza el texto libre).
+                vigencia, solo_plantilla = _vigencia_fuera_de_ventana(conn, c, operador_id), True
+            acreditado = sujeto(conn, c) if vigencia else None
+            if acreditado:
                 grant_id = nuevo_id()
+                evidencia = {
+                    "message_id": str(acreditado.message_id),
+                    "origen": "WHATSAPP",
+                    "proposito": "atencion_humana_solicitada",
+                }
+                if solo_plantilla:
+                    evidencia["solo_plantilla"] = True
                 conn.execute(
                     """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,finalidad,
                     evidencia,valid_until) VALUES(%s,%s,%s,%s,'SERVICIO',%s,%s)""",
-                    (
-                        grant_id,
-                        c["ambito"],
-                        c["cuenta_id"],
-                        c["interlocutor"],
-                        Jsonb(
-                            {
-                                "message_id": str(acreditado.message_id),
-                                "origen": "WHATSAPP",
-                                "proposito": "atencion_humana_solicitada",
-                            }
-                        ),
-                        ventana,
-                    ),
+                    (grant_id, c["ambito"], c["cuenta_id"], c["interlocutor"], Jsonb(evidencia), vigencia),
                 )
                 result.subject_ref = acreditado
                 result.authorization_ref = AutorizacionRef(id=grant_id, revision=1)

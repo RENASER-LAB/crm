@@ -711,6 +711,19 @@ paths:
   /v1/conversaciones/{id}/atencion:
     post:
       summary: Atencion
+      description: 'TOMAR, DEVOLVER o CERRAR. Al TOMAR con la ventana de 24 h abierta
+        llegan `subject_ref` y
+
+        `authorization_ref` para responder. Con la ventana cerrada solo llegan si
+        la persona pidió hablar con
+
+        alguien (la conversación esperaba a una persona, o este mismo responsable
+        la tomó desde ahí): autorizan
+
+        únicamente plantillas aprobadas de servicio, por 24 h desde esa toma (spec
+        011). `window_until` puede
+
+        estar en el pasado y aun así venir `authorization_ref`.'
       operationId: atencion_v1_conversaciones__id__atencion_post
       parameters:
       - name: id
@@ -1012,6 +1025,27 @@ paths:
             maxLength: 2048
           - type: 'null'
           title: Cursor
+      - name: conversation_id
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          - type: 'null'
+          description: Solo los seguimientos de esta conversación.
+          title: Conversation Id
+        description: Solo los seguimientos de esta conversación.
+      - name: abiertos
+        in: query
+        required: false
+        schema:
+          type: boolean
+          description: 'Solo los abiertos: PENDIENTE o ASIGNADA.'
+          default: false
+          title: Abiertos
+        description: 'Solo los abiertos: PENDIENTE o ASIGNADA.'
       responses:
         '200':
           description: Successful Response
@@ -1169,6 +1203,71 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Metricas'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/plantillas:
+    get:
+      summary: Plantillas Disponibles
+      description: Plantillas aprobadas, vigentes y de finalidad SERVICIO de la cuenta
+        (scope `chat:read`).
+      operationId: plantillas_disponibles_v1_plantillas_get
+      parameters:
+      - name: account_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaPlantillas'
         '401':
           content:
             application/json:
@@ -2299,6 +2398,17 @@ components:
       required:
       - items
       title: PaginaMensajes
+    PaginaPlantillas:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/PlantillaDisponible'
+          type: array
+          title: Items
+      type: object
+      required:
+      - items
+      title: PaginaPlantillas
     PaginaSeguimientos:
       properties:
         items:
@@ -2341,6 +2451,28 @@ components:
       - capture_sync
       - media
       title: PendientesMetricas
+    PlantillaDisponible:
+      properties:
+        name:
+          type: string
+          title: Name
+        language:
+          type: string
+          title: Language
+        variables:
+          items:
+            type: string
+          type: array
+          title: Variables
+      additionalProperties: false
+      type: object
+      required:
+      - name
+      - language
+      - variables
+      title: PlantillaDisponible
+      description: Plantilla aprobada de servicio con la que la consola responde fuera
+        de la ventana (spec 011).
     PresupuestoMetricas:
       properties:
         resource:

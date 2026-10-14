@@ -498,6 +498,14 @@ class Seguimiento(SeguimientoNuevo):
     estado: Literal["PENDIENTE", "ASIGNADA", "RESUELTA", "CANCELADA"]
 
 
+class PlantillaDisponible(Contrato):
+    """Plantilla aprobada de servicio con la que la consola responde fuera de la ventana (spec 011)."""
+
+    name: str
+    language: str
+    variables: list[str]
+
+
 class RegistroCRM(Contrato):
     registro_id: UUID
     evento_id: UUID
