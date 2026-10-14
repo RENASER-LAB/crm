@@ -17,6 +17,7 @@ import {
 import { errorLegible } from '../../core/eventos/gestion-eventos';
 import { etiquetaOrigen, etiquetaTemperatura } from '../../core/interesados/interesados';
 import { SettingsStore } from '../../core/settings/settings-store';
+import { SeguimientosPersona } from './seguimientos-persona';
 
 /** Cómo se dice cada estado de un ticket en la ficha. */
 const TICKET: Record<string, string> = {
@@ -42,8 +43,8 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
  * `/contactos/:id`: la ficha 360 de una persona (GoHighLevel la llama «Contact»).
  *
  * Todo lo que el CRM sabe de un teléfono en una pantalla: sus eventos y en qué quedó en cada uno,
- * sus entradas, lo que le interesó, los últimos mensajes, el consentimiento, la baja, y lo que el
- * equipo anotó (etiquetas y notas). El teléfono va completo, como al abrir una conversación: aquí
+ * sus entradas, lo que le interesó, los últimos mensajes, el consentimiento, la baja, lo que el
+ * equipo anotó (etiquetas y notas) y lo que quedó en hacer con ella (seguimiento, del bot). El teléfono va completo, como al abrir una conversación: aquí
  * se viene a llamar o a escribir.
  *
  * `:id` es el id del contacto, pero también vale el de un asistente, un interesado o una
@@ -51,7 +52,7 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
  */
 @Component({
   selector: 'app-contacto-ficha',
-  imports: [DatePipe, RouterLink],
+  imports: [DatePipe, RouterLink, SeguimientosPersona],
   template: `
     <a routerLink="/contactos" class="volver">← Contactos</a>
 
@@ -168,6 +169,10 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
         </div>
 
         <aside class="lateral">
+          <!-- Lo que el equipo quedó en hacer con esta persona (spec 011, R4). Arriba: es lo que se viene a hacer. -->
+          <app-seguimientos-persona [contactoId]="f.id" [telefono]="f.telefono" [conversacionId]="conversacion() ?? null"
+                                    [abrirAlInicio]="seguimiento() === 'nuevo'" />
+
           @if (f.atribuciones?.length) {
             <section class="card bloque" aria-labelledby="t-origen">
               <h2 id="t-origen">Origen</h2>
@@ -354,6 +359,12 @@ export class ContactoFichaPage {
 
   /** El `:id` de la ruta (withComponentInputBinding) o puesto a mano en las pruebas. */
   readonly id = input.required<string>();
+  /**
+   * `?seguimiento=nuevo&conversacion=<id>`: «Programar seguimiento» desde Conversaciones abre la ficha
+   * con el formulario listo y la conversación ya elegida.
+   */
+  readonly seguimiento = input<string | undefined>();
+  readonly conversacion = input<string | undefined>();
 
   protected readonly ficha = resource<ContactoFicha, string>({
     params: () => this.id(),
