@@ -118,6 +118,11 @@ public class Aprobacion {
             if (p.diaEventoId() != null && s.evento().dia(p.diaEventoId()).isEmpty()) {
                 throw new DatoInvalidoException("El día " + p.diaEventoId() + " no es de este evento");
             }
+            // FR-012 (specs/011): una landing usa las fechas de su campaña; para otra fecha, otra campaña.
+            if (p.diaEventoId() != null && !deLaCampana(s.evento(), p.diaEventoId())) {
+                throw new DatoInvalidoException("Esa fecha no es de esta campaña: las landings usan las fechas de su "
+                        + "campaña. Para otra fecha, crea otra campaña.");
+            }
             porEtiqueta.put(p.etiqueta(), p);
         }
 
@@ -208,6 +213,12 @@ public class Aprobacion {
                 "{\"version\":" + p.version().getNumero() + "}");
         return new HtmlFinal(slug(p.campana().getNombre()) + "-" + slug(p.variante().getNombre()) + "-v"
                 + p.version().getNumero() + ".html", montado.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** El día es de la campaña; una campaña de todo el evento (sin días propios) admite cualquiera del evento. */
+    static boolean deLaCampana(DatosEvento evento, UUID diaId) {
+        boolean conDias = evento.diaCampana() != null || !evento.diasCampana().isEmpty();
+        return !conDias || evento.dia(diaId).map(evento::esDeLaCampana).orElse(false);
     }
 
     private List<String> opcionesAprobada(Variante variante) {

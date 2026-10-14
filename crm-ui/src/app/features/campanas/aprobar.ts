@@ -45,7 +45,8 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
     @if (v.opciones.length) {
       <div class="bloque">
         <h3>¿A qué día del evento va cada opción del formulario?</h3>
-        <p class="ayuda">El CRM lo propone leyendo la fecha de cada opción. Revísalo y confírmalo.</p>
+        <p class="ayuda">El CRM lo propone leyendo la fecha de cada opción. Revísalo y confírmalo. Solo se ofrecen las
+          fechas de esta campaña: para otra fecha, crea otra campaña.</p>
         <ul class="mapeo">
           @for (m of mapeo(); track m.etiqueta; let i = $index) {
             <li>
@@ -61,9 +62,6 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
                 @else if (m.confianza !== null) { Propuesto ({{ porcentaje(m.confianza) }}) }
                 @else { Sin proponer }
               </small>
-              @if (diaCampana() && m.diaEventoId && m.diaEventoId !== diaCampana()) {
-                <small class="muted otro-dia">Otro día: quien lo elija se registra ese día, atribuido a esta campaña.</small>
-              }
             </li>
           }
         </ul>

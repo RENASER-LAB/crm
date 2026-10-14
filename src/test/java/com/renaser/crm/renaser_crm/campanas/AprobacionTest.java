@@ -36,7 +36,13 @@ class AprobacionTest extends PruebaDeCampanas {
 
     private UUID varianteRevisada() throws Exception {
         Evento week = crearSemana("renaser-week");
-        UUID variante = crearVariante(crearCampana(week.getId(), "Riqueza · Mié 16", dia(16).getId()), "Hero negro");
+        UUID campana = crearCampana(week.getId(), "Riqueza · Mié 16", dia(16).getId());
+        // La campaña es del 16, el 18 y el 19: su landing solo ofrece esas fechas (FR-012).
+        for (int d : new int[] {18, 19}) {
+            jdbc.sql("insert into crm.campana_dia (campana_id, dia_evento_id) values (:c, :d)")
+                    .param("c", campana).param("d", dia(d).getId()).update();
+        }
+        UUID variante = crearVariante(campana, "Hero negro");
         subir(variante, "hero.html", landing("RENASER WEEK · Miércoles 16", V16, V19)).andExpect(status().isCreated());
         return variante;
     }
@@ -84,6 +90,15 @@ class AprobacionTest extends PruebaDeCampanas {
         putJson("/api/admin/variantes/" + variante + "/mapeo",
                 "{\"opciones\":[{\"etiqueta\":\"Domingo 20\",\"diaEventoId\":\"" + dia(16).getId() + "\"}]}")
                 .andExpect(status().is(422));
+        // FR-012 (specs/011): un día del evento que no es de la campaña tampoco; y la consola solo ofrece los suyos.
+        putJson("/api/admin/variantes/" + variante + "/mapeo",
+                "{\"opciones\":[{\"etiqueta\":\"" + V16 + "\",\"diaEventoId\":\"" + dia(17).getId() + "\"}]}")
+                .andExpect(status().is(422))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("no es de esta campaña")));
+        assertThat(leer("/api/admin/variantes/" + variante).get("diasEvento").findValues("id"))
+                .extracting(JsonNode::asString)
+                .containsExactlyInAnyOrder(dia(16).getId().toString(), dia(18).getId().toString(),
+                        dia(19).getId().toString());
     }
 
     @Test

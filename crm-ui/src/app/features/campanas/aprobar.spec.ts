@@ -30,6 +30,14 @@ describe('Aprobar', () => {
   const botonAprobar = (el: HTMLElement) =>
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Aprobar'));
 
+  it('solo ofrece las fechas de su campaña (FR-012) y lo dice', () => {
+    const { el } = pintar(varianteDePrueba({ diasEvento: [{ id: 'd16', fecha: '2026-09-16', inicio: '19:00' }] }));
+    const opciones = [...el.querySelectorAll('select option')].map((o) => o.getAttribute('value')).filter(Boolean);
+    expect(new Set(opciones)).toEqual(new Set(['d16']));
+    expect(el.textContent).toContain('Solo se ofrecen las fechas de esta campaña');
+    expect(el.textContent).not.toContain('Otro día');
+  });
+
   it('con un bloqueante abierto el botón queda deshabilitado y dice por qué, en llano', () => {
     const { el } = pintar(
       varianteDePrueba({

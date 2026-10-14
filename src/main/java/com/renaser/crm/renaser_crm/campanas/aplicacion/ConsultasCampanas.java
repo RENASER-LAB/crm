@@ -150,7 +150,9 @@ public class ConsultasCampanas {
                         s.revision().getMotor(), s.revision().getError(),
                         s.hallazgos().stream().map(h -> hallazgo(h, s.evento())).toList()),
                 s.opciones(), s.mapeo(),
+                // Solo las fechas de su campaña (FR-012): una landing no ofrece otros días del evento.
                 s.evento().dias().stream()
+                        .filter(d -> Aprobacion.deLaCampana(s.evento(), d.id()))
                         .map(d -> new DiaVista(d.id(), d.fecha(), d.inicio() == null ? null : d.inicio().toString()))
                         .toList());
     }

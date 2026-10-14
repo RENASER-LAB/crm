@@ -74,7 +74,8 @@ class VariantesAdminControllerTest extends PruebaDeCampanas {
                 .isEqualTo(v8.getBytes(StandardCharsets.UTF_8).length);
         assertThat(detalle.get("revision").get("version").asInt()).isEqualTo(2);
         assertThat(detalle.get("endpointRegistro").asString()).isEqualTo("https://crm.prueba/api/intake");
-        assertThat(detalle.get("diasEvento")).hasSize(4);
+        // Solo las fechas de su campaña (specs/011, FR-012): la campaña es del 16.
+        assertThat(detalle.get("diasEvento")).hasSize(1);
     }
 
     @Test
