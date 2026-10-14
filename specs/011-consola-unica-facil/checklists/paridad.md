@@ -126,3 +126,37 @@ bot. Los recorridos son scripts de Playwright (Chromium, 1366×768 y 390×844) q
   deshabilitada mientras espera), así que «el borrador se conserva» se comprobó en la fila 23; y los seguimientos
   vencidos de Inicio enlazan a la conversación en Bandeja, no a la ficha (fila 30): el bot no tiene una consulta de
   conversación por id con la que el proxy pueda poner el contacto en la lista de todo el equipo.
+
+## Cierre (T055, 14/10/2026, tras el retiro)
+
+Rama `011/cierre` con T028, T052–T054 y T039. Q11–Q18 en la misma pila local (Playwright y Maestro):
+
+- **Q11**: «Nuevo evento» con 8 filas «valor · Cambiar», sin términos prohibidos; fecha pasada → «Esa fecha ya pasó.»
+  junto al campo sin borrar lo escrito; «Crear» → «Creando…» al instante y en 1,6 s la pestaña Campañas.
+- **Q12**: `alta-evento.spec.ts` («si se cae la conexión, lo escrito y la clave quedan: el reintento no duplica») y
+  `AltaCampanaIT` (reintento sin duplicar). No se probó cerrando la pestaña de verdad.
+- **Q13**: «Aprobar» las dos landings → «Todo listo» → «Aprobar y publicar» → «Sí, publicar ahora» → «El bot ya lo
+  reconoce» a los 55 s; el texto del enlace de WhatsApp (`(c:…)`) de una persona de prueba: el bot da la campaña, y
+  con «Quiero inscribirme», el nombre y «Acepto e inscribo» queda en `crm.asistente` del evento.
+- **Q14**: `PublicarCampanaIT.dePago` y `lista-publicar.spec.ts` («pagando por su enlace»); no se recorrió a mano.
+- **Q15**: «Preparar con IA» marcado por defecto; con los falsos de `dev` la landing y el flyer quedan listos en
+  segundos (el avance en palabras pasa demasiado rápido para verlo; lo cubre `lista-publicar.spec.ts`). Generador
+  apagado: `GeneradorLandingsTest`.
+- **Q16**: «+ Otra landing» suma «Landing 2» al instante con su revisión.
+- **Q17**: dos pestañas: la primera guarda («Campaña guardada.»), la segunda ve «Otra persona cambió esta campaña.
+  Recarga para ver sus cambios.» y no pisa.
+- **Q18**: R13 sin hallazgos (`transition: all`, `ease-in`, `scale(0)` solo en las pruebas que lo prohíben y en un
+  comentario); con «reducir movimiento» los botones solo animan opacidad y color; 0 indicadores sin texto; a 1366 px
+  ninguna de 9 pantallas desborda.
+- **Maestro** (T039, contra el CRM en 15435): 9/10; 01, 02 y 03 pasan tras ajustarlos. Falla `05-plantilla-en-paso`
+  al elegir una opción de un `<select>`, que Maestro web no hace (lo dice su README); esa pantalla no la tocó la 011.
+- **Playwright** (casos de postulantes portados a la consola): 7/7.
+
+| Puerta | Línea base | Fase A | Cierre |
+|---|---|---|---|
+| MVN | 805 + 556, verde | 838 + 601, verde (2 min 8 s) | **838 + 601**, 0 fallos (3 min 21 s) |
+| NG | 109 archivos, 1430 | 123 archivos, 1582 (×3) | **123 archivos, 1582** (×4 en verde); build correcto |
+| PY (15434) | 530 + 1 fallo previo | 541 | **541**, 0 fallos |
+| LST | — | 69 / 7 archivos | **69 / 7 archivos** |
+| ESC sin evento | 112/112 | 112/112 | **112/112** (5 min 22 s) |
+| ESC con evento | 112/112 | 112/112 | **112/112** (5 min 22 s) |
