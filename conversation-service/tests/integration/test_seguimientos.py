@@ -270,3 +270,64 @@ def test_listado_paginado_por_vencimiento_y_cursor_ligado(almacen, cuenta, clien
         assert r.status_code == 422 and r.json()["code"] == "cursor_invalido"
     otra = almacen.crear_cuenta(cuenta["ambito"], "333")
     assert cliente.get("/v1/seguimientos", params={"account_id": str(otra["id"])}).status_code == 403
+
+
+def listar(cliente, cuenta, **filtros):
+    r = cliente.get("/v1/seguimientos", params={"account_id": str(cuenta["id"])} | filtros)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_filtro_por_conversacion_y_solo_abiertos(almacen, cuenta, cliente, ana):
+    """Spec 011 (R4): la ficha de la persona pide los de su conversación; Inicio, los abiertos del equipo."""
+    c1 = conversacion(almacen, "51999999001", "m1")
+    c2 = conversacion(almacen, "51999999002", "m2")
+    abierto = crear(cliente, nuevo(c1, horas=10)).json()
+    cancelado = crear(cliente, nuevo(c1, horas=20)).json()
+    assert cambiar(cliente, cancelado, "CANCELADA").status_code == 200
+    resuelto = crear(cliente, nuevo(c1, responsable=ana["id"], horas=30)).json()
+    assert cambiar(cliente, resuelto, "RESUELTA", responsable=ana["id"]).status_code == 200
+    ajeno = crear(cliente, nuevo(c2, horas=5)).json()
+
+    def ids(pagina):
+        return [t["id"] for t in pagina["items"]]
+
+    assert ids(listar(cliente, cuenta, conversation_id=str(c1["id"]))) == [
+        abierto["id"],
+        cancelado["id"],
+        resuelto["id"],
+    ]
+    assert ids(listar(cliente, cuenta, conversation_id=str(c1["id"]), abiertos="true")) == [abierto["id"]]
+    assert ids(listar(cliente, cuenta, abiertos="true")) == [ajeno["id"], abierto["id"]]
+    assert ids(listar(cliente, cuenta, abiertos="false")) == [
+        ajeno["id"],
+        abierto["id"],
+        cancelado["id"],
+        resuelto["id"],
+    ]
+    # Una conversación de nadie (u otra cuenta) no es un error: no tiene seguimientos.
+    assert listar(cliente, cuenta, conversation_id=str(nuevo_id())) == {"items": [], "next_cursor": None}
+    r = cliente.get(
+        "/v1/seguimientos", params={"account_id": str(cuenta["id"]), "conversation_id": "no-uuid"}
+    )
+    assert r.status_code == 422
+
+
+def test_cursor_ligado_a_los_filtros(almacen, cuenta, cliente):
+    c1 = conversacion(almacen, "51999999001", "m1")
+    c2 = conversacion(almacen, "51999999002", "m2")
+    for horas in (10, 20, 30):
+        crear(cliente, nuevo(c1, horas=horas))
+    crear(cliente, nuevo(c2, horas=15))
+    filtro = {"conversation_id": str(c1["id"])}
+    primera = listar(cliente, cuenta, limit=2, **filtro)
+    assert len(primera["items"]) == 2 and primera["next_cursor"]
+    segunda = listar(cliente, cuenta, limit=2, cursor=primera["next_cursor"], **filtro)
+    assert len(segunda["items"]) == 1 and segunda["next_cursor"] is None
+    assert {t["conversation_id"] for t in primera["items"] + segunda["items"]} == {str(c1["id"])}
+    for otros in ({}, {"conversation_id": str(c2["id"])}, filtro | {"abiertos": "true"}):
+        r = cliente.get(
+            "/v1/seguimientos",
+            params={"account_id": str(cuenta["id"]), "limit": 2, "cursor": primera["next_cursor"]} | otros,
+        )
+        assert r.status_code == 422 and r.json()["code"] == "cursor_invalido"
