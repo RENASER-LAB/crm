@@ -7,6 +7,9 @@
   window.fbq = function (tipo, nombre, datos, opciones) { window.__eventosPixel.push({ tipo: tipo, nombre: nombre, datos: datos || {}, opciones: opciones || {} }); };
   window.rn = { evento: function (n, d, id) { if (ESTANDAR.indexOf(n) >= 0) fbq('track', n, d, id ? { eventID: id } : {}); else fbq('trackCustom', pref ? pref + '_' + n : n, d, id ? { eventID: id } : {}); } };
   var pagina = document.body.dataset.pagina;
+  // Etapas del embudo por defecto de la marca (contratos/src/embudo.ts).
+  var etapa = function (n) { fbq('trackCustom', 'Etapa_' + (pref ? pref + '_' : '') + n, {}); };
+  if (pagina === 'landing' || pagina === 'registro') etapa('Entro');
   rn.evento('PageView');
   if (pagina === 'landing') { rn.evento('ViewContent', { content_name: 'Alquimia de Prueba' }); rn.evento('Info_View'); }
   if (pagina === 'registro') rn.evento('Formulario_Iniciado');
@@ -43,6 +46,7 @@
     if (i < pasos.length - 1) { i++; mostrar(); return; }
     var nc = descalificado();
     enviar(true).then(function () {
+      etapa('Se_Registro');
       if (nc) rn.evento('No_Calificado'); else { rn.evento('Lead', {}, ids.lead); rn.evento('CompleteRegistration', {}, ids.complete_registration); if (pref) fbq('trackCustom', pref + '_Lead', {}, {}); }
       setTimeout(function () { location.href = '../gracias/' + (nc ? '?r=nc' : ''); }, 50);
     });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Brief, referenciaModelo, Cuestionario, Evento, calificar, cuestionarioCorto, erroresBrief, eventoDesdeBrief, eventoPasado, normalizar, seccionesPosibles, sugerirSlug, telefonoE164, validarRespuesta, Marca } from './index.ts';
+import { Brief, referenciaModelo, Cuestionario, Evento, calificar, cuestionarioCorto, erroresBrief, eventoDesdeBrief, eventoPasado, normalizar, seccionesPosibles, sugerirSlug, telefonoE164, validarRespuesta, Marca, Embudo, Disparador, claveEtapa, embudoDelEvento, validarContraMarca } from './index.ts';
 
 const marca = Marca.parse({ ponentes: [{ id: 'kelin', nombre: 'Kelin Merma' }], privacidad: { texto: 'x' } });
 const sesion = { id: 'aqp', ciudad: 'Arequipa', lugar: 'Teatro Fénix', fecha: '2099-11-14', hora_inicio: '18:00', hora_fin: '21:00' };
@@ -129,5 +129,41 @@ describe('ajustes del editor', () => {
     expect(Ajustes.safeParse({ reglas: [{ ...base, selector: '.a{}</style>', propiedades: { color: 'red' } }] }).success).toBe(false);
     expect(Ajustes.safeParse({ reglas: [{ ...base, propiedades: {} }] }).success).toBe(false);
     expect(Ajustes.safeParse({ tema: { 'rn-primario': 'red' } }).success).toBe(false);
+  });
+});
+
+describe('etapas del embudo', () => {
+  const pago = { acceso: { tipo: 'pagado' }, planes: [{ id: 'general', nombre: 'General', precio: 97, link_pago: 'https://pay.hotmart.com/X1' }] };
+  const evento = (seguimiento: object, cambios: object = {}) => Evento.parse({ evento: 'sar-oct-2026', campana: 'Sistema de Alto Rendimiento', seo: { titulo: 't', descripcion: 'd' }, sesiones: [sesion], acceso: { tipo: 'gratuito' }, ponentes: ['kelin'], registro: { modo: 'corto' }, seguimiento, ...cambios });
+  it('la marca trae las de siempre y cada una va al Pixel con la palabra Etapa, el prefijo y su nombre', () => {
+    const e = embudoDelEvento(evento({ prefijo_eventos: 'Sistema_Alto' }, pago), marca);
+    expect(e.map(x => x.evento)).toEqual(['Etapa_Sistema_Alto_Entro', 'Etapa_Sistema_Alto_Vio_Ponentes', 'Etapa_Sistema_Alto_Vio_Precios',
+      'Etapa_Sistema_Alto_Empezo_Formulario', 'Etapa_Sistema_Alto_Se_Registro', 'Etapa_Sistema_Alto_Toco_Pagar']);
+    expect(e.map(x => x.orden)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(e.length).toBeLessThan(8);
+  });
+  it('en un evento gratis no van los precios ni el pago de la marca; las propias van todas', () => {
+    expect(embudoDelEvento(evento({ prefijo_eventos: 'Sistema_Alto' }), marca).map(x => [x.nombre, x.orden]))
+      .toEqual([['Entró', 1], ['Vio ponentes', 2], ['Empezó formulario', 3], ['Se registró', 4]]);
+    const propias = [{ nombre: 'Tocó pagar', disparador: 'clic:pago' }];
+    expect(embudoDelEvento(evento({ embudo: propias }), marca).map(x => x.evento)).toEqual(['Etapa_Toco_Pagar']);
+  });
+  it('un evento puede tener las suyas', () => {
+    const propias = [{ nombre: 'Vio el video', disparador: 'seccion:video' }, { nombre: 'Bajó a la mitad', disparador: 'bajo:50' }];
+    expect(embudoDelEvento(evento({ prefijo_eventos: 'Crea_Reino', embudo: propias }), marca).map(x => [x.evento, x.disparador]))
+      .toEqual([['Etapa_Crea_Reino_Vio_El_Video', 'seccion:video'], ['Etapa_Crea_Reino_Bajo_A_La_Mitad', 'bajo:50']]);
+  });
+  it('rechaza más de 7, nombres o disparadores repetidos y disparadores que no existen', () => {
+    const una = (n: number) => ({ nombre: `Etapa ${n}`, disparador: `paso:${n}` });
+    expect(Embudo.safeParse([1, 2, 3, 4, 5, 6, 7].map(una)).success).toBe(true);
+    expect(Embudo.safeParse([1, 2, 3, 4, 5, 6, 7, 8].map(una)).success).toBe(false);
+    expect(Embudo.safeParse([{ nombre: 'Vio precios', disparador: 'entro' }, { nombre: 'Vió precios', disparador: 'registro' }]).success).toBe(false);
+    expect(Embudo.safeParse([{ nombre: 'A', disparador: 'entro' }, { nombre: 'B', disparador: 'entro' }]).success).toBe(false);
+    for (const d of ['seccion:', 'bajo:30', 'clic:otro', 'paso:0', 'salio']) expect(Disparador.safeParse(d).success).toBe(false);
+  });
+  it('avisa si el nombre en el Pixel pasa de 50 caracteres', () => {
+    const e = evento({ prefijo_eventos: 'Sistema_De_Alto_Rendimiento_Arequipa', embudo: [{ nombre: 'Empezó el formulario largo', disparador: 'formulario' }] });
+    expect(validarContraMarca(e, marca).join()).toMatch(/pasa de 50 caracteres/);
+    expect(claveEtapa('  Tocó   pagar! ')).toBe('Toco_Pagar');
   });
 });
