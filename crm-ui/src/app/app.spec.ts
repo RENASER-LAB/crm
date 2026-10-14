@@ -145,7 +145,6 @@ describe('App · armazón rediseñado (specs/004, T012 y T013)', () => {
       'Llamadas',
       'Tickets',
       'Gestión de equipo',
-      'Base de conocimiento',
     ]);
     expect(lateral()!.querySelectorAll('.proximos a')).toHaveLength(0);
     for (const b of proximos) expect(b.getAttribute('aria-disabled')).toBe('true');

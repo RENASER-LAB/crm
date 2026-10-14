@@ -1,8 +1,7 @@
 import { Component, DestroyRef, computed, inject, resource, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { Api } from '../../core/api/api';
-import { apiBandejaPendientesGet } from '../../core/api/fn/operations/api-bandeja-pendientes-get';
 import type { ConversacionBandeja } from '../../core/api/models/conversacion-bandeja';
+import { BandejaApi } from '../../core/conversaciones/bandeja-api';
 import {
   EventoAdminResumen,
   EventoDetalle,
@@ -135,7 +134,7 @@ export function porQueEspera(c: Pick<ConversacionBandeja, 'state' | 'responsable
               @for (s of v.items; track s.id) {
                 <li>
                   <a class="fila" [routerLink]="s.contacto?.id ? ['/contactos', s.contacto!.id] : '/conversaciones'"
-                     [queryParams]="s.contacto?.id ? null : { id: s.conversation_id }" [attr.title]="s.evidencia">
+                     [queryParams]="s.contacto?.id ? null : { pestana: 'bandeja', id: s.conversation_id }" [attr.title]="s.evidencia">
                     <span class="quien">{{ s.contacto?.nombre || 'Persona sin ficha' }}</span>
                     <span class="motivo tarde">Venció {{ hace(s.vencimiento) }}</span>
                     <span class="detalle">{{ s.evidencia }}</span>
@@ -163,7 +162,7 @@ export function porQueEspera(c: Pick<ConversacionBandeja, 'state' | 'responsable
             <ul>
               @for (c of listaPendientes()?.items ?? []; track c.conversation_id) {
                 <li>
-                  <a class="fila" [routerLink]="'/conversaciones'" [queryParams]="{ id: c.conversation_id }" [attr.title]="quien(c)">
+                  <a class="fila" [routerLink]="'/conversaciones'" [queryParams]="{ pestana: 'bandeja', id: c.conversation_id, tel: c.interlocutor }" [attr.title]="quien(c)">
                     <span class="quien">{{ quien(c) }}</span>
                     <span class="motivo">{{ porQue(c) }}</span>
                     <span class="detalle">{{ c.contacto?.nombre ? '+' + c.interlocutor : 'Sin ficha en el CRM' }}</span>
@@ -415,7 +414,7 @@ export function porQueEspera(c: Pick<ConversacionBandeja, 'state' | 'responsable
   `,
 })
 export class InicioPage {
-  private readonly api = inject(Api);
+  private readonly bandeja = inject(BandejaApi);
   private readonly seguimientos = inject(SeguimientosApi);
   private readonly gestion = inject(GestionEventos);
   private readonly interesados = inject(InteresadosApi);
@@ -447,7 +446,7 @@ export class InicioPage {
    */
   protected readonly pendientes = resource({
     loader: () =>
-      this.api.invoke(apiBandejaPendientesGet, { muestra: MUESTRA_PENDIENTES }).then((r) => ({
+      this.bandeja.pendientes(MUESTRA_PENDIENTES).then((r) => ({
         items: (r?.items ?? []).slice(0, MUESTRA_PENDIENTES),
         total: Number(r?.total ?? r?.items?.length ?? 0),
         hayMas: !!r?.hayMas,

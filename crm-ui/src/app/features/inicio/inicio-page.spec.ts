@@ -253,7 +253,9 @@ describe('InicioPage', () => {
 
     expect(texto).toContain('Rosa Díaz');
     expect(texto).toContain('Pidió una persona');
-    expect(el.querySelector('a[href="/conversaciones?id=c1"]')).not.toBeNull();
+    const hrefs = [...el.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    // Abre la Bandeja en esa conversación, como la campana (el teléfono la ubica si no está en la lista).
+    expect(hrefs).toContain('/conversaciones?pestana=bandeja&id=c1&tel=51911000101');
     expect(el.querySelector('a.ficha[href="/contactos/k1"]')).not.toBeNull();
     // Sin ficha en el CRM: se lee el teléfono y no hay enlace a una ficha que no existe.
     expect(texto).toContain('+51911000102');
@@ -268,7 +270,7 @@ describe('InicioPage', () => {
     expect(vencidos.textContent).toContain('Mandarle la ubicación');
     expect(vencidos.textContent).not.toContain('Todavía no vence');
     expect(vencidos.querySelector('a[href="/contactos/k1"]')).not.toBeNull();
-    expect(vencidos.querySelector('a[href="/conversaciones?id=c7"]')?.textContent).toContain('Persona sin ficha');
+    expect([...vencidos.querySelectorAll('a')].find((a) => a.getAttribute('href') === '/conversaciones?pestana=bandeja&id=c7')?.textContent).toContain('Persona sin ficha');
 
     expect(texto).toContain('Julio Quispe');
     expect(texto).toContain('Empezó a inscribirse');

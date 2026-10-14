@@ -20,7 +20,7 @@ import {
   palabrasDesde,
   textoDePalabras,
 } from '../../core/conocimiento/faq-api';
-import { nuevoId } from '../../core/seguimientos/id-provisional';
+import { nuevoId } from '../../shared/id';
 import { NgTemplateOutlet } from '@angular/common';
 import { EstadoVacio } from '../../shared/ui/estado-vacio';
 import { Etiqueta } from '../../shared/ui/etiqueta';

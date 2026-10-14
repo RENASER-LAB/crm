@@ -12,7 +12,7 @@ import {
   viewChild,
   Injector,
 } from '@angular/core';
-import { nuevoId } from '../../core/seguimientos/id-provisional';
+import { nuevoId } from '../../shared/id';
 import {
   AccionSeguimiento,
   CONSOLA,
