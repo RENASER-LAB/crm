@@ -1,7 +1,14 @@
-# En la página del evento: abre el paso «Recordatorio, 1 día antes» y deja su selector
-# «Plantilla» a la vista.
+# En la página del evento: abre los mensajes automáticos (fila «Mensajes automáticos · Cambiar», specs/011),
+# abre el paso «Recordatorio, 1 día antes» y deja su selector «Plantilla» a la vista.
 url: http://localhost:4300
 ---
+- scrollUntilVisible:
+    element:
+      id: "Cambiar los mensajes automáticos"
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: "Cambiar los mensajes automáticos"
 - scrollUntilVisible:
     element:
       id: "Recordatorio, 1 día antes"

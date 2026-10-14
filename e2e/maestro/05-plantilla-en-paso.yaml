@@ -26,6 +26,7 @@ tags: [plantillas, flujo]
     file: comun/crear-evento.yaml
     env:
       NOMBRE: E2E plantilla en paso ${output.sufijo}
+- runFlow: comun/ir-al-evento.yaml
 - runFlow:
     file: comun/abrir-paso-recordatorio.yaml
 

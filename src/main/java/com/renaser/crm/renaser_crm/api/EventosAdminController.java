@@ -70,13 +70,26 @@ public class EventosAdminController {
     public EventoDetalle crear(@Valid @RequestBody EventoGuardar peticion) {
         List<GestionEventos.Dia> dias = peticion.dias() == null ? List.of()
                 : peticion.dias().stream().map(EventosAdminController::dia).toList();
-        return consultas.detalle(gestion.crear(peticion.slug(), datos(peticion, false), dias).getId());
+        UUID id = gestion.crear(peticion.slug(), datos(peticion, false), dias).getId();
+        quienDirige(id, peticion);
+        return consultas.detalle(id);
     }
 
     @PutMapping("/{id}")
     public EventoDetalle actualizar(@PathVariable UUID id, @Valid @RequestBody EventoGuardar peticion) {
         gestion.actualizar(id, datos(peticion, consultas.detalle(id).publicado()));
+        quienDirige(id, peticion);
         return consultas.detalle(id);
+    }
+
+    /** Quién dirige y su rol (V37): solo si vienen; ausentes, como estaban. */
+    private void quienDirige(UUID id, EventoGuardar peticion) {
+        if (peticion.quienDirige() != null || peticion.quienDirigeRol() != null) {
+            EventoDetalle actual = consultas.detalle(id);
+            gestion.definirQuienDirige(id,
+                    peticion.quienDirige() != null ? peticion.quienDirige() : actual.quienDirige(),
+                    peticion.quienDirigeRol() != null ? peticion.quienDirigeRol() : actual.quienDirigeRol());
+        }
     }
 
     @PostMapping("/{id}/dias")

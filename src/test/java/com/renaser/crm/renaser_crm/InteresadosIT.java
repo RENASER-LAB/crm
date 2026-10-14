@@ -11,10 +11,13 @@ import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.attendee.Interesado;
 import com.renaser.crm.renaser_crm.attendee.InteresadoRepository;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteSolicitoBaja;
-import com.renaser.crm.renaser_crm.shared.ports.InscripcionPorChat;
+import com.renaser.crm.renaser_crm.intake.IntakeService;
+import com.renaser.crm.renaser_crm.intake.SolicitudIntake;
+import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink;
 import com.renaser.crm.renaser_crm.shared.ports.InteresadosSink.Temperatura;
 import java.sql.Timestamp;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -24,12 +27,15 @@ import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * Los interesados en la base: cómo se anotan, que la temperatura solo sube, que se convierten al
- * inscribirse, que se olvidan con un «NO» o una baja, y lo que ve la consola.
+ * inscribirse, que se olvidan al descartarlos o con una baja, y lo que ve la consola.
+ *
+ * <p>Antes se anotaban conversando con la inscripción por chat del bot de Spring, que se quitó. Hoy los
+ * anota el bot de conversación por {@link InteresadosSink} y la inscripción llega por el intake con
+ * canal WhatsApp: eso es lo que se ejercita aquí.
  */
 class InteresadosIT extends PruebaDeIntegracion {
 
     private static final String TELEFONO = "+51911222333";
-    private static final String ENLACE = "Hola, quiero mi entrada 🎟️ (alto-rendimiento-26)";
 
     @Autowired
     private InteresadosSink sink;
@@ -38,7 +44,7 @@ class InteresadosIT extends PruebaDeIntegracion {
     private InteresadoRepository interesados;
 
     @Autowired
-    private InscripcionPorChat inscripcion;
+    private IntakeService intake;
 
     @Autowired
     private AsistenteRepository asistentes;
@@ -57,18 +63,19 @@ class InteresadosIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("empezar la inscripcion es tibio, dar el nombre caliente, y al aceptar queda convertido")
+    @DisplayName("tibio al empezar, caliente con el nombre, y al inscribirse por WhatsApp queda convertido")
     void inscripcionPorWhatsAppDejaRastro() {
-        inscripcion.atender(TELEFONO, ENLACE);
+        sink.registrar(TELEFONO, evento.getId(), InteresadosSink.ORIGEN_INSCRIPCION_A_MEDIAS, Temperatura.TIBIO);
         assertThat(delEvento().getTemperatura()).isEqualTo(Temperatura.TIBIO);
         assertThat(delEvento().getOrigen()).isEqualTo(InteresadosSink.ORIGEN_INSCRIPCION_A_MEDIAS);
 
-        inscripcion.atender(TELEFONO, "María Pérez");
+        sink.registrar(TELEFONO, evento.getId(), InteresadosSink.ORIGEN_INSCRIPCION_A_MEDIAS, Temperatura.CALIENTE,
+                "María Pérez");
         assertThat(delEvento().getTemperatura()).isEqualTo(Temperatura.CALIENTE);
         assertThat(delEvento().getNombre()).isEqualTo("María Pérez");
         assertThat(delEvento().getConvertidoEn()).isNull();
 
-        inscripcion.atender(TELEFONO, "Sí, acepto");
+        inscribirPorWhatsApp("María Pérez");
 
         Asistente maria = asistentes.findByTelefonoNormalizadoAndEventoId(TELEFONO, evento.getId()).orElseThrow();
         Interesado convertido = delEvento();
@@ -78,11 +85,11 @@ class InteresadosIT extends PruebaDeIntegracion {
     }
 
     @Test
-    @DisplayName("si dice NO a que guardemos sus datos, se borra lo anotado")
+    @DisplayName("descartarlo (dijo NO a que guardemos sus datos) borra lo anotado")
     void unNoBorraAlInteresado() {
-        inscripcion.atender(TELEFONO, ENLACE);
-        inscripcion.atender(TELEFONO, "Luis Rojas");
-        inscripcion.atender(TELEFONO, "No");
+        sink.registrar(TELEFONO, evento.getId(), InteresadosSink.ORIGEN_INSCRIPCION_A_MEDIAS, Temperatura.CALIENTE,
+                "Luis Rojas");
+        sink.descartar(TELEFONO, evento.getId());
 
         assertThat(interesados.count()).isZero();
     }
@@ -170,15 +177,23 @@ class InteresadosIT extends PruebaDeIntegracion {
     @Test
     @DisplayName("los convertidos salen solo si se piden")
     void convertidosSoloSiSePiden() throws Exception {
-        inscripcion.atender(TELEFONO, ENLACE);
-        inscripcion.atender(TELEFONO, "María Pérez");
-        inscripcion.atender(TELEFONO, "SI ACEPTO");
+        sink.registrar(TELEFONO, evento.getId(), InteresadosSink.ORIGEN_INSCRIPCION_A_MEDIAS, Temperatura.CALIENTE,
+                "María Pérez");
+        inscribirPorWhatsApp("María Pérez");
 
         mvc.perform(get("/api/admin/interesados")).andExpect(jsonPath("$.total").value(0));
         mvc.perform(get("/api/admin/interesados").param("soloSinConvertir", "false"))
                 .andExpect(jsonPath("$.total").value(1))
                 .andExpect(jsonPath("$.items[0].convertidoEn").isNotEmpty())
                 .andExpect(jsonPath("$.items[0].nombre").value("María Pérez"));
+    }
+
+    /** Lo que hace el bot de conversación al aceptar la persona: el intake con canal WhatsApp. */
+    private void inscribirPorWhatsApp(String nombre) {
+        var dia = dias.findByEventoIdOrderByFechaAsc(evento.getId()).getFirst();
+        intake.registrar(new SolicitudIntake(evento.getSlug(), nombre, TELEFONO, null, List.of(dia.getFecha()),
+                new SolicitudIntake.DatosConsentimiento(true, "2026-09-v1", "Autorizo", null, CanalOrigen.WHATSAPP),
+                null, null));
     }
 
     private Interesado delEvento() {

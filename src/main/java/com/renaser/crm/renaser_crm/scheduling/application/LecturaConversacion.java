@@ -19,8 +19,8 @@ import com.renaser.crm.renaser_crm.shared.ports.MensajeLibre;
  * como texto libre: hasta cuándo está abierta la ventana, lo último que se dijeron y de qué campaña
  * vino la persona.
  *
- * <p><b>Cruce de frontera consciente y de solo lectura</b>, como {@code policy.ConversacionLookup} y
- * {@code intake.RecordatorioInscripcion}: {@code conversacion}, {@code ventana_servicio} y
+ * <p><b>Cruce de frontera consciente y de solo lectura</b>, como {@code policy.ConversacionLookup}:
+ * {@code conversacion}, {@code ventana_servicio} y
  * {@code mensaje} son de {@code whatsapp} (P1), {@code campana*} de {@code campanas}. Aquí no se
  * escribe nada. {@code ChannelPolicy} dice si la ventana está abierta, pero no hasta cuándo, y para
  * no apurar el final de la ventana hace falta el margen.

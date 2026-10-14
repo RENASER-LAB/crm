@@ -60,7 +60,7 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
     </div>
 
     @if (!r) {
-      <p class="ayuda">Sube un HTML y el CRM lo compara con el evento: fechas, días de la semana, año, hora y sede.</p>
+      <p class="ayuda">Sube la página y el CRM la compara con la campaña: fechas, días de la semana, año, hora y sede.</p>
     } @else {
       <p class="ayuda">{{ motor(r.motor) }}</p>
       @switch (r.estado) {
@@ -82,7 +82,7 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
 
       @if (confirmandoTodo()) {
         <div class="caja arreglo-todo">
-          <p><strong>Se cambiarán estos textos en el HTML</strong> y se creará una versión nueva, que se revisa sola.
+          <p><strong>Se cambiarán estos textos en la página</strong> y se creará una versión nueva, que se revisa sola.
             La versión actual queda intacta.</p>
           <ul>
             @for (h of conPropuesta(); track h.id) {
@@ -108,7 +108,7 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
                 <small class="muted">{{ h.origen === 'IA' ? 'Detectado por la IA' : 'Comprobación automática' }}</small>
               </div>
               <dl class="pasos">
-                <div><dt>En el HTML dice</dt><dd><mark class="fragmento">{{ h.fragmento }}</mark></dd></div>
+                <div><dt>En la página dice</dt><dd><mark class="fragmento">{{ h.fragmento }}</mark></dd></div>
                 <div><dt>El CRM dice</dt><dd>{{ h.esperado }}</dd></div>
                 @if (h.sugerencia) {
                   <div><dt>Sugerencia</dt>
@@ -167,7 +167,7 @@ const TONO_REVISION: Record<Revision['estado'], Tono> = {
                   @if (h.tipo !== 'FORMULARIO_INCOMPLETO') {
                     <button type="button" class="enlace" (click)="abrirDescarte(h)">Descartar…</button>
                   } @else {
-                    <small class="muted">Se corrige en el HTML de diseño: sin estos campos la landing no registra a nadie.</small>
+                    <small class="muted">Se corrige en el diseño: sin estos campos la landing no registra a nadie.</small>
                   }
                 </span>
               }
@@ -292,7 +292,7 @@ export class Hallazgos {
       const { resultado } = await this.api.arreglar(this.varianteId(), cambios);
       const perdidos = hallazgos.filter((h) => resultado.noEncontrados.includes(h.id)).map((h) => `«${h.fragmento}»`);
       const falta = perdidos.length
-        ? ` No se encontró tal cual en el HTML (suele estar partido por negritas): ${perdidos.join(', ')}. Corrígelo en el diseño.`
+        ? ` No se encontró tal cual en la página (suele estar partido por negritas): ${perdidos.join(', ')}. Corrígelo en el diseño.`
         : '';
       this.aviso.set(
         resultado.sinCambios

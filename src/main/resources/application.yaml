@@ -73,22 +73,9 @@ management:
       show-details: always
 
 renaser:
-  bot:
-    # Grupo al que el bot invita a quien llega desde Facebook, Instagram o TikTok
-    # (https://chat.whatsapp.com/...). Vacío: el bot toma los datos y el equipo comparte el enlace.
-    grupo-whatsapp: ${RENASER_BOT_GRUPO_WHATSAPP:}
   # Gestión de eventos (/api/admin/eventos). Encenderla SOLO cuando el Caddyfile del servidor
   # tenga /api/admin* en el basic_auth: el despliegue automático no copia el Caddyfile.
   gestion-eventos: ${RENASER_GESTION_EVENTOS:false}
-  inscripcion-chat:
-    # El enlace a la política que se manda antes de pedir «SÍ, ACEPTO» por WhatsApp.
-    # En producción sale del dominio público (el mismo de /entrada); vacío, el mensaje va sin enlace.
-    enlace-privacidad: ${INSCRIPCION_ENLACE_PRIVACIDAD:${CORREO_BASE_ENTRADA:}/privacidad}
-    # Un «¿seguimos?» a quien se quedó a medias: una sola vez, tras este silencio, y solo si a su
-    # ventana de 24 h le queda al menos el margen. "-" en el cron lo apaga.
-    recordatorio-cron: ${INSCRIPCION_RECORDATORIO_CRON:0 */5 * * * *}
-    recordatorio-tras: ${INSCRIPCION_RECORDATORIO_TRAS:PT2H}
-    recordatorio-margen: ${INSCRIPCION_RECORDATORIO_MARGEN:PT1H}
   # Zona por defecto de los eventos (fecha + hora del vault son locales).
   zona-horaria: ${ZONA_HORARIA:America/Lima}
   vault:
@@ -185,10 +172,11 @@ renaser:
     s3-region: ${RENASER_CAMPANAS_S3_REGION:us-east-1}
     # Origen del CRM que se escribe en el HTML final: el registro va a <api-base>/api/intake.
     api-base: ${RENASER_CAMPANAS_API_BASE:http://localhost:8080}
-    # Ruta del bot por campaña, enlaces (c:…) y búsqueda de origen. Apagado: el bot de siempre.
+    # Enlaces (c:…) y búsqueda de origen: con él, la atribución del bot de conversación
+    # (conversationclient.AtribucionesConversacion) reconoce el código de la campaña.
     bot: ${RENASER_CAMPANAS_BOT:false}
     # Botón «Recibir mi entrada por WhatsApp» del HTML final: abre el chat del bot con
-    # «<saludo> (<slug>) (c:<código>)». El (slug) entrega la entrada y confirma (InscripcionPorWhatsApp).
+    # «<saludo> (<slug>) (c:<código>)». Lo atiende el bot de conversation-service.
     whatsapp:
       numero: ${RENASER_CAMPANAS_WHATSAPP_NUMERO:51928439930}
       saludo: ${RENASER_CAMPANAS_WHATSAPP_SALUDO:Hola, ya me registré, quiero mi entrada}
@@ -262,12 +250,14 @@ renaser:
     # fake | http
     modo: ${RENASER_AGENTE_MODO:fake}
     base-url: ${AGENT_BASE_URL:http://localhost:8000}
-    # Presupuesto TOTAL del contrato: 5 s.
+    # De aquí sale el tiempo de conexión (un quinto, tope 1 s). Antes era el presupuesto de
+    # /agent/invoke del bot de Spring, que se quitó.
     timeout-ms: ${AGENT_TIMEOUT_MS:5000}
-    # Ayudas de la consola (resumir conversación, redactar respuesta del bot): espera una persona,
-    # no WhatsApp. Por encima de AGENT_CONSOLA_BUDGET_S del agente (25 s).
+    # Ayudas de la consola (resumir conversación): espera una persona, no WhatsApp. Por encima de
+    # AGENT_CONSOLA_BUDGET_S del agente (25 s).
     consola-timeout-ms: ${AGENT_CONSOLA_TIMEOUT_MS:30000}
-    # Lo que recibe quien pregunta algo que el bot no sabe responder. Cercano, sin prometer plazos.
+    # El texto de respaldo que mandaba el bot de Spring. Ya nadie lo envía: /conversaciones lo usa
+    # para marcar «Pasado al equipo» en los mensajes que ya salieron (ConversacionConsultaService).
     texto-fallback: >-
       ¡Gracias por escribirnos! 🙌 Le pasamos tu mensaje a nuestro equipo y te respondemos por aquí muy pronto.
     # /agent/redactar-mensaje (recordatorio o encuesta como texto libre): presupuesto duro. Si no

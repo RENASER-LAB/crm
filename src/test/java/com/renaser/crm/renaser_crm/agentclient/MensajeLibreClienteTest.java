@@ -21,16 +21,14 @@ import org.springframework.web.client.RestClient;
 import com.renaser.crm.renaser_crm.agentclient.config.AgenteProperties;
 import com.renaser.crm.renaser_crm.agentclient.fake.FakeAgentClient;
 import com.renaser.crm.renaser_crm.agentclient.infrastructure.http.HttpAgentClient;
-import com.renaser.crm.renaser_crm.observabilidad.CanalMetricas;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeLibre;
 
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 
 /** {@code /agent/redactar-mensaje}: nunca lanza, y lo que no cumple es vacío (sale el respaldo). */
 class MensajeLibreClienteTest {
 
     private static final AgenteProperties PROPIEDADES = new AgenteProperties(
-            "http", "http://localhost:8000/", 5000, "Recibimos tu consulta.");
+            "http", "http://localhost:8000/", 5000);
 
     private static final MensajeLibre.Peticion PETICION = new MensajeLibre.Peticion(
             MensajeLibre.Tipo.RECORDATORIO, "Rosa", "Dirige tu Vida", null, "jueves 2 de octubre", "17:00",
@@ -45,7 +43,7 @@ class MensajeLibreClienteTest {
         RestClient.Builder builder = RestClient.builder();
         servidor = MockRestServiceServer.bindTo(builder).build();
         RestClient rest = builder.build();
-        cliente = new HttpAgentClient(rest, rest, rest, PROPIEDADES, new CanalMetricas(new SimpleMeterRegistry()));
+        cliente = new HttpAgentClient(rest, rest, PROPIEDADES);
     }
 
     @Test

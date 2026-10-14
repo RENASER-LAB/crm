@@ -1,6 +1,17 @@
 <!--
 Sync Impact Report
-- Version: 2.0.0 → 2.0.1 (PATCH al fusionar main en new-chatbot el 2026-10-13: trae la 1.0.1 de
+- Version: 2.0.1 → 3.0.0 (MAJOR, 2026-10-14, spec 011 «Consola única y fácil de usar»): se redefine VIII.
+  Motivo: decisión del dueño del 14/10/2026 de atender con UNA sola consola, la del CRM, y quitar la bandeja
+  aparte del bot (su aplicación propia y su puerto). VIII ya no exige «atención humana sin CRM disponible»:
+  el bot MUST seguir atendiendo, guardando e historiando sin CRM, y la atención humana se reanuda desde la
+  consola cuando el CRM vuelve, sin perder nada (lo que espera a una persona se conserva, vuelve al bot pasado
+  su plazo y aparece en la consola al volver). El resto de VIII y los demás principios no cambian.
+  Evidencia: specs/011-consola-unica-facil (research R12, quickstart Q5 / SC-006, checklists/paridad.md 34/34).
+  Plantillas: ninguna cambia (.specify/templates/* no citan VIII por su texto). Documentos afectados y ya al
+  día: deploy/chatbot-una-base.md, deploy/chatbot-operacion.md, deploy/chatbot-corte-retorno.md (se atiende
+  desde la consola; paso de corte para lo tomado en la bandeja aparte). specs/002-chatbot-independiente/
+  queda como histórico: describe la bandeja aparte tal como se construyó entonces.
+- 2.0.0 → 2.0.1 (PATCH al fusionar main en new-chatbot el 2026-10-13: trae la 1.0.1 de
   main, que puso Java 25 y el reparto por frentes del 01/10/2026; ningún principio cambia).
 - 2.0.0 (2026-10-02), enmienda mayor para el chatbot independiente: I precisa consentimiento por
   finalidad y evidencia disponible; V distingue autoridades de negocio y conversación; VII permite
@@ -79,8 +90,10 @@ eludir validaciones deterministas. Las revisiones y descartes conservan actor y 
 
 ### VIII. Independencia comprobada y migración con paridad
 
-El nuevo bot MUST iniciar, guardar entradas, mantener historial y permitir atención humana sin
-CRM disponible. Fallar una integración no agota los recursos de atención. La independencia
+El nuevo bot MUST iniciar, guardar entradas, mantener historial y seguir atendiendo sin CRM
+disponible. La atención humana se hace desde la consola del CRM, que habla con el bot solo por
+contrato; si el CRM no responde, nada se pierde: el bot conserva lo que espera a una persona, lo
+devuelve al bot pasado su plazo y todo aparece en la consola cuando el CRM vuelve. Fallar una integración no agota los recursos de atención. La independencia
 del proceso no se presenta como independencia del servidor si comparten infraestructura.
 Los cambios y sus pendientes MUST persistir juntos; recepción y aplicación deduplican y resuelven
 conflictos. No se promete entrega exactamente una vez a través de proveedores externos.
@@ -125,4 +138,4 @@ principio, MINOR si agrega uno o lo amplía, PATCH si solo aclara la redacción.
 de un plan (`/speckit-plan`) se ejecuta el Constitution Check contra estos principios. Cualquier
 violación se justifica en la tabla de complejidad del plan o no entra.
 
-**Version**: 2.0.1 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-10-13
+**Version**: 3.0.0 | **Ratified**: 2026-09-14 | **Last Amended**: 2026-10-14

@@ -15,7 +15,7 @@ El generador compila las páginas y abre un Chromium para revisarlas, y con 2 GB
 
 ## 2. Abrir el puerto 8444
 
-En el grupo de seguridad de la instancia, abre el TCP 8444, igual que el 8443 de la bandeja. Ahí vive el panel del
+En el grupo de seguridad de la instancia, abre el TCP 8444. Ahí vive el panel del
 generador, con la misma clave del panel del CRM (`PANEL_HASH`).
 
 ## 3. El repositorio de la imagen

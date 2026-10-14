@@ -188,6 +188,47 @@ public class GestionEventos {
         return evento;
     }
 
+    /**
+     * Quién dirige el evento y su rol (V37, specs/011): se escriben una vez y los heredan sus campañas.
+     *
+     * @param nombre en blanco lo deja sin dato
+     * @param rol    en blanco vuelve al de siempre («Facilitador»)
+     */
+    @Transactional
+    public Evento definirQuienDirige(UUID eventoId, String nombre, String rol) {
+        Evento evento = evento(eventoId);
+        if (Objects.equals(limpio(nombre), evento.getQuienDirige()) && Objects.equals(limpio(rol), evento.getQuienDirigeRol())) {
+            return evento;
+        }
+        evento.definirQuienDirige(nombre, rol);
+        auditoria.registrar(ACTOR, Acciones.EVENTO_ACTUALIZADO, "EVENTO", evento.getId(), "QUIEN_DIRIGE", null);
+        return evento;
+    }
+
+    /**
+     * Publicar el evento y encender (o apagar) su inscripción por WhatsApp de una vez, como lo pide «Aprobar
+     * y publicar» de una campaña (specs/011, FR-017). Idempotente: si ya está así, no deja auditoría.
+     */
+    @Transactional
+    public Evento publicar(UUID eventoId, boolean inscripcionWhatsapp) {
+        Evento evento = evento(eventoId);
+        if (dias.findByEventoIdOrderByFechaAsc(eventoId).isEmpty()) {
+            throw new OperacionNoPermitidaException(SIN_DIAS_NO_SE_PUBLICA);
+        }
+        if (evento.isPublicado() && evento.isInscripcionWhatsapp() == inscripcionWhatsapp) {
+            return evento;
+        }
+        evento.actualizarGeneral(evento.getNombre(), evento.getDescripcion(), true);
+        evento.permitirInscripcionPorWhatsApp(inscripcionWhatsapp);
+        auditoria.registrar(ACTOR, Acciones.EVENTO_ACTUALIZADO, "EVENTO", evento.getId(), "PUBLICADO",
+                "{\"inscripcionWhatsapp\":" + inscripcionWhatsapp + "}");
+        return evento;
+    }
+
+    private static String limpio(String texto) {
+        return texto == null || texto.isBlank() ? null : texto.strip().replaceAll("\\s+", " ");
+    }
+
     @Transactional
     public Evento agregarDia(UUID eventoId, Dia dia) {
         Evento evento = evento(eventoId);

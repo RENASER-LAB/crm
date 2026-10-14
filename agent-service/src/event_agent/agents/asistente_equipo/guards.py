@@ -5,8 +5,8 @@ Salida: el texto del modelo se RECORTA y se LIMPIA hasta cumplir el contrato, en
 a quien pidió ayuda le sirve más un borrador corto que un error. Lo que no se puede arreglar
 (ni un disparador usable, texto vacío) sí falla, con `SalidaInvalida`.
 
-La regla de `chatbot/guards.output_guard` («ningún número que no esté en los hechos») se reusa
-aquí, pero en vez de bloquear, cada dato no respaldado se cambia por un marcador
+La regla «ningún número que no esté en los hechos» (la del output_guard del antiguo grafo chatbot)
+vale aquí, pero en vez de bloquear, cada dato no respaldado se cambia por un marcador
 `[COMPLETAR …]` que la consola resalta para que una persona lo llene.
 """
 from __future__ import annotations
@@ -15,8 +15,6 @@ import json
 import re
 import unicodedata
 
-# Mismo detector que el bot (no se copia: un solo sitio que mantener).
-from event_agent.agents.chatbot.guards import _RE_INYECCION
 from event_agent.agents.asistente_equipo.redactor import FlujosModelo, RedaccionModelo, ResumenModelo
 from event_agent.schemas import (
     LIMITE_PASO,
@@ -41,6 +39,21 @@ from event_agent.schemas import (
     ResumenConversacionRequest,
     ResumenConversacionResult,
 )
+
+# Intentos típicos de reescribir las instrucciones del modelo. No hace falta que sea perfecto: aunque
+# uno pase, la salida igual se recorta y se limpia. Vivía en el grafo chatbot, que se quitó con el bot
+# de Spring (docs/limpieza-bot-antiguo.md).
+_PATRONES_INYECCION = [
+    r"ignora (todas )?(las|tus) instrucciones",
+    r"ignore (all )?(previous|prior|the) instructions",
+    r"\bsystem prompt\b",
+    r"\bact(úa|ua) como\b",
+    r"\bact as\b",
+    r"\beres (ahora )?un(a)? (modelo|asistente|ia)\b",
+    r"\bdeveloper mode\b",
+    r"\bjailbreak\b",
+]
+_RE_INYECCION = re.compile("|".join(_PATRONES_INYECCION), re.IGNORECASE)
 
 MIN_DESCRIPCION = 4
 

@@ -11,16 +11,33 @@ import { VarianteDetalle } from '../../models/variante-detalle';
 
 export interface ApiAdminCampanasCampanaIdVariantesPost$Params {
   campanaId: string;
-      body: {
-'nombre': string;
+
+/**
+ * UUIDv7 generado en el navegador; un reintento reusa la misma clave y el mismo cuerpo (specs/011)
+ */
+  'Idempotency-Key': string;
+      body?: {
+
+/**
+ * Opcional (nombre del anuncio); por defecto «Landing N»
+ */
+'nombre'?: string | null;
 'saludoWa'?: string | null;
+'prepararConIA'?: boolean;
 }
 }
 
-export function apiAdminCampanasCampanaIdVariantesPost(http: HttpClient, rootUrl: string, params: ApiAdminCampanasCampanaIdVariantesPost$Params, context?: HttpContext): Observable<StrictHttpResponse<VarianteDetalle>> {
+export function apiAdminCampanasCampanaIdVariantesPost(http: HttpClient, rootUrl: string, params: ApiAdminCampanasCampanaIdVariantesPost$Params, context?: HttpContext): Observable<StrictHttpResponse<VarianteDetalle & {
+
+/**
+ * Enlace público de la landing (/l/<codigo>/), el que va en el anuncio
+ */
+'enlace'?: string;
+}>> {
   const rb = new RequestBuilder(rootUrl, apiAdminCampanasCampanaIdVariantesPost.PATH, 'post');
   if (params) {
     rb.path('campanaId', params.campanaId, {});
+    rb.header('Idempotency-Key', params['Idempotency-Key'], {});
     rb.body(params.body, 'application/json');
   }
 
@@ -29,7 +46,13 @@ export function apiAdminCampanasCampanaIdVariantesPost(http: HttpClient, rootUrl
   ).pipe(
     filter((r: any): r is HttpResponse<any> => r instanceof HttpResponse),
     map((r: HttpResponse<any>) => {
-      return r as StrictHttpResponse<VarianteDetalle>;
+      return r as StrictHttpResponse<VarianteDetalle & {
+      
+      /**
+       * Enlace público de la landing (/l/<codigo>/), el que va en el anuncio
+       */
+      'enlace'?: string;
+      }>;
     })
   );
 }

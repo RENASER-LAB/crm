@@ -43,9 +43,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/eventos/eventos-list').then((m) => m.EventosList),
   },
   {
+    // El alta en una pantalla (specs/011): evento + primera campaña + primera landing. Con ?evento=<id> es
+    // «Nueva campaña» de un evento que ya existe; con ?copiar=<campaña>, todo menos las fechas.
     path: 'eventos/nuevo',
     canActivate: [conSesion],
-    loadComponent: () => import('./features/eventos/evento-editor').then((m) => m.EventoEditor),
+    loadComponent: () => import('./features/eventos/alta-evento').then((m) => m.AltaEvento),
   },
   {
     path: 'eventos/:id',
@@ -143,13 +145,6 @@ export const routes: Routes = [
     canActivate: [conSesion],
     loadComponent: () =>
       import('./features/oportunidades/oportunidades-page').then((m) => m.OportunidadesPage),
-  },
-  {
-    // Lo que contesta el bot: menu de bienvenida y respuestas. Detras del basic_auth
-    // de Caddy, como /eventos (su API es /api/admin/bot).
-    path: 'bot',
-    canActivate: [conSesion],
-    loadComponent: () => import('./features/bot/bot-page').then((m) => m.BotPage),
   },
   {
     // Plantillas de WhatsApp: se escriben aquí, Meta las revisa y luego se eligen en el flujo de

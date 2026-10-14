@@ -31,6 +31,11 @@ export interface IntakeRequest {
 };
 
   /**
+   * Opcional (specs/009). En true el evento se paga aparte: el registro queda hecho, pero la respuesta no trae tickets y no se manda la entrada; la emite el webhook de Hotmart cuando el pago se aprueba.
+   */
+  requierePago?: boolean | null;
+
+  /**
    * E.164
    */
   telefono: string;

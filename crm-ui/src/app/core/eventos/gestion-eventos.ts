@@ -114,7 +114,14 @@ export interface EventoDetalle {
   enlaceRegistro: string;
   /** Atiende su enlace de WhatsApp (la persona se inscribe en el chat). Apagado por defecto. */
   inscripcionWhatsapp: boolean;
+  /** Quién dirige (V37). `null` en los eventos antiguos: se pide al crear una campaña nueva. */
+  quienDirige?: string | null;
+  /** Su rol. `null` = se muestra «Facilitador». */
+  quienDirigeRol?: string | null;
 }
+
+/** El rol que se muestra cuando no se dijo otro. */
+export const ROL_POR_DEFECTO = 'Facilitador';
 
 /** Cuerpo de `PUT`: lo editable de un evento que ya existe. */
 export interface EventoActualizar {
@@ -130,6 +137,10 @@ export interface EventoActualizar {
    * no está APROBADA o no tiene las variables que ese paso rellena.
    */
   plantillas?: Plantillas;
+  /** Ausente: como estaba. */
+  quienDirige?: string | null;
+  /** Ausente: como estaba; `null` = «Facilitador». */
+  quienDirigeRol?: string | null;
 }
 
 /**

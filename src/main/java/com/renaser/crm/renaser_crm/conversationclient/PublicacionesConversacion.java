@@ -29,7 +29,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Catálogo que el CRM publica para el bot: eventos y campañas ya resueltos (CRM + vault), con
- * fuente, entidad externa, revisión y vigencia, y sus retiradas.
+ * fuente, entidad externa, revisión y vigencia, y sus retiradas. Desde la spec 011 también «lo que el
+ * bot sabe en general» ({@code crm.conocimiento_faq}, leído por SQL) como {@code faq:<id>}: sin
+ * caducidad y para cualquier credencial, porque no es de un evento.
  *
  * <p><b>Solo lee el CRM.</b> Lo único que escribe es su propio registro de revisiones
  * ({@code conversacion_publicacion}): al consultar el feed se resuelve el catálogo vigente y, si
@@ -45,6 +47,11 @@ import tools.jackson.databind.node.ObjectNode;
 @Service
 public class PublicacionesConversacion {
     static final String FUENTE = "crm";
+    /**
+     * {@code evento_id} de lo que no es de un evento (las preguntas frecuentes). La columna es NOT NULL
+     * desde V28 y no tiene clave ajena: un id que ningún evento usa evita otra migración.
+     */
+    static final UUID SIN_EVENTO = new UUID(0L, 0L);
     private final JdbcClient jdbc;
     private final JsonContrato c;
     private final CoordinacionCRM coordinacion;
@@ -60,8 +67,12 @@ public class PublicacionesConversacion {
         this.dias = dias; this.info = info; this.configuracion = configuracion; this.reloj = reloj;
     }
 
-    /** Lo que hoy debe estar publicado de una entidad; {@code contenido == null} = retirarla. */
-    private record Vigente(String entidad, UUID eventoId, ObjectNode contenido, Instant validoHasta, String aprobadaPor) { }
+    /**
+     * Lo que hoy debe estar publicado de una entidad, o su retirada. {@code validoHasta} es nulo en lo
+     * que no caduca (las preguntas frecuentes) y en las retiradas.
+     */
+    private record Vigente(String entidad, UUID eventoId, ObjectNode contenido, Instant validoHasta, String aprobadaPor,
+                           boolean retirada) { }
 
     private record Fila(long secuencia, UUID evento, ObjectNode item) { }
 
@@ -88,7 +99,7 @@ public class PublicacionesConversacion {
                     item.set("content", c.json.readTree(rs.getString("contenido_json")));
                     item.put("approved_by", rs.getString("aprobada_por"));
                     return new Fila(rs.getLong("secuencia"), rs.getObject("evento_id", UUID.class), item);
-                }).list().stream().filter(f -> p.eventos().contains(f.evento()))
+                }).list().stream().filter(f -> visible(p, f.evento()))
                 .limit(limit).toList();
         ArrayNode items = c.json.createArrayNode();
         filas.forEach(f -> items.add(f.item()));
@@ -113,9 +124,11 @@ public class PublicacionesConversacion {
                     .sorted(Comparator.comparing(DiaEvento::getFecha).thenComparing(DiaEvento::getInicio)).toList();
             if (proximos.isEmpty()) continue;
             Instant hasta = proximos.stream().map(d -> d.finEn(e.getZona())).max(Comparator.naturalOrder()).orElseThrow();
-            vigentes.put("evento:" + eventoId, new Vigente("evento:" + eventoId, eventoId, evento(e, proximos), hasta, "crm:evento-publicado"));
+            vigentes.put("evento:" + eventoId, new Vigente("evento:" + eventoId, eventoId, evento(e, proximos), hasta,
+                    "crm:evento-publicado", false));
             campanas(e, proximos).forEach(v -> vigentes.put(v.entidad(), v));
         }
+        faqs().forEach(v -> vigentes.put(v.entidad(), v));
         // Entidades ya publicadas de eventos visibles que hoy no aparecen: se retiran.
         jdbc.sql("""
                 select p.entidad_externa, p.evento_id, p.contenido_json from crm.conversacion_publicacion p
@@ -124,17 +137,18 @@ public class PublicacionesConversacion {
                                 and q.entidad_externa = p.entidad_externa and q.revision > p.revision)
                 order by p.secuencia
                 """).params(p.ambito(), FUENTE).query((rs, i) -> new Vigente(rs.getString(1), rs.getObject(2, UUID.class),
-                        (ObjectNode) c.json.readTree(rs.getString(3)), null, null)).list().stream()
-                .filter(v -> p.eventos().contains(v.eventoId()) && !vigentes.containsKey(v.entidad()))
-                .forEach(v -> vigentes.put(v.entidad(), new Vigente(v.entidad(), v.eventoId(), retirada(v.contenido()), null, "crm:retirada")));
+                        (ObjectNode) c.json.readTree(rs.getString(3)), null, null, false)).list().stream()
+                .filter(v -> visible(p, v.eventoId()) && !vigentes.containsKey(v.entidad()))
+                .forEach(v -> vigentes.put(v.entidad(), new Vigente(v.entidad(), v.eventoId(), retirada(v.contenido()), null,
+                        "crm:retirada", true)));
         long secuencia = jdbc.sql("select coalesce(max(secuencia), 0) from crm.conversacion_publicacion where ambito = ?")
                 .param(p.ambito()).query(Long.class).single();
         for (Vigente v : vigentes.values()) {
-            boolean retirada = v.validoHasta() == null;
+            boolean retirada = v.retirada();
             ObjectNode huella = c.json.createObjectNode();
             huella.set("content", v.contenido());
             huella.put("retired", retirada).put("approved_by", v.aprobadaPor())
-                    .put("valid_until", retirada ? null : v.validoHasta().toString());
+                    .put("valid_until", retirada || v.validoHasta() == null ? null : v.validoHasta().toString());
             String hash = c.hash(huella);
             var ultima = jdbc.sql("""
                     select revision, contenido_hash from crm.conversacion_publicacion where ambito = ? and fuente = ? and entidad_externa = ?
@@ -148,8 +162,57 @@ public class PublicacionesConversacion {
                     contenido_json, contenido_hash, aprobada_por, published_at, valid_until) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """).params(Uuid7.nuevo(reloj), p.ambito(), FUENTE, v.entidad(), revision, ++secuencia, v.eventoId(), retirada,
                             c.json.writeValueAsString(v.contenido()), hash, v.aprobadaPor(), JsonContrato.jdbcFecha(ahora),
-                            retirada ? null : JsonContrato.jdbcFecha(v.validoHasta())).update();
+                            retirada || v.validoHasta() == null ? null : JsonContrato.jdbcFecha(v.validoHasta())).update();
         }
+    }
+
+    /** Lo de un evento, si la credencial lo ve; lo general (las preguntas frecuentes), siempre. */
+    private static boolean visible(IntegracionCredenciales.Permiso p, UUID eventoId) {
+        return SIN_EVENTO.equals(eventoId) || p.eventos().contains(eventoId);
+    }
+
+    /**
+     * Las preguntas frecuentes aprobadas y no retiradas (spec 011, T026). Una retirada no entra: el
+     * barrido de arriba la retira con un tombstone porque ya no está entre lo vigente. Se leen por SQL:
+     * {@code conocimiento} no se importa desde aquí (es él quien pregunta {@link #faqEntregada}).
+     */
+    private List<Vigente> faqs() {
+        return jdbc.sql("""
+                select id, pregunta, palabras, respuesta, revision, aprobada_por from crm.conocimiento_faq
+                where retirada = false and aprobada_por is not null order by id
+                """).query((rs, i) -> {
+                    UUID id = rs.getObject("id", UUID.class);
+                    ObjectNode contenido = c.json.createObjectNode().put("type", "FAQ");
+                    ArrayNode palabras = contenido.putArray("palabras");
+                    java.sql.Array arreglo = rs.getArray("palabras");
+                    if (arreglo != null) {
+                        for (Object o : (Object[]) arreglo.getArray()) if (o != null) palabras.add(o.toString());
+                    }
+                    contenido.put("respuesta", recortar(rs.getString("respuesta")));
+                    contenido.putObject("facts").put("faq_id", id.toString()).put("pregunta", rs.getString("pregunta"))
+                            .put("faq_revision", rs.getLong("revision"));
+                    return new Vigente("faq:" + id, SIN_EVENTO, contenido, null, rs.getString("aprobada_por"), false);
+                }).list();
+    }
+
+    /**
+     * ¿El bot ya tiene esta pregunta tal como está ahora? Lo dice la fila que este feed anota cuando el
+     * bot lo consulta (cada 60 s): una vigente la tiene si la última revisión de {@code faq:<id>} en
+     * algún ámbito es la del CRM; una retirada ya no se usa cuando ningún ámbito la tiene sin su
+     * tombstone (o nunca se llegó a publicar). La consola lo muestra como «El bot ya la conoce»
+     * (spec 011, research R5 y R8).
+     */
+    public boolean faqEntregada(UUID faqId, long revisionCrm, boolean retirada) {
+        record Ultima(boolean retirada, long revision) { }
+        List<Ultima> ultimas = jdbc.sql("""
+                select p.retirada, p.contenido_json from crm.conversacion_publicacion p
+                where p.fuente = ? and p.entidad_externa = ?
+                and not exists (select 1 from crm.conversacion_publicacion q where q.ambito = p.ambito and q.fuente = p.fuente
+                                and q.entidad_externa = p.entidad_externa and q.revision > p.revision)
+                """).params(FUENTE, "faq:" + faqId).query((rs, i) -> new Ultima(rs.getBoolean(1),
+                        c.json.readTree(rs.getString(2)).path("facts").path("faq_revision").asLong(-1))).list();
+        return retirada ? ultimas.stream().allMatch(Ultima::retirada)
+                : ultimas.stream().anyMatch(u -> !u.retirada() && u.revision() == revisionCrm);
     }
 
     private ObjectNode evento(Evento e, List<DiaEvento> proximos) {
@@ -173,8 +236,8 @@ public class PublicacionesConversacion {
         // El mismo consentimiento versionado que presenta la inscripción por WhatsApp: el bot nuevo lo
         // muestra literal y el CRM lo vuelve a exigir al inscribir.
         hechos.putObject("consentimiento")
-                .put("texto", com.renaser.crm.renaser_crm.intake.InscripcionPorWhatsApp.CONSENTIMIENTO_TEXTO)
-                .put("version", com.renaser.crm.renaser_crm.intake.InscripcionPorWhatsApp.CONSENTIMIENTO_VERSION);
+                .put("texto", com.renaser.crm.renaser_crm.intake.ConsentimientoWhatsApp.TEXTO)
+                .put("version", com.renaser.crm.renaser_crm.intake.ConsentimientoWhatsApp.VERSION);
         lugar(hechos.putObject("lugar"), lugar);
         ArrayNode lista = hechos.putArray("dias");
         for (DiaEvento d : proximos) {
@@ -189,10 +252,20 @@ public class PublicacionesConversacion {
         return contenido;
     }
 
-    /** Campañas activas del evento, leídas por SQL: {@code campanas} no se importa desde aquí. */
+    /**
+     * Campañas activas del evento, leídas por SQL: {@code campanas} no se importa desde aquí. Desde V37
+     * (spec 011, T038) los hechos llevan también lo que la gente pregunta de la campaña: ciudad, cómo
+     * llegar, si es gratis o de pago (con precio, moneda y enlace) y quién dirige (el de la campaña o,
+     * si no cambia, el del evento). Lo que no se escribió no viaja: el bot no inventa un dato vacío.
+     */
     private List<Vigente> campanas(Evento e, List<DiaEvento> proximos) {
         var resultado = new ArrayList<Vigente>();
-        jdbc.sql("select id, nombre, codigo, ruta_activa, saludo_wa from crm.campana where evento_id = ? and estado = 'ACTIVA' order by id")
+        jdbc.sql("""
+                select c.id, c.nombre, c.codigo, c.ruta_activa, c.saludo_wa, c.ciudad, c.como_llegar, c.acceso, c.precio, c.moneda,
+                       c.enlace_pago, coalesce(c.quien_dirige, ev.quien_dirige) as quien_dirige
+                from crm.campana c join crm.evento ev on ev.id = c.evento_id
+                where c.evento_id = ? and c.estado = 'ACTIVA' order by c.id
+                """)
                 .param(e.getId()).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
                     ObjectNode contenido = c.json.createObjectNode().put("type", "CAMPANA");
@@ -202,6 +275,18 @@ public class PublicacionesConversacion {
                             .put("evento_id", e.getId().toString()).put("nombre", rs.getString("nombre"))
                             .put("codigo", rs.getString("codigo")).put("ruta_activa", rs.getBoolean("ruta_activa"));
                     if (rs.getString("saludo_wa") != null) hechos.put("saludo_wa", rs.getString("saludo_wa"));
+                    for (String columna : List.of("ciudad", "como_llegar", "quien_dirige")) {
+                        String valor = rs.getString(columna);
+                        if (valor != null && !valor.isBlank()) hechos.put(columna, valor);
+                    }
+                    String acceso = rs.getString("acceso");
+                    hechos.put("acceso", acceso == null ? "GRATIS" : acceso);
+                    if ("PAGO".equals(acceso)) {
+                        var precio = rs.getBigDecimal("precio");
+                        if (precio != null) hechos.put("precio", precio.toPlainString());
+                        hechos.put("moneda", rs.getString("moneda") == null ? "PEN" : rs.getString("moneda"));
+                        if (rs.getString("enlace_pago") != null) hechos.put("enlace_pago", rs.getString("enlace_pago"));
+                    }
                     return Map.entry(id, contenido);
                 }).list().forEach(fila -> {
                     List<UUID> propios = jdbc.sql("select dia_evento_id from crm.campana_dia where campana_id = ?")
@@ -212,7 +297,8 @@ public class PublicacionesConversacion {
                     ArrayNode lista = ((ObjectNode) fila.getValue().path("facts")).putArray("dias");
                     vigentes.forEach(d -> lista.add(d.getId().toString()));
                     Instant hasta = vigentes.stream().map(d -> d.finEn(e.getZona())).max(Comparator.naturalOrder()).orElseThrow();
-                    resultado.add(new Vigente("campana:" + fila.getKey(), e.getId(), fila.getValue(), hasta, "crm:campana-activa"));
+                    resultado.add(new Vigente("campana:" + fila.getKey(), e.getId(), fila.getValue(), hasta, "crm:campana-activa",
+                            false));
                 });
         return resultado;
     }

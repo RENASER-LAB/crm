@@ -18,16 +18,26 @@ import java.util.List;
  *
  * <p>{@code inscripcionWhatsapp} ausente deja lo que había: una consola vieja (en caché de la PWA) que no
  * conoce el campo no puede apagarla sin querer, ni recibir un 400 al guardar.
+ *
+ * <p>{@code quienDirige} y {@code quienDirigeRol} (V37, specs/011): ausentes, como estaban.
  */
 public record EventoGuardar(String slug, @NotBlank String nombre, String descripcion, Boolean publicado,
                             @Valid Lugar lugar, @Valid Mensajeria mensajeria,
                             List<Info> info, @Valid List<DiaGuardar> dias, Boolean inscripcionWhatsapp,
-                            Plantillas plantillas) {
+                            Plantillas plantillas, String quienDirige, String quienDirigeRol) {
 
     /** Las cinco de antes, para quien construye la petición sin plantillas. */
     public EventoGuardar(String slug, String nombre, String descripcion, Boolean publicado, Lugar lugar,
                          Mensajeria mensajeria, List<Info> info, List<DiaGuardar> dias, Boolean inscripcionWhatsapp) {
         this(slug, nombre, descripcion, publicado, lugar, mensajeria, info, dias, inscripcionWhatsapp, null);
+    }
+
+    /** Sin quién dirige: la forma de antes de V37. */
+    public EventoGuardar(String slug, String nombre, String descripcion, Boolean publicado, Lugar lugar,
+                         Mensajeria mensajeria, List<Info> info, List<DiaGuardar> dias, Boolean inscripcionWhatsapp,
+                         Plantillas plantillas) {
+        this(slug, nombre, descripcion, publicado, lugar, mensajeria, info, dias, inscripcionWhatsapp, plantillas,
+                null, null);
     }
 
     /**

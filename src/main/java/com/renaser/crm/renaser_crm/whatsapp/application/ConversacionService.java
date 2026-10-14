@@ -92,8 +92,8 @@ public class ConversacionService {
      *
      * <p><b>{@code REQUIRES_NEW} no es decorativo.</b> A este metodo se llega por dos caminos y
      * solo uno funcionaba: el worker de la agenda es un {@code @Scheduled} normal y su fila se
-     * guardaba, pero la respuesta del agente entra desde
-     * {@code PuenteAgente}, que es un {@code @TransactionalEventListener(AFTER_COMMIT)}. Con
+     * guardaba, pero la respuesta del agente entraba desde
+     * {@code PuenteAgente} (el bot de Spring, ya quitado), un {@code @TransactionalEventListener(AFTER_COMMIT)}. Con
      * {@code REQUIRED} la insercion se engancha a una transaccion que ya esta cerrando, se
      * descarta <b>sin lanzar</b>, y el mensaje sale por WhatsApp pero no queda en la conversacion.
      * Asi estuvo: el 21/09/2026 produccion tenia cinco textos del bot entregados en
@@ -144,9 +144,27 @@ public class ConversacionService {
     }
 
     /**
-     * Asocia la conversación con la persona una vez que P2 la resuelve.
+     * Asocia la conversación con la persona dentro de la recepción de un entrante
+     * ({@code InboundDespachador}, en la transacción del inbox).
      *
-     * <p>{@code REQUIRES_NEW} por el mismo motivo que los de arriba: tambien se llama desde
+     * <p><b>Sin {@code REQUIRES_NEW}, a propósito.</b> {@link #registrarEntrante} acaba de crear o
+     * marcar la conversación en esa misma transacción: una transacción aparte no ve una conversación
+     * nueva, y si ya existía, el UPDATE de la conversación al confirmar la recepción pisaba el vínculo
+     * con {@code null}. Con {@link #vincularAsistente} el vínculo del entrante nunca se guardaba; no se
+     * notaba porque la respuesta del bot de Spring lo dejaba de rebote al salir por
+     * {@code MensajeriaSalienteImpl}. Quitado ese bot, se vincula aquí.
+     */
+    @Transactional
+    public void vincularAsistenteAlRecibir(UUID conversacionId, UUID asistenteId) {
+        conversaciones.findById(conversacionId)
+                .filter(c -> c.getAsistenteId() == null)
+                .ifPresent(c -> c.setAsistenteId(asistenteId));
+    }
+
+    /**
+     * Asocia la conversación con la persona una vez que P2 la resuelve, al enviar.
+     *
+     * <p>{@code REQUIRES_NEW} por el mismo motivo que los de arriba: se llama desde
      * {@code MensajeriaSalienteImpl}, y ese camino puede venir de un {@code AFTER_COMMIT}.
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)

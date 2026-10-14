@@ -19,7 +19,7 @@ paths:
     get:
       summary: Landing publicada de una variante (specs/010), pública
       description: 302 a /l/{codigo}/v<n>/ de la versión aprobada, con la misma query (UTM, fbclid). Es el link del anuncio.
-      responses: { '302': { description: A la versión aprobada }, '404': { description: Sin versión aprobada, archivada o no existe } }
+      responses: { '302': { description: A la versión aprobada }, '404': { description: 'Sin versión aprobada, archivada o no existe' } }
   /l/{codigo}/v{numero}/{ruta}:
     parameters:
       - { name: codigo, in: path, required: true, schema: { type: string } }
@@ -214,33 +214,49 @@ paths:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     get: { responses: { '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } } } }
     put:
-      summary: Editar nombre, días (o solo diaEventoId) y saludo de WhatsApp
-      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaGuardar' } } } }
+      summary: Editar nombre, días (o solo diaEventoId), saludo de WhatsApp y, desde la spec 011, los datos de la campaña
+      description: >-
+        CAMBIO (specs/011-consola-unica-facil). Además de lo de siempre (CampanaGuardar), guarda los datos nuevos de
+        la campaña (V37: ciudad, cupos, modalidad, acceso, precio, moneda, enlacePago, comoLlegar, quienDirige,
+        horaRegistro) con control de concurrencia: expectedVersion debe ser la version que se leyó; si otra persona
+        guardó antes, 409 version_obsoleta y no se cambia nada. La respuesta trae la version nueva.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CampanaEditar' } } } }
       responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } }
-        '409': { description: 'Quitar un día con inscritos, cambiar la fecha de un día con inscritos o campaña archivada (ProblemDetail, detail en español)' }
-        '422': { description: Un id de día que no es de este evento }
+        '200': { description: 'OK, con su version nueva', content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } }
+        '409': { description: 'version_obsoleta (otra persona cambió esta campaña), quitar un día con inscritos, cambiar la fecha de un día con inscritos o campaña archivada (ProblemDetail, detail en español)' }
+        '422': { description: 'Un id de día que no es de este evento, o un dato nuevo inválido (pago sin precio o sin enlace, cupos fuera de 1–100000)' }
   /api/admin/campanas/{campanaId}/archivar:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post: { responses: { '200': { description: Archivada (sus variantes también) } } }
-  /api/admin/campanas/{campanaId}/ruta:
-    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
-    put:
-      summary: Encender o apagar la ruta del bot propia de la campaña
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [activa], properties: { activa: { type: boolean } } } } } }
-      responses:
-        '200': { description: OK }
-        '409': { description: 'No hay ninguna respuesta de entrada (inicio) activa en la ruta' }
-  /api/admin/campanas/{campanaId}/ruta/copiar-del-evento:
-    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
-    post:
-      summary: Copia las respuestas del evento a la campaña como borradores
-      responses: { '201': { description: Copiadas (n) } }
   /api/admin/campanas/{campanaId}/variantes:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post:
-      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [nombre], properties: { nombre: { type: string, maxLength: 80 }, saludoWa: { type: string, nullable: true } } } } } }
-      responses: { '201': { description: Creada, content: { application/json: { schema: { $ref: '#/components/schemas/VarianteDetalle' } } } } }
+      summary: Otra landing para otro anuncio (un clic); el nombre pasa a ser opcional
+      description: >-
+        CAMBIO (specs/011-consola-unica-facil). Sin nombre se llama «Landing N». Hereda días, sede y precios de su
+        campaña. Con prepararConIA (por defecto true) lanza un borrador de landing con IA (ver /preparacion). Un
+        reintento con la misma Idempotency-Key devuelve la misma landing.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nombre: { type: string, maxLength: 80, nullable: true, description: 'Opcional (nombre del anuncio); por defecto «Landing N»' }
+                saludoWa: { type: string, nullable: true }
+                prepararConIA: { type: boolean, default: true }
+      responses:
+        '201':
+          description: 'Creada: id (= varianteId), codigo y enlace'
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/VarianteDetalle'
+                  - type: object
+                    properties:
+                      enlace: { type: string, description: 'Enlace público de la landing (/l/<codigo>/), el que va en el anuncio' }
   /api/admin/variantes/{varianteId}:
     parameters: [{ $ref: '#/components/parameters/VarianteId' }]
     get:
@@ -281,7 +297,7 @@ paths:
         '201': { description: 'Versión nueva (versiones[].sitio = true)' }
         '409': { description: Al sitio le toca otro número de versión }
         '413': { description: Demasiado grande }
-        '415': { description: No es un zip de un sitio (sin index.html, rutas o tipos no permitidos) }
+        '415': { description: 'No es un zip de un sitio (sin index.html, rutas o tipos no permitidos)' }
   /api/admin/variantes/{varianteId}/versiones/{numero}/vista-previa:
     parameters: [{ $ref: '#/components/parameters/VarianteId' }, { name: numero, in: path, required: true, schema: { type: integer } }]
     get:
@@ -370,6 +386,56 @@ paths:
                   total: { $ref: '#/components/schemas/Embudo' }
                   porVariante: { type: array, items: { allOf: [{ $ref: '#/components/schemas/Embudo' }, { type: object, properties: { varianteId: { type: string, format: uuid }, nombre: { type: string } } }] } }
                   bot: { type: object, properties: { entradas: { type: integer }, inscritosPorChat: { type: integer } } }
+  # --- Alta en una pantalla, lista para publicar, publicar y borradores con IA (specs/011-consola-unica-facil,
+  # historias 2 a 5). Detrás de basic_auth y de renaser.gestion-eventos. Toda operación que crea o publica es
+  # idempotente (Idempotency-Key) y deja auditoría de solo inserción. ---
+  /api/admin/altas:
+    post:
+      summary: Crea evento (o usa uno existente) + campaña + primera landing en una transacción
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Alta' } } } }
+      responses:
+        '201': { description: Creado, content: { application/json: { schema: { $ref: '#/components/schemas/AltaCreada' } } } }
+        '200': { description: 'Reintento con la misma clave y el mismo cuerpo: devuelve lo ya creado', content: { application/json: { schema: { $ref: '#/components/schemas/AltaCreada' } } } }
+        '409': { description: 'clave_reutilizada (otro cuerpo) · dia_ocupado (ese día ya tiene una campaña del evento) · nombre_repetido (ProblemDetail, detail en español)' }
+        '422': { description: 'Errores por campo, en llano; no se crea nada', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/campanas/{campanaId}/preparacion:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: «Lista para publicar» de la campaña (calculada, sin tabla)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/Preparacion' } } } }
+  /api/admin/campanas/{campanaId}/publicar:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    post:
+      summary: Aprobar y publicar (o dejar lista sin publicar)
+      description: >-
+        Exige que todas las piezas estén LISTO. Con publicarAhora=true publica el evento y enciende la inscripción
+        por WhatsApp si la campaña es gratis (apagada si es de pago). Con false deja todo listo y nada visible.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [publicarAhora]
+              properties:
+                publicarAhora: { type: boolean }
+      responses:
+        '200': { description: Preparacion actualizada, content: { application/json: { schema: { $ref: '#/components/schemas/Preparacion' } } } }
+        '409':
+          description: 'faltan_piezas: alguna pieza no está LISTO; pendientes = sus claves'
+          content: { application/json: { schema: { type: object, properties: { detail: { type: string }, pendientes: { type: array, items: { type: string } } } } } }
+  /api/admin/campanas/{campanaId}/borradores/{borradorId}/reintentar:
+    parameters:
+      - { $ref: '#/components/parameters/CampanaId' }
+      - { name: borradorId, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      summary: Reintentar un borrador de IA fallido (máx. 3)
+      responses:
+        '202': { description: Borrador EN_COLA, content: { application/json: { schema: { $ref: '#/components/schemas/Borrador' } } } }
+        '409': { description: 'en_curso · sin_reintentos (ProblemDetail, detail en español)' }
   /api/admin/campanas/{campanaId}/recorrido:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     get:
@@ -1142,6 +1208,177 @@ paths:
             Referrer-Policy: no-referrer.
           headers:
             Location: { schema: { type: string, example: '/redes?red=tiktok&tiktok=conectada' } }
+  # ---- Bandeja de la consola (specs/011-consola-unica-facil, research R2) ----
+  # Proxy del CRM hacia el servicio de conversación. Lista cerrada: cualquier otra ruta bajo /api/bandeja es 404.
+  # Protegido como el resto de la consola (Caddy @interno + clave del panel). El navegador nunca manda account_id,
+  # operador_id ni responsable: los pone el CRM. El CRM no guarda copia de nada (principio V). Los cuerpos marcados
+  # «del bot» son los de contracts/openapi-conversation.yaml, tal cual. Si el bot rechaza la credencial del CRM,
+  # 502 bandeja_credencial; si no responde o tarda, 503 bandeja_no_disponible; nunca 401 (no cierra la sesión).
+  # Los errores de dominio pasan con el code del bot; sus 403 de la conversación salen como 409
+  # (operador_no_responsable, responsable_ajeno) o 422 (sin_autorizacion). Una ruta fuera de la lista: 404
+  # ruta_no_disponible, sin llamar al bot.
+  /api/bandeja/estado:
+    get:
+      summary: Estado del canal del bot para el lateral (cuenta, bot pausado, disponible)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/EstadoBandeja' } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/pendientes:
+    get:
+      summary: Contador del menú, la campana, el título e Inicio (sondeo cada 5 s)
+      description: Proxy de GET /v1/conversaciones?pending=true&limit=100. total es como máximo 100 y hayMas indica «100+».
+      parameters:
+        - { name: muestra, in: query, required: false, schema: { type: integer, minimum: 0, maximum: 10, default: 5 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PendientesBandeja' } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/conversaciones:
+    get:
+      summary: Lista de la pestaña «Bandeja»
+      parameters:
+        - { name: state, in: query, required: false, schema: { type: string, enum: [AUTOMATICA, PENDIENTE_HUMANO, TOMADA, CERRADA] } }
+        - { name: pending, in: query, required: false, schema: { type: boolean } }
+        - { name: postulantes, in: query, required: false, schema: { type: string, enum: [excluir, solo], default: excluir } }
+        - { name: search, in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 2048 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PaginaBandeja' } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/conversaciones/{id}/mensajes:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Historial paginado (más recientes primero; «Ver mensajes anteriores» con cursor)
+      parameters:
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 2048 } }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        '200': { description: 'PaginaMensajes del bot (items de MensajeListado), tal cual', content: { application/json: { schema: { type: object } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+    post:
+      summary: Responder (texto dentro de la ventana o plantilla aprobada fuera de ella)
+      description: >-
+        Cuerpo SolicitudEnvio del bot sin account_id (lo pone el CRM). origin=MANUAL. 202 con el envío creado.
+        La respuesta queda registrada en el bot como «Consola del equipo» con fecha y hora.
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: 'SolicitudEnvio del bot sin account_id' } } } }
+      responses:
+        '202': { description: 'ResultadoEnvio del bot: envío aceptado (estado PENDIENTE)', content: { application/json: { schema: { type: object } } } }
+        '409': { $ref: '#/components/responses/BandejaConflicto' }
+        '422': { $ref: '#/components/responses/BandejaRechazo' }
+        '429': { $ref: '#/components/responses/BandejaRechazo' }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/conversaciones/{id}/atencion:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    post:
+      summary: Tomar, devolver al bot o resolver
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expected_revision, action]
+              properties:
+                expected_revision: { type: integer, minimum: 1 }
+                action: { type: string, enum: [TOMAR, DEVOLVER, CERRAR] }
+      responses:
+        '200': { description: 'EstadoAtencion del bot (con subject_ref y authorization_ref al tomar)', content: { application/json: { schema: { type: object } } } }
+        '202': { description: 'EstadoAtencion del bot: queda PENDIENTE_HUMANO', content: { application/json: { schema: { type: object } } } }
+        '409': { $ref: '#/components/responses/BandejaConflicto' }
+        '422': { $ref: '#/components/responses/BandejaRechazo' }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/plantillas:
+    get:
+      summary: Plantillas aprobadas de servicio para responder fuera de la ventana (proxy de GET /v1/plantillas)
+      responses:
+        '200': { description: 'Lista de PlantillaDisponible del bot ({items: [{name, language, variables}]})', content: { application/json: { schema: { type: object } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/seguimientos:
+    get:
+      summary: Seguimientos (de una conversación, de un contacto o los abiertos de todo el equipo)
+      parameters:
+        - { name: conversacion, in: query, required: false, schema: { type: string, format: uuid } }
+        - { name: contacto, in: query, required: false, description: 'El CRM resuelve contacto → teléfono → conversación', schema: { type: string, format: uuid } }
+        - { name: abiertos, in: query, required: false, schema: { type: boolean, default: true } }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 2048 } }
+      responses:
+        '200':
+          description: >-
+            PaginaSeguimientos del bot; cada ítem trae además responsable_tipo (CONSOLA, OTRA_PERSONA o null). Con
+            contacto, la página trae conversation_id: la conversación de ese teléfono (null si el bot no la tiene; entonces
+            items viene vacío). La búsqueda descarta coincidencias parciales del número.
+          content: { application/json: { schema: { type: object } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+    post:
+      summary: Programar un seguimiento (responsable null o la consola; lo fija el CRM)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: 'SeguimientoNuevo del bot (source_operation_id, conversation_id, vencimiento, evidencia). responsable: ausente o null = sin responsable; "CONSOLA" = a cargo de la consola; otro valor → 422 responsable_no_permitido. El CRM ignora cualquier otro campo.' } } } }
+      responses:
+        '202': { description: 'Seguimiento del bot, creado, con responsable_tipo', content: { application/json: { schema: { type: object } } } }
+        '409': { $ref: '#/components/responses/BandejaConflicto' }
+        '422': { $ref: '#/components/responses/BandejaRechazo' }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/seguimientos/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    patch:
+      summary: Asignar a la consola, liberar, resolver, cancelar o reprogramar
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: 'SeguimientoCambio del bot (expected_revision, estado, vencimiento). ASIGNADA = a la consola (el CRM pone su responsable); PENDIENTE = sin responsable; RESUELTA y CANCELADA repiten el responsable que ya tenía (o "CONSOLA"), porque el bot exige que no cambie.' } } } }
+      responses:
+        '200': { description: 'Seguimiento del bot, actualizado, con responsable_tipo', content: { application/json: { schema: { type: object } } } }
+        '409': { $ref: '#/components/responses/BandejaConflicto' }
+        '422': { $ref: '#/components/responses/BandejaRechazo' }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/metricas:
+    get:
+      summary: Métricas del bot para KPIs → «El bot» (proxy de GET /v1/metricas)
+      parameters:
+        - { name: desde, in: query, required: true, schema: { type: string, format: date-time } }
+        - { name: hasta, in: query, required: true, schema: { type: string, format: date-time } }
+      responses:
+        '200': { description: 'Metricas del bot, tal cual', content: { application/json: { schema: { type: object } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  # ---- Lo que el bot sabe en general: FAQ en Ajustes (specs/011-consola-unica-facil, research R5) ----
+  # El CRM las publica por su feed de siempre (/api/integraciones/conversacion/v1/publicaciones) como type FAQ,
+  # entity_id faq:<id>. Detrás de basic_auth.
+  /api/admin/conocimiento/faq:
+    get:
+      summary: Lista de preguntas frecuentes vigentes y retiradas
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Faq' } } } } }
+    post:
+      summary: Crear y aprobar una pregunta frecuente (se publica al bot en ≤ 60 s)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FaqNueva' } } } }
+      responses:
+        '201': { description: Faq creada (revision 1), content: { application/json: { schema: { $ref: '#/components/schemas/Faq' } } } }
+        '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/conocimiento/faq/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Cambiar una pregunta frecuente (sube la revisión)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/FaqCambio' } } } }
+      responses:
+        '200': { description: Faq con su nueva revisión, content: { application/json: { schema: { $ref: '#/components/schemas/Faq' } } } }
+        '409': { description: revision_obsoleta }
+        '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+    delete:
+      summary: Retirar (el bot deja de usarla; queda en la lista como retirada)
+      responses:
+        '204': { description: Retirada }
 components:
   parameters:
     Periodo:
@@ -1154,6 +1391,12 @@ components:
     CampanaId: { name: campanaId, in: path, required: true, schema: { type: string, format: uuid } }
     VarianteId: { name: varianteId, in: path, required: true, schema: { type: string, format: uuid } }
     VersionId: { name: versionId, in: path, required: true, schema: { type: string, format: uuid } }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUIDv7 generado en el navegador; un reintento reusa la misma clave y el mismo cuerpo (specs/011)
+      schema: { type: string, format: uuid }
   schemas:
     EtapaRecibida:
       type: object
@@ -1368,6 +1611,8 @@ components:
         info: { type: array, items: { type: object, properties: { tipo: { type: string, enum: [UBICACION, HORARIO] }, texto: { type: string } } } }
         dias: { type: array, nullable: true, description: Solo al crear, items: { $ref: '#/components/schemas/DiaGuardar' } }
         inscripcionWhatsapp: { type: boolean, nullable: true }
+        quienDirige: { type: string, nullable: true, minLength: 2, maxLength: 120, description: 'V37 (specs/011). Ausente: como estaba' }
+        quienDirigeRol: { type: string, nullable: true, maxLength: 80, description: 'V37. Ausente: como estaba; null = «Facilitador»' }
         plantillas:
           type: object
           nullable: true
@@ -1439,6 +1684,8 @@ components:
         plantillas: { type: object, properties: { confirmacion: { type: string }, recordatorio: { type: string }, ubicacion: { type: string }, qr: { type: string }, encuesta: { type: string } } }
         enlaceRegistro: { type: string }
         inscripcionWhatsapp: { type: boolean }
+        quienDirige: { type: string, nullable: true, description: 'V37 (specs/011). Null en los eventos antiguos: se pide al crear una campaña nueva' }
+        quienDirigeRol: { type: string, nullable: true, description: 'V37. Null = se muestra «Facilitador»' }
     Campana:
       type: object
       properties:
@@ -1454,6 +1701,18 @@ components:
         saludoWa: { type: string, nullable: true }
         variantes: { type: array, items: { $ref: '#/components/schemas/VarianteResumen' } }
         dias: { type: array, description: 'Las fechas de la campaña (V18), por fecha y hora; diaEventoId es la primera', items: { $ref: '#/components/schemas/DiaCampana' } }
+        # Desde V37 (specs/011-consola-unica-facil).
+        version: { type: integer, format: int64, description: 'Concurrencia optimista: se manda como expectedVersion al guardar (V37)' }
+        ciudad: { type: string, nullable: true }
+        cupos: { type: integer, nullable: true, description: 'null = sin límite' }
+        modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL, MIXTA] }
+        acceso: { type: string, enum: [GRATIS, PAGO] }
+        precio: { type: number, nullable: true }
+        moneda: { type: string, nullable: true }
+        enlacePago: { type: string, nullable: true }
+        comoLlegar: { type: string, nullable: true }
+        quienDirige: { type: string, nullable: true, description: 'Solo si cambia para esta campaña; null = el del evento' }
+        horaRegistro: { type: string, nullable: true, example: "16:30" }
     VarianteResumen:
       type: object
       properties:
@@ -2740,3 +2999,207 @@ components:
         codigo:
           type: string
           enum: [SIN_APP, SIN_CONEXION, RECONECTAR, TIKTOK_NO_DISPONIBLE, LIMITE_DE_LLAMADAS]
+    # ---- Consola única (specs/011-consola-unica-facil) ----
+    # Alta en una pantalla, lista para publicar, publicar y borradores con IA (historias 2 a 5).
+    CampanaEditar:
+      description: >-
+        Cuerpo de PUT /api/admin/campanas/{campanaId} desde la spec 011: lo de siempre (CampanaGuardar) más los datos
+        nuevos de la campaña (V37) y expectedVersion. Un dato nuevo ausente no se toca.
+      allOf:
+        - $ref: '#/components/schemas/CampanaGuardar'
+        - type: object
+          required: [expectedVersion]
+          properties:
+            expectedVersion: { type: integer, format: int64, minimum: 0, description: 'La version que se leyó; si no coincide, 409 version_obsoleta' }
+            ciudad: { type: string, nullable: true, maxLength: 80 }
+            comoLlegar: { type: string, nullable: true, maxLength: 1000 }
+            cupos: { type: integer, nullable: true, minimum: 1, maximum: 100000, description: 'null = sin límite' }
+            modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL, MIXTA] }
+            acceso: { type: string, enum: [GRATIS, PAGO] }
+            precio: { type: number, nullable: true, minimum: 0, exclusiveMinimum: true, description: 'Obligatorio si acceso=PAGO; null si GRATIS' }
+            moneda: { type: string, nullable: true, description: 'ISO 4217; por defecto PEN si hay precio' }
+            enlacePago: { type: string, nullable: true, description: 'URL https; obligatorio si acceso=PAGO' }
+            quienDirige: { type: string, nullable: true, description: 'Solo si cambia para esta campaña; null = el del evento' }
+            horaRegistro: { type: string, nullable: true, example: "16:30", description: 'Por defecto 30 min antes del inicio' }
+    DatosCampana:
+      type: object
+      required: [dias, ciudad, sede]
+      description: Los datos de la campaña en el alta en una pantalla (POST /api/admin/altas)
+      properties:
+        nombre: { type: string, nullable: true, maxLength: 120, description: 'Opcional; por defecto «<ciudad> · <mes>»' }
+        dias:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [fecha, inicio, fin]
+            properties:
+              fecha: { type: string, format: date, description: Futura }
+              inicio: { type: string, example: "17:00" }
+              fin: { type: string, example: "20:00" }
+        ciudad: { type: string, maxLength: 80 }
+        sede: { type: string, maxLength: 160 }
+        direccion: { type: string, nullable: true, maxLength: 240 }
+        mapsUrl: { type: string, nullable: true, description: 'Enlace de Google Maps; de aquí salen latitud y longitud' }
+        comoLlegar: { type: string, nullable: true, maxLength: 1000 }
+        cupos: { type: integer, nullable: true, minimum: 1, maximum: 100000, description: 'null = sin límite' }
+        modalidad: { type: string, enum: [PRESENCIAL, VIRTUAL, MIXTA], default: PRESENCIAL }
+        acceso: { type: string, enum: [GRATIS, PAGO], default: GRATIS }
+        precio: { type: number, nullable: true, minimum: 0, exclusiveMinimum: true, description: 'Obligatorio si acceso=PAGO' }
+        moneda: { type: string, nullable: true, description: 'ISO 4217; por defecto PEN si hay precio' }
+        enlacePago: { type: string, nullable: true, description: 'URL https; obligatorio si acceso=PAGO' }
+        quienDirige: { type: string, nullable: true, description: 'Solo si cambia para esta campaña' }
+        horaRegistro: { type: string, nullable: true, example: "16:30", description: 'Por defecto 30 min antes del inicio' }
+        saludoWa: { type: string, nullable: true, maxLength: 200, description: 'Saludo del enlace de WhatsApp (el mismo campo que en CampanaGuardar)' }
+    EventoAlta:
+      type: object
+      description: Evento nuevo del alta; se ignora si viene eventoId
+      properties:
+        nombre: { type: string, minLength: 3, maxLength: 120 }
+        programa: { type: string, nullable: true, maxLength: 4000 }
+        quienDirige: { type: string, minLength: 2, maxLength: 120 }
+        quienDirigeRol: { type: string, nullable: true, maxLength: 80 }
+        slug: { type: string, nullable: true, description: 'Opcional; por defecto sale del nombre' }
+    Alta:
+      type: object
+      required: [campana]
+      properties:
+        eventoId: { type: string, format: uuid, nullable: true, description: 'Si viene, se usa el evento existente y no se piden nombre, programa ni quién dirige' }
+        evento: { $ref: '#/components/schemas/EventoAlta' }
+        campana: { $ref: '#/components/schemas/DatosCampana' }
+        copiarDe: { type: string, format: uuid, nullable: true, description: 'Campaña de la que se copia todo menos los días' }
+        prepararConIA: { type: boolean, default: true }
+    AltaCreada:
+      type: object
+      required: [eventoId, campanaId, varianteId]
+      properties:
+        eventoId: { type: string, format: uuid }
+        campanaId: { type: string, format: uuid }
+        varianteId: { type: string, format: uuid }
+        borradores: { type: array, items: { $ref: '#/components/schemas/Borrador' } }
+    ErroresPorCampo:
+      type: object
+      required: [campos]
+      description: 'Errores de validación por campo, en llano (ProblemDetail con campos); no se guardó nada'
+      properties:
+        detail: { type: string }
+        campos: { type: object, additionalProperties: { type: string }, description: 'campo → mensaje para la persona' }
+    Borrador:
+      type: object
+      required: [id, tipo, estado]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [LANDING, FLYER] }
+        estado: { type: string, enum: [EN_COLA, PREPARANDO, LISTO, FALLIDO] }
+        etapa: { type: string, nullable: true, description: 'En llano: «Diseñando las páginas»' }
+        motivo: { type: string, nullable: true }
+    Pieza:
+      type: object
+      required: [clave, titulo, estado]
+      properties:
+        clave: { type: string, description: 'landing:<id> · flyer · enlace · evento · bot' }
+        titulo: { type: string }
+        estado: { type: string, enum: [LISTO, PENDIENTE, EN_CURSO, FALLIDO] }
+        motivo: { type: string, nullable: true, description: 'Por qué está pendiente, en llano' }
+        accion: { type: string, nullable: true, enum: [ARREGLAR, DESCARTAR, REINTENTAR, SUBIR, APROBAR, GENERAR_ENLACE, ESPERAR] }
+        borrador: { nullable: true, allOf: [{ $ref: '#/components/schemas/Borrador' }] }
+    Preparacion:
+      type: object
+      required: [campanaId, lista, piezas]
+      properties:
+        campanaId: { type: string, format: uuid }
+        lista: { type: boolean, description: Todas las piezas LISTO; habilita «Aprobar y publicar» }
+        publicada: { type: boolean }
+        piezas: { type: array, items: { $ref: '#/components/schemas/Pieza' } }
+    # Bandeja de la consola (proxy hacia el servicio de conversación, research R2).
+    EstadoBandeja:
+      type: object
+      required: [disponible]
+      properties:
+        disponible: { type: boolean }
+        botPausado: { type: boolean }
+        fase: { type: string }
+    ConversacionBandeja:
+      type: object
+      description: ResumenConversacion del bot + contacto del CRM (si el teléfono coincide) + quién la atiende
+      required: [conversation_id, interlocutor, state, revision]
+      properties:
+        conversation_id: { type: string, format: uuid }
+        interlocutor: { type: string, description: 'Teléfono, como lo da el bot (solo dígitos)' }
+        state: { type: string, enum: [AUTOMATICA, PENDIENTE_HUMANO, TOMADA, CERRADA] }
+        revision: { type: integer }
+        pending: { type: boolean }
+        operador_id: { type: string, nullable: true }
+        responsable: { type: string, nullable: true, enum: [CONSOLA, OTRA_PERSONA] }
+        window_until: { type: string, format: date-time, nullable: true }
+        last_activity: { type: string, format: date-time, nullable: true }
+        contacto:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            nombre: { type: string }
+    PendientesBandeja:
+      type: object
+      required: [total, hayMas, items]
+      properties:
+        total: { type: integer, description: Como máximo 100 }
+        hayMas: { type: boolean, description: 'true = «100+»' }
+        items: { type: array, items: { $ref: '#/components/schemas/ConversacionBandeja' } }
+    PaginaBandeja:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/ConversacionBandeja' } }
+        next_cursor: { type: string, nullable: true }
+    ErrorBandeja:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string, description: 'En llano, para mostrar' }
+    # Lo que el bot sabe en general (FAQ en Ajustes, research R5).
+    FaqNueva:
+      type: object
+      required: [pregunta, palabras, respuesta]
+      properties:
+        pregunta: { type: string, minLength: 5, maxLength: 300, description: Título para el equipo }
+        palabras:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: 'Cómo lo pregunta la gente; va a content.palabras del feed (Conocimiento del bot)'
+          items: { type: string, minLength: 2, maxLength: 60 }
+        respuesta: { type: string, minLength: 5, maxLength: 2000 }
+    FaqCambio:
+      allOf:
+        - $ref: '#/components/schemas/FaqNueva'
+        - type: object
+          required: [expectedRevision]
+          properties:
+            expectedRevision: { type: integer, format: int64, minimum: 1 }
+    Faq:
+      allOf:
+        - $ref: '#/components/schemas/FaqNueva'
+        - type: object
+          required: [id, revision, retirada]
+          properties:
+            id: { type: string, format: uuid }
+            revision: { type: integer, format: int64 }
+            retirada: { type: boolean }
+            aprobadaPor: { type: string }
+            aprobadaEn: { type: string, format: date-time }
+            elBotLaConoce: { type: boolean, description: 'El bot ya consultó el feed con esta revisión' }
+  responses:
+    BandejaNoDisponible:
+      description: 'bandeja_no_disponible: el bot no responde o tardó más del límite. Nunca 401.'
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBandeja' } } }
+    BandejaCredencial:
+      description: 'bandeja_credencial: el bot rechazó la credencial del CRM (vencida o sin scope). Nunca 401, para no cerrar la sesión del panel.'
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBandeja' } } }
+    BandejaConflicto:
+      description: 'revision_obsoleta, responsable_ajeno, operador_no_responsable, idempotencia_conflicto y rechazos de la política del bot (ventana_cerrada, plantilla_no_aprobada, finalidad_plantilla_invalida…)'
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBandeja' } } }
+    BandejaRechazo:
+      description: 'Petición que el bot no acepta (sin_autorizacion, vigencia_invalida, clave_invalida, peticion_invalida, responsable_no_permitido…) o tope (429)'
+      content: { application/json: { schema: { $ref: '#/components/schemas/ErrorBandeja' } } }

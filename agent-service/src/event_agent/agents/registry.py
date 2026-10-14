@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import logging
 
-from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.graph.state import CompiledStateGraph
 
 from event_agent.agents.asistente_equipo import (
@@ -17,12 +16,7 @@ from event_agent.agents.asistente_equipo import (
     build_resumen_graph,
 )
 from event_agent.agents.asistente_equipo.redactor import Redactor, RedactorApagado, RedactorLLM
-from event_agent.agents.chatbot import ChatbotDeps, build_chatbot_graph
-from event_agent.agents.chatbot.classifier import Clasificador, ClasificadorApagado, ClasificadorLLM
-from event_agent.agents.chatbot.nodes import ChatbotConfig
 from event_agent.agents.feedback import FeedbackDeps, build_feedback_graph
-from event_agent.agents.respuesta_con_contexto import ConContextoDeps, build_con_contexto_graph
-from event_agent.agents.respuesta_con_contexto.respondedor import Respondedor, RespondedorApagado, RespondedorLLM
 from event_agent.agents.feedback.analyst import AnalizadorLLM
 from event_agent.agents.redactar_mensaje import RedactarMensajeDeps, build_redactar_mensaje_graph
 from event_agent.agents.redactar_mensaje.redactor import (
@@ -50,26 +44,6 @@ def modelo_disponible(settings: Settings) -> str | None:
     return problema_con_la_clave(settings)
 
 
-def armar_clasificador(settings: Settings) -> Clasificador:
-    motivo = modelo_disponible(settings)
-    if motivo:
-        log.warning("Clasificador apagado (%s): todo será FUERA_DE_ALCANCE hasta configurarlo", motivo)
-        return ClasificadorApagado(motivo)
-    return ClasificadorLLM(crear_modelo(settings), timeout_s=settings.agent_llm_timeout_s)
-
-
-def armar_chatbot(settings: Settings, checkpointer: BaseCheckpointSaver | None) -> CompiledStateGraph:
-    deps = ChatbotDeps(
-        clasificador=armar_clasificador(settings),
-        conocimiento=VaultMarkdown(settings.agent_vault_path),
-        config=ChatbotConfig(
-            min_confianza=settings.agent_min_confidence,
-            turnos_historial=settings.agent_history_turns,
-        ),
-    )
-    return build_chatbot_graph(deps, checkpointer=checkpointer)
-
-
 def armar_feedback(settings: Settings) -> CompiledStateGraph:
     vault = VaultMarkdown(settings.agent_vault_path)
     if modelo_disponible(settings):
@@ -87,7 +61,7 @@ def armar_feedback(settings: Settings) -> CompiledStateGraph:
 
 
 def armar_redactor(settings: Settings) -> Redactor:
-    """El modelo del asistente del equipo: con más margen que el del chatbot y algo de temperatura
+    """El modelo del asistente del equipo: con margen de consola y algo de temperatura
     (redacta para personas, no clasifica)."""
     motivo = modelo_disponible(settings)
     if motivo:
@@ -107,20 +81,6 @@ def armar_redaccion(settings: Settings, redactor: Redactor | None = None) -> Com
 
 def armar_flujos(settings: Settings, redactor: Redactor | None = None) -> CompiledStateGraph:
     return build_flujos_graph(AsistenteEquipoDeps(redactor or armar_redactor(settings)))
-
-
-def armar_respondedor(settings: Settings) -> Respondedor:
-    """Mismo presupuesto que el chatbot: esto corre dentro de los 5 s de WhatsApp."""
-    motivo = modelo_disponible(settings)
-    if motivo:
-        log.warning("Respuesta con contexto apagada (%s): /agent/responder-con-contexto siempre hace handoff", motivo)
-        return RespondedorApagado(motivo)
-    return RespondedorLLM(crear_modelo(settings), timeout_s=settings.agent_llm_timeout_s)
-
-
-def armar_con_contexto(settings: Settings, respondedor: Respondedor | None = None) -> CompiledStateGraph:
-    deps = ConContextoDeps(respondedor or armar_respondedor(settings), min_confianza=settings.agent_min_confidence)
-    return build_con_contexto_graph(deps)
 
 
 def armar_revisor(settings: Settings) -> Revisor:
@@ -187,11 +147,6 @@ def armar_corregir_flyer(settings: Settings, corrector: CorrectorFlyer | None = 
 
 
 # --- Fábricas sin argumentos para `langgraph dev` / LangGraph Studio ---------
-# Studio pone su propio checkpointer: por eso aquí va None.
-
-def chatbot_para_studio() -> CompiledStateGraph:
-    return armar_chatbot(get_settings(), checkpointer=None)
-
 
 def feedback_para_studio() -> CompiledStateGraph:
     return armar_feedback(get_settings())
@@ -207,10 +162,6 @@ def redaccion_para_studio() -> CompiledStateGraph:
 
 def flujos_para_studio() -> CompiledStateGraph:
     return armar_flujos(get_settings())
-
-
-def con_contexto_para_studio() -> CompiledStateGraph:
-    return armar_con_contexto(get_settings())
 
 
 def revisar_landing_para_studio() -> CompiledStateGraph:

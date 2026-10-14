@@ -4,9 +4,8 @@
  *
  * <p><b>Este paquete se borra cuando P2 entregue.</b> Nada de aquí es negocio: son las
  * versiones mínimas que el plan de integración llama «fakes de la hora 0»
- * ({@code AllowAllPolicyGate}, {@code FakeEventConfigSource}) más los tres puertos que P1
- * detectó que faltaban ({@code MessagingContextSource}, {@code TicketAssetSource},
- * {@code AgentActionSink}).
+ * ({@code AllowAllPolicyGate}, {@code FakeEventConfigSource}) más los puertos que P1 detectó que
+ * faltaban ({@code MessagingContextSource}, {@code TicketAssetSource}).
  *
  * <p>Dos salvaguardas para que no se cuelen en producción:
  * <ul>

@@ -1,11 +1,12 @@
-# 2. La campaña lleva sus fechas, su horario y su sede. Se valida «fin antes que inicio» y se edita la hora.
+# 2. Otra campaña del mismo evento con «+ Nueva campaña» (el alta con el evento ya elegido, specs/011): no se
+#    vuelve a pedir el nombre ni quién dirige. Se valida «falta la fecha» y «fin antes que inicio», se crea con
+#    su lugar, dirección y Maps, y después se edita la hora.
 #
-# Ojo con Maestro web (2.11): inputText escribe en el elemento cuyo XPath calcula a partir del foco, y
-# ese XPath usa solo la clase de cada antepasado, sin posición (maestro-web.js, createXPathFromElement). Las dos filas de fecha son
-# <li class="fecha">: escribir en la fila 2 acaba en la fila 1. Se esquiva aprovechando que una fila
-# con error lleva además la clase «con-error»: se escribe en la fila 2 justo cuando es la única con error.
+# Ojo con Maestro web (2.11): inputText escribe en el elemento cuyo XPath calcula a partir del foco, y ese
+# XPath usa solo la clase de cada antepasado, sin posición. Las dos horas («Empieza» y «Termina») comparten
+# XPath: inputText siempre cae en «Empieza», así que la validación se hace moviendo el inicio.
 url: http://localhost:4300
-name: 02 · Campaña con fechas y sede
+name: 02 · Otra campaña con fechas y lugar
 tags: [campanas]
 ---
 - runScript: comun/datos.js
@@ -14,108 +15,78 @@ tags: [campanas]
     file: comun/crear-evento.yaml
     env:
       NOMBRE: E2E campañas ${output.sufijo}
-- tapOn: "Ir a Campañas ›"
+- tapOn: "\\+ Nueva campaña"
 - extendedWaitUntil:
-    visible:
-      id: "t-nueva"
+    visible: "La nueva fecha"
     timeout: 15000
+# El evento ya está elegido: no se pide su nombre.
+- assertVisible: "E2E campañas ${output.sufijo}.*"
+- assertNotVisible: "Nombre del evento"
 
-# El formulario de «Nueva campaña» trae el campo de la landing. La subida no se prueba: Maestro web
-# no puede elegir un fichero en un <input type="file">.
-- scrollUntilVisible:
-    element: "Elige el .html de la landing de esta campaña"
-    direction: DOWN
-- assertVisible: "Landing \\(HTML\\)\\s*"
-- scrollUntilVisible:
-    element:
-      id: "t-nueva"
-    direction: UP
-
-- tapOn:
-    id: "cf\\d+-nombre"
-- inputText: Campaña E2E ${output.sufijo}
-
-# Fecha 1 (el horario por defecto es 18:00–21:00).
-- tapOn: "Fecha\\s*"
-- inputText: ${output.fecha1}
-- tapOn: ".*Añadir otra fecha"
-
-# Primer intento sin la fecha 2: la fila 2 queda marcada («Elige la fecha.»).
+# Primer intento sin fecha ni lugar: cada campo dice qué falta.
 - scrollUntilVisible:
     element: "\\s*Crear campaña\\s*"
     direction: DOWN
 - tapOn: "\\s*Crear campaña\\s*"
-- assertVisible: "Revisa el campo marcado."
+- assertVisible: "Revisa los campos marcados en rojo."
 - scrollUntilVisible:
-    element: "Fechas y horario"
+    element: "Elige la fecha."
     direction: UP
-- assertVisible: "Elige la fecha."
-# Ahora la fila 2 es la única <li class="fecha con-error">: inputText sí llega a ella.
-- tapOn: "Fecha 2"
+- tapOn: "Fecha\\s*"
 - inputText: ${output.fecha2}
 - assertNotVisible: "Elige la fecha."
-
-- scrollUntilVisible:
-    element: "Enlace de Google Maps"
-    direction: DOWN
-- tapOn: "Sede"
+# Los campos del lugar, por id: por texto, Maestro web escribe en el primero de cada fila (ciudad y lugar,
+# dirección y Maps van lado a lado).
+- tapOn:
+    id: "campana-ciudad"
+- inputText: Cusco
+- tapOn:
+    id: "campana-lugar"
 - inputText: Hotel E2E ${output.sufijo}
-- tapOn: "Dirección"
+- tapOn:
+    id: "campana-direccion"
 - inputText: Calle Falsa 123
-- tapOn: "Enlace de Google Maps"
+- tapOn:
+    id: "campana-maps"
 - inputText: https://maps.app.goo.gl/e2e${output.sufijo}
 
-# Validación: la fecha 1 empieza (22:00) después de terminar (21:00): el fin queda antes del inicio.
-# (Se cambia «Empieza» y no «Termina»: los dos <label class="campo hora"> comparten XPath en
-# Maestro web y el inputText siempre cae en el primero, «Empieza».)
+# Validación: la fecha empieza (22:00) después de terminar (21:00).
 - scrollUntilVisible:
-    element: "Fechas y horario"
+    element:
+      text: "Empieza"
+      index: 0
     direction: UP
 - tapOn:
     text: "Empieza"
     index: 0
 - inputText: "2200"
 - assertVisible: "La hora de fin tiene que ser después del inicio."
-- scrollUntilVisible:
-    element: "\\s*Crear campaña\\s*"
-    direction: DOWN
-- tapOn: "\\s*Crear campaña\\s*"
-- assertVisible: "Revisa el campo marcado."
-- scrollUntilVisible:
-    element: "La hora de fin tiene que ser después del inicio."
-    direction: UP
 - takeScreenshot: 02-validacion-fin-antes-de-inicio
-
-# Se corrige (vuelve a 18:00) y se crea.
+# Se corrige (vuelve a 18:00).
 - tapOn:
     text: "Empieza"
     index: 0
 - inputText: "1800"
 - assertNotVisible: "La hora de fin tiene que ser después del inicio."
+
 - scrollUntilVisible:
-    element: "\\s*Crear campaña\\s*"
+    element: "Preparar con IA la landing y el flyer"
     direction: DOWN
+- tapOn: "Preparar con IA la landing y el flyer"
 - tapOn: "\\s*Crear campaña\\s*"
 - extendedWaitUntil:
-    visible: "Campaña «Campaña E2E ${output.sufijo}» creada.*"
+    visible: "Lista para publicar"
     timeout: 15000
-
-# En la lista: sus dos fechas (chips «lun, 30 nov. · 18:00–21:00») y su sede.
 - scrollUntilVisible:
-    element: "Ver en Google Maps ↗"
+    element: "Cusco · Hotel E2E ${output.sufijo} · Calle Falsa 123"
     direction: DOWN
-- assertVisible: "Campaña E2E ${output.sufijo}"
-- assertVisible: ".*\\b${output.dia1} .*· 18:00–21:00"
 - assertVisible: ".*\\b${output.dia2} .*· 18:00–21:00"
-- assertVisible: "Hotel E2E ${output.sufijo} · Calle Falsa 123"
-- takeScreenshot: 02-campana-creada
+- takeScreenshot: 02-campana-nueva
 
-# Editar: la fecha 1 pasa a empezar a las 19:00.
-- tapOn: "Editar"
-- extendedWaitUntil:
-    visible:
-      id: "Editar Campaña E2E ${output.sufijo}"
-    timeout: 10000
+# Editar la hora de la campaña nueva: el «Editar» de su tarjeta (Maestro web solo ve lo que está en pantalla).
+- tapOn:
+    text: "Editar"
+    rightOf: "Cusco · .*"
 - scrollUntilVisible:
     element:
       text: "Empieza"
@@ -129,13 +100,8 @@ tags: [campanas]
     element: "\\s*Guardar\\s*"
     direction: DOWN
 - tapOn: "\\s*Guardar\\s*"
-- extendedWaitUntil:
-    visible: "Campaña guardada."
-    timeout: 15000
+# «Campaña guardada.» sale arriba, fuera de la pantalla: basta con ver la hora nueva en la tarjeta.
 - scrollUntilVisible:
-    element: "Ver en Google Maps ↗"
+    element: ".*\\b${output.dia2} .*· 19:00–21:00"
     direction: DOWN
-- assertVisible: ".*\\b${output.dia1} .*· 19:00–21:00"
-- assertVisible: ".*\\b${output.dia2} .*· 18:00–21:00"
-- assertVisible: "Hotel E2E ${output.sufijo} · Calle Falsa 123"
 - takeScreenshot: 02-campana-editada

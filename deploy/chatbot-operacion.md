@@ -1,6 +1,7 @@
 # Operación del servicio de conversaciones (spec 002)
 
-Runbook para el servicio independiente (`conversation-service` + bandeja `conversation-ui`).
+Runbook para el servicio independiente (`conversation-service`). Desde la spec 011 el equipo lo atiende
+desde «Conversaciones» del CRM (`/api/bandeja`); la bandeja aparte se retiró.
 **No está desplegado.** Todo lo que sigue se ensayó en local con datos ficticios; la evidencia
 está en `specs/002-chatbot-independiente/evidencia-recuperacion.md`.
 
@@ -9,9 +10,9 @@ está en `specs/002-chatbot-independiente/evidencia-recuperacion.md`.
 | Pieza | Archivo | Datos propios |
 | --- | --- | --- |
 | Base PostgreSQL propia | `conversation-prod.compose.yaml` → `conversation-db` | conversaciones, mensajes, envíos, operadores, auditoría |
-| API (webhook, bandeja, integración) | `conversation-api` | ninguno; sin estado |
+| API (webhook, `/v1` de la consola del CRM, integración) | `conversation-api` | ninguno; sin estado |
 | Worker (turnos, envíos, sincronización) | `conversation-worker` | ninguno; leases en la base |
-| TLS y bandeja estática | `conversation-caddy` + `conversation.Caddyfile` | certificados en `conversation_caddy_data` |
+| TLS | `conversation-caddy` + `conversation.Caddyfile` (`DOMINIO_BOT`) | certificados en `conversation_caddy_data` |
 | CRM Java | `deploy/compose.yaml` (aparte) | eventos, inscripciones, tickets, ficha comercial |
 
 Fallo compartido: si ambos composes van en la **misma instancia**, perderla tumba los dos.
@@ -33,7 +34,7 @@ pasa a ser punto común. Recomendación: instancia propia para el servicio de co
 4. `docker compose ... exec -T conversation-db pg_restore --no-owner -U $CONVERSATION_DB_USER -d renaser_conversation < /tmp/<archivo>.dump`.
 5. `docker compose ... up -d` (corre `conversation-migrar`, luego API y worker). Comprobar `/health/ready`.
 6. **Envíos inciertos**: lo que estaba `DESPACHANDO` al cortar queda `INCIERTO` y no se repite a
-   ciegas; conciliar en la bandeja antes de reenviar.
+   ciegas; conciliar en la consola del CRM («Conversaciones», «Sin confirmar») antes de reenviar.
 7. Mensajes entrantes entre el último respaldo y la caída: Meta reintenta el webhook durante
    horas; los que se perdieran del todo se recuperan del historial del CRM sólo si el número
    seguía en fase LEGADO/SOMBRA.

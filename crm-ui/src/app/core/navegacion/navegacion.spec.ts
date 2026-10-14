@@ -19,7 +19,7 @@ describe('navegación agrupada', () => {
     expect(SECCIONES.map((s) => s.titulo)).toEqual([null, 'Campaña', 'Personas', 'Puerta', 'Resultados']);
     const porSeccion = Object.fromEntries(SECCIONES.map((s) => [s.id, s.items.map((i) => i.ruta)]));
     expect(porSeccion['principal']).toEqual(['/inicio', '/conversaciones']);
-    expect(porSeccion['campana']).toEqual(['/eventos', '/landings', '/bot', '/plantillas']);
+    expect(porSeccion['campana']).toEqual(['/eventos', '/landings', '/plantillas']);
     expect(porSeccion['personas']).toEqual(['/contactos', '/interesados', '/asistentes', '/oportunidades']);
     expect(porSeccion['puerta']).toEqual(['/escaner']);
     expect(porSeccion['resultados']).toEqual(['/kpis', '/metricas', '/redes']);
@@ -28,7 +28,7 @@ describe('navegación agrupada', () => {
     expect(TODOS.map((i) => i.etiqueta)).toEqual(expect.arrayContaining(['Eventos', 'Plantillas']));
 
     const rutas = TODOS.map((i) => i.ruta);
-    for (const r of ['/eventos', '/asistentes', '/conversaciones', '/interesados', '/bot', '/metricas', '/kpis', '/redes', '/escaner', '/ajustes']) {
+    for (const r of ['/eventos', '/asistentes', '/conversaciones', '/interesados', '/metricas', '/kpis', '/redes', '/escaner', '/ajustes']) {
       expect(rutas).toContain(r);
     }
     expect(new Set(rutas).size).toBe(rutas.length);
@@ -39,7 +39,6 @@ describe('navegación agrupada', () => {
       'Llamadas',
       'Tickets',
       'Gestión de equipo',
-      'Base de conocimiento',
     ]);
     for (const i of PROXIMAMENTE) expect(i).not.toHaveProperty('ruta');
     expect(TODOS.map((i) => i.etiqueta)).not.toContain('Llamadas');
@@ -72,7 +71,7 @@ describe('navegación agrupada', () => {
 
     expect(seccionActiva('/interesados')?.id).toBe('personas');
     expect(seccionActiva('/metricas')?.id).toBe('resultados');
-    expect(seccionActiva('/bot')?.id).toBe('campana');
+    expect(seccionActiva('/plantillas')?.id).toBe('campana');
     expect(seccionActiva('/ajustes')).toBeNull();
   });
 

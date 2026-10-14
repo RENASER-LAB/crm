@@ -372,6 +372,6 @@ public class GeneracionFlyer {
         }
         return new RedactorFlyer.Peticion(angulo, new RedactorFlyer.Evento(nombreEvento, info), dias,
                 new RedactorFlyer.Marca(propiedades.flyers().marca().nombre()),
-                flyer == null ? null : flyer.getNombrePonente(), TITULAR_MAX_PALABRAS, anteriores, noSirve);
+                DatosDelFlyer.ponente(d, flyer), TITULAR_MAX_PALABRAS, anteriores, noSirve);
     }
 }

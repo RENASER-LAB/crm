@@ -2,6 +2,8 @@ package com.renaser.crm.renaser_crm.campanas.web;
 
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ArchivoRechazadoException;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.CampanaBloqueadaException;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.CamposInvalidosException;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.ConflictoException;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DatoInvalidoException;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.ContenidoFlyer;
 import com.renaser.crm.renaser_crm.campanas.flyer.aplicacion.FondoNoDisponibleException;
@@ -18,6 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -98,6 +101,30 @@ public class ManejadorCampanas {
         ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage());
         problema.setProperty("motivo", e.motivo());
         return problema;
+    }
+
+    /** 422 {@code campos}: cada mensaje va junto a su campo (specs/011, escenario 2.5). */
+    @ExceptionHandler(CamposInvalidosException.class)
+    public ProblemDetail camposInvalidos(CamposInvalidosException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+        problema.setProperty("campos", e.campos());
+        return problema;
+    }
+
+    /** 409 con {@code codigo} (y lo que lo acompañe): la consola decide qué ofrecer según el código. */
+    @ExceptionHandler(ConflictoException.class)
+    public ResponseEntity<ProblemDetail> conflicto(ConflictoException e) {
+        ProblemDetail problema = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage());
+        problema.setProperty("codigo", e.codigo());
+        e.extra().forEach(problema::setProperty);
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_PROBLEM_JSON).body(problema);
+    }
+
+    /** 409: otra persona guardó la misma campaña entre la lectura y el guardado (specs/011, Q17). */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ProblemDetail> versionObsoleta(ObjectOptimisticLockingFailureException e) {
+        return conflicto(new ConflictoException("version_obsoleta",
+                "Otra persona cambió esta campaña. Recarga para ver sus cambios."));
     }
 
     @ExceptionHandler(DatoInvalidoException.class)

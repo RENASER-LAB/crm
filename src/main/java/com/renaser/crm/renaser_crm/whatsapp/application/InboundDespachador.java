@@ -82,7 +82,7 @@ public class InboundDespachador {
                 .map(MessagingContext::asistenteId)
                 .orElse(null);
         if (asistenteId != null) {
-            conversaciones.vincularAsistente(conversacion.getId(), asistenteId);
+            conversaciones.vincularAsistenteAlRecibir(conversacion.getId(), asistenteId);
         }
 
         eventos.publishEvent(new MensajeEntranteRecibido(

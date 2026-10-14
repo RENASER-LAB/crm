@@ -3,14 +3,15 @@ package com.renaser.crm.renaser_crm.shared.ports;
 import java.util.UUID;
 
 /**
- * Por dónde anda cada persona en el bot: qué flujo de un evento abrió, si llegó a «Inscribirme»,
- * si respondió la IA, y cuántos mensajes seguidos no supimos atender.
+ * Por dónde anda cada persona en el bot ({@code bot_recorrido}, V13): hoy, la entrada por el enlace
+ * {@code (c:…)} de una campaña que atribuye el bot de conversación ({@code AtribucionesConversacion}).
+ * Lo leen el embudo de campañas, los KPIs y la búsqueda de origen.
  *
- * <p>Implementa <b>P2</b> ({@code attendee}, tablas {@code bot_recorrido} y
- * {@code bot_sin_coincidencia}, V13). Lo llama <b>P1</b> ({@code agentclient}) mientras contesta.
+ * <p>Implementa <b>P2</b> ({@code attendee}). Los demás pasos (flujo, «Inscribirme», IA) los anotaba
+ * el bot de Spring, que se quitó; quedan en la tabla como historia y los KPIs los siguen leyendo.
  *
- * <p><b>Nunca lanza.</b> Quien llama está contestando a una persona: un apunte que falla se loguea
- * y la respuesta sale igual.
+ * <p><b>Nunca lanza.</b> Quien llama está atendiendo a una persona: un apunte que falla se loguea
+ * y sigue.
  */
 public interface RecorridoBot {
 
@@ -45,29 +46,10 @@ public interface RecorridoBot {
         anotar(telefono, eventoId, respuestaId, paso);
     }
 
-    /**
-     * Un mensaje más que no supimos atender.
-     *
-     * @return cuántos van seguidos (1 el primero). Una racha de hace más de 24 h no cuenta.
-     */
-    int sinCoincidencia(String telefono);
-
-    /** Algo sí coincidió (o ya se le ofrecieron los flujos): la racha vuelve a cero. */
-    void coincidio(String telefono);
-
     /** No anota nada: para quien no tiene base (pruebas, un P2 anterior). */
     RecorridoBot NINGUNO = new RecorridoBot() {
         @Override
         public void anotar(String telefono, UUID eventoId, UUID respuestaId, Paso paso) {
-        }
-
-        @Override
-        public int sinCoincidencia(String telefono) {
-            return 0;
-        }
-
-        @Override
-        public void coincidio(String telefono) {
         }
     };
 }

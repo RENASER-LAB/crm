@@ -205,7 +205,9 @@ describe('datos del evento', () => {
     expect((await datos()).etapas.en_crm).toBe(true);
     const una = [{ nombre: 'Entró', disparador: 'entro' }];
     expect((await guardar({ ...d, embudo: una })).json().avisos).toEqual([expect.stringContaining('vuelvas a publicar')]);
-    expect((await guardar({ ...d, embudo: una, acceso: { tipo: 'gratuito', cupos: 31 } })).json().avisos).toEqual([]);
+    // Otro cambio con las mismas etapas no avisa. (Las fechas, el acceso y los precios de una landing del CRM los
+    // fija la campaña desde la spec 011, así que aquí se cambia el título de la página de gracias.)
+    expect((await guardar({ ...d, embudo: una, gracias: { ...d.gracias, titulo: 'Gracias por venir' } })).json().avisos).toEqual([]);
     await app.close();
   });
 

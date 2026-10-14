@@ -103,6 +103,33 @@ public class CoordenadasDeMaps {
         }
     }
 
+    /**
+     * Si el texto parece un enlace de Google Maps (el corto de «Compartir» o uno largo de google.…/maps).
+     * Sin consultar a nadie: sirve para decir junto al campo «ese enlace no es de Maps» antes de guardar.
+     */
+    public static boolean esEnlaceDeMaps(String url) {
+        if (url == null || url.isBlank()) {
+            return false;
+        }
+        URI uri;
+        try {
+            uri = URI.create(url.strip());
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+        String esquema = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase();
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase();
+        String ruta = uri.getPath() == null ? "" : uri.getPath();
+        if (!esquema.equals("https") && !esquema.equals("http")) {
+            return false;
+        }
+        if (CORTOS.contains(host)) {
+            return !ruta.isBlank() && !ruta.equals("/");
+        }
+        boolean google = host.matches("(www\\.)?google\\.[a-z.]{2,8}") || host.matches("maps\\.google\\.[a-z.]{2,8}");
+        return google && (host.startsWith("maps.") || ruta.startsWith("/maps"));
+    }
+
     /** Las coordenadas escritas en la propia URL, si las trae. */
     static Optional<Coordenadas> leer(String url) {
         for (Pattern patron : new Pattern[] {LUGAR, CONSULTA, VISTA}) {

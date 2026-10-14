@@ -46,6 +46,9 @@ class Settings(BaseSettings):
     crm_cuentas: frozenset[UUID] = frozenset()
     crm_timeout_s: float = Field(default=2, gt=0, le=10)
     crm_permitir_http_local: bool = False
+    # La credencial con la que el CRM llama al bot (la de envíos). Con ella el worker deja lista la
+    # Consola del equipo (spec 011) sin pasos a mano: infraestructura/consola.py. Solo se guarda su sha256.
+    consola_token: SecretStr = SecretStr("")
     # Retención (FR-030). Sin valor no se purga nada: un default no borra historial real.
     retencion_historial_dias: int | None = Field(default=None, ge=1, le=3650)
     # Audio y presupuesto (US5). Sin configuración explícita el STT real permanece apagado.

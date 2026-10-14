@@ -1,10 +1,11 @@
 import { defineConfig } from '@playwright/test';
 
-// E2E repetibles de la bandeja (conversation-ui) contra el preview de un trabajo del harness.
+// E2E repetibles de la consola del CRM (pestaña «Bandeja» de Conversaciones) con el bot de un trabajo
+// del harness.
 // Sin E2E_BASE_URL no arranca: nunca apunta por defecto a un entorno compartido.
 const baseURL = process.env.E2E_BASE_URL;
 if (!baseURL) {
-  throw new Error('Define E2E_BASE_URL con la URL de la bandeja del trabajo');
+  throw new Error('Define E2E_BASE_URL con la URL de la consola del CRM');
 }
 
 export default defineConfig({
@@ -18,8 +19,9 @@ export default defineConfig({
   reporter: [['list'], ['junit', { outputFile: '.harness/reports/e2e-junit.xml' }]],
   use: {
     baseURL,
-    // El Google Chrome instalado, sin descargar navegadores. Headless por defecto.
-    channel: 'chrome',
+    // El Google Chrome instalado, sin descargar navegadores. Headless por defecto. Con
+    // E2E_NAVEGADOR=chromium, el Chromium que trae Playwright (si ya está descargado).
+    ...(process.env.E2E_NAVEGADOR === 'chromium' ? {} : { channel: 'chrome' }),
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

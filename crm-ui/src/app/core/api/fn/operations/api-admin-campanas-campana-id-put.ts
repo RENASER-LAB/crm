@@ -8,11 +8,11 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { Campana } from '../../models/campana';
-import { CampanaGuardar } from '../../models/campana-guardar';
+import { CampanaEditar } from '../../models/campana-editar';
 
 export interface ApiAdminCampanasCampanaIdPut$Params {
   campanaId: string;
-      body: CampanaGuardar
+      body: CampanaEditar
 }
 
 export function apiAdminCampanasCampanaIdPut(http: HttpClient, rootUrl: string, params: ApiAdminCampanasCampanaIdPut$Params, context?: HttpContext): Observable<StrictHttpResponse<Campana>> {

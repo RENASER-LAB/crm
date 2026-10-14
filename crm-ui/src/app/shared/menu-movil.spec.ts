@@ -87,7 +87,6 @@ describe('MenuMovil (specs/004, T014)', () => {
       'Llamadas',
       'Tickets',
       'Gestión de equipo',
-      'Base de conocimiento',
     ]);
     expect(hoja()!.querySelectorAll('.proximos a')).toHaveLength(0);
     for (const b of proximos) expect(b.getAttribute('aria-disabled')).toBe('true');

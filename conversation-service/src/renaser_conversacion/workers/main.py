@@ -7,6 +7,7 @@ from renaser_conversacion.agentes.coordinador import Coordinador, motor_configur
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio
 from renaser_conversacion.dominio.postulantes import PostulantesEX
 from renaser_conversacion.dominio.presupuesto import Presupuestos
+from renaser_conversacion.infraestructura.consola import aprovisionar_sin_romper
 from renaser_conversacion.infraestructura.crm import ClienteCRM
 from renaser_conversacion.infraestructura.ex import cliente_ex
 from renaser_conversacion.infraestructura.medios import (
@@ -96,6 +97,8 @@ async def main():
                 reloj = asyncio.get_running_loop().time()
                 if reloj - mantenimiento > 60:
                     mantenimiento = reloj
+                    # La Consola del equipo se deja lista sola (al arrancar y cada minuto, idempotente).
+                    await asyncio.to_thread(aprovisionar_sin_romper, almacen, settings)
                     await asyncio.to_thread(presupuestos.vencer_reservas)
                     if minutos := settings.devolver_al_bot_min:
                         await asyncio.to_thread(turnos.cola.devolver_sin_atender, minutos)

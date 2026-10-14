@@ -8,7 +8,7 @@ export interface DiaGuardar {
   inicio: string;
 
   /**
-   * si hay mapsUrl
+   * si hay mapsUrl, salen de él
    */
   lat?: number | null;
   lng?: number | null;

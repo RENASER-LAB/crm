@@ -19,8 +19,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * PAR-06 en el recorrido nuevo: el servicio de conversación informa el enlace {@code (c:…)} y el
- * CRM hace lo mismo que {@code EntradaPorCampana} del bot heredado (interesado tibio con campaña y
- * variante, paso CAMPANA_ENTRADA), sin contestar. La inscripción posterior recupera el código.
+ * CRM anota a la persona como interesada tibia con campaña y variante, y el paso CAMPANA_ENTRADA, sin
+ * contestar. La inscripción posterior recupera el código.
  */
 class AtribucionesConversacionIT extends BaseConversacionUS4 {
     static final String CODIGO_CAMPANA = "7k2m9qxa";

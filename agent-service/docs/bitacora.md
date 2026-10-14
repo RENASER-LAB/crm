@@ -210,6 +210,53 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 - Dejar que los pedidos de tono toquen más de una frase.
 - Probar el modo de salida estructurada de DeepSeek (`json_mode` o *function calling*) para bajar los reintentos del redactor.
 
+## 2026-10-14 — ¿Estamos en DeepSeek V4.1 Flash? Sí, y sin tocar código
+
+**Propósito.** Pasar el chatbot y la IA a la Flash más reciente (V4.1, publicada el 10 sep 2026) y comprobar que funciona con ella.
+
+**Hallazgo.** No había nada que cambiar. `deepseek-flash` es un **alias** que DeepSeek mueve a la Flash vigente: `GET https://api.deepseek.com/models` con la clave del equipo devuelve `deepseek-flash` → `"name": "DeepSeek-V4.1-Flash"`. Los nombres viejos (`deepseek-v4-flash`) también los atiende V4.1. Lo usan agent-service (`AGENT_LLM_MODEL=deepseek:deepseek-flash`), conversation-service (`model_name`) y la tarifa de `uso_ia` (`application.yaml`, `precios.deepseek-flash`). Las tarifas de hoy coinciden con las cargadas: valle 0.15 / 0.003 / 0.60 y pico 0.30 / 0.006 / 1.20 USD por millón (entrada / caché / salida). El thinking sigue en `high` por defecto y sigue apagado en los dos servicios.
+
+**Verificado contra V4.1 Flash de verdad.**
+- `agent-service/evals/run.py`: **29/30** (meta ≥ 27). El único fallo: «gracias!» → `SALUDO` (se esperaba `FUERA_DE_ALCANCE`).
+- `conversation-service/tools/escenarios_whatsapp.py` (CRM, API, worker y DeepSeek reales; canal falso): **112/112 sin evento** y **112/112 con un evento publicado**.
+- Costo de toda la verificación: unos 0.30 USD.
+
+**Desvíos y trampas.**
+- `conversation-service/evals/run.py --real` da **81 %**, y es engañoso: desde ba099d8 (13 oct) la IA devuelve una acción (`INSCRIBIR`, `RECLAMO`, `BAJA`…) y el código pone el texto, pero ese runner sigue calificando el contrato anterior y marca la acción como «hecho no aprobado». La prueba válida del bot es la de escenarios.
+- Si el CRM no arranca con «Found more than one migration with version 20», es basura en `target/` (un `V20__integracion_conversacion.sql` de antes de renumerarlo a V27): `./mvnw clean package`.
+- El `.env` del servidor no se revisó (la lectura de producción por SSM quedó bloqueada). Si fija `AGENT_LLM_MODEL` o `CONVERSATION_MODEL_NAME`, ese valor pisa el del repo.
+
+**Backlog.**
+- Actualizar `conversation-service/evals/run.py` al contrato de acciones, o retirarlo y dejar los escenarios como la evaluación del bot.
+- Decidir si «gracias!» debe ser `SALUDO` (cortesía) o `FUERA_DE_ALCANCE`, y ajustar el caso o el prompt.
+
+## 2026-10-14 (tarde) — Fuera el grafo chatbot: el bot de Spring ya no existe
+
+**Propósito.** Desde el 13 oct WhatsApp lo contesta solo `conversation-service`. El bot de Spring, que
+era quien llamaba a `/agent/invoke` y a `/agent/responder-con-contexto`, se quitó del CRM
+(`docs/limpieza-bot-antiguo.md`, rama `limpieza/bot-antiguo`). Sin quien los llame, sobraban aquí.
+
+**Avance.**
+- Fuera los paquetes `agents/chatbot/` y `agents/respuesta_con_contexto/`, sus rutas, sus esquemas
+  (`AgentRequest`, `AgentResult`, `Contexto`, `Intencion`, `TipoAccion`, `ResponderConContexto*`) y su
+  parte del contrato `openapi-agent.yaml`; también `checkpointer.py` (la memoria por hilo en el
+  esquema `langgraph` era solo del chatbot), `evals/run.py` con `intenciones.jsonl` y `scripts/demo.sh`.
+- `knowledge.py` queda con `AlmacenResumenes`/`VaultMarkdown.escribir_resumen`, lo que usa feedback.
+- El detector de inyección (`_RE_INYECCION`) pasó a `asistente_equipo/guards.py`, su único usuario.
+- Settings: fuera `AGENT_BUDGET_S`, `AGENT_MIN_CONFIDENCE`, `AGENT_HISTORY_TURNS` y
+  `AGENT_DATABASE_URL` (si siguen en el entorno se ignoran). `AGENT_LLM_TIMEOUT_S` se queda como
+  timeout por defecto de `crear_modelo`.
+
+**Decisiones.**
+- `redaccion` y `flujos` (`/agent/bot/redactar`, `/agent/bot/flujos`) se quedan aunque ya nadie los
+  llama (eran de la pantalla `/bot`): comparten paquete con `resumen`, que sí se usa. Quitarlos lo
+  decide Ricardo.
+- Del backlog de abajo quedan sin objeto los puntos del chatbot: `scripts/demo.sh`, las plantillas de
+  `responses.py` al vault, el estado `pendiente` y la retención del esquema `langgraph`.
+
+**Verificado.** `uv run pytest -q`: 159 pasan (antes 243; la diferencia son las pruebas del chatbot y
+del rescate). `test_api.py` comprueba que `/agent/invoke` y `/agent/responder-con-contexto` dan 404.
+
 ## Cómo crece esta parte
 
 ### Crece sin fricción (está diseñado para eso)

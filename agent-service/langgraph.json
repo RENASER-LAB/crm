@@ -1,12 +1,10 @@
 {
   "dependencies": ["."],
   "graphs": {
-    "chatbot": "./src/event_agent/agents/registry.py:chatbot_para_studio",
     "feedback": "./src/event_agent/agents/registry.py:feedback_para_studio",
     "resumen": "./src/event_agent/agents/registry.py:resumen_para_studio",
     "redaccion": "./src/event_agent/agents/registry.py:redaccion_para_studio",
     "flujos": "./src/event_agent/agents/registry.py:flujos_para_studio",
-    "con_contexto": "./src/event_agent/agents/registry.py:con_contexto_para_studio",
     "revisar_landing": "./src/event_agent/agents/registry.py:revisar_landing_para_studio",
     "redactar_mensaje": "./src/event_agent/agents/registry.py:redactar_mensaje_para_studio",
     "redactar_flyer": "./src/event_agent/agents/registry.py:redactar_flyer_para_studio",

@@ -40,7 +40,9 @@ import com.renaser.crm.renaser_crm.whatsapp.infrastructure.meta.MetaSignatureVer
  *
  * <p>Existe porque ese historial mintió de tres formas a la vez y no se podía ver sin abrir psql:
  * las respuestas del bot salían pero no se guardaban, todas las plantillas se mostraban como
- * «PLANTILLA» y un envío que fallaba no aparecía en ninguna parte.
+ * «PLANTILLA» y un envío que fallaba no aparecía en ninguna parte. (La prueba de las respuestas del
+ * bot se fue con el bot de Spring; que un entrante quede sin respuesta automática lo prueba
+ * {@code EntranteSinBotIT}.)
  *
  * <p>Corre con {@code renaser.canal.proveedor=meta} —las reglas de canal de producción, con
  * {@code PersistentChannelPolicy}— y sin el registro en memoria de {@code devsupport}, así que
@@ -91,25 +93,6 @@ class HistorialConversacionIT extends PruebaDeIntegracion {
         // Sin la plantilla aprobada en la tabla, el gate corta antes de llegar al camino
         // que estas pruebas quieren ejercitar.
         aprobar("confirmacion_registro");
-    }
-
-    @Test
-    @DisplayName("la respuesta del bot queda guardada, no solo enviada")
-    void laRespuestaDelBotSeGuarda() throws Exception {
-        recibir(texto(A_META, "Hola, ya me registre"));
-        procesador.procesarPendientes();
-
-        List<ConversacionDetalle.Mensaje> hilo = hiloDe(A_E164);
-        assertThat(hilo).extracting(ConversacionDetalle.Mensaje::direccion)
-                .as("el entrante de la persona y la respuesta del bot, en ese orden")
-                .containsExactly("ENTRANTE", "SALIENTE");
-
-        ConversacionDetalle.Mensaje respuesta = hilo.get(1);
-        assertThat(respuesta.texto()).isNotBlank();
-        assertThat(respuesta.tipo()).isEqualTo("TEXTO");
-        // ACEPTADO: Meta se hizo cargo. Decir «entregado» aqui seria inventar una entrega.
-        assertThat(respuesta.estado()).isEqualTo("ACEPTADO");
-        assertThat(respuesta.estadoLegible()).isEqualTo("Enviado");
     }
 
     @Test

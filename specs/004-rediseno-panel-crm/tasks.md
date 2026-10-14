@@ -344,6 +344,10 @@ como `KpisLector`. Cada tarea fusiona su ruta en `contracts/openapi-crm.yaml` y 
 
 **Goal**: Conversaciones en tres columnas, sin perder nada de lo que ya hace.
 
+> **Reemplazadas por la spec 011** (14/10/2026): T031–T036 no se hacen aquí. «Conversaciones» se rehízo en
+> `specs/011-consola-unica-facil/` (pestañas Bandeja e Historial, toma, respuesta, plantillas y avisos en la
+> consola, con la bandeja aparte retirada).
+
 **Independent Test**: atender una conversación completa sin salir de la bandeja. Es la sección 3
 de [quickstart.md](quickstart.md).
 
@@ -406,6 +410,9 @@ desde tres pantallas. Es la sección 4 de [quickstart.md](quickstart.md).
 ---
 
 ## Phase 7: User Story 5 - El resto de pantallas con el estilo nuevo (Priority: P3)
+
+> **T040 y T041 los reemplaza la spec 011** (14/10/2026): eventos y campañas se rehicieron en
+> `specs/011-consola-unica-facil/` (alta en una pantalla, lista para publicar, borradores con IA).
 
 **Goal**: las demás pantallas, una a una, con los componentes del sistema nuevo y sin cambiar lo que
 hacen.

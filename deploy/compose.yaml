@@ -94,11 +94,10 @@ services:
       RENASER_CAMPANAS_S3_REGION: ${RENASER_CAMPANAS_S3_REGION:-us-east-1}
       # Origen que se escribe en el HTML final. Vacio en el .env = el dominio del CRM.
       RENASER_CAMPANAS_API_BASE: ${RENASER_CAMPANAS_API_BASE:-https://${DOMINIO}}
-      # Ruta del bot por campana. Apagada: el bot contesta como siempre.
+      # Enlaces (c:...) de campana: con esto la atribucion del bot de conversacion reconoce el codigo.
       RENASER_CAMPANAS_BOT: ${RENASER_CAMPANAS_BOT:-false}
-      # Grupo al que el bot invita a quien llega desde Facebook, Instagram o TikTok
-      # (https://chat.whatsapp.com/...). Vacio: el bot toma los datos y el equipo pasa el enlace.
-      RENASER_BOT_GRUPO_WHATSAPP: ${RENASER_BOT_GRUPO_WHATSAPP:-}
+      # (RENASER_BOT_GRUPO_WHATSAPP ya no lo lee el CRM: era del bot de Spring, que se quito. El bot
+      # de conversacion lo recibe como CONVERSATION_GRUPO_WHATSAPP_URL, mas abajo.)
 
       # Redes sociales (specs/006). OTRA app de Meta que la de WhatsApp: no reutilizar las META_*.
       # `fake` hasta poner la clave; con `meta` y la clave vacia arranca igual y la seccion lo dice.
@@ -144,6 +143,10 @@ services:
       # Lo que el bot puede pedirle al CRM (inscribir, confirmar, QR...), con credencial propia.
       RENASER_CONVERSACION_INTEGRACION_HABILITADA: ${RENASER_CONVERSACION_INTEGRACION_HABILITADA:-false}
       RENASER_CONVERSACION_INTEGRACION_CREDENCIALES: ${RENASER_CONVERSACION_INTEGRACION_CREDENCIALES:-[]}
+      # Consola del equipo (specs/011): se enciende sola con la misma conexión de los envíos (dirección y
+      # credencial de arriba); el bot deja listos esa credencial y el operador «consola» por su cuenta.
+      # /api/bandeja* va detrás de la clave del panel (crm.caddy). Solo para APAGARLA: =false en el .env.
+      RENASER_CONVERSACION_BANDEJA_HABILITADA: ${RENASER_CONVERSACION_BANDEJA_HABILITADA:-}
     healthcheck:
       # La imagen (eclipse-temurin:25-jre) no trae wget ni curl: con `wget` el
       # contenedor se queda en `unhealthy` para siempre con la aplicacion sana.
@@ -160,8 +163,10 @@ services:
     image: ${IMAGEN_AGENTE:-renaser-agent:local}
     restart: unless-stopped
     # `app` NO depende de este servicio, a proposito: si el agente cae, Spring
-    # contesta con el texto fijo y la puerta del evento sigue abierta. Con un
-    # depends_on, un agente roto tumbaria el despliegue entero y su vuelta atras.
+    # sigue sin la IA (flyers y resumen «no disponible», la agenda con su texto
+    # de respaldo). Con un depends_on, un agente roto tumbaria el despliegue
+    # entero y su vuelta atras. WhatsApp no pasa por aqui: lo atiende el bot de
+    # conversacion.
     environment:
       # Cambiar de proveedor es cambiar esta linea.
       #   deepseek:deepseek-flash | deepseek:deepseek-v4-pro | anthropic:claude-opus-5
@@ -169,15 +174,10 @@ services:
       DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
 
-      # Memoria por hilo. Vacio = en RAM: funciona igual y solo pierde el
-      # historial al reiniciar. Para Postgres hay que crear antes el esquema
-      # `langgraph` y su usuario.
-      AGENT_DATABASE_URL: ${AGENT_DATABASE_URL:-}
-
-      # Presupuesto en capas: modelo < grafo < los 5 s que espera Spring.
+      # Timeout del modelo cuando una ruta no fija el suyo. (AGENT_DATABASE_URL,
+      # AGENT_BUDGET_S y AGENT_MIN_CONFIDENCE eran del grafo chatbot del bot de
+      # Spring, que se quito: el agente ya no guarda memoria por hilo.)
       AGENT_LLM_TIMEOUT_S: "3.5"
-      AGENT_BUDGET_S: "4.5"
-      AGENT_MIN_CONFIDENCE: "0.6"
 
       # El prompt lleva el mensaje y el nombre de la persona (Ley 29733):
       # apagado en produccion salvo para diagnosticar.
@@ -275,6 +275,9 @@ services:
       CONVERSATION_CRM_BASE_URL: ${CONVERSATION_CRM_BASE_URL:-}
       CONVERSATION_CRM_TOKEN: ${CONVERSATION_CRM_TOKEN:-}
       CONVERSATION_CRM_CUENTAS: ${CONVERSATION_CRM_CUENTAS:-[]}
+      # La credencial con la que el CRM llama al bot (envíos y Consola del equipo). Con ella el worker deja
+      # lista la consola solo: operador «consola», permisos y vigencia (en la base, solo su sha256).
+      CONVERSATION_CONSOLA_TOKEN: ${RENASER_CONVERSACION_ENVIOS_TOKEN:-}
       CONVERSATION_RETENCION_HISTORIAL_DIAS: ${CONVERSATION_RETENCION_HISTORIAL_DIAS:-365}
       # El mismo grupo al que invita el bot de Spring a quien llega desde redes.
       CONVERSATION_GRUPO_WHATSAPP_URL: ${RENASER_BOT_GRUPO_WHATSAPP:-}
@@ -302,7 +305,7 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-    # Sin `ports`: el webhook y la bandeja entran por Caddy.
+    # Sin `ports`: el webhook y la API entran por Caddy.
 
   conversation-worker:
     profiles: ["chatbot"]
@@ -319,9 +322,8 @@ services:
     image: caddy:2-alpine
     restart: unless-stopped
     depends_on: [app]
-    # 8443: la bandeja del bot nuevo (solo con Caddyfile.chatbot; sin él nadie escucha ahí).
     # 8444: el generador de landings (specs/010; con el perfil `landings`, si no responde 502).
-    ports: ["80:80", "443:443", "8443:8443", "8444:8444"]
+    ports: ["80:80", "443:443", "8444:8444"]
     environment:
       DOMINIO: ${DOMINIO}
       # Solo con Caddyfile.chatbot: `/webhooks/whatsapp*` manda el webhook de Meta al bot nuevo (NUEVO).
@@ -330,12 +332,10 @@ services:
       # La clave en claro no se guarda en ninguna parte.
       PANEL_HASH: ${PANEL_HASH}
     volumes:
-      # CADDYFILE=Caddyfile.chatbot suma el bot y la bandeja; sin la línea, el Caddyfile de siempre.
+      # CADDYFILE=Caddyfile.chatbot suma el bot; sin la línea, el Caddyfile de siempre.
       # Los dos importan las reglas del CRM de crm.caddy.
       - ./${CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - ./crm.caddy:/etc/caddy/crm.caddy:ro
-      # La bandeja compilada (conversation-ui/dist/conversation-ui/browser).
-      - ${BANDEJA_DIST:-./bandeja}:/srv/bandeja:ro
       # Los certificados se guardan: sin esto, cada reinicio vuelve a pedirlos y
       # Let's Encrypt limita a cinco por dominio y semana.
       - caddydata:/data

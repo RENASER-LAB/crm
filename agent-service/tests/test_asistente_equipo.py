@@ -72,7 +72,7 @@ class RedactorFalso:
 
 
 def _app(redactor, budget: float = 25.0):
-    settings = Settings(AGENT_DATABASE_URL=None, AGENT_CONSOLA_BUDGET_S=budget, AGENT_VAULT_PATH="../vault")
+    settings = Settings(AGENT_CONSOLA_BUDGET_S=budget, AGENT_VAULT_PATH="../vault")
     deps = AsistenteEquipoDeps(redactor)
     return create_app(settings, resumen=build_resumen_graph(deps), redaccion=build_redaccion_graph(deps))
 
@@ -121,8 +121,9 @@ def test_acciones_de_boton_son_las_de_spring_sin_respuesta():
 
 
 def test_las_rutas_nuevas_estan_en_el_contrato_y_las_viejas_siguen():
+    # /agent/invoke ya no: era del bot de Spring (docs/limpieza-bot-antiguo.md).
     rutas = yaml.safe_load(CONTRATO.read_text())["paths"]
-    assert {"/agent/invoke", "/agent/feedback/resumen", "/agent/conversacion/resumen", "/agent/bot/redactar"} <= set(rutas)
+    assert {"/agent/feedback/resumen", "/agent/conversacion/resumen", "/agent/bot/redactar"} <= set(rutas)
 
 
 # ------------------------------------------------------------ resumen: API --

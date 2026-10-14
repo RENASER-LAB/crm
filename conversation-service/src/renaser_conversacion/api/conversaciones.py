@@ -104,6 +104,11 @@ async def mensajes(
 async def atencion(
     request: Request, response: Response, conversation_id: IdConversacion, body: ComandoAtencion
 ):
+    """TOMAR, DEVOLVER o CERRAR. Al TOMAR con la ventana de 24 h abierta llegan `subject_ref` y
+    `authorization_ref` para responder. Con la ventana cerrada solo llegan si la persona pidió hablar con
+    alguien (la conversación esperaba a una persona, o este mismo responsable la tomó desde ahí): autorizan
+    únicamente plantillas aprobadas de servicio, por 24 h desde esa toma (spec 011). `window_until` puede
+    estar en el pasado y aun así venir `authorization_ref`."""
     actor = await principal(request, escritura=True)
     result = await run_in_threadpool(
         Atencion(request.app.state.almacen).comando,

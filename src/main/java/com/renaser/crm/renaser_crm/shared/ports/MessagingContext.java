@@ -11,7 +11,7 @@ import com.renaser.crm.renaser_crm.shared.dto.Estado;
  * <b>PROPUESTA P1</b> — el mínimo que P1 necesita de P2 para poder mandar un mensaje.
  *
  * <p>Deliberadamente pequeño: nada de historial, ni de otras personas, ni de PII que el canal
- * no use. Se mapea 1:1 contra {@code AgentRequest.contexto} del contrato del agente.
+ * no use.
  */
 public record MessagingContext(
         UUID asistenteId,

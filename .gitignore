@@ -50,7 +50,7 @@ vault/eventos/demo-minutos.md
 # Imagen de muestra para la cabecera de qr_acceso. Es el QR de alguien: no se versiona.
 muestra-qr.png
 
-# Caché de Angular CLI: en la raíz del repo, en crm-ui y en conversation-ui
+# Caché de Angular CLI: en la raíz del repo y en crm-ui
 .angular/
 
 # Claude harness: datos locales

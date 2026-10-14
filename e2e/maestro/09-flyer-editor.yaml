@@ -26,35 +26,14 @@ tags: [flyer]
     file: comun/crear-evento.yaml
     env:
       NOMBRE: E2E editor ${output.sufijo}
-- tapOn: "Ir a Campañas ›"
-- extendedWaitUntil:
-    visible:
-      id: "t-nueva"
-    timeout: 15000
-
-# Una campaña con lo que pide el flyer, como en el 07.
-- tapOn:
-    id: "cf\\d+-nombre"
-- inputText: Editor E2E ${output.sufijo}
-- tapOn: "Fecha\\s*"
-- inputText: ${output.fecha1}
+# La campaña ya nació en el alta con lo que pide el flyer: fecha, hora de inicio (18:00) y lugar.
 - scrollUntilVisible:
-    element: "Enlace de Google Maps"
-    direction: DOWN
-- tapOn: "Sede"
-- inputText: Hotel E2E ${output.sufijo}
-- scrollUntilVisible:
-    element: "\\s*Crear campaña\\s*"
-    direction: DOWN
-- tapOn: "\\s*Crear campaña\\s*"
-- extendedWaitUntil:
-    visible: "Campaña «Editor E2E ${output.sufijo}» creada.*"
-    timeout: 15000
-- scrollUntilVisible:
-    element: "Flyer"
-    direction: DOWN
+    element:
+      id: "Abrir el flyer de la campaña"
+    direction: UP
     centerElement: true
-- tapOn: "Flyer"
+- tapOn:
+    id: "Abrir el flyer de la campaña"
 - extendedWaitUntil:
     visible: "Todavía no hay versiones."
     timeout: 15000
@@ -134,14 +113,15 @@ tags: [flyer]
 - tapOn:
     id: "Volver a las campañas"
 - extendedWaitUntil:
-    visible:
-      id: "t-nueva"
+    visible: "Lista para publicar"
     timeout: 15000
 - scrollUntilVisible:
-    element: "Flyer"
-    direction: DOWN
+    element:
+      id: "Abrir el flyer de la campaña"
+    direction: UP
     centerElement: true
-- tapOn: "Flyer"
+- tapOn:
+    id: "Abrir el flyer de la campaña"
 - scrollUntilVisible:
     element:
       id: "t-version"

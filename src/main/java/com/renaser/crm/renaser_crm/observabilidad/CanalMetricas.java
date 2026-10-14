@@ -1,20 +1,17 @@
 package com.renaser.crm.renaser_crm.observabilidad;
 
-import java.time.Duration;
-
 import org.springframework.stereotype.Component;
 
 import com.renaser.crm.renaser_crm.shared.ports.Decision;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 
 import io.micrometer.core.instrument.MeterRegistry;
-import io.micrometer.core.instrument.Timer;
 
 /**
  * Métricas del canal sobre Micrometer, que ya viene con Actuator.
  *
  * <p>Deliberadamente corto: contadores de lo que importa responder a las 19:00 del día 2
- * («¿cuántos salieron?», «¿cuántos suprimió el gate?», «¿cuánto tarda el agente?»). No es una
+ * («¿cuántos salieron?», «¿cuántos suprimió el gate?»). No es una
  * plataforma de observabilidad; los logs estructurados siguen siendo la fuente principal.
  */
 @Component
@@ -56,15 +53,5 @@ public class CanalMetricas {
 
     public void envioTardio() {
         registro.counter("scheduling.envio", "tipo", "tardio").increment();
-    }
-
-    public void agenteFallback() {
-        registro.counter("agente.invocacion", "resultado", "fallback").increment();
-    }
-
-    public void agenteRespondio(Duration duracion) {
-        Timer.builder("agente.invocacion.duracion")
-                .register(registro)
-                .record(duracion);
     }
 }

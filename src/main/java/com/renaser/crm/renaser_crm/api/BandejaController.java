@@ -1,0 +1,437 @@
+package com.renaser.crm.renaser_crm.api;
+
+import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion;
+import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.CredencialRechazada;
+import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.NoDisponible;
+import com.renaser.crm.renaser_crm.conversationclient.BandejaConversacion.Respuesta;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * La bandeja de la consola (spec 011, research R2): proxy hacia el servicio de conversación con una
+ * <b>lista cerrada</b> de rutas ({@code specs/011-consola-unica-facil/contracts/bandeja-crm.yaml}); cualquier
+ * otra bajo {@code /api/bandeja} es 404.
+ *
+ * <p>El navegador nunca elige {@code account_id}, {@code operador_id} ni el responsable de un seguimiento: los
+ * pone el CRM (la cuenta y el operador «consola» de {@link BandejaConversacion}). El bot es la autoridad de
+ * mensajes, historial y toma (principio V): aquí no se guarda nada; solo se agrega a cada conversación el
+ * contacto del CRM con ese teléfono y quién la atiende («Consola del equipo» u «Otra persona»).
+ *
+ * <p>Errores: si el bot rechaza la credencial del CRM, {@code 502 bandeja_credencial}; si no responde o tarda,
+ * {@code 503 bandeja_no_disponible}. Nunca 401: la consola cerraría la sesión del panel. Los errores de dominio
+ * (409, 422, 429, 404) pasan con su {@code code} del bot; los 403 de la conversación ({@code
+ * operador_no_responsable}, {@code responsable_ajeno}) salen como 409 y {@code sin_autorizacion} como 422.
+ */
+@RestController
+@RequestMapping("/api/bandeja")
+public class BandejaController {
+
+    private static final Logger log = LoggerFactory.getLogger(BandejaController.class);
+    private static final Duration ESTADO_VIGENTE = Duration.ofSeconds(30);
+    /** Lo que muestra el contador como «100+». */
+    private static final int TOPE_PENDIENTES = 100;
+    private static final String CONSOLA = "CONSOLA";
+
+    private final BandejaConversacion bot;
+    private final IndiceContactos indice;
+    private final JdbcClient jdbc;
+    private final ObjectMapper json;
+    private final Clock reloj;
+    private volatile Estado estado;
+
+    private record Estado(ObjectNode cuerpo, Instant hasta) { }
+
+    public BandejaController(BandejaConversacion bot, IndiceContactos indice, JdbcClient jdbc, ObjectMapper json,
+                             Clock reloj) {
+        this.bot = bot;
+        this.indice = indice;
+        this.jdbc = jdbc;
+        this.json = json;
+        this.reloj = reloj;
+    }
+
+    // ------------------------------------------------------------------ lecturas
+
+    /** Cuenta, bot pausado y fase, para el lateral. Se recuerda 30 s: no hace falta preguntarlo en cada sondeo. */
+    @GetMapping("/estado")
+    public ResponseEntity<JsonNode> estado() {
+        Estado vigente = estado;
+        if (vigente != null && reloj.instant().isBefore(vigente.hasta())) return sinCache(200, vigente.cuerpo());
+        Respuesta r = bot.cuentas();
+        if (!r.ok()) return error(r);
+        for (JsonNode c : r.cuerpo().path("items")) {
+            if (bot.cuenta().toString().equals(c.path("account_id").asString())) {
+                ObjectNode cuerpo = json.createObjectNode().put("disponible", true)
+                        .put("botPausado", c.path("paused").asBoolean(false)).put("fase", c.path("phase").asString(""));
+                estado = new Estado(cuerpo, reloj.instant().plus(ESTADO_VIGENTE));
+                return sinCache(200, cuerpo);
+            }
+        }
+        // La credencial no alcanza a la cuenta configurada: es un problema de configuración, no de la persona.
+        throw new CredencialRechazada(403, "cuenta_fuera_de_la_credencial");
+    }
+
+    /** Contador del menú, la campana, el título e Inicio: las que esperan a una persona (como máximo 100). */
+    @GetMapping("/pendientes")
+    public ResponseEntity<JsonNode> pendientes(@RequestParam(defaultValue = "5") int muestra) {
+        Respuesta r = bot.conversaciones(bot.cuenta(), Map.of("pending", "true", "limit", String.valueOf(TOPE_PENDIENTES)));
+        if (!r.ok()) return error(r);
+        JsonNode items = r.cuerpo().path("items");
+        List<JsonNode> primeras = new ArrayList<>();
+        items.forEach(i -> { if (primeras.size() < Math.clamp(muestra, 0, 10)) primeras.add(i); });
+        ObjectNode cuerpo = json.createObjectNode().put("total", items.size())
+                .put("hayMas", r.cuerpo().path("next_cursor").isString());
+        cuerpo.set("items", enriquecer(primeras));
+        return sinCache(200, cuerpo);
+    }
+
+    /** La lista de la pestaña «Bandeja», con «Cargar más» por cursor. */
+    @GetMapping("/conversaciones")
+    public ResponseEntity<JsonNode> conversaciones(@RequestParam(required = false) String state,
+            @RequestParam(required = false) Boolean pending, @RequestParam(required = false) String postulantes,
+            @RequestParam(required = false) String search, @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "30") int limit) {
+        var filtros = new HashMap<String, String>();
+        filtros.put("state", state);
+        filtros.put("pending", pending == null ? null : pending.toString());
+        filtros.put("postulantes", postulantes);
+        filtros.put("search", telefonoBuscado(search));
+        filtros.put("cursor", cursor);
+        filtros.put("limit", String.valueOf(limit));
+        Respuesta r = bot.conversaciones(bot.cuenta(), filtros);
+        if (!r.ok()) return error(r);
+        List<JsonNode> items = new ArrayList<>();
+        r.cuerpo().path("items").forEach(items::add);
+        ObjectNode cuerpo = json.createObjectNode();
+        cuerpo.set("items", enriquecer(items));
+        cuerpo.set("next_cursor", r.cuerpo().path("next_cursor").isString() ? r.cuerpo().get("next_cursor") : json.nullNode());
+        return sinCache(200, cuerpo);
+    }
+
+    /** Historial: los más recientes; «Ver mensajes anteriores» con el cursor. Tal cual lo da el bot. */
+    @GetMapping("/conversaciones/{id}/mensajes")
+    public ResponseEntity<JsonNode> mensajes(@PathVariable UUID id, @RequestParam(required = false) String cursor,
+                                             @RequestParam(defaultValue = "50") int limit) {
+        return pasar(bot.mensajes(id, cursor, limit));
+    }
+
+    /** Plantillas aprobadas de servicio para responder con la ventana de 24 h cerrada. */
+    @GetMapping("/plantillas")
+    public ResponseEntity<JsonNode> plantillas() {
+        return pasar(bot.plantillas(bot.cuenta()));
+    }
+
+    /**
+     * Seguimientos de una conversación, de un contacto (el CRM lo lleva a su conversación por el teléfono) o los
+     * abiertos de todo el equipo. Con {@code contacto}, la página trae además {@code conversation_id}: la
+     * conversación encontrada (o null), para programar uno nuevo desde la ficha.
+     */
+    @GetMapping("/seguimientos")
+    public ResponseEntity<JsonNode> seguimientos(@RequestParam(required = false) UUID conversacion,
+            @RequestParam(required = false) UUID contacto, @RequestParam(defaultValue = "true") boolean abiertos,
+            @RequestParam(required = false) String cursor) {
+        UUID deLaConversacion = conversacion;
+        if (deLaConversacion == null && contacto != null) {
+            Optional<UUID> encontrada = conversacionDelContacto(contacto);
+            if (encontrada.isEmpty()) {
+                ObjectNode vacia = json.createObjectNode().putNull("conversation_id").putNull("next_cursor");
+                vacia.putArray("items");
+                return sinCache(200, vacia);
+            }
+            deLaConversacion = encontrada.get();
+        }
+        Respuesta r = bot.seguimientos(bot.cuenta(), deLaConversacion, abiertos, cursor, null);
+        if (!r.ok()) return error(r);
+        ObjectNode cuerpo = ((ObjectNode) r.cuerpo()).deepCopy();
+        cuerpo.path("items").forEach(t -> ((ObjectNode) t).put("responsable_tipo", quien(t.path("responsable"))));
+        if (contacto != null && conversacion == null) cuerpo.put("conversation_id", deLaConversacion.toString());
+        return sinCache(200, cuerpo);
+    }
+
+    /** Métricas del bot para KPIs → «El bot», tal cual. */
+    @GetMapping("/metricas")
+    public ResponseEntity<JsonNode> metricas(@RequestParam String desde, @RequestParam String hasta) {
+        return pasar(bot.metricas(bot.cuenta(), desde, hasta));
+    }
+
+    // ------------------------------------------------------------------ escrituras
+
+    /** Responder: el CRM pone la cuenta y el origen MANUAL; el bot registra el envío como de la consola. */
+    @PostMapping("/conversaciones/{id}/mensajes")
+    public ResponseEntity<JsonNode> responder(@PathVariable UUID id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String clave, @RequestBody JsonNode cuerpo) {
+        if (!cuerpo.isObject()) return rechazo(422, "peticion_invalida", "Revisa los datos de la respuesta.");
+        ObjectNode solicitud = ((ObjectNode) cuerpo).deepCopy();
+        solicitud.put("account_id", bot.cuenta().toString());
+        solicitud.put("origin", "MANUAL");
+        return pasar(bot.enviar(id, solicitud, clave));
+    }
+
+    /** Tomar, devolver al bot o resolver, siempre en nombre de la consola. */
+    @PostMapping("/conversaciones/{id}/atencion")
+    public ResponseEntity<JsonNode> atencion(@PathVariable UUID id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String clave, @RequestBody JsonNode cuerpo) {
+        ObjectNode comando = json.createObjectNode();
+        comando.set("expected_revision", cuerpo.get("expected_revision"));
+        comando.set("action", cuerpo.get("action"));
+        comando.put("operador_id", bot.operador().toString());
+        return pasar(bot.atencion(id, comando, clave));
+    }
+
+    /** Programar un seguimiento: sin responsable, o a cargo de la consola ({@code "CONSOLA"}). */
+    @PostMapping("/seguimientos")
+    public ResponseEntity<JsonNode> crearSeguimiento(
+            @RequestHeader(value = "Idempotency-Key", required = false) String clave, @RequestBody JsonNode cuerpo) {
+        ObjectNode nuevo = json.createObjectNode();
+        for (String campo : List.of("source_operation_id", "conversation_id", "vencimiento", "evidencia")) {
+            if (cuerpo.has(campo)) nuevo.set(campo, cuerpo.get(campo));
+        }
+        JsonNode responsable = cuerpo.path("responsable");
+        if (!responsable.isMissingNode() && !responsable.isNull()) {
+            if (!esConsola(responsable)) return responsableNoPermitido();
+            nuevo.put("responsable", bot.operador().toString());
+        }
+        return conTipo(bot.crearSeguimiento(nuevo, clave));
+    }
+
+    /**
+     * Asignar a la consola, liberar, resolver, cancelar o reprogramar. Asignar siempre es a la consola; liberar
+     * deja sin responsable; al resolver o cancelar se repite el responsable que ya tenía (el bot exige que no
+     * cambie).
+     */
+    @PatchMapping("/seguimientos/{id}")
+    public ResponseEntity<JsonNode> cambiarSeguimiento(@PathVariable UUID id,
+            @RequestHeader(value = "Idempotency-Key", required = false) String clave, @RequestBody JsonNode cuerpo) {
+        ObjectNode cambio = json.createObjectNode();
+        for (String campo : List.of("expected_revision", "estado", "vencimiento")) {
+            if (cuerpo.has(campo)) cambio.set(campo, cuerpo.get(campo));
+        }
+        JsonNode responsable = cuerpo.path("responsable");
+        boolean sinResponsable = responsable.isMissingNode() || responsable.isNull();
+        switch (cuerpo.path("estado").asString("")) {
+            case "ASIGNADA" -> {
+                if (!sinResponsable && !esConsola(responsable)) return responsableNoPermitido();
+                cambio.put("responsable", bot.operador().toString());
+            }
+            case "PENDIENTE" -> {
+                if (!sinResponsable) return responsableNoPermitido();
+            }
+            default -> {
+                if (!sinResponsable) {
+                    if (esConsola(responsable)) cambio.put("responsable", bot.operador().toString());
+                    else if (esUuid(responsable)) cambio.set("responsable", responsable);
+                    else return responsableNoPermitido();
+                }
+            }
+        }
+        return conTipo(bot.cambiarSeguimiento(id, cambio, clave));
+    }
+
+    /** Cualquier otra ruta bajo /api/bandeja: no existe (lista cerrada). */
+    @RequestMapping("/**")
+    public ResponseEntity<JsonNode> fueraDeLista() {
+        return rechazo(404, "ruta_no_disponible", "Esa ruta no existe en la bandeja.");
+    }
+
+    // ------------------------------------------------------------------ errores
+
+    @ExceptionHandler(NoDisponible.class)
+    public ResponseEntity<JsonNode> noDisponible(NoDisponible e) {
+        log.info("Bandeja: el bot no está disponible ({})", e.getMessage());
+        return rechazo(503, "bandeja_no_disponible",
+                "Sin conexión con el bot. Las conversaciones siguen guardadas; vuelve a intentarlo en un momento.");
+    }
+
+    @ExceptionHandler(CredencialRechazada.class)
+    public ResponseEntity<JsonNode> credencial(CredencialRechazada e) {
+        log.warn("Bandeja: el bot rechazó la credencial del CRM ({} {})", e.status, e.codigo);
+        return rechazo(502, "bandeja_credencial",
+                "El bot no acepta la credencial de la consola. Avisa a quien administra el servidor.");
+    }
+
+    // ------------------------------------------------------------------ apoyo
+
+    private ResponseEntity<JsonNode> pasar(Respuesta r) {
+        return r.ok() ? sinCache(r.status(), r.cuerpo()) : error(r);
+    }
+
+    private ResponseEntity<JsonNode> conTipo(Respuesta r) {
+        if (!r.ok()) return error(r);
+        ObjectNode t = ((ObjectNode) r.cuerpo()).deepCopy();
+        t.put("responsable_tipo", quien(t.path("responsable")));
+        return sinCache(r.status(), t);
+    }
+
+    /** Un error de dominio del bot, con su código. Los 403 de la conversación no son de credencial. */
+    private ResponseEntity<JsonNode> error(Respuesta r) {
+        String codigo = r.codigo() != null ? r.codigo() : "bandeja_error";
+        int status = r.status() == 403 ? ("sin_autorizacion".equals(codigo) ? 422 : 409) : r.status();
+        String mensaje = r.cuerpo() != null && r.cuerpo().path("message").isString()
+                ? r.cuerpo().path("message").asString() : "El bot rechazó la acción.";
+        return rechazo(status, codigo, mensaje);
+    }
+
+    private ResponseEntity<JsonNode> rechazo(int status, String codigo, String mensaje) {
+        return sinCache(status, json.createObjectNode().put("code", codigo).put("message", mensaje));
+    }
+
+    private static ResponseEntity<JsonNode> sinCache(int status, JsonNode cuerpo) {
+        return ResponseEntity.status(HttpStatus.valueOf(status)).cacheControl(CacheControl.noStore()).body(cuerpo);
+    }
+
+    private ResponseEntity<JsonNode> responsableNoPermitido() {
+        return rechazo(422, "responsable_no_permitido", "Desde la consola, un seguimiento queda sin responsable o a cargo de la consola.");
+    }
+
+    private boolean esConsola(JsonNode n) {
+        return n.isString() && (CONSOLA.equals(n.asString()) || bot.operador().toString().equals(n.asString()));
+    }
+
+    private static boolean esUuid(JsonNode n) {
+        if (!n.isString()) return false;
+        try {
+            UUID.fromString(n.asString());
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /** «Consola del equipo» u «Otra persona» (la bandeja aparte, o alguien con otro operador). */
+    private String quien(JsonNode operador) {
+        if (!operador.isString()) return null;
+        return bot.operador().toString().equals(operador.asString()) ? CONSOLA : "OTRA_PERSONA";
+    }
+
+    /** En la Bandeja se busca por teléfono: «+51 999-000 101» y «51999000101» buscan lo mismo. */
+    static String telefonoBuscado(String texto) {
+        if (texto == null || texto.isBlank()) return null;
+        String limpio = texto.trim();
+        return limpio.matches("[+\\d\\s().-]+") ? limpio.replaceAll("\\D", "") : limpio;
+    }
+
+    /** Cada conversación del bot con quién la atiende y, si su teléfono está en el CRM, el contacto. */
+    private ArrayNode enriquecer(List<JsonNode> conversaciones) {
+        Set<String> telefonos = new LinkedHashSet<>();
+        conversaciones.forEach(c -> telefonos.add("+" + c.path("interlocutor").asString()));
+        Map<String, Contacto> contactos = contactos(telefonos);
+        ArrayNode salida = json.createArrayNode();
+        for (JsonNode c : conversaciones) {
+            ObjectNode n = ((ObjectNode) c).deepCopy();
+            String responsable = quien(c.path("operador_id"));
+            if (responsable == null) n.putNull("responsable"); else n.put("responsable", responsable);
+            Contacto contacto = contactos.get("+" + c.path("interlocutor").asString());
+            if (contacto == null) {
+                n.putNull("contacto");
+            } else {
+                ObjectNode k = n.putObject("contacto").put("id", contacto.id().toString());
+                if (contacto.nombre() != null) k.put("nombre", contacto.nombre());
+            }
+            salida.add(n);
+        }
+        return salida;
+    }
+
+    private record Contacto(UUID id, String nombre) { }
+
+    private record Fila(String telefono, String nombre, Instant cuando) {
+        boolean conNombre() {
+            return nombre != null && !nombre.isBlank();
+        }
+    }
+
+    /**
+     * Teléfono E.164 → contacto del CRM (el mismo id que la ficha, {@link IndiceContactos#idDe}): el nombre de su
+     * inscripción más reciente o, si nunca se inscribió, el que dio al bot. Tres lecturas por página, no una por
+     * conversación.
+     */
+    private Map<String, Contacto> contactos(Set<String> telefonos) {
+        if (telefonos.isEmpty()) return Map.of();
+        Map<String, Fila> asistentes = filas(
+                "select telefono_normalizado, nombre, creado_en from crm.asistente where telefono_normalizado in (:t)",
+                telefonos);
+        Map<String, Fila> interesados = filas(
+                "select telefono_normalizado, nombre, ultimo_contacto from crm.interesado where telefono_normalizado in (:t)",
+                telefonos);
+        Set<String> conHistorial = new LinkedHashSet<>(jdbc.sql(
+                        "select telefono_normalizado from crm.conversacion where telefono_normalizado in (:t)")
+                .param("t", telefonos).query(String.class).list());
+        Map<String, Contacto> salida = new LinkedHashMap<>();
+        for (String tel : telefonos) {
+            Fila a = asistentes.get(tel);
+            Fila i = interesados.get(tel);
+            if (a == null && i == null && !conHistorial.contains(tel)) continue;
+            String nombre = a != null && a.conNombre() ? a.nombre() : i != null && i.conNombre() ? i.nombre() : null;
+            salida.put(tel, new Contacto(IndiceContactos.idDe(tel), nombre));
+        }
+        return salida;
+    }
+
+    /** Por teléfono, la fila más reciente que tenga nombre (o cualquiera, si ninguna lo tiene). */
+    private Map<String, Fila> filas(String sql, Set<String> telefonos) {
+        Map<String, Fila> porTelefono = new HashMap<>();
+        jdbc.sql(sql).param("t", telefonos)
+                .query((rs, n) -> new Fila(rs.getString(1), rs.getString(2), instante(rs.getTimestamp(3)))).list()
+                .forEach(f -> porTelefono.merge(f.telefono(), f, BandejaController::preferida));
+        return porTelefono;
+    }
+
+    private static Fila preferida(Fila a, Fila b) {
+        if (a.conNombre() != b.conNombre()) return a.conNombre() ? a : b;
+        if (a.cuando() == null) return b;
+        if (b.cuando() == null) return a;
+        return b.cuando().isAfter(a.cuando()) ? b : a;
+    }
+
+    private static Instant instante(Timestamp ts) {
+        return ts == null ? null : ts.toInstant();
+    }
+
+    /** contacto → teléfono (como la ficha) → su conversación en el bot, buscándola por el número exacto. */
+    private Optional<UUID> conversacionDelContacto(UUID contacto) {
+        Optional<String> telefono = indice.resolver(indice.construir(), contacto);
+        if (telefono.isEmpty()) return Optional.empty();
+        String digitos = telefono.get().replaceAll("\\D", "");
+        for (String postulantes : List.of("excluir", "solo")) {
+            Respuesta r = bot.conversaciones(bot.cuenta(), Map.of("search", digitos, "postulantes", postulantes, "limit", "100"));
+            if (!r.ok()) throw new NoDisponible("no se pudo buscar la conversación del contacto (" + r.status() + ")");
+            for (JsonNode c : r.cuerpo().path("items")) {
+                if (digitos.equals(c.path("interlocutor").asString())) {
+                    return Optional.of(UUID.fromString(c.path("conversation_id").asString()));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+}

@@ -1,11 +1,18 @@
 package com.renaser.crm.renaser_crm.campanas.web;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.BorradorVista;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.BorradoresIA;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.ConsultasCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.DiasDeCampana;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.EmbudoCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionCampanas;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.Preparacion;
+import com.renaser.crm.renaser_crm.campanas.aplicacion.PublicarCampana;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.RecorridoLanding;
+import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -17,6 +24,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -45,8 +53,34 @@ public class CampanasAdminController {
                                     String direccion, String mapsUrl) {
     }
 
-    /** Crear variante: nombre y saludo del enlace de WhatsApp. */
-    public record VarianteNueva(String nombre, String saludoWa) {
+    /**
+     * {@code CampanaEditar} del contrato (specs/011): lo de siempre más cuándo, dónde y cuánto y la
+     * {@code expectedVersion} que se leyó. Sin {@code modalidad} ni {@code acceso} (una consola de antes), esos
+     * datos se quedan como estaban.
+     */
+    public record CampanaEditar(String nombre, UUID diaEventoId, String saludoWa, List<DiaCampanaGuardar> dias,
+                                Long expectedVersion, String ciudad, String comoLlegar, Integer cupos,
+                                CondicionesCampana.Modalidad modalidad, CondicionesCampana.Acceso acceso,
+                                BigDecimal precio, String moneda, String enlacePago, String quienDirige,
+                                @JsonFormat(pattern = "HH:mm") LocalTime horaRegistro) {
+
+        CondicionesCampana condiciones() {
+            if (modalidad == null && acceso == null) {
+                return null;
+            }
+            return new CondicionesCampana(ciudad, cupos, modalidad, acceso, precio, moneda, enlacePago, comoLlegar,
+                    quienDirige, horaRegistro);
+        }
+    }
+
+    /**
+     * «Otra landing para otro anuncio» (specs/011): nombre opcional («Landing N») y, por defecto, con su borrador
+     * de la IA.
+     */
+    public record VarianteNueva(String nombre, String saludoWa, Boolean prepararConIA) {
+    }
+
+    public record Publicar(Boolean publicarAhora) {
     }
 
     private final GestionCampanas gestion;
@@ -54,14 +88,21 @@ public class CampanasAdminController {
     private final ConsultasCampanas consultas;
     private final EmbudoCampanas embudo;
     private final RecorridoLanding recorrido;
+    private final Preparacion preparacion;
+    private final PublicarCampana publicar;
+    private final BorradoresIA borradores;
 
     public CampanasAdminController(GestionCampanas gestion, GestionVariantes variantes, ConsultasCampanas consultas,
-                                   EmbudoCampanas embudo, RecorridoLanding recorrido) {
+                                   EmbudoCampanas embudo, RecorridoLanding recorrido, Preparacion preparacion,
+                                   PublicarCampana publicar, BorradoresIA borradores) {
         this.gestion = gestion;
         this.variantes = variantes;
         this.consultas = consultas;
         this.embudo = embudo;
         this.recorrido = recorrido;
+        this.preparacion = preparacion;
+        this.publicar = publicar;
+        this.borradores = borradores;
     }
 
     @GetMapping("/eventos/{eventoId}/campanas")
@@ -81,9 +122,15 @@ public class CampanasAdminController {
         return consultas.campana(campanaId);
     }
 
+    /** 409 {@code version_obsoleta} si otra persona guardó antes; 422 {@code campos} si un dato nuevo no vale. */
     @PutMapping("/campanas/{campanaId}")
-    public ConsultasCampanas.CampanaVista editar(@PathVariable UUID campanaId, @RequestBody CampanaGuardar peticion) {
-        gestion.editar(campanaId, peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa(), dias(peticion));
+    public ConsultasCampanas.CampanaVista editar(@PathVariable UUID campanaId, @RequestBody CampanaEditar peticion) {
+        if (peticion.expectedVersion() == null) {
+            throw new IllegalArgumentException("Falta expectedVersion: recarga la campaña y vuelve a guardar");
+        }
+        gestion.editar(campanaId, peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa(),
+                dias(new CampanaGuardar(peticion.nombre(), peticion.diaEventoId(), peticion.saludoWa(), peticion.dias())),
+                peticion.expectedVersion(), peticion.condiciones());
         return consultas.campana(campanaId);
     }
 
@@ -93,11 +140,41 @@ public class CampanasAdminController {
         return consultas.campana(campanaId);
     }
 
+    /** Un reintento con la misma {@code Idempotency-Key} devuelve la misma landing. */
     @PostMapping("/campanas/{campanaId}/variantes")
     @ResponseStatus(HttpStatus.CREATED)
     public ConsultasCampanas.VarianteDetalle crearVariante(@PathVariable UUID campanaId,
-                                                           @RequestBody VarianteNueva peticion) {
-        return consultas.variante(variantes.crear(campanaId, peticion.nombre(), peticion.saludoWa()).getId());
+                                                           @RequestHeader("Idempotency-Key") UUID clave,
+                                                           @RequestBody(required = false) VarianteNueva peticion) {
+        VarianteNueva p = peticion == null ? new VarianteNueva(null, null, null) : peticion;
+        boolean conIa = p.prepararConIA() == null || p.prepararConIA();
+        UUID id = variantes.crearOtra(campanaId, clave, p.nombre(), p.saludoWa(), conIa, borradores).getId();
+        if (conIa) {
+            borradores.lanzarPendientes(campanaId);
+        }
+        return consultas.variante(id);
+    }
+
+    /** La «Lista para publicar»: cada pieza con su estado, su motivo en llano y su acción. */
+    @GetMapping("/campanas/{campanaId}/preparacion")
+    public Preparacion.Vista preparacion(@PathVariable UUID campanaId) {
+        return preparacion.de(campanaId);
+    }
+
+    /** «Aprobar y publicar» ({@code publicarAhora=true}) o «No publicar todavía» ({@code false}). */
+    @PostMapping("/campanas/{campanaId}/publicar")
+    public Preparacion.Vista publicar(@PathVariable UUID campanaId, @RequestHeader("Idempotency-Key") UUID clave,
+                                      @RequestBody Publicar peticion) {
+        if (peticion == null || peticion.publicarAhora() == null) {
+            throw new IllegalArgumentException("Falta publicarAhora");
+        }
+        return publicar.publicar(campanaId, clave, peticion.publicarAhora());
+    }
+
+    @PostMapping("/campanas/{campanaId}/borradores/{borradorId}/reintentar")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public BorradorVista reintentar(@PathVariable UUID campanaId, @PathVariable UUID borradorId) {
+        return borradores.reintentar(campanaId, borradorId);
     }
 
     @GetMapping("/campanas/{campanaId}/embudo")

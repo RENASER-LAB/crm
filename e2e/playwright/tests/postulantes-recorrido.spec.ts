@@ -1,11 +1,13 @@
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
-import { type APIRequestContext, type Page, expect, request, test } from '@playwright/test';
+import { type APIRequestContext, expect, request, test } from '@playwright/test';
+import { CUENTA_EXTERNA, SECRETO_META, SIN_RESULTADOS, buscarEnLaBandeja, entrarEnLaConsola } from './consola';
 
 // Recorrido de los postulantes de EX (spec 007) contra el trabajo del harness: API y worker con
-// CONVERSATION_EX_MODE=fake y canal falso de Meta, cuenta renaser-demo (externa 111, en NUEVO).
+// CONVERSATION_EX_MODE=fake y canal falso de Meta, cuenta renaser-demo (externa 111, en NUEVO), y la
+// consola del CRM con la bandeja encendida (spec 011) en E2E_BASE_URL.
 // Cada prueba hace de EX (llamadas firmadas a /v1/ex/*) y de Meta (mensajes entrantes firmados)
 // con los secretos de desarrollo, y usa sus propios números y postulaciones: no toca datos ajenos.
-// Lo que crea queda oculto de la bandeja por defecto (postulantes) y no necesita limpieza.
+// Lo que crea queda oculto de la Bandeja por defecto (postulantes) y no necesita limpieza.
 
 function variable(nombre: string): string {
   const valor = process.env[nombre];
@@ -16,8 +18,6 @@ function variable(nombre: string): string {
 }
 
 const SECRETO_EX = 'solo-desarrollo-ex-entrada';
-const SECRETO_META = 'solo-desarrollo-firma';
-const CUENTA_EXTERNA = '111';
 const BIENVENIDA = '¡Hola, Postulante de prueba! Ya estamos conectados.';
 const LINEA_FAKE = 'Tu postulación a Vacante de prueba: Estamos calificando tus respuestas. Suele tardar poco.';
 const OTRAS_DUDAS = 'Para otras dudas sobre tu proceso, responde al último correo que te enviamos.';
@@ -142,20 +142,6 @@ class Entorno {
   }
 }
 
-async function entrarEnLaBandeja(page: Page, accountId: string) {
-  await page.goto('/');
-  await page.getByLabel('Usuario').fill(variable('E2E_USUARIO'));
-  await page.getByLabel('Contraseña').fill(variable('E2E_CLAVE'));
-  await page.getByRole('button', { name: /^Ingresar/ }).click();
-  await expect(page.getByRole('heading', { name: 'Conversaciones' })).toBeVisible();
-  await page.locator('#account').selectOption(accountId);
-}
-
-async function buscar(page: Page, numero: string) {
-  await page.getByLabel('Buscar por teléfono').fill(numero);
-  await page.getByRole('button', { name: 'Buscar conversaciones' }).click();
-}
-
 let entorno: Entorno;
 test.beforeAll(async () => {
   entorno = await Entorno.abrir();
@@ -206,16 +192,14 @@ test('recorrido completo con el EX simulado: anuncio, bienvenida, novedades, avi
   salientes = await entorno.salientes(numero);
   expect(salientes.filter((m) => m.source === 'POSTULACION')).toHaveLength(1);
 
-  // En la bandeja, con «Postulantes», se ve el historial con la bienvenida y el aviso.
-  await entrarEnLaBandeja(page, entorno.accountId);
-  await buscar(page, numero);
-  const fila = page.locator(`.conversation-row[data-phone="${numero}"]`);
-  await expect(fila).toHaveCount(0);
-  await page.getByLabel('Postulantes').check();
-  await fila.click();
-  const historial = page.locator('.message-list');
-  await expect(historial.locator('article.message.outgoing').filter({ hasText: BIENVENIDA }).first()).toBeVisible();
-  await expect(historial.locator('article.message.outgoing').filter({ hasText: cuerpo.texto })).toContainText('POSTULACION');
+  // En la consola, con «Postulantes», se ve el historial con la bienvenida y el aviso.
+  await entrarEnLaConsola(page);
+  await expect(await buscarEnLaBandeja(page, numero)).toHaveCount(0);
+  const fila = await buscarEnLaBandeja(page, numero, true);
+  await fila.first().click();
+  const historial = page.locator('.cv-mensajes');
+  await expect(historial.locator('li.saliente').filter({ hasText: BIENVENIDA }).first()).toBeVisible();
+  await expect(historial.locator('li.saliente').filter({ hasText: cuerpo.texto })).toContainText('Aviso de postulación');
 
   // «baja» en minúsculas suprime como hoy: después, un aviso queda omitido y no sale nada.
   const antes = (await entorno.salientes(numero)).length;
@@ -346,12 +330,10 @@ test('la bandeja pagina con «Postulantes» y muestra sin filtro a quien espera 
   expect(metricasDespues.pending).toBe(metricasAntes.pending);
   expect(metricasDespues.executions_by_model['postulantes-v1']).toBeUndefined();
 
-  // En la interfaz: sin filtro aparece la que espera a una persona y no la automática.
-  await entrarEnLaBandeja(page, entorno.accountId);
-  await buscar(page, conPersona);
-  await expect(page.locator(`.conversation-row[data-phone="${conPersona}"]`)).toBeVisible();
-  await buscar(page, automatico);
-  await expect(page.getByText('No hay conversaciones con estos filtros.')).toBeVisible();
-  await page.getByLabel('Postulantes').check();
-  await expect(page.locator(`.conversation-row[data-phone="${automatico}"]`)).toBeVisible();
+  // En la consola: sin filtro aparece la que espera a una persona y no la automática.
+  await entrarEnLaConsola(page);
+  await expect(await buscarEnLaBandeja(page, conPersona)).toHaveCount(1);
+  await expect(await buscarEnLaBandeja(page, automatico)).toHaveCount(0);
+  await expect(page.getByText(SIN_RESULTADOS)).toBeVisible();
+  await expect(await buscarEnLaBandeja(page, automatico, true)).toHaveCount(1);
 });

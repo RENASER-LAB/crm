@@ -2,7 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SeguimientosApi } from '../../core/seguimientos/seguimientos-api';
 import { ContactoFichaPage } from './contacto-ficha';
 
 const FICHA = {
@@ -44,19 +45,25 @@ const FICHA = {
 
 describe('ContactoFichaPage', () => {
   let http: HttpTestingController;
+  /** El seguimiento habla con el bot por el proxy: aquí se simula para ver solo la ficha. */
+  const seguimientos = { listar: vi.fn(), crear: vi.fn(), cambiar: vi.fn() };
 
   beforeEach(() => {
+    vi.resetAllMocks();
+    seguimientos.listar.mockResolvedValue({ items: [], next_cursor: null, conversation_id: 'bot-c1' });
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
+        { provide: SeguimientosApi, useValue: seguimientos }],
     });
     http = TestBed.inject(HttpTestingController);
   });
 
   afterEach(() => http.verify());
 
-  async function pintar() {
+  async function pintar(entradas: Record<string, string> = {}) {
     const f = TestBed.createComponent(ContactoFichaPage);
     f.componentRef.setInput('id', 'k1');
+    for (const [k, v] of Object.entries(entradas)) f.componentRef.setInput(k, v);
     f.detectChanges();
     http.expectOne('/api/admin/contactos/k1').flush(FICHA);
     http.expectOne('/api/admin/contactos/etiquetas').flush([{ etiqueta: 'vip', personas: 3 }, { etiqueta: 'beca', personas: 1 }]);
@@ -129,6 +136,40 @@ describe('ContactoFichaPage', () => {
     TestBed.tick();
     http.expectOne('/api/admin/contactos/k1').flush(FICHA);
     localStorage.removeItem('crm.staffUsuario');
+  });
+
+  it('muestra el seguimiento de la persona, buscado por su contacto', async () => {
+    seguimientos.listar.mockResolvedValue({
+      items: [{ id: 't1', source_operation_id: 's', conversation_id: 'bot-c1', responsable: null,
+        vencimiento: '2020-01-01T10:00:00Z', evidencia: 'Llamarla por la beca', estado: 'PENDIENTE', revision: 1 }],
+      next_cursor: null,
+      conversation_id: 'bot-c1',
+    });
+    const { f, el } = await pintar();
+    await f.whenStable();
+    f.detectChanges();
+    expect(seguimientos.listar).toHaveBeenCalledWith(expect.objectContaining({ contacto: 'k1', abiertos: true }));
+    const lateral = el.querySelector('aside.lateral')!;
+    expect(lateral.firstElementChild?.tagName.toLowerCase()).toBe('app-seguimientos-persona');
+    expect(lateral.textContent).toContain('Llamarla por la beca');
+    expect(lateral.textContent).toContain('1 vencido');
+    expect(lateral.textContent).toContain('Programar seguimiento');
+  });
+
+  it('con ?seguimiento=nuevo&conversacion= abre el alta con esa conversación', async () => {
+    const { f, el } = await pintar({ seguimiento: 'nuevo', conversacion: 'bot-c9' });
+    await f.whenStable();
+    f.detectChanges();
+    const alta = el.querySelector('form[aria-label="Programar seguimiento"]');
+    expect(alta).not.toBeNull();
+    const area = alta!.querySelector('textarea')!;
+    area.value = 'Confirmar si viene';
+    area.dispatchEvent(new Event('input'));
+    seguimientos.crear.mockResolvedValue({ id: 't9', source_operation_id: 'o', conversation_id: 'bot-c9', responsable: 'CONSOLA',
+      vencimiento: '2099-01-01T14:00:00Z', evidencia: 'Confirmar si viene', estado: 'ASIGNADA', revision: 1 });
+    alta!.dispatchEvent(new Event('submit'));
+    await f.whenStable();
+    expect(seguimientos.crear.mock.calls[0]![0]).toMatchObject({ conversation_id: 'bot-c9', evidencia: 'Confirmar si viene' });
   });
 
   it('una persona que no existe se dice claro', async () => {

@@ -3,7 +3,7 @@
 #
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh sombra    # imagen + archivos + SOMBRA (no envía)
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh nuevo     # el bot nuevo contesta a todos
-#   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh retorno   # vuelve a contestar el de Java
+#   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh retorno   # webhook al CRM: guarda y NO contesta solo
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh actualizar     # solo la imagen del bot
 #   PERFIL=prod INSTANCIA=i-... LIBERAR=4458 ./deploy/encender-chatbot.sh liberar  # devolver chats al bot
 #   PERFIL=prod INSTANCIA=i-... GRUPO=https://chat.whatsapp.com/… ./deploy/encender-chatbot.sh grupo
@@ -12,6 +12,7 @@
 # `sombra` construye la imagen del bot con la bandeja y los archivos de deploy dentro (/paquete), la
 # sube a ECR (repositorio renaser-conversation, se crea si falta) y la instancia la baja por SSM: no
 # hace falta S3 ni copiar archivos a mano. Requisito: el CRM desplegado ya trae la integración (V32).
+# La Consola del equipo (specs/011) no tiene acción: se activa sola al desplegar.
 set -euo pipefail
 ACCION="${1:?uso: $0 sombra|nuevo|retorno|actualizar|liberar|grupo|estado}"
 PERFIL="${PERFIL:-prod}"
@@ -30,14 +31,11 @@ if [ "$ACCION" = sombra ] || [ "$ACCION" = actualizar ]; then
     || "${AWS[@]}" ecr create-repository --repository-name "$REPO" >/dev/null
   "${AWS[@]}" ecr get-login-password | docker login --username AWS --password-stdin "$REGISTRO" >/dev/null
 
-  echo "== bandeja (conversation-ui)"
-  (cd "$RAIZ/conversation-ui" && npm ci --no-audit --no-fund --loglevel=error && npx ng build >/dev/null)
   echo "== imagen del bot"
   docker build --platform linux/amd64 -q -t "$REPO:base-$TAG" "$RAIZ/conversation-service" >/dev/null
   CTX=$(mktemp -d)
   trap 'rm -rf "$CTX"' EXIT
-  mkdir -p "$CTX/paquete/bandeja"
-  cp -r "$RAIZ/conversation-ui/dist/conversation-ui/browser/." "$CTX/paquete/bandeja/"
+  mkdir -p "$CTX/paquete"
   cp "$RAIZ"/deploy/{compose.yaml,Caddyfile,crm.caddy,Caddyfile.chatbot,conversation-db-init.sql} "$CTX/paquete/"
   printf 'ARG BASE\nFROM ${BASE}\nCOPY paquete /paquete\n' > "$CTX/Dockerfile"
   IMAGEN_REMOTA="$REGISTRO/$REPO:$TAG"

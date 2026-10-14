@@ -7,7 +7,10 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.UUID;
 
 /**
@@ -16,6 +19,10 @@ import java.util.UUID;
  *
  * <p>Tiene código propio para su enlace de WhatsApp general, en el mismo espacio que los de las
  * variantes: {@code (c:<codigo>)} identifica una sola cosa.
+ *
+ * <p>Desde V37 (specs/011) dice también cuándo, dónde y cuánto: ciudad, cupos, modalidad, acceso y precio,
+ * cómo llegar, quién dirige si cambia y la hora de registro ({@link CondicionesCampana}). Su {@code version}
+ * sube con cada cambio: quien guarda con una vieja recibe un 409 en vez de pisar el cambio de otra persona.
  */
 @Entity
 @Table(name = "campana")
@@ -54,6 +61,40 @@ public class Campana extends EntidadBase {
     @Column(name = "actualizado_en", nullable = false)
     private Instant actualizadoEn;
 
+    private String ciudad;
+
+    /** {@code null} = sin límite. */
+    private Integer cupos;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private CondicionesCampana.Modalidad modalidad = CondicionesCampana.Modalidad.PRESENCIAL;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private CondicionesCampana.Acceso acceso = CondicionesCampana.Acceso.GRATIS;
+
+    private BigDecimal precio;
+
+    private String moneda;
+
+    @Column(name = "enlace_pago")
+    private String enlacePago;
+
+    @Column(name = "como_llegar")
+    private String comoLlegar;
+
+    /** Solo si cambia para esta campaña; {@code null} = el del evento. */
+    @Column(name = "quien_dirige")
+    private String quienDirige;
+
+    @Column(name = "hora_registro")
+    private LocalTime horaRegistro;
+
+    @Version
+    @Column(nullable = false)
+    private long version;
+
     protected Campana() {
     }
 
@@ -77,6 +118,34 @@ public class Campana extends EntidadBase {
         this.diaEventoId = diaEventoId;
         this.saludoWa = saludoWa;
         this.actualizadoEn = ahora;
+    }
+
+    /**
+     * Fija cuándo, dónde y cuánto. Se espera la {@link CondicionesCampana#normalizada()} y sin
+     * {@link CondicionesCampana#errores()}: aquí solo se comprueba lo que la base rechazaría igual.
+     */
+    public void fijarCondiciones(CondicionesCampana c, Instant ahora) {
+        exigirActiva();
+        CondicionesCampana n = c.normalizada();
+        if (!n.errores().isEmpty()) {
+            throw new IllegalArgumentException(String.join(" ", n.errores().values()));
+        }
+        this.ciudad = n.ciudad();
+        this.cupos = n.cupos();
+        this.modalidad = n.modalidad();
+        this.acceso = n.acceso();
+        this.precio = n.precio();
+        this.moneda = n.moneda();
+        this.enlacePago = n.enlacePago();
+        this.comoLlegar = n.comoLlegar();
+        this.quienDirige = n.quienDirige();
+        this.horaRegistro = n.horaRegistro();
+        this.actualizadoEn = ahora;
+    }
+
+    public CondicionesCampana condiciones() {
+        return new CondicionesCampana(ciudad, cupos, modalidad, acceso, precio, moneda, enlacePago, comoLlegar,
+                quienDirige, horaRegistro);
     }
 
     public void cambiarRuta(boolean activa, Instant ahora) {
@@ -111,4 +180,16 @@ public class Campana extends EntidadBase {
     public String getCreadoPor() { return creadoPor; }
     public Instant getCreadoEn() { return creadoEn; }
     public Instant getActualizadoEn() { return actualizadoEn; }
+    public String getCiudad() { return ciudad; }
+    public Integer getCupos() { return cupos; }
+    public CondicionesCampana.Modalidad getModalidad() { return modalidad; }
+    public CondicionesCampana.Acceso getAcceso() { return acceso; }
+    public BigDecimal getPrecio() { return precio; }
+    public String getMoneda() { return moneda; }
+    public String getEnlacePago() { return enlacePago; }
+    public String getComoLlegar() { return comoLlegar; }
+    public String getQuienDirige() { return quienDirige; }
+    public LocalTime getHoraRegistro() { return horaRegistro; }
+    public long getVersion() { return version; }
+    public boolean dePago() { return acceso == CondicionesCampana.Acceso.PAGO; }
 }

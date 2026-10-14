@@ -30,9 +30,9 @@ _KWARGS_POR_PROVEEDOR: dict[str, dict[str, Any]] = {
 def crear_modelo(settings: Settings, *, timeout_s: float | None = None, temperature: float = 0) -> BaseChatModel:
     """Un modelo determinista, con timeout corto y sin reintentos.
 
-    Sin reintentos a propósito: un reintento duplicaría la latencia y ya estaríamos
-    fuera del presupuesto. Si falla, el grafo cae a FUERA_DE_ALCANCE y Spring sigue.
-    `timeout_s` permite un margen mayor a usos sin presupuesto de 5 s (feedback).
+    Sin reintentos a propósito: un reintento duplicaría la latencia y cada uso tiene su
+    presupuesto. Si falla, el grafo responde «no disponible» y Spring sigue con su respaldo.
+    `timeout_s` fija el margen de cada uso; sin él, AGENT_LLM_TIMEOUT_S.
     """
     extra = dict(_KWARGS_POR_PROVEEDOR.get(settings.llm_provider, {}))
     clave = clave_de_proveedor(settings)

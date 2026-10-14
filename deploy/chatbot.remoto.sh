@@ -5,17 +5,19 @@
 #   sombra   imagen + archivos + rol y esquema en la base + credenciales; el bot decide y NO envía.
 #            Idempotente: repetirlo actualiza la imagen y la lista de eventos de la credencial.
 #   nuevo    el bot nuevo contesta: el webhook de Meta pasa al bot (misma URL, lo cambia Caddy).
-#   retorno  vuelve a contestar el bot de Java; el nuevo queda en SOMBRA.
-#   actualizar  solo la imagen del bot y la bandeja (el CRM no se reinicia).
+#   retorno  el webhook vuelve al CRM y el bot nuevo queda en SOMBRA. El CRM ya no tiene bot propio
+#            (docs/limpieza-bot-antiguo.md): guarda los mensajes y una persona contesta desde la
+#            consola; siguen CONFIRMO/NO_PODRE, los Flows, la baja y la agenda.
+#   actualizar  solo la imagen del bot (el CRM no se reinicia).
 #   liberar  LIBERAR=<últimos dígitos>: devuelve al bot las conversaciones de ese número que
-#            quedaron «pendientes de una persona» (lo mismo que «Devolver» en la bandeja).
-#   grupo    GRUPO=https://chat.whatsapp.com/…: el enlace al que invita la captación (bot nuevo y viejo).
+#            quedaron «pendientes de una persona» (lo mismo que «Devolver al bot» en la consola).
+#   grupo    GRUPO=https://chat.whatsapp.com/…: el enlace al que invita la captación del bot.
 #   estado   fases, salud, últimos envíos y mensajes, y avisos de los logs.
 #
 # Respaldos con sello de hora antes de tocar nada (compose.yaml, Caddyfile, .env). Detalle y vuelta
 # atrás a mano: deploy/chatbot-una-base.md.
 set -euo pipefail
-: "${ACCION:?ACCION=sombra|nuevo|retorno|estado}"
+: "${ACCION:?ACCION=sombra|nuevo|retorno|actualizar|liberar|grupo|estado}"
 DIR="${DIR:-/home/ec2-user/renaser}"
 cd "$DIR"
 SELLO=$(date +%Y%m%d-%H%M%S)
@@ -29,6 +31,7 @@ env_set() {
   chmod 600 .env.nuevo && mv .env.nuevo .env
 }
 env_falta() { [ -z "$(env_get "$1")" ]; }
+huella() { printf '%s' "$1" | sha256sum | cut -d' ' -f1; }   # = token_hash del bot y token_sha256 del CRM
 DB_USER=$(env_get DB_USER)
 DOMINIO=$(env_get DOMINIO)
 sql() { docker compose exec -T db psql -X -q -U "$DB_USER" -d renaser -Atc "$1"; }
@@ -41,29 +44,18 @@ esperar_sano() {
   echo "!! $servicio no quedó sano en 5 minutos"; docker compose logs --tail 40 "$servicio"; return 1
 }
 salud() {
-  # Puertos del Caddy en esta máquina (443/8443; otros solo en la prueba local).
-  local h=${PUERTO_HTTPS:-443} b=${PUERTO_BANDEJA:-8443} c=${CURL_CA:+--cacert $CURL_CA}
+  # Puerto del Caddy en esta máquina (443; otro solo en la prueba local).
+  local h=${PUERTO_HTTPS:-443} c=${CURL_CA:+--cacert $CURL_CA}
   echo "-- salud (por el Caddy de esta máquina)"
   printf '  CRM  /api/eventos   → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/api/eventos")"
   printf '  bot  /health/ready  → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/health/ready")"
-  printf '  bandeja :8443       → %s\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$b:127.0.0.1" "https://$DOMINIO:$b/")"
-  printf '  webhook de Meta     → %s\n' "$( [ -n "$(env_get WEBHOOK_AL_BOT)" ] && echo 'bot NUEVO' || echo 'bot de Java')"
+  printf '  consola /api/bandeja sin clave → %s (401 = protegida)\n' "$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/api/bandeja/estado")"
+  printf '  webhook de Meta     → %s\n' "$( [ -n "$(env_get WEBHOOK_AL_BOT)" ] && echo 'bot NUEVO' || echo 'CRM (sin respuesta automática)')"
   echo "-- fases"
   echo "  CRM: $(docker compose logs app 2>/dev/null | grep -oE 'conversacion.envios fase=[A-Z]+' | tail -1)"
   echo "  bot: $(sql "select string_agg(cuenta_externa || '=' || fase, ' ') from conversacion.cuenta_canal" 2>/dev/null)"
 }
 version_crm() { sql "select coalesce(max(version::int),0) from crm.flyway_schema_history where success"; }
-
-copiar_bandeja() {
-  # Dentro de la MISMA carpeta: Caddy la monta, y una carpeta reemplazada (rm + cp) le deja la
-  # vieja, ya borrada, y la bandeja da 404 hasta reiniciarlo.
-  mkdir -p bandeja && find bandeja -mindepth 1 -delete && cp -r "$1/." bandeja/
-  if docker compose ps --status running --services 2>/dev/null | grep -qx caddy \
-     && ! docker compose exec -T caddy test -f /srv/bandeja/index.html; then
-    echo "   Caddy veía la carpeta anterior de la bandeja: se reinicia (unos segundos)"
-    docker compose restart caddy >/dev/null
-  fi
-}
 
 respaldar() {
   for f in compose.yaml Caddyfile .env; do [ -f "$f" ] && cp -p "$f" "$f.antes-chatbot-$SELLO"; done
@@ -85,19 +77,18 @@ sombra() {
     docker pull -q "$IMAGEN_REMOTA"
     docker tag "$IMAGEN_REMOTA" renaser-conversation:local
   fi
-  echo "-- archivos (compose.yaml, Caddyfile, crm.caddy, Caddyfile.chatbot, conversation-db-init.sql, bandeja)"
+  echo "-- archivos (compose.yaml, Caddyfile, crm.caddy, Caddyfile.chatbot, conversation-db-init.sql)"
   local id; id=$(docker create renaser-conversation:local)
   rm -rf "paquete-$SELLO"; docker cp "$id:/paquete" "paquete-$SELLO" >/dev/null; docker rm -f "$id" >/dev/null
   diff -u compose.yaml "paquete-$SELLO/compose.yaml" > "compose.yaml.diff-$SELLO" || true
   echo "   compose.yaml: $(grep -cE '^[-+][^-+]' "compose.yaml.diff-$SELLO" || true) líneas cambian (detalle en compose.yaml.diff-$SELLO)"
   cp "paquete-$SELLO"/{compose.yaml,Caddyfile,crm.caddy,Caddyfile.chatbot,conversation-db-init.sql} .
-  copiar_bandeja "paquete-$SELLO/bandeja" && rm -rf "paquete-$SELLO"
+  rm -rf "paquete-$SELLO"
 
   echo "-- .env"
   local perfiles; perfiles=$(env_get COMPOSE_PROFILES)
   case ",$perfiles," in *,chatbot,*) ;; *) env_set COMPOSE_PROFILES "${perfiles:+$perfiles,}chatbot" ;; esac
   env_set CADDYFILE Caddyfile.chatbot
-  env_set BANDEJA_DIST ./bandeja
   env_set IMAGEN_CONVERSACION renaser-conversation:local
   env_falta CONVERSATION_DB_PASSWORD && env_set CONVERSATION_DB_PASSWORD "$(openssl rand -hex 24)"
   if env_falta CONVERSATION_MODEL_API_KEY; then
@@ -159,20 +150,56 @@ PY
   if ! docker compose run --rm --no-deps -T --entrypoint caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
     echo "!! Caddyfile.chatbot no valida: vuelvo a los respaldos"; deshacer; exit 1
   fi
-  echo "-- CRM y Caddy con la configuración nueva (el CRM reinicia: ~1 minuto)"
-  docker compose up -d app caddy
+  echo "-- CRM, bot y Caddy con la configuración nueva (el CRM reinicia: ~1 minuto)"
+  # El bot vuelve a leer la credencial del CRM (CONVERSATION_CONSOLA_TOKEN): con ella su worker deja lista
+  # la Consola del equipo solo (operador «consola», permisos y vigencia; specs/011).
+  docker compose up -d conversation-api conversation-worker app caddy
+  recargar_caddy
+  if ! bandeja_protegida; then
+    echo "!! la consola queda apagada hasta que Caddy pida la clave en /api/bandeja"
+    env_set RENASER_CONVERSACION_BANDEJA_HABILITADA false
+    docker compose up -d app
+  fi
   esperar_sano app
   salud
 }
 
 credencial_crm() {
-  # Lo que el bot puede pedirle al CRM. `eventos` es explícito: se recalcula en cada `sombra`.
-  local cuenta=$1 token hash eventos
-  token=$(env_get CONVERSATION_CRM_TOKEN)
-  hash=$(printf '%s' "$token" | sha256sum | cut -d' ' -f1)
-  eventos=$(sql "select coalesce(string_agg('\"' || id || '\"', ','), '\"$cuenta\"') from crm.evento")
+  # Lo que el bot puede pedirle al CRM. Con el CRM en V37 o más (specs/011) vale para todos los eventos:
+  # `"eventos":"*"` se resuelve contra crm.evento en cada petición, y un evento recién publicado ya no
+  # pide repetir `sombra`. Con un CRM anterior la lista es explícita (con "*" ese CRM no arranca) y se
+  # recalcula en cada `sombra`.
+  local cuenta=$1 hash eventos
+  hash=$(huella "$(env_get CONVERSATION_CRM_TOKEN)")
+  if [ "$(version_crm)" -ge 37 ]; then
+    eventos='"*"'
+  else
+    eventos="[$(sql "select coalesce(string_agg('\"' || id || '\"', ','), '\"$cuenta\"') from crm.evento")]"
+  fi
   env_set RENASER_CONVERSACION_INTEGRACION_HABILITADA true
-  env_set RENASER_CONVERSACION_INTEGRACION_CREDENCIALES "[{\"token_sha256\":\"$hash\",\"ambito\":\"renaser\",\"cuentas\":[\"$cuenta\"],\"eventos\":[$eventos],\"scopes\":[\"crm:knowledge:read\",\"crm:capture\",\"crm:capture:read\",\"crm:identity\",\"crm:operations\",\"crm:operations:read\",\"crm:records:read\",\"crm:attendance:read\",\"crm:tickets:read\",\"crm:projection\"]}]"
+  env_set RENASER_CONVERSACION_INTEGRACION_CREDENCIALES "[{\"token_sha256\":\"$hash\",\"ambito\":\"renaser\",\"cuentas\":[\"$cuenta\"],\"eventos\":$eventos,\"scopes\":[\"crm:knowledge:read\",\"crm:capture\",\"crm:capture:read\",\"crm:identity\",\"crm:operations\",\"crm:operations:read\",\"crm:records:read\",\"crm:attendance:read\",\"crm:tickets:read\",\"crm:projection\"]}]"
+}
+
+# ---- Consola del equipo (specs/011) ----
+# Se activa sola: el bot deja lista la credencial del CRM y el operador «consola», y el CRM la enciende
+# con la conexión de los envíos. Lo único que se comprueba aquí es que Caddy pida la clave en /api/bandeja.
+recargar_caddy() {
+  # `up -d` no recrea Caddy si solo cambió el contenido de crm.caddy, y Caddy no relee solo sus archivos.
+  docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 \
+    || docker compose restart caddy >/dev/null
+}
+
+bandeja_protegida() {
+  # 401 = Caddy pide la clave antes de llegar al CRM. Otro código = la ruta está abierta (o Caddy no
+  # contesta tras 30 s): la consola no se enciende.
+  local h=${PUERTO_HTTPS:-443} c=${CURL_CA:+--cacert $CURL_CA} codigo=000
+  for _ in $(seq 1 15); do
+    codigo=$(curl -s $c -o /dev/null -w '%{http_code}' --resolve "$DOMINIO:$h:127.0.0.1" "https://$DOMINIO:$h/api/bandeja/estado" || true)
+    [ "$codigo" = 401 ] && return 0
+    [ "$codigo" = 000 ] || break
+    sleep 2
+  done
+  echo "!! /api/bandeja/estado sin clave respondió $codigo (se esperaba 401)"; return 1
 }
 
 deshacer() {
@@ -190,7 +217,7 @@ fase() {
     sql "update conversacion.cuenta_canal set fase='NUEVO', revision=revision+1 where id='$cuenta'"
     env_set WEBHOOK_AL_BOT "$webhook"; docker compose up -d caddy
   else
-    # Retorno: el webhook vuelve a Java primero; el bot deja de emitir.
+    # Retorno: el webhook vuelve al CRM primero (guarda y no contesta solo); el bot deja de emitir.
     env_set WEBHOOK_AL_BOT "$webhook"; docker compose up -d caddy
     sql "update conversacion.cuenta_canal set fase='SOMBRA', revision=revision+1 where id='$cuenta'"
   fi
@@ -207,9 +234,6 @@ actualizar() {
   aws ecr get-login-password --region "${REGION:-us-east-1}" | docker login --username AWS --password-stdin "${IMAGEN_REMOTA%%/*}" >/dev/null
   docker pull -q "$IMAGEN_REMOTA"
   docker tag "$IMAGEN_REMOTA" renaser-conversation:local
-  local id; id=$(docker create renaser-conversation:local)
-  rm -rf "paquete-$SELLO"; docker cp "$id:/paquete" "paquete-$SELLO" >/dev/null; docker rm -f "$id" >/dev/null
-  copiar_bandeja "paquete-$SELLO/bandeja" && rm -rf "paquete-$SELLO"
   echo "-- bot con la imagen nueva (migraciones del bot si las hay; el CRM sigue igual)"
   docker compose up -d conversation-api conversation-worker
   esperar_sano conversation-api

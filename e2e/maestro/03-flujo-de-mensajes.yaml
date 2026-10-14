@@ -10,6 +10,17 @@ tags: [eventos, flujo]
     file: comun/crear-evento.yaml
     env:
       NOMBRE: E2E flujo ${output.sufijo}
+- runFlow: comun/ir-al-evento.yaml
+# Los mensajes automáticos se ven en llano («los de siempre») y se abren con «Cambiar» (specs/011).
+- scrollUntilVisible:
+    element: "los de siempre"
+    direction: DOWN
+- scrollUntilVisible:
+    element:
+      id: "Cambiar los mensajes automáticos"
+    direction: DOWN
+- tapOn:
+    id: "Cambiar los mensajes automáticos"
 - scrollUntilVisible:
     element:
       id: "Encuesta, .*"
@@ -39,7 +50,8 @@ tags: [eventos, flujo]
     element:
       id: "Vista previa del mensaje"
     direction: DOWN
-- assertVisible: "(?s)Hola María, te recordamos que E2E flujo ${output.sufijo} comienza en 24 horas \\(el día y la hora de su campaña\\).*"
+# El evento nace con su campaña (alta en una pantalla): la vista previa ya trae su día y su horario.
+- assertVisible: "(?s)Hola María, te recordamos que E2E flujo ${output.sufijo} comienza en 24 horas \\(.* de 18:00 a 21:00\\).*"
 - assertNotVisible: "(?s).*a las \\d{1,2}:\\d\\d.*"
 - takeScreenshot: 03-vista-previa-recordatorio
 
@@ -73,6 +85,12 @@ tags: [eventos, flujo]
     file: comun/reabrir-evento.yaml
     env:
       NOMBRE: E2E flujo ${output.sufijo}
+# Al volver, los mensajes ya no son «los de siempre» y el flujo vuelve a estar tras «Cambiar».
+- scrollUntilVisible:
+    element: "cambiados para este evento"
+    direction: DOWN
+- tapOn:
+    id: "Cambiar los mensajes automáticos"
 - scrollUntilVisible:
     element:
       id: "Recordatorio, 1 h antes"

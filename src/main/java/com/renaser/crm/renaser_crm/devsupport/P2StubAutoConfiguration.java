@@ -3,17 +3,15 @@ package com.renaser.crm.renaser_crm.devsupport;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 
-import com.renaser.crm.renaser_crm.shared.ports.AgentActionSink;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 import com.renaser.crm.renaser_crm.shared.ports.TicketAssetSource;
 
 /**
- * Stand-ins de los tres puertos que P1 propuso y que <b>todavía no existen en el dominio</b>.
+ * Stand-ins de los puertos que P1 propuso y que <b>todavía no existen en el dominio</b>.
  *
  * <p>{@code PolicyGate} y {@code EventConfigSource} ya no están aquí: P2 entregó
  * {@code PolicyGateImpl} y {@code VaultEventConfigSource} reales el 15/09/2026.
@@ -66,12 +64,5 @@ public class P2StubAutoConfiguration {
     TicketAssetSource ticketAssetStub() {
         log.warn("STUB P2 activo: TicketAssetSource devuelve un PNG vacio, sin QR real");
         return new TicketAssetStub();
-    }
-
-    @Bean
-    @ConditionalOnMissingBean(AgentActionSink.class)
-    AgentActionSink logAgentActionSink() {
-        log.warn("STUB P2 activo: las acciones del agente se registran y NO se ejecutan");
-        return new LogAgentActionSink();
     }
 }

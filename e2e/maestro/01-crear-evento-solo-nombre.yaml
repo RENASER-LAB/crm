@@ -1,6 +1,7 @@
-# 1. Un evento nace solo con su nombre: las fechas y la sede van en cada campaña.
+# 1. Un evento nace con su primera campaña en una sola pantalla (specs/011): nombre, quién lo dirige, fecha,
+#    ciudad y lugar. La ficha del evento no tiene «Opciones avanzadas»: lo de siempre se ve en llano.
 url: http://localhost:4300
-name: 01 · Crear evento solo con nombre
+name: 01 · Crear evento con su primera campaña
 tags: [eventos]
 ---
 - runScript: comun/datos.js
@@ -9,12 +10,17 @@ tags: [eventos]
     file: comun/crear-evento.yaml
     env:
       NOMBRE: E2E solo nombre ${output.sufijo}
-- assertVisible: "E2E solo nombre ${output.sufijo}"
-- assertVisible: "Lo esencial"
+# La campaña nació con su fecha, su lugar y su primera landing.
+- assertVisible: ".*\\b${output.dia1} .*· 18:00–21:00"
+- assertVisible: "Arequipa · Hotel E2E ${output.sufijo}"
+- assertVisible: "Landing 1"
+- takeScreenshot: 01-alta-en-una-pantalla
+- runFlow: comun/ir-al-evento.yaml
 - assertVisible: "Las fechas, horarios y sedes se definen en cada campaña."
-# En «Lo esencial» no hay días ni sede que rellenar (el lugar por defecto vive en Opciones avanzadas, plegado).
+- scrollUntilVisible:
+    element: "Lo de siempre"
+    direction: DOWN
+- assertVisible: "8 mensajes por persona"
+- assertNotVisible: "Opciones avanzadas"
+- assertNotVisible: "Latitud"
 - assertNotVisible: "Ciudad o sede"
-- assertNotVisible: "Dirección"
-- assertNotVisible: "Fechas y horario"
-- assertNotVisible:
-    id: "Fechas que ya tiene el evento"

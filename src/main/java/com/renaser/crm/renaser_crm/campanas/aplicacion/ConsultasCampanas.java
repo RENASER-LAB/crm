@@ -25,9 +25,17 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ConsultasCampanas {
 
+    /**
+     * Desde V37 (specs/011) también cuándo, dónde y cuánto, y su {@code version} para guardar sin pisar a otra
+     * persona. {@code quienDirige} es el propio de la campaña ({@code null} = el del evento).
+     */
     public record CampanaVista(UUID id, UUID eventoId, UUID diaEventoId, String nombre, String codigo, String estado,
                                boolean rutaActiva, int rutaRespuestas, boolean inscripcionWhatsappDelEvento,
-                               String saludoWa, List<VarianteResumen> variantes, List<DiaCampanaVista> dias) {
+                               String saludoWa, List<VarianteResumen> variantes, List<DiaCampanaVista> dias,
+                               long version, String ciudad, Integer cupos, String modalidad, String acceso,
+                               java.math.BigDecimal precio, String moneda, String enlacePago, String comoLlegar,
+                               String quienDirige,
+                               @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime horaRegistro) {
     }
 
     /**
@@ -50,6 +58,12 @@ public class ConsultasCampanas {
                                   String saludoWa, UUID campanaId, boolean sinCambios, String endpointRegistro,
                                   List<VersionVista> versiones, RevisionVista revision, List<String> opciones,
                                   List<MapeoJson.Opcion> mapeo, List<DiaVista> diasEvento) {
+
+        /** Su enlace propio, el que va en el anuncio y mide de dónde vino cada inscripción (specs/011, FR-023). */
+        @com.fasterxml.jackson.annotation.JsonProperty("enlace")
+        public String enlace() {
+            return "/l/" + codigo + "/";
+        }
 
         public VarianteDetalle conSinCambios(boolean sinCambios) {
             return new VarianteDetalle(id, nombre, codigo, estado, etiqueta, versionVigente, versionAprobada,
@@ -136,7 +150,9 @@ public class ConsultasCampanas {
                         s.revision().getMotor(), s.revision().getError(),
                         s.hallazgos().stream().map(h -> hallazgo(h, s.evento())).toList()),
                 s.opciones(), s.mapeo(),
+                // Solo las fechas de su campaña (FR-012): una landing no ofrece otros días del evento.
                 s.evento().dias().stream()
+                        .filter(d -> Aprobacion.deLaCampana(s.evento(), d.id()))
                         .map(d -> new DiaVista(d.id(), d.fecha(), d.inicio() == null ? null : d.inicio().toString()))
                         .toList());
     }
@@ -152,7 +168,9 @@ public class ConsultasCampanas {
                 .toList();
         return new CampanaVista(c.getId(), c.getEventoId(), c.getDiaEventoId(), c.getNombre(), c.getCodigo(),
                 c.getEstado().name(), c.isRutaActiva(), rutaRespuestas(c.getId()), inscripcionWa, c.getSaludoWa(),
-                suyas, dias(c.getId()));
+                suyas, dias(c.getId()), c.getVersion(), c.getCiudad(), c.getCupos(), c.getModalidad().name(),
+                c.getAcceso().name(), c.getPrecio(), c.getMoneda(), c.getEnlacePago(), c.getComoLlegar(),
+                c.getQuienDirige(), c.getHoraRegistro());
     }
 
     private List<DiaCampanaVista> dias(UUID campanaId) {
@@ -164,7 +182,10 @@ public class ConsultasCampanas {
                 .toList();
     }
 
-    /** Las respuestas del bot de su ruta (V17: {@code bot_respuesta.campana_id}). Las gestiona el módulo del bot. */
+    /**
+     * Las respuestas del bot de su ruta (V17: {@code bot_respuesta.campana_id}). Ya nadie las escribe:
+     * eran del bot de Spring, que se quitó; se cuentan las que quedaron.
+     */
     private int rutaRespuestas(UUID campanaId) {
         return jdbc.sql("select count(*) from crm.bot_respuesta where campana_id = :c")
                 .param("c", campanaId).query(Integer.class).single();

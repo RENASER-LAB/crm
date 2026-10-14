@@ -1,0 +1,364 @@
+package com.renaser.crm.renaser_crm.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
+import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.sun.net.httpserver.HttpServer;
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * T011: el proxy {@code /api/bandeja/**} contra un bot falso en loopback. Lo que se comprueba: que el CRM pone
+ * cuenta, operador y responsable (el navegador no los elige), la traducción de errores (credencial → 502, caída →
+ * 503, nunca 401), la lista cerrada de rutas, el contacto del CRM en cada conversación y que no guarda nada.
+ */
+class BandejaControllerIT extends PruebaDeIntegracion {
+    static final UUID CUENTA = UUID.fromString("0199aabc-0000-7000-8000-0000000000d1");
+    static final UUID CONSOLA = UUID.fromString("0199aabc-0000-7000-8000-0000000000d2");
+    static final UUID OTRO = UUID.fromString("0199aabc-0000-7000-8000-0000000000d3");
+    static final UUID CONV = UUID.fromString("0199aabc-0000-7000-8000-0000000000d4");
+    static final String TOKEN = "credencial-ficticia-de-la-consola-it";
+
+    record Recibida(String metodo, String ruta, Map<String, String> query, String autorizacion, String clave, String cuerpo) { }
+
+    record Fija(int status, String cuerpo, long demoraMs) { }
+
+    static final List<Recibida> RECIBIDAS = new CopyOnWriteArrayList<>();
+    static final Map<String, Fija> RESPUESTAS = new ConcurrentHashMap<>();
+    static final HttpServer BOT = iniciar();
+
+    @Autowired ObjectMapper json;
+
+    static HttpServer iniciar() {
+        try {
+            HttpServer s = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+            s.createContext("/", e -> {
+                var query = new LinkedHashMap<String, String>();
+                String crudo = e.getRequestURI().getRawQuery();
+                if (crudo != null) {
+                    for (String par : crudo.split("&")) {
+                        String[] kv = par.split("=", 2);
+                        query.put(kv[0], kv.length > 1 ? URLDecoder.decode(kv[1], StandardCharsets.UTF_8) : "");
+                    }
+                }
+                String ruta = e.getRequestURI().getPath();
+                if (ruta.equals("/v1/consola") && !RESPUESTAS.containsKey("GET /v1/consola")) {
+                    // El CRM pregunta una vez en nombre de quién actúa su credencial (sin variables de la bandeja).
+                    boolean propia = ("Bearer " + TOKEN).equals(e.getRequestHeaders().getFirst("Authorization"));
+                    byte[] b = (propia ? "{\"operador_id\":\"%s\",\"account_id\":\"%s\",\"nombre\":\"Consola del equipo\"}"
+                            .formatted(CONSOLA, CUENTA) : "{\"code\":\"credencial_invalida\"}").getBytes(StandardCharsets.UTF_8);
+                    e.getResponseHeaders().add("Content-Type", "application/json");
+                    e.sendResponseHeaders(propia ? 200 : 401, b.length);
+                    e.getResponseBody().write(b);
+                    e.close();
+                    return;
+                }
+                RECIBIDAS.add(new Recibida(e.getRequestMethod(), ruta, query, e.getRequestHeaders().getFirst("Authorization"),
+                        e.getRequestHeaders().getFirst("Idempotency-Key"),
+                        new String(e.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
+                Fija f = RESPUESTAS.getOrDefault(e.getRequestMethod() + " " + ruta, new Fija(200, "{\"items\":[],\"next_cursor\":null}", 0));
+                try {
+                    Thread.sleep(f.demoraMs());
+                } catch (InterruptedException ignorado) {
+                    Thread.currentThread().interrupt();
+                }
+                byte[] b = f.cuerpo().getBytes(StandardCharsets.UTF_8);
+                e.getResponseHeaders().add("Content-Type", "application/json");
+                e.sendResponseHeaders(f.status(), b.length);
+                e.getResponseBody().write(b);
+                e.close();
+            });
+            // Un hilo por petición: el caso de timeout deja su respuesta durmiendo 1,5 s después de que el CRM ya
+            // contestó 503; con el despachador de un solo hilo (el de por defecto) la siguiente prueba quedaba en
+            // cola detrás de ese sueño, el CRM agotaba sus 700 ms y daba 503, y la petición atrasada caía en
+            // RECIBIDAS de otra prueba. El resultado dependía del orden de los métodos.
+            s.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+            s.start();
+            return s;
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @DynamicPropertySource
+    static void bandeja(DynamicPropertyRegistry r) {
+        // Sin variables de la bandeja: se enciende sola con la conexión de los envíos y le pregunta al bot
+        // (/v1/consola) la cuenta y el operador «consola».
+        r.add("renaser.conversacion.bandeja.timeout-ms", () -> "700");
+        r.add("renaser.conversacion.envios.base-url", () -> "http://127.0.0.1:" + BOT.getAddress().getPort());
+        r.add("renaser.conversacion.envios.token", () -> TOKEN);
+    }
+
+    @BeforeEach
+    void limpiar() {
+        RECIBIDAS.clear();
+        RESPUESTAS.clear();
+    }
+
+    static void responde(String metodoYRuta, int status, String cuerpo) {
+        RESPUESTAS.put(metodoYRuta, new Fija(status, cuerpo, 0));
+    }
+
+    static String resumen(String telefono, String estado, UUID operador) {
+        return resumen(UUID.randomUUID(), telefono, estado, operador);
+    }
+
+    static String resumen(UUID id, String telefono, String estado, UUID operador) {
+        return """
+                {"conversation_id":"%s","account_id":"%s","state":"%s","revision":3,"pending":%s,
+                 "window_until":"2026-10-15T15:00:00Z","interlocutor":"%s","operador_id":%s,"last_activity":null}"""
+                .formatted(id, CUENTA, estado, estado.equals("PENDIENTE_HUMANO"), telefono,
+                        operador == null ? "null" : "\"" + operador + "\"");
+    }
+
+    Recibida ultima() {
+        assertThat(RECIBIDAS).isNotEmpty();
+        return RECIBIDAS.getLast();
+    }
+
+    JsonNode cuerpo(ResultActions r) throws Exception {
+        return json.readTree(r.andReturn().getResponse().getContentAsString());
+    }
+
+    void asistente(String telefono, String nombre) {
+        Evento e = crearEvento("bandeja-" + UUID.randomUUID().toString().substring(0, 8), 15, 8);
+        Timestamp ahora = Timestamp.from(Instant.now());
+        jdbc.sql("""
+                insert into crm.asistente (id, evento_id, nombre, telefono_normalizado, estado, creado_en, actualizado_en)
+                values (?, ?, ?, ?, 'REGISTRADO', ?, ?)""")
+                .params(UUID.randomUUID(), e.getId(), nombre, telefono, ahora, ahora).update();
+    }
+
+    // ------------------------------------------------------------------ inyección
+
+    @Test
+    void elCrmPoneCuentaOperadorYCredencial() throws Exception {
+        responde("POST /v1/conversaciones/" + CONV + "/atencion", 200,
+                "{\"conversation_id\":\"" + CONV + "\",\"state\":\"TOMADA\",\"revision\":4,\"operador_id\":\"" + CONSOLA + "\"}");
+        mvc.perform(post("/api/bandeja/conversaciones/" + CONV + "/atencion").header("Idempotency-Key", "clave-toma")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expected_revision\":3,\"action\":\"TOMAR\",\"operador_id\":\"" + OTRO + "\",\"extra\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("TOMADA"))
+                .andExpect(header().string("Cache-Control", "no-store"));
+        Recibida r = ultima();
+        assertThat(r.autorizacion()).isEqualTo("Bearer " + TOKEN);
+        assertThat(r.clave()).isEqualTo("clave-toma");
+        assertThat(json.readTree(r.cuerpo())).isEqualTo(json.readTree(
+                "{\"expected_revision\":3,\"action\":\"TOMAR\",\"operador_id\":\"" + CONSOLA + "\"}"));
+
+        responde("POST /v1/conversaciones/" + CONV + "/mensajes", 202, "{\"envio_id\":\"" + UUID.randomUUID() + "\",\"execution\":\"PENDIENTE\",\"revision\":1}");
+        mvc.perform(post("/api/bandeja/conversaciones/" + CONV + "/mensajes").header("Idempotency-Key", "clave-envio")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"account_id\":\"" + OTRO + "\",\"origin\":\"CAMPANA\",\"content\":{\"type\":\"text\",\"body\":\"Hola\"}}"))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.execution").value("PENDIENTE"));
+        JsonNode enviado = json.readTree(ultima().cuerpo());
+        assertThat(enviado.path("account_id").asString()).isEqualTo(CUENTA.toString());
+        assertThat(enviado.path("origin").asString()).isEqualTo("MANUAL");
+        assertThat(enviado.path("content").path("body").asString()).isEqualTo("Hola");
+        assertThat(ultima().clave()).isEqualTo("clave-envio");
+
+        mvc.perform(get("/api/bandeja/conversaciones").param("search", "+51 999-000 101").param("postulantes", "solo")
+                        .param("cursor", "abc").param("pending", "true"))
+                .andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("account_id", CUENTA.toString()).containsEntry("search", "51999000101")
+                .containsEntry("postulantes", "solo").containsEntry("cursor", "abc").containsEntry("pending", "true")
+                .containsEntry("limit", "30");
+
+        mvc.perform(get("/api/bandeja/plantillas")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("account_id", CUENTA.toString());
+        mvc.perform(get("/api/bandeja/metricas").param("desde", "2026-10-01T00:00:00Z").param("hasta", "2026-10-14T00:00:00Z"))
+                .andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("account_id", CUENTA.toString()).containsEntry("desde", "2026-10-01T00:00:00Z");
+    }
+
+    @Test
+    void elResponsableDeUnSeguimientoSoloEsNadieOLaConsola() throws Exception {
+        String tarea = "{\"id\":\"" + UUID.randomUUID() + "\",\"responsable\":\"" + CONSOLA + "\",\"estado\":\"ASIGNADA\",\"revision\":1}";
+        responde("POST /v1/seguimientos", 202, tarea);
+        String nuevo = "{\"source_operation_id\":\"" + UUID.randomUUID() + "\",\"conversation_id\":\"" + CONV
+                + "\",\"vencimiento\":\"2026-10-20T15:00:00Z\",\"evidencia\":\"Llamar\",\"responsable\":\"CONSOLA\"}";
+        mvc.perform(post("/api/bandeja/seguimientos").header("Idempotency-Key", "s1").contentType(MediaType.APPLICATION_JSON)
+                        .content(nuevo))
+                .andExpect(status().isAccepted()).andExpect(jsonPath("$.responsable_tipo").value("CONSOLA"));
+        assertThat(json.readTree(ultima().cuerpo()).path("responsable").asString()).isEqualTo(CONSOLA.toString());
+
+        int antes = RECIBIDAS.size();
+        mvc.perform(post("/api/bandeja/seguimientos").header("Idempotency-Key", "s2").contentType(MediaType.APPLICATION_JSON)
+                        .content(nuevo.replace("\"CONSOLA\"", "\"" + OTRO + "\"")))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("responsable_no_permitido"));
+        assertThat(RECIBIDAS).hasSize(antes);
+
+        UUID id = UUID.randomUUID();
+        responde("PATCH /v1/seguimientos/" + id, 200, tarea);
+        mvc.perform(patch("/api/bandeja/seguimientos/" + id).header("Idempotency-Key", "s3").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expected_revision\":1,\"estado\":\"ASIGNADA\",\"vencimiento\":\"2026-10-20T15:00:00Z\"}"))
+                .andExpect(status().isOk());
+        assertThat(json.readTree(ultima().cuerpo()).path("responsable").asString()).isEqualTo(CONSOLA.toString());
+        mvc.perform(patch("/api/bandeja/seguimientos/" + id).header("Idempotency-Key", "s4").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expected_revision\":2,\"estado\":\"PENDIENTE\",\"responsable\":\"CONSOLA\",\"vencimiento\":\"2026-10-20T15:00:00Z\"}"))
+                .andExpect(status().isUnprocessableContent());
+        // Al cerrar se repite el responsable que tenía, aunque sea otra persona: el bot exige que no cambie.
+        mvc.perform(patch("/api/bandeja/seguimientos/" + id).header("Idempotency-Key", "s5").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expected_revision\":2,\"estado\":\"CANCELADA\",\"responsable\":\"" + OTRO + "\",\"vencimiento\":\"2026-10-20T15:00:00Z\"}"))
+                .andExpect(status().isOk());
+        assertThat(json.readTree(ultima().cuerpo()).path("responsable").asString()).isEqualTo(OTRO.toString());
+    }
+
+    // ------------------------------------------------------------------ errores
+
+    @Test
+    void credencialRechazadaEs502YCaidaEs503NuncaUn401() throws Exception {
+        String ruta = "/api/bandeja/conversaciones";
+        responde("GET /v1/conversaciones", 401, "{\"code\":\"credencial_invalida\",\"message\":\"x\"}");
+        mvc.perform(get(ruta)).andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("bandeja_credencial"));
+        responde("GET /v1/conversaciones", 403, "{\"code\":\"fuera_de_ambito\",\"message\":\"x\"}");
+        mvc.perform(get(ruta)).andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("bandeja_credencial"));
+        responde("GET /v1/conversaciones", 503, "{\"code\":\"persistencia_no_disponible\"}");
+        mvc.perform(get(ruta)).andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("bandeja_no_disponible"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Sin conexión con el bot")));
+        RESPUESTAS.put("GET /v1/conversaciones", new Fija(200, "{\"items\":[],\"next_cursor\":null}", 1_500));
+        mvc.perform(get(ruta)).andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.code").value("bandeja_no_disponible"));
+    }
+
+    @Test
+    void losErroresDeDominioPasanConSuCodigo() throws Exception {
+        String bot = "POST /v1/conversaciones/" + CONV + "/mensajes";
+        String crm = "/api/bandeja/conversaciones/" + CONV + "/mensajes";
+        String[][] casos = {
+                {"409", "revision_obsoleta", "409"}, {"409", "ventana_cerrada", "409"}, {"422", "vigencia_invalida", "422"},
+                {"429", "tope", "429"}, {"404", "conversacion_no_disponible", "404"},
+                {"403", "operador_no_responsable", "409"}, {"403", "sin_autorizacion", "422"},
+        };
+        for (String[] c : casos) {
+            responde(bot, Integer.parseInt(c[0]), "{\"code\":\"" + c[1] + "\",\"message\":\"Mensaje del bot\",\"retryable\":false}");
+            mvc.perform(post(crm).header("Idempotency-Key", "k-" + c[1]).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                    .andExpect(status().is(Integer.parseInt(c[2])))
+                    .andExpect(jsonPath("$.code").value(c[1])).andExpect(jsonPath("$.message").value("Mensaje del bot"));
+        }
+    }
+
+    @Test
+    void cualquierOtraRutaEs404SinLlamarAlBot() throws Exception {
+        mvc.perform(get("/api/bandeja/sesion")).andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("ruta_no_disponible"));
+        mvc.perform(get("/api/bandeja/cuentas")).andExpect(status().isNotFound());
+        mvc.perform(post("/api/bandeja/publicaciones").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
+        mvc.perform(post("/api/bandeja/envios").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/bandeja/conversaciones/" + CONV + "/atencion")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/bandeja")).andExpect(status().isNotFound());
+        assertThat(RECIBIDAS).isEmpty();
+    }
+
+    // ------------------------------------------------------------------ enriquecimiento
+
+    @Test
+    void cadaConversacionLlevaSuContactoYQuienLaAtiende() throws Exception {
+        asistente("+51999000101", "Rosa Prueba");
+        responde("GET /v1/conversaciones", 200, "{\"items\":[" + resumen("51999000101", "TOMADA", CONSOLA) + ","
+                + resumen("51999000102", "TOMADA", OTRO) + "," + resumen("51999000103", "PENDIENTE_HUMANO", null)
+                + "],\"next_cursor\":\"siguiente\"}");
+        JsonNode r = cuerpo(mvc.perform(get("/api/bandeja/conversaciones")).andExpect(status().isOk()));
+        assertThat(r.path("next_cursor").asString()).isEqualTo("siguiente");
+        JsonNode rosa = r.path("items").get(0);
+        assertThat(rosa.path("contacto").path("id").asString()).isEqualTo(IndiceContactos.idDe("+51999000101").toString());
+        assertThat(rosa.path("contacto").path("nombre").asString()).isEqualTo("Rosa Prueba");
+        assertThat(rosa.path("responsable").asString()).isEqualTo("CONSOLA");
+        assertThat(rosa.path("interlocutor").asString()).isEqualTo("51999000101");
+        assertThat(r.path("items").get(1).path("responsable").asString()).isEqualTo("OTRA_PERSONA");
+        assertThat(r.path("items").get(1).path("contacto").isNull()).isTrue();
+        assertThat(r.path("items").get(2).path("responsable").isNull()).isTrue();
+        // El CRM no guarda copia de nada del bot (principio V).
+        assertThat(jdbc.sql("select count(*) from crm.conversacion").query(Long.class).single()).isZero();
+        assertThat(jdbc.sql("select count(*) from crm.mensaje").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    void pendientesCuentaHasta100YMuestraPocas() throws Exception {
+        StringBuilder items = new StringBuilder();
+        for (int i = 0; i < 100; i++) {
+            items.append(i == 0 ? "" : ",").append(resumen("519990002%02d".formatted(i), "PENDIENTE_HUMANO", null));
+        }
+        responde("GET /v1/conversaciones", 200, "{\"items\":[" + items + "],\"next_cursor\":\"mas\"}");
+        mvc.perform(get("/api/bandeja/pendientes").param("muestra", "3"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.total").value(100)).andExpect(jsonPath("$.hayMas").value(true))
+                .andExpect(jsonPath("$.items.length()").value(3));
+        assertThat(ultima().query()).containsEntry("pending", "true").containsEntry("limit", "100")
+                .containsEntry("account_id", CUENTA.toString());
+        responde("GET /v1/conversaciones", 200, "{\"items\":[" + resumen("51999000301", "PENDIENTE_HUMANO", null) + "],\"next_cursor\":null}");
+        mvc.perform(get("/api/bandeja/pendientes"))
+                .andExpect(jsonPath("$.total").value(1)).andExpect(jsonPath("$.hayMas").value(false))
+                .andExpect(jsonPath("$.items.length()").value(1));
+    }
+
+    @Test
+    void elEstadoSeRecuerdaTreintaSegundos() throws Exception {
+        responde("GET /v1/cuentas", 200, "{\"items\":[{\"account_id\":\"" + CUENTA + "\",\"ambito\":\"renaser\",\"proveedor\":\"meta\","
+                + "\"cuenta_externa\":\"111\",\"phase\":\"NUEVO\",\"paused\":true,\"revision\":2}],\"next_cursor\":null}");
+        mvc.perform(get("/api/bandeja/estado")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.disponible").value(true)).andExpect(jsonPath("$.botPausado").value(true))
+                .andExpect(jsonPath("$.fase").value("NUEVO"));
+        long llamadas = RECIBIDAS.stream().filter(r -> r.ruta().equals("/v1/cuentas")).count();
+        mvc.perform(get("/api/bandeja/estado")).andExpect(status().isOk());
+        assertThat(RECIBIDAS.stream().filter(r -> r.ruta().equals("/v1/cuentas")).count()).isEqualTo(llamadas);
+    }
+
+    @Test
+    void losSeguimientosDeUnContactoSeBuscanPorSuTelefono() throws Exception {
+        asistente("+51999000401", "Luis Prueba");
+        // La búsqueda del bot es por «contiene»: el CRM se queda con el número exacto.
+        String conv = "{\"items\":[" + resumen("519990004011", "AUTOMATICA", null) + ","
+                + resumen(CONV, "51999000401", "AUTOMATICA", null) + "],\"next_cursor\":null}";
+        responde("GET /v1/conversaciones", 200, conv);
+        responde("GET /v1/seguimientos", 200, "{\"items\":[{\"id\":\"" + UUID.randomUUID() + "\",\"conversation_id\":\"" + CONV
+                + "\",\"responsable\":\"" + OTRO + "\",\"estado\":\"ASIGNADA\",\"revision\":2}],\"next_cursor\":null}");
+        UUID contacto = IndiceContactos.idDe("+51999000401");
+        mvc.perform(get("/api/bandeja/seguimientos").param("contacto", contacto.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.conversation_id").value(CONV.toString()))
+                .andExpect(jsonPath("$.items[0].responsable_tipo").value("OTRA_PERSONA"));
+        Recibida r = ultima();
+        assertThat(r.ruta()).isEqualTo("/v1/seguimientos");
+        assertThat(r.query()).containsEntry("conversation_id", CONV.toString()).containsEntry("abiertos", "true")
+                .containsEntry("account_id", CUENTA.toString());
+        Map<String, String> busqueda = new HashMap<>(RECIBIDAS.stream().filter(x -> x.ruta().equals("/v1/conversaciones"))
+                .findFirst().orElseThrow().query());
+        assertThat(busqueda).containsEntry("search", "51999000401");
+
+        // Un contacto que el CRM no conoce: sin conversación y sin llamar al bot.
+        RECIBIDAS.clear();
+        JsonNode vacia = cuerpo(mvc.perform(get("/api/bandeja/seguimientos").param("contacto", UUID.randomUUID().toString()))
+                .andExpect(status().isOk()));
+        assertThat(vacia.path("items")).isEmpty();
+        assertThat(vacia.path("conversation_id").isNull()).isTrue();
+        assertThat(RECIBIDAS).isEmpty();
+    }
+}

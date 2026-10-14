@@ -70,7 +70,7 @@
         <ul>
           @for (c of canales(); track c.canal) {
             <li class="canal" [class.proximo]="c.estado === 'PROXIMAMENTE'" [attr.data-estado]="c.estado ?? 'DESCONOCIDO'"
-                [attr.title]="colapsado() ? c.etiqueta + ': ' + c.texto : null">
+                [attr.data-bot]="c.bot" [attr.title]="colapsado() ? c.etiqueta + ': ' + c.texto : null">
               <app-icono [nombre]="c.icono" [style.color]="c.colorSobreOscuro" />
               <span class="texto">{{ c.etiqueta }}</span>
               <span class="estado">
@@ -141,7 +141,7 @@
         </label>
 
         @if (sesion.activa()) {
-          <button type="button" class="boton-icono campana" [cdkMenuTriggerFor]="menuAvisos" (cdkMenuOpened)="cargarAvisos()"
+          <button type="button" class="boton-icono campana" [cdkMenuTriggerFor]="menuAvisos" (cdkMenuOpened)="abrirCampana()"
                   [attr.aria-label]="atencion.total() > 0 ? 'Avisos: ' + atencion.total() + ' necesitan a una persona' : 'Avisos'">
             <app-icono nombre="campana" />
             <app-contador [valor]="atencion.total()" tipo="urgente" />
@@ -159,28 +159,30 @@
       <ng-template #menuAvisos>
         <div class="desplegable avisos" cdkMenu aria-label="Necesitan a una persona">
           <p class="desplegable-titulo" aria-hidden="true">Necesitan a una persona</p>
-          @switch (avisos().estado) {
-            @case ('cargando') {
-              <p class="desplegable-nota">Cargando…</p>
+          @if (franjaCampana(); as franja) {
+            <p class="desplegable-nota franja-campana">{{ franja }}</p>
+          }
+          @if (!atencion.listo() && atencion.sinConexion()) {
+            <p class="desplegable-nota">No pudimos preguntar al bot. Vuelve a abrir la campana en un momento.</p>
+          } @else if (!atencion.listo()) {
+            <p class="desplegable-nota">Preguntando al bot…</p>
+          } @else {
+            @for (a of avisos(); track a.id) {
+              <a cdkMenuItem class="aviso" routerLink="/conversaciones" [queryParams]="{ pestana: 'bandeja', id: a.id, tel: a.telefono }">
+                <app-avatar [nombre]="a.nombre" tamano="sm" />
+                <span class="aviso-texto">
+                  <span class="aviso-nombre" [title]="a.nombre">{{ a.nombre }}</span>
+                  <span class="aviso-detalle" [class.demorada]="a.demorada">{{ a.detalle }}</span>
+                </span>
+              </a>
+            } @empty {
+              <p class="desplegable-nota">Nadie espera a una persona ahora mismo.</p>
             }
-            @case ('error') {
-              <p class="desplegable-nota">No se pudo cargar la lista. Vuelve a abrir la campana.</p>
-            }
-            @default {
-              @for (a of avisos().items; track a.id) {
-                <a cdkMenuItem class="aviso" routerLink="/conversaciones" [queryParams]="{ id: a.id }">
-                  <app-avatar [nombre]="a.nombre || a.telefono" tamano="sm" />
-                  <span class="aviso-texto">
-                    <span class="aviso-nombre">{{ a.nombre || a.telefono }}</span>
-                    <span class="aviso-detalle">{{ motivo(a) }} · {{ hace(a) }}</span>
-                  </span>
-                </a>
-              } @empty {
-                <p class="desplegable-nota">Nadie espera a una persona ahora mismo.</p>
-              }
+            @if (textoMasAvisos(); as mas) {
+              <p class="desplegable-nota">{{ mas }}</p>
             }
           }
-          <a cdkMenuItem class="ver-todo" routerLink="/conversaciones" [queryParams]="{ vista: 'pendientes' }">Ver todas en Conversaciones</a>
+          <a cdkMenuItem class="ver-todo" routerLink="/conversaciones">Ver todas en Conversaciones</a>
         </div>
       </ng-template>
 

@@ -58,6 +58,8 @@ public abstract class PruebaDeIntegracion {
             "idea_contenido", "redes_copia", "redes_copia_detalle",
             // TikTok (specs/007, V33): la foto de un vídeo apunta a su vídeo.
             "redes_tiktok_foto_video", "redes_tiktok_video", "redes_tiktok_foto_cuenta", "redes_tiktok_conexion",
+            // Consola única (V37): el borrador con IA apunta a campana y a su variante.
+            "borrador_ia", "alta_idempotencia",
             // Campañas (V17): antes que asistente, dia_evento y evento; bot_respuesta apunta a campana.
             "campana_atribucion", "campana_etapa", "campana_hallazgo", "campana_revision", "campana_version",
             "bot_respuesta", "campana_variante", "campana_dia", "campana",

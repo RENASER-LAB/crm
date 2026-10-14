@@ -3,20 +3,19 @@ package com.renaser.crm.renaser_crm.shared.ports;
 import java.util.Optional;
 
 /**
- * Cliente del Agent Service (LangGraph, P4).
+ * Cliente del Agent Service (LangGraph, P4) para lo que el CRM le pide hoy: el resumen de una
+ * conversación para el equipo en la consola y los recordatorios o encuestas de la agenda como texto
+ * libre.
  *
- * <p>Implementa <b>P1</b> ({@code agentclient/}: {@code FakeAgentClient} en {@code dev}).
- * Consume <b>P1</b> {@code whatsapp/}. Timeout 5 s.
+ * <p>Implementa {@code agentclient/} ({@code FakeAgentClient} en {@code dev}). Ya no clasifica
+ * mensajes de WhatsApp ({@code /agent/invoke}): eso era del bot de Spring, que se quitó; las
+ * conversaciones las atiende el bot de {@code conversation-service}.
  *
- * <p>P2 no lo llama: solo valida y ejecuta las {@code acciones[]} que P1 le entrega como eventos
- * de dominio.
- *
- * @return {@code Optional.empty()} significa <b>usar el fallback</b> (agente caído, timeout o
- *         respuesta inválida). Nunca lanza.
+ * <p>Todos los métodos tienen una implementación por defecto vacía: un doble de prueba o un cliente
+ * que no conoce una ayuda sigue compilando, y quien llama lo trata como «la IA no está disponible».
+ * Nunca lanzan.
  */
 public interface AgentClient {
-
-    Optional<AgentResult> invoke(AgentRequest request);
 
     /**
      * Resumen, intención, siguiente paso y borrador de respuesta de una conversación, para el
@@ -30,40 +29,6 @@ public interface AgentClient {
      */
     default Optional<AsistenteEquipo.ResumenConversacion> resumirConversacion(
             AsistenteEquipo.PeticionResumen peticion) {
-        return Optional.empty();
-    }
-
-    /**
-     * Un borrador de respuesta del bot (título, disparadores, texto, botones) a partir de una
-     * descripción. <b>No guarda nada</b>: la persona lo revisa y lo guarda con el botón de siempre.
-     *
-     * @return vacío si el agente está caído, tarda demasiado o responde fuera del contrato. Nunca
-     *         lanza.
-     */
-    default Optional<AsistenteEquipo.RespuestaRedactada> redactarRespuestaBot(
-            AsistenteEquipo.PeticionRedaccion peticion) {
-        return Optional.empty();
-    }
-
-    /**
-     * Los textos de los flujos sugeridos de un evento (la estructura la arma Spring). <b>No guarda
-     * nada.</b> Vacío: quien llama usa sus plantillas.
-     *
-     * @return vacío si el agente está caído, tarda demasiado o responde fuera del contrato. Nunca
-     *         lanza.
-     */
-    default Optional<AsistenteEquipo.FlujosRedactados> redactarFlujos(AsistenteEquipo.PeticionFlujos peticion) {
-        return Optional.empty();
-    }
-
-    /**
-     * El último intento antes de pasar al equipo: una respuesta con los datos del evento que van en
-     * la petición. Mismo presupuesto de 5 s que {@link #invoke}.
-     *
-     * @return vacío si el agente está caído o responde fuera del contrato (entonces, como un
-     *         handoff). Nunca lanza.
-     */
-    default Optional<RespuestaConContexto.Resultado> responderConContexto(RespuestaConContexto.Peticion peticion) {
         return Optional.empty();
     }
 

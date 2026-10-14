@@ -19,15 +19,17 @@ Evento (attendee) → Campaña (día opcional) → Variante → Versión (v1, v2
 
 **Dueños.** P2 lleva el dominio (tablas V17, revisión, aprobación, atribución). P3 lleva la consola
 (`crm-ui/src/app/features/campanas/`) y el guion de la landing (`crm-ui/src/landing/registro.ts`).
-La ruta del bot por campaña se comparte con P1: `campanas` resuelve de dónde viene la persona y
-`agentclient` decide qué contestar.
+`campanas` resuelve de dónde viene quien escribe con el enlace `(c:…)` (`OrigenDelContacto`) y
+`conversationclient` lo atribuye; contesta el bot de `conversation-service`. La ruta del bot por
+campaña del bot de Spring (`RutaDeCampana`, `/api/admin/campanas/{id}/ruta`) se quitó con él: la
+columna `campana.ruta_activa` queda y la consola ya no la cambia (`docs/limpieza-bot-antiguo.md`).
 
 ## Paquetes
 
 | Paquete | Qué hay |
 |---|---|
 | `dominio/` | Entidades y repos: `Campana`, `Variante`, `Version`, `Revision`, `Hallazgo`, `Atribucion`, `CodigoPublico` |
-| `aplicacion/` | Casos de uso: `GestionCampanas`, `GestionVariantes`, `Aprobacion`, `AtribucionCampanas`, `OrigenDelContactoDb`, `EmbudoCampanas`, `RutaDeCampana`. `EventosDeCampanas` es lo único que lee de `attendee` (evento y días) |
+| `aplicacion/` | Casos de uso: `GestionCampanas`, `GestionVariantes`, `Aprobacion`, `AtribucionCampanas`, `OrigenDelContactoDb`, `EmbudoCampanas`. `EventosDeCampanas` es lo único que lee de `attendee` (evento y días) |
 | `revision/` | `LectorLanding` (jsoup: texto visible, formulario, opciones del selector), los detectores, `RevisorIa` y `RevisorLanding` |
 | `montaje/` | `MontadorLanding` (HTML de diseño → HTML final, con reemplazos de texto y sin reserializar) y `GuionRegistro` (lee `static/landing/registro.{js,css}`) |
 | `infraestructura/` | Almacén del HTML (S3 o disco), revisor con IA (HTTP o falso) y los puertos nulos |
@@ -39,8 +41,8 @@ La ruta del bot por campaña se comparte con P1: `campanas` resuelve de dónde v
 
 | Puerto | Lo consume | Qué hace |
 |---|---|---|
-| `AtribucionSink` | `intake` (landing: `origen.campana`) y la inscripción por chat | Vincula un registro con campaña, variante, versión y UTM. Un código desconocido no hace nada y nunca lanza: un registro no se pierde por la atribución |
-| `OrigenDelContacto` | `agentclient` (`EntradaPorCampana`, `MenuDelBot`) | De dónde viene quien escribe: `(c:código)` del mensaje → atribución → registro en un evento próximo → interesado → recorrido de 24 h. Corta en la primera que encuentra |
+| `AtribucionSink` | `intake` (landing: `origen.campana`, e inscripción por el bot de conversación) | Vincula un registro con campaña, variante, versión y UTM. Un código desconocido no hace nada y nunca lanza: un registro no se pierde por la atribución |
+| `OrigenDelContacto` | `conversationclient` (`AtribucionesConversacion`) | De dónde viene quien escribe: `(c:código)` del mensaje → atribución → registro en un evento próximo → interesado → recorrido de 24 h. Corta en la primera que encuentra |
 
 Sin el módulo, `PuertosCampanasConfig` registra `AtribucionSink.NINGUNA` y
 `OrigenDelContacto.NINGUNO`: quien consume no se entera.
@@ -105,7 +107,7 @@ no hay que registrarlo en ningún otro sitio.
 |---|---|---|---|
 | `almacen` | `RENASER_CAMPANAS_ALMACEN` | `disco` | `disco` (dev y tests, en `disco-dir`, `target/campanas`) o `s3` (EC2, con el rol de instancia; `s3-bucket`, `s3-region`) |
 | `api-base` | `RENASER_CAMPANAS_API_BASE` | `http://localhost:8080` | Origen del CRM que se escribe en el HTML final. Absoluto, porque el HTML vivirá en otro dominio. Ese dominio tiene que estar en `CORS_ORIGENES` |
-| `bot` | `RENASER_CAMPANAS_BOT` | `false` | Ruta del bot por campaña, enlaces `(c:…)` y búsqueda de origen. Apagado, el bot se comporta exactamente como en `main` |
+| `bot` | `RENASER_CAMPANAS_BOT` | `false` | Enlaces `(c:…)` y búsqueda de origen: con él, la atribución del bot de conversación reconoce el código de la campaña |
 | `revision-async` | — | `true` | La revisión corre en su propio hilo y la consola sondea. En los tests es `false` para leer el resultado sin esperar |
 
 Otros: `max-bytes` (5 MB), `revision-timeout-ms` (50 s; el agente corta a los 45 s),
@@ -319,7 +321,7 @@ corregir a mano.
   persona, y los descartes y las aprobaciones sin IA quedan en la auditoría (constitución VII).
 - No ejecuta el HTML subido en el origen de la consola: la vista previa va en un iframe aislado.
 - No escribe fuera de sus tablas. El registro de asistentes sigue siendo de `intake`.
-- No inicia conversaciones: la ruta del bot solo contesta al mensaje que acaba de llegar.
+- No inicia conversaciones ni contesta: eso es del bot de `conversation-service`.
 - **El flyer no se publica.** Se descarga como PNG y se sube a mano a Instagram. El servidor no
   compone la imagen: lo hace la consola, para que el PNG sea idéntico a la vista previa.
 - **La IA no escribe los datos.** Las fechas, horas y sedes salen de los días de la campaña, y el

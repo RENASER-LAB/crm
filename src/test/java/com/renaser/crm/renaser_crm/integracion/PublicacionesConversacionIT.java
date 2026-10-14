@@ -1,7 +1,10 @@
 package com.renaser.crm.renaser_crm.integracion;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
@@ -14,9 +17,11 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import tools.jackson.databind.JsonNode;
 
 /** T033: catálogo resuelto del CRM con fuente, revisión, vigencia, retiradas y cursor. */
@@ -29,7 +34,9 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
 
     @BeforeEach
     void prepararCatalogo() {
-        evento = eventos.save(new Evento(EVENTO, "us4-publicaciones", "Congreso ficticio", "Auditorio de prueba",
+        // Las preguntas frecuentes (V37) entran en el feed de cualquier credencial: se empieza sin ninguna.
+        jdbc.sql("delete from crm.conocimiento_faq").update();
+        evento =eventos.save(new Evento(EVENTO, "us4-publicaciones", "Congreso ficticio", "Auditorio de prueba",
                 -16.4, -71.5, 15, 10, zona.getId(), reloj.instant()));
         dia = crearDiaFuturo(evento);
         campana = campana(evento, dia, "Campaña ficticia", "us4c1");
@@ -97,9 +104,9 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         assertThat(hechos.path("evento_id").asString()).isEqualTo(EVENTO.toString());
         assertThat(hechos.path("inscripcion_whatsapp").isBoolean()).isTrue();
         assertThat(hechos.path("consentimiento").path("texto").asString())
-                .isEqualTo(com.renaser.crm.renaser_crm.intake.InscripcionPorWhatsApp.CONSENTIMIENTO_TEXTO);
+                .isEqualTo(com.renaser.crm.renaser_crm.intake.ConsentimientoWhatsApp.TEXTO);
         assertThat(hechos.path("consentimiento").path("version").asString())
-                .isEqualTo(com.renaser.crm.renaser_crm.intake.InscripcionPorWhatsApp.CONSENTIMIENTO_VERSION);
+                .isEqualTo(com.renaser.crm.renaser_crm.intake.ConsentimientoWhatsApp.VERSION);
         assertThat(hechos.path("dias").get(0).path("fecha").asString()).isEqualTo(dia.getFecha().toString());
         assertThat(Instant.parse(hechos.path("dias").get(0).path("inicio_utc").asString())).isEqualTo(dia.inicioEn(zona));
         assertThat(c.path("external_entity").asString()).isEqualTo("campana:" + campana);
@@ -150,6 +157,163 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         JsonNode vuelta = feed(cursor, 50);
         assertThat(vuelta.path("items")).anyMatch(i -> i.path("external_entity").asString().equals("evento:" + EVENTO)
                 && i.path("revision").asLong() == 4 && !i.path("retired").asBoolean());
+    }
+
+    // ------------------------------------------------------------------ lo que el bot sabe en general (spec 011, T026)
+
+    static final String FAQ = "/api/admin/conocimiento/faq";
+
+    UUID crearFaq(String cuerpo) throws Exception {
+        String clave = Uuid7.nuevo().toString();
+        mvc.perform(post(FAQ).header("Idempotency-Key", clave).contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isCreated());
+        return UUID.fromString(clave);
+    }
+
+    /** Lo que ve la consola de una pregunta: su revisión y si el bot ya la conoce. */
+    JsonNode faqEnConsola(UUID id) throws Exception {
+        JsonNode lista = json.readTree(mvc.perform(get(FAQ)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        for (JsonNode f : lista) if (f.path("id").asString().equals(id.toString())) return f;
+        throw new AssertionError("La pregunta " + id + " no está en la lista");
+    }
+
+    static JsonNode deLaEntidad(Iterable<JsonNode> items, String entidad) {
+        for (JsonNode i : items) if (i.path("external_entity").asString().equals(entidad)) return i;
+        return null;
+    }
+
+    @AfterEach
+    void sinPreguntas() {
+        jdbc.sql("delete from crm.conocimiento_faq").update();
+    }
+
+    @Test
+    void publicaLasPreguntasFrecuentesSinCaducidadYMarcaCuandoElBotLasConoce() throws Exception {
+        UUID id = crearFaq("""
+                {"pregunta":"¿Dónde quedan?","palabras":["dónde quedan","dirección"],
+                 "respuesta":"Estamos en Av. Ejército 101, Arequipa."}
+                """);
+        // Todavía nadie consultó el feed: el bot no la conoce.
+        assertThat(faqEnConsola(id).path("elBotLaConoce").asBoolean()).isFalse();
+
+        JsonNode pagina = feed(null, 50);
+        assertThat(pagina.path("items")).hasSize(3);
+        JsonNode f = deLaEntidad(pagina.path("items"), "faq:" + id);
+        assertThat(f).isNotNull();
+        assertThat(f.propertyNames()).containsOnly("source", "external_entity", "revision", "published_at", "valid_until",
+                "retired", "content", "approved_by");
+        assertThat(f.path("source").asString()).isEqualTo("crm");
+        assertThat(f.path("revision").asLong()).isEqualTo(1);
+        assertThat(f.path("retired").asBoolean()).isFalse();
+        // Una FAQ no caduca: el contrato del bot la acepta sin valid_until (Publicacion.vigencia_dinamica).
+        assertThat(f.path("valid_until").isNull()).isTrue();
+        assertThat(f.path("approved_by").asString()).isEqualTo("consola");
+        JsonNode contenido = f.path("content");
+        assertThat(contenido.path("type").asString()).isEqualTo("FAQ");
+        assertThat(contenido.path("palabras").valueStream().map(JsonNode::asString).toList())
+                .containsExactly("dónde quedan", "dirección");
+        assertThat(contenido.path("respuesta").asString()).isEqualTo("Estamos en Av. Ejército 101, Arequipa.");
+        assertThat(contenido.path("facts").path("faq_id").asString()).isEqualTo(id.toString());
+        assertThat(contenido.path("facts").path("faq_revision").asLong()).isEqualTo(1);
+
+        // El bot ya la recibió: la consola lo dice.
+        assertThat(faqEnConsola(id).path("elBotLaConoce").asBoolean()).isTrue();
+        // Otra consulta sin cambios no crea revisiones.
+        assertThat(feed(pagina.path("next_cursor").asString(), 50).path("items")).isEmpty();
+        // Es general: no queda atada a ningún evento, así que la recibe cualquier credencial del ámbito.
+        assertThat(jdbc.sql("select evento_id from crm.conversacion_publicacion where entidad_externa = ?")
+                .param("faq:" + id).query(UUID.class).single()).isEqualTo(new UUID(0L, 0L));
+    }
+
+    @Test
+    void cambiarYRetirarUnaPreguntaSaleComoRevisionNuevaYTombstone() throws Exception {
+        UUID id = crearFaq("""
+                {"pregunta":"¿Hay estacionamiento?","palabras":["estacionamiento","parqueo"],"respuesta":"Sí, al frente del local."}
+                """);
+        String cursor = recorrer(null, 50).cursor();
+
+        mvc.perform(put(FAQ + "/" + id).contentType(MediaType.APPLICATION_JSON).content("""
+                {"pregunta":"¿Hay estacionamiento?","palabras":["estacionamiento","parqueo","cochera"],
+                 "respuesta":"Sí, gratis, al frente del local.","expectedRevision":1}
+                """)).andExpect(status().isOk());
+        assertThat(faqEnConsola(id).path("elBotLaConoce").asBoolean()).isFalse();
+        JsonNode cambio = feed(cursor, 50);
+        assertThat(cambio.path("items")).hasSize(1);
+        JsonNode item = cambio.path("items").get(0);
+        assertThat(item.path("external_entity").asString()).isEqualTo("faq:" + id);
+        assertThat(item.path("revision").asLong()).isEqualTo(2);
+        assertThat(item.path("content").path("respuesta").asString()).isEqualTo("Sí, gratis, al frente del local.");
+        assertThat(item.path("content").path("palabras")).hasSize(3);
+        assertThat(faqEnConsola(id).path("elBotLaConoce").asBoolean()).isTrue();
+        cursor = cambio.path("next_cursor").asString();
+
+        mvc.perform(delete(FAQ + "/" + id)).andExpect(status().isNoContent());
+        // Retirada pero el bot todavía no se enteró.
+        assertThat(faqEnConsola(id).path("elBotLaConoce").asBoolean()).isFalse();
+        JsonNode retirada = feed(cursor, 50);
+        assertThat(retirada.path("items")).hasSize(1);
+        item = retirada.path("items").get(0);
+        assertThat(item.path("retired").asBoolean()).isTrue();
+        assertThat(item.path("revision").asLong()).isEqualTo(3);
+        assertThat(item.path("valid_until").isNull()).isTrue();
+        assertThat(item.path("content").path("type").asString()).isEqualTo("FAQ");
+        assertThat(item.path("content").path("palabras")).isEmpty();
+        assertThat(item.path("content").path("facts").isEmpty()).isTrue();
+        assertThat(faqEnConsola(id).path("elBotLaConoce").asBoolean()).isTrue();
+        // Un consumidor nuevo solo ve la retirada.
+        assertThat(deLaEntidad(feed(null, 50).path("items"), "faq:" + id).path("retired").asBoolean()).isTrue();
+    }
+
+    @Test
+    void unaPreguntaSinAprobarNoSePublicaYUnaRetiradaSinPublicarNoDejaRastro() throws Exception {
+        UUID sinAprobar = Uuid7.nuevo();
+        jdbc.sql("insert into crm.conocimiento_faq (id, pregunta, palabras, respuesta) values (?, ?, ?, ?)")
+                .params(sinAprobar, "¿Atienden domingos?", new String[] {"domingo"}, "No, de lunes a sábado.").update();
+        UUID retiradaAntes = crearFaq("""
+                {"pregunta":"¿Cuánto cuesta?","palabras":["precio","cuesta"],"respuesta":"Depende del evento."}
+                """);
+        mvc.perform(delete(FAQ + "/" + retiradaAntes)).andExpect(status().isNoContent());
+
+        JsonNode pagina = feed(null, 50);
+        assertThat(pagina.path("items")).hasSize(2);
+        assertThat(pagina.toString()).doesNotContain(sinAprobar.toString(), retiradaAntes.toString());
+        // Nunca llegó al bot: no hay nada que olvidar.
+        assertThat(faqEnConsola(retiradaAntes).path("elBotLaConoce").asBoolean()).isTrue();
+    }
+
+    // ------------------------------------------------------------------ datos de la campaña (spec 011, T038)
+
+    @Test
+    void laCampanaLlevaCiudadComoLlegarAccesoYQuienDirige() throws Exception {
+        // Gratis y sin datos nuevos: solo dice que es gratis; nada vacío viaja.
+        JsonNode antes = deLaEntidad(feed(null, 50).path("items"), "campana:" + campana).path("content").path("facts");
+        assertThat(antes.path("acceso").asString()).isEqualTo("GRATIS");
+        assertThat(antes.has("ciudad")).isFalse();
+        assertThat(antes.has("precio")).isFalse();
+        assertThat(antes.has("quien_dirige")).isFalse();
+
+        // Quién dirige se escribe en el evento y la campaña lo hereda.
+        jdbc.sql("update crm.evento set quien_dirige = ? where id = ?").params("Ana Torres", EVENTO).update();
+        jdbc.sql("""
+                update crm.campana set ciudad = ?, como_llegar = ?, acceso = 'PAGO', precio = ?, moneda = 'PEN', enlace_pago = ?
+                where id = ?
+                """).params("Arequipa", "Entrada por la puerta lateral; hay estacionamiento al frente.",
+                new java.math.BigDecimal("150.00"), "https://pago.ficticio.pe/renaser", campana).update();
+        JsonNode pago = deLaEntidad(feed(null, 50).path("items"), "campana:" + campana);
+        assertThat(pago.path("revision").asLong()).isEqualTo(2);
+        JsonNode hechos = pago.path("content").path("facts");
+        assertThat(hechos.path("ciudad").asString()).isEqualTo("Arequipa");
+        assertThat(hechos.path("como_llegar").asString()).startsWith("Entrada por la puerta lateral");
+        assertThat(hechos.path("acceso").asString()).isEqualTo("PAGO");
+        assertThat(hechos.path("precio").asString()).isEqualTo("150.00");
+        assertThat(hechos.path("moneda").asString()).isEqualTo("PEN");
+        assertThat(hechos.path("enlace_pago").asString()).isEqualTo("https://pago.ficticio.pe/renaser");
+        assertThat(hechos.path("quien_dirige").asString()).isEqualTo("Ana Torres");
+
+        // Si la campaña tiene su propio quién dirige, gana el suyo.
+        jdbc.sql("update crm.campana set quien_dirige = ? where id = ?").params("Luis Paredes", campana).update();
+        assertThat(deLaEntidad(feed(null, 50).path("items"), "campana:" + campana).path("content").path("facts")
+                .path("quien_dirige").asString()).isEqualTo("Luis Paredes");
     }
 
     @Test
