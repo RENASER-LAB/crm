@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from psycopg_pool import PoolClosed, PoolTimeout
 
 from renaser_conversacion.api import (
+    consola,
     conversaciones,
     ex,
     integracion,
@@ -96,6 +97,7 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(webhook.router)
     app.include_router(sesion.router)
     app.include_router(conversaciones.router)
+    app.include_router(consola.router)
     app.include_router(integracion.router)
     app.include_router(publicaciones.router)
     app.include_router(seguimientos.router)

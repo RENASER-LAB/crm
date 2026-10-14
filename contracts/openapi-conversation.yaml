@@ -796,6 +796,62 @@ paths:
                 $ref: '#/components/schemas/EstadoAtencion'
           description: Accepted
       x-implementation-status: implemented
+  /v1/consola:
+    get:
+      summary: Consola
+      description: El operador «consola» y la cuenta en cuyo nombre actúa la credencial
+        de servicio del CRM (spec 011).
+      operationId: consola_v1_consola_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsolaDelEquipo'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
   /v1/envios:
     post:
       summary: Enviar
@@ -1841,6 +1897,27 @@ components:
       - expected_revision
       - action
       title: ComandoAtencion
+    ConsolaDelEquipo:
+      properties:
+        operador_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Operador Id
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        nombre:
+          type: string
+          title: Nombre
+      type: object
+      required:
+      - operador_id
+      - account_id
+      - nombre
+      title: ConsolaDelEquipo
     ContenidoImagen:
       properties:
         type:
