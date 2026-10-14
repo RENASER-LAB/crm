@@ -23,6 +23,7 @@ import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -74,13 +75,16 @@ public class GestionVariantes {
     private final ApplicationEventPublisher publicador;
     private final TransactionTemplate tx;
     private final Clock reloj;
+    private final org.springframework.jdbc.core.simple.JdbcClient jdbc;
 
     public GestionVariantes(VarianteRepository variantes, CampanaRepository campanas, VersionRepository versiones,
                             RevisionRepository revisiones, CodigosCampana codigos, EventosDeCampanas eventos,
                             AlmacenLandings almacen, LectorLanding lector, MontadorLanding montador,
                             ConfigDelRegistro registro, MapeoJson json, CampanasProperties propiedades,
                             AuditoriaService auditoria, ApplicationEventPublisher publicador,
-                            PlatformTransactionManager transacciones, Clock reloj) {
+                            PlatformTransactionManager transacciones, Clock reloj,
+                            org.springframework.jdbc.core.simple.JdbcClient jdbc) {
+        this.jdbc = jdbc;
         this.variantes = variantes;
         this.campanas = campanas;
         this.versiones = versiones;
@@ -108,6 +112,49 @@ public class GestionVariantes {
         auditoria.registrar(ACTOR, Acciones.VARIANTE_CREADA, "VARIANTE", variante.getId(), null,
                 "{\"campana\":\"" + campanaId + "\"}");
         return variante;
+    }
+
+    /**
+     * «Otra landing para otro anuncio» (specs/011, FR-023): un clic. Sin nombre se llama «Landing N»; hereda
+     * días, sede y precios de su campaña y tiene su propio código (su enlace mide de dónde vino cada inscripción).
+     * Con {@code prepararConIA} deja en cola su borrador; quien llama lo arranca al terminar la transacción
+     * ({@link BorradoresIA#lanzarPendientes}).
+     *
+     * <p>Idempotente por {@code clave}: un reintento devuelve la misma landing. Las altas de una misma campaña van
+     * en fila (bloqueo de la campaña), así dos clics no se pisan el número.
+     */
+    @Transactional
+    public Variante crearOtra(UUID campanaId, UUID clave, String nombre, String saludoWa, boolean prepararConIA,
+                              BorradoresIA borradores) {
+        if (clave == null) {
+            throw new IllegalArgumentException("Falta la cabecera Idempotency-Key");
+        }
+        Campana campana = campanaActiva(campanaId);
+        jdbc.sql("select id from crm.campana where id = :c for update").param("c", campanaId).query(UUID.class).list();
+        List<UUID> previa = jdbc.sql("select entidad_id from crm.auditoria where accion = :a and clave = :k")
+                .param("a", Acciones.VARIANTE_CREADA).param("k", clave.toString()).query(UUID.class).list();
+        if (!previa.isEmpty()) {
+            return variante(previa.getFirst());
+        }
+        String limpio = nombre == null || nombre.isBlank() ? landingLibre(campanaId) : nombre;
+        Variante variante = nueva(campana, limpio, saludoWa, null);
+        auditoria.registrarConClave(ACTOR, Acciones.VARIANTE_CREADA, "VARIANTE", variante.getId(), clave.toString(),
+                null, "{\"campana\":\"" + campanaId + "\",\"ia\":" + prepararConIA + "}");
+        if (prepararConIA) {
+            borradores.encolar(campanaId, variante.getId(), false);
+        }
+        return variante;
+    }
+
+    /** «Landing 2», «Landing 3»…: el primer número libre después de las que ya tiene (archivadas incluidas). */
+    private String landingLibre(UUID campanaId) {
+        List<Variante> suyas = variantes.findByCampanaIdOrderByCreadoEnAsc(campanaId);
+        for (int n = suyas.size() + 1; ; n++) {
+            String candidato = "Landing " + n;
+            if (!variantes.existsByCampanaIdAndNombreIgnoreCase(campanaId, candidato)) {
+                return candidato;
+            }
+        }
     }
 
     @Transactional

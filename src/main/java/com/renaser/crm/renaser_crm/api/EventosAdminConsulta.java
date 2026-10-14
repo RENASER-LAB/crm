@@ -100,7 +100,8 @@ public class EventosAdminConsulta {
                 new EventoDetalle.Plantillas(config.plantillas().confirmacion(),
                         config.plantillas().recordatorio(), config.plantillas().ubicacion(),
                         config.plantillas().qr(), config.plantillas().encuesta()),
-                "/pase?evento=" + evento.getSlug(), evento.isInscripcionWhatsapp());
+                "/pase?evento=" + evento.getSlug(), evento.isInscripcionWhatsapp(), evento.getQuienDirige(),
+                evento.getQuienDirigeRol());
     }
 
     @Transactional(readOnly = true)

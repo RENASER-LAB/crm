@@ -68,9 +68,24 @@ abstract class PruebaDeCampanas extends PruebaDeIntegracion {
                 .andExpect(status().isCreated())).get("id").asString());
     }
 
+    /** Una landing con nombre y sin borrador de la IA (specs/011: la clave es obligatoria y la IA, por defecto). */
     protected UUID crearVariante(UUID campanaId, String nombre) throws Exception {
-        return UUID.fromString(json(postJson("/api/admin/campanas/" + campanaId + "/variantes",
-                "{\"nombre\":\"" + nombre + "\"}").andExpect(status().isCreated())).get("id").asString());
+        return UUID.fromString(json(mvc.perform(post("/api/admin/campanas/" + campanaId + "/variantes")
+                .header("Idempotency-Key", UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"nombre\":\"" + nombre + "\",\"prepararConIA\":false}")).andExpect(status().isCreated()))
+                .get("id").asString());
+    }
+
+    /** La versión que tiene ahora la campaña: el PUT la pide para no pisar a otra persona (specs/011). */
+    protected long versionDe(Object campanaId) throws Exception {
+        return leer("/api/admin/campanas/" + campanaId).get("version").asLong();
+    }
+
+    /** Guarda la campaña como la consola: con la {@code expectedVersion} que tiene ahora. */
+    protected ResultActions putCampana(Object campanaId, String cuerpo) throws Exception {
+        tools.jackson.databind.node.ObjectNode json = (tools.jackson.databind.node.ObjectNode) JSON.readTree(cuerpo);
+        json.put("expectedVersion", versionDe(campanaId));
+        return putJson("/api/admin/campanas/" + campanaId, JSON.writeValueAsString(json));
     }
 
     protected ResultActions subir(UUID varianteId, String nombreArchivo, String html) throws Exception {

@@ -101,7 +101,7 @@ class CampanasConFechasTest extends PruebaDeCampanas {
         String dia15 = campana.get("dias").get(0).get("id").asString();
         String dia22 = campana.get("dias").get(1).get("id").asString();
 
-        JsonNode editada = json(putJson("/api/admin/campanas/" + id, """
+        JsonNode editada = json(putCampana(id, """
                 {"nombre":"Arequipa","dias":[
                   {"id":"%s","fecha":"2026-10-22","inicio":"18:00","fin":"21:00","sede":"Hotel Libertador"},
                   {"fecha":"2026-10-29","inicio":"17:00","fin":"20:00"}
@@ -120,7 +120,7 @@ class CampanasConFechasTest extends PruebaDeCampanas {
         Asistente maria = asistentes.save(Asistente.registrar(ev.getId(), "María", "+51987654321", null,
                 reloj.instant()));
         inscripciones.save(new InscripcionDia(maria.getId(), UUID.fromString(dia22), reloj.instant()));
-        putJson("/api/admin/campanas/" + id, "{\"nombre\":\"Arequipa\",\"dias\":[]}")
+        putCampana(id, "{\"nombre\":\"Arequipa\",\"dias\":[]}")
                 .andExpect(status().isConflict());
 
         // El contexto de mensajería lleva el lugar de ese día; el otro, el del evento (vacío).
@@ -138,7 +138,7 @@ class CampanasConFechasTest extends PruebaDeCampanas {
         UUID campana = crearCampana(week.getId(), "Riqueza", dia(16).getId());
         assertThat(leer("/api/admin/campanas/" + campana).get("dias")).hasSize(1);
 
-        JsonNode editada = json(putJson("/api/admin/campanas/" + campana,
+        JsonNode editada = json(putCampana(campana,
                 "{\"nombre\":\"Riqueza\",\"diaEventoId\":\"" + dia(17).getId() + "\"}").andExpect(status().isOk()));
 
         assertThat(editada.get("diaEventoId").asString()).isEqualTo(dia(17).getId().toString());
@@ -153,7 +153,7 @@ class CampanasConFechasTest extends PruebaDeCampanas {
         Evento week = crearSemana("renaser-week");
         UUID campana = crearCampana(week.getId(), "Riqueza", null);
 
-        JsonNode editada = json(putJson("/api/admin/campanas/" + campana, """
+        JsonNode editada = json(putCampana(campana, """
                 {"nombre":"Riqueza","dias":[{"id":"%s","fecha":"2026-09-18","inicio":"19:00","fin":"22:00",
                  "sede":"Teatro Municipal"}]}""".formatted(dia(18).getId())).andExpect(status().isOk()));
 
@@ -164,7 +164,7 @@ class CampanasConFechasTest extends PruebaDeCampanas {
         });
 
         Evento otro = crearEvento("otro", 0, 3);
-        putJson("/api/admin/campanas/" + campana, """
+        putCampana(campana, """
                 {"nombre":"Riqueza","dias":[{"id":"%s","fecha":"2026-09-18","inicio":"19:00","fin":"22:00"}]}"""
                 .formatted(crearDiaFuturo(otro).getId())).andExpect(status().is(422));
     }
