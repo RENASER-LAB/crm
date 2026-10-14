@@ -143,6 +143,15 @@ services:
       # Lo que el bot puede pedirle al CRM (inscribir, confirmar, QR...), con credencial propia.
       RENASER_CONVERSACION_INTEGRACION_HABILITADA: ${RENASER_CONVERSACION_INTEGRACION_HABILITADA:-false}
       RENASER_CONVERSACION_INTEGRACION_CREDENCIALES: ${RENASER_CONVERSACION_INTEGRACION_CREDENCIALES:-[]}
+      # Consola del equipo (specs/011): «Conversaciones» atiende al bot por /api/bandeja (detrás de la
+      # clave del panel en crm.caddy) con una credencial de servicio que actúa en nombre del operador
+      # fijo «consola». Usa la misma dirección que los envíos (https://DOMINIO). Apagada por defecto;
+      # la llena chatbot.remoto.sh (`sombra` o `consola`). Ver deploy/chatbot-una-base.md.
+      RENASER_CONVERSACION_BANDEJA_HABILITADA: ${RENASER_CONVERSACION_BANDEJA_HABILITADA:-false}
+      RENASER_CONVERSACION_BANDEJA_TOKEN: ${RENASER_CONVERSACION_BANDEJA_TOKEN:-}
+      RENASER_CONVERSACION_BANDEJA_OPERADOR_ID: ${RENASER_CONVERSACION_BANDEJA_OPERADOR_ID:-}
+      RENASER_CONVERSACION_BANDEJA_CUENTA_ID: ${RENASER_CONVERSACION_BANDEJA_CUENTA_ID:-}
+      RENASER_CONVERSACION_BANDEJA_TIMEOUT_MS: ${RENASER_CONVERSACION_BANDEJA_TIMEOUT_MS:-3000}
     healthcheck:
       # La imagen (eclipse-temurin:25-jre) no trae wget ni curl: con `wget` el
       # contenedor se queda en `unhealthy` para siempre con la aplicacion sana.

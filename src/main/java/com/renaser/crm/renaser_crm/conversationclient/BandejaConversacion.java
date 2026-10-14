@@ -1,0 +1,332 @@
+package com.renaser.crm.renaser_crm.conversationclient;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.StringJoiner;
+import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * Lo que la consola necesita del servicio de conversación para atender (spec 011, research R2): una lista
+ * cerrada de llamadas a {@code /v1}, siempre con la credencial de servicio del CRM. El bot es la autoridad de
+ * mensajes, historial y toma; esto no guarda nada.
+ *
+ * <p>Tres resultados, para que el proxy no los confunda:
+ * <ul>
+ *   <li>{@link Respuesta}: el bot contestó (2xx o un error de dominio con su {@code code});</li>
+ *   <li>{@link CredencialRechazada}: el bot no acepta la credencial del CRM (401, o 403 por permiso o cuenta);</li>
+ *   <li>{@link NoDisponible}: no hubo respuesta útil (red, timeout, 5xx o fuera de contrato).</li>
+ * </ul>
+ *
+ * <p>En {@code dev} sin bandeja configurada se usa {@link BandejaFalsa} (principio VI); fuera de {@code dev} y
+ * apagada, toda llamada es {@link NoDisponible}.
+ */
+public interface BandejaConversacion {
+
+    /** Respuesta del bot ya leída. {@code cuerpo} es JSON (nunca null en un 2xx). */
+    record Respuesta(int status, JsonNode cuerpo) {
+        public boolean ok() {
+            return status >= 200 && status < 300;
+        }
+
+        /** El {@code code} del error del bot, o null. */
+        public String codigo() {
+            return cuerpo != null && cuerpo.path("code").isString() ? cuerpo.path("code").asString() : null;
+        }
+    }
+
+    /** El bot no respondió o respondió algo que no se puede usar. Nunca lleva la credencial ni el cuerpo. */
+    final class NoDisponible extends RuntimeException {
+        public NoDisponible(String motivo) {
+            super(motivo);
+        }
+    }
+
+    /** El bot rechazó la credencial de servicio del CRM o el operador «consola» (vencida, revocada o sin permiso). */
+    final class CredencialRechazada extends RuntimeException {
+        public final int status;
+        public final String codigo;
+
+        public CredencialRechazada(int status, String codigo) {
+            super("credencial rechazada por el bot: " + status + " " + codigo);
+            this.status = status;
+            this.codigo = codigo;
+        }
+    }
+
+    /** 403 del bot que son de la conversación y no de la credencial: pasan al proxy como error de dominio. */
+    Set<String> PROHIBIDOS_DE_DOMINIO = Set.of("operador_no_responsable", "sin_autorizacion", "responsable_ajeno");
+
+    /** La cuenta de WhatsApp del bot que atiende la consola (la pone el CRM; el navegador nunca la elige). */
+    UUID cuenta();
+
+    /** El operador «consola» del bot («Consola del equipo»): en su nombre se toma, se responde y se asigna. */
+    UUID operador();
+
+    /** {@code GET /v1/cuentas}. */
+    Respuesta cuentas();
+
+    /** {@code GET /v1/conversaciones}; {@code filtros} solo admite state, pending, postulantes, search, cursor y limit. */
+    Respuesta conversaciones(UUID cuenta, Map<String, String> filtros);
+
+    /** {@code GET /v1/conversaciones/{id}/mensajes}. */
+    Respuesta mensajes(UUID conversacion, String cursor, Integer limit);
+
+    /** {@code POST /v1/conversaciones/{id}/mensajes} con {@code Idempotency-Key}. */
+    Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave);
+
+    /** {@code POST /v1/conversaciones/{id}/atencion} con {@code Idempotency-Key}. */
+    Respuesta atencion(UUID conversacion, JsonNode comando, String clave);
+
+    /** {@code GET /v1/plantillas}: plantillas aprobadas de servicio, vigentes. */
+    Respuesta plantillas(UUID cuenta);
+
+    /** {@code GET /v1/seguimientos} con los filtros opcionales de la spec 011. */
+    Respuesta seguimientos(UUID cuenta, UUID conversacion, Boolean abiertos, String cursor, Integer limit);
+
+    /** {@code POST /v1/seguimientos} con {@code Idempotency-Key}. */
+    Respuesta crearSeguimiento(JsonNode cuerpo, String clave);
+
+    /** {@code PATCH /v1/seguimientos/{id}} con {@code Idempotency-Key}. */
+    Respuesta cambiarSeguimiento(UUID id, JsonNode cuerpo, String clave);
+
+    /** {@code GET /v1/metricas}. */
+    Respuesta metricas(UUID cuenta, String desde, String hasta);
+
+    /**
+     * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
+     * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
+     * (la consola) repite la misma {@code Idempotency-Key} con el mismo cuerpo.
+     */
+    final class Http implements BandejaConversacion {
+        private static final int MAX_BYTES = 4 * 1024 * 1024;
+        private final URI base;
+        private final String token;
+        private final Duration timeout;
+        private final UUID cuenta;
+        private final UUID operador;
+        private final ObjectMapper json;
+        private final HttpClient http;
+
+        public Http(String baseUrl, BandejaPropiedades p, ObjectMapper json) {
+            this(baseUrl, p.token(), Duration.ofMillis(p.timeoutMs()), p.cuentaId(), p.operadorId(), json);
+        }
+
+        public Http(String baseUrl, String token, Duration timeout, UUID cuenta, UUID operador, ObjectMapper json) {
+            URI uri = URI.create(baseUrl == null ? "" : baseUrl.trim());
+            boolean local = Set.of("localhost", "127.0.0.1", "::1", "[::1]").contains(uri.getHost());
+            if (!"https".equals(uri.getScheme()) && !(local && "http".equals(uri.getScheme()))) {
+                throw new IllegalArgumentException("La bandeja requiere HTTPS hacia el bot; HTTP solo en loopback");
+            }
+            if (uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null
+                    || !(uri.getPath() == null || uri.getPath().isEmpty() || uri.getPath().equals("/"))) {
+                throw new IllegalArgumentException("Configure solo el origen del servicio de conversación");
+            }
+            if (token == null || token.isBlank() || timeout.isNegative() || timeout.isZero() || timeout.toSeconds() > 10) {
+                throw new IllegalArgumentException("Credencial y timeout (≤10 s) de la bandeja requeridos");
+            }
+            if (cuenta == null || operador == null) {
+                throw new IllegalArgumentException("La bandeja necesita la cuenta y el operador «consola» del bot");
+            }
+            this.base = URI.create(uri.getScheme() + "://" + uri.getRawAuthority());
+            this.token = token;
+            this.timeout = timeout;
+            this.cuenta = cuenta;
+            this.operador = operador;
+            this.json = json;
+            this.http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(timeout)
+                    .followRedirects(HttpClient.Redirect.NEVER).build();
+        }
+
+        @Override
+        public UUID cuenta() {
+            return cuenta;
+        }
+
+        @Override
+        public UUID operador() {
+            return operador;
+        }
+
+        @Override
+        public Respuesta cuentas() {
+            return llamar("GET", "/v1/cuentas", Map.of(), null, null);
+        }
+
+        @Override
+        public Respuesta conversaciones(UUID cuenta, Map<String, String> filtros) {
+            var q = new LinkedHashMap<String, String>();
+            q.put("account_id", cuenta.toString());
+            for (String k : new String[] {"state", "pending", "postulantes", "search", "cursor", "limit"}) {
+                if (filtros.get(k) != null) q.put(k, filtros.get(k));
+            }
+            return llamar("GET", "/v1/conversaciones", q, null, null);
+        }
+
+        @Override
+        public Respuesta mensajes(UUID conversacion, String cursor, Integer limit) {
+            var q = new LinkedHashMap<String, String>();
+            if (cursor != null) q.put("cursor", cursor);
+            if (limit != null) q.put("limit", limit.toString());
+            return llamar("GET", "/v1/conversaciones/" + conversacion + "/mensajes", q, null, null);
+        }
+
+        @Override
+        public Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave) {
+            return llamar("POST", "/v1/conversaciones/" + conversacion + "/mensajes", Map.of(), solicitud, clave);
+        }
+
+        @Override
+        public Respuesta atencion(UUID conversacion, JsonNode comando, String clave) {
+            return llamar("POST", "/v1/conversaciones/" + conversacion + "/atencion", Map.of(), comando, clave);
+        }
+
+        @Override
+        public Respuesta plantillas(UUID cuenta) {
+            return llamar("GET", "/v1/plantillas", Map.of("account_id", cuenta.toString()), null, null);
+        }
+
+        @Override
+        public Respuesta seguimientos(UUID cuenta, UUID conversacion, Boolean abiertos, String cursor, Integer limit) {
+            var q = new LinkedHashMap<String, String>();
+            q.put("account_id", cuenta.toString());
+            if (conversacion != null) q.put("conversation_id", conversacion.toString());
+            if (abiertos != null) q.put("abiertos", abiertos.toString());
+            if (cursor != null) q.put("cursor", cursor);
+            if (limit != null) q.put("limit", limit.toString());
+            return llamar("GET", "/v1/seguimientos", q, null, null);
+        }
+
+        @Override
+        public Respuesta crearSeguimiento(JsonNode cuerpo, String clave) {
+            return llamar("POST", "/v1/seguimientos", Map.of(), cuerpo, clave);
+        }
+
+        @Override
+        public Respuesta cambiarSeguimiento(UUID id, JsonNode cuerpo, String clave) {
+            return llamar("PATCH", "/v1/seguimientos/" + id, Map.of(), cuerpo, clave);
+        }
+
+        @Override
+        public Respuesta metricas(UUID cuenta, String desde, String hasta) {
+            var q = new LinkedHashMap<String, String>();
+            q.put("account_id", cuenta.toString());
+            if (desde != null) q.put("desde", desde);
+            if (hasta != null) q.put("hasta", hasta);
+            return llamar("GET", "/v1/metricas", q, null, null);
+        }
+
+        private Respuesta llamar(String metodo, String ruta, Map<String, String> query, JsonNode cuerpo, String clave) {
+            StringJoiner qs = new StringJoiner("&", "?", "").setEmptyValue("");
+            query.forEach((k, v) -> qs.add(k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8)));
+            var peticion = HttpRequest.newBuilder(base.resolve(ruta + qs)).timeout(timeout)
+                    .header("Authorization", "Bearer " + token)
+                    .header("Accept", "application/json");
+            if (clave != null) peticion.header("Idempotency-Key", clave);
+            if (cuerpo != null) {
+                peticion.header("Content-Type", "application/json").method(metodo,
+                        HttpRequest.BodyPublishers.ofString(json.writeValueAsString(cuerpo), StandardCharsets.UTF_8));
+            } else {
+                peticion.method(metodo, HttpRequest.BodyPublishers.noBody());
+            }
+            HttpResponse<byte[]> r;
+            try {
+                r = http.send(peticion.build(), HttpResponse.BodyHandlers.ofByteArray());
+            } catch (IOException e) {
+                throw new NoDisponible("sin respuesta del bot (" + e.getClass().getSimpleName() + ")");
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new NoDisponible("interrumpido");
+            }
+            return interpretar(r.statusCode(), r.body());
+        }
+
+        private Respuesta interpretar(int status, byte[] cuerpo) {
+            JsonNode leido = null;
+            if (cuerpo != null && cuerpo.length > 0 && cuerpo.length <= MAX_BYTES) {
+                try {
+                    leido = json.readTree(cuerpo);
+                } catch (RuntimeException ignorado) {
+                    // Fuera de contrato: se decide abajo por el estado.
+                }
+            }
+            return clasificar(new Respuesta(status, leido));
+        }
+    }
+
+    /** Las mismas reglas para el cliente real y para el falso: qué es credencial, qué es caída, qué es dominio. */
+    static Respuesta clasificar(Respuesta r) {
+        if (r.status() >= 500 || (r.status() >= 300 && r.status() < 400)) {
+            throw new NoDisponible("el bot respondió " + r.status());
+        }
+        // Set.of no admite contains(null): un 403 sin código es de credencial.
+        if (r.status() == 401 || (r.status() == 403 && (r.codigo() == null || !PROHIBIDOS_DE_DOMINIO.contains(r.codigo())))) {
+            throw new CredencialRechazada(r.status(), r.codigo());
+        }
+        if (r.ok() && (r.cuerpo() == null || !r.cuerpo().isObject())) {
+            throw new NoDisponible("respuesta del bot fuera de contrato");
+        }
+        return r;
+    }
+
+    /**
+     * Elige la implementación al arrancar: encendida, la real (también en {@code dev}, para probar contra el bot
+     * local); apagada en {@code dev}, la falsa; apagada fuera de {@code dev}, una que siempre dice «no disponible».
+     */
+    @Configuration
+    class Configuracion {
+        @Bean
+        BandejaConversacion bandejaConversacion(BandejaPropiedades p, Environment entorno, ObjectMapper json, Clock reloj,
+                @Value("${renaser.conversacion.envios.base-url:}") String baseUrl) {
+            p.validar();
+            if (p.habilitada()) {
+                return new Http(baseUrl, p, json);
+            }
+            if (entorno.matchesProfiles("dev")) {
+                return new BandejaFalsa(p, json, reloj);
+            }
+            return new Apagada(p);
+        }
+    }
+
+    /** Sin configurar fuera de {@code dev}: la consola dice «sin conexión con el bot» y nada más. */
+    final class Apagada implements BandejaConversacion {
+        private final BandejaPropiedades p;
+
+        public Apagada(BandejaPropiedades p) {
+            this.p = p;
+        }
+
+        private static RuntimeException no() {
+            return new NoDisponible("bandeja apagada (RENASER_CONVERSACION_BANDEJA_HABILITADA=false)");
+        }
+
+        @Override public UUID cuenta() { return p.cuentaId(); }
+        @Override public UUID operador() { return p.operadorId(); }
+        @Override public Respuesta cuentas() { throw no(); }
+        @Override public Respuesta conversaciones(UUID cuenta, Map<String, String> filtros) { throw no(); }
+        @Override public Respuesta mensajes(UUID conversacion, String cursor, Integer limit) { throw no(); }
+        @Override public Respuesta enviar(UUID conversacion, JsonNode solicitud, String clave) { throw no(); }
+        @Override public Respuesta atencion(UUID conversacion, JsonNode comando, String clave) { throw no(); }
+        @Override public Respuesta plantillas(UUID cuenta) { throw no(); }
+        @Override public Respuesta seguimientos(UUID cuenta, UUID conversacion, Boolean abiertos, String cursor, Integer limit) { throw no(); }
+        @Override public Respuesta crearSeguimiento(JsonNode cuerpo, String clave) { throw no(); }
+        @Override public Respuesta cambiarSeguimiento(UUID id, JsonNode cuerpo, String clave) { throw no(); }
+        @Override public Respuesta metricas(UUID cuenta, String desde, String hasta) { throw no(); }
+    }
+}
