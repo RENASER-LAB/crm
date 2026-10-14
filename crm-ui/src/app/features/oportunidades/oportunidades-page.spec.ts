@@ -25,6 +25,8 @@ describe('OportunidadesPage', () => {
 
   beforeEach(() => {
     localStorage.removeItem('crm.eventoId');
+    // Otras pruebas dejan aquí el nombre de quien opera; sin borrarlo, «autor» deja de ser null.
+    localStorage.removeItem('crm.staffUsuario');
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
