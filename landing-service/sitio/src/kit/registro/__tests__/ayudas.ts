@@ -30,6 +30,7 @@ export function entorno(over: Partial<Entorno> = {}) {
   const enviados: any[] = [];
   const pixel: [string, string, string?][] = [];
   const navegaciones: string[] = [];
+  const etapas: string[] = [];
   const info = vi.fn(), warn = vi.fn();
   const env: Entorno = {
     fetch: vi.fn(async (_u: string, i: RequestInit) => { enviados.push(JSON.parse(String(i.body))); return { ok: true, status: 200 }; }),
@@ -38,12 +39,12 @@ export function entorno(over: Partial<Entorno> = {}) {
     ahora: () => AHORA,
     consola: { info, warn },
     rastreo: { utm: () => ({ source: 'facebook', campaign: 'alquimia' }), fbclid: () => 'abc123', fbp: () => 'fb.1.1700000000000.123', fbc: () => null },
-    pixel: { estandar: (nombre, _d, id) => void pixel.push(['estandar', nombre, id]), personalizado: nombre => void pixel.push(['personalizado', nombre]) },
+    pixel: { estandar: (nombre, _d, id) => void pixel.push(['estandar', nombre, id]), personalizado: nombre => void pixel.push(['personalizado', nombre]), etapa: d => void etapas.push(d) },
     navegar: u => void navegaciones.push(u),
     esperaReintento: 0,
     ...over,
   };
-  return { env, enviados, pixel, navegaciones, info, warn };
+  return { env, enviados, pixel, etapas, navegaciones, info, warn };
 }
 
 /** Llena el cuestionario alquimia-filtro con respuestas que califican, salvo lo que se cambie. */

@@ -181,7 +181,7 @@ obligatoria (`CS/dominio/contratos.py:417-440`). Se edita en
 **Ajustes**, sección «Lo que el bot sabe en general», con el mismo patrón de «Lo que el bot sabe» del evento; se
 quita «Base de conocimiento» de «Próximamente».
 
-Tabla nueva `crm.conocimiento_faq` en V36 (ver [data-model.md](data-model.md)). Sin hash en el navegador: el CRM
+Tabla nueva `crm.conocimiento_faq` en V37 (ver [data-model.md](data-model.md)). Sin hash en el navegador: el CRM
 calcula revisión y tombstone como hace con eventos. Antes del corte se cuentan las FAQ publicadas desde la 8443 en
 la base del bot; si hay alguna, se importan al CRM y se retiran las viejas con un tombstone de su misma
 `source`/`external_entity` (una sola vez; la fuente del feed del CRM es otra, así que no se pisan solas).
@@ -214,7 +214,7 @@ quién dirige, acceso, precio) → `/variantes/:id` (revisión, `aprobar.ts`, en
 | FR | Hoy | Decisión |
 |---|---|---|
 | 010 | No: 3 llamadas en 3 pantallas | `POST /api/admin/altas` (una transacción, `Idempotency-Key`) que usa `GestionEventos.crear`, `GestionCampanas.crear` y `GestionVariantes`; pantalla en la ruta existente `/eventos/nuevo` (y «Nueva campaña» del evento abre el mismo formulario con el evento elegido) |
-| 011 | Parcial: quién dirige, rol, cupos y modalidad solo en `flyer` (V21/V22); acceso y precio solo en el `brief.json` de LS; no hay ciudad | V36: `evento.quien_dirige`, `quien_dirige_rol`; `campana.ciudad`, `cupos`, `modalidad`, `acceso`, `precio`, `moneda`, `enlace_pago`, `como_llegar`, `quien_dirige` (si cambia), `hora_registro`. El flyer (`DatosDelFlyer`) y el brief de LS leen de ahí |
+| 011 | Parcial: quién dirige, rol, cupos y modalidad solo en `flyer` (V21/V22); acceso y precio solo en el `brief.json` de LS; no hay ciudad | V37: `evento.quien_dirige`, `quien_dirige_rol`; `campana.ciudad`, `cupos`, `modalidad`, `acceso`, `precio`, `moneda`, `enlace_pago`, `como_llegar`, `quien_dirige` (si cambia), `hora_registro`. El flyer (`DatosDelFlyer`) y el brief de LS leen de ahí |
 | 012 | Parcial: el mapeo de `aprobar.ts` permite «Otro día»; LS deja editar sesiones | El mapeo se limita a los días de la campaña; LS muestra sesiones y planes de solo lectura si la landing viene del CRM |
 | 013 | Parcial: valores existen (`MENSAJERIA_POR_DEFECTO`, `PLANTILLAS_POR_DEFECTO`, `slugDesde`, `CoordenadasDeMaps`) pero dentro de `<details>Opciones avanzadas` (`evento-editor.ts:279-339`) | Filas «Mensajes automáticos: los de siempre · Cambiar»; sin `<details>`; latitud y longitud salen solo de Maps |
 | 014 | Parcial: quedan «variante», «slug», «(c:…)», «HTML», «mapeo», `CORS` | Repaso de textos con la lista de términos prohibidos del escenario 2.4 y una prueba que la recorre |
@@ -303,7 +303,7 @@ equivale a «todos»). Nota: la spec 002 pedía eventos explícitos
 ## R9. Borradores con IA en paralelo y su avance
 
 **Decisión**: orquestador asíncrono en el CRM (`J/campanas/aplicacion/BorradoresIA.java`) con estado persistido en
-`crm.borrador_ia` (V36). Al crear la campaña con «Preparar con IA» (marcado por defecto) lanza dos trabajos:
+`crm.borrador_ia` (V37). Al crear la campaña con «Preparar con IA» (marcado por defecto) lanza dos trabajos:
 - **Flyer**: llama a `GeneracionFlyer.generar` (hoy síncrono, ~50 s, idempotente por `idPeticion`, 409 si ya está
   en curso, 422 `FaltanDatos` sin fecha, hora y sede) en un hilo virtual, después de guardar los días.
 - **Landing**: cliente nuevo `J/landingclient/GeneradorLandings.java` hacia LS por la red de Docker: crea el trabajo
@@ -322,10 +322,10 @@ dirige es texto libre en el CRM): LS acepta un ponente sin foto cuando viene del
 
 ## R10. Concurrencia, idempotencia y duplicados
 
-- Alta: `Idempotency-Key` (UUIDv7 del navegador, guardado en borrador local) en `crm.alta_idempotencia` (V36). Un
+- Alta: `Idempotency-Key` (UUIDv7 del navegador, guardado en borrador local) en `crm.alta_idempotencia` (V37). Un
   reintento devuelve el mismo evento, campaña y landing (edge case «cierra la pestaña»): hoy `slugLibre` crearía
   otro evento.
-- Edición concurrente de campaña: columna `campana.version` (V36) y `expectedVersion` en el guardado → 409 «Otra
+- Edición concurrente de campaña: columna `campana.version` (V37) y `expectedVersion` en el guardado → 409 «Otra
   persona cambió esta campaña. Recarga para ver sus cambios». Hoy no hay control (gana el último).
 - Bandeja: `expected_revision` del bot en el cuerpo y 409 `revision_obsoleta` (no se usa `If-Match`).
 - Límite conocido: `uq_dia_evento_fecha (evento_id, fecha)` (V1) impide dos campañas del mismo evento el mismo
@@ -335,9 +335,9 @@ dirige es texto libre en el CRM): LS acepta un ponente sin foto cuando viene del
 
 ## R11. Migraciones
 
-Siguientes libres: **`src/main/resources/db/migration/V36__consola_unica.sql`** (la última es
-`V35__campanas_sitio.sql`) y **`conversation-service/migrations/019_*`** (la última es `018_postulantes_ex.sql`).
-El bot **no necesita migración** (R2, R3 y R4 usan tablas existentes). V36 es una sola, aditiva, con todo el esquema
+Siguientes libres: **`src/main/resources/db/migration/V37__consola_unica.sql`** (renumerada de V36: la
+`V36__campanas_recorrido.sql` llegó antes por `main`) y **`conversation-service/migrations/019_*`** (la última es `018_postulantes_ex.sql`).
+El bot **no necesita migración** (R2, R3 y R4 usan tablas existentes). V37 es una sola, aditiva, con todo el esquema
 de la spec, para que no haya dos frentes peleando el número.
 
 ---

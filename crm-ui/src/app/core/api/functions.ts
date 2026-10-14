@@ -7,6 +7,10 @@ export type { LCodigoGet$Params as LCodigoGet$Params } from './fn/operations/l-c
 export { lCodigoGet as lCodigoGet } from './fn/operations/l-codigo-get';
 export type { LCodigoVNumeroRutaGet$Params as LCodigoVNumeroRutaGet$Params } from './fn/operations/l-codigo-v-numero-ruta-get';
 export { lCodigoVNumeroRutaGet as lCodigoVNumeroRutaGet } from './fn/operations/l-codigo-v-numero-ruta-get';
+export type { LCodigoEtapasPost$Plain$Params as LCodigoEtapasPost$Plain$Params } from './fn/operations/l-codigo-etapas-post-plain';
+export { lCodigoEtapasPost$Plain as lCodigoEtapasPost$Plain } from './fn/operations/l-codigo-etapas-post-plain';
+export type { LCodigoEtapasPost$Params as LCodigoEtapasPost$Params } from './fn/operations/l-codigo-etapas-post';
+export { lCodigoEtapasPost as lCodigoEtapasPost } from './fn/operations/l-codigo-etapas-post';
 export type { WebhooksHotmartPost$Params as WebhooksHotmartPost$Params } from './fn/operations/webhooks-hotmart-post';
 export { webhooksHotmartPost as webhooksHotmartPost } from './fn/operations/webhooks-hotmart-post';
 export type { ApiEventosGet$Params as ApiEventosGet$Params } from './fn/operations/api-eventos-get';
@@ -95,6 +99,8 @@ export type { ApiAdminCampanasCampanaIdPublicarPost$Params as ApiAdminCampanasCa
 export { apiAdminCampanasCampanaIdPublicarPost as apiAdminCampanasCampanaIdPublicarPost } from './fn/operations/api-admin-campanas-campana-id-publicar-post';
 export type { ApiAdminCampanasCampanaIdBorradoresBorradorIdReintentarPost$Params as ApiAdminCampanasCampanaIdBorradoresBorradorIdReintentarPost$Params } from './fn/operations/api-admin-campanas-campana-id-borradores-borrador-id-reintentar-post';
 export { apiAdminCampanasCampanaIdBorradoresBorradorIdReintentarPost as apiAdminCampanasCampanaIdBorradoresBorradorIdReintentarPost } from './fn/operations/api-admin-campanas-campana-id-borradores-borrador-id-reintentar-post';
+export type { ApiAdminCampanasCampanaIdRecorridoGet$Params as ApiAdminCampanasCampanaIdRecorridoGet$Params } from './fn/operations/api-admin-campanas-campana-id-recorrido-get';
+export { apiAdminCampanasCampanaIdRecorridoGet as apiAdminCampanasCampanaIdRecorridoGet } from './fn/operations/api-admin-campanas-campana-id-recorrido-get';
 export type { ApiAdminCampanasCampanaIdFlyerGet$Params as ApiAdminCampanasCampanaIdFlyerGet$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-get';
 export { apiAdminCampanasCampanaIdFlyerGet as apiAdminCampanasCampanaIdFlyerGet } from './fn/operations/api-admin-campanas-campana-id-flyer-get';
 export type { ApiAdminCampanasCampanaIdFlyerGeneracionesPost$Params as ApiAdminCampanasCampanaIdFlyerGeneracionesPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-generaciones-post';

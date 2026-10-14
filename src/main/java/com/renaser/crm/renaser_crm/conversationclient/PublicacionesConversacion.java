@@ -253,7 +253,7 @@ public class PublicacionesConversacion {
     }
 
     /**
-     * Campañas activas del evento, leídas por SQL: {@code campanas} no se importa desde aquí. Desde V36
+     * Campañas activas del evento, leídas por SQL: {@code campanas} no se importa desde aquí. Desde V37
      * (spec 011, T038) los hechos llevan también lo que la gente pregunta de la campaña: ciudad, cómo
      * llegar, si es gratis o de pago (con precio, moneda y enlace) y quién dirige (el de la campaña o,
      * si no cambia, el del evento). Lo que no se escribió no viaja: el bot no inventa un dato vacío.

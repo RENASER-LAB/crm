@@ -12,7 +12,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Las reglas de cuándo, dónde y cuánto de una campaña (V36, specs/011 data-model.md), sin base. */
+/** Las reglas de cuándo, dónde y cuánto de una campaña (V37, specs/011 data-model.md), sin base. */
 class CondicionesCampanaTest {
 
     private static CondicionesCampana pago(BigDecimal precio, String enlace) {

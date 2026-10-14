@@ -165,6 +165,18 @@ literales: todo sale de estas variables.
   `<prefijo>_Lead`.
 - **Completo y no calificado:** solo `<prefijo>_No_Calificado`.
 - **Botones:** `Contact` (WhatsApp) e `InitiateCheckout` (plan).
+- **Etapas del embudo** (`contratos/src/embudo.ts`, `sitio/src/lib/embudo.ts`): hasta 7 por evento, las de
+  `marca.embudo` o las de `seguimiento.embudo`. Cada una va al Pixel una vez por sesión como
+  `trackCustom('Etapa_<prefijo>_<Nombre>', {etapa, orden, de})` (`Etapa_Sistema_Alto_Vio_Precios`, hasta 50 caracteres).
+  Disparadores: `entro`, `seccion:<id>` (la sección estuvo un segundo en el medio de la pantalla), `bajo:25|50|75|100`,
+  `clic:registro|whatsapp|pago`, `formulario` (lo primero que escribe), `paso:<n>`, `registro` y `califico`.
+  Salen del kit y de `data-seccion`: por eso cada sección lleva su `data-seccion` aunque el diseño cambie.
+  Publicada en el CRM (base `/l/<código>/v<n>/` y `crm_campana`), cada etapa también va con `sendBeacon` a
+  `POST /l/<código>/etapas` (id de visita al azar de la pestaña, la etapa y las UTM; nada de la persona): es el
+  «Recorrido en la landing» de la consola. En vista previa no va.
+  Se editan en el panel: Marca → «Etapas del recorrido» (las de todos los eventos) y Datos del evento → «Etapas del
+  recorrido» (las de la marca o propias). El panel lee las secciones de la landing armada (`salida/<evento>/`) y
+  avisa de las etapas que no se contarían (`faltaParaDisparar`, lo mismo que el control `embudo` de la revisión).
 - **Antes del primer paint**, `Base` pone `data-rn-estado="activo"|"pasado"` en `<html>`. Los
   elementos con `data-rn-si="activo"` o `data-rn-si="pasado"` se muestran según ese estado.
 

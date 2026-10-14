@@ -43,7 +43,7 @@ PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh estado
 CRM ↔ bot, DeepSeek si `DEEPSEEK_API_KEY` es válida), crea rol y esquema, migra, arranca API y
 worker, da de alta el número en SOMBRA, valida el Caddyfile y reinicia CRM y Caddy (~1 minuto).
 Es idempotente: **repetirlo tras crear un evento** actualiza la lista de eventos que el bot puede
-operar. Con el CRM en **V36 o más** (spec 011) ya no hace falta: la credencial del bot hacia el CRM
+operar. Con el CRM en **V37 o más** (spec 011) ya no hace falta: la credencial del bot hacia el CRM
 lleva `"eventos":"*"` y el CRM la resuelve contra sus eventos en cada petición (con un CRM anterior la
 lista sigue siendo explícita, porque ese CRM no arranca con `"*"`). La
 [Consola del equipo](#consola-del-equipo) no tiene acción: se activa sola.

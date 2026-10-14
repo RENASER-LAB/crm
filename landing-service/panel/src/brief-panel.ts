@@ -41,7 +41,7 @@ export type DatosPanel = z.infer<typeof DatosPanel>;
 
 export interface ArchivoSubido { campo: string; nombre: string; datos: Buffer }
 
-const NOMBRES: Record<string, string> = { campana: 'Nombre del evento', sesiones: 'Fecha', fecha: 'fecha', hora_inicio: 'hora de inicio', hora_fin: 'hora de término', ciudad: 'ciudad', lugar: 'lugar', planes: 'Entrada', ponentes: 'Ponentes', referencias: 'Referencias', registro: 'Registro', cuestionario: 'Cuestionario', gracias: 'Grupo de WhatsApp', seguimiento: 'Opciones avanzadas' };
+const NOMBRES: Record<string, string> = { campana: 'Nombre del evento', sesiones: 'Fecha', fecha: 'fecha', hora_inicio: 'hora de inicio', hora_fin: 'hora de término', ciudad: 'ciudad', lugar: 'lugar', planes: 'Entrada', ponentes: 'Ponentes', referencias: 'Referencias', registro: 'Registro', cuestionario: 'Cuestionario', gracias: 'Grupo de WhatsApp', seguimiento: 'Opciones avanzadas', embudo: 'Etapa' };
 /** Errores de zod en frases simples: "Fecha 1, hora de término: Formato HH:MM". */
 export function mensajesZod(e: z.ZodError): string[] {
   return e.issues.map(i => {

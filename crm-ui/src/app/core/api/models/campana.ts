@@ -44,7 +44,7 @@ export interface Campana {
   variantes?: Array<VarianteResumen>;
 
   /**
-   * Concurrencia optimista: se manda como expectedVersion al guardar (V36)
+   * Concurrencia optimista: se manda como expectedVersion al guardar (V37)
    */
   version?: number;
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Slug, Url } from './comunes.ts';
+import { EMBUDO_POR_DEFECTO, Embudo } from './embudo.ts';
 
 export const Ponente = z.object({
   id: Slug,
@@ -24,6 +25,8 @@ export const Marca = z.object({
   cifras: z.array(Cifra).default([]),
   testimonios: z.array(Testimonio).default([]),
   pixels: z.array(Pixel).default([]),
+  /** Las etapas del embudo de todos los eventos; un evento las puede cambiar (seguimiento.embudo). */
+  embudo: Embudo.default(EMBUDO_POR_DEFECTO),
   whatsapp: z.object({ consultas: z.string().default(''), mensaje: z.string().default('') }).default({}),
   redes: z.object({ instagram: z.string().optional(), tiktok: z.string().optional(), youtube: z.string().optional(), facebook: z.string().optional() }).default({}),
   dominios_propios: z.array(z.string()).default(['escuelarenaser.com']),

@@ -17,7 +17,7 @@ Dos cambios con un mismo objetivo: que una persona de unos 40 años trabaje en *
    de la bandeja aparte, 13 se reutilizan, 17 se agregan y 4 no hacen falta ([research R1](research.md)). Después
    se retiran `conversation-ui/` y el puerto 8443, y se enmienda el principio VIII (3.0.0).
 2. **Alta fácil (US2–US5)**: en la ruta existente `/eventos/nuevo`, un formulario crea evento + campaña + primera
-   landing en un paso (`POST /api/admin/altas`, idempotente); los datos viven una vez en su nivel (V36); los
+   landing en un paso (`POST /api/admin/altas`, idempotente); los datos viven una vez en su nivel (V37); los
    valores habituales se ven en llano con «Cambiar»; una «Lista para publicar» por campaña reúne landings, flyer,
    enlace y «el bot lo reconoce»; «Aprobar y publicar» enciende evento e inscripción; la IA prepara landing y
    flyer en paralelo con avance en palabras; «Otra landing para otro anuncio» a un clic. El bot reconoce eventos
@@ -31,7 +31,7 @@ Dos cambios con un mismo objetivo: que una persona de unos 40 años trabaje en *
 **Primary Dependencies**: Spring Web/JdbcClient/Flyway; Angular signals + `resource`; FastAPI + psycopg;
 ng-openapi-gen (cliente de `contracts/openapi-crm.yaml`)
 
-**Storage**: PostgreSQL. CRM: una migración aditiva `V36__consola_unica.sql`. Bot: sin migración (siguiente
+**Storage**: PostgreSQL. CRM: una migración aditiva `V37__consola_unica.sql`. Bot: sin migración (siguiente
 libre `019`, no se usa)
 
 **Testing**: `./mvnw verify` · `npm --prefix crm-ui test` (vitest) · `uv run pytest` en `conversation-service`
@@ -63,7 +63,7 @@ pantalla nueva
 | III. QR sin datos | Sin cambios | Cumple |
 | IV. Puerta sin internet | Sin cambios | Cumple |
 | V. Autoridad | Bot = mensajes, historial, toma; el proxy no guarda nada y solo agrega el nombre del contacto (autoridad del CRM). CRM = eventos, campañas, FAQ. La IA no escribe fechas, sedes ni precios (FR-021). Integración solo por contratos | Cumple |
-| VI. No romper producción | `/api/intake` intacto; V36 aditiva; `BandejaFalsa` y `GeneradorLandingsFalso` en `dev`; despliegue fuera de esta spec | Cumple |
+| VI. No romper producción | `/api/intake` intacto; V37 aditiva; `BandejaFalsa` y `GeneradorLandingsFalso` en `dev`; despliegue fuera de esta spec | Cumple |
 | VII. Autonomía acotada | Nada se publica sin «Aprobar y publicar»; borradores IA `LISTO` no publican; descartes con motivo; FAQ con quién aprobó | Cumple |
 | VIII. Independencia | El bot sigue atendiendo y guardando sin CRM, pero la **atención humana** pasa a depender de la consola del CRM al quitar la 8443 | **Excepción → enmendada**: constitución 3.0.0 del 14/10/2026 (T054; ver Complexity Tracking y R12) |
 | Stack | UUIDv7 en tablas nuevas; contratos en `contracts/` en el mismo cambio (propuestos en `specs/011-…/contracts/`); idempotencia y auditoría de solo inserción en alta, publicar, borradores y FAQ; todo en español | Cumple |
@@ -106,7 +106,7 @@ src/main/java/com/renaser/crm/renaser_crm/
 ├── campanas/aplicacion/{AltaCampana,Preparacion,PublicarCampana,BorradoresIA}.java  # nuevos (F4)
 ├── campanas/** (GestionCampanas, GestionVariantes, Aprobacion, flyer/…)      # (F4)
 └── landingclient/GeneradorLandings.java (+ Falso)                            # nuevo (F4)
-src/main/resources/db/migration/V36__consola_unica.sql                        # (F4)
+src/main/resources/db/migration/V37__consola_unica.sql                        # (F4)
 
 conversation-service/src/renaser_conversacion/
 ├── dominio/atencion.py, dominio/seguimiento.py, dominio/contratos.py         # (F1)

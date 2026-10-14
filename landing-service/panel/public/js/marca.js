@@ -1,6 +1,11 @@
-/* Marca: ponentes, cifras, testimonios, contacto, Pixels y política de privacidad. */
+/* Marca: ponentes, cifras, testimonios, contacto, Pixels, etapas del recorrido y política de privacidad. */
 import { S } from './estado.js';
 import { esc, api, toast, clon, slug, ICO } from './util.js';
+import * as etapas from './etapas.js';
+
+/** Las de la marca: un evento sin etapas propias usa estas, menos las que no puede tener. */
+const NOTAS = { 'seccion:planes': 'Solo en los eventos con entradas.', 'clic:pago': 'Solo en los eventos de pago con link de pago.' };
+const opcionesEtapas = () => ({ a: 'mk-et', disparadores: S.etapasMarca?.disparadores ?? [], prefijo: '…', max: S.etapasMarca?.max ?? 7, errores: S.marcaEtErr ?? {}, nota: d => NOTAS[d] ?? null });
 
 const urlFoto = rel => `/api/marca/fotos/${rel.split('/').slice(-2).map(encodeURIComponent).join('/')}`;
 const sw = (attr, on, texto, color = 'var(--ok)') => `<label class="sw" style="color:var(--fg)"><input type="checkbox" style="accent-color:${color}" ${attr} ${on ? 'checked' : ''}>${texto}</label>`;
@@ -42,6 +47,11 @@ export function vMarca() {
       <label class="sw" style="color:var(--fg)"><input type="radio" name="px-def" style="accent-color:var(--accent)" data-mkdef="${i}" ${p.por_defecto ? 'checked' : ''}>Por defecto</label>
       <button class="mini" data-a="mk-quitar" data-l="pixels" data-i="${i}" aria-label="Quitar Pixel">${ICO.borrar}</button></div>`).join('')}
       <button class="btn" data-a="mk-agregar" data-l="pixels">${ICO.mas}Agregar Pixel</button></section>
+    <section class="card" id="etapas"><h2>Etapas del recorrido</h2>
+      <p class="small muted">Hasta dónde llega la gente en la landing: cada etapa va al Pixel como un evento propio (como Etapa_Sistema_Alto_Vio_Precios) y se ve en el recorrido de la campaña en el CRM. Las usan todos los eventos que no tengan las suyas.</p>
+      ${etapas.vLista(m.embudo, opcionesEtapas())}
+      <button class="btn-link" data-a="mk-et-siempre">Volver a las de siempre</button>
+      <p class="hint">Si cambias el nombre de una etapa, en Meta y en el recorrido empieza a contarse como una etapa nueva. Los eventos ya armados las toman cuando se vuelven a guardar o a publicar.</p></section>
     <section class="card"><h2>Política de privacidad</h2>
       ${txt('pv-url', 'Link a la política', m.privacidad.url ?? '', 'data-mk="privacidad.url"', { op: 1, ph: 'https://…', hint: 'Si lo dejas vacío, se crea una página con el texto de abajo.' })}
       ${txt('pv-txt', 'Texto', m.privacidad.texto, 'data-mk="privacidad.texto"', { area: 1 })}
@@ -60,8 +70,16 @@ function setRuta(obj, ruta, v) { const k = ruta.split('.'); let o = obj; k.slice
 export const acciones = {
   'mk-agregar': (el, ctx) => { S.marcaEd[el.dataset.l].push(NUEVOS[el.dataset.l]()); ctx.render(); },
   'mk-quitar': (el, ctx) => { S.marcaEd[el.dataset.l].splice(Number(el.dataset.i), 1); ctx.render(); },
+  'mk-et-agregar': (el, ctx) => { S.marcaEd.embudo.push(etapas.nueva(S.marcaEd.embudo, S.etapasMarca.disparadores)); ctx.render(); document.getElementById(`et-${S.marcaEd.embudo.length - 1}-nombre`)?.focus(); },
+  'mk-et-quitar': (el, ctx) => { S.marcaEd.embudo.splice(Number(el.dataset.i), 1); S.marcaEtErr = null; ctx.render(); },
+  'mk-et-subir': (el, ctx) => { etapas.mover(S.marcaEd.embudo, Number(el.dataset.i), -1); S.marcaEtErr = null; ctx.render(); },
+  'mk-et-bajar': (el, ctx) => { etapas.mover(S.marcaEd.embudo, Number(el.dataset.i), 1); S.marcaEtErr = null; ctx.render(); },
+  'mk-et-siempre': (el, ctx) => { S.marcaEd.embudo = clon(S.etapasMarca.por_defecto); S.marcaEtErr = null; ctx.render(); toast('Volvieron las etapas de siempre. Guarda la marca para usarlas.'); },
   'mk-guardar': async (el, ctx) => {
     const m = clon(S.marcaEd);
+    m.embudo = m.embudo.map(x => ({ nombre: String(x.nombre ?? '').trim(), disparador: x.disparador }));
+    S.marcaEtErr = etapas.validar(m.embudo, { max: S.etapasMarca?.max });
+    if (Object.keys(S.marcaEtErr).length) { S.marcaErr = { mensaje: 'Revisa las etapas del recorrido.' }; ctx.render(); document.querySelector('#etapas .bad, #etapas .err')?.scrollIntoView({ block: 'center' }); return; }
     const usados = new Set();
     m.ponentes.forEach(p => { if (!p.id) { let b = slug(p.nombre) || 'ponente', id = b, n = 2; while (usados.has(id) || m.ponentes.some(x => x !== p && x.id === id)) id = `${b}-${n++}`; p.id = id; } usados.add(p.id); });
     m.privacidad.url = m.privacidad.url?.trim() || null;
@@ -91,6 +109,7 @@ export async function subirFotos(id, files, ctx) {
 export function escribir(t) {
   const m = S.marcaEd; if (!m) return false;
   const d = t.dataset;
+  if (d.et) { const r = etapas.escribir(m.embudo, t, '…'); if (S.marcaEtErr) delete S.marcaEtErr[`et.${d.et}`]; return r; }
   if (d.mk) setRuta(m, d.mk, t.value);
   else if (d.mkb) setRuta(m, d.mkb, t.checked);
   else if (d.mkdef !== undefined) m.pixels.forEach((p, i) => (p.por_defecto = i === Number(d.mkdef)));

@@ -6,7 +6,7 @@ import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 import fastifyStatic from '@fastify/static';
 import fastifyMultipart from '@fastify/multipart';
 import Anthropic from '@anthropic-ai/sdk';
-import { Brief, Cuestionario, Marca, finDeSesion, inicioDeSesion, type Generar } from '@rn/contratos';
+import { Brief, Cuestionario, EMBUDO_POR_DEFECTO, MAX_ETAPAS, Marca, finDeSesion, inicioDeSesion, type Generar } from '@rn/contratos';
 import { rutasDesde, RAIZ_REPO, esSlug, esIdSeguro, existe, leerJSON, escribirJSON, nombreSeguro, dentroDe, type Rutas } from './rutas.ts';
 import { ETAPAS_EN_CURSO, NOMBRE_PAGINA, TERMINADAS, TEXTO_ETAPA, leerEstado, listarEventos, marcarInterrumpidos, type EstadoEvento } from './estado.ts';
 import { Cola } from './cola.ts';
@@ -18,6 +18,7 @@ import { ErrorPanel } from './errores.ts';
 import { comprimir } from './zip.ts';
 import { rutasEditor } from './editor/rutas.ts';
 import { rutasDatos } from './datos-evento.ts';
+import { disparadores, etapasLargasCon } from './etapas.ts';
 import { clienteCrm, resolverVinculo, rutasCrm, ErrorCrm, type ClienteCrm } from './crm.ts';
 
 export interface OpcionesApp {
@@ -271,10 +272,13 @@ export async function crearApp(op: OpcionesApp = {}) {
   app.delete('/api/fotos-ia/:borrador/:archivo', async req => { const f = fotoIA(req); await fs.rm(path.join(f.dir, f.archivo), { force: true }); return { ok: true }; });
 
   /* ---------- Marca ---------- */
-  app.get('/api/marca', async () => ({ marca: await leerMarca() }));
+  /** Con la marca, lo del editor de etapas: los disparadores del kit y las etapas de siempre. */
+  app.get('/api/marca', async () => ({ marca: await leerMarca(), etapas: { disparadores: disparadores(null), por_defecto: EMBUDO_POR_DEFECTO, max: MAX_ETAPAS } }));
   app.put('/api/marca', async req => {
     const m = Marca.safeParse((req.body as { marca?: unknown })?.marca);
     if (!m.success) throw new ErrorPanel(400, 'Revisa los datos de la marca.', mensajesZod(m.error));
+    const largas = await etapasLargasCon(r, m.data);
+    if (largas.length) throw new ErrorPanel(400, 'Revisa las etapas del recorrido.', largas);
     await escribirJSON(r.marca, m.data);
     return { marca: m.data };
   });

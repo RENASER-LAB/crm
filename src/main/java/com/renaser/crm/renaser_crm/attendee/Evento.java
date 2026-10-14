@@ -99,7 +99,7 @@ public class Evento extends EntidadBase {
     private String plantillaEncuesta;
 
     /**
-     * Quién dirige el evento y su rol (V36, specs/011): se escriben una vez aquí y los heredan sus campañas,
+     * Quién dirige el evento y su rol (V37, specs/011): se escriben una vez aquí y los heredan sus campañas,
      * su flyer y sus landings. Un evento de antes no los tiene: se muestra igual.
      */
     @Column(name = "quien_dirige")

@@ -7,7 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Cuándo, dónde y cuánto de una campaña, más allá de sus fechas y su sede (V36, specs/011 data-model.md).
+ * Cuándo, dónde y cuánto de una campaña, más allá de sus fechas y su sede (V37, specs/011 data-model.md).
  * Se escriben una vez, en la campaña, y de aquí los leen sus landings, su flyer y el bot.
  *
  * <p>Las reglas son las de la base ({@code ck_campana_*}), dichas antes y en llano, una por campo: así el

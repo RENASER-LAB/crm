@@ -34,7 +34,7 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
 
     @BeforeEach
     void prepararCatalogo() {
-        // Las preguntas frecuentes (V36) entran en el feed de cualquier credencial: se empieza sin ninguna.
+        // Las preguntas frecuentes (V37) entran en el feed de cualquier credencial: se empieza sin ninguna.
         jdbc.sql("delete from crm.conocimiento_faq").update();
         evento =eventos.save(new Evento(EVENTO, "us4-publicaciones", "Congreso ficticio", "Auditorio de prueba",
                 -16.4, -71.5, 15, 10, zona.getId(), reloj.instant()));

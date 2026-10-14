@@ -8,7 +8,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-/** Quién dirige y su rol, en el evento (V36, specs/011). */
+/** Quién dirige y su rol, en el evento (V37, specs/011). */
 class EventoQuienDirigeTest {
 
     private static Evento evento() {
