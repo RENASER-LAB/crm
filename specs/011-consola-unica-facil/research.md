@@ -176,13 +176,15 @@ Alternativa descartada: filtrar en el proxy recorriendo todas las páginas (lent
 
 **Decisión**: las FAQ se guardan en el CRM y se publican por el **mismo feed** que ya usa para eventos y campañas
 (`J/conversationclient/PublicacionesConversacion.java:listar`, que el worker `CS/workers/conocimiento.py` consulta
-cada 60 s). El contrato de publicación del bot ya acepta `type: FAQ` (`CS/dominio/contratos.py:418`). Se edita en
+cada 60 s). El contrato de publicación del bot ya acepta `type: FAQ` con `palabras` (≤ 100) y `respuesta`, sin caducidad
+obligatoria (`CS/dominio/contratos.py:417-440`). Se edita en
 **Ajustes**, sección «Lo que el bot sabe en general», con el mismo patrón de «Lo que el bot sabe» del evento; se
 quita «Base de conocimiento» de «Próximamente».
 
 Tabla nueva `crm.conocimiento_faq` en V36 (ver [data-model.md](data-model.md)). Sin hash en el navegador: el CRM
 calcula revisión y tombstone como hace con eventos. Antes del corte se cuentan las FAQ publicadas desde la 8443 en
-la base del bot; si hay alguna, se importan al CRM y se retiran las viejas con un tombstone (una sola vez).
+la base del bot; si hay alguna, se importan al CRM y se retiran las viejas con un tombstone de su misma
+`source`/`external_entity` (una sola vez; la fuente del feed del CRM es otra, así que no se pisan solas).
 
 Alternativa descartada: portar `sobre.ts` y un proxy a `POST /v1/publicaciones` (dos caminos de publicación y la
 credencial de la consola necesitaría `knowledge:publish`).

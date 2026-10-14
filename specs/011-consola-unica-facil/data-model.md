@@ -75,12 +75,13 @@ revisión y la aprobación de siempre.
 | Campo | Tipo | Regla |
 |---|---|---|
 | `id` | uuid PK | UUIDv7; `entity_id` en el feed = `faq:<id>` |
-| `pregunta` | text not null | 5–300 |
-| `respuesta` | text not null | 5–2000 |
+| `pregunta` | text not null | 5–300; título para el equipo («¿Dónde quedan?») |
+| `palabras` | text[] not null | 1–100 palabras o frases con que la gente lo pregunta (cada una 2–60); va a `content.palabras` del feed |
+| `respuesta` | text not null | 5–2000 (`content.respuesta`, máx. 4096 en el bot) |
 | `revision` | bigint not null default 1 | sube en cada cambio; el feed publica la última |
 | `retirada` | boolean not null default false | retirar = tombstone en el feed |
 | `aprobada_por`, `aprobada_en` | text, timestamptz | quién aprobó (hoy «consola») y cuándo (principio VII) |
-| `importada_de` | text null | `entity_id` de la FAQ publicada antes desde la bandeja aparte, si se importó |
+| `importada_de` | text null | `source` + `external_entity` de la FAQ publicada antes desde la bandeja aparte, si se importó (la vieja se retira con un tombstone de su misma fuente) |
 
 Auditoría de solo inserción (existente, `AuditoriaService.registrar`) para: `ALTA_COMBINADA`, `CAMPANA_PUBLICADA`,
 `CAMPANA_PREPARADA_SIN_PUBLICAR`, `BORRADOR_IA_LANZADO`, `BORRADOR_IA_FALLIDO`, `FAQ_PUBLICADA`, `FAQ_RETIRADA`.
