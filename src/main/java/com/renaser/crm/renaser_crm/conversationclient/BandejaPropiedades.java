@@ -5,37 +5,48 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
 
 /**
- * La bandeja de la consola (spec 011, research R2), bajo {@code renaser.conversacion.bandeja}. Apagada por
- * defecto: sin ella {@code /api/bandeja/**} responde 503 y el resto del CRM arranca igual. El origen del bot
- * es el mismo de los envíos ({@code renaser.conversacion.envios.base-url}).
+ * La bandeja de la consola (spec 011, research R2), bajo {@code renaser.conversacion.bandeja}. Se enciende sola: si
+ * el CRM ya habla con el bot para sus envíos ({@code renaser.conversacion.envios.base-url} y {@code …token}), la
+ * consola usa esa misma conexión y le pregunta al bot ({@code GET /v1/consola}) en nombre de qué operador y en qué
+ * cuenta actúa. El bot deja lista esa credencial por su cuenta (operador «consola», permisos, vigencia): no hay
+ * script ni variables de la bandeja en el despliegue.
  *
- * <p>Variables de despliegue: {@code RENASER_CONVERSACION_BANDEJA_HABILITADA}, {@code …_TOKEN},
- * {@code …_OPERADOR_ID}, {@code …_CUENTA_ID} y {@code …_TIMEOUT_MS}.
+ * <p>Sin conexión con el bot: en {@code dev}, {@link BandejaFalsa}; fuera de {@code dev}, «sin conexión».
  *
- * @param habilitada  enciende el proxy hacia el bot
- * @param token       credencial de servicio del bot (Bearer). Solo por variable de entorno; nunca en logs
- * @param operadorId  el operador «consola» del bot («Consola del equipo»): en su nombre se toma y se responde
- * @param cuentaId    la cuenta de WhatsApp del bot que atiende la consola (una sola)
+ * @param habilitada  vacío = encendida si hay conexión con el bot; {@code false} la apaga
+ *                    ({@code RENASER_CONVERSACION_BANDEJA_HABILITADA=false}); {@code true} exige la conexión
+ * @param token       otra credencial de servicio solo para la consola (opcional; por defecto, la de envíos)
+ * @param operadorId  fija el operador «consola» en vez de preguntárselo al bot (opcional)
+ * @param cuentaId    fija la cuenta en vez de preguntársela al bot (opcional)
  * @param timeoutMs   cuánto se espera al bot antes de decir «sin conexión» (3 s; máximo 10 s)
  */
 @ConfigurationProperties(prefix = "renaser.conversacion.bandeja")
 public record BandejaPropiedades(
-        @DefaultValue("false") boolean habilitada,
+        Boolean habilitada,
         String token,
         UUID operadorId,
         UUID cuentaId,
         @DefaultValue("3000") long timeoutMs) {
 
-    /** Encendida pero incompleta no arranca: es mejor un error claro al desplegar que un 502 en cada pantalla. */
     public void validar() {
-        if (!habilitada) return;
-        if (token == null || token.isBlank() || operadorId == null || cuentaId == null) {
-            throw new IllegalArgumentException(
-                    "La bandeja encendida necesita RENASER_CONVERSACION_BANDEJA_TOKEN, _OPERADOR_ID y _CUENTA_ID");
-        }
         if (timeoutMs <= 0 || timeoutMs > 10_000) {
             throw new IllegalArgumentException("RENASER_CONVERSACION_BANDEJA_TIMEOUT_MS debe estar entre 1 y 10000");
         }
+    }
+
+    /** Apagada a propósito ({@code habilitada=false}). */
+    public boolean apagada() {
+        return Boolean.FALSE.equals(habilitada);
+    }
+
+    /** Encendida a propósito ({@code habilitada=true}): sin conexión con el bot, el CRM no arranca. */
+    public boolean exigida() {
+        return Boolean.TRUE.equals(habilitada);
+    }
+
+    /** La credencial con la que la consola llama al bot: la propia si se configuró, si no la de envíos. */
+    public String credencial(String tokenEnvios) {
+        return token != null && !token.isBlank() ? token : tokenEnvios;
     }
 
     /** Sin la credencial: un record la imprimiría entera en cualquier log de configuración. */

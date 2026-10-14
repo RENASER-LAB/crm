@@ -118,15 +118,21 @@ public interface BandejaConversacion {
         private final URI base;
         private final String token;
         private final Duration timeout;
-        private final UUID cuenta;
-        private final UUID operador;
+        private final UUID cuentaFija;
+        private final UUID operadorFijo;
         private final ObjectMapper json;
         private final HttpClient http;
+        /** Lo que dijo {@code GET /v1/consola}; se vuelve a preguntar si el bot rechaza la credencial. */
+        private volatile UUID[] consola;
 
-        public Http(String baseUrl, BandejaPropiedades p, ObjectMapper json) {
-            this(baseUrl, p.token(), Duration.ofMillis(p.timeoutMs()), p.cuentaId(), p.operadorId(), json);
+        public Http(String baseUrl, String token, BandejaPropiedades p, ObjectMapper json) {
+            this(baseUrl, token, Duration.ofMillis(p.timeoutMs()), p.cuentaId(), p.operadorId(), json);
         }
 
+        /**
+         * {@code cuenta} y {@code operador} pueden ir vacíos (lo normal): se le preguntan al bot en la primera llamada,
+         * así el CRM no necesita variables propias de la bandeja.
+         */
         public Http(String baseUrl, String token, Duration timeout, UUID cuenta, UUID operador, ObjectMapper json) {
             URI uri = URI.create(baseUrl == null ? "" : baseUrl.trim());
             boolean local = Set.of("localhost", "127.0.0.1", "::1", "[::1]").contains(uri.getHost());
@@ -140,14 +146,11 @@ public interface BandejaConversacion {
             if (token == null || token.isBlank() || timeout.isNegative() || timeout.isZero() || timeout.toSeconds() > 10) {
                 throw new IllegalArgumentException("Credencial y timeout (≤10 s) de la bandeja requeridos");
             }
-            if (cuenta == null || operador == null) {
-                throw new IllegalArgumentException("La bandeja necesita la cuenta y el operador «consola» del bot");
-            }
             this.base = URI.create(uri.getScheme() + "://" + uri.getRawAuthority());
             this.token = token;
             this.timeout = timeout;
-            this.cuenta = cuenta;
-            this.operador = operador;
+            this.cuentaFija = cuenta;
+            this.operadorFijo = operador;
             this.json = json;
             this.http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(timeout)
                     .followRedirects(HttpClient.Redirect.NEVER).build();
@@ -155,12 +158,31 @@ public interface BandejaConversacion {
 
         @Override
         public UUID cuenta() {
-            return cuenta;
+            return cuentaFija != null ? cuentaFija : consola()[0];
         }
 
         @Override
         public UUID operador() {
-            return operador;
+            return operadorFijo != null ? operadorFijo : consola()[1];
+        }
+
+        /** {@code GET /v1/consola}: la cuenta y el operador «consola» de esta credencial, según el bot. */
+        private UUID[] consola() {
+            UUID[] vigente = consola;
+            if (vigente != null) return vigente;
+            Respuesta r = llamar("GET", "/v1/consola", Map.of(), null, null);
+            if (!r.ok()) {
+                // 404 consola_no_configurada: el bot aún no dejó lista la consola (lo hace solo, cada minuto).
+                throw new CredencialRechazada(r.status(), r.codigo());
+            }
+            try {
+                vigente = new UUID[] {UUID.fromString(r.cuerpo().path("account_id").asString()),
+                        UUID.fromString(r.cuerpo().path("operador_id").asString())};
+            } catch (RuntimeException e) {
+                throw new NoDisponible("respuesta de /v1/consola fuera de contrato");
+            }
+            consola = vigente;
+            return vigente;
         }
 
         @Override
@@ -253,7 +275,12 @@ public interface BandejaConversacion {
                 Thread.currentThread().interrupt();
                 throw new NoDisponible("interrumpido");
             }
-            return interpretar(r.statusCode(), r.body());
+            try {
+                return interpretar(r.statusCode(), r.body());
+            } catch (CredencialRechazada e) {
+                consola = null; // credencial rotada u operador rehecho: se vuelve a preguntar
+                throw e;
+            }
         }
 
         private Respuesta interpretar(int status, byte[] cuerpo) {
@@ -285,17 +312,25 @@ public interface BandejaConversacion {
     }
 
     /**
-     * Elige la implementación al arrancar: encendida, la real (también en {@code dev}, para probar contra el bot
-     * local); apagada en {@code dev}, la falsa; apagada fuera de {@code dev}, una que siempre dice «no disponible».
+     * Elige la implementación al arrancar. Con conexión con el bot (la dirección y la credencial de los envíos) y sin
+     * {@code habilitada=false}, la real (también en {@code dev}, para probar contra el bot local); sin conexión en
+     * {@code dev}, la falsa; sin conexión fuera de {@code dev} o apagada, una que siempre dice «no disponible».
      */
     @Configuration
     class Configuracion {
         @Bean
         BandejaConversacion bandejaConversacion(BandejaPropiedades p, Environment entorno, ObjectMapper json, Clock reloj,
-                @Value("${renaser.conversacion.envios.base-url:}") String baseUrl) {
+                @Value("${renaser.conversacion.envios.base-url:}") String baseUrl,
+                @Value("${renaser.conversacion.envios.token:}") String tokenEnvios) {
             p.validar();
-            if (p.habilitada()) {
-                return new Http(baseUrl, p, json);
+            String token = p.credencial(tokenEnvios);
+            boolean conexion = baseUrl != null && !baseUrl.isBlank() && token != null && !token.isBlank();
+            if (p.exigida() && !conexion) {
+                throw new IllegalArgumentException("La bandeja encendida necesita RENASER_CONVERSACION_ENVIOS_BASE_URL"
+                        + " y RENASER_CONVERSACION_ENVIOS_TOKEN (la conexión con el bot)");
+            }
+            if (conexion && !p.apagada()) {
+                return new Http(baseUrl, token, p, json);
             }
             if (entorno.matchesProfiles("dev")) {
                 return new BandejaFalsa(p, json, reloj);

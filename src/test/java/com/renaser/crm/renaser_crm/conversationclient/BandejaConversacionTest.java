@@ -183,38 +183,69 @@ class BandejaConversacionTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new BandejaConversacion.Http("https://bot.ejemplo", TOKEN, Duration.ofSeconds(11), CUENTA, CONSOLA, json))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new BandejaConversacion.Http("https://bot.ejemplo", TOKEN, t, null, CONSOLA, json))
-                .isInstanceOf(IllegalArgumentException.class);
+        // Sin cuenta ni operador: se le preguntan al bot en la primera llamada.
+        assertThat(new BandejaConversacion.Http("https://bot.ejemplo", TOKEN, t, null, null, json)).isNotNull();
         assertThat(new BandejaConversacion.Http("https://bot.ejemplo/", TOKEN, t, CUENTA, CONSOLA, json).cuenta()).isEqualTo(CUENTA);
         assertThat(new BandejaConversacion.Http("http://localhost:8010", TOKEN, t, CUENTA, CONSOLA, json).operador()).isEqualTo(CONSOLA);
     }
 
     @Test
     void propiedadesValidanYNoImprimenLaCredencial() {
-        var apagada = new BandejaPropiedades(false, null, null, null, 3000);
-        apagada.validar();
-        assertThatThrownBy(() -> new BandejaPropiedades(true, TOKEN, CONSOLA, null, 3000).validar())
-                .isInstanceOf(IllegalArgumentException.class);
+        new BandejaPropiedades(null, null, null, null, 3000).validar();
         assertThatThrownBy(() -> new BandejaPropiedades(true, TOKEN, CONSOLA, CUENTA, 20_000).validar())
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(new BandejaPropiedades(true, TOKEN, CONSOLA, CUENTA, 3000).toString()).doesNotContain(TOKEN);
+        assertThat(new BandejaPropiedades(null, null, null, null, 3000).credencial("de-envios")).isEqualTo("de-envios");
+        assertThat(new BandejaPropiedades(null, TOKEN, null, null, 3000).credencial("de-envios")).isEqualTo(TOKEN);
     }
 
     @Test
-    void eligeLaImplementacionAlArrancar() {
+    void seEnciendeSolaConLaConexionDeLosEnvios() {
         var config = new BandejaConversacion.Configuracion();
         Clock reloj = Clock.systemUTC();
-        var encendida = new BandejaPropiedades(true, TOKEN, CONSOLA, CUENTA, 3000);
+        var porDefecto = new BandejaPropiedades(null, null, null, null, 3000);
         var apagada = new BandejaPropiedades(false, null, null, null, 3000);
         var dev = new MockEnvironment();
         dev.setActiveProfiles("dev");
-        assertThat(config.bandejaConversacion(encendida, dev, json, reloj, url())).isInstanceOf(BandejaConversacion.Http.class);
-        assertThat(config.bandejaConversacion(apagada, dev, json, reloj, "")).isInstanceOf(BandejaFalsa.class);
-        BandejaConversacion prod = config.bandejaConversacion(apagada, new MockEnvironment(), json, reloj, "");
-        assertThat(prod).isInstanceOf(BandejaConversacion.Apagada.class);
-        assertThatThrownBy(prod::cuentas).isInstanceOf(NoDisponible.class);
-        assertThatThrownBy(() -> config.bandejaConversacion(new BandejaPropiedades(true, "", CONSOLA, CUENTA, 3000), dev, json, reloj, url()))
+        var prod = new MockEnvironment();
+        // Con la dirección y la credencial de los envíos: la real, en dev y fuera de dev.
+        assertThat(config.bandejaConversacion(porDefecto, prod, json, reloj, url(), TOKEN)).isInstanceOf(BandejaConversacion.Http.class);
+        assertThat(config.bandejaConversacion(porDefecto, dev, json, reloj, url(), TOKEN)).isInstanceOf(BandejaConversacion.Http.class);
+        // El interruptor la apaga aunque haya conexión.
+        assertThat(config.bandejaConversacion(apagada, prod, json, reloj, url(), TOKEN)).isInstanceOf(BandejaConversacion.Apagada.class);
+        // Sin conexión: la falsa en dev, «no disponible» fuera de dev.
+        assertThat(config.bandejaConversacion(porDefecto, dev, json, reloj, "", "")).isInstanceOf(BandejaFalsa.class);
+        assertThat(config.bandejaConversacion(apagada, dev, json, reloj, "", "")).isInstanceOf(BandejaFalsa.class);
+        BandejaConversacion sin = config.bandejaConversacion(porDefecto, prod, json, reloj, "https://bot.ejemplo", "");
+        assertThat(sin).isInstanceOf(BandejaConversacion.Apagada.class);
+        assertThatThrownBy(sin::cuentas).isInstanceOf(NoDisponible.class);
+        // Exigida sin conexión: no arranca.
+        assertThatThrownBy(() -> config.bandejaConversacion(new BandejaPropiedades(true, null, null, null, 3000), prod, json, reloj, url(), ""))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void preguntaAlBotLaCuentaYElOperadorUnaVez() {
+        var http = new BandejaConversacion.Http(url(), TOKEN, Duration.ofMillis(800), null, null, json);
+        responde(404, "{\"code\":\"consola_no_configurada\"}");
+        assertThatThrownBy(http::cuenta).isInstanceOf(CredencialRechazada.class);
+        responde(200, "{\"account_id\":\"" + CUENTA + "\",\"operador_id\":\"" + CONSOLA + "\",\"nombre\":\"Consola del equipo\"}");
+        assertThat(http.cuenta()).isEqualTo(CUENTA);
+        assertThat(http.operador()).isEqualTo(CONSOLA);
+        assertThat(recibidas.getLast().ruta()).isEqualTo("/v1/consola");
+        assertThat(recibidas.getLast().cabeceras()).containsEntry("authorization", "Bearer " + TOKEN);
+        int llamadas = recibidas.size();
+        http.cuenta();
+        assertThat(recibidas).hasSize(llamadas);
+        // Si el bot rechaza la credencial, la próxima vez se vuelve a preguntar.
+        responde(401, "{\"code\":\"credencial_invalida\"}");
+        assertThatThrownBy(http::cuentas).isInstanceOf(CredencialRechazada.class);
+        responde(200, "{\"account_id\":\"" + CUENTA + "\",\"operador_id\":\"" + CONSOLA + "\",\"nombre\":\"x\"}");
+        http.operador();
+        assertThat(recibidas.getLast().ruta()).isEqualTo("/v1/consola");
+        responde(200, "{\"account_id\":\"no-es-uuid\"}");
+        var otra = new BandejaConversacion.Http(url(), TOKEN, Duration.ofMillis(800), null, null, json);
+        assertThatThrownBy(otra::operador).isInstanceOf(NoDisponible.class);
     }
 
     // ------------------------------------------------------------------ bandeja falsa (dev)

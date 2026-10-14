@@ -72,6 +72,17 @@ class BandejaControllerIT extends PruebaDeIntegracion {
                     }
                 }
                 String ruta = e.getRequestURI().getPath();
+                if (ruta.equals("/v1/consola") && !RESPUESTAS.containsKey("GET /v1/consola")) {
+                    // El CRM pregunta una vez en nombre de quién actúa su credencial (sin variables de la bandeja).
+                    boolean propia = ("Bearer " + TOKEN).equals(e.getRequestHeaders().getFirst("Authorization"));
+                    byte[] b = (propia ? "{\"operador_id\":\"%s\",\"account_id\":\"%s\",\"nombre\":\"Consola del equipo\"}"
+                            .formatted(CONSOLA, CUENTA) : "{\"code\":\"credencial_invalida\"}").getBytes(StandardCharsets.UTF_8);
+                    e.getResponseHeaders().add("Content-Type", "application/json");
+                    e.sendResponseHeaders(propia ? 200 : 401, b.length);
+                    e.getResponseBody().write(b);
+                    e.close();
+                    return;
+                }
                 RECIBIDAS.add(new Recibida(e.getRequestMethod(), ruta, query, e.getRequestHeaders().getFirst("Authorization"),
                         e.getRequestHeaders().getFirst("Idempotency-Key"),
                         new String(e.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
@@ -101,12 +112,11 @@ class BandejaControllerIT extends PruebaDeIntegracion {
 
     @DynamicPropertySource
     static void bandeja(DynamicPropertyRegistry r) {
-        r.add("renaser.conversacion.bandeja.habilitada", () -> "true");
-        r.add("renaser.conversacion.bandeja.token", () -> TOKEN);
-        r.add("renaser.conversacion.bandeja.operador-id", CONSOLA::toString);
-        r.add("renaser.conversacion.bandeja.cuenta-id", CUENTA::toString);
+        // Sin variables de la bandeja: se enciende sola con la conexión de los envíos y le pregunta al bot
+        // (/v1/consola) la cuenta y el operador «consola».
         r.add("renaser.conversacion.bandeja.timeout-ms", () -> "700");
         r.add("renaser.conversacion.envios.base-url", () -> "http://127.0.0.1:" + BOT.getAddress().getPort());
+        r.add("renaser.conversacion.envios.token", () -> TOKEN);
     }
 
     @BeforeEach
