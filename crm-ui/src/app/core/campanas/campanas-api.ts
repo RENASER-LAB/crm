@@ -80,7 +80,10 @@ export interface Campana {
   estado: EstadoCampana;
   rutaActiva: boolean;
   rutaRespuestas: number;
-  /** Si es `false`, «Inscribirme» del bot manda el enlace en vez del mini formulario. */
+  /**
+   * Si es `false`, el bot no inscribe en este evento por el chat: «Inscribirme» contesta que por ahí no
+   * hay inscripción abierta y pide el nombre (`SIN_INSCRIPCION` de `conversation-service`).
+   */
   inscripcionWhatsappDelEvento: boolean;
   saludoWa: string | null;
   variantes: VarianteResumen[];

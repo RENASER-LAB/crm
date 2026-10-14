@@ -180,9 +180,11 @@ function nulo(texto: string | null): string | null {
       <section class="card seccion" aria-labelledby="t-esencial">
         <h2 id="t-esencial">Lo esencial</h2>
         <label class="campo">
-          <span class="etiqueta">Descripción <span class="muted opcional">(opcional, solo la ve el equipo)</span></span>
+          <span class="etiqueta">Descripción <span class="muted opcional">(opcional)</span></span>
           <textarea rows="2" [value]="borrador().descripcion" (input)="cambiar('descripcion', valor($event))"
                     placeholder="Ej.: Taller de liderazgo para emprendedores"></textarea>
+          <small class="muted">La lee el bot de WhatsApp para entender de qué trata el evento. No se la manda tal cual
+            a nadie.</small>
         </label>
 
         <!-- Las fechas, el horario y la sede viven en cada campaña: aquí solo se ven. -->
@@ -260,8 +262,10 @@ function nulo(texto: string | null): string | null {
               <input readonly [value]="enlaceWhatsApp(d)" aria-label="Enlace para sacar la entrada por WhatsApp" />
               <button type="button" (click)="copiar(enlaceWhatsApp(d))">Copiar enlace de WhatsApp</button>
             </div>
-            <p class="muted nota">Para el grupo de WhatsApp: quien lo pulsa le escribe al bot, se inscribe
-              ahí mismo (nombre y «SÍ, ACEPTO») y recibe su QR. No borren lo que va entre paréntesis.</p>
+            <p class="muted nota">Para el grupo de WhatsApp: quien lo pulsa le escribe al bot. El bot le pide su
+              nombre, le muestra el evento con sus fechas y la autorización, y la persona se inscribe tocando un botón
+              «Acepto»; después toca «Entrada» y recibe su QR. No borren lo que va entre paréntesis: así sabe el bot de
+              qué evento es.</p>
           } @else {
             <p class="muted nota">Apagada: el bot no atiende el enlace de este evento. Actívala y guarda
               para ver el enlace de WhatsApp.</p>

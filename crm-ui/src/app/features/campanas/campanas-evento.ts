@@ -75,8 +75,9 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
     } @else {
       @if (evento(); as ev) {
         @if (!ev.inscripcionWhatsapp) {
-          <p class="caja aviso">Este evento no tiene la <strong>inscripción por WhatsApp</strong>: cuando alguien pulse
-            «Inscribirme» en el bot, le llegará el enlace de registro en vez del mini formulario del chat.
+          <p class="caja aviso">Este evento no tiene la <strong>inscripción por WhatsApp</strong>: nadie puede
+            inscribirse en él por el chat. Si alguien pulsa «Inscribirme» en el bot y no hay otro evento abierto, el bot
+            le responde que por ahí no hay inscripción abierta y le pide su nombre para avisarle.
             <a [routerLink]="['/eventos', ev.id]">Actívala en el evento</a>.</p>
         }
       }
