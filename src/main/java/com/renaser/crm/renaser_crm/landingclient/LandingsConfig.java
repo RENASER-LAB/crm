@@ -1,6 +1,5 @@
 package com.renaser.crm.renaser_crm.landingclient;
 
-import com.renaser.crm.renaser_crm.campanas.aplicacion.GestionVariantes;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.List;
@@ -25,7 +24,8 @@ class LandingsConfig {
 
     @Bean
     GeneradorLandings generadorLandings(GeneradorLandingsPropiedades propiedades, Environment entorno,
-                                        ObjectMapper json, ObjectProvider<GestionVariantes> variantes) {
+                                        ObjectMapper json,
+                                        ObjectProvider<GeneradorLandingsFalso.Subida> subida) {
         String modo = propiedades.modo();
         if (modo == null) {
             List<String> perfiles = List.of(entorno.getActiveProfiles());
@@ -37,8 +37,9 @@ class LandingsConfig {
                     .connectTimeout(Duration.ofSeconds(3))
                     .followRedirects(HttpClient.Redirect.NEVER)
                     .build(), json, propiedades);
+            // La subida la pone el módulo de campañas (SubidaDeLandingFalsa): este módulo no depende de él.
             case "fake" -> new GeneradorLandingsFalso((varianteId, nombre, html) ->
-                    variantes.getObject().subirVersion(varianteId, nombre, html));
+                    subida.getObject().subir(varianteId, nombre, html));
             default -> new GeneradorLandingsApagado();
         };
     }
