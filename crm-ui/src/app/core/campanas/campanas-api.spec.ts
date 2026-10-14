@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   AprobacionBloqueada,
   CampanasApi,
+  CamposInvalidos,
+  Conflicto,
   errorDeArchivo,
   errorDeMotivo,
   estadoDerivado,
@@ -27,6 +29,48 @@ describe('CampanasApi', () => {
   });
 
   afterEach(() => http.verify());
+
+  it('el alta va con su clave; un 422 con campos llega como CamposInvalidos', async () => {
+    const p = api.alta({ campana: { dias: [{ fecha: '2099-10-02', inicio: '18:00', fin: '21:00' }], ciudad: '', sede: 'x' } }, 'k-1');
+    const req = http.expectOne({ method: 'POST', url: '/api/admin/altas' });
+    expect(req.request.headers.get('Idempotency-Key')).toBe('k-1');
+    req.flush({ detail: 'Escribe la ciudad donde es.', campos: { 'campana.ciudad': 'Escribe la ciudad donde es.' } },
+      { status: 422, statusText: 'Unprocessable' });
+    const e = await p.catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(CamposInvalidos);
+    expect((e as CamposInvalidos).campos).toEqual({ 'campana.ciudad': 'Escribe la ciudad donde es.' });
+  });
+
+  it('guardar manda la versión leída; si otra persona se adelantó, llega un Conflicto con su código', async () => {
+    const p = api.editar('c1', { nombre: 'Riqueza', expectedVersion: 3, cupos: 40 });
+    const req = http.expectOne({ method: 'PUT', url: '/api/admin/campanas/c1' });
+    expect(req.request.body.expectedVersion).toBe(3);
+    req.flush({ detail: 'Otra persona cambió esta campaña. Recarga para ver sus cambios.', codigo: 'version_obsoleta' },
+      { status: 409, statusText: 'Conflict' });
+    const e = (await p.catch((x: unknown) => x)) as Conflicto;
+    expect(e).toBeInstanceOf(Conflicto);
+    expect(e.codigo).toBe('version_obsoleta');
+    expect(e.message).toContain('Otra persona');
+  });
+
+  it('otra landing va con su clave y, si no se pide, sin IA; publicar y la lista para publicar', async () => {
+    void api.crearVariante('c1', { nombre: null }, 'k-2');
+    const otra = http.expectOne({ method: 'POST', url: '/api/admin/campanas/c1/variantes' });
+    expect(otra.request.headers.get('Idempotency-Key')).toBe('k-2');
+    expect(otra.request.body).toEqual({ prepararConIA: false, nombre: null });
+    otra.flush({});
+
+    void api.publicar('c1', true, 'k-3');
+    const pub = http.expectOne({ method: 'POST', url: '/api/admin/campanas/c1/publicar' });
+    expect(pub.request.body).toEqual({ publicarAhora: true });
+    expect(pub.request.headers.get('Idempotency-Key')).toBe('k-3');
+    pub.flush({ campanaId: 'c1', lista: true, piezas: [] });
+
+    void api.preparacion('c1');
+    http.expectOne({ method: 'GET', url: '/api/admin/campanas/c1/preparacion' }).flush({ campanaId: 'c1', lista: false, piezas: [] });
+    void api.reintentarBorrador('c1', 'b1');
+    http.expectOne({ method: 'POST', url: '/api/admin/campanas/c1/borradores/b1/reintentar' }).flush({});
+  });
 
   it('pide la vista previa como texto: nunca se interpreta en el origen de la consola', async () => {
     const p = api.vistaPrevia('v1', 2);
@@ -104,13 +148,13 @@ describe('utilidades de campañas', () => {
 
   it('calcula el estado derivado como la tabla del modelo de datos', () => {
     expect(estadoDerivado(varianteDePrueba())).toBe('Lista para aprobar');
-    expect(estadoDerivado(varianteDePrueba({ versionVigente: null }))).toBe('Sin HTML');
+    expect(estadoDerivado(varianteDePrueba({ versionVigente: null }))).toBe('Sin página');
     expect(estadoDerivado(varianteDePrueba({ versionAprobada: 1 }))).toBe('Aprobada v1');
     expect(estadoDerivado(varianteDePrueba({ versionVigente: 3, versionAprobada: 2 }))).toBe('Aprobada v2 · v3 sin aprobar');
     expect(estadoDerivado(varianteDePrueba({ estado: 'ARCHIVADA' }))).toBe('Archivada');
     expect(
       estadoDerivado(varianteDePrueba({ mapeo: [{ etiqueta: 'Miércoles 16', diaEventoId: 'd16', confirmado: false, confianza: 0.9 }] })),
-    ).toBe('Mapeo pendiente');
+    ).toBe('Faltan las fechas del formulario');
   });
 
   it('bloquea aprobar mientras quede un bloqueante abierto, y no por un aviso', () => {
@@ -144,7 +188,7 @@ describe('utilidades de campañas', () => {
 
   it('valida el archivo y el motivo antes de ir al servidor', () => {
     expect(errorDeArchivo({ name: 'landing.html', size: 900_000 })).toBeNull();
-    expect(errorDeArchivo({ name: 'landing.pdf', size: 10 })).toContain('no es un HTML');
+    expect(errorDeArchivo({ name: 'landing.pdf', size: 10 })).toContain('no es una página web');
     expect(errorDeArchivo({ name: 'landing.html', size: 6 * 1024 * 1024 })).toContain('5 MB');
     expect(errorDeMotivo('ok')).not.toBeNull();
     expect(errorDeMotivo('Es la fecha de cierre')).toBeNull();
