@@ -1,6 +1,7 @@
 /* El CRM (specs/010 del CRM): crear una landing desde una campaña, conectarla y publicarla en el CRM. */
 import { S, persistir, reiniciarBorrador } from './estado.js';
 import { api, esc, toast } from './util.js';
+import { rutaConsola } from './consola.js';
 
 const C = { conectado: null, eventos: null, detalle: null, eventoId: '', varianteId: '', estado: {}, abierto: null, publicando: null, ultimo: {} };
 
@@ -80,7 +81,7 @@ export function bloque(d, trabajando) {
     <button class="btn btn-primary" data-a="crm-publicar" data-id="${esc(d.evento)}" ${trabajando || C.publicando ? 'disabled' : ''}>${C.publicando === d.evento ? 'Publicando…' : 'Publicar esta versión en el CRM'}</button>
     <p class="small muted" style="margin-top:-6px">Se sube como versión nueva; en el CRM se revisa y se aprueba.</p>
     ${ultimo ? `<div class="aviso ok"><i></i>${esc(ultimo)}</div>` : ''}
-    <div class="row">${u.consola ? `<a class="btn" href="${esc(u.consola)}" target="_blank" rel="noopener">Revisar y aprobar en el CRM</a>` : ''}
+    <div class="row">${u.consola ? `<a class="btn" href="${esc(u.consola)}" target="_blank" rel="noopener"${rutaConsola(u.consola)}>Revisar y aprobar en el CRM</a>` : ''}
       ${u.vista ? `<a class="btn" href="${esc(u.vista)}" target="_blank" rel="noopener">Ver la versión subida</a>` : ''}</div>
     ${u.publica ? `<p class="small">Publicada en <a href="${esc(u.publica)}" target="_blank" rel="noopener">${esc(u.publica)}</a>: es el link para los anuncios.</p>` : ''}
     ${C.abierto === d.evento ? selector('crm-conectar', 'Cambiar de variante') : `<button class="btn-link" data-a="crm-abrir" data-id="${esc(d.evento)}">Conectar con otra variante</button>`}</div>`;

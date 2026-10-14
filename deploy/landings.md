@@ -46,8 +46,10 @@ Un push a `main` (o «Run workflow») corre las pruebas del generador, sube la i
 docker pull <registro>/renaser-landings:<sha> && docker tag … renaser-landings:local && docker compose up -d landings
 ```
 
-Comprueba que `https://<dominio>:8444/` pida la clave y abra el panel. En la consola, en una variante, tiene que
-aparecer «Crear con el generador de landings».
+Comprueba que `https://<dominio>:8444/` pida la clave y abra el panel. En la consola, el menú **Landings** abre el
+mismo panel dentro de la consola, sin volver a pedir la clave, y en una variante «Crear con el generador de landings»
+lleva ahí. La consola deja la clave en la cookie `rn_generador` al entrar y el `:8444` la pasa a `Authorization`
+(`deploy/crm.caddy`, snippet `landings`): por eso hay que copiar el `crm.caddy` de `main` y recargar Caddy.
 
 ## 6. Traer los eventos que ya se hicieron en la máquina del equipo (opcional)
 

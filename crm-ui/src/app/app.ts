@@ -104,6 +104,7 @@ export class App {
       map((e) => ({
         url: e.urlAfterRedirects,
         fullscreen: this.deepest(this.router.routerState.snapshot.root).data['fullscreen'] === true,
+        plano: this.deepest(this.router.routerState.snapshot.root).data['plano'] === true,
       })),
     ),
     { initialValue: null },
@@ -112,6 +113,8 @@ export class App {
   /** true cuando la ruta activa pide pantalla completa, o todavía no se sabe. */
   protected readonly fullscreen = computed(() => this.navegacion()?.fullscreen ?? true);
   protected readonly url = computed(() => this.navegacion()?.url ?? '');
+  /** La pantalla ocupa todo el área de contenido, sin márgenes (el generador de landings). */
+  protected readonly plano = computed(() => this.navegacion()?.plano ?? false);
 
   // ---- navegación agrupada
   protected readonly apariencia = inject(AparienciaStore);

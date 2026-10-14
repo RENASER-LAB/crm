@@ -313,3 +313,11 @@ span.dv-lista-n{cursor:default}
 .et-px{font:.76rem/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);overflow-wrap:anywhere}
 .et-acc{display:grid;gap:6px}
 .mini:disabled{opacity:.35;cursor:default}
+/* Dentro de la consola del CRM (js/consola.js): su paleta, su letra y sin la marca del panel. */
+:root[data-consola]{--f-display:"Geist",system-ui,sans-serif;--f-body:"Geist",system-ui,-apple-system,"Segoe UI",sans-serif}
+:root[data-consola][data-theme="light"]{--bg:#f4f6fb;--surface:#ffffff;--surface-2:#f8fafc;--line:#e4e8f0;--fg:#0f172a;--muted:#475569;--ok:#146c32;--bad:#b42318}
+:root[data-consola][data-theme="dark"]{--bg:#0b1120;--surface:#121a2e;--surface-2:#162038;--line:#223052;--fg:#e8edf6;--muted:#b6c2d6;--bad:#f0786b}
+:root[data-consola] h1,:root[data-consola] h2,:root[data-consola] h3,:root[data-consola] .marca{font-stretch:normal}
+:root[data-consola] .topbar .marca{letter-spacing:.02em;text-transform:none;font-size:.95rem}
+:root[data-consola] .topbar .marca i{display:none}
+:root[data-consola] body{margin:0}
