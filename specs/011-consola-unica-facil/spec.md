@@ -38,9 +38,15 @@ más landings** (una por anuncio o canal; hoy se llaman «variantes»).
   azul de `main` (spec 004). «No la separes».
 - Q: ¿Hay un cuello de botella que medir? → A: No. El objetivo es que crear eventos y campañas sea
   fácil para una persona de unos 40 años.
-- Q: ¿Cómo se entra? → A: Con una cuenta individual por persona del equipo (la que ya usa la
-  bandeja del bot), pedida una sola vez por sesión dentro de la consola. Queda registrado quién
-  respondió.
+- Q: ¿Cómo se entra? → A: Sin un segundo inicio de sesión: quien entra a la consola ya puede
+  atender («que no esté restringido como está»). Las respuestas quedan registradas como hechas
+  desde la consola del equipo, con fecha y hora.
+- Q: ¿Se duplica algo entre la consola y la bandeja del bot? → A: Hoy sí. Ambas tienen lista y chat
+  de conversaciones (la de la consola lee el chat viejo, sin mensajes nuevos desde el 13/10), y la
+  bandeja del bot tiene además conocimiento, seguimiento y métricas propias. Queda una sola
+  pantalla de conversaciones (con el chat viejo como «Historial»), un solo lugar para lo que sabe el
+  bot (el evento en el CRM), el seguimiento en la ficha de la persona y las métricas del bot como
+  sección de Métricas. La aplicación aparte queda solo como respaldo de emergencia.
 - Q: ¿Las landings de una campaña pueden tener otras fechas o sede? → A: No. Heredan siempre las
   fechas y la sede de su campaña.
 - Q: ¿Inscripción por WhatsApp en eventos de pago? → A: Queda apagada en eventos de pago: la
@@ -73,11 +79,12 @@ abrir la aplicación aparte.
    plantillas aprobadas.
 4. **Given** que otra persona del equipo tomó la conversación, **When** alguien más intenta
    responder, **Then** la consola dice quién la tiene y no envía nada duplicado.
-5. **Given** que el resto del CRM no responde, **When** alguien abre la bandeja, **Then** puede
-   seguir leyendo y respondiendo conversaciones, y la consola avisa que los datos del CRM (ficha,
-   inscripciones) no están disponibles por ahora.
+5. **Given** que el CRM no responde, **When** el equipo necesita atender, **Then** puede usar la
+   bandeja de respaldo de emergencia, que sigue funcionando sin el CRM.
 6. **Given** una conversación de la etapa anterior al bot nuevo, **When** alguien la busca,
-   **Then** la encuentra en «Historial», de solo lectura, separada de la bandeja activa.
+   **Then** la encuentra en la pestaña «Historial» de la misma pantalla, de solo lectura.
+7. **Given** una persona del equipo que ya entró a la consola, **When** abre «Conversaciones»,
+   **Then** puede atender sin un segundo usuario ni contraseña.
 
 ---
 
@@ -228,18 +235,22 @@ con un clic y obtiene un enlace propio que atribuye las inscripciones a esa land
   hoy hace la aplicación aparte.
 - **FR-003**: El servicio de conversación MUST seguir siendo la autoridad de mensajes, historial
   y toma humana; la consola no guarda una segunda copia que pueda contradecirlo.
-- **FR-004**: La bandeja MUST seguir funcionando aunque el resto del CRM no responda, avisando
-  qué datos del CRM no están disponibles.
+- **FR-004**: Si el CRM no responde, el equipo MUST poder atender desde una bandeja de respaldo
+  de emergencia que no depende del CRM (la aplicación aparte actual, fuera del uso diario).
 - **FR-005**: El menú y la campana MUST mostrar cuántas conversaciones esperan a una persona y
   actualizarse sin recargar la página.
-- **FR-006**: Cada respuesta y cada toma MUST quedar registrada con la persona del equipo que la
-  hizo.
-- **FR-007**: El acceso a la bandeja MUST ser con una cuenta individual por persona del equipo,
-  pedida una sola vez por sesión dentro de la consola, sin abrir otra aplicación.
+- **FR-006**: Cada respuesta y cada toma MUST quedar registrada como hecha desde la consola del
+  equipo, con fecha y hora.
+- **FR-007**: Quien ya entró a la consola MUST poder atender conversaciones sin un segundo inicio
+  de sesión.
+- **FR-007a**: No MUST haber contenido duplicado entre la consola y la bandeja del bot: una sola
+  pantalla de conversaciones; lo que sabe el bot se edita solo en el CRM; el seguimiento vive en la
+  ficha de la persona; las métricas del bot son una sección de Métricas.
 - **FR-008**: Las conversaciones de la etapa del bot antiguo MUST quedar en «Historial», de solo
   lectura y separadas de la bandeja activa.
-- **FR-009**: La aplicación aparte de la bandeja MUST retirarse solo después de comprobar en
-  local que la consola cubre todas sus funciones.
+- **FR-009**: La aplicación aparte de la bandeja MUST dejar el uso diario solo después de
+  comprobar en local que la consola cubre todas sus funciones; desde entonces queda como respaldo
+  de emergencia, sin enlaces desde la consola.
 
 **Evento y campaña**
 
@@ -325,8 +336,10 @@ con un clic y obtiene un enlace propio que atribuye las inscripciones a esa land
   hacer desde la consola, y una conversación derivada se puede atender sin abrir otra aplicación.
 - **SC-005**: Una persona que escribe y queda esperando a alguien del equipo aparece en el
   contador de la consola en menos de 10 segundos.
-- **SC-006**: Con el resto del CRM detenido, la bandeja de la consola permite leer y responder
+- **SC-006**: Con el CRM detenido, la bandeja de respaldo permite leer y responder
   conversaciones en el 100 % de los intentos de una prueba local.
+- **SC-009**: 0 pantallas duplicadas: cada función (conversaciones, conocimiento del bot,
+  seguimiento, métricas del bot) existe en un solo lugar de la consola.
 - **SC-007**: El enlace de WhatsApp de una campaña recién publicada inscribe a una persona de
   prueba al primer intento, sin ningún paso técnico entre la aprobación y la prueba.
 - **SC-008**: En la prueba de SC-001, al menos 2 de cada 3 personas califican el alta como
