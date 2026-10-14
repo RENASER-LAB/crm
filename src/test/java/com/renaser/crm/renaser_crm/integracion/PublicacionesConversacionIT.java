@@ -281,6 +281,41 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
         assertThat(faqEnConsola(retiradaAntes).path("elBotLaConoce").asBoolean()).isTrue();
     }
 
+    // ------------------------------------------------------------------ datos de la campaña (spec 011, T038)
+
+    @Test
+    void laCampanaLlevaCiudadComoLlegarAccesoYQuienDirige() throws Exception {
+        // Gratis y sin datos nuevos: solo dice que es gratis; nada vacío viaja.
+        JsonNode antes = deLaEntidad(feed(null, 50).path("items"), "campana:" + campana).path("content").path("facts");
+        assertThat(antes.path("acceso").asString()).isEqualTo("GRATIS");
+        assertThat(antes.has("ciudad")).isFalse();
+        assertThat(antes.has("precio")).isFalse();
+        assertThat(antes.has("quien_dirige")).isFalse();
+
+        // Quién dirige se escribe en el evento y la campaña lo hereda.
+        jdbc.sql("update crm.evento set quien_dirige = ? where id = ?").params("Ana Torres", EVENTO).update();
+        jdbc.sql("""
+                update crm.campana set ciudad = ?, como_llegar = ?, acceso = 'PAGO', precio = ?, moneda = 'PEN', enlace_pago = ?
+                where id = ?
+                """).params("Arequipa", "Entrada por la puerta lateral; hay estacionamiento al frente.",
+                new java.math.BigDecimal("150.00"), "https://pago.ficticio.pe/renaser", campana).update();
+        JsonNode pago = deLaEntidad(feed(null, 50).path("items"), "campana:" + campana);
+        assertThat(pago.path("revision").asLong()).isEqualTo(2);
+        JsonNode hechos = pago.path("content").path("facts");
+        assertThat(hechos.path("ciudad").asString()).isEqualTo("Arequipa");
+        assertThat(hechos.path("como_llegar").asString()).startsWith("Entrada por la puerta lateral");
+        assertThat(hechos.path("acceso").asString()).isEqualTo("PAGO");
+        assertThat(hechos.path("precio").asString()).isEqualTo("150.00");
+        assertThat(hechos.path("moneda").asString()).isEqualTo("PEN");
+        assertThat(hechos.path("enlace_pago").asString()).isEqualTo("https://pago.ficticio.pe/renaser");
+        assertThat(hechos.path("quien_dirige").asString()).isEqualTo("Ana Torres");
+
+        // Si la campaña tiene su propio quién dirige, gana el suyo.
+        jdbc.sql("update crm.campana set quien_dirige = ? where id = ?").params("Luis Paredes", campana).update();
+        assertThat(deLaEntidad(feed(null, 50).path("items"), "campana:" + campana).path("content").path("facts")
+                .path("quien_dirige").asString()).isEqualTo("Luis Paredes");
+    }
+
     @Test
     void cursorAlteradoPaginacionYCredencialSeValidan() throws Exception {
         String cursor = recorrer(null, 1).cursor();

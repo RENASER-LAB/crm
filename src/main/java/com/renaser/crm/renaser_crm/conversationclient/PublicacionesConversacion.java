@@ -252,10 +252,20 @@ public class PublicacionesConversacion {
         return contenido;
     }
 
-    /** Campañas activas del evento, leídas por SQL: {@code campanas} no se importa desde aquí. */
+    /**
+     * Campañas activas del evento, leídas por SQL: {@code campanas} no se importa desde aquí. Desde V36
+     * (spec 011, T038) los hechos llevan también lo que la gente pregunta de la campaña: ciudad, cómo
+     * llegar, si es gratis o de pago (con precio, moneda y enlace) y quién dirige (el de la campaña o,
+     * si no cambia, el del evento). Lo que no se escribió no viaja: el bot no inventa un dato vacío.
+     */
     private List<Vigente> campanas(Evento e, List<DiaEvento> proximos) {
         var resultado = new ArrayList<Vigente>();
-        jdbc.sql("select id, nombre, codigo, ruta_activa, saludo_wa from crm.campana where evento_id = ? and estado = 'ACTIVA' order by id")
+        jdbc.sql("""
+                select c.id, c.nombre, c.codigo, c.ruta_activa, c.saludo_wa, c.ciudad, c.como_llegar, c.acceso, c.precio, c.moneda,
+                       c.enlace_pago, coalesce(c.quien_dirige, ev.quien_dirige) as quien_dirige
+                from crm.campana c join crm.evento ev on ev.id = c.evento_id
+                where c.evento_id = ? and c.estado = 'ACTIVA' order by c.id
+                """)
                 .param(e.getId()).query((rs, i) -> {
                     UUID id = rs.getObject("id", UUID.class);
                     ObjectNode contenido = c.json.createObjectNode().put("type", "CAMPANA");
@@ -265,6 +275,18 @@ public class PublicacionesConversacion {
                             .put("evento_id", e.getId().toString()).put("nombre", rs.getString("nombre"))
                             .put("codigo", rs.getString("codigo")).put("ruta_activa", rs.getBoolean("ruta_activa"));
                     if (rs.getString("saludo_wa") != null) hechos.put("saludo_wa", rs.getString("saludo_wa"));
+                    for (String columna : List.of("ciudad", "como_llegar", "quien_dirige")) {
+                        String valor = rs.getString(columna);
+                        if (valor != null && !valor.isBlank()) hechos.put(columna, valor);
+                    }
+                    String acceso = rs.getString("acceso");
+                    hechos.put("acceso", acceso == null ? "GRATIS" : acceso);
+                    if ("PAGO".equals(acceso)) {
+                        var precio = rs.getBigDecimal("precio");
+                        if (precio != null) hechos.put("precio", precio.toPlainString());
+                        hechos.put("moneda", rs.getString("moneda") == null ? "PEN" : rs.getString("moneda"));
+                        if (rs.getString("enlace_pago") != null) hechos.put("enlace_pago", rs.getString("enlace_pago"));
+                    }
                     return Map.entry(id, contenido);
                 }).list().forEach(fila -> {
                     List<UUID> propios = jdbc.sql("select dia_evento_id from crm.campana_dia where campana_id = ?")
