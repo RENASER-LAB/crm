@@ -106,7 +106,7 @@ const ROL_MAX = 60;
 
     <form class="ponente" (submit)="$event.preventDefault(); guardarPonente()">
       <label class="campo">
-        <span>Quien da la sesión <small class="muted">(opcional; sale bajo la marca)</small></span>
+        <span>Quien da la sesión <small class="muted">(viene del evento; cámbialo solo si este flyer dice otro)</small></span>
         <input
           type="text"
           [maxLength]="max"
@@ -123,8 +123,8 @@ const ROL_MAX = 60;
 
     <form class="detalles" (submit)="$event.preventDefault(); guardarDetalles()">
       <p class="nota">
-        Para los diseños dorado, claro y retrato. Son opcionales: vacíos, no salen en el flyer, y la
-        IA nunca los escribe.
+        Para los diseños dorado, claro y retrato. Vienen del evento y de la campaña: cámbialos aquí solo si
+        este flyer debe decir otra cosa. Vacíos, no salen, y la IA nunca los escribe.
       </p>
       <label class="campo">
         <span>Su rol <small class="muted">(en el dorado, bajo el nombre)</small></span>

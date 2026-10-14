@@ -40,8 +40,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class Aprobacion {
 
     static final String ACTOR = GestionCampanas.ACTOR;
-    static final String CORS = "Antes de enlazar este HTML en Meta, añade el dominio donde lo publiques a "
-            + "CORS_ORIGENES del CRM: sin eso, el navegador bloquea el registro";
+    /** Para el equipo, en llano (specs/011, T037): el detalle técnico (CORS_ORIGENES) está en deploy/landings.md. */
+    static final String CORS = "Antes de ponerla en un anuncio, pide al equipo técnico que habilite el sitio donde la "
+            + "publiques: si no, el navegador no deja que el registro llegue al CRM";
 
     /** @param urlPublica solo si es un sitio del generador (specs/010): donde lo sirve el CRM, para el anuncio */
     public record Resultado(UUID varianteId, int version, String endpointRegistro, String descarga,
@@ -116,6 +117,11 @@ public class Aprobacion {
             }
             if (p.diaEventoId() != null && s.evento().dia(p.diaEventoId()).isEmpty()) {
                 throw new DatoInvalidoException("El día " + p.diaEventoId() + " no es de este evento");
+            }
+            // FR-012 (specs/011): una landing usa las fechas de su campaña; para otra fecha, otra campaña.
+            if (p.diaEventoId() != null && !deLaCampana(s.evento(), p.diaEventoId())) {
+                throw new DatoInvalidoException("Esa fecha no es de esta campaña: las landings usan las fechas de su "
+                        + "campaña. Para otra fecha, crea otra campaña.");
             }
             porEtiqueta.put(p.etiqueta(), p);
         }
@@ -207,6 +213,12 @@ public class Aprobacion {
                 "{\"version\":" + p.version().getNumero() + "}");
         return new HtmlFinal(slug(p.campana().getNombre()) + "-" + slug(p.variante().getNombre()) + "-v"
                 + p.version().getNumero() + ".html", montado.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** El día es de la campaña; una campaña de todo el evento (sin días propios) admite cualquiera del evento. */
+    static boolean deLaCampana(DatosEvento evento, UUID diaId) {
+        boolean conDias = evento.diaCampana() != null || !evento.diasCampana().isEmpty();
+        return !conDias || evento.dia(diaId).map(evento::esDeLaCampana).orElse(false);
     }
 
     private List<String> opcionesAprobada(Variante variante) {

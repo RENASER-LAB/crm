@@ -1,0 +1,148 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Campana, Preparacion } from '../../core/campanas/campanas-api';
+import { campanaDePrueba } from '../../core/campanas/campanas-prueba';
+import { ListaPublicar, hayEnCurso, landingDe, textoConfirmar } from './lista-publicar';
+
+function lista(cambios: Partial<Preparacion> = {}): Preparacion {
+  return {
+    campanaId: 'c1', lista: true, publicada: false,
+    piezas: [
+      { clave: 'landing:v1', titulo: 'Landing 1', estado: 'LISTO' },
+      { clave: 'flyer', titulo: 'Flyer', estado: 'LISTO' },
+      { clave: 'enlace', titulo: 'Enlace de WhatsApp y QR', estado: 'LISTO' },
+      { clave: 'evento', titulo: 'Evento publicado e inscripción por WhatsApp', estado: 'PENDIENTE', motivo: 'Se publica al pulsar «Aprobar y publicar».' },
+      { clave: 'bot', titulo: 'El bot reconoce el evento', estado: 'PENDIENTE' },
+    ],
+    ...cambios,
+  };
+}
+
+describe('ListaPublicar · utilidades', () => {
+  it('saca la landing de su clave y sabe si algo se está preparando', () => {
+    expect(landingDe({ clave: 'landing:v9' })).toBe('v9');
+    expect(landingDe({ clave: 'flyer' })).toBeNull();
+    expect(hayEnCurso(lista())).toBe(false);
+    expect(hayEnCurso(lista({ piezas: [{ clave: 'flyer', titulo: 'Flyer', estado: 'EN_CURSO' }] }))).toBe(true);
+  });
+
+  it('la confirmación dice qué pasa según la entrada', () => {
+    expect(textoConfirmar(false)).toContain('se encenderá la inscripción por WhatsApp');
+    expect(textoConfirmar(true)).toContain('pagando por su enlace');
+  });
+});
+
+describe('ListaPublicar', () => {
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => {
+    http.verify();
+    vi.useRealTimers();
+  });
+
+  async function asentar(f: { detectChanges(): void }) {
+    await new Promise((r) => setTimeout(r));
+    f.detectChanges();
+  }
+
+  async function pintar(p: Preparacion, campana: Campana = campanaDePrueba()) {
+    const f = TestBed.createComponent(ListaPublicar);
+    f.componentRef.setInput('campana', campana);
+    f.detectChanges();
+    http.expectOne('/api/admin/campanas/c1/preparacion').flush(p);
+    await asentar(f);
+    return { f, el: f.nativeElement as HTMLElement };
+  }
+
+  function boton(el: HTMLElement, texto: string): HTMLButtonElement {
+    return [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === texto)!;
+  }
+
+  it('cada pieza dice su estado con texto y el motivo de lo que falta', async () => {
+    const { el } = await pintar(lista({
+      lista: false,
+      piezas: [
+        { clave: 'landing:v1', titulo: 'Landing 1', estado: 'EN_CURSO', motivo: 'Diseñando las páginas', accion: 'ESPERAR',
+          borrador: { id: 'b1', tipo: 'LANDING', estado: 'PREPARANDO', etapa: 'Diseñando las páginas' } },
+        { clave: 'flyer', titulo: 'Flyer', estado: 'FALLIDO', motivo: 'La IA no pudo escribir el flyer ahora.', accion: 'REINTENTAR',
+          borrador: { id: 'b2', tipo: 'FLYER', estado: 'FALLIDO' } },
+      ],
+    }));
+    const texto = el.textContent ?? '';
+    expect(texto).toContain('Preparándose');
+    expect(texto).toContain('La IA va en: Diseñando las páginas');
+    expect(texto).toContain('No salió');
+    expect(texto).toContain('La IA no pudo escribir el flyer ahora.');
+    expect(boton(el, 'Reintentar con IA')).toBeTruthy();
+    // Sin todo listo, publicar no se activa.
+    expect(boton(el, 'Aprobar y publicar').getAttribute('aria-disabled')).toBe('true');
+    // Algo se prepara: se vuelve a preguntar al rato (aquí se deja pendiente y se descarta).
+    TestBed.resetTestingModule();
+  });
+
+  it('«Aprobar y publicar» pide confirmación en la página y publica con su clave', async () => {
+    const { f, el } = await pintar(lista());
+    boton(el, 'Aprobar y publicar').click();
+    f.detectChanges();
+    expect(el.querySelector('.confirmar')?.textContent).toContain('se encenderá la inscripción por WhatsApp');
+    http.expectNone('/api/admin/campanas/c1/publicar');
+
+    boton(el, 'Sí, publicar ahora').click();
+    f.detectChanges();
+    expect(boton(el, 'Publicando…')).toBeTruthy();
+    const req = http.expectOne({ method: 'POST', url: '/api/admin/campanas/c1/publicar' });
+    expect(req.request.body).toEqual({ publicarAhora: true });
+    expect(req.request.headers.get('Idempotency-Key')).toMatch(/^[0-9a-f-]{36}$/);
+    req.flush(lista({ publicada: true }));
+    await asentar(f);
+    expect(el.textContent).toContain('Publicada. El enlace de WhatsApp ya inscribe.');
+  });
+
+  it('si faltan piezas, el 409 se explica y la lista se vuelve a leer', async () => {
+    const { f, el } = await pintar(lista());
+    boton(el, 'Aprobar y publicar').click();
+    f.detectChanges();
+    boton(el, 'Sí, publicar ahora').click();
+    http.expectOne('/api/admin/campanas/c1/publicar').flush(
+      { detail: 'Todavía falta: Flyer.', codigo: 'faltan_piezas', pendientes: ['flyer'] },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await asentar(f);
+    http.expectOne('/api/admin/campanas/c1/preparacion').flush(lista({ lista: false }));
+    await asentar(f);
+    expect(el.textContent).toContain('Todavía falta: Flyer.');
+  });
+
+  it('«Otra landing para otro anuncio» la crea con su nombre y la IA, y la fila aparece al instante', async () => {
+    const { f, el } = await pintar(lista());
+    const entrada = el.querySelector<HTMLInputElement>('.otra input:not([type])')!;
+    entrada.value = 'Anuncio TikTok';
+    entrada.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    el.querySelector<HTMLButtonElement>('.otra button[type=submit]')!.click();
+    f.detectChanges();
+    expect(el.textContent).toContain('Creando…');
+
+    const req = http.expectOne({ method: 'POST', url: '/api/admin/campanas/c1/variantes' });
+    expect(req.request.body).toEqual({ prepararConIA: true, nombre: 'Anuncio TikTok' });
+    expect(req.request.headers.has('Idempotency-Key')).toBe(true);
+    req.flush({ id: 'v2', nombre: 'Anuncio TikTok', codigo: 'zz', enlace: '/l/zz/' });
+    await asentar(f);
+    http.expectOne('/api/admin/campanas/c1/preparacion').flush(lista());
+    await asentar(f);
+    expect(el.textContent).toContain('«Anuncio TikTok» creada. La IA la está preparando.');
+  });
+
+  it('en una campaña de pago, publicada dice que se inscriben pagando', async () => {
+    const { el } = await pintar(lista({ publicada: true }), campanaDePrueba({ acceso: 'PAGO' }));
+    expect(el.textContent).toContain('pagando por su enlace');
+  });
+});

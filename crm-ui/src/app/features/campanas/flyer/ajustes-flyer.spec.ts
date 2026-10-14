@@ -196,7 +196,7 @@ describe('AjustesFlyer', () => {
     expect(cupos.value).toBe('30');
     expect(modalidad.value).toBe('PRESENCIAL');
     expect(texto()).toContain('5 / 60');
-    expect(texto()).toContain('vacíos, no salen en el flyer');
+    expect(texto()).toContain('Vienen del evento y de la campaña');
     expect(boton('Guardar los datos')?.disabled).toBe(true);
 
     rol.value = '  Coach de alto rendimiento ';
