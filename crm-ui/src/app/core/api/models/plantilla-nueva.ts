@@ -15,7 +15,7 @@ export interface PlantillaNueva {
   cuerpo: string;
 
   /**
-   * Uno por variable
+   * Uno por variable, en orden
    */
   ejemplos?: Array<string>;
 

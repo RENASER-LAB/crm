@@ -16,7 +16,7 @@ export interface Campana {
   id?: string;
 
   /**
-   * si es false
+   * si es false, «Inscribirme» del bot manda el enlace en vez del mini formulario
    */
   inscripcionWhatsappDelEvento?: boolean;
   nombre?: string;
