@@ -107,7 +107,9 @@ def _credencial(conn, token, ambito, cuentas):
                 VALUES(%s,%s,%s,%s,%s,%s) RETURNING *""",
                 (nuevo_id(), ambito, huella(token), ["channel:send"], cuentas, ahora() + VIGENCIA),
             ).fetchone()
-            _auditar(conn, ambito, "consola:credencial_alta", fila["id"], {"cuentas": [str(c) for c in cuentas]})
+            _auditar(
+                conn, ambito, "consola:credencial_alta", fila["id"], {"cuentas": [str(c) for c in cuentas]}
+            )
             logger.info("Consola del equipo: credencial del CRM creada")
         if fila["revocada"] or fila["ambito"] != ambito:
             logger.warning("Consola del equipo: la credencial del CRM está revocada o es de otro ámbito")
@@ -135,7 +137,14 @@ def _operador(conn, ambito, cuentas):
         fila = conn.execute(
             """INSERT INTO operador(id,ambito,login,password_hash,scopes,cuentas)
             VALUES(%s,%s,%s,%s,%s,%s) RETURNING *""",
-            (nuevo_id(), ambito, LOGIN, HASHER.hash(secrets.token_urlsafe(48)), list(SCOPES_OPERADOR), cuentas),
+            (
+                nuevo_id(),
+                ambito,
+                LOGIN,
+                HASHER.hash(secrets.token_urlsafe(48)),
+                list(SCOPES_OPERADOR),
+                cuentas,
+            ),
         ).fetchone()
         _auditar(conn, ambito, "consola:operador_alta", fila["id"], {"cuentas": [str(c) for c in cuentas]})
         logger.info("Consola del equipo: operador «consola» creado")
@@ -172,7 +181,7 @@ def aprovisionar_sin_romper(almacen, settings):
 
 
 def quien_soy(almacen, actor) -> dict:
-    """`GET /v1/consola`: a nombre de quién actúa la credencial del CRM y en qué cuenta (sin variables en el CRM)."""
+    """`GET /v1/consola`: en nombre de quién actúa la credencial del CRM y en qué cuenta."""
     if not actor.get("_servicio"):
         raise ErrorDominio("solo_servicio", "Solo para la credencial de servicio del CRM", 403)
     with almacen.conexion() as conn:

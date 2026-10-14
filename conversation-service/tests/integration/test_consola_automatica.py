@@ -1,4 +1,4 @@
-"""La Consola del equipo se aprovisiona sola (spec 011, sin script): operador, permisos, vigencia y auditoría."""
+"""La Consola del equipo se aprovisiona sola (spec 011): operador, permisos, vigencia y auditoría."""
 
 from datetime import timedelta
 
@@ -23,7 +23,9 @@ def _ajustes(almacen, cuenta, token=""):
 
 def _auditoria(almacen):
     with almacen.conexion() as conn:
-        return [r["accion"] for r in conn.execute("SELECT accion FROM auditoria WHERE actor='sistema:consola'")]
+        return [
+            r["accion"] for r in conn.execute("SELECT accion FROM auditoria WHERE actor='sistema:consola'")
+        ]
 
 
 def test_con_la_credencial_de_envios_queda_lista_e_idempotente(almacen, cuenta):
@@ -34,7 +36,9 @@ def test_con_la_credencial_de_envios_queda_lista_e_idempotente(almacen, cuenta):
     assert primero is not None
     with almacen.conexion() as conn:
         op = conn.execute("SELECT * FROM operador WHERE login='consola'").fetchone()
-        cred = conn.execute("SELECT * FROM credencial_servicio WHERE token_hash=%s", (huella(token),)).fetchone()
+        cred = conn.execute(
+            "SELECT * FROM credencial_servicio WHERE token_hash=%s", (huella(token),)
+        ).fetchone()
     assert op["id"] == primero["operador_id"] and set(SCOPES_OPERADOR) <= set(op["scopes"])
     assert op["password_hash"].startswith("$argon2id$")
     assert {"channel:send", *SCOPES_CREDENCIAL} <= set(cred["scopes"])
@@ -66,12 +70,15 @@ def test_crea_la_credencial_si_falta_y_la_renueva_antes_de_vencer(almacen, cuent
     assert aprovisionar(almacen, ajustes) is not None
     with almacen.conexion() as conn:
         conn.execute(
-            "UPDATE credencial_servicio SET expires_at=now()+interval '10 days',revision=revision+1 WHERE token_hash=%s",
+            "UPDATE credencial_servicio SET expires_at=now()+interval '10 days',revision=revision+1 "
+            "WHERE token_hash=%s",
             (huella(token),),
         )
     aprovisionar(almacen, ajustes)
     with almacen.conexion() as conn:
-        cred = conn.execute("SELECT * FROM credencial_servicio WHERE token_hash=%s", (huella(token),)).fetchone()
+        cred = conn.execute(
+            "SELECT * FROM credencial_servicio WHERE token_hash=%s", (huella(token),)
+        ).fetchone()
     assert cred["expires_at"] > ahora() + timedelta(days=360)
     assert "channel:send" in cred["scopes"]
     assert _auditoria(almacen).count("consola:credencial") == 2
@@ -83,7 +90,9 @@ def test_revocados_no_se_reactivan(almacen, cuenta):
     auth.revocar_servicio(token)
     assert aprovisionar(almacen, _ajustes(almacen, cuenta, token)) is None
     with almacen.conexion() as conn:
-        cred = conn.execute("SELECT * FROM credencial_servicio WHERE token_hash=%s", (huella(token),)).fetchone()
+        cred = conn.execute(
+            "SELECT * FROM credencial_servicio WHERE token_hash=%s", (huella(token),)
+        ).fetchone()
     assert cred["revocada"] and "chat:read" not in cred["scopes"]
 
     otro = auth.alta_servicio("renaser-demo", ["channel:send"], [cuenta["id"]])
