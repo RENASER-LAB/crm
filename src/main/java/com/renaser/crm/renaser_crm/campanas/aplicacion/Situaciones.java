@@ -129,7 +129,7 @@ public class Situaciones {
                 return "Archivada";
             }
             if (vigente.isEmpty()) {
-                return "Sin HTML";
+                return "Sin página";
             }
             Integer aprobada = variante.getVersionAprobada();
             int vigenteN = vigente.get().getNumero();
@@ -149,7 +149,7 @@ public class Situaciones {
                 return "Con hallazgos";
             }
             if (!mapeoCompleto()) {
-                return "Mapeo pendiente";
+                return "Faltan las fechas del formulario";
             }
             return "Lista para aprobar";
         }

@@ -1,0 +1,11 @@
+# Desde las pestañas del evento (Campañas o Tablero), abre la pestaña «Evento» y espera «Lo esencial».
+url: http://localhost:4300
+---
+- scrollUntilVisible:
+    element:
+      id: "Secciones del evento"
+    direction: UP
+- tapOn: "Evento"
+- extendedWaitUntil:
+    visible: "Lo esencial"
+    timeout: 15000

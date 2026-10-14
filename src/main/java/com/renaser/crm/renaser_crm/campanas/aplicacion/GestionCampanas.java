@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.campanas.aplicacion;
 import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
 import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.CodigosCampana;
+import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
 import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
 import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
 import com.renaser.crm.renaser_crm.shared.OperacionNoPermitidaException;
@@ -121,6 +122,32 @@ public class GestionCampanas {
         campana.editar(limpio, diaEventoId, saludo(saludoWa), reloj.instant());
         auditoria.registrar(ACTOR, Acciones.CAMPANA_EDITADA, "CAMPANA", campanaId, null,
                 "{\"dia\":" + comillas(diaEventoId) + "}");
+        return campana;
+    }
+
+    /**
+     * Guardar desde la consola de la spec 011: lo de siempre más cuándo, dónde y cuánto, sin pisar a otra persona.
+     *
+     * @param versionEsperada la que se leyó; si otra persona guardó antes, 409 {@code version_obsoleta} y no
+     *                        cambia nada
+     * @param condiciones     {@code null} = quien guarda no las conoce y se quedan como estaban
+     */
+    @Transactional
+    public Campana editar(UUID campanaId, String nombre, UUID diaEventoId, String saludoWa,
+                          List<DiasDeCampana.DiaPedido> dias, long versionEsperada, CondicionesCampana condiciones) {
+        Campana campana = campana(campanaId);
+        if (campana.getVersion() != versionEsperada) {
+            throw new ConflictoException("version_obsoleta",
+                    "Otra persona cambió esta campaña. Recarga para ver sus cambios.");
+        }
+        CondicionesCampana nuevas = condiciones == null ? null : condiciones.normalizada();
+        if (nuevas != null && !nuevas.errores().isEmpty()) {
+            throw new CamposInvalidosException(nuevas.errores());
+        }
+        editar(campanaId, nombre, diaEventoId, saludoWa, dias);
+        if (nuevas != null) {
+            campana.fijarCondiciones(nuevas, reloj.instant());
+        }
         return campana;
     }
 

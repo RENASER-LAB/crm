@@ -21,10 +21,10 @@ import { enlaceCampanaPorWhatsApp, saludoPorDefecto } from '../../shared/whatsap
       <span class="saludo">
         <input [value]="saludo()" (input)="saludo.set(valor($event))" maxlength="200"
                [attr.aria-label]="'Saludo del enlace de ' + nombre()" />
-        <code class="sufijo" title="No se puede quitar: es lo que el bot lee">(c:{{ codigo() }})</code>
+        <span class="sufijo" title="No se puede quitar: así el bot sabe de qué anuncio viene">+ código del anuncio</span>
       </span>
-      <small class="muted">La persona puede cambiar el saludo antes de enviarlo; si borra el código, el bot la busca
-        por su teléfono.</small>
+      <small class="muted">Al final va un código corto que le dice al bot de qué anuncio viene la persona. Ella puede
+        cambiar el saludo antes de enviarlo; si borra el código, el bot la busca por su teléfono.</small>
     </label>
     <span class="acciones">
       <button type="button" (click)="copiar()">{{ copiado() ? 'Copiado ✓' : 'Copiar enlace' }}</button>

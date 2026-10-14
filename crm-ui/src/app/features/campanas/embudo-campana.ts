@@ -46,7 +46,7 @@ export function tasa(parte: number, base: number): string {
         @if (e.porVariante.length > 1) {
           <div class="tabla">
             <table>
-              <thead><tr><th>Variante</th>@for (p of pasos; track p.clave) { <th class="num">{{ p.etiqueta }}</th> }</tr></thead>
+              <thead><tr><th>Landing</th>@for (p of pasos; track p.clave) { <th class="num">{{ p.etiqueta }}</th> }</tr></thead>
               <tbody>
                 @for (v of e.porVariante; track v.varianteId) {
                   <tr><td>{{ v.nombre }}</td>@for (p of pasos; track p.clave) { <td class="num">{{ v[p.clave] }}</td> }</tr>

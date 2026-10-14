@@ -101,6 +101,19 @@ export function briefConDatos(b: Brief, d: DatosEvento, marca: Marca, ahora = Da
   return { brief: nb.data, evento, errores, avisos: avisos(nb.data, ahora) };
 }
 
+/**
+ * En una landing vinculada al CRM, las fechas, el lugar, el acceso y los precios son los de la campaña: se
+ * quedan como están en el brief aunque el formulario mande otros, y se avisa dónde se cambian.
+ */
+export function conFijosDelCrm(d: DatosEvento, b: Brief): { datos: DatosEvento; aviso: string | null } {
+  const actuales = datosDe(b);
+  const mismos = JSON.stringify([d.sesiones, d.acceso, d.planes]) === JSON.stringify([actuales.sesiones, actuales.acceso, actuales.planes]);
+  return {
+    datos: { ...d, sesiones: actuales.sesiones, acceso: actuales.acceso, planes: actuales.planes },
+    aviso: mismos ? null : 'Las fechas, el lugar y los precios vienen de la campaña del CRM: se cambian allí y esta página los toma de ahí.',
+  };
+}
+
 export function avisos(b: Brief, ahora = Date.now()): string[] {
   const lista = b.sesiones.filter(s => finDeSesion(s) < ahora).map(s => `La fecha del ${s.fecha} en ${s.ciudad} ya pasó: la página muestra "Este encuentro ya se realizó".`);
   if (b.planes.length && !b.secciones.includes('planes')) lista.push('El diseño no tiene la sección de entradas y precios: los precios solo se ven donde el diseño ya los muestra. Para agregar la sección, pídeselo a la IA.');
@@ -124,6 +137,8 @@ export function rutasDatos(app: FastifyInstance, { r, cola, exportar }: Contexto
     return b.data;
   };
   const registroUrl = async (id: string) => (await leerJSON<{ registro_url?: string | null }>(path.join(r.trabajo, id, 'panel.json')))?.registro_url ?? null;
+  /** Vinculada a una landing del CRM: sus fechas, lugar y precios son los de la campaña (specs/011 del CRM, FR-021). */
+  const delCrm = async (id: string) => !!(await leerJSON<{ crm?: unknown }>(path.join(r.trabajo, id, 'panel.json')))?.crm;
   const reexportar = async (id: string) => exportar(id, { registroUrl: await registroUrl(id), pixel: 'real' });
 
   app.get('/api/eventos/:evento/datos', async req => {
@@ -137,6 +152,8 @@ export function rutasDatos(app: FastifyInstance, { r, cola, exportar }: Contexto
       automatico: { seo: { titulo: auto.titulo, descripcion: auto.descripcion } },
       pixels: marca.pixels, prefijo_eventos: b.seguimiento.prefijo_eventos,
       tiene_planes: b.secciones.includes('planes'),
+      /** Fechas, lugar, acceso y precios vienen de la campaña del CRM: se muestran sin poder cambiarse aquí. */
+      fijos_del_crm: await delCrm(id),
     };
   });
 
@@ -145,7 +162,9 @@ export function rutasDatos(app: FastifyInstance, { r, cola, exportar }: Contexto
     const d = DatosEvento.safeParse(req.body ?? {});
     if (!d.success) throw new ErrorPanel(422, 'Revisa los datos.', mensajesZod(d.error));
     const marca = Marca.parse(await leerJSON(r.marca));
-    const nuevo = briefConDatos(b, d.data, marca);
+    const { datos: pedidos, aviso } = (await delCrm(id)) ? conFijosDelCrm(d.data, b) : { datos: d.data, aviso: null };
+    const nuevo = briefConDatos(b, pedidos, marca);
+    if (aviso) nuevo.avisos.unshift(aviso);
     if (!nuevo.brief || !nuevo.evento) throw new ErrorPanel(422, 'Revisa los datos.', nuevo.errores);
     if (JSON.stringify(nuevo.brief) === JSON.stringify(b)) return { ok: true, sin_cambios: true, mensaje: 'No había nada que cambiar.', avisos: nuevo.avisos, datos: datosDe(b) };
 

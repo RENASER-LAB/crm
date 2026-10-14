@@ -250,6 +250,6 @@ public class ChatFlyer {
                 base.getFotoIdeal(), instruccion,
                 new RedactorFlyer.Evento(eventos.evento(campana.getEventoId()).getNombre(), info), dias,
                 new RedactorFlyer.Marca(propiedades.flyers().marca().nombre()),
-                flyer == null ? null : flyer.getNombrePonente(), GeneracionFlyer.TITULAR_MAX_PALABRAS);
+                DatosDelFlyer.ponente(d, flyer), GeneracionFlyer.TITULAR_MAX_PALABRAS);
     }
 }

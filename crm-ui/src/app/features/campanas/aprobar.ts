@@ -15,8 +15,8 @@ import { errorLegible } from '../../core/eventos/gestion-eventos';
 import { formatoDia } from '../../shared/fechas';
 
 export const RECORDATORIO_CORS =
-  'Antes de enlazarlo en Meta, pide que añadan el dominio donde publiques este HTML a los orígenes ' +
-  'permitidos del CRM (CORS_ORIGENES). Si no, el navegador bloquea el registro.';
+  'Antes de ponerla en un anuncio, pide al equipo técnico que habilite el sitio donde la publiques: ' +
+  'si no, el navegador no deja que el registro llegue al CRM.';
 
 /** El mapeo que se edita: el guardado, completado con las opciones del HTML vigente. */
 export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): OpcionMapeo[] {
@@ -41,11 +41,12 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
     @let v = variante();
     <h2>{{ esSitio() ? 'Aprobar y publicar' : 'Aprobar y descargar' }}</h2>
 
-    <!-- 1. Mapeo -->
+    <!-- 1. A qué día va cada opción -->
     @if (v.opciones.length) {
       <div class="bloque">
         <h3>¿A qué día del evento va cada opción del formulario?</h3>
-        <p class="ayuda">El CRM lo propone leyendo la fecha de cada opción. Revísalo y confírmalo.</p>
+        <p class="ayuda">El CRM lo propone leyendo la fecha de cada opción. Revísalo y confírmalo. Solo se ofrecen las
+          fechas de esta campaña: para otra fecha, crea otra campaña.</p>
         <ul class="mapeo">
           @for (m of mapeo(); track m.etiqueta; let i = $index) {
             <li>
@@ -61,9 +62,6 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
                 @else if (m.confianza !== null) { Propuesto ({{ porcentaje(m.confianza) }}) }
                 @else { Sin proponer }
               </small>
-              @if (diaCampana() && m.diaEventoId && m.diaEventoId !== diaCampana()) {
-                <small class="muted otro-dia">Otro día: quien lo elija se registra ese día, atribuido a esta campaña.</small>
-              }
             </li>
           }
         </ul>
@@ -73,11 +71,11 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
         </span>
       </div>
     } @else if (v.versionVigente && esSitio()) {
-      <p class="caja">Hecha con el generador de landings: su formulario manda el día de cada sesión, no hay opciones que mapear.</p>
+      <p class="caja">Hecha con el generador de landings: su formulario manda el día de cada sesión: no hay fechas que confirmar.</p>
     } @else if (v.versionVigente) {
       <p class="caja" [class.aviso]="!diaCampana()">
-        @if (diaCampana(); as d) { Este HTML no tiene selector de sesión: todos se registran el {{ diaDeId(d) }}, el día de la campaña. }
-        @else { Este HTML no tiene selector de sesión y la campaña no tiene día: átala a un día del evento para poder aprobar. }
+        @if (diaCampana(); as d) { Esta página no pide elegir fecha: todos se registran el {{ diaDeId(d) }}, el día de la campaña. }
+        @else { Esta página no pide elegir fecha y la campaña no tiene día: ponle una fecha a la campaña para poder aprobar. }
       </p>
     }
 
@@ -120,7 +118,7 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
         } @else {
         <span class="acciones">
           <button type="button" class="primary" (click)="descargar()" [disabled]="descargando()">
-            {{ descargando() ? 'Preparando…' : 'Descargar HTML final (v' + v.versionAprobada + ')' }}</button>
+            {{ descargando() ? 'Preparando…' : 'Descargar la página final (v' + v.versionAprobada + ')' }}</button>
         </span>
         }
         @if (endpoint(); as ep) {
@@ -131,11 +129,11 @@ export function mapeoEditable(v: Pick<VarianteDetalle, 'opciones' | 'mapeo'>): O
             <dl>
               @if (evento(); as e) {
                 <dt>Evento del CRM</dt>
-                <dd><strong>{{ e.nombre }}</strong> · <code>{{ e.slug }}</code></dd>
+                <dd><strong>{{ e.nombre }}</strong></dd>
               }
-              <dt>Endpoint</dt>
+              <dt>Dirección del registro</dt>
               <dd class="copiar">
-                <input readonly [value]="'POST ' + ep" aria-label="Endpoint de registro" />
+                <input readonly [value]="'POST ' + ep" aria-label="Dirección donde llegan los registros" />
                 <button type="button" (click)="copiar(ep)">Copiar</button>
               </dd>
               @if (!aprobadaEsSitio()) {

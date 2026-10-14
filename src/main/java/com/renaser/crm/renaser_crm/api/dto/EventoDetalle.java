@@ -9,7 +9,16 @@ import java.util.UUID;
 /** Todo lo que la pantalla de un evento muestra y edita. */
 public record EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado,
                             Lugar lugar, List<Dia> dias, Mensajeria mensajeria, List<Info> info,
-                            Plantillas plantillas, String enlaceRegistro, boolean inscripcionWhatsapp) {
+                            Plantillas plantillas, String enlaceRegistro, boolean inscripcionWhatsapp,
+                            String quienDirige, String quienDirigeRol) {
+
+    /** Sin quién dirige: la forma de antes de V36 (specs/011). */
+    public EventoDetalle(UUID id, String slug, String nombre, String descripcion, boolean publicado, Lugar lugar,
+                         List<Dia> dias, Mensajeria mensajeria, List<Info> info, Plantillas plantillas,
+                         String enlaceRegistro, boolean inscripcionWhatsapp) {
+        this(id, slug, nombre, descripcion, publicado, lugar, dias, mensajeria, info, plantillas, enlaceRegistro,
+                inscripcionWhatsapp, null, null);
+    }
 
     public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {
     }

@@ -1,14 +1,25 @@
 import { Component, computed, input, linkedSignal, output, signal } from '@angular/core';
-import { Campana, CampanaGuardar, DiaCampana, errorDeArchivo } from '../../core/campanas/campanas-api';
+import {
+  Acceso,
+  Campana,
+  CampanaEditar,
+  CampanaGuardar,
+  CondicionesCampana,
+  DiaCampana,
+  Modalidad,
+} from '../../core/campanas/campanas-api';
+import type { DatosCampana } from '../../core/api/models';
 import { DiaDetalle } from '../../core/eventos/gestion-eventos';
 import { hoyEnLima } from '../../core/kpis/kpis';
 
 /**
- * El formulario de una campaña: su nombre, una o varias fechas (cada una con su hora de inicio y
- * de fin) y un lugar que vale para todas sus fechas. Lo usan «Nueva campaña» y «Editar».
+ * El formulario de una campaña (specs/011, FR-011, FR-013, FR-014): cuándo, dónde y cuánto, escrito una sola
+ * vez. Lo de siempre ya viene resuelto y a la vista en una fila «valor · Cambiar» (cupos, modalidad, entrada,
+ * hora de registro, nombre de la campaña); cada campo dice en una frase para qué sirve, y cada error va junto a
+ * su campo sin borrar lo escrito.
  *
- * Al guardar, el lugar viaja en cada día: el backend lo guarda por día, y así los recordatorios de
- * WhatsApp dicen la sede del día al que va cada persona.
+ * Lo usan el alta en una pantalla (`/eventos/nuevo`, sin botón propio: el alta lo valida y lo lee) y «Editar»
+ * en la pestaña Campañas. Al guardar, el lugar viaja en cada día: el backend lo guarda por día.
  */
 
 export interface FechaFormulario {
@@ -23,25 +34,53 @@ export interface FechaFormulario {
 }
 
 export interface FormularioCampana {
+  /** Vacío en el alta = «<ciudad> · <mes>». */
   nombre: string;
   fechas: FechaFormulario[];
+  ciudad: string;
   sede: string;
   direccion: string;
   mapsUrl: string;
+  comoLlegar: string;
+  /** Vacío = sin límite. Texto: se guarda lo que se escribió aunque todavía no valga. */
+  cupos: string;
+  modalidad: Modalidad;
+  acceso: Acceso;
+  precio: string;
+  enlacePago: string;
+  /** Vacío = 30 minutos antes del inicio. */
+  horaRegistro: string;
+  /** Vacío = el del evento. */
+  quienDirige: string;
 }
 
+/** Los errores, uno por campo, en llano. `fechas`: uno por fila, por su clave. */
 export interface ErroresFormulario {
   nombre: string | null;
-  /** Un error por fila, por su clave. */
   fechas: Record<string, string>;
-  /** «Añade al menos una fecha». */
   sinFechas: string | null;
+  ciudad: string | null;
+  sede: string | null;
   mapsUrl: string | null;
+  comoLlegar: string | null;
+  cupos: string | null;
+  precio: string | null;
+  enlacePago: string | null;
+  quienDirige: string | null;
   total: number;
+}
+
+export interface OpcionesFormulario {
+  /** El alta: el nombre es opcional (sale de la ciudad y el mes). */
+  nombreOpcional?: boolean;
+  /** Ciudad y lugar obligatorios (el alta y las campañas nuevas). */
+  exigirLugar?: boolean;
 }
 
 const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+export const MODALIDADES: Record<Modalidad, string> = { PRESENCIAL: 'Presencial', VIRTUAL: 'Virtual', MIXTA: 'Presencial y virtual' };
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
 
 let siguienteClave = 0;
 function nuevaClave(): string {
@@ -53,11 +92,32 @@ export function fechaVacia(): FechaFormulario {
 }
 
 export function formularioVacio(): FormularioCampana {
-  return { nombre: '', fechas: [fechaVacia()], sede: '', direccion: '', mapsUrl: '' };
+  return {
+    nombre: '', fechas: [fechaVacia()], ciudad: '', sede: '', direccion: '', mapsUrl: '', comoLlegar: '',
+    cupos: '', modalidad: 'PRESENCIAL', acceso: 'GRATIS', precio: '', enlacePago: '', horaRegistro: '', quienDirige: '',
+  };
 }
 
 function enOrden<T extends { fecha: string; inicio: string }>(dias: readonly T[]): T[] {
   return [...dias].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.inicio.localeCompare(b.inicio));
+}
+
+/** Lo que no son las fechas: para «Copiar de una campaña anterior» y para editar. */
+export function condicionesDe(c: CondicionesCampana): Pick<
+  FormularioCampana,
+  'ciudad' | 'comoLlegar' | 'cupos' | 'modalidad' | 'acceso' | 'precio' | 'enlacePago' | 'horaRegistro' | 'quienDirige'
+> {
+  return {
+    ciudad: c.ciudad ?? '',
+    comoLlegar: c.comoLlegar ?? '',
+    cupos: c.cupos == null ? '' : String(c.cupos),
+    modalidad: c.modalidad ?? 'PRESENCIAL',
+    acceso: c.acceso ?? 'GRATIS',
+    precio: c.precio == null ? '' : String(c.precio),
+    enlacePago: c.enlacePago ?? '',
+    horaRegistro: c.horaRegistro?.slice(0, 5) ?? '',
+    quienDirige: c.quienDirige ?? '',
+  };
 }
 
 /**
@@ -73,6 +133,8 @@ export function formularioDe(c: Campana, diasEvento: readonly DiaDetalle[] = [])
   }
   const conLugar = dias.find((d) => d.sede?.trim() || d.direccion?.trim() || d.mapsUrl?.trim()) ?? null;
   return {
+    ...formularioVacio(),
+    ...condicionesDe(c),
     nombre: c.nombre,
     fechas: dias.length
       ? dias.map((d) => ({ clave: nuevaClave(), id: d.id, fecha: d.fecha, inicio: d.inicio.slice(0, 5), fin: d.fin.slice(0, 5), inscritos: d.inscritos }))
@@ -83,14 +145,50 @@ export function formularioDe(c: Campana, diasEvento: readonly DiaDetalle[] = [])
   };
 }
 
+/** «Copiar de una campaña anterior»: todo menos las fechas (y su nombre, que sale de la ciudad y el mes). */
+export function copiaDe(c: Campana): FormularioCampana {
+  const f = formularioDe(c);
+  return { ...f, nombre: '', fechas: [{ ...fechaVacia(), inicio: f.fechas[0]?.inicio ?? '18:00', fin: f.fechas[0]?.fin ?? '21:00' }] };
+}
+
 /** Las fechas de la campaña no comparten sede: al guardar, el lugar del formulario vale para todas. */
 export function sedesDistintas(c: Pick<Campana, 'dias'>): boolean {
   const lugares = new Set((c.dias ?? []).map((d) => `${d.sede ?? ''}|${d.direccion ?? ''}`.trim().toLowerCase()));
   return lugares.size > 1;
 }
 
+/** Un enlace de Google Maps (el corto de «Compartir» o uno largo de google…/maps), sin preguntarle a nadie. */
+export function esEnlaceDeMaps(texto: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(texto.trim());
+  } catch {
+    return false;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+  const host = url.hostname.toLowerCase();
+  if (host === 'maps.app.goo.gl' || host === 'goo.gl') return url.pathname.length > 1;
+  const google = /^(www\.)?google\.[a-z.]{2,8}$/.test(host) || /^maps\.google\.[a-z.]{2,8}$/.test(host);
+  return google && (host.startsWith('maps.') || url.pathname.startsWith('/maps'));
+}
+
+/** «Arequipa · octubre»: la ciudad y el mes de la primera fecha; lo que se muestra si no se pone nombre. */
+export function nombrePorDefecto(f: Pick<FormularioCampana, 'ciudad' | 'fechas'>): string {
+  const primera = enOrden(f.fechas.filter((d) => FECHA.test(d.fecha)))[0];
+  const mes = primera ? MESES[Number(primera.fecha.slice(5, 7)) - 1] : '';
+  const ciudad = f.ciudad.trim() || 'Campaña';
+  return mes ? `${ciudad} · ${mes}` : ciudad;
+}
+
+function numero(texto: string): number | null {
+  const t = texto.trim().replace(',', '.');
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? n : NaN;
+}
+
 /** Lo que impide guardar, junto al campo que lo causa. Una fecha ya guardada puede estar en el pasado. */
-export function erroresDe(f: FormularioCampana, hoy: string = hoyEnLima()): ErroresFormulario {
+export function erroresDe(f: FormularioCampana, hoy: string = hoyEnLima(), op: OpcionesFormulario = {}): ErroresFormulario {
   const fechas: Record<string, string> = {};
   const vistas = new Set<string>();
   for (const d of f.fechas) {
@@ -103,12 +201,36 @@ export function erroresDe(f: FormularioCampana, hoy: string = hoyEnLima()): Erro
     if (FECHA.test(d.fecha)) vistas.add(`${d.fecha} ${d.inicio}`);
     if (e) fechas[d.clave] = e;
   }
-  const nombre = f.nombre.trim() ? null : 'Ponle un nombre a la campaña.';
+  const nombre = op.nombreOpcional || f.nombre.trim() ? null : 'Ponle un nombre a la campaña.';
   const sinFechas = f.fechas.length ? null : 'Añade al menos una fecha.';
+  const ciudad = op.exigirLugar && !f.ciudad.trim() ? 'Escribe la ciudad donde es.' : f.ciudad.trim().length > 80 ? 'La ciudad va hasta 80 caracteres.' : null;
+  const sede = op.exigirLugar && !f.sede.trim() ? 'Escribe el nombre del lugar, por ejemplo «Hotel Libertador».' : null;
   const url = f.mapsUrl.trim();
-  const mapsUrl = url && !/^https?:\/\//i.test(url) ? 'El enlace tiene que empezar por https://' : null;
-  const total = Object.keys(fechas).length + [nombre, sinFechas, mapsUrl].filter(Boolean).length;
-  return { nombre, fechas, sinFechas, mapsUrl, total };
+  const mapsUrl = !url
+    ? null
+    : !/^https?:\/\//i.test(url)
+      ? 'El enlace tiene que empezar por https://'
+      : !esEnlaceDeMaps(url)
+        ? 'Ese enlace no es de Google Maps. Abre el lugar en Google Maps, pulsa «Compartir» y pega aquí el enlace.'
+        : null;
+  const comoLlegar = f.comoLlegar.trim().length > 1000 ? '«Cómo llegar» va hasta 1000 caracteres.' : null;
+  const n = numero(f.cupos);
+  const cupos = n === null ? null : !Number.isInteger(n) || n < 1 || n > 100000 ? 'Los cupos van de 1 a 100 000. Déjalo vacío si no hay límite.' : null;
+  let precio: string | null = null;
+  let enlacePago: string | null = null;
+  if (f.acceso === 'PAGO') {
+    const p = numero(f.precio);
+    if (p === null || Number.isNaN(p) || p <= 0) precio = 'Escribe cuánto paga cada persona: una campaña de pago necesita su precio.';
+    else if (Math.round(p * 100) !== p * 100) precio = 'El precio va con hasta dos decimales, por ejemplo 150 o 149.90.';
+    const e = f.enlacePago.trim();
+    if (!e) enlacePago = 'Pega el enlace donde se paga (Hotmart u otro): sin él nadie puede inscribirse.';
+    else if (!/^https:\/\//i.test(e)) enlacePago = 'El enlace de pago tiene que empezar por https://';
+  }
+  const q = f.quienDirige.trim();
+  const quienDirige = q && (q.length < 2 || q.length > 120) ? 'Quién dirige va de 2 a 120 caracteres.' : null;
+  const sueltos = [nombre, sinFechas, ciudad, sede, mapsUrl, comoLlegar, cupos, precio, enlacePago, quienDirige];
+  const total = Object.keys(fechas).length + sueltos.filter(Boolean).length;
+  return { nombre, fechas, sinFechas, ciudad, sede, mapsUrl, comoLlegar, cupos, precio, enlacePago, quienDirige, total };
 }
 
 function nulo(texto: string): string | null {
@@ -116,7 +238,26 @@ function nulo(texto: string): string | null {
   return t ? t : null;
 }
 
-/** El cuerpo que se manda: el lugar va en cada día, en orden de fecha. */
+/** Cuándo, dónde y cuánto, como lo esperan el alta y el guardado. */
+export function condicionesDeFormulario(f: FormularioCampana): Required<Omit<CondicionesCampana, never>> {
+  const pago = f.acceso === 'PAGO';
+  const n = numero(f.cupos);
+  const p = numero(f.precio);
+  return {
+    ciudad: nulo(f.ciudad),
+    comoLlegar: nulo(f.comoLlegar),
+    cupos: n === null || Number.isNaN(n) ? null : n,
+    modalidad: f.modalidad,
+    acceso: f.acceso,
+    precio: pago && p !== null && !Number.isNaN(p) ? p : null,
+    moneda: pago ? 'PEN' : null,
+    enlacePago: pago ? nulo(f.enlacePago) : null,
+    quienDirige: nulo(f.quienDirige),
+    horaRegistro: nulo(f.horaRegistro),
+  };
+}
+
+/** El cuerpo del guardado de siempre: el lugar va en cada día, en orden de fecha. */
 export function cuerpoDe(f: FormularioCampana, extra: Pick<CampanaGuardar, 'saludoWa' | 'diaEventoId'> = {}): CampanaGuardar {
   const lugar = { sede: nulo(f.sede), direccion: nulo(f.direccion), mapsUrl: nulo(f.mapsUrl) };
   return {
@@ -126,6 +267,60 @@ export function cuerpoDe(f: FormularioCampana, extra: Pick<CampanaGuardar, 'salu
   };
 }
 
+/** El guardado de la spec 011: lo de siempre, cuándo, dónde y cuánto, y la versión que se leyó. */
+export function cuerpoEditar(
+  f: FormularioCampana,
+  version: number,
+  extra: Pick<CampanaGuardar, 'saludoWa' | 'diaEventoId'> = {},
+): CampanaEditar {
+  return { ...cuerpoDe(f, extra), ...condicionesDeFormulario(f), expectedVersion: version };
+}
+
+/** Los datos de la campaña del alta (`DatosCampana` del contrato). */
+export function datosAlta(f: FormularioCampana, saludoWa: string | null = null): DatosCampana {
+  const c = condicionesDeFormulario(f);
+  return {
+    nombre: nulo(f.nombre),
+    dias: enOrden(f.fechas).map((d) => ({ fecha: d.fecha, inicio: d.inicio, fin: d.fin })),
+    ciudad: f.ciudad.trim(),
+    sede: f.sede.trim(),
+    direccion: nulo(f.direccion),
+    mapsUrl: nulo(f.mapsUrl),
+    comoLlegar: c.comoLlegar,
+    cupos: c.cupos,
+    modalidad: c.modalidad,
+    acceso: c.acceso,
+    precio: c.precio,
+    moneda: c.moneda,
+    enlacePago: c.enlacePago,
+    quienDirige: c.quienDirige,
+    horaRegistro: c.horaRegistro,
+    saludoWa,
+  };
+}
+
+/**
+ * Los errores del servidor (422 `campos`, con claves como `campana.ciudad` o `campana.dias.0.fecha`) en el
+ * formato del formulario, para ponerlos junto a su campo.
+ */
+export function erroresDelServidor(campos: Record<string, string>, f: FormularioCampana): Partial<ErroresFormulario> {
+  const e: Partial<ErroresFormulario> & { fechas: Record<string, string> } = { fechas: {} };
+  const orden = enOrden(f.fechas);
+  for (const [clave, mensaje] of Object.entries(campos)) {
+    const k = clave.replace(/^campana\./, '');
+    const dia = /^dias\.(\d+)\./.exec(k);
+    if (dia) {
+      const fila = orden[Number(dia[1])];
+      if (fila) e.fechas[fila.clave] = mensaje;
+    } else if (k === 'dias') {
+      e.sinFechas = mensaje;
+    } else if (k in formularioVacio() || k === 'precio' || k === 'enlacePago') {
+      (e as Record<string, unknown>)[k] = mensaje;
+    }
+  }
+  return e;
+}
+
 /** Los días de una campaña tal como se mandan, sin cambiar nada (para guardar solo el saludo). */
 export function diasSinCambios(dias: readonly DiaCampana[]): NonNullable<CampanaGuardar['dias']> {
   return enOrden(dias).map((d) => ({
@@ -133,120 +328,250 @@ export function diasSinCambios(dias: readonly DiaCampana[]): NonNullable<Campana
   }));
 }
 
+/** Lo que dice cada fila «valor · Cambiar» cuando nadie la tocó. */
+export function resumenCupos(f: FormularioCampana): string {
+  const n = numero(f.cupos);
+  return n === null || Number.isNaN(n) ? 'sin límite' : `${n} personas`;
+}
+
+export function resumenEntrada(f: FormularioCampana): string {
+  if (f.acceso === 'GRATIS') return 'Gratis';
+  const p = numero(f.precio);
+  return p === null || Number.isNaN(p) ? 'De pago' : `De pago · S/ ${p.toFixed(2).replace(/\.00$/, '')}`;
+}
+
+export function resumenRegistro(f: FormularioCampana): string {
+  return f.horaRegistro ? `desde las ${f.horaRegistro}` : '30 minutos antes de empezar';
+}
+
+type Fila = 'nombre' | 'cupos' | 'modalidad' | 'entrada' | 'registro' | 'quien';
+
 let siguienteForm = 0;
 
 @Component({
   selector: 'app-campana-form',
   template: `
     <form class="form" novalidate (submit)="$event.preventDefault(); enviar()" [attr.aria-label]="etiqueta()">
-      <label class="campo">
-        <span class="etiqueta">Nombre</span>
-        <input [id]="id + '-nombre'" [value]="f().nombre" (input)="cambiar('nombre', valor($event))" maxlength="120"
-               placeholder="Ej.: Riqueza · Mié 16" autocomplete="off"
-               [attr.aria-invalid]="mostrar() && !!errores().nombre"
-               [attr.aria-describedby]="mostrar() && errores().nombre ? id + '-e-nombre' : null" />
-        @if (mostrar() && errores().nombre) { <small class="error-campo" [id]="id + '-e-nombre'">{{ errores().nombre }}</small> }
-      </label>
+      @if (!nombreOpcional()) {
+        <label class="campo">
+          <span class="etiqueta">Nombre de la campaña</span>
+          <input [id]="id + '-nombre'" [value]="f().nombre" (input)="cambiar('nombre', valor($event))" maxlength="120"
+                 placeholder="Ej.: Arequipa · octubre" autocomplete="off"
+                 [attr.aria-invalid]="ver() && !!e().nombre" [attr.aria-describedby]="id + '-a-nombre'" />
+          <small class="muted" [id]="id + '-a-nombre'">Para reconocerla en la lista; la gente no lo ve.</small>
+          @if (ver() && e().nombre) { <small class="error-campo">{{ e().nombre }}</small> }
+        </label>
+      }
 
       <fieldset class="grupo">
         <legend>Fechas y horario</legend>
+        <small class="muted">Cada fecha con su hora de inicio y de fin. Los recordatorios de WhatsApp las mencionan.</small>
         <ol class="fechas">
           @for (d of f().fechas; track d.clave; let i = $index) {
-            <li class="fecha" [class.con-error]="mostrar() && errores().fechas[d.clave]">
+            <li class="fecha" [class.con-error]="ver() && e().fechas[d.clave]">
               <label class="campo dia">
                 <span class="etiqueta">Fecha {{ f().fechas.length > 1 ? i + 1 : '' }}</span>
                 <input type="date" [min]="d.id ? null : hoy" [value]="d.fecha" (input)="cambiarFecha(d.clave, 'fecha', valor($event))"
-                       [attr.aria-invalid]="mostrar() && !!errores().fechas[d.clave]"
-                       [attr.aria-describedby]="mostrar() && errores().fechas[d.clave] ? id + '-e-' + d.clave : null" />
+                       [attr.aria-invalid]="ver() && !!e().fechas[d.clave]"
+                       [attr.aria-describedby]="ver() && e().fechas[d.clave] ? id + '-e-' + d.clave : null" />
               </label>
               <label class="campo hora">
                 <span class="etiqueta">Empieza</span>
                 <input type="time" [value]="d.inicio" (input)="cambiarFecha(d.clave, 'inicio', valor($event))"
-                       [attr.aria-invalid]="mostrar() && !!errores().fechas[d.clave]" />
+                       [attr.aria-invalid]="ver() && !!e().fechas[d.clave]" />
               </label>
               <label class="campo hora">
                 <span class="etiqueta">Termina</span>
                 <input type="time" [value]="d.fin" (input)="cambiarFecha(d.clave, 'fin', valor($event))"
-                       [attr.aria-invalid]="mostrar() && !!errores().fechas[d.clave]" />
+                       [attr.aria-invalid]="ver() && !!e().fechas[d.clave]" />
               </label>
               <button type="button" class="quitar" (click)="quitarFecha(d.clave)"
                       [disabled]="f().fechas.length === 1 || d.inscritos > 0"
                       [attr.aria-label]="'Quitar la fecha ' + (i + 1)"
                       [title]="d.inscritos > 0 ? 'Tiene inscritos: no se puede quitar' : 'Quitar esta fecha'">✕</button>
               @if (d.inscritos > 0) {
-                <small class="muted nota-fila">🔒 {{ d.inscritos }} inscritos: esta fecha no se puede quitar.</small>
+                <small class="muted nota-fila">{{ d.inscritos }} inscritos: esta fecha no se puede quitar.</small>
               }
-              @if (mostrar() && errores().fechas[d.clave]; as e) {
-                <small class="error-campo nota-fila" [id]="id + '-e-' + d.clave">{{ e }}</small>
+              @if (ver() && e().fechas[d.clave]; as m) {
+                <small class="error-campo nota-fila" [id]="id + '-e-' + d.clave">{{ m }}</small>
               }
             </li>
           }
         </ol>
-        @if (mostrar() && errores().sinFechas) { <small class="error-campo">{{ errores().sinFechas }}</small> }
+        @if (ver() && e().sinFechas) { <small class="error-campo">{{ e().sinFechas }}</small> }
         <button type="button" class="agregar" (click)="agregarFecha()"><span aria-hidden="true">+</span> Añadir otra fecha</button>
       </fieldset>
 
       <fieldset class="grupo">
-        <legend>Lugar <span class="muted ligero">· vale para todas las fechas</span></legend>
+        <legend>Dónde</legend>
         <div class="fila">
           <label class="campo">
-            <span class="etiqueta">Sede</span>
-            <input [value]="f().sede" (input)="cambiar('sede', valor($event))" placeholder="Ej.: Hotel Libertador" />
+            <span class="etiqueta">Ciudad</span>
+            <input [value]="f().ciudad" (input)="cambiar('ciudad', valor($event))" placeholder="Ej.: Arequipa" maxlength="80"
+                   [attr.aria-invalid]="ver() && !!e().ciudad" autocomplete="address-level2" />
+            <small class="muted">La ciudad donde es: va en la landing y en el nombre de la campaña.</small>
+            @if (ver() && e().ciudad) { <small class="error-campo">{{ e().ciudad }}</small> }
           </label>
-          <label class="campo ancho">
-            <span class="etiqueta">Dirección</span>
-            <input [value]="f().direccion" (input)="cambiar('direccion', valor($event))" placeholder="Ej.: Calle Bolívar 105, Arequipa" />
+          <label class="campo">
+            <span class="etiqueta">Lugar</span>
+            <input [value]="f().sede" (input)="cambiar('sede', valor($event))" placeholder="Ej.: Hotel Libertador" maxlength="160"
+                   [attr.aria-invalid]="ver() && !!e().sede" />
+            <small class="muted">El nombre del sitio, como la gente lo busca.</small>
+            @if (ver() && e().sede) { <small class="error-campo">{{ e().sede }}</small> }
           </label>
         </div>
         <label class="campo">
-          <span class="etiqueta">Enlace de Google Maps</span>
-          <input type="url" [value]="f().mapsUrl" (input)="cambiar('mapsUrl', valor($event))" placeholder="Opcional · https://maps.app.goo.gl/…"
-                 [attr.aria-invalid]="mostrar() && !!errores().mapsUrl"
-                 [attr.aria-describedby]="mostrar() && errores().mapsUrl ? id + '-e-maps' : null" />
-          @if (mostrar() && errores().mapsUrl) { <small class="error-campo" [id]="id + '-e-maps'">{{ errores().mapsUrl }}</small> }
+          <span class="etiqueta">Dirección <span class="muted ligero">(opcional)</span></span>
+          <input [value]="f().direccion" (input)="cambiar('direccion', valor($event))" placeholder="Ej.: Calle Bolívar 105" maxlength="240" />
         </label>
-        <small class="muted">Si lo dejas vacío, los mensajes usan el lugar por defecto del evento.</small>
+        <label class="campo">
+          <span class="etiqueta">Enlace de Google Maps <span class="muted ligero">(opcional)</span></span>
+          <input type="url" [value]="f().mapsUrl" (input)="cambiar('mapsUrl', valor($event))" placeholder="https://maps.app.goo.gl/…"
+                 [attr.aria-invalid]="ver() && !!e().mapsUrl" />
+          <small class="muted">En Google Maps, abre el lugar y pulsa «Compartir». Con él, el bot manda el mapa.</small>
+          @if (ver() && e().mapsUrl) { <small class="error-campo">{{ e().mapsUrl }}</small> }
+        </label>
+        <label class="campo">
+          <span class="etiqueta">Cómo llegar <span class="muted ligero">(opcional)</span></span>
+          <textarea rows="2" [value]="f().comoLlegar" (input)="cambiar('comoLlegar', valor($event))" maxlength="1000"
+                    placeholder="Ej.: Entrada por la puerta lateral; hay estacionamiento al frente."></textarea>
+          <small class="muted">Lo que el bot contesta cuando le preguntan cómo llegar.</small>
+          @if (ver() && e().comoLlegar) { <small class="error-campo">{{ e().comoLlegar }}</small> }
+        </label>
         @if (avisoSedes()) {
-          <p class="caja aviso">Estas fechas tenían sedes distintas. Al guardar, este lugar queda para todas.</p>
+          <p class="caja aviso">Estas fechas tenían lugares distintos. Al guardar, este lugar queda para todas.</p>
         }
       </fieldset>
 
-      @if (conHtml()) {
-        <fieldset class="grupo">
-          <legend>Landing (HTML) <span class="muted ligero">· opcional, también puedes subirla después</span></legend>
-          <label class="subir-html" [class.elegido]="!!archivo()">
-            <input type="file" accept=".html,.htm,text/html" (change)="elegirArchivo($event)"
-                   [attr.aria-invalid]="!!errorArchivo()"
-                   [attr.aria-describedby]="errorArchivo() ? id + '-e-html' : null" />
-            <span aria-hidden="true">⬆</span>
-            <span>{{ archivo()?.name ?? 'Elige el .html de la landing de esta campaña' }}</span>
-          </label>
-          @if (errorArchivo()) { <small class="error-campo" [id]="id + '-e-html'">{{ errorArchivo() }}</small> }
-          <small class="muted">Al crear la campaña se sube, se revisa y te lleva a su vista previa.</small>
-        </fieldset>
-      }
+      <fieldset class="grupo resueltos">
+        <legend>Lo demás ya está resuelto</legend>
+        <small class="muted">Son los valores de siempre. Cambia solo lo que sea distinto en esta campaña.</small>
+        <ul class="filas">
+          @if (nombreOpcional()) {
+            <li class="fila-valor">
+              <span class="que">Nombre de la campaña</span>
+              <span class="valor" [title]="f().nombre || defecto()">{{ f().nombre || defecto() }}</span>
+              <button type="button" class="cambiar" (click)="abrir('nombre')" [attr.aria-expanded]="abierta('nombre')">Cambiar</button>
+              @if (abierta('nombre')) {
+                <label class="campo editor">
+                  <span class="sr-only">Nombre de la campaña</span>
+                  <input [value]="f().nombre" (input)="cambiar('nombre', valor($event))" maxlength="120" [placeholder]="defecto()" />
+                  <small class="muted">Para reconocerla en la lista; la gente no lo ve.</small>
+                </label>
+              }
+            </li>
+          }
+          <li class="fila-valor">
+            <span class="que">Cupos</span>
+            <span class="valor">{{ resumenCupos(f()) }}</span>
+            <button type="button" class="cambiar" (click)="abrir('cupos')" [attr.aria-expanded]="abierta('cupos')">Cambiar</button>
+            @if (abierta('cupos') || (ver() && e().cupos)) {
+              <label class="campo editor">
+                <span class="sr-only">Cupos</span>
+                <input type="number" min="1" max="100000" inputmode="numeric" [value]="f().cupos" (input)="cambiar('cupos', valor($event))"
+                       placeholder="Sin límite" [attr.aria-invalid]="ver() && !!e().cupos" />
+                <small class="muted">Cuántas personas caben. Vacío = sin límite.</small>
+                @if (ver() && e().cupos) { <small class="error-campo">{{ e().cupos }}</small> }
+              </label>
+            }
+          </li>
+          <li class="fila-valor">
+            <span class="que">Modalidad</span>
+            <span class="valor">{{ modalidades[f().modalidad] }}</span>
+            <button type="button" class="cambiar" (click)="abrir('modalidad')" [attr.aria-expanded]="abierta('modalidad')">Cambiar</button>
+            @if (abierta('modalidad')) {
+              <label class="campo editor">
+                <span class="sr-only">Modalidad</span>
+                <select [value]="f().modalidad" (change)="cambiar('modalidad', modalidad($event))">
+                  <option value="PRESENCIAL">Presencial</option>
+                  <option value="VIRTUAL">Virtual</option>
+                  <option value="MIXTA">Presencial y virtual</option>
+                </select>
+              </label>
+            }
+          </li>
+          <li class="fila-valor">
+            <span class="que">Entrada</span>
+            <span class="valor">{{ resumenEntrada(f()) }}</span>
+            <button type="button" class="cambiar" (click)="abrir('entrada')" [attr.aria-expanded]="abierta('entrada')">Cambiar</button>
+            @if (abierta('entrada') || (ver() && (e().precio || e().enlacePago))) {
+              <div class="editor entrada">
+                <span class="opciones" role="radiogroup" aria-label="Entrada">
+                  <label><input type="radio" [name]="id + '-acceso'" value="GRATIS" [checked]="f().acceso === 'GRATIS'"
+                                (change)="cambiar('acceso', 'GRATIS')" /> Gratis</label>
+                  <label><input type="radio" [name]="id + '-acceso'" value="PAGO" [checked]="f().acceso === 'PAGO'"
+                                (change)="cambiar('acceso', 'PAGO')" /> De pago</label>
+                </span>
+                @if (f().acceso === 'PAGO') {
+                  <div class="fila">
+                    <label class="campo">
+                      <span class="etiqueta">Precio en soles</span>
+                      <input inputmode="decimal" [value]="f().precio" (input)="cambiar('precio', valor($event))" placeholder="Ej.: 150"
+                             [attr.aria-invalid]="ver() && !!e().precio" />
+                      @if (ver() && e().precio) { <small class="error-campo">{{ e().precio }}</small> }
+                    </label>
+                    <label class="campo ancho">
+                      <span class="etiqueta">Enlace de pago</span>
+                      <input type="url" [value]="f().enlacePago" (input)="cambiar('enlacePago', valor($event))" placeholder="https://pay.hotmart.com/…"
+                             [attr.aria-invalid]="ver() && !!e().enlacePago" />
+                      @if (ver() && e().enlacePago) { <small class="error-campo">{{ e().enlacePago }}</small> }
+                    </label>
+                  </div>
+                  <small class="muted">Quien se inscribe paga por este enlace; la inscripción por WhatsApp queda apagada.</small>
+                }
+              </div>
+            }
+          </li>
+          <li class="fila-valor">
+            <span class="que">Registro en la puerta</span>
+            <span class="valor">{{ resumenRegistro(f()) }}</span>
+            <button type="button" class="cambiar" (click)="abrir('registro')" [attr.aria-expanded]="abierta('registro')">Cambiar</button>
+            @if (abierta('registro')) {
+              <label class="campo editor">
+                <span class="sr-only">Hora de registro</span>
+                <input type="time" [value]="f().horaRegistro" (input)="cambiar('horaRegistro', valor($event))" />
+                <small class="muted">Desde qué hora se recibe a la gente. Vacío = 30 minutos antes.</small>
+              </label>
+            }
+          </li>
+          @if (conQuienDirige()) {
+            <li class="fila-valor">
+              <span class="que">Quién dirige</span>
+              <span class="valor" [title]="f().quienDirige || quienDelEvento() || ''">{{ f().quienDirige || quienDelEvento() || 'el del evento' }}</span>
+              <button type="button" class="cambiar" (click)="abrir('quien')" [attr.aria-expanded]="abierta('quien')">Cambiar</button>
+              @if (abierta('quien') || (ver() && e().quienDirige)) {
+                <label class="campo editor">
+                  <span class="sr-only">Quién dirige esta campaña</span>
+                  <input [value]="f().quienDirige" (input)="cambiar('quienDirige', valor($event))" maxlength="120"
+                         [placeholder]="quienDelEvento() ?? 'El del evento'" />
+                  <small class="muted">Solo si en esta fecha dirige otra persona. Vacío = el del evento.</small>
+                  @if (ver() && e().quienDirige) { <small class="error-campo">{{ e().quienDirige }}</small> }
+                </label>
+              }
+            </li>
+          }
+        </ul>
+      </fieldset>
 
-      <div class="acciones">
-        <button type="submit" class="primary" [disabled]="ocupado()">{{ textoGuardar() }}</button>
-        @if (conCancelar()) { <button type="button" class="enlace" (click)="cancelar.emit()">Cancelar</button> }
-        @if (mostrar() && errores().total > 0) {
-          <span class="error-campo" role="alert">Revisa {{ errores().total === 1 ? 'el campo marcado' : 'los ' + errores().total + ' campos marcados' }}.</span>
-        }
-      </div>
+      @if (!embebido()) {
+        <div class="acciones">
+          <button type="submit" class="primary" [disabled]="ocupado()">{{ ocupado() ? textoOcupado() : textoGuardar() }}</button>
+          @if (conCancelar()) { <button type="button" class="enlace" (click)="cancelar.emit()">Cancelar</button> }
+          @if (ver() && e().total > 0) {
+            <span class="error-campo" role="alert">Revisa {{ e().total === 1 ? 'el campo marcado' : 'los ' + e().total + ' campos marcados' }}.</span>
+          }
+        </div>
+      }
     </form>
   `,
   styleUrl: './campanas.css',
   styles: `
-    .form { display: flex; flex-direction: column; gap: var(--e-4); }
+    .form { display: flex; flex-direction: column; gap: var(--e-5); }
     .grupo { border: none; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--e-2); }
-    .subir-html { position: relative; display: flex; align-items: center; gap: var(--e-2); padding: var(--e-3);
-                  border: 1px dashed var(--c-400); border-radius: var(--r-md); cursor: pointer; font-size: 0.875rem; }
-    .subir-html:hover, .subir-html:focus-within { border-color: var(--tinta); }
-    .subir-html.elegido { border-style: solid; }
-    .subir-html input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-    .grupo legend { padding: 0; margin-bottom: var(--e-2); font-weight: 600; font-size: 0.875rem; }
+    .grupo legend { padding: 0; margin-bottom: var(--e-1); font-weight: 650; font-size: var(--fs-base); }
     .ligero { font-weight: 400; }
     .fila > .campo.ancho { flex: 2 1 16rem; }
+    .fila { align-items: flex-start; }
     .fechas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--e-2); }
     .fecha {
       display: grid; align-items: end; gap: var(--e-1) var(--e-2);
@@ -256,64 +581,121 @@ let siguienteForm = 0;
     .fecha.con-error { box-shadow: inset 2px 0 0 var(--peligro); }
     .fecha input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
     .nota-fila { grid-column: 1 / -1; }
-    .quitar { width: 2.5rem; height: 2.5rem; padding: 0; color: var(--texto-sec); }
-    @media (pointer: coarse), (max-width: 40rem) { .quitar { width: 2.75rem; height: 2.75rem; } }
-    .quitar:hover:not(:disabled) { color: var(--peligro); border-color: var(--peligro); }
+    .quitar { width: 2.75rem; height: 2.75rem; padding: 0; color: var(--texto-sec); }
     .agregar {
-      align-self: flex-start; border-style: dashed; background: transparent; color: var(--texto-sec);
-      font-size: 0.875rem; padding: 0.35rem 0.8rem;
+      align-self: flex-start; min-height: 2.5rem; border-style: dashed; background: transparent; color: var(--texto-sec);
+      font-size: var(--fs-sm); padding: 0.35rem 0.9rem;
     }
-    .agregar:hover:not(:disabled) { color: var(--texto); border-color: var(--tinta); }
-    .error-campo { color: var(--peligro); font-size: 0.875rem; }
-    input[aria-invalid='true'] { border-color: var(--peligro); }
-    input:focus-visible, button:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
+    .filas { list-style: none; margin: 0; padding: 0; border: 1px solid var(--borde); border-radius: var(--r-md); }
+    .fila-valor {
+      display: grid; grid-template-columns: minmax(8rem, 12rem) minmax(0, 1fr) auto; align-items: center;
+      gap: var(--e-1) var(--e-3); min-height: 3rem; padding: var(--e-2) var(--e-3);
+    }
+    .fila-valor + .fila-valor { border-top: 1px solid var(--borde); }
+    .fila-valor .que { color: var(--texto-sec); font-size: var(--fs-sm); }
+    .fila-valor .valor { font-weight: 550; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fila-valor .editor { grid-column: 1 / -1; }
+    .cambiar { min-height: 2.5rem; padding: 0.35rem 0.9rem; background: transparent; color: var(--acento-texto); border-color: transparent; font-weight: 600; }
+    .entrada { display: flex; flex-direction: column; gap: var(--e-2); }
+    .opciones { display: flex; flex-wrap: wrap; gap: var(--e-4); }
+    .opciones label { display: inline-flex; align-items: center; gap: var(--e-2); min-height: 2.5rem; cursor: pointer; }
+    .opciones input { width: 1.15rem; height: 1.15rem; }
+    .error-campo { color: var(--peligro); font-size: var(--fs-xs); }
+    input[aria-invalid='true'], textarea[aria-invalid='true'] { border-color: var(--peligro); }
+    input:focus-visible, button:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
+    @media (hover: hover) and (pointer: fine) {
+      .cambiar:hover { background: var(--acento-suave); }
+      .agregar:hover:not(:disabled) { color: var(--texto); border-color: var(--tinta); }
+      .quitar:hover:not(:disabled) { color: var(--peligro); border-color: var(--peligro); }
+    }
     @media (max-width: 34rem) {
       .fecha { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
       .fecha .dia { grid-column: 1 / -1; }
+      .fila-valor { grid-template-columns: minmax(0, 1fr) auto; }
+      .fila-valor .valor { grid-column: 1; grid-row: 2; }
     }
   `,
 })
 export class CampanaForm {
-  /** El punto de partida; si cambia (otra campaña), el formulario vuelve a empezar desde ahí. */
+  /** El punto de partida; si cambia (otra campaña, o «Copiar de»), el formulario vuelve a empezar desde ahí. */
   readonly inicial = input<FormularioCampana>(formularioVacio());
   readonly textoGuardar = input('Guardar');
+  readonly textoOcupado = input('Guardando…');
   readonly etiqueta = input('Campaña');
   readonly ocupado = input(false);
   readonly conCancelar = input(false);
   readonly avisoSedes = input(false);
-  /** Al crear: la campaña puede nacer con su landing. */
-  readonly conHtml = input(false);
+  /** El alta: sin botón propio, nombre opcional y lugar obligatorio. */
+  readonly embebido = input(false);
+  readonly nombreOpcional = input(false);
+  readonly exigirLugar = input(false);
+  /** Muestra la fila «Quién dirige» (para cambiarlo solo en esta campaña). */
+  readonly conQuienDirige = input(false);
+  readonly quienDelEvento = input<string | null>(null);
+  /** Errores que mandó el servidor (422 `campos`), junto a su campo. */
+  readonly erroresServidor = input<Partial<ErroresFormulario> | null>(null);
   readonly guardar = output<FormularioCampana>();
   readonly cancelar = output<void>();
+  /** Cada cambio, para que el alta guarde su borrador local. */
+  readonly cambio = output<FormularioCampana>();
 
   protected readonly id = `cf${++siguienteForm}`;
   protected readonly hoy = hoyEnLima();
-  protected readonly f = linkedSignal(() => this.inicial());
+  protected readonly modalidades = MODALIDADES;
+  protected readonly resumenCupos = resumenCupos;
+  protected readonly resumenEntrada = resumenEntrada;
+  protected readonly resumenRegistro = resumenRegistro;
+  readonly f = linkedSignal(() => this.inicial());
   /** Los errores se enseñan tras el primer intento de guardar; desde ahí, en vivo. */
   protected readonly mostrar = signal(false);
-  protected readonly errores = computed(() => erroresDe(this.f(), this.hoy));
-
-  /** El .html elegido al crear; lo sube quien recibe `guardar`. */
-  readonly archivo = signal<File | null>(null);
-  protected readonly errorArchivo = signal<string | null>(null);
-
-  protected elegirArchivo(e: Event): void {
-    const archivo = (e.target as HTMLInputElement).files?.[0] ?? null;
-    const problema = archivo ? errorDeArchivo(archivo) : null;
-    this.errorArchivo.set(problema);
-    this.archivo.set(problema ? null : archivo);
-  }
+  protected readonly abiertas = signal<ReadonlySet<Fila>>(new Set());
+  protected readonly errores = computed(() =>
+    erroresDe(this.f(), this.hoy, { nombreOpcional: this.nombreOpcional(), exigirLugar: this.exigirLugar() }),
+  );
+  /** Los del formulario y, si no hay, los del servidor (que se van en cuanto se corrige el campo). */
+  protected readonly e = computed<ErroresFormulario>(() => {
+    const propios = this.errores();
+    const servidor = this.erroresServidor();
+    if (!servidor) return propios;
+    const juntos = { ...propios, fechas: { ...(servidor.fechas ?? {}), ...propios.fechas } } as ErroresFormulario;
+    for (const k of Object.keys(servidor) as (keyof ErroresFormulario)[]) {
+      if (k !== 'fechas' && k !== 'total' && !juntos[k]) (juntos as unknown as Record<string, unknown>)[k] = servidor[k];
+    }
+    return juntos;
+  });
+  protected readonly ver = computed(() => this.mostrar() || !!this.erroresServidor());
+  protected readonly defecto = computed(() => nombrePorDefecto(this.f()));
 
   protected valor(e: Event): string {
     return (e.target as HTMLInputElement).value;
   }
 
-  protected cambiar(campo: 'nombre' | 'sede' | 'direccion' | 'mapsUrl', valor: string): void {
+  protected modalidad(e: Event): Modalidad {
+    return (e.target as HTMLSelectElement).value as Modalidad;
+  }
+
+  protected abierta(fila: Fila): boolean {
+    return this.abiertas().has(fila);
+  }
+
+  /** «Cambiar» abre el campo en su sitio; otra vez, lo cierra (lo escrito se queda). */
+  protected abrir(fila: Fila): void {
+    this.abiertas.update((s) => {
+      const n = new Set(s);
+      if (n.has(fila)) n.delete(fila);
+      else n.add(fila);
+      return n;
+    });
+  }
+
+  protected cambiar<K extends keyof Omit<FormularioCampana, 'fechas'>>(campo: K, valor: FormularioCampana[K]): void {
     this.f.update((f) => ({ ...f, [campo]: valor }));
+    this.cambio.emit(this.f());
   }
 
   protected cambiarFecha(clave: string, campo: 'fecha' | 'inicio' | 'fin', valor: string): void {
     this.f.update((f) => ({ ...f, fechas: f.fechas.map((d) => (d.clave === clave ? { ...d, [campo]: valor } : d)) }));
+    this.cambio.emit(this.f());
   }
 
   /** La fecha nueva copia el horario de la última: lo normal es repetir la hora. */
@@ -323,15 +705,22 @@ export class CampanaForm {
       const nueva = { ...fechaVacia(), ...(ultima ? { inicio: ultima.inicio, fin: ultima.fin } : {}) };
       return { ...f, fechas: [...f.fechas, nueva] };
     });
+    this.cambio.emit(this.f());
   }
 
   protected quitarFecha(clave: string): void {
     this.f.update((f) => ({ ...f, fechas: f.fechas.filter((d) => d.clave !== clave || d.inscritos > 0) }));
+    this.cambio.emit(this.f());
+  }
+
+  /** Para el alta: enseña los errores y dice si se puede enviar. */
+  validar(): boolean {
+    this.mostrar.set(true);
+    return this.errores().total === 0;
   }
 
   protected enviar(): void {
-    this.mostrar.set(true);
-    if (this.errores().total > 0 || this.errorArchivo()) return;
+    if (!this.validar()) return;
     this.guardar.emit(this.f());
   }
 
@@ -339,7 +728,6 @@ export class CampanaForm {
   reiniciar(): void {
     this.f.set(formularioVacio());
     this.mostrar.set(false);
-    this.archivo.set(null);
-    this.errorArchivo.set(null);
+    this.abiertas.set(new Set());
   }
 }

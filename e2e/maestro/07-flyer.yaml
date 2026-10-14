@@ -24,37 +24,16 @@ tags: [flyer]
     file: comun/crear-evento.yaml
     env:
       NOMBRE: E2E flyer ${output.sufijo}
-- tapOn: "Ir a Campañas ›"
-- extendedWaitUntil:
-    visible:
-      id: "t-nueva"
-    timeout: 15000
-
-# Una campaña con lo que pide el flyer: fecha, hora de inicio (18:00 por defecto) y sede.
-- tapOn:
-    id: "cf\\d+-nombre"
-- inputText: Flyer E2E ${output.sufijo}
-- tapOn: "Fecha\\s*"
-- inputText: ${output.fecha1}
-- scrollUntilVisible:
-    element: "Enlace de Google Maps"
-    direction: DOWN
-- tapOn: "Sede"
-- inputText: Hotel E2E ${output.sufijo}
-- scrollUntilVisible:
-    element: "\\s*Crear campaña\\s*"
-    direction: DOWN
-- tapOn: "\\s*Crear campaña\\s*"
-- extendedWaitUntil:
-    visible: "Campaña «Flyer E2E ${output.sufijo}» creada.*"
-    timeout: 15000
+# La campaña ya nació en el alta con lo que pide el flyer: fecha, hora de inicio (18:00) y lugar.
 
 # Del listado al flyer: la campaña aún no tiene versiones. El lienzo, arriba, lo dice.
 - scrollUntilVisible:
-    element: "Flyer"
-    direction: DOWN
+    element:
+      id: "Abrir el flyer de la campaña"
+    direction: UP
     centerElement: true
-- tapOn: "Flyer"
+- tapOn:
+    id: "Abrir el flyer de la campaña"
 - extendedWaitUntil:
     visible: "Todavía no hay versiones."
     timeout: 15000
