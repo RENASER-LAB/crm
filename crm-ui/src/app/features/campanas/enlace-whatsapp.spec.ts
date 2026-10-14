@@ -17,7 +17,7 @@ describe('EnlaceWhatsApp', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: escribir }, configurable: true });
     const { f, el } = pintar();
     expect(el.querySelector<HTMLInputElement>('input')?.value).toBe('Hola, quiero info de Riqueza · Mié 16');
-    expect(el.querySelector('.sufijo')?.textContent).toBe('(c:7k2m9qxa)');
+    expect(el.querySelector('.sufijo')?.textContent).toBe('+ código del anuncio');
 
     [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('Copiar enlace'))!.click();
     await f.whenStable();

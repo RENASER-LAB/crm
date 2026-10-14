@@ -92,7 +92,7 @@ class VariantesAdminControllerTest extends PruebaDeCampanas {
         subir(variante, "falso.html", "%PDF-1.7 no soy html").andExpect(status().isUnsupportedMediaType());
 
         assertThat(variantes.findById(variante).orElseThrow().getVersionVigente()).isNull();
-        assertThat(leer("/api/admin/variantes/" + variante).get("etiqueta").asString()).isEqualTo("Sin HTML");
+        assertThat(leer("/api/admin/variantes/" + variante).get("etiqueta").asString()).isEqualTo("Sin página");
     }
 
     @Test

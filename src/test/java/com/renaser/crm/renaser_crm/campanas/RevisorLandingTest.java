@@ -180,7 +180,7 @@ class RevisorLandingTest extends PruebaDeCampanas {
 
         JsonNode d = detalle(variante);
         assertThat(tipos(d)).containsExactly("OFRECE_OTROS_DIAS");
-        assertThat(d.get("etiqueta").asString()).isEqualTo("Mapeo pendiente");
+        assertThat(d.get("etiqueta").asString()).isEqualTo("Faltan las fechas del formulario");
         assertThat(d.get("mapeo")).hasSize(4);
         assertThat(d.get("mapeo").get(0).get("diaEventoId").asString()).isEqualTo(dia(16).getId().toString());
         assertThat(d.get("mapeo").get(3).get("diaEventoId").asString()).isEqualTo(dia(19).getId().toString());

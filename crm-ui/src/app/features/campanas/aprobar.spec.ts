@@ -85,7 +85,7 @@ describe('Aprobar', () => {
     const sitio = { numero: 1, bytes: 40_000, sha256: 'b'.repeat(64), subidoPor: 'generador', subidoEn: '2026-10-13T15:00:00Z', sitio: true, url: null };
     const { el } = pintar(varianteDePrueba({ versiones: [sitio], versionAprobada: 1, opciones: [], mapeo: [] }));
     expect(el.textContent).toContain('/l/7k2m9qxa/');
-    expect(el.textContent).not.toContain('Descargar HTML final');
+    expect(el.textContent).not.toContain('Descargar la página final');
   });
 
   it('los motivos de un 409 se ven en lenguaje llano', async () => {
@@ -100,7 +100,7 @@ describe('Aprobar', () => {
 
   it('aprobada: ofrece descargar, el endpoint con botón copiar y el recordatorio de CORS', () => {
     const { el } = pintar(varianteDePrueba({ versionVigente: 3, versionAprobada: 2 }));
-    expect(el.textContent).toContain('Descargar HTML final (v2)');
+    expect(el.textContent).toContain('Descargar la página final (v2)');
     expect(el.textContent).toContain('La descarga sigue siendo la v2 hasta que apruebes la v3');
     expect(el.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('POST https://crm.renaser.pe/api/intake');
     // Registro vinculado: cada opción del formulario dice a qué día del evento registra.

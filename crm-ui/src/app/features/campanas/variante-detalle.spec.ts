@@ -50,7 +50,7 @@ describe('VarianteDetallePage', () => {
     expect(el.querySelectorAll('iframe').length).toBeGreaterThan(0);
     expect(el.querySelector('app-hallazgos')).not.toBeNull();
     expect(el.querySelector('app-aprobar')).not.toBeNull();
-    expect(el.querySelector('.sufijo')?.textContent).toBe('(c:7k2m9qxa)');
+    expect(el.querySelector('.sufijo')?.textContent).toBe('+ código del anuncio');
     expect(texto).toContain('879 kB');
   });
 
@@ -60,7 +60,7 @@ describe('VarianteDetallePage', () => {
     Object.defineProperty(input, 'files', { value: [new File(['%PDF'], 'landing.pdf')], configurable: true });
     input.dispatchEvent(new Event('change'));
     f.detectChanges();
-    expect(el.textContent).toContain('no es un HTML');
+    expect(el.textContent).toContain('no es una página web');
   });
 
   it('sube el HTML y avisa si era el mismo que el vigente', async () => {
@@ -75,6 +75,6 @@ describe('VarianteDetallePage', () => {
     http.expectOne('/api/admin/variantes/v1').flush(varianteDePrueba());
     await f.whenStable();
     f.detectChanges();
-    expect(el.textContent).toContain('Ese HTML ya es el vigente');
+    expect(el.textContent).toContain('Esa página ya es la vigente');
   });
 });

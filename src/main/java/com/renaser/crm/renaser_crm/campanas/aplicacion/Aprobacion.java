@@ -40,8 +40,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class Aprobacion {
 
     static final String ACTOR = GestionCampanas.ACTOR;
-    static final String CORS = "Antes de enlazar este HTML en Meta, añade el dominio donde lo publiques a "
-            + "CORS_ORIGENES del CRM: sin eso, el navegador bloquea el registro";
+    /** Para el equipo, en llano (specs/011, T037): el detalle técnico (CORS_ORIGENES) está en deploy/landings.md. */
+    static final String CORS = "Antes de ponerla en un anuncio, pide al equipo técnico que habilite el sitio donde la "
+            + "publiques: si no, el navegador no deja que el registro llegue al CRM";
 
     /** @param urlPublica solo si es un sitio del generador (specs/010): donde lo sirve el CRM, para el anuncio */
     public record Resultado(UUID varianteId, int version, String endpointRegistro, String descarga,

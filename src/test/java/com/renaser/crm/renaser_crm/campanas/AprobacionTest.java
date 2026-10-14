@@ -101,7 +101,7 @@ class AprobacionTest extends PruebaDeCampanas {
         assertThat(aprobada.get("version").asInt()).isEqualTo(1);
         assertThat(aprobada.get("endpointRegistro").asString()).isEqualTo("https://crm.prueba/api/intake");
         assertThat(aprobada.get("descarga").asString()).isEqualTo("/api/admin/variantes/" + variante + "/html-final");
-        assertThat(aprobada.get("corsRecordatorio").asString()).contains("CORS_ORIGENES");
+        assertThat(aprobada.get("corsRecordatorio").asString()).contains("habilite el sitio");
         assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'VARIANTE_APROBADA_SIN_IA'")
                 .query(Long.class).single()).isEqualTo(1);
         assertThat(leer("/api/admin/variantes/" + variante).get("etiqueta").asString()).isEqualTo("Aprobada v1");

@@ -33,7 +33,7 @@ import { GuiaVariante } from './guia-variante';
   imports: [RouterLink, DatePipe, VistaPrevia, Hallazgos, Aprobar, EnlaceWhatsApp, GuiaVariante],
   template: `
     @if (cargando()) {
-      <p class="card vacio">Cargando la variante…</p>
+      <p class="card vacio">Cargando la landing…</p>
     } @else if (errorCarga()) {
       <p class="card vacio error">{{ errorCarga() }}</p>
     } @else if (variante(); as v) {
@@ -48,8 +48,8 @@ import { GuiaVariante } from './guia-variante';
         <span class="estado" [attr.data-tono]="tono()">{{ etiqueta() }}</span>
       </header>
       @if (v.estado === 'ARCHIVADA') {
-        <p class="caja aviso">Variante archivada. Si su HTML sigue publicado en algún sitio, los registros entran igual y
-          se marcan «desde variante archivada».</p>
+        <p class="caja aviso">Landing archivada. Si su página sigue publicada en algún sitio, los registros entran igual y
+          se marcan como de una landing archivada.</p>
       }
 
       @if (guia(); as g) { <app-guia-variante [guia]="g" (ir)="irA($event)" /> }
@@ -57,15 +57,15 @@ import { GuiaVariante } from './guia-variante';
       <!-- Paso 1 · Subir -->
       <section class="card seccion" id="paso-subir" aria-labelledby="t-subir">
         <p class="paso-num">Paso 1</p>
-        <h2 id="t-subir">{{ v.versionVigente ? 'Subir una versión nueva (si diseño te mandó cambios)' : 'Sube el HTML de la landing' }}</h2>
+        <h2 id="t-subir">{{ v.versionVigente ? 'Subir una versión nueva (si diseño te mandó cambios)' : 'Sube la página de la landing' }}</h2>
         <p class="generador">
           <a class="boton-enlace" [href]="urlGenerador(v.id)" target="_blank" rel="noopener">Crear con el generador de landings (IA)</a>
-          <span class="muted">Diseña la landing con las fechas de esta campaña y la sube aquí sola. O sube un .html hecho afuera:</span>
+          <span class="muted">Diseña la landing con las fechas de esta campaña y la sube aquí sola. O sube una página hecha afuera:</span>
         </p>
         <label class="zona" [class.encima]="encima()" (dragover)="$event.preventDefault(); encima.set(true)"
                (dragleave)="encima.set(false)" (drop)="soltar($event)">
           <input type="file" accept=".html,.htm,text/html" (change)="elegir($event)" [disabled]="subiendo()" />
-          <strong>{{ subiendo() ? 'Subiendo…' : 'Arrastra aquí el .html que entregó diseño' }}</strong>
+          <strong>{{ subiendo() ? 'Subiendo…' : 'Arrastra aquí el archivo de la página que entregó diseño' }}</strong>
           <span class="muted">o toca para elegirlo · máximo 5 MB</span>
         </label>
         <p class="mensaje" aria-live="polite">@if (avisoSubida(); as a) { <span [class.error]="a.malo">{{ a.texto }}</span> }</p>
@@ -84,7 +84,7 @@ import { GuiaVariante } from './guia-variante';
         </section>
 
         <section class="card seccion" id="paso-aprobar">
-          <p class="paso-num">Paso 3 · {{ esSitio() ? 'y la publicación' : 'y la descarga del HTML final' }}</p>
+          <p class="paso-num">Paso 3 · {{ esSitio() ? 'y la publicación' : 'y la descarga de la página final' }}</p>
           <app-aprobar [variante]="v" [diaCampana]="campana()?.diaEventoId ?? null" [evento]="eventoDeCampana()"
                        (cambio)="recargar()" />
         </section>
@@ -93,7 +93,7 @@ import { GuiaVariante } from './guia-variante';
       <section class="card seccion" id="paso-compartir">
         <p class="paso-num">Paso 4 · Compartir</p>
         <app-enlace-whatsapp [codigo]="v.codigo" [nombre]="nombreParaSaludo()" [saludoGuardado]="v.saludoWa"
-                             titulo="Enlace de WhatsApp de esta variante" (guardar)="guardarSaludo($event)" />
+                             titulo="Enlace de WhatsApp de esta landing" (guardar)="guardarSaludo($event)" />
       </section>
 
       @if (v.versiones.length) {
@@ -145,7 +145,7 @@ import { GuiaVariante } from './guia-variante';
             </label>
             <button type="submit" [disabled]="!campanaDestino() || !nombreCopia().trim() || ocupado()">Duplicar</button>
           </form>
-          <p class="ayuda">La copia nace con el HTML vigente como v1 y se revisa desde cero: no hereda descartes ni días.</p>
+          <p class="ayuda">La copia nace con la página actual como v1 y se revisa desde cero: no hereda descartes ni días.</p>
         }
 
         @if (v.estado === 'ACTIVA') {
@@ -155,7 +155,7 @@ import { GuiaVariante } from './guia-variante';
               <button type="button" class="peligro-lleno" (click)="archivar()">Sí, archivar</button>
               <button type="button" class="enlace" (click)="confirmandoArchivar.set(false)">No</button>
             } @else {
-              <button type="button" class="enlace peligro" (click)="confirmandoArchivar.set(true)">Archivar variante</button>
+              <button type="button" class="enlace peligro" (click)="confirmandoArchivar.set(true)">Archivar landing</button>
             }
           </span>
         }
@@ -297,7 +297,7 @@ export class VarianteDetallePage {
       const n = this.variante()?.versionVigente;
       this.avisoSubida.set(
         r.sinCambios
-          ? { texto: 'Ese HTML ya es el vigente: no se creó otra versión.', malo: false }
+          ? { texto: 'Esa página ya es la vigente: no se creó otra versión.', malo: false }
           : { texto: `Subida la v${n}. La revisión empieza sola.`, malo: false },
       );
     } catch (e) {
@@ -327,7 +327,7 @@ export class VarianteDetallePage {
       await this.api.editarVariante(v.id, { nombre });
       this.variante.set({ ...v, nombre });
       return 'Nombre guardado.';
-    }, 'No se pudo renombrar (¿ya hay otra variante con ese nombre en la campaña?).');
+    }, 'No se pudo renombrar (¿ya hay otra landing con ese nombre en la campaña?).');
   }
 
   protected async elegirEventoDestino(eventoId: string): Promise<void> {
@@ -348,7 +348,7 @@ export class VarianteDetallePage {
       const copia = await this.api.duplicar(v.id, { campanaId: this.campanaDestino(), nombre: this.nombreCopia().trim() });
       await this.router.navigate(['/variantes', copia.id]);
       return `Copia «${copia.nombre}» creada.`;
-    }, 'No se pudo duplicar (¿ya hay una variante con ese nombre en esa campaña?).');
+    }, 'No se pudo duplicar (¿ya hay una landing con ese nombre en esa campaña?).');
   }
 
   protected async archivar(): Promise<void> {
@@ -358,7 +358,7 @@ export class VarianteDetallePage {
     await this.hacer(async () => {
       await this.api.archivarVariante(v.id);
       await this.recargar();
-      return 'Variante archivada.';
+      return 'Landing archivada.';
     }, 'No se pudo archivar.');
   }
 
