@@ -144,8 +144,9 @@ sigue en NUEVO en los dos lados, para que el worker del servicio pueda terminar 
 
 Desde la spec 011 se atiende solo desde la consola del CRM. Al desplegarla, una sola vez y en este orden:
 
-1. `encender-chatbot.sh consola` (o `sombra`): operador `consola`, credencial y `/api/bandeja` detrás de
-   la clave del panel. Comprobar en «Conversaciones» que la Bandeja lista lo mismo que veía el equipo.
+1. Nada que encender: el bot deja listos el operador `consola` y la credencial del CRM, y el CRM enciende la
+   consola solo ([chatbot-una-base.md](chatbot-una-base.md#consola-del-equipo)); `/api/bandeja` va detrás de la
+   clave del panel. Comprobar en «Conversaciones» que la Bandeja lista lo mismo que veía el equipo.
 2. **FAQ heredadas**: contar y, si hay, pasarlas al CRM con `tools/importar_faq_bandeja.py`
    ([chatbot-una-base.md](chatbot-una-base.md#faq-heredadas-de-la-bandeja-aparte-una-vez)).
 3. Pedir al equipo que deje de usar la bandeja aparte y que **devuelva al bot o resuelva** lo que tenga

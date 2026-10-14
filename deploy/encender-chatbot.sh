@@ -7,14 +7,14 @@
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh actualizar     # solo la imagen del bot
 #   PERFIL=prod INSTANCIA=i-... LIBERAR=4458 ./deploy/encender-chatbot.sh liberar  # devolver chats al bot
 #   PERFIL=prod INSTANCIA=i-... GRUPO=https://chat.whatsapp.com/… ./deploy/encender-chatbot.sh grupo
-#   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh consola   # la consola del CRM atiende al bot (011)
 #   PERFIL=prod INSTANCIA=i-... ./deploy/encender-chatbot.sh estado
 #
 # `sombra` construye la imagen del bot con la bandeja y los archivos de deploy dentro (/paquete), la
 # sube a ECR (repositorio renaser-conversation, se crea si falta) y la instancia la baja por SSM: no
 # hace falta S3 ni copiar archivos a mano. Requisito: el CRM desplegado ya trae la integración (V32).
+# La Consola del equipo (specs/011) no tiene acción: se activa sola al desplegar.
 set -euo pipefail
-ACCION="${1:?uso: $0 sombra|nuevo|retorno|actualizar|liberar|grupo|consola|estado}"
+ACCION="${1:?uso: $0 sombra|nuevo|retorno|actualizar|liberar|grupo|estado}"
 PERFIL="${PERFIL:-prod}"
 REGION="${REGION:-us-east-1}"
 INSTANCIA="${INSTANCIA:?pon la instancia: INSTANCIA=i-... (aws ec2 describe-instances --profile $PERFIL)}"
