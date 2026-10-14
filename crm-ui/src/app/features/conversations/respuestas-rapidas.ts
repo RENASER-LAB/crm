@@ -7,9 +7,7 @@ import { Injectable, inject, signal } from '@angular/core';
  *
  * Viven en ESTE navegador (localStorage), como la apariencia: cada persona arma las suyas y no
  * hace falta desplegar nada. Si algún día tienen que ser las mismas para todo el equipo, el sitio
- * natural es el backend y seguramente reutilizar las respuestas del bot (`/api/admin/bot`), que
- * ya son textos que el equipo escribe y edita desde la consola. Este store solo cambiaría de
- * dónde lee y a dónde escribe.
+ * natural es el backend. Este store solo cambiaría de dónde lee y a dónde escribe.
  */
 
 export const CLAVE_RESPUESTAS_RAPIDAS = 'crm.respuestasRapidas';

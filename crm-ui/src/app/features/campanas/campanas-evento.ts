@@ -101,9 +101,6 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
           } @else {
             <div class="cabecera">
               <h2>{{ c.nombre }}</h2>
-              <a class="estado ruta" [attr.data-tono]="c.rutaActiva ? 'ok' : null"
-                 routerLink="/bot" [queryParams]="{ evento: c.eventoId, campana: c.id }">
-                Ruta del bot: {{ c.rutaActiva ? 'activa' : 'la del evento' }}</a>
               <span class="acciones">
                 <a class="enlace flyer" [routerLink]="['/campanas', c.id, 'flyer']">Flyer</a>
                 <button type="button" class="enlace" (click)="empezarEdicion(c)">Editar</button>
@@ -214,7 +211,6 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
     .caja.aviso { margin-bottom: var(--e-4); }
     .campana .cabecera { justify-content: flex-start; }
     .campana .cabecera .acciones { margin-left: auto; }
-    .ruta { text-decoration: none; }
     .agenda { display: flex; flex-direction: column; gap: var(--e-1); font-size: 0.875rem; }
     .fechas-campana { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--e-1) var(--e-2); }
     .fechas-campana li {

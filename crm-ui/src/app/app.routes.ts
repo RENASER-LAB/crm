@@ -131,13 +131,6 @@ export const routes: Routes = [
       import('./features/oportunidades/oportunidades-page').then((m) => m.OportunidadesPage),
   },
   {
-    // Lo que contesta el bot: menu de bienvenida y respuestas. Detras del basic_auth
-    // de Caddy, como /eventos (su API es /api/admin/bot).
-    path: 'bot',
-    canActivate: [conSesion],
-    loadComponent: () => import('./features/bot/bot-page').then((m) => m.BotPage),
-  },
-  {
     // Plantillas de WhatsApp: se escriben aquí, Meta las revisa y luego se eligen en el flujo de
     // cada evento. Su API es /api/admin/plantillas.
     path: 'plantillas',

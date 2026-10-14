@@ -51,10 +51,6 @@ export type { ApiAdminCampanasCampanaIdPut$Params as ApiAdminCampanasCampanaIdPu
 export { apiAdminCampanasCampanaIdPut as apiAdminCampanasCampanaIdPut } from './fn/operations/api-admin-campanas-campana-id-put';
 export type { ApiAdminCampanasCampanaIdArchivarPost$Params as ApiAdminCampanasCampanaIdArchivarPost$Params } from './fn/operations/api-admin-campanas-campana-id-archivar-post';
 export { apiAdminCampanasCampanaIdArchivarPost as apiAdminCampanasCampanaIdArchivarPost } from './fn/operations/api-admin-campanas-campana-id-archivar-post';
-export type { ApiAdminCampanasCampanaIdRutaPut$Params as ApiAdminCampanasCampanaIdRutaPut$Params } from './fn/operations/api-admin-campanas-campana-id-ruta-put';
-export { apiAdminCampanasCampanaIdRutaPut as apiAdminCampanasCampanaIdRutaPut } from './fn/operations/api-admin-campanas-campana-id-ruta-put';
-export type { ApiAdminCampanasCampanaIdRutaCopiarDelEventoPost$Params as ApiAdminCampanasCampanaIdRutaCopiarDelEventoPost$Params } from './fn/operations/api-admin-campanas-campana-id-ruta-copiar-del-evento-post';
-export { apiAdminCampanasCampanaIdRutaCopiarDelEventoPost as apiAdminCampanasCampanaIdRutaCopiarDelEventoPost } from './fn/operations/api-admin-campanas-campana-id-ruta-copiar-del-evento-post';
 export type { ApiAdminCampanasCampanaIdVariantesPost$Params as ApiAdminCampanasCampanaIdVariantesPost$Params } from './fn/operations/api-admin-campanas-campana-id-variantes-post';
 export { apiAdminCampanasCampanaIdVariantesPost as apiAdminCampanasCampanaIdVariantesPost } from './fn/operations/api-admin-campanas-campana-id-variantes-post';
 export type { ApiAdminVariantesVarianteIdGet$Params as ApiAdminVariantesVarianteIdGet$Params } from './fn/operations/api-admin-variantes-variante-id-get';
