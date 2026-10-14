@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import { AccionAtencion, BandejaApi, IntentoAtencion, falloDe, prepararAtencion } from '../../core/conversaciones/bandeja-api';
 import { ConversacionAbierta } from './conversacion-abierta';
-import { textoDeFallo } from './presentacion';
+import { textoDeFallo, ventanaAbierta } from './presentacion';
 
 /** El verbo en curso, para el botón pulsado (R13: el botón cambia al instante). */
 const EN_CURSO: Record<AccionAtencion, string> = {
@@ -58,9 +58,6 @@ const HECHO: Record<AccionAtencion, string> = {
               {{ boton('DEVOLVER', 'Devolver al bot') }}
             </button>
             <button type="button" (click)="confirmando.set(true)" [disabled]="bloqueada()">Resolver</button>
-          }
-          @if (c.responsable === 'OTRA_PERSONA') {
-            <span class="nota">La tiene otra persona: aquí solo se puede leer.</span>
           }
         }
       </div>
@@ -128,7 +125,9 @@ export class AtencionConversacion {
       this.abierta.aviso.set(
         estado.state === 'PENDIENTE_HUMANO'
           ? 'Hay un mensaje del bot saliendo ahora mismo. En cuanto termine podrás responder.'
-          : HECHO[accion],
+          : accion === 'TOMAR' && !ventanaAbierta(estado.window_until, Date.now())
+            ? 'La tomaste. Pasaron más de 24 horas: escríbele con una plantilla aprobada.'
+            : HECHO[accion],
       );
       void this.pendientes.consultar();
       void this.abierta.cargarHilo({ silencioso: true });

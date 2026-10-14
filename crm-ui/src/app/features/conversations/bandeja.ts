@@ -32,7 +32,7 @@ import { formatoFechaHora, formatoHora } from '../../shared/fechas';
 import { haceCuanto } from '../../shared/numeros';
 import { Etiqueta } from '../../shared/ui/etiqueta';
 import { AtencionConversacion } from './atencion';
-import { demorada, minutosEsperando } from './avisos';
+import { demorada, duracionEspera, minutosEsperando } from './avisos';
 import { ConversacionAbierta } from './conversacion-abierta';
 import { Responder } from './responder';
 import {
@@ -112,7 +112,7 @@ type Lector = { get(nombre: string): string | null };
                 <span class="cv-fila-pie">
                   <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
                   @if (c.state === 'TOMADA' && responsable(c); as r) { <span>{{ r }}</span> }
-                  @if (esDemorada(c)) { <span class="demorada">Espera hace {{ minutos(c) }} min</span> }
+                  @if (esDemorada(c)) { <span class="demorada">Espera hace {{ espera(c) }}</span> }
                   @if (c.contacto?.nombre) { <span class="tel">{{ telefono(c) }}</span> }
                 </span>
               </button>
@@ -284,10 +284,11 @@ export class BandejaConversaciones implements OnInit {
       const m = minutosEsperando(c, ahora);
       lista.push(
         demorada(c, ahora)
-          ? { texto: `Lleva ${m} min esperando a una persona.`, tono: 'mal' }
-          : { texto: m === null ? 'Espera a una persona.' : `Espera a una persona desde hace ${m} min.`, tono: 'aviso' },
+          ? { texto: `Lleva ${duracionEspera(m)} esperando a una persona.`, tono: 'mal' }
+          : { texto: m === null ? 'Espera a una persona.' : `Espera a una persona desde hace ${duracionEspera(m)}.`, tono: 'aviso' },
       );
     }
+    if (c.responsable === 'OTRA_PERSONA') return lista;
     if (ventanaAbierta(c.window_until, ahora)) {
       lista.push({ texto: `Se le puede escribir hasta las ${formatoHora(c.window_until)} (ventana de 24 horas).`, tono: 'ok' });
     } else if (c.window_until) {
@@ -496,8 +497,8 @@ export class BandejaConversaciones implements OnInit {
   protected esDemorada(c: ConversacionBandejaApi): boolean {
     return demorada(c, this.ahora());
   }
-  protected minutos(c: ConversacionBandejaApi): number | null {
-    return minutosEsperando(c, this.ahora());
+  protected espera(c: ConversacionBandejaApi): string {
+    return duracionEspera(minutosEsperando(c, this.ahora()));
   }
   protected hace(instante: string | null | undefined): string {
     return haceCuanto(instante, new Date(this.ahora()));

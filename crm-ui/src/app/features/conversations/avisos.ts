@@ -56,6 +56,16 @@ export function minutosEsperando(c: Pick<ConversacionBandejaApi, 'last_activity'
   return Number.isFinite(desde) ? Math.max(0, Math.floor((ahora - desde) / 60_000)) : null;
 }
 
+/** Cuánto lleva esperando, como se dice: «20 min», «3 h», «2 días». */
+export function duracionEspera(minutos: number | null): string {
+  if (minutos === null) return 'un rato';
+  if (minutos < 60) return `${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) return `${horas} h`;
+  const dias = Math.floor(horas / 24);
+  return dias === 1 ? '1 día' : `${dias} días`;
+}
+
 /** «Hace 20 min» lleva esperando más de la cuenta. */
 export function demorada(c: ConEspera, ahora: number, esperaLargaMin = ESPERA_LARGA_MIN): boolean {
   const m = minutosEsperando(c, ahora);

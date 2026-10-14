@@ -7,7 +7,7 @@ import { filter, map } from 'rxjs';
 import { Sesion } from './core/auth/sesion';
 import { AtencionPendiente } from './core/conversaciones/atencion-pendiente';
 import { BandejaApi } from './core/conversaciones/bandeja-api';
-import { calcularAvisos, demorada, minutosEsperando } from './features/conversations/avisos';
+import { calcularAvisos, demorada, duracionEspera, minutosEsperando } from './features/conversations/avisos';
 import { telefonoLegible } from './features/conversations/presentacion';
 import { EventosStore } from './core/eventos/eventos-store';
 import { SettingsStore } from './core/settings/settings-store';
@@ -227,7 +227,7 @@ export class App {
         nombre: c.contacto?.nombre?.trim() || telefonoLegible(c.interlocutor),
         telefono: c.interlocutor,
         demorada: tarde,
-        detalle: tarde ? `Espera hace ${minutos} min` : `Pidió una persona · ${haceCuanto(c.last_activity, new Date(ahora))}`,
+        detalle: tarde ? `Espera hace ${duracionEspera(minutos)}` : `Pidió una persona · ${haceCuanto(c.last_activity, new Date(ahora))}`,
       };
     });
   });

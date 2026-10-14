@@ -196,7 +196,7 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     expect(el().querySelector('.anteriores')).toBeNull();
   });
 
-  it('avisa si la tiene otra persona y si la ventana de 24 h está cerrada', async () => {
+  it('avisa si la tiene otra persona, sin hablar de la ventana', async () => {
     await montar();
     (await pedido(lista)).flush({
       items: [conversacion({ state: 'TOMADA', pending: false, responsable: 'OTRA_PERSONA', window_until: minutosAtras(60), contacto: null })],
@@ -206,7 +206,8 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     await abrirPrimera();
     const avisos = el().querySelector('.avisos-hilo')!.textContent!;
     expect(avisos).toContain('La tiene otra persona');
-    expect(avisos).toContain('plantilla aprobada');
+    // De la ventana no se habla: aquí no se le puede escribir de todos modos.
+    expect(avisos).not.toContain('plantilla aprobada');
     expect(el().querySelector('.cv-meta')?.textContent).toContain('No está en Contactos');
   });
 

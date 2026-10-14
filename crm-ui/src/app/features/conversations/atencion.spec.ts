@@ -154,7 +154,6 @@ describe('Atención · tomar, devolver al bot y resolver', () => {
     expect(abierta.borrador()).toBe('Hola Rosa, te ayudo');
     expect(abierta.tomaIncierta()).toBeNull();
     expect(botones()).toEqual([]);
-    expect(el().textContent).toContain('La tiene otra persona');
   });
 
   it('«Resolver» pide confirmación dentro de la página, nunca con el navegador', async () => {
