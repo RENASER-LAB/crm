@@ -78,11 +78,14 @@ CONFIRMO/NO_PODRE, los Flows y la baja, y nadie recibe respuesta automática; el
 
 ```bash
 docker compose exec conversation-api /app/.venv/bin/python tools/operadores.py alta <login> \
-  --ambito renaser --cuenta <cuenta> --scope chat:read --scope chat:send --scope knowledge:publish
+  --ambito renaser --cuenta <cuenta> --scope chat:read --scope chat:assign --scope chat:send \
+  --scope knowledge:publish --scope metrics:read --scope followup:read --scope followup:write
 ```
 
-La contraseña se pide por teclado (`docker compose exec` con terminal). `<cuenta>` es el UUID de
-`CONVERSATION_CRM_CUENTAS` en el `.env`.
+La contraseña se pide por teclado (`docker compose exec` con terminal) y se guarda solo como hash:
+no hay usuario ni contraseña por defecto, y nadie puede recuperarla después. `<cuenta>` es el UUID de
+`CONVERSATION_CRM_CUENTAS` en el `.env`. Sin `chat:assign` el operador no puede tomar una
+conversación, y sin tomarla la bandeja no le deja responder.
 
 ## Volver atrás
 
