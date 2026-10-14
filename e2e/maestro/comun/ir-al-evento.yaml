@@ -5,7 +5,11 @@ url: http://localhost:4300
     element:
       id: "Secciones del evento"
     direction: UP
-- tapOn: "Evento"
+# La pestaña, no otro «Evento» de la página.
+- tapOn:
+    text: "Evento"
+    childOf:
+      id: "Secciones del evento"
 - extendedWaitUntil:
     visible: "Lo esencial"
     timeout: 15000

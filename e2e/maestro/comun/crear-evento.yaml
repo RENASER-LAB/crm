@@ -9,21 +9,30 @@ url: http://localhost:4300
     visible: "Nuevo evento"
     timeout: 15000
 - tapOn: "Nuevo evento"
+# «La primera fecha» queda debajo del pliegue a 1024 × 625: se espera el primer campo y se baja hasta ella.
 - extendedWaitUntil:
-    visible: "La primera fecha"
+    visible: "Nombre del evento"
     timeout: 10000
 - tapOn: "Nombre del evento"
 - inputText: ${NOMBRE}
-- tapOn: "Quién lo dirige"
+- tapOn:
+    id: "evento-quien-dirige"
 - inputText: Ana E2E
+- scrollUntilVisible:
+    element: "Fecha\\s*"
+    direction: DOWN
+    centerElement: true
 - tapOn: "Fecha\\s*"
 - inputText: ${output.fecha1}
 - scrollUntilVisible:
     element: "Ciudad"
     direction: DOWN
-- tapOn: "Ciudad"
+# «Ciudad» y «Lugar» van lado a lado: por texto, Maestro web escribe las dos en la primera. Por id, no.
+- tapOn:
+    id: "campana-ciudad"
 - inputText: Arequipa
-- tapOn: "Lugar"
+- tapOn:
+    id: "campana-lugar"
 - inputText: Hotel E2E ${output.sufijo}
 - scrollUntilVisible:
     element: "Preparar con IA la landing y el flyer"

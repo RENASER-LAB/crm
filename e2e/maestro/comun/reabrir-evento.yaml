@@ -10,9 +10,12 @@ url: http://localhost:4300
     element: ${NOMBRE}
     direction: DOWN
 - tapOn: ${NOMBRE}
+# Con campañas, la lista abre la pestaña Campañas del evento (specs/011): se pasa a la pestaña «Evento».
 - extendedWaitUntil:
-    visible: "Ir a Campañas ›"
+    visible:
+      id: "Secciones del evento"
     timeout: 15000
+- runFlow: ir-al-evento.yaml
 - assertVisible:
     id: "Nombre del evento"
     text: ${NOMBRE}

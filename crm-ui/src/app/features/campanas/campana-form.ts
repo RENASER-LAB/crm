@@ -407,14 +407,14 @@ let siguienteForm = 0;
         <div class="fila">
           <label class="campo">
             <span class="etiqueta">Ciudad</span>
-            <input [value]="f().ciudad" (input)="cambiar('ciudad', valor($event))" placeholder="Ej.: Arequipa" maxlength="80"
+            <input id="campana-ciudad" [value]="f().ciudad" (input)="cambiar('ciudad', valor($event))" placeholder="Ej.: Arequipa" maxlength="80"
                    [attr.aria-invalid]="ver() && !!e().ciudad" autocomplete="address-level2" />
             <small class="muted">La ciudad donde es: va en la landing y en el nombre de la campaña.</small>
             @if (ver() && e().ciudad) { <small class="error-campo">{{ e().ciudad }}</small> }
           </label>
           <label class="campo">
             <span class="etiqueta">Lugar</span>
-            <input [value]="f().sede" (input)="cambiar('sede', valor($event))" placeholder="Ej.: Hotel Libertador" maxlength="160"
+            <input id="campana-lugar" [value]="f().sede" (input)="cambiar('sede', valor($event))" placeholder="Ej.: Hotel Libertador" maxlength="160"
                    [attr.aria-invalid]="ver() && !!e().sede" />
             <small class="muted">El nombre del sitio, como la gente lo busca.</small>
             @if (ver() && e().sede) { <small class="error-campo">{{ e().sede }}</small> }
@@ -422,11 +422,11 @@ let siguienteForm = 0;
         </div>
         <label class="campo">
           <span class="etiqueta">Dirección <span class="muted ligero">(opcional)</span></span>
-          <input [value]="f().direccion" (input)="cambiar('direccion', valor($event))" placeholder="Ej.: Calle Bolívar 105" maxlength="240" />
+          <input id="campana-direccion" [value]="f().direccion" (input)="cambiar('direccion', valor($event))" placeholder="Ej.: Calle Bolívar 105" maxlength="240" />
         </label>
         <label class="campo">
           <span class="etiqueta">Enlace de Google Maps <span class="muted ligero">(opcional)</span></span>
-          <input type="url" [value]="f().mapsUrl" (input)="cambiar('mapsUrl', valor($event))" placeholder="https://maps.app.goo.gl/…"
+          <input id="campana-maps" type="url" [value]="f().mapsUrl" (input)="cambiar('mapsUrl', valor($event))" placeholder="https://maps.app.goo.gl/…"
                  [attr.aria-invalid]="ver() && !!e().mapsUrl" />
           <small class="muted">En Google Maps, abre el lugar y pulsa «Compartir». Con él, el bot manda el mapa.</small>
           @if (ver() && e().mapsUrl) { <small class="error-campo">{{ e().mapsUrl }}</small> }

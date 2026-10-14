@@ -17,7 +17,9 @@ tags: [eventos]
 - takeScreenshot: 01-alta-en-una-pantalla
 - runFlow: comun/ir-al-evento.yaml
 - assertVisible: "Las fechas, horarios y sedes se definen en cada campaña."
-- assertVisible: "Lo de siempre"
+- scrollUntilVisible:
+    element: "Lo de siempre"
+    direction: DOWN
 - assertVisible: "8 mensajes por persona"
 - assertNotVisible: "Opciones avanzadas"
 - assertNotVisible: "Latitud"

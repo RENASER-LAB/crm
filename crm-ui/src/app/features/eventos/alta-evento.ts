@@ -225,7 +225,7 @@ export function borrarBorrador(): void {
           </label>
           <label class="campo">
             <span class="etiqueta">Quién lo dirige</span>
-            <input [value]="b().evento.quienDirige" (input)="cambiarEvento('quienDirige', valor($event))" maxlength="120"
+            <input id="evento-quien-dirige" [value]="b().evento.quienDirige" (input)="cambiarEvento('quienDirige', valor($event))" maxlength="120"
                    [attr.aria-invalid]="ver() && !!ee().quienDirige" placeholder="Ej.: Ana Torres" />
             <small class="muted">Sale en la landing y en el flyer.</small>
             @if (ver() && ee().quienDirige) { <small class="error-campo">{{ ee().quienDirige }}</small> }

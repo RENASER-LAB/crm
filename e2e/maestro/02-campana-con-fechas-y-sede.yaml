@@ -35,13 +35,19 @@ tags: [campanas]
 - tapOn: "Fecha\\s*"
 - inputText: ${output.fecha2}
 - assertNotVisible: "Elige la fecha."
-- tapOn: "Ciudad"
+# Los campos del lugar, por id: por texto, Maestro web escribe en el primero de cada fila (ciudad y lugar,
+# dirección y Maps van lado a lado).
+- tapOn:
+    id: "campana-ciudad"
 - inputText: Cusco
-- tapOn: "Lugar"
+- tapOn:
+    id: "campana-lugar"
 - inputText: Hotel E2E ${output.sufijo}
-- tapOn: "Dirección.*"
+- tapOn:
+    id: "campana-direccion"
 - inputText: Calle Falsa 123
-- tapOn: "Enlace de Google Maps.*"
+- tapOn:
+    id: "campana-maps"
 - inputText: https://maps.app.goo.gl/e2e${output.sufijo}
 
 # Validación: la fecha empieza (22:00) después de terminar (21:00).
@@ -77,10 +83,10 @@ tags: [campanas]
 - assertVisible: ".*\\b${output.dia2} .*· 18:00–21:00"
 - takeScreenshot: 02-campana-nueva
 
-# Editar la hora de la campaña nueva (la segunda de la lista).
+# Editar la hora de la campaña nueva: el «Editar» de su tarjeta (Maestro web solo ve lo que está en pantalla).
 - tapOn:
     text: "Editar"
-    index: 1
+    rightOf: "Cusco · .*"
 - scrollUntilVisible:
     element:
       text: "Empieza"
@@ -94,9 +100,7 @@ tags: [campanas]
     element: "\\s*Guardar\\s*"
     direction: DOWN
 - tapOn: "\\s*Guardar\\s*"
-- extendedWaitUntil:
-    visible: "Campaña guardada."
-    timeout: 15000
+# «Campaña guardada.» sale arriba, fuera de la pantalla: basta con ver la hora nueva en la tarjeta.
 - scrollUntilVisible:
     element: ".*\\b${output.dia2} .*· 19:00–21:00"
     direction: DOWN
