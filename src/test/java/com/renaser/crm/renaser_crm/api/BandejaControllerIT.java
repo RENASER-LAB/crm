@@ -26,6 +26,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -86,6 +87,11 @@ class BandejaControllerIT extends PruebaDeIntegracion {
                 e.getResponseBody().write(b);
                 e.close();
             });
+            // Un hilo por petición: el caso de timeout deja su respuesta durmiendo 1,5 s después de que el CRM ya
+            // contestó 503; con el despachador de un solo hilo (el de por defecto) la siguiente prueba quedaba en
+            // cola detrás de ese sueño, el CRM agotaba sus 700 ms y daba 503, y la petición atrasada caía en
+            // RECIBIDAS de otra prueba. El resultado dependía del orden de los métodos.
+            s.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
             s.start();
             return s;
         } catch (IOException e) {
