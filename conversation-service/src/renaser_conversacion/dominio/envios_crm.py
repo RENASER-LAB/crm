@@ -11,10 +11,11 @@ from datetime import timedelta
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
+from renaser_conversacion.dominio import calendario
 from renaser_conversacion.dominio.atencion import auditar
 from renaser_conversacion.dominio.contratos import CabeceraImagen, ResultadoEnvio, SolicitudEnvio
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
-from renaser_conversacion.dominio.politica import rechazar
+from renaser_conversacion.dominio.politica import decision_calendario, rechazar
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
@@ -30,8 +31,43 @@ FINALIDADES = {
 }
 
 
-def resultado(row) -> ResultadoEnvio:
+def configuracion_calendario(conn, cuenta_id) -> calendario.Configuracion:
+    """Horario y topes de la cuenta; sin fila, los valores por defecto."""
+    f = conn.execute("SELECT * FROM calendario_contacto WHERE cuenta_id=%s", (cuenta_id,)).fetchone()
+    if not f:
+        return calendario.Configuracion()
+    return calendario.Configuracion(
+        zona=f["zona"],
+        hora_inicio=f["hora_inicio"],
+        hora_fin=f["hora_fin"],
+        tope_comercial_dia=f["tope_comercial_dia"],
+        tope_comercial_semana=f["tope_comercial_semana"],
+        tope_transaccional_dia=f["tope_transaccional_dia"],
+    )
+
+
+def conteos_calendario(conn, config, cuenta_id, interlocutor, t) -> calendario.Conteos:
+    """Envíos proactivos permitidos de la persona (todas las campañas) en el día y la semana locales."""
+    f = conn.execute(
+        """SELECT
+        count(*) FILTER (WHERE clase='COMERCIAL' AND en>=%(dia)s) AS comercial_dia,
+        count(*) FILTER (WHERE clase='COMERCIAL') AS comercial_semana,
+        count(*) FILTER (WHERE clase='TRANSACCIONAL' AND en>=%(dia)s) AS transaccional_dia
+        FROM calendario_decision WHERE cuenta_id=%(c)s AND interlocutor=%(i)s
+        AND decision='PERMITIDO' AND en>=%(semana)s""",
+        {
+            "c": cuenta_id,
+            "i": interlocutor,
+            "dia": calendario.inicio_dia(config, t),
+            "semana": calendario.inicio_semana(config, t),
+        },
+    ).fetchone()
+    return calendario.Conteos(f["comercial_dia"], f["comercial_semana"], f["transaccional_dia"])
+
+
+def resultado(row, retry_after=None) -> ResultadoEnvio:
     return ResultadoEnvio(
+        retry_after=retry_after,
         envio_id=row["id"],
         execution=row["estado"],
         delivery=row["delivery"],
@@ -84,7 +120,10 @@ class EnviosCRM:
             if previo:
                 if previo["payload_hash"] != huella:
                     raise ErrorDominio("idempotencia_conflicto", "Clave ya usada por otra petición")
-                return resultado(previo), False
+                reintento = conn.execute(
+                    "SELECT retry_after FROM calendario_decision WHERE envio_id=%s", (previo["id"],)
+                ).fetchone()
+                return resultado(previo, reintento["retry_after"] if reintento else None), False
             c = self._conversacion(conn, cuenta, interlocutor)
             aut, motivo_aut = self._autorizacion(conn, principal, cuenta, c, body, modo)
             plantilla = None
@@ -113,31 +152,48 @@ class EnviosCRM:
             ).fetchone()["n"]
             # La revisión esperada es la propia; el 0 del CRM no es evidencia de contexto.
             revision = c["revision"] + 1
-            razon = motivo_aut or rechazar(
-                c
-                | {
-                    "revision": revision,
-                    # En SOMBRA el dueño real es el legado: se evalúa como si el número fuera NUEVO para
-                    # que la decisión registrada sea comparable (con la fase real siempre sería otro_dueno).
-                    "fase": "NUEVO" if modo == "SOMBRA" else cuenta["fase"],
-                    "bot_pausado": cuenta["bot_pausado"],
-                    "suprimido": suprimido,
-                    "origen": body.origin,
-                    "expected_revision": revision,
-                    "operador_envio": None,
-                    "valid_until": body.valid_until,
-                    "envios_hora": enviados,
-                    "limite": self.almacen.settings.response_limit,
-                    "derivacion": False,
-                    "contenido": contenido,
-                    "autorizacion_ref": {"id": str(aut["id"]), "revision": aut["revision"]} if aut else None,
-                    "autorizacion_local": aut,
-                    "plantilla_local": plantilla,
-                },
-                ahora(),
+            t = ahora()
+            config = configuracion_calendario(conn, cuenta["id"])
+            pendiente = bool(
+                conn.execute(
+                    """SELECT 1 FROM envio WHERE conversacion_id=%s AND estado='PENDIENTE'
+                    AND origen IN ('AGENDA','INSCRIPCION') LIMIT 1""",
+                    (c["id"],),
+                ).fetchone()
             )
+            contexto = c | {
+                "revision": revision,
+                # En SOMBRA el dueño real es el legado: se evalúa como si el número fuera NUEVO para
+                # que la decisión registrada sea comparable (con la fase real siempre sería otro_dueno).
+                "fase": "NUEVO" if modo == "SOMBRA" else cuenta["fase"],
+                "bot_pausado": cuenta["bot_pausado"],
+                "suprimido": suprimido,
+                "origen": body.origin,
+                "expected_revision": revision,
+                "operador_envio": None,
+                "valid_until": body.valid_until,
+                "envios_hora": enviados,
+                "limite": self.almacen.settings.response_limit,
+                "derivacion": False,
+                "contenido": contenido,
+                "autorizacion_ref": {"id": str(aut["id"]), "revision": aut["revision"]} if aut else None,
+                "autorizacion_local": aut,
+                "plantilla_local": plantilla,
+                "calendario": config,
+                "conteos": conteos_calendario(conn, config, cuenta["id"], interlocutor, t),
+                "transaccional_pendiente": pendiente,
+            }
+            razon = motivo_aut or rechazar(contexto, t)
+            # Solo cuenta lo que de verdad sale: un permitido que otra regla rechaza no gasta el cupo.
+            decision = None if motivo_aut or modo == "SOMBRA" else decision_calendario(contexto, t)
+            if decision is not None and decision.permitido and razon:
+                decision = None
+            elif decision is not None and not decision.permitido and razon != decision.motivo:
+                decision = None
             if not razon and body.content.type == "image":
                 razon = "medio_no_disponible"  # El CRM no tiene medios privados de este servicio.
+                if decision is not None and decision.permitido:
+                    decision = None
             # SOMBRA: se persiste y se compara la decisión, pero jamás se despacha.
             estado, motivo = (
                 ("RECHAZADO", "modo_sombra")
@@ -201,6 +257,23 @@ class EnviosCRM:
             except errors.UniqueViolation:
                 # Misma clave para otro interlocutor: no compartió lock, no es la misma petición.
                 raise ErrorDominio("idempotencia_conflicto", "Clave ya usada por otra petición") from None
+            if decision is not None:
+                conn.execute(
+                    """INSERT INTO calendario_decision(id,cuenta_id,interlocutor,envio_id,campana_id,clase,
+                    decision,motivo,retry_after,en) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                    (
+                        nuevo_id(),
+                        cuenta["id"],
+                        interlocutor,
+                        envio_id,
+                        body.campaign_id,
+                        calendario.clase(body.origin),
+                        decision.decision,
+                        decision.motivo,
+                        decision.retry_after,
+                        t,
+                    ),
+                )
             if medio_id and estado == "PENDIENTE":
                 # Solo se guarda la imagen de lo que va a salir; en SOMBRA o rechazado no queda copia.
                 conn.execute(
@@ -239,7 +312,7 @@ class EnviosCRM:
                     },
                 },
             )
-            return resultado(row), True
+            return resultado(row, decision.retry_after if decision else None), True
 
     @staticmethod
     def _conversacion(conn, cuenta, interlocutor):
