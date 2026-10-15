@@ -117,9 +117,9 @@ Cierre: Phase 10 con todos los frentes.
 
 ### Consola (F4)
 
-- [ ] T020 [P] [US3] {F4} Cliente `UI/core/recorridos/recorridos-api.ts` sobre los modelos generados (+ spec) · Verifica: NG
-- [ ] T021 [US3] {F4} Componente `UI/features/campanas/conversacion-bot/conversacion-bot.ts` montado en `campanas-evento.ts`: estado vacío en llano con «Empezar con la plantilla de evento gratuito/de pago» (sugerida por `acceso`), lista vertical de pasos (mensaje con contador, «Insertar fecha/lugar/precio…», botones con «¿Qué hace?» en llano), avisos por paso, «Ver como en WhatsApp», guardado con «Guardando…/Guardado»; reglas R13 (sin animación en lo frecuente, `:active` 0.97, objetivos ≥ 40 px); pruebas `conversacion-bot.spec.ts` y casos nuevos en `lenguaje-llano.spec.ts` (sin «recorrido», «nodo», «versión vigente» en pantalla: se dice «la que usa el bot») · Verifica: NG y `npm --prefix crm-ui run build`
-- [ ] T022 [US3] {F4} Renglón «Conversación del bot: lista / falta …» en `UI/features/campanas/lista-publicar.ts` (lee `/validacion`; sin conversación propia = «El bot responde como siempre», no bloquea) · Verifica: NG
+- [X] T020 [P] [US3] {F4} Cliente `UI/core/recorridos/recorridos-api.ts` sobre los modelos generados (+ spec) · Verifica: NG
+- [X] T021 [US3] {F4} Componente `UI/features/campanas/conversacion-bot/conversacion-bot.ts` montado en `campanas-evento.ts`: estado vacío en llano con «Empezar con la plantilla de evento gratuito/de pago» (sugerida por `acceso`), lista vertical de pasos (mensaje con contador, «Insertar fecha/lugar/precio…», botones con «¿Qué hace?» en llano), avisos por paso, «Ver como en WhatsApp», guardado con «Guardando…/Guardado»; reglas R13 (sin animación en lo frecuente, `:active` 0.97, objetivos ≥ 40 px); pruebas `conversacion-bot.spec.ts` y casos nuevos en `lenguaje-llano.spec.ts` (sin «recorrido», «nodo», «versión vigente» en pantalla: se dice «la que usa el bot») · Verifica: NG y `npm --prefix crm-ui run build`
+- [X] T022 [US3] {F4} Renglón «Conversación del bot: lista / falta …» en `UI/features/campanas/lista-publicar.ts` (lee `/validacion`; sin conversación propia = «El bot responde como siempre», no bloquea) · Verifica: NG
 
 ---
 
@@ -129,7 +129,7 @@ Cierre: Phase 10 con todos los frentes.
 
 - [X] T023 [US4] {F3} `PUT /recorrido/vigente` (volver a versión anterior, solo puntero, motivo obligatorio) y `DELETE` (quitar conversación propia); auditoría; feed reemite la versión elegida como `revision` vigente; pruebas en `JT/api/RecorridosAdminControllerIT.java` · Verifica: MVN
 - [ ] T024 [US4] {F1} Versión fija por recorrido: los abiertos siguen con su `version` aunque cambie la vigente; campaña retirada → cierre `CAMPANA_RETIRADA` en el siguiente mensaje con texto fijo aprobado; prueba `CST/integration/test_recorridos_versiones.py` · Verifica: PY
-- [ ] T025 [US4] {F4} En `conversacion-bot.ts`: «Publicar cambios», historial corto («Versión 3 · 15 oct · Ana · motivo»), «Volver a la versión anterior» con confirmación en línea y motivo · Verifica: NG
+- [X] T025 [US4] {F4} En `conversacion-bot.ts`: «Publicar cambios», historial corto («Versión 3 · 15 oct · Ana · motivo»), «Volver a la versión anterior» con confirmación en línea y motivo · Verifica: NG
 
 ---
 
@@ -140,7 +140,7 @@ Cierre: Phase 10 con todos los frentes.
 - [X] T029 [P] [US5] {F3} `pago_confirmado` en registros: `J/conversationclient/ConsultasConversacion.java` lo calcula desde `compra_hotmart` (`APROBADA` → true, `ANULADA` → false; importa de `J/pagos/`, no lo edita); prueba `JT/integracion/ConsultasConversacionIT.java` · Verifica: MVN
 - [ ] T030 [US5] {F1} Worker `CS/workers/recorridos.py` (registrado en `CS/workers/main.py`): para recorridos abiertos, consulta `/registros` y `/asistencias` por conversación y evento; fija `INSCRIPCION`, `CONFIRMACION`, `PAGO_CONFIRMADO`, `CHECKIN` solo con hecho (y `ANULADA` → `CHECKOUT`); solo avanza; `CHECKIN` cancela `recordatorio_en`; avanza al paso con `alcanza_por_hecho`; `UNIRSE_GRUPO` y clic de pago no cambian estado duro; sin CRM, reintenta sin perder; pruebas `CST/integration/test_recorridos_hechos.py` · Verifica: PY
 - [X] T031 [US5] {F3} Proyección: `J/conversationclient/RecorridosConversacion.java` + `POST /recorridos` en `J/api/IntegracionConversacionController.java` (scope `crm:capture`, dedupe por `event_id`) → `crm.recorrido_persona`; `GET /api/contactos/{id}/recorridos` y conteo por estado en `GET /recorrido`; prueba `JT/integracion/RecorridosConversacionIT.java` · Verifica: MVN
-- [ ] T032 [US5] {F4} Ficha (`UI/features/contactos/contacto-ficha.ts`): «Conversaciones por campaña» con estado en llano («Pagó · confirmado por Hotmart», «Hizo clic en pagar, sin pago aún»), abierto/cerrado y motivo; conteo por estado en `conversacion-bot.ts` · Verifica: NG
+- [X] T032 [US5] {F4} Ficha (`UI/features/contactos/contacto-ficha.ts`): «Conversaciones por campaña» con estado en llano («Pagó · confirmado por Hotmart», «Hizo clic en pagar, sin pago aún»), abierto/cerrado y motivo; conteo por estado en `conversacion-bot.ts` · Verifica: NG
 
 ---
 
@@ -152,7 +152,7 @@ Cierre: Phase 10 con todos los frentes.
 - [X] T027 [US6] {F2} `CS/dominio/envios_crm.py`: pasar `campaign_id/event_id` a la decisión y devolver `retry_after`; los recordatorios del motor de recorridos (F1) usan la misma política (F1 importa, no edita); pruebas `CST/integration/test_envios_calendario.py` (3 campañas, tope 1/día, transaccional primero, 21:30 → 08:00) · Verifica: PY
 - [X] T028 [US6] {F2} `CS/api/calendario.py`: `GET/PUT /v1/calendario` (scope nuevo `policy:write` para escribir, revisión esperada, Idempotency-Key) y `GET /v1/calendario/decisiones`; pruebas `CST/integration/test_calendario_api.py` · Verifica: PY (F1 regenera OpenAPI en T040)
 - [X] T033 [US6] {F3} Proxy: `/api/bandeja/calendario` (GET/PUT) y `/api/bandeja/calendario/decisiones?contacto=` en la lista cerrada de `J/api/BandejaController.java`, con `BandejaConversacion`/`BandejaFalsa`; reprogramación del CRM: en el ejecutor de envíos, `calendario_*` con `retry_after` → reprograma; vencido → `SUPRIMIDO` con ese motivo (en `J/scheduling/application/EnvioEjecutor.java`, solo donde lee el resultado del bot); credencial de servicio gana `policy:write` en `deploy/` (anotar para F5); prueba `JT/api/BandejaControllerIT.java` · Verifica: MVN
-- [ ] T034 [US6] {F4} Tarjeta «Calendario de contacto» en `UI/features/settings/` (horario, «máximo de invitaciones por persona al día/semana», «máximo de avisos del evento al día», explicación en llano) y en la ficha «Mensajes que no se enviaron» con motivo en llano · Verifica: NG
+- [X] T034 [US6] {F4} Tarjeta «Calendario de contacto» en `UI/features/settings/` (horario, «máximo de invitaciones por persona al día/semana», «máximo de avisos del evento al día», explicación en llano) y en la ficha «Mensajes que no se enviaron» con motivo en llano · Verifica: NG
 
 ---
 
