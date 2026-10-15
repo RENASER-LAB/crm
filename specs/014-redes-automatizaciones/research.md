@@ -181,7 +181,7 @@ I); coincidencia por nombre (falsos positivos, viola SC-004).
 
 | Capacidad | WhatsApp | Instagram | Messenger | TikTok |
 |---|---|---|---|---|
-| Recibir comentarios por webhook | – | Sí (`comments`, `live_comments`) | Sí (`feed`) (T003) | **No confirmado** (R9) |
+| Recibir comentarios por webhook | – | Sí (`comments`, `live_comments`) | Sí (`feed`) (T003 confirmado) | **No confirmado** (R9) |
 | Respuesta pública | – | Sí (`POST /{comment}/replies`) | Sí (`/{comment}/comments`) (T003 sin cambio) | Posible con Business API (R9) |
 | Respuesta privada a comentario | – | Sí, 1 por comentario, ≤ 7 días | Sí (`recipient.comment_id` en `POST /PAGE-ID/messages`), ≤ 7 días, un solo mensaje, token de Página con tarea MESSAGING (T003 confirmado) | **No confirmado** |
 | DM a quien escribió | Sí (24 h) | Sí (24 h) | Sí (24 h) | Solo respuesta dentro de ventana, según región (R9) |
