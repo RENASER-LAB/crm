@@ -1,0 +1,61 @@
+openapi: 3.1.0
+info:
+  title: CRM · Conversación del bot por campaña (propuesto, spec 012)
+  version: 0.1.0-propuesto
+  description: >
+    Rutas propuestas para la consola. No implementadas. Se copian a contracts/openapi-crm.yaml en la
+    tarea de contrato. Todas las escrituras llevan Idempotency-Key.
+paths:
+  /api/admin/campanas/{campanaId}/recorrido:
+    get:
+      summary: Flujo de la campaña (borrador, vigente, versiones y conteo por estado)
+      responses:
+        "200": {description: RecorridoCampana}
+        "404": {description: campaña inexistente}
+  /api/admin/campanas/{campanaId}/recorrido/plantilla:
+    post:
+      summary: Crea el borrador desde la plantilla GRATUITO o PAGADO (409 si ya hay borrador o vigente)
+      requestBody: {content: {application/json: {schema: {properties: {tipo: {enum: [GRATUITO, PAGADO]}}}}}}
+      responses: {"201": {description: RecorridoCampana}, "409": {description: ya_existe}}
+  /api/admin/campanas/{campanaId}/recorrido/borrador:
+    put:
+      summary: Guarda el borrador (bloqueo optimista con borrador_revision)
+      responses:
+        "200": {description: RecorridoCampana con avisos por paso}
+        "409": {description: revision_obsoleta}
+        "422": {description: forma inválida}
+  /api/admin/campanas/{campanaId}/recorrido/validacion:
+    get:
+      summary: Lo que falta para publicar, en palabras, por paso (lo usa «Lista para publicar»)
+      responses: {"200": {description: "{lista: bool, faltas: [{paso, campo, mensaje}]}"}}
+  /api/admin/campanas/{campanaId}/recorrido/publicaciones:
+    post:
+      summary: Publica el borrador como versión inmutable (motivo opcional); 422 con faltas si no está listo
+      responses: {"201": {description: VersionRecorrido}, "422": {description: no_listo}}
+  /api/admin/campanas/{campanaId}/recorrido/vigente:
+    put:
+      summary: Volver a una versión anterior (mueve el puntero; motivo obligatorio)
+      requestBody: {content: {application/json: {schema: {properties: {version: {type: integer}, motivo: {type: string}}}}}}
+      responses: {"200": {description: RecorridoCampana}, "404": {description: versión inexistente}}
+    delete:
+      summary: Quitar la conversación propia (el bot vuelve a responder como siempre; motivo obligatorio)
+      responses: {"204": {description: retirada}}
+  /api/contactos/{contactoId}/recorridos:
+    get:
+      summary: Recorridos de la persona por campaña (proyección) para la ficha
+      responses: {"200": {description: "[{campana, version, paso, estado_canonico, abierto, motivo_cierre}]"}}
+  /api/bandeja/calendario:
+    get:
+      summary: Proxy al bot · configuración del calendario de contacto (se agrega a la lista cerrada del proxy)
+    put:
+      summary: Proxy al bot · cambia horario y topes (Idempotency-Key, revision)
+  /api/bandeja/calendario/decisiones:
+    get:
+      summary: Proxy al bot · envíos proactivos reprogramados o suprimidos de una persona (?contacto=)
+  /api/integraciones/conversacion/v1/recorridos:
+    post:
+      summary: Bot → CRM · sobre recorrido.cambio (idempotente por event_id; scope crm:capture)
+      responses: {"202": {description: aplicado}, "200": {description: repetido}}
+  /api/integraciones/conversacion/v1/registros:
+    get:
+      summary: Existente. Cada registro gana el campo opcional pago_confirmado (bool)

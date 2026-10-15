@@ -108,6 +108,15 @@ public interface BandejaConversacion {
     /** {@code GET /v1/metricas}. */
     Respuesta metricas(UUID cuenta, String desde, String hasta);
 
+    /** {@code GET /v1/calendario}: horario y topes de contacto por persona de la cuenta (spec 012). */
+    Respuesta calendario(UUID cuenta);
+
+    /** {@code PUT /v1/calendario} con {@code Idempotency-Key}: cambia horario y topes; lleva la revisión esperada. */
+    Respuesta cambiarCalendario(UUID cuenta, JsonNode cambio, String clave);
+
+    /** {@code GET /v1/calendario/decisiones}: lo reprogramado o suprimido de una conversación, con su motivo. */
+    Respuesta decisionesCalendario(UUID cuenta, UUID conversacion, String cursor);
+
     /**
      * Cliente HTTP real. Mismas reglas que {@link ConversationClient}: HTTPS salvo loopback, solo el origen,
      * sin redirecciones, HTTP/1.1 explícito y un timeout corto. Nunca reintenta por su cuenta: quien reintenta
@@ -253,6 +262,25 @@ public interface BandejaConversacion {
             return llamar("GET", "/v1/metricas", q, null, null);
         }
 
+        @Override
+        public Respuesta calendario(UUID cuenta) {
+            return llamar("GET", "/v1/calendario", Map.of("account_id", cuenta.toString()), null, null);
+        }
+
+        @Override
+        public Respuesta cambiarCalendario(UUID cuenta, JsonNode cambio, String clave) {
+            return llamar("PUT", "/v1/calendario", Map.of("account_id", cuenta.toString()), cambio, clave);
+        }
+
+        @Override
+        public Respuesta decisionesCalendario(UUID cuenta, UUID conversacion, String cursor) {
+            var q = new LinkedHashMap<String, String>();
+            q.put("account_id", cuenta.toString());
+            q.put("conversation_id", conversacion.toString());
+            if (cursor != null) q.put("cursor", cursor);
+            return llamar("GET", "/v1/calendario/decisiones", q, null, null);
+        }
+
         private Respuesta llamar(String metodo, String ruta, Map<String, String> query, JsonNode cuerpo, String clave) {
             StringJoiner qs = new StringJoiner("&", "?", "").setEmptyValue("");
             query.forEach((k, v) -> qs.add(k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8)));
@@ -363,5 +391,8 @@ public interface BandejaConversacion {
         @Override public Respuesta crearSeguimiento(JsonNode cuerpo, String clave) { throw no(); }
         @Override public Respuesta cambiarSeguimiento(UUID id, JsonNode cuerpo, String clave) { throw no(); }
         @Override public Respuesta metricas(UUID cuenta, String desde, String hasta) { throw no(); }
+        @Override public Respuesta calendario(UUID cuenta) { throw no(); }
+        @Override public Respuesta cambiarCalendario(UUID cuenta, JsonNode cambio, String clave) { throw no(); }
+        @Override public Respuesta decisionesCalendario(UUID cuenta, UUID conversacion, String cursor) { throw no(); }
     }
 }

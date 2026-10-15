@@ -28,7 +28,9 @@ IMPLEMENTADAS = {
     ("post", "/api/integraciones/conversacion/v1/atribuciones"),
     ("get", "/api/integraciones/conversacion/v1/atribuciones/{event_id}"),
     ("post", "/api/integraciones/conversacion/v1/flujos"),
+    ("post", "/api/integraciones/conversacion/v1/recorridos"),
     ("get", "/api/integraciones/conversacion/v1/flujos/{event_id}"),
+    ("get", "/api/integraciones/conversacion/v1/recorridos/{event_id}"),
 }
 MODELOS = [
     c.SolicitudEnvio,
@@ -37,6 +39,7 @@ MODELOS = [
     c.CapturaCRM,
     c.AtribucionCRM,
     c.FlujoCRM,
+    c.RecorridoCRM,
     c.ResolverIdentidad,
     c.IdentidadResuelta,
     c.SolicitudOperacion,
@@ -210,6 +213,8 @@ CRM = [
     ("get", "/atribuciones/{event_id}", "crm:capture:read", None, "ResultadoAplicacion", "200", False),
     ("post", "/flujos", "crm:capture", "SobreFlujo", "ResultadoAplicacion", "200", False),
     ("get", "/flujos/{event_id}", "crm:capture:read", None, "ResultadoAplicacion", "200", False),
+    ("post", "/recorridos", "crm:capture", "SobreRecorrido", "ResultadoAplicacion", "200", False),
+    ("get", "/recorridos/{event_id}", "crm:capture:read", None, "ResultadoAplicacion", "200", False),
     ("post", "/identidades/resolver", "crm:identity", "ResolverIdentidad", "IdentidadResuelta", "200", False),
     ("get", "/registros", "crm:records:read", None, "RegistroCRM", "200", True),
     ("get", "/asistencias", "crm:attendance:read", None, "AsistenciaCRM", "200", True),
@@ -226,6 +231,7 @@ def construir():
         ("SobreObservacion", "CapturaCRM"),
         ("SobreAtribucion", "AtribucionCRM"),
         ("SobreFlujo", "FlujoCRM"),
+        ("SobreRecorrido", "RecorridoCRM"),
         ("SobrePublicacion", "Publicacion"),
         ("SobrePolitica", "CambioPolitica"),
     ):
@@ -250,6 +256,12 @@ def construir():
         "Respuesta de un WhatsApp Flow (encuesta feedback_evento, seleccion_dias) con flow_token "
         "<nombreFlow>:<asistenteId> (PAR-04). El CRM solo la aplica si ese asistente es del teléfono "
         "del subject_ref; si no, RECHAZADO sin efecto y no se reintenta."
+    )
+    paths["/api/integraciones/conversacion/v1/recorridos"]["post"]["description"] = (
+        "Sobre recorrido.cambio (spec 012). El bot informa en qué paso y estado va la conversación de "
+        "una persona en una campaña; el CRM solo la proyecta (sin autoridad), deduplica por event_id y "
+        "no cambia ningún dato de negocio. entity_version ordena los cambios de un mismo recorrido. "
+        "RECHAZADO con campana_desconocida o evento_no_autorizado no se reintenta."
     )
     # Las lecturas de negocio requieren sujeto acreditado, no un contacto elegido libremente.
     for suffix in ("/registros", "/asistencias"):

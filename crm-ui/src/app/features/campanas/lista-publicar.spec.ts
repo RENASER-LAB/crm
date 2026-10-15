@@ -53,11 +53,12 @@ describe('ListaPublicar', () => {
     f.detectChanges();
   }
 
-  async function pintar(p: Preparacion, campana: Campana = campanaDePrueba()) {
+  async function pintar(p: Preparacion, campana: Campana = campanaDePrueba(), bot: object = { lista: true, faltas: [], conConversacionPropia: false }) {
     const f = TestBed.createComponent(ListaPublicar);
     f.componentRef.setInput('campana', campana);
     f.detectChanges();
     http.expectOne('/api/admin/campanas/c1/preparacion').flush(p);
+    http.expectOne('/api/admin/campanas/c1/recorrido/validacion').flush(bot);
     await asentar(f);
     return { f, el: f.nativeElement as HTMLElement };
   }
@@ -144,5 +145,47 @@ describe('ListaPublicar', () => {
   it('en una campaña de pago, publicada dice que se inscriben pagando', async () => {
     const { el } = await pintar(lista({ publicada: true }), campanaDePrueba({ acceso: 'PAGO' }));
     expect(el.textContent).toContain('pagando por su enlace');
+  });
+  describe('renglón «Conversación del bot»', () => {
+    it('sin conversación propia dice que el bot responde como siempre y no bloquea', async () => {
+      const { el } = await pintar(lista({ lista: true }));
+      const r = el.querySelector('[data-pieza="conversacion-bot"]')!;
+      expect(r.textContent).toContain('El bot responde como siempre');
+      expect(r.textContent).toContain('Como siempre');
+      expect(boton(el, 'Aprobar y publicar').getAttribute('aria-disabled')).toBe('false');
+    });
+
+    it('con la conversación lista dice «Lista»; si falta algo, qué falta y cómo seguir', async () => {
+      const lista1 = await pintar(lista(), campanaDePrueba(), { lista: true, faltas: [], conConversacionPropia: true });
+      expect(lista1.el.querySelector('[data-pieza="conversacion-bot"]')!.textContent).toContain('Lista');
+      TestBed.resetTestingModule();
+    });
+
+    it('lo que falta se dice en palabras y el botón lleva a la conversación', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])] });
+      http = TestBed.inject(HttpTestingController);
+      const { f, el } = await pintar(lista(), campanaDePrueba(), {
+        lista: false, conConversacionPropia: true,
+        faltas: [{ campo: 'mensaje', paso: 'detalles', mensaje: 'Escribe el mensaje de «Detalles».' }],
+      });
+      const r = el.querySelector('[data-pieza="conversacion-bot"]')!;
+      expect(r.textContent).toContain('Falta');
+      expect(r.textContent).toContain('Escribe el mensaje de «Detalles».');
+      let pedido = 0;
+      f.componentInstance.irAConversacion.subscribe(() => pedido++);
+      boton(r as HTMLElement, 'Completar la conversación').click();
+      expect(pedido).toBe(1);
+    });
+
+    it('si no se puede leer, el renglón no aparece y la lista sigue igual', async () => {
+      const f = TestBed.createComponent(ListaPublicar);
+      f.componentRef.setInput('campana', campanaDePrueba());
+      f.detectChanges();
+      http.expectOne('/api/admin/campanas/c1/preparacion').flush(lista());
+      http.expectOne('/api/admin/campanas/c1/recorrido/validacion').flush({}, { status: 404, statusText: 'x' });
+      await asentar(f);
+      expect((f.nativeElement as HTMLElement).querySelector('[data-pieza="conversacion-bot"]')).toBeNull();
+    });
   });
 });

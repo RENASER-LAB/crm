@@ -3,6 +3,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Faq, FaqApi } from '../../core/conocimiento/faq-api';
 import { FaqBot, SONDEO_MS } from './faq-bot';
+import { RecorridosApi } from '../../core/recorridos/recorridos-api';
 import { SettingsPage } from './settings-page';
 
 const FAQ: Faq = {
@@ -176,7 +177,10 @@ describe('FaqBot', () => {
 describe('SettingsPage', () => {
   it('pone «Lo que el bot sabe en general» en Ajustes', async () => {
     TestBed.configureTestingModule({
-      providers: [{ provide: FaqApi, useValue: { listar: vi.fn().mockResolvedValue([]) } }],
+      providers: [
+        { provide: FaqApi, useValue: { listar: vi.fn().mockResolvedValue([]) } },
+        { provide: RecorridosApi, useValue: { calendario: vi.fn().mockResolvedValue({ hora_inicio: '08:00', hora_fin: '20:00', revision: 1, tope_comercial_dia: 1, tope_comercial_semana: 3, tope_transaccional_dia: 3, zona: 'America/Lima' }) } },
+      ],
     });
     const f = TestBed.createComponent(SettingsPage);
     f.detectChanges();
@@ -186,5 +190,7 @@ describe('SettingsPage', () => {
     expect(el.querySelector('h1')?.textContent).toBe('Ajustes');
     expect(el.querySelector('#t-faq')?.textContent).toBe('Lo que el bot sabe en general');
     expect(el.querySelector('app-faq-bot')).not.toBeNull();
+    expect(el.querySelector('#t-calendario')?.textContent).toBe('Calendario de contacto');
+    expect(el.querySelector('app-calendario-contacto')).not.toBeNull();
   });
 });

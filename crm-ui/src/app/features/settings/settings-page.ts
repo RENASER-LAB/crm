@@ -2,11 +2,12 @@ import { Component, inject, signal } from '@angular/core';
 import { ColaEscaneos } from '../../core/checkin/cola-escaneos';
 import { SettingsStore } from '../../core/settings/settings-store';
 import { AparienciaAjustes } from './apariencia-ajustes';
+import { CalendarioContactoTarjeta } from './calendario-contacto';
 import { FaqBot } from './faq-bot';
 
 @Component({
   selector: 'app-settings-page',
-  imports: [AparienciaAjustes, FaqBot],
+  imports: [AparienciaAjustes, CalendarioContactoTarjeta, FaqBot],
   template: `
     <header class="page-head"><h1>Ajustes</h1></header>
 
@@ -14,6 +15,11 @@ import { FaqBot } from './faq-bot';
     <section aria-labelledby="t-faq">
       <h2 id="t-faq">Lo que el bot sabe en general</h2>
       <app-faq-bot />
+    </section>
+
+    <section aria-labelledby="t-calendario">
+      <h2 id="t-calendario">Calendario de contacto</h2>
+      <app-calendario-contacto />
     </section>
 
     <section>

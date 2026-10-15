@@ -77,6 +77,8 @@ def test_rutas_previstas_tienen_scope_idempotencia_y_contenido_discriminado():
         "/api/integraciones/conversacion/v1/atribuciones/{event_id}",
         "/api/integraciones/conversacion/v1/flujos",
         "/api/integraciones/conversacion/v1/flujos/{event_id}",
+        "/api/integraciones/conversacion/v1/recorridos",
+        "/api/integraciones/conversacion/v1/recorridos/{event_id}",
         "/v1/conversaciones",
         "/v1/conversaciones/{id}/mensajes",
         "/v1/conversaciones/{id}/atencion",

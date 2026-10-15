@@ -17,6 +17,7 @@ import {
 import { errorLegible } from '../../core/eventos/gestion-eventos';
 import { etiquetaOrigen, etiquetaTemperatura } from '../../core/interesados/interesados';
 import { SettingsStore } from '../../core/settings/settings-store';
+import { ConversacionesPersona, MensajesNoEnviados } from './conversaciones-persona';
 import { SeguimientosPersona } from './seguimientos-persona';
 
 /** Cómo se dice cada estado de un ticket en la ficha. */
@@ -52,7 +53,7 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
  */
 @Component({
   selector: 'app-contacto-ficha',
-  imports: [DatePipe, RouterLink, SeguimientosPersona],
+  imports: [DatePipe, RouterLink, SeguimientosPersona, ConversacionesPersona, MensajesNoEnviados],
   template: `
     <a routerLink="/contactos" class="volver">← Contactos</a>
 
@@ -129,6 +130,10 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
             }
           </section>
 
+          <section class="card bloque" aria-labelledby="t-conv-persona">
+            <app-conversaciones-persona [contactoId]="f.id" />
+          </section>
+
           <section class="card bloque">
             <div class="titulo-bloque">
               <h2>Últimos mensajes</h2>
@@ -172,6 +177,10 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
           <!-- Lo que el equipo quedó en hacer con esta persona (spec 011, R4). Arriba: es lo que se viene a hacer. -->
           <app-seguimientos-persona [contactoId]="f.id" [conversacionId]="conversacion() ?? null"
                                     [abrirAlInicio]="seguimiento() === 'nuevo'" />
+
+          <section class="card bloque" aria-labelledby="t-no-enviados">
+            <app-mensajes-no-enviados [contactoId]="f.id" />
+          </section>
 
           @if (f.atribuciones?.length) {
             <section class="card bloque" aria-labelledby="t-origen">

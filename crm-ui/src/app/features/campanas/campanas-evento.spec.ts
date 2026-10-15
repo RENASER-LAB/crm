@@ -72,6 +72,7 @@ describe('CampanasEvento', () => {
     ]);
     await asentar(f);
     http.expectOne('/api/admin/campanas/c1/preparacion').flush(PREPARACION);
+    http.expectOne('/api/admin/campanas/c1/recorrido/validacion').flush({ lista: true, faltas: [], conConversacionPropia: false });
     await asentar(f);
     return { f, el: f.nativeElement as HTMLElement };
   }

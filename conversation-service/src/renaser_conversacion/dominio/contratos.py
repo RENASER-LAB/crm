@@ -3,7 +3,7 @@
 import base64
 import binascii
 import hashlib
-from datetime import UTC
+from datetime import UTC, time
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -190,6 +190,9 @@ class SolicitudEnvio(Contrato):
     correlation_id: IdNuevo
     conversation_id: IdNuevo
     expected_revision: Annotated[int, Field(ge=0, strict=True)]
+    # Spec 012: para registrar la decisión del calendario de contacto por campaña y evento.
+    campaign_id: UUID | None = None
+    event_id: UUID | None = None
 
     @model_validator(mode="after")
     def sujeto_coherente(self):
@@ -208,6 +211,8 @@ class ResultadoEnvio(Contrato):
     provider_id: str | None = None
     reason: str | None = None
     revision: Revision
+    # Spec 012: con `calendario_*` en `reason`, el siguiente momento en que el envío sí se permite.
+    retry_after: FechaUTC | None = None
 
 
 class SobreIntegracion(Contrato):
@@ -415,7 +420,7 @@ class ResultadoAplicacion(Contrato):
 
 
 class Conocimiento(Contrato):
-    type: Literal["FAQ", "EVENTO", "CAMPANA"]
+    type: Literal["FAQ", "EVENTO", "CAMPANA", "RECORRIDO"]
     palabras: list[str] = Field(max_length=100)
     respuesta: Texto
     facts: dict[str, Any] = Field(default_factory=dict)
@@ -433,7 +438,8 @@ class Publicacion(Contrato):
 
     @model_validator(mode="after")
     def vigencia_dinamica(self):
-        if self.content.type != "FAQ" and not self.retired and self.valid_until is None:
+        # Un recorrido rige hasta que el CRM lo retire o publique otra versión: no caduca solo.
+        if self.content.type not in ("FAQ", "RECORRIDO") and not self.retired and self.valid_until is None:
             raise ValueError("Conocimiento dinámico exige caducidad")
         if self.valid_until is not None and self.valid_until <= self.published_at:
             raise ValueError("Vigencia debe terminar después de la publicación")
@@ -513,6 +519,13 @@ class RegistroCRM(Contrato):
     dias: list[UUID]
     business_version: Revision
     as_of: FechaUTC
+    # Spec 012, opcional: true solo si el registro viene de una compra de Hotmart APROBADA; false si
+    # fue ANULADA; ausente en eventos gratuitos. Es el único hecho que fija «pago confirmado».
+    pago_confirmado: bool | None = Field(
+        default=None,
+        description="Opcional (spec 012). true solo si el registro proviene de una compra de Hotmart "
+        "APROBADA; false si fue ANULADA; ausente en eventos gratuitos.",
+    )
 
 
 class AsistenciaCRM(Contrato):
@@ -636,3 +649,223 @@ class EntradasQR(Contrato):
         if len({i.dia_id for i in self.items}) != len(self.items):
             raise ValueError("Una entrada por día")
         return self
+
+
+# --- Recorridos por campaña y calendario de contacto (spec 012) -------------------------------------
+# La definición equivale a specs/012-flujos-por-campana/contracts/recorrido-definicion.schema.json.
+# El CRM es su autor y la valida completa antes de publicar; aquí se revisa lo que el motor necesita
+# para no tropezar: forma, ids únicos, paso inicial y saltos que existan.
+
+IdRecorrido = Annotated[str, Field(pattern=r"^[a-z0-9_]{1,32}$")]
+EstadoCanonico = Literal[
+    "INTERES",
+    "INSCRIPCION",
+    "CONFIRMACION",
+    "CHECKIN",
+    "EXPERIENCIA",
+    "SIGUIENTE_PASO",
+    "CONDICIONES",
+    "CHECKOUT",
+    "PAGO_CONFIRMADO",
+    "PREPARACION",
+]
+CampoEvento = Literal["fecha", "hora", "lugar", "como_llegar", "precio", "quien_dirige"]
+TipoAccion = Literal[
+    "IR_A_PASO",
+    "DATO_EVENTO",
+    "INSCRIBIR",
+    "ENLACE_PAGO",
+    "UNIRSE_GRUPO",
+    "REENVIAR_QR",
+    "DERIVAR",
+    "TERMINAR",
+]
+MotivoCierre = Literal["CAMBIO_DE_CAMPANA", "TERMINADO", "BAJA", "CAMPANA_RETIRADA", "VENCIDO"]
+
+
+class AccionRecorrido(Contrato):
+    tipo: TipoAccion
+    paso: IdRecorrido | None = None
+    campo: CampoEvento | None = None
+
+    @model_validator(mode="after")
+    def argumentos(self):
+        if (self.tipo == "IR_A_PASO") != (self.paso is not None):
+            raise ValueError("IR_A_PASO lleva el paso al que va; ninguna otra acción lo lleva")
+        if (self.tipo == "DATO_EVENTO") != (self.campo is not None):
+            raise ValueError("DATO_EVENTO lleva el campo del evento; ninguna otra acción lo lleva")
+        return self
+
+
+class OpcionRecorrido(Contrato):
+    id: Annotated[str, Field(pattern=r"^[a-z0-9_]{1,16}$")]
+    texto: str = Field(min_length=1, max_length=24)
+    accion: AccionRecorrido
+
+
+class MensajeRecorrido(Contrato):
+    """Texto aprobado con marcadores, o una plantilla de WhatsApp aprobada (fuera de la ventana)."""
+
+    texto: str | None = Field(default=None, min_length=1, max_length=1024)
+    plantilla: str | None = Field(default=None, min_length=1, max_length=512)
+
+    @model_validator(mode="after")
+    def uno_solo(self):
+        if (self.texto is None) == (self.plantilla is None):
+            raise ValueError("El mensaje es un texto o una plantilla, exactamente uno")
+        return self
+
+
+class RecordatorioRecorrido(Contrato):
+    tras_horas: int = Field(ge=2, le=72)
+    plantilla: str = Field(min_length=1)
+
+
+class PasoRecorrido(Contrato):
+    id: IdRecorrido
+    titulo: str = Field(min_length=1, max_length=60)
+    estado: EstadoCanonico
+    alcanza_por_hecho: bool = False
+    mensaje: MensajeRecorrido
+    presentacion: Literal["BOTONES", "LISTA"] = "BOTONES"
+    opciones: list[OpcionRecorrido] = Field(max_length=10)
+    recordatorio: RecordatorioRecorrido | None = None
+
+
+class DefinicionRecorrido(Contrato):
+    tipo: Literal["GRATUITO", "PAGADO"]
+    inicio: IdRecorrido
+    pasos: list[PasoRecorrido] = Field(min_length=1, max_length=12)
+
+    @model_validator(mode="after")
+    def coherente(self):
+        ids = [p.id for p in self.pasos]
+        if len(set(ids)) != len(ids):
+            raise ValueError("Los pasos requieren identificadores distintos")
+        if self.inicio not in ids:
+            raise ValueError("El paso inicial no existe")
+        for paso in self.pasos:
+            if len({o.id for o in paso.opciones}) != len(paso.opciones):
+                raise ValueError("Las opciones de un paso requieren identificadores distintos")
+            for opcion in paso.opciones:
+                if opcion.accion.tipo == "IR_A_PASO" and opcion.accion.paso not in ids:
+                    raise ValueError("Una opción salta a un paso que no existe")
+        return self
+
+    def paso(self, paso_id: str) -> PasoRecorrido | None:
+        return next((p for p in self.pasos if p.id == paso_id), None)
+
+
+class HechosRecorrido(Contrato):
+    """`facts` de la publicación `RECORRIDO` del feed (source_id `recorrido:<campana_id>`)."""
+
+    campana_id: UUID
+    codigo: str = Field(pattern=r"^[0-9a-hjkmnp-tv-z]{8}$")
+    tipo: Literal["GRATUITO", "PAGADO"]
+    version: Revision
+    huella: str = Field(pattern=r"^[a-f0-9]{64}$")
+    definicion: DefinicionRecorrido
+
+    @model_validator(mode="after")
+    def tipo_coherente(self):
+        if self.tipo != self.definicion.tipo:
+            raise ValueError("El tipo del recorrido no coincide con su definición")
+        return self
+
+
+class RecorridoCRM(Contrato):
+    """Cambio de paso o estado de la conversación de una persona en una campaña (recorrido.cambio).
+    Proyección sin autoridad; el estado duro lo fijan los hechos del CRM.
+
+    Payload del sobre `recorrido.cambio`: un cambio del recorrido de una persona, para la ficha.
+
+    `subject_ref` acredita el último mensaje de la persona (el CRM exige un sujeto acreditado); el
+    sobre viaja con `entity_id = recorrido_id` y `entity_version` creciente por recorrido, y su
+    `event_id` es el de la fila de `recorrido_evento`.
+    """
+
+    subject_ref: SujetoCanal
+    recorrido_id: IdNuevo
+    campana_id: UUID
+    version: Revision
+    paso: IdRecorrido
+    estado_canonico: EstadoCanonico
+    abierto: bool
+    motivo_cierre: MotivoCierre | None = None
+
+    @model_validator(mode="after")
+    def cierre_coherente(self):
+        if self.abierto == (self.motivo_cierre is not None):
+            raise ValueError("Un recorrido cerrado lleva motivo y uno abierto no")
+        return self
+
+
+class RecorridoConversacion(Contrato):
+    """Un recorrido de la conversación, para depurar desde la consola (`GET /v1/recorridos`)."""
+
+    recorrido_id: IdNuevo
+    conversation_id: IdNuevo
+    campana_id: UUID
+    version: Revision
+    paso: IdRecorrido
+    estado_canonico: EstadoCanonico
+    abierto: bool
+    motivo_cierre: MotivoCierre | None = None
+    datos: dict[str, JsonValue] = Field(default_factory=dict)
+    actualizado_en: FechaUTC
+
+
+class CalendarioContacto(Contrato):
+    """Horario y topes de contacto proactivo de una cuenta (lo lee y escribe F2 en `/v1/calendario`)."""
+
+    account_id: IdNuevo
+    zona: str = Field(min_length=1, max_length=64)
+    hora_inicio: time
+    hora_fin: time
+    tope_comercial_dia: int = Field(ge=0, le=100)
+    tope_comercial_semana: int = Field(ge=0, le=500)
+    tope_transaccional_dia: int = Field(ge=0, le=100)
+    revision: Revision
+    actualizado_por: str | None = None
+    actualizado_en: FechaUTC | None = None
+
+    @model_validator(mode="after")
+    def horario(self):
+        if self.hora_inicio >= self.hora_fin:
+            raise ValueError("La hora de inicio debe ser anterior a la de fin")
+        return self
+
+
+class CambioCalendario(Contrato):
+    """Cuerpo de `PUT /v1/calendario`: reemplaza horario y topes si `expected_revision` es la vigente."""
+
+    account_id: IdNuevo
+    zona: str = Field(min_length=1, max_length=64)
+    hora_inicio: time
+    hora_fin: time
+    tope_comercial_dia: int = Field(ge=0, le=100)
+    tope_comercial_semana: int = Field(ge=0, le=500)
+    tope_transaccional_dia: int = Field(ge=0, le=100)
+    expected_revision: Revision
+
+    @model_validator(mode="after")
+    def horario(self):
+        if self.hora_inicio >= self.hora_fin:
+            raise ValueError("La hora de inicio debe ser anterior a la de fin")
+        return self
+
+
+class DecisionCalendario(Contrato):
+    """Qué decidió el calendario con un envío proactivo y por qué (ficha: «Mensajes que no se enviaron»)."""
+
+    decision_id: IdNuevo
+    account_id: IdNuevo
+    interlocutor: str = Field(pattern=r"^[0-9]{5,20}$")
+    clase: Literal["TRANSACCIONAL", "COMERCIAL"]
+    decision: Literal["PERMITIDO", "REPROGRAMADO", "SUPRIMIDO"]
+    motivo: str | None = None
+    envio_id: UUID | None = None
+    recorrido_id: UUID | None = None
+    campaign_id: UUID | None = None
+    retry_after: FechaUTC | None = None
+    en: FechaUTC

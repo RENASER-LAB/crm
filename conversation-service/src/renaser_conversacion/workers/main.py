@@ -20,10 +20,11 @@ from renaser_conversacion.infraestructura.meta import canal_configurado
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.infraestructura.transcripcion import transcriptor_configurado
 from renaser_conversacion.settings import Settings
-from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos
+from renaser_conversacion.workers.atribuciones import Atribuciones, Flujos, RecorridosCambio
 from renaser_conversacion.workers.conocimiento import ConocimientoCRM
 from renaser_conversacion.workers.envios import Despachador
 from renaser_conversacion.workers.postulantes import BajasEX, PasoPostulantes
+from renaser_conversacion.workers.recorridos import Hechos
 from renaser_conversacion.workers.retencion import Retencion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
 from renaser_conversacion.workers.turnos import Turnos
@@ -43,11 +44,15 @@ async def main():
     # Lo que el bot sabe de eventos y campañas sale del feed del CRM (sin CRM: solo lo publicado a mano).
     conocimiento = ConocimientoCRM(almacen, crm, settings.crm_cuentas) if crm else None
     # Hechos del canal que aplica el CRM: enlace (c:…) de campaña y respuestas de Flows.
-    entregas = [Atribuciones(almacen, crm), Flujos(almacen, crm)] if crm else []
+    entregas = (
+        [Atribuciones(almacen, crm), Flujos(almacen, crm), RecorridosCambio(almacen, crm)] if crm else []
+    )
     # Postulantes de EX (spec 007): con el modo apagado no se arranca nada nuevo.
     ex = cliente_ex(settings, almacen)
     if ex:
         entregas.append(BajasEX(almacen, ex))
+    # Hechos del CRM (inscripción, pago, check-in) que mueven el estado de los recorridos; la BAJA los cierra.
+    hechos = Hechos(almacen, crm)
     presupuestos = Presupuestos(almacen)
     coordinador = Coordinador(settings, motor_configurado(settings), presupuestos=presupuestos)
     turnos = Turnos(
@@ -91,6 +96,7 @@ async def main():
                     ocupado = await conocimiento.una_vez() or ocupado
                 for entrega in entregas:
                     ocupado = await entrega.una_vez() or ocupado
+                ocupado = await hechos.una_vez() or ocupado
                 ocupado = await asyncio.to_thread(envios.una_vez) or ocupado
                 if herramientas:
                     ocupado = await asyncio.to_thread(herramientas.notificar_una_vez) or ocupado

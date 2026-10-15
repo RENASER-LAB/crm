@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -360,5 +361,75 @@ class BandejaControllerIT extends PruebaDeIntegracion {
         assertThat(vacia.path("items")).isEmpty();
         assertThat(vacia.path("conversation_id").isNull()).isTrue();
         assertThat(RECIBIDAS).isEmpty();
+    }
+
+    // ------------------------------------------------------------------ calendario de contacto (spec 012, T033)
+
+    static final String CALENDARIO = "{\"zona\":\"America/Lima\",\"hora_inicio\":\"08:00\",\"hora_fin\":\"20:00\","
+            + "\"tope_comercial_dia\":1,\"tope_comercial_semana\":3,\"tope_transaccional_dia\":3,\"revision\":4}";
+
+    @Test
+    void elCalendarioSeLeeConLaCuentaDelCrm() throws Exception {
+        responde("GET /v1/calendario", 200, CALENDARIO);
+        mvc.perform(get("/api/bandeja/calendario").param("account_id", OTRO.toString()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(4))
+                .andExpect(jsonPath("$.hora_fin").value("20:00")).andExpect(header().string("Cache-Control", "no-store"));
+        Recibida r = ultima();
+        assertThat(r.metodo()).isEqualTo("GET");
+        assertThat(r.autorizacion()).isEqualTo("Bearer " + TOKEN);
+        // El navegador no elige la cuenta.
+        assertThat(r.query()).containsEntry("account_id", CUENTA.toString());
+    }
+
+    @Test
+    void cambiarElCalendarioPasaSoloLoSuyoYTraduceLosErrores() throws Exception {
+        responde("PUT /v1/calendario", 200, CALENDARIO.replace("\"revision\":4", "\"revision\":5"));
+        mvc.perform(put("/api/bandeja/calendario").header("Idempotency-Key", "clave-calendario")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expected_revision\":4,\"hora_fin\":\"21:00\",\"tope_comercial_dia\":2,\"account_id\":\""
+                                + OTRO + "\",\"operador_id\":\"" + OTRO + "\",\"extra\":1}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.revision").value(5));
+        Recibida r = ultima();
+        assertThat(r.metodo()).isEqualTo("PUT");
+        assertThat(r.clave()).isEqualTo("clave-calendario");
+        assertThat(r.query()).containsEntry("account_id", CUENTA.toString());
+        assertThat(json.readTree(r.cuerpo())).isEqualTo(json.readTree(
+                "{\"expected_revision\":4,\"hora_fin\":\"21:00\",\"tope_comercial_dia\":2}"));
+
+        // Otra persona cambió antes: el código del bot llega a la consola.
+        responde("PUT /v1/calendario", 409, "{\"code\":\"revision_obsoleta\",\"message\":\"El calendario cambió\"}");
+        mvc.perform(put("/api/bandeja/calendario").header("Idempotency-Key", "otra").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expected_revision\":3}"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("revision_obsoleta"));
+        // La credencial sin policy:write: es un problema de configuración, no de la persona, y nunca 401.
+        responde("PUT /v1/calendario", 403, "{\"code\":\"scope_insuficiente\",\"message\":\"falta policy:write\"}");
+        mvc.perform(put("/api/bandeja/calendario").header("Idempotency-Key", "sin-permiso").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"expected_revision\":4}"))
+                .andExpect(status().isBadGateway()).andExpect(jsonPath("$.code").value("bandeja_credencial"));
+        mvc.perform(put("/api/bandeja/calendario").header("Idempotency-Key", "mal").contentType(MediaType.APPLICATION_JSON)
+                .content("[1]")).andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void lasDecisionesDeUnContactoSeBuscanPorSuTelefono() throws Exception {
+        asistente("+51999000501", "Rosa Prueba");
+        responde("GET /v1/conversaciones", 200, "{\"items\":[" + resumen(CONV, "51999000501", "AUTOMATICA", null) + "],\"next_cursor\":null}");
+        responde("GET /v1/calendario/decisiones", 200, "{\"items\":[{\"id\":\"" + UUID.randomUUID()
+                + "\",\"clase\":\"COMERCIAL\",\"decision\":\"SUPRIMIDO\",\"motivo\":\"calendario_tope_persona\"}],\"next_cursor\":null}");
+        mvc.perform(get("/api/bandeja/calendario/decisiones").param("contacto", IndiceContactos.idDe("+51999000501").toString())
+                        .param("cursor", "abc"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[0].motivo").value("calendario_tope_persona"));
+        Recibida r = ultima();
+        assertThat(r.ruta()).isEqualTo("/v1/calendario/decisiones");
+        assertThat(r.query()).containsEntry("conversation_id", CONV.toString()).containsEntry("cursor", "abc")
+                .containsEntry("account_id", CUENTA.toString());
+
+        // Un contacto que el CRM no conoce: sin lista y sin llamar al bot.
+        RECIBIDAS.clear();
+        JsonNode vacia = cuerpo(mvc.perform(get("/api/bandeja/calendario/decisiones").param("contacto", UUID.randomUUID().toString()))
+                .andExpect(status().isOk()));
+        assertThat(vacia.path("items")).isEmpty();
+        assertThat(RECIBIDAS).isEmpty();
+        mvc.perform(get("/api/bandeja/calendario/decisiones")).andExpect(status().isBadRequest());
     }
 }

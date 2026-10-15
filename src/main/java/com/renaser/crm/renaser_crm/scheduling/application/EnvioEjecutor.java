@@ -142,6 +142,11 @@ public class EnvioEjecutor {
                 return new Resultado(EstadoEnvio.ENVIADO, libre.get().via(), deTexto.outboxId(),
                         deTexto.providerMessageId());
             }
+            // El calendario de contacto aplica igual a la plantilla: no tiene sentido probarla ahora.
+            Optional<Resultado> deCalendario = porCalendario(fila, deTexto);
+            if (deCalendario.isPresent()) {
+                return deCalendario.get();
+            }
             if (!MensajesLibres.reintentarConPlantilla(deTexto)) {
                 return new Resultado(aEstadoEnvio(deTexto.estado()), deTexto.motivo(), deTexto.outboxId(),
                         deTexto.providerMessageId());
@@ -154,9 +159,44 @@ public class EnvioEjecutor {
                 && resultado.estado() == ResultadoEnvio.Estado.ENVIADO) {
             enviarUbicacionTrasQr(contexto.get(), config, fila.getDiaEventoId(), fila);
         }
+        Optional<Resultado> deCalendario = porCalendario(fila, resultado);
+        if (deCalendario.isPresent()) {
+            return deCalendario.get();
+        }
         String motivo = via != null && resultado.salio() ? via : resultado.motivo();
         return new Resultado(aEstadoEnvio(resultado.estado()), motivo, resultado.outboxId(),
                 resultado.providerMessageId());
+    }
+
+    /**
+     * Cuánto puede esperar un envío que el calendario de contacto del bot retiene (fuera de horario o tope por
+     * persona) antes de darse por vencido: pasado esto el mensaje ya no tiene sentido y no se manda.
+     */
+    static final java.time.Duration VENCE_TRAS = java.time.Duration.ofHours(24);
+
+    private static final java.util.regex.Pattern CALENDARIO = java.util.regex.Pattern.compile("calendario_[a-z_]+");
+
+    /**
+     * El calendario de contacto del bot (spec 012) rechaza un envío proactivo con {@code calendario_fuera_de_horario},
+     * {@code calendario_tope_persona} o {@code calendario_tope_transaccional} y una hora en que puede reintentarse.
+     * Eso no es un fallo del mensaje: la fila se reprograma ({@code DIFERIDO}, la agenda la vuelve a intentar). Si ya
+     * pasó más de {@link #VENCE_TRAS} desde su hora planificada, se da por vencida y queda {@code SUPRIMIDO} con ese
+     * mismo motivo, para poder explicar meses después por qué la persona no lo recibió. Solo lee el resultado del
+     * bot; la decisión es suya.
+     */
+    private static Optional<Resultado> porCalendario(EnvioProgramadoEntity fila, ResultadoEnvio resultado) {
+        if (resultado.estado() != ResultadoEnvio.Estado.RECHAZADO || resultado.motivo() == null) {
+            return Optional.empty();
+        }
+        java.util.regex.Matcher m = CALENDARIO.matcher(resultado.motivo());
+        if (!m.find()) {
+            return Optional.empty();
+        }
+        String motivo = m.group();
+        boolean vencida = fila.getMomentoLogico().plus(VENCE_TRAS).isBefore(java.time.Instant.now());
+        log.info("schedule.calendario id={} plantilla={} motivo={} vencida={}", fila.getId(), fila.getPlantilla(), motivo, vencida);
+        return Optional.of(new Resultado(vencida ? EstadoEnvio.SUPRIMIDO : EstadoEnvio.DIFERIDO, motivo,
+                resultado.outboxId(), resultado.providerMessageId()));
     }
 
     /**
