@@ -161,7 +161,7 @@ Cierre: Phase 10 con todos los frentes.
 **Independent Test**: ESCR con motor falso; con modelo, ≤ 50.
 
 - [X] T035 [P] [US7] {F5} Suite `CE/escenarios-recorridos.json` (≈ 30): cruce y retorno, sin código con 2–4 campañas, texto que nombra el evento, botón viejo, pago sin cobro, grupo sin inscripción, check-in cancela recordatorios, BAJA a mitad, toma humana, versión en curso, calendario (tope, horario, prioridad), CRM caído; cada uno con `estado_crm_esperado` y vetos aplicables · Verifica: valida contra el esquema del archivo
-- [ ] T036 [US7] {F5} `conversation-service/tools/escenarios_whatsapp.py`: `--archivo`, `--rubrica` (reporte por criterio, vetos y total), `--max` (por defecto 50; más exige `--confirmo-costo`), juez DeepSeek solo con `--real`; los 112 siguen corriendo igual sin flags · Verifica: ESC0 y ESCR con motor falso (**no** correr con modelo)
+- [X] T036 [US7] {F5} `conversation-service/tools/escenarios_whatsapp.py`: `--archivo`, `--rubrica` (reporte por criterio, vetos y total), `--max` (por defecto 50; más exige `--confirmo-costo`), juez DeepSeek solo con `--real`; los 112 siguen corriendo igual sin flags · Verifica: ESC0 y ESCR con motor falso (**no** correr con modelo)
 
 ---
 
@@ -169,8 +169,8 @@ Cierre: Phase 10 con todos los frentes.
 
 - [X] T040 {F1} OpenAPI final del bot tras T024, T028, T030 · Verifica: `tests/contract/test_openapi.py`
 - [X] T041 {F3} OpenAPI final del CRM y cliente generado tras T023, T031, T033 · Verifica: MVN, NG
-- [ ] T042 {F5} `docs/recorridos-por-campana.md` (cómo armar y publicar, cómo volver atrás, calendario, cómo leer la rúbrica) y entrada en `docs/bitacora.md` · Verifica: revisión del dueño
-- [ ] T043 Todos: quickstart Q1–Q12 en local (bases 15434/15435) y SC-001…SC-007; ESCR con modelo **solo** si el dueño lo autoriza (≤ 50) · Verifica: tabla de resultados en `docs/bitacora.md`
+- [X] T042 {F5} `docs/recorridos-por-campana.md` (cómo armar y publicar, cómo volver atrás, calendario, cómo leer la rúbrica) y entrada en `docs/bitacora.md` · Verifica: revisión del dueño
+- [X] T043 Todos: quickstart Q1–Q12 en local (bases 15434/15435) y SC-001…SC-007; ESCR con modelo **solo** si el dueño lo autoriza (≤ 50) · Verifica: tabla de resultados en `docs/bitacora.md`
 
 ---
 

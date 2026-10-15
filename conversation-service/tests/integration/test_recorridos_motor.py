@@ -298,3 +298,34 @@ async def test_un_turno_reintentado_no_repite_la_transicion(mundo):
     with mundo.almacen.conexion() as conn:
         n = conn.execute("SELECT count(*) AS n FROM recorrido_evento").fetchone()["n"]
     assert n == 2  # ABIERTO y un solo PASO
+
+
+async def test_q10_con_la_conversacion_tomada_por_una_persona_el_flujo_no_avanza_y_retoma_al_devolverla(
+    mundo,
+):
+    from renaser_conversacion.dominio.modelos import Entrada, ahora
+
+    campana = mundo.campana(definicion=gratuita())
+    await mundo.decir(f"Hola (c:{CODIGO_A})")
+    propuesta = await mundo.decir(boton=f"paso:{campana}:1:bienvenida:o3")  # «Hablar con alguien»
+    assert propuesta.derivar
+    paso_antes = mundo.recorridos()[0]["paso"]
+    boton = {"id": f"paso:{campana}:1:bienvenida:o2", "title": "x"}
+    mundo.almacen.ingresar(
+        [
+            Entrada(
+                cuenta_externa=mundo.cuenta["cuenta_externa"],
+                provider_message_id="w-toma",
+                remitente="51999999001",
+                tipo="interactive",
+                texto="",
+                timestamp=ahora().replace(microsecond=0),
+                contenido={"interactive": {"type": "button_reply", "button_reply": boton}},
+            )
+        ]
+    )
+    assert mundo.cola.tomar() is None  # tomada: el bot no procesa nada
+    assert mundo.recorridos()[0]["paso"] == paso_antes
+    mundo.devolver()
+    propuesta = await mundo.decir(boton=f"paso:{campana}:1:bienvenida:o2")
+    assert propuesta.motivo.endswith(":detalles")  # retoma al devolverla
