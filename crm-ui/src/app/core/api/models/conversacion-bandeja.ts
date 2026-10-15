@@ -6,6 +6,11 @@
  * ResumenConversacion del bot + contacto del CRM (si el teléfono coincide) + quién la atiende
  */
 export interface ConversacionBandeja {
+
+  /**
+   * Por dónde escribe; ausente = whatsapp
+   */
+  canal?: ('whatsapp' | 'instagram' | 'messenger' | 'tiktok') | null;
   contacto?: ({
 'id'?: string;
 'nombre'?: string;
@@ -18,7 +23,22 @@ export interface ConversacionBandeja {
   interlocutor: string;
   last_activity?: string | null;
   operador_id?: string | null;
+
+  /**
+   * «Vino de»: la red, la cuenta, la publicación y la regla que la trajo (solo si hay contacto de red vinculado)
+   */
+  origen?: {
+'red'?: string;
+'usuario'?: string | null;
+'publicacionExterna'?: string | null;
+'reglaId'?: string | null;
+};
   pending?: boolean;
+
+  /**
+   * Red de origen si la persona vino de una red
+   */
+  red?: ('INSTAGRAM' | 'FACEBOOK' | 'TIKTOK') | null;
   responsable?: ('CONSOLA' | 'OTRA_PERSONA') | null;
   revision: number;
   state: 'AUTOMATICA' | 'PENDIENTE_HUMANO' | 'TOMADA' | 'CERRADA';
