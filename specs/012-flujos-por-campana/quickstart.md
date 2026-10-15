@@ -38,3 +38,20 @@ uv run python tools/escenarios_whatsapp.py --archivo evals/escenarios-recorridos
 | Q10 | Tomar la conversación en la consola a mitad del flujo, devolverla | El flujo no avanza mientras está tomada; retoma al devolver | Edge |
 | Q11 | Campaña sin flujo | El bot responde exactamente como hoy (menú y captación) | FR-009 |
 | Q12 | Apagar el CRM y escribir con código de A | El bot sigue con la versión que tiene; INSCRIBIR queda pendiente con texto aprobado | Principio VIII |
+
+## Línea base
+
+Antes de cualquier código de la spec, en `012/f5-evaluacion-v2` (desde `integracion/012`, `b367e20`), el 15/10/2026.
+Bases de ensayo de `deploy/conversation-compose.yaml` (bot 15434, CRM 15435); nunca 5433/5434.
+
+| Puerta | Comando | Resultado |
+|---|---|---|
+| MVN | `TEST_CRM_JDBC_URL='jdbc:postgresql://127.0.0.1:15435/renaser_conversation_crm?currentSchema=crm' ./mvnw -Dspring.test.context.cache.maxSize=4 -Dspring.datasource.hikari.maximum-pool-size=4 verify` | **BUILD SUCCESS**: 839 unitarias + 602 de integración, 0 fallos, 0 errores, 0 omitidas; 3 min 8 s |
+| NG | `npm --prefix crm-ui test -- --watch=false` | **En verde**: 126 archivos, 1598 pruebas; 29 s |
+| PY | `cd conversation-service && TEST_DATABASE_URL=postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation uv run pytest` | **546 aprobadas**, 0 fallos; 1 min 54 s (sin los 39 de F5, que llegan después: 585 con ellos) |
+| ESC0 | `uv run python tools/escenarios_whatsapp.py --jar ../target/renaser-crm-0.0.1-SNAPSHOT.jar --llaves ../.keys/dev-ed25519.json` (motor falso, sin clave) | **112/112 sin fallas** |
+
+Notas: el comando de PY del párrafo 1 (`uv run pytest` sin base) salta las pruebas que piden `TEST_DATABASE_URL`;
+la puerta se corre siempre con la base 15434. El corredor usa el motor falso por defecto; el modelo real exige
+`--real`, queda limitado a `--max` (50) y pasar de 50 pide `--confirmo-costo`. El JAR de ESC0 es el de
+`target/` de la raíz del repo (compilado el 14/10/2026), porque ESC0 no ejercita nada de la spec 012.
