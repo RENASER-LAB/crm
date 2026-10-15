@@ -1,0 +1,920 @@
+"""Recorridos por campaña (spec 012): la conversación que el CRM aprobó para cada campaña.
+
+Cada campaña puede tener una versión publicada del recorrido: pasos con un mensaje aprobado y botones
+que apuntan a una acción de una lista cerrada. Quien entra por el código `(c:…)` de la campaña lo
+recorre; el motor es determinista y la IA solo ayuda a elegir una opción del paso (o la campaña) cuando
+la persona escribe en vez de tocar un botón: **la IA entiende, el código actúa**.
+
+    código (c:…) de una campaña con recorrido  -> abre, retoma o cambia de recorrido y manda el paso
+    botón `paso:<campaña>:<versión>:<paso>:<opción>` -> ejecuta la acción de esa opción
+    botón `rec:<campaña>`                      -> la persona eligió sobre qué evento escribe
+    texto con un recorrido abierto             -> la IA elige una opción del paso, o NINGUNA (pasa de largo)
+    texto sin recorrido ni código              -> la única campaña posible, o «¿Sobre cuál evento?»
+
+Reglas que no se negocian:
+- Un solo recorrido abierto por conversación; cambiar de campaña cierra el anterior (`CAMBIO_DE_CAMPANA`)
+  y volver retoma el de esa campaña donde iba. Cada recorrido conserva la versión con la que empezó.
+- Todo texto enviado es el texto aprobado del paso con los datos publicados de la campaña. Si un dato
+  falta, el paso no se envía (nunca sale «{{precio}}» ni un dato inventado) y se pasa a una persona.
+- «Inscripción», «confirmación», «pago confirmado» y «check-in» solo los fija un hecho del CRM
+  (`workers/recorridos.py`). Un clic, el enlace de pago o unirse al grupo no los producen.
+- Sin recorrido aplicable el motor deja pasar y todo sigue como antes (captación, menú, IA).
+"""
+
+import asyncio
+import copy
+import re
+from dataclasses import dataclass, field
+from datetime import date
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+
+from renaser_conversacion.agentes.coordinador import NINGUNA
+from renaser_conversacion.dominio import captacion, menu, operaciones
+from renaser_conversacion.dominio.contratos import (
+    ContenidoInteractivo,
+    DefinicionRecorrido,
+    PasoRecorrido,
+    RecorridoCambioCRM,
+    ResolverIdentidad,
+    SobreIntegracion,
+    SujetoCanal,
+)
+from renaser_conversacion.dominio.modelos import Propuesta, ahora, digest, nuevo_id
+from renaser_conversacion.dominio.operaciones import PropuestaInteractiva, opcion_elegida
+from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
+
+MODELO = "recorridos-v1"
+TIPO_SOBRE, ENTIDAD_SOBRE, ORIGEN_SOBRE = "recorrido.cambio", "recorrido", "conversation-service"
+
+# --- Textos fijos del sistema (no son parte de ningún recorrido; no los redacta la IA) ----------------
+SOBRE_CUAL = "¿Sobre cuál evento quieres que te ayude? 😊 Elige uno."
+OTRO_EVENTO = "Otro evento"
+SIN_DATO = "Déjame pedirle ese dato al equipo 🙏: una persona te escribe por aquí lo antes posible."
+PENDIENTE_INSCRIPCION = (
+    "¡Gracias! 🙌 Estamos registrando tu interés. En cuanto el sistema responda te confirmamos por aquí; "
+    "mientras tanto, no te inscribas dos veces."
+)
+SIN_INSCRIPCION_VISIBLE = (
+    "No encuentro tu inscripción todavía 🙏. Le aviso al equipo para que la revise y te escriba por aquí."
+)
+CAMPANA_CERRADA = (
+    "Esta campaña ya cerró 🙏. Si quieres, te cuento de otros eventos o te paso con una persona."
+)
+ETIQUETAS = {
+    "fecha": "📅 Fecha",
+    "hora": "🕘 Hora",
+    "lugar": "📍 Lugar",
+    "como_llegar": "🧭 Cómo llegar",
+    "precio": "💳 Precio",
+    "quien_dirige": "🎤 Quién dirige",
+}
+GRUPO = "¡Claro! 🙌 Este es el enlace de nuestro grupo de WhatsApp:\n{enlace}"
+ENLACE_PAGO = "Este es tu enlace de pago:\n{enlace}"
+BOTON_LISTA = "Ver opciones"
+
+# --- Estados canónicos --------------------------------------------------------------------------------
+ORDEN = {
+    "GRATUITO": ["INTERES", "INSCRIPCION", "CONFIRMACION", "CHECKIN", "EXPERIENCIA", "SIGUIENTE_PASO"],
+    "PAGADO": ["INTERES", "CONDICIONES", "CHECKOUT", "PAGO_CONFIRMADO", "PREPARACION", "CHECKIN"],
+}
+# Los «duros» solo los fija un hecho del CRM; los demás, el paso al que llega la persona.
+DUROS = frozenset({"INSCRIPCION", "CONFIRMACION", "PAGO_CONFIRMADO", "CHECKIN"})
+
+
+def estado_por_paso(tipo: str, actual: str, nuevo: str) -> str:
+    """El estado al llegar a un paso: solo avanza, y nunca salta un estado duro que aún no ocurrió."""
+    orden = ORDEN[tipo]
+    if nuevo not in orden or nuevo in DUROS:
+        return actual
+    i_actual, i_nuevo = orden.index(actual) if actual in orden else 0, orden.index(nuevo)
+    techo = next((i for i, e in enumerate(orden) if i > i_actual and e in DUROS), len(orden))
+    return nuevo if i_actual < i_nuevo < techo else actual
+
+
+# --- Marcadores ----------------------------------------------------------------------------------------
+MARCADORES = (
+    "evento",
+    "fecha",
+    "hora",
+    "lugar",
+    "como_llegar",
+    "precio",
+    "enlace_pago",
+    "grupo",
+    "quien_dirige",
+)
+MARCADOR = re.compile(r"\{\{\s*([a-z_]+)\s*\}\}")
+MESES = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+SEMANA = "lunes martes miércoles jueves viernes sábado domingo".split()
+MONEDAS = {"PEN": "S/ ", "USD": "US$ "}
+
+
+def _fecha(valor: str) -> date | None:
+    try:
+        return date.fromisoformat(str(valor)[:10])
+    except ValueError:
+        return None
+
+
+def _fechas_texto(fechas: list[date]) -> str:
+    if len(fechas) == 1:
+        d = fechas[0]
+        return f"{SEMANA[d.weekday()]} {d.day} de {MESES[d.month - 1]}"
+    if len({(d.month, d.year) for d in fechas}) == 1:
+        dias = [str(d.day) for d in fechas]
+        return f"{', '.join(dias[:-1])} y {dias[-1]} de {MESES[fechas[0].month - 1]}"
+    return " y ".join(f"{d.day} de {MESES[d.month - 1]}" for d in fechas)
+
+
+def _precio(facts: dict) -> str | None:
+    bruto = facts.get("precio")
+    if bruto in (None, ""):
+        return None
+    numero = str(bruto)
+    if re.fullmatch(r"\d+\.0+", numero):
+        numero = numero.split(".")[0]  # 150.00 se dice 150; 49.90 se queda como está
+    moneda = str(facts.get("moneda") or "PEN")
+    return MONEDAS.get(moneda, "") + numero + ("" if moneda in MONEDAS else f" {moneda}")
+
+
+def campana_publicada(publicaciones: list[dict], campana_id) -> dict | None:
+    """Los hechos de la publicación CAMPANA vigente de esa campaña; None si ya no está publicada."""
+    for p in publicaciones:
+        contenido = p.get("contenido") or {}
+        facts = contenido.get("facts") or {}
+        if contenido.get("type") == "CAMPANA" and str(facts.get("campana_id")) == str(campana_id):
+            return facts
+    return None
+
+
+def evento_de(publicaciones: list[dict], evento_id) -> dict | None:
+    for p in publicaciones:
+        contenido = p.get("contenido") or {}
+        if contenido.get("type") == "EVENTO" and str((contenido.get("facts") or {}).get("evento_id")) == str(
+            evento_id
+        ):
+            return p
+    return None
+
+
+def dias_de_campana(campana: dict, evento: dict | None) -> list[dict]:
+    """Los días del evento que son de esta campaña (todos si la campaña no restringe), por fecha."""
+    propios = {str(d) for d in campana.get("dias") or []}
+    dias = [d for d in ((evento or {}).get("dias") or []) if isinstance(d, dict) and _fecha(d.get("fecha"))]
+    dias = [d for d in dias if not propios or str(d.get("dia_id")) in propios]
+    return sorted(dias, key=lambda d: d["fecha"])
+
+
+def datos_de_campana(publicaciones: list[dict], campana_id, grupo_url: str = "") -> dict[str, str] | None:
+    """Lo que llena los marcadores, solo con datos publicados; None si la campaña ya no está publicada."""
+    campana = campana_publicada(publicaciones, campana_id)
+    if campana is None:
+        return None
+    publicado = evento_de(publicaciones, campana.get("evento_id"))
+    evento = ((publicado or {}).get("contenido") or {}).get("facts") or {}
+    dias = dias_de_campana(campana, evento)
+    datos = {
+        "evento": evento.get("nombre") or campana.get("nombre"),
+        "como_llegar": campana.get("como_llegar"),
+        "quien_dirige": campana.get("quien_dirige"),
+        "enlace_pago": campana.get("enlace_pago"),
+        "precio": _precio(campana) if campana.get("acceso") == "PAGO" else None,
+        "grupo": grupo_url or None,
+    }
+    if dias:
+        datos["fecha"] = _fechas_texto(sorted({_fecha(d["fecha"]) for d in dias}))
+        datos["hora"] = str(dias[0].get("inicio") or "")[:5] or None
+        lugar = dias[0].get("lugar") or evento.get("lugar") or {}
+        partes = [p for p in (lugar.get("sede"), lugar.get("direccion")) if p]
+        datos["lugar"] = ", ".join(dict.fromkeys(partes)) or campana.get("ciudad")
+    else:
+        datos["lugar"] = campana.get("ciudad")
+    return {k: str(v).strip() for k, v in datos.items() if v not in (None, "") and str(v).strip()}
+
+
+def llenar(texto: str, datos: dict[str, str]) -> str | None:
+    """El texto con sus marcadores llenos; None si alguno no es de la lista o no tiene dato."""
+    faltan = [m for m in MARCADOR.findall(texto) if m not in MARCADORES or m not in datos]
+    return None if faltan else MARCADOR.sub(lambda m: datos[m.group(1)], texto)
+
+
+# --- Botones -------------------------------------------------------------------------------------------
+def id_opcion(campana_id, version: int, paso: str, opcion: str) -> str:
+    return f"paso:{campana_id}:{version}:{paso}:{opcion}"
+
+
+def id_campana(campana_id) -> str:
+    return f"rec:{campana_id}"
+
+
+def leer_boton(boton: str) -> tuple | None:
+    """`("paso", campaña, versión, paso, opción)` o `("rec", campaña)`; None si no es de un recorrido."""
+    partes = boton.split(":")
+    try:
+        if partes[0] == "paso" and len(partes) == 5:
+            return "paso", UUID(partes[1]), int(partes[2]), partes[3], partes[4]
+        if partes[0] == "rec" and len(partes) == 2:
+            return "rec", UUID(partes[1])
+    except ValueError:
+        return None
+    return None
+
+
+def _titulo(texto: str, maximo: int) -> str:
+    texto = " ".join(texto.split())
+    return texto if len(texto) <= maximo else texto[: maximo - 1] + "…"
+
+
+def con_botones(cuerpo: str, opciones: list[tuple[str, str]], lista: bool, motivo: str) -> Propuesta:
+    """El mensaje con sus opciones: hasta 3 botones (título de 20) o, si no caben, una lista de hasta 10."""
+    if not opciones:
+        return Propuesta(respuesta=cuerpo, motivo=motivo)
+    if not lista and len(opciones) <= 3 and all(len(t) <= 20 for _, t in opciones):
+        contenido = ContenidoInteractivo(
+            type="interactive", body=cuerpo, buttons=[{"id": i, "title": t} for i, t in opciones]
+        )
+    else:
+        contenido = ContenidoInteractivo(
+            type="interactive",
+            body=cuerpo,
+            button_text=BOTON_LISTA,
+            rows=[{"id": i, "title": _titulo(t, 24)} for i, t in opciones[:10]],
+        )
+    return PropuestaInteractiva(respuesta=cuerpo, contenido=contenido, motivo=motivo)
+
+
+def opciones_de(paso: PasoRecorrido, campana_id, version: int) -> list[tuple[str, str]]:
+    return [(id_opcion(campana_id, version, paso.id, o.id), o.texto) for o in paso.opciones]
+
+
+def mensaje_de_paso(
+    paso: PasoRecorrido, campana_id, version: int, datos: dict[str, str], cuerpo: str | None = None
+) -> Propuesta | None:
+    """El paso listo para enviar: su texto aprobado con los datos llenos y sus botones. None si no se
+    puede enviar tal cual (falta un dato, es una plantilla o no cabe): nunca se recorta ni se inventa.
+    `cuerpo` reemplaza el texto del paso (un dato del evento) y deja los mismos botones."""
+    if cuerpo is None:
+        if paso.mensaje.texto is None:
+            return None  # una plantilla solo sale fuera de la ventana de 24 h (recordatorio)
+        cuerpo = llenar(paso.mensaje.texto, datos)
+    if cuerpo is None or len(cuerpo) > 1024 or len(paso.opciones) > 10:
+        return None
+    motivo = f"recorrido:{campana_id}:{version}:{paso.id}"
+    return con_botones(cuerpo, opciones_de(paso, campana_id, version), paso.presentacion == "LISTA", motivo)
+
+
+def derivar(motivo: str) -> Propuesta:
+    return Propuesta(respuesta=SIN_DATO, derivar=True, motivo=motivo)
+
+
+# --- Qué hacer con lo que llega -----------------------------------------------------------------------
+@dataclass
+class Situacion:
+    """Lo leído de la base para decidir; no escribe nada."""
+
+    abierto: dict | None  # el recorrido abierto, con su definición y tipo
+    recorridos: dict  # campaña -> recorrido (abierto o cerrado) de esta conversación
+    versiones: dict  # campaña -> versión vigente (con definición) de las que tienen recorrido
+    codigo: str | None
+    campana_del_codigo: str | None  # campaña a la que apunta el código, tenga o no recorrido
+    publicaciones: list = field(default_factory=list)
+
+
+@dataclass
+class Decision:
+    tipo: str  # PRESENTAR | OPCION | REPETIR | PREGUNTAR | CERRAR
+    campana_id: UUID | None = None
+    paso: str | None = None
+    opcion: str | None = None
+    candidatas: list = field(default_factory=list)
+    motivo: str | None = None
+
+
+class TurnoPerdido(Exception):
+    """El turno ya no es de este worker (otro lo tomó o venció): no se escribe nada."""
+
+
+def _definicion(fila: dict) -> DefinicionRecorrido:
+    return DefinicionRecorrido.model_validate(fila["definicion"])
+
+
+class Recorridos:
+    MODELO = MODELO
+
+    def __init__(self, almacen, herramientas=None, coordinador=None):
+        self.almacen = almacen
+        self.herramientas = herramientas
+        self.coordinador = coordinador
+
+    # ---- lectura ----
+    def _situacion(self, turno: dict) -> Situacion:
+        publicaciones = turno["publicaciones"]
+        with self.almacen.conexion() as conn:
+            filas = conn.execute(
+                """SELECT r.*,v.definicion,v.tipo FROM recorrido r
+                JOIN recorrido_version v ON v.campana_id=r.campana_id AND v.version=r.version
+                WHERE r.conversacion_id=%s""",
+                (turno["id"],),
+            ).fetchall()
+            versiones = conn.execute(
+                "SELECT * FROM recorrido_version WHERE ambito=%s AND vigente", (turno["ambito"],)
+            ).fetchall()
+            ids = [m["id"] for m in turno["entradas"]]
+            codigos = conn.execute(
+                """SELECT a.codigo FROM atribucion_campana a JOIN mensaje m ON m.id=a.mensaje_id
+                WHERE a.mensaje_id=ANY(%s) ORDER BY m.secuencia DESC LIMIT 1""",
+                (ids,),
+            ).fetchone()
+        codigo = codigos["codigo"] if codigos else None
+        por_campana = {v["campana_id"]: v for v in versiones}
+        campana_del_codigo = None
+        for p in publicaciones if codigo else []:
+            contenido = p["contenido"] or {}
+            facts = contenido.get("facts") or {}
+            if contenido.get("type") == "CAMPANA" and str(facts.get("codigo") or "").lower() == codigo:
+                campana_del_codigo = facts.get("campana_id")
+        return Situacion(
+            abierto=next((f for f in filas if f["abierto"]), None),
+            recorridos={f["campana_id"]: f for f in filas},
+            versiones=por_campana,
+            codigo=codigo,
+            campana_del_codigo=campana_del_codigo,
+            publicaciones=publicaciones,
+        )
+
+    @staticmethod
+    def _version_por_codigo(s: Situacion):
+        return next((v for v in s.versiones.values() if s.codigo and v["codigo"] == s.codigo), None)
+
+    def _retirada(self, s: Situacion, rec: dict) -> str | None:
+        """Por qué la campaña de un recorrido ya no rige: la retiraron (sin versión vigente) o venció."""
+        if rec["campana_id"] not in s.versiones:
+            return "CAMPANA_RETIRADA"
+        if campana_publicada(s.publicaciones, rec["campana_id"]) is None:
+            return "VENCIDO"
+        return None
+
+    def _candidatas(self, s: Situacion) -> list[dict]:
+        """Campañas con recorrido y publicadas; primero las de recorridos previos de la persona.
+
+        No cuentan los recorridos que la persona terminó, ni las campañas ya vencidas."""
+        resultado = []
+        for campana_id in s.versiones:
+            hechos = campana_publicada(s.publicaciones, campana_id)
+            previo = s.recorridos.get(campana_id)
+            if hechos is None or (
+                previo and previo["motivo_cierre"] in ("TERMINADO", "CAMPANA_RETIRADA", "BAJA")
+            ):
+                continue
+            evento = ((evento_de(s.publicaciones, hechos.get("evento_id")) or {}).get("contenido") or {}).get(
+                "facts"
+            ) or {}
+            dias = dias_de_campana(hechos, evento)
+            fecha = _fecha(dias[0]["fecha"]) if dias else None
+            resultado.append(
+                {
+                    "id": str(campana_id),
+                    "evento": evento.get("nombre") or hechos.get("nombre") or "Evento",
+                    "ciudad": hechos.get("ciudad") or "",
+                    "fecha": fecha,
+                    "previo": previo is not None,
+                }
+            )
+        resultado.sort(key=lambda c: (not c["previo"], c["fecha"] or date.max, c["evento"], c["id"]))
+        return resultado
+
+    @staticmethod
+    def _texto_de_candidata(c: dict) -> str:
+        partes = [c["evento"], c["ciudad"]]
+        if c["fecha"]:
+            partes.append(_fechas_texto([c["fecha"]]))
+        return " · ".join(p for p in partes if p)
+
+    # ---- decisión ----
+    async def _decidir(self, turno: dict, s: Situacion) -> Decision | None:
+        ultima = turno["entradas"][-1]
+        boton = opcion_elegida(ultima.get("contenido") or {})
+        referencia = leer_boton(boton) if boton else None
+        if referencia and referencia[0] == "rec":
+            if referencia[1] in s.versiones:
+                return Decision("PRESENTAR", referencia[1], motivo="eligio_evento")
+            return Decision("PREGUNTAR", candidatas=self._candidatas(s))
+        if referencia:  # paso:… (la referencia manda, aunque la persona esté en otra campaña)
+            _, campana_id, _, paso, opcion = referencia
+            if campana_id not in s.recorridos and campana_id not in s.versiones:
+                return None
+            return Decision("OPCION", campana_id, paso, opcion)
+        if boton:  # un botón de otro flujo (menú, inscripción…): no es de los recorridos
+            return None
+        # El código de una campaña manda sobre el texto.
+        if s.codigo:
+            version = self._version_por_codigo(s)
+            if version is not None:
+                return Decision("PRESENTAR", version["campana_id"], motivo="codigo")
+            if (
+                s.abierto
+                and s.campana_del_codigo
+                and str(s.abierto["campana_id"]) != str(s.campana_del_codigo)
+            ):
+                # Entró por otra campaña, una sin recorrido propio: el de la anterior ya no aplica.
+                return Decision("CERRAR", s.abierto["campana_id"], motivo="CAMBIO_DE_CAMPANA")
+        textos = [e for e in turno["entradas"] if e["tipo"] == "text" and (e["texto"] or "").strip()]
+        if ultima["tipo"] != "text" or not textos:
+            return None
+        texto = textos[-1]["texto"].strip()
+        if s.abierto:
+            return await self._decidir_texto_abierto(turno, s, texto)
+        return await self._decidir_sin_recorrido(turno, s, texto)
+
+    async def _decidir_texto_abierto(self, turno: dict, s: Situacion, texto: str) -> Decision | None:
+        rec = s.abierto
+        if (captacion._ultimo_saliente(turno)) == operaciones.PEDIR_NOMBRE:
+            return None  # la persona está dando su nombre para inscribirse, no eligiendo una opción
+        motivo = self._retirada(s, rec)
+        if motivo:
+            return Decision("CERRAR", rec["campana_id"], motivo=motivo)
+        paso = _definicion(rec).paso(rec["paso"])
+        if paso is None or not paso.opciones:
+            return None
+        elegida = await self._elegir(turno, texto, [{"id": o.id, "texto": o.texto} for o in paso.opciones])
+        if elegida == NINGUNA:
+            return None
+        return Decision("OPCION", rec["campana_id"], rec["paso"], elegida)
+
+    async def _decidir_sin_recorrido(self, turno: dict, s: Situacion, texto: str) -> Decision | None:
+        if not s.versiones or captacion.RED.search(texto):
+            return None  # nada que ofrecer, o viene de una red social (eso lo atiende la captación)
+        anterior = captacion._ultimo_saliente(turno)
+        if (
+            anterior == operaciones.PEDIR_NOMBRE
+            or menu.MARCA in anterior
+            or captacion.PIDE_NOMBRE in anterior
+        ):
+            return None  # la persona va contestando otra pregunta del bot
+        candidatas = self._candidatas(s)
+        if not candidatas:
+            return None
+        if len(candidatas) == 1:
+            return Decision("PRESENTAR", UUID(candidatas[0]["id"]), motivo="unica_campana")
+        elegida = await self._elegir(
+            turno, texto, [{"id": c["id"], "texto": self._texto_de_candidata(c)} for c in candidatas]
+        )
+        if elegida != NINGUNA:
+            return Decision("PRESENTAR", UUID(elegida), motivo="texto_nombra_el_evento")
+        return Decision("PREGUNTAR", candidatas=candidatas)
+
+    async def _elegir(self, turno: dict, texto: str, opciones: list[dict]) -> str:
+        if self.coordinador is None:
+            return NINGUNA
+        referencia = f"recorrido:{turno['id']}:{turno['ultima_entrada_secuencia']}:{turno['worker_token']}"
+        return await self.coordinador.elegir_opcion(
+            texto, opciones, ambito=turno["ambito"], referencia=referencia
+        )
+
+    # ---- punto de entrada ----
+    async def atender(self, turno: dict) -> Propuesta | None:
+        """La respuesta del recorrido para este turno, o None para que siga la cadena de siempre."""
+        if not turno["entradas"]:
+            return None
+        s = await asyncio.to_thread(self._situacion, turno)
+        if not s.abierto and not s.versiones:
+            return None  # el caso común: ninguna campaña tiene recorrido
+        decision = await self._decidir(turno, s)
+        if decision is None:
+            return None
+        try:
+            return await self._ejecutar(turno, s, decision)
+        except TurnoPerdido:
+            return None
+
+    async def _ejecutar(self, turno: dict, s: Situacion, d: Decision) -> Propuesta | None:
+        if d.tipo == "PREGUNTAR":
+            return self._preguntar(d.candidatas)
+        if d.tipo == "CERRAR":
+            return await asyncio.to_thread(self._cerrar_campana, turno, d)
+        if d.tipo == "PRESENTAR":
+            return await asyncio.to_thread(self._presentar, turno, s, d)
+        return await self._opcion(turno, s, d)
+
+    # ---- «¿Sobre cuál evento?» ----
+    def _preguntar(self, candidatas: list[dict]) -> Propuesta:
+        """Texto fijo con un botón por campaña (hasta 3) o una lista (hasta 10, la última «Otro evento»)."""
+        lineas = "\n".join("• " + self._texto_de_candidata(c) for c in candidatas[:10])
+        cuerpo = f"{SOBRE_CUAL}\n\n{lineas}"
+        if len(cuerpo) > 1024:
+            cuerpo = SOBRE_CUAL
+        ciudades = [c["ciudad"] for c in candidatas]
+        if len(candidatas) <= 3 and all(ciudades) and len(set(ciudades)) == len(ciudades):
+            # Se distinguen por ciudad; el detalle (evento y fecha) va en el cuerpo.
+            titulos = [_titulo(c["ciudad"], 20) for c in candidatas]
+            if len(set(titulos)) == len(titulos):
+                opciones = [(id_campana(c["id"]), t) for c, t in zip(candidatas, titulos, strict=True)]
+                return con_botones(cuerpo, opciones, False, "recorrido_sobre_cual")
+        hay_mas = len(candidatas) > 10
+        filas = [
+            {
+                "id": id_campana(c["id"]),
+                "title": _titulo(c["evento"], 24),
+                "description": _titulo(
+                    " · ".join(
+                        p for p in (c["ciudad"], _fechas_texto([c["fecha"]]) if c["fecha"] else "") if p
+                    ),
+                    72,
+                )
+                or None,
+            }
+            for c in candidatas[: 9 if hay_mas else 10]
+        ]
+        if hay_mas:
+            filas.append({"id": "menu:persona", "title": OTRO_EVENTO})
+        contenido = ContenidoInteractivo(type="interactive", body=cuerpo, button_text=BOTON_LISTA, rows=filas)
+        return PropuestaInteractiva(respuesta=cuerpo, contenido=contenido, motivo="recorrido_sobre_cual")
+
+    # ---- escritura: abrir, retomar, cambiar ----
+    def _bloquear(self, conn, turno: dict) -> dict:
+        """Bloquea la conversación (como `Cola.completar`) y comprueba que el turno sigue siendo mío."""
+        bloquear_sujeto(conn, turno["ambito"], turno["interlocutor"])
+        actual = conn.execute("SELECT * FROM conversacion WHERE id=%s FOR UPDATE", (turno["id"],)).fetchone()
+        if (
+            actual["worker_token"] != turno["worker_token"]
+            or actual["revision"] != turno["revision"]
+            or actual["atencion"] != "AUTOMATICA"
+        ):
+            raise TurnoPerdido
+        return actual
+
+    def _presentar(self, turno: dict, s: Situacion, d: Decision) -> Propuesta | None:
+        """Abre el recorrido de la campaña (o lo retoma) y manda su paso actual."""
+        datos = datos_de_campana(
+            turno["publicaciones"], d.campana_id, self.almacen.settings.grupo_whatsapp_url or ""
+        )
+        if datos is None:
+            return None  # la campaña ya no está publicada: se atiende como hoy con una campaña vencida
+        with self.almacen.conexion() as conn:
+            self._bloquear(conn, turno)
+            version = s.versiones.get(d.campana_id)
+            if version is None and d.campana_id not in s.recorridos:
+                return None
+            rec = self._abrir_o_retomar(conn, turno, d.campana_id, version)
+            definicion = _definicion(rec)
+            paso = definicion.paso(rec["paso"]) or definicion.paso(definicion.inicio)
+            propuesta = mensaje_de_paso(paso, rec["campana_id"], rec["version"], datos)
+            return propuesta or derivar("recorrido_dato_faltante")
+
+    def _abrir_o_retomar(self, conn, turno: dict, campana_id, version: dict) -> dict:
+        previo = conn.execute(
+            """SELECT r.*,v.definicion,v.tipo FROM recorrido r
+            JOIN recorrido_version v ON v.campana_id=r.campana_id AND v.version=r.version
+            WHERE r.conversacion_id=%s AND r.campana_id=%s""",
+            (turno["id"], campana_id),
+        ).fetchone()
+        abierto = conn.execute(
+            "SELECT id,campana_id FROM recorrido WHERE conversacion_id=%s AND abierto", (turno["id"],)
+        ).fetchone()
+        if abierto and abierto["campana_id"] == campana_id:
+            self._anotar_turno(conn, abierto["id"], turno)
+            return previo  # vuelve a entrar por la misma campaña: sigue donde iba, sin duplicar
+        if abierto:
+            self._cerrar(conn, abierto["id"], "CAMBIO_DE_CAMPANA", turno)
+        if previo:
+            conn.execute(
+                """UPDATE recorrido SET abierto=true,motivo_cierre=NULL,turno_secuencia=%s,
+                revision=revision+1,actualizado_en=now() WHERE id=%s""",
+                (turno["ultima_entrada_secuencia"], previo["id"]),
+            )
+            self.registrar(
+                conn, previo["id"], "REABIERTO", a=previo["paso"], mensaje_id=turno["entradas"][-1]["id"]
+            )
+            return conn.execute(
+                """SELECT r.*,v.definicion,v.tipo FROM recorrido r JOIN recorrido_version v
+                ON v.campana_id=r.campana_id AND v.version=r.version WHERE r.id=%s""",
+                (previo["id"],),
+            ).fetchone()
+        definicion = DefinicionRecorrido.model_validate(version["definicion"])
+        inicio = definicion.paso(definicion.inicio)
+        rid = nuevo_id()
+        conn.execute(
+            """INSERT INTO recorrido(id,ambito,conversacion_id,campana_id,version,paso,estado_canonico,
+            turno_secuencia) VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (
+                rid,
+                turno["ambito"],
+                turno["id"],
+                campana_id,
+                version["version"],
+                inicio.id,
+                estado_por_paso(definicion.tipo, "INTERES", inicio.estado),
+                turno["ultima_entrada_secuencia"],
+            ),
+        )
+        self.registrar(conn, rid, "ABIERTO", a=inicio.id, mensaje_id=turno["entradas"][-1]["id"])
+        return conn.execute(
+            """SELECT r.*,v.definicion,v.tipo FROM recorrido r JOIN recorrido_version v
+            ON v.campana_id=r.campana_id AND v.version=r.version WHERE r.id=%s""",
+            (rid,),
+        ).fetchone()
+
+    @staticmethod
+    def _anotar_turno(conn, recorrido_id, turno: dict):
+        conn.execute(
+            "UPDATE recorrido SET turno_secuencia=%s,revision=revision+1,actualizado_en=now() WHERE id=%s",
+            (turno["ultima_entrada_secuencia"], recorrido_id),
+        )
+
+    def _cerrar(self, conn, recorrido_id, motivo: str, turno: dict | None = None):
+        self._absorber_datos(conn, recorrido_id)
+        conn.execute(
+            """UPDATE recorrido SET abierto=false,motivo_cierre=%s,revision=revision+1,actualizado_en=now()
+            WHERE id=%s AND abierto""",
+            (motivo, recorrido_id),
+        )
+        self.registrar(
+            conn,
+            recorrido_id,
+            "CERRADO",
+            accion=motivo,
+            mensaje_id=turno["entradas"][-1]["id"] if turno else None,
+        )
+
+    def _cerrar_campana(self, turno: dict, d: Decision) -> Propuesta | None:
+        """Cierra el recorrido abierto porque su campaña ya no rige (o la persona entró por otra sin
+        recorrido). La campaña retirada o vencida se dice con el texto fijo; el cambio por otra campaña
+        sin recorrido deja la respuesta a la cadena de siempre."""
+        with self.almacen.conexion() as conn:
+            self._bloquear(conn, turno)
+            abierto = conn.execute(
+                "SELECT id FROM recorrido WHERE conversacion_id=%s AND campana_id=%s AND abierto",
+                (turno["id"], d.campana_id),
+            ).fetchone()
+            if abierto:
+                self._cerrar(conn, abierto["id"], d.motivo, turno)
+        if d.motivo == "CAMBIO_DE_CAMPANA":
+            return None
+        return menu._con_menu(CAMPANA_CERRADA, "recorrido_campana_cerrada")
+
+    # ---- opciones ----
+    async def _opcion(self, turno: dict, s: Situacion, d: Decision) -> Propuesta | None:
+        rec = s.recorridos.get(d.campana_id)
+        datos = datos_de_campana(
+            turno["publicaciones"], d.campana_id, self.almacen.settings.grupo_whatsapp_url or ""
+        )
+        if datos is None or (rec is None and d.campana_id not in s.versiones):
+            return None  # botón de una campaña que ya no está publicada: como hoy
+        if rec is None or not rec["abierto"]:
+            # La referencia manda: el botón es de otra campaña. Se cambia a ella y se repite su paso.
+            if d.campana_id not in s.versiones:
+                return None
+            nuevo = Decision("PRESENTAR", d.campana_id, motivo="boton_de_otra_campana")
+            return await asyncio.to_thread(self._presentar, turno, s, nuevo)
+        motivo = self._retirada(s, rec)
+        if motivo:
+            cierre = Decision("CERRAR", d.campana_id, motivo=motivo)
+            return await asyncio.to_thread(self._cerrar_campana, turno, cierre)
+        definicion = _definicion(rec)
+        if rec["turno_secuencia"] == turno["ultima_entrada_secuencia"] or rec["paso"] != d.paso:
+            return self._repetir(definicion, rec, datos)  # botón viejo, o un turno que se reintenta
+        paso = definicion.paso(rec["paso"])
+        opcion = next((o for o in paso.opciones if o.id == d.opcion), None)
+        if opcion is None:
+            return self._repetir(definicion, rec, datos)
+        return await self._aplicar(turno, rec, definicion, paso, opcion, datos)
+
+    @staticmethod
+    def _repetir(definicion, rec, datos) -> Propuesta:
+        paso = definicion.paso(rec["paso"])
+        propuesta = mensaje_de_paso(paso, rec["campana_id"], rec["version"], datos)
+        return propuesta or derivar("recorrido_dato_faltante")
+
+    async def _aplicar(self, turno, rec, definicion, paso, opcion, datos) -> Propuesta:
+        """Ejecuta la acción de la opción. Lo que se envía es siempre texto aprobado, un dato publicado o
+        un texto fijo del sistema; el estado duro nunca cambia aquí."""
+        accion = opcion.accion
+        tipo = accion.tipo
+        campana = campana_publicada(turno["publicaciones"], rec["campana_id"])
+        nuevo_paso, cerrar, datos_nuevos = None, None, []
+
+        def con_los_botones_del_paso(cuerpo: str) -> Propuesta:
+            return mensaje_de_paso(
+                paso, rec["campana_id"], rec["version"], datos, cuerpo=cuerpo
+            ) or Propuesta(respuesta=cuerpo, motivo=f"recorrido:{rec['campana_id']}:{paso.id}")
+
+        if tipo == "IR_A_PASO":
+            destino = definicion.paso(accion.paso)
+            if destino.alcanza_por_hecho:
+                return self._repetir(definicion, rec, datos)  # a ese paso solo se llega por un hecho del CRM
+            propuesta = mensaje_de_paso(destino, rec["campana_id"], rec["version"], datos)
+            if propuesta is None:
+                return derivar("recorrido_dato_faltante")
+            nuevo_paso = destino
+        elif tipo == "DATO_EVENTO":
+            if not datos.get(accion.campo):
+                return derivar("recorrido_dato_faltante")
+            propuesta = con_los_botones_del_paso(f"{ETIQUETAS[accion.campo]}: {datos[accion.campo]}")
+        elif tipo == "UNIRSE_GRUPO":
+            if not datos.get("grupo"):
+                return derivar("recorrido_dato_faltante")
+            propuesta = con_los_botones_del_paso(GRUPO.format(enlace=datos["grupo"]))
+        elif tipo == "ENLACE_PAGO":
+            if not datos.get("enlace_pago"):
+                return derivar("recorrido_dato_faltante")
+            # El paso de pago (estado CHECKOUT) lleva el enlace con su marcador; sin él, un texto fijo.
+            destino = next(
+                (p for p in definicion.pasos if p.estado == "CHECKOUT" and not p.alcanza_por_hecho), None
+            )
+            propuesta = (
+                mensaje_de_paso(destino, rec["campana_id"], rec["version"], datos) if destino else None
+            )
+            if propuesta is not None:
+                nuevo_paso = destino
+            else:
+                texto = ENLACE_PAGO.format(enlace=datos["enlace_pago"])
+                propuesta = Propuesta(respuesta=texto, motivo="recorrido_enlace_pago")
+        elif tipo == "DERIVAR":
+            propuesta = Propuesta(respuesta=menu.PERSONA, derivar=True, motivo="recorrido_derivar")
+        elif tipo == "TERMINAR":
+            propuesta = menu._con_menu(menu.CORTESIA, "recorrido_terminado")
+            cerrar = "TERMINADO"
+        elif tipo == "INSCRIBIR":
+            propuesta = await self._inscribir(turno, campana)
+            datos_nuevos = propuesta.datos
+        else:  # REENVIAR_QR
+            propuesta = await self._reenviar_qr(turno, campana) or Propuesta(
+                respuesta=SIN_INSCRIPCION_VISIBLE, derivar=True, motivo="recorrido_sin_registro"
+            )
+        await asyncio.to_thread(self._guardar, turno, rec, definicion, tipo, nuevo_paso, cerrar, datos_nuevos)
+        return propuesta
+
+    def _guardar(self, turno, rec, definicion, accion, nuevo_paso, cerrar, datos_nuevos):
+        with self.almacen.conexion() as conn:
+            self._bloquear(conn, turno)
+            actual = conn.execute("SELECT * FROM recorrido WHERE id=%s", (rec["id"],)).fetchone()
+            if not actual["abierto"]:
+                return
+            paso, estado = actual["paso"], actual["estado_canonico"]
+            if nuevo_paso is not None:
+                paso = nuevo_paso.id
+                estado = estado_por_paso(definicion.tipo, estado, nuevo_paso.estado)
+            datos = {**actual["datos"], **{d.campo: d.valor for d in datos_nuevos}}
+            conn.execute(
+                """UPDATE recorrido SET paso=%s,estado_canonico=%s,datos=%s,turno_secuencia=%s,
+                ultima_accion=%s,revision=revision+1,actualizado_en=now() WHERE id=%s""",
+                (paso, estado, Jsonb(datos), turno["ultima_entrada_secuencia"], accion, rec["id"]),
+            )
+            if cerrar:
+                self._cerrar(conn, rec["id"], cerrar, turno)
+                return
+            cambio = (paso, estado) != (actual["paso"], actual["estado_canonico"])
+            self.registrar(
+                conn,
+                rec["id"],
+                "PASO" if cambio else "ACCION",
+                de=actual["paso"],
+                a=paso,
+                accion=accion,
+                mensaje_id=turno["entradas"][-1]["id"],
+            )
+
+    # ---- acciones que delega ----
+    async def _inscribir(self, turno: dict, campana: dict) -> Propuesta:
+        """La inscripción es la de siempre (consentimiento, nombre, CRM); aquí solo se limita al evento de
+        la campaña y a sus días. Sin CRM no se promete nada: queda un aviso y se anota como pendiente."""
+        if self.herramientas is None:
+            return Propuesta(respuesta=PENDIENTE_INSCRIPCION, motivo="recorrido_inscripcion_pendiente")
+        copia = copy.deepcopy({**turno, "publicaciones": []})
+        copia["publicaciones"] = self._del_evento(turno["publicaciones"], campana)
+        copia["intencion"] = "inscribir"
+        resultado = await self.herramientas.atender_turno(copia)
+        return resultado or Propuesta(
+            respuesta=PENDIENTE_INSCRIPCION, motivo="recorrido_inscripcion_pendiente"
+        )
+
+    @staticmethod
+    def _del_evento(publicaciones: list[dict], campana: dict) -> list[dict]:
+        propio = evento_de(publicaciones, campana.get("evento_id"))
+        if propio is None:
+            return []
+        propio = copy.deepcopy(propio)
+        facts = propio["contenido"]["facts"]
+        facts["dias"] = dias_de_campana(campana, facts) or facts.get("dias") or []
+        return [propio]
+
+    async def _reenviar_qr(self, turno: dict, campana: dict) -> Propuesta | None:
+        h = self.herramientas
+        if h is None:
+            return None
+        mensaje = turno["entradas"][-1]
+        try:
+            sujeto = h._sujeto(turno, mensaje)
+            identidad = await h.crm.resolver_identidad(
+                ResolverIdentidad(subject_ref=sujeto, proposito="CONSULTAR_REGISTRO")
+            )
+            if identidad.estado != "VINCULADA":
+                return None
+            pagina = await h.crm.registros(identidad, evento_id=UUID(str(campana["evento_id"])), limit=10)
+        except Exception:  # noqa: BLE001 - sin CRM se dice que no se encontró, no se inventa
+            return None
+        if not pagina["items"]:
+            return None
+        boton = {
+            "interactive": {
+                "type": "button_reply",
+                "button_reply": {"id": f"qr:{pagina['items'][0].registro_id}", "title": "QR"},
+            }
+        }
+        copia = {**turno, "entradas": [*turno["entradas"][:-1], {**mensaje, "contenido": boton}]}
+        return await h.atender_turno(copia)
+
+    # ---- datos y eventos ----
+    @staticmethod
+    def _absorber_datos(conn, recorrido_id):
+        """Los datos que la persona dio mientras este recorrido estuvo abierto (nombre, ciudad…) quedan
+        con él y no con otra campaña."""
+        rec = conn.execute("SELECT * FROM recorrido WHERE id=%s", (recorrido_id,)).fetchone()
+        desde = conn.execute(
+            """SELECT max(created_at) AS desde FROM recorrido_evento WHERE recorrido_id=%s
+            AND tipo IN ('ABIERTO','REABIERTO')""",
+            (recorrido_id,),
+        ).fetchone()["desde"]
+        if desde is None:
+            return
+        captados = conn.execute(
+            """SELECT campo,valor FROM observacion WHERE conversacion_id=%s AND created_at>=%s
+            ORDER BY created_at""",
+            (rec["conversacion_id"], desde),
+        ).fetchall()
+        nuevos = {o["campo"]: o["valor"] for o in captados}
+        if nuevos and {**rec["datos"], **nuevos} != rec["datos"]:
+            conn.execute(
+                "UPDATE recorrido SET datos=%s,revision=revision+1 WHERE id=%s",
+                (Jsonb({**rec["datos"], **nuevos}), recorrido_id),
+            )
+
+    @staticmethod
+    def registrar(conn, recorrido_id, tipo: str, de=None, a=None, accion=None, mensaje_id=None, hecho=None):
+        """Anota el cambio (solo inserción) y encola el sobre `recorrido.cambio` para el CRM, en la misma
+        transacción. Lo usan el motor y el worker de hechos."""
+        # Import tardío: la cola importa el almacén, que a su vez nos conoce a través de los workers.
+        from renaser_conversacion.workers.cola import ColaIntegracion
+
+        rec = conn.execute(
+            """SELECT r.*,c.cuenta_id,i.interlocutor FROM recorrido r
+            JOIN conversacion c ON c.id=r.conversacion_id
+            JOIN identidad_canal i ON i.id=c.identidad_id WHERE r.id=%s""",
+            (recorrido_id,),
+        ).fetchone()
+        secuencia = conn.execute(
+            "SELECT coalesce(max(secuencia),0)+1 AS n FROM recorrido_evento WHERE recorrido_id=%s",
+            (recorrido_id,),
+        ).fetchone()["n"]
+        evento_id = nuevo_id()
+        conn.execute(
+            """INSERT INTO recorrido_evento(id,ambito,recorrido_id,secuencia,tipo,de,a,mensaje_id,accion,
+            hecho_crm_ref) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (evento_id, rec["ambito"], recorrido_id, secuencia, tipo, de, a, mensaje_id, accion, hecho),
+        )
+        evidencia = conn.execute(
+            """SELECT * FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE'
+            ORDER BY secuencia DESC LIMIT 1""",
+            (rec["conversacion_id"],),
+        ).fetchone()
+        if evidencia is None:
+            return
+        en = ahora()
+        payload = RecorridoCambioCRM(
+            subject_ref=SujetoCanal(
+                account_id=rec["cuenta_id"],
+                conversation_id=rec["conversacion_id"],
+                interlocutor=rec["interlocutor"],
+                message_id=evidencia["id"],
+                provider_message_id=evidencia["provider_message_id"],
+                occurred_at=evidencia["occurred_at"],
+                evidence_hash=evidencia["payload_hash"],
+            ),
+            event_id=evento_id,
+            recorrido_id=recorrido_id,
+            conversation_id=rec["conversacion_id"],
+            campana_id=rec["campana_id"],
+            version=rec["version"],
+            paso=rec["paso"],
+            estado_canonico=rec["estado_canonico"],
+            abierto=rec["abierto"],
+            motivo_cierre=rec["motivo_cierre"],
+            en=en,
+        ).model_dump(mode="json", exclude_none=True)
+        sobre = SobreIntegracion(
+            schema_version=1,
+            event_id=evento_id,
+            type=TIPO_SOBRE,
+            origin=ORIGEN_SOBRE,
+            occurred_at=en,
+            ambito=rec["ambito"],
+            entity_type=ENTIDAD_SOBRE,
+            entity_id=recorrido_id,
+            entity_version=secuencia,
+            correlation_id=nuevo_id(),
+            payload=payload,
+            payload_hash=digest(payload),
+        )
+        ColaIntegracion(None).encolar(sobre, conn=conn)

@@ -144,3 +144,104 @@ def publicar(almacen, ambito, fuente, entidad, tipo, facts, palabras=(), revisio
             valid_until,approved_by) VALUES(%s,%s,%s,%s,%s,%s,now(),now()+interval '30 days','crm:test')""",
             (nuevo_id(), ambito, fuente, entidad, revision, Jsonb(contenido)),
         )
+
+
+class Mundo:
+    """Un bot con campañas publicadas y una persona que escribe; cierra cada turno como la cadena real."""
+
+    def __init__(self, almacen, cuenta, herramientas=None, coordinador=None):
+        from datetime import timedelta
+
+        from renaser_conversacion.dominio.modelos import ahora
+        from renaser_conversacion.dominio.recorridos import Recorridos
+        from renaser_conversacion.workers.cola import Cola
+
+        self.almacen, self.cuenta = almacen, cuenta
+        self.motor = Recorridos(almacen, herramientas, coordinador)
+        self.cola = Cola(almacen)
+        self.n = 0
+        self.fecha = (ahora() + timedelta(days=5)).date()
+        self.campanas, self.eventos = {}, {}
+
+    def campana(
+        self, codigo=CODIGO_A, definicion=None, version=1, ciudad="Arequipa", acceso="GRATIS", **extra
+    ):
+        """Publica la campaña (CAMPANA + EVENTO) y, si hay definición, su versión del recorrido."""
+        dia = {
+            "dia_id": str(uuid4()),
+            "fecha": self.fecha.isoformat(),
+            "inicio": "09:00:00",
+            "fin": "13:00:00",
+            "inicio_utc": "2099-01-01T14:00:00Z",
+            "lugar": {"sede": "Hotel Ficticio", "direccion": "Av. Ejército 101", "maps_url": None},
+        }
+        campana_id, evento_id, facts = campana_ficticia(codigo, ciudad=ciudad, acceso=acceso, **extra)
+        facts["dias"] = [dia["dia_id"]]
+        evento = {
+            "evento_id": str(evento_id),
+            "slug": "taller" + codigo[:4],
+            "nombre": "Taller de liderazgo",
+            "inscripcion_whatsapp": True,
+            "cierre_registro_min": 15,
+            "consentimiento": {"texto": "Autorizo el uso de mis datos para el evento.", "version": "1"},
+            "dias": [dia],
+        }
+        ambito = self.cuenta["ambito"]
+        publicar(self.almacen, ambito, "crm:campana", f"campana:{campana_id}", "CAMPANA", facts)
+        publicar(
+            self.almacen, ambito, "crm:evento", f"evento:{evento_id}", "EVENTO", evento,
+            respuesta="Taller de liderazgo",
+        )  # fmt: skip
+        if definicion is not None:
+            sembrar_version(self.almacen, ambito, campana_id, codigo, definicion, version)
+        self.campanas[codigo], self.eventos[codigo] = campana_id, evento_id
+        return campana_id
+
+    async def decir(self, texto="", *, boton=None, remitente="51999999001", completar=True):
+        from renaser_conversacion.dominio.modelos import Entrada, Propuesta, ahora
+
+        self.n += 1
+        contenido = (
+            {"interactive": {"type": "button_reply", "button_reply": {"id": boton, "title": "x"}}}
+            if boton
+            else {"text": {"body": texto}}
+        )
+        self.almacen.ingresar(
+            [
+                Entrada(
+                    cuenta_externa=self.cuenta["cuenta_externa"],
+                    provider_message_id=f"w{self.n}",
+                    remitente=remitente,
+                    tipo="interactive" if boton else "text",
+                    texto="" if boton else texto,
+                    timestamp=ahora().replace(microsecond=0),
+                    contenido=contenido,
+                )
+            ]
+        )
+        turno = self.cola.tomar()
+        assert turno is not None, "la conversación no estaba disponible para el bot"
+        propuesta = await self.motor.atender(turno)
+        if completar:
+            self.cola.completar(
+                turno, propuesta or Propuesta(respuesta="Respuesta de la cadena general"), self.motor.MODELO
+            )
+        self.turno = turno
+        return propuesta
+
+    def recorridos(self):
+        with self.almacen.conexion() as conn:
+            return conn.execute("SELECT * FROM recorrido ORDER BY created_at, id").fetchall()
+
+    def devolver(self):
+        """Quita la derivación a una persona para que el bot siga atendiendo."""
+        with self.almacen.conexion() as conn:
+            conn.execute("UPDATE conversacion SET atencion='AUTOMATICA',revision=revision+1")
+
+
+def botones(propuesta) -> list[tuple[str, str]]:
+    """(id, título) de los botones o filas de una propuesta interactiva."""
+    contenido = getattr(propuesta, "contenido", None)
+    if contenido is None:
+        return []
+    return [(o.id, o.title) for o in (contenido.buttons or contenido.rows or [])]
