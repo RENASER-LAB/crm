@@ -17,6 +17,7 @@ modelo y lo que se le dice a la persona sale siempre igual.
 import re
 
 from renaser_conversacion.agentes.validadores import PATRONES, REFERENTE_AMBIGUO
+from renaser_conversacion.dominio import grupos
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 
 MODELO = "captacion-redes-v1"
@@ -183,8 +184,25 @@ def _nombre_captado(turno: dict) -> str:
     return ""
 
 
-def _cierre(nombre: str, datos: list[DatoCaptado], enlace_grupo: str) -> Propuesta:
+def _selector(enlace_grupo):
+    """El que elige el grupo: el de grupos por zona (spec 013) o, si solo llega un enlace, ese único
+    enlace."""
+    return grupos.SelectorFijo(enlace_grupo) if isinstance(enlace_grupo, str) else enlace_grupo
+
+
+def _enlace_actual(selector):
+    """El grupo de la ciudad que la persona ya dio, si hay enlace; None si no (sin preguntar de nuevo)."""
+    eleccion = selector.elegir(sin_conflicto=True)
+    return eleccion if eleccion.tipo == "ENLACE" else None
+
+
+def _cierre(nombre: str, datos: list[DatoCaptado], selector, ciudad: str | None = None) -> Propuesta:
+    """Cierra la captación con el grupo de la ciudad que acaba de dar (spec 013): el de su ciudad, el
+    de fuera del
+    Perú, el de la campaña o el general. Sin ningún enlace no se inventa uno."""
     nombre = f", {nombre}" if nombre else ""
+    eleccion = selector.elegir(ciudad, sin_conflicto=True)
+    enlace_grupo = eleccion.enlace if eleccion.tipo == "ENLACE" else ""
     if not enlace_grupo:
         # Sin enlace configurado no se inventa uno: el equipo lo manda a mano. La conversación sigue
         # con el bot (no pasa a una persona): si la persona escribe algo más, se le responde.
@@ -197,6 +215,7 @@ def _cierre(nombre: str, datos: list[DatoCaptado], enlace_grupo: str) -> Propues
         respuesta=GRUPO.format(nombre=nombre, enlace=enlace_grupo),
         datos=datos,
         motivo="captacion_envia_grupo",
+        efecto_grupo=eleccion.efecto(),
     )
 
 
@@ -216,7 +235,9 @@ def dato_acreditable(campo: str, valor: str, texto: str) -> bool:
     return False
 
 
-def atender(turno: dict, enlace_grupo: str) -> Propuesta | None:
+def atender(turno: dict, enlace_grupo) -> Propuesta | None:
+    """`enlace_grupo`: el enlace general (texto) o el selector de grupos del turno (`dominio/grupos.py`)."""
+    selector = _selector(enlace_grupo)
     textos = _textos(turno)
     if not textos:
         return None
@@ -235,13 +256,18 @@ def atender(turno: dict, enlace_grupo: str) -> Propuesta | None:
 
     if en_nombre:
         if juntos := _nombre_y_ciudad(textos):
-            return _cierre(_de_cortesia(juntos[0].valor), list(juntos), enlace_grupo)
+            return _cierre(_de_cortesia(juntos[0].valor), list(juntos), selector, juntos[1].valor)
         # A la segunda se acepta un solo nombre: mejor eso que preguntar en bucle.
         nombre = _nombre(texto, permitir_uno=anterior.endswith(PIDE_NOMBRE_OTRA_VEZ))
         if not nombre:
             if anterior.endswith(PIDE_NOMBRE_OTRA_VEZ):
                 return None
             return Propuesta(respuesta=PIDE_NOMBRE_OTRA_VEZ, motivo="captacion_repite_nombre")
+        if selector.ciudad_conocida:
+            # Spec 013: ya sabemos de dónde es (su ficha o una conversación anterior): no se le vuelve
+            # a preguntar.
+            dato = DatoCaptado(campo="nombre", valor=nombre, evidencia=entrada["texto"])
+            return _cierre(_de_cortesia(nombre), [dato], selector, None)
         return Propuesta(
             respuesta=f"¡Gracias, {_de_cortesia(nombre)}! {PIDE_CIUDAD}",
             datos=[DatoCaptado(campo="nombre", valor=nombre, evidencia=entrada["texto"])],
@@ -255,16 +281,19 @@ def atender(turno: dict, enlace_grupo: str) -> Propuesta | None:
                 return None
             return Propuesta(respuesta=PIDE_CIUDAD_OTRA_VEZ, motivo="captacion_repite_ciudad")
         datos = [DatoCaptado(campo="ciudad", valor=ciudad, evidencia=entrada["texto"])]
-        return _cierre(_nombre_captado(turno), datos, enlace_grupo)
+        return _cierre(_nombre_captado(turno), datos, selector, ciudad)
 
     terminado = any(
         m["direccion"] == "SALIENTE" and YA_REGISTRADO in (m["texto"] or "") for m in turno["historial"]
     )
-    if terminado and enlace_grupo and not _red(texto):
+    actual = _enlace_actual(selector) if terminado else None
+    if terminado and actual and not _red(texto):
         # Ya tiene el enlace: preguntas al grupo, un «gracias» se despide; lo demás, al equipo.
         if PREGUNTA.search(texto):
             return Propuesta(
-                respuesta=RESPUESTA_EN_GRUPO.format(enlace=enlace_grupo), motivo="captacion_pregunta"
+                respuesta=RESPUESTA_EN_GRUPO.format(enlace=actual.enlace),
+                motivo="captacion_pregunta",
+                efecto_grupo=actual.efecto(),
             )
         if CORTESIA.fullmatch(texto):
             return Propuesta(respuesta=DESPEDIDA, motivo="captacion_despedida")
@@ -276,10 +305,15 @@ def atender(turno: dict, enlace_grupo: str) -> Propuesta | None:
         return None
     if terminado:
         # Ya completó el recorrido: no se le vuelven a pedir los datos.
-        if not enlace_grupo:
+        if not actual:
             return None
+        if selector.ya_enviado(actual):
+            # Spec 013: el mismo enlace no se reenvía sin que lo pida.
+            return grupos.ya_lo_tiene(actual)
         return Propuesta(
-            respuesta=OTRA_VEZ_GRUPO.format(enlace=enlace_grupo), motivo="captacion_reenvia_grupo"
+            respuesta=OTRA_VEZ_GRUPO.format(enlace=actual.enlace),
+            motivo="captacion_reenvia_grupo",
+            efecto_grupo=actual.efecto(),
         )
     red = _red(con_red[-1]["texto"])
     return Propuesta(

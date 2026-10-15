@@ -52,6 +52,11 @@ class Propuesta(BaseModel):
     derivar: bool = False
     motivo: str = ""
     accion: Accion = "RESPONDER"
+    # Spec 013: el enlace de grupo que esta respuesta manda (y, si la persona eligió, para qué
+    # campaña). Se anota en la
+    # misma transacción que la respuesta (`Cola.completar`): un turno descartado no deja un envío que
+    # no salió.
+    efecto_grupo: dict | None = None
 
 
 class Entrada(BaseModel):

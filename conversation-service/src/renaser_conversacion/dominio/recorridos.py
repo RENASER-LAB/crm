@@ -36,7 +36,7 @@ from zoneinfo import ZoneInfo
 from psycopg.types.json import Jsonb
 
 from renaser_conversacion.agentes.coordinador import NINGUNA
-from renaser_conversacion.dominio import captacion, menu, operaciones
+from renaser_conversacion.dominio import captacion, grupos, menu, operaciones
 from renaser_conversacion.dominio.contratos import (
     ContenidoInteractivo,
     DefinicionRecorrido,
@@ -361,6 +361,14 @@ class Recorridos:
         self.eventos_del_crm = self._eventos_inscritos
 
     # ---- lectura ----
+    def _grupo_marcador(self, turno: dict, campana_id) -> str:
+        """El enlace que llena el marcador {{grupo}} de un texto aprobado (spec 013): sin preguntar ni
+        anotar nada."""
+        try:
+            return grupos.Grupos(self.almacen).selector(turno, campana_id).enlace_para_marcador()
+        except Exception:  # noqa: BLE001 - un marcador no vale tumbar el turno; sin dato, el paso se deriva como siempre
+            return self.almacen.settings.grupo_whatsapp_url or ""
+
     def _situacion(self, turno: dict) -> Situacion:
         publicaciones = turno["publicaciones"]
         with self.almacen.conexion() as conn:
@@ -610,7 +618,7 @@ class Recorridos:
         No mueve el recorrido. Sin el dato publicado, deriva como con cualquier dato faltante."""
         rec = s.abierto
         datos = datos_de_campana(
-            turno["publicaciones"], d.campana_id, self.almacen.settings.grupo_whatsapp_url or ""
+            turno["publicaciones"], d.campana_id, self._grupo_marcador(turno, d.campana_id)
         )
         if rec is None or datos is None:
             return None
@@ -688,7 +696,7 @@ class Recorridos:
     def _presentar(self, turno: dict, s: Situacion, d: Decision) -> Propuesta | None:
         """Abre el recorrido de la campaña (o lo retoma) y manda su paso actual."""
         datos = datos_de_campana(
-            turno["publicaciones"], d.campana_id, self.almacen.settings.grupo_whatsapp_url or ""
+            turno["publicaciones"], d.campana_id, self._grupo_marcador(turno, d.campana_id)
         )
         if datos is None:
             return None  # la campaña ya no está publicada: se atiende como hoy con una campaña vencida
@@ -798,7 +806,7 @@ class Recorridos:
     async def _opcion(self, turno: dict, s: Situacion, d: Decision) -> Propuesta | None:
         rec = s.recorridos.get(d.campana_id)
         datos = datos_de_campana(
-            turno["publicaciones"], d.campana_id, self.almacen.settings.grupo_whatsapp_url or ""
+            turno["publicaciones"], d.campana_id, self._grupo_marcador(turno, d.campana_id)
         )
         if rec is not None and rec["abierto"]:
             motivo = self._retirada(s, rec)
@@ -854,9 +862,17 @@ class Recorridos:
                 return derivar("recorrido_dato_faltante")
             propuesta = con_los_botones_del_paso(f"{ETIQUETAS[accion.campo]}: {datos[accion.campo]}")
         elif tipo == "UNIRSE_GRUPO":
-            if not datos.get("grupo"):
+            # Spec 013: el grupo de la ciudad de la persona (o, si no la sabemos, se le pregunta); el
+            # de la campaña
+            # y el general son el respaldo. Tocar el botón es pedirlo: se manda aunque ya se le haya mandado.
+            selector = await asyncio.to_thread(grupos.Grupos(self.almacen).selector, turno, rec["campana_id"])
+            eleccion = selector.elegir()
+            if eleccion.tipo in ("CIUDAD", "GRUPO"):
+                return grupos.propuesta_de(eleccion)
+            if eleccion.tipo == "NADA":
                 return derivar("recorrido_dato_faltante")
-            propuesta = con_los_botones_del_paso(GRUPO.format(enlace=datos["grupo"]))
+            propuesta = con_los_botones_del_paso(GRUPO.format(enlace=eleccion.enlace))
+            propuesta.efecto_grupo = eleccion.efecto()
         elif tipo == "ENLACE_PAGO":
             if not datos.get("enlace_pago"):
                 return derivar("recorrido_dato_faltante")

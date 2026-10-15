@@ -32,7 +32,7 @@ español llano; R13 de la spec 011; la IA nunca elige ni redacta el enlace.
   `contracts/openapi-chatbot-integration.yaml` · Verifica: `CST/contract/test_openapi.py`
 - [X] T003 [P] Migración CRM `src/main/resources/db/migration/V39__grupos_whatsapp.sql` · Verifica: MVN arranca
   sobre H2 y Postgres
-- [ ] T004 [P] Migración del bot `conversation-service/migrations/020_grupos_whatsapp.sql` · Verifica: PY migra
+- [X] T004 [P] Migración del bot `conversation-service/migrations/020_grupos_whatsapp.sql` · Verifica: PY migra
 
 ## Phase 2: CRM (US1, US2)
 
@@ -57,18 +57,18 @@ español llano; R13 de la spec 011; la IA nunca elige ni redacta el enlace.
 
 ## Phase 4: Bot (US3, US4)
 
-- [ ] T016 [US3] `CS/dominio/grupos.py`: normalizar, catálogo del feed, `elegir()` con las reglas, países,
+- [X] T016 [US3] `CS/dominio/grupos.py`: normalizar, catálogo del feed, `elegir()` con las reglas, países,
   mudanza, preguntas y textos fijos · Verifica: `CST/unit/test_grupos.py`
-- [ ] T017 [US3] Ciudad recordada (`turno["ciudad_conocida"]`) y efecto de grupo en `Cola.completar` (envío y
+- [X] T017 [US3] Ciudad recordada (`turno["ciudad_conocida"]`) y efecto de grupo en `Cola.completar` (envío y
   elección) · Verifica: `CST/integration/test_grupos_efectos.py`
-- [ ] T018 [US3] Captación usa el selector (ciudad → grupo) y no reenvía el mismo enlace · Verifica:
+- [X] T018 [US3] Captación usa el selector (ciudad → grupo) y no reenvía el mismo enlace · Verifica:
   `test_captacion*.py` actualizados
-- [ ] T019 [US3] `UNIRSE_GRUPO` de los recorridos usa el selector; pregunta la ciudad si falta · Verifica:
+- [X] T019 [US3] `UNIRSE_GRUPO` de los recorridos usa el selector; pregunta la ciudad si falta · Verifica:
   `test_recorridos_*` actualizados
-- [ ] T020 [US3] «Quiero unirme al grupo», «reenvíame el enlace», bienvenida de campaña con grupo y respuesta
+- [X] T020 [US3] «Quiero unirme al grupo», «reenvíame el enlace», bienvenida de campaña con grupo y respuesta
   a las preguntas (`grupos.responder_pregunta`, `grupos.atender`) en `CS/workers/turnos.py` · Verifica:
   `CST/integration/test_grupos_turnos.py`
-- [ ] T021 [US4] Mudanza y campaña de otra ciudad con elección por campaña · Verifica: `test_grupos_turnos.py`
+- [X] T021 [US4] Mudanza y campaña de otra ciudad con elección por campaña · Verifica: `test_grupos_turnos.py`
 
 ## Phase 5: Escenarios y pruebas de punta a punta
 

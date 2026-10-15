@@ -91,6 +91,37 @@ class Cola:
             ).fetchall()
         return len(filas)
 
+    @staticmethod
+    def _anotar_grupo(conn, turno: dict, efecto: dict) -> None:
+        """Spec 013: qué enlace de grupo se mandó a la persona (no se repite sin pedido) y, si eligió
+        cuál para una
+        campaña, esa elección (se respeta para esa campaña y no cambia su ciudad guardada)."""
+        envio = efecto.get("envio")
+        if envio:
+            conn.execute(
+                """INSERT INTO grupo_whatsapp_envio(id,ambito,interlocutor,conversacion_id,campana_id,
+                grupo_ref,enlace,motivo)
+                VALUES(%s,%s,%s,%s,%s::uuid,%s,%s,%s)""",
+                (
+                    nuevo_id(),
+                    turno["ambito"],
+                    turno["interlocutor"],
+                    turno["id"],
+                    envio.get("campana_id"),
+                    envio["grupo_ref"],
+                    envio["enlace"],
+                    envio["motivo"],
+                ),
+            )
+        eleccion = efecto.get("eleccion")
+        if eleccion:
+            conn.execute(
+                """INSERT INTO grupo_whatsapp_eleccion(ambito,interlocutor,campana_id,grupo_ref)
+                VALUES(%s,%s,%s::uuid,%s)
+                ON CONFLICT(ambito,interlocutor,campana_id) DO UPDATE SET grupo_ref=EXCLUDED.grupo_ref""",
+                (turno["ambito"], turno["interlocutor"], eleccion["campana_id"], eleccion["grupo_ref"]),
+            )
+
     def completar(
         self,
         turno: dict,
@@ -180,6 +211,9 @@ class Cola:
                         payload_hash=digest(payload),
                     )
                     ColaIntegracion(self.almacen).encolar(sobre, conn=conn)
+            efecto_grupo = getattr(propuesta, "efecto_grupo", None)
+            if efecto_grupo:
+                self._anotar_grupo(conn, turno, efecto_grupo)
             mid, eid = nuevo_id(), nuevo_id()
             secuencia = actual["secuencia"] + 1
             revision = actual["revision"] + 1
