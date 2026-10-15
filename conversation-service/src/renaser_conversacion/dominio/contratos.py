@@ -519,6 +519,13 @@ class RegistroCRM(Contrato):
     dias: list[UUID]
     business_version: Revision
     as_of: FechaUTC
+    # Spec 012, opcional: true solo si el registro viene de una compra de Hotmart APROBADA; false si
+    # fue ANULADA; ausente en eventos gratuitos. Es el único hecho que fija «pago confirmado».
+    pago_confirmado: bool | None = Field(
+        default=None,
+        description="Opcional (spec 012). true solo si el registro proviene de una compra de Hotmart "
+        "APROBADA; false si fue ANULADA; ausente en eventos gratuitos.",
+    )
 
 
 class AsistenciaCRM(Contrato):
@@ -766,8 +773,11 @@ class HechosRecorrido(Contrato):
         return self
 
 
-class RecorridoCambioCRM(Contrato):
-    """Payload del sobre `recorrido.cambio`: un cambio del recorrido de una persona, para la ficha.
+class RecorridoCRM(Contrato):
+    """Cambio de paso o estado de la conversación de una persona en una campaña (recorrido.cambio).
+    Proyección sin autoridad; el estado duro lo fijan los hechos del CRM.
+
+    Payload del sobre `recorrido.cambio`: un cambio del recorrido de una persona, para la ficha.
 
     `subject_ref` acredita el último mensaje de la persona (el CRM exige un sujeto acreditado); el
     sobre viaja con `entity_id = recorrido_id` y `entity_version` creciente por recorrido, y su

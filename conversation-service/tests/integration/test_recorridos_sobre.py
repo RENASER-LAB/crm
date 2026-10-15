@@ -6,7 +6,7 @@ import httpx
 from pydantic import SecretStr
 from recorridos_util import CODIGO_A, Mundo, gratuita
 
-from renaser_conversacion.dominio.contratos import RecorridoCambioCRM
+from renaser_conversacion.dominio.contratos import RecorridoCRM
 from renaser_conversacion.infraestructura.crm import ClienteCRM
 from renaser_conversacion.workers.atribuciones import RecorridosCambio
 from renaser_conversacion.workers.cola import ColaIntegracion
@@ -81,7 +81,7 @@ async def test_cada_fila_de_evento_se_entrega_al_crm_en_orden(almacen, cuenta):
     crm = CRMFalso()
     assert await entregar_todo(RecorridosCambio(almacen, cliente(cuenta, crm))) == 3
     assert [t["estado"] for t in trabajos(almacen)] == ["APLICADO"] * 3
-    cuerpos = [RecorridoCambioCRM.model_validate(p["payload"]) for p in crm.posts]
+    cuerpos = [RecorridoCRM.model_validate(p["payload"]) for p in crm.posts]
     assert [p["entity_version"] for p in crm.posts] == [1, 2, 3]
     assert [c.paso for c in cuerpos] == ["bienvenida", "detalles", "bienvenida"]
     assert all(c.campana_id == campana and c.version == 1 and c.abierto for c in cuerpos)
@@ -117,7 +117,7 @@ async def test_el_cierre_viaja_con_su_motivo(almacen, cuenta):
     await mundo.decir(boton=f"paso:{campana}:1:gracias:o1")
     crm = CRMFalso()
     await entregar_todo(RecorridosCambio(almacen, cliente(cuenta, crm)))
-    ultimo = RecorridoCambioCRM.model_validate(crm.posts[-1]["payload"])
+    ultimo = RecorridoCRM.model_validate(crm.posts[-1]["payload"])
     assert (ultimo.abierto, ultimo.motivo_cierre) == (False, "TERMINADO")
 
 

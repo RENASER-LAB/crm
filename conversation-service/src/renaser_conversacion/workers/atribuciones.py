@@ -15,7 +15,7 @@ from renaser_conversacion.dominio import campanas, flujos, recorridos
 from renaser_conversacion.dominio.contratos import (
     AtribucionCRM,
     FlujoCRM,
-    RecorridoCambioCRM,
+    RecorridoCRM,
     ResultadoAplicacion,
     SobreIntegracion,
 )
@@ -158,7 +158,7 @@ class Flujos(EntregaCRM):
 # idempotente, reconciliar): `recorrido.cambio` va a `/recorridos` (spec 012).
 ClienteCRM.EVENTOS[recorridos.TIPO_SOBRE] = (
     recorridos.ENTIDAD_SOBRE,
-    RecorridoCambioCRM,
+    RecorridoCRM,
     "recorrido_id",
     "/recorridos",
 )
@@ -169,7 +169,7 @@ class RecorridosCambio(EntregaCRM):
     para la ficha y el conteo por estado. El CRM solo lo proyecta: la autoridad del recorrido es el bot."""
 
     TIPO, ENTIDAD, CAMPO, TABLA = recorridos.TIPO_SOBRE, recorridos.ENTIDAD_SOBRE, "recorrido_id", "recorrido"
-    MODELO = RecorridoCambioCRM
+    MODELO = RecorridoCRM
 
     def _acreditar(self, trabajo):
         # La evidencia no es un mensaje que dé origen a la fila (el cambio puede venir de un hecho del
@@ -189,7 +189,7 @@ class RecorridosCambio(EntregaCRM):
                 payload=trabajo["payload"],
                 payload_hash=trabajo["payload_hash"],
             )
-            payload = RecorridoCambioCRM.model_validate(sobre.payload)
+            payload = RecorridoCRM.model_validate(sobre.payload)
         except ValidationError:
             raise ErrorDominio("evento_invalido", "Evento fuera de contrato", 422) from None
         if (

@@ -36,7 +36,7 @@ from renaser_conversacion.dominio.contratos import (
     ContenidoInteractivo,
     DefinicionRecorrido,
     PasoRecorrido,
-    RecorridoCambioCRM,
+    RecorridoCRM,
     ResolverIdentidad,
     SobreIntegracion,
     SujetoCanal,
@@ -882,7 +882,7 @@ class Recorridos:
         if evidencia is None:
             return
         en = ahora()
-        payload = RecorridoCambioCRM(
+        payload = RecorridoCRM(
             subject_ref=SujetoCanal(
                 account_id=rec["cuenta_id"],
                 conversation_id=rec["conversacion_id"],
