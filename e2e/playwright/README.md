@@ -40,3 +40,20 @@ la última prueba deja esperando a una persona (`PENDIENTE_HUMANO`), que sí apa
 
 El informe JUnit queda en `.harness/reports/e2e-junit.xml`, fuera de `test-results/` (Playwright lo
 vacía al arrancar). Una sola ejecución por clon (`workers: 1`).
+
+## Grupos de WhatsApp por zona (spec 013)
+
+`tests/grupos.spec.ts` recorre de punta a punta, **sin gastar nada** (motor y canal falsos): el equipo crea los
+grupos en Ajustes (Arequipa, Cusco, Fuera del Perú y, después, Tacna), cada campaña elige el suyo, y la persona escribe
+por el webhook firmado de Meta y recibe el enlace de **su ciudad** (ciudad conocida sin preguntar, campaña de otra
+ciudad con dos botones, mudanza, Tacna sin grupo, Chile). No usa las variables de arriba: levanta su propia pila
+(CRM en perfil `dev` contra 15435, bot contra 15434 en un esquema efímero y `ng serve`, en puertos libres) con
+`pila-grupos.py` y la apaga al terminar.
+
+```bash
+flock <candado-de-bases-y-puertos> env E2E_NAVEGADOR=chromium e2e/playwright/correr-grupos.sh <carpeta-de-salida>
+```
+
+Necesita el JAR (`./mvnw -DskipTests package`), `.keys/dev-ed25519.json`, `npm ci` en `crm-ui` y aquí, y las bases de
+ensayo encendidas. Las capturas quedan en `<carpeta-de-salida>/capturas`. Tarda unos 5 minutos: el bot lee el feed del
+CRM cada 60 s y la prueba espera dos veces.

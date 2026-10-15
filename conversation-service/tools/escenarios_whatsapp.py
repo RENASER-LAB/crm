@@ -133,7 +133,7 @@ def correr(store, escenario: dict, numero: int, claves: dict[str, str] | None = 
         botones = [
             b.get("title")
             for n in nuevos
-            for b in ((n["contenido"] or {}).get("buttons") or []) + ((n["contenido"] or {}).get("rows") or [])
+            for b in (n["contenido"] or {}).get("buttons", []) + (n["contenido"] or {}).get("rows", [])
         ]
         respuesta = "\n".join(textos)
         if paso.get("sin_respuesta"):
@@ -218,7 +218,10 @@ def publicar_campana(store, cid: str, codigo: str, camp: dict, definicion: dict 
         "como_llegar": "Frente al parque, segundo piso.", "quien_dirige": "Ana Torres", "dias": [dia_id],
     }  # fmt: skip
     if camp.get("grupo"):  # el grupo efectivo que el CRM le pone a la campaña (spec 013)
-        campana |= {"grupo_whatsapp_id": _IDS_GRUPO[camp["grupo"]], "grupo_origen": camp.get("grupo_origen", "CAMPANA")}
+        campana |= {
+            "grupo_whatsapp_id": _IDS_GRUPO[camp["grupo"]],
+            "grupo_origen": camp.get("grupo_origen", "CAMPANA"),
+        }
     if pago:
         campana |= {
             "precio": camp.get("precio", 150),
@@ -263,7 +266,8 @@ _REVISION_CATALOGO = [int(time.time())]
 
 def publicar_catalogo(store, claves_grupo: list[str] | None) -> dict[str, str]:
     """Lo que el feed del CRM entrega de los grupos: el catálogo de este escenario, o su retirada si no trae
-    (así un escenario no hereda los grupos del anterior). Devuelve {g.CLAVE: id del grupo} para los botones."""
+    (así un escenario no hereda los grupos del anterior). Devuelve {g.CLAVE: id del grupo} para los
+    botones."""
     from renaser_conversacion.dominio.modelos import nuevo_id
 
     _REVISION_CATALOGO[0] += 1
@@ -277,7 +281,8 @@ def publicar_catalogo(store, claves_grupo: list[str] | None) -> dict[str, str]:
     with store.conexion() as conn:
         conn.execute(
             """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,published_at,
-            retirada,approved_by) VALUES (%s,'renaser','crm','grupos:catalogo',%s,%s::jsonb,now(),%s,'escenarios')""",
+            retirada,approved_by)
+            VALUES (%s,'renaser','crm','grupos:catalogo',%s,%s::jsonb,now(),%s,'escenarios')""",
             (nuevo_id(), _REVISION_CATALOGO[0], json.dumps(contenido), not grupos),
         )
     return {f"g.{k}": _IDS_GRUPO[k] for k in GRUPOS}

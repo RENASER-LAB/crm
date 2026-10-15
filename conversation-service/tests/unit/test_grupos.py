@@ -155,3 +155,37 @@ def test_las_preguntas_caben_en_whatsapp():
     grande = grupos.pregunta_ciudad(grupos.Eleccion("CIUDAD", opciones=zonas))
     assert len(grande.contenido.rows) == 10  # 8 zonas + «Otra ciudad» + «Fuera del Perú»
     assert grande.contenido.rows[-1].title == "Fuera del Perú"
+
+
+def test_el_catalogo_de_grupos_que_publica_el_crm_es_una_publicacion_valida_sin_caducidad():
+    """Lo encontró la prueba e2e: el catálogo no caduca solo, como las preguntas frecuentes."""
+    from renaser_conversacion.dominio.contratos import Publicacion
+
+    publicacion = Publicacion.model_validate(
+        {
+            "source": "crm",
+            "external_entity": "grupos:catalogo",
+            "revision": 1,
+            "published_at": "2026-10-15T12:00:00Z",
+            "valid_until": None,
+            "retired": False,
+            "content": {
+                "type": "GRUPOS",
+                "palabras": [],
+                "respuesta": "Grupos de WhatsApp (3).",
+                "facts": catalogo(),
+            },
+            "approved_by": "crm:grupos",
+        }
+    )
+    assert publicacion.valid_until is None
+    # Una campaña sí sigue exigiendo caducidad.
+    import pytest
+
+    with pytest.raises(ValueError):
+        Publicacion.model_validate(
+            {
+                **publicacion.model_dump(mode="json"),
+                "content": {"type": "CAMPANA", "palabras": [], "respuesta": "x"},
+            }
+        )
