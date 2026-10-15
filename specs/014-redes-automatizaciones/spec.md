@@ -421,14 +421,15 @@ respuesta pública, no el DM.
 3. Un solo **teléfono de WhatsApp** de negocio (el actual) es el destino del puente; no se crean números nuevos.
 4. **Sin proactividad**: el dueño tiene miedo a baneo (memoria del 23/09). Todo envío es respuesta a una acción de
    la persona dentro de ventana; nada de difusión por redes; los topes por defecto son conservadores (≤ 80 % de lo
-   documentado) y arrancan con **una cuenta** y reglas en **modo prueba** (solo responden a cuentas del equipo)
-   hasta que el dueño las abra.
+   documentado). Sin piloto: se entrega el producto completo. La seguridad operativa es el **interruptor por
+   cuenta** (pausar una cuenta o una regla al instante desde la consola) y que cada cuenta nueva **arranque
+   usando el 80 % del tope de Meta** (`PORTERO_CUPO_INICIAL_PCT`); subirlo es decisión de quien opera.
 5. **TikTok**: ver research R9. Sin acceso aprobado → solo puente por enlace/QR y lectura (ya existe). Con
    acceso → DM entrante con respuesta en 48 h (estudio de mercado del coordinador); nada más hasta que TikTok lo confirme.
 11. **Orden de trabajo (decisión del dueño)**: fase 0 bases (`t3.medium`, CI despliega bot + portero + Caddy,
-   alertas, respaldos a S3) → fase 1 Instagram en 1–2 cuentas **propias** (Standard Access, sin App Review) → fase 2
-   medir 4 semanas con criterio de parada (< 2 000 contactos/mes o sin inscripciones) → fase 3 escalar (más cuentas,
-   Messenger, panel de salud, embudo) → fase 4 TikTok.
+   alertas, respaldos a S3) → producto completo ahora (decisión del dueño, 15/10/2026: sin piloto ni «medir 4 semanas»):
+   Instagram con todas las cuentas del equipo (Standard Access, sin App Review), Facebook/Messenger, salud por
+   cuenta y embudo por publicación → TikTok según lo que la API permita.
 6. **DeepSeek**: se usa solo donde ya se usa (DMs libres dentro de flujos, modo cerrado de la 012). Ninguna
    decisión de enviar o publicar depende de la IA. Las pruebas usan el motor falso; DeepSeek real solo en una
    corrida final de ≤ 10 escenarios con aprobación del dueño.
