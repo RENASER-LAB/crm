@@ -1,10 +1,39 @@
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { Api } from '../api/api';
+import { apiAdminRedesAutomatizacionesCuentasGet } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-get';
+import { apiAdminRedesAutomatizacionesCuentasIdDesconectarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-desconectar-post';
+import { apiAdminRedesAutomatizacionesCuentasIdPausarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-pausar-post';
+import { apiAdminRedesAutomatizacionesCuentasIdReanudarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-reanudar-post';
+import { apiAdminRedesAutomatizacionesCuentasIdSaludGet } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-salud-get';
+import { apiAdminRedesAutomatizacionesCuentasPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-post';
+import { apiAdminRedesAutomatizacionesCuentasRedOauthInicioPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-red-oauth-inicio-post';
+import { apiAdminRedesAutomatizacionesEmbudoGet } from '../api/fn/operations/api-admin-redes-automatizaciones-embudo-get';
+import { apiAdminRedesAutomatizacionesInteraccionesGet } from '../api/fn/operations/api-admin-redes-automatizaciones-interacciones-get';
+import { apiAdminRedesAutomatizacionesPublicacionesGet } from '../api/fn/operations/api-admin-redes-automatizaciones-publicaciones-get';
+import { apiAdminRedesAutomatizacionesPuenteGet } from '../api/fn/operations/api-admin-redes-automatizaciones-puente-get';
+import { apiAdminRedesAutomatizacionesReglasGet } from '../api/fn/operations/api-admin-redes-automatizaciones-reglas-get';
+import { apiAdminRedesAutomatizacionesReglasIdActivarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-reglas-id-activar-post';
+import { apiAdminRedesAutomatizacionesReglasIdDelete } from '../api/fn/operations/api-admin-redes-automatizaciones-reglas-id-delete';
+import { apiAdminRedesAutomatizacionesReglasIdDesactivarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-reglas-id-desactivar-post';
+import { apiAdminRedesAutomatizacionesReglasIdPut } from '../api/fn/operations/api-admin-redes-automatizaciones-reglas-id-put';
+import { apiAdminRedesAutomatizacionesReglasPost } from '../api/fn/operations/api-admin-redes-automatizaciones-reglas-post';
+import { apiAdminRedesAutomatizacionesReglasSimularPost } from '../api/fn/operations/api-admin-redes-automatizaciones-reglas-simular-post';
+import type { RedCuenta } from '../api/models/red-cuenta';
+import type { RedCuentaNueva } from '../api/models/red-cuenta-nueva';
+import type { RedCuentaSalud } from '../api/models/red-cuenta-salud';
+import type { RedEmbudo } from '../api/models/red-embudo';
+import type { RedInteraccion } from '../api/models/red-interaccion';
+import type { RedLimites } from '../api/models/red-limites';
+import type { RedRegla } from '../api/models/red-regla';
+import type { RedReglaEntrada } from '../api/models/red-regla-entrada';
+import { nuevoId } from '../../shared/id';
 import {
   CuentaAuto,
+  Cupo,
   Decision,
   Embudo,
+  EstadoToken,
   FiltroInteracciones,
   Interaccion,
   Publicacion,
@@ -17,8 +46,6 @@ import {
 } from './tipos';
 
 export * from './tipos';
-
-const BASE = '/api/admin/redes/automatizaciones';
 
 /** Un fallo ya en palabras de la consola. Nunca se enseña el `message` del servidor: puede traer detalles internos. */
 export class FalloRedesAuto extends Error {
@@ -64,13 +91,145 @@ export function falloDe(error: unknown): FalloRedesAuto {
   return new FalloRedesAuto(error.status, codigo, mensajeDeFallo(error.status, codigo));
 }
 
+// ------------------------------------------------------------------ del contrato generado a lo que pinta la consola
+
+const minusculas = <T extends string>(s: T): RedAuto => s.toLowerCase() as RedAuto;
+const mayusculas = (r: RedAuto) => r.toUpperCase() as 'INSTAGRAM' | 'FACEBOOK' | 'TIKTOK';
+const DIAS_AVISO_TOKEN = 10;
+
+export function cuentaDe(c: RedCuenta): CuentaAuto {
+  return {
+    id: c.id,
+    red: minusculas(c.red),
+    usuario: c.usuario,
+    estado: c.estado,
+    vence_en: c.venceEn ?? null,
+    limites: c.limites,
+    motivo: c.motivoEstado ?? null,
+  };
+}
+
+function cupoDe(tope: number | undefined, usados: number | undefined): Cupo | undefined {
+  return tope == null ? undefined : { usados: usados ?? 0, tope };
+}
+
+function estadoDeTokenApi(s: RedCuentaSalud, ahora: number): EstadoToken | undefined {
+  if (s.tokenValido === false) return 'INVALIDO';
+  if (s.tokenVenceEn) {
+    const faltan = Date.parse(s.tokenVenceEn) - ahora;
+    if (faltan <= 0) return 'VENCIDO';
+    if (faltan < DIAS_AVISO_TOKEN * 86_400_000) return 'POR_VENCER';
+  }
+  return s.tokenValido === true ? 'OK' : undefined;
+}
+
+export function saludDe(s: RedCuentaSalud, ahora = Date.now()): SaludCuenta {
+  const cupo: RedLimites = s.cupo ?? {};
+  const usado: RedLimites = s.cupoUsado ?? {};
+  return {
+    cuenta_id: s.cuentaId,
+    token: { estado: estadoDeTokenApi(s, ahora) as EstadoToken, vence_en: s.tokenVenceEn ?? null },
+    webhook: s.webhookSuscrito == null ? undefined : { suscrito: s.webhookSuscrito, ultimo_evento_en: s.ultimoEventoEn ?? null },
+    cola: s.cola == null ? undefined : { pendientes: s.cola },
+    cupo: {
+      privada: cupoDe(cupo.privada_h, usado.privada_h),
+      dm: cupoDe(cupo.dm_h, usado.dm_h),
+      publica: cupoDe(cupo.publica_h, usado.publica_h),
+    },
+    ultimo_error: s.ultimoError ? { texto: s.ultimoError, en: s.ultimoErrorEn ?? null } : null,
+    latido_en: s.latidoPorteroEn ?? null,
+    desactualizada: s.fuente === 'CRM',
+  };
+}
+
+/** La regla del contrato (acciones sueltas, palabras al nivel de arriba) → la que edita el formulario. */
+export function reglaDe(r: RedRegla): Regla {
+  const dm = r.acciones.find((a) => a.tipo === 'ENVIAR_DM');
+  const boton = r.acciones.find((a) => a.tipo === 'PASAR_A_WHATSAPP');
+  const acciones: Regla['acciones'] = [];
+  for (const a of r.acciones) {
+    if (a.tipo === 'RESPONDER_PUBLICO') acciones.push({ tipo: 'RESPONDER_PUBLICO' });
+    else if (a.tipo === 'ENVIAR_DM') acciones.push({ tipo: 'ENVIAR_DM', texto: dm?.texto ?? '', boton: boton ? { titulo: boton.texto ?? '', destino: 'WHATSAPP' } : null });
+    else if (a.tipo === 'ETIQUETAR') acciones.push({ tipo: 'ETIQUETAR' });
+  }
+  return {
+    id: r.id,
+    cuenta_id: r.cuentaId ?? null,
+    alcance: r.alcance,
+    publicacion_externa: r.publicacionExterna ?? null,
+    publicacion_titulo: r.publicacionTitulo ?? null,
+    disparador: r.disparador,
+    parametros: { palabras: r.palabras ?? [], modo: r.modo ?? 'PALABRA_EXACTA', excluir: r.excluir ?? [] },
+    acciones,
+    prioridad: r.prioridad ?? 100,
+    campana_id: r.campanaId ?? null,
+    etiqueta: r.etiqueta ?? null,
+    variaciones: r.variaciones ?? [],
+    activa: r.activa,
+  };
+}
+
+/** Lo que edita el formulario → el cuerpo del contrato. El botón «Ir a WhatsApp» es la acción `PASAR_A_WHATSAPP`. */
+export function entradaDe(r: ReglaNueva): RedReglaEntrada {
+  const acciones: RedReglaEntrada['acciones'] = [];
+  for (const a of r.acciones) {
+    if (a.tipo === 'RESPONDER_PUBLICO') acciones.push({ tipo: 'RESPONDER_PUBLICO' });
+    else if (a.tipo === 'ENVIAR_DM') {
+      acciones.push({ tipo: 'ENVIAR_DM', texto: a.texto });
+      if (a.boton?.titulo) acciones.push({ tipo: 'PASAR_A_WHATSAPP', texto: a.boton.titulo });
+    } else if (a.tipo === 'ETIQUETAR') acciones.push({ tipo: 'ETIQUETAR', etiqueta: r.etiqueta ?? null });
+  }
+  return {
+    acciones,
+    alcance: r.alcance,
+    campanaId: r.campana_id ?? null,
+    cuentaId: r.cuenta_id ?? null,
+    disparador: r.disparador,
+    etiqueta: r.etiqueta ?? null,
+    excluir: r.parametros.excluir,
+    modo: r.parametros.modo,
+    palabras: r.parametros.palabras,
+    prioridad: r.prioridad,
+    publicacionExterna: r.publicacion_externa ?? null,
+    publicacionTitulo: r.publicacion_titulo ?? null,
+    variaciones: r.variaciones,
+  };
+}
+
+export function interaccionDe(i: RedInteraccion): Interaccion {
+  return {
+    id: i.id,
+    ocurrio_en: i.ocurrioEn,
+    cuenta_id: i.cuentaId,
+    tipo: i.tipo,
+    texto: i.texto ?? null,
+    publicacion_externa: i.publicacionExterna ?? null,
+    regla_id: i.reglaId ?? null,
+    resultado: i.resultado,
+    motivo: i.motivo ?? null,
+  };
+}
+
+export function embudoDe(e: RedEmbudo): Embudo {
+  const publicaciones = (e.publicaciones ?? []).map((p) => ({
+    id: p.publicacionExterna,
+    titulo: p.titulo ?? null,
+    etapas: p.etapas.map((x) => ({ etapa: x.etapa, personas: x.personas })),
+  }));
+  const suma = new Map<string, number>();
+  for (const p of publicaciones) for (const x of p.etapas) suma.set(x.etapa, (suma.get(x.etapa) ?? 0) + (x.personas ?? 0));
+  const etapas = publicaciones.length ? [...suma].map(([etapa, personas]) => ({ etapa, personas })) : [];
+  return { etapas, publicaciones };
+}
+
 /**
  * Cliente de la consola para las automatizaciones de redes: `/api/admin/redes/automatizaciones`
- * (spec 014, contracts/redes-feed-y-crm.md). La consola habla con el CRM, nunca con el portero.
+ * (spec 014, contracts/redes-feed-y-crm.md). La consola habla con el CRM, nunca con el portero. Usa el cliente
+ * generado de `core/api` y lo traduce a los tipos de `tipos.ts`, que son los que piensa la pantalla.
  */
 @Injectable({ providedIn: 'root' })
 export class RedesAutoApi {
-  private readonly http = inject(HttpClient);
+  private readonly api = inject(Api);
 
   private pedir<T>(promesa: Promise<T>): Promise<T> {
     return promesa.catch((e) => {
@@ -80,85 +239,91 @@ export class RedesAutoApi {
 
   // ---------------------------------------------------------------- cuentas
   cuentas(): Promise<CuentaAuto[]> {
-    return this.pedir(firstValueFrom(this.http.get<CuentaAuto[]>(`${BASE}/cuentas`))).then((r) => r ?? []);
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasGet, {})).then((r) => (r ?? []).map(cuentaDe));
   }
 
   /** Empieza la conexión: el CRM da la dirección de la red a la que hay que ir a dar permiso. */
   iniciarConexion(red: RedAuto): Promise<{ url: string }> {
-    return this.pedir(firstValueFrom(this.http.post<{ url: string }>(`${BASE}/cuentas/${red}/oauth/inicio`, {})));
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasRedOauthInicioPost, { red: mayusculas(red) }));
+  }
+
+  /** Conectar con una clave de larga duración que ya se tiene. La clave se cifra en el CRM y no vuelve a salir. */
+  conectarConClave(cuerpo: RedCuentaNueva, clave = nuevoId()): Promise<CuentaAuto> {
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasPost, { 'Idempotency-Key': clave, body: cuerpo })).then(cuentaDe);
   }
 
   pausar(id: string): Promise<CuentaAuto> {
-    return this.pedir(firstValueFrom(this.http.post<CuentaAuto>(`${BASE}/cuentas/${enc(id)}/pausar`, {})));
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasIdPausarPost, { id })).then(cuentaDe);
   }
 
   reanudar(id: string): Promise<CuentaAuto> {
-    return this.pedir(firstValueFrom(this.http.post<CuentaAuto>(`${BASE}/cuentas/${enc(id)}/reanudar`, {})));
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasIdReanudarPost, { id })).then(cuentaDe);
   }
 
   desconectar(id: string): Promise<void> {
-    return this.pedir(firstValueFrom(this.http.post<void>(`${BASE}/cuentas/${enc(id)}/desconectar`, {})));
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasIdDesconectarPost, { id }));
   }
 
   salud(id: string): Promise<SaludCuenta> {
-    return this.pedir(firstValueFrom(this.http.get<SaludCuenta>(`${BASE}/cuentas/${enc(id)}/salud`)));
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasIdSaludGet, { id })).then((s) => saludDe(s));
   }
 
   // ---------------------------------------------------------------- reglas
   reglas(): Promise<Regla[]> {
-    return this.pedir(firstValueFrom(this.http.get<Regla[]>(`${BASE}/reglas`))).then((r) => r ?? []);
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesReglasGet, {})).then((r) => (r ?? []).map(reglaDe));
   }
 
-  crearRegla(cuerpo: ReglaNueva): Promise<Regla> {
-    return this.pedir(firstValueFrom(this.http.post<Regla>(`${BASE}/reglas`, cuerpo)));
+  crearRegla(cuerpo: ReglaNueva, clave = nuevoId()): Promise<Regla> {
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesReglasPost, { 'Idempotency-Key': clave, body: entradaDe(cuerpo) })).then(reglaDe);
   }
 
   cambiarRegla(id: string, cuerpo: ReglaNueva): Promise<Regla> {
-    return this.pedir(firstValueFrom(this.http.put<Regla>(`${BASE}/reglas/${enc(id)}`, cuerpo)));
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesReglasIdPut, { id, body: entradaDe(cuerpo) })).then(reglaDe);
   }
 
   borrarRegla(id: string): Promise<void> {
-    return this.pedir(firstValueFrom(this.http.delete<void>(`${BASE}/reglas/${enc(id)}`)));
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesReglasIdDelete, { id }));
   }
 
   activarRegla(id: string, activa: boolean): Promise<Regla> {
-    const accion = activa ? 'activar' : 'desactivar';
-    return this.pedir(firstValueFrom(this.http.post<Regla>(`${BASE}/reglas/${enc(id)}/${accion}`, {})));
+    const fn = activa ? apiAdminRedesAutomatizacionesReglasIdActivarPost : apiAdminRedesAutomatizacionesReglasIdDesactivarPost;
+    return this.pedir(this.api.invoke(fn, { id })).then(reglaDe);
   }
 
   /** Prueba sin enviar nada: la regla (guardada o borrador) contra un comentario o mensaje de ejemplo. */
-  simular(regla: ReglaNueva | { id: string }, evento: { tipo: TipoEvento; texto: string; usuario?: string }): Promise<Decision[]> {
-    const cuerpo = 'id' in regla ? { id: regla.id, evento } : { regla, evento };
-    return this.pedir(
-      firstValueFrom(this.http.post<{ decisiones: Decision[] }>(`${BASE}/reglas/simular`, cuerpo)),
-    ).then((r) => r?.decisiones ?? []);
+  simular(regla: ReglaNueva | { id: string }, evento: { tipo: TipoEvento; texto: string; publicacion?: string }): Promise<Decision[]> {
+    const e = { tipo: evento.tipo === 'comentario' ? ('COMENTARIO' as const) : ('DM' as const), texto: evento.texto, publicacionExterna: evento.publicacion ?? null };
+    const body = 'id' in regla ? { evento: e, reglaId: regla.id } : { evento: e, regla: entradaDe(regla) };
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesReglasSimularPost, { body })).then((r) => r?.decisiones ?? []);
   }
 
   publicaciones(cuenta: string): Promise<Publicacion[]> {
-    const params = new HttpParams().set('cuenta', cuenta);
-    return this.pedir(firstValueFrom(this.http.get<Publicacion[]>(`${BASE}/publicaciones`, { params }))).then((r) => r ?? []);
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesPublicacionesGet, { cuenta })).then((r) =>
+      (r ?? []).map((p) => ({ id: p.id, titulo: p.titulo?.trim() || 'Publicación sin título', publicada_en: p.publicadoEn ?? null })),
+    );
   }
 
   // ---------------------------------------------------------------- registro, embudo y puente
   interacciones(f: FiltroInteracciones): Promise<Interaccion[]> {
-    let params = new HttpParams();
-    if (f.cuenta) params = params.set('cuenta', f.cuenta);
-    if (f.publicacion) params = params.set('publicacion', f.publicacion);
-    if (f.q?.trim()) params = params.set('q', f.q.trim());
-    if (f.resultado) params = params.set('resultado', f.resultado);
-    return this.pedir(firstValueFrom(this.http.get<Interaccion[]>(`${BASE}/interacciones`, { params }))).then((r) => r ?? []);
+    const params: Record<string, unknown> = {};
+    if (f.cuenta) params['cuenta'] = f.cuenta;
+    if (f.publicacion) params['publicacion'] = f.publicacion;
+    if (f.q?.trim()) params['q'] = f.q.trim();
+    if (f.resultado) params['resultado'] = f.resultado;
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesInteraccionesGet, params)).then((r) => (r ?? []).map(interaccionDe));
   }
 
-  embudo(publicacion: string | null, desde: string, hasta: string): Promise<Embudo> {
-    let params = new HttpParams().set('desde', desde).set('hasta', hasta);
-    if (publicacion) params = params.set('publicacion', publicacion);
-    return this.pedir(firstValueFrom(this.http.get<Embudo>(`${BASE}/embudo`, { params })));
+  embudo(cuenta: string | null, publicacion: string | null, desde: string, hasta: string): Promise<Embudo> {
+    const params: Record<string, string> = { desde, hasta };
+    if (cuenta) params['cuenta'] = cuenta;
+    if (publicacion) params['publicacion'] = publicacion;
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesEmbudoGet, params)).then(embudoDe);
   }
 
   puente(campana: string, red: RedAuto | string): Promise<Puente> {
-    const params = new HttpParams().set('campana', campana).set('red', red);
-    return this.pedir(firstValueFrom(this.http.get<Puente>(`${BASE}/puente`, { params })));
+    const r = red.toUpperCase();
+    const params: { campana: string; red?: 'INSTAGRAM' | 'FACEBOOK' | 'TIKTOK' } = { campana };
+    if (r === 'INSTAGRAM' || r === 'FACEBOOK' || r === 'TIKTOK') params.red = r;
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesPuenteGet, params)).then((p) => ({ enlace: p.enlace, qr_png: p.qrPng }));
   }
 }
-
-const enc = encodeURIComponent;

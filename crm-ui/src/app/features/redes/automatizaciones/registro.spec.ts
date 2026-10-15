@@ -5,11 +5,11 @@ import { RegistroAuto } from './registro';
 
 const HOY = new Date().toISOString();
 const SIN_RESPUESTA: Interaccion = {
-  id: 'i1', ocurrio_en: HOY, cuenta_usuario: 'renaser', persona: 'maria_lima', texto: 'no quiero catálogo',
-  publicacion_titulo: 'Reel del 12/10', resultado: 'IGNORADO', motivo: 'EXCLUIDO', pierna_publica: 'SALTADA', pierna_privada: 'SALTADA',
+  id: 'i1', ocurrio_en: HOY, cuenta_id: 'c1', tipo: 'COMENTARIO', texto: 'no quiero catálogo',
+  resultado: 'IGNORADO', motivo: 'EXCLUIDO', pierna_publica: 'SALTADA', pierna_privada: 'SALTADA',
 };
 const INCIERTA: Interaccion = {
-  id: 'i2', ocurrio_en: HOY, persona: 'jose.r', texto: '<img src=x onerror=alert(1)> catálogo!!', resultado: 'COINCIDIO',
+  id: 'i2', ocurrio_en: HOY, tipo: 'COMENTARIO', texto: '<img src=x onerror=alert(1)> catálogo!!', resultado: 'COINCIDIO',
   motivo: 'INCIERTO', pierna_publica: 'ENVIADA', pierna_privada: 'INCIERTA',
 };
 
@@ -26,7 +26,7 @@ describe('RegistroAuto', () => {
   beforeEach(async () => {
     vi.resetAllMocks();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    api.cuentas.mockResolvedValue([]);
+    api.cuentas.mockResolvedValue([{ id: 'c1', red: 'instagram', usuario: 'renaser', estado: 'ACTIVA' }]);
     api.interacciones.mockResolvedValue([SIN_RESPUESTA, INCIERTA]);
     TestBed.configureTestingModule({ providers: [{ provide: RedesAutoApi, useValue: api }] });
     fixture = TestBed.createComponent(RegistroAuto);
@@ -37,7 +37,8 @@ describe('RegistroAuto', () => {
   afterEach(() => vi.useRealTimers());
 
   it('cada movimiento dice el porqué en palabras llanas y qué hacer', () => {
-    expect(texto()).toContain('maria_lima');
+    expect(texto()).toContain('Comentario');
+    expect(texto()).toContain('Instagram @renaser');
     expect(texto()).toContain('No respondió');
     expect(texto()).toContain('Por qué: Tenía una de las palabras que la regla pide no atender.');
     expect(texto()).toContain('Qué hacer: Si querías atenderlo');

@@ -79,6 +79,9 @@ export function textoCupo(c: Cupo | undefined): string {
             @if (f.error; as e) {
               <p class="error" role="alert">{{ e }}</p>
             } @else if (f.salud; as s) {
+              @if (s.desactualizada) {
+                <p class="nota" role="status">El servicio de redes no respondió: estos datos son lo último que guardó el CRM.</p>
+              }
               <dl class="datos">
                 <div>
                   <dt>Permiso de la red</dt>
@@ -131,6 +134,7 @@ export function textoCupo(c: Cupo | undefined): string {
     .cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-3); margin-bottom: var(--e-4); }
     .resumen { margin: 0; font-weight: 600; }
     .cargando { color: var(--texto-sec); }
+    .nota { margin: 0; font-size: var(--fs-sm); color: var(--aviso-texto); font-weight: 550; }
     .error { padding: var(--e-2) var(--e-3); border-radius: var(--r-md); background: var(--mal-fondo); color: var(--mal-texto); font-weight: 550; margin: 0; }
     .cuentas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-3); }
     .cuenta { padding: var(--e-4) var(--e-5); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-lg); display: grid; gap: var(--e-3); }

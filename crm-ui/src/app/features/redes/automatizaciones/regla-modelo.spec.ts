@@ -52,12 +52,10 @@ describe('regla-modelo', () => {
     expect(e.mensaje).toContain('mensaje privado');
   });
 
-  it('no deja pasar más de diez respuestas, botones largos ni enlaces sin https', () => {
+  it('no deja pasar más de diez respuestas ni botones largos', () => {
     const once = Array.from({ length: 11 }, (_, i) => `Respuesta ${i}`).join('\n');
     expect(validar({ ...BUENO, variaciones: once }).variaciones).toContain('máximo 10');
     expect(validar({ ...BUENO, botonTitulo: 'Un botón con un título demasiado largo' }).botonTitulo).toContain('20');
-    expect(validar({ ...BUENO, botonDestino: 'URL', botonUrl: 'http://x.pe' }).botonUrl).toContain('https://');
-    expect(validar({ ...BUENO, botonDestino: 'URL', botonUrl: 'https://x.pe/a' }).botonUrl).toBeUndefined();
   });
 
   it('exige hacer algo: responder en público o mandar mensaje', () => {
@@ -86,7 +84,7 @@ describe('regla-modelo', () => {
     });
     expect(cuerpo.acciones.map((a) => a.tipo)).toEqual(['RESPONDER_PUBLICO', 'ENVIAR_DM', 'ETIQUETAR']);
     const dm = cuerpo.acciones[1];
-    expect(dm.tipo === 'ENVIAR_DM' && dm.boton).toEqual({ titulo: 'Ir a WhatsApp', destino: 'WHATSAPP', url: null });
+    expect(dm.tipo === 'ENVIAR_DM' && dm.boton).toEqual({ titulo: 'Ir a WhatsApp', destino: 'WHATSAPP' });
 
     const regla: Regla = { ...cuerpo, id: 'r1', campana_nombre: 'Octubre' };
     const vuelta = aFormulario(regla);

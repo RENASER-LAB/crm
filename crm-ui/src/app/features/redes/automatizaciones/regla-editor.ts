@@ -130,27 +130,12 @@ import { SimuladorAuto } from './simulador';
             <textarea rows="4" [value]="f().mensaje" (input)="poner('mensaje', $any($event.target).value)" placeholder="Hola, gracias por escribirnos. Aquí tienes el catálogo." [attr.aria-invalid]="!!errores().mensaje"></textarea>
             @if (errores().mensaje; as e) { <span class="error" role="alert">{{ e }}</span> }
           </label>
-          <div class="par">
-            <label>
-              <span class="etiqueta">Texto del botón (opcional)</span>
-              <input type="text" [value]="f().botonTitulo" (input)="poner('botonTitulo', $any($event.target).value)" placeholder="Ir a WhatsApp" [attr.maxlength]="maxBoton" [attr.aria-invalid]="!!errores().botonTitulo" />
-              @if (errores().botonTitulo; as e) { <span class="error" role="alert">{{ e }}</span> }
-            </label>
-            <label>
-              <span class="etiqueta">El botón lleva a</span>
-              <select [value]="f().botonDestino" (change)="poner('botonDestino', $any($event.target).value)">
-                <option value="WHATSAPP" [selected]="f().botonDestino === 'WHATSAPP'">Nuestro WhatsApp</option>
-                <option value="URL" [selected]="f().botonDestino === 'URL'">Un enlace</option>
-              </select>
-            </label>
-          </div>
-          @if (f().botonDestino === 'URL' && f().botonTitulo.trim()) {
-            <label>
-              <span class="etiqueta">Enlace</span>
-              <input type="url" [value]="f().botonUrl" (input)="poner('botonUrl', $any($event.target).value)" placeholder="https://" [attr.aria-invalid]="!!errores().botonUrl" />
-              @if (errores().botonUrl; as e) { <span class="error" role="alert">{{ e }}</span> }
-            </label>
-          }
+          <label>
+            <span class="etiqueta">Botón que lleva a nuestro WhatsApp (opcional)</span>
+            <input type="text" [value]="f().botonTitulo" (input)="poner('botonTitulo', $any($event.target).value)" placeholder="Ir a WhatsApp" [attr.maxlength]="maxBoton" [attr.aria-invalid]="!!errores().botonTitulo" />
+            <span class="nota">Escribe lo que dirá el botón. Al tocarlo, la persona abre el chat con el código de la campaña.</span>
+            @if (errores().botonTitulo; as e) { <span class="error" role="alert">{{ e }}</span> }
+          </label>
         }
         @if (errores().acciones; as e) { <p class="error" role="alert">{{ e }}</p> }
       </fieldset>

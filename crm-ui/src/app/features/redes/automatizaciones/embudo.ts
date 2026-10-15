@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } 
 import {
   CuentaAuto,
   ETAPAS_EMBUDO,
+  EmbudoPublicacion,
   EtapaEmbudo,
   FalloRedesAuto,
   Publicacion,
@@ -92,6 +93,26 @@ export function pasosLegibles(filas: readonly FilaBarra[]): { etiqueta: string; 
           }
         </ul>
       </section>
+      @if (!publicacion() && porPublicacion().length > 1) {
+        <section class="por-publicacion" aria-label="Embudo de cada publicación">
+          <h3>Publicación por publicación</h3>
+          <table>
+            <thead>
+              <tr><th scope="col">Publicación</th>
+                @for (e of columnas; track e) { <th scope="col" class="num">{{ nombreEtapa(e) }}</th> }
+              </tr>
+            </thead>
+            <tbody>
+              @for (p of porPublicacion(); track p.id) {
+                <tr>
+                  <th scope="row" [title]="p.titulo || p.id">{{ p.titulo || 'Publicación sin título' }}</th>
+                  @for (e of columnas; track e) { <td class="num">{{ cifra(p, e) }}</td> }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </section>
+      }
     }
   `,
   styles: `
@@ -104,6 +125,13 @@ export function pasosLegibles(filas: readonly FilaBarra[]): { etiqueta: string; 
     .error { padding: var(--e-2) var(--e-3); border-radius: var(--r-md); background: var(--mal-fondo); color: var(--mal-texto); font-weight: 550; }
     .grafico { padding: var(--e-5); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-lg); display: grid; gap: var(--e-4); }
     .pasos { list-style: none; margin: 0; padding: var(--e-3) 0 0; border-top: 1px solid var(--borde); display: grid; gap: var(--e-2); font-size: var(--fs-sm); }
+    .por-publicacion { margin-top: var(--e-5); padding: var(--e-5); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-lg); overflow-x: auto; }
+    .por-publicacion h3 { margin: 0 0 var(--e-3); font-size: var(--fs-md); }
+    table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+    th, td { padding: var(--e-2) var(--e-3); border-bottom: 1px solid var(--borde); text-align: left; }
+    thead th { font-size: var(--fs-xs); color: var(--texto-sec); font-weight: 600; }
+    tbody th { max-width: 20rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
     .pasos li { display: flex; justify-content: space-between; gap: var(--e-3); flex-wrap: wrap; }
   `,
 })
@@ -111,6 +139,12 @@ export class EmbudoAuto implements OnInit {
   private readonly api = inject(RedesAutoApi);
 
   protected readonly periodos = PERIODOS_EMBUDO;
+  protected readonly columnas = ORDEN;
+  protected nombreEtapa = (e: string) => ETAPAS_EMBUDO[e] ?? e;
+  protected cifra(p: EmbudoPublicacion, etapa: string): string {
+    const v = p.etapas.find((x) => x.etapa === etapa)?.personas;
+    return v == null ? '—' : miles(v);
+  }
   protected readonly nombreRed = nombreRed;
   protected readonly cuentas = signal<CuentaAuto[]>([]);
   protected readonly publicaciones = signal<Publicacion[]>([]);
@@ -118,6 +152,7 @@ export class EmbudoAuto implements OnInit {
   protected readonly publicacion = signal('');
   protected readonly dias = signal<number>(30);
   protected readonly etapas = signal<EtapaEmbudo[]>([]);
+  protected readonly porPublicacion = signal<EmbudoPublicacion[]>([]);
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
   private consulta = 0;
@@ -154,9 +189,10 @@ export class EmbudoAuto implements OnInit {
     this.cargando.set(true);
     try {
       const { desde, hasta } = rangoDe(this.dias());
-      const r = await this.api.embudo(this.publicacion() || null, desde, hasta);
+      const r = await this.api.embudo(this.cuenta() || null, this.publicacion() || null, desde, hasta);
       if (yo !== this.consulta) return;
       this.etapas.set(r?.etapas ?? []);
+      this.porPublicacion.set(r?.publicaciones ?? []);
       this.error.set(null);
     } catch (e) {
       if (yo !== this.consulta) return;

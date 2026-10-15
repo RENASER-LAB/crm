@@ -29,6 +29,8 @@ export interface CuentaAuto {
   capacidades?: Record<string, boolean>;
   /** A qué hora vuelve a funcionar una cuenta `LIMITADA`. */
   reanuda_en?: string | null;
+  /** El porqué del estado, ya en llano («cambió la contraseña: reconecta»). */
+  motivo?: string | null;
 }
 
 export type EstadoToken = 'OK' | 'POR_VENCER' | 'VENCIDO' | 'INVALIDO';
@@ -46,6 +48,8 @@ export interface SaludCuenta {
   cupo?: { privada?: Cupo; dm?: Cupo; publica?: Cupo; reanuda_en?: string | null };
   ultimo_error?: { texto: string; en?: string | null } | null;
   latido_en?: string | null;
+  /** `true` si el portero no respondió y esto es lo último que guardó el CRM. */
+  desactualizada?: boolean;
 }
 
 export type Alcance = 'PUBLICACION' | 'TODAS' | 'PROXIMO' | 'ANUNCIO';
@@ -54,9 +58,8 @@ export type ModoCoincidencia = 'PALABRA_EXACTA' | 'CONTIENE' | 'FRASE';
 
 export interface BotonDm {
   titulo: string;
-  /** `WHATSAPP`: abre el chat con el código de la campaña. `URL`: un enlace propio. */
-  destino: 'WHATSAPP' | 'URL';
-  url?: string | null;
+  /** Hoy el botón siempre abre el chat de WhatsApp con el código de la campaña (acción `PASAR_A_WHATSAPP`). */
+  destino: 'WHATSAPP';
 }
 
 export type AccionRegla =
@@ -107,11 +110,11 @@ export interface Interaccion {
   id: string;
   ocurrio_en: string;
   cuenta_id?: string;
-  cuenta_usuario?: string;
-  /** Quién escribió. Es texto de un tercero: se pinta siempre como texto. */
-  persona: string;
+  /** `COMENTARIO`, `DM`… */
+  tipo?: string;
+  /** Texto de un tercero: se pinta siempre como texto. */
   texto?: string | null;
-  publicacion_titulo?: string | null;
+  publicacion_externa?: string | null;
   regla_id?: string | null;
   resultado: ResultadoInteraccion;
   /** Código del porqué (`EXCLUIDO`…) o ya una frase. */
@@ -140,15 +143,23 @@ export interface EtapaEmbudo {
   personas: number | null;
 }
 
-export interface Embudo {
+export interface EmbudoPublicacion {
+  id: string;
+  titulo?: string | null;
   etapas: EtapaEmbudo[];
+}
+
+export interface Embudo {
+  /** Las etapas sumadas de todas las publicaciones que vinieron. */
+  etapas: EtapaEmbudo[];
+  publicaciones: EmbudoPublicacion[];
 }
 
 export interface Puente {
   enlace: string;
   /** PNG en base64, sin el prefijo `data:`. */
   qr_png?: string | null;
-  /** Cuántas personas entraron por este enlace. */
+  /** Cuántas personas entraron por este enlace (el CRM aún no lo manda: sale «sin conteo»). */
   entradas?: number | null;
 }
 

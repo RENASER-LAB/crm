@@ -106,7 +106,7 @@ describe('EmbudoAuto', () => {
     vi.resetAllMocks();
     api.cuentas.mockResolvedValue([A]);
     api.publicaciones.mockResolvedValue([{ id: 'p1', titulo: 'Reel del 12/10' }]);
-    api.embudo.mockResolvedValue({ etapas: [{ etapa: 'COMENTARIO', personas: 120 }, { etapa: 'DM', personas: 100 }, { etapa: 'WHATSAPP', personas: 40 }, { etapa: 'INSCRIPCION', personas: 9 }, { etapa: 'ASISTENCIA', personas: null }] });
+    api.embudo.mockResolvedValue({ publicaciones: [{ id: 'p1', titulo: 'Reel del 12/10', etapas: [{ etapa: 'COMENTARIO', personas: 70 }] }, { id: 'p2', titulo: 'Foto del taller', etapas: [{ etapa: 'COMENTARIO', personas: 50 }] }], etapas: [{ etapa: 'COMENTARIO', personas: 120 }, { etapa: 'DM', personas: 100 }, { etapa: 'WHATSAPP', personas: 40 }, { etapa: 'INSCRIPCION', personas: 9 }, { etapa: 'ASISTENCIA', personas: null }] });
     TestBed.configureTestingModule({ providers: [{ provide: RedesAutoApi, useValue: api }] });
     fixture = TestBed.createComponent(EmbudoAuto);
     el = fixture.nativeElement as HTMLElement;
@@ -116,6 +116,8 @@ describe('EmbudoAuto', () => {
   it('dibuja las etapas y vuelve a pedir al cambiar el periodo o la publicación', async () => {
     expect(el.textContent).toContain('Pasaron a WhatsApp');
     expect(el.textContent).toContain('Asistieron');
+    expect(el.textContent).toContain('Publicación por publicación');
+    expect(el.textContent).toContain('Foto del taller');
     const periodo = [...el.querySelectorAll<HTMLButtonElement>('.periodos button')].find((b) => b.textContent?.includes('7'))!;
     periodo.click();
     await listo();
@@ -128,7 +130,7 @@ describe('EmbudoAuto', () => {
     pub.value = 'p1';
     pub.dispatchEvent(new Event('change'));
     await listo();
-    expect(api.embudo).toHaveBeenLastCalledWith('p1', expect.any(String), expect.any(String));
+    expect(api.embudo).toHaveBeenLastCalledWith('a', 'p1', expect.any(String), expect.any(String));
   });
 });
 

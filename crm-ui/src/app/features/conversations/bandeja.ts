@@ -31,8 +31,9 @@ import {
 import { formatoFechaHora, formatoHora } from '../../shared/fechas';
 import { haceCuanto } from '../../shared/numeros';
 import { Etiqueta } from '../../shared/ui/etiqueta';
+import { RedesAutoApi } from '../../core/redes-auto/redes-auto-api';
+import type { Regla } from '../../core/redes-auto/tipos';
 import {
-  ConversacionConRed,
   FILTRO_RED,
   canalDe,
   chipDeRed,
@@ -162,10 +163,9 @@ type Lector = { get(nombre: string): string | null };
             @if (origen(c); as o) {
               <aside class="vino-de" aria-label="De dónde vino esta conversación">
                 <b>{{ o.titulo }}</b>
-                @if (o.comentario) { <span class="comentario">«{{ o.comentario }}»</span> }
+                @if (o.usuario) { <span>de {{ o.usuario }}</span> }
                 @if (o.publicacion) { <span>en {{ o.publicacion }}</span> }
-                @if (o.regla) { <span>· regla: {{ o.regla }}</span> }
-                @if (o.cuando) { <span>· {{ cuando(o.cuando) }}</span> }
+                @if (o.palabras) { <span class="comentario">· palabra de la regla: {{ o.palabras }}</span> }
               </aside>
             }
             <p class="cv-meta">
@@ -295,6 +295,10 @@ export class BandejaConversaciones implements OnInit {
   protected readonly abierta = inject(ConversacionAbierta);
   protected readonly atencionPendiente = inject(AtencionPendiente);
   private readonly bandeja = inject(BandejaApi);
+  private readonly redesAuto = inject(RedesAutoApi);
+  /** Las reglas de redes, para ponerle nombre a «Vino de». Se piden una vez, la primera vez que hace falta. */
+  protected readonly reglasDeRed = signal<Regla[]>([]);
+  private reglasPedidas = false;
   private readonly location = inject(Location, { optional: true });
   private readonly injector = inject(Injector);
 
@@ -316,7 +320,7 @@ export class BandejaConversaciones implements OnInit {
   protected readonly visibles = computed(() => {
     const red = this.redFiltro();
     const todas = this.conversaciones();
-    return red ? todas.filter((c) => canalDe(c as ConversacionConRed) === red) : todas;
+    return red ? todas.filter((c) => canalDe(c) === red) : todas;
   });
 
   protected readonly abiertaId = computed(() => this.abierta.conversacion()?.conversation_id ?? null);
@@ -343,7 +347,7 @@ export class BandejaConversaciones implements OnInit {
     if (c.responsable === 'OTRA_PERSONA') return lista;
     if (ventanaAbierta(c.window_until, ahora)) {
       lista.push({ texto: `Se le puede escribir hasta las ${formatoHora(c.window_until)} (ventana de 24 horas).`, tono: 'ok' });
-    } else if (c.window_until && !esDeRed(c as ConversacionConRed)) {
+    } else if (c.window_until && !esDeRed(c)) {
       lista.push({ texto: 'Pasaron más de 24 horas desde su último mensaje: solo se le puede escribir con una plantilla aprobada.', tono: 'aviso' });
     }
     return lista;
@@ -464,7 +468,14 @@ export class BandejaConversaciones implements OnInit {
 
   // ---------------------------------------------------------------- abrir
 
+  private traerReglasDeRed(): void {
+    if (this.reglasPedidas) return;
+    this.reglasPedidas = true;
+    void this.redesAuto.reglas().then((r) => this.reglasDeRed.set(r)).catch(() => (this.reglasPedidas = false));
+  }
+
   protected abrir(c: ConversacionBandejaApi): void {
+    if (esDeRed(c)) this.traerReglasDeRed();
     if (!this.abierta.abrir(c)) {
       this.bloqueo.set('Antes de abrir otra conversación, verifica la acción pendiente de esta.');
       return;
@@ -535,16 +546,16 @@ export class BandejaConversaciones implements OnInit {
   // ---------------------------------------------------------------- para la vista
 
   protected chip(c: ConversacionBandejaApi) {
-    return chipDeRed(c as ConversacionConRed);
+    return chipDeRed(c);
   }
   protected icono(canal: string) {
     return iconoDeRed(canal);
   }
   protected origen(c: ConversacionBandejaApi) {
-    return vinoDe(c as ConversacionConRed);
+    return vinoDe(c, this.reglasDeRed());
   }
   protected ventanaDeRed(c: ConversacionBandejaApi): string | null {
-    return motivoVentanaDeRed(c as ConversacionConRed, this.ahora());
+    return motivoVentanaDeRed(c, this.ahora());
   }
   protected nombre(c: ConversacionBandejaApi): string {
     return c.contacto?.nombre?.trim() || telefonoLegible(c.interlocutor);

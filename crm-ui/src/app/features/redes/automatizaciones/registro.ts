@@ -67,15 +67,12 @@ import { Etiqueta } from '../../../shared/ui/etiqueta';
         @for (i of items(); track i.id) {
           <li class="fila" [attr.data-resultado]="i.resultado">
             <div class="cabeza">
-              <strong class="persona" [title]="i.persona">{{ i.persona }}</strong>
+              <strong class="persona">{{ tipo(i) }}</strong>
+              @if (cuentaDe(i); as c) { <span class="cuenta">{{ c }}</span> }
               <app-etiqueta [texto]="resultado(i).texto" [tono]="resultado(i).tono" />
               <time class="cuando" [attr.datetime]="i.ocurrio_en" [title]="fecha(i.ocurrio_en)">{{ hace(i.ocurrio_en) }}</time>
             </div>
             @if (i.texto) { <p class="texto" [title]="i.texto">«{{ i.texto }}»</p> }
-            <p class="donde">
-              @if (i.publicacion_titulo) { <span>En {{ i.publicacion_titulo }}</span> }
-              @if (i.cuenta_usuario) { <span>· @{{ i.cuenta_usuario }}</span> }
-            </p>
             <p class="motivo"><b>Por qué:</b> {{ motivo(i) }}</p>
             <p class="piernas">
               @if (publica(i); as p) { <app-etiqueta [texto]="p.texto" [tono]="p.tono" /> }
@@ -98,10 +95,9 @@ import { Etiqueta } from '../../../shared/ui/etiqueta';
     .filas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-2); }
     .fila { display: grid; gap: var(--e-1); padding: var(--e-3) var(--e-4); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-lg); min-height: 3rem; }
     .cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
-    .persona { max-width: 16rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cuenta { font-size: var(--fs-xs); color: var(--texto-sec); }
     .cuando { margin-left: auto; font-size: var(--fs-xs); color: var(--texto-sec); font-variant-numeric: tabular-nums; }
     .texto { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 4.5rem; overflow: hidden; }
-    .donde { margin: 0; font-size: var(--fs-xs); color: var(--texto-sec); display: flex; gap: var(--e-1); flex-wrap: wrap; }
     .motivo, .sugerida { margin: 0; font-size: var(--fs-sm); }
     .sugerida { color: var(--info-texto); }
     .piernas { margin: 0; display: flex; flex-wrap: wrap; gap: var(--e-2); }
@@ -170,6 +166,11 @@ export class RegistroAuto implements OnInit {
     }
   }
 
+  protected tipo = (i: Interaccion) => (i.tipo === 'DM' || i.tipo === 'MENSAJE' ? 'Mensaje privado recibido' : 'Comentario');
+  protected cuentaDe(i: Interaccion): string | null {
+    const c = this.cuentas().find((x) => x.id === i.cuenta_id);
+    return c ? `${nombreRed(c.red)} @${c.usuario}` : null;
+  }
   protected resultado = (i: Interaccion) => resultadoLegible(i.resultado);
   protected motivo = (i: Interaccion) => motivoLegible(i.motivo);
   protected publica = (i: Interaccion) => piernaPublicaLegible(i.pierna_publica);

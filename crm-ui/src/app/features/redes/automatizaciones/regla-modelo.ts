@@ -26,10 +26,8 @@ export interface FormularioRegla {
   variaciones: string;
   mandarMensaje: boolean;
   mensaje: string;
+  /** Texto del botón que lleva a WhatsApp. Vacío = sin botón. */
   botonTitulo: string;
-  /** `WHATSAPP` o `URL`. */
-  botonDestino: 'WHATSAPP' | 'URL';
-  botonUrl: string;
   campana: string;
   etiqueta: string;
   activa: boolean;
@@ -48,8 +46,6 @@ export const FORMULARIO_VACIO: FormularioRegla = {
   mandarMensaje: true,
   mensaje: '',
   botonTitulo: '',
-  botonDestino: 'WHATSAPP',
-  botonUrl: '',
   campana: '',
   etiqueta: '',
   activa: true,
@@ -80,7 +76,7 @@ export function variacionesDesde(texto: string): string[] {
   return salida;
 }
 
-export type CampoRegla = 'cuenta' | 'publicacion' | 'palabras' | 'variaciones' | 'mensaje' | 'botonTitulo' | 'botonUrl' | 'acciones';
+export type CampoRegla = 'cuenta' | 'publicacion' | 'palabras' | 'variaciones' | 'mensaje' | 'botonTitulo' | 'acciones';
 
 /** Qué falta o está mal, por campo, en palabras llanas. Vacío = se puede guardar. */
 export function validar(f: FormularioRegla, cuentas: readonly CuentaAuto[] = []): Partial<Record<CampoRegla, string>> {
@@ -99,9 +95,6 @@ export function validar(f: FormularioRegla, cuentas: readonly CuentaAuto[] = [])
     else if (f.mensaje.length > MAX_TEXTO_DM) e.mensaje = `El mensaje privado puede tener hasta ${MAX_TEXTO_DM} letras.`;
     if (f.botonTitulo.trim().length > MAX_TITULO_BOTON) {
       e.botonTitulo = `El texto del botón puede tener hasta ${MAX_TITULO_BOTON} letras.`;
-    }
-    if (f.botonTitulo.trim() && f.botonDestino === 'URL' && !/^https:\/\/\S+$/i.test(f.botonUrl.trim())) {
-      e.botonUrl = 'Pega un enlace que empiece con https://';
     }
   }
   if (!f.responderEnPublico && !f.mandarMensaje) e.acciones = 'Elige al menos una cosa que haga la regla: responder en público o mandar un mensaje privado.';
@@ -128,7 +121,7 @@ export function aCuerpo(f: FormularioRegla, prioridad = 100): ReglaNueva {
       tipo: 'ENVIAR_DM',
       texto: f.mensaje.trim(),
       boton: titulo
-        ? { titulo, destino: f.botonDestino, url: f.botonDestino === 'URL' ? f.botonUrl.trim() : null }
+        ? { titulo, destino: 'WHATSAPP' }
         : null,
     });
   }
@@ -166,8 +159,6 @@ export function aFormulario(r: Regla): FormularioRegla {
     mandarMensaje: !!dm,
     mensaje: dm?.texto ?? '',
     botonTitulo: dm?.boton?.titulo ?? '',
-    botonDestino: dm?.boton?.destino ?? 'WHATSAPP',
-    botonUrl: dm?.boton?.url ?? '',
     campana: r.campana_id ?? '',
     etiqueta: r.etiqueta ?? '',
     activa: r.activa,

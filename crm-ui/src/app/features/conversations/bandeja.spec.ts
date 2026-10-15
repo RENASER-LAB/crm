@@ -92,8 +92,8 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
         {
           ...conversacion({ conversation_id: ID(2), interlocutor: 'ig-77', contacto: null, state: 'TOMADA', responsable: 'CONSOLA', window_until: enHoras(-3) }),
           canal: 'instagram',
-          red: { red: 'instagram', usuario: 'renaser' },
-          origen: { tipo: 'comentario', comentario: 'CATÁLOGO', publicacion_titulo: 'Reel del 12/10', regla_nombre: 'Catálogo octubre' },
+          red: 'INSTAGRAM',
+          origen: { red: 'INSTAGRAM', usuario: 'renaser', publicacionExterna: 'm1', reglaId: 'r1' },
         } as ConversacionBandejaApi,
       ],
       next_cursor: null,
@@ -124,12 +124,15 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     el().querySelectorAll<HTMLButtonElement>('.cv-fila')[1].click();
     f.detectChanges();
     (await pedido(hilo(ID(2)))).flush({ items: [mensaje(1)], next_cursor: null });
+    (await pedido((r) => r.url === '/api/admin/redes/automatizaciones/reglas')).flush([
+      { id: 'r1', activa: true, version: 1, revision: 1, alcance: 'PUBLICACION', disparador: 'PALABRA_EN_COMENTARIO', publicacionTitulo: 'Reel del 12/10', palabras: ['catálogo'], acciones: [] },
+    ]);
     await paso();
     const vino = el().querySelector('.vino-de')!;
     expect(vino.textContent).toContain('Vino de un comentario');
-    expect(vino.textContent).toContain('«CATÁLOGO»');
+    expect(vino.textContent).toContain('@renaser');
     expect(vino.textContent).toContain('Reel del 12/10');
-    expect(vino.textContent).toContain('Catálogo octubre');
+    expect(vino.textContent).toContain('«catálogo»');
     expect(el().querySelector('.sin-responder')?.textContent).toContain('Instagram no permite escribirle');
     expect(el().querySelector('app-responder')).toBeNull();
   });
