@@ -420,7 +420,7 @@ class ResultadoAplicacion(Contrato):
 
 
 class Conocimiento(Contrato):
-    type: Literal["FAQ", "EVENTO", "CAMPANA", "RECORRIDO"]
+    type: Literal["FAQ", "EVENTO", "CAMPANA", "RECORRIDO", "GRUPOS"]
     palabras: list[str] = Field(max_length=100)
     respuesta: Texto
     facts: dict[str, Any] = Field(default_factory=dict)

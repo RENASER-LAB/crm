@@ -25,27 +25,27 @@ español llano; R13 de la spec 011; la IA nunca elige ni redacta el enlace.
 
 ## Phase 1: Contratos y migraciones
 
-- [ ] T001 Contrato del CRM: `GrupoWhatsapp`, `GrupoNuevo`, `GrupoCambio`, `AsignacionGrupo`, rutas de grupos y
+- [X] T001 Contrato del CRM: `GrupoWhatsapp`, `GrupoNuevo`, `GrupoCambio`, `AsignacionGrupo`, rutas de grupos y
   asignaciones, pieza `grupo` y acción `ELEGIR_GRUPO` de `Preparacion` en `contracts/openapi-crm.yaml`; cliente
   regenerado (`npm --prefix crm-ui run api:gen`) · Verifica: NG compila y el contrato valida
-- [ ] T002 [P] Contrato de integración: tipo `GRUPOS` y hechos `grupo_whatsapp_id`/`grupo_origen` de `CAMPANA` en
+- [X] T002 [P] Contrato de integración: tipo `GRUPOS` y hechos `grupo_whatsapp_id`/`grupo_origen` de `CAMPANA` en
   `contracts/openapi-chatbot-integration.yaml` · Verifica: `CST/contract/test_openapi.py`
-- [ ] T003 [P] Migración CRM `src/main/resources/db/migration/V39__grupos_whatsapp.sql` · Verifica: MVN arranca
+- [X] T003 [P] Migración CRM `src/main/resources/db/migration/V39__grupos_whatsapp.sql` · Verifica: MVN arranca
   sobre H2 y Postgres
 - [ ] T004 [P] Migración del bot `conversation-service/migrations/020_grupos_whatsapp.sql` · Verifica: PY migra
 
 ## Phase 2: CRM (US1, US2)
 
-- [ ] T005 [US1] `J/grupos/Enlace.java` y `Ciudades.java` (normalizar, validar) · Verifica: `JT/grupos/EnlaceTest`
-- [ ] T006 [US1] `J/grupos/{GrupoWhatsapp,GruposRepository,GestionGrupos}.java` con idempotencia, revisión,
+- [X] T005 [US1] `J/grupos/Enlace.java` y `Ciudades.java` (normalizar, validar) · Verifica: `JT/grupos/EnlaceTest`
+- [X] T006 [US1] `J/grupos/{GrupoWhatsapp,GruposRepository,GestionGrupos}.java` con idempotencia, revisión,
   unicidad de ciudades, desactivar/borrar y auditoría (`Acciones.GRUPO_*`) · Verifica: `JT/grupos/GruposAdminIT`
-- [ ] T007 [US1] `GruposAdminController` y `ManejadorGrupos` (422/409) · Verifica: `GruposAdminIT`
-- [ ] T008 [US2] `AsignacionesAdminController` (campaña y evento): GET/PUT con efectivo y auditoría · Verifica:
+- [X] T007 [US1] `GruposAdminController` y `ManejadorGrupos` (422/409) · Verifica: `GruposAdminIT`
+- [X] T008 [US2] `AsignacionesAdminController` (campaña y evento): GET/PUT con efectivo y auditoría · Verifica:
   `JT/grupos/AsignacionGrupoIT`
-- [ ] T009 [US2] Feed: catálogo `grupos:catalogo` y grupo efectivo en `CAMPANA` en `PublicacionesConversacion` ·
+- [X] T009 [US2] Feed: catálogo `grupos:catalogo` y grupo efectivo en `CAMPANA` en `PublicacionesConversacion` ·
   Verifica: `JT/conversationclient/PublicacionGruposIT`
-- [ ] T010 [US2] `Preparacion`: pieza informativa `grupo` · Verifica: pruebas de `Preparacion` actualizadas
-- [ ] T011 Semilla `dev`: Arequipa, Cusco y Fuera del Perú (enlaces reales) · Verifica: arranque con perfil `dev`
+- [X] T010 [US2] `Preparacion`: pieza informativa `grupo` · Verifica: pruebas de `Preparacion` actualizadas
+- [X] T011 Semilla `dev`: Arequipa, Cusco y Fuera del Perú (enlaces reales) · Verifica: arranque con perfil `dev`
 
 ## Phase 3: Consola (US1, US2)
 

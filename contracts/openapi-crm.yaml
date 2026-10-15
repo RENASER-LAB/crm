@@ -1487,6 +1487,62 @@ paths:
       summary: Retirar (el bot deja de usarla; queda en la lista como retirada)
       responses:
         '204': { description: Retirada }
+  /api/admin/grupos-whatsapp:
+    get:
+      summary: Grupos de WhatsApp por zona (activos primero, luego los apagados) con cuántas campañas y eventos los usan
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/GrupoWhatsapp' } } } } }
+    post:
+      summary: Crear un grupo (el enlace se guarda sin parámetros; se publica al bot en ≤ 60 s)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/GrupoNuevo' } } } }
+      responses:
+        '201': { description: Grupo creado (revision 1), content: { application/json: { schema: { $ref: '#/components/schemas/GrupoWhatsapp' } } } }
+        '409': { description: clave_reutilizada }
+        '422': { description: 'Errores por campo, en llano (nombre, enlace, ciudades, fueraDelPeru)', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/grupos-whatsapp/{id}:
+    parameters: [{ name: id, in: path, required: true, schema: { type: string, format: uuid } }]
+    put:
+      summary: Cambiar un grupo, o apagarlo y encenderlo (sube la revisión)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/GrupoCambio' } } } }
+      responses:
+        '200': { description: Grupo con su nueva revisión, content: { application/json: { schema: { $ref: '#/components/schemas/GrupoWhatsapp' } } } }
+        '404': { description: Ese grupo ya no existe }
+        '409': { description: 'revision_obsoleta (con el grupo vigente en actual)' }
+        '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+    delete:
+      summary: Quitar. Sin uso se borra; si una campaña o un evento lo tiene, se desactiva
+      responses:
+        '200': { description: Lo que pasó, content: { application/json: { schema: { $ref: '#/components/schemas/GrupoQuitado' } } } }
+        '404': { description: Ese grupo ya no existe }
+  /api/admin/campanas/{campanaId}/grupo-whatsapp:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: El grupo propio de la campaña y el que de verdad usará (el suyo o, si no, el del evento)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AsignacionGrupo' } } } }
+        '404': { description: No existe la campaña }
+    put:
+      summary: Elegir (o quitar con null) el grupo de la campaña; manda sobre el del evento
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AsignarGrupo' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AsignacionGrupo' } } } }
+        '404': { description: No existe la campaña }
+        '422': { description: 'Elige un grupo que esté encendido', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/eventos/{eventoId}/grupo-whatsapp:
+    parameters: [{ $ref: '#/components/parameters/EventoId' }]
+    get:
+      summary: El grupo por defecto del evento
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AsignacionGrupo' } } } }
+        '404': { description: No existe el evento }
+    put:
+      summary: Elegir (o quitar con null) el grupo por defecto del evento
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AsignarGrupo' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AsignacionGrupo' } } } }
+        '404': { description: No existe el evento }
+        '422': { description: 'Elige un grupo que esté encendido', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
 components:
   parameters:
     Periodo:
@@ -3205,11 +3261,11 @@ components:
       type: object
       required: [clave, titulo, estado]
       properties:
-        clave: { type: string, description: 'landing:<id> · flyer · enlace · evento · bot' }
+        clave: { type: string, description: 'landing:<id> · flyer · enlace · grupo · evento · bot' }
         titulo: { type: string }
         estado: { type: string, enum: [LISTO, PENDIENTE, EN_CURSO, FALLIDO] }
         motivo: { type: string, nullable: true, description: 'Por qué está pendiente, en llano' }
-        accion: { type: string, nullable: true, enum: [ARREGLAR, DESCARTAR, REINTENTAR, SUBIR, APROBAR, GENERAR_ENLACE, ESPERAR] }
+        accion: { type: string, nullable: true, enum: [ARREGLAR, DESCARTAR, REINTENTAR, SUBIR, APROBAR, GENERAR_ENLACE, ESPERAR, ELEGIR_GRUPO] }
         borrador: { nullable: true, allOf: [{ $ref: '#/components/schemas/Borrador' }] }
     Preparacion:
       type: object
@@ -3298,6 +3354,64 @@ components:
             aprobadaPor: { type: string }
             aprobadaEn: { type: string, format: date-time }
             elBotLaConoce: { type: boolean, description: 'El bot ya consultó el feed con esta revisión' }
+    # ---- Grupos de WhatsApp por zona (specs/013-grupos-whatsapp) ----
+    GrupoNuevo:
+      type: object
+      required: [nombre, enlace, ciudades]
+      properties:
+        nombre: { type: string, minLength: 2, maxLength: 80, description: 'La zona: «Arequipa», «Fuera del Perú»' }
+        enlace: { type: string, maxLength: 200, description: 'Invitación de chat.whatsapp.com; se guarda como https://chat.whatsapp.com/<código>' }
+        ciudades:
+          type: array
+          maxItems: 50
+          description: 'Ciudades que cubre; se comparan sin tildes ni mayúsculas. Una ciudad es de un solo grupo activo'
+          items: { type: string, minLength: 2, maxLength: 60 }
+        fueraDelPeru: { type: boolean, default: false, description: 'A lo más un grupo activo lo es: el de quienes viven fuera del Perú' }
+    GrupoCambio:
+      allOf:
+        - $ref: '#/components/schemas/GrupoNuevo'
+        - type: object
+          required: [expectedRevision]
+          properties:
+            activo: { type: boolean, description: 'Apagarlo o encenderlo; omitido = sin cambio' }
+            expectedRevision: { type: integer, format: int64, minimum: 1 }
+    GrupoWhatsapp:
+      allOf:
+        - $ref: '#/components/schemas/GrupoNuevo'
+        - type: object
+          required: [id, activo, revision, enUso]
+          properties:
+            id: { type: string, format: uuid }
+            activo: { type: boolean }
+            revision: { type: integer, format: int64 }
+            enUso:
+              type: object
+              required: [campanas, eventos]
+              properties:
+                campanas: { type: integer, format: int64 }
+                eventos: { type: integer, format: int64 }
+    GrupoQuitado:
+      type: object
+      required: [resultado]
+      properties:
+        resultado: { type: string, enum: [BORRADO, DESACTIVADO] }
+    AsignarGrupo:
+      type: object
+      properties:
+        grupoWhatsappId: { type: string, format: uuid, nullable: true, description: 'null quita el grupo propio' }
+    AsignacionGrupo:
+      type: object
+      properties:
+        propioId: { type: string, format: uuid, nullable: true }
+        efectivo:
+          nullable: true
+          description: 'El grupo que de verdad usará el bot: el propio si está encendido; si no, el del evento'
+          type: object
+          required: [grupoId, nombre, origen]
+          properties:
+            grupoId: { type: string, format: uuid }
+            nombre: { type: string }
+            origen: { type: string, enum: [CAMPANA, EVENTO] }
     # ---- Conversación del bot por campaña (specs/012-flujos-por-campana) ----
     RecorridoOpcion:
       type: object
