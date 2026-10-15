@@ -59,7 +59,7 @@ RAICES = (
     (("pago", "pagar", "pague", "compr", "cobr", "inversi", "cuesta", "precio", "costo"), "pago"),
     (("llega", "ubic", "direcci", "mapa", "lugar", "sede"), "lugar"),
     (("grupo", "comunidad"), "grupo"),
-    (("persona", "asesor", "human", "alguien", "llam"), "persona"),
+    (("persona", "asesor", "human", "alguien", "llamad", "llamar", "llamen"), "persona"),
 )
 
 
