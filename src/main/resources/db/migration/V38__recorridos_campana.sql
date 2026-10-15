@@ -45,7 +45,10 @@ CREATE TABLE recorrido_auditoria (
     version_id uuid REFERENCES recorrido_version (id),
     actor      text NOT NULL,
     motivo     text CHECK (motivo IS NULL OR char_length(motivo) <= 300),
-    en         timestamp with time zone NOT NULL
+    -- Idempotency-Key de la consola: repetir la misma acción con la misma clave no la hace dos veces.
+    clave      varchar(64),
+    en         timestamp with time zone NOT NULL,
+    CONSTRAINT uq_recorrido_auditoria_clave UNIQUE (flujo_id, clave)
 );
 CREATE INDEX ix_recorrido_auditoria_flujo ON recorrido_auditoria (flujo_id, en);
 
