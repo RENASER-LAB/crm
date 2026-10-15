@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import logging
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -32,6 +32,8 @@ log = logging.getLogger(__name__)
 RUTA = "/api/integraciones/redes/v1/catalogo"
 ESTADOS = {"ACTIVA", "PAUSADA", "LIMITADA", "REQUIERE_RECONEXION"}
 BLOQUEOS_LOCALES = {"LIMITADA", "REQUIERE_RECONEXION"}
+VIGENCIA_CREDENCIAL = timedelta(days=365)
+RENOVAR_ANTES = timedelta(days=300)
 
 
 def id_regla(source_id: str) -> UUID:
@@ -69,10 +71,12 @@ class Catalogo:
         latidos: Latidos | None = None,
         timeout_s: float = 5.0,
         ambito: str = "",
+        bot_token: str = "",
     ) -> None:
         self.almacen, self.url, self.token = almacen, url.rstrip("/"), token
         self.clave = clave_transito
         self.ambito = ambito
+        self.bot_token = bot_token
         self._cliente = cliente or httpx.Client(timeout=timeout_s)
         self.latidos = latidos or Latidos()
         self.etag: str | None = None
@@ -201,16 +205,56 @@ class Catalogo:
             "SELECT id FROM cuenta_canal WHERE proveedor=%s AND cuenta_externa=%s", (red, id_externo)
         ).fetchone()
         if fila:
+            self._credencial_bot(conn, fila["id"])
             return fila["id"]
         ambito = self.ambito or self._ambito_existente(conn)
         if not ambito:
             log.error("No hay ámbito para crear la cuenta_canal de %s:%s (PORTERO_AMBITO)", red, id_externo)
             return None
-        return conn.execute(
+        nueva = conn.execute(
             """INSERT INTO cuenta_canal(id, ambito, proveedor, cuenta_externa, fase)
             VALUES (%s, %s, %s, %s, 'NUEVO') RETURNING id""",
             (nuevo_id(), ambito, red, id_externo),
         ).fetchone()["id"]
+        self._credencial_bot(conn, nueva)
+        return nueva
+
+    def _credencial_bot(self, conn, cuenta_canal_id) -> None:
+        """La credencial con la que el portero habla con el bot (`channel:send`) cubre cada cuenta de red.
+
+        Mismo patrón que la consola (`infraestructura/consola.py`): el token vive solo en el entorno;
+        en la base
+        va su sha256, y se agrega la cuenta nueva a la lista sin quitar nada.
+        """
+        if not self.bot_token:
+            return
+        cuenta = conn.execute("SELECT ambito FROM cuenta_canal WHERE id=%s", (cuenta_canal_id,)).fetchone()
+        huella = hashlib.sha256(self.bot_token.encode()).hexdigest()
+        cred = conn.execute(
+            "SELECT * FROM credencial_servicio WHERE token_hash=%s FOR UPDATE", (huella,)
+        ).fetchone()
+        vence = datetime.now(UTC) + VIGENCIA_CREDENCIAL
+        if cred is None:
+            conn.execute(
+                """INSERT INTO credencial_servicio(id, ambito, token_hash, scopes, cuentas, expires_at)
+                VALUES (%s, %s, %s, %s, %s, %s)""",
+                (nuevo_id(), cuenta["ambito"], huella, ["channel:send"], [cuenta_canal_id], vence),
+            )
+            return
+        if cred["revocada"] or cred["ambito"] != cuenta["ambito"]:
+            log.warning("La credencial del portero para el bot está revocada o es de otro ámbito")
+            return
+        cuentas = list(cred["cuentas"])
+        if cuenta_canal_id not in cuentas or "channel:send" not in cred["scopes"]:
+            if cuenta_canal_id not in cuentas:
+                cuentas.append(cuenta_canal_id)
+            scopes = list(cred["scopes"]) + ([] if "channel:send" in cred["scopes"] else ["channel:send"])
+            conn.execute(
+                "UPDATE credencial_servicio SET cuentas=%s, scopes=%s, revision=revision+1 WHERE id=%s",
+                (cuentas, scopes, cred["id"]),
+            )
+        if cred["expires_at"] < datetime.now(UTC) + RENOVAR_ANTES:
+            conn.execute("UPDATE credencial_servicio SET expires_at=%s WHERE id=%s", (vence, cred["id"]))
 
     @staticmethod
     def _ambito_existente(conn) -> str | None:

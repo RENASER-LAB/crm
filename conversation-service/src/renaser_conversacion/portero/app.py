@@ -123,6 +123,7 @@ def crear_app_portero(
                     ajustes.clave_transito.get_secret_value(),
                     latidos=latidos,
                     ambito=ajustes.ambito,
+                    bot_token=ajustes.bot_token.get_secret_value(),
                 )
                 lista = construir_tareas(
                     store,
