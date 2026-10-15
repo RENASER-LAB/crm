@@ -660,6 +660,11 @@ class Recorridos:
         datos = datos_de_campana(
             turno["publicaciones"], d.campana_id, self.almacen.settings.grupo_whatsapp_url or ""
         )
+        if rec is not None and rec["abierto"]:
+            motivo = self._retirada(s, rec)
+            if motivo:  # la campaña se retiró o venció: se cierra y se avisa con el texto fijo
+                cierre = Decision("CERRAR", d.campana_id, motivo=motivo)
+                return await asyncio.to_thread(self._cerrar_campana, turno, cierre)
         if datos is None or (rec is None and d.campana_id not in s.versiones):
             return None  # botón de una campaña que ya no está publicada: como hoy
         if rec is None or not rec["abierto"]:
@@ -668,10 +673,6 @@ class Recorridos:
                 return None
             nuevo = Decision("PRESENTAR", d.campana_id, motivo="boton_de_otra_campana")
             return await asyncio.to_thread(self._presentar, turno, s, nuevo)
-        motivo = self._retirada(s, rec)
-        if motivo:
-            cierre = Decision("CERRAR", d.campana_id, motivo=motivo)
-            return await asyncio.to_thread(self._cerrar_campana, turno, cierre)
         definicion = _definicion(rec)
         if rec["turno_secuencia"] == turno["ultima_entrada_secuencia"] or rec["paso"] != d.paso:
             return self._repetir(definicion, rec, datos)  # botón viejo, o un turno que se reintenta
