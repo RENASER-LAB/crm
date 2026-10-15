@@ -9,12 +9,12 @@ import { RequestBuilder } from '../../request-builder';
 
 import { RecorridoPersona } from '../../models/recorrido-persona';
 
-export interface ApiContactosContactoIdRecorridosGet$Params {
+export interface ApiAdminContactosContactoIdRecorridosGet$Params {
   contactoId: string;
 }
 
-export function apiContactosContactoIdRecorridosGet(http: HttpClient, rootUrl: string, params: ApiContactosContactoIdRecorridosGet$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<RecorridoPersona>>> {
-  const rb = new RequestBuilder(rootUrl, apiContactosContactoIdRecorridosGet.PATH, 'get');
+export function apiAdminContactosContactoIdRecorridosGet(http: HttpClient, rootUrl: string, params: ApiAdminContactosContactoIdRecorridosGet$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<RecorridoPersona>>> {
+  const rb = new RequestBuilder(rootUrl, apiAdminContactosContactoIdRecorridosGet.PATH, 'get');
   if (params) {
     rb.path('contactoId', params.contactoId, {});
   }
@@ -29,4 +29,4 @@ export function apiContactosContactoIdRecorridosGet(http: HttpClient, rootUrl: s
   );
 }
 
-apiContactosContactoIdRecorridosGet.PATH = '/api/contactos/{contactoId}/recorridos';
+apiAdminContactosContactoIdRecorridosGet.PATH = '/api/admin/contactos/{contactoId}/recorridos';

@@ -235,8 +235,8 @@ export type { ApiAdminCampanasCampanaIdRecorridoVigentePut$Params as ApiAdminCam
 export { apiAdminCampanasCampanaIdRecorridoVigentePut as apiAdminCampanasCampanaIdRecorridoVigentePut } from './fn/operations/api-admin-campanas-campana-id-recorrido-vigente-put';
 export type { ApiAdminCampanasCampanaIdRecorridoVigenteDelete$Params as ApiAdminCampanasCampanaIdRecorridoVigenteDelete$Params } from './fn/operations/api-admin-campanas-campana-id-recorrido-vigente-delete';
 export { apiAdminCampanasCampanaIdRecorridoVigenteDelete as apiAdminCampanasCampanaIdRecorridoVigenteDelete } from './fn/operations/api-admin-campanas-campana-id-recorrido-vigente-delete';
-export type { ApiContactosContactoIdRecorridosGet$Params as ApiContactosContactoIdRecorridosGet$Params } from './fn/operations/api-contactos-contacto-id-recorridos-get';
-export { apiContactosContactoIdRecorridosGet as apiContactosContactoIdRecorridosGet } from './fn/operations/api-contactos-contacto-id-recorridos-get';
+export type { ApiAdminContactosContactoIdRecorridosGet$Params as ApiAdminContactosContactoIdRecorridosGet$Params } from './fn/operations/api-admin-contactos-contacto-id-recorridos-get';
+export { apiAdminContactosContactoIdRecorridosGet as apiAdminContactosContactoIdRecorridosGet } from './fn/operations/api-admin-contactos-contacto-id-recorridos-get';
 export type { ApiAdminCampanasCampanaIdFlyerGet$Params as ApiAdminCampanasCampanaIdFlyerGet$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-get';
 export { apiAdminCampanasCampanaIdFlyerGet as apiAdminCampanasCampanaIdFlyerGet } from './fn/operations/api-admin-campanas-campana-id-flyer-get';
 export type { ApiAdminCampanasCampanaIdFlyerGeneracionesPost$Params as ApiAdminCampanasCampanaIdFlyerGeneracionesPost$Params } from './fn/operations/api-admin-campanas-campana-id-flyer-generaciones-post';

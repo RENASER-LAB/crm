@@ -538,10 +538,10 @@ paths:
         '204': { description: Retirada }
         '404': { description: 'La campaña no tiene conversación propia' }
         '422': { description: 'Motivo vacío' }
-  /api/contactos/{contactoId}/recorridos:
+  /api/admin/contactos/{contactoId}/recorridos:
     parameters: [{ name: contactoId, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
-      summary: Conversaciones de la persona por campaña (proyección del bot, sin autoridad) para la ficha
+      summary: Conversaciones de la persona por campaña (proyección del bot, sin autoridad) para la ficha. Va bajo /api/admin para quedar detrás de la clave del panel
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RecorridoPersona' } } } } }
   # Integración del chatbot independiente v1 (contrato previsto).
