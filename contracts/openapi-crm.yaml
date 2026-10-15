@@ -1676,6 +1676,13 @@ paths:
         - { name: hasta, in: query, required: false, schema: { type: string, format: date } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RedEmbudo' } } } }
+  /api/admin/redes/automatizaciones/medicion:
+    get:
+      summary: Tablero mínimo de «Registro» (contactos de red del mes, cuántos pasaron a WhatsApp y cuántos inscritos se atribuyen a cada red)
+      parameters:
+        - { name: mes, in: query, required: false, schema: { type: string, pattern: '^[0-9]{4}-[0-9]{2}$' }, description: 'yyyy-MM en hora de Lima; por defecto el mes actual' }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RedMedicion' } } } }
   /api/admin/redes/automatizaciones/puente:
     get:
       summary: Enlace de WhatsApp con (c:código) y su QR, sin datos personales
@@ -3760,6 +3767,7 @@ components:
         idExterno: { type: string }
         usuario: { type: string }
         estado: { type: string, enum: [ACTIVA, PAUSADA, LIMITADA, REQUIERE_RECONEXION] }
+        activa: { type: boolean, description: 'El interruptor por cuenta: nace apagada (false) hasta que el equipo la enciende' }
         motivoEstado: { type: string, nullable: true, description: 'En llano, p. ej. «cambió la contraseña: reconecta»' }
         venceEn: { type: string, format: date-time, nullable: true }
         webhookSuscrito: { type: boolean }
@@ -3899,6 +3907,24 @@ components:
       properties:
         enlace: { type: string, description: 'wa.me con (c:código)' }
         qrPng: { type: string, format: byte, description: 'PNG en base64, sin datos personales' }
+    RedMedicion:
+      type: object
+      required: [mes, contactosDeRed, pasaronAWhatsapp, inscritosAtribuidos, porOrigen]
+      properties:
+        mes: { type: string }
+        contactosDeRed: { type: integer }
+        pasaronAWhatsapp: { type: integer }
+        inscritosAtribuidos: { type: integer }
+        porOrigen:
+          type: array
+          items:
+            type: object
+            required: [red, contactos, pasaronAWhatsapp, inscritos]
+            properties:
+              red: { type: string, enum: [INSTAGRAM, FACEBOOK, TIKTOK] }
+              contactos: { type: integer }
+              pasaronAWhatsapp: { type: integer }
+              inscritos: { type: integer }
     RedPublicacionOpcion:
       type: object
       required: [id]

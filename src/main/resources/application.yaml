@@ -245,6 +245,30 @@ renaser:
       videos-maximos: 40
       connect-timeout-ms: 3000
       read-timeout-ms: 10000
+    # Automatizaciones de redes (specs/014): cuentas de Instagram y Páginas de Facebook/Messenger, reglas y
+    # el catálogo que lee el portero. fake (por defecto, dev y pruebas: sin Meta ni portero reales) | meta.
+    # Todo secreto SOLO por variable de entorno: nunca en este archivo.
+    automatizacion:
+      modo: ${RENASER_REDES_AUTOMATIZACION_MODO:fake}
+      # 32 bytes en base64 (openssl rand -base64 32): con ella se guarda cada credencial en la base.
+      clave-cifrado: ${RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO:}
+      # REDES_CLAVE_TRANSITO: con ella viaja cada credencial cifrada al portero (la misma que en el portero).
+      clave-transito: ${REDES_CLAVE_TRANSITO:}
+      # PORTERO_SERVICIO_TOKEN: lo que el portero presenta al pedir el catálogo y entregar el sobre.
+      servicio-token: ${PORTERO_SERVICIO_TOKEN:}
+      portero-url: ${RENASER_REDES_PORTERO_URL:}
+      portero-token: ${PORTERO_SERVICIO_TOKEN:}
+      app-id-instagram: ${RENASER_REDES_APP_ID_INSTAGRAM:}
+      app-id-facebook: ${RENASER_REDES_APP_ID_FACEBOOK:}
+      app-secret-instagram: ${RENASER_REDES_APP_SECRET_INSTAGRAM:}
+      app-secret-facebook: ${RENASER_REDES_APP_SECRET_FACEBOOK:}
+      redirect-uri: ${RENASER_REDES_OAUTH_REDIRECT_URI:https://crm.23-21-173-90.sslip.io/api/admin/redes/automatizaciones/oauth/vuelta}
+      consola-url: ${RENASER_REDES_CONSOLA_URL:/redes}
+      graph-version: ${RENASER_REDES_META_GRAPH_VERSION:v26.0}
+      # Cada cuenta arranca con el 80 % del tope de Meta.
+      limite-inicial-pct: 80
+      # Verificación horaria de la salud del token (minuto 5). "-" la apaga.
+      salud-cron: ${RENASER_REDES_SALUD_CRON:0 5 * * * *}
 
   agente:
     # fake | http

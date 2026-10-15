@@ -116,6 +116,7 @@ export type { RedEmbudo } from './models/red-embudo';
 export type { RedEmbudoEtapa } from './models/red-embudo-etapa';
 export type { RedInteraccion } from './models/red-interaccion';
 export type { RedLimites } from './models/red-limites';
+export type { RedMedicion } from './models/red-medicion';
 export type { RedOauthInicio } from './models/red-oauth-inicio';
 export type { RedPublicacionOpcion } from './models/red-publicacion-opcion';
 export type { RedPuente } from './models/red-puente';
