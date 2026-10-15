@@ -6,8 +6,16 @@ from fastapi import APIRouter, Header, Request, Response
 from starlette.concurrency import run_in_threadpool
 
 from renaser_conversacion.api.acceso import principal
-from renaser_conversacion.dominio.contratos import ResultadoEnvio, SolicitudEnvio
+from renaser_conversacion.api.esquemas import Ingreso
+from renaser_conversacion.dominio.contratos import (
+    AcuseRemoto,
+    EventoRed,
+    ResultadoAcuse,
+    ResultadoEnvio,
+    SolicitudEnvio,
+)
 from renaser_conversacion.dominio.envios_crm import EnviosCRM
+from renaser_conversacion.dominio.redes import AcusesRemotos, IngresoRedes
 
 router = APIRouter(prefix="/v1")
 
@@ -36,3 +44,22 @@ async def enviar(
     if not nuevo:
         response.status_code = 200
     return result
+
+
+@router.post("/redes/eventos", response_model=Ingreso)
+async def evento_de_red(
+    request: Request,
+    body: EventoRed,
+    clave: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+):
+    """El portero entrega lo que abre o continúa una conversación en una red (mensaje, botón o disparo de
+    comentario). Idempotente por `evento_id`; los comentarios y menciones los resuelve el portero."""
+    actor = await principal(request, escritura=True)
+    return await run_in_threadpool(IngresoRedes(request.app.state.almacen).recibir, actor, body, clave)
+
+
+@router.post("/acuses", response_model=ResultadoAcuse)
+async def acuse_de_envio(request: Request, body: AcuseRemoto):
+    """El portero informa cómo terminó un envío que el bot le delegó. Repetirlo no cambia el resultado."""
+    actor = await principal(request, escritura=True)
+    return await run_in_threadpool(AcusesRemotos(request.app.state.almacen).aplicar, actor, body)

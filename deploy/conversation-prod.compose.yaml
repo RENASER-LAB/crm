@@ -69,6 +69,32 @@ services:
       conversation-migrar:
         condition: service_completed_successfully
 
+  # Portero de redes (specs/014): misma imagen, otro proceso. Si cae, WhatsApp sigue.
+  portero:
+    image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
+    command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.portero"]
+    restart: unless-stopped
+    environment:
+      <<: *entorno
+      PORTERO_PUERTO: "8011"
+      PORTERO_BOT_URL: http://conversation-api:8010
+      CRM_CATALOGO_URL: ${CRM_CATALOGO_URL:-}
+      PORTERO_SERVICIO_TOKEN: ${PORTERO_SERVICIO_TOKEN:-}
+      META_APP_SECRET_IG: ${META_APP_SECRET_IG:-}
+      META_APP_SECRET_FB: ${META_APP_SECRET_FB:-}
+      META_WEBHOOK_VERIFY_TOKEN: ${META_WEBHOOK_VERIFY_TOKEN:-}
+      REDES_CLAVE_TRANSITO: ${REDES_CLAVE_TRANSITO:-}
+      PORTERO_CUPO_INICIAL_PCT: ${PORTERO_CUPO_INICIAL_PCT:-80}
+    depends_on:
+      conversation-migrar:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8011/salud', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
   conversation-caddy:
     image: caddy:2
     restart: unless-stopped

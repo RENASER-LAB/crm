@@ -5,6 +5,41 @@ Una entrada por sesión de trabajo relevante. La de `agent-service` tiene su pro
 
 ---
 
+## 2026-10-15 — Spec 014, frente F5: infraestructura, evaluación y documentación (fase 0)
+
+**Hecho** (rama `014/f5-infra`, desde `integracion/014`; sin push ni PR)
+- Decisión del dueño: producto completo, **sin piloto ni «medir 4 semanas»**; seguridad = interruptor por cuenta y arranque
+  al 80 % del tope de Meta (`PORTERO_CUPO_INICIAL_PCT`). Quitado de la spec (supuestos 4 y 11), del quickstart y de la guía.
+  Pendiente en archivos de otros frentes: `plan.md` (fases 1–2 y fila «2 Medir 4 semanas»), `research.md` (fila de riesgos) y
+  `tasks.md` (T051, y el «modo prueba» por defecto de T030/`data-model.md`).
+- CI (`desplegar.yml`): antes de actualizar el CRM copia a la instancia `compose.yaml`, `Caddyfile`, `crm.caddy`,
+  `Caddyfile.chatbot` y los scripts de operación; valida; **recrea Caddy**; comprueba 401 en `/api/bandeja/estado`,
+  `/api/admin/eventos` y `/api/asistentes` y 404 en `/interno/*`; si falla revierte y falla el job. Segunda comprobación
+  desde fuera con reversión. Después, pruebas del bot (base desechable), imagen única bot+portero, bot (con vuelta atrás) y
+  portero (parado si no queda sano), todos con `continue-on-error` porque no pueden tumbar al CRM. Sin pasos manuales.
+- `deploy/`: servicio `portero` en los tres compose; rutas de Caddy (snippet `portero`: `/webhooks/{instagram,messenger,tiktok}`
+  y `/oauth/*` al portero con cuerpo ≤ 1 MiB, `/interno/*` → 404); `desplegar.remoto.sh` + `ssm-ejecutar.sh`;
+  `alertas.sh` (servicio caído, cola, atascos, cuenta sin token, respaldo viejo, disco); `respaldo-bot.sh` (esquema
+  `conversacion` a S3 con retención); `instalar-tareas.sh` (cron idempotente); `subir-a-t3-medium.md`; variables nuevas en
+  `conversation.env.ejemplo` (solo nombres).
+- Evaluación: `evals/escenarios-redes.json` (71 escenarios, 57 adversariales, Instagram y Messenger),
+  `tools/escenarios_redes.py` (corredor, comparación y vetos) y `tests/unit/test_rubrica_redes.py` (18 pruebas).
+- Guía `docs/redes-automatizaciones.md`.
+
+**Verificado**
+- Local: `docker compose config -q` de los tres compose, `caddy validate` de los tres Caddyfile (imagen `caddy:2-alpine`),
+  YAML del flujo, `bash -n` de los scripts, `desplegar.remoto.sh` con docker/curl falsos (bien, clave abierta, Caddy que no valida)
+  y `alertas.sh` con docker falso; restauración de un volcado `-Fc -n conversacion` en una base de prueba.
+- Línea base de la rama: ver `quickstart.md` §Línea base.
+
+**Pendiente / riesgos**
+- Nunca ejecutado contra la instancia real: el primer despliegue a `main` lo ejercita. El portero (`renaser_conversacion.portero`)
+  no existe todavía en esta rama; el servicio queda parado si no hay módulo (continue-on-error) y `ESCR` espera su ejecutor.
+- Puerto interno del portero (8011), `/salud` y `PORTERO_CUPO_INICIAL_PCT` son supuestos de F5 a confirmar con F1.
+- El dueño: IP elástica y `t3.medium`, `CUBO_RESPALDO`, tema SNS, secretos de las apps de Meta (`docs/redes-automatizaciones.md` §2).
+
+---
+
 ## 2026-10-15 — Spec 012: cierre (T036, T042, T043) y regla de «sin código»
 
 **Hecho** (rama `012/cierre`, desde `integracion/012`; sin push ni PR)

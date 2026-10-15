@@ -13,6 +13,8 @@ from renaser_conversacion.dominio.flujos import CONTENIDO_NEUTRO, es_formulario
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
 from renaser_conversacion.dominio.postulantes import EfectosVinculo, aplicar_vinculo
+from renaser_conversacion.dominio.redes import adaptar_contenido
+from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura.medios import enriquecer_mensajes
 from renaser_conversacion.infraestructura.postgres import Almacen, bloquear_sujeto
 
@@ -24,13 +26,20 @@ class Cola:
     def tomar(self) -> dict | None:
         with self.almacen.conexion() as conn:
             turno = conn.execute(
-                """SELECT c.*, i.interlocutor FROM conversacion c
+                """SELECT c.*, i.interlocutor, a.proveedor FROM conversacion c
                 JOIN identidad_canal i ON i.id=c.identidad_id
                 JOIN cuenta_canal a ON a.id=c.cuenta_id
                 WHERE c.ultima_entrada_secuencia>c.procesada_hasta AND c.atencion='AUTOMATICA'
                 AND NOT a.bot_pausado AND (c.lease_until IS NULL OR c.lease_until<now())
                 AND NOT EXISTS(SELECT 1 FROM supresion s
                                WHERE s.ambito=c.ambito AND s.interlocutor=i.interlocutor)
+                AND NOT EXISTS(SELECT 1 FROM supresion s WHERE s.ambito=c.ambito
+                               AND s.interlocutor=i.evidencia#>>'{vinculo,telefono}'
+                               AND coalesce(i.evidencia#>>'{vinculo,revocado}','false')='false')
+                AND NOT EXISTS(SELECT 1 FROM identidad_canal v JOIN supresion s ON s.ambito=v.ambito
+                               AND s.interlocutor=v.interlocutor WHERE v.ambito=c.ambito
+                               AND v.evidencia#>>'{vinculo,telefono}'=i.interlocutor
+                               AND coalesce(v.evidencia#>>'{vinculo,revocado}','false')='false')
                 AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
                      AND m.direccion='ENTRANTE')<=now()-(%s * interval '1 second')
                 AND NOT EXISTS(SELECT 1 FROM medio md WHERE md.conversacion_id=c.id
@@ -135,7 +144,9 @@ class Cola:
         with self.almacen.conexion() as conn:
             # Orden compartido con ingreso/despacho: sujeto -> cuenta -> conversación -> envío.
             bloquear_sujeto(conn, turno["ambito"], turno["interlocutor"])
-            conn.execute("SELECT id FROM cuenta_canal WHERE id=%s FOR UPDATE", (turno["cuenta_id"],))
+            canal = conn.execute(
+                "SELECT id,proveedor FROM cuenta_canal WHERE id=%s FOR UPDATE", (turno["cuenta_id"],)
+            ).fetchone()
             actual = conn.execute(
                 "SELECT * FROM conversacion WHERE id=%s FOR UPDATE", (turno["id"],)
             ).fetchone()
@@ -144,10 +155,7 @@ class Cola:
                 and actual["revision"] == turno["revision"]
                 and actual["atencion"] == "AUTOMATICA"
                 and actual["lease_until"] > ahora()
-                and not conn.execute(
-                    "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s",
-                    (turno["ambito"], turno["interlocutor"]),
-                ).fetchone()
+                and not suprimida(conn, turno["ambito"], turno["interlocutor"])
             )
             if not valido:
                 if actual["worker_token"] == turno["worker_token"]:
@@ -157,6 +165,7 @@ class Cola:
                     )
                 return False
             postulante = aplicar_vinculo(conn, turno, efectos) if efectos else False
+            en_red = canal["proveedor"] != "whatsapp"
             for dato in propuesta.datos:
                 mensaje = next(m for m in turno["entradas"] if m["texto"] == dato.evidencia)
                 oid = nuevo_id()
@@ -177,7 +186,8 @@ class Cola:
                         modelo,
                     ),
                 ).fetchone()
-                if inserted:
+                # Una persona de red no tiene contacto en el CRM hasta el vínculo: lo captado queda en el bot.
+                if inserted and not en_red:
                     sujeto = SujetoCanal(
                         account_id=turno["cuenta_id"],
                         conversation_id=turno["id"],
@@ -226,6 +236,9 @@ class Cola:
                 if interactivo is not None
                 else {"type": "text", "body": propuesta.respuesta}
             )
+            if en_red:
+                # Instagram/Messenger: botones ≤ 3 de ≤ 20 caracteres; sin listas ni plantillas.
+                content = adaptar_contenido(content)
             grant_id = nuevo_id()
             conn.execute(
                 """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,
@@ -239,7 +252,7 @@ class Cola:
                     Jsonb(
                         {
                             "message_id": str(turno["entradas"][-1]["id"]),
-                            "origen": "WHATSAPP",
+                            "origen": canal["proveedor"].upper(),
                             "proposito": "respuesta_solicitada",
                         }
                     ),
@@ -256,7 +269,7 @@ class Cola:
                     turno["id"],
                     secuencia,
                     content["type"],
-                    propuesta.respuesta,
+                    content.get("body", propuesta.respuesta) if en_red else propuesta.respuesta,
                     Jsonb(content),
                     digest(content),
                     ahora(),
@@ -264,8 +277,8 @@ class Cola:
             )
             conn.execute(
                 """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
-                payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,derivacion)
-                VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,%s)""",
+                payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,derivacion,
+                destino_remoto) VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,%s,%s)""",
                 (
                     eid,
                     turno["ambito"],
@@ -279,6 +292,7 @@ class Cola:
                     revision,
                     ahora() + timedelta(minutes=5),
                     propuesta.derivar,
+                    "portero" if en_red else None,
                 ),
             )
             conn.execute(

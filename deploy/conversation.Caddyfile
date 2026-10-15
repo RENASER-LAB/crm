@@ -17,6 +17,19 @@
 		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 	}
 
+	# El portero de redes (specs/014): webhooks de Instagram/Messenger/TikTok y OAuth. /interno/* no sale de la red.
+	@interno path /interno /interno/*
+	handle @interno {
+		respond 404
+	}
+	@portero path /webhooks/instagram /webhooks/instagram/* /webhooks/messenger /webhooks/messenger/* /webhooks/tiktok /webhooks/tiktok/* /oauth/*
+	handle @portero {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy portero:8011
+	}
+
 	# El webhook de Meta, la API y la salud van al servicio. La autenticación es propia (credencial
 	# de servicio o sesión por operador + CSRF; HMAC en el webhook): aquí no hay basic_auth.
 	@servicio path /v1/* /webhooks/* /health/*

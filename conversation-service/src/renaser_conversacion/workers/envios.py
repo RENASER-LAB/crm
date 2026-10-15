@@ -5,13 +5,17 @@ from pydantic import ValidationError
 from renaser_conversacion.dominio.contratos import AutorizacionRef
 from renaser_conversacion.dominio.modelos import ahora
 from renaser_conversacion.dominio.politica import rechazar
+from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura.meta import RechazoCanal, id_medio
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
+from renaser_conversacion.infraestructura.remoto import remoto_configurado
 
 
 class Despachador:
-    def __init__(self, almacen, canal):
+    def __init__(self, almacen, canal, remoto=None):
         self.almacen, self.canal = almacen, canal
+        # Redes sociales (spec 014): el portero ejecuta lo que el bot decide. Sin él, solo WhatsApp.
+        self.remoto = remoto if remoto is not None else remoto_configurado()
 
     def una_vez(self) -> bool:
         with self.almacen.conexion() as conn:
@@ -89,12 +93,7 @@ class Despachador:
                         envio["contenido"].get("language"),
                     ),
                 ).fetchone()
-            suprimido = bool(
-                conn.execute(
-                    "SELECT 1 FROM supresion WHERE ambito=%s AND interlocutor=%s",
-                    (envio["ambito"], convo["interlocutor"]),
-                ).fetchone()
-            )
+            suprimido = suprimida(conn, envio["ambito"], convo["interlocutor"])
             enviados = conn.execute(
                 """SELECT count(*) AS n FROM envio WHERE conversacion_id=%s
                 AND estado IN ('DESPACHANDO','ACEPTADO','INCIERTO') AND created_at>now()-interval '1 hour'""",
@@ -139,25 +138,41 @@ class Despachador:
                 (token, self.almacen.settings.lease_seconds, envio["id"]),
             )
         # La llamada externa sucede después del commit. Un resultado desconocido jamás se reintenta a ciegas.
+        encolado = False
         try:
             salida = envio | {
                 "interlocutor": convo["interlocutor"],
                 "cuenta_externa": cuenta["cuenta_externa"],
             }
-            if medio is not None:
-                salida["medio"] = {
-                    "id": medio["id"],
-                    "mime": medio["mime"],
-                    "contenido": bytes(medio["contenido"]),
-                    "sha256": medio["sha256"],
-                }
-            provider_id = self.canal.enviar(salida)
-            estado, motivo = "ACEPTADO", None
+            if envio["destino_remoto"] == "portero":
+                if self.remoto is None:
+                    raise RechazoCanal("portero_no_configurado")
+                # El portero acepta y encola; la entrega llega por acuse (POST /v1/acuses).
+                self.remoto.enviar(salida)
+                provider_id, estado, motivo, encolado = None, "DESPACHANDO", None, True
+            else:
+                if medio is not None:
+                    salida["medio"] = {
+                        "id": medio["id"],
+                        "mime": medio["mime"],
+                        "contenido": bytes(medio["contenido"]),
+                        "sha256": medio["sha256"],
+                    }
+                provider_id = self.canal.enviar(salida)
+                estado, motivo = "ACEPTADO", None
         except RechazoCanal as rechazo:
             provider_id, estado, motivo = None, "RECHAZADO", rechazo.motivo
         except Exception:
             provider_id, estado, motivo = None, "INCIERTO", "resultado_externo_desconocido"
         with self.almacen.conexion() as conn:
+            if encolado:
+                # Sigue DESPACHANDO hasta el acuse; si el plazo vence, el barrido inicial lo deja INCIERTO.
+                conn.execute(
+                    """UPDATE envio SET lease_until=now()+(%s * interval '1 second'),revision=revision+1
+                    WHERE id=%s AND worker_token=%s AND estado='DESPACHANDO'""",
+                    (self.remoto.plazo_acuse_s, envio["id"], token),
+                )
+                return True
             conn.execute(
                 """UPDATE envio SET estado=%s,provider_id=%s,motivo=%s,lease_until=NULL,
                 revision=revision+1 WHERE id=%s AND worker_token=%s AND estado='DESPACHANDO'""",
