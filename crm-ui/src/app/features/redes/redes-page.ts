@@ -42,6 +42,7 @@ import { SettingsStore } from '../../core/settings/settings-store';
 import { miles } from '../../shared/numeros';
 import { Avatar } from '../../shared/ui/avatar';
 import { OpcionPestana, Pestanas } from '../../shared/ui/pestanas';
+import { Automatizaciones } from './automatizaciones/automatizaciones';
 import { ContenidoPagina, inicioDelPeriodo } from './contenido-pagina';
 import { ConexionTiktokVista } from './conexion-tiktok';
 import { ContenidoRedes, idFila } from './contenido-redes';
@@ -51,13 +52,14 @@ import { ResumenPaginaVista } from './resumen-pagina';
 import { ResumenRedes } from './resumen-redes';
 import { ResumenTiktokVista } from './resumen-tiktok';
 
-/** Las cinco pestañas de la sección, en el orden de la spec (FR-002). */
+/** Las pestañas de la sección: las cinco de la spec 006 (FR-002) y «Automatizaciones» (spec 014). */
 export const PESTANAS_REDES: readonly OpcionPestana[] = [
   { valor: 'resumen', etiqueta: 'Resumen' },
   { valor: 'contenido', etiqueta: 'Contenido' },
   { valor: 'pipeline', etiqueta: 'Pipeline' },
   { valor: 'calendario', etiqueta: 'Calendario' },
   { valor: 'generador', etiqueta: 'Generador' },
+  { valor: 'automatizaciones', etiqueta: 'Automatizaciones' },
 ];
 
 /** Comodidades de cada navegador, no datos del equipo (FR-002, FR-007). */
@@ -228,6 +230,7 @@ export interface AvisoCabecera {
     ConexionTiktokVista,
     ResumenTiktokVista,
     ContenidoTiktok,
+    Automatizaciones,
   ],
   template: `
     <header class="page-head cabecera">
@@ -251,6 +254,7 @@ export interface AvisoCabecera {
           }
         </div>
       </div>
+      @if (pestana() !== 'automatizaciones') {
       <div class="acciones controles">
         @if (cuentas().length || paginas().length || hayTiktok()) {
           <label class="sr-only" for="redes-cuenta">{{ etiquetaSelector() }}</label>
@@ -321,6 +325,7 @@ export interface AvisoCabecera {
           </button>
         }
       </div>
+      }
     </header>
 
     @if (esTiktok() && confirmandoDesconexion()) {
@@ -536,6 +541,9 @@ export interface AvisoCabecera {
         }
         @case ('generador') {
           <p class="vacio">Aquí irá el generador de guiones.</p>
+        }
+        @case ('automatizaciones') {
+          <app-automatizaciones />
         }
       }
     </app-pestanas>
@@ -800,6 +808,7 @@ export class RedesPage implements OnInit {
   ]);
 
   protected readonly titulo = computed(() => {
+    if (this.pestana() === 'automatizaciones') return 'Automatizaciones';
     if (this.esTiktok()) {
       const usuario = this.cuentaTiktok()?.usuario;
       return usuario ? '@' + usuario : 'TikTok';
@@ -811,6 +820,9 @@ export class RedesPage implements OnInit {
   });
 
   protected readonly subtitulo = computed(() => {
+    if (this.pestana() === 'automatizaciones') {
+      return 'Responden solas a quien comenta una palabra y siguen la conversación por mensaje privado y WhatsApp.';
+    }
     if (this.esTiktok()) {
       const c = this.cuentaTiktok();
       const ahora = this.resumenTiktok()?.ahora;
@@ -850,13 +862,14 @@ export class RedesPage implements OnInit {
   });
 
   protected readonly foto = computed(() => {
-    if (this.fotoFalla()) return null;
+    if (this.fotoFalla() || this.pestana() === 'automatizaciones') return null;
     if (this.esTiktok()) return this.cuentaTiktok()?.foto ?? null;
     if (this.esPagina()) return this.pagina()?.foto ?? null;
     return this.resumen()?.cuenta.foto ?? null;
   });
 
   protected readonly nombreAvatar = computed(() => {
+    if (this.pestana() === 'automatizaciones') return null;
     if (this.esTiktok()) return this.cuentaTiktok()?.usuario ?? null;
     return this.esPagina()
       ? (this.pagina()?.nombre ?? null)
@@ -874,6 +887,7 @@ export class RedesPage implements OnInit {
   );
 
   protected readonly lineaPeriodo = computed(() => {
+    if (this.pestana() === 'automatizaciones') return '';
     if (this.esTiktok()) {
       // Los periodos de TikTok son días de Lima, sin hora: se escriben tal cual.
       const t = this.lecturaTiktok();
