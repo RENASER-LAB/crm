@@ -164,12 +164,19 @@ class Mundo:
         self.campanas, self.eventos = {}, {}
 
     def campana(
-        self, codigo=CODIGO_A, definicion=None, version=1, ciudad="Arequipa", acceso="GRATIS", **extra
+        self,
+        codigo=CODIGO_A,
+        definicion=None,
+        version=1,
+        ciudad="Arequipa",
+        acceso="GRATIS",
+        fecha=None,
+        **extra,
     ):
         """Publica la campaña (CAMPANA + EVENTO) y, si hay definición, su versión del recorrido."""
         dia = {
             "dia_id": str(uuid4()),
-            "fecha": self.fecha.isoformat(),
+            "fecha": (fecha or self.fecha).isoformat(),
             "inicio": "09:00:00",
             "fin": "13:00:00",
             "inicio_utc": "2099-01-01T14:00:00Z",

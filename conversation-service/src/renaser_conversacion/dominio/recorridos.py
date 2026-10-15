@@ -892,16 +892,13 @@ class Recorridos:
                 occurred_at=evidencia["occurred_at"],
                 evidence_hash=evidencia["payload_hash"],
             ),
-            event_id=evento_id,
             recorrido_id=recorrido_id,
-            conversation_id=rec["conversacion_id"],
             campana_id=rec["campana_id"],
             version=rec["version"],
             paso=rec["paso"],
             estado_canonico=rec["estado_canonico"],
             abierto=rec["abierto"],
             motivo_cierre=rec["motivo_cierre"],
-            en=en,
         ).model_dump(mode="json", exclude_none=True)
         sobre = SobreIntegracion(
             schema_version=1,

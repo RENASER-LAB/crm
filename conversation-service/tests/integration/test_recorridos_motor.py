@@ -280,7 +280,9 @@ async def test_cada_cambio_deja_un_evento_y_un_sobre_ordenado_para_el_crm(mundo,
         True,
         str(campana),
     )
-    assert ultimo["subject_ref"]["conversation_id"] == ultimo["conversation_id"]
+    assert set(ultimo) == {
+        "subject_ref", "recorrido_id", "campana_id", "version", "paso", "estado_canonico", "abierto",
+    }  # fmt: skip
 
 
 async def test_un_turno_reintentado_no_repite_la_transicion(mundo):

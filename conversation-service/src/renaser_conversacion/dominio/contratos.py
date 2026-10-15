@@ -770,27 +770,23 @@ class RecorridoCambioCRM(Contrato):
     """Payload del sobre `recorrido.cambio`: un cambio del recorrido de una persona, para la ficha.
 
     `subject_ref` acredita el último mensaje de la persona (el CRM exige un sujeto acreditado); el
-    sobre viaja con `entity_id = recorrido_id` y `entity_version` creciente por recorrido.
+    sobre viaja con `entity_id = recorrido_id` y `entity_version` creciente por recorrido, y su
+    `event_id` es el de la fila de `recorrido_evento`.
     """
 
     subject_ref: SujetoCanal
-    event_id: IdNuevo
     recorrido_id: IdNuevo
-    conversation_id: IdNuevo
     campana_id: UUID
     version: Revision
     paso: IdRecorrido
     estado_canonico: EstadoCanonico
     abierto: bool
     motivo_cierre: MotivoCierre | None = None
-    en: FechaUTC
 
     @model_validator(mode="after")
     def cierre_coherente(self):
         if self.abierto == (self.motivo_cierre is not None):
             raise ValueError("Un recorrido cerrado lleva motivo y uno abierto no")
-        if self.conversation_id != self.subject_ref.conversation_id:
-            raise ValueError("La conversación no coincide con el sujeto acreditado")
         return self
 
 

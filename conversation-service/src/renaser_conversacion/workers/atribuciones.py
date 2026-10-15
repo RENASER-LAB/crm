@@ -198,7 +198,6 @@ class RecorridosCambio(EntregaCRM):
             or sobre.origin != self.ORIGEN
             or sobre.entity_type != self.ENTIDAD
             or payload.recorrido_id != sobre.entity_id
-            or payload.event_id != sobre.event_id
         ):
             raise ErrorDominio("evento_no_acreditado", "Origen o hash del evento inválidos", 422)
         s = payload.subject_ref
@@ -212,12 +211,12 @@ class RecorridosCambio(EntregaCRM):
                 JOIN identidad_canal i ON i.id=c.identidad_id
                 LEFT JOIN mensaje m ON m.id=%s
                 WHERE e.id=%s AND e.recorrido_id=%s""",
-                (s.message_id, payload.event_id, payload.recorrido_id),
+                (s.message_id, sobre.event_id, payload.recorrido_id),
             ).fetchone()
         if not fila or (
             fila["secuencia"] != sobre.entity_version
             or fila["ambito"] != sobre.ambito
-            or fila["conversacion_id"] != payload.conversation_id
+            or fila["conversacion_id"] != s.conversation_id
             or fila["campana_id"] != payload.campana_id
             or fila["cuenta_id"] != s.account_id
             or fila["interlocutor"] != s.interlocutor
