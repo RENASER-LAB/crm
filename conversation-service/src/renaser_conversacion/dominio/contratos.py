@@ -85,6 +85,15 @@ class SujetoRed(Contrato):
     evidence_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+def sujeto_de(proveedor: str, *, interlocutor: str, **campos) -> "SujetoCanal | SujetoRed":
+    """El sujeto que corresponde al proveedor de la cuenta. Las personas de redes se guardan como
+    `<red>:<id>` en `identidad_canal`; el contrato lleva la red y el id del proveedor por separado."""
+    if proveedor == "whatsapp":
+        return SujetoCanal(interlocutor=interlocutor, **campos)
+    red, _, persona = interlocutor.partition(":")
+    return SujetoRed(red=red.upper(), interlocutor=persona, **campos)
+
+
 class AutorizacionRef(Contrato):
     id: IdNuevo
     revision: Revision
@@ -270,7 +279,7 @@ class CapturaCRM(Contrato):
 class AtribucionCRM(Contrato):
     """Enlace `(c:…)` con el que escribió el interlocutor; el CRM resuelve campaña y variante."""
 
-    subject_ref: SujetoCanal
+    subject_ref: SujetoCanal | SujetoRed
     atribucion_id: IdNuevo
     codigo: str = Field(pattern=r"^[0-9a-hjkmnp-tv-z]{8}$")
     canal: CanalCRM = "WHATSAPP"
@@ -503,7 +512,7 @@ class EstadoAtencion(Contrato):
     state: Literal["AUTOMATICA", "PENDIENTE_HUMANO", "TOMADA", "CERRADA"]
     revision: Annotated[int, Field(ge=0, strict=True)]
     operador_id: IdNuevo | None = None
-    subject_ref: SujetoCanal | None = None
+    subject_ref: SujetoCanal | SujetoRed | None = None
     authorization_ref: AutorizacionRef | None = None
     window_until: FechaUTC | None = None
 
@@ -968,3 +977,18 @@ class LeidoRed(EventoRedBase):
 
 
 EventoRed = Annotated[MensajeRed | BotonRed | DisparoRed | LeidoRed, Field(discriminator="tipo")]
+
+
+class AcuseRemoto(Contrato):
+    """Resultado de un envío que el bot delegó al portero (`POST /v1/acuses`)."""
+
+    envio_id: IdNuevo
+    estado: Literal["ENTREGADO", "RECHAZADO", "INCIERTO"]
+    id_externo: Annotated[str, Field(min_length=1, max_length=256)] | None = None
+    motivo: Annotated[str, Field(min_length=1, max_length=128)] | None = None
+
+
+class ResultadoAcuse(Contrato):
+    envio_id: IdNuevo
+    execution: Literal["PENDIENTE", "DESPACHANDO", "ACEPTADO", "RECHAZADO", "INCIERTO"]
+    revision: Revision

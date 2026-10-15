@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from psycopg.types.json import Jsonb
 
-from renaser_conversacion.dominio.contratos import AutorizacionRef, EstadoAtencion, SujetoCanal
+from renaser_conversacion.dominio.contratos import AutorizacionRef, EstadoAtencion, sujeto_de
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
@@ -38,7 +38,9 @@ def sujeto(conn, c):
     ).fetchone()
     if not m:
         return None
-    return SujetoCanal(
+    proveedor = conn.execute("SELECT proveedor FROM cuenta_canal WHERE id=%s", (c["cuenta_id"],)).fetchone()
+    return sujeto_de(
+        proveedor["proveedor"],
         account_id=c["cuenta_id"],
         conversation_id=c["id"],
         interlocutor=c["interlocutor"],
