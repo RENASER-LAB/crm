@@ -204,6 +204,25 @@ class Mundo:
         self.campanas[codigo], self.eventos[codigo] = campana_id, evento_id
         return campana_id
 
+    def relacionar(self, *codigos):
+        """El CRM dice que la persona está inscrita en el evento de estas campañas."""
+        ids = {str(self.eventos[c]) for c in codigos}
+
+        async def inscritos(turno):
+            return ids
+
+        self.motor.eventos_del_crm = inscritos
+
+    def crm_caido(self, lento=False):
+        import asyncio
+
+        async def falla(turno):
+            if lento:
+                await asyncio.sleep(30)
+            raise RuntimeError("CRM caído")
+
+        self.motor.eventos_del_crm = falla
+
     async def decir(self, texto="", *, boton=None, remitente="51999999001", completar=True, datos=()):
         from renaser_conversacion.dominio.modelos import Entrada, Propuesta, ahora
 

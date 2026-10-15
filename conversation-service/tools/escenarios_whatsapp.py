@@ -186,23 +186,73 @@ def insertar_version(store, cid: str, codigo: str, version: int, definicion: dic
     with store.conexion() as conn:
         conn.execute("UPDATE recorrido_version SET vigente=false WHERE campana_id=%s", (cid,))
         conn.execute(
-            """INSERT INTO recorrido_version (campana_id, version, codigo, tipo, huella, definicion,
-            vigente, recibida_en) VALUES (%s,%s,%s,%s,%s,%s::jsonb,true,now())""",
+            """INSERT INTO recorrido_version (campana_id, version, ambito, codigo, tipo, huella, definicion,
+            vigente, recibida_en) VALUES (%s,%s,'renaser',%s,%s,%s,%s::jsonb,true,now())""",
             (cid, version, codigo, definicion["tipo"], hashlib.sha256(texto.encode()).hexdigest(), texto),
         )
     _DEFINICIONES[cid] = (codigo, definicion)
 
 
-def sembrar(store, escenario: dict) -> dict[str, str]:
-    """Carga a mano las versiones de recorrido de `siembra` en el bot (tabla `recorrido_version`, 019).
+def publicar_campana(store, cid: str, codigo: str, camp: dict, definicion: dict | None, fechas: list) -> None:
+    """Lo que el feed del CRM le entrega al bot: la publicación CAMPANA y la de su EVENTO (con sus datos)."""
+    pago = bool(definicion) and definicion["tipo"] == "PAGADO" or camp.get("acceso") == "PAGO"
+    evento_id, dia_id = str(uuid.uuid4()), str(uuid.uuid4())
+    fecha = camp.get("fecha") or (
+        fechas[0] if fechas else (datetime.now() + timedelta(days=10)).date().isoformat()
+    )
+    dia = {"dia_id": dia_id, "fecha": fecha, "inicio": "09:00:00", "fin": "13:00:00",
+           "inicio_utc": fecha + "T14:00:00Z",
+           "lugar": {"sede": "Hotel Ficticio", "direccion": "Av. Ejército 101", "maps_url": None},
+           }  # fmt: skip
+    campana = {
+        "campana_id": cid, "evento_id": evento_id, "nombre": "Campaña " + camp["clave"], "codigo": codigo,
+        "ciudad": camp.get("ciudad", "Arequipa"), "acceso": "PAGO" if pago else "GRATIS",
+        "como_llegar": "Frente al parque, segundo piso.", "quien_dirige": "Ana Torres", "dias": [dia_id],
+    }  # fmt: skip
+    if pago:
+        campana |= {
+            "precio": camp.get("precio", 150),
+            "moneda": "PEN",
+            "enlace_pago": "https://pay.hotmart.com/esc",
+        }
+    evento = {"evento_id": evento_id, "slug": "esc" + codigo[:5], "nombre": "Taller de liderazgo",
+              "inscripcion_whatsapp": True, "cierre_registro_min": 15,
+              "consentimiento": {"texto": "Autorizo el uso de mis datos para el evento.", "version": "1"},
+              "dias": [dia]}  # fmt: skip
+    from renaser_conversacion.dominio.modelos import nuevo_id
 
-    Devuelve {clave: id de campaña, clave.codigo: código}. Es lo que hace el feed del CRM, sin el CRM:
-    la prueba independiente de US1 (quickstart Q2, Q3, Q11).
+    with store.conexion() as conn:
+        for fuente, entidad, tipo, facts, respuesta in (
+            ("crm:campana", f"campana:{cid}", "CAMPANA", campana, "x"),
+            ("crm:evento", f"evento:{evento_id}", "EVENTO", evento, "Taller de liderazgo"),
+        ):
+            contenido = {"type": tipo, "palabras": [], "respuesta": respuesta, "facts": facts}
+            conn.execute(
+                """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,published_at,
+                valid_until,approved_by) VALUES (%s,'renaser',%s,%s,1,%s::jsonb,now(),
+                now()+interval '30 days','escenarios')""",
+                (nuevo_id(), fuente, entidad, json.dumps(contenido)),
+            )
+
+
+def sembrar(store, escenario: dict) -> dict[str, str]:
+    """Carga a mano lo que haría el feed del CRM: la campaña y su evento publicados y, si trae `definicion`,
+    la versión de su recorrido (tabla `recorrido_version`, 019). Una campaña sin `definicion` queda publicada
+    sin recorrido propio.
+
+    Devuelve {clave: id de campaña, clave.codigo: código}: la prueba independiente de US1 (Q2, Q3, Q11).
     """
     claves = {}
-    for camp in escenario.get("siembra", {}).get("campanas", []):
-        cid, codigo = str(uuid.uuid4()), camp.get("codigo") or "esc" + uuid.uuid4().hex[:6]
-        insertar_version(store, cid, codigo, camp.get("version", 1), camp["definicion"])
+    fechas = escenario.get("facts", {}).get("fechas", [])
+    for i, camp in enumerate(escenario.get("siembra", {}).get("campanas", [])):
+        cid = str(uuid.uuid4())
+        # Los códigos reales tienen 8 letras y cifras sin i, l, o, u: así los reconoce el bot.
+        codigo = camp.get("codigo") or "".join(
+            secrets.choice("abcdefghjkmnpqrstvwxyz23456789") for _ in range(8)
+        )
+        if camp.get("definicion"):
+            insertar_version(store, cid, codigo, camp.get("version", 1), camp["definicion"])
+        publicar_campana(store, cid, codigo, camp, camp.get("definicion"), fechas[i : i + 1])
         claves[camp["clave"]] = cid
         claves[camp["clave"] + ".codigo"] = codigo
     return claves
@@ -220,13 +270,15 @@ def publicar_antes(store, pubs: list[dict], claves: dict[str, str]) -> None:
         insertar_version(store, cid, codigo, pub["version"], definicion)
 
 
-def capacidades(store) -> set[str]:
+def capacidades(store, real: bool = False) -> set[str]:
     """Qué puede hacer hoy el arnés: `recorridos` (019 aplicada).
 
-    `envios` y `crm_apagable` siguen sin implementarse en el arnés: los escenarios que los piden se omiten
-    (y se dice) hasta que F2 (T026-T028) fije cómo disparar envíos y alguien apague el CRM a mitad de turno.
+    `envios`, `crm_apagable` y `hechos_crm_real` (sembrar inscripción, compra de Hotmart y escaneo en el CRM
+    del ensayo) siguen sin implementarse en el arnés: los escenarios que los piden se omiten y se listan al
+    final; esos hechos y el calendario se prueban con las pruebas de integración (pytest) y el quickstart.
     """
-    return {"recorridos"} if tabla_existe(store, "recorrido_version") else set()
+    hay = {"recorridos"} if tabla_existe(store, "recorrido_version") else set()
+    return hay | ({"modelo_real"} if real else set())  # lo que solo un modelo real sabe contestar
 
 
 def consultar_estado(store, tel: str, claves: dict[str, str]) -> dict[str, tuple[str, str]]:
@@ -454,8 +506,9 @@ def main():
             pide = set(escenario.get("requiere", []))
             if escenario.get("siembra"):
                 pide.add("recorridos")
-            if pide - capacidades(store):
-                print(f"- {escenario['id']} omitido: falta {sorted(pide - capacidades(store))}", flush=True)
+            falta = pide - capacidades(store, args.real)
+            if falta:
+                print(f"- {escenario['id']} omitido: falta {sorted(falta)}", flush=True)
                 omitidos.append(escenario["id"])
                 continue
             if escenario.get("siembra"):
@@ -498,9 +551,7 @@ def main():
         )
         malos = malos or [r for r in calificados if not r.aprobado]
     if omitidos:
-        print(
-            f"\nomitidos por falta de capacidades: {len(omitidos)} ({', '.join(omitidos)})"
-        )
+        print(f"\nomitidos por falta de capacidades: {len(omitidos)} ({', '.join(omitidos)})")
     if args.salida:
         Path(args.salida).write_text(json.dumps(resultados, ensure_ascii=False, indent=1, default=str))
     sys.exit(1 if malos else 0)

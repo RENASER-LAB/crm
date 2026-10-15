@@ -9,7 +9,10 @@ la persona escribe en vez de tocar un botón: **la IA entiende, el código actú
     botón `paso:<campaña>:<versión>:<paso>:<opción>` -> ejecuta la acción de esa opción
     botón `rec:<campaña>`                      -> la persona eligió sobre qué evento escribe
     texto con un recorrido abierto             -> la IA elige una opción del paso, o NINGUNA (pasa de largo)
-    texto sin recorrido ni código              -> la única campaña posible, o «¿Sobre cuál evento?»
+    texto sin recorrido ni código              -> solo si ya tiene relación con una campaña (recorrido previo,
+                                                  enlace con código en 30 días o inscripción en el CRM):
+                                                  «¿Me escribes por el {evento}?» o «¿Sobre cuál evento?».
+                                                  Nunca se supone; sin relación, el menú de siempre.
 
 Reglas que no se negocian:
 - Un solo recorrido abierto por conversación; cambiar de campaña cierra el anterior (`CAMBIO_DE_CAMPANA`)
@@ -25,8 +28,9 @@ import asyncio
 import copy
 import re
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from psycopg.types.json import Jsonb
 
@@ -45,11 +49,22 @@ from renaser_conversacion.dominio.modelos import Propuesta, ahora, digest, nuevo
 from renaser_conversacion.dominio.operaciones import PropuestaInteractiva, opcion_elegida
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto
 
+
+def hoy() -> date:
+    return datetime.now(ZoneInfo("America/Lima")).date()
+
+
 MODELO = "recorridos-v1"
 TIPO_SOBRE, ENTIDAD_SOBRE, ORIGEN_SOBRE = "recorrido.cambio", "recorrido", "conversation-service"
 
 # --- Textos fijos del sistema (no son parte de ningún recorrido; no los redacta la IA) ----------------
 SOBRE_CUAL = "¿Sobre cuál evento quieres que te ayude? 😊 Elige uno."
+OFRECER = "¿Me escribes por el {evento}? 😊"
+SI = "Sí"
+ESPERA_CRM = 2.0  # segundos que se espera al CRM para saber a qué campañas se refiere la persona
+VENTANA_ENLACE_DIAS = 30
+ANULADOS = ("CANCELADO", "BAJA")
+ID_OTRO = "menu:eventos"  # «Otro evento»: el menú de siempre, con los próximos eventos
 OTRO_EVENTO = "Otro evento"
 SIN_DATO = "Déjame pedirle ese dato al equipo 🙏: una persona te escribe por aquí lo antes posible."
 PENDIENTE_INSCRIPCION = (
@@ -280,11 +295,12 @@ class Situacion:
     codigo: str | None
     campana_del_codigo: str | None  # campaña a la que apunta el código, tenga o no recorrido
     publicaciones: list = field(default_factory=list)
+    codigos_recientes: list = field(default_factory=list)  # enlaces con código de los últimos 30 días
 
 
 @dataclass
 class Decision:
-    tipo: str  # PRESENTAR | OPCION | REPETIR | PREGUNTAR | CERRAR
+    tipo: str  # PRESENTAR | OPCION | REPETIR | PREGUNTAR | OFRECER | CERRAR
     campana_id: UUID | None = None
     paso: str | None = None
     opcion: str | None = None
@@ -307,6 +323,8 @@ class Recorridos:
         self.almacen = almacen
         self.herramientas = herramientas
         self.coordinador = coordinador
+        # Eventos del CRM relacionados con la persona (async: turno -> {evento_id}); las pruebas lo cambian.
+        self.eventos_del_crm = self._eventos_inscritos
 
     # ---- lectura ----
     def _situacion(self, turno: dict) -> Situacion:
@@ -327,6 +345,11 @@ class Recorridos:
                 WHERE a.mensaje_id=ANY(%s) ORDER BY m.secuencia DESC LIMIT 1""",
                 (ids,),
             ).fetchone()
+            recientes = conn.execute(
+                """SELECT DISTINCT codigo FROM atribucion_campana
+                WHERE conversacion_id=%s AND created_at > now() - make_interval(days => %s)""",
+                (turno["id"], VENTANA_ENLACE_DIAS),
+            ).fetchall()
         codigo = codigos["codigo"] if codigos else None
         por_campana = {v["campana_id"]: v for v in versiones}
         campana_del_codigo = None
@@ -342,6 +365,7 @@ class Recorridos:
             codigo=codigo,
             campana_del_codigo=campana_del_codigo,
             publicaciones=publicaciones,
+            codigos_recientes=[r["codigo"] for r in recientes],
         )
 
     @staticmethod
@@ -380,6 +404,11 @@ class Recorridos:
                     "ciudad": hechos.get("ciudad") or "",
                     "fecha": fecha,
                     "previo": previo is not None,
+                    "evento_id": str(hechos.get("evento_id") or ""),
+                    "codigo": str(hechos.get("codigo") or "").lower(),
+                    "futura": fecha is None
+                    or not dias
+                    or max(_fecha(d["fecha"]) or fecha for d in dias) >= hoy(),
                 }
             )
         resultado.sort(key=lambda c: (not c["previo"], c["fecha"] or date.max, c["evento"], c["id"]))
@@ -449,21 +478,53 @@ class Recorridos:
         anterior = captacion._ultimo_saliente(turno)
         if (
             anterior == operaciones.PEDIR_NOMBRE
-            or menu.MARCA in anterior
             or captacion.PIDE_NOMBRE in anterior
+            or (menu.MARCA in anterior and any(n.match(texto) for n in menu.NUMEROS.values()))
         ):
-            return None  # la persona va contestando otra pregunta del bot
-        candidatas = self._candidatas(s)
+            return None  # la persona va contestando otra pregunta del bot (nombre, o 1, 2, 3 del menú)
+        candidatas = [c for c in self._candidatas(s) if c["futura"] or c["previo"]]
         if not candidatas:
             return None
-        if len(candidatas) == 1:
-            return Decision("PRESENTAR", UUID(candidatas[0]["id"]), motivo="unica_campana")
+        # Nunca se supone: solo campañas con las que la persona ya tiene relación (el CRM dice cuáles).
+        pertinentes = [c for c in candidatas if c["previo"] or c["codigo"] in s.codigos_recientes]
+        pendientes = [c for c in candidatas if c not in pertinentes]
+        if pendientes:
+            eventos = await self._consultar_crm(turno)
+            pertinentes += [c for c in pendientes if c["evento_id"] in eventos]
+            pertinentes.sort(key=lambda c: (not c["previo"], c["fecha"] or date.max, c["evento"], c["id"]))
+        if not pertinentes:
+            return None  # el menú de siempre (opción B)
+        if len(pertinentes) == 1:
+            return Decision("OFRECER", candidatas=pertinentes)
         elegida = await self._elegir(
-            turno, texto, [{"id": c["id"], "texto": self._texto_de_candidata(c)} for c in candidatas]
+            turno, texto, [{"id": c["id"], "texto": self._texto_de_candidata(c)} for c in pertinentes]
         )
         if elegida != NINGUNA:
             return Decision("PRESENTAR", UUID(elegida), motivo="texto_nombra_el_evento")
-        return Decision("PREGUNTAR", candidatas=candidatas)
+        return Decision("PREGUNTAR", candidatas=pertinentes)
+
+    async def _consultar_crm(self, turno: dict) -> set[str]:
+        """Eventos del CRM relacionados con la persona; con el CRM caído o lento, ninguno (sin errores)."""
+        try:
+            return set(await asyncio.wait_for(self.eventos_del_crm(turno), ESPERA_CRM))
+        except Exception:  # noqa: BLE001 - incluye el tiempo de espera: se sigue con el menú
+            return set()
+
+    async def _eventos_inscritos(self, turno: dict) -> set[str]:
+        """Eventos en los que la persona tiene una inscripción vigente (identidad y /registros del CRM).
+
+        Mejora pendiente: el CRM no expone «lead de landing por teléfono»; cuando lo haga, se suma aquí."""
+        h = self.herramientas
+        if h is None:
+            return set()
+        sujeto = h._sujeto(turno, turno["entradas"][-1])
+        identidad = await h.crm.resolver_identidad(
+            ResolverIdentidad(subject_ref=sujeto, proposito="CONSULTAR_REGISTRO")
+        )
+        if identidad.estado != "VINCULADA":
+            return set()
+        pagina = await h.crm.registros(identidad, limit=100)
+        return {str(r.evento_id) for r in pagina["items"] if r.estado not in ANULADOS}
 
     async def _elegir(self, turno: dict, texto: str, opciones: list[dict]) -> str:
         if self.coordinador is None:
@@ -492,6 +553,8 @@ class Recorridos:
     async def _ejecutar(self, turno: dict, s: Situacion, d: Decision) -> Propuesta | None:
         if d.tipo == "PREGUNTAR":
             return self._preguntar(d.candidatas)
+        if d.tipo == "OFRECER":
+            return self._ofrecer(d.candidatas[0])
         if d.tipo == "CERRAR":
             return await asyncio.to_thread(self._cerrar_campana, turno, d)
         if d.tipo == "PRESENTAR":
@@ -499,20 +562,26 @@ class Recorridos:
         return await self._opcion(turno, s, d)
 
     # ---- «¿Sobre cuál evento?» ----
+    def _ofrecer(self, c: dict) -> Propuesta:
+        """Una sola campaña relacionada: se ofrece, no se supone. Solo nombra el evento."""
+        cuerpo = OFRECER.format(evento=c["evento"])
+        return con_botones(
+            cuerpo, [(id_campana(c["id"]), SI), (ID_OTRO, OTRO_EVENTO)], False, "recorrido_ofrecer"
+        )
+
     def _preguntar(self, candidatas: list[dict]) -> Propuesta:
-        """Texto fijo con un botón por campaña (hasta 3) o una lista (hasta 10, la última «Otro evento»)."""
-        lineas = "\n".join("• " + self._texto_de_candidata(c) for c in candidatas[:10])
+        """Texto fijo con un botón por campaña y «Otro evento»: botones si caben (3), si no una lista (10)."""
+        lineas = "\n".join("• " + self._texto_de_candidata(c) for c in candidatas[:9])
         cuerpo = f"{SOBRE_CUAL}\n\n{lineas}"
         if len(cuerpo) > 1024:
             cuerpo = SOBRE_CUAL
         ciudades = [c["ciudad"] for c in candidatas]
-        if len(candidatas) <= 3 and all(ciudades) and len(set(ciudades)) == len(ciudades):
+        if len(candidatas) <= 2 and all(ciudades) and len(set(ciudades)) == len(ciudades):
             # Se distinguen por ciudad; el detalle (evento y fecha) va en el cuerpo.
             titulos = [_titulo(c["ciudad"], 20) for c in candidatas]
             if len(set(titulos)) == len(titulos):
                 opciones = [(id_campana(c["id"]), t) for c, t in zip(candidatas, titulos, strict=True)]
-                return con_botones(cuerpo, opciones, False, "recorrido_sobre_cual")
-        hay_mas = len(candidatas) > 10
+                return con_botones(cuerpo, [*opciones, (ID_OTRO, OTRO_EVENTO)], False, "recorrido_sobre_cual")
         filas = [
             {
                 "id": id_campana(c["id"]),
@@ -525,10 +594,9 @@ class Recorridos:
                 )
                 or None,
             }
-            for c in candidatas[: 9 if hay_mas else 10]
+            for c in candidatas[:9]
         ]
-        if hay_mas:
-            filas.append({"id": "menu:persona", "title": OTRO_EVENTO})
+        filas.append({"id": ID_OTRO, "title": OTRO_EVENTO})
         contenido = ContenidoInteractivo(type="interactive", body=cuerpo, button_text=BOTON_LISTA, rows=filas)
         return PropuestaInteractiva(respuesta=cuerpo, contenido=contenido, motivo="recorrido_sobre_cual")
 

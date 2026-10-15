@@ -49,7 +49,8 @@ def test_definiciones_de_la_suite_cumplen_el_esquema_del_contrato():
     esquema = json.loads((CONTRATOS / "recorrido-definicion.schema.json").read_text())
     for e in SUITE:
         for camp in e.get("siembra", {}).get("campanas", []):
-            jsonschema.validate(camp["definicion"], esquema)
+            if "definicion" in camp:  # una campaña publicada sin recorrido propio no la trae
+                jsonschema.validate(camp["definicion"], esquema)
 
 
 def test_las_claves_de_los_mensajes_existen_en_la_siembra():
@@ -110,6 +111,7 @@ class FakeStore:
 
 def test_corredor_omite_lo_que_el_bot_aun_no_tiene():
     assert corredor.capacidades(FakeStore()) == set()
+    assert corredor.capacidades(FakeStore({"recorrido_version"}), real=True) == {"recorridos", "modelo_real"}
     assert corredor.capacidades(FakeStore({"recorrido_version"})) == {"recorridos"}
     assert corredor.consultar_estado(FakeStore(), "519", {}) == {}
     assert corredor.consultar_envios(FakeStore(), "519", None) == []

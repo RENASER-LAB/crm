@@ -34,6 +34,7 @@ def banco(almacen, cuenta):
     herramientas = HerramientasFalsas()
     turnos = Turnos(almacen, Coordinador(almacen.settings), herramientas)
     mundo = Mundo(almacen, cuenta)
+    mundo.motor = turnos.recorridos  # lo que el CRM diga de la persona (relacionar) llega al motor real
 
     class Banco:
         def __init__(self):
@@ -132,11 +133,21 @@ async def test_sin_codigo_ni_recorrido_la_captacion_de_redes_sigue_igual(banco):
     assert b.modelos() == ["captacion-redes-v1"]
 
 
-async def test_sin_codigo_con_una_sola_campana_con_recorrido_se_usa_esa(banco):
+async def test_sin_codigo_ni_relacion_con_una_campana_sigue_el_menu_de_siempre(banco):
     b, mundo, _ = banco
     mundo.campana(definicion=gratuita())
     enviado = await b.decir("hola")
-    assert enviado["body"].startswith("¡Hola! Gracias por escribir sobre")
+    assert enviado["body"].startswith("¡Hola! 👋 Soy el asistente de RENASER")
+    assert mundo.recorridos() == []
+
+
+async def test_sin_codigo_con_una_inscripcion_en_el_crm_se_ofrece_no_se_supone(banco):
+    b, mundo, _ = banco
+    mundo.campana(definicion=gratuita())
+    mundo.relacionar(CODIGO_A)
+    enviado = await b.decir("hola")
+    assert "¿Me escribes por el Taller de liderazgo?" in str(enviado)
+    assert mundo.recorridos() == []
 
 
 async def test_el_texto_que_responde_a_una_pregunta_del_bot_no_abre_un_recorrido(banco):
