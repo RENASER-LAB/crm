@@ -7,7 +7,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Techos documentados por Meta (por hora y cuenta) y arranque al 80 % (decisión del dueño, 15/10).
 TECHO_META_H = {"PRIVADA": 750, "DM": 3750, "PUBLICA": 375}
-ARRANQUE = 0.8
+ARRANQUE_PCT = 80
 
 
 class AjustesPortero(BaseSettings):
@@ -27,11 +27,17 @@ class AjustesPortero(BaseSettings):
     catalogo_url: str = Field("", validation_alias="CRM_CATALOGO_URL")
     bot_url: str = Field("", validation_alias="PORTERO_BOT_URL")
     bot_token: SecretStr = Field(SecretStr(""), validation_alias="PORTERO_BOT_TOKEN")
-    version_api: str = Field("v21.0", validation_alias="META_API_VERSION", pattern=r"^v\d{1,3}\.\d$")
+    version_api: str = Field(
+        "v21.0",
+        validation_alias=AliasChoices("META_GRAPH_VERSION", "META_API_VERSION"),
+        pattern=r"^v\d{1,3}\.\d$",
+    )
     timeout_s: float = Field(10.0, gt=0, le=30, validation_alias="PORTERO_TIMEOUT_S")
-    puerto: int = Field(8091, ge=1024, le=65535, validation_alias="PORTERO_PUERTO")
+    puerto: int = Field(8011, ge=1024, le=65535, validation_alias="PORTERO_PUERTO")
     # El CRM es el dueño de las credenciales; la renovación local queda apagada salvo decisión expresa.
     renovar_en_portero: bool = Field(False, validation_alias="PORTERO_RENOVAR_TOKEN")
+    # Seguridad operativa: cada clase arranca usando solo este % del techo de Meta (decisión del dueño: 80).
+    cupo_inicial_pct: int = Field(80, ge=1, le=100, validation_alias="PORTERO_CUPO_INICIAL_PCT")
     # Frenos de cuenta
     freno_rechazos: int = Field(3, ge=1, le=20, validation_alias="PORTERO_FRENO_RECHAZOS")
     freno_minutos: int = Field(60, ge=1, le=1440, validation_alias="PORTERO_FRENO_MINUTOS")

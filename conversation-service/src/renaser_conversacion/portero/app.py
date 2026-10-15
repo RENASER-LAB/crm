@@ -124,7 +124,9 @@ def crear_app_portero(
                     canales,
                     bot or ClienteBotHttp(ajustes.bot_url, ajustes.bot_token.get_secret_value()),
                     crm_sobre
-                    or ClienteSobreHttp(settings.crm_base_url, settings.crm_token.get_secret_value()),
+                    or ClienteSobreHttp(
+                        ajustes.catalogo_url or settings.crm_base_url, settings.crm_token.get_secret_value()
+                    ),
                     ajustes,
                     latidos,
                     cat,

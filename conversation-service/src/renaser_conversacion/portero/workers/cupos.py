@@ -9,23 +9,25 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 
-from renaser_conversacion.portero.ajustes import ARRANQUE, TECHO_META_H
+from renaser_conversacion.portero.ajustes import ARRANQUE_PCT, TECHO_META_H
 
 CLASES = ("PRIVADA", "DM", "PUBLICA")
 CLAVE_LIMITE = {"PRIVADA": "privada_h", "DM": "dm_h", "PUBLICA": "publica_h"}
 
 
-def tope_de(clase: str, limites: dict | None) -> int:
+def tope_de(clase: str, limites: dict | None, pct: int = ARRANQUE_PCT) -> int:
     techo = TECHO_META_H[clase]
     pedido = (limites or {}).get(CLAVE_LIMITE[clase])
     if isinstance(pedido, int | float) and not isinstance(pedido, bool) and pedido >= 0:
         return min(int(pedido), techo)
-    return int(techo * ARRANQUE)
+    return techo * pct // 100
 
 
-def reservar(conn, cuenta_id: UUID | str, clase: str, limites: dict | None) -> datetime | None:
+def reservar(
+    conn, cuenta_id: UUID | str, clase: str, limites: dict | None, pct: int = ARRANQUE_PCT
+) -> datetime | None:
     """Reserva un cupo de la hora actual. Devuelve la ventana reservada, o None si no queda cupo."""
-    tope = tope_de(clase, limites)
+    tope = tope_de(clase, limites, pct)
     conn.execute(
         """INSERT INTO portero_cupo(cuenta_id, clase, ventana, usados, tope)
         VALUES (%s, %s, date_trunc('hour', now()), 0, %s)

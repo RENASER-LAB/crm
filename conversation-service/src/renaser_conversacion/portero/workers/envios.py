@@ -161,7 +161,9 @@ class Despachador:
                 WHERE c.estado = 'ACTIVA'"""
             ).fetchall()
             for fila in filas:
-                ventana = cupos.reservar(conn, fila["cuenta_id"], fila["clase"], fila["cuenta_limites"])
+                ventana = cupos.reservar(
+                    conn, fila["cuenta_id"], fila["clase"], fila["cuenta_limites"], self.aj.cupo_inicial_pct
+                )
                 if ventana is None:
                     continue  # otro proceso agotó el cupo entre la consulta y la reserva
                 conn.execute(
@@ -260,7 +262,7 @@ class Despachador:
 
     def _frenar_si_corresponde(self, conn, cuenta_id, motivo: str) -> None:
         n = conn.execute(
-            """SELECT count(*) AS n FROM portero_envio WHERE cuenta_id=%s
+            """SELECT COALESCE(sum(intentos), 0) AS n FROM portero_envio WHERE cuenta_id=%s
             AND (resultado->>'freno_en')::timestamptz > now() - make_interval(mins => %s)""",
             (cuenta_id, self.aj.freno_minutos),
         ).fetchone()["n"]
