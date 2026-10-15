@@ -71,6 +71,7 @@ export function textoLimite(n: number | undefined): string {
     </div>
   `,
   styles: `
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .bloque { padding: var(--e-4); display: flex; flex-direction: column; gap: var(--e-3); }
     .ayuda { margin: 0; font-size: var(--fs-sm); max-width: 60ch; }
     h3 { margin: var(--e-2) 0 0; font-size: var(--fs-base); }

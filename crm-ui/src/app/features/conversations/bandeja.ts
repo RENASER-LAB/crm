@@ -240,6 +240,7 @@ type Lector = { get(nombre: string): string | null };
     .demorada { color: var(--mal-texto); font-weight: 650; }
     .tel { font-variant-numeric: tabular-nums; }
     .filtro-red select { width: 100%; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .vino-de {
       display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-2);
       padding: var(--e-2) var(--e-3); border-radius: var(--r-md);

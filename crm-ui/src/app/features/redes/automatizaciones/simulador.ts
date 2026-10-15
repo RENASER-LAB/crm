@@ -82,6 +82,7 @@ export function pasoDeSimulacion(p: string): string {
   `,
   styles: `
     :host { display: block; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .simulador { padding: var(--e-4); background: var(--superficie-2); border-radius: var(--r-md); }
     h4 { margin: 0 0 var(--e-1); font-size: var(--fs-base); }
     .ayuda { margin: 0 0 var(--e-3); font-size: var(--fs-xs); color: var(--texto-sec); }

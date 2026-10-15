@@ -33,6 +33,6 @@ describe('conversacion-red', () => {
     expect(msg).toContain('Instagram no permite escribirle');
     expect(msg).not.toContain('plantilla');
     expect(motivoVentanaDeRed({ ...ig, window_until: enHoras(5) }, Date.now())).toBeNull();
-    expect(motivoVentanaDeRed(ig, Date.now())).toBeNull();
+    expect(motivoVentanaDeRed(ig, Date.now())).toContain('Todavía no hay una ventana abierta');
   });
 });

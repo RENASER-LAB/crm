@@ -87,6 +87,7 @@ import { Etiqueta } from '../../../shared/ui/etiqueta';
   `,
   styles: `
     :host { display: block; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .filtros { display: flex; flex-wrap: wrap; gap: var(--e-2); margin-bottom: var(--e-4); }
     .busca { flex: 1 1 18rem; }
     .busca input { width: 100%; }

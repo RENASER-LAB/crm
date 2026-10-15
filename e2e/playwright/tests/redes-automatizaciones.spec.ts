@@ -14,13 +14,17 @@ const BASE = '/api/admin/redes/automatizaciones';
 const AHORA = Date.now();
 const iso = (minutos: number) => new Date(AHORA - minutos * 60_000).toISOString();
 
-interface Cuenta { id: string; red: string; usuario: string; estado: string; modo_prueba?: boolean; reanuda_en?: string; limites?: object }
+interface Cuenta { id: string; idExterno: string; red: string; usuario: string; estado: string; revision: number; motivoEstado?: string; limites?: object }
 
 function crmDeMentira(page: Page) {
+  // Un error de la página (no del CRM de mentira) tiene que verse en el informe, no quedar mudo.
+  page.on('pageerror', (e) => console.log('ERROR EN LA PÁGINA:', e.message));
+  page.on('console', (m) => m.type() === 'error' && console.log('CONSOLA:', m.text().slice(0, 400)));
+  const limites = { privada_h: 100, dm_h: 200, publica_h: 60 };
   const cuentas: Cuenta[] = [
-    { id: 'c1', red: 'instagram', usuario: 'renaser.pe', estado: 'ACTIVA', limites: { privada_h: 100, dm_h: 200, publica_h: 60 } },
-    { id: 'c2', red: 'facebook', usuario: 'Renaser Consulting', estado: 'LIMITADA', reanuda_en: new Date(AHORA + 25 * 60_000).toISOString(), limites: { privada_h: 100, dm_h: 200, publica_h: 60 } },
-    { id: 'c3', red: 'instagram', usuario: 'escuela.renaser', estado: 'REQUIERE_RECONEXION' },
+    { id: 'c1', idExterno: '1', red: 'INSTAGRAM', usuario: 'renaser.pe', estado: 'ACTIVA', revision: 1, limites },
+    { id: 'c2', idExterno: '2', red: 'FACEBOOK', usuario: 'Renaser Consulting', estado: 'LIMITADA', revision: 1, limites },
+    { id: 'c3', idExterno: '3', red: 'INSTAGRAM', usuario: 'escuela.renaser', estado: 'REQUIERE_RECONEXION', revision: 1, motivoEstado: 'cambió la contraseña: reconecta' },
   ];
   const reglas: Record<string, unknown>[] = [];
   const pedidos: { metodo: string; url: string; cuerpo: unknown }[] = [];
@@ -55,19 +59,18 @@ function crmDeMentira(page: Page) {
         if (m) {
           const c = cuentas.find((x) => x.id === m![1])!;
           if (c.estado === 'REQUIERE_RECONEXION') {
-            return json(r, { cuenta_id: c.id, token: { estado: 'INVALIDO' }, webhook: { suscrito: true, ultimo_evento_en: iso(300) }, cola: { pendientes: 0 }, ultimo_error: { texto: 'Instagram dice que cambiaron la contraseña.', en: iso(240) }, latido_en: iso(1) });
+            return json(r, { cuentaId: c.id, estado: c.estado, tokenValido: false, webhookSuscrito: true, ultimoEventoEn: iso(300), cola: 0, ultimoError: 'Instagram dice que cambiaron la contraseña.', ultimoErrorEn: iso(240), latidoPorteroEn: iso(1), fuente: 'PORTERO' });
           }
           return json(r, {
-            cuenta_id: c.id, token: { estado: 'OK', vence_en: '2026-12-01T00:00:00Z' }, webhook: { suscrito: true, ultimo_evento_en: iso(3) },
-            cola: { pendientes: c.estado === 'LIMITADA' ? 41 : 2 },
-            cupo: { privada: { usados: c.estado === 'LIMITADA' ? 100 : 12, tope: 100 }, dm: { usados: 7, tope: 200 }, publica: { usados: 3, tope: 60 } },
-            ultimo_error: null, latido_en: iso(1),
+            cuentaId: c.id, estado: c.estado, tokenValido: true, tokenVenceEn: '2026-12-01T00:00:00Z', webhookSuscrito: true, ultimoEventoEn: iso(3),
+            cola: c.estado === 'LIMITADA' ? 41 : 2, cupo: { privada_h: 100, dm_h: 200, publica_h: 60 },
+            cupoUsado: { privada_h: c.estado === 'LIMITADA' ? 100 : 12, dm_h: 7, publica_h: 3 }, latidoPorteroEn: iso(1), fuente: 'PORTERO',
           });
         }
-        if (ruta === `${BASE}/publicaciones`) return json(r, [{ id: 'm1', titulo: 'Reel del 12/10: cómo cobrar tu primer cliente', tipo: 'reel' }, { id: 'm2', titulo: 'Foto del taller de Lima' }]);
+        if (ruta === `${BASE}/publicaciones`) return json(r, [{ id: 'm1', titulo: 'Reel del 12/10: cómo cobrar tu primer cliente' }, { id: 'm2', titulo: 'Foto del taller de Lima' }]);
         if (ruta === `${BASE}/reglas` && metodo === 'GET') return json(r, reglas);
         if (ruta === `${BASE}/reglas` && metodo === 'POST') {
-          const nueva = { id: `r${reglas.length + 1}`, campana_nombre: null, ...(cuerpo as object) };
+          const nueva = { id: `r${reglas.length + 1}`, activa: true, version: 1, revision: 1, ...(cuerpo as object) };
           reglas.unshift(nueva);
           return json(r, nueva, 201);
         }
@@ -81,13 +84,18 @@ function crmDeMentira(page: Page) {
         if (m) return json(r, { ...reglas.find((x) => x.id === m![1]), activa: m[2] === 'activar' });
         if (ruta === `${BASE}/interacciones`) {
           return json(r, [
-            { id: 'i1', ocurrio_en: iso(4), cuenta_usuario: 'renaser.pe', persona: 'maria_lima', texto: 'Catálogo!!! 😍', publicacion_titulo: 'Reel del 12/10: cómo cobrar tu primer cliente', resultado: 'COINCIDIO', motivo: 'COINCIDIO', pierna_publica: 'ENVIADA', pierna_privada: 'ENVIADA' },
-            { id: 'i2', ocurrio_en: iso(11), cuenta_usuario: 'renaser.pe', persona: 'jose.ramirez', texto: 'no quiero catálogo, gracias', publicacion_titulo: 'Reel del 12/10: cómo cobrar tu primer cliente', resultado: 'IGNORADO', motivo: 'EXCLUIDO', pierna_publica: 'SALTADA', pierna_privada: 'SALTADA' },
-            { id: 'i3', ocurrio_en: iso(35), cuenta_usuario: 'renaser.pe', persona: 'lucia.v', texto: 'precio?', publicacion_titulo: 'Foto del taller de Lima', resultado: 'COINCIDIO', motivo: 'INCIERTO', pierna_publica: 'ENVIADA', pierna_privada: 'INCIERTA' },
+            { id: 'i1', cuentaId: 'c1', ocurrioEn: iso(4), tipo: 'COMENTARIO', texto: 'Catálogo!!! 😍', resultado: 'COINCIDIO', motivo: 'El comentario tenía la palabra de la regla.' },
+            { id: 'i2', cuentaId: 'c1', ocurrioEn: iso(11), tipo: 'COMENTARIO', texto: 'no quiero catálogo, gracias', resultado: 'IGNORADO', motivo: 'EXCLUIDO' },
+            { id: 'i3', cuentaId: 'c1', ocurrioEn: iso(35), tipo: 'COMENTARIO', texto: 'precio?', resultado: 'COINCIDIO', motivo: 'No sabemos si el mensaje salió: la red no lo confirmó.' },
           ]);
         }
-        if (ruta === `${BASE}/embudo`) return json(r, { etapas: [{ etapa: 'COMENTARIO', personas: 482 }, { etapa: 'DM', personas: 455 }, { etapa: 'WHATSAPP', personas: 171 }, { etapa: 'INSCRIPCION', personas: 38 }, { etapa: 'ASISTENCIA', personas: 21 }] });
-        if (ruta === `${BASE}/puente`) return json(r, { enlace: 'https://wa.me/51999888777?text=Hola%20(c%3Aoct-redes)', qr_png: PNG_1X1, entradas: 64 });
+        if (ruta === `${BASE}/embudo`) {
+          return json(r, { publicaciones: [
+            { publicacionExterna: 'm1', titulo: 'Reel del 12/10', etapas: [{ etapa: 'COMENTARIO', personas: 400 }, { etapa: 'DM', personas: 380 }, { etapa: 'WHATSAPP', personas: 150 }, { etapa: 'INSCRIPCION', personas: 33 }, { etapa: 'ASISTENCIA', personas: 18 }] },
+            { publicacionExterna: 'm2', titulo: 'Foto del taller de Lima', etapas: [{ etapa: 'COMENTARIO', personas: 82 }, { etapa: 'DM', personas: 75 }, { etapa: 'WHATSAPP', personas: 21 }, { etapa: 'INSCRIPCION', personas: 5 }, { etapa: 'ASISTENCIA', personas: 3 }] },
+          ] });
+        }
+        if (ruta === `${BASE}/puente`) return json(r, { enlace: 'https://wa.me/51999888777?text=Hola%20(c%3Aoct-redes)', qrPng: PNG_1X1 });
 
         if (ruta.startsWith('/api/admin/eventos') && ruta.endsWith('/campanas')) return json(r, [{ id: 'camp1', eventoId: 'e1', nombre: 'Octubre redes', codigo: 'oct-redes', estado: 'ACTIVA', variantes: [], diaEventoId: null, inscripcionWhatsappDelEvento: true, saludoWa: null }]);
         if (ruta === '/api/admin/eventos' || ruta === '/api/eventos') return json(r, [{ id: 'e1', nombre: 'Taller de octubre' }]);
@@ -97,7 +105,7 @@ function crmDeMentira(page: Page) {
           return json(r, {
             items: [
               { conversation_id: '0192a000-0000-7000-8000-000000000001', interlocutor: '51999888777', state: 'PENDIENTE_HUMANO', revision: 3, pending: true, window_until: new Date(AHORA + 20 * 3_600_000).toISOString(), last_activity: iso(6), contacto: { id: 'k1', nombre: 'Rosa Quispe' } },
-              { conversation_id: '0192a000-0000-7000-8000-000000000002', interlocutor: 'ig-77', state: 'TOMADA', responsable: 'CONSOLA', revision: 5, pending: false, window_until: new Date(AHORA - 3 * 3_600_000).toISOString(), last_activity: iso(190), contacto: null, canal: 'instagram', red: { red: 'instagram', usuario: 'renaser.pe' }, origen: { tipo: 'comentario', comentario: 'CATÁLOGO', publicacion_titulo: 'Reel del 12/10', regla_nombre: 'Catálogo octubre', ocurrio_en: iso(200) } },
+              { conversation_id: '0192a000-0000-7000-8000-000000000002', interlocutor: 'ig-77', state: 'TOMADA', responsable: 'CONSOLA', revision: 5, pending: false, window_until: new Date(AHORA - 3 * 3_600_000).toISOString(), last_activity: iso(190), contacto: null, canal: 'instagram', red: 'INSTAGRAM', origen: { red: 'INSTAGRAM', usuario: 'renaser.pe', publicacionExterna: 'm1', reglaId: 'r1' } },
             ],
             next_cursor: null,
           });
@@ -106,6 +114,7 @@ function crmDeMentira(page: Page) {
         if (ruta === '/api/bandeja/estado') return json(r, { available: true });
         if (ruta === '/api/bandeja/pendientes') return json(r, { total: 1, items: [] });
 
+        console.log('SIN MOCK:', metodo, ruta);
         return metodo === 'GET' ? json(r, []) : json(r, {});
       });
     },
@@ -115,7 +124,7 @@ function crmDeMentira(page: Page) {
 // PNG de 1x1 píxel (el QR de verdad lo dibuja el CRM).
 const PNG_1X1 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-test.use({ viewport: { width: 1366, height: 820 } });
+test.use({ viewport: { width: 1366, height: 820 }, serviceWorkers: 'block' });
 
 test('crear una automatización: cuenta, reel, palabra clave, respuesta pública y mensaje con botón; ver la salud', async ({ page }) => {
   const crm = crmDeMentira(page);
@@ -195,7 +204,7 @@ test('crear una automatización: cuenta, reel, palabra clave, respuesta pública
   // --- Registro: el porqué en palabras y sin reenvío ciego
   await page.getByRole('tab', { name: 'Registro' }).click();
   await expect(page.getByText('Por qué: Tenía una de las palabras que la regla pide no atender.')).toBeVisible();
-  await expect(page.getByText('No sabemos si el mensaje privado salió')).toBeVisible();
+  await expect(page.getByText('No sabemos si el mensaje salió')).toBeVisible();
   await expect(page.getByRole('button', { name: /reenviar/i })).toHaveCount(0);
   await page.screenshot({ path: `${CAPTURAS}/06-registro.png`, fullPage: true });
 
@@ -217,7 +226,7 @@ test('crear una automatización: cuenta, reel, palabra clave, respuesta pública
   await page.getByRole('tab', { name: 'Enlace y QR' }).click();
   await page.getByLabel('Campaña', { exact: true }).selectOption({ label: 'Octubre redes' });
   await expect(page.getByRole('img', { name: /Código QR/ })).toBeVisible();
-  await expect(page.getByText('personas entraron por este enlace')).toBeVisible();
+  await expect(page.getByText('Todavía no hay conteo de entradas')).toBeVisible();
   await page.screenshot({ path: `${CAPTURAS}/09-enlace-qr.png`, fullPage: true });
 });
 
@@ -237,8 +246,8 @@ test('la Bandeja distingue las conversaciones de una red y no ofrece escribir co
 
   await filaIg.click();
   await expect(page.locator('.vino-de')).toContainText('Vino de un comentario');
-  await expect(page.locator('.vino-de')).toContainText('«CATÁLOGO»');
-  await expect(page.locator('.vino-de')).toContainText('Catálogo octubre');
+  await expect(page.locator('.vino-de')).toContainText('@renaser.pe');
+  await expect(page.locator('.vino-de')).toContainText('una publicación de la cuenta');
   await expect(page.locator('.sin-responder')).toContainText('Instagram no permite escribirle');
   await expect(page.locator('app-responder')).toHaveCount(0);
   await page.screenshot({ path: `${CAPTURAS}/11-bandeja-vino-de.png` });
