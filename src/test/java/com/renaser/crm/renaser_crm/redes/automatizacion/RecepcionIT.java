@@ -133,7 +133,7 @@ class RecepcionIT extends PruebaRedes {
     void conflictos() throws Exception {
         enviar("/interacciones", "s1", sobreDeContacto(PERSONA, "catalogo"), SERVICIO).andExpect(status().isOk());
         enviar("/interacciones", "s2", sobreDeContacto("otra-persona-22", "catalogo"), SERVICIO).andExpect(status().isOk());
-        enviar("/vinculos", "v1", vinculo(PERSONA, TEL, "CODIGO_WHATSAPP", "abc"), SERVICIO).andExpect(status().isOk());
+        enviar("/vinculos", "v1", vinculo(PERSONA, TEL, "WHATSAPP_TOKEN", "abc"), SERVICIO).andExpect(status().isOk());
 
         enviar("/vinculos", "v2", vinculo("otra-persona-22", TEL, "CODIGO_WHATSAPP", "def"), SERVICIO).andExpect(status().isConflict());
         enviar("/vinculos", "v3", vinculo(PERSONA, "+51911111111", "CODIGO_WHATSAPP", "ghi"), SERVICIO).andExpect(status().isConflict());
@@ -143,7 +143,7 @@ class RecepcionIT extends PruebaRedes {
     @DisplayName("revocar exige motivo, libera el teléfono y no borra el rastro")
     void revocar() throws Exception {
         enviar("/interacciones", "s1", sobreDeContacto(PERSONA, "catalogo"), SERVICIO).andExpect(status().isOk());
-        UUID contacto = UUID.fromString(leer(enviar("/vinculos", "v1", vinculo(PERSONA, TEL, "CODIGO_WHATSAPP", "abc"), SERVICIO)
+        UUID contacto = UUID.fromString(leer(enviar("/vinculos", "v1", vinculo(PERSONA, TEL, "WHATSAPP_TOKEN", "abc"), SERVICIO)
                 .andExpect(status().isOk())).path("contacto_id").asString());
 
         mvc.perform(post(BASE + "/vinculos/" + contacto + "/revocar").contentType(MediaType.APPLICATION_JSON).content("{\"motivo\":\"\"}"))

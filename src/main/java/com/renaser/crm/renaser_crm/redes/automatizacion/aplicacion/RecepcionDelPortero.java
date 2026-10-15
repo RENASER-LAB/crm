@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -174,7 +175,8 @@ public class RecepcionDelPortero {
         } catch (TelefonoInvalidoException e) {
             throw new ErroresRedes.Invalido("telefono", "Ese teléfono no es válido.");
         }
-        if (!"CODIGO_WHATSAPP".equals(c.path("metodo").asString(""))) {
+        // WHATSAPP_TOKEN es el nombre que le da el portero (F2); CODIGO_WHATSAPP, el del contrato original: el mismo hecho.
+        if (!Set.of("CODIGO_WHATSAPP", "WHATSAPP_TOKEN").contains(c.path("metodo").asString(""))) {
             throw new ErroresRedes.Invalido("metodo", "El vínculo solo vale con el código de un solo uso llegado por WhatsApp.");
         }
         if (c.path("evidence_hash").asString("").isBlank()) {
@@ -192,7 +194,7 @@ public class RecepcionDelPortero {
         Instant verificado = Instant.parse(c.path("verificado_en").asString()).truncatedTo(ChronoUnit.MICROS);
         Contacto n = new Contacto(contacto.id(), contacto.red(), contacto.cuentaId(), contacto.idExternoHash(), contacto.usuario(),
                 contacto.campanaId(), contacto.reglaId(), contacto.publicacionExterna(), contacto.etiquetas(), telefono,
-                "CODIGO_WHATSAPP", verificado, null, contacto.primeraVez(), contacto.ultimaVez());
+                c.path("metodo").asString(), verificado, null, contacto.primeraVez(), contacto.ultimaVez());
         repositorio.actualizar(n, null);
         propagar(telefono, n);
         Map<String, Object> detalle = new LinkedHashMap<>();
