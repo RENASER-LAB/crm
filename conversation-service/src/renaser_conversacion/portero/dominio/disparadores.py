@@ -195,7 +195,7 @@ class PrimerMensajeConReferencia:
 
 
 class PalabraDeDerivacion:
-    """«Asesor», «humano»…: pasa a una persona del equipo. Siempre se evalúa aunque haya otra regla."""
+    """«Asesor», «humano»…: pasa a una persona. Dale prioridad baja (número chico) para que gane."""
 
     nombre: ClassVar[str] = "PALABRA_DE_DERIVACION"
     eventos: ClassVar[frozenset[TipoEvento]] = frozenset({"MENSAJE", "RESPUESTA_HISTORIA"})
