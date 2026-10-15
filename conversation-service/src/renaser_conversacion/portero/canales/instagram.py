@@ -12,6 +12,7 @@ from renaser_conversacion.portero.canales.meta import (
     MAX_TEXTO_DM,
     MetaGraph,
     _botones_web,
+    _fecha,
     secretos_de_entorno,
     texto_con_enlaces,
 )
@@ -23,6 +24,9 @@ from renaser_conversacion.portero.canales.puerto import (
     CuentaRed,
     Destino,
     EventoEntrante,
+    Persona,
+    TipoEvento,
+    evento_id,
 )
 
 
@@ -80,6 +84,41 @@ class MetaInstagram(MetaGraph):
 
     def _ruta_respuesta_publica(self, comentario_id: str) -> str:
         return f"{comentario_id}/replies"
+
+    def publicaciones_recientes(self, cuenta: CuentaRed, n: int = 5) -> list[str]:
+        http, datos = self._llamar("GET", cuenta, "me/media", params={"fields": "id", "limit": str(n)})
+        if http is None or not datos or "error" in datos:
+            return []
+        return [str(m["id"]) for m in datos.get("data") or () if isinstance(m, Mapping) and m.get("id")]
+
+    def _ruta_comentarios(self, publicacion: str):
+        return f"{publicacion}/comments", {
+            "fields": "id,text,timestamp,from{id,username},parent_id",
+            "limit": "50",
+        }
+
+    def _comentario_de_sondeo(self, cuenta, publicacion, crudo, desde) -> EventoEntrante | None:
+        if not isinstance(crudo, Mapping) or not crudo.get("id"):
+            return None
+        origen = crudo.get("from") if isinstance(crudo.get("from"), Mapping) else {}
+        persona = origen.get("id") or None
+        if not persona or str(persona) == cuenta.id_externo:
+            return None  # sin autor conocido o es la propia cuenta
+        cuando = _fecha(crudo.get("timestamp"))
+        if cuando is None or cuando < desde:
+            return None
+        return EventoEntrante(
+            evento_id=evento_id(self.red, cuenta.id_externo, str(crudo["id"])),
+            red=self.red,
+            cuenta_externa=cuenta.id_externo,
+            tipo=TipoEvento.COMENTARIO,
+            ocurrio_en=cuando,
+            persona=Persona(str(persona), origen.get("username")),
+            texto=crudo.get("text") if isinstance(crudo.get("text"), str) else None,
+            comentario_id=str(crudo["id"]),
+            publicacion=publicacion,
+            comentario_padre_id=str(crudo["parent_id"]) if crudo.get("parent_id") else None,
+        )
 
     def _sonda(self, cuenta: CuentaRed):
         return "me", {"fields": "user_id,username"}

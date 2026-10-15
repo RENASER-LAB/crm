@@ -31,6 +31,7 @@ from renaser_conversacion.portero.canales.puerto import (
     TipoEvento,
     evento_id,
 )
+from renaser_conversacion.portero.canales.serial import evento_a_dict, evento_de_dict
 
 CABECERA_FIRMA = "x-hub-signature-256"
 
@@ -57,6 +58,8 @@ class CanalFalso:
         self.enviados: list[Enviado] = []
         self.respuestas_publicas: list[tuple[str, str, Resultado]] = []
         self.renovaciones = 0
+        self.sondeo_cola: list[EventoEntrante] = []  # comentarios que el webhook "perdió"
+        self.sondeos = 0
         self.token_vence_en: datetime | None = None
         self.webhook_suscrito: bool | None = True
         self._plan: deque[Resultado] = deque()
@@ -116,7 +119,7 @@ class CanalFalso:
         """Carga cruda del falso. `eco` = ids de proveedor que Meta devolvería como eco propio."""
         return {
             "object": self.red,
-            "falso": [_a_dict(e) for e in eventos],
+            "falso": [evento_a_dict(e) for e in eventos],
             "eco": list(eco),
         }
 
@@ -129,7 +132,7 @@ class CanalFalso:
         ecos = set(carga.get("eco", ()))
         salida = []
         for d in carga.get("falso", ()):
-            e = _de_dict(d)
+            e = evento_de_dict(d)
             if e.id_proveedor in ecos:
                 continue  # eco o propio: se descarta aquí, nunca llega al motor
             salida.append(e)
@@ -165,6 +168,21 @@ class CanalFalso:
         r = self._siguiente()
         self.respuestas_publicas.append((cuenta.id, comentario_id, r))
         return r
+
+    def publicaciones_recientes(self, cuenta: CuentaRed, n: int = 5) -> list[str]:
+        return sorted({e.publicacion for e in self.sondeo_cola if e.publicacion})[:n]
+
+    def sondear_comentarios(
+        self, cuenta: CuentaRed, publicaciones: list[str], desde: datetime, tope: int = 30
+    ) -> list[EventoEntrante]:
+        self.sondeos += 1
+        return [
+            e
+            for e in self.sondeo_cola
+            if e.cuenta_externa == cuenta.id_externo
+            and e.publicacion in publicaciones
+            and e.ocurrio_en >= desde
+        ][:tope]
 
     def capacidades(self, cuenta: CuentaRed) -> Capacidades:
         return self._caps
@@ -231,48 +249,3 @@ class TikTokFalso(CanalFalso):
 
 
 FALSOS = {"instagram": InstagramFalso, "messenger": MessengerFalso, "tiktok": TikTokFalso}
-
-
-def _a_dict(e: EventoEntrante) -> dict[str, Any]:
-    return {
-        "evento_id": e.evento_id,
-        "red": e.red,
-        "cuenta_externa": e.cuenta_externa,
-        "tipo": e.tipo.value,
-        "ocurrio_en": e.ocurrio_en.isoformat(),
-        "persona": {"id_externo": e.persona.id_externo, "usuario": e.persona.usuario} if e.persona else None,
-        "texto": e.texto,
-        "comentario_id": e.comentario_id,
-        "publicacion": e.publicacion,
-        "publicacion_origen": e.publicacion_origen,
-        "comentario_padre_id": e.comentario_padre_id,
-        "mensaje_id": e.mensaje_id,
-        "payload": e.payload,
-        "respuesta_a_historia": e.respuesta_a_historia,
-        "mencion_historia": e.mencion_historia,
-        "ref": e.ref,
-        "marca": e.marca,
-    }
-
-
-def _de_dict(d: Mapping[str, Any]) -> EventoEntrante:
-    p = d.get("persona")
-    return EventoEntrante(
-        evento_id=d["evento_id"],
-        red=d["red"],
-        cuenta_externa=d["cuenta_externa"],
-        tipo=TipoEvento(d["tipo"]),
-        ocurrio_en=datetime.fromisoformat(d["ocurrio_en"]),
-        persona=Persona(p["id_externo"], p.get("usuario")) if p else None,
-        texto=d.get("texto"),
-        comentario_id=d.get("comentario_id"),
-        publicacion=d.get("publicacion"),
-        publicacion_origen=d.get("publicacion_origen"),
-        comentario_padre_id=d.get("comentario_padre_id"),
-        mensaje_id=d.get("mensaje_id"),
-        payload=d.get("payload"),
-        respuesta_a_historia=d.get("respuesta_a_historia"),
-        mencion_historia=d.get("mencion_historia"),
-        ref=d.get("ref"),
-        marca=d.get("marca"),
-    )
