@@ -119,9 +119,9 @@ suscripción). Va en la tabla de complejidad del plan.
 | Tema | Regla | Efecto en el diseño |
 |---|---|---|
 | Permisos Instagram Login | `instagram_business_basic`, `instagram_business_manage_comments`, `instagram_business_manage_messages` (más `…_manage_insights` para métricas; OpenReply la pide, nosotros no la necesitamos) | OAuth pide los tres. |
-| Permisos Facebook Login (Messenger) | `pages_messaging`, `pages_manage_metadata`, `pages_read_engagement`, `pages_manage_engagement`, `pages_show_list` (T003) | OAuth de Página en fase 2. |
-| Webhooks Instagram | suscribir `comments` y `live_comments` (verificado), `messages`, `messaging_postbacks`, `messaging_seen`, `messaging_referral`, `mentions` (T003) | Normalizador con esos campos. |
-| Webhooks Página | objeto `page`: `feed` (comentarios), `messages`, `messaging_postbacks` (T003) | idem. |
+| Permisos Facebook Login (Messenger) | `pages_messaging`, `pages_manage_metadata`, `pages_read_engagement`, `pages_manage_engagement`, `pages_show_list` (T003: confirmados con fuente solo `pages_messaging` y `pages_manage_metadata`; los otros tres no aparecen en las páginas de webhooks y respuestas privadas, se piden como es habitual y se confirman al pasar la app a Live) | OAuth de Página. |
+| Webhooks Instagram | suscribir `comments` y `live_comments` (verificado), `messages`, `messaging_postbacks`, `messaging_seen`, `messaging_referral`, `mentions` (T003: `mentions` de Instagram sigue sin confirmar en la documentación consultada; se mantiene suscrito y el parser lo tolera) | Normalizador con esos campos. |
+| Webhooks Página | objeto `page`: `feed` (comentarios), `messages`, `messaging_postbacks` (T003 confirmado: `feed` entrega `comment_id`, `post_id`, `from`, `message`, `parent_id`, `verb=add`; no se envían webhooks de anuncios, pero sí de sus comentarios; todo exige `pages_manage_metadata` de un admin con tarea MODERATE; `mention` de Página existe, con reservas de permisos) | idem. |
 | **Respuesta privada** | dentro de **7 días** del comentario; **solo un mensaje** al comentador; seguimiento solo si la persona responde y dentro de **24 h** de su respuesta (verificado). Soporta publicaciones, reels, historias, Live (solo durante la transmisión) y anuncios. | `ventana_privada_dias=7`, restricción `UNIQUE` por comentario, estado `VENCIDA`. |
 | Ventana de mensajes | responder en **24 h** al último mensaje de la persona; etiqueta `human_agent` extiende a **7 días** solo para atención humana (verificado) | Nunca etiqueta para campañas; `human_agent` solo desde la Bandeja con humano (fase 3, opcional). |
 | Límites | **Private Replies: 750/h** por cuenta para publicaciones y reels (100/s para Live); **Send API: 100/s** texto/enlaces, 10/s audio/video; **Conversations API: 2/s** (verificado) | Cupo por cuenta 600/h por defecto (80 %), en tabla `portero_cupo` (R8). Regla del dueño: un private reply por comentarista dentro de 7 días; luego 24 h si responde; Human Agent 7 días solo con humano. |
@@ -136,6 +136,8 @@ como administradores/probadores de la app; (3) pasar cada cuenta a profesional (
 tener una Página; (4) cargar `INSTAGRAM_APP_ID/SECRET`, `META_VERIFY_TOKEN`, URL de webhook (EC2, HTTPS); (5) publicar
 URL de privacidad y eliminación de datos; (6) decidir si inicia la **verificación del negocio** (necesaria solo si se
 quiere conectar cuentas ajenas); (7) activar el pago pendiente de Meta (error 131042) si el WhatsApp lo exige.
+
+*T003 revalidado el 15/10/2026 en developers.facebook.com: `messenger-platform/webhooks`, `messenger-platform/discovery/private-replies`, `graph-api/webhooks/reference/page`, `facebook-login/guides/access-tokens/get-long-lived`.*
 
 ## R5. Identidad por red unida al contacto del CRM solo con dato verificado
 
@@ -166,7 +168,7 @@ I); coincidencia por nombre (falsos positivos, viola SC-004).
   OpenReply). La renovación necesita token con ≥ 24 h de vida y sin vencer: si vence, hay que reconectar.
 - Trabajo diario del CRM (`@Scheduled`, ya hay patrones en el CRM) renueva los que vencen en ≤ 10 días, escribe
   nueva revisión de `CUENTA_RED` y alerta en el panel si falla. Latido visible.
-- Página de Facebook: token de Página derivado de un token de usuario largo (no vence) (T003).
+- Página de Facebook: token de Página derivado de un token de usuario largo: «no tiene fecha de expiración y solo vence o se invalida bajo ciertas condiciones» (T003 confirmado).
 - **Clave existente**: el dueño ya tiene una clave de Meta de larga duración («permanente»); la fase 1 **no depende de
   pedir credenciales** ni de renovar. Aun así se verifica su salud por cuenta (llamada ligera `GET /me` y `debug_token`
   cuando aplique, cada hora y antes de cada ráfaga): puede invalidarse por cambio de contraseña, permisos revocados
@@ -180,8 +182,8 @@ I); coincidencia por nombre (falsos positivos, viola SC-004).
 | Capacidad | WhatsApp | Instagram | Messenger | TikTok |
 |---|---|---|---|---|
 | Recibir comentarios por webhook | – | Sí (`comments`, `live_comments`) | Sí (`feed`) (T003) | **No confirmado** (R9) |
-| Respuesta pública | – | Sí (`POST /{comment}/replies`) | Sí (`/{comment}/comments`) (T003) | Posible con Business API (R9) |
-| Respuesta privada a comentario | – | Sí, 1 por comentario, ≤ 7 días | Sí (`recipient.comment_id`), ≤ 7 días (T003) | **No confirmado** |
+| Respuesta pública | – | Sí (`POST /{comment}/replies`) | Sí (`/{comment}/comments`) (T003 sin cambio) | Posible con Business API (R9) |
+| Respuesta privada a comentario | – | Sí, 1 por comentario, ≤ 7 días | Sí (`recipient.comment_id` en `POST /PAGE-ID/messages`), ≤ 7 días, un solo mensaje, token de Página con tarea MESSAGING (T003 confirmado) | **No confirmado** |
 | DM a quien escribió | Sí (24 h) | Sí (24 h) | Sí (24 h) | Solo respuesta dentro de ventana, según región (R9) |
 | Botones | Sí (respuesta, 3) | Sí (≤ 3; título ≤ 20) | Sí (≤ 3) | No confirmado |
 | ¿Sigue la cuenta? | – | `is_user_follow_business` (a veces nulo) | – | – |
