@@ -31,6 +31,16 @@ import {
 import { formatoFechaHora, formatoHora } from '../../shared/fechas';
 import { haceCuanto } from '../../shared/numeros';
 import { Etiqueta } from '../../shared/ui/etiqueta';
+import {
+  ConversacionConRed,
+  FILTRO_RED,
+  canalDe,
+  chipDeRed,
+  esDeRed,
+  motivoVentanaDeRed,
+  vinoDe,
+} from '../redes/automatizaciones/conversacion-red';
+import { iconoDeRed } from '../redes/automatizaciones/red-icono';
 import { AtencionConversacion } from './atencion';
 import { demorada, duracionEspera, minutosEsperando } from './avisos';
 import { ConversacionAbierta } from './conversacion-abierta';
@@ -87,6 +97,14 @@ type Lector = { get(nombre: string): string | null };
               </button>
             }
           </div>
+          <label class="filtro-red">
+            <span class="sr-only">Red</span>
+            <select aria-label="Red" (change)="redFiltro.set($any($event.target).value)">
+              @for (r of redes; track r.valor) {
+                <option [value]="r.valor" [selected]="r.valor === redFiltro()">{{ r.etiqueta }}</option>
+              }
+            </select>
+          </label>
           @if (digitosBuscados(); as d) {
             <p class="buscando">Buscando «{{ d }}» en todas las conversaciones.</p>
           }
@@ -96,12 +114,14 @@ type Lector = { get(nombre: string): string | null };
           <p class="cv-nota mala" role="alert">{{ e }}</p>
         } @else if (conversaciones().length === 0) {
           <p class="cv-nota">{{ cargando() ? 'Cargando conversaciones…' : vacio() }}</p>
+        } @else if (visibles().length === 0) {
+          <p class="cv-nota">Ninguna de las conversaciones cargadas viene de esa red. Prueba con «Todas las redes».</p>
         } @else if (avisoLista(); as a) {
           <p class="cv-nota">{{ a }}</p>
         }
 
         <ul class="cv-filas" aria-label="Conversaciones de la bandeja">
-          @for (c of conversaciones(); track c.conversation_id) {
+          @for (c of visibles(); track c.conversation_id) {
             <li>
               <button type="button" class="cv-fila" [class.activa]="c.conversation_id === abiertaId()"
                       [attr.aria-current]="c.conversation_id === abiertaId() ? 'true' : null" (click)="abrir(c)">
@@ -110,6 +130,7 @@ type Lector = { get(nombre: string): string | null };
                   <span class="cv-hora">{{ hace(c.last_activity) }}</span>
                 </span>
                 <span class="cv-fila-pie">
+                  @if (chip(c); as ch) { <app-etiqueta [texto]="ch.texto" tono="acento" [icono]="icono(ch.canal)" /> }
                   <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
                   @if (c.state === 'TOMADA' && responsable(c); as r) { <span>{{ r }}</span> }
                   @if (esDemorada(c)) { <span class="demorada">Espera hace {{ espera(c) }}</span> }
@@ -134,9 +155,19 @@ type Lector = { get(nombre: string): string | null };
             <button type="button" class="cv-volver" (click)="cerrar()">‹ Conversaciones</button>
             <div class="titulo">
               <h2 class="cv-hilo-titulo">{{ nombre(c) }}</h2>
+              @if (chip(c); as ch) { <app-etiqueta [texto]="ch.texto" tono="acento" [icono]="icono(ch.canal)" /> }
               <app-etiqueta [texto]="estado(c).texto" [tono]="estado(c).tono" />
               @if (responsable(c); as r) { <span class="responsable">{{ r }}</span> }
             </div>
+            @if (origen(c); as o) {
+              <aside class="vino-de" aria-label="De dónde vino esta conversación">
+                <b>{{ o.titulo }}</b>
+                @if (o.comentario) { <span class="comentario">«{{ o.comentario }}»</span> }
+                @if (o.publicacion) { <span>en {{ o.publicacion }}</span> }
+                @if (o.regla) { <span>· regla: {{ o.regla }}</span> }
+                @if (o.cuando) { <span>· {{ cuando(o.cuando) }}</span> }
+              </aside>
+            }
             <p class="cv-meta">
               <span class="numero">{{ telefono(c) }}</span>
               @if (c.contacto?.id; as contactoId) {
@@ -192,7 +223,11 @@ type Lector = { get(nombre: string): string | null };
               {{ nuevos() === 1 ? '1 mensaje nuevo' : nuevos() + ' mensajes nuevos' }} · Ver
             </button>
           }
-          <app-responder />
+          @if (ventanaDeRed(c); as v) {
+            <p class="sin-responder" role="status">{{ v }}</p>
+          } @else {
+            <app-responder />
+          }
         } @else {
           <p class="cv-vacio-hilo">Elige una conversación para ver sus mensajes.</p>
         }
@@ -204,6 +239,14 @@ type Lector = { get(nombre: string): string | null };
     .buscando { margin: 0; font-size: var(--fs-xs); color: var(--texto-sec); }
     .demorada { color: var(--mal-texto); font-weight: 650; }
     .tel { font-variant-numeric: tabular-nums; }
+    .filtro-red select { width: 100%; }
+    .vino-de {
+      display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-2);
+      padding: var(--e-2) var(--e-3); border-radius: var(--r-md);
+      background: var(--acento-suave); color: var(--texto); font-size: var(--fs-sm);
+    }
+    .vino-de .comentario { overflow-wrap: anywhere; font-weight: 600; }
+    .sin-responder { margin: 0; padding: var(--e-3); background: var(--aviso-fondo); color: var(--aviso-texto); font-size: var(--fs-sm); font-weight: 550; }
     .cargar-mas { width: 100%; border: 0; border-radius: 0; background: var(--superficie-2); color: var(--acento-texto); }
 
     .titulo { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
@@ -265,7 +308,16 @@ export class BandejaConversaciones implements OnInit {
   protected readonly avisoLista = signal<string | null>(null);
   protected readonly bloqueo = signal<string | null>(null);
   protected readonly nuevos = signal(0);
+  protected readonly redes = FILTRO_RED;
+  protected readonly redFiltro = signal('');
   protected readonly ahora = signal(Date.now());
+
+  /** La lista con el filtro «Red» aplicado a lo que ya se cargó (el CRM manda el canal de cada conversación). */
+  protected readonly visibles = computed(() => {
+    const red = this.redFiltro();
+    const todas = this.conversaciones();
+    return red ? todas.filter((c) => canalDe(c as ConversacionConRed) === red) : todas;
+  });
 
   protected readonly abiertaId = computed(() => this.abierta.conversacion()?.conversation_id ?? null);
   protected readonly vacio = computed(() => textoVacioBandeja(this.filtro()));
@@ -291,7 +343,7 @@ export class BandejaConversaciones implements OnInit {
     if (c.responsable === 'OTRA_PERSONA') return lista;
     if (ventanaAbierta(c.window_until, ahora)) {
       lista.push({ texto: `Se le puede escribir hasta las ${formatoHora(c.window_until)} (ventana de 24 horas).`, tono: 'ok' });
-    } else if (c.window_until) {
+    } else if (c.window_until && !esDeRed(c as ConversacionConRed)) {
       lista.push({ texto: 'Pasaron más de 24 horas desde su último mensaje: solo se le puede escribir con una plantilla aprobada.', tono: 'aviso' });
     }
     return lista;
@@ -482,6 +534,18 @@ export class BandejaConversaciones implements OnInit {
 
   // ---------------------------------------------------------------- para la vista
 
+  protected chip(c: ConversacionBandejaApi) {
+    return chipDeRed(c as ConversacionConRed);
+  }
+  protected icono(canal: string) {
+    return iconoDeRed(canal);
+  }
+  protected origen(c: ConversacionBandejaApi) {
+    return vinoDe(c as ConversacionConRed);
+  }
+  protected ventanaDeRed(c: ConversacionBandejaApi): string | null {
+    return motivoVentanaDeRed(c as ConversacionConRed, this.ahora());
+  }
   protected nombre(c: ConversacionBandejaApi): string {
     return c.contacto?.nombre?.trim() || telefonoLegible(c.interlocutor);
   }

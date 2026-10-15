@@ -84,6 +84,56 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     http.verify();
   });
 
+  it('las de redes llevan chip con icono y texto, se filtran por red, dicen de dónde vinieron y, con la ventana cerrada, no ofrecen escribir (spec 014)', async () => {
+    await montar();
+    (await pedido(lista)).flush({
+      items: [
+        conversacion(),
+        {
+          ...conversacion({ conversation_id: ID(2), interlocutor: 'ig-77', contacto: null, state: 'TOMADA', responsable: 'CONSOLA', window_until: enHoras(-3) }),
+          canal: 'instagram',
+          red: { red: 'instagram', usuario: 'renaser' },
+          origen: { tipo: 'comentario', comentario: 'CATÁLOGO', publicacion_titulo: 'Reel del 12/10', regla_nombre: 'Catálogo octubre' },
+        } as ConversacionBandejaApi,
+      ],
+      next_cursor: null,
+    });
+    await paso();
+
+    const filas = [...el().querySelectorAll('.cv-fila')];
+    expect(filas.length).toBe(2);
+    expect(filas[0].textContent).not.toContain('Instagram');
+    expect(filas[1].textContent).toContain('Instagram · @renaser');
+    expect(filas[1].querySelector('app-icono')).toBeTruthy();
+
+    // filtro «Red»
+    const red = el().querySelector<HTMLSelectElement>('select[aria-label="Red"]')!;
+    red.value = 'instagram';
+    red.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(el().querySelectorAll('.cv-fila').length).toBe(1);
+    red.value = 'facebook';
+    red.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    expect(el().textContent).toContain('Ninguna de las conversaciones cargadas viene de esa red');
+    red.value = '';
+    red.dispatchEvent(new Event('change'));
+    f.detectChanges();
+
+    // abrir la de Instagram
+    el().querySelectorAll<HTMLButtonElement>('.cv-fila')[1].click();
+    f.detectChanges();
+    (await pedido(hilo(ID(2)))).flush({ items: [mensaje(1)], next_cursor: null });
+    await paso();
+    const vino = el().querySelector('.vino-de')!;
+    expect(vino.textContent).toContain('Vino de un comentario');
+    expect(vino.textContent).toContain('«CATÁLOGO»');
+    expect(vino.textContent).toContain('Reel del 12/10');
+    expect(vino.textContent).toContain('Catálogo octubre');
+    expect(el().querySelector('.sin-responder')?.textContent).toContain('Instagram no permite escribirle');
+    expect(el().querySelector('app-responder')).toBeNull();
+  });
+
   it('abre en «Esperan a una persona» y pinta cada fila con nombre, estado, quién la tiene y la demora', async () => {
     await montar();
     const req = await pedido(lista);
