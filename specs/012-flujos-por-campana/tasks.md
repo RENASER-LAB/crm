@@ -58,9 +58,9 @@ Cierre: Phase 10 con todos los frentes.
 
 ## Phase 2: Foundational (bloquea a todas las historias)
 
-- [ ] T002 {F3} Contrato primero: copiar a `contracts/openapi-crm.yaml` las rutas de `S12/contracts/recorridos-crm.yaml` (admin de recorrido, ficha, proxy `/api/bandeja/calendario*`) y a `contracts/openapi-chatbot-integration.yaml` el tipo `RECORRIDO` del feed, `POST /recorridos` y el campo opcional `pago_confirmado` de registros; regenerar `UI/core/api/` con `npm --prefix crm-ui run api:gen` · Verifica: `npm --prefix crm-ui run build`, NG
+- [X] T002 {F3} Contrato primero: copiar a `contracts/openapi-crm.yaml` las rutas de `S12/contracts/recorridos-crm.yaml` (admin de recorrido, ficha, proxy `/api/bandeja/calendario*`) y a `contracts/openapi-chatbot-integration.yaml` el tipo `RECORRIDO` del feed, `POST /recorridos` y el campo opcional `pago_confirmado` de registros; regenerar `UI/core/api/` con `npm --prefix crm-ui run api:gen` · Verifica: `npm --prefix crm-ui run build`, NG
 - [ ] T003 [P] {F1} Migración `conversation-service/migrations/019_recorridos.sql` según [data-model.md](data-model.md): `recorrido_version` (PK `(campana_id, version)`, trigger que impide cambiar `definicion`), `recorrido` (único parcial abierto por conversación, único `(conversacion_id, campana_id)`, checks de estado y motivo), `recorrido_evento`, `calendario_contacto` (defaults 08:00–20:00 Lima, 1/día, 3/semana, 3/día transaccional), `calendario_decision`; prueba de migración en `CST/integration/test_recorridos_migracion.py` (unicidades y trigger) · Verifica: PY
-- [ ] T004 [P] {F3} Migración `src/main/resources/db/migration/V38__recorridos_campana.sql` según data-model: `crm.recorrido_flujo`, `crm.recorrido_version` (trigger de inmutabilidad), `crm.recorrido_auditoria` (solo inserción), `crm.recorrido_persona` (dedupe por `ultimo_evento_id`) · Verifica: MVN (Flyway valida en los IT)
+- [X] T004 [P] {F3} Migración `src/main/resources/db/migration/V38__recorridos_campana.sql` según data-model: `crm.recorrido_flujo`, `crm.recorrido_version` (trigger de inmutabilidad), `crm.recorrido_auditoria` (solo inserción), `crm.recorrido_persona` (dedupe por `ultimo_evento_id`) · Verifica: MVN (Flyway valida en los IT)
 - [ ] T005 {F1} Contratos del bot: en `CS/dominio/contratos.py` el tipo de publicación `RECORRIDO`, la definición (modelo Pydantic equivalente a `S12/contracts/recorrido-definicion.schema.json`), `SolicitudEnvio.campaign_id/event_id` y `ResultadoEnvio.retry_after` opcionales, `CalendarioContacto`, `DecisionCalendario`, `SobreRecorridoCambio`; registrar en `CS/api/app.py` los routers `CS/api/recorridos.py` y `CS/api/calendario.py` (este último lo crea vacío F1 y lo llena F2: excepción de propiedad pactada, F1 solo crea el archivo con `router = APIRouter(prefix="/v1")`); regenerar `contracts/openapi-conversation.yaml` con `conversation-service/tools/exportar_openapi.py` · Verifica: `uv run pytest tests/contract/test_openapi.py`, PY
 - [X] T006 [P] {F2} Lógica pura del calendario en `CS/dominio/calendario.py`: `clase(origen)` (AGENDA/INSCRIPCION → TRANSACCIONAL, CAMPANA → COMERCIAL, RESPUESTA/MANUAL → no proactivo), `decidir(config, conteos, ahora, clase, transaccional_pendiente)` → `PERMITIDO|REPROGRAMADO(retry_after)|SUPRIMIDO(motivo)` con orden baja → horario → tope transaccional → tope comercial (reserva 1 cupo si hay transaccional pendiente) y cambio de día/semana en la zona configurada; pruebas en `CST/unit/test_calendario.py` (bordes 07:59/08:00/19:59/20:00, cambio de semana, reserva) · Verifica: PY
 - [X] T007 [P] {F5} Rúbrica en `CE/rubrica.py`: 10 criterios 0–2 y 4 vetos; vetos, «estado CRM» y «permisos» deterministas (comparan con `facts` publicados, hechos CRM del escenario y BAJA); los 7 criterios de calidad vía juez opcional (interfaz `Juez` con `JuezFalso` por defecto); pruebas en `CST/unit/test_rubrica.py` (cupo inventado → veto; respuesta amable que no contesta → 0 en respuesta directa) · Verifica: PY
@@ -77,7 +77,7 @@ Cierre: Phase 10 con todos los frentes.
 
 ### CRM (F3)
 
-- [ ] T008 [P] [US1] {F3} Feed: `J/conversationclient/PublicacionesConversacion.java` publica `type=RECORRIDO` (`source_id=recorrido:<campana_id>`, `revision`=número, `facts` con definición y huella) solo para campañas `ACTIVA` con `version_vigente_id`; tombstone al retirar o archivar; prueba en `JT/integracion/PublicacionesConversacionIT.java` · Verifica: MVN
+- [X] T008 [P] [US1] {F3} Feed: `J/conversationclient/PublicacionesConversacion.java` publica `type=RECORRIDO` (`source_id=recorrido:<campana_id>`, `revision`=número, `facts` con definición y huella) solo para campañas `ACTIVA` con `version_vigente_id`; tombstone al retirar o archivar; prueba en `JT/integracion/PublicacionesConversacionIT.java` · Verifica: MVN
 
 ### Bot (F1)
 
@@ -111,9 +111,9 @@ Cierre: Phase 10 con todos los frentes.
 
 ### CRM (F3)
 
-- [ ] T010 [P] [US3] {F3} Plantillas `src/main/resources/recorridos/gratuito.json` y `pagado.json` (pasos de research R10, textos de ejemplo en llano con marcadores) y `J/recorridos/PlantillasRecorrido.java`; prueba que ambas validan contra el esquema · Verifica: MVN
-- [ ] T011 [US3] {F3} `J/recorridos/ValidadorRecorrido.java`: esquema + reglas del `$comment` (botones ≤ 3/≤ 20, alcanzabilidad, `IR_A_PASO` existente, marcadores cerrados, `ENLACE_PAGO` solo en pagado, pasos `alcanza_por_hecho` no son destino, recordatorio fuera de ventana con plantilla aprobada) y veracidad (cifras, fechas y montos escritos a mano que no coinciden con la campaña → falta con el dato correcto y sugerencia de marcador); mensajes en llano por paso; pruebas `JT/recorridos/ValidadorRecorridoTest.java` · Verifica: MVN
-- [ ] T012 [US3] {F3} `J/recorridos/RecorridosCampana.java` + `J/api/RecorridosAdminController.java`: crear desde plantilla, guardar borrador (bloqueo optimista), validación, publicar (versión inmutable, huella, actor, motivo, auditoría; idempotente por `Idempotency-Key`); «Aprobar y publicar» de la campaña (spec 011) publica también el borrador válido; prueba `JT/api/RecorridosAdminControllerIT.java` · Verifica: MVN
+- [X] T010 [P] [US3] {F3} Plantillas `src/main/resources/recorridos/gratuito.json` y `pagado.json` (pasos de research R10, textos de ejemplo en llano con marcadores) y `J/recorridos/PlantillasRecorrido.java`; prueba que ambas validan contra el esquema · Verifica: MVN
+- [X] T011 [US3] {F3} `J/recorridos/ValidadorRecorrido.java`: esquema + reglas del `$comment` (botones ≤ 3/≤ 20, alcanzabilidad, `IR_A_PASO` existente, marcadores cerrados, `ENLACE_PAGO` solo en pagado, pasos `alcanza_por_hecho` no son destino, recordatorio fuera de ventana con plantilla aprobada) y veracidad (cifras, fechas y montos escritos a mano que no coinciden con la campaña → falta con el dato correcto y sugerencia de marcador); mensajes en llano por paso; pruebas `JT/recorridos/ValidadorRecorridoTest.java` · Verifica: MVN
+- [X] T012 [US3] {F3} `J/recorridos/RecorridosCampana.java` + `J/api/RecorridosAdminController.java`: crear desde plantilla, guardar borrador (bloqueo optimista), validación, publicar (versión inmutable, huella, actor, motivo, auditoría; idempotente por `Idempotency-Key`); «Aprobar y publicar» de la campaña (spec 011) publica también el borrador válido; prueba `JT/api/RecorridosAdminControllerIT.java` · Verifica: MVN
 
 ### Consola (F4)
 
@@ -127,7 +127,7 @@ Cierre: Phase 10 con todos los frentes.
 
 **Independent Test**: quickstart Q7.
 
-- [ ] T023 [US4] {F3} `PUT /recorrido/vigente` (volver a versión anterior, solo puntero, motivo obligatorio) y `DELETE` (quitar conversación propia); auditoría; feed reemite la versión elegida como `revision` vigente; pruebas en `JT/api/RecorridosAdminControllerIT.java` · Verifica: MVN
+- [X] T023 [US4] {F3} `PUT /recorrido/vigente` (volver a versión anterior, solo puntero, motivo obligatorio) y `DELETE` (quitar conversación propia); auditoría; feed reemite la versión elegida como `revision` vigente; pruebas en `JT/api/RecorridosAdminControllerIT.java` · Verifica: MVN
 - [ ] T024 [US4] {F1} Versión fija por recorrido: los abiertos siguen con su `version` aunque cambie la vigente; campaña retirada → cierre `CAMPANA_RETIRADA` en el siguiente mensaje con texto fijo aprobado; prueba `CST/integration/test_recorridos_versiones.py` · Verifica: PY
 - [ ] T025 [US4] {F4} En `conversacion-bot.ts`: «Publicar cambios», historial corto («Versión 3 · 15 oct · Ana · motivo»), «Volver a la versión anterior» con confirmación en línea y motivo · Verifica: NG
 
@@ -137,9 +137,9 @@ Cierre: Phase 10 con todos los frentes.
 
 **Independent Test**: quickstart Q6 y Q3.
 
-- [ ] T029 [P] [US5] {F3} `pago_confirmado` en registros: `J/conversationclient/ConsultasConversacion.java` lo calcula desde `compra_hotmart` (`APROBADA` → true, `ANULADA` → false; importa de `J/pagos/`, no lo edita); prueba `JT/integracion/ConsultasConversacionIT.java` · Verifica: MVN
+- [X] T029 [P] [US5] {F3} `pago_confirmado` en registros: `J/conversationclient/ConsultasConversacion.java` lo calcula desde `compra_hotmart` (`APROBADA` → true, `ANULADA` → false; importa de `J/pagos/`, no lo edita); prueba `JT/integracion/ConsultasConversacionIT.java` · Verifica: MVN
 - [ ] T030 [US5] {F1} Worker `CS/workers/recorridos.py` (registrado en `CS/workers/main.py`): para recorridos abiertos, consulta `/registros` y `/asistencias` por conversación y evento; fija `INSCRIPCION`, `CONFIRMACION`, `PAGO_CONFIRMADO`, `CHECKIN` solo con hecho (y `ANULADA` → `CHECKOUT`); solo avanza; `CHECKIN` cancela `recordatorio_en`; avanza al paso con `alcanza_por_hecho`; `UNIRSE_GRUPO` y clic de pago no cambian estado duro; sin CRM, reintenta sin perder; pruebas `CST/integration/test_recorridos_hechos.py` · Verifica: PY
-- [ ] T031 [US5] {F3} Proyección: `J/conversationclient/RecorridosConversacion.java` + `POST /recorridos` en `J/api/IntegracionConversacionController.java` (scope `crm:capture`, dedupe por `event_id`) → `crm.recorrido_persona`; `GET /api/contactos/{id}/recorridos` y conteo por estado en `GET /recorrido`; prueba `JT/integracion/RecorridosConversacionIT.java` · Verifica: MVN
+- [X] T031 [US5] {F3} Proyección: `J/conversationclient/RecorridosConversacion.java` + `POST /recorridos` en `J/api/IntegracionConversacionController.java` (scope `crm:capture`, dedupe por `event_id`) → `crm.recorrido_persona`; `GET /api/contactos/{id}/recorridos` y conteo por estado en `GET /recorrido`; prueba `JT/integracion/RecorridosConversacionIT.java` · Verifica: MVN
 - [ ] T032 [US5] {F4} Ficha (`UI/features/contactos/contacto-ficha.ts`): «Conversaciones por campaña» con estado en llano («Pagó · confirmado por Hotmart», «Hizo clic en pagar, sin pago aún»), abierto/cerrado y motivo; conteo por estado en `conversacion-bot.ts` · Verifica: NG
 
 ---
@@ -151,7 +151,7 @@ Cierre: Phase 10 con todos los frentes.
 - [ ] T026 [US6] {F2} `CS/dominio/politica.py`: tras baja y antes de las reglas existentes, aplicar `calendario.decidir` a envíos proactivos (conteo por `interlocutor` en `calendario_decision` del día y semana locales); `RECHAZADO` con `calendario_*` y `retry_after`; registrar cada decisión; pruebas `CST/unit/test_politica_calendario.py` · Verifica: PY
 - [ ] T027 [US6] {F2} `CS/dominio/envios_crm.py`: pasar `campaign_id/event_id` a la decisión y devolver `retry_after`; los recordatorios del motor de recorridos (F1) usan la misma política (F1 importa, no edita); pruebas `CST/integration/test_envios_calendario.py` (3 campañas, tope 1/día, transaccional primero, 21:30 → 08:00) · Verifica: PY
 - [ ] T028 [US6] {F2} `CS/api/calendario.py`: `GET/PUT /v1/calendario` (scope nuevo `policy:write` para escribir, revisión esperada, Idempotency-Key) y `GET /v1/calendario/decisiones`; pruebas `CST/integration/test_calendario_api.py` · Verifica: PY (F1 regenera OpenAPI en T040)
-- [ ] T033 [US6] {F3} Proxy: `/api/bandeja/calendario` (GET/PUT) y `/api/bandeja/calendario/decisiones?contacto=` en la lista cerrada de `J/api/BandejaController.java`, con `BandejaConversacion`/`BandejaFalsa`; reprogramación del CRM: en el ejecutor de envíos, `calendario_*` con `retry_after` → reprograma; vencido → `SUPRIMIDO` con ese motivo (en `J/scheduling/application/EnvioEjecutor.java`, solo donde lee el resultado del bot); credencial de servicio gana `policy:write` en `deploy/` (anotar para F5); prueba `JT/api/BandejaControllerIT.java` · Verifica: MVN
+- [X] T033 [US6] {F3} Proxy: `/api/bandeja/calendario` (GET/PUT) y `/api/bandeja/calendario/decisiones?contacto=` en la lista cerrada de `J/api/BandejaController.java`, con `BandejaConversacion`/`BandejaFalsa`; reprogramación del CRM: en el ejecutor de envíos, `calendario_*` con `retry_after` → reprograma; vencido → `SUPRIMIDO` con ese motivo (en `J/scheduling/application/EnvioEjecutor.java`, solo donde lee el resultado del bot); credencial de servicio gana `policy:write` en `deploy/` (anotar para F5); prueba `JT/api/BandejaControllerIT.java` · Verifica: MVN
 - [ ] T034 [US6] {F4} Tarjeta «Calendario de contacto» en `UI/features/settings/` (horario, «máximo de invitaciones por persona al día/semana», «máximo de avisos del evento al día», explicación en llano) y en la ficha «Mensajes que no se enviaron» con motivo en llano · Verifica: NG
 
 ---
@@ -168,7 +168,7 @@ Cierre: Phase 10 con todos los frentes.
 ## Phase 10: Polish & Cross-Cutting
 
 - [ ] T040 {F1} OpenAPI final del bot tras T024, T028, T030 · Verifica: `tests/contract/test_openapi.py`
-- [ ] T041 {F3} OpenAPI final del CRM y cliente generado tras T023, T031, T033 · Verifica: MVN, NG
+- [X] T041 {F3} OpenAPI final del CRM y cliente generado tras T023, T031, T033 · Verifica: MVN, NG
 - [ ] T042 {F5} `docs/recorridos-por-campana.md` (cómo armar y publicar, cómo volver atrás, calendario, cómo leer la rúbrica) y entrada en `docs/bitacora.md` · Verifica: revisión del dueño
 - [ ] T043 Todos: quickstart Q1–Q12 en local (bases 15434/15435) y SC-001…SC-007; ESCR con modelo **solo** si el dueño lo autoriza (≤ 50) · Verifica: tabla de resultados en `docs/bitacora.md`
 
