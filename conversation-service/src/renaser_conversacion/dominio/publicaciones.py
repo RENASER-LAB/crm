@@ -1,13 +1,21 @@
 """Conocimiento publicado: cada cambio o retirada es una revisión nueva, aprobada y deduplicada."""
 
+from uuid import UUID
+
 from psycopg import errors
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
-from renaser_conversacion.dominio.contratos import Publicacion, ResultadoAplicacion, SobreIntegracion
+from renaser_conversacion.dominio.contratos import (
+    HechosRecorrido,
+    Publicacion,
+    ResultadoAplicacion,
+    SobreIntegracion,
+)
 from renaser_conversacion.dominio.modelos import ErrorDominio, digest, nuevo_id
 
 TIPO = "conocimiento.publicado"
+PREFIJO_RECORRIDO = "recorrido:"
 
 
 def vigente_en_ambito(conn, principal: dict, scope: str, ambito: str) -> dict:
@@ -57,7 +65,27 @@ class Publicaciones:
             or sobre.origin != publicacion.source
         ):
             raise ErrorDominio("publicacion_invalida", "Tipo, fuente o revisión del sobre no coinciden", 422)
+        if publicacion.content.type == "RECORRIDO":
+            Publicaciones._hechos_recorrido(publicacion)
         return publicacion
+
+    @staticmethod
+    def _hechos_recorrido(publicacion: Publicacion) -> tuple[UUID, HechosRecorrido | None]:
+        """Campaña y hechos de una publicación RECORRIDO (`recorrido:<campana_id>`). Una retirada no
+        trae hechos (el CRM manda el tombstone vacío): solo importa de qué campaña es."""
+        try:
+            entidad = publicacion.external_entity
+            if not entidad.startswith(PREFIJO_RECORRIDO):
+                raise ValueError("entidad")
+            campana_id = UUID(entidad[len(PREFIJO_RECORRIDO) :])
+            if publicacion.retired:
+                return campana_id, None
+            hechos = HechosRecorrido.model_validate(publicacion.content.facts)
+            if hechos.campana_id != campana_id:
+                raise ValueError("campaña")
+        except (ValueError, ValidationError):
+            raise ErrorDominio("publicacion_invalida", "Recorrido fuera de contrato", 422) from None
+        return campana_id, hechos
 
     def ingresar(self, principal: dict, sobre: SobreIntegracion, clave: str) -> ResultadoAplicacion:
         publicacion = self._validar(sobre, clave)
@@ -134,6 +162,15 @@ class Publicaciones:
         if any(f["entidad_id"] is not None and f["entidad_id"] != sobre.entity_id for f in filas):
             return "CONFLICTO", "entidad_distinta"
         ultima = filas[0] if filas else None
+        recorrido = None
+        if publicacion.content.type == "RECORRIDO" and not (
+            ultima and ultima["revision"] >= publicacion.revision
+        ):
+            recorrido = Publicaciones._hechos_recorrido(publicacion)
+            if recorrido[1] and (
+                conflicto := Publicaciones._version_conflictiva(conn, recorrido[0], recorrido[1])
+            ):
+                return "CONFLICTO", conflicto
         if ultima and ultima["revision"] > publicacion.revision:
             # Una revisión anterior nunca reemplaza a la vigente ni revive una retirada.
             return "RECHAZADO", "publicacion_retirada" if ultima["retirada"] else "revision_anterior"
@@ -162,4 +199,45 @@ class Publicaciones:
                 contenido_hash,
             ),
         )
+        if recorrido:
+            Publicaciones._guardar_version(conn, sobre.ambito, *recorrido)
         return "APLICADO", None
+
+    @staticmethod
+    def _version_conflictiva(conn, campana_id: UUID, hechos: HechosRecorrido) -> str | None:
+        """Una versión ya recibida no cambia: la misma versión con otra huella es un conflicto."""
+        previa = conn.execute(
+            "SELECT huella FROM recorrido_version WHERE campana_id=%s AND version=%s",
+            (campana_id, hechos.version),
+        ).fetchone()
+        return "version_distinta" if previa and previa["huella"] != hechos.huella else None
+
+    @staticmethod
+    def _guardar_version(conn, ambito: str, campana_id: UUID, hechos: HechosRecorrido | None) -> None:
+        """Copia local e inmutable de la versión (idempotente por campaña y número) y la deja como la
+        vigente. Volver a una versión anterior llega como una revisión nueva con ese mismo número: no se
+        copia otra vez, solo se vuelve a marcar. Una retirada deja a la campaña sin versión vigente;
+        las versiones guardadas siguen ahí para los recorridos que las usan."""
+        if hechos is None:
+            conn.execute(
+                "UPDATE recorrido_version SET vigente=false WHERE campana_id=%s AND vigente", (campana_id,)
+            )
+            return
+        conn.execute(
+            "UPDATE recorrido_version SET vigente=false WHERE campana_id=%s AND vigente AND version<>%s",
+            (campana_id, hechos.version),
+        )
+        conn.execute(
+            """INSERT INTO recorrido_version(campana_id,version,ambito,codigo,tipo,huella,definicion,vigente)
+            VALUES(%s,%s,%s,%s,%s,%s,%s,true)
+            ON CONFLICT(campana_id,version) DO UPDATE SET vigente=true""",
+            (
+                campana_id,
+                hechos.version,
+                ambito,
+                hechos.codigo,
+                hechos.tipo,
+                hechos.huella,
+                Jsonb(hechos.definicion.model_dump(mode="json")),
+            ),
+        )

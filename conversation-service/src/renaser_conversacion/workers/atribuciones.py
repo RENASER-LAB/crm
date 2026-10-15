@@ -11,14 +11,16 @@ import asyncio
 
 from pydantic import ValidationError
 
-from renaser_conversacion.dominio import campanas, flujos
+from renaser_conversacion.dominio import campanas, flujos, recorridos
 from renaser_conversacion.dominio.contratos import (
     AtribucionCRM,
     FlujoCRM,
+    RecorridoCambioCRM,
     ResultadoAplicacion,
     SobreIntegracion,
 )
 from renaser_conversacion.dominio.modelos import ErrorDominio, digest
+from renaser_conversacion.infraestructura.crm import ClienteCRM
 from renaser_conversacion.workers.cola import ColaIntegracion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
 
@@ -150,3 +152,80 @@ class Flujos(EntregaCRM):
             and row["flow_token"] == payload.flow_token
             and row["datos"] == payload.datos
         )
+
+
+# El cliente del CRM aplica estos eventos con el protocolo de las observaciones (reconciliar, POST
+# idempotente, reconciliar): `recorrido.cambio` va a `/recorridos` (spec 012).
+ClienteCRM.EVENTOS[recorridos.TIPO_SOBRE] = (
+    recorridos.ENTIDAD_SOBRE,
+    RecorridoCambioCRM,
+    "recorrido_id",
+    "/recorridos",
+)
+
+
+class RecorridosCambio(EntregaCRM):
+    """Cada cambio del recorrido de una persona (`recorrido_evento`) llega al CRM en orden por recorrido,
+    para la ficha y el conteo por estado. El CRM solo lo proyecta: la autoridad del recorrido es el bot."""
+
+    TIPO, ENTIDAD, CAMPO, TABLA = recorridos.TIPO_SOBRE, recorridos.ENTIDAD_SOBRE, "recorrido_id", "recorrido"
+    MODELO = RecorridoCambioCRM
+
+    def _acreditar(self, trabajo):
+        # La evidencia no es un mensaje que dé origen a la fila (el cambio puede venir de un hecho del
+        # CRM): se acredita contra el evento guardado y el último mensaje de la persona.
+        try:
+            sobre = SobreIntegracion(
+                schema_version=1,
+                event_id=trabajo["event_id"],
+                type=trabajo["tipo"],
+                origin=trabajo["origen"],
+                occurred_at=trabajo["occurred_at"],
+                ambito=trabajo["ambito"],
+                entity_type=trabajo["entity_type"],
+                entity_id=trabajo["entidad_id"],
+                entity_version=trabajo["secuencia"],
+                correlation_id=trabajo["correlation_id"],
+                payload=trabajo["payload"],
+                payload_hash=trabajo["payload_hash"],
+            )
+            payload = RecorridoCambioCRM.model_validate(sobre.payload)
+        except ValidationError:
+            raise ErrorDominio("evento_invalido", "Evento fuera de contrato", 422) from None
+        if (
+            digest(sobre.model_dump(mode="json")) != trabajo["envelope_hash"]
+            or sobre.type != self.TIPO
+            or sobre.origin != self.ORIGEN
+            or sobre.entity_type != self.ENTIDAD
+            or payload.recorrido_id != sobre.entity_id
+            or payload.event_id != sobre.event_id
+        ):
+            raise ErrorDominio("evento_no_acreditado", "Origen o hash del evento inválidos", 422)
+        s = payload.subject_ref
+        with self.almacen.conexion() as conn:
+            fila = conn.execute(
+                """SELECT e.secuencia,r.ambito,r.conversacion_id,r.campana_id,c.cuenta_id,i.interlocutor,
+                m.direccion,m.conversacion_id AS mensaje_conversacion,m.provider_message_id,m.occurred_at,
+                m.payload_hash
+                FROM recorrido_evento e JOIN recorrido r ON r.id=e.recorrido_id
+                JOIN conversacion c ON c.id=r.conversacion_id
+                JOIN identidad_canal i ON i.id=c.identidad_id
+                LEFT JOIN mensaje m ON m.id=%s
+                WHERE e.id=%s AND e.recorrido_id=%s""",
+                (s.message_id, payload.event_id, payload.recorrido_id),
+            ).fetchone()
+        if not fila or (
+            fila["secuencia"] != sobre.entity_version
+            or fila["ambito"] != sobre.ambito
+            or fila["conversacion_id"] != payload.conversation_id
+            or fila["campana_id"] != payload.campana_id
+            or fila["cuenta_id"] != s.account_id
+            or fila["interlocutor"] != s.interlocutor
+            or fila["direccion"] != "ENTRANTE"
+            or fila["mensaje_conversacion"] != s.conversation_id
+            or fila["provider_message_id"] != s.provider_message_id
+            or fila["occurred_at"] != s.occurred_at
+            or fila["payload_hash"] != s.evidence_hash
+        ):
+            raise ErrorDominio("evento_no_acreditado", "La evidencia no corresponde al recorrido", 422)
+        return sobre

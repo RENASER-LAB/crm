@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse
 from psycopg_pool import PoolClosed, PoolTimeout
 
 from renaser_conversacion.api import (
+    calendario,
     consola,
     conversaciones,
     ex,
@@ -15,6 +16,7 @@ from renaser_conversacion.api import (
     metricas,
     plantillas,
     publicaciones,
+    recorridos,
     salud,
     seguimientos,
     sesion,
@@ -104,6 +106,8 @@ def crear_app(settings: Settings | None = None, almacen: Almacen | None = None) 
     app.include_router(metricas.router)
     app.include_router(plantillas.router)
     app.include_router(ex.router)
+    app.include_router(recorridos.router)
+    app.include_router(calendario.router)
     return app
 
 
