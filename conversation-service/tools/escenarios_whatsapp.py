@@ -178,6 +178,7 @@ def tabla_existe(store, nombre: str) -> bool:
         return conn.execute("SELECT to_regclass(%s) IS NOT NULL AS ok", (nombre,)).fetchone()["ok"]
 
 
+_PUBLICADO: list[dict] = []  # lo publicado de las campañas sembradas del escenario en curso (para el juez)
 _DEFINICIONES: dict[str, tuple[str, dict]] = {}  # id de campaña -> (código, definición)
 
 
@@ -221,6 +222,12 @@ def publicar_campana(store, cid: str, codigo: str, camp: dict, definicion: dict 
               "dias": [dia]}  # fmt: skip
     from renaser_conversacion.dominio.modelos import nuevo_id
 
+    _PUBLICADO.append(
+        {"campana": camp["clave"], "evento": evento["nombre"], "acceso": campana["acceso"],
+         "ciudad": campana["ciudad"], "fecha": fecha, "lugar": "Hotel Ficticio, Av. Ejército 101",
+         "como_llegar": campana["como_llegar"], "quien_dirige": campana["quien_dirige"],
+         "precio": campana.get("precio")}
+    )  # fmt: skip
     with store.conexion() as conn:
         for fuente, entidad, tipo, facts, respuesta in (
             ("crm:campana", f"campana:{cid}", "CAMPANA", campana, "x"),
@@ -243,6 +250,7 @@ def sembrar(store, escenario: dict) -> dict[str, str]:
     Devuelve {clave: id de campaña, clave.codigo: código}: la prueba independiente de US1 (Q2, Q3, Q11).
     """
     claves = {}
+    _PUBLICADO.clear()
     fechas = escenario.get("facts", {}).get("fechas", [])
     for i, camp in enumerate(escenario.get("siembra", {}).get("campanas", [])):
         cid = str(uuid.uuid4())
@@ -331,7 +339,7 @@ def evidencia(store, escenario: dict, r: dict, claves: dict[str, str]):
     unica = next(iter(estados.values()), (None, "GRATUITO"))
     return rb.Evidencia(
         turnos=turnos,
-        facts=escenario.get("facts", {}),
+        facts={**escenario.get("facts", {}), "publicado_en_el_sistema": list(_PUBLICADO)},
         telefono_propio=r["tel"],
         ajenos=escenario.get("ajenos", []),
         baja_en_turno=baja_turno,
