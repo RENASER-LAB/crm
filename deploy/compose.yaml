@@ -318,6 +318,42 @@ services:
     environment: *conversacion
     mem_limit: 256m
 
+  # El portero de redes (specs/014): recibe los webhooks de Instagram/Messenger/TikTok y envía por ellos. Es la
+  # MISMA imagen que el bot con otro comando, y un proceso aparte a propósito: si cae, WhatsApp sigue. Arranca
+  # vacío y sano aunque no haya cuentas ni secretos de Meta; lo público (/webhooks/instagram…, /oauth/*) entra por
+  # Caddy (deploy/crm.caddy, snippet `portero`) y /interno/* nunca sale de la red de compose.
+  portero:
+    profiles: ["chatbot"]
+    image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
+    command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.portero"]
+    restart: unless-stopped
+    depends_on:
+      conversation-migrar:
+        condition: service_completed_successfully
+    environment:
+      <<: *conversacion
+      PORTERO_PUERTO: "8011"
+      # El bot y el CRM se llaman por la red de compose; el CRM público solo para el catálogo y el sobre.
+      PORTERO_BOT_URL: http://conversation-api:8010
+      CRM_CATALOGO_URL: ${CRM_CATALOGO_URL:-https://${DOMINIO}}
+      PORTERO_SERVICIO_TOKEN: ${PORTERO_SERVICIO_TOKEN:-}
+      META_APP_SECRET_IG: ${META_APP_SECRET_IG:-}
+      META_APP_SECRET_FB: ${META_APP_SECRET_FB:-}
+      META_WEBHOOK_VERIFY_TOKEN: ${META_WEBHOOK_VERIFY_TOKEN:-}
+      REDES_CLAVE_TRANSITO: ${REDES_CLAVE_TRANSITO:-}
+      META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
+      # Seguridad operativa: cada cuenta nueva arranca usando solo este % del tope de Meta (el interruptor por
+      # cuenta —pausar— vive en la consola). Subirlo es decisión de quien opera, no del código.
+      PORTERO_CUPO_INICIAL_PCT: ${PORTERO_CUPO_INICIAL_PCT:-80}
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8011/salud', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Sin `ports`: solo Caddy lo alcanza, por la red interna.
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

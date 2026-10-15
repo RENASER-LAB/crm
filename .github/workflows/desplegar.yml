@@ -26,6 +26,18 @@ permissions:
 jobs:
   desplegar:
     runs-on: ubuntu-latest
+    # Base desechable para las pruebas del bot (conversation-service). Solo vive en el runner.
+    services:
+      postgres-bot:
+        image: postgres:16
+        env:
+          POSTGRES_DB: renaser_conversation
+          POSTGRES_USER: conversation
+          POSTGRES_PASSWORD: solo-desarrollo
+        ports: ['15434:5432']
+        options: >-
+          --health-cmd "pg_isready -U conversation -d renaser_conversation"
+          --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v4
 
@@ -79,6 +91,48 @@ jobs:
           docker build --platform linux/amd64 -t "$URI" .
           docker push "$URI"
           echo "uri=$URI" >> "$GITHUB_OUTPUT"
+
+      # ------------------------------------------------------------------ compose y Caddy de main (spec 014)
+      # ANTES de la imagen del CRM y SIN continue-on-error: el 15/10 producción quedó con /api/bandeja abierta
+      # porque el despliegue cambiaba la imagen pero no el crm.caddy de la instancia. Ahora se copian los archivos
+      # de este commit, se validan, se RECREA Caddy (crm.caddy va montado como archivo: recargar no lo relee) y se
+      # comprueba que /api/bandeja y /api/admin pidan clave. Si no, la instancia devuelve los archivos anteriores
+      # y este paso falla: no se sigue desplegando sobre una puerta abierta.
+      - name: Aplicar compose y Caddy de main en la instancia
+        id: archivos
+        env:
+          INSTANCIA: ${{ secrets.INSTANCE_ID }}
+          REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+        run: bash deploy/ssm-ejecutar.sh archivos
+
+      # La misma comprobación, ahora desde fuera de la instancia (lo que ve Internet). Si falla, se revierte.
+      - name: Comprobar desde fuera que la clave está puesta
+        id: fuera
+        continue-on-error: true
+        env:
+          DOMINIO: ${{ vars.DOMINIO_PUBLICO || 'crm.23-21-173-90.sslip.io' }}
+        run: |
+          fallo=0
+          for ruta in /api/bandeja/estado /api/admin/eventos; do
+            for intento in 1 2 3 4 5 6; do
+              codigo=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "https://$DOMINIO$ruta" || true)
+              [ "$codigo" != 000 ] && break
+              sleep 5
+            done
+            echo "$ruta sin clave -> $codigo"
+            [ "$codigo" = 401 ] || fallo=1
+          done
+          exit $fallo
+
+      - name: Revertir Caddy si la clave no está
+        if: steps.fuera.outcome == 'failure'
+        env:
+          INSTANCIA: ${{ secrets.INSTANCE_ID }}
+          REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+        run: |
+          bash deploy/ssm-ejecutar.sh revertir || true
+          echo "::error::/api/bandeja o /api/admin no piden clave desde fuera; se devolvieron los archivos anteriores."
+          exit 1
 
       - name: Actualizar la instancia
         env:
@@ -171,6 +225,58 @@ jobs:
               --query 'StandardErrorContent' --output text
             exit 1
           fi
+
+      # ------------------------------------------------------------------ el bot y el portero (specs/002 y 014)
+      # Misma imagen para los dos (conversation-service): el bot es el comando por defecto y el portero corre
+      # `python -m renaser_conversacion.portero`. Van DESPUÉS del CRM y no pueden tumbarlo (continue-on-error): si algo
+      # falla, el CRM ya quedó desplegado y verificado, el bot vuelve a su imagen anterior y el portero queda parado.
+      # Primero sus pruebas (motor y canales falsos, base desechable del runner); si no pasan, no se construye nada.
+      - name: Probar el bot y el portero
+        id: bot_pruebas
+        continue-on-error: true
+        env:
+          TEST_DATABASE_URL: postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation
+          PYDANTIC_AI_NO_BANNER: '1'
+        run: |
+          # La misma versión de uv que el Dockerfile del bot: lo probado es lo desplegado.
+          pip install uv==0.12.10
+          cd conversation-service
+          uv sync --frozen
+          uv run ruff check
+          uv run pytest -q
+
+      - name: Construir y subir el bot y el portero
+        id: bot_imagen
+        if: steps.bot_pruebas.outcome == 'success'
+        continue-on-error: true
+        env:
+          REGISTRO: ${{ steps.ecr.outputs.registry }}
+          REPO: ${{ vars.ECR_REPO_CONVERSACION || 'renaser-conversation' }}
+        run: |
+          URI="$REGISTRO/$REPO:${GITHUB_SHA::12}"
+          docker build --platform linux/amd64 -t "$URI" conversation-service
+          docker push "$URI"
+          echo "uri=$URI" >> "$GITHUB_OUTPUT"
+
+      - name: Actualizar el bot en la instancia
+        id: bot_desplegar
+        if: steps.bot_imagen.outcome == 'success'
+        continue-on-error: true
+        env:
+          IMAGEN_REMOTA: ${{ steps.bot_imagen.outputs.uri }}
+          INSTANCIA: ${{ secrets.INSTANCE_ID }}
+          REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+        run: bash deploy/ssm-ejecutar.sh bot
+
+      # El portero se despliega sin tocar WhatsApp: es otro contenedor. Si no queda sano, se deja parado.
+      - name: Actualizar el portero en la instancia
+        if: steps.bot_desplegar.outcome == 'success'
+        continue-on-error: true
+        env:
+          IMAGEN_REMOTA: ${{ steps.bot_imagen.outputs.uri }}
+          INSTANCIA: ${{ secrets.INSTANCE_ID }}
+          REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+        run: bash deploy/ssm-ejecutar.sh portero
 
       # ------------------------------------------------------------------ el generador de landings (specs/010)
       # Igual que el agente: va DESPUÉS del CRM y no puede tumbarlo. Primero sus pruebas (sin modelos pagos:
