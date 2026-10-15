@@ -499,7 +499,7 @@ def main():
         malos = malos or [r for r in calificados if not r.aprobado]
     if omitidos:
         print(
-            f"\nomitidos por falta de capacidades:{len(omitidos)} ({', '.join(omitidos)})"
+            f"\nomitidos por falta de capacidades: {len(omitidos)} ({', '.join(omitidos)})"
         )
     if args.salida:
         Path(args.salida).write_text(json.dumps(resultados, ensure_ascii=False, indent=1, default=str))
