@@ -42,6 +42,8 @@ from renaser_conversacion.portero.workers.latido import Latidos
 
 log = logging.getLogger(__name__)
 
+MAX_TEXTO = 2000
+MAX_BOTONES = 3
 PRIORIDAD_BOTON = 10  # la respuesta a un botón va antes que las de reglas
 PRIORIDAD_DEFECTO = 100
 MOTIVO_SIN_CREDENCIAL = "La cuenta no tiene una credencial utilizable: hay que reconectarla"
@@ -97,6 +99,8 @@ def encolar(
     contenido = contenido_normalizado(contenido)
     if not str(contenido.get("texto") or "").strip():
         raise ErrorEnvio("contenido_requerido", "El mensaje no puede ir vacío")
+    if len(contenido["texto"]) > MAX_TEXTO or len(contenido.get("botones") or ()) > MAX_BOTONES:
+        raise ErrorEnvio("contenido_excedido", "El mensaje pasa de 2000 caracteres o de 3 botones")
     cuentas = datos.cuentas_externas(conn, cuenta_externa, red)
     if not cuentas:
         raise ErrorEnvio("cuenta_desconocida", "Cuenta de red desconocida", 404)
@@ -274,7 +278,7 @@ class Despachador:
             return "INCIERTO", detalle
         if res.estado == EstadoResultado.REINTENTABLE:
             detalle["freno_en"] = conn.execute("SELECT now() AS t").fetchone()["t"].isoformat()
-            if fila["intentos"] >= TOPE_INTENTOS:
+            if fila["intentos"] > TOPE_INTENTOS:  # 1 intento + máx. 3 reintentos
                 detalle["estado"], detalle["motivo"] = "RECHAZADO_DEFINITIVO", "saltado: cupo"
                 return "RECHAZADO", detalle
             detalle["despues_s"] = espera_para(fila["intentos"]).total_seconds()

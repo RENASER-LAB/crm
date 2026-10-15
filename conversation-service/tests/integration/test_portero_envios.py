@@ -108,10 +108,10 @@ def test_red_caida_tambien_es_incierto(mundo):
     assert fila(almacen, e)["estado"] == "INCIERTO" and len(canales.de("instagram").enviados) == 1
 
 
-def test_limite_de_meta_reintenta_con_espera_y_al_tercer_intento_salta(mundo):
+def test_limite_de_meta_reintenta_con_espera_y_tras_tres_reintentos_salta(mundo):
     almacen, canales, bot, d = mundo
     crear_cuenta(almacen)
-    canales.de("instagram").programar_fallo(4, veces=3)
+    canales.de("instagram").programar_fallo(4, veces=4)
     e = encolar(almacen)
     d.pasar()
     f = fila(almacen, e)
@@ -125,8 +125,15 @@ def test_limite_de_meta_reintenta_con_espera_y_al_tercer_intento_salta(mundo):
     assert 3500 < espera <= 3600  # 1 hora
     sql(almacen, "UPDATE portero_envio SET no_antes_de = now()")
     d.pasar()
+    espera = sql(almacen, "SELECT extract(epoch FROM no_antes_de - now()) AS s FROM portero_envio")[0]["s"]
+    assert 7100 < espera <= 7200  # 2 horas
+    # tres límites seguidos ya frenaron la cuenta; al pasar el freno vuelve a intentar el cuarto
+    assert sql(almacen, "SELECT estado FROM portero_cuenta")[0]["estado"] == "LIMITADA"
+    sql(almacen, "UPDATE portero_cuenta SET estado='ACTIVA'")
+    sql(almacen, "UPDATE portero_envio SET no_antes_de = now()")
+    d.pasar()
     f = fila(almacen, e)
-    assert f["estado"] == "RECHAZADO" and f["intentos"] == 3 and f["resultado"]["motivo"] == "saltado: cupo"
+    assert f["estado"] == "RECHAZADO" and f["intentos"] == 4 and f["resultado"]["motivo"] == "saltado: cupo"
     assert bot.acuses[0][1] == "RECHAZADO"
     assert sql(almacen, "SELECT usados FROM portero_cupo")[0]["usados"] == 0  # nada salió: cupo devuelto
 
@@ -144,7 +151,7 @@ def test_el_freno_limita_la_cuenta_tras_varios_limites(mundo):
     assert c["estado"] == "LIMITADA" and "frenada" in c["ultimo_error"]
     assert d.pasar() == 0  # limitada: no envía y conserva la cola
     assert (
-        sql(almacen, "SELECT count(*) AS n FROM portero_envio WHERE estado='PENDIENTE'")[0]["n"] == 2
+        sql(almacen, "SELECT count(*) AS n FROM portero_envio WHERE estado='PENDIENTE'")[0]["n"] == 3
     )  # el primero agotó sus 3 intentos; los otros dos siguen en cola
     # pasado el freno la cuenta vuelve sola
     sql(almacen, "UPDATE portero_cuenta SET ultimo_error_en = now() - interval '2 hours'")

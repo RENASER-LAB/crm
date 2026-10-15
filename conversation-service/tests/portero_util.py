@@ -18,6 +18,7 @@ from renaser_conversacion.portero.workers.sobre import CrmFalso
 
 CLAVE = base64.b64encode(b"k" * 32).decode()
 SECRETO = "secreto-falso"
+SECRETO_FB = "secreto-facebook"
 VERIFICACION = "verificacion-falsa"
 SERVICIO = "servicio-falso"
 
@@ -25,7 +26,7 @@ SERVICIO = "servicio-falso"
 def ajustes(**kw) -> AjustesPortero:
     base = {
         "secreto_app_instagram": SecretStr(SECRETO),
-        "secreto_app_facebook": SecretStr(SECRETO),
+        "secreto_app_facebook": SecretStr(SECRETO_FB),
         "token_verificacion": SecretStr(VERIFICACION),
         "clave_transito": SecretStr(CLAVE),
         "servicio_token": SecretStr(SERVICIO),

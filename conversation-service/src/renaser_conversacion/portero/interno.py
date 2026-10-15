@@ -65,6 +65,19 @@ async def recibir_envio(cuerpo: EnvioIn, request: Request) -> dict[str, Any]:
     return {"envio_id": str(cuerpo.envio_id), **resultado}
 
 
+@router.post("/simular", dependencies=[Depends(servicio)])
+async def simular_regla(cuerpo: dict[str, Any]) -> dict[str, Any]:
+    """Simulador de la consola: una regla y un evento, con canal falso. No envía ni guarda nada."""
+    from renaser_conversacion.portero import simulacion
+
+    try:
+        return await run_in_threadpool(simulacion.simular, cuerpo)
+    except (KeyError, TypeError, ValueError) as e:
+        raise HTTPException(
+            422, {"code": "simulacion_invalida", "message": "No se pudo simular esa regla"}
+        ) from e
+
+
 @router.get("/salud", dependencies=[Depends(servicio)])
 async def panel_salud(request: Request) -> dict[str, Any]:
     def leer() -> dict:

@@ -4,7 +4,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
-from portero_util import VERIFICACION, app_portero, crear_cuenta, firmado
+from portero_util import SECRETO, SECRETO_FB, VERIFICACION, app_portero, crear_cuenta, firmado
 
 CUENTA = "17841400000000001"
 
@@ -191,7 +191,7 @@ def test_messenger_comentario_de_pagina(almacen):
         ],
     }
     cuerpo = json.dumps(carga).encode()
-    r = c.post("/webhooks/messenger", content=cuerpo, headers=firmado(cuerpo))
+    r = c.post("/webhooks/messenger", content=cuerpo, headers=firmado(cuerpo, SECRETO_FB))
     assert r.json()["nuevos"] == 1
     (e,) = eventos(almacen)
     assert "Nombre Real" not in json.dumps(e["payload"])
@@ -202,3 +202,20 @@ def test_el_webhook_no_toca_la_cola_ni_depende_de_el(almacen):
     c, canal = cuenta_y_cliente(almacen)
     assert post(c, canal, comentario("c10")).status_code == 200
     assert c.get("/salud").json() == {"ok": True}
+
+
+def test_cada_red_firma_con_su_propio_secreto(almacen):
+    """Instagram firmado con el secreto de Facebook (y al revés) es 401: ningún secreto vale para las dos."""
+    crear_cuenta(almacen, "instagram", CUENTA)
+    crear_cuenta(almacen, "messenger", "104000000000001")
+    c = TestClient(app_portero(almacen)[0])
+    cuerpo = json.dumps({"object": "instagram", "entry": []}).encode()
+    assert (
+        c.post("/webhooks/instagram", content=cuerpo, headers=firmado(cuerpo, SECRETO_FB)).status_code == 401
+    )
+    assert c.post("/webhooks/instagram", content=cuerpo, headers=firmado(cuerpo, SECRETO)).status_code == 200
+    cuerpo = json.dumps({"object": "page", "entry": []}).encode()
+    assert c.post("/webhooks/messenger", content=cuerpo, headers=firmado(cuerpo, SECRETO)).status_code == 401
+    assert (
+        c.post("/webhooks/messenger", content=cuerpo, headers=firmado(cuerpo, SECRETO_FB)).status_code == 200
+    )

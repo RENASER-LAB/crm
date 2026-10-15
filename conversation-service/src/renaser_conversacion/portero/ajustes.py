@@ -46,12 +46,9 @@ class AjustesPortero(BaseSettings):
     lease_s: int = Field(60, ge=10, le=600, validation_alias="PORTERO_LEASE_S")
 
     def secretos_instagram(self) -> tuple[str, ...]:
-        # Una app con producto Instagram firma con su secreto; con Facebook Login, con el de Facebook.
-        propios = (
-            self.secreto_app_instagram.get_secret_value(),
-            self.secreto_app_facebook.get_secret_value(),
-        )
-        return tuple(v for v in propios if v)
+        # Cada red firma con SU secreto: Instagram firmado con el de Facebook (y al revés) es 401.
+        v = self.secreto_app_instagram.get_secret_value()
+        return (v,) if v else ()
 
     def secretos_facebook(self) -> tuple[str, ...]:
         v = self.secreto_app_facebook.get_secret_value()
