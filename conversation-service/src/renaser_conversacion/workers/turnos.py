@@ -3,17 +3,20 @@ import asyncio
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import captacion, menu
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
+from renaser_conversacion.dominio.recorridos import Recorridos
 from renaser_conversacion.infraestructura.medios import DETALLES, propuesta_por_medios
 from renaser_conversacion.workers.cola import Cola
 
 
 class Turnos:
-    def __init__(self, almacen, coordinador, herramientas=None, postulantes=None):
+    def __init__(self, almacen, coordinador, herramientas=None, postulantes=None, recorridos=None):
         self.cola = Cola(almacen)
         self.coordinador = coordinador
         self.herramientas = herramientas
         # Paso de postulantes de EX (spec 007); None con CONVERSATION_EX_MODE=disabled.
         self.postulantes = postulantes
+        # Recorridos por campaña (spec 012): sin ninguno publicado no hacen nada y todo sigue igual.
+        self.recorridos = recorridos or Recorridos(almacen, herramientas, coordinador)
 
     async def una_vez(self) -> bool:
         turno = await asyncio.to_thread(self.cola.tomar)
@@ -36,6 +39,12 @@ class Turnos:
             resultado = await self.postulantes.atender(turno)
             if resultado:
                 (propuesta, efectos), modelo = resultado, self.postulantes.MODELO
+        if not propuesta:
+            # La conversación que el CRM aprobó para la campaña: antes de la captación y el menú, que
+            # siguen siendo lo de quien no tiene recorrido (o cuyo texto ninguna opción cubre).
+            resultado = await self.recorridos.atender(turno)
+            if resultado:
+                propuesta, modelo = resultado, self.recorridos.MODELO
         if not propuesta:
             # Quien llega desde una publicación en redes: saludo, nombre, ciudad y grupo.
             propuesta = captacion.atender(turno, self.cola.almacen.settings.grupo_whatsapp_url)
