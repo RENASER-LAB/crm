@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RecorridosApi } from '../../core/recorridos/recorridos-api';
 import { SeguimientosApi } from '../../core/seguimientos/seguimientos-api';
 import { ContactoFichaPage } from './contacto-ficha';
 
@@ -47,13 +48,17 @@ describe('ContactoFichaPage', () => {
   let http: HttpTestingController;
   /** El seguimiento habla con el bot por el proxy: aquí se simula para ver solo la ficha. */
   const seguimientos = { listar: vi.fn(), crear: vi.fn(), cambiar: vi.fn() };
+  const recorridos = { deContacto: vi.fn(), decisiones: vi.fn() };
 
   beforeEach(() => {
     vi.resetAllMocks();
     seguimientos.listar.mockResolvedValue({ items: [], next_cursor: null, conversation_id: 'bot-c1' });
+    recorridos.deContacto.mockResolvedValue([]);
+    recorridos.decisiones.mockResolvedValue({ items: [], next_cursor: null });
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([]),
-        { provide: SeguimientosApi, useValue: seguimientos }],
+        { provide: SeguimientosApi, useValue: seguimientos },
+        { provide: RecorridosApi, useValue: recorridos }],
     });
     http = TestBed.inject(HttpTestingController);
   });
@@ -181,5 +186,46 @@ describe('ContactoFichaPage', () => {
     await f.whenStable();
     f.detectChanges();
     expect((f.nativeElement as HTMLElement).textContent).toContain('No encontramos a esa persona');
+  });
+  it('«Conversaciones por campaña» dice en qué punto está en cada una, sin afirmar un pago que no se confirmó', async () => {
+    recorridos.deContacto.mockResolvedValue([
+      { campanaId: 'c1', campana: 'Riqueza · Mié 16', version: 2, paso: 'pagar', estadoCanonico: 'CHECKOUT', abierto: true },
+      { campanaId: 'c2', campana: 'Taller Arequipa', version: 1, paso: 'fin', estadoCanonico: 'PAGO_CONFIRMADO', abierto: false, motivoCierre: 'CAMBIO_DE_CAMPANA' },
+    ]);
+    const { el } = await pintar();
+    const texto = el.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(recorridos.deContacto).toHaveBeenCalledWith('k1');
+    expect(texto).toContain('Conversaciones por campaña');
+    expect(texto).toContain('Hizo clic en pagar, sin pago aún');
+    expect(texto).toContain('Pagó · confirmado por Hotmart');
+    expect(texto).toContain('Conversación abierta');
+    expect(texto).toContain('Entró por otra campaña');
+    expect(texto).not.toMatch(/recorrido|nodo/i);
+  });
+
+  it('«Mensajes que no se enviaron» dice el motivo en llano y esconde lo que sí salió', async () => {
+    recorridos.decisiones.mockResolvedValue({
+      items: [
+        { id: 'd1', decision: 'SUPRIMIDO', clase: 'COMERCIAL', motivo: 'calendario_tope_persona', en: '2026-10-15T15:00:00Z' },
+        { id: 'd2', decision: 'REPROGRAMADO', clase: 'TRANSACCIONAL', motivo: 'calendario_fuera_de_horario', en: '2026-10-15T23:00:00Z', retry_after: '2026-10-16T13:00:00Z' },
+        { id: 'd3', decision: 'PERMITIDO', clase: 'COMERCIAL', motivo: null, en: '2026-10-14T15:00:00Z' },
+      ],
+      next_cursor: null,
+    });
+    const { el } = await pintar();
+    const texto = el.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect(recorridos.decisiones).toHaveBeenCalledWith('k1');
+    expect(texto).toContain('Mensajes que no se enviaron');
+    expect(texto).toContain('Ya había recibido el máximo de invitaciones.');
+    expect(texto).toContain('Se enviará más tarde');
+    expect(texto).toContain('Era fuera del horario de contacto.');
+    expect(texto.match(/No se envió/g)).toHaveLength(1);
+  });
+
+  it('si el bot no contesta, lo dice en su tarjeta y el resto de la ficha sigue', async () => {
+    recorridos.decisiones.mockRejectedValue(new Error('x'));
+    const { el } = await pintar();
+    expect(el.textContent).toContain('Rosa Díaz');
+    expect(el.textContent).toContain('No se pudo cargar lo que el calendario retuvo.');
   });
 });

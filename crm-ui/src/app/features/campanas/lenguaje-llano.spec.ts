@@ -9,6 +9,7 @@ import { campanaDePrueba, varianteDePrueba } from '../../core/campanas/campanas-
 import { AltaEvento } from '../eventos/alta-evento';
 import { Aprobar } from './aprobar';
 import { CampanaForm } from './campana-form';
+import { ConversacionBot } from './conversacion-bot/conversacion-bot';
 import { EnlaceWhatsApp } from './enlace-whatsapp';
 import { ListaPublicar } from './lista-publicar';
 import { VarianteDetallePage } from './variante-detalle';
@@ -17,7 +18,7 @@ import { VarianteDetallePage } from './variante-detalle';
  * Lenguaje llano (specs/011, escenario 2.4, FR-014, T037): ninguna pantalla del alta y la publicación muestra
  * términos técnicos. La extensión «.html» de un archivo no cuenta (es el nombre del archivo, no una palabra).
  */
-const PROHIBIDAS = /\b(variantes?|slug|rutas?|identificador|feed|cors|html|mapeo)\b/i;
+const PROHIBIDAS = /\b(variantes?|slug|rutas?|identificador|feed|cors|html|mapeo|recorridos?|nodos?|versión vigente|json|payload|endpoint)\b/i;
 
 function prohibidas(texto: string): string[] {
   return (texto.replace(/\.html?\b/gi, '').match(new RegExp(PROHIBIDAS.source, 'gi')) ?? []).map((x) => x.toLowerCase());
@@ -91,6 +92,7 @@ describe('Lenguaje llano en el alta y la publicación', () => {
       ],
     };
     http.expectOne('/api/admin/campanas/c1/preparacion').flush(p);
+    http.expectOne('/api/admin/campanas/c1/recorrido/validacion').flush({ lista: true, faltas: [], conConversacionPropia: false });
     await asentar(f);
     const el = f.nativeElement as HTMLElement;
     [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Ver enlace y QR'))!.click();
@@ -136,8 +138,40 @@ describe('Lenguaje llano en el alta y la publicación', () => {
     expect(prohibidas((f.nativeElement as HTMLElement).textContent ?? '')).toEqual([]);
   });
 
+  it('la conversación del bot, vacía, con pasos, en pago, con historial y con la confirmación abierta', async () => {
+    const def = (tipo: 'GRATUITO' | 'PAGADO') => ({
+      tipo, inicio: 'a',
+      pasos: [
+        { id: 'a', titulo: 'Bienvenida', estado: 'INTERES' as const, mensaje: { texto: 'Hola {{evento}}' },
+          opciones: [{ id: 'o1', texto: 'Inscribirme', accion: { tipo: 'INSCRIBIR' as const } }, { id: 'o2', texto: 'Más', accion: { tipo: 'IR_A_PASO' as const, paso: 'b' } },
+            { id: 'o3', texto: 'Hora', accion: { tipo: 'DATO_EVENTO' as const, campo: 'hora' as const } }] },
+        { id: 'b', titulo: 'Pagar', estado: 'CHECKOUT' as const, mensaje: { plantilla: 'recordatorio_pago' }, opciones: [] },
+      ],
+    });
+    const textoDe = async (flujo: object, antes?: (el: HTMLElement) => void) => {
+      const f = TestBed.createComponent(ConversacionBot);
+      f.componentRef.setInput('campana', campanaDePrueba());
+      f.detectChanges();
+      http.expectOne('/api/admin/campanas/c1/recorrido/flujo').flush(flujo);
+      await asentar(f);
+      antes?.(f.nativeElement as HTMLElement);
+      f.detectChanges();
+      return (f.nativeElement as HTMLElement).textContent ?? '';
+    };
+    const base = { campanaId: 'c1', borradorRevision: 1, conteoPorEstado: [{ estado: 'CHECKOUT', total: 2, abiertos: 1 }], versionVigente: 1,
+      avisos: [{ campo: 'mensaje', paso: 'a', mensaje: 'Revisa el mensaje.' }],
+      versiones: [{ numero: 1, vigente: true, aprobadaEn: '2026-10-15T15:00:00Z', aprobadaPor: 'Ana', huella: 'h', motivo: 'Primera' }] };
+    expect(prohibidas(await textoDe({ ...base, borrador: null, tipo: null, versionVigente: null, versiones: [], conteoPorEstado: [] }))).toEqual([]);
+    expect(prohibidas(await textoDe({ ...base, borrador: def('GRATUITO'), tipo: 'GRATUITO' }))).toEqual([]);
+    expect(prohibidas(await textoDe({ ...base, borrador: def('PAGADO'), tipo: 'PAGADO' }, (el) => {
+      el.querySelector<HTMLButtonElement>('.ver-wa')!.click();
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Que el bot responda como siempre')!.click();
+    }))).toEqual([]);
+  });
+
   it('la regla reconoce lo prohibido y deja pasar la extensión de un archivo', () => {
     expect(prohibidas('Sube el HTML de la variante')).toEqual(['html', 'variante']);
     expect(prohibidas('Sube el archivo landing.html')).toEqual([]);
+    expect(prohibidas('Este recorrido usa la versión vigente en un nodo')).toEqual(['recorrido', 'versión vigente', 'nodo']);
   });
 });

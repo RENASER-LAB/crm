@@ -11,6 +11,7 @@ import {
   nuevaClave,
 } from '../../core/campanas/campanas-api';
 import { errorLegible } from '../../core/eventos/gestion-eventos';
+import { ConversacionBotValidacion, RecorridosApi } from '../../core/recorridos/recorridos-api';
 import { Etiqueta, TonoEtiqueta } from '../../shared/ui/etiqueta';
 import { EnlaceWhatsApp } from './enlace-whatsapp';
 
@@ -142,6 +143,30 @@ const SONDEO_MS = 5000;
               </div>
             </li>
           }
+          <!-- La conversación propia del bot (spec 012): sin ella el bot responde como siempre y no bloquea. -->
+          @if (bot(); as b) {
+            <li class="pieza" data-pieza="conversacion-bot" [attr.data-estado]="!b.conConversacionPropia ? 'NINGUNA' : b.lista ? 'LISTO' : 'PENDIENTE'">
+              <span class="signo" aria-hidden="true">{{ !b.conConversacionPropia ? '–' : b.lista ? '✓' : '•' }}</span>
+              <div class="cuerpo">
+                <div class="linea">
+                  <strong class="titulo">Conversación del bot</strong>
+                  @if (!b.conConversacionPropia) { <app-etiqueta texto="Como siempre" tono="neutro" /> }
+                  @else if (b.lista) { <app-etiqueta texto="Lista" tono="ok" /> }
+                  @else { <app-etiqueta texto="Falta" tono="aviso" /> }
+                </div>
+                @if (!b.conConversacionPropia) {
+                  <p class="motivo">El bot responde como siempre. Si quieres, arma una conversación propia para esta campaña.</p>
+                } @else if (!b.lista) {
+                  @for (f of b.faltas.slice(0, 3); track $index) { <p class="motivo">{{ f.mensaje }}</p> }
+                  @if (b.faltas.length > 3) { <p class="motivo">y {{ b.faltas.length - 3 }} cosas más.</p> }
+                }
+                <div class="botones">
+                  <button type="button" [class.primary]="b.conConversacionPropia && !b.lista" (click)="irAConversacion.emit()">
+                    {{ !b.conConversacionPropia ? 'Armar la conversación' : b.lista ? 'Ver la conversación' : 'Completar la conversación' }}</button>
+                </div>
+              </div>
+            </li>
+          }
           @for (n of creandoLanding(); track n) {
             <li class="pieza" data-estado="EN_CURSO">
               <span class="signo" aria-hidden="true">…</span>
@@ -245,15 +270,21 @@ const SONDEO_MS = 5000;
 })
 export class ListaPublicar {
   private readonly api = inject(CampanasApi);
+  private readonly recorridos = inject(RecorridosApi);
 
   readonly campana = input.required<Campana>();
   /** Cambió algo que la página debe volver a leer (una landing nueva, la campaña publicada). */
   readonly cambio = output<void>();
   readonly guardarSaludo = output<string | null>();
+  /** Se pidió ir a «Conversación del bot» de esta campaña. */
+  readonly irAConversacion = output<void>();
+  /** Sube cuando la conversación del bot cambió: se vuelve a mirar lo que falta. */
+  readonly refrescoBot = input(0);
 
   protected readonly estados = ESTADOS;
   protected readonly landingDe = landingDe;
   protected readonly textoConfirmar = textoConfirmar;
+  protected readonly bot = signal<ConversacionBotValidacion | null>(null);
   protected readonly prep = signal<(Preparacion & { dePago?: boolean }) | null>(null);
   protected readonly cargando = signal(false);
   protected readonly errorCarga = signal<string | null>(null);
@@ -279,6 +310,11 @@ export class ListaPublicar {
     effect(() => {
       this.campana().id;
       untracked(() => void this.cargar());
+    });
+    effect(() => {
+      this.refrescoBot();
+      this.campana().id;
+      untracked(() => void this.cargarBot());
     });
     inject(DestroyRef).onDestroy(() => this.parar());
   }
@@ -314,6 +350,15 @@ export class ListaPublicar {
     }
     // Solo se vuelve a preguntar mientras algo se prepara, y sin apilar consultas.
     if (hayEnCurso(this.prep())) this.temporizador = setTimeout(() => void this.cargar(), SONDEO_MS);
+  }
+
+  /** Si no se puede leer, el renglón no se muestra: la conversación del bot nunca bloquea la lista. */
+  private async cargarBot(): Promise<void> {
+    try {
+      this.bot.set(await this.recorridos.validacion(this.campana().id));
+    } catch {
+      this.bot.set(null);
+    }
   }
 
   private parar(): void {
