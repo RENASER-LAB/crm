@@ -8,6 +8,7 @@ import type {
   ConversacionBotFalta,
   ConversacionBotValidacion,
   ConversacionBotVersion,
+  DecisionCalendario,
   PaginaDecisionesCalendario,
   RecorridoDefinicion,
   RecorridoOpcion,
@@ -22,6 +23,7 @@ export type {
   ConversacionBotFalta,
   ConversacionBotValidacion,
   ConversacionBotVersion,
+  DecisionCalendario,
   PaginaDecisionesCalendario,
   RecorridoDefinicion,
   RecorridoOpcion,
@@ -56,9 +58,9 @@ export class ErrorConversacion extends Error {
 /** 409/422 → `ErrorConversacion`; el 502 de la credencial del bot, con su frase; lo demás, tal cual. */
 export function traducirErrorConversacion(e: unknown): unknown {
   if (!(e instanceof HttpErrorResponse)) return e;
-  const c = (e.error ?? {}) as { detail?: unknown; code?: unknown; faltas?: unknown; actual?: unknown };
+  const c = (e.error ?? {}) as { detail?: unknown; code?: unknown; codigo?: unknown; faltas?: unknown; actual?: unknown };
   const detalle = typeof c.detail === 'string' ? c.detail : '';
-  if (e.status === 502 && c.code === 'bandeja_credencial') {
+  if (e.status === 502 && (c.code === 'bandeja_credencial' || c.codigo === 'bandeja_credencial' || JSON.stringify(e.error ?? '').includes('bandeja_credencial'))) {
     return new ErrorConversacion(502, 'bandeja_credencial', 'No se pudo guardar: falta un permiso del bot.');
   }
   if (e.status === 409 || e.status === 422) {
