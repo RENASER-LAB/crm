@@ -10,11 +10,14 @@ quita al texto que leen el modelo y los validadores.
 
 import re
 
-from renaser_conversacion.dominio.contratos import AtribucionCRM, SobreIntegracion, SujetoCanal
+from renaser_conversacion.dominio.contratos import AtribucionCRM, SobreIntegracion, sujeto_de
 from renaser_conversacion.dominio.modelos import ahora, digest, nuevo_id
+from renaser_conversacion.portero.dominio import vinculo
 
 CODIGO = re.compile(r"\(c:([0-9a-hjkmnp-tv-z]{8})\)", re.IGNORECASE)
 _CON_ESPACIO = re.compile(r"\s*" + CODIGO.pattern, re.IGNORECASE)
+VINCULO = vinculo.PATRON
+_CON_ESPACIO_R = re.compile(r"\s*" + VINCULO.pattern, re.IGNORECASE)
 
 
 def codigo_en(texto: str | None) -> str | None:
@@ -24,13 +27,18 @@ def codigo_en(texto: str | None) -> str | None:
 
 
 def sin_codigo(texto: str) -> str:
-    return _CON_ESPACIO.sub("", texto).strip() if CODIGO.search(texto) else texto
+    """Quita los códigos del enlace: `(c:…)` de campaña y `(r:…)` de vínculo con una red (spec 014)."""
+    if not (CODIGO.search(texto) or VINCULO.search(texto)):
+        return texto
+    return _CON_ESPACIO_R.sub("", _CON_ESPACIO.sub("", texto)).strip()
 
 
 TIPO, ENTIDAD, ORIGEN = "atribucion.campana", "atribucion", "conversation-service"
 
 
-def registrar_atribucion(conn, almacen, cuenta: dict, convo: dict, mensaje: dict) -> bool:
+def registrar_atribucion(
+    conn, almacen, cuenta: dict, convo: dict, mensaje: dict, codigo_dado: str | None = None
+) -> bool:
     """Guarda el código del mensaje y encola su entrega al CRM en la misma transacción del ingreso.
 
     Idempotente por mensaje: un webhook repetido no llega aquí (inbox) y, si llegara, el UNIQUE
@@ -39,7 +47,12 @@ def registrar_atribucion(conn, almacen, cuenta: dict, convo: dict, mensaje: dict
     # Import tardío: la cola depende del almacén, que llama aquí durante el ingreso.
     from renaser_conversacion.workers.cola import ColaIntegracion
 
-    codigo = codigo_en(mensaje["texto"]) if mensaje["tipo"] == "text" else None
+    # Spec 014: el mismo mensaje puede traer también `(r:…)`, el código que une una red con este WhatsApp.
+    if cuenta.get("proveedor", "whatsapp") == "whatsapp":
+        from renaser_conversacion.dominio.vinculo_red import vincular_por_token
+
+        vincular_por_token(conn, cuenta, mensaje)
+    codigo = codigo_dado or (codigo_en(mensaje["texto"]) if mensaje["tipo"] == "text" else None)
     if not codigo:
         return False
     aid = nuevo_id()
@@ -51,7 +64,8 @@ def registrar_atribucion(conn, almacen, cuenta: dict, convo: dict, mensaje: dict
     if not nueva:
         return True
     payload = AtribucionCRM(
-        subject_ref=SujetoCanal(
+        subject_ref=sujeto_de(
+            cuenta.get("proveedor", "whatsapp"),
             account_id=cuenta["id"],
             conversation_id=convo["id"],
             interlocutor=mensaje["interlocutor"],
@@ -62,7 +76,7 @@ def registrar_atribucion(conn, almacen, cuenta: dict, convo: dict, mensaje: dict
         ),
         atribucion_id=aid,
         codigo=codigo,
-        canal="WHATSAPP",
+        canal=cuenta.get("proveedor", "whatsapp").upper(),
     ).model_dump(mode="json")
     sobre = SobreIntegracion(
         schema_version=1,
