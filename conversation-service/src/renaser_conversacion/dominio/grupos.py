@@ -87,7 +87,7 @@ SALUDO_O_INFO = re.compile(
     re.IGNORECASE,
 )
 SIN_INSCRIPCION = re.compile(
-    r"(?:entrada|inscri|registr|pagar|pago|comprar|ticket|qr|\(\s*[a-z0-9-]+\s*\))", re.IGNORECASE
+    r"(?:entrada|inscri|registr|pagar|pago|comprar|ticket|\bqr\b|\(\s*[a-z0-9-]+\s*\))", re.IGNORECASE
 )
 PREFIJO_CIUDAD = re.compile(
     r"^(?:soy\s+de|vivo\s+en|estoy\s+en|desde|de|en|mi\s+ciudad\s+es)\s+", re.IGNORECASE

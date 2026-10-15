@@ -60,10 +60,11 @@ def mensaje(tel: str, texto: str) -> dict:
         tipo, mime = medio[texto]
         return base | {"type": tipo, tipo: {"id": "m" + uuid.uuid4().hex[:20], "mime_type": mime}}
     if texto.startswith("[boton:"):
-        ident = texto[7:-1]
+        # `[boton:ID]` o `[boton:ID|Título]` (el título es lo que la persona "leyó" en el botón que tocó).
+        ident, _, titulo = texto[7:-1].partition("|")
         return base | {
             "type": "interactive",
-            "interactive": {"type": "button_reply", "button_reply": {"id": ident, "title": ident}},
+            "interactive": {"type": "button_reply", "button_reply": {"id": ident, "title": titulo or ident}},
         }
     return base | {"type": "text", "text": {"body": texto}}
 
@@ -129,7 +130,11 @@ def correr(store, escenario: dict, numero: int, claves: dict[str, str] | None = 
                 nuevos = salientes(store, tel)[antes:]
                 break
         textos = [n["texto"] or "" for n in nuevos]
-        botones = [b.get("title") for n in nuevos for b in (n["contenido"] or {}).get("buttons") or []]
+        botones = [
+            b.get("title")
+            for n in nuevos
+            for b in ((n["contenido"] or {}).get("buttons") or []) + ((n["contenido"] or {}).get("rows") or [])
+        ]
         respuesta = "\n".join(textos)
         if paso.get("sin_respuesta"):
             if nuevos:
@@ -144,6 +149,8 @@ def correr(store, escenario: dict, numero: int, claves: dict[str, str] | None = 
             for c in paso.get("no_contiene", []):
                 if c.lower() in respuesta.lower():
                     fallas.append(f"«{paso['mensaje']}»: no debía decir «{c}»")
+            if "botones" in paso and botones != paso["botones"]:
+                fallas.append(f"«{paso['mensaje']}»: botones {botones}, se esperaba {paso['botones']}")
         pasos.append({"mensaje": paso["mensaje"], "respuesta": respuesta, "botones": botones,
                       "textos": textos, "hechos": paso.get("hechos_crm"), "baja": bool(paso.get("baja")),
                       "en": datetime.now().astimezone()})  # fmt: skip
@@ -210,6 +217,8 @@ def publicar_campana(store, cid: str, codigo: str, camp: dict, definicion: dict 
         "ciudad": camp.get("ciudad", "Arequipa"), "acceso": "PAGO" if pago else "GRATIS",
         "como_llegar": "Frente al parque, segundo piso.", "quien_dirige": "Ana Torres", "dias": [dia_id],
     }  # fmt: skip
+    if camp.get("grupo"):  # el grupo efectivo que el CRM le pone a la campaña (spec 013)
+        campana |= {"grupo_whatsapp_id": _IDS_GRUPO[camp["grupo"]], "grupo_origen": camp.get("grupo_origen", "CAMPANA")}
     if pago:
         campana |= {
             "precio": camp.get("precio", 150),
@@ -240,6 +249,38 @@ def publicar_campana(store, cid: str, codigo: str, camp: dict, definicion: dict 
                 now()+interval '30 days','escenarios')""",
                 (nuevo_id(), fuente, entidad, json.dumps(contenido)),
             )
+
+
+# Los tres grupos reales del dueño (spec 013) para los escenarios de grupos; el id cambia en cada corrida.
+GRUPOS = {
+    "AQP": ("Arequipa", "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX", ["arequipa", "cayma"], False),
+    "CUSCO": ("Cusco", "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7", ["cusco", "cuzco"], False),
+    "FUERA": ("Fuera del Perú", "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj", [], True),
+}
+_IDS_GRUPO: dict[str, str] = {k: str(uuid.uuid4()) for k in GRUPOS}
+_REVISION_CATALOGO = [int(time.time())]
+
+
+def publicar_catalogo(store, claves_grupo: list[str] | None) -> dict[str, str]:
+    """Lo que el feed del CRM entrega de los grupos: el catálogo de este escenario, o su retirada si no trae
+    (así un escenario no hereda los grupos del anterior). Devuelve {g.CLAVE: id del grupo} para los botones."""
+    from renaser_conversacion.dominio.modelos import nuevo_id
+
+    _REVISION_CATALOGO[0] += 1
+    grupos = [
+        {"id": _IDS_GRUPO[k], "nombre": GRUPOS[k][0], "enlace": GRUPOS[k][1], "ciudades": GRUPOS[k][2],
+         "fuera_del_peru": GRUPOS[k][3]}
+        for k in claves_grupo or []
+    ]  # fmt: skip
+    contenido = {"type": "GRUPOS", "palabras": [], "respuesta": "Grupos de WhatsApp.",
+                 "facts": {"grupos": grupos} if grupos else {}}  # fmt: skip
+    with store.conexion() as conn:
+        conn.execute(
+            """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,published_at,
+            retirada,approved_by) VALUES (%s,'renaser','crm','grupos:catalogo',%s,%s::jsonb,now(),%s,'escenarios')""",
+            (nuevo_id(), _REVISION_CATALOGO[0], json.dumps(contenido), not grupos),
+        )
+    return {f"g.{k}": _IDS_GRUPO[k] for k in GRUPOS}
 
 
 def sembrar(store, escenario: dict) -> dict[str, str]:
@@ -515,6 +556,9 @@ def main():
         time.sleep(4)  # que el worker lea el feed del CRM
         for i, escenario in enumerate(datos):
             claves = {}
+            # Cada escenario parte con los grupos que dice (o con ninguno): no hereda los del anterior.
+            if tabla_existe(store, "grupo_whatsapp_envio"):
+                claves.update(publicar_catalogo(store, escenario.get("siembra", {}).get("grupos")))
             pide = set(escenario.get("requiere", []))
             if escenario.get("siembra"):
                 pide.add("recorridos")
@@ -524,7 +568,7 @@ def main():
                 omitidos.append(escenario["id"])
                 continue
             if escenario.get("siembra"):
-                claves = sembrar(store, escenario)
+                claves.update(sembrar(store, escenario))
             r = correr(store, escenario, 10_000 + i, claves)
             resultados.append(r)
             if args.rubrica:

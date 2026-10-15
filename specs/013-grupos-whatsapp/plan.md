@@ -25,7 +25,7 @@ al grupo» lo usan. Detalle de decisiones en [research.md](research.md).
 **Primary Dependencies**: Spring Web/JdbcClient/Flyway/Modulith; Angular signals y `ng-openapi-gen`; FastAPI +
 psycopg. Sin dependencias nuevas.
 
-**Storage**: PostgreSQL. CRM: `V39__grupos_whatsapp.sql` (tabla, auditoría y dos columnas opcionales). Bot:
+**Storage**: PostgreSQL. CRM: `V39__grupos_whatsapp.sql` (tabla y dos columnas opcionales; la auditoría usa la tabla común). Bot:
 `020_grupos_whatsapp.sql` (envíos y elecciones). Ambas solo aditivas (verificado: últimas V38 y 019).
 
 **Testing**: `./mvnw clean verify` (IT con Postgres en 15435) · `npm --prefix crm-ui test` y build ·

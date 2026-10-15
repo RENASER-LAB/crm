@@ -18,14 +18,9 @@ CREATE TABLE grupo_whatsapp (
 );
 ALTER TABLE evento  ADD COLUMN grupo_whatsapp_id uuid REFERENCES grupo_whatsapp (id);
 ALTER TABLE campana ADD COLUMN grupo_whatsapp_id uuid REFERENCES grupo_whatsapp (id);
-
-CREATE TABLE grupo_whatsapp_auditoria (                    -- solo inserción
-    id uuid PRIMARY KEY, grupo_id uuid NOT NULL, accion text NOT NULL, actor text NOT NULL,
-    detalle text, en timestamp with time zone NOT NULL
-);
 ```
 
-Reglas: la unicidad de ciudades entre grupos activos y de «fuera del Perú» se valida en la aplicación (con el
+La auditoría de cada cambio va a la tabla común `auditoria` (solo inserción; entidad `GRUPO_WHATSAPP`, y `CAMPANA`/`EVENTO` para las asignaciones, acción `GRUPO_ASIGNADO`), como el resto del CRM. Reglas: la unicidad de ciudades entre grupos activos y de «fuera del Perú» se valida en la aplicación (con el
 grupo bloqueado) y se prueba; el grupo borrado se registra en la auditoría. Sin datos iniciales.
 
 **Grupo efectivo de una campaña** = el de la campaña si está activo; si no, el del evento si está activo; si no,
