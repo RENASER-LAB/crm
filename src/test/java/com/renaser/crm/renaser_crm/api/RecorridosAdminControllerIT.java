@@ -1,0 +1,253 @@
+package com.renaser.crm.renaser_crm.api;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
+import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.renaser.crm.renaser_crm.campanas.dominio.CodigosCampana;
+import com.renaser.crm.renaser_crm.recorridos.LimpiaRecorridos;
+import com.renaser.crm.renaser_crm.shared.Uuid7;
+import java.sql.Timestamp;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.ResultActions;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * La conversación del bot de una campaña desde la consola (spec 012, T012 y T023): plantilla, borrador con bloqueo
+ * optimista, validación, publicación idempotente, versiones inmutables, volver a una anterior y quitarla.
+ */
+class RecorridosAdminControllerIT extends PruebaDeIntegracion {
+    @Autowired ObjectMapper json;
+    @Autowired CodigosCampana codigos;
+
+    Evento evento;
+    UUID campana;
+    LocalDate fecha;
+
+    @BeforeEach
+    void campanaConFecha() {
+        evento = crearEvento("rec-admin", 0, 3);
+        fecha = LocalDate.now(zona).plusDays(10);
+        crearDia(evento, fecha, LocalTime.of(9, 0), LocalTime.of(18, 0));
+        campana = campana(evento, "GRATIS");
+    }
+
+    @AfterEach
+    void limpiar() {
+        LimpiaRecorridos.todo(jdbc);
+    }
+
+    UUID campana(Evento e, String acceso) {
+        UUID id = Uuid7.nuevo();
+        Timestamp t = Timestamp.from(reloj.instant());
+        jdbc.sql("insert into crm.campana (id, evento_id, nombre, codigo, estado, creado_por, creado_en, actualizado_en)"
+                + " values (?, ?, ?, ?, 'ACTIVA', 'test', ?, ?)").params(id, e.getId(), "Campaña " + id, codigos.nuevo(), t, t).update();
+        if ("PAGO".equals(acceso)) {
+            jdbc.sql("update crm.campana set acceso = 'PAGO', precio = 150, moneda = 'PEN', enlace_pago = 'https://pago.ficticio.pe/x' where id = ?")
+                    .param(id).update();
+        }
+        return id;
+    }
+
+    String base() {
+        return "/api/admin/campanas/" + campana + "/recorrido";
+    }
+
+    JsonNode leer(ResultActions r) throws Exception {
+        return json.readTree(r.andReturn().getResponse().getContentAsString());
+    }
+
+    ResultActions crear(String tipo, UUID clave) throws Exception {
+        return mvc.perform(post(base() + "/plantilla").header("Idempotency-Key", clave.toString())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"tipo\":\"" + tipo + "\"}"));
+    }
+
+    ResultActions guardar(JsonNode definicion, long revision, UUID clave) throws Exception {
+        ObjectNode cuerpo = json.createObjectNode();
+        cuerpo.set("definicion", definicion);
+        cuerpo.put("borradorRevision", revision);
+        return mvc.perform(put(base() + "/borrador").header("Idempotency-Key", clave.toString())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(cuerpo)));
+    }
+
+    ResultActions publicar(String motivo, UUID clave) throws Exception {
+        return mvc.perform(post(base() + "/publicaciones").header("Idempotency-Key", clave.toString())
+                .contentType(MediaType.APPLICATION_JSON).content(motivo == null ? "{}" : "{\"motivo\":\"" + motivo + "\"}"));
+    }
+
+    JsonNode flujo() throws Exception {
+        return leer(mvc.perform(get(base() + "/flujo")).andExpect(status().isOk()));
+    }
+
+    JsonNode conTexto(JsonNode definicion, String texto) {
+        ObjectNode copia = (ObjectNode) definicion.deepCopy();
+        ((ObjectNode) copia.get("pasos").get(0).get("mensaje")).put("texto", texto);
+        return copia;
+    }
+
+    @Test
+    @DisplayName("sin conversación propia: vista vacía con el tipo sugerido y la lista no se bloquea")
+    void sinConversacion() throws Exception {
+        JsonNode vacio = flujo();
+        assertThat(vacio.path("tipo").isMissingNode() || vacio.path("tipo").isNull()).isTrue();
+        assertThat(vacio.path("tipoSugerido").asString()).isEqualTo("GRATUITO");
+        assertThat(vacio.path("versiones")).isEmpty();
+        JsonNode v = leer(mvc.perform(get(base() + "/validacion")).andExpect(status().isOk()));
+        assertThat(v.path("lista").asBoolean()).isTrue();
+        assertThat(v.path("conConversacionPropia").asBoolean()).isFalse();
+        assertThat(v.path("faltas")).isEmpty();
+        // De pago sugiere la plantilla de pago.
+        UUID deP = campana(evento, "PAGO");
+        assertThat(json.readTree(mvc.perform(get("/api/admin/campanas/" + deP + "/recorrido/flujo")).andReturn().getResponse()
+                .getContentAsString()).path("tipoSugerido").asString()).isEqualTo("PAGADO");
+        mvc.perform(get("/api/admin/campanas/" + UUID.randomUUID() + "/recorrido/flujo")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("crear desde la plantilla es idempotente por clave; con otra clave, 409 ya_existe")
+    void crearDesdePlantilla() throws Exception {
+        UUID clave = Uuid7.nuevo();
+        JsonNode creada = leer(crear("GRATUITO", clave).andExpect(status().isCreated()));
+        assertThat(creada.path("tipo").asString()).isEqualTo("GRATUITO");
+        assertThat(creada.path("borradorRevision").asLong()).isEqualTo(1);
+        assertThat(creada.path("borrador").path("pasos").size()).isGreaterThan(4);
+        assertThat(creada.path("avisos")).isEmpty();
+        assertThat(creada.path("versionVigente").isMissingNode() || creada.path("versionVigente").isNull()).isTrue();
+        assertThat(leer(crear("GRATUITO", clave).andExpect(status().isCreated()))).isEqualTo(creada);
+
+        crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isConflict());
+        crear("PAGADO", Uuid7.nuevo()).andExpect(status().isConflict());
+        assertThat(jdbc.sql("select count(*) from crm.recorrido_flujo where campana_id = ?").param(campana).query(Long.class).single())
+                .isEqualTo(1);
+        mvc.perform(post(base() + "/plantilla").contentType(MediaType.APPLICATION_JSON).content("{\"tipo\":\"GRATUITO\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @DisplayName("el borrador se guarda con bloqueo optimista, sin duplicar un reintento y rechazando una forma inválida")
+    void guardarBorrador() throws Exception {
+        JsonNode creada = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated()));
+        JsonNode def = creada.path("borrador");
+        JsonNode editada = conTexto(def, "¡Hola! Bienvenido a {{evento}}. Te esperamos el {{fecha}}.");
+        UUID clave = Uuid7.nuevo();
+        JsonNode guardada = leer(guardar(editada, 1, clave).andExpect(status().isOk()));
+        assertThat(guardada.path("borradorRevision").asLong()).isEqualTo(2);
+        assertThat(guardada.path("borrador").path("pasos").get(0).path("mensaje").path("texto").asString()).startsWith("¡Hola! Bienvenido");
+        // El reintento con la misma clave no cambia nada; el mismo contenido con otra clave y la revisión vieja se reconoce.
+        assertThat(leer(guardar(editada, 1, clave).andExpect(status().isOk())).path("borradorRevision").asLong()).isEqualTo(2);
+        assertThat(leer(guardar(editada, 1, Uuid7.nuevo()).andExpect(status().isOk())).path("borradorRevision").asLong()).isEqualTo(2);
+        // Otra persona cambió algo distinto: 409 con lo vigente.
+        JsonNode otra = conTexto(def, "Otro texto distinto para {{evento}}");
+        JsonNode conflicto = leer(guardar(otra, 1, Uuid7.nuevo()).andExpect(status().isConflict()));
+        assertThat(conflicto.path("code").asString()).isEqualTo("revision_obsoleta");
+        assertThat(conflicto.path("actual").path("borradorRevision").asLong()).isEqualTo(2);
+        // Forma inválida: no se guarda y dice dónde.
+        ObjectNode sinInicio = (ObjectNode) editada.deepCopy();
+        sinInicio.remove("inicio");
+        JsonNode invalida = leer(guardar(sinInicio, 2, Uuid7.nuevo()).andExpect(status().isUnprocessableContent()));
+        assertThat(invalida.path("faltas").get(0).path("campo").asString()).isEqualTo("inicio");
+        assertThat(flujo().path("borradorRevision").asLong()).isEqualTo(2);
+        // Cambiar el tipo no se puede.
+        ObjectNode pagado = (ObjectNode) editada.deepCopy();
+        pagado.put("tipo", "PAGADO");
+        guardar(pagado, 2, Uuid7.nuevo()).andExpect(status().isUnprocessableContent());
+        // Sin conversación: 404.
+        mvc.perform(put("/api/admin/campanas/" + campana(evento, "GRATIS") + "/recorrido/borrador")
+                .header("Idempotency-Key", Uuid7.nuevo().toString()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"definicion\":" + json.writeValueAsString(def) + ",\"borradorRevision\":1}")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("lo escrito a mano que no es de la campaña se avisa al guardar y bloquea publicar, con lo que falta")
+    void validacionBloqueaPublicar() throws Exception {
+        JsonNode def = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated())).path("borrador");
+        JsonNode mal = conTexto(def, "Nos vemos el 1 de enero de 2020 a las 3:15 por S/ 99.");
+        JsonNode guardada = leer(guardar(mal, 1, Uuid7.nuevo()).andExpect(status().isOk()));
+        assertThat(guardada.path("avisos").size()).isGreaterThanOrEqualTo(3);
+        JsonNode v = leer(mvc.perform(get(base() + "/validacion")).andExpect(status().isOk()));
+        assertThat(v.path("lista").asBoolean()).isFalse();
+        assertThat(v.path("conConversacionPropia").asBoolean()).isTrue();
+        assertThat(v.path("faltas").get(0).path("paso").asString()).isEqualTo("bienvenida");
+
+        JsonNode rechazo = leer(publicar(null, Uuid7.nuevo()).andExpect(status().isUnprocessableContent()));
+        assertThat(rechazo.path("lista").asBoolean()).isFalse();
+        assertThat(rechazo.path("faltas").size()).isEqualTo(guardada.path("avisos").size());
+        assertThat(jdbc.sql("select count(*) from crm.recorrido_version").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    @DisplayName("publicar crea una versión inmutable, es idempotente por clave, no repite lo mismo y deja auditoría")
+    void publicarVersiones() throws Exception {
+        JsonNode def = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated())).path("borrador");
+        UUID clave = Uuid7.nuevo();
+        JsonNode v1 = leer(publicar("Primera versión", clave).andExpect(status().isCreated()));
+        assertThat(v1.path("numero").asInt()).isEqualTo(1);
+        assertThat(v1.path("vigente").asBoolean()).isTrue();
+        assertThat(v1.path("aprobadaPor").asString()).isEqualTo("consola");
+        assertThat(v1.path("huella").asString()).hasSize(64);
+        assertThat(v1.path("motivo").asString()).isEqualTo("Primera versión");
+        // Mismo reintento: la misma versión, sin otra fila.
+        assertThat(leer(publicar("Primera versión", clave).andExpect(status().isCreated())).path("numero").asInt()).isEqualTo(1);
+        assertThat(jdbc.sql("select count(*) from crm.recorrido_version").query(Long.class).single()).isEqualTo(1);
+        // Lo mismo con otra clave: nada que publicar.
+        JsonNode igual = leer(publicar(null, Uuid7.nuevo()).andExpect(status().isConflict()));
+        assertThat(igual.path("code").asString()).isEqualTo("sin_cambios");
+        // Un cambio: versión 2; la 1 no se toca.
+        guardar(conTexto(def, "Hola, soy el bot de {{evento}}."), 1, Uuid7.nuevo()).andExpect(status().isOk());
+        JsonNode v2 = leer(publicar(null, Uuid7.nuevo()).andExpect(status().isCreated()));
+        assertThat(v2.path("numero").asInt()).isEqualTo(2);
+        JsonNode vista = flujo();
+        assertThat(vista.path("versionVigente").asInt()).isEqualTo(2);
+        assertThat(vista.path("versiones")).hasSize(2);
+        assertThat(vista.path("versiones").get(0).path("numero").asInt()).isEqualTo(2);
+        assertThat(vista.path("versiones").get(1).path("vigente").asBoolean()).isFalse();
+        assertThat(vista.path("versiones").get(1).path("definicion").path("pasos").get(0).path("mensaje").path("texto").asString())
+                .doesNotContain("soy el bot");
+        assertThat(jdbc.sql("select accion from crm.recorrido_auditoria order by en, id").query(String.class).list())
+                .containsExactlyInAnyOrder("BORRADOR_CREADO", "PUBLICADA", "BORRADOR_GUARDADO", "PUBLICADA");
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'RECORRIDO_PUBLICADO'").query(Long.class).single()).isEqualTo(2);
+        // Motivo largo: 422.
+        publicar("x".repeat(301), Uuid7.nuevo()).andExpect(status().isUnprocessableContent());
+        // Sin conversación: 404.
+        mvc.perform(post("/api/admin/campanas/" + campana(evento, "GRATIS") + "/recorrido/publicaciones")
+                .header("Idempotency-Key", Uuid7.nuevo().toString()).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("el conteo por estado viene de la proyección del bot")
+    void conteoPorEstado() throws Exception {
+        crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated());
+        String sql = "insert into crm.recorrido_persona (recorrido_id, campana_id, conversacion_id, version, paso, estado_canonico,"
+                + " abierto, actualizado_en, ultimo_evento_id) values (?, ?, ?, 1, 'bienvenida', ?, ?, ?, ?)";
+        Timestamp t = Timestamp.from(reloj.instant());
+        jdbc.sql(sql).params(Uuid7.nuevo(), campana, Uuid7.nuevo(), "INTERES", true, t, Uuid7.nuevo()).update();
+        jdbc.sql(sql).params(Uuid7.nuevo(), campana, Uuid7.nuevo(), "INTERES", false, t, Uuid7.nuevo()).update();
+        jdbc.sql(sql).params(Uuid7.nuevo(), campana, Uuid7.nuevo(), "CHECKIN", true, t, Uuid7.nuevo()).update();
+        JsonNode conteo = flujo().path("conteoPorEstado");
+        assertThat(conteo).hasSize(2);
+        for (JsonNode c : conteo) {
+            if (c.path("estado").asString().equals("INTERES")) {
+                assertThat(c.path("abiertos").asInt()).isEqualTo(1);
+                assertThat(c.path("total").asInt()).isEqualTo(2);
+            } else {
+                assertThat(c.path("abiertos").asInt()).isEqualTo(1);
+                assertThat(c.path("total").asInt()).isEqualTo(1);
+            }
+        }
+    }
+}
