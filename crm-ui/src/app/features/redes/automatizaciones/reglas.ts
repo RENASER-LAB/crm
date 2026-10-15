@@ -21,13 +21,13 @@ import { dondeAplica, resumenDeReglaDisparo } from './regla-modelo';
     </header>
 
     @if (aviso(); as a) {
-      <p class="aviso" [attr.data-tono]="a.tono" [attr.role]="a.tono === 'mal' ? 'alert' : 'status'">{{ a.texto }}</p>
+      <p class="mensaje" [attr.data-tono]="a.tono" [attr.role]="a.tono === 'mal' ? 'alert' : 'status'">{{ a.texto }}</p>
     }
 
     <div class="zona" [class.con-editor]="editando() !== undefined">
       <div class="lista">
         @if (error(); as e) {
-          <p class="aviso" data-tono="mal" role="alert">{{ e }} <button type="button" (click)="cargar()">Reintentar</button></p>
+          <p class="mensaje" data-tono="mal" role="alert">{{ e }} <button type="button" (click)="cargar()">Reintentar</button></p>
         } @else if (cargando() && !reglas().length) {
           <p class="cargando" role="status">Cargando reglas…</p>
         } @else if (!reglas().length) {
@@ -89,9 +89,9 @@ import { dondeAplica, resumenDeReglaDisparo } from './regla-modelo';
     .cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-3); margin-bottom: var(--e-4); }
     .intro { margin: 0; color: var(--texto-sec); max-width: 46ch; }
     .cargando, .nota { color: var(--texto-sec); }
-    .aviso { margin: 0 0 var(--e-3); padding: var(--e-2) var(--e-3); border-radius: var(--r-md); background: var(--info-fondo); color: var(--info-texto); font-size: var(--fs-sm); font-weight: 550; animation: entra 150ms var(--ease-out); }
-    .aviso[data-tono='ok'] { background: var(--ok-fondo); color: var(--ok-texto); }
-    .aviso[data-tono='mal'] { background: var(--mal-fondo); color: var(--mal-texto); }
+    .mensaje { margin: 0 0 var(--e-3); padding: var(--e-2) var(--e-3); border-radius: var(--r-md); background: var(--info-fondo); color: var(--info-texto); font-size: var(--fs-sm); font-weight: 550; animation: entra 150ms var(--ease-out); }
+    .mensaje[data-tono='ok'] { background: var(--ok-fondo); color: var(--ok-texto); }
+    .mensaje[data-tono='mal'] { background: var(--mal-fondo); color: var(--mal-texto); }
     @keyframes entra { from { opacity: 0; } }
 
     .zona { display: grid; gap: var(--e-5); align-items: start; }

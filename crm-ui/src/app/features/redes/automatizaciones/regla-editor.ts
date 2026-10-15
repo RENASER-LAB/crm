@@ -187,7 +187,10 @@ import { SimuladorAuto } from './simulador';
     </form>
   `,
   styles: `
-    :host { display: block; }
+    :host { display: block; min-width: 0; }
+    .editor, fieldset, label, .par { min-width: 0; }
+    input:not([type='checkbox'], [type='radio']), select, textarea { width: 100%; box-sizing: border-box; }
+    .opcion small, .nota, .error { overflow-wrap: anywhere; }
     .editor { display: grid; gap: var(--e-4); padding: var(--e-5); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-lg); animation: entra var(--dur-media) var(--ease-out); }
     @keyframes entra { from { opacity: 0; transform: translateX(8px); } }
     @media (prefers-reduced-motion: reduce) { .editor { animation-name: aparece; } @keyframes aparece { from { opacity: 0; } } }

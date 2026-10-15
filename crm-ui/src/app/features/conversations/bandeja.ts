@@ -558,11 +558,14 @@ export class BandejaConversaciones implements OnInit {
   protected ventanaDeRed(c: ConversacionBandejaApi): string | null {
     return motivoVentanaDeRed(c, this.ahora());
   }
+  /** En una red, el `interlocutor` no es un teléfono: sin nombre en Contactos se dice de dónde es. */
   protected nombre(c: ConversacionBandejaApi): string {
-    return c.contacto?.nombre?.trim() || telefonoLegible(c.interlocutor);
+    const propio = c.contacto?.nombre?.trim();
+    if (propio) return propio;
+    return esDeRed(c) ? `Persona de ${chipDeRed(c)?.texto.split(' · ')[0] ?? 'una red'}` : telefonoLegible(c.interlocutor);
   }
   protected telefono(c: ConversacionBandejaApi): string {
-    return telefonoLegible(c.interlocutor);
+    return esDeRed(c) ? 'Sin teléfono todavía' : telefonoLegible(c.interlocutor);
   }
   protected estado(c: ConversacionBandejaApi) {
     return estadoConversacion(c.state);

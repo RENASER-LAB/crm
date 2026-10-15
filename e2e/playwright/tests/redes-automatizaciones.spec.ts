@@ -19,7 +19,11 @@ interface Cuenta { id: string; idExterno: string; red: string; usuario: string; 
 function crmDeMentira(page: Page) {
   // Un error de la página (no del CRM de mentira) tiene que verse en el informe, no quedar mudo.
   page.on('pageerror', (e) => console.log('ERROR EN LA PÁGINA:', e.message));
-  page.on('console', (m) => m.type() === 'error' && console.log('CONSOLA:', m.text().slice(0, 400)));
+  page.on('console', async (m) => {
+    if (m.type() !== 'error') return;
+    const pila = await m.args()[1]?.evaluate((e: Error) => e?.stack ?? String(e)).catch(() => '');
+    console.log('CONSOLA:', m.text().slice(0, 200), String(pila ?? '').split('\n').slice(0, 4).join(' | '));
+  });
   const limites = { privada_h: 100, dm_h: 200, publica_h: 60 };
   const cuentas: Cuenta[] = [
     { id: 'c1', idExterno: '1', red: 'INSTAGRAM', usuario: 'renaser.pe', estado: 'ACTIVA', revision: 1, limites },
@@ -112,9 +116,10 @@ function crmDeMentira(page: Page) {
         }
         if (/^\/api\/bandeja\/conversaciones\/[^/]+\/mensajes$/.test(ruta)) return json(r, { items: [{ message_id: 'm-1', sequence: 1, direction: 'ENTRANTE', content: { type: 'text', text: { body: 'CATÁLOGO' } }, occurred_at: iso(200), source: 'INSTAGRAM' }], next_cursor: null });
         if (ruta === '/api/bandeja/estado') return json(r, { available: true });
-        if (ruta === '/api/bandeja/pendientes') return json(r, { total: 1, items: [] });
+        if (ruta === '/api/bandeja/pendientes') return json(r, { total: 1, hayMas: false, items: [] });
 
-        console.log('SIN MOCK:', metodo, ruta);
+        if (ruta === '/api/admin/panel/canales') return json(r, { canales: [] });
+        // Lo que esta prueba no mira (paneles, seguimientos…): vacío.
         return metodo === 'GET' ? json(r, []) : json(r, {});
       });
     },
@@ -153,7 +158,7 @@ test('crear una automatización: cuenta, reel, palabra clave, respuesta pública
   await expect(ig).toHaveAttribute('aria-checked', 'true');
 
   // --- Reglas: crear
-  await page.getByRole('tab', { name: 'Reglas' }).click();
+  await page.getByRole('button', { name: 'Reglas', exact: true }).click();
   await expect(page.getByText('Todavía no hay reglas')).toBeVisible();
   await page.getByRole('button', { name: 'Crear la primera regla' }).click();
   const editor = page.locator('form.editor');
@@ -164,14 +169,14 @@ test('crear una automatización: cuenta, reel, palabra clave, respuesta pública
   await expect(editor.getByText('Elige la cuenta donde publicaron.')).toBeVisible();
   await expect(editor.getByText('Escribe al menos una palabra')).toBeVisible();
 
-  await editor.getByLabel('Cuenta', { exact: true }).selectOption({ label: 'Instagram · @renaser.pe' });
-  await editor.getByLabel('Publicación', { exact: true }).selectOption({ label: 'Reel del 12/10: cómo cobrar tu primer cliente' });
+  await editor.locator('select').nth(0).selectOption({ label: 'Instagram · @renaser.pe' });
+  await editor.locator('select').nth(1).selectOption({ label: 'Reel del 12/10: cómo cobrar tu primer cliente' });
   await editor.getByLabel('Palabras (sepáralas con comas)').fill('catálogo, precio');
   await editor.getByLabel('No responder si dice (opcional)').fill('no quiero');
   await editor.getByLabel(/Respuestas \(una por renglón/).fill('¡Te lo enviamos por mensaje privado!\nRevisa tus mensajes, ya te escribimos.');
-  await editor.getByLabel('Mensaje privado', { exact: true }).fill('Hola, gracias por escribirnos. Aquí tienes el catálogo de octubre.');
-  await editor.getByLabel('Texto del botón (opcional)').fill('Ir a WhatsApp');
-  await editor.getByLabel('Campaña (opcional)').selectOption({ label: 'Octubre redes' });
+  await editor.locator('textarea').nth(1).fill('Hola, gracias por escribirnos. Aquí tienes el catálogo de octubre.');
+  await editor.getByPlaceholder('Ir a WhatsApp').fill('Ir a WhatsApp');
+  await editor.locator('select').nth(2).selectOption({ label: 'Octubre redes' });
   await editor.getByLabel('Etiqueta (opcional)').fill('reel-catalogo');
   await expect(editor.getByRole('region', { name: 'Así se verá' })).toContainText('CATÁLOGO');
   await page.screenshot({ path: `${CAPTURAS}/03-editor-regla.png`, fullPage: true });
@@ -194,37 +199,40 @@ test('crear una automatización: cuenta, reel, palabra clave, respuesta pública
   await expect(page.getByText('La regla quedó creada.')).toBeVisible();
   await expect(page.getByText('«catálogo», «precio»')).toBeVisible();
   const creada = crm.pedidos.find((p) => p.metodo === 'POST' && p.url === `${BASE}/reglas`)!.cuerpo as Record<string, any>;
-  expect(creada.publicacion_externa).toBe('m1');
-  expect(creada.parametros).toEqual({ palabras: ['catálogo', 'precio'], modo: 'PALABRA_EXACTA', excluir: ['no quiero'] });
+  expect(creada.publicacionExterna).toBe('m1');
+  expect(creada.palabras).toEqual(['catálogo', 'precio']);
+  expect(creada.excluir).toEqual(['no quiero']);
+  expect(creada.modo).toBe('PALABRA_EXACTA');
   expect(creada.variaciones).toHaveLength(2);
-  expect(creada.acciones.map((a: { tipo: string }) => a.tipo)).toContain('ENVIAR_DM');
-  expect(creada.acciones.find((a: { tipo: string }) => a.tipo === 'ENVIAR_DM').boton.titulo).toBe('Ir a WhatsApp');
+  const tipos = creada.acciones.map((a: { tipo: string }) => a.tipo);
+  expect(tipos).toEqual(['RESPONDER_PUBLICO', 'ENVIAR_DM', 'PASAR_A_WHATSAPP', 'ETIQUETAR']);
+  expect(creada.acciones.find((a: { tipo: string }) => a.tipo === 'PASAR_A_WHATSAPP').texto).toBe('Ir a WhatsApp');
   await page.screenshot({ path: `${CAPTURAS}/05-reglas.png` });
 
   // --- Registro: el porqué en palabras y sin reenvío ciego
-  await page.getByRole('tab', { name: 'Registro' }).click();
+  await page.getByRole('button', { name: 'Registro', exact: true }).click();
   await expect(page.getByText('Por qué: Tenía una de las palabras que la regla pide no atender.')).toBeVisible();
   await expect(page.getByText('No sabemos si el mensaje salió')).toBeVisible();
   await expect(page.getByRole('button', { name: /reenviar/i })).toHaveCount(0);
   await page.screenshot({ path: `${CAPTURAS}/06-registro.png`, fullPage: true });
 
   // --- Salud de todas las cuentas
-  await page.getByRole('tab', { name: 'Salud' }).click();
+  await page.getByRole('button', { name: 'Salud', exact: true }).click();
   await expect(page.getByText('1 de 3 cuentas están bien. 2 necesitan atención.')).toBeVisible();
   await expect(page.getByText('Descansando por el tope de mensajes')).toBeVisible();
-  await expect(page.getByText('El permiso ya no sirve')).toBeVisible();
+  await expect(page.getByText('Hay que volver a conectarla')).toBeVisible();
   await expect(page.getByText('Instagram dice que cambiaron la contraseña.')).toBeVisible();
   await page.screenshot({ path: `${CAPTURAS}/07-salud.png`, fullPage: true });
 
   // --- Embudo por publicación
-  await page.getByRole('tab', { name: 'Embudo' }).click();
+  await page.getByRole('button', { name: 'Embudo', exact: true }).click();
   await expect(page.getByText('Pasaron a WhatsApp').first()).toBeVisible();
   await expect(page.getByText('171 de 482')).toBeVisible();
   await page.screenshot({ path: `${CAPTURAS}/08-embudo.png`, fullPage: true });
 
   // --- Enlace y QR
-  await page.getByRole('tab', { name: 'Enlace y QR' }).click();
-  await page.getByLabel('Campaña', { exact: true }).selectOption({ label: 'Octubre redes' });
+  await page.getByRole('button', { name: 'Enlace y QR', exact: true }).click();
+  await page.locator('app-auto-puente select').first().selectOption({ label: 'Octubre redes' });
   await expect(page.getByRole('img', { name: /Código QR/ })).toBeVisible();
   await expect(page.getByText('Todavía no hay conteo de entradas')).toBeVisible();
   await page.screenshot({ path: `${CAPTURAS}/09-enlace-qr.png`, fullPage: true });

@@ -53,7 +53,7 @@ import { Etiqueta } from '../../../shared/ui/etiqueta';
     </form>
 
     @if (error(); as e) {
-      <p class="aviso" role="alert">{{ e }} <button type="button" (click)="cargar()">Reintentar</button></p>
+      <p class="mensaje" role="alert">{{ e }} <button type="button" (click)="cargar()">Reintentar</button></p>
     } @else if (cargando() && !items().length) {
       <p class="cargando" role="status">Cargando el registro…</p>
     } @else if (!items().length) {
@@ -92,7 +92,7 @@ import { Etiqueta } from '../../../shared/ui/etiqueta';
     .busca { flex: 1 1 18rem; }
     .busca input { width: 100%; }
     .cargando, .pie { color: var(--texto-sec); font-size: var(--fs-sm); }
-    .aviso { padding: var(--e-2) var(--e-3); border-radius: var(--r-md); background: var(--mal-fondo); color: var(--mal-texto); font-weight: 550; }
+    .mensaje { padding: var(--e-2) var(--e-3); border-radius: var(--r-md); background: var(--mal-fondo); color: var(--mal-texto); font-weight: 550; }
     .filas { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--e-2); }
     .fila { display: grid; gap: var(--e-1); padding: var(--e-3) var(--e-4); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-lg); min-height: 3rem; }
     .cabeza { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }

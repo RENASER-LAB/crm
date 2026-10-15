@@ -58,3 +58,20 @@ parte de la fila, no una columna nueva. «Vino de» es una nota en el encabezado
 regla), no una tarjeta flotante. El filtro «Red» es un `select` más en el encabezado de la lista, no un chip por red.
 Con la ventana de 24 h cerrada en Instagram/Messenger no hay plantillas: se explica en llano y no se ofrece el
 campo de escribir.
+
+## 6. Pasada final contra lo construido (T054)
+
+Revisada con capturas reales a 1366 px (carpeta `scratchpad/e2e-redes`). Ajustes aplicados:
+
+- Las sub-secciones (Cuentas, Reglas, Registro, Salud, Embudo, Enlace y QR) eran otra fila de pestañas dentro de las
+  pestañas de Redes: las dos filas se pisaban (texto de la activa invisible). Pasaron a **botones de filtro** como los
+  de la Bandeja, con `aria-pressed`.
+- Nombres de clase propios que chocaban con los tonos de `app-etiqueta` (`.aviso`): renombrados a `.mensaje`; antes la
+  etiqueta «Descansando» salía el doble de grande.
+- `.sr-only` es local de cada componente (el global no llega a los hijos): el filtro «Red» ya no muestra su rótulo duplicado.
+- El editor de reglas no se desborda en el panel lateral (`min-width: 0`, campos al 100 %).
+- En la Bandeja, una conversación de red sin nombre ya no se titula «+77»: dice «Persona de Instagram» y «Sin teléfono
+  todavía».
+- Estados de salud y de cuenta siempre con texto; ningún dato ausente se pinta como cero («—»).
+- Sin animación en lo que se usa decenas de veces al día; la única entrada animada es el panel de la regla (opacidad +
+  8 px, 200 ms, y solo opacidad con movimiento reducido).
