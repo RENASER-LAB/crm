@@ -91,3 +91,30 @@ en el arnés (R13, R15, R16); envíos del calendario y CRM apagado en el arnés 
 - Que el arnés siembre hechos del CRM (inscripción, Hotmart, check-in), dispare envíos del calendario y apague el
   CRM a mitad de turno; hoy esos escenarios se omiten.
 - T043: tabla de resultados de quickstart Q1 a Q12 y SC-001 a SC-007 aquí mismo.
+
+---
+
+## 2026-10-15 — Spec 012: R24, «¿Cuánto cuesta?» dentro de un recorrido de pago (rama `012/precio`)
+
+**Causa**: con un recorrido abierto, `Recorridos._decidir_texto_abierto` solo le pedía a la IA elegir una opción
+del paso; si ninguna cubría el texto (`NINGUNA`) devolvía `None` y el turno seguía la cadena de siempre
+(captación, menú, herramientas, coordinador), que termina en «Te leo… toca Una persona» (`menu.NO_LO_SE`). El precio
+sí estaba publicado (`{{precio}}` en el paso «condiciones»), pero nada lo mostraba a quien lo preguntaba antes.
+
+**Arreglo** (`dominio/recorridos.py`): si ninguna opción cubre el texto, el código reconoce con palabras fijas (sin
+IA) una pregunta corta por precio, fecha o lugar (`dato_preguntado`; «¿dónde pago?» no cuenta como lugar) y
+responde con `Decision("DATO")`: el dato publicado de la campaña más el texto del paso actual y sus mismos botones.
+No mueve el recorrido. Campaña `GRATIS`: «💳 Precio: es gratis…»; campaña de pago sin precio publicado (o dato
+faltante): deriva como hoy (`recorrido_dato_faltante`). La IA nunca redacta el dato.
+Arnés: `tools/escenarios_whatsapp.py --real` ahora imprime tokens del bot (reservas de presupuesto) y del juez.
+
+**Pruebas**: `tests/integration/test_recorridos_dato.py` (9: pago, sin precio, gratis, fecha/lugar, «dónde pago»,
+variantes). PY 809 aprobadas (15434), ruff limpio. ESC0 112/112; ESCR motor falso 28/28.
+
+**Una corrida con DeepSeek** (`--real --max 50 --rubrica`): 29 escenarios, 29/29 sin fallas de frase (R24 ahora
+pasa: «💳 Precio: S/ 150»), **8/29 aprobados por el juez** (antes 9/29; el juez cambia entre corridas).
+Promedios 0 a 2 (antes): intención 1.10 (1.10), respuesta directa 1.00 (1.00), memoria 1.28 (1.14), voz 1.90 (1.97),
+**veracidad 1.59 (0.69)**, encaje 1.24 (1.21), siguiente paso 0.93 (0.97), cuidado 1.93 (1.90), permisos 2.00,
+estado CRM 1.92. Vetos: 0 de 4. Consumo: bot 13 128 tokens en 15 llamadas (USD 0.026); juez 71 173 tokens.
+**Pendiente**: el juez da veracidad 0 a R11/R17 porque «incluye material y certificado» (texto aprobado del paso, no un
+dato publicado) y pide botones donde el paso no tiene; revisar la rúbrica o los escenarios antes de otra corrida real.
