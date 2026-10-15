@@ -325,7 +325,7 @@ describe('RedesPage', () => {
     localStorage.removeItem('crm.staffUsuario');
   });
 
-  it('tiene su título y las cinco pestañas, con Resumen abierta la primera vez', async () => {
+  it('tiene su título y sus pestañas (las cinco de siempre y Automatizaciones), con Resumen abierta la primera vez', async () => {
     await abrir();
     expect(el().querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe(
       'Secciones de Redes sociales',
@@ -336,6 +336,7 @@ describe('RedesPage', () => {
       'Pipeline',
       'Calendario',
       'Generador',
+      'Automatizaciones',
     ]);
     expect(pestanas()[0].getAttribute('aria-selected')).toBe('true');
   });

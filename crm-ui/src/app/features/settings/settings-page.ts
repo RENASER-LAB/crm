@@ -5,10 +5,11 @@ import { AparienciaAjustes } from './apariencia-ajustes';
 import { CalendarioContactoTarjeta } from './calendario-contacto';
 import { FaqBot } from './faq-bot';
 import { GruposWhatsapp } from './grupos-whatsapp';
+import { RedesLimites } from './redes-limites';
 
 @Component({
   selector: 'app-settings-page',
-  imports: [AparienciaAjustes, CalendarioContactoTarjeta, FaqBot, GruposWhatsapp],
+  imports: [AparienciaAjustes, CalendarioContactoTarjeta, FaqBot, GruposWhatsapp, RedesLimites],
   template: `
     <header class="page-head"><h1>Ajustes</h1></header>
 
@@ -21,6 +22,11 @@ import { GruposWhatsapp } from './grupos-whatsapp';
     <section aria-labelledby="t-grupos">
       <h2 id="t-grupos">Grupos de WhatsApp</h2>
       <app-grupos-whatsapp />
+    </section>
+
+    <section aria-labelledby="t-redes">
+      <h2 id="t-redes">Redes: límites y avisos</h2>
+      <app-redes-limites />
     </section>
 
     <section aria-labelledby="t-calendario">
