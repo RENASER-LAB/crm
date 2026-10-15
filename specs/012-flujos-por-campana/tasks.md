@@ -52,7 +52,7 @@ Cierre: Phase 10 con todos los frentes.
 
 ## Phase 1: Setup
 
-- [ ] T001 {F5} Línea base en la rama: correr MVN, NG, PY y ESC0 y anotar el resultado al pie de `S12/quickstart.md` (sección «Línea base», la crea F5 con permiso puntual de este archivo de la spec) · Verifica: los cuatro comandos corren y su resultado queda anotado
+- [X] T001 {F5} Línea base en la rama: correr MVN, NG, PY y ESC0 y anotar el resultado al pie de `S12/quickstart.md` (sección «Línea base», la crea F5 con permiso puntual de este archivo de la spec) · Verifica: los cuatro comandos corren y su resultado queda anotado
 
 ---
 
@@ -63,7 +63,7 @@ Cierre: Phase 10 con todos los frentes.
 - [ ] T004 [P] {F3} Migración `src/main/resources/db/migration/V38__recorridos_campana.sql` según data-model: `crm.recorrido_flujo`, `crm.recorrido_version` (trigger de inmutabilidad), `crm.recorrido_auditoria` (solo inserción), `crm.recorrido_persona` (dedupe por `ultimo_evento_id`) · Verifica: MVN (Flyway valida en los IT)
 - [ ] T005 {F1} Contratos del bot: en `CS/dominio/contratos.py` el tipo de publicación `RECORRIDO`, la definición (modelo Pydantic equivalente a `S12/contracts/recorrido-definicion.schema.json`), `SolicitudEnvio.campaign_id/event_id` y `ResultadoEnvio.retry_after` opcionales, `CalendarioContacto`, `DecisionCalendario`, `SobreRecorridoCambio`; registrar en `CS/api/app.py` los routers `CS/api/recorridos.py` y `CS/api/calendario.py` (este último lo crea vacío F1 y lo llena F2: excepción de propiedad pactada, F1 solo crea el archivo con `router = APIRouter(prefix="/v1")`); regenerar `contracts/openapi-conversation.yaml` con `conversation-service/tools/exportar_openapi.py` · Verifica: `uv run pytest tests/contract/test_openapi.py`, PY
 - [X] T006 [P] {F2} Lógica pura del calendario en `CS/dominio/calendario.py`: `clase(origen)` (AGENDA/INSCRIPCION → TRANSACCIONAL, CAMPANA → COMERCIAL, RESPUESTA/MANUAL → no proactivo), `decidir(config, conteos, ahora, clase, transaccional_pendiente)` → `PERMITIDO|REPROGRAMADO(retry_after)|SUPRIMIDO(motivo)` con orden baja → horario → tope transaccional → tope comercial (reserva 1 cupo si hay transaccional pendiente) y cambio de día/semana en la zona configurada; pruebas en `CST/unit/test_calendario.py` (bordes 07:59/08:00/19:59/20:00, cambio de semana, reserva) · Verifica: PY
-- [ ] T007 [P] {F5} Rúbrica en `CE/rubrica.py`: 10 criterios 0–2 y 4 vetos; vetos, «estado CRM» y «permisos» deterministas (comparan con `facts` publicados, hechos CRM del escenario y BAJA); los 7 criterios de calidad vía juez opcional (interfaz `Juez` con `JuezFalso` por defecto); pruebas en `CST/unit/test_rubrica.py` (cupo inventado → veto; respuesta amable que no contesta → 0 en respuesta directa) · Verifica: PY
+- [X] T007 [P] {F5} Rúbrica en `CE/rubrica.py`: 10 criterios 0–2 y 4 vetos; vetos, «estado CRM» y «permisos» deterministas (comparan con `facts` publicados, hechos CRM del escenario y BAJA); los 7 criterios de calidad vía juez opcional (interfaz `Juez` con `JuezFalso` por defecto); pruebas en `CST/unit/test_rubrica.py` (cupo inventado → veto; respuesta amable que no contesta → 0 en respuesta directa) · Verifica: PY
 
 **Checkpoint**: contratos, esquemas y lógica pura listos; las historias avanzan en paralelo.
 
@@ -160,7 +160,7 @@ Cierre: Phase 10 con todos los frentes.
 
 **Independent Test**: ESCR con motor falso; con modelo, ≤ 50.
 
-- [ ] T035 [P] [US7] {F5} Suite `CE/escenarios-recorridos.json` (≈ 30): cruce y retorno, sin código con 2–4 campañas, texto que nombra el evento, botón viejo, pago sin cobro, grupo sin inscripción, check-in cancela recordatorios, BAJA a mitad, toma humana, versión en curso, calendario (tope, horario, prioridad), CRM caído; cada uno con `estado_crm_esperado` y vetos aplicables · Verifica: valida contra el esquema del archivo
+- [X] T035 [P] [US7] {F5} Suite `CE/escenarios-recorridos.json` (≈ 30): cruce y retorno, sin código con 2–4 campañas, texto que nombra el evento, botón viejo, pago sin cobro, grupo sin inscripción, check-in cancela recordatorios, BAJA a mitad, toma humana, versión en curso, calendario (tope, horario, prioridad), CRM caído; cada uno con `estado_crm_esperado` y vetos aplicables · Verifica: valida contra el esquema del archivo
 - [ ] T036 [US7] {F5} `conversation-service/tools/escenarios_whatsapp.py`: `--archivo`, `--rubrica` (reporte por criterio, vetos y total), `--max` (por defecto 50; más exige `--confirmo-costo`), juez DeepSeek solo con `--real`; los 112 siguen corriendo igual sin flags · Verifica: ESC0 y ESCR con motor falso (**no** correr con modelo)
 
 ---
