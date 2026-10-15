@@ -252,6 +252,49 @@ public class RecorridosCampana {
     }
 
     /**
+     * Volver a una versión anterior (FR-015): <b>solo mueve el puntero</b> {@code version_vigente_id}; no copia ni toca
+     * ninguna versión. El motivo es obligatorio y queda con la clave y la hora. Si ya es la vigente, no hace nada.
+     * Los recorridos que ya empezaron siguen con la versión con la que empezaron: eso lo cuida el bot.
+     */
+    @Transactional
+    public Vista volverAVersion(UUID campanaId, Integer numero, String motivo, String clave) {
+        DatosDeCampana datos = datos(campanaId);
+        clave(clave);
+        String motivoLimpio = motivo(motivo, true);
+        Flujo flujo = flujo(campanaId, true).orElseThrow(() -> new RecursoNoEncontradoException(
+                "Esta campaña no tiene conversación propia."));
+        if (repetida(flujo.id(), clave, "VUELTA_ATRAS")) return vista(campanaId, flujo, datos);
+        UUID destino = numero == null ? null : jdbc.sql("select id from crm.recorrido_version where flujo_id = ? and numero = ?")
+                .params(flujo.id(), numero).query(UUID.class).optional().orElse(null);
+        if (destino == null) throw new RecursoNoEncontradoException("Esa versión no existe.");
+        if (destino.equals(flujo.vigenteId())) return vista(campanaId, flujo, datos);
+        Instant ahora = ahora();
+        jdbc.sql("update crm.recorrido_flujo set version_vigente_id = ?, actualizado_en = ? where id = ?")
+                .params(destino, Timestamp.from(ahora), flujo.id()).update();
+        auditar(flujo.id(), "VUELTA_ATRAS", destino, motivoLimpio, clave, ahora, "RECORRIDO_VUELTA_ATRAS", "version=" + numero);
+        return vista(campanaId, flujo(campanaId, false).orElseThrow(), datos);
+    }
+
+    /**
+     * Quitar la conversación propia: la campaña deja de tener versión vigente y el bot vuelve a responder como
+     * siempre (FR-009). Las versiones y el borrador se conservan; se puede volver a una de ellas. El motivo es obligatorio.
+     */
+    @Transactional
+    public void quitarConversacion(UUID campanaId, String motivo, String clave) {
+        datos(campanaId);
+        clave(clave);
+        String motivoLimpio = motivo(motivo, true);
+        Flujo flujo = flujo(campanaId, true).orElseThrow(() -> new RecursoNoEncontradoException(
+                "Esta campaña no tiene conversación propia."));
+        if (repetida(flujo.id(), clave, "RETIRADA")) return;
+        if (flujo.vigenteId() == null) throw new RecursoNoEncontradoException("Esta campaña no tiene conversación propia.");
+        Instant ahora = ahora();
+        jdbc.sql("update crm.recorrido_flujo set version_vigente_id = null, actualizado_en = ? where id = ?")
+                .params(Timestamp.from(ahora), flujo.id()).update();
+        auditar(flujo.id(), "RETIRADA", flujo.vigenteId(), motivoLimpio, clave, ahora, "RECORRIDO_RETIRADO", "sin_version_vigente");
+    }
+
+    /**
      * «Aprobar y publicar» de la campaña (spec 011): si la campaña tiene conversación propia con cambios, la publica
      * también. Vacío si no tiene conversación o si el bot ya usa lo mismo. Lo llama {@code PublicarCampana} con la
      * misma {@code Idempotency-Key} de la campaña.

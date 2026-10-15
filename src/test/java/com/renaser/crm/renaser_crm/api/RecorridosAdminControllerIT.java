@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -226,6 +227,60 @@ class RecorridosAdminControllerIT extends PruebaDeIntegracion {
         mvc.perform(post("/api/admin/campanas/" + campana(evento, "GRATIS") + "/recorrido/publicaciones")
                 .header("Idempotency-Key", Uuid7.nuevo().toString()).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("volver a una versión anterior solo mueve el puntero, con motivo obligatorio; quitar deja a la campaña sin conversación")
+    void volverYQuitar() throws Exception {
+        JsonNode def = leer(crear("GRATUITO", Uuid7.nuevo()).andExpect(status().isCreated())).path("borrador");
+        publicar("Una", Uuid7.nuevo()).andExpect(status().isCreated());
+        guardar(conTexto(def, "Segunda versión de {{evento}}"), 1, Uuid7.nuevo()).andExpect(status().isOk());
+        publicar("Dos", Uuid7.nuevo()).andExpect(status().isCreated());
+        long antes = jdbc.sql("select count(*) from crm.recorrido_version").query(Long.class).single();
+
+        UUID clave = Uuid7.nuevo();
+        String cuerpo = "{\"version\":1,\"motivo\":\"La segunda confundía\"}";
+        JsonNode vuelta = leer(mvc.perform(put(base() + "/vigente").header("Idempotency-Key", clave.toString())
+                .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isOk()));
+        assertThat(vuelta.path("versionVigente").asInt()).isEqualTo(1);
+        assertThat(vuelta.path("versiones")).hasSize(2);
+        // Solo se movió el puntero: ninguna versión nueva ni cambiada.
+        assertThat(jdbc.sql("select count(*) from crm.recorrido_version").query(Long.class).single()).isEqualTo(antes);
+        // Reintento con la misma clave: igual, sin otra auditoría.
+        mvc.perform(put(base() + "/vigente").header("Idempotency-Key", clave.toString()).contentType(MediaType.APPLICATION_JSON)
+                .content(cuerpo)).andExpect(status().isOk());
+        assertThat(jdbc.sql("select count(*) from crm.recorrido_auditoria where accion = 'VUELTA_ATRAS'").query(Long.class).single()).isEqualTo(1);
+        assertThat(jdbc.sql("select motivo from crm.recorrido_auditoria where accion = 'VUELTA_ATRAS'").query(String.class).single())
+                .isEqualTo("La segunda confundía");
+        // Sin motivo o con una versión que no existe.
+        mvc.perform(put(base() + "/vigente").header("Idempotency-Key", Uuid7.nuevo().toString()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":2,\"motivo\":\" \"}")).andExpect(status().isUnprocessableContent());
+        mvc.perform(put(base() + "/vigente").header("Idempotency-Key", Uuid7.nuevo().toString()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":9,\"motivo\":\"x\"}")).andExpect(status().isNotFound());
+        // Después de volver, publicar lo editado crea la 3 (la numeración no retrocede).
+        guardar(conTexto(def, "Tercera versión de {{evento}}"), 2, Uuid7.nuevo()).andExpect(status().isOk());
+        assertThat(leer(publicar(null, Uuid7.nuevo()).andExpect(status().isCreated())).path("numero").asInt()).isEqualTo(3);
+
+        // Quitar: motivo obligatorio; el bot vuelve a responder como siempre.
+        mvc.perform(delete(base() + "/vigente").header("Idempotency-Key", Uuid7.nuevo().toString())).andExpect(status().isBadRequest());
+        UUID claveQuitar = Uuid7.nuevo();
+        mvc.perform(delete(base() + "/vigente").param("motivo", "   ").header("Idempotency-Key", Uuid7.nuevo().toString()))
+                .andExpect(status().isUnprocessableContent());
+        mvc.perform(delete(base() + "/vigente").param("motivo", "Ya no aplica").header("Idempotency-Key", claveQuitar.toString()))
+                .andExpect(status().isNoContent());
+        mvc.perform(delete(base() + "/vigente").param("motivo", "Ya no aplica").header("Idempotency-Key", claveQuitar.toString()))
+                .andExpect(status().isNoContent());
+        JsonNode sin = flujo();
+        assertThat(sin.path("versionVigente").isMissingNode() || sin.path("versionVigente").isNull()).isTrue();
+        assertThat(sin.path("versiones")).hasSize(3);
+        assertThat(jdbc.sql("select count(*) from crm.recorrido_auditoria where accion = 'RETIRADA'").query(Long.class).single()).isEqualTo(1);
+        // Ya no hay nada que quitar con otra clave.
+        mvc.perform(delete(base() + "/vigente").param("motivo", "Otra vez").header("Idempotency-Key", Uuid7.nuevo().toString()))
+                .andExpect(status().isNotFound());
+        // Y se puede volver a una versión: el bot retoma esa.
+        mvc.perform(put(base() + "/vigente").header("Idempotency-Key", Uuid7.nuevo().toString()).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"version\":2,\"motivo\":\"Se retoma\"}")).andExpect(status().isOk());
+        assertThat(flujo().path("versionVigente").asInt()).isEqualTo(2);
     }
 
     @Test

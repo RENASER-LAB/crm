@@ -8,6 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MissingRequestHeaderException;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
@@ -44,6 +46,10 @@ public class RecorridosAdminController {
 
     /** {@code POST /publicaciones}: el motivo es opcional. */
     public record PublicacionPedida(String motivo) {
+    }
+
+    /** {@code PUT /vigente}: a qué versión volver y por qué (obligatorio). */
+    public record VueltaAtras(Integer version, String motivo) {
     }
 
     private final RecorridosCampana recorridos;
@@ -83,6 +89,18 @@ public class RecorridosAdminController {
     public RecorridosCampana.VersionVista publicar(@PathVariable UUID campanaId, @RequestHeader("Idempotency-Key") UUID clave,
                                                    @RequestBody(required = false) PublicacionPedida cuerpo) {
         return recorridos.publicar(campanaId, cuerpo == null ? null : cuerpo.motivo(), clave.toString());
+    }
+
+    @PutMapping("/vigente")
+    public RecorridosCampana.Vista volver(@PathVariable UUID campanaId, @RequestHeader("Idempotency-Key") UUID clave,
+                                          @RequestBody VueltaAtras cuerpo) {
+        return recorridos.volverAVersion(campanaId, cuerpo.version(), cuerpo.motivo(), clave.toString());
+    }
+
+    @DeleteMapping("/vigente")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void quitar(@PathVariable UUID campanaId, @RequestHeader("Idempotency-Key") UUID clave, @RequestParam String motivo) {
+        recorridos.quitarConversacion(campanaId, motivo, clave.toString());
     }
 
     // ------------------------------------------------------------------ errores con las palabras de la consola
