@@ -61,7 +61,7 @@ class Decision:
 
 
 def clase(origen: str) -> str | None:
-    """None = no proactivo (RESPUESTA, MANUAL, POSTULACION de EX y desconocidos): no pasa por el calendario."""
+    """None = no proactivo (RESPUESTA, MANUAL, POSTULACION de EX): no pasa por el calendario."""
     return _CLASES.get(origen)
 
 
