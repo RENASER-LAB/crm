@@ -30,7 +30,7 @@ uv run python tools/escenarios_whatsapp.py --archivo evals/escenarios-recorridos
 | Q2 | Escribir «Hola (c:códigoA)» | Llega el paso «Bienvenida» con sus botones, texto idéntico al aprobado y marcadores llenos | US1 |
 | Q3 | Responder «quiero anotarme» | Se ejecuta INSCRIBIR; «inscripción» solo tras confirmar el CRM | US1, US5 |
 | Q4 | Escribir con el código de B (pagada); luego otra vez con el de A | A se cierra «CAMBIO_DE_CAMPANA»; B empieza; al volver a A retoma su paso; ficha: dos recorridos, datos separados | US2, SC-003 |
-| Q5 | Con A y B vigentes, número nuevo escribe «hola» | «¿Sobre cuál evento?» con 2 botones; «lo de Arequipa» elige sin preguntar | US2 |
+| Q5 | Con A y B vigentes: un número nuevo escribe «hola» (menú de siempre, no abre nada); otro con enlaces previos a A y B o inscrito en ambos escribe «hola» | Sin relación: menú. Con relación a ambas: «¿Sobre cuál evento?» con 2 botones y «Otro evento»; «lo de Arequipa» elige sin preguntar; con una sola: «¿Me escribes por el …?» | US2 (R8.3) |
 | Q6 | En B tocar «Pagar» sin pagar; luego simular Hotmart `PURCHASE_APPROVED` | `CHECKOUT` → `PAGO_CONFIRMADO` en ≤ 60 s; el bot nunca dijo «pagaste» antes | US5, SC-005 |
 | Q7 | Publicar v2 de A con una conversación a mitad en v1; «Volver a la versión anterior» | La de v1 termina en v1; nuevas usan v2; tras volver, v1; auditoría con actor y motivo | US4, SC-006 |
 | Q8 | Ajustes → calendario: tope comercial 1/día. Programar 2 invitaciones (A y B) y 1 recordatorio a la misma persona; otra a las 21:30 | Sale recordatorio + 1 invitación; la otra «tope por persona»; la de 21:30 reprogramada a las 08:00; todo visible en la ficha | US6, SC-004 |

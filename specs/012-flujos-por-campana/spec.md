@@ -37,6 +37,14 @@ y elige una de las acciones permitidas en el paso; nunca redacta lo que se enví
   campaña se cierra el anterior y empieza el nuevo, sin perder lo de la primera.
 - Q: ¿Y si escribe sin código y hay varias campañas activas? → A: El bot pregunta con botones «¿Sobre
   cuál evento?»; no adivina. Si el texto deja claro el evento, responde sobre ese.
+- Q: (R8.3, 15 oct, sesión 2026-10-15) ¿Qué hace el bot sin código y sin recorrido abierto? → A: Opción B más
+  consulta al CRM: nunca abre un recorrido por ser «la única campaña con flujo». Busca campañas con las que la
+  persona ya tiene relación (recorridos previos en el bot, enlace con código en los últimos 30 días, inscripción
+  en el CRM por su teléfono; el «lead de landing por teléfono» no existe en el CRM: mejora pendiente) y solo
+  cuenta las que tienen recorrido vigente y evento publicado con fechas futuras. Una sola → OFRECE «¿Me escribes
+  por el {evento}?» con «Sí» y «Otro evento»; varias → «¿Sobre cuál evento?» con un botón por evento y «Otro
+  evento»; ninguna → menú de siempre. Si el CRM no responde en ~2 s, menú normal sin errores visibles. El mensaje
+  solo nombra el evento. «Otro evento» lleva al menú normal (`menu:eventos`).
 - Q: ¿Y si entra dos veces por la misma campaña? → A: Retoma donde iba; no duplica.
 - Q: ¿Dónde se edita? → A: En la consola azul, dentro de pantallas que ya existen (campaña y «Lista para
   publicar»), partiendo de plantillas por tipo de recorrido; nada de editor de nodos libres.
@@ -81,8 +89,9 @@ aprobado y que una campaña sin flujo sigue con la conversación de hoy.
 
 La misma persona, días después, toca el anuncio de otra campaña. El bot cierra el flujo anterior y empieza
 el nuevo. Lo que respondió en la primera (nombre, ciudad, inscripción) sigue atado a la primera campaña.
-Si luego escribe «hola» sin código y tiene dos campañas activas, el bot le pregunta «¿Sobre cuál evento?»
-con un botón por evento. Si entra otra vez por la misma campaña, retoma donde iba.
+Si luego escribe «hola» sin código y tiene relación con dos campañas (las de sus recorridos previos, un enlace
+reciente o una inscripción), el bot le pregunta «¿Sobre cuál evento?» con un botón por evento y «Otro evento»;
+si la relación es con una sola, le ofrece «¿Me escribes por el {evento}?» (Clarifications, R8.3). Si entra otra vez por la misma campaña, retoma donde iba.
 
 **Why this priority**: sin esto, los datos y las inscripciones se mezclan; es requisito del dueño para
 encender flujos con más de una campaña al aire.
@@ -248,7 +257,7 @@ el reporte por criterio; la corrida con modelo se limita a ≤ 50 escenarios.
   de «campaña cerrada» y se ofrece el menú general.
 - El código `(c:código)` no existe o es de otra cuenta → se ignora el código y se sigue como sin código.
 - Más de 10 campañas activas sin código → la lista muestra las 10 más próximas por fecha y una opción
-  «Otro evento» que deriva a una persona.
+  «Otro evento» que lleva al menú de siempre.
 - Una persona responde con texto libre ambiguo entre dos acciones del paso → el bot repite los botones del
   paso (texto aprobado), no elige al azar.
 - La IA falla o tarda → el bot repite el paso con sus botones (respaldo aprobado), nunca improvisa texto.
@@ -282,9 +291,12 @@ el reporte por criterio; la corrida con modelo se limita a ≤ 50 escenarios.
   activo con motivo y empieza el nuevo; entrar por la misma campaña retoma el existente sin duplicar.
 - **FR-005**: Los datos captados y las inscripciones MUST quedar atados a la campaña del flujo en que se
   obtuvieron; cerrar un flujo no borra ni modifica esos datos.
-- **FR-006**: Sin código y con más de una campaña posible, el bot MUST preguntar «¿Sobre cuál evento?» con
-  opciones que llevan la referencia de su campaña; con una sola campaña posible, usa esa; si el texto nombra
-  claramente un evento, usa ese.
+- **FR-006**: Sin código y sin recorrido abierto, el bot MUST NOT suponer la campaña. Consulta las campañas con
+  las que la persona tiene relación (recorridos previos, enlace con código en 30 días, inscripción en el CRM);
+  con una sola MUST ofrecerla («¿Me escribes por el {evento}?», «Sí» / «Otro evento»); con varias MUST preguntar
+  «¿Sobre cuál evento?» con opciones que llevan la referencia de su campaña y «Otro evento»; si el texto nombra
+  claramente un evento entre ellas, usa ese; sin ninguna, menú de siempre. Con el CRM caído o lento (> ~2 s), menú
+  normal. El mensaje solo nombra el evento.
 - **FR-007**: La IA MUST limitarse a clasificar el mensaje en una de las acciones permitidas del paso actual
   (o «ninguna»); todo texto enviado dentro de un flujo MUST ser un texto aprobado o una plantilla aprobada.
 - **FR-008**: Un paso sin respuesta MUST poder reenviarse como recordatorio solo si el flujo lo define y

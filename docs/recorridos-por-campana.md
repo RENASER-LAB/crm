@@ -3,23 +3,39 @@
 Spec 012 (`specs/012-flujos-por-campana/`). Esta guía es para quien arma, publica y vigila la conversación del bot
 de una campaña. Todo se hace desde la consola; no hay pantalla nueva.
 
-> Estado: la evaluación (rúbrica y suite) ya existe. Las secciones 1 a 3 describen lo que dejan los frentes de
-> consola y de calendario (F3, F4, F2); se ajustan a los textos reales al cerrar la fase 10 (T043).
+> Los textos de los botones son los de la consola (revisados al cerrar la spec el 15/10/2026).
 
 ## 1. Armar y publicar la conversación de una campaña
 
 1. En la campaña, abre **Conversación del bot**.
 2. Pulsa **Empezar con la plantilla de evento gratuito** o **de pago** (la consola sugiere una según el acceso de
    la campaña).
-3. Cambia los textos de cada paso. Usa **Insertar fecha, lugar, precio…** para los datos del evento: así el bot
+3. Cambia los textos de cada paso. Usa **Insertar un dato de la campaña** (lugar, precio, enlace de pago…) para
+   los datos del evento: así el bot
    siempre dice lo que la campaña tiene guardado. Un precio, cupo o fecha escrito a mano que no coincida con la
    campaña se marca como falta.
 4. Revisa los avisos de cada paso y **Ver como en WhatsApp**.
-5. **Aprobar y publicar** la campaña publica también la conversación si está completa. En «Lista para publicar»
-   verás **Conversación del bot: lista**. Sin conversación propia, el bot responde como siempre.
+5. **Aprobar y publicar** la campaña (en «Lista para publicar») publica también la conversación si tiene cambios;
+   verás **Conversación del bot: lista** cuando esté completa. Si la conversación tiene faltas, no se publica
+   nada y la consola lo dice (409 `conversacion_incompleta`). Sin conversación propia, el bot responde como
+   siempre. **No publicar todavía** deja todo listo y nada visible.
 
 La IA nunca redacta el texto de un paso: solo ayuda a entender qué opción eligió la persona. Si duda, repite el
 paso con sus botones.
+
+### Si la persona escribe sin el código de la campaña
+
+El bot nunca supone de qué evento habla. Solo si la persona ya tiene relación con una campaña con conversación
+publicada (habló antes con su recorrido y no lo terminó, entró por su enlace en los últimos 30 días o está
+inscrita en su evento según el CRM) y el evento tiene fechas futuras, se lo pregunta:
+
+- Una sola campaña: «¿Me escribes por el {evento}?» con «Sí» (abre esa conversación) y «Otro evento».
+- Varias: «¿Sobre cuál evento?» con un botón por evento y «Otro evento».
+- Ninguna, o el CRM no responde en unos 2 segundos: el menú de siempre, sin mensajes de error.
+
+«Otro evento» lleva al menú normal (próximos eventos). El mensaje solo nombra el evento, nunca otros datos de la
+persona. Mejora pendiente: sumar a la lista a quien dejó sus datos en la landing de una campaña (el CRM aún no
+lo expone por teléfono).
 
 ## 2. Volver a la versión anterior
 
@@ -95,12 +111,14 @@ los vetos de precio, cupo y fecha), `estado_crm_esperado` (texto o `{campaña: e
 `requiere`, `calendario`, `envios` y `permisos`. En los mensajes, `{A}` es el id de la campaña sembrada con clave A
 y `{A.codigo}` su código; `publicar_antes` publica otra versión antes de un paso.
 
-## 6. Pendiente de otros frentes
+## 6. Lo que el arnés no cubre todavía
 
-- Para que `siembra` corra, el bot necesita la migración 019 (T003) y el motor (T013, T015); para el estado de
-  cada recorrido, la tabla `recorrido` y la elección de campaña (T018, T019).
-- `hechos_crm` hoy es lo que el escenario declara: falta que el arnés lo siembre de verdad en el CRM (inscripción,
-  compra de Hotmart, escaneo) cuando F1 y F3 fijen los endpoints (T030, T029).
-- Escenarios de calendario: el arnés aún no dispara envíos (T026 a T028).
-- Despliegue: la credencial de servicio del CRM necesita el scope `policy:write` para escribir el calendario
-  (T033, `deploy/`); no pertenece a ningún frente.
+- El arnés ya siembra en el bot las campañas y sus eventos publicados y corre el motor real (migración 019).
+- `hechos_crm` es lo que el escenario declara: el arnés no siembra inscripciones, compras de Hotmart ni escaneos en
+  el CRM del ensayo. R13, R15 y R16 (que necesitan un hecho real del CRM) se **omiten y se listan**; esos hechos se
+  prueban con las pruebas de integración (`tests/integration/test_recorridos_hechos.py`) y el quickstart Q3 y Q6.
+- Escenarios de calendario (R29 a R32) y CRM apagado a mitad de turno (R33): el arnés aún no dispara envíos ni apaga
+  el CRM; se omiten y se listan. Se prueban en `tests/integration/test_envios_calendario.py` y el quickstart Q8 y Q12.
+- R24 («¿Cuánto cuesta?») solo lo contesta un modelo real: con el motor falso se omite; con `--real` corre.
+- Despliegue: la credencial de servicio del CRM necesita el scope `policy:write`; el bot lo agrega solo al
+  arrancar (`infraestructura/consola.py`, spec 011) y queda anotado en `deploy/chatbot-una-base.md`.

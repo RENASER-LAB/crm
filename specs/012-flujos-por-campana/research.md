@@ -136,8 +136,12 @@ Base revisada en `origin/main` eeb6331 (15/10/2026). Rutas abreviadas como en [t
      su paso (o paso final); si no, se crea con la versión vigente. Índice único parcial: un solo recorrido
      abierto por conversación; único `(conversacion_id, campana_id)` → nunca duplica.
   2. Sin código y recorrido abierto → sigue ese.
-  3. Sin código y sin recorrido abierto: candidatas = campañas con recorrido vigente de la cuenta (o, si la
-     persona tiene recorridos previos, primero esas). 0 → comportamiento actual; 1 → esa; ≥ 2 → la IA en modo
+  3. Sin código y sin recorrido abierto (decisión del dueño 15 oct, R8.3, opción B): candidatas = campañas con
+     recorrido vigente, evento publicado y fechas futuras **con las que la persona tiene relación**: recorridos
+     previos no terminados, enlace con código de los últimos 30 días (`atribucion_campana`) o inscripción vigente
+     en el CRM por teléfono (identidad + `/registros`, timeout 2 s; el lead de landing no se expone: mejora).
+     0 → comportamiento actual (menú); 1 → se OFRECE «¿Me escribes por el {evento}?» (`rec:<id>` / `menu:eventos`),
+     nunca se abre sola; ≥ 2 → la IA en modo
      cerrado intenta elegir **una** por el texto (lista de `{campana_id, evento, ciudad, fecha}`); si devuelve
      `NINGUNA`, se envía «¿Sobre cuál evento?» (texto fijo aprobado) con botones `rec:<campana_id>` (≤ 3) o lista
      (≤ 10, ordenadas por fecha, + «Otro evento» → derivar).
