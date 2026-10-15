@@ -23,11 +23,12 @@ RUTAS = {
     "interacciones": "/api/integraciones/redes/v1/interacciones",
     "vinculos": "/api/integraciones/redes/v1/vinculos",
 }
+ALIAS = {"vinculo": "vinculos"}  # el bot encola el vínculo con el tipo en singular
 DEFINITIVOS = {400, 404, 409, 422}
 
 
 def encolar(conn, tipo: str, cuerpo: dict) -> str:
-    if tipo not in RUTAS:
+    if ALIAS.get(tipo, tipo) not in RUTAS:
         raise ValueError(f"Tipo de sobre desconocido: {tipo}")
     sobre_id = nuevo_id()
     conn.execute(
@@ -82,6 +83,18 @@ class CrmFalso:
         return codigo
 
 
+def para_el_crm(cuerpo: dict) -> dict:
+    """El CRM identifica la cuenta por su `source_id` (`cuenta:<red>:<id_externo>`)."""
+    if (
+        "red" in cuerpo
+        and isinstance(cuerpo.get("cuenta"), str)
+        and not cuerpo["cuenta"].startswith("cuenta:")
+    ):
+        resto = {k: v for k, v in cuerpo.items() if k != "red"}
+        return resto | {"cuenta": f"cuenta:{cuerpo['red']}:{cuerpo['cuenta']}"}
+    return cuerpo
+
+
 class EntregaSobre:
     def __init__(self, almacen: Almacen, crm: ClienteSobre, latidos: Latidos | None = None) -> None:
         self.almacen, self.crm, self.latidos = almacen, crm, latidos or Latidos()
@@ -94,7 +107,7 @@ class EntregaSobre:
                 (limite,),
             ).fetchall()
         for s in sobres:
-            codigo = self.crm.enviar(s["tipo"], str(s["id"]), s["cuerpo"])
+            codigo = self.crm.enviar(ALIAS.get(s["tipo"], s["tipo"]), str(s["id"]), para_el_crm(s["cuerpo"]))
             with self.almacen.conexion() as conn:
                 if codigo is not None and 200 <= codigo < 300:
                     conn.execute("UPDATE portero_sobre SET estado='ENVIADO' WHERE id=%s", (s["id"],))

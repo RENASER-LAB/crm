@@ -23,11 +23,21 @@ log = logging.getLogger(__name__)
 DIAS_AVISO_TOKEN = 10
 
 
+CLAVE_CRM = {"PRIVADA": "privada_h", "DM": "dm_h", "PUBLICA": "publica_h"}
+
+
+def _latido(latidos: Latidos | None) -> str | None:
+    if latidos is None:
+        return None
+    ultimos = [v["ultimo"] for v in latidos.instantanea().values() if v.get("ultimo")]
+    return max(ultimos) if ultimos else None
+
+
 def _iso(f: datetime | None) -> str | None:
     return f.isoformat() if f else None
 
 
-def instantanea_cuenta(conn, fila: dict) -> dict:
+def instantanea_cuenta(conn, fila: dict, latidos: Latidos | None = None) -> dict:
     cola = {
         r["estado"]: r["n"]
         for r in conn.execute(
@@ -35,6 +45,7 @@ def instantanea_cuenta(conn, fila: dict) -> dict:
             (fila["id"],),
         ).fetchall()
     }
+    uso = cupos.uso_actual(conn, fila["id"])
     vence = fila.get("vence_en")
     dias = None
     if vence:
@@ -51,12 +62,15 @@ def instantanea_cuenta(conn, fila: dict) -> dict:
         "token_por_vencer": dias is not None and dias <= DIAS_AVISO_TOKEN,
         "webhook_suscrito": fila["webhook_suscrito"],
         "ultimo_evento_en": _iso(fila["ultimo_evento_en"]),
-        "cola": {
+        "cola": cola.get("PENDIENTE", 0) + cola.get("DESPACHANDO", 0),
+        "cola_detalle": {
             "pendientes": cola.get("PENDIENTE", 0),
             "despachando": cola.get("DESPACHANDO", 0),
             "inciertos": cola.get("INCIERTO", 0),
         },
-        "cupo": cupos.uso_actual(conn, fila["id"]),
+        "cupo": uso,
+        "cupo_usado": {CLAVE_CRM[c]: v["usados"] for c, v in uso.items()},
+        "latido_en": _latido(latidos),
         "ultimo_error": fila["ultimo_error"],
         "ultimo_error_en": _iso(fila["ultimo_error_en"]),
         "sondeo": fila["sondeo"],

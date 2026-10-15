@@ -22,6 +22,7 @@ from renaser_conversacion.portero.catalogo import Catalogo
 from renaser_conversacion.portero.workers import cupos
 from renaser_conversacion.portero.workers.bot import ClienteBot
 from renaser_conversacion.portero.workers.envios import Despachador
+from renaser_conversacion.portero.workers.eventos import Procesador
 from renaser_conversacion.portero.workers.latido import Latidos
 from renaser_conversacion.portero.workers.renovacion import Renovador
 from renaser_conversacion.portero.workers.salud import Verificador
@@ -55,8 +56,11 @@ def mantenimiento(almacen: Almacen) -> Callable[[], object]:
 def construir_tareas(
     almacen, canales, bot, crm_sobre, ajustes, latidos, catalogo: Catalogo | None
 ) -> list[Tarea]:
+    procesador = Procesador(almacen, bot, ajustes, latidos, numero_whatsapp=ajustes.numero_whatsapp)
     tareas = [
+        Tarea("eventos", 2, procesador.pasar),
         Tarea("envios", 2, Despachador(almacen, canales, bot, ajustes, latidos).pasar),
+        Tarea("agregados", 600, procesador.agregados_para_el_crm),
         Tarea("sobre", 10, EntregaSobre(almacen, crm_sobre, latidos).pasar),
         Tarea("sondeo", 300, Sondeo(almacen, canales, ajustes, latidos).pasar),
         Tarea("salud", 3600, Verificador(almacen, canales, ajustes, latidos).pasar),
@@ -118,6 +122,7 @@ def crear_app_portero(
                     settings.crm_token.get_secret_value(),
                     ajustes.clave_transito.get_secret_value(),
                     latidos=latidos,
+                    ambito=ajustes.ambito,
                 )
                 lista = construir_tareas(
                     store,

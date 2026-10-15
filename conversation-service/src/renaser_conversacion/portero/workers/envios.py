@@ -62,6 +62,19 @@ def clase_de(cuerpo: Mapping[str, Any]) -> str:
     return "PRIVADA" if cuerpo.get("comentario_id") else "DM"
 
 
+def contenido_normalizado(raw: Mapping[str, Any]) -> dict[str, Any]:
+    """Acepta el contenido del bot (`{type, body, buttons[{id, title}]}`) o el propio (`{texto, botones}`)."""
+    if "type" in raw:
+        texto = str(raw.get("body") or raw.get("caption") or "")
+        botones = [
+            {"titulo": str(b.get("title", ""))[:20], "payload": str(b.get("id", ""))[:256]}
+            for b in (raw.get("buttons") or ())
+            if isinstance(b, Mapping)
+        ]
+        return {"texto": texto, **({"botones": botones} if botones else {})}
+    return dict(raw)
+
+
 def encolar(
     conn,
     *,
@@ -81,6 +94,7 @@ def encolar(
         raise ErrorEnvio("destino_requerido", "Se necesita persona o comentario")
     if publica and not comentario_id:
         raise ErrorEnvio("destino_requerido", "Una respuesta pública necesita el comentario")
+    contenido = contenido_normalizado(contenido)
     if not str(contenido.get("texto") or "").strip():
         raise ErrorEnvio("contenido_requerido", "El mensaje no puede ir vacío")
     cuentas = datos.cuentas_externas(conn, cuenta_externa, red)
@@ -104,6 +118,13 @@ def encolar(
         (envio_id, cuenta["id"], clase, Jsonb(cuerpo), prioridad),
     ).fetchone()
     if fila:
+        if comentario_id and not publica and origen == "bot":
+            # La pierna privada de ese comentario ya tiene envío: así el resultado vuelve a su interacción.
+            conn.execute(
+                """UPDATE portero_interaccion SET envio_bot_id=%s WHERE cuenta_id=%s AND id_externo=%s
+                AND tipo='COMENTARIO' AND pierna_privada='PENDIENTE' AND envio_bot_id IS NULL""",
+                (envio_id, cuenta["id"], comentario_id),
+            )
         return {"estado": "PENDIENTE", "duplicado": False}
     actual = conn.execute("SELECT estado FROM portero_envio WHERE id=%s", (envio_id,)).fetchone()
     return {"estado": actual["estado"], "duplicado": True}

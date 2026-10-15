@@ -28,27 +28,16 @@ def servicio(request: Request) -> None:
         raise HTTPException(401, "Credencial de servicio requerida")
 
 
-class Boton(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    titulo: str = Field(min_length=1, max_length=80)
-    url: str | None = Field(default=None, max_length=2000)
-    payload: str | None = Field(default=None, max_length=1000)
-
-
-class Contenido(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    texto: str = Field(min_length=1, max_length=2000)
-    botones: list[Boton] = Field(default_factory=list, max_length=3)
-
-
 class EnvioIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     envio_id: UUID
     cuenta_externa: str = Field(min_length=1, max_length=100)
     red: str | None = Field(default=None, pattern="^(instagram|messenger|tiktok)$")
-    persona_id: str | None = Field(default=None, max_length=100)
-    comentario_id: str | None = Field(default=None, max_length=100)
-    contenido: Contenido
+    persona: str | None = Field(default=None, max_length=128)
+    persona_id: str | None = Field(default=None, max_length=128)
+    comentario_id: str | None = Field(default=None, max_length=256)
+    # Del bot: {type, body, buttons[{id, title}]}; propio: {texto, botones[{titulo, url|payload}]}
+    contenido: dict[str, Any]
     ventana: str | None = Field(default=None, pattern="^(PRIVADA_7D|MENSAJERIA_24H)$")
     prioridad: int = Field(default=envios.PRIORIDAD_DEFECTO, ge=0, le=1000)
 
@@ -62,9 +51,9 @@ async def recibir_envio(cuerpo: EnvioIn, request: Request) -> dict[str, Any]:
                 envio_id=cuerpo.envio_id,
                 red=cuerpo.red,
                 cuenta_externa=cuerpo.cuenta_externa,
-                persona_id=cuerpo.persona_id,
+                persona_id=cuerpo.persona or cuerpo.persona_id,
                 comentario_id=cuerpo.comentario_id,
-                contenido=cuerpo.contenido.model_dump(exclude_none=True),
+                contenido=cuerpo.contenido,
                 ventana=cuerpo.ventana,
                 prioridad=cuerpo.prioridad,
             )
@@ -85,12 +74,16 @@ async def panel_salud(request: Request) -> dict[str, Any]:
     return await run_in_threadpool(leer)
 
 
-@router.get("/cuentas/{red}/{id_externo}/salud", dependencies=[Depends(servicio)])
-async def salud_cuenta(red: str, id_externo: str, request: Request) -> dict[str, Any]:
+@router.get("/cuentas/{cuenta:path}/salud", dependencies=[Depends(servicio)])
+async def salud_cuenta(cuenta: str, request: Request) -> dict[str, Any]:
+    """`cuenta` = `cuenta:<red>:<id_externo>` (el `source_id` del CRM) o `<red>/<id_externo>`."""
+    partes = cuenta.split(":", 2) if cuenta.startswith("cuenta:") else cuenta.split("/", 1)
+    red, id_externo = (partes[1], partes[2]) if len(partes) == 3 else (partes + ["", ""])[:2]
+
     def leer() -> dict | None:
         with request.app.state.almacen.conexion() as conn:
             fila = datos.cuenta_por_externa(conn, red, id_externo)
-            return salud.instantanea_cuenta(conn, fila) if fila else None
+            return salud.instantanea_cuenta(conn, fila, request.app.state.latidos) if fila else None
 
     r = await run_in_threadpool(leer)
     if r is None:

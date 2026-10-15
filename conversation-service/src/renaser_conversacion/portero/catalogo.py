@@ -68,9 +68,11 @@ class Catalogo:
         cliente: httpx.Client | None = None,
         latidos: Latidos | None = None,
         timeout_s: float = 5.0,
+        ambito: str = "",
     ) -> None:
         self.almacen, self.url, self.token = almacen, url.rstrip("/"), token
         self.clave = clave_transito
+        self.ambito = ambito
         self._cliente = cliente or httpx.Client(timeout=timeout_s)
         self.latidos = latidos or Latidos()
         self.etag: str | None = None
@@ -146,12 +148,15 @@ class Catalogo:
         estado = "PAUSADA" if tomb else c.get("estado", "PAUSADA")
         if estado not in ESTADOS:
             raise ValueError("estado de cuenta inválido")
+        # Interruptor por cuenta: sin `activa` el portero no contesta (una cuenta nueva nace apagada).
+        if not c.get("activa", False) and estado == "ACTIVA":
+            estado = "PAUSADA"
         cred = (
             None if tomb or not c.get("credencial_cifrada") else cifrado.desde_base64(c["credencial_cifrada"])
         )
         if actual and not tomb and estado == "ACTIVA" and actual["estado"] in BLOQUEOS_LOCALES:
             # Solo una credencial nueva (reconexión) reabre una cuenta bloqueada en el portero.
-            if bytes(actual["credencial_cifrada"] or b"") == (cred or b""):
+            if self._misma_credencial(actual["credencial_cifrada"], cred):
                 estado = actual["estado"]
         valores = {
             "usuario": c.get("usuario"),
@@ -161,10 +166,11 @@ class Catalogo:
             "vence_en": _fecha(c.get("vence_en")),
             "capacidades": Jsonb(c.get("capacidades") or {}),
             "limites": Jsonb(c.get("limites") or {}),
-            "modo_prueba": bool(c.get("modo_prueba", False)),
             "sondeo": bool(c.get("sondeo", False)),
             "revision": revision,
         }
+        if not tomb:
+            valores["cuenta_canal_id"] = self._cuenta_canal(conn, red, id_externo)
         if actual:
             sets = ", ".join(f"{k}=%s" for k in valores)
             conn.execute(f"UPDATE portero_cuenta SET {sets} WHERE id=%s", (*valores.values(), actual["id"]))
@@ -176,6 +182,41 @@ class Catalogo:
                 (nuevo_id(), red, id_externo, *valores.values()),
             )
         return 1
+
+    def _misma_credencial(self, actual, nueva: bytes | None) -> bool:
+        """El CRM vuelve a cifrar con un nonce nuevo cada vez: se compara el contenido, no los bytes."""
+        a, n = bytes(actual or b""), nueva or b""
+        if a == n:
+            return True
+        if not (a and n and self.clave):
+            return False
+        try:
+            return cifrado.descifrar(self.clave, a) == cifrado.descifrar(self.clave, n)
+        except cifrado.ErrorCifrado:
+            return False
+
+    def _cuenta_canal(self, conn, red: str, id_externo: str):
+        """La fila `cuenta_canal` (fase NUEVO) sin la cual el bot rechaza el ingreso con 403."""
+        fila = conn.execute(
+            "SELECT id FROM cuenta_canal WHERE proveedor=%s AND cuenta_externa=%s", (red, id_externo)
+        ).fetchone()
+        if fila:
+            return fila["id"]
+        ambito = self.ambito or self._ambito_existente(conn)
+        if not ambito:
+            log.error("No hay ámbito para crear la cuenta_canal de %s:%s (PORTERO_AMBITO)", red, id_externo)
+            return None
+        return conn.execute(
+            """INSERT INTO cuenta_canal(id, ambito, proveedor, cuenta_externa, fase)
+            VALUES (%s, %s, %s, %s, 'NUEVO') RETURNING id""",
+            (nuevo_id(), ambito, red, id_externo),
+        ).fetchone()["id"]
+
+    @staticmethod
+    def _ambito_existente(conn) -> str | None:
+        """Sin ajuste explícito, el ámbito del bot si es uno solo (el de su cuenta de WhatsApp)."""
+        filas = conn.execute("SELECT DISTINCT ambito FROM cuenta_canal").fetchall()
+        return filas[0]["ambito"] if len(filas) == 1 else None
 
     def _regla(self, conn, g: Mapping[str, Any]) -> int:
         """1 = aplicada, 0 = sin cambios, -1 = su cuenta aún no existe en la copia."""
