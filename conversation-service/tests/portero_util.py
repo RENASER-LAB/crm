@@ -1,0 +1,97 @@
+"""Ayudas de las pruebas del portero: cuentas, ajustes y apps con canales falsos. Nada de red real."""
+
+import base64
+from datetime import UTC, datetime, timedelta
+
+import httpx
+from psycopg.types.json import Jsonb
+from pydantic import SecretStr
+
+from renaser_conversacion.dominio.modelos import nuevo_id
+from renaser_conversacion.portero import cifrado
+from renaser_conversacion.portero.ajustes import AjustesPortero
+from renaser_conversacion.portero.app import crear_app_portero
+from renaser_conversacion.portero.canales.firma import firma_esperada
+from renaser_conversacion.portero.canales.registro import RegistroCanales
+from renaser_conversacion.portero.workers.bot import BotFalso
+from renaser_conversacion.portero.workers.sobre import CrmFalso
+
+CLAVE = base64.b64encode(b"k" * 32).decode()
+SECRETO = "secreto-falso"
+VERIFICACION = "verificacion-falsa"
+SERVICIO = "servicio-falso"
+
+
+def ajustes(**kw) -> AjustesPortero:
+    base = {
+        "secreto_app_instagram": SecretStr(SECRETO),
+        "secreto_app_facebook": SecretStr(SECRETO),
+        "token_verificacion": SecretStr(VERIFICACION),
+        "clave_transito": SecretStr(CLAVE),
+        "servicio_token": SecretStr(SERVICIO),
+    }
+    return AjustesPortero(**(base | kw))
+
+
+def crear_cuenta(
+    almacen,
+    red="instagram",
+    id_externo="17841400000000001",
+    *,
+    estado="ACTIVA",
+    token="token-de-prueba",
+    limites=None,
+    vence_en=None,
+    sondeo=False,
+    webhook=True,
+):
+    cuenta_id = nuevo_id()
+    with almacen.conexion() as conn:
+        conn.execute(
+            """INSERT INTO portero_cuenta(id, red, id_externo, usuario, estado, credencial_cifrada, vence_en,
+            limites, sondeo, webhook_suscrito) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            (
+                cuenta_id,
+                red,
+                id_externo,
+                "@" + id_externo[-4:],
+                estado,
+                cifrado.cifrar(CLAVE, token) if token else None,
+                vence_en,
+                Jsonb(limites or {}),
+                sondeo,
+                webhook,
+            ),
+        )
+    return cuenta_id
+
+
+def sin_red(req):
+    raise AssertionError("las pruebas no llaman a Meta")
+
+
+def reales():
+    """Adaptadores reales de Meta con un transporte que falla si alguien intenta salir a la red."""
+    return RegistroCanales.reales(ajustes(), cliente=httpx.Client(transport=httpx.MockTransport(sin_red)))
+
+
+def firmado(cuerpo: bytes, secreto: str = SECRETO) -> dict:
+    return {"X-Hub-Signature-256": firma_esperada(secreto, cuerpo)}
+
+
+def app_portero(almacen, canales=None, **kw):
+    canales = canales or reales()
+    return crear_app_portero(
+        almacen.settings,
+        ajustes(),
+        almacen,
+        canales,
+        bot=kw.pop("bot", BotFalso()),
+        crm_sobre=kw.pop("crm", CrmFalso()),
+        con_trabajadores=False,
+        **kw,
+    ), canales
+
+
+def en_el_pasado(**kw):
+    return datetime.now(UTC) - timedelta(**kw)

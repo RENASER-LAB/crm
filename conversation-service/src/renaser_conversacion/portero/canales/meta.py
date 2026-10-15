@@ -26,6 +26,7 @@ from renaser_conversacion.portero.canales.puerto import (
     Destino,
     EfectoCuenta,
     EstadoResultado,
+    EventoEntrante,
     Resultado,
     Salud,
 )
@@ -37,6 +38,18 @@ MAX_BOTONES = 3
 MAX_TITULO_BOTON = 20
 MAX_TEXTO_CON_BOTONES = 640
 MAX_TEXTO_DM = 1000
+DETALLE_RECONEXION = "REQUIERE_RECONEXION"
+
+
+def _fecha(valor: Any) -> datetime | None:
+    """Fecha ISO de Graph (`2026-10-15T10:00:00+0000`) como UTC; None si no se entiende."""
+    if not isinstance(valor, str):
+        return None
+    try:
+        f = datetime.fromisoformat(valor.replace("+0000", "+00:00").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return f if f.tzinfo else f.replace(tzinfo=UTC)
 
 
 def secretos_de_entorno(*nombres: str, entorno: Mapping[str, str] | None = None) -> tuple[str, ...]:
@@ -159,7 +172,11 @@ class MetaGraph:
         if http is not None and 200 <= http < 300 and datos and "error" not in datos:
             return Salud(ok=True, webhook_suscrito=self._webhook_suscrito(cuenta))
         if r.efecto == EfectoCuenta.REQUIERE_RECONEXION:
-            return Salud(ok=False, ultimo_error="Token vencido o revocado: reconectar la cuenta")
+            return Salud(
+                ok=False,
+                ultimo_error="Token vencido o revocado: reconectar la cuenta",
+                detalle=DETALLE_RECONEXION,
+            )
         return Salud(ok=False, ultimo_error=r.motivo)
 
     def _webhook_suscrito(self, cuenta: CuentaRed) -> bool | None:
@@ -170,6 +187,36 @@ class MetaGraph:
 
     def renovar(self, cuenta: CuentaRed):
         return None
+
+    # --- sondeo de reserva (webhooks perdidos) ---
+    def publicaciones_recientes(self, cuenta: CuentaRed, n: int = 5) -> list[str]:
+        raise NotImplementedError
+
+    def sondear_comentarios(
+        self, cuenta: CuentaRed, publicaciones: list[str], desde: datetime, tope: int = 30
+    ) -> list[EventoEntrante]:
+        """Comentarios nuevos de esas publicaciones desde `desde`, como eventos normalizados (máx. `tope`)."""
+        eventos: list[EventoEntrante] = []
+        for pub in publicaciones:
+            if len(eventos) >= tope:
+                break
+            ruta, params = self._ruta_comentarios(pub)
+            http, datos = self._llamar("GET", cuenta, ruta, params=params)
+            if http is None or not datos or "error" in datos:
+                continue
+            for crudo in datos.get("data") or ():
+                ev = self._comentario_de_sondeo(cuenta, pub, crudo, desde)
+                if ev:
+                    eventos.append(ev)
+                    if len(eventos) >= tope:
+                        break
+        return eventos
+
+    def _ruta_comentarios(self, publicacion: str):
+        raise NotImplementedError
+
+    def _comentario_de_sondeo(self, cuenta, publicacion, crudo, desde) -> EventoEntrante | None:
+        raise NotImplementedError
 
 
 def _botones_web(botones: Iterable[Boton], titulo_max: int = MAX_TITULO_BOTON) -> list[dict[str, str]]:

@@ -1,0 +1,220 @@
+"""Lector del catálogo del CRM (T025): cuentas y reglas, copia local en `portero_cuenta` y `portero_regla`.
+
+`GET {CRM}/api/integraciones/redes/v1/catalogo?desde=<revisión>` cada 60 s con credencial de servicio y
+`ETag`.
+Con el CRM caído (o sin responder) el portero sigue con su copia local (principio VIII). Las credenciales
+llegan
+cifradas con la clave de tránsito y se guardan así; se descifran en memoria al usarlas, nunca se registran.
+
+Cuenta con estado local `LIMITADA` o `REQUIERE_RECONEXION` no la reabre un catálogo que dice `ACTIVA`: solo
+una
+credencial nueva (reconexión) o el vencimiento del freno la reactivan.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+from collections.abc import Mapping
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+import httpx
+from psycopg.types.json import Jsonb
+
+from renaser_conversacion.dominio.modelos import nuevo_id
+from renaser_conversacion.infraestructura.postgres import Almacen
+from renaser_conversacion.portero import cifrado
+from renaser_conversacion.portero.workers.latido import Latidos
+
+log = logging.getLogger(__name__)
+RUTA = "/api/integraciones/redes/v1/catalogo"
+ESTADOS = {"ACTIVA", "PAUSADA", "LIMITADA", "REQUIERE_RECONEXION"}
+BLOQUEOS_LOCALES = {"LIMITADA", "REQUIERE_RECONEXION"}
+
+
+def id_regla(source_id: str) -> UUID:
+    """UUID v7 determinista a partir del `source_id` del CRM (la columna exige versión 7)."""
+    b = bytearray(hashlib.sha256(source_id.encode()).digest()[:16])
+    b[6] = 0x70 | (b[6] & 0x0F)
+    b[8] = 0x80 | (b[8] & 0x3F)
+    return UUID(bytes=bytes(b))
+
+
+def separar_cuenta(source_id: str) -> tuple[str, str] | None:
+    partes = source_id.split(":", 2)
+    if len(partes) != 3 or partes[0] != "cuenta" or not partes[1] or not partes[2]:
+        return None
+    return partes[1], partes[2]
+
+
+def _fecha(valor: Any) -> datetime | None:
+    if not isinstance(valor, str):
+        return None
+    try:
+        return datetime.fromisoformat(valor.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+class Catalogo:
+    def __init__(
+        self,
+        almacen: Almacen,
+        url: str,
+        token: str,
+        clave_transito: str = "",
+        cliente: httpx.Client | None = None,
+        latidos: Latidos | None = None,
+        timeout_s: float = 5.0,
+    ) -> None:
+        self.almacen, self.url, self.token = almacen, url.rstrip("/"), token
+        self.clave = clave_transito
+        self._cliente = cliente or httpx.Client(timeout=timeout_s)
+        self.latidos = latidos or Latidos()
+        self.etag: str | None = None
+        self.revision = 0
+        self.ultimo_ok: datetime | None = None
+        self.ultimo_error: str | None = None
+
+    def sincronizar(self) -> dict[str, int | str]:
+        """Una pasada. Devuelve un resumen; nunca lanza por el CRM: sigue con la copia local."""
+        if not self.url or not self.token:
+            self.ultimo_error = "CRM sin configurar: se usa la copia local"
+            return {"estado": "sin_configurar"}
+        cabeceras = {"Authorization": f"Bearer {self.token}"}
+        if self.etag:
+            cabeceras["If-None-Match"] = self.etag
+        try:
+            r = self._cliente.get(
+                self.url if self.url.endswith(RUTA) else self.url + RUTA,
+                params={"desde": str(self.revision)},
+                headers=cabeceras,
+            )
+        except httpx.HTTPError as exc:
+            self.ultimo_error = f"CRM sin respuesta ({type(exc).__name__}): se usa la copia local"
+            self.latidos.fallo("catalogo", self.ultimo_error)
+            return {"estado": "crm_caido"}
+        if r.status_code == 304:
+            self._ok()
+            return {"estado": "sin_cambios"}
+        if r.status_code != 200:
+            self.ultimo_error = f"CRM respondió {r.status_code}: se usa la copia local"
+            self.latidos.fallo("catalogo", self.ultimo_error)
+            return {"estado": "error", "http": r.status_code}
+        try:
+            cuerpo = r.json()
+            resumen = self.aplicar(cuerpo)
+        except (ValueError, KeyError, TypeError) as exc:
+            self.ultimo_error = f"Catálogo ilegible ({type(exc).__name__}): se usa la copia local"
+            self.latidos.fallo("catalogo", self.ultimo_error)
+            return {"estado": "ilegible"}
+        self.etag = r.headers.get("etag") or self.etag
+        self.revision = max(self.revision, int(cuerpo.get("revision", 0)))
+        self._ok()
+        return {"estado": "aplicado", **resumen}
+
+    def _ok(self) -> None:
+        self.ultimo_ok, self.ultimo_error = datetime.now().astimezone(), None
+        self.latidos.late("catalogo")
+
+    # --- aplicar ---
+    def aplicar(self, catalogo: Mapping[str, Any]) -> dict[str, int]:
+        r = {"cuentas": 0, "reglas": 0, "reglas_sin_cuenta": 0}
+        with self.almacen.conexion() as conn:
+            for c in catalogo.get("cuentas") or ():
+                r["cuentas"] += self._cuenta(conn, c)
+            for g in catalogo.get("reglas") or ():
+                aplicada = self._regla(conn, g)
+                r["reglas"] += aplicada == 1
+                r["reglas_sin_cuenta"] += aplicada == -1
+        return r
+
+    def _cuenta(self, conn, c: Mapping[str, Any]) -> int:
+        clave = separar_cuenta(str(c["source_id"]))
+        if clave is None:
+            raise ValueError("source_id de cuenta inválido")
+        red, id_externo = clave
+        revision = int(c["revision"])
+        actual = conn.execute(
+            "SELECT * FROM portero_cuenta WHERE red=%s AND id_externo=%s", (red, id_externo)
+        ).fetchone()
+        if actual and actual["revision"] >= revision:
+            return 0
+        tomb = bool(c.get("tombstone"))
+        estado = "PAUSADA" if tomb else c.get("estado", "PAUSADA")
+        if estado not in ESTADOS:
+            raise ValueError("estado de cuenta inválido")
+        cred = (
+            None if tomb or not c.get("credencial_cifrada") else cifrado.desde_base64(c["credencial_cifrada"])
+        )
+        if actual and not tomb and estado == "ACTIVA" and actual["estado"] in BLOQUEOS_LOCALES:
+            # Solo una credencial nueva (reconexión) reabre una cuenta bloqueada en el portero.
+            if bytes(actual["credencial_cifrada"] or b"") == (cred or b""):
+                estado = actual["estado"]
+        valores = {
+            "usuario": c.get("usuario"),
+            "estado": estado,
+            "credencial_cifrada": cred,
+            "kid": None if tomb else c.get("kid"),
+            "vence_en": _fecha(c.get("vence_en")),
+            "capacidades": Jsonb(c.get("capacidades") or {}),
+            "limites": Jsonb(c.get("limites") or {}),
+            "modo_prueba": bool(c.get("modo_prueba", False)),
+            "sondeo": bool(c.get("sondeo", False)),
+            "revision": revision,
+        }
+        if actual:
+            sets = ", ".join(f"{k}=%s" for k in valores)
+            conn.execute(f"UPDATE portero_cuenta SET {sets} WHERE id=%s", (*valores.values(), actual["id"]))
+        else:
+            cols = ", ".join(["id", "red", "id_externo", *valores])
+            marcas = ", ".join(["%s"] * (3 + len(valores)))
+            conn.execute(
+                f"INSERT INTO portero_cuenta({cols}) VALUES ({marcas})",
+                (nuevo_id(), red, id_externo, *valores.values()),
+            )
+        return 1
+
+    def _regla(self, conn, g: Mapping[str, Any]) -> int:
+        """1 = aplicada, 0 = sin cambios, -1 = su cuenta aún no existe en la copia."""
+        rid, revision = id_regla(str(g["source_id"])), int(g["revision"])
+        cuenta_id = None
+        if g.get("cuenta"):
+            clave = separar_cuenta(str(g["cuenta"]))
+            fila = conn.execute(
+                "SELECT id FROM portero_cuenta WHERE red=%s AND id_externo=%s", clave or ("", "")
+            ).fetchone()
+            if not fila:
+                return -1
+            cuenta_id = fila["id"]
+        actual = conn.execute("SELECT version FROM portero_regla WHERE id=%s", (rid,)).fetchone()
+        if actual and actual["version"] >= revision:
+            return 0
+        vig = g.get("vigencia") or {}
+        campana = g.get("campana") or {}
+        valores = {
+            "cuenta_id": cuenta_id,
+            "alcance": g["alcance"],
+            "publicacion_externa": g.get("publicacion"),
+            "disparador": g["disparador"],
+            "parametros": Jsonb(g.get("parametros") or {}),
+            "acciones": Jsonb(g.get("acciones") or []),
+            "prioridad": int(g.get("prioridad", 100)),
+            "campana_codigo": campana.get("codigo"),
+            "etiqueta": g.get("etiqueta"),
+            "variaciones": list(g.get("variaciones") or []),
+            "activa": not g.get("tombstone", False),
+            "vigente_desde": _fecha(vig.get("desde")),
+            "vigente_hasta": _fecha(vig.get("hasta")),
+            "version": revision,
+        }
+        if actual:
+            sets = ", ".join(f"{k}=%s" for k in valores)
+            conn.execute(f"UPDATE portero_regla SET {sets} WHERE id=%s", (*valores.values(), rid))
+        else:
+            cols = ", ".join(["id", *valores])
+            marcas = ", ".join(["%s"] * (1 + len(valores)))
+            conn.execute(f"INSERT INTO portero_regla({cols}) VALUES ({marcas})", (rid, *valores.values()))
+        return 1
