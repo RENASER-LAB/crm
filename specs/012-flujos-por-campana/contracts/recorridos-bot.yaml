@@ -1,0 +1,54 @@
+openapi: 3.1.0
+info:
+  title: Bot · Recorridos y calendario de contacto (propuesto, spec 012)
+  version: 0.1.0-propuesto
+  description: >
+    Cambios propuestos al servicio de conversación. No implementados. Se reflejan en
+    contracts/openapi-conversation.yaml con tools/exportar_openapi.py en la tarea de contrato.
+paths:
+  /v1/calendario:
+    get:
+      summary: Configuración del calendario de la cuenta (scope chat:read)
+      parameters: [{name: account_id, in: query, required: true}]
+    put:
+      summary: Cambia horario y topes (scope nuevo policy:write; Idempotency-Key; revision esperada)
+      responses: {"200": {description: CalendarioContacto}, "409": {description: revision_obsoleta}}
+  /v1/calendario/decisiones:
+    get:
+      summary: Decisiones de una persona (?conversation_id=, cursor; scope chat:read)
+  /v1/recorridos:
+    get:
+      summary: Recorridos de una conversación (?conversation_id=; scope chat:read) para depurar desde la consola
+  /v1/envios:
+    post:
+      summary: Existente. SolicitudEnvio gana campaign_id y event_id opcionales; ResultadoEnvio gana retry_after
+      description: >
+        Motivos nuevos de RECHAZADO: calendario_fuera_de_horario, calendario_tope_persona,
+        calendario_tope_transaccional. Clase: AGENDA e INSCRIPCION = TRANSACCIONAL; CAMPANA = COMERCIAL;
+        RESPUESTA y MANUAL no son proactivos y no cuentan.
+components:
+  schemas:
+    PublicacionRecorrido:
+      description: Nuevo tipo RECORRIDO del feed GET /publicaciones del CRM
+      type: object
+      required: [type, source_id, revision, facts]
+      properties:
+        type: {const: RECORRIDO}
+        source_id: {description: "recorrido:<campana_id>"}
+        revision: {type: integer, description: número de versión}
+        retired: {type: boolean}
+        facts:
+          type: object
+          required: [campana_id, codigo, tipo, version, huella, definicion]
+          properties:
+            definicion: {$ref: "recorrido-definicion.schema.json"}
+    SobreRecorridoCambio:
+      description: Sobre recorrido.cambio que el bot entrega al CRM por la integración ordenada
+      type: object
+      required: [event_id, recorrido_id, conversation_id, campana_id, version, paso, estado_canonico, abierto, en]
+      properties:
+        motivo_cierre: {enum: [CAMBIO_DE_CAMPANA, TERMINADO, BAJA, CAMPANA_RETIRADA, VENCIDO]}
+    IdBoton:
+      description: >
+        Ids de respuesta interactiva: "rec:<campana_id>" (elegir evento) y
+        "paso:<campana_id>:<version>:<paso>:<opcion>" (opción de un paso). ≤ 256 caracteres (límite de Meta).

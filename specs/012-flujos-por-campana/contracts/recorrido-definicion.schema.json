@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "recorrido-definicion.schema.json",
+  "title": "Definición de recorrido por campaña (spec 012, propuesto)",
+  "type": "object",
+  "required": ["tipo", "inicio", "pasos"],
+  "additionalProperties": false,
+  "properties": {
+    "tipo": {"enum": ["GRATUITO", "PAGADO"]},
+    "inicio": {"type": "string", "pattern": "^[a-z0-9_]{1,32}$"},
+    "pasos": {
+      "type": "array", "minItems": 1, "maxItems": 12,
+      "items": {
+        "type": "object",
+        "required": ["id", "titulo", "estado", "mensaje", "opciones"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[a-z0-9_]{1,32}$"},
+          "titulo": {"type": "string", "minLength": 1, "maxLength": 60},
+          "estado": {"enum": ["INTERES", "INSCRIPCION", "CONFIRMACION", "CHECKIN", "EXPERIENCIA", "SIGUIENTE_PASO",
+                               "CONDICIONES", "CHECKOUT", "PAGO_CONFIRMADO", "PREPARACION"]},
+          "alcanza_por_hecho": {"type": "boolean", "description": "true: solo se llega por hecho del CRM (inscripción, pago, check-in)"},
+          "mensaje": {
+            "oneOf": [
+              {"type": "object", "required": ["texto"], "additionalProperties": false,
+               "properties": {"texto": {"type": "string", "minLength": 1, "maxLength": 1024}}},
+              {"type": "object", "required": ["plantilla"], "additionalProperties": false,
+               "properties": {"plantilla": {"type": "string", "minLength": 1, "maxLength": 512}}}
+            ]
+          },
+          "presentacion": {"enum": ["BOTONES", "LISTA"], "default": "BOTONES"},
+          "opciones": {
+            "type": "array", "maxItems": 10,
+            "items": {
+              "type": "object", "required": ["id", "texto", "accion"], "additionalProperties": false,
+              "properties": {
+                "id": {"type": "string", "pattern": "^[a-z0-9_]{1,16}$"},
+                "texto": {"type": "string", "minLength": 1, "maxLength": 24},
+                "accion": {
+                  "type": "object", "required": ["tipo"], "additionalProperties": false,
+                  "properties": {
+                    "tipo": {"enum": ["IR_A_PASO", "DATO_EVENTO", "INSCRIBIR", "ENLACE_PAGO", "UNIRSE_GRUPO",
+                                      "REENVIAR_QR", "DERIVAR", "TERMINAR"]},
+                    "paso": {"type": "string"},
+                    "campo": {"enum": ["fecha", "hora", "lugar", "como_llegar", "precio", "quien_dirige"]}
+                  }
+                }
+              }
+            }
+          },
+          "recordatorio": {
+            "oneOf": [
+              {"type": "null"},
+              {"type": "object", "required": ["tras_horas", "plantilla"], "additionalProperties": false,
+               "properties": {"tras_horas": {"type": "integer", "minimum": 2, "maximum": 72},
+                              "plantilla": {"type": "string"}}}
+            ]
+          }
+        }
+      }
+    }
+  },
+  "$comment": "Reglas que el esquema no expresa y valida el código: BOTONES ≤ 3 opciones con texto ≤ 20; IR_A_PASO apunta a un paso existente; todos los pasos alcanzables desde inicio; marcadores {{evento}} {{fecha}} {{hora}} {{lugar}} {{como_llegar}} {{precio}} {{enlace_pago}} {{grupo}} {{quien_dirige}} solamente; estados coherentes con el tipo; pasos con alcanza_por_hecho no son destino de opciones; ENLACE_PAGO solo en PAGADO."
+}
