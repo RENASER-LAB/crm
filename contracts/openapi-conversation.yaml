@@ -930,6 +930,154 @@ paths:
               schema:
                 $ref: '#/components/schemas/ResultadoEnvio'
       x-implementation-status: implemented
+  /v1/redes/eventos:
+    post:
+      summary: Evento De Red
+      description: 'El portero entrega lo que abre o continúa una conversación en
+        una red (mensaje, botón o disparo de
+
+        comentario). Idempotente por `evento_id`; los comentarios y menciones los
+        resuelve el portero.'
+      operationId: evento_de_red_v1_redes_eventos_post
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Idempotency-Key
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - $ref: '#/components/schemas/MensajeRed'
+              - $ref: '#/components/schemas/BotonRed'
+              - $ref: '#/components/schemas/DisparoRed'
+              - $ref: '#/components/schemas/LeidoRed'
+              discriminator:
+                propertyName: tipo
+                mapping:
+                  MENSAJE: '#/components/schemas/MensajeRed'
+                  BOTON: '#/components/schemas/BotonRed'
+                  DISPARO: '#/components/schemas/DisparoRed'
+                  LEIDO: '#/components/schemas/LeidoRed'
+              title: Body
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Ingreso'
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unauthorized
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Forbidden
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Conflict
+        '413':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Request Entity Too Large
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Unprocessable Entity
+        '429':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Too Many Requests
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+          description: Service Unavailable
+      x-implementation-status: implemented
+  /v1/acuses:
+    post:
+      summary: Acuse De Envio
+      description: El portero informa cómo terminó un envío que el bot le delegó.
+        Repetirlo no cambia el resultado.
+      operationId: acuse_de_envio_v1_acuses_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcuseRemoto'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAcuse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
   /v1/publicaciones:
     post:
       summary: Publicar
@@ -2076,6 +2224,58 @@ paths:
     $ref: ./openapi-chatbot-integration.yaml#/paths/~1v1~1cambios
 components:
   schemas:
+    AcuseRemoto:
+      properties:
+        envio_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Envio Id
+        estado:
+          type: string
+          enum:
+          - ENTREGADO
+          - RECHAZADO
+          - INCIERTO
+          title: Estado
+        id_externo:
+          anyOf:
+          - type: string
+            maxLength: 256
+            minLength: 1
+          - type: 'null'
+          title: Id Externo
+        motivo:
+          anyOf:
+          - type: string
+            maxLength: 128
+            minLength: 1
+          - type: 'null'
+          title: Motivo
+      additionalProperties: false
+      type: object
+      required:
+      - envio_id
+      - estado
+      title: AcuseRemoto
+      description: Resultado de un envío que el bot delegó al portero (`POST /v1/acuses`).
+    AdjuntoRed:
+      properties:
+        tipo:
+          type: string
+          maxLength: 32
+          title: Tipo
+        url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Url
+      additionalProperties: false
+      type: object
+      required:
+      - tipo
+      title: AdjuntoRed
     AutorizacionRef:
       properties:
         id:
@@ -2123,6 +2323,85 @@ components:
       - id
       - title
       title: Boton
+    BotonDisparo:
+      properties:
+        titulo:
+          type: string
+          maxLength: 20
+          minLength: 1
+          title: Titulo
+        payload:
+          anyOf:
+          - type: string
+            maxLength: 256
+            minLength: 1
+          - type: 'null'
+          title: Payload
+        url:
+          anyOf:
+          - type: string
+            maxLength: 2048
+          - type: 'null'
+          title: Url
+      additionalProperties: false
+      type: object
+      required:
+      - titulo
+      title: BotonDisparo
+    BotonRed:
+      properties:
+        evento_id:
+          type: string
+          pattern: ^[a-z]+:[A-Za-z0-9_.\-]{1,64}:[A-Za-z0-9_.:=\-]{1,200}$
+          title: Evento Id
+        red:
+          type: string
+          enum:
+          - INSTAGRAM
+          - MESSENGER
+          - TIKTOK
+          title: Red
+        cuenta_externa:
+          type: string
+          pattern: ^[A-Za-z0-9_.\-]{1,64}$
+          title: Cuenta Externa
+        ocurrio_en:
+          type: string
+          format: date-time
+          title: Ocurrio En
+        persona:
+          $ref: '#/components/schemas/PersonaRed'
+        crudo_hash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Crudo Hash
+        tipo:
+          type: string
+          const: BOTON
+          title: Tipo
+        payload:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Payload
+        mid:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          title: Mid
+      additionalProperties: false
+      type: object
+      required:
+      - evento_id
+      - red
+      - cuenta_externa
+      - ocurrio_en
+      - persona
+      - crudo_hash
+      - tipo
+      - payload
+      title: BotonRed
     CabeceraImagen:
       properties:
         mime:
@@ -2306,6 +2585,25 @@ components:
       - type
       - private_media_id
       title: ContenidoImagen
+    ContenidoInicialRed:
+      properties:
+        texto:
+          type: string
+          maxLength: 4096
+          minLength: 1
+          title: Texto
+        botones:
+          items:
+            $ref: '#/components/schemas/BotonDisparo'
+          type: array
+          maxItems: 3
+          title: Botones
+          default: []
+      additionalProperties: false
+      type: object
+      required:
+      - texto
+      title: ContenidoInicialRed
     ContenidoInteractivo:
       properties:
         type:
@@ -2551,6 +2849,88 @@ components:
       title: DecisionCalendario
       description: 'Qué decidió el calendario con un envío proactivo y por qué (ficha:
         «Mensajes que no se enviaron»).'
+    DisparoRed:
+      properties:
+        evento_id:
+          type: string
+          pattern: ^[a-z]+:[A-Za-z0-9_.\-]{1,64}:[A-Za-z0-9_.:=\-]{1,200}$
+          title: Evento Id
+        red:
+          type: string
+          enum:
+          - INSTAGRAM
+          - MESSENGER
+          - TIKTOK
+          title: Red
+        cuenta_externa:
+          type: string
+          pattern: ^[A-Za-z0-9_.\-]{1,64}$
+          title: Cuenta Externa
+        ocurrio_en:
+          type: string
+          format: date-time
+          title: Ocurrio En
+        persona:
+          $ref: '#/components/schemas/PersonaRed'
+        crudo_hash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Crudo Hash
+        tipo:
+          type: string
+          const: DISPARO
+          title: Tipo
+        comentario_id:
+          type: string
+          maxLength: 256
+          minLength: 1
+          title: Comentario Id
+        publicacion:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          title: Publicacion
+        regla_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Regla Id
+        campana_codigo:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Campana Codigo
+        etiqueta:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Etiqueta
+        contenido_inicial:
+          $ref: '#/components/schemas/ContenidoInicialRed'
+        ventana:
+          type: string
+          const: PRIVADA_7D
+          title: Ventana
+      additionalProperties: false
+      type: object
+      required:
+      - evento_id
+      - red
+      - cuenta_externa
+      - ocurrio_en
+      - persona
+      - crudo_hash
+      - tipo
+      - comentario_id
+      - regla_id
+      - contenido_inicial
+      - ventana
+      title: DisparoRed
+      description: El portero decidió abrir conversación tras un comentario; el bot
+        es el único emisor desde aquí.
     ErrorEstandar:
       properties:
         code:
@@ -2607,7 +2987,9 @@ components:
         subject_ref:
           anyOf:
           - $ref: '#/components/schemas/SujetoCanal'
+          - $ref: '#/components/schemas/SujetoRed'
           - type: 'null'
+          title: Subject Ref
         authorization_ref:
           anyOf:
           - $ref: '#/components/schemas/AutorizacionRef'
@@ -2692,6 +3074,54 @@ components:
       required:
       - samples
       title: LatenciaMetricas
+    LeidoRed:
+      properties:
+        evento_id:
+          type: string
+          pattern: ^[a-z]+:[A-Za-z0-9_.\-]{1,64}:[A-Za-z0-9_.:=\-]{1,200}$
+          title: Evento Id
+        red:
+          type: string
+          enum:
+          - INSTAGRAM
+          - MESSENGER
+          - TIKTOK
+          title: Red
+        cuenta_externa:
+          type: string
+          pattern: ^[A-Za-z0-9_.\-]{1,64}$
+          title: Cuenta Externa
+        ocurrio_en:
+          type: string
+          format: date-time
+          title: Ocurrio En
+        persona:
+          $ref: '#/components/schemas/PersonaRed'
+        crudo_hash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Crudo Hash
+        tipo:
+          type: string
+          const: LEIDO
+          title: Tipo
+        marca:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Marca
+      additionalProperties: false
+      type: object
+      required:
+      - evento_id
+      - red
+      - cuenta_externa
+      - ocurrio_en
+      - persona
+      - crudo_hash
+      - tipo
+      title: LeidoRed
     ListaRecorridos:
       properties:
         items:
@@ -2772,6 +3202,85 @@ components:
       - occurred_at
       - source
       title: MensajeListado
+    MensajeRed:
+      properties:
+        evento_id:
+          type: string
+          pattern: ^[a-z]+:[A-Za-z0-9_.\-]{1,64}:[A-Za-z0-9_.:=\-]{1,200}$
+          title: Evento Id
+        red:
+          type: string
+          enum:
+          - INSTAGRAM
+          - MESSENGER
+          - TIKTOK
+          title: Red
+        cuenta_externa:
+          type: string
+          pattern: ^[A-Za-z0-9_.\-]{1,64}$
+          title: Cuenta Externa
+        ocurrio_en:
+          type: string
+          format: date-time
+          title: Ocurrio En
+        persona:
+          $ref: '#/components/schemas/PersonaRed'
+        crudo_hash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Crudo Hash
+        tipo:
+          type: string
+          const: MENSAJE
+          title: Tipo
+        mensaje_id:
+          type: string
+          maxLength: 4096
+          minLength: 1
+          title: Mensaje Id
+        texto:
+          anyOf:
+          - type: string
+            maxLength: 4096
+          - type: 'null'
+          title: Texto
+        adjuntos:
+          items:
+            $ref: '#/components/schemas/AdjuntoRed'
+          type: array
+          maxItems: 10
+          title: Adjuntos
+          default: []
+        respuesta_a_historia:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          title: Respuesta A Historia
+        mencion_historia:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          title: Mencion Historia
+        ref:
+          anyOf:
+          - type: string
+            maxLength: 256
+          - type: 'null'
+          title: Ref
+      additionalProperties: false
+      type: object
+      required:
+      - evento_id
+      - red
+      - cuenta_externa
+      - ocurrio_en
+      - persona
+      - crudo_hash
+      - tipo
+      - mensaje_id
+      title: MensajeRed
     Metricas:
       properties:
         captured:
@@ -2995,6 +3504,25 @@ components:
       - capture_sync
       - media
       title: PendientesMetricas
+    PersonaRed:
+      properties:
+        id_externo:
+          type: string
+          pattern: ^[A-Za-z0-9_.:\-]{1,128}$
+          title: Id Externo
+        usuario:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Usuario
+      additionalProperties: false
+      type: object
+      required:
+      - id_externo
+      title: PersonaRed
+      description: 'Quién escribió. Nunca el nombre real: solo el id del proveedor
+        y, si lo hay, el usuario público.'
     PlantillaDisponible:
       properties:
         name:
@@ -3138,6 +3666,33 @@ components:
       title: RecorridoConversacion
       description: Un recorrido de la conversación, para depurar desde la consola
         (`GET /v1/recorridos`).
+    ResultadoAcuse:
+      properties:
+        envio_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Envio Id
+        execution:
+          type: string
+          enum:
+          - PENDIENTE
+          - DESPACHANDO
+          - ACEPTADO
+          - RECHAZADO
+          - INCIERTO
+          title: Execution
+        revision:
+          type: integer
+          minimum: 1.0
+          title: Revision
+      additionalProperties: false
+      type: object
+      required:
+      - envio_id
+      - execution
+      - revision
+      title: ResultadoAcuse
     ResultadoAplicacion:
       properties:
         event_id:
@@ -3666,3 +4221,62 @@ components:
       - occurred_at
       - evidence_hash
       title: SujetoCanal
+    SujetoRed:
+      properties:
+        account_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Account Id
+        red:
+          type: string
+          enum:
+          - INSTAGRAM
+          - MESSENGER
+          - TIKTOK
+          title: Red
+        interlocutor:
+          type: string
+          pattern: ^[A-Za-z0-9_.:\-]{1,128}$
+          title: Interlocutor
+        conversation_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Conversation Id
+        message_id:
+          type: string
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          format: uuid
+          title: Message Id
+        provider_message_id:
+          type: string
+          maxLength: 4096
+          minLength: 1
+          title: Provider Message Id
+        occurred_at:
+          type: string
+          format: date-time
+          title: Occurred At
+        evidence_hash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          title: Evidence Hash
+      additionalProperties: false
+      type: object
+      required:
+      - account_id
+      - red
+      - interlocutor
+      - conversation_id
+      - message_id
+      - provider_message_id
+      - occurred_at
+      - evidence_hash
+      title: SujetoRed
+      description: 'Interlocutor de una red social (spec 014): id alfanumérico del
+        proveedor, nunca un teléfono.
+
+
+        Es hermano de `SujetoCanal`, no su reemplazo: el de WhatsApp conserva su patrón
+        numérico.'
