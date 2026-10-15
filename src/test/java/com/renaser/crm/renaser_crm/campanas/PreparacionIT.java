@@ -17,7 +17,7 @@ class PreparacionIT extends PruebaDeAltas {
         JsonNode alta = altaSimple("Abundancia plena", enDias(8), "", false);
         JsonNode lista = preparacion(alta.get("campanaId").asString());
 
-        assertThat(lista.get("lista").asBoolean()).isFalse();
+        assertThat(lista.get("lista").asBoolean()).isTrue();
         assertThat(lista.get("publicada").asBoolean()).isFalse();
         JsonNode landing = pieza(lista, "landing:" + alta.get("varianteId").asString());
         assertThat(landing.get("titulo").asString()).isEqualTo("Landing 1");
