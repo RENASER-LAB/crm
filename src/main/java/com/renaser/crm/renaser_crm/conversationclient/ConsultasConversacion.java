@@ -2,6 +2,7 @@ package com.renaser.crm.renaser_crm.conversationclient;
 
 import com.renaser.crm.renaser_crm.attendee.Asistente;
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.pagos.EstadoCompra;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import java.nio.charset.StandardCharsets;
@@ -126,6 +127,8 @@ public class ConsultasConversacion {
                 ObjectNode item = c.json.createObjectNode().put("registro_id", a.getId().toString())
                         .put("evento_id", a.getEventoId().toString()).put("estado", a.getEstado().name())
                         .put("business_version", a.getVersionConversacion()).put("as_of", reloj.instant().toString());
+                Boolean pago = pagoConfirmado(a.getId());
+                if (pago != null) item.put("pago_confirmado", pago);
                 var dias = item.putArray("dias");
                 jdbc.sql("select dia_evento_id from crm.inscripcion_dia where asistente_id = ? order by dia_evento_id")
                         .param(a.getId()).query(UUID.class).list().forEach(id -> dias.add(id.toString()));
@@ -154,6 +157,28 @@ public class ConsultasConversacion {
         else r.putNull("next_cursor");
         auditoria.registrar(p.actor(), "CONVERSACION_LECTURA", "VINCULO", vinculo, asistencia ? "ASISTENCIA" : "REGISTRO", null);
         return r;
+    }
+
+    /**
+     * Lo que Hotmart dice del pago de este registro (spec 012, FR-012): {@code true} si alguna compra está APROBADA;
+     * {@code false} si no y alguna fue anulada (reembolso, contracargo, cancelación); {@code null} (el campo no
+     * viaja) si el registro no viene de una compra o está pendiente: un gratuito nunca lo lleva. Es un hecho del
+     * CRM que el bot lee para fijar PAGO_CONFIRMADO (o volver a CHECKOUT); la IA no lo decide.
+     */
+    private Boolean pagoConfirmado(UUID asistente) {
+        List<String> estados = jdbc.sql("select estado from crm.compra_hotmart where asistente_id = ?").param(asistente)
+                .query(String.class).list();
+        boolean anulada = false;
+        for (String e : estados) {
+            try {
+                EstadoCompra estado = EstadoCompra.valueOf(e);
+                if (estado == EstadoCompra.APROBADA) return true;
+                anulada |= estado.anulaLaEntrada();
+            } catch (IllegalArgumentException desconocido) {
+                // Un estado que este CRM no conoce no confirma ni anula nada.
+            }
+        }
+        return anulada ? Boolean.FALSE : null;
     }
 
     private record Fila(String clave, JsonNode item) { }

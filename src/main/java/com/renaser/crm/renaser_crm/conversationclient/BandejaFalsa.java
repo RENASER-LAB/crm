@@ -40,6 +40,8 @@ public final class BandejaFalsa implements BandejaConversacion {
     private final Map<UUID, Conv> conversaciones = new LinkedHashMap<>();
     private final Map<String, Object[]> comandos = new HashMap<>();
     private final Map<UUID, ObjectNode> seguimientos = new LinkedHashMap<>();
+    /** Calendario de contacto de la cuenta (spec 012), con los valores de fábrica del bot. */
+    private ObjectNode calendario;
 
     private static final class Conv {
         UUID id;
@@ -66,6 +68,9 @@ public final class BandejaFalsa implements BandejaConversacion {
                 "¿Me pueden llamar para lo del taller?");
         sembrar("51999000103", "AUTOMATICA", null, ahora.minus(Duration.ofMinutes(40)), "¿A qué hora empieza?");
         sembrar("51999000104", "TOMADA", OTRA_PERSONA, ahora.minus(Duration.ofMinutes(20)), "Gracias, espero");
+        calendario = json.createObjectNode().put("zona", "America/Lima").put("hora_inicio", "08:00").put("hora_fin", "20:00")
+                .put("tope_comercial_dia", 1).put("tope_comercial_semana", 3).put("tope_transaccional_dia", 3)
+                .put("revision", 1).putNull("actualizado_por").putNull("actualizado_en");
     }
 
     private void sembrar(String telefono, String estado, UUID responsable, Instant cuando, String texto) {
@@ -211,6 +216,62 @@ public final class BandejaFalsa implements BandejaConversacion {
         m.putArray("budgets").addObject().put("resource", "modelo").put("currency", "USD").put("limit", 30.0)
                 .put("used", 0.42).put("percent", 1.4).put("stopped", false).putArray("alerts");
         return ok(m);
+    }
+
+    // ------------------------------------------------------------------ calendario de contacto (spec 012)
+
+    @Override
+    public synchronized Respuesta calendario(UUID cuentaPedida) {
+        if (!cuenta.equals(cuentaPedida)) return error(403, "fuera_de_ambito", "Permiso o cuenta no autorizados");
+        return ok(calendario.deepCopy());
+    }
+
+    @Override
+    public synchronized Respuesta cambiarCalendario(UUID cuentaPedida, JsonNode b, String clave) {
+        if (!cuenta.equals(cuentaPedida)) return error(403, "fuera_de_ambito", "Permiso o cuenta no autorizados");
+        Respuesta repetida = repetida("calendario", b, clave);
+        if (repetida != null) return repetida;
+        if (b.path("expected_revision").asInt(-1) != calendario.path("revision").asInt()) {
+            return error(409, "revision_obsoleta", "El calendario cambió; actualice la pantalla");
+        }
+        ObjectNode nuevo = calendario.deepCopy();
+        for (String tope : List.of("tope_comercial_dia", "tope_comercial_semana", "tope_transaccional_dia")) {
+            if (b.has(tope)) {
+                if (!b.path(tope).isInt() || b.path(tope).asInt() < 0) return error(422, "calendario_invalido", "Los topes no pueden ser negativos");
+                nuevo.put(tope, b.path(tope).asInt());
+            }
+        }
+        for (String hora : List.of("hora_inicio", "hora_fin")) {
+            if (b.has(hora)) {
+                if (!b.path(hora).isString() || !b.path(hora).asString().matches("([01]\\d|2[0-3]):[0-5]\\d")) {
+                    return error(422, "calendario_invalido", "La hora debe ser HH:MM");
+                }
+                nuevo.put(hora, b.path(hora).asString());
+            }
+        }
+        if (b.has("zona")) nuevo.put("zona", b.path("zona").asString());
+        if (nuevo.path("hora_inicio").asString().compareTo(nuevo.path("hora_fin").asString()) >= 0) {
+            return error(422, "calendario_invalido", "El horario debe terminar después de empezar");
+        }
+        nuevo.put("revision", calendario.path("revision").asInt() + 1).put("actualizado_por", "consola")
+                .put("actualizado_en", reloj.instant().toString());
+        calendario = nuevo;
+        return guardar("calendario", b, clave, ok(nuevo.deepCopy()));
+    }
+
+    @Override
+    public synchronized Respuesta decisionesCalendario(UUID cuentaPedida, UUID conversacion, String cursor) {
+        if (!cuenta.equals(cuentaPedida)) return error(403, "fuera_de_ambito", "Permiso o cuenta no autorizados");
+        if (!conversaciones.containsKey(conversacion)) return error(404, "conversacion_no_disponible", "Conversación no disponible");
+        Instant ahora = reloj.instant();
+        List<JsonNode> items = List.of(
+                json.createObjectNode().put("id", Uuid7.nuevo().toString()).put("clase", "COMERCIAL").put("decision", "SUPRIMIDO")
+                        .put("motivo", "calendario_tope_persona").putNull("campaign_id").putNull("retry_after")
+                        .put("en", ahora.minus(Duration.ofHours(5)).toString()),
+                json.createObjectNode().put("id", Uuid7.nuevo().toString()).put("clase", "COMERCIAL").put("decision", "REPROGRAMADO")
+                        .put("motivo", "calendario_fuera_de_horario").putNull("campaign_id")
+                        .put("retry_after", ahora.plus(Duration.ofHours(9)).toString()).put("en", ahora.minus(Duration.ofHours(1)).toString()));
+        return ok(pagina(items, null));
     }
 
     // ------------------------------------------------------------------ escrituras
