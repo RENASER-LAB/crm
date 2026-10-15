@@ -34,8 +34,9 @@ OPENAI_API_KEY=…                   # opcional: fotos con IA
 LANDINGS_PRESUPUESTO_USD=2.5       # tope por diseño
 ```
 
-Copia a la instancia el `deploy/compose.yaml`, `deploy/crm.caddy`, `deploy/Caddyfile` y `deploy/Caddyfile.chatbot`
-de `main`: traen el servicio, los volúmenes y el `:8444`. Después corre `docker compose up -d caddy`.
+Ya no hay que copiar nada a mano: el despliegue automático (spec 014) copia a la instancia el `deploy/compose.yaml`,
+`deploy/crm.caddy`, `deploy/Caddyfile` y `deploy/Caddyfile.chatbot` de `main`, recrea Caddy y comprueba que la clave
+siga puesta. El paso a `t3.medium` está en `deploy/subir-a-t3-medium.md`.
 
 ## 5. Primer despliegue
 
