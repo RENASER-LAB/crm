@@ -65,6 +65,26 @@ class SujetoCanal(Contrato):
     evidence_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+RedSocial = Literal["INSTAGRAM", "MESSENGER", "TIKTOK"]
+CanalCRM = Literal["WHATSAPP", "INSTAGRAM", "MESSENGER", "TIKTOK"]
+
+
+class SujetoRed(Contrato):
+    """Interlocutor de una red social (spec 014): id alfanumérico del proveedor, nunca un teléfono.
+
+    Es hermano de `SujetoCanal`, no su reemplazo: el de WhatsApp conserva su patrón numérico.
+    """
+
+    account_id: IdNuevo
+    red: RedSocial
+    interlocutor: str = Field(pattern=r"^[A-Za-z0-9_.:\-]{1,128}$")
+    conversation_id: IdNuevo
+    message_id: IdNuevo
+    provider_message_id: Texto
+    occurred_at: FechaUTC
+    evidence_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
 class AutorizacionRef(Contrato):
     id: IdNuevo
     revision: Revision
@@ -253,7 +273,7 @@ class AtribucionCRM(Contrato):
     subject_ref: SujetoCanal
     atribucion_id: IdNuevo
     codigo: str = Field(pattern=r"^[0-9a-hjkmnp-tv-z]{8}$")
-    canal: Literal["WHATSAPP"]
+    canal: CanalCRM = "WHATSAPP"
 
 
 ValorFlujo = Annotated[str, Field(max_length=2048)] | int | float | bool | None
@@ -874,3 +894,77 @@ class DecisionCalendario(Contrato):
     campaign_id: UUID | None = None
     retry_after: FechaUTC | None = None
     en: FechaUTC
+
+
+# --- Ingreso de redes sociales (portero -> bot, spec 014) ---
+
+IdEventoRed = Annotated[str, Field(pattern=r"^[a-z]+:[A-Za-z0-9_.\-]{1,64}:[A-Za-z0-9_.:=\-]{1,200}$")]
+
+
+class PersonaRed(Contrato):
+    """Quién escribió. Nunca el nombre real: solo el id del proveedor y, si lo hay, el usuario público."""
+
+    id_externo: str = Field(pattern=r"^[A-Za-z0-9_.:\-]{1,128}$")
+    usuario: Annotated[str, Field(max_length=64)] | None = None
+
+
+class EventoRedBase(Contrato):
+    evento_id: IdEventoRed
+    red: RedSocial
+    cuenta_externa: str = Field(pattern=r"^[A-Za-z0-9_.\-]{1,64}$")
+    ocurrio_en: FechaUTC
+    persona: PersonaRed
+    crudo_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class AdjuntoRed(Contrato):
+    tipo: Annotated[str, Field(max_length=32)]
+    url: Annotated[str, Field(max_length=2048)] | None = None
+
+
+class MensajeRed(EventoRedBase):
+    tipo: Literal["MENSAJE"]
+    mensaje_id: Texto
+    texto: Annotated[str, Field(max_length=4096)] | None = None
+    adjuntos: Annotated[list[AdjuntoRed], Field(max_length=10)] = []
+    respuesta_a_historia: Annotated[str, Field(max_length=256)] | None = None
+    mencion_historia: Annotated[str, Field(max_length=256)] | None = None
+    ref: Annotated[str, Field(max_length=256)] | None = None
+
+
+class BotonRed(EventoRedBase):
+    tipo: Literal["BOTON"]
+    payload: Annotated[str, Field(min_length=1, max_length=256)]
+    mid: Annotated[str, Field(max_length=256)] | None = None
+
+
+class BotonDisparo(Contrato):
+    titulo: Annotated[str, Field(min_length=1, max_length=20)]
+    payload: Annotated[str, Field(min_length=1, max_length=256)] | None = None
+    url: Annotated[str, Field(max_length=2048)] | None = None
+
+
+class ContenidoInicialRed(Contrato):
+    texto: Texto
+    botones: Annotated[list[BotonDisparo], Field(max_length=3)] = []
+
+
+class DisparoRed(EventoRedBase):
+    """El portero decidió abrir conversación tras un comentario; el bot es el único emisor desde aquí."""
+
+    tipo: Literal["DISPARO"]
+    comentario_id: Annotated[str, Field(min_length=1, max_length=256)]
+    publicacion: Annotated[str, Field(max_length=256)] | None = None
+    regla_id: IdNuevo
+    campana_codigo: Annotated[str, Field(max_length=64)] | None = None
+    etiqueta: Annotated[str, Field(max_length=64)] | None = None
+    contenido_inicial: ContenidoInicialRed
+    ventana: Literal["PRIVADA_7D"]
+
+
+class LeidoRed(EventoRedBase):
+    tipo: Literal["LEIDO"]
+    marca: Annotated[str, Field(max_length=64)] | None = None
+
+
+EventoRed = Annotated[MensajeRed | BotonRed | DisparoRed | LeidoRed, Field(discriminator="tipo")]
