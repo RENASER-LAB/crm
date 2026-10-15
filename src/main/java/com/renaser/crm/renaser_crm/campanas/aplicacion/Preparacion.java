@@ -29,15 +29,16 @@ import org.springframework.transaction.annotation.Transactional;
  * están ahora las landings, el flyer, el evento y lo que el bot ya leyó.
  *
  * <p>Piezas: una por landing activa ({@code landing:<id>}), el flyer, el enlace de WhatsApp con su QR, el
- * evento publicado con su inscripción y «el bot lo reconoce». Las tres primeras deciden si está
- * {@code lista}; las dos últimas las resuelve «Aprobar y publicar» y solo se informan.
+ * evento publicado con su inscripción y «el bot lo reconoce». Solo el enlace de WhatsApp decide si está
+ * {@code lista}: la landing y el flyer son opcionales y no bloquean (hay campañas solo por WhatsApp). El evento
+ * y el bot los resuelve «Aprobar y publicar» y solo se informan.
  */
 @Service
 public class Preparacion {
 
     public enum Estado { LISTO, PENDIENTE, EN_CURSO, FALLIDO }
 
-    public enum Accion { ARREGLAR, DESCARTAR, REINTENTAR, SUBIR, APROBAR, GENERAR_ENLACE, ESPERAR }
+    public enum Accion { ARREGLAR, DESCARTAR, REINTENTAR, SUBIR, APROBAR, GENERAR_ENLACE, ESPERAR, ELEGIR_GRUPO }
 
     /** {@code Pieza} del contrato. {@code varianteId} solo en las de landing, para enlazar su detalle. */
     public record Pieza(String clave, String titulo, Estado estado, String motivo, Accion accion,
@@ -53,7 +54,7 @@ public class Preparacion {
         }
     }
 
-    private static final Set<String> SOLO_INFORMAN = Set.of("evento", "bot");
+    private static final Set<String> SOLO_INFORMAN = Set.of("evento", "bot", "grupo");
 
     private final CampanaRepository campanas;
     private final VarianteRepository variantes;
@@ -79,8 +80,13 @@ public class Preparacion {
         this.jdbc = jdbc;
     }
 
+    /** La landing y el flyer son opcionales: hay campañas que van solo por WhatsApp (se ven, pero no bloquean). */
+    static boolean esOpcional(Pieza p) {
+        return p.clave().startsWith("landing") || "flyer".equals(p.clave());
+    }
+
     static boolean decide(Pieza p) {
-        return !SOLO_INFORMAN.contains(p.clave());
+        return !SOLO_INFORMAN.contains(p.clave()) && !esOpcional(p);
     }
 
     @Transactional
@@ -106,6 +112,7 @@ public class Preparacion {
         }
         piezas.add(flyer(campanaId, delFlyer));
         piezas.add(enlace());
+        piezas.add(grupo(campanaId));
         piezas.add(evento(c, evento));
         piezas.add(bot(evento));
 
@@ -193,6 +200,26 @@ public class Preparacion {
                     + "bot en la configuración del CRM: pídeselo al equipo técnico.", null, null, null);
         }
         return new Pieza("enlace", "Enlace de WhatsApp y QR", Estado.LISTO, null, null, null, null);
+    }
+
+    /**
+     * El grupo de WhatsApp que el bot le da a quien llega por esta campaña (specs/013). Solo informa: sin grupo el
+     * bot usa el general, así que no impide publicar. El grupo efectivo es el de la campaña o, si no, el del evento,
+     * siempre que esté encendido.
+     */
+    private Pieza grupo(UUID campanaId) {
+        String titulo = "Grupo de WhatsApp";
+        List<String> nombre = jdbc.sql("""
+                select coalesce(gc.nombre, ge.nombre) from crm.campana c join crm.evento ev on ev.id = c.evento_id
+                left join crm.grupo_whatsapp gc on gc.id = c.grupo_whatsapp_id and gc.activo = true
+                left join crm.grupo_whatsapp ge on ge.id = ev.grupo_whatsapp_id and ge.activo = true
+                where c.id = :c""").param("c", campanaId).query(String.class).list();
+        if (nombre.isEmpty() || nombre.getFirst() == null) {
+            return new Pieza("grupo", titulo, Estado.PENDIENTE, "Esta campaña no tiene grupo de WhatsApp: el bot dará "
+                    + "el grupo general. Elige el de su zona.", Accion.ELEGIR_GRUPO, null, null);
+        }
+        return new Pieza("grupo", titulo, Estado.LISTO, "El bot da el grupo «" + nombre.getFirst() + "» a quien sea "
+                + "de esa zona.", null, null, null);
     }
 
     private Pieza evento(Campana c, Evento e) {

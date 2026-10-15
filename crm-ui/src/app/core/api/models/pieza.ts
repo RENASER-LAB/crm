@@ -3,11 +3,11 @@
 
 import { Borrador } from '../models/borrador';
 export interface Pieza {
-  accion?: ('ARREGLAR' | 'DESCARTAR' | 'REINTENTAR' | 'SUBIR' | 'APROBAR' | 'GENERAR_ENLACE' | 'ESPERAR') | null;
+  accion?: ('ARREGLAR' | 'DESCARTAR' | 'REINTENTAR' | 'SUBIR' | 'APROBAR' | 'GENERAR_ENLACE' | 'ESPERAR' | 'ELEGIR_GRUPO') | null;
   borrador?: Borrador | null;
 
   /**
-   * landing:<id> · flyer · enlace · evento · bot
+   * landing:<id> · flyer · enlace · grupo · evento · bot
    */
   clave: string;
   estado: 'LISTO' | 'PENDIENTE' | 'EN_CURSO' | 'FALLIDO';

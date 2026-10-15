@@ -3331,6 +3331,7 @@ components:
           - EVENTO
           - CAMPANA
           - RECORRIDO
+          - GRUPOS
           title: Type
           type: string
         palabras:

@@ -130,6 +130,7 @@ public class PublicacionesConversacion {
             recorridos(e, proximos).forEach(v -> vigentes.put(v.entidad(), v));
         }
         faqs().forEach(v -> vigentes.put(v.entidad(), v));
+        grupos().forEach(v -> vigentes.put(v.entidad(), v));
         // Entidades ya publicadas de eventos visibles que hoy no aparecen: se retiran.
         jdbc.sql("""
                 select p.entidad_externa, p.evento_id, p.contenido_json from crm.conversacion_publicacion p
@@ -194,6 +195,35 @@ public class PublicacionesConversacion {
                             .put("faq_revision", rs.getLong("revision"));
                     return new Vigente("faq:" + id, SIN_EVENTO, contenido, null, rs.getString("aprobada_por"), false);
                 }).list();
+    }
+
+    /**
+     * El catálogo de grupos de WhatsApp activos (specs/013): una sola publicación {@code grupos:catalogo}, sin
+     * caducidad y para cualquier credencial, porque la ciudad de la persona decide antes que la campaña. Sin grupos
+     * activos no hay catálogo y el barrido de arriba retira el que hubiera. Se lee por SQL: {@code grupos} no se
+     * importa desde aquí.
+     */
+    private List<Vigente> grupos() {
+        ObjectNode contenido = c.json.createObjectNode().put("type", "GRUPOS");
+        contenido.putArray("palabras");
+        ArrayNode lista = contenido.putObject("facts").putArray("grupos");
+        jdbc.sql("""
+                select id, nombre, enlace, ciudades, fuera_del_peru from crm.grupo_whatsapp
+                where activo = true order by lower(nombre), id
+                """).query((rs, i) -> {
+                    ObjectNode g = lista.addObject().put("id", rs.getObject("id", UUID.class).toString())
+                            .put("nombre", rs.getString("nombre")).put("enlace", rs.getString("enlace"));
+                    ArrayNode ciudades = g.putArray("ciudades");
+                    java.sql.Array arreglo = rs.getArray("ciudades");
+                    if (arreglo != null) {
+                        for (Object o : (Object[]) arreglo.getArray()) if (o != null) ciudades.add(o.toString());
+                    }
+                    g.put("fuera_del_peru", rs.getBoolean("fuera_del_peru"));
+                    return Boolean.TRUE;
+                }).list();
+        if (lista.isEmpty()) return List.of();
+        contenido.put("respuesta", "Grupos de WhatsApp (" + lista.size() + ").");
+        return List.of(new Vigente("grupos:catalogo", SIN_EVENTO, contenido, null, "crm:grupos", false));
     }
 
     /**
@@ -263,8 +293,12 @@ public class PublicacionesConversacion {
         var resultado = new ArrayList<Vigente>();
         jdbc.sql("""
                 select c.id, c.nombre, c.codigo, c.ruta_activa, c.saludo_wa, c.ciudad, c.como_llegar, c.acceso, c.precio, c.moneda,
-                       c.enlace_pago, coalesce(c.quien_dirige, ev.quien_dirige) as quien_dirige
+                       c.enlace_pago, coalesce(c.quien_dirige, ev.quien_dirige) as quien_dirige,
+                       coalesce(gc.id, ge.id) as grupo_id,
+                       case when gc.id is not null then 'CAMPANA' when ge.id is not null then 'EVENTO' end as grupo_origen
                 from crm.campana c join crm.evento ev on ev.id = c.evento_id
+                left join crm.grupo_whatsapp gc on gc.id = c.grupo_whatsapp_id and gc.activo = true
+                left join crm.grupo_whatsapp ge on ge.id = ev.grupo_whatsapp_id and ge.activo = true
                 where c.evento_id = ? and c.estado = 'ACTIVA' order by c.id
                 """)
                 .param(e.getId()).query((rs, i) -> {
@@ -279,6 +313,11 @@ public class PublicacionesConversacion {
                     for (String columna : List.of("ciudad", "como_llegar", "quien_dirige")) {
                         String valor = rs.getString(columna);
                         if (valor != null && !valor.isBlank()) hechos.put(columna, valor);
+                    }
+                    // Specs/013: el grupo de WhatsApp que le toca (el suyo, o el del evento), solo si está encendido.
+                    if (rs.getObject("grupo_id") != null) {
+                        hechos.put("grupo_whatsapp_id", rs.getObject("grupo_id", UUID.class).toString())
+                                .put("grupo_origen", rs.getString("grupo_origen"));
                     }
                     String acceso = rs.getString("acceso");
                     hechos.put("acceso", acceso == null ? "GRATIS" : acceso);

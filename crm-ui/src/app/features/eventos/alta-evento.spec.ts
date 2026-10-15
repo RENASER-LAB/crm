@@ -1,4 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
+import { GruposApi } from '../../core/grupos/grupos-api';
+import { gruposFalsos } from '../../core/grupos/grupos-prueba';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
@@ -69,6 +71,7 @@ describe('AltaEvento', () => {
     consulta = {};
     TestBed.configureTestingModule({
       providers: [
+        { provide: GruposApi, useValue: gruposFalsos() },
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),

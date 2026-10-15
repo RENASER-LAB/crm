@@ -1,0 +1,892 @@
+{
+ "descripcion": "Spec 013: el bot da el grupo de WhatsApp de la ciudad de la persona. Corre con el motor falso (gratis): todo es determinista y el enlace sale del catálogo publicado o del general.",
+ "escenarios": [
+  {
+   "id": "G01",
+   "categoria": "grupos",
+   "descripcion": "Captación desde Instagram + Cusco: el grupo de Cusco",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola, soy Natalia y vengo de Instagram",
+     "contiene": [
+      "nombre completo"
+     ]
+    },
+    {
+     "mensaje": "Natalia Pérez",
+     "contiene": [
+      "dónde nos escribes"
+     ]
+    },
+    {
+     "mensaje": "Soy de Cusco",
+     "contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj",
+      "https://chat.whatsapp.com/PruebaLocal1234567890"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G02",
+   "categoria": "grupos",
+   "descripcion": "Tacna sin grupo creado: el general",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola, soy Luis y vengo de TikTok",
+     "contiene": [
+      "nombre completo"
+     ]
+    },
+    {
+     "mensaje": "Luis Rojas",
+     "contiene": [
+      "dónde nos escribes"
+     ]
+    },
+    {
+     "mensaje": "Tacna",
+     "contiene": [
+      "https://chat.whatsapp.com/PruebaLocal1234567890"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7",
+      "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G03",
+   "categoria": "grupos",
+   "descripcion": "«Soy de Chile»: el grupo de fuera del Perú",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola, vengo de Facebook",
+     "contiene": [
+      "nombre completo"
+     ]
+    },
+    {
+     "mensaje": "Carla Soto",
+     "contiene": [
+      "dónde nos escribes"
+     ]
+    },
+    {
+     "mensaje": "soy de Chile",
+     "contiene": [
+      "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7",
+      "https://chat.whatsapp.com/PruebaLocal1234567890"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G04",
+   "categoria": "grupos",
+   "descripcion": "Campaña con grupo Arequipa: pregunta la ciudad y manda Arequipa",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ],
+    "campanas": [
+     {
+      "clave": "A",
+      "ciudad": "Arequipa",
+      "grupo": "AQP",
+      "grupo_origen": "CAMPANA"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola, quiero información (c:{A.codigo})",
+     "contiene": [
+      "¿de qué ciudad eres?"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7",
+      "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj",
+      "https://chat.whatsapp.com/PruebaLocal1234567890"
+     ],
+     "botones": [
+      "Arequipa",
+      "Cusco",
+      "Otra ciudad",
+      "Fuera del Perú"
+     ]
+    },
+    {
+     "mensaje": "[boton:grupo:ciudad:{g.AQP}|Arequipa]",
+     "contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7",
+      "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj",
+      "https://chat.whatsapp.com/PruebaLocal1234567890"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G05",
+   "categoria": "grupos",
+   "descripcion": "Persona de Cusco que entra por la campaña de Arequipa: elige y recibe Cusco",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ],
+    "campanas": [
+     {
+      "clave": "A",
+      "ciudad": "Arequipa",
+      "grupo": "AQP",
+      "grupo_origen": "CAMPANA"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola, quiero información (c:{A.codigo})",
+     "contiene": [
+      "¿de qué ciudad eres?"
+     ]
+    },
+    {
+     "mensaje": "Cusco",
+     "contiene": [
+      "¿Qué grupo te paso?"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ],
+     "botones": [
+      "Arequipa (el evento)",
+      "Cusco (tu ciudad)"
+     ]
+    },
+    {
+     "mensaje": "[boton:grupo:elegir:{A}:{g.CUSCO}|Cusco (tu ciudad)]",
+     "contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G06",
+   "categoria": "grupos",
+   "descripcion": "Ciudad ya conocida: no vuelve a preguntar",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "quiero unirme al grupo",
+     "contiene": [
+      "¿de qué ciudad eres?"
+     ]
+    },
+    {
+     "mensaje": "[boton:grupo:ciudad:{g.AQP}|Arequipa]",
+     "contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX"
+     ]
+    },
+    {
+     "mensaje": "quiero unirme al grupo",
+     "contiene": [
+      "Ya te pasé el enlace del grupo de Arequipa"
+     ],
+     "no_contiene": [
+      "de qué ciudad",
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G07",
+   "categoria": "grupos",
+   "descripcion": "Ciudad desconocida: pregunta y luego manda",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "quiero unirme al grupo",
+     "contiene": [
+      "¿de qué ciudad eres?"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7",
+      "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj",
+      "https://chat.whatsapp.com/PruebaLocal1234567890"
+     ],
+     "botones": [
+      "Arequipa",
+      "Cusco",
+      "Otra ciudad",
+      "Fuera del Perú"
+     ]
+    },
+    {
+     "mensaje": "Cusco",
+     "contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj",
+      "https://chat.whatsapp.com/PruebaLocal1234567890"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G08",
+   "categoria": "grupos",
+   "descripcion": "«Soy de Tacna» con una campaña con grupo: el de la campaña",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ],
+    "campanas": [
+     {
+      "clave": "A",
+      "ciudad": "Arequipa",
+      "grupo": "AQP",
+      "grupo_origen": "CAMPANA"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola, quiero información (c:{A.codigo})",
+     "contiene": [
+      "¿de qué ciudad eres?"
+     ]
+    },
+    {
+     "mensaje": "soy de Tacna",
+     "contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7",
+      "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj",
+      "https://chat.whatsapp.com/PruebaLocal1234567890"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G09",
+   "categoria": "grupos",
+   "descripcion": "Se muda de Arequipa a Cusco: se actualiza la ciudad y manda solo Cusco",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "quiero unirme al grupo",
+     "contiene": [
+      "¿de qué ciudad eres?"
+     ]
+    },
+    {
+     "mensaje": "[boton:grupo:ciudad:{g.AQP}|Arequipa]",
+     "contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX"
+     ]
+    },
+    {
+     "mensaje": "Me mudé a Cusco",
+     "contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7",
+      "Actualicé tu ciudad a Cusco"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj",
+      "https://chat.whatsapp.com/PruebaLocal1234567890"
+     ]
+    },
+    {
+     "mensaje": "quiero unirme al grupo",
+     "contiene": [
+      "Ya te pasé el enlace del grupo de Cusco"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G10",
+   "categoria": "grupos",
+   "descripcion": "Arequipa en la campaña de Cusco elige Cusco; en la de Arequipa, Arequipa; su ciudad no cambia",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ],
+    "campanas": [
+     {
+      "clave": "A",
+      "ciudad": "Cusco",
+      "grupo": "CUSCO",
+      "grupo_origen": "CAMPANA"
+     },
+     {
+      "clave": "B",
+      "ciudad": "Arequipa",
+      "grupo": "AQP",
+      "grupo_origen": "CAMPANA"
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "quiero unirme al grupo",
+     "contiene": [
+      "¿de qué ciudad eres?"
+     ]
+    },
+    {
+     "mensaje": "[boton:grupo:ciudad:{g.AQP}|Arequipa]",
+     "contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX"
+     ]
+    },
+    {
+     "mensaje": "Hola, quiero información (c:{A.codigo})",
+     "contiene": [
+      "¿Qué grupo te paso?"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ],
+     "botones": [
+      "Cusco (el evento)",
+      "Arequipa (tu ciudad)"
+     ]
+    },
+    {
+     "mensaje": "[boton:grupo:elegir:{A}:{g.CUSCO}|Cusco (el evento)]",
+     "contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX"
+     ]
+    },
+    {
+     "mensaje": "Hola, quiero información (c:{B.codigo})",
+     "no_contiene": [
+      "¿Qué grupo te paso?",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ]
+    },
+    {
+     "mensaje": "quiero unirme al grupo",
+     "contiene": [
+      "Ya te pasé el enlace del grupo de Arequipa"
+     ],
+     "no_contiene": [
+      "¿Qué grupo te paso?",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G11",
+   "categoria": "grupos",
+   "descripcion": "El mismo enlace no se reenvía sin que lo pida",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "quiero unirme al grupo",
+     "contiene": [
+      "¿de qué ciudad eres?"
+     ]
+    },
+    {
+     "mensaje": "Cusco",
+     "contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ]
+    },
+    {
+     "mensaje": "quiero unirme al grupo",
+     "contiene": [
+      "reenvíame el enlace"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ]
+    },
+    {
+     "mensaje": "reenvíame el enlace",
+     "contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G12",
+   "categoria": "grupos",
+   "descripcion": "Recorrido «Unirme al grupo» con la ciudad ya conocida: no pregunta",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ],
+    "campanas": [
+     {
+      "clave": "A",
+      "ciudad": "Arequipa",
+      "grupo": "AQP",
+      "grupo_origen": "CAMPANA",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "quiero unirme al grupo",
+     "contiene": [
+      "¿de qué ciudad eres?"
+     ]
+    },
+    {
+     "mensaje": "[boton:grupo:ciudad:{g.AQP}|Arequipa]",
+     "contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX"
+     ]
+    },
+    {
+     "mensaje": "Hola (c:{A.codigo})",
+     "contiene": [
+      "Gracias por escribir"
+     ]
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:bienvenida:o2|Más detalles]",
+     "contiene": [
+      "Es gratis"
+     ]
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:detalles:o2|Unirme al grupo]",
+     "contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX"
+     ],
+     "no_contiene": [
+      "¿de qué ciudad eres?",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G13",
+   "categoria": "grupos",
+   "descripcion": "Recorrido «Unirme al grupo» sin la ciudad: pregunta, guarda y manda",
+   "siembra": {
+    "grupos": [
+     "AQP",
+     "CUSCO",
+     "FUERA"
+    ],
+    "campanas": [
+     {
+      "clave": "A",
+      "ciudad": "Cusco",
+      "grupo": "CUSCO",
+      "grupo_origen": "CAMPANA",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})",
+     "contiene": [
+      "Gracias por escribir"
+     ]
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:bienvenida:o2|Más detalles]",
+     "contiene": [
+      "Es gratis"
+     ]
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:detalles:o2|Unirme al grupo]",
+     "contiene": [
+      "¿de qué ciudad eres?"
+     ]
+    },
+    {
+     "mensaje": "[boton:grupo:ciudad:{g.CUSCO}|Cusco]",
+     "contiene": [
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  },
+  {
+   "id": "G14",
+   "categoria": "grupos",
+   "descripcion": "Sin grupos publicados: el único enlace general de siempre",
+   "siembra": {
+    "grupos": null
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola, soy Rosa y vengo de Instagram",
+     "contiene": [
+      "nombre completo"
+     ]
+    },
+    {
+     "mensaje": "Rosa Díaz",
+     "contiene": [
+      "dónde nos escribes"
+     ]
+    },
+    {
+     "mensaje": "Lima",
+     "contiene": [
+      "https://chat.whatsapp.com/PruebaLocal1234567890"
+     ],
+     "no_contiene": [
+      "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX",
+      "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7",
+      "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj"
+     ]
+    }
+   ],
+   "atencion": "AUTOMATICA",
+   "baja": false
+  }
+ ]
+}

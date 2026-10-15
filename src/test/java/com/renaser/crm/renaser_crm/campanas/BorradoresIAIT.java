@@ -50,7 +50,7 @@ class BorradoresIAIT extends PruebaDeAltas {
         assertThat(flyer.get("borrador").get("estado").asString()).isEqualTo("LISTO");
         // El flyer deja en uso una de sus versiones; la persona la revisa o elige otra antes de publicar.
         assertThat(flyer.get("motivo").asString()).contains("elige otra");
-        assertThat(lista.get("lista").asBoolean()).isFalse();
+        assertThat(lista.get("lista").asBoolean()).isTrue();
         assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'BORRADOR_IA_LANZADO'").query(Long.class)
                 .single()).isEqualTo(2L);
     }

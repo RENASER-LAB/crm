@@ -66,6 +66,8 @@ public abstract class PruebaDeIntegracion {
             "interesado", "bot_recorrido", "bot_sin_coincidencia", "escaneo", "ticket_checkin", "feedback", "inscripcion_dia", "consentimiento",
             "envio_programado", "asistente", "dia_evento", "evento_info", "inscripcion_chat",
             "bot_menu", "bot_estado", "evento", "supresion_global",
+            // Grupos de WhatsApp (V39): campana y evento los apuntan; van después de ellos.
+            "grupo_whatsapp",
             "auditoria", "ventana_servicio", "mensaje", "conversacion", "whatsapp_inbox",
             "whatsapp_outbox", "contacto_etiqueta", "contacto_nota", "oportunidad_etapa",
             "plantilla_whatsapp",

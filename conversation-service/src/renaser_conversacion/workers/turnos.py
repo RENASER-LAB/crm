@@ -1,7 +1,7 @@
 import asyncio
 
 from renaser_conversacion.agentes.validadores import RESPALDO
-from renaser_conversacion.dominio import captacion, menu
+from renaser_conversacion.dominio import captacion, grupos, menu
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.dominio.recorridos import Recorridos
 from renaser_conversacion.infraestructura.medios import DETALLES, propuesta_por_medios
@@ -17,6 +17,8 @@ class Turnos:
         self.postulantes = postulantes
         # Recorridos por campaña (spec 012): sin ninguno publicado no hacen nada y todo sigue igual.
         self.recorridos = recorridos or Recorridos(almacen, herramientas, coordinador)
+        # Grupos de WhatsApp por zona (spec 013): el enlace lo elige el código, nunca la IA.
+        self.grupos = grupos.Grupos(almacen)
 
     async def una_vez(self) -> bool:
         turno = await asyncio.to_thread(self.cola.tomar)
@@ -40,14 +42,26 @@ class Turnos:
             if resultado:
                 (propuesta, efectos), modelo = resultado, self.postulantes.MODELO
         if not propuesta:
+            # La respuesta a «¿de qué ciudad eres?» o «¿qué grupo te paso?»: antes que los recorridos,
+            # para que un
+            # botón de grupo no lo tome otro flujo.
+            propuesta = await asyncio.to_thread(self.grupos.responder, turno)
+            modelo = grupos.MODELO if propuesta else modelo
+        if not propuesta:
             # La conversación que el CRM aprobó para la campaña: antes de la captación y el menú, que
             # siguen siendo lo de quien no tiene recorrido (o cuyo texto ninguna opción cubre).
             resultado = await self.recorridos.atender(turno)
             if resultado:
                 propuesta, modelo = resultado, self.recorridos.MODELO
         if not propuesta:
-            # Quien llega desde una publicación en redes: saludo, nombre, ciudad y grupo.
-            propuesta = captacion.atender(turno, self.cola.almacen.settings.grupo_whatsapp_url)
+            # Mudanza, «quiero unirme al grupo», «reenvíame el enlace» y la bienvenida de una campaña
+            # con grupo.
+            propuesta = await asyncio.to_thread(self.grupos.atender, turno)
+            modelo = grupos.MODELO if propuesta else modelo
+        if not propuesta:
+            # Quien llega desde una publicación en redes: saludo, nombre, ciudad y grupo (el de su ciudad).
+            selector = grupos.SelectorPerezoso(self.grupos, turno)
+            propuesta = await asyncio.to_thread(captacion.atender, turno, selector)
             modelo = captacion.MODELO if propuesta else modelo
         if not propuesta:
             # Un saludo o una respuesta al menú: opciones y seguimiento, no «te escribe el equipo».

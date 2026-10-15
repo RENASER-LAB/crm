@@ -125,6 +125,15 @@ public final class Acciones {
     /** TikTok rechazó la renovación o el permiso no se pudo descifrar: el actor es {@code sistema}. */
     public static final String TIKTOK_RECONECTAR = "TIKTOK_RECONECTAR";
 
+    // Grupos de WhatsApp por zona (specs/013-grupos-whatsapp). Entidad GRUPO_WHATSAPP; las asignaciones, CAMPANA o EVENTO.
+    public static final String GRUPO_CREADO = "GRUPO_CREADO";
+    public static final String GRUPO_CAMBIADO = "GRUPO_CAMBIADO";
+    public static final String GRUPO_DESACTIVADO = "GRUPO_DESACTIVADO";
+    public static final String GRUPO_REACTIVADO = "GRUPO_REACTIVADO";
+    public static final String GRUPO_BORRADO = "GRUPO_BORRADO";
+    /** Se eligió, cambió o quitó el grupo de una campaña o de un evento; el motivo guarda el grupo. */
+    public static final String GRUPO_ASIGNADO = "GRUPO_ASIGNADO";
+
     private Acciones() {
     }
 }

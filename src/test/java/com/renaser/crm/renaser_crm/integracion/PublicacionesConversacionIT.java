@@ -388,6 +388,61 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
                 .path("quien_dirige").asString()).isEqualTo("Luis Paredes");
     }
 
+    /** Specs/013: el catálogo de grupos activos y el grupo efectivo de cada campaña viajan por el feed. */
+    @Test
+    void elCatalogoDeGruposYElGrupoEfectivoDeLaCampanaViajanPorElFeed() throws Exception {
+        assertThat(deLaEntidad(feed(null, 50).path("items"), "grupos:catalogo")).isNull();
+        String aqp = "https://chat.whatsapp.com/EIYQTth5LraCatOrZhSaEX", cusco = "https://chat.whatsapp.com/JGbUI1OS6VHJ0NuelYLpx7";
+        UUID gAqp = grupo("Arequipa", aqp, "arequipa", false, true), gCusco = grupo("Cusco", cusco, "cusco", false, true);
+        grupo("Apagado", "https://chat.whatsapp.com/JEhnl7LAOdJKi1LFw8Aewj", "tacna", false, false);
+
+        JsonNode pagina = feed(null, 50);
+        JsonNode catalogo = deLaEntidad(pagina.path("items"), "grupos:catalogo");
+        assertThat(catalogo.path("content").path("type").asString()).isEqualTo("GRUPOS");
+        assertThat(catalogo.path("retired").asBoolean()).isFalse();
+        assertThat(catalogo.path("valid_until").isNull()).isTrue();
+        JsonNode grupos = catalogo.path("content").path("facts").path("grupos");
+        assertThat(grupos).hasSize(2);
+        assertThat(grupos.get(0).path("nombre").asString()).isEqualTo("Arequipa");
+        assertThat(grupos.get(0).path("enlace").asString()).isEqualTo(aqp);
+        assertThat(grupos.get(0).path("ciudades").get(0).asString()).isEqualTo("arequipa");
+        assertThat(grupos.get(0).path("fuera_del_peru").asBoolean()).isFalse();
+        assertThat(pagina.toString()).doesNotContain("Apagado");
+        // Sin grupo, la campaña no lleva el hecho.
+        assertThat(deLaEntidad(pagina.path("items"), "campana:" + campana).path("content").path("facts")
+                .has("grupo_whatsapp_id")).isFalse();
+
+        // El del evento es el de la campaña mientras ella no tenga el suyo; el propio manda.
+        jdbc.sql("update crm.evento set grupo_whatsapp_id = ? where id = ?").params(gCusco, EVENTO).update();
+        JsonNode delEvento = deLaEntidad(feed(null, 50).path("items"), "campana:" + campana).path("content").path("facts");
+        assertThat(delEvento.path("grupo_whatsapp_id").asString()).isEqualTo(gCusco.toString());
+        assertThat(delEvento.path("grupo_origen").asString()).isEqualTo("EVENTO");
+        jdbc.sql("update crm.campana set grupo_whatsapp_id = ? where id = ?").params(gAqp, campana).update();
+        JsonNode propio = deLaEntidad(feed(null, 50).path("items"), "campana:" + campana).path("content").path("facts");
+        assertThat(propio.path("grupo_whatsapp_id").asString()).isEqualTo(gAqp.toString());
+        assertThat(propio.path("grupo_origen").asString()).isEqualTo("CAMPANA");
+
+        // Apagar el grupo de la campaña la deja con el del evento; apagar todos retira el catálogo.
+        jdbc.sql("update crm.grupo_whatsapp set activo = false where id = ?").param(gAqp).update();
+        assertThat(deLaEntidad(feed(null, 50).path("items"), "campana:" + campana).path("content").path("facts")
+                .path("grupo_origen").asString()).isEqualTo("EVENTO");
+        jdbc.sql("update crm.grupo_whatsapp set activo = false").update();
+        JsonNode retirado = deLaEntidad(feed(null, 50).path("items"), "grupos:catalogo");
+        assertThat(retirado.path("retired").asBoolean()).isTrue();
+        assertThat(retirado.path("content").path("type").asString()).isEqualTo("GRUPOS");
+    }
+
+    UUID grupo(String nombre, String enlace, String ciudad, boolean fuera, boolean activo) {
+        UUID id = Uuid7.nuevo();
+        Timestamp ahora = Timestamp.from(Instant.now());
+        jdbc.sql("""
+                insert into crm.grupo_whatsapp (id, nombre, enlace, ciudades, ciudades_texto, fuera_del_peru, activo, revision,
+                creado_por, creado_en, actualizado_en) values (?, ?, ?, ?, ?, ?, ?, 1, 'prueba', ?, ?)
+                """).params(id, nombre, enlace, new String[] {ciudad}, new String[] {ciudad}, fuera, activo, ahora, ahora)
+                .update();
+        return id;
+    }
+
     @Test
     void cursorAlteradoPaginacionYCredencialSeValidan() throws Exception {
         String cursor = recorrer(null, 1).cursor();

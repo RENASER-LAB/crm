@@ -420,7 +420,7 @@ class ResultadoAplicacion(Contrato):
 
 
 class Conocimiento(Contrato):
-    type: Literal["FAQ", "EVENTO", "CAMPANA", "RECORRIDO"]
+    type: Literal["FAQ", "EVENTO", "CAMPANA", "RECORRIDO", "GRUPOS"]
     palabras: list[str] = Field(max_length=100)
     respuesta: Texto
     facts: dict[str, Any] = Field(default_factory=dict)
@@ -438,8 +438,13 @@ class Publicacion(Contrato):
 
     @model_validator(mode="after")
     def vigencia_dinamica(self):
-        # Un recorrido rige hasta que el CRM lo retire o publique otra versión: no caduca solo.
-        if self.content.type not in ("FAQ", "RECORRIDO") and not self.retired and self.valid_until is None:
+        # Un recorrido (y el catálogo de grupos, spec 013) rige hasta que el CRM lo retire o publique
+        # otra versión: no caduca solo.
+        if (
+            self.content.type not in ("FAQ", "RECORRIDO", "GRUPOS")
+            and not self.retired
+            and self.valid_until is None
+        ):
             raise ValueError("Conocimiento dinámico exige caducidad")
         if self.valid_until is not None and self.valid_until <= self.published_at:
             raise ValueError("Vigencia debe terminar después de la publicación")

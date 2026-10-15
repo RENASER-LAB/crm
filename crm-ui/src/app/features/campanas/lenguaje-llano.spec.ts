@@ -1,4 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
+import { GruposApi } from '../../core/grupos/grupos-api';
+import { gruposFalsos } from '../../core/grupos/grupos-prueba';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
@@ -31,6 +33,7 @@ describe('Lenguaje llano en el alta y la publicación', () => {
     localStorage.clear();
     TestBed.configureTestingModule({
       providers: [
+        { provide: GruposApi, useValue: gruposFalsos() },
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),

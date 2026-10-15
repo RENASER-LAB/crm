@@ -39,16 +39,28 @@ export function landingDe(p: Pick<Pieza, 'clave'>): string | null {
   return p.clave.startsWith('landing:') ? p.clave.slice('landing:'.length) : null;
 }
 
+/** La landing y el flyer son opcionales: no bloquean «Aprobar y publicar» (hay campañas solo por WhatsApp). */
+export function esOpcional(p: Pick<Pieza, 'clave'>): boolean {
+  return p.clave.startsWith('landing') || p.clave === 'flyer';
+}
+
+/** Una pieza opcional que no está lista ni en camino: se muestra neutra, sin «Falta». */
+export function sinHacer(p: Pick<Pieza, 'clave' | 'estado'>): boolean {
+  return esOpcional(p) && p.estado !== 'LISTO' && p.estado !== 'EN_CURSO';
+}
+
 /** Hay algo preparándose: vale la pena volver a preguntar. */
 export function hayEnCurso(p: Preparacion | null): boolean {
   return !!p?.piezas.some((x) => x.estado === 'EN_CURSO');
 }
 
 /** Lo que dice la confirmación de «Aprobar y publicar», según la entrada de la campaña. */
-export function textoConfirmar(dePago: boolean): string {
-  return dePago
+export function textoConfirmar(dePago: boolean, sinLanding = false, sinFlyer = false): string {
+  const base = dePago
     ? 'Se publicará el evento. La gente se inscribe pagando por su enlace; la inscripción por WhatsApp queda apagada.'
     : 'Se publicará el evento y se encenderá la inscripción por WhatsApp: el enlace empieza a inscribir desde ya.';
+  const sin = [sinLanding ? 'landing' : '', sinFlyer ? 'flyer' : ''].filter(Boolean).join(' ni ');
+  return sin ? `${base} Sin ${sin}: la gente entrará por el enlace de WhatsApp.` : base;
 }
 
 const SONDEO_MS = 5000;
@@ -78,30 +90,31 @@ const SONDEO_MS = 5000;
       } @else if (prep(); as p) {
         <ul class="piezas">
           @for (pz of p.piezas; track pz.clave) {
-            <li class="pieza" [attr.data-estado]="pz.estado">
-              <span class="signo" aria-hidden="true">{{ estados[pz.estado].signo }}</span>
+            <li class="pieza" [attr.data-estado]="pz.estado" [attr.data-opcional]="sinHacer(pz) ? 'true' : null">
+              <span class="signo" aria-hidden="true">{{ sinHacer(pz) ? '–' : estados[pz.estado].signo }}</span>
               <div class="cuerpo">
                 <div class="linea">
                   <strong class="titulo" [title]="pz.titulo">{{ pz.titulo }}</strong>
-                  <app-etiqueta [texto]="estados[pz.estado].texto" [tono]="estados[pz.estado].tono" />
+                  @if (sinHacer(pz)) { <app-etiqueta texto="Opcional" tono="neutro" /> }
+                  @else { <app-etiqueta [texto]="estados[pz.estado].texto" [tono]="estados[pz.estado].tono" /> }
                 </div>
-                @if (pz.motivo) { <p class="motivo">{{ pz.motivo }}</p> }
+                @if (textoOpcional(pz) ?? pz.motivo; as motivo) { <p class="motivo">{{ motivo }}</p> }
                 @if (pz.estado === 'EN_CURSO' && pz.borrador) {
                   <p class="muted avance" aria-live="polite">La IA va en: {{ pz.borrador.etapa ?? 'preparando' }}</p>
                 }
                 <div class="botones">
                   @switch (tipo(pz)) {
                     @case ('landing') {
-                      @if (pz.accion === 'REINTENTAR' && pz.borrador) {
-                        <button type="button" (click)="reintentar(pz)" [disabled]="ocupado() === pz.clave">
-                          {{ ocupado() === pz.clave ? 'Reintentando…' : 'Reintentar con IA' }}</button>
-                      }
                       @if (pz.accion === 'SUBIR' || pz.accion === 'REINTENTAR') {
-                        <label class="boton subir" [class.ocupado]="ocupado() === pz.clave + ':subir'">
+                        <label class="boton subir" [class.primary]="pz.estado === 'FALLIDO'" [class.ocupado]="ocupado() === pz.clave + ':subir'">
                           <input type="file" accept=".html,.htm,text/html" (change)="subir(pz, $event)"
                                  [disabled]="ocupado() !== null" />
                           {{ ocupado() === pz.clave + ':subir' ? 'Subiendo…' : 'Subir landing hecha afuera' }}
                         </label>
+                      }
+                      @if (pz.accion === 'REINTENTAR' && pz.borrador) {
+                        <button type="button" (click)="reintentar(pz)" [disabled]="ocupado() === pz.clave">
+                          {{ ocupado() === pz.clave ? 'Reintentando…' : 'Reintentar con IA' }}</button>
                       }
                       @if (pz.accion === 'APROBAR' || pz.accion === 'ARREGLAR') {
                         <a class="boton primary" [routerLink]="['/variantes', landingDe(pz)]">
@@ -123,6 +136,11 @@ const SONDEO_MS = 5000;
                       @if (pz.estado !== 'EN_CURSO') {
                         <a class="boton" [class.primary]="pz.estado !== 'LISTO'" [routerLink]="['/campanas', campana().id, 'flyer']">
                           {{ pz.estado === 'LISTO' ? 'Ver el flyer' : pz.accion === 'APROBAR' ? 'Elegir versión' : 'Hacer el flyer' }}</a>
+                      }
+                    }
+                    @case ('grupo') {
+                      @if (pz.accion === 'ELEGIR_GRUPO') {
+                        <button type="button" (click)="irAGrupo.emit()">Elegir grupo</button>
                       }
                     }
                     @case ('enlace') {
@@ -192,7 +210,7 @@ const SONDEO_MS = 5000;
           <div class="publicar">
             @if (confirmando()) {
               <div class="confirmar" role="group" aria-label="Confirmar publicación">
-                <p>{{ textoConfirmar(p.dePago ?? campana().acceso === 'PAGO') }}</p>
+                <p>{{ textoConfirmar(p.dePago ?? campana().acceso === 'PAGO', sinLanding(p), sinFlyer(p)) }}</p>
                 <span class="acciones">
                   <button type="button" class="primary" (click)="publicar(true)" [disabled]="publicando()">
                     {{ publicando() ? 'Publicando…' : 'Sí, publicar ahora' }}</button>
@@ -206,7 +224,7 @@ const SONDEO_MS = 5000;
                 <button type="button" [attr.aria-disabled]="!p.lista" (click)="noPublicarTodavia(p)" [disabled]="publicando()">
                   No publicar todavía</button>
               </span>
-              @if (!p.lista) { <small class="muted">Se activa cuando todo lo de arriba esté listo.</small> }
+              @if (!p.lista) { <small class="muted">Se activa cuando lo obligatorio esté listo; la landing y el flyer son opcionales.</small> }
             }
           </div>
         } @else {
@@ -229,8 +247,9 @@ const SONDEO_MS = 5000;
              font-weight: 700; background: var(--aviso-fondo); color: var(--aviso-texto);
              transition: background-color var(--t-normal) ease, color var(--t-normal) ease; }
     .pieza[data-estado='LISTO'] .signo { background: var(--ok-fondo); color: var(--ok-texto); }
+    .pieza[data-opcional='true'] .signo { background: var(--superficie-2); color: var(--texto-sec); }
     .pieza[data-estado='EN_CURSO'] .signo { background: var(--info-fondo); color: var(--info-texto); }
-    .pieza[data-estado='FALLIDO'] .signo { background: var(--mal-fondo); color: var(--mal-texto); }
+    .pieza[data-estado='FALLIDO']:not([data-opcional='true']) .signo { background: var(--mal-fondo); color: var(--mal-texto); }
     .cuerpo { min-width: 0; display: flex; flex-direction: column; gap: var(--e-1); }
     .linea { display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); min-width: 0; }
     .titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
@@ -280,10 +299,15 @@ export class ListaPublicar {
   readonly irAConversacion = output<void>();
   /** Sube cuando la conversación del bot cambió: se vuelve a mirar lo que falta. */
   readonly refrescoBot = input(0);
+  /** Sube cuando se eligió otro grupo de WhatsApp: se vuelve a leer la lista. */
+  readonly refrescoGrupo = input(0);
+  /** Se pidió elegir el grupo de WhatsApp de esta campaña. */
+  readonly irAGrupo = output<void>();
 
   protected readonly estados = ESTADOS;
   protected readonly landingDe = landingDe;
   protected readonly textoConfirmar = textoConfirmar;
+  protected readonly sinHacer = sinHacer;
   protected readonly bot = signal<ConversacionBotValidacion | null>(null);
   protected readonly prep = signal<(Preparacion & { dePago?: boolean }) | null>(null);
   protected readonly cargando = signal(false);
@@ -302,7 +326,7 @@ export class ListaPublicar {
   private temporizador: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly faltan = computed(() => {
-    const n = this.prep()?.piezas.filter((p) => p.estado !== 'LISTO' && p.clave !== 'evento' && p.clave !== 'bot').length ?? 0;
+    const n = this.prep()?.piezas.filter((p) => p.estado !== 'LISTO' && p.clave !== 'evento' && p.clave !== 'bot' && p.clave !== 'grupo' && !esOpcional(p)).length ?? 0;
     return n === 1 ? 'Falta 1 cosa' : `Faltan ${n} cosas`;
   });
 
@@ -316,6 +340,9 @@ export class ListaPublicar {
       this.campana().id;
       untracked(() => void this.cargarBot());
     });
+    effect(() => {
+      if (this.refrescoGrupo() > 0) untracked(() => void this.cargar());
+    });
     inject(DestroyRef).onDestroy(() => this.parar());
   }
 
@@ -327,9 +354,26 @@ export class ListaPublicar {
     return (e.target as HTMLInputElement).checked;
   }
 
-  protected tipo(p: Pieza): 'landing' | 'flyer' | 'enlace' | 'otro' {
+  /** El texto de una pieza opcional sin hacer, o `null` si vale el motivo del servidor. */
+  protected textoOpcional(p: Pieza): string | null {
+    if (!sinHacer(p)) return null;
+    if (p.clave === 'flyer') return p.accion === 'ARREGLAR' ? 'Sin flyer' : null;
+    return p.accion === 'SUBIR' || p.accion === 'REINTENTAR'
+      ? `Sin landing: la gente entrará por el enlace de WhatsApp.${p.estado === 'FALLIDO' && p.motivo ? ' ' + p.motivo : ''}`
+      : null;
+  }
+
+  protected sinLanding(p: Preparacion): boolean {
+    return !p.piezas.some((x) => x.clave.startsWith('landing') && x.estado === 'LISTO');
+  }
+
+  protected sinFlyer(p: Preparacion): boolean {
+    return !p.piezas.some((x) => x.clave === 'flyer' && x.estado === 'LISTO');
+  }
+
+  protected tipo(p: Pieza): 'landing' | 'flyer' | 'enlace' | 'grupo' | 'otro' {
     if (p.clave.startsWith('landing')) return 'landing';
-    return p.clave === 'flyer' || p.clave === 'enlace' ? p.clave : 'otro';
+    return p.clave === 'flyer' || p.clave === 'enlace' || p.clave === 'grupo' ? p.clave : 'otro';
   }
 
   protected codigoDe(p: Pieza): string | null {

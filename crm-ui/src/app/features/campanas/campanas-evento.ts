@@ -14,6 +14,7 @@ import { formatoDia } from '../../shared/fechas';
 import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambios, formularioDe, sedesDistintas } from './campana-form';
 import { EmbudoCampanaVista } from './embudo-campana';
 import { ConversacionBot } from './conversacion-bot/conversacion-bot';
+import { SelectorGrupo } from './selector-grupo';
 import { ListaPublicar } from './lista-publicar';
 
 /**
@@ -59,7 +60,7 @@ export function condicionesDeCampana(c: Campana): string {
  */
 @Component({
   selector: 'app-campanas-evento',
-  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar, ConversacionBot],
+  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar, ConversacionBot, SelectorGrupo],
   template: `
     <header class="page-head">
       <a class="volver" [routerLink]="['/eventos', eventoId]" aria-label="Volver al evento">‹</a>
@@ -135,8 +136,14 @@ export function condicionesDeCampana(c: Campana): string {
             }
           }
 
-          <app-lista-publicar [campana]="c" [refrescoBot]="refrescoBot()" (cambio)="refrescar(c.id)"
-                              (guardarSaludo)="guardarSaludo(c, $event)" (irAConversacion)="abrirConversacion(c.id)" />
+          <!-- Spec 013: el grupo de WhatsApp de la campaña; manda sobre el del evento. -->
+          <div class="grupo-campana">
+            <app-selector-grupo tipo="campana" [id]="c.id" (cambiado)="refrescoGrupo.update(n => n + 1)" />
+          </div>
+
+          <app-lista-publicar [campana]="c" [refrescoBot]="refrescoBot()" [refrescoGrupo]="refrescoGrupo()" (cambio)="refrescar(c.id)"
+                              (guardarSaludo)="guardarSaludo(c, $event)" (irAConversacion)="abrirConversacion(c.id)"
+                              (irAGrupo)="enfocarGrupo(c.id)" />
 
           <details class="conversacion" [open]="conversaciones().has(c.id)" (toggle)="alternarConversacion(c.id, $event)">
             <summary>Conversación del bot</summary>
@@ -232,6 +239,8 @@ export class CampanasEvento {
   protected readonly conversaciones = signal<Set<string>>(new Set());
   /** Sube cuando cambia lo que usa el bot, para que «Lista para publicar» vuelva a mirar. */
   protected readonly refrescoBot = signal(0);
+  /** Sube cuando se eligió otro grupo: «Lista para publicar» vuelve a mirar. */
+  protected readonly refrescoGrupo = signal(0);
 
   protected readonly dias = computed(() => [...(this.evento()?.dias ?? [])].sort((a, b) => a.fecha.localeCompare(b.fecha)));
   protected readonly activas = computed(() => this.campanas().filter((c) => c.estado === 'ACTIVA'));
@@ -291,6 +300,13 @@ export class CampanasEvento {
       else n.delete(id);
       return n;
     });
+  }
+
+  /** «Elegir grupo» de la lista lleva al selector de esa campaña. */
+  protected enfocarGrupo(id: string): void {
+    const select = document.querySelector<HTMLSelectElement>(`[data-campana="${id}"] app-selector-grupo select`);
+    select?.scrollIntoView({ block: 'center' });
+    select?.focus();
   }
 
   protected abrirConversacion(id: string): void {
