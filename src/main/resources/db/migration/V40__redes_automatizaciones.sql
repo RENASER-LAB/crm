@@ -13,8 +13,8 @@ CREATE TABLE red_cuenta (
     red                text NOT NULL CHECK (red IN ('INSTAGRAM', 'FACEBOOK', 'TIKTOK')),
     id_externo         text NOT NULL,
     usuario            text NOT NULL,
-    -- ACTIVA | PAUSADA | LIMITADA | REQUIERE_RECONEXION. PAUSADA es el interruptor por cuenta.
-    estado             text NOT NULL DEFAULT 'ACTIVA'
+    -- ACTIVA | PAUSADA | LIMITADA | REQUIERE_RECONEXION. PAUSADA = apagada por el equipo (activa=false).
+    estado             text NOT NULL DEFAULT 'PAUSADA'
         CHECK (estado IN ('ACTIVA', 'PAUSADA', 'LIMITADA', 'REQUIERE_RECONEXION')),
     credencial_cifrada text,  -- AES-GCM en base64, como las de TikTok
     kid                text,
@@ -22,7 +22,8 @@ CREATE TABLE red_cuenta (
     webhook_suscrito   boolean NOT NULL DEFAULT false,
     -- {privada_h, dm_h, publica_h}: arranca al 80 % del tope de Meta.
     limites            text NOT NULL DEFAULT '{}',
-    modo_prueba        boolean NOT NULL DEFAULT false,
+    -- El interruptor por cuenta: nace apagada hasta que el equipo la enciende en la consola.
+    activa             boolean NOT NULL DEFAULT false,
     sondeo             boolean NOT NULL DEFAULT false,
     -- Sube en cada cambio; el catálogo publica el vigente.
     revision           bigint NOT NULL DEFAULT 1 CHECK (revision >= 1),

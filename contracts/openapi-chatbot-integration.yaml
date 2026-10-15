@@ -2449,7 +2449,8 @@ components:
           - LIMITADA
           - REQUIERE_RECONEXION
           type: string
-        modo_prueba:
+        activa:
+          description: El interruptor por cuenta; el portero solo contesta con una cuenta activa
           type: boolean
         limites:
           additionalProperties: false
