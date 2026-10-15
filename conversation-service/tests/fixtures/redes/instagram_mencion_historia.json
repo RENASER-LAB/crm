@@ -1,0 +1,31 @@
+{
+  "object": "instagram",
+  "entry": [
+    {
+      "id": "17841400000000001",
+      "time": 1760000000,
+      "messaging": [
+        {
+          "sender": {
+            "id": "17841400000000099"
+          },
+          "recipient": {
+            "id": "17841400000000001"
+          },
+          "timestamp": 1760000008000,
+          "message": {
+            "mid": "mid.ejemplo.7",
+            "attachments": [
+              {
+                "type": "story_mention",
+                "payload": {
+                  "url": "https://example.invalid/mencion"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
