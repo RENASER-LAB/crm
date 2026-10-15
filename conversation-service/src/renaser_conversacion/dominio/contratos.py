@@ -664,7 +664,14 @@ EstadoCanonico = Literal[
 ]
 CampoEvento = Literal["fecha", "hora", "lugar", "como_llegar", "precio", "quien_dirige"]
 TipoAccion = Literal[
-    "IR_A_PASO", "DATO_EVENTO", "INSCRIBIR", "ENLACE_PAGO", "UNIRSE_GRUPO", "REENVIAR_QR", "DERIVAR", "TERMINAR"
+    "IR_A_PASO",
+    "DATO_EVENTO",
+    "INSCRIBIR",
+    "ENLACE_PAGO",
+    "UNIRSE_GRUPO",
+    "REENVIAR_QR",
+    "DERIVAR",
+    "TERMINAR",
 ]
 MotivoCierre = Literal["CAMBIO_DE_CAMPANA", "TERMINADO", "BAJA", "CAMPANA_RETIRADA", "VENCIDO"]
 

@@ -39,7 +39,11 @@ def test_el_ejemplo_del_modelo_de_datos_valida():
                 "mensaje": {"texto": "¡Hola! Gracias por escribir sobre {{evento}}."},
                 "opciones": [
                     {"id": "o1", "texto": "Quiero inscribirme", "accion": {"tipo": "INSCRIBIR"}},
-                    {"id": "o2", "texto": "Más detalles", "accion": {"tipo": "IR_A_PASO", "paso": "bienvenida"}},
+                    {
+                        "id": "o2",
+                        "texto": "Más detalles",
+                        "accion": {"tipo": "IR_A_PASO", "paso": "bienvenida"},
+                    },
                 ],
                 "recordatorio": None,
             }
@@ -126,7 +130,12 @@ def test_hechos_con_tipo_distinto_al_de_la_definicion_se_rechazan():
 
 
 def test_resultado_de_envio_admite_retry_after_opcional():
-    base = {"envio_id": nuevo_id(), "execution": "RECHAZADO", "reason": "calendario_fuera_de_horario", "revision": 1}
+    base = {
+        "envio_id": nuevo_id(),
+        "execution": "RECHAZADO",
+        "reason": "calendario_fuera_de_horario",
+        "revision": 1,
+    }
     assert ResultadoEnvio(**base).retry_after is None
     assert ResultadoEnvio(**base, retry_after=ahora()).retry_after is not None
 

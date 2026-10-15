@@ -81,7 +81,12 @@ def pagada() -> dict:
                     opcion("o2", "Hablar con alguien", "DERIVAR"),
                 ],
             ),
-            paso("checkout", "CHECKOUT", "Aquí está tu enlace: {{enlace_pago}}", [opcion("o1", "Ya pagué", "DERIVAR")]),
+            paso(
+                "checkout",
+                "CHECKOUT",
+                "Aquí está tu enlace: {{enlace_pago}}",
+                [opcion("o1", "Ya pagué", "DERIVAR")],
+            ),
             paso("pago_ok", "PAGO_CONFIRMADO", "¡Recibimos tu pago!", [], alcanza_por_hecho=True),
         ],
     }
@@ -101,7 +106,16 @@ def sembrar_version(almacen, ambito, campana_id, codigo, definicion, version=1, 
         conn.execute(
             """INSERT INTO recorrido_version(campana_id,version,ambito,codigo,tipo,huella,definicion,vigente)
             VALUES(%s,%s,%s,%s,%s,%s,%s,%s)""",
-            (campana_id, version, ambito, codigo, definicion["tipo"], digest(definicion), Jsonb(definicion), vigente),
+            (
+                campana_id,
+                version,
+                ambito,
+                codigo,
+                definicion["tipo"],
+                digest(definicion),
+                Jsonb(definicion),
+                vigente,
+            ),
         )
 
 
