@@ -5,6 +5,7 @@
 import crm.caddy
 
 {$DOMINIO} {
+	import portero
 	import crm
 }
 
