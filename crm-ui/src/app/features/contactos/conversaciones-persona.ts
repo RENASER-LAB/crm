@@ -19,7 +19,7 @@ import { Etiqueta } from '../../shared/ui/etiqueta';
  */
 @Component({
   selector: 'app-conversaciones-persona',
-  imports: [Etiqueta, RouterLink],
+  imports: [Etiqueta],
   template: `
     <h2 id="t-conv-persona">Conversaciones por campaña</h2>
     @if (cargando()) {
