@@ -15,6 +15,7 @@ import crm.caddy
 	handle @bot {
 		reverse_proxy conversation-api:8010
 	}
+	import portero
 	import crm
 }
 
