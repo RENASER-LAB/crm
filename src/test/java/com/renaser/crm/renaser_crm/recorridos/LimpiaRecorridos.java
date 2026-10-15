@@ -8,10 +8,10 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * versión y la auditoría tienen triggers que impiden DELETE: TRUNCATE no los dispara (es el camino de las pruebas,
  * nunca el de la aplicación).
  */
-final class LimpiaRecorridos {
+public final class LimpiaRecorridos {
     private LimpiaRecorridos() { }
 
-    static void todo(JdbcClient jdbc) {
+    public static void todo(JdbcClient jdbc) {
         jdbc.sql("delete from crm.recorrido_persona").update();
         if (postgres(jdbc)) {
             jdbc.sql("truncate table crm.recorrido_auditoria, crm.recorrido_version, crm.recorrido_flujo").update();
@@ -23,7 +23,7 @@ final class LimpiaRecorridos {
         }
     }
 
-    static boolean postgres(JdbcClient jdbc) {
+    public static boolean postgres(JdbcClient jdbc) {
         try {
             return jdbc.sql("select current_setting('server_version_num')").query(String.class).optional().isPresent();
         } catch (RuntimeException h2) {
