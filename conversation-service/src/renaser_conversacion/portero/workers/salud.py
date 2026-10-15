@@ -78,7 +78,7 @@ def instantanea_cuenta(conn, fila: dict, latidos: Latidos | None = None) -> dict
 
 
 def panel(conn, latidos: Latidos, contadores: Counter | None = None) -> dict:
-    cuentas = [instantanea_cuenta(conn, f) for f in datos.listar_cuentas(conn)]
+    cuentas = [instantanea_cuenta(conn, f, latidos) for f in datos.listar_cuentas(conn)]
     return {
         "cuentas": cuentas,
         "latidos": latidos.instantanea(),

@@ -44,12 +44,20 @@ def crear_cuenta(
     vence_en=None,
     sondeo=False,
     webhook=True,
+    canal=False,
 ):
     cuenta_id = nuevo_id()
     with almacen.conexion() as conn:
+        canal_id = None
+        if canal:
+            canal_id = conn.execute(
+                """INSERT INTO cuenta_canal(id, ambito, proveedor, cuenta_externa, fase)
+                VALUES (%s, 'renaser-demo', %s, %s, 'NUEVO') RETURNING id""",
+                (nuevo_id(), red, id_externo),
+            ).fetchone()["id"]
         conn.execute(
             """INSERT INTO portero_cuenta(id, red, id_externo, usuario, estado, credencial_cifrada, vence_en,
-            limites, sondeo, webhook_suscrito) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+            limites, sondeo, webhook_suscrito, cuenta_canal_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (
                 cuenta_id,
                 red,
@@ -61,6 +69,7 @@ def crear_cuenta(
                 Jsonb(limites or {}),
                 sondeo,
                 webhook,
+                canal_id,
             ),
         )
     return cuenta_id
@@ -95,3 +104,48 @@ def app_portero(almacen, canales=None, **kw):
 
 def en_el_pasado(**kw):
     return datetime.now(UTC) - timedelta(**kw)
+
+
+def crear_regla(
+    almacen,
+    cuenta_id,
+    *,
+    palabras=("catalogo",),
+    prioridad=10,
+    campana="cat-oct",
+    acciones=None,
+    publicacion="reel1",
+    alcance="PUBLICACION",
+    variaciones=("¡Gracias! Te escribimos por mensaje directo.",),
+    excluir=("no quiero",),
+    activa=True,
+):
+    regla_id = nuevo_id()
+    acciones = acciones or [
+        {"accion": "RESPONDER_PUBLICO"},
+        {
+            "accion": "ENVIAR_DM",
+            "texto": "Aquí tienes el catálogo",
+            "botones": [{"titulo": "Recibir catálogo", "payload": "cat:ver"}],
+        },
+        {"accion": "ETIQUETAR"},
+    ]
+    with almacen.conexion() as conn:
+        conn.execute(
+            """INSERT INTO portero_regla(id, cuenta_id, alcance, publicacion_externa, disparador, parametros,
+            acciones, prioridad, campana_codigo, etiqueta, variaciones, activa)
+            VALUES (%s,%s,%s,%s,'PALABRA_EN_COMENTARIO',%s,%s,%s,%s,'catalogo',%s,%s)""",
+            (
+                regla_id,
+                cuenta_id,
+                alcance,
+                publicacion,
+                Jsonb({"palabras": list(palabras), "modo": "PALABRA_EXACTA", "excluir": list(excluir)}),
+                Jsonb(acciones),
+                prioridad,
+                campana,
+                list(variaciones),
+                activa,
+            ),
+        )
+    return regla_id

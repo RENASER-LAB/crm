@@ -224,7 +224,7 @@ class Procesador:
         er = flujo.evento_de_comentario(ev, str(cuenta["id"]), ya)
         plan = flujo.planificar(er, reglas, estado, ahora)
         nuevas = {}
-        for d in plan.resolucion.visibles:
+        for d in plan.resolucion.visibles():
             fila = conn.execute(
                 """INSERT INTO portero_interaccion(id, cuenta_id, regla_id, persona_externa, tipo, id_externo,
                 publicacion_externa, texto, resultado, motivo, pierna_publica, pierna_privada)
@@ -247,7 +247,7 @@ class Procesador:
             nuevas[d.regla_id] = fila["id"] if fila else None
         g = plan.ganadora
         if g is None:
-            if not plan.resolucion.visibles:
+            if not plan.resolucion.visibles():
                 self._interaccion_sin_regla(conn, cuenta, ev, "No hay ninguna regla para este comentario")
             return
         if nuevas.get(g.regla_id) is None:
