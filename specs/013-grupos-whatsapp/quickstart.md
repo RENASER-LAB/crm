@@ -123,4 +123,23 @@ Cifras de esta rama: ver [tasks.md](tasks.md) y la sección «Resultados» más 
 
 ## Resultados
 
-_(se completa al cerrar la implementación)_
+Corrida del 15/10/2026 sobre la rama `013-grupos-whatsapp`:
+
+| Qué | Resultado |
+|---|---|
+| `./mvnw clean verify` (IT contra 15435) | BUILD SUCCESS: 870 unitarias + 628 de integración, 0 fallos |
+| `npm --prefix crm-ui test` / `ng build` | 1658 pruebas en 132 archivos, 0 fallos / compila |
+| `uv run pytest` (15434) / `ruff check` | 850 aprobadas / sin hallazgos |
+| 112 escenarios con motor falso | 112/112 sin fallas |
+| Suite de recorridos con motor falso y rúbrica | 28/28 (9 omitidos por capacidades que el arnés no tiene, igual que antes) |
+| Escenarios de grupos (`evals/escenarios-grupos.json`), motor falso | 14/14 |
+| Los mismos con `--real --max 10` (única corrida con modelo) | 10/10, 0 tokens: todo es determinista |
+| Playwright (`correr-grupos.sh`) | 1/1 en 2,9 min; 7 capturas |
+
+La prueba e2e encontró un fallo real que las demás no veían: el bot rechazaba el catálogo `grupos:catalogo` por
+exigirle caducidad (`publicacion_invalida`); ya no (`contratos.py`, con su prueba). El arnés de escenarios inserta
+las publicaciones directo en la base y por eso no lo había visto.
+
+Pendiente a propósito (supuestos del spec): una ciudad que el equipo escriba a mano en la ficha del CRM no llega al
+bot (solo lo que el propio bot captó); inscribirse en un evento de otra ciudad por el chat no dispara la pregunta
+«¿Qué grupo te paso?» (solo entrar con el código de la campaña).

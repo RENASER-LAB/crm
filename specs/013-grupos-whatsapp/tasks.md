@@ -72,22 +72,22 @@ español llano; R13 de la spec 011; la IA nunca elige ni redacta el enlace.
 
 ## Phase 5: Escenarios y pruebas de punta a punta
 
-- [ ] T022 `conversation-service/evals/escenarios-grupos.json` con motor falso: campaña con grupo Arequipa;
+- [X] T022 `conversation-service/evals/escenarios-grupos.json` con motor falso: campaña con grupo Arequipa;
   captación Instagram + Cusco → Cusco; Tacna sin grupo → general (o campaña); Chile → fuera del Perú; Cusco que
   entra por campaña de Arequipa; ciudad conocida no pregunta; ciudad desconocida pregunta y manda; mudanza
   Arequipa→Cusco; Arequipa en campaña de Cusco elige Cusco y luego Arequipa en otra campaña; no reenviar ·
   Verifica: ESCG
-- [ ] T023 No-regresión: ESC0 (112) y la suite de recorridos con motor falso · Verifica: igual que antes
-- [ ] T024 Playwright `e2e/playwright/tests/grupos.spec.ts`: crear Arequipa, Cusco, Fuera del Perú y Tacna,
+- [X] T023 No-regresión: ESC0 (112) y la suite de recorridos con motor falso · Verifica: igual que antes
+- [X] T024 Playwright `e2e/playwright/tests/grupos.spec.ts`: crear Arequipa, Cusco, Fuera del Perú y Tacna,
   asignar Arequipa a una campaña, mandar por el webhook firmado el mensaje con `(c:código)` y verificar el enlace;
   capturas en el scratchpad · Verifica: corrida local
-- [ ] T025 Una corrida con DeepSeek real de ≤ 10 escenarios de grupos (única) · Verifica: bitácora
+- [X] T025 Una corrida con DeepSeek real de ≤ 10 escenarios de grupos (única) · Verifica: bitácora
 
 ## Phase 6: Cierre
 
-- [ ] T026 `S13/quickstart.md`: prueba piloto en producción con el número del dueño
-- [ ] T027 Documentos: `docs/bitacora.md`/guía del bot si corresponde, `README` de módulos
-- [ ] T028 MVN + NG + PY + ruff + ESC0 finales; marcar tareas
+- [X] T026 `S13/quickstart.md`: prueba piloto en producción con el número del dueño
+- [X] T027 Documentos: `docs/bitacora.md`/guía del bot si corresponde, `README` de módulos
+- [X] T028 MVN + NG + PY + ruff + ESC0 finales; marcar tareas
 
 ## Dependencias
 
