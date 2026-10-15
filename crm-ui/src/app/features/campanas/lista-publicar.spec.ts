@@ -5,7 +5,7 @@ import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Campana, Preparacion } from '../../core/campanas/campanas-api';
 import { campanaDePrueba } from '../../core/campanas/campanas-prueba';
-import { ListaPublicar, hayEnCurso, landingDe, textoConfirmar } from './lista-publicar';
+import { ListaPublicar, esOpcional, hayEnCurso, landingDe, sinHacer, textoConfirmar } from './lista-publicar';
 
 function lista(cambios: Partial<Preparacion> = {}): Preparacion {
   return {
@@ -80,13 +80,47 @@ describe('ListaPublicar', () => {
     const texto = el.textContent ?? '';
     expect(texto).toContain('Preparándose');
     expect(texto).toContain('La IA va en: Diseñando las páginas');
-    expect(texto).toContain('No salió');
+    expect(texto).toContain('Opcional');
     expect(texto).toContain('La IA no pudo escribir el flyer ahora.');
     expect(boton(el, 'Reintentar con IA')).toBeTruthy();
     // Sin todo listo, publicar no se activa.
     expect(boton(el, 'Aprobar y publicar').getAttribute('aria-disabled')).toBe('true');
     // Algo se prepara: se vuelve a preguntar al rato (aquí se deja pendiente y se descarta).
     TestBed.resetTestingModule();
+  });
+
+  it('landing y flyer sin hacer salen como «Opcional», no cuentan como falta y publicar se activa', async () => {
+    const { f, el } = await pintar(lista({
+      lista: true,
+      piezas: [
+        { clave: 'landing:v1', titulo: 'Landing 1', estado: 'FALLIDO', motivo: 'El diseñador de landings no está encendido.',
+          accion: 'REINTENTAR', borrador: { id: 'b1', tipo: 'LANDING', estado: 'FALLIDO' } },
+        { clave: 'flyer', titulo: 'Flyer', estado: 'PENDIENTE', accion: 'ARREGLAR' },
+        { clave: 'enlace', titulo: 'Enlace de WhatsApp y QR', estado: 'LISTO' },
+        { clave: 'evento', titulo: 'Evento publicado', estado: 'PENDIENTE' },
+      ],
+    }));
+    const texto = el.textContent ?? '';
+    expect(texto).toContain('Opcional');
+    expect(texto).not.toContain('No salió');
+    expect(texto).not.toContain('Faltan');
+    expect(texto).toContain('Sin landing: la gente entrará por el enlace de WhatsApp');
+    expect(texto).toContain('Sin flyer');
+    expect(el.querySelector('.subir')!.classList.contains('primary')).toBe(true);
+    expect(boton(el, 'Aprobar y publicar').getAttribute('aria-disabled')).toBe('false');
+    boton(el, 'Aprobar y publicar').click();
+    f.detectChanges();
+    expect(el.querySelector('.confirmar')?.textContent).toContain('Sin landing ni flyer: la gente entrará por el enlace de WhatsApp');
+    TestBed.resetTestingModule();
+  });
+
+  it('esOpcional y sinHacer', () => {
+    expect(esOpcional({ clave: 'landing:v1' })).toBe(true);
+    expect(esOpcional({ clave: 'enlace' })).toBe(false);
+    expect(sinHacer({ clave: 'flyer', estado: 'PENDIENTE' })).toBe(true);
+    expect(sinHacer({ clave: 'flyer', estado: 'LISTO' })).toBe(false);
+    expect(sinHacer({ clave: 'flyer', estado: 'EN_CURSO' })).toBe(false);
+    expect(textoConfirmar(false, true, false)).toContain('Sin landing:');
   });
 
   it('«Aprobar y publicar» pide confirmación en la página y publica con su clave', async () => {
