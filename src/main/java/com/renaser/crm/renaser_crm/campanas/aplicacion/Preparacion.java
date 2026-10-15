@@ -29,8 +29,9 @@ import org.springframework.transaction.annotation.Transactional;
  * están ahora las landings, el flyer, el evento y lo que el bot ya leyó.
  *
  * <p>Piezas: una por landing activa ({@code landing:<id>}), el flyer, el enlace de WhatsApp con su QR, el
- * evento publicado con su inscripción y «el bot lo reconoce». Las tres primeras deciden si está
- * {@code lista}; las dos últimas las resuelve «Aprobar y publicar» y solo se informan.
+ * evento publicado con su inscripción y «el bot lo reconoce». Solo el enlace de WhatsApp decide si está
+ * {@code lista}: la landing y el flyer son opcionales y no bloquean (hay campañas solo por WhatsApp). El evento
+ * y el bot los resuelve «Aprobar y publicar» y solo se informan.
  */
 @Service
 public class Preparacion {
@@ -79,8 +80,13 @@ public class Preparacion {
         this.jdbc = jdbc;
     }
 
+    /** La landing y el flyer son opcionales: hay campañas que van solo por WhatsApp (se ven, pero no bloquean). */
+    static boolean esOpcional(Pieza p) {
+        return p.clave().startsWith("landing") || "flyer".equals(p.clave());
+    }
+
     static boolean decide(Pieza p) {
-        return !SOLO_INFORMAN.contains(p.clave());
+        return !SOLO_INFORMAN.contains(p.clave()) && !esOpcional(p);
     }
 
     @Transactional

@@ -36,18 +36,54 @@ class PublicarCampanaIT extends PruebaDeAltas {
     }
 
     @Test
-    @DisplayName("sin todas las piezas listas: 409 faltan_piezas con sus claves y nada se publica")
-    void faltanPiezas() throws Exception {
+    @DisplayName("sin landing aprobada ni flyer: se publica igual (son opcionales) y la lista los muestra sin hacer")
+    void sinLandingNiFlyer() throws Exception {
         JsonNode alta = altaSimple("Mente abundante", enDias(6), "", false);
 
         JsonNode r = json(publicar(alta.get("campanaId").asString(), UUID.randomUUID(), true)
-                .andExpect(status().isConflict()));
+                .andExpect(status().isOk()));
 
-        assertThat(r.get("codigo").asString()).isEqualTo("faltan_piezas");
-        assertThat(r.get("detail").asString()).startsWith("Todavía falta: Landing 1, Flyer");
-        assertThat(r.get("pendientes")).extracting(JsonNode::asString)
-                .containsExactly("landing:" + alta.get("varianteId").asString(), "flyer");
-        assertThat(evento(alta).isPublicado()).isFalse();
+        assertThat(r.get("publicada").asBoolean()).isTrue();
+        assertThat(pieza(r, "flyer").get("estado").asString()).isEqualTo("PENDIENTE");
+        assertThat(evento(alta).isPublicado()).isTrue();
+        assertThat(evento(alta).isInscripcionWhatsapp()).isTrue();
+    }
+
+    @Test
+    @DisplayName("con la landing fallida (diseñador apagado) y sin flyer: se publica igual")
+    void landingFallida() throws Exception {
+        JsonNode alta = altaSimple("Mente serena", enDias(6), "", false);
+        jdbc.sql("insert into crm.borrador_ia (id, campana_id, variante_id, tipo, estado, motivo, intentos, en_marcha,"
+                        + " creado_en, actualizado_en) values (:id, :c, :v, 'LANDING', 'FALLIDO', :m, 0, null, :t, :t)")
+                .param("id", com.renaser.crm.renaser_crm.shared.Uuid7.nuevo())
+                .param("c", UUID.fromString(alta.get("campanaId").asString()))
+                .param("v", UUID.fromString(alta.get("varianteId").asString()))
+                .param("m", "El diseñador de landings no está encendido.")
+                .param("t", java.sql.Timestamp.from(reloj.instant())).update();
+
+        JsonNode r = json(publicar(alta.get("campanaId").asString(), UUID.randomUUID(), true)
+                .andExpect(status().isOk()));
+
+        assertThat(r.get("publicada").asBoolean()).isTrue();
+        assertThat(pieza(r, "landing:" + alta.get("varianteId").asString()).get("estado").asString())
+                .isEqualTo("FALLIDO");
+        assertThat(evento(alta).isPublicado()).isTrue();
+    }
+
+    @Test
+    @DisplayName("sin flyer pero con la landing aprobada: se publica como siempre")
+    void sinFlyer() throws Exception {
+        LocalDate fecha = enDias(6);
+        JsonNode alta = altaSimple("Mente fuerte", fecha, "", false);
+        aprobarLanding(alta.get("varianteId").asString(), fecha);
+
+        JsonNode r = json(publicar(alta.get("campanaId").asString(), UUID.randomUUID(), true)
+                .andExpect(status().isOk()));
+
+        assertThat(r.get("publicada").asBoolean()).isTrue();
+        assertThat(pieza(r, "landing:" + alta.get("varianteId").asString()).get("estado").asString())
+                .isEqualTo("LISTO");
+        assertThat(pieza(r, "flyer").get("estado").asString()).isEqualTo("PENDIENTE");
     }
 
     @Test
