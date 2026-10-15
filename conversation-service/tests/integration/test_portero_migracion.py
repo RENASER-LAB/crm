@@ -4,8 +4,15 @@ import pytest
 from renaser_conversacion.dominio.modelos import nuevo_id
 
 TABLAS = (
-    "portero_cuenta", "portero_regla", "portero_evento", "portero_interaccion", "portero_envio",
-    "portero_cupo", "portero_vinculo_token", "portero_embudo_dia", "portero_sobre",
+    "portero_cuenta",
+    "portero_regla",
+    "portero_evento",
+    "portero_interaccion",
+    "portero_envio",
+    "portero_cupo",
+    "portero_vinculo_token",
+    "portero_embudo_dia",
+    "portero_sobre",
 )
 
 
