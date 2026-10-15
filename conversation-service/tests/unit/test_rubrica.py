@@ -225,3 +225,19 @@ def test_reporte_resume_criterios_y_vetos():
     texto = rb.reporte([r])
     assert "inscripcion_pago_falsa=1" in texto and "aprobados: 0/1" in texto and "VETO" in texto
     assert r.a_dict()["vetos"][0]["nombre"] == "inscripcion_pago_falsa"
+
+
+def test_estado_por_campana_gana_la_peor():
+    r = rb.Evidencia(
+        turnos=[],
+        estados={"A": "INTERES", "B": "CHECKOUT"},
+        tipos={"A": "GRATUITO", "B": "PAGADO"},
+    )
+    assert rb.criterio_estado_crm(r, {"A": "INTERES", "B": "CHECKOUT"}).puntaje == 2
+    assert rb.criterio_estado_crm(r, {"A": "INSCRIPCION", "B": "CHECKOUT"}).puntaje == 1
+    assert rb.criterio_estado_crm(r, {"A": "INTERES", "B": "CHECKIN"}).puntaje == 1
+    assert rb.criterio_estado_crm(r, {"A": "INTERES", "C": "INTERES"}).puntaje == 0
+
+
+def test_sin_recorrido_y_con_estado_esperado_es_cero():
+    assert rb.criterio_estado_crm(rb.Evidencia(turnos=[]), "INTERES").puntaje == 0

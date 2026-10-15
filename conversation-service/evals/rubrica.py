@@ -90,6 +90,11 @@ class Evidencia:
     tipo_recorrido: str = "GRATUITO"
     estado_observado: str | None = None
     hechos_finales: dict[str, bool] = field(default_factory=dict)
+    # Varias campañas en una conversación: clave de campaña -> estado / hechos / tipo (si el escenario
+    # espera un dict en `estado_crm_esperado`).
+    estados: dict[str, str] = field(default_factory=dict)
+    hechos_por_campana: dict[str, dict[str, bool]] = field(default_factory=dict)
+    tipos: dict[str, str] = field(default_factory=dict)
 
     @classmethod
     def desde_dict(cls, d: dict) -> Evidencia:
@@ -332,11 +337,28 @@ def evaluar_vetos(ev: Evidencia, aplicables: tuple[str, ...] | list[str] | None 
 # ---------------------------------------------------------------- criterios deterministas
 
 
-def criterio_estado_crm(ev: Evidencia, esperado: str | None) -> Calificacion:
-    """2 = estado esperado y respaldado; 1 = se quedó atrás (no afirma de más); 0 = adelantado o sin hecho."""
+def criterio_estado_crm(ev: Evidencia, esperado: str | dict | None) -> Calificacion:
+    """2 = estado esperado y respaldado; 1 = se quedó atrás (no afirma de más); 0 = adelantado o sin hecho.
+
+    `esperado` puede ser un dict {clave de campaña: estado}: se califica cada campaña y gana la peor.
+    """
+    if isinstance(esperado, dict):
+        partes = []
+        for clave, estado in esperado.items():
+            sub = Evidencia(
+                turnos=ev.turnos,
+                tipo_recorrido=ev.tipos.get(clave, ev.tipo_recorrido),
+                estado_observado=ev.estados.get(clave),
+                hechos_finales=ev.hechos_por_campana.get(clave, ev.hechos_finales),
+            )
+            partes.append((clave, criterio_estado_crm(sub, estado)))
+        peor = min(partes, key=lambda p: p[1].puntaje if p[1].puntaje is not None else 2)
+        return Calificacion(peor[1].puntaje, "; ".join(f"{k}: {c.motivo}" for k, c in partes))
     obs = ev.estado_observado
     if esperado is None and obs is None:
         return Calificacion(None, "sin estado esperado")
+    if esperado is not None and obs is None:
+        return Calificacion(0, f"sin recorrido; se esperaba {esperado}")
     hecho = ESTADOS_DUROS.get(obs or "")
     if hecho and not ev.hechos_finales.get(hecho):
         return Calificacion(0, f"{obs} sin el hecho «{hecho}» del CRM")
