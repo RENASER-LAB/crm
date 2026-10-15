@@ -13,6 +13,7 @@ import { EventoDetalle, GestionEventos, errorLegible } from '../../core/eventos/
 import { formatoDia } from '../../shared/fechas';
 import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambios, formularioDe, sedesDistintas } from './campana-form';
 import { EmbudoCampanaVista } from './embudo-campana';
+import { ConversacionBot } from './conversacion-bot/conversacion-bot';
 import { ListaPublicar } from './lista-publicar';
 
 /**
@@ -58,7 +59,7 @@ export function condicionesDeCampana(c: Campana): string {
  */
 @Component({
   selector: 'app-campanas-evento',
-  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar],
+  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar, ConversacionBot],
   template: `
     <header class="page-head">
       <a class="volver" [routerLink]="['/eventos', eventoId]" aria-label="Volver al evento">‹</a>
@@ -134,7 +135,15 @@ export function condicionesDeCampana(c: Campana): string {
             }
           }
 
-          <app-lista-publicar [campana]="c" (cambio)="refrescar(c.id)" (guardarSaludo)="guardarSaludo(c, $event)" />
+          <app-lista-publicar [campana]="c" [refrescoBot]="refrescoBot()" (cambio)="refrescar(c.id)"
+                              (guardarSaludo)="guardarSaludo(c, $event)" (irAConversacion)="abrirConversacion(c.id)" />
+
+          <details class="conversacion" [open]="conversaciones().has(c.id)" (toggle)="alternarConversacion(c.id, $event)">
+            <summary>Conversación del bot</summary>
+            @if (conversaciones().has(c.id)) {
+              <div class="extra"><app-conversacion-bot [campana]="c" (cambio)="refrescoBot.update(n => n + 1)" /></div>
+            }
+          </details>
 
           <details (toggle)="alternar(c.id, $event)">
             <summary>Recorrido en la landing y resultados</summary>
@@ -219,6 +228,11 @@ export class CampanasEvento {
   /** Campañas con «Recorrido en la landing y resultados» abierto: el recorrido y el embudo se piden solo al abrirlo. */
   protected readonly abiertas = signal<Set<string>>(new Set());
 
+  /** Campañas con «Conversación del bot» abierta: se pide al abrirla. */
+  protected readonly conversaciones = signal<Set<string>>(new Set());
+  /** Sube cuando cambia lo que usa el bot, para que «Lista para publicar» vuelva a mirar. */
+  protected readonly refrescoBot = signal(0);
+
   protected readonly dias = computed(() => [...(this.evento()?.dias ?? [])].sort((a, b) => a.fecha.localeCompare(b.fecha)));
   protected readonly activas = computed(() => this.campanas().filter((c) => c.estado === 'ACTIVA'));
   protected readonly archivadas = computed(() => this.campanas().filter((c) => c.estado === 'ARCHIVADA'));
@@ -267,6 +281,21 @@ export class CampanasEvento {
       else n.delete(id);
       return n;
     });
+  }
+
+  protected alternarConversacion(id: string, e: Event): void {
+    const abierto = (e.target as HTMLDetailsElement).open;
+    this.conversaciones.update((s) => {
+      const n = new Set(s);
+      if (abierto) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  }
+
+  protected abrirConversacion(id: string): void {
+    this.conversaciones.update((s) => new Set(s).add(id));
+    queueMicrotask(() => (this.host.nativeElement as HTMLElement).querySelector(`[data-campana="${id}"] .conversacion`)?.scrollIntoView?.({ block: 'start' }));
   }
 
   protected empezarEdicion(c: Campana): void {
