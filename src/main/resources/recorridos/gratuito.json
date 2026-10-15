@@ -1,0 +1,80 @@
+{
+  "tipo": "GRATUITO",
+  "inicio": "bienvenida",
+  "pasos": [
+    {
+      "id": "bienvenida",
+      "titulo": "Bienvenida",
+      "estado": "INTERES",
+      "mensaje": {"texto": "¡Hola! Gracias por escribirnos sobre {{evento}}. Es gratis y nos vemos el {{fecha}}. ¿Qué te gustaría hacer?"},
+      "presentacion": "BOTONES",
+      "opciones": [
+        {"id": "o1", "texto": "Quiero inscribirme", "accion": {"tipo": "IR_A_PASO", "paso": "inscribirme"}},
+        {"id": "o2", "texto": "Ver más detalles", "accion": {"tipo": "IR_A_PASO", "paso": "detalles"}}
+      ],
+      "recordatorio": null
+    },
+    {
+      "id": "detalles",
+      "titulo": "Detalles del evento",
+      "estado": "INTERES",
+      "mensaje": {"texto": "Esto es lo principal de {{evento}}:\nFecha: {{fecha}}\nHora: {{hora}}\nLugar: {{lugar}}\n¿Te inscribo?"},
+      "presentacion": "BOTONES",
+      "opciones": [
+        {"id": "o1", "texto": "Quiero inscribirme", "accion": {"tipo": "IR_A_PASO", "paso": "inscribirme"}},
+        {"id": "o2", "texto": "¿Dónde es?", "accion": {"tipo": "DATO_EVENTO", "campo": "lugar"}},
+        {"id": "o3", "texto": "¿A qué hora?", "accion": {"tipo": "DATO_EVENTO", "campo": "hora"}}
+      ],
+      "recordatorio": null
+    },
+    {
+      "id": "inscribirme",
+      "titulo": "Inscribirme",
+      "estado": "INSCRIPCION",
+      "mensaje": {"texto": "Perfecto. Te inscribo en {{evento}}. Solo necesito unos datos y tu permiso para escribirte por este chat."},
+      "presentacion": "BOTONES",
+      "opciones": [
+        {"id": "o1", "texto": "Sí, inscribirme", "accion": {"tipo": "INSCRIBIR"}},
+        {"id": "o2", "texto": "Ahora no", "accion": {"tipo": "TERMINAR"}}
+      ],
+      "recordatorio": null
+    },
+    {
+      "id": "listo",
+      "titulo": "Inscripción confirmada",
+      "estado": "CONFIRMACION",
+      "alcanza_por_hecho": true,
+      "mensaje": {"texto": "¡Listo, ya estás inscrito en {{evento}}! Te esperamos el {{fecha}} a las {{hora}} en {{lugar}}. Te enviamos tu entrada con QR por este chat."},
+      "presentacion": "BOTONES",
+      "opciones": [
+        {"id": "o1", "texto": "Reenviar mi QR", "accion": {"tipo": "REENVIAR_QR"}},
+        {"id": "o2", "texto": "Unirme al grupo", "accion": {"tipo": "UNIRSE_GRUPO"}}
+      ],
+      "recordatorio": null
+    },
+    {
+      "id": "dia_evento",
+      "titulo": "Día del evento",
+      "estado": "CHECKIN",
+      "alcanza_por_hecho": true,
+      "mensaje": {"texto": "¡Hoy es {{evento}}! Ya registramos tu llegada. Que lo disfrutes."},
+      "presentacion": "BOTONES",
+      "opciones": [
+        {"id": "o1", "texto": "Qué sigue", "accion": {"tipo": "IR_A_PASO", "paso": "gracias"}}
+      ],
+      "recordatorio": null
+    },
+    {
+      "id": "gracias",
+      "titulo": "Gracias y siguiente paso",
+      "estado": "SIGUIENTE_PASO",
+      "mensaje": {"texto": "Gracias por venir a {{evento}}. Si quieres seguir aprendiendo con nosotros, escríbenos y te contamos lo que viene."},
+      "presentacion": "BOTONES",
+      "opciones": [
+        {"id": "o1", "texto": "Hablar con el equipo", "accion": {"tipo": "DERIVAR"}},
+        {"id": "o2", "texto": "Terminar", "accion": {"tipo": "TERMINAR"}}
+      ],
+      "recordatorio": null
+    }
+  ]
+}
