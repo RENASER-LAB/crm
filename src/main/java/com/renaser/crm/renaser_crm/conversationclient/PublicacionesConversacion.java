@@ -127,6 +127,7 @@ public class PublicacionesConversacion {
             vigentes.put("evento:" + eventoId, new Vigente("evento:" + eventoId, eventoId, evento(e, proximos), hasta,
                     "crm:evento-publicado", false));
             campanas(e, proximos).forEach(v -> vigentes.put(v.entidad(), v));
+            recorridos(e, proximos).forEach(v -> vigentes.put(v.entidad(), v));
         }
         faqs().forEach(v -> vigentes.put(v.entidad(), v));
         // Entidades ya publicadas de eventos visibles que hoy no aparecen: se retiran.
@@ -299,6 +300,44 @@ public class PublicacionesConversacion {
                     Instant hasta = vigentes.stream().map(d -> d.finEn(e.getZona())).max(Comparator.naturalOrder()).orElseThrow();
                     resultado.add(new Vigente("campana:" + fila.getKey(), e.getId(), fila.getValue(), hasta, "crm:campana-activa",
                             false));
+                });
+        return resultado;
+    }
+
+    /**
+     * La conversación propia de cada campaña activa del evento (spec 012): solo la versión que hoy usa el bot
+     * ({@code version_vigente_id}), no el borrador. Leída por SQL, como {@code campanas}: {@code recorridos} no se
+     * importa desde aquí. Una campaña archivada, sin días próximos o a la que se le quitó la conversación deja de
+     * estar entre lo vigente y el barrido de {@link #resolver} la retira con un tombstone. «Volver a la versión
+     * anterior» cambia {@code facts.version} y la huella, así que sale como revisión nueva del feed: el bot
+     * se guía por {@code facts.version}, no por el número de revisión del feed, que solo crece.
+     */
+    private List<Vigente> recorridos(Evento e, List<DiaEvento> proximos) {
+        var resultado = new ArrayList<Vigente>();
+        jdbc.sql("""
+                select c.id, c.nombre, c.codigo, f.tipo, v.numero, v.huella, v.definicion, v.aprobada_por
+                from crm.campana c join crm.recorrido_flujo f on f.campana_id = c.id
+                join crm.recorrido_version v on v.id = f.version_vigente_id
+                where c.evento_id = ? and c.estado = 'ACTIVA' order by c.id
+                """).param(e.getId()).query((rs, i) -> {
+                    UUID id = rs.getObject("id", UUID.class);
+                    ObjectNode contenido = c.json.createObjectNode().put("type", "RECORRIDO");
+                    contenido.putArray("palabras");
+                    contenido.put("respuesta", recortar("Conversación de la campaña " + rs.getString("nombre") + " (" + e.getNombre()
+                            + "), versión " + rs.getInt("numero") + "."));
+                    contenido.putObject("facts").put("campana_id", id.toString()).put("codigo", rs.getString("codigo"))
+                            .put("tipo", rs.getString("tipo")).put("version", rs.getInt("numero"))
+                            .put("huella", rs.getString("huella")).set("definicion", c.json.readTree(rs.getString("definicion")));
+                    return Map.entry(id, new Object[] {contenido, rs.getString("aprobada_por")});
+                }).list().forEach(fila -> {
+                    List<UUID> propios = jdbc.sql("select dia_evento_id from crm.campana_dia where campana_id = ?")
+                            .param(fila.getKey()).query(UUID.class).list();
+                    List<DiaEvento> vigentes = propios.isEmpty() ? proximos
+                            : proximos.stream().filter(d -> propios.contains(d.getId())).toList();
+                    if (vigentes.isEmpty()) return;
+                    Instant hasta = vigentes.stream().map(d -> d.finEn(e.getZona())).max(Comparator.naturalOrder()).orElseThrow();
+                    resultado.add(new Vigente("recorrido:" + fila.getKey(), e.getId(), (ObjectNode) fila.getValue()[0], hasta,
+                            (String) fila.getValue()[1], false));
                 });
         return resultado;
     }

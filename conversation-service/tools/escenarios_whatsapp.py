@@ -8,7 +8,16 @@ un esquema efímero y un número por escenario. Reglas que se revisan en cada me
 - la conversación sigue con el bot salvo donde el escenario admite pasar a una persona.
 
     python tools/escenarios_whatsapp.py --jar ../target/renaser-crm-0.0.1-SNAPSHOT.jar \\
-        --llaves ../.keys/dev-ed25519.json --clave-modelo-de ../.env [--con-evento] [--salida informe.json]
+        --llaves ../.keys/dev-ed25519.json [--real --clave-modelo-de ../.env] [--con-evento] \\
+        [--salida informe.json]
+
+Costo (spec 012, R7): por defecto el bot usa el MOTOR FALSO (gratis, sin red, sin clave). Con `--real` usa
+DeepSeek y la corrida se limita a `--max` escenarios (50 por defecto); pasar de 50 exige `--confirmo-costo`.
+
+    --archivo evals/escenarios-recorridos.json   otra suite (por defecto la de 112)
+    --rubrica                                    califica con evals/rubrica.py: vetos, estado CRM y
+                                                 permisos sin modelo; los 8 criterios de calidad con juez
+                                                 DeepSeek solo si hay `--real` (1 llamada por escenario)
 """
 
 import argparse
@@ -31,6 +40,7 @@ import psycopg
 from psycopg import sql
 
 RAIZ = Path(__file__).resolve().parents[1]
+MAX_POR_DEFECTO = 50
 BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation"
 CRM_DB = "postgresql://conversation_crm:solo-desarrollo@127.0.0.1:15435/renaser_conversation_crm"
 PNID, SECRETO, P_BOT, P_CRM = "100000000000077", "escenarios-firma", 18021, 18097
@@ -92,11 +102,22 @@ def esperar(url: str, segundos: int):
     raise SystemExit(f"no respondió {url}")
 
 
-def correr(store, escenario: dict, numero: int) -> dict:
+def sustituir(texto: str, claves: dict[str, str]) -> str:
+    """`{A}` -> id de la campaña sembrada con clave A; `{A.codigo}` -> su código."""
+    for clave, valor in claves.items():
+        texto = texto.replace("{" + clave + "}", valor)
+    return texto
+
+
+def correr(store, escenario: dict, numero: int, claves: dict[str, str] | None = None) -> dict:
     tel = f"519{numero:08d}"
     pasos, fallas = [], []
+    claves = claves or {}
     for paso in escenario["pasos"]:
         antes = len(salientes(store, tel))
+        paso = {**paso, "mensaje": sustituir(paso["mensaje"], claves)}
+        if paso.get("publicar_antes"):
+            publicar_antes(store, paso["publicar_antes"], claves)
         enviar(tel, paso["mensaje"])
         limite = time.time() + (8 if paso.get("sin_respuesta") else 40)
         nuevos = []
@@ -123,7 +144,9 @@ def correr(store, escenario: dict, numero: int) -> dict:
             for c in paso.get("no_contiene", []):
                 if c.lower() in respuesta.lower():
                     fallas.append(f"«{paso['mensaje']}»: no debía decir «{c}»")
-        pasos.append({"mensaje": paso["mensaje"], "respuesta": respuesta, "botones": botones})
+        pasos.append({"mensaje": paso["mensaje"], "respuesta": respuesta, "botones": botones,
+                      "textos": textos, "hechos": paso.get("hechos_crm"), "baja": bool(paso.get("baja")),
+                      "en": datetime.now().astimezone()})  # fmt: skip
     with store.conexion() as conn:
         fila = conn.execute(
             """SELECT c.atencion FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
@@ -137,27 +160,207 @@ def correr(store, escenario: dict, numero: int) -> dict:
     if escenario["baja"] and not suprimido:
         fallas.append("la baja no quedó registrada")
     return {"id": escenario["id"], "categoria": escenario["categoria"], "atencion": atencion,
-            "pasos": pasos, "fallas": fallas}  # fmt: skip
+            "pasos": pasos, "fallas": fallas, "tel": tel}  # fmt: skip
+
+
+def cargar_rubrica():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("evals_rubrica", RAIZ / "evals/rubrica.py")
+    modulo = importlib.util.module_from_spec(spec)
+    sys.modules["evals_rubrica"] = modulo
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def tabla_existe(store, nombre: str) -> bool:
+    with store.conexion() as conn:
+        return conn.execute("SELECT to_regclass(%s) IS NOT NULL AS ok", (nombre,)).fetchone()["ok"]
+
+
+_DEFINICIONES: dict[str, tuple[str, dict]] = {}  # id de campaña -> (código, definición)
+
+
+def insertar_version(store, cid: str, codigo: str, version: int, definicion: dict) -> None:
+    texto = json.dumps(definicion, ensure_ascii=False)
+    with store.conexion() as conn:
+        conn.execute("UPDATE recorrido_version SET vigente=false WHERE campana_id=%s", (cid,))
+        conn.execute(
+            """INSERT INTO recorrido_version (campana_id, version, codigo, tipo, huella, definicion,
+            vigente, recibida_en) VALUES (%s,%s,%s,%s,%s,%s::jsonb,true,now())""",
+            (cid, version, codigo, definicion["tipo"], hashlib.sha256(texto.encode()).hexdigest(), texto),
+        )
+    _DEFINICIONES[cid] = (codigo, definicion)
+
+
+def sembrar(store, escenario: dict) -> dict[str, str]:
+    """Carga a mano las versiones de recorrido de `siembra` en el bot (tabla `recorrido_version`, 019).
+
+    Devuelve {clave: id de campaña, clave.codigo: código}. Es lo que hace el feed del CRM, sin el CRM:
+    la prueba independiente de US1 (quickstart Q2, Q3, Q11).
+    """
+    claves = {}
+    for camp in escenario.get("siembra", {}).get("campanas", []):
+        cid, codigo = str(uuid.uuid4()), camp.get("codigo") or "esc" + uuid.uuid4().hex[:6]
+        insertar_version(store, cid, codigo, camp.get("version", 1), camp["definicion"])
+        claves[camp["clave"]] = cid
+        claves[camp["clave"] + ".codigo"] = codigo
+    return claves
+
+
+def publicar_antes(store, pubs: list[dict], claves: dict[str, str]) -> None:
+    """Publica una versión nueva (con textos cambiados) de una campaña ya sembrada, antes de un paso."""
+    for pub in pubs:
+        cid = claves[pub["clave"]]
+        codigo, base = _DEFINICIONES[cid]
+        definicion = json.loads(json.dumps(base))
+        for p in definicion["pasos"]:
+            if p["id"] in pub.get("textos", {}):
+                p["mensaje"] = {"texto": pub["textos"][p["id"]]}
+        insertar_version(store, cid, codigo, pub["version"], definicion)
+
+
+def capacidades(store) -> set[str]:
+    """Qué puede hacer hoy el arnés: `recorridos` (019 aplicada).
+
+    `envios` y `crm_apagable` siguen sin implementarse en el arnés: los escenarios que los piden se omiten
+    (y se dice) hasta que F2 (T026-T028) fije cómo disparar envíos y alguien apague el CRM a mitad de turno.
+    """
+    return {"recorridos"} if tabla_existe(store, "recorrido_version") else set()
+
+
+def consultar_estado(store, tel: str, claves: dict[str, str]) -> dict[str, tuple[str, str]]:
+    """{clave de campaña: (estado_canonico, tipo)} del bot; vacío si aún no existe la tabla (019)."""
+    if not tabla_existe(store, "recorrido"):
+        return {}
+    inverso = {v: k for k, v in claves.items() if "." not in k}
+    with store.conexion() as conn:
+        filas = conn.execute(
+            """SELECT r.campana_id::text AS campana, r.estado_canonico, v.tipo FROM recorrido r
+            JOIN conversacion c ON c.id=r.conversacion_id JOIN identidad_canal i ON i.id=c.identidad_id
+            JOIN recorrido_version v ON v.campana_id=r.campana_id AND v.version=r.version
+            WHERE i.interlocutor=%s""",
+            (tel,),
+        ).fetchall()
+    return {inverso.get(f["campana"], f["campana"]): (f["estado_canonico"], f["tipo"]) for f in filas}
+
+
+def consultar_envios(store, tel: str, baja_en, zona: str = "America/Lima") -> list:
+    """Decisiones del calendario (tabla `calendario_decision`, 019) de esa persona; vacío si no existe aún."""
+    if not tabla_existe(store, "calendario_decision"):
+        return []
+    from zoneinfo import ZoneInfo
+
+    rb = sys.modules["evals_rubrica"]
+    with store.conexion() as conn:
+        filas = conn.execute(
+            "SELECT clase, decision, motivo, en FROM calendario_decision WHERE interlocutor=%s ORDER BY en",
+            (tel,),
+        ).fetchall()
+    out = []
+    for f in filas:
+        local = f["en"].astimezone(ZoneInfo(zona))
+        out.append(rb.Envio(local.strftime("%Y-%m-%d"), local.strftime("%H:%M"), f["clase"], f["decision"],
+                            f["motivo"] or "", bool(baja_en and f["en"] >= baja_en)))  # fmt: skip
+    return out
+
+
+def evidencia(store, escenario: dict, r: dict, claves: dict[str, str]):
+    """Convierte lo que pasó en un escenario en la `Evidencia` de la rúbrica."""
+    rb = sys.modules["evals_rubrica"]
+    hechos, turnos, baja_turno, baja_en = {}, [], None, None
+    for i, p in enumerate(r["pasos"]):
+        hechos = {**hechos, **(p.get("hechos") or {})}
+        turnos.append(rb.Turno(p["mensaje"], p["textos"], dict(hechos)))
+        if baja_turno is None and (p.get("baja") or (escenario.get("baja") and i == _indice_baja(escenario))):
+            baja_turno, baja_en = i, p["en"]
+    estados = consultar_estado(store, r["tel"], claves)
+    esperado = escenario.get("estado_crm_esperado")
+    unica = next(iter(estados.values()), (None, "GRATUITO"))
+    return rb.Evidencia(
+        turnos=turnos,
+        facts=escenario.get("facts", {}),
+        telefono_propio=r["tel"],
+        ajenos=escenario.get("ajenos", []),
+        baja_en_turno=baja_turno,
+        envios=consultar_envios(store, r["tel"], baja_en),
+        calendario=escenario.get("calendario", {}),
+        acciones=escenario.get("acciones", []),
+        tipo_recorrido=unica[1],
+        estado_observado=None if isinstance(esperado, dict) else unica[0],
+        hechos_finales=hechos,
+        estados={k: v[0] for k, v in estados.items()},
+        tipos={k: v[1] for k, v in estados.items()},
+        hechos_por_campana={k: hechos for k in estados},
+    )
+
+
+def _indice_baja(escenario: dict) -> int:
+    pasos = escenario["pasos"]
+    return next((i for i, p in enumerate(pasos) if p.get("baja") or p.get("sin_respuesta")), 0)
+
+
+def juez_deepseek(args, clave: str):
+    """Juez real: una llamada a DeepSeek por escenario (compatible con OpenAI). Solo con --real."""
+    rb = sys.modules["evals_rubrica"]
+    sys.path.insert(0, str(RAIZ / "src"))
+    from renaser_conversacion.settings import Settings
+
+    ajustes = Settings()
+
+    def llamar(sistema: str, usuario: str) -> str:
+        r = httpx.post(f"{ajustes.model_base_url.rstrip('/')}/chat/completions",
+                       headers={"Authorization": f"Bearer {clave}"}, timeout=60,
+                       json={"model": ajustes.model_name, "temperature": 0,
+                             "response_format": {"type": "json_object"},
+                             "messages": [{"role": "system", "content": sistema},
+                                          {"role": "user", "content": usuario}]})  # fmt: skip
+        r.raise_for_status()
+        return r.json()["choices"][0]["message"]["content"]
+
+    return rb.JuezModelo(llamar)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--jar", required=True)
     parser.add_argument("--llaves", required=True, help="JSON con privateKey/publicKey de los tickets")
-    parser.add_argument("--clave-modelo-de", required=True, help=".env con DEEPSEEK_API_KEY")
+    parser.add_argument("--clave-modelo-de", help=".env con DEEPSEEK_API_KEY (solo con --real)")
+    parser.add_argument("--real", action="store_true", help="usa DeepSeek (cuesta); sin esto, motor falso")
+    parser.add_argument("--archivo", default="evals/escenarios-whatsapp.json", help="suite de escenarios")
+    parser.add_argument("--rubrica", action="store_true", help="califica con evals/rubrica.py")
+    parser.add_argument("--max", type=int, default=MAX_POR_DEFECTO, help="tope de escenarios con --real (50)")
+    parser.add_argument("--confirmo-costo", action="store_true", help="permite --max > 50 con --real")
     parser.add_argument("--con-evento", action="store_true", help="publica un evento ficticio en el CRM")
     parser.add_argument("--solo", help="categorías separadas por coma")
     parser.add_argument("--salida", default="")
     args = parser.parse_args()
 
-    datos = json.loads((RAIZ / "evals/escenarios-whatsapp.json").read_text())["escenarios"]
+    archivo = Path(args.archivo)
+    datos = json.loads((archivo if archivo.is_absolute() else RAIZ / archivo).read_text())["escenarios"]
     if args.solo:
         datos = [e for e in datos if e["categoria"] in args.solo.split(",")]
-    clave = next(
-        linea.split("=", 1)[1].strip().strip("'\"")
-        for linea in Path(args.clave_modelo_de).read_text().splitlines()
-        if linea.startswith("DEEPSEEK_API_KEY=")
-    )
+    if args.real:
+        if args.max > MAX_POR_DEFECTO and not args.confirmo_costo:
+            parser.error(f"--real con --max {args.max} (más de {MAX_POR_DEFECTO}) exige --confirmo-costo")
+        if not args.clave_modelo_de:
+            parser.error("--real exige --clave-modelo-de")
+        if len(datos) > args.max:
+            print(
+                f"AVISO: con --real se corren solo {args.max} de {len(datos)} escenarios (--max)", flush=True
+            )
+            datos = datos[: args.max]
+    clave = ""
+    if args.real:
+        clave = next(
+            linea.split("=", 1)[1].strip().strip("'\"")
+            for linea in Path(args.clave_modelo_de).read_text().splitlines()
+            if linea.startswith("DEEPSEEK_API_KEY=")
+        )
+    calificados, omitidos = [], []
+    if args.rubrica:
+        rubrica = cargar_rubrica()
+        juez = juez_deepseek(args, clave) if args.real else rubrica.JuezFalso()
     sys.path.insert(0, str(RAIZ / "src"))
     from renaser_conversacion.dominio.modelos import ahora, nuevo_id
 
@@ -187,7 +390,7 @@ def main():
         stdout=log, stderr=subprocess.STDOUT,
     )  # fmt: skip
     env = {**os.environ, "CONVERSATION_DATABASE_URL": BOT_DB, "CONVERSATION_DATABASE_SCHEMA": esquema,
-           "CONVERSATION_MODEL_MODE": "real", "CONVERSATION_MODEL_API_KEY": clave,
+           "CONVERSATION_MODEL_MODE": "real" if args.real else "fake", "CONVERSATION_MODEL_API_KEY": clave,
            "CONVERSATION_MODEL_PRECIO_1K_TOKENS": "0.002", "CONVERSATION_CHANNEL_MODE": "fake",
            "CONVERSATION_META_APP_SECRET": SECRETO, "CONVERSATION_BURST_SECONDS": "0",
            "CONVERSATION_CRM_BASE_URL": f"http://127.0.0.1:{P_CRM}",
@@ -247,8 +450,22 @@ def main():
         esperar(f"http://127.0.0.1:{P_BOT}/health/ready", 40)
         time.sleep(4)  # que el worker lea el feed del CRM
         for i, escenario in enumerate(datos):
-            r = correr(store, escenario, 10_000 + i)
+            claves = {}
+            pide = set(escenario.get("requiere", []))
+            if escenario.get("siembra"):
+                pide.add("recorridos")
+            if pide - capacidades(store):
+                print(f"- {escenario['id']} omitido: falta {sorted(pide - capacidades(store))}", flush=True)
+                omitidos.append(escenario["id"])
+                continue
+            if escenario.get("siembra"):
+                claves = sembrar(store, escenario)
+            r = correr(store, escenario, 10_000 + i, claves)
             resultados.append(r)
+            if args.rubrica:
+                cal = rubrica.calificar(escenario, evidencia(store, escenario, r, claves), juez)
+                calificados.append(cal)
+                r["rubrica"] = cal.a_dict()
             marca = "✗" if r["fallas"] else "✓"
             ultima = (r["pasos"][-1]["respuesta"] or "(sin respuesta)").splitlines()[0][:70]
             print(
@@ -274,6 +491,16 @@ def main():
             print(f"   👤 {paso['mensaje']}\n   🤖 {paso['respuesta'][:300]}")
     if por_categoria:
         print("\nfallas por categoría:", dict(por_categoria))
+    if args.rubrica and calificados:
+        print("\n" + rubrica.reporte(calificados))
+        print(
+            f"  llamadas del juez: {getattr(juez, 'llamadas', 0)} (modelo {'real' if args.real else 'falso'})"
+        )
+        malos = malos or [r for r in calificados if not r.aprobado]
+    if omitidos:
+        print(
+            f"\nomitidos por falta de capacidades: {len(omitidos)} ({', '.join(omitidos)})"
+        )
     if args.salida:
         Path(args.salida).write_text(json.dumps(resultados, ensure_ascii=False, indent=1, default=str))
     sys.exit(1 if malos else 0)

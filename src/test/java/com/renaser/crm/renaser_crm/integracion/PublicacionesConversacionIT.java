@@ -185,6 +185,78 @@ class PublicacionesConversacionIT extends BaseConversacionUS4 {
     @AfterEach
     void sinPreguntas() {
         jdbc.sql("delete from crm.conocimiento_faq").update();
+        com.renaser.crm.renaser_crm.recorridos.LimpiaRecorridos.todo(jdbc);
+    }
+
+    // ------------------------------------------------------------------ conversación del bot por campaña (spec 012, T008)
+
+    @Test
+    void publicaSoloLaVersionVigenteDelRecorridoYLaRetiraConTombstone() throws Exception {
+        UUID flujo = com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.flujo(jdbc, campana, "GRATUITO");
+        UUID v1 = com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.version(jdbc, flujo, 1,
+                com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.DEFINICION);
+        // Con borrador o versión sin vigente, el bot no recibe nada.
+        String cursor = recorrer(null, 50).cursor();
+        assertThat(deLaEntidad(feed(null, 50).path("items"), "recorrido:" + campana)).isNull();
+
+        com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.vigente(jdbc, flujo, v1);
+        JsonNode cambio = feed(cursor, 50);
+        JsonNode r = deLaEntidad(cambio.path("items"), "recorrido:" + campana);
+        assertThat(r).isNotNull();
+        assertThat(cambio.path("items")).hasSize(1);
+        assertThat(r.path("source").asString()).isEqualTo("crm");
+        assertThat(r.path("retired").asBoolean()).isFalse();
+        assertThat(r.path("revision").asLong()).isEqualTo(1);
+        assertThat(Instant.parse(r.path("valid_until").asString())).isEqualTo(dia.finEn(zona));
+        assertThat(r.path("content").path("type").asString()).isEqualTo("RECORRIDO");
+        assertThat(r.path("content").path("palabras")).isEmpty();
+        JsonNode hechos = r.path("content").path("facts");
+        assertThat(hechos.path("campana_id").asString()).isEqualTo(campana.toString());
+        assertThat(hechos.path("codigo").asString()).isEqualTo("us4c1");
+        assertThat(hechos.path("tipo").asString()).isEqualTo("GRATUITO");
+        assertThat(hechos.path("version").asInt()).isEqualTo(1);
+        assertThat(hechos.path("huella").asString()).hasSize(64);
+        assertThat(hechos.path("definicion").path("inicio").asString()).isEqualTo("bienvenida");
+        assertThat(hechos.path("definicion").path("pasos").get(0).path("mensaje").path("texto").asString()).contains("{{evento}}");
+        // Una campaña de otro evento no la ve ni la menciona.
+        assertThat(feed(null, 50).toString()).doesNotContain(campanaAjena.toString());
+
+        // Publicar la versión 2 y volver a la 1: ambas salen como revisión nueva, con su número de versión.
+        UUID v2 = com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.version(jdbc, flujo, 2,
+                com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.DEFINICION.replace("Gracias por escribir", "Mil gracias por escribir"));
+        com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.vigente(jdbc, flujo, v2);
+        cursor = cambio.path("next_cursor").asString();
+        r = deLaEntidad(feed(cursor, 50).path("items"), "recorrido:" + campana);
+        assertThat(r.path("revision").asLong()).isEqualTo(2);
+        assertThat(r.path("content").path("facts").path("version").asInt()).isEqualTo(2);
+        cursor = feed(cursor, 50).path("next_cursor").asString();
+        com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.vigente(jdbc, flujo, v1);
+        r = deLaEntidad(feed(cursor, 50).path("items"), "recorrido:" + campana);
+        assertThat(r.path("revision").asLong()).isEqualTo(3);
+        assertThat(r.path("content").path("facts").path("version").asInt()).isEqualTo(1);
+        cursor = feed(cursor, 50).path("next_cursor").asString();
+
+        // Quitar la conversación propia: tombstone del mismo tipo, sin datos.
+        jdbc.sql("update crm.recorrido_flujo set version_vigente_id = null where id = ?").param(flujo).update();
+        r = deLaEntidad(feed(cursor, 50).path("items"), "recorrido:" + campana);
+        assertThat(r.path("retired").asBoolean()).isTrue();
+        assertThat(r.path("revision").asLong()).isEqualTo(4);
+        assertThat(r.path("content").path("type").asString()).isEqualTo("RECORRIDO");
+        assertThat(r.path("content").path("facts").isEmpty()).isTrue();
+        assertThat(r.path("valid_until").isNull()).isTrue();
+    }
+
+    @Test
+    void archivarLaCampanaRetiraSuRecorrido() throws Exception {
+        UUID flujo = com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.flujo(jdbc, campana, "GRATUITO");
+        com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.vigente(jdbc, flujo,
+                com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.version(jdbc, flujo, 1,
+                        com.renaser.crm.renaser_crm.recorridos.RecorridosFixture.DEFINICION));
+        String cursor = recorrer(null, 50).cursor();
+        jdbc.sql("update crm.campana set estado = 'ARCHIVADA' where id = ?").param(campana).update();
+        JsonNode r = deLaEntidad(feed(cursor, 50).path("items"), "recorrido:" + campana);
+        assertThat(r.path("retired").asBoolean()).isTrue();
+        assertThat(deLaEntidad(feed(null, 50).path("items"), "recorrido:" + campana).path("retired").asBoolean()).isTrue();
     }
 
     @Test

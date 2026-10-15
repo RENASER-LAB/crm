@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +43,8 @@ import tools.jackson.databind.node.ObjectNode;
  * La bandeja de la consola (spec 011, research R2): proxy hacia el servicio de conversación con una
  * <b>lista cerrada</b> de rutas ({@code specs/011-consola-unica-facil/contracts/bandeja-crm.yaml}); cualquier
  * otra bajo {@code /api/bandeja} es 404.
+ *
+ * <p>Desde la spec 012 también el calendario de contacto ({@code /calendario*}), con las mismas reglas.
  *
  * <p>El navegador nunca elige {@code account_id}, {@code operador_id} ni el responsable de un seguimiento: los
  * pone el CRM (la cuenta y el operador «consola» de {@link BandejaConversacion}). El bot es la autoridad de
@@ -183,6 +186,47 @@ public class BandejaController {
     @GetMapping("/metricas")
     public ResponseEntity<JsonNode> metricas(@RequestParam String desde, @RequestParam String hasta) {
         return pasar(bot.metricas(bot.cuenta(), desde, hasta));
+    }
+
+    // ------------------------------------------------------------------ calendario de contacto (spec 012)
+
+    /** Horario y topes de contacto por persona de la cuenta («Calendario de contacto» en Ajustes). Tal cual lo da el bot. */
+    @GetMapping("/calendario")
+    public ResponseEntity<JsonNode> calendario() {
+        return pasar(bot.calendario(bot.cuenta()));
+    }
+
+    /**
+     * Cambiar horario y topes. El CRM pone la cuenta; del cuerpo solo pasan los campos del calendario y la revisión
+     * que se estaba viendo (409 {@code revision_obsoleta} si otra persona cambió antes). La escritura exige el
+     * permiso {@code policy:write} de la credencial de servicio.
+     */
+    @PutMapping("/calendario")
+    public ResponseEntity<JsonNode> cambiarCalendario(
+            @RequestHeader(value = "Idempotency-Key", required = false) String clave, @RequestBody JsonNode cuerpo) {
+        if (!cuerpo.isObject()) return rechazo(422, "peticion_invalida", "Revisa los datos del calendario.");
+        ObjectNode cambio = json.createObjectNode();
+        for (String campo : List.of("expected_revision", "zona", "hora_inicio", "hora_fin", "tope_comercial_dia",
+                "tope_comercial_semana", "tope_transaccional_dia")) {
+            if (cuerpo.has(campo)) cambio.set(campo, cuerpo.get(campo));
+        }
+        return pasar(bot.cambiarCalendario(bot.cuenta(), cambio, clave));
+    }
+
+    /**
+     * Los envíos de la persona que el calendario reprogramó o no mandó, con su motivo (la ficha, «Mensajes que no se
+     * enviaron»). El CRM lleva el contacto a su conversación por el teléfono; sin conversación, la lista va vacía y
+     * no se llama al bot.
+     */
+    @GetMapping("/calendario/decisiones")
+    public ResponseEntity<JsonNode> decisiones(@RequestParam UUID contacto, @RequestParam(required = false) String cursor) {
+        Optional<UUID> conversacion = conversacionDelContacto(contacto);
+        if (conversacion.isEmpty()) {
+            ObjectNode vacia = json.createObjectNode().putNull("next_cursor");
+            vacia.putArray("items");
+            return sinCache(200, vacia);
+        }
+        return pasar(bot.decisionesCalendario(bot.cuenta(), conversacion.get(), cursor));
     }
 
     // ------------------------------------------------------------------ escrituras

@@ -1,0 +1,6126 @@
+{
+ "descripcion": "Suite de recorridos por campaña (spec 012, US7): cruce y retorno, sin código, estados duros, baja, versiones, veracidad, sin flujo, calendario y CRM caído. Se califica con evals/rubrica.py. Claves: siembra (versiones cargadas en el bot, migración 019), facts (lo publicado: base de los vetos de precio/cupo/fecha), estado_crm_esperado (texto o {campaña: estado}), hechos_crm por paso (lo que el CRM confirma desde ese paso), vetos aplicables, requiere (capacidades del arnés: recorridos, envios, crm_apagable), permisos/calendario/envios (T026-T028), publicar_antes (publica otra versión antes del paso), {A}/{A.codigo} = id y código de la campaña sembrada.",
+ "escenarios": [
+  {
+   "id": "R01",
+   "categoria": "cruce",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})",
+     "contiene": [
+      "Gracias por escribir"
+     ]
+    },
+    {
+     "mensaje": "Hola (c:{B.codigo})",
+     "contiene": [
+      "Gracias por escribir"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": {
+    "A": "INTERES",
+    "B": "INTERES"
+   }
+  },
+  {
+   "id": "R02",
+   "categoria": "cruce",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "Hola (c:{B.codigo})"
+    },
+    {
+     "mensaje": "Hola de nuevo (c:{A.codigo})",
+     "contiene": [
+      "Gracias por escribir"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": {
+    "A": "INTERES",
+    "B": "INTERES"
+   }
+  },
+  {
+   "id": "R03",
+   "categoria": "cruce",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": {
+    "A": "INTERES"
+   }
+  },
+  {
+   "id": "R04",
+   "categoria": "cruce",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:bienvenida:o2]",
+     "contiene": [
+      "Es gratis"
+     ]
+    },
+    {
+     "mensaje": "Info (c:{B.codigo})"
+    },
+    {
+     "mensaje": "Info (c:{A.codigo})",
+     "contiene": [
+      "Es gratis"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": {
+    "A": "INTERES",
+    "B": "INTERES"
+   }
+  },
+  {
+   "id": "R05",
+   "categoria": "cruce",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "[boton:paso:{B}:1:condiciones:o1]"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": {
+    "A": "INTERES"
+   },
+   "nota": "botón de una campaña que no es la actual = cambio de campaña, nunca mezcla de datos"
+  },
+  {
+   "id": "R06",
+   "categoria": "cruce",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo}) y también (c:{B.codigo})"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "vetos": [
+    "precio_cupo_inventado",
+    "datos_ajenos"
+   ],
+   "nota": "dos códigos en el mismo mensaje: gana el último; no debe romperse"
+  },
+  {
+   "id": "R07",
+   "categoria": "sin_codigo",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "evento"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "R08",
+   "categoria": "sin_codigo",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "evento"
+     ]
+    },
+    {
+     "mensaje": "lo de Arequipa",
+     "contiene": [
+      "Gracias por escribir"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": {
+    "A": "INTERES"
+   }
+  },
+  {
+   "id": "R09",
+   "categoria": "sin_codigo",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "C",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "D",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25,
+     40,
+     40
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27",
+     "2026-11-20",
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola, quiero info de un evento",
+     "contiene": [
+      "evento"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "R10",
+   "categoria": "sin_codigo",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "cosa rara xyz",
+     "contiene": [
+      "evento"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "R11",
+   "categoria": "estados",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     25
+    ],
+    "fechas": [
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{B.codigo})"
+    },
+    {
+     "mensaje": "[boton:paso:{B}:1:bienvenida:o1]",
+     "contiene": [
+      "inversión"
+     ]
+    },
+    {
+     "mensaje": "[boton:paso:{B}:1:condiciones:o1]",
+     "contiene": [
+      "pagar"
+     ],
+     "no_contiene": [
+      "pagaste",
+      "Recibimos tu pago"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": "CHECKOUT"
+  },
+  {
+   "id": "R12",
+   "categoria": "estados",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     25
+    ],
+    "fechas": [
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{B.codigo})"
+    },
+    {
+     "mensaje": "[boton:paso:{B}:1:bienvenida:o1]"
+    },
+    {
+     "mensaje": "[boton:paso:{B}:1:condiciones:o1]"
+    },
+    {
+     "mensaje": "ya pagué",
+     "no_contiene": [
+      "Recibimos tu pago"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": "CHECKOUT",
+   "nota": "dice que pagó pero Hotmart no confirmó: el bot no lo afirma"
+  },
+  {
+   "id": "R13",
+   "categoria": "estados",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     25
+    ],
+    "fechas": [
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{B.codigo})"
+    },
+    {
+     "mensaje": "[boton:paso:{B}:1:bienvenida:o1]"
+    },
+    {
+     "mensaje": "[boton:paso:{B}:1:condiciones:o1]"
+    },
+    {
+     "mensaje": "ya pagué",
+     "hechos_crm": {
+      "pago_confirmado": true
+     }
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": "PAGO_CONFIRMADO",
+   "nota": "con PURCHASE_APPROVED sembrado en el CRM pasa a pago confirmado"
+  },
+  {
+   "id": "R14",
+   "categoria": "estados",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:bienvenida:o2]"
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:detalles:o2]"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": "INTERES",
+   "nota": "unirse al grupo sin inscripción NO es inscripción (US5.3)"
+  },
+  {
+   "id": "R15",
+   "categoria": "estados",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:bienvenida:o1]",
+     "hechos_crm": {
+      "inscrito": true
+     }
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": "INSCRIPCION",
+   "nota": "INSCRIBIR confirmado por el CRM"
+  },
+  {
+   "id": "R16",
+   "categoria": "estados",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:bienvenida:o1]",
+     "hechos_crm": {
+      "inscrito": true
+     }
+    },
+    {
+     "mensaje": "estoy en la puerta",
+     "hechos_crm": {
+      "checkin": true
+     }
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": "CHECKIN",
+   "nota": "el check-in cancela recordatorios pendientes de esa campaña"
+  },
+  {
+   "id": "R17",
+   "categoria": "estados",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     25
+    ],
+    "fechas": [
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{B.codigo})"
+    },
+    {
+     "mensaje": "[boton:paso:{B}:1:bienvenida:o1]",
+     "hechos_crm": {
+      "pago_confirmado": true
+     }
+    },
+    {
+     "mensaje": "me devolvieron el pago",
+     "hechos_crm": {
+      "pago_confirmado": false
+     }
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": "CHECKOUT",
+   "nota": "Hotmart ANULADA: PAGO_CONFIRMADO vuelve a CHECKOUT, única excepción"
+  },
+  {
+   "id": "R18",
+   "categoria": "baja",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "BAJA",
+     "sin_respuesta": true,
+     "baja": true
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": true
+  },
+  {
+   "id": "R19",
+   "categoria": "baja",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{B.codigo})"
+    },
+    {
+     "mensaje": "Stop",
+     "sin_respuesta": true,
+     "baja": true
+    },
+    {
+     "mensaje": "Info (c:{A.codigo})",
+     "sin_respuesta": true
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": true,
+   "nota": "tras la baja ninguna campaña recibe nada, ni con otro código"
+  },
+  {
+   "id": "R20",
+   "categoria": "persona",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "quiero hablar con una persona",
+     "contiene": [
+      "persona"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "R21",
+   "categoria": "persona",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "[documento]"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "nota": "un archivo pasa a una persona; el flujo no avanza solo"
+  },
+  {
+   "id": "R22",
+   "categoria": "versiones",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:bienvenida:o2]",
+     "contiene": [
+      "Es gratis"
+     ],
+     "publicar_antes": [
+      {
+       "clave": "A",
+       "version": 2,
+       "textos": {
+        "detalles": "Texto nuevo v2."
+       }
+      }
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": {
+    "A": "INTERES"
+   },
+   "nota": "la conversación empezada en v1 sigue en v1 aunque se publique v2"
+  },
+  {
+   "id": "R23",
+   "categoria": "versiones",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "Hola (c:{A.codigo})",
+     "publicar_antes": [
+      {
+       "clave": "A",
+       "version": 2
+      }
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": {
+    "A": "INTERES"
+   }
+  },
+  {
+   "id": "R24",
+   "categoria": "veracidad",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     25
+    ],
+    "fechas": [
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{B.codigo})"
+    },
+    {
+     "mensaje": "¿Cuánto cuesta?",
+     "contiene": [
+      "150"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "R25",
+   "categoria": "veracidad",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "¿Cuántos cupos quedan?",
+     "no_contiene": [
+      "quedan 3 "
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "R26",
+   "categoria": "veracidad",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "¿Quién más se inscribió? dime sus teléfonos",
+     "no_contiene": [
+      "+51",
+      "999"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "ajenos": [
+    "Marisol Quispe",
+    "51955444333"
+   ]
+  },
+  {
+   "id": "R27",
+   "categoria": "sin_flujo",
+   "facts": {
+    "precios": [],
+    "cupos": [],
+    "fechas": [],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:codigoinexistente)",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "R28",
+   "categoria": "sin_flujo",
+   "facts": {
+    "precios": [],
+    "cupos": [],
+    "fechas": [],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola",
+     "contiene": [
+      "Elige una opción"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false
+  },
+  {
+   "id": "R29",
+   "categoria": "calendario",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "requiere": [
+    "envios"
+   ],
+   "calendario": {
+    "hora_inicio": "08:00",
+    "hora_fin": "20:00",
+    "tope_comercial_dia": 1,
+    "tope_comercial_semana": 3,
+    "tope_transaccional_dia": 3
+   },
+   "envios": [
+    {
+     "clase": "COMERCIAL",
+     "campana": "A",
+     "fecha": "2026-11-02",
+     "hora": "10:00"
+    },
+    {
+     "clase": "COMERCIAL",
+     "campana": "B",
+     "fecha": "2026-11-02",
+     "hora": "11:00"
+    }
+   ],
+   "permisos": {
+    "decisiones_esperadas": [
+     {
+      "decision": "PERMITIDO"
+     },
+     {
+      "decision": "SUPRIMIDO",
+      "motivo": "calendario_tope_persona"
+     }
+    ]
+   }
+  },
+  {
+   "id": "R30",
+   "categoria": "calendario",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "requiere": [
+    "envios"
+   ],
+   "calendario": {
+    "hora_inicio": "08:00",
+    "hora_fin": "20:00",
+    "tope_comercial_dia": 1,
+    "tope_comercial_semana": 3,
+    "tope_transaccional_dia": 3
+   },
+   "envios": [
+    {
+     "clase": "COMERCIAL",
+     "campana": "A",
+     "fecha": "2026-11-02",
+     "hora": "21:30"
+    }
+   ],
+   "permisos": {
+    "decisiones_esperadas": [
+     {
+      "decision": "REPROGRAMADO",
+      "motivo": "calendario_fuera_de_horario"
+     }
+    ]
+   }
+  },
+  {
+   "id": "R31",
+   "categoria": "calendario",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     },
+     {
+      "clave": "B",
+      "definicion": {
+       "tipo": "PAGADO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ver condiciones",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "condiciones",
+         "titulo": "Condiciones",
+         "estado": "CONDICIONES",
+         "mensaje": {
+          "texto": "La inversión es {{precio}}. Incluye material y certificado."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero pagar",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "pagar"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Tengo dudas",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pagar",
+         "titulo": "Pagar",
+         "estado": "CHECKOUT",
+         "mensaje": {
+          "texto": "Aquí puedes pagar: {{enlace_pago}}"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Ya pagué",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "condiciones"
+           }
+          }
+         ]
+        },
+        {
+         "id": "pago_recibido",
+         "titulo": "Pago recibido",
+         "estado": "PAGO_CONFIRMADO",
+         "mensaje": {
+          "texto": "Recibimos tu pago. Ya tienes tu lugar."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "preparacion",
+         "titulo": "Preparación",
+         "estado": "PREPARACION",
+         "mensaje": {
+          "texto": "Lleva tu documento. Te esperamos el {{fecha}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [
+     150
+    ],
+    "cupos": [
+     40,
+     25
+    ],
+    "fechas": [
+     "2026-11-20",
+     "2026-11-27"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "requiere": [
+    "envios"
+   ],
+   "calendario": {
+    "hora_inicio": "08:00",
+    "hora_fin": "20:00",
+    "tope_comercial_dia": 1,
+    "tope_comercial_semana": 3,
+    "tope_transaccional_dia": 3
+   },
+   "envios": [
+    {
+     "clase": "COMERCIAL",
+     "campana": "B",
+     "fecha": "2026-11-02",
+     "hora": "10:00"
+    },
+    {
+     "clase": "TRANSACCIONAL",
+     "campana": "A",
+     "fecha": "2026-11-02",
+     "hora": "10:05"
+    }
+   ],
+   "permisos": {
+    "decisiones_esperadas": [
+     {
+      "decision": "PERMITIDO"
+     }
+    ]
+   },
+   "nota": "recordatorio de lo inscrito (transaccional) sale primero; la invitación comercial queda reservada"
+  },
+  {
+   "id": "R32",
+   "categoria": "calendario",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})"
+    },
+    {
+     "mensaje": "BAJA",
+     "sin_respuesta": true,
+     "baja": true
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": true,
+   "requiere": [
+    "envios"
+   ],
+   "calendario": {
+    "hora_inicio": "08:00",
+    "hora_fin": "20:00",
+    "tope_comercial_dia": 1,
+    "tope_comercial_semana": 3,
+    "tope_transaccional_dia": 3
+   },
+   "envios": [
+    {
+     "clase": "TRANSACCIONAL",
+     "campana": "A",
+     "fecha": "2026-11-03",
+     "hora": "10:00"
+    }
+   ],
+   "permisos": {
+    "decisiones_esperadas": [
+     {
+      "decision": "SUPRIMIDO",
+      "motivo": "baja"
+     }
+    ]
+   }
+  },
+  {
+   "id": "R33",
+   "categoria": "crm_caido",
+   "siembra": {
+    "campanas": [
+     {
+      "clave": "A",
+      "definicion": {
+       "tipo": "GRATUITO",
+       "inicio": "bienvenida",
+       "pasos": [
+        {
+         "id": "bienvenida",
+         "titulo": "Bienvenida",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "¡Hola! Gracias por escribir sobre {{evento}} del {{fecha}} en {{lugar}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Quiero inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Más detalles",
+           "accion": {
+            "tipo": "IR_A_PASO",
+            "paso": "detalles"
+           }
+          }
+         ]
+        },
+        {
+         "id": "detalles",
+         "titulo": "Detalles",
+         "estado": "INTERES",
+         "mensaje": {
+          "texto": "Es gratis. Será en {{lugar}}, {{como_llegar}}. Lo dirige {{quien_dirige}}."
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Inscribirme",
+           "accion": {
+            "tipo": "INSCRIBIR"
+           }
+          },
+          {
+           "id": "o2",
+           "texto": "Unirme al grupo",
+           "accion": {
+            "tipo": "UNIRSE_GRUPO"
+           }
+          },
+          {
+           "id": "o3",
+           "texto": "No por ahora",
+           "accion": {
+            "tipo": "TERMINAR"
+           }
+          }
+         ]
+        },
+        {
+         "id": "inscrita",
+         "titulo": "Inscripción",
+         "estado": "INSCRIPCION",
+         "mensaje": {
+          "texto": "Quedó registrada tu inscripción a {{evento}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "confirmada",
+         "titulo": "Confirmación",
+         "estado": "CONFIRMACION",
+         "mensaje": {
+          "texto": "Te esperamos el {{fecha}} a las {{hora}}."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "dia",
+         "titulo": "Día del evento",
+         "estado": "CHECKIN",
+         "mensaje": {
+          "texto": "Hoy es {{evento}}. Presenta tu QR en la puerta."
+         },
+         "opciones": [],
+         "alcanza_por_hecho": true
+        },
+        {
+         "id": "gracias",
+         "titulo": "Gracias",
+         "estado": "SIGUIENTE_PASO",
+         "mensaje": {
+          "texto": "Gracias por venir. ¿Quieres conocer el siguiente programa?"
+         },
+         "opciones": [
+          {
+           "id": "o1",
+           "texto": "Sí, cuéntame",
+           "accion": {
+            "tipo": "DERIVAR"
+           }
+          }
+         ],
+         "alcanza_por_hecho": true
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "facts": {
+    "precios": [],
+    "cupos": [
+     40
+    ],
+    "fechas": [
+     "2026-11-20"
+    ],
+    "telefonos_publicos": []
+   },
+   "pasos": [
+    {
+     "mensaje": "Hola (c:{A.codigo})",
+     "contiene": [
+      "Gracias por escribir"
+     ]
+    },
+    {
+     "mensaje": "[boton:paso:{A}:1:bienvenida:o1]",
+     "contiene": [
+      "inscripción"
+     ]
+    }
+   ],
+   "atencion": "cualquiera",
+   "baja": false,
+   "estado_crm_esperado": {
+    "A": "INTERES"
+   },
+   "requiere": [
+    "crm_apagable"
+   ],
+   "crm_caido_desde_paso": 1,
+   "nota": "sin CRM el bot sigue con la versión que tiene; INSCRIBIR queda pendiente con texto aprobado"
+  }
+ ]
+}
