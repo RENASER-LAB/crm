@@ -2,8 +2,8 @@
 
 Se normalizan AMBOS lados (texto y palabra clave) con las mismas reglas, para que «CATÁLOGO», «catalogo» y
 «Catálogo 🙏» sean lo mismo. Idea de OpenReply (MIT), adaptada al español peruano: tildes solo en escritura
-latina (quitar marcas a todo rompería otros alfabetos), emojis y signos fuera, y la O por cero solo en palabras
-que ya son numéricas («1OO» = «100»).
+latina (quitar marcas a todo rompería otros alfabetos), emojis y signos fuera, y la O por cero solo en
+palabras que ya son numéricas («1OO» = «100»).
 """
 
 import unicodedata
