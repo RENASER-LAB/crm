@@ -86,8 +86,11 @@ def para_el_modelo(contexto: dict) -> dict:
         if (m.get("texto") or "").strip()
     ][-MENSAJES_DE_HISTORIAL:]
     entradas = [{"texto": e.get("texto") or "", "tipo": e.get("tipo")} for e in contexto.get("entradas", [])]
+    # Los recorridos por campaña los ejecuta el código (dominio/recorridos): el modelo no los lee.
     publicaciones = [
-        {"id": str(p["id"]), "contenido": p.get("contenido")} for p in contexto.get("publicaciones", [])
+        {"id": str(p["id"]), "contenido": p.get("contenido")}
+        for p in contexto.get("publicaciones", [])
+        if (p.get("contenido") or {}).get("type") != "RECORRIDO"
     ]
     return {"historial": historial, "entradas": entradas, "publicaciones": publicaciones}
 
