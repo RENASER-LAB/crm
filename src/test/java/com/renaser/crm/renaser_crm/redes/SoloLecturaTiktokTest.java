@@ -86,7 +86,10 @@ class SoloLecturaTiktokTest {
             .importPackages("com.renaser.crm.renaser_crm.redes");
 
     /** ClienteGraphMeta es el de Meta (specs/008) y lo vigila su propia regla, SoloLecturaMetaTest (T055). */
-    private static final String[] PERMITIDAS = {ClienteTiktok.class.getName(), ClienteGraphMeta.class.getName()};
+    private static final String[] PERMITIDAS = {ClienteTiktok.class.getName(), ClienteGraphMeta.class.getName(),
+            // specs/014: la conexión de cuentas de Meta y el portero propio; los vigila SoloLecturaMetaTest.
+            "com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.ClienteOAuthMeta",
+            "com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.ClientePortero"};
 
     @Test
     @DisplayName("en redes, solo ClienteTiktok (y ClienteGraphMeta, el de Meta) toca un cliente HTTP")

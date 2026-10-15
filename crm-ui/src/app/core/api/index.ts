@@ -121,6 +121,7 @@ export type { RedEmbudo } from './models/red-embudo';
 export type { RedEmbudoEtapa } from './models/red-embudo-etapa';
 export type { RedInteraccion } from './models/red-interaccion';
 export type { RedLimites } from './models/red-limites';
+export type { RedMedicion } from './models/red-medicion';
 export type { RedOauthInicio } from './models/red-oauth-inicio';
 export type { RedPublicacionOpcion } from './models/red-publicacion-opcion';
 export type { RedPuente } from './models/red-puente';
@@ -429,6 +430,8 @@ export type { ApiAdminRedesAutomatizacionesInteraccionesGet$Params as ApiAdminRe
 export { apiAdminRedesAutomatizacionesInteraccionesGet as apiAdminRedesAutomatizacionesInteraccionesGet } from './fn/operations/api-admin-redes-automatizaciones-interacciones-get';
 export type { ApiAdminRedesAutomatizacionesEmbudoGet$Params as ApiAdminRedesAutomatizacionesEmbudoGet$Params } from './fn/operations/api-admin-redes-automatizaciones-embudo-get';
 export { apiAdminRedesAutomatizacionesEmbudoGet as apiAdminRedesAutomatizacionesEmbudoGet } from './fn/operations/api-admin-redes-automatizaciones-embudo-get';
+export type { ApiAdminRedesAutomatizacionesMedicionGet$Params as ApiAdminRedesAutomatizacionesMedicionGet$Params } from './fn/operations/api-admin-redes-automatizaciones-medicion-get';
+export { apiAdminRedesAutomatizacionesMedicionGet as apiAdminRedesAutomatizacionesMedicionGet } from './fn/operations/api-admin-redes-automatizaciones-medicion-get';
 export type { ApiAdminRedesAutomatizacionesPuenteGet$Params as ApiAdminRedesAutomatizacionesPuenteGet$Params } from './fn/operations/api-admin-redes-automatizaciones-puente-get';
 export { apiAdminRedesAutomatizacionesPuenteGet as apiAdminRedesAutomatizacionesPuenteGet } from './fn/operations/api-admin-redes-automatizaciones-puente-get';
 export type { ApiAdminRedesAutomatizacionesPublicacionesGet$Params as ApiAdminRedesAutomatizacionesPublicacionesGet$Params } from './fn/operations/api-admin-redes-automatizaciones-publicaciones-get';

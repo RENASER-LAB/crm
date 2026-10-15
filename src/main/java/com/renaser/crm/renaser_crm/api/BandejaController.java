@@ -390,9 +390,11 @@ public class BandejaController {
         Set<String> telefonos = new LinkedHashSet<>();
         conversaciones.forEach(c -> telefonos.add("+" + c.path("interlocutor").asString()));
         Map<String, Contacto> contactos = contactos(telefonos);
+        Map<String, OrigenRed> origenes = origenesDeRed(telefonos);
         ArrayNode salida = json.createArrayNode();
         for (JsonNode c : conversaciones) {
             ObjectNode n = ((ObjectNode) c).deepCopy();
+            ponerRedYOrigen(n, c, origenes.get("+" + c.path("interlocutor").asString()));
             String responsable = quien(c.path("operador_id"));
             if (responsable == null) n.putNull("responsable"); else n.put("responsable", responsable);
             Contacto contacto = contactos.get("+" + c.path("interlocutor").asString());
@@ -408,6 +410,50 @@ public class BandejaController {
     }
 
     private record Contacto(UUID id, String nombre) { }
+
+    /** De qué red vino alguien que ya escribe por WhatsApp (contacto de red vinculado por su código, specs/014). */
+    private record OrigenRed(String red, String usuario, String publicacionExterna, UUID reglaId) { }
+
+    /**
+     * {@code canal}, {@code red} y {@code origen} son opcionales (specs/014, T043): {@code canal} es el que da el bot
+     * (ausente = WhatsApp); {@code red} sale de él o, si la conversación es de WhatsApp, del contacto de red vinculado;
+     * {@code origen} («Vino de») solo existe con ese vínculo. Sin red, los tres van como estaban: nulos.
+     */
+    private void ponerRedYOrigen(ObjectNode n, JsonNode c, OrigenRed origen) {
+        String canal = c.path("canal").isString() ? c.path("canal").asString().toLowerCase() : null;
+        String red = canal == null ? null : switch (canal) {
+            case "instagram" -> "INSTAGRAM";
+            case "messenger", "facebook" -> "FACEBOOK";
+            case "tiktok" -> "TIKTOK";
+            default -> null;
+        };
+        if (canal == null) n.putNull("canal");
+        if (red == null && origen != null) red = origen.red();
+        if (red == null) n.putNull("red"); else n.put("red", red);
+        if (origen == null) {
+            n.putNull("origen");
+            return;
+        }
+        ObjectNode o = n.putObject("origen").put("red", origen.red());
+        if (origen.usuario() == null) o.putNull("usuario"); else o.put("usuario", origen.usuario());
+        if (origen.publicacionExterna() == null) o.putNull("publicacionExterna"); else o.put("publicacionExterna", origen.publicacionExterna());
+        if (origen.reglaId() == null) o.putNull("reglaId"); else o.put("reglaId", origen.reglaId().toString());
+    }
+
+    /** Teléfono E.164 → su contacto de red vinculado (si lo hay y no se revocó). Una lectura por página. */
+    private Map<String, OrigenRed> origenesDeRed(Set<String> telefonos) {
+        if (telefonos.isEmpty()) return Map.of();
+        Map<String, OrigenRed> salida = new HashMap<>();
+        jdbc.sql("""
+                select c.telefono_normalizado, c.red, r.usuario, c.publicacion_externa, c.regla_id
+                from crm.contacto_red c join crm.red_cuenta r on r.id = c.cuenta_id
+                where c.telefono_normalizado in (:t) and c.revocado_en is null""")
+                .param("t", telefonos)
+                .query((rs, i) -> Map.entry(rs.getString(1), new OrigenRed(rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getObject(5, UUID.class))))
+                .list().forEach(e -> salida.putIfAbsent(e.getKey(), e.getValue()));
+        return salida;
+    }
 
     private record Fila(String telefono, String nombre, Instant cuando) {
         boolean conNombre() {

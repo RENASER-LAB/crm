@@ -3,6 +3,11 @@
 
 import { RedLimites } from '../models/red-limites';
 export interface RedCuenta {
+
+  /**
+   * El interruptor por cuenta: nace apagada (false) hasta que el equipo la enciende
+   */
+  activa?: boolean;
   estado: 'ACTIVA' | 'PAUSADA' | 'LIMITADA' | 'REQUIERE_RECONEXION';
   id: string;
   idExterno: string;
