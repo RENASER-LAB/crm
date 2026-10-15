@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 
 from pydantic import TypeAdapter, ValidationError
 
+from renaser_conversacion.dominio import calendario
 from renaser_conversacion.dominio.contratos import Contenido
 
 ADAPTADOR_CONTENIDO = TypeAdapter(Contenido)
@@ -29,6 +30,22 @@ def es_baja(texto: str) -> bool:
     return " ".join(plano.split()) in {" ".join(f.split()) for f in FRASES_BAJA}
 
 
+def decision_calendario(contexto: dict, ahora: datetime) -> calendario.Decision | None:
+    """Decisión del calendario de contacto para un envío proactivo, o None si no aplica (no es proactivo
+    o el contexto no trae `calendario`). El contexto aporta `calendario` (Configuracion), `conteos`
+    (Conteos de la persona) y, opcional, `transaccional_pendiente`."""
+    clase = calendario.clase(contexto["origen"])
+    if clase is None or contexto.get("calendario") is None:
+        return None
+    return calendario.decidir(
+        contexto["calendario"],
+        contexto.get("conteos") or calendario.Conteos(),
+        ahora,
+        clase,
+        bool(contexto.get("transaccional_pendiente")),
+    )
+
+
 def rechazar(contexto: dict, ahora: datetime) -> str | None:
     if contexto["fase"] != "NUEVO":
         return "otro_dueno"
@@ -36,6 +53,10 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
         return "cuenta_pausada"
     if contexto["suprimido"]:
         return "baja"
+    # Calendario de contacto (spec 012): tras la baja y antes de las reglas por envío.
+    decision = decision_calendario(contexto, ahora)
+    if decision is not None and not decision.permitido:
+        return decision.motivo
     # Un aviso de EX no depende del contexto de la conversación: que el postulante escriba antes de
     # que salga no lo anula.
     if contexto["origen"] != "POSTULACION" and contexto["revision"] != contexto["expected_revision"]:
