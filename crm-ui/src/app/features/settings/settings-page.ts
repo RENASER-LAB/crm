@@ -4,10 +4,11 @@ import { SettingsStore } from '../../core/settings/settings-store';
 import { AparienciaAjustes } from './apariencia-ajustes';
 import { CalendarioContactoTarjeta } from './calendario-contacto';
 import { FaqBot } from './faq-bot';
+import { GruposWhatsapp } from './grupos-whatsapp';
 
 @Component({
   selector: 'app-settings-page',
-  imports: [AparienciaAjustes, CalendarioContactoTarjeta, FaqBot],
+  imports: [AparienciaAjustes, CalendarioContactoTarjeta, FaqBot, GruposWhatsapp],
   template: `
     <header class="page-head"><h1>Ajustes</h1></header>
 
@@ -15,6 +16,11 @@ import { FaqBot } from './faq-bot';
     <section aria-labelledby="t-faq">
       <h2 id="t-faq">Lo que el bot sabe en general</h2>
       <app-faq-bot />
+    </section>
+
+    <section aria-labelledby="t-grupos">
+      <h2 id="t-grupos">Grupos de WhatsApp</h2>
+      <app-grupos-whatsapp />
     </section>
 
     <section aria-labelledby="t-calendario">

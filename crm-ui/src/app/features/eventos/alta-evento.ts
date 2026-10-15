@@ -1,6 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { GruposApi } from '../../core/grupos/grupos-api';
+import { SelectorGrupo } from '../campanas/selector-grupo';
 import {
   Alta,
   Campana,
@@ -174,7 +176,7 @@ export function borrarBorrador(): void {
 
 @Component({
   selector: 'app-alta-evento',
-  imports: [RouterLink, CampanaForm],
+  imports: [RouterLink, CampanaForm, SelectorGrupo],
   template: `
     <header class="barra">
       <a class="volver" [routerLink]="volverA()" aria-label="Volver">‹</a>
@@ -312,6 +314,8 @@ export function borrarBorrador(): void {
         <app-campana-form #form [inicial]="inicialCampana()" [embebido]="true" [nombreOpcional]="true" [exigirLugar]="true"
                           [conQuienDirige]="!!existente()" [quienDelEvento]="existente()?.quienDirige ?? null"
                           [erroresServidor]="erroresCampana()" etiqueta="La campaña" (cambio)="cambiarCampana($event)" />
+        <!-- Spec 013: la campaña aún no existe; el grupo elegido se le asigna al crearla. -->
+        <app-selector-grupo tipo="campana" [id]="null" (elegido)="grupoElegido.set($event)" />
       </section>
 
       <!-- ============================== La IA y crear -->
@@ -389,6 +393,7 @@ export function borrarBorrador(): void {
 export class AltaEvento {
   private readonly gestion = inject(GestionEventos);
   private readonly campanas = inject(CampanasApi);
+  private readonly grupos = inject(GruposApi);
   private readonly router = inject(Router);
   private readonly ruta = inject(ActivatedRoute);
   private readonly form = viewChild<CampanaForm>('form');
@@ -397,6 +402,8 @@ export class AltaEvento {
   protected readonly b = signal<BorradorAlta>(borradorNuevo());
   /** La campaña de partida del formulario: cambia al restaurar el borrador o al copiar de otra. */
   protected readonly inicialCampana = signal<FormularioCampana>(formularioVacio());
+  /** El grupo de WhatsApp elegido para la campaña que se está creando (spec 013). */
+  protected readonly grupoElegido = signal<string | null>(null);
   protected readonly existente = signal<EventoDetalle | null>(null);
   /** Vino de «Nueva campaña» de un evento: no se cambia de evento aquí. */
   protected readonly fijo = signal(false);
@@ -589,6 +596,14 @@ export class AltaEvento {
     try {
       const creada = await this.campanas.alta(cuerpoAlta(b), b.clave);
       borrarBorrador();
+      if (this.grupoElegido()) {
+        // Si falla, la campaña ya existe: el grupo se elige después en su lista (el renglón avisa que falta).
+        try {
+          await this.grupos.asignarACampana(creada.campanaId, this.grupoElegido());
+        } catch {
+          /* sin bloquear la creación */
+        }
+      }
       await this.router.navigate(['/eventos', creada.eventoId, 'campanas'], { queryParams: { campana: creada.campanaId } });
     } catch (e) {
       this.mostrarError(e);

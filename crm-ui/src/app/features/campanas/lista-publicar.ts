@@ -125,6 +125,11 @@ const SONDEO_MS = 5000;
                           {{ pz.estado === 'LISTO' ? 'Ver el flyer' : pz.accion === 'APROBAR' ? 'Elegir versión' : 'Hacer el flyer' }}</a>
                       }
                     }
+                    @case ('grupo') {
+                      @if (pz.accion === 'ELEGIR_GRUPO') {
+                        <button type="button" (click)="irAGrupo.emit()">Elegir grupo</button>
+                      }
+                    }
                     @case ('enlace') {
                       @if (pz.estado === 'LISTO') {
                         <button type="button" (click)="verEnlace.set(!verEnlace())" [attr.aria-expanded]="verEnlace()">
@@ -280,6 +285,10 @@ export class ListaPublicar {
   readonly irAConversacion = output<void>();
   /** Sube cuando la conversación del bot cambió: se vuelve a mirar lo que falta. */
   readonly refrescoBot = input(0);
+  /** Sube cuando se eligió otro grupo de WhatsApp: se vuelve a leer la lista. */
+  readonly refrescoGrupo = input(0);
+  /** Se pidió elegir el grupo de WhatsApp de esta campaña. */
+  readonly irAGrupo = output<void>();
 
   protected readonly estados = ESTADOS;
   protected readonly landingDe = landingDe;
@@ -302,7 +311,7 @@ export class ListaPublicar {
   private temporizador: ReturnType<typeof setTimeout> | null = null;
 
   protected readonly faltan = computed(() => {
-    const n = this.prep()?.piezas.filter((p) => p.estado !== 'LISTO' && p.clave !== 'evento' && p.clave !== 'bot').length ?? 0;
+    const n = this.prep()?.piezas.filter((p) => p.estado !== 'LISTO' && p.clave !== 'evento' && p.clave !== 'bot' && p.clave !== 'grupo').length ?? 0;
     return n === 1 ? 'Falta 1 cosa' : `Faltan ${n} cosas`;
   });
 
@@ -316,6 +325,9 @@ export class ListaPublicar {
       this.campana().id;
       untracked(() => void this.cargarBot());
     });
+    effect(() => {
+      if (this.refrescoGrupo() > 0) untracked(() => void this.cargar());
+    });
     inject(DestroyRef).onDestroy(() => this.parar());
   }
 
@@ -327,9 +339,9 @@ export class ListaPublicar {
     return (e.target as HTMLInputElement).checked;
   }
 
-  protected tipo(p: Pieza): 'landing' | 'flyer' | 'enlace' | 'otro' {
+  protected tipo(p: Pieza): 'landing' | 'flyer' | 'enlace' | 'grupo' | 'otro' {
     if (p.clave.startsWith('landing')) return 'landing';
-    return p.clave === 'flyer' || p.clave === 'enlace' ? p.clave : 'otro';
+    return p.clave === 'flyer' || p.clave === 'enlace' || p.clave === 'grupo' ? p.clave : 'otro';
   }
 
   protected codigoDe(p: Pieza): string | null {

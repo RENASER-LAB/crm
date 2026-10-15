@@ -49,11 +49,11 @@ español llano; R13 de la spec 011; la IA nunca elige ni redacta el enlace.
 
 ## Phase 3: Consola (US1, US2)
 
-- [ ] T012 [US1] `UI/core/grupos/grupos-api.ts` (cliente, errores, reglas) · Verifica: `grupos-api.spec.ts`
-- [ ] T013 [US1] `UI/features/settings/grupos-whatsapp.ts` y su montaje en Ajustes · Verifica: `grupos-whatsapp.spec.ts`
-- [ ] T014 [US2] `UI/features/campanas/selector-grupo.ts` con «+ Nuevo grupo»; montado en el alta/edición de la
+- [X] T012 [US1] `UI/core/grupos/grupos-api.ts` (cliente, errores, reglas) · Verifica: `grupos-api.spec.ts`
+- [X] T013 [US1] `UI/features/settings/grupos-whatsapp.ts` y su montaje en Ajustes · Verifica: `grupos-whatsapp.spec.ts`
+- [X] T014 [US2] `UI/features/campanas/selector-grupo.ts` con «+ Nuevo grupo»; montado en el alta/edición de la
   campaña y en `evento-editor.ts` · Verifica: specs de ambos
-- [ ] T015 [US2] Renglón «Grupo de WhatsApp» en `lista-publicar.ts` · Verifica: `lista-publicar.spec.ts`
+- [X] T015 [US2] Renglón «Grupo de WhatsApp» en `lista-publicar.ts` · Verifica: `lista-publicar.spec.ts`
 
 ## Phase 4: Bot (US3, US4)
 
