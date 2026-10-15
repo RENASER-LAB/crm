@@ -27,6 +27,7 @@ Reglas que no se negocian:
 import asyncio
 import copy
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from uuid import UUID
@@ -88,6 +89,39 @@ ETIQUETAS = {
 GRUPO = "¡Claro! 🙌 Este es el enlace de nuestro grupo de WhatsApp:\n{enlace}"
 ENLACE_PAGO = "Este es tu enlace de pago:\n{enlace}"
 BOTON_LISTA = "Ver opciones"
+GRATUITA = "💳 Precio: es gratis, no tiene costo 🙌"
+# Preguntas por un dato publicado del evento, dentro de un recorrido abierto. Las reconoce el código
+# (palabras fijas, sin IA) y la respuesta sale siempre del dato publicado de la campaña.
+PREGUNTAS_DE_DATO = (
+    (
+        "precio",
+        re.compile(
+            r"\b(?:precio|costo|coste|valor|tarifa|cuesta|cuestan|cobran|cobras"
+            r"|cuanto (?:es|vale|sale|cuesta|cobran|cobras|pago|debo pagar|tengo que pagar))\b"
+        ),
+    ),
+    ("fecha", re.compile(r"\b(?:cuando|fecha|que dia|a que hora|hora)\b")),
+    ("lugar", re.compile(r"\b(?:donde|lugar|direccion|ubicacion|sede)\b")),
+)
+MAX_PREGUNTA = 90  # una pregunta corta por un dato; un texto largo no se trata como tal
+
+
+def _sin_tildes(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
+
+
+def dato_preguntado(texto: str) -> str | None:
+    """El dato del evento por el que pregunta la persona (precio, fecha o lugar), o None."""
+    limpio = _sin_tildes(texto)
+    if len(limpio) > MAX_PREGUNTA:
+        return None
+    for campo, patron in PREGUNTAS_DE_DATO:
+        if patron.search(limpio):
+            if campo != "precio" and "pag" in limpio:
+                return None  # «¿dónde pago?» no pregunta por el lugar del evento
+            return campo
+    return None
+
 
 # --- Estados canónicos --------------------------------------------------------------------------------
 ORDEN = {
@@ -300,7 +334,7 @@ class Situacion:
 
 @dataclass
 class Decision:
-    tipo: str  # PRESENTAR | OPCION | REPETIR | PREGUNTAR | OFRECER | CERRAR
+    tipo: str  # PRESENTAR | DATO | OPCION | REPETIR | PREGUNTAR | OFRECER | CERRAR
     campana_id: UUID | None = None
     paso: str | None = None
     opcion: str | None = None
@@ -465,12 +499,20 @@ class Recorridos:
         if motivo:
             return Decision("CERRAR", rec["campana_id"], motivo=motivo)
         paso = _definicion(rec).paso(rec["paso"])
-        if paso is None or not paso.opciones:
+        if paso is None:
             return None
-        elegida = await self._elegir(turno, texto, [{"id": o.id, "texto": o.texto} for o in paso.opciones])
-        if elegida == NINGUNA:
-            return None
-        return Decision("OPCION", rec["campana_id"], rec["paso"], elegida)
+        if paso.opciones:
+            elegida = await self._elegir(
+                turno, texto, [{"id": o.id, "texto": o.texto} for o in paso.opciones]
+            )
+            if elegida != NINGUNA:
+                return Decision("OPCION", rec["campana_id"], rec["paso"], elegida)
+        # Ninguna opción cubre el texto: si pregunta por un dato publicado (precio, fecha, lugar) se
+        # responde con el dato y se retoma el paso; si no, sigue la cadena de siempre.
+        campo = dato_preguntado(texto)
+        if campo:
+            return Decision("DATO", rec["campana_id"], rec["paso"], motivo=campo)
+        return None
 
     async def _decidir_sin_recorrido(self, turno: dict, s: Situacion, texto: str) -> Decision | None:
         if not s.versiones or captacion.RED.search(texto):
@@ -559,7 +601,37 @@ class Recorridos:
             return await asyncio.to_thread(self._cerrar_campana, turno, d)
         if d.tipo == "PRESENTAR":
             return await asyncio.to_thread(self._presentar, turno, s, d)
+        if d.tipo == "DATO":
+            return self._dato(turno, s, d)
         return await self._opcion(turno, s, d)
+
+    def _dato(self, turno: dict, s: Situacion, d: Decision) -> Propuesta | None:
+        """Responde con un dato publicado de la campaña y retoma el paso actual (mismos botones).
+        No mueve el recorrido. Sin el dato publicado, deriva como con cualquier dato faltante."""
+        rec = s.abierto
+        datos = datos_de_campana(
+            turno["publicaciones"], d.campana_id, self.almacen.settings.grupo_whatsapp_url or ""
+        )
+        if rec is None or datos is None:
+            return None
+        campo = d.motivo
+        campana = campana_publicada(turno["publicaciones"], d.campana_id) or {}
+        if campo == "precio" and campana.get("acceso") == "GRATIS":
+            dato = GRATUITA
+        elif datos.get(campo):
+            dato = f"{ETIQUETAS[campo]}: {datos[campo]}"
+        else:
+            return derivar("recorrido_dato_faltante")
+        paso = _definicion(rec).paso(rec["paso"])
+        if paso is None:
+            return None
+        retomado = mensaje_de_paso(paso, rec["campana_id"], rec["version"], datos)
+        cuerpo = f"{dato}\n\n{retomado.respuesta}" if retomado else dato
+        return (
+            mensaje_de_paso(paso, rec["campana_id"], rec["version"], datos, cuerpo=cuerpo)
+            or mensaje_de_paso(paso, rec["campana_id"], rec["version"], datos, cuerpo=dato)
+            or Propuesta(respuesta=dato, motivo=f"recorrido_dato:{rec['campana_id']}:{paso.id}")
+        )
 
     # ---- «¿Sobre cuál evento?» ----
     def _ofrecer(self, c: dict) -> Propuesta:

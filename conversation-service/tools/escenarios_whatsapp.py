@@ -360,6 +360,9 @@ def _indice_baja(escenario: dict) -> int:
     return next((i for i, p in enumerate(pasos) if p.get("baja") or p.get("sin_respuesta")), 0)
 
 
+CONSUMO = {"juez_tokens": 0, "bot_tokens": 0, "bot_costo": None, "bot_llamadas": 0}
+
+
 def juez_deepseek(args, clave: str):
     """Juez real: una llamada a DeepSeek por escenario (compatible con OpenAI). Solo con --real."""
     rb = sys.modules["evals_rubrica"]
@@ -376,6 +379,7 @@ def juez_deepseek(args, clave: str):
                              "messages": [{"role": "system", "content": sistema},
                                           {"role": "user", "content": usuario}]})  # fmt: skip
         r.raise_for_status()
+        CONSUMO["juez_tokens"] += (r.json().get("usage") or {}).get("total_tokens") or 0
         return r.json()["choices"][0]["message"]["content"]
 
     return rb.JuezModelo(llamar)
@@ -534,6 +538,18 @@ def main():
                 flush=True,
             )
     finally:
+        if args.real:
+            try:  # lo que gastó el bot, según sus reservas (antes de borrar el esquema)
+                with psycopg.connect(BOT_DB) as conn:
+                    fila = conn.execute(
+                        sql.SQL(
+                            "SELECT count(*), coalesce(sum(tokens_reales),0), sum(costo_real) "
+                            "FROM {}.reserva_presupuesto"
+                        ).format(sql.Identifier(esquema))
+                    ).fetchone()
+                CONSUMO.update(bot_llamadas=fila[0], bot_tokens=int(fila[1]), bot_costo=fila[2])
+            except Exception as e:  # noqa: BLE001 - el consumo es informativo
+                print(f"AVISO: no se pudo leer el consumo del bot: {e}", flush=True)
         for proceso in (api, worker, java):
             if proceso:
                 proceso.terminate()
@@ -558,6 +574,12 @@ def main():
             f"  llamadas del juez: {getattr(juez, 'llamadas', 0)} (modelo {'real' if args.real else 'falso'})"
         )
         malos = malos or [r for r in calificados if not r.aprobado]
+    if args.real:
+        print(
+            f"\nconsumo: bot {CONSUMO['bot_tokens']} tokens en {CONSUMO['bot_llamadas']} llamadas "
+            f"(costo {CONSUMO['bot_costo'] if CONSUMO['bot_costo'] is not None else 'desconocido'}); "
+            f"juez {CONSUMO['juez_tokens']} tokens"
+        )
     if omitidos:
         print(f"\nomitidos por falta de capacidades: {len(omitidos)} ({', '.join(omitidos)})")
     if args.salida:
