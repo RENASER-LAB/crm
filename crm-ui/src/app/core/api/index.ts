@@ -31,6 +31,7 @@ export type { ConversacionBotCampana } from './models/conversacion-bot-campana';
 export type { ConversacionBotConteo } from './models/conversacion-bot-conteo';
 export type { ConversacionBotFalta } from './models/conversacion-bot-falta';
 export type { ConversacionBotGuardar } from './models/conversacion-bot-guardar';
+export type { ConversacionBotProblema } from './models/conversacion-bot-problema';
 export type { ConversacionBotValidacion } from './models/conversacion-bot-validacion';
 export type { ConversacionBotVersion } from './models/conversacion-bot-version';
 export type { CuentaInstagram } from './models/cuenta-instagram';

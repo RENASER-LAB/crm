@@ -488,7 +488,7 @@ paths:
       responses:
         '201': { description: Borrador creado, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotCampana' } } } }
         '404': { description: Campaña inexistente }
-        '409': { description: 'ya_existe: la campaña ya tiene borrador o conversación propia (ProblemDetail, detail en español)' }
+        '409': { description: 'code ya_existe: la campaña ya tiene borrador o conversación propia (la misma clave repetida devuelve 201 con lo mismo)', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ConversacionBotProblema' } } } }
   /api/admin/campanas/{campanaId}/recorrido/borrador:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     put:
@@ -498,8 +498,8 @@ paths:
       responses:
         '200': { description: 'Guardado, con avisos por paso', content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotCampana' } } } }
         '404': { description: 'Campaña sin borrador' }
-        '409': { description: 'revision_obsoleta (otra persona guardó antes; no se cambia nada)' }
-        '422': { description: 'Forma inválida (ProblemDetail, detail en español)' }
+        '409': { description: 'code revision_obsoleta: otra persona guardó antes (no se cambia nada); trae actual con lo vigente', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ConversacionBotProblema' } } } }
+        '422': { description: 'Forma inválida: no se guardó nada; faltas dice dónde. Lo que solo impide publicar no es error: sale en avisos', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ConversacionBotProblema' } } } }
   /api/admin/campanas/{campanaId}/recorrido/validacion:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     get:
@@ -516,7 +516,8 @@ paths:
       responses:
         '201': { description: Versión publicada, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotVersion' } } } }
         '404': { description: 'Campaña sin borrador' }
-        '422': { description: 'no_listo: lo que falta, por paso', content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotValidacion' } } } }
+        '409': { description: 'code sin_cambios: es igual a la versión que ya usa el bot', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ConversacionBotProblema' } } } }
+        '422': { description: 'no_listo (cuerpo = lo que falta, por paso, como /validacion) o motivo de más de 300 letras (faltas vacío)', content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotValidacion' } } } }
   /api/admin/campanas/{campanaId}/recorrido/vigente:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     put:
@@ -528,7 +529,7 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotCampana' } } } }
         '404': { description: 'Versión inexistente' }
-        '422': { description: 'Motivo vacío' }
+        '422': { description: 'Motivo vacío o de más de 300 letras', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ConversacionBotProblema' } } } }
     delete:
       summary: Quitar la conversación propia (el bot vuelve a responder como siempre; el motivo es obligatorio)
       parameters:
@@ -536,8 +537,8 @@ paths:
         - { name: motivo, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 300 } }
       responses:
         '204': { description: Retirada }
-        '404': { description: 'La campaña no tiene conversación propia' }
-        '422': { description: 'Motivo vacío' }
+        '404': { description: 'La campaña no tiene conversación propia (repetir con la misma clave devuelve 204)' }
+        '422': { description: 'Motivo vacío o de más de 300 letras', content: { application/problem+json: { schema: { $ref: '#/components/schemas/ConversacionBotProblema' } } } }
   /api/admin/contactos/{contactoId}/recorridos:
     parameters: [{ name: contactoId, in: path, required: true, schema: { type: string, format: uuid } }]
     get:
@@ -3385,6 +3386,15 @@ components:
         versionVigente: { type: integer, nullable: true, description: 'Número de la versión que usa el bot; null si no hay' }
         versiones: { type: array, items: { $ref: '#/components/schemas/ConversacionBotVersion' }, description: 'Más reciente primero' }
         conteoPorEstado: { type: array, items: { $ref: '#/components/schemas/ConversacionBotConteo' } }
+    ConversacionBotProblema:
+      type: object
+      description: ProblemDetail de la conversación del bot, con las palabras de la consola en detail
+      properties:
+        status: { type: integer }
+        detail: { type: string }
+        code: { type: string, description: 'ya_existe, revision_obsoleta, sin_cambios, clave_reutilizada' }
+        faltas: { type: array, items: { $ref: '#/components/schemas/ConversacionBotFalta' } }
+        actual: { allOf: [{ $ref: '#/components/schemas/ConversacionBotCampana' }], description: 'La conversación como está ahora (en los 409)' }
     ConversacionBotGuardar:
       type: object
       required: [definicion, borradorRevision]
