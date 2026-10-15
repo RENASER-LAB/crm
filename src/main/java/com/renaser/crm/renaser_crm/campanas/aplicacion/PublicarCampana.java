@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.campanas.aplicacion;
 import com.renaser.crm.renaser_crm.attendee.GestionEventos;
 import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
 import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
+import com.renaser.crm.renaser_crm.recorridos.RecorridosCampana;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import java.util.List;
@@ -17,7 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
  * «Aprobar y publicar» de la lista (specs/011, historia 3, FR-017): con todas las piezas listas, publica el
  * evento y enciende la inscripción por WhatsApp si la campaña es gratis, sin volver a la pantalla del evento.
  * Una campaña de pago nunca la enciende: se inscriben pagando por su enlace. «No publicar todavía» deja todo
- * listo y nada visible.
+ * listo y nada visible. Si la campaña tiene conversación propia con cambios, se publica con la misma clave
+ * (specs/012); si esa conversación no está lista, 409 {@code conversacion_incompleta} y no se publica nada.
  *
  * <p>Idempotente por {@code Idempotency-Key} (queda en la auditoría con la acción): un reintento no vuelve a
  * publicar ni a auditar. 409 {@code faltan_piezas} con las claves que faltan.
@@ -35,10 +37,13 @@ public class PublicarCampana {
     private final AuditoriaService auditoria;
     private final JdbcClient jdbc;
     private final EventosDeCampanas eventos;
+    private final RecorridosCampana recorridos;
 
     public PublicarCampana(Preparacion preparacion, CampanaRepository campanas, GestionEventos gestionEventos,
-                           AuditoriaService auditoria, JdbcClient jdbc, EventosDeCampanas eventos) {
+                           AuditoriaService auditoria, JdbcClient jdbc, EventosDeCampanas eventos,
+                           RecorridosCampana recorridos) {
         this.eventos = eventos;
+        this.recorridos = recorridos;
         this.preparacion = preparacion;
         this.campanas = campanas;
         this.gestionEventos = gestionEventos;
@@ -69,9 +74,18 @@ public class PublicarCampana {
                     Map.of("pendientes", vista.pendientes()));
         }
         if (publicarAhora) {
+            RecorridosCampana.Validacion conversacion = recorridos.validacion(campanaId);
+            if (!conversacion.lista()) {
+                throw new ConflictoException("conversacion_incompleta",
+                        "La conversación del bot todavía no está lista: " + conversacion.faltas().size()
+                                + " cosa(s) por arreglar.",
+                        Map.of("faltas", conversacion.faltas()));
+            }
             gestionEventos.publicar(campana.getEventoId(), inscripcionWhatsapp(campana));
             auditoria.registrarConClave(ACTOR, PUBLICADA, "CAMPANA", campanaId, clave.toString(),
                     campana.dePago() ? "PAGO" : "GRATIS", null);
+            // spec 012: si la campaña tiene conversación propia con cambios, se publica con la misma clave.
+            recorridos.publicarBorradorSiHayCambios(campanaId, clave.toString());
         } else {
             auditoria.registrarConClave(ACTOR, PREPARADA, "CAMPANA", campanaId, clave.toString(), null, null);
         }

@@ -30,6 +30,7 @@ IMPLEMENTADAS = {
     ("post", "/api/integraciones/conversacion/v1/flujos"),
     ("post", "/api/integraciones/conversacion/v1/recorridos"),
     ("get", "/api/integraciones/conversacion/v1/flujos/{event_id}"),
+    ("get", "/api/integraciones/conversacion/v1/recorridos/{event_id}"),
 }
 MODELOS = [
     c.SolicitudEnvio,

@@ -125,6 +125,25 @@ public class RecorridosConversacion {
     }
 
     /**
+     * Reconciliación del bot: ¿se aplicó este {@code event_id}? Solo se guarda el último evento de cada recorrido (la
+     * proyección no tiene autoridad), así que un evento ya superado por otro más nuevo responde 404 y el bot reenvía el
+     * estado actual, que es idempotente por {@code entity_version}. Un evento de otra cuenta o de una campaña cuyo evento
+     * la credencial no tiene también responde 404, sin revelar nada.
+     */
+    @Transactional(readOnly = true)
+    public JsonNode consultar(IntegracionCredenciales.Permiso p, UUID evento, UUID cuenta) {
+        p.cuenta(cuenta);
+        return jdbc.sql("""
+                select r.entidad_version, c.evento_id from crm.recorrido_persona r join crm.campana c on c.id = r.campana_id
+                where r.ultimo_evento_id = ?
+                """).param(evento).query((rs, i) -> new Object[] {rs.getLong(1), rs.getObject(2, UUID.class)}).optional()
+                .filter(f -> p.eventos().contains((UUID) f[1]))
+                .map(f -> (JsonNode) c.json.createObjectNode().put("event_id", evento.toString()).put("revision", (Long) f[0])
+                        .put("estado", "APLICADO"))
+                .orElseThrow(() -> new ErrorIntegracion(404, "recorrido_no_visible"));
+    }
+
+    /**
      * Las conversaciones de una persona por campaña, las más recientes primero (la ficha). {@code telefono} es el E.164
      * que ya resolvió {@code ContactosService}.
      */

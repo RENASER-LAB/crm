@@ -4,14 +4,27 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.renaser.crm.renaser_crm.attendee.Evento;
+import com.renaser.crm.renaser_crm.recorridos.LimpiaRecorridos;
+import com.renaser.crm.renaser_crm.recorridos.PlantillasRecorrido;
+import com.renaser.crm.renaser_crm.recorridos.RecorridosCampana;
 import java.time.LocalDate;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.JsonNode;
 
 /** «Aprobar y publicar» y «No publicar todavía» (specs/011, historia 3, T042). */
 class PublicarCampanaIT extends PruebaDeAltas {
+
+    @Autowired
+    RecorridosCampana recorridos;
+
+    @AfterEach
+    void limpiarRecorridos() {
+        LimpiaRecorridos.todo(jdbc);
+    }
 
     private long auditadas(String accion) {
         return jdbc.sql("select count(*) from crm.auditoria where accion = :a").param("a", accion).query(Long.class)
@@ -86,5 +99,27 @@ class PublicarCampanaIT extends PruebaDeAltas {
         assertThat(r.get("publicada").asBoolean()).isFalse();
         assertThat(evento(alta).isPublicado()).isFalse();
         assertThat(auditadas("CAMPANA_PREPARADA_SIN_PUBLICAR")).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("spec 012: con conversación propia con cambios, publicar la campaña publica también la conversación, con la misma clave")
+    void publicaLaConversacion() throws Exception {
+        LocalDate fecha = enDias(10);
+        JsonNode alta = altaSimple("Hábitos de abundancia", fecha, "", false);
+        dejarLista(alta, fecha);
+        UUID campana = UUID.fromString(alta.get("campanaId").asString());
+        recorridos.crearDesdePlantilla(campana, PlantillasRecorrido.Tipo.GRATUITO, UUID.randomUUID().toString());
+        UUID clave = UUID.randomUUID();
+
+        publicar(campana.toString(), clave, true).andExpect(status().isOk());
+
+        assertThat(recorridos.ver(campana).versionVigente()).isEqualTo(1);
+        assertThat(auditadas("CAMPANA_PUBLICADA")).isEqualTo(1L);
+        // Reintento con la misma clave: ni otra versión ni otra auditoría.
+        publicar(campana.toString(), clave, true).andExpect(status().isOk());
+        assertThat(recorridos.ver(campana).versiones()).hasSize(1);
+        // Sin cambios, publicar otra vez la campaña no crea otra versión.
+        publicar(campana.toString(), UUID.randomUUID(), true).andExpect(status().isOk());
+        assertThat(recorridos.ver(campana).versiones()).hasSize(1);
     }
 }

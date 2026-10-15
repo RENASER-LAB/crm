@@ -574,6 +574,8 @@ paths:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1proyecciones'
   /api/integraciones/conversacion/v1/recorridos:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1recorridos'
+  /api/integraciones/conversacion/v1/recorridos/{event_id}:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1recorridos~1{event_id}'
   # Fin integración del chatbot independiente v1.
 
   # ---- Flyers de campaña (specs/003-flyers-de-campana) ----

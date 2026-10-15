@@ -105,7 +105,7 @@ dueño de mensajes, tomas y seguimientos; el CRM no guarda copia de nada.
 | Pieza | Para qué | Permisos |
 | --- | --- | --- |
 | Operador `consola` en el bot | a su nombre quedan tomas, respuestas y seguimientos | `chat:read chat:assign chat:send followup:read followup:write` |
-| Credencial de servicio del CRM (Bearer) | envíos del CRM y consola; 365 días, renovada sola | `channel:send` + las del operador + `metrics:read`; **sin** `knowledge:publish` |
+| Credencial de servicio del CRM (Bearer) | envíos del CRM y consola; 365 días, renovada sola | `channel:send` + las del operador + `metrics:read` + `policy:write` (calendario de contacto, spec 012; se agrega sola al arrancar el bot); **sin** `knowledge:publish` |
 | `/api/bandeja*` en `@interno` de `crm.caddy` | la clave del panel delante del proxy: sin ella cualquiera leería y contestaría como la consola | — |
 
 `sombra` comprueba que `https://DOMINIO/api/bandeja/estado` **sin clave responda 401**; si no, deja

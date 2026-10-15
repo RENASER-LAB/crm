@@ -111,6 +111,24 @@ class RecorridosConversacionIT extends BaseConversacionUS4 {
     }
 
     @Test
+    @DisplayName("la reconciliación responde por el último evento aplicado; otro, de otra cuenta o sin credencial no se ve")
+    void reconciliacion() throws Exception {
+        UUID rec = Uuid7.nuevo();
+        ObjectNode n = cambio(rec, campana, "51999999084", 1, "bienvenida", "INTERES", true, null, 7);
+        registrar(n);
+        String evento = n.path("event_id").asString();
+        JsonNode r = json.readTree(mvc.perform(get(BASE + "/recorridos/" + evento).param("account_id", CUENTA.toString())
+                .header("Authorization", "Bearer " + TOKEN)).andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(r.path("estado").asString()).isEqualTo("APLICADO");
+        assertThat(r.path("revision").asLong()).isEqualTo(7);
+        mvc.perform(get(BASE + "/recorridos/" + Uuid7.nuevo()).param("account_id", CUENTA.toString())
+                .header("Authorization", "Bearer " + TOKEN)).andExpect(status().isNotFound());
+        mvc.perform(get(BASE + "/recorridos/" + evento).param("account_id", Uuid7.nuevo().toString())
+                .header("Authorization", "Bearer " + TOKEN)).andExpect(status().is4xxClientError());
+        mvc.perform(get(BASE + "/recorridos/" + evento).param("account_id", CUENTA.toString())).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @DisplayName("una campaña desconocida o de otro evento se rechaza sin efecto; un contrato mal armado, 422")
     void rechazos() throws Exception {
         JsonNode ajena = registrar(cambio(Uuid7.nuevo(), campanaAjena, "51999999082", 1, "bienvenida", "INTERES", true, null, 1));

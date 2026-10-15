@@ -1586,7 +1586,7 @@ paths:
   /api/integraciones/conversacion/v1/recorridos/{event_id}:
     get:
       operationId: get__api_integraciones_conversacion_v1_recorridos_event_id
-      x-implementation-status: planned
+      x-implementation-status: implemented
       x-required-scope: crm:capture:read
       security:
       - ServiceBearer: []

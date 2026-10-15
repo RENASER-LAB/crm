@@ -107,6 +107,11 @@ public class IntegracionConversacionController {
         var p = credenciales.autenticar(token, "crm:capture");
         return recorridos.registrar(p, json.leer(cuerpo), clave);
     }
+    @GetMapping("/recorridos/{event_id}")
+    public JsonNode recorrido(@RequestHeader(value = "Authorization", required = false) String token,
+            @PathVariable UUID event_id, @RequestParam UUID account_id) {
+        return recorridos.consultar(credenciales.autenticar(token, "crm:capture:read"), event_id, account_id);
+    }
     @GetMapping("/publicaciones")
     public JsonNode publicaciones(@RequestHeader(value = "Authorization", required = false) String token,
             @RequestParam UUID account_id, @RequestParam(defaultValue = "50") int limit,
