@@ -118,3 +118,15 @@ def test_renovar_solo_instagram_y_salud():
     assert cred and cred.vence_en and "token-renovado" not in repr(cred)
     assert ig.salud(CUENTA).token_vence_en == cred.vence_en
     assert MessengerFalso().renovar(CUENTA) is None
+
+
+def test_tiktok_negocio_esqueleto_no_hace_nada():
+    from renaser_conversacion.portero.canales.tiktok import TiktokNegocio
+
+    t = TiktokNegocio()
+    assert isinstance(t, Canal)
+    assert not t.verificar({}, b"") and t.normalizar({"object": "tiktok"}) == []
+    r = t.enviar(CUENTA, Destino(persona_id="1"), Contenido("x"), ContextoEnvio("e"))
+    assert r.estado == EstadoResultado.RECHAZADO_DEFINITIVO
+    assert t.responder_comentario(CUENTA, "c", "x").estado == EstadoResultado.RECHAZADO_DEFINITIVO
+    assert t.capacidades(CUENTA) == TikTokFalso().capacidades(CUENTA) and not t.salud(CUENTA).ok
