@@ -468,6 +468,82 @@ paths:
                               version: { type: integer }
                               visitas: { type: integer }
                               etapas: { type: array, items: { $ref: '#/components/schemas/EtapaContada' } }
+  # ---- Conversación del bot por campaña (specs/012-flujos-por-campana) ----
+  # El GET /recorrido de la campaña ya es el embudo de las landings (V36): el flujo del bot vive en /recorrido/flujo.
+  /api/admin/campanas/{campanaId}/recorrido/flujo:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: Conversación de la campaña en el bot (borrador, la que usa el bot, versiones y conteo por estado)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotCampana' } } } }
+        '404': { description: Campaña inexistente }
+  /api/admin/campanas/{campanaId}/recorrido/plantilla:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    post:
+      summary: Crea el borrador desde la plantilla GRATUITO o PAGADO
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [tipo], properties: { tipo: { type: string, enum: [GRATUITO, PAGADO] } } } } }
+      responses:
+        '201': { description: Borrador creado, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotCampana' } } } }
+        '404': { description: Campaña inexistente }
+        '409': { description: 'ya_existe: la campaña ya tiene borrador o conversación propia (ProblemDetail, detail en español)' }
+  /api/admin/campanas/{campanaId}/recorrido/borrador:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Guarda el borrador (bloqueo optimista con borradorRevision)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotGuardar' } } } }
+      responses:
+        '200': { description: 'Guardado, con avisos por paso', content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotCampana' } } } }
+        '404': { description: 'Campaña sin borrador' }
+        '409': { description: 'revision_obsoleta (otra persona guardó antes; no se cambia nada)' }
+        '422': { description: 'Forma inválida (ProblemDetail, detail en español)' }
+  /api/admin/campanas/{campanaId}/recorrido/validacion:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: Lo que falta para publicar, en palabras y por paso (lo lee «Lista para publicar»)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotValidacion' } } } }
+        '404': { description: Campaña inexistente }
+  /api/admin/campanas/{campanaId}/recorrido/publicaciones:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    post:
+      summary: Publica el borrador como versión inmutable (la usa el bot en menos de un minuto)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: false, content: { application/json: { schema: { type: object, properties: { motivo: { type: string, maxLength: 300 } } } } } }
+      responses:
+        '201': { description: Versión publicada, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotVersion' } } } }
+        '404': { description: 'Campaña sin borrador' }
+        '422': { description: 'no_listo: lo que falta, por paso', content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotValidacion' } } } }
+  /api/admin/campanas/{campanaId}/recorrido/vigente:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Volver a una versión anterior (solo mueve la que usa el bot; el motivo es obligatorio)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [version, motivo], properties: { version: { type: integer, minimum: 1 }, motivo: { type: string, minLength: 1, maxLength: 300 } } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/ConversacionBotCampana' } } } }
+        '404': { description: 'Versión inexistente' }
+        '422': { description: 'Motivo vacío' }
+    delete:
+      summary: Quitar la conversación propia (el bot vuelve a responder como siempre; el motivo es obligatorio)
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+        - { name: motivo, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 300 } }
+      responses:
+        '204': { description: Retirada }
+        '404': { description: 'La campaña no tiene conversación propia' }
+        '422': { description: 'Motivo vacío' }
+  /api/contactos/{contactoId}/recorridos:
+    parameters: [{ name: contactoId, in: path, required: true, schema: { type: string, format: uuid } }]
+    get:
+      summary: Conversaciones de la persona por campaña (proyección del bot, sin autoridad) para la ficha
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RecorridoPersona' } } } } }
   # Integración del chatbot independiente v1 (contrato previsto).
   /api/integraciones/conversacion/v1/observaciones:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1observaciones'
@@ -495,6 +571,8 @@ paths:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1publicaciones'
   /api/integraciones/conversacion/v1/proyecciones:
     $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1proyecciones'
+  /api/integraciones/conversacion/v1/recorridos:
+    $ref: './openapi-chatbot-integration.yaml#/paths/~1api~1integraciones~1conversacion~1v1~1recorridos'
   # Fin integración del chatbot independiente v1.
 
   # ---- Flyers de campaña (specs/003-flyers-de-campana) ----
@@ -1354,6 +1432,33 @@ paths:
   # ---- Lo que el bot sabe en general: FAQ en Ajustes (specs/011-consola-unica-facil, research R5) ----
   # El CRM las publica por su feed de siempre (/api/integraciones/conversacion/v1/publicaciones) como type FAQ,
   # entity_id faq:<id>. Detrás de basic_auth.
+  /api/bandeja/calendario:
+    get:
+      summary: Proxy al bot · calendario de contacto de la cuenta (horario y topes por persona)
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CalendarioContacto' } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+    put:
+      summary: Proxy al bot · cambia horario y topes (revision esperada)
+      parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CalendarioContactoCambio' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CalendarioContacto' } } } }
+        '409': { $ref: '#/components/responses/BandejaConflicto' }
+        '422': { $ref: '#/components/responses/BandejaRechazo' }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/calendario/decisiones:
+    get:
+      summary: Proxy al bot · envíos de la persona que se reprogramaron o no se enviaron, con su motivo
+      parameters:
+        - { name: contacto, in: query, required: true, description: 'El CRM resuelve contacto → teléfono → conversación', schema: { type: string, format: uuid } }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 2048 } }
+      responses:
+        '200': { description: 'Página de decisiones del bot', content: { application/json: { schema: { $ref: '#/components/schemas/PaginaDecisionesCalendario' } } } }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
   /api/admin/conocimiento/faq:
     get:
       summary: Lista de preguntas frecuentes vigentes y retiradas
@@ -3190,6 +3295,155 @@ components:
             aprobadaPor: { type: string }
             aprobadaEn: { type: string, format: date-time }
             elBotLaConoce: { type: boolean, description: 'El bot ya consultó el feed con esta revisión' }
+    # ---- Conversación del bot por campaña (specs/012-flujos-por-campana) ----
+    RecorridoOpcion:
+      type: object
+      required: [id, texto, accion]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9_]{1,16}$' }
+        texto: { type: string, minLength: 1, maxLength: 24 }
+        accion:
+          type: object
+          required: [tipo]
+          properties:
+            tipo: { type: string, enum: [IR_A_PASO, DATO_EVENTO, INSCRIBIR, ENLACE_PAGO, UNIRSE_GRUPO, REENVIAR_QR, DERIVAR, TERMINAR] }
+            paso: { type: string }
+            campo: { type: string, enum: [fecha, hora, lugar, como_llegar, precio, quien_dirige] }
+    RecorridoPaso:
+      type: object
+      required: [id, titulo, estado, mensaje, opciones]
+      properties:
+        id: { type: string, pattern: '^[a-z0-9_]{1,32}$' }
+        titulo: { type: string, minLength: 1, maxLength: 60 }
+        estado: { type: string, enum: [INTERES, INSCRIPCION, CONFIRMACION, CHECKIN, EXPERIENCIA, SIGUIENTE_PASO, CONDICIONES, CHECKOUT, PAGO_CONFIRMADO, PREPARACION] }
+        alcanza_por_hecho: { type: boolean, description: 'true: solo se llega por un hecho del CRM (inscripción, pago, check-in)' }
+        mensaje:
+          type: object
+          description: 'Texto aprobado con marcadores cerrados ({{evento}} {{fecha}} {{hora}} {{lugar}} {{como_llegar}} {{precio}} {{enlace_pago}} {{grupo}} {{quien_dirige}}) o una plantilla de WhatsApp aprobada'
+          properties:
+            texto: { type: string, minLength: 1, maxLength: 1024 }
+            plantilla: { type: string, minLength: 1, maxLength: 512 }
+        presentacion: { type: string, enum: [BOTONES, LISTA], default: BOTONES }
+        opciones: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/RecorridoOpcion' } }
+        recordatorio:
+          type: object
+          nullable: true
+          required: [tras_horas, plantilla]
+          properties:
+            tras_horas: { type: integer, minimum: 2, maximum: 72 }
+            plantilla: { type: string }
+    RecorridoDefinicion:
+      type: object
+      description: Forma validada contra specs/012-flujos-por-campana/contracts/recorrido-definicion.schema.json
+      required: [tipo, inicio, pasos]
+      properties:
+        tipo: { type: string, enum: [GRATUITO, PAGADO] }
+        inicio: { type: string, pattern: '^[a-z0-9_]{1,32}$' }
+        pasos: { type: array, minItems: 1, maxItems: 12, items: { $ref: '#/components/schemas/RecorridoPaso' } }
+    ConversacionBotFalta:
+      type: object
+      required: [campo, mensaje]
+      properties:
+        paso: { type: string, nullable: true, description: 'id del paso; null si la falta es de todo el flujo' }
+        campo: { type: string }
+        mensaje: { type: string, description: 'En español llano, con el dato correcto y la sugerencia de marcador cuando aplica' }
+    ConversacionBotValidacion:
+      type: object
+      required: [lista, faltas]
+      properties:
+        lista: { type: boolean }
+        conConversacionPropia: { type: boolean, description: 'false: la campaña no tiene borrador ni versión; el bot responde como siempre y no bloquea' }
+        faltas: { type: array, items: { $ref: '#/components/schemas/ConversacionBotFalta' } }
+    ConversacionBotVersion:
+      type: object
+      required: [numero, huella, aprobadaPor, aprobadaEn, vigente]
+      properties:
+        numero: { type: integer }
+        huella: { type: string }
+        aprobadaPor: { type: string }
+        aprobadaEn: { type: string, format: date-time }
+        motivo: { type: string, nullable: true }
+        vigente: { type: boolean, description: 'Es la que usa el bot' }
+        definicion: { $ref: '#/components/schemas/RecorridoDefinicion' }
+    ConversacionBotConteo:
+      type: object
+      required: [estado, abiertos, total]
+      properties:
+        estado: { type: string }
+        abiertos: { type: integer }
+        total: { type: integer }
+    ConversacionBotCampana:
+      type: object
+      required: [campanaId, borradorRevision, versiones, conteoPorEstado]
+      properties:
+        campanaId: { type: string, format: uuid }
+        tipo: { type: string, enum: [GRATUITO, PAGADO], nullable: true, description: 'null: la campaña no tiene conversación propia' }
+        tipoSugerido: { type: string, enum: [GRATUITO, PAGADO], description: 'Según el acceso de la campaña' }
+        borrador: { allOf: [{ $ref: '#/components/schemas/RecorridoDefinicion' }], nullable: true }
+        borradorRevision: { type: integer, format: int64 }
+        avisos: { type: array, items: { $ref: '#/components/schemas/ConversacionBotFalta' }, description: 'Avisos por paso del borrador guardado' }
+        versionVigente: { type: integer, nullable: true, description: 'Número de la versión que usa el bot; null si no hay' }
+        versiones: { type: array, items: { $ref: '#/components/schemas/ConversacionBotVersion' }, description: 'Más reciente primero' }
+        conteoPorEstado: { type: array, items: { $ref: '#/components/schemas/ConversacionBotConteo' } }
+    ConversacionBotGuardar:
+      type: object
+      required: [definicion, borradorRevision]
+      properties:
+        definicion: { $ref: '#/components/schemas/RecorridoDefinicion' }
+        borradorRevision: { type: integer, format: int64, description: 'La que se leyó; si otra persona guardó antes, 409 revision_obsoleta' }
+    RecorridoPersona:
+      type: object
+      required: [campanaId, campana, version, paso, estadoCanonico, abierto]
+      properties:
+        campanaId: { type: string, format: uuid }
+        campana: { type: string }
+        version: { type: integer }
+        paso: { type: string }
+        estadoCanonico: { type: string }
+        abierto: { type: boolean }
+        motivoCierre: { type: string, nullable: true, enum: [CAMBIO_DE_CAMPANA, TERMINADO, BAJA, CAMPANA_RETIRADA, VENCIDO] }
+        actualizadoEn: { type: string, format: date-time }
+    CalendarioContacto:
+      type: object
+      description: Proxy de GET /v1/calendario del bot
+      required: [zona, hora_inicio, hora_fin, tope_comercial_dia, tope_comercial_semana, tope_transaccional_dia, revision]
+      properties:
+        zona: { type: string, example: America/Lima }
+        hora_inicio: { type: string, example: '08:00' }
+        hora_fin: { type: string, example: '20:00' }
+        tope_comercial_dia: { type: integer, minimum: 0 }
+        tope_comercial_semana: { type: integer, minimum: 0 }
+        tope_transaccional_dia: { type: integer, minimum: 0 }
+        revision: { type: integer, format: int64 }
+        actualizado_por: { type: string, nullable: true }
+        actualizado_en: { type: string, format: date-time, nullable: true }
+    CalendarioContactoCambio:
+      type: object
+      required: [expected_revision]
+      properties:
+        expected_revision: { type: integer, format: int64 }
+        zona: { type: string }
+        hora_inicio: { type: string }
+        hora_fin: { type: string }
+        tope_comercial_dia: { type: integer, minimum: 0 }
+        tope_comercial_semana: { type: integer, minimum: 0 }
+        tope_transaccional_dia: { type: integer, minimum: 0 }
+    DecisionCalendario:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        campaign_id: { type: string, format: uuid, nullable: true }
+        clase: { type: string, enum: [TRANSACCIONAL, COMERCIAL] }
+        decision: { type: string, enum: [PERMITIDO, REPROGRAMADO, SUPRIMIDO] }
+        motivo: { type: string, nullable: true }
+        retry_after: { type: string, format: date-time, nullable: true }
+        en: { type: string, format: date-time }
+    PaginaDecisionesCalendario:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/DecisionCalendario' } }
+        next_cursor: { type: string, nullable: true }
   responses:
     BandejaNoDisponible:
       description: 'bandeja_no_disponible: el bot no responde o tardó más del límite. Nunca 401.'

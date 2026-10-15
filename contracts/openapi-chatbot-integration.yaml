@@ -1508,6 +1508,79 @@ paths:
         schema:
           type: string
           format: uuid
+  /api/integraciones/conversacion/v1/recorridos:
+    post:
+      operationId: post__api_integraciones_conversacion_v1_recorridos
+      x-implementation-status: implemented
+      x-required-scope: crm:capture
+      security:
+      - ServiceBearer: []
+      responses:
+        '200':
+          description: Estado declarado; un pendiente no confirma negocio ni entrega
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoAplicacion'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Error 404
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Error 409
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Error 429
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Error 503
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobreRecorrido'
+      description: Sobre recorrido.cambio (spec 012). El bot informa en qué paso y estado va
+        la conversación de una persona en una campaña; el CRM solo la proyecta (sin
+        autoridad), deduplica por event_id y no cambia ningún dato de negocio.
   /api/integraciones/conversacion/v1/identidades/resolver:
     post:
       operationId: post__api_integraciones_conversacion_v1_identidades_resolver
@@ -3091,6 +3164,7 @@ components:
           - FAQ
           - EVENTO
           - CAMPANA
+          - RECORRIDO
           title: Type
           type: string
         palabras:
@@ -3446,6 +3520,13 @@ components:
           format: date-time
           title: As Of
           type: string
+        pago_confirmado:
+          default: null
+          description: 'Opcional (spec 012). true solo si el registro proviene de una
+            compra de Hotmart APROBADA; false si fue ANULADA; ausente en eventos gratuitos.'
+          title: Pago Confirmado
+          type: boolean
+          nullable: true
       required:
       - registro_id
       - evento_id
@@ -4045,6 +4126,133 @@ components:
       - payload
       - payload_hash
       title: SobreFlujo
+      type: object
+
+    RecorridoCRM:
+      additionalProperties: false
+      description: Cambio de paso o estado de la conversación de una persona en una campaña
+        (recorrido.cambio). Proyección sin autoridad; el estado duro lo fijan los hechos
+        del CRM.
+      properties:
+        subject_ref:
+          $ref: '#/components/schemas/SujetoCanal'
+        recorrido_id:
+          format: uuid
+          title: Recorrido Id
+          type: string
+        campana_id:
+          format: uuid
+          title: Campana Id
+          type: string
+        version:
+          minimum: 1
+          title: Version
+          type: integer
+        paso:
+          maxLength: 32
+          minLength: 1
+          title: Paso
+          type: string
+        estado_canonico:
+          maxLength: 32
+          minLength: 1
+          title: Estado Canonico
+          type: string
+        abierto:
+          title: Abierto
+          type: boolean
+        motivo_cierre:
+          default: null
+          title: Motivo Cierre
+          type: string
+          nullable: true
+          enum:
+          - CAMBIO_DE_CAMPANA
+          - TERMINADO
+          - BAJA
+          - CAMPANA_RETIRADA
+          - VENCIDO
+      required:
+      - subject_ref
+      - recorrido_id
+      - campana_id
+      - version
+      - paso
+      - estado_canonico
+      - abierto
+      title: RecorridoCRM
+      type: object
+    SobreRecorrido:
+      additionalProperties: false
+      properties:
+        schema_version:
+          title: Schema Version
+          type: integer
+          enum:
+          - 1
+        event_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Event Id
+          type: string
+        type:
+          maxLength: 4096
+          minLength: 1
+          title: Type
+          type: string
+        origin:
+          maxLength: 4096
+          minLength: 1
+          title: Origin
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        ambito:
+          maxLength: 4096
+          minLength: 1
+          title: Ambito
+          type: string
+        entity_type:
+          maxLength: 4096
+          minLength: 1
+          title: Entity Type
+          type: string
+        entity_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Entity Id
+          type: string
+        entity_version:
+          minimum: 1
+          title: Entity Version
+          type: integer
+        correlation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Correlation Id
+          type: string
+        payload:
+          $ref: '#/components/schemas/RecorridoCRM'
+        payload_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Payload Hash
+          type: string
+      required:
+      - schema_version
+      - event_id
+      - type
+      - origin
+      - occurred_at
+      - ambito
+      - entity_type
+      - entity_id
+      - entity_version
+      - correlation_id
+      - payload
+      - payload_hash
+      title: SobreRecorrido
       type: object
     SobrePublicacion:
       additionalProperties: false
