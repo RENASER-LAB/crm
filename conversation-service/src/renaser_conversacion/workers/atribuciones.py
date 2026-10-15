@@ -15,7 +15,7 @@ from renaser_conversacion.dominio import campanas, flujos, recorridos
 from renaser_conversacion.dominio.contratos import (
     AtribucionCRM,
     FlujoCRM,
-    RecorridoCambioCRM,
+    RecorridoCRM,
     ResultadoAplicacion,
     SobreIntegracion,
 )
@@ -158,7 +158,7 @@ class Flujos(EntregaCRM):
 # idempotente, reconciliar): `recorrido.cambio` va a `/recorridos` (spec 012).
 ClienteCRM.EVENTOS[recorridos.TIPO_SOBRE] = (
     recorridos.ENTIDAD_SOBRE,
-    RecorridoCambioCRM,
+    RecorridoCRM,
     "recorrido_id",
     "/recorridos",
 )
@@ -169,7 +169,7 @@ class RecorridosCambio(EntregaCRM):
     para la ficha y el conteo por estado. El CRM solo lo proyecta: la autoridad del recorrido es el bot."""
 
     TIPO, ENTIDAD, CAMPO, TABLA = recorridos.TIPO_SOBRE, recorridos.ENTIDAD_SOBRE, "recorrido_id", "recorrido"
-    MODELO = RecorridoCambioCRM
+    MODELO = RecorridoCRM
 
     def _acreditar(self, trabajo):
         # La evidencia no es un mensaje que dé origen a la fila (el cambio puede venir de un hecho del
@@ -189,7 +189,7 @@ class RecorridosCambio(EntregaCRM):
                 payload=trabajo["payload"],
                 payload_hash=trabajo["payload_hash"],
             )
-            payload = RecorridoCambioCRM.model_validate(sobre.payload)
+            payload = RecorridoCRM.model_validate(sobre.payload)
         except ValidationError:
             raise ErrorDominio("evento_invalido", "Evento fuera de contrato", 422) from None
         if (
@@ -198,7 +198,6 @@ class RecorridosCambio(EntregaCRM):
             or sobre.origin != self.ORIGEN
             or sobre.entity_type != self.ENTIDAD
             or payload.recorrido_id != sobre.entity_id
-            or payload.event_id != sobre.event_id
         ):
             raise ErrorDominio("evento_no_acreditado", "Origen o hash del evento inválidos", 422)
         s = payload.subject_ref
@@ -212,12 +211,12 @@ class RecorridosCambio(EntregaCRM):
                 JOIN identidad_canal i ON i.id=c.identidad_id
                 LEFT JOIN mensaje m ON m.id=%s
                 WHERE e.id=%s AND e.recorrido_id=%s""",
-                (s.message_id, payload.event_id, payload.recorrido_id),
+                (s.message_id, sobre.event_id, payload.recorrido_id),
             ).fetchone()
         if not fila or (
             fila["secuencia"] != sobre.entity_version
             or fila["ambito"] != sobre.ambito
-            or fila["conversacion_id"] != payload.conversation_id
+            or fila["conversacion_id"] != s.conversation_id
             or fila["campana_id"] != payload.campana_id
             or fila["cuenta_id"] != s.account_id
             or fila["interlocutor"] != s.interlocutor

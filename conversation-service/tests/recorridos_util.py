@@ -164,12 +164,19 @@ class Mundo:
         self.campanas, self.eventos = {}, {}
 
     def campana(
-        self, codigo=CODIGO_A, definicion=None, version=1, ciudad="Arequipa", acceso="GRATIS", **extra
+        self,
+        codigo=CODIGO_A,
+        definicion=None,
+        version=1,
+        ciudad="Arequipa",
+        acceso="GRATIS",
+        fecha=None,
+        **extra,
     ):
         """Publica la campaña (CAMPANA + EVENTO) y, si hay definición, su versión del recorrido."""
         dia = {
             "dia_id": str(uuid4()),
-            "fecha": self.fecha.isoformat(),
+            "fecha": (fecha or self.fecha).isoformat(),
             "inicio": "09:00:00",
             "fin": "13:00:00",
             "inicio_utc": "2099-01-01T14:00:00Z",
@@ -197,7 +204,7 @@ class Mundo:
         self.campanas[codigo], self.eventos[codigo] = campana_id, evento_id
         return campana_id
 
-    async def decir(self, texto="", *, boton=None, remitente="51999999001", completar=True):
+    async def decir(self, texto="", *, boton=None, remitente="51999999001", completar=True, datos=()):
         from renaser_conversacion.dominio.modelos import Entrada, Propuesta, ahora
 
         self.n += 1
@@ -223,9 +230,14 @@ class Mundo:
         assert turno is not None, "la conversación no estaba disponible para el bot"
         propuesta = await self.motor.atender(turno)
         if completar:
-            self.cola.completar(
-                turno, propuesta or Propuesta(respuesta="Respuesta de la cadena general"), self.motor.MODELO
-            )
+            propuesta_final = propuesta or Propuesta(respuesta="Respuesta de la cadena general")
+            if datos:  # lo que la cadena general habría captado de lo que dijo la persona
+                from renaser_conversacion.dominio.modelos import DatoCaptado
+
+                propuesta_final = propuesta_final.model_copy(
+                    update={"datos": [DatoCaptado(campo=c, valor=v, evidencia=texto) for c, v in datos]}
+                )
+            self.cola.completar(turno, propuesta_final, self.motor.MODELO)
         self.turno = turno
         return propuesta
 

@@ -38,6 +38,8 @@ def settings(**extra):
         ("más info", "o2"),
         ("necesito más detalles del evento", "o2"),
         ("quiero hablar con una persona", "o3"),
+        ("Me llamo Ana Pérez", NINGUNA),  # «me llamo» no es pedir una llamada
+        ("llámenme por favor", "o3"),
         ("¿hay estacionamiento cerca?", NINGUNA),
         ("hola", NINGUNA),
         ("", NINGUNA),

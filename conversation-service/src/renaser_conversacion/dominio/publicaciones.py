@@ -83,6 +83,9 @@ class Publicaciones:
             hechos = HechosRecorrido.model_validate(publicacion.content.facts)
             if hechos.campana_id != campana_id:
                 raise ValueError("campaña")
+            # La huella es el SHA-256 de la definición canónica (claves ordenadas, sin espacios).
+            if digest(publicacion.content.facts["definicion"]) != hechos.huella:
+                raise ValueError("huella")
         except (ValueError, ValidationError):
             raise ErrorDominio("publicacion_invalida", "Recorrido fuera de contrato", 422) from None
         return campana_id, hechos
