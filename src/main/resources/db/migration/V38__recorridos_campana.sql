@@ -67,6 +67,8 @@ CREATE TABLE recorrido_persona (
     abierto              boolean NOT NULL,
     motivo_cierre        text,
     actualizado_en       timestamp with time zone NOT NULL,
+    -- entity_version del sobre que la dejó así: un sobre más viejo (reenvío fuera de orden) no la pisa.
+    entidad_version      bigint NOT NULL DEFAULT 0,
     ultimo_evento_id     uuid NOT NULL UNIQUE
 );
 CREATE INDEX ix_recorrido_persona_campana_estado ON recorrido_persona (campana_id, estado_canonico);

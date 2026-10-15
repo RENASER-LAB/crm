@@ -1,7 +1,9 @@
 package com.renaser.crm.renaser_crm.api;
 
+import com.renaser.crm.renaser_crm.conversationclient.RecorridosConversacion;
 import com.renaser.crm.renaser_crm.recorridos.PlantillasRecorrido;
 import com.renaser.crm.renaser_crm.recorridos.RecorridosCampana;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
@@ -32,7 +34,7 @@ import tools.jackson.databind.JsonNode;
  * {@code /recorrido/flujo}.
  */
 @RestController
-@RequestMapping("/api/admin/campanas/{campanaId}/recorrido")
+@RequestMapping("/api/admin")
 @ConditionalOnProperty(name = "renaser.gestion-eventos", havingValue = "true")
 public class RecorridosAdminController {
 
@@ -53,17 +55,30 @@ public class RecorridosAdminController {
     }
 
     private final RecorridosCampana recorridos;
+    private final RecorridosConversacion proyeccion;
+    private final ContactosService contactos;
 
-    public RecorridosAdminController(RecorridosCampana recorridos) {
+    public RecorridosAdminController(RecorridosCampana recorridos, RecorridosConversacion proyeccion, ContactosService contactos) {
         this.recorridos = recorridos;
+        this.proyeccion = proyeccion;
+        this.contactos = contactos;
     }
 
-    @GetMapping("/flujo")
+    /**
+     * La ficha de la persona: sus conversaciones por campaña (paso, estado y si siguen abiertas). Es la proyección
+     * que informa el bot, sin autoridad. Va bajo {@code /api/admin} para quedar detrás de la clave del panel.
+     */
+    @GetMapping("/contactos/{contactoId}/recorridos")
+    public List<RecorridosConversacion.Fila> deLaPersona(@PathVariable UUID contactoId) {
+        return proyeccion.deLaPersona(contactos.telefonoDe(contactoId));
+    }
+
+    @GetMapping("/campanas/{campanaId}/recorrido/flujo")
     public RecorridosCampana.Vista flujo(@PathVariable UUID campanaId) {
         return recorridos.ver(campanaId);
     }
 
-    @PostMapping("/plantilla")
+    @PostMapping("/campanas/{campanaId}/recorrido/plantilla")
     @ResponseStatus(HttpStatus.CREATED)
     public RecorridosCampana.Vista plantilla(@PathVariable UUID campanaId, @RequestHeader("Idempotency-Key") UUID clave,
                                              @RequestBody PlantillaPedida cuerpo) {
@@ -73,31 +88,31 @@ public class RecorridosAdminController {
         return recorridos.crearDesdePlantilla(campanaId, cuerpo.tipo(), clave.toString());
     }
 
-    @PutMapping("/borrador")
+    @PutMapping("/campanas/{campanaId}/recorrido/borrador")
     public RecorridosCampana.Vista borrador(@PathVariable UUID campanaId, @RequestHeader("Idempotency-Key") UUID clave,
                                             @RequestBody BorradorGuardar cuerpo) {
         return recorridos.guardarBorrador(campanaId, cuerpo.definicion(), cuerpo.borradorRevision(), clave.toString());
     }
 
-    @GetMapping("/validacion")
+    @GetMapping("/campanas/{campanaId}/recorrido/validacion")
     public RecorridosCampana.Validacion validacion(@PathVariable UUID campanaId) {
         return recorridos.validacion(campanaId);
     }
 
-    @PostMapping("/publicaciones")
+    @PostMapping("/campanas/{campanaId}/recorrido/publicaciones")
     @ResponseStatus(HttpStatus.CREATED)
     public RecorridosCampana.VersionVista publicar(@PathVariable UUID campanaId, @RequestHeader("Idempotency-Key") UUID clave,
                                                    @RequestBody(required = false) PublicacionPedida cuerpo) {
         return recorridos.publicar(campanaId, cuerpo == null ? null : cuerpo.motivo(), clave.toString());
     }
 
-    @PutMapping("/vigente")
+    @PutMapping("/campanas/{campanaId}/recorrido/vigente")
     public RecorridosCampana.Vista volver(@PathVariable UUID campanaId, @RequestHeader("Idempotency-Key") UUID clave,
                                           @RequestBody VueltaAtras cuerpo) {
         return recorridos.volverAVersion(campanaId, cuerpo.version(), cuerpo.motivo(), clave.toString());
     }
 
-    @DeleteMapping("/vigente")
+    @DeleteMapping("/campanas/{campanaId}/recorrido/vigente")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void quitar(@PathVariable UUID campanaId, @RequestHeader("Idempotency-Key") UUID clave, @RequestParam String motivo) {
         recorridos.quitarConversacion(campanaId, motivo, clave.toString());
