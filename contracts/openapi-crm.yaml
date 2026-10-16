@@ -1558,29 +1558,24 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/RedCuenta' } } } } }
     post:
-      summary: Conectar una cuenta con la clave de larga duración que ya tiene el dueño (se guarda cifrada)
+      summary: >-
+        Paso 2 de conectar (Instagram y Facebook, igual): la cuenta elegida de la lista. Usa el token de System User que
+        ya tiene el servidor, o el que se pegó; guarda cifrado el token de la Página y suscribe la app a la Página
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RedCuentaNueva' } } } }
       responses:
         '201': { description: Cuenta conectada, content: { application/json: { schema: { $ref: '#/components/schemas/RedCuenta' } } } }
         '409': { description: 'clave_reutilizada o cuenta ya conectada' }
         '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
-  /api/admin/redes/automatizaciones/cuentas/{red}/oauth/inicio:
+        '503': { description: 'Meta no respondió o rechazó el token, en llano' }
+  /api/admin/redes/automatizaciones/cuentas/opciones:
     post:
-      summary: Empezar la conexión por OAuth de Meta; devuelve la dirección a la que llevar a la persona
-      parameters: [{ $ref: '#/components/parameters/RedNombre' }]
+      summary: >-
+        Paso 1 de conectar: las Páginas o cuentas de Instagram que ve el token (el del servidor si no se manda
+        ninguno; si no, el pegado). El token no se guarda ni vuelve a salir
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RedOpcionesPedido' } } } }
       responses:
-        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RedOauthInicio' } } } }
-        '404': { description: Red desconocida }
-  /api/admin/redes/automatizaciones/oauth/vuelta:
-    get:
-      summary: Vuelta de Meta tras el permiso (code y state); canjea por el token largo, cifra y redirige a la consola
-      parameters:
-        - { name: code, in: query, required: false, schema: { type: string, maxLength: 2048 } }
-        - { name: state, in: query, required: true, schema: { type: string, maxLength: 512 } }
-        - { name: error, in: query, required: false, schema: { type: string, maxLength: 200 } }
-      responses:
-        '302': { description: 'A la consola con el resultado en llano, sin tokens' }
+        '200': { description: 'OK. Si no se pudo listar (sin token, token rechazado, sin permisos de mensajería, sin cuentas) viene `aviso` en llano y `cuentas` vacía', content: { application/json: { schema: { $ref: '#/components/schemas/RedOpciones' } } } }
   /api/admin/redes/automatizaciones/cuentas/{id}/limites:
     parameters: [{ $ref: '#/components/parameters/RedCuentaId' }]
     put:
@@ -1751,7 +1746,6 @@ components:
       required: true
       description: UUIDv7 generado en el navegador; un reintento reusa la misma clave y el mismo cuerpo (specs/011)
       schema: { type: string, format: uuid }
-    RedNombre: { name: red, in: path, required: true, schema: { type: string, enum: [INSTAGRAM, FACEBOOK, TIKTOK] } }
     RedCuentaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     RedReglaId: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
   schemas:
@@ -3802,18 +3796,33 @@ components:
         revision: { type: integer }
     RedCuentaNueva:
       type: object
-      required: [red, idExterno, usuario, credencial]
+      required: [red, idExterno]
       properties:
         red: { type: string, enum: [INSTAGRAM, FACEBOOK] }
-        idExterno: { type: string, minLength: 1, maxLength: 64 }
-        usuario: { type: string, minLength: 1, maxLength: 100 }
-        credencial: { type: string, minLength: 20, maxLength: 4096, writeOnly: true, description: 'Token de larga duración; se cifra y no vuelve a salir' }
-        venceEn: { type: string, format: date-time, nullable: true }
-    RedOauthInicio:
+        idExterno: { type: string, minLength: 1, maxLength: 64, description: 'El de la lista (RedOpcion): id de la Página o del usuario de Instagram' }
+        credencial: { type: string, minLength: 20, maxLength: 4096, writeOnly: true, nullable: true, description: 'Token de System User pegado («Usar otra clave»); sin él se usa el del servidor. No se guarda' }
+    RedOpcionesPedido:
       type: object
-      required: [url]
+      required: [red]
       properties:
-        url: { type: string, description: 'Dirección de Meta a la que llevar a la persona (incluye state de un solo uso)' }
+        red: { type: string, enum: [INSTAGRAM, FACEBOOK] }
+        credencial: { type: string, minLength: 20, maxLength: 4096, writeOnly: true, nullable: true, description: 'Solo si no se quiere el token del servidor' }
+    RedOpcion:
+      type: object
+      required: [idExterno, usuario, pagina, conectada]
+      properties:
+        idExterno: { type: string }
+        usuario: { type: string, description: '@usuario de Instagram, o el nombre de la Página' }
+        pagina: { type: string, description: 'Nombre de la Página de Facebook vinculada' }
+        conectada: { type: boolean }
+    RedOpciones:
+      type: object
+      required: [tokenDelServidor, usaTokenDelServidor, cuentas]
+      properties:
+        tokenDelServidor: { type: boolean, description: '¿El servidor tiene RENASER_REDES_META_TOKEN? (nunca el valor)' }
+        usaTokenDelServidor: { type: boolean }
+        aviso: { type: string, nullable: true, description: 'En llano: por qué la lista viene vacía y qué hacer (normalmente pegar un token)' }
+        cuentas: { type: array, items: { $ref: '#/components/schemas/RedOpcion' } }
     RedCuentaSalud:
       type: object
       required: [cuentaId, estado]

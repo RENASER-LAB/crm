@@ -4,11 +4,13 @@
 export interface RedCuentaNueva {
 
   /**
-   * Token de larga duración; se cifra y no vuelve a salir
+   * Token de System User pegado («Usar otra clave»); sin él se usa el del servidor. No se guarda
    */
-  credencial: string;
+  credencial?: string | null;
+
+  /**
+   * El de la lista (RedOpcion): id de la Página o del usuario de Instagram
+   */
   idExterno: string;
   red: 'INSTAGRAM' | 'FACEBOOK';
-  usuario: string;
-  venceEn?: string | null;
 }

@@ -1,6 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { IR_A_URL } from '../../../core/redes/tiktok-api';
-import { CuentaAuto, FalloRedesAuto, RedAuto, RedesAutoApi, estadoDeCuenta, estaEncendida, nombreRed } from '../../../core/redes-auto/redes-auto-api';
+import { CuentaAuto, FalloRedesAuto, OpcionesConexion, RedConectable, RedesAutoApi, estadoDeCuenta, estaEncendida, nombreRed } from '../../../core/redes-auto/redes-auto-api';
 import { formatoHora } from '../../../shared/fechas';
 import { Etiqueta } from '../../../shared/ui/etiqueta';
 import { EstadoVacio } from '../../../shared/ui/estado-vacio';
@@ -12,6 +11,9 @@ import { iconoDeRed } from './red-icono';
  * Redes ▸ Automatizaciones ▸ **Cuentas** (spec 014, US1, FR-004): conectar, ver si funciona, encender o apagar cada
  * cuenta, volver a conectarla si pide permiso otra vez, y desconectarla.
  *
+ * Conectar es un solo botón, igual para Instagram y Facebook: la lista sale del token de Meta que el servidor ya tiene
+ * (sin pegar nada) o, como opción, de uno que se pega; se elige la cuenta y listo. El token nunca vuelve a la pantalla.
+ *
  * El interruptor es de la cuenta: apagada, no responde a nadie y no gasta cupo; los eventos siguen guardándose.
  */
 @Component({
@@ -21,51 +23,57 @@ import { iconoDeRed } from './red-icono';
   template: `
     <header class="cabecera">
       <p class="intro">Cada cuenta se enciende y se apaga sola. Apagada, no responde a nadie.</p>
-      <div class="conectar" role="group" aria-label="Conectar una cuenta">
-        <button type="button" class="primary" [disabled]="conectando() !== null" (click)="conectar('instagram')">
-          {{ conectando() === 'instagram' ? 'Abriendo Instagram…' : 'Conectar Instagram' }}
-        </button>
-        <button type="button" [disabled]="conectando() !== null" (click)="conectar('facebook')">
-          {{ conectando() === 'facebook' ? 'Abriendo Facebook…' : 'Conectar Facebook y Messenger' }}
-        </button>
-        <button type="button" class="texto" [attr.aria-expanded]="conClave()" aria-controls="con-clave" (click)="conClave.set(!conClave())">
-          Ya tengo la clave
-        </button>
-      </div>
+      <button type="button" class="primary" [attr.aria-expanded]="abierto()" aria-controls="conectar-cuenta" (click)="abrir('instagram')">
+        Conectar
+      </button>
     </header>
 
-    @if (conClave()) {
-      <form id="con-clave" class="con-clave" (submit)="$event.preventDefault(); guardarClave()" aria-label="Conectar con una clave que ya tengo">
-        <p class="nota">Usa la clave de larga duración que el dueño ya generó en Meta. Se guarda cifrada y no vuelve a mostrarse.</p>
-        <div class="par">
-          <label>
-            <span class="etiqueta">Red</span>
-            <select [value]="clave().red" (change)="ponerClave('red', $any($event.target).value)">
-              <option value="INSTAGRAM">Instagram</option>
-              <option value="FACEBOOK">Facebook</option>
-            </select>
-          </label>
-          <label>
-            <span class="etiqueta">Usuario o nombre de la página</span>
-            <input type="text" [value]="clave().usuario" (input)="ponerClave('usuario', $any($event.target).value)" placeholder="renaser.pe" maxlength="100" />
-          </label>
+    @if (abierto()) {
+      <section id="conectar-cuenta" class="panel" aria-label="Conectar una cuenta">
+        <div class="redes" role="group" aria-label="Red">
+          <button type="button" [class.activa]="red() === 'instagram'" [attr.aria-pressed]="red() === 'instagram'" (click)="cambiarRed('instagram')">Instagram</button>
+          <button type="button" [class.activa]="red() === 'facebook'" [attr.aria-pressed]="red() === 'facebook'" (click)="cambiarRed('facebook')">Facebook y Messenger</button>
         </div>
-        <div class="par">
-          <label>
-            <span class="etiqueta">Número de la cuenta (el que da Meta)</span>
-            <input type="text" inputmode="numeric" [value]="clave().idExterno" (input)="ponerClave('idExterno', $any($event.target).value)" maxlength="40" />
-          </label>
-          <label>
-            <span class="etiqueta">Clave</span>
-            <input type="password" autocomplete="off" [value]="clave().credencial" (input)="ponerClave('credencial', $any($event.target).value)" />
-          </label>
-        </div>
-        @if (errorClave(); as e) { <p class="error" role="alert">{{ e }}</p> }
+
+        @if (buscando()) {
+          <p class="nota" role="status">Buscando las cuentas…</p>
+        } @else if (opciones(); as o) {
+          @if (o.aviso) { <p class="aviso-token" role="alert">{{ o.aviso }}</p> }
+          @if (o.cuentas.length) {
+            <fieldset class="lista">
+              <legend class="etiqueta">Elige la cuenta</legend>
+              @for (c of o.cuentas; track c.idExterno) {
+                <label class="opcion" [class.ocupada]="c.conectada">
+                  <input type="radio" name="cuenta-a-conectar" [value]="c.idExterno" [disabled]="c.conectada" [checked]="elegida() === c.idExterno" (change)="elegida.set(c.idExterno)" />
+                  <span><strong>{{ red() === 'instagram' ? '@' + c.usuario : c.usuario }}</strong>
+                    @if (red() === 'instagram') { <span class="muted">Página {{ c.pagina }}</span> }
+                    @if (c.conectada) { <span class="muted">Ya está conectada</span> }
+                  </span>
+                </label>
+              }
+            </fieldset>
+          }
+          @if (pegando()) {
+            <form class="token" (submit)="$event.preventDefault(); verConToken()" aria-label="Usar otra clave">
+              <label>
+                <span class="etiqueta">Token de System User</span>
+                <input type="password" autocomplete="off" [value]="token()" (input)="token.set($any($event.target).value)" />
+              </label>
+              <button type="submit" [disabled]="!token().trim()">Ver las cuentas</button>
+            </form>
+          } @else if (o.tokenDelServidor) {
+            <button type="button" class="texto" (click)="pegando.set(true)">Usar otra clave</button>
+          }
+        }
+
+        @if (errorConectar(); as e) { <p class="error" role="alert">{{ e }}</p> }
         <div class="pie">
-          <button type="button" (click)="conClave.set(false)">Cancelar</button>
-          <button type="submit" class="primary" [disabled]="guardandoClave()">{{ guardandoClave() ? 'Conectando…' : 'Conectar la cuenta' }}</button>
+          <button type="button" (click)="cerrar()">Cancelar</button>
+          <button type="button" class="primary" [disabled]="!elegida() || guardando()" (click)="conectarElegida()">
+            {{ guardando() ? 'Conectando…' : 'Conectar la cuenta' }}
+          </button>
         </div>
-      </form>
+      </section>
     }
 
     @if (aviso(); as a) {
@@ -111,7 +119,7 @@ import { iconoDeRed } from './red-icono';
 
             <div class="acciones">
               @if (c.estado === 'REQUIERE_RECONEXION') {
-                <button type="button" class="primary" [disabled]="conectando() !== null" (click)="conectar(c.red)">
+                <button type="button" class="primary" (click)="abrir(c.red === 'instagram' ? 'instagram' : 'facebook')">
                   Volver a conectar
                 </button>
               } @else {
@@ -142,12 +150,19 @@ import { iconoDeRed } from './red-icono';
     :host { display: block; }
     .cabecera { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--e-3); margin-bottom: var(--e-4); }
     .intro { margin: 0; color: var(--texto-sec); max-width: 46ch; }
-    .conectar { display: flex; flex-wrap: wrap; gap: var(--e-2); }
     .cargando { color: var(--texto-sec); }
-    .con-clave { display: grid; gap: var(--e-3); padding: var(--e-4); margin-bottom: var(--e-4); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-lg); animation: entra 150ms var(--ease-out); }
-    .con-clave label { display: grid; gap: var(--e-1); }
-    .par { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-3); }
+    .panel { display: grid; gap: var(--e-3); padding: var(--e-4); margin-bottom: var(--e-4); background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-lg); animation: entra 150ms var(--ease-out); }
+    .panel label { display: grid; gap: var(--e-1); }
+    .redes { display: flex; flex-wrap: wrap; gap: var(--e-2); }
+    .redes .activa { background: var(--acento-fondo, var(--superficie)); border-color: var(--acento-texto); font-weight: 600; }
+    .lista { display: grid; gap: var(--e-2); margin: 0; padding: 0; border: 0; }
+    .opcion { display: flex !important; align-items: center; gap: var(--e-3); padding: var(--e-2) var(--e-3); border: 1px solid var(--borde); border-radius: var(--r-md); cursor: pointer; }
+    .opcion.ocupada { opacity: 0.6; cursor: default; }
+    .opcion span { display: flex; flex-wrap: wrap; gap: var(--e-2); align-items: baseline; }
+    .token { display: flex; flex-wrap: wrap; align-items: end; gap: var(--e-3); }
+    .token label { flex: 1 1 18rem; }
     .nota { margin: 0; color: var(--texto-sec); font-size: var(--fs-sm); }
+    .aviso-token { margin: 0; padding: var(--e-2) var(--e-3); border-radius: var(--r-md); background: var(--info-fondo); color: var(--info-texto); font-size: var(--fs-sm); font-weight: 550; }
     .error { margin: 0; color: var(--mal-texto); font-size: var(--fs-sm); font-weight: 550; }
     .pie { display: flex; justify-content: flex-end; gap: var(--e-2); }
 
@@ -182,19 +197,24 @@ import { iconoDeRed } from './red-icono';
 })
 export class CuentasAuto implements OnInit {
   private readonly api = inject(RedesAutoApi);
-  private readonly irA = inject(IR_A_URL);
 
   protected readonly cuentas = signal<CuentaAuto[]>([]);
   protected readonly cargando = signal(true);
   protected readonly error = signal<string | null>(null);
   protected readonly aviso = signal<{ tono: 'ok' | 'mal' | 'info'; texto: string } | null>(null);
   protected readonly cambiando = signal<string | null>(null);
-  protected readonly conectando = signal<RedAuto | null>(null);
   protected readonly desconectando = signal<string | null>(null);
-  protected readonly conClave = signal(false);
-  protected readonly clave = signal({ red: 'INSTAGRAM' as 'INSTAGRAM' | 'FACEBOOK', usuario: '', idExterno: '', credencial: '' });
-  protected readonly guardandoClave = signal(false);
-  protected readonly errorClave = signal<string | null>(null);
+
+  // Conectar: un solo flujo para las dos redes (elegir red ▸ ver las cuentas ▸ elegir ▸ conectar).
+  protected readonly abierto = signal(false);
+  protected readonly red = signal<RedConectable>('instagram');
+  protected readonly opciones = signal<OpcionesConexion | null>(null);
+  protected readonly buscando = signal(false);
+  protected readonly pegando = signal(false);
+  protected readonly token = signal('');
+  protected readonly elegida = signal<string | null>(null);
+  protected readonly guardando = signal(false);
+  protected readonly errorConectar = signal<string | null>(null);
 
   ngOnInit(): void {
     void this.cargar();
@@ -212,40 +232,69 @@ export class CuentasAuto implements OnInit {
     }
   }
 
-  protected async conectar(red: RedAuto): Promise<void> {
-    this.conectando.set(red);
+  protected abrir(red: RedConectable): void {
     this.aviso.set(null);
-    try {
-      const { url } = await this.api.iniciarConexion(red);
-      this.irA(url);
-    } catch (e) {
-      this.aviso.set({ tono: 'mal', texto: `No pudimos abrir ${nombreRed(red)}. ${mensaje(e)}` });
-      this.conectando.set(null);
-    }
+    this.abierto.set(true);
+    this.pegando.set(false);
+    this.token.set('');
+    void this.cambiarRed(red);
   }
 
-  protected ponerClave(campo: 'red' | 'usuario' | 'idExterno' | 'credencial', valor: string): void {
-    this.clave.update((c) => ({ ...c, [campo]: valor }));
+  protected cerrar(): void {
+    this.abierto.set(false);
+    this.token.set('');
+    this.opciones.set(null);
+    this.elegida.set(null);
+    this.errorConectar.set(null);
   }
 
-  protected async guardarClave(): Promise<void> {
-    const c = this.clave();
-    if (!c.usuario.trim() || !c.idExterno.trim() || !c.credencial.trim()) {
-      this.errorClave.set('Faltan datos: escribe el usuario, el número de la cuenta y la clave.');
-      return;
-    }
-    this.guardandoClave.set(true);
-    this.errorClave.set(null);
+  /** Cambia de red y vuelve a listar: con el token del servidor, o con el pegado si ya se pegó uno. */
+  protected async cambiarRed(red: RedConectable): Promise<void> {
+    this.red.set(red);
+    await this.listar();
+  }
+
+  protected async verConToken(): Promise<void> {
+    await this.listar();
+  }
+
+  private async listar(): Promise<void> {
+    const pegado = this.pegando() ? this.token().trim() : '';
+    this.buscando.set(true);
+    this.elegida.set(null);
+    this.errorConectar.set(null);
     try {
-      const nueva = await this.api.conectarConClave({ red: c.red, usuario: c.usuario.trim(), idExterno: c.idExterno.trim(), credencial: c.credencial.trim() });
-      this.cuentas.update((l) => [...l.filter((x) => x.id !== nueva.id), nueva]);
-      this.clave.set({ red: 'INSTAGRAM', usuario: '', idExterno: '', credencial: '' });
-      this.conClave.set(false);
-      this.aviso.set({ tono: 'ok', texto: `@${nueva.usuario} quedó conectada.` });
+      const o = await this.api.opcionesDeConexion(this.red(), pegado || undefined);
+      this.opciones.set(o);
+      // Sin token en el servidor, o uno que no sirve: el campo para pegar aparece solo.
+      if (o.aviso || !o.tokenDelServidor) this.pegando.set(true);
+      const libres = o.cuentas.filter((c) => !c.conectada);
+      if (libres.length === 1) this.elegida.set(libres[0].idExterno);
     } catch (e) {
-      this.errorClave.set(mensaje(e));
+      this.opciones.set(null);
+      this.errorConectar.set(mensaje(e));
     } finally {
-      this.guardandoClave.set(false);
+      this.buscando.set(false);
+    }
+  }
+
+  protected async conectarElegida(): Promise<void> {
+    const id = this.elegida();
+    const o = this.opciones();
+    if (!id || !o) return;
+    this.guardando.set(true);
+    this.errorConectar.set(null);
+    try {
+      // Si la lista salió del token del servidor, no se manda ninguno: el CRM usa el suyo.
+      const pegado = o.usaTokenDelServidor ? undefined : this.token().trim() || undefined;
+      const nueva = await this.api.conectarCuenta(this.red(), id, pegado);
+      this.cuentas.update((l) => [...l.filter((x) => x.id !== nueva.id), nueva]);
+      this.cerrar();
+      this.aviso.set({ tono: 'ok', texto: `@${nueva.usuario} quedó conectada. Enciéndela cuando esté lista.` });
+    } catch (e) {
+      this.errorConectar.set(mensaje(e));
+    } finally {
+      this.guardando.set(false);
     }
   }
 

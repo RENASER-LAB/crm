@@ -97,22 +97,37 @@ describe('RedesAutoApi', () => {
     await q;
   });
 
-  it('inicia la conexión por red (en mayúsculas, como el contrato)', async () => {
-    const p = api.iniciarConexion('instagram');
-    const r = http.expectOne(`${BASE}/cuentas/INSTAGRAM/oauth/inicio`);
+  it('lista las cuentas del token: sin credencial usa el del servidor; con ella, la pegada', async () => {
+    const p = api.opcionesDeConexion('instagram');
+    const r = http.expectOne(`${BASE}/cuentas/opciones`);
     expect(r.request.method).toBe('POST');
-    r.flush({ url: 'https://www.instagram.com/oauth/authorize?x=1' });
-    expect((await p).url).toContain('instagram.com');
+    expect(r.request.body).toEqual({ red: 'INSTAGRAM' });
+    r.flush({ tokenDelServidor: true, usaTokenDelServidor: true, cuentas: [{ idExterno: '178', usuario: 'renaser', pagina: 'Renaser', conectada: false }] });
+    const o = await p;
+    expect(o.aviso).toBeNull();
+    expect(o.cuentas[0].usuario).toBe('renaser');
+
+    const q = api.opcionesDeConexion('facebook', 'EAAB...');
+    const r2 = http.expectOne(`${BASE}/cuentas/opciones`);
+    expect(r2.request.body).toEqual({ red: 'FACEBOOK', credencial: 'EAAB...' });
+    r2.flush({ tokenDelServidor: false, usaTokenDelServidor: false, aviso: 'Pega el token.', cuentas: [] });
+    expect((await q).aviso).toBe('Pega el token.');
   });
 
-  it('conecta con una clave que ya se tiene, con Idempotency-Key', async () => {
-    const p = api.conectarConClave({ red: 'INSTAGRAM', usuario: 'renaser', idExterno: '178', credencial: 'EAAB...' }, 'clave-1');
+  it('conecta la cuenta elegida con Idempotency-Key; sin token pegado no manda credencial', async () => {
+    const p = api.conectarCuenta('instagram', '178', undefined, 'clave-1');
     const r = http.expectOne(`${BASE}/cuentas`);
     expect(r.request.method).toBe('POST');
     expect(r.request.headers.get('Idempotency-Key')).toBe('clave-1');
-    expect(r.request.body.credencial).toBe('EAAB...');
-    r.flush({ id: 'c9', idExterno: '178', red: 'INSTAGRAM', usuario: 'renaser', estado: 'ACTIVA', revision: 1 });
+    expect(r.request.body).toEqual({ red: 'INSTAGRAM', idExterno: '178' });
+    r.flush({ id: 'c9', idExterno: '178', red: 'INSTAGRAM', usuario: 'renaser', estado: 'PAUSADA', revision: 1 });
     expect((await p).id).toBe('c9');
+
+    const q = api.conectarCuenta('facebook', '11', 'EAAB...', 'clave-2');
+    const r2 = http.expectOne(`${BASE}/cuentas`);
+    expect(r2.request.body).toEqual({ red: 'FACEBOOK', idExterno: '11', credencial: 'EAAB...' });
+    r2.flush({ id: 'c10', idExterno: '11', red: 'FACEBOOK', usuario: 'Escuela', estado: 'PAUSADA', revision: 1 });
+    await q;
   });
 
   it('simula con una regla guardada (reglaId) o con un borrador (regla)', async () => {

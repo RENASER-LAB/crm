@@ -6,6 +6,25 @@
  */
 
 export type RedAuto = 'instagram' | 'facebook' | 'messenger' | 'tiktok';
+
+/** Las que se conectan pegando (o usando el del servidor) el token de System User. */
+export type RedConectable = 'instagram' | 'facebook';
+
+/** Una cuenta para elegir al conectar: nunca lleva token. */
+export interface OpcionDeCuenta {
+  idExterno: string;
+  usuario: string;
+  pagina: string;
+  conectada: boolean;
+}
+
+/** Lo que se ve al conectar: la lista, y si el servidor ya tiene token o hay que pegarlo (`aviso` dice por qué). */
+export interface OpcionesConexion {
+  tokenDelServidor: boolean;
+  usaTokenDelServidor: boolean;
+  aviso: string | null;
+  cuentas: OpcionDeCuenta[];
+}
 export const REDES_AUTO: readonly RedAuto[] = ['instagram', 'facebook', 'messenger', 'tiktok'];
 
 export type EstadoCuenta = 'ACTIVA' | 'PAUSADA' | 'LIMITADA' | 'REQUIERE_RECONEXION';

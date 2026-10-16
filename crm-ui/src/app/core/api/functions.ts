@@ -257,10 +257,8 @@ export type { ApiAdminRedesAutomatizacionesCuentasGet$Params as ApiAdminRedesAut
 export { apiAdminRedesAutomatizacionesCuentasGet as apiAdminRedesAutomatizacionesCuentasGet } from './fn/operations/api-admin-redes-automatizaciones-cuentas-get';
 export type { ApiAdminRedesAutomatizacionesCuentasPost$Params as ApiAdminRedesAutomatizacionesCuentasPost$Params } from './fn/operations/api-admin-redes-automatizaciones-cuentas-post';
 export { apiAdminRedesAutomatizacionesCuentasPost as apiAdminRedesAutomatizacionesCuentasPost } from './fn/operations/api-admin-redes-automatizaciones-cuentas-post';
-export type { ApiAdminRedesAutomatizacionesCuentasRedOauthInicioPost$Params as ApiAdminRedesAutomatizacionesCuentasRedOauthInicioPost$Params } from './fn/operations/api-admin-redes-automatizaciones-cuentas-red-oauth-inicio-post';
-export { apiAdminRedesAutomatizacionesCuentasRedOauthInicioPost as apiAdminRedesAutomatizacionesCuentasRedOauthInicioPost } from './fn/operations/api-admin-redes-automatizaciones-cuentas-red-oauth-inicio-post';
-export type { ApiAdminRedesAutomatizacionesOauthVueltaGet$Params as ApiAdminRedesAutomatizacionesOauthVueltaGet$Params } from './fn/operations/api-admin-redes-automatizaciones-oauth-vuelta-get';
-export { apiAdminRedesAutomatizacionesOauthVueltaGet as apiAdminRedesAutomatizacionesOauthVueltaGet } from './fn/operations/api-admin-redes-automatizaciones-oauth-vuelta-get';
+export type { ApiAdminRedesAutomatizacionesCuentasOpcionesPost$Params as ApiAdminRedesAutomatizacionesCuentasOpcionesPost$Params } from './fn/operations/api-admin-redes-automatizaciones-cuentas-opciones-post';
+export { apiAdminRedesAutomatizacionesCuentasOpcionesPost as apiAdminRedesAutomatizacionesCuentasOpcionesPost } from './fn/operations/api-admin-redes-automatizaciones-cuentas-opciones-post';
 export type { ApiAdminRedesAutomatizacionesCuentasIdLimitesPut$Params as ApiAdminRedesAutomatizacionesCuentasIdLimitesPut$Params } from './fn/operations/api-admin-redes-automatizaciones-cuentas-id-limites-put';
 export { apiAdminRedesAutomatizacionesCuentasIdLimitesPut as apiAdminRedesAutomatizacionesCuentasIdLimitesPut } from './fn/operations/api-admin-redes-automatizaciones-cuentas-id-limites-put';
 export type { ApiAdminRedesAutomatizacionesContactosContactoDeshacerUnionPost$Params as ApiAdminRedesAutomatizacionesContactosContactoDeshacerUnionPost$Params } from './fn/operations/api-admin-redes-automatizaciones-contactos-contacto-deshacer-union-post';
