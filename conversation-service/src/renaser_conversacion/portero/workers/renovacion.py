@@ -1,73 +1,45 @@
-"""Renovación del token (Instagram: `ig_refresh_token`) con margen de 10 días.
+"""Vigilancia del vencimiento del token. El portero NO renueva tokens.
 
-El CRM es el dueño de las credenciales (research R6): por defecto esta renovación está APAGADA
-(`PORTERO_RENOVAR_TOKEN=false`) y el portero solo vigila el vencimiento. Si se enciende, el token nuevo se
-guarda
-cifrado en la copia local; el CRM debe conocer el cambio por su propio trabajo diario, así que úsese solo
-si el
-CRM no renueva. Un token vencido no se renueva: la cuenta pasa a `REQUIERE_RECONEXION`.
+Decisión del dueño (cierre de la spec 014): el CRM es el único dueño de las credenciales. Él las renueva
+(`SaludDeTokens`, Instagram: `ig_refresh_token` a ≤ 10 días de vencer, con el token de ≥ 24 h) y publica la
+nueva en el catálogo cifrada, que el portero recoge en ≤ 60 s. Renovar también aquí crearía dos dueños de la
+misma credencial y se pisarían. Por eso `PORTERO_RENOVAR_TOKEN` no existe: la renovación local no se puede
+encender.
+
+Lo único que hace este trabajador es una red de seguridad: si una cuenta llega a su vencimiento sin que
+el CRM le haya dado una credencial nueva (CRM caído demasiado tiempo), pasa a `REQUIERE_RECONEXION` y deja de
+contestar, en lugar de seguir intentando con un token muerto.
 """
 
 from __future__ import annotations
 
 import logging
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from renaser_conversacion.infraestructura.postgres import Almacen
-from renaser_conversacion.portero import cifrado, datos
-from renaser_conversacion.portero.ajustes import AjustesPortero
-from renaser_conversacion.portero.canales.registro import RegistroCanales
+from renaser_conversacion.portero import datos
 from renaser_conversacion.portero.workers.latido import Latidos
 
 log = logging.getLogger(__name__)
-MARGEN = timedelta(days=10)
-MINIMO_VIDA = timedelta(hours=24)  # Meta exige al menos 24 h de vida para renovar
+MOTIVO_VENCIDO = "Token vencido: hay que reconectar la cuenta"
 
 
 class Renovador:
-    def __init__(
-        self, almacen: Almacen, canales: RegistroCanales, ajustes: AjustesPortero, latidos: Latidos
-    ) -> None:
-        self.almacen, self.canales, self.aj, self.latidos = almacen, canales, ajustes, latidos
+    def __init__(self, almacen: Almacen, canales=None, ajustes=None, latidos: Latidos | None = None) -> None:
+        self.almacen = almacen
+        self.latidos = latidos or Latidos()
 
     def pasar(self) -> int:
-        renovadas = 0
-        if self.aj.renovar_en_portero:
-            ahora = datetime.now(UTC)
-            with self.almacen.conexion() as conn:
-                filas = conn.execute(
-                    """SELECT * FROM portero_cuenta WHERE vence_en IS NOT NULL AND vence_en <= %s
-                    AND estado IN ('ACTIVA','LIMITADA')""",
-                    (ahora + MARGEN,),
-                ).fetchall()
+        """Marca las cuentas con el token vencido. Devuelve cuántas marcó."""
+        marcadas = 0
+        with self.almacen.conexion() as conn:
+            filas = conn.execute(
+                """SELECT id FROM portero_cuenta WHERE vence_en IS NOT NULL AND vence_en <= %s
+                AND estado IN ('ACTIVA','LIMITADA')""",
+                (datetime.now(UTC),),
+            ).fetchall()
             for fila in filas:
-                renovadas += self._renovar(fila, ahora)
+                datos.registrar_error_cuenta(conn, fila["id"], MOTIVO_VENCIDO, "REQUIERE_RECONEXION")
+                marcadas += 1
         self.latidos.late("renovacion")
-        return renovadas
-
-    def _renovar(self, fila: dict, ahora: datetime) -> int:
-        canal = self.canales.de(fila["red"])
-        clave = self.aj.clave_transito.get_secret_value()
-        if fila["vence_en"] <= ahora:
-            self._marcar(fila, "Token vencido: hay que reconectar la cuenta", "REQUIERE_RECONEXION")
-            return 0
-        if fila["vence_en"] - ahora < MINIMO_VIDA or canal is None or not clave:
-            return 0
-        try:
-            nueva = canal.renovar(datos.a_cuenta_red(fila, clave))
-        except Exception as exc:
-            log.warning("renovación de %s lanzó %s", fila["red"], type(exc).__name__)
-            nueva = None
-        if nueva is None or nueva.vence_en is None:
-            self._marcar(fila, "No se pudo renovar el token a tiempo", None)
-            return 0
-        with self.almacen.conexion() as conn:
-            conn.execute(
-                "UPDATE portero_cuenta SET credencial_cifrada=%s, vence_en=%s WHERE id=%s",
-                (cifrado.cifrar(clave, nueva.token), nueva.vence_en, fila["id"]),
-            )
-        return 1
-
-    def _marcar(self, fila: dict, motivo: str, estado: str | None) -> None:
-        with self.almacen.conexion() as conn:
-            datos.registrar_error_cuenta(conn, fila["id"], motivo, estado)
+        return marcadas

@@ -129,6 +129,15 @@ def encolar(
                 AND tipo='COMENTARIO' AND pierna_privada='PENDIENTE' AND envio_bot_id IS NULL""",
                 (envio_id, cuenta["id"], comentario_id),
             )
+        elif persona_id and not comentario_id and not publica and origen == "bot":
+            # El DM que abrió una regla de DM/mención/historia: su resultado vuelve a esa interacción.
+            conn.execute(
+                """UPDATE portero_interaccion SET envio_bot_id=%s WHERE id=(
+                SELECT id FROM portero_interaccion WHERE cuenta_id=%s AND persona_externa=%s
+                AND tipo<>'COMENTARIO' AND pierna_privada='PENDIENTE' AND envio_bot_id IS NULL
+                ORDER BY creado_en DESC LIMIT 1)""",
+                (envio_id, cuenta["id"], persona_id),
+            )
         return {"estado": "PENDIENTE", "duplicado": False}
     actual = conn.execute("SELECT estado FROM portero_envio WHERE id=%s", (envio_id,)).fetchone()
     return {"estado": actual["estado"], "duplicado": True}

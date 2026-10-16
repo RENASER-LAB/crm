@@ -82,6 +82,7 @@ MOTIVOS = {
     "cuenta_desconocida",
     "token_invalido",
     "vinculo_invalido",
+    "vinculo_no_confirmado",
     "payload_desconocido",
     "derivado_humano",
     "ok",

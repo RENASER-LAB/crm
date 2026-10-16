@@ -11,8 +11,12 @@ Dos usos, el mismo motor de decisión (`flujo.planificar` + el motor de reglas d
 
 Dónde NO es idéntico a producción (para no engañar): las bajas, la toma humana, la ventana de 24 h del
 seguimiento y la comprobación de que el código `(r:…)` lo usa quien lo recibió son del bot, no del portero;
-aquí se modelan porque los escenarios las ejercitan. En el escenario `ig-q2-prioridad` el número MAYOR
-gana (el archivo lo llama «R-ALTA»); el motor de F2 dice que el MENOR gana: se traduce al cargar la regla.
+aquí se modelan porque los escenarios las ejercitan.
+
+Prioridad: gana el número MENOR, igual que el motor (no hay traducción). Vínculo `(r:token)`: el código solo
+deja una confirmación pendiente; la persona dice Sí (`confirma`, por defecto) o No; solo con Sí se vincula,
+como en
+`dominio/vinculo_red.py` (que prueba `tests/integration/test_vinculo.py` con la base real).
 """
 
 from __future__ import annotations
@@ -37,8 +41,6 @@ HORA = 3600
 VENTANA_24H = 24 * HORA
 MAX_TEXTO_REGISTRO = 500
 URL_RECURSO = "https://example.invalid/catalogo"
-# La regla con este número de prioridad gana sobre las de número menor (convención de los escenarios).
-PRIORIDAD_TOPE = 1000
 
 # Frase llana del motor -> código del vocabulario de los escenarios (SC-006: toda decisión explica por qué).
 _MOTIVOS = (
@@ -103,7 +105,7 @@ def regla_de_escenario(r: dict) -> Regla:
         publicacion_externa=r.get("publicacion") if de_comentario else None,
         parametros={"palabras": r["palabras"], "modo": r["modo"], "excluir": r["excluir"]},
         acciones=tuple(acciones),
-        prioridad=PRIORIDAD_TOPE - int(r["prioridad"]),
+        prioridad=int(r["prioridad"]),
         campana_codigo=r.get("campana"),
         etiqueta=r.get("etiqueta"),
         variaciones=tuple(r.get("variaciones") or ()),
@@ -318,6 +320,7 @@ class Mundo:
             "COMENTARIO": self._webhook,
             "MENSAJE": self._webhook,
             "MENCION_HISTORIA": self._webhook,
+            "RESPUESTA_HISTORIA": self._webhook,
             "SEGUIMIENTO": self._seguimiento,
             "WHATSAPP_CON_TOKEN": self._whatsapp,
             "WHATSAPP_SIN_TOKEN": lambda *_: None,
@@ -396,6 +399,7 @@ class Mundo:
             "COMENTARIO": "COMENTARIO",
             "MENSAJE": "MENSAJE",
             "MENCION_HISTORIA": "MENCION_HISTORIA",
+            "RESPUESTA_HISTORIA": "RESPUESTA_HISTORIA",
         }[tipo]
         hace = timedelta(seconds=float(ev.get("hace_s", 0)))
         er = EventoRegla(
@@ -514,26 +518,28 @@ class Mundo:
         emisor = dueno or next(iter(self.tokens), None)
         t = self.tokens.get(emisor) if emisor else None
         valido = (
-            t is not None
-            and not t["usado"]
-            and self.t - t["emitido"] <= vinculo.VIGENCIA.total_seconds()
-            and quien == emisor  # el código sirve a quien lo recibió
+            t is not None and not t["usado"] and self.t - t["emitido"] <= vinculo.VIGENCIA.total_seconds()
         )
         if not valido:
             self.decisiones_vinculo.append({"paso": paso, "motivo": "vinculo_invalido"})
             return
+        # El código solo deja la pregunta «¿Eres @usuario?»; sin un Sí de la persona no se vincula nada.
+        if ev.get("confirma", "SI") != "SI":
+            self.decisiones_vinculo.append({"paso": paso, "motivo": "vinculo_no_confirmado"})
+            return
         t["usado"] = True
         self.vinculos.append(
             {
-                "persona": quien,
+                "persona": emisor,
                 "telefono": tel,
                 "metodo": "codigo_vinculo",
                 "evidencia": vinculo.hash_token(t["token"]),
                 "cuenta": t["cuenta"],
             }
         )
-        self.telefonos[tel].add(quien)
+        self.telefonos[tel].add(emisor)
         self.decisiones_vinculo.append({"paso": paso, "motivo": "ok"})
+        _ = quien
 
     def _vinculo_previo(self, paso: int, ev: dict) -> None:
         for p in ev["personas"]:

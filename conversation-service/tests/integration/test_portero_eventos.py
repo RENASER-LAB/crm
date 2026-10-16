@@ -3,8 +3,9 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from portero_util import CLAVE, crear_cuenta, crear_regla
+from portero_util import CLAVE, crear_cuenta, crear_regla, crear_regla_generica
 
+from renaser_conversacion.dominio.modelos import nuevo_id
 from renaser_conversacion.portero import datos
 from renaser_conversacion.portero.ajustes import AjustesPortero
 from renaser_conversacion.portero.canales.puerto import EventoEntrante, Persona, TipoEvento, evento_id
@@ -94,8 +95,10 @@ def test_comentario_que_coincide_responde_en_publico_dispara_al_bot_y_avisa_al_c
     c = s["cuerpo"]["contactos"][0]
     assert (c["campana"], c["etiqueta"], c["id_externo"]) == ("cat-oct", "catalogo", "9001")
     assert c["cuenta"] == f"cuenta:instagram:{IG}" and c["regla"] == str(regla)
+    # El embudo cuenta personas que de verdad avanzaron: nada salió todavía, solo el comentario coincidió.
+    p.agregados_para_el_crm()
     etapas = {r["etapa"]: r["personas"] for r in sql(almacen, "SELECT * FROM portero_embudo_dia")}
-    assert etapas == {"COMENTARIO": 1, "RESPUESTA_PUBLICA": 1, "DM": 1}
+    assert etapas == {"COMENTARIO": 1}
     assert sql(almacen, "SELECT estado FROM portero_evento")[0]["estado"] == "PROCESADO"
 
 
@@ -174,7 +177,7 @@ def test_si_el_bot_no_responde_se_deshace_todo_y_se_reintenta(mundo):
     bot.disponible = False
     assert p.pasar() == 0
     assert sql(almacen, "SELECT estado FROM portero_evento")[0]["estado"] == "PENDIENTE"
-    for tabla in ("portero_interaccion", "portero_envio", "portero_sobre", "portero_embudo_dia"):
+    for tabla in ("portero_interaccion", "portero_envio", "portero_sobre"):
         assert sql(almacen, f"SELECT * FROM {tabla}") == [], tabla  # noqa: S608
     bot.disponible = True
     assert p.pasar() == 1
@@ -327,8 +330,188 @@ def test_agregados_para_el_crm_son_valores_absolutos(mundo):
     crear_regla(almacen, cuenta, campana=None)
     guardar(almacen, cuenta, comentario("c1", persona="p1"), comentario("c2", persona="p2"))
     p.pasar()
-    assert p.agregados_para_el_crm() == 3
+    n = p.agregados_para_el_crm()
+    assert n == 1
     ag = sql(almacen, "SELECT cuerpo FROM portero_sobre WHERE cuerpo ? 'agregados'")[0]["cuerpo"]["agregados"]
     por_etapa = {a["etapa"]: a["personas"] for a in ag}
     assert por_etapa["COMENTARIO"] == 2 and ag[0]["cuenta"] == f"cuenta:instagram:{IG}"
     _ = CLAVE
+
+
+def test_el_embudo_cuenta_personas_unicas_no_comentarios(mundo):
+    almacen, cuenta, bot, p = mundo
+    crear_regla(almacen, cuenta, campana=None)
+    # Una persona comenta tres veces y otra una: son 2 personas, no 4 comentarios.
+    guardar(
+        almacen,
+        cuenta,
+        comentario("c1", persona="p1"),
+        comentario("c2", persona="p1"),
+        comentario("c3", persona="p1"),
+        comentario("c4", persona="p2"),
+    )
+    p.pasar()
+    sql(almacen, "UPDATE portero_interaccion SET pierna_privada='ENVIADA' WHERE pierna_privada='PENDIENTE'")
+    p.agregados_para_el_crm()
+    p.agregados_para_el_crm()  # repetir no suma
+    etapas = {r["etapa"]: r["personas"] for r in sql(almacen, "SELECT * FROM portero_embudo_dia")}
+    assert etapas["COMENTARIO"] == 2 and etapas["DM"] == 2
+
+
+def test_el_embudo_emite_whatsapp_al_confirmar_el_vinculo_y_lo_baja_al_revocar(mundo):
+    almacen, cuenta, bot, p = mundo
+    crear_regla(almacen, cuenta, campana=None)
+    guardar(almacen, cuenta, comentario("c1", persona="p1"))
+    p.pasar()
+    with almacen.conexion() as conn:
+        conn.execute(
+            """INSERT INTO portero_vinculo_token
+            (id, persona_externa, cuenta_id, token_hash, expira_en, usado_en)
+            SELECT %s, 'p1', id, 'h1', now() + interval '1 day', now() FROM portero_cuenta""",
+            (nuevo_id(),),
+        )
+    p.agregados_para_el_crm()
+    etapas = {r["etapa"]: r["personas"] for r in sql(almacen, "SELECT * FROM portero_embudo_dia")}
+    assert etapas["WHATSAPP"] == 1
+    sql(almacen, "UPDATE portero_vinculo_token SET revocado_en=now()")
+    p.agregados_para_el_crm()
+    ultimo = sql(almacen, "SELECT cuerpo FROM portero_sobre WHERE cuerpo ? 'agregados' ORDER BY id DESC")[0]
+    assert [a["personas"] for a in ultimo["cuerpo"]["agregados"] if a["etapa"] == "WHATSAPP"] == [0]
+
+
+# --- reglas de DM, menciones y respuestas a historias en el procesador REAL ---
+def test_palabra_en_dm_abre_la_conversacion_con_un_disparo_sin_comentario(mundo):
+    almacen, cuenta, bot, p = mundo
+    regla = crear_regla_generica(
+        almacen,
+        cuenta,
+        "PALABRA_EN_DM",
+        [
+            {"accion": "ENVIAR_DM", "texto": "Aquí tienes el catálogo", "botones": []},
+            {"accion": "ETIQUETAR"},
+        ],
+        parametros={"palabras": ["catalogo"], "modo": "PALABRA_EXACTA", "excluir": []},
+        campana="cat-oct",
+        etiqueta="catalogo",
+    )
+    guardar(almacen, cuenta, mensaje("m1", "CATÁLOGO!!"))
+    p.pasar()
+    (d,) = bot.eventos
+    assert d["tipo"] == "DISPARO" and "comentario_id" not in d and d["ventana"] == "MENSAJERIA_24H"
+    assert d["regla_id"] == str(regla) and d["texto_origen"] == "CATÁLOGO!!"
+    assert d["contenido_inicial"]["texto"] == "Aquí tienes el catálogo" and d["campana_codigo"] == "cat-oct"
+    (i,) = sql(almacen, "SELECT * FROM portero_interaccion")
+    assert i["tipo"] == "MENSAJE" and i["resultado"] == "COINCIDIO" and i["pierna_privada"] == "PENDIENTE"
+    (s,) = sql(almacen, "SELECT * FROM portero_sobre")
+    assert s["cuerpo"]["contactos"][0]["campana"] == "cat-oct"
+
+
+def test_un_dm_que_ninguna_regla_atiende_sigue_al_bot_tal_cual(mundo):
+    almacen, cuenta, bot, p = mundo
+    crear_regla_generica(
+        almacen,
+        cuenta,
+        "PALABRA_EN_DM",
+        [{"accion": "ENVIAR_DM", "texto": "x"}],
+        parametros={"palabras": ["catalogo"], "modo": "PALABRA_EXACTA", "excluir": []},
+    )
+    guardar(almacen, cuenta, mensaje("m1", "hola, ¿horarios?"))
+    p.pasar()
+    (e,) = bot.eventos
+    assert e["tipo"] == "MENSAJE" and e["texto"] == "hola, ¿horarios?"
+
+
+def test_baja_por_dm_nunca_la_decide_una_regla(mundo):
+    almacen, cuenta, bot, p = mundo
+    crear_regla_generica(
+        almacen,
+        cuenta,
+        "CUALQUIER_DM",
+        [{"accion": "ENVIAR_DM", "texto": "Hola"}],
+    )
+    guardar(almacen, cuenta, mensaje("m1", "baja"))
+    p.pasar()
+    (e,) = bot.eventos
+    assert e["tipo"] == "MENSAJE" and e["texto"] == "baja"
+
+
+def test_mencion_en_historia_dispara_el_dm(mundo):
+    almacen, cuenta, bot, p = mundo
+    crear_regla_generica(
+        almacen,
+        cuenta,
+        "MENCION_EN_HISTORIA",
+        [{"accion": "ENVIAR_DM", "texto": "¡Gracias por mencionarnos!"}],
+    )
+    guardar(almacen, cuenta, mensaje("h1", None, mencion_historia="st1"))
+    p.pasar()
+    (d,) = bot.eventos
+    assert d["tipo"] == "DISPARO" and d["contenido_inicial"]["texto"] == "¡Gracias por mencionarnos!"
+    assert "texto_origen" not in d
+    (i,) = sql(almacen, "SELECT * FROM portero_interaccion")
+    assert i["tipo"] == "MENCION_HISTORIA"
+
+
+def test_respuesta_a_historia_con_palabra_dispara_y_sin_ella_sigue_al_bot(mundo):
+    almacen, cuenta, bot, p = mundo
+    crear_regla_generica(
+        almacen,
+        cuenta,
+        "RESPUESTA_A_HISTORIA",
+        [{"accion": "ENVIAR_DM", "texto": "Te cuento más por aquí"}],
+        parametros={"palabras": ["info"], "modo": "PALABRA_EXACTA", "excluir": []},
+    )
+    guardar(
+        almacen,
+        cuenta,
+        mensaje("r1", "info por favor", respuesta_a_historia="st1"),
+        mensaje("r2", "qué bonito", respuesta_a_historia="st1"),
+    )
+    p.pasar()
+    por_tipo = {e["tipo"]: e for e in bot.eventos}
+    assert (
+        por_tipo["DISPARO"]["texto_origen"] == "info por favor"
+        and por_tipo["MENSAJE"]["texto"] == "qué bonito"
+    )
+
+
+def test_derivar_humano_por_dm_pasa_la_conversacion_a_una_persona(mundo):
+    almacen, cuenta, bot, p = mundo
+    crear_regla_generica(
+        almacen,
+        cuenta,
+        "PALABRA_DE_DERIVACION",
+        [{"accion": "DERIVAR_HUMANO"}],
+        prioridad=1,
+    )
+    guardar(almacen, cuenta, mensaje("m1", "quiero hablar con un asesor"))
+    p.pasar()
+    (e,) = bot.eventos
+    assert e["tipo"] == "MENSAJE" and e["derivar_humano"] is True
+    (i,) = sql(almacen, "SELECT * FROM portero_interaccion")
+    assert i["resultado"] == "DERIVADO"
+
+
+def test_menor_numero_gana_en_dm_y_la_perdedora_deja_el_motivo(mundo):
+    almacen, cuenta, bot, p = mundo
+    gana = crear_regla_generica(
+        almacen, cuenta, "CUALQUIER_DM", [{"accion": "ENVIAR_DM", "texto": "A"}], prioridad=1
+    )
+    pierde = crear_regla_generica(
+        almacen, cuenta, "CUALQUIER_DM", [{"accion": "ENVIAR_DM", "texto": "B"}], prioridad=50
+    )
+    guardar(almacen, cuenta, mensaje("m1", "hola"))
+    p.pasar()
+    assert bot.eventos[0]["regla_id"] == str(gana)
+    por = {str(i["regla_id"]): i for i in sql(almacen, "SELECT * FROM portero_interaccion")}
+    assert por[str(pierde)]["resultado"] == "IGNORADO" and "ganó otra regla" in por[str(pierde)]["motivo"]
+
+
+def test_reprocesar_un_dm_con_regla_no_duplica_el_disparo(mundo):
+    almacen, cuenta, bot, p = mundo
+    crear_regla_generica(almacen, cuenta, "CUALQUIER_DM", [{"accion": "ENVIAR_DM", "texto": "A"}])
+    guardar(almacen, cuenta, mensaje("m1", "hola"))
+    p.pasar()
+    sql(almacen, "UPDATE portero_evento SET estado='PENDIENTE'")
+    p.pasar()
+    assert len(bot.eventos) == 1 and len(sql(almacen, "SELECT * FROM portero_interaccion")) == 1

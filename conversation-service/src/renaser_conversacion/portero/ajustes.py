@@ -34,8 +34,6 @@ class AjustesPortero(BaseSettings):
     )
     timeout_s: float = Field(10.0, gt=0, le=30, validation_alias="PORTERO_TIMEOUT_S")
     puerto: int = Field(8011, ge=1024, le=65535, validation_alias="PORTERO_PUERTO")
-    # El CRM es el dueño de las credenciales; la renovación local queda apagada salvo decisión expresa.
-    renovar_en_portero: bool = Field(False, validation_alias="PORTERO_RENOVAR_TOKEN")
     numero_whatsapp: str = Field("", validation_alias="CONVERSATION_WHATSAPP_NUMERO")
     ambito: str = Field("", validation_alias="PORTERO_AMBITO")  # ámbito de las cuentas de red en el bot
     # Seguridad operativa: cada clase arranca usando solo este % del techo de Meta (decisión del dueño: 80).

@@ -1,6 +1,8 @@
-"""Embudo por publicación (spec 014 R12, fase 3). Puro: cuenta personas únicas por etapa, no clics.
+"""Embudo por publicación (spec 014 R12, fase 3). Puro: cuenta PERSONAS únicas por etapa, no comentarios.
 
-Etapas que ve el portero y el bot (1–5); el CRM suma 6 (inscrito) y 7 (asistió) por el contacto vinculado.
+Etapas (las que lee el CRM): el portero ve las cuatro primeras; el CRM suma `INSCRIPCION` y `ASISTENCIA`
+por el contacto vinculado. La primera es la interacción que coincidió con una regla (un comentario o, en las
+reglas de DM, un mensaje, una mención o una respuesta a historia).
 El portero guarda agregados diarios por `(fecha, cuenta, publicación, regla, etapa)` en `portero_embudo_dia`.
 """
 
@@ -10,13 +12,12 @@ from dataclasses import dataclass
 from datetime import date
 
 ETAPAS = (
-    "COMENTARIO_COINCIDIO",  # 1
-    "RESPUESTA_PUBLICA",  # 2
-    "DM_ENTREGADO",  # 3
-    "BOTON_PULSADO",  # 4
-    "PASO_A_WHATSAPP",  # 5
-    "INSCRITO",  # 6 (CRM)
-    "ASISTIO",  # 7 (CRM)
+    "COMENTARIO",  # 1
+    "RESPUESTA_PUBLICA",  # 2 (solo comentarios)
+    "DM",  # 3
+    "WHATSAPP",  # 4: la persona confirmó su vínculo con un WhatsApp
+    "INSCRIPCION",  # 5 (CRM)
+    "ASISTENCIA",  # 6 (CRM)
 )
 
 
@@ -38,11 +39,11 @@ def etapas_de_interaccion(resultado: str, pierna_publica: str, pierna_privada: s
     Solo cuenta lo que de verdad salió: una pierna PENDIENTE, SALTADA, FALLIDA o INCIERTA no es entrega."""
     if resultado not in ("COINCIDIO", "DERIVADO"):
         return []
-    etapas = ["COMENTARIO_COINCIDIO"]
+    etapas = ["COMENTARIO"]
     if pierna_publica == "ENVIADA":
         etapas.append("RESPUESTA_PUBLICA")
     if pierna_privada == "ENVIADA":
-        etapas.append("DM_ENTREGADO")
+        etapas.append("DM")
     return etapas
 
 

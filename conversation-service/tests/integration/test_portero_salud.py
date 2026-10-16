@@ -4,9 +4,9 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 from fastapi.testclient import TestClient
-from portero_util import CLAVE, SERVICIO, ajustes, app_portero, crear_cuenta, crear_regla
+from portero_util import SERVICIO, ajustes, app_portero, crear_cuenta, crear_regla
 
-from renaser_conversacion.portero import cifrado, datos
+from renaser_conversacion.portero import datos
 from renaser_conversacion.portero.canales.instagram import MetaInstagram
 from renaser_conversacion.portero.canales.puerto import TipoEvento
 from renaser_conversacion.portero.canales.registro import RegistroCanales
@@ -140,52 +140,30 @@ def test_verificador_ignora_pausadas(almacen):
     assert Verificador(almacen, registro_con(meta_ok), ajustes(), Latidos()).pasar() == 0
 
 
-# --- renovación ---
-def renovacion(handler, *, activa=True, vence=None):
+# --- renovación: el dueño es el CRM; el portero no renueva nunca ---
+def test_el_portero_no_renueva_ni_se_puede_encender(almacen):
     from renaser_conversacion.portero.ajustes import AjustesPortero
 
-    aj = AjustesPortero(**{**ajustes().model_dump(), "renovar_en_portero": activa})
-    return Renovador(almacen_global[0], registro_con(handler), aj, Latidos())
-
-
-almacen_global: list = []
-
-
-def test_renovacion_apagada_por_defecto_el_crm_es_el_dueno(almacen):
+    assert "renovar_en_portero" not in AjustesPortero.model_fields
     crear_cuenta(almacen, vence_en=datetime.now(UTC) + timedelta(days=3))
-    almacen_global[:] = [almacen]
     llamadas = []
-    r = renovacion(lambda q: llamadas.append(q) or httpx.Response(200, json={}), activa=False)
-    assert r.pasar() == 0 and llamadas == []
+    Renovador(
+        almacen,
+        registro_con(lambda q: llamadas.append(q) or httpx.Response(200, json={})),
+        ajustes(),
+        Latidos(),
+    ).pasar()
+    assert llamadas == []  # ni una llamada a Meta, aunque falten 3 días
+    assert sql(almacen, "SELECT estado FROM portero_cuenta")[0]["estado"] == "ACTIVA"
 
 
-def test_renovacion_encendida_guarda_el_token_nuevo_cifrado(almacen):
-    cuenta = crear_cuenta(almacen, vence_en=datetime.now(UTC) + timedelta(days=3))
-    almacen_global[:] = [almacen]
-    r = renovacion(lambda q: httpx.Response(200, json={"access_token": "IGAA-nuevo", "expires_in": 5184000}))
-    assert r.pasar() == 1
-    f = sql(almacen, "SELECT * FROM portero_cuenta WHERE id=%s", (cuenta,))[0]
-    assert cifrado.descifrar(CLAVE, bytes(f["credencial_cifrada"])) == "IGAA-nuevo"
-    assert f["vence_en"] > datetime.now(UTC) + timedelta(days=59)
-
-
-def test_renovacion_solo_a_diez_dias_y_con_margen_de_24_horas(almacen):
-    crear_cuenta(almacen, id_externo="1", vence_en=datetime.now(UTC) + timedelta(days=30))
-    crear_cuenta(almacen, id_externo="2", vence_en=datetime.now(UTC) + timedelta(hours=5))
-    almacen_global[:] = [almacen]
-    llamadas = []
-    r = renovacion(lambda q: llamadas.append(q) or httpx.Response(200, json={}))
-    assert r.pasar() == 0 and llamadas == []
-
-
-def test_renovacion_fallida_deja_el_error_a_la_vista_y_vencida_pide_reconexion(almacen):
+def test_token_vencido_sin_credencial_nueva_del_crm_pide_reconexion(almacen):
     crear_cuenta(almacen, id_externo="1", vence_en=datetime.now(UTC) + timedelta(days=3))
     crear_cuenta(almacen, id_externo="2", vence_en=datetime.now(UTC) - timedelta(hours=1))
-    almacen_global[:] = [almacen]
-    renovacion(lambda q: httpx.Response(400, json={"error": {"code": 190}})).pasar()
+    assert Renovador(almacen, None, ajustes(), Latidos()).pasar() == 1
     por = {f["id_externo"]: f for f in sql(almacen, "SELECT * FROM portero_cuenta")}
-    assert "No se pudo renovar" in por["1"]["ultimo_error"] and por["1"]["estado"] == "ACTIVA"
-    assert por["2"]["estado"] == "REQUIERE_RECONEXION"
+    assert por["1"]["estado"] == "ACTIVA"
+    assert por["2"]["estado"] == "REQUIERE_RECONEXION" and "vencido" in por["2"]["ultimo_error"]
 
 
 # --- sondeo ---

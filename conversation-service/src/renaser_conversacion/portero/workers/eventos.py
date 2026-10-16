@@ -4,7 +4,11 @@
   interacción con su motivo (el «Registro» de la consola); la ganadora ejecuta sus efectos: respuesta pública
   (cola del portero), respuesta privada (se entrega al bot como DISPARO: el bot es el único emisor desde ahí),
   etiqueta y contacto de red (sobre al CRM).
-- MENSAJE / BOTON / LEIDO: se entregan al bot tal cual, en orden por persona.
+- MENSAJE (DM, mención o respuesta a historia): primero pasa por las reglas de DM (`PALABRA_EN_DM`,
+  `CUALQUIER_DM`, `MENCION_EN_HISTORIA`, `RESPUESTA_A_HISTORIA`, `PALABRA_DE_DERIVACION`...), igual que en el
+  simulador: una regla ganadora que envía un DM abre la conversación con un DISPARO sin comentario; una que
+  deriva pasa la conversación a una persona; sin regla (o con «baja») el mensaje va al bot tal cual.
+- BOTON / LEIDO: se entregan al bot tal cual, en orden por persona.
 - Cuenta pausada o por reconectar: no contesta nada y lo deja dicho (el interruptor por cuenta).
 
 Todo el trabajo de un evento va en UNA transacción: si el bot no responde, se deshace y el evento sigue
@@ -21,13 +25,14 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import uuid4
 
 from renaser_conversacion.dominio.modelos import nuevo_id
+from renaser_conversacion.dominio.politica import es_baja
 from renaser_conversacion.dominio.vinculo_red import emitir_token
 from renaser_conversacion.infraestructura.postgres import Almacen
 from renaser_conversacion.portero import datos, flujo
 from renaser_conversacion.portero.ajustes import AjustesPortero
 from renaser_conversacion.portero.canales.puerto import EventoEntrante, TipoEvento
 from renaser_conversacion.portero.canales.serial import evento_de_dict
-from renaser_conversacion.portero.dominio import vinculo
+from renaser_conversacion.portero.dominio import embudo, vinculo
 from renaser_conversacion.portero.dominio.reglas import Estado
 from renaser_conversacion.portero.workers import envios, sobre
 from renaser_conversacion.portero.workers.bot import ClienteBot
@@ -134,14 +139,18 @@ class Procesador:
                     self._interaccion_sin_regla(conn, cuenta, ev, nota)
             elif ev.tipo == TipoEvento.COMENTARIO:
                 self._comentario(conn, cuenta, ev)
-            elif ev.tipo in (TipoEvento.MENSAJE, TipoEvento.BOTON, TipoEvento.LEIDO):
+            elif ev.tipo == TipoEvento.MENSAJE:
+                self._mensaje(conn, cuenta, ev, f["payload"])
+            elif ev.tipo in (TipoEvento.BOTON, TipoEvento.LEIDO):
                 self._al_bot(ev, f["payload"])
             conn.execute(
                 "UPDATE portero_evento SET estado='PROCESADO', error=%s WHERE id=%s", (nota, f["id"])
             )
 
-    def _al_bot(self, ev: EventoEntrante, payload: dict) -> None:
+    def _al_bot(self, ev: EventoEntrante, payload: dict, derivar: bool = False) -> None:
         cuerpo = evento_para_bot(ev, payload)
+        if derivar:
+            cuerpo["derivar_humano"] = True
         self._entregar(cuerpo, ev.evento_id)
 
     def _entregar(self, cuerpo: dict, clave: str) -> None:
@@ -170,14 +179,15 @@ class Procesador:
             ),
         )
 
-    def _estado(self, conn, cuenta_id, ev: EventoEntrante, ahora: datetime) -> tuple[Estado, frozenset[str]]:
-        persona = ev.persona.id_externo
+    def _estado(
+        self, conn, cuenta_id, persona: str, comentario_id: str | None, ahora: datetime
+    ) -> tuple[Estado, frozenset[str]]:
         privadas = {
             r["id_externo"]
             for r in conn.execute(
                 """SELECT id_externo FROM portero_interaccion WHERE cuenta_id=%s AND id_externo=%s
                 AND pierna_privada NOT IN ('NA','SALTADA')""",
-                (cuenta_id, ev.comentario_id),
+                (cuenta_id, comentario_id),
             )
         }
         publicas = {
@@ -211,31 +221,33 @@ class Procesador:
         )
         return Estado(frozenset(privadas), frozenset(publicas), conteo), ya
 
-    def _comentario(self, conn, cuenta: dict, ev: EventoEntrante) -> None:
-        ahora = self.reloj()
-        reglas = [
+    def _reglas(self, conn, cuenta: dict) -> list:
+        return [
             flujo.regla_de_fila(r)
             for r in conn.execute(
                 "SELECT * FROM portero_regla WHERE activa AND (cuenta_id=%s OR cuenta_id IS NULL)",
                 (cuenta["id"],),
             )
         ]
-        estado, ya = self._estado(conn, cuenta["id"], ev, ahora)
-        er = flujo.evento_de_comentario(ev, str(cuenta["id"]), ya)
-        plan = flujo.planificar(er, reglas, estado, ahora)
+
+    def _interacciones(
+        self, conn, cuenta: dict, ev: EventoEntrante, plan: flujo.Plan, tipo: str, id_ext: str
+    ):
+        """Una fila por regla evaluada, con su porqué (el «Registro»). Devuelve {regla_id: id|None}."""
         nuevas = {}
         for d in plan.resolucion.visibles():
             fila = conn.execute(
                 """INSERT INTO portero_interaccion(id, cuenta_id, regla_id, persona_externa, tipo, id_externo,
                 publicacion_externa, texto, resultado, motivo, pierna_publica, pierna_privada)
-                VALUES (%s,%s,%s,%s,'COMENTARIO',%s,%s,%s,%s,%s,%s,%s)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (cuenta_id, id_externo, regla_id) DO NOTHING RETURNING id""",
                 (
                     nuevo_id(),
                     cuenta["id"],
                     d.regla_id,
                     ev.persona.id_externo,
-                    ev.comentario_id,
+                    tipo,
+                    id_ext,
                     ev.publicacion,
                     (ev.texto or "")[:MAX_TEXTO_INTERACCION],
                     d.resultado,
@@ -245,6 +257,109 @@ class Procesador:
                 ),
             ).fetchone()
             nuevas[d.regla_id] = fila["id"] if fila else None
+        return nuevas
+
+    # --- mensajes directos, menciones y respuestas a historias ---
+    def _mensaje(self, conn, cuenta: dict, ev: EventoEntrante, payload: dict) -> None:
+        # La baja nunca la decide una regla: va directo al bot, que la aplica antes que nada.
+        if ev.persona is None or es_baja(ev.texto or ""):
+            return self._al_bot(ev, payload)
+        reglas = self._reglas(conn, cuenta)
+        if not reglas:
+            return self._al_bot(ev, payload)
+        ahora = self.reloj()
+        tipo = (
+            "MENCION_HISTORIA"
+            if ev.mencion_historia
+            else "RESPUESTA_HISTORIA"
+            if ev.respuesta_a_historia
+            else "MENSAJE"
+        )
+        id_ext = ev.mensaje_id or ev.id_proveedor
+        primero = not conn.execute(
+            """SELECT 1 FROM portero_evento WHERE cuenta_id=%s AND tipo='MENSAJE' AND estado='PROCESADO'
+            AND payload#>>'{persona,id_externo}'=%s AND id_externo<>%s LIMIT 1""",
+            (cuenta["id"], ev.persona.id_externo, ev.evento_id),
+        ).fetchone()
+        estado, ya = self._estado(conn, cuenta["id"], ev.persona.id_externo, None, ahora)
+        er = flujo.evento_de_mensaje(ev, str(cuenta["id"]), tipo, primero, ya)
+        plan = flujo.planificar(er, reglas, estado, ahora)
+        nuevas = self._interacciones(conn, cuenta, ev, plan, tipo, id_ext)
+        g = plan.ganadora
+        if g is None:
+            return self._al_bot(ev, payload)
+        if nuevas.get(g.regla_id) is None:
+            return  # ya estaba procesado: reprocesar no repite nada
+        interaccion_id = nuevas[g.regla_id]
+        if plan.vencida:
+            conn.execute(
+                "UPDATE portero_interaccion SET motivo=%s WHERE id=%s",
+                (flujo.MOTIVO_VENTANA_DM, interaccion_id),
+            )
+            return self._al_bot(ev, payload)
+        if g.resultado == "DERIVADO":
+            return self._al_bot(ev, payload, derivar=True)
+        if plan.dm:
+            if g.resultado == "COINCIDIO":
+                self._contacto(conn, cuenta, ev, plan, ahora)
+            conn.execute(
+                "UPDATE portero_interaccion SET pierna_privada='PENDIENTE' WHERE id=%s", (interaccion_id,)
+            )
+            self._disparo_dm(conn, cuenta, ev, plan, tipo)
+            return
+        if g.resultado == "COINCIDIO":
+            self._contacto(conn, cuenta, ev, plan, ahora)
+        silencio = plan.regla and any(a.get("accion") == "IGNORAR" for a in plan.regla.acciones)
+        if not silencio:
+            self._al_bot(ev, payload)  # etiquetar o recursos: la conversación sigue su curso normal
+
+    def _enlace_whatsapp(self, conn, cuenta: dict, ev: EventoEntrante, plan: flujo.Plan) -> str | None:
+        from renaser_conversacion.dominio.redes import interlocutor_red
+
+        if not self.numero or not cuenta["cuenta_canal_id"]:
+            return None
+        token = emitir_token(
+            conn, cuenta["cuenta_canal_id"], interlocutor_red(cuenta["red"], ev.persona.id_externo)
+        )
+        if not token:
+            return None
+        return vinculo.enlace_whatsapp(
+            self.numero, token, campana_codigo=plan.regla.campana_codigo if plan.regla else None
+        )
+
+    def _disparo_dm(self, conn, cuenta: dict, ev: EventoEntrante, plan: flujo.Plan, tipo: str) -> None:
+        contenido = flujo.contenido_privado(plan.dm, lambda: self._enlace_whatsapp(conn, cuenta, ev, plan))
+        cuerpo = {
+            "evento_id": f"{ev.evento_id}:disparo",
+            "red": ev.red.upper(),
+            "cuenta_externa": ev.cuenta_externa,
+            "ocurrio_en": ev.ocurrio_en.isoformat(),
+            "persona": {
+                "id_externo": ev.persona.id_externo,
+                **({"usuario": ev.persona.usuario[:64]} if ev.persona.usuario else {}),
+            },
+            "crudo_hash": crudo_hash(ev, {"disparo": ev.evento_id}),
+            "tipo": "DISPARO",
+            "regla_id": str(plan.regla.id),
+            "contenido_inicial": contenido,
+            "ventana": "MENSAJERIA_24H",
+        }
+        if ev.texto:
+            cuerpo["texto_origen"] = ev.texto[:1000]
+        if plan.regla.campana_codigo:
+            cuerpo["campana_codigo"] = plan.regla.campana_codigo
+        etiqueta = next((e.datos.get("etiqueta") for e in plan.etiquetas), plan.regla.etiqueta)
+        if etiqueta:
+            cuerpo["etiqueta"] = str(etiqueta)[:64]
+        self._entregar(cuerpo, cuerpo["evento_id"])
+
+    def _comentario(self, conn, cuenta: dict, ev: EventoEntrante) -> None:
+        ahora = self.reloj()
+        reglas = self._reglas(conn, cuenta)
+        estado, ya = self._estado(conn, cuenta["id"], ev.persona.id_externo, ev.comentario_id, ahora)
+        er = flujo.evento_de_comentario(ev, str(cuenta["id"]), ya)
+        plan = flujo.planificar(er, reglas, estado, ahora)
+        nuevas = self._interacciones(conn, cuenta, ev, plan, "COMENTARIO", ev.comentario_id)
         g = plan.ganadora
         if g is None:
             if not plan.resolucion.visibles():
@@ -277,28 +392,13 @@ class Procesador:
             conn.execute(
                 "UPDATE portero_interaccion SET envio_publico_id=%s WHERE id=%s", (envio_id, interaccion_id)
             )
-            self._embudo(conn, cuenta, ev, g.regla_id, "RESPUESTA_PUBLICA", ahora)
         if plan.privada:
             self._disparo(conn, cuenta, ev, plan)
-            self._embudo(conn, cuenta, ev, g.regla_id, "DM", ahora)
-        self._embudo(conn, cuenta, ev, g.regla_id, "COMENTARIO", ahora)
 
     def _disparo(self, conn, cuenta: dict, ev: EventoEntrante, plan: flujo.Plan) -> None:
-        from renaser_conversacion.dominio.redes import interlocutor_red
-
-        def enlace() -> str | None:
-            if not self.numero or not cuenta["cuenta_canal_id"]:
-                return None
-            token = emitir_token(
-                conn, cuenta["cuenta_canal_id"], interlocutor_red(cuenta["red"], ev.persona.id_externo)
-            )
-            if not token:
-                return None
-            return vinculo.enlace_whatsapp(
-                self.numero, token, campana_codigo=plan.regla.campana_codigo if plan.regla else None
-            )
-
-        contenido = flujo.contenido_privado(plan.privada, enlace)
+        contenido = flujo.contenido_privado(
+            plan.privada, lambda: self._enlace_whatsapp(conn, cuenta, ev, plan)
+        )
         payload = {"disparo": ev.evento_id}
         cuerpo = {
             "evento_id": f"{ev.evento_id}:disparo",
@@ -349,29 +449,80 @@ class Procesador:
             },
         )
 
-    def _embudo(
-        self, conn, cuenta: dict, ev: EventoEntrante, regla_id: str, etapa: str, ahora: datetime
-    ) -> None:
-        conn.execute(
-            """INSERT INTO portero_embudo_dia
-            (fecha, cuenta_id, publicacion_externa, regla_id, etapa, personas)
-            VALUES (%s,%s,%s,%s,%s,1)
-            ON CONFLICT (fecha, cuenta_id, publicacion_externa, regla_id, etapa)
-            DO UPDATE SET personas = portero_embudo_dia.personas + 1""",
-            (_fecha_lima(ahora), cuenta["id"], ev.publicacion or "", regla_id, etapa),
-        )
-
     def agregados_para_el_crm(self, dias: int = 2) -> int:
-        """Sobre con los valores ABSOLUTOS del embudo de los últimos días (el CRM los reemplaza)."""
+        """Sobre con los valores ABSOLUTOS del embudo de los últimos días (el CRM los reemplaza).
+
+        Se cuentan PERSONAS únicas por etapa (no comentarios), recalculadas desde las interacciones y los
+        vínculos confirmados: repetir o reprocesar no suma, y un vínculo revocado resta."""
+        ahora = self.reloj()
+        desde = _fecha_lima(ahora) - timedelta(days=dias)
+        inicio = datetime.combine(desde, datetime.min.time(), tzinfo=UTC) + timedelta(hours=5)
         with self.almacen.conexion() as conn:
+            hechos: list[embudo.Hecho] = []
+            for i in conn.execute(
+                """SELECT cuenta_id, regla_id, persona_externa, COALESCE(publicacion_externa,'') AS pub,
+                resultado,
+                pierna_publica, pierna_privada, creado_en FROM portero_interaccion
+                WHERE regla_id IS NOT NULL AND creado_en >= %s""",
+                (inicio,),
+            ):
+                for etapa in embudo.etapas_de_interaccion(
+                    i["resultado"], i["pierna_publica"], i["pierna_privada"]
+                ):
+                    hechos.append(
+                        embudo.Hecho(
+                            _fecha_lima(i["creado_en"]),
+                            str(i["cuenta_id"]),
+                            i["pub"],
+                            str(i["regla_id"]),
+                            i["persona_externa"],
+                            etapa,
+                        )
+                    )
+            # WHATSAPP: la persona confirmó su vínculo; se atribuye a su última interacción que coincidió.
+            for k in conn.execute(
+                """SELECT DISTINCT ON (k.id) k.usado_en, k.cuenta_id, k.persona_externa,
+                COALESCE(i.publicacion_externa,'') AS pub, i.regla_id
+                FROM portero_vinculo_token k JOIN portero_interaccion i
+                ON i.cuenta_id=k.cuenta_id AND i.persona_externa=k.persona_externa AND i.regla_id IS NOT NULL
+                AND i.resultado IN ('COINCIDIO','DERIVADO') AND i.creado_en <= k.usado_en
+                WHERE k.usado_en >= %s AND k.revocado_en IS NULL ORDER BY k.id, i.creado_en DESC""",
+                (inicio,),
+            ):
+                hechos.append(
+                    embudo.Hecho(
+                        _fecha_lima(k["usado_en"]),
+                        str(k["cuenta_id"]),
+                        k["pub"],
+                        str(k["regla_id"]),
+                        k["persona_externa"],
+                        "WHATSAPP",
+                    )
+                )
+            conteos = embudo.agregar(hechos)
+            previos = {
+                (f["fecha"], str(f["cuenta_id"]), f["publicacion_externa"], str(f["regla_id"]), f["etapa"])
+                for f in conn.execute("SELECT * FROM portero_embudo_dia WHERE fecha >= %s", (desde,))
+            }
+            for clave in previos - conteos.keys():
+                conteos[clave] = (
+                    0  # lo que ya se informó y ahora no existe (vínculo revocado): el CRM lo baja
+                )
+            if not conteos:
+                return 0
+            conn.execute("DELETE FROM portero_embudo_dia WHERE fecha >= %s", (desde,))
+            for (fecha, cuenta, pub, regla, etapa), n in conteos.items():
+                conn.execute(
+                    """INSERT INTO portero_embudo_dia
+                    (fecha, cuenta_id, publicacion_externa, regla_id, etapa, personas)
+                    VALUES (%s,%s,%s,%s,%s,%s)""",
+                    (fecha, cuenta, pub, regla, etapa, n),
+                )
             filas = conn.execute(
                 """SELECT e.*, c.red, c.id_externo FROM portero_embudo_dia e
-                JOIN portero_cuenta c ON c.id=e.cuenta_id
-                WHERE e.fecha >= %s ORDER BY e.fecha""",
-                (_fecha_lima(self.reloj()) - timedelta(days=dias),),
+                JOIN portero_cuenta c ON c.id=e.cuenta_id WHERE e.fecha >= %s ORDER BY e.fecha""",
+                (desde,),
             ).fetchall()
-            if not filas:
-                return 0
             sobre.encolar(
                 conn,
                 "interacciones",

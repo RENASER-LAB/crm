@@ -17,7 +17,9 @@ from renaser_conversacion.portero.dominio.reglas import Decision, Estado, Resolu
 from renaser_conversacion.portero.dominio.tipos import Efecto, EventoRegla, Regla
 
 VENTANA_PRIVADA = timedelta(days=7)
+VENTANA_DM = timedelta(hours=24)
 MOTIVO_VENTANA = "La respuesta privada ya venció: Instagram solo la permite durante 7 días"
+MOTIVO_VENTANA_DM = "El mensaje es de hace más de 24 horas: Instagram ya no permite contestarlo"
 
 
 @dataclass(frozen=True)
@@ -29,6 +31,9 @@ class Plan:
     etiquetas: tuple[Efecto, ...]
     derivar: bool
     vencida: bool
+    dm: Efecto | None = (
+        None  # mensaje directo a quien escribió (reglas de DM, mención o respuesta a historia)
+    )
 
     @property
     def ganadora(self) -> Decision | None:
@@ -73,11 +78,33 @@ def evento_de_comentario(
     )
 
 
+def evento_de_mensaje(
+    ev: EventoEntrante,
+    cuenta_id: str,
+    tipo: str,
+    primer_mensaje: bool,
+    ya_recibio: frozenset[str] = frozenset(),
+) -> EventoRegla:
+    """Un DM, una mención o una respuesta a historia como evento del motor (`tipo` ya resuelto)."""
+    return EventoRegla(
+        tipo=tipo,  # type: ignore[arg-type]
+        cuenta_id=cuenta_id,
+        red=ev.red,
+        id_externo=ev.mensaje_id or ev.id_proveedor,
+        persona=ev.persona.id_externo if ev.persona else "",
+        ocurrio_en=ev.ocurrio_en,
+        texto=ev.texto or "",
+        primer_mensaje=primer_mensaje,
+        ref=ev.ref,
+        ya_recibio=ya_recibio,
+    )
+
+
 def planificar(evento: EventoRegla, reglas: list[Regla], estado: Estado | None, ahora: datetime) -> Plan:
     res = resolver(evento, reglas, estado)
     g = res.ganadora
     regla = next((r for r in reglas if g and r.id == g.regla_id), None)
-    publica = privada = None
+    publica = privada = dm = None
     etiquetas: list[Efecto] = []
     derivar = False
     if g:
@@ -86,14 +113,17 @@ def planificar(evento: EventoRegla, reglas: list[Regla], estado: Estado | None, 
                 publica = e
             elif e.tipo in ("MENSAJE_PRIVADO",) and privada is None:
                 privada = e
+            elif e.tipo == "DM" and dm is None:
+                dm = e
             elif e.tipo == "ETIQUETA":
                 etiquetas.append(e)
             elif e.tipo == "DERIVAR_HUMANO":
                 derivar = True
-    vencida = ahora - evento.ocurrio_en > VENTANA_PRIVADA
+    limite = VENTANA_PRIVADA if evento.tipo == "COMENTARIO" else VENTANA_DM
+    vencida = ahora - evento.ocurrio_en > limite
     if vencida:
-        publica = privada = None  # ni la privada (vence a los 7 días) ni una pública a destiempo
-    return Plan(res, regla, publica, privada, tuple(etiquetas), derivar, vencida)
+        publica = privada = dm = None  # ni la privada (7 días) ni el DM (24 h) ni una pública a destiempo
+    return Plan(res, regla, publica, privada, tuple(etiquetas), derivar, vencida, dm)
 
 
 def contenido_privado(efecto: Efecto, enlace: Callable[[], str | None] | None = None) -> dict[str, Any]:

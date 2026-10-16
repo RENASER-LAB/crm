@@ -150,3 +150,38 @@ def crear_regla(
             ),
         )
     return regla_id
+
+
+def crear_regla_generica(
+    almacen,
+    cuenta_id,
+    disparador,
+    acciones,
+    *,
+    parametros=None,
+    prioridad=10,
+    campana=None,
+    etiqueta=None,
+    variaciones=(),
+    alcance="TODAS",
+):
+    """Una regla de cualquier disparador (DM, historias, derivación...), para probar el procesador real."""
+    regla_id = nuevo_id()
+    with almacen.conexion() as conn:
+        conn.execute(
+            """INSERT INTO portero_regla(id, cuenta_id, alcance, disparador, parametros, acciones, prioridad,
+            campana_codigo, etiqueta, variaciones, activa) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true)""",
+            (
+                regla_id,
+                cuenta_id,
+                alcance,
+                disparador,
+                Jsonb(parametros or {}),
+                Jsonb(acciones),
+                prioridad,
+                campana,
+                etiqueta,
+                list(variaciones),
+            ),
+        )
+    return regla_id
