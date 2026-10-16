@@ -45,7 +45,8 @@ def mensaje(mid="m1", texto="hola", tipo=TipoEvento.MENSAJE, **kw):
 
 @pytest.fixture
 def mundo(almacen):
-    cuenta = crear_cuenta(almacen, "instagram", IG, canal=True)
+    # Una cuenta de evento (spec 016): lo que ninguna regla atiende sigue al bot con la campaña de la cuenta.
+    cuenta = crear_cuenta(almacen, "instagram", IG, canal=True, proposito="EVENTO", campana="k3m9x2ab")
     bot = BotFalso()
     p = Procesador(almacen, bot, AjustesPortero(), numero_whatsapp="51999000111")
     return almacen, cuenta, bot, p
@@ -406,7 +407,7 @@ def test_palabra_en_dm_abre_la_conversacion_con_un_disparo_sin_comentario(mundo)
     assert s["cuerpo"]["contactos"][0]["campana"] == "cat-oct"
 
 
-def test_un_dm_que_ninguna_regla_atiende_sigue_al_bot_tal_cual(mundo):
+def test_un_dm_que_ninguna_regla_atiende_sigue_al_bot_con_la_campana_de_la_cuenta(mundo):
     almacen, cuenta, bot, p = mundo
     crear_regla_generica(
         almacen,
@@ -419,6 +420,7 @@ def test_un_dm_que_ninguna_regla_atiende_sigue_al_bot_tal_cual(mundo):
     p.pasar()
     (e,) = bot.eventos
     assert e["tipo"] == "MENSAJE" and e["texto"] == "hola, ¿horarios?"
+    assert e["campana_codigo"] == "k3m9x2ab"
 
 
 def test_baja_por_dm_nunca_la_decide_una_regla(mundo):

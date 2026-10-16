@@ -19,9 +19,7 @@ from renaser_conversacion.portero.canales.puerto import (
 TOKEN = "EAAtoken-de-pagina-super-secreto"
 IG = "17841400000000001"
 PAGINA = "1055550000000009"
-CUENTA = CuentaRed(
-    id="c1", red="instagram", id_externo=IG, credencial=TOKEN, id_pagina=PAGINA
-)
+CUENTA = CuentaRed(id="c1", red="instagram", id_externo=IG, credencial=TOKEN, id_pagina=PAGINA)
 CTX = ContextoEnvio("e1", "PRIVADA_7D")
 AHORA = datetime(2026, 10, 15, tzinfo=UTC)
 

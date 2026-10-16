@@ -86,9 +86,9 @@ class Hechos:
         self.vistos = {k: v for k, v in self.vistos.items() if v > ahora}
         with self.almacen.conexion() as conn:
             filas = conn.execute(
-                """SELECT r.id,r.ambito,r.conversacion_id,r.campana_id,i.interlocutor,c.cuenta_id
-                FROM recorrido r JOIN conversacion c ON c.id=r.conversacion_id
-                JOIN identidad_canal i ON i.id=c.identidad_id
+                """SELECT r.id,r.ambito,r.conversacion_id,r.campana_id,i.interlocutor,c.cuenta_id,
+                cc.proveedor FROM recorrido r JOIN conversacion c ON c.id=r.conversacion_id
+                JOIN identidad_canal i ON i.id=c.identidad_id JOIN cuenta_canal cc ON cc.id=c.cuenta_id
                 WHERE r.abierto AND r.actualizado_en > now() - %s::interval
                 ORDER BY r.actualizado_en LIMIT 200""",
                 (self.ACTIVIDAD,),
@@ -195,6 +195,8 @@ class Hechos:
                 await asyncio.to_thread(self._cerrar_por_baja, f)
                 hubo = True
                 continue
+            if f["proveedor"] != "whatsapp":
+                continue  # una persona de red no tiene teléfono verificado: el CRM no puede acreditarla (016)
             if self.crm is None or not ctx["evento_id"] or ctx["mensaje"] is None:
                 continue  # sin CRM los hechos esperan; nada se pierde
             try:

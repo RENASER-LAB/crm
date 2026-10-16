@@ -944,12 +944,16 @@ class MensajeRed(EventoRedBase):
     ref: Annotated[str, Field(max_length=256)] | None = None
     # Una regla de DM pidió pasar la conversación a una persona (acción DERIVAR_HUMANO del portero).
     derivar_humano: bool = False
+    # Spec 016: la campaña de la cuenta (propósito EVENTO) o de la regla que abrió la conversación. El bot la
+    # registra como si la persona hubiera escrito `(c:código)` y limita a ella lo que ofrece.
+    campana_codigo: Annotated[str, Field(max_length=64)] | None = None
 
 
 class BotonRed(EventoRedBase):
     tipo: Literal["BOTON"]
     payload: Annotated[str, Field(min_length=1, max_length=256)]
     mid: Annotated[str, Field(max_length=256)] | None = None
+    campana_codigo: Annotated[str, Field(max_length=64)] | None = None  # spec 016, como en MensajeRed
 
 
 class BotonDisparo(Contrato):

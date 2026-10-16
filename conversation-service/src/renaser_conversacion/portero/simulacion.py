@@ -31,7 +31,7 @@ from renaser_conversacion.portero import flujo
 from renaser_conversacion.portero.ajustes import ARRANQUE_PCT
 from renaser_conversacion.portero.canales.errores import clasificar, espera_para
 from renaser_conversacion.portero.canales.puerto import EfectoCuenta, EstadoResultado
-from renaser_conversacion.portero.dominio import vinculo
+from renaser_conversacion.portero.dominio import proposito, vinculo
 from renaser_conversacion.portero.dominio.normalizacion import normalizar
 from renaser_conversacion.portero.dominio.reglas import Decision, Estado
 from renaser_conversacion.portero.dominio.tipos import EventoRegla, Regla
@@ -41,6 +41,7 @@ HORA = 3600
 VENTANA_24H = 24 * HORA
 MAX_TEXTO_REGISTRO = 500
 URL_RECURSO = "https://example.invalid/catalogo"
+TEXTO_SOLO_ENLACE = "¡Hola! Sigue la conversación por WhatsApp."
 
 # Frase llana del motor -> código del vocabulario de los escenarios (SC-006: toda decisión explica por qué).
 _MOTIVOS = (
@@ -107,6 +108,7 @@ def regla_de_escenario(r: dict) -> Regla:
         acciones=tuple(acciones),
         prioridad=int(r["prioridad"]),
         campana_codigo=r.get("campana"),
+        campana_modo=r.get("campana_modo", "EXPLICITA"),
         etiqueta=r.get("etiqueta"),
         variaciones=tuple(r.get("variaciones") or ()),
         activa=bool(r["activa"]),
@@ -144,6 +146,8 @@ class Cuenta:
     estado: str
     cupo_hora: int
     error_en: float | None = None
+    # Spec 016: None = el escenario no declara propósito (se simula como antes de la spec).
+    proposito: proposito.CuentaProposito | None = None
 
 
 @dataclass
@@ -183,11 +187,25 @@ class Mundo:
     paso_orig: int = 0
     paso_actual: dict = field(default_factory=dict)
     mensajes_por_persona: Counter = field(default_factory=Counter)
+    bot_llamadas: list[dict] = field(default_factory=list)
+    solo_enlace: dict = field(default_factory=dict)
 
     # --- inicio ---
     def __post_init__(self) -> None:
         for k, c in self.esc["cuentas"].items():
-            self.cuentas[k] = Cuenta(k, c["red"], c["estado"], int(c["cupo_hora"]))
+            p = c.get("proposito")
+            declarado = (
+                proposito.CuentaProposito(
+                    tipo=p["tipo"],
+                    valido=p.get("valido", True),
+                    campana=p.get("campana"),
+                    motivo=p.get("motivo"),
+                    texto=p.get("texto"),
+                )
+                if p is not None
+                else None
+            )
+            self.cuentas[k] = Cuenta(k, c["red"], c["estado"], int(c["cupo_hora"]), proposito=declarado)
         self.reglas = [regla_de_escenario(r) for r in self.esc["reglas"]]
 
     def ahora(self, t: float | None = None) -> datetime:
@@ -416,7 +434,9 @@ class Mundo:
         )
         estado, ya = self._estado(ev, persona, ev["id"])
         er = EventoRegla(**{**er.__dict__, "ya_recibio": ya})
-        plan = flujo.planificar(er, self.reglas, estado, self.ahora())
+        # «La campaña de la cuenta» se resuelve con el propósito de ESTA cuenta (spec 016).
+        reglas = proposito.reglas_con_campana_efectiva(self.reglas, cuenta.proposito)
+        plan = flujo.planificar(er, reglas, estado, self.ahora())
         visibles = [
             d for d in plan.resolucion.decisiones if d.visible or motivo_codigo(d) == "fuera_de_alcance"
         ]
@@ -427,8 +447,9 @@ class Mundo:
                 "cuenta": cuenta.clave,
                 "persona": persona,
                 "resultado": d.resultado,
-                "campana": next((r.campana_codigo for r in self.reglas if r.id == d.regla_id), None),
+                "campana": next((r.campana_codigo for r in reglas if r.id == d.regla_id), None),
                 "privada": False,
+                "t": self.t,
             }
         for r in self.reglas:  # una regla apagada del escenario deja constancia de por qué no actuó
             if not r.activa and r.cuenta_id == cuenta.clave:
@@ -436,7 +457,10 @@ class Mundo:
         if not visibles and not any(not r.activa for r in self.reglas):
             self.decidir(paso, "IGNORADO", "sin_regla", persona)
         g = plan.ganadora
+        de_mensaje = tipo != "COMENTARIO"
         if g is None or not plan.regla:
+            if de_mensaje and cuenta.proposito is not None:
+                self._por_proposito(paso, ev, cuenta, None)
             return
         i = self.interacciones[(cuenta.clave, ev["id"], g.regla_id)]
         if plan.vencida:
@@ -456,6 +480,75 @@ class Mundo:
             if e.tipo == "DM":
                 self._encolar_privada(paso, "DM", cuenta, ev, plan, e)
                 i["privada"] = True
+        solo_etiqueta = not (plan.dm or plan.derivar or plan.publica or plan.privada)
+        silencio = any(a.get("accion") == "IGNORAR" for a in plan.regla.acciones)
+        if de_mensaje and cuenta.proposito is not None and solo_etiqueta and not silencio:
+            self._por_proposito(paso, ev, cuenta, plan.regla)
+
+    # --- propósito de la cuenta (spec 016) ---
+    def _llama_al_bot(self, paso, cuenta, persona, campana, via, derivar=False) -> None:
+        self.bot_llamadas.append(
+            {
+                "paso": paso,
+                "cuenta": cuenta.clave,
+                "persona": persona,
+                "campana": campana,
+                "via": via,
+                "derivar": derivar,
+            }
+        )
+
+    def _continuacion(self, cuenta: Cuenta, persona: str) -> str | None:
+        """La campaña de una regla que le escribió a esta persona hace menos de 24 h (quien contesta
+        continúa)."""
+        previas = [
+            i
+            for i in self.interacciones.values()
+            if i["cuenta"] == cuenta.clave
+            and i["persona"] == persona
+            and i["resultado"] == "COINCIDIO"
+            and i["privada"]
+            and i["campana"]
+            and self.t - i["t"] <= VENTANA_24H
+        ]
+        return max(previas, key=lambda i: i["t"])["campana"] if previas else None
+
+    def _por_proposito(self, paso: int, ev: dict, cuenta: Cuenta, regla: Regla | None) -> None:
+        persona = ev["persona"]
+        if regla is not None:
+            flujo_ = proposito.flujo_tras_regla(
+                proposito.ReglaCampana(regla.campana_modo, regla.campana_codigo), cuenta.proposito
+            )
+        else:
+            flujo_ = proposito.flujo_de_cuenta(cuenta.proposito)
+        if flujo_.tipo == proposito.NINGUNO:
+            previa = self._continuacion(cuenta, persona)
+            if previa:
+                self._llama_al_bot(paso, cuenta, persona, previa, "continuacion")
+                self.decidir(paso, "COINCIDIO", "continuacion", persona)
+                return
+            self.decidir(paso, "IGNORADO", "sin_proposito", persona)
+            self._registrar(ev, "IGNORADO", "sin_proposito")
+        elif flujo_.tipo == proposito.EVENTO:
+            self._llama_al_bot(paso, cuenta, persona, flujo_.campana, "proposito")
+            self.decidir(paso, "COINCIDIO", "atiende_evento", persona)
+        elif flujo_.tipo == proposito.HUMANO:
+            self.humano.add(persona)
+            self._llama_al_bot(paso, cuenta, persona, flujo_.campana, "proposito", derivar=True)
+            self.decidir(paso, "DERIVADO", "derivado_humano", persona)
+        elif flujo_.tipo == proposito.SOLO_ENLACE:
+            ultimo = self.solo_enlace.get((cuenta.clave, persona))
+            if ultimo is not None and self.t - ultimo < VENTANA_24H:
+                self.decidir(paso, "IGNORADO", "enlace_ya_enviado", persona)
+                return
+            self.solo_enlace[(cuenta.clave, persona)] = self.t
+            texto = (cuenta.proposito.texto if cuenta.proposito else None) or TEXTO_SOLO_ENLACE
+            self._encolar(paso, "DM", cuenta, ev, texto, {"titulo": "Seguir por WhatsApp", "tipo": "ENLACE"})
+            self._emitir_token(cuenta, persona)
+            self.decidir(paso, "COINCIDIO", "solo_enlace", persona)
+        else:  # GENERICO u otro tipo con estrategia propia
+            self._llama_al_bot(paso, cuenta, persona, flujo_.campana, "proposito")
+            self.decidir(paso, "COINCIDIO", "atiende_generico", persona)
 
     def _contacto(self, cuenta: Cuenta, ev: dict, plan: flujo.Plan) -> None:
         if any(c["cuenta"] == cuenta.clave and c["persona"] == ev["persona"] for c in self.contactos):
@@ -690,6 +783,22 @@ class Mundo:
             ),
             "cuenta_con_cola": sin_cupo[0] if len(sin_cupo) == 1 else sin_cupo,
             "mensaje_cupo": sin_cupo[0] if len(sin_cupo) == 1 else sin_cupo,
+            "campanas_ofrecidas": {
+                c: sorted(
+                    {
+                        i["campana"]
+                        for i in self.interacciones.values()
+                        if i["cuenta"] == c and i["resultado"] == "COINCIDIO" and i["campana"]
+                    }
+                )
+                for c in self.cuentas
+            },
+            "bot_llamadas": len(self.bot_llamadas),
+            "bot_llamadas_detalle": self.bot_llamadas,
+            "bot_campanas": {
+                c: sorted({x["campana"] for x in self.bot_llamadas if x["cuenta"] == c and x["campana"]})
+                for c in self.cuentas
+            },
             "decisiones_seguimiento": self.decisiones_seguimiento,
             "decisiones_vinculo": self.decisiones_vinculo,
             "reglas_perdedoras_con_motivo": sorted(

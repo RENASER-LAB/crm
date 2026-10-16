@@ -14,6 +14,7 @@ from renaser_conversacion.dominio.contratos import AtribucionCRM, SobreIntegraci
 from renaser_conversacion.dominio.modelos import ahora, digest, nuevo_id
 from renaser_conversacion.portero.dominio import vinculo
 
+CODIGO_CAMPANA = re.compile(r"[0-9a-hjkmnp-tv-z]{8}")
 CODIGO = re.compile(r"\(c:([0-9a-hjkmnp-tv-z]{8})\)", re.IGNORECASE)
 _CON_ESPACIO = re.compile(r"\s*" + CODIGO.pattern, re.IGNORECASE)
 VINCULO = vinculo.PATRON
@@ -31,6 +32,48 @@ def sin_codigo(texto: str) -> str:
     if not (CODIGO.search(texto) or VINCULO.search(texto)):
         return texto
     return _CON_ESPACIO_R.sub("", _CON_ESPACIO.sub("", texto)).strip()
+
+
+def campana_de_la_cuenta(turno: dict) -> str | None:
+    """La campaña de la cuenta por la que escribe la persona (spec 016): la que trae su último mensaje. Solo
+    las cuentas de red con propósito `EVENTO` la traen; para WhatsApp y las demás es None."""
+    if not turno.get("entradas"):
+        return None
+    codigo = ((turno["entradas"][-1].get("contenido") or {}).get("campana_codigo") or "").strip().lower()
+    return codigo if CODIGO_CAMPANA.fullmatch(codigo) else None
+
+
+def recortar_a_campana(turno: dict, codigo: str) -> dict:
+    """El turno con lo publicado recortado a UNA campaña y a su evento (spec 016).
+
+    Menú, captación, recorridos e IA parten de `turno["publicaciones"]`: recortarlo aquí es lo que garantiza
+    que ninguna respuesta nombre un evento que la cuenta no promociona. Las demás publicaciones (preguntas
+    frecuentes, grupos, recorridos) se conservan. Si la campaña no está publicada, no queda ningún
+    evento."""
+    publicaciones = turno["publicaciones"]
+
+    def hechos(p: dict) -> dict:
+        return (p.get("contenido") or {}).get("facts") or {}
+
+    def tipo(p: dict) -> str | None:
+        return (p.get("contenido") or {}).get("type")
+
+    propia = next(
+        (
+            p
+            for p in publicaciones
+            if tipo(p) == "CAMPANA" and str(hechos(p).get("codigo") or "").lower() == codigo
+        ),
+        None,
+    )
+    evento_id = str(hechos(propia).get("evento_id")) if propia is not None else None
+    quedan = [
+        p
+        for p in publicaciones
+        if (tipo(p) != "CAMPANA" or p is propia)
+        and (tipo(p) != "EVENTO" or (evento_id is not None and str(hechos(p).get("evento_id")) == evento_id))
+    ]
+    return {**turno, "publicaciones": quedan}
 
 
 TIPO, ENTIDAD, ORIGEN = "atribucion.campana", "atribucion", "conversation-service"

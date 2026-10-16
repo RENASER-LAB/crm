@@ -147,7 +147,11 @@ class Catalogo:
         actual = conn.execute(
             "SELECT * FROM portero_cuenta WHERE red=%s AND id_externo=%s", (red, id_externo)
         ).fetchone()
+        proposito = self._valores_proposito(c)
         if actual and actual["revision"] >= revision:
+            # El propósito puede cambiar sin que suba la revisión (p. ej. se archivó su campaña): se aplica
+            # igual.
+            self._aplicar_proposito(conn, actual, proposito)
             return 0
         tomb = bool(c.get("tombstone"))
         estado = "PAUSADA" if tomb else c.get("estado", "PAUSADA")
@@ -174,6 +178,7 @@ class Catalogo:
             "limites": Jsonb(c.get("limites") or {}),
             "sondeo": bool(c.get("sondeo", False)),
             "revision": revision,
+            **proposito,
         }
         if actual and cred and self.clave and not self._misma_credencial(actual["credencial_cifrada"], cred):
             # Reconectada con otra credencial: se vuelve a traer la historia una vez.
@@ -196,6 +201,37 @@ class Catalogo:
                 (nuevo_id(), red, id_externo, *valores.values()),
             )
         return 1
+
+    @staticmethod
+    def _valores_proposito(c: Mapping[str, Any]) -> dict[str, Any]:
+        """El propósito de la cuenta que publica el CRM (spec 016). Sin él (un CRM anterior) la cuenta es
+        NINGUNO: falla seguro, el bot no se llama."""
+        p = c.get("proposito") or {}
+        campana = p.get("campana") or {}
+        preguntas = [
+            {"pregunta": str(q["pregunta"]), "respuesta": str(q["respuesta"])}
+            for q in p.get("preguntas") or ()
+            if isinstance(q, Mapping) and q.get("pregunta") and q.get("respuesta")
+        ]
+        return {
+            "proposito": str(p.get("tipo") or "NINGUNO")[:32],
+            "proposito_valido": bool(p.get("valido", True)),
+            "proposito_motivo": p.get("motivo"),
+            "proposito_campana_codigo": campana.get("codigo") or None,
+            "proposito_texto": p.get("texto"),
+            "proposito_boton": p.get("boton"),
+            "proposito_guia": p.get("guia"),
+            "proposito_preguntas": Jsonb(preguntas),
+        }
+
+    @staticmethod
+    def _aplicar_proposito(conn, actual: Mapping[str, Any], valores: dict[str, Any]) -> None:
+        """Solo el propósito, con la misma revisión: se escribe únicamente si algo cambió."""
+        cambio = any((v.obj if isinstance(v, Jsonb) else v) != actual.get(k) for k, v in valores.items())
+        if not cambio:
+            return
+        sets = ", ".join(f"{k}=%s" for k in valores)
+        conn.execute(f"UPDATE portero_cuenta SET {sets} WHERE id=%s", (*valores.values(), actual["id"]))
 
     def _misma_credencial(self, actual, nueva: bytes | None) -> bool:
         """El CRM vuelve a cifrar con un nonce nuevo cada vez: se compara el contenido, no los bytes."""
@@ -284,11 +320,20 @@ class Catalogo:
             if not fila:
                 return -1
             cuenta_id = fila["id"]
-        actual = conn.execute("SELECT version FROM portero_regla WHERE id=%s", (rid,)).fetchone()
+        actual = conn.execute(
+            "SELECT version, campana_codigo, campana_modo FROM portero_regla WHERE id=%s", (rid,)
+        ).fetchone()
+        campana = g.get("campana") or {}
+        modo = g.get("campana_modo") or ("EXPLICITA" if campana.get("codigo") else "NINGUNA")
         if actual and actual["version"] >= revision:
+            # Archivar la campaña de una regla no sube su versión: el código y el modo se ajustan igual.
+            if (actual["campana_codigo"], actual["campana_modo"]) != (campana.get("codigo"), modo):
+                conn.execute(
+                    "UPDATE portero_regla SET campana_codigo=%s, campana_modo=%s WHERE id=%s",
+                    (campana.get("codigo"), modo, rid),
+                )
             return 0
         vig = g.get("vigencia") or {}
-        campana = g.get("campana") or {}
         valores = {
             "cuenta_id": cuenta_id,
             "alcance": g["alcance"],
@@ -298,6 +343,7 @@ class Catalogo:
             "acciones": Jsonb(g.get("acciones") or []),
             "prioridad": int(g.get("prioridad", 100)),
             "campana_codigo": campana.get("codigo"),
+            "campana_modo": modo,
             "etiqueta": g.get("etiqueta"),
             "variaciones": list(g.get("variaciones") or []),
             "activa": not g.get("tombstone", False),

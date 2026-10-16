@@ -44,6 +44,8 @@ class Regla:
     acciones: tuple[dict[str, Any], ...] = ()
     prioridad: int = 100  # menor número gana
     campana_codigo: str | None = None
+    # CUENTA = la campaña de la cuenta donde actúa; EXPLICITA = `campana_codigo`; NINGUNA (spec 016).
+    campana_modo: str = "EXPLICITA"
     etiqueta: str | None = None
     variaciones: tuple[str, ...] = ()
     activa: bool = True

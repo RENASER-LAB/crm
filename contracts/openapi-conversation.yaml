@@ -2468,6 +2468,12 @@ components:
             maxLength: 256
           - type: 'null'
           title: Mid
+        campana_codigo:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Campana Codigo
       additionalProperties: false
       type: object
       required:
@@ -3444,6 +3450,12 @@ components:
           type: boolean
           title: Derivar Humano
           default: false
+        campana_codigo:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Campana Codigo
       additionalProperties: false
       type: object
       required:

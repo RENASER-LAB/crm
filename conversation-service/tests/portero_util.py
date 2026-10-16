@@ -46,7 +46,13 @@ def crear_cuenta(
     sondeo=False,
     webhook=True,
     canal=False,
+    proposito=None,
+    campana=None,
+    valido=True,
+    **propositos,
 ):
+    """Una cuenta del portero. `proposito` (spec 016): NINGUNO, EVENTO, GENERICO, SOLO_ENLACE o HUMANO; sin
+    él, la cuenta nace como en producción, en NINGUNO. `campana` es el código de su campaña."""
     cuenta_id = nuevo_id()
     with almacen.conexion() as conn:
         canal_id = None
@@ -73,6 +79,17 @@ def crear_cuenta(
                 canal_id,
             ),
         )
+        if proposito:
+            valores = {
+                "proposito": proposito,
+                "proposito_valido": valido,
+                "proposito_campana_codigo": campana,
+                **{f"proposito_{k}": v for k, v in propositos.items()},
+            }
+            if "proposito_preguntas" in valores:
+                valores["proposito_preguntas"] = Jsonb(valores["proposito_preguntas"])
+            sets = ", ".join(f"{k}=%s" for k in valores)
+            conn.execute(f"UPDATE portero_cuenta SET {sets} WHERE id=%s", (*valores.values(), cuenta_id))
     return cuenta_id
 
 
@@ -164,13 +181,15 @@ def crear_regla_generica(
     etiqueta=None,
     variaciones=(),
     alcance="TODAS",
+    campana_modo=None,
 ):
     """Una regla de cualquier disparador (DM, historias, derivación...), para probar el procesador real."""
     regla_id = nuevo_id()
     with almacen.conexion() as conn:
         conn.execute(
             """INSERT INTO portero_regla(id, cuenta_id, alcance, disparador, parametros, acciones, prioridad,
-            campana_codigo, etiqueta, variaciones, activa) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true)""",
+            campana_codigo, etiqueta, variaciones, activa, campana_modo)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,true,%s)""",
             (
                 regla_id,
                 cuenta_id,
@@ -182,6 +201,7 @@ def crear_regla_generica(
                 campana,
                 etiqueta,
                 list(variaciones),
+                campana_modo or ("EXPLICITA" if campana else "NINGUNA"),
             ),
         )
     return regla_id

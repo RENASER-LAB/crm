@@ -88,6 +88,7 @@ def regla_de_fila(f: Mapping[str, Any]) -> Regla:
         acciones=_acciones(f.get("acciones")),
         prioridad=int(f.get("prioridad", 100)),
         campana_codigo=f.get("campana_codigo"),
+        campana_modo=f.get("campana_modo") or "EXPLICITA",
         etiqueta=f.get("etiqueta"),
         variaciones=tuple(f.get("variaciones") or ()),
         activa=bool(f.get("activa", True)),
