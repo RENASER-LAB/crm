@@ -375,6 +375,11 @@ respuesta pública, no el DM.
 - **FR-042**: Retención: textos de comentarios y mensajes se conservan según la política del bot; las identidades
   de red y su contexto se borran a petición (eliminación de datos) y la consola MUST ofrecer la URL de
   eliminación de datos que Meta exige.
+- **FR-043a** (historial importado, research R17): el equipo MUST poder traer a la Bandeja los mensajes directos recientes
+  de una cuenta conectada (automático una vez al conectar y con el botón «Traer conversaciones recientes», también con la
+  cuenta apagada). Lo importado es **solo historia**: NUNCA dispara reglas, bot, respuestas, DMs, embudo, cupo ni vínculo
+  con WhatsApp; se guarda marcado como importado con su fecha original; es idempotente por id de mensaje (también frente
+  al webhook); los errores de Meta salen como aviso en lenguaje simple y ningún token aparece en logs ni respuestas.
 - **FR-043**: Migraciones **solo aditivas** (CRM `V40`, bot `021`); `POST /api/intake` y el texto de entrada
   `Hola, quiero mi entrada (<slug>)` no cambian; todo campo nuevo del contrato es opcional.
 
