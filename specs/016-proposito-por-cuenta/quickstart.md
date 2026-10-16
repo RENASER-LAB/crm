@@ -18,4 +18,6 @@ en `conversation-service`, `uv run python tools/escenarios_redes.py`, `npm --pre
 
 ## Línea base (antes de tocar código)
 
-Ver el pie de este archivo; se completa al terminar la tarea T001.
+Sobre `origin/main` 6b32b4c, antes de tocar código (16/10/2026): bot **1276** pruebas en verde (8 min 12 s, base 15434),
+`ESCR` **71/71**, consola **1752** pruebas (140 archivos). El CRM (`MVN`) se midió ya con los cambios de la spec: ver el
+informe final de la rama.
