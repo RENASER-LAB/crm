@@ -35,9 +35,12 @@ public class GestionReglas {
     static final String ENTIDAD = "RED_REGLA";
     static final Set<String> ALCANCES = Set.of("PUBLICACION", "TODAS", "PROXIMO", "ANUNCIO");
     static final Set<String> DISPARADORES_DE_PALABRAS = Set.of("PALABRA_EN_COMENTARIO", "PALABRA_EN_DM");
-    static final Set<String> DISPARADORES = Set.of("PALABRA_EN_COMENTARIO", "CUALQUIER_COMENTARIO", "PALABRA_EN_DM", "CUALQUIER_DM");
+    /** Los que entiende el motor del portero, en comentarios, mensajes directos, historias y derivación a una persona. */
+    static final Set<String> DISPARADORES = Set.of("PALABRA_EN_COMENTARIO", "CUALQUIER_COMENTARIO", "PALABRA_EN_DM", "CUALQUIER_DM",
+            "MENCION_EN_HISTORIA", "RESPUESTA_A_HISTORIA", "PALABRA_DE_DERIVACION");
     static final Set<String> MODOS = Set.of("PALABRA_EXACTA", "CONTIENE", "FRASE");
-    static final Set<String> ACCIONES = Set.of("RESPONDER_PUBLICO", "ENVIAR_DM", "PASAR_A_WHATSAPP", "ETIQUETAR", "IGNORAR");
+    static final Set<String> ACCIONES = Set.of("RESPONDER_PUBLICO", "ENVIAR_DM", "PASAR_A_WHATSAPP", "ETIQUETAR", "IGNORAR",
+            "DERIVAR_HUMANO");
     static final int VARIACIONES_MAX = 10;
     static final int PALABRAS_MAX = 30;
 

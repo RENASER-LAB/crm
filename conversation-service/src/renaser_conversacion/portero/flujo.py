@@ -40,6 +40,14 @@ class Plan:
         return self.resolucion.ganadora
 
 
+def _accion(a: Mapping[str, Any]) -> dict[str, Any]:
+    """El CRM llama `tipo` a lo que el motor llama `accion`; se acepta cualquiera de los dos."""
+    d = dict(a)
+    if "accion" not in d and "tipo" in d:
+        d["accion"] = d.pop("tipo")
+    return d
+
+
 def regla_de_fila(f: Mapping[str, Any]) -> Regla:
     """Una fila de `portero_regla` como `Regla` del motor."""
     return Regla(
@@ -49,7 +57,7 @@ def regla_de_fila(f: Mapping[str, Any]) -> Regla:
         cuenta_id=str(f["cuenta_id"]) if f.get("cuenta_id") else None,
         publicacion_externa=f.get("publicacion_externa"),
         parametros=dict(f.get("parametros") or {}),
-        acciones=tuple(f.get("acciones") or ()),
+        acciones=tuple(_accion(a) for a in f.get("acciones") or ()),
         prioridad=int(f.get("prioridad", 100)),
         campana_codigo=f.get("campana_codigo"),
         etiqueta=f.get("etiqueta"),
