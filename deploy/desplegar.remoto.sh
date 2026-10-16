@@ -66,7 +66,7 @@ caddy_protegido() {
 
 recrear_caddy() { docker compose up -d --force-recreate --no-deps caddy >/dev/null; }
 
-restaurar_# Secretos internos de las automatizaciones de redes: se generan una sola vez, aquí, y nunca viajan por el repo ni el
+# Secretos internos de las automatizaciones de redes: se generan una sola vez, aquí, y nunca viajan por el repo ni el
 # flujo. La clave de tránsito y la de cifrado son 32 bytes en base64 (el CRM y el portero las leen así; hex no sirve).
 base64_de_32() { [ "$(printf %s "$1" | base64 -d 2>/dev/null | wc -c)" = 32 ]; }
 secretos_redes() {
@@ -89,8 +89,7 @@ secretos_redes() {
   return 0
 }
 
-archivos() {
-  secretos_redes
+restaurar_archivos() {
   echo "-- devolviendo los archivos anteriores ($RESPALDO)"
   for f in "${ARCHIVOS[@]}"; do [ -f "$RESPALDO/$f" ] && cp -p "$RESPALDO/$f" "$f" || true; done
   recrear_caddy || true
@@ -98,6 +97,8 @@ archivos() {
 
 archivos() {
   : "${ARCHIVOS_B64:?falta ARCHIVOS_B64}"
+  # Antes de actualizar el CRM: necesita la clave de cifrado de las redes en el .env.
+  secretos_redes
   local tmp; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
   printf '%s' "$ARCHIVOS_B64" | base64 -d | tar -xz -C "$tmp"
   for f in compose.yaml Caddyfile crm.caddy Caddyfile.chatbot; do
