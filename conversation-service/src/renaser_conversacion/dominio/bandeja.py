@@ -49,10 +49,20 @@ class Bandeja:
         Autenticacion.vigente(conn, actor, scope, cuenta_id, cuenta["ambito"])
         return cuenta
 
+    @staticmethod
+    def _usuarios(conn, cuentas):
+        """El usuario público (@cuenta) de cada cuenta de red del bot; WhatsApp no tiene."""
+        filas = conn.execute(
+            "SELECT cuenta_canal_id,usuario FROM portero_cuenta WHERE cuenta_canal_id=ANY(%s::uuid[])",
+            (list(cuentas),),
+        ).fetchall()
+        return {f["cuenta_canal_id"]: f["usuario"] for f in filas if f["usuario"]}
+
     def cuentas(self, actor):
         with self.almacen.conexion() as conn:
             # Se vuelve a consultar el rol vigente, también en lecturas.
             vigentes = []
+            usuarios = self._usuarios(conn, actor["cuentas"])
             for cuenta_id in actor["cuentas"]:
                 c = self._cuenta(conn, actor, cuenta_id)
                 vigentes.append(
@@ -64,6 +74,7 @@ class Bandeja:
                         "phase": c["fase"],
                         "paused": c["bot_pausado"],
                         "revision": c["revision"],
+                        "usuario": usuarios.get(c["id"]),
                     }
                 )
             return {"items": vigentes, "next_cursor": None}
@@ -79,11 +90,15 @@ class Bandeja:
         pending=None,
         postulantes="excluir",
         canal=None,
+        cuenta_red=None,
     ):
         """`canal` (spec 014): sin él, solo la cuenta pedida (WhatsApp, como siempre); `todos` o el nombre
         de un canal (`instagram`, `messenger`, `whatsapp`) lista las conversaciones de todas las cuentas del
-        mismo ámbito que el actor puede ver. `postulantes`: `excluir` (por defecto) oculta las de postulantes
-        de EX salvo que esperen a una persona; `solo` muestra únicamente esas (spec 007)."""
+        mismo ámbito que el actor puede ver. `cuenta_red` acota `canal` a una sola cuenta de red (el selector
+        «Cuenta» de la consola). `total` y `total_en_todas` (esta vista y lo mismo sin estado ni `pending`)
+        permiten avisar cuántas conversaciones esconde el filtro de estado. `postulantes`: `excluir` (por
+        defecto) oculta las de postulantes de EX salvo que esperen a una persona; `solo` muestra únicamente
+        esas (spec 007)."""
         if postulantes not in ("excluir", "solo"):
             raise ErrorDominio("filtro_invalido", "postulantes admite excluir o solo", 422)
         contexto = digest(
@@ -95,6 +110,7 @@ class Bandeja:
                 "pending": pending,
                 "postulantes": postulantes,
                 "canal": canal,
+                "cuenta_red": str(cuenta_red) if cuenta_red else None,
                 "type": "conversations",
             }
         )
@@ -112,6 +128,25 @@ class Bandeja:
                     c = self._cuenta(conn, actor, otra)
                     if c["ambito"] == cuenta["ambito"] and canal in ("todos", c["proveedor"]):
                         cuentas.append(c["id"])
+            if cuenta_red:
+                if not canal or cuenta_red not in cuentas:
+                    raise ErrorDominio(
+                        "cuenta_fuera_del_filtro", "Esa cuenta no está entre las de la red elegida", 422
+                    )
+                cuentas = [cuenta_red]
+            usuarios = self._usuarios(conn, cuentas)
+            totales = conn.execute(
+                """SELECT count(*) FILTER (WHERE (%s::text IS NULL OR c.atencion=%s)
+                       AND (%s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%s)) AS vista,
+                    count(*) AS todas
+                FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
+                WHERE c.cuenta_id=ANY(%s::uuid[])
+                AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0
+                     OR position(lower(%s) in lower(coalesce(i.evidencia->>'usuario','')))>0)
+                AND CASE WHEN %s::text='solo' THEN c.postulante
+                    ELSE NOT c.postulante OR c.atencion IN ('PENDIENTE_HUMANO','TOMADA') END""",
+                (state, state, pending, pending, cuentas, search, search, search, postulantes),
+            ).fetchone()
             rows = conn.execute(
                 """SELECT c.*,i.interlocutor,i.evidencia->>'usuario' AS usuario,a.proveedor,
                 (SELECT max(m.occurred_at) FROM mensaje m WHERE m.conversacion_id=c.id) AS last_activity
@@ -153,11 +188,14 @@ class Bandeja:
                     last_activity=c["last_activity"],
                     canal=c["proveedor"] if canal else None,
                     usuario=c["usuario"],
+                    cuenta_usuario=usuarios.get(c["cuenta_id"]),
                 )
                 for c in rows[:limit]
             ]
             return {
                 "items": items,
+                "total": totales["vista"],
+                "total_en_todas": totales["todas"],
                 "next_cursor": self._cursor(contexto, str(rows[limit - 1]["id"]))
                 if len(rows) > limit
                 else None,

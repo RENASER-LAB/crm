@@ -36,7 +36,9 @@ export type { ConversacionBotGuardar } from './models/conversacion-bot-guardar';
 export type { ConversacionBotProblema } from './models/conversacion-bot-problema';
 export type { ConversacionBotValidacion } from './models/conversacion-bot-validacion';
 export type { ConversacionBotVersion } from './models/conversacion-bot-version';
+export type { CuentaDeRed } from './models/cuenta-de-red';
 export type { CuentaInstagram } from './models/cuenta-instagram';
+export type { CuentasDeRedes } from './models/cuentas-de-redes';
 export type { CuentaTiktok } from './models/cuenta-tiktok';
 export type { DatosCampana } from './models/datos-campana';
 export type { DecisionCalendario } from './models/decision-calendario';
@@ -360,6 +362,8 @@ export type { ApiBandejaPendientesGet$Params as ApiBandejaPendientesGet$Params }
 export { apiBandejaPendientesGet as apiBandejaPendientesGet } from './fn/operations/api-bandeja-pendientes-get';
 export type { ApiBandejaConversacionesGet$Params as ApiBandejaConversacionesGet$Params } from './fn/operations/api-bandeja-conversaciones-get';
 export { apiBandejaConversacionesGet as apiBandejaConversacionesGet } from './fn/operations/api-bandeja-conversaciones-get';
+export type { ApiBandejaCuentasDeRedesGet$Params as ApiBandejaCuentasDeRedesGet$Params } from './fn/operations/api-bandeja-cuentas-de-redes-get';
+export { apiBandejaCuentasDeRedesGet as apiBandejaCuentasDeRedesGet } from './fn/operations/api-bandeja-cuentas-de-redes-get';
 export type { ApiBandejaConversacionesIdMensajesGet$Params as ApiBandejaConversacionesIdMensajesGet$Params } from './fn/operations/api-bandeja-conversaciones-id-mensajes-get';
 export { apiBandejaConversacionesIdMensajesGet as apiBandejaConversacionesIdMensajesGet } from './fn/operations/api-bandeja-conversaciones-id-mensajes-get';
 export type { ApiBandejaConversacionesIdMensajesPost$Params as ApiBandejaConversacionesIdMensajesPost$Params } from './fn/operations/api-bandeja-conversaciones-id-mensajes-post';

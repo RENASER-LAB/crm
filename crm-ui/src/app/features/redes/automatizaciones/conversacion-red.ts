@@ -6,7 +6,14 @@ import { ventanaAbierta } from '../../conversations/presentacion';
  * Conversaciones que vienen de una red (spec 014, FR-032, T040/T046). Lee los campos `canal`, `red` y `origen` que el
  * CRM agrega a la Bandeja (T043); sin ellos, es una conversación de WhatsApp como siempre.
  */
-export type DatosDeRed = Pick<ConversacionBandejaApi, 'canal' | 'red' | 'origen'> & { usuario?: string | null };
+export type DatosDeRed = Pick<ConversacionBandejaApi, 'canal' | 'red' | 'origen'> & {
+  usuario?: string | null;
+  /** @ de NUESTRA cuenta de la red a la que escribió la persona (`usuario`, en cambio, es el de la persona). */
+  cuenta_usuario?: string | null;
+};
+
+/** Cómo se abrevia la red en el chip de cada conversación. */
+const SIGLA_RED: Record<string, string> = { instagram: 'IG', facebook: 'FB', messenger: 'FB' };
 
 export const NOMBRE_CANAL: Record<string, string> = {
   whatsapp: 'WhatsApp',
@@ -40,7 +47,7 @@ export function esDeRed(c: DatosDeRed): boolean {
 export interface ChipRed {
   /** `instagram`, `facebook`… para el icono. */
   canal: string;
-  /** «Instagram · @renaser»: la red y la cuenta, o solo la red si no se sabe la cuenta. */
+  /** «IG · @renaser»: la red y la cuenta de la que es, o solo la red si no se sabe la cuenta. */
   texto: string;
 }
 
@@ -48,9 +55,9 @@ export interface ChipRed {
 export function chipDeRed(c: DatosDeRed): ChipRed | null {
   if (!esDeRed(c)) return null;
   const canal = canalDe(c);
-  const nombre = NOMBRE_CANAL[canal] ?? canal.charAt(0).toUpperCase() + canal.slice(1);
-  const usuario = (c.origen?.usuario ?? c.usuario)?.trim().replace(/^@/, '');
-  return { canal, texto: usuario ? `${nombre} · @${usuario}` : nombre };
+  const nombre = SIGLA_RED[canal] ?? NOMBRE_CANAL[canal] ?? canal.charAt(0).toUpperCase() + canal.slice(1);
+  const cuenta = (c.cuenta_usuario ?? c.origen?.usuario)?.trim().replace(/^@/, '');
+  return { canal, texto: cuenta ? `${nombre} · @${cuenta}` : nombre };
 }
 
 export interface VinoDe {

@@ -3,6 +3,9 @@ import {
   FILTRO_BANDEJA_VACIO,
   FILTRO_VACIO,
   VISTAS_BANDEJA,
+  avisoDeEscondidas,
+  nombreDelAlcance,
+  textoVacioDeAlcance,
   consultaBandeja,
   filtroBandejaDesdeQuery,
   pestanaDesdeQuery,
@@ -122,5 +125,37 @@ describe('filtros de Conversaciones · Bandeja del bot nuevo', () => {
     expect(textoVacioBandeja(FILTRO_BANDEJA_VACIO)).toBe('Nadie espera a una persona ahora mismo.');
     expect(textoVacioBandeja({ vista: 'esperan', q: 'Rosa' })).toContain('solo los números');
     expect(textoVacioBandeja({ vista: 'esperan', q: '999' })).toBe('Ninguna conversación con ese teléfono.');
+  });
+});
+
+describe('filtro por red y cuenta: el vacío y lo escondido, dichos en simple', () => {
+  const esperan = { ...FILTRO_BANDEJA_VACIO, vista: 'esperan' as const };
+  const todas = { ...FILTRO_BANDEJA_VACIO, vista: 'todas' as const };
+  const x = { red: 'instagram', usuario: 'escuela_renaser' };
+
+  it('nombra la cuenta, o la red, o nada', () => {
+    expect(nombreDelAlcance(x)).toBe('@escuela_renaser');
+    expect(nombreDelAlcance({ red: 'messenger', usuario: null })).toBe('Facebook');
+    expect(nombreDelAlcance({ red: '', usuario: null })).toBeNull();
+  });
+
+  it('el vacío dice de quién y qué probar', () => {
+    expect(textoVacioDeAlcance(esperan, x)).toBe('No hay conversaciones de @escuela_renaser en esta vista. Prueba con «Todas».');
+    expect(textoVacioDeAlcance(todas, x)).toBe('Todavía no hay conversaciones de @escuela_renaser.');
+    expect(textoVacioDeAlcance(esperan, { red: 'instagram', usuario: null })).toContain('de Instagram en esta vista');
+    expect(textoVacioDeAlcance({ ...esperan, q: '999111' }, x)).toBe('Ninguna conversación de @escuela_renaser con ese teléfono.');
+    expect(textoVacioDeAlcance(esperan, { red: '', usuario: null })).toBeNull();
+  });
+
+  it('avisa cuántas esconde la vista y cuántas hay en «Todas»', () => {
+    expect(avisoDeEscondidas(esperan, x, { vista: 0, todas: 12 })).toBe('Esta vista no muestra 12 conversaciones de @escuela_renaser: hay 12 en «Todas».');
+    expect(avisoDeEscondidas(esperan, { red: '', usuario: null }, { vista: 2, todas: 3 })).toBe('Esta vista no muestra 1 conversación: hay 3 en «Todas».');
+  });
+
+  it('no avisa si no esconde nada, si ya se ve «Todas» o si se busca un teléfono', () => {
+    expect(avisoDeEscondidas(esperan, x, { vista: 4, todas: 4 })).toBeNull();
+    expect(avisoDeEscondidas(todas, x, { vista: 4, todas: 9 })).toBeNull();
+    expect(avisoDeEscondidas({ ...esperan, q: '999111' }, x, { vista: 0, todas: 9 })).toBeNull();
+    expect(avisoDeEscondidas(esperan, x, null)).toBeNull();
   });
 });

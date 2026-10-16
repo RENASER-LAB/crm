@@ -18,6 +18,11 @@ export interface ConversacionBandeja {
   conversation_id: string;
 
   /**
+   * @usuario de NUESTRA cuenta de red a la que escribió la persona; null en WhatsApp
+   */
+  cuenta_usuario?: string | null;
+
+  /**
    * Teléfono, como lo da el bot (solo dígitos)
    */
   interlocutor: string;

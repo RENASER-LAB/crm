@@ -5,4 +5,14 @@ import { ConversacionBandeja } from '../models/conversacion-bandeja';
 export interface PaginaBandeja {
   items: Array<ConversacionBandeja>;
   next_cursor?: string | null;
+
+  /**
+   * Conversaciones de esta vista (con el filtro de estado), de la red y cuenta elegidas
+   */
+  total?: number;
+
+  /**
+   * Las mismas sin filtro de estado: lo que hay en «Todas». La consola avisa si es mayor que total
+   */
+  total_en_todas?: number;
 }

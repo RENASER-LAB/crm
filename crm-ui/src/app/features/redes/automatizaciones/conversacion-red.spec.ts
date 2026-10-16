@@ -17,9 +17,13 @@ describe('conversacion-red', () => {
   });
 
   it('el chip dice la red y la cuenta', () => {
-    expect(chipDeRed(ig)).toEqual({ canal: 'instagram', texto: 'Instagram · @renaser' });
+    expect(chipDeRed(ig)).toEqual({ canal: 'instagram', texto: 'IG · @renaser' });
+    // La cuenta que manda el bot gana al origen; el @ de la persona nunca se usa como cuenta.
+    expect(chipDeRed({ ...ig, cuenta_usuario: '@escuela_renaser', usuario: 'rosa_ig' })?.texto).toBe('IG · @escuela_renaser');
+    expect(chipDeRed({ canal: 'messenger', cuenta_usuario: 'paraisoderenaser' })?.texto).toBe('FB · @paraisoderenaser');
+    expect(chipDeRed({ canal: 'instagram', usuario: 'rosa_ig' })?.texto).toBe('IG');
     expect(chipDeRed({ canal: 'tiktok' })?.texto).toBe('TikTok');
-    expect(chipDeRed({ red: 'FACEBOOK' })?.texto).toBe('Facebook');
+    expect(chipDeRed({ red: 'FACEBOOK' })?.texto).toBe('FB');
   });
 
   it('«Vino de» pone nombre a la regla y la publicación cuando las conoce, y no inventa cuando no', () => {

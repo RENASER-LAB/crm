@@ -133,11 +133,17 @@ public class BandejaController {
     public ResponseEntity<JsonNode> conversaciones(@RequestParam(required = false) String state,
             @RequestParam(required = false) Boolean pending, @RequestParam(required = false) String postulantes,
             @RequestParam(required = false) String search, @RequestParam(required = false) String cursor,
-            @RequestParam(required = false) String red, @RequestParam(defaultValue = "30") int limit) {
+            @RequestParam(required = false) String red, @RequestParam(required = false) UUID cuenta,
+            @RequestParam(defaultValue = "30") int limit) {
         String canal = canalDeLaRed(red);
         if (canal == null) return rechazo(422, "red_invalida", "Esa red no existe. Usa Instagram, Facebook o WhatsApp.");
+        if (cuenta != null && !Set.of("instagram", "messenger").contains(canal)) {
+            return rechazo(422, "cuenta_sin_red", "Elige Instagram o Facebook para filtrar por cuenta.");
+        }
         var filtros = new HashMap<String, String>();
         filtros.put("canal", canal);
+        // El bot comprueba que la cuenta sea de la credencial y de esa red; aquí no se decide nada.
+        filtros.put("cuenta_red", cuenta == null ? null : cuenta.toString());
         filtros.put("state", state);
         filtros.put("pending", pending == null ? null : pending.toString());
         filtros.put("postulantes", postulantes);
@@ -151,6 +157,38 @@ public class BandejaController {
         ObjectNode cuerpo = json.createObjectNode();
         cuerpo.set("items", enriquecer(items));
         cuerpo.set("next_cursor", r.cuerpo().path("next_cursor").isString() ? r.cuerpo().get("next_cursor") : json.nullNode());
+        // Cuántas hay en esta vista y cuántas en «Todas»: la consola avisa si el filtro de estado esconde chats.
+        for (String total : List.of("total", "total_en_todas")) {
+            if (r.cuerpo().path(total).isInt()) cuerpo.put(total, r.cuerpo().path(total).asInt());
+        }
+        return sinCache(200, cuerpo);
+    }
+
+    /**
+     * Las cuentas de Instagram y Facebook conectadas, para el selector «Cuenta» de la Bandeja. Salen del bot (que es
+     * quien sabe de qué cuenta es cada conversación); WhatsApp no tiene @cuenta y no aparece.
+     */
+    @GetMapping("/cuentas-de-redes")
+    public ResponseEntity<JsonNode> cuentasDeRedes() {
+        Respuesta r = bot.cuentas();
+        if (!r.ok()) return error(r);
+        List<ObjectNode> cuentas = new ArrayList<>();
+        for (JsonNode c : r.cuerpo().path("items")) {
+            String red = switch (c.path("proveedor").asString("")) {
+                case "instagram" -> "INSTAGRAM";
+                case "messenger" -> "FACEBOOK";
+                default -> null;
+            };
+            String usuario = c.path("usuario").asString("").replaceFirst("^@", "").trim();
+            if (red == null || usuario.isEmpty() || !c.path("account_id").isString()) continue;
+            cuentas.add(json.createObjectNode().put("id", c.path("account_id").asString()).put("red", red)
+                    .put("usuario", usuario));
+        }
+        cuentas.sort(java.util.Comparator.comparing((ObjectNode o) -> o.path("red").asString())
+                .thenComparing(o -> o.path("usuario").asString().toLowerCase()));
+        ObjectNode cuerpo = json.createObjectNode();
+        ArrayNode items = cuerpo.putArray("items");
+        cuentas.forEach(items::add);
         return sinCache(200, cuerpo);
     }
 

@@ -99,3 +99,69 @@ def test_la_consola_del_crm_recibe_sola_las_cuentas_de_redes(almacen, cuenta, ig
         ).fetchone()
         op = conn.execute("SELECT cuentas FROM operador WHERE login='consola'").fetchone()
     assert cred["cuentas"][0] == cuenta["id"] and ig["id"] in cred["cuentas"] and ig["id"] in op["cuentas"]
+
+
+def _segunda_cuenta(almacen, cuenta, ig, cliente):
+    """Otra cuenta de Instagram (@otra) con una conversación, visible para el mismo operador."""
+    otra = cuenta_instagram(almacen, externa="17841400000002")
+    with almacen.conexion() as conn:
+        conn.execute("UPDATE portero_cuenta SET usuario='otra' WHERE cuenta_canal_id=%s", (otra["id"],))
+        conn.execute(
+            "UPDATE operador SET cuentas=cuentas||%s::uuid, revision=revision+1 WHERE login='rosa-bandeja'",
+            (otra["id"],),
+        )
+    cliente.post("/v1/sesion", json={"login": "rosa-bandeja", "password": "solo-pruebas-12345678"})
+    e = mensaje("instagram:17841400000002:m9", "hola otra", cuenta="17841400000002", persona="9002")
+    r = cliente.post(
+        "/v1/redes/eventos", json=e, headers=cabeceras(token_servicio(almacen, otra), e["evento_id"])
+    )
+    assert r.status_code == 200, r.text
+    return otra
+
+
+def test_cada_conversacion_de_red_dice_de_que_cuenta_es(cliente, cuenta):
+    r = cliente.get("/v1/conversaciones", params={"account_id": str(cuenta["id"]), "canal": "todos"})
+    por = {i["interlocutor"]: i for i in r.json()["items"]}
+    assert por[INTERLOCUTOR]["cuenta_usuario"] == "renaser"
+    assert por["51999999001"]["cuenta_usuario"] is None
+
+
+def test_las_cuentas_de_red_traen_su_usuario(cliente):
+    items = cliente.get("/v1/cuentas").json()["items"]
+    assert sorted(i["usuario"] for i in items if i["usuario"]) == ["renaser"]
+
+
+def test_filtrar_por_cuenta_se_hace_en_el_servidor(almacen, cliente, cuenta, ig):
+    otra = _segunda_cuenta(almacen, cuenta, ig, cliente)
+    base = {"account_id": str(cuenta["id"]), "canal": "instagram"}
+    assert interlocutores(cliente.get("/v1/conversaciones", params=base)) == [
+        "instagram:9001",
+        "instagram:9002",
+    ]
+    r = cliente.get("/v1/conversaciones", params=base | {"cuenta_red": str(otra["id"])})
+    assert interlocutores(r) == ["instagram:9002"]
+    assert r.json()["items"][0]["cuenta_usuario"] == "otra"
+    # El cursor de una consulta no sirve en la de otra cuenta.
+    paginada = cliente.get("/v1/conversaciones", params=base | {"limit": 1}).json()["next_cursor"]
+    r = cliente.get("/v1/conversaciones", params=base | {"cuenta_red": str(otra["id"]), "cursor": paginada})
+    assert r.status_code == 422
+
+
+def test_la_cuenta_debe_ser_de_la_red_elegida(almacen, cliente, cuenta, ig):
+    otra = _segunda_cuenta(almacen, cuenta, ig, cliente)
+    pedido = {"account_id": str(cuenta["id"]), "cuenta_red": str(otra["id"])}
+    sin_canal = cliente.get("/v1/conversaciones", params=pedido)
+    assert sin_canal.status_code == 422 and sin_canal.json()["code"] == "cuenta_fuera_del_filtro"
+    otra_red = cliente.get("/v1/conversaciones", params=pedido | {"canal": "messenger"})
+    assert otra_red.status_code == 422
+
+
+def test_los_totales_dicen_cuantas_esconde_el_filtro_de_estado(cliente, cuenta):
+    r = cliente.get(
+        "/v1/conversaciones", params={"account_id": str(cuenta["id"]), "canal": "todos", "pending": "true"}
+    ).json()
+    assert r["items"] == [] and r["total"] == 0 and r["total_en_todas"] == 2
+    todas = cliente.get(
+        "/v1/conversaciones", params={"account_id": str(cuenta["id"]), "canal": "todos"}
+    ).json()
+    assert todas["total"] == todas["total_en_todas"] == 2

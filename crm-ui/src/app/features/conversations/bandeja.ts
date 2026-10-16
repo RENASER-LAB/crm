@@ -16,17 +16,22 @@ import {
 import { Location } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
+import type { CuentaDeRed } from '../../core/api/models/cuenta-de-red';
 import { BandejaApi, ConversacionBandejaApi, MensajeBandeja, falloDe } from '../../core/conversaciones/bandeja-api';
 import {
   FILTRO_BANDEJA_VACIO,
   FiltroBandeja,
   IdVistaBandeja,
+  TotalesBandeja,
   VISTAS_BANDEJA,
+  avisoDeEscondidas,
   consultaBandeja,
   filtroBandejaDesdeQuery,
+  nombreDelAlcance,
   queryDesdeFiltroBandeja,
   soloDigitos,
   textoVacioBandeja,
+  textoVacioDeAlcance,
 } from '../../core/conversaciones/filtros';
 import { formatoFechaHora, formatoHora } from '../../shared/fechas';
 import { haceCuanto } from '../../shared/numeros';
@@ -35,6 +40,7 @@ import { RedesAutoApi } from '../../core/redes-auto/redes-auto-api';
 import type { Regla } from '../../core/redes-auto/tipos';
 import {
   FILTRO_RED,
+  NOMBRE_CANAL,
   canalDe,
   chipDeRed,
   esDeRed,
@@ -107,6 +113,17 @@ type Lector = { get(nombre: string): string | null };
               }
             </select>
           </label>
+          @if (cuentasDeLaRed().length > 0) {
+            <label class="filtro-red">
+              <span class="sr-only">Cuenta</span>
+              <select aria-label="Cuenta" (change)="elegirCuenta($any($event.target).value)">
+                <option value="" [selected]="!cuentaFiltro()">Todas las cuentas de {{ nombreRedElegida() }}</option>
+                @for (k of cuentasDeLaRed(); track k.id) {
+                  <option [value]="k.id" [selected]="k.id === cuentaFiltro()">&#64;{{ k.usuario }}</option>
+                }
+              </select>
+            </label>
+          }
           @if (digitosBuscados(); as d) {
             <p class="buscando">Buscando «{{ d }}» en todas las conversaciones.</p>
           }
@@ -115,11 +132,17 @@ type Lector = { get(nombre: string): string | null };
         @if (errorLista(); as e) {
           <p class="cv-nota mala" role="alert">{{ e }}</p>
         } @else if (conversaciones().length === 0) {
-          <p class="cv-nota">{{ cargando() ? 'Cargando conversaciones…' : redFiltro() ? 'No hay conversaciones de esa red en esta vista. Prueba con «Todas las redes».' : vacio() }}</p>
+          <p class="cv-nota">{{ cargando() ? 'Cargando conversaciones…' : vacio() }}</p>
         } @else if (visibles().length === 0) {
-          <p class="cv-nota">Ninguna de las conversaciones cargadas viene de esa red. Prueba con «Todas las redes».</p>
+          <p class="cv-nota">Ninguna de las conversaciones cargadas es de {{ nombreAlcance() ?? 'esa red' }}. Prueba con «Todas».</p>
         } @else if (avisoLista(); as a) {
           <p class="cv-nota">{{ a }}</p>
+        }
+        @if (avisoEscondidas(); as e) {
+          <p class="cv-nota escondidas" role="status">
+            {{ e }}
+            <button type="button" class="ver-todas" (click)="elegir('todas')">Ver todas</button>
+          </p>
         }
 
         <ul class="cv-filas" aria-label="Conversaciones de la bandeja">
@@ -244,6 +267,8 @@ type Lector = { get(nombre: string): string | null };
     .demorada { color: var(--mal-texto); font-weight: 650; }
     .tel { font-variant-numeric: tabular-nums; }
     .filtro-red select { width: 100%; }
+    .escondidas { background: var(--aviso-fondo); color: var(--aviso-texto); font-weight: 550; }
+    .ver-todas { margin-left: var(--e-2); border: 0; background: none; padding: 0; color: var(--acento-texto); font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer; }
     .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
     .vino-de {
       display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--e-1) var(--e-2);
@@ -320,19 +345,47 @@ export class BandejaConversaciones implements OnInit {
   protected readonly nuevos = signal(0);
   protected readonly redes = FILTRO_RED;
   protected readonly redFiltro = signal('');
+  /** Las cuentas de Instagram y Facebook conectadas. Se piden una vez, la primera vez que se elige una red. */
+  protected readonly cuentasDeRedes = signal<CuentaDeRed[]>([]);
+  private cuentasPedidas = false;
+  /** El `id` de la cuenta elegida en «Cuenta», o '' = todas las de la red. */
+  protected readonly cuentaFiltro = signal('');
+  /** Lo que dijo el servidor: cuántas hay en esta vista y cuántas en «Todas». */
+  protected readonly totales = signal<TotalesBandeja | null>(null);
   protected readonly ahora = signal(Date.now());
 
   /** La lista con el filtro «Red» aplicado a lo que ya se cargó (el CRM manda el canal de cada conversación). */
   protected readonly visibles = computed(() => {
     // El servidor ya filtró por red; esto solo cubre lo que ya estaba cargado mientras llega la lista nueva.
     const red = this.redFiltro();
+    const usuario = this.cuentaElegida()?.usuario;
     const todas = this.conversaciones();
     const mismo = (c: ConversacionBandejaApi) => canalDe(c) === red || (red === 'facebook' && canalDe(c) === 'messenger');
-    return red ? todas.filter(mismo) : todas;
+    const deLaCuenta = (c: ConversacionBandejaApi) => !usuario || c.cuenta_usuario === usuario;
+    return red ? todas.filter((c) => mismo(c) && deLaCuenta(c)) : todas;
   });
 
+  /** Solo hay selector «Cuenta» con Instagram o Facebook elegidos: las cuentas de esa red. */
+  protected readonly cuentasDeLaRed = computed(() => {
+    const red = this.redFiltro() === 'instagram' ? 'INSTAGRAM' : this.redFiltro() === 'facebook' ? 'FACEBOOK' : null;
+    return red ? this.cuentasDeRedes().filter((k) => k.red === red) : [];
+  });
+  protected readonly cuentaElegida = computed(() => this.cuentasDeLaRed().find((k) => k.id === this.cuentaFiltro()) ?? null);
+  protected readonly nombreRedElegida = computed(() => NOMBRE_CANAL[this.redFiltro()] ?? 'la red');
+  /** «@escuela_renaser», «Instagram» o nada: de qué se está mirando la lista. */
+  protected readonly nombreAlcance = computed(() =>
+    nombreDelAlcance({ red: this.redFiltro(), usuario: this.cuentaElegida()?.usuario ?? null }),
+  );
+  protected readonly avisoEscondidas = computed(() =>
+    avisoDeEscondidas(this.filtro(), { red: this.redFiltro(), usuario: this.cuentaElegida()?.usuario ?? null }, this.totales()),
+  );
+
   protected readonly abiertaId = computed(() => this.abierta.conversacion()?.conversation_id ?? null);
-  protected readonly vacio = computed(() => textoVacioBandeja(this.filtro()));
+  protected readonly vacio = computed(
+    () =>
+      textoVacioDeAlcance(this.filtro(), { red: this.redFiltro(), usuario: this.cuentaElegida()?.usuario ?? null }) ??
+      textoVacioBandeja(this.filtro()),
+  );
   protected readonly digitosBuscados = computed(() => soloDigitos(this.filtro().q) || null);
 
   /** Lo que hay que saber de la abierta, encima del hilo: ventana, espera y quién la tiene. */
@@ -414,12 +467,27 @@ export class BandejaConversaciones implements OnInit {
   /** Lo que se pide a la lista: la vista, la búsqueda y la red elegida (el filtro de red lo hace el servidor). */
   private pedidoDeLista() {
     const red = this.redFiltro();
-    return { ...consultaBandeja(this.filtro()), ...(red ? { red } : {}) };
+    const cuenta = this.cuentaFiltro();
+    return { ...consultaBandeja(this.filtro()), ...(red ? { red } : {}), ...(red && cuenta ? { cuenta } : {}) };
   }
 
   protected elegirRed(valor: string): void {
     this.redFiltro.set(valor);
+    // Otra red, otras cuentas: se vuelve a «Todas las cuentas».
+    this.cuentaFiltro.set('');
+    if (valor === 'instagram' || valor === 'facebook') this.traerCuentasDeRedes();
     void this.cargarLista();
+  }
+
+  protected elegirCuenta(id: string): void {
+    this.cuentaFiltro.set(id);
+    void this.cargarLista();
+  }
+
+  private traerCuentasDeRedes(): void {
+    if (this.cuentasPedidas) return;
+    this.cuentasPedidas = true;
+    void this.bandeja.cuentasDeRedes().then((c) => this.cuentasDeRedes.set(c)).catch(() => (this.cuentasPedidas = false));
   }
 
   protected buscar(e: Event): void {
@@ -461,6 +529,7 @@ export class BandejaConversaciones implements OnInit {
         this.siguiente.set(pagina.next_cursor ?? null);
         this.paginas = 1;
       }
+      this.totales.set(typeof pagina.total === 'number' && typeof pagina.total_en_todas === 'number' ? { vista: pagina.total, todas: pagina.total_en_todas } : null);
       this.errorLista.set(null);
       this.avisoLista.set(null);
       const abierta = pagina.items.find((c) => c.conversation_id === this.abiertaId());
@@ -580,7 +649,7 @@ export class BandejaConversaciones implements OnInit {
   protected nombre(c: ConversacionBandejaApi): string {
     const propio = c.contacto?.nombre?.trim();
     if (propio) return propio;
-    return esDeRed(c) ? `Persona de ${chipDeRed(c)?.texto.split(' · ')[0] ?? 'una red'}` : telefonoLegible(c.interlocutor);
+    return esDeRed(c) ? `Persona de ${NOMBRE_CANAL[canalDe(c)] ?? 'una red'}` : telefonoLegible(c.interlocutor);
   }
   protected telefono(c: ConversacionBandejaApi): string {
     return esDeRed(c) ? 'Sin teléfono todavía' : telefonoLegible(c.interlocutor);

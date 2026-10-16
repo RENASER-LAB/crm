@@ -81,7 +81,7 @@ public interface BandejaConversacion {
     /** {@code GET /v1/cuentas}. */
     Respuesta cuentas();
 
-    /** {@code GET /v1/conversaciones}; {@code filtros} solo admite state, pending, postulantes, search, cursor y limit. */
+    /** {@code GET /v1/conversaciones}; {@code filtros} solo admite state, pending, postulantes, search, cursor, limit, canal y cuenta_red. */
     Respuesta conversaciones(UUID cuenta, Map<String, String> filtros);
 
     /** {@code GET /v1/conversaciones/{id}/mensajes}. */
@@ -203,7 +203,7 @@ public interface BandejaConversacion {
         public Respuesta conversaciones(UUID cuenta, Map<String, String> filtros) {
             var q = new LinkedHashMap<String, String>();
             q.put("account_id", cuenta.toString());
-            for (String k : new String[] {"state", "pending", "postulantes", "search", "cursor", "limit", "canal"}) {
+            for (String k : new String[] {"state", "pending", "postulantes", "search", "cursor", "limit", "canal", "cuenta_red"}) {
                 if (filtros.get(k) != null) q.put(k, filtros.get(k));
             }
             return llamar("GET", "/v1/conversaciones", q, null, null);

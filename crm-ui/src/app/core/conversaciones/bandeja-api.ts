@@ -8,7 +8,9 @@ import { apiBandejaConversacionesIdMensajesPost } from '../api/fn/operations/api
 import { apiBandejaEstadoGet } from '../api/fn/operations/api-bandeja-estado-get';
 import { apiBandejaPendientesGet } from '../api/fn/operations/api-bandeja-pendientes-get';
 import { apiBandejaPlantillasGet } from '../api/fn/operations/api-bandeja-plantillas-get';
+import { apiBandejaCuentasDeRedesGet } from '../api/fn/operations/api-bandeja-cuentas-de-redes-get';
 import type { ConversacionBandeja } from '../api/models/conversacion-bandeja';
+import type { CuentaDeRed } from '../api/models/cuenta-de-red';
 import type { EstadoBandeja } from '../api/models/estado-bandeja';
 import type { PaginaBandeja } from '../api/models/pagina-bandeja';
 import type { PendientesBandeja } from '../api/models/pendientes-bandeja';
@@ -124,6 +126,8 @@ export interface ConsultaBandeja {
   search?: string;
   /** Filtro de red, en el servidor: `instagram`, `facebook`, `messenger`, `whatsapp`; sin él, todas. */
   red?: string;
+  /** Filtro de cuenta, en el servidor: el `id` de una cuenta de `cuentasDeRedes()`; solo con Instagram o Facebook. */
+  cuenta?: string;
 }
 
 /** Una toma, devolución o cierre ya armado: reintentarlo es mandar este mismo objeto. */
@@ -267,6 +271,12 @@ export class BandejaApi {
     return this.llamar(() => this.api.invoke(apiBandejaPendientesGet, { muestra }));
   }
 
+  /** Las cuentas de Instagram y Facebook conectadas, para el selector «Cuenta». */
+  async cuentasDeRedes(): Promise<CuentaDeRed[]> {
+    const r = await this.llamar(() => this.api.invoke(apiBandejaCuentasDeRedesGet));
+    return r.items;
+  }
+
   /** Una página de la lista. `null` si mientras tanto se pidió otra (llegó tarde). */
   async listar(consulta: ConsultaBandeja, cursor?: string | null): Promise<PaginaBandeja | null> {
     const params = {
@@ -275,6 +285,7 @@ export class BandejaApi {
       ...(consulta.postulantes === 'solo' ? { postulantes: 'solo' as const } : {}),
       ...(consulta.search?.trim() ? { search: consulta.search.trim() } : {}),
       ...(consulta.red ? { red: consulta.red.toUpperCase() as 'WHATSAPP' | 'INSTAGRAM' | 'FACEBOOK' | 'MESSENGER' | 'TIKTOK' } : {}),
+      ...(consulta.cuenta ? { cuenta: consulta.cuenta } : {}),
       ...(cursor ? { cursor } : {}),
       limit: TAMANO_PAGINA,
     };

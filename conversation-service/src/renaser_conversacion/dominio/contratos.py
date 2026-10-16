@@ -583,6 +583,8 @@ class ResumenConversacion(Contrato):
     last_activity: FechaUTC | None = None
     canal: Literal["whatsapp", "instagram", "messenger", "tiktok"] | None = None
     usuario: Annotated[str, Field(max_length=64)] | None = None
+    # El @ público de la cuenta de la red a la que escribió la persona (nunca el de la persona).
+    cuenta_usuario: Annotated[str, Field(max_length=64)] | None = None
 
 
 class MensajeListado(Contrato):
