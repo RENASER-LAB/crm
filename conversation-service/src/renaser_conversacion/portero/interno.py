@@ -87,11 +87,35 @@ async def panel_salud(request: Request) -> dict[str, Any]:
     return await run_in_threadpool(leer)
 
 
+@router.post("/cuentas/{cuenta:path}/importar-recientes", dependencies=[Depends(servicio)])
+async def importar_recientes(cuenta: str, request: Request) -> dict[str, Any]:
+    """Trae las conversaciones recientes de la cuenta (solo lectura en Meta) y las deja en la Bandeja como
+    historia importada. Funciona con la cuenta apagada. Nunca dispara reglas, bot, envíos ni cupo. Responde
+    siempre 200 con `estado` OK | ERROR | ESPERA y un `aviso` en lenguaje simple; 404 si no existe."""
+    red, id_externo = _partes_cuenta(cuenta)
+
+    def importar() -> dict | None:
+        with request.app.state.almacen.conexion() as conn:
+            fila = datos.cuenta_por_externa(conn, red, id_externo)
+        return request.app.state.importador.importar(fila["id"]) if fila else None
+
+    r = await run_in_threadpool(importar)
+    if r is None:
+        raise HTTPException(404, {"code": "cuenta_desconocida", "message": "Cuenta de red desconocida"})
+    return {k: v for k, v in r.items() if k != "transitorio"}
+
+
+def _partes_cuenta(cuenta: str) -> tuple[str, str]:
+    """`cuenta:<red>:<id_externo>` (el `source_id` del CRM) o `<red>/<id_externo>`."""
+    partes = cuenta.split(":", 2) if cuenta.startswith("cuenta:") else cuenta.split("/", 1)
+    red, id_externo = (partes[1], partes[2]) if len(partes) == 3 else (partes + ["", ""])[:2]
+    return ("messenger" if red == "facebook" else red), id_externo
+
+
 @router.get("/cuentas/{cuenta:path}/salud", dependencies=[Depends(servicio)])
 async def salud_cuenta(cuenta: str, request: Request) -> dict[str, Any]:
     """`cuenta` = `cuenta:<red>:<id_externo>` (el `source_id` del CRM) o `<red>/<id_externo>`."""
-    partes = cuenta.split(":", 2) if cuenta.startswith("cuenta:") else cuenta.split("/", 1)
-    red, id_externo = (partes[1], partes[2]) if len(partes) == 3 else (partes + ["", ""])[:2]
+    red, id_externo = _partes_cuenta(cuenta)
 
     def leer() -> dict | None:
         with request.app.state.almacen.conexion() as conn:

@@ -1033,6 +1033,7 @@ class Recorridos:
         )
         evidencia = conn.execute(
             """SELECT * FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE'
+            AND procedencia='VIVO'
             ORDER BY secuencia DESC LIMIT 1""",
             (rec["conversacion_id"],),
         ).fetchone()

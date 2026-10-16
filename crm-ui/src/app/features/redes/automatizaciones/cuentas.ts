@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { CuentaAuto, FalloRedesAuto, OpcionesConexion, RedConectable, RedesAutoApi, estadoDeCuenta, estaEncendida, nombreRed } from '../../../core/redes-auto/redes-auto-api';
+import { CuentaAuto, FalloRedesAuto, OpcionesConexion, RedConectable, RedesAutoApi, ResultadoImportacion, estadoDeCuenta, estaEncendida, nombreRed } from '../../../core/redes-auto/redes-auto-api';
 import { formatoHora } from '../../../shared/fechas';
 import { Etiqueta } from '../../../shared/ui/etiqueta';
 import { EstadoVacio } from '../../../shared/ui/estado-vacio';
@@ -15,6 +15,10 @@ import { iconoDeRed } from './red-icono';
  * (sin pegar nada) o, como opción, de uno que se pega; se elige la cuenta y listo. El token nunca vuelve a la pantalla.
  *
  * El interruptor es de la cuenta: apagada, no responde a nadie y no gasta cupo; los eventos siguen guardándose.
+ *
+ * «Traer conversaciones recientes» solo LEE de Meta y deja los mensajes directos recientes en la Bandeja, marcados como
+ * importados: sirve aunque la cuenta esté apagada y nunca hace que el bot ni una regla le escriba a nadie. Al conectar
+ * una cuenta ya se trae sola una vez; aquí se ve cómo salió y, si falló, qué hacer.
  */
 @Component({
   selector: 'app-auto-cuentas',
@@ -115,6 +119,17 @@ import { iconoDeRed } from './red-icono';
                   <span>TikTok solo entrega el enlace a WhatsApp.</span>
                 }
               </p>
+              @if (c.historial; as h) {
+                <p class="historial" [attr.data-estado]="h.estado">
+                  @if (h.estado === 'OK') {
+                    Conversaciones: se trajeron {{ h.mensajes }} {{ h.mensajes === 1 ? 'mensaje' : 'mensajes' }} de {{ h.conversaciones }}
+                    {{ h.conversaciones === 1 ? 'conversación' : 'conversaciones' }}.
+                  } @else {
+                    No se pudieron traer las conversaciones.
+                  }
+                  @if (h.aviso) { <span class="aviso-hist" [attr.role]="h.estado === 'ERROR' ? 'alert' : null">{{ h.aviso }}</span> }
+                </p>
+              }
             </div>
 
             <div class="acciones">
@@ -130,6 +145,11 @@ import { iconoDeRed } from './red-icono';
                   [enCurso]="cambiando() === c.id ? (encendida(c) ? 'Apagando…' : 'Encendiendo…') : null"
                   (cambiar)="alternar(c, $event)"
                 />
+              }
+              @if (c.estado !== 'REQUIERE_RECONEXION') {
+                <button type="button" class="texto traer" [disabled]="trayendo() === c.id" [attr.aria-label]="'Traer conversaciones recientes de @' + c.usuario" (click)="traer(c)">
+                  {{ trayendo() === c.id ? 'Trayendo…' : 'Traer conversaciones recientes' }}
+                </button>
               }
               @if (desconectando() === c.id) {
                 <span class="confirmar" role="group" [attr.aria-label]="'Desconectar @' + c.usuario">
@@ -188,6 +208,9 @@ import { iconoDeRed } from './red-icono';
     .usuario { margin: 0; display: flex; gap: var(--e-2); align-items: baseline; min-width: 0; }
     .usuario strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .detalle { margin: var(--e-1) 0 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); font-size: var(--fs-xs); color: var(--texto-sec); }
+    .historial { margin: var(--e-1) 0 0; display: flex; flex-wrap: wrap; gap: var(--e-2); font-size: var(--fs-xs); color: var(--texto-sec); }
+    .historial[data-estado='ERROR'] .aviso-hist { color: var(--mal-texto); font-weight: 550; }
+    .texto.traer { color: var(--acento-texto); }
     .acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--e-3); }
     .texto { background: transparent; border-color: transparent; color: var(--texto-sec); font-weight: 500; }
     .confirmar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); font-size: var(--fs-sm); max-width: 34rem; animation: entra 150ms var(--ease-out); }
@@ -204,6 +227,7 @@ export class CuentasAuto implements OnInit {
   protected readonly aviso = signal<{ tono: 'ok' | 'mal' | 'info'; texto: string } | null>(null);
   protected readonly cambiando = signal<string | null>(null);
   protected readonly desconectando = signal<string | null>(null);
+  protected readonly trayendo = signal<string | null>(null);
 
   // Conectar: un solo flujo para las dos redes (elegir red ▸ ver las cuentas ▸ elegir ▸ conectar).
   protected readonly abierto = signal(false);
@@ -312,6 +336,24 @@ export class CuentasAuto implements OnInit {
     }
   }
 
+  /** Lee de Meta los mensajes directos recientes y los deja en la Bandeja. Solo lee: sirve con la cuenta apagada. */
+  protected async traer(c: CuentaAuto): Promise<void> {
+    this.trayendo.set(c.id);
+    this.aviso.set(null);
+    try {
+      const r = await this.api.importarConversaciones(c.id);
+      this.aviso.set(avisoDeImportacion(c, r));
+      if (r.estado !== 'ESPERA') {
+        const historial = { estado: r.estado === 'OK' ? ('OK' as const) : ('ERROR' as const), en: new Date().toISOString(), conversaciones: r.conversaciones, mensajes: r.mensajesNuevos, aviso: r.aviso };
+        this.cuentas.update((l) => l.map((x) => (x.id === c.id ? { ...x, historial } : x)));
+      }
+    } catch (e) {
+      this.aviso.set({ tono: 'mal', texto: `No pudimos traer las conversaciones de @${c.usuario}. ${mensaje(e)}` });
+    } finally {
+      this.trayendo.set(null);
+    }
+  }
+
   protected async desconectar(c: CuentaAuto): Promise<void> {
     this.desconectando.set(null);
     try {
@@ -328,6 +370,16 @@ export class CuentasAuto implements OnInit {
   protected icono = (c: CuentaAuto) => iconoDeRed(c.red);
   protected nombre = (c: CuentaAuto) => nombreRed(c.red);
   protected hora = (iso: string) => formatoHora(iso);
+}
+
+function avisoDeImportacion(c: CuentaAuto, r: ResultadoImportacion): { tono: 'ok' | 'mal' | 'info'; texto: string } {
+  if (r.estado === 'ERROR') return { tono: 'mal', texto: r.aviso ?? `No se pudieron traer las conversaciones de @${c.usuario}.` };
+  if (r.estado === 'ESPERA') return { tono: 'info', texto: r.aviso ?? 'Ya se trajeron hace un momento. Espera unos minutos.' };
+  const base =
+    r.mensajesNuevos > 0
+      ? `Se trajeron ${r.mensajesNuevos} ${r.mensajesNuevos === 1 ? 'mensaje' : 'mensajes'} de ${r.conversaciones} ${r.conversaciones === 1 ? 'conversación' : 'conversaciones'} de @${c.usuario}. Ya están en la Bandeja, marcados como importados.`
+      : `No hay mensajes nuevos de @${c.usuario}${r.mensajesRepetidos > 0 ? ': ya estaban en la Bandeja' : ''}.`;
+  return { tono: 'ok', texto: r.aviso ? `${base} ${r.aviso}` : base };
 }
 
 function mensaje(e: unknown): string {

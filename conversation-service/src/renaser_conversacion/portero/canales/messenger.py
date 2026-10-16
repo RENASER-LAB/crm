@@ -121,5 +121,10 @@ class MetaMessenger(MetaGraph):
             comentario_padre_id=str(padre["id"]) if padre.get("id") else None,
         )
 
+    plataforma_historia = "messenger"
+
+    def _ruta_conversaciones(self, cuenta: CuentaRed) -> str:
+        return f"{cuenta.id_externo}/conversations"
+
     def _sonda(self, cuenta: CuentaRed):
         return cuenta.id_externo, {"fields": "id,name"}

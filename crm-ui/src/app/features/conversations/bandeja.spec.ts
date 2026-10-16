@@ -244,6 +244,24 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     expect(el().querySelector('.cv-nota')?.textContent).toContain('Ninguna conversación con ese teléfono');
   });
 
+  it('lo importado de Meta se marca «importado», dice que escribió la cuenta y no muestra estado de envío', async () => {
+    await montar();
+    (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });
+    await paso();
+    await abrirPrimera([
+      mensaje(1, { content: { type: 'text', body: 'Hola, ¿tienen el catálogo?', importado: true, de: 'PERSONA' } }),
+      mensaje(2, { direction: 'SALIENTE', source: 'WHATSAPP', content: { type: 'text', body: 'Claro, te lo enviamos', importado: true, de: 'CUENTA' } }),
+      mensaje(3, { content: { type: 'text', text: { body: 'Gracias, ahora en vivo' } } }),
+    ], 'antes');
+
+    const burbujas = [...el().querySelectorAll('.cv-mensajes .cv-burbuja')];
+    expect(burbujas.map((b) => b.querySelector('.autor')?.textContent)).toEqual(['La persona', 'La cuenta', 'La persona']);
+    expect(burbujas.map((b) => !!b.querySelector('.importado'))).toEqual([true, true, false]);
+    expect(burbujas[1].querySelector('.importado')?.textContent).toBe('importado');
+    expect(burbujas[1].querySelector('.entrega')).toBeNull();
+    expect(burbujas[0].querySelector('.cv-texto')?.textContent).toBe('Hola, ¿tienen el catálogo?');
+  });
+
   it('al abrir una conversación enseña quién escribió, el estado de cada envío y los enlaces a la ficha', async () => {
     await montar();
     (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null });

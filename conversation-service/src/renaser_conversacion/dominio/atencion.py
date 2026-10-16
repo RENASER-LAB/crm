@@ -33,6 +33,7 @@ def cargar_conversacion(conn, principal, conversation_id, scope, *, bloquear=Fal
 def sujeto(conn, c):
     m = conn.execute(
         """SELECT * FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE'
+        AND procedencia='VIVO'
         ORDER BY secuencia DESC LIMIT 1""",
         (c["id"],),
     ).fetchone()

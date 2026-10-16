@@ -17,6 +17,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from renaser_conversacion.portero.canales.errores import clasificar_respuesta
+from renaser_conversacion.portero.canales.historia import ConversacionHistoria, ErrorHistoria
 from renaser_conversacion.portero.canales.puerto import (
     Capacidades,
     Contenido,
@@ -59,6 +60,9 @@ class CanalFalso:
         self.respuestas_publicas: list[tuple[str, str, Resultado]] = []
         self.sondeo_cola: list[EventoEntrante] = []  # comentarios que el webhook "perdió"
         self.sondeos = 0
+        self.historia: list[ConversacionHistoria] = []  # lo que Meta devolvería al leer el historial
+        self.error_historia: ErrorHistoria | None = None
+        self.lecturas_historia = 0
         self.token_vence_en: datetime | None = None
         self.webhook_suscrito: bool | None = True
         self._plan: deque[Resultado] = deque()
@@ -182,6 +186,12 @@ class CanalFalso:
             and e.publicacion in publicaciones
             and e.ocurrio_en >= desde
         ][:tope]
+
+    def conversaciones_recientes(self, cuenta: CuentaRed, **_: Any) -> list[ConversacionHistoria]:
+        self.lecturas_historia += 1
+        if self.error_historia:
+            raise self.error_historia
+        return list(self.historia)
 
     def capacidades(self, cuenta: CuentaRed) -> Capacidades:
         return self._caps

@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.ConexionCuentas;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.ConsultasRedes;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.GestionReglas;
+import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.ImportacionConversaciones;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.PuenteWhatsApp;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.RecepcionDelPortero;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.SelectorDePublicaciones;
@@ -64,6 +65,7 @@ public class AutomatizacionesAdminController {
     }
 
     private final ConexionCuentas conexion;
+    private final ImportacionConversaciones importacion;
     private final GestionReglas reglas;
     private final ConsultasRedes consultas;
     private final PuenteWhatsApp puente;
@@ -71,11 +73,13 @@ public class AutomatizacionesAdminController {
     private final RecepcionDelPortero recepcion;
     private final ObjectMapper json;
 
-    public AutomatizacionesAdminController(ConexionCuentas conexion, GestionReglas reglas, ConsultasRedes consultas,
+    public AutomatizacionesAdminController(ConexionCuentas conexion, ImportacionConversaciones importacion,
+                                           GestionReglas reglas, ConsultasRedes consultas,
                                            PuenteWhatsApp puente, SelectorDePublicaciones selector,
                                            RecepcionDelPortero recepcion,
                                            ObjectMapper json) {
         this.conexion = conexion;
+        this.importacion = importacion;
         this.reglas = reglas;
         this.consultas = consultas;
         this.puente = puente;
@@ -124,6 +128,16 @@ public class AutomatizacionesAdminController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void desconectar(@PathVariable UUID id) {
         conexion.desconectar(id);
+    }
+
+    /**
+     * «Traer conversaciones recientes»: lee de Meta los mensajes directos recientes y los deja en la Bandeja como historia.
+     * Solo lectura: sirve con la cuenta apagada y nunca dispara reglas, bot ni envíos. Siempre 200 con un {@code estado}
+     * (OK, ERROR, ESPERA) y un aviso en lenguaje simple.
+     */
+    @PostMapping("/cuentas/{id}/importar-conversaciones")
+    public ImportacionConversaciones.Resultado importarConversaciones(@PathVariable UUID id) {
+        return importacion.importar(id);
     }
 
     @GetMapping("/cuentas/{id}/salud")

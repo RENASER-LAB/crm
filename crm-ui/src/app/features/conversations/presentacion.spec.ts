@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EstadoAtencion, FalloBandeja, MensajeBandeja } from '../../core/conversaciones/bandeja-api';
 import {
   autorMensaje,
+  esImportado,
   cuerpoMensaje,
   estadoConversacion,
   estadoEntrega,
@@ -65,6 +66,9 @@ describe('presentación de la bandeja · mensajes', () => {
     expect(autorMensaje({ direction: 'ENTRANTE', source: 'WHATSAPP' })).toBe('La persona');
     expect(autorMensaje({ direction: 'SALIENTE', source: 'MANUAL' })).toBe('Consola del equipo');
     expect(autorMensaje({ direction: 'SALIENTE', source: 'RESPUESTA' })).toBe('El bot');
+    // lo importado de Meta lo escribió la cuenta (la Página), no el bot
+    expect(autorMensaje({ direction: 'SALIENTE', source: 'WHATSAPP', content: { importado: true, body: 'Hola' } })).toBe('La cuenta');
+    expect(autorMensaje({ direction: 'ENTRANTE', source: 'WHATSAPP', content: { importado: true } })).toBe('La persona');
   });
 });
 
@@ -159,5 +163,14 @@ describe('presentación de la bandeja · errores', () => {
   it('un código que no conoce usa el mensaje por estado, nunca el del servidor', () => {
     expect(textoDeFallo(fallo('codigo_nuevo'))).toBe('Mensaje por estado');
     expect(textoDeFallo(fallo(null, 503))).toBe('Mensaje por estado');
+  });
+});
+
+describe('historia importada de Meta', () => {
+  it('se reconoce por la marca del contenido; un mensaje normal no la tiene', () => {
+    expect(esImportado({ content: { type: 'text', body: 'Hola', importado: true } })).toBe(true);
+    expect(esImportado({ content: { type: 'text', body: 'Hola' } })).toBe(false);
+    expect(esImportado({ content: { importado: 'true' } })).toBe(false);
+    expect(esImportado({})).toBe(false);
   });
 });

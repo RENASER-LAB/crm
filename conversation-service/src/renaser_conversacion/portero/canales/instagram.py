@@ -144,5 +144,11 @@ class MetaInstagram(MetaGraph):
             comentario_padre_id=str(crudo["parent_id"]) if crudo.get("parent_id") else None,
         )
 
+    plataforma_historia = "instagram"
+
+    def _ruta_conversaciones(self, cuenta: CuentaRed) -> str:
+        # Con el token de la Página; `me` solo mientras el catálogo no traiga el id de la Página.
+        return f"{cuenta.id_pagina or 'me'}/conversations"
+
     def _sonda(self, cuenta: CuentaRed):
         return cuenta.id_externo, {"fields": "username"}

@@ -13,7 +13,13 @@ from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio.atencion import auditar
 from renaser_conversacion.dominio.campanas import registrar_atribucion
-from renaser_conversacion.dominio.contratos import AcuseRemoto, EventoRed, ResultadoAcuse
+from renaser_conversacion.dominio.contratos import (
+    AcuseRemoto,
+    EventoRed,
+    HistorialRed,
+    ResultadoAcuse,
+    ResultadoHistorial,
+)
 from renaser_conversacion.dominio.envios_crm import EnviosCRM
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import es_baja
@@ -88,11 +94,14 @@ class IngresoRedes:
                 "SELECT * FROM cuenta_canal WHERE id=%s FOR UPDATE", (filas[0]["id"],)
             ).fetchone()
             previo = conn.execute(
-                "SELECT payload_hash FROM inbox WHERE cuenta_id=%s AND provider_message_id=%s",
+                """SELECT i.payload_hash, m.procedencia FROM inbox i JOIN mensaje m ON m.id=i.mensaje_id
+                WHERE i.cuenta_id=%s AND i.provider_message_id=%s""",
                 (cuenta["id"], evento.evento_id),
             ).fetchone()
             if previo:
-                if previo["payload_hash"] != huella:
+                # Un mensaje que ya se trajo como historia no se duplica: el aviso en vivo se da por repetido
+                # (su contenido no se compara: la historia lo guardó con otra forma).
+                if previo["payload_hash"] != huella and previo["procedencia"] != "IMPORTADO":
                     raise ErrorDominio("idempotencia_conflicto", "Misma clave con contenido distinto")
                 return {"aceptados": 0, "duplicados": 1}
             if evento.tipo == "LEIDO":
@@ -311,6 +320,134 @@ class IngresoRedes:
                 evento.ocurrio_en,
             ),
         )
+
+
+class ImportacionHistorial:
+    """Historia de una cuenta de red traída de Meta (Conversations API) para verla en la Bandeja.
+
+    SOLO HISTORIA. Aquí no se abre ningún turno del bot (no se toca `ultima_entrada_secuencia` ni
+    `procesada_hasta`), no se crea `envio`, `autorizacion_envio` ni atribución, no se abre la ventana de 24 h
+    (`ultima_entrada` queda como estaba) y no se da de baja a nadie. Cada mensaje queda con
+    `procedencia='IMPORTADO'` y su fecha original; las consultas de turnos, recorridos y atribución piden
+    `procedencia='VIVO'`. Idempotente por id de mensaje de Meta (la misma clave del webhook, vía `inbox`).
+    Una conversación que ya tiene tráfico en vivo no se toca: sus mensajes quedarían fuera de orden.
+    """
+
+    def __init__(self, almacen):
+        self.almacen = almacen
+
+    def importar(self, principal: dict, historial: HistorialRed) -> ResultadoHistorial:
+        proveedor = historial.red.lower()
+        total = dict.fromkeys(
+            (
+                "conversaciones",
+                "mensajes_nuevos",
+                "mensajes_repetidos",
+                "omitidas_con_trafico",
+                "descartados",
+            ),
+            0,
+        )
+        with self.almacen.conexion() as conn:
+            filas = conn.execute(
+                "SELECT * FROM cuenta_canal WHERE proveedor=%s AND cuenta_externa=%s ORDER BY id",
+                (proveedor, historial.cuenta_externa),
+            ).fetchall()
+            if len(filas) != 1:
+                raise ErrorDominio("cuenta_no_autorizada", "Cuenta de canal no autorizada", 403)
+            Autenticacion.vigente(conn, principal, "channel:send", filas[0]["id"], filas[0]["ambito"])
+            cuenta = conn.execute(
+                "SELECT * FROM cuenta_canal WHERE id=%s FOR UPDATE", (filas[0]["id"],)
+            ).fetchone()
+            for conversacion in historial.conversaciones:
+                interlocutor = interlocutor_red(proveedor, conversacion.persona.id_externo)
+                bloquear_sujeto(conn, cuenta["ambito"], interlocutor)
+                self._conversacion(conn, cuenta, proveedor, interlocutor, conversacion, total)
+            conn.execute(
+                """INSERT INTO auditoria(id,ambito,actor,accion,entidad,datos)
+                VALUES(%s,%s,'portero','IMPORTAR_HISTORIAL_RED',%s,%s)""",
+                (nuevo_id(), cuenta["ambito"], str(cuenta["id"]), Jsonb(total)),
+            )
+        return ResultadoHistorial(**total)
+
+    def _conversacion(self, conn, cuenta, proveedor, interlocutor, conversacion, total) -> None:
+        ambito = cuenta["ambito"]
+        pedidos = {}
+        for m in conversacion.mensajes:
+            if eliminado_despues(conn, ambito, interlocutor, m.ocurrio_en):
+                total["descartados"] += 1  # la persona pidió borrar sus datos después de este mensaje
+                continue
+            pedidos[f"{proveedor}:{cuenta['cuenta_externa']}:{m.mensaje_id}"] = m
+        ya = {
+            f["provider_message_id"]
+            for f in conn.execute(
+                "SELECT provider_message_id FROM inbox WHERE cuenta_id=%s AND provider_message_id=ANY(%s)",
+                (cuenta["id"], list(pedidos)),
+            ).fetchall()
+        }
+        total["mensajes_repetidos"] += len(ya)
+        nuevos = sorted(
+            ((pid, m) for pid, m in pedidos.items() if pid not in ya), key=lambda x: (x[1].ocurrio_en, x[0])
+        )
+        if not nuevos:
+            return
+        convo = EnviosCRM._conversacion(conn, cuenta, interlocutor)
+        previos = conn.execute(
+            """SELECT count(*) FILTER (WHERE procedencia='VIVO') AS vivos, max(occurred_at) AS ultimo
+            FROM mensaje WHERE conversacion_id=%s""",
+            (convo["id"],),
+        ).fetchone()
+        if previos["vivos"]:
+            total["omitidas_con_trafico"] += 1
+            return
+        if previos["ultimo"] is not None:
+            # Una importación anterior ya dejó mensajes: solo se agrega lo posterior, para no desordenar.
+            antes = [x for x in nuevos if x[1].ocurrio_en <= previos["ultimo"]]
+            total["descartados"] += len(antes)
+            nuevos = [x for x in nuevos if x[1].ocurrio_en > previos["ultimo"]]
+            if not nuevos:
+                return
+        secuencia = convo["secuencia"]
+        for pid, m in nuevos:
+            secuencia += 1
+            texto = m.texto or ""
+            tipo = "text" if texto else "unsupported"
+            contenido = {
+                "type": tipo,
+                "body": texto or "(mensaje sin texto: foto, audio u otro adjunto)",
+                "importado": True,
+                "de": m.de,
+            }
+            mid = nuevo_id()
+            huella = digest({"id": pid, "texto": texto, "de": m.de, "en": m.ocurrio_en.isoformat()})
+            conn.execute(
+                """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,
+                provider_message_id,tipo,texto,contenido,payload_hash,occurred_at,procedencia)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,'IMPORTADO')""",
+                (
+                    mid, ambito, cuenta["id"], convo["id"], secuencia,
+                    "ENTRANTE" if m.de == "PERSONA" else "SALIENTE",
+                    pid, tipo, texto, Jsonb(contenido), huella, m.ocurrio_en,
+                ),
+            )  # fmt: skip
+            conn.execute(
+                """INSERT INTO inbox(id,ambito,cuenta_id,provider_message_id,payload_hash,mensaje_id)
+                VALUES(%s,%s,%s,%s,%s,%s)""",
+                (nuevo_id(), ambito, cuenta["id"], pid, huella, mid),
+            )
+        total["conversaciones"] += 1
+        total["mensajes_nuevos"] += len(nuevos)
+        # Solo la secuencia y la revisión: ni entradas pendientes, ni ventana, ni atención.
+        conn.execute(
+            "UPDATE conversacion SET secuencia=%s,revision=revision+1 WHERE id=%s", (secuencia, convo["id"])
+        )
+        usuario = conversacion.persona.usuario
+        if usuario:
+            conn.execute(
+                """UPDATE identidad_canal SET evidencia=coalesce(evidencia,'{}'::jsonb)||%s,
+                revision=revision+1 WHERE id=%s AND coalesce(evidencia->>'usuario','')<>%s""",
+                (Jsonb({"usuario": usuario[:64]}), convo["identidad_id"], usuario[:64]),
+            )
 
 
 def crear_saliente_remoto(

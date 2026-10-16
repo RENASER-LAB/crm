@@ -11,6 +11,15 @@ public interface PorteroApi {
     /** @param cuenta {@code cuenta:<red>:<id_externo>} */
     JsonNode salud(String cuenta);
 
+    /**
+     * Pide al portero traer las conversaciones recientes de la cuenta (solo lectura en Meta) y dejarlas en la
+     * Bandeja como historia importada. Nunca dispara reglas, bot ni envíos. Responde {@code {estado: OK|ERROR|ESPERA,
+     * conversaciones, mensajes_nuevos, mensajes_repetidos, aviso}} con el aviso en lenguaje simple.
+     *
+     * @param cuenta {@code cuenta:<red>:<id_externo>}
+     */
+    JsonNode importarRecientes(String cuenta);
+
     /** {@code {regla, evento}} → {@code {decisiones[{paso, resultado, motivo}]}}, sin enviar. */
     JsonNode simular(JsonNode cuerpo);
 

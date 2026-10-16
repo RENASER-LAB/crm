@@ -415,3 +415,83 @@ Avanzado solo si no llegan los webhooks de personas comunes.
 `marketing-api/get-started/authentication` (los de System User no expiran). Que el token de Página sacado de un
 System User no venza es la suma de esas dos fuentes: Meta no lo afirma en una sola frase; el Depurador de tokens lo
 confirma (campo «Expires: Never») y la verificación horaria avisa si se invalida.*
+
+## R17. Traer las conversaciones recientes (historial importado): dónde vive y por qué (16/10/2026)
+
+**Qué se pidió.** Hoy solo se ven los mensajes que llegan después de conectar. El dueño quiere ver en la Bandeja los DMs
+recientes de cada cuenta conectada. Es **solo historia**: nunca dispara reglas, bot, respuestas, DMs, embudo, cupo ni
+vínculo con WhatsApp, y nunca se trata como evento nuevo.
+
+**Endpoint (documentación oficial de Meta, consultada el 16/10/2026).**
+
+| Qué | Dato | Fuente |
+|---|---|---|
+| Listar | `GET /{page-id}/conversations?platform=instagram` (o `messenger`), con el token de Página; `graph.facebook.com` | [Conversations API](https://developers.facebook.com/documentation/business-messaging/messenger-platform/conversations) · [Page/conversations](https://developers.facebook.com/docs/graph-api/reference/page/conversations/) |
+| Campos | `participants`, `updated_time`, `messages.limit(N){id,message,from,to,created_time}` (expansión de campos estándar de Graph; `from`/`to` traen `id` y, en Instagram, `username`) | [Conversations API](https://developers.facebook.com/documentation/business-messaging/messenger-platform/conversations) · [Instagram: Get Conversations](https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/conversations-api) |
+| Permisos Instagram | `instagram_basic`, `instagram_manage_messages`, `pages_manage_metadata`; token de Página de quien tenga la tarea MESSAGING; app de un negocio verificado | [Page/conversations](https://developers.facebook.com/docs/graph-api/reference/page/conversations/) |
+| Permisos Messenger | `pages_messaging`, `pages_read_engagement`, `pages_manage_metadata` | ídem |
+| Límites | **solo se leen los 20 mensajes más recientes** de cada conversación (los más viejos devuelven «borrado»); las de la carpeta «Solicitudes» inactivas 30 días no se devuelven; sin paginación por tiempo | [Conversations API](https://developers.facebook.com/documentation/business-messaging/messenger-platform/conversations) · [Page/conversations](https://developers.facebook.com/docs/graph-api/reference/page/conversations/) |
+| Errores | 100 parámetro, 190 token, 200 permiso, 230 permisos, 368 bloqueo, 613 y 80006 límite de ritmo | [Page/conversations](https://developers.facebook.com/docs/graph-api/reference/page/conversations/) |
+| Interruptor de Instagram | Configuración ▸ Mensajes y respuestas a historias ▸ Controles de mensajes ▸ Herramientas conectadas ▸ **Permitir acceso a los mensajes** | [Instagram Messaging: Getting started](https://developers.facebook.com/documentation/business-messaging/instagram-messaging/get-started) |
+
+*Lo que la documentación no dice y se asume (a confirmar con una cuenta real; no se pudo probar sin tocar Meta):* que el `id`
+del mensaje de la Conversations API es el mismo `mid` que llega por el webhook (de eso depende que un mensaje importado y
+luego entregado por webhook no se duplique; si fueran distintos, el aviso en vivo entraría como mensaje nuevo, nunca se
+perdería); y el error exacto cuando «Permitir acceso a los mensajes» está apagado (se traduce `100`, y una lista vacía en
+Instagram sale con el aviso de revisar ese interruptor). `participants` y `messages.limit(){}` no aparecen en los ejemplos
+de la documentación, pero son expansión estándar de Graph; si Meta los rechazara, el error `100` sale como aviso en
+llano y no se guarda nada.
+
+**Límites que se aplican.** 20 conversaciones, actualizadas en los últimos 30 días; hasta 20 mensajes cada una (más no
+se puede leer); paginación **por el cursor `after`** (nunca se sigue la URL `next`, que podría llevar un token), máximo 3
+páginas; los mensajes de los últimos 2 minutos no se importan (todavía pueden llegar por el webhook y deben ser
+atendidos). «Respetar el cupo» se entiende así: no gasta el cupo de envíos (no envía nada) y respeta el límite de
+llamadas de Meta: una pausa de 5 minutos por cuenta entre importaciones (también hace de candado), tope de 3 llamadas,
+y ante `4/17/32/613/80006/368` se detiene con un aviso, sin tocar el estado de la cuenta.
+
+**Decisión: dónde vive la lógica. El portero lee, el CRM manda y el bot guarda.**
+
+- *Opciones.* (a) un worker/acción del portero disparado por el CRM vía `/interno/v1/...`; (b) que el CRM llame a Meta y
+  entregue al bot.
+- *Elegida: (a).* La regla de la casa es «el CRM es dueño de las credenciales; el portero habla con Meta». El portero ya
+  tiene el token de Página descifrado en memoria (catálogo), el adaptador `Canal` por red con su cliente HTTP, la
+  traducción de errores de Meta y el canal falso para pruebas. La opción (b) obligaría al CRM a hablar con Meta para
+  leer mensajes: rompería `SoloLecturaMetaTest` (en `redes` solo `ClienteGraphMeta`, `ClienteConexionMeta` y
+  `ClientePortero` tocan HTTP), sacaría el token del CRM hacia un cliente nuevo y duplicaría el parseo de mensajes. En (a)
+  el CRM solo avisa «importa esta cuenta» y no maneja ni un token.
+- *Cómo.* `Canal.conversaciones_recientes` (solo GET), luego `workers/historial.py` (`Importador`), luego `POST /v1/redes/historial`
+  del bot. Se dispara de dos formas: el trabajador `historial` (cada 2 min) importa **una sola vez** las cuentas con
+  credencial y `historial_estado` vacío (y reintenta hasta 3 veces solo los fallos pasajeros, con 15 min de pausa); y el
+  botón «Traer conversaciones recientes», que llama al CRM `POST /cuentas/{id}/importar-conversaciones`, que llama al portero
+  `POST /interno/v1/cuentas/{cuenta}/importar-recientes` (token de servicio existente). Una cuenta reconectada con otra
+  credencial vuelve a quedar pendiente. Las cuentas ya conectadas antes de este cambio también se importan una vez al
+  desplegarlo (es solo lectura).
+- *Migraciones.* Solo el bot: `023` (`mensaje.procedencia`, estado de la importación en `portero_cuenta`). El CRM **no**
+  necesita `V42`: no guarda nada nuevo (el resultado vive en el portero y viaja en la salud de la cuenta); el número
+  `V42` queda libre.
+
+**Cómo se garantiza que no responde a lo importado (defensa en capas).**
+
+1. El importador **no importa ni escribe** en nada que decida o envíe: ni `workers/eventos` (reglas, embudo, vínculo), ni
+   `workers/envios`, ni `workers/cupos`; no escribe en `portero_evento`, `portero_envio`, `portero_interaccion` ni
+   `portero_cupo`. Una prueba revisa sus imports y su SQL.
+2. Entrega al bot por un endpoint **distinto** de `/v1/redes/eventos`; lo que llega nunca es un `EventoRed`.
+3. El bot lo guarda con `procedencia='IMPORTADO'` y **sin tocar** `ultima_entrada` (no abre la ventana de 24 h),
+   `ultima_entrada_secuencia` ni `procesada_hasta` (ningún turno pendiente); no crea `envio`, `autorizacion_envio`,
+   atribución ni baja (un «STOP» antiguo no da de baja a nadie).
+4. Todas las lecturas que alimentan turnos, recorridos, evidencia de consentimiento y métricas piden `procedencia='VIVO'`:
+   aunque llegue un mensaje en vivo a una conversación importada, el bot solo lee lo vivo.
+5. **Idempotencia:** `inbox(cuenta, provider_message_id)` con la misma clave del webhook (`<red>:<cuenta>:<mid>`): importar dos
+   veces no duplica; si el webhook trae después un mensaje ya importado, se da por repetido (sin 409). Una conversación
+   que ya tiene tráfico en vivo no se toca (sus mensajes quedarían fuera de orden); una ya importada solo suma lo posterior.
+6. Una persona que pidió borrar sus datos (`tombstone`) no se reimporta.
+
+**Privacidad.** El token solo vive descifrado en memoria del portero y va en la cabecera `Authorization`, nunca en la URL
+ni en logs ni en respuestas. De Meta solo se guardan `id`, `username` público, texto y hora: el nombre y el correo que
+Messenger devuelve en `from`/`participants` se descartan al leer. Los errores de Meta se traducen a avisos en llano
+(permiso faltante, token vencido, «Permitir acceso a los mensajes» apagado, límite de ritmo); nunca se muestra el texto
+ni el `fbtrace_id` de Meta.
+
+**Hallazgo aparte.** El CRM publica el `source_id` de una Página como `cuenta:facebook:<id>` pero el portero guarda la red
+como `messenger` (restricción de `portero_cuenta`); `separar_cuenta` ahora las unifica. Sin eso, una cuenta de Facebook
+no habría podido sincronizar ni importar.

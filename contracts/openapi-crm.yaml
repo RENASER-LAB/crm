@@ -1599,6 +1599,17 @@ paths:
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RedCuenta' } } } }
         '404': { description: Esa cuenta ya no existe }
+  /api/admin/redes/automatizaciones/cuentas/{id}/importar-conversaciones:
+    parameters: [{ $ref: '#/components/parameters/RedCuentaId' }]
+    post:
+      summary: Traer conversaciones recientes (solo lectura; funciona con la cuenta apagada; nunca dispara reglas, bot ni envíos)
+      description: >-
+        Le pide al portero leer de Meta las últimas conversaciones (hasta 20, de los últimos 30 días, hasta 20 mensajes
+        cada una) y dejarlas en la Bandeja como historia importada. Siempre 200: el resultado dice si salió bien, si hay
+        que esperar o qué hacer, con un aviso en lenguaje simple (sin tokens ni texto de Meta).
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RedImportacion' } } } }
+        '404': { description: Esa cuenta ya no existe }
   /api/admin/redes/automatizaciones/cuentas/{id}/reanudar:
     parameters: [{ $ref: '#/components/parameters/RedCuentaId' }]
     post:
@@ -3841,6 +3852,26 @@ components:
         reanudaEn: { type: string, format: date-time, nullable: true, description: 'Cuenta LIMITADA: a qué hora vuelve a contestar sola' }
         latidoPorteroEn: { type: string, format: date-time, nullable: true }
         fuente: { type: string, enum: [PORTERO, CRM], description: 'CRM = el portero no respondió y es lo último guardado' }
+        historial: { allOf: [{ $ref: '#/components/schemas/RedHistorial' }], nullable: true, description: 'Nulo si nunca se importó' }
+    RedImportacion:
+      type: object
+      required: [estado, conversaciones, mensajesNuevos, mensajesRepetidos]
+      properties:
+        estado: { type: string, enum: [OK, ERROR, ESPERA], description: 'ESPERA = se importó hace un momento; ERROR trae el aviso' }
+        conversaciones: { type: integer, minimum: 0 }
+        mensajesNuevos: { type: integer, minimum: 0 }
+        mensajesRepetidos: { type: integer, minimum: 0, description: 'Ya estaban: importar dos veces no duplica' }
+        aviso: { type: string, nullable: true, description: 'En lenguaje simple: permiso faltante, acceso a mensajes apagado, esperar…' }
+    RedHistorial:
+      type: object
+      required: [estado, conversaciones, mensajes]
+      description: Cómo salió la última importación de conversaciones (la automática al conectar o el botón)
+      properties:
+        estado: { type: string, enum: [OK, ERROR] }
+        en: { type: string, format: date-time, nullable: true }
+        conversaciones: { type: integer, minimum: 0 }
+        mensajes: { type: integer, minimum: 0 }
+        aviso: { type: string, nullable: true }
     RedAccion:
       type: object
       required: [tipo]

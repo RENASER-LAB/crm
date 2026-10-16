@@ -84,7 +84,9 @@ describe('RedesAutoApi', () => {
   it('lista las cuentas y pausa o reanuda por su id', async () => {
     const lista = api.cuentas();
     http.expectOne(`${BASE}/cuentas`).flush([{ id: 'c1', idExterno: '1', red: 'INSTAGRAM', usuario: 'renaser', estado: 'ACTIVA', revision: 1 }]);
-    expect((await lista)[0]).toMatchObject({ usuario: 'renaser', red: 'instagram' });
+    await new Promise((r) => setTimeout(r));
+    http.expectOne(`${BASE}/cuentas/c1/salud`).flush({ cuentaId: 'c1', estado: 'ACTIVA' });
+    expect((await lista)[0]).toMatchObject({ usuario: 'renaser', red: 'instagram', historial: null });
 
     const p = api.pausar('c1');
     const r = http.expectOne(`${BASE}/cuentas/c1/pausar`);
@@ -210,6 +212,33 @@ describe('RedesAutoApi', () => {
     await new Promise((r) => setTimeout(r));
     http.expectOne(`${BASE}/cuentas/c1/salud`).flush({ cuentaId: 'c1', estado: 'LIMITADA', reanudaEn: '2026-10-15T16:00:00Z' });
     expect((await lista)[0].reanuda_en).toBe('2026-10-15T16:00:00Z');
+  });
+
+  it('la lista trae cómo salió la última importación de conversaciones, y la que pide reconectar no pregunta', async () => {
+    const lista = api.cuentas();
+    http.expectOne(`${BASE}/cuentas`).flush([
+      { id: 'c1', idExterno: '1', red: 'INSTAGRAM', usuario: 'renaser', estado: 'PAUSADA', revision: 1 },
+      { id: 'c2', idExterno: '2', red: 'FACEBOOK', usuario: 'Escuela', estado: 'REQUIERE_RECONEXION', revision: 1 },
+    ]);
+    await new Promise((r) => setTimeout(r));
+    http.expectNone(`${BASE}/cuentas/c2/salud`);
+    http.expectOne(`${BASE}/cuentas/c1/salud`).flush({
+      cuentaId: 'c1',
+      estado: 'PAUSADA',
+      historial: { estado: 'ERROR', en: '2026-10-16T10:00:00Z', conversaciones: 0, mensajes: 0, aviso: 'Activa «Permitir acceso a los mensajes».' },
+    });
+    const [ig, fb] = await lista;
+    expect(ig.historial).toEqual({ estado: 'ERROR', en: '2026-10-16T10:00:00Z', conversaciones: 0, mensajes: 0, aviso: 'Activa «Permitir acceso a los mensajes».' });
+    expect(fb.historial).toBeUndefined();
+  });
+
+  it('trae las conversaciones recientes: un POST al CRM, sin cuerpo ni token, y el resultado en la forma de la pantalla', async () => {
+    const p = api.importarConversaciones('c1');
+    const r = http.expectOne(`${BASE}/cuentas/c1/importar-conversaciones`);
+    expect(r.request.method).toBe('POST');
+    expect(r.request.body).toBeNull();
+    r.flush({ estado: 'OK', conversaciones: 2, mensajesNuevos: 5, mensajesRepetidos: 1, aviso: null });
+    expect(await p).toEqual({ estado: 'OK', conversaciones: 2, mensajesNuevos: 5, mensajesRepetidos: 1, aviso: null });
   });
 
   it('cambia los límites de una cuenta y deshace una unión de fichas', async () => {

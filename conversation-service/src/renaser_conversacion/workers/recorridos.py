@@ -109,6 +109,7 @@ class Hechos:
             ).fetchone()
             mensaje = conn.execute(
                 """SELECT * FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE'
+                AND procedencia='VIVO'
                 ORDER BY secuencia DESC LIMIT 1""",
                 (f["conversacion_id"],),
             ).fetchone()

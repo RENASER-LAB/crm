@@ -283,6 +283,7 @@ class HerramientasNegocio:
                     )
                 ofrecido = conn.execute(
                     """SELECT contenido FROM mensaje WHERE conversacion_id=%s AND direccion='SALIENTE'
+                    AND procedencia='VIVO'
                     AND secuencia<%s ORDER BY secuencia DESC LIMIT 20""",
                     (sujeto.conversation_id, fuente["secuencia"]),
                 ).fetchall()

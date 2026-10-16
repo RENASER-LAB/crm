@@ -8,7 +8,7 @@ const FB: CuentaAuto = { id: 'c2', red: 'facebook', usuario: 'Renaser Consulting
 const TT: CuentaAuto = { id: 'c3', red: 'tiktok', usuario: 'renaser.pe', estado: 'PAUSADA', modo_prueba: true };
 
 describe('CuentasAuto', () => {
-  const api = { cuentas: vi.fn(), pausar: vi.fn(), reanudar: vi.fn(), desconectar: vi.fn(), opcionesDeConexion: vi.fn(), conectarCuenta: vi.fn() };
+  const api = { cuentas: vi.fn(), pausar: vi.fn(), reanudar: vi.fn(), desconectar: vi.fn(), opcionesDeConexion: vi.fn(), conectarCuenta: vi.fn(), importarConversaciones: vi.fn() };
   let fixture: ComponentFixture<CuentasAuto>;
   let el: HTMLElement;
 
@@ -250,5 +250,84 @@ describe('CuentasAuto', () => {
     boton('Reintentar')!.click();
     await listo();
     expect(texto()).toContain('@renaser');
+  });
+
+  describe('Traer conversaciones recientes', () => {
+    const traer = (usuario: string) => el.querySelector<HTMLButtonElement>(`button[aria-label="Traer conversaciones recientes de @${usuario}"]`)!;
+
+    it('cada cuenta tiene su botón, también la apagada; la que pide volver a conectar no', async () => {
+      await montar();
+      expect(traer('renaser')).toBeTruthy();
+      expect(traer('renaser.pe')).toBeTruthy(); // apagada: solo lee, sirve igual
+      expect(el.querySelectorAll('button.traer').length).toBe(2);
+      expect(texto()).toContain('Traer conversaciones recientes');
+    });
+
+    it('trae las conversaciones de una cuenta apagada y dice cuántas, sin encenderla', async () => {
+      await montar();
+      let resolver!: (r: unknown) => void;
+      api.importarConversaciones.mockReturnValue(new Promise((r) => (resolver = r)));
+      traer('renaser.pe').click();
+      fixture.detectChanges();
+      expect(api.importarConversaciones).toHaveBeenCalledWith('c3');
+      expect(traer('renaser.pe').disabled).toBe(true);
+      expect(texto()).toContain('Trayendo…');
+      resolver({ estado: 'OK', conversaciones: 2, mensajesNuevos: 5, mensajesRepetidos: 0, aviso: null });
+      await listo();
+      expect(texto()).toContain('Se trajeron 5 mensajes de 2 conversaciones de @renaser.pe. Ya están en la Bandeja, marcados como importados.');
+      expect(texto()).toContain('Conversaciones: se trajeron 5 mensajes de 2 conversaciones.');
+      expect(api.pausar).not.toHaveBeenCalled();
+      expect(api.reanudar).not.toHaveBeenCalled();
+      expect(el.querySelector('button[aria-label="Cuenta @renaser.pe"]')!.getAttribute('aria-checked')).toBe('false');
+    });
+
+    it('si no hay nada nuevo lo dice: importar dos veces no duplica', async () => {
+      await montar();
+      api.importarConversaciones.mockResolvedValue({ estado: 'OK', conversaciones: 0, mensajesNuevos: 0, mensajesRepetidos: 5, aviso: null });
+      traer('renaser').click();
+      await listo();
+      expect(texto()).toContain('No hay mensajes nuevos de @renaser: ya estaban en la Bandeja.');
+    });
+
+    it('un error de Meta se enseña como el aviso en lenguaje simple', async () => {
+      await montar();
+      api.importarConversaciones.mockResolvedValue({
+        estado: 'ERROR', conversaciones: 0, mensajesNuevos: 0, mensajesRepetidos: 0,
+        aviso: 'En Instagram, activa «Permitir acceso a los mensajes».',
+      });
+      traer('renaser').click();
+      await listo();
+      const alerta = el.querySelector('p.mensaje[role="alert"]')!;
+      expect(alerta.textContent).toContain('Permitir acceso a los mensajes');
+      expect(texto()).toContain('No se pudieron traer las conversaciones.');
+    });
+
+    it('repetir enseguida: avisa que espere, sin marcar la cuenta como fallida', async () => {
+      await montar();
+      api.importarConversaciones.mockResolvedValue({
+        estado: 'ESPERA', conversaciones: 0, mensajesNuevos: 0, mensajesRepetidos: 0,
+        aviso: 'Ya se trajeron las conversaciones hace un momento. Espera unos minutos.',
+      });
+      traer('renaser').click();
+      await listo();
+      expect(texto()).toContain('Espera unos minutos');
+      expect(texto()).not.toContain('No se pudieron traer las conversaciones.');
+    });
+
+    it('si el servicio no responde, lo dice en llano', async () => {
+      await montar();
+      api.importarConversaciones.mockRejectedValue(new FalloRedesAuto(503, null, 'El servicio de redes no responde ahora mismo.'));
+      traer('renaser').click();
+      await listo();
+      expect(el.querySelector('[role="alert"]')?.textContent).toContain('No pudimos traer las conversaciones de @renaser. El servicio de redes no responde');
+    });
+
+    it('enseña el aviso de la importación automática (la que corre sola al conectar) si falló', async () => {
+      api.cuentas.mockResolvedValue([
+        { ...IG, historial: { estado: 'ERROR', conversaciones: 0, mensajes: 0, aviso: 'Falta un permiso para leer mensajes.' } },
+      ]);
+      await montar();
+      expect(el.querySelector('.historial[data-estado="ERROR"]')?.textContent).toContain('Falta un permiso para leer mensajes.');
+    });
   });
 });

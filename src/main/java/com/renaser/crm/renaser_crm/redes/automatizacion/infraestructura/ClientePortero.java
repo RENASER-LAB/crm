@@ -19,12 +19,19 @@ import tools.jackson.databind.ObjectMapper;
 public class ClientePortero implements PorteroApi {
 
     private final RestClient cliente;
+    /** Para importar: leer de Meta y guardar tarda más que una consulta de salud. */
+    private final RestClient lento;
     private final String base;
     private final String token;
     private final ObjectMapper json;
 
     public ClientePortero(RestClient cliente, String base, String token, ObjectMapper json) {
+        this(cliente, cliente, base, token, json);
+    }
+
+    public ClientePortero(RestClient cliente, RestClient lento, String base, String token, ObjectMapper json) {
         this.cliente = cliente;
+        this.lento = lento;
         this.base = base == null ? "" : base.replaceAll("/+$", "");
         this.token = token == null ? "" : token;
         this.json = json;
@@ -34,7 +41,23 @@ public class ClientePortero implements PorteroApi {
         SimpleClientHttpRequestFactory fabrica = new SimpleClientHttpRequestFactory();
         fabrica.setConnectTimeout(Duration.ofSeconds(2));
         fabrica.setReadTimeout(Duration.ofSeconds(8));
-        return new ClientePortero(RestClient.builder().requestFactory(fabrica).build(), p.porteroUrl(), p.porteroToken(), json);
+        SimpleClientHttpRequestFactory fabricaLenta = new SimpleClientHttpRequestFactory();
+        fabricaLenta.setConnectTimeout(Duration.ofSeconds(2));
+        fabricaLenta.setReadTimeout(Duration.ofSeconds(45));
+        return new ClientePortero(RestClient.builder().requestFactory(fabrica).build(),
+                RestClient.builder().requestFactory(fabricaLenta).build(), p.porteroUrl(), p.porteroToken(), json);
+    }
+
+    @Override
+    public JsonNode importarRecientes(String cuenta) {
+        exigir();
+        try {
+            return leer(lento.post().uri(base + "/interno/v1/cuentas/{c}/importar-recientes", cuenta)
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                    .exchange((q, r) -> cuerpo(r.getStatusCode().value(), r.getBody().readAllBytes())));
+        } catch (RestClientException e) {
+            throw new NoDisponible("El portero no responde.");
+        }
     }
 
     @Override

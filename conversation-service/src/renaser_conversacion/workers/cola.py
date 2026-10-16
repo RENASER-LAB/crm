@@ -42,7 +42,7 @@ class Cola:
                                AND v.evidencia#>>'{vinculo,telefono}'=i.interlocutor
                                AND coalesce(v.evidencia#>>'{vinculo,revocado}','false')='false')
                 AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
-                     AND m.direccion='ENTRANTE')<=now()-(%s * interval '1 second')
+                     AND m.direccion='ENTRANTE' AND m.procedencia='VIVO')<=now()-(%s * interval '1 second')
                 AND NOT EXISTS(SELECT 1 FROM medio md WHERE md.conversacion_id=c.id
                                AND md.estado IN ('PENDIENTE','PROCESANDO'))
                 ORDER BY c.created_at FOR UPDATE OF c SKIP LOCKED LIMIT 1""",
@@ -61,14 +61,15 @@ class Cola:
                 reversed(
                     conn.execute(
                         """SELECT * FROM mensaje WHERE conversacion_id=%s
-                AND secuencia<=%s ORDER BY secuencia DESC LIMIT 40""",
+                AND secuencia<=%s AND procedencia='VIVO' ORDER BY secuencia DESC LIMIT 40""",
                         (turno["id"], turno["ultima_entrada_secuencia"]),
                     ).fetchall()
                 )
             )
             turno["entradas"] = conn.execute(
                 """SELECT * FROM mensaje WHERE conversacion_id=%s
-                AND secuencia>%s AND secuencia<=%s AND direccion='ENTRANTE' ORDER BY secuencia""",
+                AND secuencia>%s AND secuencia<=%s AND direccion='ENTRANTE' AND procedencia='VIVO'
+                ORDER BY secuencia""",
                 (turno["id"], turno["procesada_hasta"], turno["ultima_entrada_secuencia"]),
             ).fetchall()
             # Audio transcrito entra como texto con su estado; adjuntos no procesables quedan marcados.
@@ -95,7 +96,7 @@ class Cola:
                 AND c.ultima_entrada_secuencia > c.procesada_hasta
                 AND NOT EXISTS (SELECT 1 FROM envio e WHERE e.conversacion_id=c.id AND e.estado='PENDIENTE')
                 AND (SELECT max(m.created_at) FROM mensaje m WHERE m.conversacion_id=c.id
-                     AND m.direccion='SALIENTE') < now() - make_interval(mins => %s)
+                     AND m.direccion='SALIENTE' AND m.procedencia='VIVO') < now() - make_interval(mins => %s)
                 RETURNING c.id""",
                 (minutos,),
             ).fetchall()

@@ -10,12 +10,14 @@ from renaser_conversacion.api.esquemas import Ingreso
 from renaser_conversacion.dominio.contratos import (
     AcuseRemoto,
     EventoRed,
+    HistorialRed,
     ResultadoAcuse,
     ResultadoEnvio,
+    ResultadoHistorial,
     SolicitudEnvio,
 )
 from renaser_conversacion.dominio.envios_crm import EnviosCRM
-from renaser_conversacion.dominio.redes import AcusesRemotos, IngresoRedes
+from renaser_conversacion.dominio.redes import AcusesRemotos, ImportacionHistorial, IngresoRedes
 
 router = APIRouter(prefix="/v1")
 
@@ -56,6 +58,14 @@ async def evento_de_red(
     comentario). Idempotente por `evento_id`; los comentarios y menciones los resuelve el portero."""
     actor = await principal(request, escritura=True)
     return await run_in_threadpool(IngresoRedes(request.app.state.almacen).recibir, actor, body, clave)
+
+
+@router.post("/redes/historial", response_model=ResultadoHistorial)
+async def historial_de_red(request: Request, body: HistorialRed):
+    """El portero entrega la historia reciente de una cuenta de red (Conversations API de Meta). Solo para
+    verla en la Bandeja: no abre turnos, no dispara reglas ni envíos. Idempotente por id de mensaje."""
+    actor = await principal(request, escritura=True)
+    return await run_in_threadpool(ImportacionHistorial(request.app.state.almacen).importar, actor, body)
 
 
 @router.post("/acuses", response_model=ResultadoAcuse)
