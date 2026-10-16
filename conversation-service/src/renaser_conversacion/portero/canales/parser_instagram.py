@@ -1,4 +1,5 @@
-"""Parser puro del webhook de Instagram (Instagram Login): comentarios, mensajes, postbacks, menciones.
+"""Parser puro del webhook de Instagram (Facebook Login; Instagram Login usa el mismo formato):
+comentarios, mensajes, postbacks, menciones.
 
 Forma de Meta: `{"object":"instagram","entry":[{"id":<cuenta>,"time":<s>,"changes":[...],"messaging":[...]}]}`
 Anuncios: `media.original_media_id` identifica la publicación orgánica de origen.
@@ -62,7 +63,8 @@ def normalizar_instagram(carga: Mapping[str, Any], ahora: datetime | None = None
 
 
 def _comentario(cuenta: str, cuando: datetime, v: Mapping[str, Any], out: Parseo) -> None:
-    cid = _id(v.get("id"))
+    # Facebook Login documenta la clave `comment_id`; Instagram Login, `id`. Se aceptan las dos.
+    cid = _id(v.get("id")) or _id(v.get("comment_id"))
     persona = _persona(v.get("from"))
     media = v.get("media") if isinstance(v.get("media"), Mapping) else {}
     if not cid or persona is None:

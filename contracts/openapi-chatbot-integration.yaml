@@ -2478,6 +2478,11 @@ components:
         kid:
           nullable: true
           type: string
+        id_pagina:
+          description: Instagram con Facebook Login; id de la Página vinculada (a
+            ella se escribe)
+          nullable: true
+          type: string
         credencial_cifrada:
           description: AES-GCM con REDES_CLAVE_TRANSITO, en base64; nunca en claro
             ni en logs

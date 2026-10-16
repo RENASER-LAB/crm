@@ -1,10 +1,23 @@
-"""`MetaInstagram`: Instagram Login (graph.instagram.com): respuesta privada, DM, respuesta pública, salud."""
+"""`MetaInstagram`: «Instagram API with Facebook Login» (graph.facebook.com).
+
+Una cuenta de Instagram profesional vinculada a una Página de Facebook. Todo se hace con el token de la
+**Página** (derivado del token permanente de System User; no vence, no se renueva):
+
+- DM y respuesta privada: `POST /{page-id}/messages` (`recipient.id` = IGSID, o `recipient.comment_id`);
+- respuesta pública: `POST /{ig-comment-id}/replies`;
+- sondeo: `GET /{ig-user-id}/media` y `GET /{media-id}/comments`;
+- salud: `GET /{ig-user-id}?fields=username`.
+
+`CuentaRed.id_externo` es el id del usuario de Instagram (el `entry.id` del webhook) y `CuentaRed.id_pagina`
+el de la Página. La firma del webhook usa la clave de la app principal: `META_APP_SECRET_IG` es solo
+configuración y vale lo mismo que `META_APP_SECRET_FB`.
+Documentación: developers.facebook.com/docs/messenger-platform/instagram y .../docs/instagram-platform.
+"""
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping
-from datetime import timedelta
 from typing import Any
 
 from renaser_conversacion.portero.canales.meta import (
@@ -20,7 +33,6 @@ from renaser_conversacion.portero.canales.parser_instagram import normalizar_ins
 from renaser_conversacion.portero.canales.puerto import (
     Capacidades,
     Contenido,
-    Credencial,
     CuentaRed,
     Destino,
     EventoEntrante,
@@ -32,7 +44,7 @@ from renaser_conversacion.portero.canales.puerto import (
 
 class MetaInstagram(MetaGraph):
     red = "instagram"
-    url_base = "https://graph.instagram.com"
+    url_base = "https://graph.facebook.com"
     capacidades_defecto = Capacidades(
         comentarios_webhook=True,
         respuesta_publica=True,
@@ -82,11 +94,23 @@ class MetaInstagram(MetaGraph):
             "message": {"attachment": {"type": "template", "payload": plantilla}},
         }
 
+    def _ruta_mensajes(self, cuenta: CuentaRed) -> str:
+        # `me` = la Página dueña del token; se usa solo si el catálogo aún no trae el id de la Página.
+        return f"{cuenta.id_pagina or 'me'}/messages"
+
+    def _webhook_suscrito(self, cuenta: CuentaRed) -> bool | None:
+        http, datos = self._llamar("GET", cuenta, f"{cuenta.id_pagina or 'me'}/subscribed_apps")
+        if http is None or not datos or "error" in datos:
+            return None
+        return bool(datos.get("data"))
+
     def _ruta_respuesta_publica(self, comentario_id: str) -> str:
         return f"{comentario_id}/replies"
 
     def publicaciones_recientes(self, cuenta: CuentaRed, n: int = 5) -> list[str]:
-        http, datos = self._llamar("GET", cuenta, "me/media", params={"fields": "id", "limit": str(n)})
+        http, datos = self._llamar(
+            "GET", cuenta, f"{cuenta.id_externo}/media", params={"fields": "id", "limit": str(n)}
+        )
         if http is None or not datos or "error" in datos:
             return []
         return [str(m["id"]) for m in datos.get("data") or () if isinstance(m, Mapping) and m.get("id")]
@@ -121,17 +145,4 @@ class MetaInstagram(MetaGraph):
         )
 
     def _sonda(self, cuenta: CuentaRed):
-        return "me", {"fields": "user_id,username"}
-
-    def renovar(self, cuenta: CuentaRed) -> Credencial | None:
-        """`ig_refresh_token`: pide un token con 24 h o más y sin vencer; si venció, hay que reconectar."""
-        http, datos = self._llamar(
-            "GET", cuenta, "refresh_access_token", params={"grant_type": "ig_refresh_token"}
-        )
-        if http is None or not datos or "error" in datos:
-            return None
-        token = datos.get("access_token")
-        segundos = datos.get("expires_in")
-        if not isinstance(token, str) or not token or not isinstance(segundos, int | float):
-            return None
-        return Credencial(token=token, vence_en=self._reloj() + timedelta(seconds=segundos))
+        return cuenta.id_externo, {"fields": "username"}
