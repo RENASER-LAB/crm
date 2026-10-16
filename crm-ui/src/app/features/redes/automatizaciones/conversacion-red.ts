@@ -6,7 +6,14 @@ import { ventanaAbierta } from '../../conversations/presentacion';
  * Conversaciones que vienen de una red (spec 014, FR-032, T040/T046). Lee los campos `canal`, `red` y `origen` que el
  * CRM agrega a la Bandeja (T043); sin ellos, es una conversación de WhatsApp como siempre.
  */
-export type DatosDeRed = Pick<ConversacionBandejaApi, 'canal' | 'red' | 'origen'> & { usuario?: string | null };
+export type DatosDeRed = Pick<ConversacionBandejaApi, 'canal' | 'red' | 'origen'> & {
+  usuario?: string | null;
+  /** @ de NUESTRA cuenta de la red a la que escribió la persona (`usuario`, en cambio, es el de la persona). */
+  cuenta_usuario?: string | null;
+};
+
+/** Cómo se abrevia la red en el chip de cada conversación. */
+const SIGLA_RED: Record<string, string> = { instagram: 'IG', facebook: 'FB', messenger: 'FB' };
 
 export const NOMBRE_CANAL: Record<string, string> = {
   whatsapp: 'WhatsApp',
@@ -40,7 +47,7 @@ export function esDeRed(c: DatosDeRed): boolean {
 export interface ChipRed {
   /** `instagram`, `facebook`… para el icono. */
   canal: string;
-  /** «Instagram · @renaser»: la red y la cuenta, o solo la red si no se sabe la cuenta. */
+  /** «IG · @renaser»: la red y la cuenta de la que es, o solo la red si no se sabe la cuenta. */
   texto: string;
 }
 
@@ -48,9 +55,9 @@ export interface ChipRed {
 export function chipDeRed(c: DatosDeRed): ChipRed | null {
   if (!esDeRed(c)) return null;
   const canal = canalDe(c);
-  const nombre = NOMBRE_CANAL[canal] ?? canal.charAt(0).toUpperCase() + canal.slice(1);
-  const usuario = (c.origen?.usuario ?? c.usuario)?.trim().replace(/^@/, '');
-  return { canal, texto: usuario ? `${nombre} · @${usuario}` : nombre };
+  const nombre = SIGLA_RED[canal] ?? NOMBRE_CANAL[canal] ?? canal.charAt(0).toUpperCase() + canal.slice(1);
+  const cuenta = (c.cuenta_usuario ?? c.origen?.usuario)?.trim().replace(/^@/, '');
+  return { canal, texto: cuenta ? `${nombre} · @${cuenta}` : nombre };
 }
 
 export interface VinoDe {
@@ -89,7 +96,8 @@ export function vinoDe(c: DatosDeRed, reglas: readonly Regla[] = []): VinoDe | n
 export function motivoVentanaDeRed(c: Pick<ConversacionBandejaApi, 'window_until'> & DatosDeRed, ahora: number): string | null {
   if (!esDeRed(c) || ventanaAbierta(c.window_until, ahora)) return null;
   const nombre = NOMBRE_CANAL[canalDe(c)] ?? 'la red';
-  // Sin fecha de ventana: el bot no ha recibido un comentario ni un mensaje de la persona (DISPARO o MENSAJE).
+  // Sin fecha de ventana: no hay ningún mensaje de la persona, ni en vivo ni importado (solo un comentario o
+  // un envío nuestro). Con fecha, la ventana está cerrada de verdad: los dos avisos nunca salen a la vez.
   if (!c.window_until) {
     return `Todavía no hay una ventana abierta: ${nombre} solo deja escribirle después de que la persona comente o escriba. Cuando lo haga podrás responderle aquí.`;
   }

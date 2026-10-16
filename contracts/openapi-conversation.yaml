@@ -522,6 +522,20 @@ paths:
           title: Canal
         description: 'Sin él, solo la cuenta pedida. `todos` o un canal: las cuentas
           del mismo ámbito.'
+      - name: cuenta_red
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            format: uuid
+            pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          - type: 'null'
+          description: 'Con `canal`: solo esa cuenta de red (Instagram o Facebook),
+            no todas las del canal.'
+          title: Cuenta Red
+        description: 'Con `canal`: solo esa cuenta de red (Instagram o Facebook),
+          no todas las del canal.'
       responses:
         '200':
           description: Successful Response
@@ -2866,6 +2880,11 @@ components:
           type: integer
           minimum: 1.0
           title: Revision
+        usuario:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Usuario
       type: object
       required:
       - account_id
@@ -3590,6 +3609,20 @@ components:
           - type: string
           - type: 'null'
           title: Next Cursor
+        total:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Total
+          description: Conversaciones de esta vista (con el filtro de estado).
+        total_en_todas:
+          anyOf:
+          - type: integer
+            minimum: 0.0
+          - type: 'null'
+          title: Total En Todas
+          description: 'Las mismas sin filtro de estado: lo que hay en «Todas».'
       type: object
       required:
       - items
@@ -3707,13 +3740,23 @@ components:
             maxLength: 64
           - type: 'null'
           title: Usuario
+        nombre:
+          anyOf:
+          - type: string
+            maxLength: 200
+          - type: 'null'
+          title: Nombre
       additionalProperties: false
       type: object
       required:
       - id_externo
       title: PersonaRed
-      description: 'Quién escribió. Nunca el nombre real: solo el id del proveedor
-        y, si lo hay, el usuario público.'
+      description: 'Quién escribió: el id del proveedor, su usuario público y, si
+        Meta lo dio, su nombre público.
+
+
+        Nunca un correo ni otro dato de contacto: el nombre se limpia antes de salir
+        del portero.'
     PlantillaDisponible:
       properties:
         name:
@@ -4108,6 +4151,22 @@ components:
             maxLength: 64
           - type: 'null'
           title: Usuario
+        cuenta_usuario:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Cuenta Usuario
+        nombre:
+          anyOf:
+          - type: string
+            maxLength: 80
+          - type: 'null'
+          title: Nombre
+        importada:
+          type: boolean
+          title: Importada
+          default: false
       additionalProperties: false
       type: object
       required:
@@ -4394,7 +4453,10 @@ components:
           - CAMPANA
           title: Origin
         subject_ref:
-          $ref: '#/components/schemas/SujetoCanal'
+          anyOf:
+          - $ref: '#/components/schemas/SujetoCanal'
+          - $ref: '#/components/schemas/SujetoRed'
+          title: Subject Ref
         content:
           oneOf:
           - $ref: '#/components/schemas/ContenidoTexto'

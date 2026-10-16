@@ -103,7 +103,7 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     const filas = [...el().querySelectorAll('.cv-fila')];
     expect(filas.length).toBe(2);
     expect(filas[0].textContent).not.toContain('Instagram');
-    expect(filas[1].textContent).toContain('Instagram · @renaser');
+    expect(filas[1].textContent).toContain('IG · @renaser');
     expect(filas[1].querySelector('app-icono')).toBeTruthy();
 
     // filtro «Red»: lo hace el servidor (el CRM lo pasa al bot), no solo lo ya cargado
@@ -111,6 +111,7 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     red.value = 'instagram';
     red.dispatchEvent(new Event('change'));
     f.detectChanges();
+    (await pedido((r) => r.url === '/api/bandeja/cuentas-de-redes')).flush({ items: [] });
     const soloIg = await pedido((r) => lista(r) && r.params.get('red') === 'INSTAGRAM');
     soloIg.flush({
       items: [
@@ -119,20 +120,23 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
           canal: 'instagram',
           red: 'INSTAGRAM',
           usuario: 'rosa_ig',
+          cuenta_usuario: 'escuela_renaser',
         } as ConversacionBandejaApi,
       ],
       next_cursor: null,
     });
     await paso();
     expect(el().querySelectorAll('.cv-fila').length).toBe(1);
-    // sin «Vino de» (no hay vínculo), el chip usa el usuario que manda el bot
-    expect(el().querySelector('.cv-fila')!.textContent).toContain('Instagram · @rosa_ig');
+    // sin «Vino de» (no hay vínculo), el chip dice de qué cuenta nuestra es (no el @ de la persona)
+    expect(el().querySelector('.cv-fila')!.textContent).toContain('IG · @escuela_renaser');
+    // el título es la persona (@usuario en Instagram); el chip, la cuenta nuestra
+    expect(el().querySelector('.cv-fila-titulo')!.textContent).toContain('@rosa_ig');
     red.value = 'facebook';
     red.dispatchEvent(new Event('change'));
     f.detectChanges();
     (await pedido((r) => lista(r) && r.params.get('red') === 'FACEBOOK')).flush({ items: [], next_cursor: null });
     await paso();
-    expect(el().textContent).toContain('No hay conversaciones de esa red en esta vista');
+    expect(el().textContent).toContain('No hay conversaciones de Facebook en esta vista. Prueba con «Todas».');
     red.value = '';
     red.dispatchEvent(new Event('change'));
     f.detectChanges();
@@ -166,6 +170,103 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     expect(vino.textContent).toContain('«catálogo»');
     expect(el().querySelector('.sin-responder')?.textContent).toContain('Instagram no permite escribirle');
     expect(el().querySelector('app-responder')).toBeNull();
+  });
+
+  it('«Cuenta» aparece con Instagram o Facebook, filtra en el servidor y el vacío y el aviso dicen el porqué', async () => {
+    await montar();
+    (await pedido(lista)).flush({ items: [conversacion()], next_cursor: null, total: 1, total_en_todas: 1 });
+    await paso();
+    expect(el().querySelector('select[aria-label="Cuenta"]')).toBeNull(); // con «Todas las redes» no hay selector de cuenta
+
+    const red = el().querySelector<HTMLSelectElement>('select[aria-label="Red"]')!;
+    red.value = 'instagram';
+    red.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    (await pedido((r) => r.url === '/api/bandeja/cuentas-de-redes')).flush({
+      items: [
+        { id: ID(51), red: 'FACEBOOK', usuario: 'escuela_renaser' },
+        { id: ID(52), red: 'INSTAGRAM', usuario: 'escuela_renaser' },
+        { id: ID(53), red: 'INSTAGRAM', usuario: 'kelin.merma' },
+      ],
+    });
+    (await pedido((r) => lista(r) && r.params.get('red') === 'INSTAGRAM' && !r.params.has('cuenta'))).flush({ items: [], next_cursor: null, total: 0, total_en_todas: 8 });
+    await paso();
+    const cuenta = el().querySelector<HTMLSelectElement>('select[aria-label="Cuenta"]')!;
+    const opciones = [...cuenta.options].map((o) => o.textContent!.trim());
+    expect(opciones).toEqual(['Todas las cuentas de Instagram', '@escuela_renaser', '@kelin.merma']);
+    // El vacío dice de qué red y qué probar; el aviso cuenta lo que esconde la vista.
+    expect(el().textContent).toContain('No hay conversaciones de Instagram en esta vista. Prueba con «Todas».');
+    expect(el().querySelector('.escondidas')!.textContent).toContain('Esta vista no muestra 8 conversaciones de Instagram: hay 8 en «Todas».');
+
+    cuenta.value = ID(52);
+    cuenta.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    (await pedido((r) => lista(r) && r.params.get('red') === 'INSTAGRAM' && r.params.get('cuenta') === ID(52))).flush({
+      items: [],
+      next_cursor: null,
+      total: 0,
+      total_en_todas: 3,
+    });
+    await paso();
+    expect(el().textContent).toContain('No hay conversaciones de @escuela_renaser en esta vista. Prueba con «Todas».');
+    expect(el().querySelector('.escondidas')!.textContent).toContain('hay 3 en «Todas»');
+
+    // «Ver todas» cambia a la vista «Todas» y el aviso se va.
+    el().querySelector<HTMLButtonElement>('.ver-todas')!.click();
+    f.detectChanges();
+    (await pedido((r) => lista(r) && r.params.get('cuenta') === ID(52) && !r.params.has('pending'))).flush({
+      items: [{ ...conversacion({ conversation_id: ID(7), contacto: null }), canal: 'instagram', cuenta_usuario: 'escuela_renaser' } as ConversacionBandejaApi],
+      next_cursor: null,
+      total: 3,
+      total_en_todas: 3,
+    });
+    await paso();
+    expect(el().querySelector('.escondidas')).toBeNull();
+    expect(el().querySelector('.cv-fila')!.textContent).toContain('IG · @escuela_renaser');
+
+    // Cambiar de red vuelve a «Todas las cuentas» y el selector se ajusta a las cuentas de Facebook.
+    red.value = 'facebook';
+    red.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    (await pedido((r) => lista(r) && r.params.get('red') === 'FACEBOOK' && !r.params.has('cuenta'))).flush({ items: [], next_cursor: null, total: 0, total_en_todas: 0 });
+    await paso();
+    expect([...el().querySelector<HTMLSelectElement>('select[aria-label="Cuenta"]')!.options].map((o) => o.textContent!.trim())).toEqual(['Todas las cuentas de Facebook', '@escuela_renaser']);
+    // WhatsApp no tiene cuentas: el selector se va.
+    red.value = 'whatsapp';
+    red.dispatchEvent(new Event('change'));
+    f.detectChanges();
+    (await pedido((r) => lista(r) && r.params.get('red') === 'WHATSAPP')).flush({ items: [], next_cursor: null, total: 0, total_en_todas: 0 });
+    await paso();
+    expect(el().querySelector('select[aria-label="Cuenta"]')).toBeNull();
+  });
+
+  it('en las de redes muestra el nombre público o el @usuario, y la importada sin tráfico en vivo se ve «Importada»', async () => {
+    await montar();
+    const deRed = (n: number, extra: Partial<ConversacionBandejaApi>) =>
+      ({
+        ...conversacion({ conversation_id: ID(n), interlocutor: `messenger:${n}`, contacto: null, state: 'AUTOMATICA', pending: false, window_until: enHoras(23.7) }),
+        canal: 'messenger',
+        ...extra,
+      }) as ConversacionBandejaApi;
+    (await pedido(lista)).flush({
+      items: [
+        deRed(11, { nombre: 'Rosa Quispe', importada: true }),
+        deRed(12, { canal: 'instagram', usuario: 'kelin.merma', importada: true }),
+        deRed(13, { canal: 'instagram' }),
+        deRed(14, { nombre: 'Luz Peña', importada: false }),
+      ],
+      next_cursor: null,
+    });
+    await paso();
+    const filas = [...el().querySelectorAll('.cv-fila')].map((f) => f.textContent!.replace(/\s+/g, ' '));
+    expect(filas[0]).toContain('Rosa Quispe');
+    expect(filas[0]).toContain('Importada');
+    expect(filas[0]).not.toContain('La atiende el bot');
+    expect(filas[0]).not.toContain('Persona de Messenger');
+    expect(filas[1]).toContain('@kelin.merma');
+    expect(filas[2]).toContain('Persona de Instagram'); // sin nombre ni usuario: el genérico
+    expect(filas[3]).toContain('La atiende el bot'); // con tráfico en vivo sí la atiende el bot
+    expect(filas[3]).not.toContain('Importada');
   });
 
   it('abre en «Esperan a una persona» y pinta cada fila con nombre, estado, quién la tiene y la demora', async () => {

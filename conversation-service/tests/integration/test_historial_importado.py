@@ -233,7 +233,9 @@ def test_la_bandeja_la_muestra_con_canal_usuario_orden_y_quien_escribio(almacen,
         [item] = lista.json()["items"]
         assert item["canal"] == "instagram" and item["usuario"] == "rosa_ig"
         assert item["interlocutor"] == INTERLOCUTOR and item["last_activity"] is not None
-        assert item["window_until"] is None  # la historia no abre la ventana de respuesta
+        # La ventana humana sale de la fecha REAL del último mensaje de la persona (hace 2 días: cerrada).
+        assert item["window_until"] is not None and item["window_until"] < datetime.now(UTC).isoformat()
+        assert item["importada"] is True
         ms = client.get(f"/v1/conversaciones/{item['conversation_id']}/mensajes").json()["items"]
         assert [m["direction"] for m in ms] == ["ENTRANTE", "SALIENTE", "ENTRANTE"]
         assert [m["sequence"] for m in ms] == [1, 2, 3]

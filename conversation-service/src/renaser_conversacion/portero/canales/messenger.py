@@ -10,6 +10,7 @@ from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
+from renaser_conversacion.portero.canales.historia import nombre_publico
 from renaser_conversacion.portero.canales.meta import (
     MAX_TEXTO_CON_BOTONES,
     MAX_TEXTO_DM,
@@ -122,6 +123,12 @@ class MetaMessenger(MetaGraph):
         )
 
     plataforma_historia = "messenger"
+    # User Profile API de Messenger (necesita «Business Asset User Profile Access»).
+    campos_perfil = "first_name,last_name"
+
+    def _nombre_de_perfil(self, datos):
+        partes = (nombre_publico(datos.get("first_name")), nombre_publico(datos.get("last_name")))
+        return nombre_publico(" ".join(p for p in partes if p))
 
     def _ruta_conversaciones(self, cuenta: CuentaRed) -> str:
         return f"{cuenta.id_externo}/conversations"

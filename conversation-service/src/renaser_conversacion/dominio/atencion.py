@@ -30,10 +30,25 @@ def cargar_conversacion(conn, principal, conversation_id, scope, *, bloquear=Fal
     return c
 
 
+def inicio_ventana_humana(c):
+    """La fecha del último mensaje real de la persona (en vivo o importado), o None si nunca escribió."""
+    fechas = [f for f in (c["ultima_entrada"], c.get("ultima_persona")) if f]
+    return max(fechas) if fechas else None
+
+
+def ventana_humana(c):
+    """Hasta cuándo la persona deja que el EQUIPO le responda a mano: 24 h desde su último mensaje real,
+    en vivo o importado de Meta (`ultima_persona`). Es solo para la Bandeja: el bot sigue usando
+    `ultima_entrada`, que lo importado nunca mueve, así que el bot nunca escribe por uno importado."""
+    inicio = inicio_ventana_humana(c)
+    return inicio + timedelta(hours=24) if inicio else None
+
+
 def sujeto(conn, c):
+    # Acredita a quién se responde a mano: el último mensaje de la persona, también el importado (su fecha es
+    # la real de Meta). Ningún turno del bot lee esta consulta.
     m = conn.execute(
         """SELECT * FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE'
-        AND procedencia='VIVO'
         ORDER BY secuencia DESC LIMIT 1""",
         (c["id"],),
     ).fetchone()
@@ -156,7 +171,7 @@ class Atencion:
                     WHERE id=%s RETURNING *""",
                     (estado, responsable, c["id"]),
                 ).fetchone()
-            ventana = c["ultima_entrada"] + timedelta(hours=24) if c["ultima_entrada"] else None
+            ventana = ventana_humana(c)
             result = EstadoAtencion(
                 conversation_id=c["id"],
                 state=estado,

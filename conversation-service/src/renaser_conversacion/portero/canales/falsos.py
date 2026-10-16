@@ -187,6 +187,13 @@ class CanalFalso:
             and e.ocurrio_en >= desde
         ][:tope]
 
+    perfiles: dict[str, str | None] = {}  # persona_id -> nombre (None = Meta no lo da)
+    consultas_perfil = 0
+
+    def perfil_persona(self, cuenta: CuentaRed, persona_id: str) -> str | None:
+        self.consultas_perfil += 1
+        return self.perfiles.get(persona_id)
+
     def conversaciones_recientes(self, cuenta: CuentaRed, **_: Any) -> list[ConversacionHistoria]:
         self.lecturas_historia += 1
         if self.error_historia:

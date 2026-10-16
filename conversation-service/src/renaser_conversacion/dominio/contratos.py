@@ -212,7 +212,8 @@ class SolicitudEnvio(Contrato):
     request_id: IdNuevo
     account_id: IdNuevo
     origin: Literal["RESPUESTA", "MANUAL", "AGENDA", "INSCRIPCION", "CAMPANA"]
-    subject_ref: SujetoCanal
+    # Una persona de WhatsApp (teléfono) o de una red (Instagram, Messenger): el equipo responde a ambas.
+    subject_ref: SujetoCanal | SujetoRed
     content: Contenido
     authorization_ref: AutorizacionRef
     valid_until: FechaUTC
@@ -583,6 +584,12 @@ class ResumenConversacion(Contrato):
     last_activity: FechaUTC | None = None
     canal: Literal["whatsapp", "instagram", "messenger", "tiktok"] | None = None
     usuario: Annotated[str, Field(max_length=64)] | None = None
+    # El @ público de la cuenta de la red a la que escribió la persona (nunca el de la persona).
+    cuenta_usuario: Annotated[str, Field(max_length=64)] | None = None
+    # Nombre público de la persona en la red (Messenger) si Meta lo dio; nunca un correo.
+    nombre: Annotated[str, Field(max_length=80)] | None = None
+    # Traída de Meta y sin tráfico en vivo: el bot no la atiende. La consola la muestra como «Importada».
+    importada: bool = False
 
 
 class MensajeListado(Contrato):
@@ -910,14 +917,28 @@ class DecisionCalendario(Contrato):
 
 # --- Ingreso de redes sociales (portero -> bot, spec 014) ---
 
+
+def _limpiar_nombre(valor: str | None) -> str | None:
+    """El nombre público de una persona, o None. Sin correos, enlaces ni caracteres de control; hasta 80."""
+    if not valor:
+        return None
+    limpio = " ".join("".join(ch if ch.isprintable() else " " for ch in valor).split())
+    if not limpio or "@" in limpio or "://" in limpio:
+        return None
+    return limpio[:80]
+
+
 IdEventoRed = Annotated[str, Field(pattern=r"^[a-z]+:[A-Za-z0-9_.\-]{1,64}:[A-Za-z0-9_.:=\-]{1,200}$")]
 
 
 class PersonaRed(Contrato):
-    """Quién escribió. Nunca el nombre real: solo el id del proveedor y, si lo hay, el usuario público."""
+    """Quién escribió: el id del proveedor, su usuario público y, si Meta lo dio, su nombre público.
+
+    Nunca un correo ni otro dato de contacto: el nombre se limpia antes de salir del portero."""
 
     id_externo: str = Field(pattern=r"^[A-Za-z0-9_.:\-]{1,128}$")
     usuario: Annotated[str, Field(max_length=64)] | None = None
+    nombre: Annotated[str, Field(max_length=200), AfterValidator(_limpiar_nombre)] | None = None
 
 
 class EventoRedBase(Contrato):

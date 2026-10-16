@@ -109,6 +109,58 @@ export function textoVacioBandeja(f: FiltroBandeja): string {
   return (VISTAS_BANDEJA.find((v) => v.id === f.vista) ?? VISTAS_BANDEJA[0]).vacio;
 }
 
+/** Lo que el dueño eligió en «Red» y «Cuenta»: `red` en minúsculas (`instagram`…), `usuario` sin @. */
+export interface AlcanceRed {
+  red: string;
+  usuario: string | null;
+}
+
+const NOMBRE_RED: Record<string, string> = {
+  whatsapp: 'WhatsApp',
+  instagram: 'Instagram',
+  facebook: 'Facebook',
+  messenger: 'Facebook',
+  tiktok: 'TikTok',
+};
+
+/** De qué se está hablando: «@escuela_renaser», «Instagram» o nada si se ven todas las redes. */
+export function nombreDelAlcance(a: AlcanceRed): string | null {
+  if (a.usuario) return `@${a.usuario}`;
+  return a.red ? (NOMBRE_RED[a.red] ?? a.red) : null;
+}
+
+/**
+ * Qué decir con la lista vacía cuando hay una red o cuenta elegida, y por qué: la vista (el estado) o la persona
+ * que busca un teléfono pueden esconder lo que el dueño espera. Nulo si no hay red ni cuenta elegidas.
+ */
+export function textoVacioDeAlcance(f: FiltroBandeja, a: AlcanceRed): string | null {
+  const nombre = nombreDelAlcance(a);
+  if (!nombre) return null;
+  if (soloDigitos(f.q)) return `Ninguna conversación de ${nombre} con ese teléfono.`;
+  if (f.vista === 'todas') return `Todavía no hay conversaciones de ${nombre}.`;
+  return `No hay conversaciones de ${nombre} en esta vista. Prueba con «Todas».`;
+}
+
+/** Cuántas conversaciones hay en esta vista y cuántas en «Todas», según el servidor. */
+export interface TotalesBandeja {
+  vista: number;
+  todas: number;
+}
+
+/**
+ * Aviso de que el filtro de estado esconde conversaciones que el dueño quizá espera ver (p. ej. las de Instagram
+ * que atiende el bot, mientras la vista es «Esperan a una persona»). Nulo si no esconde nada.
+ */
+export function avisoDeEscondidas(f: FiltroBandeja, a: AlcanceRed, t: TotalesBandeja | null): string | null {
+  if (!t || f.vista === 'todas' || f.vista === 'postulantes' || soloDigitos(f.q) || t.todas <= t.vista) return null;
+  const nombre = nombreDelAlcance(a);
+  const de = nombre ? ` de ${nombre}` : '';
+  const hay = t.todas === 1 ? 'hay 1' : `hay ${t.todas}`;
+  const faltan = t.todas - t.vista;
+  const esconde = faltan === 1 ? 'no muestra 1 conversación' : `no muestra ${faltan} conversaciones`;
+  return `Esta vista ${esconde}${de}: ${hay} en «Todas».`;
+}
+
 // ================================================================== Historial (chat del bot antiguo)
 
 export type Temperatura = 'FRIO' | 'TIBIO' | 'CALIENTE';

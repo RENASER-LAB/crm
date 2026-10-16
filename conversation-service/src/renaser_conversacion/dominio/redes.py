@@ -99,7 +99,8 @@ class IngresoRedes:
             raise ErrorDominio("idempotencia_invalida", "La clave debe ser el evento_id", 422)
         proveedor = evento.red.lower()
         interlocutor = interlocutor_red(proveedor, evento.persona.id_externo)
-        huella = digest(evento.model_dump(mode="json"))
+        # El nombre no entra en la huella: un reintento del mismo evento puede traerlo (o no).
+        huella = digest(evento.model_dump(mode="json", exclude={"persona": {"nombre"}}))
         with self.almacen.conexion() as conn:
             filas = conn.execute(
                 "SELECT * FROM cuenta_canal WHERE proveedor=%s AND cuenta_externa=%s ORDER BY id",
@@ -134,8 +135,10 @@ class IngresoRedes:
                 # Una persona eliminada o dada de baja no abre conversación nueva por un comentario.
                 return {"aceptados": 0, "duplicados": 0, "descartados": 1}
             convo = EnviosCRM._conversacion(conn, cuenta, interlocutor)
+            if evento.persona.nombre:
+                guardar_nombre(conn, convo["identidad_id"], evento.persona.nombre)
             if evento.persona.usuario:
-                # Solo el usuario público (para «¿Eres @usuario?»); nunca el nombre real.
+                # El usuario público (para «¿Eres @usuario?»).
                 conn.execute(
                     """UPDATE identidad_canal SET evidencia=coalesce(evidencia,'{}'::jsonb)||%s,
                     revision=revision+1
@@ -155,7 +158,7 @@ class IngresoRedes:
     # --- mensaje o botón de la persona -------------------------------------------------------------------
     def _entrada(self, conn, cuenta, convo, evento, huella) -> None:
         texto = (evento.texto or "") if evento.tipo == "MENSAJE" else evento.payload
-        contenido = evento.model_dump(mode="json", exclude_none=True)
+        contenido = evento.model_dump(mode="json", exclude_none=True, exclude={"persona": {"nombre"}})
         tipo = "text" if texto else "unsupported"
         secuencia = convo["secuencia"] + 1
         mid = nuevo_id()
@@ -349,6 +352,15 @@ class IngresoRedes:
         )
 
 
+def guardar_nombre(conn, identidad_id, nombre: str) -> None:
+    """El nombre público de la persona, en su identidad (que se borra con ella). Ya viene limpio."""
+    conn.execute(
+        """UPDATE identidad_canal SET evidencia=coalesce(evidencia,'{}'::jsonb)||%s,
+        revision=revision+1 WHERE id=%s AND coalesce(evidencia->>'nombre','')<>%s""",
+        (Jsonb({"nombre": nombre[:80]}), identidad_id, nombre[:80]),
+    )
+
+
 class ImportacionHistorial:
     """Historia de una cuenta de red traída de Meta (Conversations API) para verla en la Bandeja.
 
@@ -435,6 +447,7 @@ class ImportacionHistorial:
             if not nuevos:
                 return
         secuencia = convo["secuencia"]
+        ultima_persona = max((m.ocurrio_en for _, m in nuevos if m.de == "PERSONA"), default=None)
         for pid, m in nuevos:
             secuencia += 1
             texto = m.texto or ""
@@ -464,10 +477,16 @@ class ImportacionHistorial:
             )
         total["conversaciones"] += 1
         total["mensajes_nuevos"] += len(nuevos)
-        # Solo la secuencia y la revisión: ni entradas pendientes, ni ventana, ni atención.
+        # La secuencia, la revisión y la fecha REAL del último mensaje de la persona (`ultima_persona`:
+        # la ventana de 24 h para que el EQUIPO responda a mano). Ni entradas pendientes, ni `ultima_entrada`
+        # (la ventana del bot), ni atención: el bot no abre ningún turno.
         conn.execute(
-            "UPDATE conversacion SET secuencia=%s,revision=revision+1 WHERE id=%s", (secuencia, convo["id"])
+            """UPDATE conversacion SET secuencia=%s,revision=revision+1,
+            ultima_persona=greatest(ultima_persona,%s) WHERE id=%s""",
+            (secuencia, ultima_persona, convo["id"]),
         )
+        if conversacion.persona.nombre:
+            guardar_nombre(conn, convo["identidad_id"], conversacion.persona.nombre)
         usuario = conversacion.persona.usuario
         if usuario:
             conn.execute(

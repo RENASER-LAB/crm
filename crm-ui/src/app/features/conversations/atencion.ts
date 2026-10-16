@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { AtencionPendiente } from '../../core/conversaciones/atencion-pendiente';
 import { AccionAtencion, BandejaApi, IntentoAtencion, falloDe, prepararAtencion } from '../../core/conversaciones/bandeja-api';
 import { ConversacionAbierta } from './conversacion-abierta';
+import { esDeRed } from '../redes/automatizaciones/conversacion-red';
 import { textoDeFallo, ventanaAbierta } from './presentacion';
 
 /** El verbo en curso, para el botón pulsado (R13: el botón cambia al instante). */
@@ -125,7 +126,7 @@ export class AtencionConversacion {
       this.abierta.aviso.set(
         estado.state === 'PENDIENTE_HUMANO'
           ? 'Hay un mensaje del bot saliendo ahora mismo. En cuanto termine podrás responder.'
-          : accion === 'TOMAR' && !ventanaAbierta(estado.window_until, Date.now())
+          : accion === 'TOMAR' && !ventanaAbierta(estado.window_until, Date.now()) && !esDeRed(c)
             ? 'La tomaste. Pasaron más de 24 horas: escríbele con una plantilla aprobada.'
             : HECHO[accion],
       );

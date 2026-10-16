@@ -24,6 +24,7 @@ from renaser_conversacion.portero.canales.historia import (
     MAX_PAGINAS,
     ConversacionHistoria,
     MensajeHistoria,
+    nombre_publico,
     traducir_error,
 )
 from renaser_conversacion.portero.canales.puerto import (
@@ -286,12 +287,16 @@ class MetaGraph:
     ) -> ConversacionHistoria | None:
         propias = {cuenta.id_externo, cuenta.id_pagina} - {""}
         usuarios: dict[str, str] = {}
+        nombres: dict[str, str] = {}
         persona: str | None = None
         participantes = crudo.get("participants")
         for p in (participantes.get("data") or ()) if isinstance(participantes, Mapping) else ():
             if isinstance(p, Mapping) and p.get("id"):
                 if isinstance(p.get("username"), str):
                     usuarios[str(p["id"])] = p["username"]
+                # Solo `name`. Meta también puede mandar `email`: nunca se lee ni se guarda.
+                if nombre := nombre_publico(p.get("name")):
+                    nombres[str(p["id"])] = nombre
                 if str(p["id"]) not in propias and persona is None:
                     persona = str(p["id"])
         bloque = crudo.get("messages")
@@ -316,7 +321,26 @@ class MetaGraph:
             return None
         mensajes.sort(key=lambda x: (x.ocurrio_en, x.id))
         usuario = usuarios.get(persona, "").lstrip("@")[:64] or None
-        return ConversacionHistoria(persona, usuario, actualizada, tuple(mensajes[-tope:]))
+        return ConversacionHistoria(
+            persona, usuario, actualizada, tuple(mensajes[-tope:]), nombres.get(persona)
+        )
+
+    # --- perfil de la persona (nombre visible) ---
+    campos_perfil = ""
+
+    def perfil_persona(self, cuenta: CuentaRed, persona_id: str) -> str | None:
+        """El nombre público de quien escribió: `GET /{persona}?fields=...` con el token de la Página.
+
+        Messenger: `first_name,last_name`. Instagram: `name`. Solo estos campos (nunca correo ni foto). Meta
+        solo da el perfil a quien ya escribió a la cuenta, y puede devolver un objeto vacío o un error: en
+        ese caso devuelve None y la consola usa el nombre genérico. No registra nada de la persona."""
+        http, datos = self._llamar("GET", cuenta, persona_id, params={"fields": self.campos_perfil})
+        if http is None or datos is None or "error" in datos or not 200 <= http < 300:
+            return None
+        return self._nombre_de_perfil(datos)
+
+    def _nombre_de_perfil(self, datos: Mapping[str, Any]) -> str | None:
+        raise NotImplementedError
 
 
 def _botones_web(botones: Iterable[Boton], titulo_max: int = MAX_TITULO_BOTON) -> list[dict[str, str]]:

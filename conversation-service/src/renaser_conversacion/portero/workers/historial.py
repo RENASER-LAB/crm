@@ -75,6 +75,8 @@ def cuerpo_para_bot(fila: dict, conversaciones: list[ConversacionHistoria]) -> t
             persona: dict[str, str] = {"id_externo": c.persona_id}
             if c.usuario:
                 persona["usuario"] = c.usuario
+            if c.nombre:
+                persona["nombre"] = c.nombre
             salida.append({"persona": persona, "mensajes": mensajes})
     cuerpo = {"red": fila["red"].upper(), "cuenta_externa": fila["id_externo"], "conversaciones": salida}
     return cuerpo, descartados

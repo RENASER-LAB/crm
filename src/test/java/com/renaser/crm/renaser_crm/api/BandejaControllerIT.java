@@ -489,6 +489,67 @@ class BandejaControllerIT extends PruebaDeIntegracion {
         assertThat(ultima().query()).containsEntry("canal", "todos");
     }
 
+    /** El filtro «Cuenta»: viaja al bot como cuenta_red, solo con Instagram o Facebook, y los totales vuelven a la consola. */
+    @Test
+    void elFiltroPorCuentaViajaAlBotYLosTotalesVuelven() throws Exception {
+        UUID ig = UUID.fromString("0199aabc-0000-7000-8000-0000000000f1");
+        responde("GET /v1/conversaciones", 200,
+                "{\"items\":[],\"next_cursor\":null,\"total\":0,\"total_en_todas\":7}");
+        JsonNode cuerpo = cuerpo(mvc.perform(get("/api/bandeja/conversaciones").param("red", "INSTAGRAM")
+                .param("cuenta", ig.toString())).andExpect(status().isOk()));
+        assertThat(ultima().query()).containsEntry("canal", "instagram").containsEntry("cuenta_red", ig.toString());
+        assertThat(cuerpo.path("total").asInt()).isZero();
+        assertThat(cuerpo.path("total_en_todas").asInt()).isEqualTo(7);
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "facebook").param("cuenta", ig.toString()))
+                .andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "messenger").containsEntry("cuenta_red", ig.toString());
+        // Sin red, o con WhatsApp, una cuenta no tiene sentido: se dice en llano y no se llama al bot.
+        RECIBIDAS.clear();
+        mvc.perform(get("/api/bandeja/conversaciones").param("cuenta", ig.toString()))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("cuenta_sin_red"));
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "WHATSAPP").param("cuenta", ig.toString()))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.code").value("cuenta_sin_red"));
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "INSTAGRAM").param("cuenta", "no-es-uuid"))
+                .andExpect(status().isBadRequest());
+        assertThat(RECIBIDAS).isEmpty();
+    }
+
+    /** El nombre público, el estado «importada» y la ventana humana del bot llegan a la consola tal cual. */
+    @Test
+    void elNombreLaImportadaYLaVentanaPasanTalCual() throws Exception {
+        UUID conv = UUID.fromString("0199aabc-0000-7000-8000-0000000000d1");
+        String item = ("{\"conversation_id\":\"%s\",\"account_id\":\"%s\",\"state\":\"AUTOMATICA\",\"revision\":2,"
+                + "\"pending\":false,\"window_until\":\"2026-10-17T10:00:00Z\",\"interlocutor\":\"messenger:5001\","
+                + "\"operador_id\":null,\"last_activity\":null,\"canal\":\"messenger\",\"nombre\":\"Rosa Quispe\","
+                + "\"importada\":true}").formatted(conv, CUENTA);
+        responde("GET /v1/conversaciones", 200, "{\"items\":[" + item + "],\"next_cursor\":null}");
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "FACEBOOK")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].nombre").value("Rosa Quispe"))
+                .andExpect(jsonPath("$.items[0].importada").value(true))
+                .andExpect(jsonPath("$.items[0].state").value("AUTOMATICA"))
+                .andExpect(jsonPath("$.items[0].window_until").value("2026-10-17T10:00:00Z"));
+    }
+
+    /** El selector «Cuenta» lista solo las cuentas de Instagram y Facebook con su @usuario, ordenadas. */
+    @Test
+    void listaLasCuentasDeRedesConectadas() throws Exception {
+        responde("GET /v1/cuentas", 200, ("{\"items\":["
+                + "{\"account_id\":\"%s\",\"proveedor\":\"whatsapp\",\"usuario\":null},"
+                + "{\"account_id\":\"0199aabc-0000-7000-8000-0000000000a2\",\"proveedor\":\"messenger\",\"usuario\":\"escuela_renaser\"},"
+                + "{\"account_id\":\"0199aabc-0000-7000-8000-0000000000a3\",\"proveedor\":\"instagram\",\"usuario\":\"@kelin.merma\"},"
+                + "{\"account_id\":\"0199aabc-0000-7000-8000-0000000000a4\",\"proveedor\":\"instagram\",\"usuario\":\"escuela_renaser\"},"
+                + "{\"account_id\":\"0199aabc-0000-7000-8000-0000000000a5\",\"proveedor\":\"instagram\",\"usuario\":null}"
+                + "],\"next_cursor\":null}").formatted(CUENTA));
+        mvc.perform(get("/api/bandeja/cuentas-de-redes")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(3))
+                .andExpect(jsonPath("$.items[0].red").value("FACEBOOK"))
+                .andExpect(jsonPath("$.items[0].usuario").value("escuela_renaser"))
+                .andExpect(jsonPath("$.items[1].red").value("INSTAGRAM"))
+                .andExpect(jsonPath("$.items[1].usuario").value("escuela_renaser"))
+                .andExpect(jsonPath("$.items[2].usuario").value("kelin.merma"))
+                .andExpect(jsonPath("$.items[2].id").value("0199aabc-0000-7000-8000-0000000000a3"));
+    }
+
     /** Una conversación de una red se contesta desde la cuenta del bot a la que pertenece, no desde la de WhatsApp. */
     @Test
     void respondeDesdeLaCuentaDeLaConversacion() throws Exception {

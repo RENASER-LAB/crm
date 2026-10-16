@@ -32,6 +32,7 @@ class CuentaListado(BaseModel):
     phase: Literal["LEGADO", "SOMBRA", "PREPARADO", "NUEVO", "RETORNO"]
     paused: bool
     revision: int = Field(ge=1)
+    usuario: str | None = None
 
 
 class PaginaCuentas(BaseModel):
@@ -42,6 +43,12 @@ class PaginaCuentas(BaseModel):
 class PaginaConversaciones(BaseModel):
     items: list[ResumenConversacion]
     next_cursor: str | None = None
+    total: int | None = Field(
+        default=None, ge=0, description="Conversaciones de esta vista (con el filtro de estado)."
+    )
+    total_en_todas: int | None = Field(
+        default=None, ge=0, description="Las mismas sin filtro de estado: lo que hay en «Todas»."
+    )
 
 
 class PaginaMensajes(BaseModel):
@@ -78,6 +85,12 @@ async def conversaciones(
             description="Sin él, solo la cuenta pedida. `todos` o un canal: las cuentas del mismo ámbito.",
         ),
     ] = None,
+    cuenta_red: Annotated[
+        IdNuevo | None,
+        Query(
+            description="Con `canal`: solo esa cuenta de red (Instagram o Facebook), no todas las del canal."
+        ),
+    ] = None,
 ):
     actor = await principal(request)
     return await run_in_threadpool(
@@ -91,6 +104,7 @@ async def conversaciones(
         pending,
         postulantes,
         canal,
+        cuenta_red,
     )
 
 

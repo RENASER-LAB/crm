@@ -1330,11 +1330,20 @@ paths:
         - { name: postulantes, in: query, required: false, schema: { type: string, enum: [excluir, solo], default: excluir } }
         - { name: search, in: query, required: false, schema: { type: string, maxLength: 100 } }
         - { name: red, in: query, required: false, description: 'Filtro de red en el servidor; sin él, todos los canales', schema: { type: string, enum: [TODAS, WHATSAPP, INSTAGRAM, FACEBOOK, MESSENGER, TIKTOK] } }
+        - { name: cuenta, in: query, required: false, description: 'Filtro de cuenta en el servidor: solo las conversaciones de esa cuenta de Instagram o Facebook (id de /api/bandeja/cuentas-de-redes). Exige red=INSTAGRAM o FACEBOOK; si no, 422 cuenta_sin_red', schema: { type: string, format: uuid } }
         - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 2048 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PaginaBandeja' } } } }
-        '422': { description: 'red_invalida' }
+        '422': { description: 'red_invalida o cuenta_sin_red' }
+        '502': { $ref: '#/components/responses/BandejaCredencial' }
+        '503': { $ref: '#/components/responses/BandejaNoDisponible' }
+  /api/bandeja/cuentas-de-redes:
+    get:
+      summary: Cuentas de Instagram y Facebook conectadas, para el selector «Cuenta» de la Bandeja
+      description: Salen del bot; solo las que tienen @usuario. Ordenadas por red y usuario.
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/CuentasDeRedes' } } } }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
         '503': { $ref: '#/components/responses/BandejaNoDisponible' }
   /api/bandeja/conversaciones/{id}/mensajes:
@@ -3504,11 +3513,14 @@ components:
         pending: { type: boolean }
         operador_id: { type: string, nullable: true }
         responsable: { type: string, nullable: true, enum: [CONSOLA, OTRA_PERSONA] }
-        window_until: { type: string, format: date-time, nullable: true }
+        window_until: { type: string, format: date-time, nullable: true, description: 'Hasta cuándo el EQUIPO puede responder a mano: 24 h desde el último mensaje real de la persona, en vivo o importado. No es la ventana del bot' }
         last_activity: { type: string, format: date-time, nullable: true }
         canal: { type: string, nullable: true, enum: [whatsapp, instagram, messenger, tiktok], description: 'Por dónde escribe; ausente = whatsapp' }
         red: { type: string, nullable: true, enum: [INSTAGRAM, FACEBOOK, TIKTOK], description: 'Red de origen si la persona vino de una red' }
         usuario: { type: string, nullable: true, maxLength: 64, description: 'Usuario público de la persona en la red (nunca su nombre real)' }
+        cuenta_usuario: { type: string, nullable: true, maxLength: 64, description: '@usuario de NUESTRA cuenta de red a la que escribió la persona; null en WhatsApp' }
+        nombre: { type: string, nullable: true, maxLength: 80, description: 'Nombre público de la persona en la red (Messenger), si Meta lo dio. Nunca un correo' }
+        importada: { type: boolean, description: 'Traída de Meta, sin mensajes en vivo de la persona y sin que nadie la tomara: el bot no la atiende (state sigue AUTOMATICA). La consola la muestra como «Importada» y no entra en «Las atiende el bot»' }
         origen:
           type: object
           nullable: true
@@ -3537,6 +3549,20 @@ components:
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/ConversacionBandeja' } }
         next_cursor: { type: string, nullable: true }
+        total: { type: integer, minimum: 0, description: 'Conversaciones de esta vista (con el filtro de estado), de la red y cuenta elegidas' }
+        total_en_todas: { type: integer, minimum: 0, description: 'Las mismas sin filtro de estado: lo que hay en «Todas». La consola avisa si es mayor que total' }
+    CuentaDeRed:
+      type: object
+      required: [id, red, usuario]
+      properties:
+        id: { type: string, format: uuid, description: 'Valor para el parámetro cuenta de la lista' }
+        red: { type: string, enum: [INSTAGRAM, FACEBOOK] }
+        usuario: { type: string, description: 'Sin @' }
+    CuentasDeRedes:
+      type: object
+      required: [items]
+      properties:
+        items: { type: array, items: { $ref: '#/components/schemas/CuentaDeRed' } }
     ErrorBandeja:
       type: object
       required: [code, message]

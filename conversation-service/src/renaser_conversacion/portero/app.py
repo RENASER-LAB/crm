@@ -25,6 +25,7 @@ from renaser_conversacion.portero.workers.envios import Despachador
 from renaser_conversacion.portero.workers.eventos import Procesador
 from renaser_conversacion.portero.workers.historial import Importador
 from renaser_conversacion.portero.workers.latido import Latidos
+from renaser_conversacion.portero.workers.perfiles import Perfiles
 from renaser_conversacion.portero.workers.renovacion import Renovador
 from renaser_conversacion.portero.workers.salud import Verificador
 from renaser_conversacion.portero.workers.sobre import ClienteSobre, EntregaSobre
@@ -57,7 +58,14 @@ def mantenimiento(almacen: Almacen) -> Callable[[], object]:
 def construir_tareas(
     almacen, canales, bot, crm_sobre, ajustes, latidos, catalogo: Catalogo | None
 ) -> list[Tarea]:
-    procesador = Procesador(almacen, bot, ajustes, latidos, numero_whatsapp=ajustes.numero_whatsapp)
+    procesador = Procesador(
+        almacen,
+        bot,
+        ajustes,
+        latidos,
+        numero_whatsapp=ajustes.numero_whatsapp,
+        perfiles=Perfiles(almacen, canales, ajustes),
+    )
     tareas = [
         Tarea("eventos", 2, procesador.pasar),
         Tarea("envios", 2, Despachador(almacen, canales, bot, ajustes, latidos).pasar),

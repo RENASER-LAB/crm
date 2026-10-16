@@ -2,6 +2,7 @@ from uuid import uuid4
 
 from pydantic import ValidationError
 
+from renaser_conversacion.dominio.atencion import inicio_ventana_humana
 from renaser_conversacion.dominio.contratos import AutorizacionRef
 from renaser_conversacion.dominio.modelos import ahora
 from renaser_conversacion.dominio.politica import rechazar
@@ -102,6 +103,9 @@ class Despachador:
             razon = rechazar(
                 envio
                 | convo
+                # Lo que escribe el equipo se juzga con la ventana humana (la fecha real del último mensaje
+                # de la persona, también el importado); el bot sigue con `ultima_entrada`.
+                | ({"ultima_entrada": inicio_ventana_humana(convo)} if envio["origen"] == "MANUAL" else {})
                 | {
                     "fase": cuenta["fase"],
                     "bot_pausado": cuenta["bot_pausado"],

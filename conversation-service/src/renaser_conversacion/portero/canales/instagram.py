@@ -20,6 +20,7 @@ from collections import Counter
 from collections.abc import Mapping
 from typing import Any
 
+from renaser_conversacion.portero.canales.historia import nombre_publico
 from renaser_conversacion.portero.canales.meta import (
     MAX_TEXTO_CON_BOTONES,
     MAX_TEXTO_DM,
@@ -145,6 +146,11 @@ class MetaInstagram(MetaGraph):
         )
 
     plataforma_historia = "instagram"
+    # User Profile API de Instagram: `name` puede venir vacío; el `username` ya llega en el webhook.
+    campos_perfil = "username,name"
+
+    def _nombre_de_perfil(self, datos):
+        return nombre_publico(datos.get("name"))
 
     def _ruta_conversaciones(self, cuenta: CuentaRed) -> str:
         # Con el token de la Página; `me` solo mientras el catálogo no traiga el id de la Página.

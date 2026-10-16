@@ -35,6 +35,16 @@ const toma: EstadoAtencion = {
   authorization_ref: { id: 'g', revision: 1 },
 };
 
+describe('estado «Importada»', () => {
+  it('una conversación traída de Meta y sin tráfico en vivo no es «La atiende el bot»', () => {
+    expect(estadoConversacion('AUTOMATICA', true)).toEqual({ texto: 'Importada', tono: 'neutro' });
+    expect(estadoConversacion('AUTOMATICA', false).texto).toBe('La atiende el bot');
+    expect(estadoConversacion('AUTOMATICA').texto).toBe('La atiende el bot');
+    // Si una persona la tomó, manda su estado real.
+    expect(estadoConversacion('TOMADA', true).texto).toBe('Tomada');
+  });
+});
+
 describe('presentación de la bandeja · mensajes', () => {
   it('el texto se devuelve tal cual: Angular lo pinta como texto, sin interpretar HTML', () => {
     expect(cuerpoMensaje(mensaje({ content: { type: 'text', text: { body: '<script>alert(1)</script>' } } })))

@@ -19,6 +19,11 @@ export interface ApiBandejaConversacionesGet$Params {
  * Filtro de red en el servidor; sin él, todos los canales
  */
   red?: 'TODAS' | 'WHATSAPP' | 'INSTAGRAM' | 'FACEBOOK' | 'MESSENGER' | 'TIKTOK';
+
+/**
+ * Filtro de cuenta en el servidor: solo las conversaciones de esa cuenta de Instagram o Facebook (id de /api/bandeja/cuentas-de-redes). Exige red=INSTAGRAM o FACEBOOK; si no, 422 cuenta_sin_red
+ */
+  cuenta?: string;
   cursor?: string;
   limit?: number;
 }
@@ -31,6 +36,7 @@ export function apiBandejaConversacionesGet(http: HttpClient, rootUrl: string, p
     rb.query('postulantes', params.postulantes, {});
     rb.query('search', params.search, {});
     rb.query('red', params.red, {});
+    rb.query('cuenta', params.cuenta, {});
     rb.query('cursor', params.cursor, {});
     rb.query('limit', params.limit, {});
   }

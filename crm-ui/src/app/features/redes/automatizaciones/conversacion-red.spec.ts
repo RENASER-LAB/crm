@@ -17,9 +17,13 @@ describe('conversacion-red', () => {
   });
 
   it('el chip dice la red y la cuenta', () => {
-    expect(chipDeRed(ig)).toEqual({ canal: 'instagram', texto: 'Instagram · @renaser' });
+    expect(chipDeRed(ig)).toEqual({ canal: 'instagram', texto: 'IG · @renaser' });
+    // La cuenta que manda el bot gana al origen; el @ de la persona nunca se usa como cuenta.
+    expect(chipDeRed({ ...ig, cuenta_usuario: '@escuela_renaser', usuario: 'rosa_ig' })?.texto).toBe('IG · @escuela_renaser');
+    expect(chipDeRed({ canal: 'messenger', cuenta_usuario: 'paraisoderenaser' })?.texto).toBe('FB · @paraisoderenaser');
+    expect(chipDeRed({ canal: 'instagram', usuario: 'rosa_ig' })?.texto).toBe('IG');
     expect(chipDeRed({ canal: 'tiktok' })?.texto).toBe('TikTok');
-    expect(chipDeRed({ red: 'FACEBOOK' })?.texto).toBe('Facebook');
+    expect(chipDeRed({ red: 'FACEBOOK' })?.texto).toBe('FB');
   });
 
   it('«Vino de» pone nombre a la regla y la publicación cuando las conoce, y no inventa cuando no', () => {
@@ -34,6 +38,18 @@ describe('conversacion-red', () => {
     expect(chipDeRed(wa)).toBeNull();
     expect(motivoVentanaDeRed({ ...wa, window_until: enHoras(-30) }, Date.now())).toBeNull(); // con plantillas: se puede escribir
     expect(vinoDe(wa, [REGLA])).toMatchObject({ titulo: 'Vino de un comentario en Instagram', usuario: '@renaser' });
+  });
+
+  it('los dos avisos de ventana no se contradicen: sin fecha, nunca escribió; con fecha cerrada, pasaron 24 h', () => {
+    const m = { canal: 'messenger' } as DatosDeRed;
+    // Un mensaje importado de hace 13 minutos abre la ventana humana: no hay aviso.
+    expect(motivoVentanaDeRed({ ...m, window_until: enHoras(23.78) }, Date.now())).toBeNull();
+    const sin = motivoVentanaDeRed({ ...m, window_until: null }, Date.now())!;
+    const cerrada = motivoVentanaDeRed({ ...m, window_until: enHoras(-1) }, Date.now())!;
+    expect(sin).toContain('Todavía no hay una ventana abierta');
+    expect(sin).not.toContain('Pasaron más de 24 horas');
+    expect(cerrada).toContain('Pasaron más de 24 horas');
+    expect(cerrada).not.toContain('Todavía no hay una ventana');
   });
 
   it('con la ventana cerrada explica que la red no tiene plantillas; abierta no dice nada', () => {
