@@ -266,7 +266,8 @@ public class ContactosService {
                 c.vinculado_en, c.unida_a, c.unida_en
                 from crm.contacto_red c join crm.red_cuenta r on r.id = c.cuenta_id
                 left join crm.campana k on k.id = c.campana_id
-                where c.telefono_normalizado = ? and c.revocado_en is null order by c.vinculado_en, c.id""")
+                where c.telefono_normalizado = ? and c.revocado_en is null
+                order by (case when c.unida_a is null then 0 else 1 end), c.vinculado_en, c.id""")
                 .param(telefono)
                 .query((rs, i) -> new ContactoFicha.ContactoRed(rs.getObject("id", UUID.class), rs.getString("red"),
                         rs.getString("usuario"), rs.getString("cuenta"), rs.getString("campana"),
