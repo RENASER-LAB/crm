@@ -12,12 +12,12 @@ Línea base medida el 15/10/2026 en `014/f5-infra` (desde `integracion/014`, 4e6
 | `MVN` (`./mvnw clean verify`, `TEST_CRM_JDBC_URL` a 15435, esquema `crm` borrado antes) | no corrió (candado ocupado); `main` 4e6619e: 867 unitarias + 620 de integración | **880 unitarias + 667 de integración, BUILD SUCCESS** |
 | `NG` (`npm --prefix crm-ui test` y `run build`) | 132 archivos, 1660 pruebas; build con el aviso de `app.scss` | **140 archivos, 1734 pruebas**; build correcto (mismos avisos de presupuesto) |
 | Panel de landings (`npm --prefix landing-service/panel test`) | — | 7 archivos, 73 pruebas (requiere `npm ci` también en `landing-service/sitio`) |
-| `PY` (`uv run pytest -q`, 15434) y `uv run ruff check` | 850 en verde; ruff limpio | ver informe final (cifra exacta al cerrar); ruff limpio |
+| `PY` (`uv run pytest -q`, 15434) y `uv run ruff check` | 850 en verde; ruff limpio | **1218 en verde** (6 min 44 s; la línea base era anterior a integrar F1–F5); ruff limpio |
 | `ESC0` (112 de WhatsApp, motor falso) | no corrió | **112/112** |
 | Recorridos (spec 012, `evals/escenarios-recorridos.json`) | — | **28/28** (9 omitidos por falta de capacidades, como siempre) |
 | Grupos (spec 013, `evals/escenarios-grupos.json`) | — | **14/14** |
 | `ESCR` (71 de redes, `tools/escenarios_redes.py`) | 71 validados, sin portero | **71/71** (57 adversariales) |
-| Recorrido local completo (`e2e/playwright/correr-redes.sh`) | — | ver informe final |
+| Playwright (mock de redes 3, recorrido local completo de redes 1, postulantes y publicar sin landing 8, grupos 1) | — | **13/13**; el recorrido local de redes (`correr-redes.sh`: consola → CRM → portero → bot, Meta falso) tarda 2,0 min |
 
 ## Pruebas de aceptación
 
