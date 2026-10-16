@@ -50,6 +50,26 @@ export interface CuentaAuto {
   reanuda_en?: string | null;
   /** El porqué del estado, ya en llano («cambió la contraseña: reconecta»). */
   motivo?: string | null;
+  /** Cómo salió la última importación de conversaciones (la automática al conectar o el botón). */
+  historial?: HistorialCuenta | null;
+}
+
+/** Última importación de conversaciones recientes de una cuenta. `aviso` va en lenguaje simple. */
+export interface HistorialCuenta {
+  estado: 'OK' | 'ERROR';
+  en?: string | null;
+  conversaciones: number;
+  mensajes: number;
+  aviso?: string | null;
+}
+
+/** Lo que devuelve «Traer conversaciones recientes»: ESPERA = se trajeron hace un momento. */
+export interface ResultadoImportacion {
+  estado: 'OK' | 'ERROR' | 'ESPERA';
+  conversaciones: number;
+  mensajesNuevos: number;
+  mensajesRepetidos: number;
+  aviso: string | null;
 }
 
 export type EstadoToken = 'OK' | 'POR_VENCER' | 'VENCIDO' | 'INVALIDO';
@@ -67,6 +87,7 @@ export interface SaludCuenta {
   cupo?: { privada?: Cupo; dm?: Cupo; publica?: Cupo; reanuda_en?: string | null };
   ultimo_error?: { texto: string; en?: string | null } | null;
   latido_en?: string | null;
+  historial?: HistorialCuenta | null;
   /** `true` si el portero no respondió y esto es lo último que guardó el CRM. */
   desactualizada?: boolean;
 }

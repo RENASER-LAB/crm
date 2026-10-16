@@ -48,6 +48,7 @@ import { ConversacionAbierta } from './conversacion-abierta';
 import { Responder } from './responder';
 import {
   autorMensaje,
+  esImportado,
   cuerpoMensaje,
   estadoConversacion,
   estadoEntrega,
@@ -206,6 +207,9 @@ type Lector = { get(nombre: string): string | null };
                   }
                   <span class="cv-hora">
                     {{ cuando(m.occurred_at) }}
+                    @if (importado(m)) {
+                      · <span class="importado" title="Es historia traída de Meta: no es un mensaje nuevo y el bot no lo atiende.">importado</span>
+                    }
                     @if (entrega(m); as e) {
                       · <span class="entrega" [attr.data-entrega]="e.clave" [title]="e.ayuda"><span aria-hidden="true">{{ e.simbolo }}</span> {{ e.texto }}</span>
                     }
@@ -271,6 +275,7 @@ type Lector = { get(nombre: string): string | null };
     .anteriores { justify-content: center; }
     .anteriores button { font-size: var(--fs-sm); }
     .autor { font-size: var(--fs-xs); font-weight: 650; color: var(--texto-sec); }
+    .importado { font-style: italic; color: var(--texto-sec); }
     .opciones { margin: 0; font-size: var(--fs-xs); color: var(--texto-sec); }
     .problema .cv-burbuja { outline: 1px solid var(--mal-texto); }
     .entrega[data-entrega='no-salio'] { color: var(--mal-texto); font-weight: 650; }
@@ -606,6 +611,9 @@ export class BandejaConversaciones implements OnInit {
   }
   protected autor(m: MensajeBandeja): string {
     return autorMensaje(m);
+  }
+  protected importado(m: MensajeBandeja): boolean {
+    return esImportado(m);
   }
   protected entrega(m: MensajeBandeja) {
     return estadoEntrega(m);

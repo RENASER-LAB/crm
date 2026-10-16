@@ -114,6 +114,8 @@ export type { RedCuentaNueva } from './models/red-cuenta-nueva';
 export type { RedCuentaSalud } from './models/red-cuenta-salud';
 export type { RedEmbudo } from './models/red-embudo';
 export type { RedEmbudoEtapa } from './models/red-embudo-etapa';
+export type { RedHistorial } from './models/red-historial';
+export type { RedImportacion } from './models/red-importacion';
 export type { RedInteraccion } from './models/red-interaccion';
 export type { RedLimites } from './models/red-limites';
 export type { RedLimitesEntrada } from './models/red-limites-entrada';

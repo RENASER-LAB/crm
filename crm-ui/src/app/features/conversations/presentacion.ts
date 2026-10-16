@@ -118,9 +118,15 @@ export function opcionesMensaje(m: Pick<MensajeBandeja, 'content'>): string[] {
   return lista.map((b) => texto(objeto(b)?.['title'])).filter((t): t is string => t !== null);
 }
 
-/** Quién escribió: la persona, el bot o el equipo. */
-export function autorMensaje(m: Pick<MensajeBandeja, 'direction' | 'source'>): string {
+/** ¿Viene del historial que se trajo de Meta (no es un mensaje nuevo)? */
+export function esImportado(m: Partial<Pick<MensajeBandeja, 'content'>>): boolean {
+  return objeto(m.content)?.['importado'] === true;
+}
+
+/** Quién escribió: la persona, la cuenta (en lo importado), el bot o el equipo. */
+export function autorMensaje(m: Pick<MensajeBandeja, 'direction' | 'source'> & Partial<Pick<MensajeBandeja, 'content'>>): string {
   if (m.direction === 'ENTRANTE') return 'La persona';
+  if (esImportado(m)) return 'La cuenta';
   switch (m.source) {
     case 'MANUAL':
       return 'Consola del equipo';

@@ -4,6 +4,7 @@ import { Api } from '../api/api';
 import { apiAdminRedesAutomatizacionesCuentasGet } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-get';
 import { apiAdminRedesAutomatizacionesContactosContactoDeshacerUnionPost } from '../api/fn/operations/api-admin-redes-automatizaciones-contactos-contacto-deshacer-union-post';
 import { apiAdminRedesAutomatizacionesCuentasIdLimitesPut } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-limites-put';
+import { apiAdminRedesAutomatizacionesCuentasIdImportarConversacionesPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-importar-conversaciones-post';
 import { apiAdminRedesAutomatizacionesCuentasIdDesconectarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-desconectar-post';
 import { apiAdminRedesAutomatizacionesCuentasIdPausarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-pausar-post';
 import { apiAdminRedesAutomatizacionesCuentasIdReanudarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-reanudar-post';
@@ -44,6 +45,7 @@ import {
   Puente,
   RedAuto,
   RedConectable,
+  ResultadoImportacion,
   Regla,
   ReglaNueva,
   SaludCuenta,
@@ -144,6 +146,7 @@ export function saludDe(s: RedCuentaSalud, ahora = Date.now()): SaludCuenta {
     },
     ultimo_error: s.ultimoError ? { texto: s.ultimoError, en: s.ultimoErrorEn ?? null } : null,
     latido_en: s.latidoPorteroEn ?? null,
+    historial: s.historial ? { estado: s.historial.estado, en: s.historial.en ?? null, conversaciones: s.historial.conversaciones, mensajes: s.historial.mensajes, aviso: s.historial.aviso ?? null } : null,
     desactualizada: s.fuente === 'CRM',
   };
 }
@@ -253,15 +256,18 @@ export class RedesAutoApi {
   // ---------------------------------------------------------------- cuentas
   async cuentas(): Promise<CuentaAuto[]> {
     const lista = (await this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasGet, {})) ?? []).map(cuentaDe);
-    // Una cuenta que descansa dice a qué hora vuelve (lo sabe el portero); si no responde, se muestra sin la hora.
+    // Lo que solo sabe el portero: a qué hora vuelve una cuenta que descansa y cómo salió la última importación de
+    // conversaciones (su aviso, si falló). Si no responde, la fila se muestra sin eso.
     await Promise.all(
       lista
-        .filter((c) => c.estado === 'LIMITADA')
+        .filter((c) => c.estado !== 'REQUIERE_RECONEXION')
         .map(async (c) => {
           try {
-            c.reanuda_en = (await this.salud(c.id)).cupo?.reanuda_en ?? null;
+            const s = await this.salud(c.id);
+            if (c.estado === 'LIMITADA') c.reanuda_en = s.cupo?.reanuda_en ?? null;
+            c.historial = s.historial ?? null;
           } catch {
-            /* sin la hora */
+            /* sin eso */
           }
         }),
     );
@@ -308,6 +314,21 @@ export class RedesAutoApi {
   /** Deshace la unión de una ficha de red a otra del mismo teléfono. No se había borrado nada. */
   deshacerUnion(contacto: string): Promise<void> {
     return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesContactosContactoDeshacerUnionPost, { contacto }));
+  }
+
+  /**
+   * «Traer conversaciones recientes»: el CRM le pide al portero leer de Meta los mensajes directos recientes y dejarlos
+   * en la Bandeja como historia. Solo lectura: sirve con la cuenta apagada. Siempre responde con un `estado` y, si hace
+   * falta, un `aviso` en lenguaje simple.
+   */
+  importarConversaciones(id: string): Promise<ResultadoImportacion> {
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasIdImportarConversacionesPost, { id })).then((r) => ({
+      estado: r.estado,
+      conversaciones: r.conversaciones,
+      mensajesNuevos: r.mensajesNuevos,
+      mensajesRepetidos: r.mensajesRepetidos,
+      aviso: r.aviso ?? null,
+    }));
   }
 
   desconectar(id: string): Promise<void> {

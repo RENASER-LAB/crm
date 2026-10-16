@@ -119,6 +119,8 @@ export type { RedCuentaNueva } from './models/red-cuenta-nueva';
 export type { RedCuentaSalud } from './models/red-cuenta-salud';
 export type { RedEmbudo } from './models/red-embudo';
 export type { RedEmbudoEtapa } from './models/red-embudo-etapa';
+export type { RedHistorial } from './models/red-historial';
+export type { RedImportacion } from './models/red-importacion';
 export type { RedInteraccion } from './models/red-interaccion';
 export type { RedLimites } from './models/red-limites';
 export type { RedLimitesEntrada } from './models/red-limites-entrada';
@@ -412,6 +414,8 @@ export type { ApiAdminRedesAutomatizacionesContactosContactoDeshacerUnionPost$Pa
 export { apiAdminRedesAutomatizacionesContactosContactoDeshacerUnionPost as apiAdminRedesAutomatizacionesContactosContactoDeshacerUnionPost } from './fn/operations/api-admin-redes-automatizaciones-contactos-contacto-deshacer-union-post';
 export type { ApiAdminRedesAutomatizacionesCuentasIdPausarPost$Params as ApiAdminRedesAutomatizacionesCuentasIdPausarPost$Params } from './fn/operations/api-admin-redes-automatizaciones-cuentas-id-pausar-post';
 export { apiAdminRedesAutomatizacionesCuentasIdPausarPost as apiAdminRedesAutomatizacionesCuentasIdPausarPost } from './fn/operations/api-admin-redes-automatizaciones-cuentas-id-pausar-post';
+export type { ApiAdminRedesAutomatizacionesCuentasIdImportarConversacionesPost$Params as ApiAdminRedesAutomatizacionesCuentasIdImportarConversacionesPost$Params } from './fn/operations/api-admin-redes-automatizaciones-cuentas-id-importar-conversaciones-post';
+export { apiAdminRedesAutomatizacionesCuentasIdImportarConversacionesPost as apiAdminRedesAutomatizacionesCuentasIdImportarConversacionesPost } from './fn/operations/api-admin-redes-automatizaciones-cuentas-id-importar-conversaciones-post';
 export type { ApiAdminRedesAutomatizacionesCuentasIdReanudarPost$Params as ApiAdminRedesAutomatizacionesCuentasIdReanudarPost$Params } from './fn/operations/api-admin-redes-automatizaciones-cuentas-id-reanudar-post';
 export { apiAdminRedesAutomatizacionesCuentasIdReanudarPost as apiAdminRedesAutomatizacionesCuentasIdReanudarPost } from './fn/operations/api-admin-redes-automatizaciones-cuentas-id-reanudar-post';
 export type { ApiAdminRedesAutomatizacionesCuentasIdDesconectarPost$Params as ApiAdminRedesAutomatizacionesCuentasIdDesconectarPost$Params } from './fn/operations/api-admin-redes-automatizaciones-cuentas-id-desconectar-post';
