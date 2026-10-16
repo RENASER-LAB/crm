@@ -116,10 +116,13 @@ def crear_app_portero(
                 from renaser_conversacion.portero.workers.bot import ClienteBotHttp
                 from renaser_conversacion.portero.workers.sobre import ClienteSobreHttp
 
+                # Hacia el CRM el portero se presenta con PORTERO_SERVICIO_TOKEN (la que el CRM espera para
+                # /api/integraciones/redes/v1); no con la del bot, que es otra credencial y otra ruta.
+                token_crm = ajustes.servicio_token.get_secret_value()
                 cat = Catalogo(
                     store,
                     ajustes.catalogo_url or settings.crm_base_url,
-                    settings.crm_token.get_secret_value(),
+                    token_crm,
                     ajustes.clave_transito.get_secret_value(),
                     latidos=latidos,
                     ambito=ajustes.ambito,
@@ -129,10 +132,7 @@ def crear_app_portero(
                     store,
                     canales,
                     bot or ClienteBotHttp(ajustes.bot_url, ajustes.bot_token.get_secret_value()),
-                    crm_sobre
-                    or ClienteSobreHttp(
-                        ajustes.catalogo_url or settings.crm_base_url, settings.crm_token.get_secret_value()
-                    ),
+                    crm_sobre or ClienteSobreHttp(ajustes.catalogo_url or settings.crm_base_url, token_crm),
                     ajustes,
                     latidos,
                     cat,
