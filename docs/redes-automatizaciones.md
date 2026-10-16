@@ -237,3 +237,67 @@ No hay escalones. Tras el despliegue que enciende el portero, en este orden, y c
 3. Conecta el resto de cuentas y la Página. Si algo se ve raro en alguna, *Pausar* esa cuenta y mira el Registro.
 
 Anota en `docs/bitacora.md` la fecha, lo que viste y las cuentas conectadas.
+
+
+## 9. ¿Qué hace cada cuenta? (spec 016)
+
+Cada cuenta de Instagram o Facebook tiene un **propósito**: lo que hace cuando alguien le escribe un mensaje directo y
+ninguna regla lo atiende. Sin propósito, el bot no contesta (así ninguna cuenta ofrece por error un evento de otra).
+
+| Propósito | Qué hace | Para quién |
+|---|---|---|
+| No contesta mensajes (por defecto) | Guarda el mensaje en el Registro, con el porqué. El bot no interviene. | Toda cuenta nueva o sin decidir |
+| Habla de un evento | Responde precio, fechas, lugar y grupo **solo de la campaña elegida**; para inscribirse manda a WhatsApp. | Paraíso de Renaser, Escuela, Kelin, Darren |
+| Solo manda a WhatsApp | Un mensaje fijo con el botón a WhatsApp, una vez cada 24 horas por persona. Sin inteligencia artificial. | Cuentas que solo quieren pasar gente a WhatsApp |
+| Lo atiende una persona | El mensaje queda en la Bandeja esperando a alguien del equipo. | Cuentas que atiende gente |
+
+Orden de decisión: manda la **regla** que ganó; si no hay, manda el **propósito** de la cuenta; si el propósito no se puede
+cumplir (no eligió campaña, la campaña se archivó), la cuenta **no contesta** y el Registro lo dice. Lo seguro gana.
+
+Quien **contesta en las 24 horas siguientes** a un mensaje de una regla con campaña sigue hablando con el bot de esa
+campaña, aunque la cuenta no tenga propósito: es la continuación de lo que la regla empezó. «BAJA», los botones y las
+lecturas nunca dependen del propósito.
+
+### La campaña de una regla
+
+En el editor de reglas, «¿De qué campaña es?» ofrece tres cosas:
+
+- **La de cada cuenta** (lo que viene marcado): una regla para todas las cuentas ofrece en cada una **su** campaña, con
+  el enlace de WhatsApp propio de cada una. Es lo recomendable.
+- **Una en especial**: todas las cuentas ofrecen la misma campaña. Se respeta, pero el editor avisa qué cuentas son de otra.
+- **Ninguna**: la regla contesta sin ofrecer evento.
+
+El editor y el simulador avisan con frases como «En @cuenta no hay campaña: la regla contestará sin ofrecer ningún
+evento» y muestran «En @cuenta esto ofrecería *X* (de la regla / de la cuenta)». Las reglas que ya existían conservan su
+comportamiento (con campaña = «una en especial», sin campaña = «ninguna»).
+
+### Qué cambia al desplegar
+
+1. **Las 10 cuentas quedan en «No contesta mensajes»**, también las que hoy están encendidas. Los comentarios con regla
+   siguen funcionando igual; lo que deja de contestar es el mensaje directo sin regla. Hay que elegir qué hace cada una
+   (abajo) justo después de desplegar.
+2. Se despliega primero el CRM y luego el bot y el portero (el catálogo trae el propósito; un portero nuevo con un CRM
+   viejo deja todo en «no contesta»).
+3. Los recorridos por campaña (spec 012) ahora también corren en Instagram y Facebook, solo para cuentas «Habla de un
+   evento». «Inscribirme» y «Reenviar mi QR» llevan a WhatsApp con el código de un solo uso: en una red no hay teléfono
+   verificado y nada se inscribe desde ahí.
+
+### Pasos en la consola para configurar las 10 cuentas
+
+En **Redes sociales > Automatizaciones > Cuentas**, para cada una de las 10 cuentas (son 3 pasos):
+
+1. Toca **Elegir** junto a «¿Qué hace?» (o **Cambiar**).
+2. Marca qué hace: *Habla de un evento*, *Solo manda a WhatsApp*, *Lo atiende una persona* o *No contesta mensajes*.
+3. Si es un evento, elige su campaña (en *Solo manda a WhatsApp* la campaña es opcional). Toca **Guardar**.
+
+Sugerencia de partida: *paraisoderenaser*, *escuela_renaser*, *kelin.merma* y *darrensupa_oficial* (Instagram y su Página
+de Facebook) en **Habla de un evento** con la campaña de cada una; *renaser.consulting* en **Lo atiende una persona**
+hasta que esté la guía propia (parte 2 de la spec). Cuando termines, enciende cada cuenta: si alguna sigue sin
+propósito, la consola te avisa antes de encenderla.
+
+Si quieres una propuesta automática, `python scripts/proponer_propositos.py --url <CRM>` **solo lee** y sugiere
+«Habla de un evento» para las cuentas cuyas reglas activas comparten una misma campaña. No cambia nada por sí solo.
+
+### Prueba local
+
+`uv run python tools/escenarios_redes.py` (escenarios `prop-*`, motor falso) y `tests/integration/test_proposito_*.py`.

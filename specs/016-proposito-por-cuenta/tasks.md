@@ -16,39 +16,39 @@
 
 ## Bloque 1 (P1): CRM
 
-- [ ] T010 [US2] `V42__red_cuenta_proposito.sql` según [data-model](data-model.md) · Verifica: `MVN` migra desde V41
-- [ ] T011 [US1] `J/aplicacion/ResolucionDeFlujo.java` (espejo del resolutor del portero) + `contracts/resolucion-casos.json` · Verifica: `ResolucionDeFlujoTest` pasa todos los casos
-- [ ] T012 [US2] `J/aplicacion/GestionPropositos.java` y `RepositorioRedes` (leer/guardar propósito): validaciones en llano, revisión del catálogo, auditoría `RED_CUENTA_PROPOSITO` · Verifica: `RedesPropositoIT`
-- [ ] T013 [US3] `GestionReglas`: `campanaModo` (`CUENTA|EXPLICITA|NINGUNA`), compatibilidad con clientes anteriores, validación · Verifica: `RedesPropositoIT`, `RedesAdminIT` existentes en verde
-- [ ] T014 [US1] `CatalogoParaPortero`: `proposito` por cuenta con la herencia resuelta, `campana_modo` por regla, huella de propósitos en el `ETag`; campaña archivada → `null` · Verifica: `CatalogoPropositoIT`
-- [ ] T015 [US2] `AutomatizacionesAdminController` `PUT /cuentas/{id}/proposito`; `ConexionCuentas.Vista` con `proposito` · Verifica: `RedesPropositoIT`
-- [ ] T016 [US4] `ConsultasRedes.simular`: `porCuenta[]` y `mensajeDirecto[]` · Verifica: `SimuladorPropositoIT`
-- [ ] T017 `contracts/openapi-crm.yaml` + regenerar `UI/core/api` · Verifica: `api:gen` sin diff extra y `NG` compila
+- [x] T010 [US2] `V42__red_cuenta_proposito.sql` según [data-model](data-model.md) · Verifica: `MVN` migra desde V41
+- [x] T011 [US1] `J/aplicacion/ResolucionDeFlujo.java` (espejo del resolutor del portero) + `contracts/resolucion-casos.json` · Verifica: `ResolucionDeFlujoTest` pasa todos los casos
+- [x] T012 [US2] `J/aplicacion/GestionPropositos.java` y `RepositorioRedes` (leer/guardar propósito): validaciones en llano, revisión del catálogo, auditoría `RED_CUENTA_PROPOSITO` · Verifica: `RedesPropositoIT`
+- [x] T013 [US3] `GestionReglas`: `campanaModo` (`CUENTA|EXPLICITA|NINGUNA`), compatibilidad con clientes anteriores, validación · Verifica: `RedesPropositoIT`, `RedesAdminIT` existentes en verde
+- [x] T014 [US1] `CatalogoParaPortero`: `proposito` por cuenta con la herencia resuelta, `campana_modo` por regla, huella de propósitos en el `ETag`; campaña archivada → `null` · Verifica: `CatalogoPropositoIT`
+- [x] T015 [US2] `AutomatizacionesAdminController` `PUT /cuentas/{id}/proposito`; `ConexionCuentas.Vista` con `proposito` · Verifica: `RedesPropositoIT`
+- [x] T016 [US4] `ConsultasRedes.simular`: `porCuenta[]` y `mensajeDirecto[]` · Verifica: `SimuladorPropositoIT`
+- [x] T017 `contracts/openapi-crm.yaml` + regenerar `UI/core/api` · Verifica: `api:gen` sin diff extra y `NG` compila
 
 ## Bloque 2 (P1): bot y portero
 
-- [ ] T020 [US2] `CS/../migrations/024_proposito_por_cuenta.sql` · Verifica: `test_portero_migracion.py` (migra desde 023, esquema anterior intacto)
-- [ ] T021 [US1] `portero/dominio/proposito.py`: `ResolutorDeFlujo`, registro de estrategias, `campana_efectiva` · Verifica: `test_proposito_resolucion.py` con los casos compartidos
-- [ ] T022 [US1] `portero/catalogo.py`: aplicar propósito y `campana_modo` (también con la misma `revision`) · Verifica: `test_proposito_catalogo.py`
-- [ ] T023 [US1] `portero/workers/eventos.py`: `_mensaje` aplica el propósito; continuación en 24 h; `NINGUNO` con Registro; `campana_efectiva` en `_enlace_whatsapp`, `_disparo*`, `_contacto` y `ya_recibio` · Verifica: `test_proposito_cuentas.py`
-- [ ] T024 [US1] `dominio/contratos.py` (`campana_codigo`), `dominio/redes.py` (atribución `codigo_dado` una vez por campaña) · Verifica: `test_proposito_bot.py`
-- [ ] T025 [US1] `workers/turnos.py` + `dominio/recorridos.py`: recorte de publicaciones a la campaña, recorridos en redes, `INSCRIBIR`/`REENVIAR_QR` a WhatsApp, sin sobre al CRM · Verifica: `test_proposito_bot.py` (incluye `CAMBIO_DE_CAMPANA`)
-- [ ] T026 [US5] Estrategias `SOLO_ENLACE` y `HUMANO` · Verifica: `test_proposito_cuentas.py`
-- [ ] T027 [US4] `portero/simulacion.py`: cuentas con propósito en el mundo de escenarios · Verifica: `ESCR`
-- [ ] T028 Escenarios `prop-*` en `evals/escenarios-redes.json` y `tools/escenarios_redes.py` · Verifica: `ESCR` con los 71 anteriores + nuevos
+- [x] T020 [US2] `CS/../migrations/024_proposito_por_cuenta.sql` · Verifica: `test_portero_migracion.py` (migra desde 023, esquema anterior intacto)
+- [x] T021 [US1] `portero/dominio/proposito.py`: `ResolutorDeFlujo`, registro de estrategias, `campana_efectiva` · Verifica: `test_proposito_resolucion.py` con los casos compartidos
+- [x] T022 [US1] `portero/catalogo.py`: aplicar propósito y `campana_modo` (también con la misma `revision`) · Verifica: `test_proposito_catalogo.py`
+- [x] T023 [US1] `portero/workers/eventos.py`: `_mensaje` aplica el propósito; continuación en 24 h; `NINGUNO` con Registro; `campana_efectiva` en `_enlace_whatsapp`, `_disparo*`, `_contacto` y `ya_recibio` · Verifica: `test_proposito_cuentas.py`
+- [x] T024 [US1] `dominio/contratos.py` (`campana_codigo`), `dominio/redes.py` (atribución `codigo_dado` una vez por campaña) · Verifica: `test_proposito_bot.py`
+- [x] T025 [US1] `workers/turnos.py` + `dominio/recorridos.py`: recorte de publicaciones a la campaña, recorridos en redes, `INSCRIBIR`/`REENVIAR_QR` a WhatsApp, sin sobre al CRM · Verifica: `test_proposito_bot.py` (incluye `CAMBIO_DE_CAMPANA`)
+- [x] T026 [US5] Estrategias `SOLO_ENLACE` y `HUMANO` · Verifica: `test_proposito_cuentas.py`
+- [x] T027 [US4] `portero/simulacion.py`: cuentas con propósito en el mundo de escenarios · Verifica: `ESCR`
+- [x] T028 Escenarios `prop-*` en `evals/escenarios-redes.json` y `tools/escenarios_redes.py` · Verifica: `ESCR` con los 71 anteriores + nuevos
 
 ## Bloque 3 (P1): consola
 
-- [ ] T030 [US2] `UI/core/redes-auto/*`: tipos, mapeo y `cambiarProposito` · Verifica: `redes-auto-api.spec.ts`
-- [ ] T031 [US2] `cuentas.ts`: tarjeta por cuenta con «¿Qué hace esta cuenta?» en 3 pasos y aviso al encender en `NINGUNO` · Verifica: `cuentas.spec.ts`
-- [ ] T032 [US3] `regla-modelo.ts` y `regla-editor.ts`: «¿De qué campaña es?» (la de cada cuenta / una en especial / ninguna) y avisos · Verifica: `regla-modelo.spec.ts`, `reglas.spec.ts`
-- [ ] T033 [US4] `simulador.ts`: «En @cuenta esto ofrecería X (de la regla / de la cuenta)» y mensaje directo sin regla · Verifica: `simulador.spec.ts`
-- [ ] T034 Revisión de diseño con `emil-design-eng` y `taste-skill`; build de producción · Verifica: `NG`
+- [x] T030 [US2] `UI/core/redes-auto/*`: tipos, mapeo y `cambiarProposito` · Verifica: `redes-auto-api.spec.ts`
+- [x] T031 [US2] `cuentas.ts`: tarjeta por cuenta con «¿Qué hace esta cuenta?» en 3 pasos y aviso al encender en `NINGUNO` · Verifica: `cuentas.spec.ts`
+- [x] T032 [US3] `regla-modelo.ts` y `regla-editor.ts`: «¿De qué campaña es?» (la de cada cuenta / una en especial / ninguna) y avisos · Verifica: `regla-modelo.spec.ts`, `reglas.spec.ts`
+- [x] T033 [US4] `simulador.ts`: «En @cuenta esto ofrecería X (de la regla / de la cuenta)» y mensaje directo sin regla · Verifica: `simulador.spec.ts`
+- [x] T034 Revisión de diseño con `emil-design-eng` y `taste-skill`; build de producción · Verifica: `NG`
 
 ## Bloque 4 (P1): docs
 
-- [ ] T040 `docs/redes-automatizaciones.md` (propósito, migración de las 10 cuentas, pasos de la consola) y script `tools/proponer_propositos.py` (solo lectura) · Verifica: prueba del script
-- [ ] T041 `docs/bitacora.md`
+- [x] T040 `docs/redes-automatizaciones.md` (propósito, migración de las 10 cuentas, pasos de la consola) y script `tools/proponer_propositos.py` (solo lectura) · Verifica: prueba del script
+- [x] T041 `docs/bitacora.md`
 
 **Checkpoint P1**: `MVN`, `PY`, `ESCR`, `NG` en verde.
 
