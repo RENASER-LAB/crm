@@ -54,10 +54,14 @@ public class ConsultasRedes {
     public record Cupo(Integer privada_h, Integer dm_h, Integer publica_h) {
     }
 
+    /** Cómo salió la última importación de conversaciones (nulo si nunca se hizo). El aviso va en lenguaje simple. */
+    public record Historial(String estado, Instant en, int conversaciones, int mensajes, String aviso) {
+    }
+
     public record Salud(UUID cuentaId, String estado, Boolean tokenValido, Instant tokenVenceEn, boolean webhookSuscrito,
                         Instant ultimoEventoEn, int cola, Map<String, Object> cupo, Map<String, Object> cupoUsado,
                         String ultimoError, Instant ultimoErrorEn, Instant latidoPorteroEn, String fuente,
-                        Instant reanudaEn) {
+                        Instant reanudaEn, Historial historial) {
     }
 
     private final RepositorioRedes repositorio;
@@ -160,11 +164,17 @@ public class ConsultasRedes {
                     instante(p.path("ultimo_evento_en")), p.path("cola").asInt(0), cupo, usado,
                     p.path("ultimo_error").isString() ? p.path("ultimo_error").asString() : c.ultimoError(),
                     instante(p.path("ultimo_error_en")), instante(p.path("latido_en")), "PORTERO",
-                    instante(p.path("reanuda_en")));
+                    instante(p.path("reanuda_en")), historial(p.path("historial")));
         } catch (PorteroApi.NoDisponible e) {
             return new Salud(c.id(), c.estado(), tokenValido, c.venceEn(), c.webhookSuscrito(), null, 0, cupo, Map.of(),
-                    c.ultimoError(), null, null, "CRM", null);
+                    c.ultimoError(), null, null, "CRM", null, null);
         }
+    }
+
+    private static Historial historial(JsonNode h) {
+        if (!h.isObject()) return null;
+        return new Historial(h.path("estado").asString(null), instante(h.path("en")), h.path("conversaciones").asInt(0),
+                h.path("mensajes").asInt(0), h.path("aviso").isString() ? h.path("aviso").asString() : null);
     }
 
     private static Instant instante(JsonNode n) {

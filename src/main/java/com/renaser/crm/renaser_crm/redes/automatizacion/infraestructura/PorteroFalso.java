@@ -26,6 +26,36 @@ public class PorteroFalso implements PorteroApi {
         this.caido = caido;
     }
 
+    private final java.util.List<String> importaciones = new java.util.concurrent.CopyOnWriteArrayList<>();
+    private volatile ObjectNode importacion;
+    private volatile ObjectNode historial;
+
+    /** Lo que la salud informa de la última importación (por defecto: nunca se importó). */
+    public void historial(ObjectNode historial) {
+        this.historial = historial;
+    }
+
+    /** Las cuentas para las que se pidió importar conversaciones, en orden. */
+    public java.util.List<String> importaciones() {
+        return importaciones;
+    }
+
+    /** Lo que responderá la próxima importación (por defecto: dos conversaciones, cinco mensajes). */
+    public void importacion(ObjectNode respuesta) {
+        this.importacion = respuesta;
+    }
+
+    @Override
+    public JsonNode importarRecientes(String cuenta) {
+        if (caido) throw new NoDisponible("El portero no responde.");
+        importaciones.add(cuenta);
+        if (importacion != null) return importacion;
+        ObjectNode n = json.createObjectNode();
+        n.put("estado", "OK").put("conversaciones", 2).put("mensajes_nuevos", 5).put("mensajes_repetidos", 0);
+        n.putNull("aviso");
+        return n;
+    }
+
     @Override
     public JsonNode salud(String cuenta) {
         if (caido) throw new NoDisponible("El portero no responde.");
@@ -34,6 +64,7 @@ public class PorteroFalso implements PorteroApi {
         n.putNull("ultimo_evento_en");
         n.putNull("ultimo_error");
         n.putObject("cupo_usado").put("privada_h", 0).put("dm_h", 0).put("publica_h", 0);
+        if (historial != null) n.set("historial", historial);
         return n;
     }
 

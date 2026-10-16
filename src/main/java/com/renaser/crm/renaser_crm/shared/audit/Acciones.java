@@ -142,6 +142,8 @@ public final class Acciones {
     /** El token venció o Meta lo rechazó (190/10/200): el actor es {@code sistema}. */
     public static final String RED_CUENTA_RECONEXION = "RED_CUENTA_RECONEXION";
     public static final String RED_CUENTA_LIMITES = "RED_CUENTA_LIMITES";
+    /** Se pidió traer las conversaciones recientes de la cuenta (solo lectura; el detalle lleva solo conteos). */
+    public static final String RED_CUENTA_HISTORIAL = "RED_CUENTA_HISTORIAL";
     public static final String RED_REGLA_CREADA = "RED_REGLA_CREADA";
     public static final String RED_REGLA_CAMBIADA = "RED_REGLA_CAMBIADA";
     public static final String RED_REGLA_ACTIVADA = "RED_REGLA_ACTIVADA";
