@@ -106,8 +106,14 @@ bitácora.
 
 1. Confirma que la clave de larga duración que ya existe pertenece a la app correcta y que las cuentas de Instagram son
    profesionales.
-2. Cada dueño de cuenta debe tener un rol en la app (administrador, desarrollador o probador). Con eso basta el acceso
-   estándar: sin revisión de app ni verificación del negocio. Cuentas de terceros quedan fuera.
+2. Sin rol, todo es de la empresa: las cuentas de Instagram y las Páginas están en el mismo portafolio comercial
+   (Business Manager) que la app. La clave permanente es la de un usuario del sistema de ese portafolio, con esos activos
+   asignados. No se le da rol en la app a ninguna persona. Cuentas de terceros quedan fuera.
+
+   Nota honesta: con esto basta el acceso estándar para las cuentas de la propia empresa, pero si al probar con la primera
+   cuenta real no llegan los webhooks de comentarios o DMs de personas comunes, hay que pedir Acceso Avanzado o hacer la
+   revisión de la app para `instagram_manage_comments`, `instagram_manage_messages`, `pages_messaging` y
+   `pages_read_engagement`.
 3. Suscribe la URL de webhook `https://<dominio>/webhooks/instagram` con el token de verificación (el de §2), y activa los
    campos `comments`, `messages`, `messaging_postbacks`, `messaging_seen` (y `mentions`). Para Facebook, lo mismo en
    `https://<dominio>/webhooks/messenger` con los campos de la Página (`feed`, `messages`, `messaging_postbacks`).
