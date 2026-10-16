@@ -189,8 +189,10 @@ test('comentario -> regla -> respuesta pública y DM -> contacto de red -> Regis
 
   // La conversación de WhatsApp ahora dice de qué red vino.
   await page.goto(`/conversaciones?pestana=bandeja&vista=todas&q=${TELEFONO}`);
-  const filaWa = page.locator('.cv-fila').first();
-  await expect(filaWa).toContainText('Instagram', { timeout: 30_000 });
+  await page.locator('.cv-fila').first().click();
+  // Sigue siendo una conversación de WhatsApp (se puede responder), pero dice de qué red vino.
+  await expect(page.locator('.vino-de')).toContainText('Vino de un comentario en Instagram', { timeout: 30_000 });
+  await expect(page.locator('.sin-responder')).toHaveCount(0);
   await page.screenshot({ path: `${CAPTURAS}/08-whatsapp-vinculado.png` });
 
   // La ficha del contacto muestra «De las redes».

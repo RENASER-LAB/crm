@@ -66,12 +66,14 @@ export interface VinoDe {
  * identificadores; los títulos salen de las reglas ya cargadas (`reglas`), si están.
  */
 export function vinoDe(c: DatosDeRed, reglas: readonly Regla[] = []): VinoDe | null {
+  // También una conversación de WhatsApp de alguien que vino de una red (vínculo por código): «Vino de»
+  // no depende del canal por el que escribe hoy, sino del origen que el CRM conoce.
   const o = c.origen;
-  if (!o || !esDeRed(c)) return null;
+  if (!o) return null;
   const regla = o.reglaId ? reglas.find((r) => r.id === o.reglaId) : undefined;
   const palabras = regla?.parametros.palabras.length ? regla.parametros.palabras.map((p) => `«${p}»`).join(', ') : null;
   const publicacion = regla?.publicacion_titulo?.trim() || (o.publicacionExterna ? 'una publicación de la cuenta' : null);
-  const nombre = NOMBRE_CANAL[canalDe(c)] ?? 'una red';
+  const nombre = NOMBRE_CANAL[(o.red ?? canalDe(c)).toString().toLowerCase()] ?? 'una red';
   return {
     titulo: `Vino de un comentario en ${nombre}`,
     palabras,
