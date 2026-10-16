@@ -101,7 +101,15 @@ def crear_app_portero(
     ajustes = ajustes or AjustesPortero()
     propio = almacen is None
     store = almacen or Almacen(settings)
-    canales = canales or RegistroCanales.reales(ajustes)
+    if canales is None:
+        if ajustes.canales == "falsos":
+            if settings.environment == "production":
+                raise RuntimeError(
+                    "PORTERO_CANALES=falsos no se admite en producción: los mensajes no saldrían"
+                )
+            canales = RegistroCanales.falsos(ajustes.secretos_instagram() + ajustes.secretos_facebook())
+        else:
+            canales = RegistroCanales.reales(ajustes)
     latidos = latidos or Latidos()
 
     @asynccontextmanager

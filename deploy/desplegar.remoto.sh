@@ -80,6 +80,8 @@ secretos_redes() {
   env_falta RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO && env_set RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO "$(openssl rand -base64 32)"
   # Producción habla con Meta de verdad; el dueño solo agrega los secretos de la app (RENASER_REDES_APP_*).
   env_falta RENASER_REDES_AUTOMATIZACION_MODO && env_set RENASER_REDES_AUTOMATIZACION_MODO meta
+  # Cubo de respaldos (no es un secreto): solo si no hay uno puesto; nunca se pisa un valor existente.
+  env_falta CUBO_RESPALDO && env_set CUBO_RESPALDO "s3://s3-crm-renaser/respaldos"
   # El número de WhatsApp no se genera: lo pone el dueño o sale del de las campañas.
   if env_falta CONVERSATION_WHATSAPP_NUMERO && ! env_falta RENASER_CAMPANAS_WHATSAPP_NUMERO; then
     env_set CONVERSATION_WHATSAPP_NUMERO "$(env_get RENASER_CAMPANAS_WHATSAPP_NUMERO)"

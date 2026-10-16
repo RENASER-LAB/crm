@@ -74,9 +74,15 @@ async def recibir(red: str, request: Request):
     anunciado = request.headers.get("content-length")
     if anunciado and anunciado.isdigit() and int(anunciado) > MAX_CUERPO:
         return _error(413, "cuerpo_grande", "Cuerpo demasiado grande")
-    crudo = await request.body()
-    if len(crudo) > MAX_CUERPO:
-        return _error(413, "cuerpo_grande", "Cuerpo demasiado grande")
+    # Sin confiar en Content-Length (puede faltar): se corta al pasar el tope y no se lee el resto.
+    partes: list[bytes] = []
+    total = 0
+    async for trozo in request.stream():
+        total += len(trozo)
+        if total > MAX_CUERPO:
+            return _error(413, "cuerpo_grande", "Cuerpo demasiado grande")
+        partes.append(trozo)
+    crudo = b"".join(partes)
     if not canal.verificar(request.headers, crudo):
         app.state.contadores["firma_invalida"] += 1
         # Ni cuerpo ni valor de la cabecera: solo si venía y cuánto pesaba.

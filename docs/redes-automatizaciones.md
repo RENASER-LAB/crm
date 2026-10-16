@@ -37,13 +37,14 @@ se leen en el registro del flujo.
 | Cuándo | Qué | Dónde |
 |---|---|---|
 | Antes de nada | Subir la instancia a `t3.medium`, con la IP elástica primero, fuera de un día de evento | `deploy/subir-a-t3-medium.md` |
-| Una vez | Poner `CUBO_RESPALDO=s3://…` en el `.env` de la instancia; y, para recibir avisos, `ALERTAS_SNS_TOPIC` (o `ALERTAS_WEBHOOK_URL`) | §3 y §4 |
+| Una vez | Para recibir avisos, `ALERTAS_SNS_TOPIC` (o `ALERTAS_WEBHOOK_URL`). `CUBO_RESPALDO` ya no: el despliegue lo pone (`s3://s3-crm-renaser/respaldos`) si no existe | §3 y §4 |
 | Una vez | Poner `META_APP_SECRET_IG` y `META_APP_SECRET_FB` (secretos de las apps de Meta) en el `.env` del servidor: nunca en el repo | §6 |
 | Una vez por cuenta | Cargar la clave de larga duración de la cuenta en la consola | §6 |
 | Una vez en Meta | La lista de abajo | §5 |
 
-Los demás secretos internos (`PORTERO_SERVICIO_TOKEN`, `REDES_CLAVE_TRANSITO`, `META_WEBHOOK_VERIFY_TOKEN`) los genera el
-despliegue si faltan. Para ver el de verificación del webhook, una vez, en la instancia: `grep META_WEBHOOK_VERIFY_TOKEN
+Los demás secretos internos (`PORTERO_SERVICIO_TOKEN`, `PORTERO_BOT_TOKEN`, `REDES_CLAVE_TRANSITO`,
+`RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO`, `META_WEBHOOK_VERIFY_TOKEN`) los genera el despliegue si faltan, y también agrega
+`CUBO_RESPALDO=s3://s3-crm-renaser/respaldos` al `.env` si no está (nunca pisa un valor ya puesto). Para ver el de verificación del webhook, una vez, en la instancia: `grep META_WEBHOOK_VERIFY_TOKEN
 /home/ec2-user/renaser/.env`.
 
 ## 3. Alertas
@@ -70,7 +71,8 @@ Ajustes opcionales en el `.env`: `COLA_MAX`, `TOKEN_DIAS_AVISO`, `RESPALDO_MAX_H
 
 - **Bot y portero** (esquema `conversacion`, incluye las tablas `portero_*`): `deploy/respaldo-bot.sh`, cada hora, a
   `$CUBO_RESPALDO/bot/conversacion-AAAAMMDDTHHMMSSZ.dump`. Comprueba que el volcado se lee antes de subirlo y borra lo
-  de más de `RETENCION_DIAS` (30). Añade además en el cubo una regla de ciclo de vida que expire `bot/` a los 90 días.
+  de más de `RETENCION_DIAS` (30). El ciclo de vida ya existe en el cubo (`respaldos/` expira a los 35 días) y el rol de la instancia solo puede listar, leer,
+  escribir y borrar bajo `respaldos/*`.
 - **CRM** (esquema `crm`, con las cuentas y reglas de redes): `deploy/respaldo.sh`, cada hora. Si ya tenías ese cron,
   no se duplica.
 - Perder la instancia es lo grave: los volúmenes de Docker no sobreviven. Con estos dos archivos se rehace todo.
@@ -157,6 +159,25 @@ muestra cada comentario con su porqué en palabras llanas («no coincidió: la p
 token: cambio de contraseña, permisos o rol retirados. No contesta hasta reconectarla: Cuentas ▸ esa cuenta ▸ Reconectar y
 vuelve a pegar la clave o entra por Meta. Lo pendiente se retoma solo si cae dentro de su ventana; lo vencido se marca
 «vencida» y no se envía.
+
+### Cómo se une una persona de la red con su WhatsApp (y qué hace si te equivocas)
+
+- **Primer mensaje**: a quien escribe por primera vez se le ofrece «👉 Seguir por WhatsApp» (un enlace `wa.me` con su código
+  de un solo uso `(r:…)` y el `(c:…)` de la campaña), en lugar de pedirle que escriba su número.
+- **Si escribe un teléfono o un correo en el chat**, se guarda como dato **sin verificar** y se le ofrece el mismo botón para
+  confirmarlo. Nunca se le escribe a un número que no nos escribió, ni se une ninguna ficha por ese dato ni por el nombre.
+- **Al tocar el botón** y escribir el código por WhatsApp, el bot pregunta «¿Eres @usuario de Instagram?» (Sí / No). Solo con
+  «Sí» queda unido. Después le avisa **por la red**: «Tu cuenta quedó vinculada a un WhatsApp terminado en NNNN; si no fuiste
+  tú, responde NO». Un NO desvincula y se lo cuenta al CRM. (Instagram solo deja escribir en las 24 h siguientes a su último
+  mensaje: si ya pasaron, el aviso no sale y queda anotado.)
+- **Fichas repetidas**: si ese teléfono ya tenía otra ficha de red (la misma persona por otra cuenta o red), la nueva se
+  **une** a ella: se juntan etiquetas, campañas y notas del teléfono. No se borra nada; la ficha queda marcada «unida a» y en
+  la ficha del contacto (**De las redes**) hay un botón **Deshacer unión**. Todo queda en la auditoría.
+- **Renovación de la clave**: la hace solo el CRM (cada hora revisa y renueva cuando faltan 10 días). El portero **no**
+  renueva: `PORTERO_RENOVAR_TOKEN` ya no existe. Si el CRM estuviera caído hasta el vencimiento, la cuenta pasa a
+  «Requiere reconexión» en lugar de intentar con una clave muerta.
+- **Límites por cuenta**: Ajustes ▸ «Redes: límites y avisos» deja bajar el tope por hora de cada cuenta; nunca más que el máximo
+  de Meta (750 privados, 3 750 mensajes y 375 respuestas públicas).
 
 ## 7. Evaluación (gratis, sin Meta ni DeepSeek)
 

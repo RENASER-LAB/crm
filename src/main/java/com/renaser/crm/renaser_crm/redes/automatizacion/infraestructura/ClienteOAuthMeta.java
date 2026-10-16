@@ -185,8 +185,9 @@ public class ClienteOAuthMeta implements OAuthMeta {
                         : new EstadoToken(false, null, List.of(), motivo(yo.path("error")));
             }
             exigirApp(red);
-            JsonNode d = get(graph() + "/debug_token", Map.of("input_token", credencial,
-                    "access_token", p.appIdFacebook() + "|" + p.appSecretFacebook()), null).path("data");
+            // El secreto de la app va en la cabecera, no en la dirección; solo `input_token` viaja en la consulta (Meta lo pide así).
+            JsonNode d = get(graph() + "/debug_token", Map.of("input_token", credencial),
+                    p.appIdFacebook() + "|" + p.appSecretFacebook()).path("data");
             boolean valido = d.path("is_valid").asBoolean(false);
             long vence = d.path("expires_at").asLong(0);
             List<String> permisos = new ArrayList<>();

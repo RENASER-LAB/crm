@@ -26,6 +26,12 @@
 	# cache sin pasar por aqui, la ventana nativa de clave no salia y todo daba
 	# 401. La clave la pide ahora la pantalla /login y viaja en cada llamada a
 	# /api; lo que protege los datos sigue siendo esta linea.
+	# Lo que llega a /api/integraciones (bots y portero, con su credencial) es pequeño: más de 2 MiB se corta aquí.
+	@integraciones path /api/integraciones/*
+	request_body @integraciones {
+		max_size 2MB
+	}
+
 	@interno path /api/asistentes* /api/eventos/*/metricas /api/conversaciones* /api/admin* /api/bandeja*
 	basic_auth @interno {
 		puerta {$PANEL_HASH}

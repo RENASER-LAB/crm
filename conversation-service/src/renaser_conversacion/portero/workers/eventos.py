@@ -45,6 +45,14 @@ MOTIVO_RECONEXION = "La cuenta necesita reconectarse: no se contesta hasta enton
 MAX_TEXTO_INTERACCION = 500
 
 
+def _error_corto(exc: Exception) -> str:
+    """Qué queda en `portero_evento.error`: el tipo y, solo de nuestras excepciones, el motivo. El mensaje
+    de una excepción de la base o de la red puede traer datos de la persona: no se guarda."""
+    if isinstance(exc, ValueError | BotNoResponde):
+        return f"{type(exc).__name__}: {exc}"[:300]
+    return type(exc).__name__
+
+
 class BotNoResponde(Exception):
     """El bot no aceptó el evento por ahora: se deshace y se reintenta en la próxima pasada."""
 
@@ -124,7 +132,7 @@ class Procesador:
                 with self.almacen.conexion() as conn:
                     conn.execute(
                         "UPDATE portero_evento SET estado='FALLIDO', error=%s WHERE id=%s",
-                        (f"{type(exc).__name__}: {exc}"[:300], f["id"]),
+                        (_error_corto(exc), f["id"]),
                     )
         self.latidos.late("eventos")
         return hechos

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import AliasChoices, Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -34,6 +36,9 @@ class AjustesPortero(BaseSettings):
     )
     timeout_s: float = Field(10.0, gt=0, le=30, validation_alias="PORTERO_TIMEOUT_S")
     puerto: int = Field(8011, ge=1024, le=65535, validation_alias="PORTERO_PUERTO")
+    # `falsos` (solo desarrollo y ensayos locales): nada sale a Meta, los canales son los de pruebas. En
+    # producción el portero se niega a arrancar así.
+    canales: Literal["reales", "falsos"] = Field("reales", validation_alias="PORTERO_CANALES")
     numero_whatsapp: str = Field("", validation_alias="CONVERSATION_WHATSAPP_NUMERO")
     ambito: str = Field("", validation_alias="PORTERO_AMBITO")  # ámbito de las cuentas de red en el bot
     # Seguridad operativa: cada clase arranca usando solo este % del techo de Meta (decisión del dueño: 80).

@@ -539,3 +539,11 @@ def test_el_registro_del_crm_recibe_usuario_texto_y_estado_de_cada_pierna(mundo)
     assert len(segundos) == 2
     nuevo = segundos[1]["cuerpo"]["resumenes"][0]
     assert nuevo["id"] == r["id"] and nuevo["pierna_privada"] == "ENVIADA"
+
+
+def test_el_error_guardado_no_arrastra_datos_de_la_excepcion():
+    from renaser_conversacion.portero.workers.eventos import BotNoResponde, _error_corto
+
+    assert _error_corto(BotNoResponde("El bot respondió 503")) == "BotNoResponde: El bot respondió 503"
+    # Una excepción de la base o de la red puede traer valores de la consulta: solo queda su tipo.
+    assert _error_corto(RuntimeError("DETAIL: Key (persona)=(rosa_ig) ya existe")) == "RuntimeError"
