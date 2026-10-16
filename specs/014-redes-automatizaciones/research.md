@@ -369,3 +369,49 @@ documentación de Meta (no de OpenReply). Motor de IA falso del bot. Playwright 
 solo uso. 4. IA no escribe comentarios públicos. 5. Cuentas propias con rol de app; terceros fuera de alcance.
 6. TikTok: puente + esqueleto sin capacidades hasta tener acceso. 7. Una sola respuesta pública por persona y
 publicación por hora. 8. Arranque en modo prueba con una cuenta.
+
+## R4-bis. Instagram con «Facebook Login» y un token de System User (decisión del dueño, 16/10/2026)
+
+**Decisión.** Instagram deja la variante «Instagram API with Instagram Login» (`graph.instagram.com`, OAuth por cuenta,
+token de 60 días con renovación) y pasa a **«Instagram API with Facebook Login»** (`graph.facebook.com`), como Facebook:
+**un solo token permanente de System User** de la app principal (permisos `instagram_basic`, `instagram_manage_comments`,
+`instagram_manage_messages`, `pages_show_list`, `pages_read_engagement`, `pages_manage_metadata`, `pages_messaging`,
+`pages_manage_engagement`). Todas las cuentas son de la empresa y cada Instagram profesional está vinculado a una Página.
+
+**Por qué.** (1) Una sola credencial sin caducidad: se acaba la renovación a los 60 días, el `ig_refresh_token`, la
+reconexión por token vencido y el OAuth por cuenta (menos piezas que fallan un domingo). (2) Instagram y Facebook se
+conectan con el mismo flujo en la consola. (3) Los webhooks de las dos redes se firman con la misma clave, la de la app
+principal. (4) No se necesita rol en la app para nadie.
+
+**Cómo queda.**
+
+| Pieza | Antes | Ahora |
+|---|---|---|
+| Conectar | OAuth o clave pegada + usuario y número a mano | `GET /me/accounts?fields=id,name,access_token,instagram_business_account{id,username}` con el token (el del servidor, `RENASER_REDES_META_TOKEN`, o uno pegado) ▸ se elige la cuenta ▸ se guarda cifrado el token de la **Página**, el id de la Página (`red_cuenta.id_pagina`, V41) y el id del usuario de IG (`id_externo`) |
+| Suscripción | `POST graph.instagram.com/{ig}/subscribed_apps` | `POST graph.facebook.com/{page-id}/subscribed_apps` (`messages,messaging_postbacks,feed,mention`); los campos del objeto `instagram` se eligen en el panel Webhooks de la app |
+| Portero, DM y respuesta privada | `POST graph.instagram.com/{ig}/messages` | `POST graph.facebook.com/{page-id}/messages` con `recipient.id` (IGSID) o `recipient.comment_id` |
+| Respuesta pública | `POST /{comment}/replies` | igual, por `graph.facebook.com` |
+| Sondeo | `/me/media`, `/{media}/comments` | `/{ig-user-id}/media`, `/{media}/comments` |
+| Salud | `/me?fields=user_id,username` | `/{ig-user-id}?fields=username` (CRM: `/me` para Facebook) |
+| Vencimiento | 60 días, renovación a ≤ 10 días | no vence; solo se verifica (`REQUIERE_RECONEXION` si Meta lo rechaza) |
+| Firma del webhook | secreto de la app de Instagram | clave de la app principal; `META_APP_SECRET_IG` = `META_APP_SECRET_FB` (solo configuración) |
+
+**Webhook.** El formato es el mismo: `object: "instagram"`, `entry[].id` = id del usuario de IG, `changes` (`comments`,
+`mentions`) y `messaging` (`messages`, `messaging_postbacks`). Única diferencia hallada: Meta documenta la clave
+`comment_id` del comentario en la variante Facebook Login; el parser acepta `id` y `comment_id`.
+
+**Se quita.** OAuth de Instagram y de Facebook (inicio y vuelta, `EstadosOAuth`, `ampliar`/`ig_refresh_token`,
+`debug_token`), las variables `RENASER_REDES_APP_ID_*`, `RENASER_REDES_APP_SECRET_*`, `RENASER_REDES_OAUTH_REDIRECT_URI` y
+`RENASER_REDES_CONSOLA_URL`, y `InstagramFalso.renovar`/`MetaInstagram.renovar` en el portero. Las cuentas de Instagram ya
+conectadas con Instagram Login pasan a «Requiere reconexión» (V41) y conservan sus reglas.
+
+**Qué sigue siendo cierto de R4:** ventanas (7 días / 24 h), límites por hora, una respuesta privada por comentario, Acceso
+Avanzado solo si no llegan los webhooks de personas comunes.
+
+*Documentación consultada el 16/10/2026: `instagram-platform/instagram-api-with-facebook-login/{get-started,comment-moderation}`,
+`instagram-platform/webhooks`, `instagram-platform/instagram-graph-api/reference/{ig-comment,ig-user}`,
+`messenger-platform/instagram/features/{send-message,webhook,private-replies}`, `graph-api/reference/page/subscribed_apps`,
+`facebook-login/guides/access-tokens/get-long-lived` (los tokens de Página «no tienen fecha de expiración») y
+`marketing-api/get-started/authentication` (los de System User no expiran). Que el token de Página sacado de un
+System User no venza es la suma de esas dos fuentes: Meta no lo afirma en una sola frase; el Depurador de tokens lo
+confirma (campo «Expires: Never») y la verificación horaria avisa si se invalida.*

@@ -106,20 +106,15 @@ services:
       RENASER_REDES_META_GRAPH_VERSION: ${RENASER_REDES_META_GRAPH_VERSION:-v26.0}
       RENASER_REDES_IG_POR_DEFECTO: ${RENASER_REDES_IG_POR_DEFECTO:-}
 
-      # Automatizaciones de redes (specs/014). `meta` en producción: cuentas reales, OAuth y el portero. El CRM es el
-      # único dueño de las credenciales (las guarda cifradas y las renueva). Los secretos internos los genera el
-      # despliegue; el dueño solo pone los de la app de Meta (RENASER_REDES_APP_*).
+      # Automatizaciones de redes (specs/014). `meta` en producción: cuentas reales y el portero. El CRM es el
+      # único dueño de las credenciales (guarda cifrado el token de cada Página; no vence y no se renueva). Los secretos
+      # internos los genera el despliegue; el dueño solo pone el token de System User (RENASER_REDES_META_TOKEN) y
+      # la clave de la app para firmar los webhooks (META_APP_SECRET_IG = META_APP_SECRET_FB).
       RENASER_REDES_AUTOMATIZACION_MODO: ${RENASER_REDES_AUTOMATIZACION_MODO:-meta}
       RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO: ${RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO:-}
       REDES_CLAVE_TRANSITO: ${REDES_CLAVE_TRANSITO:-}
       PORTERO_SERVICIO_TOKEN: ${PORTERO_SERVICIO_TOKEN:-}
       RENASER_REDES_PORTERO_URL: ${RENASER_REDES_PORTERO_URL:-http://portero:8011}
-      RENASER_REDES_APP_ID_INSTAGRAM: ${RENASER_REDES_APP_ID_INSTAGRAM:-}
-      RENASER_REDES_APP_ID_FACEBOOK: ${RENASER_REDES_APP_ID_FACEBOOK:-}
-      RENASER_REDES_APP_SECRET_INSTAGRAM: ${RENASER_REDES_APP_SECRET_INSTAGRAM:-}
-      RENASER_REDES_APP_SECRET_FACEBOOK: ${RENASER_REDES_APP_SECRET_FACEBOOK:-}
-      RENASER_REDES_OAUTH_REDIRECT_URI: ${RENASER_REDES_OAUTH_REDIRECT_URI:-https://${DOMINIO}/api/admin/redes/automatizaciones/oauth/vuelta}
-      RENASER_REDES_CONSOLA_URL: ${RENASER_REDES_CONSOLA_URL:-/redes}
       # Fondo del flyer con IA (specs/003, historia 5): la API de imagenes de OpenAI. Apagado y sin
       # clave, la pantalla dice que no esta disponible. Encendido por el dueno el 12/10/2026.
       RENASER_FLYERS_FONDOS_IA: ${RENASER_FLYERS_FONDOS_IA:-false}
@@ -346,7 +341,7 @@ services:
 
   # El portero de redes (specs/014): recibe los webhooks de Instagram/Messenger/TikTok y envía por ellos. Es la
   # MISMA imagen que el bot con otro comando, y un proceso aparte a propósito: si cae, WhatsApp sigue. Arranca
-  # vacío y sano aunque no haya cuentas ni secretos de Meta; lo público (/webhooks/instagram…, /oauth/*) entra por
+  # vacío y sano aunque no haya cuentas ni secretos de Meta; lo público (/webhooks/instagram…) entra por
   # Caddy (deploy/crm.caddy, snippet `portero`) y /interno/* nunca sale de la red de compose.
   portero:
     profiles: ["chatbot"]

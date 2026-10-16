@@ -177,3 +177,11 @@ Salida a producción por escalón (nunca todo junto): (1) cuenta de prueba del e
 | Cola y cupos por cuenta en Postgres (`portero_envio`, `portero_cupo`) | Aislar cuentas sin Redis | Redis/BullMQ: pieza nueva que operar y respaldar |
 | Credencial cifrada en el catálogo al portero | VIII: el portero opera sin CRM | Pedir el token al CRM en cada envío: se detiene sin CRM |
 | Código de vínculo `(r:…)` además de `(c:…)` | Unión verificada (SC-004) | Fiarse del teléfono dicho en el chat o del nombre |
+
+## Enmienda 16/10/2026: Instagram con Facebook Login
+
+Ver `research.md` (R4-bis). Resumen: Instagram usa `graph.facebook.com` y el token de Página de un System User (el mismo
+mecanismo que Facebook); se quitan el OAuth (de las dos redes) y la renovación de tokens; `red_cuenta` gana `id_pagina`
+(CRM V41) y `portero_cuenta` también (bot 022); la consola tiene un solo «Conectar» (token del servidor o pegado ▸ elegir cuenta).
+`ClienteOAuthMeta` pasó a `ClienteConexionMeta` y su única escritura es `suscribirWebhooks`. En el diagrama y la tabla de
+complejidad de arriba, donde dice OAuth o renovación, léase «sin OAuth, sin renovación».

@@ -78,7 +78,7 @@ secretos_redes() {
   fi
   # Esta guarda las credenciales en reposo: si ya existe NO se toca (cambiarla obliga a reconectar las cuentas).
   env_falta RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO && env_set RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO "$(openssl rand -base64 32)"
-  # Producción habla con Meta de verdad; el dueño solo agrega los secretos de la app (RENASER_REDES_APP_*).
+  # Producción habla con Meta de verdad; el dueño solo agrega RENASER_REDES_META_TOKEN y la clave de la app (META_APP_SECRET_IG/FB).
   env_falta RENASER_REDES_AUTOMATIZACION_MODO && env_set RENASER_REDES_AUTOMATIZACION_MODO meta
   # Cubo de respaldos (no es un secreto): solo si no hay uno puesto; nunca se pisa un valor existente.
   env_falta CUBO_RESPALDO && env_set CUBO_RESPALDO "s3://s3-crm-renaser/respaldos"

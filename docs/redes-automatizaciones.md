@@ -38,8 +38,8 @@ se leen en el registro del flujo.
 |---|---|---|
 | Antes de nada | Subir la instancia a `t3.medium`, con la IP elástica primero, fuera de un día de evento | `deploy/subir-a-t3-medium.md` |
 | Una vez | Para recibir avisos, `ALERTAS_SNS_TOPIC` (o `ALERTAS_WEBHOOK_URL`). `CUBO_RESPALDO` ya no: el despliegue lo pone (`s3://s3-crm-renaser/respaldos`) si no existe | §3 y §4 |
-| Una vez | Poner `META_APP_SECRET_IG` y `META_APP_SECRET_FB` (secretos de las apps de Meta) en el `.env` del servidor: nunca en el repo | §6 |
-| Una vez por cuenta | Cargar la clave de larga duración de la cuenta en la consola | §6 |
+| Una vez | Poner `RENASER_REDES_META_TOKEN` (el token de System User) y `META_APP_SECRET_IG` = `META_APP_SECRET_FB` (la clave de la app principal) en el `.env` del servidor: nunca en el repo | §5 |
+| Una vez por cuenta | En la consola, Cuentas ▸ Conectar ▸ elegir la cuenta (no hay que pegar nada) | §6 |
 | Una vez en Meta | La lista de abajo | §5 |
 
 Los demás secretos internos (`PORTERO_SERVICIO_TOKEN`, `PORTERO_BOT_TOKEN`, `REDES_CLAVE_TRANSITO`,
@@ -54,7 +54,8 @@ Los demás secretos internos (`PORTERO_SERVICIO_TOKEN`, `PORTERO_BOT_TOKEN`, `RE
 - **Servicio caído** o sin latido sano: CRM, base, Caddy, bot, worker, portero.
 - **Cola del portero**: más de 200 envíos pendientes en una cuenta, o creciendo en tres revisiones seguidas; envíos
   «despachando» atascados más de 10 min; eventos recibidos sin procesar más de 10 min.
-- **Cuenta sin token**: `REQUIERE_RECONEXION`, o token que vence en menos de 3 días sin haberse renovado solo.
+- **Cuenta sin token**: `REQUIERE_RECONEXION` (Meta rechazó el token). El token de Página de un System User no vence: no hay
+  avisos de vencimiento ni renovación.
 - **Respaldo del bot** que lleva más de 3 horas sin subirse, o sin `CUBO_RESPALDO`.
 - **Disco** al 85 %.
 
@@ -106,22 +107,41 @@ bitácora.
 
 ## 5. Lo que haces una vez en Meta
 
-1. Confirma que la clave de larga duración que ya existe pertenece a la app correcta y que las cuentas de Instagram son
-   profesionales.
-2. Sin rol, todo es de la empresa: las cuentas de Instagram y las Páginas están en el mismo portafolio comercial
-   (Business Manager) que la app. La clave permanente es la de un usuario del sistema de ese portafolio, con esos activos
-   asignados. No se le da rol en la app a ninguna persona. Cuentas de terceros quedan fuera.
+Instagram se conecta con la variante **«Instagram API with Facebook Login»** (`graph.facebook.com`), igual que Facebook:
+**un solo token permanente de System User** maneja las cuentas de Instagram y las Páginas, sin iniciar sesión y sin
+caducidad. No hay OAuth. Cada cuenta de Instagram profesional tiene que estar vinculada a una Página.
+
+1. **El token.** Es el de la app principal (1666094108558405), de un usuario del sistema del portafolio comercial, con los
+   activos asignados (las Páginas y sus cuentas de Instagram) y estos permisos: `instagram_basic`,
+   `instagram_manage_comments`, `instagram_manage_messages`, `pages_show_list`, `pages_read_engagement`,
+   `pages_manage_metadata`, `pages_messaging` y `pages_manage_engagement`. Ponlo en el `.env` del servidor como
+   `RENASER_REDES_META_TOKEN` (ya existe: lo usa la sección de métricas de Redes). Si ese token es solo de lectura, la consola lo dice y pide
+   pegar el de System User con los permisos de mensajería. No se le da rol en la app a ninguna persona.
 
    Nota honesta: con esto basta el acceso estándar para las cuentas de la propia empresa, pero si al probar con la primera
    cuenta real no llegan los webhooks de comentarios o DMs de personas comunes, hay que pedir Acceso Avanzado o hacer la
    revisión de la app para `instagram_manage_comments`, `instagram_manage_messages`, `pages_messaging` y
    `pages_read_engagement`.
-3. Suscribe la URL de webhook `https://<dominio>/webhooks/instagram` con el token de verificación (el de §2), y activa los
-   campos `comments`, `messages`, `messaging_postbacks`, `messaging_seen` (y `mentions`). Para Facebook, lo mismo en
-   `https://<dominio>/webhooks/messenger` con los campos de la Página (`feed`, `messages`, `messaging_postbacks`).
+2. **Webhooks de la app principal** (producto Webhooks). Dos objetos, los dos con la **misma URL del portero**
+   (`https://<dominio>/webhooks/instagram` para Instagram y `https://<dominio>/webhooks/messenger` para la Página) y el
+   token de verificación (el de §2):
+   - objeto **Instagram**: campos `comments`, `messages`, `messaging_postbacks` y `mentions`;
+   - objeto **Page**: campos `feed`, `messages` y `messaging_postbacks`.
+
+   (Meta no deja elegir los campos de Instagram al suscribir la Página por API: se eligen aquí, en el panel.)
+3. **La clave de la app.** Los webhooks de las dos variantes se firman con la clave secreta de la **app principal**:
+   `META_APP_SECRET_IG` = `META_APP_SECRET_FB` = esa clave (Configuración de la app ▸ Básica). El portero sigue leyendo las
+   dos variables; son solo configuración y valen lo mismo. No hace falta el id de la app ni su secreto en el CRM.
 4. Publica la URL de política de privacidad y la de eliminación de datos.
 5. Pasa la app a «Live» cuando quieras dejar el modo desarrollo (en modo desarrollo solo llegan eventos de cuentas con rol).
 6. Verificación del negocio: solo si algún día quieres cuentas ajenas.
+
+Al conectar una cuenta, el CRM suscribe la app a su Página (`POST /{page-id}/subscribed_apps`, campos `messages`,
+`messaging_postbacks`, `feed` y `mention`); con eso llegan los webhooks de la Página y de su Instagram vinculado.
+
+**Instagram que ya estaba conectado con Instagram Login.** Al desplegar, esas cuentas quedan en «Requiere reconexión» y
+apagadas (su token de `graph.instagram.com` no sirve en `graph.facebook.com`). Se vuelven a conectar con el flujo de §6; conservan
+sus reglas.
 
 TikTok: crea o usa la cuenta de TikTok for Business, pide acceso a la Business Messaging API (beta con aprobación) y avisa
 el resultado. Mientras tanto, TikTok es enlace o QR a WhatsApp.
@@ -131,9 +151,16 @@ el resultado. Mientras tanto, TikTok es enlace o QR a WhatsApp.
 > Los nombres de pantalla siguen el diseño de la spec 014 (Redes sociales ▸ Automatizaciones). Si la consola dice otra
 > cosa al construirse, manda la consola y se corrige esta guía.
 
-**Conectar con la clave existente.** Redes sociales ▸ Automatizaciones ▸ **Cuentas** ▸ Conectar ▸ pega la clave de
-larga duración (la ya existente) ▸ elige la cuenta de Instagram o la Página. El CRM la guarda cifrada y la verifica cada
-hora; la renueva solo cuando faltan 10 días o menos. **Conectar con Meta (OAuth)** hace lo mismo sin pegar nada.
+**Conectar (Instagram y Facebook, igual).** Redes sociales ▸ Automatizaciones ▸ **Cuentas** ▸ **Conectar** ▸ elige
+Instagram o Facebook ▸ la consola lista las cuentas que ve el token del servidor (`RENASER_REDES_META_TOKEN`) ▸ eliges la
+cuenta ▸ **Conectar la cuenta** ▸ la enciendes con su interruptor cuando esté lista. No hay que pegar nada ni escribir el
+usuario o el número de la cuenta: salen de la lista. El CRM guarda cifrado el **token de la Página** (no el de System User),
+guarda el id de la Página y suscribe la app a ella. El token de la Página no vence: el CRM solo verifica cada hora que
+Meta lo siga aceptando; no hay renovación.
+
+Si el servidor no tiene el token, o no tiene los permisos de mensajería, la consola lo dice en llano y aparece el campo
+**Token de System User** para pegar uno. «Usar otra clave» hace lo mismo aunque el servidor sí tenga token. El token pegado
+solo sirve para esa conexión (no se guarda) y el del servidor nunca llega a la pantalla.
 
 **Crear la primera regla.** Cuentas ▸ tu cuenta ▸ **Nueva automatización**. Elige la publicación (o «todas», o «el próximo
 reel»), las palabras (por ejemplo `catálogo`), el modo (palabra exacta por defecto; «contiene» y «frase» existen), las
@@ -156,8 +183,8 @@ muestra cada comentario con su porqué en palabras llanas («no coincidió: la p
 **Embudo** muestra, por publicación, cuántas personas pasaron de comentario a mensaje, a WhatsApp, a inscripción y a asistencia.
 
 **Si una cuenta pide reconexión.** La cuenta pasa a «Requiere reconexión» (y llega una alerta) cuando Meta rechaza el
-token: cambio de contraseña, permisos o rol retirados. No contesta hasta reconectarla: Cuentas ▸ esa cuenta ▸ Reconectar y
-vuelve a pegar la clave o entra por Meta. Lo pendiente se retoma solo si cae dentro de su ventana; lo vencido se marca
+token: se revocó, el System User perdió el permiso o la Página. No contesta hasta reconectarla: Cuentas ▸ esa cuenta ▸
+**Volver a conectar** y eliges la cuenta otra vez (con un token válido). Lo pendiente se retoma solo si cae dentro de su ventana; lo vencido se marca
 «vencida» y no se envía.
 
 ### Cómo se une una persona de la red con su WhatsApp (y qué hace si te equivocas)
@@ -173,8 +200,8 @@ vuelve a pegar la clave o entra por Meta. Lo pendiente se retoma solo si cae den
 - **Fichas repetidas**: si ese teléfono ya tenía otra ficha de red (la misma persona por otra cuenta o red), la nueva se
   **une** a ella: se juntan etiquetas, campañas y notas del teléfono. No se borra nada; la ficha queda marcada «unida a» y en
   la ficha del contacto (**De las redes**) hay un botón **Deshacer unión**. Todo queda en la auditoría.
-- **Renovación de la clave**: la hace solo el CRM (cada hora revisa y renueva cuando faltan 10 días). El portero **no**
-  renueva: `PORTERO_RENOVAR_TOKEN` ya no existe. Si el CRM estuviera caído hasta el vencimiento, la cuenta pasa a
+- **Sin renovación de la clave**: el token de Página de un System User no vence. El CRM solo verifica cada hora que Meta lo
+  siga aceptando; el portero tampoco renueva (`PORTERO_RENOVAR_TOKEN` no existe). Si Meta lo rechaza, la cuenta pasa a
   «Requiere reconexión» en lugar de intentar con una clave muerta.
 - **Límites por cuenta**: Ajustes ▸ «Redes: límites y avisos» deja bajar el tope por hora de cada cuenta; nunca más que el máximo
   de Meta (750 privados, 3 750 mensajes y 375 respuestas públicas).
