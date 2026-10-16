@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, request as contextos, test } from '@playwright/test';
 import { createHmac } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { entrarEnLaConsola } from './consola';
@@ -149,11 +149,11 @@ test('comentario -> regla -> respuesta pública y DM -> contacto de red -> Regis
   await expect(page.locator('.cv-fila', { hasText: 'Instagram' })).toHaveCount(0);
   await page.getByLabel('Red', { exact: true }).selectOption('');
   await page.locator('.cv-fila', { hasText: `@${USUARIO}` }).first().click();
-  await expect(page.locator('.hilo, app-hilo, .mensajes').first()).toBeVisible();
+  await expect(page.locator('.cv-hilo-titulo')).toBeVisible();
   await page.screenshot({ path: `${CAPTURAS}/07-conversacion-de-instagram.png` });
 
   // ---- 7. el vínculo: el DM trae el enlace a WhatsApp con el código; la persona lo escribe y confirma «Sí»
-  const bot = await request.newContext({ baseURL: BOT });
+  const bot = await contextos.newContext({ baseURL: BOT });
   const sesion = await bot.post('/v1/sesion', { data: { login: process.env.E2E_USUARIO, password: process.env.E2E_CLAVE } });
   expect(sesion.status()).toBe(200);
   const cuentas = (await (await bot.get('/v1/cuentas')).json()) as { items: { account_id: string; cuenta_externa: string }[] };
