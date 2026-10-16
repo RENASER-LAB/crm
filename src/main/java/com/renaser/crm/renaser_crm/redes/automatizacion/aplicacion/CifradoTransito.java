@@ -50,7 +50,7 @@ public class CifradoTransito {
     }
 
     /** Con el nonce dado: solo para fijar el formato en las pruebas. */
-    String cifrar(String claro, byte[] nonce) {
+    public String cifrar(String claro, byte[] nonce) {
         try {
             Cipher aes = Cipher.getInstance("AES/GCM/NoPadding");
             aes.init(Cipher.ENCRYPT_MODE, clave, new GCMParameterSpec(BITS_ETIQUETA, nonce));

@@ -63,7 +63,7 @@ class ConexionCuentasIT extends PruebaRedes {
 
         JsonNode cuenta = leer(catalogo(0).andExpect(status().isOk())).path("cuentas").get(0);
         String viaje = cuenta.path("credencial_cifrada").asString();
-        assertThat(viaje).startsWith("v1:").doesNotContain(CLAVE);
+        assertThat(viaje).doesNotStartWith("v1:").doesNotContain(CLAVE); // base64(nonce+cifrado), el formato que lee el portero
         assertThat(cifrado.delTransito(viaje)).isEqualTo(CLAVE);
         assertThat(cuenta.path("source_id").asString()).isEqualTo("cuenta:instagram:17841400000000001");
         assertThat(c.path("id").asString()).isNotBlank();

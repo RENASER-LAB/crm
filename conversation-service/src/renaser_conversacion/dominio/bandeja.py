@@ -78,9 +78,12 @@ class Bandeja:
         search=None,
         pending=None,
         postulantes="excluir",
+        canal=None,
     ):
-        """`postulantes`: `excluir` (por defecto) oculta las conversaciones de postulantes de EX salvo
-        que esperen a una persona; `solo` muestra únicamente esas (spec 007)."""
+        """`canal` (spec 014): sin él, solo la cuenta pedida (WhatsApp, como siempre); `todos` o el nombre
+        de un canal (`instagram`, `messenger`, `whatsapp`) lista las conversaciones de todas las cuentas del
+        mismo ámbito que el actor puede ver. `postulantes`: `excluir` (por defecto) oculta las de postulantes
+        de EX salvo que esperen a una persona; `solo` muestra únicamente esas (spec 007)."""
         if postulantes not in ("excluir", "solo"):
             raise ErrorDominio("filtro_invalido", "postulantes admite excluir o solo", 422)
         contexto = digest(
@@ -91,6 +94,7 @@ class Bandeja:
                 "search": search,
                 "pending": pending,
                 "postulantes": postulantes,
+                "canal": canal,
                 "type": "conversations",
             }
         )
@@ -100,24 +104,34 @@ class Bandeja:
         except (ValueError, TypeError):
             raise ErrorDominio("cursor_invalido", "Cursor inválido", 422) from None
         with self.almacen.conexion() as conn:
-            self._cuenta(conn, actor, account_id)
+            cuenta = self._cuenta(conn, actor, account_id)
+            cuentas = [account_id]
+            if canal:
+                cuentas = []
+                for otra in actor["cuentas"]:
+                    c = self._cuenta(conn, actor, otra)
+                    if c["ambito"] == cuenta["ambito"] and canal in ("todos", c["proveedor"]):
+                        cuentas.append(c["id"])
             rows = conn.execute(
-                """SELECT c.*,i.interlocutor,
+                """SELECT c.*,i.interlocutor,i.evidencia->>'usuario' AS usuario,a.proveedor,
                 (SELECT max(m.occurred_at) FROM mensaje m WHERE m.conversacion_id=c.id) AS last_activity
                 FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
-                WHERE c.cuenta_id=%s AND (%s::uuid IS NULL OR c.id<%s)
+                JOIN cuenta_canal a ON a.id=c.cuenta_id
+                WHERE c.cuenta_id=ANY(%s::uuid[]) AND (%s::uuid IS NULL OR c.id<%s)
                 AND (%s::text IS NULL OR c.atencion=%s)
-                AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0)
+                AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0
+                     OR position(lower(%s) in lower(coalesce(i.evidencia->>'usuario','')))>0)
                 AND (%s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%s)
                 AND CASE WHEN %s::text='solo' THEN c.postulante
                     ELSE NOT c.postulante OR c.atencion IN ('PENDIENTE_HUMANO','TOMADA') END
                 ORDER BY c.id DESC LIMIT %s""",
                 (
-                    account_id,
+                    cuentas,
                     anterior,
                     anterior,
                     state,
                     state,
+                    search,
                     search,
                     search,
                     pending,
@@ -137,6 +151,8 @@ class Bandeja:
                     interlocutor=c["interlocutor"],
                     operador_id=c["operador_id"],
                     last_activity=c["last_activity"],
+                    canal=c["proveedor"] if canal else None,
+                    usuario=c["usuario"],
                 )
                 for c in rows[:limit]
             ]

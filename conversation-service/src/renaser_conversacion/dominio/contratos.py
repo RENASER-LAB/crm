@@ -577,9 +577,12 @@ class ResumenConversacion(Contrato):
     revision: Annotated[int, Field(ge=0, strict=True)]
     pending: bool
     window_until: FechaUTC | None = None
-    interlocutor: str = Field(pattern=r"^[0-9]{5,20}$")
+    # Un teléfono, o `<red>:<id>` si la persona escribió por una red (spec 014).
+    interlocutor: str = Field(pattern=r"^(?:[0-9]{5,20}|[a-z]+:[A-Za-z0-9_.\-]{1,128})$")
     operador_id: IdNuevo | None = None
     last_activity: FechaUTC | None = None
+    canal: Literal["whatsapp", "instagram", "messenger", "tiktok"] | None = None
+    usuario: Annotated[str, Field(max_length=64)] | None = None
 
 
 class MensajeListado(Contrato):
