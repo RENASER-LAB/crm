@@ -141,6 +141,7 @@ public final class Acciones {
     public static final String RED_CUENTA_DESCONECTADA = "RED_CUENTA_DESCONECTADA";
     /** El token venció o Meta lo rechazó (190/10/200): el actor es {@code sistema}. */
     public static final String RED_CUENTA_RECONEXION = "RED_CUENTA_RECONEXION";
+    public static final String RED_CUENTA_LIMITES = "RED_CUENTA_LIMITES";
     public static final String RED_REGLA_CREADA = "RED_REGLA_CREADA";
     public static final String RED_REGLA_CAMBIADA = "RED_REGLA_CAMBIADA";
     public static final String RED_REGLA_ACTIVADA = "RED_REGLA_ACTIVADA";
@@ -148,6 +149,8 @@ public final class Acciones {
     public static final String RED_REGLA_BORRADA = "RED_REGLA_BORRADA";
     public static final String RED_VINCULO_CREADO = "RED_VINCULO_CREADO";
     public static final String RED_VINCULO_REVOCADO = "RED_VINCULO_REVOCADO";
+    public static final String RED_CONTACTO_UNIDO = "RED_CONTACTO_UNIDO";
+    public static final String RED_CONTACTO_UNION_DESHECHA = "RED_CONTACTO_UNION_DESHECHA";
 
     private Acciones() {
     }

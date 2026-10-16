@@ -43,8 +43,8 @@ class ConexionCuentasIT extends PruebaRedes {
         assertThat(c.path("estado").asString()).isEqualTo("PAUSADA");
         assertThat(c.path("activa").asBoolean()).isFalse();
         assertThat(c.path("limites").path("privada_h").asInt()).isEqualTo(600);
-        assertThat(c.path("limites").path("dm_h").asInt()).isEqualTo(2400);
-        assertThat(c.path("limites").path("publica_h").asInt()).isEqualTo(240);
+        assertThat(c.path("limites").path("dm_h").asInt()).isEqualTo(3000);
+        assertThat(c.path("limites").path("publica_h").asInt()).isEqualTo(300);
         assertThat(c.toString()).doesNotContain(CLAVE).doesNotContain("credencial");
         assertThat(meta.suscritas()).contains("INSTAGRAM:17841400000000001");
 
@@ -63,8 +63,8 @@ class ConexionCuentasIT extends PruebaRedes {
 
         JsonNode cuenta = leer(catalogo(0).andExpect(status().isOk())).path("cuentas").get(0);
         String viaje = cuenta.path("credencial_cifrada").asString();
-        assertThat(viaje).startsWith("v1:").doesNotContain(CLAVE);
-        assertThat(cifrado.delTransito(viaje, cuenta.path("source_id").asString())).isEqualTo(CLAVE);
+        assertThat(viaje).doesNotStartWith("v1:").doesNotContain(CLAVE); // base64(nonce+cifrado), el formato que lee el portero
+        assertThat(cifrado.delTransito(viaje)).isEqualTo(CLAVE);
         assertThat(cuenta.path("source_id").asString()).isEqualTo("cuenta:instagram:17841400000000001");
         assertThat(c.path("id").asString()).isNotBlank();
     }
@@ -149,5 +149,33 @@ class ConexionCuentasIT extends PruebaRedes {
         List<String> acciones = jdbc.sql("select accion from crm.auditoria where accion like 'RED_CUENTA_%' order by ocurrido_en")
                 .query(String.class).list();
         assertThat(acciones).contains("RED_CUENTA_CONECTADA", "RED_CUENTA_PAUSADA", "RED_CUENTA_REANUDADA", "RED_CUENTA_DESCONECTADA");
+    }
+
+    @Test
+    @DisplayName("los límites por hora se editan por cuenta, nunca por encima del techo de Meta, y suben la revisión del catálogo")
+    void limitesPorCuenta() throws Exception {
+        String id = conectarInstagram().path("id").asString();
+        long antes = leer(catalogo(0)).path("revision").asLong();
+
+        JsonNode c = leer(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put(BASE + "/cuentas/" + id + "/limites").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"privadaH\":300,\"dmH\":1000}")).andExpect(status().isOk()));
+        assertThat(c.path("limites").path("privada_h").asInt()).isEqualTo(300);
+        assertThat(c.path("limites").path("dm_h").asInt()).isEqualTo(1000);
+        assertThat(c.path("limites").path("publica_h").asInt()).isEqualTo(300); // el que no se mandó, igual
+        JsonNode enCatalogo = leer(catalogo(antes)).path("cuentas").get(0);
+        assertThat(enCatalogo.path("limites").path("privada_h").asInt()).isEqualTo(300);
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'RED_CUENTA_LIMITES'").query(Long.class).single())
+                .isEqualTo(1);
+
+        // Techos de Meta: 750 privadas, 3 750 DM y 375 públicas por hora.
+        for (String exceso : List.of("{\"privadaH\":751}", "{\"dmH\":3751}", "{\"publicaH\":376}", "{\"dmH\":-1}")) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .put(BASE + "/cuentas/" + id + "/limites").contentType(MediaType.APPLICATION_JSON).content(exceso))
+                    .andExpect(status().isUnprocessableContent());
+        }
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put(BASE + "/cuentas/" + Uuid7.nuevo() + "/limites").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound());
     }
 }

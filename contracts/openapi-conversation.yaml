@@ -509,6 +509,19 @@ paths:
           title: Postulantes
         description: 'Postulantes de EX: `excluir` los oculta salvo que esperen a
           una persona; `solo` muestra únicamente sus conversaciones.'
+      - name: canal
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^(todos|whatsapp|instagram|messenger|tiktok)$
+          - type: 'null'
+          description: 'Sin él, solo la cuenta pedida. `todos` o un canal: las cuentas
+            del mismo ámbito.'
+          title: Canal
+        description: 'Sin él, solo la cuenta pedida. `todos` o un canal: las cuentas
+          del mismo ámbito.'
       responses:
         '200':
           description: Successful Response
@@ -2881,9 +2894,11 @@ components:
           const: DISPARO
           title: Tipo
         comentario_id:
-          type: string
-          maxLength: 256
-          minLength: 1
+          anyOf:
+          - type: string
+            maxLength: 256
+            minLength: 1
+          - type: 'null'
           title: Comentario Id
         publicacion:
           anyOf:
@@ -2912,8 +2927,16 @@ components:
           $ref: '#/components/schemas/ContenidoInicialRed'
         ventana:
           type: string
-          const: PRIVADA_7D
+          enum:
+          - PRIVADA_7D
+          - MENSAJERIA_24H
           title: Ventana
+        texto_origen:
+          anyOf:
+          - type: string
+            maxLength: 1000
+          - type: 'null'
+          title: Texto Origen
       additionalProperties: false
       type: object
       required:
@@ -2924,13 +2947,17 @@ components:
       - persona
       - crudo_hash
       - tipo
-      - comentario_id
       - regla_id
       - contenido_inicial
       - ventana
       title: DisparoRed
-      description: El portero decidió abrir conversación tras un comentario; el bot
-        es el único emisor desde aquí.
+      description: 'El portero decidió abrir conversación: tras un comentario (respuesta
+        privada, 7 días) o tras un DM,
+
+        una mención o una respuesta a historia que una regla atiende (mensaje directo,
+        24 h). Desde aquí el bot
+
+        es el único emisor.'
     ErrorEstandar:
       properties:
         code:
@@ -3269,6 +3296,10 @@ components:
             maxLength: 256
           - type: 'null'
           title: Ref
+        derivar_humano:
+          type: boolean
+          title: Derivar Humano
+          default: false
       additionalProperties: false
       type: object
       required:
@@ -3812,7 +3843,7 @@ components:
           title: Window Until
         interlocutor:
           type: string
-          pattern: ^[0-9]{5,20}$
+          pattern: ^(?:[0-9]{5,20}|[a-z]+:[A-Za-z0-9_.\-]{1,128})$
           title: Interlocutor
         operador_id:
           anyOf:
@@ -3827,6 +3858,22 @@ components:
             format: date-time
           - type: 'null'
           title: Last Activity
+        canal:
+          anyOf:
+          - type: string
+            enum:
+            - whatsapp
+            - instagram
+            - messenger
+            - tiktok
+          - type: 'null'
+          title: Canal
+        usuario:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Usuario
       additionalProperties: false
       type: object
       required:

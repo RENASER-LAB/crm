@@ -122,6 +122,8 @@ export interface ConsultaBandeja {
   pending?: boolean;
   postulantes?: 'excluir' | 'solo';
   search?: string;
+  /** Filtro de red, en el servidor: `instagram`, `facebook`, `messenger`, `whatsapp`; sin él, todas. */
+  red?: string;
 }
 
 /** Una toma, devolución o cierre ya armado: reintentarlo es mandar este mismo objeto. */
@@ -272,6 +274,7 @@ export class BandejaApi {
       ...(consulta.pending ? { pending: true } : {}),
       ...(consulta.postulantes === 'solo' ? { postulantes: 'solo' as const } : {}),
       ...(consulta.search?.trim() ? { search: consulta.search.trim() } : {}),
+      ...(consulta.red ? { red: consulta.red.toUpperCase() as 'WHATSAPP' | 'INSTAGRAM' | 'FACEBOOK' | 'MESSENGER' | 'TIKTOK' } : {}),
       ...(cursor ? { cursor } : {}),
       limit: TAMANO_PAGINA,
     };

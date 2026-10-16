@@ -37,6 +37,41 @@ def encolar(conn, tipo: str, cuerpo: dict) -> str:
     return str(sobre_id)
 
 
+def resumenes(conn, ids) -> None:
+    """Encola para el CRM el resumen de estas interacciones (el «Registro» de la consola).
+
+    El id de la interacción viaja con él: reenviarlo cuando una pierna cambia (el DM salió, quedó incierto)
+    actualiza el mismo registro en el CRM en lugar de duplicarlo."""
+    ids = list(ids)
+    if not ids:
+        return
+    filas = conn.execute(
+        """SELECT i.*, c.red, c.id_externo AS cuenta_externa FROM portero_interaccion i
+        JOIN portero_cuenta c ON c.id = i.cuenta_id WHERE i.id = ANY(%s) ORDER BY i.creado_en, i.id""",
+        (ids,),
+    ).fetchall()
+    cuerpo = {
+        "resumenes": [
+            {
+                "id": str(f["id"]),
+                "cuenta": f"cuenta:{f['red']}:{f['cuenta_externa']}",
+                **({"regla": str(f["regla_id"])} if f["regla_id"] else {}),
+                **({"publicacion": f["publicacion_externa"]} if f["publicacion_externa"] else {}),
+                "tipo": f["tipo"],
+                "resultado": f["resultado"],
+                **({"motivo": f["motivo"]} if f["motivo"] else {}),
+                **({"texto": f["texto"]} if f["texto"] else {}),
+                **({"usuario": f["usuario"]} if f["usuario"] else {}),
+                "pierna_publica": f["pierna_publica"],
+                "pierna_privada": f["pierna_privada"],
+                "ocurrio_en": f["creado_en"].isoformat(),
+            }
+            for f in filas
+        ]
+    }
+    encolar(conn, "interacciones", cuerpo)
+
+
 class ClienteSobre(Protocol):
     def enviar(self, tipo: str, clave: str, cuerpo: dict) -> int | None:
         """Código HTTP, o None si no hubo respuesta."""

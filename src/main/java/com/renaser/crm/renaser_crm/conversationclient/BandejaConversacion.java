@@ -203,7 +203,7 @@ public interface BandejaConversacion {
         public Respuesta conversaciones(UUID cuenta, Map<String, String> filtros) {
             var q = new LinkedHashMap<String, String>();
             q.put("account_id", cuenta.toString());
-            for (String k : new String[] {"state", "pending", "postulantes", "search", "cursor", "limit"}) {
+            for (String k : new String[] {"state", "pending", "postulantes", "search", "cursor", "limit", "canal"}) {
                 if (filtros.get(k) != null) q.put(k, filtros.get(k));
             }
             return llamar("GET", "/v1/conversaciones", q, null, null);

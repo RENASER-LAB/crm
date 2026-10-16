@@ -105,6 +105,21 @@ services:
       RENASER_REDES_META_TOKEN: ${RENASER_REDES_META_TOKEN:-}
       RENASER_REDES_META_GRAPH_VERSION: ${RENASER_REDES_META_GRAPH_VERSION:-v26.0}
       RENASER_REDES_IG_POR_DEFECTO: ${RENASER_REDES_IG_POR_DEFECTO:-}
+
+      # Automatizaciones de redes (specs/014). `meta` en producción: cuentas reales, OAuth y el portero. El CRM es el
+      # único dueño de las credenciales (las guarda cifradas y las renueva). Los secretos internos los genera el
+      # despliegue; el dueño solo pone los de la app de Meta (RENASER_REDES_APP_*).
+      RENASER_REDES_AUTOMATIZACION_MODO: ${RENASER_REDES_AUTOMATIZACION_MODO:-meta}
+      RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO: ${RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO:-}
+      REDES_CLAVE_TRANSITO: ${REDES_CLAVE_TRANSITO:-}
+      PORTERO_SERVICIO_TOKEN: ${PORTERO_SERVICIO_TOKEN:-}
+      RENASER_REDES_PORTERO_URL: ${RENASER_REDES_PORTERO_URL:-http://portero:8011}
+      RENASER_REDES_APP_ID_INSTAGRAM: ${RENASER_REDES_APP_ID_INSTAGRAM:-}
+      RENASER_REDES_APP_ID_FACEBOOK: ${RENASER_REDES_APP_ID_FACEBOOK:-}
+      RENASER_REDES_APP_SECRET_INSTAGRAM: ${RENASER_REDES_APP_SECRET_INSTAGRAM:-}
+      RENASER_REDES_APP_SECRET_FACEBOOK: ${RENASER_REDES_APP_SECRET_FACEBOOK:-}
+      RENASER_REDES_OAUTH_REDIRECT_URI: ${RENASER_REDES_OAUTH_REDIRECT_URI:-https://${DOMINIO}/api/admin/redes/automatizaciones/oauth/vuelta}
+      RENASER_REDES_CONSOLA_URL: ${RENASER_REDES_CONSOLA_URL:-/redes}
       # Fondo del flyer con IA (specs/003, historia 5): la API de imagenes de OpenAI. Apagado y sin
       # clave, la pantalla dice que no esta disponible. Encendido por el dueno el 12/10/2026.
       RENASER_FLYERS_FONDOS_IA: ${RENASER_FLYERS_FONDOS_IA:-false}
@@ -287,6 +302,17 @@ services:
       CONVERSATION_EX_SECRETO_ENTRADA: ${CONVERSATION_EX_SECRETO_ENTRADA:-}
       CONVERSATION_EX_SECRETO_SALIDA: ${CONVERSATION_EX_SECRETO_SALIDA:-}
       CONVERSATION_EX_TIMEOUT_S: ${CONVERSATION_EX_TIMEOUT_S:-3}
+      # Redes sociales (specs/014): el bot delega al portero lo que se envía por Instagram/Messenger.
+      # Sin PORTERO_URL el bot es solo WhatsApp, como antes.
+      PORTERO_URL: ${PORTERO_URL:-http://portero:8011}
+      PORTERO_SERVICIO_TOKEN: ${PORTERO_SERVICIO_TOKEN:-}
+      # Cuánto espera el acuse del portero antes de dejar un envío como INCIERTO (nunca se reenvía a ciegas).
+      PORTERO_PLAZO_ACUSE_S: ${PORTERO_PLAZO_ACUSE_S:-900}
+      # La credencial con la que el portero habla con el bot (se genera sola; en la base va solo su sha256).
+      PORTERO_BOT_TOKEN: ${PORTERO_BOT_TOKEN:-}
+      # El número al que lleva el botón «Seguir por WhatsApp». No se pide aparte: es el mismo de las campañas.
+      # Lo pone el dueño en CONVERSATION_WHATSAPP_NUMERO o, si no, sale de RENASER_CAMPANAS_WHATSAPP_NUMERO.
+      CONVERSATION_WHATSAPP_NUMERO: ${CONVERSATION_WHATSAPP_NUMERO:-${RENASER_CAMPANAS_WHATSAPP_NUMERO:-51928439930}}
     restart: "no"
 
   conversation-api:
@@ -342,6 +368,7 @@ services:
       META_WEBHOOK_VERIFY_TOKEN: ${META_WEBHOOK_VERIFY_TOKEN:-}
       REDES_CLAVE_TRANSITO: ${REDES_CLAVE_TRANSITO:-}
       META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
+      # El portero presenta PORTERO_SERVICIO_TOKEN al bot con la credencial PORTERO_BOT_TOKEN (ya viene del bloque común).
       # Seguridad operativa: cada cuenta nueva arranca usando solo este % del tope de Meta (el interruptor por
       # cuenta —pausar— vive en la consola). Subirlo es decisión de quien opera, no del código.
       PORTERO_CUPO_INICIAL_PCT: ${PORTERO_CUPO_INICIAL_PCT:-80}

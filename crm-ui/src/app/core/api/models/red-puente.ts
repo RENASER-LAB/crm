@@ -9,6 +9,11 @@ export interface RedPuente {
   enlace: string;
 
   /**
+   * Personas que ya llegaron desde una red con el código de esa campaña
+   */
+  entradas?: number;
+
+  /**
    * PNG en base64, sin datos personales
    */
   qrPng: string;

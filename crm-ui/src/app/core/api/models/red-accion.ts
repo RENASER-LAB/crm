@@ -4,5 +4,5 @@
 export interface RedAccion {
   etiqueta?: string | null;
   texto?: string | null;
-  tipo: 'RESPONDER_PUBLICO' | 'ENVIAR_DM' | 'PASAR_A_WHATSAPP' | 'ETIQUETAR' | 'IGNORAR';
+  tipo: 'RESPONDER_PUBLICO' | 'ENVIAR_DM' | 'PASAR_A_WHATSAPP' | 'ETIQUETAR' | 'IGNORAR' | 'DERIVAR_HUMANO';
 }

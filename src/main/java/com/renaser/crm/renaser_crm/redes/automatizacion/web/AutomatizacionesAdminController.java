@@ -123,6 +123,12 @@ public class AutomatizacionesAdminController {
         return conexion.reanudar(id);
     }
 
+    /** Límites por hora de la cuenta; nunca por encima del techo de Meta. */
+    @PutMapping("/cuentas/{id}/limites")
+    public ConexionCuentas.Vista limites(@PathVariable UUID id, @RequestBody ConexionCuentas.Limites limites) {
+        return conexion.cambiarLimites(id, limites);
+    }
+
     @PostMapping("/cuentas/{id}/desconectar")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void desconectar(@PathVariable UUID id) {
@@ -212,12 +218,19 @@ public class AutomatizacionesAdminController {
     @GetMapping("/puente")
     public ObjectNode puente(@RequestParam UUID campana, @RequestParam(required = false) String red) {
         var p = puente.de(campana);
-        return json.createObjectNode().put("enlace", p.enlace()).put("qrPng", p.qrPng());
+        return json.createObjectNode().put("enlace", p.enlace()).put("qrPng", p.qrPng()).put("entradas", p.entradas());
     }
 
     @GetMapping("/publicaciones")
     public List<SelectorDePublicaciones.Opcion> publicaciones(@RequestParam UUID cuenta) {
         return selector.de(cuenta);
+    }
+
+    /** Deshace la unión de una ficha de red a otra (no se había borrado nada). */
+    @PostMapping("/contactos/{contacto}/deshacer-union")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deshacerUnion(@PathVariable UUID contacto) {
+        recepcion.deshacerUnion(contacto, "consola");
     }
 
     @PostMapping("/vinculos/{contacto}/revocar")

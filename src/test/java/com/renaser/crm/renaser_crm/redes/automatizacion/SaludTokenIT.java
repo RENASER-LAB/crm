@@ -69,7 +69,7 @@ class SaludTokenIT extends PruebaRedes {
         salud.verificarTodas();
 
         JsonNode c = leer(catalogo(antes)).path("cuentas").get(0);
-        String claro = cifrado.delTransito(c.path("credencial_cifrada").asString(), c.path("source_id").asString());
+        String claro = cifrado.delTransito(c.path("credencial_cifrada").asString());
         assertThat(claro).startsWith("ampliada-");
         assertThat(c.path("estado").asString()).isEqualTo("PAUSADA");
         assertThat(jdbc.sql("select salud_verificada_en from crm.red_cuenta").query(java.sql.Timestamp.class).single()).isNotNull();

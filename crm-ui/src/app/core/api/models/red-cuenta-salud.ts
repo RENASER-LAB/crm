@@ -18,6 +18,11 @@ export interface RedCuentaSalud {
    */
   fuente?: 'PORTERO' | 'CRM';
   latidoPorteroEn?: string | null;
+
+  /**
+   * Cuenta LIMITADA: a qué hora vuelve a contestar sola
+   */
+  reanudaEn?: string | null;
   tokenValido?: boolean | null;
   tokenVenceEn?: string | null;
 

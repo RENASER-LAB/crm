@@ -136,7 +136,7 @@ def test_comentario_hasta_el_acuse_con_el_bot_real(mundo, monkeypatch):
     # 5. El registro de la interacción y el contacto para el CRM quedan completos
     [i] = sql(almacen, "SELECT * FROM portero_interaccion")
     assert (i["pierna_publica"], i["pierna_privada"]) == ("ENVIADA", "ENVIADA")
-    [sobre] = sql(almacen, "SELECT cuerpo FROM portero_sobre")
+    [sobre] = sql(almacen, "SELECT cuerpo FROM portero_sobre WHERE cuerpo ? 'contactos'")
     assert sobre["cuerpo"]["contactos"][0]["etiqueta"] == "catalogo"
 
 

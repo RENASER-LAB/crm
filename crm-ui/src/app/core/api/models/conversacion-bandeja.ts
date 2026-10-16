@@ -42,5 +42,10 @@ export interface ConversacionBandeja {
   responsable?: ('CONSOLA' | 'OTRA_PERSONA') | null;
   revision: number;
   state: 'AUTOMATICA' | 'PENDIENTE_HUMANO' | 'TOMADA' | 'CERRADA';
+
+  /**
+   * Usuario público de la persona en la red (nunca su nombre real)
+   */
+  usuario?: string | null;
   window_until?: string | null;
 }

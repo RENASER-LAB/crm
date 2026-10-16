@@ -53,7 +53,14 @@ export interface SaludCuenta {
 }
 
 export type Alcance = 'PUBLICACION' | 'TODAS' | 'PROXIMO' | 'ANUNCIO';
-export type Disparador = 'PALABRA_EN_COMENTARIO' | 'CUALQUIER_COMENTARIO' | 'PALABRA_EN_DM' | 'CUALQUIER_DM';
+export type Disparador =
+  | 'PALABRA_EN_COMENTARIO'
+  | 'CUALQUIER_COMENTARIO'
+  | 'PALABRA_EN_DM'
+  | 'CUALQUIER_DM'
+  | 'MENCION_EN_HISTORIA'
+  | 'RESPUESTA_A_HISTORIA'
+  | 'PALABRA_DE_DERIVACION';
 export type ModoCoincidencia = 'PALABRA_EXACTA' | 'CONTIENE' | 'FRASE';
 
 export interface BotonDm {
@@ -67,7 +74,8 @@ export type AccionRegla =
   | { tipo: 'ENVIAR_DM'; texto: string; boton?: BotonDm | null }
   | { tipo: 'PASAR_A_WHATSAPP' }
   | { tipo: 'ETIQUETAR' }
-  | { tipo: 'IGNORAR' };
+  | { tipo: 'IGNORAR' }
+  | { tipo: 'DERIVAR_HUMANO' };
 
 export interface ParametrosRegla {
   palabras: string[];
@@ -103,8 +111,8 @@ export interface Publicacion {
 }
 
 export type ResultadoInteraccion = 'COINCIDIO' | 'NO_COINCIDIO' | 'IGNORADO' | 'DERIVADO';
-export type PiernaPrivada = 'NA' | 'PENDIENTE' | 'ENVIADA' | 'FALLIDA' | 'INCIERTA' | 'SALTADA' | 'VENCIDA';
-export type PiernaPublica = 'NA' | 'PENDIENTE' | 'ENVIADA' | 'FALLIDA' | 'SALTADA';
+export type PiernaPrivada = 'NA' | 'PENDIENTE' | 'ENVIADA' | 'FALLIDA' | 'INCIERTA' | 'SALTADA' | 'VENCIDA' | 'OMITIDA';
+export type PiernaPublica = 'NA' | 'PENDIENTE' | 'ENVIADA' | 'FALLIDA' | 'INCIERTA' | 'SALTADA' | 'OMITIDA';
 
 export interface Interaccion {
   id: string;
@@ -115,6 +123,10 @@ export interface Interaccion {
   /** Texto de un tercero: se pinta siempre como texto. */
   texto?: string | null;
   publicacion_externa?: string | null;
+  /** Título o texto corto de la publicación, si se conoce. */
+  publicacion_titulo?: string | null;
+  /** Usuario público de quien escribió (nunca el nombre real). */
+  usuario?: string | null;
   regla_id?: string | null;
   resultado: ResultadoInteraccion;
   /** Código del porqué (`EXCLUIDO`…) o ya una frase. */
@@ -276,6 +288,7 @@ export function piernaPrivadaLegible(p: PiernaPrivada | undefined): Legible | nu
     case 'INCIERTA':
       return { texto: 'No sabemos si el mensaje privado salió', tono: 'aviso' };
     case 'SALTADA':
+    case 'OMITIDA':
       return { texto: 'Mensaje privado omitido', tono: 'neutro' };
     case 'VENCIDA':
       return { texto: 'El mensaje privado llegó tarde', tono: 'aviso' };
@@ -292,7 +305,10 @@ export function piernaPublicaLegible(p: PiernaPublica | undefined): Legible | nu
       return { texto: 'Respuesta pública en cola', tono: 'info' };
     case 'FALLIDA':
       return { texto: 'La respuesta pública no salió', tono: 'mal' };
+    case 'INCIERTA':
+      return { texto: 'No sabemos si la respuesta pública salió', tono: 'aviso' };
     case 'SALTADA':
+    case 'OMITIDA':
       return { texto: 'Respuesta pública omitida', tono: 'neutro' };
     default:
       return null;

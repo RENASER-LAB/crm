@@ -37,8 +37,9 @@ public class ConsultasRedes {
     static final List<String> ETAPAS = List.of("COMENTARIO", "DM", "WHATSAPP", "INSCRIPCION", "ASISTENCIA");
     static final ZoneId LIMA = ZoneId.of("America/Lima");
 
-    public record Interaccion(UUID id, UUID cuentaId, UUID reglaId, String publicacionExterna, String tipo, String resultado,
-                              String motivo, String texto, Instant ocurrioEn) {
+    public record Interaccion(UUID id, UUID cuentaId, UUID reglaId, String publicacionExterna, String publicacionTitulo,
+                              String tipo, String resultado, String motivo, String texto, String usuario,
+                              String piernaPublica, String piernaPrivada, Instant ocurrioEn) {
     }
 
     public record Etapa(String etapa, long personas, Double porcentajeDelAnterior) {
@@ -55,7 +56,8 @@ public class ConsultasRedes {
 
     public record Salud(UUID cuentaId, String estado, Boolean tokenValido, Instant tokenVenceEn, boolean webhookSuscrito,
                         Instant ultimoEventoEn, int cola, Map<String, Object> cupo, Map<String, Object> cupoUsado,
-                        String ultimoError, Instant ultimoErrorEn, Instant latidoPorteroEn, String fuente) {
+                        String ultimoError, Instant ultimoErrorEn, Instant latidoPorteroEn, String fuente,
+                        Instant reanudaEn) {
     }
 
     private final RepositorioRedes repositorio;
@@ -79,8 +81,10 @@ public class ConsultasRedes {
 
     public List<Interaccion> interacciones(UUID cuenta, String publicacion, String q, String resultado, int limite) {
         return repositorio.resumenes(cuenta, publicacion, q, resultado, limite).stream()
-                .map(f -> new Interaccion(f.id(), f.cuentaId(), f.reglaId(), f.publicacion(), f.tipo(), f.resultado(),
-                        motivoLlano(f.resultado(), f.motivo()), f.texto(), f.cuando()))
+                .map(f -> new Interaccion(f.id(), f.cuentaId(), f.reglaId(), f.publicacion(),
+                        f.publicacion() == null ? null : repositorio.tituloDePublicacion(f.publicacion()).orElse(null),
+                        f.tipo(), f.resultado(), motivoLlano(f.resultado(), f.motivo()), f.texto(), f.usuario(),
+                        f.piernaPublica(), f.piernaPrivada(), f.cuando()))
                 .toList();
     }
 
@@ -155,10 +159,11 @@ public class ConsultasRedes {
             return new Salud(c.id(), c.estado(), tokenValido, c.venceEn(), p.path("webhook_suscrito").asBoolean(c.webhookSuscrito()),
                     instante(p.path("ultimo_evento_en")), p.path("cola").asInt(0), cupo, usado,
                     p.path("ultimo_error").isString() ? p.path("ultimo_error").asString() : c.ultimoError(),
-                    instante(p.path("ultimo_error_en")), instante(p.path("latido_en")), "PORTERO");
+                    instante(p.path("ultimo_error_en")), instante(p.path("latido_en")), "PORTERO",
+                    instante(p.path("reanuda_en")));
         } catch (PorteroApi.NoDisponible e) {
             return new Salud(c.id(), c.estado(), tokenValido, c.venceEn(), c.webhookSuscrito(), null, 0, cupo, Map.of(),
-                    c.ultimoError(), null, null, "CRM");
+                    c.ultimoError(), null, null, "CRM", null);
         }
     }
 

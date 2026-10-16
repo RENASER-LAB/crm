@@ -2,17 +2,22 @@
 
 Todo con canales falsos y motor de IA falso; nada contra 5433/5434 (bots 15434, CRM 15435); sin DeepSeek real. Los escenarios de Instagram y de Messenger de cada Q están en `conversation-service/evals/escenarios-redes.json` (`uv run python tools/escenarios_redes.py`).
 
-## Línea base
+## Línea base y cierre
 
-Medida el 15/10/2026 en la rama `014/f5-infra` (desde `integracion/014`, b8a382c = 4e6619e + docs), bases 15434/15435:
+Línea base medida el 15/10/2026 en `014/f5-infra` (desde `integracion/014`, 4e6619e + docs); **cierre** medido el 16/10/2026 en
+`014/cierre`, con bases 15434/15435 y el candado compartido.
 
-| Comando | Resultado |
-|---|---|
-| `PY` (`uv run pytest -q`, 15434) | 850 pruebas en verde (7 min 25 s); `uv run ruff check` limpio |
-| `NG` (`npm --prefix crm-ui test` y `run build`) | 132 archivos, 1660 pruebas en verde; build correcto (solo el aviso de presupuesto de `app.scss`) |
-| `MVN` (`./mvnw clean verify` con `TEST_CRM_JDBC_URL` a 15435) | **No corrió**: el candado de bases (15434/15435) estuvo ocupado por otros frentes más de media hora. Esta rama no cambia Java ni migraciones; vale la línea base de `main` 4e6619e (867 unitarias + 620 de integración en la bitácora de la 012). Repetir al integrar |
-| `ESC0` (112 escenarios de WhatsApp, motor falso) | **No corrió** por lo mismo (necesita el JAR del CRM y 15434/15435). Esta rama no toca WhatsApp. Repetir al integrar: `uv run python tools/escenarios_whatsapp.py --jar ../target/renaser-crm-0.0.1-SNAPSHOT.jar --llaves ../.keys/dev-ed25519.json` |
-| `ESCR` (`tools/escenarios_redes.py --validar`) | 71 escenarios, 57 adversariales; el portero aún no existe en esta rama: se ejecuta cuando F1/F2 lo integren |
+| Comando | Línea base (15/10) | Cierre (16/10) |
+|---|---|---|
+| `MVN` (`./mvnw clean verify`, `TEST_CRM_JDBC_URL` a 15435, esquema `crm` borrado antes) | no corrió (candado ocupado); `main` 4e6619e: 867 unitarias + 620 de integración | **880 unitarias + 667 de integración, BUILD SUCCESS** |
+| `NG` (`npm --prefix crm-ui test` y `run build`) | 132 archivos, 1660 pruebas; build con el aviso de `app.scss` | **140 archivos, 1734 pruebas**; build correcto (mismos avisos de presupuesto) |
+| Panel de landings (`npm --prefix landing-service/panel test`) | — | 7 archivos, 73 pruebas (requiere `npm ci` también en `landing-service/sitio`) |
+| `PY` (`uv run pytest -q`, 15434) y `uv run ruff check` | 850 en verde; ruff limpio | **1218 en verde** (6 min 44 s; la línea base era anterior a integrar F1–F5); ruff limpio |
+| `ESC0` (112 de WhatsApp, motor falso) | no corrió | **112/112** |
+| Recorridos (spec 012, `evals/escenarios-recorridos.json`) | — | **28/28** (9 omitidos por falta de capacidades, como siempre) |
+| Grupos (spec 013, `evals/escenarios-grupos.json`) | — | **14/14** |
+| `ESCR` (71 de redes, `tools/escenarios_redes.py`) | 71 validados, sin portero | **71/71** (57 adversariales) |
+| Playwright (mock de redes 3, recorrido local completo de redes 1, postulantes y publicar sin landing 8, grupos 1) | — | **13/13**; el recorrido local de redes (`correr-redes.sh`: consola → CRM → portero → bot, Meta falso) tarda 2,0 min |
 
 ## Pruebas de aceptación
 

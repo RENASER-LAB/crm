@@ -153,3 +153,27 @@ Promedios 0 a 2 (antes): intención 1.10 (1.10), respuesta directa 1.00 (1.00), 
 estado CRM 1.92. Vetos: 0 de 4. Consumo: bot 13 128 tokens en 15 llamadas (USD 0.026); juez 71 173 tokens.
 **Pendiente**: el juez da veracidad 0 a R11/R17 porque «incluye material y certificado» (texto aprobado del paso, no un
 dato publicado) y pide botones donde el paso no tiene; revisar la rúbrica o los escenarios antes de otra corrida real.
+
+---
+
+## 2026-10-16 — Spec 014: cierre (rama `014/cierre`, sin push)
+
+**Qué cambió respecto a lo integrado de F1–F5** (todo con pruebas; ver `specs/014-redes-automatizaciones/checklists/seguridad.md`):
+- **Formato de la credencial CRM ↔ portero**: el CRM la cifraba con `v1:`+AAD y el portero la esperaba en base64 sin AAD; hoy
+  `CifradoTransito` (CRM) y `portero/cifrado.py` son idénticos y lo prueba un vector fijo en los dos lados. El despliegue
+  generaba la clave de tránsito en hexadecimal (no vale): ahora `openssl rand -base64 32`, validada.
+- **Vínculo `(r:token)` con confirmación**: el código deja la pregunta «¿Eres @usuario?»; solo con «Sí» se vincula; aviso por la
+  red con los 4 últimos dígitos y «responde NO» para desvincular. Fusión de fichas por teléfono verificado (`unida_a`,
+  auditada, reversible, nada se borra). Dato escrito sin verificar queda aparte. Primer DM con «Seguir por WhatsApp».
+- **Portero real**: reglas de DM, historias y derivación; prioridad menor-gana (también en el simulador y los escenarios);
+  embudo por personas únicas y etapa WHATSAPP; resúmenes de cada interacción al CRM (usuario, texto, piernas); sin renovar
+  tokens (el CRM es el dueño); acciones del CRM (`tipo`) entendidas; usa `PORTERO_SERVICIO_TOKEN` ante el CRM.
+- **Bandeja**: el bot lista por `canal` (todas las cuentas del ámbito) con usuario; la consola del CRM recibe sola las
+  cuentas de redes; el filtro «Red» es del servidor; las conversaciones de redes se contestan desde su cuenta.
+- **CRM**: límites por cuenta con techo de Meta (arreglado: DM 3 750 y públicas 375 de techo → 3 000/300 al 80 %),
+  `reanudaEn`, `campanaNombre`, puente con `entradas`, `contactosRed` en la ficha, deshacer unión; reglas de historias y
+  derivación admitidas. Migraciones editadas por no haber salido a producción: **V40** (`unida_a`, resumen con usuario y
+  piernas) y **021** (columnas del vínculo, `portero_interaccion.usuario`, campos «sin verificar»).
+- **Deploy**: variables del portero, del bot y del CRM; secretos internos generados; `CUBO_RESPALDO` por defecto; límite de
+  cuerpo en `/api/integraciones`; `PORTERO_CANALES=falsos` solo fuera de producción (ensayos locales).
+- **Prueba local completa** `e2e/playwright/correr-redes.sh`: CRM + bot + portero + consola, Meta falso.

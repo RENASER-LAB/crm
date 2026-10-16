@@ -148,6 +148,18 @@ def test_cuerpo_enorme_es_413(almacen):
     assert c.post("/webhooks/instagram", content=cuerpo, headers=firmado(cuerpo)).status_code == 413
 
 
+def test_cuerpo_enorme_sin_content_length_tambien_es_413(almacen):
+    """Un envío por trozos (sin Content-Length) se corta al pasar el tope, no se lee entero."""
+    c, canal = cuenta_y_cliente(almacen)
+
+    def trozos():
+        for _ in range(3):
+            yield b"x" * (512 * 1024)
+
+    r = c.post("/webhooks/instagram", content=trozos(), headers=firmado(b"x" * (3 * 512 * 1024)))
+    assert r.status_code == 413
+
+
 def test_si_no_queda_guardado_responde_500_para_que_meta_reintente(almacen, monkeypatch):
     c, canal = cuenta_y_cliente(almacen)
     from renaser_conversacion.portero import webhooks

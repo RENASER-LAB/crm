@@ -7,5 +7,10 @@ export type RedRegla = RedReglaEntrada & {
 'activa': boolean;
 'version': number;
 'revision': number;
+
+/**
+ * Nombre de la campaña de la regla, para mostrarlo sin otra consulta
+ */
+'campanaNombre'?: string | null;
 };
 

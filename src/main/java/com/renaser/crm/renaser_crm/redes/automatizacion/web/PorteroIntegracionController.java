@@ -72,8 +72,9 @@ public class PorteroIntegracionController {
         if (clave == null || clave.isBlank()) throw new ErroresRedes.Invalido("Idempotency-Key", "Falta la clave de la solicitud.");
         var v = recepcion.vincular(cuerpo);
         ObjectNode salida = json.createObjectNode();
-        salida.put("contacto_id", v.contactoId().toString());
+        if (v.contactoId() != null) salida.put("contacto_id", v.contactoId().toString());
         salida.put("repetido", v.repetido());
+        if (v.unidoA() != null) salida.put("unido_a", v.unidoA().toString());
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(salida);
     }
 }

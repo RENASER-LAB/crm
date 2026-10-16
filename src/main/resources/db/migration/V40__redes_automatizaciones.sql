@@ -87,6 +87,10 @@ CREATE TABLE contacto_red (
     vinculado_en         timestamp with time zone,
     revocado_en          timestamp with time zone,
     revocado_motivo      text,
+    -- Unión por teléfono verificado (cierre de la 014): la ficha creada por una red que luego se vincula a un
+    -- teléfono que ya tenía otra ficha de red queda «unida a» esa; no se borra nada y se puede deshacer.
+    unida_a              uuid REFERENCES contacto_red (id),
+    unida_en             timestamp with time zone,
     primera_vez          timestamp with time zone NOT NULL,
     ultima_vez           timestamp with time zone NOT NULL,
     CONSTRAINT uq_contacto_red UNIQUE (red, cuenta_id, id_externo_hash)
@@ -114,6 +118,10 @@ CREATE TABLE red_interaccion_resumen (
     resultado           text NOT NULL,
     motivo              text,
     texto               text,
+    -- Usuario público de quien escribió (nunca el nombre real) y cómo va cada pierna de la respuesta.
+    usuario             text,
+    pierna_publica      text,
+    pierna_privada      text,
     ocurrio_en          timestamp with time zone NOT NULL
 );
 CREATE INDEX ix_red_interaccion_cuenta ON red_interaccion_resumen (cuenta_id, ocurrio_en);

@@ -185,6 +185,21 @@ public class RepositorioRedes {
         return jdbc.sql("select codigo from crm.campana where id = ?").param(campanaId).query(String.class).optional();
     }
 
+    public Optional<String> nombreDeCampana(UUID campanaId) {
+        return jdbc.sql("select nombre from crm.campana where id = ?").param(campanaId).query(String.class).optional();
+    }
+
+    /** Personas que llegaron por esta campaña desde una red (fichas de red con la campaña de origen). */
+    public long entradasDeCampana(UUID campanaId) {
+        return jdbc.sql("select count(*) from crm.contacto_red where campana_id = ?").param(campanaId).query(Long.class).single();
+    }
+
+    public Optional<String> tituloDePublicacion(String publicacion) {
+        return jdbc.sql("""
+                select publicacion_titulo from crm.red_regla where publicacion_externa = ? and publicacion_titulo is not null
+                order by updated_at desc limit 1""").param(publicacion).query(String.class).optional();
+    }
+
     public Optional<UUID> campanaPorCodigoOId(String valor) {
         if (valor == null || valor.isBlank()) return Optional.empty();
         try {
@@ -220,9 +235,31 @@ public class RepositorioRedes {
                 .query((rs, i) -> contacto(rs)).optional();
     }
 
+    /** La ficha «principal» de ese teléfono (la que no está unida a otra); las demás de red se le unen. */
     public Optional<Contacto> contactoVinculadoA(String telefono) {
-        return jdbc.sql("select " + C_CONTACTO + " from crm.contacto_red where telefono_normalizado = ? and revocado_en is null")
+        return jdbc.sql("select " + C_CONTACTO + " from crm.contacto_red where telefono_normalizado = ? and revocado_en is null"
+                + " and unida_a is null order by vinculado_en, id limit 1")
                 .param(telefono).query((rs, i) -> contacto(rs)).optional();
+    }
+
+    /** A qué ficha está unida (si lo está). */
+    public Optional<UUID> unidaA(UUID id) {
+        return jdbc.sql("select unida_a from crm.contacto_red where id = ?").param(id).query(UUID.class).optional();
+    }
+
+    public void unir(UUID id, UUID aFicha, Instant cuando) {
+        jdbc.sql("update crm.contacto_red set unida_a = ?, unida_en = ? where id = ?").params(aFicha, ts(cuando), id).update();
+    }
+
+    /** Suelta la unión de {@code id} y las de las fichas que estaban unidas a ella. */
+    public int soltarUniones(UUID id) {
+        return jdbc.sql("update crm.contacto_red set unida_a = null, unida_en = null where id = ? or unida_a = ?")
+                .params(id, id).update();
+    }
+
+    public List<UUID> unidasA(UUID id) {
+        return jdbc.sql("select id from crm.contacto_red where unida_a = ? order by unida_en, id").param(id)
+                .query(UUID.class).list();
     }
 
     public void insertar(Contacto c) {
@@ -293,15 +330,22 @@ public class RepositorioRedes {
                 .query((rs, i) -> new FilaEmbudo(rs.getString(1), rs.getString(2), rs.getLong(3))).list();
     }
 
-    public boolean insertarResumen(UUID id, UUID cuenta, UUID regla, String publicacion, String tipo, String resultado,
-                                   String motivo, String texto, Instant cuando) {
-        if (jdbc.sql("select count(*) from crm.red_interaccion_resumen where id = ?").param(id).query(Long.class).single() > 0) {
-            return false;
-        }
+    /**
+     * Guarda el resumen de una interacción, o lo actualiza si ya estaba: el resultado, el motivo y cómo va cada
+     * pierna cambian después (el DM sale unos segundos más tarde). El texto y el usuario no cambian.
+     */
+    public boolean guardarResumen(UUID id, UUID cuenta, UUID regla, String publicacion, String tipo, String resultado,
+                                  String motivo, String texto, String usuario, String piernaPublica, String piernaPrivada,
+                                  Instant cuando) {
+        int n = jdbc.sql("""
+                update crm.red_interaccion_resumen set resultado = ?, motivo = ?, pierna_publica = ?, pierna_privada = ?
+                where id = ?""").params(resultado, motivo, piernaPublica, piernaPrivada, id).update();
+        if (n > 0) return false;
         jdbc.sql("""
                 insert into crm.red_interaccion_resumen (id, cuenta_id, regla_id, publicacion_externa, tipo, resultado,
-                motivo, texto, ocurrio_en) values (?,?,?,?,?,?,?,?,?)""")
-                .params(id, cuenta, regla, publicacion, tipo, resultado, motivo, texto, ts(cuando)).update();
+                motivo, texto, usuario, pierna_publica, pierna_privada, ocurrio_en) values (?,?,?,?,?,?,?,?,?,?,?,?)""")
+                .params(id, cuenta, regla, publicacion, tipo, resultado, motivo, texto, usuario, piernaPublica, piernaPrivada,
+                        ts(cuando)).update();
         return true;
     }
 
@@ -314,12 +358,14 @@ public class RepositorioRedes {
     }
 
     public record FilaResumen(UUID id, UUID cuentaId, UUID reglaId, String publicacion, String tipo, String resultado,
-                              String motivo, String texto, Instant cuando) {
+                              String motivo, String texto, String usuario, String piernaPublica, String piernaPrivada,
+                              Instant cuando) {
     }
 
     public List<FilaResumen> resumenes(UUID cuenta, String publicacion, String q, String resultado, int limite) {
         StringBuilder sql = new StringBuilder("""
-                select id, cuenta_id, regla_id, publicacion_externa, tipo, resultado, motivo, texto, ocurrio_en
+                select id, cuenta_id, regla_id, publicacion_externa, tipo, resultado, motivo, texto, usuario,
+                pierna_publica, pierna_privada, ocurrio_en
                 from crm.red_interaccion_resumen where 1 = 1""");
         List<Object> p = new ArrayList<>();
         if (cuenta != null) {
@@ -335,13 +381,16 @@ public class RepositorioRedes {
             p.add(resultado);
         }
         if (q != null && !q.isBlank()) {
-            sql.append(" and lower(coalesce(texto, '')) like ?");
-            p.add("%" + q.toLowerCase().replace("%", "").replace("_", "") + "%");
+            sql.append(" and (lower(coalesce(texto, '')) like ? or lower(coalesce(usuario, '')) like ?)");
+            String patron = "%" + q.toLowerCase().replace("%", "").replace("_", "") + "%";
+            p.add(patron);
+            p.add(patron);
         }
         sql.append(" order by ocurrio_en desc limit ?");
         p.add(Math.clamp(limite, 1, 200));
         return jdbc.sql(sql.toString()).params(p).query((rs, i) -> new FilaResumen(rs.getObject(1, UUID.class),
                 rs.getObject(2, UUID.class), rs.getObject(3, UUID.class), rs.getString(4), rs.getString(5),
-                rs.getString(6), rs.getString(7), rs.getString(8), JdbcFechas.instante(rs, 9))).list();
+                rs.getString(6), rs.getString(7), rs.getString(8), rs.getString(9), rs.getString(10), rs.getString(11),
+                JdbcFechas.instante(rs, 12))).list();
     }
 }

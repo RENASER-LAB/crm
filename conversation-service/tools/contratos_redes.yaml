@@ -1,0 +1,495 @@
+# Rutas y esquemas de la integración portero/CRM de redes (spec 014). Escritos a mano; el generador los fusiona
+# para que regenerar el contrato no los borre. Editar aquí y regenerar; no editar openapi-chatbot-integration.yaml.
+paths:
+  /api/integraciones/redes/v1/catalogo:
+    get:
+      operationId: get__api_integraciones_redes_v1_catalogo
+      x-implementation-status: planned
+      x-required-scope: redes:catalogo:read
+      summary: Catálogo de cuentas y reglas para el portero (revisión creciente, tombstone,
+        ETag)
+      security:
+      - ServiceBearer: []
+      parameters:
+      - name: desde
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 0
+          default: 0
+        description: Solo lo que tiene revisión mayor
+      - name: If-None-Match
+        in: header
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Catálogo vigente; la credencial viaja cifrada con la clave
+            de tránsito
+          headers:
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CatalogoRedes'
+        '304':
+          description: Sin cambios desde el ETag
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+  /api/integraciones/redes/v1/interacciones:
+    post:
+      operationId: post__api_integraciones_redes_v1_interacciones
+      x-implementation-status: planned
+      x-required-scope: redes:capture
+      summary: Agregados del embudo y eventos de contacto desde el portero (idempotente)
+      security:
+      - ServiceBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobreInteraccionesRed'
+      responses:
+        '200':
+          description: Aplicado (o repetido con el mismo cuerpo)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoSobreRed'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Misma clave con otro cuerpo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+  /api/integraciones/redes/v1/vinculos:
+    post:
+      operationId: post__api_integraciones_redes_v1_vinculos
+      x-implementation-status: planned
+      x-required-scope: redes:capture
+      summary: Vínculo de un contacto de red con su teléfono, tras el código de un
+        solo uso confirmado con el bot
+      security:
+      - ServiceBearer: []
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          minLength: 8
+          maxLength: 128
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SobreVinculoRed'
+      responses:
+        '200':
+          description: Vinculado (o ya estaba con el mismo teléfono)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoVinculoRed'
+        '401':
+          description: Error 401
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Error 403
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '404':
+          description: Contacto de red desconocido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: El teléfono ya tiene otro vínculo, o la clave se reusó con
+            otro cuerpo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Error 422
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+schemas:
+  CatalogoRedes:
+    additionalProperties: false
+    description: Cuentas y reglas vigentes; un elemento con tombstone indica que se
+      quita.
+    properties:
+      revision:
+        minimum: 0
+        type: integer
+      cuentas:
+        items:
+          $ref: '#/components/schemas/CuentaCatalogo'
+        type: array
+      reglas:
+        items:
+          $ref: '#/components/schemas/ReglaCatalogo'
+        type: array
+    required:
+    - revision
+    - cuentas
+    - reglas
+    title: CatalogoRedes
+    type: object
+  CuentaCatalogo:
+    additionalProperties: false
+    properties:
+      source_id:
+        description: cuenta:<red>:<id_externo>
+        type: string
+      revision:
+        minimum: 1
+        type: integer
+      red:
+        enum:
+        - instagram
+        - messenger
+        - tiktok
+        type: string
+      usuario:
+        type: string
+      estado:
+        enum:
+        - ACTIVA
+        - PAUSADA
+        - LIMITADA
+        - REQUIERE_RECONEXION
+        type: string
+      activa:
+        description: El interruptor por cuenta; el portero solo contesta con una cuenta
+          activa
+        type: boolean
+      limites:
+        additionalProperties: false
+        properties:
+          privada_h:
+            minimum: 0
+            type: integer
+          dm_h:
+            minimum: 0
+            type: integer
+          publica_h:
+            minimum: 0
+            type: integer
+        type: object
+      capacidades:
+        additionalProperties:
+          type: boolean
+        type: object
+      kid:
+        nullable: true
+        type: string
+      credencial_cifrada:
+        description: AES-GCM con REDES_CLAVE_TRANSITO, en base64; nunca en claro ni
+          en logs
+        nullable: true
+        type: string
+      vence_en:
+        format: date-time
+        nullable: true
+        type: string
+      sondeo:
+        type: boolean
+      tombstone:
+        type: boolean
+    required:
+    - source_id
+    - revision
+    - red
+    - usuario
+    - estado
+    title: CuentaCatalogo
+    type: object
+  ReglaCatalogo:
+    additionalProperties: false
+    properties:
+      source_id:
+        description: regla:<id>
+        type: string
+      revision:
+        minimum: 1
+        type: integer
+      cuenta:
+        description: source_id de la cuenta, o null si vale para todas las de la red
+        nullable: true
+        type: string
+      alcance:
+        enum:
+        - PUBLICACION
+        - TODAS
+        - PROXIMO
+        - ANUNCIO
+        type: string
+      publicacion:
+        nullable: true
+        type: string
+      disparador:
+        type: string
+      parametros:
+        additionalProperties: true
+        type: object
+      acciones:
+        items:
+          additionalProperties: true
+          type: object
+        type: array
+      prioridad:
+        type: integer
+      campana:
+        additionalProperties: false
+        nullable: true
+        properties:
+          id:
+            format: uuid
+            type: string
+          codigo:
+            type: string
+        type: object
+      etiqueta:
+        nullable: true
+        type: string
+      variaciones:
+        items:
+          type: string
+        maxItems: 10
+        type: array
+      vigencia:
+        additionalProperties: false
+        nullable: true
+        properties:
+          desde:
+            format: date-time
+            nullable: true
+            type: string
+          hasta:
+            format: date-time
+            nullable: true
+            type: string
+        type: object
+      tombstone:
+        type: boolean
+    required:
+    - source_id
+    - revision
+    - alcance
+    - disparador
+    title: ReglaCatalogo
+    type: object
+  SobreInteraccionesRed:
+    additionalProperties: false
+    properties:
+      agregados:
+        items:
+          additionalProperties: false
+          properties:
+            fecha:
+              format: date
+              type: string
+            cuenta:
+              type: string
+            publicacion:
+              type: string
+            regla:
+              type: string
+            etapa:
+              type: string
+            personas:
+              minimum: 0
+              type: integer
+          required:
+          - fecha
+          - cuenta
+          - publicacion
+          - regla
+          - etapa
+          - personas
+          type: object
+        type: array
+      contactos:
+        items:
+          additionalProperties: false
+          properties:
+            red:
+              type: string
+            cuenta:
+              type: string
+            id_externo:
+              description: El CRM guarda solo el hash
+              type: string
+            usuario:
+              nullable: true
+              type: string
+            campana:
+              nullable: true
+              type: string
+            regla:
+              nullable: true
+              type: string
+            publicacion:
+              nullable: true
+              type: string
+            etiqueta:
+              nullable: true
+              type: string
+            ocurrio_en:
+              format: date-time
+              type: string
+          required:
+          - red
+          - cuenta
+          - id_externo
+          - ocurrio_en
+          type: object
+        type: array
+      resumenes:
+        items:
+          additionalProperties: false
+          properties:
+            cuenta:
+              type: string
+            regla:
+              nullable: true
+              type: string
+            publicacion:
+              nullable: true
+              type: string
+            tipo:
+              type: string
+            resultado:
+              type: string
+            motivo:
+              nullable: true
+              type: string
+            texto:
+              maxLength: 500
+              nullable: true
+              type: string
+            ocurrio_en:
+              format: date-time
+              type: string
+          required:
+          - cuenta
+          - tipo
+          - resultado
+          - ocurrio_en
+          type: object
+        type: array
+    title: SobreInteraccionesRed
+    type: object
+  SobreVinculoRed:
+    additionalProperties: false
+    properties:
+      id_externo:
+        type: string
+      cuenta:
+        type: string
+      telefono:
+        description: E.164
+        pattern: ^\+[1-9][0-9]{6,14}$
+        type: string
+      metodo:
+        enum:
+        - WHATSAPP_TOKEN
+        - CODIGO_WHATSAPP
+        type: string
+      evidence_hash:
+        type: string
+      verificado_en:
+        format: date-time
+        type: string
+      usuario:
+        description: Usuario público de la red, si se conoce (para crear el contacto si aún no existía)
+        maxLength: 100
+        type: string
+      revocado:
+        description: true cuando la persona respondió NO al aviso de vínculo en la red
+        type: boolean
+    required:
+    - id_externo
+    - cuenta
+    - telefono
+    - metodo
+    - evidence_hash
+    - verificado_en
+    title: SobreVinculoRed
+    type: object
+  ResultadoSobreRed:
+    additionalProperties: false
+    properties:
+      aplicados:
+        minimum: 0
+        type: integer
+      repetido:
+        type: boolean
+    required:
+    - aplicados
+    title: ResultadoSobreRed
+    type: object
+  ResultadoVinculoRed:
+    additionalProperties: false
+    properties:
+      contacto_id:
+        format: uuid
+        type: string
+      repetido:
+        type: boolean
+    required:
+    - contacto_id
+    title: ResultadoVinculoRed
+    type: object

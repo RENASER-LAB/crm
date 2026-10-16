@@ -2248,7 +2248,8 @@ paths:
       operationId: get__api_integraciones_redes_v1_catalogo
       x-implementation-status: planned
       x-required-scope: redes:catalogo:read
-      summary: Catálogo de cuentas y reglas para el portero (revisión creciente, tombstone, ETag)
+      summary: Catálogo de cuentas y reglas para el portero (revisión creciente, tombstone,
+        ETag)
       security:
       - ServiceBearer: []
       parameters:
@@ -2267,7 +2268,8 @@ paths:
           type: string
       responses:
         '200':
-          description: Catálogo vigente; la credencial viaja cifrada con la clave de tránsito
+          description: Catálogo vigente; la credencial viaja cifrada con la clave
+            de tránsito
           headers:
             ETag:
               schema:
@@ -2348,7 +2350,8 @@ paths:
       operationId: post__api_integraciones_redes_v1_vinculos
       x-implementation-status: planned
       x-required-scope: redes:capture
-      summary: Vínculo de un contacto de red con su teléfono, tras el código de un solo uso confirmado con el bot
+      summary: Vínculo de un contacto de red con su teléfono, tras el código de un
+        solo uso confirmado con el bot
       security:
       - ServiceBearer: []
       parameters:
@@ -2391,7 +2394,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorEstandar'
         '409':
-          description: El teléfono ya tiene otro vínculo, o la clave se reusó con otro cuerpo
+          description: El teléfono ya tiene otro vínculo, o la clave se reusó con
+            otro cuerpo
           content:
             application/json:
               schema:
@@ -2406,7 +2410,8 @@ components:
   schemas:
     CatalogoRedes:
       additionalProperties: false
-      description: Cuentas y reglas vigentes; un elemento con tombstone indica que se quita.
+      description: Cuentas y reglas vigentes; un elemento con tombstone indica que
+        se quita.
       properties:
         revision:
           minimum: 0
@@ -2429,7 +2434,7 @@ components:
       additionalProperties: false
       properties:
         source_id:
-          description: 'cuenta:<red>:<id_externo>'
+          description: cuenta:<red>:<id_externo>
           type: string
         revision:
           minimum: 1
@@ -2450,7 +2455,8 @@ components:
           - REQUIERE_RECONEXION
           type: string
         activa:
-          description: El interruptor por cuenta; el portero solo contesta con una cuenta activa
+          description: El interruptor por cuenta; el portero solo contesta con una
+            cuenta activa
           type: boolean
         limites:
           additionalProperties: false
@@ -2473,7 +2479,8 @@ components:
           nullable: true
           type: string
         credencial_cifrada:
-          description: AES-GCM con REDES_CLAVE_TRANSITO, en base64; nunca en claro ni en logs
+          description: AES-GCM con REDES_CLAVE_TRANSITO, en base64; nunca en claro
+            ni en logs
           nullable: true
           type: string
         vence_en:
@@ -2496,13 +2503,14 @@ components:
       additionalProperties: false
       properties:
         source_id:
-          description: 'regla:<id>'
+          description: regla:<id>
           type: string
         revision:
           minimum: 1
           type: integer
         cuenta:
-          description: source_id de la cuenta, o null si vale para todas las de la red
+          description: source_id de la cuenta, o null si vale para todas las de la
+            red
           nullable: true
           type: string
         alcance:
@@ -2689,6 +2697,15 @@ components:
         verificado_en:
           format: date-time
           type: string
+        usuario:
+          description: Usuario público de la red, si se conoce (para crear el contacto
+            si aún no existía)
+          maxLength: 100
+          type: string
+        revocado:
+          description: true cuando la persona respondió NO al aviso de vínculo en
+            la red
+          type: boolean
       required:
       - id_externo
       - cuenta
@@ -3298,13 +3315,75 @@ components:
       - confianza
       title: CapturaCRM
       type: object
+    SujetoRed:
+      additionalProperties: false
+      description: 'Interlocutor de una red social (spec 014): id alfanumérico del
+        proveedor, nunca un teléfono.
+
+
+        Es hermano de `SujetoCanal`, no su reemplazo: el de WhatsApp conserva su patrón
+        numérico.'
+      properties:
+        account_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Account Id
+          type: string
+        red:
+          enum:
+          - INSTAGRAM
+          - MESSENGER
+          - TIKTOK
+          title: Red
+          type: string
+        interlocutor:
+          pattern: ^[A-Za-z0-9_.:\-]{1,128}$
+          title: Interlocutor
+          type: string
+        conversation_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Conversation Id
+          type: string
+        message_id:
+          format: uuid
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
+          title: Message Id
+          type: string
+        provider_message_id:
+          maxLength: 4096
+          minLength: 1
+          title: Provider Message Id
+          type: string
+        occurred_at:
+          format: date-time
+          title: Occurred At
+          type: string
+        evidence_hash:
+          pattern: ^[a-f0-9]{64}$
+          title: Evidence Hash
+          type: string
+      required:
+      - account_id
+      - red
+      - interlocutor
+      - conversation_id
+      - message_id
+      - provider_message_id
+      - occurred_at
+      - evidence_hash
+      title: SujetoRed
+      type: object
     AtribucionCRM:
       additionalProperties: false
       description: Enlace `(c:…)` con el que escribió el interlocutor; el CRM resuelve
         campaña y variante.
       properties:
         subject_ref:
-          $ref: '#/components/schemas/SujetoCanal'
+          anyOf:
+          - $ref: '#/components/schemas/SujetoCanal'
+          - $ref: '#/components/schemas/SujetoRed'
+          title: Subject Ref
         atribucion_id:
           format: uuid
           pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$
@@ -3315,15 +3394,18 @@ components:
           title: Codigo
           type: string
         canal:
-          title: Canal
-          type: string
+          default: WHATSAPP
           enum:
           - WHATSAPP
+          - INSTAGRAM
+          - MESSENGER
+          - TIKTOK
+          title: Canal
+          type: string
       required:
       - subject_ref
       - atribucion_id
       - codigo
-      - canal
       title: AtribucionCRM
       type: object
     FlujoCRM:
@@ -3991,9 +4073,10 @@ components:
           type: string
           nullable: true
         subject_ref:
-          default: null
-          $ref: '#/components/schemas/SujetoCanal'
-          nullable: true
+          anyOf:
+          - $ref: '#/components/schemas/SujetoCanal'
+          - $ref: '#/components/schemas/SujetoRed'
+          title: Subject Ref
         authorization_ref:
           default: null
           $ref: '#/components/schemas/AutorizacionRef'
@@ -4246,7 +4329,7 @@ components:
           type: string
           nullable: true
         interlocutor:
-          pattern: ^[0-9]{5,20}$
+          pattern: ^(?:[0-9]{5,20}|[a-z]+:[A-Za-z0-9_.\-]{1,128})$
           title: Interlocutor
           type: string
         operador_id:
@@ -4260,6 +4343,22 @@ components:
           default: null
           title: Last Activity
           format: date-time
+          type: string
+          nullable: true
+        canal:
+          default: null
+          title: Canal
+          enum:
+          - whatsapp
+          - instagram
+          - messenger
+          - tiktok
+          type: string
+          nullable: true
+        usuario:
+          default: null
+          title: Usuario
+          maxLength: 64
           type: string
           nullable: true
       required:

@@ -17,12 +17,13 @@ from renaser_conversacion.dominio.contratos import AcuseRemoto, EventoRed, Resul
 from renaser_conversacion.dominio.envios_crm import EnviosCRM
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import es_baja
-from renaser_conversacion.dominio.vinculo_red import suprimida, telefono_vinculado
+from renaser_conversacion.dominio.vinculo_red import revocar_por_aviso, suprimida, telefono_vinculado
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.postgres import bloquear_sujeto, eliminado_despues
 
 VENTANA_PRIVADA = timedelta(days=7)
 MAX_TEXTO_RED = 1000  # tope de un mensaje directo de Instagram/Messenger
+VENTANA_MENSAJE = timedelta(hours=24)
 VIGENCIA_ENVIO = timedelta(minutes=10)
 
 
@@ -104,6 +105,18 @@ class IngresoRedes:
                 # Una persona eliminada o dada de baja no abre conversación nueva por un comentario.
                 return {"aceptados": 0, "duplicados": 0, "descartados": 1}
             convo = EnviosCRM._conversacion(conn, cuenta, interlocutor)
+            if evento.persona.usuario:
+                # Solo el usuario público (para «¿Eres @usuario?»); nunca el nombre real.
+                conn.execute(
+                    """UPDATE identidad_canal SET evidencia=coalesce(evidencia,'{}'::jsonb)||%s,
+                    revision=revision+1
+                    WHERE id=%s AND coalesce(evidencia->>'usuario','')<>%s""",
+                    (
+                        Jsonb({"usuario": evento.persona.usuario[:64]}),
+                        convo["identidad_id"],
+                        evento.persona.usuario[:64],
+                    ),
+                )
             if evento.tipo == "DISPARO":
                 self._disparo(conn, cuenta, convo, evento, huella)
             else:
@@ -169,16 +182,43 @@ class IngresoRedes:
         )
         if es_baja(texto):
             _dar_de_baja(conn, cuenta, convo, evento)
+        elif evento.tipo == "MENSAJE" and revocar_por_aviso(conn, cuenta, convo, texto):
+            # «NO» al aviso de vínculo: se desvinculó; el turno siguiente se lo confirma a la persona.
+            auditar(conn, convo, "persona", "vinculo:revocar", {"origen": "respuesta_no_al_aviso"})
+        elif evento.tipo == "MENSAJE" and evento.derivar_humano:
+            # Una regla de DM del portero pidió una persona: la conversación deja de ser automática.
+            conn.execute(
+                """UPDATE conversacion SET atencion='PENDIENTE_HUMANO',operador_id=NULL,worker_token=NULL,
+                lease_until=NULL,revision=revision+1 WHERE id=%s""",
+                (convo["id"],),
+            )
+            auditar(conn, convo, "portero", "atencion:derivar", {"origen": "regla_dm"})
 
-    # --- el portero decidió abrir conversación tras un comentario ----------------------------------------
+    # --- el portero abrió conversación: tras un comentario, un DM, una mención o una historia ---
     def _disparo(self, conn, cuenta, convo, evento, huella) -> None:
         t = ahora()
-        vence = evento.ocurrio_en + VENTANA_PRIVADA
+        con_comentario = evento.comentario_id is not None
+        vence = evento.ocurrio_en + (VENTANA_PRIVADA if con_comentario else VENTANA_MENSAJE)
         contenido = contenido_de_disparo(
             evento.contenido_inicial.texto,
             [b.model_dump(exclude_none=True) for b in evento.contenido_inicial.botones],
         )
         secuencia = convo["secuencia"] + 1
+        if not con_comentario:
+            # La persona escribió (DM, mención, respuesta a historia): queda en el historial, ya atendida por
+            # la regla (no abre un turno de IA) y abre la ventana de 24 h.
+            if evento.texto_origen:
+                self._guardar_origen(conn, cuenta, convo, evento, huella, secuencia)
+                secuencia += 1
+            conn.execute(
+                """UPDATE conversacion SET secuencia=%s,ultima_entrada_secuencia=%s,procesada_hasta=%s,
+                ultima_entrada=greatest(ultima_entrada,%s) WHERE id=%s""",
+                (secuencia, secuencia, secuencia, min(evento.ocurrio_en, t), convo["id"]),
+            )
+            if convo["atencion"] != "AUTOMATICA":
+                # Una persona del equipo tiene la conversación (o la pidió): la regla no habla encima.
+                return
+            secuencia += 1
         revision = convo["revision"] + 1
         mid, eid, grant = nuevo_id(), nuevo_id(), nuevo_id()
         conn.execute(
@@ -192,7 +232,9 @@ class IngresoRedes:
                 Jsonb(
                     {
                         "origen": cuenta["proveedor"].upper(),
-                        "proposito": "respuesta_privada_a_comentario",
+                        "proposito": "respuesta_privada_a_comentario"
+                        if con_comentario
+                        else "respuesta_a_mensaje",
                         "comentario_id": evento.comentario_id,
                         "regla_id": str(evento.regla_id),
                     }
@@ -240,7 +282,7 @@ class IngresoRedes:
                 Jsonb(
                     {
                         "comentario_id": evento.comentario_id,
-                        "comentario_en": evento.ocurrio_en.isoformat(),
+                        "comentario_en": evento.ocurrio_en.isoformat() if con_comentario else None,
                         "ventana": evento.ventana,
                         "regla_id": str(evento.regla_id),
                         "publicacion": evento.publicacion,
@@ -251,6 +293,95 @@ class IngresoRedes:
         conn.execute(
             "UPDATE conversacion SET secuencia=%s,revision=%s WHERE id=%s", (secuencia, revision, convo["id"])
         )
+
+    def _guardar_origen(self, conn, cuenta, convo, evento, huella, secuencia) -> None:
+        """Lo que escribió la persona, en el historial, sin abrir un turno."""
+        conn.execute(
+            """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,tipo,texto,
+            contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'ENTRANTE','text',%s,%s,%s,%s)""",
+            (
+                nuevo_id(),
+                cuenta["ambito"],
+                cuenta["id"],
+                convo["id"],
+                secuencia,
+                evento.texto_origen,
+                Jsonb({"type": "text", "body": evento.texto_origen}),
+                huella,
+                evento.ocurrio_en,
+            ),
+        )
+
+
+def crear_saliente_remoto(
+    conn, cuenta: dict, convo: dict, contenido: dict, *, clave: str, ventana: str, proposito: str
+) -> None:
+    """Un mensaje del bot a una persona de red, por el portero, en la transacción en curso.
+
+    Lo usan los avisos que el bot origina sin que la persona acabe de escribir (p. ej. el aviso de vínculo):
+    siguen la política de siempre (ventana, baja, atención) y el portero solo ejecuta."""
+    t = ahora()
+    contenido = adaptar_contenido(contenido)
+    ya = conn.execute(
+        "SELECT 1 FROM envio WHERE cuenta_id=%s AND idempotency_key=%s", (cuenta["id"], clave)
+    ).fetchone()
+    if ya:
+        return
+    actual = conn.execute(
+        "SELECT secuencia,revision FROM conversacion WHERE id=%s FOR UPDATE", (convo["id"],)
+    ).fetchone()
+    secuencia, revision = actual["secuencia"] + 1, actual["revision"] + 1
+    mid, eid, grant = nuevo_id(), nuevo_id(), nuevo_id()
+    conn.execute(
+        """INSERT INTO autorizacion_envio(id,ambito,cuenta_id,interlocutor,finalidad,evidencia,valid_until)
+        VALUES(%s,%s,%s,%s,'SERVICIO',%s,%s)""",
+        (
+            grant,
+            cuenta["ambito"],
+            cuenta["id"],
+            convo["interlocutor"],
+            Jsonb({"origen": cuenta["proveedor"].upper(), "proposito": proposito}),
+            t + VENTANA_MENSAJE,
+        ),
+    )
+    conn.execute(
+        """INSERT INTO mensaje(id,ambito,cuenta_id,conversacion_id,secuencia,direccion,tipo,texto,
+        contenido,payload_hash,occurred_at) VALUES(%s,%s,%s,%s,%s,'SALIENTE',%s,%s,%s,%s,%s)""",
+        (
+            mid,
+            cuenta["ambito"],
+            cuenta["id"],
+            convo["id"],
+            secuencia,
+            contenido["type"],
+            contenido["body"],
+            Jsonb(contenido),
+            digest(contenido),
+            t,
+        ),
+    )
+    conn.execute(
+        """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,payload_hash,
+        origen,contenido,autorizacion,expected_revision,valid_until,destino_remoto,contexto)
+        VALUES(%s,%s,%s,%s,%s,%s,%s,'RESPUESTA',%s,%s,%s,%s,'portero',%s)""",
+        (
+            eid,
+            cuenta["ambito"],
+            cuenta["id"],
+            convo["id"],
+            mid,
+            clave,
+            digest(contenido),
+            Jsonb(contenido),
+            Jsonb({"id": str(grant), "revision": 1}),
+            revision,
+            t + VIGENCIA_ENVIO,
+            Jsonb({"ventana": ventana}),
+        ),
+    )
+    conn.execute(
+        "UPDATE conversacion SET secuencia=%s,revision=%s WHERE id=%s", (secuencia, revision, convo["id"])
+    )
 
 
 def _dar_de_baja(conn, cuenta, convo, evento) -> None:

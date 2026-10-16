@@ -150,4 +150,33 @@ class ReglasIT extends PruebaRedes {
                 .content("{\"reglaId\":\"" + id + "\",\"evento\":{\"tipo\":\"COMENTARIO\",\"texto\":\"hola\"}}")).andExpect(status().isOk()));
         assertThat(no.path("decisiones").get(0).path("resultado").asString()).isEqualTo("NO_COINCIDIO");
     }
+
+    @Test
+    @DisplayName("la regla trae el nombre de su campaña para mostrarlo sin otra consulta")
+    void campanaNombre() throws Exception {
+        String cuenta = conectarInstagram().path("id").asString();
+        UUID camp = campana(crearEvento("evento-regla-nombre", 30, 5));
+        JsonNode r = leer(crear(Uuid7.nuevo().toString(), regla(cuenta, camp.toString(), "")).andExpect(status().isCreated()));
+        assertThat(r.path("campanaNombre").asString()).isEqualTo("Campaña de redes");
+        JsonNode sin = leer(crear(Uuid7.nuevo().toString(), regla(cuenta, null, "")).andExpect(status().isCreated()));
+        assertThat(sin.path("campanaNombre").asString("")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("las reglas de historias y de derivación a una persona se pueden crear y viajan al portero tal cual")
+    void historiasYDerivacion() throws Exception {
+        String cuenta = conectarInstagram().path("id").asString();
+        String historia = regla(cuenta, null, "").replace("PALABRA_EN_COMENTARIO", "MENCION_EN_HISTORIA")
+                .replace("\"alcance\":\"PUBLICACION\"", "\"alcance\":\"TODAS\"")
+                .replace("{\"tipo\":\"RESPONDER_PUBLICO\"},", "").replace(",{\"tipo\":\"PASAR_A_WHATSAPP\"}", "");
+        JsonNode r = leer(crear(Uuid7.nuevo().toString(), historia).andExpect(status().isCreated()));
+        assertThat(r.path("disparador").asString()).isEqualTo("MENCION_EN_HISTORIA");
+        String derivar = regla(cuenta, null, "").replace("PALABRA_EN_COMENTARIO", "PALABRA_DE_DERIVACION")
+                .replace("\"alcance\":\"PUBLICACION\"", "\"alcance\":\"TODAS\"")
+                .replaceAll("\"acciones\":\\[.*?\\],\"variaciones\"", "\"acciones\":[{\"tipo\":\"DERIVAR_HUMANO\"}],\"variaciones\"");
+        JsonNode d = leer(crear(Uuid7.nuevo().toString(), derivar).andExpect(status().isCreated()));
+        assertThat(d.path("acciones").get(0).path("tipo").asString()).isEqualTo("DERIVAR_HUMANO");
+        mvc.perform(post(BASE + "/reglas/" + d.path("id").asString() + "/activar")).andExpect(status().isOk());
+        assertThat(leer(catalogo(0)).path("reglas").toString()).contains("DERIVAR_HUMANO");
+    }
 }

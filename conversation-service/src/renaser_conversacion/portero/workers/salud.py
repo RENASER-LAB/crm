@@ -37,7 +37,7 @@ def _iso(f: datetime | None) -> str | None:
     return f.isoformat() if f else None
 
 
-def instantanea_cuenta(conn, fila: dict, latidos: Latidos | None = None) -> dict:
+def instantanea_cuenta(conn, fila: dict, latidos: Latidos | None = None, freno_minutos: int = 60) -> dict:
     cola = {
         r["estado"]: r["n"]
         for r in conn.execute(
@@ -74,6 +74,10 @@ def instantanea_cuenta(conn, fila: dict, latidos: Latidos | None = None) -> dict
         "ultimo_error": fila["ultimo_error"],
         "ultimo_error_en": _iso(fila["ultimo_error_en"]),
         "sondeo": fila["sondeo"],
+        # Una cuenta frenada (LIMITADA) vuelve sola cuando pasa el freno: la consola muestra a qué hora.
+        "reanuda_en": _iso(fila["ultimo_error_en"] + timedelta(minutes=freno_minutos))
+        if fila["estado"] == "LIMITADA" and fila["ultimo_error_en"]
+        else None,
     }
 
 

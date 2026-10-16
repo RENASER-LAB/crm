@@ -19,7 +19,8 @@ import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 @Service
 public class PuenteWhatsApp {
 
-    public record Puente(String enlace, String qrPng) {
+    /** {@code entradas}: personas que ya llegaron desde una red con el código de esa campaña. */
+    public record Puente(String enlace, String qrPng, long entradas) {
     }
 
     private final RepositorioRedes repositorio;
@@ -42,6 +43,6 @@ public class PuenteWhatsApp {
         if (numero.isEmpty()) throw new ErroresRedes.NoDisponible("Falta el número de WhatsApp de las campañas en el servidor.");
         String enlace = "https://wa.me/" + numero + "?text="
                 + URLEncoder.encode(saludo + " (c:" + codigo + ")", StandardCharsets.UTF_8).replace("+", "%20");
-        return new Puente(enlace, Base64.getEncoder().encodeToString(qr.de(enlace)));
+        return new Puente(enlace, Base64.getEncoder().encodeToString(qr.de(enlace)), repositorio.entradasDeCampana(campanaId));
     }
 }

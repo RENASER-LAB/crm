@@ -473,4 +473,39 @@ class BandejaControllerIT extends PruebaDeIntegracion {
             jdbc.sql("delete from crm.red_cuenta").update();
         }
     }
+
+    /** Cierre de la 014: el filtro de red se hace en el servidor (lo pide el CRM al bot) y por defecto se ven todos los canales. */
+    @Test
+    void elFiltroDeRedViajaAlBot() throws Exception {
+        mvc.perform(get("/api/bandeja/conversaciones")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "todos");
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "INSTAGRAM")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "instagram");
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "facebook")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "messenger");
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "MARTE")).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("red_invalida"));
+        mvc.perform(get("/api/bandeja/pendientes")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "todos");
+    }
+
+    /** Una conversación de una red se contesta desde la cuenta del bot a la que pertenece, no desde la de WhatsApp. */
+    @Test
+    void respondeDesdeLaCuentaDeLaConversacion() throws Exception {
+        UUID cuentaIg = UUID.fromString("0199aabc-0000-7000-8000-0000000000e1");
+        UUID conv = UUID.fromString("0199aabc-0000-7000-8000-0000000000e2");
+        String deRed = ("{\"conversation_id\":\"%s\",\"account_id\":\"%s\",\"state\":\"TOMADA\",\"revision\":3,\"pending\":false,"
+                + "\"window_until\":null,\"interlocutor\":\"instagram:9001\",\"operador_id\":null,\"last_activity\":null,"
+                + "\"canal\":\"instagram\",\"usuario\":\"rosa_ig\"}").formatted(conv, cuentaIg);
+        responde("GET /v1/conversaciones", 200, "{\"items\":[" + deRed + "],\"next_cursor\":null}");
+        JsonNode item = cuerpo(mvc.perform(get("/api/bandeja/conversaciones")).andExpect(status().isOk())).path("items").get(0);
+        assertThat(item.path("usuario").asString()).isEqualTo("rosa_ig");
+        assertThat(item.path("contacto").isNull()).isTrue(); // no es un teléfono: no se busca contacto
+
+        responde("POST /v1/conversaciones/" + conv + "/mensajes", 202, "{\"execution\":\"PENDIENTE\"}");
+        mvc.perform(post("/api/bandeja/conversaciones/" + conv + "/mensajes").header("Idempotency-Key", "k-red")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"content\":{\"type\":\"text\",\"body\":\"hola\"}}"))
+                .andExpect(status().isAccepted());
+        assertThat(json.readTree(ultima().cuerpo()).path("account_id").asString()).isEqualTo(cuentaIg.toString());
+    }
 }

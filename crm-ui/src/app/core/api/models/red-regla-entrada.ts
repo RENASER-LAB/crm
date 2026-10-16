@@ -7,7 +7,7 @@ export interface RedReglaEntrada {
   alcance: 'PUBLICACION' | 'TODAS' | 'PROXIMO' | 'ANUNCIO';
   campanaId?: string | null;
   cuentaId?: string | null;
-  disparador: 'PALABRA_EN_COMENTARIO' | 'CUALQUIER_COMENTARIO' | 'PALABRA_EN_DM' | 'CUALQUIER_DM';
+  disparador: 'PALABRA_EN_COMENTARIO' | 'CUALQUIER_COMENTARIO' | 'PALABRA_EN_DM' | 'CUALQUIER_DM' | 'MENCION_EN_HISTORIA' | 'RESPUESTA_A_HISTORIA' | 'PALABRA_DE_DERIVACION';
   etiqueta?: string | null;
   excluir?: Array<string>;
   modo?: ('PALABRA_EXACTA' | 'CONTIENE' | 'FRASE') | null;

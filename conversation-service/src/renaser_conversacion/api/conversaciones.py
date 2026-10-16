@@ -71,6 +71,13 @@ async def conversaciones(
             "`solo` muestra únicamente sus conversaciones."
         ),
     ] = "excluir",
+    canal: Annotated[
+        str | None,
+        Query(
+            pattern="^(todos|whatsapp|instagram|messenger|tiktok)$",
+            description="Sin él, solo la cuenta pedida. `todos` o un canal: las cuentas del mismo ámbito.",
+        ),
+    ] = None,
 ):
     actor = await principal(request)
     return await run_in_threadpool(
@@ -83,6 +90,7 @@ async def conversaciones(
         search,
         pending,
         postulantes,
+        canal,
     )
 
 

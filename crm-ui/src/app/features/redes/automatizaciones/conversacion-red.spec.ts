@@ -28,6 +28,14 @@ describe('conversacion-red', () => {
     expect(vinoDe({ canal: 'instagram' })).toBeNull();
   });
 
+  it('una conversación de WhatsApp de alguien que vino de una red dice de dónde vino, pero sigue siendo de WhatsApp', () => {
+    const wa: DatosDeRed = { canal: 'whatsapp', red: 'INSTAGRAM', origen: { red: 'INSTAGRAM', usuario: 'renaser', publicacionExterna: 'm1', reglaId: 'r1' } };
+    expect(esDeRed(wa)).toBe(false);
+    expect(chipDeRed(wa)).toBeNull();
+    expect(motivoVentanaDeRed({ ...wa, window_until: enHoras(-30) }, Date.now())).toBeNull(); // con plantillas: se puede escribir
+    expect(vinoDe(wa, [REGLA])).toMatchObject({ titulo: 'Vino de un comentario en Instagram', usuario: '@renaser' });
+  });
+
   it('con la ventana cerrada explica que la red no tiene plantillas; abierta no dice nada', () => {
     const msg = motivoVentanaDeRed({ ...ig, window_until: enHoras(-2) }, Date.now())!;
     expect(msg).toContain('Instagram no permite escribirle');

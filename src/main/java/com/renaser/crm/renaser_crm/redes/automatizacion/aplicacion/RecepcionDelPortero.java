@@ -115,13 +115,18 @@ public class RecepcionDelPortero {
                 i++;
                 continue;
             }
-            // Id determinista por sobre y posición: reintentar el sobre no duplica el registro.
-            UUID id = UUID.nameUUIDFromBytes((claveSolicitud + "#" + i++).getBytes(StandardCharsets.UTF_8));
+            // La interacción del portero manda su id: reenviarla (por ejemplo cuando cambia el estado de una pierna)
+            // actualiza el mismo registro. Sin id, uno determinista por sobre y posición.
+            UUID id = uuid(r.path("id").asString(""));
+            if (id == null) id = UUID.nameUUIDFromBytes((claveSolicitud + "#" + i).getBytes(StandardCharsets.UTF_8));
+            i++;
             String texto = r.path("texto").isString() ? recortar(r.path("texto").asString(), 500) : null;
-            repositorio.insertarResumen(id, cuenta.get().id(), uuid(r.path("regla").asString("")),
+            String usuario = r.path("usuario").isString() ? recortar(r.path("usuario").asString(), 100) : null;
+            repositorio.guardarResumen(id, cuenta.get().id(), uuid(r.path("regla").asString("")),
                     r.path("publicacion").isString() ? r.path("publicacion").asString() : null, r.path("tipo").asString("COMENTARIO"),
                     r.path("resultado").asString("IGNORADO"), r.path("motivo").isString() ? recortar(r.path("motivo").asString(), 300) : null,
-                    texto, Instant.parse(r.path("ocurrio_en").asString()));
+                    texto, usuario, pierna(r.path("pierna_publica").asString("")), pierna(r.path("pierna_privada").asString("")),
+                    Instant.parse(r.path("ocurrio_en").asString()));
             repositorio.podarResumenes(cuenta.get().id(), RESUMENES_POR_CUENTA);
             aplicados++;
         }
@@ -160,15 +165,21 @@ public class RecepcionDelPortero {
 
     // ------------------------------------------------------------------ vínculos
 
-    public record Vinculo(UUID contactoId, boolean repetido) {
+    public record Vinculo(UUID contactoId, boolean repetido, UUID unidoA) {
     }
 
     @Transactional
     public Vinculo vincular(JsonNode c) {
         Cuenta cuenta = cuenta(c.path("cuenta").asString("")).orElseThrow(
                 () -> new RecursoNoEncontradoException("Esa cuenta de red no existe."));
-        Contacto contacto = repositorio.contacto(cuenta.red(), cuenta.id(), hash(c.path("id_externo").asString("")))
-                .orElseThrow(() -> new RecursoNoEncontradoException("Ese contacto de red no existe."));
+        String hash = hash(c.path("id_externo").asString(""));
+        Optional<Contacto> existente = repositorio.contacto(cuenta.red(), cuenta.id(), hash);
+        // La persona respondió NO al aviso («si no fuiste tú, responde NO»): se desvincula y no se pide nada más.
+        if (c.path("revocado").asBoolean(false)) {
+            if (existente.isEmpty()) return new Vinculo(null, true, null);
+            revocarVinculo(existente.get(), "La persona respondió NO al aviso de vínculo en la red.", ACTOR);
+            return new Vinculo(existente.get().id(), false, null);
+        }
         String telefono;
         try {
             telefono = telefonos.normalizar(c.path("telefono").asString(""));
@@ -182,16 +193,24 @@ public class RecepcionDelPortero {
         if (c.path("evidence_hash").asString("").isBlank()) {
             throw new ErroresRedes.Invalido("evidence_hash", "Falta la evidencia del código.");
         }
+        Instant verificado = Instant.parse(c.path("verificado_en").asString()).truncatedTo(ChronoUnit.MICROS);
+        // Quien se vincula pudo no haber pasado nunca por una regla (siguió una invitación del bot): la ficha de red se crea aquí.
+        Contacto contacto = existente.orElseGet(() -> {
+            String usuario = c.path("usuario").isString() ? recortar(c.path("usuario").asString(), 100) : null;
+            Contacto nuevo = new Contacto(UUID.randomUUID(), cuenta.red(), cuenta.id(), hash, usuario, null, null, null,
+                    List.of(), null, null, null, null, verificado, verificado);
+            repositorio.insertar(nuevo);
+            return nuevo;
+        });
         if (contacto.telefono() != null && contacto.revocadoEn() == null) {
-            if (contacto.telefono().equals(telefono)) return new Vinculo(contacto.id(), true);
+            if (contacto.telefono().equals(telefono)) return new Vinculo(contacto.id(), true, repositorio.unidaA(contacto.id()).orElse(null));
             throw new ErroresRedes.Conflicto("contacto_ya_vinculado",
                     "Ese contacto ya está vinculado a otro teléfono; para cambiarlo hay que revocar el vínculo con un motivo.");
         }
-        Optional<Contacto> otro = repositorio.contactoVinculadoA(telefono);
-        if (otro.isPresent() && !otro.get().id().equals(contacto.id())) {
-            throw new ErroresRedes.Conflicto("telefono_ya_vinculado", "Ese teléfono ya está vinculado a otro contacto de red.");
-        }
-        Instant verificado = Instant.parse(c.path("verificado_en").asString()).truncatedTo(ChronoUnit.MICROS);
+        // Si ese teléfono ya tiene otra ficha de red (la misma persona vino por otra cuenta o red), esta se le UNE:
+        // sin borrar nada y pudiendo deshacerse. Nunca se une por nombre ni por un dato sin verificar: solo llega
+        // aquí con el código de un solo uso que la persona escribió desde ese WhatsApp y confirmó.
+        UUID uneA = repositorio.contactoVinculadoA(telefono).map(Contacto::id).filter(id -> !id.equals(contacto.id())).orElse(null);
         Contacto n = new Contacto(contacto.id(), contacto.red(), contacto.cuentaId(), contacto.idExternoHash(), contacto.usuario(),
                 contacto.campanaId(), contacto.reglaId(), contacto.publicacionExterna(), contacto.etiquetas(), telefono,
                 c.path("metodo").asString(), verificado, null, contacto.primeraVez(), contacto.ultimaVez());
@@ -203,7 +222,16 @@ public class RecepcionDelPortero {
         detalle.put("telefono", Telefonos.enmascarar(telefono));
         detalle.put("evidence_hash", c.path("evidence_hash").asString());
         auditoria.registrar(ACTOR, Acciones.RED_VINCULO_CREADO, "CONTACTO_RED", n.id(), null, json.writeValueAsString(detalle));
-        return new Vinculo(n.id(), false);
+        if (uneA != null) {
+            repositorio.unir(n.id(), uneA, reloj.instant().truncatedTo(ChronoUnit.MICROS));
+            Map<String, Object> union = new LinkedHashMap<>();
+            union.put("unida_a", uneA.toString());
+            union.put("telefono", Telefonos.enmascarar(telefono));
+            union.put("etiquetas", n.etiquetas());
+            auditoria.registrar(ACTOR, Acciones.RED_CONTACTO_UNIDO, "CONTACTO_RED", n.id(),
+                    "El mismo teléfono verificado por código de un solo uso", json.writeValueAsString(union));
+        }
+        return new Vinculo(n.id(), false, uneA);
     }
 
     /** Revoca el vínculo con un motivo; no borra el rastro. */
@@ -213,13 +241,30 @@ public class RecepcionDelPortero {
         if (motivo == null || motivo.strip().length() < 5) {
             throw new ErroresRedes.Invalido("motivo", "Cuenta por qué se revoca (al menos 5 letras).");
         }
+        revocarVinculo(c, motivo.strip(), "consola");
+    }
+
+    private void revocarVinculo(Contacto c, String motivo, String actor) {
         if (c.telefono() == null || c.revocadoEn() != null) return;
         Instant ahora = reloj.instant().truncatedTo(ChronoUnit.MICROS);
         repositorio.actualizar(new Contacto(c.id(), c.red(), c.cuentaId(), c.idExternoHash(), c.usuario(), c.campanaId(), c.reglaId(),
                 c.publicacionExterna(), c.etiquetas(), null, c.metodoVinculo(), c.vinculadoEn(), ahora, c.primeraVez(),
-                c.ultimaVez()), motivo.strip());
-        auditoria.registrar("consola", Acciones.RED_VINCULO_REVOCADO, "CONTACTO_RED", c.id(), motivo.strip(),
+                c.ultimaVez()), motivo);
+        // Sin vínculo no hay unión: las fichas que estaban unidas a esta (o esta a otra) se sueltan.
+        repositorio.soltarUniones(c.id());
+        auditoria.registrar(actor, Acciones.RED_VINCULO_REVOCADO, "CONTACTO_RED", c.id(), motivo,
                 json.writeValueAsString(Map.of("red", c.red())));
+    }
+
+    /** Deshace la unión de una ficha de red a otra; no se pierde ni se mezcla nada más. */
+    @Transactional
+    public void deshacerUnion(UUID contactoId, String actor) {
+        Contacto c = repositorio.contacto(contactoId).orElseThrow(() -> new RecursoNoEncontradoException("Ese contacto ya no existe."));
+        UUID a = repositorio.unidaA(c.id()).orElse(null);
+        if (a == null) return;
+        repositorio.unir(c.id(), null, null);
+        auditoria.registrar(actor, Acciones.RED_CONTACTO_UNION_DESHECHA, "CONTACTO_RED", c.id(), null,
+                json.writeValueAsString(Map.of("era_de", a.toString())));
     }
 
     /** Etiquetas al contacto de WhatsApp y, si no existía, un interesado con la campaña; la primera atribución manda. */
@@ -270,6 +315,15 @@ public class RecepcionDelPortero {
         } catch (IllegalArgumentException e) {
             return null;
         }
+    }
+
+    /** Lo que el portero llama SALTADA o VENCIDA, la consola lo llama OMITIDA; NA no es una pierna. */
+    static String pierna(String p) {
+        return switch (p) {
+            case "PENDIENTE", "ENVIADA", "INCIERTA", "FALLIDA" -> p;
+            case "SALTADA", "VENCIDA" -> "OMITIDA";
+            default -> null;
+        };
     }
 
     private static String recortar(String t, int max) {

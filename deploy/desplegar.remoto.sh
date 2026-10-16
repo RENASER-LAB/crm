@@ -66,7 +66,31 @@ caddy_protegido() {
 
 recrear_caddy() { docker compose up -d --force-recreate --no-deps caddy >/dev/null; }
 
-restaurar_archivos() {
+restaurar_# Secretos internos de las automatizaciones de redes: se generan una sola vez, aquí, y nunca viajan por el repo ni el
+# flujo. La clave de tránsito y la de cifrado son 32 bytes en base64 (el CRM y el portero las leen así; hex no sirve).
+base64_de_32() { [ "$(printf %s "$1" | base64 -d 2>/dev/null | wc -c)" = 32 ]; }
+secretos_redes() {
+  env_falta PORTERO_SERVICIO_TOKEN && env_set PORTERO_SERVICIO_TOKEN "$(openssl rand -hex 32)"
+  env_falta PORTERO_BOT_TOKEN && env_set PORTERO_BOT_TOKEN "$(openssl rand -hex 32)"
+  env_falta META_WEBHOOK_VERIFY_TOKEN && env_set META_WEBHOOK_VERIFY_TOKEN "$(openssl rand -hex 16)"
+  if env_falta REDES_CLAVE_TRANSITO || ! base64_de_32 "$(env_get REDES_CLAVE_TRANSITO)"; then
+    env_set REDES_CLAVE_TRANSITO "$(openssl rand -base64 32)"
+  fi
+  # Esta guarda las credenciales en reposo: si ya existe NO se toca (cambiarla obliga a reconectar las cuentas).
+  env_falta RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO && env_set RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO "$(openssl rand -base64 32)"
+  # Producción habla con Meta de verdad; el dueño solo agrega los secretos de la app (RENASER_REDES_APP_*).
+  env_falta RENASER_REDES_AUTOMATIZACION_MODO && env_set RENASER_REDES_AUTOMATIZACION_MODO meta
+  # Cubo de respaldos (no es un secreto): solo si no hay uno puesto; nunca se pisa un valor existente.
+  env_falta CUBO_RESPALDO && env_set CUBO_RESPALDO "s3://s3-crm-renaser/respaldos"
+  # El número de WhatsApp no se genera: lo pone el dueño o sale del de las campañas.
+  if env_falta CONVERSATION_WHATSAPP_NUMERO && ! env_falta RENASER_CAMPANAS_WHATSAPP_NUMERO; then
+    env_set CONVERSATION_WHATSAPP_NUMERO "$(env_get RENASER_CAMPANAS_WHATSAPP_NUMERO)"
+  fi
+  return 0
+}
+
+archivos() {
+  secretos_redes
   echo "-- devolviendo los archivos anteriores ($RESPALDO)"
   for f in "${ARCHIVOS[@]}"; do [ -f "$RESPALDO/$f" ] && cp -p "$RESPALDO/$f" "$f" || true; done
   recrear_caddy || true
@@ -140,9 +164,7 @@ imagen() {
 bot() {
   imagen
   # Secretos internos nuevos (portero ↔ bot ↔ CRM): se generan aquí, nunca viajan por el repo ni por el flujo.
-  env_falta PORTERO_SERVICIO_TOKEN && env_set PORTERO_SERVICIO_TOKEN "$(openssl rand -hex 32)"
-  env_falta REDES_CLAVE_TRANSITO && env_set REDES_CLAVE_TRANSITO "$(openssl rand -hex 32)"
-  env_falta META_WEBHOOK_VERIFY_TOKEN && env_set META_WEBHOOK_VERIFY_TOKEN "$(openssl rand -hex 16)"
+  secretos_redes
   echo "-- bot con la imagen nueva (migra el esquema del bot si hace falta; el CRM no se reinicia)"
   docker compose up -d conversation-api conversation-worker
   if ! esperar_sano conversation-api; then

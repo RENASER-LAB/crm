@@ -1133,7 +1133,7 @@
   },
   {
    "id": "ig-q2-prioridad",
-   "titulo": "Dos reglas coinciden: gana la de mayor prioridad y solo hay UNA privada por comentario",
+   "titulo": "Dos reglas coinciden: gana la de número menor (más prioritaria) y solo hay UNA privada por comentario",
    "categoria": "q2",
    "red": "instagram",
    "adversarial": true,
@@ -1192,7 +1192,7 @@
      "excluir": [],
      "alcance": "PUBLICACION",
      "publicacion": "reel1",
-     "prioridad": 50,
+     "prioridad": 5,
      "activa": true,
      "campana": "CAT-OCT",
      "etiqueta": "catalogo-vip",
@@ -4271,6 +4271,7 @@
       "tipo": "WHATSAPP_CON_TOKEN",
       "persona": "p2",
       "token": "emitido_a:p1",
+      "confirma": "NO",
       "telefono": "+51999555666"
      }
     }

@@ -577,9 +577,12 @@ class ResumenConversacion(Contrato):
     revision: Annotated[int, Field(ge=0, strict=True)]
     pending: bool
     window_until: FechaUTC | None = None
-    interlocutor: str = Field(pattern=r"^[0-9]{5,20}$")
+    # Un teléfono, o `<red>:<id>` si la persona escribió por una red (spec 014).
+    interlocutor: str = Field(pattern=r"^(?:[0-9]{5,20}|[a-z]+:[A-Za-z0-9_.\-]{1,128})$")
     operador_id: IdNuevo | None = None
     last_activity: FechaUTC | None = None
+    canal: Literal["whatsapp", "instagram", "messenger", "tiktok"] | None = None
+    usuario: Annotated[str, Field(max_length=64)] | None = None
 
 
 class MensajeListado(Contrato):
@@ -939,6 +942,8 @@ class MensajeRed(EventoRedBase):
     respuesta_a_historia: Annotated[str, Field(max_length=256)] | None = None
     mencion_historia: Annotated[str, Field(max_length=256)] | None = None
     ref: Annotated[str, Field(max_length=256)] | None = None
+    # Una regla de DM pidió pasar la conversación a una persona (acción DERIVAR_HUMANO del portero).
+    derivar_humano: bool = False
 
 
 class BotonRed(EventoRedBase):
@@ -959,16 +964,26 @@ class ContenidoInicialRed(Contrato):
 
 
 class DisparoRed(EventoRedBase):
-    """El portero decidió abrir conversación tras un comentario; el bot es el único emisor desde aquí."""
+    """El portero decidió abrir conversación: tras un comentario (respuesta privada, 7 días) o tras un DM,
+    una mención o una respuesta a historia que una regla atiende (mensaje directo, 24 h). Desde aquí el bot
+    es el único emisor."""
 
     tipo: Literal["DISPARO"]
-    comentario_id: Annotated[str, Field(min_length=1, max_length=256)]
+    comentario_id: Annotated[str, Field(min_length=1, max_length=256)] | None = None
     publicacion: Annotated[str, Field(max_length=256)] | None = None
     regla_id: IdNuevo
     campana_codigo: Annotated[str, Field(max_length=64)] | None = None
     etiqueta: Annotated[str, Field(max_length=64)] | None = None
     contenido_inicial: ContenidoInicialRed
-    ventana: Literal["PRIVADA_7D"]
+    ventana: Literal["PRIVADA_7D", "MENSAJERIA_24H"]
+    # Solo sin comentario: lo que la persona escribió, para que quede en el historial de la conversación.
+    texto_origen: Annotated[str, Field(max_length=1000)] | None = None
+
+    @model_validator(mode="after")
+    def _ventana_coherente(self):
+        if (self.ventana == "PRIVADA_7D") != (self.comentario_id is not None):
+            raise ValueError("La respuesta privada exige el comentario; el mensaje directo no lo lleva")
+        return self
 
 
 class LeidoRed(EventoRedBase):
