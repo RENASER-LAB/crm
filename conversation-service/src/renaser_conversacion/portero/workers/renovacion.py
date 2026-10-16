@@ -1,10 +1,9 @@
 """Vigilancia del vencimiento del token. El portero NO renueva tokens.
 
-Decisión del dueño (cierre de la spec 014): el CRM es el único dueño de las credenciales. Él las renueva
-(`SaludDeTokens`, Instagram: `ig_refresh_token` a ≤ 10 días de vencer, con el token de ≥ 24 h) y publica la
-nueva en el catálogo cifrada, que el portero recoge en ≤ 60 s. Renovar también aquí crearía dos dueños de la
-misma credencial y se pisarían. Por eso `PORTERO_RENOVAR_TOKEN` no existe: la renovación local no se puede
-encender.
+Decisión del dueño (cierre de la spec 014): el CRM es el único dueño de las credenciales. Con «Facebook Login»
+(16/10) el token de Página de un System User no vence, así que ya nadie renueva Instagram ni Facebook: el CRM
+solo verifica (`SaludDeTokens`) y publica en el catálogo cifrada la credencial vigente, que el portero recoge en
+≤ 60 s. Por eso `PORTERO_RENOVAR_TOKEN` no existe: la renovación local no se puede encender.
 
 Lo único que hace este trabajador es una red de seguridad: si una cuenta llega a su vencimiento sin que
 el CRM le haya dado una credencial nueva (CRM caído demasiado tiempo), pasa a `REQUIERE_RECONEXION` y deja de
