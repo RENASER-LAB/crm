@@ -1,5 +1,5 @@
 import { normalizar } from '../../../core/grupos/grupos-api';
-import { AccionRegla, Alcance, CuentaAuto, ModoCoincidencia, Regla, ReglaNueva } from '../../../core/redes-auto/tipos';
+import { AccionRegla, Alcance, CuentaAuto, ModoCampana, ModoCoincidencia, Regla, ReglaNueva, nombreDeProposito } from '../../../core/redes-auto/tipos';
 
 /**
  * El formulario de una regla, en palabras de la persona, y su paso de ida y vuelta al cuerpo del contrato.
@@ -28,6 +28,9 @@ export interface FormularioRegla {
   mensaje: string;
   /** Texto del botón que lleva a WhatsApp. Vacío = sin botón. */
   botonTitulo: string;
+  /** De qué campaña es: la de cada cuenta (por defecto), una en especial o ninguna. */
+  campanaModo: ModoCampana;
+  /** Id de la campaña; solo cuenta con «una en especial». */
   campana: string;
   etiqueta: string;
   activa: boolean;
@@ -46,6 +49,7 @@ export const FORMULARIO_VACIO: FormularioRegla = {
   mandarMensaje: true,
   mensaje: '',
   botonTitulo: '',
+  campanaModo: 'CUENTA',
   campana: '',
   etiqueta: '',
   activa: true,
@@ -76,7 +80,7 @@ export function variacionesDesde(texto: string): string[] {
   return salida;
 }
 
-export type CampoRegla = 'cuenta' | 'publicacion' | 'palabras' | 'variaciones' | 'mensaje' | 'botonTitulo' | 'acciones';
+export type CampoRegla = 'cuenta' | 'publicacion' | 'palabras' | 'variaciones' | 'mensaje' | 'botonTitulo' | 'acciones' | 'campana';
 
 /** Qué falta o está mal, por campo, en palabras llanas. Vacío = se puede guardar. */
 export function validar(f: FormularioRegla, cuentas: readonly CuentaAuto[] = []): Partial<Record<CampoRegla, string>> {
@@ -97,6 +101,7 @@ export function validar(f: FormularioRegla, cuentas: readonly CuentaAuto[] = [])
       e.botonTitulo = `El texto del botón puede tener hasta ${MAX_TITULO_BOTON} letras.`;
     }
   }
+  if (f.campanaModo === 'EXPLICITA' && !f.campana) e.campana = 'Elige la campaña, o cambia a «La de cada cuenta».';
   if (!f.responderEnPublico && !f.mandarMensaje) e.acciones = 'Elige al menos una cosa que haga la regla: responder en público o mandar un mensaje privado.';
   const cuenta = cuentas.find((c) => c.id === f.cuenta);
   if (cuenta?.capacidades) {
@@ -136,7 +141,8 @@ export function aCuerpo(f: FormularioRegla, prioridad = 100): ReglaNueva {
     parametros: { palabras, modo: f.modo, excluir: listaDesde(f.excluir) },
     acciones,
     prioridad,
-    campana_id: f.campana || null,
+    campana_id: f.campanaModo === 'EXPLICITA' ? f.campana || null : null,
+    campana_modo: f.campanaModo,
     etiqueta: etiqueta || null,
     variaciones: f.responderEnPublico ? variacionesDesde(f.variaciones) : [],
     activa: f.activa,
@@ -159,10 +165,44 @@ export function aFormulario(r: Regla): FormularioRegla {
     mandarMensaje: !!dm,
     mensaje: dm?.texto ?? '',
     botonTitulo: dm?.boton?.titulo ?? '',
+    campanaModo: r.campana_modo ?? (r.campana_id ? 'EXPLICITA' : 'NINGUNA'),
     campana: r.campana_id ?? '',
     etiqueta: r.etiqueta ?? '',
     activa: r.activa,
   };
+}
+
+/**
+ * Avisos en llano sobre la campaña de la regla en las cuentas a las que aplica (spec 016, FR-014): si «la de la cuenta»
+ * no tiene campaña en alguna, o si una campaña elegida difiere de lo que hace alguna cuenta. Vacío = todo coincide.
+ */
+export function avisosDeCampana(
+  f: Pick<FormularioRegla, 'cuenta' | 'campanaModo' | 'campana'>,
+  cuentas: readonly CuentaAuto[],
+  campanas: readonly { id: string; nombre: string }[],
+): string[] {
+  const destino = cuentas.filter((c) => c.red !== 'tiktok' && (!f.cuenta || c.id === f.cuenta));
+  const quien = (c: CuentaAuto) => '@' + c.usuario;
+  const avisos: string[] = [];
+  if (f.campanaModo === 'CUENTA') {
+    for (const c of destino) {
+      const p = c.proposito;
+      const tiene = p?.valido && p.campana_id && (p.tipo === 'EVENTO' || p.tipo === 'SOLO_ENLACE');
+      if (!tiene) avisos.push(`En ${quien(c)} no hay campaña: la regla contestará sin ofrecer ningún evento.`);
+    }
+  } else if (f.campanaModo === 'EXPLICITA' && f.campana) {
+    const elegida = campanas.find((x) => x.id === f.campana)?.nombre ?? 'esa campaña';
+    for (const c of destino) {
+      const p = c.proposito;
+      if (p?.valido && p.tipo === 'EVENTO' && p.campana_id && p.campana_id !== f.campana) {
+        avisos.push(`${quien(c)} es de «${p.campana_nombre ?? 'otra campaña'}», pero esta regla ofrecerá «${elegida}».`);
+      } else if (!p || !p.valido || p.tipo !== 'EVENTO') {
+        const frase = p && p.valido && p.tipo !== 'NINGUNO' ? `está en «${nombreDeProposito(p.tipo)}»` : 'todavía no tiene un propósito';
+        avisos.push(`En ${quien(c)} esta regla ofrecerá «${elegida}» aunque la cuenta ${frase}.`);
+      }
+    }
+  }
+  return avisos;
 }
 
 /** Una línea para la lista: qué dispara la regla. */

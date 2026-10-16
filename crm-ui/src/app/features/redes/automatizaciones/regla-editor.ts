@@ -17,6 +17,7 @@ import {
   MAX_VARIACIONES,
   aCuerpo,
   aFormulario,
+  avisosDeCampana,
   validar,
   variacionesDesde,
   vistaPrevia,
@@ -141,22 +142,42 @@ import { SimuladorAuto } from './simulador';
       </fieldset>
 
       <fieldset>
-        <legend>4. ¿A qué campaña suma?</legend>
-        <div class="par">
+        <legend>4. ¿De qué campaña es?</legend>
+        <div class="opciones" role="radiogroup" aria-label="De qué campaña es">
+          <label class="opcion">
+            <input type="radio" name="campana-modo" value="CUENTA" [checked]="f().campanaModo === 'CUENTA'" (change)="poner('campanaModo', 'CUENTA')" />
+            <span>La de cada cuenta<small>Cada cuenta ofrece su propia campaña. Es lo más seguro si la regla vale para varias cuentas.</small></span>
+          </label>
+          <label class="opcion">
+            <input type="radio" name="campana-modo" value="EXPLICITA" [checked]="f().campanaModo === 'EXPLICITA'" (change)="poner('campanaModo', 'EXPLICITA')" />
+            <span>Una en especial<small>Todas las cuentas ofrecen la misma campaña.</small></span>
+          </label>
+          <label class="opcion">
+            <input type="radio" name="campana-modo" value="NINGUNA" [checked]="f().campanaModo === 'NINGUNA'" (change)="poner('campanaModo', 'NINGUNA')" />
+            <span>Ninguna<small>La regla contesta sin ofrecer ningún evento.</small></span>
+          </label>
+        </div>
+        @if (f().campanaModo === 'EXPLICITA') {
           <label>
-            <span class="etiqueta">Campaña (opcional)</span>
-            <select [value]="f().campana" (change)="poner('campana', $any($event.target).value)">
-              <option value="" [selected]="!f().campana">Ninguna</option>
+            <span class="etiqueta">Campaña</span>
+            <select [value]="f().campana" (change)="poner('campana', $any($event.target).value)" [attr.aria-invalid]="!!errores().campana">
+              <option value="" [selected]="!f().campana">Elige una campaña…</option>
               @for (c of campanas(); track c.id) {
                 <option [value]="c.id" [selected]="c.id === f().campana">{{ c.nombre }}</option>
               }
             </select>
+            @if (errores().campana; as e) { <span class="error" role="alert">{{ e }}</span> }
           </label>
-          <label>
-            <span class="etiqueta">Etiqueta (opcional)</span>
-            <input type="text" [value]="f().etiqueta" (input)="poner('etiqueta', $any($event.target).value)" placeholder="reel-catalogo" maxlength="40" />
-          </label>
-        </div>
+        }
+        @if (avisos().length) {
+          <ul class="avisos" role="status" aria-label="Avisos sobre la campaña">
+            @for (a of avisos(); track a) { <li>{{ a }}</li> }
+          </ul>
+        }
+        <label>
+          <span class="etiqueta">Etiqueta (opcional)</span>
+          <input type="text" [value]="f().etiqueta" (input)="poner('etiqueta', $any($event.target).value)" placeholder="reel-catalogo" maxlength="40" />
+        </label>
       </fieldset>
 
       <section class="previa" aria-label="Así se verá">
@@ -205,6 +226,7 @@ import { SimuladorAuto } from './simulador';
     .opcion small { color: var(--texto-sec); font-size: var(--fs-xs); }
     .opciones { display: grid; gap: var(--e-1); }
     .par { display: grid; grid-template-columns: 1fr 1fr; gap: var(--e-3); }
+    .avisos { list-style: none; margin: 0; padding: var(--e-2) var(--e-3); display: grid; gap: var(--e-1); border-radius: var(--r-md); background: var(--aviso-fondo, var(--info-fondo)); color: var(--aviso-texto, var(--info-texto)); font-size: var(--fs-sm); font-weight: 550; }
     textarea { min-height: 5rem; resize: vertical; }
     .nota { color: var(--texto-sec); font-size: var(--fs-xs); margin: 0; }
     .error { color: var(--mal-texto); font-size: var(--fs-sm); font-weight: 550; margin: 0; }
@@ -249,6 +271,7 @@ export class ReglaEditor {
   /** Los errores solo se enseñan después del primer intento de guardar: nadie quiere gritos mientras escribe. */
   protected readonly errores = computed(() => (this.intentado() ? validar(this.f(), this.cuentas()) : {}));
   protected readonly previa = computed(() => vistaPrevia(this.f()));
+  protected readonly avisos = computed(() => avisosDeCampana(this.f(), this.cuentas(), this.campanas()));
   protected readonly cuantasVariaciones = computed(() => variacionesDesde(this.f().variaciones).length);
   /** Para el simulador: se puede probar en cuanto hay palabras; los demás campos no cambian la coincidencia. */
   protected readonly reglaParaProbar = computed(() => {

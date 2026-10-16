@@ -22,7 +22,9 @@ import { apiAdminRedesAutomatizacionesReglasIdDesactivarPost } from '../api/fn/o
 import { apiAdminRedesAutomatizacionesReglasIdPut } from '../api/fn/operations/api-admin-redes-automatizaciones-reglas-id-put';
 import { apiAdminRedesAutomatizacionesReglasPost } from '../api/fn/operations/api-admin-redes-automatizaciones-reglas-post';
 import { apiAdminRedesAutomatizacionesReglasSimularPost } from '../api/fn/operations/api-admin-redes-automatizaciones-reglas-simular-post';
+import { apiAdminRedesAutomatizacionesCuentasIdPropositoPut } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-proposito-put';
 import type { RedCuenta } from '../api/models/red-cuenta';
+import type { RedOfrece } from '../api/models/red-ofrece';
 import type { RedCuentaNueva } from '../api/models/red-cuenta-nueva';
 import type { RedCuentaSalud } from '../api/models/red-cuenta-salud';
 import type { RedEmbudo } from '../api/models/red-embudo';
@@ -46,10 +48,15 @@ import {
   RedAuto,
   RedConectable,
   ResultadoImportacion,
+  OfreceCampana,
+  PropositoCuenta,
+  PropositoEntrada,
   Regla,
   ReglaNueva,
   SaludCuenta,
+  SimulacionCompleta,
   TipoEvento,
+  TipoProposito,
 } from './tipos';
 
 export * from './tipos';
@@ -113,7 +120,26 @@ export function cuentaDe(c: RedCuenta): CuentaAuto {
     vence_en: c.venceEn ?? null,
     limites: c.limites,
     motivo: c.motivoEstado ?? null,
+    proposito: c.proposito ? propositoDe(c.proposito) : undefined,
   };
+}
+
+export function propositoDe(p: NonNullable<RedCuenta['proposito']>): PropositoCuenta {
+  return {
+    tipo: p.tipo as TipoProposito,
+    campana_id: p.campanaId ?? null,
+    campana_nombre: p.campanaNombre ?? null,
+    texto: p.texto ?? null,
+    boton: p.boton ?? null,
+    guia: p.guia ?? null,
+    preguntas: (p.preguntas ?? []).map((q) => ({ pregunta: q.pregunta, respuesta: q.respuesta })),
+    valido: p.valido,
+    motivo: p.motivo ?? null,
+  };
+}
+
+function ofreceDe(o: RedOfrece | null | undefined): OfreceCampana | null {
+  return o ? { codigo: o.codigo, nombre: o.nombre ?? null, origen: o.origen } : null;
 }
 
 function cupoDe(tope: number | undefined, usados: number | undefined): Cupo | undefined {
@@ -174,6 +200,7 @@ export function reglaDe(r: RedRegla): Regla {
     prioridad: r.prioridad ?? 100,
     campana_id: r.campanaId ?? null,
     campana_nombre: r.campanaNombre ?? null,
+    campana_modo: r.campanaModo ?? (r.campanaId ? 'EXPLICITA' : 'NINGUNA'),
     etiqueta: r.etiqueta ?? null,
     variaciones: r.variaciones ?? [],
     activa: r.activa,
@@ -194,7 +221,8 @@ export function entradaDe(r: ReglaNueva): RedReglaEntrada {
   return {
     acciones,
     alcance: r.alcance,
-    campanaId: r.campana_id ?? null,
+    campanaId: r.campana_modo === 'CUENTA' || r.campana_modo === 'NINGUNA' ? null : (r.campana_id ?? null),
+    campanaModo: r.campana_modo ?? (r.campana_id ? 'EXPLICITA' : 'NINGUNA'),
     cuentaId: r.cuenta_id ?? null,
     disparador: r.disparador,
     etiqueta: r.etiqueta ?? null,
@@ -331,6 +359,19 @@ export class RedesAutoApi {
     }));
   }
 
+  /** «¿Qué hace esta cuenta?»: ninguno, evento (con su campaña), solo enlace, una persona o una guía propia. */
+  cambiarProposito(id: string, e: PropositoEntrada): Promise<CuentaAuto> {
+    const body = {
+      tipo: e.tipo,
+      campanaId: e.campana_id ?? null,
+      texto: e.texto ?? null,
+      boton: e.boton ?? null,
+      guia: e.guia ?? null,
+      preguntas: e.preguntas ?? [],
+    };
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasIdPropositoPut, { id, body })).then(cuentaDe);
+  }
+
   desconectar(id: string): Promise<void> {
     return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasIdDesconectarPost, { id }));
   }
@@ -366,6 +407,17 @@ export class RedesAutoApi {
     const e = { tipo: evento.tipo === 'comentario' ? ('COMENTARIO' as const) : ('DM' as const), texto: evento.texto, publicacionExterna: evento.publicacion ?? null };
     const body = 'id' in regla ? { evento: e, reglaId: regla.id } : { evento: e, regla: entradaDe(regla) };
     return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesReglasSimularPost, { body })).then((r) => r?.decisiones ?? []);
+  }
+
+  /** Lo mismo que `simular`, con lo que ofrecería cada cuenta y qué pasa con un mensaje directo sin regla. */
+  simularCompleto(regla: ReglaNueva | { id: string }, evento: { tipo: TipoEvento; texto: string; publicacion?: string }): Promise<SimulacionCompleta> {
+    const e = { tipo: evento.tipo === 'comentario' ? ('COMENTARIO' as const) : ('DM' as const), texto: evento.texto, publicacionExterna: evento.publicacion ?? null };
+    const body = 'id' in regla ? { evento: e, reglaId: regla.id } : { evento: e, regla: entradaDe(regla) };
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesReglasSimularPost, { body })).then((r) => ({
+      decisiones: r?.decisiones ?? [],
+      por_cuenta: (r?.porCuenta ?? []).map((c) => ({ cuenta_id: c.cuentaId, usuario: c.usuario, red: c.red ?? '', proposito: c.propositoTipo as TipoProposito, ofrece: ofreceDe(c.ofrece), aviso: c.aviso ?? null })),
+      mensaje_directo: (r?.mensajeDirecto ?? []).map((c) => ({ cuenta_id: c.cuentaId, usuario: c.usuario, red: c.red ?? '', proposito: c.propositoTipo as TipoProposito, que_hace: c.queHace, ofrece: ofreceDe(c.ofrece) })),
+    }));
   }
 
   publicaciones(cuenta: string): Promise<Publicacion[]> {

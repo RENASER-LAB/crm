@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
-import { CuentaAuto, FalloRedesAuto, OpcionesConexion, RedConectable, RedesAutoApi, ResultadoImportacion, estadoDeCuenta, estaEncendida, nombreRed } from '../../../core/redes-auto/redes-auto-api';
+import { CuentaAuto, FalloRedesAuto, OpcionesConexion, RedConectable, RedesAutoApi, ResultadoImportacion, estadoDeCuenta, estaEncendida, noContestaMensajes, nombreRed, propositoLegible } from '../../../core/redes-auto/redes-auto-api';
 import { formatoHora } from '../../../shared/fechas';
 import { Etiqueta } from '../../../shared/ui/etiqueta';
 import { EstadoVacio } from '../../../shared/ui/estado-vacio';
 import { Icono } from '../../../shared/icono';
 import { Interruptor } from './interruptor';
+import { PropositoCuentaEditor } from './proposito-cuenta';
 import { iconoDeRed } from './red-icono';
 
 /**
@@ -23,7 +24,7 @@ import { iconoDeRed } from './red-icono';
 @Component({
   selector: 'app-auto-cuentas',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Etiqueta, EstadoVacio, Icono, Interruptor],
+  imports: [Etiqueta, EstadoVacio, Icono, Interruptor, PropositoCuentaEditor],
   template: `
     <header class="cabecera">
       <p class="intro">Cada cuenta se enciende y se apaga sola. Apagada, no responde a nadie.</p>
@@ -161,6 +162,28 @@ import { iconoDeRed } from './red-icono';
                 <button type="button" class="texto" (click)="desconectando.set(c.id)">Desconectar</button>
               }
             </div>
+
+            @if (c.red !== 'tiktok') {
+              <div class="proposito">
+                <p class="que-hace">
+                  <span class="muted">¿Qué hace?</span>
+                  <app-etiqueta [texto]="queHace(c).texto" [tono]="queHace(c).tono" />
+                  <button type="button" class="texto elegir" [attr.aria-expanded]="eligiendo() === c.id" [attr.aria-label]="'Elegir qué hace @' + c.usuario" (click)="eligiendo.set(eligiendo() === c.id ? null : c.id)">
+                    {{ c.proposito && c.proposito.tipo !== 'NINGUNO' ? 'Cambiar' : 'Elegir' }}
+                  </button>
+                </p>
+                @if (avisoNinguno() === c.id) {
+                  <p class="mensaje" data-tono="aviso" role="alert">
+                    Esta cuenta todavía no sabe qué contestar. Si la enciendes así, no responderá a los mensajes que le escriban (los comentarios con reglas sí).
+                    <button type="button" class="primary" (click)="avisoNinguno.set(null); eligiendo.set(c.id)">Elegir qué hace</button>
+                    <button type="button" (click)="encenderIgual(c)">Encender sin contestar mensajes</button>
+                  </p>
+                }
+                @if (eligiendo() === c.id) {
+                  <app-auto-proposito [cuenta]="c" (guardado)="propositoGuardado($event)" (cerrar)="eligiendo.set(null)" />
+                }
+              </div>
+            }
           </li>
         }
       </ul>
@@ -212,6 +235,10 @@ import { iconoDeRed } from './red-icono';
     .historial[data-estado='ERROR'] .aviso-hist { color: var(--mal-texto); font-weight: 550; }
     .texto.traer { color: var(--acento-texto); }
     .acciones { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--e-3); }
+    .proposito { grid-column: 1 / -1; display: grid; gap: var(--e-2); padding-top: var(--e-2); border-top: 1px solid var(--borde); }
+    .que-hace { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); font-size: var(--fs-sm); }
+    .texto.elegir { color: var(--acento-texto); }
+    .mensaje[data-tono='aviso'] { background: var(--aviso-fondo, var(--info-fondo)); color: var(--aviso-texto, var(--info-texto)); display: flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); }
     .texto { background: transparent; border-color: transparent; color: var(--texto-sec); font-weight: 500; }
     .confirmar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--e-2); font-size: var(--fs-sm); max-width: 34rem; animation: entra 150ms var(--ease-out); }
     .peligro { background: var(--mal-texto); border-color: var(--mal-texto); color: #fff; }
@@ -228,6 +255,9 @@ export class CuentasAuto implements OnInit {
   protected readonly cambiando = signal<string | null>(null);
   protected readonly desconectando = signal<string | null>(null);
   protected readonly trayendo = signal<string | null>(null);
+  /** La cuenta cuyo «¿qué hace?» está abierto, y la que pidió encenderse sin propósito (hay que confirmar). */
+  protected readonly eligiendo = signal<string | null>(null);
+  protected readonly avisoNinguno = signal<string | null>(null);
 
   // Conectar: un solo flujo para las dos redes (elegir red ▸ ver las cuentas ▸ elegir ▸ conectar).
   protected readonly abierto = signal(false);
@@ -322,7 +352,13 @@ export class CuentasAuto implements OnInit {
     }
   }
 
-  protected async alternar(c: CuentaAuto, encender: boolean): Promise<void> {
+  protected async alternar(c: CuentaAuto, encender: boolean, confirmado = false): Promise<void> {
+    // Una cuenta sin propósito no contesta mensajes: encenderla así necesita un aviso claro (spec 016, FR-013).
+    if (encender && !confirmado && c.red !== 'tiktok' && noContestaMensajes(c)) {
+      this.avisoNinguno.set(c.id);
+      return;
+    }
+    this.avisoNinguno.set(null);
     this.cambiando.set(c.id);
     this.aviso.set(null);
     try {
@@ -334,6 +370,16 @@ export class CuentasAuto implements OnInit {
     } finally {
       this.cambiando.set(null);
     }
+  }
+
+  protected encenderIgual(c: CuentaAuto): Promise<void> {
+    return this.alternar(c, true, true);
+  }
+
+  protected propositoGuardado(nueva: CuentaAuto): void {
+    this.cuentas.update((l) => l.map((x) => (x.id === nueva.id ? { ...x, proposito: nueva.proposito } : x)));
+    this.eligiendo.set(null);
+    this.aviso.set({ tono: 'ok', texto: `Listo: @${nueva.usuario} ahora está en «${propositoLegible(nueva).texto}».` });
   }
 
   /** Lee de Meta los mensajes directos recientes y los deja en la Bandeja. Solo lee: sirve con la cuenta apagada. */
@@ -365,6 +411,7 @@ export class CuentasAuto implements OnInit {
     }
   }
 
+  protected queHace = (c: CuentaAuto) => propositoLegible(c);
   protected estado = (c: CuentaAuto) => estadoDeCuenta(c.estado);
   protected encendida = (c: CuentaAuto) => estaEncendida(c.estado);
   protected icono = (c: CuentaAuto) => iconoDeRed(c.red);
