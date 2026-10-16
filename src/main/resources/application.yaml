@@ -258,12 +258,6 @@ renaser:
       servicio-token: ${PORTERO_SERVICIO_TOKEN:}
       portero-url: ${RENASER_REDES_PORTERO_URL:}
       portero-token: ${PORTERO_SERVICIO_TOKEN:}
-      app-id-instagram: ${RENASER_REDES_APP_ID_INSTAGRAM:}
-      app-id-facebook: ${RENASER_REDES_APP_ID_FACEBOOK:}
-      app-secret-instagram: ${RENASER_REDES_APP_SECRET_INSTAGRAM:}
-      app-secret-facebook: ${RENASER_REDES_APP_SECRET_FACEBOOK:}
-      redirect-uri: ${RENASER_REDES_OAUTH_REDIRECT_URI:https://crm.23-21-173-90.sslip.io/api/admin/redes/automatizaciones/oauth/vuelta}
-      consola-url: ${RENASER_REDES_CONSOLA_URL:/redes}
       graph-version: ${RENASER_REDES_META_GRAPH_VERSION:v26.0}
       # Cada cuenta arranca con el 80 % del tope de Meta.
       limite-inicial-pct: 80

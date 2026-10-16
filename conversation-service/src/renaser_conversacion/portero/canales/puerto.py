@@ -87,6 +87,7 @@ class CuentaRed:
     id_externo: str
     usuario: str | None = None
     credencial: str = field(default="", repr=False)  # nunca a logs
+    id_pagina: str = ""  # Instagram con Facebook Login: la Página vinculada (a ella se escribe)
     activa: bool = True
     limites: Mapping[str, int] = field(default_factory=dict)
 

@@ -151,3 +151,58 @@ def test_firma_falla_cerrado():
     assert not firma_valida(
         {"x-hub-signature-256": firma_esperada("s", CUERPO)[7:]}, CUERPO, ["s"]
     )  # sin prefijo
+
+
+def _carga_facebook_login(*, cambios=(), mensajes=()):
+    """Forma de «Instagram API with Facebook Login»: `entry.id` es el id del usuario de Instagram."""
+    return {
+        "object": "instagram",
+        "entry": [{"id": CUENTA, "time": 1760000000, "changes": list(cambios), "messaging": list(mensajes)}],
+    }
+
+
+def test_facebook_login_el_comentario_puede_traer_comment_id_en_vez_de_id():
+    valor = {
+        "from": {"id": "17841400000000099", "username": "ana"},
+        "media": {"id": "18000000000000001", "media_product_type": "FEED"},
+        "comment_id": "18000000000000077",
+        "text": "info",
+    }
+    p = normalizar_instagram(_carga_facebook_login(cambios=[{"field": "comments", "value": valor}]), AHORA)
+    assert len(p.eventos) == 1
+    e = p.eventos[0]
+    assert e.comentario_id == "18000000000000077" and e.publicacion == "18000000000000001"
+    assert e.cuenta_externa == CUENTA and e.persona.usuario == "ana"
+
+
+def test_facebook_login_comentario_mencion_y_mensajes_en_una_misma_entrada():
+    cambios = [
+        {
+            "field": "comments",
+            "value": {"id": "c1", "from": {"id": "u1", "username": "a"}, "media": {"id": "m1"}, "text": "x"},
+        },
+        {"field": "mentions", "value": {"comment_id": "c2", "media_id": "m2"}},
+    ]
+    mensajes = [
+        {
+            "sender": {"id": "u1"},
+            "recipient": {"id": CUENTA},
+            "timestamp": 1760000001000,
+            "message": {"mid": "mid.1", "text": "hola"},
+        },
+        {
+            "sender": {"id": "u1"},
+            "recipient": {"id": CUENTA},
+            "timestamp": 1760000002000,
+            "postback": {"mid": "mid.2", "title": "Catálogo", "payload": "CAT"},
+        },
+    ]
+    p = normalizar_instagram(_carga_facebook_login(cambios=cambios, mensajes=mensajes), AHORA)
+    assert [e.tipo for e in p.eventos] == [
+        TipoEvento.COMENTARIO,
+        TipoEvento.MENCION,
+        TipoEvento.MENSAJE,
+        TipoEvento.BOTON,
+    ]
+    assert {e.cuenta_externa for e in p.eventos} == {CUENTA}
+    assert p.eventos[3].payload == "CAT"

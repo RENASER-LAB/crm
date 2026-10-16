@@ -1,7 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { IR_A_URL } from '../../../core/redes/tiktok-api';
-import { CuentaAuto, FalloRedesAuto, RedesAutoApi } from '../../../core/redes-auto/redes-auto-api';
+import { CuentaAuto, FalloRedesAuto, OpcionesConexion, RedesAutoApi } from '../../../core/redes-auto/redes-auto-api';
 import { CuentasAuto } from './cuentas';
 
 const IG: CuentaAuto = { id: 'c1', red: 'instagram', usuario: 'renaser', estado: 'ACTIVA' };
@@ -9,8 +8,7 @@ const FB: CuentaAuto = { id: 'c2', red: 'facebook', usuario: 'Renaser Consulting
 const TT: CuentaAuto = { id: 'c3', red: 'tiktok', usuario: 'renaser.pe', estado: 'PAUSADA', modo_prueba: true };
 
 describe('CuentasAuto', () => {
-  const api = { cuentas: vi.fn(), pausar: vi.fn(), reanudar: vi.fn(), desconectar: vi.fn(), iniciarConexion: vi.fn() };
-  const asignar = vi.fn();
+  const api = { cuentas: vi.fn(), pausar: vi.fn(), reanudar: vi.fn(), desconectar: vi.fn(), opcionesDeConexion: vi.fn(), conectarCuenta: vi.fn() };
   let fixture: ComponentFixture<CuentasAuto>;
   let el: HTMLElement;
 
@@ -20,10 +18,7 @@ describe('CuentasAuto', () => {
   };
   async function montar() {
     TestBed.configureTestingModule({
-      providers: [
-        { provide: RedesAutoApi, useValue: api },
-        { provide: IR_A_URL, useValue: asignar },
-      ],
+      providers: [{ provide: RedesAutoApi, useValue: api }],
     });
     fixture = TestBed.createComponent(CuentasAuto);
     el = fixture.nativeElement as HTMLElement;
@@ -107,13 +102,138 @@ describe('CuentasAuto', () => {
     expect(confirmar).not.toHaveBeenCalled();
   });
 
-  it('conectar Instagram pide la dirección al CRM y va a ella', async () => {
+  const OPCIONES_IG: OpcionesConexion = {
+    tokenDelServidor: true,
+    usaTokenDelServidor: true,
+    aviso: null,
+    cuentas: [{ idExterno: '1784', usuario: 'renaser_ig', pagina: 'Renaser Consulting', conectada: false }],
+  };
+  const OPCIONES_FB: OpcionesConexion = {
+    ...OPCIONES_IG,
+    cuentas: [
+      { idExterno: '10', usuario: 'Renaser Consulting', pagina: 'Renaser Consulting', conectada: true },
+      { idExterno: '11', usuario: 'Escuela Renaser', pagina: 'Escuela Renaser', conectada: false },
+    ],
+  };
+  const SIN_TOKEN: OpcionesConexion = {
+    tokenDelServidor: false,
+    usaTokenDelServidor: false,
+    aviso: 'El servidor no tiene un token de Meta configurado. Pega el token de System User.',
+    cuentas: [],
+  };
+  const escribir = (selector: string, valor: string) => {
+    const campo = el.querySelector<HTMLInputElement>(selector)!;
+    campo.value = valor;
+    campo.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  };
+
+  it('hay un solo «Conectar»: sin botones de OAuth ni «Ya tengo la clave»', async () => {
     await montar();
-    api.iniciarConexion.mockResolvedValue({ url: 'https://www.instagram.com/oauth/authorize?x=1' });
-    boton('Conectar Instagram')!.click();
+    expect(boton('Conectar')).toBeTruthy();
+    expect(texto()).not.toContain('Conectar Instagram');
+    expect(texto()).not.toContain('Conectar Facebook');
+    expect(texto()).not.toContain('Ya tengo la clave');
+  });
+
+  it('con el token del servidor lista las cuentas sin pedir nada y conecta la única de Instagram sin pegar clave', async () => {
+    await montar();
+    api.opcionesDeConexion.mockResolvedValue(OPCIONES_IG);
+    api.conectarCuenta.mockResolvedValue({ id: 'c9', red: 'instagram', usuario: 'renaser_ig', estado: 'PAUSADA' });
+    boton('Conectar')!.click();
     await listo();
-    expect(api.iniciarConexion).toHaveBeenCalledWith('instagram');
-    expect(asignar).toHaveBeenCalledWith('https://www.instagram.com/oauth/authorize?x=1');
+
+    expect(api.opcionesDeConexion).toHaveBeenCalledWith('instagram', undefined);
+    expect(texto()).toContain('@renaser_ig');
+    expect(texto()).toContain('Página Renaser Consulting');
+    expect(el.querySelector('input[type="password"]')).toBeNull(); // no pide pegar nada
+    expect(texto()).toContain('Usar otra clave');
+
+    boton('Conectar la cuenta')!.click(); // ya viene elegida: es la única
+    await listo();
+    expect(api.conectarCuenta).toHaveBeenCalledWith('instagram', '1784', undefined);
+    expect(texto()).toContain('@renaser_ig quedó conectada. Enciéndela cuando esté lista.');
+    expect(texto()).not.toContain('Elige la cuenta');
+  });
+
+  it('Facebook usa el mismo flujo: elige entre las Páginas y la ya conectada no se puede elegir', async () => {
+    await montar();
+    api.opcionesDeConexion.mockResolvedValue(OPCIONES_IG);
+    boton('Conectar')!.click();
+    await listo();
+    api.opcionesDeConexion.mockResolvedValue(OPCIONES_FB);
+    boton('Facebook y Messenger')!.click();
+    await listo();
+
+    expect(api.opcionesDeConexion).toHaveBeenLastCalledWith('facebook', undefined);
+    const radios = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(radios.map((r) => r.disabled)).toEqual([true, false]);
+    expect(texto()).toContain('Ya está conectada');
+    expect(radios[1].checked).toBe(true); // la única libre viene elegida
+    expect(boton('Conectar la cuenta')!.disabled).toBe(false);
+  });
+
+  it('sin token en el servidor lo dice en llano y pide pegar uno; con el pegado lista y conecta', async () => {
+    await montar();
+    api.opcionesDeConexion.mockResolvedValueOnce(SIN_TOKEN);
+    boton('Conectar')!.click();
+    await listo();
+    expect(texto()).toContain('El servidor no tiene un token de Meta configurado');
+    expect(el.querySelector('input[type="password"]')).not.toBeNull();
+
+    api.opcionesDeConexion.mockResolvedValueOnce({ ...OPCIONES_IG, tokenDelServidor: false, usaTokenDelServidor: false });
+    escribir('input[type="password"]', 'EAAB-token-de-system-user');
+    boton('Ver las cuentas')!.click();
+    await listo();
+    expect(api.opcionesDeConexion).toHaveBeenLastCalledWith('instagram', 'EAAB-token-de-system-user');
+
+    api.conectarCuenta.mockResolvedValue({ id: 'c9', red: 'instagram', usuario: 'renaser_ig', estado: 'PAUSADA' });
+    boton('Conectar la cuenta')!.click();
+    await listo();
+    expect(api.conectarCuenta).toHaveBeenCalledWith('instagram', '1784', 'EAAB-token-de-system-user');
+  });
+
+  it('«Usar otra clave» muestra el campo aunque el servidor tenga token; un aviso del servidor también lo muestra', async () => {
+    await montar();
+    api.opcionesDeConexion.mockResolvedValue(OPCIONES_IG);
+    boton('Conectar')!.click();
+    await listo();
+    boton('Usar otra clave')!.click();
+    fixture.detectChanges();
+    expect(el.querySelector('input[type="password"]')).not.toBeNull();
+
+    TestBed.resetTestingModule();
+    api.opcionesDeConexion.mockResolvedValue({
+      tokenDelServidor: true,
+      usaTokenDelServidor: true,
+      aviso: 'El token que tiene el servidor no tiene permiso para contestar mensajes (falta instagram_manage_messages). Pega el token de System User con permisos de mensajería.',
+      cuentas: [],
+    });
+    await montar();
+    boton('Conectar')!.click();
+    await listo();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('falta instagram_manage_messages');
+    expect(el.querySelector('input[type="password"]')).not.toBeNull();
+  });
+
+  it('«Volver a conectar» abre el mismo flujo en la red de esa cuenta', async () => {
+    await montar();
+    api.opcionesDeConexion.mockResolvedValue(OPCIONES_FB);
+    boton('Volver a conectar')!.click();
+    await listo();
+    expect(api.opcionesDeConexion).toHaveBeenCalledWith('facebook', undefined);
+  });
+
+  it('si no se pudo conectar, lo dice en la misma tarjeta y no la cierra', async () => {
+    await montar();
+    api.opcionesDeConexion.mockResolvedValue(OPCIONES_IG);
+    api.conectarCuenta.mockRejectedValue(new FalloRedesAuto(503, null, 'El servicio de redes no responde ahora mismo.'));
+    boton('Conectar')!.click();
+    await listo();
+    boton('Conectar la cuenta')!.click();
+    await listo();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('El servicio de redes no responde');
+    expect(texto()).toContain('Elige la cuenta');
   });
 
   it('sin cuentas explica qué hacer; con error deja reintentar', async () => {

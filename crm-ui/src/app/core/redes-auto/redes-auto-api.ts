@@ -9,7 +9,7 @@ import { apiAdminRedesAutomatizacionesCuentasIdPausarPost } from '../api/fn/oper
 import { apiAdminRedesAutomatizacionesCuentasIdReanudarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-reanudar-post';
 import { apiAdminRedesAutomatizacionesCuentasIdSaludGet } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-salud-get';
 import { apiAdminRedesAutomatizacionesCuentasPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-post';
-import { apiAdminRedesAutomatizacionesCuentasRedOauthInicioPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-red-oauth-inicio-post';
+import { apiAdminRedesAutomatizacionesCuentasOpcionesPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-opciones-post';
 import { apiAdminRedesAutomatizacionesEmbudoGet } from '../api/fn/operations/api-admin-redes-automatizaciones-embudo-get';
 import { apiAdminRedesAutomatizacionesInteraccionesGet } from '../api/fn/operations/api-admin-redes-automatizaciones-interacciones-get';
 import { apiAdminRedesAutomatizacionesPublicacionesGet } from '../api/fn/operations/api-admin-redes-automatizaciones-publicaciones-get';
@@ -39,9 +39,11 @@ import {
   EstadoToken,
   FiltroInteracciones,
   Interaccion,
+  OpcionesConexion,
   Publicacion,
   Puente,
   RedAuto,
+  RedConectable,
   Regla,
   ReglaNueva,
   SaludCuenta,
@@ -266,14 +268,28 @@ export class RedesAutoApi {
     return lista;
   }
 
-  /** Empieza la conexión: el CRM da la dirección de la red a la que hay que ir a dar permiso. */
-  iniciarConexion(red: RedAuto): Promise<{ url: string }> {
-    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasRedOauthInicioPost, { red: mayusculas(red) }));
+  /**
+   * Paso 1 de conectar (Instagram y Facebook, igual): las Páginas o cuentas de Instagram que ve el token. Sin
+   * `credencial`, el CRM usa el token que ya tiene el servidor (nunca viaja aquí); con ella, el pegado. Si algo
+   * impide listar, `aviso` lo dice en llano y `cuentas` viene vacía.
+   */
+  opcionesDeConexion(red: RedConectable, credencial?: string): Promise<OpcionesConexion> {
+    const cuerpo = { red: mayusculas(red) as 'INSTAGRAM' | 'FACEBOOK', ...(credencial ? { credencial } : {}) };
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasOpcionesPost, { body: cuerpo })).then((o) => ({
+      tokenDelServidor: o.tokenDelServidor,
+      usaTokenDelServidor: o.usaTokenDelServidor,
+      aviso: o.aviso ?? null,
+      cuentas: o.cuentas.map((c) => ({ idExterno: c.idExterno, usuario: c.usuario, pagina: c.pagina, conectada: c.conectada })),
+    }));
   }
 
-  /** Conectar con una clave de larga duración que ya se tiene. La clave se cifra en el CRM y no vuelve a salir. */
-  conectarConClave(cuerpo: RedCuentaNueva, clave = nuevoId()): Promise<CuentaAuto> {
-    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasPost, { 'Idempotency-Key': clave, body: cuerpo })).then(cuentaDe);
+  /**
+   * Paso 2: conecta la cuenta elegida de la lista. El CRM guarda cifrado el token de su Página y suscribe la app; el
+   * usuario y el número salen de la lista, no se escriben.
+   */
+  conectarCuenta(red: RedConectable, idExterno: string, credencial?: string, clave = nuevoId()): Promise<CuentaAuto> {
+    const body: RedCuentaNueva = { red: mayusculas(red) as 'INSTAGRAM' | 'FACEBOOK', idExterno, ...(credencial ? { credencial } : {}) };
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasPost, { 'Idempotency-Key': clave, body })).then(cuentaDe);
   }
 
   pausar(id: string): Promise<CuentaAuto> {

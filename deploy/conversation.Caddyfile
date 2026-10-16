@@ -17,12 +17,12 @@
 		Content-Security-Policy "default-src 'none'; frame-ancestors 'none'"
 	}
 
-	# El portero de redes (specs/014): webhooks de Instagram/Messenger/TikTok y OAuth. /interno/* no sale de la red.
+	# El portero de redes (specs/014): webhooks de Instagram/Messenger/TikTok. /interno/* no sale de la red.
 	@interno path /interno /interno/*
 	handle @interno {
 		respond 404
 	}
-	@portero path /webhooks/instagram /webhooks/instagram/* /webhooks/messenger /webhooks/messenger/* /webhooks/tiktok /webhooks/tiktok/* /oauth/*
+	@portero path /webhooks/instagram /webhooks/instagram/* /webhooks/messenger /webhooks/messenger/* /webhooks/tiktok /webhooks/tiktok/*
 	handle @portero {
 		request_body {
 			max_size 1MB

@@ -13,7 +13,7 @@ import json
 from collections import deque
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 
 from renaser_conversacion.portero.canales.errores import clasificar_respuesta
@@ -57,7 +57,6 @@ class CanalFalso:
         self.secretos = tuple(secretos)
         self.enviados: list[Enviado] = []
         self.respuestas_publicas: list[tuple[str, str, Resultado]] = []
-        self.renovaciones = 0
         self.sondeo_cola: list[EventoEntrante] = []  # comentarios que el webhook "perdió"
         self.sondeos = 0
         self.token_vence_en: datetime | None = None
@@ -214,12 +213,6 @@ class InstagramFalso(CanalFalso):
         sondeo=True,
         historias=True,
     )
-
-    def renovar(self, cuenta: CuentaRed) -> Credencial | None:
-        self.renovaciones += 1
-        vence = self._reloj() + timedelta(days=60)
-        self.token_vence_en = vence
-        return Credencial(token=f"token-renovado-{self.renovaciones}", vence_en=vence)
 
 
 class MessengerFalso(CanalFalso):

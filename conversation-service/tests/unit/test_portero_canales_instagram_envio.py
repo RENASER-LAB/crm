@@ -16,8 +16,12 @@ from renaser_conversacion.portero.canales.puerto import (
     EstadoResultado,
 )
 
-TOKEN = "IGAAtoken-super-secreto"
-CUENTA = CuentaRed(id="c1", red="instagram", id_externo="17841400000000001", credencial=TOKEN)
+TOKEN = "EAAtoken-de-pagina-super-secreto"
+IG = "17841400000000001"
+PAGINA = "1055550000000009"
+CUENTA = CuentaRed(
+    id="c1", red="instagram", id_externo=IG, credencial=TOKEN, id_pagina=PAGINA
+)
 CTX = ContextoEnvio("e1", "PRIVADA_7D")
 AHORA = datetime(2026, 10, 15, tzinfo=UTC)
 
@@ -62,7 +66,8 @@ def test_respuesta_privada_usa_comment_id_y_cabecera_authorization():
     assert r.estado == EstadoResultado.ENTREGADO and r.id_externo == "m-ok"
     req = s.peticiones[0]
     assert req.method == "POST"
-    assert req.url.path == "/v26.0/17841400000000001/messages"
+    assert req.url.host == "graph.facebook.com"
+    assert req.url.path == f"/v26.0/{PAGINA}/messages"
     assert cuerpo(req) == {
         "recipient": {"comment_id": "cm1"},
         "message": {"text": "Hola, te escribo por aquí"},
@@ -167,7 +172,10 @@ def test_salud_ok_token_malo_y_sin_red():
     )
     h = c.salud(CUENTA)
     assert h.ok and h.webhook_suscrito is True
-    assert s.peticiones[0].url.params["fields"] == "user_id,username"
+    assert s.peticiones[0].url.host == "graph.facebook.com"
+    assert s.peticiones[0].url.path == f"/v26.0/{IG}"
+    assert s.peticiones[0].url.params["fields"] == "username"
+    assert s.peticiones[1].url.path == f"/v26.0/{PAGINA}/subscribed_apps"
     assert c.salud(CUENTA) is not None
     c, _ = canal(error(190))
     h = c.salud(CUENTA)
@@ -181,16 +189,42 @@ def test_salud_no_filtra_el_token():
     assert TOKEN not in repr(c.salud(CUENTA))
 
 
-def test_renovar():
-    c, s = canal(
-        httpx.Response(200, json={"access_token": "nuevo", "token_type": "bearer", "expires_in": 5184000})
-    )
-    cred = c.renovar(CUENTA)
-    assert cred.token == "nuevo" and cred.vence_en.date().isoformat() == "2026-12-14"
-    assert s.peticiones[0].url.params["grant_type"] == "ig_refresh_token"
-    assert "access_token" not in s.peticiones[0].url.params
-    c, _ = canal(error(190))
+def test_no_hay_renovacion_el_token_de_system_user_no_vence():
+    c, s = canal()
     assert c.renovar(CUENTA) is None
+    assert not s.peticiones  # ni una llamada a Meta
+
+
+def test_sin_id_de_pagina_escribe_a_me_con_el_token_de_pagina():
+    c, s = canal()
+    sin_pagina = CuentaRed(id="c1", red="instagram", id_externo=IG, credencial=TOKEN)
+    c.enviar(sin_pagina, Destino(persona_id="u9"), Contenido("Hola"), CTX)
+    assert s.peticiones[0].url.path == "/v26.0/me/messages"
+
+
+def test_sondeo_usa_el_id_de_usuario_de_instagram():
+    c, s = canal(
+        httpx.Response(200, json={"data": [{"id": "media1"}]}),
+        httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": "cm1",
+                        "text": "info",
+                        "timestamp": "2026-10-15T10:00:00+0000",
+                        "from": {"id": "u9", "username": "ana"},
+                    }
+                ]
+            },
+        ),
+    )
+    pubs = c.publicaciones_recientes(CUENTA, 3)
+    assert pubs == ["media1"]
+    assert s.peticiones[0].url.path == f"/v26.0/{IG}/media"
+    evs = c.sondear_comentarios(CUENTA, pubs, datetime(2026, 10, 15, tzinfo=UTC))
+    assert s.peticiones[1].url.path == "/v26.0/media1/comments"
+    assert [e.comentario_id for e in evs] == ["cm1"]
 
 
 def test_la_firma_acepta_ambos_secretos():

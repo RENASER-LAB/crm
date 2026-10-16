@@ -164,6 +164,7 @@ class Catalogo:
                 estado = actual["estado"]
         valores = {
             "usuario": c.get("usuario"),
+            "id_pagina": c.get("id_pagina"),
             "estado": estado,
             "credencial_cifrada": cred,
             "kid": None if tomb else c.get("kid"),

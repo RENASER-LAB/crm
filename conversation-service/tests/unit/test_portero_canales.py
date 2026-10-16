@@ -112,11 +112,8 @@ def test_capacidades_por_red():
     assert not any([t.comentarios_webhook, t.respuesta_publica, t.respuesta_privada, t.dm_entrante])
 
 
-def test_renovar_solo_instagram_y_salud():
-    ig = InstagramFalso()
-    cred = ig.renovar(CUENTA)
-    assert cred and cred.vence_en and "token-renovado" not in repr(cred)
-    assert ig.salud(CUENTA).token_vence_en == cred.vence_en
+def test_ningun_canal_renueva_el_token():
+    assert InstagramFalso().renovar(CUENTA) is None
     assert MessengerFalso().renovar(CUENTA) is None
 
 

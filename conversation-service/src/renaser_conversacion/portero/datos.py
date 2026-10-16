@@ -59,6 +59,7 @@ def a_cuenta_red(fila: dict, clave_transito: str = "") -> CuentaRed:
         id_externo=fila["id_externo"],
         usuario=fila.get("usuario"),
         credencial=credencial,
+        id_pagina=fila.get("id_pagina") or "",
         activa=fila["estado"] == "ACTIVA",
         limites=limites,
     )

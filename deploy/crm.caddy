@@ -67,8 +67,8 @@
 }
 
 # El portero de redes (specs/014). Va aparte de `crm` y se importa ANTES de él dentro del sitio, para que sus
-# `handle` ganen a la ruta general. Los webhooks de Meta/TikTok y la vuelta de OAuth son públicos (la autenticación
-# es propia: firma HMAC y `state`); /interno/* es del bot y del CRM, por la red de compose, y desde fuera no existe.
+# `handle` ganen a la ruta general. Los webhooks de Meta/TikTok son públicos (la autenticación
+# es propia: firma HMAC); /interno/* es del bot y del CRM, por la red de compose, y desde fuera no existe.
 # Los nombres de ruta son por red a propósito: /webhooks/whatsapp NO pasa por aquí (es del CRM o del bot).
 (portero) {
 	@interno_portero path /interno /interno/*
@@ -76,7 +76,7 @@
 		respond 404
 	}
 
-	@portero path /webhooks/instagram /webhooks/instagram/* /webhooks/messenger /webhooks/messenger/* /webhooks/tiktok /webhooks/tiktok/* /oauth/* /salud-portero
+	@portero path /webhooks/instagram /webhooks/instagram/* /webhooks/messenger /webhooks/messenger/* /webhooks/tiktok /webhooks/tiktok/* /salud-portero
 	handle @portero {
 		request_body {
 			max_size 1MB

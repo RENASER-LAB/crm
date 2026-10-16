@@ -3,7 +3,6 @@ package com.renaser.crm.renaser_crm.redes.automatizacion;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
@@ -14,76 +13,129 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.CifradoRedes;
-import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.FalsoOAuthMeta;
+import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.FalsoConexionMeta;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
 
 import tools.jackson.databind.JsonNode;
 
 /**
- * Conectar, gobernar y desconectar cuentas (specs/014, T030): la credencial se guarda cifrada y no vuelve a
- * salir en claro; la cuenta arranca al 80 % del tope de Meta y sin «modo prueba»; el interruptor por cuenta
+ * Conectar, gobernar y desconectar cuentas (specs/014, T030): se pega el token de System User, se elige la
+ * cuenta y se guarda cifrado el token de la Página, que no vuelve a salir en claro; la cuenta arranca al 80 % del tope de Meta y sin «modo prueba»; el interruptor por cuenta
  * apaga y enciende; y todo queda en la auditoría.
  */
 class ConexionCuentasIT extends PruebaRedes {
 
-    private static final String CLAVE = "IGAAclave-larga-de-prueba-0001";
+    private static final String PAGINA_TOKEN = "pagina-1-xxxxxxxxxxxxxxxx";
 
     @Autowired
     CifradoRedes cifrado;
 
     @Autowired
-    FalsoOAuthMeta meta;
+    FalsoConexionMeta meta;
 
     @Test
-    @DisplayName("conectar con la clave existente: 201, sin credencial en la respuesta, cifrada en la base y al 80 %")
-    void conectarConClave() throws Exception {
+    @DisplayName("paso 1: el token pegado lista las cuentas de IG que ve (sin devolver ningún token); Facebook, las Páginas")
+    void opcionesPorRed() throws Exception {
+        JsonNode ig = opciones("INSTAGRAM", TOKEN);
+        assertThat(ig.path("aviso").asString("")).isEmpty();
+        assertThat(ig.path("usaTokenDelServidor").asBoolean()).isFalse();
+        assertThat(ig.path("cuentas")).hasSize(1);
+        assertThat(ig.path("cuentas").get(0).path("idExterno").asString()).isEqualTo(IG);
+        assertThat(ig.path("cuentas").get(0).path("usuario").asString()).isEqualTo("renaser_ig");
+        assertThat(ig.path("cuentas").get(0).path("pagina").asString()).isEqualTo("Renaser Consulting");
+        assertThat(ig.toString()).doesNotContain(TOKEN).doesNotContain(PAGINA_TOKEN);
+
+        JsonNode fb = opciones("FACEBOOK", TOKEN);
+        assertThat(fb.path("cuentas")).hasSize(2);
+        assertThat(fb.path("cuentas").get(1).path("usuario").asString()).isEqualTo("Escuela Renaser");
+        assertThat(fb.toString()).doesNotContain(PAGINA_TOKEN);
+        assertThat(jdbc.sql("select count(*) from crm.red_cuenta").query(Long.class).single()).isZero();
+    }
+
+    @Test
+    @DisplayName("paso 2: 201 sin credencial en la respuesta; en la base, el token de la PÁGINA cifrado y el id de la Página; al 80 %")
+    void conectarGuardaElTokenDeLaPagina() throws Exception {
         JsonNode c = conectarInstagram();
 
         // Nace apagada: el equipo la enciende en la consola.
         assertThat(c.path("estado").asString()).isEqualTo("PAUSADA");
         assertThat(c.path("activa").asBoolean()).isFalse();
+        assertThat(c.path("idExterno").asString()).isEqualTo(IG);
+        assertThat(c.path("usuario").asString()).isEqualTo("renaser_ig"); // sale de la lista, no se escribe a mano
         assertThat(c.path("limites").path("privada_h").asInt()).isEqualTo(600);
         assertThat(c.path("limites").path("dm_h").asInt()).isEqualTo(3000);
         assertThat(c.path("limites").path("publica_h").asInt()).isEqualTo(300);
-        assertThat(c.toString()).doesNotContain(CLAVE).doesNotContain("credencial");
-        assertThat(meta.suscritas()).contains("INSTAGRAM:17841400000000001");
+        assertThat(c.toString()).doesNotContain(TOKEN).doesNotContain(PAGINA_TOKEN).doesNotContain("credencial");
+        assertThat(meta.suscritas()).containsExactly(PAGINA_1); // se suscribe la PÁGINA, no el usuario de IG
+        assertThat(c.path("webhookSuscrito").asBoolean()).isTrue();
 
         String guardada = jdbc.sql("select credencial_cifrada from crm.red_cuenta").query(String.class).single();
-        assertThat(guardada).startsWith("v1:").doesNotContain(CLAVE);
+        assertThat(guardada).startsWith("v1:").doesNotContain(TOKEN).doesNotContain(PAGINA_TOKEN);
+        assertThat(cifrado.leer(guardada, "INSTAGRAM", IG)).isEqualTo(PAGINA_TOKEN).isNotEqualTo(TOKEN);
+        assertThat(jdbc.sql("select id_pagina from crm.red_cuenta").query(String.class).single()).isEqualTo(PAGINA_1);
         assertThat(jdbc.sql("select activa from crm.red_cuenta").query(Boolean.class).single()).isFalse();
         String detalle = jdbc.sql("select detalle from crm.auditoria where accion = 'RED_CUENTA_CONECTADA'")
                 .query(String.class).single();
-        assertThat(detalle).doesNotContain(CLAVE);
+        assertThat(detalle).doesNotContain(TOKEN).doesNotContain(PAGINA_TOKEN);
     }
 
     @Test
-    @DisplayName("la credencial viaja al portero cifrada con la clave de tránsito y solo así se recupera")
+    @DisplayName("el token de la Página viaja al portero cifrado con la clave de tránsito, con los ids de IG y de la Página")
     void viajaCifrada() throws Exception {
         JsonNode c = conectarInstagram();
 
         JsonNode cuenta = leer(catalogo(0).andExpect(status().isOk())).path("cuentas").get(0);
         String viaje = cuenta.path("credencial_cifrada").asString();
-        assertThat(viaje).doesNotStartWith("v1:").doesNotContain(CLAVE); // base64(nonce+cifrado), el formato que lee el portero
-        assertThat(cifrado.delTransito(viaje)).isEqualTo(CLAVE);
-        assertThat(cuenta.path("source_id").asString()).isEqualTo("cuenta:instagram:17841400000000001");
+        assertThat(viaje).doesNotStartWith("v1:").doesNotContain(PAGINA_TOKEN); // base64(nonce+cifrado), el formato que lee el portero
+        assertThat(cifrado.delTransito(viaje)).isEqualTo(PAGINA_TOKEN);
+        assertThat(cuenta.path("source_id").asString()).isEqualTo("cuenta:instagram:" + IG);
+        assertThat(cuenta.path("id_pagina").asString()).isEqualTo(PAGINA_1);
+        assertThat(cuenta.path("vence_en").isNull()).isTrue(); // el token de Página de un System User no vence
         assertThat(c.path("id").asString()).isNotBlank();
     }
 
     @Test
-    @DisplayName("una clave que Meta rechaza es 422 y no se guarda nada")
-    void claveInvalida() throws Exception {
+    @DisplayName("un token que no sirve (rechazado, corto, sin cuentas o sin permisos de mensajería) da un aviso en llano y nada se guarda")
+    void tokenQueNoSirve() throws Exception {
+        for (String malo : new String[] {"invalido-token-de-prueba-001", "corto", "sin-cuentas-token-de-prueba-01",
+                "lectura-token-de-prueba-0001"}) {
+            JsonNode r = opciones("INSTAGRAM", malo);
+            assertThat(r.path("cuentas")).as(malo).isEmpty();
+            assertThat(r.path("aviso").asString()).as(malo).isNotBlank().doesNotContain(malo);
+        }
+        assertThat(opciones("INSTAGRAM", "lectura-token-de-prueba-0001").path("aviso").asString())
+                .contains("instagram_manage_messages");
+        // Si Meta no dice los permisos, no se afirma nada: la lista sale.
+        assertThat(opciones("INSTAGRAM", "mudo-token-de-prueba-000001").path("cuentas")).hasSize(1);
         mvc.perform(post(BASE + "/cuentas").header("Idempotency-Key", Uuid7.nuevo().toString())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"red\":\"INSTAGRAM\",\"idExterno\":\"1\",\"usuario\":\"x\",\"credencial\":\"invalida-clave-de-prueba-01\"}"))
+                .content("{\"red\":\"INSTAGRAM\",\"idExterno\":\"999\",\"credencial\":\"" + TOKEN + "\"}"))
                 .andExpect(status().isUnprocessableContent());
+        mvc.perform(post(BASE + "/cuentas").header("Idempotency-Key", Uuid7.nuevo().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"red\":\"INSTAGRAM\",\"idExterno\":\"" + IG + "\",\"credencial\":\"invalido-token-de-prueba-001\"}"))
+                .andExpect(status().isServiceUnavailable());
         assertThat(jdbc.sql("select count(*) from crm.red_cuenta").query(Long.class).single()).isZero();
     }
 
     @Test
-    @DisplayName("la misma solicitud devuelve la misma cuenta; la misma cuenta con otra solicitud es 409")
+    @DisplayName("sin token pegado y sin token en el servidor: el paso 1 lo dice en llano y el paso 2 es 422")
+    void sinNingunToken() throws Exception {
+        JsonNode r = opciones("INSTAGRAM", null);
+        assertThat(r.path("tokenDelServidor").asBoolean()).isFalse();
+        assertThat(r.path("aviso").asString()).contains("Pega el token");
+        assertThat(r.path("usaTokenDelServidor").asBoolean()).isFalse();
+        assertThat(r.path("cuentas")).isEmpty();
+        mvc.perform(post(BASE + "/cuentas").header("Idempotency-Key", Uuid7.nuevo().toString())
+                .contentType(MediaType.APPLICATION_JSON).content("{\"red\":\"INSTAGRAM\",\"idExterno\":\"" + IG + "\"}"))
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    @DisplayName("la misma solicitud devuelve la misma cuenta; la misma cuenta con otra solicitud es 409; ya conectada sale marcada")
     void idempotencia() throws Exception {
         String clave = Uuid7.nuevo().toString();
-        String cuerpo = "{\"red\":\"FACEBOOK\",\"idExterno\":\"1088\",\"usuario\":\"Renaser\",\"credencial\":\"EAAclave-de-pagina-de-prueba-1\"}";
+        String cuerpo = "{\"red\":\"FACEBOOK\",\"idExterno\":\"" + PAGINA_1 + "\",\"credencial\":\"" + TOKEN + "\"}";
         JsonNode a = leer(mvc.perform(post(BASE + "/cuentas").header("Idempotency-Key", clave)
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isCreated()));
         JsonNode b = leer(mvc.perform(post(BASE + "/cuentas").header("Idempotency-Key", clave)
@@ -93,30 +145,30 @@ class ConexionCuentasIT extends PruebaRedes {
         mvc.perform(post(BASE + "/cuentas").header("Idempotency-Key", Uuid7.nuevo().toString())
                 .contentType(MediaType.APPLICATION_JSON).content(cuerpo)).andExpect(status().isConflict());
         assertThat(jdbc.sql("select count(*) from crm.red_cuenta").query(Long.class).single()).isEqualTo(1);
+        JsonNode lista = opciones("FACEBOOK", TOKEN).path("cuentas");
+        assertThat(lista.get(0).path("conectada").asBoolean()).isTrue();
+        assertThat(lista.get(1).path("conectada").asBoolean()).isFalse();
     }
 
     @Test
-    @DisplayName("Messenger: una Página de Facebook se conecta y viaja al portero como «messenger»")
+    @DisplayName("Facebook usa el mismo flujo: se guarda el token de la Página, se suscribe y viaja al portero como «messenger»")
     void pagina() throws Exception {
-        conectar("FACEBOOK", "1088", "Renaser", "EAAclave-de-pagina-de-prueba-1");
+        JsonNode c = conectar("FACEBOOK", PAGINA_2, TOKEN);
 
-        assertThat(leer(catalogo(0)).path("cuentas").get(0).path("red").asString()).isEqualTo("messenger");
+        assertThat(c.path("usuario").asString()).isEqualTo("Escuela Renaser");
+        assertThat(meta.suscritas()).containsExactly(PAGINA_2);
+        String guardada = jdbc.sql("select credencial_cifrada from crm.red_cuenta").query(String.class).single();
+        assertThat(cifrado.leer(guardada, "FACEBOOK", PAGINA_2)).isEqualTo("pagina-2-xxxxxxxxxxxxxxxx");
+        JsonNode viaja = leer(catalogo(0)).path("cuentas").get(0);
+        assertThat(viaja.path("red").asString()).isEqualTo("messenger");
+        assertThat(viaja.path("id_pagina").asString()).isEqualTo(PAGINA_2);
     }
 
     @Test
-    @DisplayName("OAuth: el inicio da la dirección de Meta, la vuelta conecta y el state no sirve dos veces")
-    void oauth() throws Exception {
-        String url = leer(mvc.perform(post(BASE + "/cuentas/INSTAGRAM/oauth/inicio")).andExpect(status().isOk())).path("url").asString();
-        String state = url.substring(url.indexOf("state=") + 6);
-
-        mvc.perform(get(BASE + "/oauth/vuelta").param("code", "abc123").param("state", state))
-                .andExpect(status().isFound()).andExpect(header().string("Location", org.hamcrest.Matchers.containsString("conexion=ok")));
-        assertThat(jdbc.sql("select count(*) from crm.red_cuenta").query(Long.class).single()).isEqualTo(1);
-        assertThat(jdbc.sql("select credencial_cifrada from crm.red_cuenta").query(String.class).single()).startsWith("v1:");
-
-        mvc.perform(get(BASE + "/oauth/vuelta").param("code", "abc123").param("state", state))
-                .andExpect(status().isFound()).andExpect(header().string("Location", org.hamcrest.Matchers.containsString("conexion=error")));
-        assertThat(jdbc.sql("select count(*) from crm.red_cuenta").query(Long.class).single()).isEqualTo(1);
+    @DisplayName("ya no hay OAuth: ni el inicio ni la vuelta existen")
+    void sinOauth() throws Exception {
+        mvc.perform(post(BASE + "/cuentas/INSTAGRAM/oauth/inicio")).andExpect(status().is4xxClientError());
+        mvc.perform(get(BASE + "/oauth/vuelta").param("code", "x").param("state", "y")).andExpect(status().is4xxClientError());
     }
 
     @Test
