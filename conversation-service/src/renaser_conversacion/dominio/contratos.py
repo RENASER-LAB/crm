@@ -994,6 +994,37 @@ class LeidoRed(EventoRedBase):
 EventoRed = Annotated[MensajeRed | BotonRed | DisparoRed | LeidoRed, Field(discriminator="tipo")]
 
 
+class MensajeHistorial(Contrato):
+    """Un mensaje que Meta devolvió al leer el historial (Conversations API); solo para la Bandeja."""
+
+    mensaje_id: str = Field(pattern=r"^[A-Za-z0-9_.:=\-]{1,200}$")
+    de: Literal["PERSONA", "CUENTA"]  # CUENTA = la Página o la cuenta profesional
+    texto: Annotated[str, Field(max_length=4096)] | None = None
+    ocurrio_en: FechaUTC
+
+
+class ConversacionHistorial(Contrato):
+    persona: PersonaRed
+    mensajes: Annotated[list[MensajeHistorial], Field(min_length=1, max_length=50)]
+
+
+class HistorialRed(Contrato):
+    """Historia de una cuenta conectada, traída de Meta por el portero. NO es un evento nuevo: no dispara
+    reglas, ni turnos del bot, ni envíos; se guarda marcada como importada con su fecha original."""
+
+    red: RedSocial
+    cuenta_externa: str = Field(pattern=r"^[A-Za-z0-9_.\-]{1,64}$")
+    conversaciones: Annotated[list[ConversacionHistorial], Field(max_length=50)]
+
+
+class ResultadoHistorial(Contrato):
+    conversaciones: Conteo
+    mensajes_nuevos: Conteo
+    mensajes_repetidos: Conteo
+    omitidas_con_trafico: Conteo
+    descartados: Conteo
+
+
 class AcuseRemoto(Contrato):
     """Resultado de un envío que el bot delegó al portero (`POST /v1/acuses`)."""
 

@@ -1029,6 +1029,71 @@ paths:
                 $ref: '#/components/schemas/ErrorEstandar'
           description: Service Unavailable
       x-implementation-status: implemented
+  /v1/redes/historial:
+    post:
+      summary: Historial De Red
+      description: 'El portero entrega la historia reciente de una cuenta de red (Conversations
+        API de Meta). Solo para
+
+        verla en la Bandeja: no abre turnos, no dispara reglas ni envíos. Idempotente
+        por id de mensaje.'
+      operationId: historial_de_red_v1_redes_historial_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistorialRed'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResultadoHistorial'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '413':
+          description: Request Entity Too Large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '422':
+          description: Unprocessable Entity
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '429':
+          description: Too Many Requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+        '503':
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEstandar'
+      x-implementation-status: implemented
   /v1/acuses:
     post:
       summary: Acuse De Envio
@@ -2746,6 +2811,23 @@ components:
       - name
       - address
       title: ContenidoUbicacion
+    ConversacionHistorial:
+      properties:
+        persona:
+          $ref: '#/components/schemas/PersonaRed'
+        mensajes:
+          items:
+            $ref: '#/components/schemas/MensajeHistorial'
+          type: array
+          maxItems: 50
+          minItems: 1
+          title: Mensajes
+      additionalProperties: false
+      type: object
+      required:
+      - persona
+      - mensajes
+      title: ConversacionHistorial
     CuentaListado:
       properties:
         account_id:
@@ -3059,6 +3141,37 @@ components:
       - id
       - title
       title: Fila
+    HistorialRed:
+      properties:
+        red:
+          type: string
+          enum:
+          - INSTAGRAM
+          - MESSENGER
+          - TIKTOK
+          title: Red
+        cuenta_externa:
+          type: string
+          pattern: ^[A-Za-z0-9_.\-]{1,64}$
+          title: Cuenta Externa
+        conversaciones:
+          items:
+            $ref: '#/components/schemas/ConversacionHistorial'
+          type: array
+          maxItems: 50
+          title: Conversaciones
+      additionalProperties: false
+      type: object
+      required:
+      - red
+      - cuenta_externa
+      - conversaciones
+      title: HistorialRed
+      description: 'Historia de una cuenta conectada, traída de Meta por el portero.
+        NO es un evento nuevo: no dispara
+
+        reglas, ni turnos del bot, ni envíos; se guarda marcada como importada con
+        su fecha original.'
     Ingreso:
       properties:
         aceptados:
@@ -3179,6 +3292,37 @@ components:
       - login
       - password
       title: Login
+    MensajeHistorial:
+      properties:
+        mensaje_id:
+          type: string
+          pattern: ^[A-Za-z0-9_.:=\-]{1,200}$
+          title: Mensaje Id
+        de:
+          type: string
+          enum:
+          - PERSONA
+          - CUENTA
+          title: De
+        texto:
+          anyOf:
+          - type: string
+            maxLength: 4096
+          - type: 'null'
+          title: Texto
+        ocurrio_en:
+          type: string
+          format: date-time
+          title: Ocurrio En
+      additionalProperties: false
+      type: object
+      required:
+      - mensaje_id
+      - de
+      - ocurrio_en
+      title: MensajeHistorial
+      description: Un mensaje que Meta devolvió al leer el historial (Conversations
+        API); solo para la Bandeja.
     MensajeListado:
       properties:
         message_id:
@@ -3808,6 +3952,37 @@ components:
       - execution
       - revision
       title: ResultadoEnvio
+    ResultadoHistorial:
+      properties:
+        conversaciones:
+          type: integer
+          minimum: 0.0
+          title: Conversaciones
+        mensajes_nuevos:
+          type: integer
+          minimum: 0.0
+          title: Mensajes Nuevos
+        mensajes_repetidos:
+          type: integer
+          minimum: 0.0
+          title: Mensajes Repetidos
+        omitidas_con_trafico:
+          type: integer
+          minimum: 0.0
+          title: Omitidas Con Trafico
+        descartados:
+          type: integer
+          minimum: 0.0
+          title: Descartados
+      additionalProperties: false
+      type: object
+      required:
+      - conversaciones
+      - mensajes_nuevos
+      - mensajes_repetidos
+      - omitidas_con_trafico
+      - descartados
+      title: ResultadoHistorial
     ResumenConversacion:
       properties:
         conversation_id:

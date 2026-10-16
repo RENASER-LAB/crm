@@ -44,7 +44,7 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
             conn,
             """SELECT count(DISTINCT m.conversacion_id) AS n FROM mensaje m
             JOIN conversacion c ON c.id=m.conversacion_id WHERE m.cuenta_id=%(cuenta)s
-            AND NOT c.postulante AND m.direccion='ENTRANTE'
+            AND NOT c.postulante AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
             AND m.created_at>=%(desde)s AND m.created_at<%(hasta)s""",
             p,
         )["n"]
@@ -98,7 +98,7 @@ def calcular(almacen, actor: dict, account_id, desde=None, hasta=None) -> Metric
               FROM envio e JOIN mensaje s ON s.id=e.mensaje_id
               JOIN conversacion cv ON cv.id=e.conversacion_id AND NOT cv.postulante
               CROSS JOIN LATERAL (SELECT m.created_at FROM mensaje m
-                WHERE m.conversacion_id=e.conversacion_id AND m.direccion='ENTRANTE'
+                WHERE m.conversacion_id=e.conversacion_id AND m.direccion='ENTRANTE' AND m.procedencia='VIVO'
                 AND m.secuencia<s.secuencia ORDER BY m.secuencia DESC LIMIT 1) ent
               WHERE e.cuenta_id=%(cuenta)s AND e.origen='RESPUESTA'
               AND e.created_at>=%(desde)s AND e.created_at<%(hasta)s) x""",
