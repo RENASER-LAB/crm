@@ -104,6 +104,35 @@ describe('ContactoFichaPage', () => {
     expect([...el.querySelectorAll('#etiquetas-ficha option')].map((o) => o.getAttribute('value'))).toEqual(['beca']);
   });
 
+  it('muestra de qué redes vino, y una ficha unida a otra se puede separar sin borrar nada', async () => {
+    const { f, el } = await pintar();
+    f.componentInstance['ficha'].set({
+      ...FICHA,
+      contactosRed: [
+        { id: 'r1', red: 'INSTAGRAM', usuario: 'rosa_ig', cuenta: 'renaser', campana: 'Octubre', vinculadoEn: '2026-10-15T15:00:00Z' },
+        { id: 'r2', red: 'FACEBOOK', usuario: null, cuenta: 'Renaser', campana: 'Feria', unidaA: 'r1', unidaEn: '2026-10-15T16:00:00Z' },
+      ],
+    });
+    f.detectChanges();
+    const texto = el.textContent ?? '';
+    expect(texto).toContain('De las redes');
+    expect(texto).toContain('Instagram · @rosa_ig');
+    expect(texto).toContain('Octubre');
+    expect(texto).toContain('Unida a otra ficha de red');
+    expect(texto).toContain('Deshacerla no borra nada');
+    // Solo la unida ofrece deshacer.
+    expect(el.querySelectorAll('button.deshacer').length).toBe(1);
+
+    el.querySelector<HTMLButtonElement>('button.deshacer')!.click();
+    const post = http.expectOne('/api/admin/redes/automatizaciones/contactos/r2/deshacer-union');
+    expect(post.request.method).toBe('POST');
+    post.flush(null, { status: 204, statusText: 'No Content' });
+    await new Promise((r) => setTimeout(r, 0));
+    TestBed.tick();
+    http.expectOne('/api/admin/contactos/k1').flush(FICHA);
+    await f.whenStable();
+  });
+
   it('añadir una etiqueta la manda limpia y pinta la lista que devuelve el servidor', async () => {
     const { f, el } = await pintar();
     const input = el.querySelector<HTMLInputElement>('input[aria-label="Nueva etiqueta"]')!;

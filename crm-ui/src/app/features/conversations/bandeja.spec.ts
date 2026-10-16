@@ -106,19 +106,50 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     expect(filas[1].textContent).toContain('Instagram · @renaser');
     expect(filas[1].querySelector('app-icono')).toBeTruthy();
 
-    // filtro «Red»
+    // filtro «Red»: lo hace el servidor (el CRM lo pasa al bot), no solo lo ya cargado
     const red = el().querySelector<HTMLSelectElement>('select[aria-label="Red"]')!;
     red.value = 'instagram';
     red.dispatchEvent(new Event('change'));
     f.detectChanges();
+    const soloIg = await pedido((r) => lista(r) && r.params.get('red') === 'INSTAGRAM');
+    soloIg.flush({
+      items: [
+        {
+          ...conversacion({ conversation_id: ID(2), interlocutor: 'instagram:77', contacto: null, state: 'TOMADA', responsable: 'CONSOLA', window_until: enHoras(-3) }),
+          canal: 'instagram',
+          red: 'INSTAGRAM',
+          usuario: 'rosa_ig',
+        } as ConversacionBandejaApi,
+      ],
+      next_cursor: null,
+    });
+    await paso();
     expect(el().querySelectorAll('.cv-fila').length).toBe(1);
+    // sin «Vino de» (no hay vínculo), el chip usa el usuario que manda el bot
+    expect(el().querySelector('.cv-fila')!.textContent).toContain('Instagram · @rosa_ig');
     red.value = 'facebook';
     red.dispatchEvent(new Event('change'));
     f.detectChanges();
-    expect(el().textContent).toContain('Ninguna de las conversaciones cargadas viene de esa red');
+    (await pedido((r) => lista(r) && r.params.get('red') === 'FACEBOOK')).flush({ items: [], next_cursor: null });
+    await paso();
+    expect(el().textContent).toContain('No hay conversaciones de esa red en esta vista');
     red.value = '';
     red.dispatchEvent(new Event('change'));
     f.detectChanges();
+    const todas = await pedido((r) => lista(r) && !r.params.has('red'));
+    todas.flush({
+      items: [
+        conversacion(),
+        {
+          ...conversacion({ conversation_id: ID(2), interlocutor: 'ig-77', contacto: null, state: 'TOMADA', responsable: 'CONSOLA', window_until: enHoras(-3) }),
+          canal: 'instagram',
+          red: 'INSTAGRAM',
+          origen: { red: 'INSTAGRAM', usuario: 'renaser', publicacionExterna: 'm1', reglaId: 'r1' },
+        } as ConversacionBandejaApi,
+      ],
+      next_cursor: null,
+    });
+    await paso();
 
     // abrir la de Instagram
     el().querySelectorAll<HTMLButtonElement>('.cv-fila')[1].click();

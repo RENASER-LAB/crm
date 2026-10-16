@@ -509,6 +509,19 @@ paths:
           title: Postulantes
         description: 'Postulantes de EX: `excluir` los oculta salvo que esperen a
           una persona; `solo` muestra únicamente sus conversaciones.'
+      - name: canal
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+            pattern: ^(todos|whatsapp|instagram|messenger|tiktok)$
+          - type: 'null'
+          description: 'Sin él, solo la cuenta pedida. `todos` o un canal: las cuentas
+            del mismo ámbito.'
+          title: Canal
+        description: 'Sin él, solo la cuenta pedida. `todos` o un canal: las cuentas
+          del mismo ámbito.'
       responses:
         '200':
           description: Successful Response
@@ -3830,7 +3843,7 @@ components:
           title: Window Until
         interlocutor:
           type: string
-          pattern: ^[0-9]{5,20}$
+          pattern: ^(?:[0-9]{5,20}|[a-z]+:[A-Za-z0-9_.\-]{1,128})$
           title: Interlocutor
         operador_id:
           anyOf:
@@ -3845,6 +3858,22 @@ components:
             format: date-time
           - type: 'null'
           title: Last Activity
+        canal:
+          anyOf:
+          - type: string
+            enum:
+            - whatsapp
+            - instagram
+            - messenger
+            - tiktok
+          - type: 'null'
+          title: Canal
+        usuario:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Usuario
       additionalProperties: false
       type: object
       required:

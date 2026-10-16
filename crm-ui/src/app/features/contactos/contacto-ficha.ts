@@ -16,6 +16,7 @@ import {
 } from '../../core/contactos/contactos';
 import { errorLegible } from '../../core/eventos/gestion-eventos';
 import { etiquetaOrigen, etiquetaTemperatura } from '../../core/interesados/interesados';
+import { RedesAutoApi, nombreRed } from '../../core/redes-auto/redes-auto-api';
 import { SettingsStore } from '../../core/settings/settings-store';
 import { ConversacionesPersona, MensajesNoEnviados } from './conversaciones-persona';
 import { SeguimientosPersona } from './seguimientos-persona';
@@ -181,6 +182,28 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
           <section class="card bloque" aria-labelledby="t-no-enviados">
             <app-mensajes-no-enviados [contactoId]="f.id" />
           </section>
+
+          @if (f.contactosRed?.length) {
+            <section class="card bloque" aria-labelledby="t-redes">
+              <h2 id="t-redes">De las redes</h2>
+              @for (c of f.contactosRed; track c.id) {
+                <article class="origen">
+                  <p class="peque">
+                    <b>{{ nombreRed(c.red) }}@if (c.usuario) { · &#64;{{ c.usuario }} }</b>
+                    @if (c.campana) { · {{ c.campana }} }
+                  </p>
+                  @if (c.cuenta) { <p class="muted peque">Escribió a &#64;{{ c.cuenta }}</p> }
+                  @if (c.unidaA) {
+                    <p class="fila-evento">
+                      <span class="pildora">Unida a otra ficha de red</span>
+                      <button type="button" class="deshacer" (click)="deshacerUnion(c.id)" [disabled]="guardando()">Deshacer unión</button>
+                    </p>
+                    <p class="muted peque">La unió el mismo teléfono confirmado por WhatsApp. Deshacerla no borra nada.</p>
+                  }
+                </article>
+              }
+            </section>
+          }
 
           @if (f.atribuciones?.length) {
             <section class="card bloque" aria-labelledby="t-origen">
@@ -365,6 +388,8 @@ export class ContactoFichaPage {
   private readonly api = inject(ContactosApi);
   private readonly settings = inject(SettingsStore);
   private readonly location = inject(Location, { optional: true });
+  private readonly redes = inject(RedesAutoApi);
+  protected nombreRed = nombreRed;
 
   /** El `:id` de la ruta (withComponentInputBinding) o puesto a mano en las pruebas. */
   readonly id = input.required<string>();
@@ -415,6 +440,14 @@ export class ContactoFichaPage {
       ? 'No encontramos a esa persona. Puede que el enlace esté incompleto.'
       : errorLegible(e, 'No se pudo abrir la ficha.');
   });
+
+  /** Suelta la unión de una ficha de red a otra del mismo teléfono; no se borró nada, así que solo se separa. */
+  protected async deshacerUnion(contacto: string): Promise<void> {
+    await this.guardar(async () => {
+      await this.redes.deshacerUnion(contacto);
+      this.ficha.reload();
+    });
+  }
 
   protected async ponerEtiqueta(clave: string): Promise<void> {
     const etiqueta = limpiarEtiqueta(this.nuevaEtiqueta());

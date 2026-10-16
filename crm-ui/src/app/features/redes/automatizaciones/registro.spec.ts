@@ -44,6 +44,19 @@ describe('RegistroAuto', () => {
     expect(texto()).toContain('Qué hacer: Si querías atenderlo');
   });
 
+  it('muestra quién escribió (su usuario), de qué publicación y cómo va cada parte de la respuesta', async () => {
+    api.interacciones.mockResolvedValue([
+      { id: 'i3', ocurrio_en: HOY, tipo: 'COMENTARIO', texto: 'catálogo', resultado: 'COINCIDIO', usuario: 'rosa_ig',
+        publicacion_externa: '1800', publicacion_titulo: 'Reel del taller', pierna_publica: 'ENVIADA', pierna_privada: 'OMITIDA' },
+    ]);
+    fixture.componentInstance['cargar']();
+    await listo();
+    expect(texto()).toContain('@rosa_ig · Comentario');
+    expect(texto()).toContain('En: Reel del taller');
+    expect(texto()).toContain('Respuesta pública publicada');
+    expect(texto()).toContain('Mensaje privado omitido');
+  });
+
   it('lo incierto no se puede reenviar: ni botón ni verbo de reenvío', () => {
     expect(texto()).toContain('No sabemos si el mensaje privado salió');
     expect(texto()).toContain('No lo reenviamos solos');

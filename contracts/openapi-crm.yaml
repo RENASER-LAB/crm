@@ -1329,10 +1329,12 @@ paths:
         - { name: pending, in: query, required: false, schema: { type: boolean } }
         - { name: postulantes, in: query, required: false, schema: { type: string, enum: [excluir, solo], default: excluir } }
         - { name: search, in: query, required: false, schema: { type: string, maxLength: 100 } }
+        - { name: red, in: query, required: false, description: 'Filtro de red en el servidor; sin él, todos los canales', schema: { type: string, enum: [TODAS, WHATSAPP, INSTAGRAM, FACEBOOK, MESSENGER, TIKTOK] } }
         - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 2048 } }
         - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
       responses:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/PaginaBandeja' } } } }
+        '422': { description: 'red_invalida' }
         '502': { $ref: '#/components/responses/BandejaCredencial' }
         '503': { $ref: '#/components/responses/BandejaNoDisponible' }
   /api/bandeja/conversaciones/{id}/mensajes:
@@ -1579,6 +1581,22 @@ paths:
         - { name: error, in: query, required: false, schema: { type: string, maxLength: 200 } }
       responses:
         '302': { description: 'A la consola con el resultado en llano, sin tokens' }
+  /api/admin/redes/automatizaciones/cuentas/{id}/limites:
+    parameters: [{ $ref: '#/components/parameters/RedCuentaId' }]
+    put:
+      summary: Cambiar los límites por hora de la cuenta (nunca por encima del techo de Meta; sube la revisión del catálogo)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/RedLimitesEntrada' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/RedCuenta' } } } }
+        '404': { description: Esa cuenta ya no existe }
+        '422': { description: 'Errores por campo, en llano', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  /api/admin/redes/automatizaciones/contactos/{contacto}/deshacer-union:
+    post:
+      summary: Deshacer la unión de una ficha de red a otra del mismo teléfono (no se había borrado nada)
+      parameters: [{ name: contacto, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        '204': { description: Deshecha }
+        '404': { description: Ese contacto ya no existe }
   /api/admin/redes/automatizaciones/cuentas/{id}/pausar:
     parameters: [{ $ref: '#/components/parameters/RedCuentaId' }]
     post:
@@ -3474,6 +3492,7 @@ components:
         last_activity: { type: string, format: date-time, nullable: true }
         canal: { type: string, nullable: true, enum: [whatsapp, instagram, messenger, tiktok], description: 'Por dónde escribe; ausente = whatsapp' }
         red: { type: string, nullable: true, enum: [INSTAGRAM, FACEBOOK, TIKTOK], description: 'Red de origen si la persona vino de una red' }
+        usuario: { type: string, nullable: true, maxLength: 64, description: 'Usuario público de la persona en la red (nunca su nombre real)' }
         origen:
           type: object
           nullable: true
@@ -3810,13 +3829,14 @@ components:
         cupoUsado: { $ref: '#/components/schemas/RedLimites' }
         ultimoError: { type: string, nullable: true, description: 'En llano, sin tokens' }
         ultimoErrorEn: { type: string, format: date-time, nullable: true }
+        reanudaEn: { type: string, format: date-time, nullable: true, description: 'Cuenta LIMITADA: a qué hora vuelve a contestar sola' }
         latidoPorteroEn: { type: string, format: date-time, nullable: true }
         fuente: { type: string, enum: [PORTERO, CRM], description: 'CRM = el portero no respondió y es lo último guardado' }
     RedAccion:
       type: object
       required: [tipo]
       properties:
-        tipo: { type: string, enum: [RESPONDER_PUBLICO, ENVIAR_DM, PASAR_A_WHATSAPP, ETIQUETAR, IGNORAR] }
+        tipo: { type: string, enum: [RESPONDER_PUBLICO, ENVIAR_DM, PASAR_A_WHATSAPP, ETIQUETAR, IGNORAR, DERIVAR_HUMANO] }
         texto: { type: string, maxLength: 1000, nullable: true }
         etiqueta: { type: string, nullable: true }
     RedReglaEntrada:
@@ -3827,7 +3847,7 @@ components:
         alcance: { type: string, enum: [PUBLICACION, TODAS, PROXIMO, ANUNCIO] }
         publicacionExterna: { type: string, nullable: true }
         publicacionTitulo: { type: string, nullable: true }
-        disparador: { type: string, enum: [PALABRA_EN_COMENTARIO, CUALQUIER_COMENTARIO, PALABRA_EN_DM, CUALQUIER_DM] }
+        disparador: { type: string, enum: [PALABRA_EN_COMENTARIO, CUALQUIER_COMENTARIO, PALABRA_EN_DM, CUALQUIER_DM, MENCION_EN_HISTORIA, RESPUESTA_A_HISTORIA, PALABRA_DE_DERIVACION] }
         palabras: { type: array, items: { type: string, minLength: 1, maxLength: 60 }, maxItems: 30 }
         modo: { type: string, enum: [PALABRA_EXACTA, CONTIENE, FRASE], nullable: true }
         excluir: { type: array, items: { type: string, maxLength: 60 }, maxItems: 30 }
@@ -3848,6 +3868,7 @@ components:
             activa: { type: boolean }
             version: { type: integer }
             revision: { type: integer }
+            campanaNombre: { type: string, nullable: true, description: 'Nombre de la campaña de la regla, para mostrarlo sin otra consulta' }
     RedSimulacionEntrada:
       type: object
       required: [evento]
@@ -3874,6 +3895,18 @@ components:
               paso: { type: string }
               resultado: { type: string }
               motivo: { type: string, nullable: true }
+    RedPierna:
+      type: string
+      nullable: true
+      enum: [PENDIENTE, ENVIADA, INCIERTA, FALLIDA, OMITIDA]
+      description: 'Cómo va cada parte de la respuesta (pública y privada); nulo = esa parte no corresponde'
+    RedLimitesEntrada:
+      type: object
+      description: 'Límites por hora de una cuenta; nunca por encima del techo de Meta (750, 3 750 y 375). Un campo ausente deja el que tenía.'
+      properties:
+        privadaH: { type: integer, minimum: 0, maximum: 750 }
+        dmH: { type: integer, minimum: 0, maximum: 3750 }
+        publicaH: { type: integer, minimum: 0, maximum: 375 }
     RedInteraccion:
       type: object
       required: [id, cuentaId, tipo, resultado, ocurrioEn]
@@ -3882,6 +3915,10 @@ components:
         cuentaId: { type: string, format: uuid }
         reglaId: { type: string, format: uuid, nullable: true }
         publicacionExterna: { type: string, nullable: true }
+        publicacionTitulo: { type: string, nullable: true, description: 'Título o texto corto de la publicación, si se conoce' }
+        usuario: { type: string, nullable: true, description: 'Usuario público de quien escribió (nunca el nombre real)' }
+        piernaPublica: { $ref: '#/components/schemas/RedPierna' }
+        piernaPrivada: { $ref: '#/components/schemas/RedPierna' }
         tipo: { type: string }
         resultado: { type: string, enum: [COINCIDIO, NO_COINCIDIO, IGNORADO, DERIVADO] }
         motivo: { type: string, nullable: true, description: 'En llano' }
@@ -3911,6 +3948,7 @@ components:
       type: object
       required: [enlace, qrPng]
       properties:
+        entradas: { type: integer, description: 'Personas que ya llegaron desde una red con el código de esa campaña' }
         enlace: { type: string, description: 'wa.me con (c:código)' }
         qrPng: { type: string, format: byte, description: 'PNG en base64, sin datos personales' }
     RedMedicion:

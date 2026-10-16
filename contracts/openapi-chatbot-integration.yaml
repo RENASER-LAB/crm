@@ -4329,7 +4329,7 @@ components:
           type: string
           nullable: true
         interlocutor:
-          pattern: ^[0-9]{5,20}$
+          pattern: ^(?:[0-9]{5,20}|[a-z]+:[A-Za-z0-9_.\-]{1,128})$
           title: Interlocutor
           type: string
         operador_id:
@@ -4343,6 +4343,22 @@ components:
           default: null
           title: Last Activity
           format: date-time
+          type: string
+          nullable: true
+        canal:
+          default: null
+          title: Canal
+          enum:
+          - whatsapp
+          - instagram
+          - messenger
+          - tiktok
+          type: string
+          nullable: true
+        usuario:
+          default: null
+          title: Usuario
+          maxLength: 64
           type: string
           nullable: true
       required:

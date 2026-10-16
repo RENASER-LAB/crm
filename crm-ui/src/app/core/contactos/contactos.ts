@@ -136,6 +136,20 @@ export interface AtribucionContacto {
   creadoEn: string;
 }
 
+/** Una ficha de red (Instagram, Facebook) vinculada a este teléfono con el código de un solo uso (spec 014). */
+export interface ContactoRedFicha {
+  id: string;
+  red: 'INSTAGRAM' | 'FACEBOOK' | 'TIKTOK' | string;
+  usuario?: string | null;
+  cuenta?: string | null;
+  campana?: string | null;
+  publicacionExterna?: string | null;
+  vinculadoEn?: string | null;
+  /** Si esta ficha se unió a otra del mismo teléfono (se puede deshacer); sin valor, es la principal. */
+  unidaA?: string | null;
+  unidaEn?: string | null;
+}
+
 export interface ContactoFicha {
   id: string;
   /** Completo: la ficha es para llamar o escribir. */
@@ -164,6 +178,8 @@ export interface ContactoFicha {
   linea: HitoLinea[];
   /** Origen por campaña (campaña, variante, versión, UTM y canal). */
   atribuciones?: AtribucionContacto[];
+  /** De qué redes vino, vinculado por el código de WhatsApp; vacío si nunca llegó por una red. */
+  contactosRed?: ContactoRedFicha[];
 }
 
 export interface EtiquetaUso {

@@ -163,7 +163,53 @@ describe('RedesAutoApi', () => {
     const r = http.expectOne((x) => x.url === `${BASE}/puente`);
     expect(r.request.params.get('red')).toBe('TIKTOK');
     r.flush({ enlace: 'https://wa.me/519?text=(c%3Aoct)', qrPng: 'iVBOR' });
-    expect(await p).toEqual({ enlace: 'https://wa.me/519?text=(c%3Aoct)', qr_png: 'iVBOR' });
+    expect(await p).toEqual({ enlace: 'https://wa.me/519?text=(c%3Aoct)', qr_png: 'iVBOR', entradas: null });
+  });
+
+  it('el puente trae cuántas personas ya entraron por ese enlace', async () => {
+    const p = api.puente('camp1', 'instagram');
+    http.expectOne((x) => x.url === `${BASE}/puente`).flush({ enlace: 'https://wa.me/519', qrPng: 'iVBOR', entradas: 7 });
+    expect((await p).entradas).toBe(7);
+  });
+
+  it('la interacción trae el usuario, la publicación y el estado de cada pierna', async () => {
+    const p = api.interacciones({});
+    http.expectOne((x) => x.url === `${BASE}/interacciones`).flush([
+      {
+        id: 'i1', cuentaId: 'c1', ocurrioEn: '2026-10-15T10:00:00Z', resultado: 'COINCIDIO', tipo: 'COMENTARIO', usuario: 'rosa_ig',
+        publicacionExterna: '1800', publicacionTitulo: 'Reel del taller', piernaPublica: 'ENVIADA', piernaPrivada: 'INCIERTA',
+      },
+    ]);
+    expect((await p)[0]).toMatchObject({
+      usuario: 'rosa_ig', publicacion_titulo: 'Reel del taller', pierna_publica: 'ENVIADA', pierna_privada: 'INCIERTA',
+    });
+  });
+
+  it('la regla trae el nombre de su campaña', () => {
+    expect(reglaDe({ ...REGLA_API, campanaNombre: 'Octubre' }).campana_nombre).toBe('Octubre');
+  });
+
+  it('una cuenta que descansa dice a qué hora vuelve (lo sabe el portero)', async () => {
+    const lista = api.cuentas();
+    http.expectOne(`${BASE}/cuentas`).flush([{ id: 'c1', idExterno: '1', red: 'INSTAGRAM', usuario: 'renaser', estado: 'LIMITADA', revision: 1 }]);
+    await new Promise((r) => setTimeout(r));
+    http.expectOne(`${BASE}/cuentas/c1/salud`).flush({ cuentaId: 'c1', estado: 'LIMITADA', reanudaEn: '2026-10-15T16:00:00Z' });
+    expect((await lista)[0].reanuda_en).toBe('2026-10-15T16:00:00Z');
+  });
+
+  it('cambia los límites de una cuenta y deshace una unión de fichas', async () => {
+    const a = api.cambiarLimites('c1', { privadaH: 300 });
+    const r = http.expectOne(`${BASE}/cuentas/c1/limites`);
+    expect(r.request.method).toBe('PUT');
+    expect(r.request.body).toEqual({ privadaH: 300 });
+    r.flush({ id: 'c1', idExterno: '1', red: 'INSTAGRAM', usuario: 'renaser', estado: 'ACTIVA', revision: 2, limites: { privada_h: 300 } });
+    expect((await a).limites?.privada_h).toBe(300);
+
+    const b = api.deshacerUnion('k1');
+    const u = http.expectOne(`${BASE}/contactos/k1/deshacer-union`);
+    expect(u.request.method).toBe('POST');
+    u.flush(null, { status: 204, statusText: 'No Content' });
+    await b;
   });
 
   it('traduce los fallos a palabras de la consola, sin el mensaje del servidor', async () => {

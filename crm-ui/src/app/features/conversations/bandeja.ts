@@ -100,7 +100,7 @@ type Lector = { get(nombre: string): string | null };
           </div>
           <label class="filtro-red">
             <span class="sr-only">Red</span>
-            <select aria-label="Red" (change)="redFiltro.set($any($event.target).value)">
+            <select aria-label="Red" (change)="elegirRed($any($event.target).value)">
               @for (r of redes; track r.valor) {
                 <option [value]="r.valor" [selected]="r.valor === redFiltro()">{{ r.etiqueta }}</option>
               }
@@ -114,7 +114,7 @@ type Lector = { get(nombre: string): string | null };
         @if (errorLista(); as e) {
           <p class="cv-nota mala" role="alert">{{ e }}</p>
         } @else if (conversaciones().length === 0) {
-          <p class="cv-nota">{{ cargando() ? 'Cargando conversaciones…' : vacio() }}</p>
+          <p class="cv-nota">{{ cargando() ? 'Cargando conversaciones…' : redFiltro() ? 'No hay conversaciones de esa red en esta vista. Prueba con «Todas las redes».' : vacio() }}</p>
         } @else if (visibles().length === 0) {
           <p class="cv-nota">Ninguna de las conversaciones cargadas viene de esa red. Prueba con «Todas las redes».</p>
         } @else if (avisoLista(); as a) {
@@ -319,9 +319,11 @@ export class BandejaConversaciones implements OnInit {
 
   /** La lista con el filtro «Red» aplicado a lo que ya se cargó (el CRM manda el canal de cada conversación). */
   protected readonly visibles = computed(() => {
+    // El servidor ya filtró por red; esto solo cubre lo que ya estaba cargado mientras llega la lista nueva.
     const red = this.redFiltro();
     const todas = this.conversaciones();
-    return red ? todas.filter((c) => canalDe(c) === red) : todas;
+    const mismo = (c: ConversacionBandejaApi) => canalDe(c) === red || (red === 'facebook' && canalDe(c) === 'messenger');
+    return red ? todas.filter(mismo) : todas;
   });
 
   protected readonly abiertaId = computed(() => this.abierta.conversacion()?.conversation_id ?? null);
@@ -404,6 +406,17 @@ export class BandejaConversaciones implements OnInit {
     this.filtro.update((f) => ({ ...f, vista }));
   }
 
+  /** Lo que se pide a la lista: la vista, la búsqueda y la red elegida (el filtro de red lo hace el servidor). */
+  private pedidoDeLista() {
+    const red = this.redFiltro();
+    return { ...consultaBandeja(this.filtro()), ...(red ? { red } : {}) };
+  }
+
+  protected elegirRed(valor: string): void {
+    this.redFiltro.set(valor);
+    void this.cargarLista();
+  }
+
   protected buscar(e: Event): void {
     const q = (e.target as HTMLInputElement).value;
     this.filtro.update((f) => ({ ...f, q }));
@@ -414,7 +427,7 @@ export class BandejaConversaciones implements OnInit {
     if (!cursor || this.cargandoMas()) return;
     this.cargandoMas.set(true);
     try {
-      const pagina = await this.bandeja.listar(consultaBandeja(this.filtro()), cursor);
+      const pagina = await this.bandeja.listar(this.pedidoDeLista(), cursor);
       if (!pagina) return;
       this.conversaciones.update((actuales) => juntar(actuales, pagina.items));
       this.siguiente.set(pagina.next_cursor ?? null);
@@ -433,7 +446,7 @@ export class BandejaConversaciones implements OnInit {
   private async cargarLista(opciones: { silencioso?: boolean } = {}): Promise<void> {
     if (!opciones.silencioso) this.cargando.set(true);
     try {
-      const pagina = await this.bandeja.listar(consultaBandeja(this.filtro()));
+      const pagina = await this.bandeja.listar(this.pedidoDeLista());
       if (!pagina) return;
       if (opciones.silencioso && this.paginas > 1) {
         const nuevas = new Set(pagina.items.map((c) => c.conversation_id));

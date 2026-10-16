@@ -2,6 +2,8 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Api } from '../api/api';
 import { apiAdminRedesAutomatizacionesCuentasGet } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-get';
+import { apiAdminRedesAutomatizacionesContactosContactoDeshacerUnionPost } from '../api/fn/operations/api-admin-redes-automatizaciones-contactos-contacto-deshacer-union-post';
+import { apiAdminRedesAutomatizacionesCuentasIdLimitesPut } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-limites-put';
 import { apiAdminRedesAutomatizacionesCuentasIdDesconectarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-desconectar-post';
 import { apiAdminRedesAutomatizacionesCuentasIdPausarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-pausar-post';
 import { apiAdminRedesAutomatizacionesCuentasIdReanudarPost } from '../api/fn/operations/api-admin-redes-automatizaciones-cuentas-id-reanudar-post';
@@ -25,6 +27,7 @@ import type { RedCuentaSalud } from '../api/models/red-cuenta-salud';
 import type { RedEmbudo } from '../api/models/red-embudo';
 import type { RedInteraccion } from '../api/models/red-interaccion';
 import type { RedLimites } from '../api/models/red-limites';
+import type { RedLimitesEntrada } from '../api/models/red-limites-entrada';
 import type { RedRegla } from '../api/models/red-regla';
 import type { RedReglaEntrada } from '../api/models/red-regla-entrada';
 import { nuevoId } from '../../shared/id';
@@ -135,6 +138,7 @@ export function saludDe(s: RedCuentaSalud, ahora = Date.now()): SaludCuenta {
       privada: cupoDe(cupo.privada_h, usado.privada_h),
       dm: cupoDe(cupo.dm_h, usado.dm_h),
       publica: cupoDe(cupo.publica_h, usado.publica_h),
+      reanuda_en: s.reanudaEn ?? null,
     },
     ultimo_error: s.ultimoError ? { texto: s.ultimoError, en: s.ultimoErrorEn ?? null } : null,
     latido_en: s.latidoPorteroEn ?? null,
@@ -151,6 +155,7 @@ export function reglaDe(r: RedRegla): Regla {
     if (a.tipo === 'RESPONDER_PUBLICO') acciones.push({ tipo: 'RESPONDER_PUBLICO' });
     else if (a.tipo === 'ENVIAR_DM') acciones.push({ tipo: 'ENVIAR_DM', texto: dm?.texto ?? '', boton: boton ? { titulo: boton.texto ?? '', destino: 'WHATSAPP' } : null });
     else if (a.tipo === 'ETIQUETAR') acciones.push({ tipo: 'ETIQUETAR' });
+    else if (a.tipo === 'DERIVAR_HUMANO') acciones.push({ tipo: 'DERIVAR_HUMANO' });
   }
   return {
     id: r.id,
@@ -163,6 +168,7 @@ export function reglaDe(r: RedRegla): Regla {
     acciones,
     prioridad: r.prioridad ?? 100,
     campana_id: r.campanaId ?? null,
+    campana_nombre: r.campanaNombre ?? null,
     etiqueta: r.etiqueta ?? null,
     variaciones: r.variaciones ?? [],
     activa: r.activa,
@@ -178,6 +184,7 @@ export function entradaDe(r: ReglaNueva): RedReglaEntrada {
       acciones.push({ tipo: 'ENVIAR_DM', texto: a.texto });
       if (a.boton?.titulo) acciones.push({ tipo: 'PASAR_A_WHATSAPP', texto: a.boton.titulo });
     } else if (a.tipo === 'ETIQUETAR') acciones.push({ tipo: 'ETIQUETAR', etiqueta: r.etiqueta ?? null });
+    else if (a.tipo === 'DERIVAR_HUMANO') acciones.push({ tipo: 'DERIVAR_HUMANO' });
   }
   return {
     acciones,
@@ -204,9 +211,13 @@ export function interaccionDe(i: RedInteraccion): Interaccion {
     tipo: i.tipo,
     texto: i.texto ?? null,
     publicacion_externa: i.publicacionExterna ?? null,
+    publicacion_titulo: i.publicacionTitulo ?? null,
+    usuario: i.usuario ?? null,
     regla_id: i.reglaId ?? null,
     resultado: i.resultado,
     motivo: i.motivo ?? null,
+    pierna_publica: i.piernaPublica ?? undefined,
+    pierna_privada: i.piernaPrivada ?? undefined,
   };
 }
 
@@ -238,8 +249,21 @@ export class RedesAutoApi {
   }
 
   // ---------------------------------------------------------------- cuentas
-  cuentas(): Promise<CuentaAuto[]> {
-    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasGet, {})).then((r) => (r ?? []).map(cuentaDe));
+  async cuentas(): Promise<CuentaAuto[]> {
+    const lista = (await this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasGet, {})) ?? []).map(cuentaDe);
+    // Una cuenta que descansa dice a qué hora vuelve (lo sabe el portero); si no responde, se muestra sin la hora.
+    await Promise.all(
+      lista
+        .filter((c) => c.estado === 'LIMITADA')
+        .map(async (c) => {
+          try {
+            c.reanuda_en = (await this.salud(c.id)).cupo?.reanuda_en ?? null;
+          } catch {
+            /* sin la hora */
+          }
+        }),
+    );
+    return lista;
   }
 
   /** Empieza la conexión: el CRM da la dirección de la red a la que hay que ir a dar permiso. */
@@ -258,6 +282,16 @@ export class RedesAutoApi {
 
   reanudar(id: string): Promise<CuentaAuto> {
     return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasIdReanudarPost, { id })).then(cuentaDe);
+  }
+
+  /** Cambia los límites por hora de la cuenta. El CRM no deja pasar el techo de Meta (422). */
+  cambiarLimites(id: string, limites: RedLimitesEntrada): Promise<CuentaAuto> {
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesCuentasIdLimitesPut, { id, body: limites })).then(cuentaDe);
+  }
+
+  /** Deshace la unión de una ficha de red a otra del mismo teléfono. No se había borrado nada. */
+  deshacerUnion(contacto: string): Promise<void> {
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesContactosContactoDeshacerUnionPost, { contacto }));
   }
 
   desconectar(id: string): Promise<void> {
@@ -324,6 +358,6 @@ export class RedesAutoApi {
     const r = red.toUpperCase();
     const params: { campana: string; red?: 'INSTAGRAM' | 'FACEBOOK' | 'TIKTOK' } = { campana };
     if (r === 'INSTAGRAM' || r === 'FACEBOOK' || r === 'TIKTOK') params.red = r;
-    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesPuenteGet, params)).then((p) => ({ enlace: p.enlace, qr_png: p.qrPng }));
+    return this.pedir(this.api.invoke(apiAdminRedesAutomatizacionesPuenteGet, params)).then((p) => ({ enlace: p.enlace, qr_png: p.qrPng, entradas: p.entradas ?? null }));
   }
 }

@@ -67,11 +67,14 @@ import { Etiqueta } from '../../../shared/ui/etiqueta';
         @for (i of items(); track i.id) {
           <li class="fila" [attr.data-resultado]="i.resultado">
             <div class="cabeza">
-              <strong class="persona">{{ tipo(i) }}</strong>
+              <strong class="persona">{{ quien(i) }}</strong>
               @if (cuentaDe(i); as c) { <span class="cuenta">{{ c }}</span> }
               <app-etiqueta [texto]="resultado(i).texto" [tono]="resultado(i).tono" />
               <time class="cuando" [attr.datetime]="i.ocurrio_en" [title]="fecha(i.ocurrio_en)">{{ hace(i.ocurrio_en) }}</time>
             </div>
+            @if (i.publicacion_titulo || i.publicacion_externa) {
+              <p class="publicacion">En: <span>{{ i.publicacion_titulo || ('la publicación ' + i.publicacion_externa) }}</span></p>
+            }
             @if (i.texto) { <p class="texto" [title]="i.texto">«{{ i.texto }}»</p> }
             <p class="motivo"><b>Por qué:</b> {{ motivo(i) }}</p>
             <p class="piernas">
@@ -100,6 +103,8 @@ import { Etiqueta } from '../../../shared/ui/etiqueta';
     .cuando { margin-left: auto; font-size: var(--fs-xs); color: var(--texto-sec); font-variant-numeric: tabular-nums; }
     .texto { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; max-height: 4.5rem; overflow: hidden; }
     .motivo, .sugerida { margin: 0; font-size: var(--fs-sm); }
+    .publicacion { margin: 0; font-size: var(--fs-xs); color: var(--texto-sec); }
+    .publicacion span { overflow-wrap: anywhere; }
     .sugerida { color: var(--info-texto); }
     .piernas { margin: 0; display: flex; flex-wrap: wrap; gap: var(--e-2); }
     .piernas:empty { display: none; }
@@ -168,6 +173,8 @@ export class RegistroAuto implements OnInit {
   }
 
   protected tipo = (i: Interaccion) => (i.tipo === 'DM' || i.tipo === 'MENSAJE' ? 'Mensaje privado recibido' : 'Comentario');
+  /** «@rosa_ig · Comentario»: quién escribió (su usuario público) y qué hizo. */
+  protected quien = (i: Interaccion) => (i.usuario ? `@${i.usuario} · ${this.tipo(i)}` : this.tipo(i));
   protected cuentaDe(i: Interaccion): string | null {
     const c = this.cuentas().find((x) => x.id === i.cuenta_id);
     return c ? `${nombreRed(c.red)} @${c.usuario}` : null;
