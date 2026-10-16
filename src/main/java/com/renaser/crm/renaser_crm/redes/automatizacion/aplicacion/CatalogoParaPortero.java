@@ -20,8 +20,9 @@ import tools.jackson.databind.node.ObjectNode;
  * {@code GET /api/integraciones/redes/v1/catalogo}). Mismos mecanismos de las specs 012/013: revisión
  * creciente, {@code tombstone} para lo que se quita y {@code ETag}.
  *
- * <p>La credencial de cada cuenta viaja <b>cifrada con la clave de tránsito</b> (AES-GCM, dato adicional el
- * {@code source_id} de la cuenta): nunca en claro. Una cuenta que requiere reconexión viaja sin credencial.
+ * <p>La credencial de cada cuenta viaja <b>cifrada con la clave de tránsito</b> (formato en
+ * {@link CifradoTransito}, el mismo que descifra el portero): nunca en claro. Una cuenta que requiere
+ * reconexión viaja sin credencial.
  */
 @Service
 public class CatalogoParaPortero {
@@ -80,7 +81,7 @@ public class CatalogoParaPortero {
         boolean entrega = !c.tombstone() && c.credencialCifrada() != null && !"REQUIERE_RECONEXION".equals(c.estado());
         if (entrega) {
             String claro = cifrado.leer(c.credencialCifrada(), c.red(), c.idExterno());
-            n.put("credencial_cifrada", cifrado.paraElPortero(claro, c.sourceId()));
+            n.put("credencial_cifrada", cifrado.paraElPortero(claro));
         } else {
             n.putNull("credencial_cifrada");
         }

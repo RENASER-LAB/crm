@@ -48,8 +48,8 @@ public class ConexionCuentas {
     public static final Set<String> REDES_CONECTABLES = Set.of("INSTAGRAM", "FACEBOOK");
     /** Los topes de Meta y del sistema por hora, antes de aplicar el porcentaje de arranque. */
     static final int TOPE_PRIVADA = 750;
-    static final int TOPE_DM = 3000;
-    static final int TOPE_PUBLICA = 300;
+    static final int TOPE_DM = 3750;
+    static final int TOPE_PUBLICA = 375;
 
     /** Lo que ve la consola de una cuenta: nada de credencial. */
     public record Vista(UUID id, String red, String idExterno, String usuario, String estado, String motivoEstado,
@@ -113,6 +113,39 @@ public class ConexionCuentas {
         } catch (RuntimeException e) {
             return Map.of();
         }
+    }
+
+    public record Limites(Integer privadaH, Integer dmH, Integer publicaH) {
+    }
+
+    /**
+     * Cambia los límites por hora de una cuenta. Nunca por encima del techo de Meta (750 respuestas privadas, 3 750
+     * mensajes y 375 respuestas públicas por hora); un campo vacío deja el valor que tenía. Sube la revisión del
+     * catálogo: el portero los aplica en ≤ 60 s.
+     */
+    public Vista cambiarLimites(UUID id, Limites pedidos) {
+        Map<String, Object> nuevos = new LinkedHashMap<>(limites(buscar(id).limites()));
+        poner(nuevos, "privada_h", "respuestas privadas", pedidos.privadaH(), TOPE_PRIVADA);
+        poner(nuevos, "dm_h", "mensajes directos", pedidos.dmH(), TOPE_DM);
+        poner(nuevos, "publica_h", "respuestas públicas", pedidos.publicaH(), TOPE_PUBLICA);
+        String texto = json.writeValueAsString(nuevos);
+        return revisiones.cambio(revision -> {
+            Cuenta c = buscar(id);
+            Cuenta n = new Cuenta(c.id(), c.red(), c.idExterno(), c.usuario(), c.estado(), c.credencialCifrada(), c.kid(),
+                    c.venceEn(), c.webhookSuscrito(), texto, c.activa(), c.sondeo(), revision, c.saludVerificadaEn(),
+                    c.ultimoError(), false, c.creadaEn(), reloj.instant().truncatedTo(ChronoUnit.MICROS));
+            repositorio.actualizar(n);
+            auditar(Acciones.RED_CUENTA_LIMITES, n, null);
+            return vista(n);
+        });
+    }
+
+    private static void poner(Map<String, Object> destino, String clave, String nombre, Integer valor, int techo) {
+        if (valor == null) return;
+        if (valor < 0 || valor > techo) {
+            throw new ErroresRedes.Invalido(clave, "Las " + nombre + " por hora van de 0 a " + techo + " (el máximo de Meta).");
+        }
+        destino.put(clave, valor);
     }
 
     String limitesIniciales() {

@@ -55,7 +55,7 @@ public class GestionReglas {
     public record Vista(UUID id, UUID cuentaId, String alcance, String publicacionExterna, String publicacionTitulo,
                         String disparador, List<String> palabras, String modo, List<String> excluir, List<Accion> acciones,
                         int prioridad, UUID campanaId, String etiqueta, List<String> variaciones, Instant vigenteDesde,
-                        Instant vigenteHasta, boolean activa, long version, long revision) {
+                        Instant vigenteHasta, boolean activa, long version, long revision, String campanaNombre) {
     }
 
     private final RepositorioRedes repositorio;
@@ -93,7 +93,8 @@ public class GestionReglas {
         return new Vista(r.id(), r.cuentaId(), r.alcance(), r.publicacionExterna(), r.publicacionTitulo(), r.disparador(),
                 lista(parametros.get("palabras")), (String) parametros.get("modo"), lista(parametros.get("excluir")),
                 leerAcciones(r.acciones()), r.prioridad(), r.campanaId(), r.etiqueta(), repositorio.variaciones(r.id()),
-                r.vigenteDesde(), r.vigenteHasta(), r.activa(), r.version(), r.revision());
+                r.vigenteDesde(), r.vigenteHasta(), r.activa(), r.version(), r.revision(),
+                r.campanaId() == null ? null : repositorio.nombreDeCampana(r.campanaId()).orElse(null));
     }
 
     @SuppressWarnings("unchecked")

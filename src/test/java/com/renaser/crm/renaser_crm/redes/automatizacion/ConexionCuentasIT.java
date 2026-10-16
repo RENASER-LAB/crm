@@ -43,8 +43,8 @@ class ConexionCuentasIT extends PruebaRedes {
         assertThat(c.path("estado").asString()).isEqualTo("PAUSADA");
         assertThat(c.path("activa").asBoolean()).isFalse();
         assertThat(c.path("limites").path("privada_h").asInt()).isEqualTo(600);
-        assertThat(c.path("limites").path("dm_h").asInt()).isEqualTo(2400);
-        assertThat(c.path("limites").path("publica_h").asInt()).isEqualTo(240);
+        assertThat(c.path("limites").path("dm_h").asInt()).isEqualTo(3000);
+        assertThat(c.path("limites").path("publica_h").asInt()).isEqualTo(300);
         assertThat(c.toString()).doesNotContain(CLAVE).doesNotContain("credencial");
         assertThat(meta.suscritas()).contains("INSTAGRAM:17841400000000001");
 
@@ -64,7 +64,7 @@ class ConexionCuentasIT extends PruebaRedes {
         JsonNode cuenta = leer(catalogo(0).andExpect(status().isOk())).path("cuentas").get(0);
         String viaje = cuenta.path("credencial_cifrada").asString();
         assertThat(viaje).startsWith("v1:").doesNotContain(CLAVE);
-        assertThat(cifrado.delTransito(viaje, cuenta.path("source_id").asString())).isEqualTo(CLAVE);
+        assertThat(cifrado.delTransito(viaje)).isEqualTo(CLAVE);
         assertThat(cuenta.path("source_id").asString()).isEqualTo("cuenta:instagram:17841400000000001");
         assertThat(c.path("id").asString()).isNotBlank();
     }
