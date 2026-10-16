@@ -1,11 +1,30 @@
 import asyncio
+import os
+import re
 
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import captacion, grupos, menu
+from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.dominio.recorridos import Recorridos
+from renaser_conversacion.dominio.vinculo_red import Vinculos, emitir_token
 from renaser_conversacion.infraestructura.medios import DETALLES, propuesta_por_medios
+from renaser_conversacion.portero.dominio import vinculo
 from renaser_conversacion.workers.cola import Cola
+
+CONTINUA_POR_WHATSAPP = (
+    "Para inscribirte necesito tu número de WhatsApp. Escríbenos desde este enlace y seguimos allá, "
+    "con tu inscripción y tu QR:\n{enlace}"
+)
+
+
+BOTON_WHATSAPP = "\n\n👉 Seguir por WhatsApp: {enlace}"
+DATO_SIN_VERIFICAR = (
+    "Gracias, anoté ese dato, pero no lo uso hasta que lo confirmes. Para seguir por WhatsApp y confirmar "
+    "que es tuyo, toca aquí:\n{enlace}\nNo te escribiremos a ese número hasta que lo hagas tú."
+)
+CORREO = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+TELEFONO = re.compile(r"(?<![\w.])\+?\d(?:[\s.-]?\d){6,14}(?![\w])")
 
 
 class Turnos:
@@ -19,11 +38,89 @@ class Turnos:
         self.recorridos = recorridos or Recorridos(almacen, herramientas, coordinador)
         # Grupos de WhatsApp por zona (spec 013): el enlace lo elige el código, nunca la IA.
         self.grupos = grupos.Grupos(almacen)
+        # Confirmación del vínculo con una red (spec 014): va antes que todo lo demás.
+        self.vinculos = Vinculos(almacen)
+
+    def _enlace_whatsapp(self, turno: dict, saludo: str = "Hola") -> str | None:
+        """El enlace `wa.me` con un código de un solo uso `(r:…)` (y el `(c:…)` de la campaña, si hay)."""
+        numero = os.environ.get("CONVERSATION_WHATSAPP_NUMERO", "").strip()
+        with self.cola.almacen.conexion() as conn:
+            token = emitir_token(conn, turno["cuenta_id"], turno["interlocutor"]) if numero else None
+            fila = conn.execute(
+                """SELECT codigo FROM atribucion_campana WHERE conversacion_id=%s
+                ORDER BY created_at DESC LIMIT 1""",
+                (turno["id"],),
+            ).fetchone()
+        if not numero or not token:
+            return None
+        return vinculo.enlace_whatsapp(numero, token, saludo, fila["codigo"] if fila else None)
+
+    def con_boton_whatsapp(self, turno: dict, propuesta: Propuesta) -> Propuesta:
+        """En el primer mensaje a una persona nueva de una red: el botón «Seguir por WhatsApp», no pedir
+        que escriba su número. Nunca se le escribe a un número que no nos escribió (consentimiento)."""
+        if any(m["direccion"] == "SALIENTE" for m in turno["historial"]) or propuesta.derivar:
+            return propuesta
+        enlace = self._enlace_whatsapp(turno)
+        if not enlace:
+            return propuesta
+        extra = BOTON_WHATSAPP.format(enlace=enlace)
+        cambios: dict = {"respuesta": propuesta.respuesta + extra}
+        contenido = getattr(propuesta, "contenido", None)
+        if contenido is not None:
+            if len(contenido.body) + len(extra) > 1024:
+                return (
+                    propuesta  # no cabe en el cuerpo del mensaje con botones: el enlace llega en el siguiente
+                )
+            cambios["contenido"] = contenido.model_copy(update={"body": contenido.body + extra})
+        if len(cambios["respuesta"]) > 4096:
+            return propuesta
+        return propuesta.model_copy(update=cambios)
+
+    def dato_sin_verificar(self, turno: dict) -> Propuesta | None:
+        """Un teléfono o un correo escrito en una red es un dato NO verificado: se guarda aparte y se
+        ofrece el botón para confirmarlo. No se usa, no se une ninguna ficha ni se le escribe a ese número."""
+        if not turno["entradas"]:
+            return None
+        ultima = turno["entradas"][-1]
+        texto = ultima.get("texto") or ""
+        if ultima.get("tipo") != "text" or not texto:
+            return None
+        correo = CORREO.search(texto)
+        telefono = None if correo else TELEFONO.search(texto)
+        if not (correo or telefono):
+            return None
+        enlace = self._enlace_whatsapp(turno)
+        if not enlace:
+            return None
+        dato = DatoCaptado(
+            campo="correo_no_verificado" if correo else "telefono_no_verificado",
+            valor=(correo or telefono).group(0).strip()[:256],
+            evidencia=texto[:4096],
+        )
+        return Propuesta(
+            respuesta=DATO_SIN_VERIFICAR.format(enlace=enlace), datos=[dato], motivo="red_dato_sin_verificar"
+        )
+
+    def continuar_por_whatsapp(self, turno: dict) -> Propuesta:
+        """Lo que exige teléfono (inscripción, QR) no se hace en una red: se pasa a WhatsApp con un código de
+        un solo uso `(r:…)`. Solo si la persona lo escribe desde su WhatsApp queda vinculada (FR-026)."""
+        enlace = self._enlace_whatsapp(turno, "Hola, quiero inscribirme")
+        if not enlace:
+            return Propuesta(
+                respuesta="Para inscribirte te escribe una persona del equipo por aquí.",
+                derivar=True,
+                motivo="red_sin_puente_whatsapp",
+            )
+        return Propuesta(
+            respuesta=CONTINUA_POR_WHATSAPP.format(enlace=enlace), motivo="red_continua_por_whatsapp"
+        )
 
     async def una_vez(self) -> bool:
         turno = await asyncio.to_thread(self.cola.tomar)
         if not turno:
             return False
+        # Instagram/Messenger (spec 014): sin teléfono no hay inscripción, recorridos de campaña ni EX.
+        red = turno.get("proveedor", "whatsapp") != "whatsapp"
         # Solo se comparte contexto de esta conversación; nunca leases o credenciales.
         contexto = {k: turno[k] for k in ("historial", "entradas", "publicaciones", "interlocutor")}
         # Adjuntos no procesables y audio incierto se resuelven antes de herramientas y modelo.
@@ -35,7 +132,11 @@ class Turnos:
             detalle = DETALLES.get(medio.get("motivo") or "", "")
             propuesta = menu.medio_sin_texto(medio["tipo"], propuesta.motivo, detalle)
         efectos = None
-        if not propuesta and self.postulantes:
+        if not propuesta:
+            # Confirmar un vínculo de red (o avisar que se deshizo) antes que cualquier otro flujo.
+            propuesta = await asyncio.to_thread(self.vinculos.responder, turno)
+            modelo = "vinculo-red-v1" if propuesta else modelo
+        if not propuesta and self.postulantes and not red:
             # Postulantes de EX: antes de redes, menú, inscripción e IA (el título de una vacante
             # podría contener el slug de un evento). Texto fijo, sin IA ni CRM.
             resultado = await self.postulantes.atender(turno)
@@ -47,7 +148,7 @@ class Turnos:
             # botón de grupo no lo tome otro flujo.
             propuesta = await asyncio.to_thread(self.grupos.responder, turno)
             modelo = grupos.MODELO if propuesta else modelo
-        if not propuesta:
+        if not propuesta and not red:
             # La conversación que el CRM aprobó para la campaña: antes de la captación y el menú, que
             # siguen siendo lo de quien no tiene recorrido (o cuyo texto ninguna opción cubre).
             resultado = await self.recorridos.atender(turno)
@@ -58,6 +159,9 @@ class Turnos:
             # con grupo.
             propuesta = await asyncio.to_thread(self.grupos.atender, turno)
             modelo = grupos.MODELO if propuesta else modelo
+        if not propuesta and red:
+            propuesta = await asyncio.to_thread(self.dato_sin_verificar, turno)
+            modelo = "red-dato-sin-verificar-v1" if propuesta else modelo
         if not propuesta:
             # Quien llega desde una publicación en redes: saludo, nombre, ciudad y grupo (el de su ciudad).
             selector = grupos.SelectorPerezoso(self.grupos, turno)
@@ -65,9 +169,11 @@ class Turnos:
             modelo = captacion.MODELO if propuesta else modelo
         if not propuesta:
             # Un saludo o una respuesta al menú: opciones y seguimiento, no «te escribe el equipo».
-            propuesta = menu.atender(turno, con_inscripcion=self.herramientas is not None)
+            propuesta = menu.atender(turno, con_inscripcion=self.herramientas is not None or red)
             modelo = menu.MODELO if propuesta else modelo
-        if not propuesta and self.herramientas:
+        if not propuesta and red and turno.get("intencion") == "inscribir":
+            propuesta, modelo = await asyncio.to_thread(self.continuar_por_whatsapp, turno), "red-whatsapp-v1"
+        if not propuesta and self.herramientas and not red:
             propuesta, modelo = await self.herramientas.atender_turno(turno), "determinista-comercial-v1"
         if not propuesta:
             modelo = self.coordinador.nombre
@@ -80,13 +186,17 @@ class Turnos:
             else:
                 propuesta, consumo = await self.coordinador.responder(contexto), None
             # El modelo entendió la intención; el texto de cada acción lo pone el código.
-            resuelta = menu.por_accion(propuesta, turno, con_inscripcion=self.herramientas is not None)
-            if resuelta is None and turno.get("intencion") == "inscribir" and self.herramientas:
+            resuelta = menu.por_accion(propuesta, turno, con_inscripcion=self.herramientas is not None or red)
+            if resuelta is None and turno.get("intencion") == "inscribir" and red:
+                resuelta = await asyncio.to_thread(self.continuar_por_whatsapp, turno)
+            elif resuelta is None and turno.get("intencion") == "inscribir" and self.herramientas:
                 resuelta = await self.herramientas.atender_turno(turno)
             propuesta = resuelta or propuesta
         if propuesta.derivar and propuesta.respuesta == RESPALDO:
             # Sin un dato confirmado el bot no se calla ni pasa solo a una persona: ofrece el menú,
             # y «🙋 Una persona» si la persona lo quiere. El motivo original queda anotado.
             propuesta = menu.no_lo_se(propuesta.motivo)
+        if red and not propuesta.motivo.startswith(("vinculo_", "red_")):
+            propuesta = await asyncio.to_thread(self.con_boton_whatsapp, turno, propuesta)
         await asyncio.to_thread(self.cola.completar, turno, propuesta, modelo, consumo, efectos)
         return True

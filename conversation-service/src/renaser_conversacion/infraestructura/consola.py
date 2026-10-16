@@ -61,6 +61,17 @@ def aprovisionar(almacen, settings) -> dict | None:
             return None  # la cuenta del número aún no existe (primer `sombra`): el próximo minuto
         ambito = filas[0]["ambito"]
         cuentas = [f["id"] for f in filas if f["ambito"] == ambito]
+        # Las cuentas de redes (Instagram, Messenger) del mismo ámbito entran solas, DESPUÉS de las de
+        # WhatsApp (la cuenta «de la consola» sigue siendo la primera): la Bandeja las ve y atiende.
+        cuentas += [
+            r["id"]
+            for r in conn.execute(
+                """SELECT id FROM cuenta_canal WHERE ambito=%s AND proveedor<>'whatsapp'
+                ORDER BY created_at,id""",
+                (ambito,),
+            ).fetchall()
+            if r["id"] not in cuentas
+        ]
 
         credencial = _credencial(conn, token, ambito, cuentas)
         if credencial is None:

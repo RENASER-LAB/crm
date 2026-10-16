@@ -105,6 +105,21 @@ services:
       RENASER_REDES_META_TOKEN: ${RENASER_REDES_META_TOKEN:-}
       RENASER_REDES_META_GRAPH_VERSION: ${RENASER_REDES_META_GRAPH_VERSION:-v26.0}
       RENASER_REDES_IG_POR_DEFECTO: ${RENASER_REDES_IG_POR_DEFECTO:-}
+
+      # Automatizaciones de redes (specs/014). `meta` en producción: cuentas reales, OAuth y el portero. El CRM es el
+      # único dueño de las credenciales (las guarda cifradas y las renueva). Los secretos internos los genera el
+      # despliegue; el dueño solo pone los de la app de Meta (RENASER_REDES_APP_*).
+      RENASER_REDES_AUTOMATIZACION_MODO: ${RENASER_REDES_AUTOMATIZACION_MODO:-meta}
+      RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO: ${RENASER_REDES_AUTOMATIZACION_CLAVE_CIFRADO:-}
+      REDES_CLAVE_TRANSITO: ${REDES_CLAVE_TRANSITO:-}
+      PORTERO_SERVICIO_TOKEN: ${PORTERO_SERVICIO_TOKEN:-}
+      RENASER_REDES_PORTERO_URL: ${RENASER_REDES_PORTERO_URL:-http://portero:8011}
+      RENASER_REDES_APP_ID_INSTAGRAM: ${RENASER_REDES_APP_ID_INSTAGRAM:-}
+      RENASER_REDES_APP_ID_FACEBOOK: ${RENASER_REDES_APP_ID_FACEBOOK:-}
+      RENASER_REDES_APP_SECRET_INSTAGRAM: ${RENASER_REDES_APP_SECRET_INSTAGRAM:-}
+      RENASER_REDES_APP_SECRET_FACEBOOK: ${RENASER_REDES_APP_SECRET_FACEBOOK:-}
+      RENASER_REDES_OAUTH_REDIRECT_URI: ${RENASER_REDES_OAUTH_REDIRECT_URI:-https://${DOMINIO}/api/admin/redes/automatizaciones/oauth/vuelta}
+      RENASER_REDES_CONSOLA_URL: ${RENASER_REDES_CONSOLA_URL:-/redes}
       # Fondo del flyer con IA (specs/003, historia 5): la API de imagenes de OpenAI. Apagado y sin
       # clave, la pantalla dice que no esta disponible. Encendido por el dueno el 12/10/2026.
       RENASER_FLYERS_FONDOS_IA: ${RENASER_FLYERS_FONDOS_IA:-false}
@@ -287,6 +302,17 @@ services:
       CONVERSATION_EX_SECRETO_ENTRADA: ${CONVERSATION_EX_SECRETO_ENTRADA:-}
       CONVERSATION_EX_SECRETO_SALIDA: ${CONVERSATION_EX_SECRETO_SALIDA:-}
       CONVERSATION_EX_TIMEOUT_S: ${CONVERSATION_EX_TIMEOUT_S:-3}
+      # Redes sociales (specs/014): el bot delega al portero lo que se envía por Instagram/Messenger.
+      # Sin PORTERO_URL el bot es solo WhatsApp, como antes.
+      PORTERO_URL: ${PORTERO_URL:-http://portero:8011}
+      PORTERO_SERVICIO_TOKEN: ${PORTERO_SERVICIO_TOKEN:-}
+      # Cuánto espera el acuse del portero antes de dejar un envío como INCIERTO (nunca se reenvía a ciegas).
+      PORTERO_PLAZO_ACUSE_S: ${PORTERO_PLAZO_ACUSE_S:-900}
+      # La credencial con la que el portero habla con el bot (se genera sola; en la base va solo su sha256).
+      PORTERO_BOT_TOKEN: ${PORTERO_BOT_TOKEN:-}
+      # El número al que lleva el botón «Seguir por WhatsApp». No se pide aparte: es el mismo de las campañas.
+      # Lo pone el dueño en CONVERSATION_WHATSAPP_NUMERO o, si no, sale de RENASER_CAMPANAS_WHATSAPP_NUMERO.
+      CONVERSATION_WHATSAPP_NUMERO: ${CONVERSATION_WHATSAPP_NUMERO:-${RENASER_CAMPANAS_WHATSAPP_NUMERO:-51928439930}}
     restart: "no"
 
   conversation-api:
@@ -317,6 +343,43 @@ services:
         condition: service_completed_successfully
     environment: *conversacion
     mem_limit: 256m
+
+  # El portero de redes (specs/014): recibe los webhooks de Instagram/Messenger/TikTok y envía por ellos. Es la
+  # MISMA imagen que el bot con otro comando, y un proceso aparte a propósito: si cae, WhatsApp sigue. Arranca
+  # vacío y sano aunque no haya cuentas ni secretos de Meta; lo público (/webhooks/instagram…, /oauth/*) entra por
+  # Caddy (deploy/crm.caddy, snippet `portero`) y /interno/* nunca sale de la red de compose.
+  portero:
+    profiles: ["chatbot"]
+    image: ${IMAGEN_CONVERSACION:-renaser-conversation:local}
+    command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.portero"]
+    restart: unless-stopped
+    depends_on:
+      conversation-migrar:
+        condition: service_completed_successfully
+    environment:
+      <<: *conversacion
+      PORTERO_PUERTO: "8011"
+      # El bot y el CRM se llaman por la red de compose; el CRM público solo para el catálogo y el sobre.
+      PORTERO_BOT_URL: http://conversation-api:8010
+      CRM_CATALOGO_URL: ${CRM_CATALOGO_URL:-https://${DOMINIO}}
+      PORTERO_SERVICIO_TOKEN: ${PORTERO_SERVICIO_TOKEN:-}
+      META_APP_SECRET_IG: ${META_APP_SECRET_IG:-}
+      META_APP_SECRET_FB: ${META_APP_SECRET_FB:-}
+      META_WEBHOOK_VERIFY_TOKEN: ${META_WEBHOOK_VERIFY_TOKEN:-}
+      REDES_CLAVE_TRANSITO: ${REDES_CLAVE_TRANSITO:-}
+      META_GRAPH_VERSION: ${RENASER_REDES_META_GRAPH_VERSION:-v26.0}  # misma versión que el CRM de redes
+      # El portero presenta PORTERO_SERVICIO_TOKEN al bot con la credencial PORTERO_BOT_TOKEN (ya viene del bloque común).
+      # Seguridad operativa: cada cuenta nueva arranca usando solo este % del tope de Meta (el interruptor por
+      # cuenta —pausar— vive en la consola). Subirlo es decisión de quien opera, no del código.
+      PORTERO_CUPO_INICIAL_PCT: ${PORTERO_CUPO_INICIAL_PCT:-80}
+    mem_limit: 256m
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8011/salud', timeout=3)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    # Sin `ports`: solo Caddy lo alcanza, por la red interna.
 
   caddy:
     image: caddy:2-alpine

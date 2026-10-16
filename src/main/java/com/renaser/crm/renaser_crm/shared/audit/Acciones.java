@@ -134,6 +134,24 @@ public final class Acciones {
     /** Se eligió, cambió o quitó el grupo de una campaña o de un evento; el motivo guarda el grupo. */
     public static final String GRUPO_ASIGNADO = "GRUPO_ASIGNADO";
 
+    // Automatizaciones de redes (specs/014-redes-automatizaciones). Entidades RED_CUENTA, RED_REGLA y CONTACTO_RED.
+    public static final String RED_CUENTA_CONECTADA = "RED_CUENTA_CONECTADA";
+    public static final String RED_CUENTA_PAUSADA = "RED_CUENTA_PAUSADA";
+    public static final String RED_CUENTA_REANUDADA = "RED_CUENTA_REANUDADA";
+    public static final String RED_CUENTA_DESCONECTADA = "RED_CUENTA_DESCONECTADA";
+    /** El token venció o Meta lo rechazó (190/10/200): el actor es {@code sistema}. */
+    public static final String RED_CUENTA_RECONEXION = "RED_CUENTA_RECONEXION";
+    public static final String RED_CUENTA_LIMITES = "RED_CUENTA_LIMITES";
+    public static final String RED_REGLA_CREADA = "RED_REGLA_CREADA";
+    public static final String RED_REGLA_CAMBIADA = "RED_REGLA_CAMBIADA";
+    public static final String RED_REGLA_ACTIVADA = "RED_REGLA_ACTIVADA";
+    public static final String RED_REGLA_DESACTIVADA = "RED_REGLA_DESACTIVADA";
+    public static final String RED_REGLA_BORRADA = "RED_REGLA_BORRADA";
+    public static final String RED_VINCULO_CREADO = "RED_VINCULO_CREADO";
+    public static final String RED_VINCULO_REVOCADO = "RED_VINCULO_REVOCADO";
+    public static final String RED_CONTACTO_UNIDO = "RED_CONTACTO_UNIDO";
+    public static final String RED_CONTACTO_UNION_DESHECHA = "RED_CONTACTO_UNION_DESHECHA";
+
     private Acciones() {
     }
 }

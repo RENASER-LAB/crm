@@ -72,6 +72,14 @@ public class BandejaController {
     private final ObjectMapper json;
     private final Clock reloj;
     private volatile Estado estado;
+    /** De qué cuenta del bot es cada conversación vista (WhatsApp o una red): para responder en la cuenta correcta. */
+    private final Map<UUID, UUID> cuentaDeLaConversacion = java.util.Collections.synchronizedMap(
+            new LinkedHashMap<UUID, UUID>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<UUID, UUID> e) {
+                    return size() > 5000;
+                }
+            });
 
     private record Estado(ObjectNode cuerpo, Instant hasta) { }
 
@@ -108,7 +116,8 @@ public class BandejaController {
     /** Contador del menú, la campana, el título e Inicio: las que esperan a una persona (como máximo 100). */
     @GetMapping("/pendientes")
     public ResponseEntity<JsonNode> pendientes(@RequestParam(defaultValue = "5") int muestra) {
-        Respuesta r = bot.conversaciones(bot.cuenta(), Map.of("pending", "true", "limit", String.valueOf(TOPE_PENDIENTES)));
+        Respuesta r = bot.conversaciones(bot.cuenta(),
+                Map.of("pending", "true", "limit", String.valueOf(TOPE_PENDIENTES), "canal", "todos"));
         if (!r.ok()) return error(r);
         JsonNode items = r.cuerpo().path("items");
         List<JsonNode> primeras = new ArrayList<>();
@@ -124,8 +133,11 @@ public class BandejaController {
     public ResponseEntity<JsonNode> conversaciones(@RequestParam(required = false) String state,
             @RequestParam(required = false) Boolean pending, @RequestParam(required = false) String postulantes,
             @RequestParam(required = false) String search, @RequestParam(required = false) String cursor,
-            @RequestParam(defaultValue = "30") int limit) {
+            @RequestParam(required = false) String red, @RequestParam(defaultValue = "30") int limit) {
+        String canal = canalDeLaRed(red);
+        if (canal == null) return rechazo(422, "red_invalida", "Esa red no existe. Usa Instagram, Facebook o WhatsApp.");
         var filtros = new HashMap<String, String>();
+        filtros.put("canal", canal);
         filtros.put("state", state);
         filtros.put("pending", pending == null ? null : pending.toString());
         filtros.put("postulantes", postulantes);
@@ -140,6 +152,19 @@ public class BandejaController {
         cuerpo.set("items", enriquecer(items));
         cuerpo.set("next_cursor", r.cuerpo().path("next_cursor").isString() ? r.cuerpo().get("next_cursor") : json.nullNode());
         return sinCache(200, cuerpo);
+    }
+
+    /** El filtro «Red» de la Bandeja, en el servidor: sin él, todas; si no se conoce, null. */
+    static String canalDeLaRed(String red) {
+        if (red == null || red.isBlank()) return "todos";
+        return switch (red.trim().toUpperCase()) {
+            case "TODAS", "TODOS" -> "todos";
+            case "WHATSAPP" -> "whatsapp";
+            case "INSTAGRAM" -> "instagram";
+            case "FACEBOOK", "MESSENGER" -> "messenger";
+            case "TIKTOK" -> "tiktok";
+            default -> null;
+        };
     }
 
     /** Historial: los más recientes; «Ver mensajes anteriores» con el cursor. Tal cual lo da el bot. */
@@ -237,7 +262,8 @@ public class BandejaController {
             @RequestHeader(value = "Idempotency-Key", required = false) String clave, @RequestBody JsonNode cuerpo) {
         if (!cuerpo.isObject()) return rechazo(422, "peticion_invalida", "Revisa los datos de la respuesta.");
         ObjectNode solicitud = ((ObjectNode) cuerpo).deepCopy();
-        solicitud.put("account_id", bot.cuenta().toString());
+        // Una conversación de una red se contesta desde SU cuenta (la del bot), no desde la de WhatsApp.
+        solicitud.put("account_id", cuentaDeLaConversacion.getOrDefault(id, bot.cuenta()).toString());
         solicitud.put("origin", "MANUAL");
         return pasar(bot.enviar(id, solicitud, clave));
     }
@@ -388,11 +414,20 @@ public class BandejaController {
     /** Cada conversación del bot con quién la atiende y, si su teléfono está en el CRM, el contacto. */
     private ArrayNode enriquecer(List<JsonNode> conversaciones) {
         Set<String> telefonos = new LinkedHashSet<>();
-        conversaciones.forEach(c -> telefonos.add("+" + c.path("interlocutor").asString()));
+        // Una persona de una red se identifica como «instagram:123»: no es un teléfono y no busca contacto.
+        conversaciones.forEach(c -> {
+            if (c.path("interlocutor").asString().matches("\\d{5,20}")) telefonos.add("+" + c.path("interlocutor").asString());
+            if (c.path("conversation_id").isString() && c.path("account_id").isString()) {
+                cuentaDeLaConversacion.put(UUID.fromString(c.path("conversation_id").asString()),
+                        UUID.fromString(c.path("account_id").asString()));
+            }
+        });
         Map<String, Contacto> contactos = contactos(telefonos);
+        Map<String, OrigenRed> origenes = origenesDeRed(telefonos);
         ArrayNode salida = json.createArrayNode();
         for (JsonNode c : conversaciones) {
             ObjectNode n = ((ObjectNode) c).deepCopy();
+            ponerRedYOrigen(n, c, origenes.get("+" + c.path("interlocutor").asString()));
             String responsable = quien(c.path("operador_id"));
             if (responsable == null) n.putNull("responsable"); else n.put("responsable", responsable);
             Contacto contacto = contactos.get("+" + c.path("interlocutor").asString());
@@ -408,6 +443,50 @@ public class BandejaController {
     }
 
     private record Contacto(UUID id, String nombre) { }
+
+    /** De qué red vino alguien que ya escribe por WhatsApp (contacto de red vinculado por su código, specs/014). */
+    private record OrigenRed(String red, String usuario, String publicacionExterna, UUID reglaId) { }
+
+    /**
+     * {@code canal}, {@code red} y {@code origen} son opcionales (specs/014, T043): {@code canal} es el que da el bot
+     * (ausente = WhatsApp); {@code red} sale de él o, si la conversación es de WhatsApp, del contacto de red vinculado;
+     * {@code origen} («Vino de») solo existe con ese vínculo. Sin red, los tres van como estaban: nulos.
+     */
+    private void ponerRedYOrigen(ObjectNode n, JsonNode c, OrigenRed origen) {
+        String canal = c.path("canal").isString() ? c.path("canal").asString().toLowerCase() : null;
+        String red = canal == null ? null : switch (canal) {
+            case "instagram" -> "INSTAGRAM";
+            case "messenger", "facebook" -> "FACEBOOK";
+            case "tiktok" -> "TIKTOK";
+            default -> null;
+        };
+        if (canal == null) n.putNull("canal");
+        if (red == null && origen != null) red = origen.red();
+        if (red == null) n.putNull("red"); else n.put("red", red);
+        if (origen == null) {
+            n.putNull("origen");
+            return;
+        }
+        ObjectNode o = n.putObject("origen").put("red", origen.red());
+        if (origen.usuario() == null) o.putNull("usuario"); else o.put("usuario", origen.usuario());
+        if (origen.publicacionExterna() == null) o.putNull("publicacionExterna"); else o.put("publicacionExterna", origen.publicacionExterna());
+        if (origen.reglaId() == null) o.putNull("reglaId"); else o.put("reglaId", origen.reglaId().toString());
+    }
+
+    /** Teléfono E.164 → su contacto de red vinculado (si lo hay y no se revocó). Una lectura por página. */
+    private Map<String, OrigenRed> origenesDeRed(Set<String> telefonos) {
+        if (telefonos.isEmpty()) return Map.of();
+        Map<String, OrigenRed> salida = new HashMap<>();
+        jdbc.sql("""
+                select c.telefono_normalizado, c.red, r.usuario, c.publicacion_externa, c.regla_id
+                from crm.contacto_red c join crm.red_cuenta r on r.id = c.cuenta_id
+                where c.telefono_normalizado in (:t) and c.revocado_en is null""")
+                .param("t", telefonos)
+                .query((rs, i) -> Map.entry(rs.getString(1), new OrigenRed(rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getObject(5, UUID.class))))
+                .list().forEach(e -> salida.putIfAbsent(e.getKey(), e.getValue()));
+        return salida;
+    }
 
     private record Fila(String telefono, String nombre, Instant cuando) {
         boolean conNombre() {

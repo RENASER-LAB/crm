@@ -5,6 +5,41 @@ Una entrada por sesión de trabajo relevante. La de `agent-service` tiene su pro
 
 ---
 
+## 2026-10-15 — Spec 014, frente F5: infraestructura, evaluación y documentación (fase 0)
+
+**Hecho** (rama `014/f5-infra`, desde `integracion/014`; sin push ni PR)
+- Decisión del dueño: producto completo, **sin piloto ni «medir 4 semanas»**; seguridad = interruptor por cuenta y arranque
+  al 80 % del tope de Meta (`PORTERO_CUPO_INICIAL_PCT`). Quitado de la spec (supuestos 4 y 11), del quickstart y de la guía.
+  Pendiente en archivos de otros frentes: `plan.md` (fases 1–2 y fila «2 Medir 4 semanas»), `research.md` (fila de riesgos) y
+  `tasks.md` (T051, y el «modo prueba» por defecto de T030/`data-model.md`).
+- CI (`desplegar.yml`): antes de actualizar el CRM copia a la instancia `compose.yaml`, `Caddyfile`, `crm.caddy`,
+  `Caddyfile.chatbot` y los scripts de operación; valida; **recrea Caddy**; comprueba 401 en `/api/bandeja/estado`,
+  `/api/admin/eventos` y `/api/asistentes` y 404 en `/interno/*`; si falla revierte y falla el job. Segunda comprobación
+  desde fuera con reversión. Después, pruebas del bot (base desechable), imagen única bot+portero, bot (con vuelta atrás) y
+  portero (parado si no queda sano), todos con `continue-on-error` porque no pueden tumbar al CRM. Sin pasos manuales.
+- `deploy/`: servicio `portero` en los tres compose; rutas de Caddy (snippet `portero`: `/webhooks/{instagram,messenger,tiktok}`
+  y `/oauth/*` al portero con cuerpo ≤ 1 MiB, `/interno/*` → 404); `desplegar.remoto.sh` + `ssm-ejecutar.sh`;
+  `alertas.sh` (servicio caído, cola, atascos, cuenta sin token, respaldo viejo, disco); `respaldo-bot.sh` (esquema
+  `conversacion` a S3 con retención); `instalar-tareas.sh` (cron idempotente); `subir-a-t3-medium.md`; variables nuevas en
+  `conversation.env.ejemplo` (solo nombres).
+- Evaluación: `evals/escenarios-redes.json` (71 escenarios, 57 adversariales, Instagram y Messenger),
+  `tools/escenarios_redes.py` (corredor, comparación y vetos) y `tests/unit/test_rubrica_redes.py` (18 pruebas).
+- Guía `docs/redes-automatizaciones.md`.
+
+**Verificado**
+- Local: `docker compose config -q` de los tres compose, `caddy validate` de los tres Caddyfile (imagen `caddy:2-alpine`),
+  YAML del flujo, `bash -n` de los scripts, `desplegar.remoto.sh` con docker/curl falsos (bien, clave abierta, Caddy que no valida)
+  y `alertas.sh` con docker falso; restauración de un volcado `-Fc -n conversacion` en una base de prueba.
+- Línea base de la rama: ver `quickstart.md` §Línea base.
+
+**Pendiente / riesgos**
+- Nunca ejecutado contra la instancia real: el primer despliegue a `main` lo ejercita. El portero (`renaser_conversacion.portero`)
+  no existe todavía en esta rama; el servicio queda parado si no hay módulo (continue-on-error) y `ESCR` espera su ejecutor.
+- Puerto interno del portero (8011), `/salud` y `PORTERO_CUPO_INICIAL_PCT` son supuestos de F5 a confirmar con F1.
+- El dueño: IP elástica y `t3.medium`, `CUBO_RESPALDO`, tema SNS, secretos de las apps de Meta (`docs/redes-automatizaciones.md` §2).
+
+---
+
 ## 2026-10-15 — Spec 012: cierre (T036, T042, T043) y regla de «sin código»
 
 **Hecho** (rama `012/cierre`, desde `integracion/012`; sin push ni PR)
@@ -118,3 +153,27 @@ Promedios 0 a 2 (antes): intención 1.10 (1.10), respuesta directa 1.00 (1.00), 
 estado CRM 1.92. Vetos: 0 de 4. Consumo: bot 13 128 tokens en 15 llamadas (USD 0.026); juez 71 173 tokens.
 **Pendiente**: el juez da veracidad 0 a R11/R17 porque «incluye material y certificado» (texto aprobado del paso, no un
 dato publicado) y pide botones donde el paso no tiene; revisar la rúbrica o los escenarios antes de otra corrida real.
+
+---
+
+## 2026-10-16 — Spec 014: cierre (rama `014/cierre`, sin push)
+
+**Qué cambió respecto a lo integrado de F1–F5** (todo con pruebas; ver `specs/014-redes-automatizaciones/checklists/seguridad.md`):
+- **Formato de la credencial CRM ↔ portero**: el CRM la cifraba con `v1:`+AAD y el portero la esperaba en base64 sin AAD; hoy
+  `CifradoTransito` (CRM) y `portero/cifrado.py` son idénticos y lo prueba un vector fijo en los dos lados. El despliegue
+  generaba la clave de tránsito en hexadecimal (no vale): ahora `openssl rand -base64 32`, validada.
+- **Vínculo `(r:token)` con confirmación**: el código deja la pregunta «¿Eres @usuario?»; solo con «Sí» se vincula; aviso por la
+  red con los 4 últimos dígitos y «responde NO» para desvincular. Fusión de fichas por teléfono verificado (`unida_a`,
+  auditada, reversible, nada se borra). Dato escrito sin verificar queda aparte. Primer DM con «Seguir por WhatsApp».
+- **Portero real**: reglas de DM, historias y derivación; prioridad menor-gana (también en el simulador y los escenarios);
+  embudo por personas únicas y etapa WHATSAPP; resúmenes de cada interacción al CRM (usuario, texto, piernas); sin renovar
+  tokens (el CRM es el dueño); acciones del CRM (`tipo`) entendidas; usa `PORTERO_SERVICIO_TOKEN` ante el CRM.
+- **Bandeja**: el bot lista por `canal` (todas las cuentas del ámbito) con usuario; la consola del CRM recibe sola las
+  cuentas de redes; el filtro «Red» es del servidor; las conversaciones de redes se contestan desde su cuenta.
+- **CRM**: límites por cuenta con techo de Meta (arreglado: DM 3 750 y públicas 375 de techo → 3 000/300 al 80 %),
+  `reanudaEn`, `campanaNombre`, puente con `entradas`, `contactosRed` en la ficha, deshacer unión; reglas de historias y
+  derivación admitidas. Migraciones editadas por no haber salido a producción: **V40** (`unida_a`, resumen con usuario y
+  piernas) y **021** (columnas del vínculo, `portero_interaccion.usuario`, campos «sin verificar»).
+- **Deploy**: variables del portero, del bot y del CRM; secretos internos generados; `CUBO_RESPALDO` por defecto; límite de
+  cuerpo en `/api/integraciones`; `PORTERO_CANALES=falsos` solo fuera de producción (ensayos locales).
+- **Prueba local completa** `e2e/playwright/correr-redes.sh`: CRM + bot + portero + consola, Meta falso.

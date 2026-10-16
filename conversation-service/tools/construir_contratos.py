@@ -9,6 +9,8 @@ from renaser_conversacion.api.esquemas import ErrorEstandar
 from renaser_conversacion.dominio import contratos as c
 
 RAIZ = Path(__file__).resolve().parents[2] / "contracts"
+# Rutas y esquemas escritos a mano de la integración de redes (spec 014): se fusionan al final.
+FRAGMENTO_REDES = Path(__file__).with_name("contratos_redes.yaml")
 IMPLEMENTADAS = {
     ("post", "/api/integraciones/conversacion/v1/identidades/resolver"),
     ("get", "/api/integraciones/conversacion/v1/registros"),
@@ -311,6 +313,9 @@ def construir():
         "description": "Petición guardada; negocio todavía pendiente",
         "content": {"application/json": {"schema": ref("ResultadoOperacion")}},
     }
+    redes = yaml.safe_load(FRAGMENTO_REDES.read_text())
+    paths.update(redes["paths"])
+    definitions = {**redes["schemas"], **definitions}
     return {
         "openapi": "3.0.3",
         "info": {
@@ -341,26 +346,28 @@ def main():
     source = path.read_text()
     before, after = source.split("\ncomponents:", 1)
     inicio = "\n  # Integración del chatbot independiente v1 (contrato previsto)."
-    fin = "  # Fin integración del chatbot independiente v1."
-    if inicio in before:
-        original, resto = before.split(inicio, 1)
-        if fin in resto:
-            _, posteriores = resto.split(fin, 1)
-            before = original + posteriores
-        else:
-            # Compatibilidad con la primera generación, que terminaba justo antes de components.
-            bloque = yaml.safe_load(resto)
-            esperadas = {ruta for ruta in design["paths"] if ruta.startswith("/api/")}
-            if set(bloque or {}) != esperadas:
-                raise RuntimeError("Bloque generado sin marcador final; revisar antes de reemplazarlo")
-            before = original
-    additions = "\n  # Integración del chatbot independiente v1 (contrato previsto).\n"
+    fin = "  # Fin integración del chatbot independiente v1.\n"
+    additions = inicio[1:] + "\n"
     for route in design["paths"]:
         if route.startswith("/api/"):
             pointer = route.replace("~", "~0").replace("/", "~1")
             additions += f"  {route}:\n    $ref: './openapi-chatbot-integration.yaml#/paths/{pointer}'\n"
-    additions += fin + "\n"
-    path.write_text(before.rstrip() + additions + "\ncomponents:" + after)
+    additions += fin
+    if inicio in before and fin in before:
+        # Reemplazo en el mismo sitio: regenerar no mueve el bloque ni toca lo de alrededor.
+        antes, resto = before.split(inicio, 1)
+        _, despues = resto.split(fin, 1)
+        path.write_text(antes + "\n" + additions + despues + "\ncomponents:" + after)
+    elif inicio in before:
+        # Compatibilidad con la primera generación, que terminaba justo antes de components.
+        original, resto = before.split(inicio, 1)
+        bloque = yaml.safe_load(resto)
+        esperadas = {ruta for ruta in design["paths"] if ruta.startswith("/api/")}
+        if set(bloque or {}) != esperadas:
+            raise RuntimeError("Bloque generado sin marcador final; revisar antes de reemplazarlo")
+        path.write_text(original.rstrip() + "\n" + additions + "\ncomponents:" + after)
+    else:
+        path.write_text(before.rstrip() + "\n" + additions + "\ncomponents:" + after)
     print("Contrato de diseño generado; CRM anterior conservado y rutas nuevas previstas referenciadas")
 
 

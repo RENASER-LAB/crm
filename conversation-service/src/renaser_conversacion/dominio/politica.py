@@ -46,6 +46,18 @@ def decision_calendario(contexto: dict, ahora: datetime) -> calendario.Decision 
     )
 
 
+def ventana_privada_abierta(contexto_envio: dict | None, ahora: datetime) -> bool:
+    """Redes (spec 014): la respuesta privada a un comentario vale 7 días desde el comentario, una sola vez.
+    Pasada esa ventana, solo se escribe si la persona contesta (se abren 24 h como en cualquier canal)."""
+    if not contexto_envio or contexto_envio.get("ventana") != "PRIVADA_7D":
+        return False
+    try:
+        comentario_en = datetime.fromisoformat(contexto_envio["comentario_en"])
+    except (KeyError, TypeError, ValueError):
+        return False
+    return comentario_en.tzinfo is not None and comentario_en + timedelta(days=7) > ahora
+
+
 def rechazar(contexto: dict, ahora: datetime) -> str | None:
     if contexto["fase"] != "NUEVO":
         return "otro_dueno"
@@ -115,6 +127,8 @@ def rechazar(contexto: dict, ahora: datetime) -> str | None:
     ventana_abierta = (
         contexto["ultima_entrada"] is not None and contexto["ultima_entrada"] + timedelta(hours=24) > ahora
     )
+    if not ventana_abierta:
+        ventana_abierta = ventana_privada_abierta(contexto.get("contexto"), ahora)
     if contenido["type"] == "template":
         plantilla = contexto.get("plantilla_local")
         if not plantilla or plantilla["estado"] != "APROBADA" or plantilla["valid_until"] <= ahora:

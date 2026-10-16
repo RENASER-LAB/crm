@@ -25,6 +25,11 @@ from renaser_conversacion.workers.cola import ColaIntegracion
 from renaser_conversacion.workers.sincronizacion import Sincronizacion
 
 
+def interlocutor_de(s) -> str:
+    """Las personas de redes (spec 014) se guardan como `<red>:<id>`; las de WhatsApp, su teléfono."""
+    return f"{s.red.lower()}:{s.interlocutor}" if hasattr(s, "red") else s.interlocutor
+
+
 class EntregaCRM:
     """Base: subclases fijan TIPO, ENTIDAD, MODELO, CAMPO, TABLA y `_respalda`."""
 
@@ -87,7 +92,7 @@ class EntregaCRM:
             or row["provider_message_id"] != s.provider_message_id
             or row["occurred_at"] != s.occurred_at
             or row["payload_hash"] != s.evidence_hash
-            or row["interlocutor"] != s.interlocutor
+            or row["interlocutor"] != interlocutor_de(s)
             or not self._respalda(row, payload)
         ):
             raise ErrorDominio("evento_no_acreditado", "La evidencia no corresponde al interlocutor", 422)

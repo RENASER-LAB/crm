@@ -14,6 +14,11 @@ export interface ApiBandejaConversacionesGet$Params {
   pending?: boolean;
   postulantes?: 'excluir' | 'solo';
   search?: string;
+
+/**
+ * Filtro de red en el servidor; sin él, todos los canales
+ */
+  red?: 'TODAS' | 'WHATSAPP' | 'INSTAGRAM' | 'FACEBOOK' | 'MESSENGER' | 'TIKTOK';
   cursor?: string;
   limit?: number;
 }
@@ -25,6 +30,7 @@ export function apiBandejaConversacionesGet(http: HttpClient, rootUrl: string, p
     rb.query('pending', params.pending, {});
     rb.query('postulantes', params.postulantes, {});
     rb.query('search', params.search, {});
+    rb.query('red', params.red, {});
     rb.query('cursor', params.cursor, {});
     rb.query('limit', params.limit, {});
   }

@@ -432,4 +432,80 @@ class BandejaControllerIT extends PruebaDeIntegracion {
         assertThat(RECIBIDAS).isEmpty();
         mvc.perform(get("/api/bandeja/calendario/decisiones")).andExpect(status().isBadRequest());
     }
+
+    /** specs/014, T043: {@code canal}, {@code red} y {@code origen} son opcionales y solo salen con red. */
+    @Test
+    void laRedYDeDondeVinoSonOpcionales() throws Exception {
+        UUID cuenta = UUID.randomUUID();
+        Timestamp ahora = Timestamp.from(Instant.now());
+        try {
+            jdbc.sql("""
+                    insert into crm.red_cuenta (id, red, id_externo, usuario, estado, limites, activa, sondeo, revision,
+                    tombstone, webhook_suscrito, created_at, updated_at)
+                    values (?, 'INSTAGRAM', '1784', 'renaser.consulting', 'ACTIVA', '{}', false, false, 1, false, false, ?, ?)""")
+                    .params(cuenta, ahora, ahora).update();
+            jdbc.sql("""
+                    insert into crm.contacto_red (id, red, cuenta_id, id_externo_hash, usuario, publicacion_externa, etiquetas,
+                    telefono_normalizado, metodo_vinculo, vinculado_en, primera_vez, ultima_vez)
+                    values (?, 'INSTAGRAM', ?, 'hash', 'persona', '1800', ARRAY['catalogo'], '+51999000701', 'CODIGO_WHATSAPP', ?, ?, ?)""")
+                    .params(UUID.randomUUID(), cuenta, ahora, ahora, ahora).update();
+            String deInstagram = resumen("ig-alfanumerico-77", "AUTOMATICA", null)
+                    .replace("\"interlocutor\"", "\"canal\":\"instagram\",\"interlocutor\"");
+            responde("GET /v1/conversaciones", 200, "{\"items\":[" + resumen("51999000701", "TOMADA", CONSOLA) + ","
+                    + resumen("51999000702", "TOMADA", CONSOLA) + "," + deInstagram + "],\"next_cursor\":null}");
+
+            JsonNode items = cuerpo(mvc.perform(get("/api/bandeja/conversaciones")).andExpect(status().isOk())).path("items");
+
+            JsonNode vinculada = items.get(0);
+            assertThat(vinculada.path("red").asString()).isEqualTo("INSTAGRAM");
+            assertThat(vinculada.path("origen").path("usuario").asString()).isEqualTo("renaser.consulting");
+            assertThat(vinculada.path("origen").path("publicacionExterna").asString()).isEqualTo("1800");
+            assertThat(vinculada.path("canal").isNull()).isTrue();
+            JsonNode comun = items.get(1);
+            assertThat(comun.path("red").isNull()).isTrue();
+            assertThat(comun.path("origen").isNull()).isTrue();
+            JsonNode deRed = items.get(2);
+            assertThat(deRed.path("canal").asString()).isEqualTo("instagram");
+            assertThat(deRed.path("red").asString()).isEqualTo("INSTAGRAM");
+            assertThat(deRed.path("origen").isNull()).isTrue();
+        } finally {
+            jdbc.sql("delete from crm.contacto_red").update();
+            jdbc.sql("delete from crm.red_cuenta").update();
+        }
+    }
+
+    /** Cierre de la 014: el filtro de red se hace en el servidor (lo pide el CRM al bot) y por defecto se ven todos los canales. */
+    @Test
+    void elFiltroDeRedViajaAlBot() throws Exception {
+        mvc.perform(get("/api/bandeja/conversaciones")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "todos");
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "INSTAGRAM")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "instagram");
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "facebook")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "messenger");
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "MARTE")).andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("red_invalida"));
+        mvc.perform(get("/api/bandeja/pendientes")).andExpect(status().isOk());
+        assertThat(ultima().query()).containsEntry("canal", "todos");
+    }
+
+    /** Una conversación de una red se contesta desde la cuenta del bot a la que pertenece, no desde la de WhatsApp. */
+    @Test
+    void respondeDesdeLaCuentaDeLaConversacion() throws Exception {
+        UUID cuentaIg = UUID.fromString("0199aabc-0000-7000-8000-0000000000e1");
+        UUID conv = UUID.fromString("0199aabc-0000-7000-8000-0000000000e2");
+        String deRed = ("{\"conversation_id\":\"%s\",\"account_id\":\"%s\",\"state\":\"TOMADA\",\"revision\":3,\"pending\":false,"
+                + "\"window_until\":null,\"interlocutor\":\"instagram:9001\",\"operador_id\":null,\"last_activity\":null,"
+                + "\"canal\":\"instagram\",\"usuario\":\"rosa_ig\"}").formatted(conv, cuentaIg);
+        responde("GET /v1/conversaciones", 200, "{\"items\":[" + deRed + "],\"next_cursor\":null}");
+        JsonNode item = cuerpo(mvc.perform(get("/api/bandeja/conversaciones")).andExpect(status().isOk())).path("items").get(0);
+        assertThat(item.path("usuario").asString()).isEqualTo("rosa_ig");
+        assertThat(item.path("contacto").isNull()).isTrue(); // no es un teléfono: no se busca contacto
+
+        responde("POST /v1/conversaciones/" + conv + "/mensajes", 202, "{\"execution\":\"PENDIENTE\"}");
+        mvc.perform(post("/api/bandeja/conversaciones/" + conv + "/mensajes").header("Idempotency-Key", "k-red")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"content\":{\"type\":\"text\",\"body\":\"hola\"}}"))
+                .andExpect(status().isAccepted());
+        assertThat(json.readTree(ultima().cuerpo()).path("account_id").asString()).isEqualTo(cuentaIg.toString());
+    }
 }

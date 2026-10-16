@@ -56,6 +56,22 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+  portero:
+    profiles: [app]
+    build: ../conversation-service
+    command: ["/app/.venv/bin/python", "-m", "renaser_conversacion.portero"]
+    environment:
+      CONVERSATION_DATABASE_URL: postgresql://conversation:solo-desarrollo@postgres:5432/renaser_conversation
+      CONVERSATION_ENVIRONMENT: development
+      CONVERSATION_MODEL_MODE: fake
+      CONVERSATION_CHANNEL_MODE: fake
+      PORTERO_PUERTO: "8011"
+      PORTERO_BOT_URL: http://api:8010
+    ports:
+      - "127.0.0.1:8011:8011"
+    depends_on:
+      postgres:
+        condition: service_healthy
 volumes:
   conversation_crm_pgdata:
   conversation_pgdata:
