@@ -65,12 +65,12 @@ describe('ContactoFichaPage', () => {
 
   afterEach(() => http.verify());
 
-  async function pintar(entradas: Record<string, string> = {}) {
+  async function pintar(entradas: Record<string, string> = {}, ficha: typeof FICHA = FICHA) {
     const f = TestBed.createComponent(ContactoFichaPage);
     f.componentRef.setInput('id', 'k1');
     for (const [k, v] of Object.entries(entradas)) f.componentRef.setInput(k, v);
     f.detectChanges();
-    http.expectOne('/api/admin/contactos/k1').flush(FICHA);
+    http.expectOne('/api/admin/contactos/k1').flush(ficha);
     http.expectOne('/api/admin/contactos/etiquetas').flush([{ etiqueta: 'vip', personas: 3 }, { etiqueta: 'beca', personas: 1 }]);
     await f.whenStable();
     f.detectChanges();
@@ -105,16 +105,14 @@ describe('ContactoFichaPage', () => {
   });
 
   it('muestra de qué redes vino, y una ficha unida a otra se puede separar sin borrar nada', async () => {
-    const { f, el } = await pintar();
-    f.componentInstance['ficha'].set({
+    const { f, el } = await pintar({}, {
       ...FICHA,
       contactosRed: [
         { id: 'r1', red: 'INSTAGRAM', usuario: 'rosa_ig', cuenta: 'renaser', campana: 'Octubre', vinculadoEn: '2026-10-15T15:00:00Z' },
         { id: 'r2', red: 'FACEBOOK', usuario: null, cuenta: 'Renaser', campana: 'Feria', unidaA: 'r1', unidaEn: '2026-10-15T16:00:00Z' },
       ],
-    });
-    f.detectChanges();
-    const texto = el.textContent ?? '';
+    } as typeof FICHA);
+    const texto = (el.textContent ?? '').replace(/\s+/g, ' ');
     expect(texto).toContain('De las redes');
     expect(texto).toContain('Instagram · @rosa_ig');
     expect(texto).toContain('Octubre');

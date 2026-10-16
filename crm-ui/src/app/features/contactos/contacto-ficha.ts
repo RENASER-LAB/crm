@@ -189,8 +189,8 @@ const MARCA: Record<HitoLinea['tipo'], string> = {
               @for (c of f.contactosRed; track c.id) {
                 <article class="origen">
                   <p class="peque">
-                    <b>{{ nombreRed(c.red) }}@if (c.usuario) { · &#64;{{ c.usuario }} }</b>
-                    @if (c.campana) { · {{ c.campana }} }
+                    <b>{{ nombreDeRed(c) }}</b>
+                    @if (c.campana) { <span>· {{ c.campana }}</span> }
                   </p>
                   @if (c.cuenta) { <p class="muted peque">Escribió a &#64;{{ c.cuenta }}</p> }
                   @if (c.unidaA) {
@@ -389,7 +389,7 @@ export class ContactoFichaPage {
   private readonly settings = inject(SettingsStore);
   private readonly location = inject(Location, { optional: true });
   private readonly redes = inject(RedesAutoApi);
-  protected nombreRed = nombreRed;
+  protected nombreDeRed = (c: { red: string; usuario?: string | null }) => `${nombreRed(c.red.toLowerCase())}${c.usuario ? ` · @${c.usuario}` : ''}`;
 
   /** El `:id` de la ruta (withComponentInputBinding) o puesto a mano en las pruebas. */
   readonly id = input.required<string>();
