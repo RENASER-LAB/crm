@@ -39,6 +39,17 @@ RITMO = {4, 17, 32, 613, 80006}
 SUBCODIGOS_TOKEN = {458, 460, 463, 467}
 
 
+def nombre_publico(valor: object) -> str | None:
+    """El nombre visible de una persona tal como lo da Meta, o None. NUNCA un correo ni un enlace: lo que
+    contenga «@» o «://» se descarta entero. Sin caracteres de control; hasta 80 caracteres."""
+    if not isinstance(valor, str):
+        return None
+    limpio = " ".join("".join(ch if ch.isprintable() else " " for ch in valor).split())
+    if not limpio or "@" in limpio or "://" in limpio:
+        return None
+    return limpio[:80]
+
+
 @dataclass(frozen=True, slots=True)
 class MensajeHistoria:
     id: str
@@ -50,9 +61,10 @@ class MensajeHistoria:
 @dataclass(frozen=True, slots=True)
 class ConversacionHistoria:
     persona_id: str
-    usuario: str | None  # solo el usuario público; nunca el nombre real ni el correo
+    usuario: str | None  # el usuario público (Instagram)
     actualizada_en: datetime
     mensajes: tuple[MensajeHistoria, ...]
+    nombre: str | None = None  # el nombre público que Meta da en `participants` (Messenger); nunca el correo
 
 
 class ErrorHistoria(Exception):  # noqa: N818 - nombre del dominio

@@ -33,7 +33,9 @@ const ESTADOS: Record<EstadoConversacion, EstadoLegible> = {
   CERRADA: { texto: 'Resuelta', tono: 'ok' },
 };
 
-export function estadoConversacion(state: EstadoConversacion): EstadoLegible {
+export function estadoConversacion(state: EstadoConversacion, importada = false): EstadoLegible {
+  // Traída de Meta y sin mensajes en vivo: el bot no la atiende, aunque su estado diga AUTOMATICA.
+  if (importada && state === 'AUTOMATICA') return { texto: 'Importada', tono: 'neutro' };
   return ESTADOS[state] ?? { texto: state, tono: 'neutro' };
 }
 

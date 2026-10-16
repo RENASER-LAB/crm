@@ -649,13 +649,18 @@ export class BandejaConversaciones implements OnInit {
   protected nombre(c: ConversacionBandejaApi): string {
     const propio = c.contacto?.nombre?.trim();
     if (propio) return propio;
-    return esDeRed(c) ? `Persona de ${NOMBRE_CANAL[canalDe(c)] ?? 'una red'}` : telefonoLegible(c.interlocutor);
+    if (!esDeRed(c)) return telefonoLegible(c.interlocutor);
+    // Messenger: el nombre público; Instagram: @usuario; si no se sabe, de qué red es.
+    const publico = c.nombre?.trim();
+    if (publico) return publico;
+    const usuario = c.usuario?.trim().replace(/^@/, '');
+    return usuario ? `@${usuario}` : `Persona de ${NOMBRE_CANAL[canalDe(c)] ?? 'una red'}`;
   }
   protected telefono(c: ConversacionBandejaApi): string {
     return esDeRed(c) ? 'Sin teléfono todavía' : telefonoLegible(c.interlocutor);
   }
   protected estado(c: ConversacionBandejaApi) {
-    return estadoConversacion(c.state);
+    return estadoConversacion(c.state, !!c.importada);
   }
   protected responsable(c: ConversacionBandejaApi): string | null {
     return etiquetaResponsable(c.responsable);

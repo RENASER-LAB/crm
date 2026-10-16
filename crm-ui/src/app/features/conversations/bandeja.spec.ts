@@ -129,7 +129,8 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     expect(el().querySelectorAll('.cv-fila').length).toBe(1);
     // sin «Vino de» (no hay vínculo), el chip dice de qué cuenta nuestra es (no el @ de la persona)
     expect(el().querySelector('.cv-fila')!.textContent).toContain('IG · @escuela_renaser');
-    expect(el().querySelector('.cv-fila')!.textContent).not.toContain('@rosa_ig');
+    // el título es la persona (@usuario en Instagram); el chip, la cuenta nuestra
+    expect(el().querySelector('.cv-fila-titulo')!.textContent).toContain('@rosa_ig');
     red.value = 'facebook';
     red.dispatchEvent(new Event('change'));
     f.detectChanges();
@@ -237,6 +238,35 @@ describe('Bandeja de Conversaciones (spec 011)', () => {
     (await pedido((r) => lista(r) && r.params.get('red') === 'WHATSAPP')).flush({ items: [], next_cursor: null, total: 0, total_en_todas: 0 });
     await paso();
     expect(el().querySelector('select[aria-label="Cuenta"]')).toBeNull();
+  });
+
+  it('en las de redes muestra el nombre público o el @usuario, y la importada sin tráfico en vivo se ve «Importada»', async () => {
+    await montar();
+    const deRed = (n: number, extra: Partial<ConversacionBandejaApi>) =>
+      ({
+        ...conversacion({ conversation_id: ID(n), interlocutor: `messenger:${n}`, contacto: null, state: 'AUTOMATICA', pending: false, window_until: enHoras(23.7) }),
+        canal: 'messenger',
+        ...extra,
+      }) as ConversacionBandejaApi;
+    (await pedido(lista)).flush({
+      items: [
+        deRed(11, { nombre: 'Rosa Quispe', importada: true }),
+        deRed(12, { canal: 'instagram', usuario: 'kelin.merma', importada: true }),
+        deRed(13, { canal: 'instagram' }),
+        deRed(14, { nombre: 'Luz Peña', importada: false }),
+      ],
+      next_cursor: null,
+    });
+    await paso();
+    const filas = [...el().querySelectorAll('.cv-fila')].map((f) => f.textContent!.replace(/\s+/g, ' '));
+    expect(filas[0]).toContain('Rosa Quispe');
+    expect(filas[0]).toContain('Importada');
+    expect(filas[0]).not.toContain('La atiende el bot');
+    expect(filas[0]).not.toContain('Persona de Messenger');
+    expect(filas[1]).toContain('@kelin.merma');
+    expect(filas[2]).toContain('Persona de Instagram'); // sin nombre ni usuario: el genérico
+    expect(filas[3]).toContain('La atiende el bot'); // con tráfico en vivo sí la atiende el bot
+    expect(filas[3]).not.toContain('Importada');
   });
 
   it('abre en «Esperan a una persona» y pinta cada fila con nombre, estado, quién la tiene y la demora', async () => {

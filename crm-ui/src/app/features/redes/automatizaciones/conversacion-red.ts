@@ -96,7 +96,8 @@ export function vinoDe(c: DatosDeRed, reglas: readonly Regla[] = []): VinoDe | n
 export function motivoVentanaDeRed(c: Pick<ConversacionBandejaApi, 'window_until'> & DatosDeRed, ahora: number): string | null {
   if (!esDeRed(c) || ventanaAbierta(c.window_until, ahora)) return null;
   const nombre = NOMBRE_CANAL[canalDe(c)] ?? 'la red';
-  // Sin fecha de ventana: el bot no ha recibido un comentario ni un mensaje de la persona (DISPARO o MENSAJE).
+  // Sin fecha de ventana: no hay ningún mensaje de la persona, ni en vivo ni importado (solo un comentario o
+  // un envío nuestro). Con fecha, la ventana está cerrada de verdad: los dos avisos nunca salen a la vez.
   if (!c.window_until) {
     return `Todavía no hay una ventana abierta: ${nombre} solo deja escribirle después de que la persona comente o escriba. Cuando lo haga podrás responderle aquí.`;
   }

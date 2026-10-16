@@ -115,8 +115,12 @@ class Procesador:
         latidos: Latidos | None = None,
         reloj: Callable[[], datetime] | None = None,
         numero_whatsapp: str = "",
+        perfiles=None,
     ) -> None:
         self.almacen, self.bot = almacen, bot
+        # `Perfiles` (opcional): el nombre público de quien escribe, para la Bandeja. Sin él, no se pide nada.
+        self.perfiles = perfiles
+        self._cuenta_en_curso: dict | None = None
         self.aj = ajustes or AjustesPortero()
         self.latidos = latidos or Latidos()
         self.reloj = reloj or (lambda: datetime.now(UTC))
@@ -157,6 +161,7 @@ class Procesador:
         self._tocadas = []
         with self.almacen.conexion() as conn:
             cuenta = datos.cuenta_por_id(conn, f["cuenta_id"])
+            self._cuenta_en_curso = cuenta
             nota = None
             if cuenta["estado"] in ("PAUSADA", "REQUIERE_RECONEXION"):
                 nota = MOTIVO_PAUSADA if cuenta["estado"] == "PAUSADA" else MOTIVO_RECONEXION
@@ -188,6 +193,11 @@ class Procesador:
         proposito: dict | None = None,
     ) -> None:
         cuerpo = evento_para_bot(ev, payload, campana_codigo, proposito)
+        if self.perfiles and ev.tipo == TipoEvento.MENSAJE and ev.persona and self._cuenta_en_curso:
+            # El webhook no trae el nombre: se le pregunta a Meta (con caché de un mes) y viaja al bot.
+            nombre = self.perfiles.nombre(self._cuenta_en_curso, ev.persona.id_externo)
+            if nombre:
+                cuerpo["persona"]["nombre"] = nombre
         if derivar:
             cuerpo["derivar_humano"] = True
         self._entregar(cuerpo, ev.evento_id)

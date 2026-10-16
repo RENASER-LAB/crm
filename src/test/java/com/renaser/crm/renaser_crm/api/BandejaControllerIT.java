@@ -514,6 +514,22 @@ class BandejaControllerIT extends PruebaDeIntegracion {
         assertThat(RECIBIDAS).isEmpty();
     }
 
+    /** El nombre público, el estado «importada» y la ventana humana del bot llegan a la consola tal cual. */
+    @Test
+    void elNombreLaImportadaYLaVentanaPasanTalCual() throws Exception {
+        UUID conv = UUID.fromString("0199aabc-0000-7000-8000-0000000000d1");
+        String item = ("{\"conversation_id\":\"%s\",\"account_id\":\"%s\",\"state\":\"AUTOMATICA\",\"revision\":2,"
+                + "\"pending\":false,\"window_until\":\"2026-10-17T10:00:00Z\",\"interlocutor\":\"messenger:5001\","
+                + "\"operador_id\":null,\"last_activity\":null,\"canal\":\"messenger\",\"nombre\":\"Rosa Quispe\","
+                + "\"importada\":true}").formatted(conv, CUENTA);
+        responde("GET /v1/conversaciones", 200, "{\"items\":[" + item + "],\"next_cursor\":null}");
+        mvc.perform(get("/api/bandeja/conversaciones").param("red", "FACEBOOK")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].nombre").value("Rosa Quispe"))
+                .andExpect(jsonPath("$.items[0].importada").value(true))
+                .andExpect(jsonPath("$.items[0].state").value("AUTOMATICA"))
+                .andExpect(jsonPath("$.items[0].window_until").value("2026-10-17T10:00:00Z"));
+    }
+
     /** El selector «Cuenta» lista solo las cuentas de Instagram y Facebook con su @usuario, ordenadas. */
     @Test
     void listaLasCuentasDeRedesConectadas() throws Exception {

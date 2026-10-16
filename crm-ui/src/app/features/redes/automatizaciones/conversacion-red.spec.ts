@@ -40,6 +40,18 @@ describe('conversacion-red', () => {
     expect(vinoDe(wa, [REGLA])).toMatchObject({ titulo: 'Vino de un comentario en Instagram', usuario: '@renaser' });
   });
 
+  it('los dos avisos de ventana no se contradicen: sin fecha, nunca escribió; con fecha cerrada, pasaron 24 h', () => {
+    const m = { canal: 'messenger' } as DatosDeRed;
+    // Un mensaje importado de hace 13 minutos abre la ventana humana: no hay aviso.
+    expect(motivoVentanaDeRed({ ...m, window_until: enHoras(23.78) }, Date.now())).toBeNull();
+    const sin = motivoVentanaDeRed({ ...m, window_until: null }, Date.now())!;
+    const cerrada = motivoVentanaDeRed({ ...m, window_until: enHoras(-1) }, Date.now())!;
+    expect(sin).toContain('Todavía no hay una ventana abierta');
+    expect(sin).not.toContain('Pasaron más de 24 horas');
+    expect(cerrada).toContain('Pasaron más de 24 horas');
+    expect(cerrada).not.toContain('Todavía no hay una ventana');
+  });
+
   it('con la ventana cerrada explica que la red no tiene plantillas; abierta no dice nada', () => {
     const msg = motivoVentanaDeRed({ ...ig, window_until: enHoras(-2) }, Date.now())!;
     expect(msg).toContain('Instagram no permite escribirle');

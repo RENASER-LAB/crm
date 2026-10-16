@@ -3,16 +3,31 @@
 import base64
 import hmac
 import json
-from datetime import timedelta
 from uuid import UUID
 
 from psycopg.types.json import Jsonb
 
-from renaser_conversacion.dominio.atencion import auditar, cargar_conversacion, sujeto
+from renaser_conversacion.dominio.atencion import (
+    auditar,
+    cargar_conversacion,
+    inicio_ventana_humana,
+    sujeto,
+    ventana_humana,
+)
 from renaser_conversacion.dominio.contratos import MensajeListado, ResultadoEnvio, ResumenConversacion
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
 from renaser_conversacion.dominio.politica import rechazar
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
+
+# Importada = traída de Meta, sin ningún mensaje en vivo de la persona y sin que nadie la haya tomado: el bot
+# no tiene nada que atender ahí, así que no es «Las atiende el bot» (AUTOMATICA) aunque su estado lo diga.
+IMPORTADA = """(c.atencion='AUTOMATICA'
+    AND NOT EXISTS(SELECT 1 FROM mensaje v WHERE v.conversacion_id=c.id AND v.direccion='ENTRANTE'
+                   AND v.procedencia='VIVO')
+    AND EXISTS(SELECT 1 FROM mensaje x WHERE x.conversacion_id=c.id AND x.procedencia='IMPORTADO'))"""
+# `AUTOMATICA` en el filtro de estado no incluye las importadas.
+FILTRO_ESTADO = f"""(%s::text IS NULL OR c.atencion=%s)
+    AND (%s::text IS DISTINCT FROM 'AUTOMATICA' OR NOT {IMPORTADA})"""
 
 
 class Bandeja:
@@ -136,7 +151,7 @@ class Bandeja:
                 cuentas = [cuenta_red]
             usuarios = self._usuarios(conn, cuentas)
             totales = conn.execute(
-                """SELECT count(*) FILTER (WHERE (%s::text IS NULL OR c.atencion=%s)
+                f"""SELECT count(*) FILTER (WHERE {FILTRO_ESTADO}
                        AND (%s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%s)) AS vista,
                     count(*) AS todas
                 FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
@@ -145,15 +160,16 @@ class Bandeja:
                      OR position(lower(%s) in lower(coalesce(i.evidencia->>'usuario','')))>0)
                 AND CASE WHEN %s::text='solo' THEN c.postulante
                     ELSE NOT c.postulante OR c.atencion IN ('PENDIENTE_HUMANO','TOMADA') END""",
-                (state, state, pending, pending, cuentas, search, search, search, postulantes),
+                (state, state, state, pending, pending, cuentas, search, search, search, postulantes),
             ).fetchone()
             rows = conn.execute(
-                """SELECT c.*,i.interlocutor,i.evidencia->>'usuario' AS usuario,a.proveedor,
+                f"""SELECT c.*,i.interlocutor,i.evidencia->>'usuario' AS usuario,
+                i.evidencia->>'nombre' AS nombre,{IMPORTADA} AS importada,a.proveedor,
                 (SELECT max(m.occurred_at) FROM mensaje m WHERE m.conversacion_id=c.id) AS last_activity
                 FROM conversacion c JOIN identidad_canal i ON i.id=c.identidad_id
                 JOIN cuenta_canal a ON a.id=c.cuenta_id
                 WHERE c.cuenta_id=ANY(%s::uuid[]) AND (%s::uuid IS NULL OR c.id<%s)
-                AND (%s::text IS NULL OR c.atencion=%s)
+                AND {FILTRO_ESTADO}
                 AND (%s::text IS NULL OR position(lower(%s) in lower(i.interlocutor))>0
                      OR position(lower(%s) in lower(coalesce(i.evidencia->>'usuario','')))>0)
                 AND (%s::boolean IS NULL OR (c.atencion='PENDIENTE_HUMANO')=%s)
@@ -164,6 +180,7 @@ class Bandeja:
                     cuentas,
                     anterior,
                     anterior,
+                    state,
                     state,
                     state,
                     search,
@@ -182,13 +199,15 @@ class Bandeja:
                     state=c["atencion"],
                     revision=c["revision"],
                     pending=c["atencion"] == "PENDIENTE_HUMANO",
-                    window_until=c["ultima_entrada"] + timedelta(hours=24) if c["ultima_entrada"] else None,
+                    window_until=ventana_humana(c),
                     interlocutor=c["interlocutor"],
                     operador_id=c["operador_id"],
                     last_activity=c["last_activity"],
                     canal=c["proveedor"] if canal else None,
                     usuario=c["usuario"],
                     cuenta_usuario=usuarios.get(c["cuenta_id"]),
+                    nombre=c["nombre"],
+                    importada=c["importada"],
                 )
                 for c in rows[:limit]
             ]
@@ -317,6 +336,9 @@ class Bandeja:
                     "bot_pausado": cuenta["bot_pausado"],
                     "suprimido": suprimido,
                     "origen": "MANUAL",
+                    # La persona escribió hace menos de 24 h (también si fue una importada): el equipo puede
+                    # responder. `ultima_entrada` (la del bot) no se toca.
+                    "ultima_entrada": inicio_ventana_humana(c),
                     "expected_revision": body.expected_revision,
                     "operador_envio": responsable,
                     "valid_until": body.valid_until,
@@ -371,10 +393,13 @@ class Bandeja:
                 AND operador_envio=%s AND expected_revision=%s""",
                 (c["revision"] + 1, c["id"], responsable, c["revision"]),
             )
+            # Instagram y Messenger los envía el portero (tiene el token de la Página); WhatsApp, el bot.
+            de_red = cuenta["proveedor"] != "whatsapp"
             row = conn.execute(
                 """INSERT INTO envio(id,ambito,cuenta_id,conversacion_id,mensaje_id,idempotency_key,
-                payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,operador_envio)
-                VALUES(%s,%s,%s,%s,%s,%s,%s,'MANUAL',%s,%s,%s,%s,%s) RETURNING *""",
+                payload_hash,origen,contenido,autorizacion,expected_revision,valid_until,operador_envio,
+                destino_remoto,contexto)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,'MANUAL',%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
                 (
                     envio_id,
                     c["ambito"],
@@ -388,6 +413,8 @@ class Bandeja:
                     c["revision"] + 1,
                     body.valid_until,
                     responsable,
+                    "portero" if de_red else None,
+                    Jsonb({"ventana": "MENSAJERIA_24H"}) if de_red else None,
                 ),
             ).fetchone()
             auditar(

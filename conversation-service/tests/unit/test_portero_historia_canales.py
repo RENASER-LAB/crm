@@ -155,7 +155,7 @@ def test_deja_de_paginar_al_llegar_a_conversaciones_viejas():
     assert len(s.peticiones) == 1
 
 
-def test_messenger_usa_la_pagina_y_descarta_nombre_y_correo():
+def test_messenger_usa_la_pagina_guarda_el_nombre_y_descarta_el_correo():
     cruda = conversacion(
         participantes=[
             {"id": PERSONA, "name": "Rosa Pérez", "email": "rosa@x.pe"},
@@ -175,7 +175,8 @@ def test_messenger_usa_la_pagina_y_descarta_nombre_y_correo():
     assert s.peticiones[0].url.path.endswith(f"/{PAGINA}/conversations")
     assert s.peticiones[0].url.params["platform"] == "messenger"
     assert conv.persona_id == PERSONA and conv.usuario is None
-    assert "Rosa" not in repr(conv) and "rosa@x.pe" not in repr(conv)
+    # Se guarda el nombre público (`name`); el correo, nunca.
+    assert conv.nombre == "Rosa Pérez" and "rosa@x.pe" not in repr(conv)
 
 
 def test_conversacion_sin_persona_o_sin_mensajes_se_ignora():

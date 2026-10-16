@@ -23,10 +23,20 @@ export interface ConversacionBandeja {
   cuenta_usuario?: string | null;
 
   /**
+   * Traída de Meta, sin mensajes en vivo de la persona y sin que nadie la tomara: el bot no la atiende (state sigue AUTOMATICA). La consola la muestra como «Importada» y no entra en «Las atiende el bot»
+   */
+  importada?: boolean;
+
+  /**
    * Teléfono, como lo da el bot (solo dígitos)
    */
   interlocutor: string;
   last_activity?: string | null;
+
+  /**
+   * Nombre público de la persona en la red (Messenger), si Meta lo dio. Nunca un correo
+   */
+  nombre?: string | null;
   operador_id?: string | null;
 
   /**
@@ -52,5 +62,9 @@ export interface ConversacionBandeja {
    * Usuario público de la persona en la red (nunca su nombre real)
    */
   usuario?: string | null;
+
+  /**
+   * Hasta cuándo el EQUIPO puede responder a mano: 24 h desde el último mensaje real de la persona, en vivo o importado. No es la ventana del bot
+   */
   window_until?: string | null;
 }
