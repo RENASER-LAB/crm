@@ -206,9 +206,7 @@ class Importador:
             "descartados": descartados + int(respuesta.get("descartados", 0)),
         }
         if omitidas:
-            r["aviso"] = (
-                f"{omitidas} conversación(es) ya tenían mensajes en vivo y no se tocaron."
-            )
+            r["aviso"] = f"{omitidas} conversación(es) ya tenían mensajes en vivo y no se tocaron."
         return r
 
     def _guardar(self, cuenta_id, r: dict) -> None:
