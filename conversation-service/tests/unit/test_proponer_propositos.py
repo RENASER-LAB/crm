@@ -2,7 +2,10 @@
 016)."""
 
 import importlib.util
+import sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True  # el script vive fuera del paquete: que no deje __pycache__ en scripts/
 
 RAIZ = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location(
