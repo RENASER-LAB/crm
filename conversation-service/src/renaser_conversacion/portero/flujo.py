@@ -48,6 +48,34 @@ def _accion(a: Mapping[str, Any]) -> dict[str, Any]:
     return d
 
 
+def _acciones(lista: Any) -> tuple[dict[str, Any], ...]:
+    """Las acciones de una regla. Las del CRM llegan con `tipo`, y ahí `PASAR_A_WHATSAPP` es el BOTÓN del
+    mensaje privado (su `texto` es el título del botón) y `ENVIAR_DM` el mensaje: se juntan en una sola
+    respuesta privada con botón y enlace de WhatsApp (Instagram permite una por comentario). Las del portero
+    (`accion`) no se tocan."""
+    lista = [dict(a) for a in lista or ()]
+    if not any("tipo" in a and "accion" not in a for a in lista):
+        return tuple(lista)
+    dm = next((a for a in lista if a.get("tipo") == "ENVIAR_DM"), None)
+    con_boton = any(a.get("tipo") == "PASAR_A_WHATSAPP" for a in lista)
+    salida: list[dict[str, Any]] = []
+    for a in lista:
+        tipo = a.get("tipo")
+        if tipo == "PASAR_A_WHATSAPP":
+            salida.append(
+                {
+                    "accion": "PASAR_A_WHATSAPP",
+                    "texto": (dm or {}).get("texto") or "Sigue la conversación por WhatsApp",
+                    "boton": str(a.get("texto") or "Seguir por WhatsApp")[:20],
+                }
+            )
+        elif tipo == "ENVIAR_DM" and con_boton:
+            continue  # su texto va en el mensaje con el botón
+        else:
+            salida.append(_accion(a))
+    return tuple(salida)
+
+
 def regla_de_fila(f: Mapping[str, Any]) -> Regla:
     """Una fila de `portero_regla` como `Regla` del motor."""
     return Regla(
@@ -57,7 +85,7 @@ def regla_de_fila(f: Mapping[str, Any]) -> Regla:
         cuenta_id=str(f["cuenta_id"]) if f.get("cuenta_id") else None,
         publicacion_externa=f.get("publicacion_externa"),
         parametros=dict(f.get("parametros") or {}),
-        acciones=tuple(_accion(a) for a in f.get("acciones") or ()),
+        acciones=_acciones(f.get("acciones")),
         prioridad=int(f.get("prioridad", 100)),
         campana_codigo=f.get("campana_codigo"),
         etiqueta=f.get("etiqueta"),

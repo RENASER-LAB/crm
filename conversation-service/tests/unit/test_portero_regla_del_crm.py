@@ -74,3 +74,22 @@ def test_derivar_humano_y_las_historias_vienen_del_crm():
         fila("RESPUESTA_A_HISTORIA", [{"tipo": "ENVIAR_DM", "texto": "Gracias"}], {"excluir": []})
     )
     assert flujo.planificar(evento("RESPUESTA_HISTORIA", "me encanta"), [respuesta], None, AHORA).dm
+
+
+def test_el_boton_de_whatsapp_de_la_consola_se_une_al_mensaje_en_una_sola_privada():
+    """En la consola el botón «Ir a WhatsApp» es PASAR_A_WHATSAPP; con el DM salen como UN mensaje."""
+    r = flujo.regla_de_fila(
+        fila(
+            "PALABRA_EN_COMENTARIO",
+            [
+                {"tipo": "RESPONDER_PUBLICO"},
+                {"tipo": "ENVIAR_DM", "texto": "Aquí tienes el catálogo"},
+                {"tipo": "PASAR_A_WHATSAPP", "texto": "Ir a WhatsApp"},
+            ],
+        )
+    )
+    assert [a["accion"] for a in r.acciones] == ["RESPONDER_PUBLICO", "PASAR_A_WHATSAPP"]
+    plan = flujo.planificar(evento("COMENTARIO", "catálogo", publicacion="p"), [r], None, AHORA)
+    assert plan.privada.datos["texto"] == "Aquí tienes el catálogo"
+    assert plan.privada.datos["boton"] == "Ir a WhatsApp" and plan.privada.datos["vinculo"] is True
+    assert plan.ganadora.pierna_privada == "PENDIENTE"  # una sola, no dos que se estorban
