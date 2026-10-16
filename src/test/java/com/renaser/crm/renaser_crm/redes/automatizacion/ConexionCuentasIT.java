@@ -150,4 +150,32 @@ class ConexionCuentasIT extends PruebaRedes {
                 .query(String.class).list();
         assertThat(acciones).contains("RED_CUENTA_CONECTADA", "RED_CUENTA_PAUSADA", "RED_CUENTA_REANUDADA", "RED_CUENTA_DESCONECTADA");
     }
+
+    @Test
+    @DisplayName("los límites por hora se editan por cuenta, nunca por encima del techo de Meta, y suben la revisión del catálogo")
+    void limitesPorCuenta() throws Exception {
+        String id = conectarInstagram().path("id").asString();
+        long antes = leer(catalogo(0)).path("revision").asLong();
+
+        JsonNode c = leer(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put(BASE + "/cuentas/" + id + "/limites").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"privadaH\":300,\"dmH\":1000}")).andExpect(status().isOk()));
+        assertThat(c.path("limites").path("privada_h").asInt()).isEqualTo(300);
+        assertThat(c.path("limites").path("dm_h").asInt()).isEqualTo(1000);
+        assertThat(c.path("limites").path("publica_h").asInt()).isEqualTo(300); // el que no se mandó, igual
+        JsonNode enCatalogo = leer(catalogo(antes)).path("cuentas").get(0);
+        assertThat(enCatalogo.path("limites").path("privada_h").asInt()).isEqualTo(300);
+        assertThat(jdbc.sql("select count(*) from crm.auditoria where accion = 'RED_CUENTA_LIMITES'").query(Long.class).single())
+                .isEqualTo(1);
+
+        // Techos de Meta: 750 privadas, 3 750 DM y 375 públicas por hora.
+        for (String exceso : List.of("{\"privadaH\":751}", "{\"dmH\":3751}", "{\"publicaH\":376}", "{\"dmH\":-1}")) {
+            mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                    .put(BASE + "/cuentas/" + id + "/limites").contentType(MediaType.APPLICATION_JSON).content(exceso))
+                    .andExpect(status().isUnprocessableContent());
+        }
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .put(BASE + "/cuentas/" + Uuid7.nuevo() + "/limites").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isNotFound());
+    }
 }

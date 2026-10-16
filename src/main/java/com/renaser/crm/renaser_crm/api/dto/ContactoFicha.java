@@ -17,6 +17,7 @@ import java.util.UUID;
  *                        se inscribió
  * @param baja            pidió no recibir más mensajes (supresión por teléfono o asistente en BAJA)
  * @param linea           la historia de la persona, de lo más reciente a lo más antiguo
+ * @param contactosRed    las fichas de redes vinculadas a este teléfono, vacía si nunca llegó por una red
  * @param atribuciones    de qué campaña, variante y versión vino cada inscripción, con sus UTM
  *                        (specs/001-campanas-landing-html, US4 esc. 1); vacía si nunca llegó por una
  */
@@ -26,7 +27,16 @@ public record ContactoFicha(UUID id, String telefono, String telefonoEnmascarado
                             List<Inscripcion> inscripciones, List<Interes> interes,
                             Conversacion conversacion, List<MensajeCorto> ultimosMensajes,
                             List<String> etiquetas, List<Nota> notas, List<Evento> linea,
-                            List<Atribucion> atribuciones) {
+                            List<Atribucion> atribuciones, List<ContactoRed> contactosRed) {
+
+    /**
+     * Una ficha de red (Instagram, Facebook) vinculada a este teléfono por el código de un solo uso (specs/014).
+     *
+     * @param unidaA si la ficha se unió a otra del mismo teléfono (se puede deshacer); {@code null} si es la principal
+     */
+    public record ContactoRed(UUID id, String red, String usuario, String cuenta, String campana, String publicacionExterna,
+                              Instant vinculadoEn, UUID unidaA, Instant unidaEn) {
+    }
 
     /**
      * Una atribución a campaña: por dónde llegó a una inscripción.

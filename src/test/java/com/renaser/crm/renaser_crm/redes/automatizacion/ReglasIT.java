@@ -150,4 +150,15 @@ class ReglasIT extends PruebaRedes {
                 .content("{\"reglaId\":\"" + id + "\",\"evento\":{\"tipo\":\"COMENTARIO\",\"texto\":\"hola\"}}")).andExpect(status().isOk()));
         assertThat(no.path("decisiones").get(0).path("resultado").asString()).isEqualTo("NO_COINCIDIO");
     }
+
+    @Test
+    @DisplayName("la regla trae el nombre de su campaña para mostrarlo sin otra consulta")
+    void campanaNombre() throws Exception {
+        String cuenta = conectarInstagram().path("id").asString();
+        UUID camp = campana(crearEvento("evento-regla-nombre", 30, 5));
+        JsonNode r = leer(crear(Uuid7.nuevo().toString(), regla(cuenta, camp.toString(), "")).andExpect(status().isCreated()));
+        assertThat(r.path("campanaNombre").asString()).isEqualTo("Campaña de redes");
+        JsonNode sin = leer(crear(Uuid7.nuevo().toString(), regla(cuenta, null, "")).andExpect(status().isCreated()));
+        assertThat(sin.path("campanaNombre").asString("")).isEmpty();
+    }
 }

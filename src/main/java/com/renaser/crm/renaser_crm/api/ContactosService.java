@@ -256,7 +256,23 @@ public class ContactosService {
                 email, consentimientos.isEmpty() ? null : consentimientos.getFirst().canalOrigen(), p.baja(),
                 bajaDesde, cons, inscripciones, interes, conversacion, ultimos, p.etiquetas(),
                 notas.stream().map(n -> new ContactoFicha.Nota(n.id(), n.texto(), n.autor(), n.creadoEn())).toList(),
-                linea, atribuciones(ids, porId, eventos));
+                linea, atribuciones(ids, porId, eventos), contactosRed(telefono));
+    }
+
+    /** Las fichas de red vinculadas a este teléfono (y no revocadas): de dónde vino por las redes. */
+    private List<ContactoFicha.ContactoRed> contactosRed(String telefono) {
+        return jdbc.sql("""
+                select c.id, c.red, c.usuario, r.usuario as cuenta, k.nombre as campana, c.publicacion_externa,
+                c.vinculado_en, c.unida_a, c.unida_en
+                from crm.contacto_red c join crm.red_cuenta r on r.id = c.cuenta_id
+                left join crm.campana k on k.id = c.campana_id
+                where c.telefono_normalizado = ? and c.revocado_en is null order by c.vinculado_en, c.id""")
+                .param(telefono)
+                .query((rs, i) -> new ContactoFicha.ContactoRed(rs.getObject("id", UUID.class), rs.getString("red"),
+                        rs.getString("usuario"), rs.getString("cuenta"), rs.getString("campana"),
+                        rs.getString("publicacion_externa"), com.renaser.crm.renaser_crm.shared.JdbcFechas.instante(rs, "vinculado_en"),
+                        rs.getObject("unida_a", UUID.class), com.renaser.crm.renaser_crm.shared.JdbcFechas.instante(rs, "unida_en")))
+                .list();
     }
 
     /**

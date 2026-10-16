@@ -266,4 +266,23 @@ class RecepcionIT extends PruebaRedes {
         assertThat(registro.get(0).path("piernaPublica").asString()).isEqualTo("ENVIADA");
         assertThat(registro.get(0).path("piernaPrivada").asString()).isEqualTo("OMITIDA");
     }
+
+    @Test
+    @DisplayName("la ficha del contacto trae sus fichas de red vinculadas, con la unión si la hay")
+    void fichaConContactosDeRed() throws Exception {
+        enviar("/interacciones", "s1", sobreDeContacto(PERSONA, "catalogo"), SERVICIO).andExpect(status().isOk());
+        enviar("/interacciones", "s2", sobreDeContacto("otra-persona-22", "feria"), SERVICIO).andExpect(status().isOk());
+        enviar("/vinculos", "v1", vinculo(PERSONA, TEL, "WHATSAPP_TOKEN", "abc"), SERVICIO).andExpect(status().isOk());
+        enviar("/vinculos", "v2", vinculo("otra-persona-22", TEL, "WHATSAPP_TOKEN", "def"), SERVICIO).andExpect(status().isOk());
+
+        JsonNode lista = leer(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/admin/contactos").param("q", "987654321")).andExpect(status().isOk()));
+        String id = lista.path("items").get(0).path("id").asString();
+        JsonNode ficha = leer(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .get("/api/admin/contactos/" + id)).andExpect(status().isOk()));
+        assertThat(ficha.path("contactosRed")).hasSize(2);
+        assertThat(ficha.path("contactosRed").get(0).path("red").asString()).isEqualTo("INSTAGRAM");
+        assertThat(ficha.path("contactosRed").get(0).path("campana").asString()).isEqualTo("Campaña de redes");
+        assertThat(ficha.path("contactosRed").get(1).path("unidaA").asString()).isNotBlank();
+    }
 }
