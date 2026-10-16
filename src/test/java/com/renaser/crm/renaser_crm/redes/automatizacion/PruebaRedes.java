@@ -47,7 +47,7 @@ public abstract class PruebaRedes extends PruebaDeIntegracion {
     void vaciarRedes() {
         metaFalso.restablecer();
         for (String tabla : new String[] {"red_embudo_dia", "red_interaccion_resumen", "contacto_red", "red_regla_variacion",
-                "red_regla", "red_cuenta"}) {
+                "red_regla", "red_cuenta_proposito", "red_cuenta"}) {
             jdbc.sql("delete from crm." + tabla).update();
         }
     }

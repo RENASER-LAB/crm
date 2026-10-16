@@ -5,7 +5,16 @@ import { RedAccion } from '../models/red-accion';
 export interface RedReglaEntrada {
   acciones: Array<RedAccion>;
   alcance: 'PUBLICACION' | 'TODAS' | 'PROXIMO' | 'ANUNCIO';
+
+  /**
+   * Solo con campanaModo EXPLICITA
+   */
   campanaId?: string | null;
+
+  /**
+   * De qué campaña es la regla: CUENTA (la de cada cuenta donde actúa; por defecto en el editor), EXPLICITA (la de campanaId) o NINGUNA. Si se omite: EXPLICITA con campanaId y NINGUNA sin él
+   */
+  campanaModo?: 'CUENTA' | 'EXPLICITA' | 'NINGUNA';
   cuentaId?: string | null;
   disparador: 'PALABRA_EN_COMENTARIO' | 'CUALQUIER_COMENTARIO' | 'PALABRA_EN_DM' | 'CUALQUIER_DM' | 'MENCION_EN_HISTORIA' | 'RESPUESTA_A_HISTORIA' | 'PALABRA_DE_DERIVACION';
   etiqueta?: string | null;
