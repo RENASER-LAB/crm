@@ -74,7 +74,10 @@ CREATE TABLE portero_cupo (
 
 CREATE TABLE portero_vinculo_token (
  id uuid_v7 PRIMARY KEY, persona_externa text NOT NULL, cuenta_id uuid_v7 NOT NULL REFERENCES portero_cuenta(id),
- token_hash text NOT NULL UNIQUE, expira_en timestamptz NOT NULL, usado_en timestamptz
+ token_hash text NOT NULL UNIQUE, expira_en timestamptz NOT NULL, usado_en timestamptz,
+ -- Confirmación (A.3): el teléfono que presentó el código y la hora en que se le preguntó «¿Eres @usuario?».
+ pendiente_telefono text, pendiente_en timestamptz, pregunta_en timestamptz,
+ revocado_en timestamptz  -- la persona respondió NO al aviso de vínculo en la red
 );
 
 CREATE TABLE portero_embudo_dia (

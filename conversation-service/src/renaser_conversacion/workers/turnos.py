@@ -6,7 +6,7 @@ from renaser_conversacion.dominio import captacion, grupos, menu
 from renaser_conversacion.dominio.modelos import Propuesta
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.dominio.recorridos import Recorridos
-from renaser_conversacion.dominio.vinculo_red import emitir_token
+from renaser_conversacion.dominio.vinculo_red import Vinculos, emitir_token
 from renaser_conversacion.infraestructura.medios import DETALLES, propuesta_por_medios
 from renaser_conversacion.portero.dominio import vinculo
 from renaser_conversacion.workers.cola import Cola
@@ -28,6 +28,8 @@ class Turnos:
         self.recorridos = recorridos or Recorridos(almacen, herramientas, coordinador)
         # Grupos de WhatsApp por zona (spec 013): el enlace lo elige el código, nunca la IA.
         self.grupos = grupos.Grupos(almacen)
+        # Confirmación del vínculo con una red (spec 014): va antes que todo lo demás.
+        self.vinculos = Vinculos(almacen)
 
     def continuar_por_whatsapp(self, turno: dict) -> Propuesta:
         """Lo que exige teléfono (inscripción, QR) no se hace en una red: se pasa a WhatsApp con un código de
@@ -70,6 +72,10 @@ class Turnos:
             detalle = DETALLES.get(medio.get("motivo") or "", "")
             propuesta = menu.medio_sin_texto(medio["tipo"], propuesta.motivo, detalle)
         efectos = None
+        if not propuesta:
+            # Confirmar un vínculo de red (o avisar que se deshizo) antes que cualquier otro flujo.
+            propuesta = await asyncio.to_thread(self.vinculos.responder, turno)
+            modelo = "vinculo-red-v1" if propuesta else modelo
         if not propuesta and self.postulantes and not red:
             # Postulantes de EX: antes de redes, menú, inscripción e IA (el título de una vacante
             # podría contener el slug de un evento). Texto fijo, sin IA ni CRM.

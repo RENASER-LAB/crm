@@ -14,6 +14,7 @@ from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora,
 from renaser_conversacion.dominio.politica import ADAPTADOR_CONTENIDO
 from renaser_conversacion.dominio.postulantes import EfectosVinculo, aplicar_vinculo
 from renaser_conversacion.dominio.redes import adaptar_contenido
+from renaser_conversacion.dominio.vinculo_red import aplicar_efecto as aplicar_efecto_vinculo
 from renaser_conversacion.dominio.vinculo_red import suprimida
 from renaser_conversacion.infraestructura.medios import enriquecer_mensajes
 from renaser_conversacion.infraestructura.postgres import Almacen, bloquear_sujeto
@@ -224,6 +225,9 @@ class Cola:
             efecto_grupo = getattr(propuesta, "efecto_grupo", None)
             if efecto_grupo:
                 self._anotar_grupo(conn, turno, efecto_grupo)
+            efecto_vinculo = getattr(propuesta, "efecto_vinculo", None)
+            if efecto_vinculo:
+                aplicar_efecto_vinculo(conn, turno, efecto_vinculo)
             mid, eid = nuevo_id(), nuevo_id()
             secuencia = actual["secuencia"] + 1
             revision = actual["revision"] + 1

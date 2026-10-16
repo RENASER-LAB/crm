@@ -49,9 +49,9 @@ def registrar_atribucion(
 
     # Spec 014: el mismo mensaje puede traer también `(r:…)`, el código que une una red con este WhatsApp.
     if cuenta.get("proveedor", "whatsapp") == "whatsapp":
-        from renaser_conversacion.dominio.vinculo_red import vincular_por_token
+        from renaser_conversacion.dominio.vinculo_red import iniciar_vinculo
 
-        vincular_por_token(conn, cuenta, mensaje)
+        iniciar_vinculo(conn, cuenta, mensaje)
     codigo = codigo_dado or (codigo_en(mensaje["texto"]) if mensaje["tipo"] == "text" else None)
     if not codigo:
         return False
