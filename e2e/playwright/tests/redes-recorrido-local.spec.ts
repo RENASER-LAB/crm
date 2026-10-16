@@ -153,15 +153,13 @@ test('comentario -> regla -> respuesta pública y DM -> contacto de red -> Regis
   await page.screenshot({ path: `${CAPTURAS}/07-conversacion-de-instagram.png` });
 
   // ---- 7. el vínculo: el DM trae el enlace a WhatsApp con el código; la persona lo escribe y confirma «Sí»
+  // Se lee por el proxy de la Bandeja del CRM: su credencial ve las cuentas de redes (la del operador de prueba, no).
   const bot = await contextos.newContext({ baseURL: BOT });
-  const sesion = await bot.post('/v1/sesion', { data: { login: process.env.E2E_USUARIO, password: process.env.E2E_CLAVE } });
-  expect(sesion.status()).toBe(200);
-  const cuentas = (await (await bot.get('/v1/cuentas')).json()) as { items: { account_id: string; cuenta_externa: string }[] };
-  const wa = cuentas.items.find((c) => c.cuenta_externa === (process.env.E2E_CUENTA_EXTERNA ?? '111'))!.account_id;
-  const mensajes = async (search: string) => {
-    const l = (await (await bot.get('/v1/conversaciones', { params: { account_id: wa, canal: 'todos', search } })).json()) as { items: { conversation_id: string }[] };
-    if (!l.items[0]) return [];
-    return ((await (await bot.get(`/v1/conversaciones/${l.items[0].conversation_id}/mensajes`)).json()) as { items: { direction: string; content: { body?: string; buttons?: { id: string; title: string }[] } }[] }).items;
+  type Mensaje = { direction: string; content: { body?: string; buttons?: { id: string; title: string }[] } };
+  const mensajes = async (search: string): Promise<Mensaje[]> => {
+    const l = (await (await request.get(`${CRM}/api/bandeja/conversaciones`, { params: { search, limit: '30' } })).json()) as { items?: { conversation_id: string }[] };
+    if (!l.items?.[0]) return [];
+    return ((await (await request.get(`${CRM}/api/bandeja/conversaciones/${l.items[0].conversation_id}/mensajes`)).json()) as { items: Mensaje[] }).items;
   };
   const dm = await hasta('el DM de Instagram con el enlace a WhatsApp', async () => {
     const m = (await mensajes(USUARIO)).find((x) => x.direction === 'SALIENTE' && /wa\.me/.test(x.content.body ?? ''));
