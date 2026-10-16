@@ -30,7 +30,7 @@ class AjustesPortero(BaseSettings):
     bot_url: str = Field("", validation_alias="PORTERO_BOT_URL")
     bot_token: SecretStr = Field(SecretStr(""), validation_alias="PORTERO_BOT_TOKEN")
     version_api: str = Field(
-        "v21.0",
+        "v26.0",
         validation_alias=AliasChoices("META_GRAPH_VERSION", "META_API_VERSION"),
         pattern=r"^v\d{1,3}\.\d$",
     )

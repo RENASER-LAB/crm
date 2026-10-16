@@ -62,7 +62,7 @@ def test_respuesta_privada_usa_comment_id_y_cabecera_authorization():
     assert r.estado == EstadoResultado.ENTREGADO and r.id_externo == "m-ok"
     req = s.peticiones[0]
     assert req.method == "POST"
-    assert req.url.path == "/v21.0/17841400000000001/messages"
+    assert req.url.path == "/v26.0/17841400000000001/messages"
     assert cuerpo(req) == {
         "recipient": {"comment_id": "cm1"},
         "message": {"text": "Hola, te escribo por aquí"},
@@ -150,7 +150,7 @@ def test_respuesta_publica():
     c, s = canal(httpx.Response(200, json={"id": "rep1"}))
     r = c.responder_comentario(CUENTA, "cm1", "¡Te lo enviamos por mensaje!")
     assert r.id_externo == "rep1"
-    assert s.peticiones[0].url.path == "/v21.0/cm1/replies"
+    assert s.peticiones[0].url.path == "/v26.0/cm1/replies"
     assert cuerpo(s.peticiones[0]) == {"message": "¡Te lo enviamos por mensaje!"}
     assert c.responder_comentario(CUENTA, "cm1", "  ").estado == EstadoResultado.RECHAZADO_DEFINITIVO
 

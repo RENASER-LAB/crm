@@ -367,7 +367,7 @@ services:
       META_APP_SECRET_FB: ${META_APP_SECRET_FB:-}
       META_WEBHOOK_VERIFY_TOKEN: ${META_WEBHOOK_VERIFY_TOKEN:-}
       REDES_CLAVE_TRANSITO: ${REDES_CLAVE_TRANSITO:-}
-      META_GRAPH_VERSION: ${META_GRAPH_VERSION:-v23.0}
+      META_GRAPH_VERSION: ${RENASER_REDES_META_GRAPH_VERSION:-v26.0}  # misma versión que el CRM de redes
       # El portero presenta PORTERO_SERVICIO_TOKEN al bot con la credencial PORTERO_BOT_TOKEN (ya viene del bloque común).
       # Seguridad operativa: cada cuenta nueva arranca usando solo este % del tope de Meta (el interruptor por
       # cuenta —pausar— vive en la consola). Subirlo es decisión de quien opera, no del código.

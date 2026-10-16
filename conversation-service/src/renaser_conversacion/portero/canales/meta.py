@@ -33,7 +33,7 @@ from renaser_conversacion.portero.canales.puerto import (
 
 log = logging.getLogger(__name__)
 
-VERSION_API_DEFECTO = "v21.0"
+VERSION_API_DEFECTO = "v26.0"
 MAX_BOTONES = 3
 MAX_TITULO_BOTON = 20
 MAX_TEXTO_CON_BOTONES = 640

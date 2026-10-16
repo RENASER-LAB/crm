@@ -122,7 +122,7 @@ def test_respuesta_privada_a_comentario_de_pagina():
     )
     assert r.estado == EstadoResultado.ENTREGADO
     req = s.peticiones[0]
-    assert req.url.host == "graph.facebook.com" and req.url.path == f"/v21.0/{PAGINA}/messages"
+    assert req.url.host == "graph.facebook.com" and req.url.path == f"/v26.0/{PAGINA}/messages"
     assert json.loads(req.content) == {
         "recipient": {"comment_id": f"{PAGINA}_c1"},
         "messaging_type": "RESPONSE",
@@ -154,7 +154,7 @@ def test_respuesta_publica_usa_comments_y_salud_consulta_la_pagina():
         httpx.Response(200, json={"data": []}),
     )
     assert c.responder_comentario(CUENTA, f"{PAGINA}_c1", "Te escribimos").id_externo == "r1"
-    assert s.peticiones[0].url.path == f"/v21.0/{PAGINA}_c1/comments"
+    assert s.peticiones[0].url.path == f"/v26.0/{PAGINA}_c1/comments"
     h = c.salud(CUENTA)
     assert h.ok and h.webhook_suscrito is False
-    assert s.peticiones[1].url.path == f"/v21.0/{PAGINA}"
+    assert s.peticiones[1].url.path == f"/v26.0/{PAGINA}"
