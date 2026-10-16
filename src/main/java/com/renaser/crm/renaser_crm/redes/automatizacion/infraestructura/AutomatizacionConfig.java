@@ -33,16 +33,16 @@ public class AutomatizacionConfig {
 
     @Bean
     @ConditionalOnProperty(name = "renaser.redes.automatizacion.modo", havingValue = "fake", matchIfMissing = true)
-    FalsoOAuthMeta oauthMetaFalso(Clock reloj) {
+    FalsoConexionMeta conexionMetaFalsa() {
         log.warn("redes.automatizacion.modo=fake - Meta de mentira, sin llamar a la red");
-        return new FalsoOAuthMeta(reloj);
+        return new FalsoConexionMeta();
     }
 
     @Bean
     @ConditionalOnProperty(name = "renaser.redes.automatizacion.modo", havingValue = "meta")
-    ClienteOAuthMeta oauthMetaReal(AutomatizacionProperties p, ObjectMapper json, Clock reloj) {
+    ClienteConexionMeta conexionMetaReal(AutomatizacionProperties p, ObjectMapper json) {
         log.info("redes.automatizacion.modo=meta graphVersion={}", p.graphVersion());
-        return ClienteOAuthMeta.paraMeta(p, json, reloj);
+        return ClienteConexionMeta.paraMeta(p, json);
     }
 
     @Bean

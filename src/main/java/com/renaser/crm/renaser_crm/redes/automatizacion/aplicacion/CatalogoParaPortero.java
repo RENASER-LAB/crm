@@ -72,6 +72,7 @@ public class CatalogoParaPortero {
         n.put("revision", c.revision());
         n.put("red", "FACEBOOK".equals(c.red()) ? "messenger" : c.red().toLowerCase());
         n.put("usuario", c.usuario());
+        if (c.idPagina() == null) n.putNull("id_pagina"); else n.put("id_pagina", c.idPagina());
         n.put("estado", c.estado());
         n.put("activa", c.activa());
         n.set("limites", json.readTree(c.limites() == null || c.limites().isBlank() ? "{}" : c.limites()));

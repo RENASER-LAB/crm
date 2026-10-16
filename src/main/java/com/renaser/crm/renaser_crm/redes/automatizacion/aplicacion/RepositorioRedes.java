@@ -24,7 +24,7 @@ public class RepositorioRedes {
     public record Cuenta(UUID id, String red, String idExterno, String usuario, String estado, String credencialCifrada,
                          String kid, Instant venceEn, boolean webhookSuscrito, String limites, boolean activa,
                          boolean sondeo, long revision, Instant saludVerificadaEn, String ultimoError, boolean tombstone,
-                         Instant creadaEn, Instant actualizadaEn) {
+                         Instant creadaEn, Instant actualizadaEn, String idPagina) {
         public String sourceId() {
             return "cuenta:" + red.toLowerCase() + ":" + idExterno;
         }
@@ -50,7 +50,7 @@ public class RepositorioRedes {
 
     private static final String C_CUENTA = """
             id, red, id_externo, usuario, estado, credencial_cifrada, kid, vence_en, webhook_suscrito, limites,
-            activa, sondeo, revision, salud_verificada_en, ultimo_error, tombstone, created_at, updated_at""";
+            activa, sondeo, revision, salud_verificada_en, ultimo_error, tombstone, created_at, updated_at, id_pagina""";
     private static final String C_REGLA = """
             id, cuenta_id, alcance, publicacion_externa, publicacion_titulo, disparador, parametros, acciones, prioridad,
             campana_id, etiqueta, activa, version, revision, vigente_desde, vigente_hasta, tombstone, creado_por,
@@ -96,10 +96,10 @@ public class RepositorioRedes {
     }
 
     public void insertar(Cuenta c) {
-        jdbc.sql("insert into crm.red_cuenta (" + C_CUENTA + ") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        jdbc.sql("insert into crm.red_cuenta (" + C_CUENTA + ") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                 .params(c.id(), c.red(), c.idExterno(), c.usuario(), c.estado(), c.credencialCifrada(), c.kid(),
                         ts(c.venceEn()), c.webhookSuscrito(), c.limites(), c.activa(), c.sondeo(), c.revision(),
-                        ts(c.saludVerificadaEn()), c.ultimoError(), c.tombstone(), ts(c.creadaEn()), ts(c.actualizadaEn()))
+                        ts(c.saludVerificadaEn()), c.ultimoError(), c.tombstone(), ts(c.creadaEn()), ts(c.actualizadaEn()), c.idPagina())
                 .update();
     }
 
@@ -107,10 +107,10 @@ public class RepositorioRedes {
         jdbc.sql("""
                 update crm.red_cuenta set usuario = ?, estado = ?, credencial_cifrada = ?, kid = ?, vence_en = ?,
                 webhook_suscrito = ?, limites = ?, activa = ?, sondeo = ?, revision = ?, salud_verificada_en = ?,
-                ultimo_error = ?, tombstone = ?, updated_at = ? where id = ?""")
+                ultimo_error = ?, tombstone = ?, updated_at = ?, id_pagina = ? where id = ?""")
                 .params(c.usuario(), c.estado(), c.credencialCifrada(), c.kid(), ts(c.venceEn()), c.webhookSuscrito(),
                         c.limites(), c.activa(), c.sondeo(), c.revision(), ts(c.saludVerificadaEn()), c.ultimoError(),
-                        c.tombstone(), ts(c.actualizadaEn()), c.id())
+                        c.tombstone(), ts(c.actualizadaEn()), c.idPagina(), c.id())
                 .update();
     }
 
@@ -120,7 +120,7 @@ public class RepositorioRedes {
                 JdbcFechas.instante(rs, "vence_en"), rs.getBoolean("webhook_suscrito"), rs.getString("limites"),
                 rs.getBoolean("activa"), rs.getBoolean("sondeo"), rs.getLong("revision"),
                 JdbcFechas.instante(rs, "salud_verificada_en"), rs.getString("ultimo_error"), rs.getBoolean("tombstone"),
-                JdbcFechas.instante(rs, "created_at"), JdbcFechas.instante(rs, "updated_at"));
+                JdbcFechas.instante(rs, "created_at"), JdbcFechas.instante(rs, "updated_at"), rs.getString("id_pagina"));
     }
 
     // ------------------------------------------------------------------ reglas

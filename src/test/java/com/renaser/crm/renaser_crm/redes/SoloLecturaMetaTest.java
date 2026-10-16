@@ -14,7 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.client.RestClient;
 
-import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.ClienteOAuthMeta;
+import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.ClienteConexionMeta;
 import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.ClientePortero;
 import com.renaser.crm.renaser_crm.redes.infraestructura.ClienteGraphMeta;
 import com.renaser.crm.renaser_crm.redes.infraestructura.ClienteTiktok;
@@ -35,7 +35,7 @@ import com.tngtech.archunit.lang.ArchRule;
  *       fábricas de {@code org.springframework.http.client});</li>
  *   <li>{@link ClienteGraphMeta} no llama a {@code post}, {@code put}, {@code patch}, {@code delete} ni
  *       {@code method}, ni a las variantes de escritura de {@code RestTemplate}.</li>
- *   <li>(specs/014) {@link ClienteOAuthMeta} es la <b>única</b> clase de {@code redes} que escribe en Meta, y solo
+ *   <li>(specs/014) {@link ClienteConexionMeta} es la <b>única</b> clase de {@code redes} que escribe en Meta, y solo
  *       con {@code POST} desde {@code canjearInstagram} (código a clave corta) y {@code suscribirWebhooks}; nunca
  *       PUT, PATCH ni DELETE. {@link ClientePortero} habla con el portero propio (no con Meta), así que queda
  *       fuera de la regla de «solo un cliente»: su base sale de la configuración del portero.</li>
@@ -103,7 +103,7 @@ class SoloLecturaMetaTest {
     @Test
     @DisplayName("en redes, solo ClienteGraphMeta toca un cliente HTTP")
     void unSoloCliente() {
-        soloUnClienteHttp(ClienteGraphMeta.class.getName(), ClienteTiktok.class.getName(), ClienteOAuthMeta.class.getName(),
+        soloUnClienteHttp(ClienteGraphMeta.class.getName(), ClienteTiktok.class.getName(), ClienteConexionMeta.class.getName(),
                 ClientePortero.class.getName()).check(REDES);
     }
 
@@ -113,24 +113,24 @@ class SoloLecturaMetaTest {
         soloGet(ClienteGraphMeta.class.getName()).check(REDES);
     }
 
-    private static final Set<String> SOLO_ESTOS_ESCRIBEN = Set.of("canjearInstagram", "suscribirWebhooks");
+    private static final Set<String> SOLO_ESTOS_ESCRIBEN = Set.of("suscribirWebhooks");
     private static final Set<String> NUNCA = Set.of("put", "patch", "delete", "method", "putForObject", "patchForObject");
 
     /** {@code clase} escribe en Meta solo con POST y solo desde {@code SOLO_ESTOS_ESCRIBEN}. */
     static ArchRule soloPostDeLaConexion(String clase) {
         return noClasses().that().haveFullyQualifiedName(clase).should().callMethodWhere(DescribedPredicate.describe(
-                "un PUT, PATCH, DELETE o method, o un POST fuera de canjear y suscribirWebhooks", llamada -> {
+                "un PUT, PATCH, DELETE o method, o un POST fuera de suscribirWebhooks", llamada -> {
                     if (!esClienteHttp(llamada.getTargetOwner().getName())) return false;
                     String nombre = llamada.getName();
                     if (NUNCA.contains(nombre)) return true;
                     return nombre.equals("post") && !SOLO_ESTOS_ESCRIBEN.contains(llamada.getOrigin().getName());
-                })).because("ClienteOAuthMeta es la única clase que escribe en Meta, y solo para conectar una cuenta");
+                })).because("ClienteConexionMeta es la única clase que escribe en Meta, y solo para suscribir la app a una Página");
     }
 
     @Test
-    @DisplayName("ClienteOAuthMeta solo escribe con POST para conectar (canjear y suscribir webhooks)")
+    @DisplayName("ClienteConexionMeta solo escribe con POST para suscribir la app a la Página (suscribirWebhooks)")
     void soloElPostDeLaConexion() {
-        soloPostDeLaConexion(ClienteOAuthMeta.class.getName()).check(REDES);
+        soloPostDeLaConexion(ClienteConexionMeta.class.getName()).check(REDES);
     }
 
     @Test

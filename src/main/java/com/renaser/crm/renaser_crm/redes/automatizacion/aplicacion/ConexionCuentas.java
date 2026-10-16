@@ -3,7 +3,6 @@ package com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,10 +13,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
+import com.renaser.crm.renaser_crm.redes.RedesProperties;
 import com.renaser.crm.renaser_crm.redes.automatizacion.AutomatizacionProperties;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.RepositorioRedes.Cuenta;
-import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.OAuthMeta;
-import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.OAuthMeta.CuentaAutorizada;
+import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.ConexionMeta;
+import com.renaser.crm.renaser_crm.redes.automatizacion.infraestructura.ConexionMeta.CuentaDelToken;
 import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 import com.renaser.crm.renaser_crm.shared.audit.Acciones;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
@@ -25,14 +25,12 @@ import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Conectar, pausar, reanudar y desconectar las cuentas de red (specs/014). Dos caminos para conectar, el mismo
- * resultado:
- * <ul>
- *   <li><b>la clave existente</b> de larga duración que ya tiene el dueño: se valida con Meta y se guarda
- *       cifrada (AES-GCM);</li>
- *   <li><b>OAuth de Meta</b>: la persona autoriza, el CRM canjea el código ({@code ClienteOAuthMeta}).</li>
- * </ul>
- * La credencial nunca sale en claro: ni a la consola, ni a un registro, ni a la auditoría. Hacia el portero
+ * Conectar, pausar, reanudar y desconectar las cuentas de red (specs/014, «Facebook Login»). Instagram y Facebook se
+ * conectan igual: se pega el token de System User, el CRM lista las cuentas que ve ({@code /me/accounts}), la persona
+ * elige una y el CRM guarda cifrado (AES-GCM) el token de su <b>Página</b> y suscribe la app a la Página. Sin OAuth
+ * y sin renovación: ese token no vence ({@link SaludDeTokens} solo verifica).
+ *
+ * <p>La credencial nunca sale en claro: ni a la consola, ni a un registro, ni a la auditoría. Hacia el portero
  * viaja re-cifrada con la clave de tránsito ({@code CatalogoParaPortero}).
  *
  * <p>Sin «modo prueba» (decisión del dueño): la seguridad es el interruptor por cuenta (nace apagada, {@code activa=false};
@@ -60,23 +58,23 @@ public class ConexionCuentas {
     private final RepositorioRedes repositorio;
     private final Revisiones revisiones;
     private final CifradoRedes cifrado;
-    private final OAuthMeta meta;
-    private final EstadosOAuth estados;
+    private final ConexionMeta meta;
     private final AuditoriaService auditoria;
     private final AutomatizacionProperties propiedades;
+    private final RedesProperties redes;
     private final ObjectMapper json;
     private final Clock reloj;
 
-    public ConexionCuentas(RepositorioRedes repositorio, Revisiones revisiones, CifradoRedes cifrado, OAuthMeta meta,
-                           EstadosOAuth estados, AuditoriaService auditoria, AutomatizacionProperties propiedades,
-                           ObjectMapper json, Clock reloj) {
+    public ConexionCuentas(RepositorioRedes repositorio, Revisiones revisiones, CifradoRedes cifrado, ConexionMeta meta,
+                           AuditoriaService auditoria, AutomatizacionProperties propiedades,
+                           RedesProperties redes, ObjectMapper json, Clock reloj) {
         this.repositorio = repositorio;
         this.revisiones = revisiones;
         this.cifrado = cifrado;
         this.meta = meta;
-        this.estados = estados;
         this.auditoria = auditoria;
         this.propiedades = propiedades;
+        this.redes = redes;
         this.json = json;
         this.reloj = reloj;
     }
@@ -133,7 +131,7 @@ public class ConexionCuentas {
             Cuenta c = buscar(id);
             Cuenta n = new Cuenta(c.id(), c.red(), c.idExterno(), c.usuario(), c.estado(), c.credencialCifrada(), c.kid(),
                     c.venceEn(), c.webhookSuscrito(), texto, c.activa(), c.sondeo(), revision, c.saludVerificadaEn(),
-                    c.ultimoError(), false, c.creadaEn(), reloj.instant().truncatedTo(ChronoUnit.MICROS));
+                    c.ultimoError(), false, c.creadaEn(), reloj.instant().truncatedTo(ChronoUnit.MICROS), c.idPagina());
             repositorio.actualizar(n);
             auditar(Acciones.RED_CUENTA_LIMITES, n, null);
             return vista(n);
@@ -159,41 +157,118 @@ public class ConexionCuentas {
 
     // ------------------------------------------------------------------ conectar
 
-    /**
-     * Conecta con la clave de larga duración que ya tiene el dueño. {@code claveSolicitud} (UUIDv7 del
-     * navegador) es el id de la cuenta: repetir con lo mismo devuelve la misma; con otra cuenta, 409.
-     */
-    public Vista conectarConClave(String claveSolicitud, String red, String idExterno, String usuario, String credencial,
-                                  Instant venceEn) {
-        UUID id = idDe(claveSolicitud);
-        String r = red == null ? "" : red.strip().toUpperCase();
-        Map<String, String> errores = new LinkedHashMap<>();
-        if (!REDES_CONECTABLES.contains(r)) errores.put("red", "Elige Instagram o Facebook.");
-        if (idExterno == null || idExterno.isBlank() || idExterno.length() > 64) errores.put("idExterno", "Escribe el id de la cuenta.");
-        if (usuario == null || usuario.isBlank() || usuario.length() > 100) errores.put("usuario", "Escribe el nombre de la cuenta.");
-        if (credencial == null || credencial.strip().length() < 20) errores.put("credencial", "Pega la clave de larga duración completa.");
-        if (!errores.isEmpty()) throw new ErroresRedes.Invalido(errores);
-        String id0 = idExterno.strip();
-        String clave = credencial.strip();
+    /** Una cuenta para elegir: nunca el token de la Página. */
+    public record Opcion(String idExterno, String usuario, String pagina, boolean conectada) {
+    }
 
+    /**
+     * Lo que ve la consola en el paso de elegir. {@code tokenDelServidor} dice si hay un token configurado en el
+     * servidor ({@code RENASER_REDES_META_TOKEN}); {@code usaTokenDelServidor}, si esta lista salió de él. Si hay
+     * {@code aviso}, la lista viene vacía y el aviso dice en llano qué hacer (normalmente: pegar otro token).
+     */
+    public record Opciones(boolean tokenDelServidor, boolean usaTokenDelServidor, String aviso, List<Opcion> cuentas) {
+    }
+
+    /** Permiso sin el cual no se puede contestar mensajes, por red. */
+    private static final Map<String, String> PERMISO_MENSAJERIA = Map.of("INSTAGRAM", "instagram_manage_messages",
+            "FACEBOOK", "pages_messaging");
+
+    /**
+     * Paso 1. Sin token pegado, usa el del servidor (el CRM lo lee de su configuración y nunca lo manda a la consola);
+     * con uno pegado, ese. Lista las cuentas de esa red que el token ve ({@code /me/accounts}). Ninguno de los dos
+     * tokens se guarda: el de cada Página se pide de nuevo al conectar. Todo lo que impide listar (sin token, token
+     * que Meta rechaza, sin permisos de mensajería, sin cuentas) vuelve como {@code aviso} en llano, no como error:
+     * la consola lo muestra y ofrece pegar otro token.
+     */
+    public Opciones opciones(String red, String tokenPegado) {
+        String r = redConectable(red);
+        boolean hayServidor = redes.meta().tieneClave();
+        boolean pegado = tokenPegado != null && !tokenPegado.isBlank();
+        if (!pegado && !hayServidor) {
+            return avisar(false, false, "El servidor no tiene un token de Meta configurado. Pega el token de System User.");
+        }
+        String token = tokenDe(tokenPegado);
+        String de = pegado ? "Ese token" : "El token que tiene el servidor";
+        try {
+            List<CuentaDelToken> vistas = vistas(r, token);
+            String falta = faltaPermiso(r, token);
+            if (falta != null) {
+                return avisar(hayServidor, !pegado, de + " no tiene permiso para contestar mensajes (falta " + falta
+                        + "). Pega el token de System User con permisos de mensajería.");
+            }
+            if (vistas.isEmpty()) {
+                return avisar(hayServidor, !pegado, de + " no ve ninguna cuenta de " + ("INSTAGRAM".equals(r)
+                        ? "Instagram vinculada a una Página" : "Facebook") + ". Revisa a qué activos está asignado.");
+            }
+            return new Opciones(hayServidor, !pegado, null, vistas.stream().map(v -> new Opcion(v.idExterno(), v.usuario(),
+                    v.paginaNombre(), repositorio.cuenta(r, v.idExterno())
+                            .filter(c -> !c.tombstone() && !"REQUIERE_RECONEXION".equals(c.estado())).isPresent())).toList());
+        } catch (ErroresRedes.NoDisponible e) {
+            return avisar(hayServidor, !pegado, de + " no sirve: " + e.getMessage() + " Pega el token de System User.");
+        } catch (ErroresRedes.Invalido e) {
+            return avisar(hayServidor, !pegado, e.campos().values().iterator().next());
+        }
+    }
+
+    private static Opciones avisar(boolean hayServidor, boolean usaServidor, String aviso) {
+        return new Opciones(hayServidor, usaServidor, aviso, List.of());
+    }
+
+    /** Null si no se sabe o si está el permiso de mensajería. */
+    private String faltaPermiso(String red, String token) {
+        try {
+            return meta.permisos(token).filter(p -> !p.contains(PERMISO_MENSAJERIA.get(red)))
+                    .map(p -> PERMISO_MENSAJERIA.get(red)).orElse(null);
+        } catch (ConexionMeta.FalloMeta e) {
+            return null;
+        }
+    }
+
+    private String tokenDe(String pegado) {
+        return pegado != null && !pegado.isBlank() ? pegado.strip() : redes.meta().token();
+    }
+
+    /**
+     * Paso 2: conecta la cuenta elegida con el mismo token del paso 1 (el pegado, o el del servidor si no se pegó
+     * ninguno). Guarda cifrado el token de la <b>Página</b> (el de System User no se guarda) junto con el id de la
+     * Página, y suscribe la app a esa Página. {@code claveSolicitud} (UUIDv7 del navegador) es el id de la cuenta:
+     * repetir con lo mismo devuelve la misma; con otra cuenta, 409.
+     */
+    public Vista conectar(String claveSolicitud, String red, String idExterno, String tokenPegado) {
+        UUID id = idDe(claveSolicitud);
+        String r = redConectable(red);
+        if (idExterno == null || idExterno.isBlank()) throw new ErroresRedes.Invalido("idExterno", "Elige una cuenta de la lista.");
+        String id0 = idExterno.strip();
         var previa = repositorio.cuenta(id);
         if (previa.isPresent()) {
             Cuenta p = previa.get();
             if (p.red().equals(r) && p.idExterno().equals(id0)) return vista(p);
             throw new ErroresRedes.Conflicto("clave_reutilizada", "Esa solicitud ya se usó con otra cuenta. Vuelve a pulsar «Conectar».");
         }
-        OAuthMeta.EstadoToken estado;
+        boolean pegado = tokenPegado != null && !tokenPegado.isBlank();
+        if (!pegado && !redes.meta().tieneClave()) {
+            throw new ErroresRedes.Invalido("credencial", "El servidor no tiene un token de Meta configurado. Pega el token de System User.");
+        }
+        CuentaDelToken elegida = vistas(r, tokenDe(tokenPegado)).stream().filter(v -> v.idExterno().equals(id0)).findFirst()
+                .orElseThrow(() -> new ErroresRedes.Invalido("idExterno", "Esa cuenta no está entre las que ve el token."));
+        return guardar(id, elegida);
+    }
+
+    private String redConectable(String red) {
+        String r = red == null ? "" : red.strip().toUpperCase();
+        if (!REDES_CONECTABLES.contains(r)) throw new ErroresRedes.Invalido("red", "Elige Instagram o Facebook.");
+        return r;
+    }
+
+    private List<CuentaDelToken> vistas(String red, String tokenSistema) {
+        if (tokenSistema == null || tokenSistema.strip().length() < 20) {
+            throw new ErroresRedes.Invalido("credencial", "El token está incompleto. Pega el token de System User completo.");
+        }
         try {
-            estado = meta.depurar(r, clave);
-        } catch (OAuthMeta.FalloOAuth e) {
+            return meta.cuentas(red, tokenSistema.strip());
+        } catch (ConexionMeta.FalloMeta e) {
             throw new ErroresRedes.NoDisponible(e.getMessage());
         }
-        if (!estado.valido()) {
-            throw new ErroresRedes.Invalido("credencial", estado.motivo() != null ? estado.motivo()
-                    : "Meta dice que esa clave no sirve. Genera una nueva.");
-        }
-        Instant vence = estado.venceEn() != null ? estado.venceEn() : venceEn;
-        return guardar(id, r, id0, usuario.strip(), clave, vence, "clave");
     }
 
     private UUID idDe(String clave) {
@@ -204,41 +279,43 @@ public class ConexionCuentas {
         }
     }
 
-    /** Alta o reconexión: una cuenta ya conocida recupera su fila (misma id) y vuelve a ACTIVA. */
-    private Vista guardar(UUID idNuevo, String red, String idExterno, String usuario, String credencial, Instant vence,
-                          String metodo) {
+    /** Alta o reconexión: una cuenta ya conocida recupera su fila (misma id) y vuelve a su interruptor. */
+    private Vista guardar(UUID idNuevo, CuentaDelToken elegida) {
+        String red = elegida.red();
+        String idExterno = elegida.idExterno();
         Cuenta guardada = revisiones.cambio(revision -> {
             Instant ahora = reloj.instant().truncatedTo(ChronoUnit.MICROS);
             var existente = repositorio.cuenta(red, idExterno);
-            String cifrada = cifrado.guardar(credencial, red, idExterno);
+            String cifrada = cifrado.guardar(elegida.tokenPagina(), red, idExterno);
             if (existente.isPresent()) {
                 Cuenta e = existente.get();
-                if (!e.tombstone() && !"REQUIERE_RECONEXION".equals(e.estado()) && "clave".equals(metodo)) {
+                if (!e.tombstone() && !"REQUIERE_RECONEXION".equals(e.estado())) {
                     throw new ErroresRedes.Conflicto("cuenta_ya_conectada", "Esa cuenta ya está conectada.");
                 }
                 // Reconectar no enciende lo que el equipo había apagado: vuelve a como estaba el interruptor.
                 boolean encendida = e.activa() && !e.tombstone();
-                Cuenta n = new Cuenta(e.id(), red, idExterno, usuario, encendida ? "ACTIVA" : "PAUSADA", cifrada, "r1", vence,
-                        false, e.limites(), encendida, e.sondeo(), revision, null, null, false, e.creadaEn(), ahora);
+                Cuenta n = new Cuenta(e.id(), red, idExterno, elegida.usuario(), encendida ? "ACTIVA" : "PAUSADA", cifrada, "r1",
+                        null, false, e.limites(), encendida, e.sondeo(), revision, null, null, false, e.creadaEn(), ahora,
+                        elegida.paginaId());
                 repositorio.actualizar(n);
-                auditar(Acciones.RED_CUENTA_CONECTADA, n, "reconexion " + metodo);
+                auditar(Acciones.RED_CUENTA_CONECTADA, n, "reconexion");
                 return n;
             }
             // Una cuenta nueva nace apagada: el equipo la enciende en la consola cuando está lista.
-            Cuenta n = new Cuenta(idNuevo, red, idExterno, usuario, "PAUSADA", cifrada, "r1", vence, false,
-                    limitesIniciales(), false, false, revision, null, null, false, ahora, ahora);
+            Cuenta n = new Cuenta(idNuevo, red, idExterno, elegida.usuario(), "PAUSADA", cifrada, "r1", null, false,
+                    limitesIniciales(), false, false, revision, null, null, false, ahora, ahora, elegida.paginaId());
             repositorio.insertar(n);
-            auditar(Acciones.RED_CUENTA_CONECTADA, n, metodo);
+            auditar(Acciones.RED_CUENTA_CONECTADA, n, "token");
             return n;
         });
-        return vista(suscribir(guardada, credencial));
+        return vista(suscribir(guardada, elegida.tokenPagina()));
     }
 
-    /** Suscribe los webhooks; si Meta no deja, la cuenta queda conectada con el aviso (webhook_suscrito=false). */
-    private Cuenta suscribir(Cuenta c, String credencial) {
+    /** Suscribe la Página; si Meta no deja, la cuenta queda conectada con el aviso (webhook_suscrito=false). */
+    private Cuenta suscribir(Cuenta c, String tokenPagina) {
         boolean ok;
         try {
-            ok = meta.suscribirWebhooks(c.red(), c.idExterno(), credencial);
+            ok = meta.suscribirWebhooks(c.idPagina(), tokenPagina);
         } catch (RuntimeException e) {
             log.warn("redes.cuenta: no se pudo suscribir los webhooks de {}", c);
             ok = false;
@@ -249,45 +326,11 @@ public class ConexionCuentas {
             Cuenta n = repositorio.cuenta(c.id()).orElse(c);
             Cuenta m = new Cuenta(n.id(), n.red(), n.idExterno(), n.usuario(), n.estado(), n.credencialCifrada(), n.kid(),
                     n.venceEn(), suscrito, n.limites(), n.activa(), n.sondeo(), revision, n.saludVerificadaEn(),
-                    n.ultimoError(), n.tombstone(), n.creadaEn(), reloj.instant().truncatedTo(ChronoUnit.MICROS));
+                    n.ultimoError(), n.tombstone(), n.creadaEn(), reloj.instant().truncatedTo(ChronoUnit.MICROS),
+                    n.idPagina());
             repositorio.actualizar(m);
             return m;
         });
-    }
-
-    // ------------------------------------------------------------------ OAuth
-
-    public String iniciarOAuth(String red) {
-        String r = red == null ? "" : red.strip().toUpperCase();
-        if (!REDES_CONECTABLES.contains(r)) throw new RecursoNoEncontradoException("Esa red no se conecta por aquí.");
-        try {
-            return meta.urlAutorizacion(r, estados.nuevo(r));
-        } catch (OAuthMeta.FalloOAuth e) {
-            throw new ErroresRedes.NoDisponible(e.getMessage());
-        }
-    }
-
-    /** Lo que se le dice a la persona al volver de Meta; en llano y sin claves. */
-    public record Vuelta(boolean ok, String mensaje, int cuentas) {
-    }
-
-    public Vuelta vuelta(String codigo, String state, String errorDeMeta) {
-        var red = estados.gastar(state);
-        if (red.isEmpty()) return new Vuelta(false, "Ese enlace de conexión ya se usó o venció. Empieza de nuevo.", 0);
-        if (errorDeMeta != null && !errorDeMeta.isBlank()) {
-            return new Vuelta(false, "No diste el permiso en Meta, así que no se conectó nada.", 0);
-        }
-        try {
-            List<CuentaAutorizada> autorizadas = meta.canjear(red.get(), codigo);
-            List<Vista> hechas = new ArrayList<>();
-            for (CuentaAutorizada a : autorizadas) {
-                hechas.add(guardar(UUID.randomUUID(), a.red(), a.idExterno(), a.usuario(), a.credencial(), a.venceEn(), "oauth"));
-            }
-            return new Vuelta(true, hechas.size() == 1 ? "Se conectó " + hechas.get(0).usuario() + "."
-                    : "Se conectaron " + hechas.size() + " cuentas.", hechas.size());
-        } catch (OAuthMeta.FalloOAuth e) {
-            return new Vuelta(false, e.getMessage(), 0);
-        }
     }
 
     // ------------------------------------------------------------------ gobernar
@@ -311,7 +354,7 @@ public class ConexionCuentas {
             if (!desde.contains(c.estado()) || c.estado().equals(nuevo)) return vista(c);
             Cuenta n = new Cuenta(c.id(), c.red(), c.idExterno(), c.usuario(), nuevo, c.credencialCifrada(), c.kid(), c.venceEn(),
                     c.webhookSuscrito(), c.limites(), "ACTIVA".equals(nuevo), c.sondeo(), revision, c.saludVerificadaEn(), c.ultimoError(),
-                    false, c.creadaEn(), reloj.instant().truncatedTo(ChronoUnit.MICROS));
+                    false, c.creadaEn(), reloj.instant().truncatedTo(ChronoUnit.MICROS), c.idPagina());
             repositorio.actualizar(n);
             auditar(accion, n, null);
             return vista(n);
@@ -324,7 +367,7 @@ public class ConexionCuentas {
             Cuenta c = buscar(id);
             Cuenta n = new Cuenta(c.id(), c.red(), c.idExterno(), c.usuario(), "PAUSADA", null, null, null, false, c.limites(),
                     c.activa(), c.sondeo(), revision, c.saludVerificadaEn(), null, true, c.creadaEn(),
-                    reloj.instant().truncatedTo(ChronoUnit.MICROS));
+                    reloj.instant().truncatedTo(ChronoUnit.MICROS), c.idPagina());
             repositorio.actualizar(n);
             auditar(Acciones.RED_CUENTA_DESCONECTADA, n, null);
             return null;

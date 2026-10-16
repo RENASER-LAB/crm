@@ -1,18 +1,12 @@
 package com.renaser.crm.renaser_crm.redes.automatizacion.web;
 
-import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -25,7 +19,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.renaser.crm.renaser_crm.redes.automatizacion.AutomatizacionProperties;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.ConexionCuentas;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.ConsultasRedes;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.GestionReglas;
@@ -49,8 +42,17 @@ import tools.jackson.databind.node.ObjectNode;
 @ConditionalOnProperty(name = "renaser.gestion-eventos", havingValue = "true")
 public class AutomatizacionesAdminController {
 
-    /** {@code RedCuentaNueva} del contrato. */
-    public record CuentaNueva(String red, String idExterno, String usuario, String credencial, Instant venceEn) {
+    /** Paso 1 del contrato: la red y, solo si se quiere otra clave que la del servidor, el token pegado. */
+    public record Descubrir(String red, String credencial) {
+        /** Nunca el token. */
+        @Override
+        public String toString() {
+            return "Descubrir[" + red + "]";
+        }
+    }
+
+    /** {@code RedCuentaNueva} del contrato: la cuenta elegida y el mismo token. */
+    public record CuentaNueva(String red, String idExterno, String credencial) {
         /** Nunca la credencial. */
         @Override
         public String toString() {
@@ -67,12 +69,11 @@ public class AutomatizacionesAdminController {
     private final PuenteWhatsApp puente;
     private final SelectorDePublicaciones selector;
     private final RecepcionDelPortero recepcion;
-    private final AutomatizacionProperties propiedades;
     private final ObjectMapper json;
 
     public AutomatizacionesAdminController(ConexionCuentas conexion, GestionReglas reglas, ConsultasRedes consultas,
                                            PuenteWhatsApp puente, SelectorDePublicaciones selector,
-                                           RecepcionDelPortero recepcion, AutomatizacionProperties propiedades,
+                                           RecepcionDelPortero recepcion,
                                            ObjectMapper json) {
         this.conexion = conexion;
         this.reglas = reglas;
@@ -80,7 +81,6 @@ public class AutomatizacionesAdminController {
         this.puente = puente;
         this.selector = selector;
         this.recepcion = recepcion;
-        this.propiedades = propiedades;
         this.json = json;
     }
 
@@ -91,26 +91,17 @@ public class AutomatizacionesAdminController {
         return conexion.cuentas();
     }
 
+    /** Paso 1: las cuentas de esa red que ve el token del servidor, o el pegado. El token no se guarda ni se devuelve. */
+    @PostMapping("/cuentas/opciones")
+    public ConexionCuentas.Opciones opciones(@RequestBody Descubrir d) {
+        return conexion.opciones(d.red(), d.credencial());
+    }
+
+    /** Paso 2: conecta la cuenta elegida (guarda el token de su Página y suscribe la app). */
     @PostMapping("/cuentas")
     @ResponseStatus(HttpStatus.CREATED)
     public ConexionCuentas.Vista conectar(@RequestHeader("Idempotency-Key") String clave, @RequestBody CuentaNueva c) {
-        return conexion.conectarConClave(clave, c.red(), c.idExterno(), c.usuario(), c.credencial(), c.venceEn());
-    }
-
-    @PostMapping("/cuentas/{red}/oauth/inicio")
-    public ObjectNode oauthInicio(@PathVariable String red) {
-        return json.createObjectNode().put("url", conexion.iniciarOAuth(red));
-    }
-
-    /** Meta devuelve aquí a la persona; se le manda de vuelta a la consola con el resultado en llano. */
-    @GetMapping("/oauth/vuelta")
-    public ResponseEntity<Void> oauthVuelta(@RequestParam(required = false) String code, @RequestParam String state,
-                                            @RequestParam(required = false) String error) {
-        var v = conexion.vuelta(code, state, error);
-        String base = propiedades.consolaUrl().isBlank() ? "/redes" : propiedades.consolaUrl();
-        String destino = base + (base.contains("?") ? "&" : "?") + "conexion=" + (v.ok() ? "ok" : "error") + "&mensaje="
-                + URLEncoder.encode(v.mensaje(), StandardCharsets.UTF_8);
-        return ResponseEntity.status(HttpStatus.FOUND).header(HttpHeaders.LOCATION, URI.create(destino).toString()).build();
+        return conexion.conectar(clave, c.red(), c.idExterno(), c.credencial());
     }
 
     @PostMapping("/cuentas/{id}/pausar")
