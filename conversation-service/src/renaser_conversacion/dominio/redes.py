@@ -12,7 +12,7 @@ from datetime import timedelta
 from psycopg.types.json import Jsonb
 
 from renaser_conversacion.dominio.atencion import auditar
-from renaser_conversacion.dominio.campanas import registrar_atribucion
+from renaser_conversacion.dominio.campanas import CODIGO_CAMPANA, codigo_en, registrar_atribucion
 from renaser_conversacion.dominio.contratos import (
     AcuseRemoto,
     EventoRed,
@@ -68,6 +68,26 @@ def contenido_de_disparo(texto: str, botones: list[dict]) -> dict:
             "buttons": [{"id": b["payload"][:256], "title": b["titulo"][:20]} for b in respuestas[:3]],
         }
     return {"type": "text", "body": cuerpo[:MAX_TEXTO_RED]}
+
+
+def _codigo_de_la_cuenta(conn, convo, evento, texto: str) -> str | None:
+    """La campaña de la cuenta (spec 016) como evidencia de campaña, la primera vez que esta conversación la
+    ve.
+
+    Es como si la persona hubiera escrito `(c:código)`: el recorrido de la spec 012 arranca y el enlace a
+    WhatsApp lleva el código. Una sola vez por campaña: repetirla en cada mensaje reiniciaría el recorrido.
+    Un código que la persona escribió ella misma manda; uno que no tiene la forma de una campaña no se usa
+    (nunca rompe el ingreso)."""
+    if evento.tipo != "MENSAJE" or not evento.campana_codigo or codigo_en(texto):
+        return None
+    codigo = evento.campana_codigo.strip().lower()
+    if not CODIGO_CAMPANA.fullmatch(codigo):
+        return None
+    ya = conn.execute(
+        "SELECT 1 FROM atribucion_campana WHERE conversacion_id=%s AND codigo=%s LIMIT 1",
+        (convo["id"], codigo),
+    ).fetchone()
+    return None if ya else codigo
 
 
 class IngresoRedes:
@@ -174,7 +194,14 @@ class IngresoRedes:
         }
         # Solo un `(c:código)` que la persona escribió es evidencia de campaña. Lo que viene del comentario
         # (campaña de la regla) lo informa el portero al CRM junto con la interacción, no el bot.
-        registrar_atribucion(conn, self.almacen, cuenta, convo, guardado)
+        registrar_atribucion(
+            conn,
+            self.almacen,
+            cuenta,
+            convo,
+            guardado,
+            codigo_dado=_codigo_de_la_cuenta(conn, convo, evento, texto),
+        )
         if convo["atencion"] == "CERRADA":
             conn.execute(
                 """UPDATE conversacion SET atencion='AUTOMATICA',operador_id=NULL,worker_token=NULL,

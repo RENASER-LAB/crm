@@ -31,7 +31,9 @@ def mundo(almacen):
     almacen.crear_cuenta("renaser-demo", "111", "NUEVO")  # la cuenta de WhatsApp: fija el ámbito del bot
     crm = CRM()
     crm.catalogo |= {
-        "cuentas": [cuenta_json()],
+        "cuentas": [
+            cuenta_json(proposito={"tipo": "EVENTO", "valido": True, "campana": {"codigo": "k3m9x2ab"}})
+        ],
         "reglas": [
             regla_json(
                 acciones=[
@@ -172,7 +174,7 @@ def test_sin_credencial_el_bot_responde_401_y_el_evento_espera(almacen):
 
     from renaser_conversacion.portero.workers.eventos import Procesador as P
 
-    crear_cuenta(almacen, "instagram", IG, canal=True)
+    crear_cuenta(almacen, "instagram", IG, canal=True, proposito="EVENTO", campana="k3m9x2ab")
     bot = TestClient(crear_app(almacen.settings, almacen))
     cliente_bot = ClienteBotHttp("http://bot", "token-que-no-existe", bot)
     carga = {

@@ -39,7 +39,13 @@ public class RepositorioRedes {
     public record Regla(UUID id, UUID cuentaId, String alcance, String publicacionExterna, String publicacionTitulo,
                         String disparador, String parametros, String acciones, int prioridad, UUID campanaId,
                         String etiqueta, boolean activa, long version, long revision, Instant vigenteDesde,
-                        Instant vigenteHasta, boolean tombstone, String creadoPor, Instant creadaEn, Instant actualizadaEn) {
+                        Instant vigenteHasta, boolean tombstone, String creadoPor, Instant creadaEn, Instant actualizadaEn,
+                        String campanaModo) {
+    }
+
+    /** El propósito de una cuenta (V42). Sin fila, la cuenta es {@code NINGUNO}. */
+    public record Proposito(UUID cuentaId, String tipo, UUID campanaId, String texto, String boton, String guia,
+                            String preguntas, String actualizadoPor, Instant actualizadoEn) {
     }
 
     public record Contacto(UUID id, String red, UUID cuentaId, String idExternoHash, String usuario, UUID campanaId,
@@ -54,7 +60,7 @@ public class RepositorioRedes {
     private static final String C_REGLA = """
             id, cuenta_id, alcance, publicacion_externa, publicacion_titulo, disparador, parametros, acciones, prioridad,
             campana_id, etiqueta, activa, version, revision, vigente_desde, vigente_hasta, tombstone, creado_por,
-            created_at, updated_at""";
+            created_at, updated_at, campana_modo""";
     private static final String C_CONTACTO = """
             id, red, cuenta_id, id_externo_hash, usuario, campana_id, regla_id, publicacion_externa, etiquetas,
             telefono_normalizado, metodo_vinculo, vinculado_en, revocado_en, primera_vez, ultima_vez""";
@@ -147,11 +153,11 @@ public class RepositorioRedes {
     }
 
     public void insertar(Regla r) {
-        jdbc.sql("insert into crm.red_regla (" + C_REGLA + ") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+        jdbc.sql("insert into crm.red_regla (" + C_REGLA + ") values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
                 .params(r.id(), r.cuentaId(), r.alcance(), r.publicacionExterna(), r.publicacionTitulo(), r.disparador(),
                         r.parametros(), r.acciones(), r.prioridad(), r.campanaId(), r.etiqueta(), r.activa(), r.version(),
                         r.revision(), ts(r.vigenteDesde()), ts(r.vigenteHasta()), r.tombstone(), r.creadoPor(),
-                        ts(r.creadaEn()), ts(r.actualizadaEn()))
+                        ts(r.creadaEn()), ts(r.actualizadaEn()), r.campanaModo())
                 .update();
     }
 
@@ -159,12 +165,13 @@ public class RepositorioRedes {
         jdbc.sql("""
                 update crm.red_regla set cuenta_id = ?, alcance = ?, publicacion_externa = ?, publicacion_titulo = ?,
                 disparador = ?, parametros = ?, acciones = ?, prioridad = ?, campana_id = ?, etiqueta = ?, activa = ?,
-                version = ?, revision = ?, vigente_desde = ?, vigente_hasta = ?, tombstone = ?, updated_at = ?
+                version = ?, revision = ?, vigente_desde = ?, vigente_hasta = ?, tombstone = ?, updated_at = ?,
+                campana_modo = ?
                 where id = ?""")
                 .params(r.cuentaId(), r.alcance(), r.publicacionExterna(), r.publicacionTitulo(), r.disparador(),
                         r.parametros(), r.acciones(), r.prioridad(), r.campanaId(), r.etiqueta(), r.activa(), r.version(),
                         r.revision(), ts(r.vigenteDesde()), ts(r.vigenteHasta()), r.tombstone(), ts(r.actualizadaEn()),
-                        r.id())
+                        r.campanaModo(), r.id())
                 .update();
     }
 
@@ -220,7 +227,46 @@ public class RepositorioRedes {
                 rs.getObject("campana_id", UUID.class), rs.getString("etiqueta"), rs.getBoolean("activa"),
                 rs.getLong("version"), rs.getLong("revision"), JdbcFechas.instante(rs, "vigente_desde"),
                 JdbcFechas.instante(rs, "vigente_hasta"), rs.getBoolean("tombstone"), rs.getString("creado_por"),
-                JdbcFechas.instante(rs, "created_at"), JdbcFechas.instante(rs, "updated_at"));
+                JdbcFechas.instante(rs, "created_at"), JdbcFechas.instante(rs, "updated_at"), rs.getString("campana_modo"));
+    }
+
+    // ------------------------------------------------------------------ propósito de la cuenta (V42)
+
+    private static final String C_PROPOSITO = "cuenta_id, tipo, campana_id, texto, boton, guia, preguntas, actualizado_por, updated_at";
+
+    public Optional<Proposito> proposito(UUID cuentaId) {
+        return jdbc.sql("select " + C_PROPOSITO + " from crm.red_cuenta_proposito where cuenta_id = ?").param(cuentaId)
+                .query((rs, i) -> proposito(rs)).optional();
+    }
+
+    public List<Proposito> propositos() {
+        return jdbc.sql("select " + C_PROPOSITO + " from crm.red_cuenta_proposito order by cuenta_id")
+                .query((rs, i) -> proposito(rs)).list();
+    }
+
+    /** Inserta o reemplaza el propósito de la cuenta. */
+    public void guardarProposito(Proposito p) {
+        int n = jdbc.sql("""
+                update crm.red_cuenta_proposito set tipo = ?, campana_id = ?, texto = ?, boton = ?, guia = ?, preguntas = ?,
+                actualizado_por = ?, updated_at = ? where cuenta_id = ?""")
+                .params(p.tipo(), p.campanaId(), p.texto(), p.boton(), p.guia(), p.preguntas(), p.actualizadoPor(),
+                        ts(p.actualizadoEn()), p.cuentaId()).update();
+        if (n == 0) {
+            jdbc.sql("insert into crm.red_cuenta_proposito (" + C_PROPOSITO + ") values (?,?,?,?,?,?,?,?,?)")
+                    .params(p.cuentaId(), p.tipo(), p.campanaId(), p.texto(), p.boton(), p.guia(), p.preguntas(),
+                            p.actualizadoPor(), ts(p.actualizadoEn())).update();
+        }
+    }
+
+    private static Proposito proposito(ResultSet rs) throws SQLException {
+        return new Proposito(rs.getObject("cuenta_id", UUID.class), rs.getString("tipo"), rs.getObject("campana_id", UUID.class),
+                rs.getString("texto"), rs.getString("boton"), rs.getString("guia"), rs.getString("preguntas"),
+                rs.getString("actualizado_por"), JdbcFechas.instante(rs, "updated_at"));
+    }
+
+    /** {@code ACTIVA} o {@code ARCHIVADA}; vacío si la campaña ya no existe. */
+    public Optional<String> estadoDeCampana(UUID campanaId) {
+        return jdbc.sql("select estado from crm.campana where id = ?").param(campanaId).query(String.class).optional();
     }
 
     // ------------------------------------------------------------------ contactos de red

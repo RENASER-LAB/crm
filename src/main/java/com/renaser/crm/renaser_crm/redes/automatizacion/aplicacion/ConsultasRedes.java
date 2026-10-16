@@ -22,6 +22,7 @@ import com.renaser.crm.renaser_crm.shared.RecursoNoEncontradoException;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Lo que la consola lee: el registro de interacciones con su motivo, el embudo por publicación, el panel de
@@ -70,9 +71,11 @@ public class ConsultasRedes {
     private final JdbcClient jdbc;
     private final ObjectMapper json;
     private final Clock reloj;
+    private final GestionPropositos propositos;
 
     public ConsultasRedes(RepositorioRedes repositorio, ConexionCuentas cuentas, PorteroApi portero, JdbcClient jdbc,
-                          ObjectMapper json, Clock reloj) {
+                          ObjectMapper json, Clock reloj, GestionPropositos propositos) {
+        this.propositos = propositos;
         this.repositorio = repositorio;
         this.cuentas = cuentas;
         this.portero = portero;
@@ -189,11 +192,106 @@ public class ConsultasRedes {
 
     /** El simulador del portero con canal falso: nada se envía. */
     public JsonNode simular(JsonNode cuerpo) {
+        JsonNode respuesta;
         try {
-            return portero.simular(cuerpo);
+            respuesta = portero.simular(cuerpo);
         } catch (PorteroApi.NoDisponible e) {
             throw new ErroresRedes.NoDisponible("El simulador no está disponible ahora. Reintenta en un momento.");
         }
+        if (respuesta instanceof ObjectNode o) agregarPorCuenta(o, cuerpo.path("regla"));
+        return respuesta;
+    }
+
+    /**
+     * Lo que el portero no sabe y el CRM sí (specs/016): en cada cuenta a la que aplica la regla, qué campaña ofrecería
+     * y de dónde sale (de la regla o de la cuenta), con un aviso en llano si no coincide con lo que la cuenta hace;
+     * y qué pasa en esa cuenta con un mensaje directo que ninguna regla atiende.
+     */
+    private void agregarPorCuenta(ObjectNode respuesta, JsonNode regla) {
+        String modo = regla.path("campanaModo").asString("");
+        UUID campanaId = regla.path("campanaId").isString() ? UUID.fromString(regla.path("campanaId").asString()) : null;
+        if (modo.isBlank()) modo = campanaId != null ? ResolucionDeFlujo.MODO_EXPLICITA : ResolucionDeFlujo.MODO_NINGUNA;
+        UUID cuentaRegla = regla.path("cuentaId").isString() ? UUID.fromString(regla.path("cuentaId").asString()) : null;
+        String codigoExplicito = null;
+        if (ResolucionDeFlujo.MODO_EXPLICITA.equals(modo) && campanaId != null
+                && "ACTIVA".equals(repositorio.estadoDeCampana(campanaId).orElse(null))) {
+            codigoExplicito = repositorio.codigoDeCampana(campanaId).orElse(null);
+        }
+        var elegidos = propositos.elegidos();
+        var porCuenta = respuesta.putArray("porCuenta");
+        var mensajeDirecto = respuesta.putArray("mensajeDirecto");
+        for (Cuenta c : repositorio.cuentas(false)) {
+            if ("TIKTOK".equals(c.red())) continue;
+            if (cuentaRegla != null && !cuentaRegla.equals(c.id())) continue;
+            var p = elegidos.getOrDefault(c.id(), GestionPropositos.sinElegir());
+            var cuentaProp = p.paraResolver();
+            var flujo = ResolucionDeFlujo.flujoDeCuenta(cuentaProp);
+            var efectiva = ResolucionDeFlujo.campanaEfectiva(new ResolucionDeFlujo.ReglaCampana(modo, codigoExplicito), cuentaProp);
+
+            ObjectNode fila = porCuenta.addObject();
+            fila.put("cuentaId", c.id().toString()).put("usuario", c.usuario()).put("red", c.red().toLowerCase());
+            fila.put("propositoTipo", flujo.tipo());
+            fila.set("ofrece", ofrece(efectiva == null ? null : efectiva.codigo(), efectiva == null ? null : efectiva.origen()));
+            String aviso = avisoDeCampana(c, modo, efectiva, flujo, p);
+            if (aviso == null) fila.putNull("aviso"); else fila.put("aviso", aviso);
+
+            ObjectNode directo = mensajeDirecto.addObject();
+            directo.put("cuentaId", c.id().toString()).put("usuario", c.usuario()).put("red", c.red().toLowerCase());
+            directo.put("propositoTipo", flujo.tipo());
+            directo.put("queHace", queHace(flujo, p));
+            directo.set("ofrece", ofrece(flujo.campana(), flujo.campana() == null ? null : ResolucionDeFlujo.DE_CUENTA));
+        }
+    }
+
+    private JsonNode ofrece(String codigo, String origen) {
+        if (codigo == null) return json.nullNode();
+        ObjectNode n = json.createObjectNode();
+        n.put("codigo", codigo).put("origen", origen);
+        var nombre = repositorio.campanaPorCodigoOId(codigo).flatMap(repositorio::nombreDeCampana);
+        if (nombre.isPresent()) n.put("nombre", nombre.get()); else n.putNull("nombre");
+        return n;
+    }
+
+    private String nombreDe(String codigo) {
+        return repositorio.campanaPorCodigoOId(codigo).flatMap(repositorio::nombreDeCampana).orElse(codigo);
+    }
+
+    private String avisoDeCampana(Cuenta c, String modo, ResolucionDeFlujo.Campana efectiva, ResolucionDeFlujo.Flujo flujo,
+                                  GestionPropositos.Vista p) {
+        String quien = "@" + c.usuario();
+        if (ResolucionDeFlujo.MODO_CUENTA.equals(modo) && efectiva == null) {
+            return "En " + quien + " no hay campaña: la regla contestará sin ofrecer ningún evento"
+                    + (p.valido() ? "." : " (" + p.motivo() + ")");
+        }
+        if (ResolucionDeFlujo.MODO_EXPLICITA.equals(modo) && efectiva != null) {
+            if (ResolucionDeFlujo.EVENTO.equals(flujo.tipo()) && flujo.campana() != null && !flujo.campana().equals(efectiva.codigo())) {
+                return quien + " es de «" + nombreDe(flujo.campana()) + "», pero esta regla ofrecerá «" + nombreDe(efectiva.codigo()) + "».";
+            }
+            if (!ResolucionDeFlujo.EVENTO.equals(flujo.tipo())) {
+                return "En " + quien + " esta regla ofrecerá «" + nombreDe(efectiva.codigo()) + "" + "» aunque la cuenta " + frase(flujo.tipo()) + ".";
+            }
+        }
+        return null;
+    }
+
+    private static String frase(String tipo) {
+        return switch (tipo) {
+            case ResolucionDeFlujo.GENERICO -> "responde con su propia guía";
+            case ResolucionDeFlujo.SOLO_ENLACE -> "solo manda el enlace a WhatsApp";
+            case ResolucionDeFlujo.HUMANO -> "pasa los mensajes a una persona";
+            default -> "todavía no tiene un propósito elegido";
+        };
+    }
+
+    private String queHace(ResolucionDeFlujo.Flujo flujo, GestionPropositos.Vista p) {
+        return switch (flujo.tipo()) {
+            case ResolucionDeFlujo.EVENTO -> "Habla solo de «" + nombreDe(flujo.campana()) + "».";
+            case ResolucionDeFlujo.GENERICO -> "Contesta solo con la guía y las preguntas frecuentes de la cuenta; si no sabe, pasa a una persona.";
+            case ResolucionDeFlujo.SOLO_ENLACE -> "Manda un mensaje fijo con el botón a WhatsApp, una vez cada 24 horas.";
+            case ResolucionDeFlujo.HUMANO -> "Pasa la conversación a una persona del equipo.";
+            default -> p.valido() ? "No contesta: la cuenta todavía no tiene un propósito elegido. El mensaje queda en el Registro."
+                    : "No contesta: " + p.motivo() + " El mensaje queda en el Registro.";
+        };
     }
 
     // ------------------------------------------------------------------ medición (tablero mínimo de «Registro»)

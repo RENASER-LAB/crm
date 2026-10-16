@@ -85,8 +85,17 @@ MOTIVOS = {
     "vinculo_no_confirmado",
     "payload_desconocido",
     "derivado_humano",
+    # Spec 016: lo que hace una cuenta con un mensaje directo que ninguna regla atendió.
+    "sin_proposito",
+    "atiende_evento",
+    "atiende_generico",
+    "solo_enlace",
+    "enlace_ya_enviado",
+    "continuacion",
     "ok",
 }
+PROPOSITOS = {"NINGUNO", "EVENTO", "GENERICO", "SOLO_ENLACE", "HUMANO"}
+MODOS_CAMPANA = {"CUENTA", "EXPLICITA", "NINGUNA"}
 # Lo que SC-003 exige como mínimo y lo que la decisión del dueño (producto completo) agrega.
 MINIMO_ADVERSARIALES = 30
 MINIMO_POR_RED = {"instagram": 20, "messenger": 6}
@@ -121,8 +130,13 @@ def validar(datos: dict) -> list[str]:
                 errores.append(f"{i}: cuenta {c} con estado {v.get('estado')!r}")
             if v.get("red") not in {"instagram", "messenger"}:
                 errores.append(f"{i}: cuenta {c} con red {v.get('red')!r}")
+            # Un tipo que el portero no conoce es válido en un escenario: debe tratarse como NINGUNO.
+            if "proposito" in v and not v["proposito"].get("tipo"):
+                errores.append(f"{i}: cuenta {c} con propósito sin tipo")
         for r in e["reglas"]:
-            if r["cuenta"] not in e["cuentas"]:
+            if r.get("campana_modo", "EXPLICITA") not in MODOS_CAMPANA:
+                errores.append(f"{i}: la regla {r['id']} con modo de campaña {r.get('campana_modo')!r}")
+            if r["cuenta"] is not None and r["cuenta"] not in e["cuentas"]:
                 errores.append(
                     f"{i}: la regla {r['id']} apunta a la cuenta {r['cuenta']} que no está declarada"
                 )
@@ -234,6 +248,9 @@ def comparar(esperado: dict, observado: dict) -> list[str]:
         "en_cola_con_no_antes_de",
         "cuenta_con_cola",
         "mensaje_cupo",
+        "bot_llamadas",
+        "bot_campanas",
+        "campanas_ofrecidas",
     ):
         if clave not in esperado:
             continue
@@ -306,6 +323,27 @@ def invariantes(escenario: dict, observado: dict) -> list[str]:
     for v in observado.get("vinculos", []):
         if v.get("metodo") != "codigo_vinculo" or not v.get("evidencia"):
             vetos.append(f"VETO SC-004: vínculo sin evidencia o por método {v.get('metodo')!r}")
+    # Spec 016: NINGUNO nunca llama al bot, y una cuenta de evento solo le entrega SU campaña (o la que una regla
+    # de esa cuenta fija expresamente).
+    explicitas = {
+        r.get("campana") for r in escenario["reglas"] if r.get("campana_modo", "EXPLICITA") == "EXPLICITA"
+    }
+    for llamada in observado.get("bot_llamadas_detalle", []):
+        if llamada.get("via") != "proposito":
+            continue
+        prop = escenario["cuentas"].get(llamada["cuenta"], {}).get("proposito") or {}
+        tipo = prop.get("tipo", "NINGUNO")
+        invalido = prop.get("valido", True) is False or (tipo == "EVENTO" and not prop.get("campana"))
+        if tipo == "NINGUNO" or invalido or tipo not in PROPOSITOS:
+            vetos.append(f"VETO 016-1: la cuenta {llamada['cuenta']} (propósito {tipo}) llamó al bot")
+        elif tipo == "GENERICO" and llamada.get("campana"):
+            vetos.append(
+                f"VETO 016-3: la cuenta {llamada['cuenta']} (GENERICO) entregó la campaña {llamada['campana']!r}"
+            )
+        elif tipo == "EVENTO" and llamada.get("campana") not in {prop.get("campana"), *explicitas}:
+            vetos.append(
+                f"VETO 016-2: la cuenta {llamada['cuenta']} entregó al bot la campaña ajena {llamada.get('campana')!r}"
+            )
     # Suprimidos: nada sale a una persona suprimida después de la baja.
     # FR-021: nunca más del 80 % del cupo por hora de cada cuenta.
     por_hora = Counter((x["cuenta"], int(x.get("hora", 0)) // 3600) for x in envios)

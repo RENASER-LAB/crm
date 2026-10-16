@@ -51,14 +51,15 @@ public class GestionReglas {
     public record Entrada(UUID cuentaId, String alcance, String publicacionExterna, String publicacionTitulo, String disparador,
                           List<String> palabras, String modo, List<String> excluir, List<Accion> acciones, Integer prioridad,
                           UUID campanaId, String etiqueta, List<String> variaciones, Instant vigenteDesde,
-                          Instant vigenteHasta) {
+                          Instant vigenteHasta, String campanaModo) {
     }
 
     /** {@code RedRegla} del contrato. */
     public record Vista(UUID id, UUID cuentaId, String alcance, String publicacionExterna, String publicacionTitulo,
                         String disparador, List<String> palabras, String modo, List<String> excluir, List<Accion> acciones,
                         int prioridad, UUID campanaId, String etiqueta, List<String> variaciones, Instant vigenteDesde,
-                        Instant vigenteHasta, boolean activa, long version, long revision, String campanaNombre) {
+                        Instant vigenteHasta, boolean activa, long version, long revision, String campanaNombre,
+                        String campanaModo) {
     }
 
     private final RepositorioRedes repositorio;
@@ -97,7 +98,7 @@ public class GestionReglas {
                 lista(parametros.get("palabras")), (String) parametros.get("modo"), lista(parametros.get("excluir")),
                 leerAcciones(r.acciones()), r.prioridad(), r.campanaId(), r.etiqueta(), repositorio.variaciones(r.id()),
                 r.vigenteDesde(), r.vigenteHasta(), r.activa(), r.version(), r.revision(),
-                r.campanaId() == null ? null : repositorio.nombreDeCampana(r.campanaId()).orElse(null));
+                r.campanaId() == null ? null : repositorio.nombreDeCampana(r.campanaId()).orElse(null), r.campanaModo());
     }
 
     @SuppressWarnings("unchecked")
@@ -128,8 +129,8 @@ public class GestionReglas {
         return revisiones.cambio(revision -> {
             Instant ahora = ahora();
             Regla r = new Regla(id, e.cuentaId(), limpia.alcance, limpia.publicacion, limpia.titulo, limpia.disparador,
-                    limpia.parametros, limpia.acciones, limpia.prioridad, e.campanaId(), limpia.etiqueta, false, 1, revision,
-                    e.vigenteDesde(), e.vigenteHasta(), false, ACTOR, ahora, ahora);
+                    limpia.parametros, limpia.acciones, limpia.prioridad, limpia.campanaId, limpia.etiqueta, false, 1, revision,
+                    e.vigenteDesde(), e.vigenteHasta(), false, ACTOR, ahora, ahora, limpia.campanaModo);
             repositorio.insertar(r);
             repositorio.guardarVariaciones(id, limpia.variaciones);
             auditar(Acciones.RED_REGLA_CREADA, r);
@@ -143,9 +144,9 @@ public class GestionReglas {
             Regla actual = buscar(id);
             Instant ahora = ahora();
             Regla r = new Regla(id, e.cuentaId(), limpia.alcance, limpia.publicacion, limpia.titulo, limpia.disparador,
-                    limpia.parametros, limpia.acciones, limpia.prioridad, e.campanaId(), limpia.etiqueta, actual.activa(),
+                    limpia.parametros, limpia.acciones, limpia.prioridad, limpia.campanaId, limpia.etiqueta, actual.activa(),
                     actual.version() + 1, revision, e.vigenteDesde(), e.vigenteHasta(), false, actual.creadoPor(),
-                    actual.creadaEn(), ahora);
+                    actual.creadaEn(), ahora, limpia.campanaModo);
             repositorio.actualizar(r);
             repositorio.guardarVariaciones(id, limpia.variaciones);
             auditar(Acciones.RED_REGLA_CAMBIADA, r);
@@ -159,7 +160,7 @@ public class GestionReglas {
         Vista v = vista(actual);
         validar(new Entrada(v.cuentaId(), v.alcance(), v.publicacionExterna(), v.publicacionTitulo(), v.disparador(),
                 v.palabras(), v.modo(), v.excluir(), v.acciones(), v.prioridad(), v.campanaId(), v.etiqueta(), v.variaciones(),
-                v.vigenteDesde(), v.vigenteHasta()));
+                v.vigenteDesde(), v.vigenteHasta(), v.campanaModo()));
         return encender(id, true, Acciones.RED_REGLA_ACTIVADA);
     }
 
@@ -173,7 +174,7 @@ public class GestionReglas {
             if (a.activa() == activa) return vista(a);
             Regla r = new Regla(a.id(), a.cuentaId(), a.alcance(), a.publicacionExterna(), a.publicacionTitulo(), a.disparador(),
                     a.parametros(), a.acciones(), a.prioridad(), a.campanaId(), a.etiqueta(), activa, a.version() + 1, revision,
-                    a.vigenteDesde(), a.vigenteHasta(), false, a.creadoPor(), a.creadaEn(), ahora());
+                    a.vigenteDesde(), a.vigenteHasta(), false, a.creadoPor(), a.creadaEn(), ahora(), a.campanaModo());
             repositorio.actualizar(r);
             auditar(accion, r);
             return vista(r);
@@ -186,7 +187,7 @@ public class GestionReglas {
             Regla a = buscar(id);
             Regla r = new Regla(a.id(), a.cuentaId(), a.alcance(), a.publicacionExterna(), a.publicacionTitulo(), a.disparador(),
                     a.parametros(), a.acciones(), a.prioridad(), a.campanaId(), a.etiqueta(), false, a.version() + 1, revision,
-                    a.vigenteDesde(), a.vigenteHasta(), true, a.creadoPor(), a.creadaEn(), ahora());
+                    a.vigenteDesde(), a.vigenteHasta(), true, a.creadoPor(), a.creadaEn(), ahora(), a.campanaModo());
             repositorio.actualizar(r);
             auditar(Acciones.RED_REGLA_BORRADA, r);
             return null;
@@ -197,7 +198,8 @@ public class GestionReglas {
 
     private record Limpia(String alcance, String publicacion, String titulo, String disparador, String parametros,
                           String acciones, int prioridad, String etiqueta, List<String> variaciones,
-                          List<String> palabras, String modo, List<String> excluir, List<Accion> listaAcciones) {
+                          List<String> palabras, String modo, List<String> excluir, List<Accion> listaAcciones,
+                          UUID campanaId, String campanaModo) {
     }
 
     private Limpia validar(Entrada e) {
@@ -251,9 +253,18 @@ public class GestionReglas {
                 }
             }
         }
-        if (e.campanaId() != null && repositorio.codigoDeCampana(e.campanaId()).isEmpty()) {
-            err.put("campanaId", "Esa campaña ya no existe.");
+        // La campaña de la regla: «la de la cuenta», «una en especial» o «ninguna». Sin modo (clientes anteriores): con
+        // campaña es una en especial; sin ella, ninguna. Solo «una en especial» guarda la campaña.
+        String campanaModo = e.campanaModo() == null || e.campanaModo().isBlank()
+                ? (e.campanaId() != null ? ResolucionDeFlujo.MODO_EXPLICITA : ResolucionDeFlujo.MODO_NINGUNA)
+                : e.campanaModo().strip().toUpperCase(java.util.Locale.ROOT);
+        if (!Set.of(ResolucionDeFlujo.MODO_CUENTA, ResolucionDeFlujo.MODO_EXPLICITA, ResolucionDeFlujo.MODO_NINGUNA).contains(campanaModo)) {
+            err.put("campanaModo", "Elige de qué campaña es: la de cada cuenta, una en especial o ninguna.");
+        } else if (ResolucionDeFlujo.MODO_EXPLICITA.equals(campanaModo)) {
+            if (e.campanaId() == null) err.put("campanaId", "Elige la campaña.");
+            else if (repositorio.codigoDeCampana(e.campanaId()).isEmpty()) err.put("campanaId", "Esa campaña ya no existe.");
         }
+        UUID campanaId = ResolucionDeFlujo.MODO_EXPLICITA.equals(campanaModo) ? e.campanaId() : null;
         if (e.etiqueta() != null && e.etiqueta().length() > 60) err.put("etiqueta", "La etiqueta es muy larga: hasta 60 letras.");
         if (e.vigenteDesde() != null && e.vigenteHasta() != null && e.vigenteHasta().isBefore(e.vigenteDesde())) {
             err.put("vigenteHasta", "Termina antes de empezar.");
@@ -268,7 +279,8 @@ public class GestionReglas {
         return new Limpia(e.alcance(), publicacion == null || publicacion.isEmpty() ? null : publicacion,
                 e.publicacionTitulo() == null || e.publicacionTitulo().isBlank() ? null : e.publicacionTitulo().strip(),
                 e.disparador(), json.writeValueAsString(parametros), json.writeValueAsString(acciones),
-                e.prioridad() == null ? 100 : e.prioridad(), etiqueta, variaciones, palabras, modo, excluir, acciones);
+                e.prioridad() == null ? 100 : e.prioridad(), etiqueta, variaciones, palabras, modo, excluir, acciones,
+                campanaId, campanaModo);
     }
 
     private static List<String> limpiar(List<String> textos) {
@@ -284,7 +296,8 @@ public class GestionReglas {
 
     private static boolean mismoContenido(Vista v, Limpia l) {
         return v.alcance().equals(l.alcance) && v.disparador().equals(l.disparador) && v.palabras().equals(l.palabras)
-                && v.acciones().equals(l.listaAcciones) && v.variaciones().equals(l.variaciones);
+                && v.acciones().equals(l.listaAcciones) && v.variaciones().equals(l.variaciones)
+                && v.campanaModo().equals(l.campanaModo) && java.util.Objects.equals(v.campanaId(), l.campanaId);
     }
 
     private UUID idDe(String clave) {

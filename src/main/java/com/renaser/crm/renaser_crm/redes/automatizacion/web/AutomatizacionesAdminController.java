@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.ConexionCuentas;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.ConsultasRedes;
+import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.GestionPropositos;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.GestionReglas;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.ImportacionConversaciones;
 import com.renaser.crm.renaser_crm.redes.automatizacion.aplicacion.PuenteWhatsApp;
@@ -67,6 +68,7 @@ public class AutomatizacionesAdminController {
     private final ConexionCuentas conexion;
     private final ImportacionConversaciones importacion;
     private final GestionReglas reglas;
+    private final GestionPropositos propositos;
     private final ConsultasRedes consultas;
     private final PuenteWhatsApp puente;
     private final SelectorDePublicaciones selector;
@@ -74,13 +76,14 @@ public class AutomatizacionesAdminController {
     private final ObjectMapper json;
 
     public AutomatizacionesAdminController(ConexionCuentas conexion, ImportacionConversaciones importacion,
-                                           GestionReglas reglas, ConsultasRedes consultas,
+                                           GestionReglas reglas, GestionPropositos propositos, ConsultasRedes consultas,
                                            PuenteWhatsApp puente, SelectorDePublicaciones selector,
                                            RecepcionDelPortero recepcion,
                                            ObjectMapper json) {
         this.conexion = conexion;
         this.importacion = importacion;
         this.reglas = reglas;
+        this.propositos = propositos;
         this.consultas = consultas;
         this.puente = puente;
         this.selector = selector;
@@ -122,6 +125,13 @@ public class AutomatizacionesAdminController {
     @PutMapping("/cuentas/{id}/limites")
     public ConexionCuentas.Vista limites(@PathVariable UUID id, @RequestBody ConexionCuentas.Limites limites) {
         return conexion.cambiarLimites(id, limites);
+    }
+
+    /** «¿Qué hace esta cuenta?» (specs/016): ninguno, evento, solo enlace, persona o guía propia. Auditado. */
+    @PutMapping("/cuentas/{id}/proposito")
+    public ConexionCuentas.Vista cambiarProposito(@PathVariable UUID id, @RequestBody GestionPropositos.Entrada e) {
+        propositos.cambiar(id, e);
+        return conexion.cuenta(id);
     }
 
     @PostMapping("/cuentas/{id}/desconectar")

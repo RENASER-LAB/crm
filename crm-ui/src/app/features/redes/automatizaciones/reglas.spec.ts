@@ -27,7 +27,7 @@ const REGLA: Regla = {
 describe('ReglasAuto', () => {
   const api = {
     reglas: vi.fn(), cuentas: vi.fn(), activarRegla: vi.fn(), borrarRegla: vi.fn(),
-    crearRegla: vi.fn(), cambiarRegla: vi.fn(), publicaciones: vi.fn(), simular: vi.fn(),
+    crearRegla: vi.fn(), cambiarRegla: vi.fn(), publicaciones: vi.fn(), simularCompleto: vi.fn(),
   };
   let fixture: ComponentFixture<ReglasAuto>;
   let el: HTMLElement;
@@ -155,14 +155,18 @@ describe('ReglasAuto', () => {
     await montar();
     boton('Cambiar')!.click();
     await listo();
-    api.simular.mockResolvedValue([
-      { paso: 'PALABRAS', resultado: 'NO_COINCIDE', motivo: 'SIN_COINCIDENCIA' },
-      { paso: 'EXCLUSION', resultado: 'EXCLUIDO', motivo: 'EXCLUIDO' },
-    ]);
+    api.simularCompleto.mockResolvedValue({
+      decisiones: [
+        { paso: 'PALABRAS', resultado: 'NO_COINCIDE', motivo: 'SIN_COINCIDENCIA' },
+        { paso: 'EXCLUSION', resultado: 'EXCLUIDO', motivo: 'EXCLUIDO' },
+      ],
+      por_cuenta: [],
+      mensaje_directo: [],
+    });
     escribir('#sim-texto', 'no quiero catálogo');
     boton('Probar')!.click();
     await listo();
-    expect(api.simular).toHaveBeenCalledTimes(1);
+    expect(api.simularCompleto).toHaveBeenCalledTimes(1);
     expect(texto()).toContain('No coincide');
     expect(texto()).toContain('Palabras que no se atienden');
     expect(texto()).toContain('Tenía una de las palabras que la regla pide no atender.');

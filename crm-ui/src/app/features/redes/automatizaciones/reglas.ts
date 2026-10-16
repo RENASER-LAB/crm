@@ -47,7 +47,7 @@ import { dondeAplica, resumenDeReglaDisparo } from './regla-modelo';
                     <span>{{ cuentaDe(r) }}</span>
                     <span aria-hidden="true">·</span>
                     <span>{{ modo(r) }}</span>
-                    @if (r.campana_nombre) { <app-etiqueta [texto]="r.campana_nombre" tono="acento" /> }
+                    @if (r.campana_nombre) { <app-etiqueta [texto]="r.campana_nombre" tono="acento" /> } @else if (r.campana_modo === 'CUENTA') { <app-etiqueta texto="La campaña de cada cuenta" tono="info" /> }
                   </p>
                 </div>
                 <div class="acciones">

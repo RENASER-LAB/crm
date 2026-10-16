@@ -2468,6 +2468,12 @@ components:
             maxLength: 256
           - type: 'null'
           title: Mid
+        campana_codigo:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Campana Codigo
       additionalProperties: false
       type: object
       required:
@@ -3444,6 +3450,16 @@ components:
           type: boolean
           title: Derivar Humano
           default: false
+        campana_codigo:
+          anyOf:
+          - type: string
+            maxLength: 64
+          - type: 'null'
+          title: Campana Codigo
+        proposito:
+          anyOf:
+          - $ref: '#/components/schemas/PropositoRed'
+          - type: 'null'
       additionalProperties: false
       type: object
       required:
@@ -3720,6 +3736,24 @@ components:
       title: PlantillaDisponible
       description: Plantilla aprobada de servicio con la que la consola responde fuera
         de la ventana (spec 011).
+    PreguntaRed:
+      properties:
+        pregunta:
+          type: string
+          maxLength: 200
+          minLength: 1
+          title: Pregunta
+        respuesta:
+          type: string
+          maxLength: 600
+          minLength: 1
+          title: Respuesta
+      additionalProperties: false
+      type: object
+      required:
+      - pregunta
+      - respuesta
+      title: PreguntaRed
     PresupuestoMetricas:
       properties:
         resource:
@@ -3766,6 +3800,31 @@ components:
       - stopped
       - alerts
       title: PresupuestoMetricas
+    PropositoRed:
+      properties:
+        tipo:
+          type: string
+          const: GENERICO
+          title: Tipo
+        guia:
+          type: string
+          maxLength: 1000
+          title: Guia
+          default: ''
+        preguntas:
+          items:
+            $ref: '#/components/schemas/PreguntaRed'
+          type: array
+          maxItems: 20
+          title: Preguntas
+          default: []
+      additionalProperties: false
+      type: object
+      required:
+      - tipo
+      title: PropositoRed
+      description: 'La guía de una cuenta GENERICO (spec 016): lo único que el bot
+        puede responder en esa cuenta.'
     RecorridoConversacion:
       properties:
         recorrido_id:

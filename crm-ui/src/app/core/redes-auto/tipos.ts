@@ -52,6 +52,86 @@ export interface CuentaAuto {
   motivo?: string | null;
   /** Cómo salió la última importación de conversaciones (la automática al conectar o el botón). */
   historial?: HistorialCuenta | null;
+  /** «¿Qué hace esta cuenta?» (spec 016). Sin él, o en NINGUNO, la cuenta no contesta mensajes directos. */
+  proposito?: PropositoCuenta;
+}
+
+/** Lo que una cuenta hace con un mensaje directo que ninguna regla atendió. NINGUNO es el valor por defecto. */
+export type TipoProposito = 'NINGUNO' | 'EVENTO' | 'GENERICO' | 'SOLO_ENLACE' | 'HUMANO';
+
+export interface PreguntaFrecuente {
+  pregunta: string;
+  respuesta: string;
+}
+
+export interface PropositoCuenta {
+  tipo: TipoProposito;
+  campana_id?: string | null;
+  campana_nombre?: string | null;
+  texto?: string | null;
+  boton?: string | null;
+  guia?: string | null;
+  preguntas: PreguntaFrecuente[];
+  /** false: ya no se puede cumplir (p. ej. su campaña se archivó) y la cuenta no contesta. */
+  valido: boolean;
+  motivo?: string | null;
+}
+
+/** Lo que se manda al cambiar el propósito. */
+export interface PropositoEntrada {
+  tipo: TipoProposito;
+  campana_id?: string | null;
+  texto?: string | null;
+  boton?: string | null;
+  guia?: string | null;
+  preguntas?: PreguntaFrecuente[];
+}
+
+/** De qué campaña es una regla: la de cada cuenta donde actúa, una en especial, o ninguna. */
+export type ModoCampana = 'CUENTA' | 'EXPLICITA' | 'NINGUNA';
+
+export interface OpcionDeProposito {
+  valor: TipoProposito;
+  titulo: string;
+  ayuda: string;
+}
+
+/** Las opciones de «¿Qué hace esta cuenta?», en palabras simples y en el orden en que se ofrecen. */
+export const PROPOSITOS: readonly OpcionDeProposito[] = [
+  { valor: 'EVENTO', titulo: 'Habla de un evento', ayuda: 'Contesta precio, fechas y lugar de una campaña y, para inscribirse, manda a WhatsApp.' },
+  { valor: 'GENERICO', titulo: 'Responde con su propia guía', ayuda: 'Contesta solo con lo que tú escribes aquí: qué hace la cuenta y sus preguntas frecuentes. Si no sabe, pasa a una persona. Nunca inventa precios ni eventos.' },
+  { valor: 'SOLO_ENLACE', titulo: 'Solo manda a WhatsApp', ayuda: 'Responde un mensaje fijo con el botón a WhatsApp. No usa inteligencia artificial.' },
+  { valor: 'HUMANO', titulo: 'Lo atiende una persona', ayuda: 'Los mensajes quedan en la Bandeja esperando a una persona del equipo.' },
+  { valor: 'NINGUNO', titulo: 'No contesta mensajes', ayuda: 'Los mensajes quedan guardados en el Registro, sin respuesta. Es lo más seguro mientras decides.' },
+];
+
+export function nombreDeProposito(tipo: TipoProposito | undefined): string {
+  switch (tipo) {
+    case 'EVENTO':
+      return 'Habla de un evento';
+    case 'GENERICO':
+      return 'Responde con su propia guía';
+    case 'SOLO_ENLACE':
+      return 'Solo manda a WhatsApp';
+    case 'HUMANO':
+      return 'Lo atiende una persona';
+    default:
+      return 'Sin elegir';
+  }
+}
+
+/** Una frase corta para la fila de la cuenta, con su tono. Un propósito que ya no sirve se dice como tal. */
+export function propositoLegible(c: Pick<CuentaAuto, 'proposito'>): Legible {
+  const p = c.proposito;
+  if (!p || p.tipo === 'NINGUNO') return { texto: 'Sin elegir: no contesta mensajes', tono: 'aviso' };
+  if (!p.valido) return { texto: 'No contesta: ' + (p.motivo ?? 'su configuración ya no sirve').replace(/\.$/, ''), tono: 'mal' };
+  if (p.tipo === 'EVENTO') return { texto: 'Habla de «' + (p.campana_nombre ?? 'su campaña') + '»', tono: 'ok' };
+  return { texto: nombreDeProposito(p.tipo), tono: 'ok' };
+}
+
+/** ¿Encenderla así dejaría los mensajes directos sin contestar? */
+export function noContestaMensajes(c: Pick<CuentaAuto, 'proposito'>): boolean {
+  return !c.proposito || c.proposito.tipo === 'NINGUNO' || !c.proposito.valido;
 }
 
 /** Última importación de conversaciones recientes de una cuenta. `aviso` va en lenguaje simple. */
@@ -135,6 +215,8 @@ export interface Regla {
   prioridad: number;
   campana_id?: string | null;
   campana_nombre?: string | null;
+  /** De qué campaña es (spec 016). Sin él: una en especial si hay `campana_id`, y si no, ninguna. */
+  campana_modo?: ModoCampana;
   etiqueta?: string | null;
   variaciones: string[];
   activa: boolean;
@@ -188,6 +270,38 @@ export interface Decision {
   paso: string;
   resultado: string;
   motivo?: string | null;
+}
+
+/** Qué campaña ofrecería una cuenta y de dónde sale (de la regla o de la cuenta). */
+export interface OfreceCampana {
+  codigo: string;
+  nombre?: string | null;
+  origen: 'REGLA' | 'CUENTA';
+}
+
+export interface SimulacionDeCuenta {
+  cuenta_id: string;
+  usuario: string;
+  red: string;
+  proposito: TipoProposito;
+  ofrece: OfreceCampana | null;
+  aviso?: string | null;
+}
+
+export interface SimulacionDeMensaje {
+  cuenta_id: string;
+  usuario: string;
+  red: string;
+  proposito: TipoProposito;
+  que_hace: string;
+  ofrece: OfreceCampana | null;
+}
+
+/** El simulador completo: lo de la regla, lo de cada cuenta y qué pasa con un mensaje directo sin regla. */
+export interface SimulacionCompleta {
+  decisiones: Decision[];
+  por_cuenta: SimulacionDeCuenta[];
+  mensaje_directo: SimulacionDeMensaje[];
 }
 
 export interface EtapaEmbudo {

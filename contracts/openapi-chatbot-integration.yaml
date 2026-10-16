@@ -2494,6 +2494,8 @@ components:
           type: string
         sondeo:
           type: boolean
+        proposito:
+          $ref: '#/components/schemas/PropositoCatalogo'
         tombstone:
           type: boolean
       required:
@@ -2503,6 +2505,57 @@ components:
       - usuario
       - estado
       title: CuentaCatalogo
+      type: object
+    PropositoCatalogo:
+      additionalProperties: false
+      description: '«¿Qué hace esta cuenta?» (specs/016). Falla seguro: un tipo desconocido,
+        valido=false o un EVENTO sin campaña se aplican como NINGUNO (el bot no se llama).'
+      properties:
+        tipo:
+          description: NINGUNO, EVENTO, GENERICO, SOLO_ENLACE o HUMANO; el portero tolera
+            otros valores y los trata como NINGUNO
+          type: string
+        valido:
+          type: boolean
+        motivo:
+          nullable: true
+          type: string
+        campana:
+          additionalProperties: false
+          nullable: true
+          properties:
+            id:
+              format: uuid
+              type: string
+            codigo:
+              type: string
+          type: object
+        texto:
+          description: SOLO_ENLACE, mensaje fijo
+          nullable: true
+          type: string
+        boton:
+          description: SOLO_ENLACE, título del botón
+          nullable: true
+          type: string
+        guia:
+          description: GENERICO
+          nullable: true
+          type: string
+        preguntas:
+          items:
+            additionalProperties: false
+            properties:
+              pregunta:
+                type: string
+              respuesta:
+                type: string
+            type: object
+          type: array
+      required:
+      - tipo
+      - valido
+      title: PropositoCatalogo
       type: object
     ReglaCatalogo:
       additionalProperties: false
@@ -2542,6 +2595,8 @@ components:
           type: integer
         campana:
           additionalProperties: false
+          description: Solo con campana_modo EXPLICITA y una campaña activa; en los
+            demás casos, null
           nullable: true
           properties:
             id:
@@ -2550,6 +2605,14 @@ components:
             codigo:
               type: string
           type: object
+        campana_modo:
+          description: 'CUENTA = la campaña de la cuenta donde actúa (la resuelve el
+            portero), EXPLICITA = la de `campana`, NINGUNA'
+          enum:
+          - CUENTA
+          - EXPLICITA
+          - NINGUNA
+          type: string
         etiqueta:
           nullable: true
           type: string

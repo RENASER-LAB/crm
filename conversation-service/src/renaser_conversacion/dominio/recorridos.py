@@ -258,6 +258,15 @@ def id_campana(campana_id) -> str:
     return f"rec:{campana_id}"
 
 
+def boton_de(entrada: dict) -> str:
+    """El id del botón que tocó la persona. En WhatsApp viene como respuesta interactiva; en una red (spec
+    014) el portero entrega el `payload` del botón y el ingreso lo guarda como el texto del mensaje."""
+    contenido = entrada.get("contenido") or {}
+    return opcion_elegida(contenido) or (
+        str(contenido.get("payload") or "") if contenido.get("tipo") == "BOTON" else ""
+    )
+
+
 def leer_boton(boton: str) -> tuple | None:
     """`("paso", campaña, versión, paso, opción)` o `("rec", campaña)`; None si no es de un recorrido."""
     partes = boton.split(":")
@@ -357,6 +366,9 @@ class Recorridos:
         self.almacen = almacen
         self.herramientas = herramientas
         self.coordinador = coordinador
+        # Lleva a WhatsApp lo que exige un teléfono (inscribirse, reenviar el QR) cuando la persona viene de
+        # una red. Lo pone quien arma los turnos; sin él, esas acciones se derivan a una persona.
+        self.a_whatsapp = None
         # Eventos del CRM relacionados con la persona (async: turno -> {evento_id}); las pruebas lo cambian.
         self.eventos_del_crm = self._eventos_inscritos
 
@@ -466,7 +478,7 @@ class Recorridos:
     # ---- decisión ----
     async def _decidir(self, turno: dict, s: Situacion) -> Decision | None:
         ultima = turno["entradas"][-1]
-        boton = opcion_elegida(ultima.get("contenido") or {})
+        boton = boton_de(ultima)
         referencia = leer_boton(boton) if boton else None
         if referencia and referencia[0] == "rec":
             if referencia[1] in s.versiones:
@@ -893,6 +905,9 @@ class Recorridos:
         elif tipo == "TERMINAR":
             propuesta = menu._con_menu(menu.CORTESIA, "recorrido_terminado")
             cerrar = "TERMINADO"
+        elif tipo in ("INSCRIBIR", "REENVIAR_QR") and turno.get("proveedor", "whatsapp") != "whatsapp":
+            # En una red no hay teléfono verificado: no se inscribe ni se reenvía un QR, se lleva a WhatsApp.
+            propuesta = await self._llevar_a_whatsapp(turno)
         elif tipo == "INSCRIBIR":
             propuesta = await self._inscribir(turno, campana)
             datos_nuevos = propuesta.datos
@@ -934,6 +949,11 @@ class Recorridos:
             )
 
     # ---- acciones que delega ----
+    async def _llevar_a_whatsapp(self, turno: dict) -> Propuesta:
+        if self.a_whatsapp is None:
+            return derivar("recorrido_red_sin_whatsapp")
+        return await asyncio.to_thread(self.a_whatsapp, turno)
+
     async def _inscribir(self, turno: dict, campana: dict) -> Propuesta:
         """La inscripción es la de siempre (consentimiento, nombre, CRM); aquí solo se limita al evento de
         la campaña y a sus días. Sin CRM no se promete nada: queda un aviso y se anota como pendiente."""
@@ -1016,9 +1036,10 @@ class Recorridos:
         from renaser_conversacion.workers.cola import ColaIntegracion
 
         rec = conn.execute(
-            """SELECT r.*,c.cuenta_id,i.interlocutor FROM recorrido r
+            """SELECT r.*,c.cuenta_id,i.interlocutor,cc.proveedor FROM recorrido r
             JOIN conversacion c ON c.id=r.conversacion_id
-            JOIN identidad_canal i ON i.id=c.identidad_id WHERE r.id=%s""",
+            JOIN identidad_canal i ON i.id=c.identidad_id
+            JOIN cuenta_canal cc ON cc.id=c.cuenta_id WHERE r.id=%s""",
             (recorrido_id,),
         ).fetchone()
         secuencia = conn.execute(
@@ -1031,6 +1052,10 @@ class Recorridos:
             hecho_crm_ref) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
             (evento_id, rec["ambito"], recorrido_id, secuencia, tipo, de, a, mensaje_id, accion, hecho),
         )
+        if rec["proveedor"] != "whatsapp":
+            # Una persona de red no tiene teléfono verificado: el contrato del CRM exige uno para acreditarla,
+            # así que el cambio queda solo en el historial local del bot (spec 016).
+            return
         evidencia = conn.execute(
             """SELECT * FROM mensaje WHERE conversacion_id=%s AND direccion='ENTRANTE'
             AND procedencia='VIVO'

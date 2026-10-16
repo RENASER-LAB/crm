@@ -52,7 +52,7 @@ public class ConexionCuentas {
     /** Lo que ve la consola de una cuenta: nada de credencial. */
     public record Vista(UUID id, String red, String idExterno, String usuario, String estado, String motivoEstado,
                         Instant venceEn, boolean webhookSuscrito, Instant saludVerificadaEn, Map<String, Object> limites,
-                        boolean activa, boolean sondeo, long revision) {
+                        boolean activa, boolean sondeo, long revision, GestionPropositos.Vista proposito) {
     }
 
     private final RepositorioRedes repositorio;
@@ -64,10 +64,12 @@ public class ConexionCuentas {
     private final RedesProperties redes;
     private final ObjectMapper json;
     private final Clock reloj;
+    private final GestionPropositos propositos;
 
     public ConexionCuentas(RepositorioRedes repositorio, Revisiones revisiones, CifradoRedes cifrado, ConexionMeta meta,
                            AuditoriaService auditoria, AutomatizacionProperties propiedades,
-                           RedesProperties redes, ObjectMapper json, Clock reloj) {
+                           RedesProperties redes, ObjectMapper json, Clock reloj, GestionPropositos propositos) {
+        this.propositos = propositos;
         this.repositorio = repositorio;
         this.revisiones = revisiones;
         this.cifrado = cifrado;
@@ -96,7 +98,8 @@ public class ConexionCuentas {
 
     public Vista vista(Cuenta c) {
         return new Vista(c.id(), c.red(), c.idExterno(), c.usuario(), c.estado(), motivo(c), c.venceEn(),
-                c.webhookSuscrito(), c.saludVerificadaEn(), limites(c.limites()), c.activa(), c.sondeo(), c.revision());
+                c.webhookSuscrito(), c.saludVerificadaEn(), limites(c.limites()), c.activa(), c.sondeo(), c.revision(),
+                propositos.de(c.id()));
     }
 
     private static String motivo(Cuenta c) {

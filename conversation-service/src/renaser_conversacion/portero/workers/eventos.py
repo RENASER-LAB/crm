@@ -7,7 +7,10 @@
 - MENSAJE (DM, mención o respuesta a historia): primero pasa por las reglas de DM (`PALABRA_EN_DM`,
   `CUALQUIER_DM`, `MENCION_EN_HISTORIA`, `RESPUESTA_A_HISTORIA`, `PALABRA_DE_DERIVACION`...), igual que en el
   simulador: una regla ganadora que envía un DM abre la conversación con un DISPARO sin comentario; una que
-  deriva pasa la conversación a una persona; sin regla (o con «baja») el mensaje va al bot tal cual.
+  deriva pasa la conversación a una persona. Sin regla ganadora manda el PROPÓSITO de la cuenta (spec 016):
+  `NINGUNO` (por defecto) no llama al bot y deja el mensaje en el Registro; `EVENTO` lo entrega con la
+  campaña de la cuenta; `SOLO_ENLACE` manda un texto fijo con el botón a WhatsApp; `HUMANO` lo pasa a una
+  persona. La «baja» siempre va al bot, sea cual sea el propósito.
 - BOTON / LEIDO: se entregan al bot tal cual, en orden por persona.
 - Cuenta pausada o por reconectar: no contesta nada y lo deja dicho (el interruptor por cuenta).
 
@@ -32,17 +35,21 @@ from renaser_conversacion.portero import datos, flujo
 from renaser_conversacion.portero.ajustes import AjustesPortero
 from renaser_conversacion.portero.canales.puerto import EventoEntrante, TipoEvento
 from renaser_conversacion.portero.canales.serial import evento_de_dict
-from renaser_conversacion.portero.dominio import embudo, vinculo
+from renaser_conversacion.portero.dominio import embudo, proposito, vinculo
 from renaser_conversacion.portero.dominio.reglas import Estado
+from renaser_conversacion.portero.dominio.tipos import Efecto
 from renaser_conversacion.portero.workers import envios, sobre
 from renaser_conversacion.portero.workers.bot import ClienteBot
 from renaser_conversacion.portero.workers.latido import Latidos
+from renaser_conversacion.portero.workers.propositos import ESTRATEGIAS
 
 log = logging.getLogger(__name__)
 REINTENTABLES = {401, 403, 408, 425, 429}  # + todo 5xx y la falta de respuesta
 MOTIVO_PAUSADA = "La cuenta está pausada: el interruptor está apagado"
 MOTIVO_RECONEXION = "La cuenta necesita reconectarse: no se contesta hasta entonces"
 MAX_TEXTO_INTERACCION = 500
+# Lo que una regla abrió se sigue atendiendo mientras Instagram deja contestar.
+CONTINUACION = timedelta(hours=24)
 
 
 def _error_corto(exc: Exception) -> str:
@@ -61,8 +68,14 @@ def crudo_hash(ev: EventoEntrante, payload: dict) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def evento_para_bot(ev: EventoEntrante, payload: dict) -> dict:
-    """El evento normalizado como lo espera `POST /v1/redes/eventos` (nunca el nombre real, solo el id)."""
+def evento_para_bot(
+    ev: EventoEntrante, payload: dict, campana_codigo: str | None = None, proposito: dict | None = None
+) -> dict:
+    """El evento normalizado como lo espera `POST /v1/redes/eventos` (nunca el nombre real, solo el id).
+
+    `campana_codigo` es la campaña de la cuenta (propósito `EVENTO`) o de la regla que abrió la
+    conversación: el bot la registra como atribución (como si la persona hubiera escrito `(c:código)`) y
+    limita a ella lo que ofrece."""
     base = {
         "evento_id": ev.evento_id,
         "red": ev.red.upper(),
@@ -83,9 +96,11 @@ def evento_para_bot(ev: EventoEntrante, payload: dict) -> dict:
             "respuesta_a_historia": ev.respuesta_a_historia,
             "mencion_historia": ev.mencion_historia,
             "ref": ev.ref,
+            "campana_codigo": campana_codigo,
+            "proposito": proposito,
         }
     elif ev.tipo == TipoEvento.BOTON:
-        base |= {"payload": ev.payload, "mid": ev.mensaje_id}
+        base |= {"payload": ev.payload, "mid": ev.mensaje_id, "campana_codigo": campana_codigo}
     elif ev.tipo == TipoEvento.LEIDO:
         base |= {"marca": ev.marca}
     return {k: v for k, v in base.items() if v is not None}
@@ -151,15 +166,28 @@ class Procesador:
                 self._comentario(conn, cuenta, ev)
             elif ev.tipo == TipoEvento.MENSAJE:
                 self._mensaje(conn, cuenta, ev, f["payload"])
-            elif ev.tipo in (TipoEvento.BOTON, TipoEvento.LEIDO):
-                self._al_bot(ev, f["payload"])
+            elif ev.tipo == TipoEvento.BOTON:
+                # Un botón sigue la conversación que ya existe; con propósito EVENTO lleva la campaña de la
+                # cuenta.
+                de_cuenta = proposito.flujo_de_cuenta(proposito.cuenta_de_fila(cuenta))
+                campana = de_cuenta.campana if de_cuenta.tipo == proposito.EVENTO else None
+                self.al_bot(ev, f["payload"], campana_codigo=campana)
+            elif ev.tipo == TipoEvento.LEIDO:
+                self.al_bot(ev, f["payload"])
             sobre.resumenes(conn, self._tocadas)
             conn.execute(
                 "UPDATE portero_evento SET estado='PROCESADO', error=%s WHERE id=%s", (nota, f["id"])
             )
 
-    def _al_bot(self, ev: EventoEntrante, payload: dict, derivar: bool = False) -> None:
-        cuerpo = evento_para_bot(ev, payload)
+    def al_bot(
+        self,
+        ev: EventoEntrante,
+        payload: dict,
+        derivar: bool = False,
+        campana_codigo: str | None = None,
+        proposito: dict | None = None,
+    ) -> None:
+        cuerpo = evento_para_bot(ev, payload, campana_codigo, proposito)
         if derivar:
             cuerpo["derivar_humano"] = True
         self._entregar(cuerpo, ev.evento_id)
@@ -193,6 +221,40 @@ class Procesador:
         if fila:
             self._tocadas.append(fila["id"])
 
+    def interaccion_de_mensaje(
+        self,
+        conn,
+        cuenta: dict,
+        ev: EventoEntrante,
+        tipo: str,
+        motivo: str,
+        *,
+        resultado: str = "IGNORADO",
+        pierna_privada: str = "NA",
+        campana: str | None = None,
+    ) -> None:
+        """Deja en el Registro lo que pasó con un mensaje que NINGUNA regla atendió (spec 016): sin regla,
+        con el porqué en llano. Es lo que ve el equipo cuando una cuenta no contesta."""
+        fila = conn.execute(
+            """INSERT INTO portero_interaccion(id, cuenta_id, regla_id, persona_externa, tipo, id_externo,
+            publicacion_externa, texto, resultado, motivo, pierna_privada, usuario, campana_codigo)
+            VALUES (%s,%s,NULL,%s,%s,%s,NULL,%s,%s,%s,%s,%s,%s) RETURNING id""",
+            (
+                nuevo_id(),
+                cuenta["id"],
+                ev.persona.id_externo,
+                tipo,
+                ev.mensaje_id or ev.id_proveedor,
+                (ev.texto or "")[:MAX_TEXTO_INTERACCION],
+                resultado,
+                motivo[:300],
+                pierna_privada,
+                (ev.persona.usuario or None) and ev.persona.usuario[:64],
+                campana,
+            ),
+        ).fetchone()
+        self._tocadas.append(fila["id"])
+
     def _estado(
         self, conn, cuenta_id, persona: str, comentario_id: str | None, ahora: datetime
     ) -> tuple[Estado, frozenset[str]]:
@@ -222,38 +284,51 @@ class Procesador:
                 (cuenta_id, ahora - timedelta(hours=1)),
             )
         }
+        # «Ya la recibió» se cuenta con la campaña EFECTIVA con que se atendió (la heredada de la cuenta
+        # incluida); las filas anteriores a la spec 016 no la guardaron y caen en la de su regla.
         ya = frozenset(
-            r["campana_codigo"]
+            r["campana"]
             for r in conn.execute(
-                """SELECT DISTINCT g.campana_codigo FROM portero_interaccion i
-                JOIN portero_regla g ON g.id = i.regla_id
+                """SELECT DISTINCT COALESCE(i.campana_codigo, g.campana_codigo) AS campana
+                FROM portero_interaccion i LEFT JOIN portero_regla g ON g.id = i.regla_id
                 WHERE i.cuenta_id=%s AND i.persona_externa=%s AND i.resultado='COINCIDIO'
                 AND i.pierna_privada IN ('PENDIENTE','ENVIADA','INCIERTA')
-                AND g.campana_codigo IS NOT NULL""",
+                AND COALESCE(i.campana_codigo, g.campana_codigo) IS NOT NULL""",
                 (cuenta_id, persona),
             )
         )
         return Estado(frozenset(privadas), frozenset(publicas), conteo), ya
 
     def _reglas(self, conn, cuenta: dict) -> list:
-        return [
-            flujo.regla_de_fila(r)
-            for r in conn.execute(
-                "SELECT * FROM portero_regla WHERE activa AND (cuenta_id=%s OR cuenta_id IS NULL)",
-                (cuenta["id"],),
-            )
-        ]
+        """Las reglas de la cuenta, cada una con su campaña EFECTIVA aquí (spec 016): «la de la cuenta» se
+        resuelve con el propósito de ESTA cuenta, así una regla para todas ofrece en cada una lo suyo."""
+        filas = conn.execute(
+            "SELECT * FROM portero_regla WHERE activa AND (cuenta_id=%s OR cuenta_id IS NULL)",
+            (cuenta["id"],),
+        ).fetchall()
+        return proposito.reglas_con_campana_efectiva(
+            [flujo.regla_de_fila(r) for r in filas], proposito.cuenta_de_fila(cuenta)
+        )
 
     def _interacciones(
-        self, conn, cuenta: dict, ev: EventoEntrante, plan: flujo.Plan, tipo: str, id_ext: str
+        self,
+        conn,
+        cuenta: dict,
+        ev: EventoEntrante,
+        plan: flujo.Plan,
+        tipo: str,
+        id_ext: str,
+        reglas: list | None = None,
     ):
         """Una fila por regla evaluada, con su porqué (el «Registro»). Devuelve {regla_id: id|None}."""
         nuevas = {}
+        campana_de = {r.id: r.campana_codigo for r in reglas or ()}
         for d in plan.resolucion.visibles():
             fila = conn.execute(
                 """INSERT INTO portero_interaccion(id, cuenta_id, regla_id, persona_externa, tipo, id_externo,
-                publicacion_externa, texto, resultado, motivo, pierna_publica, pierna_privada, usuario)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                publicacion_externa, texto, resultado, motivo, pierna_publica, pierna_privada, usuario,
+                campana_codigo)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (cuenta_id, id_externo, regla_id) DO NOTHING RETURNING id""",
                 (
                     nuevo_id(),
@@ -269,6 +344,7 @@ class Procesador:
                     d.pierna_publica,
                     d.pierna_privada,
                     ev.persona.usuario[:64] if ev.persona.usuario else None,
+                    campana_de.get(d.regla_id),
                 ),
             ).fetchone()
             nuevas[d.regla_id] = fila["id"] if fila else None
@@ -278,12 +354,9 @@ class Procesador:
 
     # --- mensajes directos, menciones y respuestas a historias ---
     def _mensaje(self, conn, cuenta: dict, ev: EventoEntrante, payload: dict) -> None:
-        # La baja nunca la decide una regla: va directo al bot, que la aplica antes que nada.
+        # La baja nunca la decide una regla ni el propósito: va directo al bot, que la aplica antes que nada.
         if ev.persona is None or es_baja(ev.texto or ""):
-            return self._al_bot(ev, payload)
-        reglas = self._reglas(conn, cuenta)
-        if not reglas:
-            return self._al_bot(ev, payload)
+            return self.al_bot(ev, payload)
         ahora = self.reloj()
         tipo = (
             "MENCION_HISTORIA"
@@ -292,6 +365,9 @@ class Procesador:
             if ev.respuesta_a_historia
             else "MENSAJE"
         )
+        reglas = self._reglas(conn, cuenta)
+        if not reglas:
+            return self._por_proposito(conn, cuenta, ev, payload, tipo, ahora)
         id_ext = ev.mensaje_id or ev.id_proveedor
         primero = not conn.execute(
             """SELECT 1 FROM portero_evento WHERE cuenta_id=%s AND tipo='MENSAJE' AND estado='PROCESADO'
@@ -301,10 +377,10 @@ class Procesador:
         estado, ya = self._estado(conn, cuenta["id"], ev.persona.id_externo, None, ahora)
         er = flujo.evento_de_mensaje(ev, str(cuenta["id"]), tipo, primero, ya)
         plan = flujo.planificar(er, reglas, estado, ahora)
-        nuevas = self._interacciones(conn, cuenta, ev, plan, tipo, id_ext)
+        nuevas = self._interacciones(conn, cuenta, ev, plan, tipo, id_ext, reglas)
         g = plan.ganadora
         if g is None:
-            return self._al_bot(ev, payload)
+            return self._por_proposito(conn, cuenta, ev, payload, tipo, ahora)
         if nuevas.get(g.regla_id) is None:
             return  # ya estaba procesado: reprocesar no repite nada
         interaccion_id = nuevas[g.regla_id]
@@ -313,9 +389,9 @@ class Procesador:
                 "UPDATE portero_interaccion SET motivo=%s WHERE id=%s",
                 (flujo.MOTIVO_VENTANA_DM, interaccion_id),
             )
-            return self._al_bot(ev, payload)
+            return self._por_proposito(conn, cuenta, ev, payload, tipo, ahora)
         if g.resultado == "DERIVADO":
-            return self._al_bot(ev, payload, derivar=True)
+            return self.al_bot(ev, payload, derivar=True)
         if plan.dm:
             if g.resultado == "COINCIDIO":
                 self._contacto(conn, cuenta, ev, plan, ahora)
@@ -328,9 +404,52 @@ class Procesador:
             self._contacto(conn, cuenta, ev, plan, ahora)
         silencio = plan.regla and any(a.get("accion") == "IGNORAR" for a in plan.regla.acciones)
         if not silencio:
-            self._al_bot(ev, payload)  # etiquetar o recursos: la conversación sigue su curso normal
+            # Etiquetar o recursos: la conversación sigue su curso, ahora por el propósito de la cuenta (con
+            # la campaña de la regla, si la tiene).
+            self._por_proposito(conn, cuenta, ev, payload, tipo, ahora, regla=plan.regla)
 
-    def _enlace_whatsapp(self, conn, cuenta: dict, ev: EventoEntrante, plan: flujo.Plan) -> str | None:
+    def _por_proposito(
+        self, conn, cuenta: dict, ev: EventoEntrante, payload: dict, tipo: str, ahora: datetime, regla=None
+    ) -> None:
+        """Ninguna regla atendió el mensaje (o la que ganó no define cómo seguir): manda el propósito de la
+        cuenta.
+
+        Una persona que contesta en las 24 horas siguientes a un mensaje que una regla con campaña le mandó
+        continúa esa conversación (no es un mensaje directo): va al bot con la campaña de esa regla aunque
+        la cuenta no tenga propósito. Todo lo demás lo decide el `ResolutorDeFlujo`; ante una configuración
+        inválida, `NINGUNO`."""
+        cuenta_p = proposito.cuenta_de_fila(cuenta)
+        decidido = (
+            proposito.flujo_tras_regla(
+                proposito.ReglaCampana(regla.campana_modo, regla.campana_codigo), cuenta_p
+            )
+            if regla is not None
+            else proposito.flujo_de_cuenta(cuenta_p)
+        )
+        if decidido.tipo == proposito.NINGUNO:
+            previa = self._campana_que_abrio_una_regla(conn, cuenta, ev, ahora)
+            if previa:
+                return self.al_bot(ev, payload, campana_codigo=previa)
+        ESTRATEGIAS.obtener(decidido.tipo).ejecutar(self, conn, cuenta, ev, payload, decidido, tipo)
+
+    def _campana_que_abrio_una_regla(
+        self, conn, cuenta: dict, ev: EventoEntrante, ahora: datetime
+    ) -> str | None:
+        fila = conn.execute(
+            """SELECT COALESCE(i.campana_codigo, g.campana_codigo) AS campana
+            FROM portero_interaccion i LEFT JOIN portero_regla g ON g.id = i.regla_id
+            WHERE i.cuenta_id=%s AND i.persona_externa=%s AND i.regla_id IS NOT NULL
+            AND i.resultado='COINCIDIO'
+            AND i.pierna_privada IN ('PENDIENTE','ENVIADA','INCIERTA') AND i.creado_en > %s
+            AND COALESCE(i.campana_codigo, g.campana_codigo) IS NOT NULL
+            ORDER BY i.creado_en DESC LIMIT 1""",
+            (cuenta["id"], ev.persona.id_externo, ahora - CONTINUACION),
+        ).fetchone()
+        return fila["campana"] if fila else None
+
+    def enlace_whatsapp(
+        self, conn, cuenta: dict, ev: EventoEntrante, campana_codigo: str | None
+    ) -> str | None:
         from renaser_conversacion.dominio.redes import interlocutor_red
 
         if not self.numero or not cuenta["cuenta_canal_id"]:
@@ -340,12 +459,37 @@ class Procesador:
         )
         if not token:
             return None
-        return vinculo.enlace_whatsapp(
-            self.numero, token, campana_codigo=plan.regla.campana_codigo if plan.regla else None
-        )
+        return vinculo.enlace_whatsapp(self.numero, token, campana_codigo=campana_codigo)
 
     def _disparo_dm(self, conn, cuenta: dict, ev: EventoEntrante, plan: flujo.Plan, tipo: str) -> None:
-        contenido = flujo.contenido_privado(plan.dm, lambda: self._enlace_whatsapp(conn, cuenta, ev, plan))
+        etiqueta = next((e.datos.get("etiqueta") for e in plan.etiquetas), plan.regla.etiqueta)
+        self.enviar_dm(
+            conn,
+            cuenta,
+            ev,
+            plan.dm,
+            regla_id=str(plan.regla.id),
+            campana=plan.regla.campana_codigo,
+            etiqueta=etiqueta,
+        )
+
+    def enviar_dm(
+        self,
+        conn,
+        cuenta: dict,
+        ev: EventoEntrante,
+        efecto: Efecto,
+        *,
+        regla_id: str,
+        campana: str | None,
+        etiqueta: str | None = None,
+        enlace: str | None = None,
+    ) -> None:
+        """Abre la conversación con un mensaje directo (DISPARO sin comentario): lo envía el bot, único
+        emisor."""
+        contenido = flujo.contenido_privado(
+            efecto, lambda: enlace or self.enlace_whatsapp(conn, cuenta, ev, campana)
+        )
         cuerpo = {
             "evento_id": f"{ev.evento_id}:disparo",
             "red": ev.red.upper(),
@@ -357,15 +501,14 @@ class Procesador:
             },
             "crudo_hash": crudo_hash(ev, {"disparo": ev.evento_id}),
             "tipo": "DISPARO",
-            "regla_id": str(plan.regla.id),
+            "regla_id": regla_id,
             "contenido_inicial": contenido,
             "ventana": "MENSAJERIA_24H",
         }
         if ev.texto:
             cuerpo["texto_origen"] = ev.texto[:1000]
-        if plan.regla.campana_codigo:
-            cuerpo["campana_codigo"] = plan.regla.campana_codigo
-        etiqueta = next((e.datos.get("etiqueta") for e in plan.etiquetas), plan.regla.etiqueta)
+        if campana:
+            cuerpo["campana_codigo"] = campana
         if etiqueta:
             cuerpo["etiqueta"] = str(etiqueta)[:64]
         self._entregar(cuerpo, cuerpo["evento_id"])
@@ -376,7 +519,7 @@ class Procesador:
         estado, ya = self._estado(conn, cuenta["id"], ev.persona.id_externo, ev.comentario_id, ahora)
         er = flujo.evento_de_comentario(ev, str(cuenta["id"]), ya)
         plan = flujo.planificar(er, reglas, estado, ahora)
-        nuevas = self._interacciones(conn, cuenta, ev, plan, "COMENTARIO", ev.comentario_id)
+        nuevas = self._interacciones(conn, cuenta, ev, plan, "COMENTARIO", ev.comentario_id, reglas)
         g = plan.ganadora
         if g is None:
             if not plan.resolucion.visibles():
@@ -414,7 +557,7 @@ class Procesador:
 
     def _disparo(self, conn, cuenta: dict, ev: EventoEntrante, plan: flujo.Plan) -> None:
         contenido = flujo.contenido_privado(
-            plan.privada, lambda: self._enlace_whatsapp(conn, cuenta, ev, plan)
+            plan.privada, lambda: self.enlace_whatsapp(conn, cuenta, ev, plan.regla.campana_codigo)
         )
         payload = {"disparo": ev.evento_id}
         cuerpo = {

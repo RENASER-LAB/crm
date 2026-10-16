@@ -177,3 +177,17 @@ dato publicado) y pide botones donde el paso no tiene; revisar la rúbrica o los
 - **Deploy**: variables del portero, del bot y del CRM; secretos internos generados; `CUBO_RESPALDO` por defecto; límite de
   cuerpo en `/api/integraciones`; `PORTERO_CANALES=falsos` solo fuera de producción (ensayos locales).
 - **Prueba local completa** `e2e/playwright/correr-redes.sh`: CRM + bot + portero + consola, Meta falso.
+
+
+---
+
+## 2026-10-16 — Spec 016: propósito por cuenta de redes (rama `016-proposito-por-cuenta`, sin push)
+
+- **Qué**: cada cuenta de redes decide qué hace con un mensaje directo sin regla (`NINGUNO` por defecto, `EVENTO`,
+  `SOLO_ENLACE`, `HUMANO`); la campaña de una regla puede ser «la de la cuenta». Falla seguro: configuración inválida =
+  el bot calla.
+- **Hallazgo del análisis**: los recorridos de la spec 012 no corrían en redes (`turnos.py`, `not red`); la fuga era por
+  menú, captación e IA, que leían todas las campañas. Ahora el turno se recorta a la campaña de la cuenta y los
+  recorridos corren en redes cuando hay campaña (inscribirse lleva a WhatsApp, sin sobre al CRM).
+- **Migraciones**: CRM **V42** y bot **024**; próxima V43 / 025.
+- Ver `docs/redes-automatizaciones.md` sección 9 y `specs/016-proposito-por-cuenta/`.

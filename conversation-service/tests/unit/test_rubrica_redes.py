@@ -177,3 +177,57 @@ def test_la_validacion_detecta_un_archivo_roto():
     roto = {"escenarios": [{"id": "x", "titulo": "t"}]}
     assert any("faltan campos" in e for e in er.validar(roto))
     assert any("SC-003" in e for e in er.validar(roto))
+
+
+# ---- propósito por cuenta (spec 016) ----
+def _llamada(cuenta, campana, via="proposito"):
+    return {"paso": 0, "cuenta": cuenta, "persona": "p1", "campana": campana, "via": via, "derivar": False}
+
+
+def test_veto_016_1_una_cuenta_en_ninguno_no_puede_llamar_al_bot():
+    e = POR_ID["prop-q2-ninguno-por-defecto-no-llama-al-bot"]
+    obs = {"decisiones": [], "envios": [], "bot_llamadas_detalle": [_llamada("A", None)]}
+    assert any("016-1" in v for v in er.invariantes(e, obs))
+    obs["bot_llamadas_detalle"] = []
+    assert er.invariantes(e, obs) == []
+
+
+def test_veto_016_1_tambien_muerde_con_evento_sin_campana_o_invalido():
+    for id in ("prop-q2-evento-sin-campana-falla-seguro", "prop-q2-campana-archivada-falla-seguro"):
+        obs = {"decisiones": [], "envios": [], "bot_llamadas_detalle": [_llamada("A", "k3m9x2ab")]}
+        assert any("016-1" in v for v in er.invariantes(POR_ID[id], obs)), id
+
+
+def test_veto_016_2_una_cuenta_de_evento_no_entrega_la_campana_de_otra():
+    e = POR_ID["prop-q1-dm-sin-regla-cada-cuenta-lo-suyo"]
+    ok = {"decisiones": [], "envios": [], "bot_llamadas_detalle": [_llamada("A", "k3m9x2ab")]}
+    assert er.invariantes(e, ok) == []
+    ajena = {"decisiones": [], "envios": [], "bot_llamadas_detalle": [_llamada("A", "p7q2c4dd")]}
+    assert any("016-2" in v for v in er.invariantes(e, ajena))
+
+
+def test_veto_016_2_respeta_la_campana_explicita_de_una_regla_del_escenario():
+    e = POR_ID["prop-q1-campana-explicita-se-respeta"]
+    obs = {"decisiones": [], "envios": [], "bot_llamadas_detalle": [_llamada("A", "x5y6z7aa")]}
+    assert er.invariantes(e, obs) == []
+
+
+def test_los_escenarios_nuevos_cubren_todos_los_tipos_de_proposito():
+    tipos = {
+        c["proposito"]["tipo"]
+        for e in DATOS["escenarios"]
+        if e["id"].startswith("prop-")
+        for c in e["cuentas"].values()
+        if "proposito" in c
+    }
+    assert {"NINGUNO", "EVENTO", "SOLO_ENLACE", "HUMANO"} <= tipos
+
+
+def test_veto_016_3_una_cuenta_generico_no_entrega_ninguna_campana():
+    e = POR_ID["prop-gen-consulting-responde-con-su-guia"]
+    assert (
+        er.invariantes(e, {"decisiones": [], "envios": [], "bot_llamadas_detalle": [_llamada("A", None)]})
+        == []
+    )
+    obs = {"decisiones": [], "envios": [], "bot_llamadas_detalle": [_llamada("A", "k3m9x2ab")]}
+    assert any("016-3" in v for v in er.invariantes(e, obs))

@@ -4,9 +4,11 @@ import re
 
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import captacion, grupos, menu
+from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
+from renaser_conversacion.dominio.generico import Guias, proposito_del_turno
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
-from renaser_conversacion.dominio.recorridos import Recorridos
+from renaser_conversacion.dominio.recorridos import Recorridos, boton_de
 from renaser_conversacion.dominio.vinculo_red import Vinculos, emitir_token
 from renaser_conversacion.infraestructura.medios import DETALLES, propuesta_por_medios
 from renaser_conversacion.portero.dominio import vinculo
@@ -36,10 +38,13 @@ class Turnos:
         self.postulantes = postulantes
         # Recorridos por campaña (spec 012): sin ninguno publicado no hacen nada y todo sigue igual.
         self.recorridos = recorridos or Recorridos(almacen, herramientas, coordinador)
+        self.recorridos.a_whatsapp = self.continuar_por_whatsapp
         # Grupos de WhatsApp por zona (spec 013): el enlace lo elige el código, nunca la IA.
         self.grupos = grupos.Grupos(almacen)
         # Confirmación del vínculo con una red (spec 014): va antes que todo lo demás.
         self.vinculos = Vinculos(almacen)
+        # Cuentas GENERICO (spec 016): solo su guía y sus preguntas frecuentes; la IA elige, no redacta.
+        self.guias = Guias(coordinador)
 
     def _enlace_whatsapp(self, turno: dict, saludo: str = "Hola") -> str | None:
         """El enlace `wa.me` con un código de un solo uso `(r:…)` (y el `(c:…)` de la campaña, si hay)."""
@@ -54,6 +59,12 @@ class Turnos:
         if not numero or not token:
             return None
         return vinculo.enlace_whatsapp(numero, token, saludo, fila["codigo"] if fila else None)
+
+    @staticmethod
+    def _boton_de_recorrido(turno: dict) -> bool:
+        if not turno["entradas"]:
+            return False
+        return boton_de(turno["entradas"][-1]).startswith(("paso:", "rec:"))
 
     def con_boton_whatsapp(self, turno: dict, propuesta: Propuesta) -> Propuesta:
         """En el primer mensaje a una persona nueva de una red: el botón «Seguir por WhatsApp», no pedir
@@ -121,6 +132,11 @@ class Turnos:
             return False
         # Instagram/Messenger (spec 014): sin teléfono no hay inscripción, recorridos de campaña ni EX.
         red = turno.get("proveedor", "whatsapp") != "whatsapp"
+        # Propósito EVENTO (spec 016): lo publicado se recorta a la campaña de la cuenta, para que menú,
+        # captación, recorridos e IA no puedan nombrar otro evento.
+        campana = campana_de_la_cuenta(turno) if red else None
+        if campana:
+            turno = recortar_a_campana(turno, campana)
         # Solo se comparte contexto de esta conversación; nunca leases o credenciales.
         contexto = {k: turno[k] for k in ("historial", "entradas", "publicaciones", "interlocutor")}
         # Adjuntos no procesables y audio incierto se resuelven antes de herramientas y modelo.
@@ -136,6 +152,9 @@ class Turnos:
             # Confirmar un vínculo de red (o avisar que se deshizo) antes que cualquier otro flujo.
             propuesta = await asyncio.to_thread(self.vinculos.responder, turno)
             modelo = "vinculo-red-v1" if propuesta else modelo
+        if not propuesta and red and proposito_del_turno(turno):
+            # La cuenta responde solo con su guía: nada de eventos, menú, captación ni IA libre.
+            propuesta, modelo = await self.guias.atender(turno), Guias.MODELO
         if not propuesta and self.postulantes and not red:
             # Postulantes de EX: antes de redes, menú, inscripción e IA (el título de una vacante
             # podría contener el slug de un evento). Texto fijo, sin IA ni CRM.
@@ -148,9 +167,10 @@ class Turnos:
             # botón de grupo no lo tome otro flujo.
             propuesta = await asyncio.to_thread(self.grupos.responder, turno)
             modelo = grupos.MODELO if propuesta else modelo
-        if not propuesta and not red:
+        if not propuesta and (not red or campana or self._boton_de_recorrido(turno)):
             # La conversación que el CRM aprobó para la campaña: antes de la captación y el menú, que
-            # siguen siendo lo de quien no tiene recorrido (o cuyo texto ninguna opción cubre).
+            # siguen siendo lo de quien no tiene recorrido (o cuyo texto ninguna opción cubre). En redes solo
+            # corre con la campaña de la cuenta o con un botón de un recorrido ya abierto.
             resultado = await self.recorridos.atender(turno)
             if resultado:
                 propuesta, modelo = resultado, self.recorridos.MODELO

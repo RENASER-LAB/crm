@@ -99,6 +99,39 @@ describe('RedesAutoApi', () => {
     await q;
   });
 
+  it('cambia qué hace la cuenta (PUT) y trae su propósito', async () => {
+    const p = api.cambiarProposito('c1', { tipo: 'EVENTO', campana_id: 'camp1' });
+    const r = http.expectOne(`${BASE}/cuentas/c1/proposito`);
+    expect(r.request.method).toBe('PUT');
+    expect(r.request.body).toEqual({ tipo: 'EVENTO', campanaId: 'camp1', texto: null, boton: null, guia: null, preguntas: [] });
+    r.flush({ id: 'c1', idExterno: '1', red: 'INSTAGRAM', usuario: 'escuela', estado: 'PAUSADA', revision: 3, proposito: { tipo: 'EVENTO', campanaId: 'camp1', campanaNombre: 'Octubre', valido: true } });
+    const c = await p;
+    expect(c.proposito).toMatchObject({ tipo: 'EVENTO', campana_id: 'camp1', campana_nombre: 'Octubre', valido: true, preguntas: [] });
+  });
+
+  it('la campaña de la regla: sin modo, con campaña es «una en especial»; «la de cada cuenta» no manda campaña', () => {
+    expect(reglaDe(REGLA_API).campana_modo).toBe('EXPLICITA');
+    expect(reglaDe({ ...REGLA_API, campanaId: null }).campana_modo).toBe('NINGUNA');
+    expect(reglaDe({ ...REGLA_API, campanaId: null, campanaModo: 'CUENTA' }).campana_modo).toBe('CUENTA');
+    const { id: _id, campana_nombre: _n, ...nueva } = reglaDe(REGLA_API) as ReglaNueva & { id: string; campana_nombre?: string };
+    expect(entradaDe({ ...nueva, campana_modo: 'CUENTA' })).toMatchObject({ campanaModo: 'CUENTA', campanaId: null });
+    expect(entradaDe({ ...nueva, campana_modo: 'EXPLICITA' })).toMatchObject({ campanaModo: 'EXPLICITA', campanaId: 'camp1' });
+  });
+
+  it('el simulador completo trae lo de cada cuenta y qué pasa con un mensaje sin regla', async () => {
+    const p = api.simularCompleto({ id: 'r1' }, { tipo: 'mensaje', texto: 'hola' });
+    const r = http.expectOne(`${BASE}/reglas/simular`);
+    expect(r.request.body.evento.tipo).toBe('DM');
+    r.flush({
+      decisiones: [],
+      porCuenta: [{ cuentaId: 'c1', usuario: 'escuela', red: 'instagram', propositoTipo: 'EVENTO', ofrece: { codigo: 'k3m9x2ab', nombre: 'Octubre', origen: 'CUENTA' }, aviso: null }],
+      mensajeDirecto: [{ cuentaId: 'c1', usuario: 'escuela', red: 'instagram', propositoTipo: 'EVENTO', queHace: 'Habla solo de «Octubre».', ofrece: null }],
+    });
+    const s = await p;
+    expect(s.por_cuenta[0]).toMatchObject({ usuario: 'escuela', proposito: 'EVENTO', ofrece: { codigo: 'k3m9x2ab', origen: 'CUENTA' } });
+    expect(s.mensaje_directo[0].que_hace).toBe('Habla solo de «Octubre».');
+  });
+
   it('lista las cuentas del token: sin credencial usa el del servidor; con ella, la pegada', async () => {
     const p = api.opcionesDeConexion('instagram');
     const r = http.expectOne(`${BASE}/cuentas/opciones`);

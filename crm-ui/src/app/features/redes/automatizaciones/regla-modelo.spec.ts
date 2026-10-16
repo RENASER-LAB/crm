@@ -23,6 +23,7 @@ const BUENO: FormularioRegla = {
   variaciones: 'Te escribimos por privado\nRevisa tus mensajes',
   mensaje: 'Hola, aquí tienes el catálogo',
   botonTitulo: 'Ir a WhatsApp',
+  campanaModo: 'EXPLICITA',
   campana: 'camp-1',
   etiqueta: 'reel-catalogo',
 };
@@ -78,6 +79,7 @@ describe('regla-modelo', () => {
       parametros: { palabras: ['Catálogo', 'PRECIO'], modo: 'PALABRA_EXACTA', excluir: ['no quiero'] },
       prioridad: 50,
       campana_id: 'camp-1',
+      campana_modo: 'EXPLICITA',
       etiqueta: 'reel-catalogo',
       variaciones: ['Te escribimos por privado', 'Revisa tus mensajes'],
       activa: true,
