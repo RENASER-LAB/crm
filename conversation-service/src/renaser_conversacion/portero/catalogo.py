@@ -48,7 +48,8 @@ def separar_cuenta(source_id: str) -> tuple[str, str] | None:
     partes = source_id.split(":", 2)
     if len(partes) != 3 or partes[0] != "cuenta" or not partes[1] or not partes[2]:
         return None
-    return partes[1], partes[2]
+    # El CRM llama «facebook» a la red de la Página en el source_id; el portero la llama «messenger».
+    return ("messenger" if partes[1] == "facebook" else partes[1]), partes[2]
 
 
 def _fecha(valor: Any) -> datetime | None:
@@ -174,6 +175,14 @@ class Catalogo:
             "sondeo": bool(c.get("sondeo", False)),
             "revision": revision,
         }
+        if actual and cred and self.clave and not self._misma_credencial(actual["credencial_cifrada"], cred):
+            # Reconectada con otra credencial: se vuelve a traer la historia una vez.
+            valores |= {
+                "historial_estado": None,
+                "historial_en": None,
+                "historial_intentos": 0,
+                "historial_resumen": None,
+            }
         if not tomb:
             valores["cuenta_canal_id"] = self._cuenta_canal(conn, red, id_externo)
         if actual:

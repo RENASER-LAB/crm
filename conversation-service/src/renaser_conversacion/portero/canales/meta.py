@@ -10,13 +10,22 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable, Iterable, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
 
 from renaser_conversacion.portero.canales.errores import clasificar_respuesta
 from renaser_conversacion.portero.canales.firma import firma_valida
+from renaser_conversacion.portero.canales.historia import (
+    DIAS_ATRAS,
+    MAX_CONVERSACIONES,
+    MAX_MENSAJES,
+    MAX_PAGINAS,
+    ConversacionHistoria,
+    MensajeHistoria,
+    traducir_error,
+)
 from renaser_conversacion.portero.canales.puerto import (
     Boton,
     Capacidades,
@@ -39,6 +48,8 @@ MAX_TITULO_BOTON = 20
 MAX_TEXTO_CON_BOTONES = 640
 MAX_TEXTO_DM = 1000
 DETALLE_RECONEXION = "REQUIERE_RECONEXION"
+# Un mensaje de los últimos minutos todavía puede llegar por el webhook: no se importa (así no se lo roba).
+MARGEN_WEBHOOK = timedelta(minutes=2)
 
 
 def _fecha(valor: Any) -> datetime | None:
@@ -217,6 +228,95 @@ class MetaGraph:
 
     def _comentario_de_sondeo(self, cuenta, publicacion, crudo, desde) -> EventoEntrante | None:
         raise NotImplementedError
+
+    # --- historial reciente (solo lectura; Conversations API) ---
+    plataforma_historia = ""
+
+    def _ruta_conversaciones(self, cuenta: CuentaRed) -> str:
+        raise NotImplementedError
+
+    def conversaciones_recientes(
+        self,
+        cuenta: CuentaRed,
+        *,
+        desde: datetime | None = None,
+        max_conversaciones: int = MAX_CONVERSACIONES,
+        max_mensajes: int = MAX_MENSAJES,
+    ) -> list[ConversacionHistoria]:
+        """Las últimas conversaciones de la cuenta, actualizadas desde `desde` (por defecto 30 días).
+
+        `GET /{page-id}/conversations?platform=...&fields=participants,updated_time,messages.limit(N){...}`
+        con el token de Página en la cabecera. Solo LEE: ni un POST. Pagina con el cursor `after` (nunca sigue
+        la URL `next`, que podría llevar un token) hasta `MAX_PAGINAS` páginas. Lanza `ErrorHistoria`.
+        """
+        ahora = self._reloj()
+        desde = desde or ahora - timedelta(days=DIAS_ATRAS)
+        hasta = ahora - MARGEN_WEBHOOK
+        params = {
+            "platform": self.plataforma_historia,
+            "fields": "participants,updated_time,"
+            f"messages.limit({max_mensajes}){{id,message,from,to,created_time}}",
+            "limit": str(max_conversaciones),
+        }
+        salida: list[ConversacionHistoria] = []
+        for _ in range(MAX_PAGINAS):
+            http, datos = self._llamar("GET", cuenta, self._ruta_conversaciones(cuenta), params=params)
+            if http is None or datos is None or "error" in datos or not 200 <= http < 300:
+                raise traducir_error(self.red, http, datos)
+            filas = [f for f in datos.get("data") or () if isinstance(f, Mapping)]
+            hay_antiguas = False
+            for crudo in filas:
+                actualizada = _fecha(crudo.get("updated_time"))
+                if actualizada is None or actualizada < desde:
+                    hay_antiguas = hay_antiguas or actualizada is not None
+                    continue
+                conv = self._conversacion_historia(cuenta, crudo, actualizada, hasta, max_mensajes)
+                if conv is not None and len(salida) < max_conversaciones:
+                    salida.append(conv)
+            paginacion = datos.get("paging") if isinstance(datos.get("paging"), Mapping) else {}
+            cursores = paginacion.get("cursors") if isinstance(paginacion.get("cursors"), Mapping) else {}
+            despues = cursores.get("after")
+            if not (paginacion.get("next") and despues) or hay_antiguas or len(salida) >= max_conversaciones:
+                break
+            params = {**params, "after": str(despues)}
+        return salida
+
+    def _conversacion_historia(
+        self, cuenta: CuentaRed, crudo: Mapping[str, Any], actualizada: datetime, hasta: datetime, tope: int
+    ) -> ConversacionHistoria | None:
+        propias = {cuenta.id_externo, cuenta.id_pagina} - {""}
+        usuarios: dict[str, str] = {}
+        persona: str | None = None
+        participantes = crudo.get("participants")
+        for p in (participantes.get("data") or ()) if isinstance(participantes, Mapping) else ():
+            if isinstance(p, Mapping) and p.get("id"):
+                if isinstance(p.get("username"), str):
+                    usuarios[str(p["id"])] = p["username"]
+                if str(p["id"]) not in propias and persona is None:
+                    persona = str(p["id"])
+        bloque = crudo.get("messages")
+        mensajes: list[MensajeHistoria] = []
+        for m in (bloque.get("data") or ()) if isinstance(bloque, Mapping) else ():
+            if not isinstance(m, Mapping) or not m.get("id"):
+                continue
+            autor = m.get("from") if isinstance(m.get("from"), Mapping) else {}
+            autor_id = str(autor["id"]) if autor.get("id") else ""
+            cuando = _fecha(m.get("created_time"))
+            if not autor_id or cuando is None or cuando > hasta:
+                continue
+            if isinstance(autor.get("username"), str):
+                usuarios[autor_id] = autor["username"]
+            if autor_id not in propias and persona is None:
+                persona = autor_id
+            texto = m.get("message") if isinstance(m.get("message"), str) and m["message"] else None
+            mensajes.append(
+                MensajeHistoria(str(m["id"]), "CUENTA" if autor_id in propias else "PERSONA", texto, cuando)
+            )
+        if persona is None or not mensajes:
+            return None
+        mensajes.sort(key=lambda x: (x.ocurrio_en, x.id))
+        usuario = usuarios.get(persona, "").lstrip("@")[:64] or None
+        return ConversacionHistoria(persona, usuario, actualizada, tuple(mensajes[-tope:]))
 
 
 def _botones_web(botones: Iterable[Boton], titulo_max: int = MAX_TITULO_BOTON) -> list[dict[str, str]]:

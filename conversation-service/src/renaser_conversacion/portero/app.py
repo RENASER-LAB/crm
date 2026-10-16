@@ -23,6 +23,7 @@ from renaser_conversacion.portero.workers import cupos
 from renaser_conversacion.portero.workers.bot import ClienteBot
 from renaser_conversacion.portero.workers.envios import Despachador
 from renaser_conversacion.portero.workers.eventos import Procesador
+from renaser_conversacion.portero.workers.historial import Importador
 from renaser_conversacion.portero.workers.latido import Latidos
 from renaser_conversacion.portero.workers.renovacion import Renovador
 from renaser_conversacion.portero.workers.salud import Verificador
@@ -63,6 +64,7 @@ def construir_tareas(
         Tarea("agregados", 600, procesador.agregados_para_el_crm),
         Tarea("sobre", 10, EntregaSobre(almacen, crm_sobre, latidos).pasar),
         Tarea("sondeo", 300, Sondeo(almacen, canales, ajustes, latidos).pasar),
+        Tarea("historial", 120, Importador(almacen, canales, bot, ajustes, latidos).pasar),
         Tarea("salud", 3600, Verificador(almacen, canales, ajustes, latidos).pasar),
         Tarea("renovacion", 3600, Renovador(almacen, canales, ajustes, latidos).pasar),
         Tarea("mantenimiento", 3600, mantenimiento(almacen)),
@@ -111,6 +113,9 @@ def crear_app_portero(
         else:
             canales = RegistroCanales.reales(ajustes)
     latidos = latidos or Latidos()
+    from renaser_conversacion.portero.workers.bot import ClienteBotHttp
+
+    bot = bot or ClienteBotHttp(ajustes.bot_url, ajustes.bot_token.get_secret_value())
 
     @asynccontextmanager
     async def lifespan(app):
@@ -121,7 +126,6 @@ def crear_app_portero(
         if con_trabajadores:
             lista = tareas
             if lista is None:
-                from renaser_conversacion.portero.workers.bot import ClienteBotHttp
                 from renaser_conversacion.portero.workers.sobre import ClienteSobreHttp
 
                 # Hacia el CRM el portero se presenta con PORTERO_SERVICIO_TOKEN (la que el CRM espera para
@@ -139,7 +143,7 @@ def crear_app_portero(
                 lista = construir_tareas(
                     store,
                     canales,
-                    bot or ClienteBotHttp(ajustes.bot_url, ajustes.bot_token.get_secret_value()),
+                    bot,
                     crm_sobre or ClienteSobreHttp(ajustes.catalogo_url or settings.crm_base_url, token_crm),
                     ajustes,
                     latidos,
@@ -156,6 +160,7 @@ def crear_app_portero(
     app = FastAPI(title="Portero de redes RENASER", version="0.1.0", lifespan=lifespan)
     app.state.settings, app.state.ajustes, app.state.almacen = settings, ajustes, store
     app.state.canales, app.state.latidos, app.state.contadores = canales, latidos, Counter()
+    app.state.importador = Importador(store, canales, bot, ajustes, latidos)
 
     @app.middleware("http")
     async def correlacion(request: Request, call_next):

@@ -37,6 +37,21 @@ def _iso(f: datetime | None) -> str | None:
     return f.isoformat() if f else None
 
 
+def _historial(fila: dict) -> dict | None:
+    """Última importación de conversaciones: nunca se importó (None) o cómo salió, con su aviso en llano."""
+    estado = fila.get("historial_estado")
+    if estado is None:
+        return None
+    r = fila.get("historial_resumen") or {}
+    return {
+        "estado": estado,
+        "en": _iso(fila.get("historial_en")),
+        "conversaciones": r.get("conversaciones", 0),
+        "mensajes": r.get("mensajes_nuevos", 0),
+        "aviso": r.get("aviso"),
+    }
+
+
 def instantanea_cuenta(conn, fila: dict, latidos: Latidos | None = None, freno_minutos: int = 60) -> dict:
     cola = {
         r["estado"]: r["n"]
@@ -74,6 +89,7 @@ def instantanea_cuenta(conn, fila: dict, latidos: Latidos | None = None, freno_m
         "ultimo_error": fila["ultimo_error"],
         "ultimo_error_en": _iso(fila["ultimo_error_en"]),
         "sondeo": fila["sondeo"],
+        "historial": _historial(fila),
         # Una cuenta frenada (LIMITADA) vuelve sola cuando pasa el freno: la consola muestra a qué hora.
         "reanuda_en": _iso(fila["ultimo_error_en"] + timedelta(minutes=freno_minutos))
         if fila["estado"] == "LIMITADA" and fila["ultimo_error_en"]
