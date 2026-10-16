@@ -31,4 +31,4 @@ set -a
 . "$SALIDA/pila.env"
 set +a
 cd "$RAIZ/e2e/playwright"
-E2E_CAPTURAS="$SALIDA/capturas" E2E_NAVEGADOR="${E2E_NAVEGADOR:-}" npx playwright test tests/redes-recorrido-local.spec.ts "${@:2}"
+E2E_CAPTURAS="$SALIDA/capturas" E2E_NAVEGADOR="${E2E_NAVEGADOR:-}" npx playwright test ${E2E_SPECS:-tests/redes-recorrido-local.spec.ts} "${@:2}"

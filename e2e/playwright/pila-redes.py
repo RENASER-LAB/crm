@@ -37,6 +37,7 @@ BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conv
 CRM_DB = "postgresql://conversation_crm:solo-desarrollo@127.0.0.1:15435/renaser_conversation_crm"
 P_CRM, P_BOT, P_PORTERO, P_CONSOLA = 18297, 18221, 18211, 18300
 PNID, SECRETO = "111", "solo-desarrollo-firma"
+AMBITO = os.environ.get("PILA_AMBITO", "renaser")  # los e2e de postulantes (011) esperan `renaser-demo`
 NUMERO_WA = "51999000111"
 SECRETO_IG = "secreto-instagram-e2e"
 VERIFICACION = "verificacion-e2e"
@@ -85,7 +86,7 @@ def main() -> None:
     servicio, token_portero_bot = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     clave_transito, clave_cifrado = b64_32(), b64_32()
     llaves = json.loads(Path(args.llaves).read_text())
-    permisos = [{"token_sha256": hashlib.sha256(token_crm.encode()).hexdigest(), "ambito": "renaser",
+    permisos = [{"token_sha256": hashlib.sha256(token_crm.encode()).hexdigest(), "ambito": AMBITO,
                  "cuentas": [str(cuenta)], "eventos": "*", "scopes": SCOPES_CRM}]  # fmt: skip
     procesos: list[subprocess.Popen] = []
 
@@ -142,7 +143,7 @@ def main() -> None:
            "CONVERSATION_GRUPO_WHATSAPP_URL": "https://chat.whatsapp.com/PruebaLocal1234567890",
            "CONVERSATION_WHATSAPP_NUMERO": NUMERO_WA,
            "PORTERO_URL": f"http://127.0.0.1:{P_PORTERO}", "PORTERO_SERVICIO_TOKEN": servicio,
-           "PORTERO_PLAZO_ACUSE_S": "120",
+           "PORTERO_PLAZO_ACUSE_S": "120", "CONVERSATION_EX_MODE": "fake",
            "PYDANTIC_AI_NO_BANNER": "1"}  # fmt: skip
     py = str(CS / ".venv/bin/python")
     esperar(f"http://127.0.0.1:{P_CRM}/actuator/health/liveness", 120)
@@ -152,13 +153,13 @@ def main() -> None:
     store.abrir()
     with store.conexion() as conn:
         conn.execute(
-            "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,'renaser',%s,'NUEVO')", (cuenta, PNID)
+            "INSERT INTO cuenta_canal(id,ambito,cuenta_externa,fase) VALUES(%s,%s,%s,'NUEVO')", (cuenta, AMBITO, PNID)
         )
     Presupuestos(store).configurar(
-        "renaser", "modelo", ahora() - timedelta(minutes=1), ahora() + timedelta(days=1), Decimal("3"), "e2e"
+        AMBITO, "modelo", ahora() - timedelta(minutes=1), ahora() + timedelta(days=1), Decimal("3"), "e2e"
     )
     Autenticacion(store).alta_operador(
-        "renaser", OPERADOR, CLAVE_OPERADOR, ["chat:read", "chat:send", "chat:assign", "metrics:read"], [cuenta]
+        AMBITO, OPERADOR, CLAVE_OPERADOR, ["chat:read", "chat:send", "chat:assign", "metrics:read"], [cuenta]
     )
     store.cerrar()
     procesos.append(subprocess.Popen(
@@ -175,7 +176,7 @@ def main() -> None:
                    "PORTERO_BOT_TOKEN": token_portero_bot, "CRM_CATALOGO_URL": f"http://127.0.0.1:{P_CRM}",
                    "REDES_CLAVE_TRANSITO": clave_transito, "META_APP_SECRET_IG": SECRETO_IG,
                    "META_APP_SECRET_FB": "secreto-facebook-e2e", "META_WEBHOOK_VERIFY_TOKEN": VERIFICACION,
-                   "PORTERO_CANALES": "falsos", "PORTERO_AMBITO": "renaser"}  # fmt: skip
+                   "PORTERO_CANALES": "falsos", "PORTERO_AMBITO": AMBITO}  # fmt: skip
     procesos.append(subprocess.Popen(
         [py, "-m", "renaser_conversacion.portero"], env=env_portero, cwd=CS, stdout=abrir("portero"),
         stderr=subprocess.STDOUT,
