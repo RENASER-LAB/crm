@@ -30,7 +30,7 @@ class ErrorDominio(Exception):
 
 class DatoCaptado(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    campo: Literal["nombre", "ciudad", "interes"]
+    campo: Literal["nombre", "ciudad", "interes", "telefono_no_verificado", "correo_no_verificado"]
     valor: str = Field(min_length=1, max_length=256)
     sujeto: Literal["interlocutor"] = "interlocutor"
     evidencia: str = Field(min_length=1, max_length=4096)

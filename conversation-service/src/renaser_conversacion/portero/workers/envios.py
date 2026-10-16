@@ -36,7 +36,7 @@ from renaser_conversacion.portero.canales.puerto import (
     Resultado,
 )
 from renaser_conversacion.portero.canales.registro import RegistroCanales
-from renaser_conversacion.portero.workers import cupos
+from renaser_conversacion.portero.workers import cupos, sobre
 from renaser_conversacion.portero.workers.bot import ClienteBot
 from renaser_conversacion.portero.workers.latido import Latidos
 
@@ -320,14 +320,17 @@ class Despachador:
     def _anotar_pierna(self, conn, fila: dict, estado: str) -> None:
         pierna = PIERNA[estado]
         if fila["cuerpo"].get("publica"):
-            conn.execute(
-                "UPDATE portero_interaccion SET pierna_publica=%s WHERE envio_publico_id=%s",
+            cambiadas = conn.execute(
+                "UPDATE portero_interaccion SET pierna_publica=%s WHERE envio_publico_id=%s RETURNING id",
                 (pierna, fila["id"]),
-            )
+            ).fetchall()
         else:
-            conn.execute(
-                "UPDATE portero_interaccion SET pierna_privada=%s WHERE envio_bot_id=%s", (pierna, fila["id"])
-            )
+            cambiadas = conn.execute(
+                "UPDATE portero_interaccion SET pierna_privada=%s WHERE envio_bot_id=%s RETURNING id",
+                (pierna, fila["id"]),
+            ).fetchall()
+        # El «Registro» del CRM ve cómo terminó cada pierna (enviada, incierta, fallida).
+        sobre.resumenes(conn, [c["id"] for c in cambiadas])
 
     # --- acuse al bot ---
     def _acusar(self, fila: dict, estado: str, detalle: Mapping[str, Any]) -> None:

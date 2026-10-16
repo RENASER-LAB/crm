@@ -91,7 +91,7 @@ def test_comentario_que_coincide_responde_en_publico_dispara_al_bot_y_avisa_al_c
     }
     assert d["ventana"] == "PRIVADA_7D" and d["regla_id"] == str(regla) and len(d["crudo_hash"]) == 64
     # contacto de red para el CRM, con campaña y etiqueta, y el embudo
-    (s,) = sql(almacen, "SELECT * FROM portero_sobre")
+    (s,) = sql(almacen, "SELECT * FROM portero_sobre WHERE cuerpo ? 'contactos'")
     c = s["cuerpo"]["contactos"][0]
     assert (c["campana"], c["etiqueta"], c["id_externo"]) == ("cat-oct", "catalogo", "9001")
     assert c["cuenta"] == f"cuenta:instagram:{IG}" and c["regla"] == str(regla)
@@ -110,7 +110,7 @@ def test_reprocesar_o_repetir_el_evento_no_duplica_nada(mundo):
         p.pasar()
     assert len(bot.eventos) == 1 and len(sql(almacen, "SELECT * FROM portero_envio")) == 1
     assert (
-        len(sql(almacen, "SELECT * FROM portero_sobre")) == 1
+        len(sql(almacen, "SELECT * FROM portero_sobre WHERE cuerpo ? 'contactos'")) == 1
         and len(sql(almacen, "SELECT * FROM portero_interaccion")) == 1
     )
     # aunque el evento se marque pendiente otra vez, la interacción ya existe: nada se repite
@@ -150,7 +150,7 @@ def test_no_coincide_deja_el_motivo_y_no_envia_nada(mundo):
     assert (
         bot.eventos == []
         and sql(almacen, "SELECT * FROM portero_envio") == []
-        and sql(almacen, "SELECT * FROM portero_sobre") == []
+        and sql(almacen, "SELECT * FROM portero_sobre WHERE cuerpo ? 'contactos'") == []
     )
 
 
@@ -177,7 +177,7 @@ def test_si_el_bot_no_responde_se_deshace_todo_y_se_reintenta(mundo):
     bot.disponible = False
     assert p.pasar() == 0
     assert sql(almacen, "SELECT estado FROM portero_evento")[0]["estado"] == "PENDIENTE"
-    for tabla in ("portero_interaccion", "portero_envio", "portero_sobre"):
+    for tabla in ("portero_interaccion", "portero_envio"):
         assert sql(almacen, f"SELECT * FROM {tabla}") == [], tabla  # noqa: S608
     bot.disponible = True
     assert p.pasar() == 1
@@ -238,7 +238,7 @@ def test_comentario_de_hace_8_dias_la_privada_vence_y_no_sale_nada(mundo):
     assert (
         bot.eventos == []
         and sql(almacen, "SELECT * FROM portero_envio") == []
-        and sql(almacen, "SELECT * FROM portero_sobre") == []
+        and sql(almacen, "SELECT * FROM portero_sobre WHERE cuerpo ? 'contactos'") == []
     )
 
 
@@ -402,7 +402,7 @@ def test_palabra_en_dm_abre_la_conversacion_con_un_disparo_sin_comentario(mundo)
     assert d["contenido_inicial"]["texto"] == "Aquí tienes el catálogo" and d["campana_codigo"] == "cat-oct"
     (i,) = sql(almacen, "SELECT * FROM portero_interaccion")
     assert i["tipo"] == "MENSAJE" and i["resultado"] == "COINCIDIO" and i["pierna_privada"] == "PENDIENTE"
-    (s,) = sql(almacen, "SELECT * FROM portero_sobre")
+    (s,) = sql(almacen, "SELECT * FROM portero_sobre WHERE cuerpo ? 'contactos'")
     assert s["cuerpo"]["contactos"][0]["campana"] == "cat-oct"
 
 
@@ -515,3 +515,27 @@ def test_reprocesar_un_dm_con_regla_no_duplica_el_disparo(mundo):
     sql(almacen, "UPDATE portero_evento SET estado='PENDIENTE'")
     p.pasar()
     assert len(bot.eventos) == 1 and len(sql(almacen, "SELECT * FROM portero_interaccion")) == 1
+
+
+def test_el_registro_del_crm_recibe_usuario_texto_y_estado_de_cada_pierna(mundo):
+    almacen, cuenta, bot, p = mundo
+    crear_regla(almacen, cuenta)
+    guardar(almacen, cuenta, comentario("c1", "CATÁLOGO!!"))
+    p.pasar()
+    [s] = sql(almacen, "SELECT cuerpo FROM portero_sobre WHERE cuerpo ? 'resumenes'")
+    [r] = s["cuerpo"]["resumenes"]
+    assert r["usuario"] == "rosa_ig" and r["texto"] == "CATÁLOGO!!" and r["publicacion"] == "reel1"
+    assert (r["pierna_publica"], r["pierna_privada"]) == ("PENDIENTE", "PENDIENTE")
+    # Cuando la pierna privada termina, el mismo registro se reenvía con su estado nuevo (mismo id).
+    from renaser_conversacion.portero.workers.envios import Despachador
+
+    with almacen.conexion() as conn:
+        conn.execute("UPDATE portero_interaccion SET envio_bot_id=%s", (nuevo_id(),))
+        fila = conn.execute("SELECT envio_bot_id AS id FROM portero_interaccion").fetchone()
+        Despachador(almacen, None, bot)._anotar_pierna(conn, {"id": fila["id"], "cuerpo": {}}, "ENTREGADO")
+    segundos = sql(
+        almacen, "SELECT cuerpo FROM portero_sobre WHERE cuerpo ? 'resumenes' ORDER BY created_at, id"
+    )
+    assert len(segundos) == 2
+    nuevo = segundos[1]["cuerpo"]["resumenes"][0]
+    assert nuevo["id"] == r["id"] and nuevo["pierna_privada"] == "ENVIADA"

@@ -127,3 +127,49 @@ async def test_codigo_de_campana_escrito_en_dm_viaja_con_el_sujeto_de_red(almace
     sujeto = t["payload"]["subject_ref"]
     assert t["payload"]["canal"] == "INSTAGRAM" and sujeto["red"] == "INSTAGRAM"
     assert sujeto["interlocutor"] == "9001"
+
+
+async def test_primer_dm_de_una_persona_nueva_ofrece_seguir_por_whatsapp_y_no_pide_el_numero(
+    almacen, api, token, ig, monkeypatch
+):
+    monkeypatch.setenv("CONVERSATION_WHATSAPP_NUMERO", "+51 999 000 111")
+    recibir(api, token, mensaje("instagram:17841400000001:m1", "hola (c:7k2m9qxa)"))
+    turnos = Turnos(almacen, Coordinador(almacen.settings))
+    assert await turnos.una_vez()
+    texto = saliente(almacen)["contenido"]["body"]
+    assert (
+        "Seguir por WhatsApp:" in texto
+        and "teléfono" not in texto.lower().split("seguir por whatsapp")[0][-40:]
+    )
+    url = next(p for p in texto.split() if p.startswith("https://wa.me/"))
+    pedido = parse_qs(urlparse(url).query)["text"][0]
+    assert vinculo.token_en(pedido) and "(c:7k2m9qxa)" in pedido
+    # Solo el primero: la siguiente respuesta no repite el enlace.
+    recibir(api, token, mensaje("instagram:17841400000001:m2", "gracias"))
+    assert await turnos.una_vez()
+    assert "wa.me" not in saliente(almacen)["contenido"]["body"]
+
+
+async def test_telefono_escrito_en_el_chat_queda_sin_verificar_y_no_une_ni_escribe(
+    almacen, api, token, ig, monkeypatch
+):
+    monkeypatch.setenv("CONVERSATION_WHATSAPP_NUMERO", "+51 999 000 111")
+    recibir(api, token, mensaje("instagram:17841400000001:m1", "mi número es 987 654 321, escríbanme"))
+    assert await Turnos(almacen, Coordinador(almacen.settings)).una_vez()
+    [o] = filas(almacen, "observacion")
+    assert o["campo"] == "telefono_no_verificado" and o["valor"] == "987 654 321"
+    texto = saliente(almacen)["contenido"]["body"]
+    assert "no lo uso hasta que lo confirmes" in texto and "https://wa.me/51999000111" in texto
+    # Ni sobre al CRM ni vínculo: lo escrito no verifica nada y nadie le escribe a ese número.
+    assert filas(almacen, "trabajo_integracion") == []
+    assert filas(almacen, "portero_sobre") == []
+    [e] = filas(almacen, "envio")
+    assert e["destino_remoto"] == "portero"  # la única salida es por la propia red
+
+
+async def test_correo_escrito_en_el_chat_tambien_queda_sin_verificar(almacen, api, token, ig, monkeypatch):
+    monkeypatch.setenv("CONVERSATION_WHATSAPP_NUMERO", "+51 999 000 111")
+    recibir(api, token, mensaje("instagram:17841400000001:m1", "rosa.perez@correo.pe"))
+    assert await Turnos(almacen, Coordinador(almacen.settings)).una_vez()
+    [o] = filas(almacen, "observacion")
+    assert o["campo"] == "correo_no_verificado" and o["valor"] == "rosa.perez@correo.pe"

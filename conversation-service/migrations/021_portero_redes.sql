@@ -5,6 +5,12 @@
 -- Decisión del dueño (15/10): no hay piloto; modo_prueba existe pero arranca en false. La seguridad es el
 -- interruptor por cuenta (estado PAUSADA) y el cupo de arranque al 80 % del tope de Meta (columna limites).
 
+-- Un teléfono o un correo que la persona escribe en el chat de una red se guarda como dato SIN verificar: no se
+-- usa para escribirle ni para unir fichas hasta que lo confirme escribiendo el código por WhatsApp.
+ALTER TABLE observacion DROP CONSTRAINT campo_captado;
+ALTER TABLE observacion ADD CONSTRAINT campo_captado
+ CHECK(campo IN ('nombre','ciudad','interes','telefono_no_verificado','correo_no_verificado'));
+
 -- Envíos que el bot delega al portero (Instagram/Messenger). NULL = el despachador del bot envía por WhatsApp.
 ALTER TABLE envio ADD COLUMN destino_remoto text CHECK (destino_remoto IS NULL OR destino_remoto IN ('portero'));
 ALTER TABLE envio ADD COLUMN contexto jsonb;
@@ -44,6 +50,7 @@ CREATE TABLE portero_interaccion (
  id uuid_v7 PRIMARY KEY, cuenta_id uuid_v7 NOT NULL REFERENCES portero_cuenta(id),
  regla_id uuid_v7 REFERENCES portero_regla(id), persona_externa text NOT NULL, tipo text NOT NULL,
  id_externo text NOT NULL, publicacion_externa text, texto text CHECK (texto IS NULL OR length(texto) <= 500),
+ usuario text,  -- usuario público de quien escribió (nunca el nombre real); lo ve el «Registro» de la consola
  resultado text NOT NULL CHECK (resultado IN ('COINCIDIO','NO_COINCIDIO','IGNORADO','DERIVADO')),
  motivo text,
  pierna_publica text NOT NULL DEFAULT 'NA' CHECK (pierna_publica IN ('NA','PENDIENTE','ENVIADA','FALLIDA','INCIERTA','SALTADA','VENCIDA')),

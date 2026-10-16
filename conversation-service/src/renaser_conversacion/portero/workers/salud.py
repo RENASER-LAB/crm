@@ -37,9 +37,7 @@ def _iso(f: datetime | None) -> str | None:
     return f.isoformat() if f else None
 
 
-def instantanea_cuenta(
-    conn, fila: dict, latidos: Latidos | None = None, freno_minutos: int = 60
-) -> dict:
+def instantanea_cuenta(conn, fila: dict, latidos: Latidos | None = None, freno_minutos: int = 60) -> dict:
     cola = {
         r["estado"]: r["n"]
         for r in conn.execute(

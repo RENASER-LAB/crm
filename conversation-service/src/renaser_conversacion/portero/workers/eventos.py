@@ -98,6 +98,7 @@ class Procesador:
         self.latidos = latidos or Latidos()
         self.reloj = reloj or (lambda: datetime.now(UTC))
         self.numero = numero_whatsapp
+        self._tocadas: list = []  # interacciones creadas en el evento en curso: se resumen al CRM al final
 
     def pasar(self, limite: int = 100) -> int:
         with self.almacen.conexion() as conn:
@@ -130,6 +131,7 @@ class Procesador:
 
     # --- un evento ---
     def _procesar(self, f: dict, ev: EventoEntrante) -> None:
+        self._tocadas = []
         with self.almacen.conexion() as conn:
             cuenta = datos.cuenta_por_id(conn, f["cuenta_id"])
             nota = None
@@ -143,6 +145,7 @@ class Procesador:
                 self._mensaje(conn, cuenta, ev, f["payload"])
             elif ev.tipo in (TipoEvento.BOTON, TipoEvento.LEIDO):
                 self._al_bot(ev, f["payload"])
+            sobre.resumenes(conn, self._tocadas)
             conn.execute(
                 "UPDATE portero_evento SET estado='PROCESADO', error=%s WHERE id=%s", (nota, f["id"])
             )
@@ -163,11 +166,11 @@ class Procesador:
 
     # --- comentarios ---
     def _interaccion_sin_regla(self, conn, cuenta: dict, ev: EventoEntrante, motivo: str) -> None:
-        conn.execute(
+        fila = conn.execute(
             """INSERT INTO portero_interaccion(id, cuenta_id, regla_id, persona_externa, tipo, id_externo,
-            publicacion_externa, texto, resultado, motivo)
-            VALUES (%s,%s,NULL,%s,'COMENTARIO',%s,%s,%s,'IGNORADO',%s)
-            ON CONFLICT DO NOTHING""",
+            publicacion_externa, texto, resultado, motivo, usuario)
+            VALUES (%s,%s,NULL,%s,'COMENTARIO',%s,%s,%s,'IGNORADO',%s,%s)
+            ON CONFLICT DO NOTHING RETURNING id""",
             (
                 nuevo_id(),
                 cuenta["id"],
@@ -176,8 +179,11 @@ class Procesador:
                 ev.publicacion,
                 (ev.texto or "")[:MAX_TEXTO_INTERACCION],
                 motivo,
+                (ev.persona.usuario or None) and ev.persona.usuario[:64],
             ),
-        )
+        ).fetchone()
+        if fila:
+            self._tocadas.append(fila["id"])
 
     def _estado(
         self, conn, cuenta_id, persona: str, comentario_id: str | None, ahora: datetime
@@ -238,8 +244,8 @@ class Procesador:
         for d in plan.resolucion.visibles():
             fila = conn.execute(
                 """INSERT INTO portero_interaccion(id, cuenta_id, regla_id, persona_externa, tipo, id_externo,
-                publicacion_externa, texto, resultado, motivo, pierna_publica, pierna_privada)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                publicacion_externa, texto, resultado, motivo, pierna_publica, pierna_privada, usuario)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (cuenta_id, id_externo, regla_id) DO NOTHING RETURNING id""",
                 (
                     nuevo_id(),
@@ -254,9 +260,12 @@ class Procesador:
                     d.motivo[:300],
                     d.pierna_publica,
                     d.pierna_privada,
+                    ev.persona.usuario[:64] if ev.persona.usuario else None,
                 ),
             ).fetchone()
             nuevas[d.regla_id] = fila["id"] if fila else None
+            if fila:
+                self._tocadas.append(fila["id"])
         return nuevas
 
     # --- mensajes directos, menciones y respuestas a historias ---
