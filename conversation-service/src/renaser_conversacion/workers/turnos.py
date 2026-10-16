@@ -5,6 +5,7 @@ import re
 from renaser_conversacion.agentes.validadores import RESPALDO
 from renaser_conversacion.dominio import captacion, grupos, menu
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
+from renaser_conversacion.dominio.generico import Guias, proposito_del_turno
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
 from renaser_conversacion.dominio.recorridos import Recorridos, boton_de
@@ -42,6 +43,8 @@ class Turnos:
         self.grupos = grupos.Grupos(almacen)
         # Confirmación del vínculo con una red (spec 014): va antes que todo lo demás.
         self.vinculos = Vinculos(almacen)
+        # Cuentas GENERICO (spec 016): solo su guía y sus preguntas frecuentes; la IA elige, no redacta.
+        self.guias = Guias(coordinador)
 
     def _enlace_whatsapp(self, turno: dict, saludo: str = "Hola") -> str | None:
         """El enlace `wa.me` con un código de un solo uso `(r:…)` (y el `(c:…)` de la campaña, si hay)."""
@@ -149,6 +152,9 @@ class Turnos:
             # Confirmar un vínculo de red (o avisar que se deshizo) antes que cualquier otro flujo.
             propuesta = await asyncio.to_thread(self.vinculos.responder, turno)
             modelo = "vinculo-red-v1" if propuesta else modelo
+        if not propuesta and red and proposito_del_turno(turno):
+            # La cuenta responde solo con su guía: nada de eventos, menú, captación ni IA libre.
+            propuesta, modelo = await self.guias.atender(turno), Guias.MODELO
         if not propuesta and self.postulantes and not red:
             # Postulantes de EX: antes de redes, menú, inscripción e IA (el título de una vacante
             # podría contener el slug de un evento). Texto fijo, sin IA ni CRM.

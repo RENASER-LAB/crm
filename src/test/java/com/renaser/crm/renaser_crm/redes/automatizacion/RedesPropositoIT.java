@@ -136,6 +136,13 @@ class RedesPropositoIT extends PruebaRedes {
         assertThat(leer(poner(cuenta, "{\"tipo\":\"GENERICO\",\"guia\":\"x\",\"preguntas\":[{\"pregunta\":\"¿Y?\"}]}")
                 .andExpect(status().isUnprocessableContent())).path("campos").has("preguntas")).isTrue();
 
+        assertThat(leer(poner(cuenta, "{\"tipo\":\"GENERICO\",\"guia\":\"" + "x".repeat(1001) + "\"}")
+                .andExpect(status().isUnprocessableContent())).path("campos").path("guia").asString()).contains("hasta 1000");
+        StringBuilder veintiuna = new StringBuilder();
+        for (int i = 0; i < 21; i++) veintiuna.append(i == 0 ? "" : ",").append("{\"pregunta\":\"P").append(i).append("\",\"respuesta\":\"R\"}");
+        assertThat(leer(poner(cuenta, "{\"tipo\":\"GENERICO\",\"guia\":\"x\",\"preguntas\":[" + veintiuna + "]}")
+                .andExpect(status().isUnprocessableContent())).path("campos").path("preguntas").asString()).contains("Hasta 20");
+
         JsonNode h = leer(poner(cuenta, "{\"tipo\":\"HUMANO\"}").andExpect(status().isOk())).path("proposito");
         assertThat(h.path("tipo").asString()).isEqualTo("HUMANO");
         assertThat(h.path("guia").asString("")).isEmpty();

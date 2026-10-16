@@ -68,7 +68,9 @@ def crudo_hash(ev: EventoEntrante, payload: dict) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True, default=str).encode()).hexdigest()
 
 
-def evento_para_bot(ev: EventoEntrante, payload: dict, campana_codigo: str | None = None) -> dict:
+def evento_para_bot(
+    ev: EventoEntrante, payload: dict, campana_codigo: str | None = None, proposito: dict | None = None
+) -> dict:
     """El evento normalizado como lo espera `POST /v1/redes/eventos` (nunca el nombre real, solo el id).
 
     `campana_codigo` es la campaña de la cuenta (propósito `EVENTO`) o de la regla que abrió la
@@ -95,6 +97,7 @@ def evento_para_bot(ev: EventoEntrante, payload: dict, campana_codigo: str | Non
             "mencion_historia": ev.mencion_historia,
             "ref": ev.ref,
             "campana_codigo": campana_codigo,
+            "proposito": proposito,
         }
     elif ev.tipo == TipoEvento.BOTON:
         base |= {"payload": ev.payload, "mid": ev.mensaje_id, "campana_codigo": campana_codigo}
@@ -177,9 +180,14 @@ class Procesador:
             )
 
     def al_bot(
-        self, ev: EventoEntrante, payload: dict, derivar: bool = False, campana_codigo: str | None = None
+        self,
+        ev: EventoEntrante,
+        payload: dict,
+        derivar: bool = False,
+        campana_codigo: str | None = None,
+        proposito: dict | None = None,
     ) -> None:
-        cuerpo = evento_para_bot(ev, payload, campana_codigo)
+        cuerpo = evento_para_bot(ev, payload, campana_codigo, proposito)
         if derivar:
             cuerpo["derivar_humano"] = True
         self._entregar(cuerpo, ev.evento_id)

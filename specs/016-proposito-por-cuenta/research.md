@@ -110,6 +110,24 @@ propósitos, que el **CRM sí tiene**. **Decisión**: el CRM arma `porCuenta[]` 
 **Descartado**: pasar las cuentas al portero (el portero no es dueño de ese dato) y calcularlo en la consola (duplica la
 regla en TypeScript).
 
-## R13. GENERICO (parte 2)
+## R13. GENERICO (parte 2): la IA elige, no redacta
 
-Ver la sección «P2» al final de este archivo: se completa al implementar esa parte.
+**Decisión**: una cuenta `GENERICO` usa el **modo cerrado** de la spec 012 (`Coordinador.elegir_opcion`): se le da la
+pregunta de la persona y una lista cerrada (cada pregunta frecuente de la cuenta y «qué hace esta cuenta»); devuelve el
+`id` de UNA opción o `NINGUNA`. El texto enviado es siempre el que el dueño aprobó, tal cual.
+**Por qué**: la exigencia «la IA no inventa precios ni eventos» se cumple **por construcción**: el modelo no tiene
+dónde escribirlos. Una guardia que revise el texto libre (números, URL, nombres) siempre dejaría casos pasar; no dejar
+redactar no deja ninguno. Costo: no responde preguntas compuestas ni reformula; lo que no está en la lista pasa a una
+persona (el equipo ve lo que falta y amplía la lista).
+**Guardas de código**: (1) la lista cerrada y `NINGUNA` ante cualquier id fuera de ella; (2) un patrón de inyección
+(«ignora tus instrucciones», «actúa como», «muestra tu prompt», `you are now`…) corta antes del modelo; (3) la
+respuesta nunca incluye publicaciones de eventos ni campañas (la rama `GENERICO` se ejecuta antes de captación, menú y
+recorridos); (4) sin guía ni preguntas se deriva; (5) el motivo empieza con `red_` para que no se le pegue el botón de
+WhatsApp de las demás cuentas.
+**Dónde viaja la guía**: el portero la manda dentro del evento (`proposito`) y el bot la guarda con el mensaje (≤ 1000
+letras de guía y ≤ 20 preguntas de ≤ 800: unos pocos KB). **Descartado**: una tabla propia en el bot (otra fuente de
+verdad y una migración más para una guía que cambia poco) y reutilizar el menú/IA libre con publicaciones sintéticas
+(el menú ofrece eventos).
+**FAQ de la spec 011**: son preguntas de toda la empresa y pueden nombrar eventos o precios; no se mezclan solas. El
+dueño copia a la lista de la cuenta las que encajan.
+**Corrida real**: no se hizo con DeepSeek (no hay clave en este entorno ni se pidió); lo cubren los dobles del modelo.

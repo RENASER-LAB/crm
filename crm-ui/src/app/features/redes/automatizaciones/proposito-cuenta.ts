@@ -1,12 +1,20 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { EventosStore } from '../../../core/eventos/eventos-store';
 import { OpcionCampana, OpcionesCampana } from '../../../core/redes-auto/opciones-campana';
-import { CuentaAuto, FalloRedesAuto, PROPOSITOS, PropositoEntrada, RedesAutoApi, TipoProposito } from '../../../core/redes-auto/redes-auto-api';
+import { CuentaAuto, FalloRedesAuto, PROPOSITOS, PreguntaFrecuente, PropositoEntrada, RedesAutoApi, TipoProposito } from '../../../core/redes-auto/redes-auto-api';
 
 /** Lo que falta para guardar el propósito, en palabras llanas. Vacío = se puede guardar. */
-export function faltaDelProposito(tipo: TipoProposito | '', campana: string, boton: string): string | null {
+export const MAX_GUIA = 1000;
+export const MAX_PREGUNTAS = 20;
+
+export function faltaDelProposito(tipo: TipoProposito | '', campana: string, boton: string, guia = '', preguntas: readonly PreguntaFrecuente[] = []): string | null {
   if (!tipo) return 'Elige qué hace esta cuenta.';
   if (tipo === 'EVENTO' && !campana) return 'Elige la campaña de esta cuenta.';
+  if (tipo === 'GENERICO') {
+    if (!guia.trim()) return 'Escribe qué hace esta cuenta y qué no hace: es lo único que podrá contestar.';
+    if (guia.length > MAX_GUIA) return `La guía puede tener hasta ${MAX_GUIA} letras.`;
+    if (preguntas.some((q) => !!q.pregunta.trim() !== !!q.respuesta.trim())) return 'Cada pregunta frecuente necesita la pregunta y su respuesta.';
+  }
   if (boton.trim().length > 20) return 'El texto del botón puede tener hasta 20 letras.';
   return null;
 }
@@ -58,6 +66,26 @@ export function faltaDelProposito(tipo: TipoProposito | '', campana: string, bot
         </fieldset>
       }
 
+      @if (tipo() === 'GENERICO') {
+        <fieldset>
+          <legend>2. La guía de la cuenta</legend>
+          <label>
+            <span class="etiqueta">¿Qué hace esta cuenta y qué no hace? (hasta {{ maxGuia }} letras)</span>
+            <textarea rows="4" [attr.maxlength]="maxGuia" [value]="guia()" (input)="guia.set($any($event.target).value)" placeholder="Renaser Consulting asesora a empresas en ventas. No dicta talleres ni vende entradas." [attr.aria-invalid]="intentado() && !!falta()"></textarea>
+            <span class="nota">Esto se envía tal cual cuando alguien pregunta qué hace la cuenta.</span>
+          </label>
+          <p class="etiqueta">Preguntas frecuentes (opcional, hasta {{ maxPreguntas }})</p>
+          @for (q of preguntas(); track $index; let i = $index) {
+            <div class="pregunta">
+              <input type="text" maxlength="200" [value]="q.pregunta" (input)="cambiarPregunta(i, 'pregunta', $any($event.target).value)" placeholder="Pregunta, por ejemplo: ¿Atienden a pymes?" [attr.aria-label]="'Pregunta ' + (i + 1)" />
+              <textarea rows="2" maxlength="600" [value]="q.respuesta" (input)="cambiarPregunta(i, 'respuesta', $any($event.target).value)" placeholder="Respuesta aprobada" [attr.aria-label]="'Respuesta ' + (i + 1)"></textarea>
+              <button type="button" class="texto" (click)="quitarPregunta(i)" [attr.aria-label]="'Quitar la pregunta ' + (i + 1)">Quitar</button>
+            </div>
+          }
+          @if (preguntas().length < maxPreguntas) { <button type="button" class="texto" (click)="agregarPregunta()">Agregar una pregunta</button> }
+        </fieldset>
+      }
+
       @if (intentado() && falta(); as f) { <p class="error" role="alert">{{ f }}</p> }
       @if (error(); as e) { <p class="error" role="alert">{{ e }}</p> }
       <div class="pie">
@@ -78,6 +106,9 @@ export function faltaDelProposito(tipo: TipoProposito | '', campana: string, bot
     .opcion small, .nota { color: var(--texto-sec); font-size: var(--fs-xs); }
     input:not([type='radio']), select, textarea { width: 100%; box-sizing: border-box; }
     .nota { margin: 0; }
+    .pregunta { display: grid; gap: var(--e-1); padding: var(--e-2); border: 1px solid var(--borde); border-radius: var(--r-md); }
+    .etiqueta { margin: 0; font-weight: 550; }
+    .texto { background: transparent; border-color: transparent; color: var(--acento-texto); justify-self: start; }
     .error { margin: 0; color: var(--mal-texto); font-size: var(--fs-sm); font-weight: 550; }
     [aria-invalid='true'] { border-color: var(--mal-texto); }
     .pie { display: flex; justify-content: flex-end; gap: var(--e-2); }
@@ -98,11 +129,15 @@ export class PropositoCuentaEditor {
   protected readonly campana = signal('');
   protected readonly texto = signal('');
   protected readonly boton = signal('');
+  protected readonly guia = signal('');
+  protected readonly preguntas = signal<PreguntaFrecuente[]>([]);
+  protected readonly maxGuia = MAX_GUIA;
+  protected readonly maxPreguntas = MAX_PREGUNTAS;
   protected readonly campanas = signal<OpcionCampana[]>([]);
   protected readonly intentado = signal(false);
   protected readonly guardando = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly falta = computed(() => faltaDelProposito(this.tipo(), this.campana(), this.boton()));
+  protected readonly falta = computed(() => faltaDelProposito(this.tipo(), this.campana(), this.boton(), this.guia(), this.preguntas()));
 
   constructor() {
     effect(() => {
@@ -113,12 +148,26 @@ export class PropositoCuentaEditor {
         this.campana.set(p?.campana_id ?? '');
         this.texto.set(p?.texto ?? '');
         this.boton.set(p?.boton ?? '');
+        this.guia.set(p?.guia ?? '');
+        this.preguntas.set((p?.preguntas ?? []).map((q) => ({ ...q })));
       });
     });
     effect(() => {
       const lista = this.eventos.eventos.value() ?? [];
       untracked(() => void this.opcionesCampana.deEventos(lista).then((c) => this.campanas.set(c)));
     });
+  }
+
+  protected agregarPregunta(): void {
+    this.preguntas.update((l) => [...l, { pregunta: '', respuesta: '' }]);
+  }
+
+  protected quitarPregunta(i: number): void {
+    this.preguntas.update((l) => l.filter((_, n) => n !== i));
+  }
+
+  protected cambiarPregunta(i: number, campo: keyof PreguntaFrecuente, valor: string): void {
+    this.preguntas.update((l) => l.map((q, n) => (n === i ? { ...q, [campo]: valor } : q)));
   }
 
   protected async guardar(): Promise<void> {
@@ -132,6 +181,8 @@ export class PropositoCuentaEditor {
       campana_id: tipo === 'EVENTO' || tipo === 'SOLO_ENLACE' ? this.campana() || null : null,
       texto: tipo === 'SOLO_ENLACE' ? this.texto().trim() || null : null,
       boton: tipo === 'SOLO_ENLACE' ? this.boton().trim() || null : null,
+      guia: tipo === 'GENERICO' ? this.guia().trim() : null,
+      preguntas: tipo === 'GENERICO' ? this.preguntas().filter((q) => q.pregunta.trim() && q.respuesta.trim()).map((q) => ({ pregunta: q.pregunta.trim(), respuesta: q.respuesta.trim() })) : [],
     };
     try {
       this.guardado.emit(await this.api.cambiarProposito(this.cuenta().id, entrada));

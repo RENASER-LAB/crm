@@ -3825,14 +3825,14 @@ components:
         campanaId: { type: string, format: uuid, nullable: true, description: 'EVENTO: obligatoria y activa. SOLO_ENLACE: opcional (el enlace lleva su código)' }
         texto: { type: string, maxLength: 500, nullable: true, description: 'SOLO_ENLACE: mensaje fijo' }
         boton: { type: string, maxLength: 20, nullable: true, description: 'SOLO_ENLACE: título del botón' }
-        guia: { type: string, maxLength: 4000, nullable: true, description: 'GENERICO: qué hace y qué NO hace la cuenta; es lo único que la IA puede usar' }
-        preguntas: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/RedPropositoPregunta' } }
+        guia: { type: string, maxLength: 1000, nullable: true, description: 'GENERICO: qué hace y qué NO hace la cuenta; se entrega tal cual y es lo único que la IA puede elegir' }
+        preguntas: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/RedPropositoPregunta' } }
     RedPropositoPregunta:
       type: object
       required: [pregunta, respuesta]
       properties:
-        pregunta: { type: string, maxLength: 300 }
-        respuesta: { type: string, maxLength: 1000 }
+        pregunta: { type: string, maxLength: 200 }
+        respuesta: { type: string, maxLength: 600 }
     RedProposito:
       allOf:
         - $ref: '#/components/schemas/RedPropositoEntrada'

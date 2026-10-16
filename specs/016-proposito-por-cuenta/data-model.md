@@ -11,8 +11,8 @@ red_cuenta_proposito            (1:1 con red_cuenta; sin fila = NINGUNO)
   campana_id      uuid NULL -> campana(id)          -- EVENTO: obligatoria; SOLO_ENLACE: opcional
   texto           text NULL (<= 500)                -- SOLO_ENLACE: mensaje fijo (si no, el de siempre)
   boton           text NULL (<= 20)                 -- SOLO_ENLACE: título del botón
-  guia            text NULL (<= 4000)               -- GENERICO (P2): qué hace y qué NO hace la cuenta
-  preguntas       text NOT NULL DEFAULT '[]'        -- GENERICO (P2): [{pregunta, respuesta}] (<= 30)
+  guia            text NULL (<= 1000)               -- GENERICO (P2): qué hace y qué NO hace la cuenta
+  preguntas       text NOT NULL DEFAULT '[]'        -- GENERICO (P2): [{pregunta<=200, respuesta<=600}] (<= 20)
   actualizado_por text NOT NULL, updated_at timestamptz NOT NULL
 
 red_regla  + campana_modo text NOT NULL DEFAULT 'EXPLICITA'
@@ -25,7 +25,7 @@ Reglas de integridad (validadas en `GestionPropositos`, 422 en llano por campo):
 - `EVENTO`: campaña obligatoria, existente y `estado = 'ACTIVA'`. Que tenga recorrido publicado lo comprueba el
   portero/bot al aplicar (R7) y la consola lo avisa; el CRM no lo sabe (el recorrido vive en el bot).
 - `campana_modo = 'EXPLICITA'` exige `campana_id`; `CUENTA` y `NINGUNA` lo ignoran (se guarda NULL).
-- `GENERICO` (P2): `guia` no vacía; 0 a 30 preguntas con respuesta no vacía.
+- `GENERICO` (P2): `guia` no vacía (<= 1000); 0 a 20 preguntas con respuesta no vacía.
 - Auditoría: `RED_CUENTA_PROPOSITO` (actor, tipo antes y después, campaña).
 
 ## Bot/portero: `024_proposito_por_cuenta.sql`

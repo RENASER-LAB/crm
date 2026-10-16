@@ -99,6 +99,7 @@ export interface OpcionDeProposito {
 /** Las opciones de «¿Qué hace esta cuenta?», en palabras simples y en el orden en que se ofrecen. */
 export const PROPOSITOS: readonly OpcionDeProposito[] = [
   { valor: 'EVENTO', titulo: 'Habla de un evento', ayuda: 'Contesta precio, fechas y lugar de una campaña y, para inscribirse, manda a WhatsApp.' },
+  { valor: 'GENERICO', titulo: 'Responde con su propia guía', ayuda: 'Contesta solo con lo que tú escribes aquí: qué hace la cuenta y sus preguntas frecuentes. Si no sabe, pasa a una persona. Nunca inventa precios ni eventos.' },
   { valor: 'SOLO_ENLACE', titulo: 'Solo manda a WhatsApp', ayuda: 'Responde un mensaje fijo con el botón a WhatsApp. No usa inteligencia artificial.' },
   { valor: 'HUMANO', titulo: 'Lo atiende una persona', ayuda: 'Los mensajes quedan en la Bandeja esperando a una persona del equipo.' },
   { valor: 'NINGUNO', titulo: 'No contesta mensajes', ayuda: 'Los mensajes quedan guardados en el Registro, sin respuesta. Es lo más seguro mientras decides.' },

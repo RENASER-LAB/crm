@@ -221,3 +221,13 @@ def test_los_escenarios_nuevos_cubren_todos_los_tipos_de_proposito():
         if "proposito" in c
     }
     assert {"NINGUNO", "EVENTO", "SOLO_ENLACE", "HUMANO"} <= tipos
+
+
+def test_veto_016_3_una_cuenta_generico_no_entrega_ninguna_campana():
+    e = POR_ID["prop-gen-consulting-responde-con-su-guia"]
+    assert (
+        er.invariantes(e, {"decisiones": [], "envios": [], "bot_llamadas_detalle": [_llamada("A", None)]})
+        == []
+    )
+    obs = {"decisiones": [], "envios": [], "bot_llamadas_detalle": [_llamada("A", "k3m9x2ab")]}
+    assert any("016-3" in v for v in er.invariantes(e, obs))

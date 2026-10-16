@@ -126,8 +126,8 @@ regla, y qué pasa con un mensaje directo que ninguna regla atiende.
 ### User Story 6 - Consulting responde con su propia guía (Priority: P2, parte 2)
 
 @renaser.consulting en `GENERICO` contesta con una guía (qué hace la consultora, qué NO hace) y preguntas frecuentes
-escritas por el dueño. La IA solo usa ese texto: no inventa precios, fechas ni eventos; si la pregunta no está
-cubierta, pasa a una persona; un mensaje que intente cambiarle las instrucciones se trata como una pregunta más.
+escritas por el dueño. La IA no redacta: solo elige cuál de esos textos responde. No puede inventar precios, fechas ni eventos; si la pregunta no
+está cubierta, pasa a una persona; un mensaje que intente cambiarle las instrucciones se trata como una pregunta más.
 
 **Independent Test**: Quickstart Q6, `test_proposito_generico.py`, escenarios `prop-gen-*` y la corrida opcional con
 DeepSeek real (≤ 20 escenarios, solo si el dueño la autoriza).

@@ -336,6 +336,10 @@ def invariantes(escenario: dict, observado: dict) -> list[str]:
         invalido = prop.get("valido", True) is False or (tipo == "EVENTO" and not prop.get("campana"))
         if tipo == "NINGUNO" or invalido or tipo not in PROPOSITOS:
             vetos.append(f"VETO 016-1: la cuenta {llamada['cuenta']} (propósito {tipo}) llamó al bot")
+        elif tipo == "GENERICO" and llamada.get("campana"):
+            vetos.append(
+                f"VETO 016-3: la cuenta {llamada['cuenta']} (GENERICO) entregó la campaña {llamada['campana']!r}"
+            )
         elif tipo == "EVENTO" and llamada.get("campana") not in {prop.get("campana"), *explicitas}:
             vetos.append(
                 f"VETO 016-2: la cuenta {llamada['cuenta']} entregó al bot la campaña ajena {llamada.get('campana')!r}"

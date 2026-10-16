@@ -15,7 +15,7 @@ export interface RedPropositoEntrada {
   campanaId?: string | null;
 
   /**
-   * GENERICO: qué hace y qué NO hace la cuenta; es lo único que la IA puede usar
+   * GENERICO: qué hace y qué NO hace la cuenta; se entrega tal cual y es lo único que la IA puede elegir
    */
   guia?: string | null;
   preguntas?: Array<RedPropositoPregunta>;

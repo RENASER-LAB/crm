@@ -11,6 +11,7 @@ Registro con el porqué.
 - `EVENTO`: lo entrega al bot con la campaña de la cuenta; el bot usa los recorridos de la spec 012 de esa
 campaña.
 - `SOLO_ENLACE`: un texto fijo con el botón a WhatsApp, a lo más una vez cada 24 h por persona. Sin IA.
+- `GENERICO`: lo entrega al bot con la guía y las preguntas de la cuenta; el bot elige, no redacta.
 - `HUMANO`: lo entrega al bot solo para dejarlo en la Bandeja y pasar la conversación a una persona.
 """
 
@@ -98,6 +99,27 @@ class _Evento:
         p.al_bot(ev, payload, campana_codigo=flujo.campana)
 
 
+class _Generico:
+    """La cuenta responde solo con su guía y sus preguntas frecuentes: se las entrega al bot junto con el
+    mensaje.
+
+    El bot no redacta (`dominio/generico.py`): elige entre ellas o, si no hay respuesta, pasa a una
+    persona."""
+
+    tipo = proposito.GENERICO
+
+    def ejecutar(self, p, conn, cuenta, ev, payload, flujo, tipo_evento) -> None:
+        p.al_bot(
+            ev,
+            payload,
+            proposito={
+                "tipo": proposito.GENERICO,
+                "guia": (flujo.guia or "")[:1000],
+                "preguntas": [{"pregunta": q, "respuesta": r} for q, r in flujo.preguntas[:20]],
+            },
+        )
+
+
 class _Humano:
     tipo = proposito.HUMANO
 
@@ -159,5 +181,6 @@ class _SoloEnlace:
 
 ESTRATEGIAS.registrar(_Ninguno())
 ESTRATEGIAS.registrar(_Evento())
+ESTRATEGIAS.registrar(_Generico())
 ESTRATEGIAS.registrar(_Humano())
 ESTRATEGIAS.registrar(_SoloEnlace())

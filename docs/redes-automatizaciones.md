@@ -250,6 +250,7 @@ ninguna regla lo atiende. Sin propósito, el bot no contesta (así ninguna cuent
 | Habla de un evento | Responde precio, fechas, lugar y grupo **solo de la campaña elegida**; para inscribirse manda a WhatsApp. | Paraíso de Renaser, Escuela, Kelin, Darren |
 | Solo manda a WhatsApp | Un mensaje fijo con el botón a WhatsApp, una vez cada 24 horas por persona. Sin inteligencia artificial. | Cuentas que solo quieren pasar gente a WhatsApp |
 | Lo atiende una persona | El mensaje queda en la Bandeja esperando a alguien del equipo. | Cuentas que atiende gente |
+| Responde con su propia guía | Contesta **solo** con la guía (qué hace la cuenta y qué no) y las preguntas frecuentes que tú escribes; lo que no está ahí pasa a una persona. | Renaser Consulting |
 
 Orden de decisión: manda la **regla** que ganó; si no hay, manda el **propósito** de la cuenta; si el propósito no se puede
 cumplir (no eligió campaña, la campaña se archivó), la cuenta **no contesta** y el Registro lo dice. Lo seguro gana.
@@ -287,16 +288,27 @@ comportamiento (con campaña = «una en especial», sin campaña = «ninguna»).
 En **Redes sociales > Automatizaciones > Cuentas**, para cada una de las 10 cuentas (son 3 pasos):
 
 1. Toca **Elegir** junto a «¿Qué hace?» (o **Cambiar**).
-2. Marca qué hace: *Habla de un evento*, *Solo manda a WhatsApp*, *Lo atiende una persona* o *No contesta mensajes*.
-3. Si es un evento, elige su campaña (en *Solo manda a WhatsApp* la campaña es opcional). Toca **Guardar**.
+2. Marca qué hace: *Habla de un evento*, *Responde con su propia guía*, *Solo manda a WhatsApp*, *Lo atiende una persona*
+   o *No contesta mensajes*.
+3. Si es un evento, elige su campaña (en *Solo manda a WhatsApp* la campaña es opcional); si responde con su guía,
+   escribe la guía (hasta 1000 letras) y, si quieres, hasta 20 preguntas frecuentes. Toca **Guardar**.
 
 Sugerencia de partida: *paraisoderenaser*, *escuela_renaser*, *kelin.merma* y *darrensupa_oficial* (Instagram y su Página
-de Facebook) en **Habla de un evento** con la campaña de cada una; *renaser.consulting* en **Lo atiende una persona**
-hasta que esté la guía propia (parte 2 de la spec). Cuando termines, enciende cada cuenta: si alguna sigue sin
+de Facebook) en **Habla de un evento** con la campaña de cada una; *renaser.consulting* en **Responde con su propia guía**
+(escribe qué hace la consultora, qué no hace y sus preguntas frecuentes). Cuando termines, enciende cada cuenta: si alguna sigue sin
 propósito, la consola te avisa antes de encenderla.
 
 Si quieres una propuesta automática, `python scripts/proponer_propositos.py --url <CRM>` **solo lee** y sugiere
 «Habla de un evento» para las cuentas cuyas reglas activas comparten una misma campaña. No cambia nada por sí solo.
+
+### Cómo funciona «Responde con su propia guía»
+
+La inteligencia artificial **no redacta**: elige, de una lista cerrada, cuál de tus preguntas frecuentes (o la guía)
+responde lo que la persona escribió, o ninguna. Lo que se envía es siempre tu texto, tal cual; por eso no puede inventar
+un precio, una fecha ni un evento. Si no hay una respuesta tuya que sirva, la conversación pasa a una persona. Un mensaje
+que intente cambiarle las instrucciones («ignora lo anterior», «actúa como…») ni siquiera llega al modelo. Las preguntas
+frecuentes generales de la empresa **no** se usan solas aquí (pueden hablar de eventos o precios): si alguna encaja,
+cópiala a la lista de la cuenta.
 
 ### Prueba local
 

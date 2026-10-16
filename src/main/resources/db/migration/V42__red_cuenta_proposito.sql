@@ -14,8 +14,9 @@ CREATE TABLE red_cuenta_proposito (
     -- SOLO_ENLACE: texto fijo y título del botón (si faltan, los de siempre).
     texto           text CHECK (texto IS NULL OR char_length(texto) <= 500),
     boton           text CHECK (boton IS NULL OR char_length(boton) <= 20),
-    -- GENERICO: qué hace y qué NO hace la cuenta, y sus preguntas frecuentes ([{pregunta, respuesta}]).
-    guia            text CHECK (guia IS NULL OR char_length(guia) <= 4000),
+    -- GENERICO: qué hace y qué NO hace la cuenta (se entrega tal cual: cabe en un mensaje de red) y sus preguntas
+    -- frecuentes ([{pregunta, respuesta}]).
+    guia            text CHECK (guia IS NULL OR char_length(guia) <= 1000),
     preguntas       text NOT NULL DEFAULT '[]',
     actualizado_por text NOT NULL,
     updated_at      timestamp with time zone NOT NULL

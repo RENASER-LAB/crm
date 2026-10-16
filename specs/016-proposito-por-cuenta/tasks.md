@@ -54,14 +54,14 @@
 
 ## Bloque 5 (P2): GENERICO
 
-- [ ] T050 [US6] CRM: `guia` y `preguntas` en `GestionPropositos`, validación y catálogo · Verifica: `RedesPropositoIT`
-- [ ] T051 [US6] Bot: `proposito` en `MensajeRed`; manejador `GENERICO` con guía + preguntas (reutiliza el conocimiento de la 011 si encaja), guardas anti-alucinación y anti-inyección, derivación si no sabe · Verifica: `test_proposito_generico.py`
-- [ ] T052 [US6] Portero: estrategia `GENERICO` · Verifica: `test_proposito_cuentas.py`
-- [ ] T053 [US6] Consola: guía y preguntas en la tarjeta · Verifica: `cuentas.spec.ts`
-- [ ] T054 [US6] Escenarios `prop-gen-*` y rúbrica (0 precios o eventos inventados) · Verifica: `ESCR`
-- [ ] T055 Corrida opcional con DeepSeek real (≤ 20 escenarios) **solo si el dueño la autoriza**
+- [x] T050 [US6] CRM: `guia` y `preguntas` en `GestionPropositos`, validación y catálogo · Verifica: `RedesPropositoIT`
+- [x] T051 [US6] Bot: `proposito` en `MensajeRed`; manejador `GENERICO` con guía + preguntas (reutiliza el conocimiento de la 011 si encaja), guardas anti-alucinación y anti-inyección, derivación si no sabe · Verifica: `test_proposito_generico.py`
+- [x] T052 [US6] Portero: estrategia `GENERICO` · Verifica: `test_proposito_cuentas.py`
+- [x] T053 [US6] Consola: guía y preguntas en la tarjeta · Verifica: `cuentas.spec.ts`
+- [x] T054 [US6] Escenarios `prop-gen-*` y rúbrica (0 precios o eventos inventados) · Verifica: `ESCR`
+- [ ] T055 Corrida opcional con DeepSeek real (≤ 20 escenarios) **solo si el dueño la autoriza**: no se hizo
 
 ## Bloque 6: cierre
 
-- [ ] T060 Suites completas: `MVN`, `PY`, `ruff` (≤ 110), `ESCR`, `NG`
-- [ ] T061 Detener las bases (`docker stop`) y revisar que no queden procesos
+- [x] T060 Suites completas: `MVN`, `PY`, `ruff` (≤ 110), `ESCR`, `NG`
+- [x] T061 Detener las bases (`docker stop`) y revisar que no queden procesos

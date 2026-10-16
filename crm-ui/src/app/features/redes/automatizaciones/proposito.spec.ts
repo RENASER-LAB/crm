@@ -50,6 +50,9 @@ describe('propósito de la cuenta: palabras y reglas', () => {
     expect(faltaDelProposito('EVENTO', 'camp-a', '')).toBeNull();
     expect(faltaDelProposito('HUMANO', '', '')).toBeNull();
     expect(faltaDelProposito('SOLO_ENLACE', '', 'x'.repeat(21))).toContain('hasta 20 letras');
+    expect(faltaDelProposito('GENERICO', '', '', '  ')).toContain('Escribe qué hace');
+    expect(faltaDelProposito('GENERICO', '', '', 'Asesoría', [{ pregunta: '¿Y?', respuesta: '' }])).toContain('pregunta y su respuesta');
+    expect(faltaDelProposito('GENERICO', '', '', 'Asesoría', [{ pregunta: '', respuesta: '' }])).toBeNull();
   });
 
   it('el valor por defecto de una regla es «la campaña de cada cuenta»', () => {
@@ -171,9 +174,52 @@ describe('CuentasAuto con propósito', () => {
     api.cambiarProposito.mockResolvedValue({ ...SIN_ELEGIR, proposito: DE_EVENTO.proposito });
     boton('Guardar')!.click();
     await listo();
-    expect(api.cambiarProposito).toHaveBeenCalledWith('c1', { tipo: 'EVENTO', campana_id: 'camp-a', texto: null, boton: null });
+    expect(api.cambiarProposito).toHaveBeenCalledWith('c1', { tipo: 'EVENTO', campana_id: 'camp-a', texto: null, boton: null, guia: null, preguntas: [] });
     expect(texto()).toContain('Habla de «Taller de Lima»');
     expect(el.querySelector('app-auto-proposito')).toBeNull();
+  });
+
+  it('«Responde con su propia guía» pide la guía, deja agregar preguntas y guarda solo las completas', async () => {
+    await montar([SIN_ELEGIR]);
+    boton('Elegir')!.click();
+    await listo();
+    el.querySelector<HTMLInputElement>('input[type="radio"][value="GENERICO"]')!.click();
+    await listo();
+    expect(texto()).toContain('2. La guía de la cuenta');
+    boton('Guardar')!.click();
+    await listo();
+    expect(api.cambiarProposito).not.toHaveBeenCalled();
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('Escribe qué hace esta cuenta');
+
+    const guia = el.querySelector<HTMLTextAreaElement>('textarea')!;
+    guia.value = 'Asesoría para empresas. No vende entradas.';
+    guia.dispatchEvent(new Event('input'));
+    boton('Agregar una pregunta')!.click();
+    await listo();
+    const campos = el.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input[aria-label="Pregunta 1"], textarea[aria-label="Respuesta 1"]');
+    campos[0].value = '¿Atienden pymes?';
+    campos[0].dispatchEvent(new Event('input'));
+    boton('Guardar')!.click();
+    await listo();
+    expect(api.cambiarProposito).not.toHaveBeenCalled(); // falta la respuesta
+    expect(el.querySelector('[role="alert"]')?.textContent).toContain('pregunta y su respuesta');
+    campos[1].value = 'Sí, de cualquier rubro.';
+    campos[1].dispatchEvent(new Event('input'));
+    boton('Agregar una pregunta')!.click(); // una vacía no se guarda
+    await listo();
+    api.cambiarProposito.mockResolvedValue({ ...SIN_ELEGIR, proposito: { tipo: 'GENERICO', guia: 'x', preguntas: [], valido: true } });
+    boton('Quitar')!.click();
+    await listo();
+    boton('Guardar')!.click();
+    await listo();
+    expect(api.cambiarProposito).toHaveBeenCalledWith('c1', {
+      tipo: 'GENERICO',
+      campana_id: null,
+      texto: null,
+      boton: null,
+      guia: 'Asesoría para empresas. No vende entradas.',
+      preguntas: [],
+    });
   });
 
   it('si el servidor no acepta el cambio, lo dice en llano y la tarjeta queda abierta', async () => {

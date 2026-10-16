@@ -31,7 +31,8 @@ import tools.jackson.databind.ObjectMapper;
 public class GestionPropositos {
 
     static final String ACTOR = "consola";
-    static final int PREGUNTAS_MAX = 30;
+    static final int PREGUNTAS_MAX = 20;
+    static final int GUIA_MAX = 1000;
 
     public record Pregunta(String pregunta, String respuesta) {
     }
@@ -171,7 +172,7 @@ public class GestionPropositos {
         if (texto != null && texto.length() > 500) err.put("texto", "El mensaje es muy largo: hasta 500 letras.");
         if (boton != null && boton.length() > 20) err.put("boton", "El botón admite hasta 20 letras.");
         String guia = vacioANull(e.guia());
-        if (guia != null && guia.length() > 4000) err.put("guia", "La guía es muy larga: hasta 4000 letras.");
+        if (guia != null && guia.length() > GUIA_MAX) err.put("guia", "La guía es muy larga: hasta 1000 letras.");
         List<Pregunta> preguntas = new ArrayList<>();
         for (Pregunta p : e.preguntas() == null ? List.<Pregunta>of() : e.preguntas()) {
             if (p == null) continue;
@@ -182,13 +183,13 @@ public class GestionPropositos {
                 err.put("preguntas", "Cada pregunta frecuente necesita la pregunta y su respuesta.");
                 break;
             }
-            if (q.length() > 300 || r.length() > 1000) {
-                err.put("preguntas", "Una pregunta frecuente es muy larga: hasta 300 letras la pregunta y 1000 la respuesta.");
+            if (q.length() > 200 || r.length() > 600) {
+                err.put("preguntas", "Una pregunta frecuente es muy larga: hasta 200 letras la pregunta y 600 la respuesta.");
                 break;
             }
             preguntas.add(new Pregunta(q, r));
         }
-        if (preguntas.size() > PREGUNTAS_MAX) err.put("preguntas", "Hasta 30 preguntas frecuentes.");
+        if (preguntas.size() > PREGUNTAS_MAX) err.put("preguntas", "Hasta 20 preguntas frecuentes.");
         if (ResolucionDeFlujo.GENERICO.equals(tipo) && guia == null) {
             err.put("guia", "Escribe qué hace esta cuenta y qué no hace: es lo único que la IA podrá usar.");
         }

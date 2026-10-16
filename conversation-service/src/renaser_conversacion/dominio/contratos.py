@@ -934,6 +934,19 @@ class AdjuntoRed(Contrato):
     url: Annotated[str, Field(max_length=2048)] | None = None
 
 
+class PreguntaRed(Contrato):
+    pregunta: Annotated[str, Field(min_length=1, max_length=200)]
+    respuesta: Annotated[str, Field(min_length=1, max_length=600)]
+
+
+class PropositoRed(Contrato):
+    """La guía de una cuenta GENERICO (spec 016): lo único que el bot puede responder en esa cuenta."""
+
+    tipo: Literal["GENERICO"]
+    guia: Annotated[str, Field(max_length=1000)] = ""
+    preguntas: Annotated[list[PreguntaRed], Field(max_length=20)] = []
+
+
 class MensajeRed(EventoRedBase):
     tipo: Literal["MENSAJE"]
     mensaje_id: Texto
@@ -947,6 +960,8 @@ class MensajeRed(EventoRedBase):
     # Spec 016: la campaña de la cuenta (propósito EVENTO) o de la regla que abrió la conversación. El bot la
     # registra como si la persona hubiera escrito `(c:código)` y limita a ella lo que ofrece.
     campana_codigo: Annotated[str, Field(max_length=64)] | None = None
+    # Spec 016, parte 2: la cuenta responde solo con su guía y sus preguntas frecuentes.
+    proposito: PropositoRed | None = None
 
 
 class BotonRed(EventoRedBase):
