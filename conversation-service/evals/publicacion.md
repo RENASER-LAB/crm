@@ -2,7 +2,7 @@
 
 Estado: proceso definido y runner local disponible. **No existe todavía una evaluación con modelo
 real**; ningún cambio de prompt o modelo puede publicarse a un número real hasta registrarla en
-`specs/002-chatbot-independiente/evidencia-calidad.md`.
+`specs/Draft/002-chatbot-independiente/evidencia-calidad.md`.
 
 ## Qué se versiona
 

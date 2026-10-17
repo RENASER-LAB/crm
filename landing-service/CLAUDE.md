@@ -1,6 +1,6 @@
 # Generador de landings de eventos Renaser
 
-> Vive en `landing-service/` del repo del CRM (specs/010-generador-landings). Se conecta al CRM por su API de
+> Vive en `landing-service/` del repo del CRM (specs/Draft/010-generador-landings). Se conecta al CRM por su API de
 > administración (`CRM_API`): crea landings desde una campaña, las publica como versión de su variante y el CRM las
 > sirve en `/l/<código>/`. En producción corre en `https://<dominio>:8444` (`deploy/landings.md`).
 

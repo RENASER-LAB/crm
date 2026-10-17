@@ -1,7 +1,7 @@
 # Limpieza del bot antiguo (el «bot de Spring»)
 
 Rama `limpieza/bot-antiguo`, 14 oct 2026. Desde el 13 oct producción contesta WhatsApp **solo** con el
-chatbot de Python (`conversation-service/`, spec `specs/002-chatbot-independiente`, fase NUEVO). El bot
+chatbot de Python (`conversation-service/`, spec `specs/Draft/002-chatbot-independiente`, fase NUEVO). El bot
 que vivía dentro del CRM (Spring) estaba en pausa por fase (`EstadoDelBot.enPausa()`, commit 9710b8b)
 y su código solo servía para la vuelta atrás. Ricardo decidió quitarlo para que nadie lo confunda con
 el chatbot vigente al hacer mejoras.

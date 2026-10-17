@@ -1,0 +1,390 @@
+<title>Simulador de avisos de postulantes</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: controles arriba; dos teléfonos lado a lado (hoy / propuesto) que se apilan en móvil. */
+:root {
+  --bg: #f3f1ec; --panel: #fbfaf7; --fg: #1d2420; --muted: #5d6a63; --line: #d9d6cd;
+  --accent: #0b5e4a; --accent-soft: #dcefe7; --chip: #ebe8e0;
+  --wa-head: #0b5e4a; --wa-head-fg: #ffffff; --wa-head-sub: #cde9df;
+  --wa-bg: #efe9e1; --wa-in: #ffffff; --wa-out: #d6f5cc; --wa-fg: #111b21; --wa-meta: #667781;
+  --wa-link: #0b6bcb; --wa-btn: #0b7c63; --wa-sys: #fdf3c7; --wa-sys-fg: #54451a;
+  --warn: #9a3412; --warn-soft: #fde8dc;
+  --f-ui: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #121614; --panel: #1a1f1d; --fg: #e6ebe8; --muted: #9aa8a1; --line: #2e3633;
+  --accent: #5fd0a8; --accent-soft: #173a30; --chip: #232a27;
+  --wa-head: #1f2c33; --wa-head-fg: #e9edef; --wa-head-sub: #8696a0;
+  --wa-bg: #0b141a; --wa-in: #202c33; --wa-out: #005c4b; --wa-fg: #e9edef; --wa-meta: #8696a0;
+  --wa-link: #53bdeb; --wa-btn: #53bdeb; --wa-sys: #3a3320; --wa-sys-fg: #f1e3b0;
+  --warn: #fdba8c; --warn-soft: #3b2117; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #121614; --panel: #1a1f1d; --fg: #e6ebe8; --muted: #9aa8a1; --line: #2e3633;
+  --accent: #5fd0a8; --accent-soft: #173a30; --chip: #232a27;
+  --wa-head: #1f2c33; --wa-head-fg: #e9edef; --wa-head-sub: #8696a0;
+  --wa-bg: #0b141a; --wa-in: #202c33; --wa-out: #005c4b; --wa-fg: #e9edef; --wa-meta: #8696a0;
+  --wa-link: #53bdeb; --wa-btn: #53bdeb; --wa-sys: #3a3320; --wa-sys-fg: #f1e3b0;
+  --warn: #fdba8c; --warn-soft: #3b2117; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--f-ui); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1120px; margin: 0 auto; padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 22px; }
+h1 { margin: 0; font-size: clamp(24px, 3.4vw, 32px); line-height: 1.15; font-weight: 700; text-wrap: balance; letter-spacing: -0.01em; }
+.lead { margin: 6px 0 0; color: var(--muted); max-width: 70ch; }
+.controls { display: grid; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+.group { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.group > span { font-family: var(--f-mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--chip); color: var(--fg);
+  border-radius: 999px; padding: 6px 12px; cursor: pointer; min-height: 36px; }
+.chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--panel); font-weight: 600; }
+.chips button:focus-visible, .wa button:focus-visible, .reset:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.phones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+@media (max-width: 820px) { .phones { grid-template-columns: 1fr; } }
+.col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.col header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.col h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.tag { font-family: var(--f-mono); font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--chip); color: var(--muted); }
+.tag.new { background: var(--accent-soft); color: var(--accent); }
+.notes { margin: 0; padding-left: 18px; color: var(--muted); font-size: 14px; display: grid; gap: 4px; }
+.reset { align-self: flex-start; font: inherit; font-size: 13px; border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+
+/* Teléfono estilo WhatsApp */
+.wa { position: relative; width: 100%; max-width: 400px; margin: 0 auto; height: 680px; border-radius: 26px; overflow: hidden;
+  border: 1px solid var(--line); background: var(--wa-bg); color: var(--wa-fg); display: flex; flex-direction: column; }
+.wa-head { background: var(--wa-head); color: var(--wa-head-fg); padding: 12px 14px; display: flex; gap: 10px; align-items: center; }
+.wa-av { width: 36px; height: 36px; border-radius: 999px; background: var(--wa-head-fg); color: var(--wa-head); display: grid; place-items: center; font-weight: 700; }
+.wa-head small { display: block; color: var(--wa-head-sub); font-size: 12px; }
+.wa-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 86%; border-radius: 10px; padding: 7px 10px 5px; font-size: 14.5px; line-height: 1.42; white-space: pre-wrap; overflow-wrap: anywhere; box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+.msg.bot { align-self: flex-start; background: var(--wa-in); border-top-left-radius: 3px; }
+.msg.user { align-self: flex-end; background: var(--wa-out); border-top-right-radius: 3px; }
+.msg .meta { display: block; text-align: right; font-size: 11px; color: var(--wa-meta); margin-top: 2px; }
+.msg .lbl { display: block; font-family: var(--f-mono); font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--wa-meta); margin-bottom: 3px; }
+.msg a { color: var(--wa-link); }
+.sys { align-self: center; max-width: 92%; text-align: center; font-size: 12px; line-height: 1.4; background: var(--wa-sys); color: var(--wa-sys-fg); padding: 5px 10px; border-radius: 8px; }
+.sys.bad { background: var(--warn-soft); color: var(--warn); }
+.acts { align-self: flex-start; width: 86%; display: grid; gap: 4px; margin-top: -4px; }
+.acts button, .listbtn { font: inherit; font-size: 14px; font-weight: 500; background: var(--wa-in); color: var(--wa-btn); border: 0; border-radius: 10px;
+  padding: 9px 10px; cursor: pointer; box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+.listbtn { border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; margin: 6px -10px -5px; width: calc(100% + 20px); display: flex; gap: 6px; justify-content: center; align-items: center; }
+.sheet { position: absolute; inset: auto 0 0 0; background: var(--wa-in); color: var(--wa-fg); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.25); padding: 10px 0 14px; max-height: 78%; overflow-y: auto; }
+.sheet h3 { margin: 4px 16px 8px; font-size: 15px; text-align: center; }
+.sheet button.row { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--line); padding: 10px 16px; font: inherit; color: var(--wa-fg); cursor: pointer; }
+.sheet .row small { color: var(--wa-meta); font-size: 12.5px; }
+.sheet .close { display: block; margin: 8px auto 0; font: inherit; background: none; border: 0; color: var(--wa-btn); cursor: pointer; padding: 8px 14px; }
+.foot { font-size: 13px; color: var(--muted); max-width: 80ch; display: grid; gap: 6px; }
+.foot p { margin: 0; }
+code { font-family: var(--f-mono); font-size: .9em; }
+@media (prefers-reduced-motion: no-preference) { .msg, .sys, .acts { animation: in .18s ease-out; } @keyframes in { from { opacity: .4; transform: translateY(4px); } to { opacity: 1; transform: none; } } }
+</style>
+
+<div class="wrap">
+  <div>
+    <h1>Simulador de avisos de postulantes</h1>
+    <p class="lead">Compara cómo responde hoy el bot de RENASER (spec 007) y cómo respondería con la spec 014. Elige la etapa, el tipo de aviso y la pregunta. En el lado propuesto, los botones y la lista «Ver opciones» responden al tocarlos. Ana Pérez y «Asistente Contable» son datos ficticios.</p>
+  </div>
+
+  <section class="controls" aria-label="Controles del simulador">
+    <div class="group"><span id="l-etapa">Etapa en EX</span><div class="chips" role="group" aria-labelledby="l-etapa" data-k="etapa"></div></div>
+    <div class="group"><span id="l-canal">Tipo de mensaje</span><div class="chips" role="group" aria-labelledby="l-canal" data-k="canal"></div></div>
+    <div class="group"><span id="l-preg">Pregunta del postulante</span><div class="chips" role="group" aria-labelledby="l-preg" data-k="preg"></div></div>
+  </section>
+
+  <section class="phones">
+    <div class="col">
+      <header><h2>Hoy</h2><span class="tag">spec 007 · en producción</span></header>
+      <div class="wa" id="hoy" aria-label="Chat actual"></div>
+      <ul class="notes" id="notas-hoy"></ul>
+    </div>
+    <div class="col">
+      <header><h2>Con la spec 014</h2><span class="tag new">propuesta · borrador</span></header>
+      <div class="wa" id="prop" aria-label="Chat propuesto"></div>
+      <button class="reset" id="reset" type="button">Reiniciar la conversación propuesta</button>
+      <ul class="notes" id="notas-prop"></ul>
+    </div>
+  </section>
+
+  <div class="foot">
+    <p>Los avisos de «te toca» (evaluación y prueba) los redacta EX: su nuevo formato lo implementa la spec de EX y el bot los envía tal cual; sus plantillas no cambian. Lo nuevo de la spec 014 son las respuestas a lo que pregunta la persona, el menú, los resultados finales y el aviso de convocatoria cerrada. Fuera de la ventana de 24 h, los avisos finales quedan omitidos hasta que otra spec apruebe sus plantillas.</p>
+    <p>Los textos actuales salen del código local revisado el 17/10/2026 (<code>TextosDeWhatsapp</code>, <code>TextosDelMomento</code>, <code>dominio/postulantes.py</code>). El texto exacto de las plantillas está en Meta y aquí es aproximado. El enlace del portal es un ejemplo. Nada de esta página envía mensajes ni abre pruebas.</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  var V = "Asistente Contable";
+  var LINK = "https://portal.renaser.example/mis-procesos";
+  var COMO_ENTRAR = "Entra en el portal con tu correo y tu contraseña y abre «Mis procesos».";
+  var OTRAS_DUDAS = "Para otras dudas sobre tu proceso, responde al último correo que te enviamos.";
+  var SIN_PROCESOS = "No tienes procesos activos con avisos por WhatsApp. Puedes ver todo en el portal, en «Mis procesos».";
+  var ELIGE = "Elige una opción en «Ver opciones» 👇";
+  var GENERAL = ["📅 Próximos eventos", "📝 Inscribirme", "🙋 Una persona"];
+
+  var ETAPAS = {
+    inicial: { label: "Evaluación inicial", actual: 0, titulo: "Tienes una evaluación pendiente",
+      texto: "Tus respuestas se guardan solas. Puedes salir y volver donde lo dejaste.",
+      accion: { estado: "HABILITADA", que: "Responder la evaluación inicial. Tus respuestas se guardan solas: puedes salir y volver donde lo dejaste.", vence: null },
+      aviso: "avance" },
+    prueba: { label: "Prueba del puesto", actual: 1, titulo: "Prueba del puesto habilitada",
+      texto: "El cronómetro empieza cuando confirmes, y no se detiene al cerrar la página.",
+      accion: { estado: "HABILITADA", que: "Resolver la prueba del puesto. Tienes 90 minutos desde que confirmes el inicio.", vence: "20 de octubre a las 23:59 (hora de Lima)",
+        empezar: "20 de octubre a las 23:59", minutos: 90, crono: true },
+      aviso: "prueba" },
+    encurso: { label: "Prueba empezada", actual: 1, titulo: "Prueba del puesto habilitada",
+      texto: "El cronómetro empieza cuando confirmes, y no se detiene al cerrar la página.",
+      accion: { estado: "EN_CURSO", que: "Terminar y entregar la prueba del puesto que empezaste hoy a las 10:15.", vence: "hoy a las 11:45 (hora de Lima)",
+        entregar: "hoy a las 11:45", minutos: 90, crono: true },
+      aviso: null },
+    cuestionario: { label: "Cuestionario técnico", actual: 1, titulo: "Cuestionario técnico listo",
+      texto: "Respóndelo desde el portal. El tiempo empieza cuando confirmes.",
+      accion: { estado: "HABILITADA", que: "Responder el cuestionario técnico. Tienes 60 minutos desde que confirmes el inicio.", vence: "20 de octubre a las 23:59 (hora de Lima)",
+        empezar: "20 de octubre a las 23:59", minutos: 60, crono: true },
+      aviso: "cuestionario" },
+    revision: { label: "Prueba en revisión", actual: 1, titulo: "Estamos calificando tu prueba",
+      texto: "Se revisa tu entregable y la explicación de tus decisiones.", accion: null, aviso: null },
+    vencida: { label: "Prueba vencida", actual: 1, titulo: "Prueba del puesto sin completar",
+      texto: "El plazo para entregar la prueba terminó.",
+      accion: { estado: "VENCIDA", que: "", vence: "15 de octubre a las 23:59 (hora de Lima)" }, aviso: null },
+    nocontinua: { label: "Resultado: no continúa", actual: 4, resultado: "NO_CONTINUA", fecha: "16 de octubre", aviso: "final" },
+    convocatoria: { label: "Convocatoria cerrada", actual: 1, titulo: "Estamos calificando tu prueba",
+      texto: "Se revisa tu entregable y la explicación de tus decisiones.", accion: null, convocatoria: "16 de octubre", aviso: "convocatoria" }
+  };
+  var CANALES = { reciente: "Aviso con conversación reciente", plantilla: "Aviso fuera de 24 h (plantilla)", ninguno: "Sin aviso, solo la pregunta" };
+  var PREGS = { ninguna: "Ninguna", hola: "Hola", comovoy: "¿Cómo voy?", horario: "¿Qué horario tiene?", pagan: "¿Cuánto pagan?",
+    hacer: "¿Qué tengo que hacer?", plazo: "¿Hasta cuándo tengo para la prueba?", proceso: "¿Cómo es el proceso?", descarte: "¿Me descartaron?", talleres: "¿Qué talleres tienen?" };
+  var PROC = ["Evaluación inicial", "Prueba del puesto", "Simulación", "Periodo de validación", "Decisión final"];
+  var FILAS = [
+    ["proceso", "📋 Mi proceso", "Cómo va tu postulación"], ["vacante", "💼 Sobre la vacante", "Funciones, requisitos y condiciones"],
+    ["etapas", "🧭 Etapas del proceso", "Qué sigue y qué te toca hacer"], ["eventos", "📅 Eventos de RENASER", "Talleres y eventos próximos"],
+    ["dudas", "❓ Dudas del proceso", "Preguntas frecuentes"], ["persona", "🙋 Hablar con alguien", "Una persona del equipo te escribe"],
+    ["baja", "🔕 Dejar de recibir", "Ya no te enviaremos avisos por aquí"]
+  ];
+
+  var st = { etapa: "prueba", canal: "reciente", preg: "hacer", extra: [], sheet: false };
+
+  function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+  function fmt(s) {
+    return esc(s).replace(/\*([^*\n]+)\*/g, "<strong>$1</strong>")
+      .replace(/(https:\/\/[^\s]+)/g, '<a href="#" onclick="return false" title="Enlace de ejemplo">$1</a>');
+  }
+  function bot(text, o) { o = o || {}; return { t: "bot", text: text, btns: o.btns, list: o.list, lbl: o.lbl }; }
+  function user(text) { return { t: "user", text: text }; }
+  function sys(text, bad) { return { t: "sys", text: text, bad: bad }; }
+
+  // ---------- Hoy (spec 007) ----------
+  function avisoHoy(e) {
+    var E = ETAPAS[e], m = [];
+    if (st.canal === "ninguno") return m;
+    if (E.aviso === "final") return [sys("EX cierra el vínculo (PROCESO_TERMINADO). No se envía ningún aviso del resultado.")];
+    if (E.aviso === "convocatoria") return [sys("Cerrar la convocatoria no genera ningún aviso hoy.")];
+    if (!E.aviso) return [sys("EX no envía aviso en este momento del proceso.")];
+    if (st.canal === "plantilla") {
+      var t = E.aviso === "avance"
+        ? "Hola, Ana. Tu postulación a *" + V + "* avanzó y te toca el siguiente paso. Entra en el portal y abre «Mis procesos»."
+        : "Hola, Ana. Tu prueba del puesto para *" + V + "* ya está disponible. Entra en el portal y abre «Mis procesos».";
+      return [bot(t, { lbl: "Plantilla " + (E.aviso === "avance" ? "avance_postulacion" : "prueba_disponible_postulante") + " · texto aproximado" })];
+    }
+    if (E.aviso === "avance") return [bot("Hola, Ana. En tu postulación a " + V + " te toca: " + E.titulo + ". " + E.texto + "\n" + COMO_ENTRAR, { lbl: "Aviso de EX · texto" })];
+    var cual = E.aviso === "cuestionario" ? "Tu prueba técnica" : "Tu prueba del puesto";
+    return [bot("¡Felicidades, Ana! " + cual + " para " + V + " ya está disponible.\n" + COMO_ENTRAR, { lbl: "Aviso de EX · texto" })];
+  }
+  function respHoy(e) {
+    var E = ETAPAS[e];
+    if (E.resultado) return [bot(SIN_PROCESOS)];
+    return [bot("Tu postulación a " + V + ": " + E.titulo + ". " + E.texto + "\n\n" + OTRAS_DUDAS)];
+  }
+  function chatHoy() {
+    var m = avisoHoy(st.etapa);
+    if (st.preg !== "ninguna") { m.push(user(PREGS[st.preg])); m = m.concat(respHoy(st.etapa)); }
+    return m;
+  }
+  function notasHoy() {
+    var n = [];
+    if (st.preg !== "ninguna") n.push("Diga lo que diga, recibe la misma novedad en texto plano.");
+    if (st.preg === "talleres") n.push("No puede pedir eventos escribiendo: el paso de postulantes contesta primero.");
+    if (["horario", "pagan", "proceso"].indexOf(st.preg) >= 0) n.push("No hay ficha ni procedimiento: EX solo envía vacante, título y texto.");
+    if (ETAPAS[st.etapa].resultado) n.push("El resultado no se comunica: solo «No tienes procesos activos».");
+    if (st.preg !== "ninguna" && !ETAPAS[st.etapa].resultado) n.push("Remite a un «último correo» que puede no existir.");
+    return n;
+  }
+
+  // ---------- Propuesta (spec 014) ----------
+  function avisoProp(e) {
+    var E = ETAPAS[e];
+    if (st.canal === "ninguno") return [];
+    if (E.aviso === "final" || E.aviso === "convocatoria") {
+      if (st.canal === "plantilla") return [sys("Aviso final omitido: fuera de 24 h y sin plantilla aprobada (sin_plantilla). Queda para otra spec.", true)];
+      if (E.aviso === "final") return [bot("Gracias por tu interés en *" + V + "*. En esta ocasión tu postulación no continuará en el proceso.", { lbl: "Aviso final · C-8" })];
+      return [bot("La convocatoria de *" + V + "* cerró el " + E.convocatoria + ". Tu postulación sigue en curso: te avisaremos por aquí cuando te toque hacer algo.", { lbl: "Aviso de convocatoria · C-8" })];
+    }
+    if (st.canal === "plantilla" || !E.aviso) return avisoHoy(e).map(function (x) { if (x.lbl) x.lbl = x.lbl + " · sin cambios"; return x; });
+    var pie = "\n\n👉 " + LINK + "\nInicia sesión con tu correo y contraseña y abre «Mis procesos».";
+    if (E.aviso === "avance") return [bot("Hola, Ana 👋\n\n📌 *" + V + "*\nTe toca: *" + E.titulo + "*\n" + E.texto + pie, { lbl: "Aviso de EX · nuevo formato" })];
+    var cual = E.aviso === "cuestionario" ? "prueba técnica" : "prueba del puesto";
+    return [bot("¡Felicidades, Ana! 🎉\n\n📌 *" + V + "*\nTu *" + cual + "* ya está disponible.\n⏰ Puedes empezarla hasta el *" + E.accion.empezar + "* (hora de Lima)." + pie, { lbl: "Aviso de EX · nuevo formato" })];
+  }
+  function plazo(E) {
+    var a = E.accion;
+    if (!a) return bot("Ahora no tienes una prueba pendiente en *" + V + "*, así que no corre ningún plazo.", { btns: ["Mi proceso", "Hablar con alguien"] });
+    if (a.estado === "VENCIDA") return bot("La prueba de *" + V + "* venció el " + a.vence + ". Ya no está disponible.", { btns: ["Mi proceso", "Hablar con alguien"] });
+    var t = "⏰ *Plazos de tu prueba* · " + V + "\n\n";
+    if (a.estado === "EN_CURSO") t += "Ya la empezaste. Tienes hasta *" + a.entregar + "* (hora de Lima) para entregarla.";
+    else {
+      t += a.empezar ? "*Para empezar:* hasta el *" + a.empezar + "* (hora de Lima).\n" : "*Para empezar:* esta prueba no tiene una fecha límite publicada.\n";
+      if (a.minutos) t += "*Para terminar:* " + a.minutos + " minutos desde que la empieces" + (a.crono ? ". El reloj no se detiene al cerrar la página." : ".");
+    }
+    return bot(t, { btns: abierta(E) ? ["Ver cómo ingresar", "Mi proceso"] : ["Mi proceso"] });
+  }
+  function bloqueEtapa(E) {
+    var t = "*Tu postulación a " + V + "* 💼\n\nEstás en *" + PROC[E.actual] + "*.\n" + E.titulo + ". " + E.texto + "\n\n*¿Qué te toca hacer?*\n";
+    if (!E.accion) t += "Por ahora no tienes una acción pendiente.";
+    else if (E.accion.estado === "VENCIDA") t += "Nada por ahora. La prueba venció el " + E.accion.vence + " y ya no está disponible.";
+    else t += E.accion.que + (E.accion.vence ? "\n⏰ Vence el " + E.accion.vence + "." : "");
+    if (E.convocatoria) t += "\n\nLa convocatoria cerró el " + E.convocatoria + ", pero tu postulación sigue en curso.";
+    return t;
+  }
+  function abierta(E) { return E.accion && (E.accion.estado === "HABILITADA" || E.accion.estado === "EN_CURSO"); }
+  function btnsEtapa(E) { return abierta(E) ? ["Ver cómo ingresar", "Ver etapas", "Hablar con alguien"] : ["Ver etapas", "Hablar con alguien"]; }
+  function resultado(E) {
+    return bot("Sobre tu postulación a *" + V + "*:\n\nGracias por tu interés. En esta ocasión tu postulación no continuará en el proceso. Lo registramos el " + E.fecha + ".\n\nNo tienes otros procesos activos por aquí.", { btns: GENERAL });
+  }
+  function procedimiento(E) {
+    var l = PROC.map(function (p, i) {
+      if (E.resultado) return (i < E.actual ? "✅ " : "◻️ ") + p;
+      return i < E.actual ? "✅ " + p : i === E.actual ? "▶️ *" + p + "* (estás aquí)" : "◻️ " + p;
+    }).join("\n");
+    return "*Proceso de " + V + "* 🧭\n\n" + l + "\n\nEs el recorrido previsto: cada etapa depende del resultado de la anterior. No hay un plazo publicado para la respuesta.";
+  }
+  function resp(k, E) {
+    switch (k) {
+      case "hola":
+        if (E.resultado) return [resultado(E)];
+        return [bot("*Tu proceso en RENASER* 💼\n\n📌 *" + V + "*\n" + E.titulo + ". " + E.texto + "\n\n" + ELIGE, { list: true })];
+      case "comovoy": case "proceso_fila":
+        if (E.resultado) return [resultado(E)];
+        return [bot(bloqueEtapa(E), { btns: btnsEtapa(E) })];
+      case "horario":
+        return [bot("*" + V + "* 💼\n\n🕘 *Horario*\nLunes a viernes, de 9:00 a 18:00.", { btns: ["Ver más", "Mi proceso", "Hablar con alguien"] })];
+      case "vacante":
+        return [bot("*" + V + "* 💼\n\nApoyarás el registro contable y la conciliación de cuentas del área de finanzas.\n\n*Requisitos*\n• Técnico o bachiller en Contabilidad\n• Excel intermedio\n\n📍 San Isidro, Lima · Presencial\n🕘 Lunes a viernes, de 9:00 a 18:00\n💰 Sueldo: no publicado", { btns: ["Ver más", "Mi proceso", "Hablar con alguien"] })];
+      case "mas":
+        return [bot("*" + V + "* · más información\n\n*Funciones*\n• Registrar comprobantes y asientos\n• Conciliar cuentas bancarias\n• Preparar reportes mensuales\n\n*Beneficios y tipo de contrato*\nTodavía no están publicados. Puedes consultarlo con el equipo.", { btns: ["Mi proceso", "Hablar con alguien"] })];
+      case "pagan":
+        return [bot("El sueldo de *" + V + "* aún no está publicado. Si quieres, puedes consultarlo con el equipo.", { btns: ["Hablar con alguien", "Mi proceso"] })];
+      case "hacer":
+        if (E.resultado) return [resultado(E)];
+        return [bot(bloqueEtapa(E), { btns: btnsEtapa(E) })];
+      case "plazo":
+        if (E.resultado) return [resultado(E)];
+        return [plazo(E)];
+      case "proceso": case "etapas":
+        return [bot(procedimiento(E), { btns: E.resultado ? ["Hablar con alguien"] : ["Mi proceso", "Hablar con alguien"] })];
+      case "descarte":
+        if (E.resultado) return [resultado(E)];
+        return [bot("Tu postulación a *" + V + "* sigue en curso. Estás en *" + PROC[E.actual] + "*." + (E.convocatoria ? "\nLa convocatoria cerró el " + E.convocatoria + ", pero eso no termina tu postulación." : ""), { btns: ["Mi proceso", "Hablar con alguien"] })];
+      case "talleres": case "eventos":
+        return [bot("📅 Estos son nuestros próximos eventos:\n\n• Taller de entrevistas efectivas · sábado 25 de octubre, 10:00 · Lima\n\n• Charla «Tu primer empleo» · jueves 30 de octubre, 19:00 · virtual\n\n¿Te inscribo? Elige una opción o escríbeme tu consulta.", { btns: GENERAL }),
+                sys("La conversación pasa al flujo normal: lo siguiente lo atiende el menú de eventos hasta que vuelva a preguntar por su postulación.")];
+      case "ingresar":
+        if (!abierta(E)) return [bot("Ahora no tienes una prueba abierta en *" + V + "*.", { btns: ["Mi proceso"] })];
+        return [bot("*Cómo ingresar a tu prueba* 🔐\n\n👉 " + LINK + "\n\nInicia sesión con tu correo y contraseña de siempre y abre *" + V + "* en «Mis procesos».\n\nAbrir el enlace no inicia la prueba: empieza solo cuando tú la comiences en el portal.")];
+      case "persona":
+        return [bot("¡Claro! 🙋 Ya le aviso al equipo: una persona te escribe por aquí lo antes posible."), sys("Pasa a «Esperan a una persona» en la Bandeja del CRM.")];
+      case "dudas":
+        return [bot("❓ *Dudas frecuentes*\n\nPuedes preguntarme, por ejemplo:\n• ¿Cuánto tarda el proceso?\n• ¿Puedo cambiar la fecha de mi entrevista?\n\nEscríbeme tu duda 👇", { list: true })];
+      case "baja":
+        return [sys("Se registra igual que escribir BAJA: deja de recibir avisos y se avisa a EX.")];
+      case "general":
+        return [bot("¡Hola! 👋 Soy el asistente de RENASER. ¿En qué te ayudo?\n\nElige una opción o escríbeme tu consulta.", { btns: GENERAL }), sys("Menú general (flujo de eventos).")];
+    }
+    return [];
+  }
+  var ETIQ = { "Ver cómo ingresar": "ingresar", "Ver etapas": "etapas", "Mi proceso": "proceso_fila", "Hablar con alguien": "persona", "Ver más": "mas",
+    "📅 Próximos eventos": "eventos", "📝 Inscribirme": "general", "🙋 Una persona": "persona" };
+  function chatProp() {
+    var E = ETAPAS[st.etapa], m = avisoProp(st.etapa);
+    if (st.preg !== "ninguna") { m.push(user(PREGS[st.preg])); m = m.concat(resp(st.preg, E)); }
+    st.extra.forEach(function (x) { m.push(user(x.label)); m = m.concat(resp(x.key, E)); });
+    return m;
+  }
+  function notasProp() {
+    var n = [], E = ETAPAS[st.etapa];
+    if (st.preg === "hola") n.push("Un saludo no gasta IA: recibe sus novedades con formato y el menú «Ver opciones».");
+    if (["horario", "pagan", "hacer", "proceso", "descarte", "comovoy"].indexOf(st.preg) >= 0) n.push("La IA entiende la pregunta; el texto lo arma el código con los datos de EX.");
+    if (st.preg === "pagan") n.push("Un dato no publicado se dice tal cual, sin «No te entendí».");
+    if (st.preg === "plazo") n.push("Distingue el plazo para empezar del tiempo para terminar; usa las fechas de EX, sin cuentas regresivas.");
+    if (st.canal === "reciente" && ["avance", "prueba", "cuestionario"].indexOf(E.aviso) >= 0) n.push("El aviso de EX llega con formato y el enlace a «Mis procesos» (lo cambia la spec de EX).");
+    if (abierta(E) && (st.preg === "hacer" || st.preg === "comovoy")) n.push("Toca «Ver cómo ingresar»: el enlace a «Mis procesos» no lleva tokens ni inicia la prueba.");
+    if (E.accion && E.accion.estado === "VENCIDA") n.push("Con la prueba vencida no aparece «Ver cómo ingresar».");
+    if (E.convocatoria) n.push("Cerrar la convocatoria no termina la postulación ni se presenta como rechazo.");
+    if (E.resultado) n.push("El resultado se nombra con su fecha; no se inventan motivos.");
+    if (st.preg === "talleres") n.push("Pasa al flujo normal y puede terminar una inscripción sin recibir novedades.");
+    n.push("Ninguna respuesta remite al «último correo».");
+    return n;
+  }
+
+  // ---------- Render ----------
+  function phone(el, msgs, interactive) {
+    var h = '<div class="wa-head"><span class="wa-av" aria-hidden="true">R</span><div><strong>Renaser</strong><small>en línea</small></div></div><div class="wa-body">';
+    if (!msgs.length) h += '<p class="sys">Elige un aviso o una pregunta.</p>';
+    msgs.forEach(function (m) {
+      if (m.t === "sys") { h += '<p class="sys' + (m.bad ? " bad" : "") + '">' + esc(m.text) + "</p>"; return; }
+      h += '<div class="msg ' + m.t + '">' + (m.lbl ? '<span class="lbl">' + esc(m.lbl) + "</span>" : "") + fmt(m.text);
+      h += '<span class="meta">10:' + (m.t === "user" ? "21" : "22") + "</span>";
+      if (m.list) h += '<button type="button" class="listbtn" data-sheet="1"' + (interactive ? "" : " disabled") + '>☰ Ver opciones</button>';
+      h += "</div>";
+      if (m.btns) h += '<div class="acts">' + m.btns.map(function (b) { return '<button type="button" data-btn="' + esc(b) + '"' + (interactive ? "" : " disabled") + ">" + esc(b) + "</button>"; }).join("") + "</div>";
+    });
+    h += "</div>";
+    if (interactive && st.sheet) {
+      h += '<div class="sheet" role="dialog" aria-label="Ver opciones"><h3>Ver opciones</h3>' + FILAS.map(function (f) {
+        return '<button type="button" class="row" data-row="' + f[0] + '"><span>' + esc(f[1]) + "</span><small>" + esc(f[2]) + "</small></button>";
+      }).join("") + '<button type="button" class="close" data-close="1">Cerrar</button></div>';
+    }
+    el.innerHTML = h;
+    var body = el.querySelector(".wa-body"); body.scrollTop = body.scrollHeight;
+  }
+  function chips() {
+    [["etapa", ETAPAS], ["canal", CANALES], ["preg", PREGS]].forEach(function (p) {
+      var box = document.querySelector('[data-k="' + p[0] + '"]');
+      box.innerHTML = Object.keys(p[1]).map(function (k) {
+        var label = typeof p[1][k] === "string" ? p[1][k] : p[1][k].label;
+        return '<button type="button" data-v="' + k + '" aria-pressed="' + (st[p[0]] === k) + '">' + esc(label) + "</button>";
+      }).join("");
+    });
+  }
+  function list(el, items) { el.innerHTML = items.map(function (t) { return "<li>" + esc(t) + "</li>"; }).join(""); }
+  function render() {
+    chips();
+    phone(document.getElementById("hoy"), chatHoy(), false);
+    phone(document.getElementById("prop"), chatProp(), true);
+    list(document.getElementById("notas-hoy"), notasHoy());
+    list(document.getElementById("notas-prop"), notasProp());
+  }
+
+  document.querySelector(".controls").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-v]"); if (!b) return;
+    st[b.parentNode.getAttribute("data-k")] = b.getAttribute("data-v"); st.extra = []; st.sheet = false; render();
+  });
+  document.getElementById("prop").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button"); if (!b) return;
+    if (b.dataset.sheet) { st.sheet = true; }
+    else if (b.dataset.close) { st.sheet = false; }
+    else if (b.dataset.row) {
+      var f = FILAS.filter(function (x) { return x[0] === b.dataset.row; })[0];
+      var key = f[0] === "proceso" ? "proceso_fila" : f[0];
+      st.extra.push({ label: f[1], key: key }); st.sheet = false;
+    } else if (b.dataset.btn) {
+      st.extra.push({ label: b.dataset.btn, key: ETIQ[b.dataset.btn] || "persona" });
+    }
+    render();
+  });
+  document.getElementById("reset").addEventListener("click", function () { st.extra = []; st.sheet = false; render(); });
+  render();
+})();
+</script>

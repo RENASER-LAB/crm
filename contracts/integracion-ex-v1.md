@@ -2,7 +2,7 @@
 
 Contrato entre EX (la plataforma de selección) y el servicio de conversaciones de RENASER para las
 novedades de postulantes por WhatsApp. Es el mismo de `specs/novedades-por-whatsapp.md` en el
-repositorio de EX y de `specs/007-novedades-de-postulantes/spec.md` aquí: si uno cambia, cambian los
+repositorio de EX y de `specs/Draft/007-novedades-de-postulantes/spec.md` aquí: si uno cambia, cambian los
 dos. Las rutas del bot también están en `openapi-conversation.yaml` (`/v1/ex/*`).
 
 En el bot todo va detrás de `CONVERSATION_EX_MODE` (`disabled` por defecto, `fake` o `real`).

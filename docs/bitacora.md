@@ -103,7 +103,7 @@ en el arnés (R13, R15, R16); envíos del calendario y CRM apagado en el arnés 
 ## 2026-10-15 — Spec 012, frente F5: evaluación con rúbrica (T001, T007, T035, T036, T042 parcial)
 
 **Hecho** (rama `012/f5-evaluacion-v2`, desde `integracion/012`)
-- Línea base en `specs/012-flujos-por-campana/quickstart.md`: MVN 839 + 602 en verde, NG 1598, PY 546, ESC0 112/112.
+- Línea base en `specs/Draft/012-flujos-por-campana/quickstart.md`: MVN 839 + 602 en verde, NG 1598, PY 546, ESC0 112/112.
 - `conversation-service/evals/rubrica.py`: 10 criterios (0 a 2) y 4 vetos. Vetos, «estado CRM» y «permisos» sin
   modelo; los otros 8 criterios (la spec dice «7», pero R7 lista 8: intención, respuesta directa, memoria, voz,
   veracidad, encaje, siguiente paso, cuidado) con juez opcional (`Juez`, `JuezFalso` por defecto, `JuezModelo`
@@ -158,7 +158,7 @@ dato publicado) y pide botones donde el paso no tiene; revisar la rúbrica o los
 
 ## 2026-10-16 — Spec 014: cierre (rama `014/cierre`, sin push)
 
-**Qué cambió respecto a lo integrado de F1–F5** (todo con pruebas; ver `specs/014-redes-automatizaciones/checklists/seguridad.md`):
+**Qué cambió respecto a lo integrado de F1–F5** (todo con pruebas; ver `specs/Draft/014-redes-automatizaciones/checklists/seguridad.md`):
 - **Formato de la credencial CRM ↔ portero**: el CRM la cifraba con `v1:`+AAD y el portero la esperaba en base64 sin AAD; hoy
   `CifradoTransito` (CRM) y `portero/cifrado.py` son idénticos y lo prueba un vector fijo en los dos lados. El despliegue
   generaba la clave de tránsito en hexadecimal (no vale): ahora `openssl rand -base64 32`, validada.
@@ -190,4 +190,4 @@ dato publicado) y pide botones donde el paso no tiene; revisar la rúbrica o los
   menú, captación e IA, que leían todas las campañas. Ahora el turno se recorta a la campaña de la cuenta y los
   recorridos corren en redes cuando hay campaña (inscribirse lleva a WhatsApp, sin sobre al CRM).
 - **Migraciones**: CRM **V42** y bot **024**; próxima V43 / 025.
-- Ver `docs/redes-automatizaciones.md` sección 9 y `specs/016-proposito-por-cuenta/`.
+- Ver `docs/redes-automatizaciones.md` sección 9 y `specs/Draft/016-proposito-por-cuenta/`.

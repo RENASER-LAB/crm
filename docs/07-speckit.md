@@ -6,10 +6,10 @@ Spec Kit ya está instalado desde `github/spec-kit` (CLI `1.0.14.dev0`, commit
 `d2ddd910266ad14afe79c5414c88ee316aca6e9a`). Codex es la integración predeterminada;
 Claude se conserva. No se necesita reinstalar el CLI ni reinicializar el repositorio.
 
-- [Especificación del chatbot](../specs/002-chatbot-independiente/spec.md).
-- [Plan técnico](../specs/002-chatbot-independiente/plan.md).
-- [Tareas de implementación](../specs/002-chatbot-independiente/tasks.md).
-- [Validación y continuación](../specs/002-chatbot-independiente/quickstart.md).
+- [Especificación del chatbot](../specs/Draft/002-chatbot-independiente/spec.md).
+- [Plan técnico](../specs/Draft/002-chatbot-independiente/plan.md).
+- [Tareas de implementación](../specs/Draft/002-chatbot-independiente/tasks.md).
+- [Validación y continuación](../specs/Draft/002-chatbot-independiente/quickstart.md).
 - [Constitución vigente 2.0.0](../.specify/memory/constitution.md).
 
 Verificar con `specify integration status --json`. Las habilidades Codex se instalan en

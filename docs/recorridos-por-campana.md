@@ -1,6 +1,6 @@
 # Recorridos por campaña: guía de operación
 
-Spec 012 (`specs/012-flujos-por-campana/`). Esta guía es para quien arma, publica y vigila la conversación del bot
+Spec 012 (`specs/Draft/012-flujos-por-campana/`). Esta guía es para quien arma, publica y vigila la conversación del bot
 de una campaña. Todo se hace desde la consola; no hay pantalla nueva.
 
 > Los textos de los botones son los de la consola (revisados al cerrar la spec el 15/10/2026).

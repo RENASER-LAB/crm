@@ -1,8 +1,8 @@
 # Traspaso: flyers y redes sociales (Andy, 13/10/2026)
 
 Andy (CRM y flyers) deja el proyecto el 13/10/2026. Esto es lo que quedó en producción, lo que falta y
-cómo seguir. El detalle de cada parte está en su spec: `specs/005-editor-flyer`,
-`specs/008-fichas-publicacion` y `specs/007-redes-tiktok` (spec, plan, research, tasks y quickstart).
+cómo seguir. El detalle de cada parte está en su spec: `specs/Draft/005-editor-flyer`,
+`specs/Draft/008-fichas-publicacion` y `specs/Draft/007-redes-tiktok` (spec, plan, research, tasks y quickstart).
 
 ## 1. En producción y funcionando (https://crm.23-21-173-90.sslip.io)
 
@@ -35,7 +35,7 @@ Pasos, en orden:
    Sandbox → **Target Users → Add account**, inicia sesión con la cuenta y acepta los términos de
    desarrollador. Mejor con el código QR de la app del celular: por contraseña, TikTok bloquea tras
    varios intentos.
-2. **Prueba real** (`specs/007-redes-tiktok/quickstart.md`, §1, tareas T003–T009):
+2. **Prueba real** (`specs/Draft/007-redes-tiktok/quickstart.md`, §1, tareas T003–T009):
    - autorizar;
    - canjear el código;
    - leer el perfil y los vídeos;

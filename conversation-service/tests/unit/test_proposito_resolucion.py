@@ -1,16 +1,16 @@
 """El ResolutorDeFlujo (spec 016): los mismos casos que pasa el espejo de Java, más lo propio de Python."""
 
 import json
-from pathlib import Path
 
 import pytest
+from specs_util import recurso_spec
 
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.portero.dominio import proposito as pr
 from renaser_conversacion.portero.dominio.tipos import Regla
 from renaser_conversacion.portero.workers.propositos import ESTRATEGIAS
 
-CASOS = Path(__file__).resolve().parents[3] / "specs/016-proposito-por-cuenta/contracts/resolucion-casos.json"
+CASOS = recurso_spec("016-proposito-por-cuenta/contracts/resolucion-casos.json")
 CASOS_COMPARTIDOS = json.loads(CASOS.read_text())["casos"]
 
 

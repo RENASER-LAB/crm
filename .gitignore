@@ -66,3 +66,8 @@ graphify-out/
 deploy/bandeja/
 
 .harness-parent.json
+
+# Claude harness: datos locales
+.migration-private/
+harness/config.json
+harness/claude-settings.json

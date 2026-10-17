@@ -6,10 +6,10 @@ Sync Impact Report
   el bot MUST seguir atendiendo, guardando e historiando sin CRM, y la atención humana se reanuda desde la
   consola cuando el CRM vuelve, sin perder nada (lo que espera a una persona se conserva, vuelve al bot pasado
   su plazo y aparece en la consola al volver). El resto de VIII y los demás principios no cambian.
-  Evidencia: specs/011-consola-unica-facil (research R12, quickstart Q5 / SC-006, checklists/paridad.md 34/34).
+  Evidencia: specs/Draft/011-consola-unica-facil (research R12, quickstart Q5 / SC-006, checklists/paridad.md 34/34).
   Plantillas: ninguna cambia (.specify/templates/* no citan VIII por su texto). Documentos afectados y ya al
   día: deploy/chatbot-una-base.md, deploy/chatbot-operacion.md, deploy/chatbot-corte-retorno.md (se atiende
-  desde la consola; paso de corte para lo tomado en la bandeja aparte). specs/002-chatbot-independiente/
+  desde la consola; paso de corte para lo tomado en la bandeja aparte). specs/Draft/002-chatbot-independiente/
   queda como histórico: describe la bandeja aparte tal como se construyó entonces.
 - 2.0.0 → 2.0.1 (PATCH al fusionar main en new-chatbot el 2026-10-13: trae la 1.0.1 de
   main, que puso Java 25 y el reparto por frentes del 01/10/2026; ningún principio cambia).
@@ -19,7 +19,7 @@ Sync Impact Report
   LangGraph se conserva en rutas heredadas y se excluye del nuevo bot. La nueva separación aplica
   únicamente a los números migrados mediante el procedimiento de corte.
 - 1.0.1 (2026-10-07, en main): «Java 21» → «Java 25» y el reparto P1–P4 → el reparto por frentes
-  (specs/003-flyers-de-campana/research.md, R13). La regla de un único dueño por paquete no cambia.
+  (specs/Draft/003-flyers-de-campana/research.md, R13). La regla de un único dueño por paquete no cambia.
 - Documentos que siguen con el dato viejo: README.md (columna «Dueño» con P1–P4),
   docs/20-plan-mejora-crm-y-landings.md y docs/07-speckit.md (registro histórico del 14/09).
 - TODO(REPARTO_PAQUETES): no está escrito a qué frente pasa cada paquete fuera de `agent-service/`,

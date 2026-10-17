@@ -3,7 +3,7 @@
 Runbook para pasar **un número** del chatbot del CRM Java al servicio de conversaciones y, si hace
 falta, volver atrás. **No se ha ejecutado contra un número real.** Se ensayó solo en local, con
 canales falsos en los dos lados (gateway fake de Java y MetaFake de Python). La evidencia está en
-`specs/002-chatbot-independiente/evidencia-migracion.md`.
+`specs/Draft/002-chatbot-independiente/evidencia-migracion.md`.
 
 Para repetir el ensayo:
 `conversation-service/.venv/bin/python conversation-service/tools/ensayo_corte.py`. **Desde el 14 oct

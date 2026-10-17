@@ -1,6 +1,6 @@
 # Automatizaciones de redes: guía de operación
 
-Para quien opera (Ricardo y el equipo). Spec: `specs/014-redes-automatizaciones/`. Cuando alguien comenta «CATÁLOGO» en
+Para quien opera (Ricardo y el equipo). Spec: `specs/Draft/014-redes-automatizaciones/`. Cuando alguien comenta «CATÁLOGO» en
 un reel de Instagram o en una publicación de la Página de Facebook, el sistema responde en público con una variación
 aprobada, manda por mensaje privado el recurso con un botón a WhatsApp, y deja a la persona en el CRM con su campaña y
 etiqueta. Después la conversación sigue en el bot, igual que en WhatsApp.

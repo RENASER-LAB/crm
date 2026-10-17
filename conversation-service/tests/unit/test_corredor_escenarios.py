@@ -8,9 +8,10 @@ from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
+from specs_util import recurso_spec
 
 RAIZ = Path(__file__).resolve().parents[2]
-CONTRATOS = RAIZ.parent / "specs/012-flujos-por-campana/contracts"
+CONTRATOS = recurso_spec("012-flujos-por-campana/contracts")
 
 
 def cargar(nombre, ruta):

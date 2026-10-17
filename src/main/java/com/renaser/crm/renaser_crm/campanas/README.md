@@ -1,7 +1,7 @@
 # campanas — P2 + P3
 
 El HTML de cada landing por evento: se guarda, se revisa contra el CRM y se entrega listo para
-registrar (`specs/001-campanas-landing-html/`). Desde la spec 003, también el flyer de cada
+registrar (`specs/Draft/001-campanas-landing-html/`). Desde la spec 003, también el flyer de cada
 campaña: ver [Flyer](#flyer).
 
 ```
@@ -116,8 +116,8 @@ por configuración, nunca en el código.
 
 ## Flyer
 
-La pieza de Instagram de cada campaña (`specs/003-flyers-de-campana/`), con el editor de
-`specs/005-editor-flyer/`. La IA escribe el texto y el CRM pone las fechas, horas y sedes de los
+La pieza de Instagram de cada campaña (`specs/Draft/003-flyers-de-campana/`), con el editor de
+`specs/Draft/005-editor-flyer/`. La IA escribe el texto y el CRM pone las fechas, horas y sedes de los
 días de la campaña. La consola compone el flyer en SVG y lo baja como PNG. Vive en `flyer/`
 (`dominio/`, `aplicacion/` e `infraestructura/`) y sus rutas en `web/FlyerAdminController`, bajo
 `/api/admin/campanas/{id}/flyer` (`contracts/flyers-api.yaml` de la 003 y

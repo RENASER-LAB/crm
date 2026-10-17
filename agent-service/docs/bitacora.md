@@ -167,7 +167,7 @@ Arreglado de paso: una entrada reemitida nunca salía (clave única de la agenda
 **Avance.**
 - Paquete `agents/corregir_flyer/` (`prompts.py`, `corrector.py`, `graph.py`): `START → entrada → corregir → END`, sin checkpointer (la conversación la guarda el CRM).
 - Registrado en `registry.py`, `api/app.py` y `langgraph.json`.
-- Contrato `POST /agent/corregir-flyer` fusionado en `contracts/openapi-agent.yaml` desde `specs/003-flyers-de-campana/contracts/agent-corregir-flyer.yaml`.
+- Contrato `POST /agent/corregir-flyer` fusionado en `contracts/openapi-agent.yaml` desde `specs/Draft/003-flyers-de-campana/contracts/agent-corregir-flyer.yaml`.
 - En Spring lo llamará `CorrectorFlyerHttp` (T064).
 
 **Decisiones.**

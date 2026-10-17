@@ -2,12 +2,12 @@
 
 import json
 from copy import deepcopy
-from pathlib import Path
 from uuid import uuid4
 
 import pytest
 from pydantic import ValidationError
 from recorridos_util import gratuita, pagada
+from specs_util import recurso_spec
 
 from renaser_conversacion.dominio.contratos import (
     CalendarioContacto,
@@ -19,7 +19,7 @@ from renaser_conversacion.dominio.contratos import (
 )
 from renaser_conversacion.dominio.modelos import ahora, digest, nuevo_id
 
-ESQUEMA = Path(__file__).resolve().parents[3] / "specs/012-flujos-por-campana/contracts"
+ESQUEMA = recurso_spec("012-flujos-por-campana/contracts")
 
 
 def test_las_definiciones_de_ejemplo_son_validas():

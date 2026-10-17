@@ -148,7 +148,7 @@ agenda, P2 dominio, P3 consola y landing, P4 agente.
 
 ## 7. Campañas (spec 001)
 
-Detalle en [`specs/001-campanas-landing-html/`](../specs/001-campanas-landing-html/). Cada evento
+Detalle en [`specs/Draft/001-campanas-landing-html/`](../specs/Draft/001-campanas-landing-html). Cada evento
 tiene campañas (una por día en RENASER WEEK), cada campaña tiene variantes (una landing por anuncio)
 y cada variante, versiones del HTML. Cada versión se revisa contra el CRM y la aprobada se descarga
 como **HTML final**, ya conectado a `POST /api/intake`. El módulo está en
@@ -174,7 +174,7 @@ aprobación hasta que se corrigen o se descartan con motivo.
 - **`CORS_ORIGENES`** con ese dominio en la EC2. Sin él, el navegador bloquea el registro. La
   consola lo recuerda al aprobar.
 - **Encender `renaser.campanas.bot`** (`RENASER_CAMPANAS_BOT=true`) solo después de probar los
-  escenarios 5–7 del [quickstart](../specs/001-campanas-landing-html/quickstart.md) con **dos números
+  escenarios 5–7 del [quickstart](../specs/Draft/001-campanas-landing-html/quickstart.md) con **dos números
   del equipo**. Apagado, el bot se comporta exactamente como en `main`.
 
 ## 8. Decisiones pendientes

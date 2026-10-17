@@ -3,7 +3,7 @@
 Runbook para el servicio independiente (`conversation-service`). Desde la spec 011 el equipo lo atiende
 desde «Conversaciones» del CRM (`/api/bandeja`); la bandeja aparte se retiró.
 **No está desplegado.** Todo lo que sigue se ensayó en local con datos ficticios; la evidencia
-está en `specs/002-chatbot-independiente/evidencia-recuperacion.md`.
+está en `specs/Draft/002-chatbot-independiente/evidencia-recuperacion.md`.
 
 ## Piezas y dónde vive cada dato
 
@@ -55,5 +55,5 @@ conversation-service/.venv/bin/python conversation-service/tools/ensayo_restaura
 | Base caída | `/health/ready` 503; el webhook responde error y Meta reintenta | Monitor de salud → responsable técnico |
 | Worker detenido | La API sigue recibiendo y guardando; los turnos esperan | Pendientes sin procesar > 5 min |
 
-Responsables y horarios: se cargan en el expediente de piloto (`specs/002-chatbot-independiente/piloto.md`).
+Responsables y horarios: se cargan en el expediente de piloto (`specs/Draft/002-chatbot-independiente/piloto.md`).
 Sin responsables asignados no hay piloto.

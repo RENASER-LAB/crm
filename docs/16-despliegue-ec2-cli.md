@@ -227,7 +227,7 @@ diciendo si se puede lanzar la campaña, y sale distinto de cero si algo falla.
 
 ## 8. Campañas: el HTML en S3 y el CORS del HTML final
 
-Las campañas (`specs/001-campanas-landing-html`) guardan el HTML de cada landing
+Las campañas (`specs/Draft/001-campanas-landing-html`) guardan el HTML de cada landing
 fuera de la base. En la EC2 va a **S3, con el rol de la instancia**: sin claves de
 AWS en el `.env`. Con `disco` (el valor por defecto) el HTML queda dentro del
 contenedor y **se pierde al recrearlo**: solo vale en local.

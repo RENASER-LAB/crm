@@ -1,13 +1,13 @@
 # Servicio de conversación RENASER
 
 **Contexto de traspaso, 2026-10-02:** leer
-[CONTEXTO_CONTINUIDAD_2026-10-02.md](../specs/002-chatbot-independiente/CONTEXTO_CONTINUIDAD_2026-10-02.md)
+[CONTEXTO_CONTINUIDAD_2026-10-02.md](../specs/Draft/002-chatbot-independiente/CONTEXTO_CONTINUIDAD_2026-10-02.md)
 para el estado actual: atención humana/API implementadas, Angular con build y pruebas previas,
 operaciones comerciales parcialmente integradas y sincronización recién iniciada sin verificación funcional.
 Algunos párrafos siguientes describen el incremento anterior. Última orden: solo documentación,
 sin ejecutar más pruebas. El ensayo de 30 minutos se detuvo sin completarse.
 
-Implementación parcial de `specs/002-chatbot-independiente`. Python 3.12, FastAPI, PostgreSQL propio
+Implementación parcial de `specs/Draft/002-chatbot-independiente`. Python 3.12, FastAPI, PostgreSQL propio
 y PydanticAI detrás de un puerto tipado. Sin LangGraph ni acceso SQL al CRM.
 
 Implementado: webhook firmado con límite de 1 MiB; inbox transaccional; historial y observaciones

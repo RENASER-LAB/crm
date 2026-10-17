@@ -25,7 +25,15 @@ import tools.jackson.databind.ObjectMapper;
  */
 class ResolucionDeFlujoTest {
 
-    private static final Path CASOS = Path.of("specs/016-proposito-por-cuenta/contracts/resolucion-casos.json");
+    private static final Path CASOS = casosDeLaSpec();
+
+    private static Path casosDeLaSpec() {
+        var rutas = Stream.of("", "Draft", "Ready", "Done")
+                .map(estado -> Path.of("specs", estado, "016-proposito-por-cuenta/contracts/resolucion-casos.json"))
+                .filter(Files::isRegularFile).toList();
+        assertThat(rutas).as("una sola versión de los casos compartidos de la spec 016").hasSize(1);
+        return rutas.getFirst();
+    }
 
     private static String texto(JsonNode n) {
         return n.isNull() || n.isMissingNode() ? null : n.asString();
