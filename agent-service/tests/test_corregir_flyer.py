@@ -19,7 +19,14 @@ from event_agent.settings import Settings
 pytestmark = pytest.mark.anyio
 
 CONTRATO = Path(__file__).resolve().parents[2] / "contracts" / "openapi-agent.yaml"
-FRAGMENTO = Path(__file__).resolve().parents[2] / "specs" / "003-flyers-de-campana" / "contracts" / "agent-corregir-flyer.yaml"
+FRAGMENTOS = [
+    path
+    for estado in ("", "Draft", "Ready", "Done")
+    if (path := Path(__file__).resolve().parents[2] / "specs" / estado
+        / "003-flyers-de-campana/contracts/agent-corregir-flyer.yaml").is_file()
+]
+assert len(FRAGMENTOS) == 1, "Debe existir una sola versión del contrato de la spec 003"
+FRAGMENTO = FRAGMENTOS[0]
 RUTA = "/agent/corregir-flyer"
 
 
