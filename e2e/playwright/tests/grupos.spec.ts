@@ -10,6 +10,10 @@ import { CUENTA_EXTERNA, SECRETO_META, buscarEnLaBandeja, entrarEnLaConsola } fr
 //      muda se actualiza su ciudad.
 // Necesita la pila de pila-grupos.py (CRM en perfil dev, bot con motor y canal falsos y la consola con ng serve).
 // Las capturas van a E2E_CAPTURAS (por defecto, ./capturas).
+//
+// Se puede repetir sobre la misma base: al empezar se borran los grupos que dejó una corrida anterior (antes se
+// sueltan de las campañas que los usan), así que Ajustes y el bot vuelven a empezar sin ellos. Las personas y las
+// campañas son nuevas en cada corrida.
 
 function variable(nombre: string): string {
   const valor = process.env[nombre];
@@ -117,6 +121,40 @@ async function crearGrupo(page: Page, g: { nombre: string; enlace: string; ciuda
   await expect(tarjeta.getByText('Guardado. El bot lo usa en un minuto.')).toBeVisible();
 }
 
+/**
+ * Deja Ajustes como si la prueba no hubiera corrido nunca. Los grupos de una corrida anterior chocan con los nuevos
+ * (mismo enlace, mismas ciudades, uno solo «fuera del Perú») y Tacna tiene que empezar sin grupo. «Quitar» solo apaga
+ * un grupo que una campaña o un evento usa, y apagado sigue en la lista de Ajustes: por eso primero se suelta de las
+ * campañas y eventos que lo tienen (las de corridas anteriores) y después se borra. El bot recibe el catálogo de
+ * grupos activos entero en el feed, así que deja de verlos en la siguiente lectura.
+ */
+async function sinLosGruposDeOtraCorrida(crm: APIRequestContext): Promise<void> {
+  type Grupo = { id: string; enlace: string; enUso: { campanas: number; eventos: number } };
+  const grupos = (await (await crm.get('/api/admin/grupos-whatsapp')).json()) as Grupo[];
+  // El CRM guarda el enlace limpio (sin `?mode=…`): son los de esta prueba.
+  const nuestros = grupos.filter((g) => [AQP, CUSCO, FUERA, TACNA].includes(g.enlace));
+  const ids = new Set(nuestros.map((g) => g.id));
+  if (nuestros.some((g) => g.enUso.campanas + g.enUso.eventos > 0)) {
+    const soltar = async (ruta: string) => {
+      const { propioId } = (await (await crm.get(ruta)).json()) as { propioId?: string | null };
+      if (!propioId || !ids.has(propioId)) return;
+      const r = await crm.put(ruta, { data: { grupoWhatsappId: null } });
+      expect(r.status(), await r.text()).toBe(200);
+    };
+    for (const e of (await (await crm.get('/api/admin/eventos')).json()) as { id: string }[]) {
+      await soltar(`/api/admin/eventos/${e.id}/grupo-whatsapp`);
+      for (const c of (await (await crm.get(`/api/admin/eventos/${e.id}/campanas`)).json()) as { id: string }[]) {
+        await soltar(`/api/admin/campanas/${c.id}/grupo-whatsapp`);
+      }
+    }
+  }
+  for (const g of nuestros) {
+    const r = await crm.delete(`/api/admin/grupos-whatsapp/${g.id}`);
+    expect(r.status(), await r.text()).toBe(200);
+    expect(((await r.json()) as { resultado: string }).resultado, `el grupo ${g.enlace} sigue en uso: solo se apagó`).toBe('BORRADO');
+  }
+}
+
 /** Crea un evento con una campaña (como el alta de la consola) y lo publica, para que el bot lo vea en su feed. */
 async function campanaPublicada(crm: APIRequestContext, nombre: string, ciudad: string, dias: number) {
   const fecha = new Date(Date.now() + dias * 86_400_000).toISOString().slice(0, 10);
@@ -143,6 +181,7 @@ test('cada persona recibe el grupo de su ciudad, y el equipo agrega Tacna sin pe
   try {
     const sesion = await bot.post('/v1/sesion', { data: { login: variable('E2E_USUARIO'), password: variable('E2E_CLAVE') } });
     expect(sesion.status(), await sesion.text()).toBe(200);
+    await test.step('al empezar no quedan los grupos de una corrida anterior', () => sinLosGruposDeOtraCorrida(crm));
     await entrarEnLaConsola(page);
 
     // ---- 1. Ajustes: los tres grupos del dueño.

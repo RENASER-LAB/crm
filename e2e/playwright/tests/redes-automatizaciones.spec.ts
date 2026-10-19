@@ -14,7 +14,10 @@ const BASE = '/api/admin/redes/automatizaciones';
 const AHORA = Date.now();
 const iso = (minutos: number) => new Date(AHORA - minutos * 60_000).toISOString();
 
-interface Cuenta { id: string; idExterno: string; red: string; usuario: string; estado: string; revision: number; motivoEstado?: string; limites?: object }
+interface Cuenta { id: string; idExterno: string; red: string; usuario: string; estado: string; revision: number; motivoEstado?: string; limites?: object; proposito?: object }
+
+/** Una conversación de la Bandeja tal como la manda el CRM (`ConversacionBandeja` de contracts/openapi-crm.yaml). */
+type ConversacionMock = Record<string, unknown> & { canal?: string; cuenta_usuario?: string };
 
 function crmDeMentira(page: Page) {
   // Un error de la página (no del CRM de mentira) tiene que verse en el informe, no quedar mudo.
@@ -25,13 +28,24 @@ function crmDeMentira(page: Page) {
     console.log('CONSOLA:', m.text().slice(0, 200), String(pila ?? '').split('\n').slice(0, 4).join(' | '));
   });
   const limites = { privada_h: 100, dm_h: 200, publica_h: 60 };
+  // Spec 016: cada cuenta dice qué hace. @renaser.pe habla de una campaña; las otras todavía no tienen propósito.
+  const proposito = { tipo: 'EVENTO', campanaId: 'camp1', campanaNombre: 'Octubre redes', campanaCodigo: 'oct-redes', valido: true };
   const cuentas: Cuenta[] = [
-    { id: 'c1', idExterno: '1', red: 'INSTAGRAM', usuario: 'renaser.pe', estado: 'ACTIVA', revision: 1, limites },
+    { id: 'c1', idExterno: '1', red: 'INSTAGRAM', usuario: 'renaser.pe', estado: 'ACTIVA', revision: 1, limites, proposito },
     { id: 'c2', idExterno: '2', red: 'FACEBOOK', usuario: 'Renaser Consulting', estado: 'LIMITADA', revision: 1, limites },
     { id: 'c3', idExterno: '3', red: 'INSTAGRAM', usuario: 'escuela.renaser', estado: 'REQUIERE_RECONEXION', revision: 1, motivoEstado: 'cambió la contraseña: reconecta' },
   ];
   const reglas: Record<string, unknown>[] = [];
   const pedidos: { metodo: string; url: string; cuerpo: unknown }[] = [];
+  const cuentasDeRedes = [
+    { id: 'c1', red: 'INSTAGRAM', usuario: 'renaser.pe' },
+    { id: 'c3', red: 'INSTAGRAM', usuario: 'escuela.renaser' },
+    { id: 'c2', red: 'FACEBOOK', usuario: 'Renaser Consulting' },
+  ];
+  const conversaciones: ConversacionMock[] = [
+    { conversation_id: '0192a000-0000-7000-8000-000000000001', interlocutor: '51999888777', state: 'PENDIENTE_HUMANO', revision: 3, pending: true, window_until: new Date(AHORA + 20 * 3_600_000).toISOString(), last_activity: iso(6), contacto: { id: 'k1', nombre: 'Rosa Quispe' } },
+    { conversation_id: '0192a000-0000-7000-8000-000000000002', interlocutor: 'ig-77', state: 'TOMADA', responsable: 'CONSOLA', revision: 5, pending: false, window_until: new Date(AHORA - 3 * 3_600_000).toISOString(), last_activity: iso(190), contacto: null, canal: 'instagram', red: 'INSTAGRAM', usuario: 'rosa_ig', cuenta_usuario: 'renaser.pe', origen: { red: 'INSTAGRAM', usuario: 'renaser.pe', publicacionExterna: 'm1', reglaId: 'r1' } },
+  ];
 
   const json = (r: Route, cuerpo: unknown, status = 200) =>
     r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(cuerpo) });
@@ -104,15 +118,16 @@ function crmDeMentira(page: Page) {
         if (ruta.startsWith('/api/admin/eventos') && ruta.endsWith('/campanas')) return json(r, [{ id: 'camp1', eventoId: 'e1', nombre: 'Octubre redes', codigo: 'oct-redes', estado: 'ACTIVA', variantes: [], diaEventoId: null, inscripcionWhatsappDelEvento: true, saludoWa: null }]);
         if (ruta === '/api/admin/eventos' || ruta === '/api/eventos') return json(r, [{ id: 'e1', nombre: 'Taller de octubre' }]);
 
-        // Bandeja (spec 011) con una conversación que viene de Instagram
+        // Bandeja (spec 011) con una conversación que viene de Instagram. Desde #30 el CRM manda el @ de la persona
+        // (`usuario`) y el de NUESTRA cuenta (`cuenta_usuario`), y filtra por red y por cuenta en el servidor.
+        if (ruta === '/api/bandeja/cuentas-de-redes') return json(r, { items: cuentasDeRedes });
         if (ruta === '/api/bandeja/conversaciones') {
-          return json(r, {
-            items: [
-              { conversation_id: '0192a000-0000-7000-8000-000000000001', interlocutor: '51999888777', state: 'PENDIENTE_HUMANO', revision: 3, pending: true, window_until: new Date(AHORA + 20 * 3_600_000).toISOString(), last_activity: iso(6), contacto: { id: 'k1', nombre: 'Rosa Quispe' } },
-              { conversation_id: '0192a000-0000-7000-8000-000000000002', interlocutor: 'ig-77', state: 'TOMADA', responsable: 'CONSOLA', revision: 5, pending: false, window_until: new Date(AHORA - 3 * 3_600_000).toISOString(), last_activity: iso(190), contacto: null, canal: 'instagram', red: 'INSTAGRAM', origen: { red: 'INSTAGRAM', usuario: 'renaser.pe', publicacionExterna: 'm1', reglaId: 'r1' } },
-            ],
-            next_cursor: null,
-          });
+          const red = u.searchParams.get('red');
+          const cuenta = cuentasDeRedes.find((k) => k.id === u.searchParams.get('cuenta'));
+          const items = conversaciones.filter(
+            (c) => (!red || (c.canal ?? 'whatsapp').toUpperCase() === red) && (!cuenta || c.cuenta_usuario === cuenta.usuario),
+          );
+          return json(r, { items, next_cursor: null, total: items.length, total_en_todas: items.length });
         }
         if (/^\/api\/bandeja\/conversaciones\/[^/]+\/mensajes$/.test(ruta)) return json(r, { items: [{ message_id: 'm-1', sequence: 1, direction: 'ENTRANTE', content: { type: 'text', text: { body: 'CATÁLOGO' } }, occurred_at: iso(200), source: 'INSTAGRAM' }], next_cursor: null });
         if (ruta === '/api/bandeja/estado') return json(r, { available: true });
@@ -149,6 +164,11 @@ test('crear una automatización: cuenta, reel, palabra clave, respuesta pública
 
   const interruptor = page.getByRole('switch', { name: 'Cuenta @escuela.renaser' });
   await expect(interruptor).toHaveCount(0);
+  // Spec 016: cada cuenta dice qué hace. @renaser.pe ya habla de su campaña, así que se apaga y se enciende sin
+  // el aviso de «todavía no sabe qué contestar» (ese aviso lo recorre redes-recorrido-local.spec.ts).
+  const filaIg = page.locator('li.fila', { hasText: '@renaser.pe' });
+  await expect(filaIg.locator('.que-hace')).toContainText('Habla de «Octubre redes»');
+  await expect(page.locator('li.fila', { hasText: '@Renaser Consulting' }).locator('.que-hace')).toContainText('Sin elegir: no contesta mensajes');
   const ig = page.getByRole('switch', { name: 'Cuenta @renaser.pe' });
   await ig.click();
   await expect(page.getByText('@renaser.pe quedó apagada: no responderá a nadie.')).toBeVisible();
@@ -176,7 +196,10 @@ test('crear una automatización: cuenta, reel, palabra clave, respuesta pública
   await editor.getByLabel(/Respuestas \(una por renglón/).fill('¡Te lo enviamos por mensaje privado!\nRevisa tus mensajes, ya te escribimos.');
   await editor.locator('textarea').nth(1).fill('Hola, gracias por escribirnos. Aquí tienes el catálogo de octubre.');
   await editor.getByPlaceholder('Ir a WhatsApp').fill('Ir a WhatsApp');
-  await editor.locator('select').nth(2).selectOption({ label: 'Octubre redes' });
+  // Spec 016: la campaña es «la de cada cuenta» por defecto; esta regla elige una en especial.
+  await expect(editor.getByRole('radio', { name: /^La de cada cuenta/ })).toBeChecked();
+  await editor.getByRole('radio', { name: /^Una en especial/ }).check();
+  await editor.getByRole('combobox', { name: /^Campaña/ }).selectOption({ label: 'Octubre redes' });
   await editor.getByLabel('Etiqueta (opcional)').fill('reel-catalogo');
   await expect(editor.getByRole('region', { name: 'Así se verá' })).toContainText('CATÁLOGO');
   await page.screenshot({ path: `${CAPTURAS}/03-editor-regla.png`, fullPage: true });
@@ -207,6 +230,8 @@ test('crear una automatización: cuenta, reel, palabra clave, respuesta pública
   const tipos = creada.acciones.map((a: { tipo: string }) => a.tipo);
   expect(tipos).toEqual(['RESPONDER_PUBLICO', 'ENVIAR_DM', 'PASAR_A_WHATSAPP', 'ETIQUETAR']);
   expect(creada.acciones.find((a: { tipo: string }) => a.tipo === 'PASAR_A_WHATSAPP').texto).toBe('Ir a WhatsApp');
+  expect(creada.campanaModo).toBe('EXPLICITA');
+  expect(creada.campanaId).toBe('camp1');
   await page.screenshot({ path: `${CAPTURAS}/05-reglas.png` });
 
   // --- Registro: el porqué en palabras y sin reenvío ciego
@@ -244,13 +269,25 @@ test('la Bandeja distingue las conversaciones de una red y no ofrece escribir co
   await entrarEnLaConsola(page);
   await page.goto('/conversaciones?pestana=bandeja&vista=todas');
 
-  const filaIg = page.locator('.cv-fila', { hasText: 'Instagram · @renaser.pe' });
+  // Desde #30 el chip dice la red abreviada y NUESTRA cuenta («IG · @renaser.pe») y la fila lleva el @ de la persona.
+  const filaIg = page.locator('.cv-fila', { hasText: 'IG · @renaser.pe' });
   await expect(filaIg).toBeVisible();
+  await expect(filaIg.locator('.cv-fila-titulo')).toHaveText('@rosa_ig');
   await page.screenshot({ path: `${CAPTURAS}/10-bandeja-chip.png` });
 
   await page.getByLabel('Red', { exact: true }).selectOption('instagram');
   await expect(page.locator('.cv-fila')).toHaveCount(1);
+  // Con Instagram elegido aparece «Cuenta»: cada cuenta de la red ve solo sus conversaciones (filtro del servidor).
+  const cuenta = page.getByLabel('Cuenta', { exact: true });
+  await cuenta.selectOption({ label: '@escuela.renaser' });
+  await expect(page.locator('.cv-fila')).toHaveCount(0);
+  await expect(page.getByText('Todavía no hay conversaciones de @escuela.renaser.')).toBeVisible();
+  await cuenta.selectOption({ label: '@renaser.pe' });
+  await expect(filaIg).toBeVisible();
+  await expect(page.locator('.cv-fila')).toHaveCount(1);
+  expect(crm.pedidos.some((p) => p.url.startsWith('/api/bandeja/conversaciones?') && p.url.includes('red=INSTAGRAM') && p.url.includes('cuenta=c1'))).toBe(true);
   await page.getByLabel('Red', { exact: true }).selectOption('');
+  await expect(cuenta).toHaveCount(0);
 
   await filaIg.click();
   await expect(page.locator('.vino-de')).toContainText('Vino de un comentario');
