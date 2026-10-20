@@ -13,6 +13,30 @@ PATRONES = {
     "ciudad": re.compile(r"^vivo en\s+(.+?)[.!]?$", re.IGNORECASE),
     "interes": re.compile(r"^me interesa\s+(.+?)[.!]?$", re.IGNORECASE),
 }
+# Lo que sobra alrededor de un nombre escrito a la carrera: «Ismael Contreras 78», «Ana Ruiz 🙂», «- Ana».
+SOBRA_NOMBRE = re.compile(r"^[\d\W_]+|[\d\W_]+$")
+VOCAL = re.compile(r"[aeiouyáéíóúü]", re.IGNORECASE)
+
+
+def limpiar_nombre(texto: str) -> str:
+    """El nombre sin números, emojis ni signos al principio o al final; lo de en medio no se toca."""
+    return SOBRA_NOMBRE.sub("", texto.strip())
+
+
+def parece_nombre(valor: str) -> bool:
+    """Cada palabra tiene vocal y, si es una sola, al menos tres letras: «gg» o «xd» no son un nombre."""
+    palabras = valor.split()
+    return (
+        bool(palabras) and all(VOCAL.search(p) for p in palabras) and (len(palabras) > 1 or len(valor) >= 3)
+    )
+
+
+# «…, mi nombre es Kelin Merma.» al final de una frase más larga: el nombre cierra la oración (punto,
+# coma o fin del mensaje). «me llamo Ana y quiero ir» no cuenta: no se sabe dónde acaba el nombre.
+NOMBRE_EN_FRASE = re.compile(
+    r"(?:^|[\s,.;:!¡¿])(?:me llamo|mi nombre es)\s+([^\W\d_]+(?:[ '-][^\W\d_]+){1,4})\s*(?:[.!,;]|$)",
+    re.IGNORECASE,
+)
 
 
 # Quien habla de otra persona: lo que diga no es un dato suyo.
@@ -21,6 +45,9 @@ DE_OTRO = re.compile(
     r"novi[oa]|prim[oa]|t[ií][oa]|compañer[oa]|vecin[oa]|jef[ea])\b",
     re.IGNORECASE,
 )
+# Publicaciones que usa el código y nunca son la respuesta del modelo: el recorrido de cada campaña
+# (dominio/recorridos) y el catálogo de grupos (dominio/grupos; su «respuesta» es solo un título).
+SOLO_DEL_CODIGO = frozenset({"RECORRIDO", "GRUPOS"})
 # Acciones cuyo texto pone el código (dominio/menu): no necesitan publicación que las respalde.
 ACCIONES_FIJAS = frozenset(
     {"SALUDO", "EVENTOS", "INSCRIBIR", "PERSONA", "RECLAMO", "TERCERO", "CORTESIA", "BAJA"}
@@ -48,7 +75,11 @@ def _dato(dato, entradas) -> DatoCaptado | None | bool:
 
 def validar(propuesta: Propuesta, contexto: dict) -> Propuesta:
     entradas = contexto["entradas"]
-    fuentes = {str(p["id"]): p for p in contexto["publicaciones"]}
+    fuentes = {
+        str(p["id"]): p
+        for p in contexto["publicaciones"]
+        if (p.get("contenido") or {}).get("type") not in SOLO_DEL_CODIGO
+    }
     datos, ambiguo = [], False
     for dato in propuesta.datos:
         resultado = _dato(dato, entradas)

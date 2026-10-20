@@ -16,7 +16,12 @@ modelo y lo que se le dice a la persona sale siempre igual.
 
 import re
 
-from renaser_conversacion.agentes.validadores import PATRONES, REFERENTE_AMBIGUO
+from renaser_conversacion.agentes.validadores import (
+    PATRONES,
+    REFERENTE_AMBIGUO,
+    limpiar_nombre,
+    parece_nombre,
+)
 from renaser_conversacion.dominio import grupos
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
 
@@ -55,7 +60,7 @@ PREGUNTA = re.compile(
 )
 EN_EL_GRUPO = (
     "¡Buena pregunta! 😊 Esa información la compartimos en nuestro grupo de WhatsApp; "
-    "te paso el enlace en un momento.\n\n"
+    "te paso el enlace apenas completemos tus datos.\n\n"
 )
 RESPUESTA_EN_GRUPO = "😊 Esa información la compartimos en nuestro grupo de WhatsApp:\n{enlace}"
 CORTESIA = re.compile(
@@ -123,11 +128,12 @@ def _sin_palabras_vacias(valor: str, vacias: frozenset = NO_DATOS) -> bool:
 def _nombre(texto: str, permitir_uno: bool) -> str | None:
     texto = texto.strip()
     match = PATRONES["nombre"].fullmatch(texto)
-    valor = (match.group(1) if match else PREFIJO_NOMBRE.sub("", texto)).strip(" .!")
+    valor = limpiar_nombre(match.group(1) if match else PREFIJO_NOMBRE.sub("", texto))
     if (
         valor
         and len(valor) <= 80
         and NOMBRE.fullmatch(valor)
+        and parece_nombre(valor)
         and (permitir_uno or len(valor.split()) >= 2)
         and " y " not in f" {valor.lower()} "
         and not REFERENTE_AMBIGUO.search(valor)

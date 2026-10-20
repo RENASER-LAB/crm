@@ -6,7 +6,7 @@ import unicodedata
 
 from pydantic import BaseModel, Field
 
-from renaser_conversacion.agentes.validadores import PATRONES, RESPALDO, validar
+from renaser_conversacion.agentes.validadores import PATRONES, RESPALDO, SOLO_DEL_CODIGO, validar
 from renaser_conversacion.dominio.modelos import DatoCaptado, ErrorDominio, Propuesta
 from renaser_conversacion.dominio.presupuesto import (
     SIN_PROVEEDOR,
@@ -140,11 +140,13 @@ def para_el_modelo(contexto: dict) -> dict:
         if (m.get("texto") or "").strip()
     ][-MENSAJES_DE_HISTORIAL:]
     entradas = [{"texto": e.get("texto") or "", "tipo": e.get("tipo")} for e in contexto.get("entradas", [])]
-    # Los recorridos por campaña los ejecuta el código (dominio/recorridos): el modelo no los lee.
+    # Los recorridos por campaña (dominio/recorridos) y el catálogo de grupos (dominio/grupos) los usa el
+    # código: el modelo no los lee. Con los grupos a la vista llegó a responder su título, «Grupos de
+    # WhatsApp (1).», como si fuera una respuesta aprobada.
     publicaciones = [
         {"id": str(p["id"]), "contenido": p.get("contenido")}
         for p in contexto.get("publicaciones", [])
-        if (p.get("contenido") or {}).get("type") != "RECORRIDO"
+        if (p.get("contenido") or {}).get("type") not in SOLO_DEL_CODIGO
     ]
     return {"historial": historial, "entradas": entradas, "publicaciones": publicaciones}
 
