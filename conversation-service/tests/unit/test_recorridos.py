@@ -129,5 +129,17 @@ def test_eventos_nombrados_por_su_nombre_completo_sin_tildes_ni_mayusculas():
     assert r.eventos_nombrados(pubs, "Quiero ir a  mujeres que crean imperios el 23") == {"e2"}
     assert r.eventos_nombrados(pubs, "Mujeres que Crean Imperios. Lugar: Centro…") == {"e2"}
     assert r.eventos_nombrados(pubs, "¿Cuándo es la arquitectura de la libertád?") == {"e1"}
+    assert r.eventos_nombrados(pubs, "al evento de mujeres") == {"e2"}
+    assert r.eventos_nombrados(pubs, "el de la LIBERTAD") == {"e1"}
     assert r.eventos_nombrados(pubs, "hago yoga, me interesa Arequipa · octubre") == set()
     assert r.eventos_nombrados(pubs, "Quiero ir a un evento") == set()
+
+
+def test_una_palabra_comun_a_dos_eventos_no_nombra_a_ninguno():
+    pubs = [
+        {"contenido": {"type": "EVENTO", "facts": {"evento_id": "a", "nombre": "Liderazgo · Lima"}}},
+        {"contenido": {"type": "EVENTO", "facts": {"evento_id": "b", "nombre": "Liderazgo · Cusco"}}},
+    ]
+    assert r.eventos_nombrados(pubs, "quiero ir al de liderazgo") == set()
+    assert r.eventos_nombrados(pubs, "quiero ir al de liderazgo en cusco") == {"b"}
+    assert r.eventos_nombrados(pubs, "quiero ir a un taller") == set()
