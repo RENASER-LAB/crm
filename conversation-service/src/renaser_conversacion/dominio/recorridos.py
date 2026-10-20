@@ -61,6 +61,9 @@ TIPO_SOBRE, ENTIDAD_SOBRE, ORIGEN_SOBRE = "recorrido.cambio", "recorrido", "conv
 # --- Textos fijos del sistema (no son parte de ningún recorrido; no los redacta la IA) ----------------
 SOBRE_CUAL = "¿Sobre cuál evento quieres que te ayude? 😊 Elige uno."
 OFRECER = "¿Me escribes por el {evento}? 😊"
+OFRECER_INICIO = OFRECER.split("{", 1)[0]
+OFERTA_RECIENTE = 4  # mensajes del bot en los que una oferta aún cuenta como «recién hecha»
+AFIRMA = re.compile(r"^\W*(?:si|claro|correcto|exacto|ese|asi es|por ese|de ese)\b")
 SI = "Sí"
 ESPERA_CRM = 2.0  # segundos que se espera al CRM para saber a qué campañas se refiere la persona
 VENTANA_ENLACE_DIAS = 30
@@ -111,18 +114,36 @@ def _sin_tildes(texto: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
 
 
+# Palabras de un nombre de evento que no lo distinguen de otros: no bastan solas para nombrarlo.
+GENERICAS = frozenset(
+    {"evento", "eventos", "taller", "talleres", "sesion", "curso", "charla", "seminario", "renaser"}
+)
+PALABRA = re.compile(r"[a-z0-9]+")
+
+
 def eventos_nombrados(publicaciones: list[dict], texto: str) -> set[str]:
-    """Los eventos publicados cuyo nombre completo aparece en el texto («…al evento Mujeres que Crean
-    Imperios del viernes»). Sin tildes ni mayúsculas; nombres de menos de 6 letras no cuentan."""
+    """Los eventos publicados que el texto nombra: con el nombre completo («…al evento Mujeres que Crean
+    Imperios») o con una palabra que solo está en el nombre de ese evento («al evento de mujeres»).
+    Sin tildes ni mayúsculas; palabras de menos de 5 letras o genéricas no cuentan."""
     limpio = " ".join(_sin_tildes(texto).split())
-    nombrados = set()
+    palabras_texto = set(PALABRA.findall(limpio))
+    eventos = {}
     for p in publicaciones:
         contenido = p.get("contenido") or {}
         facts = contenido.get("facts") or {}
-        nombre = " ".join(_sin_tildes(facts.get("nombre") or "").split()).strip(" .")
-        if contenido.get("type") == "EVENTO" and len(nombre) >= 6 and nombre in limpio:
-            nombrados.add(str(facts.get("evento_id") or ""))
-    return nombrados - {""}
+        if contenido.get("type") == "EVENTO" and facts.get("evento_id"):
+            nombre = " ".join(_sin_tildes(facts.get("nombre") or "").split())
+            eventos[str(facts["evento_id"])] = nombre.strip(" .")
+    palabras = {
+        e: {w for w in PALABRA.findall(n) if len(w) >= 5 and w not in GENERICAS} for e, n in eventos.items()
+    }
+    nombrados = set()
+    for evento_id, nombre in eventos.items():
+        otras = set().union(*(w for e, w in palabras.items() if e != evento_id))
+        propias = palabras[evento_id] - otras
+        if (len(nombre) >= 6 and nombre in limpio) or propias & palabras_texto:
+            nombrados.add(evento_id)
+    return nombrados
 
 
 def dato_preguntado(texto: str) -> str | None:
@@ -582,6 +603,12 @@ class Recorridos:
                 return None
             pertinentes = propios
         if len(pertinentes) == 1:
+            if self._ya_ofrecido(turno):
+                # Se le ofreció hace un momento y no tocó «Sí»: «sí» escrito lo acepta; cualquier otra cosa
+                # sigue la cadena de siempre. Nunca se le repite la misma pregunta.
+                if AFIRMA.match(_sin_tildes(texto)):
+                    return Decision("PRESENTAR", UUID(pertinentes[0]["id"]), motivo="acepto_la_oferta")
+                return None
             return Decision("OFRECER", candidatas=pertinentes)
         elegida = await self._elegir(
             turno, texto, [{"id": c["id"], "texto": self._texto_de_candidata(c)} for c in pertinentes]
@@ -589,6 +616,12 @@ class Recorridos:
         if elegida != NINGUNA:
             return Decision("PRESENTAR", UUID(elegida), motivo="texto_nombra_el_evento")
         return Decision("PREGUNTAR", candidatas=pertinentes)
+
+    @staticmethod
+    def _ya_ofrecido(turno: dict) -> bool:
+        """El bot le preguntó «¿Me escribes por el …?» en alguno de sus últimos mensajes."""
+        salientes = [m for m in turno["historial"] if m["direccion"] == "SALIENTE"][-OFERTA_RECIENTE:]
+        return any((m["texto"] or "").startswith(OFRECER_INICIO) for m in salientes)
 
     async def _consultar_crm(self, turno: dict) -> set[str]:
         """Eventos del CRM relacionados con la persona; con el CRM caído o lento, ninguno (sin errores)."""

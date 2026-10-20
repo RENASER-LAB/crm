@@ -85,6 +85,23 @@ async def test_si_nombra_el_evento_de_su_inscripcion_entra_directo_a_su_recorrid
     assert [r["campana_id"] for r in mundo.recorridos()] == [a]
 
 
+async def test_la_oferta_no_se_repite_si_la_persona_sigue_con_otra_cosa(mundo):
+    mundo.campana(CODIGO_A, gratuita())
+    mundo.relacionar(CODIGO_A)
+    primera = await mundo.decir("hola")
+    assert primera.respuesta.startswith("¿Me escribes por")
+    assert await mundo.decir("quiero info de otra cosa") is None
+    assert mundo.recorridos() == []
+
+
+async def test_un_si_escrito_tras_la_oferta_la_acepta(mundo):
+    a = mundo.campana(CODIGO_A, gratuita())
+    mundo.relacionar(CODIGO_A)
+    await mundo.decir("hola")
+    await mundo.decir("Sí, ese")
+    assert [r["campana_id"] for r in mundo.recorridos()] == [a]
+
+
 async def test_otro_evento_lleva_al_menu_normal(mundo):
     mundo.campana(CODIGO_A, gratuita())
     mundo.relacionar(CODIGO_A)
