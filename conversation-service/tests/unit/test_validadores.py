@@ -38,3 +38,24 @@ async def test_sdk_tipado_no_da_autoridad_a_texto_del_modelo():
     )
     assert resultado.derivar
     assert "inscripción confirmada" not in resultado.respuesta
+
+
+def test_el_catalogo_de_grupos_y_los_recorridos_no_son_una_respuesta_del_modelo():
+    # Producción, 20 oct: el modelo eligió `grupos:catalogo` como fuente y la persona recibió su título,
+    # «Grupos de WhatsApp (1).». Los usa el código; el modelo no los ve ni puede citarlos.
+    from renaser_conversacion.agentes.coordinador import para_el_modelo
+
+    grupos = {"id": "g", "contenido": {"type": "GRUPOS", "respuesta": "Grupos de WhatsApp (1)."}}
+    recorrido = {"id": "r", "contenido": {"type": "RECORRIDO", "respuesta": "Conversación de la campaña"}}
+    faq = {"id": "f", "contenido": {"type": "FAQ", "respuesta": "Abrimos a las 9."}}
+    contexto = {
+        "entradas": [{"texto": "Ya escribí mi nombre en el chat"}],
+        "publicaciones": [grupos, recorrido, faq],
+    }
+    assert [p["id"] for p in para_el_modelo(contexto)["publicaciones"]] == ["f"]
+    for fuente in ("g", "r"):
+        resultado = validar(Propuesta(respuesta="-", fuentes=[fuente]), contexto)
+        assert (
+            "Grupos de WhatsApp" not in resultado.respuesta and resultado.motivo == "sin_fuente_verificable"
+        )
+    assert validar(Propuesta(respuesta="-", fuentes=["f"]), contexto).respuesta == "Abrimos a las 9."

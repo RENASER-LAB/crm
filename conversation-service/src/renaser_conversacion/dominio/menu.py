@@ -20,6 +20,7 @@ respuesta a los botones o a 1, 2 y 3 justo después del menú.
 
 import re
 
+from renaser_conversacion.agentes.validadores import NOMBRE_EN_FRASE
 from renaser_conversacion.dominio import captacion
 from renaser_conversacion.dominio.contratos import Boton, ContenidoInteractivo
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
@@ -28,6 +29,7 @@ from renaser_conversacion.dominio.operaciones import (
     PropuestaInteractiva,
     _inscribible,
     opcion_elegida,
+    proxima_fecha,
 )
 
 MODELO = "menu-v1"
@@ -46,6 +48,13 @@ EVENTOS = "📅 Estos son nuestros próximos eventos:\n\n{lista}\n\n¿Te inscrib
 SIN_EVENTOS = (
     "Estamos preparando las próximas fechas 📅. Déjame tus datos y te avisamos apenas abramos "
     "inscripciones.\n\nPara registrarte, " + captacion.PIDE_NOMBRE
+)
+# Sin inscripción abierta y con el nombre ya dicho («…, mi nombre es Kelin Merma»): no se le vuelve a
+# pedir. Empieza como el agradecimiento de la captación y termina en su pregunta por la ciudad, así el
+# siguiente mensaje cierra con el grupo de su ciudad.
+SIN_INSCRIPCION_CON_NOMBRE = (
+    "¡Gracias, {nombre}! Por ahora no tenemos inscripción abierta por aquí; te avisamos primero "
+    "apenas abramos.\n\n" + captacion.PIDE_CIUDAD
 )
 PERSONA = "¡Claro! 🙋 Ya le aviso al equipo: una persona te escribe por aquí lo antes posible."
 RECLAMO = (
@@ -138,7 +147,9 @@ def _opcion(turno: dict, anterior: str) -> str | None:
 
 
 def _eventos(turno: dict) -> list[dict]:
-    return [p for p in turno["publicaciones"] if (p["contenido"] or {}).get("type") == "EVENTO"]
+    """Los eventos publicados, el más próximo primero."""
+    eventos = [p for p in turno["publicaciones"] if (p["contenido"] or {}).get("type") == "EVENTO"]
+    return sorted(eventos, key=lambda p: proxima_fecha(p["contenido"].get("facts") or {}))
 
 
 def _eventos_o_captacion(turno: dict, motivo: str, datos=()) -> Propuesta:
@@ -158,7 +169,20 @@ def _inscribir(turno: dict, con_inscripcion: bool, motivo: str, datos=()) -> Pro
     if con_inscripcion and any(_inscribible(p["contenido"]) for p in turno["publicaciones"]):
         turno["intencion"] = "inscribir"
         return None
-    return Propuesta(respuesta=SIN_INSCRIPCION, datos=list(datos), motivo=motivo)
+    datos = list(datos)
+    if not any(d.campo == "nombre" for d in datos):
+        datos += _nombre_en_frase(turno)
+    nombre = next((captacion._de_cortesia(d.valor) for d in datos if d.campo == "nombre"), "")
+    respuesta = SIN_INSCRIPCION_CON_NOMBRE.format(nombre=nombre) if nombre else SIN_INSCRIPCION
+    return Propuesta(respuesta=respuesta, datos=datos, motivo=motivo)
+
+
+def _nombre_en_frase(turno: dict) -> list[DatoCaptado]:
+    """El nombre dicho dentro de una frase del turno («…, mi nombre es Kelin Merma.»), si lo hay."""
+    for entrada in reversed(captacion._textos(turno)):
+        if (m := NOMBRE_EN_FRASE.search(entrada["texto"])) and captacion._nombre(m.group(1), False):
+            return [DatoCaptado(campo="nombre", valor=m.group(1), evidencia=entrada["texto"])]
+    return []
 
 
 def atender(turno: dict, con_inscripcion: bool) -> Propuesta | None:

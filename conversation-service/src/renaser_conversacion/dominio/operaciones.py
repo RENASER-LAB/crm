@@ -8,7 +8,13 @@ from uuid import UUID, uuid4
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
-from renaser_conversacion.agentes.validadores import PATRONES, REFERENTE_AMBIGUO
+from renaser_conversacion.agentes.validadores import (
+    NOMBRE_EN_FRASE,
+    PATRONES,
+    REFERENTE_AMBIGUO,
+    limpiar_nombre,
+    parece_nombre,
+)
 from renaser_conversacion.dominio import captacion
 from renaser_conversacion.dominio.contratos import (
     ContenidoInteractivo,
@@ -101,6 +107,12 @@ def _dias_abiertos(facts: dict, momento: datetime) -> list[dict]:
         for d in _dias_publicados(facts)
         if d["inicio"] is None or d["inicio"] - timedelta(minutes=cierre) > momento
     ]
+
+
+def proxima_fecha(facts: dict) -> datetime:
+    """Para ordenar los eventos: el que ocurre antes va primero; sin fecha conocida, al final."""
+    inicios = [d["inicio"] for d in _dias_publicados(facts) if d["inicio"]]
+    return min(inicios, default=datetime.max.replace(tzinfo=UTC))
 
 
 def _inscribible(contenido: dict) -> dict | None:
@@ -426,12 +438,13 @@ class HerramientasNegocio:
             if entrada["tipo"] != "text":
                 continue
             texto = entrada["texto"].strip()
-            match = PATRONES["nombre"].fullmatch(texto)
-            valor = match.group(1).strip() if match else (texto if permitir_suelto else "")
+            match = PATRONES["nombre"].fullmatch(texto) or NOMBRE_EN_FRASE.search(texto)
+            valor = limpiar_nombre(match.group(1) if match else (texto if permitir_suelto else ""))
             if (
                 valor
                 and len(valor) <= 80
                 and NOMBRE_LITERAL.fullmatch(valor)
+                and parece_nombre(valor)
                 # Tras pedir el nombre se admite «Rosa Pérez», pero no un saludo de una palabra.
                 and (match or len(valor.split()) >= 2)
                 and " y " not in f" {valor.lower()} "
@@ -467,7 +480,7 @@ class HerramientasNegocio:
             dias = _dias_abiertos(datos["facts"], momento) if datos else []
             if datos and dias:
                 eventos.append((publicacion, datos, dias))
-        eventos.sort(key=lambda e: (e[1]["nombre"], str(e[0]["id"])))
+        eventos.sort(key=lambda e: (proxima_fecha(e[1]["facts"]), e[1]["nombre"], str(e[0]["id"])))
         if partes[0] == "evento":
             if len(partes) != 2:
                 raise ValueError("Botón inválido")

@@ -124,6 +124,43 @@ def test_inscribir_va_a_operaciones_si_hay_inscripcion_abierta_y_si_no_toma_los_
     assert sin_crm.respuesta.endswith(captacion.PIDE_NOMBRE)
 
 
+KELIN = (
+    "Hola Renaser 🙂 Estoy en Arequipa y quiero asistir al evento del día sábado 24, "
+    "mi nombre es Kelin Merma."
+)
+
+
+def test_sin_inscripcion_abierta_no_vuelve_a_pedir_el_nombre_que_ya_dio():
+    # Producción, 20 oct: el bot le pidió el nombre a quien ya lo había escrito en su primer mensaje.
+    cerrada, turno = _accion("INSCRIBIR", KELIN)
+    assert cerrada.respuesta.startswith("¡Gracias, Kelin!") and cerrada.respuesta.endswith(
+        captacion.PIDE_CIUDAD
+    )
+    assert [(d.campo, d.valor) for d in cerrada.datos] == [("nombre", "Kelin Merma")]
+    # El siguiente mensaje es su ciudad: cierra con el grupo y la llama por su nombre.
+    historial = [*turno["historial"], _msg("SALIENTE", cerrada.respuesta)]
+    ciudad = _msg("ENTRANTE", "Arequipa")
+    grupo = captacion.atender({"historial": [*historial, ciudad], "entradas": [ciudad]}, ENLACE)
+    assert grupo.motivo == "captacion_envia_grupo" and grupo.respuesta.startswith("¡Listo, Kelin!")
+    assert ENLACE in grupo.respuesta
+
+
+def test_el_nombre_dentro_de_una_frase_solo_cuenta_si_cierra_la_oracion():
+    for texto in (
+        "Quiero ir al evento, me llamo Ana y mi hermana también",
+        "mi nombre es Ana",
+        "soy de Lima",
+    ):
+        sin_nombre, _ = _accion("INSCRIBIR", texto)
+        assert sin_nombre.respuesta.endswith(captacion.PIDE_NOMBRE), texto
+
+
+def test_la_promesa_del_enlace_dice_cuando_llega():
+    (_, pregunta), _ = _conversar("Hola, vengo de Instagram", "¿cuánto cuesta?")
+    assert pregunta.motivo == "captacion_pregunta_en_registro"
+    assert "apenas completemos tus datos" in pregunta.respuesta and "en un momento" not in pregunta.respuesta
+
+
 def test_los_datos_se_guardan_dichos_de_cualquier_forma():
     texto = "Hola, soy Ana Torres de Cusco"
     datos = [
@@ -165,3 +202,46 @@ def test_lo_que_no_sabe_no_pasa_solo_a_una_persona():
     # OTRO sin datos: el validador da el respaldo y por_accion lo deja (turnos lo cambia por esto).
     respaldo, _ = _accion("OTRO", "¿capital de Francia?")
     assert respaldo is None
+
+
+def test_con_inscripcion_abierta_el_nombre_de_la_frase_sirve_para_inscribir():
+    from renaser_conversacion.dominio.operaciones import HerramientasNegocio
+
+    entrada = _msg("ENTRANTE", KELIN)
+    assert HerramientasNegocio._nombre_literal([entrada], False) == ("Kelin Merma", KELIN)
+    assert HerramientasNegocio._nombre_literal([_msg("ENTRANTE", "me llamo Ana y quiero ir")], False) is None
+
+
+def test_el_nombre_escrito_a_la_carrera_se_capta_y_lo_que_no_es_nombre_no():
+    from renaser_conversacion.dominio.operaciones import HerramientasNegocio
+
+    def literal(texto):
+        resultado = HerramientasNegocio._nombre_literal([_msg("ENTRANTE", texto)], True)
+        return resultado[0] if resultado else None
+
+    assert literal("Ismael Contreras 78") == "Ismael Contreras"
+    assert literal("ismael contreras 🙂") == "ismael contreras"
+    assert literal("Me llamo Ismael Contreras 78") == "Ismael Contreras"
+    for no in ("gg", "gg wp", "xd", "123", "jjjj kkk"):
+        assert literal(no) is None, no
+    assert captacion._nombre("Ismael Contreras 78", False) == "Ismael Contreras"
+    assert captacion._nombre("gg", True) is None and captacion._nombre("Ana", True) == "Ana"
+
+
+def test_los_eventos_salen_del_mas_proximo_al_mas_lejano():
+    def evento(nombre, inicio):
+        dia = {"dia_id": str(uuid4()), "fecha": inicio[:10], "inicio_utc": inicio}
+        return {
+            "id": uuid4(),
+            "contenido": {
+                "type": "EVENTO",
+                "respuesta": f"{nombre}.",
+                "facts": {**EVENTO["contenido"]["facts"], "nombre": nombre, "dias": [dia]},
+            },
+        }
+
+    sabado = evento("Arquitectura de la libertad", "2026-10-24T22:00:00+00:00")
+    jueves = evento("Mujeres que Crean Imperios", "2026-10-23T23:00:00+00:00")
+    lista, _ = _accion("EVENTOS", "¿qué eventos tienen?", publicaciones=[sabado, jueves])
+    assert lista.respuesta.index("Mujeres que Crean") < lista.respuesta.index("Arquitectura")
+    assert lista.fuentes == [str(jueves["id"]), str(sabado["id"])]

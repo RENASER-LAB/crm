@@ -89,6 +89,26 @@ secretos_redes() {
   return 0
 }
 
+# La credencial con la que el bot lee el catálogo del CRM ve TODOS los eventos ("eventos":"*", specs/011):
+# así un evento recién publicado le llega solo, sin ningún comando. Una instancia encendida con un CRM anterior
+# a V37 quedó con una lista fija de los eventos de ese día, y los nuevos nunca llegaban al bot (20 oct: «no
+# tenemos inscripción abierta» con dos eventos publicados). Solo cambia el campo «eventos»; lo demás queda igual.
+credencial_bot_todos_los_eventos() {
+  env_falta RENASER_CONVERSACION_INTEGRACION_CREDENCIALES && return 0
+  local nuevo
+  nuevo=$(env_get RENASER_CONVERSACION_INTEGRACION_CREDENCIALES | python3 -c '
+import json, sys
+creds = json.load(sys.stdin)
+if all(c.get("eventos") == "*" for c in creds):
+    sys.exit(0)
+for c in creds:
+    c["eventos"] = "*"
+print(json.dumps(creds, separators=(",", ":")))') || { echo "!! la credencial del bot no es JSON válido: no se toca"; return 0; }
+  [ -z "$nuevo" ] && return 0
+  echo "-- credencial del bot: de una lista fija de eventos a todos (\"*\")"
+  env_set RENASER_CONVERSACION_INTEGRACION_CREDENCIALES "$nuevo"
+}
+
 restaurar_archivos() {
   echo "-- devolviendo los archivos anteriores ($RESPALDO)"
   for f in "${ARCHIVOS[@]}"; do [ -f "$RESPALDO/$f" ] && cp -p "$RESPALDO/$f" "$f" || true; done
@@ -99,6 +119,7 @@ archivos() {
   : "${ARCHIVOS_B64:?falta ARCHIVOS_B64}"
   # Antes de actualizar el CRM: necesita la clave de cifrado de las redes en el .env.
   secretos_redes
+  credencial_bot_todos_los_eventos
   local tmp; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' RETURN
   printf '%s' "$ARCHIVOS_B64" | base64 -d | tar -xz -C "$tmp"
   for f in compose.yaml Caddyfile crm.caddy Caddyfile.chatbot; do
