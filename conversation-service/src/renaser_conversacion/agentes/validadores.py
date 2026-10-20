@@ -9,7 +9,7 @@ REFERENTE_AMBIGUO = re.compile(
     r"\b(?:ella|él|ellos|ellas|eso|esa|allí|ahí|aquí|hermana|hermano|amigo|amiga)\b", re.IGNORECASE
 )
 PATRONES = {
-    "nombre": re.compile(r"^(?:me llamo|mi nombre es)\s+(.+?)[.!]?$", re.IGNORECASE),
+    "nombre": re.compile(r"^(?:me llamo|mi nombre es)[\s,:]+(.+?)[.!]?$", re.IGNORECASE),
     "ciudad": re.compile(r"^vivo en\s+(.+?)[.!]?$", re.IGNORECASE),
     "interes": re.compile(r"^me interesa\s+(.+?)[.!]?$", re.IGNORECASE),
 }
@@ -34,7 +34,7 @@ def parece_nombre(valor: str) -> bool:
 # «…, mi nombre es Kelin Merma.» al final de una frase más larga: el nombre cierra la oración (punto,
 # coma o fin del mensaje). «me llamo Ana y quiero ir» no cuenta: no se sabe dónde acaba el nombre.
 NOMBRE_EN_FRASE = re.compile(
-    r"(?:^|[\s,.;:!¡¿])(?:me llamo|mi nombre es)\s+([^\W\d_]+(?:[ '-][^\W\d_]+){1,4})\s*(?:[.!,;]|$)",
+    r"(?:^|[\s,.;:!¡¿])(?:me llamo|mi nombre es)[\s,:]+([^\W\d_]+(?:[ '-][^\W\d_]+){1,4})\s*(?:[.!,;]|$)",
     re.IGNORECASE,
 )
 

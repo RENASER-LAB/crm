@@ -40,6 +40,21 @@ q "SELECT p.contenido->>'type', left(coalesce(p.contenido->'facts'->>'nombre', p
    FROM (SELECT DISTINCT ON(fuente,entidad_externa) * FROM publicacion ORDER BY fuente,entidad_externa,revision DESC) p
    WHERE p.published_at > now() - interval '60 days' OR NOT p.retirada
    ORDER BY p.published_at DESC LIMIT 20;"
+echo "== grupos de WhatsApp que conoce el bot (catálogo del CRM)"
+q "SELECT g->>'nombre', 'ciudades=' || coalesce((SELECT string_agg(x,',') FROM jsonb_array_elements_text(g->'ciudades') x),'(ninguna)'),
+          'fuera_peru=' || coalesce(g->>'fuera_del_peru','?'), 'enlace=' || left(coalesce(g->>'enlace',''),40), 'id=' || left(g->>'id',8)
+   FROM (SELECT DISTINCT ON(fuente,entidad_externa) * FROM publicacion ORDER BY fuente,entidad_externa,revision DESC) p,
+        jsonb_array_elements(p.contenido->'facts'->'grupos') g
+   WHERE p.contenido->>'type'='GRUPOS' AND NOT p.retirada;"
+echo "== grupo asignado a cada campaña vigente"
+q "SELECT left(p.contenido->'facts'->>'nombre',40), 'evento=' || left(p.contenido->'facts'->>'evento_id',8),
+          'grupo=' || coalesce(left(p.contenido->'facts'->>'grupo_whatsapp_id',8),'(ninguno)'), 'origen=' || coalesce(p.contenido->'facts'->>'grupo_origen','-'),
+          'codigo=' || coalesce(p.contenido->'facts'->>'codigo','-'), 'ruta_activa=' || coalesce(p.contenido->'facts'->>'ruta_activa','-')
+   FROM (SELECT DISTINCT ON(fuente,entidad_externa) * FROM publicacion ORDER BY fuente,entidad_externa,revision DESC) p
+   WHERE p.contenido->>'type'='CAMPANA' AND NOT p.retirada AND (p.valid_until IS NULL OR p.valid_until > now());"
+echo "== enlaces de grupo enviados (últimas $H h)"
+q "SELECT to_char(created_at AT TIME ZONE 'America/Lima','DD/MM HH24:MI'), left(conversacion_id::text,8), motivo, left(grupo_ref,8), left(enlace,40)
+   FROM grupo_whatsapp_envio WHERE created_at > now() - interval '$H hours' ORDER BY created_at DESC LIMIT 20;"
 echo "== conversaciones con actividad (últimas $H h)"
 q "SELECT left(c.id::text,8), c.atencion, c.postulante, count(m.*), to_char(max(m.occurred_at) AT TIME ZONE 'America/Lima','DD/MM HH24:MI')
    FROM conversacion c JOIN mensaje m ON m.conversacion_id=c.id

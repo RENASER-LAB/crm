@@ -542,3 +542,109 @@ def test_canal_de_ensayo_rechaza_imagen_sin_medio_privado():
         canal.enviar(envio)
     with pytest.raises(ValueError):
         canal.enviar(envio | {"contenido": envio["contenido"] | {"link": "https://example.invalid/qr.png"}})
+
+
+def publicar_grupo_de_campana(almacen, cuenta, evento, enlace, *, grupo_id=None):
+    """Como el CRM (specs/013): el catálogo `grupos:catalogo` y la campaña del evento con su grupo."""
+    grupo_id = str(grupo_id or uuid4())
+    catalogo = {
+        "type": "GRUPOS",
+        "palabras": [],
+        "respuesta": "Grupos de WhatsApp (1).",
+        "facts": {
+            "grupos": [
+                {
+                    "id": grupo_id,
+                    "nombre": "Encuentro · AQP",
+                    "enlace": enlace,
+                    "ciudades": [],
+                    "fuera_del_peru": False,
+                }
+            ]
+        },
+    }
+    campana = {
+        "type": "CAMPANA",
+        "palabras": ["arequipa"],
+        "respuesta": "Arequipa · octubre (Encuentro ficticio).",
+        "facts": {
+            "campana_id": str(uuid4()),
+            "evento_id": str(evento),
+            "nombre": "Arequipa · octubre",
+            "codigo": "c0d1g0aa",
+            "ruta_activa": False,
+            "grupo_whatsapp_id": grupo_id,
+            "grupo_origen": "CAMPANA",
+            "acceso": "GRATIS",
+        },
+    }
+    with almacen.conexion() as con:
+        for entidad, contenido in (("grupos:catalogo", catalogo), (f"campana:{uuid4()}", campana)):
+            con.execute(
+                """INSERT INTO publicacion(id,ambito,fuente,entidad_externa,revision,contenido,
+                published_at,valid_until,retirada,approved_by)
+                VALUES(%s,%s,'crm',%s,1,%s,%s,%s,false,'demo')""",
+                (
+                    nuevo_id(),
+                    cuenta["ambito"],
+                    entidad,
+                    Jsonb(contenido),
+                    ahora(),
+                    ahora() + timedelta(days=1),
+                ),
+            )
+
+
+@pytest.mark.asyncio
+async def test_al_inscribirse_recibe_el_grupo_del_evento_una_sola_vez(almacen, cuenta):
+    # Producción, 20 oct: el CRM tenía el grupo puesto en la campaña del evento, la persona se inscribió
+    # por el menú y nunca recibió el enlace.
+    enlace = "https://chat.whatsapp.com/GrupoFicticioDelEvento"
+    pub, evento, (dia,) = publicar(almacen, cuenta)
+    publicar_grupo_de_campana(almacen, cuenta, evento, enlace)
+    crm, canal = CRMFicticio(cuenta["id"]), MetaFake()
+    herramientas = HerramientasNegocio(almacen, crm)
+    turnos = Turnos(almacen, SinModelo(), herramientas)
+    almacen.ingresar([texto("g1", "Hola, quiero inscribirme")])
+    await turnos.una_vez()
+    despachar(almacen, canal)
+    almacen.ingresar([texto("g2", "Mi nombre es, Luis Pérez 78")])
+    await turnos.una_vez()
+    oferta = salientes(almacen)[-1]
+    assert oferta["contenido"]["buttons"][0]["id"] == f"inscribir:{pub}"
+    despachar(almacen, canal)
+    almacen.ingresar([boton("g3", f"inscribir:{pub}", oferta["contenido"]["buttons"][0]["title"])])
+    await turnos.una_vez()
+    await drenar(herramientas, almacen, canal)
+    assert crm.aplicadas[0].operation.nombre == "Luis Pérez"
+    acuse, grupo = salientes(almacen)[-2:]
+    assert acuse["tipo"] == "interactive" and acuse["contenido"]["buttons"][0]["id"].startswith("qr:")
+    assert grupo["tipo"] == "text" and enlace in grupo["texto"]
+    assert set(estados_envio(almacen)) == {"ACEPTADO"}
+    with almacen.conexion() as con:
+        envio = con.execute("SELECT motivo,enlace FROM grupo_whatsapp_envio").fetchall()
+    assert [(e["motivo"], e["enlace"]) for e in envio] == [("CAMPANA", enlace)]
+    # Pedir la entrada después no repite el enlace.
+    almacen.ingresar(
+        [boton("g4", acuse["contenido"]["buttons"][0]["id"], acuse["contenido"]["buttons"][0]["title"])]
+    )
+    await turnos.una_vez()
+    await drenar(herramientas, almacen, canal)
+    assert sum(enlace in (m["texto"] or "") for m in salientes(almacen)) == 1
+
+
+@pytest.mark.asyncio
+async def test_sin_grupo_en_la_campana_la_inscripcion_no_inventa_un_enlace(almacen, cuenta):
+    pub, _, _ = publicar(almacen, cuenta)
+    crm, canal = CRMFicticio(cuenta["id"]), MetaFake()
+    herramientas = HerramientasNegocio(almacen, crm)
+    turnos = Turnos(almacen, SinModelo(), herramientas)
+    almacen.ingresar([texto("n1", "Hola, quiero inscribirme"), texto("n2", "Me llamo Rosa Pérez")])
+    await turnos.una_vez()
+    despachar(almacen, canal)
+    oferta = salientes(almacen)[-1]
+    almacen.ingresar([boton("n3", f"inscribir:{pub}", oferta["contenido"]["buttons"][0]["title"])])
+    await turnos.una_vez()
+    await drenar(herramientas, almacen, canal)
+    assert crm.aplicadas and salientes(almacen)[-1]["tipo"] == "interactive"
+    assert not any("chat.whatsapp.com" in (m["texto"] or "") for m in salientes(almacen))
