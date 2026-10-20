@@ -29,6 +29,9 @@ if "'" in nuevo:
 lineas[idx] = f"{clave}='{nuevo}'"
 open(".env.nuevo", "w").write("\n".join(lineas) + "\n")
 os.chmod(".env.nuevo", 0o600)
+# Por SSM esto corre como root: el .env tiene que seguir siendo de ec2-user o el despliegue no lo lee.
+st = os.stat(".env")
+os.chown(".env.nuevo", st.st_uid, st.st_gid)
 os.replace(".env.nuevo", ".env")
 print("eventos antes:", ["*" if a == "*" else f"{len(a)} fijos" for a in antes], "-> ahora: *")
 PY
