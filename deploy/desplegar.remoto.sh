@@ -9,6 +9,7 @@
 #   ACCION=revertir   vuelve a los archivos del último respaldo (lo pide el flujo si desde fuera la clave no está).
 #   ACCION=bot        imagen nueva del bot (API y worker; migra el esquema). Si no queda sano, vuelve a la anterior.
 #   ACCION=portero    arranca/actualiza el portero. Si no queda sano lo avisa y lo deja parado; no toca a WhatsApp.
+#   ACCION=limpiar    borra las imágenes de Docker sin uso de más de un día (siguen en ECR).
 #
 # Variables: ACCION, REGION, IMAGEN_REMOTA (bot y portero), ARCHIVOS_B64 (tar.gz en base64, solo `archivos`).
 #
@@ -173,6 +174,20 @@ archivos() {
   [ -x instalar-tareas.sh ] && ./instalar-tareas.sh || true
 }
 
+# Cada despliegue baja imágenes nuevas (landings pesa 2,7 GB) y las viejas se quedaban: el 20 oct el disco llegó al
+# 100 % y el bot no pudo bajar la suya. Se borran las que ningún contenedor usa y tienen más de un día (siguen en ECR).
+limpiar() {
+  local antes; antes=$(df -h / | awk 'NR==2{print $4}')
+  docker image prune -af --filter until=24h >/dev/null 2>&1 || true
+  echo "-- disco: $antes libres antes, $(df -h / | awk 'NR==2{print $4" libres ("$5")"}') ahora"
+}
+
+# Antes de bajar una imagen: con menos de 4 GB libres se limpia primero.
+hacer_sitio() {
+  [ "$(df -Pk / | awk 'NR==2{print $4}')" -ge $((4 * 1024 * 1024)) ] && return 0
+  limpiar
+}
+
 imagen() {
   [ -n "${IMAGEN_REMOTA:-}" ] || { echo "!! falta IMAGEN_REMOTA"; exit 1; }
   case ",$(env_get COMPOSE_PROFILES)," in
@@ -180,6 +195,7 @@ imagen() {
     *) echo "AVISO: el perfil chatbot no está en el .env de la instancia; el bot no se instaló aquí. No se hace nada."; exit 0 ;;
   esac
   ANTERIOR_ID=$(docker image inspect --format '{{.Id}}' renaser-conversation:local 2>/dev/null || true)
+  hacer_sitio
   echo "-- imagen $IMAGEN_REMOTA"
   aws ecr get-login-password --region "${REGION:-us-east-1}" | docker login --username AWS --password-stdin "${IMAGEN_REMOTA%%/*}" >/dev/null
   docker pull -q "$IMAGEN_REMOTA" >/dev/null
@@ -234,5 +250,6 @@ case "$ACCION" in
   archivos) archivos ;;
   bot) bot ;;
   portero) portero ;;
+  limpiar) limpiar ;;
   *) echo "ACCION desconocida: $ACCION"; exit 1 ;;
 esac

@@ -3,10 +3,10 @@
 # deploy/desplegar.remoto.sh y los archivos de Caddy/compose de este commit, lo manda a la instancia, espera y
 # devuelve su salida. Sale con error si la instancia termina con error. No corre en la instancia.
 #
-#   INSTANCIA=i-… REGION=us-east-1 [IMAGEN_REMOTA=…] deploy/ssm-ejecutar.sh archivos|bot|portero|revertir
+#   INSTANCIA=i-… REGION=us-east-1 [IMAGEN_REMOTA=…] deploy/ssm-ejecutar.sh archivos|bot|portero|limpiar|revertir
 #   SOLO_ARMAR=1 deploy/ssm-ejecutar.sh archivos     # solo arma el comando y mide su tamaño (prueba local, sin AWS)
 set -euo pipefail
-ACCION="${1:?uso: $0 archivos|bot|portero|revertir}"
+ACCION="${1:?uso: $0 archivos|bot|portero|limpiar|revertir}"
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 REGION="${REGION:-us-east-1}"
 LIMITE=90000   # SSM acepta unos 97 KB por comando
