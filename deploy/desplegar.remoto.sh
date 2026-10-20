@@ -18,6 +18,9 @@ set -euo pipefail
 : "${ACCION:?ACCION=archivos|bot|portero}"
 DIR="${DIR:-/home/ec2-user/renaser}"
 cd "$DIR"
+# Sin poder leer el .env, env_get da vacío y env_set lo reescribiría solo con lo nuevo (20 oct: quedó de root y el
+# despliegue lo dejó en 7 variables, sin DOMINIO; Caddy sin sitio). Mejor parar.
+[ -r .env ] && [ -w .env ] && grep -q '^DOMINIO=' .env || { echo "!! .env ilegible o sin DOMINIO ($(stat -c '%U %a' .env 2>&1)): no se toca nada"; exit 1; }
 SELLO=$(date +%Y%m%d-%H%M%S)
 RESPALDO="respaldos-despliegue/$SELLO"
 
