@@ -84,7 +84,8 @@ NO_DATOS = frozenset(
 
 NOMBRE = re.compile(r"^[^\W\d_]+(?:[ '-][^\W\d_]+){0,7}$")
 PREFIJO_NOMBRE = re.compile(
-    r"^(?:(?:hola|holaa|buenas(?: tardes| noches)?|buenos d[ií]as)[,!. ]*)?(?:me llamo|mi nombre es|soy)\s+",
+    r"^(?:(?:hola|holaa|buenas(?: tardes| noches)?|buenos d[ií]as)[,!. ]*)?"
+    r"(?:me llamo|mi nombre es|soy)[\s,:]+",
     re.IGNORECASE,
 )
 CIUDAD = re.compile(r"^[^\W\d_]+(?:[ '\-,.]+[^\W\d_]+){0,7}\.?$")

@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 from psycopg.types.json import Jsonb
 from pydantic import ValidationError
 
+from renaser_conversacion.agentes import conocimiento
 from renaser_conversacion.agentes.validadores import (
     NOMBRE_EN_FRASE,
     PATRONES,
@@ -15,7 +16,7 @@ from renaser_conversacion.agentes.validadores import (
     limpiar_nombre,
     parece_nombre,
 )
-from renaser_conversacion.dominio import captacion
+from renaser_conversacion.dominio import captacion, grupos
 from renaser_conversacion.dominio.contratos import (
     ContenidoInteractivo,
     ResolverIdentidad,
@@ -48,6 +49,10 @@ SIN_INSCRIPCION = (
 )
 NO_DISPONIBLE = "Ese evento ya no admite inscripción por este medio. El equipo revisará tu consulta."
 LEYENDA_QR = "Tu entrada personal. Muéstrala en la puerta y no la compartas."
+# Tras inscribirse: el grupo del evento (el que el CRM asignó a su campaña), en un mensaje aparte.
+GRUPO_DEL_EVENTO = (
+    "🙌 Únete al grupo de WhatsApp del evento; ahí compartimos los avisos y novedades:\n{enlace}"
+)
 
 
 class PropuestaInteractiva(Propuesta):
@@ -791,7 +796,7 @@ class HerramientasNegocio:
         tipo = s.operation.type
         if tipo == "INSCRIBIR":
             registro = r.crm_ids["registro_id"]
-            etiquetas = {}
+            etiquetas, facts = {}, {}
             publicacion_id = row["autorizacion"].get("publicacion_id")
             if publicacion_id:
                 publicada = conn.execute(
@@ -807,7 +812,10 @@ class HerramientasNegocio:
             ]
             if len(dias) > 3:
                 texto += " El equipo te ayudará con las entradas de los demás días."
-            return [("resultado", {"type": "interactive", "body": texto, "buttons": botones})], len(dias) > 3
+            salidas = [("resultado", {"type": "interactive", "body": texto, "buttons": botones})]
+            if grupo := self._grupo_del_evento(conn, row, facts.get("evento_id") if publicacion_id else None):
+                salidas.append(("grupo", {"type": "text", "body": GRUPO_DEL_EVENTO.format(enlace=grupo[1])}))
+            return salidas, len(dias) > 3
         if tipo in TIPOS_QR:
             qr = row["autorizacion"].get("qr") or {}
             medios = conn.execute(
@@ -827,6 +835,61 @@ class HerramientasNegocio:
             aviso = texto + " El equipo te ayudará a recibir el QR."
             return [("resultado", {"type": "text", "body": aviso})], True
         return [("resultado", {"type": "text", "body": texto})], False
+
+    @staticmethod
+    def _grupo_del_evento(conn, row, evento_id) -> tuple[str, str] | None:
+        """El grupo de WhatsApp del evento en que se acaba de inscribir (spec 013): (grupo_ref, enlace).
+
+        Es el que el CRM puso a su campaña: la de su enlace `(c:…)` si llegó por una; si no, el de las
+        campañas vigentes del evento cuando todas comparten uno. Un enlace que ya se le mandó no se repite,
+        y el envío queda anotado como los de la captación."""
+        if not evento_id:
+            return None
+        publicaciones = conocimiento.publicaciones(conn, row["ambito"])
+        campanas = [
+            p["contenido"].get("facts") or {}
+            for p in publicaciones
+            if (p["contenido"] or {}).get("type") == "CAMPANA"
+            and str((p["contenido"].get("facts") or {}).get("evento_id")) == str(evento_id)
+            and (p["contenido"].get("facts") or {}).get("grupo_whatsapp_id")
+        ]
+        fila = conn.execute(
+            """SELECT codigo FROM atribucion_campana WHERE conversacion_id=%s
+            ORDER BY created_at DESC LIMIT 1""",
+            (row["conversacion_id"],),
+        ).fetchone()
+        codigo = fila["codigo"].lower() if fila else None
+        de_su_enlace = [c for c in campanas if str(c.get("codigo") or "").lower() == codigo]
+        if de_su_enlace:
+            campanas = de_su_enlace
+        if len({c["grupo_whatsapp_id"] for c in campanas}) != 1:
+            return None
+        campana = campanas[0]
+        grupo = next(
+            (g for g in grupos.catalogo_de(publicaciones) if g.id == str(campana["grupo_whatsapp_id"])), None
+        )
+        if not grupo or not grupo.enlace:
+            return None
+        if conn.execute(
+            "SELECT 1 FROM grupo_whatsapp_envio WHERE ambito=%s AND interlocutor=%s AND enlace=%s",
+            (row["ambito"], row["interlocutor"], grupo.enlace),
+        ).fetchone():
+            return None
+        conn.execute(
+            """INSERT INTO grupo_whatsapp_envio(id,ambito,interlocutor,conversacion_id,campana_id,
+            grupo_ref,enlace,motivo) VALUES(%s,%s,%s,%s,%s::uuid,%s,%s,%s)""",
+            (
+                nuevo_id(),
+                row["ambito"],
+                row["interlocutor"],
+                row["conversacion_id"],
+                campana.get("campana_id"),
+                grupo.id,
+                grupo.enlace,
+                "EVENTO" if campana.get("grupo_origen") == "EVENTO" else "CAMPANA",
+            ),
+        )
+        return grupo.id, grupo.enlace
 
     def notificar_una_vez(self) -> bool:
         """Publicar un acuse durable después de aplicar; nunca mientras controla un operador."""
