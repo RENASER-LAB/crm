@@ -65,7 +65,8 @@ SI = "Sí"
 ESPERA_CRM = 2.0  # segundos que se espera al CRM para saber a qué campañas se refiere la persona
 VENTANA_ENLACE_DIAS = 30
 ANULADOS = ("CANCELADO", "BAJA")
-ID_OTRO = "menu:eventos"  # «Otro evento»: el menú de siempre, con los próximos eventos
+# «Otro evento»: la lista de eventos para elegir en cuál inscribirse (el botón «Inscribirme» del menú).
+ID_OTRO = "menu:inscribir"
 OTRO_EVENTO = "Otro evento"
 SIN_DATO = "Déjame pedirle ese dato al equipo 🙏: una persona te escribe por aquí lo antes posible."
 PENDIENTE_INSCRIPCION = (
@@ -108,6 +109,20 @@ MAX_PREGUNTA = 90  # una pregunta corta por un dato; un texto largo no se trata 
 
 def _sin_tildes(texto: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
+
+
+def eventos_nombrados(publicaciones: list[dict], texto: str) -> set[str]:
+    """Los eventos publicados cuyo nombre completo aparece en el texto («…al evento Mujeres que Crean
+    Imperios del viernes»). Sin tildes ni mayúsculas; nombres de menos de 6 letras no cuentan."""
+    limpio = " ".join(_sin_tildes(texto).split())
+    nombrados = set()
+    for p in publicaciones:
+        contenido = p.get("contenido") or {}
+        facts = contenido.get("facts") or {}
+        nombre = " ".join(_sin_tildes(facts.get("nombre") or "").split()).strip(" .")
+        if contenido.get("type") == "EVENTO" and len(nombre) >= 6 and nombre in limpio:
+            nombrados.add(str(facts.get("evento_id") or ""))
+    return nombrados - {""}
 
 
 def dato_preguntado(texto: str) -> str | None:
@@ -556,6 +571,16 @@ class Recorridos:
             pertinentes.sort(key=lambda c: (not c["previo"], c["fecha"] or date.max, c["evento"], c["id"]))
         if not pertinentes:
             return None  # el menú de siempre (opción B)
+        nombrados = eventos_nombrados(s.publicaciones, texto)
+        if nombrados:
+            # Nombra el evento: no se le pregunta por cuál. Si es otro (sin recorrido o sin relación), lo
+            # atiende la cadena de siempre; antes se le ofrecía igual el de su inscripción, una y otra vez.
+            propios = [c for c in pertinentes if c["evento_id"] in nombrados]
+            if len(propios) == 1:
+                return Decision("PRESENTAR", UUID(propios[0]["id"]), motivo="texto_nombra_el_evento")
+            if not propios:
+                return None
+            pertinentes = propios
         if len(pertinentes) == 1:
             return Decision("OFRECER", candidatas=pertinentes)
         elegida = await self._elegir(
