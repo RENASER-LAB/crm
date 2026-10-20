@@ -318,6 +318,7 @@ jobs:
           cd /home/ec2-user/renaser && sudo -u ec2-user bash -c '
             set -e
             aws ecr get-login-password --region $REGION | docker login --username AWS --password-stdin ${URI%%/*}
+            docker image prune -af --filter until=24h >/dev/null 2>&1 || true
             docker pull $URI
             docker tag $URI renaser-landings:local
             if docker compose config --services | grep -qx landings; then
@@ -342,3 +343,20 @@ jobs:
             --query 'Status' --output text)
           echo "estado generador: $ESTADO"
           [ "$ESTADO" = "Success" ] || exit 1
+
+      # ------------------------------------------------------------------ al final
+      - name: Limpiar imágenes viejas en la instancia
+        if: always() && steps.archivos.outcome == 'success'
+        continue-on-error: true
+        env:
+          INSTANCIA: ${{ secrets.INSTANCE_ID }}
+          REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+        run: bash deploy/ssm-ejecutar.sh limpiar
+
+      # Los pasos del bot llevan continue-on-error (no tumban al CRM), así que un fallo salía en verde: el 20 oct
+      # el bot no se actualizó dos veces (disco lleno) y nadie lo vio. Aquí el despliegue termina en rojo.
+      - name: Avisar si el bot no se actualizó
+        if: always() && (steps.bot_pruebas.outcome == 'failure' || steps.bot_imagen.outcome == 'failure' || steps.bot_desplegar.outcome == 'failure')
+        run: |
+          echo "::error::El bot NO se actualizó (pruebas=${{ steps.bot_pruebas.outcome }}, imagen=${{ steps.bot_imagen.outcome }}, instancia=${{ steps.bot_desplegar.outcome }}). Producción sigue con el bot anterior."
+          exit 1
