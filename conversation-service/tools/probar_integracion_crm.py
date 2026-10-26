@@ -27,7 +27,7 @@ from renaser_conversacion.api.app import crear_app
 from renaser_conversacion.dominio.contratos import ResolverIdentidad, SolicitudOperacion, SujetoCanal
 from renaser_conversacion.dominio.dia_nombrado import SEMANA, fecha_en_lima
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, digest, nuevo_id
-from renaser_conversacion.dominio.operaciones import HerramientasNegocio
+from renaser_conversacion.dominio.operaciones import PEDIR_NOMBRE, HerramientasNegocio
 from renaser_conversacion.infraestructura.autenticacion import Autenticacion
 from renaser_conversacion.infraestructura.crm import ClienteCRM
 from renaser_conversacion.infraestructura.meta import MetaFake
@@ -1346,6 +1346,18 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
                     {"caso": "diario gratuito: campaña de un día, solo ese día", "dia": dl[dia_campana]}
                 )
 
+                # El día se dice primero y el nombre después: la oferta propone ese día.
+                t8 = "51999999208"
+                await escribir(t8, f"Quiero inscribirme en {slug_l}, voy el {nombre_del_dia(dl, 5)}")
+                assert ultimo(t8)["body"] == PEDIR_NOMBRE, ultimo(t8)
+                await escribir(t8, "Me llamo Ana Torres")
+                assert opciones(ultimo(t8)) == [f"inscribir:{pub_l}:{dl[5]}", f"evento:{pub_l}:lista"], (
+                    ultimo(t8)
+                )
+                await elegir(t8, f"inscribir:{pub_l}:{dl[5]}")
+                assert dias_de("inscripcion_dia", registro_de(t8, ev_l)) == {dl[5]}
+                resultados.append({"caso": "diario gratuito: el día dicho antes del nombre", "dia": dl[5]})
+
                 # De pago: un día, se paga una vez; sumar después de pagar no cobra otra vez.
                 t5 = "51999999205"
                 await quiere(t5, slug_p, f"el {nombre_del_dia(dp, 2)}")
@@ -1367,6 +1379,16 @@ async def probar_evento_diario(base, cuenta, libre, pago, solo_un_dia):
                 resultados.append(
                     {"caso": "diario de pago: pagar y sumar un día, un solo cobro", "ordenes": 1}
                 )
+
+                # De pago: el día dicho antes del nombre también se respeta.
+                t9 = "51999999209"
+                await escribir(t9, f"Quiero inscribirme en {slug_p}, voy el {nombre_del_dia(dp, 6)}")
+                assert ultimo(t9)["body"] == PEDIR_NOMBRE, ultimo(t9)
+                await escribir(t9, "Me llamo Ana Torres")
+                assert opciones(ultimo(t9)) == [f"inscribir:{pub_p}:{dp[6]}", f"evento:{pub_p}:lista"]
+                await elegir(t9, f"inscribir:{pub_p}:{dp[6]}")
+                assert dias_de("inscripcion_dia", registro_de(t9, ev_p)) == {dp[6]}
+                resultados.append({"caso": "diario de pago: el día dicho antes del nombre", "dia": dp[6]})
 
                 # De pago: sumar antes de pagar; al pagar quedan las entradas de los dos días.
                 t6 = "51999999206"
