@@ -73,6 +73,17 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
             """, nativeQuery = true)
     int cancelarPendientesDe(@Param("asistenteId") UUID asistenteId, @Param("motivo") String motivo);
 
+    /** Lo pendiente de los días que la persona quitó de su inscripción; lo ya enviado no se toca. */
+    @Modifying
+    @Query(value = """
+            UPDATE {h-schema}envio_programado
+            SET estado = 'CANCELADO', motivo = :motivo, resuelto_en = now()
+            WHERE asistente_id = :asistenteId AND dia_evento_id IN (:dias)
+              AND estado IN ('PENDIENTE','DIFERIDO')
+            """, nativeQuery = true)
+    int cancelarPendientesDeDias(@Param("asistenteId") UUID asistenteId, @Param("dias") List<UUID> dias,
+                                 @Param("motivo") String motivo);
+
     /**
      * Reemisión de un QR: lo pendiente con otro ticket ya no sirve —ese ticket está invalidado y
      * en la puerta daría INVALIDO—, así que se cancela en vez de mandarse.

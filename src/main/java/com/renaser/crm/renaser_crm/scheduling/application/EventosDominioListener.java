@@ -9,6 +9,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
+import com.renaser.crm.renaser_crm.shared.events.DiasDeAsistenteCambiados;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.HorarioDeDiaCambiado;
 import com.renaser.crm.renaser_crm.shared.events.PlantillasDeEventoCambiadas;
@@ -50,6 +51,17 @@ public class EventosDominioListener {
                 evento.asistenteId(), evento.diaEventoIds() == null ? 0 : evento.diaEventoIds().size());
         agenda.programarParaDias(evento.asistenteId(), evento.diaEventoIds());
         bienvenida.alConfirmar(evento.asistenteId(), evento.diaEventoIds());
+    }
+
+    /** Sumó o quitó días por chat: lo quitado deja de recordarse y, si ya está confirmado, lo sumado se programa. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void alCambiarDias(DiasDeAsistenteCambiados evento) {
+        log.info("schedule.evento tipo=DiasDeAsistenteCambiados asistenteId={} agregados={} quitados={}",
+                evento.asistenteId(), evento.agregados().size(), evento.quitados().size());
+        agenda.cancelarDeDias(evento.asistenteId(), evento.quitados(), "dia_quitado");
+        if (evento.confirmado()) {
+            agenda.programarParaDias(evento.asistenteId(), evento.agregados());
+        }
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

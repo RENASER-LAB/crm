@@ -40,6 +40,7 @@ class ConversacionOperacionesIT extends PruebaDeIntegracion {
     @Autowired ObjectMapper json;
     @Autowired AsistenteRepository asistentes;
     @Autowired AsistenteService estados;
+    @Autowired com.renaser.crm.renaser_crm.scheduling.application.ProgramacionEscritor escritor;
     UUID dia;
 
     @DynamicPropertySource
@@ -228,6 +229,27 @@ class ConversacionOperacionesIT extends PruebaDeIntegracion {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertThat(asistencia.path("items").get(0).path("presente").asBoolean()).isFalse();
         assertThat(aplicar(cambio("CANCELAR_PARTICIPACION", elegido, sujeto)).path("estado").asString()).isEqualTo("APLICADA");
+    }
+
+    @Test
+    void cambiarDeDiaCancelaLoPendienteDelDiaQuitado() throws Exception {
+        ObjectNode n = inscribir("51999999032");
+        JsonNode alta = aplicar(n);
+        ObjectNode sujeto = (ObjectNode) n.path("subject_ref");
+        JsonNode confirmado = aplicar(cambio("CONFIRMAR_PARTICIPACION", alta, sujeto));
+        UUID registro = UUID.fromString(alta.path("crm_ids").path("registro_id").asString());
+        UUID segundoDia = crearDia(eventos.findById(EVENTO).orElseThrow(), LocalDate.now(zona).plusDays(3),
+                LocalTime.of(9, 0), LocalTime.of(18, 0)).getId();
+        String pendientes = "select count(*) from crm.envio_programado where asistente_id = ? and dia_evento_id = ?"
+                + " and estado in ('PENDIENTE','DIFERIDO')";
+        escritor.programar(registro, dia, EVENTO, "recordatorio_evento", -120,
+                java.time.Instant.now().plusSeconds(3600), null);
+        assertThat(jdbc.sql(pendientes).params(registro, dia).query(Long.class).single()).isPositive();
+        ObjectNode elegir = cambio("ELEGIR_DIAS", confirmado, sujeto);
+        ((ObjectNode) elegir.path("operation")).putArray("dias").add(segundoDia.toString());
+        assertThat(aplicar(elegir).path("estado").asString()).isEqualTo("APLICADA");
+        // Lo quitado deja de recordarse (lo sumado se programa; eso lo cubre el e2e con la agenda configurada).
+        assertThat(jdbc.sql(pendientes).params(registro, dia).query(Long.class).single()).isZero();
     }
 
     @Test

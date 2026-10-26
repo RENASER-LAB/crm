@@ -8,6 +8,7 @@ import com.renaser.crm.renaser_crm.pagos.Cobros;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.events.DiasDeAsistenteCambiados;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 import com.renaser.crm.renaser_crm.ticketing.TicketCheckin;
 import com.renaser.crm.renaser_crm.ticketing.TicketCheckinRepository;
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,19 +49,21 @@ public class OperacionesConversacion {
     private final AtribucionesConversacion atribuciones;
     private final PoliticaEntrada politica;
     private final Cobros cobros;
+    private final ApplicationEventPublisher eventosDominio;
 
     public OperacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
             ConsultasConversacion consultas, AsistenteRepository asistentes, AsistenteService estados,
             EventoRepository eventos, DiaEventoRepository dias, IntakeService intake, TicketService tickets,
             TicketCheckinRepository ticketsRepo, SupresionGlobalRepository supresiones, EventConfigSource configuracion,
             AuditoriaService auditoria, EntityManager entidades, Clock reloj, AtribucionesConversacion atribuciones,
-            PoliticaEntrada politica, Cobros cobros) {
+            PoliticaEntrada politica, Cobros cobros, ApplicationEventPublisher eventosDominio) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.consultas = consultas;
         this.asistentes = asistentes; this.estados = estados; this.eventos = eventos; this.dias = dias;
         this.intake = intake; this.tickets = tickets; this.ticketsRepo = ticketsRepo;
         this.supresiones = supresiones; this.configuracion = configuracion;
         this.auditoria = auditoria; this.entidades = entidades; this.reloj = reloj;
         this.atribuciones = atribuciones; this.politica = politica; this.cobros = cobros;
+        this.eventosDominio = eventosDominio;
     }
 
     @Transactional
@@ -176,8 +180,13 @@ public class OperacionesConversacion {
             case "ELEGIR_DIAS" -> {
                 List<UUID> elegidos = c.dias(op);
                 if (!diasValidos(a.getEventoId(), elegidos, false)) { rechazo(r, "RECHAZADA", "dias_no_autorizados"); return; }
-                estados.diasDe(id).stream().filter(d -> !elegidos.contains(d)).forEach(d -> tickets.invalidarVigentes(id, d));
+                List<UUID> antes = estados.diasDe(id);
+                List<UUID> quitados = antes.stream().filter(d -> !elegidos.contains(d)).toList();
+                quitados.forEach(d -> tickets.invalidarVigentes(id, d));
                 estados.actualizarDias(id, elegidos, p.actor());
+                // La agenda sigue a los días: lo quitado deja de recordarse y lo sumado se programa si ya pagó/confirmó.
+                eventosDominio.publishEvent(new DiasDeAsistenteCambiados(id, a.getEstado() == Estado.CONFIRMADO,
+                        elegidos.stream().filter(d -> !antes.contains(d)).toList(), quitados));
                 // Elegir días no es pagar: los días quedan elegidos y la entrada espera al pago (R0).
                 boolean conEntrada = (a.getEstado() == Estado.REGISTRADO || a.getEstado() == Estado.CONFIRMADO)
                         && politica.puedeTenerEntrada(id);

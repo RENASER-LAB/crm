@@ -265,6 +265,12 @@ public class AgendaService {
         return cancelados;
     }
 
+    /** Los días que la persona quitó de su inscripción dejan de recordarse. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public int cancelarDeDias(UUID asistenteId, List<UUID> dias, String motivo) {
+        return dias.isEmpty() ? 0 : agenda.cancelarPendientesDeDias(asistenteId, dias, motivo);
+    }
+
     /**
      * El día por su id, tomado del contexto de P2 y no del vault.
      *
