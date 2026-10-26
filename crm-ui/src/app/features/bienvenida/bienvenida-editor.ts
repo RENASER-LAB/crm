@@ -119,19 +119,21 @@ function vacio(tipo: TipoPaso = 'TEXTO'): PasoEditable {
                     </div>
                   }
 
-                  <label class="campo">
-                    <span class="etiqueta">{{ p.tipo === 'TEXTO' ? 'Texto' : 'Pie del archivo (opcional)' }}</span>
-                    <textarea rows="3" [attr.name]="'texto-' + p.clave" [maxLength]="maxTexto" [value]="p.texto"
+                  <div class="campo">
+                    <label class="etiqueta" [attr.for]="'texto-' + p.clave">{{ p.tipo === 'TEXTO' ? 'Texto' : 'Pie del archivo (opcional)' }}</label>
+                    <textarea rows="3" [id]="'texto-' + p.clave" [maxLength]="maxTexto" [value]="p.texto"
+                              [attr.aria-describedby]="'texto-cuenta-' + p.clave"
                               (input)="poner(i, 'texto', $any($event.target).value)"></textarea>
-                    <small class="muted num">{{ p.texto.length }} / {{ maxTexto }}</small>
-                  </label>
+                    <small class="muted num" [id]="'texto-cuenta-' + p.clave">{{ p.texto.length }} / {{ maxTexto }}</small>
+                  </div>
 
-                  <label class="campo">
-                    <span class="etiqueta">Plantilla de respaldo (opcional)</span>
-                    <input [attr.name]="'plantilla-' + p.clave" [value]="p.plantilla" placeholder="Nombre de la plantilla aprobada"
+                  <div class="campo">
+                    <label class="etiqueta" [attr.for]="'plantilla-' + p.clave">Plantilla de respaldo (opcional)</label>
+                    <input [id]="'plantilla-' + p.clave" [value]="p.plantilla" placeholder="Nombre de la plantilla aprobada"
+                           [attr.aria-describedby]="'plantilla-ayuda-' + p.clave"
                            (input)="poner(i, 'plantilla', $any($event.target).value)" />
-                    <small class="muted">Se usa si pasaron más de 24 h desde su último mensaje; sin ella ese mensaje no sale.</small>
-                  </label>
+                    <small class="muted" [id]="'plantilla-ayuda-' + p.clave">Se usa si pasaron más de 24 h desde su último mensaje; sin ella ese mensaje no sale.</small>
+                  </div>
                 </li>
               }
             </ol>
