@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.conversationclient;
 
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
+import com.renaser.crm.renaser_crm.shared.ports.MedioPorEnlace;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
@@ -44,6 +45,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class SolicitudesEnvio {
     static final int MAX_BOTONES = 3, MAX_TITULO_BOTON = 20, MAX_CUERPO_INTERACTIVO = 1024, MAX_TEXTO = 4096;
     static final int MAX_FILAS = 10, MAX_TITULO_FILA = 24, MAX_DESCRIPCION_FILA = 72, MAX_IMAGEN = 524288;
+    static final int MAX_PIE = 1024, MAX_NOMBRE_ARCHIVO = 240;
 
     /** El contrato no admite este contenido: no se manda nada en su lugar. */
     public static class NoTraducible extends RuntimeException {
@@ -152,6 +154,16 @@ public class SolicitudesEnvio {
                         .put("data_base64", Base64.getEncoder().encodeToString(img.contenido()))
                         .put("sha256", JsonContrato.sha256(img.contenido()));
             }
+            case MEDIO -> {
+                // Bienvenida (specs/019): el archivo viaja por enlace firmado, nunca en bytes (un video es de 16 MB).
+                n.put("type", "media");
+                medio(n, p.medio());
+                if (p.texto() != null && !p.texto().isBlank()) n.put("caption", recortar(p.texto(), MAX_PIE));
+            }
+            case PLANTILLA_CON_MEDIO -> {
+                plantilla(n, p);
+                medio(n.putObject("header_media"), p.medio());
+            }
             case INTERACTIVO -> {
                 MensajeInteractivo m = p.interactivo();
                 if (m == null) throw new NoTraducible("interactivo_vacio");
@@ -176,6 +188,15 @@ public class SolicitudesEnvio {
             }
         }
         return n;
+    }
+
+    private static void medio(ObjectNode n, MedioPorEnlace m) {
+        if (m == null) throw new NoTraducible("medio_vacio");
+        if (!m.enlace().startsWith("https://")) throw new NoTraducible("medio_sin_https");
+        n.put("kind", m.tipo().deWhatsApp()).put("link", m.enlace());
+        if (m.tipo() == MedioPorEnlace.Tipo.DOCUMENTO && m.nombreArchivo() != null && !m.nombreArchivo().isBlank()) {
+            n.put("filename", recortar(m.nombreArchivo(), MAX_NOMBRE_ARCHIVO));
+        }
     }
 
     private void plantilla(ObjectNode n, PeticionEnvio p) {

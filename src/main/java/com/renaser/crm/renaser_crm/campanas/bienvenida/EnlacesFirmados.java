@@ -49,9 +49,14 @@ public class EnlacesFirmados implements EnlacesDeArchivos {
         this.reloj = reloj;
     }
 
-    @Override
+    /** Vence a {@code vigencia} de ahora: para la vista previa de la consola. */
     public String enlace(String clave, String mime, Duration vigencia) {
-        long exp = reloj.instant().plus(vigencia).getEpochSecond();
+        return enlace(clave, mime, reloj.instant().plus(vigencia));
+    }
+
+    @Override
+    public String enlace(String clave, String mime, Instant vence) {
+        long exp = vence.getEpochSecond();
         return base + RUTA + "?clave=" + url(clave) + "&mime=" + url(mime) + "&exp=" + exp + "&firma="
                 + firma(clave, mime, exp);
     }

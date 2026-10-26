@@ -225,6 +225,8 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
                     canal().sendTemplateConImagen(p.telefono(), p.plantilla(), p.params(), p.imagen());
             case TEXTO -> canal().sendText(p.telefono(), p.texto());
             case INTERACTIVO -> enviarInteractivo(p);
+            case MEDIO -> canal().sendMedio(p.telefono(), p.medio(), p.texto());
+            case PLANTILLA_CON_MEDIO -> canal().sendTemplateConMedio(p.telefono(), p.plantilla(), p.params(), p.medio());
         };
     }
 
@@ -302,8 +304,8 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
     private static SolicitudEnvio aSolicitud(PeticionEnvio p) {
         return switch (p.tipo()) {
             case TEXTO -> SolicitudEnvio.texto(p.telefono(), p.texto(), p.origen(), p.asistenteId());
-            case INTERACTIVO -> SolicitudEnvio.texto(p.telefono(), textoHistorial(p), p.origen(), p.asistenteId());
-            case PLANTILLA, PLANTILLA_CON_IMAGEN ->
+            case INTERACTIVO, MEDIO -> SolicitudEnvio.texto(p.telefono(), textoHistorial(p), p.origen(), p.asistenteId());
+            case PLANTILLA, PLANTILLA_CON_IMAGEN, PLANTILLA_CON_MEDIO ->
                     SolicitudEnvio.plantilla(p.telefono(), p.plantilla(), p.origen(), p.asistenteId());
         };
     }
@@ -313,7 +315,8 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
         return switch (p.tipo()) {
             case TEXTO -> TipoMensajeCanal.TEXTO;
             case INTERACTIVO -> TipoMensajeCanal.INTERACTIVO;
-            case PLANTILLA, PLANTILLA_CON_IMAGEN -> TipoMensajeCanal.PLANTILLA;
+            case MEDIO -> TipoMensajeCanal.MEDIO;
+            case PLANTILLA, PLANTILLA_CON_IMAGEN, PLANTILLA_CON_MEDIO -> TipoMensajeCanal.PLANTILLA;
         };
     }
 
@@ -323,6 +326,11 @@ public class MensajeriaSalienteImpl implements MensajeriaSaliente {
      * equipo vería una pregunta sin saber qué se le ofreció a la persona.
      */
     static String textoHistorial(PeticionEnvio p) {
+        if (p.tipo() == PeticionEnvio.Tipo.MEDIO && p.medio() != null) {
+            // El enlace vence: en la conversación queda qué se mandó, no un enlace que mañana da 404.
+            String etiqueta = "[" + p.medio().tipo().name().toLowerCase(java.util.Locale.ROOT) + "]";
+            return p.texto() == null ? etiqueta : etiqueta + " " + p.texto();
+        }
         if (p.tipo() != PeticionEnvio.Tipo.INTERACTIVO || p.interactivo() == null) {
             return p.texto();
         }

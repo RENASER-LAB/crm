@@ -147,6 +147,23 @@ class CabeceraPrivada(Contrato):
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+class MedioEnlace(SinOpcionalesVacios):
+    """Imagen, video o documento que Meta descarga de un enlace firmado del CRM (bienvenida, spec 019).
+
+    Solo HTTPS: el enlace vence y lo firma el CRM; aquí no se guardan bytes. `filename` solo en un documento.
+    """
+
+    kind: Literal["image", "video", "document"]
+    link: str = Field(min_length=12, max_length=2048, pattern=r"^https://[^\s]+$")
+    filename: str | None = Field(default=None, min_length=1, max_length=240)
+
+    @model_validator(mode="after")
+    def nombre_solo_en_documento(self):
+        if self.filename is not None and self.kind != "document":
+            raise ValueError("Solo un documento lleva nombre de archivo")
+        return self
+
+
 class ContenidoPlantilla(SinOpcionalesVacios):
     type: Literal["template"]
     name: str = Field(pattern=r"^[a-z0-9_]{1,512}$")
@@ -154,12 +171,27 @@ class ContenidoPlantilla(SinOpcionalesVacios):
     variables: dict[str, str] = Field(default_factory=dict, max_length=30)
     # Solo plantillas aprobadas con cabecera de imagen (entrada_evento con su QR).
     header_image: CabeceraImagen | CabeceraPrivada | None = None
+    # Cabecera de imagen, video o documento por enlace (bienvenida con la ventana cerrada, spec 019).
+    header_media: MedioEnlace | None = None
+
+    @model_validator(mode="after")
+    def una_cabecera(self):
+        if self.header_image is not None and self.header_media is not None:
+            raise ValueError("Una plantilla lleva una sola cabecera")
+        return self
 
 
 class ContenidoImagen(Contrato):
     type: Literal["image"]
     private_media_id: IdNuevo
     caption: str = Field(default="", max_length=1024)
+
+
+class ContenidoMedio(MedioEnlace):
+    """Imagen, video o documento por enlace, con pie opcional. Mensaje libre: solo con la ventana abierta."""
+
+    type: Literal["media"]
+    caption: str | None = Field(default=None, min_length=1, max_length=1024)
 
 
 class ContenidoUbicacion(Contrato):
@@ -203,7 +235,12 @@ class ContenidoInteractivo(SinOpcionalesVacios):
 
 
 Contenido = Annotated[
-    ContenidoTexto | ContenidoPlantilla | ContenidoImagen | ContenidoUbicacion | ContenidoInteractivo,
+    ContenidoTexto
+    | ContenidoPlantilla
+    | ContenidoImagen
+    | ContenidoMedio
+    | ContenidoUbicacion
+    | ContenidoInteractivo,
     Field(discriminator="type"),
 ]
 

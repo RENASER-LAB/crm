@@ -14,6 +14,7 @@ import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.RestClient;
 
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
+import com.renaser.crm.renaser_crm.shared.ports.MedioPorEnlace;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
@@ -57,7 +58,33 @@ public class CloudApiWhatsAppGateway implements WhatsAppGateway {
     @Override
     public String sendTemplateConImagen(String to, String plantilla, List<String> params, MediaAdjunto imagen) {
         String mediaId = subirMedia(imagen);
-        return enviar(to, cuerpoPlantilla(to, plantilla, params, mediaId));
+        return enviar(to, cuerpoPlantilla(to, plantilla, params, Map.of("type", "image", "image", Map.of("id", mediaId))));
+    }
+
+    /** Meta descarga el archivo del enlace firmado; aquí no se sube nada (specs/019). */
+    @Override
+    public String sendTemplateConMedio(String to, String plantilla, List<String> params, MedioPorEnlace medio) {
+        return enviar(to, cuerpoPlantilla(to, plantilla, params, Map.of("type", medio.tipo().deWhatsApp(),
+                medio.tipo().deWhatsApp(), objetoMedio(medio, null))));
+    }
+
+    @Override
+    public String sendMedio(String to, MedioPorEnlace medio, String pie) {
+        Map<String, Object> cuerpo = base(to, medio.tipo().deWhatsApp());
+        cuerpo.put(medio.tipo().deWhatsApp(), objetoMedio(medio, pie));
+        return enviar(to, cuerpo);
+    }
+
+    private static Map<String, Object> objetoMedio(MedioPorEnlace medio, String pie) {
+        Map<String, Object> objeto = new LinkedHashMap<>();
+        objeto.put("link", medio.enlace());
+        if (pie != null && !pie.isBlank()) {
+            objeto.put("caption", pie);
+        }
+        if (medio.tipo() == MedioPorEnlace.Tipo.DOCUMENTO && medio.nombreArchivo() != null) {
+            objeto.put("filename", medio.nombreArchivo());
+        }
+        return objeto;
     }
 
     @Override
@@ -116,12 +143,11 @@ public class CloudApiWhatsAppGateway implements WhatsAppGateway {
      * {@code contracts/templates.md}. Por eso el puerto recibe una lista: con un mapa, el
      * orden sería un accidente.
      */
-    private Map<String, Object> cuerpoPlantilla(String to, String plantilla, List<String> params, String mediaId) {
+    private Map<String, Object> cuerpoPlantilla(String to, String plantilla, List<String> params,
+                                                Map<String, Object> cabecera) {
         List<Map<String, Object>> componentes = new ArrayList<>();
-        if (mediaId != null) {
-            componentes.add(Map.of(
-                    "type", "header",
-                    "parameters", List.of(Map.of("type", "image", "image", Map.of("id", mediaId)))));
+        if (cabecera != null) {
+            componentes.add(Map.of("type", "header", "parameters", List.of(cabecera)));
         }
         if (params != null && !params.isEmpty()) {
             List<Map<String, Object>> parametros = params.stream()

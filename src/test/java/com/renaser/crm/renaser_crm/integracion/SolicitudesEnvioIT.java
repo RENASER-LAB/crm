@@ -8,6 +8,7 @@ import com.renaser.crm.renaser_crm.conversationclient.JsonContrato;
 import com.renaser.crm.renaser_crm.conversationclient.RuteoDeEnvios;
 import com.renaser.crm.renaser_crm.conversationclient.SolicitudesEnvio;
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
+import com.renaser.crm.renaser_crm.shared.ports.MedioPorEnlace;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.whatsapp.ClaveDeEnvio;
@@ -189,6 +190,34 @@ class SolicitudesEnvioIT extends PruebaDeIntegracion {
         assertThat(traducir(p).getFirst().cuerpo()).isEqualTo(a.cuerpo());
         // El recordatorio vence pronto: solo vale con la ventana recién abierta.
         assertThat(a.cuerpo().path("valid_until").asString()).isEqualTo("2026-10-02T15:15:00Z");
+    }
+
+    static final String ENLACE = "https://crm.example.pe/archivos/bienvenida?clave=k&mime=video%2Fmp4&exp=1&firma=ab";
+
+    @Test
+    void bienvenidaConArchivoViajaPorEnlaceLibreOEnLaCabeceraDeLaPlantilla() {
+        MedioPorEnlace video = new MedioPorEnlace(MedioPorEnlace.Tipo.VIDEO, ENLACE, "video/mp4", "v.mp4");
+        JsonNode libre = traducir(PeticionEnvio.medio(UUID.randomUUID(), "+51999999410", video, "¡Bienvenida!",
+                OrigenEnvio.AGENDA).conClave("agenda:bienvenida-1", Instant.now())).getFirst().cuerpo().path("content");
+        assertThat(libre.path("type").asString()).isEqualTo("media");
+        assertThat(libre.path("kind").asString()).isEqualTo("video");
+        assertThat(libre.path("link").asString()).isEqualTo(ENLACE);
+        assertThat(libre.path("caption").asString()).isEqualTo("¡Bienvenida!");
+        assertThat(libre.has("filename")).as("solo un documento lleva nombre").isFalse();
+
+        MedioPorEnlace guia = new MedioPorEnlace(MedioPorEnlace.Tipo.DOCUMENTO, ENLACE, "application/pdf", "guia.pdf");
+        JsonNode plantilla = traducir(PeticionEnvio.plantillaConMedio(UUID.randomUUID(), "+51999999410", "bienvenida_guia",
+                List.of("Ana", "Taller"), guia, OrigenEnvio.AGENDA).conClave("agenda:bienvenida-2", Instant.now()))
+                .getFirst().cuerpo().path("content");
+        assertThat(plantilla.path("type").asString()).isEqualTo("template");
+        assertThat(plantilla.path("variables").path("1").asString()).isEqualTo("Ana");
+        assertThat(plantilla.path("header_media").path("kind").asString()).isEqualTo("document");
+        assertThat(plantilla.path("header_media").path("filename").asString()).isEqualTo("guia.pdf");
+        assertThat(plantilla.has("header_image")).isFalse();
+
+        MedioPorEnlace inseguro = new MedioPorEnlace(MedioPorEnlace.Tipo.IMAGEN, "http://crm.local/a.png", "image/png", null);
+        assertThatThrownBy(() -> traducir(PeticionEnvio.medio(null, "+51999999410", inseguro, null, OrigenEnvio.AGENDA)))
+                .hasMessageContaining("medio_sin_https");
     }
 
     @Test

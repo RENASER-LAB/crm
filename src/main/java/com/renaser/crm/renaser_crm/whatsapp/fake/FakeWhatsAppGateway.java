@@ -10,6 +10,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
+import com.renaser.crm.renaser_crm.shared.ports.MedioPorEnlace;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 import com.renaser.crm.renaser_crm.whatsapp.domain.Telefono;
@@ -61,6 +62,18 @@ public class FakeWhatsAppGateway implements WhatsAppGateway {
     public String sendImage(String to, byte[] png, String caption) {
         log.info("[FAKE WA] -> {} | imagen | {}B | {}", Telefono.enmascarar(to),
                 png == null ? 0 : png.length, recortar(caption));
+        return id();
+    }
+
+    @Override
+    public String sendMedio(String to, MedioPorEnlace medio, String pie) {
+        log.info("[FAKE WA] -> {} | {} | {} | {}", Telefono.enmascarar(to), medio.tipo(), medio.mime(), recortar(pie));
+        return id();
+    }
+
+    @Override
+    public String sendTemplateConMedio(String to, String plantilla, List<String> params, MedioPorEnlace medio) {
+        log.info("[FAKE WA] -> {} | {} | {} | encabezado={}", Telefono.enmascarar(to), plantilla, params, medio.tipo());
         return id();
     }
 

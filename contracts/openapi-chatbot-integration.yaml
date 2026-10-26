@@ -2961,6 +2961,79 @@ components:
       - body
       title: ContenidoInteractivo
       type: object
+    MedioEnlace:
+      additionalProperties: false
+      description: 'Imagen, video o documento que Meta descarga de un enlace firmado y
+        vencible del CRM (bienvenida, spec 019). Solo HTTPS; `filename` solo en un documento.'
+      properties:
+        kind:
+          enum:
+          - image
+          - video
+          - document
+          title: Kind
+          type: string
+        link:
+          maxLength: 2048
+          minLength: 12
+          pattern: ^https://[^\s]+$
+          title: Link
+          type: string
+        filename:
+          default: null
+          maxLength: 240
+          minLength: 1
+          nullable: true
+          title: Filename
+          type: string
+      required:
+      - kind
+      - link
+      title: MedioEnlace
+      type: object
+    ContenidoMedio:
+      additionalProperties: false
+      description: 'Imagen, video o documento por enlace, con pie opcional. Mensaje
+        libre: solo con la ventana abierta.'
+      properties:
+        type:
+          enum:
+          - media
+          title: Type
+          type: string
+        kind:
+          enum:
+          - image
+          - video
+          - document
+          title: Kind
+          type: string
+        link:
+          maxLength: 2048
+          minLength: 12
+          pattern: ^https://[^\s]+$
+          title: Link
+          type: string
+        filename:
+          default: null
+          maxLength: 240
+          minLength: 1
+          nullable: true
+          title: Filename
+          type: string
+        caption:
+          default: null
+          maxLength: 1024
+          minLength: 1
+          nullable: true
+          title: Caption
+          type: string
+      required:
+      - type
+      - kind
+      - link
+      title: ContenidoMedio
+      type: object
     ContenidoPlantilla:
       additionalProperties: false
       properties:
@@ -2988,6 +3061,12 @@ components:
           - $ref: '#/components/schemas/CabeceraImagen'
           - $ref: '#/components/schemas/CabeceraPrivada'
           title: Header Image
+        header_media:
+          allOf:
+          - $ref: '#/components/schemas/MedioEnlace'
+          description: Cabecera de imagen, video o documento por enlace (bienvenida con la
+            ventana cerrada, spec 019). Excluye header_image.
+          nullable: true
       required:
       - type
       - name
@@ -3148,6 +3227,7 @@ components:
               image: '#/components/schemas/ContenidoImagen'
               interactive: '#/components/schemas/ContenidoInteractivo'
               location: '#/components/schemas/ContenidoUbicacion'
+              media: '#/components/schemas/ContenidoMedio'
               template: '#/components/schemas/ContenidoPlantilla'
               text: '#/components/schemas/ContenidoTexto'
             propertyName: type
@@ -3155,6 +3235,7 @@ components:
           - $ref: '#/components/schemas/ContenidoTexto'
           - $ref: '#/components/schemas/ContenidoPlantilla'
           - $ref: '#/components/schemas/ContenidoImagen'
+          - $ref: '#/components/schemas/ContenidoMedio'
           - $ref: '#/components/schemas/ContenidoUbicacion'
           - $ref: '#/components/schemas/ContenidoInteractivo'
           title: Content
