@@ -49,6 +49,17 @@ SIN_INSCRIPCION = (
 )
 NO_DISPONIBLE = "Ese evento ya no admite inscripción por este medio. El equipo revisará tu consulta."
 LEYENDA_QR = "Tu entrada personal. Muéstrala en la puerta y no la compartas."
+# Sin pago no hay entrada (specs/018, R0): el CRM lo dice con la razón «pago_pendiente». La persona no
+# recibe un error ni un botón de QR que no existe; queda en manos del equipo para completar el pago.
+PAGO_PENDIENTE = "pago_pendiente"
+INSCRITO_PAGO_PENDIENTE = (
+    "Tu inscripción quedó registrada. Tu entrada se activa cuando se confirme tu pago: "
+    "alguien del equipo te escribirá por aquí para ayudarte a completarlo."
+)
+ENTRADA_PAGO_PENDIENTE = (
+    "Tu entrada se activa cuando se confirme tu pago. Si ya pagaste, envía tu comprobante por aquí "
+    "y el equipo lo revisa."
+)
 # Tras inscribirse: el grupo del evento (el que el CRM asignó a su campaña), en un mensaje aparte.
 GRUPO_DEL_EVENTO = (
     "🙌 Únete al grupo de WhatsApp del evento; ahí compartimos los avisos y novedades:\n{enlace}"
@@ -767,6 +778,8 @@ class HerramientasNegocio:
 
     @staticmethod
     def _texto_resultado(s, r):
+        if r.reason == PAGO_PENDIENTE:
+            return INSCRITO_PAGO_PENDIENTE if r.estado == "APLICADA" else ENTRADA_PAGO_PENDIENTE
         if r.estado == "APLICADA":
             return {
                 "INSCRIBIR": "Tu inscripción quedó registrada. Pulsa un botón para recibir tu entrada.",
@@ -794,6 +807,9 @@ class HerramientasNegocio:
         if r.estado != "APLICADA":
             return [("resultado", {"type": "text", "body": texto})], True
         tipo = s.operation.type
+        if r.reason == PAGO_PENDIENTE:
+            # Inscrito sin entrada: nada de botones de QR; una persona del equipo sigue con el pago.
+            return [("resultado", {"type": "text", "body": texto})], True
         if tipo == "INSCRIBIR":
             registro = r.crm_ids["registro_id"]
             etiquetas, facts = {}, {}

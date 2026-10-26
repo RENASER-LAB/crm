@@ -37,6 +37,7 @@ from renaser_conversacion.workers.turnos import Turnos
 ROOT = Path(__file__).resolve().parents[2]
 DB = "postgresql://conversation_crm:solo-desarrollo@127.0.0.1:15435/renaser_conversation_crm"
 TOKEN = "credencial-ficticia-integracion-http"
+HOTTOK = "hottok-ficticio-integracion-http"
 BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation"
 
 
@@ -750,11 +751,140 @@ async def probar_flujos(base, cuenta, evento, dias):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+async def probar_pago(base, cuenta, evento, dias, slug):
+    """Sin pago no hay entrada (specs/018, R0), por HTTP real contra el CRM y su PostgreSQL de ensayo.
+
+    Evento cuyas campañas son todas de pago, inscripción por el bot sin código: queda registrado como
+    interesado y sin entrada; pedirla no da error sino «pago pendiente»; el pago de Hotmart la libera.
+    """
+    telefono = "51999999070"
+    resultados = []
+
+    def entradas(registro):
+        with psycopg.connect(DB) as con:
+            return con.execute(
+                "SELECT count(*) FROM crm.ticket_checkin WHERE asistente_id=%s AND invalidado_en IS NULL",
+                (registro,),
+            ).fetchone()[0]
+
+    async with ClienteCRM(base, SecretStr(TOKEN), frozenset({cuenta}), permitir_http_local=True) as crm:
+        sujeto = SujetoCanal(
+            account_id=cuenta,
+            conversation_id=nuevo_id(),
+            message_id=nuevo_id(),
+            provider_message_id="wamid.ficticio." + str(nuevo_id()),
+            interlocutor=telefono,
+            occurred_at=ahora(),
+            evidence_hash=digest("Sí, acepto inscribirme"),
+        )
+        inscripcion = await crm.aplicar(
+            SolicitudOperacion.model_validate(
+                {
+                    "operation_id": nuevo_id(),
+                    "subject_ref": sujeto,
+                    "request_evidence": "Sí, acepto inscribirme",
+                    "expires_at": ahora() + timedelta(minutes=5),
+                    "correlation_id": nuevo_id(),
+                    "operation": {
+                        "type": "INSCRIBIR",
+                        "nombre": "Pía Pago de prueba",
+                        "evento_id": evento,
+                        "dias": [dias[0]],
+                        "consentimiento": {
+                            "texto": "Autorizo mi entrada y los recordatorios de esta sesión.",
+                            "version": "ensayo-http-v1",
+                            "occurred_at": sujeto.occurred_at,
+                            "origen": "WHATSAPP",
+                            "message_id": sujeto.message_id,
+                        },
+                    },
+                }
+            )
+        )
+        registro = inscripcion.crm_ids["registro_id"]
+        assert inscripcion.estado == "APLICADA" and inscripcion.reason == "pago_pendiente", inscripcion
+        assert entradas(registro) == 0
+        with psycopg.connect(DB) as con:
+            fila = con.execute(
+                "SELECT estado, requiere_pago FROM crm.asistente WHERE id=%s", (registro,)
+            ).fetchone()
+        assert fila == ("REGISTRADO", True), fila
+        texto = HerramientasNegocio._texto_resultado(None, inscripcion)
+        assert "se activa cuando se confirme tu pago" in texto and "botón" not in texto
+        resultados.append({"caso": "pago: inscrito como interesado, sin entrada", "bot": texto})
+
+        identidad = await crm.resolver_identidad(ResolverIdentidad(subject_ref=sujeto, proposito="OPERACION"))
+        version = inscripcion.business_version
+
+        async def pedir(op):
+            return await crm.aplicar(
+                SolicitudOperacion.model_validate(
+                    {
+                        "operation_id": nuevo_id(),
+                        "subject_ref": sujeto,
+                        "vinculo_id": identidad.vinculo_id,
+                        "expected_version": version,
+                        "request_evidence": "Solicito " + op["type"],
+                        "expires_at": ahora() + timedelta(minutes=5),
+                        "correlation_id": nuevo_id(),
+                        "operation": op,
+                    }
+                )
+            )
+
+        for op in (
+            {"type": "CONFIRMAR_PARTICIPACION", "registro_id": registro},
+            {"type": "REENVIAR_QR", "registro_id": registro, "dia_id": dias[0]},
+        ):
+            r = await pedir(op)
+            assert r.estado == "RECHAZADA" and r.reason == "pago_pendiente", r
+            texto = HerramientasNegocio._texto_resultado(None, r)
+            assert texto.startswith("Tu entrada se activa cuando se confirme tu pago")
+            resultados.append({"caso": f"pago: {op['type']} sin pagar", "bot": texto})
+        r = await pedir({"type": "ELEGIR_DIAS", "registro_id": registro, "dias": dias})
+        assert r.estado == "APLICADA" and entradas(registro) == 0, r
+        version = r.business_version
+        resultados.append({"caso": "pago: elegir días sin pagar no da entrada", "estado": r.estado})
+
+        aviso = {
+            "id": "aviso-" + str(nuevo_id()),
+            "creation_date": int(time.time() * 1000),
+            "event": "PURCHASE_APPROVED",
+            "version": "2.0.0",
+            "data": {
+                "product": {"id": 4512345, "name": "Evento de pago ficticio"},
+                "buyer": {
+                    "email": None,
+                    "name": "Pía Pago de prueba",
+                    "checkout_phone": "999999070",
+                    "checkout_phone_code": "51",
+                },
+                "purchase": {
+                    "transaction": "HP-" + str(nuevo_id()),
+                    "status": "APPROVED",
+                    "price": {"value": 30.0, "currency_value": "PEN"},
+                    "origin": {"src": slug},
+                },
+            },
+        }
+        respuesta = httpx.post(base + "/webhooks/hotmart", json=aviso, headers={"X-HOTMART-HOTTOK": HOTTOK})
+        assert respuesta.status_code == 200 and respuesta.text == "PROCESADO", respuesta.text
+        assert entradas(registro) == 2, entradas(registro)
+        with psycopg.connect(DB) as con:
+            estado = con.execute("SELECT estado FROM crm.asistente WHERE id=%s", (registro,)).fetchone()[0]
+        assert estado == "CONFIRMADO", estado
+        resultados.append(
+            {"caso": "pago: el webhook de Hotmart libera la entrada y confirma", "estado": estado}
+        )
+    return resultados
+
+
 def main():
     jar = ROOT / "target/renaser-crm-0.0.1-SNAPSHOT.jar"
     if not jar.exists():
         raise SystemExit("Primero compile el JAR local con ./mvnw -o -DskipTests package")
     cuenta, evento, dias = nuevo_id(), nuevo_id(), [nuevo_id(), nuevo_id()]
+    evento_pago, dias_pago = nuevo_id(), [nuevo_id(), nuevo_id()]
     salida = ROOT / "conversation-service/.e2e-artifacts" / ("crm-http-" + str(nuevo_id()))
     salida.mkdir(parents=True)
     with socket.socket() as sock:
@@ -765,7 +895,7 @@ def main():
             "token_sha256": hashlib.sha256(TOKEN.encode()).hexdigest(),
             "ambito": "renaser-http-ficticio",
             "cuentas": [str(cuenta)],
-            "eventos": [str(evento)],
+            "eventos": [str(evento), str(evento_pago)],
             "scopes": [
                 "crm:identity",
                 "crm:operations",
@@ -808,6 +938,7 @@ def main():
         "--renaser.campanas.bot=true",
         "--renaser.conversacion.integracion.credenciales=" + json.dumps(permisos),
         "--logging.level.com.renaser.crm=INFO",
+        "--renaser.hotmart.hottok=" + HOTTOK,
     ]
     proceso = None
     with (salida / "java.log").open("w") as log:
@@ -863,10 +994,34 @@ def main():
                     "INSERT INTO crm.campana_dia (campana_id, dia_evento_id) VALUES (%s,%s)",
                     (campana, dias[0]),
                 )
+                # Evento de pago: su única campaña es de pago, así que inscribirse sin código exige pago (R0).
+                slug_pago = "ensayo-pago-" + str(evento_pago)
+                con.execute(
+                    """INSERT INTO crm.evento (id, slug, nombre, sede, cierre_registro_min,
+                            tope_mensajes_dia, zona_horaria, creado_en, inscripcion_whatsapp, config_en_crm)
+                            VALUES (%s,%s,'Evento de pago ficticio','Local de ensayo',
+                                    15,10,'America/Lima',now(),true,true)""",
+                    (evento_pago, slug_pago),
+                )
+                for i, dia in enumerate(dias_pago):
+                    con.execute(
+                        """INSERT INTO crm.dia_evento(id,evento_id,fecha,inicio,fin)
+                                 VALUES(%s,%s,%s,'09:00','18:00')""",
+                        (dia, evento_pago, (datetime.now() + timedelta(days=3 + i)).date()),
+                    )
+                codigo_pago = "".join(secrets.choice("0123456789abcdefghjkmnpqrstvwxyz") for _ in range(8))
+                con.execute(
+                    """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
+                    ruta_activa, creado_por, creado_en, actualizado_en, acceso, precio, moneda, enlace_pago)
+                    VALUES (%s,%s,%s,'Campaña de pago ficticia',%s,'ACTIVA',false,'ensayo',now(),now(),
+                            'PAGO',30.00,'PEN','https://pago.example/ficticio')""",
+                    (nuevo_id(), evento_pago, dias_pago[0], codigo_pago),
+                )
             resultados = asyncio.run(probar(base, cuenta, evento, dias))
             resultados.extend(asyncio.run(probar_recorrido(base, cuenta, evento, dias)))
             resultados.extend(asyncio.run(probar_campana(base, cuenta, evento, dias, codigo)))
             resultados.extend(asyncio.run(probar_flujos(base, cuenta, evento, dias)))
+            resultados.extend(asyncio.run(probar_pago(base, cuenta, evento_pago, dias_pago, slug_pago)))
             resumen = {
                 "resultado": "APROBADO",
                 "casos": resultados,

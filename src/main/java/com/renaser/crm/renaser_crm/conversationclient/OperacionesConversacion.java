@@ -44,18 +44,20 @@ public class OperacionesConversacion {
     private final EntityManager entidades;
     private final Clock reloj;
     private final AtribucionesConversacion atribuciones;
+    private final PoliticaEntrada politica;
 
     public OperacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
             ConsultasConversacion consultas, AsistenteRepository asistentes, AsistenteService estados,
             EventoRepository eventos, DiaEventoRepository dias, IntakeService intake, TicketService tickets,
             TicketCheckinRepository ticketsRepo, SupresionGlobalRepository supresiones, EventConfigSource configuracion,
-            AuditoriaService auditoria, EntityManager entidades, Clock reloj, AtribucionesConversacion atribuciones) {
+            AuditoriaService auditoria, EntityManager entidades, Clock reloj, AtribucionesConversacion atribuciones,
+            PoliticaEntrada politica) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.consultas = consultas;
         this.asistentes = asistentes; this.estados = estados; this.eventos = eventos; this.dias = dias;
         this.intake = intake; this.tickets = tickets; this.ticketsRepo = ticketsRepo;
         this.supresiones = supresiones; this.configuracion = configuracion;
         this.auditoria = auditoria; this.entidades = entidades; this.reloj = reloj;
-        this.atribuciones = atribuciones;
+        this.atribuciones = atribuciones; this.politica = politica;
     }
 
     @Transactional
@@ -156,6 +158,8 @@ public class OperacionesConversacion {
         if (a.getVersionConversacion() != c.revision(n, "expected_version")) { rechazo(r, "CONFLICTO", "version_comercial_cambio"); return; }
         switch (op.path("type").asString()) {
             case "CONFIRMAR_PARTICIPACION" -> {
+                // Sin pago no hay entrada (R0): la razón le permite al bot explicar cómo seguir, no «error».
+                if (!politica.puedeTenerEntrada(id)) { rechazo(r, "RECHAZADA", EntradaSinPagoException.RAZON); return; }
                 if (a.getEstado() != Estado.CONFIRMADO && !estados.confirmar(id, null, p.actor(), "SOLICITUD_VERIFICADA").aplicada()) {
                     rechazo(r, "RECHAZADA", "transicion_no_permitida"); return;
                 }
@@ -172,9 +176,13 @@ public class OperacionesConversacion {
                 if (!diasValidos(a.getEventoId(), elegidos, false)) { rechazo(r, "RECHAZADA", "dias_no_autorizados"); return; }
                 estados.diasDe(id).stream().filter(d -> !elegidos.contains(d)).forEach(d -> tickets.invalidarVigentes(id, d));
                 estados.actualizarDias(id, elegidos, p.actor());
-                if (a.getEstado() == Estado.REGISTRADO || a.getEstado() == Estado.CONFIRMADO) elegidos.forEach(d -> tickets.emitirSiFalta(id, d));
+                // Elegir días no es pagar: los días quedan elegidos y la entrada espera al pago (R0).
+                boolean conEntrada = (a.getEstado() == Estado.REGISTRADO || a.getEstado() == Estado.CONFIRMADO)
+                        && politica.puedeTenerEntrada(id);
+                if (conEntrada) elegidos.forEach(d -> tickets.emitirSiFalta(id, d));
             }
             case "REENVIAR_QR" -> {
+                if (!politica.puedeTenerEntrada(id)) { rechazo(r, "RECHAZADA", EntradaSinPagoException.RAZON); return; }
                 UUID d = c.id(op, "dia_id", false);
                 boolean vigente = ticketsRepo.findByAsistenteIdAndDiaEventoId(id, d).stream()
                         .anyMatch(t -> !t.estaInvalidado() && t.getExpiraEn().isAfter(reloj.instant()));
@@ -206,8 +214,11 @@ public class OperacionesConversacion {
                 ids.stream().map(id -> dias.findById(id).orElseThrow().getFecha()).toList(), datos, null, null,
                 null, null, campana, null);
         var alta = intake.registrar(solicitud);
-        alta.diasInscritos().forEach(d -> tickets.emitirSiFalta(alta.asistenteId(), d));
+        boolean conEntrada = politica.puedeTenerEntrada(alta.asistenteId());
+        if (conEntrada) alta.diasInscritos().forEach(d -> tickets.emitirSiFalta(alta.asistenteId(), d));
         aplicado(r, asistentes.findById(alta.asistenteId()).orElseThrow());
+        // Inscrito, pero la entrada espera al pago: el bot se lo dice en vez de ofrecerle un QR que no existe.
+        if (!conEntrada) r.put("reason", EntradaSinPagoException.RAZON);
     }
 
     private boolean diasValidos(UUID eventoId, List<UUID> pedidos, boolean abiertos) {

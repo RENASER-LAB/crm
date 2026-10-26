@@ -1874,6 +1874,7 @@ components:
         estado: { $ref: '#/components/schemas/Estado' }
         dias: { type: array, items: { type: string, format: date } }
         ultimoContacto: { type: string, format: date-time, nullable: true }
+        pagoPendiente: { type: boolean, description: "Se inscribió en algo de pago y todavía no pagó: sin entrada (specs/018, R0)" }
     AsistentePage:
       type: object
       properties:

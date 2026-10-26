@@ -29,20 +29,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class AsistenteService {
 
     private static final Logger log = LoggerFactory.getLogger(AsistenteService.class);
+    public static final String PAGO_PENDIENTE = "PAGO_PENDIENTE";
 
     private final AsistenteRepository asistentes;
     private final InscripcionDiaRepository inscripciones;
     private final AuditoriaService auditoria;
     private final ApplicationEventPublisher eventos;
+    private final PoliticaEntrada politica;
     private final Clock reloj;
 
     public AsistenteService(AsistenteRepository asistentes, InscripcionDiaRepository inscripciones,
                             AuditoriaService auditoria, ApplicationEventPublisher eventos,
-                            Clock reloj) {
+                            PoliticaEntrada politica, Clock reloj) {
         this.asistentes = asistentes;
         this.inscripciones = inscripciones;
         this.auditoria = auditoria;
         this.eventos = eventos;
+        this.politica = politica;
         this.reloj = reloj;
     }
 
@@ -59,6 +62,12 @@ public class AsistenteService {
             return noEncontrado(asistenteId, Estado.CONFIRMADO, actor);
         }
         Asistente asistente = encontrado.get();
+        // Confirmar es pedir la entrada: en una inscripción de pago, solo con el pago confirmado (R0).
+        if (!politica.puedeTenerEntrada(asistenteId)) {
+            auditoria.registrar(actor, Acciones.TRANSICION_RECHAZADA, "ASISTENTE", asistenteId,
+                    PAGO_PENDIENTE, detalle(asistente.getEstado(), Estado.CONFIRMADO, motivo));
+            return ResultadoTransicion.rechazada(asistente.getEstado(), Estado.CONFIRMADO, PAGO_PENDIENTE);
+        }
         boolean inscripcionNueva = false;
         if (diaEventoId != null && !asistente.getEstado().esTerminal()) {
             inscripcionNueva = asegurarInscripcion(asistenteId, diaEventoId);

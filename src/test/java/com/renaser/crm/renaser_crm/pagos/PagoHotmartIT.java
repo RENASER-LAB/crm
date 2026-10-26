@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.pagos;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -17,11 +18,16 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import com.renaser.crm.renaser_crm.PruebaDeIntegracion;
 import com.renaser.crm.renaser_crm.attendee.Asistente;
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.attendee.AsistenteService;
+import com.renaser.crm.renaser_crm.attendee.EntradaSinPagoException;
+import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.consent.ConsentimientoRepository;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
+import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
 import com.renaser.crm.renaser_crm.shared.events.TicketEmitido;
+import com.renaser.crm.renaser_crm.ticketing.TicketService;
 
 /** {@code POST /webhooks/hotmart} de punta a punta: registro, pago, repetidos, reembolso y casos sin datos. */
 @RecordApplicationEvents
@@ -44,6 +50,12 @@ class PagoHotmartIT extends PruebaDeIntegracion {
 
     @Autowired
     private ApplicationEvents publicados;
+
+    @Autowired
+    private AsistenteService estados;
+
+    @Autowired
+    private TicketService entradas;
 
     @Test
     void quienSeRegistroYPagaRecibeSuEntradaUnaSolaVez() throws Exception {
@@ -72,6 +84,60 @@ class PagoHotmartIT extends PruebaDeIntegracion {
         enviar(aviso("aviso-2", "PURCHASE_COMPLETE", T0 + 1000, "HP1", "alto-rendimiento", "999888777", "ana@example.com"), "PROCESADO");
         assertThat(tickets()).isEqualTo(1);
         assertThat(asistentes.findAll()).hasSize(1);
+        assertThat(publicados.stream(AsistenteConfirmado.class)).hasSize(1);
+    }
+
+    @Test
+    void sinPagoNoHayEntradaNiConfirmacionPeroLaPersonaQuedaGuardada() throws Exception {
+        Evento evento = crearEvento("alto-rendimiento", 15, 4);
+        DiaEvento dia = crearDiaFuturo(evento);
+        mvc.perform(post("/api/intake").contentType(MediaType.APPLICATION_JSON).content(registro("alto-rendimiento")))
+                .andExpect(status().isCreated());
+        Asistente ana = asistentes.findByTelefonoNormalizado(TELEFONO).getFirst();
+
+        // Queda como interesada: registrada, con la marca de pago, pero sin entrada ni confirmación.
+        assertThat(ana.getEstado()).isEqualTo(Estado.REGISTRADO);
+        assertThat(ana.isRequierePago()).isTrue();
+        assertThat(estados.confirmar(ana.getId(), null, "prueba", "BOTON_CONFIRMO").rechazo())
+                .isEqualTo(AsistenteService.PAGO_PENDIENTE);
+        assertThatThrownBy(() -> entradas.emitirSiFalta(ana.getId(), dia.getId()))
+                .isInstanceOf(EntradaSinPagoException.class);
+        assertThat(tickets()).isZero();
+
+        // Con el pago, la misma persona recibe su entrada.
+        enviar(aviso("aviso-1", "PURCHASE_APPROVED", T0, "HP8", "alto-rendimiento", "999888777", null), "PROCESADO");
+        assertThat(tickets()).isEqualTo(1);
+    }
+
+    @Test
+    void trasElReembolsoNoSePuedeReemitirLaEntrada() throws Exception {
+        Evento evento = crearEvento("alto-rendimiento", 15, 4);
+        DiaEvento dia = crearDiaFuturo(evento);
+        enviar(aviso("aviso-1", "PURCHASE_APPROVED", T0, "HP9", "alto-rendimiento", "999888777", null), "PROCESADO");
+        enviar(aviso("aviso-2", "PURCHASE_REFUNDED", T0 + 5000, "HP9", "alto-rendimiento", "999888777", null), "PROCESADO");
+        Asistente ana = asistentes.findByTelefonoNormalizado(TELEFONO).getFirst();
+
+        assertThatThrownBy(() -> entradas.reemitir(ana.getId(), dia.getId()))
+                .isInstanceOf(EntradaSinPagoException.class);
+    }
+
+    @Test
+    void pagarConfirmaYProgramaRecordatoriosUbicacionYEncuesta() throws Exception {
+        Evento evento = crearEvento("alto-rendimiento", 15, 4);
+        DiaEvento dia = crearDiaFuturo(evento);
+        mvc.perform(post("/api/intake").contentType(MediaType.APPLICATION_JSON).content(registro("alto-rendimiento")))
+                .andExpect(status().isCreated());
+        assertThat(publicados.stream(AsistenteConfirmado.class)).isEmpty();
+
+        enviar(aviso("aviso-1", "PURCHASE_APPROVED", T0, "HP7", "alto-rendimiento", "999888777", null), "PROCESADO");
+
+        Asistente ana = asistentes.findByTelefonoNormalizado(TELEFONO).getFirst();
+        assertThat(ana.getEstado()).isEqualTo(Estado.CONFIRMADO);
+        // AsistenteConfirmado con sus días es lo que hace que la agenda programe recordatorios, ubicación y
+        // encuesta (AgendaServiceTest). Aquí no se ven en envio_programado: en el perfil de prueba el contexto de
+        // mensajería es el registro en memoria de devsupport, que no conoce a quien entró por el intake.
+        assertThat(publicados.stream(AsistenteConfirmado.class)).singleElement()
+                .satisfies(c -> assertThat(c.diaEventoIds()).containsExactly(dia.getId()));
     }
 
     @Test
@@ -149,6 +215,7 @@ class PagoHotmartIT extends PruebaDeIntegracion {
     private long tickets() {
         return jdbc.sql("select count(*) from crm.ticket_checkin").query(Long.class).single();
     }
+
 
     private static String registro(String slug) {
         return """
