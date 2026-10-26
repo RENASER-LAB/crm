@@ -12,7 +12,11 @@ from renaser_conversacion.dominio import operaciones
 from renaser_conversacion.dominio.contratos import SujetoCanal
 from renaser_conversacion.dominio.dia_nombrado import SEMANA, fecha_en_lima
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, nuevo_id
-from renaser_conversacion.dominio.operaciones import HerramientasNegocio, PropuestaInteractiva
+from renaser_conversacion.dominio.operaciones import (
+    HerramientasNegocio,
+    PropuestaInteractiva,
+    textos_del_tramo,
+)
 
 CONSENTIMIENTO = "Autorizo a RENASER a enviarme mi entrada y recordatorios por WhatsApp."
 
@@ -70,15 +74,27 @@ def evento(n_dias, inicio=10, cierre_min=60, consentimiento=CONSENTIMIENTO):
     return publicacion, evento_id, dias
 
 
-def turno(publicacion, texto=""):
-    entradas = [{"tipo": "text", "texto": texto}] if texto else []
+def mensaje(texto, direccion="ENTRANTE", hace=0, contenido=None, tipo="text"):
+    return {
+        "id": uuid4(),
+        "direccion": direccion,
+        "tipo": tipo,
+        "texto": texto,
+        "contenido": contenido or {},
+        "occurred_at": ahora() - timedelta(minutes=hace),
+    }
+
+
+def turno(publicacion, texto="", historial=()):
+    """`historial` viene antes del mensaje de ahora, como en el bot (que también lo repite en `entradas`)."""
+    entradas = [mensaje(texto)] if texto else []
     return {
         "id": uuid4(),
         "ambito": "ambito",
         "cuenta_id": "cuenta",
         "entradas": entradas,
         "publicaciones": [publicacion],
-        "historial": [],
+        "historial": [*historial, *entradas],
     }
 
 
@@ -344,3 +360,100 @@ def test_solo_un_dia_estando_en_dos_ofrece_quedarse_con_ese():
     r = registro(evento_id, [dias[1], dias[2]])
     p = sumar(pub, [r], f"solo el {dia_de_semana(pub, 2)}")
     assert ids(p.contenido) == [f"cambiar:{r.registro_id}:{dias[2]}"]
+
+
+# --- El día dicho antes de dar el nombre -------------------------------------------------------
+
+
+def oferta_previa(pid, hace=0):
+    return mensaje(
+        "Inscripción", "SALIENTE", hace, {"type": "interactive", "buttons": [{"id": f"inscribir:{pid}"}]}
+    )
+
+
+def test_el_dia_dicho_antes_de_dar_el_nombre_se_propone(herramientas):
+    pub, _, dias = evento(7)
+    antes = [
+        mensaje(f"quiero ir el {dia_de_semana(pub, 3)}", hace=2),
+        mensaje("¿Cómo te llamas?", "SALIENTE", 2),
+    ]
+    p = ofrecer(herramientas, turno(pub, "Ana Torres", antes))
+    assert ids(p.contenido) == [f"inscribir:{pub['id']}:{dias[3]}", f"evento:{pub['id']}:lista"]
+
+
+def test_entre_dos_dias_dichos_vale_el_mas_reciente(herramientas):
+    pub, _, dias = evento(7)
+    antes = [
+        mensaje(f"el {dia_de_semana(pub, 1)}", hace=5),
+        mensaje(f"mejor el {dia_de_semana(pub, 4)}", hace=3),
+    ]
+    p = ofrecer(herramientas, turno(pub, "Ana Torres", antes))
+    assert ids(p.contenido)[0] == f"inscribir:{pub['id']}:{dias[4]}"
+
+
+def test_un_mensaje_reciente_ambiguo_da_lista(herramientas):
+    pub, _, _ = evento(7)
+    antes = [
+        mensaje(f"el {dia_de_semana(pub, 1)}", hace=5),
+        mensaje(f"{dia_de_semana(pub, 2)} o {dia_de_semana(pub, 3)}", hace=3),
+    ]
+    assert ofrecer(herramientas, turno(pub, "Ana Torres", antes)).contenido.rows
+
+
+def test_el_dia_de_antes_de_la_ultima_oferta_ya_no_cuenta(herramientas):
+    pub, _, _ = evento(7)
+    antes = [mensaje(f"el {dia_de_semana(pub, 3)}", hace=10), oferta_previa(pub["id"], 9)]
+    assert ofrecer(herramientas, turno(pub, "Ana Torres", antes)).contenido.rows
+
+
+def test_el_dia_de_antes_del_ultimo_resultado_ya_no_cuenta(herramientas):
+    pub, _, _ = evento(7)
+    resultado = mensaje("Tu inscripción quedó registrada. Pulsa un botón.", "SALIENTE", 9)
+    antes = [mensaje(f"el {dia_de_semana(pub, 3)}", hace=10), resultado]
+    assert textos_del_tramo(antes, [], ahora()) == []
+
+
+def test_el_dia_de_hace_mas_de_24_horas_no_cuenta(herramientas):
+    pub, _, _ = evento(7)
+    antes = [mensaje(f"el {dia_de_semana(pub, 3)}", hace=25 * 60)]
+    assert ofrecer(herramientas, turno(pub, "Ana Torres", antes)).contenido.rows
+
+
+def test_el_tramo_toma_solo_texto_de_la_persona_sin_repetir_lo_de_ahora():
+    antes = [
+        mensaje("hola", hace=3),
+        mensaje("¿Cómo te llamas?", "SALIENTE", 3),
+        mensaje("", hace=2, tipo="interactive"),
+    ]
+    ahora_ = mensaje("Ana Torres")
+    assert textos_del_tramo([*antes, ahora_], [ahora_], ahora()) == ["hola", "Ana Torres"]
+
+
+def test_con_varios_eventos_el_dia_nombrado_sobrevive_al_elegir_el_evento(herramientas):
+    pub, _, dias = evento(7)
+    otro, _, _ = evento(3)
+    otro["contenido"]["facts"]["slug"] = "otro-26"
+    t = turno(pub, "", [mensaje(f"quiero ir el {dia_de_semana(pub, 2)}", hace=3)])
+    t["publicaciones"] = [pub, otro]
+    p = ofrecer(herramientas, t, "evento", str(pub["id"]))
+    assert ids(p.contenido) == [f"inscribir:{pub['id']}:{dias[2]}", f"evento:{pub['id']}:lista"]
+
+
+def test_sumar_respeta_la_campana_limitada_a_dias(monkeypatch):
+    pub, evento_id, dias = evento(7)
+    con_campana(monkeypatch, dias[:2])
+    r = registro(evento_id, [dias[0]])
+    # El día 3 no es de su campaña: no se ofrece; el día 2 sí.
+    assert sumar(pub, [r], f"también el {dia_de_semana(pub, 3)}") is None
+    assert sumar(pub, [r], f"también el {dia_de_semana(pub, 1)}") is not None
+
+
+def test_el_evento_dicho_antes_del_nombre_tambien_se_recuerda(herramientas):
+    pub, _, dias = evento(7)
+    otro, _, _ = evento(7)
+    otro["contenido"]["facts"]["slug"] = "otro-26"
+    antes = [mensaje(f"quiero inscribirme en diario-26, el {dia_de_semana(pub, 2)}", hace=2)]
+    t = turno(pub, "Ana Torres", antes)
+    t["publicaciones"] = [pub, otro]
+    esperado = [f"inscribir:{pub['id']}:{dias[2]}", f"evento:{pub['id']}:lista"]
+    assert ids(ofrecer(herramientas, t).contenido) == esperado

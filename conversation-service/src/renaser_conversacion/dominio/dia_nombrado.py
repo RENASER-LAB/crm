@@ -67,10 +67,8 @@ def _coinciden(patron: str, m: re.Match, fecha: date, hoy: date) -> bool:
     return True
 
 
-def dia_nombrado(texto: str, dias: list[dict], momento: datetime) -> str | None:
-    """El id del único día abierto que el texto nombra; `None` si no nombra ninguno o hay duda.
-
-    `dias`: dicts con `id` y `fecha` (`date` en hora de Lima o `None`); `momento`: el instante actual."""
+def _menciones(texto: str, dias: list[dict], momento: datetime) -> set[str] | None:
+    """Los días abiertos que el texto nombra; `None` si no nombra ninguno; vacío si nombra uno inexistente."""
     restante, hoy = sin_tildes(texto), fecha_en_lima(momento)
     candidatos = [d for d in dias if d.get("fecha")]
     elegidos: set[str] = set()
@@ -78,8 +76,27 @@ def dia_nombrado(texto: str, dias: list[dict], momento: datetime) -> str | None:
     for patron, regex in _PATRONES:
         for m in regex.finditer(restante):
             menciones += 1
-            elegidos |= {d["id"] for d in candidatos if _coinciden(patron, m, d["fecha"], hoy)}
-            if not any(_coinciden(patron, m, d["fecha"], hoy) for d in candidatos):
-                return None
+            propios = {d["id"] for d in candidatos if _coinciden(patron, m, d["fecha"], hoy)}
+            if not propios:
+                return set()
+            elegidos |= propios
         restante = regex.sub(" ", restante)
-    return next(iter(elegidos)) if menciones and len(elegidos) == 1 else None
+    return elegidos if menciones else None
+
+
+def dia_nombrado(texto: str, dias: list[dict], momento: datetime) -> str | None:
+    """El id del único día abierto que el texto nombra; `None` si no nombra ninguno o hay duda.
+
+    `dias`: dicts con `id` y `fecha` (`date` en hora de Lima o `None`); `momento`: el instante actual."""
+    elegidos = _menciones(texto, dias, momento)
+    return next(iter(elegidos)) if elegidos and len(elegidos) == 1 else None
+
+
+def dia_del_tramo(textos: list[str], dias: list[dict], momento: datetime) -> str | None:
+    """El día que nombró la persona en varios mensajes (del más viejo al más nuevo): vale el último que
+    nombra alguno; si ese es dudoso, `None` (el bot muestra la lista)."""
+    for texto in reversed(textos):
+        elegidos = _menciones(texto, dias, momento)
+        if elegidos is not None:
+            return next(iter(elegidos)) if len(elegidos) == 1 else None
+    return None

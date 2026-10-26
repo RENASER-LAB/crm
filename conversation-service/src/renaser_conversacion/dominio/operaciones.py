@@ -24,7 +24,12 @@ from renaser_conversacion.dominio.contratos import (
     SolicitudOperacion,
     SujetoCanal,
 )
-from renaser_conversacion.dominio.dia_nombrado import dia_nombrado, etiqueta_del_dia, sin_tildes
+from renaser_conversacion.dominio.dia_nombrado import (
+    dia_del_tramo,
+    dia_nombrado,
+    etiqueta_del_dia,
+    sin_tildes,
+)
 from renaser_conversacion.dominio.modelos import (
     DatoCaptado,
     ErrorDominio,
@@ -231,6 +236,35 @@ def _nombre_dia(d: dict) -> str:
     return etiqueta_del_dia(d["fecha"]) if d["fecha"] else d["etiqueta"]
 
 
+VENTANA_DEL_DIA = timedelta(hours=24)
+RESULTADOS_DE_DIAS = ("Tu inscripción quedó registrada", "La selección de días quedó")
+
+
+def textos_del_tramo(historial: list[dict], entradas: list[dict], momento: datetime) -> list[str]:
+    """Lo que la persona escribió desde la última oferta o resultado de inscripción, en las últimas 24 h.
+
+    Es de donde sale el día que dijo antes de dar su nombre. Del más viejo al más nuevo."""
+    vistos = {m["id"] for m in historial}
+    mensajes = [*historial, *(e for e in entradas if e["id"] not in vistos)]
+
+    def abre(m) -> bool:
+        if m["direccion"] != "SALIENTE":
+            return False
+        ofrece = any(str(o.get("id", "")).startswith("inscribir:") for o in _opciones(m["contenido"] or {}))
+        return ofrece or (m["texto"] or "").startswith(RESULTADOS_DE_DIAS)
+
+    inicio = max((i for i, m in enumerate(mensajes) if abre(m)), default=-1) + 1
+    desde = momento - VENTANA_DEL_DIA
+    return [
+        m["texto"]
+        for m in mensajes[inicio:]
+        if m["direccion"] == "ENTRANTE"
+        and m["tipo"] == "text"
+        and m["texto"]
+        and (m.get("occurred_at") or momento) >= desde
+    ]
+
+
 MAX_FILAS_DE_DIAS = 9  # una lista admite 10 filas y la última es «Todos los días»
 
 
@@ -262,12 +296,17 @@ def _oferta_por_dia(pid, dias: list[dict], nombrado: str | None):
     return resumen, cierre, None, filas
 
 
-def _dias_abiertos_del_evento(turno, evento_id) -> dict[str, dict]:
-    """Los días abiertos (por id) del evento, según las publicaciones vigentes del turno."""
+def _dias_abiertos_del_evento(turno, evento_id, restringidos: set[str] | None = None) -> dict[str, dict]:
+    """Los días abiertos (por id) del evento, según las publicaciones vigentes del turno; si llegó por una
+    campaña limitada a días, solo esos."""
     for publicacion in turno["publicaciones"]:
         datos = _inscribible(publicacion["contenido"])
         if datos and datos["evento_id"] == str(evento_id):
-            return {d["id"]: d for d in _dias_abiertos(datos["facts"], ahora())}
+            return {
+                d["id"]: d
+                for d in _dias_abiertos(datos["facts"], ahora())
+                if restringidos is None or d["id"] in restringidos
+            }
     return {}
 
 
@@ -587,7 +626,9 @@ class HerramientasNegocio:
             if datos and dias:
                 eventos.append((publicacion, datos, dias))
         eventos.sort(key=lambda e: (proxima_fecha(e[1]["facts"]), e[1]["nombre"], str(e[0]["id"])))
-        texto = " ".join(e["texto"] for e in turno["entradas"] if e["tipo"] == "text").lower()
+        # Lo dicho desde la última oferta (evento y día) sirve aunque el nombre se haya pedido en medio.
+        textos = textos_del_tramo(turno["historial"], turno["entradas"], momento)
+        texto = " ".join(textos).lower()
         # «Otro día» (`evento:{id}:lista`) pide la lista de días aunque el texto haya nombrado uno.
         lista_pedida = partes[0] == "evento" and partes[2:] == ["lista"]
         if partes[0] == "evento":
@@ -665,7 +706,7 @@ class HerramientasNegocio:
             if not dias:
                 return Propuesta(respuesta=SIN_INSCRIPCION, motivo="menu_sin_inscripcion")
         if len(dias) > 2:
-            nombrado = None if lista_pedida else dia_nombrado(texto, _con_fecha(dias), momento)
+            nombrado = None if lista_pedida else dia_del_tramo(textos, _con_fecha(dias), momento)
             resumen, cierre, botones, filas = _oferta_por_dia(pid, dias, nombrado)
         else:
             botones = [
@@ -703,6 +744,10 @@ class HerramientasNegocio:
             respuesta=cuerpo, contenido=contenido, datos=captados, motivo="oferta_consentimiento"
         )
 
+    def _de_su_campana(self, turno, evento_id) -> set[str] | None:
+        with self.almacen.conexion() as conn:
+            return _dias_de_su_campana(conn, turno["ambito"], turno["id"], evento_id)
+
     async def _ofrecer_sumar_dia(self, turno, mensaje) -> Propuesta | None:
         """De quien ya está inscrito: «también el viernes» ofrece sumar ese día sin perder los suyos;
         «mejor el sábado» o «solo el sábado», cambiar su inscripción a ese día.
@@ -727,7 +772,7 @@ class HerramientasNegocio:
             return None
         ofertas = []
         for r in registros:
-            abiertos = _dias_abiertos_del_evento(turno, r.evento_id)
+            abiertos = _dias_abiertos_del_evento(turno, r.evento_id, self._de_su_campana(turno, r.evento_id))
             nombrado = dia_nombrado(texto, _con_fecha(list(abiertos.values())), ahora())
             if r.estado not in ("REGISTRADO", "CONFIRMADO") or not nombrado:
                 continue
@@ -825,7 +870,9 @@ class HerramientasNegocio:
                         op["dias"] = [UUID(d) for d in partes[2].split(",")]
                     elif partes[0] in ("sumar", "cambiar") and len(partes) == 3:
                         nuevo = UUID(partes[2])
-                        abiertos = _dias_abiertos_del_evento(turno, registro.evento_id)
+                        abiertos = _dias_abiertos_del_evento(
+                            turno, registro.evento_id, self._de_su_campana(turno, registro.evento_id)
+                        )
                         if str(nuevo) not in abiertos:
                             raise ErrorDominio("dias_no_disponibles", "Ese día ya no admite inscripción", 422)
                         # Sumar conserva los días que ya tiene; cambiar deja solo el nuevo.
