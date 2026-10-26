@@ -114,6 +114,10 @@ No aplica (mensajes interactivos de WhatsApp).
 - 26/10/2026 (Ricardo): una sesión elegida = una inscripción de ese día; el atajo de día nombrado y la lista para
   el resto. Se paga por evento o por campaña; no hay paquete.
 - 26/10/2026: el detector no usa el modelo; el texto de la persona solo propone, el botón o fila es la aceptación.
+- 26/10/2026 (Ricardo), tras la evaluación con DeepSeek (casos D2 y D5): si la persona llega por el enlace de una
+  campaña limitada a días y **nombra otro día abierto** del evento, **gana lo que dice la persona**: se inscribe ese
+  día y la campaña sigue siendo su origen (métricas y cobro). Sin día nombrado, la oferta sigue limitada a los días
+  de la campaña. Se implementa en la spec 021; descartadas «avisar y que elija» y «solo los días de la campaña».
 
 ## Dependencias y dudas
 
