@@ -53,8 +53,9 @@ public record EventoGuardar(String slug, @NotBlank String nombre, String descrip
     public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {
     }
 
+    /** @param recordarSinConfirmar recordar también a quien tiene entrada y no confirmó; ausente = sin cambios */
     public record Mensajeria(List<Integer> recordatoriosMin, int qrMin, int encuestaPostMin,
-                             int topeMensajesDia, int cierreRegistroMin) {
+                             int topeMensajesDia, int cierreRegistroMin, Boolean recordarSinConfirmar) {
     }
 
     public record Info(@NotBlank String tipo, String texto) {

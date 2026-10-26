@@ -2,11 +2,14 @@ package com.renaser.crm.renaser_crm.devsupport;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.context.annotation.Profile;
 
+import com.renaser.crm.renaser_crm.attendee.DominioMessagingContextSource;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 import com.renaser.crm.renaser_crm.shared.ports.TicketAssetSource;
 
@@ -44,9 +47,18 @@ public class P2StubAutoConfiguration {
      */
     @Bean
     @Primary
-    RegistroMessagingContext registroMessagingContext() {
+    RegistroMessagingContext registroMessagingContext(
+            @Value("${renaser.devsupport.contexto-del-dominio:false}") boolean delDominio,
+            ObjectProvider<DominioMessagingContextSource> dominio) {
         log.warn("STUB P2 activo: MessagingContextSource en memoria - solo demo y pruebas");
-        return new RegistroMessagingContext();
+        RegistroMessagingContext registro = new RegistroMessagingContext();
+        // Para una pila local que se comporte como producción (la prueba de punta a punta de recordatorios): lo
+        // que el registro no conoce se lee del dominio, igual que hacen los IT con leerDelDominio.
+        if (delDominio) {
+            registro.leerDelDominio(dominio.getObject());
+            log.info("STUB P2: lo que no está en memoria se lee del dominio (renaser.devsupport.contexto-del-dominio)");
+        }
+        return registro;
     }
 
     /**

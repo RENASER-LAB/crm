@@ -121,7 +121,7 @@ public class EventosAdminController {
                 p.publicado() == null ? publicadoSiFalta : p.publicado(),
                 l == null ? null : new GestionEventos.Lugar(l.sede(), l.direccion(), l.mapsUrl(), l.lat(), l.lng()),
                 m == null ? null : new GestionEventos.Mensajeria(m.recordatoriosMin(), m.qrMin(), m.encuestaPostMin(),
-                        m.topeMensajesDia(), m.cierreRegistroMin()),
+                        m.topeMensajesDia(), m.cierreRegistroMin(), m.recordarSinConfirmar()),
                 p.info() == null ? List.of() : p.info().stream()
                         .map(i -> new GestionEventos.Info(tipo(i.tipo()), i.texto()))
                         .toList(),

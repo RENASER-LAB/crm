@@ -65,6 +65,39 @@ No aplica.
 - AC-04: Dado un asistente cancelado por reembolso, cuando vuelve a comprar y se aprueba, entonces vuelve a
   `CONFIRMADO` (transición `CANCELADO → CONFIRMADO`) y se reprograman sus mensajes.
 
+### Ampliación del 26/10/2026: recordatorios en el tiempo, gratuito y de pago
+
+Decidido por Ricardo: quien tiene entrada también recibe recordatorios aunque no confirme. Es opcional por evento,
+porque son más mensajes y más riesgo de reportes en WhatsApp.
+
+- **Interruptor por evento** «Recordar a quien no confirmó» (V44, `evento.recordar_sin_confirmar`).
+  - Los eventos que ya existen quedan **apagados**; los que se crean desde ahora nacen **encendidos**.
+  - Se cambia en Evento → Lo de siempre.
+- **Encendido:**
+  - al emitirse la entrada se programan los recordatorios, la ubicación y la encuesta del día;
+  - **lo que ya venció se omite**: no se manda tarde;
+  - confirmar después **no duplica** nada.
+- **Eventos pasados o en curso**, para todos los caminos:
+  - un día que **ya terminó** no genera ningún mensaje: ni entrada, ni recordatorios, ni ubicación, ni encuesta;
+  - con el día **en curso**, solo salen la entrada y la ubicación, nunca un recordatorio.
+
+| # | Caso (evento a las 18:00–21:00, inscripción hoy para dentro de 3 días) | Qué sale | Prueba |
+| --- | --- | --- | --- |
+| AC-05 | Gratuito, confirma | Hoy: confirmación. Víspera 18:00: entrada (el de −24 h se suprime, ya confirmó). Día 16:00: recordatorio + ubicación. 23:00: encuesta. Nada antes de su hora | `RecordatoriosEnElTiempoIT` |
+| AC-06 | Gratuito, no confirma, interruptor apagado | Solo confirmación y entrada | ídem |
+| AC-07 | Gratuito, no confirma, interruptor encendido | Confirmación; víspera 18:00: entrada + recordatorio −24 h; día 16:00: recordatorio + ubicación; 23:00: encuesta | ídem y `probar_integracion_crm.py` |
+| AC-08 | Confirma después de inscrito (encendido) | La agenda no cambia ni se duplica | ídem |
+| AC-09 | Se inscribe 3 h antes (encendido) | Confirmación y entrada ya; ningún «falta un día»; el de −2 h a su hora | ídem |
+| AC-10 | Toca «Confirmo» cuando el evento ya pasó | Nada | ídem |
+| AC-11 | Confirma con el evento en curso | Solo entrada y ubicación | ídem |
+| AC-12 | De pago sin pagar (encendido) | Solo la confirmación del registro: sin entrada no hay recordatorios | ídem y `probar_integracion_crm.py` |
+| AC-13 | De pago, paga | Igual que AC-05 | ídem, `RecordatoriosDePagoIT` y `probar_integracion_crm.py` |
+| AC-14 | De pago, el pago llega cuando el evento ya pasó | Nada | `RecordatoriosEnElTiempoIT` |
+| AC-15 | Evento nuevo en la consola | Nace encendido; se apaga en el editor y queda guardado | `e2e/playwright/tests/recordatorios.spec.ts` |
+
+Las pruebas de punta a punta usan `renaser.devsupport.contexto-del-dominio=true`, para que la agenda local lea a las
+personas reales como en producción. Sin eso, el perfil `dev` no programa recordatorios para quien entra por el bot.
+
 ## Casos límite y errores
 - Datos vacíos o inválidos: sin evento o sin teléfono, la compra queda anotada sin asistente (como hoy); no se
   confirma a nadie.

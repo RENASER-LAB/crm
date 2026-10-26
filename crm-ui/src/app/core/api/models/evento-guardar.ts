@@ -26,6 +26,7 @@ export interface EventoGuardar {
 'encuestaPostMin'?: number;
 'topeMensajesDia'?: number;
 'cierreRegistroMin'?: number;
+'recordarSinConfirmar'?: boolean | null;
 }) | null;
   nombre: string;
 

@@ -4,6 +4,7 @@ import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioPr
 import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import com.renaser.crm.renaser_crm.shared.events.HorarioDeDiaCambiado;
 import com.renaser.crm.renaser_crm.shared.events.PlantillasDeEventoCambiadas;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
@@ -45,19 +46,22 @@ public class AgendaService {
     private final EventConfigSource eventos;
     private final SchedulingProperties propiedades;
     private final ZoneId zonaEvento;
+    private final Clock reloj;
 
     public AgendaService(ProgramacionEscritor escritor,
                          EnvioProgramadoRepository agenda,
                          MessagingContextSource contextos,
                          EventConfigSource eventos,
                          SchedulingProperties propiedades,
-                         ZoneId zonaEvento) {
+                         ZoneId zonaEvento,
+                         Clock reloj) {
         this.escritor = escritor;
         this.agenda = agenda;
         this.contextos = contextos;
         this.eventos = eventos;
         this.propiedades = propiedades;
         this.zonaEvento = zonaEvento;
+        this.reloj = reloj;
     }
 
     /** {@code AsistenteRegistrado} → confirmación inmediata. */
@@ -90,12 +94,24 @@ public class AgendaService {
             }
             Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zona).toInstant();
             Instant fin = dia.fecha().atTime(dia.fin()).atZone(zona).toInstant();
+            if (yaTermino(fin)) {
+                // Confirmó en un mensaje viejo: ese día ya fue. Nada que recordar, ni dónde es, ni encuesta.
+                log.info("schedule.dia_terminado asistenteId={} diaEventoId={} - no se programa nada", asistenteId,
+                        diaEventoId);
+                continue;
+            }
 
             List<Integer> recordatorios = config.recordatoriosMin();
-            for (Integer minutos : recordatorios) {
-                escritor.programar(asistenteId, diaEventoId, eventoId,
-                        config.plantillas().recordatorio(), -minutos,
-                        inicio.minusSeconds(minutos * 60L), null);
+            // Ya empezó: un «falta poco» o «es mañana» llega tarde y confunde. La ubicación sí sirve, sale ya.
+            if (yaEmpezo(inicio)) {
+                log.info("schedule.dia_en_curso asistenteId={} diaEventoId={} - sin recordatorios", asistenteId,
+                        diaEventoId);
+            } else {
+                for (Integer minutos : recordatorios) {
+                    escritor.programar(asistenteId, diaEventoId, eventoId,
+                            config.plantillas().recordatorio(), -minutos,
+                            inicio.minusSeconds(minutos * 60L), null);
+                }
             }
             if (!recordatorios.isEmpty()) {
                 int ultimo = recordatorios.get(recordatorios.size() - 1);
@@ -107,6 +123,43 @@ public class AgendaService {
                     config.plantillas().encuesta(), config.encuestaPostMin(),
                     fin.plusSeconds(config.encuestaPostMin() * 60L), null);
         }
+    }
+
+    /**
+     * {@code TicketEmitido} con el evento en «recordar sin confirmar» (V44) → recordatorios, ubicación y
+     * encuesta de ese día, aunque la persona no haya confirmado. Tener entrada es la condición: quien debe un
+     * pago no la tiene (R0) y no recibe nada. Lo ya vencido se omite, no se manda tarde. Si después confirma,
+     * {@link #programarParaDias} no duplica: la agenda no admite dos filas iguales.
+     */
+    public void programarConEntrada(UUID asistenteId, UUID diaEventoId) {
+        Optional<ConfigYContexto> par = configuracionDe(asistenteId);
+        if (par.isEmpty() || !par.get().config().recordarSinConfirmar()) {
+            return;
+        }
+        EventConfig config = par.get().config();
+        UUID eventoId = par.get().contexto().evento().id();
+        MessagingContext.Dia dia = diaDe(par.get().contexto(), diaEventoId);
+        if (dia == null) {
+            log.warn("schedule.dia_desconocido asistenteId={} diaEventoId={} origen=entrada", asistenteId, diaEventoId);
+            return;
+        }
+        Instant inicio = dia.fecha().atTime(dia.inicio()).atZone(zonaEvento).toInstant();
+        Instant fin = dia.fecha().atTime(dia.fin()).atZone(zonaEvento).toInstant();
+        if (yaTermino(fin)) {
+            return;
+        }
+        List<Integer> recordatorios = config.recordatoriosMin();
+        for (Integer minutos : recordatorios) {
+            escritor.programarSiNoVencio(asistenteId, diaEventoId, eventoId, config.plantillas().recordatorio(),
+                    -minutos, inicio.minusSeconds(minutos * 60L));
+        }
+        if (!recordatorios.isEmpty()) {
+            int ultimo = recordatorios.get(recordatorios.size() - 1);
+            escritor.programarSiNoVencio(asistenteId, diaEventoId, eventoId, config.plantillas().ubicacion(),
+                    -ultimo, inicio.minusSeconds(ultimo * 60L));
+        }
+        escritor.programarSiNoVencio(asistenteId, diaEventoId, eventoId, config.plantillas().encuesta(),
+                config.encuestaPostMin(), fin.plusSeconds(config.encuestaPostMin() * 60L));
     }
 
     /**
@@ -131,6 +184,11 @@ public class AgendaService {
         if (dia == null) {
             log.warn("schedule.dia_desconocido asistenteId={} diaEventoId={} plantilla=qr",
                     asistenteId, diaEventoId);
+            return;
+        }
+        if (yaTermino(dia.fecha().atTime(dia.fin()).atZone(zonaEvento).toInstant())) {
+            // La entrada de un día que ya terminó no abre ninguna puerta: no se manda.
+            log.info("schedule.qr_dia_terminado asistenteId={} diaEventoId={}", asistenteId, diaEventoId);
             return;
         }
         String plantilla = config.plantillas().qr();
@@ -224,6 +282,14 @@ public class AgendaService {
      * Contexto de la persona y configuración de su evento. Ambos vienen de puertos de P2:
      * P1 no consulta ni una tabla de dominio.
      */
+    private boolean yaTermino(Instant fin) {
+        return !fin.isAfter(reloj.instant());
+    }
+
+    private boolean yaEmpezo(Instant inicio) {
+        return !inicio.isAfter(reloj.instant());
+    }
+
     private Optional<ConfigYContexto> configuracionDe(UUID asistenteId) {
         Optional<MessagingContext> contexto = contextos.loadForMessaging(asistenteId);
         if (contexto.isEmpty()) {

@@ -90,8 +90,14 @@ public class GestionEventos {
     public record Lugar(String sede, String direccion, String mapsUrl, Double lat, Double lng) {
     }
 
+    /** @param recordarSinConfirmar {@code null} = se queda como está (quien guarda no conoce la opción) */
     public record Mensajeria(List<Integer> recordatoriosMin, int qrMin, int encuestaPostMin,
-                             int topeMensajesDia, int cierreRegistroMin) {
+                             int topeMensajesDia, int cierreRegistroMin, Boolean recordarSinConfirmar) {
+
+        public Mensajeria(List<Integer> recordatoriosMin, int qrMin, int encuestaPostMin,
+                          int topeMensajesDia, int cierreRegistroMin) {
+            this(recordatoriosMin, qrMin, encuestaPostMin, topeMensajesDia, cierreRegistroMin, null);
+        }
     }
 
     public record Info(EventoInfo.Tipo tipo, String texto) {
@@ -166,6 +172,8 @@ public class GestionEventos {
         Evento evento = eventos.save(new Evento(UUID.randomUUID(), slug, datos.nombre().trim(), null,
                 null, null, datos.mensajeria().cierreRegistroMin(),
                 datos.mensajeria().topeMensajesDia(), zonaEvento.getId(), reloj.instant()));
+        // Un evento nuevo recuerda también a quien no confirmó, salvo que se pida lo contrario (V44).
+        evento.recordarSinConfirmar(true);
         aplicar(evento, datos);
         (diasNuevos == null ? List.<Dia>of() : diasNuevos).forEach(d -> agregarDia(evento, d));
         auditoria.registrar(ACTOR, Acciones.EVENTO_CREADO, "EVENTO", evento.getId(), null,
@@ -381,6 +389,9 @@ public class GestionEventos {
         if (m != null) {
             evento.configurarMensajeria(m.recordatoriosMin(), m.qrMin(), m.encuestaPostMin(),
                     m.topeMensajesDia(), m.cierreRegistroMin());
+            if (m.recordarSinConfirmar() != null) {
+                evento.recordarSinConfirmar(m.recordarSinConfirmar());
+            }
         }
         reemplazarInfo(evento, datos.info());
     }

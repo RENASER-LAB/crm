@@ -751,6 +751,33 @@ async def probar_flujos(base, cuenta, evento, dias):
             con.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(settings.database_schema)))
 
 
+def agenda_de(registro):
+    """«plantilla:offset» de lo que el CRM programó para esa persona (sin lo cancelado)."""
+    with psycopg.connect(DB) as con:
+        filas = con.execute(
+            """SELECT plantilla || ':' || offset_min FROM crm.envio_programado
+               WHERE asistente_id=%s AND estado<>'CANCELADO' ORDER BY 1""",
+            (registro,),
+        ).fetchall()
+    return [f[0] for f in filas]
+
+
+async def probar_recordatorios(base, cuenta, evento, dias):
+    """Evento gratuito con «recordar sin confirmar»: inscribirse por el bot, sin tocar «Confirmo», ya deja
+    programados la entrada, los dos recordatorios, la ubicación y la encuesta."""
+    async with ClienteCRM(base, SecretStr(TOKEN), frozenset({cuenta}), permitir_http_local=True) as crm:
+        registro = await inscribir(crm, cuenta, evento, dias[0], "51999999080", "Reme Recordada")
+    esperado = [
+        "encuesta_post_evento:120",
+        "entrada_evento:-1440",
+        "recordatorio_evento:-120",
+        "recordatorio_evento:-1440",
+        "ubicacion_evento:-120",
+    ]
+    assert agenda_de(registro) == esperado, agenda_de(registro)
+    return [{"caso": "recordatorios: sin confirmar, todo programado", "agenda": esperado}]
+
+
 async def probar_pago(base, cuenta, evento, dias, slug):
     """Sin pago no hay entrada (specs/018, R0), por HTTP real contra el CRM y su PostgreSQL de ensayo.
 
@@ -804,6 +831,7 @@ async def probar_pago(base, cuenta, evento, dias, slug):
         registro = inscripcion.crm_ids["registro_id"]
         assert inscripcion.estado == "APLICADA" and inscripcion.reason == "pago_pendiente", inscripcion
         assert entradas(registro) == 0
+        assert not any(p.startswith(("recordatorio_evento", "entrada_evento")) for p in agenda_de(registro))
         with psycopg.connect(DB) as con:
             fila = con.execute(
                 "SELECT estado, requiere_pago FROM crm.asistente WHERE id=%s", (registro,)
@@ -873,9 +901,14 @@ async def probar_pago(base, cuenta, evento, dias, slug):
         with psycopg.connect(DB) as con:
             estado = con.execute("SELECT estado FROM crm.asistente WHERE id=%s", (registro,)).fetchone()[0]
         assert estado == "CONFIRMADO", estado
-        resultados.append(
-            {"caso": "pago: el webhook de Hotmart libera la entrada y confirma", "estado": estado}
-        )
+        agenda = agenda_de(registro)
+        assert {
+            "entrada_evento:-1440",
+            "recordatorio_evento:-120",
+            "ubicacion_evento:-120",
+            "encuesta_post_evento:120",
+        } <= set(agenda), agenda
+        resultados.append({"caso": "pago: Hotmart libera la entrada, confirma y programa", "agenda": agenda})
     return resultados
 
 
@@ -885,6 +918,7 @@ def main():
         raise SystemExit("Primero compile el JAR local con ./mvnw -o -DskipTests package")
     cuenta, evento, dias = nuevo_id(), nuevo_id(), [nuevo_id(), nuevo_id()]
     evento_pago, dias_pago = nuevo_id(), [nuevo_id(), nuevo_id()]
+    evento_rec, dias_rec = nuevo_id(), [nuevo_id()]
     salida = ROOT / "conversation-service/.e2e-artifacts" / ("crm-http-" + str(nuevo_id()))
     salida.mkdir(parents=True)
     with socket.socket() as sock:
@@ -895,7 +929,7 @@ def main():
             "token_sha256": hashlib.sha256(TOKEN.encode()).hexdigest(),
             "ambito": "renaser-http-ficticio",
             "cuentas": [str(cuenta)],
-            "eventos": [str(evento), str(evento_pago)],
+            "eventos": [str(evento), str(evento_pago), str(evento_rec)],
             "scopes": [
                 "crm:identity",
                 "crm:operations",
@@ -939,6 +973,9 @@ def main():
         "--renaser.conversacion.integracion.credenciales=" + json.dumps(permisos),
         "--logging.level.com.renaser.crm=INFO",
         "--renaser.hotmart.hottok=" + HOTTOK,
+        # La agenda lee a la persona del dominio, como en producción: el registro en memoria de devsupport no
+        # conoce a quien entra por el bot y no programaría ningún recordatorio.
+        "--renaser.devsupport.contexto-del-dominio=true",
     ]
     proceso = None
     with (salida / "java.log").open("w") as log:
@@ -1017,11 +1054,26 @@ def main():
                             'PAGO',30.00,'PEN','https://pago.example/ficticio')""",
                     (nuevo_id(), evento_pago, dias_pago[0], codigo_pago),
                 )
+                # Evento gratuito que recuerda también a quien no confirma (V44).
+                con.execute(
+                    """INSERT INTO crm.evento (id, slug, nombre, sede, cierre_registro_min, tope_mensajes_dia,
+                            zona_horaria, creado_en, inscripcion_whatsapp, config_en_crm,
+                            recordar_sin_confirmar)
+                            VALUES (%s,%s,'Evento que recuerda','Local de ensayo',15,10,'America/Lima',now(),
+                                    true,true,true)""",
+                    (evento_rec, "ensayo-rec-" + str(evento_rec)),
+                )
+                con.execute(
+                    """INSERT INTO crm.dia_evento(id,evento_id,fecha,inicio,fin)
+                             VALUES(%s,%s,%s,'09:00','18:00')""",
+                    (dias_rec[0], evento_rec, (datetime.now() + timedelta(days=3)).date()),
+                )
             resultados = asyncio.run(probar(base, cuenta, evento, dias))
             resultados.extend(asyncio.run(probar_recorrido(base, cuenta, evento, dias)))
             resultados.extend(asyncio.run(probar_campana(base, cuenta, evento, dias, codigo)))
             resultados.extend(asyncio.run(probar_flujos(base, cuenta, evento, dias)))
             resultados.extend(asyncio.run(probar_pago(base, cuenta, evento_pago, dias_pago, slug_pago)))
+            resultados.extend(asyncio.run(probar_recordatorios(base, cuenta, evento_rec, dias_rec)))
             resumen = {
                 "resultado": "APROBADO",
                 "casos": resultados,

@@ -66,7 +66,7 @@ class AgendaServiceTest {
                 insercion, new CanalMetricas(new SimpleMeterRegistry()), conReloj);
         SchedulingProperties propiedades = new SchedulingProperties(
                 30, 5, new SchedulingProperties.Supresion(true, true));
-        return new AgendaService(escritor, repositorio, contextos, eventos, propiedades, LIMA);
+        return new AgendaService(escritor, repositorio, contextos, eventos, propiedades, LIMA, conReloj);
     }
 
     @Test

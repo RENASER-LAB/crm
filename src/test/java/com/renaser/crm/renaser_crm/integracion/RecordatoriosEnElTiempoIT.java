@@ -60,6 +60,7 @@ class RecordatoriosEnElTiempoIT extends PruebaDeIntegracion {
     @Autowired private DominioMessagingContextSource dominio;
     @Autowired private EnvioWorker worker;
     @Autowired private WhatsAppGateway gateway;
+    @Autowired private com.renaser.crm.renaser_crm.consent.ConsentimientoRepository consentimientos;
 
     private GatewayGrabador canal;
     private Evento evento;
@@ -101,7 +102,7 @@ class RecordatoriosEnElTiempoIT extends PruebaDeIntegracion {
     }
 
     @Test
-    void quienSeInscribeYNoConfirmaRecibeLaEntradaPeroNingunRecordatorio() throws Exception {
+    void conElInterruptorApagadoQuienNoConfirmaRecibeLaEntradaPeroNingunRecordatorio() throws Exception {
         LocalDate fecha = LocalDate.now(zona).plusDays(3);
         crearDia(evento, fecha, LocalTime.of(18, 0), LocalTime.of(21, 0));
         UUID ana = inscribir();
@@ -109,9 +110,72 @@ class RecordatoriosEnElTiempoIT extends PruebaDeIntegracion {
         List<String> todo = new ArrayList<>(despacharHasta(reloj.instant()));
         todo.addAll(despacharHasta(en(fecha, 23, 0)));
 
-        // Hallazgo: los recordatorios, la ubicación y la encuesta se programan al CONFIRMAR, no al inscribirse.
+        // Apagado (los eventos de antes de V44): recordatorios, ubicación y encuesta solo al CONFIRMAR.
         assertThat(todo).containsExactly("confirmacion_inscripcion", "entrada_evento");
         assertThat(pendientes(ana)).isEmpty();
+    }
+
+    @Test
+    void conElInterruptorEncendidoQuienNoConfirmaRecibeCadaMensajeASuHora() throws Exception {
+        recordarSinConfirmar();
+        LocalDate fecha = LocalDate.now(zona).plusDays(3);
+        crearDia(evento, fecha, LocalTime.of(18, 0), LocalTime.of(21, 0));
+        UUID ana = inscribir();
+
+        assertThat(despacharHasta(reloj.instant())).containsExactly("confirmacion_inscripcion");
+        assertThat(despacharHasta(en(fecha.minusDays(1), 17, 59))).isEmpty();
+        // Sin confirmar, el de −24 h sí sale: es el «¿vienes mañana?» que le falta a quien no tocó «Confirmo».
+        assertThat(despacharHasta(en(fecha.minusDays(1), 18, 0)))
+                .containsExactlyInAnyOrder("entrada_evento", "recordatorio_evento");
+        assertThat(despacharHasta(en(fecha, 16, 0))).containsExactlyInAnyOrder("recordatorio_evento", "ubicacion_evento");
+        assertThat(despacharHasta(en(fecha, 23, 0))).containsExactly("encuesta_post_evento");
+        assertThat(pendientes(ana)).isEmpty();
+    }
+
+    @Test
+    void conElInterruptorEncendidoConfirmarDespuesNoDuplicaNada() throws Exception {
+        recordarSinConfirmar();
+        crearDia(evento, LocalDate.now(zona).plusDays(3), LocalTime.of(18, 0), LocalTime.of(21, 0));
+        UUID ana = inscribir();
+        List<String> antes = programados(ana);
+
+        estados.confirmar(ana, null, "prueba", "BOTON_CONFIRMO");
+
+        assertThat(programados(ana)).containsExactlyElementsOf(antes);
+    }
+
+    @Test
+    void conElInterruptorEncendidoNadaVencidoSeMandaAQuienSeInscribeTarde() throws Exception {
+        recordarSinConfirmar();
+        LocalTime inicio = LocalTime.now(zona).plusHours(3).withSecond(0).withNano(0);
+        org.junit.jupiter.api.Assumptions.assumeTrue(inicio.isAfter(LocalTime.now(zona)),
+                "el evento de hoy tiene que caer antes de medianoche");
+        crearDia(evento, LocalDate.now(zona), inicio, inicio.plusMinutes(30));
+        UUID ana = inscribir();
+
+        // La entrada vencida sale ya (sin ella no entra), pero el «falta un día» no existe: ni se programa.
+        assertThat(despacharHasta(reloj.instant())).containsExactlyInAnyOrder("confirmacion_inscripcion", "entrada_evento");
+        assertThat(programados(ana)).doesNotContain("recordatorio_evento:-1440");
+        assertThat(estadoDe(ana, "recordatorio_evento", -120)).isEqualTo("PENDIENTE");
+    }
+
+    @Test
+    void unEventoNuevoNaceRecordandoAQuienNoConfirmaYSePuedeApagar() throws Exception {
+        String id = com.jayway.jsonpath.JsonPath.read(mvc.perform(post("/api/admin/eventos")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"nombre\":\"Taller nuevo\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/admin/eventos/" + id))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers
+                        .jsonPath("$.mensajeria.recordarSinConfirmar").value(true));
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/admin/eventos/" + id)
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"nombre":"Taller nuevo","publicado":false,
+                                 "mensajeria":{"recordatoriosMin":[1440,120],"qrMin":1440,"encuestaPostMin":120,
+                                   "topeMensajesDia":8,"cierreRegistroMin":-180,"recordarSinConfirmar":false}}"""))
+                .andExpect(status().isOk());
+        assertThat(jdbc.sql("select recordar_sin_confirmar from crm.evento where id = ?::uuid").param(id)
+                .query(Boolean.class).single()).isFalse();
     }
 
     @Test
@@ -135,14 +199,128 @@ class RecordatoriosEnElTiempoIT extends PruebaDeIntegracion {
         assertThat(estadoDe(ana, "recordatorio_evento", -120)).isEqualTo("PENDIENTE");
     }
 
+    @Test
+    void confirmarDespuesDeQueElEventoPasoNoMandaNada() throws Exception {
+        recordarSinConfirmar();
+        DiaEvento ayer = crearDia(evento, LocalDate.now(zona).minusDays(1), LocalTime.of(18, 0), LocalTime.of(21, 0));
+        UUID ana = inscritaSinEntrada(ayer);
+        despacharHasta(reloj.instant());
+
+        // Toca «Confirmo» en un mensaje viejo: el evento ya fue. Ni entrada, ni recordatorios, ni ubicación, ni encuesta.
+        estados.confirmar(ana, null, "prueba", "BOTON_CONFIRMO");
+
+        assertThat(despacharHasta(reloj.instant())).isEmpty();
+        assertThat(pendientes(ana)).isEmpty();
+    }
+
+    @Test
+    void confirmarConElEventoEnCursoSoloMandaLaEntradaYLaUbicacion() throws Exception {
+        LocalTime ahora = LocalTime.now(zona);
+        org.junit.jupiter.api.Assumptions.assumeTrue(ahora.isAfter(LocalTime.of(0, 30)) && ahora.isBefore(LocalTime.of(22, 0)),
+                "el evento en curso tiene que caber en el día");
+        DiaEvento enCurso = crearDia(evento, LocalDate.now(zona), ahora.minusMinutes(30).withSecond(0).withNano(0),
+                ahora.plusHours(2).withSecond(0).withNano(0));
+        UUID ana = inscritaSinEntrada(enCurso);
+
+        estados.confirmar(ana, null, "prueba", "BOTON_CONFIRMO");
+
+        // Ya empezó: la entrada (para pasar la puerta) y dónde es, sí; un «falta poco» o «es mañana», no.
+        assertThat(despacharHasta(reloj.instant())).containsExactlyInAnyOrder("entrada_evento", "ubicacion_evento");
+        assertThat(programados(ana)).noneMatch(p -> p.startsWith("recordatorio_evento"));
+    }
+
+    // ------------------------------------------------------------------ evento de pago
+
+    @Test
+    void dePagoSinPagarNoRecibeNadaDelDiaAunqueSeRecuerdeAQuienNoConfirmo() throws Exception {
+        recordarSinConfirmar();
+        LocalDate fecha = LocalDate.now(zona).plusDays(3);
+        crearDia(evento, fecha, LocalTime.of(18, 0), LocalTime.of(21, 0));
+        UUID ana = inscribir(true);
+
+        List<String> todo = new ArrayList<>(despacharHasta(reloj.instant()));
+        todo.addAll(despacharHasta(en(fecha, 23, 0)));
+
+        // Sin pago no hay entrada (R0) y sin entrada no hay recordatorios: solo la confirmación del registro.
+        assertThat(todo).containsExactly("confirmacion_inscripcion");
+        assertThat(programados(ana)).noneMatch(p -> p.startsWith("recordatorio_evento") || p.startsWith("entrada_evento"));
+    }
+
+    @Test
+    void dePagoAlPagarRecibeCadaMensajeASuHora() throws Exception {
+        LocalDate fecha = LocalDate.now(zona).plusDays(3);
+        crearDia(evento, fecha, LocalTime.of(18, 0), LocalTime.of(21, 0));
+        UUID ana = inscribir(true);
+        assertThat(despacharHasta(reloj.instant())).containsExactly("confirmacion_inscripcion");
+
+        pagar("PAGO-1");
+
+        // Pagar confirma: igual que quien confirma en un evento gratuito (el de −24 h se suprime, ya confirmó).
+        assertThat(despacharHasta(en(fecha.minusDays(1), 18, 0))).containsExactly("entrada_evento");
+        assertThat(despacharHasta(en(fecha, 16, 0))).containsExactlyInAnyOrder("recordatorio_evento", "ubicacion_evento");
+        assertThat(despacharHasta(en(fecha, 23, 0))).containsExactly("encuesta_post_evento");
+        assertThat(pendientes(ana)).isEmpty();
+    }
+
+    @Test
+    void dePagoUnPagoQueLlegaDespuesDelEventoNoMandaNada() throws Exception {
+        recordarSinConfirmar();
+        DiaEvento ayer = crearDia(evento, LocalDate.now(zona).minusDays(1), LocalTime.of(18, 0), LocalTime.of(21, 0));
+        UUID ana = inscritaSinEntrada(ayer);
+        jdbc.sql("update crm.asistente set requiere_pago = true where id = ?").param(ana).update();
+
+        pagar("PAGO-2");
+
+        // La entrada existe (el pago es real), pero de un día que ya fue no sale ni entrada, ni recordatorio, ni encuesta.
+        assertThat(despacharHasta(reloj.instant())).isEmpty();
+        assertThat(pendientes(ana)).isEmpty();
+    }
+
     // ------------------------------------------------------------------ utilidades
 
+    private void pagar(String transaccion) throws Exception {
+        mvc.perform(post("/webhooks/hotmart").header("X-HOTMART-HOTTOK", "hottok-de-prueba")
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"id":"aviso-%s","creation_date":1791900000000,"event":"PURCHASE_APPROVED","version":"2.0.0",
+                                 "data":{"product":{"id":4512345,"name":"Taller"},
+                                   "buyer":{"email":null,"name":"Ana Quispe","checkout_phone":"987000333","checkout_phone_code":"51"},
+                                   "purchase":{"transaction":"%s","status":"APPROVED",
+                                     "price":{"value":30.0,"currency_value":"PEN"},"origin":{"src":"evento-gratis"}}}}"""
+                                .formatted(transaccion, transaccion)))
+                .andExpect(status().isOk());
+    }
+
+    /** Inscrita y con consentimiento, como quien vino de la landing, pero sin pasar por el intake (que cierra el registro). */
+    private UUID inscritaSinEntrada(DiaEvento dia) {
+        UUID id = asistentes.save(com.renaser.crm.renaser_crm.attendee.Asistente.registrar(evento.getId(), "Ana Quispe",
+                TELEFONO, null, reloj.instant())).getId();
+        consentimientos.save(new com.renaser.crm.renaser_crm.consent.Consentimiento(id, true, "v1", "Acepto", null,
+                com.renaser.crm.renaser_crm.shared.dto.CanalOrigen.LANDING, reloj.instant()));
+        estados.asegurarInscripcion(id, dia.getId());
+        return id;
+    }
+
+    private void recordarSinConfirmar() {
+        jdbc.sql("update crm.evento set recordar_sin_confirmar = true where id = ?").param(evento.getId()).update();
+    }
+
+    /** «plantilla:offset» de todo lo que tiene en la agenda, en orden, para comparar sin depender de ids. */
+    private List<String> programados(UUID asistente) {
+        return jdbc.sql("select plantilla || ':' || offset_min from crm.envio_programado where asistente_id = ?"
+                        + " order by plantilla, offset_min")
+                .param(asistente).query(String.class).list();
+    }
+
     private UUID inscribir() throws Exception {
+        return inscribir(false);
+    }
+
+    private UUID inscribir(boolean requierePago) throws Exception {
         mvc.perform(post("/api/intake").contentType(MediaType.APPLICATION_JSON).content("""
-                        {"eventoSlug":"evento-gratis","nombre":"Ana Quispe","telefono":"%s",
+                        {"eventoSlug":"evento-gratis","nombre":"Ana Quispe","telefono":"%s","requierePago":%s,
                          "consentimiento":{"aceptado":true,"textoVersion":"v1",
                            "textoAceptado":"Acepto recibir mensajes por WhatsApp sobre este evento.","canalOrigen":"LANDING"}}"""
-                        .formatted(TELEFONO)))
+                        .formatted(TELEFONO, requierePago)))
                 .andExpect(status().isCreated());
         return asistentes.findByTelefonoNormalizado(TELEFONO).getFirst().getId();
     }

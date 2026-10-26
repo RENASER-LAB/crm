@@ -61,6 +61,21 @@ public class ProgramacionEscritor {
     }
 
     /**
+     * Como {@link #programar}, pero lo que ya venció <b>no</b> se manda tarde: se omite. Para los recordatorios
+     * de quien no confirmó, que son un extra: un «falta un día» que llega el mismo día confunde y es un mensaje
+     * más que alguien puede reportar.
+     */
+    public Optional<EnvioProgramadoEntity> programarSiNoVencio(UUID asistenteId, UUID diaEventoId, UUID eventoId,
+                                                               String plantilla, int offsetMin, Instant sendAt) {
+        if (sendAt.isBefore(Instant.now(reloj))) {
+            log.debug("schedule.vencido_omitido asistenteId={} plantilla={} offsetMin={}", asistenteId, plantilla,
+                    offsetMin);
+            return Optional.empty();
+        }
+        return programar(asistenteId, diaEventoId, eventoId, plantilla, offsetMin, sendAt, null);
+    }
+
+    /**
      * Para enviar ya, no porque la hora prevista pasara: una confirmación recién hecha o una entrada
      * reemitida. No cuenta como envío tardío, porque no lo es.
      */

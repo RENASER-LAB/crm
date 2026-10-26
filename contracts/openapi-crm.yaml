@@ -1991,6 +1991,7 @@ components:
             encuestaPostMin: { type: integer }
             topeMensajesDia: { type: integer }
             cierreRegistroMin: { type: integer }
+            recordarSinConfirmar: { type: boolean, nullable: true, description: "Recordatorios, ubicación y encuesta también para quien tiene entrada y no confirmó (V44). Ausente: sin cambios; un evento nuevo nace en true" }
         info: { type: array, items: { type: object, properties: { tipo: { type: string, enum: [UBICACION, HORARIO] }, texto: { type: string } } } }
         dias: { type: array, nullable: true, description: Solo al crear, items: { $ref: '#/components/schemas/DiaGuardar' } }
         inscripcionWhatsapp: { type: boolean, nullable: true }
@@ -2062,7 +2063,7 @@ components:
               lat: { type: number, nullable: true }
               lng: { type: number, nullable: true }
               lugarPropio: { type: boolean }
-        mensajeria: { type: object, properties: { recordatoriosMin: { type: array, items: { type: integer } }, qrMin: { type: integer }, encuestaPostMin: { type: integer }, topeMensajesDia: { type: integer }, cierreRegistroMin: { type: integer }, origen: { type: string, enum: [CRM, VAULT, DEFECTO] } } }
+        mensajeria: { type: object, properties: { recordatoriosMin: { type: array, items: { type: integer } }, qrMin: { type: integer }, encuestaPostMin: { type: integer }, topeMensajesDia: { type: integer }, cierreRegistroMin: { type: integer }, origen: { type: string, enum: [CRM, VAULT, DEFECTO] }, recordarSinConfirmar: { type: boolean } } }
         info: { type: array, items: { type: object, properties: { tipo: { type: string }, texto: { type: string } } } }
         plantillas: { type: object, properties: { confirmacion: { type: string }, recordatorio: { type: string }, ubicacion: { type: string }, qr: { type: string }, encuesta: { type: string } } }
         enlaceRegistro: { type: string }
