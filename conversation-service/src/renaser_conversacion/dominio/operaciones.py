@@ -60,6 +60,11 @@ ULTIMO_DIA_LIBERADO = (
     "Listo, era tu único día, así que cancelamos tu inscripción. Si cambias de idea, escríbenos."
 )
 OTRO_DIA = " ¿Quieres ir otro día? Elígelo en la lista y lo sumo a tu inscripción; no hay otro cobro."
+# Al inscribirse: la verdad de cuándo llega cada entrada (se manda sola la víspera, con «¿vienes?»).
+ENTRADA_DE_CADA_DIA = (
+    "Tu inscripción quedó registrada. Te llega la entrada de cada día la víspera; "
+    "si la quieres antes, pídela aquí."
+)
 DIA_YA_LIBERADO = "dia_ya_liberado"
 DIA_FUERA_DE_INSCRIPCION = "Ese día ya no está en tu inscripción. Si quieres ir, escríbeme el día y lo vemos."
 NO_DISPONIBLE = "Ese evento ya no admite inscripción por este medio. El equipo revisará tu consulta."
@@ -342,6 +347,7 @@ def _dias_abiertos_del_evento(turno, evento_id, restringidos: set[str] | None = 
     return {}
 
 
+PIDE_ENTRADA = re.compile(r"\b(entradas?|qr|tickets?|boletos?)\b")
 SUMAR_DIA = re.compile(r"\b(tambien|ademas|agrega\w*|anade\w*|suma\w*|incluy\w*)\b")
 CAMBIAR_DIA = re.compile(r"\b(cambi\w*|mejor|en vez|en lugar|reemplaz\w*|solo|solamente|unicamente)\b")
 
@@ -799,6 +805,55 @@ class HerramientasNegocio:
         with self.almacen.conexion() as conn:
             return _dias_de_su_campana(conn, turno["ambito"], turno["id"], evento_id)
 
+    async def _registros_de(self, turno, mensaje) -> list | None:
+        """Las inscripciones de esta persona según el CRM; `None` si no se pudo saber."""
+        try:
+            async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
+                identidad = await self.crm.resolver_identidad(
+                    ResolverIdentidad(
+                        subject_ref=self._sujeto(turno, mensaje), proposito="CONSULTAR_REGISTRO"
+                    )
+                )
+                if identidad.estado != "VINCULADA":
+                    return None
+                return (await self.crm.registros(identidad, limit=100))["items"]
+        except (ErrorDominio, TimeoutError):
+            return None
+
+    async def _ofrecer_entrada(self, turno, mensaje) -> Propuesta | None:
+        """«Quiero mi entrada del sábado»: ofrece el botón de esa entrada (o la lista de sus días si no nombra
+        uno). Escribirlo no entrega nada: la entrega la autoriza pulsar el botón. Nunca pasa al equipo."""
+        texto = " ".join(e["texto"] for e in turno["entradas"] if e["tipo"] == "text").lower()
+        if not PIDE_ENTRADA.search(sin_tildes(texto)) or turno["cuenta_id"] not in self.crm.cuentas:
+            return None
+        registros = await self._registros_de(turno, mensaje)
+        vigentes = [r for r in registros or [] if r.estado in ("REGISTRADO", "CONFIRMADO")]
+        if len(vigentes) != 1:
+            return None
+        registro = vigentes[0]
+        etiquetas = {}
+        for publicacion in turno["publicaciones"]:
+            datos = _inscribible(publicacion["contenido"])
+            if datos and datos["evento_id"] == str(registro.evento_id):
+                etiquetas = {
+                    d["id"]: d for d in _dias_publicados(datos["facts"]) if UUID(d["id"]) in registro.dias
+                }
+        if not etiquetas:
+            return None
+        nombrado = dia_nombrado(texto, _con_fecha(list(etiquetas.values())), ahora())
+        dias = [nombrado] if nombrado else list(etiquetas)
+        cuerpo = "Aquí está tu entrada. Pulsa el botón y te la envío."
+        if not nombrado and len(dias) > 1:
+            cuerpo = "¿De qué día quieres tu entrada? Elígelo en la lista y te la envío."
+        contenido = self._pedir_entrada(
+            registro.registro_id, dias, {d: _nombre_dia(etiquetas[d]) for d in dias}, cuerpo
+        )
+        return PropuestaInteractiva(
+            respuesta=cuerpo,
+            contenido=ContenidoInteractivo.model_validate(contenido),
+            motivo="oferta_entrada_del_dia",
+        )
+
     async def _ofrecer_sumar_dia(self, turno, mensaje) -> Propuesta | None:
         """De quien ya está inscrito: «también el viernes» ofrece sumar ese día sin perder los suyos;
         «mejor el sábado» o «solo el sábado», cambiar su inscripción a ese día.
@@ -809,17 +864,8 @@ class HerramientasNegocio:
         sumar = bool(SUMAR_DIA.search(plano))
         if not (sumar or CAMBIAR_DIA.search(plano)) or turno["cuenta_id"] not in self.crm.cuentas:
             return None
-        try:
-            async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
-                identidad = await self.crm.resolver_identidad(
-                    ResolverIdentidad(
-                        subject_ref=self._sujeto(turno, mensaje), proposito="CONSULTAR_REGISTRO"
-                    )
-                )
-                if identidad.estado != "VINCULADA":
-                    return None
-                registros = (await self.crm.registros(identidad, limit=100))["items"]
-        except (ErrorDominio, TimeoutError):
+        registros = await self._registros_de(turno, mensaje)
+        if registros is None:
             return None
         ofertas = []
         for r in registros:
@@ -885,7 +931,9 @@ class HerramientasNegocio:
             NO_PODRE_DIA,
         }:
             if not boton:
-                return await self._ofrecer_sumar_dia(turno, mensaje)
+                return await self._ofrecer_entrada(turno, mensaje) or await self._ofrecer_sumar_dia(
+                    turno, mensaje
+                )
             return None
         if turno["cuenta_id"] not in self.crm.cuentas:
             return Propuesta(
@@ -1095,7 +1143,7 @@ class HerramientasNegocio:
                     s.operation.type
                 ]
             return {
-                "INSCRIBIR": "Tu inscripción quedó registrada. Pulsa un botón para recibir tu entrada.",
+                "INSCRIBIR": ENTRADA_DE_CADA_DIA,
                 "CONFIRMAR_PARTICIPACION": "Tu participación quedó confirmada.",
                 "CONFIRMAR_DIA": DIA_CONFIRMADO,
                 "CANCELAR_PARTICIPACION": "Tu participación quedó cancelada.",
@@ -1136,18 +1184,12 @@ class HerramientasNegocio:
                     (publicacion_id, row["ambito"]),
                 ).fetchone()
                 facts = (publicada["contenido"].get("facts") or {}) if publicada else {}
-                etiquetas = {d["id"]: d["etiqueta"] for d in _dias_publicados(facts)}
+                etiquetas = {d["id"]: _nombre_dia(d) for d in _dias_publicados(facts)}
             dias = [str(d) for d in s.operation.dias]
-            botones = [
-                {"id": f"qr:{registro}:{d}", "title": _titulo(f"Entrada {etiquetas.get(d, f'día {n}')}")}
-                for n, d in enumerate(dias[:3], 1)
-            ]
-            if len(dias) > 3:
-                texto += " El equipo te ayudará con las entradas de los demás días."
-            salidas = [("resultado", {"type": "interactive", "body": texto, "buttons": botones})]
+            salidas = [("resultado", self._pedir_entrada(registro, dias, etiquetas, texto))]
             if grupo := self._grupo_del_evento(conn, row, facts.get("evento_id") if publicacion_id else None):
                 salidas.append(("grupo", {"type": "text", "body": GRUPO_DEL_EVENTO.format(enlace=grupo[1])}))
-            return salidas, len(dias) > 3
+            return salidas, False
         if boton.startswith(f"{NO_PODRE_DIA}:") and tipo == "ELEGIR_DIAS":
             if filas := self._dias_para_sumar(conn, row, s, r, boton.partition(":")[2]):
                 lista = {
@@ -1184,6 +1226,25 @@ class HerramientasNegocio:
             "SELECT contenido FROM mensaje WHERE id=%s", (s.subject_ref.message_id,)
         ).fetchone()
         return opcion_elegida(fila["contenido"]) if fila else ""
+
+    @staticmethod
+    def _pedir_entrada(registro, dias: list[str], etiquetas: dict, texto: str) -> dict:
+        """Cómo pedir la entrada de un día: hasta tres, con botones; más, con una lista (hasta diez filas).
+
+        Nunca se manda a la persona con el equipo por tener muchos días: la entrada de cada día también le
+        llega sola la víspera."""
+        opciones = [
+            {"id": f"qr:{registro}:{d}", "title": f"Entrada {etiquetas.get(d, f'día {n}')}"}
+            for n, d in enumerate(dias, 1)
+        ]
+        if len(opciones) <= 3:
+            botones = [o | {"title": _titulo(o["title"])} for o in opciones]
+            return {"type": "interactive", "body": texto, "buttons": botones}
+        filas = [o | {"title": _titulo(o["title"], 24)} for o in opciones[:MAX_FILAS_DE_ENTRADAS]]
+        cuerpo = texto
+        if len(opciones) > MAX_FILAS_DE_ENTRADAS:
+            cuerpo += " Para otro día, escríbeme cuál."
+        return {"type": "interactive", "body": cuerpo, "button_text": "Pedir entrada", "rows": filas}
 
     @staticmethod
     def _dias_para_sumar(conn, row, s, r, soltado: str) -> list[dict]:

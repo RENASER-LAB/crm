@@ -39,7 +39,7 @@ def test_pedir_la_entrada_sin_pago_explica_que_falta_el_pago():
 
 def test_los_demas_resultados_no_cambian():
     assert HerramientasNegocio._texto_resultado(_solicitud("INSCRIBIR"), _resultado("APLICADA")).startswith(
-        "Tu inscripción quedó registrada. Pulsa un botón"
+        "Tu inscripción quedó registrada. Te llega la entrada de cada día la víspera"
     )
     otra = HerramientasNegocio._texto_resultado(_solicitud("REENVIAR_QR"), _resultado("RECHAZADA", "otra"))
     assert otra == "No se aplicó la solicitud. El equipo revisará el caso."
