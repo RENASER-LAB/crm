@@ -45,8 +45,8 @@ Meetup y Joinnus. Así los recordatorios, el QR y la entrada son solo de los dí
      31/10» y deja únicamente ese día. Lo quitado deja de tener QR y recordatorios.
   7. La agenda sigue a los días en el CRM: al sumar un día estando confirmado se programan sus recordatorios y al
      quitar uno se cancelan los pendientes (evento `DiasDeAsistenteCambiados`).
-- Queda fuera: paquetes o precios por día (se paga por evento o por campaña); quitar días (sigue como hoy);
-  cambios en el CRM; leer el día de mensajes anteriores al turno.
+- Queda fuera: paquetes o precios por día (se paga por evento o por campaña); quitar un día sin elegir otro (se cambia a otro día);
+  cambios de precio.
 
 ## Comportamiento esperado
 
@@ -79,10 +79,16 @@ No aplica (mensajes interactivos de WhatsApp).
   solo ese día y queda inscrita solo en él (CRM incluido); con varias, la lista solo trae esos.
 - AC-08: Dado un evento de 1 o 2 días, entonces la oferta es la de hoy.
 - AC-09: Dado un consentimiento que no cabe en 1024 caracteres, entonces deriva a una persona, igual que hoy.
+- AC-10: Dada la bienvenida de la spec 019, cuando suma un día, entonces no se envía de nuevo.
 - AC-11: Dada una inscripción, cuando escribe «mejor solo el sábado», entonces se le ofrece «Cambiar a sáb dd/mm» y,
   al pulsarlo, queda solo en el sábado, sin entrada ni recordatorios de los otros días y sin otro cobro.
 - AC-12: Dada una persona confirmada, cuando suma un día, entonces el CRM programa los recordatorios de ese día.
-- AC-10: Dada la bienvenida de la spec 019, cuando suma un día, entonces no se envía de nuevo.
+- AC-13: Dado «quiero ir el jueves», luego el bot pide el nombre y la persona lo da, entonces la oferta propone el
+  jueves. Se leen los textos de la persona desde la última oferta o resultado de inscripción, de las últimas
+  24 h; entre dos días distintos vale el más reciente y, si es dudoso, sale la lista.
+- AC-14: Dado un menú de varios eventos, cuando la persona había dicho un día y elige un evento que lo tiene
+  abierto, entonces se propone ese día directo.
+- AC-15: Dada una campaña limitada a días, entonces sumar o cambiar de día solo admite los de esa campaña.
 
 ## Casos límite y errores
 
@@ -112,4 +118,4 @@ No aplica (mensajes interactivos de WhatsApp).
 ## Dependencias y dudas
 
 - Requiere: specs 018 y 019.
-- Duda: el día nombrado en un mensaje anterior al turno no se lee (queda fuera).
+- Sin dudas abiertas.
