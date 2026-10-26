@@ -3,13 +3,14 @@ import { ColaEscaneos } from '../../core/checkin/cola-escaneos';
 import { SettingsStore } from '../../core/settings/settings-store';
 import { AparienciaAjustes } from './apariencia-ajustes';
 import { CalendarioContactoTarjeta } from './calendario-contacto';
+import { CobrosAjustes } from './cobros-ajustes';
 import { FaqBot } from './faq-bot';
 import { GruposWhatsapp } from './grupos-whatsapp';
 import { RedesLimites } from './redes-limites';
 
 @Component({
   selector: 'app-settings-page',
-  imports: [AparienciaAjustes, CalendarioContactoTarjeta, FaqBot, GruposWhatsapp, RedesLimites],
+  imports: [AparienciaAjustes, CalendarioContactoTarjeta, CobrosAjustes, FaqBot, GruposWhatsapp, RedesLimites],
   template: `
     <header class="page-head"><h1>Ajustes</h1></header>
 
@@ -22,6 +23,11 @@ import { RedesLimites } from './redes-limites';
     <section aria-labelledby="t-grupos">
       <h2 id="t-grupos">Grupos de WhatsApp</h2>
       <app-grupos-whatsapp />
+    </section>
+
+    <section aria-labelledby="t-cobros">
+      <h2 id="t-cobros">Cobros</h2>
+      <app-cobros-ajustes />
     </section>
 
     <section aria-labelledby="t-redes">

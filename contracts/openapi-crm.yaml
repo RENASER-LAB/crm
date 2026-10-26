@@ -2094,6 +2094,7 @@ components:
         precio: { type: number, nullable: true }
         moneda: { type: string, nullable: true }
         enlacePago: { type: string, nullable: true }
+        modoCobro: { type: string, enum: [ENLACE_EXTERNO, CRM], description: 'Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio' }
         comoLlegar: { type: string, nullable: true }
         quienDirige: { type: string, nullable: true, description: 'Solo si cambia para esta campaña; null = el del evento' }
         horaRegistro: { type: string, nullable: true, example: "16:30" }
@@ -3402,7 +3403,8 @@ components:
             acceso: { type: string, enum: [GRATIS, PAGO] }
             precio: { type: number, nullable: true, minimum: 0, exclusiveMinimum: true, description: 'Obligatorio si acceso=PAGO; null si GRATIS' }
             moneda: { type: string, nullable: true, description: 'ISO 4217; por defecto PEN si hay precio' }
-            enlacePago: { type: string, nullable: true, description: 'URL https; obligatorio si acceso=PAGO' }
+            enlacePago: { type: string, nullable: true, description: 'URL https; obligatorio si acceso=PAGO y modoCobro=ENLACE_EXTERNO' }
+            modoCobro: { type: string, enum: [ENLACE_EXTERNO, CRM], description: 'Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio' }
             quienDirige: { type: string, nullable: true, description: 'Solo si cambia para esta campaña; null = el del evento' }
             horaRegistro: { type: string, nullable: true, example: "16:30", description: 'Por defecto 30 min antes del inicio' }
     DatosCampana:
@@ -3431,7 +3433,8 @@ components:
         acceso: { type: string, enum: [GRATIS, PAGO], default: GRATIS }
         precio: { type: number, nullable: true, minimum: 0, exclusiveMinimum: true, description: 'Obligatorio si acceso=PAGO' }
         moneda: { type: string, nullable: true, description: 'ISO 4217; por defecto PEN si hay precio' }
-        enlacePago: { type: string, nullable: true, description: 'URL https; obligatorio si acceso=PAGO' }
+        enlacePago: { type: string, nullable: true, description: 'URL https; obligatorio si acceso=PAGO y modoCobro=ENLACE_EXTERNO' }
+        modoCobro: { type: string, enum: [ENLACE_EXTERNO, CRM], description: 'Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio' }
         quienDirige: { type: string, nullable: true, description: 'Solo si cambia para esta campaña' }
         horaRegistro: { type: string, nullable: true, example: "16:30", description: 'Por defecto 30 min antes del inicio' }
         saludoWa: { type: string, nullable: true, maxLength: 200, description: 'Saludo del enlace de WhatsApp (el mismo campo que en CampanaGuardar)' }

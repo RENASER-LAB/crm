@@ -122,6 +122,21 @@ class PublicarCampanaIT extends PruebaDeAltas {
     }
 
     @Test
+    @DisplayName("de pago con cobro del CRM (spec 018): sin enlace y con la inscripción por WhatsApp encendida")
+    void dePagoConCobroDelCrm() throws Exception {
+        LocalDate fecha = enDias(8);
+        JsonNode alta = altaSimple("Taller cobrado por el CRM", fecha,
+                ",\"acceso\":\"PAGO\",\"precio\":30,\"modoCobro\":\"CRM\"", false);
+        dejarLista(alta, fecha);
+
+        JsonNode r = json(publicar(alta.get("campanaId").asString(), UUID.randomUUID(), true).andExpect(status().isOk()));
+
+        assertThat(evento(alta).isPublicado()).isTrue();
+        assertThat(evento(alta).isInscripcionWhatsapp()).isTrue();
+        assertThat(pieza(r, "evento").get("motivo").asString()).contains("código de pago");
+    }
+
+    @Test
     @DisplayName("«No publicar todavía» deja todo listo y nada visible")
     void noPublicarTodavia() throws Exception {
         LocalDate fecha = enDias(9);

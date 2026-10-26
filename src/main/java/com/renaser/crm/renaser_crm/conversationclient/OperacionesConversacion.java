@@ -4,6 +4,7 @@ import com.renaser.crm.renaser_crm.attendee.*;
 import com.renaser.crm.renaser_crm.consent.SupresionGlobalRepository;
 import com.renaser.crm.renaser_crm.intake.IntakeService;
 import com.renaser.crm.renaser_crm.intake.SolicitudIntake;
+import com.renaser.crm.renaser_crm.pagos.Cobros;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
@@ -45,19 +46,20 @@ public class OperacionesConversacion {
     private final Clock reloj;
     private final AtribucionesConversacion atribuciones;
     private final PoliticaEntrada politica;
+    private final Cobros cobros;
 
     public OperacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
             ConsultasConversacion consultas, AsistenteRepository asistentes, AsistenteService estados,
             EventoRepository eventos, DiaEventoRepository dias, IntakeService intake, TicketService tickets,
             TicketCheckinRepository ticketsRepo, SupresionGlobalRepository supresiones, EventConfigSource configuracion,
             AuditoriaService auditoria, EntityManager entidades, Clock reloj, AtribucionesConversacion atribuciones,
-            PoliticaEntrada politica) {
+            PoliticaEntrada politica, Cobros cobros) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.consultas = consultas;
         this.asistentes = asistentes; this.estados = estados; this.eventos = eventos; this.dias = dias;
         this.intake = intake; this.tickets = tickets; this.ticketsRepo = ticketsRepo;
         this.supresiones = supresiones; this.configuracion = configuracion;
         this.auditoria = auditoria; this.entidades = entidades; this.reloj = reloj;
-        this.atribuciones = atribuciones; this.politica = politica;
+        this.atribuciones = atribuciones; this.politica = politica; this.cobros = cobros;
     }
 
     @Transactional
@@ -217,8 +219,16 @@ public class OperacionesConversacion {
         boolean conEntrada = politica.puedeTenerEntrada(alta.asistenteId());
         if (conEntrada) alta.diasInscritos().forEach(d -> tickets.emitirSiFalta(alta.asistenteId(), d));
         aplicado(r, asistentes.findById(alta.asistenteId()).orElseThrow());
-        // Inscrito, pero la entrada espera al pago: el bot se lo dice en vez de ofrecerle un QR que no existe.
-        if (!conEntrada) r.put("reason", EntradaSinPagoException.RAZON);
+        // Inscrito, pero la entrada espera al pago: el bot se lo dice en vez de ofrecerle un QR que no existe. Si la
+        // campaña cobra con el CRM (specs/018), va también cómo pagar: la persona no espera a nadie del equipo.
+        if (!conEntrada) {
+            r.put("reason", EntradaSinPagoException.RAZON);
+            Cobros.InstruccionDePago i = cobros.instruccionPara(alta.asistenteId());
+            if (i.lista()) {
+                r.putObject("instruccion_pago").put("codigo", i.codigo()).put("texto", i.texto())
+                        .put("vence_en", i.venceEn().toString());
+            }
+        }
     }
 
     private boolean diasValidos(UUID eventoId, List<UUID> pedidos, boolean abiertos) {

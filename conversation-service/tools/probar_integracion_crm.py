@@ -38,6 +38,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DB = "postgresql://conversation_crm:solo-desarrollo@127.0.0.1:15435/renaser_conversation_crm"
 TOKEN = "credencial-ficticia-integracion-http"
 HOTTOK = "hottok-ficticio-integracion-http"
+SECRETO_SIMULADOR = "renaser.pagos.secreto-simulador-ensayo"
 BOT_DB = "postgresql://conversation:solo-desarrollo@127.0.0.1:15434/renaser_conversation"
 
 
@@ -778,6 +779,102 @@ async def probar_recordatorios(base, cuenta, evento, dias):
     return [{"caso": "recordatorios: sin confirmar, todo programado", "agenda": esperado}]
 
 
+async def probar_cobro_crm(base, cuenta, evento, dias):
+    """Evento cuya única campaña cobra con el CRM (spec 018).
+
+    Inscribirse por el bot ya trae el código de pago; el botón de pago da el mismo; pagar con el simulador
+    entrega la entrada, confirma y programa recordatorios.
+    """
+    resultados = []
+    activar = httpx.post(
+        base + "/api/admin/cobros/cuentas",
+        json={
+            "proveedor": "SIMULADOR",
+            "alias": "Cuenta de ensayo",
+            "referenciaCredenciales": SECRETO_SIMULADOR,
+        },
+    )
+    assert activar.status_code == 201, activar.text
+    async with ClienteCRM(base, SecretStr(TOKEN), frozenset({cuenta}), permitir_http_local=True) as crm:
+        sujeto = SujetoCanal(
+            account_id=cuenta,
+            conversation_id=nuevo_id(),
+            message_id=nuevo_id(),
+            provider_message_id="wamid.ficticio." + str(nuevo_id()),
+            interlocutor="51999999090",
+            occurred_at=ahora(),
+            evidence_hash=digest("Sí, acepto inscribirme"),
+        )
+        inscripcion = await crm.aplicar(
+            SolicitudOperacion.model_validate(
+                {
+                    "operation_id": nuevo_id(),
+                    "subject_ref": sujeto,
+                    "request_evidence": "Sí, acepto inscribirme",
+                    "expires_at": ahora() + timedelta(minutes=5),
+                    "correlation_id": nuevo_id(),
+                    "operation": {
+                        "type": "INSCRIBIR",
+                        "nombre": "Carla Cobro de prueba",
+                        "evento_id": evento,
+                        "dias": [dias[0]],
+                        "consentimiento": {
+                            "texto": "Autorizo mi entrada y los recordatorios de esta sesión.",
+                            "version": "ensayo-http-v1",
+                            "occurred_at": sujeto.occurred_at,
+                            "origen": "WHATSAPP",
+                            "message_id": sujeto.message_id,
+                        },
+                    },
+                }
+            )
+        )
+        assert inscripcion.reason == "pago_pendiente", inscripcion
+        assert inscripcion.instruccion_pago is not None, inscripcion
+        codigo = inscripcion.instruccion_pago.codigo
+        texto = HerramientasNegocio._texto_resultado(None, inscripcion)
+        assert codigo in texto and "S/ 30.00" in texto and "alguien del equipo" not in texto, texto
+        resultados.append({"caso": "cobro CRM: inscribirse ya trae el código", "bot": texto})
+
+        registro = inscripcion.crm_ids["registro_id"]
+        operacion = await crm.resolver_identidad(ResolverIdentidad(subject_ref=sujeto, proposito="OPERACION"))
+        cobro = await crm.cobro(operacion, registro)
+        assert cobro.estado == "LISTA" and cobro.codigo == codigo, cobro
+        resultados.append({"caso": "cobro CRM: el botón de pago da el mismo código", "codigo": codigo})
+
+        pago = httpx.post(base + f"/api/admin/simulador-pagos/{codigo}/pagar", json={"medio": "YAPE"})
+        assert pago.status_code == 200 and pago.text == "PROCESADO", pago.text
+        repetido = httpx.post(base + f"/api/admin/simulador-pagos/{codigo}/reembolsar")
+        assert repetido.status_code == 200, repetido.text
+        with psycopg.connect(DB) as con:
+            orden = con.execute("SELECT estado FROM crm.orden_pago WHERE codigo=%s", (codigo,)).fetchone()[0]
+        assert orden == "REEMBOLSADA", orden
+        resultados.append({"caso": "cobro CRM: pago y reembolso por el simulador", "orden": orden})
+
+    # Otra persona: paga y se queda pagada (entrada, confirmación y recordatorios).
+    async with ClienteCRM(base, SecretStr(TOKEN), frozenset({cuenta}), permitir_http_local=True) as crm:
+        registro = await inscribir(crm, cuenta, evento, dias[0], "51999999091", "Dani Pagado")
+        with psycopg.connect(DB) as con:
+            codigo = con.execute(
+                "SELECT codigo FROM crm.orden_pago WHERE asistente_id=%s AND estado='PENDIENTE'", (registro,)
+            ).fetchone()[0]
+        pago = httpx.post(base + f"/api/admin/simulador-pagos/{codigo}/pagar")
+        assert pago.text == "PROCESADO", pago.text
+        with psycopg.connect(DB) as con:
+            estado = con.execute("SELECT estado FROM crm.asistente WHERE id=%s", (registro,)).fetchone()[0]
+            entradas = con.execute(
+                "SELECT count(*) FROM crm.ticket_checkin WHERE asistente_id=%s AND invalidado_en IS NULL",
+                (registro,),
+            ).fetchone()[0]
+        agenda = agenda_de(registro)
+        assert estado == "CONFIRMADO" and entradas == 1, (estado, entradas)
+        assert {"entrada_evento:-1440", "recordatorio_evento:-120", "encuesta_post_evento:120"} <= set(
+            agenda
+        ), agenda
+        resultados.append({"caso": "cobro CRM: pagado, con entrada y recordatorios", "agenda": agenda})
+    return resultados
+
+
 async def probar_pago(base, cuenta, evento, dias, slug):
     """Sin pago no hay entrada (specs/018, R0), por HTTP real contra el CRM y su PostgreSQL de ensayo.
 
@@ -919,6 +1016,7 @@ def main():
     cuenta, evento, dias = nuevo_id(), nuevo_id(), [nuevo_id(), nuevo_id()]
     evento_pago, dias_pago = nuevo_id(), [nuevo_id(), nuevo_id()]
     evento_rec, dias_rec = nuevo_id(), [nuevo_id()]
+    evento_crm, dias_crm = nuevo_id(), [nuevo_id()]
     salida = ROOT / "conversation-service/.e2e-artifacts" / ("crm-http-" + str(nuevo_id()))
     salida.mkdir(parents=True)
     with socket.socket() as sock:
@@ -929,7 +1027,7 @@ def main():
             "token_sha256": hashlib.sha256(TOKEN.encode()).hexdigest(),
             "ambito": "renaser-http-ficticio",
             "cuentas": [str(cuenta)],
-            "eventos": [str(evento), str(evento_pago), str(evento_rec)],
+            "eventos": [str(evento), str(evento_pago), str(evento_rec), str(evento_crm)],
             "scopes": [
                 "crm:identity",
                 "crm:operations",
@@ -976,6 +1074,9 @@ def main():
         # La agenda lee a la persona del dominio, como en producción: el registro en memoria de devsupport no
         # conoce a quien entra por el bot y no programaría ningún recordatorio.
         "--renaser.devsupport.contexto-del-dominio=true",
+        # Núcleo de pagos (spec 018) con el simulador y su secreto de ensayo.
+        "--renaser.pagos.simulador.habilitado=true",
+        f"--{SECRETO_SIMULADOR}=secreto-de-ensayo-del-simulador",
     ]
     proceso = None
     with (salida / "java.log").open("w") as log:
@@ -1068,12 +1169,38 @@ def main():
                              VALUES(%s,%s,%s,'09:00','18:00')""",
                     (dias_rec[0], evento_rec, (datetime.now() + timedelta(days=3)).date()),
                 )
+                # Evento cuya única campaña cobra con el CRM (spec 018), S/ 30.00, sin enlace.
+                con.execute(
+                    """INSERT INTO crm.evento (id, slug, nombre, sede, cierre_registro_min, tope_mensajes_dia,
+                            zona_horaria, creado_en, inscripcion_whatsapp, config_en_crm)
+                            VALUES (%s,%s,'Evento cobrado por el CRM','Local de ensayo',15,10,'America/Lima',
+                                    now(),true,true)""",
+                    (evento_crm, "ensayo-crm-" + str(evento_crm)),
+                )
+                con.execute(
+                    """INSERT INTO crm.dia_evento(id,evento_id,fecha,inicio,fin)
+                             VALUES(%s,%s,%s,'09:00','18:00')""",
+                    (dias_crm[0], evento_crm, (datetime.now() + timedelta(days=3)).date()),
+                )
+                con.execute(
+                    """INSERT INTO crm.campana (id, evento_id, dia_evento_id, nombre, codigo, estado,
+                    ruta_activa, creado_por, creado_en, actualizado_en, acceso, precio, moneda, modo_cobro)
+                    VALUES (%s,%s,%s,'Campaña cobrada por el CRM',%s,'ACTIVA',false,'ensayo',now(),now(),
+                            'PAGO',30.00,'PEN','CRM')""",
+                    (
+                        nuevo_id(),
+                        evento_crm,
+                        dias_crm[0],
+                        "".join(secrets.choice("23456789abcdefghjkmnpqrstvwxyz") for _ in range(8)),
+                    ),
+                )
             resultados = asyncio.run(probar(base, cuenta, evento, dias))
             resultados.extend(asyncio.run(probar_recorrido(base, cuenta, evento, dias)))
             resultados.extend(asyncio.run(probar_campana(base, cuenta, evento, dias, codigo)))
             resultados.extend(asyncio.run(probar_flujos(base, cuenta, evento, dias)))
             resultados.extend(asyncio.run(probar_pago(base, cuenta, evento_pago, dias_pago, slug_pago)))
             resultados.extend(asyncio.run(probar_recordatorios(base, cuenta, evento_rec, dias_rec)))
+            resultados.extend(asyncio.run(probar_cobro_crm(base, cuenta, evento_crm, dias_crm)))
             resumen = {
                 "resultado": "APROBADO",
                 "casos": resultados,

@@ -73,6 +73,8 @@ export interface DiaCampanaGuardar {
 
 export type Modalidad = 'PRESENCIAL' | 'VIRTUAL' | 'MIXTA';
 export type Acceso = 'GRATIS' | 'PAGO';
+/** Cómo se cobra una campaña de pago (specs/018): un enlace de afuera, o cada persona su orden del CRM. */
+export type ModoCobro = 'ENLACE_EXTERNO' | 'CRM';
 
 /**
  * Cuándo, dónde y cuánto de una campaña (V37, specs/011): se escribe una vez en la campaña y de ahí lo leen sus
@@ -86,6 +88,7 @@ export interface CondicionesCampana {
   precio?: number | null;
   moneda?: string | null;
   enlacePago?: string | null;
+  modoCobro?: ModoCobro;
   comoLlegar?: string | null;
   /** Solo si cambia para esta campaña; `null` = el del evento. */
   quienDirige?: string | null;

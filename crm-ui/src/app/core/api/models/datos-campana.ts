@@ -31,6 +31,11 @@ export interface DatosCampana {
   enlacePago?: string | null;
 
   /**
+   * Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio
+   */
+  modoCobro?: 'ENLACE_EXTERNO' | 'CRM';
+
+  /**
    * Por defecto 30 min antes del inicio
    */
   horaRegistro?: string | null;

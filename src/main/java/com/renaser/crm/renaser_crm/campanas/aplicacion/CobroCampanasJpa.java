@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
 import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
+import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
 import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
 import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
 import com.renaser.crm.renaser_crm.shared.ports.CobroDeCampanas;
@@ -48,7 +49,19 @@ public class CobroCampanasJpa implements CobroDeCampanas, CondicionesDeCobro {
     public Optional<Cobro> de(UUID campanaId) {
         return campanas.findById(campanaId).filter(c -> !c.archivada())
                 .map(c -> new Cobro(c.getId(), c.getEventoId(), c.dePago(),
-                        c.getModoCobro() == Campana.ModoCobro.CRM, c.getPrecio(), c.getMoneda()));
+                        c.getModoCobro() == CondicionesCampana.ModoCobro.CRM, c.getPrecio(), c.getMoneda()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Cobro> unicaQueCobraElCrm(UUID eventoId) {
+        List<Cobro> cobran = campanas.findByEventoIdOrderByCreadoEnAsc(eventoId).stream()
+                .filter(c -> !c.archivada())
+                .map(c -> de(c.getId()))
+                .flatMap(Optional::stream)
+                .filter(c -> c.dePago() && c.cobraElCrm())
+                .toList();
+        return cobran.size() == 1 ? Optional.of(cobran.getFirst()) : Optional.empty();
     }
 
     private Optional<Campana> campanaDelCodigo(String codigo) {

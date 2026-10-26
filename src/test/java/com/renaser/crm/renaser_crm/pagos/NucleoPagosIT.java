@@ -237,6 +237,28 @@ class NucleoPagosIT extends PruebaDeIntegracion {
         assertThat(publicados.stream(PagoAnulado.class)).hasSize(1);
     }
 
+    // ------------------------------------------------------------------ el equipo, desde la consola
+
+    @Test
+    void elEquipoGeneraElCodigoDeUnaPersonaYVeSuHistorialSinDuplicarOrdenes() throws Exception {
+        UUID ana = inscritaDePago(TELEFONO);
+        String cuerpo = "{\"asistenteId\":\"" + ana + "\"}";
+
+        String codigo = com.jayway.jsonpath.JsonPath.read(mvc.perform(post("/api/admin/cobros/ordenes")
+                        .contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("LISTA"))
+                .andExpect(jsonPath("$.texto").value(org.hamcrest.Matchers.containsString("S/ 30.00")))
+                .andReturn().getResponse().getContentAsString(), "$.codigo");
+        mvc.perform(post("/api/admin/cobros/ordenes").contentType(MediaType.APPLICATION_JSON).content(cuerpo))
+                .andExpect(jsonPath("$.codigo").value(codigo));
+
+        mvc.perform(get("/api/admin/cobros/ordenes").param("asistenteId", ana.toString()))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].codigo").value(codigo))
+                .andExpect(jsonPath("$[0].estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$[0].monto").value("30.00"));
+    }
+
     // ------------------------------------------------------------------ lo que no cobra el CRM
 
     @Test

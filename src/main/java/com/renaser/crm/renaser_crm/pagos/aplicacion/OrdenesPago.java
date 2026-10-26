@@ -31,4 +31,7 @@ public interface OrdenesPago {
     List<OrdenPago> vencidasSinMarcar(Instant ahora, int limite);
 
     boolean tienePagada(UUID asistenteId);
+
+    /** Todas las órdenes de una persona, la más reciente primero (su historial de pagos). */
+    List<OrdenPago> deAsistente(UUID asistenteId);
 }

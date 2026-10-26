@@ -10,13 +10,17 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.renaser.crm.renaser_crm.pagos.Cobros;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.CambiarCuentaActiva;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.CuentasCobro;
+import com.renaser.crm.renaser_crm.pagos.aplicacion.OrdenesPago;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.RegistroProveedores;
 import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
+import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -32,16 +36,36 @@ public class CobrosAdminController {
     private final CuentasCobro cuentas;
     private final CambiarCuentaActiva cambiar;
     private final RegistroProveedores proveedores;
+    private final OrdenesPago ordenes;
+    private final Cobros cobros;
 
-    public CobrosAdminController(CuentasCobro cuentas, CambiarCuentaActiva cambiar, RegistroProveedores proveedores) {
+    public CobrosAdminController(CuentasCobro cuentas, CambiarCuentaActiva cambiar, RegistroProveedores proveedores,
+                                 OrdenesPago ordenes, Cobros cobros) {
         this.cuentas = cuentas;
         this.cambiar = cambiar;
         this.proveedores = proveedores;
+        this.ordenes = ordenes;
+        this.cobros = cobros;
+    }
+
+    /** El historial de pagos de una persona, para su ficha. */
+    @GetMapping("/ordenes")
+    public List<Orden> ordenes(@RequestParam UUID asistenteId) {
+        return ordenes.deAsistente(asistenteId).stream().map(CobrosAdminController::vista).toList();
+    }
+
+    /**
+     * El equipo genera (o vuelve a ver) el código de pago de una persona, por ejemplo para mandárselo a quien se
+     * inscribió por la landing. Mismo resultado que el botón de pago del bot: no crea una segunda orden.
+     */
+    @PostMapping("/ordenes")
+    public Cobros.InstruccionDePago instruccion(@RequestBody PedidoOrden pedido) {
+        return cobros.instruccionPara(pedido.asistenteId());
     }
 
     @GetMapping
-    public Cobros listar() {
-        return new Cobros(proveedores.disponibles(), cuentas.historial().stream().map(CobrosAdminController::vista).toList());
+    public ResumenCobros listar() {
+        return new ResumenCobros(proveedores.disponibles(), cuentas.historial().stream().map(CobrosAdminController::vista).toList());
     }
 
     @PostMapping("/cuentas")
@@ -55,6 +79,19 @@ public class CobrosAdminController {
                 c.vigenteDesde(), c.vigenteHasta(), "/webhooks/pagos/" + c.proveedor().toLowerCase() + "/" + c.id());
     }
 
+    private static Orden vista(OrdenPago o) {
+        return new Orden(o.id(), o.codigo().valor(), o.estado().name(), o.importe().monto().toPlainString(),
+                o.importe().moneda().getCurrencyCode(), o.proveedor(), o.creadaEn(), o.venceEn(), o.pagadaEn(), o.medio(),
+                o.numeroOperacion());
+    }
+
+    public record PedidoOrden(UUID asistenteId) {
+    }
+
+    public record Orden(UUID id, String codigo, String estado, String monto, String moneda, String proveedor,
+                        Instant creadaEn, Instant venceEn, Instant pagadaEn, String medio, String numeroOperacion) {
+    }
+
     public record NuevaCuenta(@NotBlank String proveedor, @NotBlank String alias, @NotBlank String referenciaCredenciales,
                               String datosAbono) {
     }
@@ -64,6 +101,6 @@ public class CobrosAdminController {
                          boolean activa, Instant vigenteDesde, Instant vigenteHasta, String urlAviso) {
     }
 
-    public record Cobros(Set<String> proveedoresDisponibles, List<Cuenta> cuentas) {
+    public record ResumenCobros(Set<String> proveedoresDisponibles, List<Cuenta> cuentas) {
     }
 }

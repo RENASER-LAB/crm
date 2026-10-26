@@ -424,6 +424,25 @@ class SolicitudOperacion(Contrato):
         return self
 
 
+class InstruccionPago(Contrato):
+    """Cómo paga la persona su orden del CRM (spec 018): el texto ya trae monto, código y vencimiento."""
+
+    codigo: str = Field(pattern=r"^RN-[2-9A-HJKMNP-Z]{6}$")
+    texto: str = Field(min_length=1, max_length=1024)
+    vence_en: FechaUTC
+
+
+class CobroCRM(Contrato):
+    """Respuesta de `POST /cobros`: la instrucción si está LISTA; si no, solo el estado."""
+
+    estado: Literal["LISTA", "NO_COBRA_EL_CRM", "SIN_CUENTA", "PROVEEDOR_NO_RESPONDE"]
+    codigo: str | None = None
+    texto: str | None = Field(default=None, max_length=1024)
+    vence_en: FechaUTC | None = None
+    monto: str | None = None
+    moneda: str | None = None
+
+
 class ResultadoOperacion(Contrato):
     operation_id: IdNuevo
     request_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
@@ -432,6 +451,8 @@ class ResultadoOperacion(Contrato):
     crm_ids: dict[str, UUID] = Field(default_factory=dict)
     business_version: Revision | None = None
     as_of: FechaUTC
+    # Spec 018: al inscribirse en una campaña que cobra con el CRM, cómo pagar (opcional).
+    instruccion_pago: InstruccionPago | None = None
 
     @model_validator(mode="after")
     def prueba_aplicacion(self):

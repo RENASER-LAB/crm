@@ -20,6 +20,11 @@ export interface Campana {
    */
   dias?: Array<DiaCampana>;
   enlacePago?: string | null;
+
+  /**
+   * Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio
+   */
+  modoCobro?: 'ENLACE_EXTERNO' | 'CRM';
   estado?: 'ACTIVA' | 'ARCHIVADA';
   eventoId?: string;
   horaRegistro?: string | null;

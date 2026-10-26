@@ -293,7 +293,7 @@ public class PublicacionesConversacion {
         var resultado = new ArrayList<Vigente>();
         jdbc.sql("""
                 select c.id, c.nombre, c.codigo, c.ruta_activa, c.saludo_wa, c.ciudad, c.como_llegar, c.acceso, c.precio, c.moneda,
-                       c.enlace_pago, coalesce(c.quien_dirige, ev.quien_dirige) as quien_dirige,
+                       c.enlace_pago, c.modo_cobro, coalesce(c.quien_dirige, ev.quien_dirige) as quien_dirige,
                        coalesce(gc.id, ge.id) as grupo_id,
                        case when gc.id is not null then 'CAMPANA' when ge.id is not null then 'EVENTO' end as grupo_origen
                 from crm.campana c join crm.evento ev on ev.id = c.evento_id
@@ -326,6 +326,8 @@ public class PublicacionesConversacion {
                         if (precio != null) hechos.put("precio", precio.toPlainString());
                         hechos.put("moneda", rs.getString("moneda") == null ? "PEN" : rs.getString("moneda"));
                         if (rs.getString("enlace_pago") != null) hechos.put("enlace_pago", rs.getString("enlace_pago"));
+                        // Specs/018: cada persona recibe su propia orden; el bot la pide con el botón de pago.
+                        if ("CRM".equals(rs.getString("modo_cobro"))) hechos.put("cobra_el_crm", true);
                     }
                     return Map.entry(id, contenido);
                 }).list().forEach(fila -> {

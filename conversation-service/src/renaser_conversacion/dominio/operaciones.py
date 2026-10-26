@@ -56,6 +56,9 @@ INSCRITO_PAGO_PENDIENTE = (
     "Tu inscripción quedó registrada. Tu entrada se activa cuando se confirme tu pago: "
     "alguien del equipo te escribirá por aquí para ayudarte a completarlo."
 )
+INSCRITO_CON_COBRO = (
+    "Tu inscripción quedó registrada. {instruccion} Apenas se confirme tu pago te llega tu entrada por aquí."
+)
 ENTRADA_PAGO_PENDIENTE = (
     "Tu entrada se activa cuando se confirme tu pago. Si ya pagaste, envía tu comprobante por aquí "
     "y el equipo lo revisa."
@@ -779,6 +782,9 @@ class HerramientasNegocio:
     @staticmethod
     def _texto_resultado(s, r):
         if r.reason == PAGO_PENDIENTE:
+            if r.estado == "APLICADA" and r.instruccion_pago is not None:
+                # Spec 018: la campaña cobra con el CRM y la orden ya existe: cómo pagar, sin esperar a nadie.
+                return INSCRITO_CON_COBRO.format(instruccion=r.instruccion_pago.texto)
             return INSCRITO_PAGO_PENDIENTE if r.estado == "APLICADA" else ENTRADA_PAGO_PENDIENTE
         if r.estado == "APLICADA":
             return {
@@ -808,8 +814,9 @@ class HerramientasNegocio:
             return [("resultado", {"type": "text", "body": texto})], True
         tipo = s.operation.type
         if r.reason == PAGO_PENDIENTE:
-            # Inscrito sin entrada: nada de botones de QR; una persona del equipo sigue con el pago.
-            return [("resultado", {"type": "text", "body": texto})], True
+            # Inscrito sin entrada: nada de botones de QR. Con la instrucción de pago del CRM, la persona paga
+            # sola; sin ella, una persona del equipo sigue con el pago.
+            return [("resultado", {"type": "text", "body": texto})], r.instruccion_pago is None
         if tipo == "INSCRIBIR":
             registro = r.crm_ids["registro_id"]
             etiquetas, facts = {}, {}

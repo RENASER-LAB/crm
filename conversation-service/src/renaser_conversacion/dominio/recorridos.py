@@ -92,6 +92,10 @@ ETIQUETAS = {
 }
 GRUPO = "¡Claro! 🙌 Este es el enlace de nuestro grupo de WhatsApp:\n{enlace}"
 ENLACE_PAGO = "Este es tu enlace de pago:\n{enlace}"
+COBRO_NO_DISPONIBLE = (
+    "En este momento no puedo generar tu código de pago. "
+    "Alguien del equipo te escribe por aquí para ayudarte."
+)
 BOTON_LISTA = "Ver opciones"
 GRATUITA = "💳 Precio: es gratis, no tiene costo 🙌"
 # Preguntas por un dato publicado del evento, dentro de un recorrido abierto. Las reconoce el código
@@ -267,6 +271,8 @@ def datos_de_campana(publicaciones: list[dict], campana_id, grupo_url: str = "")
         "enlace_pago": campana.get("enlace_pago"),
         "precio": _precio(campana) if campana.get("acceso") == "PAGO" else None,
         "grupo": grupo_url or None,
+        # Spec 018: no es un marcador; dice que el botón de pago pide la orden de la persona al CRM.
+        "cobra_el_crm": "si" if campana.get("cobra_el_crm") else None,
     }
     if dias:
         datos["fecha"] = _fechas_texto(sorted({_fecha(d["fecha"]) for d in dias}))
@@ -943,6 +949,11 @@ class Recorridos:
                 return derivar("recorrido_dato_faltante")
             propuesta = con_los_botones_del_paso(GRUPO.format(enlace=eleccion.enlace))
             propuesta.efecto_grupo = eleccion.efecto()
+        elif tipo == "ENLACE_PAGO" and datos.get("cobra_el_crm"):
+            # Spec 018: cada persona paga su propia orden. Sin inscripción, primero se inscribe (y de ahí
+            # sale su código); inscrita, se le da su instrucción, la misma mientras esté en plazo.
+            propuesta = await self._cobrar(turno, campana)
+            datos_nuevos = propuesta.datos
         elif tipo == "ENLACE_PAGO":
             if not datos.get("enlace_pago"):
                 return derivar("recorrido_dato_faltante")
@@ -1034,6 +1045,35 @@ class Recorridos:
         facts = propio["contenido"]["facts"]
         facts["dias"] = dias_de_campana(campana, facts) or facts.get("dias") or []
         return [propio]
+
+    async def _cobrar(self, turno: dict, campana: dict) -> Propuesta:
+        """El botón de pago de una campaña que cobra con el CRM (spec 018)."""
+        h = self.herramientas
+        if h is None:
+            return Propuesta(respuesta=COBRO_NO_DISPONIBLE, derivar=True, motivo="recorrido_cobro_sin_crm")
+        mensaje = turno["entradas"][-1]
+        try:
+            sujeto = h._sujeto(turno, mensaje)
+            identidad = await h.crm.resolver_identidad(
+                ResolverIdentidad(subject_ref=sujeto, proposito="CONSULTAR_REGISTRO")
+            )
+            registros = []
+            if identidad.estado == "VINCULADA":
+                pagina = await h.crm.registros(identidad, evento_id=UUID(str(campana["evento_id"])), limit=10)
+                registros = pagina["items"]
+            if not registros:
+                return await self._inscribir(turno, campana)
+            operacion = await h.crm.resolver_identidad(
+                ResolverIdentidad(subject_ref=sujeto, proposito="OPERACION")
+            )
+            cobro = await h.crm.cobro(operacion, registros[0].registro_id)
+        except Exception:  # noqa: BLE001 - sin CRM no se inventa un código: pasa a una persona
+            return Propuesta(respuesta=COBRO_NO_DISPONIBLE, derivar=True, motivo="recorrido_cobro_sin_crm")
+        if cobro.estado != "LISTA" or not cobro.texto:
+            return Propuesta(
+                respuesta=COBRO_NO_DISPONIBLE, derivar=True, motivo="recorrido_cobro_" + cobro.estado.lower()
+            )
+        return Propuesta(respuesta=cobro.texto, motivo="recorrido_cobro_crm")
 
     async def _reenviar_qr(self, turno: dict, campana: dict) -> Propuesta | None:
         h = self.herramientas

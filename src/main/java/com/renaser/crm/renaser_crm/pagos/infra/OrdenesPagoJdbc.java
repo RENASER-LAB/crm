@@ -119,6 +119,12 @@ class OrdenesPagoJdbc implements OrdenesPago {
                 .param(asistenteId).query(Long.class).single() > 0;
     }
 
+    @Override
+    public List<OrdenPago> deAsistente(UUID asistenteId) {
+        return jdbc.sql("select " + COLUMNAS + " from crm.orden_pago where asistente_id = ? order by creada_en desc")
+                .param(asistenteId).query(OrdenesPagoJdbc::orden).list();
+    }
+
     /** Solo una pendiente por persona y campaña: la marca existe mientras está pendiente. */
     private static String pendienteClave(OrdenPago o) {
         return o.estado() == EstadoOrden.PENDIENTE ? o.asistenteId() + ":" + o.campanaId() : null;

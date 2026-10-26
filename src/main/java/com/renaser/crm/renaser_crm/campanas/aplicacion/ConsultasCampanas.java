@@ -35,7 +35,8 @@ public class ConsultasCampanas {
                                long version, String ciudad, Integer cupos, String modalidad, String acceso,
                                java.math.BigDecimal precio, String moneda, String enlacePago, String comoLlegar,
                                String quienDirige,
-                               @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime horaRegistro) {
+                               @com.fasterxml.jackson.annotation.JsonFormat(pattern = "HH:mm") LocalTime horaRegistro,
+                               String modoCobro) {
     }
 
     /**
@@ -170,7 +171,7 @@ public class ConsultasCampanas {
                 c.getEstado().name(), c.isRutaActiva(), rutaRespuestas(c.getId()), inscripcionWa, c.getSaludoWa(),
                 suyas, dias(c.getId()), c.getVersion(), c.getCiudad(), c.getCupos(), c.getModalidad().name(),
                 c.getAcceso().name(), c.getPrecio(), c.getMoneda(), c.getEnlacePago(), c.getComoLlegar(),
-                c.getQuienDirige(), c.getHoraRegistro());
+                c.getQuienDirige(), c.getHoraRegistro(), c.getModoCobro().name());
     }
 
     private List<DiaCampanaVista> dias(UUID campanaId) {

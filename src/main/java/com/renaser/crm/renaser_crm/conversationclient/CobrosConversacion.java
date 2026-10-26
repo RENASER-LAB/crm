@@ -1,0 +1,52 @@
+package com.renaser.crm.renaser_crm.conversationclient;
+
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.renaser.crm.renaser_crm.attendee.Asistente;
+import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.pagos.Cobros;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * {@code POST /cobros}: la instrucción de pago de una persona inscrita, para el botón de pago del bot (specs/018).
+ * Igual que una operación: solo con un vínculo vigente y para un registro de ese mismo teléfono.
+ */
+@Service
+public class CobrosConversacion {
+
+    private final JsonContrato c;
+    private final ConsultasConversacion consultas;
+    private final AsistenteRepository asistentes;
+    private final Cobros cobros;
+
+    public CobrosConversacion(JsonContrato c, ConsultasConversacion consultas, AsistenteRepository asistentes,
+                              Cobros cobros) {
+        this.c = c;
+        this.consultas = consultas;
+        this.asistentes = asistentes;
+        this.cobros = cobros;
+    }
+
+    @Transactional
+    public JsonNode instruccion(IntegracionCredenciales.Permiso p, JsonNode n) {
+        JsonNode s = n.path("subject_ref");
+        String telefono = consultas.exigirVinculo(p, c.id(s, "account_id", true), c.id(s, "conversation_id", true),
+                c.id(n, "vinculo_id", true), "OPERACION");
+        UUID registro = c.id(n, "registro_id", false);
+        Asistente a = asistentes.findById(registro).filter(x -> x.getTelefonoNormalizado().equals(telefono))
+                .orElseThrow(() -> new ErrorIntegracion(404, "registro_no_visible"));
+        p.evento(a.getEventoId());
+        Cobros.InstruccionDePago i = cobros.instruccionPara(registro);
+        ObjectNode r = c.json.createObjectNode().put("estado", i.estado());
+        if (i.lista()) {
+            r.put("codigo", i.codigo()).put("texto", i.texto()).put("vence_en", i.venceEn().toString())
+                    .put("monto", i.monto().toPlainString()).put("moneda", i.moneda());
+        }
+        return r;
+    }
+}

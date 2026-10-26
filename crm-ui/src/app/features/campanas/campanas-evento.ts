@@ -44,9 +44,17 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
   return [d.sede?.trim(), d.direccion?.trim()].filter(Boolean).join(' · ');
 }
 
+/** Gratuito, de pago o mixto según sus campañas; `null` sin campañas (specs/018, AC-12). */
+export function tipoDeEvento(campanas: readonly Pick<Campana, 'acceso'>[]): 'Gratuito' | 'De pago' | 'Mixto' | null {
+  if (!campanas.length) return null;
+  const pago = campanas.filter((c) => c.acceso === 'PAGO').length;
+  return pago === 0 ? 'Gratuito' : pago === campanas.length ? 'De pago' : 'Mixto';
+}
+
 /** «Gratis · sin límite de cupos · Presencial»: cuánto y cómo, en una línea. */
 export function condicionesDeCampana(c: Campana): string {
-  const entrada = c.acceso === 'PAGO' ? `De pago${c.precio != null ? ` · S/ ${c.precio}` : ''}` : 'Gratis';
+  const cobro = c.modoCobro === 'CRM' ? ' · cobro del CRM' : '';
+  const entrada = c.acceso === 'PAGO' ? `De pago${c.precio != null ? ` · S/ ${c.precio}` : ''}${cobro}` : 'Gratis';
   const cupos = c.cupos != null ? `${c.cupos} cupos` : 'sin límite de cupos';
   return [entrada, cupos, MODALIDADES[c.modalidad ?? 'PRESENCIAL']].join(' · ');
 }
@@ -67,6 +75,7 @@ export function condicionesDeCampana(c: Campana): string {
       <div class="titulo">
         <h1>Campañas</h1>
         @if (evento(); as ev) { <p class="muted nombre-evento" [title]="ev.nombre">{{ ev.nombre }}</p> }
+        @if (tipo(); as t) { <span class="badge tipo-evento" [attr.data-tipo]="t">{{ t }}</span> }
       </div>
       <a class="boton primary nueva" [routerLink]="['/eventos/nuevo']" [queryParams]="{ evento: eventoId }">+ Nueva campaña</a>
     </header>
@@ -225,6 +234,7 @@ export class CampanasEvento {
 
   protected readonly evento = signal<EventoDetalle | null>(null);
   protected readonly campanas = signal<Campana[]>([]);
+  protected readonly tipo = computed(() => tipoDeEvento(this.campanas()));
   protected readonly cargando = signal(true);
   protected readonly errorCarga = signal<string | null>(null);
   protected readonly ocupado = signal(false);
