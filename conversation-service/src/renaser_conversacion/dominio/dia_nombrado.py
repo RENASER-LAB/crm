@@ -24,7 +24,7 @@ _PATRONES = (
     ),
     ("fecha_con_mes", re.compile(rf"\b(?P<numero>\d{{1,2}})\s+de\s+{_MES}\b")),
     ("pasado_manana", re.compile(r"\bpasado\s+manana\b")),
-    ("manana", re.compile(r"(?<!\bla )(?<!\besta )(?<!\bpor la )\bmanana\b(?!\s+(?:a las|desde))")),
+    ("manana", re.compile(r"(?<!\bla )(?<!\besta )(?<!\bpor la )\bmanana\b")),
     ("hoy", re.compile(r"\bhoy\b")),
     ("semana", re.compile(rf"\b{_DIA_SEMANA}\b")),
     ("numero_del_mes", re.compile(r"\bel\s+(?P<numero>\d{1,2})\b(?!\s*[/:\-]|\s*(?:h\b|horas|am\b|pm\b))")),

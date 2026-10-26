@@ -31,6 +31,7 @@ def dia(texto, dias=DIAS, ahora=AHORA):
         ("quiero ir hoy", "d0"),
         ("mañana", "d1"),
         ("manana", "d1"),
+        ("mañana a las 5", "d1"),
         ("pasado mañana", "d2"),
         ("pasado manana", "d2"),
         ("el 30", "d2"),
