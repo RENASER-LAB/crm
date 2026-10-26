@@ -240,6 +240,18 @@ def _oferta_por_dia(pid, dias: list[dict], nombrado: str | None):
     return resumen, cierre, None, filas
 
 
+def _dias_abiertos_del_evento(turno, evento_id) -> dict[str, dict]:
+    """Los días abiertos (por id) del evento, según las publicaciones vigentes del turno."""
+    for publicacion in turno["publicaciones"]:
+        datos = _inscribible(publicacion["contenido"])
+        if datos and datos["evento_id"] == str(evento_id):
+            return {d["id"]: d for d in _dias_abiertos(datos["facts"], ahora())}
+    return {}
+
+
+SUMAR_DIA = re.compile(r"\b(tambien|también|ademas|además|agrega\w*|añade\w*|anade\w*|suma\w*|incluy\w*)\b")
+
+
 class HerramientasNegocio:
     def __init__(self, almacen, crm):
         self.almacen, self.crm = almacen, crm
@@ -306,7 +318,12 @@ class HerramientasNegocio:
             permitidos = {
                 "CONFIRMAR_PARTICIPACION": lambda: f"confirmar:{op.registro_id}",
                 "CANCELAR_PARTICIPACION": lambda: f"cancelar:{op.registro_id}",
-                "ELEGIR_DIAS": lambda: f"dias:{op.registro_id}:" + ",".join(str(d) for d in op.dias),
+                # «Sumar vie 31/10» lleva solo el día nuevo; la unión con los ya inscritos la arma el bot.
+                "ELEGIR_DIAS": lambda: (
+                    boton
+                    if boton == f"sumar:{op.registro_id}:{op.dias[-1]}"
+                    else f"dias:{op.registro_id}:" + ",".join(str(d) for d in op.dias)
+                ),
                 "REENVIAR_QR": lambda: f"qr:{op.registro_id}:{op.dia_id}",
                 # «Acepto: todos» o un día concreto; el día viaja literal en el ID del botón.
                 "INSCRIBIR": lambda: (
@@ -650,6 +667,50 @@ class HerramientasNegocio:
             respuesta=cuerpo, contenido=contenido, datos=captados, motivo="oferta_consentimiento"
         )
 
+    async def _ofrecer_sumar_dia(self, turno, mensaje) -> Propuesta | None:
+        """«También el viernes» de quien ya está inscrito: ofrece sumar ese día, sin perder los suyos.
+
+        Solo propone con un botón; si no hay un único día nuevo y claro, no dice nada (sigue el modelo)."""
+        texto = " ".join(e["texto"] for e in turno["entradas"] if e["tipo"] == "text").lower()
+        if not SUMAR_DIA.search(texto) or turno["cuenta_id"] not in self.crm.cuentas:
+            return None
+        try:
+            async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
+                identidad = await self.crm.resolver_identidad(
+                    ResolverIdentidad(
+                        subject_ref=self._sujeto(turno, mensaje), proposito="CONSULTAR_REGISTRO"
+                    )
+                )
+                if identidad.estado != "VINCULADA":
+                    return None
+                registros = (await self.crm.registros(identidad, limit=100))["items"]
+        except (ErrorDominio, TimeoutError):
+            return None
+        ofertas = []
+        for r in registros:
+            abiertos = _dias_abiertos_del_evento(turno, r.evento_id)
+            nombrado = dia_nombrado(texto, _con_fecha(list(abiertos.values())), ahora())
+            if r.estado in ("REGISTRADO", "CONFIRMADO") and nombrado and UUID(nombrado) not in r.dias:
+                ofertas.append((r, abiertos[nombrado]))
+        if len(ofertas) != 1:
+            return None
+        registro, dia = ofertas[0]
+        cuerpo = (
+            f"Ya estás inscrito. ¿Quieres sumar {_nombre_dia(dia)}? Conservas tus otros días "
+            "y no hay otro cobro. Pulsa el botón para confirmarlo."
+        )
+        contenido = ContenidoInteractivo(
+            type="interactive",
+            body=cuerpo,
+            buttons=[
+                {
+                    "id": f"sumar:{registro.registro_id}:{dia['id']}",
+                    "title": _titulo(f"Sumar {_nombre_dia(dia)}"),
+                }
+            ],
+        )
+        return PropuestaInteractiva(respuesta=cuerpo, contenido=contenido, motivo="oferta_sumar_dia")
+
     async def atender_turno(self, turno) -> Propuesta | None:
         """Los botones del usuario autorizan; el modelo nunca elige una acción comercial."""
         mensaje = turno["entradas"][-1]
@@ -661,7 +722,9 @@ class HerramientasNegocio:
             or turno.get("intencion") == "inscribir"
             or (not boton and self._quiere_inscribirse(turno))
         )
-        if not ofrecer and partes[0] not in {"inscribir", "confirmar", "cancelar", "dias", "qr"}:
+        if not ofrecer and partes[0] not in {"inscribir", "confirmar", "cancelar", "dias", "sumar", "qr"}:
+            if not boton:
+                return await self._ofrecer_sumar_dia(turno, mensaje)
             return None
         if turno["cuenta_id"] not in self.crm.cuentas:
             return Propuesta(
@@ -699,12 +762,19 @@ class HerramientasNegocio:
                             "confirmar": "CONFIRMAR_PARTICIPACION",
                             "cancelar": "CANCELAR_PARTICIPACION",
                             "dias": "ELEGIR_DIAS",
+                            "sumar": "ELEGIR_DIAS",
                             "qr": "REENVIAR_QR",
                         }[partes[0]],
                         "registro_id": registro_id,
                     }
                     if partes[0] == "dias" and len(partes) == 3:
                         op["dias"] = [UUID(d) for d in partes[2].split(",")]
+                    elif partes[0] == "sumar" and len(partes) == 3:
+                        nuevo = UUID(partes[2])
+                        abiertos = _dias_abiertos_del_evento(turno, registro.evento_id)
+                        if str(nuevo) not in abiertos:
+                            raise ErrorDominio("dias_no_disponibles", "Ese día ya no admite inscripción", 422)
+                        op["dias"] = [*(d for d in registro.dias if d != nuevo), nuevo]
                     elif partes[0] == "qr" and len(partes) == 3:
                         op["dia_id"] = UUID(partes[2])
                 s = SolicitudOperacion(

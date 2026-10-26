@@ -1,5 +1,6 @@
 """Oferta de inscripción por día (spec 020): botones, lista y «sumar un día». Sin base ni red."""
 
+import asyncio
 from contextlib import contextmanager
 from datetime import timedelta
 from types import SimpleNamespace
@@ -7,8 +8,9 @@ from uuid import uuid4
 
 import pytest
 
+from renaser_conversacion.dominio.contratos import SujetoCanal
 from renaser_conversacion.dominio.dia_nombrado import SEMANA, fecha_en_lima
-from renaser_conversacion.dominio.modelos import ahora
+from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, nuevo_id
 from renaser_conversacion.dominio.operaciones import HerramientasNegocio, PropuestaInteractiva
 
 CONSENTIMIENTO = "Autorizo a RENASER a enviarme mi entrada y recordatorios por WhatsApp."
@@ -195,3 +197,76 @@ def test_consentimiento_que_no_cabe_deriva(herramientas):
     p = ofrecer(herramientas, turno(pub))
     assert not isinstance(p, PropuestaInteractiva) and p.derivar
     assert p.motivo == "consentimiento_extenso"
+
+
+# --- «También el viernes» (sumar un día) -------------------------------------------------------
+
+
+def sujeto(turno, mensaje):
+    return SujetoCanal(
+        account_id=nuevo_id(),
+        interlocutor="51999999999",
+        conversation_id=nuevo_id(),
+        message_id=nuevo_id(),
+        provider_message_id="wamid.1",
+        occurred_at=ahora(),
+        evidence_hash="a" * 64,
+    )
+
+
+def registro(evento_id, dias, estado="CONFIRMADO"):
+    return SimpleNamespace(registro_id=uuid4(), evento_id=evento_id, estado=estado, dias=list(dias))
+
+
+def sumar(publicacion, registros, texto):
+    h = HerramientasNegocio(_Almacen(), _CRM(registros))
+    h._sujeto = sujeto
+    return asyncio.run(h._ofrecer_sumar_dia(turno(publicacion, texto), None))
+
+
+def test_tambien_otro_dia_ofrece_sumar_solo_ese_dia():
+    pub, evento_id, dias = evento(7)
+    r = registro(evento_id, [dias[1]])
+    p = sumar(pub, [r], f"también el {dia_de_semana(pub, 2)}")
+    assert p.motivo == "oferta_sumar_dia"
+    assert ids(p.contenido) == [f"sumar:{r.registro_id}:{dias[2]}"]
+    assert p.contenido.buttons[0].title.startswith("Sumar ")
+
+
+def test_sumar_un_dia_que_ya_tiene_no_ofrece_nada():
+    pub, evento_id, dias = evento(7)
+    assert sumar(pub, [registro(evento_id, [dias[2]])], f"también el {dia_de_semana(pub, 2)}") is None
+
+
+def test_sin_palabra_de_sumar_no_ofrece_nada():
+    pub, evento_id, dias = evento(7)
+    assert sumar(pub, [registro(evento_id, [dias[1]])], f"el {dia_de_semana(pub, 2)}") is None
+
+
+def test_sin_dia_claro_o_sin_registro_vigente_no_ofrece_nada():
+    pub, evento_id, dias = evento(7)
+    assert sumar(pub, [registro(evento_id, [dias[1]])], "también quiero ir") is None
+    assert sumar(pub, [], f"también el {dia_de_semana(pub, 2)}") is None
+    cancelado = registro(evento_id, [dias[1]], estado="CANCELADO")
+    assert sumar(pub, [cancelado], f"también el {dia_de_semana(pub, 2)}") is None
+
+
+def test_un_boton_sumar_exige_que_el_dia_siga_abierto():
+    from renaser_conversacion.dominio.operaciones import _dias_abiertos_del_evento
+
+    pub, evento_id, dias = evento(3)
+    abiertos = _dias_abiertos_del_evento(turno(pub), evento_id)
+    assert set(abiertos) == {str(d) for d in dias}
+    assert _dias_abiertos_del_evento(turno(pub), uuid4()) == {}
+
+
+def test_error_de_dominio_del_crm_no_rompe_la_conversacion():
+    pub, evento_id, dias = evento(7)
+    h = HerramientasNegocio(_Almacen(), _CRM())
+    h._sujeto = sujeto
+
+    async def falla(peticion):
+        raise ErrorDominio("crm_temporal", "caído", 503)
+
+    h.crm.resolver_identidad = falla
+    assert asyncio.run(h._ofrecer_sumar_dia(turno(pub, f"también el {dia_de_semana(pub, 2)}"), None)) is None
