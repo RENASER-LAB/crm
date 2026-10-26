@@ -27,9 +27,11 @@ spring:
     multipart:
       # El techo común de cualquier subida; después cada una aplica su propio tope. El HTML de una
       # campaña, que trae las imágenes en base64, hasta 5 MB (renaser.campanas.max-bytes); la foto
-      # de un flyer, hasta 7 MB.
-      max-file-size: 8MB
-      max-request-size: 9MB
+      # de un flyer, hasta 7 MB; el archivo de una bienvenida (specs/019), con los topes de WhatsApp: imagen 5 MB,
+      # video 16 MB, documento 100 MB. Lo grande va a un archivo temporal, no a la memoria.
+      max-file-size: 101MB
+      max-request-size: 102MB
+      file-size-threshold: 2MB
   mail:
     # SMTP de cualquier proveedor: Gmail, Brevo, SendGrid o el correo corporativo. Cambiar de
     # proveedor es cambiar estas cuatro variables, nunca código.
@@ -94,6 +96,10 @@ renaser:
     # Origen absoluto donde vive /entrada. En producción, la URL pública del servicio.
     # Vacío en local: el correo sale igual, con el QR pero sin el enlace.
     base-entrada: ${CORREO_BASE_ENTRADA:}
+  archivos:
+    # Firma de los enlaces temporales con que Meta descarga los archivos de las bienvenidas (specs/019). Vacío = uno
+    # al azar al arrancar: sirve con una instancia, porque el enlace se firma justo antes de cada envío.
+    secreto: ${RENASER_ARCHIVOS_SECRETO:}
   pagos:
     # Núcleo de pagos (specs/018). Una orden vale 24 h; las pendientes sin aviso se le consultan a la pasarela
     # entre los 2 min y las 48 h de creadas, cada 5 min; las vencidas se marcan cada 10 min.
