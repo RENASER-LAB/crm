@@ -40,6 +40,8 @@ public abstract class PruebaDeIntegracion {
 
     /** Orden de borrado: hijos antes que padres. */
     private static final List<String> TABLAS = List.of(
+            // Núcleo de pagos (V45): el aviso apunta a la orden; la orden, a asistente, campaña, evento y cuenta.
+            "aviso_pago", "orden_pago", "cuenta_cobro",
             // Pagos con Hotmart (V34): la compra apunta a asistente y evento; el producto, a evento.
             "compra_hotmart", "hotmart_producto", "hotmart_aviso",
             "conversacion_operacion", "conversacion_vinculo", "conversacion_contacto", "conversacion_cerrojo",
