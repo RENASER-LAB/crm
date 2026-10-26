@@ -38,7 +38,13 @@ Meetup y Joinnus. Así los recordatorios, el QR y la entrada son solo de los dí
      una fila es aceptar e inscribirse en ese día. La última fila, «Todos los días», es la opción explícita.
   4. **Sumar un día** después de inscribirse («también el viernes»): el bot ofrece un botón «Sumar vie 31/10» y,
      al pulsarlo, envía `ELEGIR_DIAS` con la unión de los días (sin perder los anteriores).
-  5. Campaña restringida a días (`(c:…)`): solo esos días, igual que hoy.
+  5. Campaña restringida a días (`(c:…)`): la oferta muestra solo esos días **y el CRM inscribe solo en ellos**
+     (hallazgo de la evaluación del 26/10: hoy se mostraban y se inscribían todos). «Todos» significa todos los de
+     la campaña.
+  6. **Cambiar de día** después de inscribirse («mejor el sábado», «solo el sábado»): el bot ofrece «Cambiar a sáb
+     31/10» y deja únicamente ese día. Lo quitado deja de tener QR y recordatorios.
+  7. La agenda sigue a los días en el CRM: al sumar un día estando confirmado se programan sus recordatorios y al
+     quitar uno se cancelan los pendientes (evento `DiasDeAsistenteCambiados`).
 - Queda fuera: paquetes o precios por día (se paga por evento o por campaña); quitar días (sigue como hoy);
   cambios en el CRM; leer el día de mensajes anteriores al turno.
 
@@ -69,9 +75,13 @@ No aplica (mensajes interactivos de WhatsApp).
   dd/mm» y, al pulsarlo, queda inscrita en jueves y viernes.
 - AC-06: Dado un evento de pago, cuando suma un día tras pagar, entonces no hay un segundo cobro y solo recibe
   recordatorios y QR de los días elegidos.
-- AC-07: Dada una campaña restringida a días, entonces solo se ofrecen esos días.
+- AC-07: Dada una persona que llega por el enlace `(c:…)` de una campaña limitada a un día, entonces se le ofrece
+  solo ese día y queda inscrita solo en él (CRM incluido); con varias, la lista solo trae esos.
 - AC-08: Dado un evento de 1 o 2 días, entonces la oferta es la de hoy.
 - AC-09: Dado un consentimiento que no cabe en 1024 caracteres, entonces deriva a una persona, igual que hoy.
+- AC-11: Dada una inscripción, cuando escribe «mejor solo el sábado», entonces se le ofrece «Cambiar a sáb dd/mm» y,
+  al pulsarlo, queda solo en el sábado, sin entrada ni recordatorios de los otros días y sin otro cobro.
+- AC-12: Dada una persona confirmada, cuando suma un día, entonces el CRM programa los recordatorios de ese día.
 - AC-10: Dada la bienvenida de la spec 019, cuando suma un día, entonces no se envía de nuevo.
 
 ## Casos límite y errores

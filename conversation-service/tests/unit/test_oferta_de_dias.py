@@ -8,6 +8,7 @@ from uuid import uuid4
 
 import pytest
 
+from renaser_conversacion.dominio import operaciones
 from renaser_conversacion.dominio.contratos import SujetoCanal
 from renaser_conversacion.dominio.dia_nombrado import SEMANA, fecha_en_lima
 from renaser_conversacion.dominio.modelos import ErrorDominio, ahora, nuevo_id
@@ -17,8 +18,11 @@ CONSENTIMIENTO = "Autorizo a RENASER a enviarme mi entrada y recordatorios por W
 
 
 class _Resultado:
+    def __init__(self, fila):
+        self.fila = fila
+
     def fetchone(self):
-        return {"?column?": 1}
+        return self.fila
 
 
 class _Almacen:
@@ -26,7 +30,10 @@ class _Almacen:
 
     @contextmanager
     def conexion(self):
-        yield SimpleNamespace(execute=lambda *a, **k: _Resultado())
+        # Sin enlace de campaña (atribucion_campana vacía); el resto de consultas devuelve una fila.
+        yield SimpleNamespace(
+            execute=lambda sql, *a, **k: _Resultado(None if "atribucion_campana" in sql else {"?column?": 1})
+        )
 
 
 class _CRM:
@@ -67,6 +74,7 @@ def turno(publicacion, texto=""):
     entradas = [{"tipo": "text", "texto": texto}] if texto else []
     return {
         "id": uuid4(),
+        "ambito": "ambito",
         "cuenta_id": "cuenta",
         "entradas": entradas,
         "publicaciones": [publicacion],
@@ -171,18 +179,63 @@ def test_mas_de_nueve_dias_recortan_la_lista_a_diez_filas(herramientas):
     assert f"inscribir:{pub['id']}:{dias[9]}" not in ids(c)
 
 
-def test_campana_restringida_a_dos_dias_ofrece_solo_esos(herramientas):
+def con_campana(monkeypatch, dias):
+    """La persona llegó por el enlace (c:…) de una campaña limitada a `dias`."""
+    propios = {str(d) for d in dias}
+    monkeypatch.setattr(operaciones, "_dias_de_su_campana", lambda *a: propios)
+
+
+def test_campana_de_un_dia_ofrece_solo_ese_dia(herramientas, monkeypatch):
     pub, _, dias = evento(7)
-    pub["contenido"]["facts"]["dias"] = pub["contenido"]["facts"]["dias"][:2]
+    con_campana(monkeypatch, dias[3:4])
+    p = ofrecer(herramientas, turno(pub, "quiero ir"))
+    assert ids(p.contenido) == [f"inscribir:{pub['id']}"]
+    assert p.contenido.buttons[0].title == "Acepto e inscribo"
+
+
+def test_campana_de_dos_dias_ofrece_solo_esos(herramientas, monkeypatch):
+    pub, _, dias = evento(7)
+    con_campana(monkeypatch, dias[:2])
     p = ofrecer(herramientas, turno(pub, "quiero ir"))
     assert ids(p.contenido) == [f"inscribir:{pub['id']}", *(f"inscribir:{pub['id']}:{d}" for d in dias[:2])]
 
 
-def test_campana_restringida_a_cuatro_dias_lista_solo_esos(herramientas):
+def test_campana_de_cuatro_dias_lista_solo_esos(herramientas, monkeypatch):
     pub, _, dias = evento(7)
-    pub["contenido"]["facts"]["dias"] = pub["contenido"]["facts"]["dias"][2:6]
+    con_campana(monkeypatch, dias[2:6])
     c = ofrecer(herramientas, turno(pub)).contenido
     assert ids(c) == [*(f"inscribir:{pub['id']}:{d}" for d in dias[2:6]), f"inscribir:{pub['id']}"]
+
+
+def test_campana_con_dias_ya_cerrados_no_ofrece_nada(herramientas, monkeypatch):
+    pub, _, _ = evento(7)
+    con_campana(monkeypatch, [uuid4()])
+    p = ofrecer(herramientas, turno(pub))
+    assert not isinstance(p, PropuestaInteractiva) and p.motivo == "menu_sin_inscripcion"
+
+
+def test_todos_los_dias_de_un_boton_respeta_la_campana():
+    pub, _, dias = evento(7)
+    facts = pub["contenido"]["facts"]
+    assert len(operaciones._dias_del_boton("inscribir:x", facts)) == 7
+    assert operaciones._dias_del_boton("inscribir:x", facts, {str(dias[1])}) == [str(dias[1])]
+
+
+def test_dias_de_su_campana_lee_la_atribucion_y_la_campana_publicada(monkeypatch):
+    evento_id = uuid4()
+    dias = [uuid4(), uuid4()]
+    campana = {"type": "CAMPANA", "facts": {"evento_id": str(evento_id), "codigo": "AbC123", "dias": dias}}
+    otra = {"type": "CAMPANA", "facts": {"evento_id": str(evento_id), "codigo": "otra", "dias": [uuid4()]}}
+    monkeypatch.setattr(
+        operaciones.conocimiento,
+        "publicaciones",
+        lambda conn, ambito: [{"contenido": c} for c in (otra, campana)],
+    )
+    conn = SimpleNamespace(execute=lambda *a: _Resultado({"codigo": "abc123"}))
+    assert operaciones._dias_de_su_campana(conn, "a", uuid4(), evento_id) == {str(d) for d in dias}
+    assert operaciones._dias_de_su_campana(conn, "a", uuid4(), uuid4()) is None
+    sin_enlace = SimpleNamespace(execute=lambda *a: _Resultado(None))
+    assert operaciones._dias_de_su_campana(sin_enlace, "a", uuid4(), evento_id) is None
 
 
 def test_dia_ya_cerrado_no_se_ofrece(herramientas):
@@ -270,3 +323,24 @@ def test_error_de_dominio_del_crm_no_rompe_la_conversacion():
 
     h.crm.resolver_identidad = falla
     assert asyncio.run(h._ofrecer_sumar_dia(turno(pub, f"también el {dia_de_semana(pub, 2)}"), None)) is None
+
+
+def test_cambiar_de_dia_ofrece_dejar_solo_el_nuevo():
+    pub, evento_id, dias = evento(7)
+    r = registro(evento_id, [dias[1]])
+    p = sumar(pub, [r], f"mejor el {dia_de_semana(pub, 2)}")
+    assert p.motivo == "oferta_sumar_dia"
+    assert ids(p.contenido) == [f"cambiar:{r.registro_id}:{dias[2]}"]
+    assert p.contenido.buttons[0].title.startswith("Cambiar a ")
+
+
+def test_cambiar_al_mismo_dia_que_ya_tiene_no_ofrece_nada():
+    pub, evento_id, dias = evento(7)
+    assert sumar(pub, [registro(evento_id, [dias[2]])], f"solo el {dia_de_semana(pub, 2)}") is None
+
+
+def test_solo_un_dia_estando_en_dos_ofrece_quedarse_con_ese():
+    pub, evento_id, dias = evento(7)
+    r = registro(evento_id, [dias[1], dias[2]])
+    p = sumar(pub, [r], f"solo el {dia_de_semana(pub, 2)}")
+    assert ids(p.contenido) == [f"cambiar:{r.registro_id}:{dias[2]}"]

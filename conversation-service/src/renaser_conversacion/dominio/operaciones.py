@@ -24,7 +24,7 @@ from renaser_conversacion.dominio.contratos import (
     SolicitudOperacion,
     SujetoCanal,
 )
-from renaser_conversacion.dominio.dia_nombrado import dia_nombrado, etiqueta_del_dia
+from renaser_conversacion.dominio.dia_nombrado import dia_nombrado, etiqueta_del_dia, sin_tildes
 from renaser_conversacion.dominio.modelos import (
     DatoCaptado,
     ErrorDominio,
@@ -194,11 +194,33 @@ def _vigencia(conn, ambito: str, publicacion_id, op) -> str | None:
     return None
 
 
-def _dias_del_boton(boton: str, facts: dict) -> list[str]:
+def _dias_de_su_campana(conn, ambito: str, conversacion_id, evento_id) -> set[str] | None:
+    """Los días a que se limita la campaña del enlace `(c:…)` con que llegó la persona; None si no limita."""
+    fila = conn.execute(
+        "SELECT codigo FROM atribucion_campana WHERE conversacion_id=%s ORDER BY created_at DESC LIMIT 1",
+        (conversacion_id,),
+    ).fetchone()
+    if not fila:
+        return None
+    for p in conocimiento.publicaciones(conn, ambito):
+        contenido = p["contenido"] or {}
+        facts = contenido.get("facts") or {}
+        if (
+            contenido.get("type") == "CAMPANA"
+            and str(facts.get("evento_id")) == str(evento_id)
+            and str(facts.get("codigo") or "").lower() == fila["codigo"].lower()
+        ):
+            return {str(d) for d in facts.get("dias") or []} or None
+    return None
+
+
+def _dias_del_boton(boton: str, facts: dict, restringidos: set[str] | None = None) -> list[str]:
     partes = boton.split(":")
     if len(partes) == 3:
         return [str(UUID(partes[2]))]
-    return [d["id"] for d in _dias_abiertos(facts, ahora())]
+    return [
+        d["id"] for d in _dias_abiertos(facts, ahora()) if restringidos is None or d["id"] in restringidos
+    ]
 
 
 def _con_fecha(dias: list[dict]) -> list[dict]:
@@ -249,7 +271,8 @@ def _dias_abiertos_del_evento(turno, evento_id) -> dict[str, dict]:
     return {}
 
 
-SUMAR_DIA = re.compile(r"\b(tambien|también|ademas|además|agrega\w*|añade\w*|anade\w*|suma\w*|incluy\w*)\b")
+SUMAR_DIA = re.compile(r"\b(tambien|ademas|agrega\w*|anade\w*|suma\w*|incluy\w*)\b")
+CAMBIAR_DIA = re.compile(r"\b(cambi\w*|mejor|en vez|en lugar|reemplaz\w*|solo|solamente|unicamente)\b")
 
 
 class HerramientasNegocio:
@@ -321,7 +344,8 @@ class HerramientasNegocio:
                 # «Sumar vie 31/10» lleva solo el día nuevo; la unión con los ya inscritos la arma el bot.
                 "ELEGIR_DIAS": lambda: (
                     boton
-                    if boton == f"sumar:{op.registro_id}:{op.dias[-1]}"
+                    if boton
+                    in (f"sumar:{op.registro_id}:{op.dias[-1]}", f"cambiar:{op.registro_id}:{op.dias[0]}")
                     else f"dias:{op.registro_id}:" + ",".join(str(d) for d in op.dias)
                 ),
                 "REENVIAR_QR": lambda: f"qr:{op.registro_id}:{op.dia_id}",
@@ -342,10 +366,12 @@ class HerramientasNegocio:
                     "SELECT contenido FROM publicacion WHERE id=%s AND ambito=%s", (publicacion_id, ambito)
                 ).fetchone()
                 datos = _inscribible(ofrecida["contenido"]) if ofrecida else None
+                restringidos = _dias_de_su_campana(conn, ambito, sujeto.conversation_id, op.evento_id)
                 if (
                     not datos
                     or datos["evento_id"] != str(op.evento_id)
-                    or sorted(_dias_del_boton(boton, datos["facts"])) != sorted(str(d) for d in op.dias)
+                    or sorted(_dias_del_boton(boton, datos["facts"], restringidos))
+                    != sorted(str(d) for d in op.dias)
                     or datos["consentimiento"]
                     != {"texto": op.consentimiento.texto, "version": op.consentimiento.version}
                 ):
@@ -463,12 +489,15 @@ class HerramientasNegocio:
                 ORDER BY m.secuencia DESC LIMIT 1""",
                 (turno["id"], mensaje["secuencia"]),
             ).fetchone()
-        datos = _inscribible(ofrecida["contenido"]) if ofrecida else None
+            datos = _inscribible(ofrecida["contenido"]) if ofrecida else None
+            restringidos = (
+                _dias_de_su_campana(conn, turno["ambito"], turno["id"], datos["evento_id"]) if datos else None
+            )
         if not datos or not nombre:
             raise ErrorDominio(
                 "inscripcion_incompleta", "Faltan nombre o datos de inscripción aprobados", 422
             )
-        dias = _dias_del_boton(boton, datos["facts"])
+        dias = _dias_del_boton(boton, datos["facts"], restringidos)
         if not dias:
             raise ErrorDominio("dias_no_disponibles", "No quedan días abiertos para inscribirse", 422)
         return {
@@ -628,6 +657,13 @@ class HerramientasNegocio:
             )
         publicacion, datos, dias = eventos[0]
         pid = publicacion["id"]
+        with self.almacen.conexion() as conn:
+            propios = _dias_de_su_campana(conn, turno["ambito"], turno["id"], datos["evento_id"])
+        if propios is not None:
+            # Llegó por el enlace (c:…) de una campaña que se limita a ciertos días: solo esos.
+            dias = [d for d in dias if d["id"] in propios]
+            if not dias:
+                return Propuesta(respuesta=SIN_INSCRIPCION, motivo="menu_sin_inscripcion")
         if len(dias) > 2:
             nombrado = None if lista_pedida else dia_nombrado(texto, _con_fecha(dias), momento)
             resumen, cierre, botones, filas = _oferta_por_dia(pid, dias, nombrado)
@@ -668,11 +704,14 @@ class HerramientasNegocio:
         )
 
     async def _ofrecer_sumar_dia(self, turno, mensaje) -> Propuesta | None:
-        """«También el viernes» de quien ya está inscrito: ofrece sumar ese día, sin perder los suyos.
+        """De quien ya está inscrito: «también el viernes» ofrece sumar ese día sin perder los suyos;
+        «mejor el sábado» o «solo el sábado», cambiar su inscripción a ese día.
 
-        Solo propone con un botón; si no hay un único día nuevo y claro, no dice nada (sigue el modelo)."""
+        Solo propone con un botón; si no hay un único día claro, no dice nada (sigue el modelo)."""
         texto = " ".join(e["texto"] for e in turno["entradas"] if e["tipo"] == "text").lower()
-        if not SUMAR_DIA.search(texto) or turno["cuenta_id"] not in self.crm.cuentas:
+        plano = sin_tildes(texto)
+        sumar = bool(SUMAR_DIA.search(plano))
+        if not (sumar or CAMBIAR_DIA.search(plano)) or turno["cuenta_id"] not in self.crm.cuentas:
             return None
         try:
             async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
@@ -690,24 +729,30 @@ class HerramientasNegocio:
         for r in registros:
             abiertos = _dias_abiertos_del_evento(turno, r.evento_id)
             nombrado = dia_nombrado(texto, _con_fecha(list(abiertos.values())), ahora())
-            if r.estado in ("REGISTRADO", "CONFIRMADO") and nombrado and UUID(nombrado) not in r.dias:
+            if r.estado not in ("REGISTRADO", "CONFIRMADO") or not nombrado:
+                continue
+            # Sumar pide un día que aún no tiene; cambiar, que su inscripción no sea ya solo ese día.
+            if (UUID(nombrado) not in r.dias) if sumar else (set(r.dias) != {UUID(nombrado)}):
                 ofertas.append((r, abiertos[nombrado]))
         if len(ofertas) != 1:
             return None
         registro, dia = ofertas[0]
-        cuerpo = (
-            f"Ya estás inscrito. ¿Quieres sumar {_nombre_dia(dia)}? Conservas tus otros días "
-            "y no hay otro cobro. Pulsa el botón para confirmarlo."
-        )
+        if sumar:
+            accion, titulo = "sumar", f"Sumar {_nombre_dia(dia)}"
+            cuerpo = (
+                f"Ya estás inscrito. ¿Quieres sumar {_nombre_dia(dia)}? Conservas tus otros días "
+                "y no hay otro cobro. Pulsa el botón para confirmarlo."
+            )
+        else:
+            accion, titulo = "cambiar", f"Cambiar a {_nombre_dia(dia)}"
+            cuerpo = (
+                f"¿Quieres cambiar tu inscripción a {_nombre_dia(dia)}? Dejarías de ir a tus otros días "
+                "y no hay otro cobro. Pulsa el botón para confirmarlo."
+            )
         contenido = ContenidoInteractivo(
             type="interactive",
             body=cuerpo,
-            buttons=[
-                {
-                    "id": f"sumar:{registro.registro_id}:{dia['id']}",
-                    "title": _titulo(f"Sumar {_nombre_dia(dia)}"),
-                }
-            ],
+            buttons=[{"id": f"{accion}:{registro.registro_id}:{dia['id']}", "title": _titulo(titulo)}],
         )
         return PropuestaInteractiva(respuesta=cuerpo, contenido=contenido, motivo="oferta_sumar_dia")
 
@@ -722,7 +767,15 @@ class HerramientasNegocio:
             or turno.get("intencion") == "inscribir"
             or (not boton and self._quiere_inscribirse(turno))
         )
-        if not ofrecer and partes[0] not in {"inscribir", "confirmar", "cancelar", "dias", "sumar", "qr"}:
+        if not ofrecer and partes[0] not in {
+            "inscribir",
+            "confirmar",
+            "cancelar",
+            "dias",
+            "sumar",
+            "cambiar",
+            "qr",
+        }:
             if not boton:
                 return await self._ofrecer_sumar_dia(turno, mensaje)
             return None
@@ -763,18 +816,23 @@ class HerramientasNegocio:
                             "cancelar": "CANCELAR_PARTICIPACION",
                             "dias": "ELEGIR_DIAS",
                             "sumar": "ELEGIR_DIAS",
+                            "cambiar": "ELEGIR_DIAS",
                             "qr": "REENVIAR_QR",
                         }[partes[0]],
                         "registro_id": registro_id,
                     }
                     if partes[0] == "dias" and len(partes) == 3:
                         op["dias"] = [UUID(d) for d in partes[2].split(",")]
-                    elif partes[0] == "sumar" and len(partes) == 3:
+                    elif partes[0] in ("sumar", "cambiar") and len(partes) == 3:
                         nuevo = UUID(partes[2])
                         abiertos = _dias_abiertos_del_evento(turno, registro.evento_id)
                         if str(nuevo) not in abiertos:
                             raise ErrorDominio("dias_no_disponibles", "Ese día ya no admite inscripción", 422)
-                        op["dias"] = [*(d for d in registro.dias if d != nuevo), nuevo]
+                        # Sumar conserva los días que ya tiene; cambiar deja solo el nuevo.
+                        conservados = (
+                            [] if partes[0] == "cambiar" else [d for d in registro.dias if d != nuevo]
+                        )
+                        op["dias"] = [*conservados, nuevo]
                     elif partes[0] == "qr" and len(partes) == 3:
                         op["dia_id"] = UUID(partes[2])
                 s = SolicitudOperacion(
