@@ -24,6 +24,7 @@ from renaser_conversacion.dominio.contratos import (
     SolicitudOperacion,
     SujetoCanal,
 )
+from renaser_conversacion.dominio.dia_nombrado import dia_nombrado, etiqueta_del_dia
 from renaser_conversacion.dominio.modelos import (
     DatoCaptado,
     ErrorDominio,
@@ -107,14 +108,15 @@ def _dias_publicados(facts: dict) -> list[dict]:
             dia_id = str(UUID(str(bruto)))
         except ValueError:
             continue
-        etiqueta, inicio = f"Día {numero}", None
+        etiqueta, inicio, fecha = f"Día {numero}", None, None
         if isinstance(dia, dict):
             try:
-                etiqueta = date.fromisoformat(str(dia.get("fecha"))).strftime("%d/%m")
+                fecha = date.fromisoformat(str(dia.get("fecha")))
+                etiqueta = fecha.strftime("%d/%m")
             except ValueError:
                 pass
             inicio = _instante(dia.get("inicio_utc"))
-        dias.append({"id": dia_id, "etiqueta": etiqueta, "inicio": inicio})
+        dias.append({"id": dia_id, "etiqueta": etiqueta, "inicio": inicio, "fecha": fecha})
     return dias
 
 
@@ -197,6 +199,45 @@ def _dias_del_boton(boton: str, facts: dict) -> list[str]:
     if len(partes) == 3:
         return [str(UUID(partes[2]))]
     return [d["id"] for d in _dias_abiertos(facts, ahora())]
+
+
+def _con_fecha(dias: list[dict]) -> list[dict]:
+    return [d for d in dias if d["fecha"]]
+
+
+def _nombre_dia(d: dict) -> str:
+    return etiqueta_del_dia(d["fecha"]) if d["fecha"] else d["etiqueta"]
+
+
+MAX_FILAS_DE_DIAS = 9  # una lista admite 10 filas y la última es «Todos los días»
+
+
+def _oferta_por_dia(pid, dias: list[dict], nombrado: str | None):
+    """Con más de dos días, cada sesión es una inscripción: el día nombrado (con «Otro día») o una lista."""
+    if nombrado:
+        d = next(d for d in dias if d["id"] == nombrado)
+        botones = [
+            {"id": f"inscribir:{pid}:{d['id']}", "title": _titulo(f"Acepto: {_nombre_dia(d)}")},
+            {"id": f"evento:{pid}:lista", "title": "Otro día"},
+        ]
+        return (
+            f"Día: {_nombre_dia(d)}",
+            "Si estás de acuerdo, pulsa «Acepto» para inscribirte.",
+            botones,
+            None,
+        )
+    filas = [
+        {"id": f"inscribir:{pid}:{d['id']}", "title": _titulo(_nombre_dia(d), 24)}
+        for d in dias[:MAX_FILAS_DE_DIAS]
+    ]
+    filas.append(
+        {"id": f"inscribir:{pid}", "title": "Todos los días", "description": f"Los {len(dias)} días"}
+    )
+    resumen = f"Hay {len(dias)} días de evento."
+    cierre = "Elige tu día en la lista: elegirlo es aceptar e inscribirte."
+    if len(dias) > MAX_FILAS_DE_DIAS:
+        cierre += " Para otro día de los siguientes, el equipo puede ayudarte."
+    return resumen, cierre, None, filas
 
 
 class HerramientasNegocio:
@@ -500,15 +541,17 @@ class HerramientasNegocio:
             if datos and dias:
                 eventos.append((publicacion, datos, dias))
         eventos.sort(key=lambda e: (proxima_fecha(e[1]["facts"]), e[1]["nombre"], str(e[0]["id"])))
+        texto = " ".join(e["texto"] for e in turno["entradas"] if e["tipo"] == "text").lower()
+        # «Otro día» (`evento:{id}:lista`) pide la lista de días aunque el texto haya nombrado uno.
+        lista_pedida = partes[0] == "evento" and partes[2:] == ["lista"]
         if partes[0] == "evento":
-            if len(partes) != 2:
+            if len(partes) not in (2, 3) or (len(partes) == 3 and not lista_pedida):
                 raise ValueError("Botón inválido")
             elegido = str(UUID(partes[1]))
             eventos = [e for e in eventos if str(e[0]["id"]) == elegido]
             if not eventos:
                 return Propuesta(respuesta=NO_DISPONIBLE, derivar=True, motivo="publicacion_no_vigente")
         else:
-            texto = " ".join(e["texto"] for e in turno["entradas"] if e["tipo"] == "text").lower()
             por_slug = [
                 e
                 for e in eventos
@@ -568,21 +611,27 @@ class HerramientasNegocio:
             )
         publicacion, datos, dias = eventos[0]
         pid = publicacion["id"]
-        botones = [
-            {"id": f"inscribir:{pid}", "title": "Acepto e inscribo" if len(dias) == 1 else "Acepto: todos"}
-        ]
-        if len(dias) == 2:
-            botones += [
-                {"id": f"inscribir:{pid}:{d['id']}", "title": _titulo(f"Acepto: {d['etiqueta']}")}
-                for d in dias
-            ]
-        cuerpo = (
-            f"Inscripción: {datos['nombre']}\nFechas: {', '.join(d['etiqueta'] for d in dias)}\n\n"
-            f"{datos['consentimiento']['texto']}\n\n"
-            "Si estás de acuerdo, pulsa una opción para aceptar e inscribirte."
-        )
         if len(dias) > 2:
-            cuerpo += " Podrás pedir cambios de días después."
+            nombrado = None if lista_pedida else dia_nombrado(texto, _con_fecha(dias), momento)
+            resumen, cierre, botones, filas = _oferta_por_dia(pid, dias, nombrado)
+        else:
+            botones = [
+                {
+                    "id": f"inscribir:{pid}",
+                    "title": "Acepto e inscribo" if len(dias) == 1 else "Acepto: todos",
+                }
+            ]
+            if len(dias) == 2:
+                botones += [
+                    {"id": f"inscribir:{pid}:{d['id']}", "title": _titulo(f"Acepto: {d['etiqueta']}")}
+                    for d in dias
+                ]
+            resumen = f"Fechas: {', '.join(d['etiqueta'] for d in dias)}"
+            cierre = "Si estás de acuerdo, pulsa una opción para aceptar e inscribirte."
+            filas = None
+        cuerpo = (
+            f"Inscripción: {datos['nombre']}\n{resumen}\n\n{datos['consentimiento']['texto']}\n\n{cierre}"
+        )
         if len(cuerpo) > 1024:
             # Recortar el consentimiento cambiaría lo aceptado: mejor atención humana.
             return Propuesta(
@@ -591,7 +640,12 @@ class HerramientasNegocio:
                 motivo="consentimiento_extenso",
                 datos=captados,
             )
-        contenido = ContenidoInteractivo(type="interactive", body=cuerpo, buttons=botones)
+        if filas:
+            contenido = ContenidoInteractivo(
+                type="interactive", body=cuerpo, button_text="Elegir día", rows=filas
+            )
+        else:
+            contenido = ContenidoInteractivo(type="interactive", body=cuerpo, buttons=botones)
         return PropuestaInteractiva(
             respuesta=cuerpo, contenido=contenido, datos=captados, motivo="oferta_consentimiento"
         )
