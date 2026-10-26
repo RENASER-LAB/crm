@@ -482,6 +482,13 @@ def correr_persona(store, admin: Admin, esc: dict, datos: dict, numero: int) -> 
         elif "espera" in paso:
             time.sleep(paso["espera"])
     final = instantanea(tel, datos)
+    with store.conexion() as conn:
+        fila = conn.execute(
+            """SELECT c.atencion, (SELECT count(*) FROM mensaje m WHERE m.conversacion_id=c.id
+            AND m.direccion='ENTRANTE') AS entrantes FROM conversacion c JOIN identidad_canal i
+            ON i.id=c.identidad_id WHERE i.interlocutor=%s""",
+            (tel,),
+        ).fetchone()
     todo = ew.salientes(store, tel)
     respuestas = "\n".join((n["texto"] or "") for n in todo)
     return {
@@ -489,6 +496,7 @@ def correr_persona(store, admin: Admin, esc: dict, datos: dict, numero: int) -> 
         "tel": tel,
         "transcripcion": transcripcion,
         "notas": notas,
+        "atencion": fila["atencion"] if fila else "-",
         "crm": final,
         "crm_antes_de_pagar": snap_pre,
         "respuestas": respuestas,
@@ -579,6 +587,9 @@ def main():
     ap.add_argument("--real", action="store_true")
     ap.add_argument("--archivo", default="evals/escenarios-flujo-completo.json")
     ap.add_argument("--solo", help="ids de montaje separados por coma")
+    ap.add_argument(
+        "--escenarios", help="ids de escenario separados por coma (dentro de los montajes elegidos)"
+    )
     ap.add_argument("--max", type=int, default=ew.MAX_POR_DEFECTO)
     ap.add_argument("--confirmo-costo", action="store_true")
     ap.add_argument("--salida", default="")
@@ -589,6 +600,11 @@ def main():
     montajes = json.loads((archivo if archivo.is_absolute() else RAIZ / archivo).read_text())["montajes"]
     if args.solo:
         montajes = [m for m in montajes if m["id"] in args.solo.split(",")]
+    if args.escenarios:
+        quiero = set(args.escenarios.split(","))
+        for m in montajes:
+            m["escenarios"] = [e for e in m["escenarios"] if e["id"] in quiero]
+        montajes = [m for m in montajes if m["escenarios"]]
     total = sum(len(m["escenarios"]) for m in montajes)
     if args.real:
         if not args.clave_modelo_de:
