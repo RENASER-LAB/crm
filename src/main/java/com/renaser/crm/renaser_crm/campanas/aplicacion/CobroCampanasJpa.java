@@ -13,16 +13,18 @@ import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
 import com.renaser.crm.renaser_crm.campanas.dominio.VarianteRepository;
 import com.renaser.crm.renaser_crm.shared.ports.CobroDeCampanas;
+import com.renaser.crm.renaser_crm.shared.ports.CondicionesDeCobro;
 
 /**
- * Si se paga para entrar, según la campaña con la que llegó la persona o, sin código, según el evento.
+ * Si se paga para entrar, según la campaña con la que llegó la persona o, sin código, según el evento; y cuánto y
+ * cómo se cobra una campaña (para el núcleo de pagos).
  *
  * <p>Sin código manda el evento: si todas sus campañas vigentes son de pago, inscribirse ahí es de pago
  * (cierra la inscripción por el menú del bot en un evento de pago). Un evento mixto o sin campañas no
  * exige pago: sin saber de qué campaña viene, no se le niega la entrada a quien venía por la gratuita.
  */
 @Service
-public class CobroCampanasJpa implements CobroDeCampanas {
+public class CobroCampanasJpa implements CobroDeCampanas, CondicionesDeCobro {
 
     private final CampanaRepository campanas;
     private final VarianteRepository variantes;
@@ -39,6 +41,14 @@ public class CobroCampanasJpa implements CobroDeCampanas {
                 .filter(c -> c.getEventoId().equals(eventoId))
                 .map(Campana::dePago)
                 .orElseGet(() -> todasDePago(eventoId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<Cobro> de(UUID campanaId) {
+        return campanas.findById(campanaId).filter(c -> !c.archivada())
+                .map(c -> new Cobro(c.getId(), c.getEventoId(), c.dePago(),
+                        c.getModoCobro() == Campana.ModoCobro.CRM, c.getPrecio(), c.getMoneda()));
     }
 
     private Optional<Campana> campanaDelCodigo(String codigo) {

@@ -53,6 +53,12 @@ public final class Acciones {
     public static final String COMPRA_HOTMART_SIN_EVENTO = "COMPRA_HOTMART_SIN_EVENTO";
     /** Pago aprobado que no se pudo asociar a nadie (sin teléfono y con un correo que no está inscrito). */
     public static final String COMPRA_HOTMART_SIN_ASISTENTE = "COMPRA_HOTMART_SIN_ASISTENTE";
+    /** Núcleo de pagos (specs/018): un aviso aplicado a una orden, con su resultado en {@code motivo}. */
+    public static final String AVISO_PAGO = "AVISO_PAGO";
+    /** Un aviso cuyo importe o moneda no coincide con la orden: no se pagó, hay que revisarlo. */
+    public static final String PAGO_MONTO_DISTINTO = "PAGO_MONTO_DISTINTO";
+    /** Se activó otra cuenta de cobro; la anterior quedó retirada. */
+    public static final String CUENTA_COBRO_ACTIVADA = "CUENTA_COBRO_ACTIVADA";
     /** Un aviso de Hotmart que no es de compra, sin transacción o más viejo que el último aplicado. */
     public static final String AVISO_HOTMART_IGNORADO = "AVISO_HOTMART_IGNORADO";
 

@@ -94,6 +94,17 @@ renaser:
     # Origen absoluto donde vive /entrada. En producción, la URL pública del servicio.
     # Vacío en local: el correo sale igual, con el QR pero sin el enlace.
     base-entrada: ${CORREO_BASE_ENTRADA:}
+  pagos:
+    # Núcleo de pagos (specs/018). Una orden vale 24 h; las pendientes sin aviso se le consultan a la pasarela
+    # entre los 2 min y las 48 h de creadas, cada 5 min; las vencidas se marcan cada 10 min.
+    vigencia-orden: ${RENASER_PAGOS_VIGENCIA:24h}
+    reconciliar-tras: 2m
+    reconciliar-hasta: 48h
+    reconciliar-intervalo-ms: ${RENASER_PAGOS_RECONCILIAR_MS:300000}
+    vencer-intervalo-ms: ${RENASER_PAGOS_VENCER_MS:600000}
+    simulador:
+      # Pasarela de mentira para ensayos. NUNCA en producción: con el perfil prod la aplicación no arranca.
+      habilitado: ${RENASER_PAGOS_SIMULADOR:false}
   hotmart:
     # Token de verificación del webhook de Hotmart (Herramientas → Webhook → Autenticación), que llega en
     # la cabecera X-HOTMART-HOTTOK. Vacío = el webhook responde 503 y no procesa nada (specs/009-pagos-hotmart).

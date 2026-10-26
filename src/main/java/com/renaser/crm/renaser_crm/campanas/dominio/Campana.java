@@ -11,6 +11,7 @@ import jakarta.persistence.Version;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -80,6 +81,11 @@ public class Campana extends EntidadBase {
 
     @Column(name = "enlace_pago")
     private String enlacePago;
+
+    /** Cómo se cobra una campaña de pago (V45): con un enlace de afuera, como hasta ahora, o con el CRM. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "modo_cobro", nullable = false)
+    private ModoCobro modoCobro = ModoCobro.ENLACE_EXTERNO;
 
     @Column(name = "como_llegar")
     private String comoLlegar;
@@ -192,4 +198,14 @@ public class Campana extends EntidadBase {
     public LocalTime getHoraRegistro() { return horaRegistro; }
     public long getVersion() { return version; }
     public boolean dePago() { return acceso == CondicionesCampana.Acceso.PAGO; }
+    public ModoCobro getModoCobro() { return modoCobro; }
+
+    public void cobrarCon(ModoCobro modo, Instant ahora) {
+        exigirActiva();
+        this.modoCobro = Objects.requireNonNull(modo, "modo");
+        this.actualizadoEn = ahora;
+    }
+
+    /** {@code ENLACE_EXTERNO}: Hotmart u otro enlace fijo. {@code CRM}: cada persona recibe su propia orden de pago. */
+    public enum ModoCobro { ENLACE_EXTERNO, CRM }
 }
