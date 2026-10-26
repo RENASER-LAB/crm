@@ -98,7 +98,8 @@ renaser:
     base-entrada: ${CORREO_BASE_ENTRADA:}
   archivos:
     # Firma de los enlaces temporales con que Meta descarga los archivos de las bienvenidas (specs/019). Vacío = uno
-    # al azar al arrancar: sirve con una instancia, porque el enlace se firma justo antes de cada envío.
+    # al azar al arrancar: solo para dev. En producción va fija (la genera deploy/desplegar.remoto.sh): el enlace de
+    # cada envío es determinista para que un reintento sea idéntico, y una clave nueva tras reiniciar lo rompería.
     secreto: ${RENASER_ARCHIVOS_SECRETO:}
   pagos:
     # Núcleo de pagos (specs/018). Una orden vale 24 h; las pendientes sin aviso se le consultan a la pasarela
