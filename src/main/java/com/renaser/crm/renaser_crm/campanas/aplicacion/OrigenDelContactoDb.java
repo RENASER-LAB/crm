@@ -93,6 +93,26 @@ public class OrigenDelContactoDb implements OrigenDelContacto {
         }
     }
 
+    @Override
+    public Optional<Origen> resolverEnEvento(String telefono, UUID eventoId) {
+        if (!propiedades.bot() || eventoId == null) {
+            return Optional.empty();
+        }
+        try {
+            Optional<String> normalizado = normalizar(telefono);
+            if (normalizado.isEmpty()) {
+                return Optional.empty();
+            }
+            String t = normalizado.get();
+            return atribucion(t, eventoId)
+                    .or(() -> interesado(t, eventoId))
+                    .or(() -> recorrido(t, eventoId));
+        } catch (RuntimeException e) {
+            log.warn("campanas.origen.fallo telefono={} detalle={}", Telefonos.enmascarar(telefono), e.getMessage());
+            return Optional.empty();
+        }
+    }
+
     // ------------------------------------------------------------------ cada fuente
 
     private Optional<Origen> porCodigo(String codigo) {
@@ -112,14 +132,20 @@ public class OrigenDelContactoDb implements OrigenDelContacto {
     }
 
     private Optional<Origen> atribucion(String telefono) {
+        return atribucion(telefono, null);
+    }
+
+    /** {@code eventoId} null = de cualquier evento. */
+    private Optional<Origen> atribucion(String telefono, UUID eventoId) {
         return primera(jdbc.sql("select a.variante_id, " + CAMPANA + """
                          from crm.campana_atribucion a
                          join crm.asistente s on s.id = a.asistente_id
                          join crm.campana c on c.id = a.campana_id
-                        where s.telefono_normalizado = ? and s.estado <> 'BAJA'
+                        where s.telefono_normalizado = :t and s.estado <> 'BAJA'
+                          and (cast(:evento as uuid) is null or c.evento_id = :evento)
                         order by a.creado_en desc
                         limit 1""")
-                .param(telefono)
+                .param("t", telefono).param("evento", eventoId)
                 .query((rs, i) -> origen(rs, true, Fuente.ATRIBUCION))
                 .list());
     }
@@ -140,24 +166,34 @@ public class OrigenDelContactoDb implements OrigenDelContacto {
     }
 
     private Optional<Origen> interesado(String telefono) {
+        return interesado(telefono, null);
+    }
+
+    private Optional<Origen> interesado(String telefono, UUID eventoId) {
         return primera(jdbc.sql("select i.variante_id, " + CAMPANA + """
                          from crm.interesado i join crm.campana c on c.id = i.campana_id
-                        where i.telefono_normalizado = ? and i.campana_id is not null
+                        where i.telefono_normalizado = :t and i.campana_id is not null
+                          and (cast(:evento as uuid) is null or c.evento_id = :evento)
                         order by i.ultimo_contacto desc
                         limit 1""")
-                .param(telefono)
+                .param("t", telefono).param("evento", eventoId)
                 .query((rs, i) -> origen(rs, true, Fuente.INTERESADO))
                 .list());
     }
 
     private Optional<Origen> recorrido(String telefono) {
+        return recorrido(telefono, null);
+    }
+
+    private Optional<Origen> recorrido(String telefono, UUID eventoId) {
         Timestamp desde = Timestamp.from(reloj.instant().minus(VENTANA_RECORRIDO));
         return primera(jdbc.sql("select r.variante_id, " + CAMPANA + """
                          from crm.bot_recorrido r join crm.campana c on c.id = r.campana_id
-                        where r.telefono_normalizado = ? and r.campana_id is not null and r.creado_en >= ?
+                        where r.telefono_normalizado = :t and r.campana_id is not null and r.creado_en >= :desde
+                          and (cast(:evento as uuid) is null or c.evento_id = :evento)
                         order by r.creado_en desc
                         limit 1""")
-                .params(telefono, desde)
+                .param("t", telefono).param("desde", desde).param("evento", eventoId)
                 .query((rs, i) -> origen(rs, true, Fuente.RECORRIDO))
                 .list());
     }

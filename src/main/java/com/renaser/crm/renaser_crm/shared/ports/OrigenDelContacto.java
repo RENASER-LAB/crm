@@ -35,6 +35,15 @@ public interface OrigenDelContacto {
 
     Optional<Origen> resolver(String telefonoNormalizado, String texto);
 
+    /**
+     * La campaña por la que llegó a <b>este</b> evento (al inscribirse por el bot). No es {@link #resolver} filtrado
+     * después: alguien que ya vino a otro evento tiene una atribución más reciente de ese otro, y filtrarla al final
+     * dejaba la inscripción nueva sin campaña. Aquí cada fuente se busca solo dentro del evento.
+     */
+    default Optional<Origen> resolverEnEvento(String telefonoNormalizado, UUID eventoId) {
+        return resolver(telefonoNormalizado, null).filter(o -> o.campanaId() != null && eventoId.equals(o.eventoId()));
+    }
+
     static Optional<String> codigoEn(String texto) {
         if (texto == null) {
             return Optional.empty();
