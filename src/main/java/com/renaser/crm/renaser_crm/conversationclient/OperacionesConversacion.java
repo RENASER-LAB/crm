@@ -136,7 +136,7 @@ public class OperacionesConversacion {
             }
             case "CONFIRMAR_PARTICIPACION", "CANCELAR_PARTICIPACION" -> c.campos(op, Set.of("type", "registro_id"), Set.of());
             case "ELEGIR_DIAS" -> { c.campos(op, Set.of("type", "registro_id", "dias"), Set.of()); c.dias(op); }
-            case "REENVIAR_QR" -> { c.campos(op, Set.of("type", "registro_id", "dia_id"), Set.of()); c.id(op, "dia_id", false); }
+            case "REENVIAR_QR", "CONFIRMAR_DIA" -> { c.campos(op, Set.of("type", "registro_id", "dia_id"), Set.of()); c.id(op, "dia_id", false); }
             default -> throw new ErrorIntegracion(422, "operacion_no_permitida");
         }
         if (!tipo.equals("INSCRIBIR")) { c.id(op, "registro_id", false); c.id(n, "vinculo_id", true); c.revision(n, "expected_version"); }
@@ -191,6 +191,11 @@ public class OperacionesConversacion {
                 boolean conEntrada = (a.getEstado() == Estado.REGISTRADO || a.getEstado() == Estado.CONFIRMADO)
                         && politica.puedeTenerEntrada(id);
                 if (conEntrada) elegidos.forEach(d -> tickets.emitirSiFalta(id, d));
+            }
+            case "CONFIRMAR_DIA" -> {
+                // «Confirmo» en la entrada de un día (specs/021): solo ese día. Sin pago no hay entrada (R0).
+                if (!politica.puedeTenerEntrada(id)) { rechazo(r, "RECHAZADA", EntradaSinPagoException.RAZON); return; }
+                if (!estados.confirmarDia(id, c.id(op, "dia_id", false), p.actor())) { rechazo(r, "RECHAZADA", "dia_no_confirmable"); return; }
             }
             case "REENVIAR_QR" -> {
                 if (!politica.puedeTenerEntrada(id)) { rechazo(r, "RECHAZADA", EntradaSinPagoException.RAZON); return; }

@@ -94,6 +94,31 @@ class SolicitudesEnvioIT extends PruebaDeIntegracion {
     }
 
     @Test
+    void laEntradaDeUnDiaLlevaElPayloadDeSusBotonesConElDia() {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 1, 2, 3};
+        String dia = UUID.randomUUID().toString();
+        PeticionEnvio entrada = PeticionEnvio.plantillaConImagen(UUID.randomUUID(), "+51999999402", "entrada_dia",
+                        List.of("Rosa", "Encuentro", "Jueves 30 de octubre, 6:00 p. m."), MediaAdjunto.png(png, "qr.png"),
+                        OrigenEnvio.AGENDA)
+                .conBotones(List.of("CONFIRMO_DIA:" + dia, "NO_PODRE_DIA:" + dia)).conClave("agenda:qr-3", Instant.now());
+
+        JsonNode c = traducir(entrada).getFirst().cuerpo().path("content");
+
+        assertThat(c.path("name").asString()).isEqualTo("entrada_dia");
+        assertThat(c.path("quick_replies")).hasSize(2);
+        assertThat(c.path("quick_replies").get(0).asString()).isEqualTo("CONFIRMO_DIA:" + dia);
+        assertThat(c.path("quick_replies").get(1).asString()).isEqualTo("NO_PODRE_DIA:" + dia);
+        // Sin botones con payload, la plantilla viaja como siempre (sin el campo).
+        PeticionEnvio sinBotones = PeticionEnvio.plantillaConImagen(UUID.randomUUID(), "+51999999402", "entrada_evento",
+                List.of("Rosa"), MediaAdjunto.png(png, "qr.png"), OrigenEnvio.AGENDA).conClave("agenda:qr-4", Instant.now());
+        assertThat(traducir(sinBotones).getFirst().cuerpo().path("content").has("quick_replies")).isFalse();
+        PeticionEnvio demasiados = PeticionEnvio.plantillaConImagen(UUID.randomUUID(), "+51999999402", "entrada_dia",
+                        List.of("Rosa"), MediaAdjunto.png(png, "qr.png"), OrigenEnvio.AGENDA)
+                .conBotones(List.of("a", "b", "c", "d")).conClave("agenda:qr-5", Instant.now());
+        assertThatThrownBy(() -> traductor.traducir(demasiados, CUENTA)).hasMessage("plantilla_demasiados_botones");
+    }
+
+    @Test
     void par04ConfirmacionDeAgendaEsPlantillaConVariablesEnOrden() {
         Instant programado = Instant.parse("2026-10-04T13:00:00Z");
         PeticionEnvio p = PeticionEnvio.plantilla(UUID.randomUUID(), "+51999999403", "confirmacion_registro",

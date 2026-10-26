@@ -1,5 +1,7 @@
 package com.renaser.crm.renaser_crm.scheduling.application;
 
+import java.util.List;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -9,6 +11,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
+import com.renaser.crm.renaser_crm.shared.events.DiaConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.DiasDeAsistenteCambiados;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.HorarioDeDiaCambiado;
@@ -62,6 +65,14 @@ public class EventosDominioListener {
         if (evento.confirmado()) {
             agenda.programarParaDias(evento.asistenteId(), evento.agregados());
         }
+    }
+
+    /** «Confirmo» en la entrada de un día: ese día se recuerda aunque el resto siga sin confirmar. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void alConfirmarDia(DiaConfirmado evento) {
+        log.info("schedule.evento tipo=DiaConfirmado asistenteId={} diaEventoId={}",
+                evento.asistenteId(), evento.diaEventoId());
+        agenda.programarParaDias(evento.asistenteId(), List.of(evento.diaEventoId()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

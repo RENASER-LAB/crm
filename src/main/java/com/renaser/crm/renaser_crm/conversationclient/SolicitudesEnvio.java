@@ -206,6 +206,12 @@ public class SolicitudesEnvio {
         if (params.size() > 30) throw new NoTraducible("plantilla_demasiadas_variables");
         ObjectNode variables = n.putObject("variables");
         for (int i = 0; i < params.size(); i++) variables.put(String.valueOf(i + 1), params.get(i) == null ? "" : params.get(i));
+        if (p.botonesRapidos().size() > 3) throw new NoTraducible("plantilla_demasiados_botones");
+        if (!p.botonesRapidos().isEmpty()) {
+            // Lo que vuelve al tocar cada botón: el bot reconoce el día en el payload (specs/021).
+            ArrayNode payloads = n.putArray("quick_replies");
+            p.botonesRapidos().forEach(payloads::add);
+        }
     }
 
     /** UUIDv7 determinista: el instante dado en los 48 bits de tiempo y el resto de un hash de la semilla. */

@@ -53,6 +53,15 @@ SIN_INSCRIPCION = (
     "Por ahora no tenemos inscripción abierta por aquí. Déjame tus datos y te avisamos primero.\n\n"
     "Para registrarte, " + captacion.PIDE_NOMBRE
 )
+# Lo que se le contesta a quien responde «¿vienes?» en la entrada de un día (spec 021).
+DIA_CONFIRMADO = "¡Listo! Confirmamos tu asistencia a ese día. Te esperamos."
+DIA_LIBERADO = "Listo, liberamos ese día de tu inscripción. Tus otros días siguen igual."
+ULTIMO_DIA_LIBERADO = (
+    "Listo, era tu único día, así que cancelamos tu inscripción. Si cambias de idea, escríbenos."
+)
+OTRO_DIA = " ¿Quieres ir otro día? Elígelo en la lista y lo sumo a tu inscripción; no hay otro cobro."
+DIA_YA_LIBERADO = "dia_ya_liberado"
+DIA_FUERA_DE_INSCRIPCION = "Ese día ya no está en tu inscripción. Si quieres ir, escríbeme el día y lo vemos."
 NO_DISPONIBLE = "Ese evento ya no admite inscripción por este medio. El equipo revisará tu consulta."
 LEYENDA_QR = "Tu entrada personal. Muéstrala en la puerta y no la compartas."
 # Sin pago no hay entrada (specs/018, R0): el CRM lo dice con la razón «pago_pendiente». La persona no
@@ -86,10 +95,23 @@ def _titulo(texto: str, maximo: int = 20) -> str:
     return texto if len(texto) <= maximo else texto[: maximo - 1] + "…"
 
 
+# Botones de la entrada de cada día (plantilla `entrada_dia`, spec 021): el payload lleva el día, p. ej.
+# `CONFIRMO_DIA:<uuid>`. Llegan como `button.payload` de una respuesta a plantilla, no como `interactive`.
+CONFIRMO_DIA = "CONFIRMO_DIA"
+NO_PODRE_DIA = "NO_PODRE_DIA"
+
+
 def opcion_elegida(contenido: dict) -> str:
-    """El id del botón o de la fila de lista que tocó la persona; vacío si escribió texto."""
+    """El id del botón o de la fila de lista que tocó la persona; vacío si escribió texto.
+
+    Los demás botones de plantilla (`Confirmo`, `No podré`…) no son opciones del bot: solo los de la entrada
+    de un día, que traen su día en el payload."""
     interactivo = contenido.get("interactive", {})
-    return (interactivo.get("button_reply") or interactivo.get("list_reply") or {}).get("id", "")
+    elegida = (interactivo.get("button_reply") or interactivo.get("list_reply") or {}).get("id", "")
+    if elegida:
+        return elegida
+    payload = (contenido.get("button") or {}).get("payload") or ""
+    return payload if payload.startswith((f"{CONFIRMO_DIA}:", f"{NO_PODRE_DIA}:")) else ""
 
 
 def _opciones(contenido: dict) -> list[dict]:
@@ -228,6 +250,15 @@ def _dias_del_boton(boton: str, facts: dict, restringidos: set[str] | None = Non
     ]
 
 
+def _libera_un_dia(boton: str, dias_que_quedan) -> bool:
+    """`NO_PODRE_DIA:<día>` con un día que no figura entre los que quedan."""
+    prefijo, _, dia = boton.partition(":")
+    try:
+        return prefijo == NO_PODRE_DIA and UUID(dia) not in dias_que_quedan
+    except ValueError:
+        return False
+
+
 def _con_fecha(dias: list[dict]) -> list[dict]:
     return [d for d in dias if d["fecha"]]
 
@@ -265,6 +296,7 @@ def textos_del_tramo(historial: list[dict], entradas: list[dict], momento: datet
     ]
 
 
+MAX_FILAS_DE_ENTRADAS = 10  # una lista de WhatsApp admite 10 filas
 MAX_FILAS_DE_DIAS = 9  # una lista admite 10 filas y la última es «Todos los días»
 
 
@@ -379,12 +411,18 @@ class HerramientasNegocio:
             op = s.operation
             permitidos = {
                 "CONFIRMAR_PARTICIPACION": lambda: f"confirmar:{op.registro_id}",
-                "CANCELAR_PARTICIPACION": lambda: f"cancelar:{op.registro_id}",
+                "CONFIRMAR_DIA": lambda: f"{CONFIRMO_DIA}:{op.dia_id}",
+                # Cancelar: su botón, o «No podré» en la entrada de su único día.
+                "CANCELAR_PARTICIPACION": lambda: (
+                    boton if boton.startswith(f"{NO_PODRE_DIA}:") else f"cancelar:{op.registro_id}"
+                ),
                 # «Sumar vie 31/10» lleva solo el día nuevo; la unión con los ya inscritos la arma el bot.
                 "ELEGIR_DIAS": lambda: (
                     boton
                     if boton
                     in (f"sumar:{op.registro_id}:{op.dias[-1]}", f"cambiar:{op.registro_id}:{op.dias[0]}")
+                    # «No podré» en la entrada de un día: sus demás días, sin ese.
+                    or _libera_un_dia(boton, op.dias)
                     else f"dias:{op.registro_id}:" + ",".join(str(d) for d in op.dias)
                 ),
                 "REENVIAR_QR": lambda: f"qr:{op.registro_id}:{op.dia_id}",
@@ -553,6 +591,19 @@ class HerramientasNegocio:
         }
 
     async def _registro(self, sujeto, registro_id):
+        return await self._buscar_registro(
+            sujeto,
+            lambda r: r.registro_id == registro_id,
+            ("registro_no_visible", "El registro no corresponde a este canal"),
+        )
+
+    async def _registro_del_dia(self, sujeto, dia_id):
+        """El registro de esta persona que tiene ese día (la entrada de un día no dice el registro)."""
+        return await self._buscar_registro(
+            sujeto, lambda r: dia_id in r.dias, (DIA_YA_LIBERADO, "Ese día no está en ninguna inscripción")
+        )
+
+    async def _buscar_registro(self, sujeto, es_el_buscado, no_encontrado):
         identidad = await self.crm.resolver_identidad(
             ResolverIdentidad(subject_ref=sujeto, proposito="CONSULTAR_REGISTRO")
         )
@@ -563,7 +614,7 @@ class HerramientasNegocio:
         cursor = None
         for _ in range(10):
             pagina = await self.crm.registros(identidad, limit=100, cursor=cursor)
-            registro = next((r for r in pagina["items"] if r.registro_id == registro_id), None)
+            registro = next((r for r in pagina["items"] if es_el_buscado(r)), None)
             if registro:
                 operacion = await self.crm.resolver_identidad(
                     ResolverIdentidad(subject_ref=sujeto, proposito="OPERACION")
@@ -574,7 +625,7 @@ class HerramientasNegocio:
             cursor = pagina["next_cursor"]
             if not cursor:
                 break
-        raise ErrorDominio("registro_no_visible", "El registro no corresponde a este canal", 404)
+        raise ErrorDominio(*no_encontrado, 404)
 
     @staticmethod
     def _nombre_literal(entradas, permitir_suelto: bool) -> tuple[str, str] | None:
@@ -801,6 +852,16 @@ class HerramientasNegocio:
         )
         return PropuestaInteractiva(respuesta=cuerpo, contenido=contenido, motivo="oferta_sumar_dia")
 
+    @staticmethod
+    def _operacion_del_dia(boton: str, registro, dia: UUID) -> dict:
+        """«Confirmo» confirma ese día; «No podré» lo suelta y deja los demás (si era el único, cancela)."""
+        if boton == CONFIRMO_DIA:
+            return {"type": "CONFIRMAR_DIA", "registro_id": registro.registro_id, "dia_id": dia}
+        quedan = [d for d in registro.dias if d != dia]
+        if not quedan:
+            return {"type": "CANCELAR_PARTICIPACION", "registro_id": registro.registro_id}
+        return {"type": "ELEGIR_DIAS", "registro_id": registro.registro_id, "dias": quedan}
+
     async def atender_turno(self, turno) -> Propuesta | None:
         """Los botones del usuario autorizan; el modelo nunca elige una acción comercial."""
         mensaje = turno["entradas"][-1]
@@ -820,6 +881,8 @@ class HerramientasNegocio:
             "sumar",
             "cambiar",
             "qr",
+            CONFIRMO_DIA,
+            NO_PODRE_DIA,
         }:
             if not boton:
                 return await self._ofrecer_sumar_dia(turno, mensaje)
@@ -848,6 +911,14 @@ class HerramientasNegocio:
                     publicacion_id = UUID(partes[1])
                     op = await asyncio.to_thread(self._inscripcion, turno, mensaje, publicacion_id, boton)
                     vinculo, version = None, None
+                elif partes[0] in (CONFIRMO_DIA, NO_PODRE_DIA):
+                    if len(partes) != 2:
+                        raise ValueError("Botón inválido")
+                    dia = UUID(partes[1])
+                    async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
+                        identidad, registro = await self._registro_del_dia(sujeto, dia)
+                    vinculo, version = identidad.vinculo_id, registro.business_version
+                    op = self._operacion_del_dia(partes[0], registro, dia)
                 else:
                     if len(partes) not in (2, 3):
                         raise ValueError("Botón inválido")
@@ -899,6 +970,9 @@ class HerramientasNegocio:
                 motivo="solicitud_comercial_guardada",
             )
         except ErrorDominio as error:
+            if error.code == DIA_YA_LIBERADO:
+                # Un botón viejo de una entrada que ya soltó: se le dice, no se pasa al equipo.
+                return Propuesta(respuesta=DIA_FUERA_DE_INSCRIPCION, motivo=DIA_YA_LIBERADO)
             return Propuesta(
                 respuesta="No pude confirmar esta solicitud. El equipo revisará el caso.",
                 derivar=True,
@@ -1009,16 +1083,21 @@ class HerramientasNegocio:
             )
 
     @staticmethod
-    def _texto_resultado(s, r):
+    def _texto_resultado(s, r, boton: str = ""):
         if r.reason == PAGO_PENDIENTE:
             if r.estado == "APLICADA" and r.instruccion_pago is not None:
                 # Spec 018: la campaña cobra con el CRM y la orden ya existe: cómo pagar, sin esperar a nadie.
                 return INSCRITO_CON_COBRO.format(instruccion=r.instruccion_pago.texto)
             return INSCRITO_PAGO_PENDIENTE if r.estado == "APLICADA" else ENTRADA_PAGO_PENDIENTE
         if r.estado == "APLICADA":
+            if boton.startswith(f"{NO_PODRE_DIA}:"):
+                return {"ELEGIR_DIAS": DIA_LIBERADO, "CANCELAR_PARTICIPACION": ULTIMO_DIA_LIBERADO}[
+                    s.operation.type
+                ]
             return {
                 "INSCRIBIR": "Tu inscripción quedó registrada. Pulsa un botón para recibir tu entrada.",
                 "CONFIRMAR_PARTICIPACION": "Tu participación quedó confirmada.",
+                "CONFIRMAR_DIA": DIA_CONFIRMADO,
                 "CANCELAR_PARTICIPACION": "Tu participación quedó cancelada.",
                 "ELEGIR_DIAS": "La selección de días quedó actualizada.",
                 "REENVIAR_QR": "Tu entrada fue reemitida; la anterior ya no es válida.",
@@ -1038,7 +1117,8 @@ class HerramientasNegocio:
 
     def _salidas(self, conn, row, s, r) -> tuple[list[tuple[str, dict]], bool]:
         """Contenidos del acuse y si deriva; nunca anuncia nada que el CRM no haya aplicado."""
-        texto = self._texto_resultado(s, r)
+        boton = self._boton_de_origen(conn, s)
+        texto = self._texto_resultado(s, r, boton)
         if r.estado != "APLICADA":
             return [("resultado", {"type": "text", "body": texto})], True
         tipo = s.operation.type
@@ -1068,6 +1148,15 @@ class HerramientasNegocio:
             if grupo := self._grupo_del_evento(conn, row, facts.get("evento_id") if publicacion_id else None):
                 salidas.append(("grupo", {"type": "text", "body": GRUPO_DEL_EVENTO.format(enlace=grupo[1])}))
             return salidas, len(dias) > 3
+        if boton.startswith(f"{NO_PODRE_DIA}:") and tipo == "ELEGIR_DIAS":
+            if filas := self._dias_para_sumar(conn, row, s, r, boton.partition(":")[2]):
+                lista = {
+                    "type": "interactive",
+                    "body": texto + OTRO_DIA,
+                    "button_text": "Elegir día",
+                    "rows": filas,
+                }
+                return [("resultado", lista)], False
         if tipo in TIPOS_QR:
             qr = row["autorizacion"].get("qr") or {}
             medios = conn.execute(
@@ -1087,6 +1176,33 @@ class HerramientasNegocio:
             aviso = texto + " El equipo te ayudará a recibir el QR."
             return [("resultado", {"type": "text", "body": aviso})], True
         return [("resultado", {"type": "text", "body": texto})], False
+
+    @staticmethod
+    def _boton_de_origen(conn, s) -> str:
+        """El botón que la persona tocó para pedir esta operación (vacío si escribió)."""
+        fila = conn.execute(
+            "SELECT contenido FROM mensaje WHERE id=%s", (s.subject_ref.message_id,)
+        ).fetchone()
+        return opcion_elegida(fila["contenido"]) if fila else ""
+
+    @staticmethod
+    def _dias_para_sumar(conn, row, s, r, soltado: str) -> list[dict]:
+        """Filas `sumar:` con los días abiertos que la persona no tiene (ni el que acaba de soltar)."""
+        evento_id = r.crm_ids.get("evento_id")
+        tiene = {str(d) for d in s.operation.dias}
+        restringidos = _dias_de_su_campana(conn, row["ambito"], row["conversacion_id"], evento_id)
+        for publicacion in conocimiento.publicaciones(conn, row["ambito"]):
+            datos = _inscribible(publicacion["contenido"])
+            if datos and datos["evento_id"] == str(evento_id):
+                return [
+                    {
+                        "id": f"sumar:{r.crm_ids['registro_id']}:{d['id']}",
+                        "title": _titulo(_nombre_dia(d), 24),
+                    }
+                    for d in _dias_abiertos(datos["facts"], ahora())
+                    if d["id"] not in tiene | {soltado} and (restringidos is None or d["id"] in restringidos)
+                ][:MAX_FILAS_DE_ENTRADAS]
+        return []
 
     @staticmethod
     def _grupo_del_evento(conn, row, evento_id) -> tuple[str, str] | None:

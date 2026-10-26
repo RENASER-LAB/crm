@@ -43,8 +43,10 @@ public class ReglasSupresion {
             return Optional.of("estado " + estado + " al despertar");
         }
 
+        // «Confirmo» en la entrada de un día (specs/021) vale como confirmar ese día.
+        boolean confirmado = estado == Estado.CONFIRMADO || diaConfirmado(fila, contexto);
         if (esRecordatorioMasLejano(fila, config)
-                && estado == Estado.CONFIRMADO
+                && confirmado
                 && propiedades.supresion().recordatorioLejanoSiConfirmado()) {
             return Optional.of("CONFIRMADO: recordatorio mas lejano suprimido (regla P1-canal-y-agenda)");
         }
@@ -56,6 +58,11 @@ public class ReglasSupresion {
         }
 
         return Optional.empty();
+    }
+
+    private static boolean diaConfirmado(EnvioProgramadoEntity fila, MessagingContext contexto) {
+        return fila.getDiaEventoId() != null
+                && contexto.inscripcion().diasConfirmados().contains(fila.getDiaEventoId());
     }
 
     /**

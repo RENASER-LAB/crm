@@ -36,6 +36,16 @@ public record MessagingContext(
         }
     }
 
-    public record Inscripcion(Estado estado, List<UUID> dias) {
+    /** @param diasConfirmados los días que confirmó por separado (botón «Confirmo» de su entrada de ese día) */
+    public record Inscripcion(Estado estado, List<UUID> dias, List<UUID> diasConfirmados) {
+
+        public Inscripcion {
+            diasConfirmados = diasConfirmados == null ? List.of() : List.copyOf(diasConfirmados);
+        }
+
+        /** Sin confirmaciones por día: la forma de antes de V47. */
+        public Inscripcion(Estado estado, List<UUID> dias) {
+            this(estado, dias, List.of());
+        }
     }
 }

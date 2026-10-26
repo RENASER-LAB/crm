@@ -109,7 +109,10 @@ public class DominioMessagingContextSource implements MessagingContextSource {
 
     private Optional<MessagingContext> contextoDe(Asistente asistente) {
         return eventos.findById(asistente.getEventoId()).map(evento -> {
-            List<UUID> inscritos = inscripciones.findByAsistenteId(asistente.getId()).stream()
+            List<InscripcionDia> inscripcionesDe = inscripciones.findByAsistenteId(asistente.getId());
+            List<UUID> inscritos = inscripcionesDe.stream().map(InscripcionDia::getDiaEventoId).toList();
+            List<UUID> confirmados = inscripcionesDe.stream()
+                    .filter(i -> i.getConfirmadoEn() != null)
                     .map(InscripcionDia::getDiaEventoId)
                     .toList();
             // Todos los días del evento, no sólo los inscritos: las plantillas de ubicación y
@@ -127,7 +130,7 @@ public class DominioMessagingContextSource implements MessagingContextSource {
                     new MessagingContext.Evento(evento.getId(), evento.getSlug(),
                             evento.getNombre(), sedeSinDia(evento, delEvento)),
                     todos,
-                    new MessagingContext.Inscripcion(asistente.getEstado(), inscritos));
+                    new MessagingContext.Inscripcion(asistente.getEstado(), inscritos, confirmados));
         });
     }
 

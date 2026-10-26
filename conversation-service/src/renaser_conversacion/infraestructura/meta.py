@@ -114,6 +114,16 @@ def cuerpo_mensaje(envio: dict, media_id: str | None = None) -> dict:
                 for k in orden
             ]
             componentes.append({"type": "body", "parameters": parametros})
+        # Botones de respuesta rápida con su payload: es lo que vuelve al tocarlos (la entrada de cada día).
+        for indice, payload in enumerate(contenido.get("quick_replies") or ()):
+            componentes.append(
+                {
+                    "type": "button",
+                    "sub_type": "quick_reply",
+                    "index": str(indice),
+                    "parameters": [{"type": "payload", "payload": payload}],
+                }
+            )
         if componentes:
             plantilla["components"] = componentes
         return base | {"type": "template", "template": plantilla}

@@ -25,6 +25,9 @@ import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
  *                  {@code respuesta:<wamid entrante>:<n>}. null = sin clave; ver {@link ClaveDeEnvio}.
  * @param momento   instante lógico estable del envío (la hora programada, la del pendiente, la del
  *                  turno): de él salen las fechas de la solicitud, para que un reintento sea idéntico.
+ * @param botonesRapidos sólo con plantillas con botones de respuesta rápida: el {@code payload} de cada botón, en su
+ *                  orden. Es lo que vuelve cuando la persona lo toca (specs/021: {@code CONFIRMO_DIA:<día>}). Vacío =
+ *                  la plantilla manda el texto del botón, como siempre.
  * @param medio     sólo con {@link Tipo#MEDIO} y {@link Tipo#PLANTILLA_CON_MEDIO}: el archivo por enlace
  *                  (specs/019). En {@code MEDIO}, {@code texto} es el pie.
  */
@@ -41,12 +44,31 @@ public record PeticionEnvio(
         OrigenEnvio origen,
         String clave,
         java.time.Instant momento,
-        MedioPorEnlace medio) {
+        MedioPorEnlace medio,
+        List<String> botonesRapidos) {
+
+    public PeticionEnvio {
+        botonesRapidos = botonesRapidos == null ? List.of() : List.copyOf(botonesRapidos);
+    }
+
+    /** Sin botones de respuesta rápida con payload: la forma de antes de la spec 021. */
+    public PeticionEnvio(UUID asistenteId, String telefono, Tipo tipo, String plantilla, List<String> params,
+                         MediaAdjunto imagen, Ubicacion ubicacion, String texto, MensajeInteractivo interactivo,
+                         OrigenEnvio origen, String clave, java.time.Instant momento, MedioPorEnlace medio) {
+        this(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo, origen, clave,
+                momento, medio, List.of());
+    }
 
     /** La misma petición con su clave lógica estable y el instante del que derivan sus fechas. */
     public PeticionEnvio conClave(String nueva, java.time.Instant instante) {
         return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
-                origen, nueva, instante, medio);
+                origen, nueva, instante, medio, botonesRapidos);
+    }
+
+    /** La misma petición con el payload de cada botón de respuesta rápida de su plantilla. */
+    public PeticionEnvio conBotones(List<String> payloads) {
+        return new PeticionEnvio(asistenteId, telefono, tipo, plantilla, params, imagen, ubicacion, texto, interactivo,
+                origen, clave, momento, medio, payloads);
     }
 
     public enum Tipo {

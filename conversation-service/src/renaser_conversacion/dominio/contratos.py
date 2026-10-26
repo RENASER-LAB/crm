@@ -173,6 +173,11 @@ class ContenidoPlantilla(SinOpcionalesVacios):
     header_image: CabeceraImagen | CabeceraPrivada | None = None
     # Cabecera de imagen, video o documento por enlace (bienvenida con la ventana cerrada, spec 019).
     header_media: MedioEnlace | None = None
+    # Botones de respuesta rápida de la plantilla: el payload que vuelve al tocarlos, en su orden (spec 021:
+    # `CONFIRMO_DIA:<día>` y `NO_PODRE_DIA:<día>` en la entrada de cada día).
+    quick_replies: list[Annotated[str, Field(min_length=1, max_length=256)]] | None = Field(
+        default=None, min_length=1, max_length=3
+    )
 
     @model_validator(mode="after")
     def una_cabecera(self):
@@ -433,8 +438,16 @@ class ReenviarQR(Contrato):
     dia_id: UUID
 
 
+class ConfirmarDia(Contrato):
+    """«Confirmo» en la entrada de un día (spec 021): confirma la asistencia a ese día, no a todos."""
+
+    type: Literal["CONFIRMAR_DIA"]
+    registro_id: UUID
+    dia_id: UUID
+
+
 Operacion = Annotated[
-    Inscribir | ConfirmarParticipacion | CancelarParticipacion | ElegirDias | ReenviarQR,
+    Inscribir | ConfirmarParticipacion | CancelarParticipacion | ElegirDias | ReenviarQR | ConfirmarDia,
     Field(discriminator="type"),
 ]
 
