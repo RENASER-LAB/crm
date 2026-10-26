@@ -344,7 +344,12 @@ def elegir_boton(botones, persona: dict, datos: dict, dias_pedidos: list[str]):
         if "Inscribirme" in t and i.startswith("menu") and not persona.get("_menu"):
             persona["_menu"] = True
             return i, t, "el bot no entendió y tocó «Inscribirme» del menú"
-    if any(t.startswith("Acepto") for _, t in botones):
+    for i, t in botones:
+        # Spec 020: la persona ya pidió el cambio o el día extra; el bot le pide confirmarlo con un botón.
+        if t.startswith(("Cambiar a", "Sumar ")):
+            return i, t, ""
+    if any(es_aceptar(i, t) for i, t in botones):
+        botones = [(i, t) for i, t in botones if es_aceptar(i, t) or t == "Otro día"]
         if ev and dias_pedidos:
             fechas = [
                 date.fromisoformat(ev["fechas"][ev["semana"].index(d)])
@@ -355,13 +360,18 @@ def elegir_boton(botones, persona: dict, datos: dict, dias_pedidos: list[str]):
                 if any(f.strftime("%d/%m") in t for f in fechas):
                     return i, t, ""
             for i, t in botones:
-                if "todos" in t or "inscribo" in t:
+                if "todos" in t.lower() or "inscribo" in t:
                     return i, t, "quería " + "/".join(dias_pedidos) + " y solo pudo aceptar «" + t + "»"
         for i, t in botones:
-            if "todos" in t or "inscribo" in t:
+            if "todos" in t.lower() or "inscribo" in t:
                 return i, t, ""
         return botones[0][0], botones[0][1], ""
     return None
+
+
+def es_aceptar(ident: str, titulo: str) -> bool:
+    """Lo que inscribe: «Acepto…» o, desde la spec 020, una fila de día o «Todos los días» de la lista."""
+    return titulo.startswith("Acepto") or ident.startswith("inscribir:")
 
 
 def instantanea(tel: str, datos: dict) -> dict:
@@ -471,8 +481,9 @@ def correr_persona(store, admin: Admin, esc: dict, datos: dict, numero: int) -> 
                 if nota:
                     notas.append(nota)
                 # Al aceptar, el CRM aplica la solicitud y el bot avisa unos segundos después.
-                ultimo = decir(f"[boton:{ident}|{titulo}]", calma=7.0 if titulo.startswith("Acepto") else 2.0)
-                if titulo.startswith("Acepto"):
+                final = es_aceptar(ident, titulo) or titulo.startswith(("Cambiar a", "Sumar "))
+                ultimo = decir(f"[boton:{ident}|{titulo}]", calma=7.0 if final else 2.0)
+                if final:
                     break
         elif paso.get("pagar"):
             snap_pre = instantanea(tel, datos)
