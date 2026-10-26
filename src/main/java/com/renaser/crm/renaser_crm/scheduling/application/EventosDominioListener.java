@@ -28,9 +28,11 @@ public class EventosDominioListener {
     private static final Logger log = LoggerFactory.getLogger(EventosDominioListener.class);
 
     private final AgendaService agenda;
+    private final AgendaBienvenida bienvenida;
 
-    public EventosDominioListener(AgendaService agenda) {
+    public EventosDominioListener(AgendaService agenda, AgendaBienvenida bienvenida) {
         this.agenda = agenda;
+        this.bienvenida = bienvenida;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -47,6 +49,7 @@ public class EventosDominioListener {
         log.info("schedule.evento tipo=AsistenteConfirmado asistenteId={} dias={}",
                 evento.asistenteId(), evento.diaEventoIds() == null ? 0 : evento.diaEventoIds().size());
         agenda.programarParaDias(evento.asistenteId(), evento.diaEventoIds());
+        bienvenida.alConfirmar(evento.asistenteId(), evento.diaEventoIds());
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -67,6 +70,7 @@ public class EventosDominioListener {
                 evento.asistenteId(), evento.diaEventoId());
         agenda.programarQr(evento.asistenteId(), evento.diaEventoId(), evento.ticketId(), evento.entregarYa());
         agenda.programarConEntrada(evento.asistenteId(), evento.diaEventoId());
+        bienvenida.alEmitirEntrada(evento.asistenteId(), evento.diaEventoId());
     }
 
     /**

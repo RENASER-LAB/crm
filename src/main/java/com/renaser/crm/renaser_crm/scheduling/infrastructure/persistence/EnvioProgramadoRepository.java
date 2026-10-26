@@ -113,6 +113,9 @@ public interface EnvioProgramadoRepository extends JpaRepository<EnvioProgramado
 
     boolean existsByAsistenteIdAndPlantillaAndOffsetMin(UUID asistenteId, String plantilla, int offsetMin);
 
+    /** ¿Ya tiene alguna fila de bienvenida ({@code bienvenida:<n>}, specs/019)? Para no programarla dos veces. */
+    boolean existsByAsistenteIdAndPlantillaStartingWith(UUID asistenteId, String prefijo);
+
     List<EnvioProgramadoEntity> findByAsistenteIdOrderBySendAtAsc(UUID asistenteId);
 
     /** Lo que falta mandar de un día, sin lo pedido por la persona (sale ya, no depende de la hora). */

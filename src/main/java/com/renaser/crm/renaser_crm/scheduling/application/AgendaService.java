@@ -224,6 +224,10 @@ public class AgendaService {
         Instant ahora = Instant.now();
         List<EnvioProgramadoEntity> pendientes = agenda.pendientesDelDia(cambio.diaEventoId());
         for (EnvioProgramadoEntity fila : pendientes) {
+            if (AgendaBienvenida.posicion(fila.getPlantilla()).isPresent() && fila.getOffsetMin() == 0) {
+                // La bienvenida «antes de la entrada» sale al confirmarse, no a una hora del día: no se mueve.
+                continue;
+            }
             Instant base = fila.getPlantilla().equals(encuesta) ? cambio.fin() : cambio.inicio();
             Instant nuevo = base.plusSeconds(fila.getOffsetMin() * 60L);
             fila.moverA(nuevo.isBefore(ahora) ? ahora : nuevo);

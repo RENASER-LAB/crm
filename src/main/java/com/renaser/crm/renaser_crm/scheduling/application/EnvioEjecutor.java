@@ -57,6 +57,8 @@ public class EnvioEjecutor {
     private final ObjectProvider<EventoInfoSource> infoEventos;
     /** {@code null}: sin texto libre, todo sale como plantilla (la forma de antes). */
     private final MensajesLibres libres;
+    /** {@code null}: sin bienvenidas (specs/019); una fila {@code bienvenida:<n>} queda suprimida. */
+    private final EnvioBienvenida bienvenida;
 
     /**
      * La confirmación con otro tono (emojis, qué viene después). Sale en lugar de
@@ -76,7 +78,6 @@ public class EnvioEjecutor {
         this(contextos, eventos, tickets, reglas, mensajeria, propiedades, canal, infoEventos, null);
     }
 
-    @Autowired
     public EnvioEjecutor(MessagingContextSource contextos,
                          EventConfigSource eventos,
                          TicketAssetSource tickets,
@@ -86,7 +87,22 @@ public class EnvioEjecutor {
                          ObjectProvider<ChannelPolicy> canal,
                          ObjectProvider<EventoInfoSource> infoEventos,
                          MensajesLibres libres) {
+        this(contextos, eventos, tickets, reglas, mensajeria, propiedades, canal, infoEventos, libres, null);
+    }
+
+    @Autowired
+    public EnvioEjecutor(MessagingContextSource contextos,
+                         EventConfigSource eventos,
+                         TicketAssetSource tickets,
+                         ReglasSupresion reglas,
+                         MensajeriaSaliente mensajeria,
+                         SchedulingProperties propiedades,
+                         ObjectProvider<ChannelPolicy> canal,
+                         ObjectProvider<EventoInfoSource> infoEventos,
+                         MensajesLibres libres,
+                         EnvioBienvenida bienvenida) {
         this.libres = libres;
+        this.bienvenida = bienvenida;
         this.contextos = contextos;
         this.eventos = eventos;
         this.tickets = tickets;
@@ -117,6 +133,13 @@ public class EnvioEjecutor {
             log.info("schedule.suppressed asistenteId={} plantilla={} motivo={}",
                     fila.getAsistenteId(), fila.getPlantilla(), supresion.get());
             return new Resultado(EstadoEnvio.SUPRIMIDO, supresion.get(), null);
+        }
+
+        if (AgendaBienvenida.posicion(fila.getPlantilla()).isPresent()) {
+            // Un paso de la bienvenida (specs/019): libre con la ventana abierta, plantilla de respaldo si no.
+            return bienvenida == null
+                    ? new Resultado(EstadoEnvio.SUPRIMIDO, EnvioBienvenida.SIN_PASO, null)
+                    : bienvenida.enviar(fila, contexto.get(), config);
         }
 
         PeticionEnvio peticion;
@@ -184,7 +207,7 @@ public class EnvioEjecutor {
      * mismo motivo, para poder explicar meses después por qué la persona no lo recibió. Solo lee el resultado del
      * bot; la decisión es suya.
      */
-    private static Optional<Resultado> porCalendario(EnvioProgramadoEntity fila, ResultadoEnvio resultado) {
+    static Optional<Resultado> porCalendario(EnvioProgramadoEntity fila, ResultadoEnvio resultado) {
         if (resultado.estado() != ResultadoEnvio.Estado.RECHAZADO || resultado.motivo() == null) {
             return Optional.empty();
         }
@@ -390,7 +413,7 @@ public class EnvioEjecutor {
         return new Resultado(EstadoEnvio.FALLIDO, motivo, null);
     }
 
-    private static EstadoEnvio aEstadoEnvio(ResultadoEnvio.Estado estado) {
+    static EstadoEnvio aEstadoEnvio(ResultadoEnvio.Estado estado) {
         return switch (estado) {
             case ENVIADO -> EstadoEnvio.ENVIADO;
             case RECHAZADO -> EstadoEnvio.RECHAZADO;
