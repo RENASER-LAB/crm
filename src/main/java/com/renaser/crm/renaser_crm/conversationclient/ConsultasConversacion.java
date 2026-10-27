@@ -132,6 +132,8 @@ public class ConsultasConversacion {
                         .put("business_version", a.getVersionConversacion()).put("as_of", reloj.instant().toString());
                 Boolean pago = pagoConfirmado(a.getId());
                 if (pago != null) item.put("pago_confirmado", pago);
+                // Spec 022: hay una orden esperando el pago (en plazo). Una imagen de la persona nunca la confirma.
+                if (pagos.tienePagoPendiente(a.getId())) item.put("pago_pendiente", true);
                 // Inscrita «sin recibir mensajes» (specs/021): el bot le ofrece ACEPTO para sumarse después.
                 if (sinMensajes.contains(a.getId())) item.put("sin_mensajes", true);
                 var dias = item.putArray("dias");

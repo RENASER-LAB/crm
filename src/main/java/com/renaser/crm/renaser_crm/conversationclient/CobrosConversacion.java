@@ -8,7 +8,6 @@ import org.springframework.transaction.annotation.Transactional;
 import com.renaser.crm.renaser_crm.attendee.Asistente;
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
 import com.renaser.crm.renaser_crm.pagos.Cobros;
-import com.renaser.crm.renaser_crm.pagos.dominio.MetodoPago;
 
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -67,16 +66,15 @@ public class CobrosConversacion {
         Asistente a = asistentes.findById(registro).filter(x -> x.getTelefonoNormalizado().equals(telefono))
                 .orElseThrow(() -> new ErrorIntegracion(404, "registro_no_visible"));
         p.evento(a.getEventoId());
-        MetodoPago metodo;
+        UUID campana = n.hasNonNull("campana_id") ? c.id(n, "campana_id", false) : null;
+        JsonNode yape = n.path("yape");
+        Cobros.RespuestaDeMetodo respuesta;
         try {
-            metodo = MetodoPago.valueOf(n.path("metodo").asString(""));
+            respuesta = cobros.elegirMetodo(registro, campana, n.path("metodo").asString(""),
+                    yape.path("celular").asString(""), yape.path("codigo").asString(""));
         } catch (IllegalArgumentException desconocido) {
             throw new ErrorIntegracion(422, "metodo_invalido");
         }
-        UUID campana = n.hasNonNull("campana_id") ? c.id(n, "campana_id", false) : null;
-        JsonNode yape = n.path("yape");
-        Cobros.RespuestaDeMetodo respuesta = cobros.elegirMetodo(registro, campana, metodo,
-                yape.path("celular").asString(""), yape.path("codigo").asString(""));
         ObjectNode r = c.json.createObjectNode().put("estado", respuesta.estado()).put("puede_reintentar",
                 respuesta.puedeReintentar());
         if (respuesta.codigo() != null) {

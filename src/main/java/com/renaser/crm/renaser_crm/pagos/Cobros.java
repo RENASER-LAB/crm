@@ -115,6 +115,15 @@ public class Cobros {
     public record RespuestaDeMetodo(String estado, String codigo, String texto, boolean puedeReintentar) {
     }
 
+    /**
+     * @param metodo TARJETA, YAPE o CIP
+     * @throws IllegalArgumentException si no es ninguno de ellos
+     */
+    public RespuestaDeMetodo elegirMetodo(UUID asistenteId, UUID campanaElegida, String metodo, String celular,
+                                          String codigoAprobacion) {
+        return elegirMetodo(asistenteId, campanaElegida, MetodoPago.valueOf(metodo), celular, codigoAprobacion);
+    }
+
     public RespuestaDeMetodo elegirMetodo(UUID asistenteId, UUID campanaElegida, MetodoPago metodo, String celular,
                                           String codigoAprobacion) {
         // Quien ya pagó esa campaña no recibe otra orden ni se le cobra de nuevo: un reintento del bot es inofensivo.

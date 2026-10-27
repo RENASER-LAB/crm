@@ -72,6 +72,7 @@ class NiubizPagosIT extends PruebaDeIntegracion {
 
     @Autowired private SolicitarCobro solicitar;
     @Autowired private Cobros cobros;
+    @Autowired private com.renaser.crm.renaser_crm.shared.ports.PagosConfirmados confirmados;
     @Autowired private com.renaser.crm.renaser_crm.pagos.aplicacion.ElegirMetodoDePago elegir;
     @Autowired private CambiarCuentaActiva cuentas;
     @Autowired private OrdenesPago ordenes;
@@ -107,6 +108,8 @@ class NiubizPagosIT extends PruebaDeIntegracion {
         assertThat(orden.referenciaProveedor()).isEqualTo(codigo);
         assertThat(solicitar.para(ana, campana.getId(), null).orden().id()).isEqualTo(orden.id());
         assertThat(NIUBIZ.ordenesCreadas()).isEqualTo(1);
+        // Una orden esperando el pago (en plazo) es «pago pendiente»: así sabe el bot que una captura es de un pago que espera.
+        assertThat(confirmados.tienePagoPendiente(ana)).isTrue();
 
         NIUBIZ.pagar(codigo);
         callback(NIUBIZ.callbackDePago(codigo), true).andExpect(status().isOk()).andExpect(content().string("PROCESADO"));
@@ -114,6 +117,7 @@ class NiubizPagosIT extends PruebaDeIntegracion {
 
         assertThat(ordenes.porCodigo(codigo).orElseThrow().estado()).isEqualTo(EstadoOrden.PAGADA);
         assertThat(asistentes.findById(ana).orElseThrow().getEstado()).isEqualTo(Estado.CONFIRMADO);
+        assertThat(confirmados.tienePagoPendiente(ana)).isFalse();
         assertThat(entradas(ana)).isEqualTo(1);
         assertThat(publicados.stream(PagoConfirmado.class)).hasSize(1);
     }
@@ -401,6 +405,7 @@ class NiubizPagosIT extends PruebaDeIntegracion {
         assertThat(NIUBIZ.llamadasAutorizacion()).isZero();
         assertThat(NIUBIZ.cipsCreados()).isZero();
         assertThat(ordenes.porCodigo(orden.codigo().valor()).orElseThrow().estado()).isNotEqualTo(EstadoOrden.PAGADA);
+        assertThat(confirmados.tienePagoPendiente(ana)).isFalse(); // la reserva venció: ya no espera el pago
         assertThat(entradas(ana)).isZero();
     }
 
