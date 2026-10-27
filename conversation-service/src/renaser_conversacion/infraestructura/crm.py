@@ -89,7 +89,6 @@ class ClienteCRM:
         except (TimeoutError, httpx.TransportError):
             raise ErrorDominio("crm_temporal", "CRM temporalmente no disponible", 503, True) from None
         if response.status_code in (429, 500, 502, 503, 504):
-            print("DEBUG-STATUS", response.status_code, response.text[:600])
             raise ErrorDominio("crm_temporal", "CRM temporalmente no disponible", 503, True)
         if response.status_code in (401, 403, 409, 422):
             raise ErrorDominio(
