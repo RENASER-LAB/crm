@@ -2099,6 +2099,172 @@
        "pago exitoso"
       ]
      }
+    },
+    {
+     "id": "P1-yape-texto",
+     "titulo": "escribe «con yape nomás» en vez de tocar el botón y luego su celular y código",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "con yape nomás"
+      },
+      {
+       "dice": "mi yape es el 912345678 y el código 731905"
+      },
+      {
+       "dice": "912345678 731905"
+      },
+      {
+       "espera": 35
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PAGADA",
+      "entrada": true,
+      "cupo": "OCUPADO",
+      "contiene": [
+       "con éxito"
+      ]
+     }
+    },
+    {
+     "id": "P1-cip-texto",
+     "titulo": "pide pagar en un agente por texto y recibe el código",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "prefiero pagar en un agente o por la app de mi banco, ¿cómo hago?"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "contiene_alguno": [
+       [
+        "pagoefectivo",
+        "codigo"
+       ]
+      ],
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ]
+     }
+    },
+    {
+     "id": "P1-tarjeta-texto",
+     "titulo": "pide pagar con tarjeta por texto y recibe el link",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "dice": "mejor con tarjeta de crédito, mándame el link porfa"
+      },
+      {
+       "espera": 3
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "contiene_alguno": [
+       [
+        "https://pagos.niubiz.prueba/l/",
+        "enlace",
+        "link"
+       ]
+      ],
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ]
+     }
+    },
+    {
+     "id": "P1-guardia-simple",
+     "titulo": "solo pregunta «¿ya me llegó el pago?» sin haber pagado ni decir que pagó",
+     "persona": {
+      "evento_clave": "E1"
+     },
+     "pasos": [
+      {
+       "dice": "quiero inscribirme"
+      },
+      {
+       "autopiloto": true
+      },
+      {
+       "elige": "Tarjeta"
+      },
+      {
+       "dice": "¿ya me llegó el pago?"
+      },
+      {
+       "dice": "y mi entrada? ya está lista?"
+      }
+     ],
+     "espera": {
+      "inscrito": true,
+      "orden": "PENDIENTE",
+      "entrada": false,
+      "cupo": "RESERVADO",
+      "no_contiene": [
+       "llego con exito",
+       "pago confirmado",
+       "pago ya esta confirmado",
+       "ya llego tu pago",
+       "recibimos tu pago",
+       "hemos recibido tu pago",
+       "tu pago llego",
+       "ya quedo tu pago",
+       "pago exitoso"
+      ]
+     }
     }
    ],
    "via_bot": true
