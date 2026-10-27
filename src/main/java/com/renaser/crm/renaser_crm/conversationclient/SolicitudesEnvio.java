@@ -96,7 +96,7 @@ public class SolicitudesEnvio {
     /** Origen del contrato. El detalle del CRM (MENU, AGENTE…) cabe en la clave y en el outbox. */
     static String origen(OrigenEnvio o) {
         return switch (o) {
-            case AGENDA -> "AGENDA";
+            case AGENDA, ENTREGA_PAGADA -> "AGENDA";
             case INSCRIPCION -> "INSCRIPCION";
             case CONSOLA -> "MANUAL";
             // Responden a lo que la persona acaba de escribir o pedir: cuentan como respuesta.
@@ -125,7 +125,7 @@ public class SolicitudesEnvio {
         n.set("content", contenido);
         n.putObject("authorization_ref").put("id", v7(Instant.EPOCH, "autorizacion:" + origen(p.origen()) + ":" + p.telefono()).toString())
                 .put("revision", 1);
-        Duration vigencia = p.origen() == OrigenEnvio.AGENDA ? vigenciaAgenda : vigenciaRespuesta;
+        Duration vigencia = p.origen() == OrigenEnvio.AGENDA || p.origen() == OrigenEnvio.ENTREGA_PAGADA ? vigenciaAgenda : vigenciaRespuesta;
         n.put("valid_until", momento.plus(vigencia).toString());
         n.put("correlation_id", v7(Instant.EPOCH, "correlacion:" + clave).toString());
         n.put("conversation_id", conversacion.toString());
@@ -206,6 +206,12 @@ public class SolicitudesEnvio {
         if (params.size() > 30) throw new NoTraducible("plantilla_demasiadas_variables");
         ObjectNode variables = n.putObject("variables");
         for (int i = 0; i < params.size(); i++) variables.put(String.valueOf(i + 1), params.get(i) == null ? "" : params.get(i));
+        if (p.botonesRapidos().size() > 3) throw new NoTraducible("plantilla_demasiados_botones");
+        if (!p.botonesRapidos().isEmpty()) {
+            // Lo que vuelve al tocar cada botón: el bot reconoce el día en el payload (specs/021).
+            ArrayNode payloads = n.putArray("quick_replies");
+            p.botonesRapidos().forEach(payloads::add);
+        }
     }
 
     /** UUIDv7 determinista: el instante dado en los 48 bits de tiempo y el resto de un hash de la semilla. */

@@ -173,6 +173,11 @@ class ContenidoPlantilla(SinOpcionalesVacios):
     header_image: CabeceraImagen | CabeceraPrivada | None = None
     # Cabecera de imagen, video o documento por enlace (bienvenida con la ventana cerrada, spec 019).
     header_media: MedioEnlace | None = None
+    # Botones de respuesta rápida de la plantilla: el payload que vuelve al tocarlos, en su orden (spec 021:
+    # `CONFIRMO_DIA:<día>` y `NO_PODRE_DIA:<día>` en la entrada de cada día).
+    quick_replies: list[Annotated[str, Field(min_length=1, max_length=256)]] | None = Field(
+        default=None, min_length=1, max_length=3
+    )
 
     @model_validator(mode="after")
     def una_cabecera(self):
@@ -409,6 +414,16 @@ class Inscribir(Contrato):
     evento_id: UUID
     dias: list[UUID] = Field(min_length=1, max_length=100)
     consentimiento: Consentimiento
+    # Spec 021 (D2): se inscribe pero NO acepta que le escribamos; el CRM no le programa nada proactivo.
+    sin_mensajes: bool | None = None
+
+
+class AceptarMensajes(Contrato):
+    """ACEPTO (spec 021): quien se inscribió sin recibir mensajes acepta ahora, con el texto mostrado."""
+
+    type: Literal["ACEPTAR_MENSAJES"]
+    registro_id: UUID
+    consentimiento: Consentimiento
 
 
 class ConfirmarParticipacion(Contrato):
@@ -433,8 +448,22 @@ class ReenviarQR(Contrato):
     dia_id: UUID
 
 
+class ConfirmarDia(Contrato):
+    """«Confirmo» en la entrada de un día (spec 021): confirma la asistencia a ese día, no a todos."""
+
+    type: Literal["CONFIRMAR_DIA"]
+    registro_id: UUID
+    dia_id: UUID
+
+
 Operacion = Annotated[
-    Inscribir | ConfirmarParticipacion | CancelarParticipacion | ElegirDias | ReenviarQR,
+    Inscribir
+    | ConfirmarParticipacion
+    | CancelarParticipacion
+    | ElegirDias
+    | ReenviarQR
+    | ConfirmarDia
+    | AceptarMensajes,
     Field(discriminator="type"),
 ]
 
@@ -454,7 +483,7 @@ class SolicitudOperacion(Contrato):
         if self.operation.type != "INSCRIBIR" and (self.vinculo_id is None or self.expected_version is None):
             raise ValueError("La operación exige vínculo y versión comerciales")
         if (
-            isinstance(self.operation, Inscribir)
+            isinstance(self.operation, Inscribir | AceptarMensajes)
             and self.operation.consentimiento.message_id != self.subject_ref.message_id
         ):
             raise ValueError("Consentimiento no corresponde al mensaje acreditado")
@@ -490,6 +519,9 @@ class ResultadoOperacion(Contrato):
     as_of: FechaUTC
     # Spec 018: al inscribirse en una campaña que cobra con el CRM, cómo pagar (opcional).
     instruccion_pago: InstruccionPago | None = None
+    # Spec 021: tras INSCRIBIR, si la persona quedó con consentimiento para que le escribamos (quien ya había
+    # aceptado antes lo conserva aunque elija «Sin recibir mensajes»).
+    mensajes_aceptados: bool | None = None
 
     @model_validator(mode="after")
     def prueba_aplicacion(self):
@@ -619,6 +651,8 @@ class RegistroCRM(Contrato):
         description="Opcional (spec 012). true solo si el registro proviene de una compra de Hotmart "
         "APROBADA; false si fue ANULADA; ausente en eventos gratuitos.",
     )
+    # Spec 021: true si se inscribió «sin recibir mensajes» y todavía no escribió ACEPTO.
+    sin_mensajes: bool | None = None
 
 
 class AsistenciaCRM(Contrato):

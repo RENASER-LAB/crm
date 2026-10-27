@@ -130,6 +130,13 @@ Se crean igual que las de solo texto (`for p in prueba_disponible_postulante ava
 Aprobadas, se cargan en el servicio de conversaciones con finalidad `POSTULACION` y variables `1..2`
 (punto 3 de «Antes de empezar» en `deploy/chatbot-corte-retorno.md`).
 
+## `entrada_dia` (spec 021): la entrada de cada día con «¿vienes?»
+
+Mismo trámite que `entrada_evento` (cabecera IMAGE con muestra subida antes; ver abajo) con `meta/plantillas/entrada_dia.json`:
+nombre, evento y día con hora, y los botones «Confirmo» / «No podré». El CRM manda el payload de cada botón con el día
+(`CONFIRMO_DIA:<día>`, `NO_PODRE_DIA:<día>`), así que al aprobarla no hay que configurar nada más: en cuanto Meta la apruebe y
+se sincronice, la entrada de la víspera sale con ella. Mientras tanto sale `entrada_evento`.
+
 ## `entrada_evento` lleva imagen y necesita un paso más
 
 La cabecera es de tipo IMAGE y Meta exige una imagen de muestra **subida antes**, referenciada por

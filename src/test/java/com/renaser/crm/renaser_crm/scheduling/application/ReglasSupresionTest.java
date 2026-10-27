@@ -3,6 +3,7 @@ package com.renaser.crm.renaser_crm.scheduling.application;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -14,6 +15,7 @@ import com.renaser.crm.renaser_crm.scheduling.config.SchedulingProperties;
 import com.renaser.crm.renaser_crm.scheduling.infrastructure.persistence.EnvioProgramadoEntity;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfig;
+import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 
 class ReglasSupresionTest {
 
@@ -39,6 +41,29 @@ class ReglasSupresionTest {
 
         assertThat(motivo).isPresent();
         assertThat(motivo.get()).contains("CONFIRMADO");
+    }
+
+    @Test
+    @DisplayName("«Confirmo» en la entrada de ese dia suprime su recordatorio lejano aunque la inscripcion siga REGISTRADA")
+    void diaConfirmadoSuprimeSuRecordatorioLejano() {
+        MessagingContext contexto = conDiasConfirmados(Estado.REGISTRADO, List.of(Fixtures.DIA));
+
+        assertThat(reglas.motivo(fila("recordatorio_evento", -120), CONFIG, contexto)).isPresent();
+        assertThat(reglas.motivo(fila("recordatorio_evento", -60), CONFIG, contexto)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("confirmar otro dia no suprime el recordatorio de este")
+    void otroDiaConfirmadoNoSuprime() {
+        MessagingContext contexto = conDiasConfirmados(Estado.REGISTRADO, List.of(UUID.randomUUID()));
+
+        assertThat(reglas.motivo(fila("recordatorio_evento", -120), CONFIG, contexto)).isEmpty();
+    }
+
+    private static MessagingContext conDiasConfirmados(Estado estado, List<UUID> confirmados) {
+        MessagingContext base = Fixtures.contexto(estado);
+        return new MessagingContext(base.asistenteId(), base.nombre(), base.telefonoE164(), base.evento(), base.dias(),
+                new MessagingContext.Inscripcion(estado, List.of(Fixtures.DIA), confirmados));
     }
 
     @Test

@@ -102,7 +102,7 @@ public class IntakeService {
 
         // 1. Sin consentimiento aceptado, no se escribe nada.
         SolicitudIntake.DatosConsentimiento datos = solicitud.consentimiento();
-        if (datos == null || !datos.aceptado()) {
+        if (datos == null || (!datos.aceptado() && !datos.sinMensajes())) {
             rechazar(CodigoError.SIN_CONSENTIMIENTO, telefono,
                     "La casilla de consentimiento no está aceptada");
         }
@@ -145,7 +145,7 @@ public class IntakeService {
         asistente = asistentes.save(asistente);
 
         // Misma transacción que el asistente: si esto falla, no queda nadie registrado.
-        consentimientos.save(new Consentimiento(asistente.getId(), true, datos.textoVersion(),
+        consentimientos.save(new Consentimiento(asistente.getId(), datos.aceptado(), datos.textoVersion(),
                 datos.textoAceptado(), datos.ip(), datos.canalOrigen(), ahora));
 
         List<UUID> inscritos = new ArrayList<>();
@@ -183,9 +183,12 @@ public class IntakeService {
                 nuevos.add(dia.getId());
             }
         }
-        // El consentimiento es append-only: una aceptación nueva es una fila nueva.
-        consentimientos.save(new Consentimiento(asistente.getId(), true, datos.textoVersion(),
-                datos.textoAceptado(), datos.ip(), datos.canalOrigen(), ahora));
+        // El consentimiento es append-only: una aceptación nueva es una fila nueva. Inscribirse otra vez «sin
+        // mensajes» no quita lo que ya aceptó: solo quien no ha aceptado nunca queda sin consentimiento.
+        if (datos.aceptado() || consentimientos.findByAsistenteIdOrderByOtorgadoEnDesc(asistente.getId()).isEmpty()) {
+            consentimientos.save(new Consentimiento(asistente.getId(), datos.aceptado(), datos.textoVersion(),
+                    datos.textoAceptado(), datos.ip(), datos.canalOrigen(), ahora));
+        }
         auditoria.registrarConClave(ACTOR, Acciones.ASISTENTE_REINGRESO, "ASISTENTE",
                 asistente.getId(), telefono, null, "{\"diasNuevos\":" + nuevos.size() + "}");
         // Registrarse otra vez desde otra variante es un toque más: la primera atribución sigue mandando.

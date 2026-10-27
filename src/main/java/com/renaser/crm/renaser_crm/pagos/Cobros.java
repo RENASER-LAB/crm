@@ -9,7 +9,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
+import com.renaser.crm.renaser_crm.pagos.aplicacion.OrdenesPago;
 import com.renaser.crm.renaser_crm.pagos.aplicacion.SolicitarCobro;
+import com.renaser.crm.renaser_crm.pagos.dominio.EstadoOrden;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.shared.ports.AtribucionSink;
 import com.renaser.crm.renaser_crm.shared.ports.CondicionesDeCobro;
@@ -37,9 +39,11 @@ public class Cobros {
     private final AsistenteRepository asistentes;
     private final AtribucionSink atribuciones;
     private final CondicionesDeCobro condiciones;
+    private final OrdenesPago ordenes;
 
     public Cobros(SolicitarCobro solicitar, AsistenteRepository asistentes, AtribucionSink atribuciones,
-                  CondicionesDeCobro condiciones) {
+                  CondicionesDeCobro condiciones, OrdenesPago ordenes) {
+        this.ordenes = ordenes;
         this.solicitar = solicitar;
         this.asistentes = asistentes;
         this.atribuciones = atribuciones;
@@ -48,7 +52,34 @@ public class Cobros {
 
     @Transactional
     public InstruccionDePago instruccionPara(UUID asistenteId) {
-        Optional<UUID> campana = campanaQueCobra(asistenteId);
+        return instruccionPara(asistenteId, campanaQueCobra(asistenteId));
+    }
+
+    /**
+     * La instrucción de la oferta que la persona eligió (specs/021): solo una campaña de su evento que cobre con el CRM.
+     * Cualquier otra se trata como «no cobra el CRM», igual que sin elección.
+     */
+    @Transactional
+    public InstruccionDePago instruccionPara(UUID asistenteId, UUID campanaElegida) {
+        Optional<UUID> deSuEvento = asistentes.findById(asistenteId)
+                .flatMap(a -> condiciones.de(campanaElegida)
+                        .filter(c -> c.eventoId().equals(a.getEventoId()) && c.dePago() && c.cobraElCrm()))
+                .map(CondicionesDeCobro.Cobro::campanaId);
+        deSuEvento.ifPresent(elegida -> soltarLasOtrasOrdenes(asistenteId, elegida));
+        return instruccionPara(asistenteId, deSuEvento);
+    }
+
+    /** Una persona no tiene dos códigos vivos para el mismo evento: al elegir una oferta, la orden pendiente de otra se suelta. */
+    private void soltarLasOtrasOrdenes(UUID asistenteId, UUID elegida) {
+        UUID evento = condiciones.de(elegida).map(CondicionesDeCobro.Cobro::eventoId).orElse(null);
+        ordenes.deAsistente(asistenteId).stream()
+                .filter(o -> o.estado() == EstadoOrden.PENDIENTE && o.eventoId().equals(evento)
+                        && !o.campanaId().equals(elegida))
+                .filter(OrdenPago::dejarDeEstarViva)
+                .forEach(ordenes::actualizar);
+    }
+
+    private InstruccionDePago instruccionPara(UUID asistenteId, Optional<UUID> campana) {
         if (campana.isEmpty()) {
             return new InstruccionDePago(SolicitarCobro.Estado.NO_COBRA_EL_CRM.name(), null, null, null, null, null);
         }

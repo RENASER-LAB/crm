@@ -37,7 +37,17 @@ public record SolicitudIntake(String eventoSlug, String nombre, String telefono,
         this(eventoSlug, nombre, telefono, email, dias, consentimiento, utmSource, ctwaClid, null, null, null, null, false);
     }
 
+    /**
+     * @param sinMensajes la persona se inscribe pero <b>no</b> acepta que le escribamos (specs/021, D2): se guarda su
+     *                    consentimiento como no aceptado y no se programa nada proactivo. Con {@code aceptado} falso
+     *                    y sin esto, el registro se rechaza como siempre.
+     */
     public record DatosConsentimiento(boolean aceptado, String textoVersion, String textoAceptado,
-                                      String ip, CanalOrigen canalOrigen) {
+                                      String ip, CanalOrigen canalOrigen, boolean sinMensajes) {
+
+        public DatosConsentimiento(boolean aceptado, String textoVersion, String textoAceptado,
+                                   String ip, CanalOrigen canalOrigen) {
+            this(aceptado, textoVersion, textoAceptado, ip, canalOrigen, false);
+        }
     }
 }

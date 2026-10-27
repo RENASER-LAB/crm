@@ -107,6 +107,18 @@ public final class OrdenPago {
         return true;
     }
 
+    /**
+     * La persona eligió otra oferta (specs/021): esta orden deja de estar viva. Queda {@code VENCIDA} y no anulada, así
+     * un pago que ya hiciera con ese código todavía se reconoce. @return si la orden cambió
+     */
+    public boolean dejarDeEstarViva() {
+        if (estado != EstadoOrden.PENDIENTE) {
+            return false;
+        }
+        estado = EstadoOrden.VENCIDA;
+        return true;
+    }
+
     private ResultadoAviso pagar(AvisoPago aviso) {
         if (estado == EstadoOrden.PAGADA) {
             return ResultadoAviso.YA_ESTABA;
