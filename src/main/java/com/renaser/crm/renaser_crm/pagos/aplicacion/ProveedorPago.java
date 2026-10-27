@@ -28,8 +28,10 @@ public interface ProveedorPago {
      * Verifica la firma del aviso con las credenciales de la cuenta y lo traduce al formato del núcleo.
      *
      * @throws FirmaInvalida si no viene de la pasarela: no se procesa ni se guarda
+     * @throws SinEfecto     si es auténtico pero no cambia nada para el CRM (un enlace que venció, por ejemplo): se
+     *                       responde bien a la pasarela y no se guarda
      */
-    AvisoPago leerAviso(AvisoCrudo crudo, CuentaCobro cuenta) throws FirmaInvalida;
+    AvisoPago leerAviso(AvisoCrudo crudo, CuentaCobro cuenta) throws FirmaInvalida, SinEfecto;
 
     /** Lo que la pasarela sabe hoy de ese cobro, para no depender solo del webhook. Vacío si sigue pendiente. */
     Optional<AvisoPago> consultar(String referencia, CuentaCobro cuenta);
@@ -46,6 +48,13 @@ public interface ProveedorPago {
 
     class FirmaInvalida extends Exception {
         public FirmaInvalida(String motivo) {
+            super(motivo);
+        }
+    }
+
+    /** Un aviso auténtico que no hay nada que aplicar: la pasarela no tiene que reintentarlo. */
+    class SinEfecto extends Exception {
+        public SinEfecto(String motivo) {
             super(motivo);
         }
     }
