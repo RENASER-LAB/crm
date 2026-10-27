@@ -172,6 +172,26 @@ public class TicketService {
         return ticket;
     }
 
+    /**
+     * Vuelve a anunciar los tickets vigentes de la persona (specs/021): quien se inscribió sin recibir mensajes y
+     * después acepta (ACEPTO) tiene sus entradas, pero la agenda no programó nada. Cada anuncio hace lo de siempre:
+     * programa la entrada de ese día (los que ya terminaron los descarta la agenda) y, si el evento lo pide, su
+     * recordatorio, ubicación y encuesta.
+     */
+    @Transactional
+    public int anunciarVigentes(UUID asistenteId) {
+        if (!anunciable(asistenteId)) {
+            return 0;
+        }
+        Instant ahora = reloj.instant();
+        List<TicketCheckin> vigentes = tickets.findByAsistenteId(asistenteId).stream()
+                .filter(t -> !t.estaInvalidado() && t.getExpiraEn().isAfter(ahora))
+                .toList();
+        vigentes.forEach(t -> publicador.publishEvent(
+                new TicketEmitido(asistenteId, t.getDiaEventoId(), t.getId(), false)));
+        return vigentes.size();
+    }
+
     /** Falso si el asistente está en {@code BAJA} o su teléfono está suprimido globalmente. */
     private boolean anunciable(UUID asistenteId) {
         Optional<Asistente> asistente = asistentes.findById(asistenteId);

@@ -4,6 +4,7 @@ import com.renaser.crm.renaser_crm.attendee.Evento;
 import com.renaser.crm.renaser_crm.campanas.CampanasProperties;
 import com.renaser.crm.renaser_crm.campanas.aplicacion.CampanaBloqueadaException.Motivo;
 import com.renaser.crm.renaser_crm.campanas.dominio.Campana;
+import com.renaser.crm.renaser_crm.campanas.dominio.CondicionesCampana;
 import com.renaser.crm.renaser_crm.campanas.dominio.CampanaRepository;
 import com.renaser.crm.renaser_crm.campanas.dominio.Hallazgo;
 import com.renaser.crm.renaser_crm.campanas.dominio.Variante;
@@ -223,18 +224,21 @@ public class Preparacion {
     }
 
     private Pieza evento(Campana c, Evento e) {
-        String titulo = c.dePago() ? "Evento publicado" : "Evento publicado e inscripción por WhatsApp";
+        // Con cobro del CRM (specs/018) el bot inscribe y entrega el código: como una gratuita, necesita la inscripción.
+        boolean porEnlace = c.dePago() && c.getModoCobro() != CondicionesCampana.ModoCobro.CRM;
+        String titulo = porEnlace ? "Evento publicado" : "Evento publicado e inscripción por WhatsApp";
         if (!e.isPublicado()) {
             return new Pieza("evento", titulo, Estado.PENDIENTE, "Se publica al pulsar «Aprobar y publicar».", null,
                     null, null);
         }
-        if (!c.dePago() && !e.isInscripcionWhatsapp()) {
+        if (!porEnlace && !e.isInscripcionWhatsapp()) {
             return new Pieza("evento", titulo, Estado.PENDIENTE, "El evento está publicado, pero la inscripción por "
                     + "WhatsApp está apagada: «Aprobar y publicar» la enciende.", Accion.APROBAR, null, null);
         }
-        return new Pieza("evento", titulo, Estado.LISTO, c.dePago()
-                ? "Publicado. Se inscriben pagando por su enlace." : "Publicado, con inscripción por WhatsApp.", null,
-                null, null);
+        String listo = porEnlace ? "Publicado. Se inscriben pagando por su enlace."
+                : c.dePago() ? "Publicado, con inscripción por WhatsApp: cada persona recibe su código de pago."
+                : "Publicado, con inscripción por WhatsApp.";
+        return new Pieza("evento", titulo, Estado.LISTO, listo, null, null, null);
     }
 
     private Pieza bot(Evento e) {

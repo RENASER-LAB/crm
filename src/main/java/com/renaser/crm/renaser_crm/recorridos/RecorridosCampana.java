@@ -351,15 +351,18 @@ public class RecorridosCampana {
     /** Lo de la campaña contra lo que se revisa cada texto. 404 si la campaña no existe. */
     DatosDeCampana datos(UUID campanaId) {
         record Base(UUID eventoId, String nombre, String acceso, java.math.BigDecimal precio, String moneda, String enlace,
-                    String comoLlegar, String quienDirige, Integer cupos, LocalTime horaRegistro, boolean sedeEvento) { }
+                    String comoLlegar, String quienDirige, Integer cupos, LocalTime horaRegistro, boolean sedeEvento,
+                    boolean cobraElCrm) { }
         Base b = jdbc.sql("""
                 select c.evento_id, c.nombre, c.acceso, c.precio, c.moneda, c.enlace_pago, c.como_llegar,
-                       coalesce(c.quien_dirige, ev.quien_dirige) as quien_dirige, c.cupos, c.hora_registro, ev.sede
+                       coalesce(c.quien_dirige, ev.quien_dirige) as quien_dirige, c.cupos, c.hora_registro, ev.sede,
+                       c.modo_cobro
                 from crm.campana c join crm.evento ev on ev.id = c.evento_id where c.id = ?
                 """).param(campanaId).query((rs, i) -> new Base(rs.getObject("evento_id", UUID.class), rs.getString("nombre"),
                 rs.getString("acceso"), rs.getBigDecimal("precio"), rs.getString("moneda"), rs.getString("enlace_pago"),
                 rs.getString("como_llegar"), rs.getString("quien_dirige"), (Integer) rs.getObject("cupos"),
-                rs.getObject("hora_registro", LocalTime.class), noVacio(rs.getString("sede")))).optional()
+                rs.getObject("hora_registro", LocalTime.class), noVacio(rs.getString("sede")),
+                "CRM".equals(rs.getString("modo_cobro")))).optional()
                 .orElseThrow(() -> new RecursoNoEncontradoException("No existe la campaña " + campanaId));
         List<DatosDeCampana.Dia> dias = new ArrayList<>();
         boolean[] lugarDeDia = {false};
@@ -377,7 +380,7 @@ public class RecorridosCampana {
         boolean dePago = "PAGO".equals(b.acceso());
         return new DatosDeCampana(b.nombre(), b.acceso(), dePago ? b.precio() : null, dePago ? b.moneda() : null,
                 dePago ? b.enlace() : null, b.comoLlegar(), b.quienDirige(), b.cupos(), b.sedeEvento() || lugarDeDia[0],
-                b.horaRegistro(), dias);
+                b.horaRegistro(), dias, dePago && b.cobraElCrm());
     }
 
     // ------------------------------------------------------------------ auditoría y utilidades

@@ -147,6 +147,23 @@ class CabeceraPrivada(Contrato):
     sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+class MedioEnlace(SinOpcionalesVacios):
+    """Imagen, video o documento que Meta descarga de un enlace firmado del CRM (bienvenida, spec 019).
+
+    Solo HTTPS: el enlace vence y lo firma el CRM; aquí no se guardan bytes. `filename` solo en un documento.
+    """
+
+    kind: Literal["image", "video", "document"]
+    link: str = Field(min_length=12, max_length=2048, pattern=r"^https://[^\s]+$")
+    filename: str | None = Field(default=None, min_length=1, max_length=240)
+
+    @model_validator(mode="after")
+    def nombre_solo_en_documento(self):
+        if self.filename is not None and self.kind != "document":
+            raise ValueError("Solo un documento lleva nombre de archivo")
+        return self
+
+
 class ContenidoPlantilla(SinOpcionalesVacios):
     type: Literal["template"]
     name: str = Field(pattern=r"^[a-z0-9_]{1,512}$")
@@ -154,12 +171,32 @@ class ContenidoPlantilla(SinOpcionalesVacios):
     variables: dict[str, str] = Field(default_factory=dict, max_length=30)
     # Solo plantillas aprobadas con cabecera de imagen (entrada_evento con su QR).
     header_image: CabeceraImagen | CabeceraPrivada | None = None
+    # Cabecera de imagen, video o documento por enlace (bienvenida con la ventana cerrada, spec 019).
+    header_media: MedioEnlace | None = None
+    # Botones de respuesta rápida de la plantilla: el payload que vuelve al tocarlos, en su orden (spec 021:
+    # `CONFIRMO_DIA:<día>` y `NO_PODRE_DIA:<día>` en la entrada de cada día).
+    quick_replies: list[Annotated[str, Field(min_length=1, max_length=256)]] | None = Field(
+        default=None, min_length=1, max_length=3
+    )
+
+    @model_validator(mode="after")
+    def una_cabecera(self):
+        if self.header_image is not None and self.header_media is not None:
+            raise ValueError("Una plantilla lleva una sola cabecera")
+        return self
 
 
 class ContenidoImagen(Contrato):
     type: Literal["image"]
     private_media_id: IdNuevo
     caption: str = Field(default="", max_length=1024)
+
+
+class ContenidoMedio(MedioEnlace):
+    """Imagen, video o documento por enlace, con pie opcional. Mensaje libre: solo con la ventana abierta."""
+
+    type: Literal["media"]
+    caption: str | None = Field(default=None, min_length=1, max_length=1024)
 
 
 class ContenidoUbicacion(Contrato):
@@ -203,7 +240,12 @@ class ContenidoInteractivo(SinOpcionalesVacios):
 
 
 Contenido = Annotated[
-    ContenidoTexto | ContenidoPlantilla | ContenidoImagen | ContenidoUbicacion | ContenidoInteractivo,
+    ContenidoTexto
+    | ContenidoPlantilla
+    | ContenidoImagen
+    | ContenidoMedio
+    | ContenidoUbicacion
+    | ContenidoInteractivo,
     Field(discriminator="type"),
 ]
 
@@ -372,6 +414,16 @@ class Inscribir(Contrato):
     evento_id: UUID
     dias: list[UUID] = Field(min_length=1, max_length=100)
     consentimiento: Consentimiento
+    # Spec 021 (D2): se inscribe pero NO acepta que le escribamos; el CRM no le programa nada proactivo.
+    sin_mensajes: bool | None = None
+
+
+class AceptarMensajes(Contrato):
+    """ACEPTO (spec 021): quien se inscribió sin recibir mensajes acepta ahora, con el texto mostrado."""
+
+    type: Literal["ACEPTAR_MENSAJES"]
+    registro_id: UUID
+    consentimiento: Consentimiento
 
 
 class ConfirmarParticipacion(Contrato):
@@ -396,8 +448,22 @@ class ReenviarQR(Contrato):
     dia_id: UUID
 
 
+class ConfirmarDia(Contrato):
+    """«Confirmo» en la entrada de un día (spec 021): confirma la asistencia a ese día, no a todos."""
+
+    type: Literal["CONFIRMAR_DIA"]
+    registro_id: UUID
+    dia_id: UUID
+
+
 Operacion = Annotated[
-    Inscribir | ConfirmarParticipacion | CancelarParticipacion | ElegirDias | ReenviarQR,
+    Inscribir
+    | ConfirmarParticipacion
+    | CancelarParticipacion
+    | ElegirDias
+    | ReenviarQR
+    | ConfirmarDia
+    | AceptarMensajes,
     Field(discriminator="type"),
 ]
 
@@ -417,11 +483,30 @@ class SolicitudOperacion(Contrato):
         if self.operation.type != "INSCRIBIR" and (self.vinculo_id is None or self.expected_version is None):
             raise ValueError("La operación exige vínculo y versión comerciales")
         if (
-            isinstance(self.operation, Inscribir)
+            isinstance(self.operation, Inscribir | AceptarMensajes)
             and self.operation.consentimiento.message_id != self.subject_ref.message_id
         ):
             raise ValueError("Consentimiento no corresponde al mensaje acreditado")
         return self
+
+
+class InstruccionPago(Contrato):
+    """Cómo paga la persona su orden del CRM (spec 018): el texto ya trae monto, código y vencimiento."""
+
+    codigo: str = Field(pattern=r"^RN-[2-9A-HJKMNP-Z]{6}$")
+    texto: str = Field(min_length=1, max_length=1024)
+    vence_en: FechaUTC
+
+
+class CobroCRM(Contrato):
+    """Respuesta de `POST /cobros`: la instrucción si está LISTA; si no, solo el estado."""
+
+    estado: Literal["LISTA", "NO_COBRA_EL_CRM", "SIN_CUENTA", "PROVEEDOR_NO_RESPONDE"]
+    codigo: str | None = None
+    texto: str | None = Field(default=None, max_length=1024)
+    vence_en: FechaUTC | None = None
+    monto: str | None = None
+    moneda: str | None = None
 
 
 class ResultadoOperacion(Contrato):
@@ -432,6 +517,11 @@ class ResultadoOperacion(Contrato):
     crm_ids: dict[str, UUID] = Field(default_factory=dict)
     business_version: Revision | None = None
     as_of: FechaUTC
+    # Spec 018: al inscribirse en una campaña que cobra con el CRM, cómo pagar (opcional).
+    instruccion_pago: InstruccionPago | None = None
+    # Spec 021: tras INSCRIBIR, si la persona quedó con consentimiento para que le escribamos (quien ya había
+    # aceptado antes lo conserva aunque elija «Sin recibir mensajes»).
+    mensajes_aceptados: bool | None = None
 
     @model_validator(mode="after")
     def prueba_aplicacion(self):
@@ -561,6 +651,8 @@ class RegistroCRM(Contrato):
         description="Opcional (spec 012). true solo si el registro proviene de una compra de Hotmart "
         "APROBADA; false si fue ANULADA; ausente en eventos gratuitos.",
     )
+    # Spec 021: true si se inscribió «sin recibir mensajes» y todavía no escribió ACEPTO.
+    sin_mensajes: bool | None = None
 
 
 class AsistenciaCRM(Contrato):

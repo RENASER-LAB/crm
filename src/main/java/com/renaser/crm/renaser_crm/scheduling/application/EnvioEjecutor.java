@@ -31,6 +31,7 @@ import com.renaser.crm.renaser_crm.shared.ports.PlantillasEvento;
 import com.renaser.crm.renaser_crm.shared.ports.TicketAssetSource;
 import com.renaser.crm.renaser_crm.whatsapp.MensajeriaSaliente;
 import com.renaser.crm.renaser_crm.whatsapp.PeticionEnvio;
+import com.renaser.crm.renaser_crm.whatsapp.RutaDeSalida;
 import com.renaser.crm.renaser_crm.whatsapp.ResultadoEnvio;
 
 /**
@@ -57,6 +58,10 @@ public class EnvioEjecutor {
     private final ObjectProvider<EventoInfoSource> infoEventos;
     /** {@code null}: sin texto libre, todo sale como plantilla (la forma de antes). */
     private final MensajesLibres libres;
+    /** {@code null}: sin bienvenidas (specs/019); una fila {@code bienvenida:<n>} queda suprimida. */
+    private final EnvioBienvenida bienvenida;
+    /** Quién envía el número: los botones con payload de {@code entrada_dia} solo los sabe poner el bot (NUEVO). */
+    private final ObjectProvider<RutaDeSalida> rutas;
 
     /**
      * La confirmación con otro tono (emojis, qué viene después). Sale en lugar de
@@ -64,6 +69,16 @@ public class EnvioEjecutor {
      * parámetros y mismos botones. Mientras no esté aprobada sigue saliendo la de siempre.
      */
     static final String CONFIRMACION_AMABLE = "confirmacion_inscripcion";
+
+    /**
+     * La entrada de un día con la pregunta «¿vienes?» (specs/021): lleva el QR en la cabecera y los botones
+     * «Confirmo» y «No podré» de ese día. Sale en lugar de la entrada de siempre en cuanto Meta la aprueba, y
+     * solo la que sale sola la víspera; mientras no esté aprobada sigue saliendo la de siempre, sin botones.
+     */
+    static final String ENTRADA_CON_PREGUNTA = "entrada_dia";
+    /** Prefijos del payload de sus botones; detrás va el id del día: {@code CONFIRMO_DIA:<uuid>}. */
+    static final String BOTON_CONFIRMO_DIA = "CONFIRMO_DIA:";
+    static final String BOTON_NO_PODRE_DIA = "NO_PODRE_DIA:";
 
     public EnvioEjecutor(MessagingContextSource contextos,
                          EventConfigSource eventos,
@@ -76,7 +91,6 @@ public class EnvioEjecutor {
         this(contextos, eventos, tickets, reglas, mensajeria, propiedades, canal, infoEventos, null);
     }
 
-    @Autowired
     public EnvioEjecutor(MessagingContextSource contextos,
                          EventConfigSource eventos,
                          TicketAssetSource tickets,
@@ -86,7 +100,38 @@ public class EnvioEjecutor {
                          ObjectProvider<ChannelPolicy> canal,
                          ObjectProvider<EventoInfoSource> infoEventos,
                          MensajesLibres libres) {
+        this(contextos, eventos, tickets, reglas, mensajeria, propiedades, canal, infoEventos, libres, null, null);
+    }
+
+    public EnvioEjecutor(MessagingContextSource contextos,
+                         EventConfigSource eventos,
+                         TicketAssetSource tickets,
+                         ReglasSupresion reglas,
+                         MensajeriaSaliente mensajeria,
+                         SchedulingProperties propiedades,
+                         ObjectProvider<ChannelPolicy> canal,
+                         ObjectProvider<EventoInfoSource> infoEventos,
+                         MensajesLibres libres,
+                         EnvioBienvenida bienvenida) {
+        this(contextos, eventos, tickets, reglas, mensajeria, propiedades, canal, infoEventos, libres, bienvenida,
+                null);
+    }
+
+    @Autowired
+    public EnvioEjecutor(MessagingContextSource contextos,
+                         EventConfigSource eventos,
+                         TicketAssetSource tickets,
+                         ReglasSupresion reglas,
+                         MensajeriaSaliente mensajeria,
+                         SchedulingProperties propiedades,
+                         ObjectProvider<ChannelPolicy> canal,
+                         ObjectProvider<EventoInfoSource> infoEventos,
+                         MensajesLibres libres,
+                         EnvioBienvenida bienvenida,
+                         ObjectProvider<RutaDeSalida> rutas) {
         this.libres = libres;
+        this.bienvenida = bienvenida;
+        this.rutas = rutas;
         this.contextos = contextos;
         this.eventos = eventos;
         this.tickets = tickets;
@@ -117,6 +162,13 @@ public class EnvioEjecutor {
             log.info("schedule.suppressed asistenteId={} plantilla={} motivo={}",
                     fila.getAsistenteId(), fila.getPlantilla(), supresion.get());
             return new Resultado(EstadoEnvio.SUPRIMIDO, supresion.get(), null);
+        }
+
+        if (AgendaBienvenida.posicion(fila.getPlantilla()).isPresent()) {
+            // Un paso de la bienvenida (specs/019): libre con la ventana abierta, plantilla de respaldo si no.
+            return bienvenida == null
+                    ? new Resultado(EstadoEnvio.SUPRIMIDO, EnvioBienvenida.SIN_PASO, null)
+                    : bienvenida.enviar(fila, contexto.get(), config);
         }
 
         PeticionEnvio peticion;
@@ -184,7 +236,7 @@ public class EnvioEjecutor {
      * mismo motivo, para poder explicar meses después por qué la persona no lo recibió. Solo lee el resultado del
      * bot; la decisión es suya.
      */
-    private static Optional<Resultado> porCalendario(EnvioProgramadoEntity fila, ResultadoEnvio resultado) {
+    static Optional<Resultado> porCalendario(EnvioProgramadoEntity fila, ResultadoEnvio resultado) {
         if (resultado.estado() != ResultadoEnvio.Estado.RECHAZADO || resultado.motivo() == null) {
             return Optional.empty();
         }
@@ -367,9 +419,39 @@ public class EnvioEjecutor {
         MediaAdjunto png = tickets.pngDeTicket(fila.getTicketId())
                 .orElseThrow(() -> new DatosInsuficientes(
                         "sin PNG para el ticket " + fila.getTicketId() + " (TicketAssetSource de P2)"));
+        if (!contexto.mensajesAceptados()) {
+            // Sin recibir mensajes y ya pagó (specs/021, D4): solo su entrada, la de siempre, sin «¿vienes?» ni
+            // ubicación. Es el único envío que el gate deja pasar a quien no dio consentimiento.
+            return PeticionEnvio.plantillaConImagen(contexto.asistenteId(), contexto.telefonoE164(), plantilla,
+                    ParametrosPlantilla.entrada(contexto, config, fila.getDiaEventoId()), png,
+                    OrigenEnvio.ENTREGA_PAGADA);
+        }
+        if (conPregunta(fila, contexto)) {
+            String dia = fila.getDiaEventoId().toString();
+            return PeticionEnvio.plantillaConImagen(contexto.asistenteId(), contexto.telefonoE164(),
+                            ENTRADA_CON_PREGUNTA, ParametrosPlantilla.entradaDia(contexto, config, fila.getDiaEventoId()),
+                            png, OrigenEnvio.AGENDA)
+                    .conBotones(List.of(BOTON_CONFIRMO_DIA + dia, BOTON_NO_PODRE_DIA + dia));
+        }
         return PeticionEnvio.plantillaConImagen(contexto.asistenteId(), contexto.telefonoE164(), plantilla,
                 ParametrosPlantilla.entrada(contexto, config, fila.getDiaEventoId()), png,
                 fila.isAPedido() ? OrigenEnvio.A_PEDIDO : OrigenEnvio.AGENDA);
+    }
+
+    /** La entrada que sale sola, de un día conocido, y la plantilla con la pregunta ya aprobada por Meta. */
+    private boolean conPregunta(EnvioProgramadoEntity fila, MessagingContext contexto) {
+        boolean diaConocido = fila.getDiaEventoId() != null && contexto.dias() != null
+                && contexto.dias().stream().anyMatch(d -> fila.getDiaEventoId().equals(d.id()));
+        if (fila.isAPedido() || !diaConocido) {
+            return false;
+        }
+        RutaDeSalida ruta = rutas == null ? null : rutas.getIfAvailable();
+        if (ruta == null || ruta.fase() != RutaDeSalida.Fase.NUEVO) {
+            // Enviando Java por su cuenta no puede poner el día en los botones: «No podré» cancelaría todo.
+            return false;
+        }
+        ChannelPolicy politica = canal.getIfAvailable();
+        return politica != null && politica.estadoDe(ENTRADA_CON_PREGUNTA) == EstadoPlantilla.APROBADA;
     }
 
     /**
@@ -390,7 +472,7 @@ public class EnvioEjecutor {
         return new Resultado(EstadoEnvio.FALLIDO, motivo, null);
     }
 
-    private static EstadoEnvio aEstadoEnvio(ResultadoEnvio.Estado estado) {
+    static EstadoEnvio aEstadoEnvio(ResultadoEnvio.Estado estado) {
         return switch (estado) {
             case ENVIADO -> EstadoEnvio.ENVIADO;
             case RECHAZADO -> EstadoEnvio.RECHAZADO;

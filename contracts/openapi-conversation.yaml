@@ -2746,6 +2746,48 @@ components:
       title: ContenidoInteractivo
       description: Botones (hasta 3) o una lista de hasta 10 filas que se abre con
         `button_text`; nunca ambos.
+    ContenidoMedio:
+      properties:
+        kind:
+          type: string
+          enum:
+          - image
+          - video
+          - document
+          title: Kind
+        link:
+          type: string
+          maxLength: 2048
+          minLength: 12
+          pattern: ^https://[^\s]+$
+          title: Link
+        filename:
+          anyOf:
+          - type: string
+            maxLength: 240
+            minLength: 1
+          - type: 'null'
+          title: Filename
+        type:
+          type: string
+          const: media
+          title: Type
+        caption:
+          anyOf:
+          - type: string
+            maxLength: 1024
+            minLength: 1
+          - type: 'null'
+          title: Caption
+      additionalProperties: false
+      type: object
+      required:
+      - kind
+      - link
+      - type
+      title: ContenidoMedio
+      description: 'Imagen, video o documento por enlace, con pie opcional. Mensaje
+        libre: solo con la ventana abierta.'
     ContenidoPlantilla:
       properties:
         type:
@@ -2772,6 +2814,21 @@ components:
           - $ref: '#/components/schemas/CabeceraPrivada'
           - type: 'null'
           title: Header Image
+        header_media:
+          anyOf:
+          - $ref: '#/components/schemas/MedioEnlace'
+          - type: 'null'
+        quick_replies:
+          anyOf:
+          - items:
+              type: string
+              maxLength: 256
+              minLength: 1
+            type: array
+            maxItems: 3
+            minItems: 1
+          - type: 'null'
+          title: Quick Replies
       additionalProperties: false
       type: object
       required:
@@ -3317,6 +3374,40 @@ components:
       - login
       - password
       title: Login
+    MedioEnlace:
+      properties:
+        kind:
+          type: string
+          enum:
+          - image
+          - video
+          - document
+          title: Kind
+        link:
+          type: string
+          maxLength: 2048
+          minLength: 12
+          pattern: ^https://[^\s]+$
+          title: Link
+        filename:
+          anyOf:
+          - type: string
+            maxLength: 240
+            minLength: 1
+          - type: 'null'
+          title: Filename
+      additionalProperties: false
+      type: object
+      required:
+      - kind
+      - link
+      title: MedioEnlace
+      description: 'Imagen, video o documento que Meta descarga de un enlace firmado
+        del CRM (bienvenida, spec 019).
+
+
+        Solo HTTPS: el enlace vence y lo firma el CRM; aquí no se guardan bytes. `filename`
+        solo en un documento.'
     MensajeHistorial:
       properties:
         mensaje_id:
@@ -4462,6 +4553,7 @@ components:
           - $ref: '#/components/schemas/ContenidoTexto'
           - $ref: '#/components/schemas/ContenidoPlantilla'
           - $ref: '#/components/schemas/ContenidoImagen'
+          - $ref: '#/components/schemas/ContenidoMedio'
           - $ref: '#/components/schemas/ContenidoUbicacion'
           - $ref: '#/components/schemas/ContenidoInteractivo'
           title: Content
@@ -4471,6 +4563,7 @@ components:
               image: '#/components/schemas/ContenidoImagen'
               interactive: '#/components/schemas/ContenidoInteractivo'
               location: '#/components/schemas/ContenidoUbicacion'
+              media: '#/components/schemas/ContenidoMedio'
               template: '#/components/schemas/ContenidoPlantilla'
               text: '#/components/schemas/ContenidoTexto'
         authorization_ref:

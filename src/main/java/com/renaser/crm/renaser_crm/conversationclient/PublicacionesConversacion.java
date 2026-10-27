@@ -264,6 +264,11 @@ public class PublicacionesConversacion {
                 .put("nombre", e.getNombre()).put("zona", e.getZona().getId()).put("inscripcion_whatsapp", e.isInscripcionWhatsapp())
                 .put("cierre_registro_min", cierre);
         if (e.getDescripcion() != null) hechos.put("descripcion", e.getDescripcion());
+        // Un evento sin ninguna campaña (ni activa ni pausada) no cobra: es gratuito (R0 solo exige pago a quien se
+        // inscribe en algo de pago). Con campañas, el precio sale de ellas (specs/021).
+        Long campanas = jdbc.sql("select count(*) from crm.campana where evento_id = ? and estado <> 'ARCHIVADA'")
+                .param(e.getId()).query(Long.class).single();
+        if (campanas == 0) hechos.put("acceso", "GRATIS");
         // El mismo consentimiento versionado que presenta la inscripción por WhatsApp: el bot nuevo lo
         // muestra literal y el CRM lo vuelve a exigir al inscribir.
         hechos.putObject("consentimiento")
@@ -293,7 +298,7 @@ public class PublicacionesConversacion {
         var resultado = new ArrayList<Vigente>();
         jdbc.sql("""
                 select c.id, c.nombre, c.codigo, c.ruta_activa, c.saludo_wa, c.ciudad, c.como_llegar, c.acceso, c.precio, c.moneda,
-                       c.enlace_pago, coalesce(c.quien_dirige, ev.quien_dirige) as quien_dirige,
+                       c.enlace_pago, c.modo_cobro, coalesce(c.quien_dirige, ev.quien_dirige) as quien_dirige,
                        coalesce(gc.id, ge.id) as grupo_id,
                        case when gc.id is not null then 'CAMPANA' when ge.id is not null then 'EVENTO' end as grupo_origen
                 from crm.campana c join crm.evento ev on ev.id = c.evento_id
@@ -326,6 +331,8 @@ public class PublicacionesConversacion {
                         if (precio != null) hechos.put("precio", precio.toPlainString());
                         hechos.put("moneda", rs.getString("moneda") == null ? "PEN" : rs.getString("moneda"));
                         if (rs.getString("enlace_pago") != null) hechos.put("enlace_pago", rs.getString("enlace_pago"));
+                        // Specs/018: cada persona recibe su propia orden; el bot la pide con el botón de pago.
+                        if ("CRM".equals(rs.getString("modo_cobro"))) hechos.put("cobra_el_crm", true);
                     }
                     return Map.entry(id, contenido);
                 }).list().forEach(fila -> {

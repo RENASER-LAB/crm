@@ -1560,6 +1560,42 @@ paths:
         '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/AsignacionGrupo' } } } }
         '404': { description: No existe el evento }
         '422': { description: 'Elige un grupo que esté encendido', content: { application/json: { schema: { $ref: '#/components/schemas/ErroresPorCampo' } } } }
+  # Bienvenida «Al confirmarse» (specs/019-bienvenida-por-evento)
+  /api/admin/bienvenidas/{dueno}/{duenoId}:
+    parameters:
+      - { name: dueno, in: path, required: true, schema: { type: string, enum: [campana, evento] } }
+      - { name: duenoId, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      summary: La bienvenida de una campaña, o la de respaldo de un evento
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BienvenidaVista' } } } }
+        '404': { description: Todavía no tiene bienvenida }
+    put:
+      summary: Guardar la bienvenida completa (reemplaza los pasos; posiciones 1..n sin huecos, máximo 5)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BienvenidaGuardar' } } } }
+      responses:
+        '200': { description: OK, content: { application/json: { schema: { $ref: '#/components/schemas/BienvenidaVista' } } } }
+        '400': { description: 'Algún paso no vale (texto vacío o de más de 1024, archivo que falta, posiciones con huecos...)' }
+    delete:
+      summary: Quitar la bienvenida
+      responses:
+        '204': { description: Borrada }
+  /api/admin/bienvenidas/archivos:
+    post:
+      summary: Subir la imagen, el video o el documento de un paso (imagen jpeg/png ≤ 5 MB, video mp4/3gpp ≤ 16 MB, documento pdf ≤ 100 MB)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [tipo, archivo]
+              properties:
+                tipo: { type: string, enum: [IMAGEN, VIDEO, DOCUMENTO] }
+                archivo: { type: string, format: binary }
+      responses:
+        '201': { description: Subido, content: { application/json: { schema: { $ref: '#/components/schemas/BienvenidaArchivo' } } } }
+        '400': { description: El tipo o el tamaño no valen }
   # Automatizaciones de redes (specs/014-redes-automatizaciones, contracts/redes-feed-y-crm.md)
   /api/admin/redes/automatizaciones/cuentas:
     get:
@@ -2094,6 +2130,7 @@ components:
         precio: { type: number, nullable: true }
         moneda: { type: string, nullable: true }
         enlacePago: { type: string, nullable: true }
+        modoCobro: { type: string, enum: [ENLACE_EXTERNO, CRM], description: 'Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio' }
         comoLlegar: { type: string, nullable: true }
         quienDirige: { type: string, nullable: true, description: 'Solo si cambia para esta campaña; null = el del evento' }
         horaRegistro: { type: string, nullable: true, example: "16:30" }
@@ -3402,7 +3439,8 @@ components:
             acceso: { type: string, enum: [GRATIS, PAGO] }
             precio: { type: number, nullable: true, minimum: 0, exclusiveMinimum: true, description: 'Obligatorio si acceso=PAGO; null si GRATIS' }
             moneda: { type: string, nullable: true, description: 'ISO 4217; por defecto PEN si hay precio' }
-            enlacePago: { type: string, nullable: true, description: 'URL https; obligatorio si acceso=PAGO' }
+            enlacePago: { type: string, nullable: true, description: 'URL https; obligatorio si acceso=PAGO y modoCobro=ENLACE_EXTERNO' }
+            modoCobro: { type: string, enum: [ENLACE_EXTERNO, CRM], description: 'Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio' }
             quienDirige: { type: string, nullable: true, description: 'Solo si cambia para esta campaña; null = el del evento' }
             horaRegistro: { type: string, nullable: true, example: "16:30", description: 'Por defecto 30 min antes del inicio' }
     DatosCampana:
@@ -3431,7 +3469,8 @@ components:
         acceso: { type: string, enum: [GRATIS, PAGO], default: GRATIS }
         precio: { type: number, nullable: true, minimum: 0, exclusiveMinimum: true, description: 'Obligatorio si acceso=PAGO' }
         moneda: { type: string, nullable: true, description: 'ISO 4217; por defecto PEN si hay precio' }
-        enlacePago: { type: string, nullable: true, description: 'URL https; obligatorio si acceso=PAGO' }
+        enlacePago: { type: string, nullable: true, description: 'URL https; obligatorio si acceso=PAGO y modoCobro=ENLACE_EXTERNO' }
+        modoCobro: { type: string, enum: [ENLACE_EXTERNO, CRM], description: 'Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio' }
         quienDirige: { type: string, nullable: true, description: 'Solo si cambia para esta campaña' }
         horaRegistro: { type: string, nullable: true, example: "16:30", description: 'Por defecto 30 min antes del inicio' }
         saludoWa: { type: string, nullable: true, maxLength: 200, description: 'Saludo del enlace de WhatsApp (el mismo campo que en CampanaGuardar)' }
@@ -3648,6 +3687,35 @@ components:
       type: object
       properties:
         grupoWhatsappId: { type: string, format: uuid, nullable: true, description: 'null quita el grupo propio' }
+    BienvenidaArchivo:
+      type: object
+      required: [clave, nombre, mime, bytes]
+      properties:
+        clave: { type: string }
+        nombre: { type: string }
+        mime: { type: string }
+        bytes: { type: integer, format: int64 }
+    BienvenidaPaso:
+      type: object
+      required: [posicion, tipo]
+      properties:
+        posicion: { type: integer, minimum: 1, maximum: 5 }
+        tipo: { type: string, enum: [TEXTO, IMAGEN, VIDEO, DOCUMENTO] }
+        texto: { type: string, nullable: true, maxLength: 1024, description: 'Obligatorio en TEXTO; en los demás es el pie' }
+        archivo: { nullable: true, allOf: [{ $ref: '#/components/schemas/BienvenidaArchivo' }] }
+        plantillaRespaldo: { type: string, nullable: true, description: 'Plantilla aprobada que se usa si pasaron más de 24 h desde su último mensaje; sin ella ese paso no sale' }
+    BienvenidaGuardar:
+      type: object
+      required: [pasos]
+      properties:
+        orden: { type: string, enum: [ANTES_DE_LA_ENTRADA, DESPUES_DE_LA_ENTRADA], default: ANTES_DE_LA_ENTRADA }
+        pasos: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/BienvenidaPaso' } }
+    BienvenidaVista:
+      type: object
+      required: [orden, pasos]
+      properties:
+        orden: { type: string, enum: [ANTES_DE_LA_ENTRADA, DESPUES_DE_LA_ENTRADA] }
+        pasos: { type: array, items: { $ref: '#/components/schemas/BienvenidaPaso' } }
     AsignacionGrupo:
       type: object
       properties:

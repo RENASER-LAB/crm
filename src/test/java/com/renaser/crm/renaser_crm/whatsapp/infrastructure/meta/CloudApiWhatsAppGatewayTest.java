@@ -19,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
+import com.renaser.crm.renaser_crm.shared.ports.MedioPorEnlace;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo.Opcion;
 
@@ -168,5 +169,41 @@ class CloudApiWhatsAppGatewayTest {
         assertThatThrownBy(() -> gateway.sendInteractive("+51987654321", mensaje))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("256");
+    }
+
+    private static final String ENLACE = "https://crm.example.pe/archivos/bienvenida?clave=k&exp=1&firma=ab";
+
+    @Test
+    @DisplayName("bienvenida: video por enlace con pie, sin subir nada a Meta")
+    void videoPorEnlace() {
+        servidor.expect(requestTo(URL))
+                .andExpect(jsonPath("$.type").value("video"))
+                .andExpect(jsonPath("$.video.link").value(ENLACE))
+                .andExpect(jsonPath("$.video.caption").value("¡Bienvenida!"))
+                .andExpect(jsonPath("$.video.filename").doesNotExist())
+                .andExpect(jsonPath("$.video.id").doesNotExist())
+                .andRespond(withSuccess(RESPUESTA, MediaType.APPLICATION_JSON));
+
+        gateway.sendMedio("+51987654321", new MedioPorEnlace(MedioPorEnlace.Tipo.VIDEO, ENLACE, "video/mp4", "v.mp4"),
+                "¡Bienvenida!");
+        servidor.verify();
+    }
+
+    @Test
+    @DisplayName("bienvenida con la ventana cerrada: plantilla con encabezado de documento por enlace")
+    void plantillaConDocumentoPorEnlace() {
+        servidor.expect(requestTo(URL))
+                .andExpect(jsonPath("$.type").value("template"))
+                .andExpect(jsonPath("$.template.name").value("bienvenida_guia"))
+                .andExpect(jsonPath("$.template.components[0].type").value("header"))
+                .andExpect(jsonPath("$.template.components[0].parameters[0].type").value("document"))
+                .andExpect(jsonPath("$.template.components[0].parameters[0].document.link").value(ENLACE))
+                .andExpect(jsonPath("$.template.components[0].parameters[0].document.filename").value("guia.pdf"))
+                .andExpect(jsonPath("$.template.components[1].parameters[0].text").value("Ana"))
+                .andRespond(withSuccess(RESPUESTA, MediaType.APPLICATION_JSON));
+
+        gateway.sendTemplateConMedio("+51987654321", "bienvenida_guia", List.of("Ana"),
+                new MedioPorEnlace(MedioPorEnlace.Tipo.DOCUMENTO, ENLACE, "application/pdf", "guia.pdf"));
+        servidor.verify();
     }
 }

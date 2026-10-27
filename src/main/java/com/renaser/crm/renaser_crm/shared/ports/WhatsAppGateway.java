@@ -44,4 +44,17 @@ public interface WhatsAppGateway {
     default String sendInteractive(String to, MensajeInteractivo mensaje) {
         throw new UnsupportedOperationException("Este canal no manda mensajes interactivos");
     }
+
+    /**
+     * Imagen, video o documento por enlace, con pie opcional (specs/019). Solo dentro de la ventana de 24 h.
+     * WhatsApp descarga el archivo del enlace: los bytes no pasan por aquí.
+     */
+    default String sendMedio(String to, MedioPorEnlace medio, String pie) {
+        throw new UnsupportedOperationException("Este canal no manda archivos por enlace");
+    }
+
+    /** Plantilla aprobada con encabezado de imagen, video o documento por enlace (specs/019). */
+    default String sendTemplateConMedio(String to, String plantilla, List<String> params, MedioPorEnlace medio) {
+        throw new UnsupportedOperationException("Este canal no manda plantillas con archivo por enlace");
+    }
 }

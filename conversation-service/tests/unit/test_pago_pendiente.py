@@ -12,8 +12,8 @@ from renaser_conversacion.dominio.operaciones import (
 )
 
 
-def _resultado(estado, reason=None):
-    return SimpleNamespace(estado=estado, reason=reason)
+def _resultado(estado, reason=None, instruccion=None):
+    return SimpleNamespace(estado=estado, reason=reason, instruccion_pago=instruccion)
 
 
 def _solicitud(tipo):
@@ -39,7 +39,20 @@ def test_pedir_la_entrada_sin_pago_explica_que_falta_el_pago():
 
 def test_los_demas_resultados_no_cambian():
     assert HerramientasNegocio._texto_resultado(_solicitud("INSCRIBIR"), _resultado("APLICADA")).startswith(
-        "Tu inscripción quedó registrada. Pulsa un botón"
+        "Tu inscripción quedó registrada. Te llega la entrada de cada día la víspera"
     )
     otra = HerramientasNegocio._texto_resultado(_solicitud("REENVIAR_QR"), _resultado("RECHAZADA", "otra"))
     assert otra == "No se aplicó la solicitud. El equipo revisará el caso."
+
+
+def test_inscrito_en_una_campana_que_cobra_el_crm_recibe_como_pagar_sin_esperar_al_equipo():
+    instruccion = SimpleNamespace(
+        texto="Para pagar S/ 30.00 usa el código RN-7K4Q2M. Vence el 27/10 a las 15:00."
+    )
+
+    texto = HerramientasNegocio._texto_resultado(
+        _solicitud("INSCRIBIR"), _resultado("APLICADA", "pago_pendiente", instruccion)
+    )
+
+    assert texto.startswith("Tu inscripción quedó registrada. Para pagar S/ 30.00 usa el código RN-7K4Q2M.")
+    assert "alguien del equipo" not in texto

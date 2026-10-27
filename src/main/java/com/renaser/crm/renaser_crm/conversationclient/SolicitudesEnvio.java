@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.conversationclient;
 
 import com.renaser.crm.renaser_crm.shared.ports.MediaAdjunto;
+import com.renaser.crm.renaser_crm.shared.ports.MedioPorEnlace;
 import com.renaser.crm.renaser_crm.shared.ports.MensajeInteractivo;
 import com.renaser.crm.renaser_crm.shared.ports.OrigenEnvio;
 import com.renaser.crm.renaser_crm.shared.Uuid7;
@@ -44,6 +45,7 @@ import tools.jackson.databind.node.ObjectNode;
 public class SolicitudesEnvio {
     static final int MAX_BOTONES = 3, MAX_TITULO_BOTON = 20, MAX_CUERPO_INTERACTIVO = 1024, MAX_TEXTO = 4096;
     static final int MAX_FILAS = 10, MAX_TITULO_FILA = 24, MAX_DESCRIPCION_FILA = 72, MAX_IMAGEN = 524288;
+    static final int MAX_PIE = 1024, MAX_NOMBRE_ARCHIVO = 240;
 
     /** El contrato no admite este contenido: no se manda nada en su lugar. */
     public static class NoTraducible extends RuntimeException {
@@ -94,7 +96,7 @@ public class SolicitudesEnvio {
     /** Origen del contrato. El detalle del CRM (MENU, AGENTE…) cabe en la clave y en el outbox. */
     static String origen(OrigenEnvio o) {
         return switch (o) {
-            case AGENDA -> "AGENDA";
+            case AGENDA, ENTREGA_PAGADA -> "AGENDA";
             case INSCRIPCION -> "INSCRIPCION";
             case CONSOLA -> "MANUAL";
             // Responden a lo que la persona acaba de escribir o pedir: cuentan como respuesta.
@@ -123,7 +125,7 @@ public class SolicitudesEnvio {
         n.set("content", contenido);
         n.putObject("authorization_ref").put("id", v7(Instant.EPOCH, "autorizacion:" + origen(p.origen()) + ":" + p.telefono()).toString())
                 .put("revision", 1);
-        Duration vigencia = p.origen() == OrigenEnvio.AGENDA ? vigenciaAgenda : vigenciaRespuesta;
+        Duration vigencia = p.origen() == OrigenEnvio.AGENDA || p.origen() == OrigenEnvio.ENTREGA_PAGADA ? vigenciaAgenda : vigenciaRespuesta;
         n.put("valid_until", momento.plus(vigencia).toString());
         n.put("correlation_id", v7(Instant.EPOCH, "correlacion:" + clave).toString());
         n.put("conversation_id", conversacion.toString());
@@ -152,6 +154,16 @@ public class SolicitudesEnvio {
                         .put("data_base64", Base64.getEncoder().encodeToString(img.contenido()))
                         .put("sha256", JsonContrato.sha256(img.contenido()));
             }
+            case MEDIO -> {
+                // Bienvenida (specs/019): el archivo viaja por enlace firmado, nunca en bytes (un video es de 16 MB).
+                n.put("type", "media");
+                medio(n, p.medio());
+                if (p.texto() != null && !p.texto().isBlank()) n.put("caption", recortar(p.texto(), MAX_PIE));
+            }
+            case PLANTILLA_CON_MEDIO -> {
+                plantilla(n, p);
+                medio(n.putObject("header_media"), p.medio());
+            }
             case INTERACTIVO -> {
                 MensajeInteractivo m = p.interactivo();
                 if (m == null) throw new NoTraducible("interactivo_vacio");
@@ -178,6 +190,15 @@ public class SolicitudesEnvio {
         return n;
     }
 
+    private static void medio(ObjectNode n, MedioPorEnlace m) {
+        if (m == null) throw new NoTraducible("medio_vacio");
+        if (!m.enlace().startsWith("https://")) throw new NoTraducible("medio_sin_https");
+        n.put("kind", m.tipo().deWhatsApp()).put("link", m.enlace());
+        if (m.tipo() == MedioPorEnlace.Tipo.DOCUMENTO && m.nombreArchivo() != null && !m.nombreArchivo().isBlank()) {
+            n.put("filename", recortar(m.nombreArchivo(), MAX_NOMBRE_ARCHIVO));
+        }
+    }
+
     private void plantilla(ObjectNode n, PeticionEnvio p) {
         if (p.plantilla() == null || !p.plantilla().matches("[a-z0-9_]{1,512}")) throw new NoTraducible("plantilla_invalida");
         n.put("type", "template").put("name", p.plantilla()).put("language", idioma);
@@ -185,6 +206,12 @@ public class SolicitudesEnvio {
         if (params.size() > 30) throw new NoTraducible("plantilla_demasiadas_variables");
         ObjectNode variables = n.putObject("variables");
         for (int i = 0; i < params.size(); i++) variables.put(String.valueOf(i + 1), params.get(i) == null ? "" : params.get(i));
+        if (p.botonesRapidos().size() > 3) throw new NoTraducible("plantilla_demasiados_botones");
+        if (!p.botonesRapidos().isEmpty()) {
+            // Lo que vuelve al tocar cada botón: el bot reconoce el día en el payload (specs/021).
+            ArrayNode payloads = n.putArray("quick_replies");
+            p.botonesRapidos().forEach(payloads::add);
+        }
     }
 
     /** UUIDv7 determinista: el instante dado en los 48 bits de tiempo y el resto de un hash de la semilla. */

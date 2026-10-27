@@ -22,6 +22,10 @@ public class InscripcionDia extends EntidadBase {
     @Column(name = "creado_en", nullable = false)
     private Instant creadoEn;
 
+    /** Cuándo confirmó que va a este día (botón «Confirmo» de su entrada); {@code null} si no lo ha hecho. */
+    @Column(name = "confirmado_en")
+    private Instant confirmadoEn;
+
     protected InscripcionDia() {
     }
 
@@ -42,5 +46,16 @@ public class InscripcionDia extends EntidadBase {
 
     public Instant getCreadoEn() {
         return creadoEn;
+    }
+
+    public Instant getConfirmadoEn() {
+        return confirmadoEn;
+    }
+
+    /** Idempotente: confirmar dos veces conserva la primera hora. */
+    public void confirmar(Instant cuando) {
+        if (confirmadoEn == null) {
+            confirmadoEn = cuando;
+        }
     }
 }

@@ -27,6 +27,7 @@ import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
  *   recordatorio_evento    {{1}} nombre  {{2}} evento  {{3}} tiempoRestante + (día, horario)  {{4}} sede, dirección
  *   ubicacion_evento       {{1}} nombre  {{2}} evento
  *   entrada_evento         {{1}} nombre  {{2}} evento + « a las <hora>»
+ *   entrada_dia            {{1}} nombre  {{2}} evento  {{3}} día y hora (specs/021)
  *   encuesta_post_evento   {{1}} nombre  {{2}} evento
  * </pre>
  *
@@ -90,6 +91,19 @@ public final class ParametrosPlantilla {
                 ? config.nombre()
                 : config.nombre() + " a las " + horaLegible(dia.inicio());
         return parametros(nombre(contexto), evento);
+    }
+
+    /**
+     * {@code entrada_dia} (specs/021): nombre, evento y el día con su hora («Jueves 30 de octubre, 6:00 p. m.»).
+     * Lleva el día aparte y no pegado al evento: la plantilla pregunta «¿vienes?» por ese día.
+     */
+    public static List<String> entradaDia(MessagingContext contexto, EventConfig config, UUID diaEventoId) {
+        MessagingContext.Dia dia = diaDe(contexto, diaEventoId);
+        if (dia == null || dia.fecha() == null || dia.inicio() == null) {
+            throw new EnvioEjecutor.DatosInsuficientes("entrada_dia sin el día " + diaEventoId);
+        }
+        return parametros(nombre(contexto), config.nombre(),
+                capitalizar(FormatoParaPersonas.fecha(dia.fecha())) + ", " + horaLegible(dia.inicio()));
     }
 
     /** El día de esa fila; si no se conoce, el primero al que la persona está inscrita. */

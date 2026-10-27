@@ -99,4 +99,4 @@ def test_rutas_previstas_tienen_scope_idempotencia_y_contenido_discriminado():
                 assert any(p["name"] == "Idempotency-Key" and p["required"] for p in operation["parameters"])
     contenido = design["components"]["schemas"]["SolicitudEnvio"]["properties"]["content"]
     assert contenido["discriminator"]["propertyName"] == "type"
-    assert len(contenido["oneOf"]) == 5
+    assert len(contenido["oneOf"]) == 6

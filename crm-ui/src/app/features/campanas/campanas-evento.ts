@@ -15,6 +15,7 @@ import { CampanaForm, FormularioCampana, MODALIDADES, cuerpoEditar, diasSinCambi
 import { EmbudoCampanaVista } from './embudo-campana';
 import { ConversacionBot } from './conversacion-bot/conversacion-bot';
 import { SelectorGrupo } from './selector-grupo';
+import { BienvenidaEditor } from '../bienvenida/bienvenida-editor';
 import { ListaPublicar } from './lista-publicar';
 
 /**
@@ -44,9 +45,17 @@ export function lugarDeCampana(dias: readonly Pick<DiaCampana, 'sede' | 'direcci
   return [d.sede?.trim(), d.direccion?.trim()].filter(Boolean).join(' · ');
 }
 
+/** Gratuito, de pago o mixto según sus campañas; `null` sin campañas (specs/018, AC-12). */
+export function tipoDeEvento(campanas: readonly Pick<Campana, 'acceso'>[]): 'Gratuito' | 'De pago' | 'Mixto' | null {
+  if (!campanas.length) return null;
+  const pago = campanas.filter((c) => c.acceso === 'PAGO').length;
+  return pago === 0 ? 'Gratuito' : pago === campanas.length ? 'De pago' : 'Mixto';
+}
+
 /** «Gratis · sin límite de cupos · Presencial»: cuánto y cómo, en una línea. */
 export function condicionesDeCampana(c: Campana): string {
-  const entrada = c.acceso === 'PAGO' ? `De pago${c.precio != null ? ` · S/ ${c.precio}` : ''}` : 'Gratis';
+  const cobro = c.modoCobro === 'CRM' ? ' · cobro del CRM' : '';
+  const entrada = c.acceso === 'PAGO' ? `De pago${c.precio != null ? ` · S/ ${c.precio}` : ''}${cobro}` : 'Gratis';
   const cupos = c.cupos != null ? `${c.cupos} cupos` : 'sin límite de cupos';
   return [entrada, cupos, MODALIDADES[c.modalidad ?? 'PRESENCIAL']].join(' · ');
 }
@@ -60,13 +69,14 @@ export function condicionesDeCampana(c: Campana): string {
  */
 @Component({
   selector: 'app-campanas-evento',
-  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar, ConversacionBot, SelectorGrupo],
+  imports: [RouterLink, EmbudoCampanaVista, CampanaForm, ListaPublicar, ConversacionBot, SelectorGrupo, BienvenidaEditor],
   template: `
     <header class="page-head">
       <a class="volver" [routerLink]="['/eventos', eventoId]" aria-label="Volver al evento">‹</a>
       <div class="titulo">
         <h1>Campañas</h1>
         @if (evento(); as ev) { <p class="muted nombre-evento" [title]="ev.nombre">{{ ev.nombre }}</p> }
+        @if (tipo(); as t) { <span class="badge tipo-evento" [attr.data-tipo]="t">{{ t }}</span> }
       </div>
       <a class="boton primary nueva" [routerLink]="['/eventos/nuevo']" [queryParams]="{ evento: eventoId }">+ Nueva campaña</a>
     </header>
@@ -152,6 +162,13 @@ export function condicionesDeCampana(c: Campana): string {
             }
           </details>
 
+          <details class="bienvenida" (toggle)="alternarBienvenida(c.id, $event)">
+            <summary>Al confirmarse (bienvenida)</summary>
+            @if (bienvenidas().has(c.id)) {
+              <div class="extra"><app-bienvenida-editor dueno="campana" [id]="c.id" /></div>
+            }
+          </details>
+
           <details (toggle)="alternar(c.id, $event)">
             <summary>Recorrido en la landing y resultados</summary>
             @if (abiertas().has(c.id)) {
@@ -225,6 +242,7 @@ export class CampanasEvento {
 
   protected readonly evento = signal<EventoDetalle | null>(null);
   protected readonly campanas = signal<Campana[]>([]);
+  protected readonly tipo = computed(() => tipoDeEvento(this.campanas()));
   protected readonly cargando = signal(true);
   protected readonly errorCarga = signal<string | null>(null);
   protected readonly ocupado = signal(false);
@@ -234,6 +252,9 @@ export class CampanasEvento {
   protected readonly confirmandoArchivar = signal<string | null>(null);
   /** Campañas con «Recorrido en la landing y resultados» abierto: el recorrido y el embudo se piden solo al abrirlo. */
   protected readonly abiertas = signal<Set<string>>(new Set());
+
+  /** Campañas con «Al confirmarse» abierto: la bienvenida se pide al abrirlo. */
+  protected readonly bienvenidas = signal<Set<string>>(new Set());
 
   /** Campañas con «Conversación del bot» abierta: se pide al abrirla. */
   protected readonly conversaciones = signal<Set<string>>(new Set());
@@ -285,6 +306,16 @@ export class CampanasEvento {
   protected alternar(id: string, e: Event): void {
     const abierto = (e.target as HTMLDetailsElement).open;
     this.abiertas.update((s) => {
+      const n = new Set(s);
+      if (abierto) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  }
+
+  protected alternarBienvenida(id: string, e: Event): void {
+    const abierto = (e.target as HTMLDetailsElement).open;
+    this.bienvenidas.update((s) => {
       const n = new Set(s);
       if (abierto) n.add(id);
       else n.delete(id);

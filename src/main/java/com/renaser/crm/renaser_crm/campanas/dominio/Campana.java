@@ -81,6 +81,11 @@ public class Campana extends EntidadBase {
     @Column(name = "enlace_pago")
     private String enlacePago;
 
+    /** Cómo se cobra una campaña de pago (V45): con un enlace de afuera, como hasta ahora, o con el CRM. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "modo_cobro", nullable = false)
+    private CondicionesCampana.ModoCobro modoCobro = CondicionesCampana.ModoCobro.ENLACE_EXTERNO;
+
     @Column(name = "como_llegar")
     private String comoLlegar;
 
@@ -137,6 +142,7 @@ public class Campana extends EntidadBase {
         this.precio = n.precio();
         this.moneda = n.moneda();
         this.enlacePago = n.enlacePago();
+        this.modoCobro = n.modoCobro();
         this.comoLlegar = n.comoLlegar();
         this.quienDirige = n.quienDirige();
         this.horaRegistro = n.horaRegistro();
@@ -145,7 +151,7 @@ public class Campana extends EntidadBase {
 
     public CondicionesCampana condiciones() {
         return new CondicionesCampana(ciudad, cupos, modalidad, acceso, precio, moneda, enlacePago, comoLlegar,
-                quienDirige, horaRegistro);
+                quienDirige, horaRegistro, modoCobro);
     }
 
     public void cambiarRuta(boolean activa, Instant ahora) {
@@ -192,4 +198,5 @@ public class Campana extends EntidadBase {
     public LocalTime getHoraRegistro() { return horaRegistro; }
     public long getVersion() { return version; }
     public boolean dePago() { return acceso == CondicionesCampana.Acceso.PAGO; }
+    public CondicionesCampana.ModoCobro getModoCobro() { return modoCobro; }
 }

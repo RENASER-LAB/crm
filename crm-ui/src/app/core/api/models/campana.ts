@@ -30,6 +30,11 @@ export interface Campana {
    */
   inscripcionWhatsappDelEvento?: boolean;
   modalidad?: 'PRESENCIAL' | 'VIRTUAL' | 'MIXTA';
+
+  /**
+   * Cómo se cobra una campaña de pago (specs/018): con un enlace de afuera o cada persona con su orden del CRM. Con CRM el enlace no es obligatorio
+   */
+  modoCobro?: 'ENLACE_EXTERNO' | 'CRM';
   moneda?: string | null;
   nombre?: string;
   precio?: number | null;

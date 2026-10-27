@@ -1,5 +1,7 @@
 package com.renaser.crm.renaser_crm.scheduling.application;
 
+import java.util.List;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -9,6 +11,8 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteEstadoCambiado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteRegistrado;
+import com.renaser.crm.renaser_crm.shared.events.DiaConfirmado;
+import com.renaser.crm.renaser_crm.shared.events.DiasDeAsistenteCambiados;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.HorarioDeDiaCambiado;
 import com.renaser.crm.renaser_crm.shared.events.PlantillasDeEventoCambiadas;
@@ -28,9 +32,11 @@ public class EventosDominioListener {
     private static final Logger log = LoggerFactory.getLogger(EventosDominioListener.class);
 
     private final AgendaService agenda;
+    private final AgendaBienvenida bienvenida;
 
-    public EventosDominioListener(AgendaService agenda) {
+    public EventosDominioListener(AgendaService agenda, AgendaBienvenida bienvenida) {
         this.agenda = agenda;
+        this.bienvenida = bienvenida;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -47,6 +53,26 @@ public class EventosDominioListener {
         log.info("schedule.evento tipo=AsistenteConfirmado asistenteId={} dias={}",
                 evento.asistenteId(), evento.diaEventoIds() == null ? 0 : evento.diaEventoIds().size());
         agenda.programarParaDias(evento.asistenteId(), evento.diaEventoIds());
+        bienvenida.alConfirmar(evento.asistenteId(), evento.diaEventoIds());
+    }
+
+    /** Sumó o quitó días por chat: lo quitado deja de recordarse y, si ya está confirmado, lo sumado se programa. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void alCambiarDias(DiasDeAsistenteCambiados evento) {
+        log.info("schedule.evento tipo=DiasDeAsistenteCambiados asistenteId={} agregados={} quitados={}",
+                evento.asistenteId(), evento.agregados().size(), evento.quitados().size());
+        agenda.cancelarDeDias(evento.asistenteId(), evento.quitados(), "dia_quitado");
+        if (evento.confirmado()) {
+            agenda.programarParaDias(evento.asistenteId(), evento.agregados());
+        }
+    }
+
+    /** «Confirmo» en la entrada de un día: ese día se recuerda aunque el resto siga sin confirmar. */
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
+    public void alConfirmarDia(DiaConfirmado evento) {
+        log.info("schedule.evento tipo=DiaConfirmado asistenteId={} diaEventoId={}",
+                evento.asistenteId(), evento.diaEventoId());
+        agenda.programarParaDias(evento.asistenteId(), List.of(evento.diaEventoId()));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -66,7 +92,12 @@ public class EventosDominioListener {
         log.info("schedule.evento tipo=TicketEmitido asistenteId={} diaEventoId={}",
                 evento.asistenteId(), evento.diaEventoId());
         agenda.programarQr(evento.asistenteId(), evento.diaEventoId(), evento.ticketId(), evento.entregarYa());
+        if (!evento.entregarYa()) {
+            // «Sin recibir mensajes» que pagó: solo su entrada (specs/021, D4). Para el resto, no hace nada.
+            agenda.programarEntregaPagada(evento.asistenteId(), evento.diaEventoId(), evento.ticketId());
+        }
         agenda.programarConEntrada(evento.asistenteId(), evento.diaEventoId());
+        bienvenida.alEmitirEntrada(evento.asistenteId(), evento.diaEventoId());
     }
 
     /**

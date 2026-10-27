@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.attendee;
 
 import com.renaser.crm.renaser_crm.shared.TelefonoNormalizador;
+import com.renaser.crm.renaser_crm.shared.ports.ConsentimientoVigente;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContext;
 import com.renaser.crm.renaser_crm.shared.ports.MessagingContextSource;
 import java.time.Clock;
@@ -34,17 +35,20 @@ public class DominioMessagingContextSource implements MessagingContextSource {
     private final EventoRepository eventos;
     private final DiaEventoRepository dias;
     private final InscripcionDiaRepository inscripciones;
+    private final ConsentimientoVigente consentimientos;
     private final TelefonoNormalizador normalizador;
     private final Clock reloj;
 
     public DominioMessagingContextSource(AsistenteRepository asistentes, EventoRepository eventos,
                                          DiaEventoRepository dias,
                                          InscripcionDiaRepository inscripciones,
+                                         ConsentimientoVigente consentimientos,
                                          TelefonoNormalizador normalizador, Clock reloj) {
         this.asistentes = asistentes;
         this.eventos = eventos;
         this.dias = dias;
         this.inscripciones = inscripciones;
+        this.consentimientos = consentimientos;
         this.normalizador = normalizador;
         this.reloj = reloj;
     }
@@ -109,7 +113,10 @@ public class DominioMessagingContextSource implements MessagingContextSource {
 
     private Optional<MessagingContext> contextoDe(Asistente asistente) {
         return eventos.findById(asistente.getEventoId()).map(evento -> {
-            List<UUID> inscritos = inscripciones.findByAsistenteId(asistente.getId()).stream()
+            List<InscripcionDia> inscripcionesDe = inscripciones.findByAsistenteId(asistente.getId());
+            List<UUID> inscritos = inscripcionesDe.stream().map(InscripcionDia::getDiaEventoId).toList();
+            List<UUID> confirmados = inscripcionesDe.stream()
+                    .filter(i -> i.getConfirmadoEn() != null)
                     .map(InscripcionDia::getDiaEventoId)
                     .toList();
             // Todos los días del evento, no sólo los inscritos: las plantillas de ubicación y
@@ -127,7 +134,9 @@ public class DominioMessagingContextSource implements MessagingContextSource {
                     new MessagingContext.Evento(evento.getId(), evento.getSlug(),
                             evento.getNombre(), sedeSinDia(evento, delEvento)),
                     todos,
-                    new MessagingContext.Inscripcion(asistente.getEstado(), inscritos));
+                    new MessagingContext.Inscripcion(asistente.getEstado(), inscritos, confirmados),
+                    // Quien se inscribió «sin recibir mensajes» (specs/021) no tiene consentimiento aceptado.
+                    consentimientos.tiene(asistente.getId()));
         });
     }
 
