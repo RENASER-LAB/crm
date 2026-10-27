@@ -402,7 +402,19 @@ def _dias_abiertos_del_evento(turno, evento_id, restringidos: set[str] | None = 
     return {}
 
 
-PIDE_ENTRADA = re.compile(r"\b(entradas?|qr|tickets?|boletos?)\b")
+# La persona pide la SUYA (spec 021): con posesivo («mi entrada»), con un verbo de pedir antes («quiero /
+# mándame / pásame la entrada») o diciendo que no le llegó el QR. «¿Hay entradas para otro evento?» no.
+_ENTRADA = r"(?:entradas?|qr|tickets?|boletos?|pases?)"
+PIDE_ENTRADA = re.compile(
+    rf"\b(?:mi|mis)\s+{_ENTRADA}\b"
+    rf"|\b(?:quiero|quisiera|necesito|dame|damela|mandame|mandamela|mandas|manda|enviame|envias|envia|pasame|pasamela"
+    rf"|pasas|reenviame|reenvias|reenvia|reeenvia)\b[^?!.]*\b{_ENTRADA}\b"
+    rf"|\bno\s+me\s+(?:llego|llegaron|ha\s+llegado|han\s+llegado)\b[^?!.]*\b{_ENTRADA}\b"
+)
+ENTRADA_DE_OTROS = re.compile(
+    r"\bpara\s+(?:otro|otra|otros|otras|mas|alguien|un\s+amig\w+|amig\w+|herman\w+|famil\w+|mi\s+\w+)\b"
+    r"|\b(?:hay|venden|vender|comprar|cuestan?)\b"
+)
 SUMAR_DIA = re.compile(r"\b(tambien|ademas|agrega\w*|anade\w*|suma\w*|incluy\w*)\b")
 CAMBIAR_DIA = re.compile(r"\b(cambi\w*|mejor|en vez|en lugar|reemplaz\w*|solo|solamente|unicamente)\b")
 
@@ -918,7 +930,9 @@ class HerramientasNegocio:
         """«Quiero mi entrada del sábado»: ofrece el botón de esa entrada (o la lista de sus días si no nombra
         uno). Escribirlo no entrega nada: la entrega la autoriza pulsar el botón. Nunca pasa al equipo."""
         texto = " ".join(e["texto"] for e in turno["entradas"] if e["tipo"] == "text").lower()
-        if not PIDE_ENTRADA.search(sin_tildes(texto)) or turno["cuenta_id"] not in self.crm.cuentas:
+        plano = sin_tildes(texto)
+        pide_la_suya = PIDE_ENTRADA.search(plano) and not ENTRADA_DE_OTROS.search(plano)
+        if not pide_la_suya or turno["cuenta_id"] not in self.crm.cuentas:
             return None
         registros = await self._registros_de(turno, mensaje)
         vigentes = [r for r in registros or [] if r.estado in ("REGISTRADO", "CONFIRMADO")]

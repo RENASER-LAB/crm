@@ -4,6 +4,7 @@ import asyncio
 from types import SimpleNamespace
 from uuid import uuid4
 
+import pytest
 from test_oferta_de_dias import _CRM, _Almacen, dia_de_semana, evento, turno
 
 from renaser_conversacion.dominio.contratos import SujetoCanal
@@ -71,3 +72,42 @@ def test_quien_cancelo_no_recibe_oferta_de_entrada():
     h, _ = _con_registro(pub, evento_id, dias, estado="CANCELADO")
 
     assert _pide(h, turno(pub, "mi entrada")) is None
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "mi entrada",
+        "quiero mi entrada del sábado",
+        "mándame la entrada",
+        "pásame el QR por favor",
+        "me mandas el qr",
+        "no me llegó el QR",
+        "quiero la entrada del jueves",
+        "necesito mi ticket",
+    ],
+)
+def test_pide_la_suya(texto):
+    pub, evento_id, dias = evento(7)
+    h, registro = _con_registro(pub, evento_id, dias)
+
+    assert _pide(h, turno(pub, texto)) is not None
+
+
+@pytest.mark.parametrize(
+    "texto",
+    [
+        "¿hay entradas para otro evento?",
+        "¿cuánto cuestan las entradas?",
+        "quiero entradas para mi hermana",
+        "¿venden entradas el día del evento?",
+        "el qr es seguro?",
+        "me gustó el evento, gracias",
+        "¿dónde compro entradas?",
+    ],
+)
+def test_no_se_confunde_con_pedir_la_suya(texto):
+    pub, evento_id, dias = evento(7)
+    h, registro = _con_registro(pub, evento_id, dias)
+
+    assert _pide(h, turno(pub, texto)) is None
