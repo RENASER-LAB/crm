@@ -36,12 +36,14 @@ import com.renaser.crm.renaser_crm.shared.ports.WhatsAppGateway;
 /**
  * La entrada de cada día en la agenda (specs/021), con el dominio real y el despachador real, en un evento
  * <b>gratuito</b> y en uno <b>de pago</b>: tres días separados, y se mira qué sale, y qué no, en cada víspera.
- * Corre en H2 y, con {@code TEST_CRM_JDBC_URL}, en el PostgreSQL aislado de pruebas.
+ * Solo corre con {@code TEST_CRM_JDBC_URL} (PostgreSQL aislado de pruebas): el despachador reclama con
+ * {@code FOR UPDATE SKIP LOCKED}, que H2 no entiende; en H2 se omite como las otras pruebas del despachador.
  *
  * <p>Evento a las 18:00–21:00 con la configuración por defecto: la entrada de cada día sale a −24 h de su inicio
  * (la víspera a las 18:00), y es ahí donde la plantilla {@code entrada_dia} pregunta «¿vienes?».
  */
 @Import(EntradasPorDiaIT.CanalGrabado.class)
+@PostgresDisponible
 @TestPropertySource(properties = {
         "renaser.gestion-eventos=true",
         "renaser.agenda.envio-intervalo-ms=3600000",
