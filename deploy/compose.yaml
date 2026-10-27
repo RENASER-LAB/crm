@@ -65,6 +65,16 @@ services:
       # Webhook de Hotmart (specs/009-pagos-hotmart). Vacío = apagado (503).
       HOTMART_HOTTOK: ${HOTMART_HOTTOK:-}
 
+      # Pasarela Niubiz (specs/022). Apagada mientras RENASER_PAGOS_NIUBIZ no sea true. Los tres secretos de la
+      # cuenta "principal"; si se agrega otra cuenta con otro prefijo, se agregan sus tres líneas.
+      RENASER_PAGOS_NIUBIZ: ${RENASER_PAGOS_NIUBIZ:-false}
+      RENASER_PAGOS_NIUBIZ_AMBIENTE: ${RENASER_PAGOS_NIUBIZ_AMBIENTE:-SANDBOX}
+      RENASER_PAGOS_NIUBIZ_EXIGIR_FIRMA: ${RENASER_PAGOS_NIUBIZ_EXIGIR_FIRMA:-true}
+      NIUBIZ_PRINCIPAL_USUARIO: ${NIUBIZ_PRINCIPAL_USUARIO:-}
+      NIUBIZ_PRINCIPAL_CLAVE: ${NIUBIZ_PRINCIPAL_CLAVE:-}
+      NIUBIZ_PRINCIPAL_MERCHANT_ID: ${NIUBIZ_PRINCIPAL_MERCHANT_ID:-}
+      NIUBIZ_PRINCIPAL_CLAVE_FIRMA: ${NIUBIZ_PRINCIPAL_CLAVE_FIRMA:-}
+
       # Obligatorio si la landing vive en Systeme.io. Sin esto el navegador
       # bloquea el POST y nadie queda inscrito, sin ningún error visible.
       CORS_ORIGENES: ${CORS_ORIGENES}
