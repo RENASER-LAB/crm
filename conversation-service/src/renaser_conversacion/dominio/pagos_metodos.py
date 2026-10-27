@@ -1,0 +1,348 @@
+"""Elegir cómo pagar (spec 022): Yape, transferencia o banca (CIP de PagoEfectivo) y tarjeta.
+
+Todo es determinista: la persona elige con botones, el CRM arma cada instrucción y el bot la repite tal cual.
+El modelo
+no interviene nunca, y menos con el código de Yape.
+
+**El código de Yape es sensible.** Se pide en un mensaje (`celular código`), pero:
+
+- el ingreso lo oculta ANTES de guardar el mensaje (`enmascarar_entrada`): en `mensaje`, en el historial y
+para la IA
+  solo queda «[datos de Yape ocultos]»;
+- el valor real espera en `pago_yape_espera.secreto` hasta que el turno lo toma, lo vacía y lo manda al CRM;
+el worker
+  vacía cualquiera que se haya quedado (`workers.pagos`);
+- no se escribe en ningún log, ni aquí ni en el cliente del CRM, y el CRM tampoco lo guarda.
+"""
+
+import asyncio
+import logging
+import re
+from datetime import timedelta
+from uuid import UUID
+
+from psycopg.types.json import Jsonb
+
+from renaser_conversacion.dominio import grupos
+from renaser_conversacion.dominio.contratos import ContenidoInteractivo, ResolverIdentidad
+from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora
+
+logger = logging.getLogger("renaser.pagos")
+
+# El mensaje de la persona: celular de 9 dígitos (con o sin +51) y el código de 6, separados.
+YAPE_DATOS = re.compile(r"^\s*(?:\+?51[\s-]?)?(9\d{8})[\s,.;:/-]{1,5}(\d{6})\s*$")
+OTRO = re.compile(r"^\W*(otro|otra|cancelar|cancela|tarjeta|transferencia|banco|no)\b", re.IGNORECASE)
+MASCARA = "[datos de Yape ocultos]"
+ESPERA_YAPE = timedelta(minutes=15)
+
+TITULOS = {"YAPE": "Yape", "CIP": "Transferencia/banca", "TARJETA": "Tarjeta"}
+EXPLICACION = {
+    "YAPE": "Yape: pagas con el código de tu app.",
+    "CIP": (
+        "Transferencia o banca: te doy un código para pagar desde la app o la banca por internet de "
+        "cualquier banco, o en un agente."
+    ),
+    "TARJETA": "Tarjeta: te mando un enlace de pago.",
+}
+
+ENTRADA_LLEGA = "Apenas se confirme tu pago te llega tu entrada por aquí."
+SIN_RECORDATORIOS = " No te enviaremos recordatorios."
+PEDIR_YAPE = (
+    "Para pagar con Yape, escríbeme en un solo mensaje tu celular de Yape y el código de 6 dígitos que "
+    "genera tu app, "
+    "por ejemplo: 987654321 123456. Tu código no se guarda. Si prefieres otra forma de pago, escribe «otro»."
+)
+FORMATO_YAPE = (
+    "No pude leer los datos. Escríbeme en un solo mensaje tu celular de Yape (9 dígitos) y el código de 6 "
+    "dígitos, "
+    "por ejemplo: 987654321 123456. O escribe «otro» para elegir otra forma de pago."
+)
+REINTENTO_YAPE = (
+    "\n\nEscríbeme otra vez tu celular de Yape y el código nuevo, o escribe «otro» para elegir otra forma "
+    "de pago."
+)
+YAPE_PAGADO = "¡Listo! Recibimos tu pago de Yape ✅. En un momento te llega tu entrada por aquí."
+YA_PAGADO = "Tu pago ya está confirmado ✅. Tu entrada te llega por aquí."
+SIN_COBRO = (
+    "No pude generar tu forma de pago en este momento. Alguien del equipo te escribe por aquí para ayudarte."
+)
+NO_RESPONDE = "No pude conectarme con el medio de pago en este momento. Inténtalo de nuevo en unos minutos."
+SIN_CONFIRMAR = (
+    "No pudimos confirmar tu pago de Yape. No pagues otra vez: una persona del equipo lo revisa y te avisa "
+    "por aquí."
+)
+RECORDATORIO = "Tu entrada sigue esperando tu pago{monto}."
+
+
+class PropuestaMenuPago(Propuesta):
+    """Botones armados por el código con lo que el CRM dice que la cuenta ofrece; nunca por el modelo."""
+
+    contenido: ContenidoInteractivo
+    # Lo que se guarda para el recordatorio de una sola vez: los mismos botones y el importe.
+    recordatorio: dict | None = None
+
+
+def _monto(monto: str | None, moneda: str | None) -> str:
+    if not monto:
+        return ""
+    return f" (S/ {monto})" if (moneda or "PEN") == "PEN" else f" ({moneda} {monto})"
+
+
+def menu(
+    registro_id: UUID,
+    campana_id: UUID | None,
+    metodos: list[str],
+    intro: str,
+    monto: str | None = None,
+    moneda: str | None = None,
+    motivo: str = "pago_elegir_metodo",
+) -> PropuestaMenuPago:
+    """«¿Cómo prefieres pagar?» con un botón por método que la cuenta de cobro ofrece (hasta 3: caben en
+    botones)."""
+    orden = [m for m in ("YAPE", "CIP", "TARJETA") if m in metodos]
+    sufijo = f":{campana_id}" if campana_id else ""
+    cuerpo = f"{intro}¿Cómo prefieres pagar{_monto(monto, moneda)}?"
+    if len(orden) > 1:
+        cuerpo += "\n\n" + "\n".join("• " + EXPLICACION[m] for m in orden)
+    contenido = ContenidoInteractivo(
+        type="interactive",
+        body=cuerpo[:1024],
+        buttons=[{"id": f"pago:{m}:{registro_id}{sufijo}", "title": TITULOS[m]} for m in orden],
+    )
+    return PropuestaMenuPago(
+        respuesta=contenido.body,
+        contenido=contenido,
+        motivo=motivo,
+        recordatorio={"buttons": [b.model_dump() for b in contenido.buttons], "monto": _monto(monto, moneda)},
+    )
+
+
+def anotar_menu(
+    conn, conversacion_id: UUID, registro_id: UUID, campana_id: UUID | None, menu_: PropuestaMenuPago
+) -> None:
+    """Se le mostró el menú: queda pendiente de elegir (para el recordatorio de una sola vez)."""
+    conn.execute(
+        """INSERT INTO pago_eleccion(conversacion_id,registro_id,campana_id,contenido) VALUES(%s,%s,%s,%s)
+        ON CONFLICT(conversacion_id) DO UPDATE SET registro_id=EXCLUDED.registro_id,
+        campana_id=EXCLUDED.campana_id,contenido=EXCLUDED.contenido,estado='ELEGIR',creada_en=now(),recordada_en=NULL""",
+        (conversacion_id, registro_id, campana_id, Jsonb(menu_.recordatorio)),
+    )
+
+
+def enmascarar_entrada(conn, conversacion_id: UUID, entrada) -> tuple[str, dict] | None:
+    """Llamada por el ingreso, antes de guardar el mensaje. Si la persona estaba por darnos su celular y su
+    código de
+    Yape y esto lo trae, devuelve el texto y el contenido que SÍ se guardan (sin los datos); el valor real
+    queda en
+    `pago_yape_espera.secreto` solo hasta que el turno lo use. Si no, devuelve None y el mensaje se guarda
+    como siempre."""
+    if entrada.tipo != "text" or not entrada.texto:
+        return None
+    datos = YAPE_DATOS.match(entrada.texto)
+    if not datos:
+        return None
+    guardado = conn.execute(
+        """UPDATE pago_yape_espera SET secreto=%s,secreto_en=now() WHERE conversacion_id=%s AND
+        expira_en>now()
+        RETURNING 1""",
+        (f"{datos.group(1)}|{datos.group(2)}", conversacion_id),
+    ).fetchone()
+    if not guardado:
+        return None
+    return MASCARA, _sustituir(entrada.contenido, entrada.texto)
+
+
+def _sustituir(valor, original: str):
+    if isinstance(valor, dict):
+        return {k: _sustituir(v, original) for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [_sustituir(v, original) for v in valor]
+    if isinstance(valor, str) and valor == original:
+        return MASCARA
+    return valor
+
+
+class MetodosDePago:
+    """El paso del turno que atiende los botones `pago:…` y la respuesta con los datos de Yape."""
+
+    MODELO = "pago-metodos-v1"
+
+    def __init__(self, almacen, herramientas):
+        self.almacen = almacen
+        self.herramientas = herramientas
+
+    async def atender(self, turno) -> Propuesta | None:
+        if (
+            self.herramientas is None
+            or not turno["entradas"]
+            or turno.get("proveedor", "whatsapp") != "whatsapp"
+        ):
+            return None
+        mensaje = turno["entradas"][-1]
+        if turno["cuenta_id"] not in self.herramientas.crm.cuentas:
+            return None
+        boton = grupos.opcion_elegida(mensaje["contenido"])
+        if boton.startswith("pago:"):
+            return await self._elegido(turno, mensaje, boton)
+        if mensaje["tipo"] == "text":
+            return await self._respuesta_a_yape(turno, mensaje)
+        return None
+
+    # ---- botones ----
+    async def _elegido(self, turno, mensaje, boton: str) -> Propuesta:
+        partes = boton.split(":")
+        try:
+            metodo, registro_id = partes[1], UUID(partes[2])
+            campana_id = UUID(partes[3]) if len(partes) > 3 else None
+            if metodo not in ("YAPE", "CIP", "TARJETA"):
+                raise ValueError(metodo)
+        except (ValueError, IndexError):
+            return Propuesta(respuesta=SIN_COBRO, derivar=True, motivo="pago_boton_invalido")
+        try:
+            async with asyncio.timeout(min(8, self.almacen.settings.lease_seconds - 3)):
+                identidad, registro = await self.herramientas._registro(
+                    self.herramientas._sujeto(turno, mensaje), registro_id
+                )
+                if metodo == "YAPE":
+                    await asyncio.to_thread(self._esperar_yape, turno, registro_id, campana_id)
+                    return Propuesta(respuesta=PEDIR_YAPE, motivo="pago_pide_yape")
+                pago = await self.herramientas.crm.cobro_metodo(identidad, registro_id, metodo, campana_id)
+        except (ErrorDominio, TimeoutError):
+            return Propuesta(respuesta=SIN_COBRO, derivar=True, motivo="pago_sin_crm")
+        return await self._respuesta(turno, identidad, registro, registro_id, campana_id, pago, metodo)
+
+    def _esperar_yape(self, turno, registro_id: UUID, campana_id: UUID | None) -> None:
+        with self.almacen.conexion() as conn:
+            conn.execute(
+                """INSERT INTO pago_yape_espera(conversacion_id,registro_id,campana_id,expira_en)
+                VALUES(%s,%s,%s,%s) ON CONFLICT(conversacion_id) DO UPDATE SET
+                registro_id=EXCLUDED.registro_id,
+                campana_id=EXCLUDED.campana_id,creada_en=now(),expira_en=EXCLUDED.expira_en,secreto=NULL,secreto_en=NULL""",
+                (turno["id"], registro_id, campana_id, ahora() + ESPERA_YAPE),
+            )
+            conn.execute("UPDATE pago_eleccion SET estado='ELEGIDO' WHERE conversacion_id=%s", (turno["id"],))
+
+    # ---- el mensaje con los datos de Yape ----
+    def _tomar_espera(self, turno) -> dict | None:
+        """La espera vigente de esta conversación y, si ya llegó, el secreto (que se vacía al tomarlo)."""
+        with self.almacen.conexion() as conn:
+            conn.execute(
+                "DELETE FROM pago_yape_espera WHERE conversacion_id=%s AND expira_en<=now()", (turno["id"],)
+            )
+            fila = conn.execute(
+                """UPDATE pago_yape_espera SET secreto=NULL,secreto_en=NULL WHERE conversacion_id=%s
+                RETURNING registro_id,campana_id,
+                (SELECT secreto FROM pago_yape_espera WHERE conversacion_id=%s) AS secreto""",
+                (turno["id"], turno["id"]),
+            ).fetchone()
+        return fila
+
+    def _cerrar_espera(self, turno) -> None:
+        with self.almacen.conexion() as conn:
+            conn.execute("DELETE FROM pago_yape_espera WHERE conversacion_id=%s", (turno["id"],))
+
+    async def _respuesta_a_yape(self, turno, mensaje) -> Propuesta | None:
+        espera = await asyncio.to_thread(self._tomar_espera, turno)
+        if espera is None:
+            return None
+        registro_id, campana_id = espera["registro_id"], espera["campana_id"]
+        if not espera["secreto"]:
+            if OTRO.match(mensaje["texto"] or ""):
+                await asyncio.to_thread(self._cerrar_espera, turno)
+                return await self._menu_otra_vez(turno, mensaje, registro_id, campana_id, "")
+            # Solo se insiste si parece un intento de dar el código; lo demás sigue su camino normal.
+            if re.search(r"\d{6}", mensaje["texto"] or ""):
+                return Propuesta(respuesta=FORMATO_YAPE, motivo="pago_yape_formato")
+            return None
+        celular, codigo = espera["secreto"].split("|")
+        try:
+            async with asyncio.timeout(self.almacen.settings.lease_seconds - 3):
+                identidad, registro = await self.herramientas._registro(
+                    self.herramientas._sujeto(turno, mensaje), registro_id
+                )
+                pago = await self.herramientas.crm.cobro_metodo(
+                    identidad, registro_id, "YAPE", campana_id, yape=(celular, codigo)
+                )
+        except (ErrorDominio, TimeoutError):
+            # No sabemos si el CRM llegó a cobrar: no se repite solo ni se pide el código otra vez.
+            await asyncio.to_thread(self._cerrar_espera, turno)
+            logger.error("pagos.yape_sin_confirmar conversacion=%s", turno["id"])
+            return Propuesta(respuesta=SIN_CONFIRMAR, derivar=True, motivo="pago_yape_sin_confirmar")
+        finally:
+            celular = codigo = None  # noqa: F841 - el código no se queda en memoria más de lo necesario
+        return await self._respuesta(turno, identidad, registro, registro_id, campana_id, pago, "YAPE")
+
+    # ---- qué se le dice según el CRM ----
+    async def _respuesta(
+        self, turno, identidad, registro, registro_id, campana_id, pago, metodo
+    ) -> Propuesta:
+        sin_mensajes = bool(getattr(registro, "sin_mensajes", False))
+        extra = SIN_RECORDATORIOS if sin_mensajes else ""
+        if pago.estado == "PAGADO":
+            await asyncio.to_thread(self._cerrar_espera, turno)
+            await asyncio.to_thread(self._elegido_ya, turno)
+            return Propuesta(
+                respuesta=(YAPE_PAGADO if metodo == "YAPE" else YA_PAGADO) + extra,
+                motivo="pago_confirmado_yape",
+            )
+        if pago.estado == "LISTA" and pago.texto:
+            await asyncio.to_thread(self._elegido_ya, turno)
+            return Propuesta(
+                respuesta=f"{pago.texto}\n\n{ENTRADA_LLEGA}{extra}",
+                motivo=f"pago_{metodo.lower()}_instruccion",
+            )
+        if pago.estado == "RECHAZADO" and pago.puede_reintentar:
+            return Propuesta(
+                respuesta=(pago.texto or FORMATO_YAPE) + REINTENTO_YAPE, motivo="pago_yape_rechazado"
+            )
+        if pago.estado in ("RECHAZADO", "INTENTOS_AGOTADOS", "METODO_NO_DISPONIBLE"):
+            await asyncio.to_thread(self._cerrar_espera, turno)
+            return await self._menu_otra_vez(
+                turno,
+                None,
+                registro_id,
+                campana_id,
+                (pago.texto + "\n\n") if pago.texto else "",
+                identidad=identidad,
+                sin=metodo,
+            )
+        if pago.estado == "EN_REVISION":
+            await asyncio.to_thread(self._cerrar_espera, turno)
+            return Propuesta(respuesta=pago.texto or SIN_CONFIRMAR, derivar=True, motivo="pago_en_revision")
+        if pago.estado == "PROVEEDOR_NO_RESPONDE":
+            return Propuesta(respuesta=NO_RESPONDE, motivo="pago_proveedor_no_responde")
+        return Propuesta(respuesta=SIN_COBRO, derivar=True, motivo="pago_" + pago.estado.lower())
+
+    def _elegido_ya(self, turno) -> None:
+        with self.almacen.conexion() as conn:
+            conn.execute("UPDATE pago_eleccion SET estado='ELEGIDO' WHERE conversacion_id=%s", (turno["id"],))
+
+    async def _menu_otra_vez(self, turno, mensaje, registro_id, campana_id, intro, identidad=None, sin=None):
+        """Muestra de nuevo las formas de pago (menos la que acaba de fallar) con los datos que da el CRM."""
+        try:
+            async with asyncio.timeout(min(6, self.almacen.settings.lease_seconds - 3)):
+                if identidad is None:
+                    identidad, _ = await self.herramientas._registro(
+                        self.herramientas._sujeto(turno, mensaje or turno["entradas"][-1]), registro_id
+                    )
+                cobro = await self.herramientas.crm.cobro(identidad, registro_id, campana_id)
+        except (ErrorDominio, TimeoutError):
+            return Propuesta(respuesta=SIN_COBRO, derivar=True, motivo="pago_sin_crm")
+        metodos = [m for m in cobro.metodos if m != sin] or ["TARJETA"]
+        propuesta = menu(registro_id, campana_id, metodos, intro, cobro.monto, cobro.moneda)
+        await asyncio.to_thread(self._anotar, turno, registro_id, campana_id, propuesta)
+        return propuesta
+
+    def _anotar(self, turno, registro_id, campana_id, propuesta) -> None:
+        with self.almacen.conexion() as conn:
+            anotar_menu(conn, turno["id"], registro_id, campana_id, propuesta)
+
+
+__all__ = [
+    "MetodosDePago",
+    "enmascarar_entrada",
+    "menu",
+    "anotar_menu",
+    "PropuestaMenuPago",
+    "ResolverIdentidad",
+]

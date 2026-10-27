@@ -7,6 +7,7 @@ from renaser_conversacion.dominio import captacion, grupos, menu, precio
 from renaser_conversacion.dominio.campanas import campana_de_la_cuenta, recortar_a_campana
 from renaser_conversacion.dominio.generico import Guias, proposito_del_turno
 from renaser_conversacion.dominio.modelos import DatoCaptado, Propuesta
+from renaser_conversacion.dominio.pagos_metodos import MetodosDePago
 from renaser_conversacion.dominio.postulantes_chat import es_faq_postulantes
 from renaser_conversacion.dominio.precio import Precios
 from renaser_conversacion.dominio.presupuesto import SIN_PROVEEDOR
@@ -51,6 +52,9 @@ class Turnos:
         self.vinculos = Vinculos(almacen)
         # Cuentas GENERICO (spec 016): solo su guía y sus preguntas frecuentes; la IA elige, no redacta.
         self.guias = Guias(coordinador)
+        # Elegir cómo pagar (spec 022): los botones «pago:…» y los datos de Yape, antes de todo lo demás y
+        # sin IA.
+        self.pagos = MetodosDePago(almacen, herramientas)
 
     def _enlace_whatsapp(self, turno: dict, saludo: str = "Hola") -> str | None:
         """El enlace `wa.me` con un código de un solo uso `(r:…)` (y el `(c:…)` de la campaña, si hay)."""
@@ -163,6 +167,9 @@ class Turnos:
             # Confirmar un vínculo de red (o avisar que se deshizo) antes que cualquier otro flujo.
             propuesta = await asyncio.to_thread(self.vinculos.responder, turno)
             modelo = "vinculo-red-v1" if propuesta else modelo
+        if not propuesta and not red:
+            propuesta = await self.pagos.atender(turno)
+            modelo = MetodosDePago.MODELO if propuesta else modelo
         if not propuesta and red and proposito_del_turno(turno):
             # La cuenta responde solo con su guía: nada de eventos, menú, captación ni IA libre.
             propuesta, modelo = await self.guias.atender(turno), Guias.MODELO
