@@ -1,6 +1,8 @@
 package com.renaser.crm.renaser_crm.intake;
 
 import com.renaser.crm.renaser_crm.attendee.Asistente;
+import com.renaser.crm.renaser_crm.cupos.Cupos;
+import com.renaser.crm.renaser_crm.shared.ports.PoliticaDeCupos;
 import com.renaser.crm.renaser_crm.attendee.AsistenteRepository;
 import com.renaser.crm.renaser_crm.attendee.DiaEvento;
 import com.renaser.crm.renaser_crm.attendee.DiaEventoRepository;
@@ -72,6 +74,8 @@ public class IntakeService {
     private final ApplicationEventPublisher publicador;
     private final AtribucionSink atribucion;
     private final CobroDeCampanas cobro;
+    private final Cupos cupos;
+    private final PoliticaDeCupos politicasCupos;
     private final Clock reloj;
 
     public IntakeService(EventoRepository eventos, DiaEventoRepository diasEvento,
@@ -80,7 +84,9 @@ public class IntakeService {
                          SupresionGlobalRepository supresiones, TelefonoNormalizador normalizador,
                          EventConfigSource configuracion, AuditoriaService auditoria,
                          ApplicationEventPublisher publicador, AtribucionSink atribucion,
-                         CobroDeCampanas cobro, Clock reloj) {
+                         CobroDeCampanas cobro, Cupos cupos, PoliticaDeCupos politicasCupos, Clock reloj) {
+        this.cupos = cupos;
+        this.politicasCupos = politicasCupos;
         this.eventos = eventos;
         this.diasEvento = diasEvento;
         this.asistentes = asistentes;
@@ -160,6 +166,7 @@ public class IntakeService {
                         + valor(solicitud.utmSource()) + "\",\"ctwa\":\""
                         + valor(solicitud.ctwaClid()) + "\"}");
         atribuir(asistente.getId(), evento.getId(), solicitud, datos);
+        tomarCupoSiEsGratuito(asistente, evento.getId(), ahora);
 
         // Sin plantilla de confirmación: quien se inscribió en el chat ya leyó ahí su «¡Listo!», y a
         // quien viene de una importación lo atiende otra persona: no le escribimos nosotros.
@@ -193,6 +200,7 @@ public class IntakeService {
                 asistente.getId(), telefono, null, "{\"diasNuevos\":" + nuevos.size() + "}");
         // Registrarse otra vez desde otra variante es un toque más: la primera atribución sigue mandando.
         atribuir(asistente.getId(), asistente.getEventoId(), solicitud, datos);
+        tomarCupoSiEsGratuito(asistente, asistente.getEventoId(), ahora);
 
         List<UUID> todos = inscripciones.findByAsistenteId(asistente.getId()).stream()
                 .map(InscripcionDia::getDiaEventoId)
@@ -208,6 +216,35 @@ public class IntakeService {
         if (solicitud.requierePago() || cobro.esDePago(eventoId, solicitud.campana())) {
             asistente.exigirPago(ahora);
         }
+    }
+
+    /**
+     * Una inscripción gratuita en una campaña con cupos (specs/023) ocupa el cupo al instante; lleno, la persona queda en la
+     * lista de espera y, mientras espera, no tiene entrada. Es la misma regla que aplica el chat: la landing y el formulario
+     * web no son una puerta lateral. La campaña es la de su atribución o, sin ella, la única con cupos (o la primera con lugar).
+     * Las de pago reservan al pedir su instrucción de pago, no aquí.
+     */
+    private void tomarCupoSiEsGratuito(Asistente asistente, UUID eventoId, Instant ahora) {
+        if (asistente.isRequierePago()) {
+            return;
+        }
+        asistentes.flush(); // el cupo se escribe con SQL: la persona tiene que estar ya en la base
+        List<PoliticaDeCupos.Politica> conCupos = politicasCupos.delEvento(eventoId).stream()
+                .filter(p -> p.cupos() != null).toList();
+        if (conCupos.isEmpty()) {
+            return;
+        }
+        Optional<UUID> atribuida = atribucion.ultimaDe(asistente.getId()).map(AtribucionSink.CampanaAtribuida::campanaId);
+        Optional<PoliticaDeCupos.Politica> campana = atribuida.isPresent()
+                ? conCupos.stream().filter(p -> p.campanaId().equals(atribuida.get())).findFirst()
+                : conCupos.stream().filter(p -> cupos.hayLibre(p.campanaId(), ahora)).findFirst()
+                        .or(() -> conCupos.stream().findFirst());
+        campana.ifPresent(c -> {
+            if (!cupos.ocupar(c.campanaId(), asistente.getId(), ahora).hayCupo()) {
+                cupos.esperar(c.campanaId(), asistente.getId(), false, ahora);
+                log.info("Sin aforo en {}: {} queda en la lista de espera", c.nombre(), asistente.getId());
+            }
+        });
     }
 
     /**

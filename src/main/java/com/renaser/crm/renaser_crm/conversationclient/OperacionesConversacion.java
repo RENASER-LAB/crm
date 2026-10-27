@@ -275,7 +275,14 @@ public class OperacionesConversacion {
         entidades.flush(); // el cupo se escribe con SQL: la persona tiene que estar ya en la base
         String campanaLlena = null;
         UUID campanaLlenaId = null;
-        if (conEntrada) {
+        boolean gratis = !asistentes.findById(alta.asistenteId()).map(Asistente::isRequierePago).orElse(false);
+        if (gratis && !conEntrada && cupos.enEspera(alta.asistenteId())) {
+            // El intake ya la puso en la lista de espera: no hay aforo (lo mismo que si lo decidiera este camino).
+            Optional<PoliticaDeCupos.Politica> deCupos = campanaConCupos(alta.asistenteId(), eventoId);
+            sinAforo = true;
+            campanaLlena = deCupos.map(PoliticaDeCupos.Politica::nombre).orElse(null);
+            campanaLlenaId = deCupos.map(PoliticaDeCupos.Politica::campanaId).orElse(null);
+        } else if (conEntrada) {
             Optional<PoliticaDeCupos.Politica> deCupos = campanaConCupos(alta.asistenteId(), eventoId);
             if (deCupos.isPresent() && !cupos.ocupar(deCupos.get().campanaId(), alta.asistenteId(), reloj.instant()).hayCupo()) {
                 cupos.esperar(deCupos.get().campanaId(), alta.asistenteId(), false, reloj.instant());
