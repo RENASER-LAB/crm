@@ -11,6 +11,7 @@ import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
 import com.renaser.crm.renaser_crm.shared.events.AsistenteConfirmado;
 import com.renaser.crm.renaser_crm.shared.events.DiasDeAsistenteCambiados;
+import com.renaser.crm.renaser_crm.shared.ports.ConsentimientoVigente;
 import com.renaser.crm.renaser_crm.shared.ports.EventConfigSource;
 import com.renaser.crm.renaser_crm.ticketing.TicketCheckin;
 import com.renaser.crm.renaser_crm.ticketing.TicketCheckinRepository;
@@ -52,6 +53,7 @@ public class OperacionesConversacion {
     private final PoliticaEntrada politica;
     private final Cobros cobros;
     private final AceptacionDeMensajes aceptacion;
+    private final ConsentimientoVigente consentimiento;
     private final ApplicationEventPublisher eventosDominio;
 
     public OperacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
@@ -60,7 +62,7 @@ public class OperacionesConversacion {
             TicketCheckinRepository ticketsRepo, SupresionGlobalRepository supresiones, EventConfigSource configuracion,
             AuditoriaService auditoria, EntityManager entidades, Clock reloj, AtribucionesConversacion atribuciones,
             PoliticaEntrada politica, Cobros cobros, AceptacionDeMensajes aceptacion,
-            ApplicationEventPublisher eventosDominio) {
+            ConsentimientoVigente consentimiento, ApplicationEventPublisher eventosDominio) {
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.consultas = consultas;
         this.asistentes = asistentes; this.estados = estados; this.eventos = eventos; this.dias = dias;
         this.intake = intake; this.tickets = tickets; this.ticketsRepo = ticketsRepo;
@@ -69,6 +71,7 @@ public class OperacionesConversacion {
         this.atribuciones = atribuciones; this.politica = politica; this.cobros = cobros;
         this.eventosDominio = eventosDominio;
         this.aceptacion = aceptacion;
+        this.consentimiento = consentimiento;
     }
 
     @Transactional
@@ -260,6 +263,9 @@ public class OperacionesConversacion {
         boolean conEntrada = politica.puedeTenerEntrada(alta.asistenteId());
         if (conEntrada) alta.diasInscritos().forEach(d -> tickets.emitirSiFalta(alta.asistenteId(), d));
         aplicado(r, asistentes.findById(alta.asistenteId()).orElseThrow());
+        // Lo que pasó de verdad con los mensajes: quien ya había aceptado antes los conserva aunque haya elegido
+        // «sin recibir mensajes» (specs/021). El bot arma su texto con este dato.
+        r.put("mensajes_aceptados", consentimiento.tiene(alta.asistenteId()));
         // Inscrito, pero la entrada espera al pago: el bot se lo dice en vez de ofrecerle un QR que no existe. Si la
         // campaña cobra con el CRM (specs/018), va también cómo pagar: la persona no espera a nadie del equipo.
         if (!conEntrada) {

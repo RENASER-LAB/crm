@@ -81,6 +81,8 @@ public class EntradasConversacion {
                     .param(registro).query(UUID.class).list();
             for (UUID dia : dias) {
                 List<TicketCheckin> delDia = tickets.findByAsistenteIdAndDiaEventoId(registro, dia).stream().filter(this::vigente).toList();
+                // Al inscribirse solo se entregan las vigentes: un día que ya pasó no tiene entrada y no tumba el resto.
+                if (delDia.isEmpty() && op.tipo().equals("INSCRIBIR")) continue;
                 // Un día sin entrada vigente, o con dos, no se entrega a medias.
                 if (delDia.size() != 1) throw new ErrorIntegracion(409, "ticket_invalidado_o_reemplazado");
                 vigentes.add(delDia.getFirst());
