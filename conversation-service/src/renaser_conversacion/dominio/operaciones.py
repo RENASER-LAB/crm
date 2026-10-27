@@ -30,6 +30,7 @@ from renaser_conversacion.dominio.dia_nombrado import (
     etiqueta_del_dia,
     sin_tildes,
 )
+from renaser_conversacion.dominio.evento_nombrado import eventos_nombrados
 from renaser_conversacion.dominio.modelos import (
     DatoCaptado,
     ErrorDominio,
@@ -750,6 +751,26 @@ class HerramientasNegocio:
                 return True
         return self._pidio_nombre(turno) and self._nombre_literal(turno["entradas"], True) is not None
 
+    @staticmethod
+    def _eventos_que_nombra(eventos: list, texto: str, textos: list[str], momento: datetime) -> list:
+        """De varios eventos, los que la persona nombró (spec 021): por el enlace de su evento (slug), por su
+        nombre («el de finanzas», «el retiro») o por un día que solo ellos tienen abierto («quiero ir el
+        jueves»). Si nombra uno solo, va directo a ese; si son varios, el menú trae solo esos; si nada
+        encaja, el menú trae todos."""
+        por_slug = [
+            e
+            for e in eventos
+            if len(str(e[1]["facts"].get("slug") or "")) >= 3 and str(e[1]["facts"]["slug"]).lower() in texto
+        ]
+        if len(por_slug) == 1:
+            return por_slug
+        nombrados = eventos_nombrados([e[0] for e in eventos], texto)
+        candidatos = [e for e in eventos if e[1]["evento_id"] in nombrados] or eventos
+        if len(candidatos) > 1:
+            con_el_dia = [e for e in candidatos if dia_del_tramo(textos, _con_fecha(e[2]), momento)]
+            candidatos = con_el_dia or candidatos
+        return candidatos
+
     def _ofrecer_inscripcion(self, turno, partes) -> Propuesta:
         """Menú de evento/días y consentimiento con botones; aceptar exige pulsar uno de ellos."""
         momento = ahora()
@@ -773,13 +794,7 @@ class HerramientasNegocio:
             if not eventos:
                 return Propuesta(respuesta=NO_DISPONIBLE, derivar=True, motivo="publicacion_no_vigente")
         else:
-            por_slug = [
-                e
-                for e in eventos
-                if len(str(e[1]["facts"].get("slug") or "")) >= 3
-                and str(e[1]["facts"]["slug"]).lower() in texto
-            ]
-            eventos = por_slug if len(por_slug) == 1 else eventos
+            eventos = self._eventos_que_nombra(eventos, texto, textos, momento)
         if not eventos:
             return Propuesta(respuesta=SIN_INSCRIPCION, motivo="menu_sin_inscripcion")
         captados = []
