@@ -70,7 +70,7 @@ link o el CIP venzan junto con la reserva) y solo en último caso **devolver** u
 ## Decisiones y su porqué
 
 - **D1. El cupo es una fila por persona y campaña que cambia de estado** (`RESERVADO → OCUPADO → LIBERADO`) en la tabla
-  `crm.cupo` (V49, `UNIQUE (campana_id, asistente_id)`). Así «ya había reservado antes» sale solo de que la fila existe y no hay
+  `crm.cupo` (V50, `UNIQUE (campana_id, asistente_id)`). Así «ya había reservado antes» sale solo de que la fila existe y no hay
   que sincronizar contadores que se desfasen.
 - **D2. Una reserva vencida deja de contar en el instante de su vencimiento**, aunque su fila siga `RESERVADO`. El cupo queda
   libre al segundo exacto sin depender de que corra la tarea; la tarea solo cierra la fila y avisa.

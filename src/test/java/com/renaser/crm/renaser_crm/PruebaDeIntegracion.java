@@ -44,7 +44,7 @@ public abstract class PruebaDeIntegracion {
             "bienvenida_paso", "bienvenida",
             // Núcleo de pagos (V45): el aviso apunta a la orden; la orden, a asistente, campaña, evento y cuenta.
             "devolucion", "aviso_pago", "orden_pago", "cuenta_cobro",
-            // Cupos (V49): apuntan a campaña y asistente.
+            // Cupos (V50): apuntan a campaña y asistente.
             "cupo", "lista_espera",
             // Pagos con Hotmart (V34): la compra apunta a asistente y evento; el producto, a evento.
             "compra_hotmart", "hotmart_producto", "hotmart_aviso",

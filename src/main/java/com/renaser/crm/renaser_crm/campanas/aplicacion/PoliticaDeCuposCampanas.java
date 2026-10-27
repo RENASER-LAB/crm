@@ -14,7 +14,7 @@ import com.renaser.crm.renaser_crm.shared.ports.PoliticaDeCupos;
 
 /**
  * Los cupos de cada campaña (ya existían en sus condiciones, pero nadie los aplicaba) y los minutos de reserva que se
- * agregaron en V49. Los minutos se leen con SQL a la vista: no hace falta tocar la entidad ni las condiciones.
+ * agregaron en V50. Los minutos se leen con SQL a la vista: no hace falta tocar la entidad ni las condiciones.
  */
 @Service
 public class PoliticaDeCuposCampanas implements PoliticaDeCupos {
