@@ -79,6 +79,9 @@ base64_de_32() { [ "$(printf %s "$1" | base64 -d 2>/dev/null | wc -c)" = 32 ]; }
 # despliegue sin decir nada (27 oct: «Aplicar compose y Caddy» falló en silencio desde el segundo despliegue).
 secretos_crm() {
   env_falta RENASER_ARCHIVOS_SECRETO && env_set RENASER_ARCHIVOS_SECRETO "$(openssl rand -hex 32)"
+  # Cifra el código de aprobación de Yape mientras espera su turno (specs/022-023). El bot en producción no arranca
+  # sin ella. Si ya existe NO se toca: un código en espera cifrado con la anterior no se podría leer.
+  env_falta CONVERSATION_PAGOS_YAPE_CLAVE && env_set CONVERSATION_PAGOS_YAPE_CLAVE "$(openssl rand -base64 32)"
   return 0
 }
 

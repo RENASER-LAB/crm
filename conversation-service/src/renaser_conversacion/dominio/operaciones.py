@@ -109,6 +109,32 @@ LEYENDA_QR = "Tu entrada personal. Muéstrala en la puerta y no la compartas."
 # Sin pago no hay entrada (specs/018, R0): el CRM lo dice con la razón «pago_pendiente». La persona no
 # recibe un error ni un botón de QR que no existe; queda en manos del equipo para completar el pago.
 PAGO_PENDIENTE = "pago_pendiente"
+# Spec 023: la campaña llenó sus cupos. El CRM da los datos; el texto lo arma el bot, no el modelo.
+SIN_AFORO = "sin_aforo"
+
+
+def texto_sin_aforo(nombre=None, campana=None, alternativas=(), primera=False) -> str:
+    """«No hay aforo»: solidario, sin culpar a nadie, con la lista de espera y otras ofertas con lugar."""
+    primer_nombre = (nombre or "").strip().split(" ")[0]
+    quien = f", {primer_nombre}" if primer_nombre else ""
+    donde = f"los cupos de {campana}" if campana else "los cupos"
+    lugar = "primero en la lista de espera" if primera else "en la lista de espera"
+    texto = (
+        f"Lo sentimos mucho{quien}, {donde} se acaban de llenar 😔. "
+        f"Te dejamos {lugar}: si se libera un lugar, te aviso por aquí."
+    )
+    if alternativas:
+        texto += " Mientras tanto, todavía hay lugar en: " + ", ".join(alternativas) + "."
+    return texto + " Gracias por tu interés en RENASER 🙌."
+
+
+def texto_sin_aforo_de(datos) -> str:
+    """Desde lo que mandó el CRM (`sin_aforo` de una operación o la respuesta de un cobro)."""
+    if datos is None:
+        return texto_sin_aforo()
+    return texto_sin_aforo(datos.nombre, datos.campana, datos.alternativas, datos.primera)
+
+
 INSCRITO_PAGO_PENDIENTE = (
     "Tu inscripción quedó registrada. Tu entrada se activa cuando se confirme tu pago: "
     "alguien del equipo te escribirá por aquí para ayudarte a completarlo."
@@ -1055,6 +1081,8 @@ class HerramientasNegocio:
                 cobro = await self.crm.cobro(identidad, registro_id, campana_id)
         except (ErrorDominio, TimeoutError, ValueError, IndexError):
             return Propuesta(respuesta=OFERTA_SIN_COBRO, derivar=True, motivo="oferta_cobro_sin_crm")
+        if cobro.estado == "SIN_CUPO":
+            return Propuesta(respuesta=texto_sin_aforo_de(cobro), motivo="oferta_cobro_sin_cupo")
         if cobro.estado != "LISTA" or not cobro.texto:
             motivo = "oferta_cobro_" + cobro.estado.lower()
             return Propuesta(respuesta=OFERTA_SIN_COBRO, derivar=True, motivo=motivo)
@@ -1322,6 +1350,8 @@ class HerramientasNegocio:
 
     @staticmethod
     def _texto_resultado(s, r, boton: str = ""):
+        if r.reason == SIN_AFORO:
+            return texto_sin_aforo_de(r.sin_aforo)
         if r.reason == PAGO_PENDIENTE:
             sin = sin_mensajes(s, r)
             if r.estado == "APLICADA" and r.instruccion_pago is not None:
@@ -1367,6 +1397,9 @@ class HerramientasNegocio:
         if r.estado != "APLICADA":
             return [("resultado", {"type": "text", "body": texto})], True
         tipo = s.operation.type
+        if r.reason == SIN_AFORO:
+            # Sin aforo: sin botones de QR ni de pago; queda en la lista de espera, sin derivar.
+            return [("resultado", {"type": "text", "body": texto})], False
         if r.reason == PAGO_PENDIENTE:
             # Inscrito sin entrada: nada de botones de QR. Con la instrucción de pago del CRM, la persona paga
             # sola; si el evento tiene varias ofertas distintas, elige una (spec 021); si no, una persona del

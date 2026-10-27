@@ -28,6 +28,8 @@ public class EliminacionAsistente {
     /** Primero lo que apunta a otras filas de esta lista: escaneo → ticket, y el asistente al final. */
     private static final String[] BORRAR = {
             "delete from crm.escaneo where asistente_id = ?",
+            "delete from crm.cupo where asistente_id = ?",
+            "delete from crm.lista_espera where asistente_id = ?",
             "delete from crm.envio_programado where asistente_id = ?",
             "delete from crm.ticket_checkin where asistente_id = ?",
             "delete from crm.inscripcion_dia where asistente_id = ?",

@@ -70,6 +70,7 @@ public class NiubizFalso implements AutoCloseable {
     private final Map<String, String> reversas = new ConcurrentHashMap<>();
     private final Map<String, String> devoluciones = new ConcurrentHashMap<>();
     private volatile int fallos5xxPendientes = 0;
+    private volatile String monedaDeConsulta = "PEN";
     private volatile int tokensRevocados = 0;
 
     public NiubizFalso() {
@@ -137,7 +138,13 @@ public class NiubizFalso implements AutoCloseable {
         ordenes.clear();
         cuerposCrear.clear();
         fallos5xxPendientes = 0;
+        monedaDeConsulta = "PEN";
         tokenVigente = null;
+    }
+
+    /** La moneda que dirá la consulta de una orden (para probar una que el CRM no entiende). */
+    public void monedaDeConsulta(String moneda) {
+        monedaDeConsulta = moneda;
     }
 
     /** Compras de Yape reversadas: número de compra → fecha que se mandó. */
@@ -278,7 +285,7 @@ public class NiubizFalso implements AutoCloseable {
         }
         responder(x, 200, "application/json", "{\"merchantId\":\"" + MERCHANT + "\",\"batchId\":\"ONLINE\",\"orderId\":\""
                 + o.orderId() + "\",\"externalId\":\"" + externalId + "\",\"orderType\":\"SINGLEPAY\",\"amount\":"
-                + o.amount().toPlainString() + ",\"status\":\"" + o.status() + "\",\"currencyId\":\"PEN\",\"link\":\""
+                + o.amount().toPlainString() + ",\"status\":\"" + o.status() + "\",\"currencyId\":\"" + monedaDeConsulta + "\",\"link\":\""
                 + o.link() + "\"}");
     }
 

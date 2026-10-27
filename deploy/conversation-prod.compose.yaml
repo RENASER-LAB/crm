@@ -36,6 +36,8 @@ services:
       CONVERSATION_MODEL_MODE: ${CONVERSATION_MODEL_MODE:-disabled}
       CONVERSATION_CHANNEL_MODE: ${CONVERSATION_CHANNEL_MODE:?el canal real es obligatorio en producción}
       CONVERSATION_META_APP_SECRET: ${CONVERSATION_META_APP_SECRET}
+      # Obligatoria en producción (specs/023): cifra el código de Yape mientras espera su turno. Sin ella el bot no arranca.
+      CONVERSATION_PAGOS_YAPE_CLAVE: ${CONVERSATION_PAGOS_YAPE_CLAVE:?falta la clave de cifrado del código de Yape (openssl rand -base64 32)}
       CONVERSATION_SESSION_SECURE: "true"
       CONVERSATION_CRM_BASE_URL: ${CONVERSATION_CRM_BASE_URL:-}
       CONVERSATION_CRM_TOKEN: ${CONVERSATION_CRM_TOKEN:-}

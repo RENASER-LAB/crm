@@ -71,7 +71,11 @@ public class WebhookPagosController {
                                                 @RequestBody(required = false) byte[] cuerpo) {
         Map<String, String> con = new HashMap<>(cabeceras);
         con.put("x-token-ruta", token);
-        return aviso(proveedor, cuentaId, con, cuerpo);
+        ResponseEntity<String> respuesta = aviso(proveedor, cuentaId, con, cuerpo);
+        // Una cuenta o un proveedor que no existen se contestan igual que un token malo (401): el 404 le diría a quien
+        // adivina rutas cuáles cuentas existen.
+        return respuesta.getStatusCode() == HttpStatus.NOT_FOUND ? ResponseEntity.status(HttpStatus.UNAUTHORIZED).build()
+                : respuesta;
     }
 
     private static Map<String, String> enMinusculas(Map<String, String> cabeceras) {

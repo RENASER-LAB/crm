@@ -10,6 +10,7 @@ import com.renaser.crm.renaser_crm.pagos.dominio.CuentaCobro;
 import com.renaser.crm.renaser_crm.pagos.dominio.Dinero;
 import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 import com.renaser.crm.renaser_crm.pagos.dominio.Instruccion;
+import com.renaser.crm.renaser_crm.pagos.dominio.OrdenPago;
 
 /**
  * Lo único que el núcleo necesita de una pasarela. Conectar Niubiz, BCP, Culqi o Izipay es escribir una clase que

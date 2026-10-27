@@ -101,6 +101,11 @@ renaser:
     # al azar al arrancar: solo para dev. En producción va fija (la genera deploy/desplegar.remoto.sh): el enlace de
     # cada envío es determinista para que un reintento sea idéntico, y una clave nueva tras reiniciar lo rompería.
     secreto: ${RENASER_ARCHIVOS_SECRETO:}
+  cupos:
+    # Cupos por campaña (specs/023). Cuánto se separa el cupo de quien elige pagar; cada campaña puede poner el suyo.
+    reserva-link: ${RENASER_CUPOS_RESERVA_LINK:10m}   # Yape o tarjeta
+    reserva-cip: ${RENASER_CUPOS_RESERVA_CIP:60m}     # código CIP (PagoEfectivo)
+    soltar-intervalo-ms: ${RENASER_CUPOS_SOLTAR_MS:30000}
   pagos:
     # Núcleo de pagos (specs/018). Una orden vale 24 h; las pendientes sin aviso se le consultan a la pasarela
     # entre los 2 min y las 48 h de creadas, cada 5 min; las vencidas se marcan cada 10 min.

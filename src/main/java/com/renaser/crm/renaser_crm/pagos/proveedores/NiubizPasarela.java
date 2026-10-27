@@ -323,7 +323,8 @@ public class NiubizPasarela implements ProveedorPago, PagoConCip, PagoConYape {
         razon = razon.length() > 100 ? razon.substring(0, 100) : razon;
         try {
             switch (orden.medio() == null ? "" : orden.medio()) {
-                case "YAPE" -> api.reversar(c.paraYape(secretos), orden.codigo().valor() + "-" + orden.intentosYape(),
+                case "YAPE" -> api.reversar(c.paraYape(secretos),
+                        orden.yapeCompra() != null ? orden.yapeCompra() : orden.codigo().valor() + "-" + orden.intentosYape(),
                         FECHA_NIUBIZ.format(orden.pagadaEn().atZone(zona)));
                 case "PAGOEFECTIVO" -> throw new DevolucionNoDisponible("Niubiz no documenta una API para devolver un "
                         + "pago de PagoEfectivo (CIP): devuélvelo desde el panel de Niubiz o con tu ejecutivo. Orden "
@@ -362,9 +363,17 @@ public class NiubizPasarela implements ProveedorPago, PagoConCip, PagoConYape {
             if (o.amount() == null) {
                 throw new NiubizApi.PasarelaRechaza("Niubiz dio la orden " + externalId + " sin importe");
             }
-            return new AvisoPago(o.orderId() + ":COMPLETED", externalId, externalId, AvisoPago.Tipo.PAGADO,
-                    new Dinero(o.amount(), java.util.Currency.getInstance(o.currency())), "NIUBIZ",
-                    transaccion != null ? transaccion : o.orderId(), reloj.instant());
+            // Una moneda que no entendemos no tumba el aviso con un 500: se le pone la moneda «XXX» (sin moneda), que nunca
+            // coincide con la de la orden, así que el pago queda en revisión (MONTO_DISTINTO) y auditado.
+            Dinero importe;
+            try {
+                importe = new Dinero(o.amount(), java.util.Currency.getInstance(o.currency()));
+            } catch (RuntimeException monedaRara) {
+                log.warn("pagos.niubiz.moneda_inesperada orden={} moneda={}", externalId, o.currency());
+                importe = new Dinero(o.amount(), java.util.Currency.getInstance("XXX"));
+            }
+            return new AvisoPago(o.orderId() + ":COMPLETED", externalId, externalId, AvisoPago.Tipo.PAGADO, importe,
+                    "NIUBIZ", transaccion != null ? transaccion : o.orderId(), reloj.instant());
         });
     }
 

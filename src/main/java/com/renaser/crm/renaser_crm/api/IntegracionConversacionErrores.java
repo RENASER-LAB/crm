@@ -23,6 +23,8 @@ public class IntegracionConversacionErrores {
     }
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<?> persistencia(DataAccessException e) {
+        org.slf4j.LoggerFactory.getLogger(IntegracionConversacionErrores.class)
+                .warn("conversacion.persistencia_no_disponible causa={}", e.toString());
         return error(new ErrorIntegracion(503, "persistencia_no_disponible"));
     }
     @ExceptionHandler({MissingRequestHeaderException.class, MissingServletRequestParameterException.class,

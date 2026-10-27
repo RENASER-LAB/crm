@@ -225,6 +225,43 @@ paths:
         '200': { description: 'OK, con su version nueva', content: { application/json: { schema: { $ref: '#/components/schemas/Campana' } } } }
         '409': { description: 'version_obsoleta (otra persona cambió esta campaña), quitar un día con inscritos, cambiar la fecha de un día con inscritos o campaña archivada (ProblemDetail, detail en español)' }
         '422': { description: 'Un id de día que no es de este evento, o un dato nuevo inválido (pago sin precio o sin enlace, cupos fuera de 1–100000)' }
+  /api/admin/campanas/{campanaId}/cupos:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    get:
+      summary: Cupos de la campaña (specs/023)
+      description: >-
+        Cuántos cupos tiene la campaña y cuántos están ocupados, reservados (con reserva vigente) y libres, y cuántas personas esperan.
+        Bajo /api/admin: es lo administrativo y es lo que el proxy protege con la sesión de la consola.
+      responses:
+        '200':
+          description: OK ('cupos' y 'libres' son null si la campaña no tiene límite)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  cupos: { type: integer, nullable: true }
+                  ocupados: { type: integer }
+                  reservados: { type: integer }
+                  libres: { type: integer, nullable: true }
+                  enEspera: { type: integer }
+  /api/admin/campanas/{campanaId}/cupos/reserva:
+    parameters: [{ $ref: '#/components/parameters/CampanaId' }]
+    put:
+      summary: Cuánto dura la reserva del cupo en esta campaña (specs/023)
+      description: 'Minutos con link (Yape o tarjeta) y con CIP; null en un campo = el valor por defecto de renaser.cupos.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                minutosLink: { type: integer, nullable: true, minimum: 1, maximum: 1440 }
+                minutosCip: { type: integer, nullable: true, minimum: 1, maximum: 1440 }
+      responses:
+        '204': { description: Guardado }
+        '400': { description: 'Minutos fuera de 1 a 1440' }
   /api/admin/campanas/{campanaId}/archivar:
     parameters: [{ $ref: '#/components/parameters/CampanaId' }]
     post: { responses: { '200': { description: Archivada (sus variantes también) } } }

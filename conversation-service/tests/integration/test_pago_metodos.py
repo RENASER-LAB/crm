@@ -186,7 +186,12 @@ async def test_yape_pide_celular_y_codigo_cobra_y_el_codigo_no_queda_en_ningun_l
             "SELECT texto,contenido FROM mensaje WHERE provider_message_id='p5'"
         ).fetchone()
         assert entrante["texto"] == pagos_metodos.MASCARA
-        assert con.execute("SELECT count(*) AS n FROM pago_yape_espera").fetchone()["n"] == 0
+        assert (
+            con.execute(
+                "SELECT count(*) AS n FROM pago_yape_espera WHERE abierta OR secreto IS NOT NULL"
+            ).fetchone()["n"]
+            == 0
+        )
 
 
 @pytest.mark.asyncio
@@ -217,7 +222,12 @@ async def test_tras_los_intentos_agotados_vuelve_el_menu_sin_yape(almacen, cuent
     assert "Ya probaste varias veces" in final["texto"]
     assert [b["title"] for b in final["contenido"]["buttons"]] == ["Transferencia/banca", "Tarjeta"]
     with almacen.conexion() as con:
-        assert con.execute("SELECT count(*) AS n FROM pago_yape_espera").fetchone()["n"] == 0
+        assert (
+            con.execute(
+                "SELECT count(*) AS n FROM pago_yape_espera WHERE abierta OR secreto IS NOT NULL"
+            ).fetchone()["n"]
+            == 0
+        )
 
 
 @pytest.mark.asyncio
@@ -253,7 +263,12 @@ async def test_sin_cupo_o_con_la_reserva_vencida_el_bot_lo_dice_y_no_ofrece_paga
 
     assert "no se te cobró nada" in respuesta["texto"] and "buttons" not in respuesta["contenido"]
     with almacen.conexion() as con:
-        assert con.execute("SELECT count(*) AS n FROM pago_yape_espera").fetchone()["n"] == 0
+        assert (
+            con.execute(
+                "SELECT count(*) AS n FROM pago_yape_espera WHERE abierta OR secreto IS NOT NULL"
+            ).fetchone()["n"]
+            == 0
+        )
     assert donde_esta(almacen, BUENO) == []
 
 
@@ -352,6 +367,93 @@ def test_solo_un_celular_y_un_codigo_de_seis_digitos_se_toman_por_datos_de_yape(
         assert coincide(no) is None
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "formato",
+    [
+        "{c} {k}",  # el exacto
+        "{k}",  # el código solo
+        "código: {k}",
+        "mi código es {k}, gracias",
+        "{a} {b}",  # «731 905»
+        "{a}-{b}",
+        "{c} código: {k}",
+        "hola, es {c} y el código {a} {b}",
+    ],
+)
+async def test_el_codigo_de_yape_no_queda_en_claro_en_ningun_formato(almacen, cuenta, formato):
+    crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
+    yape = next(b["id"] for b in ultimo(almacen)["contenido"]["buttons"] if b["title"] == "Yape")
+    await turno(almacen, turnos, herramientas, canal, boton("p4", yape, "Yape"))
+    llamadas_ia = modelo.llamadas
+
+    await turno(
+        almacen,
+        turnos,
+        herramientas,
+        canal,
+        texto("p5", formato.format(c=CELULAR, k=BUENO, a=BUENO[:3], b=BUENO[3:])),
+    )
+
+    assert modelo.llamadas == llamadas_ia  # la IA no vio el mensaje
+    assert donde_esta(almacen, BUENO) == []
+    assert donde_esta(almacen, f"{BUENO[:3]} {BUENO[3:]}") == []
+    assert donde_esta(almacen, f"{BUENO[:3]}-{BUENO[3:]}") == []
+    assert donde_esta(almacen, CELULAR) == []
+    with almacen.conexion() as con:
+        entrante = con.execute("SELECT texto FROM mensaje WHERE provider_message_id='p5'").fetchone()
+        assert entrante["texto"] == pagos_metodos.MASCARA
+
+
+@pytest.mark.asyncio
+async def test_el_codigo_se_sigue_ocultando_en_los_15_minutos_tras_el_ultimo_intento(almacen, cuenta):
+    crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
+    yape = next(b["id"] for b in ultimo(almacen)["contenido"]["buttons"] if b["title"] == "Yape")
+    await turno(almacen, turnos, herramientas, canal, boton("p4", yape, "Yape"))
+    await turno(almacen, turnos, herramientas, canal, texto("p5", f"{CELULAR} {MALO}"))
+
+    # Un código nuevo suelto, después del intento: sigue dentro de la ventana y también se oculta (y se usa).
+    await turno(almacen, turnos, herramientas, canal, texto("p6", f"{CELULAR} {BUENO}"))
+    await turno(almacen, turnos, herramientas, canal, texto("p7", f"por si acaso, el código era {BUENO}"))
+
+    assert donde_esta(almacen, BUENO) == []
+    with almacen.conexion() as con:
+        assert con.execute("SELECT texto FROM mensaje WHERE provider_message_id='p7'").fetchone()[
+            "texto"
+        ] == (pagos_metodos.MASCARA)
+        con.execute("UPDATE pago_yape_espera SET expira_en=now()-interval '1 minute'")
+    # Pasada la ventana ya no se oculta un número cualquiera.
+    await turno(almacen, turnos, herramientas, canal, texto("p8", "mi pedido es el 482913"))
+    with almacen.conexion() as con:
+        assert con.execute("SELECT texto FROM mensaje WHERE provider_message_id='p8'").fetchone()[
+            "texto"
+        ] == ("mi pedido es el 482913")
+
+
+@pytest.mark.asyncio
+async def test_el_codigo_espera_cifrado_hasta_que_el_turno_lo_usa(almacen, cuenta):
+    crm, canal, modelo, herramientas, turnos = await inscrita(almacen, cuenta)
+    yape = next(b["id"] for b in ultimo(almacen)["contenido"]["buttons"] if b["title"] == "Yape")
+    await turno(almacen, turnos, herramientas, canal, boton("p4", yape, "Yape"))
+    with almacen.conexion() as con:
+        conversacion = con.execute("SELECT id FROM conversacion").fetchone()["id"]
+        entrada_ = texto("p5", f"{CELULAR} {BUENO}")
+        pagos_metodos.enmascarar_entrada(con, conversacion, entrada_, almacen.settings)
+        guardado = con.execute("SELECT secreto FROM pago_yape_espera").fetchone()["secreto"]
+    assert BUENO not in guardado and CELULAR not in guardado
+    assert pagos_metodos.abrir(almacen.settings, guardado) == (CELULAR, BUENO)
+
+
+def test_extraer_yape_entiende_los_formatos_razonables():
+    extraer = pagos_metodos.extraer_yape
+    assert extraer("912345678 731905") == ("912345678", "731905")
+    assert extraer("+51 912345678, 731 905") == ("912345678", "731905")
+    assert extraer("código: 731905") == (None, "731905")
+    assert extraer("731-905") == (None, "731905")
+    assert extraer("912345678") == ("912345678", None)
+    assert extraer("mi pedido 4829133") == (None, None)  # siete dígitos: no es un código
+
+
 def test_el_contrato_rechaza_metodos_inventados():
     with pytest.raises(ValueError):
         InstruccionPago(
@@ -434,9 +536,29 @@ def test_la_guardia_cambia_cualquier_afirmacion_de_pago_que_no_venga_del_crm():
         "Ya pagaste, todo listo",
         "Tu pago llegó correctamente",
         "Se confirmó tu pago",
+        # Frases que la guardia anterior no detectaba (revisión de la spec 023).
+        "Recibí tu pago, gracias",
+        "Confirmé tu pago hace un momento",
+        "¡Llegó tu pago! Te esperamos",
+        "Tu pago se acreditó sin problema",
+        "Tu pago ha llegado",
+        "Pago verificado ✅",
+        "Ya recibimos tu pago de S/ 30.00",
+        "Tu abono quedó registrado",
     ):
         dicha = pagos_metodos.sin_afirmar_pago(Propuesta(respuesta=frase, motivo="modelo"))
         assert dicha.respuesta == pagos_metodos.SIN_CONFIRMACION, frase
+    # Lo condicional, negativo o en pregunta no afirma nada: la IA puede decirlo.
+    for libre in (
+        "Apenas se confirme tu pago te llega tu entrada",
+        "Todavía no recibí tu pago",
+        "¿Ya hiciste tu pago?",
+        "Estamos verificando tu pago con el banco",
+        "Si ya pagaste, espera la confirmación",
+    ):
+        assert (
+            pagos_metodos.sin_afirmar_pago(Propuesta(respuesta=libre, motivo="modelo")).respuesta == libre
+        ), libre
     # El texto determinista que sale de un hecho del CRM sí puede decirlo.
     ok = Propuesta(respuesta="¡Tu pago de S/ 30.00 llegó con éxito! ✅", motivo="pago_confirmado_yape")
     assert pagos_metodos.sin_afirmar_pago(ok) == ok

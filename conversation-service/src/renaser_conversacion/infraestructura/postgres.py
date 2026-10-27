@@ -150,7 +150,7 @@ class Almacen:
                 mid = nuevo_id()
                 # El celular y el código de Yape (spec 022) no se guardan en el mensaje: ni historial ni IA
                 # los ven.
-                texto, contenido = enmascarar_entrada(conn, convo["id"], entrada) or (
+                texto, contenido = enmascarar_entrada(conn, convo["id"], entrada, self.settings) or (
                     entrada.texto,
                     entrada.contenido,
                 )

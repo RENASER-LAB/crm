@@ -9,15 +9,20 @@ no interviene nunca, y menos con el código de Yape.
 
 - el ingreso lo oculta ANTES de guardar el mensaje (`enmascarar_entrada`): en `mensaje`, en el historial y
 para la IA
-  solo queda «[datos de Yape ocultos]»;
-- el valor real espera en `pago_yape_espera.secreto` hasta que el turno lo toma, lo vacía y lo manda al
-CRM;
-el worker
-  vacía cualquiera que se haya quedado (`workers.pagos`);
+  solo queda «[datos de Yape ocultos]». Se oculta CUALQUIER mensaje de texto con seis dígitos (aunque vengan
+  separados por espacios o guiones, con o sin celular, con «código:» delante) mientras dure la ventana de un
+  pago por Yape: desde que el bot pide el código hasta 15 minutos después del último intento;
+- el valor real espera, CIFRADO con AES-GCM, en `pago_yape_espera.secreto` hasta que el turno lo toma, lo
+  descifra, lo vacía y lo manda al CRM; el worker vacía cualquiera que se haya quedado (`workers.pagos`).
+  La clave sale de `CONVERSATION_PAGOS_YAPE_CLAVE` (el API y el worker corren en procesos distintos, así que
+  una clave solo en memoria no serviría) y, sin ella, se deriva del secreto de la app de Meta, que ambos
+  ya comparten;
 - no se escribe en ningún log, ni aquí ni en el cliente del CRM, y el CRM tampoco lo guarda.
 """
 
 import asyncio
+import base64
+import hashlib
 import logging
 import re
 from datetime import timedelta
@@ -28,6 +33,7 @@ from psycopg.types.json import Jsonb
 from renaser_conversacion.dominio import grupos
 from renaser_conversacion.dominio.contratos import ContenidoInteractivo, ResolverIdentidad
 from renaser_conversacion.dominio.modelos import ErrorDominio, Propuesta, ahora
+from renaser_conversacion.portero.cifrado import ErrorCifrado, cifrar, descifrar
 
 logger = logging.getLogger("renaser.pagos")
 
@@ -77,14 +83,46 @@ CAPTURA = (
 ENTRE_CAPTURAS = timedelta(minutes=5)
 # Una afirmación de que el pago ya llegó solo la puede hacer el código, con el hecho del CRM (orden
 # PAGADA).
-AFIRMA_PAGO = re.compile(
-    r"(?i)(\b(tu|su|el)\s+pago\b[^.!?\n]{0,40}\b(est[aá]|fue|ha sido|qued[oó]|ya)\s+(ya\s+)?"
-    r"(confirmad|recibid|acreditad|registrad|aprobad|exitos|pagad)"
-    r"|\b(recibimos|confirmamos|registramos|acreditamos|verificamos)\s+tu\s+pago"
-    r"|\bpago\s+(confirmado|exitoso|recibido|acreditado|realizado)"
-    r"|(?<!si )\bya\s+pagaste|\bpagaste\s+correctamente"
-    r"|\b(tu\s+)?pago\s+lleg[oó]\b|\bse\s+confirm[oó]\s+tu\s+pago)"
+_SOBRE_EL_PAGO = re.compile(r"(?i)\b(pago|pagos|abono|dep[oó]sito|transferencia|yape|dinero|plata)\b")
+# Verbos de recepción, confirmación o acreditación en pasado o perfecto: lo que solo el CRM puede afirmar.
+# No incluye el subjuntivo («cuando se confirme tu pago») ni el gerundio («estamos verificando»).
+_VERBOS_DE_PAGO = re.compile(
+    r"(?i)\b(recib[ií]|recibi[oó]|recibimos|recibieron|recibido|recibida"
+    r"|lleg[oó]|llegaron|llegado|llegada"
+    r"|confirm[eé]|confirm[oó]|confirmamos|confirmaron|confirmado|confirmada"
+    r"|acredit[oó]|acreditamos|acreditaron|acreditado|acreditada"
+    r"|verific[oó]|verificamos|verificado|verificada"
+    r"|registr[oó]|registramos|registrado|registrada"
+    r"|aprob[oó]|aprobamos|aprobado|aprobada"
+    r"|proces[oó]|procesamos|procesado|procesada"
+    r"|abon[oó]|abonamos|abonado|abonada|efectu[oó]|efectuado|efectuada"
+    r"|exitos[oa]|completad[oa]|realizad[oa]|pagad[oa]|correctamente)\b"
 )
+# Lo que vuelve condicional, negativo o pregunta a una frase: ahí no se afirma nada.
+_NO_AFIRMA = re.compile(
+    r"(?i)(\bno\b|todav[ií]a|\ba[uú]n\b|\bsi\b|\bcuando\b|\bapenas\b|en cuanto|hasta que|[?¿]"
+    r"|\bpodr[aá]|\bpuede|\bdeber[ií]a|\bespera|verificando|revisa|revisando)"
+)
+_YA_PAGASTE = re.compile(r"(?i)(?<!si )\bya\s+pagaste|\bpagaste\s+correctamente")
+
+
+class _AfirmaPago:
+    """Invertida (spec 023, revisión): se bloquea CUALQUIER frase que hable del pago con un verbo de
+    recepción, confirmación o acreditación («recibí tu pago», «tu pago se acreditó», «pago verificado»…),
+    salvo que sea condicional, negativa o una pregunta. Afirmar que el pago ya llegó solo lo puede hacer el
+    código, con el hecho del CRM."""
+
+    @staticmethod
+    def search(texto: str):
+        for frase in re.split(r"[.!\n]+", texto or ""):
+            if _NO_AFIRMA.search(frase) and not _YA_PAGASTE.search(frase):
+                continue
+            if _YA_PAGASTE.search(frase) or (_SOBRE_EL_PAGO.search(frase) and _VERBOS_DE_PAGO.search(frase)):
+                return frase
+        return None
+
+
+AFIRMA_PAGO = _AfirmaPago()
 SIN_CONFIRMACION = (
     "Todavía no tengo la confirmación de tu pago. Apenas llegue te aviso por aquí; "
     "si ya pagaste, puedes seguir esperando o escribir «persona» para hablar con el equipo."
@@ -183,24 +221,59 @@ def anotar_menu(
     )
 
 
-def enmascarar_entrada(conn, conversacion_id: UUID, entrada) -> tuple[str, dict] | None:
-    """Llamada por el ingreso, antes de guardar el mensaje. Si la persona estaba por darnos su celular y
-    su
-    código de
-    Yape y esto lo trae, devuelve el texto y el contenido que SÍ se guardan (sin los datos); el valor real
-    queda en
-    `pago_yape_espera.secreto` solo hasta que el turno lo use. Si no, devuelve None y el mensaje se guarda
-    como siempre."""
+CELULAR_EN_TEXTO = re.compile(r"(?<!\d)(?:\+?51[\s-]?)?(9\d{8})(?!\d)")
+# Seis dígitos, pegados o separados por un espacio o un guion («123456», «123 456», «12-34-56»);
+# nunca parte de un número más largo.
+SEIS_DIGITOS = re.compile(r"(?<!\d)(\d(?:[ \-]?\d){5})(?!\d)")
+
+
+def extraer_yape(texto: str) -> tuple[str | None, str | None]:
+    """El celular de Yape (si viene) y los seis dígitos del código (si vienen), en cualquier formato."""
+    celular, resto = None, texto
+    m = CELULAR_EN_TEXTO.search(texto)
+    if m:
+        celular, resto = m.group(1), texto[: m.start()] + " " + texto[m.end() :]
+    c = SEIS_DIGITOS.search(resto)
+    return celular, re.sub(r"\D", "", c.group(1)) if c else None
+
+
+def _clave(settings) -> str:
+    explicita = settings.pagos_yape_clave.get_secret_value()
+    if explicita:
+        return explicita
+    base = settings.meta_app_secret.get_secret_value().encode()
+    return base64.b64encode(hashlib.sha256(b"renaser-yape:" + base).digest()).decode()
+
+
+def sellar(settings, celular: str | None, codigo: str) -> str:
+    """El celular y el código cifrados (AES-GCM) para guardarlos hasta que el turno los use."""
+    return base64.b64encode(cifrar(_clave(settings), f"{celular or ''}|{codigo}")).decode()
+
+
+def abrir(settings, sellado: str) -> tuple[str, str] | None:
+    """Lo contrario de `sellar`. @return (celular, código), o None si no se puede abrir."""
+    try:
+        celular, codigo = descifrar(_clave(settings), base64.b64decode(sellado)).split("|")
+    except (ErrorCifrado, ValueError):
+        return None
+    return celular, codigo
+
+
+def enmascarar_entrada(conn, conversacion_id: UUID, entrada, settings) -> tuple[str, dict] | None:
+    """Llamada por el ingreso, antes de guardar el mensaje. Mientras haya un pago por Yape en curso (desde que
+    el bot pide el código hasta 15 minutos después del último intento), cualquier mensaje de texto con seis
+    dígitos se guarda sin ellos (en `mensaje`, en el historial y para la IA solo queda «[datos de Yape
+    ocultos]»); el valor real queda CIFRADO en `pago_yape_espera.secreto` solo hasta que el turno lo use. Si
+    no, devuelve None y el mensaje se guarda como siempre."""
     if entrada.tipo != "text" or not entrada.texto:
         return None
-    datos = YAPE_DATOS.match(entrada.texto)
-    if not datos:
+    celular, codigo = extraer_yape(entrada.texto)
+    if codigo is None:
         return None
     guardado = conn.execute(
-        """UPDATE pago_yape_espera SET secreto=%s,secreto_en=now() WHERE conversacion_id=%s AND
-        expira_en>now()
-        RETURNING 1""",
-        (f"{datos.group(1)}|{datos.group(2)}", conversacion_id),
+        """UPDATE pago_yape_espera SET secreto=%s,secreto_en=now(),expira_en=now()+interval '15 minutes'
+        WHERE conversacion_id=%s AND expira_en>now() RETURNING 1""",
+        (sellar(settings, celular, codigo), conversacion_id),
     ).fetchone()
     if not guardado:
         return None
@@ -272,7 +345,8 @@ class MetodosDePago:
                 """INSERT INTO pago_yape_espera(conversacion_id,registro_id,campana_id,expira_en)
                 VALUES(%s,%s,%s,%s) ON CONFLICT(conversacion_id) DO UPDATE SET
                 registro_id=EXCLUDED.registro_id,
-                campana_id=EXCLUDED.campana_id,creada_en=now(),expira_en=EXCLUDED.expira_en,secreto=NULL,secreto_en=NULL""",
+                campana_id=EXCLUDED.campana_id,creada_en=now(),expira_en=EXCLUDED.expira_en,secreto=NULL,secreto_en=NULL,
+                abierta=true""",
                 (turno["id"], registro_id, campana_id, ahora() + ESPERA_YAPE),
             )
             conn.execute(
@@ -288,7 +362,9 @@ class MetodosDePago:
                 "DELETE FROM pago_yape_espera WHERE conversacion_id=%s AND expira_en<=now()", (turno["id"],)
             )
             fila = conn.execute(
-                """UPDATE pago_yape_espera SET secreto=NULL,secreto_en=NULL WHERE conversacion_id=%s
+                """UPDATE pago_yape_espera SET secreto=NULL,secreto_en=NULL,
+                expira_en=GREATEST(expira_en,now()+interval '15 minutes')
+                WHERE conversacion_id=%s AND abierta
                 RETURNING registro_id,campana_id,
                 (SELECT secreto FROM pago_yape_espera WHERE conversacion_id=%s) AS secreto""",
                 (turno["id"], turno["id"]),
@@ -297,7 +373,12 @@ class MetodosDePago:
 
     def _cerrar_espera(self, turno) -> None:
         with self.almacen.conexion() as conn:
-            conn.execute("DELETE FROM pago_yape_espera WHERE conversacion_id=%s", (turno["id"],))
+            # Queda cerrada, no se borra: marca los 15 min tras el último intento en que se sigue ocultando.
+            conn.execute(
+                """UPDATE pago_yape_espera SET abierta=false,secreto=NULL,secreto_en=NULL,
+                expira_en=now()+interval '15 minutes' WHERE conversacion_id=%s""",
+                (turno["id"],),
+            )
 
     async def _respuesta_a_yape(self, turno, mensaje) -> Propuesta | None:
         espera = await asyncio.to_thread(self._tomar_espera, turno)
@@ -312,7 +393,11 @@ class MetodosDePago:
             if re.search(r"\d{6}", mensaje["texto"] or ""):
                 return Propuesta(respuesta=FORMATO_YAPE, motivo="pago_yape_formato")
             return None
-        celular, codigo = espera["secreto"].split("|")
+        abierto = abrir(self.almacen.settings, espera["secreto"])
+        if abierto is None or not abierto[0]:
+            # Llegó el código sin el celular (o no se pudo abrir): se pide todo junto, en un solo mensaje.
+            return Propuesta(respuesta=FORMATO_YAPE, motivo="pago_yape_formato")
+        celular, codigo = abierto
         try:
             async with asyncio.timeout(self.almacen.settings.lease_seconds - 3):
                 identidad, registro = await self.herramientas._registro(
@@ -374,7 +459,11 @@ class MetodosDePago:
             # orden.
             await asyncio.to_thread(self._cerrar_espera, turno)
             await asyncio.to_thread(self._elegido_ya, turno)
-            return Propuesta(respuesta=pago.texto or SIN_CUPO, motivo="pago_sin_cupo")
+            from renaser_conversacion.dominio.operaciones import texto_sin_aforo_de  # noqa: PLC0415 - ciclo
+
+            # Un solo «no hay aforo» para todo el bot (spec 023): con los datos del CRM o el texto de siempre.
+            texto = texto_sin_aforo_de(pago) if (pago.campana or pago.nombre) else (pago.texto or SIN_CUPO)
+            return Propuesta(respuesta=texto, motivo="pago_sin_cupo")
         if pago.estado == "PROVEEDOR_NO_RESPONDE":
             return Propuesta(respuesta=NO_RESPONDE, motivo="pago_proveedor_no_responde")
         return Propuesta(respuesta=SIN_COBRO, derivar=True, motivo="pago_" + pago.estado.lower())

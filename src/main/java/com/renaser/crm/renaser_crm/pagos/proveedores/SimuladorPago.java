@@ -54,6 +54,15 @@ public class SimuladorPago implements ProveedorPago {
     private final ZoneId zona;
     /** referencia → lo que «pasó» en la pasarela simulada (para {@link #consultar}). */
     private final Map<String, AvisoPago> cobrados = new ConcurrentHashMap<>();
+    /** referencia → cuándo vence el link o el CIP: pasado ese instante la pasarela rechaza el pago (specs/023). */
+    private final Map<String, Instant> vencimientos = new ConcurrentHashMap<>();
+
+    /** La persona intentó pagar un link o un CIP que ya venció: la pasarela no lo cobra. */
+    public static class EnlaceVencido extends RuntimeException {
+        public EnlaceVencido(String referencia) {
+            super("la pasarela simulada rechaza " + referencia + ": el link o el CIP ya venció");
+        }
+    }
 
     public SimuladorPago(ResolutorSecretos secretos, ObjectMapper json, ZoneId zona, Environment entorno) {
         if (Arrays.asList(entorno.getActiveProfiles()).contains("prod")) {
@@ -72,6 +81,7 @@ public class SimuladorPago implements ProveedorPago {
     @Override
     public CobroCreado crearCobro(SolicitudCobro s) {
         String referencia = "SIM-" + s.codigo().valor();
+        vencimientos.put(referencia, s.venceEn());
         String texto = "Para pagar " + monto(s.importe()) + " usa el código " + s.codigo().valor()
                 + ". Vence el " + HORA.format(s.venceEn().atZone(zona)) + ".";
         return new CobroCreado(referencia, new Instruccion(Instruccion.Tipo.CODIGO, s.codigo().valor(), texto,
@@ -111,6 +121,10 @@ public class SimuladorPago implements ProveedorPago {
      */
     public AvisoCrudo simularPago(String referencia, String codigo, Dinero importe, String medio, CuentaCobro cuenta,
                                   Instant ahora) {
+        Instant vence = vencimientos.get(referencia);
+        if (vence != null && !ahora.isBefore(vence)) {
+            throw new EnlaceVencido(referencia);
+        }
         String operacion = "OP-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
         AvisoPago aviso = new AvisoPago("sim-" + UUID.randomUUID(), referencia, codigo, AvisoPago.Tipo.PAGADO, importe,
                 medio, operacion, ahora);

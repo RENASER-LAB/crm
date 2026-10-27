@@ -60,6 +60,12 @@ public final class Acciones {
     /** Un aviso cuyo importe o moneda no coincide con la orden: no se pagó, hay que revisarlo. */
     public static final String PAGO_MONTO_DISTINTO = "PAGO_MONTO_DISTINTO";
     /** La persona eligió pagar con Yape o con un CIP (specs/022); el código de Yape nunca se anota. */
+    /** Un pago que no hubo cupo para recibir y que la pasarela no devuelve por API: lo devuelve el equipo a mano (specs/023). */
+    public static final String DEVOLUCION_PARA_EL_EQUIPO = "DEVOLUCION_PARA_EL_EQUIPO";
+    /** Un pago aplicado cuya entrada no se pudo activar: alguien del equipo tiene que mirarlo. */
+    public static final String ENTREGA_RECHAZADA = "ENTREGA_RECHAZADA";
+    /** La misma orden se cobró dos veces por dos caminos: se devuelve el segundo cobro (specs/023). */
+    public static final String PAGO_DUPLICADO = "PAGO_DUPLICADO";
     public static final String PAGO_METODO_ELEGIDO = "PAGO_METODO_ELEGIDO";
     /** Yape no respondió a tiempo y no se sabe si cobró: lo revisa una persona. */
     public static final String PAGO_YAPE_INCIERTO = "PAGO_YAPE_INCIERTO";

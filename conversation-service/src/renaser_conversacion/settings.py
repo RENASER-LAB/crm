@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     devolver_al_bot_min: int | None = Field(default=10, ge=1, le=1440)
     channel_mode: Literal["fake", "meta"] = "fake"
     meta_app_secret: SecretStr = SecretStr("solo-desarrollo-firma")
+    # Clave (base64 de 16, 24 o 32 bytes) con la que se cifra el código de Yape mientras espera su turno
+    # (spec 022/023). Sin ella se deriva del secreto de la app de Meta, que el API y el worker ya comparten.
+    pagos_yape_clave: SecretStr = SecretStr("")
     meta_verify_token: SecretStr = SecretStr("solo-desarrollo-verificacion")
     # Canal real (T047): apagado salvo channel_mode=meta con token y versión explícitos.
     meta_token: SecretStr = SecretStr("")
@@ -114,6 +117,23 @@ class Settings(BaseSettings):
                 raise ValueError("El origen del modelo debe ser HTTPS y sin credenciales en la URL")
         elif self.model_api_key.get_secret_value():
             raise ValueError("La credencial del modelo solo se admite con model_mode=real")
+        if self.environment == "production":
+            clave = self.pagos_yape_clave.get_secret_value()
+            if not clave:
+                raise ValueError(
+                    "Falta CONVERSATION_PAGOS_YAPE_CLAVE: en producción el código de Yape se cifra con una "
+                    "clave propia (base64 de 16, 24 o 32 bytes, por ejemplo `openssl rand -base64 32`); el "
+                    "respaldo derivado del secreto de Meta solo vale en desarrollo y pruebas"
+                )
+            from renaser_conversacion.portero.cifrado import ErrorCifrado, cifrar  # noqa: PLC0415
+
+            try:
+                cifrar(clave, "x")
+            except ErrorCifrado as exc:
+                raise ValueError(
+                    "CONVERSATION_PAGOS_YAPE_CLAVE debe ser base64 de 16, 24 o 32 bytes "
+                    "(`openssl rand -base64 32`)"
+                ) from exc
         if self.channel_mode == "meta":
             if not self.meta_token.get_secret_value():
                 raise ValueError("El canal Meta exige token explícito")

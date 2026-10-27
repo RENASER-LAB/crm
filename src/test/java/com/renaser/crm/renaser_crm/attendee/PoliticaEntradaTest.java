@@ -19,7 +19,7 @@ class PoliticaEntradaTest {
 
     private final AsistenteRepository asistentes = mock(AsistenteRepository.class);
     private final PagosConfirmados pagos = mock(PagosConfirmados.class);
-    private final PoliticaEntrada politica = new PoliticaEntrada(asistentes, pagos);
+    private final PoliticaEntrada politica = new PoliticaEntrada(asistentes, pagos, asistenteId -> false);
 
     @Test
     void unaInscripcionGratuitaSiempreTieneEntradaSinPreguntarPorPagos() {

@@ -27,7 +27,7 @@ public final class OrdenPago {
     private final Dinero importe;
     private final String claveIdempotencia;
     private final Instant creadaEn;
-    private final Instant venceEn;
+    private Instant venceEn;
     private final DatosFiscales datosFiscales;
     private EstadoOrden estado;
     private String referenciaProveedor;
@@ -39,6 +39,9 @@ public final class OrdenPago {
     private String referenciaCip;
     private Instruccion instruccionCip;
     private int intentosYape;
+    private String yapeCompra;
+    private String yapeEstado;
+    private Instant yapeDesde;
 
     @SuppressWarnings("java:S107") // reconstituir desde la base necesita todos los campos
     public OrdenPago(UUID id, CodigoOrden codigo, UUID asistenteId, UUID campanaId, UUID eventoId, UUID cuentaCobroId,
@@ -96,6 +99,49 @@ public final class OrdenPago {
         this.metodo = MetodoPago.CIP;
     }
 
+    /** Lo que guarda la base sobre el último intento de Yape (el código mismo nunca se guarda). */
+    public OrdenPago conYape(String compra, String estado, Instant desde) {
+        this.yapeCompra = compra;
+        this.yapeEstado = estado;
+        this.yapeDesde = desde;
+        return this;
+    }
+
+    /** Hay un intento de Yape en curso (menos de 2 minutos) o uno incierto que nadie ha resuelto: no se admite otro. */
+    public boolean yapeBloqueado(Instant ahora) {
+        return "INCIERTO".equals(yapeEstado)
+                || ("EN_CURSO".equals(yapeEstado) && yapeDesde != null && ahora.isBefore(yapeDesde.plusSeconds(120)));
+    }
+
+    /** Abre el intento: queda anotada la compra que se manda a la pasarela, para poder reversarla después. */
+    public void abrirIntentoYape(String compra, Instant ahora) {
+        this.yapeEstado = "EN_CURSO";
+        this.yapeCompra = compra;
+        this.yapeDesde = ahora;
+    }
+
+    /** El intento terminó sin cobrar (o ya cobró y la orden quedó pagada): deja de bloquear. */
+    public void cerrarIntentoYape() {
+        this.yapeEstado = null;
+    }
+
+    /** No se sabe si Yape cobró: hasta que alguien lo resuelva no se admite otro intento de Yape en esta orden. */
+    public void marcarYapeIncierto() {
+        this.yapeEstado = "INCIERTO";
+    }
+
+    /**
+     * Una copia que representa OTRO cobro de la misma orden (el segundo pago de un pago duplicado), para devolverlo con el
+     * mismo camino que cualquier devolución.
+     */
+    public OrdenPago comoCobro(String medioDelCobro, String operacion, Instant pagadaEnDelCobro, String compraYape) {
+        OrdenPago copia = new OrdenPago(id, codigo, asistenteId, campanaId, eventoId, cuentaCobroId, proveedor, importe,
+                claveIdempotencia, creadaEn, venceEn, datosFiscales, EstadoOrden.PAGADA, referenciaProveedor, instruccion,
+                pagadaEnDelCobro, medioDelCobro, operacion, metodo, referenciaCip, instruccionCip, intentosYape);
+        copia.yapeCompra = compraYape;
+        return copia;
+    }
+
     /** Cuenta un intento de código de Yape (el código mismo nunca se guarda). */
     public void contarIntentoYape() {
         if (estado != EstadoOrden.PENDIENTE) {
@@ -103,6 +149,18 @@ public final class OrdenPago {
         }
         this.intentosYape++;
         this.metodo = MetodoPago.YAPE;
+    }
+
+    /**
+     * La reserva del cupo se amplió (la persona eligió CIP, que vale más tiempo que el link): la orden vence con ella.
+     * Nunca acorta. @return si cambió
+     */
+    public boolean ampliarPlazo(Instant nuevoVencimiento) {
+        if (estado != EstadoOrden.PENDIENTE || !nuevoVencimiento.isAfter(venceEn)) {
+            return false;
+        }
+        this.venceEn = nuevoVencimiento;
+        return true;
     }
 
     /** Pendiente y todavía en plazo: se puede volver a mostrar su instrucción en vez de crear otra. */
@@ -145,6 +203,18 @@ public final class OrdenPago {
             return false;
         }
         estado = EstadoOrden.VENCIDA;
+        return true;
+    }
+
+    /**
+     * El pago llegó pero ya no había cupo (specs/023): se devuelve y la orden queda {@code REEMBOLSADA}, sin entrada.
+     * @return si la orden cambió
+     */
+    public boolean devolverPorFaltaDeCupo() {
+        if (estado != EstadoOrden.PAGADA) {
+            return false;
+        }
+        estado = EstadoOrden.REEMBOLSADA;
         return true;
     }
 
@@ -199,4 +269,7 @@ public final class OrdenPago {
     public String referenciaCip() { return referenciaCip; }
     public Instruccion instruccionCip() { return instruccionCip; }
     public int intentosYape() { return intentosYape; }
+    public String yapeCompra() { return yapeCompra; }
+    public String yapeEstado() { return yapeEstado; }
+    public Instant yapeDesde() { return yapeDesde; }
 }
