@@ -285,6 +285,9 @@ services:
       # El mismo número y la misma app de Meta que el CRM: no hay credenciales nuevas.
       CONVERSATION_META_TOKEN: ${WHATSAPP_TOKEN:-}
       CONVERSATION_META_APP_SECRET: ${META_APP_SECRET:-}
+      # Clave con la que se cifra el código de Yape mientras espera su turno (specs/023). En producción es OBLIGATORIA: sin ella el bot
+      # no arranca. `openssl rand -base64 32`. El respaldo derivado de META_APP_SECRET solo vale en desarrollo.
+      CONVERSATION_PAGOS_YAPE_CLAVE: ${CONVERSATION_PAGOS_YAPE_CLAVE:-}
       CONVERSATION_META_VERIFY_TOKEN: ${WEBHOOK_VERIFY_TOKEN:-}
       CONVERSATION_META_API_VERSION: ${META_GRAPH_VERSION:-v23.0}
       # `real` = DeepSeek (deepseek-flash) con tope mensual; `disabled` = el texto

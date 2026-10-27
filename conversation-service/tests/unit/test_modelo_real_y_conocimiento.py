@@ -31,10 +31,34 @@ def test_produccion_no_admite_el_modelo_falso():
         channel_mode="meta",
         meta_token="t",
         meta_app_secret="secreto-real",
+        pagos_yape_clave=CLAVE_YAPE,
     )
     with pytest.raises(ValueError, match="modelo falso"):
         ajustes(model_mode="fake", **base)
     assert ajustes(model_mode="disabled", **base).model_mode == "disabled"
+
+
+CLAVE_YAPE = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="  # base64 de 32 bytes
+
+
+def test_produccion_exige_la_clave_de_cifrado_del_codigo_de_yape():
+    base = dict(
+        environment="production",
+        session_secure=True,
+        channel_mode="meta",
+        meta_token="t",
+        meta_app_secret="secreto-real",
+        model_mode="disabled",
+    )
+    with pytest.raises(ValueError, match="CONVERSATION_PAGOS_YAPE_CLAVE"):
+        ajustes(**base)
+    with pytest.raises(ValueError, match="base64"):
+        ajustes(pagos_yape_clave="no-es-base64!", **base)
+    assert ajustes(pagos_yape_clave=CLAVE_YAPE, **base).environment == "production"
+
+
+def test_en_desarrollo_la_clave_de_yape_se_deriva_y_no_hace_falta():
+    assert ajustes(model_mode="disabled").pagos_yape_clave.get_secret_value() == ""
 
 
 def test_motor_real_solo_con_model_mode_real():

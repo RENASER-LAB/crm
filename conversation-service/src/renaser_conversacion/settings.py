@@ -117,6 +117,23 @@ class Settings(BaseSettings):
                 raise ValueError("El origen del modelo debe ser HTTPS y sin credenciales en la URL")
         elif self.model_api_key.get_secret_value():
             raise ValueError("La credencial del modelo solo se admite con model_mode=real")
+        if self.environment == "production":
+            clave = self.pagos_yape_clave.get_secret_value()
+            if not clave:
+                raise ValueError(
+                    "Falta CONVERSATION_PAGOS_YAPE_CLAVE: en producción el código de Yape se cifra con una "
+                    "clave propia (base64 de 16, 24 o 32 bytes, por ejemplo `openssl rand -base64 32`); el "
+                    "respaldo derivado del secreto de Meta solo vale en desarrollo y pruebas"
+                )
+            from renaser_conversacion.portero.cifrado import ErrorCifrado, cifrar  # noqa: PLC0415
+
+            try:
+                cifrar(clave, "x")
+            except ErrorCifrado as exc:
+                raise ValueError(
+                    "CONVERSATION_PAGOS_YAPE_CLAVE debe ser base64 de 16, 24 o 32 bytes "
+                    "(`openssl rand -base64 32`)"
+                ) from exc
         if self.channel_mode == "meta":
             if not self.meta_token.get_secret_value():
                 raise ValueError("El canal Meta exige token explícito")
