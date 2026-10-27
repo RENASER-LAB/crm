@@ -107,6 +107,21 @@ public class Cupos implements ListaDeEspera {
     }
 
     /**
+     * Hasta cuándo valdría la reserva vigente de esa persona con ese medio, sin tocar nada; vacío si no hay una vigente (o la
+     * campaña no tiene límite). Es lo que se le pide a la pasarela antes de ampliar de verdad.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Instant> venceAmpliado(UUID campanaId, UUID asistenteId, Medio medio, Instant ahora) {
+        Politica p = politicas.de(campanaId).orElse(null);
+        if (p == null || p.cupos() == null) {
+            return Optional.empty();
+        }
+        return fila(campanaId, asistenteId)
+                .filter(f -> "RESERVADO".equals(f.estado()) && ahora.isBefore(f.venceEn()))
+                .map(f -> ahora.plus(duracion(p, medio)).isAfter(f.venceEn()) ? ahora.plus(duracion(p, medio)) : f.venceEn());
+    }
+
+    /**
      * La persona cambió de método y el nuevo vale más tiempo (CIP: 60 min): la reserva vigente se amplía sin perder el
      * cupo. Nunca acorta ni resucita una vencida: si ya venció, {@link Estado#SIN_CUPO} (el cupo pudo tomarlo otra persona
      * y quien llama vuelve a pedir una reserva nueva).

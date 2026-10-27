@@ -1,6 +1,7 @@
 package com.renaser.crm.renaser_crm.pagos.aplicacion;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
@@ -49,6 +50,8 @@ public class ElegirMetodoDePago {
         SIN_ORDEN,
         /** Se acabó el cupo o la reserva venció: no se cobró nada ni se da ninguna instrucción (specs/023). */
         SIN_CUPO,
+        /** Cobró pero no había cupo: se devuelve solo y se le explica el aforo (specs/023). */
+        DEVUELTO_SIN_CUPO,
         /** La pasarela no respondió. */
         PROVEEDOR_NO_RESPONDE,
         /** No se sabe si la pasarela cobró, o cobró un importe distinto: lo revisa una persona del equipo. */
@@ -119,23 +122,11 @@ public class ElegirMetodoDePago {
                 }).orElseGet(() -> Resultado.de(Estado.SIN_ORDEN, null, null)));
     }
 
-    /**
-     * Quien elige CIP tiene más tiempo que con el link (60 min contra 10 por defecto, o lo que ponga la campaña): la
-     * reserva del cupo se amplía y la orden vence con ella. Solo si la reserva sigue vigente; una vencida no se
-     * resucita (el cupo pudo tomarlo otra persona) y el CIP responde {@code SIN_CUPO}. Primero la campaña y después la orden.
-     */
-    public void ampliarParaCip(UUID ordenId, UUID campanaId, UUID asistenteId) {
-        transaccion.executeWithoutResult(estado -> {
-            Cupos.Resultado r = cupos.ampliar(campanaId, asistenteId, Cupos.Medio.CIP, reloj.instant());
-            if (r.estado() == Cupos.Estado.RESERVADO) {
-                ordenes.paraActualizar(ordenId).filter(o -> o.ampliarPlazo(r.venceEn())).ifPresent(ordenes::actualizar);
-            }
-        });
-    }
-
     /** CIP: pide uno a la pasarela (una sola vez por orden; si ya lo tiene, devuelve el mismo). */
     public Resultado cip(UUID ordenId, String nombre, String correo) {
         return transaccion.execute(estado -> {
+            // Orden de bloqueos: primero la campaña y después la orden (specs/023).
+            ordenes.porId(ordenId).ifPresent(o -> cupos.bloquear(o.campanaId()));
             Optional<OrdenPago> encontrada = ordenes.paraActualizar(ordenId);
             if (encontrada.isEmpty()) {
                 return Resultado.de(Estado.SIN_ORDEN, null, null);
@@ -156,8 +147,19 @@ public class ElegirMetodoDePago {
             }
             PagoConCip adaptador = (PagoConCip) proveedores.exigir(orden.proveedor());
             try {
+                // El CIP vale más tiempo que el link (60 min contra 10): la reserva y la orden se amplían UNA sola vez y solo
+                // si el CIP se creó (si la pasarela falla no se toca nada). Se pide el CIP con el vencimiento ya ampliado.
+                Instant ahora = reloj.instant();
+                Optional<Instant> ampliado = cupos.venceAmpliado(orden.campanaId(), orden.asistenteId(), Cupos.Medio.CIP, ahora);
+                Instant venceParaElCip = ampliado.filter(v -> v.isAfter(orden.venceEn())).orElse(orden.venceEn());
                 PagoConCip.CipCreado cip = adaptador.crearCip(
-                        new PagoConCip.SolicitudCip(orden.codigo(), orden.importe(), orden.venceEn(), cuenta, nombre, correo));
+                        new PagoConCip.SolicitudCip(orden.codigo(), orden.importe(), venceParaElCip, cuenta, nombre, correo));
+                if (ampliado.isPresent()) {
+                    Cupos.Resultado r = cupos.ampliar(orden.campanaId(), orden.asistenteId(), Cupos.Medio.CIP, ahora);
+                    if (r.estado() == Cupos.Estado.RESERVADO) {
+                        orden.ampliarPlazo(r.venceEn());
+                    }
+                }
                 orden.registrarCip(cip.cip(), cip.instruccion());
                 ordenes.actualizar(orden);
                 auditoria.registrar(EntregaDePago.ACTOR, Acciones.PAGO_METODO_ELEGIDO, "ORDEN_PAGO", orden.id(), "CIP", null);
@@ -179,21 +181,38 @@ public class ElegirMetodoDePago {
         if (intento.fallo() != null) {
             return intento.fallo();
         }
+        try {
+            return pagarConYape(intento, ordenId, celular, codigoAprobacion);
+        } catch (RuntimeException inesperada) {
+            cerrarIntento(ordenId, false);
+            throw inesperada;
+        }
+    }
+
+    private Resultado pagarConYape(Intento intento, UUID ordenId, String celular, String codigoAprobacion) {
         PagoConYape adaptador = (PagoConYape) proveedores.exigir(intento.orden().proveedor());
         // Justo antes de autorizar el cobro el adaptador vuelve a preguntar si la orden sigue pendiente y en plazo.
         PagoConYape.ResultadoYape r = adaptador.pagar(new PagoConYape.SolicitudYape(intento.orden().codigo(),
                 intento.orden().importe(), intento.numero(), intento.cuenta(), celular, codigoAprobacion,
                 () -> sigueVigente(ordenId)));
         return switch (r) {
-            case PagoConYape.ResultadoYape.Aprobado a -> aplicarPagoDeYape(intento.orden(), a.aviso());
+            case PagoConYape.ResultadoYape.Aprobado a -> {
+                cerrarIntento(ordenId, false);
+                yield aplicarPagoDeYape(intento.orden(), a.aviso());
+            }
             case PagoConYape.ResultadoYape.Incierto i -> {
+                // Hasta que una persona lo resuelva no se admite otro intento de Yape en esta orden: podría cobrar dos veces.
+                cerrarIntento(ordenId, true);
                 auditoria.registrarSiempre(EntregaDePago.ACTOR, Acciones.PAGO_YAPE_INCIERTO, "ORDEN_PAGO",
                         intento.orden().id(), "intento " + intento.numero(), null);
                 yield Resultado.de(Estado.EN_REVISION, i.texto(), intento.orden());
             }
-            case PagoConYape.ResultadoYape.Rechazado x when x.motivo() == PagoConYape.Motivo.SIN_CUPO ->
-                    Resultado.de(Estado.SIN_CUPO, SIN_CUPO, intento.orden());
+            case PagoConYape.ResultadoYape.Rechazado x when x.motivo() == PagoConYape.Motivo.SIN_CUPO -> {
+                cerrarIntento(ordenId, false);
+                yield Resultado.de(Estado.SIN_CUPO, SIN_CUPO, intento.orden());
+            }
             case PagoConYape.ResultadoYape.Rechazado x -> {
+                cerrarIntento(ordenId, false);
                 boolean quedan = intento.numero() < propiedades.yapeIntentos();
                 if (x.motivo() == PagoConYape.Motivo.CODIGO && !quedan) {
                     yield Resultado.de(Estado.INTENTOS_AGOTADOS, AGOTADOS, intento.orden());
@@ -204,6 +223,21 @@ public class ElegirMetodoDePago {
         };
     }
 
+    /** Termina el intento: o queda incierto (bloquea los siguientes) o se libera. La compra que se mandó queda guardada. */
+    private void cerrarIntento(UUID ordenId, boolean incierto) {
+        transaccion.executeWithoutResult(estado -> ordenes.porId(ordenId).ifPresent(o -> {
+            cupos.bloquear(o.campanaId());
+            ordenes.paraActualizar(ordenId).ifPresent(orden -> {
+                if (incierto) {
+                    orden.marcarYapeIncierto();
+                } else {
+                    orden.cerrarIntentoYape();
+                }
+                ordenes.actualizar(orden);
+            });
+        }));
+    }
+
     static final String SIN_CUPO = "Ya no hay cupo o tu reserva venció, y no se te cobró nada.";
 
     /** En una transacción corta y con la fila bloqueada: la orden sigue pendiente y su plazo no ha pasado. */
@@ -212,6 +246,9 @@ public class ElegirMetodoDePago {
                 .map(o -> o.vigente(reloj.instant())).orElse(false)));
     }
 
+    static final String SIN_RESOLVER = "Estamos revisando tu pago anterior de Yape. No pagues otra vez: una persona del "
+            + "equipo lo revisa y te avisa por aquí.";
+    static final String EN_CURSO = "Ese intento ya se estaba procesando. Espera un momento antes de mandar otro código.";
     static final String AGOTADOS = "Ya probaste varias veces con Yape. Elige otra forma de pago: tarjeta o transferencia.";
 
     private record Intento(OrdenPago orden, CuentaCobro cuenta, int numero, Resultado fallo) {
@@ -219,6 +256,7 @@ public class ElegirMetodoDePago {
 
     /** Valida la orden y el método, y cuenta el intento antes de llamar a la pasarela (así un corte no regala intentos). */
     private Intento abrirIntento(UUID ordenId) {
+        ordenes.porId(ordenId).ifPresent(o -> cupos.bloquear(o.campanaId()));
         Optional<OrdenPago> encontrada = ordenes.paraActualizar(ordenId);
         if (encontrada.isEmpty()) {
             return falla(Estado.SIN_ORDEN, null, null);
@@ -238,7 +276,16 @@ public class ElegirMetodoDePago {
         if (orden.intentosYape() >= propiedades.yapeIntentos()) {
             return falla(Estado.INTENTOS_AGOTADOS, AGOTADOS, orden);
         }
+        // Un solo intento a la vez por orden (esta fila está bloqueada): dos mensajes simultáneos no cobran dos veces, y
+        // tras un resultado incierto no se admite otro hasta que el equipo lo resuelva.
+        if ("INCIERTO".equals(orden.yapeEstado())) {
+            return falla(Estado.EN_REVISION, SIN_RESOLVER, orden);
+        }
+        if (orden.yapeBloqueado(reloj.instant())) {
+            return new Intento(orden, null, 0, new Resultado(Estado.RECHAZADO, EN_CURSO, true, orden));
+        }
         orden.contarIntentoYape();
+        orden.abrirIntentoYape(orden.codigo().valor() + "-" + orden.intentosYape(), reloj.instant());
         ordenes.actualizar(orden);
         auditoria.registrar(EntregaDePago.ACTOR, Acciones.PAGO_METODO_ELEGIDO, "ORDEN_PAGO", orden.id(),
                 "YAPE intento " + orden.intentosYape(), null);
@@ -256,7 +303,12 @@ public class ElegirMetodoDePago {
                         reloj.instant());
                 return recibir.aplicar(orden.proveedor(), aviso);
             });
-            if (resultado.isPresent() && (resultado.get().pago() || resultado.get() == ResultadoAviso.YA_ESTABA)) {
+            if (resultado.isPresent() && resultado.get() == ResultadoAviso.DEVUELTA_SIN_CUPO) {
+                // Cobró pero ya no había cupo: se devuelve solo y la persona recibe el mismo «no hay aforo» de siempre.
+                return Resultado.de(Estado.DEVUELTO_SIN_CUPO, null, orden);
+            }
+            if (resultado.isPresent() && (resultado.get().pago() || resultado.get() == ResultadoAviso.YA_ESTABA
+                    || resultado.get() == ResultadoAviso.PAGO_DUPLICADO)) {
                 return Resultado.de(Estado.PAGADO, null, orden);
             }
             return Resultado.de(Estado.EN_REVISION, REVISION, orden);

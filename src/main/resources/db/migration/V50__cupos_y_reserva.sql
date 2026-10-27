@@ -37,11 +37,19 @@ CREATE TABLE lista_espera (
 );
 CREATE INDEX ix_lista_espera_cola ON lista_espera (campana_id, estado, prioridad, desde);
 
--- Devoluciones de pagos que llegaron sin cupo (red de seguridad). Una por orden; la tarea las reintenta hasta lograrlas.
+-- Devoluciones de un cobro de una orden: el de un pago que llegó sin cupo (red de seguridad) o el segundo cobro de un pago
+-- hecho por dos caminos. La tarea las reintenta hasta lograrlas o las pasa al equipo. «clave» (orden y operación) hace que
+-- una misma devolución no se anote dos veces.
 CREATE TABLE devolucion (
     id          uuid PRIMARY KEY,
-    orden_id    uuid NOT NULL UNIQUE REFERENCES orden_pago (id),
+    orden_id    uuid NOT NULL REFERENCES orden_pago (id),
+    clave       text NOT NULL UNIQUE,
     motivo      text NOT NULL,
+    -- Del cobro que se devuelve (puede no ser el que pagó la orden): cómo se pagó, su operación y su compra de Yape.
+    medio       text,
+    numero_operacion text,
+    compra      text,
+    pagada_en   timestamp with time zone,
     -- EQUIPO: la pasarela no devuelve por API ese método (CIP, tarjeta sin transactionId): lo hace una persona.
     estado      text NOT NULL CHECK (estado IN ('PENDIENTE', 'HECHA', 'EQUIPO')),
     intentos    integer NOT NULL DEFAULT 0,
@@ -49,3 +57,8 @@ CREATE TABLE devolucion (
     creada_en   timestamp with time zone NOT NULL,
     hecha_en    timestamp with time zone
 );
+
+-- Yape: la compra que cobró (para la reversa) y si hay un intento en curso o uno incierto que bloquea otros.
+ALTER TABLE orden_pago ADD COLUMN yape_compra text;
+ALTER TABLE orden_pago ADD COLUMN yape_estado text CHECK (yape_estado IN ('EN_CURSO', 'INCIERTO'));
+ALTER TABLE orden_pago ADD COLUMN yape_desde timestamp with time zone;

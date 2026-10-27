@@ -14,6 +14,9 @@ public interface OrdenesPago {
 
     void actualizar(OrdenPago orden);
 
+    /** La orden sin bloquearla (para saber su campaña antes de bloquear en el orden campaña, orden). */
+    Optional<OrdenPago> porId(UUID id);
+
     /** Bloquea la fila hasta el fin de la transacción: dos avisos a la vez para la misma orden no se pisan. */
     Optional<OrdenPago> paraActualizar(UUID id);
 

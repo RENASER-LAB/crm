@@ -108,8 +108,25 @@ public class Cobros {
                 .flatMap(a -> condiciones.de(campanaElegida)
                         .filter(c -> c.eventoId().equals(a.getEventoId()) && c.dePago() && c.cobraElCrm()))
                 .map(CondicionesDeCobro.Cobro::campanaId);
-        deSuEvento.ifPresent(elegida -> soltarLasOtrasOrdenes(asistenteId, elegida));
+        deSuEvento.ifPresent(elegida -> {
+            bloquearCampanas(asistenteId, elegida);
+            soltarLasOtrasOrdenes(asistenteId, elegida);
+        });
         return instruccionPara(asistenteId, deSuEvento, medio);
+    }
+
+    /**
+     * Bloquea de una vez las campañas que se van a tocar (la elegida y las de las órdenes que se sueltan), ordenadas por id:
+     * dos personas que cambian de oferta a la vez no se esperan en círculo (specs/023).
+     */
+    private void bloquearCampanas(UUID asistenteId, UUID elegida) {
+        UUID evento = condiciones.de(elegida).map(CondicionesDeCobro.Cobro::eventoId).orElse(null);
+        java.util.TreeSet<UUID> campanas = new java.util.TreeSet<>();
+        campanas.add(elegida);
+        ordenes.deAsistente(asistenteId).stream()
+                .filter(o -> o.estado() == EstadoOrden.PENDIENTE && o.eventoId().equals(evento))
+                .forEach(o -> campanas.add(o.campanaId()));
+        campanas.forEach(cupos::bloquear);
     }
 
     /** Una persona no tiene dos códigos vivos para el mismo evento: al elegir una oferta, la orden pendiente de otra se suelta. */
@@ -196,14 +213,16 @@ public class Cobros {
         ElegirMetodoDePago.Resultado r = switch (metodo) {
             case TARJETA -> metodos.tarjeta(orden.id());
             case CIP -> {
-                // El CIP vale más tiempo que el link (60 min contra 10): la reserva y la orden se amplían sin perder
-                // el cupo, mientras la reserva siga vigente (specs/023).
-                metodos.ampliarParaCip(orden.id(), campana, asistenteId);
+                // El CIP amplía la reserva y la orden (una sola vez, después de crearse), sin perder el cupo (specs/023).
                 var a = asistentes.findById(asistenteId).orElseThrow();
                 yield metodos.cip(orden.id(), a.getNombre(), a.getEmail());
             }
             case YAPE -> metodos.yape(orden.id(), celular, codigoAprobacion);
         };
+        if (r.estado() == ElegirMetodoDePago.Estado.DEVUELTO_SIN_CUPO) {
+            // Cobró y no había cupo: ya se devuelve solo. No se le reserva nada nuevo; se le explica el aforo.
+            return sinAforo(sinCupo(asistenteId, campana));
+        }
         if (r.estado() == ElegirMetodoDePago.Estado.SIN_CUPO) {
             // La reserva venció antes de cobrar: no se cobró nada. Un solo «no hay aforo» para todo el bot: si todavía hay
             // cupo se le genera una reserva nueva; si no, queda en la lista de espera (specs/023).
