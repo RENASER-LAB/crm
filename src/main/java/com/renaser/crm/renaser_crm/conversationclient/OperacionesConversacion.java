@@ -5,7 +5,10 @@ import com.renaser.crm.renaser_crm.consent.AceptacionDeMensajes;
 import com.renaser.crm.renaser_crm.consent.SupresionGlobalRepository;
 import com.renaser.crm.renaser_crm.intake.IntakeService;
 import com.renaser.crm.renaser_crm.intake.SolicitudIntake;
+import com.renaser.crm.renaser_crm.cupos.Cupos;
 import com.renaser.crm.renaser_crm.pagos.Cobros;
+import com.renaser.crm.renaser_crm.shared.ports.AtribucionSink;
+import com.renaser.crm.renaser_crm.shared.ports.PoliticaDeCupos;
 import com.renaser.crm.renaser_crm.shared.audit.AuditoriaService;
 import com.renaser.crm.renaser_crm.shared.dto.CanalOrigen;
 import com.renaser.crm.renaser_crm.shared.dto.Estado;
@@ -21,6 +24,7 @@ import jakarta.persistence.LockModeType;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
@@ -55,6 +59,9 @@ public class OperacionesConversacion {
     private final AceptacionDeMensajes aceptacion;
     private final ConsentimientoVigente consentimiento;
     private final ApplicationEventPublisher eventosDominio;
+    private final Cupos cupos;
+    private final PoliticaDeCupos politicasCupos;
+    private final AtribucionSink atribucionesCrm;
 
     public OperacionesConversacion(JdbcClient jdbc, JsonContrato c, CoordinacionCRM coordinacion,
             ConsultasConversacion consultas, AsistenteRepository asistentes, AsistenteService estados,
@@ -62,7 +69,9 @@ public class OperacionesConversacion {
             TicketCheckinRepository ticketsRepo, SupresionGlobalRepository supresiones, EventConfigSource configuracion,
             AuditoriaService auditoria, EntityManager entidades, Clock reloj, AtribucionesConversacion atribuciones,
             PoliticaEntrada politica, Cobros cobros, AceptacionDeMensajes aceptacion,
-            ConsentimientoVigente consentimiento, ApplicationEventPublisher eventosDominio) {
+            ConsentimientoVigente consentimiento, ApplicationEventPublisher eventosDominio, Cupos cupos,
+            PoliticaDeCupos politicasCupos, AtribucionSink atribucionesCrm) {
+        this.cupos = cupos; this.politicasCupos = politicasCupos; this.atribucionesCrm = atribucionesCrm;
         this.jdbc = jdbc; this.c = c; this.coordinacion = coordinacion; this.consultas = consultas;
         this.asistentes = asistentes; this.estados = estados; this.eventos = eventos; this.dias = dias;
         this.intake = intake; this.tickets = tickets; this.ticketsRepo = ticketsRepo;
@@ -261,6 +270,18 @@ public class OperacionesConversacion {
                 null, null, campana, null);
         var alta = intake.registrar(solicitud);
         boolean conEntrada = politica.puedeTenerEntrada(alta.asistenteId());
+        // Evento gratuito con cupos (specs/023): la inscripción ocupa el cupo al instante; lleno, queda en espera.
+        boolean sinAforo = false;
+        String campanaLlena = null;
+        if (conEntrada) {
+            Optional<PoliticaDeCupos.Politica> deCupos = campanaConCupos(alta.asistenteId(), eventoId);
+            if (deCupos.isPresent() && !cupos.ocupar(deCupos.get().campanaId(), alta.asistenteId(), reloj.instant()).hayCupo()) {
+                cupos.esperar(deCupos.get().campanaId(), alta.asistenteId(), false, reloj.instant());
+                sinAforo = true;
+                conEntrada = false;
+                campanaLlena = deCupos.get().nombre();
+            }
+        }
         if (conEntrada) alta.diasInscritos().forEach(d -> tickets.emitirSiFalta(alta.asistenteId(), d));
         aplicado(r, asistentes.findById(alta.asistenteId()).orElseThrow());
         // Lo que pasó de verdad con los mensajes: quien ya había aceptado antes los conserva aunque haya elegido
@@ -268,14 +289,53 @@ public class OperacionesConversacion {
         r.put("mensajes_aceptados", consentimiento.tiene(alta.asistenteId()));
         // Inscrito, pero la entrada espera al pago: el bot se lo dice en vez de ofrecerle un QR que no existe. Si la
         // campaña cobra con el CRM (specs/018), va también cómo pagar: la persona no espera a nadie del equipo.
-        if (!conEntrada) {
+        if (sinAforo) {
+            sinAforo(r, nombreDe(alta.asistenteId()), campanaLlena, alternativasDe(eventoId, alta.asistenteId()));
+        } else if (!conEntrada) {
             r.put("reason", EntradaSinPagoException.RAZON);
             Cobros.InstruccionDePago i = cobros.instruccionPara(alta.asistenteId());
             if (i.lista()) {
                 r.putObject("instruccion_pago").put("codigo", i.codigo()).put("texto", i.texto())
                         .put("vence_en", i.venceEn().toString());
+            } else if (SolicitarCobroEstadoSinCupo.equals(i.estado())) {
+                sinAforo(r, i.nombre(), i.campana(), i.alternativas());
             }
         }
+    }
+
+    private static final String SolicitarCobroEstadoSinCupo = "SIN_CUPO";
+
+    /** «No hay aforo» (specs/023): el bot arma el texto con estos datos; el modelo no inventa nada. */
+    private void sinAforo(ObjectNode r, String nombre, String campana, List<String> alternativas) {
+        r.put("reason", "sin_aforo");
+        ObjectNode datos = r.putObject("sin_aforo");
+        datos.put("nombre", nombre).put("campana", campana);
+        var lista = datos.putArray("alternativas");
+        alternativas.forEach(lista::add);
+    }
+
+    private String nombreDe(UUID asistenteId) {
+        return asistentes.findById(asistenteId).map(Asistente::getNombre).orElse(null);
+    }
+
+    /** Otras campañas del evento que todavía tienen lugar (para ofrecerlas mientras espera). */
+    private List<String> alternativasDe(UUID eventoId, UUID asistenteId) {
+        UUID propia = atribucionesCrm.ultimaDe(asistenteId).map(AtribucionSink.CampanaAtribuida::campanaId).orElse(null);
+        return politicasCupos.delEvento(eventoId).stream()
+                .filter(p -> !p.campanaId().equals(propia) && cupos.hayLibre(p.campanaId(), reloj.instant()))
+                .map(PoliticaDeCupos.Politica::nombre).toList();
+    }
+
+    /** La campaña con cupos de esta inscripción: la de su atribución o, sin ella, la única (o la primera con lugar). */
+    private Optional<PoliticaDeCupos.Politica> campanaConCupos(UUID asistenteId, UUID eventoId) {
+        List<PoliticaDeCupos.Politica> delEvento = politicasCupos.delEvento(eventoId);
+        Optional<UUID> atribuida = atribucionesCrm.ultimaDe(asistenteId).map(AtribucionSink.CampanaAtribuida::campanaId);
+        if (atribuida.isPresent()) {
+            return delEvento.stream().filter(p -> p.campanaId().equals(atribuida.get()) && p.cupos() != null).findFirst();
+        }
+        List<PoliticaDeCupos.Politica> conCupos = delEvento.stream().filter(p -> p.cupos() != null).toList();
+        return conCupos.stream().filter(p -> cupos.hayLibre(p.campanaId(), reloj.instant())).findFirst()
+                .or(() -> conCupos.stream().findFirst());
     }
 
     private boolean diasValidos(UUID eventoId, List<UUID> pedidos, boolean abiertos) {

@@ -54,7 +54,7 @@ class CobrosTest {
                 new CondicionesDeCobro.Cobro(basica, EVENTO, true, true, new BigDecimal("30.00"), "PEN")));
         given(condiciones.de(completa)).willReturn(Optional.of(
                 new CondicionesDeCobro.Cobro(completa, EVENTO, true, true, new BigDecimal("50.00"), "PEN")));
-        given(solicitar.para(any(), any(), any())).willReturn(
+        given(solicitar.para(any(), any(), any(), any())).willReturn(
                 new SolicitarCobro.Resultado(SolicitarCobro.Estado.PROVEEDOR_NO_RESPONDE, null));
         cobros = new Cobros(solicitar, asistentes, mock(AtribucionSink.class), condiciones, ordenes, mock(com.renaser.crm.renaser_crm.cupos.Cupos.class),
                 mock(com.renaser.crm.renaser_crm.shared.ports.PoliticaDeCupos.class), java.time.Clock.systemUTC());
@@ -75,7 +75,7 @@ class CobrosTest {
 
         assertThat(anterior.estado()).isEqualTo(EstadoOrden.VENCIDA);
         verify(ordenes).actualizar(anterior);
-        verify(solicitar).para(persona, completa, null);
+        verify(solicitar).para(persona, completa, null, com.renaser.crm.renaser_crm.cupos.Cupos.Medio.LINK);
     }
 
     @Test
